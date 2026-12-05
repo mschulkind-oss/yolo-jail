@@ -21,7 +21,7 @@ func suggestedGrant(t *testing.T, out, ref string) brokerscope.Grant {
 	t.Helper()
 	listed := false
 	for _, line := range strings.Split(out, "\n") {
-		listed = listed || (strings.Contains(line, ref+":") && strings.Contains(line, "the paths that cover it are listed below"))
+		listed = listed || (strings.Contains(line, ref+":") && strings.Contains(line, "The ways to allow it are listed below"))
 	}
 	if !listed {
 		t.Fatalf("no hint line for %s points at the menu:\n%s", ref, out)
@@ -113,7 +113,7 @@ func TestRefusedUpdateNamesTheBranchGrantThatCoversIt(t *testing.T) {
 	if g != (brokerscope.Grant{Kind: "branch", Repo: fixtureRepo, Branch: "main"}) {
 		t.Fatalf("suggested %+v", g)
 	}
-	for _, want := range []string{"not in this workspace's working set", "yolo config apply"} {
+	for _, want := range []string{"this workspace did not create this branch", "yolo config apply"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the hint lacks %q:\n%s", want, out)
 		}
@@ -137,7 +137,7 @@ func TestRefusedCreationNamesTheCreateBranchGrant(t *testing.T) {
 	if g != (brokerscope.Grant{Kind: "create-branch", Repo: fixtureRepo}) {
 		t.Fatalf("suggested %+v", g)
 	}
-	if !strings.Contains(out, "any new branch") {
+	if !strings.Contains(out, "new branches on ") {
 		t.Fatalf("the hint does not say the grant covers any new branch name:\n%s", out)
 	}
 	convertThenAllow(t, out, grantCreateBranch)
@@ -173,7 +173,7 @@ func TestRefusedUpdateNamesYoloAllowToATOMLUser(t *testing.T) {
 		t.Fatalf("a TOML user's menu asks for a conversion:\n%s", out)
 	}
 	for _, want := range []string{
-		"tag grant on " + fixtureRepo + " is not in effect",
+		"tag permission on " + fixtureRepo + " does not apply",
 		"run `" + AllowOnRequestCommand(grantTag) + "` on the host",
 	} {
 		if !strings.Contains(out, want) {
@@ -210,7 +210,7 @@ func TestRefusedTagNamesTheTagGrant(t *testing.T) {
 	if g != (brokerscope.Grant{Kind: "tag", Repo: fixtureRepo, Tag: "v1"}) {
 		t.Fatalf("suggested %+v", g)
 	}
-	for _, want := range []string{"no tag grant covers it", "asks for approval", "on the host instead", "yolo config apply"} {
+	for _, want := range []string{"no permission in the project names this tag", "needs the human's approval", "on the host instead", "yolo config apply"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the tag hint lacks %q:\n%s", want, out)
 		}

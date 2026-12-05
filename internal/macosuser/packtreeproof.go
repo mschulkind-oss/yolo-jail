@@ -241,7 +241,7 @@ func beginPackTree(deps Deps, out printer, root string, mode Mode) *packTreeUse 
 	}
 	claim, err := openPackTreeClaim(dir, root, os.Getpid())
 	if err != nil {
-		out.printf("[yellow]Could not claim guest pack tree %s (%v);[/yellow] do not run `yolo prune --apply` "+
+		out.printf("[yellow]yolo could not mark this session's copy of its packs (%s) as in use (%v).[/yellow] Do not run `yolo prune --apply` "+
 			"until this launch has ended.", shquote.QuoteDisplay(root), err)
 		return u
 	}
@@ -267,7 +267,7 @@ func finishPackTree(deps Deps, out printer, u *packTreeUse) {
 	if u.consumerDispatched {
 		holders, err := awaitNoPackTreeHolders(deps, u)
 		if err != nil {
-			out.printf("[yellow]Kept guest pack tree %s:[/yellow] could not list the sandbox's "+
+			out.printf("[yellow]yolo kept this session's copy of its packs (%s):[/yellow] it could not list the sandbox's "+
 				"processes (%v); `yolo prune --apply` removes it once none may read it.", path, err)
 			return
 		}
@@ -280,7 +280,7 @@ func finishPackTree(deps Deps, out printer, u *packTreeUse) {
 			if err != nil {
 				why = " (its removal in the background could not start: " + err.Error() + ")"
 			}
-			out.printf("[yellow]Kept guest pack tree %s:[/yellow] %s may still read it%s; "+
+			out.printf("[yellow]yolo kept this session's copy of its packs (%s):[/yellow] %s may still read it%s; "+
 				"`yolo prune --apply` removes it once %s exited.", path, describeHolders(holders), why,
 				map[bool]string{true: "it has", false: "they have"}[len(holders) == 1])
 			return
@@ -289,7 +289,7 @@ func finishPackTree(deps Deps, out printer, u *packTreeUse) {
 	if removeSealedTree(deps.Run, u.root) {
 		return
 	}
-	out.printf("[yellow]Could not remove guest pack tree %s;[/yellow] remove it with `%s -R -- u+w %s && %s -rf -- %s`.",
+	out.printf("[yellow]yolo could not remove this session's copy of its packs (%s).[/yellow] Remove it with `%s -R -- u+w %s && %s -rf -- %s`.",
 		path, chmodBin, path, rmBin, path)
 }
 

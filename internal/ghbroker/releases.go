@@ -170,11 +170,11 @@ func (b *Broker) releasesCovered(ctx context.Context, fs *factSession, t writeTa
 		return nil, "", false, err
 	case isFactWithheldErr(err):
 		stderr([]byte("github-broker: fact read for tag " + a.Tag + " on " + t.Repo + " is withheld (" + err.Error() +
-			"), so this workspace's releases grant does not cover this release, which asks\n"))
+			"). This workspace's lasting permission to publish releases does not apply, so this release needs the human's approval.\n"))
 		return nil, "", false, err
 	case err != nil || !exists:
 		stderr([]byte("github-broker: tag " + a.Tag + " does not exist on " + t.Repo +
-			"; a releases grant covers existing tags only, so this release asks (push the tag first with `git push origin " + a.Tag + "` under `push_tags`)\n"))
+			". A lasting permission to publish releases covers existing tags only, so this release needs the human's approval. To avoid that, push the tag first with `git push origin " + a.Tag + "` under `push_tags`.\n"))
 		return nil, "", false, nil
 	}
 	if a.IsCreate {

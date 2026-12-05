@@ -96,11 +96,11 @@ func DiagnoseNixBuildFailure(stderrTail []string, isMacOS bool, remedy string) (
 
 	if explicitCross {
 		return "Image build needs a Linux builder",
-			"Part of the image isn't in the binary cache and must be built.\n" + remedy
+			remedy
 	}
 	if ambiguousMac {
 		return "Image build needs a Linux builder (or a cached package)",
-			"A Linux derivation had to be built from source and couldn't be.\n" + remedy
+			"A package in the jail image had to be built on Linux, and that did not work.\n" + remedy
 	}
 	// A MISTYPED OR NON-EXISTENT `packages:` ENTRY, which is a config typo and not a
 	// build problem at all. nix reports it as `error: attribute 'X' missing` buried
@@ -111,10 +111,10 @@ func DiagnoseNixBuildFailure(stderrTail []string, isMacOS bool, remedy string) (
 	// and 25 lines of trace to say one word.
 	if name, ok := missingAttribute(text); ok {
 		return "No nixpkgs package named " + strconv.Quote(name),
-			"A `packages:` entry names an attribute nixpkgs does not have.\n" +
+			"A `packages:` entry names a package that nixpkgs does not have.\n" +
 				"Search for the right name: https://search.nixos.org/packages?query=" + url.QueryEscape(name) + "\n" +
-				"Common mismatches: the ATTRIBUTE is often not the command — staticcheck is `go-tools`,\n" +
-				"`node` is `nodejs`, `pip` is `python3Packages.pip`."
+				"The package name is often not the command name. staticcheck is `go-tools`,\n" +
+				"`node` is `nodejs`, and `pip` is `python3Packages.pip`."
 	}
 	// Fallback: the last 10 stderr lines (or empty).
 	if len(stderrTail) == 0 {
@@ -251,30 +251,17 @@ func itoa(n int) string {
 // command, zero idle RAM. This text is shown when that automatic offload could
 // not run or the offloaded build failed, so it diagnoses the runtime rather
 // than telling the user to set a builder up.
-const linuxBuilderRemedyText = "The jail image is a Linux image, and a package in it isn't in the binary " +
-	"cache, so it must be built from source — which macOS can't do locally.  " +
-	"A normal `yolo` run handles that for you AUTOMATICALLY: it offloads the " +
-	"build to a tiny Linux builder CONTAINER on whichever runtime is already up " +
-	"(podman or Apple Container), then tears it down when the build finishes — " +
-	"no sudo, no VM, nothing for you to set up, and zero idle RAM.\n" +
+const linuxBuilderRemedyText = "A package in the jail image is not in the Nix binary cache, so it must be " +
+	"built on Linux. yolo normally does that in a short-lived Linux container, but that build failed " +
+	"or could not start.\n" +
 	"\n" +
-	"This message means that automatic offload could not run or the offloaded " +
-	"build failed.  The usual cause is that your container runtime isn't running " +
-	"(so there's nowhere to start the builder), or the builder image couldn't be " +
-	"pulled:\n" +
-	"\n" +
-	"  1. Make sure your container runtime is up:\n" +
+	"  1. Make sure your container runtime is running:\n" +
 	"       podman:           podman machine start\n" +
 	"       Apple Container:  container system start\n" +
-	"  2. Run `yolo` again — it starts the builder container, runs the build on " +
-	"it, and launches the jail.\n" +
+	"  2. Run `yolo` again.\n" +
 	"\n" +
-	"(Already running your OWN Linux builder — nix-darwin `linux-builder`, or a " +
-	"machine in /etc/nix/machines?  That keeps working; Nix uses it and yolo " +
-	"never starts its own container.)\n" +
-	"(If you added a custom `packages` entry: a {version,url,hash} override is " +
-	"never cached, so a rebuild is unavoidable; a {nixpkgs:<commit>} pin may " +
-	"just need a released revision that IS in the cache.)"
+	"If you added a custom `packages` entry with a {version,url,hash} override, it is never cached, " +
+	"so it always needs this build."
 
 // LinuxBuilderRemedy returns the macOS from-source-build remedy. It takes no
 // arguments: the container-builder path needs no nix-daemon restart (the old

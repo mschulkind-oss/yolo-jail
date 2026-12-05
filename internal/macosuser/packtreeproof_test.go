@@ -220,7 +220,7 @@ func assertOneKeptLine(t *testing.T, out, why string) {
 	t.Helper()
 	var kept []string
 	for _, line := range strings.Split(out, "\n") {
-		if strings.Contains(line, "Kept guest pack tree") {
+		if strings.Contains(line, "kept this session's copy of its packs") {
 			kept = append(kept, line)
 		}
 	}

@@ -65,17 +65,17 @@ func TestConformanceCircleCIClassifications(t *testing.T) {
 		{Name: "run list", Call: kit.Call{Argv: []string{"run", "list", "--project", conformanceRoot}}, Want: read("run", "list", "--project", conformanceRoot)},
 		{Name: "run list flags", Call: kit.Call{Argv: []string{"run", "list", "--project=" + conformanceRoot, "--branch", "main", "--json"}}, Want: read("run", "list", "--project=gh/acme/app", "--branch", "main", "--json")},
 		{Name: "local version", Call: kit.Call{Argv: []string{"--version"}}, Want: local},
-		{Name: "write verb", Call: kit.Call{Argv: []string{"future", "subcommand"}}, Want: conformanceRefusal(t, "unsupported", "this CircleCI verb is not enabled by the scoped pack", unsupportedNext)},
+		{Name: "write verb", Call: kit.Call{Argv: []string{"future", "subcommand"}}, Want: conformanceRefusal(t, "unsupported", unsupportedVerb, unsupportedNext)},
 		{Name: "unknown flag", Call: kit.Call{Argv: []string{"run", "list", "--project", conformanceRoot, "--unknown"}}, Want: conformanceRefusal(t, "unsupported", "unknown CircleCI run-list argument or flag", flagsNext)},
-		{Name: "uncovered project", Call: kit.Call{Argv: []string{"run", "list", "--project", "gh/elsewhere/app"}}, Want: conformanceRefusal(t, "scope", "the CircleCI project is not a gate-approved workspace root", scopeNext)},
-		{Name: "non-GitHub slug", Call: kit.Call{Argv: []string{"run", "list", "--project", "bb/acme/app"}}, Want: conformanceRefusal(t, "scope", "only a GitHub CircleCI project slug (`gh/<org>/<repo>`) can be scoped by this pack", "Use the GitHub project slug for a repository approved at this workspace's CircleCI scope gate")},
+		{Name: "uncovered project", Call: kit.Call{Argv: []string{"run", "list", "--project", "gh/elsewhere/app"}}, Want: conformanceRefusal(t, "scope", "This CircleCI project is not one of the repositories this workspace may use, so nothing ran.", scopeNext)},
+		{Name: "non-GitHub slug", Call: kit.Call{Argv: []string{"run", "list", "--project", "bb/acme/app"}}, Want: conformanceRefusal(t, "scope", nonGitHubSlug, nonGitHubSlugNext)},
 	}
 	if err := kit.CheckClassifications(context.Background(), conformanceClassify(conformanceRoot), cases); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("inert without a root", func(t *testing.T) {
 		// A workspace with no approved CircleCI root covers nothing: the same listing refuses.
-		inert := []kit.ClassificationCase{{Name: "no roots", Call: cases[0].Call, Want: conformanceRefusal(t, "scope", "the CircleCI project is not a gate-approved workspace root", scopeNext)}}
+		inert := []kit.ClassificationCase{{Name: "no roots", Call: cases[0].Call, Want: conformanceRefusal(t, "scope", "This CircleCI project is not one of the repositories this workspace may use, so nothing ran.", scopeNext)}}
 		if err := kit.CheckClassifications(context.Background(), conformanceClassify(), inert); err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +86,7 @@ func TestConformanceCircleCIClassifications(t *testing.T) {
 			code := Run([]string{"circleci"}, strings.NewReader(`{"version":"bogus","front":"cli","argv":["run","list"]}`), &out, &errOut)
 			return nil, &exitError{code, errOut.String()}
 		}
-		if err := kit.CheckClassifications(context.Background(), bad, []kit.ClassificationCase{{Name: "bogus", ErrorContains: "protocol is unsupported"}}); err != nil {
+		if err := kit.CheckClassifications(context.Background(), bad, []kit.ClassificationCase{{Name: "bogus", ErrorContains: "disagree on how to talk"}}); err != nil {
 			t.Fatal(err)
 		}
 	})

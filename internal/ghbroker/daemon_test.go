@@ -145,8 +145,8 @@ func TestServeRefusesWriteWithoutHostDelivery(t *testing.T) {
 	f := newBrokerFixture(t, "2.101.0")
 	code, _, errOut := f.serve(t, Request{Argv: []string{"pr", "comment", "32", "-R", "o/r", "--body-file", "-"},
 		Stdin: []byte("hi"), StdinSent: true})
-	if code != ExitNoPerm || !strings.Contains(errOut, "required request notice and answer delivery are unavailable") ||
-		!strings.Contains(errOut, "ask the user to run the command on the host") {
+	if code != ExitNoPerm || !strings.Contains(errOut, "cannot send the human a request") ||
+		!strings.Contains(errOut, "Ask the user to run the command on the host") {
 		t.Fatalf("code %d err %q", code, errOut)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(f.fakeDir, "calls")); len(entries) != 0 {
@@ -162,7 +162,7 @@ func TestServeRefusesWriteWithoutHostDelivery(t *testing.T) {
 func TestServeRefusesWriteWithoutDeliveryRatherThanOfferingHostRun(t *testing.T) {
 	f := newBrokerFixture(t, "2.101.0")
 	code, _, errOut := f.serve(t, Request{Argv: []string{"pr", "merge", "42", "-R", "o/r"}})
-	if code != ExitNoPerm || !strings.Contains(errOut, "required request notice and answer delivery are unavailable") || strings.Contains(errOut, "yolo host-run") {
+	if code != ExitNoPerm || !strings.Contains(errOut, "cannot send the human a request") || strings.Contains(errOut, "yolo host-run") {
 		t.Fatalf("code %d err %q", code, errOut)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(f.fakeDir, "calls")); len(entries) != 0 {
@@ -443,7 +443,7 @@ func TestForwardThroughTheFront(t *testing.T) {
 	start := time.Now()
 	code = Forward([]string{"pr", "comment", "1", "--body-file", "-"}, ForwardEnv{Getenv: env,
 		Stdin: strings.NewReader("body"), Stdout: &out, Stderr: &errOut, OriginRepo: func() string { return "o/r" }})
-	if code != ExitNoPerm || !strings.Contains(errOut.String(), "required request notice and answer delivery are unavailable") {
+	if code != ExitNoPerm || !strings.Contains(errOut.String(), "cannot send the human a request") {
 		t.Fatalf("a forwarded write without required delivery: code %d err %q", code, errOut.String())
 	}
 	if took := time.Since(start); took > 5*time.Second {
@@ -461,7 +461,7 @@ func TestForwardWithNoEndpointSaysHowToEnableIt(t *testing.T) {
 	for _, c := range []struct {
 		hostDir, want string
 	}{
-		{"", "run `yolo check` on\n  the host, in this project,"},
+		{"", "run `yolo check` on the host, in this project,"},
 		{"/home/you/my code/app", "the host, in '/home/you/my code/app',"},
 	} {
 		var errOut bytes.Buffer
@@ -717,7 +717,7 @@ func TestBrokerTeardownReportsStoreFailureAndRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.endLifetimes()
-	if !strings.Contains(log.String(), "teardown incomplete") {
+	if !strings.Contains(log.String(), "could not finish cleaning up") {
 		t.Fatal(log.String())
 	}
 	b.lifetimes.Mu.Lock()

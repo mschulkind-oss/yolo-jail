@@ -50,12 +50,9 @@ const (
 	SettingUnnarrowed = "unnarrowed"
 )
 
-// SettingsScope is the config path the keys above live under, as a human edits it.
-const SettingsScope = "loopholes.aws-auth.settings"
-
 // settingsScope is how a refusal spells a key for the human: the full config path
 // they would edit.
-func settingsScope(key string) string { return SettingsScope + "." + key }
+func settingsScope(key string) string { return "allow.aws-auth." + key }
 
 // Settings is the flat file `{settings}` names, decoded. Every declared key is
 // present in that file (loopholedecl guarantees totality), so absence here means
@@ -177,9 +174,9 @@ func (r *ResolveRefusal) Error() string { return r.Message }
 func (s Settings) Resolve() (Config, error) {
 	profile := strings.TrimSpace(s.Profile)
 	if profile == "" {
-		return Config{}, &ResolveRefusal{Kind: RefusalMissingProfile, Message: "no AWS profile is configured. Next: run " +
-			"`yolo config set allow.aws-auth.profile <profile> --user` on the host, naming the profile this service " +
-			"should resolve. It is user-scope on purpose — a workspace config is a file the jail's own agent can rewrite"}
+		return Config{}, &ResolveRefusal{Kind: RefusalMissingProfile, Message: "No AWS profile is set for Bedrock. Run " +
+			"`yolo config set allow.aws-auth.profile <profile> --user` on the host, naming the profile to use. " +
+			"Only your user config can set this (user-scope), so the agent in the jail cannot change it."}
 	}
 	role := strings.TrimSpace(s.RoleARN)
 	policy := strings.TrimSpace(s.SessionPolicy)
@@ -187,9 +184,10 @@ func (s Settings) Resolve() (Config, error) {
 	// A policy without a role would be silently unused. Refuse it rather than
 	// suggesting that it narrowed the credential when no AssumeRole call can attach it.
 	if policy != "" && role == "" {
-		return Config{}, &ResolveRefusal{Kind: RefusalPolicyWithoutRole, Message: fmt.Sprintf("%s is set but %s is not: an inline session policy is an "+
-			"argument to AssumeRole, so without a role there is nothing to attach it to",
-			settingsScope(SettingSessionPolicy), settingsScope(SettingRoleARN))}
+		return Config{}, &ResolveRefusal{Kind: RefusalPolicyWithoutRole, Message: fmt.Sprintf("%s is set but %s is not, and a session policy only applies to a role. "+
+			"Set %s, or remove %s.",
+			settingsScope(SettingSessionPolicy), settingsScope(SettingRoleARN),
+			settingsScope(SettingRoleARN), settingsScope(SettingSessionPolicy))}
 	}
 
 	// BOTH ARMS AT ONCE cannot be resolved in the direction that grants. Preferring
@@ -197,17 +195,16 @@ func (s Settings) Resolve() (Config, error) {
 	// narrower (confusing); preferring un-narrowed would silently discard a narrowing
 	// they configured (unsafe). Neither is a guess worth making.
 	if s.Unnarrowed && role != "" {
-		return Config{}, &ResolveRefusal{Kind: RefusalConflictingNarrowing, Message: fmt.Sprintf("%s is true AND %s is set — drop one: the role is a narrowing "+
-			"and %s asks for none, so which wins is not something this service should guess",
-			settingsScope(SettingUnnarrowed), settingsScope(SettingRoleARN),
-			settingsScope(SettingUnnarrowed))}
+		return Config{}, &ResolveRefusal{Kind: RefusalConflictingNarrowing, Message: fmt.Sprintf("%s is true and %s is also set, and they contradict each other. "+
+			"Remove one of them.",
+			settingsScope(SettingUnnarrowed), settingsScope(SettingRoleARN))}
 	}
 
 	switch {
 	case role != "" && policy != "":
 		if err := validPolicyJSON(policy); err != nil {
-			return Config{}, &ResolveRefusal{Kind: RefusalInvalidPolicy, Message: fmt.Sprintf("%s is not a JSON policy document: %v — STS would refuse "+
-				"every mint, so this is refused at spawn instead",
+			return Config{}, &ResolveRefusal{Kind: RefusalInvalidPolicy, Message: fmt.Sprintf("%s is not a valid JSON policy document (%v). "+
+				"Fix it. Until then, Bedrock requests fail.",
 				settingsScope(SettingSessionPolicy), err)}
 		}
 		return Config{Profile: profile, Narrowing: Narrowing{

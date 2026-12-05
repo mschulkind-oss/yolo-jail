@@ -377,10 +377,10 @@ func TestPackCLIHandlerAuditsReadLookupsAndKeepsMultiwriteInert(t *testing.T) {
 	if rc, out := request("evaluate", "update", "a1"); rc != 0 || !strings.Contains(out, `"verdict":"asks"`) {
 		t.Fatalf("evaluate rc=%d %q", rc, out)
 	}
-	if rc, out := request("ask", "update", "a1"); rc != 0 || !strings.Contains(out, "cannot be filed") {
+	if rc, out := request("ask", "update", "a1"); rc != 0 || !strings.Contains(out, "cannot make changes through the host yet") {
 		t.Fatalf("ask rc=%d %q", rc, out)
 	}
-	if rc, out := request("ask", "update", "a1", "b1"); rc != 0 || !strings.Contains(out, `"verdict":"refused"`) || strings.Contains(out, "cannot be filed") {
+	if rc, out := request("ask", "update", "a1", "b1"); rc != 0 || !strings.Contains(out, `"verdict":"refused"`) || strings.Contains(out, "cannot make changes through the host yet") {
 		t.Fatalf("ask blocked multiwrite rc=%d output=%q", rc, out)
 	}
 	select {
@@ -560,7 +560,7 @@ func TestPackCLIReadDeniedWithoutGateStandingAndOutsideRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _, err := withoutRead.serveCLI(context.Background(), "act", "launch", []string{"read"}, nil)
-	if err != nil || v.Verdict != "refused" || v.Rule != "read grant missing" {
+	if err != nil || v.Verdict != "refused" || !strings.Contains(v.Next, "yolo allow") {
 		t.Fatalf("read without standing: %+v %v", v, err)
 	}
 	selected.ReadStanding = true
@@ -622,8 +622,8 @@ func TestPackCLIPredictionCannotClaimAnInactiveWriteRuns(t *testing.T) {
 	}
 	for _, op := range []string{"evaluate", "act", "ask"} {
 		v, _, err := active.serveCLI(context.Background(), op, "launch", []string{"update", "a1"}, nil)
-		if err != nil || v.Verdict != "refused" || v.Rule != "pack approval effects are not active" ||
-			strings.Contains(v.Next, "Wait for") || !strings.Contains(v.Next, "ask the human to perform this operation on the host") {
+		if err != nil || v.Verdict != "refused" || !strings.Contains(v.Next, "Nothing ran") ||
+			strings.Contains(v.Next, "Wait for") || !strings.Contains(v.Next, "Ask the human to do this on the host") {
 			t.Fatalf("%s predicted/performed an inactive write: %+v %v", op, v, err)
 		}
 	}

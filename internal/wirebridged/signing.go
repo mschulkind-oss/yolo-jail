@@ -126,9 +126,10 @@ func signingFailure(err error) error {
 			message: "wire-bridge: " + err.Error()}
 	case errors.As(err, &ue):
 		return &credentialError{status: http.StatusServiceUnavailable, typ: "api_error",
-			message: "wire-bridge: the aws-auth credential service did not answer (" + ue.Err.Error() +
-				"). Is the aws-auth loophole enabled for this jail? If your SSO session lapsed, run " +
-				"`aws sso login --profile <your profile>` on the host; the next request picks it up."}
+			message: "The AWS credential service did not answer (" + ue.Err.Error() +
+				"). If your AWS login expired, run `aws sso login --profile <your profile>` on the host. " +
+				"The next request uses it. If that does not help, run `yolo check` on the host to see " +
+				"whether the service is running."}
 	case errors.As(err, &ee):
 		// aws-auth's own refusal (a lapsed session names `aws sso login --profile …`)
 		// is the sentence the human needs, so it is forwarded as is.

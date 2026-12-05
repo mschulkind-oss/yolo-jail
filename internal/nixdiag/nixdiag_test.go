@@ -47,7 +47,7 @@ func TestDiagnoseNixBuildFailure(t *testing.T) {
 	for _, sys := range []string{"aarch64-linux", "x86_64-linux", "riscv64-linux"} {
 		title, rem := DiagnoseNixBuildFailure(
 			[]string{"error: a '" + sys + "' is required to build /nix/store/x.drv"}, false, remedy)
-		if title != "Image build needs a Linux builder" || rem != "Part of the image isn't in the binary cache and must be built.\nREMEDY" {
+		if title != "Image build needs a Linux builder" || rem != "REMEDY" {
 			t.Errorf("explicit cross (%s): %q / %q", sys, title, rem)
 		}
 	}

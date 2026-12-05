@@ -29,7 +29,7 @@ func TestSelectedCLIExactOnceExpiresOrIsRevokedWithoutHostEffect(t *testing.T) {
 			}
 			v, _, err := f.call(t, "act", "update", "a1")
 			if name == "expired" {
-				if _, ok := brokerstore.IsLapsedAllow(err); !ok || v.Verdict != "refused" || !strings.Contains(v.Next, "retry the same call") || f.effects(t) != 0 {
+				if _, ok := brokerstore.IsLapsedAllow(err); !ok || v.Verdict != "refused" || !strings.Contains(v.Next, "Run the same command again") || f.effects(t) != 0 {
 					t.Fatalf("expired once was not a named refusal: %+v %v", v, err)
 				}
 			} else if err != nil || v.Verdict != "asks" || f.effects(t) != 0 {
@@ -66,7 +66,7 @@ func TestSelectedCLIRevalidationNamesTheClassifierError(t *testing.T) {
 	}
 	f.h.classifier.deadline = time.Nanosecond
 	_, err := f.h.revalidate(f.pending(t)[0])
-	if err == nil || !strings.Contains(err.Error(), "current classifier refused this call") || !strings.Contains(err.Error(), "deadline exceeded") {
+	if err == nil || !strings.Contains(err.Error(), "could not tell what this command would change") || !strings.Contains(err.Error(), "deadline exceeded") {
 		t.Fatalf("revalidation hid the classifier's error: %v", err)
 	}
 }

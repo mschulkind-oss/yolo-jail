@@ -21,22 +21,22 @@ var circleCIProjectSlug = regexp.MustCompile(`^gh/([A-Za-z0-9_.-]+)/([A-Za-z0-9_
 // versioned classifier protocol and writes one answer; it never runs CircleCI.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) != 1 || args[0] != "circleci" {
-		fmt.Fprintln(stderr, "use the selected circleci pack's classifier dispatch")
+		fmt.Fprintln(stderr, "This command is run by yolo for the circleci pack. It is not meant to be run by hand.")
 		return 64
 	}
 	var input callbroker.CLIInput
 	decoder := json.NewDecoder(io.LimitReader(stdin, 64*1024+1))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&input); err != nil {
-		fmt.Fprintln(stderr, "CircleCI classifier input is invalid; retry the selected circleci command")
+		fmt.Fprintln(stderr, "yolo could not read the circleci command it was given, so nothing ran. Run the circleci command again.")
 		return 2
 	}
 	if err := decoder.Decode(new(any)); err != io.EOF {
-		fmt.Fprintln(stderr, "CircleCI classifier input has trailing data; retry the selected circleci command")
+		fmt.Fprintln(stderr, "yolo could not read the circleci command it was given because extra data followed it, so nothing ran. Run the circleci command again.")
 		return 2
 	}
 	if input.Version != protocolVersion && input.Version != typedProtocolVersion || input.Front != "cli" || len(input.Argv) == 0 {
-		fmt.Fprintln(stderr, "CircleCI classifier protocol is unsupported; rebuild yolo and retry")
+		fmt.Fprintln(stderr, "The circleci pack and this yolo disagree on how to talk to each other, so nothing ran. Restart the jail so its tools match the host's yolo.")
 		return 2
 	}
 	answer := Classify(input)
@@ -56,7 +56,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 func Classify(input callbroker.CLIInput) callbroker.Answer {
 	answer := callbroker.Answer{Version: typedProtocolVersion}
 	if input.Version != protocolVersion && input.Version != typedProtocolVersion || input.Front != "cli" || len(input.Argv) == 0 {
-		return refused(answer, "unsupported", "unsupported CircleCI classifier input", "Use a selected yolo build and retry the CircleCI command")
+		return refused(answer, "unsupported", "The circleci pack and this yolo disagree on how to talk to each other, so nothing ran.", "Restart the jail so its tools match the host's yolo.")
 	}
 	argv := input.Argv
 	if len(argv) == 1 && (argv[0] == "--help" || argv[0] == "--version" || argv[0] == "version") {
@@ -69,7 +69,7 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 	}
 	sp, rest := lookupSpec(argv)
 	if sp == nil {
-		return refused(answer, "unsupported", "this CircleCI verb is not enabled by the scoped pack", unsupportedNext)
+		return refused(answer, "unsupported", unsupportedVerb, unsupportedNext)
 	}
 	args, err := parseArgs(sp, rest)
 	if err != nil {
@@ -81,7 +81,7 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 	project := args.project
 	if sp.resolve == byProject {
 		if project == "" {
-			return refused(answer, "unsupported", sp.verb[0]+" "+sp.verb[1]+" requires --project because host git-remote discovery is not used by the broker", "Use `circleci "+strings.Join(sp.verb, " ")+" --project gh/<org>/<repo>`")
+			return refused(answer, "unsupported", "circleci "+sp.verb[0]+" "+sp.verb[1]+" needs --project <slug> here, because the broker does not read your git remotes to find it.", "Use `circleci "+strings.Join(sp.verb, " ")+" --project gh/<org>/<repo>`")
 		}
 		if r := checkRoot(input.Roots, project); r != nil {
 			answer.Refused = r
@@ -257,19 +257,22 @@ func parseArgs(sp *spec, args []string) (parsed, error) {
 
 func checkRoot(roots []string, project string) *callbroker.Refusal {
 	if !circleCIProjectSlug.MatchString(project) {
-		return &callbroker.Refusal{Class: "scope", Reason: "only a GitHub CircleCI project slug (`gh/<org>/<repo>`) can be scoped by this pack", NextStep: "Use the GitHub project slug for a repository approved at this workspace's CircleCI scope gate"}
+		return &callbroker.Refusal{Class: "scope", Reason: nonGitHubSlug, NextStep: nonGitHubSlugNext}
 	}
 	for _, root := range roots {
 		if project == root {
 			return nil
 		}
 	}
-	return &callbroker.Refusal{Class: "scope", Reason: "the CircleCI project is not a gate-approved workspace root", NextStep: scopeNext}
+	return &callbroker.Refusal{Class: "scope", Reason: "This CircleCI project is not one of the repositories this workspace may use, so nothing ran.", NextStep: scopeNext}
 }
 
 const (
-	unsupportedNext = "Use `circleci run list --project gh/<org>/<repo>` for scoped reads, or run the command on the host"
-	scopeNext       = "Add the repository to this workspace's approved scope with `yolo check`, then retry"
+	nonGitHubSlug     = "This pack can only limit CircleCI commands to a GitHub project slug such as gh/<org>/<repo>."
+	nonGitHubSlugNext = "Use the GitHub project slug of a repository this workspace may use."
+	unsupportedVerb   = "This circleci command is not one the pack allows, so nothing ran."
+	unsupportedNext   = "Use `circleci run list --project gh/<org>/<repo>` for scoped reads, or run the command on the host"
+	scopeNext         = "Run yolo request github repos <OWNER/REPO> and ask the human to run yolo config apply on the host. Then run the command again."
 )
 
 func desc(sp *spec, args parsed) string {
@@ -287,7 +290,7 @@ func desc(sp *spec, args parsed) string {
 // lookups, so resolving an id never needs a lookup of its own.
 func classifyRooted(answer callbroker.Answer, input callbroker.CLIInput, sp *spec, args parsed) callbroker.Answer {
 	if len(input.Roots) == 0 {
-		return refused(answer, "scope", "the CircleCI project is not a gate-approved workspace root", scopeNext)
+		return refused(answer, "scope", "This CircleCI project is not one of the repositories this workspace may use, so nothing ran.", scopeNext)
 	}
 	var reads []callbroker.Read
 	for _, root := range input.Roots {
@@ -297,7 +300,7 @@ func classifyRooted(answer callbroker.Answer, input callbroker.CLIInput, sp *spe
 		reads = append(reads, callbroker.Read{Cell: sp.cell, Chain: []callbroker.Resource{{Type: "project", ID: root}}, Description: desc(sp, args)})
 	}
 	if len(reads) == 0 {
-		return refused(answer, "scope", "the CircleCI project is not a gate-approved workspace root", scopeNext)
+		return refused(answer, "scope", "This CircleCI project is not one of the repositories this workspace may use, so nothing ran.", scopeNext)
 	}
 	return readAnswer(answer, input, reads)
 }
@@ -338,12 +341,12 @@ func classifyResolved(answer callbroker.Answer, input callbroker.CLIInput, sp *s
 		return answer
 	}
 	if value.Status != "" || len(value.Value) == 0 {
-		return refused(answer, "scope", "the project of this CircleCI id could not be resolved", "Ask for a read grant on the repository (`yolo request`), then retry, or run the command on the host")
+		return refused(answer, "scope", "yolo could not find which project this CircleCI id belongs to, so nothing ran.", "Run yolo request to ask for read access to the repository, then run the command again. Or ask the human to run it on the host.")
 	}
 	var f fact
 	if err := json.Unmarshal(value.Value, &f); err != nil || f.ProjectSlug == "" || f.PipelineID == "" || sp.resolve == byJob && f.WorkflowID == "" ||
 		!literal(f.PipelineID) || !literal(f.WorkflowID) && sp.resolve == byJob {
-		return refused(answer, "scope", "the CircleCI lookup did not name the id's project", "Retry the command; if it repeats, run it on the host")
+		return refused(answer, "scope", "The CircleCI lookup did not say which project this id belongs to, so nothing ran.", "Run the command again. If it fails the same way, ask the human to run it on the host.")
 	}
 	if r := checkRoot(input.Roots, f.ProjectSlug); r != nil {
 		answer.Refused = r
@@ -388,7 +391,7 @@ func build(answer callbroker.Answer, input callbroker.CLIInput, sp *spec, args p
 // output, so it joins the working set (joins_working_set cell = "trigger_pipelines").
 func extract(answer callbroker.Answer, input callbroker.CLIInput, sp *spec, args parsed) callbroker.Answer {
 	if sp.cell != "trigger_pipelines" || input.Execution == nil || input.Execution.ExitCode != 0 || args.project == "" {
-		return refused(answer, "unsupported", "this call created nothing the broker can name", "Run `circleci run list --project gh/<org>/<repo>` to find it")
+		return refused(answer, "unsupported", "This call created nothing that yolo can name, so yolo cannot track it.", "Run `circleci run list --project gh/<org>/<repo>` to find it")
 	}
 	if r := checkRoot(input.Roots, args.project); r != nil {
 		answer.Refused = r
@@ -399,14 +402,14 @@ func extract(answer callbroker.Answer, input callbroker.CLIInput, sp *spec, args
 		PipelineID string `json:"pipeline_id"`
 	}
 	if err := json.Unmarshal([]byte(input.Execution.Stdout), &out); err != nil {
-		return refused(answer, "unsupported", "the trigger printed no JSON naming the pipeline", "Pass --json so the created pipeline joins the working set")
+		return refused(answer, "unsupported", "The trigger printed no JSON naming the pipeline it started, so yolo cannot track it.", "Run the trigger with --json so yolo can track the pipeline it starts.")
 	}
 	id := out.PipelineID
 	if id == "" {
 		id = out.ID
 	}
 	if !literal(id) {
-		return refused(answer, "unsupported", "the trigger printed no pipeline id", "Pass --json so the created pipeline joins the working set")
+		return refused(answer, "unsupported", "The trigger printed no pipeline id, so yolo cannot track the pipeline it started.", "Run the trigger with --json so yolo can track the pipeline it starts.")
 	}
 	answer.Joined = []callbroker.JoinedResource{{Cell: "trigger_pipelines", Chain: []callbroker.Resource{{Type: "pipeline", ID: id}, {Type: "project", ID: args.project}}}}
 	return answer
@@ -430,7 +433,7 @@ func refusedCommand(argv []string) *callbroker.Refusal {
 	}
 	switch argv[0] {
 	case "api":
-		return r("`circleci api` is a raw passthrough to every API version and would bypass every cell", "Use a named verb such as `circleci run list --project gh/<org>/<repo>`; otherwise run it on the host")
+		return r("`circleci api` is a raw passthrough to every API version and would skip every limit this pack sets", "Use a named verb such as `circleci run list --project gh/<org>/<repo>`; otherwise run it on the host")
 	case "auth", "setting", "settings":
 		return r("`circleci "+argv[0]+"` prints, moves or redirects the host credential", "Ask the human to run `circleci auth login` on the host; the credential never enters the jail")
 	case "env":

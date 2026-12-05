@@ -122,7 +122,7 @@ func TestResolveSelectedIOPathsRefusesAmbiguousManagerOwnership(t *testing.T) {
 		calls++
 		return "/same.slice", nil
 	}, nil, os.ReadFile)
-	if err == nil || !strings.Contains(err.Error(), "manager ownership is ambiguous") || calls != 2 {
+	if err == nil || !strings.Contains(err.Error(), "both the user and the system") || calls != 2 {
 		t.Fatalf("ambiguous selected manager result: calls=%d err=%v", calls, err)
 	}
 }

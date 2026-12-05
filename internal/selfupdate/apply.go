@@ -158,7 +158,7 @@ func DeployCheckout(ctx context.Context, exe, dir string, opts CheckoutOptions, 
 	}
 	if dirty != "" {
 		if !opts.Autostash {
-			return fmt.Errorf("the checkout at %s has uncommitted changes; commit or stash them, run `yolo update --from %s --autostash` to set them aside for the deploy and restore them after, or run `just install` there to install them as they are", dir, shquote.Quote(dir))
+			return fmt.Errorf("The checkout at %s has uncommitted changes, so yolo did not deploy it. Commit or stash them first. To set them aside for the deploy and restore them after, run `yolo update --from %s --autostash`. To install them as they are, run `just install` there", dir, shquote.Quote(dir))
 		}
 		stash := Step{Argv: []string{"git", "stash", "push", "--include-untracked", "-m", AutostashMessage}, Dir: dir}
 		if err := runStep(ctx, run, stash, stdout, stderr); err != nil {

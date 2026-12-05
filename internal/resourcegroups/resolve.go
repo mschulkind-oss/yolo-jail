@@ -17,7 +17,7 @@ type ManagerQuery func(argv []string) (string, error)
 // enumerates devices only from that group's io.max file. It performs no writes or scans.
 func ResolveSelectedIOPaths(unit string, query ManagerQuery, mountInfo []byte, readFile IOReadFile) (IOPaths, error) {
 	if unit == "" || query == nil || readFile == nil {
-		return IOPaths{}, fmt.Errorf("selected resource-group observer is unavailable")
+		return IOPaths{}, fmt.Errorf("yolo cannot read the resource group this project uses on this machine")
 	}
 	controlGroup, userManager, err := selectedControlGroup(unit, query)
 	if err != nil {
@@ -34,7 +34,7 @@ func ResolveSelectedIOPaths(unit string, query ManagerQuery, mountInfo []byte, r
 	assigned := filepath.Join(assignedDir, "io.max")
 	data, err := readFile(assigned)
 	if err != nil {
-		return IOPaths{}, fmt.Errorf("selected unit %q io.max is unavailable: %w", unit, err)
+		return IOPaths{}, fmt.Errorf("yolo could not read the disk I/O limits of %q: %w", unit, err)
 	}
 	parsed, _ := parseIOMax(data)
 	devices := make([]string, 0, len(parsed.values)+len(parsed.ambiguous))
@@ -47,7 +47,7 @@ func ResolveSelectedIOPaths(unit string, query ManagerQuery, mountInfo []byte, r
 	sort.Strings(devices)
 	devices = uniqueStrings(devices)
 	if len(devices) == 0 {
-		return IOPaths{}, fmt.Errorf("selected unit %q io.max has no device records; device policy is unknown (no host-wide device scan performed)", unit)
+		return IOPaths{}, fmt.Errorf("The disk I/O limits of %q list no devices, so yolo does not know which disks it limits. yolo did not scan the whole machine.", unit)
 	}
 	ancestors := make([]string, 0)
 	for dir := filepath.Dir(assignedDir); dir != assignedDir; dir = filepath.Dir(dir) {
@@ -88,9 +88,9 @@ func selectedControlGroup(unit string, query ManagerQuery) (string, bool, error)
 	case 1:
 		return found[0], foundUser && systemManagerObserved, nil
 	case 0:
-		return "", false, fmt.Errorf("selected unit %q has no verified ControlGroup in either systemd manager", unit)
+		return "", false, fmt.Errorf("yolo cannot find %q in either systemd manager", unit)
 	default:
-		return "", false, fmt.Errorf("selected unit %q is present in both systemd managers; manager ownership is ambiguous", unit)
+		return "", false, fmt.Errorf("%q exists in both the user and the system systemd manager, so yolo cannot tell which one owns it", unit)
 	}
 }
 
@@ -128,24 +128,24 @@ func cgroup2MountFor(mountInfo []byte, controlGroup string) (cgroupMount, error)
 		}
 	}
 	if len(matches) == 0 {
-		return cgroupMount{}, fmt.Errorf("no cgroup-v2 mount maps selected unit path %q", controlGroup)
+		return cgroupMount{}, fmt.Errorf("no cgroup v2 mount holds the resource group path %q", controlGroup)
 	}
 	sort.Slice(matches, func(i, j int) bool { return len(matches[i].root) > len(matches[j].root) })
 	if len(matches) > 1 && len(matches[0].root) == len(matches[1].root) {
-		return cgroupMount{}, fmt.Errorf("multiple cgroup-v2 mounts map selected unit path %q", controlGroup)
+		return cgroupMount{}, fmt.Errorf("more than one cgroup v2 mount holds the resource group path %q", controlGroup)
 	}
 	return matches[0], nil
 }
 
 func mapControlGroup(mount cgroupMount, controlGroup string) (string, error) {
 	if !pathWithin(controlGroup, mount.root) {
-		return "", fmt.Errorf("selected unit path %q is outside cgroup mount root %q", controlGroup, mount.root)
+		return "", fmt.Errorf("the resource group path %q is outside the cgroup mount %q", controlGroup, mount.root)
 	}
 	relative := strings.TrimPrefix(controlGroup, mount.root)
 	relative = strings.TrimPrefix(relative, string(filepath.Separator))
 	mapped := filepath.Join(mount.mountPoint, relative)
 	if !pathWithin(mapped, mount.mountPoint) || mapped == mount.mountPoint {
-		return "", fmt.Errorf("selected unit path %q does not map to a child cgroup", controlGroup)
+		return "", fmt.Errorf("the resource group path %q is not a child cgroup", controlGroup)
 	}
 	return mapped, nil
 }

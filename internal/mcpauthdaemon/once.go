@@ -124,7 +124,7 @@ func (b *broker) runOnce(stop <-chan struct{}) {
 	}
 	once, err := b.newOnceBroker()
 	if err != nil {
-		b.onceWarn("one-sign-in state is unavailable; repair host state permissions and relaunch: " + err.Error())
+		b.onceWarn("yolo cannot read its shared MCP sign-ins (" + err.Error() + "), so each jail signs in on its own for now. Run `yolo check` on the host to find the file, fix its permissions, then start a new jail.")
 		return
 	}
 	sources := b.onceSources()

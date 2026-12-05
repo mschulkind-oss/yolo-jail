@@ -117,12 +117,12 @@ func (r Report) Summary() string {
 	// the distinction the number alone does not.
 	var line string
 	if r.Bytes() == 0 {
-		line = fmt.Sprintf("Base home holds %s of legacy per-workspace state, all EMPTY "+
-			"directories (no data to preserve): %s.",
+		line = fmt.Sprintf("The shared jail home has %s left over from older yolo versions, all "+
+			"empty directories with nothing to preserve: %s.",
 			plural(total, "entry", "entries"), strings.Join(parts, ", "))
 	} else {
-		line = fmt.Sprintf("Legacy per-workspace state in the base home: %s — %s in %s total.",
-			strings.Join(parts, ", "), humanBytes(r.Bytes()), plural(total, "entry", "entries"))
+		line = fmt.Sprintf("The shared jail home holds %s in %s left over from older yolo versions: %s.",
+			humanBytes(r.Bytes()), plural(total, "entry", "entries"), strings.Join(parts, ", "))
 	}
 	if unreadable > 0 {
 		line += fmt.Sprintf(" %s could not be read and is counted as-is.", plural(unreadable, "entry", "entries"))

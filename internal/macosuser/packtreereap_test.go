@@ -72,7 +72,7 @@ func TestALingeringGuestHandsTheTreeToTheReaperWhichRemovesItOnceItExits(t *test
 	if rc != 0 {
 		t.Fatalf("RunMacosUser = %d\n%s", rc, out)
 	}
-	if strings.Contains(out.String(), "Kept guest pack tree") {
+	if strings.Contains(out.String(), "kept this session's copy of its packs") {
 		t.Errorf("a launch that handed its tree off still kept it:\n%s", out)
 	}
 	if !strings.Contains(out.String(), "removed in the background once sandbox process 71286 (sleep) has exited") {
@@ -294,7 +294,7 @@ func TestAHandoffSkippedForWantOfAPinnedYoloSaysWhy(t *testing.T) {
 	if n := strings.Count(out.String(), "no pinned yolo to run it from"); n != 1 {
 		t.Errorf("the skipped hand-off was named %d times, want once:\n%s", n, out)
 	}
-	if !strings.Contains(out.String(), "Kept guest pack tree") {
+	if !strings.Contains(out.String(), "kept this session's copy of its packs") {
 		t.Errorf("the Kept line is gone:\n%s", out)
 	}
 }

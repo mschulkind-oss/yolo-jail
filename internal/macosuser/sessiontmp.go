@@ -222,7 +222,7 @@ func composedTmpdirEnvProblem(variable, tmpdir string, roots []string, sharedTmp
 	if t == "/private/tmp" || strings.HasPrefix(t, "/private/tmp/") {
 		msg += "; or, to use the shared /tmp, run `yolo config set macos_user_shared_tmp true --user`"
 	}
-	return msg + " (MMP-D20)."
+	return msg + "."
 }
 
 // privateSpelling is p cleaned, with /tmp, /var and /etc spelled under /private, where macOS keeps

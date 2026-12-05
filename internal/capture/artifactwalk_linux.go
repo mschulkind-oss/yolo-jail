@@ -33,12 +33,12 @@ func (d *driver) artifactWalk(visit func(string, *os.File, os.FileInfo, string) 
 				return err
 			}
 			if n == len(buf) {
-				return fmt.Errorf("program capture: overlong link %q — fix the recipe", rel)
+				return fmt.Errorf("yolo could not capture this program: the link %q has a target too long to read. Fix the pack's install steps, then run it again.", rel)
 			}
 			return visit(rel, nil, nil, string(buf[:n]))
 		}
 		if st.Mode&unix.S_IFMT != unix.S_IFDIR && st.Mode&unix.S_IFMT != unix.S_IFREG {
-			return fmt.Errorf("program capture: special output %q — fix the selected recipe", rel)
+			return fmt.Errorf("yolo could not capture this program: %q is not a plain file, folder or link. Fix the pack's install steps, then run it again.", rel)
 		}
 		flags := unix.O_RDONLY | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
 		if st.Mode&unix.S_IFMT == unix.S_IFDIR {
@@ -55,14 +55,14 @@ func (d *driver) artifactWalk(visit func(string, *os.File, os.FileInfo, string) 
 			return err
 		}
 		if st.Dev != pinned.Dev || st.Ino != pinned.Ino || st.Mode != pinned.Mode {
-			return fmt.Errorf("program capture: output %q changed while opening — retry the sealed install", rel)
+			return fmt.Errorf("yolo could not capture this program: %q changed while yolo was reading it. Run the install again.", rel)
 		}
 		info, err := file.Stat()
 		if err != nil {
 			return err
 		}
 		if info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 || info.Mode().Perm()&0002 != 0 {
-			return fmt.Errorf("program capture: unsafe permissions on %q — fix the selected recipe", rel)
+			return fmt.Errorf("yolo could not capture this program: %q has unsafe permissions. Fix the pack's install steps, then run it again.", rel)
 		}
 		if err := visit(rel, file, info, ""); err != nil {
 			return err
@@ -95,7 +95,7 @@ func (d *driver) artifactWalk(visit func(string, *os.File, os.FileInfo, string) 
 			}
 			if err != nil {
 				unix.Close(parent)
-				return fmt.Errorf("program capture: parent of %q is not a no-follow directory — fix the selected recipe: %w", root, err)
+				return fmt.Errorf("yolo could not capture this program: a folder above %q is a link or cannot be opened. Fix the pack's install steps, then run it again (%w).", root, err)
 			}
 			// Ancestors appear in the manifest too; derive their modes from pinned fds.
 			borrowed, err := unix.Dup(next)
@@ -185,7 +185,7 @@ func (d *driver) transferArtifacts(baseline snapshot, res *Result) error {
 func (d *driver) pinArtifactHome() error {
 	fd, err := unix.Open(d.home, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return fmt.Errorf("program capture: cannot pin capture home — retry in the supported sealed Linux runtime: %w", err)
+		return fmt.Errorf("yolo could not capture this program: yolo could not open the capture folder. Run the install again inside a Linux jail (%w).", err)
 	}
 	d.artifactHome = os.NewFile(uintptr(fd), "capture-home")
 	return nil

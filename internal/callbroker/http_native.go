@@ -32,7 +32,7 @@ func (h *HTTPHandler) verifyHTTPNativeReads(ctx context.Context, jail string, re
 	seen := make(map[Resource]string)
 	for _, chain := range reads {
 		if len(chain)-1 > maxLookupRounds {
-			return errors.New("HTTP native ancestry exceeds three lookup rounds; narrow the requested resource")
+			return errors.New("This resource is nested too deeply for yolo to check where it belongs, so nothing was sent. Name a resource closer to the top.")
 		}
 		for i := 0; i+1 < len(chain); i++ {
 			child, claimedParent := chain[i], chain[i+1]
@@ -45,11 +45,11 @@ func (h *HTTPHandler) verifyHTTPNativeReads(ctx context.Context, jail string, re
 				return err
 			}
 			if prior, found := seen[child]; found && prior != parent {
-				return errors.New("HTTP native parent changed within the call; inspect the host resource before retrying")
+				return errors.New("The resource moved while yolo was checking where it belongs, so nothing was sent. Check the resource on the host, then send the request again.")
 			}
 			seen[child] = parent
 			if claimedParent.ID != parent {
-				return errors.New("HTTP native parent differs from the classified chain; inspect the host resource and retry")
+				return errors.New("The resource belongs somewhere other than where the pack said, so nothing was sent. Check the resource on the host, then send the request again.")
 			}
 		}
 	}
@@ -61,13 +61,13 @@ func nativeHTTPLookup(lookups []loopholedecl.CallBrokerLookup, resource string) 
 	for _, lookup := range lookups {
 		if lookup.HTTPResource == resource {
 			if matched.Name != "" {
-				return matched, errors.New("HTTP native resource has conflicting lookup mappings; fix the selected pack")
+				return matched, errors.New("The pack gives two different ways to look up this resource, so nothing was sent. This is a bug in the pack: report it to the pack's author.")
 			}
 			matched = lookup
 		}
 	}
 	if matched.Name == "" || matched.HTTPMethod != "GET" || !strings.Contains(matched.HTTPPath, "{id}") {
-		return matched, errors.New("HTTP native resource has no declared GET mapping; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author")
+		return matched, errors.New("The pack does not say how to look up this resource, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 	}
 	return matched, nil
 }
@@ -98,7 +98,7 @@ func (h *HTTPHandler) readHTTPNativeParentWithFact(ctx context.Context, jail str
 		return "", err
 	}
 	if h.input.Executor != "core" {
-		return "", errors.New("custom HTTP signer has no approved lookup protocol; use a core executor pack")
+		return "", errors.New("yolo cannot yet look things up for a pack that signs requests in its own way, so nothing was sent. Use a pack that lets yolo sign the request, or ask the human to do this on the host.")
 	}
 	path := strings.ReplaceAll(lookup.HTTPPath, "{id}", url.PathEscape(child.ID))
 	original := HTTPCall{Method: "GET", Path: path}
@@ -106,7 +106,7 @@ func (h *HTTPHandler) readHTTPNativeParentWithFact(ctx context.Context, jail str
 	classifier.Roots = slices.Clone(sf.Repos)
 	classified, err := classifier.ClassifyHTTP(ctx, original, h.input.HTTPBinding.HTTP.RequestHeaders)
 	if err != nil || classified.Refused != nil || len(classified.Writes) != 0 || len(classified.Reads) != 1 || len(classified.Reads[0]) == 0 || classified.Reads[0][0] != child || !slices.Contains(sf.Repos, classified.Reads[0][len(classified.Reads[0])-1].ID) || !sameHTTPBytes(original, classified.Canonical) {
-		return "", errors.New("HTTP native lookup did not classify as the identical standing read; fix the selected pack")
+		return "", errors.New("A lookup this pack makes is not the plain read the pack declares, so nothing was sent. This is a bug in the pack: report it to the pack's author.")
 	}
 	if err := h.gateHTTPLookup(ctx, classified); err != nil {
 		return "", err
@@ -115,7 +115,7 @@ func (h *HTTPHandler) readHTTPNativeParentWithFact(ctx context.Context, jail str
 		return "", err
 	}
 	if err := h.audit.RequiredContext(ctx, brokeraudit.Event{Event: "call-authorization", Service: h.input.Source, Jail: jail, Set: "read", Outcome: "authorized-before-lookup", CommandDigest: classified.CanonicalSHA256}); err != nil {
-		return "", errors.New("HTTP native lookup audit unavailable; repair the host audit log before retrying")
+		return "", errors.New("yolo could not write its audit log, so nothing was sent. Ask the human to check the host's disk space and permissions, then send the request again.")
 	}
 	credential, err := loadHTTPCredential(h.input.HTTPBinding.HTTP.Credential, []string{h.input.HTTPBinding.HTTP.Credential.Key})
 	if err != nil {
@@ -134,22 +134,22 @@ func (h *HTTPHandler) readHTTPNativeParentWithFact(ctx context.Context, jail str
 		return "", err
 	}
 	if err != nil || response.Status != 200 {
-		return "", errors.New("HTTP native fact lookup failed or returned no usable response; inspect the host resource before retrying")
+		return "", errors.New("The lookup of this resource failed or returned nothing usable, so nothing was sent. Check the resource on the host, then send the request again.")
 	}
 	if err := rejectDuplicateJSONFields(response.Body); err != nil {
-		return "", errors.New("HTTP native fact has duplicate or trailing fields; inspect the host resource")
+		return "", errors.New("The lookup of this resource returned duplicate or extra fields, so nothing was sent. Check the resource on the host, then send the request again.")
 	}
 	id, err := httpPointerString(response.Body, lookup.HTTPIDPointer)
 	if err != nil || id != child.ID {
-		return "", errors.New("HTTP native lookup returned a different or missing ID; inspect the host resource")
+		return "", errors.New("The lookup of this resource returned a different or missing id, so nothing was sent. Check the resource on the host, then send the request again.")
 	}
 	if lookup.HTTPParentPointer != "" {
 		parent, err = httpPointerString(response.Body, lookup.HTTPParentPointer)
 		if err != nil || parent == "" || len(classified.Reads[0]) < 2 || classified.Reads[0][1].ID != parent {
-			return "", errors.New("HTTP native lookup returned an unknown or changed parent; inspect the host resource")
+			return "", errors.New("The lookup of this resource named a parent yolo does not know or that changed, so nothing was sent. Check the resource on the host, then send the request again.")
 		}
 	} else if len(classified.Reads[0]) != 1 {
-		return "", errors.New("HTTP native root lookup asserted an undeclared parent; inspect the selected pack")
+		return "", errors.New("The lookup of a top-level resource named a parent the pack does not declare, so nothing was sent. This is a bug in the pack: report it to the pack's author.")
 	}
 	if _, _, err := h.currentAuthority(); err != nil {
 		return "", err
@@ -175,7 +175,7 @@ func (h *HTTPHandler) gateHTTPLookup(ctx context.Context, lookup HTTPResult) err
 	read := Classification{Reads: lookup.Reads, Operations: lookup.Operations}
 	if decided := decideBundle(policy, read, working, h.workspace, h.input.Source, now); decided.Verdict.Verdict != "runs" {
 		table := policy.Decide(read.Operations, brokerstore.ResolveWorkspace(h.workspace), workingMembers(working, now))
-		return fmt.Errorf("an ancestry lookup needs a read that policy does not allow (%s), and no HTTP lookup can be withheld; ask the human to change that line with `yolo allow` or `yolo request`, then retry", lineOf(table.Operations))
+		return fmt.Errorf("yolo needs a lookup to check where this resource belongs, but the rules do not allow it (%s), so nothing was sent. Ask the human to change that rule with yolo allow on the host, or run yolo request. Then send the request again.", lineOf(table.Operations))
 	}
 	return nil
 }
@@ -183,11 +183,11 @@ func (h *HTTPHandler) gateHTTPLookup(ctx context.Context, lookup HTTPResult) err
 func (h *HTTPHandler) lookupHTTP(jail string) LookupReader {
 	return func(ctx context.Context, declared loopholedecl.CallBrokerLookup, arguments []string) (json.RawMessage, error) {
 		if len(arguments) != 1 || arguments[0] == "" || strings.ContainsAny(arguments[0], "\x00\r\n") {
-			return nil, errors.New("HTTP lookup needs one valid native ID; fix the selected classifier")
+			return nil, errors.New("A lookup this pack makes needs one valid id, so nothing was sent. This is a bug in the pack: report it to the pack's author.")
 		}
 		bound, err := nativeHTTPLookup(h.input.Lookups, declared.HTTPResource)
 		if err != nil || bound.Name != declared.Name || bound.HTTPPath != declared.HTTPPath {
-			return nil, errors.New("HTTP lookup is not uniquely declared for its resource; fix the selected pack")
+			return nil, errors.New("The pack declares more than one way to look up this resource, so nothing was sent. This is a bug in the pack: report it to the pack's author.")
 		}
 		var fact json.RawMessage
 		_, err = h.readHTTPNativeParentWithFact(ctx, jail, bound, Resource{Type: bound.HTTPResource, ID: arguments[0]}, &fact)
@@ -195,7 +195,7 @@ func (h *HTTPHandler) lookupHTTP(jail string) LookupReader {
 			return nil, err
 		}
 		if len(fact) > classifierLimit {
-			return nil, errors.New("HTTP lookup facts exceed 64 KiB; narrow the selected read")
+			return nil, errors.New("The lookup answer is larger than 64 KiB, so nothing was sent. Ask for a smaller resource.")
 		}
 		return fact, nil
 	}

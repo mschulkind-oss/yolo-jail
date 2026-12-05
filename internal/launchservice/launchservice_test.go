@@ -339,8 +339,8 @@ func TestAdmitRefusesAFetchedPacksHostHalfByName(t *testing.T) {
 	if err == nil {
 		t.Fatal("a fetched pack's host half was admitted")
 	}
-	for _, want := range []string{`service "wire-bridge"`, `pack "wire-bridge"`, "its pack was fetched",
-		"not one yolo ships", "OQ-HS4", "select a local checkout of the pack by its file:// path"} {
+	for _, want := range []string{`service "wire-bridge"`, `pack "wire-bridge"`, "downloaded",
+		"not one yolo ships", "select a local copy of the pack by its file:// path"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal must say %q: %v", want, err)
 		}
@@ -383,7 +383,7 @@ func TestAdmitCarriesTheServicesRestartPolicy(t *testing.T) {
 // A host half must name `yolo`, and a service with no host half is named as such.
 func TestAdmitRefusesAnArgvThatIsNotYoloAndAMissingHalf(t *testing.T) {
 	odd := packFrom(t, "wire-bridge", fmt.Sprintf(bridgeManifest, `["/bin/sh", "-c", "true"]`), true)
-	if _, err := Admit([]*packload.Pack{odd}, "wire-bridge"); err == nil || !strings.Contains(err.Error(), "must name `yolo`") {
+	if _, err := Admit([]*packload.Pack{odd}, "wire-bridge"); err == nil || !strings.Contains(err.Error(), "must start `yolo`") {
 		t.Errorf("a non-yolo argv: %v", err)
 	}
 	half := packFrom(t, "b", `{"contributes": [{"kind": "service", "name": "b", "jail_daemon": {"cmd": ["yolo-jaild", "b"]}}]}`, true)

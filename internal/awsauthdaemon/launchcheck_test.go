@@ -64,7 +64,7 @@ func TestTheLaunchCheckWarnsForEveryFailureClass(t *testing.T) {
 		{"profile missing",
 			failing("The config profile (bedrock) could not be found"),
 			[]string{"not in the host's ~/.aws/config", "aws configure sso --profile bedrock",
-				"loopholes.aws-auth.settings.profile"},
+				"allow.aws-auth.profile"},
 			// A login for a profile that does not exist is wrong advice.
 			"aws sso login"},
 		{"rejected by STS",
@@ -86,7 +86,7 @@ func TestTheLaunchCheckWarnsForEveryFailureClass(t *testing.T) {
 			}
 			w := report.Warnings[0]
 			for _, want := range append(tc.want, "cannot mint a Bedrock credential",
-				"The launch continues") {
+				"starts anyway") {
 				if !strings.Contains(w, want) {
 					t.Errorf("warning lacks %q:\n%s", want, w)
 				}
@@ -109,7 +109,7 @@ func TestTheLaunchCheckWarnsForEveryFailureClass(t *testing.T) {
 // the Message names is on the AWS side, and a warning that names a setting says when a setting
 // takes effect.
 func TestTheLaunchCheckSaysHowEachFixReachesTheRunningService(t *testing.T) {
-	const awsSideOnly = "and then work with no relaunch"
+	const awsSideOnly = "Fixing that outside yolo takes effect right away"
 	for _, tc := range []struct {
 		name       string
 		out        awsauth.Output
@@ -141,8 +141,8 @@ func TestTheLaunchCheckSaysHowEachFixReachesTheRunningService(t *testing.T) {
 			if strings.Contains(w, awsSideOnly) {
 				t.Errorf("a warning whose fix can be a setting promises no relaunch outright:\n%s", w)
 			}
-			for _, want := range []string{"picked up with no relaunch",
-				"a change to loopholes.aws-auth.settings", "next launch"} {
+			for _, want := range []string{"A fix outside yolo takes effect right away",
+				"allow.aws-auth", "next launch"} {
 				if !strings.Contains(w, want) {
 					t.Errorf("warning lacks %q:\n%s", want, w)
 				}
@@ -274,7 +274,7 @@ func TestASlowMintIsBoundedByTheBudget(t *testing.T) {
 		if len(report.Warnings) != 1 {
 			t.Fatalf("report = %+v, want the earlier failure as one warning", report)
 		}
-		for _, want := range []string{"aws sso login --profile bedrock", "from the mint",
+		for _, want := range []string{"aws sso login --profile bedrock", "The last attempt failed",
 			"a new one had not finished within 100ms"} {
 			if !strings.Contains(report.Warnings[0], want) {
 				t.Errorf("warning lacks %q:\n%s", want, report.Warnings[0])

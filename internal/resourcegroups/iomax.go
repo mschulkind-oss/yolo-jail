@@ -143,16 +143,16 @@ type Split struct {
 // the full allowance by the percentage, which would overflow for large values.
 func SplitAllowance(allowance uint64, agentPercent int) (Split, error) {
 	if agentPercent < 1 || agentPercent > 99 {
-		return Split{}, fmt.Errorf("agent percent must be from 1 through 99")
+		return Split{}, fmt.Errorf("the agent share must be from 1 through 99 percent")
 	}
 	if allowance == 0 {
-		return Split{}, fmt.Errorf("finite assigned allowance must be positive")
+		return Split{}, fmt.Errorf("the disk I/O limit to split must be positive")
 	}
 	whole, remainder := allowance/100, allowance%100
 	agent := whole*uint64(agentPercent) + remainder*uint64(agentPercent)/100
 	batch := allowance - agent
 	if agent == 0 || batch == 0 {
-		return Split{Agent: agent, Batch: batch}, fmt.Errorf("allowance %d cannot produce positive finite children at %d%% agent share", allowance, agentPercent)
+		return Split{Agent: agent, Batch: batch}, fmt.Errorf("a limit of %d cannot be split into two positive limits at a %d%% agent share", allowance, agentPercent)
 	}
 	return Split{Agent: agent, Batch: batch}, nil
 }

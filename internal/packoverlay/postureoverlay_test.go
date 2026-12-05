@@ -165,14 +165,14 @@ func TestAnOwnerlessPostureOverlayIsAnOrphanOnlyWhereItsPostureIsSelected(t *tes
 	}
 
 	// A typo of the pack's OWN surface is the same orphan, which is the OQ-Z5 case the note
-	// existed for: "check the identity" is still the message.
+	// existed for: "yolo pack footprint" is still the message.
 	typo := piOwnerPack()
 	typo.Decl.Contributes = append(typo.Decl.Contributes, packdecl.Contribution{
 		Kind: packdecl.KindAutonomy, Guarded: &packdecl.AutonomyPosture{Config: json.RawMessage(
 			`[{"agent":"pi","name":"setings","codec":"json","path":"~/.pi/agent/settings.json",` +
 				`"managed":{"k":1}}]`)}})
 	set := Collect([]*packload.Pack{typo}, false, nil)
-	if len(set.Orphans) != 1 || !strings.Contains(set.Orphans[0].Reason(), "check the identity") {
+	if len(set.Orphans) != 1 || !strings.Contains(set.Orphans[0].Reason(), "yolo pack footprint") {
 		t.Errorf("a posture patch on a misspelled identity: orphans = %+v", set.Orphans)
 	}
 }
@@ -187,7 +187,7 @@ func TestAPostureOverlayOntoACoreSurfaceSaysWhatItIs(t *testing.T) {
 		t.Fatalf("orphans = %+v, want one core-owned orphan", set.Orphans)
 	}
 	if r := set.Orphans[0].Reason(); !strings.Contains(r,
-		"a posture's config patch contributes to a surface a pack owns") {
+		"yolo writes mise/config itself") {
 		t.Errorf("reason = %q", r)
 	}
 }

@@ -286,9 +286,9 @@ func printFonts(out printer, f FontSetup, file string, userConfig string) {
 			richtext.Escape(f.SharedMissing), ShareHostFontsKey, cfg)
 	}
 	if f.UserFontsLinked != "" {
-		out.printf("[dim]Fonts in the sandbox: %s is a link to another folder, which the sandbox "+
-			"profile does not open, so it is not listed. Keep your fonts in the folder itself to "+
-			"have them read.[/dim]", richtext.Escape(f.UserFontsLinked))
+		out.printf("[dim]Fonts in the sandbox: %s is a link to another folder, and the sandbox "+
+			"cannot follow it, so those fonts are not shared. Keep your fonts in the folder itself to "+
+			"share them.[/dim]", richtext.Escape(f.UserFontsLinked))
 	}
 	if f.SharedFrom != "" {
 		src := richtext.Escape(f.SharedFrom)

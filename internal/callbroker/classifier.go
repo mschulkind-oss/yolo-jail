@@ -193,15 +193,15 @@ func (c Classifier) ClassifyCLI(ctx context.Context, argv []string, stdin []byte
 // invocation hashes its own original stdin before dispatch.
 func (c Classifier) ClassifyCLIDigest(ctx context.Context, argv []string, stdinSHA256 string, read LookupReader) (Answer, error) {
 	if len(stdinSHA256) != 64 {
-		return Answer{}, errors.New("call broker stdin digest is invalid; retry the original call")
+		return Answer{}, errors.New("yolo could not check the input to this command, so nothing ran. Run the command again.")
 	}
 	for _, digit := range stdinSHA256 {
 		if !strings.ContainsRune("0123456789abcdef", digit) {
-			return Answer{}, errors.New("call broker stdin digest is invalid; retry the original call")
+			return Answer{}, errors.New("yolo could not check the input to this command, so nothing ran. Run the command again.")
 		}
 	}
 	if c.Source == "" || len(c.Argv) == 0 || len(argv) == 0 {
-		return Answer{}, errors.New("call broker classifier has no selected declaration or call; retry with its pack selected")
+		return Answer{}, errors.New("yolo has no pack settings for this command, so nothing ran. Restart the jail with the pack selected.")
 	}
 	ctx, cancel := context.WithTimeout(ctx, classificationBudget)
 	defer cancel()
@@ -213,7 +213,7 @@ func (c Classifier) ClassifyCLIDigest(ctx context.Context, argv []string, stdinS
 	for process := 0; process < maxLookupRounds+2; process++ {
 		answer, err := c.invoke(ctx, input)
 		if err != nil {
-			return Answer{}, fmt.Errorf("call broker %s classifier failed: %w; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author", c.Source, err)
+			return Answer{}, fmt.Errorf("The %s pack could not tell what this command would change (%w), so nothing ran. Report this to the pack's author. Running it again will fail the same way.", c.Source, err)
 		}
 		upgrade, err := negotiation.upgrade(c, process == 0, input.Version, answer.Version,
 			answer.Classification != nil && len(answer.Classification.Reads) != 0, len(answer.Lookups) != 0)
@@ -221,7 +221,7 @@ func (c Classifier) ClassifyCLIDigest(ctx context.Context, argv []string, stdinS
 			return Answer{}, err
 		}
 		if err := c.validateMode(answer, input, upgrade); err != nil {
-			return Answer{}, fmt.Errorf("call broker %s classifier failed: %w; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author", c.Source, err)
+			return Answer{}, fmt.Errorf("The %s pack could not tell what this command would change (%w), so nothing ran. Report this to the pack's author. Running it again will fail the same way.", c.Source, err)
 		}
 		if upgrade {
 			input.Version = typedClassifierVersion
@@ -236,15 +236,15 @@ func (c Classifier) ClassifyCLIDigest(ctx context.Context, argv []string, stdinS
 			return answer, nil
 		}
 		if round == maxLookupRounds {
-			return Answer{}, fmt.Errorf("call broker %s classifier exceeded three lookup rounds; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author", c.Source)
+			return Answer{}, fmt.Errorf("The %s pack asked for more than three lookups, so nothing ran. Report this to the pack's author. Running it again will fail the same way.", c.Source)
 		}
 		if read == nil {
-			return Answer{}, fmt.Errorf("call broker %s lookup requires a core-approved read grant; request read access before retrying", c.Source)
+			return Answer{}, fmt.Errorf("The %s pack needs a lookup that requires read access, so nothing ran. Run yolo request to ask for read access, then run the command again.", c.Source)
 		}
 		round++
 		for _, lookup := range answer.Lookups {
 			if len(input.Facts) >= maxLookupFacts {
-				return Answer{}, errors.New("classifier exceeded four fact sends; update the pack's classifier")
+				return Answer{}, errors.New("The pack asked for too many lookups, so nothing ran. This is a bug in the pack: report it to the pack's author.")
 			}
 			var declared *loopholedecl.CallBrokerLookup
 			for i := range c.Lookups {
@@ -254,7 +254,7 @@ func (c Classifier) ClassifyCLIDigest(ctx context.Context, argv []string, stdinS
 				}
 			}
 			if declared == nil {
-				return Answer{}, fmt.Errorf("call broker %s classifier requested an undeclared lookup; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author", c.Source)
+				return Answer{}, fmt.Errorf("The %s pack asked for a lookup it does not declare, so nothing ran. Report this to the pack's author. Running it again will fail the same way.", c.Source)
 			}
 			fact, err := read(ctx, *declared, lookup.Arguments)
 			var held *WithheldLookup
@@ -268,15 +268,15 @@ func (c Classifier) ClassifyCLIDigest(ctx context.Context, argv []string, stdinS
 				continue
 			}
 			if err != nil {
-				return Answer{}, fmt.Errorf("call broker %s lookup failed: %w; check read access and retry", c.Source, err)
+				return Answer{}, fmt.Errorf("A lookup for the %s pack failed (%w), so nothing ran. Check that this pack has read access, then run the command again.", c.Source, err)
 			}
 			if !json.Valid(fact) || len(fact) > classifierLimit {
-				return Answer{}, fmt.Errorf("call broker %s lookup returned invalid or oversized facts; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author", c.Source)
+				return Answer{}, fmt.Errorf("A lookup for the %s pack returned an answer yolo cannot use, so nothing ran. Report this to the pack's author. Running it again will fail the same way.", c.Source)
 			}
 			input.Facts = append(input.Facts, LookupFact{Name: lookup.Name, Arguments: lookup.Arguments, Value: fact})
 		}
 	}
-	return Answer{}, errors.New("call broker classifier exceeded lookup rounds; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author")
+	return Answer{}, errors.New("The pack asked for too many lookups, so nothing ran. This is a bug in the pack: report it to the pack's author. Running it again will fail the same way.")
 }
 
 func (c Classifier) invoke(ctx context.Context, input CLIInput) (Answer, error) {

@@ -161,30 +161,30 @@ func (h *CLIHandler) holdOutcome(gone <-chan struct{}, jail string, asked Verdic
 	case holdElapsed, holdDisconnected:
 		return heldCall{Verdict: asked}
 	case holdStopped:
-		return heldCall{Verdict: Verdict{Verdict: "refused", Rule: "broker stopped", Digest: asked.Digest, RequestID: asked.RequestID,
-			Next: "The broker stopped before request " + asked.RequestID + " was answered, so it is closed; relaunch the jail and retry the call"}}
+		return heldCall{Verdict: Verdict{Verdict: "refused", Rule: "the broker stopped", Digest: asked.Digest, RequestID: asked.RequestID,
+			Next: "The broker stopped before request " + asked.RequestID + " was answered, so the request is closed and nothing ran. Restart the jail, then run the command again."}}
 	}
 	switch q.State {
 	case "allowed":
 		return heldCall{Run: true, Resume: resumeFrom{ID: q.ID, Once: q.Answer != brokerstore.AnswerFor}}
 	case "denied":
-		next := "The host denied request " + q.ID + "; change the call or ask the human, then retry"
+		next := "The human denied request " + q.ID + ", so nothing ran. Change the command or ask the human, then run it again."
 		if q.DenialNote != "" {
-			next = "The host denied request " + q.ID + ": " + q.DenialNote + "; change the call or ask the human, then retry"
+			next = "The human denied request " + q.ID + " and wrote: " + q.DenialNote + ". Nothing ran. Change the command or ask the human, then run it again."
 		}
 		return heldCall{Verdict: Verdict{Verdict: "refused", Rule: "denied", Digest: asked.Digest, RequestID: q.ID, Next: next}}
 	case "expired":
 		return heldCall{Verdict: Verdict{Verdict: "refused", Rule: "request expired", Digest: asked.Digest, RequestID: q.ID,
-			Next: "Request " + q.ID + " expired unanswered; retry the call to file a new request"}}
+			Next: "Request " + q.ID + " expired before the human answered it, so nothing ran. Run the command again to file a new request."}}
 	}
 	return heldCall{Verdict: Verdict{Verdict: "refused", Rule: "request closed", Digest: asked.Digest, RequestID: q.ID,
-		Next: "Request " + q.ID + " was closed before it was answered; relaunch the jail if the broker stopped, then retry the call"}}
+		Next: "Request " + q.ID + " was closed before the human answered it, so nothing ran. If the broker stopped, restart the jail. Then run the command again."}}
 }
 
 // usedVerdict is the answer to a call that waited for an Allow once another call spent first.
 func usedVerdict(digest, id string) Verdict {
-	return Verdict{Verdict: "used", Rule: "Allow once already used", Digest: digest, RequestID: id,
-		Next: "Another call spent the Allow once for request " + id + " first; retry the call to file a new request if it is still needed"}
+	return Verdict{Verdict: "used", Rule: "the human's one-time approval is already used up", Digest: digest, RequestID: id,
+		Next: "Another command used up the human's one-time approval for request " + id + " first, so this one did not run. Run the command again to file a new request if you still need it."}
 }
 
 // verdictExit is the status a generic front call exits with when it did not run: 75 pending,

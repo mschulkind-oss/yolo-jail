@@ -49,7 +49,7 @@ func TestRoleTimedNativeKnownWriteIgnoresHookAndPreservesMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.DecideWorking(filed.ID, Decision{For: 13 * time.Hour}); !errors.Is(err, ErrRefusedByPolicy) || err.Error() != "duration exceeds this set's policy ceiling of 12h0m0s" {
+	if _, err := store.DecideWorking(filed.ID, Decision{For: 13 * time.Hour}); !errors.Is(err, ErrRefusedByPolicy) || !strings.Contains(err.Error(), "12h0m0s") {
 		t.Fatalf("known native message changed: %v", err)
 	}
 	entries, err := store.DecideWorking(filed.ID, Decision{For: 11 * time.Hour})
@@ -88,7 +88,7 @@ func TestRoleTimedMixedAnswerAtomicAndNoClamp(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := store.DecideWorking(filed.ID, Decision{For: time.Hour}); !errors.Is(err, ErrRefusedByPolicy) || !strings.Contains(err.Error(), "role withheld-write") {
+			if _, err := store.DecideWorking(filed.ID, Decision{For: time.Hour}); !errors.Is(err, ErrRefusedByPolicy) || !strings.Contains(err.Error(), "15m") {
 				t.Fatalf("over-limit role refused: %v", err)
 			}
 			if failWrite {

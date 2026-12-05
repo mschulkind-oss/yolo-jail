@@ -254,7 +254,7 @@ const EndedRetentionDays = 7
 
 // EndedHorizonNote states the store's 7-day retention horizon and the exception for
 // records referenced by a live grant or working-set entry (BB-D113).
-const EndedHorizonNote = "Ended records are retained for 7 days, except that a record a live grant or working-set entry references can be kept longer."
+const EndedHorizonNote = "Ended records are kept for 7 days. A record can be kept longer while a live grant, or a write this workspace may make without asking, refers to it."
 
 // StateView is the current state: pending requests and live grants, plus ended records
 // within the 7-day retention window when requested via `--ended`.

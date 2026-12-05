@@ -21,7 +21,7 @@ func TestRoleTimedKnownWriteBesideAskingReadTakesTheReadLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.DecideWorking(filed.ID, Decision{For: time.Hour}); !errors.Is(err, ErrRefusedByPolicy) || !strings.Contains(err.Error(), "role read") {
+	if _, err := store.DecideWorking(filed.ID, Decision{For: time.Hour}); !errors.Is(err, ErrRefusedByPolicy) || !strings.Contains(err.Error(), "yolo approve") {
 		t.Fatalf("one hour over the read limit: %v", err)
 	}
 	if held, err := store.Working(); err != nil || len(held) != 0 {

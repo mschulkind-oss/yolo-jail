@@ -116,7 +116,7 @@ type OrphanOverlay struct {
 func (o OrphanOverlay) Reason() string {
 	switch {
 	case o.Owner != "":
-		return fmt.Sprintf("no effect — %s has no owner (the `%s` pack is not selected)",
+		return fmt.Sprintf("has no effect: %s has no owner, because the `%s` pack is not selected.",
 			o.Target, o.Owner)
 	case o.CoreOwned:
 		what := o.kindName()
@@ -125,16 +125,16 @@ func (o OrphanOverlay) Reason() string {
 			// it — a posture list, or a posture's config patch on another pack's surface —
 			// since "autonomy contributes to a surface a pack owns" would name the kind whose
 			// launch flags and own-surface patches contribute to nothing of the sort.
-			what = "a posture list"
+			what = "an autonomy list"
 			if o.PostureConfig {
-				what = "a posture's config patch"
+				what = "an autonomy config patch"
 			}
 		}
-		return fmt.Sprintf("no effect — %s is one of yolo's OWN surfaces, not a pack's; "+
-			"%s contributes to a surface a pack owns", o.Target, what)
+		return fmt.Sprintf("has no effect: yolo writes %s itself, and %s can only change a file a pack writes.",
+			o.Target, what)
 	default:
-		return fmt.Sprintf("no effect — %s has no owner among the selected packs "+
-			"(no pack declares that surface — check the identity)", o.Target)
+		return fmt.Sprintf("has no effect: no selected pack writes %s. Check the file name against "+
+			"`yolo pack footprint`, or select the pack that writes it.", o.Target)
 	}
 }
 

@@ -278,7 +278,7 @@ func approvable(cmds []gitproto.Command, reasons []string) []string {
 // refusalMessage is the user's account of a push refused whole, ending in its next step: the
 // one its approval request gave (approval.go), or the grant or host push that would cover it.
 func refusalMessage(p pushRead, dest string) string {
-	lead := "this push was refused whole, so nothing reached " + dest + " and the remote is unchanged; each ref's " +
+	lead := "Nothing was pushed to " + dest + ", and the remote is unchanged. Each ref's " +
 		"reason is on its `! [remote rejected]` line."
 	// The lasting paths the refused refs collected, when no pending request's menu listed them.
 	paths := ""
@@ -288,12 +288,10 @@ func refusalMessage(p pushRead, dest string) string {
 	if p.next != "" {
 		return lead + p.next + paths
 	}
-	return lead + " Unasked, the broker pushes only a new branch under a create-branch grant and the branches " +
-		"in this workspace's working set: those it created that way or under an Allow once, and those a branch " +
-		"grant in the workspace config declares (`yolo approve` on the host lists both). Any other branch or tag " +
-		"asks for approval, but nothing approves a ref outside refs/heads/ and refs/tags/, nor a push that holds " +
-		"one. Push that from the host instead (`git push` in this workspace there), where `yolo audit --service " +
-		"git` shows what was refused." + paths
+	return lead + " Without asking, the broker pushes only new branches (when the project allows that) and branches this " +
+		"workspace already owns. Any other branch or tag needs the human's approval. A ref outside refs/heads/ " +
+		"and refs/tags/ cannot be approved, and a push that includes one is refused whole. Push those from the " +
+		"host: run `git push` there, in this workspace." + paths
 }
 
 // writeRefusal is gitproto.WriteRefusal with a reason per ref: "unpack ok", then

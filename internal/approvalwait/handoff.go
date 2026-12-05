@@ -1,6 +1,10 @@
 package approvalwait
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+	"time"
+)
 
 // handoff.go is the ONE renderer of the menu a refusal prints when a request needs the human:
 // the git-broker's push refusal, the github-broker's pending write and the jail briefing's
@@ -121,4 +125,18 @@ func (m Menu) Render() string {
 		line("used): report what it printed, and do not retry.")
 	}
 	return b.String()
+}
+
+// PendingLimitMessage is the refusal when a jail already has requests waiting for the human:
+// ids are those requests. Both brokers print it, so the agent reads one account.
+func PendingLimitMessage(ids []string) string {
+	return fmt.Sprintf("This jail already has %d requests waiting for the human (%s), so no new one was filed and nothing ran. "+
+		"Ask the human to answer them with `yolo approve` on the host, then run this command again.", len(ids), strings.Join(ids, ", "))
+}
+
+// DenialMessage is the refusal when the human denied this same command as request id, or let
+// it expire, and the broker files nothing new for it until until.
+func DenialMessage(id string, until time.Time) string {
+	return fmt.Sprintf("The human denied this same command as %s, or let it expire, so the broker will not ask again until %s. "+
+		"Nothing ran. Ask the human before you try it again.", id, until.Format(time.RFC3339))
 }

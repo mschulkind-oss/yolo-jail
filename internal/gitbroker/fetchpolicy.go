@@ -115,7 +115,7 @@ func (b *Broker) askForFetch(ctx context.Context, remoteURL, repo string, onceAu
 			return brokerstore.Policy{}, err
 		}
 		if !brokerstore.SameWorkspace(parent.Workspace, q.Workspace) {
-			return brokerstore.Policy{}, errors.New("the grant belongs to another workspace")
+			return brokerstore.Policy{}, errors.New("the approval belongs to another workspace")
 		}
 		held := parent
 		held.Jail, held.Start, held.LaunchID, held.Workspace = q.Jail, q.Start, q.LaunchID, q.Workspace

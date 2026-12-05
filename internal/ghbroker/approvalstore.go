@@ -39,7 +39,7 @@ func RequestEntries(q brokerstore.Request) ([]brokerstore.WorkingEntry, error) {
 	if q.Set == SetWorkingSet {
 		kind, repo, n, ok := parseHandoverArgv(q.Argv)
 		if !ok {
-			return nil, errors.New("the working-set request is malformed; deny it and have the agent request it again")
+			return nil, errors.New("this request is damaged, so no approval can cover it; deny it and have the agent request it again")
 		}
 		t := writeTarget{Repo: repo, Number: n}
 		e := brokerstore.WorkingEntry{Workspace: q.Workspace, Repo: t.storeRepo(), Resource: t.resource(), By: "human", Kind: brokerstore.WorkingIssue}
@@ -53,7 +53,7 @@ func RequestEntries(q brokerstore.Request) ([]brokerstore.WorkingEntry, error) {
 	}
 	t := targetOf(q.Argv, strings.Split(q.Repo, ","))
 	e := brokerstore.WorkingEntry{Workspace: q.Workspace, Repo: t.storeRepo(), Resource: t.resource(), By: "human"}
-	once := fmt.Sprintf("`yolo approve %s` to Allow once", q.ID)
+	once := fmt.Sprintf("`yolo approve %s` to allow it once", q.ID)
 	switch t.Kind {
 	case targetPR, targetIssue, targetIssueOrPR, targetMerge:
 		if t.Verb == "" {

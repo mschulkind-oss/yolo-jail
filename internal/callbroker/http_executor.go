@@ -86,21 +86,21 @@ func (e httpExecutor) run(ctx context.Context, binding loopholedecl.CallBrokerHT
 func (e httpExecutor) preflight(ctx context.Context, binding loopholedecl.CallBrokerHTTP, call HTTPCall, credential string) (*preparedHTTPRequest, error) {
 	origin, err := url.Parse(binding.Origin)
 	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || net.ParseIP(origin.Hostname()) != nil || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" {
-		return nil, errors.New("selected HTTP origin changed; relaunch with the selected pack")
+		return nil, errors.New("The web address this pack may use changed while the request was running, so nothing was sent. Restart the jail.")
 	}
 	prepared, err := prepareHTTPCall(call, binding.RequestHeaders)
 	if err != nil || !sameHeaders(prepared.Headers, call.Headers) {
-		return nil, errors.New("canonical HTTP request contains unapproved headers or metadata; check the selected pack")
+		return nil, errors.New("The request carries headers or details the pack did not approve, so nothing was sent. This is a bug in the pack: report it to the pack's author.")
 	}
 	if credential == "" || strings.ContainsAny(credential, "\x00\r\n") || httpURLContainsCredential(call, credential) {
-		return nil, errors.New("HTTP credential is missing or appears in the request URL; repair the selected host credential")
+		return nil, errors.New("The host's credential for this pack is missing, or it appears in the request URL, so nothing was sent. Ask the human to check the credential on the host.")
 	}
 	port := origin.Port()
 	if port == "" {
 		port = "443"
 	}
 	if _, err := strconv.ParseUint(port, 10, 16); err != nil || port == "0" {
-		return nil, errors.New("selected HTTP origin port is invalid; relaunch with the selected pack")
+		return nil, errors.New("The web address this pack may use has an invalid port, so nothing was sent. This is a bug in the pack: report it to the pack's author.")
 	}
 	resolver := e.resolve
 	if resolver == nil {
@@ -108,12 +108,12 @@ func (e httpExecutor) preflight(ctx context.Context, binding loopholedecl.CallBr
 	}
 	addresses, err := resolver(ctx, origin.Hostname())
 	if err != nil || len(addresses) == 0 {
-		return nil, errors.New("selected HTTP origin cannot resolve; check host DNS and retry")
+		return nil, errors.New("The host could not look up this pack's web address, so nothing was sent. Ask the human to check the host's DNS, then send the request again.")
 	}
 	// Resolve once. Never ask net/http (or an ambient proxy) to choose another
 	// destination, and still verify the original DNS name in the TLS handshake.
 	if addresses[0].IP == nil {
-		return nil, errors.New("selected HTTP origin resolved without an IP; check host DNS")
+		return nil, errors.New("The host's DNS gave no address for this pack's web address, so nothing was sent. Ask the human to check the host's DNS.")
 	}
 	address := net.JoinHostPort(addresses[0].IP.String(), port)
 	target := binding.Origin + call.Path
@@ -126,7 +126,7 @@ func (e httpExecutor) preflight(ctx context.Context, binding loopholedecl.CallBr
 	}
 	request, err := http.NewRequestWithContext(ctx, call.Method, target, body)
 	if err != nil {
-		return nil, errors.New("canonical HTTP target invalid; check the selected pack")
+		return nil, errors.New("The pack gave a request target that is not valid, so nothing was sent. This is a bug in the pack: report it to the pack's author.")
 	}
 	for _, header := range call.Headers {
 		for _, value := range header.Values {
@@ -137,12 +137,12 @@ func (e httpExecutor) preflight(ctx context.Context, binding loopholedecl.CallBr
 	request.Header.Set(binding.Credential.Header, binding.Credential.Prefix+credential)
 	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	if err != nil {
-		return nil, errors.New("HTTP request was not transmitted; check host connectivity and retry")
+		return nil, errors.New("The request did not reach the server, so nothing was sent. Ask the human to check the host's network, then send the request again.")
 	}
 	secured := tls.Client(conn, &tls.Config{ServerName: origin.Hostname(), RootCAs: e.roots, MinVersion: tls.VersionTLS12})
 	if err := secured.HandshakeContext(ctx); err != nil {
 		_ = conn.Close()
-		return nil, errors.New("HTTP request was not transmitted; check the host TLS certificate and retry")
+		return nil, errors.New("The request did not reach the server because the host could not trust its certificate. Ask the human to check the host's certificates, then send the request again.")
 	}
 	return &preparedHTTPRequest{conn: secured, request: request, credential: credential, credentialHeader: binding.Credential.Header}, nil
 }
@@ -152,7 +152,7 @@ func (p *preparedHTTPRequest) send() (HTTPExecution, error) {
 	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true, DisableCompression: true,
 		DialTLSContext: func(context.Context, string, string) (net.Conn, error) {
 			if !p.dialed.CompareAndSwap(false, true) {
-				return nil, errors.New("HTTP prepared connection cannot be replayed")
+				return nil, errors.New("yolo cannot reuse the connection it prepared, so nothing was sent. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 			}
 			return trackedHTTPConn{Conn: p.conn, wrote: &p.wrote}, nil
 		},
@@ -163,9 +163,9 @@ func (p *preparedHTTPRequest) send() (HTTPExecution, error) {
 	outcome.PossibleTransmission = p.wrote.Load()
 	if err != nil {
 		if outcome.PossibleTransmission {
-			return outcome, errors.New("HTTP transmission may have reached the host; inspect remote state before a new request")
+			return outcome, errors.New("The request may have reached the server before the connection failed, so it may have taken effect. Check whether the change happened before you send it again.")
 		}
-		return outcome, errors.New("HTTP request was not transmitted; check host TLS and connectivity before retrying")
+		return outcome, errors.New("The request did not reach the server. Ask the human to check the host's network and certificates, then send the request again.")
 	}
 	defer response.Body.Close()
 	outcome.Status = response.StatusCode
@@ -176,14 +176,14 @@ func (p *preparedHTTPRequest) send() (HTTPExecution, error) {
 		}
 		for _, value := range values {
 			if strings.EqualFold(key, "Location") && strings.Contains(value, p.credential) {
-				return outcome, errors.New("HTTP redirect contains the known credential; inspect host state before retrying")
+				return outcome, errors.New("The server's redirect contains the host's credential, so yolo did not follow it. The original request may have taken effect, so check whether the change happened before you send it again.")
 			}
 			outcome.Headers.Add(key, strings.ReplaceAll(value, p.credential, "[redacted]"))
 		}
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, httpResponseLimit+1))
 	if err != nil || len(data) > httpResponseLimit {
-		return outcome, errors.New("HTTP response is unreadable or exceeds 32 MiB; inspect host state before retrying")
+		return outcome, errors.New("The server's response could not be read or is larger than 32 MiB. The request may have taken effect, so check whether the change happened before you send it again.")
 	}
 	outcome.Body = bytes.ReplaceAll(data, []byte(p.credential), []byte("[redacted]"))
 	return outcome, nil
@@ -193,14 +193,14 @@ func readFencedHTTPCredential(path string, afterParentValidated ...func()) (stri
 	const dirFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
 	fd, err := unix.Open("/", dirFlags, 0)
 	if err != nil {
-		return "", errors.New("HTTP credential root cannot be opened safely; ask the pack author to use a real host path")
+		return "", errors.New("yolo cannot safely open the folder that holds this pack's credential, so nothing was sent. Report this to the pack's author: the pack must name a real folder.")
 	}
 	defer func() { _ = unix.Close(fd) }()
 	components := strings.Split(strings.TrimPrefix(path, string(os.PathSeparator)), string(os.PathSeparator))
 	for _, component := range components[:len(components)-1] {
 		next, openErr := unix.Openat(fd, component, dirFlags, 0)
 		if openErr != nil {
-			return "", errors.New("HTTP credential parent is missing or symlinked; ask the pack author to select its real path, then run yolo config apply")
+			return "", errors.New("The folder that holds this pack's credential is missing or is a link, so nothing was sent. Report this to the pack's author. Then ask the human to run yolo config apply on the host.")
 		}
 		_ = unix.Close(fd)
 		fd = next
@@ -210,18 +210,18 @@ func readFencedHTTPCredential(path string, afterParentValidated ...func()) (stri
 	}
 	leaf, err := unix.Openat(fd, components[len(components)-1], unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return "", errors.New("HTTP credential file cannot be opened safely; repair the selected host file")
+		return "", errors.New("yolo cannot safely open this pack's credential file, so nothing was sent. Ask the human to check the file on the host.")
 	}
 	file := os.NewFile(uintptr(leaf), path)
 	defer file.Close()
 	info, err := file.Stat()
 	owner, ok := infoOwner(info)
 	if err != nil || !ok || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Size() < 0 || info.Size() > 8<<10 || owner != os.Getuid() {
-		return "", errors.New("HTTP credential file is not a private host-user file of at most 8 KiB; repair its owner and mode")
+		return "", errors.New("This pack's credential file must belong to the host user, be private and be at most 8 KiB, so nothing was sent. Ask the human to fix the file's owner and permissions.")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, (8<<10)+1))
 	if err != nil || len(data) > 8<<10 {
-		return "", errors.New("HTTP credential file exceeds 8 KiB; repair the selected host file")
+		return "", errors.New("This pack's credential file is larger than 8 KiB, so nothing was sent. Ask the human to shorten the file on the host.")
 	}
 	return string(data), nil
 }
@@ -246,7 +246,7 @@ func loadHTTPCredential(spec loopholedecl.CallBrokerHTTPCredential, approvedPath
 		value = os.Getenv(spec.Key)
 	case "fenced_file":
 		if !filepath.IsAbs(spec.Key) || filepath.Clean(spec.Key) != spec.Key || !slices.Contains(approvedPaths, spec.Key) {
-			return "", errors.New("HTTP credential path is outside approved host paths; use yolo config apply")
+			return "", errors.New("This pack's credential file is not in a place the human approved, so nothing was sent. Ask the human to run yolo config apply on the host.")
 		}
 		var err error
 		value, err = readFencedHTTPCredential(spec.Key, afterParentValidated...)
@@ -254,10 +254,10 @@ func loadHTTPCredential(spec loopholedecl.CallBrokerHTTPCredential, approvedPath
 			return "", err
 		}
 	default:
-		return "", errors.New("unknown HTTP credential source; relaunch the selected pack")
+		return "", errors.New("yolo does not know where this pack's credential comes from, so nothing was sent. Restart the jail.")
 	}
 	if value == "" || strings.IndexFunc(value, unicode.IsControl) >= 0 || strings.IndexFunc(spec.Prefix, unicode.IsControl) >= 0 {
-		return "", errors.New("HTTP credential is empty or contains controls; repair the host credential")
+		return "", errors.New("This pack's credential is empty or contains control characters, so nothing was sent. Ask the human to fix the credential on the host.")
 	}
 	return value, nil
 }

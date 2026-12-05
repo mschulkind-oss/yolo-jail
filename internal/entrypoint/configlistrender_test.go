@@ -326,7 +326,7 @@ func TestJailConfigListOnAnRMWSurface(t *testing.T) {
 func TestJailConfigListOrphanAndUnrenderedAreInertAndNamed(t *testing.T) {
 	e, errw := overlayRenderEnv(t)
 	bootJail(t, e, personalPack(t))
-	if !strings.Contains(errw.String(), "config-list  no effect — pi/settings has no owner") {
+	if !strings.Contains(errw.String(), "config-list  has no effect: pi/settings has no owner") {
 		t.Errorf("orphan not reported:\n%s", errw.String())
 	}
 	e2, errw2 := overlayRenderEnv(t)

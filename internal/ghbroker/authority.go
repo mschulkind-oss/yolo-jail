@@ -43,7 +43,7 @@ func (a *Authority) Close() error {
 }
 func (a *Authority) live() (brokerscope.File, error) {
 	if a == nil {
-		return brokerscope.File{}, errors.New("host authority unavailable; relaunch the jail")
+		return brokerscope.File{}, errors.New("The GitHub broker on the host is not ready for this jail, so nothing ran. Restart the jail.")
 	}
 	return brokercore.Live(Source, a.path, a.scope, a.start)
 }
@@ -86,7 +86,7 @@ func (a *Authority) Classify(argv []string, repo string) (Decision, brokerstore.
 	// Refuse the entire policy rather than silently applying a broader default.
 	for _, s := range sets {
 		if s.Admit != nil || (s.Name != SetReadOnly && s.Name != SetReadWrite) {
-			return d, brokerstore.Policy{}, fmt.Errorf("permission set %s has unsupported explicit rules; use default set rules on the host", s.Name)
+			return d, brokerstore.Policy{}, fmt.Errorf("Your user config (allow.github.sets) gives the permission set %s its own rules, which yolo does not support yet, so nothing ran. Ask the human to remove those rules, or to run `yolo config unset allow.github.sets --user` on the host to go back to the default sets.", s.Name)
 		}
 	}
 	base := d.Set
@@ -99,7 +99,7 @@ func (a *Authority) Classify(argv []string, repo string) (Decision, brokerstore.
 			d.Set = s.Name
 			if mode == "standing" {
 				if base == SetReadWrite && s.Name == SetReadWrite {
-					return d, brokerstore.Policy{}, errors.New("allow.github.sets in your user config makes GitHub writes standing, which is refused. Next: remove its read-write entry, or run `yolo config unset allow.github.sets --user` on the host to go back to the default sets (reads standing, writes asked), then run the command again")
+					return d, brokerstore.Policy{}, errors.New("Your user config (allow.github.sets) lets GitHub writes run without asking, which yolo does not allow, so nothing ran. Ask the human to remove its read-write entry, or to run `yolo config unset allow.github.sets --user` on the host to go back to the default sets. Then run the command again.")
 				}
 				d.Outcome = OutcomeStanding
 				return d, brokerstore.Policy{}, nil
@@ -122,13 +122,13 @@ func (a *Authority) Classify(argv []string, repo string) (Decision, brokerstore.
 				p.Uses = s.Uses
 			}
 			if p.Window <= 0 || p.Window > p.MaxWindow || p.Uses < 1 {
-				return d, p, errors.New("invalid host set bounds; repair the host policy")
+				return d, p, errors.New("Your user config (allow.github.sets) gives a permission set a time limit or use count that does not make sense, so nothing ran. Ask the human to fix that set, or to run `yolo config unset allow.github.sets --user` on the host to go back to the default sets.")
 			}
 			d.Outcome = OutcomeWindowed
 			return d, p, nil
 		}
 	}
-	return d, brokerstore.Policy{}, errors.New("no host permission set admits this command; configure its set on the host")
+	return d, brokerstore.Policy{}, errors.New("Your user config defines its own GitHub permission sets (allow.github.sets), and none of them allows this command, so nothing ran. Ask the human to add a set that allows it, or to run `yolo config unset allow.github.sets --user` on the host to go back to yolo's default sets.")
 }
 func (a *Authority) Revalidate(q brokerstore.Request) (brokerstore.Policy, error) {
 	if q.ContextDigest != "" || q.ContextName != "" {
@@ -140,7 +140,7 @@ func (a *Authority) Revalidate(q brokerstore.Request) (brokerstore.Policy, error
 		}
 	}
 	if a == nil || q.Start != a.start || q.LaunchID != a.scope.LaunchID || q.Workspace != a.scope.Workspace || q.Jail != paths.JailShortHash(a.scope.Container) {
-		return brokerstore.Policy{}, errors.New("request holder is not this live host launch")
+		return brokerstore.Policy{}, errors.New("The broker that filed this request has stopped or restarted, so nothing ran. Run the same command again; if it fails the same way, restart the jail.")
 	}
 	if q.Set == SetWorkingSet {
 		return a.revalidateHandover(q)
@@ -152,12 +152,12 @@ func (a *Authority) Revalidate(q brokerstore.Request) (brokerstore.Policy, error
 	readOnly := len(q.CallReads) > 0 && len(q.CallWrites) == 0
 	if readOnly {
 		if d.Outcome != OutcomeStanding || d.Set != q.Set || !slices.Equal(d.Argv, q.Argv) || strings.Join(d.Repos, ",") != q.Repo {
-			return p, errors.New("current classification differs; refile the command")
+			return p, errors.New("What this command would change is different now from when the request was filed, so nothing ran. Run the same command again to file a new request.")
 		}
 		return brokerstore.Policy{Window: brokerstore.TimedGrantDefault, MaxWindow: 12 * time.Hour, Uses: 1}, nil
 	}
 	if d.Outcome != OutcomeWindowed || d.Set != q.Set || !slices.Equal(d.Argv, q.Argv) || strings.Join(d.Repos, ",") != q.Repo {
-		return p, errors.New("current classification differs; refile the command")
+		return p, errors.New("What this command would change is different now from when the request was filed, so nothing ran. Run the same command again to file a new request.")
 	}
 	return p, nil
 }
@@ -166,7 +166,7 @@ func (a *Authority) Revalidate(q brokerstore.Request) (brokerstore.Policy, error
 // scope path from a validated launch id, not from a caller-provided path.
 func ApprovalAuthority(q brokerstore.Request) (brokerstore.Policy, error) {
 	if q.LaunchID == "" || strings.ContainsAny(q.LaunchID, "/\\.") {
-		return brokerstore.Policy{}, errors.New("request has no valid host launch identity")
+		return brokerstore.Policy{}, errors.New("This request does not name a valid jail launch, so nothing ran. Deny it, then have the agent run the command again.")
 	}
 	path := paths.BrokerScopeFile(Source, q.LaunchID)
 	f, err := brokerscope.ReadFile(path)

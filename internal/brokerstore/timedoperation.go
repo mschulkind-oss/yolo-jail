@@ -46,7 +46,7 @@ func RoleTimedLimit(q Request, cells []TimedCell, native bool, nativeRead, nativ
 					kind = "read"
 				}
 				if declared.Kind != kind {
-					return fmt.Errorf("cell %s is not a declared %s; relaunch and retry", cell, kind)
+					return fmt.Errorf("The pack does not declare %s as a %s action, so nothing ran. This is a bug in the pack: report it to the pack's author.", cell, kind)
 				}
 				if declared.Maximum > 0 {
 					cap = declared.Maximum
@@ -55,11 +55,11 @@ func RoleTimedLimit(q Request, cells []TimedCell, native bool, nativeRead, nativ
 				break
 			}
 			if !found && !implicitRead {
-				return fmt.Errorf("cell %s is not declared by the selected pack; relaunch and retry", cell)
+				return fmt.Errorf("The pack does not declare %s, so nothing ran. Restart the jail so its tools match the host's yolo.", cell)
 			}
 		}
 		if cap <= 0 {
-			return fmt.Errorf("cell %s role %s has no positive current timed cap; use yolo approve to Allow once", cell, role)
+			return fmt.Errorf("The pack sets no time limit above zero for %s (%s), so a timed answer is not possible. Run yolo approve <id> to allow it once.", cell, role)
 		}
 		if bound.Maximum == 0 || cap < bound.Maximum {
 			bound = TimedBound{Maximum: cap, Cell: cell, Role: role}
@@ -94,7 +94,7 @@ func RoleTimedLimit(q Request, cells []TimedCell, native bool, nativeRead, nativ
 		return TimedBound{Maximum: nativeWrite, Role: RoleKnownWrite}, nil
 	}
 	if bound.Maximum == 0 {
-		return TimedBound{}, fmt.Errorf("request names no timed operation; use yolo approve to Allow once")
+		return TimedBound{}, fmt.Errorf("This request names no action a timed answer can cover. Run yolo approve <id> to allow it once.")
 	}
 	return bound, nil
 }
@@ -107,7 +107,7 @@ func (s *Store) timedMaximum(q Request, current Policy) (TimedBound, error) {
 			return TimedBound{}, err
 		}
 		if bound.Maximum <= 0 {
-			return TimedBound{}, fmt.Errorf("current timed limit is invalid; use yolo approve to Allow once")
+			return TimedBound{}, fmt.Errorf("The time limit for this request is not valid, so a timed answer is not possible. Run yolo approve <id> to allow it once.")
 		}
 		return bound, nil
 	}

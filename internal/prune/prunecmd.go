@@ -1048,7 +1048,7 @@ func Run(opts Options) int {
 			liveKeys, keysKnown, ImageRootRetention, apply, opts.Now())
 		switch {
 		case !keysKnown:
-			p.line(fmt.Sprintf("  [dim]skipped — %s; declining to reap image roots[/dim]", why))
+			p.line(fmt.Sprintf("  [dim]skipped — %s[/dim]", why))
 		case len(reaped) > 0:
 			p.line(fmt.Sprintf("  %s: %s root(s) unused for %s  [dim](nix store paths reclaimed by a later nix GC; "+
 				"roots of running images are kept)[/dim]",
@@ -1161,7 +1161,7 @@ func Run(opts Options) int {
 	// --- Retired and aged build links (buildstate.go) ---
 	if !opts.NoImageRoots && macosUser {
 		p.line("")
-		p.line("[bold]Retired and aged build links[/bold]")
+		p.line("[bold]Old build links[/bold]")
 		p.line(macosUserNotApplicable)
 	} else if !opts.NoImageRoots {
 		renderBuildStateLinks(p, rt, live, opts.BuildDir(), apply, opts)

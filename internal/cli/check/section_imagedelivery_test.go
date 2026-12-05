@@ -72,7 +72,7 @@ func TestImageDeliverySectionNamesTheStoreALaunchWillWrite(t *testing.T) {
 		}
 		return ExecResult{Ran: true, RC: 0}
 	})
-	if !strings.Contains(got, "WARN") || !strings.Contains(got, "cannot name podman's store") {
+	if !strings.Contains(got, "WARN") || !strings.Contains(got, "could not find where podman keeps images") {
 		t.Errorf("an unnamed store was not a warning:\n%s", got)
 	}
 }

@@ -37,10 +37,10 @@ type ChildSlices struct {
 func ChildUnits(unit string) (agent, batch string, err error) {
 	stem, ok := strings.CutSuffix(unit, ".slice")
 	if !ok {
-		return "", "", fmt.Errorf("resource group %q is not a slice, and Yolo's two children are systemd child slices (%s-agent.slice, %s-batch.slice) that only a slice can contain; map a .slice unit, then run yolo check --no-build", unit, unit, unit)
+		return "", "", fmt.Errorf("The resource group %q is not a slice, and yolo needs two child slices inside it (%s-agent.slice and %s-batch.slice). Map a .slice unit, then run yolo check --no-build.", unit, unit, unit)
 	}
 	if stem == "" || stem == "-" || strings.ContainsAny(stem, " \t\n/") || strings.HasPrefix(stem, "-") || strings.HasSuffix(stem, "-") {
-		return "", "", fmt.Errorf("resource group %q cannot have child slices named after it; map a named slice such as batch-yolo.slice, then run yolo check --no-build", unit)
+		return "", "", fmt.Errorf("The resource group %q cannot hold child slices named after it. Map a named slice such as batch-yolo.slice, then run yolo check --no-build.", unit)
 	}
 	return stem + "-agent.slice", stem + "-batch.slice", nil
 }
@@ -63,10 +63,10 @@ var ioProperty = map[Dimension]string{
 // unit name beyond the child names.
 func EnsureChildSlices(ctx context.Context, unit string, paths IOPaths, percent int, s ChildSeams) (*ChildSlices, error) {
 	if ctx == nil {
-		return nil, errors.New("child-slice context missing; run yolo check --no-build")
+		return nil, errors.New("yolo has no resource group to split for this launch. Run yolo check --no-build to see which setting to change.")
 	}
 	if s.Query == nil || s.ReadFile == nil {
-		return nil, errors.New("the user manager cannot be queried; run yolo check --no-build")
+		return nil, errors.New("yolo cannot ask your user manager about the resource group. Run yolo check --no-build to see why.")
 	}
 	agent, batch, err := ChildUnits(unit)
 	if err != nil {
@@ -91,7 +91,7 @@ func EnsureChildSlices(ctx context.Context, unit string, paths IOPaths, percent 
 		expected[batch][row.Device][row.Dimension] = row.Batch
 	}
 	if len(order) == 0 {
-		return nil, errors.New("assigned group has no finite I/O allowance to split: give the selected slice a finite IOReadBandwidthMax or IOWriteBandwidthMax, then run yolo check --no-build")
+		return nil, errors.New("The resource group has no finite disk I/O limit for yolo to split. Give the slice a finite IOReadBandwidthMax or IOWriteBandwidthMax, then run yolo check --no-build.")
 	}
 	for _, child := range []string{agent, batch} {
 		// Bandwidth before operations, reads before writes, devices in plan order.
@@ -109,14 +109,14 @@ func EnsureChildSlices(ctx context.Context, unit string, paths IOPaths, percent 
 		}
 		argv := append([]string{"systemctl", "--user", "set-property", "--runtime", child}, props[child]...)
 		if _, err := s.Query(argv); err != nil {
-			return nil, fmt.Errorf("your user manager refused `systemctl --user set-property --runtime %s`: %w; check that `systemctl --user status` works in this terminal, then run yolo check --no-build", child, err)
+			return nil, fmt.Errorf("Your user manager refused `systemctl --user set-property --runtime %s` (%w). Check that `systemctl --user status` works in this terminal, then run yolo check --no-build.", child, err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if _, err := s.Query([]string{"systemctl", "--user", "start", agent, batch}); err != nil {
-		return nil, fmt.Errorf("your user manager could not start %s and %s: %w; run `systemctl --user start %s %s` to see why, then run yolo check --no-build", agent, batch, err, agent, batch)
+		return nil, fmt.Errorf("Your user manager could not start %s and %s (%w). Run `systemctl --user start %s %s` to see why, then run yolo check --no-build.", agent, batch, err, agent, batch)
 	}
 	out := &ChildSlices{Unit: unit, Agent: agent, Batch: batch}
 	parentDir := filepath.Dir(paths.Assigned)
@@ -139,15 +139,15 @@ func EnsureChildSlices(ctx context.Context, unit string, paths IOPaths, percent 
 func readBackChild(child, parentDir string, want map[string]map[Dimension]uint64, s ChildSeams) (string, error) {
 	got, err := ResolveSelectedIOPaths(child, s.Query, s.MountInfo, s.ReadFile)
 	if err != nil {
-		return "", fmt.Errorf("cannot read %s back after starting it: %w; its io.max should list the planned limits, so check `systemctl --user status %s`, then run yolo check --no-build", child, err, child)
+		return "", fmt.Errorf("yolo could not read %s back after starting it (%w). Its io.max should list the planned limits, so check `systemctl --user status %s`, then run yolo check --no-build.", child, err, child)
 	}
 	dir := filepath.Dir(got.Assigned)
 	if !got.UserManager || dir != filepath.Join(parentDir, child) {
-		return "", fmt.Errorf("%s is at %s, not inside the mapped slice (%s); run yolo check --no-build", child, dir, parentDir)
+		return "", fmt.Errorf("%s is at %s, not inside the mapped slice (%s). Run yolo check --no-build to see which setting to change.", child, dir, parentDir)
 	}
 	observed, err := ParseIOMax(got.AssignedData)
 	if err != nil {
-		return "", fmt.Errorf("%s io.max is ambiguous: %w; run yolo check --no-build", child, err)
+		return "", fmt.Errorf("The disk I/O limits of %s are ambiguous (%w). Run yolo check --no-build to see them.", child, err)
 	}
 	// In a fixed order (devices sorted, then rbps, wbps, riops, wiops), so a refusal always names
 	// the same first mismatch rather than whichever one map iteration reached first.
@@ -160,7 +160,7 @@ func readBackChild(child, parentDir string, want map[string]map[Dimension]uint64
 			}
 			limit := observed[device][dim]
 			if !limit.Finite || limit.Value != value {
-				return "", fmt.Errorf("%s io.max reads back %s %s=%s, but %d was set; systemd did not realize the limit, so run `systemctl --user status %s`, then yolo check --no-build", child, device, dim, formatLimit(limit), value, child)
+				return "", fmt.Errorf("%s io.max reads back %s %s=%s, but %d was set, so systemd did not apply the limit. Run `systemctl --user status %s`, then run yolo check --no-build.", child, device, dim, formatLimit(limit), value, child)
 			}
 		}
 	}
@@ -169,7 +169,7 @@ func readBackChild(child, parentDir string, want map[string]map[Dimension]uint64
 		for _, dim := range dimensions {
 			limit, present := dims[dim]
 			if _, planned := want[device][dim]; present && limit.Finite && !planned {
-				return "", fmt.Errorf("%s holds a finite %s %s that the assigned policy no longer yields; run `systemctl --user revert %s`, then yolo check --no-build", child, device, dim, child)
+				return "", fmt.Errorf("%s holds a finite %s %s that the resource group no longer calls for. Run `systemctl --user revert %s`, then run yolo check --no-build.", child, device, dim, child)
 			}
 		}
 	}

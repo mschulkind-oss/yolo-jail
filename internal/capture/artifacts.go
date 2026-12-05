@@ -15,29 +15,29 @@ import (
 // Selection owns this whitelist; a whole install prefix is never an artifact.
 func artifactSurfaces(roots []string) ([]paths.HomeSurface, error) {
 	if len(roots) == 0 {
-		return nil, fmt.Errorf("program capture: no artifact paths — name the selected install's program outputs")
+		return nil, fmt.Errorf("yolo could not capture this program: no output paths were named. Name the files the install produces, then run it again.")
 	}
 	var out []paths.HomeSurface
 	for _, root := range roots {
 		if err := checkEntryPath(root); err != nil {
-			return nil, fmt.Errorf("program capture: %w", err)
+			return nil, fmt.Errorf("yolo could not capture this program: %w", err)
 		}
 		for _, excluded := range DefaultExcludes() {
 			if within(excluded, root) || within(root, excluded) {
-				return nil, fmt.Errorf("program capture: artifact %q overlaps yolo state — select only program output paths", root)
+				return nil, fmt.Errorf("yolo could not capture this program: %q is inside yolo's own state. Name only the files the program installs, then run it again.", root)
 			}
 		}
 		matched := false
 		for _, s := range paths.InstalledProgramSurfaces() {
 			rel := filepath.ToSlash(s.HomeRel)
 			if root == rel {
-				return nil, fmt.Errorf("program capture: %q is a whole install surface — name program output paths below it", root)
+				return nil, fmt.Errorf("yolo could not capture this program: %q is a whole install folder. Name the files the program installs inside it, then run it again.", root)
 			}
 			if strings.HasPrefix(root, rel+"/") {
 				// These are common install directories, not a single program's output.
 				switch root {
 				case ".local/bin", ".local/lib", ".local/share", ".npm-global/bin", ".npm-global/lib", ".npm-global/lib/node_modules", "go/bin", "go/pkg":
-					return nil, fmt.Errorf("program capture: %q is a shared install directory — name the selected program's output", root)
+					return nil, fmt.Errorf("yolo could not capture this program: %q is a folder shared by many programs. Name the files this program installs, then run it again.", root)
 				}
 				out = append(out, paths.HomeSurface{HomeRel: root, Subtree: filepath.Join(s.Subtree, filepath.FromSlash(strings.TrimPrefix(root, rel+"/")))})
 				matched = true
@@ -45,13 +45,13 @@ func artifactSurfaces(roots []string) ([]paths.HomeSurface, error) {
 			}
 		}
 		if !matched {
-			return nil, fmt.Errorf("program capture: artifact %q is outside installed program surfaces — keep config and login state private", root)
+			return nil, fmt.Errorf("yolo could not capture this program: %q is not in a folder where programs install. yolo keeps config and login files out of a capture, so name only installed program files, then run it again.", root)
 		}
 	}
 	slices.SortFunc(out, func(a, b paths.HomeSurface) int { return strings.Compare(a.HomeRel, b.HomeRel) })
 	for i := 1; i < len(out); i++ {
 		if within(out[i-1].HomeRel, out[i].HomeRel) {
-			return nil, fmt.Errorf("program capture: overlapping artifact paths %q and %q — name each output once", out[i-1].HomeRel, out[i].HomeRel)
+			return nil, fmt.Errorf("yolo could not capture this program: the paths %q and %q overlap. Name each file once, then run it again.", out[i-1].HomeRel, out[i].HomeRel)
 		}
 	}
 	return out, nil
@@ -87,7 +87,7 @@ func ValidateArtifacts(m *Manifest, roots []string) error {
 	observed := slices.Clone(m.Surfaces)
 	slices.Sort(observed)
 	if !slices.Equal(expected, observed) {
-		return fmt.Errorf("program capture: producer captured different artifact roots — retry with the selected outputs")
+		return fmt.Errorf("yolo could not capture this program: the install captured different paths from the ones named. Run it again with the named paths.")
 	}
 	have := make(map[string]ManifestEntry, len(m.Entries))
 	for _, e := range m.Entries {
@@ -95,7 +95,7 @@ func ValidateArtifacts(m *Manifest, roots []string) error {
 	}
 	for _, root := range expected {
 		if _, ok := have[root]; !ok {
-			return fmt.Errorf("program capture: selected output %q is missing — fix the install recipe", root)
+			return fmt.Errorf("yolo could not capture this program: the install did not produce %q. Fix the pack's install steps, then run it again.", root)
 		}
 	}
 	for _, e := range m.Entries {
@@ -109,11 +109,11 @@ func ValidateArtifacts(m *Manifest, roots []string) error {
 		} else {
 			mode, err := strconv.ParseUint(e.Mode, 8, 32)
 			if err != nil || mode&0o6002 != 0 {
-				return fmt.Errorf("program capture: output %q has unsafe permissions — fix the selected producer", e.Path)
+				return fmt.Errorf("yolo could not capture this program: its install left %q with unsafe permissions. Fix the pack's install steps, then run it again.", e.Path)
 			}
 		}
 		if !inSurfaces(e, expected) {
-			return fmt.Errorf("program capture: unselected output %q — fix the selected producer", e.Path)
+			return fmt.Errorf("yolo could not capture this program: its install wrote %q, which was not named. Fix the pack's install steps, then run it again.", e.Path)
 		}
 	}
 	return nil
@@ -121,12 +121,12 @@ func ValidateArtifacts(m *Manifest, roots []string) error {
 
 func checkArtifactTarget(home, named, target string, roots []string) error {
 	if target == "" {
-		return fmt.Errorf("program capture: link %q has no target — fix the selected recipe", named)
+		return fmt.Errorf("yolo could not capture this program: its install left the link %q with no target. Fix the pack's install steps, then run it again.", named)
 	}
 	resolved := path.Clean(path.Join(path.Dir(named), target))
 	if filepath.IsAbs(target) {
 		if home == "" || !within(home, target) {
-			return fmt.Errorf("program capture: link %q escapes the capture home — fix the selected install recipe", named)
+			return fmt.Errorf("yolo could not capture this program: its install left the link %q pointing outside the capture. Fix the pack's install steps, then run it again.", named)
 		}
 		r, err := filepath.Rel(home, target)
 		if err != nil {
@@ -139,7 +139,7 @@ func checkArtifactTarget(home, named, target string, roots []string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("program capture: link %q targets unselected output %q — include its program artifact or fix the selected recipe", named, target)
+	return fmt.Errorf("yolo could not capture this program: the link %q points at %q, which was not named. Name that file too, or fix the pack's install steps, then run it again.", named, target)
 }
 
 // Resolve links from the captured entry table, never by following installer paths.
@@ -152,7 +152,7 @@ func resolveArtifactLink(home, named string, have map[string]ManifestEntry, root
 			prefix := strings.Join(parts[:i+1], "/")
 			e, ok := have[prefix]
 			if !ok {
-				return fmt.Errorf("program capture: dangling link %q — fix the selected recipe", named)
+				return fmt.Errorf("yolo could not capture this program: its install left the link %q pointing at nothing. Fix the pack's install steps, then run it again.", named)
 			}
 			if e.Kind != KindSymlink {
 				continue
@@ -178,5 +178,5 @@ func resolveArtifactLink(home, named string, have map[string]ManifestEntry, root
 			return nil
 		}
 	}
-	return fmt.Errorf("program capture: cyclic link %q — fix the selected recipe", named)
+	return fmt.Errorf("yolo could not capture this program: its install left the link %q pointing back at itself. Fix the pack's install steps, then run it again.", named)
 }

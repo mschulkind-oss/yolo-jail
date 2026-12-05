@@ -149,9 +149,9 @@ func approveRunHint(argv []string, t writeTarget) string {
 	if !ok {
 		return ""
 	}
-	return fmt.Sprintf(" A lasting right to approve run %s, and every run the same actor triggers from %s itself, is an approve-run grant "+
-		"naming that actor's login (`yolo request github approve_runs <actor>`, such as `yolo request github approve_runs 'github-actions[bot]'`"+otherRepoRequest("approve_runs", "<actor>")+", "+
-		"then `yolo config apply` on the host); a run from a fork still asks.", a.RunID, t.Repo)
+	return fmt.Sprintf(" To let the agent approve run %s, and later runs that the same account starts in %s itself, run `yolo request github approve_runs <actor>` "+
+		"(for example `yolo request github approve_runs 'github-actions[bot]'`"+otherRepoRequest("approve_runs", "<actor>")+"), "+
+		"then have the human run `yolo config apply` on the host. Runs from forks still need the human's approval.", a.RunID, t.Repo)
 }
 
 // approveRunCovered is coveredWrite's check of a run approval an approve-run or
@@ -167,27 +167,27 @@ func (b *Broker) approveRunCovered(ctx context.Context, fs *factSession, t write
 		return "", "", false, err
 	case isFactWithheldErr(err):
 		stderr([]byte("github-broker: fact read for run " + a.RunID + " on " + t.Repo + " is withheld (" + err.Error() +
-			"), so this workspace's approve-run grant does not cover approving it, which asks\n"))
+			"). This workspace's lasting permission to approve runs does not apply, so approving it needs the human's approval.\n"))
 		return "", "", false, err
 	case err != nil:
 		stderr([]byte("github-broker: could not read run " + a.RunID + " on " + t.Repo + " (" + err.Error() +
-			"), so this workspace's approve-run grant does not cover approving it, which asks\n"))
+			"). This workspace's lasting permission to approve runs does not apply, so approving it needs the human's approval.\n"))
 		return "", "", false, nil
 	}
 	if !strings.EqualFold(run.HeadRepo, t.Repo) {
 		token := "fork:" + run.Actor
 		if _, held := b.userGrantCovers(t, argv, token); !held {
 			stderr([]byte("github-broker: run " + a.RunID + "'s head is in " + strconv.Quote(run.HeadRepo) + ", not " + t.Repo +
-				" itself; this workspace's approve-run grant never covers a fork's run, and no approve-fork-runs grant names " + run.Actor + "; approving it asks (`yolo request github approve_fork_runs '" + run.Actor +
-				"'`" + otherRepoRequest("approve_fork_runs", "'"+run.Actor+"'") + ", then `yolo config apply` on the host, grants it)\n"))
+				" itself. A lasting permission to approve runs never covers a fork's run unless it names " + run.Actor + ", so approving it needs the human's approval. To allow it without asking, run `yolo request github approve_fork_runs '" + run.Actor +
+				"'`" + otherRepoRequest("approve_fork_runs", "'"+run.Actor+"'") + ", then have the human run `yolo config apply` on the host.\n"))
 			return "", "", false, nil
 		}
 		return GrantApproveForkRuns, token, true, nil
 	}
 	if _, held := b.userGrantCovers(t, argv, run.Actor); !held {
-		stderr([]byte("github-broker: run " + a.RunID + " was triggered by " + run.Actor + ", whom no approve-run grant " +
-			"of this workspace names, so approving it asks (`yolo request github approve_runs '" + run.Actor +
-			"'`" + otherRepoRequest("approve_runs", "'"+run.Actor+"'") + ", then `yolo config apply` on the host, grants it)\n"))
+		stderr([]byte("github-broker: run " + a.RunID + " was triggered by " + run.Actor + ", whom no lasting permission " +
+			"of this workspace names. Approving it needs the human's approval. To allow it without asking, run `yolo request github approve_runs '" + run.Actor +
+			"'`" + otherRepoRequest("approve_runs", "'"+run.Actor+"'") + ", then have the human run `yolo config apply` on the host.\n"))
 		return "", "", false, nil
 	}
 	return GrantApproveRun, run.Actor, true, nil

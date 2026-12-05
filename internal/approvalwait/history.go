@@ -104,7 +104,7 @@ func (rec Record) answered(at time.Time) string {
 	case rec.Answer == AnswerFor:
 		s = fmt.Sprintf("allowed%s for %s, until %s", when, shortDuration(rec.Until.Sub(rec.Decided)), stamp(rec.Until))
 	case rec.Answer == AnswerAdd:
-		s = "allowed" + when + ", added to the working set"
+		s = "allowed" + when + ", so this workspace may write to the item without asking"
 	case rec.Answer == "":
 		s = "allowed" + when + " (the yolo that answered it did not record how)"
 	default:
@@ -173,14 +173,14 @@ func (rec Record) outcome(now time.Time) (what, next string, waits waitsOnAgent)
 		return what, "nothing to do: it ran", waitsNothing
 	case state == StateAllowed && rec.Lapsed:
 		return rec.answered(rec.Decided) + "; its window closed before the command ran",
-			"running its command again asks the human once more; ask before you do", waitsNothing
+			"running its command again needs the human's approval once more; ask before you do", waitsNothing
 	case state == StateAllowed && rec.covers():
 		next := "nothing waits on you: a command it covers runs without asking"
 		if rec.Answer == AnswerFor && !rec.Until.IsZero() {
 			if now.Before(rec.Until) {
 				next += " until " + stamp(rec.Until)
 			} else {
-				next = "nothing waits on you; its window has closed, so a command it covered asks again"
+				next = "nothing waits on you; its time has run out, so a command it covered needs the human's approval again"
 			}
 		}
 		return rec.answered(rec.Decided), next, waitsNothing

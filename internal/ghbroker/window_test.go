@@ -597,7 +597,7 @@ func TestWindowAllowedButUncoveredNamesTheRequestAndTheNextStep(t *testing.T) {
 	if got != ExitNoPerm || n.Load() != 0 || filed == "" {
 		t.Fatalf("exit %d, ran %d times, filed %q: %s", got, n.Load(), filed, msg)
 	}
-	for _, want := range []string{filed, "nothing ran", "Next: run the same command again", "yolo approve"} {
+	for _, want := range []string{filed, "Nothing ran", "Run the same command again", "yolo approve"} {
 		if !strings.Contains(string(msg), want) {
 			t.Fatalf("the refusal does not say %q: %s", want, msg)
 		}

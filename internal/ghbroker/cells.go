@@ -190,17 +190,17 @@ func (r cellRes) configName() string {
 // pending message, since the request is filed after this is said. A cell set to false is
 // refused instead (cellRefusedMessage) and files nothing.
 func cellStopMessage(t writeTarget, res cellRes) string {
-	lead := "github-broker: " + verbPhrase(t) + " asks here: "
+	lead := "github-broker: " + verbPhrase(t) + " needs the human's approval here: "
 	switch {
 	case res.Value == cellAsk:
-		return lead + res.configName() + " sets " + res.line() + " = \"ask\". Once: answer the request that follows. To lift the line:\n" +
+		return lead + res.configName() + " sets " + res.line() + " = \"ask\". To allow it once, answer the request that follows. To lift the line:\n" +
 			"yolo config unset " + res.line() + " --project\n"
 	case res.Table == tableWorkingSet:
-		return lead + res.path() + " is not granted. Once: answer the request that follows. To grant it, on the host:\n" +
+		return lead + res.path() + " is not granted. To allow it once, answer the request that follows. To grant it, on the host:\n" +
 			"yolo allow " + Source + " on_request " + res.path() + "\nthen here:\n" +
 			"yolo request " + Source + " " + res.path() + "\n"
 	}
-	return lead + "not in this workspace's working set, and " + res.path() + " is not granted. Once: answer the request that follows. To add it:\n" +
+	return lead + "this workspace did not create it, and " + res.path() + " is not granted. To allow it once, answer the request that follows. To let this workspace write to it without asking:\n" +
 		"yolo request " + Source + " working-set " + strconv.Itoa(t.Number) + "\n"
 }
 

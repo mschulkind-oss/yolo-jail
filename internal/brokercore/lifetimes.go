@@ -49,7 +49,7 @@ func (l *Lifetimes) EndAll(o LifetimeOwner) {
 	l.Mu.Unlock()
 	for _, jail := range jails {
 		if err := o.Store.End(jail, o.Start); err != nil {
-			fmt.Fprintf(o.Log, "%s: broker lifetime teardown incomplete: %v; retry stopping the broker on the host\n", o.Name, err)
+			fmt.Fprintf(o.Log, "%s: yolo could not finish cleaning up after the broker stopped: %v. Stop the broker again on the host.\n", o.Name, err)
 			continue
 		}
 		l.Mu.Lock()

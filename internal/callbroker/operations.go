@@ -210,7 +210,7 @@ func (c Classifier) normalizeOperations(call *Classification, version string, pr
 			case 1:
 				descriptor.Cell = reads[0]
 			default:
-				return errors.New("multiple read cells require a named read; update the pack's classifier or declare at most one read cell")
+				return errors.New("The pack gave an unnamed read but declares several, so nothing ran. This is a bug in the pack: report it to the pack's author.")
 			}
 		} else if !provisional {
 			found := false
@@ -238,7 +238,7 @@ func (c Classifier) normalizeOperations(call *Classification, version string, pr
 		cells := []string{write.Cell}
 		if write.Cell == "" || len(write.Candidates) != 0 {
 			if !withheldFact || write.Cell != "" || len(write.Candidates) < 2 {
-				return errors.New("a write names one declared cell, or at least two candidates only after a withheld lookup; update the pack's classifier")
+				return errors.New("The pack named an invalid set of writes, so nothing ran. This is a bug in the pack: report it to the pack's author.")
 			}
 			cells = write.Candidates
 		}

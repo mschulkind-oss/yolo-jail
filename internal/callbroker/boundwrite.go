@@ -25,15 +25,15 @@ func (h *CLIHandler) boundWrite(ctx context.Context, op string, q brokerstore.Re
 func (h *CLIHandler) boundWriteDecided(ctx context.Context, op string, q brokerstore.Request, call Classification, predicted Verdict, decided bundleDecision, stdin []byte) (Verdict, CLIResult, error) {
 	refused := func(err error) (Verdict, CLIResult, error) {
 		if executionCompleted(err) {
-			return Verdict{Verdict: "refused", Rule: "host CLI response rejected after completed write",
-					Next: "The host write may already have executed; inspect host state before retrying", Digest: q.Digest},
+			return Verdict{Verdict: "refused", Rule: "the host program finished, but its answer was rejected",
+					Next: "The change may already have happened on the host before the program's answer was rejected. Check the host to see whether it did before you run the command again.", Digest: q.Digest},
 				CLIResult{}, completedWriteResponseError{err: err}
 		}
-		next := "Run yolo check on the host, then retry this selected launch"
+		next := "Ask the human to run yolo check on the host, then run the command again."
 		if _, lapsed := brokerstore.IsLapsedAllow(err); lapsed {
-			next = "The Allow once expired; retry the same call to file a new request for host approval"
+			next = "The human's one-time approval ran out before it was used. Run the same command again to file a new request."
 		}
-		return Verdict{Verdict: "refused", Rule: "current host authority unavailable", Next: next, Digest: q.Digest}, CLIResult{}, err
+		return Verdict{Verdict: "refused", Rule: "yolo could not confirm the host's current policy", Next: next, Digest: q.Digest}, CLIResult{}, err
 	}
 	if predicted.Verdict == "refused" {
 		return predicted, CLIResult{}, nil
@@ -154,8 +154,8 @@ func (h *CLIHandler) boundWriteDecided(ctx context.Context, op string, q brokers
 		filed = next
 	}
 	if filed.ID == "" {
-		return refused(errors.New("call broker neither filed nor covered the call; retry"))
+		return refused(errors.New("yolo neither filed a request nor found one that covers this command, so nothing ran. Run the command again."))
 	}
 	return Verdict{Verdict: "asks", Rule: "host approval required", Digest: q.Digest, RequestID: filed.ID,
-		Next: timedApprovalNext(filed, "retry the same call")}, CLIResult{}, nil
+		Next: timedApprovalNext(filed, "run the same command again")}, CLIResult{}, nil
 }

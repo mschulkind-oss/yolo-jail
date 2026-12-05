@@ -152,7 +152,7 @@ func timedCovers(entry brokerstore.WorkingEntry, now time.Time, workspace, sourc
 }
 
 func refusedWrite(next string) bundleDecision {
-	return bundleDecision{Verdict: Verdict{Verdict: "refused", Rule: "write is not permitted by its declared table", Next: next}}
+	return bundleDecision{Verdict: Verdict{Verdict: "refused", Rule: "this pack does not allow this change", Next: next}}
 }
 
 // decideBundle is pure. Any refused operation refuses the bundle; otherwise any
@@ -161,7 +161,7 @@ func refusedWrite(next string) bundleDecision {
 // withheld lookup follows the bound candidate and fact matrix.
 func decideBundle(policy brokerpolicy.Policy, call Classification, working []brokerstore.WorkingEntry, workspace, source string, now time.Time) bundleDecision {
 	if len(call.Operations) == 0 {
-		return bundleDecision{Verdict: Verdict{Verdict: "refused", Rule: "empty classification", Next: "This is a bug in the selected pack's classifier, so running the call again fails the same way: report it to the pack's author"}}
+		return bundleDecision{Verdict: Verdict{Verdict: "refused", Rule: "the pack found nothing this command would change", Next: "The pack found nothing this command would change, so nothing ran. This is a bug in the pack: report it to the pack's author. Running it again will fail the same way."}}
 	}
 	decided := policy.Decide(call.Operations, brokerstore.ResolveWorkspace(workspace), append(workingMembers(working, now), followMembers(call, workspace, source)...))
 	covered := func(op brokerpolicy.Operation, candidate bool) bool {
@@ -181,9 +181,9 @@ func decideBundle(policy brokerpolicy.Policy, call Classification, working []bro
 		case brokerpolicy.Refuse:
 			if d.Ceiling.Value == brokerpolicy.Never {
 				return bundleDecision{Verdict: Verdict{Verdict: "refused", Rule: "the host config says never for this read",
-					Next: "Remove the `never` that names this read (" + d.Ceiling.Origin + ") with `yolo config unset`, or ask the human to"}}
+					Next: "Your config says never for this read (" + d.Ceiling.Origin + "), so nothing ran. Remove it with yolo config unset, or ask the human to."}}
 			}
-			return bundleDecision{Verdict: Verdict{Verdict: "refused", Rule: "read is not permitted", Next: refusalNext(d)}}
+			return bundleDecision{Verdict: Verdict{Verdict: "refused", Rule: "this read is not allowed", Next: refusalNext(d)}}
 		case brokerpolicy.Hold:
 			out.AskReads = append(out.AskReads, next)
 			asks = asks || !covered(d.Operation, false)
@@ -222,10 +222,10 @@ func decideBundle(policy brokerpolicy.Policy, call Classification, working []bro
 		}
 		switch {
 		case len(g.Keep) == 0:
-			return refusedWrite("Every cell this call might write is refused (" + strings.Join(refused, "; ") + "); ask the human to change one of those lines with `yolo request` or `yolo allow`, then retry")
+			return refusedWrite("Every write this command might make is refused (" + strings.Join(refused, "; ") + "), so nothing ran. Ask the human to change one of those lines with yolo request or yolo allow, then run the command again.")
 		case len(refused) != 0 && factRefused:
-			return bundleDecision{Verdict: Verdict{Verdict: "refused", Rule: "a refused lookup decides between refused and allowed writes",
-				Next: "This call needs a lookup that read policy refuses (" + strings.Join(factLines, "; ") + ") and some cells it might write are refused (" + strings.Join(refused, "; ") + "); ask the human to change one of those lines with `yolo request` or `yolo allow`, then retry"}}
+			return bundleDecision{Verdict: Verdict{Verdict: "refused", Rule: "a refused lookup decides which writes are allowed",
+				Next: "This command needs a lookup that read policy refuses (" + strings.Join(factLines, "; ") + "), and some writes it might make are refused (" + strings.Join(refused, "; ") + "). Nothing ran. Ask the human to change one of those lines with yolo request or yolo allow, then run the command again."}}
 		}
 		g.Resolve = len(refused) != 0
 		if !factRefused {
@@ -237,7 +237,7 @@ func decideBundle(policy brokerpolicy.Policy, call Classification, working []bro
 		out.Groups = append(out.Groups, g)
 	}
 	if asks {
-		out.Verdict = Verdict{Verdict: "asks", Rule: "a write needs approval", Next: "Ask a human on the host to review pack broker access after its approval policy is settled"}
+		out.Verdict = Verdict{Verdict: "asks", Rule: "this change needs the human's approval", Next: "This change needs the human's approval. Ask the human to do this on the host."}
 		if len(call.Writes) == 0 {
 			out.Verdict.Rule = "a read needs approval"
 		}
@@ -255,7 +255,7 @@ func refusalNext(d brokerpolicy.OperationDecision) string {
 	if line == "" {
 		line = "no governing line"
 	}
-	return fmt.Sprintf("This %s is refused by %s; ask the human to change that line with `yolo request` (a project's ask) or `yolo allow` (the host ceiling), then retry", d.Operation.Kind, line)
+	return fmt.Sprintf("This %s is refused by %s, so nothing ran. Ask the human to change that line with yolo request or yolo allow, then run the command again.", d.Operation.Kind, line)
 }
 
 // bundleSubjects attaches the asking reads, then a withheld lookup's read, to a request

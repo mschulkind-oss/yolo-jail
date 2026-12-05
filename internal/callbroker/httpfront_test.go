@@ -571,7 +571,7 @@ func TestHTTPFrontRefusesAMalformedSealReply(t *testing.T) {
 			if !strings.HasPrefix(line, "failed http-front-"+testFrontLoophole+" ") {
 				t.Fatalf("malformed seal reply readiness = %q", line)
 			}
-			if err == nil || !strings.Contains(err.Error(), "HTTP front could not seal its generation: ") {
+			if err == nil || !strings.Contains(err.Error(), "could not register itself with the host") {
 				t.Fatalf("front accepted a malformed seal reply: %v", err)
 			}
 		})
@@ -645,7 +645,7 @@ func TestHTTPFrontSealsBeforeReady(t *testing.T) {
 			t.Fatal("front exited zero after a refused seal")
 		}
 		line := readReadinessLine(t, ready)
-		if !strings.HasPrefix(line, "failed http-front-"+testFrontLoophole+" ") || !strings.Contains(line, "HTTP front could not seal its generation: ") ||
+		if !strings.HasPrefix(line, "failed http-front-"+testFrontLoophole+" ") || !strings.Contains(line, "could not register itself with the host") ||
 			!strings.Contains(line, "fixture refusal") || strings.Count(line, "\n") != 1 || !strings.HasSuffix(line, "\n") {
 			t.Fatalf("refused seal readiness = %q", line)
 		}
@@ -675,7 +675,7 @@ func TestHTTPFrontRefusesInvalidHostAuthenticationBeforeServing(t *testing.T) {
 	if rc := HTTPFrontMain([]string{"--endpoint", endpoint, "--loophole", testFrontLoophole}); rc == 0 {
 		t.Fatal("front served after failing host authentication")
 	}
-	if line := readReadinessLine(t, ready); !strings.HasPrefix(line, "failed http-front-"+testFrontLoophole+" HTTP front could not seal its generation: ") {
+	if line := readReadinessLine(t, ready); !strings.HasPrefix(line, "failed http-front-"+testFrontLoophole+" ") || !strings.Contains(line, "could not register itself with the host") {
 		t.Fatalf("failed host authentication readiness = %q", line)
 	}
 	for _, leaf := range []string{".prepared.seal", ".prepared.token"} {
@@ -843,7 +843,7 @@ func TestHTTPFrontWarnsWhenPostTransmissionOutcomeIsUncertain(t *testing.T) {
 		if len(refusal.Errors) == 1 {
 			message = strings.ToLower(refusal.Errors[0].Message)
 		}
-		if status != http.StatusForbidden || len(refusal.Errors) != 1 || !strings.Contains(message, "may have transmitted") || !strings.Contains(message, "inspect remote state and approval before resubmitting") || strings.Contains(message, "repair its launch or approval and retry") {
+		if status != http.StatusForbidden || len(refusal.Errors) != 1 || !strings.Contains(message, "may have reached the server") || !strings.Contains(message, "check whether the change happened before you send it again") || strings.Contains(message, "repair its launch or approval and retry") {
 			t.Fatalf("post-transmission warning lost or became retry advice: status=%d refusal=%+v", status, refusal)
 		}
 		if dispatches != 1 {

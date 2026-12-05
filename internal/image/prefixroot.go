@@ -64,6 +64,6 @@ func RegisterPrefixRoot(prefixStorePath string, root Rooter, out io.Writer) (str
 		out = io.Discard
 	}
 	return registerGCRoot(PrefixRootsDir(), PrefixRootLink(prefixStorePath), prefixStorePath, root, out,
-		"could not register a GC root for the jail's own binaries "+
-			"(a nix-collect-garbage could delete the prefix this jail runs from)")
+		"could not protect this jail's yolo programs from Nix garbage collection, so running "+
+			"nix-collect-garbage while the jail runs could break it. Avoid running it until this jail exits.")
 }

@@ -44,7 +44,7 @@ func callRequest(source, workspace, jail, start, launch string, c Classification
 // gate result, never reconstructed from mutable workspace config at call time.
 func decideCall(call Classification, cells map[string]config.CallBrokerCellPolicy, working []brokerstore.WorkingEntry, workspace, source string, now time.Time) Verdict {
 	if len(call.Reads)+len(call.Writes) == 0 {
-		return Verdict{Verdict: "refused", Rule: "empty classification", Next: "This is a bug in the selected pack's classifier, so running the call again fails the same way: report it to the pack's author"}
+		return Verdict{Verdict: "refused", Rule: "the pack found nothing this command would change", Next: "The pack found nothing this command would change, so nothing ran. This is a bug in the pack: report it to the pack's author. Running it again will fail the same way."}
 	}
 	if len(call.Writes) == 0 {
 		return Verdict{Verdict: "runs", Rule: "standing read"}
@@ -53,7 +53,7 @@ func decideCall(call Classification, cells map[string]config.CallBrokerCellPolic
 	for _, write := range call.Writes {
 		policy, ok := cells[write.Cell]
 		if !ok || len(write.Chain) == 0 {
-			return Verdict{Verdict: "refused", Rule: "undeclared write cell or resource", Next: "This is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author"}
+			return Verdict{Verdict: "refused", Rule: "the pack names a write or resource it does not declare", Next: "The pack names a write or resource it does not declare, so nothing ran. This is a bug in the pack: report it to the pack's author. Running it again will fail the same way."}
 		}
 		table := selectedWriteTable(write, working, workspace, source, now)
 		timed := false
@@ -76,10 +76,10 @@ func decideCall(call Classification, cells map[string]config.CallBrokerCellPolic
 		}
 		setting, ok := policy.Tables[table]
 		if !ok || setting.Decision == "refuse" || setting.Request == "false" {
-			return Verdict{Verdict: "refused", Rule: "write is not permitted by its declared table", Next: "Change the request with `yolo request` and approve its scope at the gate"}
+			return Verdict{Verdict: "refused", Rule: "this pack does not allow this change", Next: "This pack does not allow this change, so nothing ran. If the project should allow it, run the yolo request command for it, then ask the human to run yolo config apply on the host."}
 		}
 		if (setting.Decision != "run" || setting.Request == "ask") && !timed {
-			out = Verdict{Verdict: "asks", Rule: "a write needs approval", Next: "Ask a human on the host to review pack broker access after its approval policy is settled"}
+			out = Verdict{Verdict: "asks", Rule: "this change needs the human's approval", Next: "This change needs the human's approval. Ask the human to do this on the host."}
 		}
 	}
 	return out

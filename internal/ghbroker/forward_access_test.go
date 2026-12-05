@@ -403,7 +403,7 @@ func TestRefusedAccessPredictionHasSafeNextStep(t *testing.T) {
 		{"`gh auth token` is never brokered", "agent", "jail", "yolo gh -- api <endpoint>"},
 		{"no read grant", "human", "host", "yolo allow github read"},
 		{"unsupported command", "agent", "jail", "yolo gh --help"},
-		{"required request notice, host authority, audit or executor is unavailable", "human", "host", "yolo check"},
+		{"the broker cannot file a request, record it or run gh right now", "human", "host", "yolo check"},
 		{"host gh is unavailable", "human", "host", "yolo check"},
 	} {
 		v := newPrediction(Request{Argv: []string{"auth", "token"}}, Decision{}, evaluation{Verdict: "refused", Rule: tc.rule})

@@ -44,7 +44,7 @@ func TestAnOutOfScopeWorkflowCommandNamesTheTablesRunsRequest(t *testing.T) {
 func TestAPendingRequestNamesTheNamedTableRequestBesideTheUnqualifiedOne(t *testing.T) {
 	const id = "r-00000000000000000000000000000000"
 	repo := writeTarget{Kind: targetRepo, Repo: "o/r"}
-	const originOnly = "covers this workspace's origin alone, so use it only when o/r is that origin"
+	const originOnly = "covers this workspace's origin alone. Use it only when o/r is that origin"
 	for _, c := range []struct {
 		t    writeTarget
 		argv []string
@@ -106,8 +106,8 @@ func TestAPendingCreationOrRunOnANamedRepositoryNamesItsTablesRequest(t *testing
 				t.Fatalf("pending requests %+v, want one on other/lib", q)
 			}
 			for _, want := range []string{
-				"(`" + c.unqualified + "`) covers this workspace's origin alone, so use it only when other/lib is that origin",
-				"for a repository other than this workspace's origin, `" + c.qualified + "` on its `[repos.<alias>]` table instead",
+				"(`" + c.unqualified + "`) covers this workspace's origin alone. Use it only when other/lib is that origin",
+				"for a repository other than this workspace's origin, use `" + c.qualified + "` on its `[repos.<alias>]` table instead",
 				"yolo approve " + q[0].ID, "yolo approve " + q[0].ID + " --for 15m", c.unqualified + " then the human", "yolo config apply", "yolo wait " + q[0].ID,
 			} {
 				if !strings.Contains(msg, want) {

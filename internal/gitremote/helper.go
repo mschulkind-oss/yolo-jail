@@ -146,10 +146,9 @@ func connect(service, remote, url string, in *bufio.Reader, env Env, say func(st
 		if hostDir := env.Getenv("YOLO_HOST_DIR"); hostDir != "" {
 			where = "in " + shquote.QuoteDisplay(hostDir)
 		}
-		say("this jail has no git-broker endpoint, so git cannot reach the host's remotes: the broker did not\n" +
-			"  start for this launch. It runs whenever the `git` pack is selected; run `yolo check` on the host,\n" +
-			"  " + where + ", to see why, then start a fresh jail. Apple Container runs no host services, so\n" +
-			"  there it never starts. The jail holds no git credential.")
+		say("git cannot reach the host's remotes, because the git broker did not start with this jail.\n" +
+			"  Ask the human to run `yolo check` on the host, " + where + ", which says why, then start a new jail.\n" +
+			"  On Apple Container the broker never runs. The jail holds no git credential.")
 		return exitUnavailable
 	}
 

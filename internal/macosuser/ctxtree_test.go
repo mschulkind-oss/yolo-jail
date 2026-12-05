@@ -125,7 +125,7 @@ func TestRunPlanReportsHostLayersDeliveredWhenATreeIsStaged(t *testing.T) {
 	report, parsed := packload.ParseHostLayerReport(wire)
 	if !parsed {
 		t.Fatalf("%s=%q is not the report shape the jail parses — it would be read as "+
-			"UNKNOWN, restoring the fail-open behaviour OQ-CO10 ended", packload.HostLayerEnvVar, wire)
+			"UNKNOWN", packload.HostLayerEnvVar, wire)
 	}
 	if report.Delivery != packload.HostLayersSupported {
 		t.Errorf("delivery = %q with a context tree staged; the jail would compose every "+

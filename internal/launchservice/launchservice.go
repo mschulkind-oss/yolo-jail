@@ -180,13 +180,12 @@ func Admit(packs []*packload.Pack, service string) (Declared, error) {
 		}
 		if h.Service.HostDaemon == nil || len(h.Service.HostDaemon.Cmd) == 0 {
 			return Declared{}, &AdmissionError{Service: service, Pack: h.Pack,
-				Why: "it declares no host half (`host_daemon`), so nothing runs it outside a jail: a " +
-					"container runs its jail daemon, and so does the macos-user sandbox unless the " +
+				Why: "it declares no host half (`host_daemon`), so nothing runs it outside a jail. " +
+					"A container runs its jail daemon, and so does the macOS sandbox unless the " +
 					"service publishes an endpoint file"}
 		}
 		if why := admitHostArgv(packs, h.Pack, h.Service.HostDaemon.Cmd, "its host_daemon argv",
-			"a host half", "a fetched pack's host half does not run on your machine "+
-				"(docs/design/host-notch-services.md OQ-HS4)"); why != "" {
+			"a host-side program"); why != "" {
 			return Declared{}, &AdmissionError{Service: service, Pack: h.Pack, Why: why}
 		}
 		restart := ""
@@ -215,9 +214,7 @@ func AdmitDoorway(packs []*packload.Pack, pack, loophole string, cmd []string, r
 		return Declared{}, &AdmissionError{Service: loophole, Pack: pack,
 			Why: "it declares no host argv (`jail_daemon.host_cmd`)"}
 	}
-	if why := admitHostArgv(packs, pack, cmd, "its jail_daemon.host_cmd", "a doorway outside the sandbox",
-		"a fetched pack's doorway does not run on your machine outside the sandbox "+
-			"(docs/design/host-notch-services.md OQ-HS4, HS-D15)"); why != "" {
+	if why := admitHostArgv(packs, pack, cmd, "its jail_daemon.host_cmd", "a program run outside the sandbox"); why != "" {
 		return Declared{}, &AdmissionError{Service: loophole, Pack: pack, Why: why}
 	}
 	return Declared{Service: loophole, Pack: pack, Cmd: append([]string(nil), cmd...), Restart: restart,
@@ -233,18 +230,18 @@ func AdmitDoorway(packs []*packload.Pack, pack, loophole string, cmd []string, r
 // THE FETCHED REFUSAL NAMES THE NEXT STEP (docs/reference/happy-path-principle.md): a local
 // checkout of the same pack, selected by its file:// path, is the user's own word for the code,
 // which is what admits it.
-func admitHostArgv(packs []*packload.Pack, pack string, cmd []string, field, what, fetched string) string {
+func admitHostArgv(packs []*packload.Pack, pack string, cmd []string, field, what string) string {
 	if !packAdmitted(packs, pack) {
-		return "its pack was fetched: it is not one yolo ships, nor one your config selects by " +
-			"path, and " + fetched + "; to run it, select a local checkout of the pack by its " +
-			"file:// path"
+		return "yolo does not run the host-side program of a pack it downloaded, and this pack is " +
+			"not one yolo ships or one your config selects by path. To run it, select a local " +
+			"copy of the pack by its file:// path"
 	}
 	if len(cmd) == 0 || cmd[0] != "yolo" {
 		first := ""
 		if len(cmd) > 0 {
 			first = cmd[0]
 		}
-		return fmt.Sprintf("%s starts %q, and %s must name `yolo`, the one binary the host ships",
+		return fmt.Sprintf("%s starts %q, but %s must start `yolo`, the one program the host ships",
 			field, first, what)
 	}
 	return ""

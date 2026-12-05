@@ -84,7 +84,7 @@ func Wait(o Opts) int {
 		return ExitUnavailable
 	}
 	if held {
-		o.say("another `yolo wait %s` is already waiting on this request; its exit wakes whoever started it, so this one stops. Do not retry the command for this one.", o.ID)
+		o.say("another `yolo wait %s` is already waiting for this request, so this one stops. Rely on that one, and do not run the command again because this one stopped.", o.ID)
 		return ExitAlreadyWaiting
 	}
 	defer unlock()
@@ -152,10 +152,10 @@ func (o Opts) report(rec *Record, now time.Time) (int, bool) {
 	case state == StatePending:
 		return 0, false
 	case state == StateAllowed && rec.Used:
-		fmt.Fprintf(o.Out, "%s was allowed and its Allow once is already used: the command it allowed already ran. Do not run it again; report it.\n", o.ID)
+		fmt.Fprintf(o.Out, "The human allowed %s once, and that approval is used up: the command already ran. Do not run it again; report it.\n", o.ID)
 		return ExitSpent, true
 	case state == StateAllowed && rec.Lapsed:
-		fmt.Fprintf(o.Out, "%s was allowed, but its window closed before the command ran. Running it again asks the human once more; report it, and ask before you do.\n", o.ID)
+		fmt.Fprintf(o.Out, "The human allowed %s, but that approval expired before the command ran. Running the command again needs the human's approval once more. Report it, and ask before you do.\n", o.ID)
 		return ExitSpent, true
 	case state == StateAllowed:
 		fmt.Fprintf(o.Out, "%s was allowed on the host. Run the same command again now, once.\n", o.ID)
@@ -275,7 +275,7 @@ func List(o Opts) int {
 		fmt.Fprintf(o.Out, "\nFor each allowed one, run its command again, once; for a pending one, start `yolo wait <id>` in the background.\n")
 	}
 	if covered {
-		fmt.Fprintf(o.Out, "\nOne allowed for a time or added to the working set waits on nothing: a command it covers runs without asking.\n")
+		fmt.Fprintf(o.Out, "\nA request allowed for a period of time needs nothing more from you: commands it covers run without asking.\n")
 	}
 	if omitted > 0 {
 		fmt.Fprintf(o.Out, "\n%d more request(s) of this workspace were answered in the last day and need nothing more of you; `yolo history requests` lists them.\n", omitted)

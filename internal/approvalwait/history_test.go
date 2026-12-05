@@ -119,7 +119,7 @@ func TestBareWaitListsAForOrAddAnswerAsWaitingOnNothing(t *testing.T) {
 	var out bytes.Buffer
 	List(c.optsOut(ws, "", &out, &bytes.Buffer{}))
 	s := out.String()
-	for _, want := range []string{idFor + "  allowed for 15m, until ", idAdd + "  allowed, added to the working set", "waits on nothing"} {
+	for _, want := range []string{idFor + "  allowed for 15m, until ", idAdd + "  allowed, so this workspace may write to the item without asking", "needs nothing more from you"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("listing lacks %q:\n%s", want, s)
 		}
@@ -166,7 +166,7 @@ func TestHistoryRequestsSaysHowEachWasAnsweredOldestFirst(t *testing.T) {
 	for _, want := range []string{
 		"its broker stopped",
 		"allowed once at ", "spent at ", "by `yolo approve` from the on_request hook", "Next: nothing to do: it ran.",
-		" for 15m, until ", ", added to the working set, by",
+		" for 15m, until ", ", so this workspace may write to the item without asking, by",
 		"Next: " + idPending + " still wait(s) on the host",
 	} {
 		if !strings.Contains(s, want) {

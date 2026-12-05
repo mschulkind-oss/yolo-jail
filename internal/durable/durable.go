@@ -151,5 +151,5 @@ func Check(workspace string) error {
 // UnavailableLine is the launch line for a launch that has no durable dir (§5.4's fourth
 // form). The launcher prints it, since only the launcher knows why.
 func UnavailableLine(reason string) string {
-	return fmt.Sprintf("Durable dir: unavailable this launch: %s.", reason)
+	return fmt.Sprintf("The durable directory (.yolo/durable, for files that should survive a restart) is unavailable for this launch: %s.", reason)
 }

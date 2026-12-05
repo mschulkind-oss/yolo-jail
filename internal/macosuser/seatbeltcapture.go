@@ -235,7 +235,7 @@ func sealedProfileProblems(profile string) []string {
 		switch {
 		case at < 0:
 			problems = append(problems, "the fork build's Seatbelt profile does not deny "+d.what+
-				" — it is not sealed (SeatbeltSealedCaptureProfile is the one to use)")
+				", so the build is not sealed")
 		case at < allowAt:
 			problems = append(problems, "the fork build's Seatbelt profile denies "+d.what+" BEFORE "+
 				narrowed+"; SBPL is last-match-wins, so that deny does nothing")

@@ -33,14 +33,14 @@ func (h *CLIHandler) resolveAndRun(ctx context.Context, q brokerstore.Request, b
 	}
 	resolved := answer.Classification
 	if resolved == nil || len(resolved.Withheld) != 0 || len(resolved.Writes) != len(bound.Writes) || !reflect.DeepEqual(resolved.Argv, bound.Argv) {
-		return CLIResult{}, nil, errors.New("the resolved call differs from the one answered; retry the original call")
+		return CLIResult{}, nil, errors.New("The command that would run is different from the one the human answered, so nothing ran. Run the command again to file a new request.")
 	}
 	for i, write := range resolved.Writes {
 		if len(bound.Writes[i].Candidates) == 0 {
 			continue
 		}
 		if write.Cell == "" || !slices.Contains(bound.Writes[i].Candidates, write.Cell) || !reflect.DeepEqual(write.Chain, bound.Writes[i].Chain) {
-			return CLIResult{}, nil, errors.New("the resolved write is not one of the answered candidates; retry the original call")
+			return CLIResult{}, nil, errors.New("The write that would run is not one the human answered, so nothing ran. Run the command again to file a new request.")
 		}
 	}
 	policy, err := h.operationPolicy(len(resolved.Reads) != 0)

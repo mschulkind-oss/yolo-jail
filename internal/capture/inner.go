@@ -369,7 +369,7 @@ func newDriver(opts Options) (*driver, error) {
 	}
 	if opts.Artifacts != nil {
 		if opts.Surfaces != nil {
-			return nil, errors.New("program capture: artifacts and surface overrides cannot be combined — name only artifact paths")
+			return nil, errors.New("yolo could not capture this program: output paths and folder overrides cannot be used together. Name only output paths, then run it again.")
 		}
 		var err error
 		d.surfaces, err = artifactSurfaces(opts.Artifacts)
@@ -415,8 +415,8 @@ func newDriver(opts Options) (*driver, error) {
 		return nil, err
 	}
 	if ents, err := os.ReadDir(d.tree); err == nil && len(ents) > 0 {
-		return nil, fmt.Errorf("capture: %s is not empty — a capture is assembled in a FRESH "+
-			"scratch dir (Store.Stage), or two runs' output merge into one entry", d.tree)
+		return nil, fmt.Errorf("yolo could not start this capture: %s is not empty, and two captures would mix there. "+
+			"Capture into a new, empty folder.", d.tree)
 	} else if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}

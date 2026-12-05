@@ -132,7 +132,7 @@ func TestClassifierNegotiationRealProcessMatrix(t *testing.T) {
 					t.Fatalf("upgrade changed metadata: %+v", inputs)
 				}
 			}
-			if tc.name == "N6-old-many-no-upgrade" && !strings.Contains(err.Error(), "update the pack's classifier") {
+			if tc.name == "N6-old-many-no-upgrade" && !strings.Contains(err.Error(), "report it to the pack's author") {
 				t.Fatal("many-cell refusal lost next step")
 			}
 		})
@@ -280,7 +280,7 @@ func TestClassifierNegotiationOldProducerCannotContinueWithDeniedLookup(t *testi
 		reads++
 		return nil, fmt.Errorf("read line denies this lookup")
 	})
-	if err == nil || !strings.Contains(err.Error(), "check read access") || reads != 1 || len(recordedCLIInputs(t, log)) != 1 {
+	if err == nil || !strings.Contains(err.Error(), "read access") || reads != 1 || len(recordedCLIInputs(t, log)) != 1 {
 		t.Fatalf("N11 old producer was continued with denied lookup: %v reads=%d", err, reads)
 	}
 }

@@ -177,8 +177,8 @@ func TestOperatorRefusesImportingABrokerView(t *testing.T) {
 	if rc := runOperator([]string{"import", "--from", source}, ensure, &stdout, &stderr); rc == 0 {
 		t.Fatal("importing a yolo broker view succeeded")
 	}
-	if !strings.Contains(stderr.String(), "generation marker") {
-		t.Errorf("refusal = %q, want it to name the marker", stderr.String())
+	if !strings.Contains(stderr.String(), "written by yolo") {
+		t.Errorf("refusal = %q, want it to say yolo wrote the file", stderr.String())
 	}
 	if _, err := os.Stat(statePath); !os.IsNotExist(err) {
 		t.Error("a refused import still wrote canonical state")

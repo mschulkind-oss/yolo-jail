@@ -142,7 +142,7 @@ func TestSealedFrontWithdrawalBeforeSendHasNoEffects(t *testing.T) {
 			h.withdrawFront()
 			held.open()
 			got := waitFrame(t, finished)
-			if got.rc == 0 || !strings.Contains(got.message, "withdrawn before sending") || requests.Load() != 0 {
+			if got.rc == 0 || !strings.Contains(got.message, "shut down before the request was sent") || requests.Load() != 0 {
 				t.Fatalf("withdrawn front sent: rc=%d message=%q requests=%d", got.rc, got.message, requests.Load())
 			}
 			if write {
@@ -193,7 +193,7 @@ func TestSealedFrontWithdrawalAfterPossibleSendDoesNotRefundOrRetry(t *testing.T
 	if err != nil || len(grants) != 1 || grants[0].Uses != 0 || grants[0].EndedBy() != brokerstore.EndUsed {
 		t.Fatalf("a possibly sent write was refunded: grants=%+v err=%v", grants, err)
 	}
-	if rc, message := forward("act", call); rc == 0 || !strings.Contains(message, "withdrawn before sending") || writes.Load() != 1 {
+	if rc, message := forward("act", call); rc == 0 || !strings.Contains(message, "shut down before the request was sent") || writes.Load() != 1 {
 		t.Fatalf("a withdrawn front retried the write: rc=%d message=%q writes=%d", rc, message, writes.Load())
 	}
 }

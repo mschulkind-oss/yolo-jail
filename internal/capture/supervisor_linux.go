@@ -48,7 +48,7 @@ func InstallerSupervisorMain(args []string) int {
 		unix.CloseOnExec(fd)
 	}
 	if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0); err != nil {
-		fmt.Fprintln(os.Stderr, "capture supervisor: cannot own descendants — use a supported sealed Linux runtime:", err)
+		fmt.Fprintln(os.Stderr, "capture supervisor: cannot track the programs the installer starts. Run the capture in a Linux jail:", err)
 		return 1
 	}
 	cancelled := make(chan struct{})
@@ -109,11 +109,11 @@ func InstallerSupervisorMain(args []string) int {
 				deadline = time.Now().Add(descendantCleanupBound)
 			}
 			if time.Now().After(deadline) {
-				fmt.Fprintln(os.Stderr, "capture supervisor: descendants not known reaped — stop the owned sealed runtime, then retry")
+				fmt.Fprintln(os.Stderr, "capture supervisor: yolo could not confirm that every program the installer started has stopped. Stop the capture's Linux jail, then run the capture again.")
 				return 1
 			}
 			if err := killSupervisorChildren(); err != nil {
-				fmt.Fprintln(os.Stderr, "capture supervisor: ownership unknown — stop the owned sealed runtime, then retry:", err)
+				fmt.Fprintln(os.Stderr, "capture supervisor: yolo lost track of the programs the installer started. Stop the capture's Linux jail, then run the capture again:", err)
 				return 1
 			}
 		}
@@ -208,7 +208,7 @@ func (d *driver) installArtifacts(ctx context.Context) error {
 		return ctx.Err()
 	}
 	if err != nil || readErr != nil || string(proof) != "reaped\n" {
-		return fmt.Errorf("program capture: installer or descendant ownership failed — stop the owned sealed Linux runtime and retry (installer: %v, evidence: %v)", err, readErr)
+		return fmt.Errorf("yolo could not capture this program: yolo could not confirm that the installer and every program it started have stopped. Stop the capture's Linux jail, then run it again (installer: %v, evidence: %v).", err, readErr)
 	}
 	return nil
 }

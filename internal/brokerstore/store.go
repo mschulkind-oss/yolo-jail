@@ -301,7 +301,7 @@ func currentPolicy(q Request, gate Revalidate) (Policy, error) {
 		}
 	}
 	if gate == nil {
-		return Policy{}, errors.New("current authority gate unavailable; retry after the host broker policy adapter is installed")
+		return Policy{}, errors.New("yolo cannot check the host's current policy, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	p, err := gate(q)
 	if err != nil {
@@ -344,7 +344,7 @@ func (s *Store) StatusContext(ctx context.Context, jail, start, id string) (Requ
 				return nil
 			}
 		}
-		return errors.New("request not found for this broker lifetime")
+		return errors.New("The running broker did not file this request, so nothing changed. Run the command again to file a new request.")
 	})
 	return out, err
 }
@@ -658,11 +658,11 @@ func (s *Store) write(kind, id string, v any) error {
 	}
 	d, err := os.Open(dir)
 	if err != nil {
-		return fmt.Errorf("record %s was renamed but directory sync could not start (commit status uncertain): %w; next: inspect the request in yolo approve before retrying", id, err)
+		return fmt.Errorf("yolo could not confirm that request %s was saved (%w). Run yolo approve to check the request before you answer it again.", id, err)
 	}
 	defer d.Close()
 	if err = d.Sync(); err != nil {
-		return fmt.Errorf("record %s was renamed but directory sync failed (commit status uncertain): %w; next: inspect the request in yolo approve before retrying", id, err)
+		return fmt.Errorf("yolo could not confirm that request %s was saved (%w). Run yolo approve to check the request before you answer it again.", id, err)
 	}
 	if isRequest && kind == "requests" {
 		s.publish(q)
@@ -729,13 +729,13 @@ func checkFiling(input Request) error {
 		}
 	}
 	if input.Jail == "" || input.Start == "" || input.Workspace == "" || input.Set == "" || input.Repo == "" || len(input.Argv) == 0 || input.StdinDigest == "" {
-		return errors.New("request needs host holder, workspace, set, command, repository and stdin digest")
+		return errors.New("yolo could not tell which jail, workspace and command this request is for, so it filed nothing. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	if input.HTTPOriginalDigest == "" && (input.HTTPCanonicalDigest != "" || input.HTTPDeclarationHash != "") {
-		return errors.New("incomplete HTTP approval metadata")
+		return errors.New("This web request is missing details yolo needs to ask for approval, so it filed nothing. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	if input.HTTPOriginalDigest != "" && (len(input.CallWrites)+len(input.CallReads) == 0 || len(input.OriginalArgv) != 0 || len(input.Argv) != 1 || input.Argv[0] != "http" || input.StdinDigest != input.HTTPOriginalDigest || !validHTTPDigest(input.HTTPOriginalDigest) || !validHTTPDigest(input.HTTPCanonicalDigest) || !validHTTPDigest(input.HTTPDeclarationHash)) {
-		return errors.New("HTTP approval needs only exact digests, cells and non-replayable metadata")
+		return errors.New("This web request carries details yolo cannot ask approval for, so it filed nothing. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	return validatePolicy(input.Policy)
 }
@@ -830,7 +830,7 @@ func (s *Store) SpendExactOrFilePreparedContext(ctx context.Context, input Reque
 		filed Request
 	)
 	if input.Workspace == "" || input.Jail == "" {
-		return g, false, filed, errors.New("spending a grant needs the host workspace and the jail spending it")
+		return g, false, filed, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	input.Digest = digest(input)
 	err := s.transactionContext(ctx, func(r *records, now time.Time) error {
@@ -873,7 +873,7 @@ func (s *Store) FileIfStillAsksWithCoverageContext(ctx context.Context, input Re
 	covered := false
 	err := s.transactionContext(ctx, func(r *records, now time.Time) error {
 		if revalidate == nil {
-			return errors.New("request filing needs current host authority")
+			return errors.New("yolo could not confirm the host's current policy, so it filed no request. Run the same command again. If it fails the same way, restart the jail.")
 		}
 		if _, err := currentPolicy(revalidationRequest(input, r, now), revalidate); err != nil {
 			return err
@@ -935,7 +935,7 @@ type ExactInspection struct {
 // must be read-only and must not acquire this store lock.
 func (s *Store) InspectExactGrantContext(ctx context.Context, input Request, revalidate Revalidate) (ExactInspection, error) {
 	if input.Workspace == "" || input.Jail == "" {
-		return ExactInspection{}, errors.New("checking a grant needs the host workspace and jail identity")
+		return ExactInspection{}, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	input.Digest = digest(input)
 	var result ExactInspection
@@ -1073,19 +1073,19 @@ func (s *Store) Decide(id, expected string, d Decision) (Grant, error) {
 				duration = d.For
 				if d.Session {
 					if !q.Policy.Session {
-						return refusal(ErrRefusedByPolicy, "session exceeds this set's policy ceiling")
+						return refusal(ErrRefusedByPolicy, "This request does not allow an answer that lasts for the whole session, so nothing changed. Answer it for a limited time with yolo approve %s --for <duration>.", id)
 					}
 					duration = sessionLimit
 				}
 				if duration <= 0 || duration > q.Policy.MaxWindow {
-					return refusal(ErrRefusedByPolicy, "duration exceeds this set's policy ceiling")
+					return refusal(ErrRefusedByPolicy, "That duration is longer than this request allows, so nothing changed. Use a shorter --for, or run yolo approve %s to allow it once.", id)
 				}
 				uses = q.Policy.Uses
 				command = ""
 			}
 			if d.Uses != 0 {
 				if d.Uses < 1 || d.Uses > uses {
-					return refusal(ErrRefusedByPolicy, "uses exceed this grant's policy ceiling")
+					return refusal(ErrRefusedByPolicy, "That is more uses than this request allows, so nothing changed. Ask for fewer uses.")
 				}
 				uses = d.Uses
 			}
@@ -1118,7 +1118,7 @@ func (s *Store) Decide(id, expected string, d Decision) (Grant, error) {
 			if q.Answer == AnswerDeny {
 				next = "denied by host"
 			} else if q.Answer == AnswerFor {
-				next = "covered for the timed window; no retry waits on you"
+				next = "covered for the time you gave; nothing waits on you"
 			}
 			s.emitRequestEvent(*q, jailhistory.KindRequestAnswered, "", q.DenialNote, next)
 			return nil
@@ -1157,7 +1157,7 @@ func (s *Store) DecideWorking(id string, d Decision) ([]WorkingEntry, error) {
 		return nil, err
 	}
 	if s.Entries == nil {
-		return nil, refusal(ErrRefusedByPolicy, "this source's requests take Allow once and Deny only")
+		return nil, refusal(ErrRefusedByPolicy, "This kind of request can only be allowed once or denied, so nothing changed. Run yolo approve %s to allow it once, or yolo approve %s --deny.", id, id)
 	}
 	var out []WorkingEntry
 	err := s.transaction(func(r *records, now time.Time) error {
@@ -1176,8 +1176,7 @@ func (s *Store) DecideWorking(id string, d Decision) ([]WorkingEntry, error) {
 				return refusal(ErrNotConfirmed, "%v", err)
 			}
 			if d.Deny || d.Session || d.Uses != 0 || d.For < 0 || (d.Add && d.For != 0) {
-				return refusal(ErrRefusedByPolicy, "a per-resource answer is a positive duration alone. Next: run "+
-					"`yolo approve %s --for <duration>`, `yolo approve %s` to Allow once, or `yolo approve %s --deny`", id, id, id)
+				return refusal(ErrRefusedByPolicy, "A per-resource answer takes only a positive --for duration, so nothing changed. Run yolo approve %s --for <duration>, run yolo approve %s to allow it once, or run yolo approve %s --deny.", id, id, id)
 			}
 			current, err := currentPolicy(revalidationRequest(*q, r, now), s.Revalidate)
 			if err != nil {
@@ -1194,9 +1193,9 @@ func (s *Store) DecideWorking(id string, d Decision) ([]WorkingEntry, error) {
 				}
 				if duration > bound.Maximum {
 					if s.TimedLimit == nil || s.NativeTimedPolicy && !q.HasScopedRoles() {
-						return refusal(ErrRefusedByPolicy, "duration exceeds this set's policy ceiling of %s", bound.Maximum)
+						return refusal(ErrRefusedByPolicy, "That duration is longer than the %s this request allows, so nothing changed. Use a shorter --for, or run yolo approve %s to allow it once.", bound.Maximum, id)
 					}
-					return refusal(ErrRefusedByPolicy, "duration exceeds %s, limited by cell %s role %s. Next: run `yolo approve %s --for %s`, or `yolo approve %s` to Allow once", FormatTimedDuration(bound.Maximum), bound.Cell, bound.Role, id, FormatTimedDuration(bound.Maximum), id)
+					return refusal(ErrRefusedByPolicy, "That duration is longer than the %s this pack allows for %s, so nothing changed. Run yolo approve %s --for %s, or run yolo approve %s to allow it once.", FormatTimedDuration(bound.Maximum), bound.Cell, id, FormatTimedDuration(bound.Maximum), id)
 				}
 			}
 			entries, err := s.Entries(*q)
@@ -1230,9 +1229,9 @@ func (s *Store) DecideWorking(id string, d Decision) ([]WorkingEntry, error) {
 			if err := s.write("requests", q.ID, q); err != nil {
 				return err
 			}
-			next := "covered for the timed window; nothing waits on you"
+			next := "covered for the time you gave; nothing waits on you"
 			if q.Answer == AnswerAdd {
-				next = "added to the working set; nothing waits on you"
+				next = "its resources can now be written to without asking; nothing waits on you"
 			}
 			s.emitRequestEvent(*q, jailhistory.KindRequestAnswered, "", "", next)
 			// The request record above is the answer's commit. A running host broker may be
@@ -1296,7 +1295,7 @@ func (s *Store) ConsumeDispatchContext(ctx context.Context, workspace, jail, set
 // this path without changing ConsumeDispatchContext semantics for other sources.
 func (s *Store) ConsumeExactDispatchContext(ctx context.Context, workspace, jail, set, commandDigest string, revalidate Revalidate, dispatch func() error) (Grant, bool, error) {
 	if commandDigest == "" {
-		return Grant{}, false, errors.New("spending an exact grant needs the canonical command digest")
+		return Grant{}, false, errors.New("yolo could not identify the exact command, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	return s.consumeDispatchContext(ctx, workspace, jail, set, commandDigest, revalidate, dispatch, true)
 }
@@ -1311,7 +1310,7 @@ func (s *Store) SpendExactPreparedContext(ctx context.Context, input Request, re
 		spent bool
 	)
 	if input.Workspace == "" || input.Jail == "" {
-		return g, false, errors.New("spending a grant needs the host workspace and the jail spending it")
+		return g, false, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	input.Digest = digest(input)
 	err := s.transactionContext(ctx, func(r *records, now time.Time) error {
@@ -1329,7 +1328,7 @@ func (s *Store) consumeDispatchContext(ctx context.Context, workspace, jail, set
 	var out Grant
 	found := false
 	if workspace == "" || jail == "" {
-		return out, false, errors.New("spending a grant needs the host workspace and the jail spending it")
+		return out, false, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	err := s.transactionContext(ctx, func(r *records, now time.Time) error {
 		var err error
@@ -1417,7 +1416,7 @@ func eligibleGrantIn(r *records, now time.Time, workspace, set, commandDigest st
 			}
 			if current.MaxWindow < q.Policy.MaxWindow || current.Window < q.Policy.Window || current.Uses < q.Policy.Uses ||
 				(q.Policy.Session && !current.Session) {
-				return Grant{}, Request{}, 0, 0, false, errors.New("current policy narrowed; refile the command under the host's current policy")
+				return Grant{}, Request{}, 0, 0, false, errors.New("The host's rules for this command changed after it was filed, so nothing ran. Run the command again to file a new request.")
 			}
 			return *g, q, grantAt, parentAt, true, nil
 		}
@@ -1428,7 +1427,7 @@ func eligibleGrantIn(r *records, now time.Time, workspace, set, commandDigest st
 // ExactGrantEligibleContext reports whether spendIn would consume an exact grant, without effects.
 func (s *Store) ExactGrantEligibleContext(ctx context.Context, input Request, revalidate Revalidate) (Grant, bool, error) {
 	if input.Workspace == "" || input.Jail == "" {
-		return Grant{}, false, errors.New("checking a grant needs the host workspace and jail identity")
+		return Grant{}, false, errors.New("yolo could not tell which workspace and jail this command came from, so nothing ran. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	input.Digest = digest(input)
 	var grant Grant

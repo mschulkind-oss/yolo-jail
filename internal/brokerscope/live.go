@@ -151,7 +151,7 @@ func replaceScope(ctx context.Context, path string, expect File, repos []string,
 				continue
 			}
 			if form == FormCallRoot {
-				return errors.New("scope file: invalid call-broker root; check the selected pack")
+				return errors.New("A project name in the scope is not valid, so nothing changed. This is a bug in the pack: report it to the pack's author.")
 			}
 			if form == FormRemoteURL {
 				return errors.New("scope file: an entry is not a remote URL the remote-url scope can hold " +
@@ -180,10 +180,11 @@ func replaceScope(ctx context.Context, path string, expect File, repos []string,
 		}
 		if f.Source != expect.Source || f.LaunchID != expect.LaunchID || f.Container != expect.Container ||
 			f.Workspace != expect.Workspace || f.PID != expect.PID {
-			return errors.New("scope identity changed; the jail this scope was approved for is not the one running")
+			return errors.New("This scope was approved for a different jail from the one running, so nothing changed. Restart the jail.")
 		}
 		if f.Form != "" && f.Form != FormRemoteURL && f.Form != FormCallRoot {
-			return errors.New("scope file of an unknown form; relaunch the jail")
+			return errors.New("The scope file for this jail is in a form this yolo does not know, so nothing changed." +
+				" This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 		}
 		if err := checkEntries(f.Form); err != nil {
 			return err

@@ -170,8 +170,8 @@ const (
 	whyCurrent        = "this build's tree"
 	whyCurrentUnknown = "this build's hash is unknown, so every tree is kept"
 	whyHeld           = "in use by a running yolo"
-	whyCouldNotAsk    = "could not ask its lease"
-	whyNoLease        = "no lease, so nothing can prove it unused"
+	whyCouldNotAsk    = "yolo could not check whether a running yolo uses it"
+	whyNoLease        = "no running yolo has it marked as in use"
 	whyYoung          = "too recent to judge"
 	whyUnrecognized   = "not a name yolo writes"
 	whyProcsUnknown   = "could not read the process table"
@@ -249,13 +249,13 @@ func PruneEmbeddedPackTrees(base, current string, hashKnown, apply bool, now tim
 				continue
 			}
 			if age < embeddedUnleasedFloor {
-				r.keep(e, whyYoung, "no lease, younger than "+embeddedUnleasedFloor.String())
+				r.keep(e, whyYoung, "no running yolo has it marked as in use, and it is younger than "+embeddedUnleasedFloor.String())
 				continue
 			}
-			e.Why = "unfinished leftover with no lease"
+			e.Why = "an unfinished copy that no running yolo has marked as in use"
 		case packload.LeaseFree:
 			if final {
-				e.Why = "another build's tree; no running yolo holds its lease"
+				e.Why = "another build's copy, and no running yolo has it marked as in use"
 			} else {
 				e.Why = "leftover no running yolo holds"
 			}
@@ -363,12 +363,12 @@ func PruneLegacyEmbeddedTemp(dirs []string, procs []ProcStart, procsKnown, apply
 					continue
 				case state == packload.LeaseAbsent && age < embeddedUnleasedFloor:
 					unlock()
-					r.keep(e, whyYoung, "no lease, younger than "+embeddedUnleasedFloor.String())
+					r.keep(e, whyYoung, "no running yolo has it marked as in use, and it is younger than "+embeddedUnleasedFloor.String())
 					continue
 				case state == packload.LeaseAbsent:
-					e.Why = "fallback tree never finished (no lease)"
+					e.Why = "a temporary copy that was never finished"
 				default:
-					e.Why = "fallback tree whose process is gone (lease free)"
+					e.Why = "a temporary copy whose yolo process has exited"
 				}
 			} else {
 				unlock = func() {}

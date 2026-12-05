@@ -295,7 +295,7 @@ func TestSelfModeInvariantsCatchAnAccountShapedPlan(t *testing.T) {
 			p.LaunchArgv = append([]string{sudoBin, "-n", "--user=" + SandboxUser}, p.LaunchArgv...)
 		}, "does not cross"},
 		"old profile":            {func(p *RunPlan) { p.Seatbelt = "(version 1)\n(allow default)\n" }, "deny-by-default"},
-		"unconfined bootstrap":   {func(p *RunPlan) { p.BootstrapArgv = DarwinBootstrapArgv(p.RunAs, p.StagedYolo, "", nil, "") }, "MMP-D9"},
+		"unconfined bootstrap":   {func(p *RunPlan) { p.BootstrapArgv = DarwinBootstrapArgv(p.RunAs, p.StagedYolo, "", nil, "") }, "bootstrap does not run under"},
 		"an access entry staged": {func(p *RunPlan) { p.StageCommands = append(p.StageCommands, []string{chmodBin, "+a", "x", "/y"}) }, "grants an access entry"},
 	} {
 		p := base

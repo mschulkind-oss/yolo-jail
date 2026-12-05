@@ -186,7 +186,7 @@ func newHandler(ctx context.Context, scopeFile string, sf brokerscope.File, spaw
 	b, cleanup, err := newBroker(ctx, scopeFile, sf, spawnCwd, stderr, os.Getenv)
 	l := brokercore.Launch{Cleanup: cleanup, Log: stderr}
 	if err != nil {
-		fmt.Fprintln(stderr, Name+": refusing host authority:", err, "; relaunch the jail")
+		fmt.Fprintln(stderr, Name+": the broker did not start:", err, "; restart the jail")
 		return l, 1
 	}
 	// A launch whose scope carries a policy snapshot gets this daemon's proof that it reads
@@ -227,7 +227,7 @@ func newBroker(ctx context.Context, scopeFile string, sf brokerscope.File, spawn
 	b.store.PublishFailed = func(q brokerstore.Request, err error) {
 		fmt.Fprintln(log, Name+": could not write the jail's record of request", q.ID+" (`yolo wait` there will not see its answer):", err)
 	}
-	fmt.Fprintln(log, Name+": serving this jail's git remotes through the host's ssh and approved HTTPS credentials; public HTTPS fetches are tried anonymously, and a push goes through when a create-branch grant or the workspace's working set (recorded, or declared in config) covers every ref, or else when the host allows it once with `yolo approve`")
+	fmt.Fprintln(log, Name+": serving this jail's git remotes through the host's ssh and approved HTTPS credentials; public HTTPS fetches are tried anonymously. A push runs without asking only when this workspace may create or already owns every ref in it, and otherwise needs the human's approval with `yolo approve`")
 	return b, func() {
 		// Its pushes' requests still pending have no push waiting on them any more: refused, as
 		// the GitHub broker's are at its stop. No grant ends (BB-D99).
@@ -540,12 +540,12 @@ func (b *Broker) serveRequest(ctx context.Context, req request, jail string, in 
 	// this broker at this request.
 	f, err := brokercore.Live(Source, b.scopeFile, b.bound, b.start)
 	if err != nil {
-		return refuse("refused", err.Error(), "current host authority refused: "+err.Error()+"; nothing ran. Relaunch the jail.",
+		return refuse("refused", err.Error(), "The broker could not confirm this jail's approved scope ("+err.Error()+"), so nothing ran. Restart the jail.",
 			brokercore.ExitNoPerm)
 	}
 	if f.Form != brokerscope.FormRemoteURL {
 		return refuse("refused", "scope file is not a remote-url scope", "this launch's scope file does not hold "+
-			"remote URLs, so no remote is approved; nothing ran. Relaunch the jail.", brokercore.ExitNoPerm)
+			"remote URLs, so no remote is approved, and nothing ran. Restart the jail.", brokercore.ExitNoPerm)
 	}
 	// HTTPS fetches first try anonymously even when this launch has no read grant or has not
 	// approved the URL. Only a fetch whose current URL and read grant are both approved may
@@ -607,7 +607,7 @@ func (b *Broker) serveRequest(ctx context.Context, req request, jail string, in 
 		}
 		allowed, denial, authErr := b.fetchCredentialAllowed(ctx, req.URL, true, &sshFetchOnce)
 		if authErr != nil {
-			return refuse("refused", authErr.Error(), "current host authority refused: "+authErr.Error()+"; nothing ran.", brokercore.ExitNoPerm)
+			return refuse("refused", authErr.Error(), "The broker refused this fetch ("+authErr.Error()+"), so nothing ran.", brokercore.ExitNoPerm)
 		}
 		if !allowed {
 			return refuse("refused", "no read grant", denial, brokercore.ExitUsage)
@@ -661,7 +661,7 @@ func (b *Broker) serveRequest(ctx context.Context, req request, jail string, in 
 	if req.Service == serviceUploadPack {
 		allowed, denial, authErr := b.fetchCredentialAllowed(ctx, req.URL, false, &sshFetchOnce)
 		if authErr != nil {
-			return refuse("refused", authErr.Error(), "current host authority refused: "+authErr.Error()+"; nothing ran.", brokercore.ExitNoPerm)
+			return refuse("refused", authErr.Error(), "The broker refused this fetch ("+authErr.Error()+"), so nothing ran.", brokercore.ExitNoPerm)
 		}
 		if !allowed {
 			return refuse("refused", "no read grant", denial, brokercore.ExitUsage)

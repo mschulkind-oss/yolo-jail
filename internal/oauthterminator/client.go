@@ -71,8 +71,8 @@ func AskHostBroker(endpointPath string, request *jsonx.OrderedMap) (*jsonx.Order
 		// distinction possible at all: the ack arrives before any request is sent,
 		// so an EOF at that point can only mean the token was refused.
 		if errors.Is(err, svcendpoint.ErrAuthRejected) {
-			return nil, errors.New("relay auth rejected — this jail's endpoint file token does " +
-				"not match the relay (" + endpointPath + ")")
+			return nil, errors.New("the host's sign-in relay refused this jail's token (" + endpointPath +
+				"), so the agent cannot refresh its login. Restart the jail. If this repeats, run `yolo check` on the host.")
 		}
 		// Relay layer ONLY for ENOENT (endpoint file missing) / ECONNREFUSED (no
 		// listener at the published address) — the SAME errno gate as before, and
@@ -81,8 +81,8 @@ func AskHostBroker(endpointPath string, request *jsonx.OrderedMap) (*jsonx.Order
 		// timeout, a pin mismatch) takes the generic form below rather than being
 		// mis-attributed to the relay layer; its own message names the real fault.
 		if isRelayLayerDialErr(err) {
-			return nil, errors.New("relay unreachable — the host-side relay for this jail " +
-				"is down (" + endpointPath + ": " + err.Error() + ")")
+			return nil, errors.New("the host's sign-in relay for this jail is not running (" + endpointPath +
+				": " + err.Error() + "). Restart the jail. If this repeats, run `yolo check` on the host.")
 		}
 		return nil, errors.New("host broker endpoint " + endpointPath + ": " + err.Error())
 	}
@@ -149,8 +149,8 @@ func AskHostBroker(endpointPath string, request *jsonx.OrderedMap) (*jsonx.Order
 		// The relay accepted the connection but closed it before an exit
 		// frame — its per-connection dial of the real broker failed. Broker
 		// layer, not relay layer.
-		return nil, errors.New("host broker unreachable through the relay " +
-			"(connection closed without an exit frame)")
+		return nil, errors.New("the relay answered, but the host's sign-in service behind it did not " +
+			"(the connection closed early). Run `yolo check` on the host, then try again.")
 	}
 	if rc != 0 {
 		return nil, errors.New("host broker exited " + itoa(rc))
@@ -186,8 +186,8 @@ func writeFramed(conn net.Conn, body []byte) error {
 // sends the next reader looking for a socket that does not exist.
 func brokerMidRequestErr(endpointPath string, err error) error {
 	if isConnReset(err) {
-		return errors.New("host broker unreachable through the relay " +
-			"(connection reset mid-request: " + err.Error() + ")")
+		return errors.New("the relay answered, but the host's sign-in service behind it did not " +
+			"(the connection was reset: " + err.Error() + "). Run `yolo check` on the host, then try again.")
 	}
 	return errors.New("host broker endpoint " + endpointPath + ": " + err.Error())
 }

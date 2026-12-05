@@ -266,9 +266,9 @@ func TestRunRefusesMachineWideMutationsWithoutAPrivateHostSocket(t *testing.T) {
 		if rc := Run(argv, func(string) string { return "" }, &stdout, &stderr); rc != 2 {
 			t.Errorf("%s rc = %d, want usage refusal 2", action, rc)
 		}
-		if !strings.Contains(stderr.String(), "MACHINE-WIDE") ||
-			!strings.Contains(stderr.String(), HostSocketEnv) {
-			t.Errorf("%s refusal = %q, want it to name the operation's scope and the variable",
+		if !strings.Contains(stderr.String(), "every jail on this machine") ||
+			!strings.Contains(stderr.String(), "yolo openai-auth "+action) {
+			t.Errorf("%s refusal = %q, want it to name the operation's scope and the host command",
 				action, stderr.String())
 		}
 		// A JAIL'S SITUATION: the endpoint is set and the host socket is not. The endpoint

@@ -40,8 +40,8 @@ const hostPush = "push it from the host (`git push` in this workspace there)"
 // pendingRefusal is a push whose request is still waiting for the host's answer: the menu of
 // every path that answers it (menu.go, approvalwait.Menu), with the request's id.
 func pendingRefusal(m approvalwait.Menu) refusal {
-	return refusal{reasonNeedsApprovalPrefix + m.ID, " It needs approval. Allow once covers exactly this push, " +
-		"once, within 15 minutes; a different push asks again.\n\n" + m.Render()}
+	return refusal{reasonNeedsApprovalPrefix + m.ID, " It needs the human's approval. If they allow it once, the approval covers this exact push for " +
+		"15 minutes. Any other push needs a new approval.\n\n" + m.Render()}
 }
 
 // lapsedRefusal is a retry of a push the host allowed once as request id, whose window closed
@@ -49,9 +49,9 @@ func pendingRefusal(m approvalwait.Menu) refusal {
 // new request: the agent asks the human deliberately rather than a retry asking unnoticed.
 func lapsedRefusal(id string) refusal {
 	return refusal{reasonNeedsApprovalPrefix + id + ", allowed but its window closed",
-		" The host allowed request " + id + ", but its 15-minute window closed before this push ran, so it " +
-			"covers nothing now and no new request was filed. Tell the human, and only if they still want it, " +
-			"run the same push again: that files a new request for them to answer; or " + hostPush + "."}
+		" The human allowed request " + id + ", but that approval lasts 15 minutes and expired before this push ran. " +
+			"Nothing was pushed, and no new request was filed. Tell the human. If they still want it, " +
+			"run the same push again to file a new request. You can also " + hostPush + "."}
 }
 
 // answeredRefusal is a push whose request id the host answered, or closed, with state, and
@@ -63,12 +63,12 @@ func answeredRefusal(id, state string) refusal {
 	switch state {
 	case "allowed":
 		return refusal{reasonNeedsApprovalPrefix + id + ", allowed but its grant no longer covers this push",
-			" The host allowed request " + id + ", but that Allow once no longer covers this push: another run of the " +
-				"same push already spent it, the user revoked it, or this workspace's scope changed." + again}
+			" The human allowed request " + id + ", but that approval no longer covers this push. Another run of the " +
+				"same push already used it, the user revoked it, or this workspace's approved scope changed." + again}
 	case "denied":
 		return refusal{reasonNeedsApprovalPrefix + id + ", denied on the host",
-			" The host denied request " + id + ": ask the user before pushing it again. The same push files no new " +
-				"request for 10 minutes; or " + hostPush + "."}
+			" The human denied request " + id + ". Ask the user before pushing it again. The same push files no new " +
+				"request for 10 minutes. You can also " + hostPush + "."}
 	case "refused":
 		return refusal{reasonNeedsApprovalPrefix + id + ", closed when its broker stopped",
 			" Request " + id + " was closed unanswered because the broker that filed it stopped (its jail stopped " +
@@ -93,27 +93,27 @@ func filingRefusal(err error) refusal {
 	switch {
 	case errors.As(err, &limit):
 		return refusal{reasonNeedsApproval + "; this jail already has 3 requests waiting",
-			" It needs approval, but this jail already has 3 requests waiting (" + strings.Join(limit.Requests, ", ") +
+			" It needs the human's approval, but this jail already has 3 requests waiting (" + strings.Join(limit.Requests, ", ") +
 				"), so no new one was filed. Ask the user to run `yolo approve` on the host, which lists them, and to " +
 				"answer each with `yolo approve <id>` or `yolo approve <id> --deny`; then run this push again."}
 	case errors.As(err, &denial):
 		return refusal{reasonNeedsApproval + "; the host denied this same push as " + denial.Request,
-			" The host denied this same push as request " + denial.Request + ", or let it expire unanswered, so the " +
+			" The human denied this same push as request " + denial.Request + ", or let it expire unanswered, so the " +
 				"broker files no new request for it until " + denial.Until.Format(time.RFC3339) + ". Ask the user " +
-				"before pushing it again, or " + hostPush + "."}
+				"before pushing it again. You can also " + hostPush + "."}
 	}
 	return storeFailure("the request could not be filed", err)
 }
 
 // storeRefusal is a push whose Allow once the store could not look up, err saying why.
 func storeRefusal(err error) refusal {
-	return storeFailure("the host could not check its grants", err)
+	return storeFailure("the host could not check its approvals", err)
 }
 
 // storeFailure is a push the request store failed: what failed, and err.
 func storeFailure(what string, err error) refusal {
 	return refusal{reasonNeedsApproval + "; " + what + " (" + err.Error() + ")",
-		" It needs approval, but " + what + " (" + err.Error() + "). Run the push again; if it repeats, ask the " +
+		" It needs the human's approval, but " + what + " (" + err.Error() + "). Run the push again; if it repeats, ask the " +
 			"user to run `yolo approve` on the host, which reads the same store and reports what is wrong, or to " +
 			hostPush + "."}
 }
@@ -227,12 +227,12 @@ func (b *Broker) askForPush(ctx context.Context, repo string, cmds []gitproto.Co
 			return brokerstore.Policy{}, err
 		}
 		if !brokerstore.SameWorkspace(parent.Workspace, q.Workspace) {
-			return brokerstore.Policy{}, errors.New("the grant belongs to another workspace")
+			return brokerstore.Policy{}, errors.New("the approval belongs to another workspace")
 		}
 		held := parent
 		held.Jail, held.Start, held.LaunchID, held.Workspace = q.Jail, q.Start, q.LaunchID, q.Workspace
 		if _, err := b.revalidate(held); err != nil {
-			return brokerstore.Policy{}, fmt.Errorf("the grant's own request no longer passes this launch's scope: %w", err)
+			return brokerstore.Policy{}, fmt.Errorf("the approval's own request no longer passes this launch's approved scope (%w). Run the push again to file a new request", err)
 		}
 		return b.revalidate(q)
 	}

@@ -191,14 +191,14 @@ func selfCheck(statePath string, output io.Writer) int {
 	state, err := openaiauth.ReadState(statePath)
 	if errors.Is(err, os.ErrNotExist) {
 		fmt.Fprintln(output, "NOTE: no OpenAI subscription login on this machine yet (no "+
-			"credential state at "+statePath+") — `yolo -- codex` signs in through the "+
-			"browser, or `yolo openai-auth import --from <auth.json>` installs an existing "+
-			"Codex login")
+			"credential state at "+statePath+"). `yolo -- codex` signs in through the "+
+			"browser, and `yolo openai-auth import --from <auth.json>` installs an existing "+
+			"Codex login.")
 		return 0
 	}
 	if err != nil {
 		fmt.Fprintln(output, "FAIL: OpenAI credential state at "+statePath+" is unusable: "+
-			err.Error()+" — `yolo openai-auth logout` deletes it, then log in again")
+			err.Error()+". Run `yolo openai-auth logout` to delete it, then log in again.")
 		return 1
 	}
 	if state.LoginRequired {
@@ -206,9 +206,9 @@ func selfCheck(statePath string, output io.Writer) int {
 		if code == "" {
 			code = "no error code recorded"
 		}
-		fmt.Fprintln(output, "FAIL: OpenAI refused to refresh the machine-wide grant ("+code+
-			"), so every jail borrowing it fails — log in again with `yolo -- codex`, or "+
-			"`yolo openai-auth import --from <auth.json>`")
+		fmt.Fprintln(output, "FAIL: OpenAI refused to renew the shared login ("+code+
+			"), so Codex fails in every jail. Sign in again with `yolo -- codex`, or run "+
+			"`yolo openai-auth import --from <auth.json>`.")
 		return 1
 	}
 	account := state.AccountID

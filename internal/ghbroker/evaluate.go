@@ -98,7 +98,7 @@ func (b *Broker) evaluateWrite(ctx context.Context, fs *factSession, req Request
 	t := targetOf(d.Argv, d.Repos)
 	if b.delivery == nil || !b.delivery.Ready() || b.authority == nil || b.store == nil ||
 		b.store.Audit == nil || (b.runner == nil && b.execute == nil) {
-		facts.failed = "required request notice, host authority, audit or executor is unavailable"
+		facts.failed = "the broker cannot file a request, record it or run gh right now"
 		facts.unavailable = true
 	}
 	var requests []brokerstore.Request
@@ -412,20 +412,20 @@ func (b *Broker) resolveWriteCell(ctx context.Context, fs *factSession, t writeT
 			}
 			facts.workingFound, facts.workingEntry = true, matching[0]
 			facts.failed = "could not read issue state: " + readErr.Error()
-			facts.message = "github-broker: could not read whether " + t.describe() + " is still open (" + readErr.Error() + "), so its working-set entry does not cover this write, which asks\n"
+			facts.message = "github-broker: could not read whether " + t.describe() + " is still open (" + readErr.Error() + "), so yolo cannot tell whether this workspace may still write to it without asking. This write needs the human's approval.\n"
 			return true
 		}
 		if len(matching) > 0 && state.Merged {
 			facts.workingFound, facts.workingEntry = true, matching[0]
 			facts.merged, facts.mergedItem = true, true
-			facts.message = "github-broker: " + t.describe() + " is merged, so it has left this workspace's working set; this write asks\n"
+			facts.message = "github-broker: " + t.describe() + " is merged, so writes to it now need the human's approval again.\n"
 			return true
 		}
 		if len(matching) > 0 && state.Closed {
 			// An item leaves the working set on close as on merge (OQ-GW10), and the write asks.
 			facts.workingFound, facts.workingEntry = true, matching[0]
 			facts.merged, facts.closedItem = true, true
-			facts.message = "github-broker: " + t.describe() + " is closed, so it has left this workspace's working set; this write asks\n"
+			facts.message = "github-broker: " + t.describe() + " is closed, so writes to it now need the human's approval again.\n"
 			return true
 		}
 		cell = cellOf(t, state.PR)
@@ -473,7 +473,7 @@ func decideWrite(d Decision, facts writeDecisionFacts) evaluation {
 		return out
 	}
 	if facts.failed != "" {
-		out.Rule = facts.failed + "; the write asks"
+		out.Rule = facts.failed + "; this write needs the human's approval"
 		return out
 	}
 	if facts.merged {

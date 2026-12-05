@@ -57,11 +57,10 @@ func Forward(args []string, env ForwardEnv) int {
 		if hostDir := env.Getenv("YOLO_HOST_DIR"); hostDir != "" {
 			where = "in " + shquote.QuoteDisplay(hostDir)
 		}
-		say("this jail has no github-broker endpoint, so `gh` cannot reach the host's GitHub login: the broker\n"+
-			"  did not start for this launch. It runs whenever the `github` pack is selected; run `yolo check` on\n"+
-			"  the host, %s, to see why, then start a fresh jail. Apple Container runs no host\n"+
-			"  services, so there it never starts. The image's own gh is still reachable by path, or with\n"+
-			"  YOLO_BYPASS_SHIMS=1, and holds no GitHub credential in the jail.", where)
+		say("`gh` cannot reach the host's GitHub login, because the GitHub broker did not start with this jail.\n"+
+			"  Ask the human to run `yolo check` on the host, %s, which says why, then start a new jail.\n"+
+			"  On Apple Container the broker never runs. The image's own gh still works by its full path\n"+
+			"  or with YOLO_BYPASS_SHIMS=1, but it has no GitHub login.", where)
 		return ExitUnavailable
 	}
 	req := map[string]any{"argv": args}

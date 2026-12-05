@@ -476,9 +476,9 @@ const caTrustRetry = "The sandbox's TLS variables name this file, so the launch 
 // named with the keychain it came from (catrust.SourcesPhrase).
 func printCATrust(out printer, ca CATrust, envContent, bundleFile, extrasFile, follows string) {
 	if ca.MissingProfileBundle != "" {
-		out.printf("[yellow]Warning: the sandbox's tool profile has no CA bundle at %s[/yellow], "+
-			"so no TLS variable is set and each tool in the sandbox uses its own default roots. "+
-			"This is a yolo bug rather than a config error; `yolo run --dry-run` prints the plan.",
+		out.printf("[yellow]Warning: yolo's own certificate bundle is missing (%s)[/yellow], "+
+			"so each tool in the sandbox trusts only its built-in certificate authorities. "+
+			"This is a yolo bug. Please report it with the output of `yolo run --dry-run`.",
 			ca.MissingProfileBundle)
 		return
 	}

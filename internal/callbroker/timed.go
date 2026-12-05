@@ -15,10 +15,10 @@ func RequestEntries(q brokerstore.Request) ([]brokerstore.WorkingEntry, error) {
 func timedApprovalNext(q brokerstore.Request, retry string) string {
 	bound, err := ApprovalTimedLimit(q)
 	if err != nil {
-		return "Ask the human to run `yolo approve " + q.ID + "` to Allow once; run yolo check before offering a timed answer, then " + retry
+		return "Ask the human to run yolo approve " + q.ID + " on the host to allow it once. Then " + retry + "."
 	}
 	example := min(brokerstore.TimedGrantDefault, bound.Maximum)
-	return fmt.Sprintf("Ask the human to run `yolo approve %s` (Allow once) or `yolo approve %s --for %s` (maximum %s, cell %s role %s) on the host, then %s", q.ID, q.ID, brokerstore.FormatTimedDuration(example), brokerstore.FormatTimedDuration(bound.Maximum), bound.Cell, bound.Role, retry)
+	return fmt.Sprintf("Ask the human to run yolo approve %s on the host to allow it once, or yolo approve %s --for %s to allow it for a time, up to %s. Then %s.", q.ID, q.ID, brokerstore.FormatTimedDuration(example), brokerstore.FormatTimedDuration(bound.Maximum), retry)
 }
 
 // ApprovalTimedLimit is shared by the current host offer and the answer check.

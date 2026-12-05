@@ -13,7 +13,7 @@ import (
 // nix GC, so nothing here joins the reclaimed-bytes summary.
 func renderBuildStateLinks(p *printer, rt string, live runtime.LiveSet, buildDir string, apply bool, opts Options) {
 	p.line("")
-	p.line("[bold]Retired and aged build links[/bold]  [dim](roots nothing reads any more)[/dim]")
+	p.line("[bold]Old build links[/bold]  [dim](they keep build output that nothing uses any more)[/dim]")
 	report := func(what string, links []string) {
 		if len(links) > 0 {
 			p.line(fmt.Sprintf("  %s: %s %s", verb(apply, "would remove", "removed"), fmtComma(len(links)), what))
@@ -21,27 +21,36 @@ func renderBuildStateLinks(p *printer, rt string, live runtime.LiveSet, buildDir
 	}
 	removed := 0
 	copiers := PruneImageCopierLinks(buildDir, BuildLinkRetention, apply, opts.Now(), nil)
-	report("image-copier link(s) dangling or unused for "+BuildLinkRetention.String(), copiers)
+	report("link(s) to image copy tools, unused for "+retentionDays(), copiers)
 	removed += len(copiers)
 
 	sources, srcKnown, why := LivePrefixSources(rt, live, prefixBinMountDest, opts.Exec)
 	if srcKnown {
 		outLinks := PruneRetiredPrefixOutLinks(buildDir, sources, srcKnown, apply, opts.Now(), nil)
-		report("retired jail-prefix out-link(s)", outLinks)
+		report("old link(s) to jail binaries", outLinks)
 		removed += len(outLinks)
 	} else {
-		p.line(fmt.Sprintf("  [dim]retired jail-prefix out-links skipped — %s; declining to sweep[/dim]", why))
+		p.line(fmt.Sprintf("  [dim]skipped old links to jail binaries: %s, so yolo cannot tell which are unused[/dim]", why))
 	}
 	profiles, profKnown, profWhy := LiveStoreProfiles(rt, live, opts.Exec)
 	if profKnown {
 		roots := PrunePackageRoots(joinPath(buildDir, "package-roots"), profiles, profKnown,
 			BuildLinkRetention, apply, opts.Now(), nil)
-		report("package-profile root(s) no running jail uses, unused for "+BuildLinkRetention.String(), roots)
+		report("old package link(s) no running jail uses, unused for "+retentionDays(), roots)
 		removed += len(roots)
 	} else {
-		p.line(fmt.Sprintf("  [dim]package-profile roots skipped — %s; declining to sweep[/dim]", profWhy))
+		p.line(fmt.Sprintf("  [dim]skipped old package links: %s, so yolo cannot tell which are unused[/dim]", profWhy))
 	}
 	if removed == 0 && srcKnown && profKnown {
 		p.line("  [dim]none[/dim]")
 	}
+}
+
+// retentionDays is BuildLinkRetention in whole days, the way a person reads it.
+func retentionDays() string {
+	days := int(BuildLinkRetention.Hours() / 24)
+	if days == 1 {
+		return "1 day"
+	}
+	return fmt.Sprintf("%d days", days)
 }

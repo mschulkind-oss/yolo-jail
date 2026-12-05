@@ -112,10 +112,10 @@ func (s *Store) AddWorking(e WorkingEntry) (WorkingEntry, bool, error) {
 		e.Kind = WorkingBranch
 	}
 	if e.Workspace == "" || e.Repo == "" || e.Resource == "" || e.By == "" {
-		return WorkingEntry{}, false, errors.New("a working-set entry needs a workspace, a repository, a resource and what added it")
+		return WorkingEntry{}, false, errors.New("yolo could not tell which workspace, repository and resource this approved write is for. This is a yolo bug. Report it at the issues page with yolo --version.")
 	}
 	if e.Kind == WorkingTag && !e.Timed() {
-		return WorkingEntry{}, false, errors.New("a tag never joins the working set for good: its entry needs an expiry")
+		return WorkingEntry{}, false, errors.New("yolo cannot record a tag as an approved write with no end time. This is a yolo bug. Report it at the issues page with yolo --version.")
 	}
 	if err := checkWorkingKind(e); err != nil {
 		return WorkingEntry{}, false, err
@@ -152,7 +152,7 @@ func (s *Store) EndWorking(id, reason string) error {
 	switch reason {
 	case EndDeleted, EndGone, EndRevoked, EndMerged, EndClosed:
 	default:
-		return fmt.Errorf("a working-set entry cannot end as %q", reason)
+		return fmt.Errorf("yolo cannot end an approved write for the reason %q. This is a yolo bug. Report it at the issues page with yolo --version.", reason)
 	}
 	return s.transaction(func(r *records, now time.Time) error {
 		for i := range r.working {
@@ -166,7 +166,7 @@ func (s *Store) EndWorking(id, reason string) error {
 			w.Ended, w.EndReason = now, reason
 			return s.write("working", w.ID, w)
 		}
-		return refusal(ErrUnknownID, "working-set entry %q not found", id)
+		return refusal(ErrUnknownID, "No approved write named %q exists, so nothing changed.", id)
 	})
 }
 
@@ -198,7 +198,7 @@ func sortWorking(ws []WorkingEntry) {
 // ended, so a caller can say when a workspace matched nothing.
 func (s *Store) RevokeIn(id, workspace string) (int, error) {
 	if workspace != "" && id != "all" {
-		return 0, errors.New("a workspace narrows only `all`; revoke one grant or entry by its id alone")
+		return 0, errors.New("A workspace can only revoke everything at once. To revoke one grant or approved write, give its id alone.")
 	}
 	ended := 0
 	if workspace != "" {
@@ -242,7 +242,7 @@ func (s *Store) RevokeIn(id, workspace string) (int, error) {
 			}
 		}
 		if !found {
-			return refusal(ErrUnknownID, "grant or working-set entry %q not found", id)
+			return refusal(ErrUnknownID, "No grant or approved write named %q exists, so nothing changed.", id)
 		}
 		return nil
 	})

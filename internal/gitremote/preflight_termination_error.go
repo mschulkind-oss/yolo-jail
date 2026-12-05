@@ -36,7 +36,7 @@ func (e *GitGroupTerminationError) Unwrap() error {
 func preflightGitFailure(err error, reason string, refuse func(string) (PushPreflight, error)) error {
 	var termination *GitGroupTerminationError
 	if errors.As(err, &termination) {
-		return fmt.Errorf("git push preflight: %w", err)
+		return fmt.Errorf("yolo could not predict this push: %w", err)
 	}
 	_, generic := refuse(reason)
 	return generic

@@ -124,7 +124,7 @@ func TestOrphanOverlayWithNoOwnerAnywhereSaysSo(t *testing.T) {
 		t.Fatalf("want 1 orphan, got %+v", set.Orphans)
 	}
 	reason := set.Orphans[0].Reason()
-	if !strings.Contains(reason, "check the identity") {
+	if !strings.Contains(reason, "yolo pack footprint") {
 		t.Errorf("an unknown identity should point at the identity, got %q", reason)
 	}
 	if strings.Contains(reason, "not selected") {
@@ -141,7 +141,7 @@ func TestOverlayOntoCoreSurfaceIsInertAndSaysWhy(t *testing.T) {
 	if len(set.Orphans) != 1 {
 		t.Fatalf("want 1 orphan, got %+v", set.Orphans)
 	}
-	if reason := set.Orphans[0].Reason(); !strings.Contains(reason, "yolo's OWN surfaces") {
+	if reason := set.Orphans[0].Reason(); !strings.Contains(reason, "yolo writes") {
 		t.Errorf("a core surface should be named as core-owned, got %q", reason)
 	}
 }

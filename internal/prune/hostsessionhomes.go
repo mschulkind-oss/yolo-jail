@@ -93,18 +93,18 @@ func ReapHostSessionHomes(root string, apply bool, now time.Time, capture func(s
 			continue
 		case packload.LeaseAbsent:
 			if age < hostSessionUnleasedFloor {
-				r.keep(e, whyYoung, "no lease, younger than "+hostSessionUnleasedFloor.String())
+				r.keep(e, whyYoung, "no running yolo has it marked as in use, and it is younger than "+hostSessionUnleasedFloor.String())
 				continue
 			}
-			e.Why = "an interrupted launch's, with no lease"
+			e.Why = "left by a launch that did not finish, and nothing is using it"
 		case packload.LeaseFree:
-			e.Why = "its launch has ended"
+			e.Why = "the launch that used it has ended"
 		}
 		e.Bytes = dirSizeBytes(p)
 		var keptAt string
 		if apply {
 			if capture == nil {
-				e.Err = errors.New("host session-home capture is unavailable; source retained")
+				e.Err = errors.New("yolo kept it because it could not save this session's files first")
 			} else {
 				var why string
 				keptAt, why, e.Err = capture(p)

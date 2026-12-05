@@ -642,7 +642,7 @@ func TestSelectedCLIForwarderHostApproveOnceReportsCompletedOversizedWrite(t *te
 		t.Fatalf("host approve for oversized ACT failed: %v %s", err, output)
 	}
 	if rc, out := invoke(oversizedStdin); rc != 64 || len(out) > 512 ||
-		!strings.Contains(out, "may already have executed") || !strings.Contains(out, "inspect host state before retrying") ||
+		!strings.Contains(out, "may already have happened on the host") || !strings.Contains(out, "Check the host") ||
 		strings.Contains(out, "Call broker refused: Run yolo check") || strings.Contains(out, "OVER_CAP_PRIVATE_SENTINEL") ||
 		strings.Contains(out, "xxxxxxxxxx") || f.effects(t) != 2 {
 		t.Fatalf("completed oversized ACT rc=%d output=%q effects=%d", rc, out, f.effects(t))

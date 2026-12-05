@@ -21,12 +21,12 @@ func TestEveryApprovalRefusalNamesAWorkingNextStep(t *testing.T) {
 		r         refusal
 		want, not []string
 	}{
-		{"pending", pendingRefusal((&pushMenu{}).menu(id)), []string{"\n    yolo approve " + id + "\n", "\n    yolo approve " + id + " --for 15m\n", "\n    yolo wait " + id + "\n", "within 15 minutes", "not through `yolo host-run`"}, []string{"--add", "--remember"}},
-		{"lapsed", lapsedRefusal(id), []string{"window closed", "no new request was filed", "push it from the host"}, []string{"\n    yolo approve " + id + "\n"}},
+		{"pending", pendingRefusal((&pushMenu{}).menu(id)), []string{"\n    yolo approve " + id + "\n", "\n    yolo approve " + id + " --for 15m\n", "\n    yolo wait " + id + "\n", "for 15 minutes", "not through `yolo host-run`"}, []string{"--add", "--remember"}},
+		{"lapsed", lapsedRefusal(id), []string{"expired", "no new request was filed", "push it from the host"}, []string{"\n    yolo approve " + id + "\n"}},
 		{"allowed, grant gone", answeredRefusal(id, "allowed"),
 			[]string{"allowed request " + id, "Run the same push again to file a new request"}, []string{approveIt}},
 		{"denied", answeredRefusal(id, "denied"),
-			[]string{"denied request " + id, "ask the user before pushing it again", "push it from the host"}, []string{approveIt}},
+			[]string{"denied request " + id, "Ask the user before pushing it again", "push it from the host"}, []string{approveIt}},
 		{"refused at broker stop", answeredRefusal(id, "refused"),
 			[]string{"broker that filed it stopped", "Run the same push again to file a new request"}, []string{approveIt, "denied"}},
 		{"expired", answeredRefusal(id, "expired"),
@@ -36,7 +36,7 @@ func TestEveryApprovalRefusalNamesAWorkingNextStep(t *testing.T) {
 		{"pending limit", filingRefusal(&brokerstore.PendingLimitError{Requests: []string{"r-a", "r-b", "r-c"}}),
 			[]string{"r-a, r-b, r-c", "`yolo approve` on the host", "`yolo approve <id>`", "`yolo approve <id> --deny`", "run this push again"}, nil},
 		{"denial cooldown", filingRefusal(&brokerstore.DenialCooldownError{Request: id, Until: until}),
-			[]string{"The host denied this same push", id, until.Format(time.RFC3339), "push it from the host"}, []string{approveIt}},
+			[]string{"The human denied this same push", id, until.Format(time.RFC3339), "push it from the host"}, []string{approveIt}},
 		{"filing failed", filingRefusal(errors.New("disk full")),
 			[]string{"disk full", "Run the push again", "`yolo approve` on the host"}, nil},
 		{"grant check failed", storeRefusal(errors.New("lock timeout")),

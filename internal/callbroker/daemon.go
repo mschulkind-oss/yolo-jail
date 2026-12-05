@@ -39,7 +39,7 @@ func Main(args []string) int {
 		return 2
 	}
 	if *socket == "" || *input == "" || fs.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "call-broker: --socket and --launch-input are required; restart with the selected pack")
+		fmt.Fprintln(os.Stderr, "The pack's broker did not start because yolo gave it no socket or settings file. This is a yolo bug. Start the jail again and report it at the issues page with yolo --version.")
 		return 2
 	}
 	// Its approval authority fetches a selected pack the pack store lacks, in line, and skips it
@@ -47,7 +47,7 @@ func Main(args []string) int {
 	config.EnableMissingPackFetch(os.Stderr)
 	workspace, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "call-broker: cannot identify the workspace; restart the jail")
+		fmt.Fprintln(os.Stderr, "The pack's broker did not start because it cannot tell which workspace it serves. Start the jail again.")
 		return 1
 	}
 	data, err := readPrivateInput(*input)
@@ -60,16 +60,16 @@ func Main(args []string) int {
 		err = json.Unmarshal(data, &identity)
 	}
 	if err != nil || !loopholedecl.ValidBrokerSourceName(identity.Source) || identity.ScopeFile == "" {
-		fmt.Fprintln(os.Stderr, "call-broker: selected input is invalid; relaunch with the pack selected")
+		fmt.Fprintln(os.Stderr, "The pack's broker did not start because this jail's pack settings are not valid. Start the jail again with the pack selected.")
 		return 1
 	}
 	store := &brokerstore.Store{Dir: paths.BrokerSourceDir(identity.Source), Source: identity.Source}
 	if err := os.MkdirAll(store.Dir, 0700); err != nil {
-		fmt.Fprintln(os.Stderr, "call-broker: cannot create private store; repair host state and retry")
+		fmt.Fprintln(os.Stderr, "The pack's broker did not start because it cannot create its private folder on the host. Check that the host's yolo state folder is writable, then start the jail again.")
 		return 1
 	}
 	if _, err := store.Working(); err != nil {
-		fmt.Fprintln(os.Stderr, "call-broker: cannot open private store; repair host state and retry")
+		fmt.Fprintln(os.Stderr, "The pack's broker did not start because it cannot open its private folder on the host. Check that the host's yolo state folder is writable, then start the jail again.")
 		return 1
 	}
 	log := brokeraudit.Open(paths.BrokerAuditLog(), nil)
@@ -84,32 +84,32 @@ func Main(args []string) int {
 		h, err = newCLIHandler(*input, workspace, store, log)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "call-broker: selected input is unavailable; relaunch the jail and retry")
+		fmt.Fprintln(os.Stderr, "The pack's broker did not start because this jail's pack settings are missing. Start the jail again.")
 		return 1
 	}
 	if h.input.ScopeFile == "" {
-		fmt.Fprintln(os.Stderr, "call-broker: no selected host scope; relaunch the jail")
+		fmt.Fprintln(os.Stderr, "The pack's broker did not start because the host has no scope file for this jail. Start the jail again.")
 		return 1
 	}
 	sf, err := brokerscope.ReadFile(h.input.ScopeFile)
 	if err != nil || sf.Form != brokerscope.FormCallRoot || sf.CallInput != *input || sf.Source != h.input.Source || sf.Workspace != workspace || !sameRoots(sf.Repos, h.input.Roots) {
-		fmt.Fprintln(os.Stderr, "call-broker: host scope and selected input disagree; relaunch the jail")
+		fmt.Fprintln(os.Stderr, "The pack's broker did not start because the jail's scope and pack settings do not match. Start the jail again.")
 		return 1
 	}
 	start, err := h.lifetimeStart(sf)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "call-broker: cannot bind broker lifetime; retry the launch")
+		fmt.Fprintln(os.Stderr, "The pack's broker did not start because it could not tie itself to this jail. Start the jail again.")
 		return 1
 	}
 	bound, lease, err := brokercore.BindLease(h.input.Source, h.input.ScopeFile, sf, start)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "call-broker: cannot bind live host scope; retry the launch")
+		fmt.Fprintln(os.Stderr, "The pack's broker did not start because it could not read this jail's scope. Start the jail again.")
 		return 1
 	}
 	defer brokercore.CloseLease(h.input.Source, lease)
 	if identity.Front == "cli" {
 		if err = brokerscope.BindCallCLI(h.input.ScopeFile, bound, h.program.path, h.program.sha256); err != nil {
-			fmt.Fprintln(os.Stderr, "call-broker: cannot pin host CLI for this launch; retry")
+			fmt.Fprintln(os.Stderr, "The pack's broker did not start because it could not fix which host program to run. Check that the program is installed on the host, then start the jail again.")
 			return 1
 		}
 		bound.CallCLIHash = h.program.sha256
@@ -118,11 +118,11 @@ func Main(args []string) int {
 	h.scopePath, h.bound, h.start = h.input.ScopeFile, bound, start
 	if h.input.Version == callbrokerinput.SnapshotLaunchVersion {
 		if _, err := h.currentSnapshot(bound); err != nil {
-			fmt.Fprintln(os.Stderr, "call-broker: initial snapshot validation failed:", err)
+			fmt.Fprintln(os.Stderr, "The pack's broker did not start because this jail's saved access policy is not valid ("+err.Error()+"). Start the jail again.")
 			return 1
 		}
 		if err := h.publishSnapshotConsumer(bound, start); err != nil {
-			fmt.Fprintln(os.Stderr, "call-broker: cannot publish snapshot consumer proof; retry the launch:", err)
+			fmt.Fprintln(os.Stderr, "The pack's broker did not start because it could not record its access policy ("+err.Error()+"). Start the jail again.")
 			return 1
 		}
 	}
@@ -180,7 +180,7 @@ func Main(args []string) int {
 	case <-time.After(brokerhook.StopGrace + brokerhook.KillWait + time.Second):
 	}
 	if err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintln(os.Stderr, "call-broker: host service failed; inspect the host service and retry")
+		fmt.Fprintln(os.Stderr, "The pack's broker stopped because the host service it runs in failed. Start the jail again.")
 		return 1
 	}
 	return 0

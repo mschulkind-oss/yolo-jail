@@ -155,9 +155,9 @@ func (b *Broker) projectsCovered(ctx context.Context, fs *factSession, t writeTa
 	}
 	if a.Board != "" {
 		if _, held := b.userGrantCovers(t, argv, a.Board); !held {
-			stderr([]byte("github-broker: no projects grant of this workspace names board " + a.Board +
-				", so this project write asks (`yolo request github projects " + a.Board + "`" +
-				otherRepoRequest("projects", a.Board) + ", then `yolo config apply` on the host, grants it)\n"))
+			stderr([]byte("github-broker: no lasting permission of this workspace names board " + a.Board +
+				", so this project write needs the human's approval. To allow it without asking, run `yolo request github projects " + a.Board + "`" +
+				otherRepoRequest("projects", a.Board) + ", then have the human run `yolo config apply` on the host.\n"))
 			return "", false, nil
 		}
 		return a.Board, true, nil
@@ -168,14 +168,14 @@ func (b *Broker) projectsCovered(ctx context.Context, fs *factSession, t writeTa
 		return "", false, err
 	case isFactWithheldErr(err):
 		stderr([]byte("github-broker: fact read for project boards on " + t.Repo + " is withheld (" + err.Error() +
-			"), so this workspace's projects grant does not cover this write, which asks\n"))
+			"). This workspace's lasting permission to write to project boards does not apply, so this write needs the human's approval.\n"))
 		return "", false, err
 	case err != nil:
 		stderr([]byte("github-broker: could not resolve project board title on " + t.Repo + " (" + err.Error() +
-			"), so this workspace's projects grant does not cover this write, which asks\n"))
+			"). This workspace's lasting permission to write to project boards does not apply, so this write needs the human's approval.\n"))
 		return "", false, nil
 	case !resolved:
-		stderr([]byte("github-broker: project board title did not resolve to a granted board of this workspace, so this write asks\n"))
+		stderr([]byte("github-broker: project board title did not resolve to a board this workspace may write to without asking, so this write needs the human's approval.\n"))
 		return "", false, nil
 	}
 	return boards, true, nil

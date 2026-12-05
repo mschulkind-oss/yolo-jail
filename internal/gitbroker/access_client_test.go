@@ -34,7 +34,7 @@ func TestGitAccessClientRefusesMultipleEffectivePushURLsBeforeHelper(t *testing.
 			return os.Getenv(key)
 		}, Stderr: &stderr,
 	})
-	if code == 0 || !strings.Contains(stderr.String(), "multiple effective push URLs") || f.sshRan() {
+	if code == 0 || !strings.Contains(stderr.String(), "more than one push URL") || f.sshRan() {
 		t.Fatalf("multi-destination prediction code=%d stderr=%s ssh=%t", code, stderr.String(), f.sshRan())
 	}
 }

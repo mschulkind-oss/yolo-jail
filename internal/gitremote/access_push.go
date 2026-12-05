@@ -16,7 +16,7 @@ import (
 // the preflight checks its effective rewrite route before contacting any remote.
 func prepareAccessProposal(ctx context.Context, args []string) (gitproto.PushProposal, error) {
 	refuse := func() (gitproto.PushProposal, error) {
-		return gitproto.PushProposal{}, fmt.Errorf("only `git push <remote> <source>:<refs/heads/name>` (or an explicit tag/delete) can be predicted; run an explicit push for the broker's live decision")
+		return gitproto.PushProposal{}, fmt.Errorf("yolo can only predict `git push <remote> <source>:<refs/heads/name>`, or an explicit tag push or delete. Run the push itself to get the broker's answer")
 	}
 	if len(args) < 4 || args[0] != "git" || args[1] != "push" {
 		return refuse()
@@ -51,7 +51,7 @@ func prepareAccessProposal(ctx context.Context, args []string) (gitproto.PushPro
 	}
 	dir, err := os.Getwd()
 	if err != nil {
-		return gitproto.PushProposal{}, fmt.Errorf("cannot find git working directory; run `pwd` then retry: %w", err)
+		return gitproto.PushProposal{}, fmt.Errorf("yolo cannot find the git working directory (%w). Run this from inside the repository", err)
 	}
 	// A named remote's push URL may differ from its fetch URL. Git itself resolves
 	// includes, insteadOf and pushInsteadOf; PreparePush checks it cannot reroute.
@@ -66,7 +66,7 @@ func prepareAccessProposal(ctx context.Context, args []string) (gitproto.PushPro
 		}
 		urls := bytes.Split(bytes.TrimSuffix(out, []byte{10}), []byte{10})
 		if len(urls) != 1 || len(urls[0]) == 0 {
-			return gitproto.PushProposal{}, fmt.Errorf("git push preflight: named remote has multiple effective push URLs; use a single helper-routed destination or push from the host")
+			return gitproto.PushProposal{}, fmt.Errorf("yolo could not predict this push: the named remote has more than one push URL. Use a remote with a single yolo-routed URL, or push from the host")
 		}
 		remote = string(urls[0])
 	}

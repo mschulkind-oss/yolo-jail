@@ -94,14 +94,14 @@ type accessLimits struct {
 func (b *Broker) accessStatus(ctx context.Context, jail string) (AccessStatus, error) {
 	out := AccessStatus{Schema: "yolo.access/1", Source: Source, State: "running", Repositories: []string{}, ScopeGrants: []accessScopeGrant{}, Grants: []accessGrant{}, WorkingSet: []accessWorking{}, Requests: []accessRequest{}, Limits: accessLimits{PendingCap: 3}}
 	if b.authority == nil || b.store == nil {
-		return out, errors.New("host authority or store is unavailable")
+		return out, errors.New("the GitHub broker on the host cannot read its request records right now; restart the jail")
 	}
 	if b.runner == nil && b.execute == nil {
 		out.State = "inert"
 		if b.unavailable != "" {
-			out.Next = "run `yolo check` on the host to inspect why the GitHub broker cannot use gh, repair it, then relaunch"
+			out.Next = "ask the human to run `yolo check` on the host, which says why the GitHub broker cannot use gh, then restart the jail"
 		} else {
-			out.Next = "install GitHub CLI and log in on the host with `gh auth login`, then relaunch"
+			out.Next = "ask the human to install GitHub CLI and log in on the host with `gh auth login`, then restart the jail"
 		}
 	}
 	if holder := b.holder(jail); holder != paths.JailShortHash(b.authority.scope.Container) {
@@ -216,14 +216,14 @@ type askCoverage struct {
 
 func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail string, d Decision, policy brokerstore.Policy, facts writeDecisionFacts) (string, askCoverage, error) {
 	if b.authority == nil || b.store == nil || b.store.Audit == nil || b.delivery == nil || !b.delivery.Ready() {
-		return "", askCoverage{}, errors.New("request filing, host authority, audit or notice delivery is unavailable")
+		return "", askCoverage{}, errors.New("the broker cannot file a request for the human right now; restart the jail")
 	}
 	current, currentPolicy, err := b.authority.Classify(req.Argv, req.Repo)
 	if err != nil {
 		return "", askCoverage{}, err
 	}
 	if current.Outcome != OutcomeWindowed || current.Set != d.Set || currentPolicy != policy || strings.Join(current.Repos, ",") != strings.Join(d.Repos, ",") {
-		return "", askCoverage{}, errors.New("current classification changed; run `yolo access` again")
+		return "", askCoverage{}, errors.New("what this command would change is different now, so yolo filed no request; run `yolo access` again")
 	}
 	target := targetOf(current.Argv, current.Repos)
 	withheld := facts.withheldFact
@@ -297,7 +297,7 @@ func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail
 			fresh, freshPolicy, err := b.authority.Classify(req.Argv, req.Repo)
 			if err != nil || fresh.Outcome != OutcomeWindowed || fresh.Set != current.Set || freshPolicy != currentPolicy ||
 				!slices.Equal(fresh.Argv, current.Argv) || !slices.Equal(fresh.Repos, current.Repos) {
-				return false, errors.New("current classification changed; run `yolo access` again")
+				return false, errors.New("what this command would change is different now, so yolo filed no request; run `yolo access` again")
 			}
 			named := actor
 			if isRuns {
@@ -374,7 +374,7 @@ func firstRepo(repos []string) string {
 
 func (b *Broker) fileReadAsk(ctx context.Context, req Request, jail string, d Decision) (string, askCoverage, error) {
 	if b.authority == nil || b.store == nil || b.store.Audit == nil || b.delivery == nil || !b.delivery.Ready() {
-		return "", askCoverage{}, errors.New("request filing, host authority, audit or notice delivery is unavailable")
+		return "", askCoverage{}, errors.New("the broker cannot file a request for the human right now; restart the jail")
 	}
 	repo := firstRepo(d.Repos)
 	sum := sha256.Sum256(req.Stdin)
@@ -473,7 +473,7 @@ func refusalNext(rule string) []accessNext {
 		step = "yolo allow github read"
 	case strings.Contains(rule, "auth token") || strings.Contains(rule, "host's GitHub login"):
 		step = "yolo gh -- api <endpoint>"
-	case strings.Contains(rule, "executor") || strings.Contains(rule, "host gh is unavailable"):
+	case strings.Contains(rule, "executor") || strings.Contains(rule, "cannot file a request, record it or run gh") || strings.Contains(rule, "host gh is unavailable"):
 		step = "yolo check"
 	}
 	where := "jail"

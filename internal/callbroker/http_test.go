@@ -55,7 +55,7 @@ func TestHTTPClassifierLookupRoundsRejectCyclesAndUnknownMappings(t *testing.T) 
 		}
 		return json.RawMessage(`{"id":"a1","project":{"id":"team:alpha"}}`), nil
 	}
-	if _, err := classifier.ClassifyHTTPWithLookups(context.Background(), call, []string{"Content-Type"}, read); err == nil || !strings.Contains(err.Error(), "cycle") || calls != 1 {
+	if _, err := classifier.ClassifyHTTPWithLookups(context.Background(), call, []string{"Content-Type"}, read); err == nil || !strings.Contains(err.Error(), "same lookup again and again") || calls != 1 {
 		t.Fatalf("repeated lookup was not bounded: err=%v calls=%d", err, calls)
 	}
 	calls = 0

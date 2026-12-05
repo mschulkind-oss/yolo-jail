@@ -299,7 +299,7 @@ func (r Reader) CopyText(ctx context.Context, text string) error {
 	case r.Getenv("DISPLAY") != "" && r.has("xclip"):
 		argv = []string{"xclip", "-selection", "clipboard", "-i"}
 	default:
-		return fmt.Errorf("%w for writing (wl-copy, xclip or pbcopy)", ErrNoReader)
+		return fmt.Errorf("no clipboard tool to write with: install wl-clipboard (wl-copy) or xclip, then try again: %w", ErrNoReader)
 	}
 	if !r.has(argv[0]) {
 		return fmt.Errorf("%w: %s is not on PATH", ErrNoReader, argv[0])

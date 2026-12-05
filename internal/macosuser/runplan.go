@@ -1906,7 +1906,7 @@ func PlanInvariants(plan RunPlan) []string {
 	} else if report, parsed := packload.ParseHostLayerReport(got); !parsed {
 		problems = append(problems,
 			packload.HostLayerEnvVar+"="+got+" is not the report shape the jail parses; it "+
-				"would be read as UNKNOWN, restoring the fail-open behaviour OQ-CO10 ended")
+				"would be read as UNKNOWN, so a launch would continue without knowing what the host layers delivered")
 	} else if (report.Delivery == packload.HostLayersSupported) != (plan.CtxRoot != "") {
 		problems = append(problems,
 			"the host-layer report says delivery is "+report.Delivery+" while the staged "+
@@ -2337,7 +2337,7 @@ func selfModeProblems(plan RunPlan) []string {
 		!containsArgPair(plan.BootstrapArgv, "/usr/bin/sandbox-exec", "-f", plan.ProfilePath) {
 		problems = append(problems, "the run-as-you bootstrap does not run under `sandbox-exec -f "+
 			plan.ProfilePath+"`; unconfined as you, a link the agent planted in its HOME would "+
-			"carry a bootstrap write into your real home (MMP-D9)")
+			"carry a bootstrap write into your real home")
 	}
 	all := append(append(append([][]string(nil), plan.StageCommands...), plan.EnvFileCommands...),
 		plan.EnvFileGrantCommands...)
@@ -2383,21 +2383,21 @@ func accountModeProblems(plan RunPlan) []string {
 	if !paths.IsWorkspaceHomeState(plan.Workspace, want) {
 		problems = append(problems, "the account-mode plan's HOME is "+quoteOrNone(plan.RunAs.Homes.Home)+
 			", not one of the workspace's own homes under "+paths.WorkspaceStateDir(plan.Workspace)+
-			"; two workspaces would share one home (MMP-D25)")
+			"; two workspaces would share one home")
 	} else if len(plan.LaunchArgv) > 0 && !containsArg(plan.LaunchArgv, "HOME="+want) {
 		problems = append(problems, "the account-mode launch argv does not set HOME="+want+
-			"; the agent would run in the account's shared home (MMP-D25)")
+			"; the agent would run in the account's shared home")
 	}
 	if !plan.Unconfined {
 		if !strings.Contains(plan.Seatbelt, "\n(deny default)\n") || strings.Contains(plan.Seatbelt, "(allow default)") {
 			problems = append(problems, "the account-mode plan does not install the deny-by-default "+
-				"Seatbelt profile (MMP-D25); the agent would run under a profile that allows by default")
+				"Seatbelt profile; the agent would run under a profile that allows by default")
 		}
 		if len(plan.BootstrapArgv) > 0 &&
 			!containsArgPair(plan.BootstrapArgv, "/usr/bin/sandbox-exec", "-f", plan.ProfilePath) {
 			problems = append(problems, "the account-mode bootstrap does not run under `sandbox-exec -f "+
 				plan.ProfilePath+"`; unconfined, a link the agent planted in its HOME would carry a "+
-				"bootstrap write out of what the agent may write (MMP-D9, MMP-D25)")
+				"bootstrap write out of what the agent may write")
 		}
 	}
 	if plan.EnvFile != "" && len(plan.EnvFileGrantCommands) == 0 {
@@ -2629,12 +2629,12 @@ func jailDaemonInvariants(plan RunPlan) []string {
 	case !plan.Unconfined && confinedAt < 0:
 		problems = append(problems, "the jail-daemon supervisor does not run under the "+
 			"session's Seatbelt profile ("+plan.ProfilePath+"); a pack-declared long-running "+
-			"process would sit outside the only confinement this backend has (OQ-DP9)")
+			"process would sit outside the only confinement this backend has")
 	case jaildAt < 0:
 		problems = append(problems, "the jail-daemon argv does not exec "+jaild+" supervise")
 	case !plan.Unconfined && jaildAt < confinedAt:
 		problems = append(problems, "the jail-daemon supervisor is started before "+
-			"sandbox-exec, outside the profile (OQ-DP9)")
+			"sandbox-exec, outside the profile")
 	}
 	// The supervisor's own stdout and stderr go to its log, from inside the profile and in front
 	// of everything that can fail after sandbox-exec: the one place a refusal of it is written
@@ -2674,7 +2674,7 @@ func jailDaemonInvariants(plan RunPlan) []string {
 	}
 	if !hasGuestSessionBinaryCopy(plan, JaildName) {
 		problems = append(problems, "the plan stages no "+JaildName+" into "+
-			plan.SessionGuestBinDir+"; the supervisor argv names a binary that would not exist (OQ-DP8)")
+			plan.SessionGuestBinDir+"; the supervisor argv names a binary that would not exist")
 	}
 	return problems
 }

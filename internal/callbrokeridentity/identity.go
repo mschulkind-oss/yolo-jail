@@ -18,7 +18,7 @@ import (
 type stagedPackRootUnavailable struct{ source string }
 
 func (e *stagedPackRootUnavailable) Error() string {
-	return fmt.Sprintf("call broker %s names an external classifier or executor, but its selected staged pack root is unavailable; select and stage the owning pack", e.source)
+	return fmt.Sprintf("The %s broker runs a program from a pack, but that pack's files are not available yet, so the broker is not active. Select the pack with yolo pack add.", e.source)
 }
 
 // IsStagedPackRootUnavailable reports the one identity failure that a pre-stage config pass
@@ -52,15 +52,15 @@ func Resolve(packRoot, pack, moduleDir string, broker *loopholedecl.CallBroker) 
 	}
 	root, err := filepath.EvalSymlinks(packRoot)
 	if err != nil {
-		return nil, fmt.Errorf("call broker %s selected pack %s staged root: %w", broker.Source, pack, err)
+		return nil, fmt.Errorf("yolo cannot read the files of the %s pack for the %s broker (%w), so that broker is not active. Run yolo check on the host.", pack, broker.Source, err)
 	}
 	root, err = filepath.Abs(root)
 	if err != nil {
-		return nil, fmt.Errorf("call broker %s selected pack %s staged root: %w", broker.Source, pack, err)
+		return nil, fmt.Errorf("yolo cannot read the files of the %s pack for the %s broker (%w), so that broker is not active. Run yolo check on the host.", pack, broker.Source, err)
 	}
 	manifestPath, raw, err := readPackManifest(root)
 	if err != nil {
-		return nil, fmt.Errorf("call broker %s selected pack %s manifest: %w", broker.Source, pack, err)
+		return nil, fmt.Errorf("yolo cannot read the manifest of the %s pack for the %s broker (%w), so that broker is not active. Run yolo check on the host.", pack, broker.Source, err)
 	}
 	var manifest *packdecl.Manifest
 	var problems []string
@@ -70,31 +70,31 @@ func Resolve(packRoot, pack, moduleDir string, broker *loopholedecl.CallBroker) 
 		manifest, problems = packdecl.Decode(raw)
 	}
 	if len(problems) != 0 {
-		return nil, fmt.Errorf("call broker %s selected pack %s manifest is invalid: %s", broker.Source, pack, strings.Join(problems, "; "))
+		return nil, fmt.Errorf("The manifest of the %s pack is not valid (%s), so the %s broker is not active. This is a bug in the pack: report it to the pack's author.", pack, strings.Join(problems, "; "), broker.Source)
 	}
 	moduleRoot, err := filepath.EvalSymlinks(moduleDir)
 	if err != nil {
-		return nil, fmt.Errorf("call broker %s selected pack %s module: %w", broker.Source, pack, err)
+		return nil, fmt.Errorf("yolo cannot read the %s broker's module in the %s pack (%w), so that broker is not active. Run yolo check on the host.", broker.Source, pack, err)
 	}
 	moduleRoot, err = filepath.Abs(moduleRoot)
 	if err != nil || !pathWithin(root, moduleRoot) {
-		return nil, fmt.Errorf("call broker %s module is outside selected pack %s staged tree", broker.Source, pack)
+		return nil, fmt.Errorf("The %s broker's module is outside the %s pack's files, so that broker is not active. This is a bug in the pack: report it to the pack's author.", broker.Source, pack)
 	}
 	moduleManifestPath := loopholedecl.ManifestPath(moduleRoot)
 	moduleManifest, err := filepath.EvalSymlinks(moduleManifestPath)
 	if err != nil {
-		return nil, fmt.Errorf("call broker %s selected pack %s module manifest: %w", broker.Source, pack, err)
+		return nil, fmt.Errorf("yolo cannot read the %s broker's module manifest in the %s pack (%w), so that broker is not active. Run yolo check on the host.", broker.Source, pack, err)
 	}
 	moduleManifest, err = filepath.Abs(moduleManifest)
 	if err != nil || !pathWithin(root, moduleManifest) {
-		return nil, fmt.Errorf("call broker %s module manifest resolves outside selected pack %s staged tree", broker.Source, pack)
+		return nil, fmt.Errorf("The %s broker's module manifest is outside the %s pack's files, so that broker is not active. This is a bug in the pack: report it to the pack's author.", broker.Source, pack)
 	}
 	if _, _, err := loopholedecl.LoadDirTolerant(moduleRoot); err != nil {
-		return nil, fmt.Errorf("call broker %s selected pack %s module manifest: %w", broker.Source, pack, err)
+		return nil, fmt.Errorf("yolo cannot read the %s broker's module manifest in the %s pack (%w), so that broker is not active. Run yolo check on the host.", broker.Source, pack, err)
 	}
 	moduleRel, err := filepath.Rel(root, moduleRoot)
 	if err != nil {
-		return nil, fmt.Errorf("call broker %s selected pack %s module: %w", broker.Source, pack, err)
+		return nil, fmt.Errorf("yolo cannot read the %s broker's module in the %s pack (%w), so that broker is not active. Run yolo check on the host.", broker.Source, pack, err)
 	}
 	declaredModule := false
 	for _, contribution := range manifest.Contributions() {
@@ -104,7 +104,7 @@ func Resolve(packRoot, pack, moduleDir string, broker *loopholedecl.CallBroker) 
 		}
 	}
 	if !declaredModule {
-		return nil, fmt.Errorf("call broker %s module is not declared by selected pack %s", broker.Source, pack)
+		return nil, fmt.Errorf("The %s broker's module is not declared by the %s pack, so that broker is not active. This is a bug in the pack: report it to the pack's author.", broker.Source, pack)
 	}
 	programs := map[string]packdecl.Install{}
 	for _, install := range manifest.InstallContributions() {
@@ -112,7 +112,7 @@ func Resolve(packRoot, pack, moduleDir string, broker *loopholedecl.CallBroker) 
 			continue
 		}
 		if _, duplicate := programs[install.Bin]; duplicate {
-			return nil, fmt.Errorf("call broker %s selected pack %s declares program %q more than once", broker.Source, pack, install.Bin)
+			return nil, fmt.Errorf("The %s pack declares the program %q more than once, so the %s broker is not active. This is a bug in the pack: report it to the pack's author.", pack, install.Bin, broker.Source)
 		}
 		programs[install.Bin] = install
 	}
@@ -120,39 +120,39 @@ func Resolve(packRoot, pack, moduleDir string, broker *loopholedecl.CallBroker) 
 	for name := range wanted {
 		install, ok := programs[name]
 		if !ok || !install.IsPackTree() {
-			return nil, fmt.Errorf("call broker %s program %q must be a selected pack-tree program; add a host-executable [[program]] to %s", broker.Source, name, pack)
+			return nil, fmt.Errorf("The %s broker needs the program %q, but the %s pack does not ship it as a host program, so that broker is not active. This is a bug in the pack: report it to the pack's author.", broker.Source, name, pack)
 		}
 		if filepath.IsAbs(install.PackFrom) || filepath.IsAbs(install.PackRun) || hasDotDotPath(install.PackFrom) || hasDotDotPath(install.PackRun) {
-			return nil, fmt.Errorf("call broker %s selected pack %s program %q has a path outside its staged tree", broker.Source, pack, name)
+			return nil, fmt.Errorf("The program %q in the %s pack points outside the pack's files, so the %s broker is not active. This is a bug in the pack: report it to the pack's author.", name, pack, broker.Source)
 		}
 		candidate, err := filepath.Abs(filepath.Join(root, filepath.FromSlash(install.PackFrom), filepath.FromSlash(install.PackRun)))
 		if err != nil || !pathWithin(root, candidate) {
-			return nil, fmt.Errorf("call broker %s selected pack %s program %q has a path outside its staged tree", broker.Source, pack, name)
+			return nil, fmt.Errorf("The program %q in the %s pack points outside the pack's files, so the %s broker is not active. This is a bug in the pack: report it to the pack's author.", name, pack, broker.Source)
 		}
 		target, err := filepath.EvalSymlinks(candidate)
 		if err != nil {
-			return nil, fmt.Errorf("call broker %s selected pack %s program %q is missing from its staged tree: %w", broker.Source, pack, name, err)
+			return nil, fmt.Errorf("The program %q in the %s pack is missing (%w), so the %s broker is not active. Run yolo check on the host.", name, pack, err, broker.Source)
 		}
 		target, err = filepath.Abs(target)
 		if err != nil || !pathWithin(root, target) {
-			return nil, fmt.Errorf("call broker %s selected pack %s program %q resolves outside its staged tree", broker.Source, pack, name)
+			return nil, fmt.Errorf("The program %q in the %s pack points outside the pack's files, so the %s broker is not active. This is a bug in the pack: report it to the pack's author.", name, pack, broker.Source)
 		}
 		file, err := os.Open(target)
 		if err != nil {
-			return nil, fmt.Errorf("call broker %s selected pack %s program %q: %w", broker.Source, pack, name, err)
+			return nil, fmt.Errorf("yolo cannot read the program %q in the %s pack (%w), so the %s broker is not active. Run yolo check on the host.", name, pack, err, broker.Source)
 		}
 		info, statErr := file.Stat()
 		if statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 			_ = file.Close()
-			return nil, fmt.Errorf("call broker %s selected pack %s program %q must be a regular host-executable file in its staged tree", broker.Source, pack, name)
+			return nil, fmt.Errorf("The program %q in the %s pack is not a regular executable file, so the %s broker is not active. This is a bug in the pack: report it to the pack's author.", name, pack, broker.Source)
 		}
 		h := sha256.New()
 		if _, err := io.Copy(h, file); err != nil {
 			_ = file.Close()
-			return nil, fmt.Errorf("call broker %s selected pack %s program %q checksum: %w", broker.Source, pack, name, err)
+			return nil, fmt.Errorf("yolo cannot check the program %q in the %s pack (%w), so the %s broker is not active. Run yolo check on the host.", name, pack, err, broker.Source)
 		}
 		if err := file.Close(); err != nil {
-			return nil, fmt.Errorf("call broker %s selected pack %s program %q checksum: %w", broker.Source, pack, name, err)
+			return nil, fmt.Errorf("yolo cannot check the program %q in the %s pack (%w), so the %s broker is not active. Run yolo check on the host.", name, pack, err, broker.Source)
 		}
 		rel, err := filepath.Rel(root, target)
 		if err != nil {
@@ -179,19 +179,19 @@ func readPackManifest(root string) (string, []byte, error) {
 		}
 		resolved, err = filepath.Abs(resolved)
 		if err != nil || !pathWithin(root, resolved) {
-			return "", nil, fmt.Errorf("%s resolves outside the selected staged tree", name)
+			return "", nil, fmt.Errorf("%s points outside the pack's files. This is a bug in the pack: report it to the pack's author.", name)
 		}
 		info, err := os.Stat(resolved)
 		if err != nil {
 			return "", nil, err
 		}
 		if !info.Mode().IsRegular() {
-			return "", nil, fmt.Errorf("%s is not a regular file", name)
+			return "", nil, fmt.Errorf("%s is not a regular file. This is a bug in the pack: report it to the pack's author.", name)
 		}
 		data, err := os.ReadFile(resolved)
 		return resolved, data, err
 	}
-	return "", nil, fmt.Errorf("pack.toml or pack.json is missing")
+	return "", nil, fmt.Errorf("The pack has no pack.toml. This is a bug in the pack: report it to the pack's author.")
 }
 
 func programToken(token string) string {

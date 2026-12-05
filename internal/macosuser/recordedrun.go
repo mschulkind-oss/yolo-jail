@@ -65,8 +65,7 @@ func printRecordedOutput(out printer, what string, r RecordedRun) {
 // refuseCaptureBootstrap is the stop for a capture bootstrap that exited non-zero: its exit status,
 // the last lines of its stderr, and the next step.
 func refuseCaptureBootstrap(out printer, boot RecordedRun) {
-	out.printf("[bold red]capture bootstrap failed (exit %d)[/bold red] — the staging home has no "+
-		"generated launcher, so there is nothing for the capture to run. Aborting.", boot.Status)
+	out.printf("[bold red]Preparing the install failed (exit %d)[/bold red], so yolo stopped before it ran the installer.", boot.Status)
 	if lines := lastLines(boot.Stderr, bootstrapStderrLines); len(lines) > 0 {
 		out.print("  The end of its stderr:")
 		for _, ln := range lines {

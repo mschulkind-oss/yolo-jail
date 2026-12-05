@@ -46,12 +46,12 @@ func TestHTTPClientPublicationOnlyForASealedPublishedCell(t *testing.T) {
 	}
 
 	listed.Store(false)
-	if _, err := fetch(generation, "fixture-http-client"); err == nil || !strings.Contains(err.Error(), "is not published under setup podman-self") {
+	if _, err := fetch(generation, "fixture-http-client"); err == nil || !strings.Contains(err.Error(), "is not set up under podman-self") {
 		t.Fatalf("an unpublished cell was published: %v", err)
 	}
 	listed.Store(true)
 	for name, tc := range map[string]struct{ gen, bin, want string }{
-		"another client":     {generation, "other-client", "not a selected client"},
+		"another client":     {generation, "other-client", "not a client of this broker"},
 		"another generation": {strings.Repeat("b", 32), "fixture-http-client", "does not match this launch"},
 	} {
 		if _, err := fetch(tc.gen, tc.bin); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -67,7 +67,7 @@ func TestHTTPClientPublicationOnlyForASealedPublishedCell(t *testing.T) {
 			t.Fatalf("ingress accepts the malformed publication frame %s", bad)
 		}
 	}
-	if _, err := h.publish("another-jail", generation, "fixture-http-client"); err == nil || !strings.Contains(err.Error(), "this launch's jail") {
+	if _, err := h.publish("another-jail", generation, "fixture-http-client"); err == nil || !strings.Contains(err.Error(), "did not come from the jail") {
 		t.Fatalf("another jail was published to: %v", err)
 	}
 
@@ -98,7 +98,7 @@ func TestLegacyHTTPInputPublishesNoClient(t *testing.T) {
 	h, _ := selectedHTTPReadFixture(t, origin, executor)
 	h.published = func(callbrokerinput.HTTPClientCell) bool { return true }
 	frame := selectedHTTPRawFrames(t, h.Handle)
-	if rc, out := frame(map[string]any{"op": "client", "front_generation": strings.Repeat("a", 32), "client": "fixture-http-client"}); rc != 64 || !strings.Contains(out, "no selected HTTP front generation") {
+	if rc, out := frame(map[string]any{"op": "client", "front_generation": strings.Repeat("a", 32), "client": "fixture-http-client"}); rc != 64 || !strings.Contains(out, "no web client set up") {
 		t.Fatalf("legacy input published a client: rc=%d out=%q", rc, out)
 	}
 }

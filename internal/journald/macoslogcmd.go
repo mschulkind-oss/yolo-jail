@@ -132,13 +132,13 @@ func handleMacosLogConn(conn net.Conn, cfg MacosLogConfig) {
 	var keep lineFilter
 	if plan.Filter {
 		if cfg.SandboxUIDErr != nil {
-			_ = WriteFrame(conn, FrameStderr, []byte(macosLogPrefix+": the user scope shows the "+
-				macosuser.SandboxUser+" account's processes, and this Mac has no such account ("+
-				cfg.SandboxUIDErr.Error()+"). Create it on the host with `yolo yolo-account create`, "+
-				"which a seatbelt-yolo-account launch needs anyway. Or read every entry instead: the human allows it on "+
-				"the host with `yolo allow macos-log on_request read_all`, this project asks with "+
-				"`yolo request macos-log read_all`, and the human runs `yolo config apply` on "+
-				"the host, in this workspace, and answers y.\n"))
+			_ = WriteFrame(conn, FrameStderr, []byte(macosLogPrefix+": this reads only the log entries of the "+
+				macosuser.SandboxUser+" account, and this Mac has no such account ("+
+				cfg.SandboxUIDErr.Error()+"). The account is what a launch that runs the agent as the separate yolo account uses. "+
+				"To create it, the human runs this on the host: `yolo yolo-account create`. "+
+				"To read every entry instead, the human runs `yolo allow macos-log on_request read_all` on the host. "+
+				"This project then asks with `yolo request macos-log read_all`. "+
+				"The human then runs `yolo config apply` on the host, in this workspace, and answers y.\n"))
 			_ = WriteExit(conn, 1)
 			return
 		}

@@ -337,10 +337,8 @@ func notStarted(p Prelaunch) *Launch {
 	if p.Flag != CodexViewFlag {
 		return nil
 	}
-	return &Launch{notServed: map[string]string{RefreshURLEnv: "whose part yolo's managed " + p.Bin +
-		" launch plays at the host with an adapter of its own (docs/design/host-notch-services.md " +
-		"HS-D20), and that launch did not start: there is no OpenAI login, and this is not an " +
-		"interactive terminal to log in at (" + loginRemedy(p.Bin) + ")"}}
+	return &Launch{notServed: map[string]string{RefreshURLEnv: "because there is no OpenAI login, " +
+		"and this terminal is not interactive, so yolo cannot ask you to log in (" + loginRemedy(p.Bin) + ")"}}
 }
 
 // NotServed is why this launch, not started, leaves name unset where a started one sets it from
@@ -417,7 +415,7 @@ func doorwayPrepare(request requestFunc, stderr io.Writer) launchservice.Prepare
 		}
 		socket := getenv(openauthclient.HostSocketEnv)
 		if socket == "" {
-			return nil, fmt.Errorf("the launch handed the doorway no host credential socket ($%s is unset)",
+			return nil, fmt.Errorf("the OpenAI login service was started without its connection to the host ($%s is unset); restart the session",
 				openauthclient.HostSocketEnv)
 		}
 		return func(l net.Listener) error { return serveAdapter(l, socket, token, request, stderr) }, nil

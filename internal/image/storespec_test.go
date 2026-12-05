@@ -207,8 +207,8 @@ func TestAStoreThatCannotBeReadKeepsTodaysDestination(t *testing.T) {
 			if got := ContainersStorageDestFor(f, ref); got != ContainersStorageDest(ref) {
 				t.Errorf("dest = %q, want today's %q", got, ContainersStorageDest(ref))
 			}
-			if note := StoreWriteNote(f); !strings.Contains(note, "storage.conf lookup") {
-				t.Errorf("the launch line does not say the copier picks its own store: %q", note)
+			if note := StoreWriteNote(f); !strings.Contains(note, "yolo could not find where podman keeps images") {
+				t.Errorf("the launch line does not say yolo guesses the store: %q", note)
 			}
 		})
 	}
@@ -386,7 +386,7 @@ func TestStorePreflightNamesTheStoreALaunchWillWrite(t *testing.T) {
 		t.Errorf("unnamed store = %+v, want a warning with the storage.conf remedy", unnamed)
 	}
 	rootful := StorePreflight(factsFrom(t, realRootfulInfo(t)))
-	if rootful.Warn || !strings.Contains(rootful.Line, "rootful") {
+	if rootful.Warn || !strings.Contains(rootful.Line, "system store") {
 		t.Errorf("rootful = %+v, want an ok line saying the copier resolves the system store", rootful)
 	}
 	if silent := StorePreflight(ReadPodmanStoreFacts("podman", nil)); silent.Line != "" {

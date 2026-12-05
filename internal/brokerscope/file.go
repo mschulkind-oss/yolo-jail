@@ -323,30 +323,33 @@ func ValidateCurrent(path string, expected File, repo string) error {
 // exact comparison fails; nil preserves the default exact-match behavior for every other caller.
 func ValidateCurrentWithMatcher(path string, expected File, repo string, matcher func(entry, request string) bool) error {
 	if expected.Source == "" || expected.LaunchID == "" || expected.Workspace == "" || expected.Container == "" || expected.PID <= 0 {
-		return errors.New("scope identity unavailable; relaunch the jail")
+		return errors.New("yolo cannot tell which jail this request belongs to, so nothing ran." +
+			" This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	f, err := ReadFile(path)
 	if err != nil {
 		return err
 	}
 	if f.Form != "" && f.Form != FormRemoteURL && f.Form != FormCallRoot {
-		return errors.New("scope file of an unknown form; relaunch the jail")
+		return errors.New("The scope file for this jail is in a form this yolo does not know, so nothing ran." +
+			" This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	for _, r := range append(append([]string(nil), f.Repos...), f.Widened...) {
 		if !validEntry(f.Form, r) {
-			return errors.New("corrupt repository scope; relaunch the jail")
+			return errors.New("The repository list for this jail is damaged, so nothing ran." +
+				" This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 		}
 	}
 	if f.Source != expected.Source || f.LaunchID != expected.LaunchID || f.Workspace != expected.Workspace || f.Container != expected.Container || f.PID != expected.PID {
-		return errors.New("scope identity changed; relaunch the jail to approve its scope")
+		return errors.New("This jail is no longer the one its approved repositories were set up for, so nothing ran. Restart the jail.")
 	}
 	switch {
 	case f.Form == FormCallRoot && !validEntry(f.Form, repo):
-		return errors.New("invalid call-broker root; retry with an approved root")
+		return errors.New("That is not a valid project for this pack, so nothing ran. Run the command again with a project this workspace may use.")
 	case f.Form == FormRemoteURL && !ValidRemoteURL(repo):
-		return errors.New("invalid remote URL; use a remote the workspace's approved scope holds")
+		return errors.New("That is not a valid remote URL, so nothing ran. Use a remote that this workspace may use.")
 	case f.Form == "" && !ValidRepo(repo):
-		return errors.New("invalid repository; use an approved owner/repo")
+		return errors.New("That is not a valid repository name, so nothing ran. Use a repository this workspace may use, written as owner/repo.")
 	}
 	for _, r := range append(append([]string(nil), f.Repos...), f.Widened...) {
 		if admits(f.Form, r, repo) || f.Form == FormRemoteURL && matcher != nil && matcher(r, repo) {
@@ -356,10 +359,11 @@ func ValidateCurrentWithMatcher(path string, expected File, repo string, matcher
 	// A live scope is rewritten by `yolo config apply`'s gate while the jail runs (LA-D11), so
 	// approving the repository there is enough; only a scope that is not live needs a relaunch.
 	if f.LiveScope {
-		return errors.New("repository no longer approved. Next: ask the human to run `yolo config apply` on the host " +
-			"in this workspace and approve its repository scope; this jail's running broker takes it at its next call")
+		return errors.New("This repository is not on the list this workspace may use, so nothing ran. " +
+			"Ask the human to run yolo config apply on the host in this workspace and approve the repository. " +
+			"This jail picks that up on its next command.")
 	}
-	return errors.New("repository no longer approved; relaunch the jail to approve its scope")
+	return errors.New("This repository is not on the list this workspace may use, so nothing ran. Restart the jail after the human approves the repository.")
 }
 
 // BindBroker records a fresh host broker lifetime under the same lock used by decisions.

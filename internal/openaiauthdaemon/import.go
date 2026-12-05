@@ -115,9 +115,9 @@ func decodeCodexAuth(data []byte, now time.Time) (openaiauth.Tokens, error) {
 	t := file.Tokens
 	if brokerRefreshMarker.MatchString(t.RefreshToken) {
 		return openaiauth.Tokens{}, errors.New(
-			"refusing to import a yolo broker view: its refresh_token is a generation marker, " +
-				"not a credential, and installing it would replace the canonical grant with " +
-				"something nothing can redeem. Import the auth.json Codex wrote from its own login")
+			"this auth.json was written by yolo inside a jail and holds no real login, so importing it " +
+				"would break the login every jail shares. Import the auth.json Codex wrote when you " +
+				"signed in to it outside yolo")
 	}
 	if t.AccessToken == "" || t.IDToken == "" || t.RefreshToken == "" {
 		return openaiauth.Tokens{}, errors.New(

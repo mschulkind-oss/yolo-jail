@@ -37,17 +37,17 @@ func PreparePush(remote string, arguments []string, dir string) (PushPreflight, 
 
 func preparePushContext(ctx context.Context, remote string, arguments []string, dir string) (PushPreflight, error) {
 	refuse := func(reason string) (PushPreflight, error) {
-		return PushPreflight{}, fmt.Errorf("git push preflight: %s; run `git push` with an explicit source:refs/heads/name (or :refs/heads/name to delete) for the broker's live decision", reason)
+		return PushPreflight{}, fmt.Errorf("yolo could not predict this push: %s. Run `git push` with an explicit source:refs/heads/name (or :refs/heads/name to delete) to get the broker's answer", reason)
 	}
 	if !strings.HasPrefix(remote, "yolo::") || len(remote) == len("yolo::") {
-		return refuse("the remote must be routed through the yolo git helper")
+		return refuse("the remote is not routed through the yolo git helper")
 	}
 	matches, err := effectivePushRouteMatches(ctx, dir, remote)
 	if err != nil {
 		return PushPreflight{}, preflightGitFailure(err, "cannot resolve Git's effective push URL before contacting the remote", refuse)
 	}
 	if !matches {
-		return refuse("Git URL rewrite via applicable insteadOf or pushInsteadOf changes the helper-routed destination; remove that matching rewrite and retry")
+		return refuse("a git URL rewrite (insteadOf or pushInsteadOf) changes where the helper sends this push, so remove that rewrite and try again")
 	}
 	var specs, cliOptions []string
 	for i := 0; i < len(arguments); i++ {
@@ -64,26 +64,26 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 		case strings.HasPrefix(arg, "-o") && len(arg) > 2:
 			cliOptions = append(cliOptions, arg[2:])
 		case strings.HasPrefix(arg, "-"):
-			return refuse("unsupported push flag " + arg)
+			return refuse("yolo does not support the push flag " + arg)
 		default:
 			specs = append(specs, arg)
 		}
 	}
 	if len(specs) == 0 {
-		return refuse("no explicit refspec was supplied")
+		return refuse("the push names no explicit refspec")
 	}
 	for _, s := range specs {
 		plain := strings.TrimPrefix(s, "+")
 		source, dest, ok := strings.Cut(plain, ":")
 		if !ok || dest == "" || strings.ContainsAny(plain, "*^~?[") || (source != "" && strings.HasPrefix(source, "-")) {
-			return refuse("ambiguous or unsupported refspec " + s)
+			return refuse("the refspec " + s + " is ambiguous or not supported")
 		}
 		valid, err := validDestination(ctx, dir, dest)
 		if err != nil {
 			return PushPreflight{}, preflightGitFailure(err, "ambiguous or unsupported refspec "+s, refuse)
 		}
 		if !valid {
-			return refuse("ambiguous or unsupported refspec " + s)
+			return refuse("the refspec " + s + " is ambiguous or not supported")
 		}
 	}
 	options := cliOptions
@@ -105,7 +105,7 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 	}
 	for _, o := range options {
 		if strings.ContainsAny(o, "\x00\n") {
-			return refuse("an effective push option cannot be represented on the wire")
+			return refuse("a push option in effect cannot be sent to the broker")
 		}
 	}
 	// Resolve only explicit sources, before contacting the remote. Git itself remains
@@ -121,7 +121,7 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 			return PushPreflight{}, preflightGitFailure(err, "local source "+source+" has no unambiguous object ID", refuse)
 		}
 		if !objectID(strings.TrimSpace(string(id))) {
-			return refuse("local source " + source + " has no unambiguous object ID")
+			return refuse("the source " + source + " does not name exactly one commit in this repository")
 		}
 		resolved[s] = strings.TrimSpace(string(id))
 	}
@@ -133,7 +133,7 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 	dryArgs = append(dryArgs, specs...)
 	dry, err := gitOutput(ctx, dir, dryArgs...)
 	if err != nil {
-		return PushPreflight{}, preflightGitFailure(err, "git's helper-driven dry-run failed (the ref may be rejected or the remote may be unreachable)", refuse)
+		return PushPreflight{}, preflightGitFailure(err, "git's trial push failed (the ref may be rejected or the remote may be unreachable)", refuse)
 	}
 	// The remote's old IDs come from a separate helper-mediated read and are
 	// explicitly untrusted. The later host verifier must check a fresh advertisement.
@@ -148,7 +148,7 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 		}
 		id, ref, ok := strings.Cut(line, "\t")
 		if !ok || !objectID(id) || old[ref] != "" {
-			return refuse("remote ref advertisement is ambiguous")
+			return refuse("the remote's list of refs is ambiguous")
 		}
 		old[ref] = id
 	}
@@ -156,41 +156,41 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 	seen := map[string]bool{}
 	lines := strings.Split(strings.TrimSpace(string(dry)), "\n")
 	if len(lines) < 3 || !strings.HasPrefix(lines[0], "To ") || lines[len(lines)-1] != "Done" {
-		return refuse("git's dry-run porcelain is incomplete")
+		return refuse("git's trial push did not report every ref")
 	}
 	for _, line := range lines[1 : len(lines)-1] {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 3 {
-			return refuse("git's dry-run returned an unknown result")
+			return refuse("git's trial push returned a result yolo does not know")
 		}
 		if fields[0] != "*" && fields[0] != " " && fields[0] != "+" && fields[0] != "-" && fields[0] != "=" {
-			return refuse("git rejected or skipped a ref (" + fields[0] + ")")
+			return refuse("git's trial push rejected or skipped a ref (" + fields[0] + ")")
 		}
 		src, dst, ok := strings.Cut(fields[1], ":")
 		if !ok {
-			return refuse("git did not name the selected ref")
+			return refuse("git's trial push did not name the ref it selected")
 		}
 		var spec string
 		for _, s := range specs {
 			a, b, _ := strings.Cut(strings.TrimPrefix(s, "+"), ":")
 			if a == src && b == dst {
 				if spec != "" {
-					return refuse("more than one refspec selected the same ref")
+					return refuse("more than one refspec selects the same ref")
 				}
 				spec = s
 			}
 		}
 		if spec == "" || seen[spec] {
-			return refuse("git selected a ref outside the explicit refspecs")
+			return refuse("git's trial push selected a ref that none of your refspecs names")
 		}
 		seen[spec] = true
 		if fields[0] == "=" || strings.Contains(fields[2], "[up to date]") {
-			return refuse("an up-to-date ref cannot become a push command")
+			return refuse("this ref is already up to date, so there is nothing to push")
 		}
 		id := resolved[spec]
 		prior := old[dst]
 		if fields[0] == "*" && prior != "" || fields[0] != "*" && prior == "" {
-			return refuse("the remote ref changed between dry-run and the read of its old ID")
+			return refuse("the remote ref changed during the trial push")
 		}
 		if id == "" {
 			width := 40
@@ -203,12 +203,12 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 			prior = strings.Repeat("0", len(id))
 		}
 		if len(prior) != len(id) {
-			return refuse("remote and local object ID formats differ")
+			return refuse("the remote and this repository use different object ID formats")
 		}
 		result.Commands = append(result.Commands, gitproto.Command{Old: prior, New: id, Ref: dst})
 	}
 	if len(seen) != len(specs) || len(result.Commands) == 0 {
-		return refuse("git did not select every requested ref")
+		return refuse("git's trial push did not select every ref you named")
 	}
 	return result, nil
 }

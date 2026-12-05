@@ -116,7 +116,7 @@ func serviceProbeInvariants(plan RunPlan) []string {
 	if len(argv) == 0 {
 		return append(problems, "the session env carries a published host-service endpoint "+
 			"and the plan runs no witness stage; an endpoint the sandbox cannot use would reach "+
-			"the agent unannounced (docs/reference/loopback-tls-reachability.md, OQ-R2)")
+			"the agent unannounced")
 	}
 	if !plan.Unconfined && !containsArgPair(argv, "/usr/bin/sandbox-exec", "-f", plan.ProfilePath) {
 		problems = append(problems, "the host-service witness does not run under `sandbox-exec -f "+
@@ -143,7 +143,7 @@ func serviceProbeInvariants(plan RunPlan) []string {
 	if !SandboxEnvFileSets(plan.EnvFileContent, paths.HostLoopbackEnvVar, paths.HostLoopbackShared) {
 		problems = append(problems, "the session env file does not export "+paths.HostLoopbackEnvVar+
 			"="+paths.HostLoopbackShared+"; the witness would read the disposition as unattributed "+
-			"and never refuse a launch whose host service the sandbox cannot use (OQ-R5)")
+			"and never refuse a launch whose host service the sandbox cannot use")
 	}
 	return problems
 }

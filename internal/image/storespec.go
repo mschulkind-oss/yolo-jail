@@ -344,16 +344,15 @@ func StorePreflight(facts PodmanStoreFacts) DeliveryPreflight {
 			droppedClause(facts)}
 	case facts.Rootless == RootlessYes:
 		return DeliveryPreflight{
-			Line: "Image store: yolo cannot name podman's store (" + facts.Unknown + "), so a " +
-				"launch lets the copier pick one from its own storage.conf lookup",
+			Line: "Image store: yolo could not find where podman keeps images (" + facts.Unknown +
+				"), so a launch guesses",
 			Warn: true,
-			Hint: "If the copier's pick is not podman's, every image copy fails. Check " +
-				"`podman info --format '{{.Store.GraphRoot}} {{.Store.RunRoot}}'`; a " +
-				"~/.config/containers/storage.conf naming that store makes the two agree.",
+			Hint: "If the guess is not the store podman uses, every image copy fails. Check " +
+				"`podman info --format '{{.Store.GraphRoot}} {{.Store.RunRoot}}'`. Naming that store in " +
+				"~/.config/containers/storage.conf makes the two agree.",
 		}
 	case facts.Rootless == RootlessNo:
-		return DeliveryPreflight{Line: "Image store: the copier's own storage.conf lookup — " +
-			"a rootful podman and the copier resolve the same system store"}
+		return DeliveryPreflight{Line: "Image store: podman's system store (podman runs as root)."}
 	}
 	return DeliveryPreflight{}
 }
@@ -363,24 +362,20 @@ func StorePreflight(facts PodmanStoreFacts) DeliveryPreflight {
 func storeLine(facts PodmanStoreFacts) string {
 	switch {
 	case facts.NamesStore():
-		line := "  Image store: " + facts.Store.Spec() + " — the store `podman info` reports"
+		line := "  Image store: " + facts.Store.Spec() + ", the store `podman info` reports"
 		if facts.Store.ConfigFile != "" {
 			line += " (podman read " + facts.Store.ConfigFile + ")"
 		}
-		return line + ", named on the copy so the copier cannot resolve another." + droppedClause(facts)
+		return line + ". The image copy writes to exactly this store." + droppedClause(facts)
 	case facts.Rootless == RootlessYes:
-		return "  Image store: yolo could not read podman's store (" + facts.Unknown + "), so the " +
-			"copier picks one from its own storage.conf lookup. If that is not the store podman " +
-			"reads, the copy below fails; a ~/.config/containers/storage.conf naming podman's " +
-			"store makes the two agree."
+		return "  Image store: yolo could not find where podman keeps images (" + facts.Unknown + "), so it guesses. " +
+			"If the copy below fails, set the store podman uses in ~/.config/containers/storage.conf."
 	case facts.Rootless == RootlessNo:
-		return "  Image store: the copier's own storage.conf lookup — podman is rootful, and root " +
-			"resolves the same system store in both, so the copy names none."
+		return "  Image store: podman's system store (podman runs as root)."
 	}
 	why := facts.Unknown
 	if why == "" {
 		why = "`podman info` did not say whether it is rootless"
 	}
-	return "  Image store: the copier's own storage.conf lookup — yolo could not read podman's " +
-		"answer (" + why + "), so the copy names no store."
+	return "  Image store: yolo could not read podman's answer (" + why + "), so the copy does not name a store."
 }

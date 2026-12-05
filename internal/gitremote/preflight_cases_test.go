@@ -135,7 +135,7 @@ func TestPreparePushRefusesImplicitSelectionAndNonHelperRemotes(t *testing.T) {
 	}{
 		{"ssh://example.invalid/o/r", []string{"HEAD:refs/heads/main"}, "yolo git helper"},
 		{"yolo::ssh://example.invalid/o/r", nil, "no explicit refspec"},
-		{"yolo::ssh://example.invalid/o/r", []string{"--tags"}, "unsupported push flag"},
+		{"yolo::ssh://example.invalid/o/r", []string{"--tags"}, "push flag --tags"},
 		{"yolo::ssh://example.invalid/o/r", []string{"HEAD"}, "refspec"},
 		{"yolo::ssh://example.invalid/o/r", []string{"refs/heads/*:refs/heads/*"}, "refspec"},
 	} {

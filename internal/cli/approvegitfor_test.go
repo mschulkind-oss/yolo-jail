@@ -81,7 +81,7 @@ func TestApproveGitForCLI(t *testing.T) {
 
 	// A duration beyond the ceiling, and a session, are policy refusals.
 	tooLong := file("refs/heads/dev", old+" "+updated+" refs/heads/dev")
-	if rc, _, errs = run(tooLong.ID, "--for", "25h"); rc != approveExitPolicy || !strings.Contains(errs, "ceiling") {
+	if rc, _, errs = run(tooLong.ID, "--for", "25h"); rc != approveExitPolicy || !strings.Contains(errs, "longer than") {
 		t.Fatalf("--for 25h: rc %d %q", rc, errs)
 	}
 

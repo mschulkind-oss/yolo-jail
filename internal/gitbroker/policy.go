@@ -175,13 +175,13 @@ func (b *Broker) coverForSnapshot(f brokerscope.File, repo string, say func(stri
 				// The error itself, not a guess at which entry failed: the selection of packs
 				// can fail too, and a yolo newer than this broker can write a capability it
 				// does not declare.
-				say("this workspace's " + kind + " grant on " + repo + " is not in effect: the host user config's canonical `allow.git` write authority could not be validated (" + termsafe.Visible(authorityErr.Error()) + "), so the broker covers no such write. Repair that on the host (`yolo check` there names it), then push again; the broker rereads that config on each push. If a newer yolo on the host wrote it, this jail's broker is older than that config: `yolo stop` this workspace's jail and launch it again. Or push from the host.")
+				say("This workspace's " + kind + " permission on " + repo + " does not apply right now, because yolo could not read `allow.git` in your user config (" + termsafe.Visible(authorityErr.Error()) + "). Run `yolo check` on the host to see what is wrong with it, then push again. If a newer yolo on the host wrote it, run `yolo stop` for this workspace and start the jail again. Or push from the host.")
 			case canonical:
-				say("this workspace's " + kind + " grant on " + repo + " is not in effect: the host user config's canonical `allow.git` does not authorize it under the selected broker's declared capabilities. To let the broker " + what + ", " + allowAdvice(kind) + ", then push again; the broker rereads that config on each push, or push from the host.")
+				say("This workspace's " + kind + " permission on " + repo + " does not apply, because your user config does not allow it under `allow.git`. To let the broker " + what + ", " + allowAdvice(kind) + ", then push again. Or push from the host.")
 			default:
-				say("this workspace's " + kind + " grant on " + repo + " is not in effect: your user config does not " +
+				say("This workspace's " + kind + " permission on " + repo + " does not apply, because your user config does not " +
 					"allow " + KindCapabilities[kind] + " under `allow.git`. To let the broker " + what + ", " +
-					allowAdvice(kind) + " (the next push reads it), or push from the host.")
+					allowAdvice(kind) + ", then push again. Or push from the host.")
 			}
 		}
 	}
@@ -191,10 +191,10 @@ func (b *Broker) coverForSnapshot(f brokerscope.File, repo string, say func(stri
 	// docs/reference/config/editing.md#the-commands). The menu names no legacy key to hand-edit.
 	hint := func(ref, why string, g brokerscope.Grant) {
 		if authorityErr != nil {
-			say(ref + ": " + why + "; the paths that cover it are listed below, and a lasting one also needs `allow.git` " +
-				"in your user config on the host repaired, since it could not be validated.")
+			say(ref + ": " + why + ". The ways to allow it are listed below. A lasting one also needs `allow.git` " +
+				"in your user config on the host fixed, because yolo could not read it.")
 		} else {
-			say(ref + ": " + why + "; the paths that cover it are listed below.")
+			say(ref + ": " + why + ". The ways to allow it are listed below.")
 		}
 		menu.addProject(RequestCommand(g))
 		if authorityErr == nil && !slices.Contains(kinds, g.Kind) {
@@ -205,8 +205,8 @@ func (b *Broker) coverForSnapshot(f brokerscope.File, repo string, say func(stri
 	storeFailed := func(err error) {
 		if !warned {
 			warned = true
-			say("the git-broker could not read this workspace's working set (" + err.Error() + "), so no branch " +
-				"in it is covered for this push. Check that the host store under " + b.store.Dir + " is readable, " +
+			say("the git broker could not read which branches this workspace owns (" + err.Error() + "), so " +
+				"none of them is covered for this push. Check that the host store under " + b.store.Dir + " is readable, " +
 				"then push again.")
 		}
 	}
@@ -215,7 +215,7 @@ func (b *Broker) coverForSnapshot(f brokerscope.File, repo string, say func(stri
 			// A tag a tag grant covers, its kind allowed, is pushed unasked: creation, update,
 			// force and delete alike (GB-D25). It never joins the working set.
 			g, declared := declaredBy(f.Grants, grantTag, repo, c.Ref)
-			const asks = "so this push asks for approval (`yolo approve` on the host answers it: Allow once, or `--for 15m`)"
+			const asks = "so this push needs the human's approval (they answer with `yolo approve` on the host, once or with `--for 15m`)"
 			switch {
 			case declared && tagAllowed:
 				return setTag, grantTag + ":" + g.Name(), true
@@ -231,9 +231,9 @@ func (b *Broker) coverForSnapshot(f brokerscope.File, repo string, say func(stri
 			switch {
 			case declared:
 			case brokerscope.ValidGrantBranch(tag):
-				hint(c.Ref, "no tag grant covers it, "+asks, brokerscope.Grant{Kind: grantTag, Repo: repo, Tag: tag})
+				hint(c.Ref, "no permission in the project names this tag, "+asks, brokerscope.Grant{Kind: grantTag, Repo: repo, Tag: tag})
 			default:
-				say(c.Ref + ": no tag grant covers it and none can name it, " + asks + "; or push it from the " +
+				say(c.Ref + ": no permission in the project can name this tag, " + asks + ". Or push it from the " +
 					"host (`git push` in this workspace there).")
 			}
 			return "", "", false
@@ -261,13 +261,13 @@ func (b *Broker) coverForSnapshot(f brokerscope.File, repo string, say func(stri
 			case c.Create() && granted:
 				// kindMissing already named what keeps the create-branch grant from covering it.
 			case c.Create():
-				hint(c.Ref, "a new branch needs a create-branch grant on "+repo+", which covers any new branch name",
+				hint(c.Ref, "a new branch needs the human's approval unless the project allows new branches on "+repo+" (a create-branch permission)",
 					brokerscope.Grant{Kind: grantCreateBranch, Repo: repo})
 			case brokerscope.ValidGrantBranch(branch):
-				hint(c.Ref, "not in this workspace's working set: the broker did not create it, and no branch grant declares it",
+				hint(c.Ref, "this workspace did not create this branch, and the project does not list it, so pushing it needs the human's approval",
 					brokerscope.Grant{Kind: grantBranch, Repo: repo, Branch: branch})
 			default:
-				say(c.Ref + ": not in this workspace's working set, and no branch grant can name it; push it from the host " +
+				say(c.Ref + ": this workspace did not create this branch, and no permission in the project can name it. Push it from the host " +
 					"(`git push` in this workspace there).")
 			}
 			return "", "", false
@@ -385,7 +385,7 @@ func (b *Broker) record(repo string, p pushRead, refs []brokeraudit.RefUpdate, r
 		}
 		if repErr != nil {
 			say("the remote's report could not be read (" + repErr.Error() + "), so " + c.Ref + " was not " +
-				"recorded in this workspace's working set; if the remote took it, the next push to it needs approval.")
+				"recorded as this workspace's branch. If the remote took it, the next push to it needs the human's approval.")
 			continue
 		}
 		if !rep.OK(c.Ref) {
@@ -399,8 +399,8 @@ func (b *Broker) record(repo string, p pushRead, refs []brokeraudit.RefUpdate, r
 			err = b.store.EndWorking(refs[i].CoveredBy, brokerstore.EndDeleted)
 		}
 		if err != nil {
-			say("the remote took " + c.Ref + ", but the git-broker could not record it in this workspace's " +
-				"working set (" + err.Error() + "); `yolo approve` on the host lists the working set.")
+			say("the remote took " + c.Ref + ", but the git broker could not record it as this workspace's branch (" + err.Error() + "). " +
+				"The next push to it needs the human's approval.")
 		}
 	}
 }

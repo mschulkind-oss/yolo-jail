@@ -77,8 +77,11 @@ func TestPrepareNeverLogsInWithoutATerminal(t *testing.T) {
 				t.Errorf("%s: a launch that did not start rewrote the command: %v %v", p.Bin, got, disclosure)
 			}
 			why := launch.NotServed(RefreshURLEnv)
-			for _, want := range []string{"did not start", "no OpenAI login", "not an interactive terminal",
-				"run 'yolo host -- " + p.Bin + "' once from a terminal to log in", "HS-D20"} {
+			if strings.Contains(why, "HS-D") || strings.Contains(why, "docs/design") {
+				t.Errorf("%s: the refresh URL's reason names a design id or path: %q", p.Bin, why)
+			}
+			for _, want := range []string{"no OpenAI login", "not interactive",
+				"run 'yolo host -- " + p.Bin + "' once from a terminal to log in"} {
 				if !strings.Contains(why, want) {
 					t.Errorf("%s: the refresh URL's reason must say %q: %q", p.Bin, want, why)
 				}

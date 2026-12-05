@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/approvalwait"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokercore"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
@@ -55,14 +56,14 @@ func (b *Broker) exactGrantGate(ctx context.Context, invocation brokerstore.Requ
 			return brokerstore.Policy{}, err
 		}
 		if !brokerstore.SameWorkspace(parent.Workspace, invocation.Workspace) {
-			return brokerstore.Policy{}, errors.New("the grant belongs to another workspace")
+			return brokerstore.Policy{}, errors.New("the approval belongs to another workspace")
 		}
 		// Grants are held by workspace, not by the jail/start that filed their parent. Recheck
 		// that parent under the current invocation's live holder, then check the actual argv.
 		held := parent
 		held.Jail, held.Start, held.LaunchID, held.Workspace = invocation.Jail, invocation.Start, invocation.LaunchID, invocation.Workspace
 		if _, err := b.authority.Revalidate(held); err != nil {
-			return brokerstore.Policy{}, fmt.Errorf("the grant's own request no longer passes this launch's scope and policy: %w; refile the command", err)
+			return brokerstore.Policy{}, fmt.Errorf("the approval's own request no longer passes this launch's approved scope and policy (%w). Run the command again to file a new request", err)
 		}
 		return b.authority.Revalidate(invocation)
 	}
@@ -76,10 +77,10 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 	decideCtx, cancelDecide := b.budget(parentCtx, decideBudget)
 	defer cancelDecide()
 	if b.delivery == nil || !b.delivery.Ready() {
-		return ExitNoPerm, "required request notice and answer delivery are unavailable; ask the user to run the command on the host"
+		return ExitNoPerm, "The broker cannot send the human a request or receive their answer right now, so nothing ran. Ask the user to run the command on the host."
 	}
 	if b.authority == nil || b.store == nil || b.store.Audit == nil || (b.runner == nil && b.execute == nil) {
-		return ExitUnavailable, "host authority, audit or executor unavailable; restart the host broker"
+		return ExitUnavailable, "The broker on the host cannot check, record or run this command right now, so nothing ran. Restart the jail so its broker starts again."
 	}
 	d, p, err := b.authority.Classify(req.Argv, req.Repo)
 	if err != nil {
@@ -108,14 +109,14 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 				return err
 			}
 			if jail != paths.JailShortHash(b.authority.scope.Container) || b.startID != b.authority.start {
-				return errors.New("standing holder mismatch")
+				return errors.New("the broker that checked this command is no longer this jail's broker")
 			}
 			current, _, err := b.authority.Classify(req.Argv, req.Repo)
 			if err != nil {
 				return err
 			}
 			if current.Outcome != OutcomeStanding || current.Set != d.Set {
-				return errors.New("standing policy changed; retry")
+				return errors.New("the policy for this command changed while it was being checked")
 			}
 			if err := b.audit.RequiredContext(decideCtx, brokeraudit.Event{Event: "standing-authorized", Service: Source, Jail: jail, Workspace: b.workspace, Argv: current.Argv, Repo: strings.Join(current.Repos, ","), Set: current.Set, Outcome: "authorized-before-dispatch"}); err != nil {
 				return err
@@ -127,7 +128,7 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 			return nil
 		})
 		if err != nil {
-			return ExitUnavailable, "standing authorization failed: " + err.Error() + "; repair the host policy/audit and retry"
+			return ExitUnavailable, "The broker could not check or record this command (" + err.Error() + "), so nothing ran. Run the command again; if it fails again, ask the human to run `yolo check` on the host."
 		}
 		return code, ""
 	}
@@ -217,7 +218,7 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 			ev.Request, ev.Grant = used.Request, used.ID
 		}
 		if err != nil {
-			return true, ExitUnavailable, "authorization or required audit failed: " + err.Error() + "; retry after repairing the host authority"
+			return true, ExitUnavailable, "The broker could not check or record this write (" + err.Error() + "), so nothing ran. Run the command again; if it fails again, ask the human to run `yolo check` on the host."
 		}
 		if !ok {
 			return false, 0, ""
@@ -254,27 +255,27 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 		err := filing.Err
 		var limit *brokerstore.PendingLimitError
 		if errors.As(err, &limit) {
-			return ExitTempFail, limit.Error() + "; nothing ran. `yolo wait` lists them; ask the human to answer them with `yolo approve` on the host before retrying"
+			return ExitTempFail, approvalwait.PendingLimitMessage(limit.Requests)
 		}
 		if id, ok := brokerstore.IsLapsedAllow(err); ok {
 			return ExitNoPerm, lapsedMessage(id)
 		}
 		var denial *brokerstore.DenialCooldownError
 		if errors.As(err, &denial) {
-			return ExitNoPerm, denial.Error() + "; nothing ran and no new notification was filed; ask the host user before retrying"
+			return ExitNoPerm, approvalwait.DenialMessage(denial.Request, denial.Until)
 		}
-		return ExitUnavailable, "request filing failed: " + err.Error() + "; repair the host policy/audit and retry"
+		return ExitUnavailable, "The broker could not file a request for the human (" + err.Error() + "), so nothing ran. Ask the human to run `yolo check` on the host, which names what is wrong, then run this command again."
 	}
 	ev.Request = q.ID
 	if err = b.delivery.Request(parentCtx, q); err != nil {
-		return ExitTempFail, fmt.Sprintf("%s remains pending; delivery failed; run `yolo approve %s` on the host", q.ID, q.ID)
+		return ExitTempFail, fmt.Sprintf("Request %s is waiting, but the human was not notified. Ask them to run `yolo approve %s` on the host.", q.ID, q.ID)
 	}
 	status, err := b.waitStatus(parentCtx, jail, q.ID)
 	if err != nil {
 		return ExitTempFail, pendingMessage(t, d.Argv, q.ID, b.notifierNote(jail, q.ID))
 	}
 	if status.State != "allowed" {
-		return ExitNoPerm, fmt.Sprintf("%s is %s; nothing ran; ask the host user before retrying", q.ID, status.State)
+		return ExitNoPerm, fmt.Sprintf("Request %s is %s, so nothing ran. Ask the human before you try it again.", q.ID, status.State)
 	}
 	// Post-answer execution gets a fresh 30 s execution budget on parentCtx without
 	// inheriting the decide budget's remainder deadline.
@@ -298,7 +299,7 @@ func (b *Broker) holdAndRunRead(parentCtx context.Context, req Request, jail str
 	decideCtx, cancelDecide := b.budget(parentCtx, decideBudget)
 	defer cancelDecide()
 	if b.delivery == nil || !b.delivery.Ready() || b.authority == nil || b.store == nil || b.store.Audit == nil {
-		return ExitUnavailable, "host authority, audit or notice delivery is unavailable; restart the host broker"
+		return ExitUnavailable, "The broker cannot file a request for the human right now, so nothing ran. Restart the jail so its broker starts again."
 	}
 	repo := firstRepo(d.Repos)
 	sum := sha256.Sum256(req.Stdin)
@@ -362,14 +363,14 @@ func (b *Broker) holdAndRunRead(parentCtx context.Context, req Request, jail str
 	}
 	ev.Request = q.ID
 	if err := b.delivery.Request(parentCtx, q); err != nil {
-		return ExitTempFail, fmt.Sprintf("%s remains pending; delivery failed; run `yolo approve %s` on the host", q.ID, q.ID)
+		return ExitTempFail, fmt.Sprintf("Request %s is waiting, but the human was not notified. Ask them to run `yolo approve %s` on the host.", q.ID, q.ID)
 	}
 	status, err := b.waitStatus(parentCtx, jail, q.ID)
 	if err != nil {
 		return ExitTempFail, fmt.Sprintf("github-broker: %s is pending; run `yolo approve %s` on the host", q.ID, q.ID)
 	}
 	if status.State != "allowed" {
-		return ExitNoPerm, fmt.Sprintf("%s is %s; nothing ran; ask the host user before retrying", q.ID, status.State)
+		return ExitNoPerm, fmt.Sprintf("Request %s is %s, so nothing ran. Ask the human before you try it again.", q.ID, status.State)
 	}
 	cancelDecide()
 	execCtx, cancelExec := b.budget(parentCtx, executeBudget)
@@ -404,11 +405,10 @@ func naming(id, msg string) string {
 // revoked or ran out first, or it was recorded by a yolo newer than this running broker, which
 // cannot read it. Nothing ran, and a new run files a new request.
 func allowedUncoveredMessage(id string) string {
-	return "the host allowed " + id + ", but this broker finds no grant or working-set entry of that answer " +
-		"covering this command (revoked or expired since, or recorded by a newer yolo than this running broker); " +
-		"nothing ran. Next: run the same command again, which files a new request, and ask the human to run " +
-		"`yolo approve <its id>` on the host; if this repeats right after an answer, relaunch the jail so its " +
-		"host broker matches the host's yolo"
+	return "The human allowed " + id + ", but the approval no longer covers this command: it was revoked or has expired. " +
+		"Nothing ran. Run the same command again to file a new request, and ask the human to run " +
+		"`yolo approve <its id>` on the host. If this happens again right after they answer, restart the jail so it " +
+		"runs the host's current yolo."
 }
 
 // notifierNote is a sentence for the agent when the user's on_request failed for request

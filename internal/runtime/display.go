@@ -185,10 +185,10 @@ func OOMKillerWarning(exitCode int, runtime string, isMacOS bool, machineName st
 		return "", false
 	}
 	return fmt.Sprintf(
-		"Exit 137 is SIGKILL.  On Podman Machine this often means "+
-			"the VM's OOM-killer fired — '%s' has only %d MB "+
-			"(below the %d MB recommended floor "+
-			"for running an agent).  %s",
+		"Exit 137 means the process was killed. On a Podman machine this often means "+
+			"the Podman machine '%s' ran out of memory: it has %d MB, "+
+			"below the %d MB yolo recommends "+
+			"for running an agent. %s",
 		machineName, machineMemMB, PodmanMachineMemoryFloorMB, PodmanMachineResizeHint(),
 	), true
 }

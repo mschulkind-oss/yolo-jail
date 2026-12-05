@@ -84,7 +84,7 @@ func (c Classifier) validateWriteFacts(write Write) error {
 	for name, value := range write.Facts {
 		if value == "" || len(value) > 512 || strings.ContainsAny(value, "\x00\r\n") ||
 			!slices.ContainsFunc(c.Joins, func(j loopholedecl.CallBrokerJoin) bool { return j.FollowSource != "" && j.FollowFact == name }) {
-			return errors.New("a write fact names no declared follows fact or carries an invalid value; update the pack's classifier")
+			return errors.New("The pack gave a detail about this write that yolo cannot use, so nothing ran. This is a bug in the pack: report it to the pack's author.")
 		}
 	}
 	return nil

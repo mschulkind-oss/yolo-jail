@@ -203,7 +203,7 @@ func TestAdmitDoorwaysClearsAndReportsOnlyTheRefusedDoorways(t *testing.T) {
 	}
 	got, refused := AdmitDoorways([]*packload.Pack{official, local, fetched}, specs)
 	if len(refused) != 1 || refused[0].Name != "acme-door" || refused[0].Pack != "fetched" ||
-		!strings.Contains(refused[0].Why, "its pack was fetched") {
+		!strings.Contains(refused[0].Why, "downloaded") {
 		t.Fatalf("refused = %+v, want the fetched pack's acme-door alone, with the admission reason", refused)
 	}
 	kept := map[string]bool{}
@@ -247,11 +247,11 @@ func TestAdmitDoorwayAppliesTheHostHalfRule(t *testing.T) {
 		cmd   []string
 		want  string
 	}{
-		"a fetched pack":  {[]*packload.Pack{fetched}, "creds", cmd, "its pack was fetched"},
-		"a later fetched": {[]*packload.Pack{official, fetched}, "creds", cmd, "its pack was fetched"},
+		"a fetched pack":  {[]*packload.Pack{fetched}, "creds", cmd, "downloaded"},
+		"a later fetched": {[]*packload.Pack{official, fetched}, "creds", cmd, "downloaded"},
 		"a fetched after local": {[]*packload.Pack{local, fetched}, "creds", cmd,
-			"select a local checkout of the pack by its file:// path"},
-		"not yolo": {[]*packload.Pack{official}, "creds", []string{"python3", "x"}, "must name `yolo`"},
+			"select a local copy of the pack by its file:// path"},
+		"not yolo": {[]*packload.Pack{official}, "creds", []string{"python3", "x"}, "must start `yolo`"},
 		"no pack":  {[]*packload.Pack{official}, "", cmd, "no selected pack ships the loophole"},
 		"no argv":  {[]*packload.Pack{official}, "creds", nil, "declares no host argv"},
 	} {

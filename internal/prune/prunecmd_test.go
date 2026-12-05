@@ -115,7 +115,7 @@ func TestDryRunEmptyEnv(t *testing.T) {
 		"Cached image tarballs  (keep=0)",
 		"Legacy build-root staging dirs",
 		"Dangling build out-links",
-		"Retired and aged build links  (roots nothing reads any more)",
+		"Old build links  (they keep build output that nothing uses any more)",
 		"Orphaned agent staging",
 		"Orphaned per-jail state  (locks, logs, owners, current-image pointers, approvals; untouched for 14d)",
 		"Superseded install captures",
@@ -913,7 +913,7 @@ func TestRootReaperKeepsARunningImagesRootThroughRun(t *testing.T) {
 			if gone := os.IsNotExist(stopErr); gone != (len(tc.wantGone) == 1) {
 				t.Errorf("stopped image's root gone=%v, want %v:\n%s", gone, len(tc.wantGone) == 1, buf.String())
 			}
-			if !tc.runtime && !hasLine(&buf, "  skipped — could not list running container images (podman); declining to reap image roots") {
+			if !tc.runtime && !strings.Contains(buf.String(), "skipped — yolo could not list the container images that are running (podman)") {
 				t.Errorf("the unanswerable-runtime skip was not reported:\n%s", buf.String())
 			}
 		})

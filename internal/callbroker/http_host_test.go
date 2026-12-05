@@ -473,7 +473,7 @@ func TestSelectedHTTPWritePossibleTransmissionNeverRefundsOrRetries(t *testing.T
 			if _, err := f.store.Decide(pending[0].ID, "pending", brokerstore.Decision{}); err != nil {
 				t.Fatal(err)
 			}
-			if rc, message := forward("act", call); rc == 0 || writes.Load() != 1 || !strings.Contains(strings.ToLower(message), "inspect") {
+			if rc, message := forward("act", call); rc == 0 || writes.Load() != 1 || !strings.Contains(strings.ToLower(message), "whether the change happened") {
 				t.Fatalf("possibly transmitted write not disclosed: rc=%d message=%q writes=%d", rc, message, writes.Load())
 			}
 			_, grants, err := f.store.List()
@@ -894,7 +894,7 @@ func TestSelectedHTTPWritePreflightFailureBeforeSpend(t *testing.T) {
 			}
 			before := lookups.Load()
 			rc, message := forward("act", call)
-			if !hookRan.Load() || rc == 0 || writes.Load() != 0 || lookups.Load() < before || !strings.Contains(message, "not spent") {
+			if !hookRan.Load() || rc == 0 || writes.Load() != 0 || lookups.Load() < before || !strings.Contains(message, "was not used") {
 				t.Fatalf("preflight failure not exercised or undisclosed: hook=%v rc=%d message=%q reads=%d writes=%d", hookRan.Load(), rc, message, lookups.Load(), writes.Load())
 			}
 			_, grants, err := f.store.List()
@@ -1142,7 +1142,7 @@ func TestSelectedHTTPWriteWithdrawalDuringPinnedTLSHandshakeCannotSpend(t *testi
 	}
 	// 3. The broker itself reports the refusal as a preparation that failed before the
 	// spend (httpWriteFailure), not as a failure after preparation.
-	if !strings.Contains(response.message, "No HTTP request bytes were transmitted and Allow once was not spent") {
+	if !strings.Contains(response.message, "Nothing was sent, and the human's one-time approval was not used") {
 		t.Fatalf("withdrawal was not reported as a refusal before spend: %s; %s", outcome, gateState())
 	}
 }

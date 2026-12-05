@@ -239,7 +239,7 @@ func TestCanonicalCLIExecutorCancelsLiveLeaderAfterClosingOutput(t *testing.T) {
 	case <-time.After(testEventGuard):
 		t.Fatal("cancellation did not end the call while its leader was live")
 	}
-	if err := got.err; err == nil || !strings.Contains(err.Error(), "cancelled") || len(got.result.Stdout) != 0 {
+	if err := got.err; err == nil || !strings.Contains(err.Error(), "was stopped") || len(got.result.Stdout) != 0 {
 		t.Fatalf("live closed-pipe leader was not cancelled: output=%d err=%v", len(got.result.Stdout), err)
 	}
 	// Only the descendant holds the alive FIFO open for writing, so its EOF is that exit.

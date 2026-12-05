@@ -158,7 +158,7 @@ func TestRunsGrantDoesNotCoverAsks(t *testing.T) {
 		note      string
 	}{
 		{"cancel with no runs grant", "'runs'", brokerscope.Grant{Kind: GrantCreatePR, Repo: "github.com/o/r"},
-			[]string{"run", "cancel", "42228358413"}, "Any runs grant on o/r (`yolo request github runs <workflow file>`"},
+			[]string{"run", "cancel", "42228358413"}, "To allow cancelling runs of o/r without asking, run `yolo request github runs <workflow file>`"},
 		{"cancel the user's config does not allow", "", runsGrant("*"),
 			[]string{"run", "cancel", "42228358413"}, ""},
 		{"cancel on another repository's grant", "'runs'", brokerscope.Grant{Kind: GrantRuns, Repo: "github.com/o/other", Workflow: "*"},

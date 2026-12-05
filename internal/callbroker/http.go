@@ -119,10 +119,10 @@ func (c Classifier) ClassifyHTTP(ctx context.Context, original HTTPCall, allowed
 // only by classificationBudget, for callers that bring no deadline of their own.
 func (c Classifier) ClassifyHTTPWithLookups(ctx context.Context, original HTTPCall, allowedHeaders []string, read LookupReader) (HTTPResult, error) {
 	if c.Source == "" || len(c.Argv) == 0 {
-		return HTTPResult{}, errors.New("call broker classifier has no selected declaration; retry with its pack selected")
+		return HTTPResult{}, errors.New("yolo cannot find this pack's settings, so nothing was sent. Restart the jail with the pack selected.")
 	}
 	if !validHTTPRoots(c.Roots) {
-		return HTTPResult{}, errors.New("selected HTTP classifier roots exceed the metadata budget; retry with the selected pack")
+		return HTTPResult{}, errors.New("This pack names more projects than yolo can check at once, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 	}
 	prepared, err := prepareHTTPCall(original, allowedHeaders)
 	if err != nil {
@@ -144,26 +144,26 @@ func (c Classifier) ClassifyHTTPWithLookups(ctx context.Context, original HTTPCa
 			return HTTPResult{}, err
 		}
 		if len(payload) > httpClassifierInputLimit {
-			return HTTPResult{}, errors.New("HTTP classifier input exceeds 4,456,448 bytes; reduce the request metadata and retry")
+			return HTTPResult{}, errors.New("This request carries too much detail for yolo to check, so nothing was sent. Send a smaller request.")
 		}
 		raw, err := c.invokePayload(ctx, payload)
 		if err != nil {
-			return HTTPResult{}, fmt.Errorf("call broker %s HTTP classifier failed: %w; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author", c.Source, err)
+			return HTTPResult{}, fmt.Errorf("The %s pack could not tell what this request would change (%w), so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.", c.Source, err)
 		}
 		if err := rejectDuplicateJSONFields(raw); err != nil {
-			return HTTPResult{}, fmt.Errorf("call broker %s HTTP classifier answer is not strict JSON: %w; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author", c.Source, err)
+			return HTTPResult{}, fmt.Errorf("The %s pack gave an answer yolo cannot read (%w), so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.", c.Source, err)
 		}
 		if err := validateHTTPAnswerShape(raw); err != nil {
-			return HTTPResult{}, fmt.Errorf("call broker %s HTTP classifier answer is malformed: %w; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author", c.Source, err)
+			return HTTPResult{}, fmt.Errorf("The %s pack gave a malformed answer (%w), so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.", c.Source, err)
 		}
 		var answer httpClassifierAnswer
 		decoder := json.NewDecoder(bytes.NewReader(raw))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&answer); err != nil {
-			return HTTPResult{}, fmt.Errorf("call broker %s HTTP classifier answer is not strict JSON: %w; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author", c.Source, err)
+			return HTTPResult{}, fmt.Errorf("The %s pack gave an answer yolo cannot read (%w), so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.", c.Source, err)
 		}
 		if decoder.Decode(new(any)) != io.EOF {
-			return HTTPResult{}, errors.New("HTTP classifier answer has trailing data; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author")
+			return HTTPResult{}, errors.New("The pack gave an answer with extra data after it, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 		}
 		upgrade, err := negotiation.upgrade(c, process == 0, input.Version, answer.Version,
 			answer.Classification != nil && len(answer.Classification.Reads) != 0, len(answer.Lookups) != 0)
@@ -184,7 +184,7 @@ func (c Classifier) ClassifyHTTPWithLookups(ctx context.Context, original HTTPCa
 			kinds++
 		}
 		if kinds != 1 {
-			return HTTPResult{}, errors.New("HTTP classifier must return exactly one answer kind; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author")
+			return HTTPResult{}, errors.New("The pack must give exactly one kind of answer, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 		}
 		if len(answer.Lookups) != 0 {
 			for _, lookup := range answer.Lookups {
@@ -197,15 +197,15 @@ func (c Classifier) ClassifyHTTPWithLookups(ctx context.Context, original HTTPCa
 				continue
 			}
 			if round == maxLookupRounds {
-				return HTTPResult{}, errors.New("HTTP classifier exceeded three lookup rounds; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author")
+				return HTTPResult{}, errors.New("The pack asked for more than three rounds of lookups, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 			}
 			if read == nil {
-				return HTTPResult{}, errors.New("HTTP lookup needs current core read standing; request read access and retry")
+				return HTTPResult{}, errors.New("This request needs a lookup, and this pack has no read access, so nothing was sent. Run yolo request to ask for read access, ask the human to run yolo config apply on the host, then send the request again.")
 			}
 			round++
 			for _, lookup := range answer.Lookups {
 				if len(input.Facts) >= maxLookupFacts {
-					return HTTPResult{}, errors.New("HTTP classifier exceeded four fact sends; update the pack's classifier")
+					return HTTPResult{}, errors.New("The pack asked for too many lookups, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 				}
 				declared, err := c.declaredHTTPLookup(lookup)
 				if err != nil {
@@ -213,7 +213,7 @@ func (c Classifier) ClassifyHTTPWithLookups(ctx context.Context, original HTTPCa
 				}
 				key, _ := json.Marshal(lookup)
 				if seenLookups[string(key)] {
-					return HTTPResult{}, errors.New("HTTP classifier repeated a native lookup cycle; fix the selected pack")
+					return HTTPResult{}, errors.New("The pack asked for the same lookup again and again, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 				}
 				seenLookups[string(key)] = true
 				fact, lookupErr := read(ctx, *declared, lookup.Arguments)
@@ -222,7 +222,7 @@ func (c Classifier) ClassifyHTTPWithLookups(ctx context.Context, original HTTPCa
 					fact = json.RawMessage("null")
 				}
 				if !json.Valid(fact) || len(fact) > classifierLimit {
-					return HTTPResult{}, errors.New("HTTP native lookup returned malformed or oversized facts; fix the selected pack")
+					return HTTPResult{}, errors.New("A lookup for this pack returned an answer that is malformed or too large, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 				}
 				input.Facts = append(input.Facts, LookupFact{Name: lookup.Name, Arguments: slices.Clone(lookup.Arguments), Value: fact})
 			}
@@ -232,22 +232,22 @@ func (c Classifier) ClassifyHTTPWithLookups(ctx context.Context, original HTTPCa
 			if answer.Refused.Class == "" || answer.Refused.Reason == "" || answer.Refused.NextStep == "" ||
 				len(answer.Refused.Reason) > 512 || len(answer.Refused.NextStep) > 512 ||
 				termsafe.HasUnsafe(answer.Refused.Reason) || termsafe.HasUnsafe(answer.Refused.NextStep) {
-				return HTTPResult{}, errors.New("HTTP classifier refusal is missing, unsafe or oversized; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author")
+				return HTTPResult{}, errors.New("The pack refused this request without a usable reason, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 			}
 			return HTTPResult{OriginalIntentSHA256: originalDigest, Refused: answer.Refused}, nil
 		}
 		if answer.Local || answer.Classification == nil {
-			return HTTPResult{}, errors.New("HTTP classifier returned an unsupported local result; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author")
+			return HTTPResult{}, errors.New("The pack gave an answer yolo does not support, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 		}
 		if failedLookup {
-			return HTTPResult{}, errors.New("a native lookup failed; classifier facts cannot authorize a guessed resource; inspect host read access")
+			return HTTPResult{}, errors.New("A lookup failed, and yolo will not guess which resource this request changes, so nothing was sent. Ask the human to check this pack's read access with yolo check on the host.")
 		}
 		canonical, reads, writes, err := c.validateHTTPClassificationMode(original, allowedHeaders, answer.Classification, input.Version, upgrade)
 		if err != nil {
-			return HTTPResult{}, fmt.Errorf("call broker %s HTTP classifier failed: %w; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author", c.Source, err)
+			return HTTPResult{}, fmt.Errorf("The %s pack could not tell what this request would change (%w), so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.", c.Source, err)
 		}
 		if len(writes) == 0 && !httpStandingReadMethod(original, canonical, c.ReadOverPost) {
-			return HTTPResult{}, errors.New("HTTP standing read needs safe methods or both original and canonical POST on a gate-approved read path; this is a bug in the selected pack, so running the call again fails the same way: report it to the pack's author")
+			return HTTPResult{}, errors.New("This pack treats a request as a plain read that is not one, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 		}
 		if upgrade {
 			input.Version = typedClassifierVersion
@@ -257,7 +257,7 @@ func (c Classifier) ClassifyHTTPWithLookups(ctx context.Context, original HTTPCa
 		return HTTPResult{Canonical: canonical, Reads: reads, Writes: writes, Operations: answer.Classification.Operations,
 			OriginalIntentSHA256: originalDigest, CanonicalSHA256: canonicalDigest}, nil
 	}
-	return HTTPResult{}, errors.New("HTTP classifier exceeded lookup rounds; fix the selected pack")
+	return HTTPResult{}, errors.New("The pack asked for too many rounds of lookups, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 }
 
 func (c Classifier) declaredHTTPLookup(lookup LookupRequest) (*loopholedecl.CallBrokerLookup, error) {
@@ -267,7 +267,7 @@ func (c Classifier) declaredHTTPLookup(lookup LookupRequest) (*loopholedecl.Call
 			return declared, nil
 		}
 	}
-	return nil, errors.New("HTTP classifier requested an unknown or untyped read lookup; fix the selected pack")
+	return nil, errors.New("The pack asked for a lookup it does not declare, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 }
 
 func (c Classifier) validateHTTPClassification(original HTTPCall, allowed []string, classification *httpClassification, version string) (HTTPCall, [][]Resource, []Write, error) {
@@ -282,7 +282,7 @@ func (c Classifier) validateHTTPClassificationMode(original HTTPCall, allowed []
 	}
 	validated, err := prepareHTTPCall(canonical, allowed)
 	if err != nil || !sameHeaders(validated.Headers, canonical.Headers) {
-		return HTTPCall{}, nil, nil, errors.New("canonical HTTP headers are invalid or outside the selected allowlist")
+		return HTTPCall{}, nil, nil, errors.New("The pack changed the request headers in a way yolo does not allow, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 	}
 	canonical = validated
 	body := classification.Canonical.Body
@@ -290,30 +290,30 @@ func (c Classifier) validateHTTPClassificationMode(original HTTPCall, allowed []
 	case "original":
 		want := digestHTTPBody(original.BodyPresent, original.Body)
 		if body.Present != original.BodyPresent || body.SHA256 == nil || *body.SHA256 != want || body.Base64 != nil {
-			return HTTPCall{}, nil, nil, errors.New("canonical body reference does not endorse the original body presence and digest")
+			return HTTPCall{}, nil, nil, errors.New("The pack's version of the request body does not match the body you sent, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 		}
 		canonical.BodyPresent = original.BodyPresent
 		canonical.Body = append([]byte(nil), original.Body...)
 	case "inline_base64":
 		if body.SHA256 != nil || body.Base64 == nil {
-			return HTTPCall{}, nil, nil, errors.New("inline canonical body must not claim an original digest")
+			return HTTPCall{}, nil, nil, errors.New("The pack gave a replacement body that also claims to match the original, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 		}
 		decoded, err := base64.StdEncoding.Strict().DecodeString(*body.Base64)
 		if err != nil || len(decoded) > httpBodyLimit || (!body.Present && len(decoded) != 0) {
-			return HTTPCall{}, nil, nil, errors.New("canonical HTTP body rewrite is malformed or oversized")
+			return HTTPCall{}, nil, nil, errors.New("The pack gave a replacement body that is malformed or too large, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 		}
 		canonical.BodyPresent = body.Present
 		canonical.Body = decoded
 	default:
-		return HTTPCall{}, nil, nil, errors.New("canonical HTTP body mode is missing or unknown")
+		return HTTPCall{}, nil, nil, errors.New("The pack did not say how to treat the request body, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 	}
 	if len(canonical.Body) > httpBodyLimit {
-		return HTTPCall{}, nil, nil, errors.New("canonical HTTP body exceeds 3 MiB")
+		return HTTPCall{}, nil, nil, errors.New("The pack's version of the request body is larger than 3 MiB, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 	}
 	reads := cloneChains(classification.Reads)
 	writes := append([]Write(nil), classification.Writes...)
 	if len(reads)+len(writes) == 0 {
-		return HTTPCall{}, nil, nil, errors.New("HTTP classification has no read or write resources")
+		return HTTPCall{}, nil, nil, errors.New("The pack named nothing this request would read or change, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way.")
 	}
 	operations := Classification{Reads: reads, ReadDescriptors: classification.ReadDescriptors, Writes: writes}
 	if err := c.normalizeOperations(&operations, version, provisional, false); err != nil {
@@ -350,16 +350,16 @@ func prepareHTTPCall(call HTTPCall, approved []string) (HTTPCall, error) {
 		return HTTPCall{}, err
 	}
 	if len(call.Body) > httpBodyLimit || (!call.BodyPresent && len(call.Body) != 0) {
-		return HTTPCall{}, errors.New("HTTP request body is inconsistent or exceeds 3 MiB; reduce the body and retry")
+		return HTTPCall{}, errors.New("The request body is inconsistent or larger than 3 MiB, so nothing was sent. Send a smaller body.")
 	}
 	if len(call.Headers) > httpHeaderCountLimit || len(approved) > httpHeaderCountLimit {
-		return HTTPCall{}, errors.New("HTTP request exceeds the selected header count or value budget")
+		return HTTPCall{}, errors.New("The request has too many headers or a header that is too long, so nothing was sent. Send fewer or shorter headers.")
 	}
 	allowed := make(map[string]string, len(approved))
 	for _, name := range approved {
 		canonical, ok := validHTTPHeaderName(name)
 		if !ok || blockedHTTPHeader(canonical) {
-			return HTTPCall{}, fmt.Errorf("selected HTTP header %q is invalid or prohibited", name)
+			return HTTPCall{}, fmt.Errorf("The request header %q is not allowed, so nothing was sent. Remove it and send the request again.", name)
 		}
 		allowed[strings.ToLower(canonical)] = canonical
 	}
@@ -372,11 +372,11 @@ func prepareHTTPCall(call HTTPCall, approved []string) (HTTPCall, error) {
 		}
 		headerOccurrences += occurrences
 		if headerOccurrences > httpHeaderCountLimit {
-			return HTTPCall{}, errors.New("HTTP request exceeds the selected header count or value budget")
+			return HTTPCall{}, errors.New("The request has too many headers or a header that is too long, so nothing was sent. Send fewer or shorter headers.")
 		}
 		canonical, ok := validHTTPHeaderName(header.Name)
 		if !ok {
-			return HTTPCall{}, errors.New("HTTP request contains an invalid header name")
+			return HTTPCall{}, errors.New("The request has a header name that is not valid, so nothing was sent. Fix the header name and send the request again.")
 		}
 		key := strings.ToLower(canonical)
 		if blockedHTTPHeader(canonical) {
@@ -387,7 +387,7 @@ func prepareHTTPCall(call HTTPCall, approved []string) (HTTPCall, error) {
 		}
 		for _, value := range header.Values {
 			if !validHTTPHeaderValue(value) {
-				return HTTPCall{}, fmt.Errorf("HTTP request header %q has an invalid value", header.Name)
+				return HTTPCall{}, fmt.Errorf("The request header %q has a value that is not valid, so nothing was sent. Fix it and send the request again.", header.Name)
 			}
 			values[key] = append(values[key], value)
 		}
@@ -401,7 +401,7 @@ func prepareHTTPCall(call HTTPCall, approved []string) (HTTPCall, error) {
 		}
 	}
 	if len(keys) > httpHeaderCountLimit || headerValueBytes > httpRawAggregateLimit {
-		return HTTPCall{}, errors.New("HTTP request exceeds the selected header count or value budget")
+		return HTTPCall{}, errors.New("The request has too many headers or a header that is too long, so nothing was sent. Send fewer or shorter headers.")
 	}
 	sort.Strings(keys)
 	headers := make([]HTTPHeader, 0, len(keys))
@@ -416,14 +416,14 @@ func validateHTTPFields(method, path, query string) error {
 	if !validHTTPToken(method) || len(method) > httpHeaderNameLimit || !utf8.ValidString(path) || !utf8.ValidString(query) ||
 		!strings.HasPrefix(path, "/") || strings.ContainsAny(path, "?#\x00\r\n") || strings.ContainsAny(query, "#\x00\r\n") ||
 		strings.IndexFunc(path+query, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
-		return errors.New("HTTP method, raw path or query is invalid")
+		return errors.New("The request method, path or query is not valid, so nothing was sent. Fix it and send the request again.")
 	}
 	rawLen := len(path) + len(query)
 	if query != "" {
 		rawLen++
 	}
 	if rawLen > httpRawAggregateLimit {
-		return errors.New("HTTP raw path and query exceed 16 KiB")
+		return errors.New("The request path and query are longer than 16 KiB, so nothing was sent. Send a shorter request.")
 	}
 	return nil
 }

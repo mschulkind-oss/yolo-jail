@@ -35,7 +35,7 @@ func TestCheckPreservesRetiredRepoRootRemedy(t *testing.T) {
 				t.Fatalf("Check exit = %d, want 1", exit)
 			}
 			want := resolution.Error.Error()
-			if !strings.Contains(want, "unset YOLO_REPO_ROOT") {
+			if !strings.Contains(want, "Unset it") {
 				t.Fatalf("resolver remedy does not name the obsolete export: %q", want)
 			}
 			if format == "json" {

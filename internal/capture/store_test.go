@@ -224,7 +224,7 @@ func TestAdmitRefusesAStagedTreeOutsideTheStore(t *testing.T) {
 	if err == nil {
 		t.Fatal("admitting a tree from outside the store must fail")
 	}
-	if !strings.Contains(err.Error(), "os.Rename") {
+	if !strings.Contains(err.Error(), "not under") {
 		t.Errorf("the refusal must say why, got %q", err)
 	}
 	if _, statErr := os.Stat(filepath.Join(s.AutoDir(), "entries")); statErr == nil {

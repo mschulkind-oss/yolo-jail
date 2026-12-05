@@ -794,7 +794,7 @@ func TestForkBuildPlanInvariantsRefuseEachMissingPiece(t *testing.T) {
 		want string
 	}{
 		{"the unsealed capture profile", func(p *ForkBuildPlan) { p.Seatbelt = SeatbeltCaptureProfile(p.StagingRoot) },
-			"it is not sealed"},
+			"the build is not sealed"},
 		{"the seal before allow default", func(p *ForkBuildPlan) {
 			p.Seatbelt = strings.Replace(SeatbeltCaptureProfile(p.StagingRoot), "(allow default)\n",
 				sealedBuildLoopbackDeny+"\n"+sealedBuildNixSocketDeny+"\n"+sealedBuildNixPathDeny+"\n(allow default)\n", 1)

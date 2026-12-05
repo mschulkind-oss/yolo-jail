@@ -79,7 +79,7 @@ func mapRunningRef(buildDir, ref string) runningRoot {
 		}
 		return runningRoot{ref: ref, key: image.ImageStoreKey(sp), storePath: sp}
 	}
-	return runningRoot{ref: ref, why: "a tag that names no store path"}
+	return runningRoot{ref: ref, why: "a tag yolo does not recognize"}
 }
 
 // LiveImageRootKeys asks the runtime which images have running containers and
@@ -94,7 +94,8 @@ func mapRunningRef(buildDir, ref string) runningRoot {
 func LiveImageRootKeys(rt, buildDir string, run RunFunc) (keys map[string]bool, known bool, why string) {
 	refs, ok := RunningImageRefs(rt, run)
 	if !ok {
-		return nil, false, fmt.Sprintf("could not list running container images (%s)", rt)
+		return nil, false, fmt.Sprintf("yolo could not list the container images that are running (%s), so it keeps every saved image build this run. "+
+			"Make sure %s is running, then run yolo prune again.", rt, rt)
 	}
 	keys = map[string]bool{}
 	var unmappable []string
@@ -109,8 +110,9 @@ func LiveImageRootKeys(rt, buildDir string, run RunFunc) (keys map[string]bool, 
 	}
 	if len(unmappable) > 0 {
 		sort.Strings(unmappable)
-		return nil, false, "a running jail's image cannot be mapped to its GC root: " +
-			strings.Join(unmappable, ", ")
+		return nil, false, "yolo cannot tell which saved build a running jail's image (" +
+			strings.Join(unmappable, ", ") + ") uses, so it keeps every saved image build this run. " +
+			"Stop that jail and launch its workspace again on the host, then run yolo prune again."
 	}
 	return keys, true, ""
 }

@@ -47,7 +47,7 @@ func TestAWorkingSetItemReadsOnlyTheWorkingSetTable(t *testing.T) {
 		}
 	}
 	_, msg := serveGH(b, "pr", "review", "7", "--approve")
-	for _, want := range []string{"approving PR o/r#7 asks here: working_set.approve_prs is not granted",
+	for _, want := range []string{"approving PR o/r#7 needs the human's approval here: working_set.approve_prs is not granted",
 		"yolo allow github on_request working_set.approve_prs", "yolo request github working_set.approve_prs"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("the stop lacks %q: %s", want, msg)
@@ -67,7 +67,7 @@ func TestAnItemOutsideTheWorkingSetReadsOnlyTheAllTable(t *testing.T) {
 	if code != ExitTempFail || gh.writes() != 0 {
 		t.Fatalf("working_set ran an item outside the set: code %d, writes %d: %s", code, gh.writes(), msg)
 	}
-	for _, want := range []string{"approving PR o/r#40 asks here: not in this workspace's working set, and all.approve_prs is not granted",
+	for _, want := range []string{"approving PR o/r#40 needs the human's approval here: this workspace did not create it, and all.approve_prs is not granted",
 		"yolo request github working-set 40"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("the stop lacks %q: %s", want, msg)
@@ -169,7 +169,7 @@ func TestAnAskCellAsksAndNamesItsLine(t *testing.T) {
 	if code != ExitTempFail || gh.writes() != 0 || len(pending(t, b)) != 1 {
 		t.Fatalf("an ask cell: code %d, writes %d, pending %d: %s", code, gh.writes(), len(pending(t, b)), msg)
 	}
-	for _, want := range []string{`commenting on PR o/r#7 asks here:`, `sets requests.github.working_set.comment_prs = "ask"`,
+	for _, want := range []string{`commenting on PR o/r#7 needs the human's approval here:`, `sets requests.github.working_set.comment_prs = "ask"`,
 		"yolo config unset requests.github.working_set.comment_prs --project"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("the stop lacks %q: %s", want, msg)

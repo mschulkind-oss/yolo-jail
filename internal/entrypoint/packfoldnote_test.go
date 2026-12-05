@@ -97,7 +97,7 @@ func TestJailRenderSaysWhyTheGatedOverlayIsDead(t *testing.T) {
 		t.Fatalf("render failed: %v", fails)
 	}
 	got := errw.String()
-	for _, want := range []string{"no effect", "check the identity", "pack acme"} {
+	for _, want := range []string{"no effect", "yolo pack footprint", "pack acme"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the orphan report should name %q, boot said:\n%s", want, got)
 		}
@@ -121,7 +121,7 @@ func TestHostRenderLeavesAPatchNamingNoSurfaceToTheCollector(t *testing.T) {
 		set := packoverlay.Collect([]*packload.Pack{p}, false, nil)
 		orphaned := len(set.Orphans) == 1 && set.Orphans[0].KindName() == "autonomy" &&
 			set.Orphans[0].Target == "claude/setings" &&
-			strings.Contains(set.Orphans[0].Reason(), "check the identity")
+			strings.Contains(set.Orphans[0].Reason(), "yolo pack footprint")
 		if orphaned != c.typo {
 			t.Errorf("%s: want the collector's autonomy orphan=%v, got %+v", c.label, c.typo, set.Orphans)
 		}

@@ -44,12 +44,12 @@ func ServeListener(service, listen string, prepare Prepare) int {
 
 func serveListener(service, listen string, prepare Prepare, getenv func(string) string) int {
 	fail := func(why string) int {
-		fmt.Fprintf(os.Stderr, "%s %s: the doorway cannot start: %s\n", logstamp.Now(), service, why)
+		fmt.Fprintf(os.Stderr, "%s %s: the service cannot start: %s\n", logstamp.Now(), service, why)
 		reportReadiness(getenv, "failed "+service+" "+oneLine(why))
 		return 1
 	}
 	if listen == "" {
-		return fail("no --listen address: the launch hands a doorway the port it picked")
+		return fail("no --listen address given; yolo starts this service itself and passes one")
 	}
 	in, err := ReadInput(getenv)
 	if err != nil {

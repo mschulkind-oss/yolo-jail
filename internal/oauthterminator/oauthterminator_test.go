@@ -44,7 +44,7 @@ func TestAskHostBrokerMissingEndpointIsRelayLayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.HasPrefix(err.Error(), "relay unreachable") {
+	if !strings.Contains(err.Error(), "sign-in relay for this jail is not running") {
 		t.Errorf("err = %q, want relay-layer prefix", err.Error())
 	}
 }
@@ -92,14 +92,14 @@ func TestAskHostBrokerDeadListenerIsRelayLayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.HasPrefix(err.Error(), "relay unreachable") {
+	if !strings.Contains(err.Error(), "sign-in relay for this jail is not running") {
 		t.Errorf("err = %q, want the relay-down layer: the endpoint parses and the "+
 			"listener is gone", err.Error())
 	}
-	if strings.Contains(err.Error(), "unreachable through the relay") {
+	if strings.Contains(err.Error(), "service behind it did not") {
 		t.Errorf("a dead relay was misattributed to the BROKER layer: %q", err.Error())
 	}
-	if strings.HasPrefix(err.Error(), "relay auth rejected") {
+	if strings.Contains(err.Error(), "refused this jail's token") {
 		t.Errorf("a dead relay was misattributed to the AUTH layer: %q", err.Error())
 	}
 }
@@ -138,14 +138,14 @@ func TestAskHostBrokerAuthRejectedIsItsOwnLayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.HasPrefix(err.Error(), "relay auth rejected") {
+	if !strings.Contains(err.Error(), "refused this jail's token") {
 		t.Errorf("err = %q, want the auth layer", err.Error())
 	}
 	// The two frozen layers must not claim it.
-	if strings.Contains(err.Error(), "unreachable through the relay") {
+	if strings.Contains(err.Error(), "service behind it did not") {
 		t.Errorf("auth failure misattributed to the BROKER layer: %q", err.Error())
 	}
-	if strings.HasPrefix(err.Error(), "relay unreachable") {
+	if strings.Contains(err.Error(), "sign-in relay for this jail is not running") {
 		t.Errorf("auth failure misattributed to the relay-down layer: %q", err.Error())
 	}
 }
@@ -165,8 +165,8 @@ func TestAskHostBrokerMalformedEndpointIsNotMisattributed(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if strings.HasPrefix(err.Error(), "relay unreachable") ||
-		strings.Contains(err.Error(), "unreachable through the relay") {
+	if strings.Contains(err.Error(), "sign-in relay for this jail is not running") ||
+		strings.Contains(err.Error(), "service behind it did not") {
 		t.Errorf("a malformed endpoint file was attributed to a layer: %q", err.Error())
 	}
 	if !strings.Contains(err.Error(), "malformed endpoint file") {
@@ -191,12 +191,12 @@ func TestAskHostBrokerBrokerLayerEOF(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.Contains(err.Error(), "unreachable through the relay") ||
-		!strings.Contains(err.Error(), "without an exit frame") {
+	if !strings.Contains(err.Error(), "service behind it did not") ||
+		!strings.Contains(err.Error(), "closed early") {
 		t.Errorf("err = %q, want broker-layer EOF message", err.Error())
 	}
 	// Crucially, it must NOT be the relay-layer wording.
-	if strings.HasPrefix(err.Error(), "relay unreachable") {
+	if strings.Contains(err.Error(), "sign-in relay for this jail is not running") {
 		t.Errorf("broker-down misattributed to relay layer: %q", err.Error())
 	}
 }

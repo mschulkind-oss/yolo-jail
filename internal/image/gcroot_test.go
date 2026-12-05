@@ -35,7 +35,7 @@ func TestEachRegistrationRootsItsOwnLinkThroughTheRooter(t *testing.T) {
 	if len(calls) != 2 || calls[0].link != ImageRootLink(sp) || calls[1].link != PrefixRootLink(sp) {
 		t.Fatalf("the Rooter was asked for %+v", calls)
 	}
-	if !strings.Contains(calls[0].failMsg, "running image") || !strings.Contains(calls[1].failMsg, "own binaries") {
+	if !strings.Contains(calls[0].failMsg, "jail image") || !strings.Contains(calls[1].failMsg, "yolo programs") {
 		t.Errorf("failure messages do not name what is left unprotected: %+v", calls)
 	}
 	for _, d := range []string{ImageRootsDir(), PrefixRootsDir()} {

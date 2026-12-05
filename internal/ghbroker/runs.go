@@ -223,11 +223,11 @@ func (b *Broker) runsCovered(ctx context.Context, fs *factSession, t writeTarget
 			return nil, "", "", false, err
 		case isFactWithheldErr(err):
 			stderr([]byte("github-broker: fact read for " + t.Repo + "'s default branch is withheld (" + err.Error() +
-				"), so this workspace's runs grant does not cover this run, which asks\n"))
+				"). This workspace's lasting permission to start workflow runs does not apply, so this run needs the human's approval.\n"))
 			return nil, "", "", false, err
 		case err != nil:
 			stderr([]byte("github-broker: could not read " + t.Repo + "'s default branch (" + err.Error() +
-				"), so this workspace's runs grant does not cover this run, which asks\n"))
+				"). This workspace's lasting permission to start workflow runs does not apply, so this run needs the human's approval.\n"))
 			return nil, "", "", false, nil
 		case !onDefault:
 			branch, isBranch := dispatchRefBranch(w.Ref)
@@ -235,19 +235,19 @@ func (b *Broker) runsCovered(ctx context.Context, fs *factSession, t writeTarget
 				pinned, pinOK := pinnedDispatchArgv(argv, t, branch)
 				if !pinOK {
 					stderr([]byte("github-broker: could not pin this run of " + w.Workflow + " to refs/heads/" + branch +
-						", so this workspace's dispatch_refs grant does not cover it, which asks\n"))
+						". This workspace's lasting permission to start runs on that branch does not apply, so this run needs the human's approval.\n"))
 					return nil, "", "", false, nil
 				}
 				return pinned, w.Workflow, branch, true, nil
 			}
-			stderr([]byte("github-broker: this workspace's runs grant covers a run of " + w.Workflow +
-				" on " + t.Repo + "'s default branch (" + def + ") only; this run on " + w.Ref + " asks\n"))
+			stderr([]byte("github-broker: this workspace's lasting permission to start workflow runs covers a run of " + w.Workflow +
+				" on " + t.Repo + "'s default branch (" + def + ") only. This run is on " + w.Ref + ", so it needs the human's approval.\n"))
 			return nil, "", "", false, nil
 		}
 		pinned, pinOK := pinnedDispatchArgv(argv, t, def)
 		if !pinOK {
 			stderr([]byte("github-broker: could not pin this run of " + w.Workflow + " to refs/heads/" + def +
-				", so this workspace's runs grant does not cover it, which asks\n"))
+				". This workspace's lasting permission to start workflow runs does not apply, so this run needs the human's approval.\n"))
 			return nil, "", "", false, nil
 		}
 		return pinned, w.Workflow, "", true, nil
@@ -262,12 +262,12 @@ func (b *Broker) runsCovered(ctx context.Context, fs *factSession, t writeTarget
 	}
 	if isFactWithheldErr(err) {
 		stderr([]byte("github-broker: fact read for " + named + " on " + t.Repo + " is withheld (" + err.Error() +
-			"), so this workspace's runs grant does not cover re-running it, which asks\n"))
+			"). This workspace's lasting permission to start workflow runs does not apply, so re-running it needs the human's approval.\n"))
 		return nil, "", "", false, err
 	}
 	if err != nil {
 		stderr([]byte("github-broker: could not read " + named + " on " + t.Repo + " (" + err.Error() +
-			"), so this workspace's runs grant does not cover re-running it, which asks\n"))
+			"). This workspace's lasting permission to start workflow runs does not apply, so re-running it needs the human's approval.\n"))
 		return nil, "", "", false, nil
 	}
 	if a.JobID != "" {
@@ -275,7 +275,7 @@ func (b *Broker) runsCovered(ctx context.Context, fs *factSession, t writeTarget
 	}
 	if !strings.EqualFold(run.HeadRepo, t.Repo) {
 		stderr([]byte("github-broker: " + named + "'s head is in " + strconv.Quote(run.HeadRepo) + ", not " + t.Repo +
-			" itself; a runs grant never covers re-running a fork's run, so this re-run asks\n"))
+			" itself. A lasting permission to start workflow runs never covers re-running a fork's run, so this re-run needs the human's approval.\n"))
 		return nil, "", "", false, nil
 	}
 	def, err := b.defaultBranch(ctx, fs, t.Repo)
@@ -284,23 +284,23 @@ func (b *Broker) runsCovered(ctx context.Context, fs *factSession, t writeTarget
 	}
 	if isFactWithheldErr(err) {
 		stderr([]byte("github-broker: fact read for " + t.Repo + "'s default branch is withheld (" + err.Error() +
-			"), so this workspace's runs grant does not cover re-running " + named + ", which asks\n"))
+			"). This workspace's lasting permission to start workflow runs does not apply, so re-running " + named + " needs the human's approval.\n"))
 		return nil, "", "", false, err
 	}
 	if err != nil {
 		stderr([]byte("github-broker: could not read " + t.Repo + "'s default branch (" + err.Error() +
-			"), so this workspace's runs grant does not cover re-running " + named + ", which asks\n"))
+			"). This workspace's lasting permission to start workflow runs does not apply, so re-running " + named + " needs the human's approval.\n"))
 		return nil, "", "", false, nil
 	}
 	if run.HeadBranch != def {
 		stderr([]byte("github-broker: " + named + " ran on " + strconv.Quote(run.HeadBranch) + ", not " + t.Repo +
-			"'s default branch (" + def + "); a runs grant re-runs a run of the default branch only, so this re-run asks\n"))
+			"'s default branch (" + def + "). A lasting permission to start workflow runs covers re-running a run of the default branch only, so this re-run needs the human's approval.\n"))
 		return nil, "", "", false, nil
 	}
 	if _, held := b.userGrantCovers(t, argv, run.Workflow); !held {
-		stderr([]byte("github-broker: " + named + " is a run of " + run.Workflow + ", which no runs grant of this workspace names, " +
-			"so re-running it asks (`yolo request github runs " + run.Workflow + "`" + otherRepoRequest("runs", run.Workflow) +
-			", then `yolo config apply` on the host, grants it)\n"))
+		stderr([]byte("github-broker: " + named + " is a run of " + run.Workflow + ", which this workspace has no lasting permission to re-run. " +
+			"Re-running it needs the human's approval. To allow it without asking, run `yolo request github runs " + run.Workflow + "`" + otherRepoRequest("runs", run.Workflow) +
+			", then have the human run `yolo config apply` on the host.\n"))
 		return nil, "", "", false, nil
 	}
 	return argv, run.Workflow, "", true, nil

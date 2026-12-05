@@ -97,7 +97,7 @@ func resolveWith(executable, installedPath string, getenv func(string) string, i
 		getenv = os.Getenv
 	}
 	if inherited := getenv("YOLO_REPO_ROOT"); inherited != "" {
-		return failed(fmt.Errorf("YOLO_REPO_ROOT=%s no longer selects a launch source. Build a matched development bundle with `just build-dev-bundle` and invoke its printed launcher path, or unset YOLO_REPO_ROOT and use the installed bundle (`just install`)", inherited))
+		return failed(fmt.Errorf("YOLO_REPO_ROOT=%s no longer selects where yolo finds its jail files. Unset it. To run a checkout, build a matched development bundle with `just build-dev-bundle` and invoke its printed launcher path, or install yolo with `just install`", inherited))
 	}
 
 	if executable == "" {
@@ -117,24 +117,24 @@ func resolveWith(executable, installedPath string, getenv func(string) string, i
 		root := canonicalRoot(candidate.path)
 		stamp, err := validateBundle(root)
 		if err != nil {
-			return failed(fmt.Errorf("adjacent yolo-jail bundle at %s is incomplete or mismatched: %v. Rebuild it with `just build-dev-bundle` and invoke the printed launcher path, or reinstall with `just install`", root, err))
+			return failed(fmt.Errorf("The jail files next to this yolo, at %s, are incomplete or do not match it (%v). Rebuild them with `just build-dev-bundle` and invoke the printed launcher path, or reinstall with `just install`", root, err))
 		}
 		if err := validateLauncherIdentity(identity, buildKind, stamp, true); err != nil {
-			return failed(fmt.Errorf("adjacent yolo-jail bundle at %s does not match this launcher: %v. Rebuild it with `just build-dev-bundle` and invoke the printed launcher path, or reinstall with `just install`", root, err))
+			return failed(fmt.Errorf("The jail files next to this yolo, at %s, were built for a different yolo (%v). Rebuild them with `just build-dev-bundle` and invoke the printed launcher path, or reinstall with `just install`", root, err))
 		}
 		return Resolution{Root: root, Source: FromBesideBinary, SnapshotIdentity: stamp.SnapshotIdentity, BuildKind: stamp.BuildKind}
 	}
 
 	if buildKind != "installed" || identity == "" {
-		return failed(errors.New("no complete adjacent yolo-jail bundle was found, and this launcher is not marked installed with a snapshot identity. Build a matched development bundle with `just build-dev-bundle` and invoke its printed launcher path, or install yolo with `just install`"))
+		return failed(errors.New("This yolo cannot find the jail files that belong with it. Reinstall yolo. From a yolo-jail checkout, run `just install`, or run `just build-dev-bundle` and use the launcher it prints"))
 	}
 	root := canonicalRoot(installedPath)
 	stamp, err := validateBundle(root)
 	if err != nil {
-		return failed(fmt.Errorf("installed yolo-jail bundle at %s is incomplete: %v. Run `just install` to publish a matching bundle", root, err))
+		return failed(fmt.Errorf("The installed jail files at %s are incomplete (%v). Reinstall yolo. From a yolo-jail checkout, run `just install`", root, err))
 	}
 	if err := validateLauncherIdentity(identity, buildKind, stamp, false); err != nil {
-		return failed(fmt.Errorf("installed yolo-jail bundle at %s does not match this launcher: %v. Run `just install` to publish a matching bundle", root, err))
+		return failed(fmt.Errorf("The installed jail files at %s were built for a different yolo (%v). Reinstall yolo. From a yolo-jail checkout, run `just install`", root, err))
 	}
 	return Resolution{Root: root, Source: FromInstalledBundle, SnapshotIdentity: stamp.SnapshotIdentity, BuildKind: stamp.BuildKind}
 }

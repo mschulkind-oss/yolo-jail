@@ -173,7 +173,7 @@ func TestApproveStableExitCodes(t *testing.T) {
 		rc := approveMain(context.Background(), args, false, s, &out, &errs)
 		return rc, errs.String()
 	}
-	if rc, msg := run(r.ID, "--for", "2h"); rc != approveExitPolicy || !strings.Contains(msg, "Next: Allow it once or choose a shorter --for") {
+	if rc, msg := run(r.ID, "--for", "2h"); rc != approveExitPolicy || !strings.Contains(msg, "shorter --for") {
 		t.Fatalf("policy %d %q", rc, msg)
 	}
 	if rc, msg := run("r-00000000000000000000000000000000"); rc != approveExitUnknownID || !strings.Contains(msg, "Next: run `yolo approve` to list") {

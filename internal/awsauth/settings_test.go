@@ -61,7 +61,7 @@ func TestAbsentProfileRefusesAndNamesTheKeyAndTheScope(t *testing.T) {
 	}
 	// The user-scope half is the security half (OQ-SSO4): a workspace file is one
 	// the jail's own agent can rewrite.
-	if !strings.Contains(err.Error(), "user-scope on purpose") {
+	if !strings.Contains(err.Error(), "user-scope") {
 		t.Errorf("refusal does not say the key is user-scope: %v", err)
 	}
 }
@@ -122,7 +122,7 @@ func TestPolicyWithoutARoleIsRefusedRatherThanIgnored(t *testing.T) {
 	for _, want := range []string{
 		settingsScope(SettingSessionPolicy),
 		settingsScope(SettingRoleARN),
-		"an argument to AssumeRole",
+		"only applies to a role",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal does not contain %q — it is the generic no-narrowing message, "+

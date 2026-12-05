@@ -178,7 +178,7 @@ func TestPushDeniedNothingForwarded(t *testing.T) {
 		t.Fatal(aerr)
 	}
 	if err == nil || !strings.Contains(out, "! [remote rejected]") || !strings.Contains(out, ", denied on the host)") ||
-		!strings.Contains(strings.Join(strings.Fields(out), " "), "ask the user before pushing it again") {
+		!strings.Contains(strings.Join(strings.Fields(out), " "), "Ask the user before pushing it again") {
 		t.Fatalf("a denied push: %v\n%s", err, out)
 	}
 	if f.upstreamRef("refs/heads/main") != before {
@@ -224,7 +224,7 @@ func TestTagPushAsksForApproval(t *testing.T) {
 	f := newFixture(t, "")
 	mustGit(t, f.ws, "tag", "v1")
 	out, err := f.git("push", "origin", "refs/tags/v1")
-	if !strings.Contains(out, "no tag grant covers it, so this push asks for approval") {
+	if !strings.Contains(out, "no permission in the project names this tag, so this push needs the human's approval") {
 		t.Fatalf("the tag's line does not say it asks:\n%s", out)
 	}
 	allow(t, refusedRequest(t, out, err))

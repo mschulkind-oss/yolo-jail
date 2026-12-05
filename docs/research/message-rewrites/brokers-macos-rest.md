@@ -9,6 +9,21 @@ Most of this partition is already in good shape. The broker refusals and approva
 - Old config file names and design-document IDs left in macOS and auth messages.
 - `prune` and `image` report lines that name nix internals.
 
+## Status
+
+Applied in the plain-language style: P1–P9 and every section below, except the entries listed here as inapplicable. "Wrong today" items were already fixed before this sweep.
+
+Inapplicable or left as is:
+
+- `callbrokerinput`, `brokerscope/grant.go`, `http_schema.go` and the JSON-shape checks in `callbroker/http.go`: integrity checks that only reach a user wrapped in another failure.
+- `hostrun` and `setup`: no ids or old file names in printed text.
+- `hostprocesses/grants.go` and `journald/grant.go`: fine as written.
+- `execmonitor`, `installerbody`, `changetiming`: no change needed.
+- `prune/miseversionsreport.go`: the doc marks it optional.
+- `hostprocesses/hostprocesses.go` `checkFields`: still names the legacy key, because the TOML replacement is not confirmed.
+- Some `macosuser/ctxlinks.go` briefs: other packages' tests pin them.
+- Code comments that carry design ids are not user-facing messages.
+
 ## Patterns
 
 ### P1. "Working set" reaches the user and agent undefined

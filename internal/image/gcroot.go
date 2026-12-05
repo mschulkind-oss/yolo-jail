@@ -62,7 +62,8 @@ func RegisterImageRoot(storePath string, root Rooter, out io.Writer) (string, er
 	rootsDir := ImageRootsDir()
 	link := filepath.Join(rootsDir, ImageStoreKey(storePath))
 	return registerGCRoot(rootsDir, link, storePath, root, out,
-		"could not register GC root for the running image (a nix-collect-garbage could reclaim it)")
+		"could not protect the jail image from Nix garbage collection, so running nix-collect-garbage "+
+			"could delete it and the next launch would rebuild it.")
 }
 
 // A Rooter makes link an indirect nix GC root for storePath, creating or
@@ -89,7 +90,7 @@ func AddRoot(link, storePath string, out io.Writer, failMsg string) error {
 	var outbuf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &outbuf, &outbuf
 	if err := nixchildren.Run(cmd); err != nil {
-		fmt.Fprintln(out, "Warning: "+failMsg+": "+err.Error())
+		fmt.Fprintln(out, "Warning: "+failMsg+" The reason: "+err.Error())
 		if outbuf.Len() > 0 {
 			fmt.Fprintln(out, "  "+outbuf.String())
 		}
@@ -117,7 +118,7 @@ func registerGCRoot(rootsDir, link, storePath string, root Rooter, out io.Writer
 		return "", errNoRooter
 	}
 	if err := os.MkdirAll(rootsDir, 0o755); err != nil {
-		fmt.Fprintln(out, "Warning: could not create GC-root dir: "+err.Error())
+		fmt.Fprintln(out, "Warning: could not create the folder yolo uses to protect the jail from Nix garbage collection: "+err.Error())
 		return "", err
 	}
 	if err := root(link, storePath, out, failMsg); err != nil {

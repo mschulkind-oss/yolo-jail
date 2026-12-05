@@ -178,14 +178,14 @@ func verifyProposedPush(cmds []gitproto.Command, opts []string, advertisement io
 			return "", fmt.Errorf("remote ref %s changed since preflight; rerun yolo access with a fresh git push proposal", c.Ref)
 		}
 		if c.New == current {
-			return "", fmt.Errorf("remote ref %s is already up to date; rerun git push preflight", c.Ref)
+			return "", fmt.Errorf("the remote ref %s is already up to date, so there is nothing to push", c.Ref)
 		}
 	}
 	return widthName(width), nil
 }
 func validateProposedPush(cmds []gitproto.Command, opts []string) error {
 	if len(cmds) == 0 {
-		return errors.New("no selected ref commands; run git push with explicit refs to ask the broker")
+		return errors.New("yolo found no ref to predict in this push. Run the push itself to get the broker's answer")
 	}
 	if err := checkPushArgv(pushArgv(cmds, opts)); err != nil {
 		return fmt.Errorf("invalid candidate: %w; run git push with explicit refs", err)
@@ -193,7 +193,7 @@ func validateProposedPush(cmds []gitproto.Command, opts []string) error {
 	seenCandidate := map[string]bool{}
 	for _, c := range cmds {
 		if len(c.Old) != len(c.New) {
-			return errors.New("candidate object ID widths differ; rerun git push preflight")
+			return errors.New("the object IDs in this push have different lengths, so yolo cannot predict it. Run the push itself to get the broker's answer")
 		}
 		if seenCandidate[c.Ref] {
 			return errors.New("duplicate proposed ref; use one explicit refspec per destination")
@@ -203,7 +203,7 @@ func validateProposedPush(cmds []gitproto.Command, opts []string) error {
 			return errors.New("malformed proposed ref; use a valid Git refspec")
 		}
 		if c.Create() && c.Delete() {
-			return errors.New("proposed ref has no object to create or delete; rerun git push preflight")
+			return errors.New("this push names no object to create or delete, so yolo cannot predict it. Run the push itself to get the broker's answer")
 		}
 	}
 	return nil
@@ -335,7 +335,7 @@ func (b *Broker) freshPushAdvertisement(ctx context.Context, remote string, say 
 func lapsedPushNext(id string) []gitPushNext {
 	return []gitPushNext{
 		{Who: "human", Where: "host", Detail: "Confirm request " + termsafe.Visible(id) + " is still wanted before retrying."},
-		{Who: "agent", Where: "jail", Detail: "Run the same push once to record the expired Allow once refusal; it may contact the remote, but sends no ref updates upstream."},
+		{Who: "agent", Where: "jail", Detail: "Run the same push once so the broker records that the human's approval expired. It may contact the remote, but sends no ref updates upstream."},
 		{Who: "agent", Where: "jail", Detail: "Then run the same push again to file a new approval request."},
 	}
 }
@@ -508,7 +508,7 @@ func (b *Broker) evaluatePush(ctx context.Context, jail, op string, p gitproto.P
 	}
 	if err != nil || inspected.EligibilityErr != nil {
 		answer["eligibility_status"] = "unavailable"
-		answer["rule"] = "host grant store cannot be inspected; run yolo approve on the host to diagnose it"
+		answer["rule"] = "the broker cannot read its approval records; ask the human to run `yolo approve` on the host to see what is wrong"
 		return finish()
 	}
 	answer["eligibility_status"] = "not-covered"
@@ -604,7 +604,7 @@ func (b *Broker) evaluatePush(ctx context.Context, jail, op string, p gitproto.P
 	}
 	if !duplicatePending && pending >= 3 {
 		answer["verdict"] = "refused"
-		answer["rule"] = "this jail has three pending requests; ask the human to run yolo approve on the host, then retry"
+		answer["rule"] = "this jail already has three requests waiting for the human; ask them to answer those with `yolo approve` on the host, then run this again"
 		answer["next"] = []gitPushNext{{Who: "human", Where: "host", Detail: "Review pending requests with yolo approve, then retry."}}
 		return finish()
 	}

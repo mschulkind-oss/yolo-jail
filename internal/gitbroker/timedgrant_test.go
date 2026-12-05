@@ -151,8 +151,8 @@ func TestATagAndANewBranchTakeATimedAnswer(t *testing.T) {
 	// removed one.
 	for _, id := range []string{tag, created} {
 		_, err := ApprovalStore().DecideWorking(id, brokerstore.Decision{For: time.Hour, Deny: true})
-		if err == nil || !strings.Contains(err.Error(), "`yolo approve "+id+" --for <duration>`") ||
-			!strings.Contains(err.Error(), "`yolo approve "+id+" --deny`") || strings.Contains(err.Error(), "Add") {
+		if err == nil || !strings.Contains(err.Error(), "yolo approve "+id+" --for <duration>") ||
+			!strings.Contains(err.Error(), "yolo approve "+id+" --deny") || strings.Contains(err.Error(), "Add") {
 			t.Fatalf("--for with --deny on %s: %v", id, err)
 		}
 	}

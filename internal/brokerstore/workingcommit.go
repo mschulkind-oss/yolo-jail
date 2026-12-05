@@ -65,7 +65,7 @@ func overlayCommittedWorking(r *records) error {
 		for _, e := range q.workingEntries {
 			if seen[e.ID] || !validID(e.ID, "w-") || !SameWorkspace(e.Workspace, q.Workspace) || e.Repo == "" || e.Resource == "" || e.By == "" || e.Revision < 1 || checkWorkingKind(e) != nil ||
 				(q.Answer == AnswerAdd && (e.Timed() || !q.Until.IsZero())) || (q.Answer == AnswerFor && (e.Expires.IsZero() || !e.Expires.Equal(q.Until))) {
-				return fmt.Errorf("invalid committed working entry in request %s; repair the host broker store record before retrying", q.ID)
+				return fmt.Errorf("The saved record for request %s is damaged, so yolo cannot use it. Run yolo approve on the host to check the request.", q.ID)
 			}
 			seen[e.ID] = true
 			if i, ok := byID[e.ID]; ok {
@@ -83,7 +83,7 @@ func overlayCommittedWorking(r *records) error {
 
 func validWorkingDecisionEntry(q Request, e WorkingEntry, add bool) error {
 	if e.Workspace == "" || !SameWorkspace(e.Workspace, q.Workspace) || e.Repo == "" || e.Resource == "" || e.By == "" {
-		return errors.New("a per-resource answer needs the request's host workspace, a repository, a resource and what added it")
+		return errors.New("yolo could not tell which workspace, repository and resource this answer is for, so nothing changed. This is a yolo bug. Report it at the issues page with yolo --version.")
 	}
 	if e.Kind == "" {
 		e.Kind = WorkingBranch
@@ -91,7 +91,7 @@ func validWorkingDecisionEntry(q Request, e WorkingEntry, add bool) error {
 	// A lasting entry holds a branch, a PR or an issue; every other kind is timed. No answer
 	// records one now that `--add` is removed (GB-D28), so this guards the store's own seam.
 	if add && e.Kind != WorkingBranch && e.Kind != WorkingPR && e.Kind != WorkingIssue {
-		return fmt.Errorf("a %s entry never joins the working set for good: its entry needs an expiry", e.Kind)
+		return fmt.Errorf("yolo cannot record a %s as an approved write with no end time. This is a yolo bug. Report it at the issues page with yolo --version.", e.Kind)
 	}
 	return checkWorkingKind(e)
 }
@@ -221,13 +221,12 @@ func (s *Store) undoWorkingAnswer(answered, pending Request, written []priorReco
 	}
 	if undoErr != nil {
 		return fmt.Errorf("request %s: an entry record could not be written (%w), and undoing the answer failed (%v); "+
-			"the answer may be stored for only some of its resources. Next: run `yolo approve` on the host to inspect "+
-			"the request and its working-set entries, and revoke any entry it lists with `yolo approve --revoke w-<id>`",
+			"the answer may be stored for only some of its resources. Run yolo approve on the host to see the request and the writes it approved, then revoke any of them with yolo approve --revoke w-<id>.",
 			answered.ID, cause, undoErr)
 	}
 	_ = s.audit(context.Background(), "decision-withdrawn", pending, Grant{})
 	return fmt.Errorf("request %s was not answered: an entry record could not be written (%w); no resource was stored "+
-		"and the request is still pending. Next: fix the host broker store (see the error), then answer it again", answered.ID, cause)
+		"and the request is still pending. Fix the problem the error names, then answer the request again.", answered.ID, cause)
 }
 
 func pruneWorkingFile(dir, id string) error {

@@ -39,16 +39,16 @@ func originOnlyRequest(repo, capability, value string) string {
 	if value != "" {
 		unqualified += " " + value
 	}
-	return " The project request in the menu below (`" + unqualified + "`) covers this workspace's origin alone, " +
-		"so use it only when " + repo + " is that origin" + otherRepoRequest(capability, value) + "."
+	return " The project request in the menu below (`" + unqualified + "`) covers this workspace's origin alone. " +
+		"Use it only when " + repo + " is that origin" + otherRepoRequest(capability, value) + "."
 }
 
 // pendingMessage is the refusal of the write argv to t while request id waits for the host,
 // note being the notifier's failure clause, if any.
 func pendingMessage(t writeTarget, argv []string, id, note string) string {
-	lead := id + " remains pending; nothing ran. Its Allow once outlasts a broker or jail restart."
+	lead := "Request " + id + " is waiting for the human; nothing ran. If they allow it once, that approval still works after the jail or broker restarts."
 	if t.Kind == targetMerge {
-		lead += " A merge asks unless merge_prs is granted for it (working_set.merge_prs for a working-set PR, all.merge_prs for any other)."
+		lead += " A merge needs the human's approval unless merge_prs is allowed for it (working_set.merge_prs for a PR this workspace created, all.merge_prs for any other)."
 	}
 	switch t.Kind {
 	case targetCreatePR:
@@ -59,15 +59,14 @@ func pendingMessage(t writeTarget, argv []string, id, note string) string {
 	if a, ok := runsOf(argv, t); ok {
 		switch a.Op {
 		case runsDispatch:
-			lead += " A runs grant covers a run on the default branch only; a run on any other ref still asks." +
+			lead += " A lasting permission to start workflow runs covers the default branch only. A run on any other branch or tag still needs the human's approval." +
 				originOnlyRequest(t.Repo, "runs", a.Dispatch.Workflow)
 		case runsRerun:
-			lead += " A runs grant naming the run's workflow file (`yolo request " + Source + " runs <workflow file>`" + otherRepoRequest("runs", "<workflow file>") + ", then " +
-				"`yolo config apply` on the host) covers re-running a run of the default branch of " + t.Repo + " itself; " +
-				"a run of any other branch, or of a fork, still asks."
+			lead += " To allow re-running runs of " + t.Repo + "'s default branch without asking, run `yolo request " + Source + " runs <workflow file>`" + otherRepoRequest("runs", "<workflow file>") + ", then " +
+				"have the human run `yolo config apply` on the host. A run of any other branch, or of a fork, still needs the human's approval."
 		case runsCancel:
-			lead += " Any runs grant on " + t.Repo + " (`yolo request " + Source + " runs <workflow file>`" + otherRepoRequest("runs", "<workflow file>") + ", then " +
-				"`yolo config apply` on the host) covers cancelling its runs."
+			lead += " To allow cancelling runs of " + t.Repo + " without asking, run `yolo request " + Source + " runs <workflow file>`" + otherRepoRequest("runs", "<workflow file>") + ", then " +
+				"have the human run `yolo config apply` on the host."
 		}
 	}
 	return lead + approveRunHint(argv, t) + note + "\n\n" + strings.TrimRight(pendingMenu(t, argv, id).Render(), "\n")
@@ -77,9 +76,9 @@ func pendingMessage(t writeTarget, argv []string, id, note string) string {
 // store refuses it once, and the next run files a new request, so the human is asked again
 // deliberately rather than by a retry nobody relayed.
 func lapsedMessage(id string) string {
-	return "the host allowed " + id + ", but its 15-minute window closed before this command ran, so it covers " +
-		"nothing now and no new request was filed; nothing ran. Tell the human, and only if they still want it, run " +
-		"the same command again: that files a new request for them to answer"
+	return "The human allowed " + id + ", but that approval lasts 15 minutes and expired before this command ran. " +
+		"Nothing ran, and no new request was filed. Tell the human. If they still want it, run the same command " +
+		"again to file a new request."
 }
 
 // PendingMessageSamples is the pending message of every write target that has its own menu,

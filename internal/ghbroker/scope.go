@@ -155,8 +155,8 @@ func namedRequest(capability, value string) string {
 // otherRepoRequest is the clause a lasting-grant hint adds after the unqualified command: the
 // form to use when the repository is not the workspace's origin.
 func otherRepoRequest(capability, value string) string {
-	return "; for a repository other than this workspace's origin, `" + namedRequest(capability, value) +
-		"` on its `[repos.<alias>]` table instead"
+	return " (for a repository other than this workspace's origin, use `" + namedRequest(capability, value) +
+		"` on its `[repos.<alias>]` table instead)"
 }
 
 // describe renders the scope for a message. A wildcard entry is shown for what it admits,
@@ -196,14 +196,14 @@ func (s Scope) widenAdvice(repo string, workflow bool) string {
 	if s.live {
 		approves = "on the host"
 		ask = "ask the user to run `yolo config apply` on the host, in this workspace, and approve the " +
-			"repository scope there; this jail's running broker takes it at its next call"
+			"repository scope there. The jail can use it right after that"
 	}
 	runs := ""
 	if workflow {
-		runs = " The table alone is no runs grant: to have " + repo + "'s workflow runs covered rather than asked " +
-			"each time, also run `" + namedRequest("runs", "<workflow file>") + "` before that approval."
+		runs = " Adding the repository does not let this jail start workflow runs on " + repo + " without asking. To allow that, also run `" +
+			namedRequest("runs", "<workflow file>") + "` before that approval."
 	}
-	return "A repository joins this jail's scope only when the user approves it " + approves + ". To " +
+	return "Only the user can let this jail reach another repository, and they do it " + approves + ". To " +
 		"ask for " + repo + ", run `yolo request repos <alias> " + SourceHost + "/" + repo + "`, which adds it as " +
 		"a `[repos.<alias>]` table in this project's config. Then run `yolo check --no-build`, and " + ask +
 		"." + runs + " Nothing sent through gh adds a repository."

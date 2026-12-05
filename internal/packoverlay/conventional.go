@@ -113,7 +113,7 @@ func conventionalIdentity(filename string, known map[manifest.SurfaceKey]manifes
 	if len(alternatives) > 1 {
 		return manifest.SurfaceKey{}, "", "", fmt.Errorf("ambiguous surface identity %q; possible declared-agent alternatives are %s", base, surfaceNames(alternatives))
 	}
-	return manifest.SurfaceKey{}, "", "", fmt.Errorf("cannot resolve surface identity %q; select its owner pack and use agent-surface spelling", base)
+	return manifest.SurfaceKey{}, "", "", fmt.Errorf("no selected pack writes a file called %q. Select the pack that writes it, and name the overlay <agent>-<file>.<ext>.", base)
 }
 
 func overlaySlug(key manifest.SurfaceKey) string {

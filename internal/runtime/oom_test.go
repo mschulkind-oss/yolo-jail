@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -10,11 +11,16 @@ func TestOOMKillerWarning(t *testing.T) {
 	if !ok {
 		t.Fatal("should fire")
 	}
-	want := "Exit 137 is SIGKILL.  On Podman Machine this often means the VM's OOM-killer fired — " +
-		"'podman-machine-default' has only 2048 MB (below the 4096 MB recommended floor for running an agent).  " +
-		PodmanMachineResizeHint()
-	if msg != want {
-		t.Errorf("msg = %q\nwant %q", msg, want)
+	for _, want := range []string{"'podman-machine-default'", "ran out of memory", "2048 MB", "4096 MB",
+		PodmanMachineResizeHint()} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("msg lacks %q: %q", want, msg)
+		}
+	}
+	for _, bad := range []string{"OOM-killer", "floor"} {
+		if strings.Contains(msg, bad) {
+			t.Errorf("msg uses the term %q: %q", bad, msg)
+		}
 	}
 	// Doesn't fire: not macOS.
 	if _, ok := OOMKillerWarning(137, "podman", false, "m", 2048, true); ok {

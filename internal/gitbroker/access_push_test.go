@@ -398,7 +398,7 @@ func TestGitAccessPushExpiredUnspentOnceProjectsFirstRetry(t *testing.T) {
 			t.Fatalf("%s missed unspent lapse: %+v", op, got)
 		}
 		next, ok := got["next"].([]any)
-		wantAdvice := "run the same push once to record the expired Allow once refusal; it may contact the remote, but sends no ref updates upstream"
+		wantAdvice := "run the same push once so the broker records that the human's approval expired. it may contact the remote, but sends no ref updates upstream"
 		if !ok || len(next) != 3 || !strings.Contains(strings.ToLower(next[1].(map[string]any)["detail"].(string)), strings.ToLower(wantAdvice)) || !strings.Contains(next[2].(map[string]any)["detail"].(string), "file a new approval request") || next[0].(map[string]any)["run"] != nil {
 			t.Fatalf("%s gave advice that skips the first real refusal or misstates remote contact: %+v", op, got["next"])
 		}
@@ -458,7 +458,7 @@ func TestGitAccessPushLapsedAllowExpiryDuringFilingGivesFirstRetryAdvice(t *test
 		t.Fatalf("atomic expiry was not reported as lapsed: fired=%t response=%+v", fired, got)
 	}
 	next, ok := got["next"].([]any)
-	if !ok || len(next) != 3 || !strings.Contains(next[1].(map[string]any)["detail"].(string), "record the expired Allow once refusal") || !strings.Contains(next[2].(map[string]any)["detail"].(string), "file a new approval request") {
+	if !ok || len(next) != 3 || !strings.Contains(next[1].(map[string]any)["detail"].(string), "records that the human's approval expired") || !strings.Contains(next[2].(map[string]any)["detail"].(string), "file a new approval request") {
 		t.Fatalf("atomic expiry gave advice that skips the first real refusal: %+v", got["next"])
 	}
 	requests, _, err := ApprovalStore().List()

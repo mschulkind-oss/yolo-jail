@@ -111,7 +111,7 @@ func TestAPostureListOntoACoreSurfaceSaysWhatItIs(t *testing.T) {
 	if len(set.Orphans) != 1 || !set.Orphans[0].CoreOwned {
 		t.Fatalf("orphans = %+v, want one core-owned orphan", set.Orphans)
 	}
-	if r := set.Orphans[0].Reason(); !strings.Contains(r, "a posture list contributes to a surface a pack owns") {
+	if r := set.Orphans[0].Reason(); !strings.Contains(r, "yolo writes mise/config itself") {
 		t.Errorf("reason = %q", r)
 	}
 }

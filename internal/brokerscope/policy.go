@@ -70,7 +70,7 @@ type PolicyReference struct {
 }
 
 func policyFailure(detail string) error {
-	return fmt.Errorf("broker policy snapshot: %s; stop this jail and relaunch with the selected pack", detail)
+	return fmt.Errorf("The saved access policy for this jail is unusable (%s), so nothing ran. Stop this jail and start it again. If that fails, report it at the issues page with yolo --version.", detail)
 }
 
 func policyDigest(data []byte) string {

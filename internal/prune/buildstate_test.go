@@ -306,8 +306,8 @@ func TestPruneRunsTheBuildStateSection(t *testing.T) {
 	if !exists(newCopier) || !exists(newRoot) {
 		t.Error("prune removed the newest copier link or package root")
 	}
-	for _, want := range []string{"removed: 1 retired jail-prefix out-link(s)", "removed: 1 image-copier link(s)",
-		"removed: 1 package-profile root(s)"} {
+	for _, want := range []string{"removed: 1 old link(s) to jail binaries", "removed: 1 link(s) to image copy tools",
+		"removed: 1 old package link(s)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report lacks %q:\n%s", want, out)
 		}

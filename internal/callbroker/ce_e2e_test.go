@@ -284,8 +284,8 @@ func TestAWSReadWithdrawalAndLatestApprovedScopeAreAuthoritative(t *testing.T) {
 	if err := loopholegrant.Replace(context.Background(), f.h.input.GrantFile, *old, next); err != nil {
 		t.Fatal(err)
 	}
-	f.ceDeniedCause("read grant withdrawn", args...)
-	f.ceDeniedCause("read grant withdrawn", "s3", "ls", s3Root)
+	f.ceDeniedCause("Read access for this pack was withdrawn", args...)
+	f.ceDeniedCause("Read access for this pack was withdrawn", "s3", "ls", s3Root)
 	if err := loopholegrant.Replace(context.Background(), f.h.input.GrantFile, next, *old); err != nil {
 		t.Fatal(err)
 	}
@@ -303,8 +303,8 @@ func TestAWSReadWithdrawalAndLatestApprovedScopeAreAuthoritative(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.roots(s3Root, "ce://host-login")
-	f.ceDeniedCause("host read ceiling withdrawn", "s3", "ls", s3Root)
-	f.ceDeniedCause("host read ceiling withdrawn", args...)
+	f.ceDeniedCause("no longer allows this pack to read", "s3", "ls", s3Root)
+	f.ceDeniedCause("no longer allows this pack to read", args...)
 }
 
 func TestAWSNeverConsultsRetiredSourceRequestsOrAnswers(t *testing.T) {

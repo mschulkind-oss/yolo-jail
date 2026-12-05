@@ -73,7 +73,7 @@ func TestCheckResourceGroupsNonSliceUnitFailsNamingTheSliceRequirement(t *testin
 	}
 	Check(opts)
 	got := out.String()
-	if !strings.Contains(got, "is not a slice") || !strings.Contains(got, "map a .slice unit") {
+	if !strings.Contains(got, "is not a slice") || !strings.Contains(got, "a .slice unit") {
 		t.Fatalf("a non-slice mapping was not refused naming the slice requirement:\n%s", got)
 	}
 }

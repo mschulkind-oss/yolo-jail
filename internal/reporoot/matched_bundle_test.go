@@ -188,7 +188,7 @@ func TestResolveRejectsEmptyRecognizedAdjacentBeforeInstalledFallback(t *testing
 	if got.Error == nil || got.Root != "" {
 		t.Fatalf("empty but recognized adjacent bundle fell through: %+v", got)
 	}
-	if !containsAll(got.Error.Error(), "adjacent", "incomplete", "just install") {
+	if !containsAll(got.Error.Error(), "next to this yolo", "incomplete", "just install") {
 		t.Errorf("empty-adjacent refusal lacks actionable detail: %v", got.Error)
 	}
 }
@@ -227,7 +227,7 @@ func TestResolveRejectsAdjacentIdentityCrossPair(t *testing.T) {
 	if got.Error == nil || got.Root != "" {
 		t.Fatalf("cross-paired adjacent identity was accepted: %+v", got)
 	}
-	if !containsAll(got.Error.Error(), "identity", "just build-dev-bundle") {
+	if !containsAll(got.Error.Error(), "different yolo", "just build-dev-bundle") {
 		t.Errorf("identity refusal lacks remedy: %v", got.Error)
 	}
 }

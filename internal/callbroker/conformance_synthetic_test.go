@@ -170,7 +170,7 @@ func TestConformanceSyntheticStaleApproval(t *testing.T) {
 				t.Fatalf("stale approval executed/spent: %+v %v", o, err)
 			}
 			if name == "expired" {
-				if _, ok := brokerstore.IsLapsedAllow(err); !ok || !strings.Contains(o.Output, "Allow once expired") {
+				if _, ok := brokerstore.IsLapsedAllow(err); !ok || !strings.Contains(o.Output, "one-time approval ran out") {
 					t.Fatalf("missing lapsed diagnostic: %+v %v", o, err)
 				}
 			}
@@ -208,7 +208,7 @@ func TestConformanceSyntheticCompletedOversizedResponse(t *testing.T) {
 		t.Fatalf("approve: %+v %v", o, err)
 	}
 	o, err := a.call(ctx, "act", call)
-	if !completedWriteResponse(err) || o.Verdict != "refused" || o.Counts != (kit.Counts{Writes: 1}) || !strings.Contains(o.Output, "inspect host state before retrying") {
+	if !completedWriteResponse(err) || o.Verdict != "refused" || o.Counts != (kit.Counts{Writes: 1}) || !strings.Contains(o.Output, "Check the host to see whether it did") {
 		t.Fatalf("not a completed-write rejection: %+v %v", o, err)
 	}
 	for _, private := range []string{"OVER_CAP_PRIVATE_SENTINEL", "xxxxxxxxxx", "oversized-response\n", "synthetic-only-host-value"} {

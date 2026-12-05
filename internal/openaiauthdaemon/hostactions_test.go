@@ -237,7 +237,7 @@ func TestImportRefusesWhatItCannotSafelyInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := ReadCodexAuthFile(marker); err == nil ||
-		!strings.Contains(err.Error(), "generation marker") {
+		!strings.Contains(err.Error(), "written by yolo") {
 		t.Fatalf("importing a broker view: err = %v, want a refusal naming the marker", err)
 	}
 

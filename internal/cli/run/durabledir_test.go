@@ -95,7 +95,7 @@ func TestALinkedYoloGivesNoDurableDirAndSaysWhy(t *testing.T) {
 	if d.Path != "" || o.durableJailPath() != "" {
 		t.Fatalf("a linked .yolo produced a durable dir %q", d.Path)
 	}
-	if want := "Durable dir: unavailable this launch: `.yolo` is a symbolic link."; !strings.Contains(out.String(), want) {
+	if want := "is unavailable for this launch: `.yolo` is a symbolic link."; !strings.Contains(out.String(), want) {
 		t.Errorf("the launch did not say %q:\n%s", want, out.String())
 	}
 	if entries, _ := os.ReadDir(target); len(entries) != 0 {

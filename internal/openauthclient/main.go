@@ -88,9 +88,8 @@ func Run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 			hostSocket = getenv(HostSocketEnv)
 		}
 		if hostSocket == "" {
-			fmt.Fprintf(stderr, "openai-auth-client %s: this is a MACHINE-WIDE operation and "+
-				"runs only on the host's private credential socket. Set $%s or pass "+
-				"--host-socket <path>.\n", action, HostSocketEnv)
+			fmt.Fprintf(stderr, "openai-auth-client %s: this changes the OpenAI login for every jail on this "+
+				"machine, so it runs only on the host. Run `yolo openai-auth %s` on the host instead.\n", action, action)
 			return 2
 		}
 		response, err = RequestUnix(hostSocket, request, stderr)

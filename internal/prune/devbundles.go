@@ -158,8 +158,8 @@ func CountDevBundles(dir string) int {
 }
 
 // DevBundleOSWhy is the decline on an OS whose process table the sweep does not read.
-const DevBundleOSWhy = "this OS has no process table yolo can read every bundle user from " +
-	"(a macos-user session runs as another account)"
+const DevBundleOSWhy = "on macOS, yolo cannot see which processes use each development bundle, " +
+	"because some sessions run as another account"
 
 // DevBundleProcStarts is the default process reader for the sweep: this user's processes on
 // Linux, and "could not ask" everywhere else (see the file comment for why macOS declines).

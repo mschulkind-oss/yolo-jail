@@ -22,8 +22,8 @@ func TestARepositoryThatLeftTheScopeNamesTheStepItsScopeTakes(t *testing.T) {
 		if err == nil {
 			t.Fatalf("live=%v: a repository outside the scope was admitted", live)
 		}
-		names := strings.Contains(err.Error(), "`yolo config apply`") && strings.Contains(err.Error(), "at its next call")
-		relaunch := strings.Contains(err.Error(), "relaunch")
+		names := strings.Contains(err.Error(), "yolo config apply") && strings.Contains(err.Error(), "next command")
+		relaunch := strings.Contains(err.Error(), "Restart the jail")
 		if names != live || relaunch == live {
 			t.Errorf("live=%v: the refusal does not name its scope's step: %v", live, err)
 		}

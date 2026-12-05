@@ -89,14 +89,14 @@ func Replace(ctx context.Context, path string, expect Block, next Block) error {
 			return err
 		}
 		if raw == nil {
-			return errors.New("grant file holds no grants; relaunch the jail")
+			return errors.New("This jail has no access grants on file, so nothing changed. Restart the jail.")
 		}
 		var cur Block
 		if err := json.Unmarshal(raw, &cur); err != nil {
 			return err
 		}
 		if !cur.sameIdentity(expect) {
-			return errors.New("grant identity changed; the jail these grants were approved for is not the one running")
+			return errors.New("These grants were approved for a different jail from the one running, so nothing changed. Restart the jail.")
 		}
 		out, err := join(body, next)
 		if err != nil {

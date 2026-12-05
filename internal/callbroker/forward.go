@@ -23,11 +23,11 @@ var (
 // selects the launch-published endpoint; it cannot assert a host identity or grant.
 func ForwardCLI(name, op string, argv []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) int {
 	refuse := func() int {
-		fmt.Fprintln(stderr, "call broker unavailable; select the pack, run `yolo check` on the host, and relaunch")
+		fmt.Fprintln(stderr, "This command's host broker is not running in this jail. Ask the human to run yolo check on the host, which says why, then start a new jail.")
 		return 69
 	}
 	if !loopholedecl.ValidBrokerSourceName(name) || len(argv) == 0 || (op != "act" && op != "evaluate" && op != "ask") {
-		fmt.Fprintln(stderr, "invalid call broker arguments; use the selected pack's CLI forwarder")
+		fmt.Fprintln(stderr, "This command was started with arguments yolo cannot use, so nothing ran. Run the command the way the pack's documentation shows.")
 		return 64
 	}
 	return forwardCall(name, op, argv, stdin, stdout, stderr, getenv, refuse)
@@ -37,11 +37,11 @@ func ForwardCLI(name, op string, argv []string, stdin io.Reader, stdout, stderr 
 // through a selected pack's endpoint for `yolo access`.
 func ForwardAccess(name, op string, argv []string, stdin io.Reader, getenv func(string) string, stderr io.Writer) ([]byte, int) {
 	refuse := func() int {
-		fmt.Fprintln(stderr, "call broker unavailable; select the pack, run `yolo check` on the host, and relaunch")
+		fmt.Fprintln(stderr, "This command's host broker is not running in this jail. Ask the human to run yolo check on the host, which says why, then start a new jail.")
 		return 69
 	}
 	if !loopholedecl.ValidBrokerSourceName(name) || (op != "status" && op != "evaluate" && op != "ask") || (op != "status" && len(argv) == 0) {
-		fmt.Fprintln(stderr, "invalid call broker arguments; use `yolo access` with a selected broker source")
+		fmt.Fprintln(stderr, "yolo access was given arguments it cannot use, so nothing ran. Run yolo access --help to see how to call it.")
 		return nil, 64
 	}
 	var out limitedBuffer
@@ -51,7 +51,7 @@ func ForwardAccess(name, op string, argv []string, stdin io.Reader, getenv func(
 		return nil, code
 	}
 	if out.overflow {
-		fmt.Fprintln(stderr, "call broker status or verdict is oversized; run `yolo check` on the host")
+		fmt.Fprintln(stderr, "The broker's answer was too large to read, so nothing ran. Ask the human to run yolo check on the host.")
 		return nil, 69
 	}
 	return out.buf, 0
@@ -84,7 +84,7 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 		if stdin != nil {
 			data, err := io.ReadAll(io.LimitReader(stdin, 3<<20+1))
 			if err != nil || len(data) > 3<<20 {
-				fmt.Fprintln(stderr, "call broker stdin exceeds 3 MiB; narrow the call and retry")
+				fmt.Fprintln(stderr, "The input to this command is larger than 3 MiB, so nothing ran. Send less input.")
 				return 64
 			}
 			body["stdin"] = base64.StdEncoding.EncodeToString(data)

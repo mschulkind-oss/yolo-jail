@@ -39,11 +39,11 @@ func newHTTPHandler(inputFile, workspace string, store *brokerstore.Store, audit
 		return nil, err
 	}
 	if err := callbrokerinput.RejectDuplicateLaunchHTTPFrontGeneration(data); err != nil {
-		return nil, errors.New("selected HTTP call broker input has an invalid prepared-generation reference")
+		return nil, errors.New("This jail's web broker settings are not valid, so the broker did not start. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.")
 	}
 	var in callbrokerinput.Launch
 	if err := json.Unmarshal(data, &in); err != nil || callbrokerinput.ValidateAuthorityVersion(in, data) != nil || !loopholedecl.ValidBrokerSourceName(in.Source) || in.Front != "http" || in.HTTPBinding == nil || in.HTTPBinding.Pack != in.Pack || in.HTTPBinding.Source != in.Source || in.DeclarationHash == "" || in.HTTPBinding.DeclarationHash != in.DeclarationHash || store == nil || store.SourceName() != in.Source || audit == nil || workspace == "" {
-		return nil, errors.New("selected HTTP call broker binding is invalid; relaunch with the pack selected")
+		return nil, errors.New("This jail's web broker settings do not match its pack, so the broker did not start. Restart the jail with the pack selected.")
 	}
 	if in.HTTPFrontGeneration != "" {
 		if _, err := validatePreparedHTTPGeneration(inputFile, in); err != nil {
@@ -60,26 +60,26 @@ func newHTTPHandler(inputFile, workspace string, store *brokerstore.Store, audit
 
 func validatePreparedHTTPGeneration(inputFile string, in callbrokerinput.Launch) (callbrokerinput.PreparedHTTPClientGeneration, error) {
 	if len(in.HTTPFrontGeneration) != 32 {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("selected HTTP prepared generation reference is invalid; relaunch the selected pack")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("This jail's web broker settings are not valid, so the broker did not start. Restart the jail.")
 	}
 	if _, err := hex.DecodeString(in.HTTPFrontGeneration); err != nil {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("selected HTTP prepared generation reference is invalid; relaunch the selected pack")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("This jail's web broker settings are not valid, so the broker did not start. Restart the jail.")
 	}
 	preparedPath := inputFile + ".prepared"
 	data, err := readPrivateInput(preparedPath)
 	if err != nil {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("selected HTTP prepared identity is missing or unsafe; relaunch the selected pack")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("This jail's web broker settings are missing or unsafe, so the broker did not start. Restart the jail.")
 	}
 	prepared, err := callbrokerinput.DecodePreparedHTTPClientGeneration(data)
 	if err != nil {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("selected HTTP prepared identity is invalid; relaunch the selected pack")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("This jail's web broker settings are not valid, so the broker did not start. Restart the jail.")
 	}
 	scope, err := brokerscope.ReadFile(in.ScopeFile)
 	if err != nil {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("selected HTTP scope identity is unavailable; relaunch the selected pack")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("yolo cannot read this jail's scope, so the broker did not start. Restart the jail.")
 	}
 	if err := callbrokerinput.ValidatePreparedHTTPClientLaunch(prepared, in, scope.Container, scope.LaunchID, scope.Source, scope.Repos); err != nil {
-		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("selected HTTP prepared identity does not match the selected launch scope; relaunch the selected pack")
+		return callbrokerinput.PreparedHTTPClientGeneration{}, errors.New("This jail's web broker settings do not match its scope, so the broker did not start. Restart the jail.")
 	}
 	return prepared, nil
 }
@@ -94,7 +94,7 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 			Outcome: outcome, Reason: reason, CommandDigest: digest})
 	}()
 	if op != "evaluate" && op != "ask" && op != "act" || h.start == "" || jail == "" || jail != h.input.FrontJailID {
-		return Verdict{Verdict: "refused", Next: "Use this launch's authenticated HTTP front"}, response, errors.New("invalid HTTP operation or host identity")
+		return Verdict{Verdict: "refused", Next: "Send the request from the jail it was started in."}, response, errors.New("The broker received a web request it cannot answer, so nothing was sent.")
 	}
 	sf, _, err := h.currentAuthority()
 	if err != nil {
@@ -105,7 +105,7 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 	classified, err := classifier.ClassifyHTTPWithLookups(ctx, original, h.input.HTTPBinding.HTTP.RequestHeaders, h.lookupHTTP(jail))
 	if err != nil {
 		reason = "classifier-failed"
-		return Verdict{Verdict: "refused", Next: "This is a bug in the selected pack's HTTP classifier, so running the call again fails the same way: report it to the pack's author"}, response, err
+		return Verdict{Verdict: "refused", Next: "The pack could not tell what this request would change, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way."}, response, err
 	}
 	if classified.Refused != nil {
 		reason = "classifier-refused"
@@ -117,14 +117,14 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 		set = "write"
 		for _, write := range call.Writes {
 			if len(write.Chain) == 0 || !slices.Contains(sf.Repos, write.Chain[len(write.Chain)-1].ID) {
-				return Verdict{Verdict: "refused", Rule: "HTTP write left the approved root", Next: "Use yolo request for the intended root", Digest: digest}, response, nil
+				return Verdict{Verdict: "refused", Rule: "this write is outside the projects this workspace may use", Next: "Run yolo request for the project you meant, then ask the human to run yolo config apply on the host.", Digest: digest}, response, nil
 			}
 		}
 	}
 	for _, chain := range call.Reads {
 		if len(chain) == 0 || !slices.Contains(sf.Repos, chain[len(chain)-1].ID) {
 			reason = "native-facts-unavailable"
-			return Verdict{Verdict: "refused", Rule: "HTTP read root is outside the approved scope", Next: "Use yolo request to ask for the intended root", Digest: digest}, response, nil
+			return Verdict{Verdict: "refused", Rule: "this read is outside the projects this workspace may use", Next: "Run yolo request for the project you meant, then ask the human to run yolo config apply on the host.", Digest: digest}, response, nil
 		}
 	}
 	// The one bundle decision is made before any ancestry lookup: a refused operation never
@@ -132,7 +132,7 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 	_, _, working, now, err := h.store.InspectContext(ctx)
 	if err != nil {
 		reason = "decision-store-failed"
-		return Verdict{Verdict: "refused", Next: "Check the host broker store before retrying"}, response, err
+		return Verdict{Verdict: "refused", Next: "yolo could not read its saved requests, so nothing was sent. Send the request again. If it fails the same way, restart the jail."}, response, err
 	}
 	policy, err := h.operationPolicy(len(call.Reads) != 0)
 	if err != nil {
@@ -148,12 +148,12 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 	if len(call.Writes) != 0 {
 		if err := h.verifyHTTPNativeWriteChains(ctx, jail, call.Writes); err != nil {
 			reason = "native-facts-unavailable"
-			return Verdict{Verdict: "refused", Rule: "HTTP write ancestry is unverified", Next: err.Error(), Digest: digest}, response, nil
+			return Verdict{Verdict: "refused", Rule: "yolo could not confirm which project this write belongs to", Next: err.Error(), Digest: digest}, response, nil
 		}
 	}
 	if err := h.verifyHTTPNativeReads(ctx, jail, call.Reads); err != nil {
 		reason = "native-facts-unavailable"
-		return Verdict{Verdict: "refused", Rule: "HTTP read ancestry is unverified", Next: err.Error(), Digest: digest}, response, nil
+		return Verdict{Verdict: "refused", Rule: "yolo could not confirm which project this read belongs to", Next: err.Error(), Digest: digest}, response, nil
 	}
 	if len(call.Writes) != 0 || len(decided.AskReads) != 0 {
 		verdict, response, err = h.boundHTTPWrite(ctx, op, jail, original, classified, call, decided)
@@ -175,18 +175,18 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 		return Verdict{Verdict: "refused", Next: err.Error(), Digest: digest}, response, err
 	}
 	if h.input.Executor != "core" {
-		return Verdict{Verdict: "refused", Rule: "custom HTTP signer has no approved execution protocol", Next: "Use a core HTTP executor pack or wait for the approved signer contract", Digest: digest}, response, nil
+		return Verdict{Verdict: "refused", Rule: "yolo cannot send requests this pack signs itself", Next: "yolo cannot yet send requests that this pack signs in its own way, so nothing was sent. Use a pack that lets yolo sign the request, or ask the human to do this on the host.", Digest: digest}, response, nil
 	}
 	if err := h.audit.RequiredContext(ctx, brokeraudit.Event{Event: "call-authorization", Service: h.input.Source, Jail: jail,
 		Set: "read", Outcome: "authorized-before-dispatch", CommandDigest: digest}); err != nil {
-		return Verdict{Verdict: "refused", Next: "Repair the host audit log before retrying", Digest: digest}, response, err
+		return Verdict{Verdict: "refused", Next: "yolo could not write its audit log, so nothing was sent. Ask the human to check the host's disk space and permissions, then send the request again.", Digest: digest}, response, err
 	}
 	credential, err := loadHTTPCredential(h.input.HTTPBinding.HTTP.Credential, []string{h.input.HTTPBinding.HTTP.Credential.Key})
 	if err != nil {
 		return Verdict{Verdict: "refused", Next: err.Error(), Digest: digest}, response, err
 	}
 	if httpURLContainsCredential(original, credential) {
-		return Verdict{Verdict: "refused", Next: "Known host credential appears in the original URL; remove it before retrying", Digest: digest}, response, errors.New("HTTP original URL contains host credential")
+		return Verdict{Verdict: "refused", Next: "The request URL contains a credential that belongs to the host, so nothing was sent. Remove it from the URL and send the request again.", Digest: digest}, response, errors.New("The request URL contains a credential that belongs to the host, so nothing was sent.")
 	}
 	if _, _, err := h.currentAuthority(); err != nil {
 		return Verdict{Verdict: "refused", Next: err.Error(), Digest: digest}, response, err
@@ -204,7 +204,7 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 	}
 	if err != nil {
 		if response.PossibleTransmission {
-			return Verdict{Verdict: "refused", Next: "Host HTTP transmission may have occurred; inspect remote state before another request", Digest: digest}, response, err
+			return Verdict{Verdict: "refused", Next: "The request may have reached the server before the connection failed, so it may have taken effect. Check whether the change happened before you send it again.", Digest: digest}, response, err
 		}
 		return Verdict{Verdict: "refused", Next: err.Error(), Digest: digest}, response, err
 	}
@@ -216,33 +216,33 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 // the authenticated preamble, never from caller-controlled HTTP headers.
 func (h *HTTPHandler) Handle(s *hostservice.Session) {
 	if !s.Fronted || s.JailID == "" || s.JailID == "unknown" {
-		s.Stderr("HTTP call broker requires an authenticated launch front; relaunch the jail.\n")
+		s.Stderr("The web broker could not tell which jail this request came from, so nothing was sent. Restart the jail.\n")
 		s.Exit(64)
 		return
 	}
 	originalFrame, err := jsonx.DumpsCompact(s.Request)
 	if err != nil || validateHTTPBrokerFrame([]byte(originalFrame)) != nil {
-		s.Stderr("Invalid original HTTP broker schema; update the selected client and retry.\n")
+		s.Stderr("The jail's tools and the host's yolo disagree on how to talk to each other, so nothing was sent. Restart the jail so its tools match the host's yolo.\n")
 		s.Exit(64)
 		return
 	}
 	for _, key := range s.Request.Keys() {
 		if key != "op" && key != "http" && key != "jail_id" && key != "front_generation" && key != "front" && key != "client" {
-			s.Stderr("Unsupported HTTP broker field; update the selected client.\n")
+			s.Stderr("The jail's tools and the host's yolo disagree on how to talk to each other, so nothing was sent. Restart the jail so its tools match the host's yolo.\n")
 			s.Exit(64)
 			return
 		}
 	}
 	mode, ok := s.Get("op")
 	if !ok {
-		s.Stderr("Missing HTTP broker operation; update the selected client.\n")
+		s.Stderr("The jail's tools and the host's yolo disagree on how to talk to each other, so nothing was sent. Restart the jail so its tools match the host's yolo.\n")
 		s.Exit(64)
 		return
 	}
 	op, ok := mode.(string)
 	if ok && op == "status" {
 		if h.start != "" && h.input.FrontJailID != "" && s.JailID != h.input.FrontJailID {
-			s.Stderr("HTTP broker status requires this launch's authenticated jail.\n")
+			s.Stderr("The web broker status can only be read from the jail it serves. Run it from that jail.\n")
 			s.Exit(64)
 			return
 		}
@@ -251,13 +251,13 @@ func (h *HTTPHandler) Handle(s *hostservice.Session) {
 		defer cancel()
 		status, err := h.accessStatus(ctx, s.JailID)
 		if err != nil {
-			s.Stderr("HTTP broker status unavailable: " + err.Error() + "\n")
+			s.Stderr("The web broker status is not available: " + err.Error() + "\n")
 			s.Exit(64)
 			return
 		}
 		data, err := json.Marshal(status)
 		if err != nil {
-			s.Stderr("Cannot encode HTTP broker status; check the selected pack and retry.\n")
+			s.Stderr("yolo could not write the web broker status. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.\n")
 			s.Exit(64)
 			return
 		}
@@ -282,13 +282,13 @@ func (h *HTTPHandler) Handle(s *hostservice.Session) {
 	}
 	raw, present := s.Get("http")
 	if !ok || !present {
-		s.Stderr("Invalid HTTP broker operation or request; update the selected client.\n")
+		s.Stderr("The jail's tools and the host's yolo disagree on how to talk to each other, so nothing was sent. Restart the jail so its tools match the host's yolo.\n")
 		s.Exit(64)
 		return
 	}
 	encodedCall, err := jsonx.DumpsCompact(raw)
 	if err != nil {
-		s.Stderr("Cannot decode HTTP broker request; update the selected client.\n")
+		s.Stderr("The jail's tools and the host's yolo disagree on how to talk to each other, so nothing was sent. Restart the jail so its tools match the host's yolo.\n")
 		s.Exit(64)
 		return
 	}
@@ -296,7 +296,7 @@ func (h *HTTPHandler) Handle(s *hostservice.Session) {
 	decoder := json.NewDecoder(bytes.NewBufferString(encodedCall))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&original); err != nil {
-		s.Stderr("Invalid HTTP request fields; update the selected client.\n")
+		s.Stderr("The jail's tools and the host's yolo disagree on how to talk to each other, so nothing was sent. Restart the jail so its tools match the host's yolo.\n")
 		s.Exit(64)
 		return
 	}
@@ -342,7 +342,7 @@ func (h *HTTPHandler) Handle(s *hostservice.Session) {
 		Body    []byte      `json:"body_base64"`
 	}{reply.Status, reply.Headers, reply.Body})
 	if err != nil {
-		s.Stderr(fmt.Sprintf("HTTP broker reply cannot be encoded; inspect host state before retrying: %v\n", err))
+		s.Stderr(fmt.Sprintf("yolo could not write the broker's reply, so check whether the request took effect before sending it again: %v\n", err))
 		s.Exit(64)
 		return
 	}

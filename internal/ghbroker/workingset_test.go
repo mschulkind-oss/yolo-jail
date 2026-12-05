@@ -142,7 +142,7 @@ func TestCreatePRUnderAGrantRunsUnaskedAndJoinsTheWorkingSet(t *testing.T) {
 	if code != 0 || gh.writes() != 1 {
 		t.Fatalf("pr create under a create-pr grant: code %d, writes %d: %s", code, gh.writes(), msg)
 	}
-	if !strings.Contains(msg, "PR o/r#41 joined this workspace's working set") {
+	if !strings.Contains(msg, "PR o/r#41 (w-") {
 		t.Fatalf("no working-set note: %s", msg)
 	}
 	e, ok, err := b.store.LiveWorkingKind(b.workspace, "github.com/o/r", "#41", brokerstore.WorkingPR)
@@ -184,7 +184,7 @@ func TestWorkingSetMergeAsksAndEndsTheEntry(t *testing.T) {
 	if code != ExitTempFail || gh.writes() != 0 {
 		t.Fatalf("a merge of a working-set PR ran unasked: code %d: %s", code, msg)
 	}
-	if !strings.Contains(msg, "A merge asks unless merge_prs is granted for it") {
+	if !strings.Contains(msg, "A merge needs the human's approval unless merge_prs is allowed for it") {
 		t.Fatalf("no merge hint: %s", msg)
 	}
 	q := pending(t, b)

@@ -1579,7 +1579,7 @@ func loopbackDisclosure(plan RunPlan) string {
 		return ""
 	}
 	return "loopback: the sandbox reaches every port of your loopback, as a jail on the host " +
-		"network would [dim](OQ-MM7)[/dim]"
+		"network would"
 }
 
 // seatbeltDisclosure is the line naming this session's Seatbelt profile: its path, whether it

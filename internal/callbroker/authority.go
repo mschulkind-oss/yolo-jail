@@ -39,12 +39,12 @@ var approvalLivePolicy func() (brokerpolicy.Policy, error)
 // host ceiling, live scope/grant, classifier and canonical bytes are checked anew.
 func ApprovalAuthority(q brokerstore.Request) (brokerstore.Policy, error) {
 	if q.LaunchID == "" || !brokercore.ValidLifetimeToken(q.LaunchID) || !brokercore.ValidLifetimeToken(q.Start) || !loopholedecl.ValidBrokerSourceName(q.Set) {
-		return brokerstore.Policy{}, errors.New("call broker request has no live host launch; retry the original call")
+		return brokerstore.Policy{}, errors.New("The jail that filed this request is not running, so nothing ran. Run the command again.")
 	}
 	path := paths.BrokerScopeFile(q.Set, q.LaunchID)
 	sf, err := brokerscope.ReadFile(path)
 	if err != nil || sf.Form != brokerscope.FormCallRoot || sf.CallInput == "" || sf.BrokerStart != q.Start || sf.Source != q.Set {
-		return brokerstore.Policy{}, errors.New("selected call broker scope is unavailable; relaunch and retry")
+		return brokerstore.Policy{}, errors.New("yolo could not read this jail's scope, so nothing ran. Restart the jail.")
 	}
 	data, err := readPrivateInput(sf.CallInput)
 	if err != nil {
@@ -52,7 +52,7 @@ func ApprovalAuthority(q brokerstore.Request) (brokerstore.Policy, error) {
 	}
 	var in callbrokerinput.Launch
 	if json.Unmarshal(data, &in) != nil || in.ScopeFile != path || in.Source != q.Set || (in.Front != "cli" && in.Front != "http") {
-		return brokerstore.Policy{}, errors.New("selected call broker input changed; relaunch and retry")
+		return brokerstore.Policy{}, errors.New("This jail's pack settings changed while the command was running, so nothing ran. Restart the jail.")
 	}
 	// The immutable input pins the declaration/program, not the current roots:
 	// root-only apply replaces the live scope. revalidate checks that scope and
@@ -60,7 +60,7 @@ func ApprovalAuthority(q brokerstore.Request) (brokerstore.Policy, error) {
 	store := &brokerstore.Store{Dir: paths.BrokerSourceDir(q.Set), Source: q.Set}
 	if in.Front == "http" {
 		if q.HTTPOriginalDigest == "" {
-			return brokerstore.Policy{}, errors.New("HTTP request has no retained intent digest; resubmit the original call")
+			return brokerstore.Policy{}, errors.New("yolo lost track of this web request, so nothing was sent. Send the request again.")
 		}
 		h, err := newHTTPHandler(sf.CallInput, sf.Workspace, store, brokeraudit.Open(paths.BrokerAuditLog(), nil))
 		if err != nil {
@@ -71,7 +71,7 @@ func ApprovalAuthority(q brokerstore.Request) (brokerstore.Policy, error) {
 		return h.revalidateHTTP(q)
 	}
 	if q.HTTPOriginalDigest != "" {
-		return brokerstore.Policy{}, errors.New("CLI request cannot carry HTTP approval; retry the original command")
+		return brokerstore.Policy{}, errors.New("A command-line request cannot carry approval for a web request, so nothing ran. Run the command again.")
 	}
 	h, err := newCLIHandler(sf.CallInput, sf.Workspace, store, brokeraudit.Open(paths.BrokerAuditLog(), nil))
 	if err != nil {
@@ -88,36 +88,36 @@ func ApprovalAuthority(q brokerstore.Request) (brokerstore.Policy, error) {
 // ceiling and selection re-read from host config.
 func (h *CLIHandler) currentAuthority() (brokerscope.File, *jsonx.OrderedMap, error) {
 	if h.start == "" || h.scopePath == "" || h.input.ScopeFile != h.scopePath || h.bound.CallInput != h.inputFile {
-		return brokerscope.File{}, nil, errors.New("call broker has no bound host launch; relaunch and retry")
+		return brokerscope.File{}, nil, errors.New("yolo does not know which jail this broker serves, so nothing ran. Restart the jail.")
 	}
 	if err := h.live(); err != nil {
 		return brokerscope.File{}, nil, err
 	}
 	sf, err := brokercore.Live(h.input.Source, h.scopePath, h.bound, h.start)
 	if err != nil || sf.Form != brokerscope.FormCallRoot || sf.CallInput != h.inputFile || sf.Source != h.input.Source {
-		return brokerscope.File{}, nil, errors.New("call broker live scope changed; relaunch and retry")
+		return brokerscope.File{}, nil, errors.New("This jail's scope changed while the command was running, so nothing ran. Run the command again. If it fails the same way, restart the jail.")
 	}
 	if h.input.Front == "cli" && (sf.CallCLIHash != h.program.sha256 || sf.CallCLIPath != h.program.path) {
-		return brokerscope.File{}, nil, errors.New("call broker host CLI changed; relaunch and retry")
+		return brokerscope.File{}, nil, errors.New("The host program this pack runs changed while the command was running, so nothing ran. Restart the jail.")
 	}
 	for _, root := range sf.Repos {
 		if !loopholedecl.ValidCallBrokerRoot(root) {
-			return brokerscope.File{}, nil, errors.New("invalid live call-broker root; relaunch and retry")
+			return brokerscope.File{}, nil, errors.New("A project name in this jail's scope is not valid, so nothing ran. This is a bug in the pack: report it to the pack's author.")
 		}
 	}
 	user, err := config.UserScopeConfig(true, func(string) {})
 	if err != nil {
-		return brokerscope.File{}, nil, errors.New("host user allowance is unreadable; run yolo check and retry")
+		return brokerscope.File{}, nil, errors.New("yolo could not read what the human has allowed, so nothing ran. Run yolo check on the host, then run the command again.")
 	}
 	packs, _, _, complete := config.UserScopeSelectedPacksWithNotes()
 	if !complete {
-		return brokerscope.File{}, nil, errors.New("selected pack list is incomplete; run yolo check and retry")
+		return brokerscope.File{}, nil, errors.New("yolo could not read the list of selected packs, so nothing ran. Run yolo check on the host, then run the command again.")
 	}
 	matched := 0
 	for _, pack := range packs {
 		modules, refusals, warnings, err := packload.ReadableLoopholeModules(pack)
 		if err != nil || len(refusals)+len(warnings) != 0 {
-			return brokerscope.File{}, nil, errors.New("selected pack declaration is unreadable; run yolo check and retry")
+			return brokerscope.File{}, nil, errors.New("yolo could not read this pack's settings, so nothing ran. Run yolo check on the host, then run the command again.")
 		}
 		for _, module := range modules {
 			if module.Decl == nil || module.Decl.CallBroker == nil || module.Decl.CallBroker.Source != h.input.Source {
@@ -133,7 +133,7 @@ func (h *CLIHandler) currentAuthority() (brokerscope.File, *jsonx.OrderedMap, er
 				}
 			}
 			if !readDeclared {
-				return brokerscope.File{}, nil, errors.New("selected pack has no declared read grant; relaunch and retry")
+				return brokerscope.File{}, nil, errors.New("The pack declares no read access, so nothing ran. Restart the jail.")
 			}
 			requested := jsonx.NewOrderedMap()
 			packRequest := jsonx.NewOrderedMap()
@@ -147,21 +147,21 @@ func (h *CLIHandler) currentAuthority() (brokerscope.File, *jsonx.OrderedMap, er
 					Access: module.Decl.Access, Grants: []loopholedecl.Grant{readGrant}}},
 			})
 			if planErr != nil || len(plan.Packs) != 1 || len(plan.Packs[0].Kinds) != 1 || plan.Packs[0].Kinds[0].Standing != config.LoopholeKindCandidate {
-				return brokerscope.File{}, nil, errors.New("host read ceiling withdrawn; use yolo allow before retrying")
+				return brokerscope.File{}, nil, errors.New("The human no longer allows this pack to read, so nothing ran. Ask the human to run yolo allow on the host.")
 			}
 			if module.Name != h.input.Loophole || pack.Name != h.input.Pack || h.input.DeclarationHash == "" || callbrokerinput.DeclarationHash(b) != h.input.DeclarationHash || b.Front != h.input.Front || b.Program != h.input.Program ||
 				!slices.Equal(b.Classifier, h.input.Classifier) || !slices.Equal(b.EnvFromHost, h.input.HostEnvNames) || b.Executor != h.input.Executor || !reflect.DeepEqual(b.Resources, h.input.Resources) || !reflect.DeepEqual(b.Cells, h.input.Cells) || !reflect.DeepEqual(b.Lookups, h.input.Lookups) {
-				return brokerscope.File{}, nil, errors.New("selected pack declaration changed; relaunch and retry")
+				return brokerscope.File{}, nil, errors.New("The pack's settings changed while the command was running, so nothing ran. Restart the jail.")
 			}
 			if h.input.Front == "http" && (h.input.HTTPBinding == nil || b.HTTP == nil || h.input.HTTPBinding.Pack != pack.Name || h.input.HTTPBinding.Source != b.Source || h.input.HTTPBinding.DeclarationHash != h.input.DeclarationHash || !reflect.DeepEqual(h.input.HTTPBinding.HTTP, *b.HTTP) || !slices.Equal(h.input.HTTPBinding.ReadOverPost, b.ReadOverPost)) {
-				return brokerscope.File{}, nil, errors.New("approved HTTP origin or credential binding changed; run yolo config apply and relaunch")
+				return brokerscope.File{}, nil, errors.New("The web address or credential this pack may use changed, so nothing ran. Ask the human to run yolo config apply on the host, then restart the jail.")
 			}
 			matched++
 			h.declaration.Store(b)
 		}
 	}
 	if matched != 1 {
-		return brokerscope.File{}, nil, errors.New("call broker is no longer uniquely selected; select its pack and retry")
+		return brokerscope.File{}, nil, errors.New("The pack for this broker is no longer selected, or more than one pack provides it, so nothing ran. Run yolo pack add for the pack, then run the command again.")
 	}
 	// The exact private grant snapshot this launch published is replaced by
 	// config apply. Never scan the state directory for another launch's grant.
@@ -171,13 +171,13 @@ func (h *CLIHandler) currentAuthority() (brokerscope.File, *jsonx.OrderedMap, er
 		}
 	} else {
 		if sf.PolicySnapshot != nil {
-			return brokerscope.File{}, nil, errors.New("legacy reader cannot adopt snapshot authority; stop this jail and relaunch after the complete reader is installed")
+			return brokerscope.File{}, nil, errors.New("This jail's running broker cannot take over its saved access policy, so nothing ran. Stop this jail and start it again.")
 		}
 		_, grant, err := readSourceGrant(h.input.GrantFile)
 		if err != nil || grant == nil || grant.PID != sf.PID || grant.Pack != h.input.Pack ||
 			grant.Workspace != sf.Workspace || grant.Container != sf.Container ||
 			grant.Kinds["read"].Standing != loopholegrant.Granted {
-			return brokerscope.File{}, nil, errors.New("read grant withdrawn or unavailable; run yolo request and yolo config apply before retrying")
+			return brokerscope.File{}, nil, errors.New("Read access for this pack was withdrawn or cannot be read, so nothing ran. Run yolo request to ask for read access, ask the human to run yolo config apply on the host, then run the command again.")
 		}
 	}
 	if h.input.Front == "cli" {
@@ -196,17 +196,17 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 		return brokerstore.Policy{}, err
 	}
 	if q.Set != h.input.Source || q.Repo != h.input.Source || q.Start != h.start || q.LaunchID != sf.LaunchID || q.Workspace != sf.Workspace || q.Jail != h.input.FrontJailID || len(q.CallWrites)+len(q.CallReads) == 0 || len(q.Argv) == 0 || len(q.OriginalArgv) == 0 || strings.ContainsAny(q.StdinDigest, "\r\n") {
-		return brokerstore.Policy{}, errors.New("request does not match the live host launch; retry the original call")
+		return brokerstore.Policy{}, errors.New("This request is not for the jail that is running, so nothing ran. Run the command again.")
 	}
 	classifier := h.classifier
 	classifier.Roots = slices.Clone(sf.Repos)
 	held, heldAt, _ := q.WorkingState()
 	answer, err := classifier.ClassifyCLIDigest(snapshotTransactionContext(withWorkingState(q.ExecutionContext(), held, heldAt)), q.OriginalArgv, q.StdinDigest, h.lookupWithClassifier(q.Jail, classifier))
 	if err != nil {
-		return brokerstore.Policy{}, fmt.Errorf("current classifier refused this call (%v); retry the original call", err)
+		return brokerstore.Policy{}, err
 	}
 	if answer.Classification == nil || len(answer.Classification.Operations) == 0 {
-		return brokerstore.Policy{}, errors.New("current classifier refused this call; retry the original call")
+		return brokerstore.Policy{}, errors.New("The pack could not tell what this command would change, so nothing ran. Run the command again. If it fails the same way, report it to the pack's author.")
 	}
 	call := *answer.Classification
 	h.applyFollows(q.ExecutionContext(), &call, q.Workspace)
@@ -215,10 +215,10 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 	// rule, is not the answer given (design 7.4). A default-context request names none.
 	rc, err := h.routedContextFor(call)
 	if err != nil {
-		return brokerstore.Policy{}, fmt.Errorf("execution context is unavailable (%v); retry the original call", err)
+		return brokerstore.Policy{}, fmt.Errorf("yolo could not set up where this command runs (%v), so nothing ran. Run the command again.", err)
 	}
 	if rc.digest() != q.ContextDigest || (rc == nil) != (q.ContextName == "") || rc != nil && rc.Name != q.ContextName {
-		return brokerstore.Policy{}, errors.New("the execution route or context changed since this request; retry the original call")
+		return brokerstore.Policy{}, errors.New("Where this command runs changed after the request was filed, so nothing ran. Run the command again.")
 	}
 	call.contextDigest = rc.digest()
 	working, now, _ := q.WorkingState()
@@ -228,7 +228,7 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 	}
 	decided := decideBundle(policy, call, working, q.Workspace, h.input.Source, now)
 	if decided.Verdict.Verdict == "refused" {
-		return brokerstore.Policy{}, errors.New("one operation's host ceiling or approved request was withdrawn; use yolo allow and yolo config apply before retrying")
+		return brokerstore.Policy{}, errors.New("The human withdrew approval for one of this command's actions, so nothing ran. Ask the human to run yolo allow and yolo config apply on the host, then run the command again.")
 	}
 	expected := callRequest(h.input.Source, q.Workspace, q.Jail, q.Start, q.LaunchID, call, nil)
 	expected.StdinDigest = q.StdinDigest
@@ -236,7 +236,7 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 	expected.ContextName, expected.ContextDigest = q.ContextName, q.ContextDigest
 	expected = bundleSubjects(expected, call, decided)
 	if expected.Digest != q.Digest || !reflect.DeepEqual(expected.Argv, q.Argv) || !reflect.DeepEqual(expected.OriginalArgv, q.OriginalArgv) || !reflect.DeepEqual(expected.CallWrites, q.CallWrites) || !reflect.DeepEqual(expected.CallReads, q.CallReads) {
-		return brokerstore.Policy{}, errors.New("current canonical command, ordered operations or resources changed; retry the original call")
+		return brokerstore.Policy{}, errors.New("What this command would change is different now from when the request was filed, so nothing ran. Run the command again to file a new request.")
 	}
 	cells, err := h.cellsFromAuthority(sf, user)
 	if err != nil {
@@ -244,7 +244,7 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 	}
 	for _, op := range call.Operations {
 		if len(op.Chain) == 0 || !slices.Contains(sf.Repos, op.Chain[len(op.Chain)-1].ID) {
-			return brokerstore.Policy{}, errors.New("operation left the approved root; retry after yolo config apply")
+			return brokerstore.Policy{}, errors.New("One part of this command would act outside what this workspace may use, so nothing ran. If it should be allowed, ask the human to run yolo config apply on the host, then run the command again.")
 		}
 	}
 	for _, w := range call.Writes {
@@ -256,7 +256,7 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 		current := config.CallBrokerCurrentCeiling(user, h.input.Source, table, w.Cell)
 		if !h.policyIsLive() && (!exists || frozen.Decision == "refuse" || frozen.Request == "false" || frozen.Ceiling == "off" ||
 			current == "off" || frozen.Ceiling == "always" && current != "always") {
-			return brokerstore.Policy{}, errors.New("one write's host ceiling or approved request was withdrawn; use yolo allow and yolo config apply before retrying")
+			return brokerstore.Policy{}, errors.New("The human withdrew approval for one of this command's writes, so nothing ran. Ask the human to run yolo allow and yolo config apply on the host, then run the command again.")
 		}
 	}
 	return oncePolicy, nil

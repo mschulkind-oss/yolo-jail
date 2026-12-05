@@ -388,9 +388,9 @@ func runSessionGuard(o sessionGuardOptions, argv []string, s guardSeams) int {
 	if err != nil {
 		// The next step is the launch argv that named this command, and the launch without the
 		// guard in it: the same command failing there too says the guard is not the cause.
-		s.say("[bold red]yolo: the memory guard could not start %s (%s). `yolo run --dry-run` "+
-			"prints the launch argv it was given; to launch without the guard, remove "+
-			"machine.resources.memory with `yolo config unset machine.resources.memory`.[/bold red]",
+		s.say("[bold red]yolo: could not start %s (%s). `yolo run --dry-run` "+
+			"prints the command yolo tried to run. To launch without the memory limit, run "+
+			"`yolo config unset machine.resources.memory`.[/bold red]",
 			richtext.Escape(argv[0]), richtext.Escape(err.Error()))
 		return 127
 	}
@@ -437,9 +437,9 @@ func runSessionGuard(o sessionGuardOptions, argv []string, s guardSeams) int {
 			}
 			if err != nil {
 				if !psFailing {
-					s.say("[yellow]yolo: the memory guard cannot read the process table (%s), so "+
-						"machine.resources.memory is not being checked; it will keep trying. Remove "+
-						"it with `yolo config unset machine.resources.memory` to silence this.[/yellow]",
+					s.say("[yellow]yolo: cannot read the process list (%s), so the memory limit is not "+
+						"enforced right now. yolo keeps trying. To stop this warning, remove the limit "+
+						"with `yolo config unset machine.resources.memory`.[/yellow]",
 						richtext.Escape(err.Error()))
 				}
 				psFailing = true
@@ -450,9 +450,9 @@ func runSessionGuard(o sessionGuardOptions, argv []string, s guardSeams) int {
 			if !v.over {
 				continue
 			}
-			s.say("[bold red]yolo: this session holds %s resident, %s; "+
-				"stopping pid %d, its largest process (%s). If the session needs more, raise it with "+
-				"`yolo config set machine.resources.memory <size>` (a size such as 16g), or remove it with "+
+			s.say("[bold red]yolo: this session is using %s of memory, %s, so yolo is "+
+				"stopping pid %d, its largest process (%s). If the session needs more, run "+
+				"`yolo config set machine.resources.memory <size>` (a size such as 16g), or run "+
 				"`yolo config unset machine.resources.memory`.[/bold red]",
 				formatBytes(v.total), MemoryGuardBreach(o.memory), v.victim.pid, formatBytes(v.victim.rssKiB*1024))
 			_ = s.kill(v.victim.pid, syscall.SIGTERM)

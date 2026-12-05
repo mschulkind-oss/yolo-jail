@@ -13,11 +13,11 @@ type classifierNegotiation struct {
 
 func (n *classifierNegotiation) upgrade(c Classifier, first bool, request, answer string, reads, lookups bool) (bool, error) {
 	if !compatibleClassifierVersion(answer, request) {
-		return false, errors.New("classifier protocol label mismatches the request; update the pack's classifier")
+		return false, errors.New("The pack and this yolo disagree on how to talk to each other, so nothing ran. Restart the jail so its tools match the host's yolo.")
 	}
 	if request == legacyClassifierVersion {
 		if n.legacyLabel != "" && n.legacyLabel != answer {
-			return false, errors.New("classifier changed its advertised protocol label; update the pack's classifier")
+			return false, errors.New("The pack and this yolo disagree on how to talk to each other, so nothing ran. Restart the jail so its tools match the host's yolo.")
 		}
 		n.legacyLabel = answer
 	}
@@ -35,24 +35,24 @@ func (n *classifierNegotiation) upgrade(c Classifier, first bool, request, answe
 func validateOperationWireVersion(version string, reads [][]Resource, descriptors []Read, writes []Write) error {
 	if version == legacyClassifierVersion {
 		if len(descriptors) != 0 {
-			return errors.New("answer to /1 must contain legacy read chains; update the pack's classifier")
+			return errors.New("The pack answered in a form this yolo does not accept, so nothing ran. This is a bug in the pack: report it to the pack's author.")
 		}
 		for _, write := range writes {
 			if write.kindPresent || write.Kind != "" {
-				return errors.New("answer to /1 must contain legacy single-cell writes; update the pack's classifier")
+				return errors.New("The pack answered in a form this yolo does not accept, so nothing ran. This is a bug in the pack: report it to the pack's author.")
 			}
 		}
 		return nil
 	}
 	if version != typedClassifierVersion {
-		return errors.New("unknown classifier request version")
+		return errors.New("The pack and this yolo disagree on how to talk to each other, so nothing ran. Restart the jail so its tools match the host's yolo.")
 	}
 	if len(reads) != len(descriptors) {
-		return errors.New("answer to /2 must contain typed read objects; update the pack's classifier")
+		return errors.New("The pack answered in a form this yolo does not accept, so nothing ran. This is a bug in the pack: report it to the pack's author.")
 	}
 	for _, descriptor := range descriptors {
 		if descriptor.legacy {
-			return errors.New("answer to /2 must contain typed read objects; update the pack's classifier")
+			return errors.New("The pack answered in a form this yolo does not accept, so nothing ran. This is a bug in the pack: report it to the pack's author.")
 		}
 	}
 	return nil

@@ -48,7 +48,7 @@ func (h *CLIHandler) validateSnapshotReadRoots(call Classification) error {
 	}
 	for _, chain := range call.Reads {
 		if len(chain) == 0 || !slices.Contains(sf.Repos, chain[len(chain)-1].ID) {
-			return errors.New("read left current snapshot roots; approve a complete replacement before retrying")
+			return errors.New("This read would go outside what this workspace may use, so nothing ran. If it should be allowed, ask the human to run yolo config apply on the host, then run the command again.")
 		}
 	}
 	return nil

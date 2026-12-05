@@ -142,12 +142,12 @@ func launchCheck(broker awsauth.Broker, mints *mintTracker, budget time.Duration
 	if before != nil && before.err != nil {
 		age := mints.now().Sub(before.at).Round(time.Second)
 		return hostservice.LaunchCheckReport{Warnings: []string{fmt.Sprintf(
-			"%s (from the mint %s ago; a new one had not finished within %s)",
+			"%s The last attempt failed %s ago, and a new one had not finished within %s.",
 			mintWarning(before.err), age, budget)}}
 	}
 	return hostservice.LaunchCheckReport{Notes: []string{fmt.Sprintf(
-		"the credential mint for profile %q had not finished within %s, so this launch cannot "+
-			"say whether its SSO session is live; if the mint fails, the agent's first Bedrock "+
+		"getting a Bedrock credential for profile %q had not finished within %s, so this launch cannot "+
+			"say whether its SSO session is live. If it fails, the agent's first Bedrock "+
 			"request names the fix", broker.Config.Profile, budget)}}
 }
 
@@ -163,8 +163,8 @@ func mintWarning(err error) string {
 		what = mintErr.Message
 	}
 	what = strings.TrimRight(strings.TrimSpace(what), ".")
-	return "cannot mint a Bedrock credential for this launch: " + what + ". The launch " +
-		"continues; Bedrock requests fail until that is fixed" + fixPickup(mintErr)
+	return "cannot mint a Bedrock credential for this launch: " + what + ". The jail " +
+		"starts anyway, but Bedrock requests fail until this is fixed" + fixPickup(mintErr)
 }
 
 // fixPickup is the end of a mint warning: when a fix reaches the jail that is already running.
@@ -179,9 +179,8 @@ func mintWarning(err error) string {
 func fixPickup(mintErr *awsauth.MintError) string {
 	if mintErr != nil && (mintErr.Kind == awsauth.FailureLoginRequired ||
 		mintErr.Kind == awsauth.FailureCLIMissing) {
-		return ", and then work with no relaunch"
+		return ". Fixing that outside yolo takes effect right away."
 	}
-	return ". A fix made outside yolo is picked up with no relaunch; a change to " +
-		awsauth.SettingsScope + ", which the service reads only when it starts, takes effect " +
-		"at the next launch, since each jail starts its own"
+	return ". A fix outside yolo takes effect right away. A change to the aws-auth settings in " +
+		"your user config (allow.aws-auth) takes effect at the next launch."
 }

@@ -46,7 +46,7 @@ const (
 	httpFrontHeaderCaptureLimit = 64 << 10
 )
 
-const httpFrontPossibleTransmissionMessage = "The host may have transmitted this request; the remote effect or credential use may have occurred, and a spent one-time allowance is not refunded. Inspect remote state and approval before resubmitting."
+const httpFrontPossibleTransmissionMessage = "The request may have reached the server before the connection failed, so it may have taken effect. Its one-time approval is used up. Check whether the change happened before you send it again."
 
 const httpFrontUnauthenticatedMessage = "missing or invalid local front token; use the token this jail's launch published"
 
@@ -145,16 +145,16 @@ func (f HTTPFront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.Endpoint == "" {
-		f.writeRequestRefusal(w, "Selected host broker endpoint is unavailable; relaunch with the selected pack.", "", "", authorization)
+		f.writeRequestRefusal(w, "This jail cannot reach the host's broker for this pack, so nothing was sent. Ask the human to run yolo check on the host, then start a new jail.", "", "", authorization)
 		return
 	}
 	if r.Method == http.MethodConnect || r.Method == "PRI" {
-		f.writeRequestRefusal(w, "This HTTP method is not supported by the selected call broker.", "", "", authorization)
+		f.writeRequestRefusal(w, "The broker does not support this HTTP method, so nothing was sent. Use GET, POST, PUT, PATCH or DELETE.", "", "", authorization)
 		return
 	}
 	path := r.URL.EscapedPath()
 	if r.URL.IsAbs() || r.URL.Opaque != "" {
-		f.writeRequestRefusal(w, "Absolute-form HTTP targets are not accepted; send a path to the selected local front.", "", "", authorization)
+		f.writeRequestRefusal(w, "The broker takes only a path, not a full web address, so nothing was sent. Send just the path of the request.", "", "", authorization)
 		return
 	}
 	if path == "" {
@@ -162,11 +162,11 @@ func (f HTTPFront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	query := r.URL.RawQuery
 	if len(path)+len(query)+boolLength(query != "") > httpRawAggregateLimit {
-		f.writeRequestRefusal(w, "HTTP request path and query exceed the 16 KiB limit; reduce the request and retry.", "", "", authorization)
+		f.writeRequestRefusal(w, "The request path and query are longer than 16 KiB, so nothing was sent. Send a shorter request.", "", "", authorization)
 		return
 	}
 	if len(headers) > httpFrontHeaderLimit {
-		f.writeRequestRefusal(w, "HTTP request exceeds the 64-header limit; reduce the request headers and retry.", "", "", authorization)
+		f.writeRequestRefusal(w, "The request has more than 64 headers, so nothing was sent. Send fewer headers.", "", "", authorization)
 		return
 	}
 	headerBytes := 0
@@ -176,7 +176,7 @@ func (f HTTPFront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if headerBytes > httpFrontHeaderBytes {
-		f.writeRequestRefusal(w, "HTTP request headers exceed the 16 KiB value limit; reduce the request headers and retry.", "", "", authorization)
+		f.writeRequestRefusal(w, "A request header value is longer than 16 KiB, so nothing was sent. Send shorter headers.", "", "", authorization)
 		return
 	}
 
@@ -189,7 +189,7 @@ func (f HTTPFront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var known bool
 		hasContentLength, known = presence.requestBodyHeader()
 		if !known {
-			f.writeRequestRefusal(w, "HTTP request headers exceed the front's capture limit; reduce the headers and retry.", "", "", authorization)
+			f.writeRequestRefusal(w, "The request headers are too large in total, so nothing was sent. Send fewer or shorter headers.", "", "", authorization)
 			return
 		}
 		if deadline, ok := ctx.Deadline(); ok {
@@ -197,12 +197,12 @@ func (f HTTPFront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.ContentLength > httpFrontBodyLimit {
-		f.writeRequestRefusal(w, "HTTP request body exceeds 3 MiB; reduce the body and retry.", "", "", authorization)
+		f.writeRequestRefusal(w, "The request body is larger than 3 MiB, so nothing was sent. Send a smaller body.", "", "", authorization)
 		return
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, httpFrontBodyLimit+1))
 	if err != nil || len(body) > httpFrontBodyLimit {
-		f.writeRequestRefusal(w, "HTTP request body exceeds 3 MiB or could not be read; reduce the body and retry.", "", "", authorization)
+		f.writeRequestRefusal(w, "The request body is larger than 3 MiB or could not be read, so nothing was sent. Send a smaller body.", "", "", authorization)
 		return
 	}
 	if bytes.Contains(body, []byte(token)) {
@@ -210,14 +210,14 @@ func (f HTTPFront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(r.Trailer) != 0 {
-		f.writeRequestRefusal(w, "HTTP request trailers are unsupported by the selected call broker; retry without trailers.", "", "", authorization)
+		f.writeRequestRefusal(w, "The broker does not support request trailers, so nothing was sent. Send the request without trailers.", "", "", authorization)
 		return
 	}
 	bodyPresent := len(body) != 0 || r.ContentLength > 0 || len(r.TransferEncoding) != 0 || r.Body != http.NoBody || hasContentLength
 	call := HTTPCall{Method: r.Method, Path: path, Query: query, Headers: headers, BodyPresent: bodyPresent,
 		Body: body}
 	if err := validateHTTPFields(call.Method, call.Path, call.Query); err != nil {
-		f.writeRequestRefusal(w, "HTTP request method, path or query is invalid; correct it and retry.", "", "", authorization)
+		f.writeRequestRefusal(w, "The request method, path or query is not valid, so nothing was sent. Fix it and send the request again.", "", "", authorization)
 		return
 	}
 
@@ -226,7 +226,7 @@ func (f HTTPFront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if httpFrontMayHaveTransmitted(err) {
 			f.writeRequestRefusal(w, httpFrontPossibleTransmissionMessage, "refused", "", authorization)
 		} else {
-			f.writeRequestRefusal(w, "The selected host broker could not be reached; inspect host launch state before retrying.", "", "", authorization)
+			f.writeRequestRefusal(w, "The host's broker could not be reached, so nothing was sent. Ask the human to run yolo check on the host, then start a new jail.", "", "", authorization)
 		}
 		return
 	}
@@ -408,11 +408,11 @@ func (f HTTPFront) seal(ctx context.Context, address string, der []byte) (httpFr
 	}
 	var reply httpFrontSealReply
 	if err := decodeFrontJSON(result.stdout, &reply); err != nil {
-		return httpFrontSealReply{}, fmt.Errorf("the host's seal reply is malformed (%v); update yolo on the host and relaunch", err)
+		return httpFrontSealReply{}, fmt.Errorf("The host's reply to the web broker is malformed (%v). Restart the jail so its tools match the host's yolo.", err)
 	}
 	sum, err := hex.DecodeString(reply.TokenSHA256)
 	if err != nil || len(sum) != sha256.Size || reply.TokenSHA256 != strings.ToLower(reply.TokenSHA256) || !validHTTPFrontFieldName(reply.CredentialHeader) || strings.ContainsAny(reply.CredentialPrefix, "\r\n\x00") {
-		return httpFrontSealReply{}, errors.New("the host's seal reply names no usable token hash or credential field; update yolo on the host and relaunch")
+		return httpFrontSealReply{}, errors.New("The host's reply to the web broker is missing details it needs. Restart the jail so its tools match the host's yolo.")
 	}
 	return reply, nil
 }
@@ -521,7 +521,7 @@ func (f HTTPFront) writeRefusal(w http.ResponseWriter, status int, message, verd
 		Message string `json:"message"`
 	}{{Message: message}}})
 	if len(body) > httpFrontErrorBodySize {
-		body = []byte(`{"errors":[{"message":"HTTP call refused; inspect host state before retrying."}]}`)
+		body = []byte(`{"errors":[{"message":"The broker refused this request. Ask the human to run yolo check on the host."}]}`)
 	}
 	_, _ = w.Write(body)
 }
@@ -535,7 +535,7 @@ func frontVerdictMessage(v Verdict) string {
 		parts = append(parts, v.Next)
 	}
 	if len(parts) == 0 {
-		return "HTTP call refused; inspect host approval state before retrying."
+		return "The broker refused this request. Ask the human to run yolo approve on the host to see pending requests."
 	}
 	return strings.Join(parts, ". ")
 }
@@ -655,12 +655,12 @@ func httpFrontGeneration(list, loophole string) (string, error) {
 			continue
 		}
 		if seen {
-			return "", fmt.Errorf("%s names loophole %q twice; relaunch the jail", paths.HTTPFrontGenerationsEnv, loophole)
+			return "", fmt.Errorf("%s names %q twice, so the web broker did not start. Restart the jail.", paths.HTTPFrontGenerationsEnv, loophole)
 		}
 		found, seen = generation, true
 	}
 	if !callbrokerinput.ValidHTTPFrontGeneration(found) {
-		return "", fmt.Errorf("%s carries no valid generation for loophole %q; relaunch the jail with the selected pack", paths.HTTPFrontGenerationsEnv, loophole)
+		return "", fmt.Errorf("%s has no valid entry for %q, so the web broker did not start. Restart the jail with the pack selected.", paths.HTTPFrontGenerationsEnv, loophole)
 	}
 	return found, nil
 }
@@ -748,16 +748,16 @@ func serveHTTPFront(ctx context.Context, endpoint, loophole, generation string, 
 		}
 	}()
 	if endpoint == "" || loophole == "" || !callbrokerinput.ValidHTTPFrontGeneration(generation) {
-		return errors.New("HTTP front requires a selected host endpoint, loophole and generation; relaunch the jail with the selected pack")
+		return errors.New("The web broker is missing settings from the host, so it did not start. Restart the jail with the pack selected.")
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return fmt.Errorf("HTTP front cannot bind a loopback port; relaunch the jail: %w", err)
+		return fmt.Errorf("The web broker could not open a local port (%w), so it did not start. Restart the jail.", err)
 	}
 	certificate, der, err := mintHTTPFrontCertificate()
 	if err != nil {
 		_ = listener.Close()
-		return fmt.Errorf("HTTP front cannot mint its certificate; relaunch the jail: %w", err)
+		return fmt.Errorf("The web broker could not create its certificate (%w), so it did not start. Restart the jail.", err)
 	}
 	front := HTTPFront{Endpoint: endpoint, Timeout: timeout, Generation: generation}
 	if front.Timeout <= 0 {
@@ -768,7 +768,7 @@ func serveHTTPFront(ctx context.Context, endpoint, loophole, generation string, 
 	cancelSeal()
 	if err != nil {
 		_ = listener.Close()
-		return fmt.Errorf("HTTP front could not seal its generation: %w", err)
+		return fmt.Errorf("The web broker could not register itself with the host (%w), so it did not start. Restart the jail.", err)
 	}
 	front.TokenSHA256, _ = hex.DecodeString(reply.TokenSHA256)
 	front.Header, front.Prefix = reply.CredentialHeader, reply.CredentialPrefix
@@ -795,6 +795,6 @@ func serveHTTPFront(ctx context.Context, endpoint, loophole, generation string, 
 		if ctx.Err() != nil {
 			return nil
 		}
-		return errors.New("HTTP front listener stopped unexpectedly; restart the selected pack")
+		return errors.New("The web broker stopped unexpectedly. Restart the jail.")
 	}
 }

@@ -213,7 +213,7 @@ func TestAnUnusedReservedPackTreeIsUnsealedAndRemovedAsTheHost(t *testing.T) {
 	out.Reset()
 	d.Run = func([]string) int { return 1 }
 	finishPackTree(d, printer{w: &out}, &packTreeUse{root: root, owned: true})
-	if !strings.Contains(out.String(), "Could not remove guest pack tree") ||
+	if !strings.Contains(out.String(), "could not remove this session's copy of its packs") ||
 		!strings.Contains(out.String(), chmodBin+" -R -- u+w "+shquote.Quote(root)) || strings.Contains(out.String(), "sudo") {
 		t.Errorf("a failed removal does not name the host's commands:\n%s", out.String())
 	}

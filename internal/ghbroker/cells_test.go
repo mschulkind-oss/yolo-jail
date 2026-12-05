@@ -129,7 +129,7 @@ func TestAWorkingSetPRRunsItsShippedCellsAndAsksForAnApproval(t *testing.T) {
 		if code != ExitTempFail || gh.writes() != writes {
 			t.Fatalf("%v on a working-set PR ran unasked: code %d, writes %d: %s", argv, code, gh.writes(), msg)
 		}
-		if !strings.Contains(msg, "approving PR o/r#7 asks here") || !strings.Contains(msg, "working_set.approve_prs is not granted") {
+		if !strings.Contains(msg, "approving PR o/r#7 needs the human's approval here") || !strings.Contains(msg, "working_set.approve_prs is not granted") {
 			t.Fatalf("%v: the stop does not name the cell: %s", argv, msg)
 		}
 	}

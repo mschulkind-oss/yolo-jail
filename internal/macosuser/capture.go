@@ -980,7 +980,7 @@ func selfCapturePlanProblems(plan CapturePlan) []string {
 	if len(plan.BootstrapArgv) > 0 &&
 		!containsArgPair(plan.BootstrapArgv, "/usr/bin/sandbox-exec", "-f", plan.ProfilePath) {
 		problems = append(problems, "the run-as-you capture bootstrap does not run under `sandbox-exec -f "+
-			plan.ProfilePath+"`; unconfined as you, it could write anywhere you can (MMP-D9)")
+			plan.ProfilePath+"`; unconfined as you, it could write anywhere you can")
 	}
 	host := append(append(append([][]string(nil), plan.PrepareCommands...), plan.StageCommands...),
 		plan.EnvFileCommands...)

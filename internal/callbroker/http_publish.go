@@ -30,13 +30,13 @@ func (h *HTTPHandler) publish(jail, generation, bin string) (pub callbrokerinput
 		h.audit.Append(brokeraudit.Event{Event: "publish", Service: h.input.Source, Jail: jail, Set: "client:" + bin, Outcome: outcome, Reason: reason})
 	}()
 	if h.input.HTTPFrontGeneration == "" {
-		return pub, errors.New("this launch has no selected HTTP front generation; relaunch with the client pack selected")
+		return pub, errors.New("This jail has no web client set up, so nothing was published. Restart the jail with the client's pack selected.")
 	}
 	if generation != h.input.HTTPFrontGeneration {
 		return pub, errFrontGenerationWrong
 	}
 	if jail == "" || jail != h.input.FrontJailID {
-		return pub, errors.New("HTTP client publication was not asked by this launch's jail; stop the jail and relaunch")
+		return pub, errors.New("This request did not come from the jail the broker serves, so nothing was published. Restart the jail.")
 	}
 	prepared, err := validatePreparedHTTPGeneration(h.inputFile, h.input)
 	if err != nil {
@@ -49,17 +49,17 @@ func (h *HTTPHandler) publish(jail, generation, bin string) (pub callbrokerinput
 	for i := range prepared.Clients {
 		if prepared.Clients[i].Bin == bin {
 			if plan != nil {
-				return pub, fmt.Errorf("the prepared generation names client %s twice; stop the jail and relaunch", bin)
+				return pub, fmt.Errorf("This jail's web client list names %s twice, so nothing was published. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.", bin)
 			}
 			plan = &prepared.Clients[i]
 		}
 	}
 	if plan == nil {
-		return pub, fmt.Errorf("client %s is not a selected client of this front; run it through its own pack's front", bin)
+		return pub, fmt.Errorf("%s is not a client of this broker, so nothing was published. Run it through its own pack.", bin)
 	}
 	cell := callbrokerinput.HTTPClientCell{Pack: plan.Pack, Bin: plan.Bin, RecipeIdentity: plan.RecipeIdentity, Setup: prepared.Setup}
 	if h.published == nil || !h.published(cell) {
-		return pub, fmt.Errorf("client %s (pack %s) is not published under setup %s: that cell has not passed its own publication proof; it runs without the front's URL, token and trust", plan.Bin, plan.Pack, prepared.Setup)
+		return pub, fmt.Errorf("%s (from the %s pack) is not set up under %s, so it runs without the broker's web address, token and trust. Restart the jail, and if it happens again report it to the pack's author.", plan.Bin, plan.Pack, prepared.Setup)
 	}
 	h.front.mu.Lock()
 	defer h.front.mu.Unlock()
@@ -73,7 +73,7 @@ func (h *HTTPHandler) publish(jail, generation, bin string) (pub callbrokerinput
 		CertificateBase64: base64.StdEncoding.EncodeToString(h.front.seal.CertificateDER),
 		TokenVariable:     plan.TokenVariable, URLVariable: plan.URLVariable, TrustVariable: plan.TrustVariable}
 	if err := pub.Validate(); err != nil {
-		return callbrokerinput.HTTPClientPublication{}, errors.New(err.Error() + "; stop the jail and relaunch")
+		return callbrokerinput.HTTPClientPublication{}, errors.New(err.Error() + ". Restart the jail.")
 	}
 	return pub, nil
 }
@@ -84,19 +84,19 @@ func (h *HTTPHandler) handlePublish(s *hostservice.Session, generation string) {
 	raw, _ := s.Get("client")
 	bin, ok := raw.(string)
 	if !ok || bin == "" {
-		s.Stderr("Invalid HTTP client publication request; update yolo in the jail.\n")
+		s.Stderr("The jail's tools and the host's yolo disagree on how to talk to each other. Restart the jail so its tools match the host's yolo.\n")
 		s.Exit(64)
 		return
 	}
 	pub, err := h.publish(s.JailID, generation, bin)
 	if err != nil {
-		s.Stderr("HTTP client publication refused: " + err.Error() + "\n")
+		s.Stderr("The host did not publish this web client: " + err.Error() + "\n")
 		s.Exit(64)
 		return
 	}
 	answer, err := json.Marshal(pub)
 	if err != nil {
-		s.Stderr("HTTP client publication cannot be encoded; stop the jail and relaunch.\n")
+		s.Stderr("yolo could not write the web client's settings. This is a yolo bug. Restart the jail and report it at the issues page with yolo --version.\n")
 		s.Exit(64)
 		return
 	}
@@ -113,7 +113,7 @@ const httpClientPublishTimeout = 30 * time.Second
 func FetchHTTPClientPublication(ctx context.Context, endpoint, generation, bin string) (callbrokerinput.HTTPClientPublication, error) {
 	var pub callbrokerinput.HTTPClientPublication
 	if !callbrokerinput.ValidHTTPFrontGeneration(generation) || bin == "" {
-		return pub, errors.New("the client's binding names no valid front generation")
+		return pub, errors.New("This web client is not set up for this jail, so nothing was published. Restart the jail.")
 	}
 	payload, err := json.Marshal(struct {
 		Operation  string `json:"op"`
@@ -130,7 +130,7 @@ func FetchHTTPClientPublication(ctx context.Context, endpoint, generation, bin s
 	}
 	result, err := HTTPFront{Endpoint: endpoint}.exchange(ctx, payload)
 	if err != nil {
-		return pub, fmt.Errorf("the host's call broker could not be reached: %w", err)
+		return pub, fmt.Errorf("The host's broker could not be reached (%w), so nothing was published. Restart the jail.", err)
 	}
 	if result.exit != 0 {
 		message := strings.TrimSpace(result.stderr)
@@ -140,7 +140,7 @@ func FetchHTTPClientPublication(ctx context.Context, endpoint, generation, bin s
 		return pub, errors.New(message)
 	}
 	if err := decodeFrontJSON(result.stdout, &pub); err != nil {
-		return callbrokerinput.HTTPClientPublication{}, fmt.Errorf("the host's publication is malformed (%v); update yolo on the host and relaunch", err)
+		return callbrokerinput.HTTPClientPublication{}, fmt.Errorf("The host sent a web client setup that yolo cannot read (%v), so nothing was published. Restart the jail so its tools match the host's yolo.", err)
 	}
 	if err := pub.Validate(); err != nil {
 		return callbrokerinput.HTTPClientPublication{}, err

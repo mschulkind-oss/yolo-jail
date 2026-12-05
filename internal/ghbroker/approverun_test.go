@@ -158,7 +158,7 @@ func TestApproveRunTheGrantDoesNotCoverAsks(t *testing.T) {
 		{"a fork's run", actorGrant(brokerscope.AnyActor), true, runJSON("12345", "github-actions[bot]", "evil/r"), 0,
 			approveArgv, "never covers a fork's run"},
 		{"another actor", actorGrant("github-actions[bot]"), true, runJSON("12345", "octocat", "o/r"), 0,
-			approveArgv, "triggered by octocat, whom no approve-run grant"},
+			approveArgv, "triggered by octocat, whom no lasting permission"},
 		{"an unreadable run", actorGrant("github-actions[bot]"), true, "not json", 0,
 			approveArgv, "could not read run 12345"},
 		{"a failed read", actorGrant("github-actions[bot]"), true, bot, 1,

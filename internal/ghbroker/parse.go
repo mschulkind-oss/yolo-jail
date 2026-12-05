@@ -192,8 +192,8 @@ func parseAgainst(cmd *ghCommand, argv []string, pathIdx map[int]bool) (*parsed,
 }
 
 func unknownFlag(cmd *ghCommand, spelled string) error {
-	return refusef("flag %s is not one `gh %s` has in the gh version this broker was built "+
-		"against, and a flag the broker cannot name is refused", spelled, cmd.path)
+	return refusef("`gh %s` has no flag %s in the gh version yolo knows, so the command was refused. "+
+		"Check the spelling, or leave the flag out.", cmd.path, spelled)
 }
 
 // has reports whether the argv used the flag with this long name.

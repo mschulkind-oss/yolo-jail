@@ -201,13 +201,13 @@ func approveFailure(err error, errs io.Writer) int {
 	case errors.Is(err, brokerstore.ErrUnknownID):
 		code, next = approveExitUnknownID, "run `yolo approve` to list the current ids; an ended record is kept 7 days"
 	case errors.Is(err, brokerstore.ErrRefusedByPolicy):
-		code, next = approveExitPolicy, "Allow it once or choose a shorter --for; to widen the set, edit its entry under `brokered` in "+paths.UserConfigDisplayPath()
+		code, next = approveExitPolicy, "run `yolo approve <id>` to allow it once, or use a shorter --for"
 	case errors.Is(err, brokerstore.ErrNotConfirmed):
 		code, next = approveExitNotConfirmed, "deny it with `yolo approve <id> --deny`, or let it expire; if its jail still runs, restart it and have the agent re-run its command to file a new request"
 	}
-	if code == approveExitPolicy && strings.Contains(err.Error(), "Next:") {
+	if code == approveExitPolicy && (strings.Contains(err.Error(), "Next:") || strings.Contains(err.Error(), "yolo approve ")) {
 		// The source's own refusal already names the answer that applies.
-		fmt.Fprintf(errs, "yolo approve: %s.\n", termsafe.Visible(err.Error()))
+		fmt.Fprintf(errs, "yolo approve: %s.\n", strings.TrimSuffix(termsafe.Visible(err.Error()), "."))
 		return code
 	}
 	detail := err.Error()
@@ -215,7 +215,7 @@ func approveFailure(err error, errs io.Writer) int {
 		// The launch's scope file is gone; its path is an internal detail a toast must not carry.
 		detail = "the launch that filed this request is gone, so the host can no longer confirm it"
 	}
-	fmt.Fprintf(errs, "yolo approve: %s. Next: %s.\n", termsafe.Visible(detail), next)
+	fmt.Fprintf(errs, "yolo approve: %s. Next: %s.\n", strings.TrimSuffix(termsafe.Visible(detail), "."), next)
 	return code
 }
 

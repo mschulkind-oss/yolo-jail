@@ -112,8 +112,8 @@ func (s *Session) Start() (host string, port int, ok bool) {
 	if s.Runtime == "podman" && nested {
 		network, err := s.nestedPodmanNetwork()
 		if err != nil {
-			s.fail(out, fmt.Sprintf("could not choose a supported private network for the nested Linux builder: %v", err))
-			fmt.Fprintln(out, "Fix: inspect `podman info --format json` and use Podman with its supported private-network helper reported there")
+			s.fail(out, fmt.Sprintf("could not set up networking for the Linux build container: %v", err))
+			fmt.Fprintln(out, "Fix: install pasta (podman 6 or later) or slirp4netns (older podman) where podman can find it. `podman info --format json` shows which one podman looks for.")
 			return "", 0, false
 		}
 		nestedNetwork = network

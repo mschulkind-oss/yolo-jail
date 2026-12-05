@@ -138,7 +138,7 @@ func (t *ModelListTracker) begin(src ModelListSource, region string) *listAttemp
 func ObtainModelList(src ModelListSource, region string, budget time.Duration) ModelListAnswer {
 	if src.Profile == "" {
 		return ModelListAnswer{Note: "the aws-auth service has no profile to fetch it as (" +
-			awsauth.SettingsScope + ".profile is not set)"}
+			"allow.aws-auth.profile is not set)"}
 	}
 	cache, _ := awsauth.LoadModelCache(src.CachePath)
 	cached, have := cache.Lookup(src.Profile, region)

@@ -182,7 +182,7 @@ func TestStandingBranchAcceptsTheProductionHolder(t *testing.T) {
 		if ran := n.Load() == 1; ran != tc.ok || (code == 0) != tc.ok {
 			t.Fatalf("%s: exit %d %q, ran %v, want ran %v", tc.crossing, code, msg, ran, tc.ok)
 		}
-		if !tc.ok && !strings.Contains(msg, "standing holder mismatch") {
+		if !tc.ok && !strings.Contains(msg, "no longer this jail's broker") {
 			t.Fatalf("%s: %q", tc.crossing, msg)
 		}
 	}

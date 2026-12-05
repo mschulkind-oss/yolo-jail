@@ -246,7 +246,7 @@ func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request,
 			return err
 		}
 		if current.Outcome != OutcomeWindowed || !slices.Equal(current.Argv, d.Argv) || targetOf(current.Argv, current.Repos) != t {
-			return errors.New("current classification differs; run the command again")
+			return errors.New("what this command would change is different now from when it was checked; run the command again")
 		}
 		return nil
 	}
@@ -269,7 +269,7 @@ func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request,
 	}
 	finish := func(err error, by string) (int, string, bool) {
 		if err != nil {
-			return ExitUnavailable, "authorization or required audit failed: " + err.Error() + "; nothing ran; run the command again", true
+			return ExitUnavailable, "The broker could not check or record this write (" + err.Error() + "), so nothing ran. Run the command again; if it fails again, ask the human to run `yolo check` on the host.", true
 		}
 		if code == ghExitAuth {
 			return ExitUnavailable, noHostLogin, true
@@ -425,21 +425,21 @@ func (b *Broker) coveredWrite(ctx context.Context, fs *factSession, req Request,
 				return 0, "", false
 			}
 			stderr([]byte("github-broker: could not read whether " + t.describe() + " is still open (" + err.Error() +
-				"), so its working-set entry does not cover this write, which asks\n"))
+				"), so yolo cannot tell whether this workspace may still write to it without asking. This write needs the human's approval.\n"))
 			return 0, "", false
 		}
 		if state.Merged {
 			// A PR leaves the working set on merge (BB-D97), and the write asks.
 			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), resource, brokerstore.EndMerged,
 				mergedEndKinds()...)
-			stderr([]byte("github-broker: " + t.describe() + " is merged, so it has left this workspace's working set; this write asks\n"))
+			stderr([]byte("github-broker: " + t.describe() + " is merged, so writes to it now need the human's approval again.\n"))
 			return 0, "", false
 		}
 		if state.Closed {
 			// An item leaves the working set on close as on merge (OQ-GW10), and the write asks.
 			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), resource, brokerstore.EndClosed,
 				mergedEndKinds()...)
-			stderr([]byte("github-broker: " + t.describe() + " is closed, so it has left this workspace's working set; this write asks\n"))
+			stderr([]byte("github-broker: " + t.describe() + " is closed, so writes to it now need the human's approval again.\n"))
 			return 0, "", false
 		}
 		cell = cellOf(t, state.PR)
@@ -516,29 +516,29 @@ func (b *Broker) afterWrite(t writeTarget, argv []string, code int, out []byte, 
 		}
 		n := createdNumber(t, argv, out)
 		if n == 0 {
-			say("could not read the new " + what + "'s number from gh's output, so it was not added to this workspace's " +
-				"working set; the next write to it asks, and `yolo approve <id>` (once) or `yolo approve <id> --for 15m` on the host answers it")
+			say("could not read the new " + what + "'s number from gh's output, so yolo did not record it " +
+				"in the list of items it may write to without asking. The next write to it needs the human's approval, which they give with `yolo approve <id>` (once) or `yolo approve <id> --for 15m` on the host.")
 			return
 		}
 		e, _, err := b.store.AddWorking(brokerstore.WorkingEntry{Workspace: b.workspace, Repo: t.storeRepo(), Kind: kind,
 			Resource: "#" + strconv.Itoa(n), By: by})
 		if err != nil {
-			say(fmt.Sprintf("%s %s#%d was created, but could not be recorded in this workspace's working set (%v); "+
-				"the next write to it asks", what, t.Repo, n, err))
+			say(fmt.Sprintf("%s %s#%d was created, but yolo could not record it as this workspace's (%v). "+
+				"The next write to it will need the human's approval.", what, t.Repo, n, err))
 			return
 		}
-		next := "comments, edits, reviews that do not approve, and closing it now run without asking; an approval or a merge still asks"
+		next := "comments, edits, reviews that do not approve, and closing it run unasked. An approval or a merge still needs the human's approval."
 		if kind == brokerstore.WorkingIssue {
-			next = "comments, edits and closing it now run without asking"
+			next = "comments, edits and closing it run unasked."
 		}
-		say(fmt.Sprintf("%s %s#%d joined this workspace's working set (%s): %s", what, t.Repo, n, e.ID, next))
+		say(fmt.Sprintf("%s %s#%d (%s) is now one this workspace may write to without asking: %s", what, t.Repo, n, e.ID, next))
 	case targetPR, targetIssue:
 		// A close through the broker ends the item's entries (OQ-GW10); a reopen asks once.
 		if p, err := parseArgv(argv); err == nil && (p.cmd.path == "pr close" || p.cmd.path == "issue close") && !p.has("help") {
 			if _, err := b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), brokerstore.EndClosed,
 				mergedEndKinds()...); err != nil {
-				say("the close ran, but " + t.describe() + "'s working-set entry could not be ended (" + err.Error() +
-					"); the next write to it reads that it is closed and asks")
+				say("the close ran, but yolo could not end this workspace's permission to write to " + t.describe() + " without asking (" + err.Error() +
+					"). The next write to it will check again and need the human's approval.")
 			}
 		}
 	case targetMerge:
@@ -548,8 +548,8 @@ func (b *Broker) afterWrite(t writeTarget, argv []string, code int, out []byte, 
 		}
 		if _, err := b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), brokerstore.EndMerged,
 			mergedEndKinds()...); err != nil {
-			say("the merge ran, but " + t.describe() + "'s working-set entry could not be ended (" + err.Error() +
-				"); the next write to it reads that it is merged and asks")
+			say("the merge ran, but yolo could not end this workspace's permission to write to " + t.describe() + " without asking (" + err.Error() +
+				"). The next write to it will check again and need the human's approval.")
 		}
 	}
 }

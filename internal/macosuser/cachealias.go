@@ -67,7 +67,7 @@ func cacheAliasProblems(plan RunPlan) []string {
 	var problems []string
 	if plan.RunAs.Mode != ModeSelf {
 		problems = append(problems, "the plan carries a cache alias but runs as the separate "+
-			"sandbox account, whose files in your cache would not be yours (OQ-BF11)")
+			"sandbox account, whose files in your cache would not be yours")
 	}
 	for _, a := range plan.CacheAliases {
 		switch {

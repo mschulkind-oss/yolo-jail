@@ -333,7 +333,7 @@ func (s ContextSiting) siteOne(workspace string, l ContextLink) siteVerdict {
 	src := l.Source
 	if l.Rel() == "" {
 		return siteVerdict{reason: "its jail path " + l.Dest + " is not under " + paths.ContainerContextDir +
-			": with no mount namespace a context mount here is only a name inside $" +
+			": on macOS a context mount here is only a name inside $" +
 			paths.ContextDirEnv + ", and yolo will not move it to a path you did not choose",
 			brief: briefOutsideCtx}
 	}
@@ -400,7 +400,7 @@ func (s ContextSiting) siteOne(workspace string, l ContextLink) siteVerdict {
 		return siteVerdict{reason: "its source " + src + " is on another volume (under " + s.VolumesRoot +
 			"): whether the yolo account gets through a removable or network volume's ownership " +
 			"and privacy protections has not been measured, so this backend refuses one until it is",
-			brief: "macos-user can't reach another volume yet"}
+			brief: "on macOS, yolo cannot yet share a folder from another disk"}
 	}
 	if l.RW && (s.SharedRoot == "" || src == s.SharedRoot || !pathWithin(src, s.SharedRoot, false)) {
 		return siteVerdict{reason: "a read-write source must sit under " + s.SharedRoot + ", and " + src +
@@ -424,8 +424,8 @@ func (s ContextSiting) siteOne(workspace string, l ContextLink) siteVerdict {
 }
 
 // oneModeClause is §3.4's reason, shared by every overlap refusal.
-const oneModeClause = ": with no mount namespace one path carries one mode here, so the mount " +
-	"would either be writable or make part of what the sandbox writes read-only"
+const oneModeClause = ": on macOS a folder cannot be read-only in one place and writable in another, " +
+	"so yolo cannot add this mount here"
 
 // siteAgainst is rule 10's cross-link half and rule 11, for links[i] against the others,
 // comparing as the volume does (fold): the context dir is on the same volume as the sources.
@@ -497,7 +497,7 @@ func SiteContextCopies(s ContextSiting, copies, links []ContextLink, occupied []
 		if c.Rel() == "" {
 			brief = briefOutsideCtx
 			why = "its jail path " + c.Dest + " is not under " + paths.ContainerContextDir +
-				": with no mount namespace a copied file here can only land inside $" +
+				": on macOS a copied file here can only land inside $" +
 				paths.ContextDirEnv
 		}
 		for _, p := range occupied {
