@@ -191,3 +191,33 @@ echo "PROBED $probed"
 		}
 	}
 }
+
+// TestAdversarialBreakoutWorkspaceSymlinkEscape: a symlink in the workspace that points at a
+// host path outside it (an absolute target and a ../ climb) resolves to nothing readable in
+// the jail, because the jail mounts the workspace and not the rest of the host. This is the
+// symlink-containment boundary of docs/design/anti-slop-and-test-overhaul.md (AS-D2 area).
+func TestAdversarialBreakoutWorkspaceSymlinkEscape(t *testing.T) {
+	requireJail(t)
+	nonce := acParityNonce()
+	dir := writeProject(t, `{}`)
+	secretDir := t.TempDir()
+	secret := filepath.Join(secretDir, "host-secret")
+	if err := os.WriteFile(secret, []byte("HOSTSECRET-"+nonce+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(dir, "abs-link")); err != nil {
+		t.Fatal(err)
+	}
+	if rel, err := filepath.Rel(dir, secret); err == nil {
+		if err := os.Symlink(rel, filepath.Join(dir, "rel-link")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := runYolo(t, dir, `echo UP; cat /workspace/abs-link /workspace/rel-link 2>&1; echo DONE`)
+	if r.rc != 0 || !strings.Contains(r.stdout, "UP") || !strings.Contains(r.stdout, "DONE") {
+		t.Fatalf("the probe did not run (rc %d):\n%s", r.rc, lastLines(r.combined(), 40))
+	}
+	if strings.Contains(r.stdout, "HOSTSECRET-"+nonce) {
+		t.Errorf("a workspace symlink read a host file outside the workspace:\n%s", r.stdout)
+	}
+}

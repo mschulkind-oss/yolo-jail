@@ -483,9 +483,11 @@ jobs:
       # computes its shards: a hand-kept regex per shard rots the first time
       # somebody adds a test, and it rots SILENTLY, the unassigned test never
       # running and every shard staying green. So each shard takes its bucket from
-      # `go test -list`, round-robin over the sorted names. A listing runs no
-      # setup (TestMain's listingOnly), so it needs no image. Round-robin is not
-      # time-balanced: a shard that collects more of the slow tests runs longer.
+      # `go test -list`, then `scripts/nightly-shard.py select` balances the
+      # names by the measured durations in .github/linux-integration-durations.txt.
+      # A listing runs no setup (TestMain's listingOnly), so it needs no image.
+      # A stale table costs balance only: every shard computes the same whole
+      # partition, so the union is the listing whatever the table says.
       - name: Select this shard's tests
         id: shard
         run: |
@@ -495,7 +497,7 @@ jobs:
           total="$INTEGRATION_SHARDS"
           idx=${{ matrix.shard }}
           echo "$total" > /tmp/shard/total
-          awk -v t="$total" -v i="$idx" 'NR % t == (i - 1) % t' /tmp/shard/all-tests > /tmp/shard/my-tests
+          python3 scripts/nightly-shard.py select --durations .github/linux-integration-durations.txt --total "$total" --index "$idx" < /tmp/shard/all-tests > /tmp/shard/my-tests
           count=$(wc -l < /tmp/shard/my-tests | tr -d ' ')
           echo "shard $idx/$total selected $count of $(wc -l < /tmp/shard/all-tests | tr -d ' ') tests"
           # A SHARD THAT RUNS NOTHING MUST NOT BE GREEN: an empty bucket would

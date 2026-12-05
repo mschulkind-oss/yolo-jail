@@ -29,6 +29,10 @@ import (
 //     block-only-recursive matrix lives in internal/entrypoint/shims_behavior_test.go;
 //     here we only confirm the wiring fires + surfaces the custom text).
 //   - ls    → rc 0 + /workspace (an unblocked tool runs normally).
+//   - yolo check --no-build → rc 0 + the "YOLO Jail Check" banner: an in-jail agent can
+//     run it mid-session. Merged here from TestYoloCheckAvailableInsideJail (same
+//     tempProject fixture, read-only) to save one container launch; its banner and rc
+//     assertions are kept below, and yolo check's own findings print on failure.
 func TestBlockedTools(t *testing.T) {
 	requireJail(t)
 	dir := tempProject(t)
@@ -36,6 +40,7 @@ func TestBlockedTools(t *testing.T) {
 		`curl --version; echo "CURL rc=$?"`,
 		`grep -r 'foo' .; echo "GREP rc=$?"`,
 		`ls -d /workspace; echo "LS rc=$?"`,
+		`yolo check --no-build; echo "CHECK rc=$?"`,
 	}, "\n"))
 	out := r.combined() // block messages go to stderr, ls to stdout; check both.
 
@@ -59,6 +64,15 @@ func TestBlockedTools(t *testing.T) {
 	}
 	if !strings.Contains(r.stdout, "/workspace") {
 		t.Fatalf("expected /workspace in stdout, got:\n%s", r.stdout)
+	}
+	// yolo check: stdout carries its per-section findings, stderr only launch narration,
+	// so a failure reports stdout first.
+	if !strings.Contains(r.stdout, "CHECK rc=0") {
+		t.Fatalf("expected `yolo check --no-build` rc 0 in the jail\n--- stdout (yolo check's own findings) ---\n%s\n"+
+			"--- stderr (launch narration) ---\n%s", r.stdout, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "YOLO Jail Check") {
+		t.Fatalf("expected 'YOLO Jail Check' banner in stdout, got:\n%s", r.stdout)
 	}
 }
 
@@ -255,28 +269,6 @@ func TestYoloDirectCommand(t *testing.T) {
 	}
 	if !strings.Contains(r.stdout, "/workspace") {
 		t.Fatalf("expected /workspace in stdout, got:\n%s", r.stdout)
-	}
-}
-
-// TestYoloCheckAvailableInsideJail confirms an in-jail agent can run
-// `yolo check --no-build` mid-session (the in-jail yolo shim works without the
-// Python toolchain — this subsumes the dropped test_yolo_help_inside_jail).
-func TestYoloCheckAvailableInsideJail(t *testing.T) {
-	requireJail(t)
-	dir := tempProject(t)
-	r := runYolo(t, dir, "yolo check --no-build")
-	if r.rc != 0 {
-		// BOTH STREAMS, and stdout FIRST — `yolo check` writes its per-section [FAIL]/[WARN]
-		// findings to STDOUT and only the launch narration to stderr. Dumping stderr alone
-		// (what this did until 2026-09-15) reports the one thing that cannot explain the
-		// failure: on the macOS nightly it printed a full launch log ending at the in-jail
-		// version banner, with not one word about which section refused. A diagnostic that
-		// omits the channel carrying the verdict costs a whole nightly cycle to re-ask.
-		t.Fatalf("expected rc 0, got %d\n--- stdout (yolo check's own findings) ---\n%s\n"+
-			"--- stderr (launch narration) ---\n%s", r.rc, r.stdout, r.stderr)
-	}
-	if !strings.Contains(r.stdout, "YOLO Jail Check") {
-		t.Fatalf("expected 'YOLO Jail Check' banner in stdout, got:\n%s", r.stdout)
 	}
 }
 
