@@ -31,3 +31,26 @@ func TestNoShippedPackOffersTheRemovedApproveFlags(t *testing.T) {
 		}
 	}
 }
+
+// TestYoloGitSkillPointsToTheStandingCheckBeforePushOrRequest: the shipped yolo-git skill
+// sends an agent to `yolo access --json git` before `yolo access -- git push` or `yolo request`.
+func TestYoloGitSkillPointsToTheStandingCheckBeforePushOrRequest(t *testing.T) {
+	b, err := officialpacks.FS.ReadFile("git/skills/yolo-git/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	check := strings.Index(text, "yolo access --json git")
+	if check < 0 {
+		t.Fatal("the yolo-git skill does not name `yolo access --json git`")
+	}
+	for _, later := range []string{"yolo access --json -- git push", "yolo request"} {
+		i := strings.Index(text, later)
+		if i < 0 {
+			t.Fatalf("the yolo-git skill does not mention %q", later)
+		}
+		if check > i {
+			t.Errorf("the skill names %q before the standing check `yolo access --json git`", later)
+		}
+	}
+}
