@@ -1,36 +1,37 @@
 ---
 title: "Test suite speed"
 date: 2026-09-27
-status: in-review
-stage: DESIGN
-next: "Audit the remaining timer tests and the slow package setups recorded by the latest retake before choosing the next bounded source change; then repeat the target measurements only when host-wide idleness can be verified"
+status: accepted
+stage: DECIDED
+next: "Add the opt-in local integration-sharding Justfile recipe (TS-D3, reusing scripts/nightly-shard.py); audit the remaining timer tests and dominant package setups recorded by the 2026-10-08 retake; and repeat the target measurements only when host-wide idleness can be verified"
 tags: [testing, ci, performance, plan]
-summary: "The suite-speed investigation, changes built so far, measurement recipes and retakes, and the remaining questions about the landing gate and darwin lint."
+summary: "The suite-speed investigation, changes built so far, measurement recipes and retakes, and the settled decisions on the landing gate, darwin lint, and local integration sharding (TS-D1–TS-D3)."
 ---
 
 # The suite got slower because tests were added, and the suite got run more often
 
-**Current status, 2026-10-09.** The refreshed recipe-1 and recipe-3 measurements are recorded at [the 2026-10-08 retake](#retaken-2026-10-08-on-the-clean-source-tree). All five commands passed, but the warm unit time and the three-run integration median both exceed their targets. Host-wide idleness was not verified, so this is not a valid target-acceptance check. The plan remains partly built: [OQ-TS4](#OQ-TS4) remains open ([OQ-TS2](#OQ-TS2) was ruled and built 2026-11-03), and the next source work is a bounded audit of the remaining waits and dominant package setups.
+**Status:** 2026-12-05 (audited against `b95317dba8e4`) — partly built; all open questions are
+settled ([Decision Ledger](#decision-ledger)). Five original work items landed (see below);
+[OQ-TS1](#OQ-TS1) and [OQ-TS3](#OQ-TS3) were answered 2026-09-29, [OQ-TS2](#OQ-TS2) was ruled by
+the owner on 2026-11-03 and built in `101f766b8`, and [OQ-TS4](#OQ-TS4) and [OQ-TS5](#OQ-TS5) were
+settled 2026-12-03 as designer decisions [TS-D2](#TS-D2) and [TS-D3](#TS-D3) (reversible by the
+owner). The 2026-10-08 recipe-1 and recipe-3 retake passed all five commands, but the warm unit
+time and the three-run integration median both exceeded their targets and host-wide idleness was
+not verified, so it is not a valid target-acceptance check. What remains owed: building the opt-in
+local integration-sharding recipe ([TS-D3](#TS-D3)), a bounded audit of the remaining timer waits
+and dominant package setups, and verified-idle target re-measurements.
 
-**Status:** 2026-09-27. Evidence measured 2026-09-27 against `71114ecc` and its parents.
-Five work items are ruled and being built, and some have landed, among them the **integration**
-partition's two isolations ([OQ-TS1](#decision-ledger)'s answer names the commits). Read in the tree on
-2026-09-30, not re-measured: most of the other four partitions' fixes are in too
-(`startExternalServiceHarness` takes a readiness deadline, the bounded-wait test fakes its clock,
-the bootstrap tests carry a fake `fc-cache`, `TestASocketPathThatExistsAccepts` runs 500 rounds,
-and `check-ci` is `[parallel]`), while `perf.SlowSpanThreshold` is still a fixed constant.
-**Retaken 2026-10-01** at `d4e435a3`, on a machine other agents were using
-([the retake](#retaken-2026-10-01-and-which-targets-hold)): the warm `check-ci` target holds on a
-test-cache hit (6.4 s); the unit target does not (69.0 s, `internal/cli/run` 67.5 s), nor the
-integration one (498.0 s, one run); and nothing of the five items as written is left, the misses
-coming from tests added since. Four questions each
-asked for one more lever. [OQ-TS1](#decision-ledger) and [OQ-TS3](#decision-ledger) were answered 2026-09-29, both as
-leaned and both adding no lever ([Decision Ledger](#decision-ledger)). [OQ-TS2](#OQ-TS2) was
-ruled by the owner on 2026-11-03, not as leaned, and built in `101f766b8`.
-[OQ-TS4](#OQ-TS4) is still open, and none of the five work items waits on it. [OQ-TS5](#OQ-TS5),
-whether integration sharding gets a local recipe, came with the
-[integration sharding](#integration-sharding-separate-processes-not-tparallel) section this plan
-absorbed on 2026-11-12.
+**History of baselines and cuts.** Evidence was first measured 2026-09-27 against `71114ecc` and
+its parents. The five original work items landed by 2026-09-30: the **integration** partition's
+two isolations (`bef9fc90`, `2a50babc`), `startExternalServiceHarness` taking a readiness deadline,
+the bounded-wait test faking its clock, bootstrap tests carrying a fake `fc-cache`,
+`TestASocketPathThatExistsAccepts` running 500 rounds, `check-ci` marked `[parallel]`, and
+`perf.SlowSpanThreshold` turned into a `var` (`internal/perf/perf.go:156`). Retaken 2026-10-01 at
+`d4e435a3` on a busy machine ([the retake](#retaken-2026-10-01-and-which-targets-hold)): warm
+`check-ci` held on a test-cache hit (6.4 s), while unit (69.0 s) and integration (498.0 s, one run)
+missed because of tests added since. Follow-on cuts landed 2026-10-08, 2026-11-03 (`internal/cli`
+git-spawn levers A and B), and 2026-11-12 (event-driven waits; integration sharding absorbed into
+this plan).
 
 > **In short (the 09-27 baseline).** No existing test got slower. The time went into tests added since mid-August,
 > several of which wait on real clocks, and into running the full suite 28 to 34 times a day.
@@ -42,7 +43,9 @@ and about 5 h went to the integration suite. Measured the same day.
 
 **Start at [Where the time goes](#where-the-time-goes).** Each work item fixes one row there.
 
-**Needs your ruling:** [OQ-TS4](#OQ-TS4), [OQ-TS5](#OQ-TS5).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger));
+[TS-D2](#TS-D2) and [TS-D3](#TS-D3) are designer decisions (settling [OQ-TS4](#OQ-TS4) and
+[OQ-TS5](#OQ-TS5) on 2026-12-03) that the owner may overturn.
 
 **Reads with:** [Integration sharding](#integration-sharding-separate-processes-not-tparallel)
 (why the integration suite is serial, the measured four-shard run, and the parked in-process
@@ -98,8 +101,8 @@ says, since `internal/cli/run` alone took 70.7 s of it.
   `TestExternalServiceRemovesStaleEndpoint` 0.3 s, against 5.01 s each, and
   `TestWaitForRunningContainerGivesUpBounded` 0.4 s. The slow-span tests no longer wait,
   recording a span past the threshold directly (`slowSpanEnd`,
-  [`timingspans_test.go:285`](../../internal/cli/run/timingspans_test.go#L285)), while
-  `perf.SlowSpanThreshold` is still a fixed 1 s constant. **What doubled the package instead:**
+  [`timingspans_test.go:314`](../../internal/cli/run/timingspans_test.go#L314)), and
+  `perf.SlowSpanThreshold` is now a `var` ([`perf.go:156`](../../internal/perf/perf.go#L156)). **What doubled the package instead:**
   six tests added from 09-26 to 09-29 (`git log -S` on each name) take 31.4 s together.
   `TestATreeTheTeardownCannotProveGoneOutlivesRun` takes 15.0 s;
   `TestASpawnWithNoApprovedScopeFailsClosed` and
@@ -221,15 +224,18 @@ passing both times. That is 255 s saved, 23%, under more load. The two heaviest 
 below, is now measured; how yolo or its tests would pick that binary is still a ruling.
 `internal/entrypoint` took 655 s the same day, so it does not approach the gate.
 
-**The gate's bound, 2026-11-03: the per-package timeout settles it, at 45 minutes.** The Mac
-timed `internal/cli` out again under `just done` (1359 s alone with `-timeout 25m` while the
-macos-user and integration suites ran, the lab report
+**The gate's bound, 2026-11-03 (raised to `3h` on 2026-11-24):** the per-package timeout settles
+it. On 2026-11-03 the Mac timed `internal/cli` out again under `just done` (1359 s alone with
+`-timeout 25m` while the macos-user and integration suites ran, the lab report
 `2026-11-03-mac-slice-12a-witness-w1.md`),
 and check-macos's three `internal/cli` shards summed to about 9 minutes on an idle runner, so the
 work is legitimately that long. `SHORT_TEST_TIMEOUT` in
-[`scripts/go_packages.py`](../../scripts/go_packages.py) is now the one bound, twice the slowest
-run, and both `just test-fast` and `just done`'s changed-package `go test` take it; the latter
-took go test's default of 10 minutes before. The three levers below were ruled 2026-11-03 (all three, fewer starts first); the bound only stops the gate from failing on time when no test hung.
+[`scripts/go_packages.py`](../../scripts/go_packages.py) is now the one bound (set to `45m` on
+2026-11-03, and raised to `3h` on 2026-11-24 after `internal/cli` reached 15 min idle on Linux and
+passed 45 min under host load), and both `just test-fast` and `just done`'s changed-package
+`go test` take it; the latter took go test's default of 10 minutes before. The three levers below
+were ruled 2026-11-03 (all three, fewer starts first); the bound only stops the gate from failing
+on time when no test hung.
 
 **INFERRED from the lab report's two timings, superseded by the measurement above:** the two tests it names take 45.9 s and 29.8 s on
 the Mac, and start 1468 and 837 `git` processes on Linux, so each start costs about 31 to 36 ms
@@ -324,10 +330,10 @@ it calls `t.Parallel()`. The 15 slowest unit tests in the tree were all added be
 
 | Test(s) | Cost | Why | Evidence |
 | :--- | :--- | :--- | :--- |
-| `TestExternalServiceWaitsForCompleteEndpoint`, `TestExternalServiceRemovesStaleEndpoint` | 5.01 s each | `startExternalServiceHarness` never sets `o.ServiceReadyTimeout`, so these two tests wait for the production default. Other tests in the file set it to 300 ms. | [`hostservices_test.go:156`](../../internal/cli/run/hostservices_test.go#L156), [`:323`](../../internal/cli/run/hostservices_test.go#L323) |
-| `TestWaitForRunningContainerGivesUpBounded` | 5.0 s | The loop checks its deadline with `o.Now()`, which the test can fake, but it sleeps with `time.Sleep`, which the test cannot. A faked clock therefore saves nothing. | [`lifecycle.go:310`](../../internal/cli/run/lifecycle.go#L310), [`stalecollision_test.go:106`](../../internal/cli/run/stalecollision_test.go#L106) |
-| Two slow-span tests | ~3.1 s | The slow-span threshold is a fixed 1 s constant, so each test has to wait past it for real. | [`perf.go:85`](../../internal/perf/perf.go#L85) |
-| Four bootstrap tests in `internal/entrypoint` | ~8 s | The fake tool directory has no `fc-cache`, so these tests run the real `fc-cache -f`. | [`shell.go:399`](../../internal/entrypoint/shell.go#L399) |
+| `TestExternalServiceWaitsForCompleteEndpoint`, `TestExternalServiceRemovesStaleEndpoint` | 5.01 s each | `startExternalServiceHarness` never sets `o.ServiceReadyTimeout`, so these two tests wait for the production default. Other tests in the file set it to 300 ms. | [`hostservices_test.go:168`](../../internal/cli/run/hostservices_test.go#L168), [`:186`](../../internal/cli/run/hostservices_test.go#L186) |
+| `TestWaitForRunningContainerGivesUpBounded` | 5.0 s | The loop checks its deadline with `o.Now()`, which the test can fake, but it sleeps with `time.Sleep`, which the test cannot. A faked clock therefore saves nothing. | [`lifecycle.go:513`](../../internal/cli/run/lifecycle.go#L513), [`stalecollision_test.go:106`](../../internal/cli/run/stalecollision_test.go#L106) |
+| Two slow-span tests | ~3.1 s | The slow-span threshold was a fixed 1 s constant (now `var SlowSpanThreshold`), so each test had to wait past it for real. | [`perf.go:156`](../../internal/perf/perf.go#L156) |
+| Four bootstrap tests in `internal/entrypoint` | ~8 s | The fake tool directory had no `fc-cache`, so these tests ran the real `fc-cache -f` (since changed to unforced `fc-cache`). | [`shell.go:392`](../../internal/entrypoint/shell.go#L392) |
 | Four refresh-lock tests in `internal/entrypoint` (added 09-25) | 11.2 s | They sleep. | measured, recipe 1 |
 
 Together that is about 18.2 s of `internal/cli/run`'s 40.8 s, and about 19 s of
@@ -374,12 +380,12 @@ On 09-27, 6 of 16 full runs that overlapped another full run failed. Of 21 runs 
 overlapping, 1 failed. The failed runs cost about 3,173 s, and re-running them cost another 26 min.
 Two tests failed:
 
-- **`TestYoloCheckValidConfig`** ([`cli_test.go:119`](../../integration/cli_test.go#L119)).
+- **`TestYoloCheckValidConfig`** ([`cli_test.go:149`](../../integration/cli_test.go#L149)).
   `yolo check` probes every running jail on the machine
-  ([`sections_loopholes.go:405`](../../internal/cli/check/sections_loopholes.go#L405)), so this test
+  ([`sections_loopholes.go:553`](../../internal/cli/check/sections_loopholes.go#L553)), so this test
   also sees the jails a concurrent run started.
 - **`TestImageCopyLockSerializesConcurrentLaunches`**
-  ([`concurrentlaunch_test.go:498`](../../integration/concurrentlaunch_test.go#L498)). It holds the
+  ([`concurrentlaunch_test.go:717`](../../integration/concurrentlaunch_test.go#L717)). It holds the
   machine-wide image-copy lock and removes the jail image's names from the shared podman store, so a
   concurrent run both waits on that lock and loses the image it expected.
 
@@ -431,16 +437,16 @@ file. The fixes are to tests and harnesses. None of them changes production beha
 | :--- | :--- | :--- |
 | **cli-run** | `internal/cli/run` | Sets a short `ServiceReadyTimeout` in `startExternalServiceHarness`. Makes `waitForRunningContainer`'s sleep go through the same seam as its clock, or gives the test a short deadline. Lets the slow-span tests use a lower threshold. Stops the package's tests writing `housekeeping.log` into the source tree. |
 | **entrypoint** | `internal/entrypoint` | Adds a fake `fc-cache` to the bootstrap tests' tool directory. Shortens the four refresh-lock tests' sleeps, using the seams the code already has or a fake clock. |
-| **misc-unit** | slow tests outside the two packages above | Points tests that list `/tmp` or `/dev/shm` directly (in `paths`, `loopholes` and `capture`) at a `t.TempDir()` root, where the code already has a way to pass one in. Reduces `hostservice`'s `TestASocketPathThatExistsAccepts`, which runs 2000 rounds with a tight `os.Stat` loop ([`bindready_test.go:18`](../../internal/hostservice/bindready_test.go#L18)). |
+| **misc-unit** | slow tests outside the two packages above | Points tests that list `/tmp` or `/dev/shm` directly (in `paths`, `loopholes` and `capture`) at a `t.TempDir()` root, where the code already has a way to pass one in. Reduces `hostservice`'s `TestASocketPathThatExistsAccepts`, which runs 2000 rounds with a tight `os.Stat` loop ([`bindready_test.go:26`](../../internal/hostservice/bindready_test.go#L26)). |
 | **integration** | `integration/` | Makes `TestYoloCheckValidConfig` check only its own workspace's jail. Isolates the image-copy lock test from state a concurrent run shares. Cuts the six new tests where their own setup allows. |
-| **gate-ci** | `Justfile`, `.github/workflows/ci.yml` | Puts `[parallel]` on `check-ci`, after confirming that the `just` CI installs supports the attribute (CI downloads the latest `casey/just` release, [`ci.yml:78`](../../.github/workflows/ci.yml#L78)) and that a failure still ends the recipe with a non-zero exit. Optionally runs the four lint passes in parallel. Tried `-trimpath` for `vet` and `staticcheck`, then dropped it (above). |
+| **gate-ci** | `Justfile`, `.github/workflows/ci.yml` | Puts `[parallel]` on `check-ci`, after confirming that the `just` CI installs supports the attribute (CI downloads the latest `casey/just` release, [`ci.yml:129`](../../.github/workflows/ci.yml#L129)) and that a failure still ends the recipe with a non-zero exit. Optionally runs the four lint passes in parallel. Tried `-trimpath` for `vet` and `staticcheck`, then dropped it (above). |
 
 These items must not do three things:
 
 - Add `t.Parallel()` inside `integration/`. That package is serial by rule
   ([AGENTS.md](../../AGENTS.md#testing)), and
   [Why the suite is serial](#why-the-suite-is-serial-and-why-it-cannot-just-flip) explains why.
-- Drop the darwin lint pass. [OQ-TS4](#OQ-TS4) asks about moving it, and until that is ruled it stays.
+- Drop the darwin lint pass. Settled in [TS-D2](#TS-D2): the darwin pass stays in `just lint` / `just check-ci`.
 - Weaken what any sped-up test asserts. Shortening a wait is allowed. Removing the check that followed
   the wait is not.
 
@@ -464,7 +470,7 @@ run, not how the code is written.
 
 - Running tests in parallel inside `integration/`.
   [The in-process alternative](#the-in-process-alternative-bounded-tparallel-parked) covers that,
-  and it stays parked. Separate shard processes are [OQ-TS5](#OQ-TS5).
+  and it stays retired in favor of separate shard processes ([TS-D3](#TS-D3)).
 - The CI runners' cold nix store. Its cause is inferred, not measured, so there is nothing to fix yet.
 - Model turn latency. It did not change.
 - A variable that skips the store-changing integration tests outside a landing
@@ -550,7 +556,8 @@ re-checked 2026-08-23 and 2026-09-30. It was deferred deliberately: CI runners a
 integration wall time is a convenience rather than a cost, and the fast local loop
 (`just test-fast`) never runs the container tests, which `requireJail` skips under
 `testing.Short()`. It pays off only when someone runs the full container suite locally and wants
-it faster than serial. Whether to give that a recipe is [OQ-TS5](#OQ-TS5).
+it faster than serial. Settled in [TS-D3](#TS-D3) (designer decision, 2026-12-03): add an opt-in
+local sharding recipe.
 
 ### Why the suite is serial, and why it cannot just flip
 
@@ -622,7 +629,7 @@ change for it.
 
 ### The in-process alternative: bounded `t.Parallel`, parked
 
-The original plan, kept as the alternative [OQ-TS5](#OQ-TS5) is weighed against:
+The original plan, rejected by [TS-D3](#TS-D3) in favor of separate shard processes:
 
 1. **Give each test its own global-storage root** (point `HOME` at a per-test `t.TempDir()` in the
    harness's `runCommand`), so the sentinel, nix build root and image cache stop being shared.
@@ -649,57 +656,21 @@ The original plan, kept as the alternative [OQ-TS5](#OQ-TS5) is weighed against:
 
 ## Open Questions
 
-1. <a id="OQ-TS2"></a>**OQ-TS2: Should `ci.yml` set `concurrency: cancel-in-progress`?** Today
-   `ci.yml` has no `concurrency` block, so each push to a pull request runs the whole workflow again
-   while the earlier run keeps going. At 1085 s for the x64 integration job, that adds up.
-
-   <!-- vantage: question id=OQ-TS2 leaning="Yes for pull-request branches only, keyed on the branch. No for main, where every push's result is a record of that commit and a cancelled run would leave a commit that was never checked." -->
-
-   _Leaning:_ Yes, but for pull-request branches only, with the concurrency group keyed on the branch.
-   No for `main`: there, each push's result is the record for that commit, and a cancelled run would
-   leave a landed commit that was never checked.
-
-   **Answer:**
-   > Ruled by the owner on 2026-11-03, not as leaned: one run per workflow and ref, `main`
-   > included, so a newer push cancels the older run. Built in `101f766b8`; the comment above
-   > `ci.yml`'s `concurrency` block records the ruling.
-
-2. 💬 <a id="OQ-TS4"></a>**OQ-TS4: Should the darwin lint pass run in CI only, and not in the local
-   `just check-ci`?** That pass has cost 43 s since 09-13. Taking it out of the local gate would cut
-   that time for everyone, but a darwin-only finding would then first appear after a push.
-
-   <!-- vantage: question id=OQ-TS4 leaning="No. The Justfile comment rules that the landing gate is the one that must not be blind to darwin-only files, and the pass is close to free on a warm cache. Parallelizing recovers much of the cold cost instead." -->
-
-   _Leaning:_ No. The comment above the `lint` recipe's darwin pass in the [`Justfile`](../../Justfile) rules against it: the
-   landing gate is the one that must not miss darwin-only files. On a warm cache the pass costs close
-   to nothing. Running the lint passes in parallel gets much of the cold cost back
-   without dropping it.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 <a id="OQ-TS5"></a>**OQ-TS5: Should the integration suite get a local sharding recipe?** Four
-   separate shard processes ran the Linux suite in 240.0 s against 498.0 s serial on 2026-10-01,
-   with no test failing for sharing the machine
-   ([the run](#four-shards-against-one-serial-run-2026-10-01)). No `just` recipe runs it that way
-   today; only the macOS nightly shards. A recipe would halve a full local run, at the cost of the
-   extra machine load four launches at once add.
-
-   <!-- vantage: question id=OQ-TS5 leaning="The candidate is a Justfile recipe that runs separate go test shard processes balanced by recorded per-test times, as the macOS nightly's nightly-shard.py partition does, with no t.Parallel inside integration/. TS-D1 favors adding throughput over limiting it." -->
-
-   _Leaning:_ The candidate is a `Justfile` recipe that runs separate `go test` shard processes
-   balanced by recorded per-test times, the way the macOS nightly's
-   [`nightly-shard.py`](../../scripts/nightly-shard.py) partition does, with no `t.Parallel()`
-   inside `integration/`; it replaces [the in-process plan](#the-in-process-alternative-bounded-tparallel-parked).
-   [TS-D1](#TS-D1) favors adding throughput over limiting it.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision Ledger](#decision-ledger)
+([OQ-TS1](#OQ-TS1), [OQ-TS2](#OQ-TS2), and [OQ-TS3](#OQ-TS3) are owner/standing rulings;
+[OQ-TS4](#OQ-TS4) / [TS-D2](#TS-D2) and [OQ-TS5](#OQ-TS5) / [TS-D3](#TS-D3) are designer
+decisions from 2026-12-03 that the owner may overturn).
 
 ## Decision Ledger
 
-| ID | Ruling / Decision | Date | Settled in |
-| :--- | :--- | :--- | :--- |
-| <a id="TS-D1"></a>TS-D1 | **Maintainer ruling, a standing preference.** Slow agent work is answered by cutting duplicated work and slow tests, never by limiting how much runs at once. Given when a workflow that took hours drew the offer to run one workflow at a time: *"I don't want you to limit parallelism, I just want you to optimize things."* | 2026-09-27 | [Concurrency](#concurrency-overlapping-runs-fail-and-the-failures-cost-more-than-the-runs) |
-| OQ-TS1 | **Answered by [TS-D1](#TS-D1), as leaned.** No machine-wide lock lets only one full integration suite run at a time: a lock that makes every other landing wait limits how much runs at once. Isolating the two tests that share state is the fix instead, the **integration** partition's work item, landed in `bef9fc90` and `2a50babc` | 2026-09-29 | [Concurrency](#concurrency-overlapping-runs-fail-and-the-failures-cost-more-than-the-runs), [Work items](#work-items-being-built-now) |
-| OQ-TS3 | **Answered by the once-per-landing rule ([AGENTS.md Testing](../../AGENTS.md#testing)), as leaned: moot.** No variable skips the store-changing integration tests. A run that is not a landing already runs only the tests its change reaches, so the switch's one new effect would be a way to land with those tests skipped | 2026-09-29 | [Out of scope](#out-of-scope) |
+*Entries marked "Designer decision" below are reversible by the owner; entries marked "Owner
+ruling" or "Maintainer ruling" record the owner's own calls.*
+
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="TS-D1"></a>**TS-D1** | **Maintainer ruling, a standing preference.** Slow agent work is answered by cutting duplicated work and slow tests, never by limiting how much runs at once. Given when a workflow that took hours drew the offer to run one workflow at a time: *"I don't want you to limit parallelism, I just want you to optimize things."* | 2026-09-27 | [Concurrency](#concurrency-overlapping-runs-fail-and-the-failures-cost-more-than-the-runs) | standing |
+| <a id="OQ-TS1"></a>**[OQ-TS1](#OQ-TS1)** | **Answered by [TS-D1](#TS-D1), as leaned.** No machine-wide lock lets only one full integration suite run at a time: a lock that makes every other landing wait limits how much runs at once. Isolating the two tests that share state is the fix instead, the **integration** partition's work item, landed in `bef9fc90` and `2a50babc` | 2026-09-29 | [Concurrency](#concurrency-overlapping-runs-fail-and-the-failures-cost-more-than-the-runs), [Work items](#work-items-being-built-now) | yes |
+| <a id="OQ-TS3"></a>**[OQ-TS3](#OQ-TS3)** | **Answered by the once-per-landing rule ([AGENTS.md Testing](../../AGENTS.md#testing)), as leaned: moot.** No variable skips the store-changing integration tests. A run that is not a landing already runs only the tests its change reaches, so the switch's one new effect would be a way to land with those tests skipped | 2026-09-29 | [Out of scope](#out-of-scope) | n/a |
+| <a id="OQ-TS2"></a>**[OQ-TS2](#OQ-TS2)** | **Owner ruling (2026-11-03), not as leaned.** `ci.yml` sets `concurrency: cancel-in-progress: true` keyed on `${{ github.workflow }}-${{ github.ref }}` for every ref, `main` included, so a newer push cancels an older queued or running workflow. Built in `101f766b8`; the comment above `ci.yml`'s `concurrency` block records the ruling | 2026-11-03 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | yes |
+| <a id="TS-D2"></a><a id="OQ-TS4"></a>**TS-D2 ([OQ-TS4](#OQ-TS4))** | *Designer decision (2026-12-03, reversible by the owner).* **Keep the `GOOS=darwin` lint pass (`go vet` + `staticcheck`) in local `just lint` / `just check-ci`.** `just check-ci` is the single landing gate shared by local contributors and CI's `check-go` job; dropping darwin lint locally would reopen the CI-vs-local drift that caused issue #42 (darwin-only build-tag files going unchecked until push). On a warm cache the darwin pass is near-free, and `just check-ci` already runs `lint-ci` in parallel with `test-fast`; parallelizing the four `lint` passes themselves remains the clean optimization lever if cold lint ever becomes the long pole ([TS-D1](#TS-D1)). Rejected alternative: running darwin lint in CI only (saves cold local lint time only by blinding the local landing gate) | 2026-12-03 | [Work items](#work-items-being-built-now), [`Justfile`](../../Justfile) | yes |
+| <a id="TS-D3"></a><a id="OQ-TS5"></a>**TS-D3 ([OQ-TS5](#OQ-TS5))** | *Designer decision (2026-12-03, reversible by the owner).* **Add an opt-in local integration-sharding `Justfile` recipe** (e.g., `just test-integration-sharded shards="4"`) that runs separate `go test` shard processes partitioned by [`scripts/nightly-shard.py`](../../scripts/nightly-shard.py) `select` against [`.github/nightly-macos-durations.txt`](../../.github/nightly-macos-durations.txt), keeping `integration/` strictly serial (`no t.Parallel()`) and keeping `just test` serial as the conservative default. Separate shard processes already overlap safely via `integration/machinelock_test.go` and halved Linux wall time (498.0 s → 240.0 s on 2026-10-01), aligning with [TS-D1](#TS-D1); reusing `nightly-shard.py` avoids round-robin imbalance without a second partitioner and still runs every test in `go test -list` regardless of table staleness. Rejected alternatives: no local sharding recipe (leaves a proven 2× speedup ad-hoc), in-process bounded `t.Parallel()` (requires dismantling `t.Setenv` in `isolateHome`, surgical sentinel/build-root isolation, and rewriting `heldMachineLock` for no gain over separate processes), and sharding `just test` by default (risks memory pressure on macOS Apple Container VMs or shared hosts) | 2026-12-03 | [Integration sharding](#integration-sharding-separate-processes-not-tparallel) | no |

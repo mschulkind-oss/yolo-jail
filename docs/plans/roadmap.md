@@ -174,7 +174,10 @@ principles plus a plain-English Security Policy and Threat Model in `userguide/`
 
 19. [Anti-slop Layer 2 and test suite overhaul](../design/anti-slop-and-test-overhaul.md) — prune dead or
     over-abstracted critical-layer code, remove redundant or prose-pinning unit tests, speed up integration
-    shards via [test suite speed](test-suite-speed.md), and resolve
+    shards via [test suite speed (`TS-D1`–`TS-D3`, `DECIDED`)](test-suite-speed.md#decision-ledger)
+    ([`TS-D2`](test-suite-speed.md#TS-D2) keeps darwin lint in `just check-ci`;
+    [`TS-D3`](test-suite-speed.md#TS-D3) adds an opt-in local integration-sharding `Justfile` recipe reusing
+    `scripts/nightly-shard.py`, reversible by the owner), and resolve
     [landing-gate flakes](BACKLOG.md#landing-gate-flakes-2026-11-12).
 
 20. [Open-source hygiene (`OS-D1`–`OS-D4`)](../reference/open-source-hygiene.md) — built and graduated to a
@@ -337,7 +340,6 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
     [array-append pinning](BACKLOG.md#E5),
     [the pack system's other calls](../reference/pack-system.md), [where the workspace layer's links are
     ignored](../reference/agent-briefings.md),
-    [the suite's remaining lever](test-suite-speed.md#OQ-TS4), [whether integration sharding gets a local recipe](test-suite-speed.md#OQ-TS5),
     [the AWS doorway's fetched host half](../design/host-notch-services.md#OQ-HS5),
     [the dry run's exit](../reference/report-tiers.md), which the code sets to 1 where the ruling says 0, and
     [the declaration-parity call](../design/declaration-parity.md#OQ-DP10).
