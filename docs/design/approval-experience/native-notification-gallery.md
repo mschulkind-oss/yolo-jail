@@ -135,14 +135,21 @@ accepts all of them.
 
 **Evidence today.**
 
-- **Browser:** every fixture has a preview.
-- **Linux:** 14 of the 15 fixtures that prompt have a native capture
-  ([`linux-notification-capture.md`](linux-notification-capture.md)). `state-hook-failure` has
-  none to take, since its toast was never shown, and lists Linux as missing with that reason. A
-  `state-*` capture shows the toast as it was filed, and its note says so: the outcome is not
-  something a toast renders.
-- **macOS:** every fixture lists its capture as missing. The first Mac run, on 2026-11-11, took
-  none: the screen was locked and the Mac agent's session had no Screen Recording access
+- **Browser:** every fixture (16 of 16; 14 real, 2 synthetic) has a preview.
+- **Linux:** 14 of the 15 fixtures that prompt have native captures — 59 native capture entries in
+  total across the 14 fixtures ([`linux-notification-capture.md`](linux-notification-capture.md)):
+  14 owner-baseline swaync captures, 14 public-reference-baseline mako captures, 11
+  `yolo-approval-notify` mako captures (9 pending plus 2 refusal-feedback toasts for
+  `state-decided-elsewhere` and `state-stale`), 11 `yolo-approval-notify` swaync captures (the same
+  9 pending plus 2 refusal-feedback toasts), and 9 `yolo-approval-notify` body-change (P-6/P-8)
+  mako re-captures beside the earlier candidate captures. Two fixtures list Linux as missing:
+  `circleci-run-list` (no prompt) and `state-hook-failure` (no session bus, so no toast was shown).
+  The `state-allowed-once`, `state-denied` and `state-expired` captures show the baseline toast as
+  it was filed; `state-decided-elsewhere` and `state-stale` also include the candidate's
+  non-actionable refusal-feedback toasts.
+- **macOS:** every fixture (all 16) lists its capture as missing. Task 6 (M-1 to M-13) has not run;
+  the first Mac run, on 2026-11-11, took none because the screen was locked and the Mac agent's
+  session had no Screen Recording access
   ([`mac-capture-runner.md` §7.3](mac-capture-runner.md#73-what-m-1-to-m-13-still-need)).
 
 ## 2. The owner's current toasts: the baseline
@@ -320,17 +327,27 @@ better-worded toast that still leaves a dismissed request pending is still broke
 | P-9 | State the next step without internal paths in a not-confirmable refusal | `yolo approve`'s refusal text | C-7 |
 
 **Bounded Linux implementation status.** The optional
-[per-request notifier](../../reference/linux-approval-notifier.md) now has tested P-1 reason-2 Deny,
-partial P-2 withdrawal on handled SIGINT/SIGTERM, expiry and decided-elsewhere/jail-ended
-stops, and P-4 non-actionable CLI-refusal feedback. The
-[implementation evidence](../../reference/linux-approval-notifier.md#verification-and-limits)
-is protocol and real CLI/store evidence, not desktop proof. SIGKILL cleanup and the singleton
-remain absent; these baseline images do not prove the new notifier. NG-D5 stays open until
-the integrated candidate is re-captured. The 9 + 9 candidate captures in
-[the Linux capture §4.2](linux-notification-capture.md#42-the-notifier-candidate) are real, but
-they are of `ff92fabc4`, before the stop-boundary repair at `9d5bcd413`; the full acceptance
-evidence (swaync body click, refusal feedback, decided-elsewhere, SIGKILL, restart, host and macOS)
-is unfinished. P-5 through P-9 remain unchanged.
+[per-request notifier](../../reference/linux-approval-notifier.md) has built and tested P-1
+reason-2 Deny, P-2 withdrawal on handled SIGINT/SIGTERM, expiry, decided-elsewhere/jail-ended
+stops, stop-during-post (`9d5bcd413`) and SIGKILL via the detached guardian (`9cc55fcc3`), and P-4
+non-actionable CLI-refusal feedback on exits 3, 5 and 6. The integrated Linux recapture
+(`89c16b8ef`, built from `9cc55fcc3`) in
+[the Linux capture §4.2](linux-notification-capture.md#42-the-notifier-candidate) supplies headless
+native evidence: 9 + 9 pending visuals and 2 + 2 refusal-feedback toasts
+(`state-decided-elsewhere`, `state-stale`) on mako 1.11.0 and swaync 0.12.6, plus measured
+lifecycle passing 79 checks on mako and 72 on swaync covering reason-2 Deny, refusal feedback,
+decided-elsewhere, SIGKILL withdrawal and daemon restart. P-5 and P-7 landed in the GitHub and git
+brokers (`5c26112cd`) and P-9 landed in `yolo approve` (`3f4a6d2a5`), with the real fixtures and
+gallery regenerated. P-6 and P-8 landed in the notifier (`80271ad0a`: request id, expiry and
+workspace first in the body, repeated headline dropped, buttons naming their reach), with 9 pending
+fixtures re-captured on mako 1.11.0 beside the earlier candidate captures (no swaync re-capture of
+the new body, and mako's default theme draws no buttons, so the button labels are pinned by test).
+Unmeasured on Linux: swaync body click, a real `yolo approve` inside the headless capture (stubbed
+there; covered by Go boundary tests), a real host desktop run and other daemons; the per-user
+singleton of
+[`boundary-broker.md` §6](../boundary-broker.md#6-the-doorbell-a-persistent-desktop-notification)
+remains unbuilt. Mac evidence (M-1 to M-13) has not been captured, so macOS stays missing and NG-D5
+stays partial for that reason alone.
 
 **Proof.** Each change is proven by re-running the capture and lifecycle scripts against the
 changed hook or notifier. Both before and after are then in the gallery. P-5, P-7 and P-9 change
@@ -340,9 +357,10 @@ fixture diff.
 ## 5. What this does not cover
 
 - **No full notifier acceptance here.** The optional Linux per-request implementation
-  above is tested, but the singleton of
+  above is tested and has headless mako/swaync recaptures in the gallery, but a real host desktop
+  run and the singleton of
   [`boundary-broker.md` §6](../boundary-broker.md#6-the-doorbell-a-persistent-desktop-notification)
-  remains unbuilt; this gallery still supplies baseline evidence, not integrated native proof.
+  remain unmeasured/unbuilt.
 - **No change to the owner's script.** Findings about it are reported to the owner; the dotfiles
   are theirs.
 - **No Mac captures.** [`mac-capture-runner.md`](mac-capture-runner.md) owns the Mac checks and
@@ -357,4 +375,4 @@ fixture diff.
 | NG-D2 | Sanitization is an allowlist of spellings, not a denylist of secrets | 2026-11-09 | [§1.2](#12-the-labels) | ✅ |
 | NG-D3 | Real fixtures are regenerated by a test that fails on drift, never edited by hand | 2026-11-09 | [§1.3](#13-real-fixtures-stay-real) | ✅ |
 | NG-D4 | The gallery is a generated static page kept current by a test, not a front-end toolchain | 2026-11-09 | [§3](#3-the-gallery-page) | ✅ |
-| NG-D5 | Rule breaks (P-1 to P-4) are fixed before any wording change, and every change is proven by a re-capture | 2026-11-09 | [§4](#4-presentation-changes-the-evidence-justifies) | ◐ partial: candidate captured at `ff92fabc4`; integrated recapture open |
+| NG-D5 | Rule breaks (P-1 to P-4) are fixed before any wording change, and every change is proven by a re-capture | 2026-11-09 | [§4](#4-presentation-changes-the-evidence-justifies) | ◐ partial: Linux P-1, P-2 (incl. SIGKILL), P-4, P-5–P-9 built and recaptured (`89c16b8ef`, `5c26112cd`, `3f4a6d2a5`, `80271ad0a`); Mac evidence (M-1–M-13) still missing |
