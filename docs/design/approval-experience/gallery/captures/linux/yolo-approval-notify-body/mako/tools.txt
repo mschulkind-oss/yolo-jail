@@ -1,0 +1,8 @@
+sway: /nix/store/yspr0inkndcy6h6d8m4xqvcd20r0van7-sway-1.12/bin/sway
+daemon: /nix/store/c8ydy3mwj8s5vgc874a9y6fhfdbb80b5-mako-1.11.0
+hook source: yolo internal approval-notify built from base f041d2818 plus the P-6/P-8 body change (uncommitted tree)
+fixture commit: f041d2818dd76328ff6df3420b7240eeef94648e
+grim: /nix/store/aya99332jpdk7hkd751v579aax1p0laz-grim-1.5.0/bin/grim
+hook input: schema-1 request-filed JSON on stdin (request-event.sh); YOLO_BIN is a logging-only stub
+font: mako default font "monospace 10" resolves to: DejaVuSans.ttf: "DejaVu Sans" "Book"
+gtk: unknown

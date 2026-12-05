@@ -87,7 +87,7 @@ func (b *fakeBus) Close() error                 { b.lifecycle = append(b.lifecyc
 func newNotifierFixture(t *testing.T) *notifierFixture {
 	now := time.Now()
 	f := &notifierFixture{t: t, done: make(chan error, 1), bus: &fakeBus{owner: ":1.7", caps: []string{"actions"}, signals: make(chan *dbus.Signal, 32), posted: make(chan Notification, 8), lost: make(chan struct{})}}
-	f.event = brokerstore.EventView{Schema: 1, Event: "request-filed", Request: &brokerstore.RequestView{Schema: 1, ID: "r-0123456789abcdef0123456789abcdef", State: "pending", Expires: now.Add(time.Hour), Headline: "headline", Description: "description"}}
+	f.event = brokerstore.EventView{Schema: 1, Event: "request-filed", Request: &brokerstore.RequestView{Schema: 1, ID: "r-0123456789abcdef0123456789abcdef", State: "pending", Expires: now.Add(time.Hour), Headline: "headline", Description: "description", Workspace: "/w", Set: "read-write"}}
 	f.deps = Dependencies{Address: "unix:path=/private/bus", Bin: "/absolute/yolo", Now: func() time.Time { return now }, Dial: func(context.Context, string) (Bus, error) { return f.bus, nil }, Decide: func(_ context.Context, _ string, args []string) (int, string, error) {
 		f.decisions = append(f.decisions, args)
 		return 0, "", nil
@@ -366,11 +366,27 @@ func TestPresentationRemainsStoredText(t *testing.T) {
 	f.cancel()
 	f.waitDone()
 	n := f.bus.notifications[0]
-	if n.Summary != "yolo: <b>x</b>\\x1b\\u202e" || n.Body != "&lt;b&gt;body&lt;/b&gt; &amp; \\x1b\\u202e" {
+	if n.Summary != "yolo: <b>x</b>\\x1b\\u202e" || n.Body != "Request r-0123456789abcdef0123456789abcdef\nexpires "+f.event.Request.Expires.UTC().Format("15:04 UTC")+" · workspace /w\n&lt;b&gt;body&lt;/b&gt; &amp; \\x1b\\u202e" {
 		t.Fatalf("text: %+v", n)
 	}
-	if !reflect.DeepEqual(n.Actions, []string{"once", "Allow once", "15m", "Allow for 15 minutes", "deny", "Deny"}) {
+	if !reflect.DeepEqual(n.Actions, []string{"once", "Allow once: this request only", "15m", "Allow 15 min: whole read-write set", "deny", "Deny"}) {
 		t.Fatal(n.Actions)
+	}
+}
+
+// P-8: a first line that only repeats the title's headline is dropped; P-6: the footer names
+// the request, workspace and expiry.
+func TestBodyDropsRepeatedHeadlineAndNamesRequest(t *testing.T) {
+	f := newNotifierFixture(t)
+	f.event.Request.Headline = "write to PR a/b#1"
+	f.event.Request.Description = "write to PR a/b#1\ntitle: hi"
+	f.start()
+	f.cancel()
+	f.waitDone()
+	n := f.bus.notifications[0]
+	want := "Request r-0123456789abcdef0123456789abcdef\nexpires " + f.event.Request.Expires.UTC().Format("15:04 UTC") + " · workspace /w\ntitle: hi"
+	if n.Summary != "yolo: write to PR a/b#1" || n.Body != want {
+		t.Fatalf("%+v", n)
 	}
 }
 func (f *notifierFixture) waitFailure(sub string) {

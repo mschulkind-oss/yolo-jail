@@ -82,6 +82,40 @@ func plain(s string) string {
 	}
 	return s
 }
+
+// requestBody is the toast body. Its first line ties the toast to a `yolo approve` line: the
+// request id, the workspace and the expiry (P-6). It comes first because a long body is clipped
+// from the bottom. The description follows without a first line that only repeats the title's
+// headline (P-8).
+func requestBody(q *brokerstore.RequestView) string {
+	desc := q.Description
+	first, rest, found := strings.Cut(desc, "\n")
+	if q.Headline != "" && first == q.Headline {
+		desc = rest
+		if !found {
+			desc = ""
+		}
+	}
+	ident := "Request " + q.ID + "\nexpires " + q.Expires.UTC().Format("15:04 UTC")
+	if q.Workspace != "" {
+		ident += " · workspace " + plain(q.Workspace)
+	}
+	ident = brokerstore.MarkupEscape(ident)
+	if desc == "" {
+		return ident
+	}
+	return ident + "\n" + markup(desc)
+}
+
+// requestActions labels each button with its reach: Allow once covers this request, and the
+// timed button hands over the request's whole set (yolo approve --for).
+func requestActions(q *brokerstore.RequestView) []string {
+	timed := "Allow 15 min: whole set"
+	if q.Set != "" {
+		timed = "Allow 15 min: whole " + plain(q.Set) + " set"
+	}
+	return []string{"once", "Allow once: this request only", "15m", timed, "deny", "Deny"}
+}
 func markup(s string) string { return brokerstore.MarkupEscape(plain(s)) }
 func failure(err error) error {
 	return fmt.Errorf("approval notification: %w; use host `yolo approve` to inspect and answer pending requests", err)
@@ -125,7 +159,7 @@ func Run(ctx context.Context, e brokerstore.EventView, d Dependencies) (result e
 	// A stop during the post must still learn the id, or the deferred withdraw cannot close it.
 	// The round trip is bounded, so a stalled bus cannot hold the hook.
 	post, cancelPost := context.WithTimeout(context.WithoutCancel(ctx), postRoundTrip)
-	id, err := b.Notify(post, owner, Notification{Summary: plain("yolo: " + q.Headline), Body: markup(q.Description), Actions: []string{"once", "Allow once", "15m", "Allow for 15 minutes", "deny", "Deny"}})
+	id, err := b.Notify(post, owner, Notification{Summary: plain("yolo: " + q.Headline), Body: requestBody(q), Actions: requestActions(q)})
 	cancelPost()
 	if err != nil {
 		return failure(fmt.Errorf("Notify: %w", err))

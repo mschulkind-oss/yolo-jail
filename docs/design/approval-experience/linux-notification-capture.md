@@ -335,6 +335,17 @@ replaces-id 0, summary `yolo: <headline>`, the description as body, actions `onc
 `deny` with the three labels above, hints `urgency` 2 and `resident` true, expire timeout 0.
 No `default` action.
 
+**Body change (P-6, P-8), mako only.** The body now starts with `Request <id>`, then
+`expires <HH:MM UTC> · workspace <path>`, and drops a first description line that only repeats the
+title's headline. The buttons read `Allow once: this request only` and `Allow 15 min: whole <set> set`.
+Nine fixtures were re-captured on mako 1.11.0 under the renderer `yolo-approval-notify body P-6 P-8 to mako`,
+in [`yolo-approval-notify-body/mako/`](gallery/captures/linux/yolo-approval-notify-body/mako/git-push-force.png)
+beside the earlier captures, which stay. Provenance: the notifier built from base `f041d2818` plus this
+change, tree uncommitted at capture time, so `provenance.commit` names the base; the same stub
+`YOLO_BIN` and no request filed. Missing: no swaync re-capture of the new body, and mako's default theme
+draws no buttons, so the new button labels are not visible in any image; they are pinned by
+`TestPresentationRemainsStoredText`.
+
 **Lifecycle**, MEASURED with
 `measure-lifecycle.sh <daemon> <out> <run-dir> --candidate <hook> <fixture.json>`. mako passed 79
 checks and swaync 72, with no failure. Rows that end in an answer wait on the hook's exit, its
