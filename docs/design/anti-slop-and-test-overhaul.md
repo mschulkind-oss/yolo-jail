@@ -5,14 +5,14 @@ status: accepted
 stage: DECIDED
 next: "Execute docs/design/anti-slop-and-test-overhaul-plan.md, starting with Task t2 (narrative capture baseline) and the per-part sweeps t3–t8"
 tags: [design, ux, testing, quality, docs, roadmap]
-summary: "Three planned releases to remove vibe-coded prose, noisy startup logs, dead code, and slow/brittle tests before broader coworker and HN sharing: surface UX and onboarding (v0.23), critical-layer pruning and test overhaul (v0.25), and public docs/CLI editorial review (v0.26). Designer decisions AS-D1–AS-D4 (2026-12-04, reversible by the owner) settle OQ-AS1–OQ-AS4."
+summary: "Three planned releases to remove vibe-coded prose, noisy startup logs, dead code, and slow/brittle tests before broader coworker and HN sharing: surface UX and onboarding (v0.23), critical-layer pruning and test overhaul (v0.25), and public docs/CLI editorial review (v0.26). Designer decisions AS-D1–AS-D5 (reversible by the owner) settle OQ-AS1–OQ-AS4 and the v0.25 speedup recording scope."
 vantage:
   status-chip: true
 ---
 
 # Anti-slop and test overhaul — v0.23, v0.25, and v0.26
 
-**Status:** DECIDED, 2026-12-04 (audited against `bdf365a3c`). Nothing built. Baseline: `v0.22.0` in [`CHANGELOG.md`](../../CHANGELOG.md). [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4) are settled 2026-12-04 as designer decisions [AS-D1](#AS-D1)–[AS-D4](#AS-D4) (reversible by the owner).
+**Status:** DECIDED, 2026-12-04 (audited against `bdf365a3c`; amended 2026-12-05 for [AS-D5](#AS-D5)). Nothing built. Baseline: `v0.22.0` in [`CHANGELOG.md`](../../CHANGELOG.md). [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4) are settled 2026-12-04 as designer decisions [AS-D1](#AS-D1)–[AS-D4](#AS-D4), and the `v0.25` speedup recording scope is settled 2026-12-05 as designer decision [AS-D5](#AS-D5) (all reversible by the owner).
 
 > **In short.** Three sequential passes clean up what rapid AI-assisted iteration left behind:
 > **v0.23** fixes user-facing wording, launch noise, and first-run onboarding; **v0.25** prunes
@@ -22,8 +22,9 @@ vantage:
 
 **Build hand-off:** [`anti-slop-and-test-overhaul-plan.md`](anti-slop-and-test-overhaul-plan.md) (Tasks t1–t20).
 
-**Needs your ruling:** None for this document. [AS-D1](#AS-D1)–[AS-D4](#AS-D4) are designer
-decisions (2026-12-04, reversible by the owner) settling [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4).
+**Needs your ruling:** None for this document. [AS-D1](#AS-D1)–[AS-D5](#AS-D5) are designer
+decisions (reversible by the owner) settling [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4) and the `v0.25`
+speedup recording scope.
 Two already-filed questions in sibling docs — [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1)
 and [`OQ-DW3`](docs-website.md#OQ-DW3) — stay owned there and do not block Layer 1.
 
@@ -128,9 +129,15 @@ and cut test drag while raising confidence in real boundaries.
   or (b) the surviving caller/boundary test that fails if the production behavior breaks.
 - **Zero callee-only or timed tests added:** Every new/rewritten test fails when its production call
   site is removed and waits on events/deadlines rather than wall-clock sleeps.
-- **Measured speedup:** Re-run [`test-suite-speed.md`](../plans/test-suite-speed.md)'s unit and
-  integration recipes cleanly; record reduced `go test -short ./...` wall time, fewer `git` starts
-  in `internal/cli`, and tighter integration shard spread in CI.
+- **Recorded speedup ([AS-D5](#AS-D5)):** Record in [`test-suite-speed.md`](../plans/test-suite-speed.md)
+  the verifiable `v0.25` deltas without running whole-suite `go test` on a loaded shared lane host:
+  updated `func Test` counts across `internal/cli`, `internal/cli/run`, `internal/entrypoint`, and
+  `integration`; `t13`'s recorded `internal/cli` `git`-start and 570-fixture wall-time deltas (with
+  their shared-host load caveat); and the offline predicted 2-shard Linux integration balance from
+  `scripts/nightly-shard.py select` over `.github/linux-integration-durations.txt` versus
+  round-robin. Defer idle-host whole-suite wall-time retakes (recipes 1 and 3) and post-push CI
+  shard spread (recipe 4) to [`test-suite-speed.md`](../plans/test-suite-speed.md)'s standing
+  idle-host retake workflow.
 - **Gate green:** `just check-ci` (Linux + Darwin `vet`/`staticcheck`, `gofmt`, `tmp-leak-gate.py`,
   `vantage-check`) and full `./integration` pass on the combined tree.
 
@@ -187,8 +194,8 @@ Agents executing Layers 1–3 follow four rules so the cleanup does not create a
 
 None. Every question filed in this document is settled in the [Decision Ledger](#7-decision-ledger)
 ([OQ-AS1](#OQ-AS1) / [AS-D1](#AS-D1), [OQ-AS2](#OQ-AS2) / [AS-D2](#AS-D2),
-[OQ-AS3](#OQ-AS3) / [AS-D3](#AS-D3), and [OQ-AS4](#OQ-AS4) / [AS-D4](#AS-D4) are designer
-decisions from 2026-12-04 that the owner may overturn). External sibling questions
+[OQ-AS3](#OQ-AS3) / [AS-D3](#AS-D3), [OQ-AS4](#OQ-AS4) / [AS-D4](#AS-D4), and
+[AS-D5](#AS-D5) are designer decisions that the owner may overturn). External sibling questions
 ([`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1) and [`OQ-DW3`](docs-website.md#OQ-DW3)) remain
 tracked in their own documents and do not block Layer 1.
 
@@ -196,7 +203,7 @@ tracked in their own documents and do not block Layer 1.
 
 ## 7. Decision Ledger
 
-*All `AS-D*` entries below are designer decisions from 2026-12-04 (reversible by the owner); none is
+*All `AS-D*` entries below are designer decisions (reversible by the owner); none is
 an owner ruling.*
 
 | ID | Ruling / Decision | Date | Settled in | Built |
@@ -205,3 +212,4 @@ an owner ruling.*
 | <a id="AS-D2"></a><a id="OQ-AS2"></a>**AS-D2 ([OQ-AS2](#OQ-AS2))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Delete unit tests only with replacement proof.** Across `internal/cli` (3,422 top-level `func Test` functions at `bdf365a3c`) and `internal/cli/run` (3,206), remove redundant, callee-only, or prose-pinning unit tests only after citing either the deleted production code or the surviving behavioral/boundary caller test that fails when the call site breaks (matching [`AGENTS.md#testing`](../../AGENTS.md#testing)). Rejected alternative: **B** (speed-only, keeping all prose-pinning and callee-only tests — leaves brittle tests fighting `v0.23` and `v0.26` prose improvements without proving call-site behavior). | 2026-12-04 | [Layer 2 (`v0.25`)](#3-layer-2-v025--critical-layer-code-and-test-suite-overhaul) | no |
 | <a id="AS-D3"></a><a id="OQ-AS3"></a>**AS-D3 ([OQ-AS3](#OQ-AS3))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Narrative-only capture slice for `v0.23`.** Capture full `Run` and `yolo check` stderr/`launch.log`/`boot.log` streams in focused Go tests for clean before/after review diffs, deferring the AST emit-site census and static HTML viewer in [`startup-message-gallery.md`](startup-message-gallery.md) (which remains `stage: DESIGN` for separate authorization). Avoids building new dev-tooling infrastructure right before `v0.25` code pruning. Rejected alternative: **B** (build Stages 1–3 of `startup-message-gallery` first — couples `v0.23` message cleanup to an unbuilt tooling design right before pruning). | 2026-12-04 | [Layer 1 (`v0.23`)](#2-layer-1-v023--surface-ux-prose-and-logging) | no |
 | <a id="AS-D4"></a><a id="OQ-AS4"></a>**AS-D4 ([OQ-AS4](#OQ-AS4))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Internal pruning only in `v0.25`.** Delete dead exports, single-caller pass-throughs, and over-abstracted internal structs in the TCB and hot paths; keep legacy JSONC (`config.jsonc`/`pack.json`) readers and `internal/hostmigrate` until `v1.0.0`, consistent with [`OS-D4`](../reference/open-source-hygiene.md#OS-D4) and [`RC-D19`](../reference/config/rulings.md#RC-D19). Rejected alternative: **B** (drop legacy JSONC in `v0.25` — breaks early adopters' configs before `v1.0.0` and contradicts `RC-D19` and `OS-D4`). | 2026-12-04 | [Layer 2 (`v0.25`)](#3-layer-2-v025--critical-layer-code-and-test-suite-overhaul) | no |
+| <a id="AS-D5"></a>**AS-D5** | *Designer decision (2026-12-05, reversible by the owner).* **Record non-whole-suite `v0.25` deltas in Task `t16` and defer idle-host whole-suite retakes and live CI spread.** Unattended lane workers are refused whole-suite `go test` runs (matching [`AGENTS.md#testing`](../../AGENTS.md#testing)'s once-per-landing rule), run on heavily loaded shared hosts where [`test-suite-speed.md`](../plans/test-suite-speed.md) explicitly rejects wall-time measurements as target-acceptance checks, and lack post-push GitHub Actions runs for recipe 4. Task `t16` therefore records the deterministically verifiable `v0.25` facts (`func Test` counts, `t13`'s recorded `internal/cli` `git`-start and 570-fixture deltas with their load caveat, and offline predicted 2-shard Linux integration balance from `scripts/nightly-shard.py select` over `.github/linux-integration-durations.txt` versus round-robin) and explicitly notes that recipes 1, 3, and 4 remain pending an idle host and post-push CI run. Rejected alternatives: (1) holding `t16` indefinitely for a manual idle-host operator run (blocks `t16` and `t20` even though `t13`–`t15` already landed); (2) granting whole-suite `go test` on a loaded shared lane host (adds host load and produces noisy upper bounds that cannot verify idle-host targets). | 2026-12-05 | [Layer 2 (`v0.25`)](#3-layer-2-v025--critical-layer-code-and-test-suite-overhaul) | no |

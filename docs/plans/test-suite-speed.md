@@ -19,7 +19,10 @@ owner). The 2026-10-08 recipe-1 and recipe-3 retake passed all five commands, bu
 time and the three-run integration median both exceeded their targets and host-wide idleness was
 not verified, so it is not a valid target-acceptance check. What remains owed: building the opt-in
 local integration-sharding recipe ([TS-D3](#TS-D3)), a bounded audit of the remaining timer waits
-and dominant package setups, and verified-idle target re-measurements.
+and dominant package setups, and verified-idle target re-measurements. The v0.25 test overhaul's
+test counts, `internal/cli` `git` starts and predicted shard balance are recorded at
+[the 2026-12-05 entry](#the-v025-test-overhaul-recorded-2026-12-05); its whole-suite retakes wait
+for an idle host ([AS-D5](../design/anti-slop-and-test-overhaul.md#AS-D5)).
 
 **History of baselines and cuts.** Evidence was first measured 2026-09-27 against `71114ecc` and
 its parents. The five original work items landed by 2026-09-30: the **integration** partition's
@@ -190,6 +193,94 @@ Neither numeric target was reached, and the run cannot establish an idle-target 
 
 > [!NOTE]
 > An earlier attempt is excluded from these measurements: two capture tests failed because the runner's restrictive inherited umask made copied test fixtures mode `0700` instead of the intended `0755`. The runner was corrected to set the test process umask to `022`, and both focused capture tests passed before this completed retake. This was a fixture-permission measurement-harness defect, not evidence of a product regression.
+
+### The v0.25 test overhaul, recorded 2026-12-05
+
+**Recorded at `9ca3b3d82`**, which contains the three v0.25 overhaul commits: `b95317dba`
+(`internal/cli`), `a940d7a49` (`internal/cli/run` and `internal/entrypoint`) and `fc1491bdc` (the
+Linux integration shards). The overhaul is planned in
+[the anti-slop plan](../design/anti-slop-and-test-overhaul-plan.md#task-t16-record-the-v025-speedup).
+Under [AS-D5](../design/anti-slop-and-test-overhaul.md#AS-D5), this entry records only facts that
+need no whole-suite run. No whole-suite `go test` and no `gh` API call was made for it.
+
+**Deferred to the standing idle-host retake:** the unit wall time (recipe 1), the integration
+median of three (recipe 3) and the CI shard spread after a push (recipe 4). Retake them the way
+[the 2026-10-08 retake](#retaken-2026-10-08-on-the-clean-source-tree) was taken, on a host whose
+idleness can be checked, and record them beside the rows above. Until then, the 2026-10-08 figures
+(123.3 s warm unit, 631.3 s integration median) are the latest whole-suite times.
+
+**Top-level test functions**, counted as lines matching `^func Test` in each directory's own
+`*_test.go` files (`git grep -h '^func Test' <sha> -- ':(glob)<dir>/*_test.go' | wc -l`; the count
+includes `TestMain`). The design's baseline is `bdf365a3c`. `83a5a0eb9` is the parent of
+`b95317dba`.
+
+| Directory | `bdf365a3c` (design baseline) | `83a5a0eb9` (before the `internal/cli` overhaul) | `b95317dba` (after it) | `9ca3b3d82` (recorded) |
+| :--- | ---: | ---: | ---: | ---: |
+| `internal/cli` | 3,422 | 3,435 | 3,413 | 3,418 |
+| `internal/cli/run` | 3,206 | 3,221 | 3,221 | 3,222 |
+| `internal/entrypoint` | 2,018 | 2,016 | 2,016 | 2,016 |
+| `integration` | 739 | 740 | 740 | 740 |
+
+The `internal/cli` overhaul removed or merged 22 tests net; later work added 5 back. Other work
+added tests between the baseline and the overhaul, so the drop against `bdf365a3c` is only 4. The
+`internal/cli/run` and `internal/entrypoint` overhaul (`a940d7a49`) rewrote assertions and left
+both counts unchanged. `fc1491bdc` left the `integration` count unchanged too: it merged one test
+into `TestBlockedTools` and added a symlink-escape boundary test.
+
+**`internal/cli` `git` starts and wall time**, quoted from `b95317dba`'s commit message, not
+re-measured. The test binary was built with `go test -short -c`, run from `internal/cli` with
+`-test.short`, and a `PATH` shim counted every `git` start. The machine was shared and heavily
+loaded (one-minute load average about 100 to 300), so these wall times are noisy readings, not an
+idle-host target check:
+
+| What | Before (`83a5a0eb9`) | After (`b95317dba`) | Change |
+| :--- | ---: | ---: | ---: |
+| The 570 patched-fork fixture tests, back to back: wall time | 1,439 s | 332 s | −1,107 s (−77%) |
+| The same 570 tests: `git` starts | 11,152 | 10,564 | −588 (−5.3%) |
+| The whole package: wall time | about 2,184 s | 2,092 s, under a higher load | about −92 s |
+| The whole package: `git` starts | 13,213 | 12,565 | −648 (−4.9%) |
+
+Most of the wall-time drop comes from the fixture tests now running in parallel, each in a child
+process of the test binary. Before `b95317dba`, no test in the package ran in parallel. The
+`git`-start drop comes from writing upstream tags as loose ref files instead of running `git tag`,
+and from children reusing the parent's `git version` answer. The earlier rows were measured with a
+different command (`go test -json` with a counting wrapper): 48,536 starts on 2026-10-16, then
+23,852 and 20,017 on 2026-11-03 ([below](#internalcli-on-the-maintainers-mac-is-git-spawn-bound-2026-10-16)).
+They describe different trees and are not a series with the rows here.
+
+**Predicted Linux integration shard balance.** CI runs the Linux integration suite in 2 shards
+(`INTEGRATION_SHARDS: 2` in [`ci.yml`](../../.github/workflows/ci.yml)). Before `fc1491bdc`, each
+shard took every other name from the sorted listing (round-robin). Now `scripts/nightly-shard.py
+select` balances the names by the durations in
+[`.github/linux-integration-durations.txt`](../../.github/linux-integration-durations.txt). The
+prediction below runs both splits offline over the same listing, the 730 unique top-level `Test*`
+names in `integration/*_test.go` at `9ca3b3d82`, and weighs each split with that table:
+
+```console
+$ git grep -h -E '^func Test[A-Za-z0-9_]*\(t \*testing\.T\)' 9ca3b3d82 -- ':(glob)integration/*_test.go' \
+    | sed -E 's/^func (Test[A-Za-z0-9_]*).*/\1/' | sort -u | rg -vx 'TestX' > all
+$ python3 scripts/nightly-shard.py select --durations .github/linux-integration-durations.txt --total 2 --index 1 < all > bal1
+$ python3 scripts/nightly-shard.py select --durations .github/linux-integration-durations.txt --total 2 --index 2 < all > bal2
+$ awk 'NR % 2 == 1' all > rr1; awk 'NR % 2 == 0' all > rr2
+```
+
+`TestX` is dropped because it appears only inside a string literal in `barehome_test.go`. The
+`go test -list` that CI runs would not list it.
+
+| Split | Shard 1 | Shard 2 | Spread |
+| :--- | ---: | ---: | ---: |
+| Round-robin (before `fc1491bdc`) | 365 tests, 15,783 s | 365 tests, 13,841 s | 1,943 s (12% of the longer shard) |
+| `nightly-shard.py select` (after) | 165 tests, 14,812 s | 565 tests, 14,812 s | 0.1 s |
+
+The two balanced shards together hold the whole listing exactly once. 121 of the 730 names are not
+in the table, and the script weighs each at the table's mean, 40.1 s. ⚠ **These seconds are not
+Linux times.** The Linux table is still seeded from
+[`.github/nightly-macos-durations.txt`](../../.github/nightly-macos-durations.txt), the macOS
+nightly's measured durations, until it is regenerated from Linux shard logs with
+`python3 scripts/nightly-shard.py durations <logs>`. So the table shows that the partition is even
+by the table's own weights. Only the deferred recipe 4 can show the spread on CI's Linux runners.
+Two more limits: on Linux, CI's `go test -list` leaves out the tests in build-constrained files,
+which this listing counts; and a stale table costs balance, never coverage.
 
 ### `internal/cli` on the maintainer's Mac is git-spawn-bound (2026-10-16)
 

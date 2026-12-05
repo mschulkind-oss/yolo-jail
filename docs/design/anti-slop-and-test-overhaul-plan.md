@@ -17,7 +17,7 @@ depends-on:
 
 **Written against:** `89231c0f24c664b7d8361cec39b65a1ce08469a5`, 2026-12-04. Planning only; no
 runtime changed by this document. **Design:** [anti-slop-and-test-overhaul.md](anti-slop-and-test-overhaul.md)
-(`AS-D1`–`AS-D4` settled; all four are designer decisions from 2026-12-04, reversible by the owner).
+(`AS-D1`–`AS-D5` settled; all five are designer decisions, reversible by the owner).
 Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is
 first to be wrong. Never twist code to match an overtaken plan. Stop and report without committing if a
 named seam disappears, a proposed red test is not red for the stated reason, someone else's file is
@@ -27,7 +27,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 
 | Path | Change |
 | :--- | :--- |
-| `docs/reference/plain-language-principle.md` | Gains a message-shape section holding `S1`–`S13` (renumbered there, as [`message-style.md`](message-style.md#the-rules-the-samples-imply) says). |
+| `docs/reference/plain-language-principle.md` | Gains a message-shape section holding `S1`–`S13` (renumbered there, as `message-style.md` specified before t1 removed it). |
 | `docs/design/message-style.md` | Deleted after its rules move; inbound links repointed. |
 | `docs/research/message-rewrites/*.md` | The six parts' Afters are reworded to the moved rules as each part is applied, then the audit is marked applied. |
 | `internal/cli`, `internal/cli/run`, `internal/cli/check`, `internal/entrypoint`, `internal/jailcontent`, `cmd/*`, `internal/config*`, `internal/pack*`, brokers and the remaining `internal/` packages | Message text rewritten per part ([Layer 1 scope 1](anti-slop-and-test-overhaul.md#2-layer-1-v023--surface-ux-prose-and-logging)). |
@@ -316,8 +316,11 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Scope:** `docs/plans/test-suite-speed.md`
 - **Verify:** `uvx vantage-check docs/plans/test-suite-speed.md`
 - **Criteria:**
-  - **c1:** The doc's unit and integration recipes are re-run and the new `go test -short ./...` wall time, `internal/cli` `git` starts and CI shard spread are recorded beside the old ones.
-- **Change:** Measurement record.
+  - **c1:** A dated `v0.25` overhaul entry in `docs/plans/test-suite-speed.md` (naming the measured HEAD SHA, which must include `t13`, `t14`, and `t15`) records the updated top-level `func Test` counts across `internal/cli`, `internal/cli/run`, `internal/entrypoint`, and `integration` (counted from `*_test.go`, e.g. via `rg -c '^func Test'`), beside the `bdf365a3c` baselines (`internal/cli`: 3,422; `internal/cli/run`: 3,206).
+  - **c2:** The entry records the `internal/cli` before/after `git`-start counts and 570-fixture wall-time delta from `t13`'s commit (`b95317dba`), keeping its shared-host load caveat explicit rather than presenting it as an idle-host target check.
+  - **c3:** The entry records the offline predicted 2-shard Linux integration balance computed by `python3 scripts/nightly-shard.py select --durations .github/linux-integration-durations.txt --total 2 --index 1|2` over the sorted top-level `Test*` names in `integration/*_test.go`, compared against the prior 2-shard round-robin split over the same listing (noting that `.github/linux-integration-durations.txt` is seeded from `.github/nightly-macos-durations.txt` until refreshed from Linux shard logs).
+  - **c4:** The entry explicitly states that idle-host whole-suite wall-time retakes (recipes 1 and 3) and post-push CI shard spread (recipe 4) are deferred to `docs/plans/test-suite-speed.md`'s standing idle-host retake workflow (`AS-D5`), and the task runs no whole-suite `go test` or `gh` API commands.
+- **Change:** Measurement record (`AS-D5`).
 - **Fence:** Docs only.
 - **Commit:** `docs(plans): record the test overhaul's measured speedup`
 
@@ -373,7 +376,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Scope:** `docs/design/anti-slop-and-test-overhaul.md`
 - **Verify:** `uvx vantage-check docs/design/anti-slop-and-test-overhaul.md`
 - **Criteria:**
-  - **c1:** Each layer's acceptance rubric is checked against the tree and its result recorded, with the `Built` column of `AS-D1`–`AS-D4` updated.
+  - **c1:** Each layer's acceptance rubric is checked against the tree and its result recorded, with the `Built` column of `AS-D1`–`AS-D5` updated.
   - **c2:** With every rubric met, the design and this plan are retired per the `system-doc` skill (the lasting rules already live in the plain-language principle and AGENTS.md).
 - **Change:** Status and retirement of the design and this plan.
 - **Fence:** Docs only.
