@@ -793,6 +793,8 @@ func Run(opts Options) (rc int) {
 		// either, and the native backend is where a "where is my agent?" is hardest to
 		// diagnose (no image, no provisioning output to read back).
 		o.warnIfNoPacks()
+		// And a store-maintenance problem, once and with its next step (never on a healthy run).
+		o.noteStoreHealth()
 		// And what repo_instructions did, or could not do, to each agent's repository files (IF-D5).
 		o.discloseRepoInstructions(staged.packs)
 		// And each off-switch loophole the config keeps off (LC-D3), beside it for the same reason.
@@ -2914,6 +2916,8 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// where the message is still on screen when the agent (or the fallback bash)
 	// starts. Printed any earlier it scrolls away behind the nix build.
 	o.warnIfNoPacks()
+	// And a store-maintenance problem, once and with its next step (never on a healthy run).
+	o.noteStoreHealth()
 	// And what repo_instructions did, or could not do, to each agent's repository files (IF-D5).
 	o.discloseRepoInstructions(staged.packs)
 	// Beside it, for the same reason: each off-switch loophole the config keeps off (LC-D3), the
@@ -3802,6 +3806,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// jail is up, attaching is how a user re-enters it, so a fresh-launch-only notice
 	// is one a user with a long-lived jail may never see.
 	o.warnIfNoPacks()
+	o.noteStoreHealth()
 	// And the repository-instructions lines, for the same reason, over the packs the jail booted with.
 	o.discloseRepoInstructions(view.staged.packs)
 	// The disk I/O priority line, for the same reason, graded against the value this attach's

@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/broker"
+	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/check"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/stores"
@@ -31,6 +32,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/storage"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
 
@@ -572,6 +574,10 @@ func storesOptions(args []string, errw io.Writer) (stores.Options, int) {
 	opts.Sources = storesSources(storesDiscover(only))
 	// The workspace this was run in, whose rescues are listed even with no jail of it running.
 	opts.Workspace = ws
+	// The capture store's maintenance section: the same read-only measurement admission uses.
+	opts.CaptureSnapshot = func() (storegc.Snapshot, error) {
+		return measureCaptureStore(&capture.Store{Dir: paths.CapturesDir()})
+	}
 	// Resolve user-scope mise_store read-only (never writes pin, never creates GlobalMise).
 	if !paths.IsMacOS && os.Getenv("YOLO_VERSION") == "" {
 		res, merr := storage.ResolveMiseStore(storage.MiseStoreResolveOptions{
@@ -1311,6 +1317,12 @@ func checkOptions(args []string, errw io.Writer) (check.Options, bool) {
 	opts.Stdin = os.Stdin
 	// The pack-switch nudge's "Add it to packs?" runs `yolo pack add` in-process (check/packnudge.go).
 	opts.PackAdd = packAddInProcess
+	// The store-maintenance section's read-only measurement of the capture store (the same one
+	// admission and `yolo stores` use). Left nil by check's own defaults so a goldened run
+	// never measures a developer's real store.
+	opts.CaptureSnapshot = func() (storegc.Snapshot, error) {
+		return measureCaptureStore(&capture.Store{Dir: paths.CapturesDir()})
+	}
 	// The host agent floor the launch itself builds, so the floor rows `yolo check` prints are
 	// read from the same construction `yolo host --` installs through (host-agent-environment.md
 	// §7). Observe only: the section asks dispositions, never installs.

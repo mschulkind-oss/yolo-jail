@@ -64,6 +64,10 @@ func renderText(rep Report, o Options) {
 		}
 	}
 
+	if rep.Maintenance != nil {
+		renderMaintenance(p, rep.Maintenance)
+	}
+
 	// The section the command is named for. §5.5's subject is "the inventory,
 	// INCLUDING what nothing reclaims", and a class that is only visible by
 	// reading a column of a long table is not surfaced — it is merely present.

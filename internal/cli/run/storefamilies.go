@@ -45,6 +45,7 @@ func (o *Options) maintainStores(build func(guard prune.Guard) []storegc.Authori
 	}
 	defer shared.Close()
 	rep := storegc.New(o.Now).Maintain(housekeepingPassLock(), build(deletionGuard(shared)))
+	o.recordStoreHealth(rep)
 	for _, r := range rep.Results {
 		if r.Verdict == storegc.VerdictUnknown || r.Verdict == storegc.VerdictFailed {
 			o.housekeepingNote("store maintenance: %s %s: %s", r.Family, r.Verdict, r.Reason)

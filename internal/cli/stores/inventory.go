@@ -21,6 +21,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
 // Sizing says HOW a size figure was obtained. It is printed beside every number
@@ -148,6 +149,8 @@ type Report struct {
 	Budget   string       `json:"walk_budget"`
 	Stores   []Store      `json:"stores"`
 	Notes    []string     `json:"notes,omitempty"`
+	// Maintenance is the capture store's maintenance state; absent when no snapshot seam was given.
+	Maintenance *storegc.Inspection `json:"maintenance,omitempty"`
 
 	// Recorded is how many ledger lines this run wrote (0 with --no-record).
 	Recorded   int      `json:"recorded"`

@@ -60,6 +60,9 @@ type Result struct {
 	Verdict Verdict
 	// Reason says why a family was not Done; it is for the log, never the terminal.
 	Reason string
+	// Released counts image GC roots the family released in this pass; it feeds the
+	// health record's root-release count and is 0 when the family releases none.
+	Released int
 }
 
 // Authority is the effectful shell of one family. It proves ownership and reader safety

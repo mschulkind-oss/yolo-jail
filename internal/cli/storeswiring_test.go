@@ -41,6 +41,9 @@ func TestStoresOptionsWiring(t *testing.T) {
 	if !opts.Color {
 		t.Error("storesOptions did not request color; the printer gates it on the TTY probe anyway")
 	}
+	if opts.CaptureSnapshot == nil {
+		t.Error("storesOptions did not inject the capture-store snapshot; the maintenance section would never print")
+	}
 	if wd, _ := os.Getwd(); opts.Workspace != wd {
 		t.Errorf("storesOptions named workspace %q, want the directory it ran in (%q), whose rescues are listed with no jail running", opts.Workspace, wd)
 	}

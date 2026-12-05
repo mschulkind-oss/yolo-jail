@@ -324,6 +324,9 @@ func TestCheckOptionsWiring(t *testing.T) {
 	if !opts.Build {
 		t.Error("host `yolo check` must keep its default image build")
 	}
+	if opts.CaptureSnapshot == nil {
+		t.Error("checkOptions did not inject the capture-store snapshot; the store-maintenance section would never run")
+	}
 	t.Setenv("YOLO_VERSION", "test-jail")
 	inJail, ok := checkOptions([]string{"check"}, io.Discard)
 	if !ok || inJail.Build {

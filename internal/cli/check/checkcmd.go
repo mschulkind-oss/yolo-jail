@@ -43,6 +43,7 @@ import (
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/selfupdate"
 	"github.com/mschulkind-oss/yolo-jail/internal/storage"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
 
@@ -85,6 +86,11 @@ type Options struct {
 	UpdateChannel      func() selfupdate.Channel
 	UpdateStatePath    string
 	UpdateCheckEnabled func() bool
+	// CaptureSnapshot measures the capture store for the store-maintenance section, read-only.
+	// nil skips the section (the CLI front door injects the real measurement). StoreHealthPath
+	// is the health record's path; "" => paths.StoreMaintenanceHealthFile().
+	CaptureSnapshot func() (storegc.Snapshot, error)
+	StoreHealthPath string
 	// LookPath resolves an executable on PATH. nil => real.
 	LookPath func(string) (string, bool)
 	// MiseNode returns the path to a mise-installed node binary (for the nix-ld

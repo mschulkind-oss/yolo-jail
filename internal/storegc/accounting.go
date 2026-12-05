@@ -17,6 +17,9 @@ type Accounting struct {
 	CompleteKeys int
 	// ProtectedBytes is the known bytes held by protection, pins and unresolved legacy.
 	ProtectedBytes int64
+	// PinnedBytes and PinnedKeys are the durable-pin part of ProtectedBytes (GC-D4).
+	PinnedBytes int64
+	PinnedKeys  int
 	// UnknownEntries counts objects whose size is unknown; PartialEntries counts those
 	// whose size is only a lower bound. Either makes CaptureBytes a floor.
 	UnknownEntries int
@@ -38,6 +41,9 @@ func Account(snap Snapshot) Accounting {
 		if e.Kind == KindComplete {
 			a.CompleteKeys++
 		}
+		if e.Pinned && e.Kind == KindComplete {
+			a.PinnedKeys++
+		}
 		if !e.Size.Known {
 			a.UnknownEntries++
 		} else {
@@ -48,6 +54,9 @@ func Account(snap Snapshot) Accounting {
 			}
 			if e.Kind == KindLegacy || e.Kind == KindComplete && e.retainable() {
 				a.ProtectedBytes += e.Size.Bytes
+			}
+			if e.Pinned && e.Kind == KindComplete {
+				a.PinnedBytes += e.Size.Bytes
 			}
 		}
 	}

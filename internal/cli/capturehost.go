@@ -101,6 +101,9 @@ A PATCHED EXTENSION (a ` + "`files`" + ` entry with ` + "`source`" + ` and ` + "
 captured by its key, <pack>/<name>: yolo checks its upstream, applies its patches and builds the
 newest version they fit now in a build jail, ignoring the wait after a failed build.
 
+Keep a stored capture from automatic cleanup: yolo capture pin|unpin|pins (see
+` + "`yolo capture pins --help`" + `).
+
 Examples:
   yolo capture codex                  # record codex's installer once, for every jail
   yolo capture pi                     # rebuild a forked pi at its pinned commit
@@ -158,6 +161,10 @@ const captureBusyStatus = 75
 
 // captureHostWith is captureHost under act.
 func captureHostWith(args []string, out, errw io.Writer, color bool, act captureAct) int {
+	// The durable-pin verbs (GC-D4) act on the store, not on a program.
+	if captureIsPinVerb(args) {
+		return capturePinVerb(args, out, errw)
+	}
 	var bin string
 	for _, a := range args {
 		switch {

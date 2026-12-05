@@ -1274,6 +1274,13 @@ func PackageRootsDir() string { return filepath.Join(BuildDir(), "package-roots"
 // path, and nothing in internal/prune, reads or writes here.
 func StoreSamplesDir() string { return filepath.Join(GlobalStorage(), "stores") }
 
+// StoreMaintenanceHealthFile is the persisted store-maintenance health record (internal/storegc
+// Health): the last pass, scheduler registration, per-family failure runs and notice times. A
+// pass and the scheduler write it; `yolo stores` and `yolo check` only read it.
+func StoreMaintenanceHealthFile() string {
+	return filepath.Join(GlobalStorage(), "store-maintenance", "health.json")
+}
+
 // FlakeBundleDir is the STABLE path at which a from-source `just install`
 // publishes the self-contained flake bundle (flake.nix + flake.lock + prebuilt
 // bin/linux-<arch>/) so an installed `yolo` builds the jail image with no source

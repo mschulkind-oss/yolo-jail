@@ -52,6 +52,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
 // Usage is what `yolo stores --help` prints. Registered in internal/cli's
@@ -69,6 +70,11 @@ it at all.
 This is not "yolo prune --dry-run". Prune prices what it WOULD delete; this
 prices what EXISTS — including the stores nothing reclaims, which are precisely
 the ones prune cannot show you.
+
+It also reports capture-store maintenance: candidate, protected (with durable pins),
+unknown and deferred logical bytes, backlog age, scheduler health (active, opted-out,
+or degraded to event/launch-only), last and next attempt, image-root releases, and
+observed free-space changes. That section only reads.
 
 READ-ONLY. It never deletes, moves or mutates a store, never takes the nix GC
 lock, and never launches a container. The one thing it writes is its own sample
@@ -235,6 +241,12 @@ type Options struct {
 	// listed even when no jail of it is running, as is every rescue of a workspace a runtime still
 	// lists a jail for (rescueStores). Its fresh homes are listed the same way (freshHomeStores).
 	Workspace string
+	// CaptureSnapshot measures the capture store for the maintenance section, read-only and
+	// without waiting on any lock. nil leaves the section out. internal/cli injects the same
+	// measurement admission uses, which this package cannot import.
+	CaptureSnapshot func() (storegc.Snapshot, error)
+	// HealthPath resolves the persisted maintenance health record. nil => the real path.
+	HealthPath func() string
 }
 
 // MacosUserRoots is the macos-user backend's storage outside yolo's state dir.
@@ -396,6 +408,7 @@ func Run(o Options) int {
 	fillDefaults(&o)
 
 	rep := Inventory(o)
+	rep.Maintenance = maintenanceInspection(o)
 	// Growth is read BEFORE this run's own sample is appended, or every store
 	// would report a rate against itself. Pinned by
 	// TestGrowthIgnoresThisRunsOwnSample.
