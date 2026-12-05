@@ -155,13 +155,13 @@ A few pointers for the rows above:
 | Setup | Who owns new files |
 |---|---|
 | `podman` / Linux, rootless (the usual setup) | You.[^own-rootless] |
-| `podman` / Linux, rootful | **`root`**, and nothing warns you. Your editor cannot save them. |
+| `podman` / Linux, rootful | **`root`**. The launch prints one line saying podman is rootful. Your editor cannot save them. |
 | `podman` / macOS | You.[^vmshare] |
 | `container` / macOS | Not yet tested. yolo sets no owner mapping, so Apple Container decides. |
 | `seatbelt-yolo-account` / macOS | The sandbox account `_yolojail`, but you can read and write them.[^macuserown] |
 | `seatbelt-self` / macOS | You: the agent runs as your own account. |
 
-[^own-rootless]: The agent runs as root inside the container, which on a rootless podman is your own user on the host. Check yours: `podman info --format '{{.Host.Security.Rootless}}'`. A rootful podman makes it the host's root instead, and the launch does not say so.
+[^own-rootless]: The agent runs as root inside the container, which on a rootless podman is your own user on the host. Check yours: `podman info --format '{{.Host.Security.Rootless}}'`. A rootful podman makes it the host's root instead. The launch says so in one line, and rootless podman (podman run as your own user) is the fix.
 [^vmshare]: Measured on a Mac: a file the agent writes is owned by your own user. The project must be in a folder the Podman Machine VM shares (your home folder by default); a project outside it fails at launch as a mount that cannot be found.
 [^macuserown]: Applies to `seatbelt-yolo-account`, where the agent is a real macOS account, so there is no owner mapping. Your access comes from a shared group plus access-control entries inherited from the project folder, so `ls -l` shows `_yolojail` and `git` may print ownership warnings. Two consequences: the project must sit outside every user's home folder (`/Users/Shared/yolo` is set up for you; a project under `/Users/<name>` is refused), and a file *moved* into the folder inherits nothing, so the next launch stops and names `yolo yolo-account share`.
 
