@@ -413,7 +413,7 @@ func readScopedBrokerPolicy(plan *ReadableAllowancePlan, input ReadableAllowance
 			}
 			if context, has := table.Get("context"); has {
 				if layer.name != "ceiling" {
-					return fmt.Errorf("%s.context: only your own config can set this. Move it to your user config.", path)
+					return fmt.Errorf("%s.context: only your own config can set this. Move it to your user config", path)
 				}
 				scope.Context, ok = context.(string)
 				if !ok || scope.Context == "" {
@@ -448,7 +448,7 @@ func readScopedBrokerPolicy(plan *ReadableAllowancePlan, input ReadableAllowance
 			}
 			if raw, has := table.Get("allow"); has {
 				if layer.name != "ceiling" {
-					return fmt.Errorf("%s.allow: only your own config can set this. Move it to your user config.", path)
+					return fmt.Errorf("%s.allow: only your own config can set this. Move it to your user config", path)
 				}
 				allow, ok := asMap(raw)
 				if !ok {
@@ -485,7 +485,7 @@ func readScopedBrokerPolicy(plan *ReadableAllowancePlan, input ReadableAllowance
 			}
 			if raw, has := table.Get("requests"); has {
 				if layer.name != "ask" {
-					return fmt.Errorf("%s.requests: only a project config can set this. Move it to the project config.", path)
+					return fmt.Errorf("%s.requests: only a project config can set this. Move it to the project config", path)
 				}
 				requests, ok := asMap(raw)
 				if !ok {

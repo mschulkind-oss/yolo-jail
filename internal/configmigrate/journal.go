@@ -130,15 +130,15 @@ func (j *migrationJournal) finish(journal string, res *ApplyResult) error {
 	moved, err := respellPackRecords(j.UserConfigDir, j.Workspace, j.Renames)
 	res.PackRecords = moved
 	if err != nil {
-		return fmt.Errorf("The converted files are in place, but yolo could not move the renamed packs' records (%w). "+
+		return fmt.Errorf("the converted files are in place, but yolo could not move the renamed packs' records (%w). "+
 			"Fix what that names, then run `yolo config migrate` to finish the moves %s lists", err, journal)
 	}
 	if err := carryLoopholeGrants(j.Carries); err != nil {
-		return fmt.Errorf("The converted files are in place, but yolo could not carry the loophole switches into the approval records (%w). "+
+		return fmt.Errorf("the converted files are in place, but yolo could not carry the loophole switches into the approval records (%w). "+
 			"Fix what that names, then run `yolo config migrate` to finish the moves %s lists", err, journal)
 	}
 	if err := os.Remove(journal); err != nil {
-		return fmt.Errorf("The files are converted, but yolo could not remove its list of moves %s (%w). Delete that file by hand", journal, err)
+		return fmt.Errorf("the files are converted, but yolo could not remove its list of moves %s (%w). Delete that file by hand", journal, err)
 	}
 	syncDir(filepath.Dir(journal))
 	j.result(res)

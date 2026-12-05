@@ -63,7 +63,7 @@ func openLockedParentDirectory(path string, held *DirectoryLock) (*os.File, func
 	if held != nil {
 		if held.parent == nil {
 			parent.Close()
-			return nil, nil, errors.New("The lock on the folder that holds the config is no longer held. Run the command again")
+			return nil, nil, errors.New("the lock on the folder that holds the config is no longer held. Run the command again")
 		}
 		if err := verifyParentDirectory(held.parent, held.path); err != nil {
 			parent.Close()

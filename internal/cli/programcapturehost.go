@@ -141,7 +141,7 @@ func wireFloorOrdinaryCapture(f *hostfloor.Floor, store *capture.Store, out io.W
 				return ctx.Err()
 			}
 			if rc := materializeCapture(materializeArgs{store: store.Dir, bin: in.Bin, home: home, compatibility: identity, declared: inputs.Declared}, out); rc != 0 {
-				return fmt.Errorf("unpacking the saved npm copy failed. Run yolo host --update to try again.")
+				return fmt.Errorf("unpacking the saved npm copy failed. Run yolo host --update to try again")
 			}
 			return ctx.Err()
 		}}, nil

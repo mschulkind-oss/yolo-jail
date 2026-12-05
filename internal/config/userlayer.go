@@ -299,11 +299,11 @@ func inheritedLaunchPathForRead(strict bool) (string, error) {
 		if _, err := os.Lstat(path); err == nil {
 			found = append(found, path)
 		} else if !os.IsNotExist(err) {
-			return "", fmt.Errorf("yolo cannot read the inherited user config %s: %w. Make its folder readable again, then run the command again.", path, err)
+			return "", fmt.Errorf("yolo cannot read the inherited user config %s: %w. Make its folder readable again, then run the command again", path, err)
 		}
 	}
 	if len(found) > 1 {
-		return "", fmt.Errorf("your inherited user config exists in more than one format (%s), and yolo reads only one. Move aside the ones you do not want, then run the command again.", strings.Join(found, ", "))
+		return "", fmt.Errorf("your inherited user config exists in more than one format (%s), and yolo reads only one. Move aside the ones you do not want, then run the command again", strings.Join(found, ", "))
 	}
 	if len(found) == 1 {
 		return found[0], nil

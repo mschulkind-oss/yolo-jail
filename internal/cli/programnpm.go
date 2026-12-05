@@ -202,7 +202,7 @@ func (r npmCaptureResolution) inputs() (capture.ProgramInputs, error) {
 	}
 	observed, _ := json.Marshal(r.Runtime)
 	if r.Runtime.Image == "" || r.Runtime.Node == "" || r.Runtime.NodeDigest == "" || r.Runtime.NPM == "" || r.Runtime.Platform == "" || r.Runtime.ABI == "" || r.Runtime.TrustStore != "" && r.Runtime.TrustStore != npmCaptureTrustStore {
-		return capture.ProgramInputs{}, fmt.Errorf("yolo did not see which runtime the npm install ran on. Run `yolo -u` to try again.")
+		return capture.ProgramInputs{}, fmt.Errorf("yolo did not see which runtime the npm install ran on. Run `yolo -u` to try again")
 	}
 	recipe := []byte("npm-ci-local-v1\x00" + r.BinPath + "\x00" + npmCaptureHash(r.Lock) + "\x00" + r.Fingerprint)
 	return capture.ProgramInputs{Owner: r.Input.Owner, Bin: r.Input.Bin, Declared: r.Input.Package, Resolver: "npm", Release: r.Release, Source: r.Source, Recipe: npmCaptureHash(recipe), Dependencies: deps, Runtime: string(observed), Platform: r.Runtime.Platform, NodeABI: r.Runtime.ABI}, nil
@@ -260,7 +260,7 @@ func validateNPMCaptureTrustStore(path string) error {
 		return fmt.Errorf("yolo cannot read the certificate bundle %s in the build image. Rebuild the image, then run yolo -u: %w", path, err)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("the certificate bundle %s in the build image is not a regular file. Rebuild the image, then run yolo -u.", path)
+		return fmt.Errorf("the certificate bundle %s in the build image is not a regular file. Rebuild the image, then run yolo -u", path)
 	}
 	return nil
 }
@@ -300,7 +300,7 @@ func npmCaptureNodeWithIO(ctx context.Context, home, floor, userConfig string, w
 		return node, nil
 	}
 	if !packdecl.ValidNodeFloor(floor) {
-		return "", fmt.Errorf("the Node version a pack asks for is not valid. Fix the pack, then run yolo -u.")
+		return "", fmt.Errorf("the Node version a pack asks for is not valid. Fix the pack, then run yolo -u")
 	}
 	if err := ops.runCommand(ctx, "mise", []string{"install", "node@" + floor}, npmCaptureEnvironment(home, "/bin/node", userConfig), w, w); err != nil {
 		if ctx.Err() != nil {
@@ -389,7 +389,7 @@ func npmCaptureNPM(node string) (string, error) {
 			return path, nil
 		}
 	}
-	return "", fmt.Errorf("npm is not available with the selected Node. Start a new jail with yolo to try again.")
+	return "", fmt.Errorf("npm is not available with the selected Node. Start a new jail with yolo to try again")
 }
 
 func observeNPMCaptureRuntime(ctx context.Context, home, node string) (npmCaptureRuntime, error) {
@@ -528,7 +528,7 @@ func installNPMCapture(ctx context.Context, r npmCaptureResolution, identity, ho
 		return err
 	}
 	if actual != r.Runtime || actual.Platform != runtime.GOOS+"/"+runtime.GOARCH {
-		return fmt.Errorf("the npm runtime changed while the install was being prepared. Run `yolo -u` to try again.")
+		return fmt.Errorf("the npm runtime changed while the install was being prepared. Run `yolo -u` to try again")
 	}
 	name, _, _ := npmCaptureSpec(r.Input.Package)
 	root := filepath.Join(home, ".local/lib/yolo-npm", identity)

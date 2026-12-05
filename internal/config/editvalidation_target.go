@@ -185,7 +185,7 @@ func resolveEditTarget(workspace string, intent EditMutationIntent, choice EditT
 		rule, ok = removedSetupKeyRule(parts)
 	}
 	if !ok {
-		return ResolvedEditTarget{}, fmt.Errorf("yolo has no config key %s.%s Run `yolo config-ref` to list the keys.", strings.Join(parts, "."), renamedKeyHint(parts))
+		return ResolvedEditTarget{}, fmt.Errorf("yolo has no config key %s.%s Run `yolo config-ref` to list the keys", strings.Join(parts, "."), renamedKeyHint(parts))
 	}
 	if workspace == "" {
 		workspace = cwd()
@@ -203,7 +203,7 @@ func resolveEditTarget(workspace string, intent EditMutationIntent, choice EditT
 		case SchemaScopeBoth, SchemaScopeWorkspaceOnly, SchemaScopeFieldSensitive:
 			role = ExplicitEditProject
 		default:
-			return ResolvedEditTarget{}, fmt.Errorf("yolo cannot tell where to edit the config key %s, because of a bug in yolo. Report it at https://github.com/mschulkind-oss/yolo-jail/issues with the output of `yolo --version`.", strings.Join(parts, "."))
+			return ResolvedEditTarget{}, fmt.Errorf("yolo cannot tell where to edit the config key %s, because of a bug in yolo. Report it at https://github.com/mschulkind-oss/yolo-jail/issues with the output of `yolo --version`", strings.Join(parts, "."))
 		}
 	case EditTargetUser:
 		role = ExplicitEditUser
@@ -219,10 +219,10 @@ func resolveEditTarget(workspace string, intent EditMutationIntent, choice EditT
 		return ResolvedEditTarget{}, fmt.Errorf("config edit target choice is invalid")
 	}
 	if choice.Kind != EditTargetFile && rule.Scope == SchemaScopeUserOnly && role != ExplicitEditUser {
-		return ResolvedEditTarget{}, fmt.Errorf("config.%s: only your own config can set this key. Run the command again with --user.", strings.Join(parts, "."))
+		return ResolvedEditTarget{}, fmt.Errorf("config.%s: only your own config can set this key. Run the command again with --user", strings.Join(parts, "."))
 	}
 	if choice.Kind != EditTargetFile && rule.Scope == SchemaScopeWorkspaceOnly && role == ExplicitEditUser {
-		return ResolvedEditTarget{}, fmt.Errorf("config.%s: a project asks for access, so only a workspace config holds it. Run `yolo request <source> <capability>` in the project instead.", strings.Join(parts, "."))
+		return ResolvedEditTarget{}, fmt.Errorf("config.%s: a project asks for access, so only a workspace config holds it. Run `yolo request <source> <capability>` in the project instead", strings.Join(parts, "."))
 	}
 
 	var roleAudit []editTargetReadObservation
@@ -268,7 +268,7 @@ func resolveEditTarget(workspace string, intent EditMutationIntent, choice EditT
 		}
 		selected, ok = files[filepath.Clean(physical)]
 		if !ok {
-			return ResolvedEditTarget{}, fmt.Errorf("yolo does not read %s for this workspace, so it cannot edit it. Name a config file yolo reads, such as your user config or the project config.", choice.File)
+			return ResolvedEditTarget{}, fmt.Errorf("yolo does not read %s for this workspace, so it cannot edit it. Name a config file yolo reads, such as your user config or the project config", choice.File)
 		}
 		if len(selected.roles) != 1 || len(selected.formats) != 1 {
 			return ResolvedEditTarget{}, fmt.Errorf("named config file %s has conflicting reader roles or formats", choice.File)
@@ -285,10 +285,10 @@ func resolveEditTarget(workspace string, intent EditMutationIntent, choice EditT
 			return ResolvedEditTarget{}, fmt.Errorf("named config file %s has no editable reader role", choice.File)
 		}
 		if rule.Scope == SchemaScopeUserOnly && role != ExplicitEditUser {
-			return ResolvedEditTarget{}, fmt.Errorf("config.%s: only your own config can set this key, and %s is not your user config. Name your user config, or use --user.", strings.Join(parts, "."), choice.File)
+			return ResolvedEditTarget{}, fmt.Errorf("config.%s: only your own config can set this key, and %s is not your user config. Name your user config, or use --user", strings.Join(parts, "."), choice.File)
 		}
 		if rule.Scope == SchemaScopeWorkspaceOnly && role == ExplicitEditUser {
-			return ResolvedEditTarget{}, fmt.Errorf("config.%s: a project asks for access, so only a workspace config holds it. Run `yolo request <source> <capability>` in the project instead.", strings.Join(parts, "."))
+			return ResolvedEditTarget{}, fmt.Errorf("config.%s: a project asks for access, so only a workspace config holds it. Run `yolo request <source> <capability>` in the project instead", strings.Join(parts, "."))
 		}
 	} else if role == ExplicitEditUser {
 		var mapped bool

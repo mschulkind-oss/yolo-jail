@@ -116,7 +116,7 @@ func skippedProfileProblem(user *jsonx.OrderedMap, packs []*packload.Pack, userP
 			continue
 		}
 		return fmt.Errorf("no pack yolo could read declares the selected profile %q, and %s could not be read, so it may be declared there. "+
-			"Fetch it with `yolo pack install`, or select another profile with `yolo config set profile`.", name, strings.Join(skipped, ", "))
+			"Fetch it with `yolo pack install`, or select another profile with `yolo config set profile`", name, strings.Join(skipped, ", "))
 	}
 	return nil
 }

@@ -76,7 +76,7 @@ func verifyParentDirectory(parent *os.File, parentPath string) error {
 	}
 	pathInfo, err := os.Stat(parentPath)
 	if err != nil || !pathInfo.IsDir() || !os.SameFile(fdInfo, pathInfo) {
-		return fmt.Errorf("The folder %s changed while yolo waited for its lock. Keep it as it is and run the command again", parentPath)
+		return fmt.Errorf("the folder %s changed while yolo waited for its lock. Keep it as it is and run the command again", parentPath)
 	}
 	return nil
 }

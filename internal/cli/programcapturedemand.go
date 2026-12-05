@@ -293,10 +293,10 @@ func waitOrdinaryCheck(ctx context.Context, store *capture.Store, in npmCaptureI
 		return npmCaptureRecord{}, fmt.Errorf("%w: %s", errNPMCaptureUnsupported, result.OperationError)
 	}
 	if result.Failed || result.OperationError != "" {
-		return npmCaptureRecord{}, fmt.Errorf("the background build failed (%s). Start a new jail with yolo to try again.", result.OperationError)
+		return npmCaptureRecord{}, fmt.Errorf("the background build failed (%s). Start a new jail with yolo to try again", result.OperationError)
 	}
 	if result.Program == nil {
-		return npmCaptureRecord{}, fmt.Errorf("the background build finished without a usable result. Run `yolo -u` to build it again.")
+		return npmCaptureRecord{}, fmt.Errorf("the background build finished without a usable result. Run `yolo -u` to build it again")
 	}
 	if err = foregroundGuard(func() error { return ctx.Err() }); err != nil {
 		return npmCaptureRecord{}, err

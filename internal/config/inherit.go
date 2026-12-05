@@ -904,7 +904,7 @@ func RenderInheritedDelivery(filtered *jsonx.OrderedMap, src *Sources, scope Inh
 		v, err := encodedReadableViolation(lowered)
 		if err != nil {
 			return InheritedDelivery{}, fmt.Errorf("yolo could not give the jail your inherited %s user config: %v. This is a "+
-				"bug in yolo. Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`.", scope, err)
+				"bug in yolo. Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`", scope, err)
 		}
 		if v == nil {
 			break
@@ -913,12 +913,12 @@ func RenderInheritedDelivery(filtered *jsonx.OrderedMap, src *Sources, scope Inh
 		if tomlWritten(display) {
 			return InheritedDelivery{}, fmt.Errorf("yolo could not give the jail your inherited %s user config: config.%s (%s) "+
 				"was written in TOML and the host accepted it, but the jail refuses it (%s). This is a bug in yolo. "+
-				"Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`.", scope, display, firstLocation(src, "config."+display), v.message)
+				"Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`", scope, display, firstLocation(src, "config."+display), v.message)
 		}
 		if !deleteAtSteps(lowered, v.locationPath) {
 			return InheritedDelivery{}, fmt.Errorf("yolo could not give the jail your inherited %s user config: config.%s "+
 				"(%s) cannot be written in TOML and could not be left out. This is a bug in yolo. "+
-				"Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`.",
+				"Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`",
 				scope, display, v.message)
 		}
 		// A table the omission emptied held only what was left out, so it goes too.
@@ -938,7 +938,7 @@ func RenderInheritedDelivery(filtered *jsonx.OrderedMap, src *Sources, scope Inh
 	body, err = encodeInheritedTOML(lowered, nil, node, scope, launchedAt)
 	if err != nil {
 		return InheritedDelivery{}, fmt.Errorf("yolo could not give the jail your inherited %s user config: %v. This is a "+
-			"bug in yolo. Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`.", scope, err)
+			"bug in yolo. Launch again, and report it at https://github.com/mschulkind-oss/yolo-jail/issues with `yolo --version`", scope, err)
 	}
 	return InheritedDelivery{Body: body, Format: configdoc.TOML, Omissions: omissions}, nil
 }

@@ -203,7 +203,7 @@ func routeEditInvalidates(t *testing.T) {
 			t.Fatalf("unedited request must revalidate: %v", err)
 		}
 		routeAlpha(t, f, "finance-rw")
-		if _, err := f.h.revalidate(pending); err == nil || !strings.Contains(err.Error(), "Where this command runs changed") {
+		if _, err := f.h.revalidate(pending); err == nil || !strings.Contains(err.Error(), "where this command runs changed") {
 			t.Fatalf("an edited context revalidated: %v", err)
 		}
 	})

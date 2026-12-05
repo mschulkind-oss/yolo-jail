@@ -333,9 +333,9 @@ var programCaptureChild = func(ctx context.Context, workspace string, argv []str
 		return ctx.Err()
 	}
 	if rc != 0 || bound {
-		failure := fmt.Errorf("the npm install in the build jail failed (status %d). Run `yolo -u` to try again.", rc)
+		failure := fmt.Errorf("the npm install in the build jail failed (status %d). Run `yolo -u` to try again", rc)
 		if detail := diag.String(); detail != "" {
-			failure = fmt.Errorf("the npm install in the build jail failed (status %d): %s. Run `yolo -u` to try again.", rc, detail)
+			failure = fmt.Errorf("the npm install in the build jail failed (status %d): %s. Run `yolo -u` to try again", rc, detail)
 		}
 		if rc == provision.RefusedStatus && !bound && returned {
 			return programCaptureRefused{failure}
@@ -470,7 +470,7 @@ func resolveSelectedNPMCapture(ctx context.Context, store *capture.Store, in npm
 	// only at this trusted pre-child open, then follow no child-controlled component.
 	root, err := unix.Open(staging, noFollowDir, 0)
 	if err != nil {
-		return nil, fmt.Errorf("yolo could not open the build folder safely. Check its permissions, then run yolo -u.")
+		return nil, fmt.Errorf("yolo could not open the build folder safely. Check its permissions, then run yolo -u")
 	}
 	defer unix.Close(root)
 

@@ -67,7 +67,7 @@ func (r *preparationRequest) Boundary(key string) (packsrc.CheckStart, string, e
 			return r.Boundaries[key], sub.InputIdentity, nil
 		}
 	}
-	return packsrc.CheckStart{}, "", errors.New("this launch no longer matches the build it was waiting for. Run the same command again with yolo -u.")
+	return packsrc.CheckStart{}, "", errors.New("this launch no longer matches the build it was waiting for. Run the same command again with yolo -u")
 }
 func (r *preparationRequest) Guard(key string, commit func() error) error {
 	current, err := selectedFreshPreparation(context.Background())
@@ -121,11 +121,11 @@ func waitFreshPreparation(ctx context.Context, req run.PreparationRequest, key s
 	}
 	request, ok := req.(*preparationRequest)
 	if !ok {
-		return advanceResult{}, errors.New("this launch is not attached to the build queue. Run the same command again with yolo -u.")
+		return advanceResult{}, errors.New("this launch is not attached to the build queue. Run the same command again with yolo -u")
 	}
 	demand := request.demands[key]
 	if demand == nil {
-		return advanceResult{}, errors.New("this launch lost its place in the build queue. Run the same command again with yolo -u.")
+		return advanceResult{}, errors.New("this launch lost its place in the build queue. Run the same command again with yolo -u")
 	}
 	result, err := demand.wait(ctx)
 	if err != nil {

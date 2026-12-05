@@ -42,7 +42,7 @@ func explicitEditProfileNamespaces(ctx *editValidationContext) (map[string]bool,
 
 	entries, problems := lowerReadablePackEntriesFromEmbeddedNames(ctx.rawUser, ctx.userOrigins, ctx.embeddedNames)
 	if len(problems) != 0 {
-		return nil, nil, fmt.Errorf("yolo could not read your packs list to check profile names: %v. Fix the packs list, then run the command again.", problems)
+		return nil, nil, fmt.Errorf("yolo could not read your packs list to check profile names: %v. Fix the packs list, then run the command again", problems)
 	}
 	entries = appendImplicitPacks(entries)
 	resolved := make(map[string]*packload.Pack, len(ctx.packs))
@@ -64,14 +64,14 @@ func explicitEditProfileNamespaces(ctx *editValidationContext) (map[string]bool,
 					// aside, as validateProfile does when UseProfileCLINames cannot answer.
 					return nil, nil, err
 				}
-				return nil, nil, fmt.Errorf("yolo could not find the pack %s to check profile names: %w. Fix the pack source, then run the command again.", entry.Name, err)
+				return nil, nil, fmt.Errorf("yolo could not find the pack %s to check profile names: %w. Fix the pack source, then run the command again", entry.Name, err)
 			}
 			packRead, problems, err := packload.ReadSelectedPackPath(root, entry.Name, entry.Only, entry.Exclude, entry.IsLocal())
 			if err != nil {
-				return nil, nil, fmt.Errorf("yolo could not read the pack %s to check profile names: %w. Fix the pack source, then run the command again.", entry.Name, err)
+				return nil, nil, fmt.Errorf("yolo could not read the pack %s to check profile names: %w. Fix the pack source, then run the command again", entry.Name, err)
 			}
 			if len(problems) != 0 || packRead == nil || packRead.Decl == nil {
-				return nil, nil, fmt.Errorf("yolo could not read the pack %s to check profile names: %v. Fix the pack source, then run the command again.", entry.Name, problems)
+				return nil, nil, fmt.Errorf("yolo could not read the pack %s to check profile names: %v. Fix the pack source, then run the command again", entry.Name, problems)
 			}
 			pack = packRead
 			resolved[entry.Name] = pack

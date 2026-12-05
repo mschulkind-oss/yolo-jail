@@ -281,7 +281,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		}
 		if isReadableTableOff(value) {
 			if broker, exists := brokers[name]; exists && broker.Ambiguous {
-				return plan, fmt.Errorf("allow.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`.", name, name)
+				return plan, fmt.Errorf("allow.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`", name, name)
 			}
 			if _, broker := brokers[name]; !broker {
 				if _, pack := settings[name]; !pack {
@@ -297,7 +297,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		}
 		policy, isBroker := brokers[name]
 		if isBroker && policy.Ambiguous {
-			return plan, fmt.Errorf("allow.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`.", name, name)
+			return plan, fmt.Errorf("allow.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`", name, name)
 		}
 		if isBroker {
 			if index := readableBrokerIndex(plan.Sources, name); index >= 0 {
@@ -310,7 +310,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 				case "always", "on_request", "never":
 					if name == policy.Pack {
 						if _, found, _ := readableSettingByKey(settings[policy.Pack], key); found {
-							return plan, fmt.Errorf("allow.%s.%s means two different things, because an allowance and a pack setting both use that name. Report this to the pack's author.", name, key)
+							return plan, fmt.Errorf("allow.%s.%s means two different things, because an allowance and a pack setting both use that name. Report this to the pack's author", name, key)
 						}
 					}
 					values, e := readableStringList(value, "allow."+name+"."+key)
@@ -351,7 +351,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 					// (RC-D54), read by BrokeredSets and judged by the same validator.
 					if name == policy.Pack {
 						if _, found, _ := readableSettingByKey(settings[policy.Pack], key); found {
-							return plan, fmt.Errorf("allow.%s.%s means two different things, because a permission set and a pack setting both use that name. Report this to the pack's author.", name, key)
+							return plan, fmt.Errorf("allow.%s.%s means two different things, because a permission set and a pack setting both use that name. Report this to the pack's author", name, key)
 						}
 					}
 					if _, problems := brokeredSetsValue("allow."+name+"."+key, value); len(problems) > 0 {
@@ -364,7 +364,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 						setting, found, ambiguous = readableSettingByKey(settings[policy.Pack], key)
 					}
 					if ambiguous {
-						return plan, fmt.Errorf("allow.%s.%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author.", name, key, policy.Pack)
+						return plan, fmt.Errorf("allow.%s.%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author", name, key, policy.Pack)
 					}
 					if !found {
 						return plan, fmt.Errorf("allow.%s.%s is not declared; declared broker capabilities are %s and pack settings are %s", name, key,
@@ -401,7 +401,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 			if grantPack && (key == string(LoopholeCeilingAlways) || key == string(LoopholeCeilingOnRequest)) {
 				// The pack's grant ceiling, read by ResolveLoopholeGrants below.
 				if _, found, _ := readableSettingByKey(declaredSettings, key); found {
-					return plan, fmt.Errorf("allow.%s.%s means two different things, because the allowance list and a pack setting both use that name. Report this to the pack's author.", name, key)
+					return plan, fmt.Errorf("allow.%s.%s means two different things, because the allowance list and a pack setting both use that name. Report this to the pack's author", name, key)
 				}
 				continue
 			}
@@ -410,7 +410,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 				// every project asks for that writes no request of its own, read by
 				// withUserSourcedRequests. It asks only where the ceiling lets a project ask.
 				if _, found, _ := readableSettingByKey(declaredSettings, key); found {
-					return plan, fmt.Errorf("allow.%s.%s means two different things, because a grant kind and a pack setting both use that name. Report this to the pack's author.", name, key)
+					return plan, fmt.Errorf("allow.%s.%s means two different things, because a grant kind and a pack setting both use that name. Report this to the pack's author", name, key)
 				}
 				if err := userSourcedRequestError(name, g, readableValue(table, key), readableValue(table, string(LoopholeCeilingOnRequest))); err != nil {
 					return plan, err
@@ -421,7 +421,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 				// The pack's off switch (docs/reference/config/rulings.md LC-D3), read by
 				// loopholes.LaunchBlock, never a setting its loophole is handed.
 				if _, found, _ := readableSettingByKey(declaredSettings, key); found {
-					return plan, fmt.Errorf("allow.%s.%s means two different things, because the off switch and a pack setting both use that name. Report this to the pack's author.", name, key)
+					return plan, fmt.Errorf("allow.%s.%s means two different things, because the off switch and a pack setting both use that name. Report this to the pack's author", name, key)
 				}
 				if _, isBool := readableValue(table, key).(bool); !isBool {
 					return plan, fmt.Errorf("allow.%s.%s: expected true or false", name, key)
@@ -430,7 +430,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 			}
 			setting, found, ambiguous := readableSettingByKey(declaredSettings, key)
 			if ambiguous {
-				return plan, fmt.Errorf("allow.%s.%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author.", name, key, name)
+				return plan, fmt.Errorf("allow.%s.%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author", name, key, name)
 			}
 			if !found {
 				return plan, fmt.Errorf("allow.%s.%s is not declared; declared pack settings are %s", name, key, strings.Join(readableSettingNames(declaredSettings), ", "))
@@ -471,7 +471,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		value := readableValue(requests, name)
 		if isReadableTableOff(value) {
 			if broker, exists := brokers[name]; exists && broker.Ambiguous {
-				return plan, fmt.Errorf("requests.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`.", name, name)
+				return plan, fmt.Errorf("requests.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`", name, name)
 			}
 			if _, broker := brokers[name]; !broker {
 				if _, pack := settings[name]; !pack {
@@ -487,7 +487,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		}
 		policy, isBroker := brokers[name]
 		if isBroker && policy.Ambiguous {
-			return plan, fmt.Errorf("requests.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`.", name, name)
+			return plan, fmt.Errorf("requests.%s: two packs that are not selected both define %s, so yolo cannot tell which one you mean. Select one with `yolo pack add <pack>`", name, name)
 		}
 		if isBroker {
 			if index := readableBrokerIndex(plan.Sources, name); index >= 0 {
@@ -506,7 +506,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 					// read by loopholes.LaunchBlock for this workspace's launches; it only keeps
 					// something off, so it widens nothing a project may not narrow.
 					if _, found, _ := readableSettingByKey(declaredSettings, key); found {
-						return plan, fmt.Errorf("requests.%s.%s means two different things, because the off switch and a pack setting both use that name. Report this to the pack's author.", name, key)
+						return plan, fmt.Errorf("requests.%s.%s means two different things, because the off switch and a pack setting both use that name. Report this to the pack's author", name, key)
 					}
 					if _, isBool := readableValue(table, key).(bool); !isBool {
 						return plan, fmt.Errorf("requests.%s.%s: expected true or false; write `off = true` to keep %s's loophole off for this workspace, or delete the line to let it run", name, key, name)
@@ -517,14 +517,14 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 					if _, kind := loopholeGrantByKind(grants.Grants, key); kind {
 						// A grant kind, read by ResolveLoopholeGrants below.
 						if _, found, _ := readableSettingByKey(declaredSettings, key); found {
-							return plan, fmt.Errorf("requests.%s.%s means two different things, because a grant kind and a pack setting both use that name. Report this to the pack's author.", name, key)
+							return plan, fmt.Errorf("requests.%s.%s means two different things, because a grant kind and a pack setting both use that name. Report this to the pack's author", name, key)
 						}
 						continue
 					}
 				}
 				setting, found, ambiguous := readableSettingByKey(declaredSettings, key)
 				if ambiguous {
-					return plan, fmt.Errorf("requests.%s.%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author.", name, key, name)
+					return plan, fmt.Errorf("requests.%s.%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author", name, key, name)
 				}
 				if !found && grantPack {
 					return plan, fmt.Errorf("requests.%s.%s is not declared; declared grant kinds are %s and pack settings are %s", name, key,
@@ -534,7 +534,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 					return plan, fmt.Errorf("requests.%s.%s is not declared; declared pack settings are %s", name, key, strings.Join(readableSettingNames(declaredSettings), ", "))
 				}
 				if setting.Scope == loopholedecl.SettingScopeUser {
-					return plan, fmt.Errorf("requests.%s.%s is a setting only your own config can hold. Set it with `yolo config set allow.%s.%s <value> --user`.", name, key, name, key)
+					return plan, fmt.Errorf("requests.%s.%s is a setting only your own config can hold. Set it with `yolo config set allow.%s.%s <value> --user`", name, key, name, key)
 				}
 				value := readableValue(table, key)
 				normalized, settingErr := readableSettingValue(value, setting)
@@ -602,15 +602,15 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 			shape, known := readableRequestShape(policy, key)
 			setting, settingFound, settingAmbiguous := readableSettingByKey(settings[policy.Pack], key)
 			if name == policy.Pack && known && settingFound {
-				return plan, fmt.Errorf("%s means two different things, because a broker capability and a pack setting both use that name. Report this to the pack's author.", path)
+				return plan, fmt.Errorf("%s means two different things, because a broker capability and a pack setting both use that name. Report this to the pack's author", path)
 			}
 			if name == policy.Pack && !known {
 				if settingAmbiguous {
-					return plan, fmt.Errorf("%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author.", path, policy.Pack)
+					return plan, fmt.Errorf("%s means two different things, because the pack %q declares this setting more than once. Report this to the pack's author", path, policy.Pack)
 				}
 				if settingFound {
 					if setting.Scope == loopholedecl.SettingScopeUser {
-						return plan, fmt.Errorf("%s is a setting only your own config can hold. Set it with `yolo config set allow.%s.%s <value> --user`.", path, name, key)
+						return plan, fmt.Errorf("%s is a setting only your own config can hold. Set it with `yolo config set allow.%s.%s <value> --user`", path, name, key)
 					}
 					normalized, settingErr := readableSettingValue(value, setting)
 					if settingErr != nil {
@@ -1759,7 +1759,7 @@ func validateReadableCallBrokerRequests(source string, policy ReadableBrokerPoli
 				return fmt.Errorf("%s: not a declared call-broker cell", cellPath)
 			}
 			if !slices.Contains(cell.Tables, table) {
-				return fmt.Errorf("%s: this call broker does not declare this setting. Use a declared one, or remove this key.", cellPath)
+				return fmt.Errorf("%s: this call broker does not declare this setting. Use a declared one, or remove this key", cellPath)
 			}
 			value := readableValue(cells, name)
 			requested := false

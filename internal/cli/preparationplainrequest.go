@@ -26,19 +26,19 @@ func freshPlainServing(f packload.Fork, sub preparationDemand) (advanceResult, e
 
 func freshPlainServingRecord(f packload.Fork, sub preparationDemand, record *packsrc.CheckRecord) (advanceResult, error) {
 	if record.Good == nil {
-		return advanceResult{}, errors.New("this source has no ready build. Run the same command again with yolo -u.")
+		return advanceResult{}, errors.New("this source has no ready build. Run the same command again with yolo -u")
 	}
 	pin := packload.LoadForkPins([]packload.Fork{f}, forkLockPath())[0]
 	b := forkBuild{Fork: f, Commit: pin.Commit, Platform: sub.Platform}
 	if pin.Commit == "" || record.Good.Commit != pin.Commit || record.Good.Recipe != b.recipe() {
-		return advanceResult{}, errors.New("this source's pinned commit or recipe changed. Run the same command again with yolo -u.")
+		return advanceResult{}, errors.New("this source's pinned commit or recipe changed. Run the same command again with yolo -u")
 	}
 	entry, _, err := resolveForkBuild(&capture.Store{Dir: paths.CapturesDir()}, f.Bin, sub.Platform, f.Source, pin.Commit, b.recipe())
 	if err != nil {
 		return advanceResult{}, err
 	}
 	if entry.Key != record.Good.Entry {
-		return advanceResult{}, errors.New("this source's build changed while yolo checked it. Run the same command again with yolo -u.")
+		return advanceResult{}, errors.New("this source's build changed while yolo checked it. Run the same command again with yolo -u")
 	}
 	return advanceResult{delivery: entrypoint.ForkDelivery{Key: entry.Key}, good: record.Good}, nil
 }
@@ -122,7 +122,7 @@ func runFreshPlainPreparation(ctx context.Context, f packload.Fork, sub preparat
 				return false, readErr
 			}
 			if r.Fresh == nil || (r.Fresh.Epoch != begun.Epoch || r.Fresh.Seq != begun.Seq || r.Fresh.InputIdentity != begun.InputIdentity) {
-				return false, errors.New("another yolo checked this source at the same time. Run the same command again with yolo -u.")
+				return false, errors.New("another yolo checked this source at the same time. Run the same command again with yolo -u")
 			}
 			return false, publication(func() error {
 				r.Good = &packsrc.GoodBuild{Commit: pin.Commit, Recipe: b.recipe(), Entry: entry.Key, Seq: r.Seq, At: begun.StartedAt.Unix()}
@@ -137,7 +137,7 @@ func runFreshPlainPreparation(ctx context.Context, f packload.Fork, sub preparat
 		return advanceResult{}, settleErr
 	}
 	if entry == nil {
-		return advanceResult{}, errors.New("the build produced nothing ready to use. Run the same command again with yolo -u.")
+		return advanceResult{}, errors.New("the build produced nothing ready to use. Run the same command again with yolo -u")
 	}
 	return freshPlainServing(f, sub)
 }

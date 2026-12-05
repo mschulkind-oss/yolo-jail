@@ -26,12 +26,12 @@ func anyHostReadPolicy(brokers map[string]ReadableBrokerPolicy) (ReadableBrokerP
 			continue
 		}
 		if policy.Source != "" {
-			return policy, fmt.Errorf("this named read matches both %s and %s. Keep only the pack of the source you mean.", policy.Source, candidate.Source)
+			return policy, fmt.Errorf("this named read matches both %s and %s. Keep only the pack of the source you mean", policy.Source, candidate.Source)
 		}
 		policy = candidate
 	}
 	if policy.Source == "" {
-		return policy, fmt.Errorf("no selected pack provides this named read. Select its pack with `yolo pack add` first, then use `yolo config set`.")
+		return policy, fmt.Errorf("no selected pack provides this named read. Select its pack with `yolo pack add` first, then use `yolo config set`")
 	}
 	return policy, nil
 }

@@ -263,7 +263,7 @@ func parseNamedRepo(path, value string) (repository string, pattern bool, err er
 // validateNamedName refuses the names a `[repos.<name>]` table cannot take.
 func validateNamedName(name string) error {
 	if name == "all" {
-		return fmt.Errorf("repos.all is not a name: `all` means every broker in an allowance list. Choose another name for this repository.")
+		return fmt.Errorf("repos.all is not a name: `all` means every broker in an allowance list. Choose another name for this repository")
 	}
 	return nil
 }

@@ -135,10 +135,10 @@ func validateBrokerCellTable(path, source, table string, raw any, policy Readabl
 			if err := refuseNakedOrAsymmetricCellKey(cellPath, source, cellName, policy.Cells); err != nil {
 				return err
 			}
-			return fmt.Errorf("%s: %s has no setting named %q. Use one it declares, or remove this key.", cellPath, source, cellName)
+			return fmt.Errorf("%s: %s has no setting named %q. Use one it declares, or remove this key", cellPath, source, cellName)
 		}
 		if !slices.Contains(cell.Tables, table) {
-			return fmt.Errorf("%s: %s does not accept %s under %s. Use a table where it accepts it, or remove this key.", cellPath, source, cellName, table)
+			return fmt.Errorf("%s: %s does not accept %s under %s. Use a table where it accepts it, or remove this key", cellPath, source, cellName, table)
 		}
 		rawVal := readableValue(cells, cellName)
 		var valStr string

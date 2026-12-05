@@ -313,7 +313,7 @@ func (ctx *editValidationContext) configuredPackRoot(entry PackEntry) (string, e
 			if _, statErr := os.Stat(root); errors.Is(statErr, fs.ErrNotExist) {
 				// The host sees every local pack, so a missing directory is a real fault.
 				return "", fmt.Errorf("the directory %s of the pack %s does not exist. Restore it, or run `yolo pack remove %s` "+
-					"to take the pack out of your packs list, then run the command again.", root, entry.Name, entry.Name)
+					"to take the pack out of your packs list, then run the command again", root, entry.Name, entry.Name)
 			}
 		}
 	} else {
@@ -369,7 +369,7 @@ func selectedFetchedPackRoot(entry PackEntry, jailEdit bool) (root string, sourc
 		return "", false, fmt.Errorf("pack %s read-only source lookup: %w", entry.Name, err)
 	}
 	if resolved.StagedFrom != "" && !jailEdit {
-		return "", false, fmt.Errorf("yolo cannot find the files for the pack %s as this entry selects them. Run `yolo pack install` on the host, then try the edit again.", entry.Name)
+		return "", false, fmt.Errorf("yolo cannot find the files for the pack %s as this entry selects them. Run `yolo pack install` on the host, then try the edit again", entry.Name)
 	}
 	return resolved.Root, resolved.StagedFrom == "", nil
 }

@@ -63,9 +63,9 @@ func validateRawReadableScopePath(value any, path []string, source explicitRawSc
 		}
 		if source.scope == SchemaScopeUserOnly && rule.Scope == SchemaScopeWorkspaceOnly {
 			if len(path) > 0 && path[0] == "requests" {
-				return fmt.Errorf("config.%s: a project asks for access, so only a workspace config holds it. Run `yolo request <source> <capability>` in the project instead.", strings.Join(path, "."))
+				return fmt.Errorf("config.%s: a project asks for access, so only a workspace config holds it. Run `yolo request <source> <capability>` in the project instead", strings.Join(path, "."))
 			}
-			return fmt.Errorf("config.%s: only a workspace config holds this key, and this file is your user config. Remove it from this file.", strings.Join(path, "."))
+			return fmt.Errorf("config.%s: only a workspace config holds this key, and this file is your user config. Remove it from this file", strings.Join(path, "."))
 		}
 	}
 	switch current := value.(type) {
