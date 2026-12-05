@@ -46,7 +46,7 @@ func (t bootTarget) String() string {
 const darwinHomeLayoutStep = "darwin_home_layout"
 
 // darwinLayoutStopLine is the refusal's last line when the layout failed and the bootstrap
-// stopped there (docs/design/pack-files-for-agent-state.md §10).
+// stopped there (docs/reference/pack-system.md#FS-D10).
 const darwinLayoutStopLine = "darwin_home_layout failed, so no later step ran: every one of them " +
 	"writes into the home this layout lays. Fix the path above, then launch again."
 
@@ -170,8 +170,8 @@ func runSteps(b *bootRun, steps []bootStep) {
 		}
 		stepLine.Done("")
 		b.e.trace.End(span)
-		// ONCE THE MACOS-USER LAYOUT HAS FAILED, NOTHING WRITES (docs/design/pack-files-for-agent-state.md
-		// FS-D10). It is the first step that writes into the home, and every later step writes into
+		// ONCE THE MACOS-USER LAYOUT HAS FAILED, NOTHING WRITES (docs/reference/pack-system.md#FS-D10).
+		// It is the first step that writes into the home, and every later step writes into
 		// tiers it lays: running them after it failed is how a refused launch once filled a real
 		// ~/.gemini with generated config. This narrows A12's report-every-problem rule for this one
 		// step on this one boot; the container boot has no layout step and keeps the rule whole.

@@ -1,6 +1,6 @@
 package packload
 
-// foreignparent.go answers FS-D8 (docs/design/pack-files-for-agent-state.md §6): a
+// foreignparent.go answers FS-D8 (docs/reference/pack-system.md#FS-D8): a
 // FOREIGN-PARENT DELIVERY (a term coined there) is a path-addressed `files` destination inside a
 // folder some pack yolo knows of declares as `[[state]]`, in a set that does not select that pack.
 // The content pack means "give this to the agent that reads here", and yolo has a spelling for

@@ -50,8 +50,8 @@ dependency updates and startup caching predictable, and clean up surface prose a
    (2026-12-03): pack-scope `agent`, `[[exposes]]` slots, `to` addressing, shipped agent pack migrations,
    `yolo pack migrate`, and skew tests are in the tree. Unblocks
    [the pi extension-tree rework](../design/pi-pack-extensions.md) (Slice 4 derive source) and
-   [pack files for agent state](../design/pack-files-for-agent-state.md#decision-ledger) (now `BUILT`;
-   one manual `agy` `/agents` check left).
+   [pack files for agent state](../reference/pack-system.md#foreign-parent-delivery) (graduated into
+   the pack-system reference; one manual `agy` `/agents` check left).
    The grouped `pack.toml` manifest format, manifest-less directories (`home/`, `overlays/`), and
    `yolo pack migrate` are graduated into [the pack-system reference](../reference/pack-system.md#grouped-pack-toml).
 
@@ -443,7 +443,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [menus under a model list](../design/model-lists-and-pickers.md#13-build-order-and-what-done-looks-like),
     [a switch in a provider set](../reference/providers.md#active-set-done-conditions),
     [Copilot's config migration](../reference/agent-directory-map.md#follow-on-rollout), [a Kilo session](../reference/providers.md#gateway-provider-packs-openrouter-and-kilo),
-    [the restart prompt](../reference/attach-skew.md), [whether the plain agy slot delivers the agent](../design/pack-files-for-agent-state.md#52-the-one-check-that-settles-it-and-who-runs-it),
+    [the restart prompt](../reference/attach-skew.md), [whether the plain agy slot delivers the agent](../reference/pack-system.md#agy-agents-slot-probe),
     [pi loading a pack's folder](../reference/pack-system.md#pi-packages), [pi loading a captured unmodified extension tree](../reference/pi-extension-store-builds.md#unverified-and-outstanding), [host Chrome from `yolo host -- claude` and under
     macos-user](../reference/mcp-configuration.md#the-chrome-devtools-pack), [codex, opencode and pi on
     Bedrock](../reference/providers.md#the-shipped-bedrock-provider) under SSO, the Claude and Copilot unlocks of

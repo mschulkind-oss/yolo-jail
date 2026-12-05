@@ -8,7 +8,7 @@ import (
 )
 
 // TestLaunchWarnsOnAForeignParentDelivery pins FS-D8 at the launch pre-flight
-// (docs/design/pack-files-for-agent-state.md §6.2): through stagePacks, a content pack delivering
+// (docs/reference/pack-system.md#FS-D8): through stagePacks, a content pack delivering
 // path-addressed `files` into ~/.gemini — the shipped agy pack's state folder — with agy
 // unselected prints one warning naming agy and its agent slot, and the launch proceeds.
 func TestLaunchWarnsOnAForeignParentDelivery(t *testing.T) {

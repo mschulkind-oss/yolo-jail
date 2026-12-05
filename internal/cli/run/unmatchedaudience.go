@@ -49,7 +49,7 @@ import (
 )
 
 // discloseAudienceSkips prints one line per `agents` name no selected pack provides
-// (packload.AgentAudienceSkips; FS-D6, docs/design/pack-files-for-agent-state.md §4.2): what was
+// (packload.AgentAudienceSkips; FS-D6, docs/reference/pack-system.md#FS-D6): what was
 // skipped and why, and the `yolo pack add` that makes it apply when a pack yolo ships provides
 // the agent. Called once per launch, from stagePacksInto, whatever the selection; a narrowed
 // build jail (selectionNarrowed) gets no next step, because its narrowing dropped the agent.
@@ -78,7 +78,7 @@ func (o *Options) reportUnmatchedAudiences(packs []*packload.Pack) {
 
 // warnForeignParents prints one warning per path-addressed `files` destination inside a folder a
 // known, unselected pack keeps its state in (packload.ForeignParentDeliveries; FS-D8,
-// docs/design/pack-files-for-agent-state.md §6). Advice only: the launch delivers it and goes on.
+// docs/reference/pack-system.md#FS-D8). Advice only: the launch delivers it and goes on.
 func (o *Options) warnForeignParents(packs []*packload.Pack) {
 	for _, f := range packload.ForeignParentDeliveries(packs, packload.Embedded()) {
 		o.pr(o.Stderr).print("[yellow]Warning: " + richtext.Escape(f.Line()+". "+f.NextStep()) + "[/yellow]")

@@ -10,7 +10,7 @@ import (
 )
 
 // TestAnAgyAddressedTreeLandsAtBothNotches: a content pack addressing the shipped agy pack's
-// `agents` slot (`to = "agy/agents"`, docs/design/pack-files-for-agent-state.md FS-D3, FS-D7)
+// `agents` slot (`to = "agy/agents"`, docs/reference/pack-system.md#FS-D3, #FS-D7)
 // lands at `.gemini/config/agents/<pack>` in the jail's mount plan and in the host render, both
 // through their real resolvers; and without agy selected it lands nowhere (FS-D6's skip), which
 // is the whole point of addressing the agent instead of a path into its state folder.

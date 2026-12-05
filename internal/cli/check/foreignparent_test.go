@@ -29,7 +29,7 @@ func runForeignParentCheck(t *testing.T, extra ...string) string {
 }
 
 // TestCheckWarnsOnFilesIntoAKnownUnselectedPacksStateDir pins FS-D8 in `yolo check`'s Packs
-// section (docs/design/pack-files-for-agent-state.md §6, §10): a path-addressed `files` entry
+// section (docs/reference/pack-system.md#FS-D8): a path-addressed `files` entry
 // into a folder the shipped agy pack keeps its state in warns, naming agy's agent slot as the
 // spelling to use, while agy is unselected; selecting agy (the nested case) silences it.
 func TestCheckWarnsOnFilesIntoAKnownUnselectedPacksStateDir(t *testing.T) {

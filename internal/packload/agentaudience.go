@@ -1,6 +1,6 @@
 package packload
 
-// agentaudience.go answers FS-D6 (docs/design/pack-files-for-agent-state.md#FS-D6, §4.2): an
+// agentaudience.go answers FS-D6 (docs/reference/pack-system.md#FS-D6): an
 // `agents` selector naming an agent no SELECTED pack provides is SKIPPED — the contribution
 // delivers nothing for that name and the launch runs. It used to be the P3 refusal; the
 // maintainer ruled it out on 2026-10-31: "There's no way to know what packs could be selected.
@@ -34,7 +34,7 @@ type AudienceSkip struct {
 	Kind  packdecl.Kind // the contribution kind (briefing, skills, files)
 	Agent string        // the agent as the manifest wrote it
 	// Provider is the pack yolo SHIPS that provides Agent, or "" when none does. Read for
-	// advice only: it reserves nothing and refuses nothing (pack-files-for-agent-state.md §6.2).
+	// advice only: it reserves nothing and refuses nothing (docs/reference/pack-system.md#FS-D8).
 	Provider string
 }
 

@@ -491,7 +491,7 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 		r.warn(n.Msg, n.Fix)
 	}
 	// A path-addressed `files` destination inside a folder a known, unselected pack keeps its
-	// state in (FS-D8, docs/design/pack-files-for-agent-state.md §6). A WARNING: the launch
+	// state in (FS-D8, docs/reference/pack-system.md#FS-D8). A WARNING: the launch
 	// delivers it and goes on; the next step is the agent-addressed spelling.
 	for _, f := range packload.ForeignParentDeliveries(loaded, packload.Embedded()) {
 		r.warn(f.Line(), f.NextStep())

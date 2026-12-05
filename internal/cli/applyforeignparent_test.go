@@ -8,7 +8,7 @@ import (
 )
 
 // TestApplyHostWarnsOnAForeignParentDelivery pins FS-D8 at `yolo host apply`
-// (docs/design/pack-files-for-agent-state.md §6.2): a pack delivering path-addressed `files` into
+// (docs/reference/pack-system.md#FS-D8): a pack delivering path-addressed `files` into
 // ~/.gemini, the shipped agy pack's state folder, with agy unselected, is warned about once with
 // agy's agent slot as the advice — and the file is still written, since at the host it is where
 // an unmanaged agy reads.

@@ -1,6 +1,6 @@
 package run
 
-// packagentaudience_test.go pins the launch's FS-D6 skip (docs/design/pack-files-for-agent-state.md#FS-D6):
+// packagentaudience_test.go pins the launch's FS-D6 skip (docs/reference/pack-system.md#FS-D6):
 // an `agents` selector naming an agent this jail does not have delivers nothing, and says so.
 //
 // Through stagePacks, not packload.AgentAudienceSkips — that function has its own unit tests,
@@ -44,7 +44,7 @@ func audienceLaunch(t *testing.T, addressed string) *Options {
 	return &Options{Workspace: t.TempDir(), Stdout: &strings.Builder{}}
 }
 
-// THE CALL-SITE TEST, and FS-D6's headline (docs/design/pack-files-for-agent-state.md#FS-D6): a
+// THE CALL-SITE TEST, and FS-D6's headline (docs/reference/pack-system.md#FS-D6): a
 // misspelling and a real agent nobody selected are SKIPPED identically, the launch runs, and the
 // skip is disclosed on stderr naming the pack, the kind and the agent as written. Only a name a
 // shipped pack provides earns the `yolo pack add` next step.

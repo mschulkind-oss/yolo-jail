@@ -106,7 +106,7 @@ func TestApplyHostReportNamesAnAddressedContributionsAudience(t *testing.T) {
 	}
 }
 
-// FS-D6 AT THE HOST NOTCH (docs/design/pack-files-for-agent-state.md#FS-D6): an `agents`
+// FS-D6 AT THE HOST NOTCH (docs/reference/pack-system.md#FS-D6): an `agents`
 // selector naming an agent this machine's packs do not provide is SKIPPED, the apply runs, and
 // the report says what was skipped and why — parity with the launch's disclosure.
 func TestApplyHostSkipsAnAudienceNoPackProvides(t *testing.T) {

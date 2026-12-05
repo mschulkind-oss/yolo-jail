@@ -571,7 +571,7 @@ because a list of every agent by name prints a skip line for each one a jail doe
 <a id="ba-p3"></a>**P3. The vocabulary is the ENABLED packs, and anything else is skipped.** An
 `agents` entry reaches only an agent some pack in `packs` claims. Content addressed to any other
 name delivers nothing for that name, the launch runs, and the skip is disclosed
-([FS-D6](../design/pack-files-for-agent-state.md#FS-D6), which amended this principle from
+([FS-D6](pack-system.md#FS-D6), which amended this principle from
 "fatal"). `agents: ["cloude"]` and `agents: ["codex"]` in a jail without codex are skipped
 identically, because yolo cannot tell a misspelling from an agent whose pack the user did not
 select: a name outside the selection may belong to a pack yolo has never seen.
@@ -613,7 +613,7 @@ remedy splits:
 
 | Question | Decidable from | Outcome | Whose fix |
 | :--- | :--- | :--- | :--- |
-| Is the name in the vocabulary? Does any enabled pack claim `claude` at all? | the claim set alone | **skipped and disclosed** (P3, [FS-D6](../design/pack-files-for-agent-state.md#FS-D6)) | the user, if they want it: `yolo pack add <pack>` when a shipped pack provides the name; otherwise the addressing pack's spelling |
+| Is the name in the vocabulary? Does any enabled pack claim `claude` at all? | the claim set alone | **skipped and disclosed** (P3, [FS-D6](pack-system.md#FS-D6)) | the user, if they want it: `yolo pack add <pack>` when a shipped pack provides the name; otherwise the addressing pack's spelling |
 | Did the name reach a destination of *this kind*? The pack owning `claude` is here, but does it declare a `skills` destination with `agent: claude`? | resolution | **reported**, never refused | the *owning* pack: an `agent` on its destination of that kind |
 
 Refusing the second case would punish the wrong author, because the addressing pack's `agents` is
@@ -1285,7 +1285,7 @@ their own rules. The audience model's principles `P1`–`P5` are in the body, un
 | <a id="s3"></a>[`S3`](#s3) | Neither briefings nor skills read yolo's own generated host output back in | Once the host notch composes a destination wholesale, reading it back in composes every pack twice — measured, byte-identical duplicates in prose, and last-writer-wins invisibility in skills. The user's own content reaches a jail through the conventional local pack instead, which is an ordinary pack entry with ordinary precedence. The in-jail read-back refusal on the host prepend is the same rule at the nesting boundary. |
 | <a id="oq-ba1"></a>[`OQ-BA1`](#oq-ba1) | The audience is keyed by **launcher command (`bin`)**, never by pack slug ([P1](#ba-p1)) | A slug can be renamed per config entry, so a reference to it breaks from a line the referencing pack cannot see. The bin namespace is exclusive by construction, and it is what the user types. |
 | <a id="oq-ba2"></a>[`OQ-BA2`](#oq-ba2) | The audience match is against a **declared** string, never anything derived | A derived identity (a pack name, a path segment, the pack's bins) would silently change meaning the moment either was renamed, and nothing would report it. The profile chain's `packload.binOwner` finds whose launch a CLI name is, through sole-owned `program` bins; the audience match does not use it. |
-| <a id="oq-ba3"></a>[`OQ-BA3`](#oq-ba3) | **Allowlist only**, drawn from the ENABLED packs, and anything else is skipped and disclosed ([P3](#ba-p3); "fatal" until [FS-D6](../design/pack-files-for-agent-state.md#FS-D6) amended it) | yolo cannot tell a typo from an unselected agent, so both are skipped the same way. A denylist relieves a burden that P3 already bounds, and would need its own answer for an excluded agent that is not enabled. |
+| <a id="oq-ba3"></a>[`OQ-BA3`](#oq-ba3) | **Allowlist only**, drawn from the ENABLED packs, and anything else is skipped and disclosed ([P3](#ba-p3); "fatal" until [FS-D6](pack-system.md#FS-D6) amended it) | yolo cannot tell a typo from an unselected agent, so both are skipped the same way. A denylist relieves a burden that P3 already bounds, and would need its own answer for an excluded agent that is not enabled. |
 | <a id="oq-ba4"></a>[`OQ-BA4`](#oq-ba4) | **`skills` takes the same fields and every rule unchanged** | The two kinds are parallel: a conventional source, many packs merging into destinations agent packs name. One mechanism, not two. A second, different audience rule for skills would be the drift. |
 | <a id="oq-ba5"></a>[`OQ-BA5`](#oq-ba5) | The fields are spelled **`agent`** (identity) and **`agents`** (audience), and the value is still the bin | The spelling follows what users call a launcher command and what a config surface already calls its owner. Renaming them to `bins` or `for` would change nothing about the namespace and break every manifest. |
 | <a id="oq-ba6"></a>[`OQ-BA6`](#oq-ba6) | The identity is **declared by the agent pack that owns the name**, and two packs claiming one name is **fatal**, through a pass of its own | The generic collision loop skips kinds that merge, which `briefing` and `skills` do by design, so folding this into it makes the collision invisible. |

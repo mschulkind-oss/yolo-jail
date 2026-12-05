@@ -1,6 +1,6 @@
 package packload
 
-// agentaudience_test.go pins FS-D6 (docs/design/pack-files-for-agent-state.md#FS-D6, §4.2): an
+// agentaudience_test.go pins FS-D6 (docs/reference/pack-system.md#FS-D6): an
 // `agents` selector naming an agent no SELECTED pack provides is SKIPPED, never refused, and
 // each skip is one line naming the pack, the kind and the agent as written, with `yolo pack
 // add <pack>` as the next step when a pack yolo ships provides that agent.

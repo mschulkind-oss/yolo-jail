@@ -34,7 +34,7 @@ project_dirs = [".agents/skills"]
 # and `from = "<folder>"` holding agent.md. agy reads a directory per agent holding agent.md under
 # this folder (Antigravity CLI docs, "Agents command"), and the landing <slot>/<pack> is that
 # directory. Outside every folder agy's own config generators write, so a definition loads only
-# while its pack and this one are selected (docs/design/pack-files-for-agent-state.md FS-D7).
+# while its pack and this one are selected (docs/reference/pack-system.md#FS-D7).
 accepts = "tree"
 expects = ["agent.md"]
 into = ".gemini/config/agents"

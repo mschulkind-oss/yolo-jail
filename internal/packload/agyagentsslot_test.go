@@ -8,7 +8,7 @@ import (
 )
 
 // TestAgyDeclaresAFilesSlotForAgentDefinitions pins packs/agy's agent-definition slot
-// (docs/design/pack-files-for-agent-state.md FS-D3, FS-D7): a content pack addresses an
+// (docs/reference/pack-system.md#FS-D3, #FS-D7): a content pack addresses an
 // Antigravity subagent with `to = "agy/agents"` instead of a path into agy's state folder, and
 // that only works while the shipped pack declares the slot, as a tree slot, at the folder agy reads.
 func TestAgyDeclaresAFilesSlotForAgentDefinitions(t *testing.T) {

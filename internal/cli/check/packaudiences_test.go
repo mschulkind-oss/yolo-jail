@@ -1,7 +1,7 @@
 package check
 
-// packaudiences_test.go pins `yolo check`'s FS-D6 rows (docs/design/pack-files-for-agent-state.md#FS-D6,
-// §4.2 and §10): content addressed to an agent no selected pack provides is a [SKIP] row naming
+// packaudiences_test.go pins `yolo check`'s FS-D6 rows (docs/reference/pack-system.md#FS-D6):
+// content addressed to an agent no selected pack provides is a [SKIP] row naming
 // the pack, the kind and the agent as written, with `yolo pack add <pack>` beneath it when a
 // pack yolo ships provides that agent. A skip is not a failure and not a pass.
 //

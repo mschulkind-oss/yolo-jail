@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// TestADarwinLayoutRefusalStopsTheBoot pins FS-D10 (docs/design/pack-files-for-agent-state.md
-// §7.2): on the macos-user bootstrap a failed darwin_home_layout ends the run, because every
+// TestADarwinLayoutRefusalStopsTheBoot pins FS-D10 (docs/reference/pack-system.md#FS-D10):
+// on the macos-user bootstrap a failed darwin_home_layout ends the run, because every
 // later step writes into the home the layout lays, and the refusal's last line says why nothing
 // else ran. The container boot keeps A12's report-every-problem rule. The real table's step is
 // looked up by name, so renaming it away from what runSteps keys on fails here.

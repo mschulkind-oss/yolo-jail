@@ -950,7 +950,7 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 	printExpectsNotes(pr, []*packload.Pack{pack})
 	// A path-addressed `files` destination inside a folder a shipped pack keeps its state in: a
 	// note, never a failure, naming that pack's agent slot when it has one (FS-D8,
-	// docs/design/pack-files-for-agent-state.md §6.2).
+	// docs/reference/pack-system.md#FS-D8).
 	for _, f := range packload.ForeignParentDeliveries([]*packload.Pack{pack}, packload.Embedded()) {
 		pr.Printf("[yellow]ℹ[/yellow] %s", richtext.Escape(f.LintNote()))
 	}

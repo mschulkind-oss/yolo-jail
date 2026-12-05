@@ -2,8 +2,8 @@ package check
 
 import "github.com/mschulkind-oss/yolo-jail/internal/packload"
 
-// sectionPackAudiences is FS-D6's row in `yolo check` (docs/design/pack-files-for-agent-state.md
-// §4.2 and §10): content a selected pack addresses with `agents` to an agent no selected pack
+// sectionPackAudiences is FS-D6's row in `yolo check` (docs/reference/pack-system.md#FS-D6):
+// content a selected pack addresses with `agents` to an agent no selected pack
 // provides is SKIPPED by the launch and by `yolo host apply`, which run regardless, so here it is
 // a [SKIP] row — counted apart from passes, never a failure. Each row names the pack, the kind
 // and the agent as written, so a misspelling shows here; the note beneath it is the `yolo pack

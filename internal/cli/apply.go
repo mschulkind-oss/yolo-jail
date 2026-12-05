@@ -746,7 +746,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// did. `active`/`configured` are keyed on NAME, which the resolution preserves, so the
 	// prune passes are unaffected.
 	// An `agents` selector naming an agent this pack set does not HAVE is SKIPPED, never
-	// refused (FS-D6, docs/design/pack-files-for-agent-state.md §4.2): yolo cannot tell a
+	// refused (FS-D6, docs/reference/pack-system.md#FS-D6): yolo cannot tell a
 	// misspelling from an agent whose pack the user did not select. Each skip is disclosed here,
 	// in the launch's words (run's discloseAudienceSkips), at every verbosity: content that is
 	// not delivered is a tier-3 fact. Its sibling case — a good name whose owner declares no
@@ -766,7 +766,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 			richtext.Escape(m.Line()))
 	}
 	// A path-addressed `files` destination inside a folder a known, unselected pack keeps its
-	// state in (FS-D8, docs/design/pack-files-for-agent-state.md §6): written all the same — at the
+	// state in (FS-D8, docs/reference/pack-system.md#FS-D8): written all the same — at the
 	// host it is where an unmanaged agent reads — with the agent-addressed spelling as the advice.
 	for _, f := range packload.ForeignParentDeliveries(loaded, packload.Embedded()) {
 		pr.Printf("  [yellow]%-10s warning[/yellow] — %s [dim](%s)[/dim]", string(packdecl.KindFiles),

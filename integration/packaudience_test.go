@@ -229,7 +229,7 @@ func TestPackAudienceRoutesBriefingFilesPerAgent(t *testing.T) {
 }
 
 // TestPackAudienceSkipsAndDisclosesAnAgentTheJailDoesNotHave is FS-D6 in a real launch
-// (docs/design/pack-files-for-agent-state.md#FS-D6): prose addressed to an agent no selected
+// (docs/reference/pack-system.md#FS-D6): prose addressed to an agent no selected
 // pack provides is SKIPPED, the launch goes on, and the launch says so, naming the pack, the
 // agent and the `yolo pack add` that would deliver it. Before FS-D6 this case refused.
 //

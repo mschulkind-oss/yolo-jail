@@ -354,7 +354,7 @@ and is measured, but it reproduces the vendor cache layout, which is the thing
 | Failure mode | Response |
 | :--- | :--- |
 | Source tree missing | warning, skip |
-| `agents` name not in the claim set | **fatal**, naming the addressee *(superseded: skipped and disclosed under [`FS-D6`](pack-files-for-agent-state.md#FS-D6) / [`SC-D6`](../reference/pack-system.md#SC-D6))* |
+| `agents` name not in the claim set | **fatal**, naming the addressee *(superseded: skipped and disclosed under [`FS-D6`](../reference/pack-system.md#FS-D6) / [`SC-D6`](../reference/pack-system.md#SC-D6))* |
 | Agent selected but declares no alias | reported orphan with the fix |
 | Extension syntax error | the agent's loader reports it; boot continues |
 

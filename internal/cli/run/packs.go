@@ -454,7 +454,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	}
 
 	// An `agents` selector naming an agent this jail does not HAVE is SKIPPED, never refused
-	// (FS-D6, docs/design/pack-files-for-agent-state.md §4.2): the contribution delivers nothing
+	// (FS-D6, docs/reference/pack-system.md#FS-D6): the contribution delivers nothing
 	// for that name, and the launch runs. yolo cannot tell a misspelling from an agent whose pack
 	// the user did not select, so both read the same way. A DISCLOSURE, so it is printed on every
 	// launch it applies to (OQ-RO3), a narrowed build jail's included: the content really is not

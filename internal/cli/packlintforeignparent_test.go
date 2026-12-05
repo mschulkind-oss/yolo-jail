@@ -8,7 +8,7 @@ import (
 )
 
 // TestPackLintNotesAForeignParentDelivery pins FS-D8 at `yolo pack lint`
-// (docs/design/pack-files-for-agent-state.md §6.2, §10): a pack delivering into a shipped pack's
+// (docs/reference/pack-system.md#FS-D8): a pack delivering into a shipped pack's
 // state folder gets a note naming that pack's agent slot, and lint exits 0; a delivery into a
 // folder no shipped pack claims gets nothing.
 func TestPackLintNotesAForeignParentDelivery(t *testing.T) {
