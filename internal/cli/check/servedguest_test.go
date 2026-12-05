@@ -37,12 +37,13 @@ func doorwayPack(t *testing.T, name string, official bool, body string) *packloa
 		t.Fatalf("loading the %s pack: %v", name, problems)
 	}
 	p.Official = official
+	restoreResolver := loopholes.SnapshotPackModuleResolver()
 	loopholes.SetPackModuleResolver(func() []loopholes.PackModule {
 		return []loopholes.PackModule{{Dir: mod, HostExecApproved: true}}
 	})
 	loopholes.ResetPackModules()
 	t.Cleanup(func() {
-		loopholes.SetPackModuleResolver(nil)
+		restoreResolver()
 		loopholes.ResetPackModules()
 	})
 	t.Setenv("HOME", t.TempDir())

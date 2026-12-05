@@ -556,6 +556,15 @@ func SnapshotPackModules() func() {
 	return func() { packModules, packModulesSet = prev, prevSet }
 }
 
+// SnapshotPackModuleResolver returns a func that puts the lazy resolver back as it is now.
+// A test that installs its own resolver restores the process's one with this, rather than
+// SetPackModuleResolver(nil), which would wipe the resolver registered at init for every
+// later test in the package.
+func SnapshotPackModuleResolver() func() {
+	prev := packModuleResolver
+	return func() { SetPackModuleResolver(prev) }
+}
+
 // SetPackModuleResolver installs the lazy fallback. Registered once per process by the
 // host-side package that can resolve packs; called at most once, on the first PackModules()
 // that finds no staged record.

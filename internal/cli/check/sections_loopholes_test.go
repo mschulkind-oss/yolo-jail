@@ -711,6 +711,7 @@ func TestHostServiceLivenessInJailSaysWhy(t *testing.T) {
 func isolatedModuleDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
+	restoreResolver := loopholes.SnapshotPackModuleResolver()
 	loopholes.SetPackModuleResolver(func() []loopholes.PackModule {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -728,7 +729,7 @@ func isolatedModuleDir(t *testing.T) string {
 	})
 	loopholes.ResetPackModules()
 	t.Cleanup(func() {
-		loopholes.SetPackModuleResolver(nil)
+		restoreResolver()
 		loopholes.ResetPackModules()
 	})
 	t.Setenv("HOME", t.TempDir())

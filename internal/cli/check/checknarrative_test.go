@@ -152,3 +152,17 @@ func checkNarrativeWithOneAgentPack(t *testing.T) {
 	compareNarrative(t, "check_one_pack.stdout.txt", stdout)
 	compareNarrative(t, "check_one_pack.stderr.txt", stderr)
 }
+
+// A helper that installs its own pack-module resolver must put the process's one back, or every
+// later test in the package sees no pack loopholes (the narrative then reports none).
+func TestIsolatedModuleDirRestoresThePackModuleResolver(t *testing.T) {
+	before := len(loopholes.PackModules())
+	if before == 0 {
+		t.Skip("no process-wide pack-module resolver registered in this test binary")
+	}
+	t.Run("isolated", func(t *testing.T) { isolatedModuleDir(t) })
+	loopholes.ResetPackModules()
+	if got := len(loopholes.PackModules()); got != before {
+		t.Fatalf("pack modules after isolatedModuleDir cleanup = %d, want %d", got, before)
+	}
+}
