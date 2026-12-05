@@ -35,6 +35,9 @@ func refusingBuildJail(o run.Options) int {
 // doubled parentheses. Red if the build act stops teeing the jail's writers or stops relaying what
 // it kept.
 func TestATreeBuildJailThatRefusedIsRelayedWithItsRefusal(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	withFakeCaptureJail(t, refusingBuildJail)
 	d, out := fx.deliver(t, true)
@@ -61,6 +64,9 @@ func TestATreeBuildJailThatRefusedIsRelayedWithItsRefusal(t *testing.T) {
 // verdict, the key it names and its `yolo check` line, where the last line alone would name the
 // remedy and not the fault; and not the line the other stream printed after it.
 func TestATreeBuildJailsSeveralLineRefusalIsRelayedFromItsStream(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	withFakeCaptureJail(t, func(o run.Options) int {
 		fmt.Fprintln(o.Stdout, "Invalid jail config:")
@@ -80,6 +86,9 @@ func TestATreeBuildJailsSeveralLineRefusalIsRelayedFromItsStream(t *testing.T) {
 
 // `yolo capture <pack>/<name>` stops with the same relay, as its last line, which names the step.
 func TestCaptureOfATreeWhoseJailRefusedRelaysTheRefusal(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newTreeFixture(t, `"f.txt"`)
 	withFakeCaptureJail(t, refusingBuildJail)
 	var out, errw bytes.Buffer
@@ -107,6 +116,9 @@ func TestCaptureOfATreeWhoseJailRefusedRelaysTheRefusal(t *testing.T) {
 // refuses (packload.ApplyForks: the base "is not in this selection"), on the host and in the jail.
 // Red if sealPacks stops adding Fork.PackBases, or PatchedTrees stops filling it.
 func TestATreesSealCarriesTheConfiguredBaseOfItsPacksFork(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	writeFile(t, filepath.Join(fx.treeDir, "pack.json"), `{"name":"treepack","contributes":[{"kind":"files",`+
 		`"into":".tool/ext/tool-ext","source":"git+file://`+fx.repo+`?ref=main","patches":"patches",`+
@@ -135,6 +147,9 @@ func TestATreesSealCarriesTheConfiguredBaseOfItsPacksFork(t *testing.T) {
 // user's own launch of all three is not. Red if PackBases stops at the contributing pack's own
 // bases.
 func TestATreesSealCarriesItsForkBasesOwnBases(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	writeFile(t, filepath.Join(fx.packs, "cpack", "pack.json"),
 		`{"name":"cpack","contributes":[{"kind":"program","bin":"c","via":"npm","package":"c"}]}`)

@@ -190,6 +190,9 @@ func TestTheFloorsForkBuildJailWritesItsOutputToTheLaunchsStderr(t *testing.T) {
 // `yolo host -- <bin>` of a patched fork runs its advance in this process (PF-D14), whose build jail
 // is the launch's progress too.
 func TestTheHostsAdvanceBuildJailWritesItsOutputToTheLaunchsStderr(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	build := fx.buildJail(t)

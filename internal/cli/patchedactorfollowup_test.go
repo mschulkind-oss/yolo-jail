@@ -20,6 +20,9 @@ import (
 )
 
 func TestPatchActorStaleReplayReadFailureKeepsFailureChain(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, _ := patchedActorLaunch(t)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -70,6 +73,9 @@ func TestPatchActorStaleReplayReadFailureKeepsFailureChain(t *testing.T) {
 }
 
 func TestPatchActorUnreadableStaleCleanWalkStopsBeforeBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -89,6 +95,9 @@ func TestPatchActorUnreadableStaleCleanWalkStopsBeforeBuild(t *testing.T) {
 }
 
 func TestPatchActorStaleSecondReplayReadFailureStopsSettlement(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -141,6 +150,9 @@ func TestPatchActorStaleSecondReplayReadFailureStopsSettlement(t *testing.T) {
 }
 
 func TestPatchActorNextLaunchConcreteFailureStaysOffline(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	originalTiming := treeUpdateTiming
@@ -188,6 +200,9 @@ func TestPatchActorNextLaunchConcreteFailureStaysOffline(t *testing.T) {
 }
 
 func TestPatchActorNextLaunchStillBuildsFirstTreeWithoutFallback(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	previousTiming := treeUpdateTiming
 	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
@@ -199,6 +214,9 @@ func TestPatchActorNextLaunchStillBuildsFirstTreeWithoutFallback(t *testing.T) {
 }
 
 func TestPatchActorReapedCopyClearsOnlyFreshlyIrrelevantFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	// "accepted-removal" is gone with the throttle (LPC-D6): the delivery now checks the upstream itself, which still
 	// lists the failed target, so no simulated check can stand in for it.
 	for _, mode := range []string{"failed-fetch", "problem", "unreadable"} {
@@ -358,6 +376,9 @@ func forceAdvanceForPatchActorMatrix(t *testing.T, fx *patchedAdvanceFixture) (a
 }
 
 func TestPatchActorFailedReplayRecordingDoesNotAuthorizeOldApplyErrClear(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, _ := patchedActorLaunch(t)
 	fork := fx.fork(t)
@@ -443,6 +464,9 @@ func TestPatchActorFailedReplayRecordingDoesNotAuthorizeOldApplyErrClear(t *test
 }
 
 func TestPatchActorDueAndForcedRetriesKeepExactFailureANewerFitBuildsPastIt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, mode := range []string{"due", "force", "newer-version"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
@@ -503,6 +527,9 @@ func TestPatchActorDueAndForcedRetriesKeepExactFailureANewerFitBuildsPastIt(t *t
 }
 
 func TestPatchActorForcedExactCleanReplayRepairsOnlyThatFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -525,6 +552,9 @@ func TestPatchActorForcedExactCleanReplayRepairsOnlyThatFailure(t *testing.T) {
 }
 
 func TestPatchActorFreshSuccessfulCheckRemovesFailedTarget(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, oldKey := patchedActorLaunch(t)
 	v11 := fx.record(t).Good.Commit
@@ -555,6 +585,9 @@ func TestPatchActorFreshSuccessfulCheckRemovesFailedTarget(t *testing.T) {
 }
 
 func TestPatchActorOnlyLiteralOneBypassesAndBackgroundNeverDoes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, value := range []string{"0", "true", "unset"} {
 		t.Run(value, func(t *testing.T) {
 			fx, oldKey := patchedActorLaunch(t)
@@ -601,6 +634,9 @@ func TestPatchActorOnlyLiteralOneBypassesAndBackgroundNeverDoes(t *testing.T) {
 }
 
 func TestPatchActorExactBypassRequiresAnIntactCompatibleGood(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Run("no-good", func(t *testing.T) {
 		t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 		fx := newPatchedAdvanceFixture(t, "")
@@ -658,6 +694,9 @@ func prepareOpaqueTreeActorRecord(t *testing.T, fx *treeFixture) (*packsrc.Store
 }
 
 func TestPatchActorOpaqueNextLaunchCleanProbeIsOfflineAndNonfatal(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	old, _ := fx.deliver(t, true)
@@ -691,6 +730,9 @@ func TestPatchActorOpaqueNextLaunchCleanProbeIsOfflineAndNonfatal(t *testing.T) 
 }
 
 func TestPatchActorOpaqueUnavailableDeduplicatesAndLaterRetries(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	old, _ := fx.deliver(t, true)
@@ -775,6 +817,9 @@ func treeFailureWithAdmittedGood(t *testing.T) (*treeFixture, run.TreeDelivery) 
 }
 
 func TestPatchActorTreeFailureReturnsWithoutAKeyOrCopy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -787,6 +832,9 @@ func TestPatchActorTreeFailureReturnsWithoutAKeyOrCopy(t *testing.T) {
 }
 
 func TestPatchActorOrdinaryTreeCopyErrorIsNotPatchFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	good, _ := fx.deliver(t, true)
@@ -810,6 +858,9 @@ func TestPatchActorOrdinaryTreeCopyErrorIsNotPatchFailure(t *testing.T) {
 }
 
 func TestPatchActorTreeFailureSurvivesMissingCopyRootAndCopyError(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, mode := range []string{"missing-root", "copy-error"} {
 		t.Run(mode, func(t *testing.T) {
 			fx, failed := treeFailureWithAdmittedGood(t)
@@ -842,6 +893,9 @@ func TestPatchActorTreeFailureSurvivesMissingCopyRootAndCopyError(t *testing.T) 
 }
 
 func TestPatchActorReapedCopyAfterFreshSuccessfulRemovalSurvivesSecondReap(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, failed := treeFailureWithAdmittedGood(t)
 	before, err := patchedAdvanceStore(true).LoadCheckRecord(treeKeyCLI)
 	if err != nil || before.Good == nil {
@@ -882,6 +936,9 @@ func TestPatchActorReapedCopyAfterFreshSuccessfulRemovalSurvivesSecondReap(t *te
 }
 
 func TestPatchActorTreeFailureSurvivesTwiceReapedCopyAfterFailedFetch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, failed := treeFailureWithAdmittedGood(t)
 	fx.setNow(fx.now.Add(2 * time.Hour))
 	fetchLog := patchedGitWrapper(t, "is_fetch=0; for a in \"$@\"; do [ \"$a\" = fetch -o \"$a\" = ls-remote ] && is_fetch=1; done; "+
@@ -924,6 +981,9 @@ func TestPatchActorTreeFailureSurvivesTwiceReapedCopyAfterFailedFetch(t *testing
 }
 
 func TestPatchActorReapedCopyRetainsLocalCommandFailureWhenTargetRemainsSelected(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	good, _ := fx.deliver(t, true)
@@ -970,6 +1030,9 @@ func TestPatchActorReapedCopyRetainsLocalCommandFailureWhenTargetRemainsSelected
 }
 
 func TestPatchActorReapedCopyRetainsLocalBaseFailureForUnchangedBase(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	good, _ := fx.deliver(t, true)
 	if good.Entry == "" {
@@ -1016,6 +1079,9 @@ func (w *patchFailureReapWriter) Write(p []byte) (int, error) {
 }
 
 func TestPatchActorExactBypassRevalidatesServingKeyBeforeFinish(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, _ := patchedActorLaunch(t)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})

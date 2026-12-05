@@ -30,6 +30,9 @@ func allowAppleContainerBuild(t testing.TB) {
 // refusal beside the admitted tree a hatch would run; nothing is recorded, so the next launch asks the
 // runtime again.
 func TestAppleContainerCheckOnlyDoesNotStartBuildChildAndStopsBesideTheAdmittedTree(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	pf := newPoolFixture(t)
 	first, _ := pf.launch(t, "podman", &run.ActInterrupt{})
@@ -87,6 +90,9 @@ func TestAppleContainerCheckOnlyDoesNotStartBuildChildAndStopsBesideTheAdmittedT
 }
 
 func TestAppleContainerRequiredColdBuildRefusesWhenLivenessIsUnknown(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	var children atomic.Int32
 	pf.child = func(context.Context, forkBuild) int {
@@ -114,6 +120,9 @@ func TestAppleContainerRequiredColdBuildRefusesWhenLivenessIsUnknown(t *testing.
 }
 
 func TestAppleContainerFreshCheckRefusesPendingCandidateDespiteServingGood(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	initial, out := pf.launch(t, "podman", &run.ActInterrupt{})
 	if initial[poolKeyA].Entry == "" {
@@ -162,6 +171,9 @@ func TestAppleContainerFreshCheckRefusesPendingCandidateDespiteServingGood(t *te
 }
 
 func TestAppleProductionProbeParsesHumanMemoryTableBeforeStartingChild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	bin := t.TempDir()
 	writeFile(t, filepath.Join(bin, "container"), `#!/bin/sh
@@ -195,6 +207,9 @@ exit 1
 }
 
 func TestAppleProductionProbeSkipsHelperContainerWithoutPrefixBinMount(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	bin := t.TempDir()
 	writeFile(t, filepath.Join(bin, "container"), `#!/bin/sh
@@ -225,6 +240,9 @@ exit 1
 }
 
 func TestAppleProductionProbeRejectsLiveRowBeforeHeaderWithoutStartingChild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	bin := t.TempDir()
 	writeFile(t, filepath.Join(bin, "container"), "#!/bin/sh\nprintf 'yolo-live image linux arm64 running\\nID IMAGE OS ARCH STATE\\n'\n")
@@ -248,6 +266,9 @@ func TestAppleProductionProbeRejectsLiveRowBeforeHeaderWithoutStartingChild(t *t
 }
 
 func TestAppleContainerRechecksLivenessAtEachActualChildStart(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name        string
 		denyAt      int32
@@ -534,10 +555,16 @@ exec sleep 30
 // Registration and the actual timer must check Linux inputs on Apple without
 // authorizing even a build against an apparently empty container listing.
 func TestPreparationAppleSchedulerChecksLinuxWithoutBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	checkAppleSchedulerWithoutBuild(t, false)
 }
 
 func TestPreparationAppleSchedulerChecksLinuxWithoutBuildAfterClockRollback(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	checkAppleSchedulerWithoutBuild(t, true)
 }
 

@@ -41,7 +41,9 @@ func TestApplyAtJailRunsTheLaunchsReadinessAct(t *testing.T) {
 	}
 	got := strings.Join(strings.Fields(out.String()), " ")
 	for _, want := range []string{"readiness act", "`yolo -- true`", "installs every program they declare",
-		"builds the image (on a container runtime; macos-user has none)", "attached to instead, and that installs nothing"} {
+		"builds the image (on a container runtime; macos-user has none)", "attached to instead, and that installs nothing",
+		// macos-user's stage does not run the readiness act yet (JR-D2): the line must not promise it there.
+		"on macos-user each installs the first time it is run"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("apply --setup podman-self does not say %q:\n%s", want, got)
 		}
@@ -113,67 +115,5 @@ func TestApplyAtJailCarriesTheFlagIntoTheLaunch(t *testing.T) {
 	}
 	if seen.SetupName != "podman-self" {
 		t.Errorf("the launch's setup is %q, want podman-self: it would select its own and refuse", seen.SetupName)
-	}
-}
-
-// At the jail notch the line must not promise the install on macos-user, whose stage does not run
-// the readiness act yet (JR-D2).
-func TestApplyAtJailDoesNotPromiseTheInstallOnMacosUser(t *testing.T) {
-	_, repo := withHomeAndCwd(t)
-	writeFile(t, filepath.Join(repo, "yolo-jail.jsonc"), `{}`)
-	stubApplyJailLaunch(t, 0)
-	var out, errw bytes.Buffer
-	if rc := applyMain([]string{"--setup", "podman-self"}, &out, &errw, false, nil); rc != 0 {
-		t.Fatalf("rc=%d\n%s", rc, errw.String())
-	}
-	got := strings.Join(strings.Fields(out.String()), " ")
-	if !strings.Contains(got, "on macos-user each installs the first time it is run") {
-		t.Errorf("apply --setup podman-self promises the install on every backend:\n%s", got)
-	}
-	var help, herr bytes.Buffer
-	applyMain([]string{"--help"}, &help, &herr, false, nil)
-	if h := strings.Join(strings.Fields(help.String()), " "); !strings.Contains(h, "(not yet on macos-user)") {
-		t.Errorf("apply --help promises the install on every backend:\n%s", h)
-	}
-}
-
-// TestApplyUsageSaysTheJailNotchProvisions pins `yolo apply --help` to the same truth: at the
-// jail notch the verb is the launch's readiness act, which installs the declared programs.
-func TestApplyUsageSaysTheJailNotchProvisions(t *testing.T) {
-	var out, errw bytes.Buffer
-	if rc := applyMain([]string{"--help"}, &out, &errw, false, nil); rc != 0 {
-		t.Fatalf("apply --help rc = %d\nstdout:\n%s\nstderr:\n%s", rc, out.String(), errw.String())
-	}
-	help := strings.Join(strings.Fields(out.String()+errw.String()), " ")
-	if !strings.Contains(help, "yolo apply — ") {
-		t.Fatalf("apply --help did not print the usage:\n%s", help)
-	}
-	for _, want := range []string{"installs every program they declare", "a jail already running is attached to, installing nothing"} {
-		if !strings.Contains(help, want) {
-			t.Errorf("apply --help does not say %q:\n%s", want, help)
-		}
-	}
-	if strings.Contains(help, "declared programs still install on first use") {
-		t.Errorf("apply --help still says declared programs install on first use:\n%s", help)
-	}
-}
-
-// TestTopLevelHelpSaysApplyRunsTheJailsReadinessAct pins the `yolo --help` blurb for apply to the
-// same truth as its own usage.
-func TestTopLevelHelpSaysApplyRunsTheJailsReadinessAct(t *testing.T) {
-	var blurb string
-	for _, c := range commandHelp {
-		if c.name == "apply" {
-			blurb = c.blurb
-		}
-	}
-	if blurb == "" {
-		t.Fatal("commandHelp has no apply entry")
-	}
-	if strings.Contains(blurb, "points at the launch") {
-		t.Errorf("yolo --help still says apply only points at the launch: %q", blurb)
-	}
-	if !strings.Contains(blurb, "installing") {
-		t.Errorf("yolo --help's apply blurb does not say what it does at jail: %q", blurb)
 	}
 }

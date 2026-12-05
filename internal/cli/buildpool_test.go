@@ -141,6 +141,9 @@ func concurrentChildren(t *testing.T, want int, hold time.Duration) (most *int) 
 // earliest declared ending last among them. Red with the pool's keys run one after another, or its
 // flush in the order keys end.
 func TestTheSlotBuildsItsKeysAtOnceAndPrintsThemInOrder(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreesFixture(t, 5)
 	// The children wait for all four to be running, the event the bound asserts. The guard only
 	// turns a pool that never runs four into a red test; a fixed five seconds failed a healthy
@@ -172,6 +175,9 @@ func TestTheSlotBuildsItsKeysAtOnceAndPrintsThemInOrder(t *testing.T) {
 // jail there, so the pool's bound for it is one. Red with the pool's own bound not read from
 // run.SlotBuildJails.
 func TestAppleContainerBuildsOneKeyAtATime(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	allowAppleContainerBuild(t)
 	fx := newTreesFixture(t, 3)
 	// The required-build gate admits foreground builds only on positive absence proof;
@@ -195,6 +201,9 @@ func TestAppleContainerBuildsOneKeyAtATime(t *testing.T) {
 // builds it, and the slot returns, so the launch goes on. Red if the pool stops running its keys
 // under the act's one scope, or a key waiting for a slot ignores it.
 func TestOneCtrlCEndsEveryBuildAndWaitOfThePool(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreesFixture(t, 3)
 	calls := ctrlCOnceAllBuild(t, 2)
 	act := &run.ActInterrupt{}
@@ -230,6 +239,9 @@ func TestOneCtrlCEndsEveryBuildAndWaitOfThePool(t *testing.T) {
 // `yolo run` WIRES THE SLOT AS ONE ACT (TestALaunchWiresTheForkBuildTrigger's shape), by invoking
 // the closure it wired. Red with `opts.BuildSlot = …` deleted.
 func TestALaunchWiresTheBuildSlot(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreesFixture(t, 2)
 	var seen run.Options
 	prev := launchRunPipeline

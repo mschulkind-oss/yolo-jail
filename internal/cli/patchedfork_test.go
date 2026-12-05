@@ -90,10 +90,33 @@ func (f *patchedFixture) commitMsg(t *testing.T, msg, tag string, edits map[int]
 		upstreamGit(t, f.repo, "commit", "-qm", msg)
 		f.tracked = true
 	}
+	head := headCommit(t, f.repo)
 	if tag != "" {
-		upstreamGit(t, f.repo, "tag", tag)
+		tagCommit(t, f.repo, tag, head)
 	}
-	return headCommit(t, f.repo)
+	return head
+}
+
+// tagCommit makes the lightweight tag `git tag <tag>` would, at commit: a loose ref file naming
+// the commit, written without a git start (one per upstream release a test makes, about 600 in the
+// package's run). A repository whose refs are not loose files (a reftable one) is tagged by git.
+func tagCommit(t *testing.T, repo, tag, commit string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(repo, ".git", "reftable")); err == nil {
+		upstreamGit(t, repo, "tag", tag, commit)
+		return
+	}
+	ref := filepath.Join(repo, ".git", "refs", "tags", filepath.FromSlash(tag))
+	packed, _ := os.ReadFile(filepath.Join(repo, ".git", "packed-refs"))
+	if _, err := os.Lstat(ref); err == nil || strings.Contains(string(packed), " refs/tags/"+tag+"\n") {
+		t.Fatalf("tag %s already exists in %s", tag, repo)
+	}
+	if err := os.MkdirAll(filepath.Dir(ref), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ref, []byte(commit+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // headCommit is the commit a work tree's HEAD names, read from the branch's loose ref file the
@@ -168,7 +191,17 @@ func newPatchedFixture(t *testing.T, follow string) *patchedFixture {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
 	}
-	patchedTemplate.once.Do(func() { makePatchedTemplate(t) })
+	if os.Getenv(patchedChildEnv) == "" {
+		// The fixture's t.Setenv and seam swaps are process-wide: in the package's own process
+		// they would serialize every test that makes one (patchedTestInChild).
+		t.Fatalf("%s makes a patched-fork fixture outside a child process; start the test with "+
+			"`if patchedTestInChild(t) { return }`", t.Name())
+	}
+	patchedTemplate.once.Do(func() {
+		if !adoptPatchedTemplate() {
+			makePatchedTemplate(t)
+		}
+	})
 	if patchedTemplate.dir == "" {
 		t.Fatalf("the patched-fork template upstream could not be made: %s", patchedTemplate.problem)
 	}
@@ -255,6 +288,9 @@ func patchedRecord(t *testing.T) *packsrc.CheckRecord {
 // UPDATE UNDER A GIT TOO OLD FOR THE REPLAY names updating git as the step (PF-D58), not a retry of
 // itself that meets the same git, and fails.
 func TestPackUpdateUnderAnOldGitNamesUpdatingGit(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	realGit, err := exec.LookPath("git")
@@ -283,6 +319,9 @@ func TestPackUpdateUnderAnOldGitNamesUpdatingGit(t *testing.T) {
 // UPDATE CHECKS AND REPLAYS: the candidate is the newest version, the series takes it, the outcome
 // is recorded, and nothing is pinned — forks.lock.json holds no entry for a patched fork.
 func TestPackUpdateReportsThatThePatchedSeriesApplies(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	v11 := f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	rc, out, errw := packVerb(t, "update")
@@ -344,6 +383,9 @@ func usePatchedForkGit(t *testing.T, git string) {
 // INSTALL MUST READ CACHED AUTHORITY BEFORE ITS GOOD-BUILD EARLY SKIP. It consumes a typed failure
 // offline, without changing Good or invoking git; literal bypass may skip only this intact Good.
 func TestPackInstallConsumesTypedFailureBeforeGoodSkip(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name, bypass string
 		wantRC       int
@@ -398,6 +440,9 @@ func TestPackInstallConsumesTypedFailureBeforeGoodSkip(t *testing.T) {
 // A forced explicit retry can turn an unchanged transient application-command failure into a
 // clean replay of the same candidate. The second actual command must clear only that target.
 func TestPackUpdateForcedRetryRepairsTheSameCandidate(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -449,6 +494,9 @@ func TestPackUpdateForcedRetryRepairsTheSameCandidate(t *testing.T) {
 // A failed explicit subject does not suppress a separate patched subject that is clean. Both
 // actual check callers run, the failed one remains fatal, and the clean one's replay is recorded.
 func TestPackUpdateAggregatesExplicitFailuresAcrossSubjects(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, v12 := explicitGoodAndConflict(t)
 	baseManifest := `{"name":"basepack","contributes":[{"kind":"program","bin":"tool","via":"npm","package":"tool"},{"kind":"program","bin":"tool2","via":"npm","package":"tool2"}]}`
 	writeFile(t, filepath.Join(fx.packs, "basepack", "pack.json"), baseManifest)
@@ -497,6 +545,9 @@ func TestPackUpdateAggregatesExplicitFailuresAcrossSubjects(t *testing.T) {
 // Literal bypass in an explicit update is a foreground subject skip: it leaves the current
 // compatible Good untouched and does not turn the older fit into a claimed result.
 func TestPackUpdateLiteralBypassSkipsOnlyTheCurrentGoodSubject(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx, oldKey, v12 := explicitGoodAndConflict(t)
 	before := fx.record(t).Good
@@ -514,6 +565,9 @@ func TestPackUpdateLiteralBypassSkipsOnlyTheCurrentGoodSubject(t *testing.T) {
 
 // No Good means the literal bypass has no compatible subject to skip; it cannot accept an older fit.
 func TestPackUpdateLiteralBypassWithoutGoodStillFails(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -528,6 +582,9 @@ func TestPackUpdateLiteralBypassWithoutGoodStillFails(t *testing.T) {
 // A cached opaque diagnosis is not classified from its text by install's Good shortcut. This
 // unchanged subject remains a no-Git install skip until an explicit update actually checks it.
 func TestPackInstallOpaqueApplyErrorIsNotTextClassified(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, oldKey := patchedActorLaunch(t)
 	store := &packsrc.Store{Dir: paths.PacksDir()}
@@ -559,6 +616,9 @@ func TestPackInstallOpaqueApplyErrorIsNotTextClassified(t *testing.T) {
 // RecordReplay write failure cannot erase the command's already classified failure. The obstruction
 // is injected after WalkSeries releases the mirror lock, at the actual check-record lock path.
 func TestPackUpdateConflictSurvivesReplayRecordFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	v12 := f.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -630,6 +690,9 @@ func TestExplicitPostRetryGuardRejectsChangedAuthority(t *testing.T) {
 // update's own check would make it walk from the newest instead of retrying the recorded failure
 // (docs/reference/patched-forks.md §6.2), which is not the seam this pins.
 func TestPackUpdateStopsAfterLaterCheckArrivesBetweenRetryAndReread(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, _ := patchedActorLaunch(t)
 	v12 := fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 20: "twenty"})
@@ -708,6 +771,9 @@ func TestPackUpdateStopsAfterLaterCheckArrivesBetweenRetryAndReread(t *testing.T
 }
 
 func TestPackUpdateDefersHostApplyAfterExplicitFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.writeUserConfig(t, `,"host_management":"own"`)
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -732,6 +798,9 @@ func TestPackUpdateDefersHostApplyAfterExplicitFailure(t *testing.T) {
 // A check record that changes after the explicit check was captured is never adopted by the old
 // walk. Stale replay persistence stops, and only the freshly readable authority is reported.
 func TestPackUpdateDoesNotAdoptANewerCheckSnapshot(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, out, errw := packVerb(t, "update"); rc != 0 {
@@ -786,6 +855,9 @@ func TestPackUpdateDoesNotAdoptANewerCheckSnapshot(t *testing.T) {
 // the older operation's clean retry must not overwrite it or turn it into a fit. The later check
 // and its newer release arrive inside the reread seam, as in the test above (§6.2).
 func TestPackUpdateConsumesCurrentFailureFromLaterCheckAfterRetry(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, _ := patchedActorLaunch(t)
 	v12 := fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 20: "twenty"})
@@ -877,6 +949,9 @@ func (w *errorSignalWriter) String() string {
 // The actual typed operation error must reach errw while this owned record lock is still held,
 // before RecordReplay can block. FIFO handshakes order replay and lock acquisition without sleeps.
 func TestPackUpdateReportsTypedFailureBeforeBlockingRecordReplay(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, _ := patchedActorLaunch(t)
 	v12 := fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -1022,6 +1097,9 @@ func TestPackUpdateReportsTypedFailureBeforeBlockingRecordReplay(t *testing.T) {
 // a failed capture. The original pre-3P1 assertion that required nonzero is retained in the
 // evidence directory as a contract mismatch, not treated as a valid behavior test.
 func TestCaptureLiteralBypassDeclinesConflictingSubject(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx, oldKey, v12 := explicitGoodAndConflict(t)
 	beforeBuilds := len(fx.builds)
@@ -1046,6 +1124,9 @@ func TestCaptureLiteralBypassDeclinesConflictingSubject(t *testing.T) {
 
 // Capture accepts the explicit skip only for literal one; unset, 0 and true remain refusals.
 func TestCapturePatchFailureBypassNeedsLiteralOne(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct{ name, bypass string }{{"unset", ""}, {"zero", "0"}, {"true", "true"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("YOLO_ALLOW_PATCH_FAILURES", tc.bypass)
@@ -1067,6 +1148,9 @@ func TestCapturePatchFailureBypassNeedsLiteralOne(t *testing.T) {
 // Literal-one cannot turn capture into success without a serving Good, or after Good was reaped or
 // its recipe changed. Ordinary check failures remain refusals too.
 func TestCapturePatchFailureBypassRequiresCurrentGoodAndSuccessfulCheck(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name    string
 		prepare func(*testing.T, *patchedAdvanceFixture)
@@ -1111,6 +1195,9 @@ func TestCapturePatchFailureBypassRequiresCurrentGoodAndSuccessfulCheck(t *testi
 }
 
 func TestCapturePatchFailureBypassWithoutGoodFails(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -1124,6 +1211,9 @@ func TestCapturePatchFailureBypassWithoutGoodFails(t *testing.T) {
 }
 
 func TestCapturePatchFailureBypassDoesNotHideFetchFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx, oldKey := patchedActorLaunch(t)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -1149,6 +1239,9 @@ func TestCapturePatchFailureBypassDoesNotHideFetchFailure(t *testing.T) {
 }
 
 func TestCapturePatchFailureBypassDoesNotHideCachedFetchFailureProgram(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, oldKey, v12 := explicitGoodAndConflict(t)
 	if rc, out, errw := packVerb(t, "update"); rc == 0 ||
@@ -1202,6 +1295,9 @@ func TestCapturePatchFailureBypassDoesNotHideCachedFetchFailureProgram(t *testin
 }
 
 func TestCapturePatchFailureBypassDoesNotHideCachedFetchFailureTree(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreesFixture(t, 1)
 	key := fx.trees[0].Key()
@@ -1270,6 +1366,9 @@ func TestCapturePatchFailureBypassDoesNotHideCachedFetchFailureTree(t *testing.T
 
 // The real tree-key route through captureHost has the same explicit skip disposition as a program.
 func TestCapturePatchedExtensionBypassSkipsWithoutBuilding(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreesFixture(t, 1)
 	key := fx.trees[0].Key()
@@ -1315,6 +1414,9 @@ func TestCapturePatchedExtensionBypassSkipsWithoutBuilding(t *testing.T) {
 // A CONFLICT AT THE NEWEST VERSION is fatal to this explicit check: it is recorded against the
 // original check snapshot, and no older fit is treated as accepted after application failed.
 func TestPackUpdateStopsOnAConflictBeforeOlderFit(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	v11 := f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	v12 := f.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -1353,6 +1455,9 @@ func TestPackUpdateStopsOnAConflictBeforeOlderFit(t *testing.T) {
 // A conflict is fatal even when the series' base itself is clean: explicit update must not continue
 // down the list or relabel the application failure as a no-fit/base fallback.
 func TestPackUpdateConflictDoesNotFallBackToBase(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	upstreamGit(t, f.repo, "tag", "-d", "v1.0.0")
 	v11 := f.commit(t, "v1.1.0", map[int]string{11: "eleven"})
@@ -1368,6 +1473,9 @@ func TestPackUpdateConflictDoesNotFallBackToBase(t *testing.T) {
 
 // A PLAIN FORK'S PIN LEFT UNDER THE KEY from before a migration is dropped, and said.
 func TestPackUpdateDropsAPlainForkPinLeftUnderAPatchedForksKey(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	l := &packsrc.ForkLock{}
 	l.Set(packsrc.ForkLockEntry{Key: "forkpack/tool", Source: "git+file:///old/fork?ref=main", Ref: "main",
@@ -1391,6 +1499,9 @@ func TestPackUpdateDropsAPlainForkPinLeftUnderAPatchedForksKey(t *testing.T) {
 // INSTALL LEAVES A PATCHED FORK WITH A GOOD BUILD ALONE, as it leaves a pinned plain fork: no check
 // runs, so the record's sequence does not move.
 func TestPackInstallLeavesAPatchedForkWithAGoodBuildAlone(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPatchedFixture(t, "")
 	if rc, out, errw := packVerb(t, "install"); rc != 0 {
 		t.Fatalf("install rc=%d\n%s\n%s", rc, out, errw)
@@ -1420,6 +1531,9 @@ func TestPackInstallLeavesAPatchedForkWithAGoodBuildAlone(t *testing.T) {
 
 // A SERIES THAT CANNOT BE READ is the fork's reason, at update and at status alike.
 func TestABrokenSeriesIsThePatchedForksReason(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	if err := os.RemoveAll(filepath.Join(f.forkDir, "patches")); err != nil {
 		t.Fatal(err)
@@ -1436,6 +1550,9 @@ func TestABrokenSeriesIsThePatchedForksReason(t *testing.T) {
 
 // STATUS BEFORE ANY CHECK says so and names what checks.
 func TestPackStatusBeforeAnyCheck(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPatchedFixture(t, "head")
 	_, out, _ := packVerb(t, "status")
 	for _, w := range []string{"following head", "not checked on this machine yet", "yolo pack update"} {
@@ -1450,6 +1567,9 @@ func TestPackStatusBeforeAnyCheck(t *testing.T) {
 // reaches (packload.PinForks) gives its reason and writes no fork-lock entry. Without the field
 // the floor's install would pin the upstream's branch head and build it unpatched.
 func TestTheHostFloorNeverPinsAPatchedFork(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPatchedFixture(t, "")
 	prog := hostfloor.Program{Pack: "basepack", Install: packdecl.Install{Kind: packdecl.InstallKindSource,
 		Bin: "tool", Source: "git+file:///nonexistent/upstream?ref=main", Build: "sh build.sh",
@@ -1474,6 +1594,9 @@ func TestTheHostFloorNeverPinsAPatchedFork(t *testing.T) {
 // the record's list answers the old rule (§4.2), so status says what changed and names the act that
 // checks it now.
 func TestPackStatusAfterAnEditNamesNoStaleCandidate(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, out, errw := packVerb(t, "update"); rc != 0 {
@@ -1495,6 +1618,9 @@ func TestPackStatusAfterAnEditNamesNoStaleCandidate(t *testing.T) {
 // says the series stays there until a tag appears or `follow` changes, naming `follow: "head"`, and
 // status says the same whenever it is asked.
 func TestPackUpdateOnATaglessUpstreamReplaysTheBaseAndSaysWhy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	upstreamGit(t, f.repo, "tag", "-d", "v1.0.0")
 	f.commitMsg(t, "untagged one", "", map[int]string{14: "fourteen"})
@@ -1523,6 +1649,9 @@ func TestPackUpdateOnATaglessUpstreamReplaysTheBaseAndSaysWhy(t *testing.T) {
 // VERSIONS THAT ALL PREDATE THE BASE are an empty list, not a ref problem: the first advance's
 // fallback is the series' base, which update names as the base and not as an upstream version.
 func TestPackUpdateNamesTheBaseFallbackAsTheBase(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	upstreamGit(t, f.repo, "tag", "-d", "v1.0.0")
 	// A version on a history the base is not on, merged into main: merged, and older than the base.
@@ -1551,6 +1680,9 @@ func TestPackUpdateNamesTheBaseFallbackAsTheBase(t *testing.T) {
 // conflict's next step is the git recipe (PF-D85) — since following a step that names a verb this
 // yolo lacks would only fail.
 func TestPatchedForkLinesNameOnlyVerbsThatExist(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	f.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -1579,6 +1711,9 @@ func TestPatchedForkLinesNameOnlyVerbsThatExist(t *testing.T) {
 // A TAG OR A COMMIT ?ref= IS A HOLD (§3.3, §3.4): status says the fork is held there and follows
 // nothing, never "following release".
 func TestPackStatusSaysARefHolds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct{ name, kind string }{{"tag", "tag"}, {"commit", "commit"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPatchedFixture(t, "")
@@ -1606,6 +1741,9 @@ func TestPackStatusSaysARefHolds(t *testing.T) {
 // AGENT_UPDATES HOLDS A PATCHED FORK, through its own pack or its base (PF-D19): update still checks
 // it, as a human asked, and says the hold; status names it.
 func TestAgentUpdatesHoldIsSaidAtUpdateAndStatus(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, pack := range []string{"forkpack", "basepack"} {
 		t.Run(pack, func(t *testing.T) {
 			f := newPatchedFixture(t, "")

@@ -66,6 +66,9 @@ func awaitPreparationCommandOwner(t *testing.T, root string, commandDone <-chan 
 // child demand all participate. Deleting the command's lifecycle/dispatch wiring
 // leaves this test without the initial child or the proven stop/drain response.
 func TestPreparationSchedulerCommandAuthenticatedReplacementDrainsOriginalChild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
@@ -162,6 +165,9 @@ func TestPreparationSchedulerCommandAuthenticatedReplacementDrainsOriginalChild(
 }
 
 func TestPreparationSchedulerUnknownSelectionRetainsButNeverAdmits(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, good, _, _ := firstAdvance(t)
 	f := fx.fork(t)
 	identity, err := freshPreparationIdentity(f, patchedTestPlatform)

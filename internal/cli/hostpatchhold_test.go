@@ -14,6 +14,9 @@ import (
 // `yolo host apply --assert` while a good build of it serves; without the hold it does. Red with
 // hostPatchPreflight not asking whether the fork is held.
 func TestAHeldForksRecordedFailureDoesNotStopTheHostApply(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -39,6 +42,9 @@ func TestAHeldForksRecordedFailureDoesNotStopTheHostApply(t *testing.T) {
 // block, at once and past the hour; without the hold it refuses. Red with the floor's own
 // preparation (floorPatchedStateRecord, floorResolvePatched) not asking whether the fork is held.
 func TestAHeldForksRecordedFailureDoesNotStopTheHostLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -68,6 +74,9 @@ func TestAHeldForksRecordedFailureDoesNotStopTheHostLaunch(t *testing.T) {
 // serves and its recorded failure does not stop the apply. Red with hostPatchPreflight's tree half
 // not asking whether the extension is held.
 func TestAHeldExtensionsRecordedFailureDoesNotStopThePackUpdateApply(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)

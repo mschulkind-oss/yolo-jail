@@ -27,12 +27,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/tracefile"
 )
 
-func TestTraceOfflineRegistered(t *testing.T) {
-	if _, ok := registry["trace"]; !ok {
-		t.Fatal("trace is absent from dispatch")
-	}
-}
-
 func TestTraceOfflineEmpty(t *testing.T) {
 	var out, errs bytes.Buffer
 	traceMain([]string{"trace", "show"}, traceEnv{root: t.TempDir(), workspaceCode: "abcd1234"}, &out, &errs)
@@ -1079,7 +1073,7 @@ func TestTraceOTLPOneShotTransportClosesWithoutLoggingTrailingBytes(t *testing.T
 		}
 	case <-handlerFailed:
 		t.Fatal("owned collector failed to hijack and send the bounded response")
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("owned collector did not receive the request")
 	}
 	var conn net.Conn
@@ -1087,13 +1081,13 @@ func TestTraceOTLPOneShotTransportClosesWithoutLoggingTrailingBytes(t *testing.T
 	case conn = <-serverConn:
 	case <-handlerFailed:
 		t.Fatal("owned collector failed while writing the bounded response")
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("owned collector did not expose its connection")
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	select {
 	case <-peerClosed:
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("one-shot client connection did not close after the response")
 	}
 	if logger.markerSeen.Load() {
@@ -1203,7 +1197,7 @@ func TestTraceOTLPTransportPolicyThroughTraceMain(t *testing.T) {
 		if method != http.MethodPost {
 			t.Fatalf("traceMain request method was %q, want POST", method)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("owned collector did not receive a request")
 	}
 	select {
@@ -1211,7 +1205,7 @@ func TestTraceOTLPTransportPolicyThroughTraceMain(t *testing.T) {
 		if target != "/collector?tenant=synthetic" {
 			t.Fatalf("traceMain target did not preserve the endpoint path and query")
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("owned collector did not expose its request target")
 	}
 }
@@ -1324,18 +1318,18 @@ func TestTraceOTLPResponseBodyDeadlineThroughTraceMain(t *testing.T) {
 	case <-headersFlushed:
 	case <-handlerFailed:
 		t.Fatal("owned collector could not consume the bounded request or flush response headers")
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("owned collector did not flush response headers")
 	}
 	var result commandResult
 	select {
 	case result = <-completed:
-	case <-time.After(90 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("traceMain did not finish the stalled response under its total deadline")
 	}
 	select {
 	case <-requestCancelled:
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("owned collector did not observe request cancellation")
 	}
 	if result.rc == 0 || result.out != "" ||

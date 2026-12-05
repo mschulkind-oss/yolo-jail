@@ -37,6 +37,9 @@ func interruptWhen(t *testing.T, what string, ready func() bool) {
 // reaches the store's git — clears the check stamp so the next launch checks again, and the jail
 // starts on the good build.
 func TestACtrlCDuringTheChecksFetchStartsTheJailOnTheGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, r, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	started := filepath.Join(t.TempDir(), "started")
@@ -51,7 +54,7 @@ func TestACtrlCDuringTheChecksFetchStartsTheJailOnTheGoodBuild(t *testing.T) {
 	interruptWhen(t, "the check's fetch", func() bool { _, err := os.Stat(started); return err == nil })
 	select {
 	case <-done:
-	case <-time.After(20 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("a Ctrl-C in the check's fetch did not end it: the scope's context does not reach the store's git")
 	}
 	if took := time.Since(began); took > 20*time.Second {
@@ -67,6 +70,9 @@ func TestACtrlCDuringTheChecksFetchStartsTheJailOnTheGoodBuild(t *testing.T) {
 
 // A fresh request interrupted in its fetch refuses rather than treating the historical serving build as fresh.
 func TestFreshRequestCancellationDoesNotFallBackToTheServingBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, old, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	started := filepath.Join(t.TempDir(), "started")
@@ -85,7 +91,7 @@ func TestFreshRequestCancellationDoesNotFallBackToTheServingBuild(t *testing.T) 
 	var delivered map[string]entrypoint.ForkDelivery
 	select {
 	case delivered = <-done:
-	case <-time.After(20 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("Ctrl-C did not cancel the fresh check")
 	}
 	if delivered["tool"].Key != "" || !strings.Contains(delivered["tool"].Reason, "could not be prepared freshly") ||
@@ -102,6 +108,9 @@ func TestFreshRequestCancellationDoesNotFallBackToTheServingBuild(t *testing.T) 
 // A CTRL-C WHILE WAITING FOR ANOTHER BUILD'S LOCK (PF-D25) ends the wait at once, records nothing,
 // and the jail starts on the good build.
 func TestACtrlCWhileWaitingForAnotherBuildStartsTheJailOnTheGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, r, _, _ := firstAdvance(t)
 	v13 := fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	fx.later(2 * time.Hour)
@@ -119,7 +128,7 @@ func TestACtrlCWhileWaitingForAnotherBuildStartsTheJailOnTheGoodBuild(t *testing
 	interruptWhen(t, "the wait on the build lock", func() bool { return strings.Contains(out.String(), "waiting for pid") })
 	select {
 	case <-done:
-	case <-time.After(10 * time.Second):
+	case <-time.After(eventGuard):
 		holder.Release() // let the advance end, so the test does
 		<-done
 		t.Fatal("a Ctrl-C did not end the wait for the build lock: the lock's wait is not the scope's")
@@ -138,6 +147,9 @@ func TestACtrlCWhileWaitingForAnotherBuildStartsTheJailOnTheGoodBuild(t *testing
 // check runs — no git at all — past the hour with a new tag published, and the good build is handed;
 // an edit under the hold is built at the good build's commit, never at the newer tag.
 func TestAgentUpdatesHoldsAPatchedForkAtALaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, pack := range []string{"forkpack", "basepack"} {
 		t.Run(pack, func(t *testing.T) {
 			fx, v11, _, r, _, _ := firstAdvance(t)
@@ -170,6 +182,9 @@ func TestAgentUpdatesHoldsAPatchedForkAtALaunch(t *testing.T) {
 // `yolo capture <bin>` OF A PATCHED FORK IN A JAIL names the host, where its mirror, series and
 // record live, and builds nothing.
 func TestCaptureOfAPatchedForkInAJailNamesTheHost(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	t.Setenv("YOLO_VERSION", "9.9.9-test")

@@ -143,7 +143,7 @@ func TestPreparationTraceOrdinaryRunnerAndLockSkip(t *testing.T) {
 	case <-started:
 	case err := <-done:
 		t.Fatalf("ordinary runner finished early: %v", err)
-	case <-time.After(15 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("ordinary runner never started")
 	}
 	close(release)
@@ -176,7 +176,7 @@ func TestPreparationTraceOrdinaryRunnerAndLockSkip(t *testing.T) {
 	case <-cancelStarted:
 	case err := <-cancelDone:
 		t.Fatalf("canceled ordinary runner finished before start: %v", err)
-	case <-time.After(15 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("canceled ordinary runner never started")
 	}
 	cancel()
@@ -228,7 +228,7 @@ func TestPreparationTraceOrdinaryRunnerAndLockSkip(t *testing.T) {
 	ticks <- time.Now()
 	select {
 	case <-settled:
-	case <-time.After(15 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("scheduler lock-skip never settled")
 	}
 	scancel()
@@ -274,7 +274,7 @@ func TestPreparationTracePlainRunnerAndLockSkip(t *testing.T) {
 	case <-started:
 	case err := <-done:
 		t.Fatalf("plain runner finished early: %v", err)
-	case <-time.After(15 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("plain runner never started")
 	}
 	close(release)
@@ -302,7 +302,7 @@ func TestPreparationTracePlainRunnerAndLockSkip(t *testing.T) {
 	case <-cancelStarted:
 	case err := <-cancelDone:
 		t.Fatalf("canceled plain runner finished early: %v", err)
-	case <-time.After(15 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("canceled plain runner never started")
 	}
 	cancel()
@@ -332,6 +332,9 @@ func TestPreparationTracePlainRunnerAndLockSkip(t *testing.T) {
 }
 
 func TestPreparationTraceAdvanceRunnerOverlapAndLockSkip(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPoolFixture(t)
 	f := packload.PatchedTrees(selectConfiguredHostPacks().packs)[0]
 	enablePreparationTracing(t, true)
@@ -361,7 +364,7 @@ func TestPreparationTraceAdvanceRunnerOverlapAndLockSkip(t *testing.T) {
 	case <-started:
 	case <-done:
 		t.Fatal("advance runner finished early")
-	case <-time.After(15 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("advance runner never started")
 	}
 	close(release)
@@ -425,7 +428,7 @@ func TestPreparationTraceAdvanceRunnerOverlapAndLockSkip(t *testing.T) {
 	case <-cancelStarted:
 	case <-cancelDone:
 		t.Fatal("canceled advance runner finished early")
-	case <-time.After(15 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("canceled advance runner never started")
 	}
 	cancel()
@@ -458,6 +461,9 @@ func TestPreparationTraceAdvanceRunnerOverlapAndLockSkip(t *testing.T) {
 }
 
 func TestPreparationTraceOffByDefault(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPoolFixture(t)
 	f := packload.PatchedTrees(selectConfiguredHostPacks().packs)[0]
 	enablePreparationTracing(t, false)

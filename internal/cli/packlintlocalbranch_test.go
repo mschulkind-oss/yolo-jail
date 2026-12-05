@@ -8,6 +8,9 @@ import (
 // `yolo pack lint` warns of a patch branch named by a relative or git+file:// locator, naming the refusal whoever
 // installs the pack by URL meets and the published URL to name instead; it still passes, and a URL is quiet.
 func TestLintWarnsOfALocalPatchBranchLocator(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t) // git+file://<clone>?ref=mine
 	rc, out := lintPack(t, fx.forkDir)
 	for _, w := range []string{"names a repository on this machine", "their launch is refused",

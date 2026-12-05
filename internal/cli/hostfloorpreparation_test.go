@@ -111,6 +111,9 @@ func obstructLegacyReplayRecord(t *testing.T, owner string) string {
 }
 
 func TestProductionFloorStaleLocalReplayAuthorityRefusesWithoutSecondAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx := newFloorPatchedFixture(t)
 	_, fork := prepareFloorOpaqueApplyErr(t, fx, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -138,6 +141,9 @@ func TestProductionFloorStaleLocalReplayAuthorityRefusesWithoutSecondAdvance(t *
 }
 
 func TestProductionFloorTypedLocalReplayFailureAndRecordErrorBothRefuseBypass(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx := newFloorPatchedFixture(t)
 	_, fork := prepareFloorOpaqueApplyErr(t, fx, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -151,6 +157,9 @@ func TestProductionFloorTypedLocalReplayFailureAndRecordErrorBothRefuseBypass(t 
 }
 
 func TestProductionFloorCleanLocalReplayRecordErrorIsOrdinaryFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx := newFloorPatchedFixture(t)
 	_, fork := prepareFloorOpaqueApplyErr(t, fx, "v1.2.0", map[int]string{14: "fourteen", 20: "twenty"})
@@ -164,6 +173,9 @@ func TestProductionFloorCleanLocalReplayRecordErrorIsOrdinaryFailure(t *testing.
 }
 
 func TestProductionFloorCanceledPreparationContextReachesStoreAndDoesNotAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx := newFloorPatchedFixture(t)
 	_, _ = prepareFloorOpaqueApplyErr(t, fx, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -192,6 +204,9 @@ func TestProductionFloorCanceledPreparationContextReachesStoreAndDoesNotAdvance(
 }
 
 func TestProductionFloorForwardsContextToTheOrdinaryAdvanceSeam(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	_ = newFloorPatchedFixture(t)
 	floor, p, _ := selectedProductionFloor(t)
@@ -210,6 +225,9 @@ func TestProductionFloorForwardsContextToTheOrdinaryAdvanceSeam(t *testing.T) {
 }
 
 func TestDeferredApplyFloorRetainsCachedResolverWithoutOrdinaryAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newFloorPatchedFixture(t)
 	selection := selectConfiguredHostPacks()
@@ -301,6 +319,9 @@ func rewriteSelectedBuildReceipt(t *testing.T, entryKey string, change func(*ent
 }
 
 func TestProductionFloorSuccessfulLocalFailureStopsBeforeOrdinaryAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx := newFloorPatchedFixture(t)
 	_, fork := prepareFloorOpaqueApplyErr(t, fx, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -327,6 +348,9 @@ func TestProductionFloorSuccessfulLocalFailureStopsBeforeOrdinaryAdvance(t *test
 }
 
 func TestProductionFloorPreparationDecidesClassifiedFailureBypass(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name          string
 		allowFailures string
@@ -387,6 +411,9 @@ func prunedGoodWithValidNewerNeighbor(t *testing.T) (*patchedAdvanceFixture, hos
 }
 
 func TestProductionFloorPrunedGoodEntryKeepsInstalledDelivery(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	_, p, floor, good, neighbor := prunedGoodWithValidNewerNeighbor(t)
 	state := floor.Patched(p)
@@ -405,6 +432,9 @@ func TestProductionFloorPrunedGoodEntryKeepsInstalledDelivery(t *testing.T) {
 }
 
 func TestProductionFloorLiteralBypassKeepsInstalledCopyAfterGoodEntryPruned(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx, p, floor, good, neighbor := prunedGoodWithValidNewerNeighbor(t)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -429,6 +459,9 @@ func TestProductionFloorLiteralBypassKeepsInstalledCopyAfterGoodEntryPruned(t *t
 }
 
 func TestProductionFloorLiteralBypassRefusesPrunedStoreOnlyGood(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, _, _, good, neighbor := prunedGoodWithValidNewerNeighbor(t)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -461,6 +494,9 @@ func TestProductionFloorLiteralBypassRefusesPrunedStoreOnlyGood(t *testing.T) {
 }
 
 func TestProductionFloorSpecifiedBuildEntryRequiresAnExactReceipt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, field := range []string{"fork", "bin", "platform", "source", "revision", "recipe", "near-fit", "unpatched"} {
 		t.Run(field, func(t *testing.T) {
 			t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
@@ -542,6 +578,9 @@ func copyAdmittedTree(t *testing.T, source, destination string) {
 }
 
 func TestProductionFloorUsesSpecifiedExactEntryBesideANewerUnrelatedBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newFloorPatchedFixture(t)
 	old := fx.record(t).Good

@@ -87,6 +87,9 @@ func midRebase(dir string) bool {
 // rebases the series; run as printed, the export pasted mid-rebase changes nothing, and once each
 // stop is resolved it replaces the series with one the next fresh launch builds at v1.2.0.
 func TestTheConflictsRecipeRunAsPrintedGivesASeriesTheNextLaunchBuilds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("bash not available")
 	}
@@ -182,6 +185,9 @@ func TestTheRetiredRebaseVerbNamesWhatReplacedIt(t *testing.T) {
 // `yolo pack status` NAMES THE RECIPE under the newest conflict it records, and nothing names the
 // retired verb.
 func TestPackStatusPrintsTheRecipeUnderTheConflict(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, _, _, _, _, _ := firstAdvance(t)
 	v12 := fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})

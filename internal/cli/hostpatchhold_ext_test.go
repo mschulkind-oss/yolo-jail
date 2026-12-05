@@ -30,6 +30,9 @@ func heldTreeFailureFixture(t *testing.T) *treeFixture {
 }
 
 func TestTheApplyOffExtensionRefusalMergesExistingRecoverySelection(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	heldTreeFailureFixture(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "other1,other2")
 	got := captureHostExec(t)
@@ -58,6 +61,9 @@ func TestTheApplyOffExtensionRefusalMergesExistingRecoverySelection(t *testing.T
 // the owner starts with no error block. Red with hostTreePatchFailureAllows not asking whether the
 // extension is held.
 func TestAHeldExtensionsRecordedFailureDoesNotStopTheHostLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for name, apply := range map[string]string{"apply on launch off": `,"host_apply_on_launch":false`,
 		"apply on launch on": `,"host_apply_on_launch":true`} {
 		t.Run(name, func(t *testing.T) {
@@ -80,6 +86,9 @@ func TestAHeldExtensionsRecordedFailureDoesNotStopTheHostLaunch(t *testing.T) {
 // prose under the list; and each hatch it lists does start the launch. Red with the stop's legacy
 // one-hatch bypass.
 func TestTheApplyOffExtensionRefusalListsEveryHatch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	heldTreeFailureFixture(t)
 	got := captureHostExec(t)
 	var errw bytes.Buffer

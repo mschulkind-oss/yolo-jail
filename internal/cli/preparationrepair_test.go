@@ -12,6 +12,9 @@ import (
 )
 
 func TestPreparationIdentityIncludesCompleteRecipeAndPlatforms(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPoolFixture(t)
 	f := packload.PatchedTrees(selectConfiguredHostPacks().packs)[0]
 	before, err := preparationInputIdentity(f, "podman", patchedTestPlatform)
@@ -33,6 +36,9 @@ func TestPreparationIdentityIncludesCompleteRecipeAndPlatforms(t *testing.T) {
 }
 
 func TestPreparationRefreshRetainsFailureBackoff(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
@@ -60,6 +66,9 @@ func TestPreparationRefreshRetainsFailureBackoff(t *testing.T) {
 }
 
 func TestPreparationCorruptStateDrainsOwnedChild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	preparationExitDrainsOwnedChild(t, func(pf *poolFixture) {
 		if err := os.WriteFile(preparationStatePath(), []byte("{"), 0600); err != nil {
 			t.Fatal(err)
@@ -68,12 +77,18 @@ func TestPreparationCorruptStateDrainsOwnedChild(t *testing.T) {
 }
 
 func TestPreparationInvalidConfigDrainsOwnedChild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	preparationExitDrainsOwnedChild(t, func(pf *poolFixture) {
 		writeFile(t, filepath.Join(pf.home, ".config", "yolo-jail", "config.jsonc"), "{")
 	})
 }
 
 func TestPreparationBinaryMismatchDrainsOwnedChild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	preparationExitDrainsOwnedChild(t, func(pf *poolFixture) {
 		exe := filepath.Join(t.TempDir(), "replaced-worker")
 		writeFile(t, exe, "replacement")
@@ -109,14 +124,24 @@ func preparationExitDrainsOwnedChild(t *testing.T, mutate func(*poolFixture)) {
 	ticks <- pf.now
 	select {
 	case <-started:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("child never started")
 	}
 	mutate(pf)
-	ticks <- pf.now
+	// The send is guarded: a scheduler that has already returned takes no tick, and an unguarded
+	// send would hang the test instead of failing it.
+	select {
+	case ticks <- pf.now:
+	case err := <-done:
+		close(cleaned)
+		t.Fatalf("the scheduler returned before the tick after the mutation: %v", err)
+	case <-time.After(eventGuard):
+		close(cleaned)
+		t.Fatal("the scheduler took no tick after the mutation")
+	}
 	select {
 	case <-cancelled:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		close(cleaned)
 		t.Fatal("loop error did not cancel child")
 	}
@@ -132,7 +157,7 @@ func preparationExitDrainsOwnedChild(t *testing.T, mutate func(*poolFixture)) {
 		if err == nil {
 			t.Fatal("loop failure was not reported")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("cleanup did not drain")
 	}
 }

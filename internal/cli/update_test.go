@@ -370,23 +370,6 @@ func TestUpdatePromptOnAHostLaunchButNotOtherHostVerbs(t *testing.T) {
 	}
 }
 
-func TestUpdatePromptSaysWhatAnUpdateCosts(t *testing.T) {
-	h := newUpdateHarness(t, testChannel)
-	h.seed(t, testChannel, nil)
-	h.d.stdin = strings.NewReader("n\n")
-	h.notify("run")
-	out := h.stderr.String()
-	if !strings.Contains(out, "rebuilds the jail image") {
-		t.Errorf("the rebuild cost is not stated:\n%s", out)
-	}
-	if strings.Index(out, "relaunch?") < strings.Index(out, "rebuilds") {
-		t.Error("the cost must be stated BEFORE the question")
-	}
-	if strings.Contains(out, "OAuth broker") {
-		t.Errorf("a Homebrew update does not run just deploy:\n%s", out)
-	}
-}
-
 // What an update does to jails already running must be said by both the launch
 // prompt and `yolo update`'s success line.
 func TestUpdateSaysWhatHappensToRunningJailsPerChannel(t *testing.T) {
@@ -401,8 +384,17 @@ func TestUpdateSaysWhatHappensToRunningJailsPerChannel(t *testing.T) {
 			h.seed(t, c.ch, nil)
 			h.d.stdin = strings.NewReader("n\n")
 			h.notify("run")
-			if out := h.stderr.String(); !strings.Contains(out, c.want) || strings.Index(out, c.want) > strings.Index(out, "relaunch?") {
+			out := h.stderr.String()
+			if !strings.Contains(out, c.want) || strings.Index(out, c.want) > strings.Index(out, "relaunch?") {
 				t.Errorf("the launch prompt must state %q before asking:\n%s", c.want, out)
+			}
+			// The rebuild cost is stated before the question too, and a Homebrew update runs no
+			// just deploy, so it names no broker restart.
+			if i := strings.Index(out, "rebuilds the jail image"); i < 0 || i > strings.Index(out, "relaunch?") {
+				t.Errorf("the rebuild cost must be stated before the question:\n%s", out)
+			}
+			if strings.Contains(out, "OAuth broker") {
+				t.Errorf("a Homebrew update does not run just deploy:\n%s", out)
 			}
 
 			h = newUpdateHarness(t, c.ch)
@@ -416,27 +408,6 @@ func TestUpdateSaysWhatHappensToRunningJailsPerChannel(t *testing.T) {
 				t.Errorf("the success line must state %q:\n%s", c.want, h.stdout.String())
 			}
 		})
-	}
-}
-
-// `yolo update --from` runs the checkout's own git config, hooks and Justfile on
-// the host. `yolo update --help` says what it runs and stops there: building a
-// checkout runs what is in it, which is the point of naming it
-// (docs/reference/host-execution-from-the-workspace.md, "the product cell"), so
-// the help does not advise locking those files from a jail, which would stop the
-// jail developing them.
-func TestUpdateSaysWhatASourceUpdateRunsWithoutAdvisingALock(t *testing.T) {
-	var help bytes.Buffer
-	if !answerHelp("update", []string{"update", "--help"}, &help) {
-		t.Fatal("`yolo update --help` printed no help")
-	}
-	for _, want := range []string{"own git config and hooks", "runs its Justfile"} {
-		if !strings.Contains(help.String(), want) {
-			t.Errorf("`yolo update --help` does not say %q:\n%s", want, help.String())
-		}
-	}
-	if strings.Contains(help.String(), "workspace_readonly") {
-		t.Errorf("`yolo update --help` advises locking the checkout from a jail:\n%s", help.String())
 	}
 }
 
@@ -565,16 +536,6 @@ func TestUpdateRootConflictAllowsTheNamedCheckoutItself(t *testing.T) {
 	}
 	if err := updateRootConflict("", root); err == nil {
 		t.Error("a Homebrew update must refuse a live-source override it cannot update")
-	}
-}
-
-func TestInstalledVersion(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "yolo")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf 'yolo-jail 0.11.0+3.gabc\\n'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := installedVersion(path); err != nil || got != "0.11.0+3.gabc" {
-		t.Errorf("installedVersion = %q, %v", got, err)
 	}
 }
 

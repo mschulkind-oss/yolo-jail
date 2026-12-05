@@ -18,6 +18,9 @@ import (
 // THE FIRST ADVANCE BUILDS THE SERIES' BASE, and its build line says why and until when; a later
 // launch's check finds the same and says nothing again, and the fork's line carries no held suffix.
 func TestATaglessUpstreamBuildsTheSeriesBaseAndSaysWhyOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	upstreamGit(t, fx.repo, "tag", "-d", "v1.0.0")
 	fx.commitMsg(t, "untagged", "", map[int]string{14: "fourteen"})
@@ -56,6 +59,9 @@ func TestATaglessUpstreamBuildsTheSeriesBaseAndSaysWhyOnce(t *testing.T) {
 // to find that says so once, naming the good build: here a fork that followed the head turns to the
 // default rule over the same tagless branch.
 func TestATaglessUpstreamKeepsTheGoodBuildAndSaysSoOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "head")
 	upstreamGit(t, fx.repo, "tag", "-d", "v1.0.0")
 	tip := fx.commitMsg(t, "untagged", "", map[int]string{14: "fourteen"})
@@ -81,6 +87,9 @@ func TestATaglessUpstreamKeepsTheGoodBuildAndSaysSoOnce(t *testing.T) {
 // WITH A GOOD BUILD THAT DOES NOT SERVE — its store entry gone — the note names the upstream commit
 // the good build is of, which the advance builds again.
 func TestATaglessUpstreamNamesTheGoodBuildsCommitWhenItsEntryIsGone(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "head")
 	upstreamGit(t, fx.repo, "tag", "-d", "v1.0.0")
 	tip := fx.commitMsg(t, "untagged", "", map[int]string{14: "fourteen"})

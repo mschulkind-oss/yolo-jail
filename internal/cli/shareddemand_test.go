@@ -24,6 +24,9 @@ import (
 )
 
 func TestTask2ProducerCancellationWithSecondFreshWaiter(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	first, _, _ := fx.launch(t, "podman")
@@ -71,7 +74,7 @@ func TestTask2ProducerCancellationWithSecondFreshWaiter(t *testing.T) {
 	cancel()
 	select {
 	case <-firstDone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Error("cancelled waiter did not detach promptly")
 	}
 	select {
@@ -140,6 +143,9 @@ func pauseDemandStateLock(t *testing.T, path string) (*pidlock.Lock, error) {
 }
 
 func TestSharedFreshDemandRetriesStateLockAtInitialAndFinalAdmissions(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name       string
 		guardCall  int32
@@ -251,6 +257,9 @@ func shrinkSharedDemandCleanup(t *testing.T) {
 }
 
 func TestSharedFreshDemandCancellationDuringFinalStateLockRetry(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name      string
 		guardCall int32
@@ -370,6 +379,9 @@ func TestSharedFreshDemandCancellationDuringFinalStateLockRetry(t *testing.T) {
 }
 
 func TestSharedFreshDemandRechecksSelectionAfterStateLockContention(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, oldGood := forkWithAGoodBuild(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty", 22: "twenty-two"})
 	fx.later(2 * time.Hour)
@@ -428,6 +440,9 @@ func sharedDemandChildCount(fx *patchedAdvanceFixture) int {
 }
 
 func TestSharedBackgroundDemandStateLockStaysBusyAndRetriesNextTick(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubSpawn(t)
@@ -504,6 +519,9 @@ func TestSharedBackgroundDemandStateLockStaysBusyAndRetriesNextTick(t *testing.T
 }
 
 func TestSharedDemandSchedulerStopDetachesWhileFreshTreeRequestRemains(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
@@ -533,7 +551,7 @@ func TestSharedDemandSchedulerStopDetachesWhileFreshTreeRequestRemains(t *testin
 	ticks <- pf.now
 	select {
 	case <-entered:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("timer did not start owned production")
 	}
 	f := packload.PatchedTrees(selectConfiguredHostPacks().packs)[0]
@@ -553,7 +571,7 @@ func TestSharedDemandSchedulerStopDetachesWhileFreshTreeRequestRemains(t *testin
 	stop()
 	select {
 	case <-schedulerDone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("scheduler tried to own another requester's production")
 	}
 	select {
@@ -567,7 +585,7 @@ func TestSharedDemandSchedulerStopDetachesWhileFreshTreeRequestRemains(t *testin
 		if result[poolKeyA].Dir == "" || result[poolKeyA].FreshFailure != "" {
 			t.Fatalf("fresh tree failed: %+v\n%s", result, output.String())
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("fresh tree request did not finish")
 	}
 	if calls.Load() != 1 {
@@ -576,6 +594,9 @@ func TestSharedDemandSchedulerStopDetachesWhileFreshTreeRequestRemains(t *testin
 }
 
 func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlock(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
@@ -612,7 +633,7 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlock(t *testing.T) 
 	ticks <- pf.now
 	select {
 	case <-entered:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("timer did not start owned production")
 	}
 	f := packload.PatchedTrees(selectConfiguredHostPacks().packs)[0]
@@ -640,7 +661,7 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlock(t *testing.T) 
 		if err != nil && !errors.Is(err, context.Canceled) {
 			t.Fatalf("scheduler stop: %v", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("scheduler did not detach before demand state unlocked after the one-second cleanup deadline")
 	}
 	select {
@@ -655,7 +676,7 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlock(t *testing.T) 
 		if result[poolKeyA].Dir == "" || result[poolKeyA].FreshFailure != "" {
 			t.Fatalf("fresh tree failed after valid demand became readable: %+v\n%s", result, output.String())
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("fresh requester did not settle after the demand state unlocked")
 	}
 	if calls.Load() != 1 {
@@ -664,6 +685,9 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlock(t *testing.T) 
 }
 
 func TestSharedDemandWorkspaceOnlyFreshBuildSlotKeepsForegroundAuthority(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, cancelled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("cancelled=%v", cancelled), func(t *testing.T) {
 			fx := newPatchedAdvanceFixture(t, "")
@@ -698,7 +722,7 @@ func TestSharedDemandWorkspaceOnlyFreshBuildSlotKeepsForegroundAuthority(t *test
 			if cancelled {
 				select {
 				case <-entered:
-				case <-time.After(5 * time.Second):
+				case <-time.After(eventGuard):
 					t.Fatal("foreground child did not start")
 				}
 				if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
@@ -716,7 +740,7 @@ func TestSharedDemandWorkspaceOnlyFreshBuildSlotKeepsForegroundAuthority(t *test
 						t.Fatalf("workspace foreground route failed: %+v\n%s", result, output.String())
 					}
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(eventGuard):
 				t.Fatal("foreground-only preparation did not complete")
 			}
 			if !strings.Contains(output.String(), "yolo installs this program when a jail starts") {
@@ -727,6 +751,9 @@ func TestSharedDemandWorkspaceOnlyFreshBuildSlotKeepsForegroundAuthority(t *test
 }
 
 func TestSharedDemandUnknownLeaseKeepsChildButRefusesAdmission(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	seeded, _, _ := fx.launch(t, "podman")
@@ -784,7 +811,7 @@ func TestSharedDemandUnknownLeaseKeepsChildButRefusesAdmission(t *testing.T) {
 		if err == nil {
 			t.Fatal("unknown lease dispatch/publication was not refused")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("worker did not finish unknown-liveness act")
 	}
 	if got := fx.record(t).Good.Entry; got != seeded.delivery.Key {
@@ -796,6 +823,9 @@ func TestSharedDemandUnknownLeaseKeepsChildButRefusesAdmission(t *testing.T) {
 }
 
 func TestSharedDemandSleepingSchedulerLeaseKeepsProducerAfterLastLaunchDetaches(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
@@ -855,6 +885,9 @@ func TestSharedDemandSleepingSchedulerLeaseKeepsProducerAfterLastLaunchDetaches(
 }
 
 func TestSharedDemandCancelledRequesterDetachesDuringKeyedBuildLockWait(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	seeded, _, _ := fx.launch(t, "podman")
@@ -898,12 +931,12 @@ func TestSharedDemandCancelledRequesterDetachesDuringKeyedBuildLockWait(t *testi
 		if !result.failed || result.delivery.Key != "" {
 			t.Fatalf("cancelled lock waiter claimed freshness: %+v", result)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("keyed lock blocked requester detach")
 	}
 	select {
 	case <-workerDone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("zero-demand did not cancel owned keyed lock wait")
 	}
 	if got := fx.record(t).Good.Entry; got != seeded.delivery.Key {
@@ -915,6 +948,9 @@ func TestSharedDemandCancelledRequesterDetachesDuringKeyedBuildLockWait(t *testi
 }
 
 func TestSharedDemandHostFreshCheckKeepsUsableFloorWithoutRebuildingMissingStoreCopy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {

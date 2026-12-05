@@ -250,9 +250,11 @@ func TestHostEnvRefusesAMalformedPack(t *testing.T) {
 		if rc == 0 || out.Len() != 0 {
 			t.Errorf("yolo host env composed over a malformed pack: rc=%d\n%s", rc, out.String())
 		}
-		for _, want := range []string{"bad", malformedProblem, "yolo pack lint", "a jail launch refuses"} {
+		// The facts the refusal carries, not its sentence: the pack, its problem, and the verbs
+		// that clear it (lint to re-check, remove to drop it).
+		for _, want := range []string{"bad", malformedProblem, "yolo pack lint", "yolo pack remove"} {
 			if !strings.Contains(errw.String(), want) {
-				t.Errorf("the refusal must contain %q:\n%s", want, errw.String())
+				t.Errorf("the refusal must name %q:\n%s", want, errw.String())
 			}
 		}
 	}

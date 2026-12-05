@@ -160,7 +160,7 @@ func TestFreshPlainBuildSlotCompletedWinnerRequiresCurrentEpoch(t *testing.T) {
 			var demand preparationDemand
 			select {
 			case demand = <-registered:
-			case <-time.After(5 * time.Second):
+			case <-time.After(eventGuard):
 				t.Fatal("request did not register")
 			}
 			store := patchedAdvanceStore(true)
@@ -213,7 +213,7 @@ func TestFreshPlainBuildSlotCompletedWinnerRequiresCurrentEpoch(t *testing.T) {
 			var delivered entrypoint.ForkDelivery
 			select {
 			case delivered = <-done:
-			case <-time.After(10 * time.Second):
+			case <-time.After(eventGuard):
 				t.Fatal("delayed request did not settle")
 			}
 			if change == "intact" {

@@ -11,6 +11,9 @@ import (
 )
 
 func TestHostPatchFatalReadinessMissingBypassDoesNotWaiveFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "1")
 	fx := patchedFloorFixture(t)
@@ -63,6 +66,9 @@ func TestHostPatchFatalReadinessMissingBypassDoesNotWaiveFailure(t *testing.T) {
 // launch refuses, its error block offering no bypass that cannot run. Red with the readiness act
 // refusing every patch failure whatever ran, or with the block offering YOLO_ALLOW_PATCH_FAILURES.
 func TestHostPatchFailureWithNothingToRunIsAMissingProgram(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen", 11: "eleven"})

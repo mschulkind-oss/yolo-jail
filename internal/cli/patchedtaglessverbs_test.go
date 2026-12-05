@@ -15,6 +15,9 @@ import (
 // THE SERIES CHECK ON A TAGLESS UPSTREAM says it too: it gives the base's verdict with the note,
 // and with no check record behind it names this machine's good build or the series' base.
 func TestTheSeriesCheckOnATaglessUpstreamSaysWhy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	upstreamGit(t, f.repo, "tag", "-d", "v1.0.0")
 	f.commitMsg(t, "untagged one", "", map[int]string{14: "fourteen"})
@@ -33,6 +36,9 @@ func TestTheSeriesCheckOnATaglessUpstreamSaysWhy(t *testing.T) {
 // reads unchanged since, says it once"): a turn from `release` to `release:agent@` over the same
 // tagless branch is a new rule that finds nothing, and its note names the new rule.
 func TestTheTaglessNoteIsSaidAgainWhenFollowChanges(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "head")
 	upstreamGit(t, fx.repo, "tag", "-d", "v1.0.0")
 	fx.commitMsg(t, "untagged", "", map[int]string{14: "fourteen"})
@@ -53,6 +59,9 @@ func TestTheTaglessNoteIsSaidAgainWhenFollowChanges(t *testing.T) {
 // `yolo pack status` AND `update` WITH A GOOD BUILD on a tagless upstream name the good build as
 // where the fork stays (stayAt), not the series' base, which is not what runs.
 func TestStatusOnATaglessUpstreamNamesTheGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "head")
 	upstreamGit(t, fx.repo, "tag", "-d", "v1.0.0")
 	tip := fx.commitMsg(t, "untagged", "", map[int]string{14: "fourteen"})

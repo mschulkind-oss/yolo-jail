@@ -136,6 +136,9 @@ func (fx *treeFixture) deliverWithStream(t *testing.T, ws string) (run.TreeDeliv
 // the build's own log. Red when the build act's streams stop being the report's (buildForkUnderLock)
 // or the tree arm stops making a report (deliverTreesForLaunch).
 func TestASuccessfulBuildsTerminalCarriesOnlyItsProgressLines(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	talkingChild(t, 0, 0)
 	ws := t.TempDir()
@@ -202,6 +205,9 @@ func TestASuccessfulBuildsTerminalCarriesOnlyItsProgressLines(t *testing.T) {
 // its cause to the launch's refusal, which says it once, so its own warning is not printed. Red with
 // buildFailed's printRunFailure call deleted, or buildRun.fail's warnings.
 func TestAFailedBuildPrintsItsTailAndItsLog(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	talkingChild(t, 3, 30)
 	ws := t.TempDir()
@@ -246,6 +252,9 @@ func TestAFailedBuildPrintsItsTailAndItsLog(t *testing.T) {
 // record of the line's status, neither is claimed. Red with buildFork's read of the driver's record
 // deleted, or forkBuildLineFailed's three cases collapsed.
 func TestAFailedBuildLinesReasonSaysWhichFailedAndTheLinesStatus(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name   string
 		status string // the driver's record of the line's status; "" for none
@@ -295,6 +304,9 @@ func TestAFailedBuildLinesReasonSaysWhichFailedAndTheLinesStatus(t *testing.T) {
 // class, through the real build path: a failed build line, a driver that failed after one, and each
 // refusal of the build's result. Red with CutReason's parenthesis rule deleted.
 func TestEveryFailedBuildsHeadlineKeepsItsLog(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name  string
 		set   func(*treeFixture)
@@ -350,6 +362,9 @@ func TestEveryFailedBuildsHeadlineKeepsItsLog(t *testing.T) {
 // says it once (run's missingbuilds.go); the build's result line says the jail stopped. Red with the
 // relay's tail on the launch's streams (jailTail.tee) or the cause's hand in notStarted deleted.
 func TestABuildJailsRefusalIsHandedToTheLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	prev := forkBuildChild
 	forkBuildChild = func(_ context.Context, _ time.Duration, _ string, _ forkBuild, s captureStreams, _ bool) (int, bool) {
@@ -422,6 +437,9 @@ func (fx *patchedAdvanceFixture) launchReported(t *testing.T) (advanceResult, st
 // that fails sends the advance to the series' base under the same start line, carrying the base's
 // clause (PF-D23, PF-D79). Red with the advance's report-mode child runner or its start line deleted.
 func TestAJailLaunchsFirstAdvanceBuildsInTheChildAndItsBaseGetsTheStartLine(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	fx.failBuildsOf(t, "fourteen")
@@ -457,6 +475,9 @@ func TestAJailLaunchsFirstAdvanceBuildsInTheChildAndItsBaseGetsTheStartLine(t *t
 // A SERVING ADVANCE'S START LINE carries the wait and what a Ctrl-C starts the jail on, and its
 // build runs under the interrupt scope (PF-D25).
 func TestAServingAdvancesStartLineCarriesItsWait(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, v11, _, _, _, _ := firstAdvance(t)
 	v13 := fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 16: "sixteen"})
 	fx.later(2 * time.Hour)
@@ -485,6 +506,9 @@ func TestAServingAdvancesStartLineCarriesItsWait(t *testing.T) {
 // onto its launcher's namespace whatever the seal asks, so the start line and the build's own log
 // say so rather than claiming a bridge (FP-D13). Red with the disclosure's network clause fixed.
 func TestABuildsSealDisclosureNamesTheNetworkItsLaunchApplies(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, shared := range []bool{false, true} {
 		prev := sealSharesNetwork
 		var asked []string
@@ -514,6 +538,9 @@ func TestABuildsSealDisclosureNamesTheNetworkItsLaunchApplies(t *testing.T) {
 // to the series' base, whose build would otherwise rewrite the log the fit's failure names, so "its
 // whole output" would hold the base's output alone. Red with every begin truncating the log.
 func TestABuildLogKeepsEveryBuildOfItsKeyThisLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	fx.failBuildsOf(t, "fourteen")
@@ -555,6 +582,9 @@ func TestABuildLogKeepsEveryBuildOfItsKeyThisLaunch(t *testing.T) {
 // carriage return that redraws a line still keeps only what a terminal shows. Red with '\r' clearing
 // the line in progress at once.
 func TestACRLFLineFromABuildJailIsKept(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	prev := forkBuildChild
 	forkBuildChild = func(_ context.Context, _ time.Duration, staging string, b forkBuild, s captureStreams, color bool) (int, bool) {
@@ -587,6 +617,9 @@ func TestACRLFLineFromABuildJailIsKept(t *testing.T) {
 // what it waits for, and launch.log keeps the notice, marked with the key. Red with the pool's
 // Begin discarding the notice.
 func TestAPoolChecksLockWaitIsShownAndLogged(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	f := fx.fork(t)
 	held, release := make(chan struct{}), make(chan struct{})
@@ -604,7 +637,7 @@ func TestAPoolChecksLockWaitIsShownAndLogged(t *testing.T) {
 	pool.add("fork forkpack/tool", func(it *poolItem) {
 		go func() {
 			defer close(release)
-			deadline := time.Now().Add(10 * time.Second)
+			deadline := time.Now().Add(eventGuard)
 			for time.Now().Before(deadline) {
 				pool.mu.Lock()
 				line = pool.renderLocked()
@@ -632,6 +665,9 @@ func TestAPoolChecksLockWaitIsShownAndLogged(t *testing.T) {
 // the pool's only check slot ends the key with one line. Red with the pool branch of
 // advancePatchedFork repeating what actStopped said.
 func TestAKeyStoppedWaitingForACheckSlotSaysSoOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreesFixture(t, 1)
 	act := &run.ActInterrupt{}
 	stream := &launchStream{}
@@ -660,6 +696,9 @@ func TestAKeyStoppedWaitingForACheckSlotSaysSoOnce(t *testing.T) {
 // — and none of the launch's, which are in the logs. Red with failureLines keeping every stream's
 // last lines alike, which then shows the launch's lines and loses the error.
 func TestAFailedBuildsTailIsItsOwnOutput(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	prev := forkBuildChild
 	forkBuildChild = func(_ context.Context, _ time.Duration, staging string, b forkBuild, s captureStreams,

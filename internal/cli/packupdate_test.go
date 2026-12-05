@@ -151,7 +151,7 @@ func TestFreshLauncherPreparationCancellationKillsTheOwnedProcessGroup(t *testin
 	t.Setenv("PREP_STARTED", started)
 	done := make(chan error, 1)
 	go func() { done <- execProgramPreparation(ctx, "tool", launcher, entrypoint.ProgramFreshRefresh) }()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(eventGuard)
 	for {
 		if _, err := os.Stat(started); err == nil {
 			break
@@ -168,7 +168,7 @@ func TestFreshLauncherPreparationCancellationKillsTheOwnedProcessGroup(t *testin
 		if err == nil {
 			t.Fatal("cancelled fresh launcher succeeded")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("cancelled fresh launcher process group remained alive")
 	}
 }

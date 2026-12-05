@@ -58,7 +58,7 @@ func tickControl(t *testing.T, control chan time.Time, done chan error) {
 	case control <- time.Now():
 	case err := <-done:
 		t.Fatalf("the scheduler stopped before a control tick: %v", err)
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the scheduler never took a control tick")
 	}
 }
@@ -66,6 +66,9 @@ func tickControl(t *testing.T, control chan time.Time, done chan error) {
 // The every-second control check must not hash the whole executable on every tick: an
 // unchanged stat identity (device, inode, size, mtime) skips the digest.
 func TestPreparationControlTicksHashAnUnchangedBinaryOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	_, control, hashes, done, cancel := preparationIdentityFixture(t)
 	for i := 0; i < 6; i++ {
 		tickControl(t, control, done)
@@ -99,6 +102,9 @@ func TestPreparationSchedulerFinishInterruptsABuildInFlight(t *testing.T) {
 // A real replacement (a new inode renamed over the path, with the same size and mtime) is still
 // detected: the stat identity changed, so the digest — the authority — is consulted again.
 func TestPreparationControlTickDetectsAReplacedBinary(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	executable, control, hashes, done, _ := preparationIdentityFixture(t)
 	tickControl(t, control, done)
 	tickControl(t, control, done)

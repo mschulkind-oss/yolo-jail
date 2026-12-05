@@ -103,39 +103,35 @@ func TestConfigAddCreatesAMissingList(t *testing.T) {
 	}
 }
 
-func TestConfigAddOnTheRenamedPackagesKeyNamesTheReplacement(t *testing.T) {
-	_, ws := genericFixture(t, "", configdoc.TOML, "# keep project\n")
-	rc, _, errs := runConfigVerb(t, "add", "packages", "ripgrep")
-	if rc == 0 || !strings.Contains(errs, "install.nix") {
-		t.Fatalf("want a refusal naming install.nix, got rc=%d stderr=%q", rc, errs)
-	}
-	if got := readFile(t, ws.Path); got != "# keep project\n" {
-		t.Fatalf("a refusal wrote the file:\n%s", got)
-	}
-}
-
-func TestConfigSetUnderANonTableParentRefusesAndNamesTheNextStep(t *testing.T) {
-	_, ws := genericFixture(t, "", configdoc.TOML, "# keep project\nnetwork = \"bridge\"\n")
-	rc, _, errs := runConfigVerb(t, "set", "network.mode", "bridge")
-	if rc == 0 {
-		t.Fatalf("set under a scalar parent succeeded")
-	}
-	if !strings.Contains(errs, "network") || !strings.Contains(errs, "yolo check") {
-		t.Fatalf("refusal does not name the key and a next step: %q", errs)
-	}
-	if got := readFile(t, ws.Path); !strings.Contains(got, `network = "bridge"`) {
-		t.Fatalf("a refusal changed the file:\n%s", got)
-	}
-}
-
-func TestConfigSetAnUnknownKeyRefuses(t *testing.T) {
-	_, ws := genericFixture(t, "", configdoc.TOML, "# keep project\n")
-	rc, _, errs := runConfigVerb(t, "set", "bogus.key", "1")
-	if rc == 0 || !strings.Contains(errs, "bogus.key") {
-		t.Fatalf("want a refusal naming the key, got rc=%d stderr=%q", rc, errs)
-	}
-	if got := readFile(t, ws.Path); got != "# keep project\n" {
-		t.Fatalf("a refusal wrote the file:\n%s", got)
+// A refused `yolo config set|add` exits non-zero, names what it refused and leaves the file
+// byte-for-byte as it was. One table for what were three tests of the same shape.
+func TestConfigVerbRefusalsNameTheKeyAndWriteNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name, file string
+		argv, want []string
+	}{
+		{"the renamed packages key names its replacement", "# keep project\n",
+			[]string{"add", "packages", "ripgrep"}, []string{"install.nix"}},
+		{"a key under a non-table parent names the next step", "# keep project\nnetwork = \"bridge\"\n",
+			[]string{"set", "network.mode", "bridge"}, []string{"network", "yolo check"}},
+		{"an unknown key is named", "# keep project\n",
+			[]string{"set", "bogus.key", "1"}, []string{"bogus.key"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ws := genericFixture(t, "", configdoc.TOML, tc.file)
+			rc, _, errs := runConfigVerb(t, tc.argv...)
+			if rc == 0 {
+				t.Fatalf("%v succeeded; want a refusal", tc.argv)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(errs, w) {
+					t.Errorf("the refusal does not name %q: %q", w, errs)
+				}
+			}
+			if got := readFile(t, ws.Path); got != tc.file {
+				t.Fatalf("a refusal changed the file:\n%s", got)
+			}
+		})
 	}
 }
 

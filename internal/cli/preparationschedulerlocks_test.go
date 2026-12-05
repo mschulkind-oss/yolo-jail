@@ -91,7 +91,7 @@ func TestPlainForkTimerAdmissionWaitsOnCASLockOutsideSchedulerStateLock(t *testi
 	case <-waiting:
 	case err := <-plainDone:
 		t.Fatalf("timer admission finished (%v) without waiting on the held CAS lock", err)
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("timer admission never reached the held CAS lock")
 	}
 
@@ -104,7 +104,7 @@ func TestPlainForkTimerAdmissionWaitsOnCASLockOutsideSchedulerStateLock(t *testi
 		if err != nil {
 			t.Errorf("launch registration: %v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(eventGuard):
 		releaseEntry()
 		<-registered
 		<-plainDone
@@ -158,7 +158,7 @@ func TestOrdinaryTimerResolverContentionIsBusyNotFailed(t *testing.T) {
 	ticks <- time.Now()
 	select {
 	case <-settled:
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the ordinary timer act never settled")
 	}
 	snapshot, err := readPreparationSnapshot(key)
@@ -172,7 +172,7 @@ func TestOrdinaryTimerResolverContentionIsBusyNotFailed(t *testing.T) {
 	ticks <- time.Now().Add(time.Second)
 	select {
 	case <-settled:
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the next tick did not retry the busy ordinary act")
 	}
 	cancel()

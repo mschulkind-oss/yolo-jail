@@ -20,6 +20,9 @@ import (
 // Here a short hold is made to overlap the timer's FIRST admission, so the overlap is not left
 // to timing: the admission must wait it out and admit on that tick.
 func TestSharedBackgroundAdmissionWaitsOutTheSchedulersStateUpdate(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubSpawn(t)

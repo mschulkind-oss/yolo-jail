@@ -27,16 +27,25 @@ func TestUnknownFlagIsRefusedWithTheNameAndAPointer(t *testing.T) {
 	}
 }
 
-// ⚠ THE CASE THAT WOULD BREAK THE TOOL. Everything after a bare "--" is the WRAPPED program's argv,
-// so scanning it would refuse the launch yolo exists for — `yolo -- claude
-// --dangerously-skip-permissions` is the single most common invocation there is.
-func TestFlagsAfterTheSeparatorAreNeverYolos(t *testing.T) {
-	var errw bytes.Buffer
-	args := []string{"run", "--profile", "zai", "--", "claude", "--dangerously-skip-permissions",
-		"--some-future-flag=1"}
-	if refuseUnknownFlags("run", args, runKnownFlags(), &errw) {
-		t.Fatalf("refused the wrapped program's own flags — this breaks every launch: %s",
-			errw.String())
+// Arguments refuseUnknownFlags must ACCEPT, given straight to it. One table for what were three
+// tests of one call each:
+//   - ⚠ THE CASE THAT WOULD BREAK THE TOOL. Everything after a bare "--" is the WRAPPED program's
+//     argv, so scanning it would refuse the launch yolo exists for — `yolo -- claude
+//     --dangerously-skip-permissions` is the single most common invocation there is.
+//   - A value that follows a flag is a positional, not a flag, and a bare "-" is a positional by
+//     convention.
+//   - `--flag=value` is matched on the NAME, or every `=`-spelled flag would be refused (its typo
+//     is a row of TestATypoBeforeTheCommandIsStillRefused).
+func TestRefuseUnknownFlagsAccepts(t *testing.T) {
+	for _, args := range [][]string{
+		{"run", "--profile", "zai", "--", "claude", "--dangerously-skip-permissions", "--some-future-flag=1"},
+		{"run", "--setup", "host-self", "-"},
+		{"run", "--profile=zai"},
+	} {
+		var errw bytes.Buffer
+		if refuseUnknownFlags("run", args, runKnownFlags(), &errw) {
+			t.Errorf("refused %q, which carries no flag run does not define: %s", args, errw.String())
+		}
 	}
 }
 
@@ -73,6 +82,7 @@ func TestATypoBeforeTheCommandIsStillRefused(t *testing.T) {
 		"--dry-runn run -- claude",
 		"run --netwrok host -- claude",
 		"run --timng claude",
+		"run --profil=zai -- claude", // a typo in the =-spelling
 	} {
 		var errw bytes.Buffer
 		var opts run.Options
@@ -81,27 +91,6 @@ func TestATypoBeforeTheCommandIsStillRefused(t *testing.T) {
 		if !refuseUnknownFlags("run", args[:n], runKnownFlags(), &errw) {
 			t.Errorf("`yolo %s` carries a flag run does not define and was not refused", argv)
 		}
-	}
-}
-
-// A value that follows a flag is a positional, not a flag, and a bare "-" is a positional by
-// convention.
-func TestValuesAndBareDashAreNotFlags(t *testing.T) {
-	var errw bytes.Buffer
-	if refuseUnknownFlags("run", []string{"run", "--setup", "host-self", "-"}, runKnownFlags(), &errw) {
-		t.Fatalf("a flag VALUE must not read as a flag: %s", errw.String())
-	}
-}
-
-// `--flag=value` is matched on the NAME, or every `=`-spelled flag would be refused.
-func TestEqualsSpellingMatchesOnTheName(t *testing.T) {
-	var errw bytes.Buffer
-	if refuseUnknownFlags("run", []string{"run", "--profile=zai"}, runKnownFlags(), &errw) {
-		t.Fatalf("--flag=value must match on the name: %s", errw.String())
-	}
-	errw.Reset()
-	if !refuseUnknownFlags("run", []string{"run", "--profil=zai"}, runKnownFlags(), &errw) {
-		t.Error("a typo in the =-spelling must still be refused")
 	}
 }
 

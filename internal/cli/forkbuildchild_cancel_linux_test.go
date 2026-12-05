@@ -104,11 +104,11 @@ printf success > "$D/success"
 			select {
 			case text := <-output:
 				t.Fatalf("startup build cancellation helper failed: %v\n%s", err, text)
-			case <-time.After(time.Second):
+			case <-time.After(eventGuard):
 				t.Fatalf("startup build cancellation helper failed: %v", err)
 			}
 		}
-	case <-time.After(4 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatalf("the startup build pool did not return promptly after one terminal Ctrl-C (%s)", time.Since(started))
 	}
 	if elapsed := time.Since(started); elapsed > 2*time.Second {
@@ -119,7 +119,7 @@ printf success > "$D/success"
 		if strings.Contains(text, "--- FAIL:") || strings.Contains(text, "FAIL\t") {
 			t.Errorf("the helper test failed:\n%s", text)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(eventGuard):
 		t.Error("pty stdout/stderr did not drain after the helper exited")
 	}
 }
@@ -217,7 +217,7 @@ func TestForkBuildChildCancellationPTYHelper(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("launch build pool did not return promptly after one Ctrl-C")
 	}
 	if !act.Interrupted() {
@@ -357,7 +357,7 @@ wait "$child"
 		if got.code != 130 || got.timedOut {
 			t.Fatalf("interrupted compiler = status %d, timed out %v; want 130 and no timeout", got.code, got.timedOut)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("ignored compiler descendant outlived the bounded cancellation")
 	}
 	if time.Since(start) > 2*time.Second {
@@ -536,7 +536,7 @@ func TestCancelledForkBuildKeepsWorkspaceUntilItsDetachedKeeperStops(t *testing.
 		if err == nil {
 			t.Fatal("cancelled build unexpectedly succeeded")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("cancelled build did not return after the child process group stopped")
 	}
 

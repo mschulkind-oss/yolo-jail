@@ -13,6 +13,9 @@ import (
 )
 
 func TestAdmittedProgramServingUsesExactGoodWithoutWrites(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	if r, out, _ := fx.launch(t, "podman"); r.delivery.Key == "" {
 		t.Fatalf("initial build: %+v %s", r, out)
@@ -46,6 +49,9 @@ func TestAdmittedProgramServingUsesExactGoodWithoutWrites(t *testing.T) {
 }
 
 func TestAdmittedProgramServingRejectsChangedAndUnauthorizedInputs(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
 	f := fx.fork(t)
@@ -76,6 +82,9 @@ func TestAdmittedProgramServingRejectsChangedAndUnauthorizedInputs(t *testing.T)
 }
 
 func TestAdmittedProgramServingRejectsCorruptCaptureAndMissingGood(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
 	f := fx.fork(t)
@@ -128,6 +137,9 @@ func TestAdmittedProgramServingRejectsCorruptCaptureAndMissingGood(t *testing.T)
 }
 
 func TestAdmittedProgramServingRejectsStaleGoodAuthority(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, name := range []string{"owner", "inputs", "legacy-inputs", "entry", "recipe", "series", "receipts"} {
 		t.Run(name, func(t *testing.T) {
 			fx := newPatchedAdvanceFixture(t, "")

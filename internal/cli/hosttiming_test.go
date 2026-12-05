@@ -446,7 +446,7 @@ func TestTheHostNotchPerfLogOpensUnderTheSiblingLock(t *testing.T) {
 		if !tm.Recording() {
 			t.Fatal("a typed --timing recorded nothing")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the timing surface never opened once the lock was free")
 	}
 	if !strings.Contains(readFile(t, path), "jail=host:") {

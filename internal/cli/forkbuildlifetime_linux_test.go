@@ -95,7 +95,7 @@ func TestHandledForkBuildSignalRetainsUntilKeeperAndOriginalBackendAreGone(t *te
 				if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("exited %d", wantStatus)) {
 					t.Fatalf("handled %s reached build caller as %v; want ordinary exit status %d", tc.name, err, wantStatus)
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(eventGuard):
 				t.Fatalf("build caller did not return after handled %s", tc.name)
 			}
 			if ctx.Err() != nil {
@@ -207,7 +207,7 @@ func TestHandledForkBuildSignalWithoutKeeperStillRetainsUnknownRunLifetime(t *te
 		if err == nil || !strings.Contains(err.Error(), "exited 143") {
 			t.Fatalf("handled TERM reached build caller as %v; want ordinary exit status 143", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("build caller did not return after handled TERM")
 	}
 	if ctx.Err() != nil {

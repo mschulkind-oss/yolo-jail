@@ -78,7 +78,7 @@ func TestProgramCaptureAdmissionConcurrentWinnerRereadAndCancelledWaiter(t *test
 				t.Fatal("waiters received different entries")
 			}
 			key = r.entry.Key
-		case <-time.After(5 * time.Second):
+		case <-time.After(eventGuard):
 			t.Fatal("admission stalled")
 		}
 	}
@@ -175,7 +175,7 @@ func TestProgramCaptureAdmissionDifferentIdentitiesShareIdenticalCASBytes(t *tes
 			if err != nil {
 				t.Fatal(err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(eventGuard):
 			t.Fatal("identical content admission stalled")
 		}
 	}

@@ -60,7 +60,7 @@ func runMainOnPty(t *testing.T, argv ...string) (int, string) {
 	slave.Close()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the pty did not drain")
 	}
 	return rc, buf.String()

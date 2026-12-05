@@ -10,6 +10,9 @@ import (
 )
 
 func TestPreparationSpawnEnvironmentDiscoversSelectedProviderNames(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	path := filepath.Join(pf.packs, "treepool", "pack.json")
 	b, err := os.ReadFile(path)

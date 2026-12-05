@@ -37,7 +37,7 @@ func (fx *patchedAdvanceFixture) concurrentLaunch(t *testing.T, ws string, out *
 // waitFor polls cond for up to 30 s.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(eventGuard)
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
@@ -51,6 +51,9 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 // builds nothing — even when the winner's record write waits behind another holder of the record
 // lock (any concurrent check holds it across its fetch).
 func TestAWaiterTakesTheWinnersFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, r, _, _ := firstAdvance(t)
 	v13 := fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	fx.later(2 * time.Hour)
@@ -71,7 +74,7 @@ func TestAWaiterTakesTheWinnersFailure(t *testing.T) {
 	go func() { defer wg.Done(); fx.concurrentLaunch(t, "/ws", &aOut, nil) }()
 	select {
 	case <-aBuilding:
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatalf("A never built:\n%s", aOut.String())
 	}
 	go func() { defer wg.Done(); bRes = fx.concurrentLaunch(t, "/ws2", &bOut, nil) }()
@@ -119,6 +122,9 @@ func TestAWaiterTakesTheWinnersFailure(t *testing.T) {
 // in, holding its build lock; C's swap then wins with an entry that is still there, and its jail is
 // handed it.
 func TestAMoveNeverReapsABuildAnotherAdvanceHasNotSettled(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, _, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	fx.later(2 * time.Hour)
@@ -151,7 +157,7 @@ func TestAMoveNeverReapsABuildAnotherAdvanceHasNotSettled(t *testing.T) {
 				close(aInHand)
 				select {
 				case <-cAdmitted:
-				case <-time.After(20 * time.Second):
+				case <-time.After(eventGuard):
 					t.Error("C never admitted its build")
 				}
 			})
@@ -160,7 +166,7 @@ func TestAMoveNeverReapsABuildAnotherAdvanceHasNotSettled(t *testing.T) {
 	}()
 	select {
 	case <-aInJail:
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatalf("A never built:\n%s", aOut.String())
 	}
 	// A NEWER CHECK while A builds: v1.4.0 is published and `yolo pack update` reads it now.
@@ -172,13 +178,13 @@ func TestAMoveNeverReapsABuildAnotherAdvanceHasNotSettled(t *testing.T) {
 	go func() { defer wg.Done(); cRes = fx.concurrentLaunch(t, "/ws2", &cOut, nil) }()
 	select {
 	case <-cInJail:
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatalf("C never built:\n%s", cOut.String())
 	}
 	close(goA) // A admits v1.3.0's build and enters its move, holding the record lock
 	select {
 	case <-aInHand:
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatalf("A never reached its hand:\n%s", aOut.String())
 	}
 	close(goC) // C admits v1.4.0's build, then waits on the record lock for its swap
@@ -196,6 +202,9 @@ func TestAMoveNeverReapsABuildAnotherAdvanceHasNotSettled(t *testing.T) {
 // check than the one C moved the good build to meanwhile, so A's jail is handed C's build, A says it
 // lost, and A's own build is gone from the store.
 func TestABuildThatLosesTheSwapIsReapedAndHandsTheWinner(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, _, _, _ := firstAdvance(t)
 	v13 := fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	fx.later(2 * time.Hour)
@@ -216,7 +225,7 @@ func TestABuildThatLosesTheSwapIsReapedAndHandsTheWinner(t *testing.T) {
 	go func() { defer close(done); aRes = fx.concurrentLaunch(t, "/ws", &aOut, nil) }()
 	select {
 	case <-aInJail:
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatalf("A never built:\n%s", aOut.String())
 	}
 	fx.commit(t, "v1.4.0", map[int]string{14: "fourteen", 20: "twenty", 25: "twentyfive"})
@@ -253,6 +262,9 @@ func TestABuildThatLosesTheSwapIsReapedAndHandsTheWinner(t *testing.T) {
 // its move (another reaper, a wiped store) is not moved to, the jail is handed the good build as the
 // record names it, and the line says so with the next step.
 func TestTheGoodBuildNeverMovesToAnEntryThatLeftTheStore(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, v11, _, r, _, _ := firstAdvance(t)
 	store := &capture.Store{Dir: paths.CapturesDir()}
 	staged, err := store.Stage("gone")

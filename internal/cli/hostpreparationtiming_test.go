@@ -13,6 +13,9 @@ import (
 )
 
 func TestHostPreparationTimingThroughLaunchAndApply(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, verb := range []string{"launch", "apply"} {
 		for _, enabled := range []bool{true, false} {
 			name := verb + " disabled"
@@ -56,6 +59,9 @@ func TestHostPreparationTimingThroughLaunchAndApply(t *testing.T) {
 }
 
 func TestHostPreparationTimingObserveDoesNotClaimWork(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"agent_updates":{"agentpack":"next-launch"}`)
@@ -71,6 +77,9 @@ func TestHostPreparationTimingObserveDoesNotClaimWork(t *testing.T) {
 }
 
 func TestHostProgramAdmittedReadTimingAtPublicLaunchAndApply(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	if runtime.GOOS != "linux" {
 		t.Skip("the admitted program qualifier deliberately supports Linux captures only")
 	}
@@ -104,6 +113,9 @@ func TestHostProgramAdmittedReadTimingAtPublicLaunchAndApply(t *testing.T) {
 }
 
 func TestHostPreparationTimingReportsActualRegistrationFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"agent_updates":{"agentpack":"next-launch"}`)
@@ -124,6 +136,9 @@ func TestHostPreparationTimingReportsActualRegistrationFailure(t *testing.T) {
 }
 
 func TestHostPreparationTimingEmptySelectionDoesNotClaimWork(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.writeHostConfig(t, treeHostOwn)
 	writeFile(t, paths.UserConfigPath(), `{"packs":[],"host_management":"own"}`)

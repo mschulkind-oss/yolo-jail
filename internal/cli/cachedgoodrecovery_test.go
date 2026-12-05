@@ -26,6 +26,9 @@ import (
 // after a changed desired recipe has a retained build failure. This reaches runBuildSlot and
 // addForkKeys; a resolver-only test would miss the launch-delivery path that left the program out.
 func TestBuildSlotRunsExactCachedGoodWithoutRepeatingFailedAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, oldKey := admittedCachedGood(t)
 	manifestPath := filepath.Join(fx.forkDir, "pack.json")
 	manifest, err := os.ReadFile(manifestPath)
@@ -84,6 +87,9 @@ func TestBuildSlotRunsExactCachedGoodWithoutRepeatingFailedAdvance(t *testing.T)
 }
 
 func TestBuildSlotRefusesCachedGoodWhenNoGoodIsRecorded(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _ := admittedCachedGood(t)
 	if err := patchedAdvanceStore(true).WithCheckRecord("forkpack/tool", nil, func(r *packsrc.CheckRecord,
 		_ error, _ func() error) (bool, error) {
@@ -99,6 +105,9 @@ func TestBuildSlotRefusesCachedGoodWhenNoGoodIsRecorded(t *testing.T) {
 }
 
 func TestBuildSlotRefusesCachedGoodWhenGoodEntryWasPruned(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, key := admittedCachedGood(t)
 	if err := (&capture.Store{Dir: paths.CapturesDir()}).ReapEntry(key); err != nil {
 		t.Fatal(err)
@@ -110,6 +119,9 @@ func TestBuildSlotRefusesCachedGoodWhenGoodEntryWasPruned(t *testing.T) {
 }
 
 func TestBuildSlotRefusesCachedGoodWhenEntryContentsAreCorrupt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, key := admittedCachedGood(t)
 	entry, err := (&capture.Store{Dir: paths.CapturesDir()}).Resolve(key)
 	if err != nil {
@@ -135,6 +147,9 @@ func TestBuildSlotRefusesCachedGoodWhenEntryContentsAreCorrupt(t *testing.T) {
 }
 
 func TestBuildSlotKeepsExactGoodCompatibleWithAdditionalCurrentOutputs(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _ := admittedCachedGood(t)
 	manifestPath := filepath.Join(fx.forkDir, "pack.json")
 	manifest := strings.Replace(mustRead(t, manifestPath), `"produces":[".local/bin/tool"]`,
@@ -150,6 +165,9 @@ func TestBuildSlotKeepsExactGoodCompatibleWithAdditionalCurrentOutputs(t *testin
 }
 
 func TestBuildSlotDoesNotUseCachedGoodWithoutExplicitOwner(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, oldKey := admittedCachedGood(t)
 	manifestPath := filepath.Join(fx.forkDir, "pack.json")
 	manifest := strings.Replace(mustRead(t, manifestPath), `"build":"sh build.sh"`, `"build":"sh build2.sh"`, 1)
@@ -188,6 +206,9 @@ func askForCachedGood(t *testing.T, fx *patchedAdvanceFixture, owner string) (en
 }
 
 func TestBuildSlotRefusesMatchingReceiptThatIsNotARecordAct(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, key := admittedCachedGood(t)
 	manifestPath := filepath.Join(fx.forkDir, "pack.json")
 	manifest := strings.Replace(mustRead(t, manifestPath), `"build":"sh build.sh"`, `"build":"sh build2.sh"`, 1)
@@ -224,6 +245,9 @@ func TestBuildSlotRefusesMatchingReceiptThatIsNotARecordAct(t *testing.T) {
 }
 
 func TestBuildSlotAcceptsPersistedGoodWithOptionalLegacyAttributionOmitted(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, key := admittedCachedGood(t)
 	if err := patchedAdvanceStore(true).WithCheckRecord("forkpack/tool", nil, func(r *packsrc.CheckRecord,
 		_ error, _ func() error) (bool, error) {
@@ -239,6 +263,9 @@ func TestBuildSlotAcceptsPersistedGoodWithOptionalLegacyAttributionOmitted(t *te
 }
 
 func TestCachedGoodDisclosureKeepsCurrentTypedPatchFailureOnSuccessAndRefusal(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, key := admittedCachedGood(t)
 	fork := fx.fork(t)
 	series, err := fork.ReadSeries()
@@ -287,6 +314,9 @@ func TestCachedGoodDisclosureKeepsCurrentTypedPatchFailureOnSuccessAndRefusal(t 
 	}
 }
 func TestBuildSlotHandRefusalRetainsCurrentPackagingFailureDisclosure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _ := admittedCachedGood(t)
 	manifestPath := filepath.Join(fx.forkDir, "pack.json")
 	manifest := strings.Replace(mustRead(t, manifestPath), `"build":"sh build.sh"`, `"build":"sh build2.sh"`, 1)
@@ -309,6 +339,9 @@ func TestBuildSlotHandRefusalRetainsCurrentPackagingFailureDisclosure(t *testing
 	}
 }
 func TestBuildSlotDoesNotWaitForHeldGoodRecordLock(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _ := admittedCachedGood(t)
 	store := patchedAdvanceStore(true)
 	locked, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
@@ -332,6 +365,9 @@ func TestBuildSlotDoesNotWaitForHeldGoodRecordLock(t *testing.T) {
 }
 
 func TestBuildSlotRefusesIntactUnsupportedInterpreterBuilds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for name, body := range map[string]string{
 		"unknown-absolute":            "#!/usr/bin/not-a-real-runtime\nexit 0\n",
 		"env-node-unprovisioned":      "#!/usr/bin/env node\nprocess.exit(0)\n",
@@ -359,6 +395,9 @@ func TestBuildSlotRefusesIntactUnsupportedInterpreterBuilds(t *testing.T) {
 }
 
 func TestBuildSlotRefusesIntactELFForWrongTargetMachine(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	binary, err := os.ReadFile("/bin/true")
 	if err != nil {
@@ -384,6 +423,9 @@ func TestBuildSlotRefusesIntactELFForWrongTargetMachine(t *testing.T) {
 }
 
 func TestBuildSlotCachedGoodRunsThroughGeneratedLauncherAndCaptureMaterializer(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	// Isolate the machine-wide capture store; this test corrupts its installed fixture and must
 	// never touch a developer's real capture store.
 	t.Setenv("HOME", t.TempDir())

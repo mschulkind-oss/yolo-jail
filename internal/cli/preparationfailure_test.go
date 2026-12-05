@@ -9,6 +9,9 @@ import (
 )
 
 func TestPreparationActualFailureReasonAndBackoffSurviveIdleTicks(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)

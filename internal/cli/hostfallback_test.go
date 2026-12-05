@@ -51,6 +51,9 @@ func (fx *treeFixture) hostPackages(t *testing.T) []any {
 }
 
 func TestTheHostApplyWritesTheFallbackWhereItRendersNoTree(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, macOS := range []bool{true, false} {
 		name := "a Linux host with no good build"
 		if macOS {
@@ -91,6 +94,9 @@ func TestTheHostApplyWritesTheFallbackWhereItRendersNoTree(t *testing.T) {
 
 // ONCE A GOOD BUILD SERVES at a Linux host, the apply links it and writes the tree's own entry.
 func TestTheHostApplyWritesTheTreesEntryOnceItsBuildServes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := fallbackHostFixture(t)
 	var errw bytes.Buffer
 	hostApply([]string{"--assert"}, io.Discard, &errw, false, strings.NewReader(""))
@@ -104,6 +110,9 @@ func TestTheHostApplyWritesTheTreesEntryOnceItsBuildServes(t *testing.T) {
 
 // A MACOS HOST LAUNCH of the owning agent says it installs the fallback itself, once, and starts.
 func TestAMacOSHostLaunchSaysTheAgentInstallsTheFallback(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fallbackHostFixture(t)
 	prev := hostTreesBuild
 	hostTreesBuild = func() bool { return false }
@@ -125,6 +134,9 @@ func TestAMacOSHostLaunchSaysTheAgentInstallsTheFallback(t *testing.T) {
 // preview is the write's bytes: with no good build at a Linux host, the agent's list shows the raw
 // entry in the tree's place. Red if configRenderHost stops calling hostTreeFallbacks.
 func TestTheHostRenderPreviewShowsTheFallbackWithNoGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fallbackHostFixture(t)
 	var out, errw bytes.Buffer
 	if rc := configRenderHost("tool", "settings", false, &out, &errw, false); rc != 0 {
@@ -139,6 +151,9 @@ func TestTheHostRenderPreviewShowsTheFallbackWithNoGoodBuild(t *testing.T) {
 // the fallback itself, and why there is no tree, and starts. Red if noteHostTreeLines stops saying
 // the fallback at a host that builds trees.
 func TestALinuxHostLaunchWithNoGoodBuildSaysTheAgentInstallsTheFallback(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := fallbackHostFixture(t)
 	fx.stray = true // the build leaves a path outside its tree, so the admit refuses it: nothing serves
 	got := captureHostExec(t)

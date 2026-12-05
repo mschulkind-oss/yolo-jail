@@ -52,6 +52,9 @@ func replayRereadFixture(t *testing.T, newer map[int]string) (a *advance, list [
 }
 
 func TestWalkRereadsAuthorityAnotherProcessChanged(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	a, list, change := replayRereadFixture(t, conflictingRelease)
 	calls := 0
 	replayRecordHook = func() {
@@ -71,6 +74,9 @@ func TestWalkRereadsAuthorityAnotherProcessChanged(t *testing.T) {
 }
 
 func TestWalkStopsWhenAuthorityKeepsChanging(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	a, list, change := replayRereadFixture(t, conflictingRelease)
 	calls := 0
 	replayRecordHook = func() { calls++; change() }
@@ -98,6 +104,9 @@ func sourceRereadFixture(t *testing.T) (a *advance, b forkBuild, change func()) 
 }
 
 func TestSourceReplayRereadsAuthorityAnotherProcessChanged(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	a, b, change := sourceRereadFixture(t)
 	calls := 0
 	replayRecordHook = func() {
@@ -117,6 +126,9 @@ func TestSourceReplayRereadsAuthorityAnotherProcessChanged(t *testing.T) {
 }
 
 func TestSourceReplayStopsWhenAuthorityKeepsChanging(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	a, b, change := sourceRereadFixture(t)
 	calls := 0
 	replayRecordHook = func() { calls++; change() }

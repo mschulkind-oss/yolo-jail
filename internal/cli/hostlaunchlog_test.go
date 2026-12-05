@@ -469,7 +469,7 @@ func TestTheHostLaunchLogTrimsUnderTheSiblingLock(t *testing.T) {
 	select {
 	case l := <-done:
 		l.Done(0)
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the log never opened once the lock was free")
 	}
 	if !strings.Contains(readFile(t, path), "program=mytool") {

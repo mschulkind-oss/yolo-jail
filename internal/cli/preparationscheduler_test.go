@@ -31,6 +31,9 @@ func stubPreparationWorkerStart(t *testing.T) {
 // This is the production registration call from runBuildSlot followed by the production timer loop.
 // It fails if registration is removed or if the loop stops dispatching a timer tick.
 func TestPreparationTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
@@ -66,7 +69,7 @@ func TestPreparationTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
 	}
 	select {
 	case ticks <- pf.now:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		cancel()
 		t.Fatal("scheduler did not receive its production timer tick")
 	}
@@ -136,6 +139,9 @@ func TestPreparationTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
 }
 
 func TestPreparationNoDueRegistrationCanBecomeDueOnLaterTick(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	if got, out := pf.launch(t, "podman", &run.ActInterrupt{}); got[poolKeyA].Dir == "" || out == "" {
 		t.Fatalf("initial tree build failed: %+v\n%s", got, out)
@@ -205,6 +211,9 @@ func TestPreparationNoDueRegistrationCanBecomeDueOnLaterTick(t *testing.T) {
 }
 
 func TestPreparationConcurrentRegistrationCoalesces(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
@@ -236,6 +245,9 @@ func TestPreparationConcurrentRegistrationCoalesces(t *testing.T) {
 }
 
 func TestPreparationMalformedUserConfigBlocksDispatch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	path := filepath.Join(pf.home, ".config", "yolo-jail", "config.jsonc")
 	if err := os.WriteFile(path, []byte(`{"packs":[`), 0o600); err != nil {
@@ -247,6 +259,9 @@ func TestPreparationMalformedUserConfigBlocksDispatch(t *testing.T) {
 }
 
 func TestPreparationBinaryMismatchIsVisible(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPoolFixture(t)
 	executable := filepath.Join(t.TempDir(), "yolo")
 	if err := os.WriteFile(executable, []byte("current binary"), 0o700); err != nil {
@@ -264,6 +279,9 @@ func TestPreparationBinaryMismatchIsVisible(t *testing.T) {
 }
 
 func TestPackPrepareEmptySelectionDoesNotStartWorker(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	if err := os.WriteFile(filepath.Join(pf.home, ".config", "yolo-jail", "config.jsonc"), []byte(`{"packs":[]}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -285,6 +303,9 @@ func TestPackPrepareEmptySelectionDoesNotStartWorker(t *testing.T) {
 }
 
 func TestPreparationStateCorruptionIsNotSuccess(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPoolFixture(t)
 	if err := os.MkdirAll(filepath.Dir(preparationStatePath()), 0700); err != nil {
 		t.Fatal(err)
@@ -298,6 +319,9 @@ func TestPreparationStateCorruptionIsNotSuccess(t *testing.T) {
 }
 
 func TestPreparationAdmissionGuardRejectsChangedGeneration(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPoolFixture(t)
 	stubPreparationWorkerStart(t)
 	if err := withPreparationState(func(state *preparationState) error {
@@ -317,6 +341,9 @@ func TestPreparationAdmissionGuardRejectsChangedGeneration(t *testing.T) {
 }
 
 func TestPreparationAdmissionGuardRechecksCurrentPackSelection(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	previousTiming := treeUpdateTiming
 	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
@@ -376,6 +403,9 @@ func TestPreparationEnvironmentUsesDeclaredProviderExclusionsAndBoundedAllowlist
 }
 
 func TestPreparationRevocationCancelsPausedChild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	if first, out := pf.launch(t, "podman", &run.ActInterrupt{}); first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
 		t.Fatalf("initial tree build failed: %+v\\n%s", first, out)
@@ -401,7 +431,7 @@ func TestPreparationRevocationCancelsPausedChild(t *testing.T) {
 	ticks <- pf.now
 	select {
 	case <-started:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		stop()
 		<-done
 		t.Fatal("scheduler did not start the paused build child")
@@ -410,7 +440,7 @@ func TestPreparationRevocationCancelsPausedChild(t *testing.T) {
 	ticks <- pf.now
 	select {
 	case <-cancelled:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		stop()
 		<-done
 		t.Fatal("selection removal did not cancel the owned child")
@@ -453,6 +483,9 @@ func TestPreparationRevocationCancelsPausedChild(t *testing.T) {
 // loaded landing gate with B still checking). The readiness budget bounds only a scheduler that
 // never settles a task.
 func TestPreparationBusyKeyRetriesWithoutSuccessStamp(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
@@ -541,6 +574,9 @@ func TestPreparationBusyKeyRetriesWithoutSuccessStamp(t *testing.T) {
 }
 
 func TestPreparationStatusDoesNotMutateOrConsumeOutcomes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPoolFixture(t)
 	stubPreparationWorkerStart(t)
 	platform := capture.Platform()

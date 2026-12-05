@@ -202,6 +202,9 @@ func ino(t *testing.T, p string) uint64 {
 // pack whose command ends in the tree's final copy, admits it under a tree's recipe with a receipt
 // naming the extension key, and copies it for the jail — never the store's inode.
 func TestAPatchedExtensionsLaunchBuildsItsTreeAndCopiesIt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	d, out := fx.deliver(t, true)
 	if d.Dir == "" {
@@ -254,6 +257,9 @@ func TestAPatchedExtensionsLaunchBuildsItsTreeAndCopiesIt(t *testing.T) {
 // tree lacks and a reference to the build's home each fail the build, naming what, and nothing is
 // delivered.
 func TestATreesAdmitRefusesStraysMissingProducesAndHomeReferences(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name   string
 		edit   func(*treeFixture)
@@ -281,6 +287,9 @@ func TestATreesAdmitRefusesStraysMissingProducesAndHomeReferences(t *testing.T) 
 // A COPY WHOSE ENTRY IS REAPED WHILE IT RUNS (§8.1): the marker gone when the copy ends, the copy is
 // removed and the record re-read once — the advance again, which rebuilds the build that went.
 func TestATreeCopyWhoseEntryIsReapedIsMadeAgainOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	reaped := 0
 	prev := treeCopied
@@ -305,6 +314,9 @@ func TestATreeCopyWhoseEntryIsReapedIsMadeAgainOnce(t *testing.T) {
 // BELOW APPLE CONTAINER'S READ-ONLY FLOOR nothing is checked or built, a good build already on this
 // machine is still copied, and with none the reason names the floor.
 func TestBelowTheFloorAGoodBuildIsCopiedAndNothingIsBuilt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	if d, out := fx.deliver(t, false); d.Dir != "" || !strings.Contains(d.Reason, "this runtime builds none") ||
 		len(fx.builds) != 0 {
@@ -326,6 +338,9 @@ func TestBelowTheFloorAGoodBuildIsCopiedAndNothingIsBuilt(t *testing.T) {
 // A MOVE REAPS EVERY OTHER BUILD OF A TREE AT ONCE (PPX-D7), even one a delivery record names: jails
 // hold copies, never the store's entry, as a fork's jail would.
 func TestATreesMoveReapsTheOldBuildEvenWhenARecordNamesIt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	first, _ := fx.deliver(t, true)
 	tree := filepath.Join(paths.PackTreeRoot("yolo-other"), "20260101T000000Z-1")
@@ -415,6 +430,9 @@ func TestATreesFinalCopyRunsAfterACommentedBuildLine(t *testing.T) {
 
 // THE FRONT DOOR WIRES THE TREE ARM. Red if `yolo run` stops setting Options.BuildTrees.
 func TestALaunchWiresTheTreeArm(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newTreeFixture(t, `"f.txt"`)
 	var seen run.Options
 	prev := launchRunPipeline
@@ -442,6 +460,9 @@ func patchedRecordOf(t *testing.T, owner string) *packsrc.CheckRecord {
 // and replays the series, building nothing; `yolo pack status` reports it offline; `yolo capture
 // <pack>/<name>` builds it now through the swap, and refuses a key nothing declares.
 func TestTheExplicitActsTakeAnExtensionKey(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	rc, out, errw := packVerb(t, "update")
 	if !strings.Contains(out+errw, "extension "+treeKeyCLI) || len(fx.builds) != 0 {
@@ -472,6 +493,9 @@ func TestTheExplicitActsTakeAnExtensionKey(t *testing.T) {
 // extension gets a header naming patched extensions, never one saying forks.lock.json holds them —
 // a patched extension writes no pin (PPX-D19).
 func TestPackStatusHeadsAPatchedExtensionsSectionWithoutTheForkLock(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newTreeFixture(t, `"f.txt"`)
 	_, out, errw := packVerb(t, "status")
 	var header string

@@ -34,6 +34,9 @@ func packUpdateRereadFixture(t *testing.T) (change func()) {
 }
 
 func TestPackUpdateRereadsAuthorityAnotherLaunchChanged(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	change := packUpdateRereadFixture(t)
 	calls := 0
 	replayRecordHook = func() {
@@ -56,6 +59,9 @@ func TestPackUpdateRereadsAuthorityAnotherLaunchChanged(t *testing.T) {
 }
 
 func TestPackUpdateStopsWhenAuthorityKeepsChanging(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	change := packUpdateRereadFixture(t)
 	calls := 0
 	replayRecordHook = func() { calls++; change() }

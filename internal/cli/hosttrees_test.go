@@ -98,6 +98,9 @@ func (fx *treeFixture) writeTreePackConfig(t *testing.T, mode string) {
 // versioned copy in the host-private directory; an observe pass after it changes nothing; a move
 // swaps the link and conservatively retains every version because host-session liveness is unknown.
 func TestTheHostRenderLinksTheGoodBuildAndKeepsThePreviousVersion(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	advanceHostTrees(io.Discard, false, "", nil)
 	if out := fx.renderTrees(t, false); !strings.Contains(out, "would render") {
@@ -152,6 +155,9 @@ func TestTheHostRenderLinksTheGoodBuildAndKeepsThePreviousVersion(t *testing.T) 
 
 // A PATH THE USER OWNS at `~/<into>` is never taken.
 func TestTheHostRenderNeverTakesAUsersPath(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	advanceHostTrees(io.Discard, false, "", nil)
 	if err := os.MkdirAll(fx.link(), 0o755); err != nil {
@@ -167,6 +173,9 @@ func TestTheHostRenderNeverTakesAUsersPath(t *testing.T) {
 
 // A HOST THAT BUILDS NO TREE advances none, and the render says so naming a jail that has it (§11).
 func TestAHostThatBuildsNoTreeRendersNoneAndNamesAJail(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	prev := hostTreesBuild
 	hostTreesBuild = func() bool { return false }
@@ -183,6 +192,9 @@ func TestAHostThatBuildsNoTreeRendersNoneAndNamesAJail(t *testing.T) {
 // THE VERB'S POSTURE: `yolo host apply` checks and builds nothing in its dry run, and advances
 // before the render with --assert. Red if hostApply stops calling advanceHostTrees.
 func TestHostApplyAdvancesInItsActingPostureOnly(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.writeTreePackConfig(t, "own")
 	var errw bytes.Buffer
@@ -203,6 +215,9 @@ func TestHostApplyAdvancesInItsActingPostureOnly(t *testing.T) {
 // `yolo host -- <bin>` ADVANCES ONLY FOR THE OWNING AGENT'S PROGRAMS: a launch of any other bin
 // waits on no extension's fetch or build.
 func TestAHostLaunchAdvancesOnlyItsOwnersTrees(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	advanceHostTrees(io.Discard, false, "claude", nil)
@@ -218,6 +233,9 @@ func TestAHostLaunchAdvancesOnlyItsOwnersTrees(t *testing.T) {
 // PPX-D18 AT THE HOST: the owning agent does not start while `~/<into>` names no build, says why,
 // and starts once the render put the link there; every other program starts regardless.
 func TestTheOwningAgentStopsAtTheHostWithoutItsTree(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn)
@@ -252,6 +270,9 @@ func (fx *treeFixture) writeHostConfig(t *testing.T, extra string) {
 // THE STOP'S CALL SITE: `yolo host -- tool` refuses before exec while the tree its pack loads is not
 // rendered. Red if hostExec stops calling hostTreeGate.
 func TestAHostLaunchOfTheOwnerStopsWithoutItsTree(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	// `own` derives host_apply_on_launch on, which would build and render the tree first.
@@ -271,6 +292,9 @@ func TestAHostLaunchOfTheOwnerStopsWithoutItsTree(t *testing.T) {
 // loads before the gate, the gate's apply renders it, and tool starts; `yolo host -- other` builds
 // nothing. Red if hostExec stops calling advanceHostTrees.
 func TestAHostLaunchAdvancesItsOwnersTreeBeforeTheGate(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true`)
@@ -315,6 +339,9 @@ func blockGateSurvey(t *testing.T) {
 // tree must still be linked before the stop looks for it, so tool starts on it. The line naming the
 // overrun says the budget starts after the build. Red if the gate stops linking the launch's trees.
 func TestAHostLaunchLinksTheTreeItBuiltWhenTheRenderCheckOverruns(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true`)
@@ -366,6 +393,9 @@ func TestAHostLaunchLinksTheTreeItBuiltWhenTheRenderCheckOverruns(t *testing.T) 
 // launches against the last apply — and the tree the launch built is still linked. Red if the
 // decisions branch stops linking the launch's trees.
 func TestAHostLaunchLinksTheTreeItBuiltWhenTheRenderNeedsADecision(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true`)
@@ -396,6 +426,9 @@ func TestAHostLaunchLinksTheTreeItBuiltWhenTheRenderNeedsADecision(t *testing.T)
 // `required_capabilities` nothing satisfies stops without fetching or building the tree its pack
 // loads. Red if the advance moves back above refuseHostUnmetCapabilities in hostLaunch.
 func TestAHostLaunchTheCapabilityGateRefusesBuildsNoTree(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true,"required_capabilities":["web_search"]`)
@@ -417,6 +450,9 @@ func TestAHostLaunchTheCapabilityGateRefusesBuildsNoTree(t *testing.T) {
 
 // THE OTHER SPELLING, `yolo apply --setup host-self`, advances in its acting posture too: one operation.
 func TestApplyAtHostAdvancesInItsActingPostureOnly(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.writeTreePackConfig(t, "own")
 	var errw bytes.Buffer
@@ -433,6 +469,9 @@ func TestApplyAtHostAdvancesInItsActingPostureOnly(t *testing.T) {
 // A RETIRED HOST LINK does not prove its generation is unused: host sessions are untracked, so
 // dropping the extension removes only the link and retains the versioned bytes for explicit cleanup.
 func TestRetireHostTreeLinkRetainsItsGeneration(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	advanceHostTrees(io.Discard, false, "", nil)
 	fx.renderTrees(t, true)
@@ -459,6 +498,9 @@ func TestRetireHostTreeLinkRetainsItsGeneration(t *testing.T) {
 // THE APPLY CALL SITE: dropping an extension retires its owned link but retains historical host
 // generations because the apply cannot prove no running session still uses them.
 func TestAnApplyThatDropsTheExtensionRetainsItsHostCopies(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.writeTreePackConfig(t, "own")
 	var errw bytes.Buffer
@@ -485,6 +527,9 @@ func TestAnApplyThatDropsTheExtensionRetainsItsHostCopies(t *testing.T) {
 // UNDER host_management: none the host renders nothing, so no link is ever there, and the owner is
 // never stopped for one — written, or with the key unset, which is `none` since OQ-CO14.
 func TestTheHostStopIsOffUnderHostManagementNone(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for name, extra := range map[string]string{"none": `,"host_management":"none"`, "unset": ""} {
 		t.Run(name, func(t *testing.T) {
 			fx := newTreeFixture(t, `"f.txt"`)
@@ -500,6 +545,9 @@ func TestTheHostStopIsOffUnderHostManagementNone(t *testing.T) {
 // AT THE HOST THE ADVANCE'S LINES NAME THE HOST (PPX-D28), never "this jail": the wait line of a build
 // a good build serves beside, and the line of a Ctrl-C that ends it, whose next step is the host's.
 func TestAHostAdvancesLinesNameTheHost(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	// An owned host: under "none", the unset default, the apply named as the next step writes
 	// nothing, so the line names the setting too (hostApplyStep).
@@ -515,7 +563,7 @@ func TestAHostAdvancesLinesNameTheHost(t *testing.T) {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
 		select {
 		case <-ctx.Done():
-		case <-time.After(10 * time.Second):
+		case <-time.After(eventGuard):
 			t.Error("the Ctrl-C did not reach the advance")
 		}
 		return 130, false
@@ -540,6 +588,9 @@ func TestAHostAdvancesLinesNameTheHost(t *testing.T) {
 // the line names the linked build and that `yolo host apply --assert` renders the good one. Red if
 // hostExec stops calling noteHostTreeLines.
 func TestAHostLaunchNamesTheBuildItsLinkNames(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true`)
@@ -584,6 +635,9 @@ func TestAHostLaunchNamesTheBuildItsLinkNames(t *testing.T) {
 // Under host_management none or unset every `yolo host -- tool` launch refuses before preparation.
 // A no-op host apply gate does not license executing the command without host ownership.
 func TestAHostLaunchUnderHostManagementNoneOrUnsetRefusesBeforePreparation(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for name, extra := range map[string]string{"none": `,"host_management":"none"`, "unset": ""} {
 		t.Run(name, func(t *testing.T) {
 			fx := newTreeFixture(t, `"f.txt"`)
@@ -604,6 +658,9 @@ func TestAHostLaunchUnderHostManagementNoneOrUnsetRefusesBeforePreparation(t *te
 // A HOST COPY WHOSE ENTRY IS REAPED WHILE IT RUNS (PPX-D25) is never renamed in or linked: the
 // copy is checked against the entry's completion marker once it ends.
 func TestAHostCopyWhoseEntryIsReapedIsNeverLinked(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	advanceHostTrees(io.Discard, false, "", nil)
 	prev := treeCopied
@@ -634,6 +691,9 @@ func TestAHostCopyWhoseEntryIsReapedIsNeverLinked(t *testing.T) {
 // host_apply_on_launch off, which `own` derives on: the launch's own stop is under test, not an
 // automatic apply's.
 func TestATreeListedOnlyForJailsNeverStopsAHostLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgentWith(t, `{"kind":"autonomy","autonomous":{"lists":[{"surface":"tool/settings",`+
 		`"path":"/packages","add":["~/.tool/ext/tool-ext"]}]}}`)
@@ -652,6 +712,9 @@ func TestATreeListedOnlyForJailsNeverStopsAHostLaunch(t *testing.T) {
 // ON A HOST THAT BUILDS NO TREE `yolo host -- tool` starts the owner without the tree, and says so
 // once, naming a jail that has it (§9, §11). Red if hostExec stops calling noteHostTreeLines.
 func TestAHostThatBuildsNoTreeLaunchSaysTheOwnerStartsWithoutItsTree(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	// host_apply_on_launch off, as this config had it before `own` derived it on: the lines under
@@ -680,6 +743,9 @@ func TestAHostThatBuildsNoTreeLaunchSaysTheOwnerStartsWithoutItsTree(t *testing.
 }
 
 func TestHostOwnerTreeRegistrationLeavesJailAndForkSubscriptionsActive(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	manifestPath := filepath.Join(fx.treeDir, "pack.json")
@@ -742,6 +808,9 @@ func TestHostOwnerTreeRegistrationLeavesJailAndForkSubscriptionsActive(t *testin
 // A REVERT REMOVES THE LINK and explicitly deletes its retained copies after warning that running
 // host sessions may still read them. `--assert` is the destructive cleanup authority.
 func TestARevertCleansRetiredGenerationsAfterDrop(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.writeTreePackConfig(t, "own")
 	var errw bytes.Buffer
@@ -778,6 +847,9 @@ func TestARevertCleansRetiredGenerationsAfterDrop(t *testing.T) {
 }
 
 func TestARevertRemovesAPatchedExtensionsLinkAndItsCopies(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.writeTreePackConfig(t, "own")
 	var out, errw bytes.Buffer
@@ -828,6 +900,9 @@ func TestARevertRemovesAPatchedExtensionsLinkAndItsCopies(t *testing.T) {
 // cannot prove is yolo's is removed, and the line names the record and what to do. Applied under
 // `own` and reverted with the key unset, as TestARevertRemovesAPatchedExtensionsLinkAndItsCopies is.
 func TestARevertOverAnUnreadableFilesRecordRemovesNoLinkAndSaysSo(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.writeTreePackConfig(t, "own")
 	var out, errw bytes.Buffer
@@ -852,6 +927,9 @@ func TestARevertOverAnUnreadableFilesRecordRemovesNoLinkAndSaysSo(t *testing.T) 
 // `yolo host -- <bin>` REGISTERS ITS DECLARED OWNER'S TREES for next-launch preparation and reads an
 // already admitted build without doing a foreground upstream refresh. A cold host still builds once.
 func TestAHostLaunchQueuesAndConsumesItsOwnersTrees(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, `,"host_management":"own","agent_updates":{"agentpack":"next-launch"}`)
@@ -892,6 +970,9 @@ func TestAHostLaunchQueuesAndConsumesItsOwnersTrees(t *testing.T) {
 }
 
 func TestHostUpdateUnsupportedTreeRefusesOnlyItsRequiredOwnerBeforeEffects(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, `,"host_management":"own","host_apply_on_launch":false`)

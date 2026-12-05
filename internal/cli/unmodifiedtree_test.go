@@ -42,6 +42,9 @@ func unmodifiedGitFixture(t *testing.T) *treeFixture {
 // its branch's tip by default (XB-D2), nothing replayed, the default dependency install as its build
 // (XB-D3), and a recipe of its own (XB-D4).
 func TestAnUnmodifiedGitExtensionIsBuiltAtItsTipWithTheDefaultBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := unmodifiedGitFixture(t)
 	tip := fx.commit(t, "", map[int]string{3: "three"})
 	f := fx.tree(t)
@@ -144,6 +147,9 @@ func newNpmTreeFixture(t *testing.T, spec string) *npmTreeFixture {
 // which the agent loads at ~/<into>/node_modules/<name>. Within the hour no request is made; past
 // it, a moved dist-tag is built and handed.
 func TestAnNpmExtensionIsBuiltWithNpmsInstallOfTheVersionItsSpecNames(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	nf := newNpmTreeFixture(t, "@^1.1.0")
 	f := nf.tree(t)
 	if !f.Npm() || f.Follow != "" || f.ListEntry() != "~/.tool/ext/tool-ext/node_modules/tool-ext" {

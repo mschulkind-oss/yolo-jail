@@ -98,6 +98,9 @@ func assertDiagnosticsKept(t *testing.T, workspace string) string {
 // (cleanupForkBuildWorkspace), and its launch's last line names the file they are kept in rather
 // than the workspace that is deleted.
 func TestABuildJailsDiagnosticsOutliveItsWorkspace(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	// writeHostConfig names the agent pack, so it must exist for the selection to resolve.
 	fx.listTreeForAgent(t)

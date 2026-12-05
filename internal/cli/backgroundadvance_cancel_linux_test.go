@@ -81,7 +81,7 @@ func TestASIGTERMEndsTheBackgroundAdvancesBuildsAndRemovesEachJail(t *testing.T)
 		if err != nil {
 			t.Fatalf("the helper failed (%v):\n%s", err, out.String())
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatalf("the background advance did not end on SIGTERM:\n%s", out.String())
 	}
 	if !strings.Contains(out.String(), "--- PASS: TestBackgroundAdvanceSIGTERMHelper") {
@@ -93,6 +93,9 @@ func TestASIGTERMEndsTheBackgroundAdvancesBuildsAndRemovesEachJail(t *testing.T)
 // advance, whose build child is a real child process running a harmless compiler that waits, and the
 // real verb, which the parent signals.
 func TestBackgroundAdvanceSIGTERMHelper(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	root := os.Getenv(backgroundCancelRootEnv)
 	if root == "" {
 		return
@@ -184,6 +187,9 @@ wait $!
 // Cancellation must reach git launched by production fetched-pack selection, not just a later
 // tree advance. Detached is also pinned at the actual resolver call site by its process group.
 func TestBackgroundSelectionCancelsItsDetachedGit(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	t.Setenv("YOLO_PACK_ROOT", "")
 	repo := gitPackRepoWith(t, map[string]string{"pack.json": mustRead(t, filepath.Join(pf.packs, "treepool", "pack.json"))})
@@ -227,7 +233,7 @@ func TestBackgroundSelectionCancelsItsDetachedGit(t *testing.T) {
 	var out syncBuffer
 	done := make(chan struct{})
 	go func() { runBackgroundAdvanceUnder(ctx, bgArgs(poolKeyA), &out); close(done) }()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(eventGuard)
 	var pid int
 	for pid == 0 && time.Now().Before(deadline) {
 		if b, err := os.ReadFile(pidFile); err == nil {
@@ -334,7 +340,7 @@ func TestBackgroundAdvanceSIGKILLReleasesItsKeyBeforeTheBuildEnds(t *testing.T) 
 	select {
 	case <-done:
 		reaped = true
-	case <-time.After(10 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("SIGKILL did not end the background helper")
 	}
 	if err := syscall.Kill(childPID, 0); err != nil {

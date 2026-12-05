@@ -322,6 +322,9 @@ func storeEntryExists(key string) bool {
 
 // A patch application failure stops the advance before an older fit can be built.
 func TestPatchFailureStopsBeforeAnOlderFitBuilds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -338,6 +341,9 @@ func TestPatchFailureStopsBeforeAnOlderFitBuilds(t *testing.T) {
 // THE FIRST ADVANCE builds the clean bootstrap at v1.1.0, writes the good build after the admit,
 // records the build's fork, series and tree, pins nothing, and hands the jail the build under the record lock.
 func TestAFirstAdvanceBuildsTheNewestFitAndHandsIt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, v11, _, r, out, handed := firstAdvance(t)
 	if len(fx.builds) != 1 || fx.builds[0] != lines30(map[int]string{10: "ten", 12: "twelve", 14: "fourteen"}) {
 		t.Fatalf("builds = %q, want one of v1.1.0 with the series applied\n%s", fx.builds, out)
@@ -377,6 +383,9 @@ func TestAFirstAdvanceBuildsTheNewestFitAndHandsIt(t *testing.T) {
 }
 
 func TestFreshAdmissionRejectsRecipeChangeDuringBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	first, _, _ := fx.launch(t, "podman")
@@ -415,6 +424,9 @@ func TestFreshAdmissionRejectsRecipeChangeDuringBuild(t *testing.T) {
 }
 
 func TestFreshCheckBypassesHeldRecentStampAndReusesAdmittedBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	initial, _, _ := fx.launch(t, "podman")
 	if initial.delivery.Key == "" || len(fx.builds) != 1 {
@@ -459,6 +471,9 @@ func TestFreshCheckBypassesHeldRecentStampAndReusesAdmittedBuild(t *testing.T) {
 // INSIDE THE OLD HOUR, NOTHING PENDING: the next launch probes the upstream (one ls-remote, LPC-D6; P4 is
 // retired), fetches and replays nothing, and hands the same build, building nothing.
 func TestALaunchInsideTheOldHourOnlyProbes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, r, _, _ := firstAdvance(t)
 	realGit, err := exec.LookPath("git")
 	if err != nil {
@@ -501,6 +516,9 @@ func TestALaunchInsideTheOldHourOnlyProbes(t *testing.T) {
 // A NEW TAG MOVES THE GOOD BUILD, once that build is admitted, says so, and reaps the build it
 // replaced, which no running jail was handed; one a running jail was handed is kept.
 func TestANewTagMovesTheGoodBuildAndReapsTheOld(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, handedOld := range []bool{false, true} {
 		t.Run(map[bool]string{false: "reaped", true: "kept while a jail runs it"}[handedOld], func(t *testing.T) {
 			fx, v11, _, r, _, _ := firstAdvance(t)
@@ -539,6 +557,9 @@ func TestANewTagMovesTheGoodBuildAndReapsTheOld(t *testing.T) {
 // A CONFLICTING TAG IS FATAL BY DEFAULT: the old build remains available but the delivery carries
 // the failure. The exact foreground bypass may continue on that admitted build without clearing it.
 func TestAConflictingTagFailsAndOnlyExplicitBypassContinues(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, v11, _, r, _, _ := firstAdvance(t)
 	v14 := fx.commit(t, "v1.4.0", map[int]string{14: "fourteen", 11: "eleven-again"})
 	fx.later(2 * time.Hour)
@@ -598,6 +619,9 @@ func TestAConflictingTagFailsAndOnlyExplicitBypassContinues(t *testing.T) {
 // this is red if that closure stops handing the child the act's teed writers, as well as if the act
 // stops relaying (PPX-D39).
 func TestABuildJailThatNeverRanStopsTheLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, env := range patchrecovery.Scoped {
 		t.Setenv(env, "")
 	}
@@ -679,6 +703,9 @@ func mustRead(t *testing.T, p string) string {
 // A CTRL-C DURING THE BUILD ends the advance, not the launch (PF-D25): the jail starts on the good
 // build, nothing is recorded, and the next launch builds it.
 func TestACtrlCDuringTheBuildStartsTheJailOnTheGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, v11, _, r, _, _ := firstAdvance(t)
 	v13 := fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	fx.later(2 * time.Hour)
@@ -687,7 +714,7 @@ func TestACtrlCDuringTheBuildStartsTheJailOnTheGoodBuild(t *testing.T) {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
 		select {
 		case <-ctx.Done():
-		case <-time.After(10 * time.Second):
+		case <-time.After(eventGuard):
 			t.Error("the Ctrl-C did not reach the advance")
 		}
 		return 130, false
@@ -714,6 +741,9 @@ func TestACtrlCDuringTheBuildStartsTheJailOnTheGoodBuild(t *testing.T) {
 // A LOST CHECK RECORD COSTS A LOOKUP, NOT A REBUILD (§6.2): the store's newest build of the fork
 // under the manifest's recipe is the good build again, said once.
 func TestALostCheckRecordIsRecoveredFromTheStore(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, v11, _, r, _, _ := firstAdvance(t)
 	store := &packsrc.Store{Dir: paths.PacksDir()}
 	if err := os.Remove(store.CheckRecordPath("forkpack/tool")); err != nil {
@@ -731,6 +761,9 @@ func TestALostCheckRecordIsRecoveredFromTheStore(t *testing.T) {
 // `yolo capture <bin>` OF A PATCHED FORK builds the candidate through the swap, pins nothing, and
 // with nothing pending rebuilds the good build's own inputs.
 func TestCaptureOfAPatchedForkBuildsThroughTheSwap(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	var out, errw bytes.Buffer
@@ -753,6 +786,9 @@ func TestCaptureOfAPatchedForkBuildsThroughTheSwap(t *testing.T) {
 }
 
 func TestRunUpdateFlagReachesTheLaunchPipelineWithoutConsumingTargetArgv(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPatchedAdvanceFixture(t, "")
 	var seen run.Options
 	prev := launchRunPipeline
@@ -775,6 +811,9 @@ func TestRunUpdateFlagReachesTheLaunchPipelineWithoutConsumingTargetArgv(t *test
 // stream (the request's Stderr, teed into its launch.log), or writes any of it on the jail
 // command's stdout (PF-D79).
 func TestTheWiredTriggerRunsAPatchedForksAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	var seen run.Options
@@ -848,6 +887,9 @@ func TestTheChildBuildJailIsStoppedByTheScopeAndTheBound(t *testing.T) {
 // when a fresh launch next checks (§8.3); with the store's entry gone, that the next launch builds
 // it again.
 func TestPackStatusNamesTheGoodBuildAndTheNextCheck(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, v11, _, r, _, _ := firstAdvance(t)
 	_, out, _ := packVerb(t, "status")
 	for _, w := range []string{"good build: v1.1.0 (" + shortSHA(v11) + ") + 2 patches", "built (" + r.delivery.Key,
@@ -874,6 +916,9 @@ func TestPackStatusNamesTheGoodBuildAndTheNextCheck(t *testing.T) {
 // A HAND THAT CANNOT BE RECORDED still hands the build, and says what that costs — another launch's
 // move may remove it before the jail's first run — and the step that recovers it.
 func TestAHandThatCannotBeRecordedSaysWhatItCosts(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	var out syncBuffer
@@ -893,6 +938,9 @@ func TestAHandThatCannotBeRecordedSaysWhatItCosts(t *testing.T) {
 }
 
 func TestFreshBuildFailureRetainsServingBytesButCarriesUnconditionalRefusal(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	first, _, _ := fx.launch(t, "podman")

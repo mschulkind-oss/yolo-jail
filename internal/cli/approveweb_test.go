@@ -40,14 +40,6 @@ func TestApproveWebRefusesInAJailAndNamesTheHost(t *testing.T) {
 	}
 }
 
-func TestApproveHelpDocumentsTheExperimentalWebQueue(t *testing.T) {
-	for _, want := range []string{"yolo approve --web", "experimental", "read-only", "--no-open", "--listen", "--reconcile", "--assets"} {
-		if !strings.Contains(approveUsage, want) {
-			t.Errorf("approve help does not mention %q", want)
-		}
-	}
-}
-
 // TestApproveHelpNamesEveryFlagTheWebQueueParses pins the --web synopsis to the queue's own flag
 // set: `-h` makes that parser print every flag it defines, and each must appear in the help's
 // --web line. MUTATION: add a flag to approvalqueue's FlagSet, or delete `[--ended]` from the

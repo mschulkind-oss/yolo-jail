@@ -97,6 +97,9 @@ func TestTreeUpdateTimingReadsOwnerThenContributingPack(t *testing.T) {
 // A NEXT-LAUNCH KEY DUE FOR A CHECK is handed its good build and registered for the periodic worker;
 // the launch itself checks and builds nothing.
 func TestANextLaunchKeyDueForACheckRegistersForPreparation(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	first, out := pf.launch(t, "podman", &run.ActInterrupt{})
 	if first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
@@ -131,6 +134,9 @@ func TestANextLaunchKeyDueForACheckRegistersForPreparation(t *testing.T) {
 // A NEXT-LAUNCH KEY WITH NOTHING DUE still starts the idle scheduler and records its subscription,
 // but the first timer tick performs no check or build.
 func TestANextLaunchKeyWithNothingDueRegistersIdleWorker(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	if first, out := pf.launch(t, "podman", &run.ActInterrupt{}); first[poolKeyA].Dir == "" {
 		t.Fatalf("the first launch delivered %+v\n%s", first, out)
@@ -157,6 +163,9 @@ func TestANextLaunchKeyWithNothingDueRegistersIdleWorker(t *testing.T) {
 // A KEY THAT TOOK ITS FALLBACK is registered just like every selected next-launch tree; a key with
 // neither build nor fallback remains a cold foreground build. The worker independently reauthorizes.
 func TestAFallbackKeyIsRegisteredForTheScheduler(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	writeFile(t, filepath.Join(pf.packs, "treepool", "pack.json"), `{"name":"treepool","contributes":[`+
 		`{"kind":"files","into":".tool/ext/ext-a","source":"git+file://`+pf.repo+`?ref=main","fallback":"git:example.com/ext-a"},`+
@@ -182,6 +191,9 @@ func TestAFallbackKeyIsRegisteredForTheScheduler(t *testing.T) {
 // A KEY ANOTHER BACKGROUND ADVANCE RUNS NOW is said to be running and not handed a second one. Red if
 // the launch ignores the key's background lock.
 func TestAKeyWhoseBackgroundAdvanceRunsIsNotStartedAgain(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	if first, out := pf.launch(t, "podman", &run.ActInterrupt{}); first[poolKeyA].Dir == "" {
 		t.Fatalf("the first launch delivered %+v\n%s", first, out)
@@ -215,6 +227,9 @@ func TestAKeyWhoseBackgroundAdvanceRunsIsNotStartedAgain(t *testing.T) {
 // ON APPLE CONTAINER the next-launch mode builds at the launch only when the runtime listing proves
 // no conflicting yolo jail is running (XB-D21).
 func TestOnAppleContainerANextLaunchKeyUsesServingBuildAndRegistersChecks(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	prevCapability := appleContainerBuildCapability
 	appleContainerBuildCapability = func(context.Context) (bool, string) { return true, "" }
@@ -241,6 +256,9 @@ func TestOnAppleContainerANextLaunchKeyUsesServingBuildAndRegistersChecks(t *tes
 // the one after that says nothing. Red if the launch stops reading the outcome record, or stops
 // claiming it.
 func TestTheNextLaunchReportsTheBackgroundMoveOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	first, out := pf.launch(t, "podman", &run.ActInterrupt{})
 	if first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
@@ -277,6 +295,9 @@ func TestTheNextLaunchReportsTheBackgroundMoveOnce(t *testing.T) {
 // A BACKGROUND BUILD THAT FAILED is said at the next launch with its log and its retry time. Red if
 // the failure's record or its line loses either.
 func TestTheNextLaunchReportsAFailureWithItsLogAndRetry(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	if first, out := pf.launch(t, "podman", &run.ActInterrupt{}); first[poolKeyB].Dir == "" {
 		t.Fatalf("the first launch delivered %+v\n%s", first, out)
@@ -310,6 +331,9 @@ func TestTheNextLaunchReportsAFailureWithItsLogAndRetry(t *testing.T) {
 // said, and this launch starts another though nothing else is due. Red if an unfinished record does
 // not start one.
 func TestAnUnfinishedBackgroundAdvanceIsSaidAndStartedAgain(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	if first, out := pf.launch(t, "podman", &run.ActInterrupt{}); first[poolKeyA].Dir == "" {
 		t.Fatalf("the first launch delivered %+v\n%s", first, out)
@@ -337,6 +361,9 @@ func TestAnUnfinishedBackgroundAdvanceIsSaidAndStartedAgain(t *testing.T) {
 
 // destination (or fail to copy), and a held/edited recipe can select a different build.
 func TestABackgroundMoveDoesNotClaimAnUndeliveredTreeRuns(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	var bg bytes.Buffer
 	runBackgroundAdvanceUnder(context.Background(), bgArgs(poolKeyA), &bg)
@@ -355,6 +382,9 @@ func TestABackgroundMoveDoesNotClaimAnUndeliveredTreeRuns(t *testing.T) {
 
 // Exactly one fresh launch claims a completed outcome; the other launches must not repeat it.
 func TestConcurrentLaunchesReportABackgroundOutcomeOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPoolFixture(t)
 	f := packload.PatchedTrees(selectConfiguredHostPacks().packs)[0]
 	if err := writeBackgroundOutcome(backgroundOutcome{Key: f.Key(), State: bgMoved, At: time.Now().Unix(), To: "new-build"}); err != nil {
@@ -399,6 +429,9 @@ func forkRequest(t *testing.T, fx *patchedAdvanceFixture, runtime string) run.Fo
 }
 
 func TestExplicitFreshRequestReachesTheProductionForkBuildSlot(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	initial, _, _ := fx.launch(t, "podman")
 	if initial.delivery.Key == "" {
@@ -424,6 +457,9 @@ func TestExplicitFreshRequestReachesTheProductionForkBuildSlot(t *testing.T) {
 // production pool path (runBuildSlot -> addForkKeys -> registerForkPreparation); deleting registration
 // leaves no scheduler snapshot. The legacy one-shot dispatcher is deliberately not started.
 func TestAPatchedForkThatUpdatesForTheNextLaunchRegistersWithThePreparationScheduler(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, good := forkWithAGoodBuild(t)
 	builds := len(fx.builds)
 	stubPreparationWorkerStart(t)
@@ -449,6 +485,9 @@ func TestAPatchedForkThatUpdatesForTheNextLaunchRegistersWithThePreparationSched
 // Apple warm next-launch programs retain the admitted build while their check-only
 // worker discovers candidates; the timer cannot build them.
 func TestOnAppleContainerANextLaunchForkUsesServingBuildAndRegistersChecks(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	allowAppleContainerBuild(t)
 	fx, good := forkWithAGoodBuild(t)
 	stubPreparationWorkerStart(t)

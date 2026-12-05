@@ -42,6 +42,9 @@ func TestPackLintSkipsNodeModulesAndNamesIt(t *testing.T) {
 }
 
 func TestPackSeriesCheckSkipsNodeModulesAndNamesIt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	nm := filepath.Join(f.forkDir, "sub", "node_modules", ".pnpm", "pkg")
 	if err := os.MkdirAll(nm, 0o755); err != nil {

@@ -53,6 +53,9 @@ func jailThatNeverStarts(t *testing.T) (*patchedAdvanceFixture, advanceResult, a
 // error block naming the wait and its repair; nothing is recorded, since the build holding the lock
 // records its own result, so the next launch, once the lock is free, builds it.
 func TestALockWaitThatRunsOutStopsTheLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	clearHatches(t)
 	fx, _, _, good, _, _ := firstAdvance(t)
 	v13 := fx.commit(t, "v1.3.0", fitting)
@@ -101,6 +104,9 @@ func TestALockWaitThatRunsOutStopsTheLaunch(t *testing.T) {
 // launch's build slot, hands the good build with no check and no build while the jail's failure is
 // recorded; without it the slot hands the failure beside the good build, which the launch refuses.
 func TestCachedGoodRunsTheGoodBuildPastAJailThatDidNotStart(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, good, _, _ := jailThatNeverStarts(t)
 	plain, out := askForCachedGood(t, fx, "")
 	if plain.PatchFailure == nil || plain.PatchFailure.Cause != packsrc.BuildCauseJail || plain.Key != good.delivery.Key {
@@ -117,6 +123,9 @@ func TestCachedGoodRunsTheGoodBuildPastAJailThatDidNotStart(t *testing.T) {
 // build, so a build jail that would not start is never met, and a failure an earlier launch recorded
 // for the newer version has no bearing.
 func TestAHoldNeverReachesAYoloStepFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, good, _, _ := jailThatNeverStarts(t)
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
 	children := fx.child
@@ -134,6 +143,9 @@ func TestAHoldNeverReachesAYoloStepFailure(t *testing.T) {
 // running jail no build child starts; the launch refuses naming the running jail and `container ls`;
 // nothing is recorded, so once the runtime can build, the next launch builds it.
 func TestAppleContainerThatCannotBuildNowStopsTheLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	clearHatches(t)
 	fx, _, _, good, _, _ := firstAdvance(t)
 	v13 := fx.commit(t, "v1.3.0", fitting)
@@ -174,6 +186,9 @@ func TestAppleContainerThatCannotBuildNowStopsTheLaunch(t *testing.T) {
 // series in the build's src/ failed; with a good build serving, the launch stops, and the error is
 // kept, so the next launch inside the check's window stops on it with no replay.
 func TestAnApplyErrorInTheBuildsOwnReplayStopsTheLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	clearHatches(t)
 	fx, _, _, good, _, _ := firstAdvance(t)
 	v13 := fx.commit(t, "v1.3.0", fitting)
@@ -209,6 +224,9 @@ func TestAnApplyErrorInTheBuildsOwnReplayStopsTheLaunch(t *testing.T) {
 // check and the upstream gone, the launch runs the good build, saying it could not check, with no
 // refusal and no hatch.
 func TestAnUnreachableUpstreamRunsTheGoodBuildAtAJailLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	clearHatches(t)
 	fx, _, _, good, _, _ := firstAdvance(t)
 	if err := os.Rename(fx.repo, fx.repo+".gone"); err != nil {
@@ -229,6 +247,9 @@ func TestAnUnreachableUpstreamRunsTheGoodBuildAtAJailLaunch(t *testing.T) {
 // as the candidate's failed build, so the next fresh launch in the next-launch mode, which builds
 // nothing, hands it beside the good build's copy, which refuses — never the older copy silently.
 func TestABackgroundJailThatNeverStartedStopsTheNextLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	clearHatches(t)
 	pf := readyForABackgroundAdvance(t)
 	jails := 0
@@ -261,6 +282,9 @@ func TestABackgroundJailThatNeverStartedStopsTheNextLaunch(t *testing.T) {
 // floor's copy. After an apply error, the floor's read of the record finds an error no local replay
 // classifies, which it refuses as unresolved authority that no hatch waives (PF-D94).
 func TestAtTheHostAYoloStepFailureStopsTheLaunchAndTheApply(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name, head, applyHead string
 		cause                 string

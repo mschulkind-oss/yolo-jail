@@ -117,7 +117,7 @@ func TestFinalSkillsSymlinkedConfigReusesTransactionParent(t *testing.T) {
 				if rc != 0 {
 					t.Fatalf("%s symlink command rc=%d", verb, rc)
 				}
-			case <-time.After(30 * time.Second):
+			case <-time.After(eventGuard):
 				t.Fatalf("%s deadlocked reacquiring its held parent inode", verb)
 			}
 			if info, err := os.Lstat(fx.project); err != nil || info.Mode()&os.ModeSymlink == 0 {
@@ -285,7 +285,7 @@ func TestFinalSkillsConcurrentSymlinkAddCannotOverwriteWinner(t *testing.T) {
 	}()
 	select {
 	case <-entered:
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("winner did not enter its transaction")
 	}
 	locked, err := store.TryWithLock(func() error { return nil })
@@ -302,7 +302,7 @@ func TestFinalSkillsConcurrentSymlinkAddCannotOverwriteWinner(t *testing.T) {
 			if done == winnerDone && rc != 0 || done == loserDone && rc == 0 {
 				t.Fatalf("unexpected concurrent command result=%d", rc)
 			}
-		case <-time.After(30 * time.Second):
+		case <-time.After(eventGuard):
 			t.Fatal("symlink writer failed to finish after release")
 		}
 	}

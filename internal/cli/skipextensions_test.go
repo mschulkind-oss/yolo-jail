@@ -41,6 +41,9 @@ func toolPackages(t *testing.T, home string) []string {
 }
 
 func TestAHostApplyLeavesASkippedExtensionOutAndTheNextRestoresIt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn)
@@ -79,6 +82,9 @@ func TestAHostApplyLeavesASkippedExtensionOutAndTheNextRestoresIt(t *testing.T) 
 
 // A NAME COVERING NOTHING at the apply warns, and skips nothing.
 func TestAHostApplyWarnsForASkipNameCoveringNothing(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn)
@@ -93,6 +99,9 @@ func TestAHostApplyWarnsForASkipNameCoveringNothing(t *testing.T) {
 // `yolo host -- tool` WITH THE OWNER'S EXTENSION SKIPPED builds nothing, is not stopped for the
 // missing tree, and says so.
 func TestAHostLaunchOfTheOwnerWithItsExtensionSkippedStarts(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":false`)
@@ -115,6 +124,9 @@ func TestAHostLaunchOfTheOwnerWithItsExtensionSkippedStarts(t *testing.T) {
 // its build failed, YOLO_USE_CACHED_GOOD's key hands the recorded older good build as the per-launch
 // copy, with no build and no record write.
 func TestTheBuildSlotHandsAnExtensionsCachedGoodAsItsCopy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	good, out := fx.deliver(t, true)
 	if good.Dir == "" {

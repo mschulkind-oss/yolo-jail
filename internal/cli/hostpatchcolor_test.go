@@ -15,6 +15,9 @@ import (
 // launch log tees stderr through a writer, but the user still sees the terminal styles. Its log
 // keeps the same refusal without ANSI. Red if hostExec colors the tee instead of its destination.
 func TestHostLaunchPatchFailureColorSurvivesTheLaunchLogTee(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name, noColor string
 		terminal      bool

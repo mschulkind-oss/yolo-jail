@@ -9,6 +9,9 @@ import (
 )
 
 func TestPreparationIdleTicksPerformZeroSourceChecksAndBuilds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	if initial, out := pf.launch(t, "podman", nil); initial[poolKeyA].Dir == "" || initial[poolKeyB].Dir == "" {
 		t.Fatalf("initial build failed: %s", out)

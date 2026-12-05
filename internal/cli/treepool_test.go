@@ -155,6 +155,9 @@ func (pf *poolFixture) bothRunning(t *testing.T) func(context.Context, forkBuild
 // at the same time (the launch's build pool, buildpool.go, XB-D56). Red if the tree arm stops running
 // its keys in the pool.
 func TestALaunchsExtensionsBuildAtOnceAndPrintInOrder(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	pf.child = pf.bothRunning(t)
 	got, out := pf.launch(t, "podman", &run.ActInterrupt{})
@@ -173,6 +176,9 @@ func TestALaunchsExtensionsBuildAtOnceAndPrintInOrder(t *testing.T) {
 
 // ON A BACKEND THAT CANNOT START TWO BUILD JAILS SIDE BY SIDE (Apple Container), one at a time.
 func TestOnAppleContainerOneBuildRunsAtATime(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	allowAppleContainerBuild(t)
 	pf := newPoolFixture(t)
 	got, out := pf.launch(t, "container", &run.ActInterrupt{})
@@ -191,6 +197,9 @@ func TestOnAppleContainerOneBuildRunsAtATime(t *testing.T) {
 // signal ends both builds — not only the innermost of two scopes — and each key is handed its good
 // build. Red if the pool stops running its keys under one interrupt scope.
 func TestOneCtrlCEndsEveryExtensionsBuildInThePool(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	first, out := pf.launch(t, "podman", &run.ActInterrupt{})
 	if first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
@@ -212,7 +221,7 @@ func TestOneCtrlCEndsEveryExtensionsBuildInThePool(t *testing.T) {
 		select {
 		case <-ctx.Done():
 			ended <- b.Fork.Key()
-		case <-time.After(20 * time.Second):
+		case <-time.After(eventGuard):
 			t.Errorf("the Ctrl-C did not reach %s's build", b.Fork.Key())
 		}
 		return 130
@@ -239,6 +248,9 @@ func TestOneCtrlCEndsEveryExtensionsBuildInThePool(t *testing.T) {
 // The production runTreesUnder lane sends detached typed errors to the real stream immediately,
 // while a recovered foreground report still waits behind earlier host-tree output.
 func TestBackgroundTreeFailureIsImmediateAndRecoveredHostReportIsOrdered(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	f := fx.tree(t)
 	var firstOut bytes.Buffer
@@ -299,19 +311,19 @@ func TestBackgroundTreeFailureIsImmediateAndRecoveredHostReportIsOrdered(t *test
 	}()
 	select {
 	case <-firstBlocked:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		close(releaseFirst)
 		t.Fatal("the earlier production pool lane did not block")
 	}
 	select {
 	case <-immediateWritten:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		close(releaseFirst)
 		t.Fatal("the later production pool lane did not report its detached failure")
 	}
 	select {
 	case <-foregroundWritten:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		close(releaseFirst)
 		t.Fatal("the later production pool lane did not report foreground recovery")
 	}
@@ -323,7 +335,7 @@ func TestBackgroundTreeFailureIsImmediateAndRecoveredHostReportIsOrdered(t *test
 	close(releaseFirst)
 	select {
 	case <-runDone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the production pool lanes did not finish")
 	}
 	if got, want := hostErr.String(), "immediate background failure\nfirst host tree\n"+
@@ -368,6 +380,9 @@ func TestOrderedOutputHoldsALaterKeyUntilTheEarlierEnd(t *testing.T) {
 // is handed the good build it has with no check and no build, and recorded for periodic preparation.
 // Red if the tree arm stops reading the timing or recording either key for the preparation worker.
 func TestAKeyThatUpdatesForTheNextLaunchIsHandedWhatItHas(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	first, out := pf.launch(t, "podman", &run.ActInterrupt{})
 	if first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
@@ -422,6 +437,9 @@ func TestAKeyThatUpdatesForTheNextLaunchIsHandedWhatItHas(t *testing.T) {
 // act's pool (a jail launch's builds each write the launch's own .yolo/build-<slug>.log, XB-D56). Red
 // if the pool stops teeing a lane into its log, or opens it truncating, or before the build.
 func TestAHeldKeysBuildLogHoldsItsLinesAndNoOtherLaunchTruncatesIt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	trees := packload.PatchedTrees(selectConfiguredHostPacks().packs)
 	var logB string
@@ -470,6 +488,9 @@ func TestAHeldKeysBuildLogHoldsItsLinesAndNoOtherLaunchTruncatesIt(t *testing.T)
 // build their extensions side by side too. Red if advanceHostTrees stops running its keys through
 // runTreesInParallel.
 func TestTheHostsExtensionsBuildAtOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	pf.child = pf.bothRunning(t)
 	var errw syncBuffer
@@ -488,6 +509,9 @@ func TestTheHostsExtensionsBuildAtOnce(t *testing.T) {
 // request until eight are in flight and then a little longer, and never more than eight at once.
 // Red if the advance stops running its check under the pool's check slot.
 func TestAPoolRunsAtMostEightChecksAtOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	const keys = 10
 	var mu sync.Mutex
@@ -545,6 +569,9 @@ func TestAPoolRunsAtMostEightChecksAtOnce(t *testing.T) {
 // PPX-D40). The other key is delivered. Red if the pooled act says the failure's cause itself, or
 // stops leaving it to the launch.
 func TestAPooledBuildThatFailsLeavesItsCauseToTheLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	prev := forkBuildChild
 	forkBuildChild = func(ctx context.Context, d time.Duration, staging string, b forkBuild, s captureStreams,
@@ -578,6 +605,9 @@ func TestAPooledBuildThatFailsLeavesItsCauseToTheLaunch(t *testing.T) {
 }
 
 func TestFreshTreeBuildFailureRefusesServingCopyAndFallback(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	initial, output := pf.launch(t, "podman", &run.ActInterrupt{})
 	if initial[poolKeyA].Dir == "" {

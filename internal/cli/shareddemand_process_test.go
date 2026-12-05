@@ -293,6 +293,9 @@ func readSharedRequester(t *testing.T, cmd *exec.Cmd, path string, out *syncBuff
 }
 
 func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlockWithProcessChild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newSharedDemandProcessFixture(t)
 	f.fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
 	fork := f.fx.fork(t)
@@ -459,6 +462,9 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlockWithProcessChil
 }
 
 func TestSharedDemandPublicHostProcessesProducerInterruptSecondRemains(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newSharedDemandProcessFixture(t)
 	first, firstRC, firstOut := f.requester(t)
 	conn, pid := f.child(t)
@@ -499,6 +505,9 @@ func TestSharedDemandPublicHostProcessesProducerInterruptSecondRemains(t *testin
 }
 
 func TestSharedDemandPublicHostProcessExitZeroDemandCleansOwnedChild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newSharedDemandProcessFixture(t)
 	before := f.fx.record(t).Good.Entry
 	first, _, _ := f.requester(t)
@@ -520,6 +529,9 @@ func TestSharedDemandPublicHostProcessExitZeroDemandCleansOwnedChild(t *testing.
 }
 
 func TestSharedDemandPublicHostProcessesRequesterExitSecondRemains(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newSharedDemandProcessFixture(t)
 	first, _, _ := f.requester(t)
 	conn, pid := f.child(t)
@@ -543,6 +555,9 @@ func TestSharedDemandPublicHostProcessesRequesterExitSecondRemains(t *testing.T)
 }
 
 func TestSharedDemandPublicHostRejectsLateSourceRecipeAndSelectionChanges(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, change := range []string{"recipe", "source", "selection"} {
 		t.Run(change, func(t *testing.T) {
 			f := newSharedDemandProcessFixture(t)

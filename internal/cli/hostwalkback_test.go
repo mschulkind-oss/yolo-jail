@@ -12,6 +12,9 @@ import (
 // for the newest it walked back from: the block is deferred while the walk-back is on. Red with walk()
 // reporting the newest's block before failedOrWalkBack runs.
 func TestASuccessfulHostWalkBackSaysOnlyItsDisclosureLine(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.AllowPatchFailuresEnv, "")
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "")
 	fx := patchedFloorFixture(t)
@@ -36,6 +39,9 @@ func TestASuccessfulHostWalkBackSaysOnlyItsDisclosureLine(t *testing.T) {
 // the user already asked for and that already failed. Red with the block said before the walk-back,
 // or recoveryHatches listing a hatch whose variable already covers the key.
 func TestAnExhaustedHostWalkBackSaysTheBlockOnceWithoutItsOwnHatch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.AllowPatchFailuresEnv, "")
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "")
 	fx := patchedFloorFixture(t)

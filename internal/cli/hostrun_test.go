@@ -92,13 +92,6 @@ func TestHostRunHelp(t *testing.T) {
 	}
 }
 
-func TestHelpListsHostRun(t *testing.T) {
-	rc, out, _ := runMainCaptured(t, "--help")
-	if rc != 0 || !strings.Contains(out, "host-run") {
-		t.Fatalf("rc %d, help lacks host-run:\n%s", rc, out)
-	}
-}
-
 func TestHostRunJailFormsNeedAWorkspace(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

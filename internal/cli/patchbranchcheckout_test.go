@@ -75,6 +75,9 @@ func mustContain(t *testing.T, what, out string, wants ...string) {
 }
 
 func TestACheckoutPatchBranchBuildsTheNewestCopyAndEveryActSaysWhich(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	c := newCheckoutAdvance(t)
 	before := c.machineState(t)
 	first := upstreamGit(t, c.origin, "rev-parse", "mine")

@@ -37,6 +37,9 @@ func seriesPastEveryVersion(t *testing.T, f *patchedFixture) string {
 // check walks the series' base, which a first advance builds, and exits 0; the scratch rebase needs
 // none, and clones nothing.
 func TestTheScratchActsOnASeriesBasedPastEveryVersion(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	newBase := seriesPastEveryVersion(t, f)
 	tmp := inAJail(t, f.packs)
@@ -53,6 +56,9 @@ func TestTheScratchActsOnASeriesBasedPastEveryVersion(t *testing.T) {
 // the pack where it is, with no word of the host (PF-D74); a container jail, for the same pack
 // outside its workspace, says the export belongs on the host.
 func TestAMacosUserSandboxsCheckExportsIntoThePackWhereItIs(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.2.0", map[int]string{11: "eleven"})
 	t.Setenv("YOLO_VERSION", "1.0.0")
@@ -76,6 +82,9 @@ func TestAMacosUserSandboxsCheckExportsIntoThePackWhereItIs(t *testing.T) {
 
 // A PLAIN FORK BESIDE A PATCHED ONE is no series to check: the check reads the patched fork alone.
 func TestTheSeriesCheckLeavesAPlainForkAlone(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	writeFile(t, filepath.Join(f.packs, "basepack", "pack.json"), `{"name":"basepack","contributes":[`+
@@ -93,6 +102,9 @@ func TestTheSeriesCheckLeavesAPlainForkAlone(t *testing.T) {
 // A SCRATCH COPY IN YOLO'S STATE DIRECTORY, where a TMPDIR inside it would put it, is refused naming
 // TMPDIR, and nothing is left there.
 func TestTheSeriesCheckRefusesAScratchCopyInYolosState(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	tmp := filepath.Join(paths.GlobalStorage(), "tmp")
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
@@ -110,6 +122,9 @@ func TestTheSeriesCheckRefusesAScratchCopyInYolosState(t *testing.T) {
 
 // A TMPDIR THAT CANNOT HOLD A SCRATCH COPY names the next step.
 func TestTheSeriesCheckWithAnUnusableTMPDIRNamesIt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
 	rc, out, errw := seriesVerb(t, "check", f.forkDir)

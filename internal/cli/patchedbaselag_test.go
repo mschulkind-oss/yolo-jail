@@ -15,6 +15,9 @@ import (
 // pack status names both releases, that v1.2.0 takes the series, and the git recipe that
 // re-anchors it; the fork line a launch prints names the lag too.
 func TestPackStatusAndTheForkLineNameTheBaseLag(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	v12 := fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 25: "x"})
@@ -48,6 +51,9 @@ func TestPackStatusAndTheForkLineNameTheBaseLag(t *testing.T) {
 
 // NO LAG: a series whose base is the newest version says nothing of one.
 func TestPackStatusSaysNoBaseLagAtTheNewestVersion(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	if r, out, _ := fx.launch(t, "podman"); r.delivery.Key == "" {
 		t.Fatalf("the first advance built nothing:\n%s", out)

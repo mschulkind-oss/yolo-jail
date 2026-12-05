@@ -14,6 +14,9 @@ import (
 )
 
 func TestPreparationFreshUnchangedDoesNotForceRebuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, good, _, _ := firstAdvance(t)
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
 	f := fx.fork(t)
@@ -38,6 +41,9 @@ func TestPreparationFreshUnchangedDoesNotForceRebuild(t *testing.T) {
 
 }
 func TestPreparationFreshEditedInputsNeverQualify(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, _, _, _ := firstAdvance(t)
 	f := fx.fork(t)
 	req, err := newPreparationRequest(context.Background(), []packload.Fork{f}, "podman", patchedTestPlatform)
@@ -77,6 +83,9 @@ func TestPreparationUpdateParsersKeepCommandArgv(t *testing.T) {
 	}
 }
 func TestPreparationCancelledWaiterStopsWithoutFreshness(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, _, _, _ := firstAdvance(t)
 	f := fx.fork(t)
 	req, err := newPreparationRequest(context.Background(), []packload.Fork{f}, "podman", patchedTestPlatform)
@@ -93,6 +102,9 @@ func TestPreparationCancelledWaiterStopsWithoutFreshness(t *testing.T) {
 }
 
 func TestPreparationSharedDemandSurvivesFirstWaiterCancellation(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, good, _, _ := firstAdvance(t)
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 25: "new release"})
@@ -130,7 +142,7 @@ func TestPreparationSharedDemandSurvivesFirstWaiterCancellation(t *testing.T) {
 	ticks <- time.Now()
 	select {
 	case <-started:
-	case <-time.After(10 * time.Second):
+	case <-time.After(eventGuard):
 		cancel()
 		<-done
 		t.Fatal("scheduler production dispatcher never began explicit build")
@@ -182,6 +194,9 @@ func TestPreparationUpdateHostPublicCallsiteAndHelp(t *testing.T) {
 }
 
 func TestPreparationFreshFailedCheckRejectsCompatibleFallback(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, good, _, _ := firstAdvance(t)
 	f := fx.fork(t)
 	req, err := newPreparationRequest(context.Background(), []packload.Fork{f}, "podman", patchedTestPlatform)

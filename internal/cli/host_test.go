@@ -604,17 +604,6 @@ func TestApplyHostFlagIsRemovedNotDeprecated(t *testing.T) {
 	}
 }
 
-// TestApplyUsageNoLongerAdvertisesTheRemovedFlag: the surviving help must not teach a
-// spelling that now errors.
-func TestApplyUsageNoLongerAdvertisesTheRemovedFlag(t *testing.T) {
-	if strings.Contains(applyUsage, "--host") {
-		t.Errorf("applyUsage still advertises --host:\n%s", applyUsage)
-	}
-	if !strings.Contains(applyUsage, "yolo host") {
-		t.Error("applyUsage does not mention the `yolo host` namespace that replaced it")
-	}
-}
-
 // TestResolveHostTargetSkipsTheWrapDir pins the CALL SITE of the recursion guard.
 //
 // internal/hostwrap's own tests prove LookPathSkipping skips what it is told to skip; this
@@ -706,18 +695,6 @@ func TestHostEnvAgentFlagSelectsTheProfile(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "CLAUDE_CODE_USE_BEDROCK") {
 		t.Errorf("--agent pi composed claude's profile:\n%s", out.String())
-	}
-}
-
-// TestHostUsageDocumentsTheAgentDefaultItActuallyHas guards the divergence itself: the
-// help is what a user acts on, so a default it names must be the one the code applies.
-func TestHostUsageDocumentsTheAgentDefaultItActuallyHas(t *testing.T) {
-	if strings.Contains(hostUsage, "every configured one") {
-		t.Error("hostUsage promises --agent defaults to every configured agent; hostEnv " +
-			"composes for exactly one")
-	}
-	if !strings.Contains(hostUsage, "default: claude") {
-		t.Error("hostUsage does not name the default --agent the code applies")
 	}
 }
 

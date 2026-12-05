@@ -48,6 +48,9 @@ func slotLaunch(t *testing.T) (deliveryOf func(string) (string, *packsrc.PatchFa
 // reuses it with no build and no check inside the hour; and without the variable the launch is the
 // series' own again, its record untouched byte for byte and its good build still in the store.
 func TestSkipPatchesRunsTheUpstreamBuildAtALaunchAndLeavesTheSeriesAlone(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.SkipPatchesEnv, "")
 	fx, first := conflictAtV14(t)
 	fx.later(2 * time.Hour)
@@ -116,6 +119,9 @@ func TestSkipPatchesRunsTheUpstreamBuildAtALaunchAndLeavesTheSeriesAlone(t *test
 // it. Without the variable the series' refusal then no longer lists YOLO_SKIP_PATCHES, since the
 // upstream build is backing off.
 func TestAFailedUpstreamBuildRefusesWithTheHatchesLeft(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.SkipPatchesEnv, "")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -148,6 +154,9 @@ func TestAFailedUpstreamBuildRefusesWithTheHatchesLeft(t *testing.T) {
 // A PATCHED EXTENSION: the tree arm copies the upstream build where the extension's own copy goes,
 // reuses it at the next launch, and without the variable refuses on the series' conflict again.
 func TestSkipPatchesDeliversAnExtensionsUpstreamBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.SkipPatchesEnv, "")
 	t.Setenv(patchrecovery.AllowPatchFailuresEnv, "")
 	fx := newTreeFixture(t, `"f.txt"`)
@@ -192,6 +201,9 @@ func TestSkipPatchesDeliversAnExtensionsUpstreamBuild(t *testing.T) {
 // `yolo host -- <bin>`: the floor installs the upstream build and the launch runs it, said; without
 // the variable the host launch refuses on the series' conflict again.
 func TestSkipPatchesAtAHostLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.SkipPatchesEnv, "")
 	t.Setenv(patchrecovery.AllowPatchFailuresEnv, "")
 	fx := patchedFloorFixture(t)
@@ -229,6 +241,9 @@ func TestSkipPatchesAtAHostLaunch(t *testing.T) {
 
 // `yolo capture <bin>` with the variable builds the upstream build into its own record.
 func TestSkipPatchesAtCapture(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.SkipPatchesEnv, "")
 	fx, _ := conflictAtV14(t)
 	series := checkRecordBytes(t, "forkpack/tool")
@@ -253,6 +268,9 @@ func TestSkipPatchesAtCapture(t *testing.T) {
 // series' key alone, and no upstream build is checked or built. The detached advance's environment
 // does not carry it at all.
 func TestTheBackgroundAdvanceNeverSkipsPatches(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.SkipPatchesEnv, "1")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -277,6 +295,9 @@ func TestTheBackgroundAdvanceNeverSkipsPatches(t *testing.T) {
 
 // AN UNMODIFIED EXTENSION has nothing to skip, and an upstream build's identity is its own.
 func TestSkipPatchesCoversOnlyPatchedBuilds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.SkipPatchesEnv, "1")
 	fx := newTreeFixture(t, `"f.txt"`)
 	f := fx.tree(t)
@@ -305,6 +326,9 @@ func TestSkipPatchesCoversOnlyPatchedBuilds(t *testing.T) {
 // pending in its own record, nothing is handed, and the hatch left is starting without it; once a
 // build jail is safe the next launch with the variable builds it. The series' record is never touched.
 func TestSkipPatchesOnAppleContainerDefersTheUpstreamBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.SkipPatchesEnv, "")
 	fx, _ := conflictAtV14(t)
 	series := checkRecordBytes(t, "forkpack/tool")

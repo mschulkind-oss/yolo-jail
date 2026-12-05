@@ -58,6 +58,9 @@ func patchedFloorFixture(t *testing.T) *patchedAdvanceFixture {
 }
 
 func TestPatchedFloorFixtureUsesItsRequestedLinuxPlatform(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	if want := floorPatchedPlatform(); want != "linux/"+goruntime.GOARCH || fx.platform != want {
 		t.Fatalf("synthetic floor manifest platform=%q, request platform=%q; want matching linux/%s", fx.platform, want, goruntime.GOARCH)
@@ -84,6 +87,9 @@ func floorToolBody(t *testing.T) string {
 }
 
 func TestHostPatchFailureRefusesDespiteAValidOldFloor(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -114,6 +120,9 @@ func TestHostPatchFailureRefusesDespiteAValidOldFloor(t *testing.T) {
 // floorAdvanceState dropping the advance's "said" marks, or the floor printing its block or its
 // Continuing line unconditionally.
 func TestHostPatchFailureErrorIsSaidOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, bypass := range []string{"", "1"} {
 		t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 		fx := patchedFloorFixture(t)
@@ -160,6 +169,9 @@ func TestHostPatchFailureErrorIsSaidOnce(t *testing.T) {
 // build run as a child, a Ctrl-C starting tool on the good build), and runs the new build. No fork
 // lock entry is written at any point (PF-D16).
 func TestHostLaunchOfAPatchedForkRunsTheGoodBuildItsAdvanceMakes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	launcher := filepath.Join(paths.HostFloorDir(), "bin", "tool")
@@ -223,6 +235,9 @@ func TestHostLaunchOfAPatchedForkRunsTheGoodBuildItsAdvanceMakes(t *testing.T) {
 // floor's copy of the good build runs, the build is not recorded as failed, and the next launch
 // builds it.
 func TestACtrlCDuringAHostLaunchsBuildStartsTheGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
@@ -235,7 +250,7 @@ func TestACtrlCDuringAHostLaunchsBuildStartsTheGoodBuild(t *testing.T) {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
 		select {
 		case <-ctx.Done():
-		case <-time.After(10 * time.Second):
+		case <-time.After(eventGuard):
 			t.Error("the Ctrl-C did not reach the host launch's advance")
 		}
 		return 130, false
@@ -264,6 +279,9 @@ func TestACtrlCDuringAHostLaunchsBuildStartsTheGoodBuild(t *testing.T) {
 // a current entry runs no check and builds nothing however far the upstream moved, and the fork's
 // line says what holds it.
 func TestAgentUpdatesOffHoldsAPatchedForkAtTheHost(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, pack := range []string{"forkpack", "basepack"} {
 		t.Run(pack, func(t *testing.T) {
 			fx := patchedFloorFixture(t)
@@ -288,6 +306,9 @@ func TestAgentUpdatesOffHoldsAPatchedForkAtTheHost(t *testing.T) {
 // `yolo host apply`: the dry run says the install checks and builds the patched fork, and runs no
 // advance; --assert runs it, installs the good build, and names it.
 func TestHostApplyAdvancesAPatchedForkOnlyUnderAssert(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	rc, report := applyWith(t, false, nil)
@@ -310,6 +331,9 @@ func TestHostApplyAdvancesAPatchedForkOnlyUnderAssert(t *testing.T) {
 // compared against. The config declares `host_management: "own"`: the unset key is `none` since
 // OQ-CO14, under which the gate surveys nothing and the order would go unobserved.
 func TestTheHostFloorsAdvanceRunsAfterTheRenderGatesObservePass(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	fx.writeUserConfig(t, `,"host_management":"own","host_apply_on_launch":true`)
@@ -343,6 +367,9 @@ func TestTheHostFloorsAdvanceRunsAfterTheRenderGatesObservePass(t *testing.T) {
 // host. Drop the Mac arm from the floor's advance gate (advanceBlocked) and the runtime's step, or
 // an advance, comes back.
 func TestHostLaunchOfAPatchedForkOnAMacWithNoSandboxAccountNamesTheSetup(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	withFloorPlatform(t, "darwin")
@@ -378,6 +405,9 @@ func TestHostLaunchOfAPatchedForkOnAMacWithNoSandboxAccountNamesTheSetup(t *test
 // floor admitting the program as it does a plain fork's, where it used to refuse every patched fork
 // on a Mac. Restore the Mac refusal in noEntryReason and no advance runs.
 func TestHostLaunchOfAPatchedForkOnASetUpMacRunsItsAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	withFloorPlatform(t, "darwin")
@@ -402,6 +432,9 @@ func TestHostLaunchOfAPatchedForkOnASetUpMacRunsItsAdvance(t *testing.T) {
 // floor's offline read recovers the good build from the capture store, writing nothing, and the
 // launch installs it with no advance — here after the floor itself was wiped too.
 func TestAHostWithNoRecordAndNoRuntimeInstallsTheGoodBuildItsStoreHolds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
@@ -438,6 +471,9 @@ func TestAHostWithNoRecordAndNoRuntimeInstallsTheGoodBuildItsStoreHolds(t *testi
 // record or receipt. The no-runtime setting is applied after the final fixture construction, and
 // EnsurePrepared consumes the real Floor preparation without an advance or capture build.
 func TestHostFloorOfflineLegacyRecoveryKeepsRecordAndReceiptBytes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
@@ -549,6 +585,9 @@ func floorServesGoneEntry(t *testing.T) (*patchedAdvanceFixture, string, func(wh
 // saying the copy keeps running; when it fails, the next launch inside the back-off builds nothing;
 // and `agent_updates` holding the fork builds nothing either.
 func TestTheFloorsCopyOfTheGoodBuildServesWhenItsStoreEntryIsGone(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, v11, assertServes := floorServesGoneEntry(t)
 	previousAdvance := floorAdvance
 	advanceCalls := 0
@@ -632,6 +671,9 @@ func TestTheFloorsCopyOfTheGoodBuildServesWhenItsStoreEntryIsGone(t *testing.T) 
 // floor's copy runs, said once, hatch or none. The literal compatibility bypass for an intact
 // pruned-store copy is covered separately.
 func TestAWalkThatStopsLeavesTheFloorsCopyServing(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Run("a conflict", func(t *testing.T) {
 		t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 		fx, _, _ := floorServesGoneEntry(t)
@@ -805,6 +847,9 @@ func movedPastTheFloor(t *testing.T, fx *patchedAdvanceFixture) (string, string)
 // A Ctrl-C starts that copy; a failed build keeps it and never builds the series' base in its place;
 // and the fork's line names the copy that runs, with the good build it does not.
 func TestTheFloorsInstalledCopyServesWhileAMovedGoodBuildIsBuiltAgain(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Run("a Ctrl-C", func(t *testing.T) {
 		fx := patchedFloorFixture(t)
 		v11, _ := movedPastTheFloor(t, fx)
@@ -819,7 +864,7 @@ func TestTheFloorsInstalledCopyServesWhileAMovedGoodBuildIsBuiltAgain(t *testing
 			_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
 			select {
 			case <-ctx.Done():
-			case <-time.After(10 * time.Second):
+			case <-time.After(eventGuard):
 				t.Error("the Ctrl-C did not reach the floor's advance")
 			}
 			return 130, false
@@ -881,6 +926,9 @@ func TestTheFloorsInstalledCopyServesWhileAMovedGoodBuildIsBuiltAgain(t *testing
 // A BUILD THAT LEFT THE STORE BEFORE ITS MOVE, AT THE HOST (PF-D46), names the floor's copy as what
 // runs (PF-D55), never a missing program: the floor's v1.1.0 keeps serving whatever the advance does.
 func TestABuildThatLeftTheStoreAtTheHostNamesTheFloorsCopy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
@@ -920,6 +968,9 @@ func TestABuildThatLeftTheStoreAtTheHostNamesTheFloorsCopy(t *testing.T) {
 // advance whose recipe is not the manifest's — the series edited since the floor read it — serves
 // nothing, and the advance runs as one with nothing serving.
 func TestAFloorCopyOfAnotherRecipeServesNoAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	for _, tc := range []struct {
@@ -942,6 +993,9 @@ func TestAFloorCopyOfAnotherRecipeServesNoAdvance(t *testing.T) {
 // say), and with the good build's store entry gone that advance does not build the good build again,
 // held or not: the floor keeps its copy, and its stop names `yolo capture <bin>`.
 func TestAHeldAdvanceOverTheFloorsCopyOfTheGoodBuildBuildsNothing(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _ := floorServesGoneEntry(t)
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
 	fx.later(2 * time.Hour)
@@ -958,6 +1012,9 @@ func TestAHeldAdvanceOverTheFloorsCopyOfTheGoodBuildBuildsNothing(t *testing.T) 
 // floor's copy of the old recipe leaves bin/, `yolo host` does not start it, and the stop names the
 // revert.
 func TestAUsersFailedEditAtTheHostRemovesTheFloorsCopy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	launcher := filepath.Join(paths.HostFloorDir(), "bin", "tool")
@@ -986,6 +1043,9 @@ func TestAUsersFailedEditAtTheHostRemovesTheFloorsCopy(t *testing.T) {
 // copy, the advance's rebuild and the series' base both fail, and the launch's last line names the
 // act that builds it — never an install that claims to build it after the build already failed.
 func TestAGoneGoodBuildThatDoesNotBuildAgainNamesTheNextStep(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
@@ -1012,6 +1072,9 @@ func TestAGoneGoodBuildThatDoesNotBuildAgainNamesTheNextStep(t *testing.T) {
 }
 
 func TestProductionPatchedResolverConsumesPersistedFailureWithoutAdvancing(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -1050,6 +1113,9 @@ func TestProductionPatchedResolverConsumesPersistedFailureWithoutAdvancing(t *te
 // as the selection declares it (its series' root among it) and returns the state after, and its
 // Patched reads that state offline — the fixture's first advance's good build, from the check record.
 func TestTheProductionFloorWiresThePatchedAdvanceAndRead(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	progs := floorPrograms(selectConfiguredHostPacks().packs)
@@ -1089,6 +1155,9 @@ func TestTheProductionFloorWiresThePatchedAdvanceAndRead(t *testing.T) {
 }
 
 func TestHostUpdatePatchedProgramChecksInsideFrozenRecentPolicyWithoutRebuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
@@ -1117,6 +1186,9 @@ func TestHostUpdatePatchedProgramChecksInsideFrozenRecentPolicyWithoutRebuild(t 
 }
 
 func TestHostUpdateBuildFailureRefusesOldFloorDespiteBothHatches(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
@@ -1134,6 +1206,9 @@ func TestHostUpdateBuildFailureRefusesOldFloorDespiteBothHatches(t *testing.T) {
 }
 
 func TestHostUpdatePatchFailureRefusesDespiteBothHatches(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {

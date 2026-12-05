@@ -13,6 +13,9 @@ import (
 )
 
 func TestStatusOfAFixedUnmodifiedExtensionPromisesNoCheck(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, kind := range []string{"commit", "tag", "npm version"} {
 		t.Run(kind, func(t *testing.T) {
 			var fx *treeFixture

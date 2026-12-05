@@ -902,7 +902,7 @@ func testHostPlainFetchAuthority(t *testing.T, changeTip bool, changes []string)
 				} else if rc == 0 || got.target != "" {
 					t.Errorf("%s authority executed target: rc=%d target=%q", change, rc, got.target)
 				}
-			case <-time.After(10 * time.Second):
+			case <-time.After(eventGuard):
 				t.Fatal("HOST fetch did not settle")
 			}
 			after, err := os.ReadFile(forkLockPath())

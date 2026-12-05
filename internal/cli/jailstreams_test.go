@@ -72,6 +72,9 @@ func assertRelaysTheRuntime(t *testing.T, text string) {
 // is relayed with its own error. Red if the act stops handing the jail writers it tees, or the tail
 // stops preferring them over the keeper's.
 func TestCaptureOfATreeTheRuntimeRefusedRelaysTheRuntimesError(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newTreeFixture(t, `"f.txt"`)
 	withFakeCaptureJail(t, runtimeRefusingBuildJail)
 	var out, errw bytes.Buffer
@@ -84,6 +87,9 @@ func TestCaptureOfATreeTheRuntimeRefusedRelaysTheRuntimesError(t *testing.T) {
 // A launch's tree arm, the maintainer's scenario: the warning and the reason the jail is handed
 // relay the runtime's error.
 func TestATreeBuildJailTheRuntimeRefusedIsRelayedWithTheRuntimesError(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	withFakeCaptureJail(t, runtimeRefusingBuildJail)
 	d, out := fx.deliver(t, true)

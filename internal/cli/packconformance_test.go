@@ -9,17 +9,6 @@ import (
 	"testing"
 )
 
-func TestPackConformanceHelpListsVerb(t *testing.T) {
-	var out, errw bytes.Buffer
-	rc := packMain([]string{"--help"}, &out, &errw, false)
-	if rc != 0 {
-		t.Fatalf("rc=%d stderr=%s", rc, errw.String())
-	}
-	if !strings.Contains(out.String(), "yolo pack conformance") {
-		t.Errorf("yolo pack --help does not list conformance:\n%s", out.String())
-	}
-}
-
 func TestPackConformanceCommand(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "cli-conformance-pack")
 	loopholeDir := filepath.Join(dir, "loopholes", "demo-broker")

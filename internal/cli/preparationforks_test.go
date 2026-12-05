@@ -44,7 +44,7 @@ func setForkNextLaunch(t *testing.T) {
 
 func waitPreparation(t *testing.T, key string, ready func(preparationSnapshot) bool) preparationSnapshot {
 	t.Helper()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(eventGuard)
 	for {
 		snapshot, err := readPreparationSnapshot(key)
 		if err == nil && ready(snapshot) {
@@ -262,7 +262,7 @@ func TestPlainForkPreparationHeldMirrorDoesNotBlockStopOrAdmission(t *testing.T)
 	go func() { done <- runPlainForkPreparation(ctx, record, f, io.Discard) }()
 	select {
 	case <-started:
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		releaseMirror()
 		released = true
 		<-done
@@ -352,7 +352,7 @@ func TestPlainForkPreparationMissingCommitFetchContentionSkips(t *testing.T) {
 	go func() { done <- runPlainForkPreparation(ctx, record, f, io.Discard) }()
 	select {
 	case <-lockHeld:
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("timer did not perform a missing-commit checkout before the fetch contention")
 	}
 	select {
@@ -360,7 +360,7 @@ func TestPlainForkPreparationMissingCommitFetchContentionSkips(t *testing.T) {
 		if !errors.Is(fetchErr, packsrc.ErrLockHeld) {
 			t.Errorf("pinned-commit fetch error = %v, want errors.Is(ErrLockHeld)", fetchErr)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("timer did not attempt the pinned-commit fetch after checkout failed")
 	}
 	select {
@@ -368,7 +368,7 @@ func TestPlainForkPreparationMissingCommitFetchContentionSkips(t *testing.T) {
 		if taskErr != nil {
 			t.Errorf("busy timer source returned an error: %v", taskErr)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("busy timer source did not defer promptly")
 	}
 	outcome := outcomeOf(t, f.Key())

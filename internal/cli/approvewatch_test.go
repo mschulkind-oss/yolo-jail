@@ -500,7 +500,7 @@ func TestApproveWatchTextLiveProductionRequestsIncludeCompleteActionIdentity(t *
 			if got.code != ghbroker.ExitNoPerm {
 				t.Fatalf("denied production request returned %d: %q", got.code, got.stderr)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(eventGuard):
 			t.Fatal("denied production request did not drain")
 		}
 		if _, err := os.Stat(fixture.calls); !errors.Is(err, os.ErrNotExist) {

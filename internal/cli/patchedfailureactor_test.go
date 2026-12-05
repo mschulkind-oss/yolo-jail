@@ -32,6 +32,9 @@ func patchedActorLaunch(t *testing.T) (*patchedAdvanceFixture, string) {
 }
 
 func TestPatchActorSnapshotDoesNotAdoptLaterCheck(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, oldKey := patchedActorLaunch(t)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -66,6 +69,9 @@ func TestPatchActorSnapshotDoesNotAdoptLaterCheck(t *testing.T) {
 }
 
 func TestPatchActorBuildForksRetainsFailureWithGood(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, oldKey := patchedActorLaunch(t)
 	good := fx.record(t).Good
@@ -92,6 +98,9 @@ func patchedRecordLockPath(owner string) string {
 }
 
 func TestPatchActorBuildForksRetainsFailureOnRecordError(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, oldKey := patchedActorLaunch(t)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -111,6 +120,9 @@ func TestPatchActorBuildForksRetainsFailureOnRecordError(t *testing.T) {
 }
 
 func TestPatchActorLegacyConflictBeforeHoldAndGoodCut(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, oldKey := patchedActorLaunch(t)
 	good := fx.record(t).Good
@@ -146,6 +158,9 @@ func TestPatchActorLegacyConflictBeforeHoldAndGoodCut(t *testing.T) {
 }
 
 func TestPatchActorSecondReplayFailureNeverFallsBack(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -173,6 +188,9 @@ func TestPatchActorSecondReplayFailureNeverFallsBack(t *testing.T) {
 }
 
 func TestPatchActorOpaqueBeforeNextLaunchDelivery(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	prevTiming := treeUpdateTiming
@@ -220,6 +238,9 @@ func TestPatchActorForkWireRemainsCompatible(t *testing.T) {
 }
 
 func TestPatchActorUnsupportedTreeNoLegacyProbe(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	first, _ := fx.deliver(t, true)

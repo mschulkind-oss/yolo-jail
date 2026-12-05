@@ -15,6 +15,9 @@ import (
 type operationScopeTestKey struct{}
 
 func TestProductionFloorOrdinaryOperationContextKeepsColdRunnerPosture(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, parentKind := range []string{"background", "cancellable"} {
 		t.Run(parentKind, func(t *testing.T) {
 			fx := patchedFloorFixture(t)
@@ -51,6 +54,9 @@ func TestProductionFloorOrdinaryOperationContextKeepsColdRunnerPosture(t *testin
 }
 
 func TestProductionFloorServingAdvanceRetainsOperationContext(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newFloorPatchedFixture(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	fx.later(2 * time.Hour)
@@ -93,6 +99,9 @@ func TestProductionFloorServingAdvanceRetainsOperationContext(t *testing.T) {
 }
 
 func TestProductionFloorOperationCancellationReachesActualAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newFloorPatchedFixture(t)
 	v13 := fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	fx.later(2 * time.Hour)
@@ -179,6 +188,9 @@ func TestProductionFloorOperationCancellationReachesActualAdvance(t *testing.T) 
 }
 
 func TestProductionFloorStandaloneServingAdvanceUsesActualActScope(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newFloorPatchedFixture(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	fx.later(2 * time.Hour)
@@ -201,6 +213,9 @@ func TestProductionFloorStandaloneServingAdvanceUsesActualActScope(t *testing.T)
 }
 
 func TestPatchedAdvanceExternallyOwnedContextRetainsPosture(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	parent, cancel := context.WithCancel(context.WithValue(context.Background(), operationScopeTestKey{}, "external-lane"))
@@ -283,6 +298,9 @@ func TestPatchedAdvanceExternallyOwnedContextRetainsPosture(t *testing.T) {
 }
 
 func TestAdvanceOperationContextMergeDisposesCancellationForwarding(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	parent := context.WithValue(context.Background(), operationScopeTestKey{}, "store-operation")
 	sharedContext := context.WithValue(context.Background(), operationScopeTestKey{}, "shared-store")
@@ -349,7 +367,7 @@ func assertAdvanceOperationContextMerge(t *testing.T) {
 	cancelMerged()
 	select {
 	case <-merged.Done():
-	case <-time.After(2 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("explicit merged-context cleanup did not cancel the context")
 	}
 
@@ -370,7 +388,7 @@ func assertAdvanceOperationContextMerge(t *testing.T) {
 	cancelParentForCancel()
 	select {
 	case <-fromParent.Done():
-	case <-time.After(2 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("operation-parent cancellation did not cancel merged context")
 	}
 	cancelScopeForParentCancel()
@@ -384,7 +402,7 @@ func assertAdvanceOperationContextMerge(t *testing.T) {
 	cancelScopeForCancel()
 	select {
 	case <-fromScope.Done():
-	case <-time.After(2 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("scope cancellation did not cancel merged context")
 	}
 }

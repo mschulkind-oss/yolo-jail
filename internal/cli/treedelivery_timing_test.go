@@ -25,6 +25,9 @@ func phaseCount(events []perf.Event, name string, kind perf.Kind) int {
 }
 
 func TestTreeDeliveryTimingAtActualSlotCalls(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreesFixture(t, 1)
 	fx.slot(t, "podman", 1, nil) // establish an admitted tree, without recording
 	stubSpawn(t)
@@ -85,6 +88,9 @@ func TestEmptySlotTimingDoesNotClaimPreparation(t *testing.T) {
 }
 
 func TestRegistrationTimingSkipsUnsupportedAndInJailCalls(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreesFixture(t, 1)
 	for _, mode := range []string{"unsupported", "in jail"} {
 		t.Run(mode, func(t *testing.T) {
@@ -110,6 +116,9 @@ func TestRegistrationTimingSkipsUnsupportedAndInJailCalls(t *testing.T) {
 }
 
 func TestRegistrationTimingSurroundsActualSubscriptionWrite(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreesFixture(t, 1)
 	stubSpawn(t)
 	previous := treeUpdateTiming
@@ -138,6 +147,9 @@ func TestRegistrationTimingSurroundsActualSubscriptionWrite(t *testing.T) {
 }
 
 func TestRegistrationTimingReportsStartFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreesFixture(t, 1)
 	previousTiming, previousSpawn := treeUpdateTiming, preparationSpawn
 	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
@@ -169,6 +181,9 @@ func TestRegistrationTimingReportsStartFailure(t *testing.T) {
 // pair per check, so launch.fork_builds' time can be told apart by key and phase. Red if the pool's
 // build or check slot stops spanning what it runs.
 func TestThePoolSpansEachKeysBuildAndCheck(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreesFixture(t, 2)
 	var mu sync.Mutex
 	var events []perf.Event

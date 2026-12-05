@@ -61,6 +61,9 @@ func TestATreesAdmitReadsLinksAgainstTheBuildsWorkspace(t *testing.T) {
 // --assert`'s advance opens with that platform and runtime. Have advanceHostTrees hand the container
 // jail's platform, or no runtime, and this fails; on Linux both stay what they were.
 func TestAMacHostsTreeAdvanceRunsAsTheSandboxAccount(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, c := range []struct {
 		name, platform, runtime string
 		mac                     bool
@@ -101,6 +104,9 @@ func TestAMacHostsTreeAdvanceRunsAsTheSandboxAccount(t *testing.T) {
 // A MAC HOST READS WHICH BUILD SERVES A TREE under the same platform and runtime it builds with
 // (hostTreeServing, newAdvance), so the render links the darwin build the Mac made.
 func TestAMacHostReadsTheTreeBuildItMakes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newTreeFixture(t, `"f.txt"`)
 	asMacTreeHost(t, macSetup{account: true, privilege: true})
 	fx := packload.PatchedTrees(selectConfiguredHostPacks().packs)
@@ -124,6 +130,9 @@ func TestAMacHostReadsTheTreeBuildItMakes(t *testing.T) {
 // `yolo yolo-account create`, the render and the launch name that setup rather than a jail. Drop
 // hostTreeBuildBlocked from hostTreesBuild and the Mac advances a build that cannot run.
 func TestAMacThatCannotRunTheBuildActNamesTheSetup(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":false`)

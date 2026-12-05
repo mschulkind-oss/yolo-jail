@@ -53,6 +53,9 @@ func offlineFetches(t *testing.T) string {
 // network; once the network is up, the next fresh launch — ten minutes later, inside the hour the
 // failed attempt stamped — fetches the base itself and builds.
 func TestALaunchAfterAFailedFetchFetchesAgainAndBuilds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, first, _, _ := firstAdvance(t)
 	if first.delivery.Key == "" {
 		t.Fatal("the fixture's first advance built nothing")
@@ -100,6 +103,9 @@ func TestALaunchAfterAFailedFetchFetchesAgainAndBuilds(t *testing.T) {
 // A LAUNCH THAT HAS A GOOD BUILD TO RUN checks again too (LPC-D6 retired "an attempt counts"): after a
 // failed fetch it runs the good build, and the next launch, with the network back, fetches and builds.
 func TestAServingLaunchAfterAFailedFetchChecksAgain(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, first, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	offline := offlineFetches(t)

@@ -136,6 +136,9 @@ func TestAnEntryRecordedForOnePlatformIsRefusedForAnotherAndNamesTheNextStep(t *
 // for that first admission) does not refuse a Good build recorded for this jail's platform, and a
 // Good entry with no record for it still is.
 func TestCachedGoodJudgesThePlatformByTheRecordNotTheManifest(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, key := admittedCachedGood(t)
 	entry, err := (&capture.Store{Dir: paths.CapturesDir()}).Resolve(key)
 	if err != nil {

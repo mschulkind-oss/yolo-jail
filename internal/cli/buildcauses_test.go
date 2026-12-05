@@ -65,6 +65,9 @@ func bootRefusingJail(t *testing.T, runs *int, record bool, failures ...entrypoi
 // and nothing the launch is handed quotes the hold offer, a step's internal name or a joined line.
 // Red with the record's read (buildForkUnderLock's ReadBootRefusal) deleted.
 func TestABuildJailsBootRefusalIsRelayedInPlainWords(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	runs := 0
 	withFakeCaptureJail(t, bootRefusingJail(t, &runs, true, automodeFailure()))
@@ -88,6 +91,9 @@ func TestABuildJailsBootRefusalIsRelayedInPlainWords(t *testing.T) {
 // WITH NO RECORD (an entrypoint older than it), the jail's own last lines are relayed, the hold
 // offer left out. Red with jailTail's hold-offer filter deleted.
 func TestABuildJailsRefusalWithNoRecordLeavesOutTheHoldOffer(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	runs := 0
 	withFakeCaptureJail(t, bootRefusingJail(t, &runs, false))
@@ -147,6 +153,9 @@ func deliverOneAtATime(t *testing.T, trees []packload.Fork) (map[string]run.Tree
 // one is handed the first's cause, so the launch says it once. In a pool of one slot that is every
 // later key. Red with the advance's refusedSeal check deleted.
 func TestABuildJailsConfigRefusalSkipsEveryBuildSealedTheSameWay(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	_, trees := threeTreeFixture(t)
 	runs := 0
 	withFakeCaptureJail(t, bootRefusingJail(t, &runs, true, automodeFailure()))
@@ -184,6 +193,9 @@ func TestABuildJailsConfigRefusalSkipsEveryBuildSealedTheSameWay(t *testing.T) {
 // A REFUSAL AT THE TREE'S OWN DIRECTORY depends on the tree, so the next build is started. Red if
 // configRefused stops reading the failures' paths.
 func TestARefusalAtTheTreesOwnDirectorySkipsNothing(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	_, trees := threeTreeFixture(t)
 	runs := 0
 	withFakeCaptureJail(t, func(o run.Options) int {
@@ -201,6 +213,9 @@ func TestARefusalAtTheTreesOwnDirectorySkipsNothing(t *testing.T) {
 // "Fix what it names", as does a read-only path no selected pack makes writable, which the user's
 // own jail refuses too. Red with buildCause's yolo-bug test deleted, or its writable-dir test.
 func TestWhoCanFixABuildJailsRefusal(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		failure entrypoint.GenFailure
 		bug     bool
@@ -240,6 +255,9 @@ func TestWhoCanFixABuildJailsRefusal(t *testing.T) {
 // builds are done, saying the launch stops. Under YOLO_ALLOW_PATCH_FAILURES the group says what still
 // runs instead. Red with deliverTreesForLaunch's flush deleted, or with the build's stop deleted.
 func TestANewerBuildsRefusalWhileTheGoodBuildServesStopsTheLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, bypass := range []string{"", "1"} {
 		t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 		fx, trees := threeTreeFixture(t)
@@ -276,6 +294,9 @@ func TestANewerBuildsRefusalWhileTheGoodBuildServesStopsTheLaunch(t *testing.T) 
 // that runtime's limit, the likeliest cause there, with the capture that builds it once the other
 // jails stop; on podman it does not. Red with flush leaving out the runtime's line.
 func TestAHeldBuildOnAppleContainerNamesItsLimit(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	allowAppleContainerBuild(t)
 	for _, rt := range []string{"container", "podman"} {
 		fx, trees := threeTreeFixture(t)
@@ -308,6 +329,9 @@ func TestAHeldBuildOnAppleContainerNamesItsLimit(t *testing.T) {
 // its own. Red with buildFailedLines' or noFit's warning printed at a jail launch with nothing
 // serving, or with the act printing the block the launch prints, or handing no typed failure.
 func TestABuildThatLeavesNothingAtALaunchIsSaidOnceByTheLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.rc = 2
@@ -345,6 +369,9 @@ func TestABuildThatLeavesNothingAtALaunchIsSaidOnceByTheLaunch(t *testing.T) {
 // refusal groups and says once (run's missingbuilds.go). Red with the act printing a not-started
 // build's cause at a jail launch, or with the causes stopping being Same.
 func TestBuildsSealedAlikeThatStartTogetherAreEachHandedTheOneCause(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	_, trees := threeTreeFixture(t)
 	runs := 0
 	withFakeCaptureJail(t, bootRefusingJail(t, &runs, true, automodeFailure()))

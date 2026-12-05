@@ -204,6 +204,9 @@ func mustBeEmpty(t *testing.T, dir string) {
 // lint fixture redirects TMPDIR. Copy the actual test binary outside cmd/go's work tree and run
 // only the real upstream-lint test in a fresh process so the fixture's cleanup check sees that call.
 func TestPackLintOnlineChecksTheUpstreamInAScratchMirrorFirstCall(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	const childEnv = "YOLO_TEST_PACKLINT_EXTERNAL_FIRSTCALL"
 	if os.Getenv(childEnv) == "1" {
 		TestPackLintOnlineChecksTheUpstreamInAScratchMirror(t)
@@ -268,6 +271,9 @@ func TestPackLintOnlineChecksTheUpstreamInAScratchMirrorFirstCall(t *testing.T) 
 // --ONLINE CHECKS THE UPSTREAM, in a scratch mirror it deletes, writing nothing into the pack store:
 // the ref, what the follow rule finds, and the series replayed at its base.
 func TestPackLintOnlineChecksTheUpstreamInAScratchMirror(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f, tmp := lintOnlineHome(t)
 	v11 := f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	rc, out := lintArgs(t, "--online", f.forkDir)
@@ -295,6 +301,9 @@ func TestPackLintOnlineChecksTheUpstreamInAScratchMirror(t *testing.T) {
 
 // --ONLINE FAILS A REF THE UPSTREAM DOES NOT HAVE, naming it.
 func TestPackLintOnlineFailsAMissingRef(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f, tmp := lintOnlineHome(t)
 	f.writeManifest(t, "v9.9.9", "")
 	rc, out := lintArgs(t, "--online", f.forkDir)
@@ -308,6 +317,9 @@ func TestPackLintOnlineFailsAMissingRef(t *testing.T) {
 // Whether that fails lint is the check's verdict (onlineVerdict): the check builds the series' base
 // there and records a note, not a problem (PF-D60), so lint warns and passes.
 func TestPackLintOnlineReportsATaglessUpstream(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f, _ := lintOnlineHome(t)
 	upstreamGit(t, f.repo, "tag", "-d", "v1.0.0")
 	f.commitMsg(t, "untagged", "", map[int]string{14: "fourteen"})
@@ -322,6 +334,9 @@ func TestPackLintOnlineReportsATaglessUpstream(t *testing.T) {
 // --ONLINE FAILS A SERIES THAT DOES NOT APPLY AT ITS OWN BASE: the replay's base error, naming the
 // re-export.
 func TestPackLintOnlineFailsASeriesThatDoesNotApplyAtItsBase(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f, _ := lintOnlineHome(t)
 	moved := f.commit(t, "v1.1.0", map[int]string{10: "TEN"})
 	dir := filepath.Join(f.forkDir, "patches")
@@ -347,6 +362,9 @@ func TestPackLintOnlineFailsASeriesThatDoesNotApplyAtItsBase(t *testing.T) {
 // AN UPSTREAM --ONLINE CANNOT FETCH fails, naming lint as the act to run again; without --online the
 // same pack lints clean, touching no network.
 func TestPackLintOnlineFailsAnUpstreamItCannotFetch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f, tmp := lintOnlineHome(t)
 	if err := os.RemoveAll(f.repo); err != nil {
 		t.Fatal(err)
@@ -364,6 +382,9 @@ func TestPackLintOnlineFailsAnUpstreamItCannotFetch(t *testing.T) {
 
 // A PATCHED EXTENSION is checked online as a patched fork is, by its key.
 func TestPackLintOnlineChecksAPatchedExtension(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f, _ := lintOnlineHome(t)
 	ext := filepath.Join(t.TempDir(), "matt")
 	if err := os.CopyFS(filepath.Join(ext, "patches"), os.DirFS(filepath.Join(f.forkDir, "patches"))); err != nil {
@@ -380,6 +401,9 @@ func TestPackLintOnlineChecksAPatchedExtension(t *testing.T) {
 
 // A GIT TOO OLD FOR THE REPLAY names updating git and lint as the next steps (PF-D58's rule).
 func TestPackLintOnlineUnderAnOldGitNamesUpdatingGit(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f, _ := lintOnlineHome(t)
 	realGit, err := exec.LookPath("git")
 	if err != nil {
@@ -402,6 +426,9 @@ func TestPackLintOnlineUnderAnOldGitNamesUpdatingGit(t *testing.T) {
 
 // A CTRL-C ends the online checks, says so, and still deletes the scratch mirror.
 func TestPackLintOnlineInterruptedDeletesItsScratchMirror(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f, tmp := lintOnlineHome(t)
 	prev := lintOnlineInterrupt
 	lintOnlineInterrupt = func() (context.Context, func()) {
@@ -420,6 +447,9 @@ func TestPackLintOnlineInterruptedDeletesItsScratchMirror(t *testing.T) {
 // THE ONLINE CHECKS' GIT RUNS UNDER THE INTERRUPT, so a Ctrl-C ends a fetch in flight rather than
 // waiting it out: the scratch store carries the interrupt's context.
 func TestPackLintOnlineRunsItsGitUnderTheInterrupt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f, _ := lintOnlineHome(t)
 	type key struct{}
 	prevInt, prevStore := lintOnlineInterrupt, lintOnlineStore
@@ -523,6 +553,9 @@ func TestPackLintOnlineSaysABadFollowOrSourceOnce(t *testing.T) {
 // --ONLINE NAMES WHAT A TAG, A COMMIT AND A HEAD RULE HOLD THE SERIES AT (PF-D64): the commit a tag
 // or a commit holds, and the head a `follow: "head"` branch follows.
 func TestPackLintOnlineNamesATagACommitAndAHeadRule(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f, _ := lintOnlineHome(t)
 	for _, c := range []struct{ ref, follow, want string }{
 		{"v1.0.0", "", "?ref=v1.0.0 is a tag, which holds the series at v1.0.0 (" + shortSHA(f.base) + ")"},

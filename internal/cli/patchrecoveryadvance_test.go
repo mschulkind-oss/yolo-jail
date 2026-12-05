@@ -68,6 +68,9 @@ func conflictAtV14(t *testing.T) (*patchedAdvanceFixture, advanceResult) {
 // SCENARIO 1: a release the series takes, tagged after a recorded conflict, is built by the next
 // launch whose check runs; a newer conflicting one then becomes the failure the launch names.
 func TestARecordedConflictFollowsANewerReleaseAtALaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, r := conflictAtV14(t)
 	fx.commit(t, "v1.5.0", fitting)
 	fx.later(2 * time.Hour)
@@ -93,6 +96,9 @@ func TestARecordedConflictFollowsANewerReleaseAtALaunch(t *testing.T) {
 // THE NEXT LAUNCH PROBES (LPC-D6): a newer release published after the recorded conflict is found at once, not
 // after an hour, and builds.
 func TestANewerReleaseOvertakesARecordedConflictAtTheNextLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _ := conflictAtV14(t)
 	fx.commit(t, "v1.5.0", fitting)
 	fx.later(time.Minute)
@@ -104,6 +110,9 @@ func TestANewerReleaseOvertakesARecordedConflictAtTheNextLaunch(t *testing.T) {
 
 // SCENARIO 6: `yolo capture` (a forced check) builds the release that fits.
 func TestCaptureFollowsTheNewestPastARecordedConflict(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _ := conflictAtV14(t)
 	fx.commit(t, "v1.5.0", fitting)
 	var out, errw bytes.Buffer
@@ -118,6 +127,9 @@ func TestCaptureFollowsTheNewestPastARecordedConflict(t *testing.T) {
 // SCENARIO 5: `yolo pack update` reports the fitting release, a held launch runs the good build past
 // the recorded failure, and back on updates the launch builds the newer release.
 func TestPackUpdateAndAHeldLaunchFollowTheNewest(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, r := conflictAtV14(t)
 	fx.commit(t, "v1.5.0", fitting)
 	rc, out, errw := packVerb(t, "update")
@@ -141,6 +153,9 @@ func TestPackUpdateAndAHeldLaunchFollowTheNewest(t *testing.T) {
 // names the release skipped; an edit is built at the good build's commit, the failure for another
 // version ignored.
 func TestAHoldRunsTheGoodBuildPastARecordedFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, r := conflictAtV14(t)
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
 	fx.later(2 * time.Hour)
@@ -161,6 +176,9 @@ func TestAHoldRunsTheGoodBuildPastARecordedFailure(t *testing.T) {
 // YOLO_ALLOW_PATCH_FAILURES TAKES NAMES: a key, a pack or a bin covers the fork; another name does
 // not; `1` still does.
 func TestAllowPatchFailuresIsScopedByName(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, r := conflictAtV14(t)
 	for _, tc := range []struct {
 		value string
@@ -178,6 +196,9 @@ func TestAllowPatchFailuresIsScopedByName(t *testing.T) {
 // THE HATCH LIST (§6.8): with the good build serving a conflict, the patch failure's own bypass naming
 // what it runs, then skip-patches; no walk-back, since nothing newer than the serving build is left.
 func TestTheHatchListOfAServingConflict(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _ := conflictAtV14(t)
 	fx.later(2 * time.Hour)
 	failed, out, _ := fx.launch(t, "podman")
@@ -194,6 +215,9 @@ func TestTheHatchListOfAServingConflict(t *testing.T) {
 // built and said, and it STICKS: the next launch without the variable runs it held, with no refusal,
 // until a release that fits replaces it.
 func TestTheWalkBackBuildsAnOlderFitAndSticksUntilUpstreamMoves(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.AllowPatchFailuresEnv, "")
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "")
 	fx := newPatchedAdvanceFixture(t, "")
@@ -250,6 +274,9 @@ func TestTheWalkBackBuildsAnOlderFitAndSticksUntilUpstreamMoves(t *testing.T) {
 // ONCE A NEWER RELEASE CONFLICTS TOO, the hold no longer covers it: the launch refuses, listing the
 // bypass that runs the walked-back build.
 func TestAWalkedBackBuildRefusesOnceANewerReleaseConflicts(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.AllowPatchFailuresEnv, "")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -274,6 +301,9 @@ func TestAWalkedBackBuildRefusesOnceANewerReleaseConflicts(t *testing.T) {
 // SCENARIO 3: an edited series that the newest does not take lists cached-good and the walk-back;
 // with the walk-back it is built at the older release that takes it.
 func TestTheWalkBackBuildsAnEditedSeriesOnAnOlderRelease(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _ := conflictAtV14(t)
 	patches, _ := filepath.Glob(filepath.Join(fx.forkDir, "patches", "*.patch"))
 	data, err := os.ReadFile(patches[0])
@@ -300,6 +330,9 @@ func TestTheWalkBackBuildsAnEditedSeriesOnAnOlderRelease(t *testing.T) {
 
 // C17 (§5): a failed build of an edited series, with an older good build here, lists cached-good.
 func TestAFailedEditListsCachedGood(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "")
 	fx, _, _, _, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", fitting)
@@ -317,6 +350,9 @@ func TestAFailedEditListsCachedGood(t *testing.T) {
 
 // SCENARIO 7 WITH THE VARIABLE: every build fails, and the walk-back stops at three builds.
 func TestTheWalkBackBuildsAtMostThreeTimes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "1")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -332,6 +368,9 @@ func TestTheWalkBackBuildsAtMostThreeTimes(t *testing.T) {
 // THE WALK-BACK AT `yolo host -- <bin>`: nothing of the fork is here, the newest conflicts, and the
 // host launch builds the older fit and runs it.
 func TestTheWalkBackAtAHostLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -352,6 +391,9 @@ func TestTheWalkBackAtAHostLaunch(t *testing.T) {
 
 // THE WALK-BACK AT `yolo capture`: the forced advance builds the older fit.
 func TestTheWalkBackAtCapture(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "forkpack/tool")
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -367,6 +409,9 @@ func TestTheWalkBackAtCapture(t *testing.T) {
 
 // A PATCHED EXTENSION walks back through the same advance, and its refusal carries the hatch list.
 func TestTheWalkBackOfAPatchedExtension(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})

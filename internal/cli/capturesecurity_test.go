@@ -160,7 +160,7 @@ func TestProgramCaptureDriverCancellationReapsEscapedDescendants(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("cancellation: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("cancellation unbounded")
 	}
 	assertCaptureDescendantsGone(t, home)

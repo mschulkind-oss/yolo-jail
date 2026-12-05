@@ -47,7 +47,7 @@ func TestConfigApprovalDiffDoesNotReadUserConfigThroughDispatch(t *testing.T) {
 		if err != nil {
 			t.Fatalf("approval-diff subprocess failed: %v", err)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventGuard):
 		_ = cmd.Process.Kill()
 		<-done
 		t.Fatal("approval-diff opened the user's config FIFO; dispatch must not read user config")

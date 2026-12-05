@@ -1193,6 +1193,14 @@ func (s *Store) GitVersionContext(ctx context.Context) (string, error) {
 	return v, nil
 }
 
+// PrimeGitVersion records version as this process's answer for the default git, as GitVersion
+// would after asking it. Production never calls it: a test binary that runs tests in child
+// processes (internal/cli's patchedTestInChild) hands each child the answer its parent already
+// has, so splitting tests across processes does not multiply `git version` starts.
+func PrimeGitVersion(version string) {
+	gitVersions.Store(storeGit(), version)
+}
+
 // gitAtLeast reports whether a `git version` string is at least min (major, minor). A version it
 // cannot read is taken as new enough: git then says itself what it cannot do.
 func gitAtLeast(v string, min [2]int) bool {

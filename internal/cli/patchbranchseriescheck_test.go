@@ -17,6 +17,9 @@ import (
 )
 
 func TestSeriesCheckRequiresACurrentRecordedPatchBranchVerdictByDefault(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
@@ -29,6 +32,9 @@ func TestSeriesCheckRequiresACurrentRecordedPatchBranchVerdictByDefault(t *testi
 }
 
 func TestSeriesCheckUsesTheRecordedPatchBranchVerdictAndNamesStaleRemedy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
@@ -72,6 +78,9 @@ func TestSeriesCheckUsesTheRecordedPatchBranchVerdictAndNamesStaleRemedy(t *test
 }
 
 func TestSeriesCheckHydratesOnlyTheExactSelectedWorkspacePackIdentity(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	inRepoPatchBranch(t, fx, "../..?ref=mine")
@@ -174,6 +183,9 @@ func TestSeriesCheckHydratesOnlyTheExactSelectedWorkspacePackIdentity(t *testing
 }
 
 func TestSeriesCheckUsesRecordedConflictWithoutWalking(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{11: "eleven"})
 	if _, out, _ := fx.launch(t, "podman"); len(fx.builds) != 0 {
@@ -192,6 +204,9 @@ func TestSeriesCheckUsesRecordedConflictWithoutWalking(t *testing.T) {
 }
 
 func TestSeriesCheckReportsUnavailableWhenNoRecordedMergeVerdictExists(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	fx.launch(t, "podman")
@@ -222,6 +237,9 @@ func TestSeriesCheckReportsUnavailableWhenNoRecordedMergeVerdictExists(t *testin
 }
 
 func TestSeriesCheckOnlineRefreshesPatchBranchInScratch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
@@ -235,6 +253,9 @@ func TestSeriesCheckOnlineRefreshesPatchBranchInScratch(t *testing.T) {
 }
 
 func TestSeriesCheckSaysWhetherTheNewestUpstreamMergesThePatchBranch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	tip := upstreamGit(t, fx.patchBranch, "rev-parse", "mine")
@@ -254,6 +275,9 @@ func TestSeriesCheckSaysWhetherTheNewestUpstreamMergesThePatchBranch(t *testing.
 }
 
 func TestSeriesCheckNamesAPatchBranchConflictAndTheMergeThatRepairsIt(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{11: "eleven"})
 	rc, out, errw := seriesVerb(t, "check", "--online", fx.forkDir)
@@ -267,6 +291,9 @@ func TestSeriesCheckNamesAPatchBranchConflictAndTheMergeThatRepairsIt(t *testing
 
 // A PATCH BRANCH THAT CANNOT BE FETCHED names the fetch, and the check to run again.
 func TestSeriesCheckOfAPatchBranchItCannotFetchNamesTheNextStep(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.writePatchBranchManifest(t, "git+file://"+filepath.Join(t.TempDir(), "gone")+"?ref=mine")
 	rc, out, errw := seriesVerb(t, "check", "--online", fx.forkDir)

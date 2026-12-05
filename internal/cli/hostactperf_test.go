@@ -56,6 +56,9 @@ func treeSpans(family string) []string {
 // every step of the extension's advance, build and render, each named by the extension's key, and
 // the two tree steps after the gate: the stop without a tree, and the lines naming each build.
 func TestAHostLaunchTimesEveryStepOfItsExtensionsBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true`)
@@ -76,6 +79,9 @@ func TestAHostLaunchTimesEveryStepOfItsExtensionsBuild(t *testing.T) {
 // advance and build, and the floor's own: the preparation the advance runs in, the floor lock's wait,
 // the install, the build's materialize, the launcher's command and the publish.
 func TestAHostLaunchTimesEveryStepOfItsForksBuildAndFloorInstall(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	t.Setenv(paths.TimingEnv, "1")
@@ -99,6 +105,9 @@ func TestAHostLaunchTimesEveryStepOfItsForksBuildAndFloorInstall(t *testing.T) {
 // `yolo host apply --assert` RECORDS THE SAME STEPS UNDER ITS OWN FAMILY, host_apply, so an apply's
 // build is not mistaken for a launch's in the one machine-wide file.
 func TestAHostApplyTimesItsExtensionsBuildUnderItsOwnFamily(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.writeTreePackConfig(t, "own")
 	t.Setenv(paths.TimingEnv, "1")

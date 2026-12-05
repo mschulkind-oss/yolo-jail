@@ -17,6 +17,9 @@ import (
 // digest points (OQ-RO9), so it prints the selected fork's build line whole with the digest the
 // launch shows. Driven through packMain, so the dispatch is pinned too.
 func TestPackStatusKeyPrintsTheFullBuildLine(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPatchedFixture(t, "")
 	var out, errw bytes.Buffer
 	if rc := packMain([]string{"status", "forkpack/tool"}, &out, &errw, false); rc != 0 {
@@ -32,6 +35,9 @@ func TestPackStatusKeyPrintsTheFullBuildLine(t *testing.T) {
 // TestPackStatusKeyNamesTheKeysThatExist: a key nothing selected builds is refused with the keys
 // that are, and a word that is not a key at all is a usage error naming the shape.
 func TestPackStatusKeyNamesTheKeysThatExist(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPatchedFixture(t, "")
 	var out, errw bytes.Buffer
 	if rc := packMain([]string{"status", "forkpack/nope"}, &out, &errw, false); rc != 1 ||
@@ -55,6 +61,9 @@ func TestPackStatusKeyNamesTheKeysThatExist(t *testing.T) {
 // here (a store miss, a local path this process cannot read: the ordinary case in a jail) is not
 // "nothing selected builds it" — it says the pack did not resolve, why, and what to run next.
 func TestPackStatusKeySaysWhenItsPackDidNotResolve(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	if err := os.Rename(f.forkDir, f.forkDir+".gone"); err != nil {
 		t.Fatal(err)
@@ -73,6 +82,9 @@ func TestPackStatusKeySaysWhenItsPackDidNotResolve(t *testing.T) {
 // TestPackStatusKeyInAJailPointsAtTheHost: in a jail, the unresolved pack's next step is the host,
 // where the launch disclosed the digest.
 func TestPackStatusKeyInAJailPointsAtTheHost(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	if err := os.Rename(f.forkDir, f.forkDir+".gone"); err != nil {
 		t.Fatal(err)
@@ -88,6 +100,9 @@ func TestPackStatusKeyInAJailPointsAtTheHost(t *testing.T) {
 // The public key command must retain durable failure/retry evidence even when
 // the next-launch report has already consumed its one-shot outcome.
 func TestPackStatusKeyRetainsPreparationAfterNoticeConsumption(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, phase := range []string{"failed", "inactive"} {
 		t.Run(phase, func(t *testing.T) {
 			newPatchedFixture(t, "")

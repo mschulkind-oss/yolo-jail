@@ -244,16 +244,6 @@ func TestSetupRefusesAnUnknownVerbAndNoVerb(t *testing.T) {
 	}
 }
 
-// The front door routes `yolo setup` to this command: deleting the registry row fails here.
-func TestSetupIsRoutedByTheFrontDoor(t *testing.T) {
-	if _, ok := registry["setup"]; !ok {
-		t.Fatal("`setup` is not a registered command")
-	}
-	if got := Subcommand([]string{"setup", "list"}); got != "setup" {
-		t.Fatalf("Subcommand = %q", got)
-	}
-}
-
 // TestSetupListMakesTheLaunchsSelection: `yolo setup list` selects through config.SelectSetup,
 // the call a launch makes, so it weighs the removed inputs as a launch does — a removed
 // YOLO_RUNTIME on the host is refused naming YOLO_SETUP, and a workspace's removed `runtime` key

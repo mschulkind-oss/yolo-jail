@@ -154,13 +154,6 @@ func TestNixRootsWithoutAWorkspaceRefuses(t *testing.T) {
 	}
 }
 
-// The front door's wiring: the registry entry is what makes the command exist.
-func TestNixRootsIsRegistered(t *testing.T) {
-	if _, ok := registry["nix-roots"]; !ok {
-		t.Fatal("nix-roots is not in the dispatch registry")
-	}
-}
-
 // roots.json is jail-written; the host prints none of its control characters.
 func TestNixRootsListEscapesWhatTheJailWrote(t *testing.T) {
 	env, ws, sp, _ := nixRootsFixture(t)

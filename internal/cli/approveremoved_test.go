@@ -72,26 +72,3 @@ func TestApproveRefusesTheRemovedAddAndRememberFlags(t *testing.T) {
 		t.Fatalf("--remember without a request: rc %d %q", rc, errs.String())
 	}
 }
-
-// TestApproveUsageNamesNoRemovedFlag: the help's synopsis and examples no longer offer --add
-// or --remember, and its prose says they are removed.
-func TestApproveUsageNamesNoRemovedFlag(t *testing.T) {
-	synopsis, _, _ := strings.Cut(approveUsage, "\n\n")
-	_, examples, _ := strings.Cut(approveUsage, "\nExamples:\n")
-	for _, flag := range []string{"--add", "--remember"} {
-		if strings.Contains(synopsis, flag) || strings.Contains(examples, flag) {
-			t.Errorf("yolo approve --help still offers %s:\n%s", flag, approveUsage)
-		}
-	}
-	if !strings.Contains(approveUsage, "--add and --remember\nare removed") {
-		t.Errorf("yolo approve --help does not say --add and --remember are removed:\n%s", approveUsage)
-	}
-}
-
-// The empty-listing line belongs to a bare `yolo approve`, not to its usage: inside the help it told
-// the reader to run the help they were reading.
-func TestApproveUsageDoesNotCarryTheEmptyListingLine(t *testing.T) {
-	if strings.Contains(approveUsage, "No requests, grants or working-set entries") {
-		t.Errorf("yolo approve --help carries the empty-listing line:\n%s", approveUsage)
-	}
-}

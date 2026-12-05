@@ -193,7 +193,7 @@ func TestPrepareOrdinaryFinalActInterruptOverridesCompletedTypedError(t *testing
 			}
 			select {
 			case <-inner.Done():
-			case <-time.After(3 * time.Second):
+			case <-time.After(eventGuard):
 				t.Fatal("interrupt not routed")
 			}
 		})

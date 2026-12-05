@@ -23,6 +23,9 @@ import (
 // file. It is now kept, ANSI-free, in the build's log as it streams, and the launch's own lines —
 // teed into host-launch.log — say where.
 func TestAHostForkBuildsJailOutputIsKept(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	build := fx.buildJail(t)
@@ -67,6 +70,9 @@ func TestAHostForkBuildsJailOutputIsKept(t *testing.T) {
 // A TREE BUILD'S LOG IS ANSI-FREE: the lane's lines arrive rendered for a color terminal, and the
 // copy tree-build-<key>.log keeps is stripped as a launch log's is.
 func TestATreeBuildsLogHoldsNoEscapeSequences(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	// writeHostConfig names the agent pack, so it must exist for the selection to resolve.
 	fx.listTreeForAgent(t)

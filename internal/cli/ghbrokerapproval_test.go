@@ -164,7 +164,7 @@ func (p *githubApprovalBroker) restart(t *testing.T) {
 	}
 	select {
 	case <-p.done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(eventGuard):
 		_ = syscall.Kill(-old.Process.Pid, syscall.SIGKILL)
 		<-p.done
 		t.Fatal("the production broker did not drain before restart")

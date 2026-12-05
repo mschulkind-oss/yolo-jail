@@ -13,6 +13,9 @@ import (
 
 // A SIBLING THIS YOLO CANNOT READ is skipped and said, and the series beside it is still checked.
 func TestTheScratchActsSayASkippedSiblingAndCheckTheSeries(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	writeFile(t, f.manifest, `{"name":"forkpack","contributes":[{"kind":"kind-from-a-newer-yolo"},`+
@@ -28,6 +31,9 @@ func TestTheScratchActsSayASkippedSiblingAndCheckTheSeries(t *testing.T) {
 // A PATCHED FORK THIS YOLO CANNOT READ is named, with its field and `update yolo`, before the
 // refusal that finds no series.
 func TestTheScratchActsNameAPatchedForkTheyCannotRead(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	writeFile(t, f.manifest, `{"name":"forkpack","contributes":[{"kind":"program","bin":"tool","via":"source",`+
 		`"fork_of":"basepack","source":"git+file://`+f.repo+`?ref=main","patches":"patches",`+

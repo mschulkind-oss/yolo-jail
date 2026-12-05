@@ -14,6 +14,9 @@ import (
 )
 
 func TestPreparationOutputRecipeEditCancelsPausedChild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubPreparationWorkerStart(t)
@@ -34,7 +37,7 @@ func TestPreparationOutputRecipeEditCancelsPausedChild(t *testing.T) {
 	ticks <- pf.now
 	select {
 	case <-started:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		stop()
 		<-done
 		t.Fatal("child never started")
@@ -48,7 +51,7 @@ func TestPreparationOutputRecipeEditCancelsPausedChild(t *testing.T) {
 	ticks <- pf.now
 	select {
 	case <-cancelled:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		stop()
 		<-done
 		t.Fatal("output-only recipe edit did not cancel stale child")
@@ -59,7 +62,7 @@ func TestPreparationOutputRecipeEditCancelsPausedChild(t *testing.T) {
 	// short. Wait for the record the tick writes, then stop.
 	var state preparationState
 	var i int
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(eventGuard)
 	for {
 		state, err = loadPreparationState()
 		i = preparationRecordIndex(state, poolKeyA, "podman", patchedTestPlatform)
@@ -79,6 +82,9 @@ func TestPreparationOutputRecipeEditCancelsPausedChild(t *testing.T) {
 }
 
 func TestPreparationScopedFilteredSnapshotsRetireOnlyOwnedCopies(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	manifest := filepath.Join(pf.home, ".config", "yolo-jail", "config.jsonc")
 	b, err := os.ReadFile(manifest)

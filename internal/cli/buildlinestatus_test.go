@@ -37,6 +37,9 @@ func TestCaptureRunRecordsTheBuildLinesOwnStatus(t *testing.T) {
 // A CONTAINER BUILD JAIL ASKS FOR THE RECORD in its workspace, where buildFork reads it: a fork's
 // argv and a patched extension's alike.
 func TestAContainerBuildJailRecordsItsLinesStatusInItsWorkspace(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	want := "--line-status=" + path.Join(containerWorkspace, capture.InstallerStatusLeaf)
 	fx := newTreeFixture(t, `"f.txt"`)
 	if d, stream := fx.deliverWithStream(t, t.TempDir()); d.Dir == "" {

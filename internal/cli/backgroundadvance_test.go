@@ -65,6 +65,9 @@ func readyForABackgroundAdvance(t *testing.T) *poolFixture {
 // the background mode, with nothing handed; a key the config does not carry is recorded unresolved.
 // Red if the background advance stops resolving its keys itself, or stops setting the mode.
 func TestTheBackgroundAdvanceResolvesItsKeysFromTheUserSelection(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	want := map[string]packload.Fork{}
 	for _, f := range packload.PatchedTrees(selectConfiguredHostPacks().packs) {
@@ -107,6 +110,9 @@ func TestTheBackgroundAdvanceResolvesItsKeysFromTheUserSelection(t *testing.T) {
 // found through packload.PatchedForks, not only PatchedTrees, and its advance runs in the background
 // mode. Red if the resolver stops listing patched forks.
 func TestTheBackgroundAdvanceResolvesAPatchedForkFromTheUserSelection(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	var mu sync.Mutex
 	seen := map[string]advanceOptions{}
@@ -139,6 +145,9 @@ func TestTheBackgroundAdvanceResolvesAPatchedForkFromTheUserSelection(t *testing
 // A KEY ANOTHER BACKGROUND ADVANCE RUNS is skipped at once, its record left alone. Red if the key's
 // background lock is waited for or ignored.
 func TestTheBackgroundAdvanceSkipsAKeyWhoseLockIsHeld(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPoolFixture(t)
 	lk, err := pidlock.Acquire(backgroundKeyLock(poolKeyA), pidlock.NoWait, nil)
 	if err != nil {
@@ -157,7 +166,7 @@ func TestTheBackgroundAdvanceSkipsAKeyWhoseLockIsHeld(t *testing.T) {
 	go func() { runBackgroundAdvanceUnder(context.Background(), bgArgs(poolKeyA), &out); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(10 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the background advance waited for a held key lock")
 	}
 	if len(ran) != 0 || !strings.Contains(out.String(), "skipped — another background update") {
@@ -172,6 +181,9 @@ func TestTheBackgroundAdvanceSkipsAKeyWhoseLockIsHeld(t *testing.T) {
 // once: nothing is fetched or recorded, and the outcome is skipped. Red if the background check waits,
 // or records the held lock as a failure.
 func TestABackgroundCheckSkipsAHeldRecordLock(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	readyForABackgroundAdvance(t)
 	store := patchedAdvanceStore(true)
 	recPath := store.CheckRecordPath(poolKeyA)
@@ -194,7 +206,7 @@ func TestABackgroundCheckSkipsAHeldRecordLock(t *testing.T) {
 	go func() { runBackgroundAdvanceUnder(context.Background(), bgArgs(poolKeyA), &out); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(10 * time.Second):
+	case <-time.After(eventGuard):
 		close(release)
 		<-done
 		t.Fatalf("the background check waited for a held record lock:\n%s", out.String())
@@ -218,6 +230,9 @@ func TestABackgroundCheckSkipsAHeldRecordLock(t *testing.T) {
 // A BUILD WHOSE LOCK ANOTHER BUILD HOLDS — a foreground launch building the same candidate — is
 // skipped, never waited for, and builds nothing. Red if the background build waits on the lock.
 func TestABackgroundBuildSkipsAHeldBuildLock(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	// BOTH foreground builds wait inside their build jails, so neither holds the repository's mirror
 	// lock for its replay when the background advance walks: the build lock is all that is held.
@@ -236,7 +251,7 @@ func TestABackgroundBuildSkipsAHeldBuildLock(t *testing.T) {
 	go func() { pf.launch(t, "podman", &run.ActInterrupt{}); close(launched) }()
 	select {
 	case <-entered:
-	case <-time.After(20 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the foreground build never started")
 	}
 	builds.Delete(poolKeyA)
@@ -245,7 +260,7 @@ func TestABackgroundBuildSkipsAHeldBuildLock(t *testing.T) {
 	go func() { runBackgroundAdvanceUnder(context.Background(), bgArgs(poolKeyA), &out); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(10 * time.Second):
+	case <-time.After(eventGuard):
 		close(release)
 		<-done
 		<-launched
@@ -265,6 +280,9 @@ func TestABackgroundBuildSkipsAHeldBuildLock(t *testing.T) {
 // and leaves the candidate pending, which the next launch says. Red if the background advance reports
 // it as a failure, or loses the retained state.
 func TestAnUnknownRunningBuildJailKeepsItsStagingAndTheCandidatePending(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	prevWait, prevProbe := forkBuildGoneWait, probeForkBuildContainer
 	forkBuildGoneWait = 0
@@ -385,6 +403,9 @@ func TestBackgroundSignalsAreTermHupInt(t *testing.T) {
 // Initial recovery is not a completed build's settle: it must skip a busy record rather than wait
 // before the background check can apply its own NoWait policy.
 func TestABackgroundRecoverySkipsABusyRecord(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPoolFixture(t)
 	sel := selectConfiguredHostPacks()
 	f := packload.PatchedTrees(sel.packs)[0]
@@ -437,6 +458,9 @@ func TestABackgroundRecoverySkipsABusyRecord(t *testing.T) {
 // A background application failure must survive a failed CheckRecord write as typed outcome data,
 // stay attached to its real log, and remain current after a failed notice write has claimed it.
 func TestBackgroundPatchFailureSurvivesRecordSaveFailureAndClaim(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx := newTreeFixture(t, `"f.txt"`)
 	f := fx.tree(t)
@@ -740,6 +764,9 @@ func makeDetachedPatchFailureWithRecordSave(t *testing.T, transient, preexisting
 // A claimed result is evidence only when the core's fresh check still says the selected application
 // failure is current. An unsuccessful fetch cannot prove removal; a successful removal can.
 func TestBackgroundPatchFailureRecoveryUsesCurrentCheckAuthority(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	tests := []struct {
 		name           string
@@ -1192,6 +1219,9 @@ func runBackgroundFinishContention(t *testing.T, bg detachedPatchFailureFixture,
 }
 
 func TestBackgroundAdvanceRepairsPriorDetachedFailureAfterExactCleanRecording(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	bg := makeDetachedPatchFailure(t, true, false)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	noteBackgroundOutcome(bg.fork, richtext.Printer{W: io.Discard})
@@ -1229,6 +1259,9 @@ func TestBackgroundAdvanceRepairsPriorDetachedFailureAfterExactCleanRecording(t 
 }
 
 func TestBackgroundAdvanceRepairsPersistedFailureWithSeparateLogAnnotation(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	bg := makeDetachedPatchFailureWithRecordSave(t, true, false, false)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	series, err := bg.fork.ReadSeries()
@@ -1311,6 +1344,9 @@ func TestBackgroundAdvanceRepairsPersistedFailureWithSeparateLogAnnotation(t *te
 }
 
 func TestBackgroundAdvancePersistedFailureForegroundForcedTreeAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	bg := makeDetachedPatchFailureWithRecordSave(t, true, false, false)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	series, err := bg.fork.ReadSeries()
@@ -1386,6 +1422,9 @@ func TestBackgroundAdvancePersistedFailureForegroundForcedTreeAdvance(t *testing
 }
 
 func TestBackgroundAdvanceRepairTokenRefusesOtherPersistedFailureIdentityChanges(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	cases := []struct {
 		name   string
 		change func(*packsrc.PatchFailure)
@@ -1442,6 +1481,9 @@ func TestBackgroundAdvanceRepairTokenRefusesOtherPersistedFailureIdentityChanges
 }
 
 func TestBackgroundAdvanceRepairCoordinationIsNoWaitAndConservative(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, phase := range []string{"repair.observe", "repair.publish"} {
 		t.Run(strings.TrimPrefix(phase, "repair."), func(t *testing.T) {
 			bg := makeDetachedPatchFailure(t, true, false)
@@ -1567,6 +1609,9 @@ func runBackgroundRepairWithArtifactContention(t *testing.T, bg detachedPatchFai
 }
 
 func TestBackgroundFinishContentionPreservesTypedFailureClaim(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Run("closed append-only claim survives and later generations do not replace it", func(t *testing.T) {
 		bg := makeDetachedPatchFailure(t, false, false)
 		noteBackgroundOutcome(bg.fork, richtext.Printer{W: io.Discard})
@@ -1666,6 +1711,9 @@ func TestBackgroundFinishContentionPreservesTypedFailureClaim(t *testing.T) {
 }
 
 func TestBackgroundArtifactPublicationPreservesNewerGeneration(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Run("delayed claim cannot replace newer said", func(t *testing.T) {
 		bg := makeDetachedPatchFailure(t, true, false)
 		t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
@@ -1689,7 +1737,7 @@ func TestBackgroundArtifactPublicationPreservesNewerGeneration(t *testing.T) {
 		}()
 		select {
 		case <-entered:
-		case <-time.After(5 * time.Second):
+		case <-time.After(eventGuard):
 			resume()
 			t.Fatal("generation 1 notice did not pause after claim and before publication")
 		}
@@ -1718,7 +1766,7 @@ func TestBackgroundArtifactPublicationPreservesNewerGeneration(t *testing.T) {
 		resume()
 		select {
 		case <-firstNotice:
-		case <-time.After(5 * time.Second):
+		case <-time.After(eventGuard):
 			t.Fatal("delayed generation 1 notice did not finish")
 		}
 		finalSaid, err := readBackgroundOutcome(backgroundSaidPath(bg.fork.Key()))
@@ -1784,7 +1832,7 @@ func TestBackgroundArtifactPublicationPreservesNewerGeneration(t *testing.T) {
 		}()
 		select {
 		case <-entered:
-		case <-time.After(5 * time.Second):
+		case <-time.After(eventGuard):
 			resume()
 			t.Fatal("the actual replay did not pause after RecordReplay and before marker publication")
 		}
@@ -1806,7 +1854,7 @@ func TestBackgroundArtifactPublicationPreservesNewerGeneration(t *testing.T) {
 		var result walkResult
 		select {
 		case result = <-completed:
-		case <-time.After(5 * time.Second):
+		case <-time.After(eventGuard):
 			t.Fatal("delayed repair marker did not finish")
 		}
 		if result.walk.Err != nil || result.walk.PatchFailure() != nil || result.walk.Fit < 0 {
@@ -1835,6 +1883,9 @@ func TestBackgroundArtifactPublicationPreservesNewerGeneration(t *testing.T) {
 }
 
 func TestBackgroundRecoveryArtifactLockCancellationIsUnavailable(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	bg := makeDetachedPatchFailure(t, true, false)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	noteBackgroundOutcome(bg.fork, richtext.Printer{W: io.Discard})
@@ -1860,6 +1911,9 @@ func TestBackgroundRecoveryArtifactLockCancellationIsUnavailable(t *testing.T) {
 }
 
 func TestBackgroundOlderFallbackDoesNotDisplaceCurrentResolution(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	bg := makeDetachedPatchFailure(t, true, false)
 	noteBackgroundOutcome(bg.fork, richtext.Printer{W: io.Discard})
 	if err := os.RemoveAll(patchedRecordLockPath(bg.fork.Key())); err != nil {
@@ -1938,6 +1992,9 @@ func TestBackgroundResultKeepsAnEarlyFailureReason(t *testing.T) {
 // All keys may be checked together, but each NoWait pipeline is allowed to defer a sibling sharing
 // its mirror. Independent repositories must still build in parallel under the existing pool bound.
 func TestBackgroundAdvancesBuildIndependentKeysInParallel(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	other := t.TempDir()
 	gitCmd(t, "", "clone", pf.repo, other)
@@ -1959,6 +2016,9 @@ func TestBackgroundAdvancesBuildIndependentKeysInParallel(t *testing.T) {
 
 // Replay bookkeeping and an advance with no completed build are not the settle/CAS exception.
 func TestBackgroundReplayAndFinishSkipABusyRecord(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	readyForABackgroundAdvance(t)
 	f := packload.PatchedTrees(selectConfiguredHostPacks().packs)[0]
 	var out bytes.Buffer
@@ -2014,6 +2074,9 @@ func TestBackgroundReplayAndFinishSkipABusyRecord(t *testing.T) {
 // commit in the mirror while a concurrent checkout holds the lock and has not published completion.
 // Drive the production user-config/selection path, not a local-pack resolver or stubbed selection.
 func TestBackgroundSelectionDefersAFetchedPackWhoseCheckoutLockIsHeld(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	t.Setenv("YOLO_PACK_ROOT", "")
 	repo := gitPackRepoWith(t, map[string]string{"pack.json": mustRead(t, filepath.Join(pf.packs, "treepool", "pack.json"))})
@@ -2072,7 +2135,7 @@ func TestBackgroundSelectionDefersAFetchedPackWhoseCheckoutLockIsHeld(t *testing
 		lk.Release() // release only our fixture's mirror so its queued readers can drain
 		select {
 		case <-done:
-		case <-time.After(30 * time.Second):
+		case <-time.After(eventGuard):
 			t.Fatalf("owned fetched-pack readers did not drain after cancellation and mirror release; inspect the fixture resolver:\n%s", out.String())
 		}
 		t.Fatalf("fetched-pack selection did not complete with its mirror held and context uncancelled; inspect the nonwaiting resolver:\n%s", out.String())
@@ -2106,6 +2169,9 @@ func TestBackgroundSelectionDefersAFetchedPackWhoseCheckoutLockIsHeld(t *testing
 
 // A real replay I/O failure must keep its cause even while the admitted last-good tree is handed.
 func TestBackgroundReplayFailureReportsItsCauseWhileLastGoodServes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, "")
 	f := packload.PatchedTrees(selectConfiguredHostPacks().packs)[0]
 	var firstOut bytes.Buffer
@@ -2140,6 +2206,9 @@ func TestBackgroundReplayFailureReportsItsCauseWhileLastGoodServes(t *testing.T)
 // A typed replay refusal must retain its required git version and update remedy even when the
 // good tree serves; do not turn its special remedy into serveOr's generic "tries again" advice.
 func TestBackgroundOldGitReportsItsRemedyWhileLastGoodServes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, "")
 	f := fx.tree(t)
 	var out bytes.Buffer
@@ -2179,6 +2248,9 @@ func TestBackgroundOldGitReportsItsRemedyWhileLastGoodServes(t *testing.T) {
 // A genuine application conflict is fatal to the background update, even though the admitted Good
 // remains unchanged. No older fit or base is built after the conflict.
 func TestBackgroundNoFitReportsItsCauseWhileLastGoodServes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, "")
 	f := fx.tree(t)
 	var out bytes.Buffer

@@ -107,6 +107,9 @@ func assertReKeyed(t *testing.T, f packload.Fork, s *packsrc.Series, key, newRec
 // the same build, says no edit, and leaves the record and the entry under the digest as it stands;
 // a receipt names the entry under the new recipe once, however many launches read it.
 func TestALegacyDigestGoodBuildServesWithNoRebuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, r, _, _ := firstAdvance(t)
 	f := fx.fork(t)
 	s, oldRecipe, newRecipe := legacyGood(t, f)
@@ -128,6 +131,9 @@ func TestALegacyDigestGoodBuildServesWithNoRebuild(t *testing.T) {
 
 // A LOST RECORD IS RECOVERED FROM A RECEIPT UNDER THE LEGACY RECIPE, and re-keyed: no first advance.
 func TestALostRecordRecoversALegacyDigestBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, r, _, _ := firstAdvance(t)
 	f := fx.fork(t)
 	s, _, newRecipe := legacyGood(t, f)
@@ -145,6 +151,9 @@ func TestALostRecordRecoversALegacyDigestBuild(t *testing.T) {
 // `yolo pack status` names the good build under the series' digest as it stands, and `yolo pack
 // update` leaves the record re-keyed.
 func TestPackStatusAndUpdateReKeyALegacyDigestGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, verb := range []string{"status", "update"} {
 		t.Run(verb, func(t *testing.T) {
 			fx, _, _, r, _, _ := firstAdvance(t)
@@ -163,6 +172,9 @@ func TestPackStatusAndUpdateReKeyALegacyDigestGoodBuild(t *testing.T) {
 // THE HOST FLOOR'S OFFLINE READ serves it too, with its store entry and current logical recipe,
 // without migrating the check record or its receipt on disk.
 func TestTheFloorsReadServesALegacyDigestGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	progs := floorPrograms(selectConfiguredHostPacks().packs)
@@ -240,6 +252,9 @@ func TestTheFloorsReadServesALegacyDigestGoodBuild(t *testing.T) {
 // digest, as the advance's own recovery does, and serves it with its entry; it writes nothing, so
 // the receipt still names the legacy recipe alone until an advance re-keys it.
 func TestTheFloorsReadWithNoRecordFindsALegacyDigestBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	progs := floorPrograms(selectConfiguredHostPacks().packs)

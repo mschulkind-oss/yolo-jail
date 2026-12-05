@@ -12,6 +12,9 @@ import (
 )
 
 func TestProgramRegistrationTimingAtActualSlot(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, mode := range []string{"unchanged", "disabled", "held", "start failure", "filtered", "unsupported", "in jail"} {
 		t.Run(mode, func(t *testing.T) {
 			fx := newPatchedAdvanceFixture(t, "")

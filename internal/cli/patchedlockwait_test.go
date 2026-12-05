@@ -17,6 +17,9 @@ import (
 )
 
 func TestALockWaitTimeoutKeepsThePriorListAndRunsTheGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, first, _, _ := firstAdvance(t)
 	before := fx.record(t)
 	locks := filepath.Join(patchedAdvanceStore(true).Dir, "locks")

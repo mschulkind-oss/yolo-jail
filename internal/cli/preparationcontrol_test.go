@@ -59,11 +59,11 @@ func TestPreparationReadinessReportsStartupFailure(t *testing.T) {
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(time.Second):
+		case <-time.After(eventGuard):
 			t.Error("startup worker did not exit")
 		}
 	})
-	_, err := waitPreparationOwner(root, ready, done, 3*time.Second)
+	_, err := waitPreparationOwner(root, ready, done, eventGuard)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("readiness error %v does not preserve the startup failure", err)
 	}
@@ -86,11 +86,11 @@ func awaitPreparationOwner(t *testing.T, root string, ready <-chan preparationWo
 			if ok && err != nil && !errors.Is(err, context.Canceled) {
 				t.Errorf("preparation worker cleanup: %v", err)
 			}
-		case <-time.After(2 * time.Second):
+		case <-time.After(eventGuard):
 			t.Error("preparation worker did not exit after cancellation")
 		}
 	})
-	record, err := waitPreparationOwner(root, ready, done, 3*time.Second)
+	record, err := waitPreparationOwner(root, ready, done, eventGuard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestPreparationWakeStopAndIncarnation(t *testing.T) {
 	}
 	select {
 	case <-started:
-	case <-time.After(time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("wake did not dispatch")
 	}
 	if err := controlPreparationWorker(ctx, root, r.Identity, "stop"); err != nil {
@@ -132,7 +132,7 @@ func TestPreparationWakeStopAndIncarnation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("stop did not cancel owned work")
 	}
 	_, s, err := probePreparationWorker(root)
@@ -219,7 +219,7 @@ func TestPreparationTimerChecksSelectedExecutable(t *testing.T) {
 	ticks <- time.Now()
 	select {
 	case <-calls:
-	case <-time.After(time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("timer callsite missing")
 	}
 	if err := os.WriteFile(exe, []byte("replacement"), 0600); err != nil {
@@ -231,7 +231,7 @@ func TestPreparationTimerChecksSelectedExecutable(t *testing.T) {
 		if err == nil {
 			t.Fatal("missing identity evidence")
 		}
-	case <-time.After(time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("replacement did not exit")
 	}
 	select {
@@ -444,7 +444,7 @@ func TestPreparationUnreadableExecutableStopsBeforeDispatch(t *testing.T) {
 		if err == nil {
 			t.Fatal("unreadability not reported")
 		}
-	case <-time.After(time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("worker did not stop")
 	}
 }

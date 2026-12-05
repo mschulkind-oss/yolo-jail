@@ -14,6 +14,9 @@ import (
 
 // Exercise the host exec/apply callers, not just an offline store helper.
 func TestPreparationHostConsumesGoodWithoutForegroundAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, verb := range []string{"exec", "apply"} {
 		t.Run(verb, func(t *testing.T) {
 			fx := newTreeFixture(t, `"f.txt"`)
@@ -49,6 +52,9 @@ func TestPreparationHostConsumesGoodWithoutForegroundAdvance(t *testing.T) {
 }
 
 func TestPreparationHostFloorReadsAdmittedGood(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
 		t.Fatalf("cold rc=%d: %s", rc, out)
@@ -71,6 +77,9 @@ func TestPreparationHostFloorReadsAdmittedGood(t *testing.T) {
 }
 
 func TestPreparationHostRejectsDiagnosticReadyWithoutGood(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true,"agent_updates":{"agentpack":"next-launch"}`)
@@ -96,6 +105,9 @@ func TestPreparationHostRejectsDiagnosticReadyWithoutGood(t *testing.T) {
 }
 
 func TestPreparationHostRejectsStaleRecipe(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn)
@@ -120,6 +132,9 @@ func TestPreparationHostRejectsStaleRecipe(t *testing.T) {
 }
 
 func TestPreparationHostUnownedLaunchRegistersNothing(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true,"agent_updates":{"agentpack":"next-launch"}`)
@@ -140,6 +155,9 @@ func TestPreparationHostUnownedLaunchRegistersNothing(t *testing.T) {
 }
 
 func TestPreparationHostStatusIsDiagnosticAndPlatformQualified(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	newPatchedFixture(t, "")
 	selected := preparationSubscription{Key: "forkpack/tool", Runtime: captureRuntime(), Platform: capture.Platform()}
 	root := preparationRoot()
@@ -184,6 +202,9 @@ func TestPreparationHostStatusIsDiagnosticAndPlatformQualified(t *testing.T) {
 }
 
 func TestPreparationHostRetainsThreeUnknownVersions(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn)

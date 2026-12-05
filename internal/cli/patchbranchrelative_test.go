@@ -40,6 +40,9 @@ func lintPack(t *testing.T, args ...string) (int, string) {
 }
 
 func TestARelativePatchBranchNamesThePacksOwnRepository(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	inRepoPatchBranch(t, fx, "../..?ref=mine")
@@ -64,6 +67,9 @@ func TestARelativePatchBranchNamesThePacksOwnRepository(t *testing.T) {
 }
 
 func TestARelativePatchBranchThatClimbsOutOfItsRepositoryIsRefusedNamingTheBound(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	inRepoPatchBranch(t, fx, "../../..?ref=mine")
 	top, err := filepath.EvalSymlinks(fx.patchBranch)
@@ -79,6 +85,9 @@ func TestARelativePatchBranchThatClimbsOutOfItsRepositoryIsRefusedNamingTheBound
 }
 
 func TestARelativePatchBranchOfAPackInNoRepositoryIsRefused(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.writePatchBranchManifest(t, "../..?ref=mine") // the fixture's pack directory is in no repository
 	// Durable fixtures can live in the checkout. Preserve the original no-repository
@@ -127,6 +136,9 @@ func TestARelativePatchBranchOfAPackInNoRepositoryIsRefused(t *testing.T) {
 // A FILTERED pack entry is read from a copy (config.ResolvePack), so the launch resolves a relative patch
 // branch against the directory the copy was made from, never the copy.
 func TestARelativePatchBranchOfAFilteredPackResolvesAgainstItsSource(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	inRepoPatchBranch(t, fx, "../..?ref=mine")
@@ -141,6 +153,9 @@ func TestARelativePatchBranchOfAFilteredPackResolvesAgainstItsSource(t *testing.
 
 // `yolo pack series check` resolves a relative patch branch against the pack directory it is named, and merges it.
 func TestSeriesCheckOfARelativePatchBranchMergesThePacksOwnRepository(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	inRepoPatchBranch(t, fx, "../..?ref=mine")
@@ -163,6 +178,9 @@ func TestTheFloorForkKeepsThePatchBranchDir(t *testing.T) {
 // A RELATIVE LOCATOR NAMING A DIRECTORY INSIDE THE REPOSITORY, not its root, is refused with the spelling
 // that names the root.
 func TestARelativePatchBranchNamingASubdirectoryNamesTheRoot(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	inRepoPatchBranch(t, fx, "..?ref=mine")
 	rc, out := lintPack(t, fx.forkDir)

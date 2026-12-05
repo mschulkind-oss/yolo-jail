@@ -34,6 +34,9 @@ func usePackUpdatesHostApply(t *testing.T) {
 // A PATCHED FORK at the host floor: the update's host apply builds nothing and says what does; a
 // `yolo host apply --assert` typed by itself then builds and installs it.
 func TestPackUpdatesHostApplyBuildsNoPatchedFork(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := patchedFloorFixture(t)
 	fx.writeUserConfig(t, `,"host_management":"own"`)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -56,6 +59,9 @@ func TestPackUpdatesHostApplyBuildsNoPatchedFork(t *testing.T) {
 // A PATCHED EXTENSION at the host's render: the update's host apply builds no tree; a `yolo host
 // apply --assert` typed by itself builds it.
 func TestPackUpdatesHostApplyBuildsNoPatchedExtension(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	writeFile(t, filepath.Join(fx.home, ".config", "yolo-jail", "config.jsonc"),
 		`{"host_management":"own","packs":[{"source":"file://`+fx.treeDir+`","name":"treepack"}]}`)

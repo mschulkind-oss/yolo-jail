@@ -65,6 +65,9 @@ func noScratchLeft(t *testing.T, tmp string) {
 // check says a launch stops there too. It writes nothing in the pack nor the host's pack store, and
 // moves no check record.
 func TestSeriesCheckInAJailGivesTheVerdictPackStatusGivesOnTheHost(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	v11 := f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	v12 := f.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -121,6 +124,9 @@ func TestSeriesCheckInAJailGivesTheVerdictPackStatusGivesOnTheHost(t *testing.T)
 // A SERIES THE NEWEST VERSION TAKES: exit 0, said with what a launch then does, which no record
 // here can narrow — and on a host whose pack store has never been made, it makes none.
 func TestSeriesCheckOfASeriesTheNewestVersionTakes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	v11 := f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	rc, out, errw := seriesVerb(t, "check", f.forkDir)
@@ -147,6 +153,9 @@ func TestSeriesCheckOfASeriesTheNewestVersionTakes(t *testing.T) {
 // --onto CHECKS ONE COMMIT, whatever the follow rule would take: v1.1.0 takes the series and v1.2.0
 // does not, and its rebase recipe names v1.2.0's commit.
 func TestSeriesCheckOntoChecksThatVersionAlone(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	v11 := f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	v12 := f.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -166,6 +175,9 @@ func TestSeriesCheckOntoChecksThatVersionAlone(t *testing.T) {
 // since PF-D81 it stops at that conflict, and builds neither an older version nor the series' base,
 // which the followed branch contains. Red with the verdict naming the base as what a launch builds.
 func TestSeriesCheckWithNoFitSaysWhatALaunchRuns(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	upstreamGit(t, f.repo, "tag", "-d", "v1.0.0")
 	f.commit(t, "v1.1.0", map[int]string{11: "eleven"})
@@ -178,6 +190,9 @@ func TestSeriesCheckWithNoFitSaysWhatALaunchRuns(t *testing.T) {
 
 // A SERIES THAT CANNOT BE READ is said with the series reader's own fix, and nothing is fetched.
 func TestSeriesCheckOfAnUnreadableSeriesNamesTheFix(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	if err := os.RemoveAll(filepath.Join(f.forkDir, "patches")); err != nil {
 		t.Fatal(err)
@@ -195,6 +210,9 @@ func TestSeriesCheckOfAnUnreadableSeriesNamesTheFix(t *testing.T) {
 // AN UPSTREAM THAT CANNOT BE FETCHED: a scratch copy starts empty, so nothing is checked, and the
 // line names running the check again.
 func TestSeriesCheckOfAnUpstreamItCannotFetchSaysSo(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.repo = filepath.Join(t.TempDir(), "gone")
 	f.writeManifest(t, "main", "")
@@ -208,6 +226,9 @@ func TestSeriesCheckOfAnUpstreamItCannotFetchSaysSo(t *testing.T) {
 // THE COMMAND LINE: a verb is required, one directory at most, a known flag, and a pack that
 // declares a series.
 func TestSeriesCheckRefusesWhatItCannotCheck(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	plain := filepath.Join(t.TempDir(), "plain")
 	writeFile(t, filepath.Join(plain, "pack.json"), `{"name":"plain","contributes":[]}`)
@@ -237,6 +258,9 @@ func TestSeriesCheckRefusesWhatItCannotCheck(t *testing.T) {
 // A JAIL'S CHECK OF A PACK OUTSIDE ITS WORKSPACE says the recipe's export belongs on the host, which
 // is where that pack's own series is: the jail's copy of it is not the host's.
 func TestSeriesCheckInAJailOfAPackOutsideItsWorkspaceSendsTheExportToTheHost(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.2.0", map[int]string{11: "eleven"})
 	inAJail(t, t.TempDir())
@@ -248,6 +272,9 @@ func TestSeriesCheckInAJailOfAPackOutsideItsWorkspaceSendsTheExportToTheHost(t *
 
 // THE SCRATCH COPY IS REFUSED INSIDE THE PACK, where a TMPDIR inside it would put it.
 func TestSeriesCheckRefusesAScratchCopyInsideThePack(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	tmp := filepath.Join(f.forkDir, "tmp")
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
@@ -266,6 +293,9 @@ func TestSeriesCheckRefusesAScratchCopyInsideThePack(t *testing.T) {
 // A GIT TOO OLD FOR THE REPLAY names updating git as the step (PF-D58), not a retry that meets the
 // same git.
 func TestSeriesCheckUnderAnOldGitNamesUpdatingGit(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	realGit, err := exec.LookPath("git")
@@ -290,6 +320,9 @@ func TestSeriesCheckUnderAnOldGitNamesUpdatingGit(t *testing.T) {
 
 // A CTRL-C ends the check's git, and the scratch copy is removed.
 func TestAnInterruptedSeriesCheckRemovesItsScratchCopy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	f.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	tmp := t.TempDir()

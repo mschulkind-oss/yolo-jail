@@ -291,7 +291,7 @@ func TestHostPinDeclarationsContextCancelsHeldLockPromptly(t *testing.T) {
 		if rc == 0 {
 			t.Fatal("cancelled pin reported success")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("cancelled host pin waited on held lock")
 	}
 }

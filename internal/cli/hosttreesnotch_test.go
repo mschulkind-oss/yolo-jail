@@ -26,6 +26,9 @@ func treePosture(posture string) string {
 
 // A GUARDED-ONLY TREE is still the host's: `yolo host apply --assert` builds it and links `~/<into>`.
 func TestHostApplyInstallsAGuardedOnlyTree(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgentWith(t, treePosture("guarded"))
 	fx.writeHostConfig(t, treeHostOwn)
@@ -46,6 +49,9 @@ func TestHostApplyInstallsAGuardedOnlyTree(t *testing.T) {
 // A TREE NO HOST LOADS is neither built nor linked by `yolo host apply --assert`. Red if
 // advanceHostTrees or the render stops reading where the list entry reaches.
 func TestHostApplyBuildsAndLinksNoTreeListedForJailsAlone(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgentWith(t, treePosture("autonomous"))
 	fx.writeHostConfig(t, treeHostOwn)
@@ -64,6 +70,9 @@ func TestHostApplyBuildsAndLinksNoTreeListedForJailsAlone(t *testing.T) {
 // and keeps it, and --assert removes it, its versioned copies and its ownership record entry. Red if
 // the render stops retiring it.
 func TestHostApplyRetiresTheLinkOfATreeThatNoLongerReachesTheHost(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgentWith(t, treeConfigList)
 	fx.writeHostConfig(t, treeHostOwn)

@@ -95,7 +95,7 @@ func TestExternallySignalledForkBuildRetainsAndFencesThroughProductionCaller(t *
 		if err == nil {
 			t.Fatal("externally killed build unexpectedly succeeded")
 		}
-	case <-time.After(4 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("production fork-build caller did not return after the externally signalled child")
 	}
 	if ctx.Err() != nil || boundHit {

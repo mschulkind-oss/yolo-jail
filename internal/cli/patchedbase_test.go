@@ -76,6 +76,9 @@ func (fx *patchedAdvanceFixture) failBuildsOf(t *testing.T, marker string) {
 // a first advance on a migrating machine, and the user's own edit, each end with the base built and
 // handed, said as held there; the fit is not built again while its back-off holds.
 func TestAFitThatFailsToBuildWithNothingServingBuildsTheBase(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []string{"first advance", "the user's edit"} {
 		t.Run(tc, func(t *testing.T) {
 			var fx *patchedAdvanceFixture
@@ -123,6 +126,9 @@ func TestAFitThatFailsToBuildWithNothingServingBuildsTheBase(t *testing.T) {
 // THE USER'S OWN FAILED EDIT, AT THE BASE TOO (PF-D23): with the base failing as well the program is
 // missing, said with the revert; nothing is held, and reverting brings the good build back.
 func TestAUsersFailedEditTriesTheBaseThenGoes(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, r, _, _ := firstAdvance(t)
 	writeFile(t, fx.manifest, strings.Replace(mustRead(t, fx.manifest), `"build":"sh build.sh"`, `"build":"sh build2.sh"`, 1))
 	fx.rc = 2
@@ -144,6 +150,9 @@ func TestAUsersFailedEditTriesTheBaseThenGoes(t *testing.T) {
 // advance the base is still built meanwhile"), says the error, and the entry it stopped at stays
 // pending for the next check.
 func TestAFirstAdvanceWhoseWalkHitsAnApplyErrorBuildsTheBase(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	failFile := filepath.Join(t.TempDir(), "fail")
@@ -177,6 +186,9 @@ func TestAFirstAdvanceWhoseWalkHitsAnApplyErrorBuildsTheBase(t *testing.T) {
 // probes the upstream again (LPC-D6) and stops on the same error; YOLO_ALLOW_PATCH_FAILURES runs the good build; and the
 // launch after the next check builds what then replays.
 func TestAnApplyErrorIsRetriedByTheNextCheckNotEveryLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, env := range patchrecovery.Scoped {
 		t.Setenv(env, "")
 	}
@@ -245,6 +257,9 @@ func TestAnApplyErrorIsRetriedByTheNextCheckNotEveryLaunch(t *testing.T) {
 // far its jail got — one still booting at the bound, before its build line wrote the toolchain
 // record, included — so the next launch does not wait the whole bound again.
 func TestABuildStoppedAtTheBoundIsAFailedBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, booted := range []bool{true, false} {
 		t.Run(map[bool]string{true: "its build line ran", false: "still booting"}[booted], func(t *testing.T) {
 			fx, _, _, r, _, _ := firstAdvance(t)
@@ -287,6 +302,9 @@ func TestABuildStoppedAtTheBoundIsAFailedBuild(t *testing.T) {
 // nothing (PF-D27): its line says why it is the base, never that it is held, and the fork's line
 // carries no held suffix.
 func TestABaseBuiltForAnEmptyListHoldsNothing(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	// The series re-exported over an untagged commit after every version on the branch.
@@ -324,6 +342,9 @@ func TestABaseBuiltForAnEmptyListHoldsNothing(t *testing.T) {
 // launch at most a check and one replay bound before a build; the series' base, built after the fit
 // came to nothing, gets a bound of its own.
 func TestTheBuildsReplayTakesWhatTheWalkLeft(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	prev := replayElapsed
@@ -367,6 +388,9 @@ func (fx *patchedAdvanceFixture) recipe(t *testing.T) string {
 // serving): the error block names git as what to fix, `yolo capture` as the retry and the hatches,
 // and the next launch inside the check's window stops on the recorded error with no replay.
 func TestAnOldGitOnTheHostNamesUpdatingGitAsTheNextStep(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	oldGit := `if [ "$1" = version ]; then echo "git version 2.39.5"; exit 0; fi`

@@ -97,6 +97,9 @@ func TestAMacosUserLaunchPlainForkBuildChildReachesTheForkBuildAct(t *testing.T)
 // patched build's darwin id and macos-user, and its arm hands the act the fork's line and the
 // workspace's src/, where the series was replayed.
 func TestAMacosUserPatchedAdvanceBuildChildReachesTheForkBuildAct(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	builds, argvs := childArgvOf(t)

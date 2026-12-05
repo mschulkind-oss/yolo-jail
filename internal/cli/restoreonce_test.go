@@ -43,7 +43,7 @@ func TestRestoreOnceDoesNotDeadlock(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the restore closure deadlocked. sync.Once.Do blocks until the first " +
 			"call returns, so a closure that calls Do on the Once it is running inside " +
 			"never returns — which is what made `exit` hang after the timing line.")

@@ -282,12 +282,21 @@ func TestPackBuildOnAMacWithNoSandboxAccountRefusesAndTheOptInTakesThePrebuilt(t
 	}
 }
 
-// `yolo pack --help` lists the verb.
-func TestPackHelpListsBuild(t *testing.T) {
+// `yolo pack --help` lists each verb's synopsis. One table for the verbs a per-verb test once
+// checked apiece; what each verb does is asserted by its own tests
+// (TestPackBuildBuildsOnceThenIsUpToDateAndForceRebuilds, TestPackConformanceCommand).
+func TestPackHelpListsItsVerbs(t *testing.T) {
 	var out, errw bytes.Buffer
-	packMain([]string{"--help"}, &out, &errw, false)
-	if !strings.Contains(out.String(), "yolo pack build [<pack>...] [--force] [--setup <name>]") {
-		t.Errorf("yolo pack --help does not list build:\n%s", out.String())
+	if rc := packMain([]string{"--help"}, &out, &errw, false); rc != 0 {
+		t.Fatalf("rc=%d stderr=%s", rc, errw.String())
+	}
+	for _, synopsis := range []string{
+		"yolo pack build [<pack>...] [--force] [--setup <name>]",
+		"yolo pack conformance",
+	} {
+		if !strings.Contains(out.String(), synopsis) {
+			t.Errorf("yolo pack --help does not list %q:\n%s", synopsis, out.String())
+		}
 	}
 }
 

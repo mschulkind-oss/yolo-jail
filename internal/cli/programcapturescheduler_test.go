@@ -14,7 +14,7 @@ import (
 
 func waitOrdinaryTimerPhase(t *testing.T, key, phase string) preparationRecord {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(eventGuard)
 	for time.Now().Before(deadline) {
 		records, err := preparationSubscriptions()
 		if err == nil {
@@ -79,7 +79,7 @@ func TestSelectedNPMTimerActualDispatchPreparesWithoutMovingRunningHome(t *testi
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("timer did not retire its revoked ordinary subscription")
 	}
 	workers.Wait()

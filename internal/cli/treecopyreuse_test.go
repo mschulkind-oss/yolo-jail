@@ -39,6 +39,9 @@ func countTreeCopies(t *testing.T) *int {
 // made, the same directory and the same inodes, and it is still a copy — never the store's own
 // inode. Red while every launch copied its tree out of the store again (preparation.copy_install).
 func TestAMacosUserLaunchReusesItsTreeCopyWhileTheEntryIsUnchanged(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	copies := countTreeCopies(t)
 	root := filepath.Join(t.TempDir(), "tree-copies")
@@ -76,6 +79,9 @@ func TestAMacosUserLaunchReusesItsTreeCopyWhileTheEntryIsUnchanged(t *testing.T)
 // launch reads: a partial copy at its final name would be handed to every later launch of the
 // build. Red with the completion check after the copy deleted.
 func TestAReusableTreeCopyWhoseEntryIsReapedIsNeverPutInPlace(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	reaped := 0
 	prev := treeCopied
@@ -113,6 +119,9 @@ func TestAReusableTreeCopyWhoseEntryIsReapedIsNeverPutInPlace(t *testing.T) {
 // a copy whose lease another process holds stays. Red with every old copy kept forever, or with a
 // held one removed under the launch about to deliver it.
 func TestAMacosUserLaunchReapsOnlyTheTreeCopiesNoLaunchHolds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	root := filepath.Join(t.TempDir(), "tree-copies")
 	first, out := fx.deliverReusing(t, root)

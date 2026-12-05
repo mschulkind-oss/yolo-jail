@@ -25,6 +25,9 @@ func programPreparationSlot(t *testing.T, fx *patchedAdvanceFixture) {
 // The production slot must subscribe even when deliverPatchedFork has nothing due.
 // The channel drives the real scheduler; no subsequent launch supplies work.
 func TestPreparationProgramTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
@@ -93,7 +96,7 @@ func runProgramPreparationTick(t *testing.T, complete func() bool) {
 		t.Fatal(err)
 	}
 	ticks <- time.Now()
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(eventGuard)
 	for time.Now().Before(deadline) {
 		published := len(subs) > 0
 		for id, sub := range subs {
@@ -110,6 +113,9 @@ func runProgramPreparationTick(t *testing.T, complete func() bool) {
 }
 
 func TestPreparationProgramRegistrationExcludesUnauthorizedAndUnsupportedInputs(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
 	stubSpawn(t)
@@ -153,6 +159,9 @@ func TestPreparationProgramRegistrationExcludesUnauthorizedAndUnsupportedInputs(
 }
 
 func TestPreparationProgramRevocationAndRecipeEditRejectAdmission(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, edit := range []string{"revoke", "recipe"} {
 		t.Run(edit, func(t *testing.T) {
 			fx := newPatchedAdvanceFixture(t, "")
@@ -189,6 +198,9 @@ func TestPreparationProgramRevocationAndRecipeEditRejectAdmission(t *testing.T) 
 }
 
 func TestPreparationProgramFailureBackoffPreservesGood(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
@@ -259,6 +271,9 @@ func TestPreparationProgramFailureBackoffPreservesGood(t *testing.T) {
 }
 
 func TestPreparationProgramPatchFailureDoesNotBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)

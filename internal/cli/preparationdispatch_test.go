@@ -14,6 +14,9 @@ import (
 )
 
 func TestPreparationRetainedNoticeTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubSpawn(t)
@@ -95,6 +98,9 @@ func TestPreparationRetainedNoticeTimerAdvancesWithoutAnotherLaunch(t *testing.T
 }
 
 func TestPreparationTimerReauthorizesBeforeAdmission(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubSpawn(t)
@@ -111,7 +117,7 @@ func TestPreparationTimerReauthorizesBeforeAdmission(t *testing.T) {
 	ticks <- pf.now
 	select {
 	case <-entered:
-	case <-time.After(10 * time.Second):
+	case <-time.After(eventGuard):
 		cancel()
 		<-done
 		t.Fatal("no owned child")
@@ -119,7 +125,7 @@ func TestPreparationTimerReauthorizesBeforeAdmission(t *testing.T) {
 	// Revoke while a child that ignores cancellation is paused; settle must recheck.
 	pf.agentUpdates(t, `false`)
 	close(release)
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(eventGuard)
 	for time.Now().Before(deadline) {
 		o, err := readBackgroundOutcome(backgroundOutcomePath(poolKeyA))
 		if err == nil && o.State != bgRunning {
@@ -146,6 +152,9 @@ func outcomeOfRecord(t *testing.T, key string) string {
 }
 
 func TestPreparationNoDueRegistrationSurvivesUntilLaterTimer(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := newPoolFixture(t)
 	pf.launch(t, "podman", &run.ActInterrupt{})
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
@@ -163,7 +172,7 @@ func TestPreparationNoDueRegistrationSurvivesUntilLaterTimer(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- runPreparationScheduler(ctx, ticks, io.Discard) }()
 	ticks <- pf.now
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(eventGuard)
 	for builds.Load() < 2 {
 		select {
 		case <-deadline:
@@ -182,6 +191,9 @@ func TestPreparationNoDueRegistrationSurvivesUntilLaterTimer(t *testing.T) {
 }
 
 func TestPreparationGenerationEditWhileChildPausedCannotAdmit(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf := readyForABackgroundAdvance(t)
 	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
 	stubSpawn(t)
@@ -209,7 +221,7 @@ func TestPreparationGenerationEditWhileChildPausedCannotAdmit(t *testing.T) {
 	ticks <- pf.now
 	select {
 	case <-entered:
-	case <-time.After(10 * time.Second):
+	case <-time.After(eventGuard):
 		cancel()
 		<-done
 		t.Fatal("no child")
@@ -220,7 +232,7 @@ func TestPreparationGenerationEditWhileChildPausedCannotAdmit(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(release)
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(eventGuard)
 	for time.Now().Before(deadline) {
 		o, err := readBackgroundOutcome(backgroundOutcomePath(poolKeyA))
 		if err == nil && o.State != bgRunning {

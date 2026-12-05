@@ -42,6 +42,9 @@ func failedNewerBuild(t *testing.T) (*patchedAdvanceFixture, advanceResult, adva
 // the hatches that apply; inside the back-off the next launch refuses again with no build; a hatch
 // runs the good build; past the back-off the build is tried again and moves.
 func TestANewerBuildThatFailsRefusesTheLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, good, failed, out, v13 := failedNewerBuild(t)
 	pf := failed.delivery.PatchFailure
 	if !failed.failed || pf == nil || pf.Kind != packsrc.PatchFailureBuild || pf.Target.Commit != v13 ||
@@ -99,6 +102,9 @@ func TestANewerBuildThatFailsRefusesTheLaunch(t *testing.T) {
 // A NEWER RELEASE PASSES THE FAILURE BY, as it does a patch failure: inside the failed build's
 // back-off, the check that lists a newer release builds it and moves, with no refusal.
 func TestANewerReleasePassesAFailedBuildBy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, good, _, _, _ := failedNewerBuild(t)
 	fx.commit(t, "v1.4.0", map[int]string{14: "fourteen", 20: "twenty", 22: "twenty-two"})
 	fx.rc = 0
@@ -114,6 +120,9 @@ func TestANewerReleasePassesAFailedBuildBy(t *testing.T) {
 // failed newest is left to try: without it the launch refuses, listing it; with it the walk-back
 // builds that release and says so.
 func TestTheWalkBackGoesBackPastAFailedNewerBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, env := range patchrecovery.Scoped {
 		t.Setenv(env, "")
 	}
@@ -138,6 +147,9 @@ func TestTheWalkBackGoesBackPastAFailedNewerBuild(t *testing.T) {
 // IN A JAIL LAUNCH'S SLOT the act hands the typed failure beside the good build and prints no block
 // of its own: the launch prints it once (run's refusePatchFailures), then refuses.
 func TestANewerBuildThatFailsIsHandedToTheLaunchsRefusal(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, good, _, _, _ := failedNewerBuild(t)
 	fx.later(2 * time.Hour)
 	slotted, term := fx.launchReported(t)
@@ -152,6 +164,9 @@ func TestANewerBuildThatFailsIsHandedToTheLaunchsRefusal(t *testing.T) {
 // hatch the slot hands the failure beside the good build, which the launch refuses; with
 // YOLO_USE_CACHED_GOOD naming the fork the slot hands the good build with no check and no build.
 func TestTheBuildSlotHandsAFailedNewerBuildAndCachedGoodRunsTheGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, good, _, _, _ := failedNewerBuild(t)
 	fx.later(2 * time.Hour)
 	plain, out := askForCachedGood(t, fx, "")
@@ -170,6 +185,9 @@ func TestTheBuildSlotHandsAFailedNewerBuildAndCachedGoodRunsTheGoodBuild(t *test
 // A HOLD HOLDS (OQ-PBR5): under `agent_updates` off the good build runs past the recorded failure,
 // with no refusal and no build.
 func TestAHoldRunsTheGoodBuildPastAFailedNewerBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, good, _, _, _ := failedNewerBuild(t)
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
 	fx.later(2 * time.Hour)
@@ -187,6 +205,9 @@ func TestAHoldRunsTheGoodBuildPastAFailedNewerBuild(t *testing.T) {
 // launch refuses; inside the back-off it does so again with no build, in the at-launch mode and in
 // the next-launch mode, whose admitted read no longer hands the older copy silently.
 func TestAnExtensionsFailedNewerBuildIsHandedToTheLaunchsRefusal(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, env := range patchrecovery.Scoped {
 		t.Setenv(env, "")
 	}
@@ -234,6 +255,9 @@ func TestAnExtensionsFailedNewerBuildIsHandedToTheLaunchsRefusal(t *testing.T) {
 // `yolo pack status` SAYS THE FAILED NEWER BUILD STOPS A LAUNCH, and the one action that runs the
 // good build meanwhile, rather than calling the candidate pending.
 func TestPackStatusSaysAFailedNewerBuildStopsTheLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	failedNewerBuild(t)
 	rc, status, errw := packVerb(t, "status")
 	if rc != 0 {
@@ -267,6 +291,9 @@ func failTreeBuilds(t *testing.T) *int {
 // SILENTLY: a background advance whose build failed leaves the failure on the record, and the next
 // fresh launch in the next-launch mode hands it beside the good build's copy, which refuses.
 func TestABackgroundBuildFailureStopsTheNextLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, env := range patchrecovery.Scoped {
 		t.Setenv(env, "")
 	}
@@ -299,6 +326,9 @@ func TestABackgroundBuildFailureStopsTheNextLaunch(t *testing.T) {
 // host_apply_on_launch its advance before the gate refuses, and without it the gate reads the
 // recorded failure; neither starts the program on the linked older build, and the hatch does.
 func TestAHostLaunchStopsOnAnExtensionsFailedNewerBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, env := range patchrecovery.Scoped {
 		t.Setenv(env, "")
 	}
@@ -346,6 +376,9 @@ func TestAHostLaunchStopsOnAnExtensionsFailedNewerBuild(t *testing.T) {
 // `yolo host apply --assert` STOPS BEFORE ITS FIRST WRITE on a patched fork's recorded failed newer
 // build, read with no advance (hostPatchPreflight), naming the build and not a series.
 func TestAHostApplyStopsOnAForksFailedNewerBuildBeforeItWrites(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, env := range patchrecovery.Scoped {
 		t.Setenv(env, "")
 	}

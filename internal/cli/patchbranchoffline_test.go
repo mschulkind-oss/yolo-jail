@@ -12,6 +12,9 @@ import (
 )
 
 func TestOfflineLintSaysItDidNotResolveThePatchBranchsRef(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.writePatchBranchManifest(t, "git+file://"+fx.patchBranch+"?ref=no-such-branch")
 	rc, out := lintPack(t, fx.forkDir)
@@ -28,6 +31,9 @@ func TestOfflineLintSaysItDidNotResolveThePatchBranchsRef(t *testing.T) {
 
 // A PATCH SERIES' upstream ref is not resolved offline either, and is said the same way.
 func TestOfflineLintSaysItDidNotResolveASeriesUpstreamRef(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	rc, out := lintPack(t, fx.forkDir)
 	if rc != 0 || !strings.Contains(out, "fork forkpack/tool: ref not resolved (offline)") ||

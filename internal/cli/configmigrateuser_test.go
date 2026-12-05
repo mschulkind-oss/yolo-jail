@@ -41,17 +41,48 @@ func migrateUser(t *testing.T, old string) (rc int, toml, out string) {
 	return rc, string(data), stdout + stderr
 }
 
-func TestConfigMigrateConvertsLoopholeSettingsToAllow(t *testing.T) {
-	rc, toml, out := migrateUser(t, `{
+// A user file's loophole switches convert through the verb. One table for what were four tests
+// of the same shape (migrateUser, rc 0, the TOML carrying and lacking named lines):
+//   - settings convert to the pack's [allow.<pack>] table;
+//   - a grantless loophole's `enabled: true` beside its selected pack converts to the packs line
+//     alone (docs/reference/config/rulings.md LC-D9; a grant-declaring one converts to its grants,
+//     configmigrate.TestLegacyLoopholeEnabledMigratesToAllowAndRequests);
+//   - a selected pack with no `loopholes` entry converts unchanged: its loophole ran in the old
+//     file too, so the proof finds no difference;
+//   - an off switch's `enabled: false` converts to the pack's `off = true` (LC-D3).
+func TestConfigMigrateConvertsLoopholeSwitches(t *testing.T) {
+	for _, tc := range []struct {
+		name, old     string
+		want, wantNot []string
+	}{
+		{"settings become allow", `{
   "packs": ["aws-auth"],
   "loopholes": {"aws-auth": {"enabled": true, "settings": {"profile": "sso", "unnarrowed": true}}}
-}`)
-	if rc != 0 {
-		t.Fatalf("rc=%d\n%s", rc, out)
-	}
-	if !strings.Contains(toml, "[allow.aws-auth]") || !strings.Contains(toml, `profile = "sso"`) ||
-		!strings.Contains(toml, "unnarrowed = true") || strings.Contains(toml, "loopholes") || strings.Contains(toml, "enabled") {
-		t.Fatalf("converted file:\n%s", toml)
+}`, []string{"[allow.aws-auth]", `profile = "sso"`, "unnarrowed = true"}, []string{"loopholes", "enabled"}},
+		{"a selected grantless switch becomes the packs line",
+			`{"packs": ["hello-daemon"], "loopholes": {"hello-daemon": {"enabled": true}}}`,
+			[]string{`packs = ["hello-daemon"]`}, []string{"hello-daemon]", "enabled"}},
+		{"a selected loophole with no entry", `{"packs": ["aws-auth"]}`,
+			[]string{`packs = ["aws-auth"]`}, nil},
+		{"an off switch", `{"packs": ["aws-auth"], "loopholes": {"aws-auth": {"enabled": false}}}`,
+			[]string{"[allow.aws-auth]\noff = true"}, []string{"loopholes"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rc, toml, out := migrateUser(t, tc.old)
+			if rc != 0 {
+				t.Fatalf("rc=%d\n%s", rc, out)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(toml, w) {
+					t.Errorf("the converted file lacks %q:\n%s", w, toml)
+				}
+			}
+			for _, w := range tc.wantNot {
+				if strings.Contains(toml, w) {
+					t.Errorf("the converted file still carries %q:\n%s", w, toml)
+				}
+			}
+		})
 	}
 }
 
@@ -70,33 +101,12 @@ func TestConfigMigrateLoopholeRefusalsNameTheNextStep(t *testing.T) {
 	}
 }
 
-// A grantless loophole's `enabled: true` beside its selected pack converts to nothing
-// (docs/reference/config/rulings.md LC-D9, a selected grantless switch): the pack selected runs it in TOML too, so the proof
-// finds no difference. A grant-declaring one converts to its grants
-// (configmigrate.TestLegacyLoopholeEnabledMigratesToAllowAndRequests).
-func TestConfigMigrateConvertsASelectedGrantlessSwitchToThePacksLine(t *testing.T) {
-	rc, toml, out := migrateUser(t, `{"packs": ["hello-daemon"], "loopholes": {"hello-daemon": {"enabled": true}}}`)
-	if rc != 0 || !strings.Contains(toml, `packs = ["hello-daemon"]`) || strings.Contains(toml, "hello-daemon]") || strings.Contains(toml, "enabled") {
-		t.Fatalf("rc=%d, want the file converted to its packs line alone, wrote %q\n%s", rc, toml, out)
-	}
-}
-
 // A switch for a pack `packs` does not list ran nothing in v0.15.1 (it warned and launched), so it
 // converts to nothing, and the report names the one command that would run it (LC-D9, a switch for an unselected pack).
 func TestConfigMigrateDropsAnUnselectedSwitchNamingPackAdd(t *testing.T) {
 	rc, toml, out := migrateUser(t, `{"loopholes": {"hello-daemon": {"enabled": true}}}`)
 	if rc != 0 || strings.Contains(toml, "hello-daemon") || !strings.Contains(out, "yolo pack add hello-daemon") {
 		t.Fatalf("rc=%d, want the switch dropped naming `yolo pack add hello-daemon`, wrote %q\n%s", rc, toml, out)
-	}
-}
-
-// A selected pack's loophole runs in the old file too now (no manifest defaults one off), so
-// selecting aws-auth with no `loopholes` entry changes nothing a conversion could see: the proof,
-// which compares which loopholes run, finds no difference and the file converts.
-func TestConfigMigrateConvertsASelectedLoopholeWithNoEntry(t *testing.T) {
-	rc, toml, out := migrateUser(t, `{"packs": ["aws-auth"]}`)
-	if rc != 0 || !strings.Contains(toml, `packs = ["aws-auth"]`) {
-		t.Fatalf("rc=%d, want the file converted, wrote %q\n%s", rc, toml, out)
 	}
 }
 
@@ -206,14 +216,5 @@ func TestConfigMigrateMovesALinkAndLeavesItsTarget(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(target); string(b) != `{"packs": []}` {
 		t.Fatalf("the link's target changed: %q", b)
-	}
-}
-
-// An off-switch loophole's `enabled: false` converts, through the verb, to its pack's `off = true`
-// (docs/reference/config/rulings.md LC-D3), where it used to be refused.
-func TestConfigMigrateConvertsAnOffSwitch(t *testing.T) {
-	rc, toml, out := migrateUser(t, `{"packs": ["aws-auth"], "loopholes": {"aws-auth": {"enabled": false}}}`)
-	if rc != 0 || !strings.Contains(toml, "[allow.aws-auth]\noff = true") || strings.Contains(toml, "loopholes") {
-		t.Fatalf("rc=%d, converted file:\n%s\n%s", rc, toml, out)
 	}
 }

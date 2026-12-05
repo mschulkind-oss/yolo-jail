@@ -15,6 +15,9 @@ import (
 )
 
 func TestAMacOSHostNamesAStepThatWorksForAGuardedOnlyTree(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgentWith(t, treePosture("guarded"))
 	fx.writeHostConfig(t, treeHostOwn)

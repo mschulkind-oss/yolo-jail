@@ -63,7 +63,7 @@ func TestCallBrokerForwardIncludesNonTerminalDevNullStdin(t *testing.T) {
 		_ = endpoint.Close()
 		select {
 		case <-serverDone:
-		case <-time.After(5 * time.Second):
+		case <-time.After(eventGuard):
 			t.Error("fake call-broker endpoint did not stop")
 		}
 	})
@@ -101,7 +101,7 @@ func TestCallBrokerForwardIncludesNonTerminalDevNullStdin(t *testing.T) {
 		if err := json.Unmarshal(raw, &stdinBase64); err != nil || stdinBase64 != "" {
 			t.Fatalf("forwarded /dev/null stdin = %q, err=%v; want empty base64", stdinBase64, err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("call-broker-forward did not reach the fake endpoint")
 	}
 }

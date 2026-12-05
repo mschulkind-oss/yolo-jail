@@ -68,6 +68,9 @@ func (fx *patchBranchAdvanceFixture) patchBranchCommit(t *testing.T, edits map[i
 }
 
 func TestAPatchBranchLaunchBuildsTheMergedTreeKeyedOnThePatchBranchCommit(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	tip := upstreamGit(t, fx.patchBranch, "rev-parse", "mine")
@@ -107,6 +110,9 @@ func TestAPatchBranchLaunchBuildsTheMergedTreeKeyedOnThePatchBranchCommit(t *tes
 
 // A MOVED PATCH BRANCH is a new commit and a new recipe: the next check sees it and rebuilds.
 func TestAMovedPatchBranchRebuilds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if _, out, _ := fx.launch(t, "podman"); len(fx.builds) != 1 {
@@ -127,6 +133,9 @@ func TestAMovedPatchBranchRebuilds(t *testing.T) {
 // apply --assert` stops before its first write. Red with hostPatchPreflight skipping a fork with no
 // `patches`, as it did.
 func TestAHostApplyStopsOnAPatchBranchsRecordedFailureBeforeItWrites(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := withPatchBranch(t, patchedFloorFixture(t))
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -151,6 +160,9 @@ func TestAHostApplyStopsOnAPatchBranchsRecordedFailureBeforeItWrites(t *testing.
 // AN UNREADABLE CHECK RECORD is said as one, never as a branch not fetched yet, with the act that
 // starts the record over.
 func TestAnUnreadableRecordIsNotAPatchBranchNotFetchedYet(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	good, out, _ := fx.launch(t, "podman")
@@ -191,6 +203,9 @@ func (fx *patchBranchAdvanceFixture) freshUpdate(t *testing.T) advanceResult {
 // A FRESH UPDATE (`yolo --update`) ADMITS A PATCH BRANCH it resolves for the first time and one that
 // moved: the request's identity is fixed before the check records the branch's new commit.
 func TestAFreshUpdateAdmitsAMovedPatchBranch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if r := fx.freshUpdate(t); !r.built || len(fx.builds) != 1 {
@@ -208,6 +223,9 @@ func TestAFreshUpdateAdmitsAMovedPatchBranch(t *testing.T) {
 
 // A CONFLICT REFUSES, naming the conflicting paths and the merge that repairs the patch branch.
 func TestAPatchBranchConflictRefusesNamingThePaths(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{11: "eleven"})
@@ -233,6 +251,9 @@ func TestAPatchBranchConflictRefusesNamingThePaths(t *testing.T) {
 
 // AN OLD GIT is refused by name, with updating git as the next step, and nothing is merged otherwise.
 func TestAnOldGitRefusesAPatchBranchLaunchByName(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	patchedGitWrapper(t, `if [ "$1" = version ]; then echo "git version 2.37.1"; exit 0; fi`)
@@ -249,6 +270,9 @@ func TestAnOldGitRefusesAPatchBranchLaunchByName(t *testing.T) {
 // PF-D88 FOR THE PATCH BRANCH: a patch branch repository that cannot be fetched refuses a launch with nothing to
 // run, and the next launch fetches again at once rather than an hour later.
 func TestAPatchBranchThatCannotBeFetchedIsRetriedByTheNextLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	gone := filepath.Join(t.TempDir(), "gone")
@@ -271,6 +295,9 @@ func TestAPatchBranchThatCannotBeFetchedIsRetriedByTheNextLaunch(t *testing.T) {
 
 // `yolo pack lint` accepts a pack whose fork names a patch branch, and refuses one naming both.
 func TestPackLintAcceptsAPatchBranch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	var out, errw bytes.Buffer
 	if rc := packMain([]string{"lint", fx.forkDir}, &out, &errw, false); rc != 0 {
@@ -286,6 +313,9 @@ func TestPackLintAcceptsAPatchBranch(t *testing.T) {
 }
 
 func TestAMovedPatchBranchOnAPinnedUpstreamTagRebuilds(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "?ref=main", "?ref=v1.1.0", 1))
@@ -307,6 +337,9 @@ func TestAMovedPatchBranchOnAPinnedUpstreamTagRebuilds(t *testing.T) {
 }
 
 func TestAMovedPatchBranchThatConflictsRefusesWithoutReusingOlderCapture(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "?ref=main", "?ref=v1.1.0", 1))
@@ -324,6 +357,9 @@ func TestAMovedPatchBranchThatConflictsRefusesWithoutReusingOlderCapture(t *test
 }
 
 func TestNextLaunchWithMovedSourcePinAdvancesInsteadOfReusingOldCapture(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	v12 := fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 16: "sixteen"})

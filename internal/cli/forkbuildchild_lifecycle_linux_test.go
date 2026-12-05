@@ -89,7 +89,7 @@ func TestCancelledForkBuildRetainsWorkspaceThroughProductionCaller(t *testing.T)
 		if err == nil {
 			t.Fatal("cancelled build unexpectedly succeeded")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("production fork-build caller did not return after child-group cancellation")
 	}
 
@@ -232,7 +232,7 @@ func TestACancelledForkBuildThatDispatchedNothingIsNotRetained(t *testing.T) {
 		if err == nil {
 			t.Fatal("cancelled build unexpectedly succeeded")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("the cancelled build did not return")
 	}
 	if _, err := os.Lstat(staging); !os.IsNotExist(err) {

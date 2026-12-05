@@ -26,6 +26,9 @@ import (
 // must defer the scheduler's advance, not invalidate its subscription; admission resolves before
 // taking the state try-lock, and cancelling the scheduler while the mirror stays held must drain.
 func TestPreparationSchedulerDefersLockedMirrorAndDrainsWithoutRevokingSelection(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_PACK_ROOT", "")
 	pf := readyForABackgroundAdvance(t)
 	packManifest := `{"name":"treepool","contributes":[` +
@@ -108,7 +111,7 @@ func TestPreparationSchedulerDefersLockedMirrorAndDrainsWithoutRevokingSelection
 			unlock()
 			t.Fatalf("admission under a held configured mirror: committed=%t err=%v", admitted, err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		unlock()
 		t.Fatal("admission blocked behind the foreground configured-pack mirror lock")
 	}
@@ -132,7 +135,7 @@ func TestPreparationSchedulerDefersLockedMirrorAndDrainsWithoutRevokingSelection
 			unlock()
 			t.Fatalf("admission under the held state record guard: committed=%t err=%v; want immediate lock defer", guardedCommit, err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		stateLock.Release()
 		unlock()
 		t.Fatal("admission did not resolve the selected declaration before its nonwaiting state guard")
@@ -145,14 +148,14 @@ func TestPreparationSchedulerDefersLockedMirrorAndDrainsWithoutRevokingSelection
 	go func() { loopDone <- runPreparationScheduler(ctx, ticks, os.Stderr) }()
 	select {
 	case ticks <- pf.now:
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		cancel()
 		unlock()
 		<-loopDone
 		t.Fatal("scheduler did not accept a tick with its configured pack mirror locked")
 	}
 	deferred := false
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(eventGuard)
 	for time.Now().Before(deadline) {
 		state, stateErr := preparationSubscriptions()
 		if stateErr != nil {
@@ -180,7 +183,7 @@ func TestPreparationSchedulerDefersLockedMirrorAndDrainsWithoutRevokingSelection
 		unlock()
 		select {
 		case <-loopDone:
-		case <-time.After(3 * time.Second):
+		case <-time.After(eventGuard):
 			t.Fatal("scheduler did not drain after releasing a failed lock-contention attempt")
 		}
 		state, _ := preparationSubscriptions()
@@ -193,7 +196,7 @@ func TestPreparationSchedulerDefersLockedMirrorAndDrainsWithoutRevokingSelection
 			unlock()
 			t.Fatalf("scheduler cancellation = %v, want context.Canceled", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(eventGuard):
 		unlock()
 		t.Fatal("scheduler did not drain after cancellation while the mirror remained held")
 	}
@@ -242,7 +245,7 @@ func TestPreparationSchedulerDefersLockedMirrorAndDrainsWithoutRevokingSelection
 		unlock()
 		select {
 		case <-resolveDone:
-		case <-time.After(3 * time.Second):
+		case <-time.After(eventGuard):
 			t.Fatal("resolver still blocked after releasing its owned mirror fixture")
 		}
 		t.Fatal("production scoped resolver waited for the foreground mirror instead of returning NoWait")
@@ -294,7 +297,7 @@ exec `+shquote.Quote(git)+` "$@"
 	go func() { resolverLoop <- runPreparationScheduler(cancelCtx, resolverTicks, os.Stderr) }()
 	select {
 	case resolverTicks <- pf.now:
-	case <-time.After(3 * time.Second):
+	case <-time.After(eventGuard):
 		cancelResolver()
 		unlock()
 		<-resolverLoop
@@ -338,7 +341,7 @@ exec `+shquote.Quote(git)+` "$@"
 			unlock()
 			t.Fatalf("scheduler did not report cancellation after draining resolver: %v", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(eventGuard):
 		_ = syscall.Kill(-resolverPID, syscall.SIGKILL)
 		unlock()
 		<-resolverLoop

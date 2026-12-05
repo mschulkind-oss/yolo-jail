@@ -53,11 +53,12 @@ func TestApplySealedRefusesAnUnsetHostManagement(t *testing.T) {
 			rc, out.String(), errw.String())
 	}
 
-	// The refusal names the two values left and says what the unset key behaves as — `none`
-	// since the `assert` retirement (OQ-CO14) — and never names the retired value.
-	if !strings.Contains(out.String(), `it behaves as "none"`) ||
-		!strings.Contains(out.String(), `Write "none" or "own"`) {
-		t.Errorf("the unset refusal must say it behaves as none and name both values:\n%s", out.String())
+	// The refusal's next step sets each of the two values left — the facts, not the sentence
+	// around them — and never names the retired value (OQ-CO14).
+	for _, v := range []string{"none", "own"} {
+		if want := "yolo config set host_management " + v; !strings.Contains(out.String(), want) {
+			t.Errorf("the unset refusal must offer %q:\n%s", want, out.String())
+		}
 	}
 	if strings.Contains(out.String(), "assert") {
 		t.Errorf("the unset refusal still names the retired value:\n%s", out.String())

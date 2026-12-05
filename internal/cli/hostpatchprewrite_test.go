@@ -32,6 +32,9 @@ func countGateSurveys(t *testing.T) *int {
 // error block offers the bypass that runs the good build; with it, the launch goes on. Red with
 // hostLaunch ignoring advanceHostTrees' answer.
 func TestAHostLaunchStopsOnATreesPatchFailureBeforeTheGate(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
@@ -70,6 +73,9 @@ func TestAHostLaunchStopsOnATreesPatchFailureBeforeTheGate(t *testing.T) {
 // `yolo host apply --assert` STOPS THE SAME WAY BEFORE ITS FIRST WRITE: the extension's link is left
 // as it was and no render ran. Red with hostApplyRefreshAndRender ignoring advanceHostTrees' answer.
 func TestAHostApplyStopsOnATreesPatchFailureBeforeItWrites(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
@@ -96,6 +102,9 @@ func TestAHostApplyStopsOnATreesPatchFailureBeforeItWrites(t *testing.T) {
 // read from the record with no advance (hostPatchPreflight). Red with its call in
 // hostApplyRefreshAndRender deleted, which renders the home and fails only at the floor stage.
 func TestAHostApplyStopsOnAForksRecordedPatchFailureBeforeItWrites(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -123,6 +132,9 @@ func TestAHostApplyStopsOnAForksRecordedPatchFailureBeforeItWrites(t *testing.T)
 // BEFORE THE GATE MAY APPLY: no observe pass, no render, no exec. Red with hostLaunch's
 // hostPatchPreflight call deleted, which surveys (and may apply) first.
 func TestAHostLaunchStopsOnAForksRecordedPatchFailureBeforeTheGate(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -152,6 +164,9 @@ func TestAHostLaunchStopsOnAForksRecordedPatchFailureBeforeTheGate(t *testing.T)
 // not run, so the stop (hostTreeGate) reads the record. The bypass loads the linked build, said.
 // Red with hostTreeGate's patch-failure read deleted, which started tool on the older build.
 func TestAHostLaunchWithoutApplyOnLaunchStopsOnATreesRecordedPatchFailure(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
@@ -190,6 +205,9 @@ func TestAHostLaunchWithoutApplyOnLaunchStopsOnATreesRecordedPatchFailure(t *tes
 // block: the update's own check printed each one just before it. Red with hostPatchPreflight
 // checking forks alone, or printing the blocks again for the pack-update apply.
 func TestThePackUpdateApplyStopsOnRecordedPatchFailuresBeforeItWritesSayingThemOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	t.Run("fork", func(t *testing.T) {
 		fx := patchedFloorFixture(t)

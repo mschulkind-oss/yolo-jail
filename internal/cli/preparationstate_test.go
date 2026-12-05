@@ -109,6 +109,9 @@ func TestPreparationStateConcurrentRegistrationCoalesces(t *testing.T) {
 }
 
 func TestPreparationPublicRegistrationRetainsOldGenerationWithoutAdmission(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)

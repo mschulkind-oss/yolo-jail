@@ -39,7 +39,7 @@ func countedCtrlC(t *testing.T) *int {
 			_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
 			select {
 			case <-ctx.Done():
-			case <-time.After(10 * time.Second):
+			case <-time.After(eventGuard):
 				t.Error("the Ctrl-C did not reach the advance")
 			}
 			return 130, false
@@ -58,7 +58,7 @@ func interruptedAct(t *testing.T) *run.ActInterrupt {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
 		select {
 		case <-ctx.Done():
-		case <-time.After(10 * time.Second):
+		case <-time.After(eventGuard):
 			t.Error("the Ctrl-C did not reach the scope")
 		}
 	})
@@ -156,6 +156,9 @@ func ctrlCOnceAllBuild(t *testing.T, n int) *int {
 // admitted. Red if the pool stops running its keys under one interrupt scope, or the advance opens
 // its own.
 func TestOneCtrlCEndsEveryPatchedForksWaitInALaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	addSecondPatchedFork(t, fx)
@@ -245,6 +248,9 @@ func forkAndTreeFixture(t *testing.T, fx *patchedAdvanceFixture, listed string) 
 // is copied for the jail, as a launch with no newer upstream copies it. Red if the tree arm stops
 // handing its advance the request's act.
 func TestOneCtrlCInAPatchedForksBuildEndsTheTreeArmsWait(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	forkAndTreeFixture(t, fx, "")
@@ -312,6 +318,9 @@ func hostForkAndTree(t *testing.T) *patchedAdvanceFixture {
 // starts on its good build. Red if the launch stops sharing one act between the extensions' advances
 // and the floor's install, or the floor's advance stops reading the act its Ensure carries.
 func TestOneCtrlCAtAHostLaunchEndsTheProgramsWaitAfterItsExtensions(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := hostForkAndTree(t)
 	launcher := filepath.Join(paths.HostFloorDir(), "bin", "tool")
 	rc, target, out := fx.hostLaunch(t)
@@ -340,6 +349,9 @@ func TestOneCtrlCAtAHostLaunchEndsTheProgramsWaitAfterItsExtensions(t *testing.T
 // fork is not checked or built. Red if either spelling stops handing its extensions' advances and its
 // floor stage one act, or the floor stage stops carrying it into the floor's Ensure.
 func TestOneCtrlCAtHostApplyEndsTheFloorStagesWaitAfterTheExtensions(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, spelling := range []struct {
 		name  string
 		apply func(w io.Writer) int

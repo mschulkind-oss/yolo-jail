@@ -54,6 +54,9 @@ func askForCachedGoodOn(t *testing.T, fx *patchedAdvanceFixture, platform, runti
 // through the build slot's cached-good path (runCachedGoodFork). Require the container home of
 // every platform again and this fails.
 func TestCachedGoodServesARelocatableDarwinBuildFromItsStagingHome(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, key := macAdmittedGood(t, true)
 	d, out := askForCachedGoodOn(t, fx, macTestPlatform, "macos-user")
 	if d.Key != key {
@@ -64,6 +67,9 @@ func TestCachedGoodServesARelocatableDarwinBuildFromItsStagingHome(t *testing.T)
 // A DARWIN BUILD THE MATERIALIZE COULD NOT MOVE is refused, naming why, rather than handed to a
 // sandbox materialize that would refuse it later.
 func TestCachedGoodRefusesADarwinBuildThatIsNotRelocatable(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _ := macAdmittedGood(t, false)
 	d, out := askForCachedGoodOn(t, fx, macTestPlatform, "macos-user")
 	if d.Key != "" || !strings.Contains(d.Reason, "cannot move from its build's home "+macStagingHome) {
@@ -73,6 +79,9 @@ func TestCachedGoodRefusesADarwinBuildThatIsNotRelocatable(t *testing.T) {
 
 // A LINUX BUILD STILL NEEDS THE CONTAINER HOME: the darwin rule does not loosen it.
 func TestCachedGoodStillRefusesALinuxBuildOutsideTheContainerHome(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.captureHome, fx.relocatable = "/tmp/elsewhere/home", true
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -88,6 +97,9 @@ func TestCachedGoodStillRefusesALinuxBuildOutsideTheContainerHome(t *testing.T) 
 // THE ADVANCE OFFERS THE HATCH for a darwin good: a failed edit on macos-user lists
 // YOLO_USE_CACHED_GOOD first, as on a container backend (TestAFailedEditListsCachedGood).
 func TestAFailedEditOnMacosUserListsCachedGood(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "")
 	fx, _ := macAdmittedGood(t, true)
 	writeFile(t, fx.manifest, strings.Replace(mustRead(t, fx.manifest), `"build":"sh build.sh"`, `"build":"sh build2.sh"`, 1))
@@ -106,6 +118,9 @@ func TestAFailedEditOnMacosUserListsCachedGood(t *testing.T) {
 // commit: the record's one Good.Entry names whichever platform built last, and the other platform's
 // launch resolves its own build of that commit, as the advance's exact lookup does.
 func TestCachedGoodServesThisPlatformsBuildOfTheGoodCommit(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	linux, out, _ := fx.launch(t, "podman")

@@ -68,6 +68,9 @@ func writeEmptySecondMember(t *testing.T, f *patchedFixture) {
 // member two empty when written, every rendering verb says member one is already in upstream v1.1.0
 // and member two was empty when written — never that member two is already upstream.
 func TestAnOriginallyEmptyMemberIsNotReportedAsAlreadyUpstream(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	f := newPatchedFixture(t, "")
 	writeEmptySecondMember(t, f)
 	f.commit(t, "v1.1.0", map[int]string{10: "ten"})

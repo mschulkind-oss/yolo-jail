@@ -80,7 +80,7 @@ func runAppleFreshSlot(t *testing.T, pins []packload.ForkPin, rt, platform strin
 	var ans appleFreshSlotAnswer
 	select {
 	case ans = <-slotDone:
-	case <-time.After(60 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("explicit fresh slot never answered")
 	}
 	if ans.key != "" {
@@ -104,6 +104,9 @@ func runAppleFreshSlot(t *testing.T, pins []packload.ForkPin, rt, platform strin
 // typed: FreshFailure receives the admission refusal, no build child runs, the
 // good build is preserved, and nothing is delivered.
 func TestAppleExplicitFreshPendingFailsTyped(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, liveness := range []struct {
 		name       string
 		listing    string
@@ -166,6 +169,9 @@ func TestAppleExplicitFreshPendingFailsTyped(t *testing.T) {
 // An explicit fresh request with nothing pending qualifies without touching
 // the hook: the good build delivers and FreshFailure is never invoked.
 func TestAppleExplicitFreshExactReuseDoesNotInvokeHook(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, good, _, _ := firstAdvance(t)
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
 	f := fx.fork(t)
@@ -324,7 +330,7 @@ func TestAppleAdmissionCancelsActiveListing(t *testing.T) {
 	}()
 	select {
 	case <-started:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("listing did not start")
 	}
 	cancel()
@@ -367,7 +373,7 @@ func TestAppleAdmissionCancelsActiveInspect(t *testing.T) {
 	}()
 	select {
 	case <-started:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		t.Fatal("inspect did not start")
 	}
 	cancel()
@@ -390,6 +396,9 @@ func TestAppleAdmissionCancelsActiveInspect(t *testing.T) {
 }
 
 func TestAppleFreshWaiterPreservesIndependentWorkerPending(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, good, _, _ := firstAdvance(t)
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 25: "new release"})

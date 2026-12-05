@@ -82,6 +82,9 @@ func refuseEarlyFixture(t *testing.T, otherFirst bool) (*floortest.Dist, hostPac
 }
 
 func TestAKnownPatchRefusalStartsNoOptionalRefreshOfAnotherProgram(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name       string
 		otherFirst bool

@@ -20,6 +20,9 @@ import (
 // scheduler tick against a held check-record lock. The good build is deliberately in the legacy
 // series format that LoadPatchedRecord would migrate under a waiting flock.
 func TestPreparationIdleRefreshCancellationDoesNotWaitForLegacyGoodRecordLock(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf, f, s, goodEntry := legacyPreparationFixture(t)
 	if err := preparationUpdateRecord(f.Key(), "podman", patchedTestPlatform, func(r *preparationRecord) {
 		r.Phase, r.Reason, r.RetryAt = "failed", "preserve this failure", pf.now.Add(time.Hour)
@@ -44,7 +47,7 @@ func TestPreparationIdleRefreshCancellationDoesNotWaitForLegacyGoodRecordLock(t 
 			<-done
 			t.Fatalf("refresh inspection = %v, want actual held-lock authority", err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(eventGuard):
 		cancel()
 		release()
 		<-done
@@ -56,7 +59,7 @@ func TestPreparationIdleRefreshCancellationDoesNotWaitForLegacyGoodRecordLock(t 
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("scheduler cancellation = %v, want context.Canceled", err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(eventGuard):
 		release()
 		<-done
 		t.Fatal("production scheduler refresh did not drain cancellation before the held check-record lock was released")
@@ -76,6 +79,9 @@ func TestPreparationIdleRefreshCancellationDoesNotWaitForLegacyGoodRecordLock(t 
 // admission guard to decline a contended legacy record without publishing freshness or consuming
 // the admitted candidate, then to revalidate successfully after the lock is released.
 func TestPreparationAdmissionDefersLegacyRecordContentionAndReusesTheBuiltCandidate(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	pf, f, s, goodEntry := legacyPreparationFixture(t)
 	builds := len(pf.builds)
 	record, err := readPreparationSnapshot(f.Key())
@@ -102,7 +108,7 @@ func TestPreparationAdmissionDefersLegacyRecordContentionAndReusesTheBuiltCandid
 			release()
 			t.Fatalf("contended admission = %+v, want ErrLockHeld without publication", got)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(eventGuard):
 		release()
 		<-result
 		t.Fatal("admission inspection waited for the legacy check-record lock")
@@ -186,7 +192,7 @@ func holdPreparationCheckRecord(t *testing.T, key string) func() {
 	}()
 	select {
 	case <-entered:
-	case <-time.After(5 * time.Second):
+	case <-time.After(eventGuard):
 		close(unblock)
 		t.Fatal("could not acquire the fixture's real check-record lock")
 	}
@@ -228,6 +234,9 @@ func preparationRecordFor(key, runtime, platform string) (preparationRecord, err
 
 // Legacy authority must travel through the production refresh and admission gates without writes.
 func TestPreparationLegacyFailureAuthority(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	for _, typed := range []bool{false, true} {
 		for _, qualifies := range []bool{true, false} {
 			t.Run(fmt.Sprintf("typed=%t/qualifies=%t", typed, qualifies), func(t *testing.T) {

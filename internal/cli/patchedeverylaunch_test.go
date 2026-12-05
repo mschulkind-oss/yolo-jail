@@ -33,6 +33,9 @@ func gitRuns(t *testing.T, log, sub string) int {
 
 // A LAUNCH TEN MINUTES AFTER THE LAST probes the upstream, and an unmoved one replays and builds nothing.
 func TestALaunchInsideTheOldHourProbesAndAnUnmovedUpstreamBuildsNothing(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, first, _, _ := firstAdvance(t)
 	log := patchedGitWrapper(t, "")
 	fx.later(10 * time.Minute)
@@ -51,6 +54,9 @@ func TestALaunchInsideTheOldHourProbesAndAnUnmovedUpstreamBuildsNothing(t *testi
 
 // A MOVED UPSTREAM ADVANCES AS BEFORE, inside the old hour.
 func TestALaunchInsideTheOldHourAdvancesToAMovedUpstream(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, first, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	log := patchedGitWrapper(t, "")
@@ -66,6 +72,9 @@ func TestALaunchInsideTheOldHourAdvancesToAMovedUpstream(t *testing.T) {
 
 // A CHECK THAT TIMES OUT RUNS THE GOOD BUILD with the §4.3 warning, and never refuses.
 func TestATimedOutCheckRunsTheGoodBuildWithTheWarning(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, first, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	prev := patchedCheckStart
@@ -93,6 +102,9 @@ func TestATimedOutCheckRunsTheGoodBuildWithTheWarning(t *testing.T) {
 
 // AN `agent_updates` HOLD STILL RUNS NO CHECK: not a probe, not a fetch.
 func TestAHeldForkNeverChecks(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	fx, _, _, first, _, _ := firstAdvance(t)
 	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":false}`)
 	log := patchedGitWrapper(t, "")

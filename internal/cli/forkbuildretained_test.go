@@ -118,6 +118,9 @@ func TestAFinishedForkBuildWhoseJailStaysIsRetainedNotFailed(t *testing.T) {
 // on it while a good build serves (PD-NF1): the good build runs only under a hatch. The next launch
 // builds it once the jail is gone.
 func TestARetainedPatchedBuildIsNoFailedBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx, _, _, r, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
