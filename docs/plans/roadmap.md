@@ -206,8 +206,9 @@ or opportunistic filler when higher-milestone lanes are idle.
     shelved (owner ruling, 2026-12-03): superseded by the modular SandVault plugin route in `v0.25`;
     [`sandvault-safehouse-compat-plan.md`](../design/sandvault-safehouse-compat-plan.md) stays parked.
 
-24. [Host render target](../design/host-render-target.md) — deprioritized behind confined macOS and Linux
-    adoption.
+24. [Host render target](../design/host-render-target.md) — `BUILT` (`9.2` and `9.6` settled as designer
+    decisions, reversible by the owner; ready to graduate into reference docs when prioritized); deprioritized
+    behind confined macOS and Linux adoption.
 
 25. [Internal pack-authoring schema cleanups](../design/pack-conventions.md) — low near-term user pull:
     [declaration parity](../design/declaration-parity.md),
@@ -348,7 +349,6 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
     [its host-side twin](pack-host-management-plan.md#open-questions) (graduated stub), [the skills fan-out](BACKLOG.md#OQ-S4),
     [sharing a claimed generic name](../design/credential-sources-separation.md#OQ-ES6),
     [the pack-file conventions](../design/pack-conventions.md), [loophole env and guest fields](../design/loophole-packaging.md),
-    [host apply's posture](../design/host-render-target.md),
     and [macos-user's stale home-root file](../reference/macos-user-home-tiers.md). Only closing a document:
     [pack telemetry](../reference/pack-system.md#oq-acp4), [AWS's key pair](../design/credential-sources-separation.md#OQ-ES8),
     [stateful-surface comments](BACKLOG.md#OQ-E4), and [the upstream mise issue](../design/jail-state-separation-design.md).
@@ -520,7 +520,6 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     duty that must hold a listener across launches).
 
 74. **Ids Vantage cannot index**, reached here by name:
-    [9.2 and 9.6](../design/host-render-target.md#9.2),
     [SS-6](../design/jail-state-separation-design.md#ss-6),
     [E1, E2, E5 and CO](BACKLOG.md#E1), [the host-files mode](pack-host-management-plan.md#open-questions), and two
     outside this queue: [OQ-SH1](../research/macos-support-matrix.md#OQ-SH1), which blocks nothing, and

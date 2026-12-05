@@ -1,25 +1,34 @@
 ---
 title: "Managing host agent configs from yolo — the host as a reduced render target"
-status: in-review
-stage: DESIGN
-next: "Rule 9.2 — whether yolo host apply stays a narrow convenience or becomes the recommended way to configure agents"
+status: accepted
+stage: BUILT
+next: "Graduate the durable render-target architecture and preserve the 9.1–9.8 anchors in docs/reference/host-agent-environment.md (or docs/reference/what-yolo-is.md), then retire this design doc once the owner confirms the 9.2 and 9.6 settlements"
 ---
 
 # Managing host agent configs from yolo — the host as a reduced render target
 
-**Status:** 2026-07-27 — largely implemented, and two questions still live: steps 1, 3, 4, 5 and 6 of [§8](#8-what-i-would-actually-do-in-order) have shipped, and step 2 was answered by step 1.
+**Status:** 2026-12-03 (audited at `d6e0b8df6`) — **MEASURED:** all six steps of
+[§8](#8-what-i-would-actually-do-in-order) have shipped (step 2 answered by step 1, step 3
+collapsed onto `render.Target` on 2026-09-17), and every [§9](#9-open-questions--the-discussion-part)
+question is now settled (`9.2` and `9.6` settled 2026-12-03 as designer decisions, reversible by
+the owner; `9.6`'s reservation gap was already closed in code under
+[`OQ-BH15`](../reference/jail-home.md#oq-bh15)). Verified by unit tests across `internal/render`
+(`onerenderer_test.go`, `target_test.go`, `fieldset_test.go`, `modes_test.go`,
+`confinement_test.go`), `internal/config` (`hostfilesselected_test.go`, `hostmanagement_test.go`),
+`internal/entrypoint` (`renderfingerprint_test.go`, `hostrender.go` tests), and `internal/cli`
+(`applyhostlocalpack_test.go`, `applyhostidempotent_test.go`, `hostmanagementgate_test.go`,
+`applyhostdepgate_test.go`), plus the 2026-09-10 and 2026-09-12 macOS-user runs recorded in
+[9.7](#decision-ledger).
 
-**Needs your ruling:** [9.2](#9.2) (does a host target defeat the sandbox's purpose), [9.6](#9.6) (do the reservation lists survive contact with a *configured* pack).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger));
+[9.2](#9.2) and [9.6](#9.6) are designer decisions (2026-12-03) that the owner may overturn.
 
-**Step 3 completed 2026-09-17**: the two render paths are collapsed onto `render.Target`, and
-`agentcfg.Compose*` now has no non-test caller outside `internal/render` and `internal/agentcfg`.
-Written as design 2026-07-27, fact-checked 2026-07-30, **re-verified against the tree
-2026-08-23**, **[§3.4](#34-what-this-buys-immediately-before-any-host-target-exists)'s two tables retired 2026-09-09** (see the shipped-status postscript
-below). **Re-checked against the tree 2026-09-24**: the one thing that moved under this doc since is a
-RULING, not a build — `host_management: "assert"` was retired on 2026-09-20
-([`config-ownership.md`](../reference/config-ownership.md#the-retired-assert)),
-recorded and unbuilt, so every `assert` below still describes shipped behavior with a known expiry
-(Postscript 2 carries it).
+Written as design 2026-07-27, fact-checked 2026-07-30, re-verified against the tree 2026-08-23,
+[§3.4](#34-what-this-buys-immediately-before-any-host-target-exists)'s two tables retired
+2026-09-09, step 3's renderer collapse completed 2026-09-17 (`agentcfg.Compose*` has no non-test
+caller outside `internal/render` and `internal/agentcfg`), `host_management: "assert"` retired in
+code 2026-10-05 ([`OQ-CO14`](../reference/config-ownership.md#oq-co14)), and `confinement`/`--at`
+replaced by named setups (`internal/setup`, [`what-yolo-is.md`](../reference/what-yolo-is.md#the-confinement-dial)).
 
 > **Postscript, 2026-08-23 — this stopped being a proposal. Read [§1](#1-the-measurement-the-render-core-has-no-jail-dependencies)–[§7](#7-three-walkthroughs) in their
 > original tense as the argument that produced the code, and read this block for what
@@ -90,16 +99,15 @@ recorded and unbuilt, so every `assert` below still describes shipped behavior w
 > gained one exemption the same day. The mechanism arguments underneath all three are intact;
 > what moved is which of them a given host render runs.
 >
-> ⚠ **And the `assert` row is itself on its way out (ruled 2026-09-20, NOT built).**
-> [`config-ownership.md`](../reference/config-ownership.md#the-retired-assert)
-> reverses its own [`OQ-CO1`](../reference/config-ownership.md#oq-co1): `host_management` keeps `none` and `own`, and `none` becomes the
-> unset answer. The code still accepts all three values (`config.HostManagementAssert`), so the
-> present tense below is still true of the tree. What the retirement does to a config that says
-> `"assert"` and to a home yolo has already asserted into — including whether `--revert` stays
-> the remedy there — is [`OQ-CO14`](../reference/config-ownership.md#oq-co14), open. So
+> ⚠ **`assert` is now RETIRED IN CODE (ruled 2026-10-05, built under
+> [`OQ-CO14`](../reference/config-ownership.md#oq-co14)).** `config.KnownHostManagements`
+> (`internal/config/hostmanagement.go`) keeps only `none` (the unset default) and `own`; a config
+> still spelling `"assert"` is refused by name (`retiredHostManagementAssert`); and
+> `yolo host apply --revert` runs under `none` on a home `assert` wrote into. So
 > [§6.3](#63-the-structural-problem-on-a-host-target-the-host-layer-is-the-output)'s `rmw`-everywhere
-> rule is headed from "one row of three" to "no row at all": after the build, a host render either
-> writes nothing or owns the file.
+> rule is gone as a contract: a host render either writes nothing (`none`) or owns the file (`own`).
+> Separately, the `confinement` config key and `--at` flag were replaced by named setups
+> (`internal/setup`, [`what-yolo-is.md`](../reference/what-yolo-is.md#the-confinement-dial)).
 Started as *"how could we pull all of this pack stuff out of yolo, yet still use it in yolo,
 but also manage the host configs — a separate util"*; the measurement said the extraction is
 the wrong shape ([§1.3](#13-what-this-measurement-means), [§2.3](#23-extraction-settled-and-the-answer-is-no)), so **this doc designs the capability inside yolo.** The
@@ -225,17 +233,18 @@ These are the only couplings, and every one is a real call site rather than a ca
 matter to [§3](#3-the-design-inside-yolo) for a different reason than they used to: each one is a place where *the target is
 currently implicit*, so each is a place a `Target` parameter either fixes or must not disturb.
 
-**(1) Reservation lists.** Re-pointed 2026-09-25. This used to be one block of
+**(1) Reservation lists.** Re-pointed 2026-09-25, updated 2026-12-03. This used to be one block of
 `packload.Embedded*` call sites, every shipped pack's dirs reserved whether selected or not. The
 maintainer's [`OQ-BH14`](../reference/jail-home.md#reserving-a-name-is-not-creating-a-directory)
-ruling moved the writable-dir half onto the **selected** packs, and `packload.EmbeddedWritableDirs`
-is deleted. What each list reads now:
+and [`OQ-BH15`](../reference/jail-home.md#oq-bh15) rulings moved both the writable-dir and
+surface-path reservations onto the **selected** packs (`packload.EmbeddedWritableDirs` and
+`builtinSurfacePaths` are deleted). What each list reads now:
 
 ```
 internal/config/writablehome.go   reserved home dirs / segments   the SELECTED packs (resolveSelectedPacks in
                                                                    validation; the launch's staged set)
 internal/config/hostfiles.go      hostFileWritableRoots           the SELECTED packs, passed in (StagingFor)
-internal/config/hostfiles.go      builtinSurfacePaths             every SHIPPED pack (packload.Embedded)
+internal/config/hostfiles.go      selectedSurfacePaths            the SELECTED packs (resolveSelectedPacks, OQ-BH15)
 internal/config/packs.go          name validation + suggestions   every SHIPPED pack (packload.EmbeddedNames)
 internal/storage/ensure.go        machine-store shared dirs        every SHIPPED pack (packload.EmbeddedSharedDirs)
 ```
@@ -244,8 +253,8 @@ The init-time constraint this section used to call the sharpest one is gone with
 `hostFileWritableRoots` was a package-level value built at init, which is why the embedded FS was
 registered from an `init()`, and a lazier or more fallible pack set would have made it reserve
 nothing, silently. It is now a function of the packs it is handed, and it reads no pack itself.
-`builtinSurfacePaths` was already lazy (a `sync.Once` behind a function) and still reads every
-shipped pack, a list [`OQ-BH15`](../reference/jail-home.md#oq-bh15) leaves open.
+`selectedSurfacePaths` likewise takes the selected packs (embedded and configured) resolved by
+`resolveSelectedPacks`, closing [`OQ-BH15`](../reference/jail-home.md#oq-bh15) and [9.6](#9.6).
 
 **(2) In-jail rendering — `internal/entrypoint`, 1,027 non-test lines of `prism*.go` +
 `pack*.go`.** `LoadJailPacks` → `ConfigurePackSurfaces` → `renderDeclaredSurface`
@@ -1209,37 +1218,21 @@ compacted into the ledger below and kept in place only as an anchor.
 
 | ID | Ruling / Outcome | Date | Settled in / Evidence |
 | :--- | :--- | :--- | :--- |
-| 9.1 | **The second sense** — yolo is an interface for describing environments agents run in; the host target is one notch of a `confinement` dial, not a special case | 2026-07-27 | [`what-yolo-is.md`](../reference/what-yolo-is.md); shipped as `internal/render/confinement.go` + the `confinement` config key (`internal/config/confinement.go`) |
+| 9.1 | **The second sense** — yolo is an interface for describing environments agents run in; the host target is one notch of a `confinement` dial (later named setups), not a special case | 2026-07-27 | [`what-yolo-is.md`](../reference/what-yolo-is.md); shipped as `internal/render/confinement.go` + named setups (`internal/setup`) |
+| <a id="9.2"></a>**9.2** | *Designer decision (2026-12-03, reversible by the owner).* **First-class no-confinement setup, bounded by explicit opt-in and host guards — already answered by `9.1` and the charter.** Under [`what-yolo-is.md`](../reference/what-yolo-is.md#the-one-sentence-answer), yolo manages the environment first and confinement is one attribute of that description; `yolo host` / `yolo host apply` is the explicit no-confinement setup rather than a hidden side convenience. The sandbox remains the default for ordinary launches (`podman-self` / `apple-container-self`), `host` is never inferred or fallen back to, and three shipped guards replace the retired `program` refusal: (1) `host_management` defaults to `none` when unset (`assert` retired, [`OQ-CO14`](../reference/config-ownership.md#oq-co14)), so `yolo host apply` writes nothing until the user explicitly sets `host_management = "own"` in user scope; (2) `program` installs at the host are confirm-gated (`9.4`); and (3) `render.Profile.AgentAutonomy` is `false` on `host`, keeping agent permission prompts on. Rejected alternative: declaring `yolo host apply` a narrow side feature while the charter and shipped surface already treat `yolo host` as the no-confinement setup | 2026-12-03 | [`what-yolo-is.md`](../reference/what-yolo-is.md#the-one-sentence-answer), `internal/config/hostmanagement.go` (`HostManagementNone`), `internal/cli/applyhostdepgate.go`, `internal/render/confinement.go` (`AgentAutonomy`) |
 | 9.3 | **`capture` does not redact — it REFUSES.** Host-side `capture`/`reset` abort unless `--force`, which removes the leak path wholesale; no notion of "sensitive key" was invented. **Amended 2026-09-12:** `reset` is now EXEMPT under `host_management: own`, because that contract answers the guard's own premise — the files are yolo's derived output, so truncating one to its pure render is the operation working rather than data loss, and adoption depends on it. **Amended 2026-10-04:** `capture` is exempt under `own` too, as [`OQ-CO3`](../reference/config-ownership.md#why-its-this-way) ruled — its privacy premise is a credential copied into the WORKSPACE tree, and under `own` it writes the host's own `0600` capture store. What it writes is the capture half of the host apply's own render of the surface, run in observe (`entrypoint.HostRenderResult.Capture`) — the configured pack at the host posture, with the computed layer — so the bytes are the ones the next apply records there; its first build composed the capture the jail's way instead and erased edits the apply keeps ([§6.2](../reference/config-ownership.md)). Under `none` and `assert` there is no store, so `capture` refuses there even with `--force` and names `own` instead | 2026-08-23; amended 2026-09-12, 2026-10-04 | `refuseHostSideWrite` and the resolved target's `hostOwned()`, [`internal/cli/configdiff.go`](../../internal/cli/configdiff.go) |
 | 9.4 | **`program` at a host target means OFFERED behind a confirm, not "never"** — and the answer came from the tree plus [`report-tiers.md`](../reference/report-tiers.md#the-dependency-rule)'s dependency rule, not from this doc. `HostFields` honors the kind (*"honored but confirm-gated by the caller"*); at `yolo host apply --assert` a missing declared dependency prints the exact install command, one prompt covers the set, a decline is FATAL with nothing written, and an install that leaves the binary missing counts as a decline. The per-invocation grant 9.4 said would need its own design got one | 2026-09-12 | `render.HostFields` + `internal/cli/applyhostdepgate.go`; [`what-yolo-is.md`](../reference/what-yolo-is.md#why-its-this-way) carries what is left (the elevation-class batching) |
 | 9.5 | **User/machine-scoped, never workspace-scoped**, exactly as [§6.6](#66-a-host-target-is-user-scoped-not-workspace-scoped) argued. The "two workspaces collide" framing was dissolved rather than answered | 2026-08-01 | `Target.ProvenanceDir()` → `<home>/.local/share/yolo-jail/host-provenance/` (`internal/render/target.go`), with the two rejected alternatives written into the doc comment |
+| <a id="9.6"></a>**9.6** | *Built by [`OQ-BH15`](../reference/jail-home.md#oq-bh15) (2026-09-25) + designer decision (2026-12-03, reversible by the owner).* **Yes — `selectedSurfacePaths` now reserves every selected pack's composed surfaces (embedded and configured) at config-validation time, and no further reservation list change is owed here.** `builtinSurfacePaths` was deleted; `ValidateConfig` (called by `yolo check`, `yolo config check`, and the launch preflight) resolves the selected packs via `resolveSelectedPacks` and refuses a `host_files` collision with a selected configured pack's surface (`TestHostFilesReservesASelectedConfiguredPacksSurface`). Any configured pack that cannot be resolved at validation time (e.g., an unfetched git pack) stays fatally refused once loaded by `config.SurfaceCollisions` at launch (`internal/cli/run/run.go`) and `hostUserFileCollisions` at host apply (`internal/cli/applyhostuserfiles.go`). Pack `skills` trees keep their own `reserved` children fencing ([`pack-system.md#skills`](../reference/pack-system.md#skills)). Rejected alternative: forcing network fetches during `yolo check` / `yolo config check` just to resolve unfetched configured packs | 2026-09-25; closed 2026-12-03 | `selectedSurfacePaths` (`internal/config/hostfiles.go`), `TestHostFilesReservesASelectedConfiguredPacksSurface` (`internal/config/hostfilesselected_test.go`), `config.SurfaceCollisions` (`internal/cli/run/run.go`), `hostUserFileCollisions` (`internal/cli/applyhostuserfiles.go`) |
 | 9.7 | **Fixed** — macos-user is the `guest` notch and receives packs; measured on a Mac 2026-09-10 and again 2026-09-12 ([runbook item 4](../plans/runbooks/macos-user-manual-checks.md#4-content-actually-reached-the-agent)) | 2026-08-23 (verified) | `YOLO_PACK_ROOT` set in `buildBootstrapEnv` (`internal/macosuser/runplan.go`), asserted in `PlanInvariants`; `render.GuestProfileMacOS` (`confinement.go`) |
 | 9.8 | **A real fourth row, and it needed no new concept** — as predicted. Declared in the vocabulary; no backend fills it yet | 2026-08-23 (verified) | `render.GuestProfileLinux()` = namespaces + Landlock (`internal/render/confinement.go`) |
 | — | **Implementation decisions, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.** (1) **The host `rmw` arm reads and writes YAML** (oh-omp's two files, refused there until then) by walking yaml.v3's node tree, never the shared `codec.YAML`, which keeps one document and no order or comments and fails on an unquoted date. A file it could not write back as written — more than one document, an anchor or alias, a `<<` merge, a non-string or duplicate key, a tag outside the JSON-shaped core — is refused byte-untouched with the fix named. The write REUSES the original node for every value the render left alone, so an untouched value keeps its quoting, flow style and comments; a comment survives iff rmw's TOML predicate (`rmwTriviaKeeper`) keeps its key, and every drop is reported by key. (2) **A computed leaf that replaces a value of the user's is reported**, labelled with the user-scope input it is computed from — found by re-running the derive with each input taken away, so core keeps no table of vendor keys — and `providers` is not named beside `profile`, because a profile resolves over the provider table. A key the profile's SELECTION writes is labelled apart, `(selected by your profile)`, and only its remedy group carries [HC-D17](../reference/host-agent-environment.md#HC-D17)'s note that a later pick of the user's stands: a leaf the derive computes from the same profile (pi-subagents' `subagents.defaultModel`) is written on every apply, and the note was false of it (corrected 2026-10-05). | 2026-10-04 | `decodeYAMLObject`, `encodeYAMLObject` (`internal/entrypoint/yamltrivia.go`); `hostLeafAttribution` (`internal/entrypoint/hostcomputed.go`); `selectedValueGroup` (`internal/cli/hostapplyremedy.go`); `TestRMWYAMLKeepsYourKeysOrderAndComments`, `TestRMWYAMLRefusesWhatItCannotWriteBack`, `TestTheOverwriteReportNamesAComputedLeaf`, `TestTheOverwriteReportTellsASelectionKeyFromARecomputedLeaf`, `TestHostApplyDoesNotPromiseARecomputedValueStands` |
 
 ### Still live
 
-Two remain, and both are **product/judgment questions rather than missing
-mechanism** — which is why shipping steps 1–6 did not close them. 9.4 is in the ledger above: the
-tree answered it, and **it answered it the other way**, so the `program`-refusal is no longer
-available as anybody's mitigation.
-
-1. 💬 <a id="9.2"></a>**[9.2](#9.2) (see below): does a host target defeat the sandbox's purpose?** Still open;
-   it decides whether `yolo host apply` is a narrow convenience or the recommended way to
-   configure agents. _Leaning:_ narrow — but **the mitigation this leaning used to name is gone**.
-   `program` below `jail` is confirm-gated now (9.4), so what bounds the posture is the prompt, the
-   printed commands and the fatal decline, not a refusal. If the answer is "narrow", it has to be
-   stated as a product position and defended somewhere other than the `FieldSet`.
-   **Answer:** > _(empty — fill in when decided)_
-2. 💬 <a id="9.6"></a>**[9.6](#9.6) (see below): do the reservation lists survive contact with a *configured*
-   pack?** **Narrowed, and the permissive half is gone** (2026-09-22): the surface list still
-   covers EMBEDDED packs only, but the outcome they were feared to produce — a silent
-   second writer — is refused where it becomes detectable, fatally
-   (`config.SurfaceCollisions`). What is left is a *timing* question: that refusal lives in the run
-   pipeline, so a collision with a configured pack's surface stops a launch rather than being caught
-   by `yolo check`. _Leaning:_ leave it; [§3](#3-the-design-inside-yolo) must not make it worse and
-   should not try to fix it.
-   **Answer:** > _(empty — fill in when decided)_
+None. Every question in [§9](#9-open-questions--the-discussion-part) is settled
+([Decision Ledger](#decision-ledger)); [9.2](#9.2) and [9.6](#9.6) are designer decisions
+(2026-12-03) that the owner may overturn.
 
 The original prose for all eight follows, unedited apart from the status marks.
 
@@ -1263,7 +1256,7 @@ feature needs an explicit ruling about which confinement levels it applies to �
 is to build [§8](#8-what-i-would-actually-do-in-order) steps 1–5, which are correct under *either* framing, and let the naming follow
 from whether the host target actually gets used.
 
-**💬 9.2 — OPEN. Does a host target defeat the sandbox's purpose?** The threat model is "the container is
+**✅ 9.2 — SETTLED (2026-12-03, designer decision, reversible by the owner; see [Decision Ledger](#9.2)). Does a host target defeat the sandbox's purpose?** The threat model is "the container is
 blast-radius reduction, never authorization." A render that writes the human's real dotfiles has
 no blast radius — fine *if it is understood as a distinct, narrower feature*, corrosive if it
 becomes the recommended way to configure agents because it is more convenient. Refusing
@@ -1300,7 +1293,7 @@ sidecar is the only record of who put what there. Last-writer-wins with a shared
 probably right, but it should be *decided*, because the alternative failure is a `--revert` that
 removes another workspace's keys.
 
-**💬 9.6 — OPEN, but NARROWED (2026-09-22). Do the reservation lists survive contact with a *configured* pack?** [§4.1](#41-reservation-lists--untouched-and-deliberately-so) keeps them
+**✅ 9.6 — SETTLED (2026-12-03, built by [`OQ-BH15`](../reference/jail-home.md#oq-bh15) + designer decision, reversible by the owner; see [Decision Ledger](#9.6)). Do the reservation lists survive contact with a *configured* pack?** [§4.1](#41-reservation-lists--untouched-and-deliberately-so) keeps them
 init-time and untouched, which is correct for the embedded corpus — and a configured pack's surface
 still cannot be reserved there, because resolving one needs the pack store, i.e. a filesystem read
 at config-validation time that could fail for reasons having nothing to do with the config being
