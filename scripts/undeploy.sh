@@ -12,6 +12,9 @@
 #     yolo build. A `just deploy-dev` link to a checkout's scripts/dev-wrapper.sh, or a
 #     pre-Go Python script under one of its old names, is REMOVED without being run;
 #     anything else is refused with nothing changed.
+#   - The user-level store-maintenance scheduler (~/Library/LaunchAgents/com.yolo-jail.store-gc*.plist,
+#     ~/.config/systemd/user/yolo-store-gc.{service,timer}): REMOVED with the last deployed
+#     launcher, through `yolo internal store-gc --uninstall`, before the binary goes.
 #   - The stable flake-bundle link (~/.local/share/yolo-jail/flake-bundle): REMOVED, unless
 #     another deployed launcher in $GOBIN still uses it. A packaged yolo builds from the
 #     bundle beside its own binary, and with no link left every staged generation is
@@ -160,6 +163,14 @@ elif [ "$runnable" = 1 ]; then
             run "$bin" host-daemon stop "$daemon" >/dev/null 2>&1 ||
                 echo "  ⚠ could not stop $daemon; stop it with 'yolo host-daemon stop $daemon'" >&2
         done
+    fi
+    if [ -z "$users" ]; then
+        # The user-level store-maintenance scheduler (launchd agent / systemd user timer) runs
+        # this binary, so it goes first, while the binary can still remove its own registration.
+        # Pending retirement state is not touched. Best effort: a failure is named, not fatal.
+        echo "Removing the store-maintenance scheduler registered for $bin"
+        run "$bin" internal store-gc --uninstall >/dev/null 2>&1 ||
+            echo "  ⚠ could not remove it; run '$bin internal store-gc --uninstall' or delete the yolo-store-gc units / com.yolo-jail.store-gc agent by hand" >&2
     fi
     echo "Removing $bin"
     run rm -f "$bin"

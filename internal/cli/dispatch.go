@@ -276,6 +276,7 @@ func dispatchNative(sub string, args []string) int {
 	if rc, stop := updateHook(sub, args); stop {
 		return rc
 	}
+	storeGCHook(sub, args)
 	if fn, ok := registry[sub]; ok {
 		return fn(args)
 	}

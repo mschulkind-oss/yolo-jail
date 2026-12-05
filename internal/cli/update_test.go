@@ -768,8 +768,13 @@ func TestUpdateFrom(t *testing.T) {
 			checked++
 			return selfupdate.State{}
 		}
+		var reconciled []string
+		h.d.reconcileScheduler = func(p string) { reconciled = append(reconciled, p) }
 		if rc := updateMain([]string{"update", "--from", good}, h.d); rc != 0 {
 			t.Fatalf("exit %d: %s", rc, h.stderr.String())
+		}
+		if len(reconciled) != 1 || reconciled[0] != "/opt/homebrew/bin/yolo" {
+			t.Errorf("a deploy must have the new yolo rewrite the store-maintenance scheduler, got %v", reconciled)
 		}
 		if h.deployed != 1 || h.deployDir != resolvedGood || h.deployExe != snapshotTestChannel.Exe {
 			t.Errorf("deployed %d times, %q beside %q; want once, %q beside %q", h.deployed, h.deployDir, h.deployExe, resolvedGood, snapshotTestChannel.Exe)

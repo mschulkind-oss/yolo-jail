@@ -56,6 +56,13 @@ install name="yolo":
 
     python3 scripts/launcher-slot.py deploy --repo "$(pwd -P)" --home "$HOME" --name "$1"
 
+    # A launcher upgrade is a managed host opportunity: the new binary rewrites the user-level
+    # store-maintenance scheduler (launchd agent / systemd user timer) for itself, installing it
+    # when absent and honoring a `store_maintenance = false` opt-out. Best effort; the next
+    # yolo run on this host repairs it.
+    installed="$(python3 scripts/launcher-slot.py path --name "$1")"
+    "$installed" internal store-gc --reconcile || echo "  ⚠ could not register the store-maintenance scheduler; yolo retries on its next run" >&2
+
 # Build and print a matched development launcher without activating/installing it.
 build-dev-bundle:
     python3 scripts/matched-bundle.py build-dev --repo "$(pwd -P)" --home "$HOME"

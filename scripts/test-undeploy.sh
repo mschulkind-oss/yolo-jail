@@ -76,6 +76,7 @@ run_script --dry-run || rc=$?
 check "b: dry-run exits 0" "$rc"
 check "b: dry-run keeps binary and link" "$([ -x "$gobin/yolo" ] && [ -L "$home/.local/share/yolo-jail/$bundle" ] && echo 0 || echo 1)"
 check "b: dry-run stops nothing" "$([ ! -s "$log" ] && echo 0 || echo 1)"
+check "b: dry-run does not touch the scheduler" "$(! grep -q 'store-gc' "$home/fake-yolo.log" 2>/dev/null && echo 0 || echo 1)"
 
 # (c) real run
 fixture
@@ -88,6 +89,8 @@ check "c: binary removed" "$([ ! -e "$gobin/yolo" ] && echo 0 || echo 1)"
 check "c: link removed" "$([ ! -L "$home/.local/share/yolo-jail/$bundle" ] && echo 0 || echo 1)"
 check "c: generation kept" "$([ -d "$home/.local/share/yolo-jail/flake-bundles/gen1" ] && echo 0 || echo 1)"
 check "c: state kept" "$([ -f "$home/.local/share/yolo-jail/state.json" ] && echo 0 || echo 1)"
+
+check "c: removed the store-maintenance scheduler" "$(grep -q '^yolo internal store-gc --uninstall$' "$home/fake-yolo.log" && echo 0 || echo 1)"
 
 # (d) a real directory at the bundle path is left alone
 fixture
@@ -194,6 +197,7 @@ run_script yolo-b || rc=$?
 check "m: exits 0" "$rc"
 check "m: yolo-b removed" "$([ ! -e "$gobin/yolo-b" ] && echo 0 || echo 1)"
 check "m: no daemon stopped" "$([ ! -s "$log" ] && echo 0 || echo 1)"
+check "m: the shared scheduler stays while yolo remains" "$(! grep -q 'store-gc' "$home/fake-yolo.log" 2>/dev/null && echo 0 || echo 1)"
 check "m: says why" "$(grep -q "another deployed launcher remains ($gobin/yolo)" "$tmp/out" && echo 0 || echo 1)"
 check "m: yolo and the stable link kept" "$([ -x "$gobin/yolo" ] && [ -L "$home/.local/share/yolo-jail/$bundle" ] && echo 0 || echo 1)"
 

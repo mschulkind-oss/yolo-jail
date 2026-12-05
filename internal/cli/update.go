@@ -112,6 +112,9 @@ type updateDeps struct {
 	exec      func(path string, argv, env []string) error
 	lookPath  func(string) (string, error)
 	argv      []string
+	// reconcileScheduler has the yolo installed at path rewrite its store-maintenance
+	// scheduler registration for itself: a launcher upgrade is a managed host opportunity.
+	reconcileScheduler func(path string)
 }
 
 func defaultUpdateDeps() updateDeps {
@@ -138,11 +141,26 @@ func defaultUpdateDeps() updateDeps {
 		deploy: func(ctx context.Context, exe, dir string, opts selfupdate.CheckoutOptions, stdout, stderr io.Writer) error {
 			return selfupdate.DeployCheckout(ctx, exe, dir, opts, selfupdate.RunGit, selfupdate.RunStep, stdout, stderr)
 		},
-		versionAt: installedVersion,
-		exec:      syscall.Exec,
-		lookPath:  exec.LookPath,
-		argv:      os.Args,
+		versionAt:          installedVersion,
+		exec:               syscall.Exec,
+		lookPath:           exec.LookPath,
+		argv:               os.Args,
+		reconcileScheduler: func(path string) { reconcileStoreGCWith(path, os.Stderr) },
 	}
+}
+
+// reconcileAfterInstall updates the scheduler registration after an install replaced the
+// binary. The installed path is the one on PATH (a package manager's versioned path moves),
+// else the channel's own.
+func reconcileAfterInstall(ch selfupdate.Channel, d updateDeps) {
+	if d.reconcileScheduler == nil {
+		return
+	}
+	path := ch.Exe
+	if p, err := relaunchPath(d.argv[0], d.lookPath); err == nil {
+		path = p
+	}
+	d.reconcileScheduler(path)
 }
 
 // updateHook runs in dispatchNative after the banner. A var so dispatch tests
@@ -475,6 +493,7 @@ func updateMain(args []string, d updateDeps) int {
 		}
 	}
 	_ = selfupdate.InvalidateState(d.statePath)
+	reconcileAfterInstall(ch, d)
 	fmt.Fprintln(d.stdout, "✓ updated. "+selfupdate.RunningJailsNote(ch))
 	return 0
 }
@@ -510,6 +529,7 @@ func deployFrom(ch selfupdate.Channel, from string, checkOnly bool, opts selfupd
 		return 1
 	}
 	_ = selfupdate.InvalidateState(d.statePath)
+	reconcileAfterInstall(ch, d)
 	fmt.Fprintln(d.stdout, "✓ deployed. "+selfupdate.CheckoutRunningJailsNote)
 	return 0
 }
