@@ -99,7 +99,8 @@ For development, see [Contributing](#contributing).
 ## Quick Start
 
 ```bash
-yolo init-user-config    # creates ~/.config/yolo-jail/config.jsonc; add "packs": ["claude"] to it
+yolo init-user-config    # creates ~/.config/yolo-jail/config.toml, every key commented out
+yolo pack add claude     # selects the claude pack in that config
 cd ~/code/my-project     # any repository
 yolo check               # checks Nix, the runtime and your config; the first run builds the jail
 yolo -- claude           # Claude Code in the jail, with its permission prompts off
@@ -131,8 +132,9 @@ just check-ci        # the gate CI runs, before you land: go vet and staticcheck
 ```
 
 The gate also needs `python3` on your `PATH`, for the user-guide checks. Commit messages follow
-[Conventional Commits](https://www.conventionalcommits.org/). Changes a user can notice are
-described under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md), which becomes the release notes.
+[Conventional Commits](https://www.conventionalcommits.org/). The changelog is written once, at
+release time, from the commits since the last tag, so a change adds no entry to
+[CHANGELOG.md](CHANGELOG.md); a user-visible change belongs in its commit message.
 
 The organization's [code of conduct](https://github.com/mschulkind-oss/.github/blob/main/CODE_OF_CONDUCT.md)
 and [security policy](https://github.com/mschulkind-oss/.github/blob/main/SECURITY.md) apply here; this
