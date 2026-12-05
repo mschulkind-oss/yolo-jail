@@ -247,3 +247,25 @@ func (o *Options) macosUserTmpLimit(rt string) []string {
 	}
 	return []string{macosUserSharedTmpLimit}
 }
+
+// rootfulPodmanDisclosure is the one launch line a rootful host podman earns (CMS-D3), empty
+// when o.rootfulPodmanHost(rt) is false: rootless, nested, unparsed `podman info` and every
+// other backend say nothing. It names the next step, per the happy-path principle.
+func (o *Options) rootfulPodmanDisclosure(rt string) string {
+	if !o.rootfulPodmanHost(rt) {
+		return ""
+	}
+	return "Podman is rootful on this host: files created in /workspace are owned by host root, " +
+		"host package caches are not aliased, and host-loopback forwarding is unavailable. " +
+		"Switch to rootless podman (run podman as your own user) to remove all three."
+}
+
+// rootfulPodmanLimit is rootfulPodmanDisclosure's briefing half, in the agent's voice.
+func (o *Options) rootfulPodmanLimit(rt string) []string {
+	if !o.rootfulPodmanHost(rt) {
+		return nil
+	}
+	return []string{"Podman is rootful on this host, so files you create in /workspace are owned " +
+		"by host root, the host's package caches are not shared with you, and host-loopback " +
+		"forwarding is unavailable. Tell the user to switch to rootless podman if that matters."}
+}

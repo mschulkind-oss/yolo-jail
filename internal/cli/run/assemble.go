@@ -376,6 +376,12 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		publishArgs, forwardHostPorts = nil, nil
 	}
 
+	// A rootful host podman is disclosed once, every launch (CMS-D3); the briefing carries
+	// the same fact through BackendLimits (prepare.go).
+	if line := o.rootfulPodmanDisclosure(rt); line != "" {
+		out.print(line)
+	}
+
 	// --- Extra mounts (config.mounts → -v host:container[:ro]) ---
 	//
 	// configCtxMounts is the one reading of the key (ctxmounts.go): read-only elements from

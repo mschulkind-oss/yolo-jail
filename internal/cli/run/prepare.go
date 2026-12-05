@@ -248,7 +248,7 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		// precondition did not execute. The port remaps come from the plan the macos-user arm
 		// relays (macosUserPortPlan), which reads the same config and resolved mode.
 		BackendLimits: append(backendLimits(rt, staged.packs, cfg, o.macosUserPortPlan(rt, cfg).relays),
-			o.macosUserTmpLimit(rt)...),
+			append(o.macosUserTmpLimit(rt), o.rootfulPodmanLimit(rt)...)...),
 		Handoff: handoff,
 		// An attach that went ahead under the attach-skew acknowledgment, and only that: what the
 		// jail could not take, for the session this attach starts (SK-D15). Nil otherwise.
