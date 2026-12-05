@@ -37,12 +37,22 @@ const backgroundCancelRootEnv = "YOLO_TEST_BACKGROUND_CANCEL_ROOT"
 // Red if the verb stops catching the signal, or stops removing the build jail it stopped.
 func TestASIGTERMEndsTheBackgroundAdvancesBuildsAndRemovesEachJail(t *testing.T) {
 	root := t.TempDir()
+	patchedTemplate.once.Do(func() { makePatchedTemplate(t) })
+	if patchedTemplate.dir == "" {
+		t.Fatalf("the patched-fork template upstream could not be made: %s", patchedTemplate.problem)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(exe, "-test.run=^TestBackgroundAdvanceSIGTERMHelper$", "-test.v")
-	cmd.Env = append(os.Environ(), backgroundCancelRootEnv+"="+root)
+	// The helper runs directly in cmd.Process, the process that gets the SIGTERM: patchedChildEnv
+	// keeps patchedTestInChild from re-executing it into a grandchild behind a wrapper that has no handler.
+	cmd.Env = append(os.Environ(), backgroundCancelRootEnv+"="+root,
+		patchedChildEnv+"=TestBackgroundAdvanceSIGTERMHelper",
+		patchedTemplateEnv+"="+patchedTemplate.dir+"\n"+patchedTemplate.base,
+		patchedGitVersionEnv+"="+patchedParentGitVersion(),
+		singletonInheritEnv+"=")
 	var out strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {
