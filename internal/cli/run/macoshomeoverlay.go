@@ -46,32 +46,6 @@ import (
 // rest of the home alone — the same semantics a bind mount has. The read-only part is
 // the session's Seatbelt profile, which denies writes to every destination this returns.
 
-// buildMacosHomeOverlay lays the staged skills, briefings and pack `files` trees out under
-// one root at the home-relative paths they belong at, and returns that root with the
-// destinations it holds (a zero HomeOverlay when there is nothing to deliver).
-//
-// It reads the SAME three declaration lists the container path mounts from —
-// packSkillTargets, briefingDestinations and packFilesTargets — so a pack that declares a
-// destination gets it on both backends or on neither. A fourth list here would be the shape
-// that lets them disagree silently. `files` was the list this used to leave out, so pi's two
-// extensions and every agent footer script were absent on this backend and nothing said so
-// (docs/plans/notch-convergence.md row D8). A `files` tree whose source is missing is
-// skipped with the jail's own warning (packFilesSkipWarning), passed to warn.
-//
-// THE DESTINATIONS TRAVEL WITH THE TREE because the container's `:ro` is part of the
-// delivery, not an extra: the Seatbelt profile write-protects exactly what this wrote
-// (macosuser.ResolveHomeReadonly, G14). ⚠ AND THEY ARE ONE LIST WITH THE ONE THE SANDBOX
-// INSTALL READS: Dests is what entrypoint.WriteHomeOverlayManifest returned when it wrote
-// the tree's destination list, so the destinations the profile protects and the ones the
-// bootstrap replaces are the same list rather than two derivations of it. They are the
-// destinations the loop below WROTE rather than a second walk of the declarations, so a
-// destination nothing was staged for is neither delivered nor protected. WorkspaceDirs is
-// the selection's scope:workspace state list, which is what decides where each
-// destination physically lands once the bootstrap lays the home-tier layout.
-func buildMacosHomeOverlay(staging string, packs []*packload.Pack, warn func(string)) (macosuser.HomeOverlay, error) {
-	return buildMacosHomeOverlayWith(staging, packs, nil, nil, warn)
-}
-
 // overlayFile is one file CORE composes for the sandbox home — not a pack's, so no declaration
 // list names it — delivered through the overlay at Rel, its home-relative path, with Body as its
 // bytes. The one today is the generated user scope (macosUserInheritedScope), which the container
@@ -79,24 +53,6 @@ func buildMacosHomeOverlay(staging string, packs []*packload.Pack, warn func(str
 type overlayFile struct {
 	Rel  string
 	Body []byte
-}
-
-// buildMacosHomeOverlayWith is buildMacosHomeOverlay with this launch's patched extensions and
-// core's own files laid in beside the packs' content.
-//
-// trees is the launch's copies by extension key (Options.patchedTreeDirs; on macos-user one per
-// build, shared by the launches handed it, macosUserTreeCopyRoot), the SAME map
-// the container path hands packFilesTargets for its mounts, so a delivered patched extension is a
-// `files` target like any other — read through the one declaration list, not a fourth — copied to
-// its `~/<into>` and write-protected with it (docs/reference/pi-extensions.md §11). A tree with no
-// copy has no key, so packFilesTargets makes it no target and nothing lands at its `into`.
-//
-// Each core file is a destination of its own in the list the tree carries, so the bootstrap
-// installs it as it installs a briefing (replacing that one file, and nothing beside it) and the
-// Seatbelt profile write-protects it (macosuser.ResolveHomeReadonly), which is this backend's `:ro`.
-func buildMacosHomeOverlayWith(staging string, packs []*packload.Pack, trees map[string]string, core []overlayFile,
-	warn func(string)) (macosuser.HomeOverlay, error) {
-	return buildMacosHomeOverlayDelivering(staging, packs, trees, nil, core, warn)
 }
 
 // buildMacosHomeOverlayDelivering is buildMacosHomeOverlayWith with each patched extension's
@@ -113,26 +69,6 @@ func buildMacosHomeOverlayDelivering(staging string, packs []*packload.Pack, tre
 		return macosuser.HomeOverlay{}, err
 	}
 	return macosuser.HomeOverlay{Tree: tree, Dests: dests, WorkspaceDirs: packload.WritableDirs(packs)}, nil
-}
-
-// buildMacosHomeOverlayFor is the body, taking the three declaration lists directly, and
-// returning the tree and the destination list it wrote beside the tree
-// (entrypoint.WriteHomeOverlayManifest's result: cleaned, once each, sorted, with a
-// destination inside another dropped).
-//
-// Split from the wrapper so a test can state the destinations rather than construct
-// packs that produce them: the property under test is "staged name → home path", and
-// routing it through pack parsing would test the parser instead.
-func buildMacosHomeOverlayFor(staging string, skills []jailcontent.SkillTarget,
-	briefings []briefingDest, files []packFilesTarget, warn func(string)) (string, []string, error) {
-	return buildMacosHomeOverlayTree(staging, skills, briefings, files, nil, warn)
-}
-
-// buildMacosHomeOverlayTree is buildMacosHomeOverlayFor with core's files (overlayFile) laid
-// out last, each at its own destination.
-func buildMacosHomeOverlayTree(staging string, skills []jailcontent.SkillTarget,
-	briefings []briefingDest, files []packFilesTarget, core []overlayFile, warn func(string)) (string, []string, error) {
-	return buildMacosHomeOverlayTreeIDs(staging, skills, briefings, files, core, nil, warn)
 }
 
 // homeOverlayBuildVersion is folded into every overlay digest. Bump it whenever what the builder

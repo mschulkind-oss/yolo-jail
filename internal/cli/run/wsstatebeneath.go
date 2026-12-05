@@ -541,13 +541,6 @@ func copyLinkIfMissing(src *os.Root, s string, dst *os.Root, d string) error {
 	return dst.Symlink(target, d)
 }
 
-// copyTreeBeneath copies the host tree src to rel below r, carrying copyTree's mode rule (a
-// source's exec bit and nothing else; packs.go says why). rel must not exist: the caller
-// removes it first, so nothing the jail left there is written through.
-func copyTreeBeneath(src string, r *os.Root, rel string) error {
-	return copyTreeBeneathExcept(src, r, rel, "")
-}
-
 func copyTreeBeneathExcept(src string, r *os.Root, rel, skip string) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {

@@ -96,13 +96,6 @@ func (w *wsRoot) rel(path string) (string, bool) {
 	return "", false
 }
 
-// read reads path, beneath the root when it names a file inside the workspace. rel is its
-// workspace-relative name when the bytes came from inside, "" when they were read any other way.
-// On a nil receiver, or any refusal by the root, it is os.ReadFile, whose error is the caller's.
-func (w *wsRoot) read(path string) ([]byte, string, error) {
-	return w.readWithInput(path, nil, nil, editRoleUnspecified, nil, 0)
-}
-
 func (w *wsRoot) readWithInput(path string, input *ConfigReadInput, inputUsed *bool, role editReadRole, witness *editReadWitness, format configdoc.Format) (data []byte, rel string, err error) {
 	if w != nil {
 		if r, ok := w.rel(path); ok {

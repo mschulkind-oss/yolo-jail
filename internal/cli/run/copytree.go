@@ -28,22 +28,6 @@ func stagedFileMode(perm fs.FileMode) fs.FileMode {
 // per-launch copy keeps them (pi-extensions.md §7.1, PPX-D45).
 func ownFileMode(perm fs.FileMode) fs.FileMode { return perm | 0o600 }
 
-// copyTree copies a staged tree to dest under stagedFileMode, keeping every symbolic link as the
-// same link (copyTreeLinksBeneath, with dest as the root). Pack staging itself does not use it: an
-// embedded pack is copied into the launch's fresh tree by packstage, which applies the same mode
-// rule. The macos-user home overlay calls copyTreeLinksBeneath directly, rooted at the whole overlay.
-func copyTree(src, dest string) error {
-	if err := os.MkdirAll(dest, 0o755); err != nil {
-		return err
-	}
-	root, err := os.OpenRoot(dest)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	return copyTreeLinksBeneath(src, root, ".", stagedFileMode)
-}
-
 // copyTreeLinksBeneath copies the tree src to rel beneath root, recreating each symbolic link as the
 // same link and NEVER READING THROUGH ONE (docs/reference/macos-user-nix-and-features.md, CD-1):
 // directories 0755, regular files at mode(their permission bits), and anything else (a socket, a

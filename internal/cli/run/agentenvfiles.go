@@ -282,43 +282,6 @@ func (c *packChannel) agentsWithOwnValues() []string {
 	return out
 }
 
-// agentEnvFileContent renders one agent's file, "" when it has nothing to say.
-//
-// WHAT IT WRITES is the agent's composition where it differs from the shared one (packload's
-// envcompose.go: the shape var over the env_sources it receives over the pack env fold, an
-// env_sources null and a shape tombstone each removing what ranks below): one line per name
-// whose winner for this agent is not the shared composition's, and none for a name the two
-// answer alike (sharesWinner). The shared file is sourced first, so such a name is left as the
-// jail shell holds it: the container's frozen value, where the shared file's line is a def-form
-// default or a null it writes nowhere, and the channel's own lines (the wire tables, the caller
-// tokens) are kept for the agent as for every process. So no agent's file sets a name to the
-// shared composition's value, and every `case` line for a name the shared composition sets to a
-// non-empty value lists that value: the macos-user MCP view reads the shared value back off the
-// files that way (internal/entrypoint's sharedValueInAgentFiles).
-//
-// THE PRECEDENCE IS "THE USER'S EXPLICIT VALUE WINS" (docs/reference/providers.md
-// OQ-CN8, ruled 2026-09-28). The file is sourced by the agent's launcher, AFTER the user's
-// shell, so a plain-form line here would beat `ANTHROPIC_MODEL=x claude` and a jail-shell
-// `export`, which the shared file, sourced before the user's command, never did. So every line
-// is written against the launcher's INCOMING environment (CN-D21's grammar):
-//
-//   - a value whose name nothing else yolo set is def-form (`export K=${K:-'v'}`): the
-//     environment wins, an unset or empty K takes the value;
-//   - a value whose name yolo DID set elsewhere (inheritedValues: the shared file, the
-//     container's frozen environment, another agent's file this entry wrote) is written as a
-//     `case` over those values: it overrides only when the incoming value is empty or one of
-//     them, because then it is an inherited default rather than the user's choice, and a stale
-//     inherited value must not beat the profile. Any other value is the user's and is kept;
-//   - a removal (a shape tombstone, an env_sources null) is `unset K` only when K's incoming
-//     value is one yolo set elsewhere, for the same reason, and is not written when yolo set K
-//     nowhere else.
-//
-// The comparison is by VALUE, not by name, because a name alone cannot tell a per-command
-// override of a shared variable from the shared variable itself (CN-D21 in the design's ledger).
-func agentEnvFileContent(channel *packChannel, agent string) string {
-	return agentEnvFileContentWith(channel, agent, "")
-}
-
 // agentEnvFileContentWith is agentEnvFileContent with extra, lines in the same grammar that the
 // writer composed beside the composition (agentFileLines), appended after it.
 func agentEnvFileContentWith(channel *packChannel, agent, extra string) string {

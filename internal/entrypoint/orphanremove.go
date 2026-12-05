@@ -248,14 +248,6 @@ func emptiedScopeDir(fsys orphanFS, pkgDir string) string {
 	return scope
 }
 
-// pathBytes sums the regular-file bytes under path: st_size for a file, a recursive walk for
-// a directory, zero for a symlink or anything else.
-//
-// SYMLINKS ARE NOT FOLLOWED, in the walk or at the root. A global-bin symlink into a package
-// would otherwise count that package's bytes a second time, and a link out of the home would
-// count a file this act is not going to remove.
-func pathBytes(path string) int64 { return pathBytesIn(hostOrphanFS{}, path) }
-
 // pathBytesIn is pathBytes measured through fsys, which is how the plan measures.
 func pathBytesIn(fsys orphanFS, path string) int64 {
 	fi, err := fsys.Lstat(path)

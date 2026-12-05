@@ -36,11 +36,8 @@ package run
 // with no maker to read, and how to give it a list.
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -48,7 +45,6 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/awsauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/awsauthdaemon"
-	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -81,15 +77,6 @@ func DefaultFetchModelList(req ModelListRequest) awsauthdaemon.ModelListAnswer {
 		awsauth.ExecRunner(), req)
 }
 
-// fetchModelListAt is DefaultFetchModelList over the service's host socket, its cache file and
-// the `aws` runner the launch's own fetch would use, so a test can stand in for all three.
-func fetchModelListAt(socket, cachePath string, runner awsauth.Runner, req ModelListRequest) awsauthdaemon.ModelListAnswer {
-	if ans, err := askModelListService(socket, req.Region, awsauthdaemon.ModelListBudget); err == nil {
-		return ans
-	}
-	return fetchModelListHere(cachePath, runner, req)
-}
-
 // fetchModelListHere is the fetch the launch runs itself: the service's own code over its cache
 // file, with the configured profile.
 func fetchModelListHere(cachePath string, runner awsauth.Runner, req ModelListRequest) awsauthdaemon.ModelListAnswer {
@@ -102,56 +89,6 @@ func fetchModelListHere(cachePath string, runner awsauth.Runner, req ModelListRe
 		ans.Source = "fetched by this launch, the " + req.Service + " service not running yet"
 	}
 	return ans
-}
-
-// modelListMargin is how long past the budget the launch keeps reading the service's answer.
-const modelListMargin = time.Second
-
-// askModelListService asks the service on its private host socket, a plain AF_UNIX socket the
-// daemon serves with no front (awsauthdaemon.HostSocketPath).
-func askModelListService(socket, region string, budget time.Duration) (awsauthdaemon.ModelListAnswer, error) {
-	conn, err := net.DialTimeout("unix", socket, modelListMargin)
-	if err != nil {
-		return awsauthdaemon.ModelListAnswer{}, err
-	}
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(budget + modelListMargin))
-	body, err := json.Marshal(map[string]any{"action": awsauthdaemon.ModelListAction,
-		awsauthdaemon.ModelListRegionKey: region, "budget_ms": budget.Milliseconds()})
-	if err != nil {
-		return awsauthdaemon.ModelListAnswer{}, err
-	}
-	if err := frameproto.WriteRequest(conn, body); err != nil {
-		return awsauthdaemon.ModelListAnswer{}, err
-	}
-	var stdout, stderr bytes.Buffer
-	for {
-		frame, err := frameproto.ReadFrame(conn)
-		if err != nil {
-			return awsauthdaemon.ModelListAnswer{}, err
-		}
-		switch frame.StreamID {
-		case frameproto.StreamStdout:
-			stdout.Write(frame.Payload)
-		case frameproto.StreamStderr:
-			stderr.Write(frame.Payload)
-		case frameproto.StreamExit:
-			rc, err := frameproto.ExitCode(frame.Payload)
-			if err != nil {
-				return awsauthdaemon.ModelListAnswer{}, err
-			}
-			if rc != 0 {
-				// An older service that does not know the action says so here, and the launch
-				// then fetches the list itself.
-				return awsauthdaemon.ModelListAnswer{}, errors.New(firstNonEmptyLine(stderr.String(), "no diagnostic"))
-			}
-			var ans awsauthdaemon.ModelListAnswer
-			if err := json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &ans); err != nil {
-				return awsauthdaemon.ModelListAnswer{}, err
-			}
-			return ans, nil
-		}
-	}
 }
 
 // composeFetchedLists obtains a list for every provider of this launch that wants one and writes

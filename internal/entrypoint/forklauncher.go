@@ -182,15 +182,6 @@ func ForkKeyDir(home string) string {
 
 func forkKeyDir(e *Env) string { return ForkKeyDir(e.Home) }
 
-// sourceAgentLauncherSegments renders the source launcher for one program a fork builds, split at
-// every exec-prefix position (npmAgentLauncherSegments' reason: a declared node_floor that nothing
-// meets at generation is joined in by the provisioning stage). keyDir is forkKeyDir.
-func sourceAgentLauncherSegments(inst *packdecl.Install, d ForkDelivery, stampDir, keyDir, receiptsPath,
-	capturesPath string, updates bool, servers launcherServers, flags *packload.LaunchInjection) []string {
-	return sourceAgentLauncherSegmentsWithTmpdir(inst, d, stampDir, keyDir, receiptsPath,
-		capturesPath, updates, servers, flags, "", false)
-}
-
 func sourceAgentLauncherSegmentsWithTmpdir(inst *packdecl.Install, d ForkDelivery, stampDir, keyDir, receiptsPath,
 	capturesPath string, updates bool, servers launcherServers, flags *packload.LaunchInjection,
 	sandboxContext string, sandboxNative bool) []string {

@@ -33,7 +33,8 @@ func sourcesHome(t *testing.T) (home, cfgDir string) {
 // errors and warnings located.
 func locatedErrors(t *testing.T, ws string) (errs, warns []string) {
 	t.Helper()
-	cfg, sourceNode, err := composeConfig(ws, true, discard, true, true)
+	cfg, sourceNode, err := composeAround(ws, true, discard, true, true,
+		func() (*jsonx.OrderedMap, *srcNode, error) { return loadWorkspaceConfig(ws, true, discard, true) })
 	src := sourcesOf(sourceNode)
 	if err != nil {
 		t.Fatal(err)

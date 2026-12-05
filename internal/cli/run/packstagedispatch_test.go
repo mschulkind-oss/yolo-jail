@@ -216,7 +216,7 @@ func TestPackRootIsEmptyWhenNoPacksAreConfigured(t *testing.T) {
 	// stagePacks still creates its tree (the container path binds it unconditionally),
 	// so what is asserted here is that the TREE IS EMPTY of packs — the backend gets a
 	// tree with no pack in it, and the plan builder is what turns that into "none". The
-	// tree's own record (packTreeRecordName) is a file the jail's loader skips.
+	// tree's own record (packload.PackTreeRecordName) is a file the jail's loader skips.
 	if readErr != nil {
 		t.Fatalf("staged root %s: %v", got, readErr)
 	}
@@ -233,7 +233,7 @@ func TestPackRootIsEmptyWhenNoPacksAreConfigured(t *testing.T) {
 			}
 			continue
 		}
-		if e.Name() != packTreeRecordName {
+		if e.Name() != packload.PackTreeRecordName {
 			names = append(names, e.Name())
 		}
 	}

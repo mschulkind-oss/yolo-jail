@@ -279,34 +279,6 @@ func (o *Options) noteWindowAEvents(res windowAResult) {
 	}
 }
 
-// parseDieAndCleanup reads `podman events --format '{{.TimeNano}} {{.Status}}'`
-// output: one "<unix-nanoseconds> <status>" line per event. The FIRST death
-// wins (a stop-timeout escalation can produce several); the LAST teardown event
-// wins (it is the terminal one). Unparsable lines are skipped, not fatal —
-// best-effort means a partial answer beats none, and an empty log is the
-// ordinary rootless-file-backend case.
-//
-// ⚠ THE STATUS IS `died`, NOT `die`. `die` is DOCKER's spelling; podman's event
-// for a container whose process exited is `died`, on every backend, because the
-// status string is one enum serialized by all of them. This parser looked for
-// `die` from its first commit, so it could never have matched — measured against
-// podman 5.8.6's own events.log on 2026-09-19, which writes
-// `"Status":"died"`.
-//
-// ⚠ AND THERE IS NO `cleanup` EVENT FOR A `--rm` CONTAINER. The terminal event
-// in that measurement is `remove`. `cleanup` is a real podman status and is kept
-// for the configurations that emit one, but a run that only ever saw `cleanup`
-// would report the offset on approximately no launches, `--rm` being how every
-// jail runs.
-func parseDieAndCleanup(out string) (dieAt time.Time, cleanupAt *time.Time, ok bool) {
-	d, c, ok := dieAndCleanup(parsePodmanEvents(out))
-	if c != nil {
-		t := c.at
-		cleanupAt = &t
-	}
-	return d, cleanupAt, ok
-}
-
 // podmanEvent is one `{{.TimeNano}} {{.Status}}` line.
 type podmanEvent struct {
 	at     time.Time

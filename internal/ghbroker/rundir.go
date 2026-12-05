@@ -7,9 +7,6 @@ import "github.com/mschulkind-oss/yolo-jail/internal/brokercore"
 // of the host's hosts.yml, which is the host login when gh keeps it in the file, so a run dir
 // is collected by liveness, never by age (brokercore.SweepRunDirs).
 
-// runRoot is the directory every run dir sits in.
-func runRoot() string { return brokercore.RunRoot(Source) }
-
 // newRunDir names this process's run dir. NewRunner creates it.
 func newRunDir() string { return brokercore.NewRunDir(Source) }
 

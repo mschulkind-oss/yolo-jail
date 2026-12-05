@@ -522,13 +522,6 @@ func HasConfiguredPack(entries []PackEntry) bool {
 	return false
 }
 
-// checkPacks validates a raw `packs` value, returning the entries it could lower
-// and a problem string per entry it could not. A non-list value yields one problem
-// and no entries.
-func checkPacks(v any) ([]PackEntry, []string) {
-	return checkPacksWithLowerer(v, checkPackEntry)
-}
-
 func checkPacksWithEmbeddedNames(v any, embeddedNames []string) ([]PackEntry, []string) {
 	return checkPacksWithLowerer(v, func(raw any, itemPath string) (PackEntry, string) {
 		return checkPackEntryWithEmbeddedNames(raw, itemPath, embeddedNames)
@@ -575,11 +568,6 @@ func checkPacksWithLowerer(v any, lower func(any, string) (PackEntry, string)) (
 		entries = append(entries, entry)
 	}
 	return entries, problems
-}
-
-// checkPackEntry lowers and validates ONE entry in either form.
-func checkPackEntry(raw any, itemPath string) (PackEntry, string) {
-	return checkPackEntryWithLowerer(raw, itemPath, lowerPackSource)
 }
 
 func checkPackEntryWithEmbeddedNames(raw any, itemPath string, embeddedNames []string) (PackEntry, string) {
@@ -707,19 +695,9 @@ func localPackAddress(source string) (normalized, refuse string) {
 	return source, ""
 }
 
-// lowerPackSource validates an address and derives the default name.
-func lowerPackSource(source, name, itemPath string) (PackEntry, string) {
-	return lowerPackSourceWithNames(source, name, itemPath, packload.EmbeddedNames)
-}
-
 func lowerPackSourceWithEmbeddedNames(source, name, itemPath string, embeddedNames []string) (PackEntry, string) {
 	return lowerPackSourceWithNamesAndRename(source, name, itemPath, func() []string { return embeddedNames },
 		func(old string) (string, bool) { return renamedEmbeddedPackFromFS(old, packload.EmbeddedFS()) })
-}
-
-func lowerPackSourceWithNames(source, name, itemPath string, embeddedNames func() []string) (PackEntry, string) {
-	return lowerPackSourceWithNamesAndRename(source, name, itemPath, embeddedNames,
-		func(old string) (string, bool) { return packload.RenamedPack(old, packload.Embedded()) })
 }
 
 func lowerPackSourceWithNamesAndRename(source, name, itemPath string, embeddedNames func() []string,

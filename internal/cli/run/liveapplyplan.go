@@ -227,15 +227,6 @@ func (c applyChange) line() string {
 	return s
 }
 
-// renderApplyChanges is each change's line, in plan order.
-func renderApplyChanges(plan []applyChange) []string {
-	out := make([]string, len(plan))
-	for i, c := range plan {
-		out[i] = c.line()
-	}
-	return out
-}
-
 // scopeDelta is one brokered loophole's scope as the apply sees it: what the gate approves
 // (desired), and the live broker files of this jail holding what they hold now.
 type scopeDelta struct {

@@ -59,19 +59,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// packTreeRecordName is the tree's own record (packload.PackTreeRecordName): which directory
-// holds which pack, in the one precedence order the launch loaded them in (OQ-NC4). At the
-// tree's top level, where the jail's fallback walk skips every non-directory, so it renders as
-// nothing.
-//
-// It exists for the two readers that rebuild the pack set a launch composed: the jail's boot
-// (entrypoint.LoadJailPacks), which takes its ORDER, and the attach, which takes the order and
-// the NAMES (a configured pack's directory is its slug, and a briefing's section label, a
-// retirement record and the profile disclosure all use the pack's name). Neither can be
-// recovered from the directories alone. `.yolo-pack-tree.json` was its name once, and a pack of
-// that name took the record's place and refused the launch; packload says why this one cannot.
-const packTreeRecordName = packload.PackTreeRecordName
-
 // packTreeTimeLayout prefixes each tree's directory name, so a human listing the root can tell
 // the launches apart. os.MkdirTemp's random suffix is what makes the name unique.
 const packTreeTimeLayout = "20060102T150405Z"

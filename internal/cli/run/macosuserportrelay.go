@@ -455,17 +455,6 @@ func (r *portRelay) awaitPort(listen string) {
 	}
 }
 
-// addr is the address the relay listens on, its port resolved when the plan asked for port 0, or
-// "" while it awaits its port.
-func (r *portRelay) addr() string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.ln == nil {
-		return ""
-	}
-	return r.ln.Addr().String()
-}
-
 // serve accepts on ln until it closes, splicing each connection on its own goroutine.
 func (r *portRelay) serve(ln net.Listener) {
 	for {

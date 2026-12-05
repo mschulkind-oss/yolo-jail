@@ -714,20 +714,6 @@ type packFilesMountpoint struct {
 	SHA256 string `json:"sha256,omitempty"`
 }
 
-// preparePackFiles provisions the mount targets that live in THIS workspace's writable
-// home overlay and records only targets yolo can prove it created. That record is what
-// lets a later launch retire scaffolding for a contribution that disappeared without
-// mistaking a user's file at the same path for yolo's.
-//
-// A target lives in wsState on Apple Container because that backend binds the whole home
-// writable. On podman it lives there only when it is below a pack-declared workspace state
-// dir; every other target lives in the machine-wide read-only base and cannot safely be
-// retired from one workspace's view of the configured packs.
-func preparePackFiles(packs []*packload.Pack, trees map[string]string, wsState, rt string) []string {
-	archived, _ := preparePackFilesReporting(packs, trees, wsState, rt)
-	return archived
-}
-
 // preparePackFilesReporting is preparePackFiles that also returns every path it RETIRED, relative
 // to wsState, so the launch can name each removal (a launch has no quiet mode).
 func preparePackFilesReporting(packs []*packload.Pack, trees map[string]string, wsState, rt string) (archived, retired []string) {

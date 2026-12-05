@@ -379,12 +379,6 @@ type hostLoopbackPlan struct {
 	disposition string
 }
 
-// jailEnvArgs renders this plan's disposition as the `-e` pair the container
-// carries. Always exactly one pair — see jailLoopbackEnvArgs.
-func (p hostLoopbackPlan) jailEnvArgs() []string {
-	return jailLoopbackEnvArgs(p.disposition)
-}
-
 // jailLoopbackEnvArgs renders ONE disposition as the container's `-e` pair, and it
 // is a free function rather than only the method above because two of the four
 // states are not produced by a plan at all: the shared-namespace shapes never reach

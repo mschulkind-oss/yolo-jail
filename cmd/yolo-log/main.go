@@ -59,10 +59,6 @@ const usage = "yolo-log — read the Mac's unified log through yolo-jail.\n" +
 	"  yolo-log show --last 10m --predicate 'process == \"myapp\"'\n" +
 	"  yolo-log stream --level debug\n"
 
-// endpointEnv is the variable the run pipeline emits for the macos-log loophole: a PATH to
-// the endpoint file. Its absence means the bridge is off in this jail.
-const endpointEnv = paths.MacosLogEndpointEnv
-
 // inertEnv is set by the launch, to the inert note's reason, when the macos-log loophole does
 // nothing on this setup (plan PD-8), named by the one derivation the launch uses too.
 var inertEnv = paths.LoopholeInertEnv("macos-log")

@@ -785,9 +785,6 @@ func TestAnArrivalDuringADrainNeverWaitsHoldingTheLaunchLock(t *testing.T) {
 	if took := time.Since(start); took > 2*time.Second {
 		t.Errorf("the count waited %s on a draining keeper", took)
 	}
-	if !keeperDraining(cname) {
-		t.Error("keeperDraining missed the drain")
-	}
 	o := goldenOptions("/ws", t.TempDir())
 	if !o.holdSessionLock(cname) || !o.keeperDrainSeen || o.sessionLock != nil {
 		t.Errorf("holdSessionLock: drainSeen=%v lock=%v, want the drain seen and no count", o.keeperDrainSeen, o.sessionLock)

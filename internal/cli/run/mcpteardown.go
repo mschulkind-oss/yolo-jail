@@ -73,10 +73,6 @@ var (
 	removeMCPTeardownFinal = (*os.Root).Remove
 )
 
-func writeMCPTeardownOutcome(cname, id, result string) error {
-	return writeMCPTeardownOutcomeFor(cname, id, result, "", "")
-}
-
 func writeMCPTeardownOutcomeFor(cname, id, result, workspace, runtime string) error {
 	path := mcpTeardownOutcomePath(cname, id)
 	if path == "" || (result != "ok" && result != "failed") {

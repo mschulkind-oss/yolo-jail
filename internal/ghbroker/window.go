@@ -69,10 +69,6 @@ func (b *Broker) exactGrantGate(ctx context.Context, invocation brokerstore.Requ
 	}
 }
 
-func (b *Broker) window(parentCtx context.Context, fs *factSession, req Request, jail string, stdout, stderr func([]byte), ev *brokeraudit.Event) (int, string) {
-	return b.windowWithScope(parentCtx, fs, req, jail, b.scope, stdout, stderr, ev)
-}
-
 func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req Request, jail string, scope Scope, stdout, stderr func([]byte), ev *brokeraudit.Event) (int, string) {
 	decideCtx, cancelDecide := b.budget(parentCtx, decideBudget)
 	defer cancelDecide()

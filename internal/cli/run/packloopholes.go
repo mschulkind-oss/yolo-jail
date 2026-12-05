@@ -387,53 +387,6 @@ type disclosureLine struct {
 	countsPlugins bool
 }
 
-// disclosedClaims collects the claims of the given class across the loaded packs.
-//
-// It reads the FOOTPRINT, and since OQ-TP9 every claim in it happens: the origin gate that
-// used to withhold a fetched pack's host reads is gone, so there is nothing left to
-// subtract and this report and `yolo pack footprint` describe the same set.
-//
-// The per-claim filter is `ReviewWorthy || kind == env`, and both halves matter. ReviewWorthy
-// is what distinguishes the instances of a kind that actually cross the boundary from the
-// ones that do not — `program via npm` and a plain `briefing` are not host access, while
-// `program via installer` and `briefing after host:` are, and that distinction lives on the
-// claim rather than the kind. env is the exception because every env claim is shown (it is
-// never gated and never review-worthy, and it is still what the agent sees).
-//
-// Classified per CLAIM (disclosureClassOfClaim), not per kind, so a loophole's several claims
-// land in the right block each: the daemon argv before the spawn, its CA and binds with the
-// rest of the environment.
-//
-// ONE CLASS IS DELIBERATELY NOT RENDERED HERE. disclosureJailExec is a COUNTED line per pack
-// (packJailCodeLines) rather than a line per claim, so asking this function for it would
-// produce the per-hook shape OQ-TP10's rendering rejected. It answers for the two host blocks.
-//
-// THERE IS NOTHING LEFT TO SUBTRACT HERE, and this comment said otherwise until 2026-09-09.
-// One kind used to need the gate applied at this point, via a predicate called
-// claimWillHappen: a LOOPHOLE claim was deliberately NOT gated on the declaring pack's
-// MayAccessHost in the footprint (footprint.go still says why — `pack footprint` answers what
-// a pack WANTS before you trust it, and hiding a fetched pack's daemon argv from that report
-// would hide the line the reader came for), so the launch, answering a different question,
-// subtracted the refused ones itself.
-//
-// OQ-TP9 deleted MayAccessHost and the whole fetched-pack origin gate on 2026-09-04, and
-// claimWillHappen went with it — it survives only in the name of the test that pins its
-// absence (packhostdisclosure_test.go). Nothing is refused, so the launch disclosure and the
-// footprint now answer the same question about the same set, and the footprint's asymmetry is
-// vestigial rather than load-bearing.
-func disclosedClaims(packs []*packload.Pack, class disclosureClass) []disclosureLine {
-	return disclosedClaimsServed(packs, class, packload.NothingServed())
-}
-
-// disclosedClaimsServed is disclosedClaims with each env claim's loopholedecl.TokenListen
-// resolved to the served address, in served, of the daemon its contribution is `served_by`:
-// the value the jail receives (NC-D46). A daemon served has no address there keeps the token,
-// and the launch names that pointer as withheld (CredentialScope.UnservedEnvLines).
-func disclosedClaimsServed(packs []*packload.Pack, class disclosureClass,
-	served packload.ServedDaemons) []disclosureLine {
-	return disclosedClaimsWhere(packs, class, served, nil)
-}
-
 // disclosedClaimsWhere is disclosedClaimsServed less each claim keep refuses; nil keeps every one.
 func disclosedClaimsWhere(packs []*packload.Pack, class disclosureClass,
 	served packload.ServedDaemons, keep func(packload.Claim) bool) []disclosureLine {

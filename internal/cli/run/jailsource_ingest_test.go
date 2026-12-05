@@ -441,14 +441,6 @@ func TestJailSourceConfinedOpeningRejectsSymlinksAndNonRegularTargets(t *testing
 		t.Fatalf("expected %s for symlink leaf, got %+v", diagSourceUnsafe, res)
 	}
 
-	// Confined cleanup refuses to follow symlink or delete replacement target.
-	if diag := cleanupConfinedJailSource(ws, src.SourceRel, &jailSourceIngestion{Established: true, Dev: 1, Ino: 1}); diag != diagSourceUnsafe {
-		t.Fatalf("cleanup on symlink should return %q, got %q", diagSourceUnsafe, diag)
-	}
-	if _, err := os.Stat(target); err != nil {
-		t.Fatalf("cleanup deleted symlink target: %v", err)
-	}
-
 	// Symlink at intermediate component (local/state).
 	_ = os.Remove(leafPath)
 	stateDir := filepath.Join(ws, ".yolo", "local", "state")

@@ -78,7 +78,7 @@ func TestMCPSignInInAWorkspaceTOMLIsRefusedNamingTheVerb(t *testing.T) {
 func TestTheMCPKindCarriesEveryMCPServerKeyButTheUserOnlyOnes(t *testing.T) {
 	var want []string
 	for k := range knownMCPServerKeys {
-		if _, userOnly := userOnlyMCPServerKeys[k]; !userOnly {
+		if k != "sign_in" {
 			want = append(want, k)
 		}
 	}

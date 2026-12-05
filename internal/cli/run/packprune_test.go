@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -184,7 +185,7 @@ func TestARefusedStagingLeavesNoTreeAndTouchesNoOther(t *testing.T) {
 	}
 }
 
-// TestAStagedTreeRecordsItsPacksInLoadOrder: the tree's own record (packTreeRecordName) names
+// TestAStagedTreeRecordsItsPacksInLoadOrder: the tree's own record (packload.PackTreeRecordName) names
 // every pack it holds, by the name and in the order the launch loaded them, and loadPackTree
 // reads the same set back — the names and the order an attach needs to compose what the
 // jail's launch composed.
@@ -212,7 +213,7 @@ func TestAStagedTreeRecordsItsPacksInLoadOrder(t *testing.T) {
 		t.Errorf("the tree reads back as\n  %s\nwant the launch's own load order\n  %s",
 			strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
-	if _, err := os.Stat(filepath.Join(tree, packTreeRecordName)); err != nil {
+	if _, err := os.Stat(filepath.Join(tree, packload.PackTreeRecordName)); err != nil {
 		t.Errorf("the tree carries no record: %v", err)
 	}
 	// 0755, not os.MkdirTemp's 0700: a podman jail reads the tree through a bind as whatever uid
@@ -224,10 +225,10 @@ func TestAStagedTreeRecordsItsPacksInLoadOrder(t *testing.T) {
 
 // TestNoPackNameCollidesWithTheTreeRecord: a pack name may be any string without "/", "\\" or
 // ":", so a configured pack named after the tree's record must still stage beside it, and the tree
-// must still read back. The record's name is one no slug can spell (packTreeRecordName).
+// must still read back. The record's name is one no slug can spell (packload.PackTreeRecordName).
 func TestNoPackNameCollidesWithTheTreeRecord(t *testing.T) {
 	home := packHome(t)
-	for _, name := range []string{packTreeRecordName, ".yolo-pack-tree.json"} {
+	for _, name := range []string{packload.PackTreeRecordName, ".yolo-pack-tree.json"} {
 		dir := localPackDir(t, "collider")
 		writePack(t, dir, `{"name":"collider"}`)
 		writeUserPacks(t, home, `[{"source":"file://`+dir+`","name":"`+name+`"}]`)

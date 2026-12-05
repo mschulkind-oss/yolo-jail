@@ -6,16 +6,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 )
 
-const (
-	openAIAuthBrokerName = "openai-auth-broker"
-	// The PACK that ships the loophole above, which is a different name from the loophole:
-	// a report about packs takes a pack name, a spawn allow-list takes a loophole name.
-	//
-	// It scopes NO report any more — that was the disclosure/inert split deleted below — and
-	// what still reads it is the fixtures that name a realistic pack. Kept because the
-	// distinction it records is the one a future per-pack scoping would get wrong again.
-	openAIAuthPackName = "codex-auth"
-)
+const openAIAuthBrokerName = "openai-auth-broker"
 
 // openAIServiceRefusal is what the macos-user arm prints when it refuses a launch whose OpenAI
 // credential service did not start, and it names the next step: the daemon's log, which holds

@@ -441,7 +441,7 @@ func TestOpenAIAuthSubsetSpawnDisclosesBeforeItSpawns(t *testing.T) {
 	// The REAL pack and loophole names, switched on and recorded so the spawn STARTS it
 	// (startingLoopholePacks); the argv is a stand-in that fails at once, because the spawn now
 	// runs it and the real broker's would start a host-wide daemon from a unit test.
-	p := writeRealLoopholePack(t, openAIAuthPackName, openAIAuthBrokerName, `{
+	p := writeRealLoopholePack(t, "codex-auth", openAIAuthBrokerName, `{
 		"name": "`+openAIAuthBrokerName+`",
 		"transport": "none",
 		"host_daemon": {"cmd": ["python3", "{loophole_dir}/broker-daemon.py"], "publishes": "socket"}
@@ -515,7 +515,7 @@ func TestMacosUserDisclosureNamesEveryPackItNowStarts(t *testing.T) {
 	// stand-in for TestOpenAIAuthSubsetSpawnDisclosesBeforeItSpawns' reason. A third pack's
 	// loophole is inactive on this OS, and is the "no more": it starts nothing, so it is not
 	// named.
-	broker := writeRealLoopholePack(t, openAIAuthPackName, openAIAuthBrokerName, `{
+	broker := writeRealLoopholePack(t, "codex-auth", openAIAuthBrokerName, `{
 		"name": "`+openAIAuthBrokerName+`",
 		"transport": "none",
 		"host_daemon": {"cmd": ["python3", "{loophole_dir}/broker-daemon.py"], "publishes": "socket"}
@@ -585,7 +585,7 @@ func TestAppleContainerReportsEveryPackInert(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	emptyLoopholeDirs(t)
 
-	creds := writeRealLoopholePack(t, openAIAuthPackName, openAIAuthBrokerName, `{
+	creds := writeRealLoopholePack(t, "codex-auth", openAIAuthBrokerName, `{
 		"name": "`+openAIAuthBrokerName+`",
 		"transport": "loopback-tls"
 	}`)
@@ -609,7 +609,7 @@ func TestAppleContainerReportsEveryPackInert(t *testing.T) {
 	// The EXACT line, built from the same inputs, for each pack — so this cannot pass on a
 	// partial match and cannot rot into matching nothing when the reason's wording changes.
 	for _, tc := range []struct{ pack, loophole string }{
-		{openAIAuthPackName, openAIAuthBrokerName},
+		{"codex-auth", openAIAuthBrokerName},
 		{"acme", "acme-proxy"},
 	} {
 		want := inertLineFor(tc.pack, loopholes.InertNote{

@@ -234,12 +234,6 @@ func ensureGraphicsTrees(targets []graphicsTreeTarget) (created []graphicsRollba
 	return ensureGraphicsTreesWithOps(targets, systemGraphicsFSOps())
 }
 
-func ensureGraphicsTreesWithRename(targets []graphicsTreeTarget, rename func(string, string) error) (created []graphicsRollbackTree, preserved map[string]bool, err error) {
-	ops := systemGraphicsFSOps()
-	ops.rename = rename
-	return ensureGraphicsTreesWithOps(targets, ops)
-}
-
 func ensureGraphicsTreesWithOps(targets []graphicsTreeTarget, ops graphicsFSOps) (created []graphicsRollbackTree, preserved map[string]bool, err error) {
 	preserved = make(map[string]bool, len(targets))
 	staged := make([]*graphicsStagedTree, 0, len(targets))

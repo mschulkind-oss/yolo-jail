@@ -192,16 +192,6 @@ func (o *Options) publishLoopholeSettings(plan *preparedLoopholeSettings, cname 
 	}
 }
 
-// writeLoopholeSettings is retained for direct lifecycle callers and tests: resolve once, then
-// publish the exact bytes that were resolved.
-func (o *Options) writeLoopholeSettings(discovered []*loopholes.Loophole, cfg *jsonx.OrderedMap) {
-	plan := o.prepareLoopholeSettings(discovered, cfg)
-	if o.startupRefusal != nil {
-		return
-	}
-	o.publishLoopholeSettings(plan, "")
-}
-
 func (o *Options) discloseSettingsCheckHostExec(packs []*packload.Pack, set loopholes.Set,
 	cfg *jsonx.OrderedMap, allow func(string) bool) {
 	discovered := set.Enabled()

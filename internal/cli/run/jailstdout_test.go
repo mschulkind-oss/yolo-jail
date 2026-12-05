@@ -72,15 +72,6 @@ func TestUnsetSessionStderrInheritsProcessStderr(t *testing.T) {
 	}
 }
 
-// TestAJailStdoutAloneLeavesTheSessionOnTheProcesssStdout: a caller that only keeps the jail's own
-// boot lines apart (a build jail's act, cli's jailTail) does not take the session off the proxy.
-func TestAJailStdoutAloneLeavesTheSessionOnTheProcesssStdout(t *testing.T) {
-	var named bytes.Buffer
-	if got := (&Options{JailStdout: &named}).sessionStdout(); got != os.Stdout {
-		t.Errorf("a JailStdout alone sends the session's stdout to %v, want this process's", got)
-	}
-}
-
 // TestTheJailsStdoutIsTheProcesssUnlessACallerNamesOne: nil is this process's stdout — an agent's
 // session, whose output is the product — and a writer a caller named is that writer.
 func TestTheJailsStdoutIsTheProcesssUnlessACallerNamesOne(t *testing.T) {

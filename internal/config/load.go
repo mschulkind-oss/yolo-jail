@@ -729,79 +729,6 @@ func LoadConfigWithoutWorkspaceFileWithSources(workspace string, strict bool, wa
 	return m, sourcesOf(n), err
 }
 
-// composeConfig is loadConfig, with the per-workspace file merged last when withWorkspaceFile
-// is set.
-func composeConfig(workspace string, strict bool, warn Warn, record, withWorkspaceFile bool) (*jsonx.OrderedMap, *srcNode, error) {
-	// Inside a jail, for THIS JAIL'S OWN workspace, do NOT re-assemble: COPY the
-	// host's already-merged config from the delivered assembled config instead
-	// (<workspace>/.yolo/config-assembled.json — see assembled.go). The user-level
-	// `include_if_found` overrides (e.g. a machine-local overrides.jsonc carrying
-	// mcp_servers) live on the HOST and are never mounted into the jail, so an
-	// in-jail re-merge silently drops them — producing a reduced config that
-	// mismatches the host. That file IS the assembled config serialized; reading it
-	// verbatim keeps the in-jail view identical to the host's. Falls back to a normal
-	// assemble when it is absent/unreadable (e.g. a workspace whose jail was launched
-	// by a yolo that predates the file).
-	//
-	// It used to be the config-SNAPSHOT that was read here, and the second half of the
-	// argument for the short-circuit used to be a ping-pong: an in-jail re-merge wrote
-	// the reduced form back over the bind-mounted, host-owned approval record, so the
-	// host re-prompted on every run. That half is now structural rather than argued —
-	// the approval record moved host-side under OQ-D1 and no in-jail write can reach
-	// it (ApprovalSnapshotPath). What is left here is the reduced-config half, which
-	// is reason enough on its own.
-	//
-	// The jailOwnWorkspace() gate is load-bearing, not defensive. Only the OWN
-	// workspace's copy was written by the host FOR THIS JAIL; another workspace's copy
-	// is just the newest artifact of that workspace's own jail lineage, and reading it
-	// makes the in-jail CLI act on a config nobody assembled for this launch. Two
-	// things broke without the gate, both when an in-jail CLI launches a jail for a
-	// DIFFERENT workspace (every nested launch, and every integration test):
-	//
-	//   - A workspace-config EDIT never took effect. Launch 1 wrote the file;
-	//     launch 2 read it back instead of the edited yolo-jail.jsonc, so e.g.
-	//     dropping a tool from `blocked_tools` left its shim generated forever
-	//     (the shims are rendered from the config this returns).
-	//   - CheckConfigChanges was silently disabled. It diffed the live config
-	//     against that same file, so with the short-circuit it compared the
-	//     file to ITSELF — always "unchanged", so the config-approval prompt
-	//     could never fire for a nested launch. (Under OQ-D1 the approval record is
-	//     no longer the same file, so this arm no longer follows from the
-	//     short-circuit — but the first one still does, and the gate is one gate.)
-	//
-	// And the short-circuit's own rationale does not reach the other-workspace case,
-	// so the gate gives up nothing. That copy was not written by the host; it was
-	// written by an IN-JAIL assemble on a previous launch, through this very function.
-	// So it is already the reduced merge (verified: a nested workspace's copy has
-	// no mcp_servers, the host-only include_if_found key whose loss motivated the
-	// short-circuit) — reading it back recovers no host-only override, it only
-	// substitutes a staler copy of what assembling produces now.
-	//
-	// The --user-layer carve-out is load-bearing, not defensive. The delivered copy is a
-	// FROZEN artifact of a previous launch, so it cannot contain a layer passed to THIS
-	// invocation — returning it would make `yolo --user-layer x.jsonc check` silently
-	// ignore the file the caller explicitly named, which is exactly the invisibility the
-	// flag exists to avoid (a silently-ignored explicit argument is worse than no flag).
-	// With a layer set we fall through and assemble, then merge it in.
-	//
-	// And a caller that does not want the per-workspace file never gets the copy, which has it
-	// applied (LC-D8).
-	if withWorkspaceFile && inJail() && jailOwnWorkspace(workspace) && UserLayerPath() == "" {
-		if snap, ok := loadAssembledSnapshot(workspace); ok {
-			if !record {
-				return snap, nil, nil
-			}
-			// Where each value was set, as the launch recorded it beside the copy
-			// (launchorigins.go); nil when it recorded nothing.
-			return snap, assembledOriginsTree(workspace, snap), nil
-		}
-	}
-	return composeAround(workspace, strict, warn, record, withWorkspaceFile,
-		func() (*jsonx.OrderedMap, *srcNode, error) {
-			return loadWorkspaceConfig(workspace, strict, warn, record)
-		})
-}
-
 // ComposeWithWorkspaceRead is LoadConfig with wsCfg, a workspace config already read (the
 // config-change gate's read, ReadWorkspaceForGate), in place of reading the workspace's files
 // again: the user scope under it and the per-workspace file over it, strictly, exactly as
@@ -816,7 +743,7 @@ func ComposeWithWorkspaceRead(workspace string, wsCfg *jsonx.OrderedMap) (*jsonx
 	return m, err
 }
 
-// composeAround is composeConfig's assembly, with the workspace half from loadWS: the user scope
+// composeAround assembles the config, with the workspace half from loadWS: the user scope
 // under it, and the per-workspace file over both when withWorkspaceFile is set.
 func composeAround(workspace string, strict bool, warn Warn, record, withWorkspaceFile bool,
 	loadWS func() (*jsonx.OrderedMap, *srcNode, error)) (*jsonx.OrderedMap, *srcNode, error) {

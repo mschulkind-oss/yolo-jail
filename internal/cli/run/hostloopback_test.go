@@ -365,7 +365,7 @@ func TestDecideHostLoopback(t *testing.T) {
 				wantDisp = paths.HostLoopbackUnknown
 			}
 			wantEnv := []string{"-e", paths.HostLoopbackEnvVar + "=" + wantDisp}
-			if env := got.jailEnvArgs(); !slices.Equal(env, wantEnv) {
+			if env := jailLoopbackEnvArgs(got.disposition); !slices.Equal(env, wantEnv) {
 				t.Errorf("jailEnvArgs = %v, want %v", env, wantEnv)
 			}
 		})
@@ -409,7 +409,7 @@ func TestDecideHostLoopbackDispositionMatchesTheArgv(t *testing.T) {
 		// not among them — the shapes that have it never reach this decision, so a
 		// plan that claimed it would be claiming something it cannot know (see
 		// jailLoopbackEnvArgs, and the emission point in assembleRunCmd).
-		env := got.jailEnvArgs()
+		env := jailLoopbackEnvArgs(got.disposition)
 		if len(env) != 2 || env[0] != "-e" {
 			t.Fatalf("%+v: jailEnvArgs = %v, want one -e pair", f, env)
 		}

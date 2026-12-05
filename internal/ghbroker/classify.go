@@ -524,15 +524,6 @@ func accountFlagOf(path, long string) bool {
 // (BB-D59): `issue develop --branch-repo` makes the branch in the repository it names.
 var repoFlags = map[string][]string{"issue develop": {"branch-repo"}}
 
-func repoValuedFlag(path, long string) bool {
-	for _, f := range repoFlags[path] {
-		if f == long {
-			return true
-		}
-	}
-	return false
-}
-
 // freeTextFlags are flags whose value gh sends as text, in a request body, a GraphQL variable
 // or a search query, and never as a REST path segment, so their values may hold any dot
 // segment (BB-D60). A free-text flag missing from this list fails safe: a value of it with a

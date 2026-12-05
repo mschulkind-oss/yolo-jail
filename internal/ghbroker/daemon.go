@@ -198,12 +198,6 @@ func (b *Broker) bindDaemonAuthority(ctx context.Context, scopeFile string, sf b
 	return nil
 }
 
-// startOnRequest runs the user's on_request for each request this broker lifetime files
-// (BB-D75), when one is set (brokercore.StartOnRequest).
-func (b *Broker) startOnRequest(ctx context.Context, command string) <-chan struct{} {
-	return brokercore.StartOnRequest(ctx, "github-broker", b.store, b.startID, command, b.log)
-}
-
 // newBroker builds a broker for one launch's scope file, logging what it starts with.
 // spawnCwd is the directory the launch spawned it from, the workspace.
 //

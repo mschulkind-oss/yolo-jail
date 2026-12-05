@@ -291,54 +291,6 @@ func splitColon(s string) []string {
 	return out
 }
 
-// TestSourceLessHostFilesWireExcludesSourceBearing pins the CREDENTIAL BOUNDARY, which is
-// what this function's exclusion is now about.
-//
-// It used to pin an accepted deficiency — a source-bearing entry was filtered out because
-// no /ctx/host-user mount existed to carry its bytes. DP-L1 closed that: the bytes cross by
-// copy and the entries reach the wire through hostFilesWire. What survives unchanged, and
-// is the reason this function still refuses them, is that a source-bearing entry lives in
-// the USER config and is unreachable from a pure read of the merged map
-// (config.SourceLessHostFilesFrom). A source-bearing entry appearing here would mean this
-// package had grown the user-config read that OQ-DP4 keeps in the host CLI.
-func TestSourceLessHostFilesWireExcludesSourceBearing(t *testing.T) {
-	cfg := jsonx.NewOrderedMap()
-	cfg.Set("host_files", []any{
-		// source-less: crosses nothing, so it is staged here.
-		mapOf("path", "~/.config/seed.json", "content", "x\n"),
-		// source-bearing: must not appear.
-		mapOf("path", "~/.config/crosses.json", "source", "/Users/me/.config/crosses.json"),
-	})
-
-	wire := sourceLessHostFilesWire(cfg)
-	if wire == "" {
-		t.Fatal("source-less entry produced no wire string")
-	}
-	if !contains(wire, ".config/seed.json") {
-		t.Errorf("wire %q is missing the source-less entry", wire)
-	}
-	if contains(wire, "crosses.json") {
-		t.Errorf("wire %q leaked a source-bearing entry — it would render with an empty host layer", wire)
-	}
-}
-
-// TestSourceLessHostFilesWireEmpty: no host_files, or only entries this pure read cannot
-// see, means no wire from THIS function. The launch's actual variable is hostFilesWire's,
-// which folds in the staged source-bearing entries the host CLI resolved — see
-// TestRunPlanCarriesBothHalvesOfHostFiles for the composed result.
-func TestSourceLessHostFilesWireEmpty(t *testing.T) {
-	if got := sourceLessHostFilesWire(jsonx.NewOrderedMap()); got != "" {
-		t.Errorf("no host_files produced wire %q, want empty", got)
-	}
-	cfg := jsonx.NewOrderedMap()
-	cfg.Set("host_files", []any{
-		mapOf("path", "~/.config/crosses.json", "source", "/Users/me/.config/crosses.json"),
-	})
-	if got := sourceLessHostFilesWire(cfg); got != "" {
-		t.Errorf("only-source-bearing produced wire %q, want empty", got)
-	}
-}
-
 // TestBuildRunPlanCarriesSourceLessHostFiles: the wire string must actually reach
 // the bootstrap argv, which is the only channel to the darwin entrypoint.
 func TestBuildRunPlanCarriesSourceLessHostFiles(t *testing.T) {

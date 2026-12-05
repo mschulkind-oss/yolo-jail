@@ -97,34 +97,6 @@ type inheritScopeFile struct {
 // are creating nest?", which no probe of the current process can tell us.
 func canNest(rt string) bool { return rt == "podman" } // parity: Honored — only Podman launches can nest; other backends omit the nested scope.
 
-// inheritScopeFiles renders the generated user-scope files for a launch.
-//
-// effective is the already-composed config — the same value `yolo config dump` serializes
-// (config.LoadConfig → SnapshotJSON), which is what makes both files renders of ONE
-// computation rather than a second composer that could drift from the first.
-//
-// unknown collects config keys the census does not classify. They are DROPPED from every
-// generated file and returned so the caller can say so: silently passing an unclassified
-// key into a jail would defeat the census, and silently dropping it would hide a schema
-// addition. It is a live path whenever a root the validator accepts has no classification:
-// the readable (TOML) roots once reached it on every launch that set them, until
-// config.readableInheritCensus classified them. Two census tests now hold both vocabularies
-// to it (config.TestInheritCensusIsTotal, config.TestInheritCensusCoversReadableRoots), so
-// a non-empty set means one of them was bypassed.
-//
-// A scope whose filter kept NOTHING yields keys==0, and the caller then delivers no file at
-// all. That matters twice over. It is honest — a user with no relevant config had no user
-// scope before this change either, and a file saying `{}` under a header explaining what was
-// filtered would invite the reader to hunt for a key they never set. And it keeps the
-// promise the golden argv makes: a jail launched from a config with nothing to inherit emits
-// byte-identical argv to the one it emitted before this feature existed.
-//
-// src is effective's provenance, which each file records in its header so a refusal in the jail
-// names the host file that set a key (config.RenderFilteredWithOrigins); nil records nothing.
-func inheritScopeFiles(effective *jsonx.OrderedMap, src *config.Sources, rt, launchedAt string) (files []inheritScopeFile, unknown []string, err error) {
-	return inheritScopeFilesWithSelector(effective, src, rt, launchedAt, nil)
-}
-
 // inheritScopeFilesWithSelector lets a backend preserve its current destination family before
 // the first stage/write. The selector may keep a compatible generated JSONC route, or refuse an
 // ambiguous destination; it never edits the destination itself.
@@ -511,30 +483,6 @@ func InheritedScopeRel(scope config.InheritScope, format configdoc.Format) strin
 		return inheritNestedRel
 	}
 	return inheritNestedLegacyRel
-}
-
-// userConfigMountArgs delivers the generated inner user scope, returning the container
-// argv for it.
-//
-// It REPLACED a raw `:ro` bind of paths.UserConfigPath(). The old comment said the mount
-// was "for nested jails"; measured, its readers were broader (`yolo check`, `yolo loopholes
-// list`, `yolo pack` all read user scope in-jail on every setup) and its content was
-// narrower (only config.jsonc crossed, so `include_if_found` files stayed host-side). So it
-// was neither the effective config nor a designed subset — it filtered by accident. Now it
-// filters on purpose, per consumer.
-//
-// The user's ~/.config/yolo-jail/config.lua crossed here too, as the host's own file and
-// unfiltered, because it was a Lua transform script rather than a config with keys to
-// classify. The transform is gone (docs/reference/pack-system.md#oq-lt1) and so is that
-// bind: nothing in the jail reads the file, so mounting it would be one more host path
-// crossing for no reader.
-func (o *Options) userConfigMountArgs(rt, wsState string) []string {
-	args, err := o.userConfigMountArgsForHome(rt, wsState, nil)
-	if err != nil {
-		o.pr(o.Stderr).print("[yellow]Warning: yolo could not copy your user config into this jail (" + err.Error() + "). The jail starts without your user-level settings.[/yellow]")
-		return nil
-	}
-	return args
 }
 
 // userConfigMountArgsForAssembly checks the actual, already assembled home bind graph before

@@ -1053,15 +1053,6 @@ func (o *Options) jailStderr() io.Writer {
 	return os.Stderr
 }
 
-// sessionStdout is where the first session's standard output goes (SessionStdout): the writer a
-// caller named, or this process's stdout.
-func (o *Options) sessionStdout() io.Writer {
-	if o.SessionStdout != nil {
-		return o.SessionStdout
-	}
-	return os.Stdout
-}
-
 // sessionStderr is where the first session's standard error goes (SessionStderr): the writer a
 // caller named, or this process's stderr.
 func (o *Options) sessionStderr() io.Writer {

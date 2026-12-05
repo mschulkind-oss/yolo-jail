@@ -14,10 +14,6 @@ import (
 const unmatchedSupersessionVerdict = "a selected pack's `supersedes` names a capability no " +
 	"loophole of this launch serves."
 
-// unmatchedSupersessionHeader is the verdict as a jail launch prints it. The host notch prints
-// the same verdict after its own "yolo host: refusing to launch: " prefix.
-const unmatchedSupersessionHeader = "Refusing to launch: " + unmatchedSupersessionVerdict
-
 // refuseUnmatchedSupersessions is the launch's supersession gate
 // (docs/design/reference-mismatch-diagnostics.md §7 steps 4 and 5): a selected pack's
 // `supersedes` claim that matches no capability any loophole of this pack set serves REFUSES

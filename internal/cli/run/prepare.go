@@ -609,17 +609,6 @@ func briefingReadablePortsFor(netMode string, cfg, providers *jsonx.OrderedMap) 
 	return readablePublishPorts(cfg), mergeHostForwards(readableForwardPorts(cfg), localProviderForwards(providers))
 }
 
-func briefingPortsFor(netMode string, netSec, providers *jsonx.OrderedMap) (publish, forward []any) {
-	if netMode != "bridge" {
-		return nil, nil
-	}
-	if netSec != nil {
-		publish = asAnyList(mapGet(netSec, "ports"))
-		forward = asAnyList(mapGet(netSec, "forward_host_ports"))
-	}
-	return publish, mergeHostForwards(forward, localProviderForwards(providers))
-}
-
 func mechanicsLoopholeSwitches(cfg *jsonx.OrderedMap, packs []*packload.Pack) map[string]bool {
 	set := loopholes.NewSelectedSet(cfg, packLoopholeModules(packs), packSupersessions(packs))
 	available := make(map[string]bool, len(set.All()))
@@ -899,20 +888,6 @@ func preparePodmanBindSources(ws *os.Root, cfg *jsonx.OrderedMap, loadedPacks []
 	return replaced
 }
 
-// claudeJSONInWsState is where this workspace's ~/.claude.json lives in wsState on backend
-// rt: the file the Claude login seed (<state>/home/.claude/claude.json) forwards into and
-// learns back from.
-//
-//   - Podman: ~/.claude.json is the skeleton's redirect link to `.claude/claude.json`, and
-//     ~/.claude is bound from wsState/claude, so the file is wsState/claude/claude.json.
-//   - Apple Container: wsState IS /home/agent and nothing puts a redirect there, so the file
-//     is wsState/.claude.json, the one the jail itself writes. Syncing the podman path on this
-//     backend was the defect the design's §3 records: the seed never reached an Apple
-//     Container jail and never learned from one.
-func claudeJSONInWsState(wsState, rt string) string {
-	return filepath.Join(wsState, claudeJSONRelInWsState(rt))
-}
-
 // claudeJSONRelInWsState is claudeJSONInWsState relative to wsState, for the sync beneath
 // wsState's os.Root.
 func claudeJSONRelInWsState(rt string) string {
@@ -920,15 +895,6 @@ func claudeJSONRelInWsState(rt string) string {
 		return ".claude.json"
 	}
 	return filepath.Join("claude", "claude.json")
-}
-
-// wsStateHomePath is where the home path homeRel (slash-separated, relative to /home/agent,
-// and lying under a pack's single-segment writable dir such as `.claude`) lives in wsState
-// on backend rt: at its own dotted name on Apple Container, whose whole-home wsState bind
-// puts every home path there, and under the dot-stripped bind source on podman, which binds
-// wsState/claude at ~/.claude.
-func wsStateHomePath(wsState, rt, homeRel string) string {
-	return filepath.Join(wsState, wsStateHomeRel(rt, homeRel))
 }
 
 // wsStateHomeRel is wsStateHomePath relative to wsState.

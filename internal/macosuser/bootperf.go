@@ -15,11 +15,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
-// maxBootPerfSteps caps how many steps one bootstrap's file may add to the host perf log. The file
-// is the sandbox account's writing, so the host reads it as untrusted (perf.StepsFromMarks): bounded,
-// every name reduced to [a-z0-9_], and a line that does not parse dropped.
-const maxBootPerfSteps = perf.MaxForeignSteps
-
 // clearBootPerf removes a previous bootstrap's timings before this one runs, so they are never
 // recorded as this launch's, and returns the paths to read afterwards — none when the collector
 // records nothing or a stale file could not be removed, in which case nothing is read.

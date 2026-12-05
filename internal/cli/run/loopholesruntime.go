@@ -1139,18 +1139,6 @@ func (o *Options) serviceReadyTimeoutFor(hd *loopholes.HostDaemon) time.Duration
 	return o.serviceReadyTimeout()
 }
 
-// waitServiceReady polls reachable() until it reports true, the readiness
-// deadline passes, or the daemon crashes — whichever comes first. It returns ""
-// on success and a human-readable failure clause otherwise.
-//
-// A daemon that CRASHES (non-zero exit) is reported immediately, with its exit
-// status. A CLEAN exit keeps polling until the deadline instead: a daemonizing
-// wrapper exits 0 while its detached child comes up shortly after, and failing
-// on the wrapper's exit would break every daemon of that shape.
-func (o *Options) waitServiceReady(reachable func() bool, exited <-chan struct{}, cmd *exec.Cmd) string {
-	return o.waitServiceReadyUntil(time.Now().Add(o.serviceReadyTimeout()), reachable, exited, nil, cmd)
-}
-
 // waitServiceReadyUntil applies the caller's absolute readiness deadline. A per-jail
 // startup-reason reader uses this same deadline so observing a refusal cannot extend it.
 //

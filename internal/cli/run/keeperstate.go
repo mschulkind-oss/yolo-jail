@@ -576,25 +576,6 @@ func readSessionLockHolder(f *os.File) sessionLockHolder {
 	return heldShared
 }
 
-// keeperDraining reports whether cname's keeper is ending its jail: it is alive, and it holds the
-// session lock exclusively, so a session's shared take would fail. An arrival that finds this waits
-// for the keeper instead of counting itself into a jail being stopped (JL-D28).
-func keeperDraining(cname string) bool {
-	if probeKeeper(cname) != keeperAlive {
-		return false
-	}
-	f, err := openSessionLock(cname)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	if err := flockSyscall(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
-		return errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN)
-	}
-	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-	return false
-}
-
 // A KEY (docs/reference/jail-keeper.md JL-D37) is what one keeper holds:
 // a container jail's name at a container backend, and the workspace's container name with the
 // notch appended at macos-user, so one workspace can have a jail, a macos-user key and a guest

@@ -16,11 +16,9 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/awsauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
-	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
-// bedrockmodelsfetch_test.go pins fetchModelListAt's order (bedrockmodels.go): the running
-// service's answer first, else the same fetch run by the launch; and that DefaultFetchModelList
+// bedrockmodelsfetch_test.go pins the launch's own list fetch (bedrockmodels.go), and that DefaultFetchModelList
 // asks no service at all (HD-D22). A stand-in `aws` answers every
 // invocation; nothing reaches AWS.
 
@@ -39,43 +37,6 @@ func standInAws(calls *atomic.Int32) awsauth.Runner {
 	}
 }
 
-// TestTheLaunchAsksTheRunningServiceFirst: with the service up, its answer on the host socket is
-// the launch's, and the launch runs no `aws` of its own.
-func TestTheLaunchAsksTheRunningServiceFirst(t *testing.T) {
-	saved := hostservice.Logger
-	hostservice.Logger = log.New(io.Discard, "", 0)
-	t.Cleanup(func() { hostservice.Logger = saved })
-	dir, err := os.MkdirTemp(testtmp.ShortDir(), "yj-ml-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	var daemonCalls, launchCalls atomic.Int32
-	socket := filepath.Join(dir, "d.sock.host")
-	stop := make(chan struct{})
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		_ = hostservice.ServeUnix(awsauthdaemon.BuildHandler(awsauthdaemon.HandlerConfig{
-			ModelLists: awsauthdaemon.ModelListSource{CachePath: filepath.Join(dir, "daemon", awsauth.ModelCacheFileName),
-				Profile: "stand-in-profile", Lister: awsauth.ModelLister{Run: standInAws(&daemonCalls)},
-				Tracker: awsauthdaemon.NewModelListTracker()}}), socket, stop)
-	}()
-	t.Cleanup(func() { close(stop); <-done })
-	for i := 0; i < 500; i++ {
-		if _, err := os.Stat(socket); err == nil {
-			break
-		}
-		time.Sleep(2 * time.Millisecond)
-	}
-	ans := fetchModelListAt(socket, filepath.Join(dir, "launch", awsauth.ModelCacheFileName), standInAws(&launchCalls),
-		ModelListRequest{Service: "aws-auth", Enabled: true, Profile: "stand-in-profile", Region: "us-east-1"})
-	if ans.Source != "fetched" || !ans.Has() || daemonCalls.Load() == 0 || launchCalls.Load() != 0 {
-		t.Errorf("answer %+v; the service ran %d and the launch %d invocations, want the service's alone",
-			ans, daemonCalls.Load(), launchCalls.Load())
-	}
-}
-
 // TestWithNoServiceTheLaunchFetchesTheListItself: the first Bedrock launch on a machine composes
 // before it starts the service, so it runs the service's own fetch, as the configured profile,
 // writing the same cache, and says so. A disabled service fetches nothing and says why.
@@ -83,7 +44,7 @@ func TestWithNoServiceTheLaunchFetchesTheListItself(t *testing.T) {
 	dir := t.TempDir()
 	var calls atomic.Int32
 	cache := filepath.Join(dir, "aws-auth", awsauth.ModelCacheFileName)
-	ans := fetchModelListAt(filepath.Join(dir, "absent.sock"), cache, standInAws(&calls),
+	ans := fetchModelListHere(cache, standInAws(&calls),
 		ModelListRequest{Service: "aws-auth", Enabled: true, Profile: "stand-in-profile", Region: "us-east-1"})
 	if !ans.Has() || calls.Load() != 3 || !strings.Contains(ans.Source, "fetched by this launch") {
 		t.Fatalf("answer %+v after %d invocations, want the launch's own fetch", ans, calls.Load())

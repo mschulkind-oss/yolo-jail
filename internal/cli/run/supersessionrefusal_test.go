@@ -89,7 +89,7 @@ func TestLaunchRefusesAnUnmatchedSupersession(t *testing.T) {
 		t.Fatal("the backend was dispatched: the refusal must land before any backend starts")
 	}
 	for _, want := range []string{
-		unmatchedSupersessionHeader,
+		("Refusing to launch: " + unmatchedSupersessionVerdict),
 		"pack 'acme-bedrock' supersedes capability 'acme-oauth-refersh'",
 		"did you mean 'acme-oauth-refresh'",
 		"Served here: [acme-oauth-refresh]",
@@ -119,7 +119,7 @@ func TestLaunchAcceptsAMatchedSupersession(t *testing.T) {
 		t.Fatalf("Run() = %d (dispatched=%v), want a launch: the claim matches a served "+
 			"capability\nstdout:\n%s\nstderr:\n%s", rc, *reached, stdout.String(), stderr.String())
 	}
-	if out := stdout.String() + stderr.String(); strings.Contains(out, unmatchedSupersessionHeader) {
+	if out := stdout.String() + stderr.String(); strings.Contains(out, ("Refusing to launch: " + unmatchedSupersessionVerdict)) {
 		t.Errorf("a matched claim was refused:\n%s", out)
 	}
 }
@@ -145,7 +145,7 @@ func TestLaunchRefusalNamesProvenSkew(t *testing.T) {
 		t.Fatalf("Run() = %d, want 1\n%s", rc, out)
 	}
 	for _, want := range []string{
-		unmatchedSupersessionHeader,
+		("Refusing to launch: " + unmatchedSupersessionVerdict),
 		"supersedes capability 'acme-oauth-refersh'",
 		"This yolo is older than the source tree it builds from",
 		"yolo: " + installed[:8],
@@ -217,7 +217,7 @@ func TestLaunchRefusalIsTheOnlyPrintingOfItsSentence(t *testing.T) {
 	if rc != 1 || *reached {
 		t.Fatalf("Run() = %d (dispatched=%v), want the refusal\n%s\n%s", rc, *reached, out, process)
 	}
-	if !strings.Contains(out, unmatchedSupersessionHeader) {
+	if !strings.Contains(out, ("Refusing to launch: " + unmatchedSupersessionVerdict)) {
 		t.Fatalf("the launch refused, but not over the supersession:\n%s\n%s", out, process)
 	}
 	sentence := "pack 'claude-bedrock-via-typo' supersedes capability 'claude-oauth-refersh'"

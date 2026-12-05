@@ -2890,18 +2890,6 @@ func getSectionOrEmptyMap(cfg *jsonx.OrderedMap, key string) any {
 // encodes it (it accepts *OrderedMap directly).
 func orderedMapToAny(m *jsonx.OrderedMap) any { return m }
 
-// sourceLessHostFilesWire renders the merged config's SOURCE-LESS host_files
-// entries as the YOLO_HOST_FILES wire string, or "" when there are none. The
-// source-bearing half is deliberately excluded — it is unreachable from a pure
-// function; see hostFilesWire.
-func sourceLessHostFilesWire(cfg *jsonx.OrderedMap) string {
-	wire, err := config.MarshalHostFiles(config.SourceLessHostFilesFrom(cfg))
-	if err != nil {
-		return ""
-	}
-	return wire
-}
-
 // hostFilesWire renders the WHOLE YOLO_HOST_FILES wire for this launch: the source-less
 // entries this package can read from the merged config, plus the source-bearing entries
 // the host CLI resolved (DP-L1), whose bytes it staged into the context tree when they
