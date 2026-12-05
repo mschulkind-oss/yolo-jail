@@ -118,6 +118,32 @@ func TestHostRenderAllAgentsGuarded(t *testing.T) {
 	}
 }
 
+// agy's guarded posture must assert "request-review" rather than "strict": "strict" overrides
+// `--mode auto` / Shift+Tab in agy, whereas "request-review" keeps prompts on in default mode
+// while still letting the user toggle auto mode for a session.
+func TestHostRenderAgyGuardedUsesRequestReview(t *testing.T) {
+	agy, err := embeddedPack("agy")
+	if err != nil {
+		t.Fatalf("embedded agy: %v", err)
+	}
+	home := t.TempDir()
+
+	if _, rerr := RenderHostPack(agy, home, render.OwnershipOwn, false, nil, nil); rerr != nil {
+		t.Fatalf("RenderHostPack: %v", rerr)
+	}
+	data, err := os.ReadFile(filepath.Join(home, ".gemini", "antigravity-cli", "settings.json"))
+	if err != nil {
+		t.Fatalf("read host settings: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("parse host settings: %v\n%s", err, data)
+	}
+	if got["toolPermission"] != "request-review" {
+		t.Errorf("agy guarded toolPermission = %v, want %q:\n%s", got["toolPermission"], "request-review", data)
+	}
+}
+
 // managedOverwrites is the host-notch "warn before you clobber" (§4.2 / Phase 9): when a
 // managed key's value differs from what the user already has, the render reports it; an
 // added key or an identical re-assert is silent, and a sibling the user owns under a

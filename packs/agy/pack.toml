@@ -53,7 +53,7 @@ config = [
 [[autonomy]]
 autonomous.config = [{ managed = { permissionMode = "allow", trustedWorkspaces = ["/workspace"] }, name = "settings", path = "~/.gemini/antigravity-cli/settings.json" }]
 autonomous.launch = [{ bin = "agy", flags = ["--dangerously-skip-permissions"] }]
-guarded.config = [{ managed = { toolPermission = "strict" }, name = "settings", path = "~/.gemini/antigravity-cli/settings.json" }]
+guarded.config = [{ managed = { toolPermission = "request-review" }, name = "settings", path = "~/.gemini/antigravity-cli/settings.json" }]
 replace = true
 
 [[state]]
