@@ -6,7 +6,7 @@ summary: "Tree-grounded hand-off for the four build slices of confinement-mode-s
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Execute Task t4 (user-guide strategy summary, cross-link, and the two stale rootful claims); t1–t3 have landed"
+next: "Execute Task t5 (correct the two stale rootful-ownership claims in settings-per-setup.md); t1–t4 have landed"
 depends-on:
   - confinement-mode-strategies.md
 ---
@@ -15,12 +15,14 @@ depends-on:
 
 **Design stamped at:** `55196de74b0999ca7461fe28bbc4b53457d42459` (2026-12-05)
 
-**Progress (re-grounded at `55e859437e2d`, 2026-12-05):** t1 landed as `a0334abcb`, t2 as
-`05dfdaf44`, t3 as `55e859437`. Only [Task t4](#task-t4-user-guide-strategy-summary-settings-cross-link-and-stale-rootful-claims)
-remains. Its scope grew by two lines: t2 made
+**Progress (re-grounded at `e11f5c098237`, 2026-12-05):** t1 landed as `a0334abcb`, t2 as
+`05dfdaf44`, t3 as `55e859437`, and t4 as `24ddd79ea`. t4 added the
+[what each setup protects](../../userguide/guides/confinement.md#what-each-setup-protects) section
+and its link from the settings page, but left the two rootful claims t2 made false. Those are now
+[Task t5](#task-t5-correct-the-stale-rootful-ownership-claims), the only work left. At this base,
 [`userguide/reference/settings-per-setup.md`](../../userguide/reference/settings-per-setup.md)'s
-rootful-ownership row and its `own-rootless` footnote false, since both still say the launch gives
-no warning.
+rootful row of "Who owns the files the agent writes in my repo?" still says "nothing warns you", and
+its `own-rootless` footnote still says "the launch does not say so".
 
 **Written against:** `55196de74b0999ca7461fe28bbc4b53457d42459`, 2026-12-05. Planning only; no
 runtime changed by this document. **Design:**
@@ -46,7 +48,7 @@ checked-in Go table that pins them.
 | `internal/cli/run/assemble.go`, `internal/cli/run/ctxmounts.go` | The container launch path prints one rootful-podman disclosure when `o.rootfulPodmanHost(rt)` is true (`CMS-D3`). |
 | `internal/cli/run/prepare.go`, `internal/cli/run/backendlimits.go` | The briefing's `BackendLimits` gains the matching standing-limit line under the same predicate. |
 | `internal/cli/run/` (new test files) | A rootful-disclosure test (t2) and the posture-lock test (t3). |
-| `userguide/guides/confinement.md`, `userguide/reference/settings-per-setup.md` | A per-setup boundary and non-goals summary, linked from the settings table (t4). |
+| `userguide/guides/confinement.md`, `userguide/reference/settings-per-setup.md` | A per-setup boundary and non-goals summary, linked from the settings table (t4); the rootful-ownership row and footnote corrected (t5). |
 
 ## Reuse and engineering choices
 
@@ -149,19 +151,34 @@ checked-in Go table that pins them.
 - **Fence:** No production change; if recording a value shows a posture that contradicts the design's [§2](confinement-mode-strategies.md#2-confinement-strategies-by-setup) or [§3](confinement-mode-strategies.md#3-hard-refusals-degraded-fallbacks-and-unsupported-paths), stop and report rather than locking it.
 - **Commit:** `test(run): lock every confinement posture surface`
 
-### Task t4: User-guide strategy summary, settings cross-link, and stale rootful claims
+### Task t4: User-guide strategy summary and settings cross-link
 
 - **Seat:** docs
 - **After:** t3
 - **Waits on questions:** none
 - **Scope:** `userguide/guides/confinement.md`, `userguide/reference/settings-per-setup.md`
+- **Status:** landed as `24ddd79ea`.
 - **Verify:** `uvx vantage-check userguide/guides/confinement.md userguide/reference/settings-per-setup.md` and `go test -short -timeout 600s ./internal/setupcensus ./internal/cli/run -run 'Guide|PostureLock'`
 - **Criteria:**
   - **c1:** `confinement.md` gains a short per-setup section stating, for `podman-self`, `apple-container-self`, `seatbelt-self`, `seatbelt-yolo-account` and `yolo host`, what the setup protects and what it intentionally does not, in learner voice and consistent with the design's [§2](confinement-mode-strategies.md#2-confinement-strategies-by-setup).
   - **c2:** The section mentions the rootful podman disclosure t2 added.
   - **c3:** `settings-per-setup.md` links that section without changing its four-column tables, and `internal/setupcensus/guide_test.go` stays green.
-  - **c4:** In `settings-per-setup.md`, the `podman` / Linux, rootful row of "Who owns the files the agent writes in my repo?" and the `[^own-rootless]` footnote no longer say that nothing warns or that the launch does not say so. Both say the launch prints one line naming rootful podman, with rootless podman as the fix. The wording follows `rootfulPodmanDisclosure` in `internal/cli/run/backendlimits.go`.
-  - **c5:** `rg -n 'nothing warns you\. Your editor|launch does not say so' userguide/` prints nothing.
-- **Change:** Prose, one link, and the two corrected sentences.
+- **Change:** Prose and one link.
 - **Fence:** No code change; no design-ID or `docs/design/` path in user-guide prose.
 - **Commit:** `docs(userguide): summarize each setup's boundary and non-goals`
+
+### Task t5: Correct the stale rootful-ownership claims
+
+- **Seat:** docs
+- **After:** t4
+- **Waits on questions:** none
+- **Scope:** `userguide/reference/settings-per-setup.md`
+- **Verify:** `uvx vantage-check userguide/reference/settings-per-setup.md`, `go test -short -timeout 600s ./internal/setupcensus -run Guide`, and `rg -n 'nothing warns you\. Your editor|launch does not say so' userguide/` printing nothing
+- **Criteria:**
+  - **c1:** The `podman` / Linux, rootful row of "Who owns the files the agent writes in my repo?" no longer says that nothing warns. It says the files belong to `root`, that the launch prints one line naming rootful podman, and that the editor cannot save them.
+  - **c2:** The `[^own-rootless]` footnote no longer says the launch does not say so. It says a rootful podman makes the owner the host's root, that the launch says so in one line, and that rootless podman (podman run as your own user) is the fix.
+  - **c3:** The wording agrees with `rootfulPodmanDisclosure` in `internal/cli/run/backendlimits.go`, in learner voice, with no design ID or `docs/design/` path.
+  - **c4:** The page's tables keep their four setup columns and rows, and `internal/setupcensus/guide_test.go` stays green.
+- **Change:** Two corrected sentences.
+- **Fence:** No code change; no other page.
+- **Commit:** `docs(userguide): say the launch names a rootful podman host`
