@@ -320,3 +320,50 @@ func TestRequestGitHubCellRefusals(t *testing.T) {
 		}
 	}
 }
+
+// A jail running these tests holds real broker grants, which no test may read: the live lookup
+// answers "unknown" unless a test stubs it.
+func init() {
+	requestLiveGrants = func(string) ([]liveScopeGrant, bool) { return nil, false }
+}
+
+func stubLiveGrants(t *testing.T, grants []liveScopeGrant, ok bool) {
+	t.Helper()
+	old := requestLiveGrants
+	requestLiveGrants = func(string) ([]liveScopeGrant, bool) { return grants, ok }
+	t.Cleanup(func() { requestLiveGrants = old })
+}
+
+func TestRequestSaysAlreadyActiveWhenTheBrokerHoldsTheGrant(t *testing.T) {
+	fx := newNamedVerbFixture(t, "", "[allow.git]\nalways = [\"fetch\"]\non_request = [\"push\", \"new_branches\"]\n")
+	stubLiveGrants(t, []liveScopeGrant{{Kind: "branch", Name: "main"}}, true)
+	rc, out, errs := captureStd(t, func() int { return registry["request"]([]string{"request", "git", "push", "main"}) })
+	if rc != 0 || !strings.Contains(out, "already granted and active in this jail") || !strings.Contains(out, "No host action is needed") {
+		t.Fatalf("rc=%d stdout=%q stderr=%q", rc, out, errs)
+	}
+	if strings.Contains(out, "yolo config apply") {
+		t.Fatalf("an active grant was sent to the host: %q", out)
+	}
+	if got := readFile(t, fx.project); strings.Contains(got, "[requests.git]") {
+		t.Fatalf("an active grant was written again:\n%s", got)
+	}
+}
+
+func TestRequestSaysAlreadyRequestedWhenTheConfigHoldsItButTheBrokerDoesNot(t *testing.T) {
+	fx := newNamedVerbFixture(t, "", "[allow.git]\nalways = [\"fetch\"]\non_request = [\"push\", \"new_branches\"]\n")
+	stubLiveGrants(t, nil, false)
+	if rc, out, errs := captureStd(t, func() int { return registry["request"]([]string{"request", "git", "push", "main"}) }); rc != 0 {
+		t.Fatalf("first request rc=%d stdout=%q stderr=%q", rc, out, errs)
+	}
+	stubLiveGrants(t, []liveScopeGrant{{Kind: "branch", Name: "other"}}, true)
+	rc, out, errs := captureStd(t, func() int { return registry["request"]([]string{"request", "git", "push", "main"}) })
+	if rc != 0 || !strings.Contains(out, "already requested") || !strings.Contains(out, "waiting on the human to run `yolo config apply`") {
+		t.Fatalf("rc=%d stdout=%q stderr=%q", rc, out, errs)
+	}
+	if strings.Contains(out, "already granted") {
+		t.Fatalf("a pending request was called active: %q", out)
+	}
+	if got := readFile(t, fx.project); strings.Count(got, `"main"`) != 1 {
+		t.Fatalf("the request was written twice:\n%s", got)
+	}
+}

@@ -8,6 +8,8 @@ package cli
 // file is shared, and the ceiling is each person's own.
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -170,6 +172,11 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 
 	if workspace == "" {
 		workspace = configEditWorkspace()
+	}
+	if !dryRun {
+		if done, code := requestReportStanding(workspace, source, capability, requestGrantKind(decl, capability), value, key, out); done {
+			return code
+		}
 	}
 	project := config.EditTargetChoice{Kind: config.EditTargetProject}
 	rc = requestWriteEdit(workspace, key, verb, value, project, dryRun, out, errw)
@@ -545,4 +552,55 @@ func configValueAt(cfg *jsonx.OrderedMap, keys ...string) (any, bool) {
 		}
 	}
 	return value, true
+}
+
+// liveScopeGrant is one approved grant in a running broker's `scope_grants` readout.
+type liveScopeGrant struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
+// requestLiveGrants reads the running broker's scope_grants for source. ok is false when no broker
+// answers (no endpoint, host side, or an unreadable reply): the live standing is then unknown. It
+// is a variable so a test can stand in for the broker.
+var requestLiveGrants = func(source string) (grants []liveScopeGrant, ok bool) {
+	sources := discoverAccessSources(defaultAccessDeps(nil, os.Stderr), os.Stdout, os.Stderr)
+	src, found := findAccessSourceByName(sources, source)
+	if !found || os.Getenv(src.endpointEnv) == "" {
+		return nil, false
+	}
+	body, code := src.forward(context.Background(), "status", nil, nil, os.Getenv, io.Discard)
+	if code != 0 {
+		return nil, false
+	}
+	var r struct {
+		ScopeGrants []liveScopeGrant `json:"scope_grants"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return nil, false
+	}
+	return r.ScopeGrants, true
+}
+
+// requestReportStanding says where a request already stands before the verb writes anything or
+// names a host step. A capability the running broker already grants needs no host action; one
+// already in the project config but not yet granted waits on `yolo config apply`. done is false
+// when the request is new, or the live standing is unknown and nothing is written yet.
+func requestReportStanding(workspace, source, capability, kind, value, key string, out io.Writer) (done bool, rc int) {
+	what := requestDescription(capability, value)
+	if kind != "" {
+		if grants, ok := requestLiveGrants(source); ok {
+			for _, g := range grants {
+				if g.Kind == kind && (value == "" || value == "true" || g.Name == value) {
+					fmt.Fprintf(out, "%s is already granted and active in this jail. No host action is needed.\n", what)
+					return true, 0
+				}
+			}
+		}
+	}
+	if requestWritten(workspace, []string{"requests", source, capability}, value) {
+		fmt.Fprintf(out, "%s is already requested in this project's config (%s) and is waiting on the human to run `yolo config apply` on the host, in this workspace.\n", what, key)
+		return true, 0
+	}
+	return false, 0
 }
