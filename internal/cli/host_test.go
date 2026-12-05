@@ -1242,8 +1242,8 @@ func TestHostExecRefusesAManufacturedAddressPair(t *testing.T) {
 	got := errw.String()
 	for _, want := range []string{
 		"refusing to launch",
-		"config.providers.zai.base_url: REMOVED", // the validator's own words
-		"endpoints.anthropic.base_url",           // the spelling that still works
+		"config.providers.zai.base_url: yolo no longer reads this key", // the validator's own words
+		"endpoints.anthropic.base_url",                                 // the spelling that still works
 		"`yolo check` reports the same",
 	} {
 		if !strings.Contains(got, want) {

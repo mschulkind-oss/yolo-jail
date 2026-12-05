@@ -25,7 +25,7 @@ func TestConfigSetWritesProviderInheritsAtUserScopeOnly(t *testing.T) {
 	if got := readFile(t, ws.Path); strings.Contains(got, "inherits") {
 		t.Fatalf("the project file holds inherits:\n%s", got)
 	}
-	if !strings.Contains(out+errs, "user-scope only") {
+	if !strings.Contains(out+errs, "only your own config can set this key") {
 		t.Fatalf("the refusal does not say why: stdout=%q stderr=%q", out, errs)
 	}
 }

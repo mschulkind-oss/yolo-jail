@@ -293,7 +293,7 @@ func TestRunConfigEditDoesNotOfferHostRunForProjectOnlyUserFlag(t *testing.T) {
 	t.Setenv("YOLO_VERSION", "test-jail")
 	rc, out, errw := runConfigEditCapture(t, project.Root,
 		[]string{"set", "requests.github.repos", "[]", "--user"})
-	if rc == 0 || out != "" || strings.Contains(errw, "host-run") || !strings.Contains(errw, "workspace-only") {
+	if rc == 0 || out != "" || strings.Contains(errw, "host-run") || !strings.Contains(errw, "only a workspace config holds it") {
 		t.Fatalf("Project-only --user rc=%d stdout=%q stderr=%q; want scope-specific refusal without host advice", rc, out, errw)
 	}
 }

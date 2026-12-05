@@ -86,7 +86,7 @@ func TestHostLaunchRefusesTheRetiredUseProfilesKey(t *testing.T) {
 	if rc == 0 || env != nil {
 		t.Fatalf("use_profiles must refuse `yolo host -- claude`: rc = %d, reached exec = %v\n%s", rc, env != nil, errs)
 	}
-	for _, want := range []string{"config.use_profiles: RENAMED", `"profile": {"claude": "zai"}`} {
+	for _, want := range []string{"config.use_profiles: yolo now calls this key `profile`", `"profile": {"claude": "zai"}`} {
 		if !strings.Contains(errs, want) {
 			t.Errorf("the refusal must say %q:\n%s", want, errs)
 		}
@@ -164,7 +164,7 @@ func TestEveryHostRenderRefusesTheRetiredUseProfilesKey(t *testing.T) {
 			if rc == 0 {
 				t.Errorf("%s accepted the retired key (rc=0):\n%s", name, report)
 			}
-			if !strings.Contains(report, "config.use_profiles: RENAMED") {
+			if !strings.Contains(report, "config.use_profiles: yolo now calls this key `profile`") {
 				t.Errorf("%s must refuse the retired key by name:\n%s", name, report)
 			}
 			if strings.Contains(report, "synchronized") {

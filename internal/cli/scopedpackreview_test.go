@@ -184,7 +184,7 @@ func TestConfigProjectEditWholeSubdirDistinguishesSourceAndDeliveredRoots(t *tes
 			t.Chdir(project.Root)
 			before := scopedCLISnapshot(t, filepath.Dir(user.Path), paths.PacksDir(), tree)
 			rc, out, errw := dispatchConfigCapture(t, []string{"set", "machine.resources.cpus", "2", "--project"})
-			if rc != 0 || strings.Contains(out+errw, "was not checked") {
+			if rc != 0 || strings.Contains(out+errw, "did not check") {
 				t.Fatalf("source/delivered whole root: %d %s %s", rc, out, errw)
 			}
 			if after := scopedCLISnapshot(t, filepath.Dir(user.Path), paths.PacksDir(), tree); !reflect.DeepEqual(before, after) {
@@ -196,7 +196,7 @@ func TestConfigProjectEditWholeSubdirDistinguishesSourceAndDeliveredRoots(t *tes
 				}
 				accepted, _ := os.ReadFile(project.Path)
 				rc, out, errw = dispatchConfigCapture(t, []string{"set", "machine.resources.cpus", "3", "--project"})
-				if rc == 0 || strings.Contains(out+errw, "was not checked") {
+				if rc == 0 || strings.Contains(out+errw, "did not check") {
 					t.Fatalf("invalid readable whole root was skipped: %d %s %s", rc, out, errw)
 				}
 				if data, _ := os.ReadFile(project.Path); string(data) != string(accepted) {
@@ -328,7 +328,7 @@ func TestConfigProjectEditSkipsUnavailableScopedLocalSourceWithoutRevalidatingDe
 	t.Chdir(project.Root)
 	before := scopedCLISnapshot(t, filepath.Dir(user.Path), paths.PacksDir(), tree)
 	rc, out, errw := dispatchConfigCapture(t, []string{"set", "machine.resources.cpus", "2", "--project"})
-	if rc != 0 || !strings.Contains(out+errw, "was not checked") || !strings.Contains(out+errw, "host") {
+	if rc != 0 || !strings.Contains(out+errw, "did not check") || !strings.Contains(out+errw, "host") {
 		t.Fatalf("jailed actual project edit: %d %s %s", rc, out, errw)
 	}
 	if data, _ := os.ReadFile(project.Path); !strings.Contains(string(data), "2") {

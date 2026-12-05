@@ -92,7 +92,7 @@ func TestYoloHostApplyAssertWritesTheComputedLayer(t *testing.T) {
 		}
 	}
 	if countLines(report, "mcp_servers jailed is not written at the host") != 1 ||
-		!strings.Contains(report, "config.mcp_presets: REMOVED") {
+		!strings.Contains(report, "config.mcp_presets: yolo no longer reads this key") {
 		t.Errorf("the omitted inputs are not named in the report:\n%s", report)
 	}
 	settings := readJSONAt(t, home, ".pi/agent/settings.json")

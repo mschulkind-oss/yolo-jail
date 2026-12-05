@@ -281,7 +281,7 @@ func TestHostPiChildPolicyWaitsOnItsOptIn(t *testing.T) {
 		t.Errorf("the parent must still move onto codex: %q\n%s", run.argv, run.errs)
 	}
 	for _, want := range []string{"composes its own subagents for pi", piSubagentsOptIn + "=1",
-		"keeps the subagents its own config holds (~/.pi/agent/settings.json)", "pack-system.md#launch_computed"} {
+		"keeps the subagents its own config holds (~/.pi/agent/settings.json)"} {
 		if !strings.Contains(run.errs, want) {
 			t.Errorf("the launch must say %q:\n%s", want, run.errs)
 		}

@@ -179,6 +179,7 @@ var hostStateErrors = []string{
 	"does not exist",
 	"no selected pack declares",
 	"your user config does not let a project ask for one",
+	"your config does not let projects ask for one",
 }
 
 func isHostStateError(e string) bool {

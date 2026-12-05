@@ -283,8 +283,8 @@ func assertDoorwayServed(t *testing.T, l doorwayLaunch) {
 			t.Errorf("the caller token is on the doorway's argv: %q", l.started[0].Argv)
 		}
 	}
-	for _, want := range []string{`opened the "aws-auth" doorway (pack "aws-auth"`, u.Host,
-		"answers only this launch's caller token", "This launch runs pack code on your machine"} {
+	for _, want := range []string{`started a local connection to the host's "aws-auth" service (pack "aws-auth"`, u.Host,
+		"It accepts only this launch's token", "This launch runs pack code on your machine"} {
 		if !strings.Contains(l.errs, want) {
 			t.Errorf("the launch must disclose the doorway it opens (%q):\n%s", want, l.errs)
 		}
@@ -382,7 +382,7 @@ func TestHostDoorwayFrontsInASessionDirNotTheWorkspacesJailDir(t *testing.T) {
 		t.Errorf("the host launch touched the workspace jail's aws-auth endpoint in %s: %q, %v",
 			jailDir, got, err)
 	}
-	const using = `started the "aws-auth" service for this launch, behind a front of its own; both end when pi exits: `
+	const using = `started the "aws-auth" service for this launch, with its own listener. Both end when pi exits: `
 	i := strings.Index(l.errs, using)
 	if i < 0 {
 		t.Fatalf("the launch must name the front it published:\n%s", l.errs)
@@ -521,7 +521,7 @@ func TestHostOpensNoDoorwayForAnAgentWithNoClientOfThePlatform(t *testing.T) {
 		t.Fatalf("rc = %d, exec'd %v, started %d; want a plain exec with no doorway for an agent "+
 			"with no Bedrock client\n%s", l.rc, l.execed, len(l.started), l.errs)
 	}
-	for _, not := range []string{`opened the "aws-auth" doorway`, "This launch runs pack code on your machine",
+	for _, not := range []string{`started a local connection to the host's "aws-auth" service`, "This launch runs pack code on your machine",
 		"starts as if no profile were selected"} {
 		if strings.Contains(l.errs, not) {
 			t.Errorf("the launch must not say %q for agy:\n%s", not, l.errs)

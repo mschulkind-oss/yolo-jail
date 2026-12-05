@@ -65,7 +65,7 @@ func TestHostLaunchNamesTheMalformedPackDeclaringTheSelectedProfile(t *testing.T
 				t.Fatalf("%s: the launch composed a profile only a refused pack declares; rc=%d\n%s",
 					via, rc, errw)
 			}
-			for _, want := range []string{"bad:", malformedProblem, "yolo pack lint", "a jail launch refuses"} {
+			for _, want := range []string{"bad:", malformedProblem, "yolo pack lint", "A jail launch refuses the same config"} {
 				if !strings.Contains(errw, want) {
 					t.Errorf("%s: the refusal must contain %q:\n%s", via, want, errw)
 				}

@@ -145,7 +145,7 @@ func TestPublicConfigUnsetOnANamedRepositoryRefusesWithoutWriting(t *testing.T) 
 		{[]string{"yolo", "config", "unset", "repos.infra.requests.github.runs[7]"}, []string{"holds 2 items"}},
 		{[]string{"yolo", "config", "unset", "repos.infra.requests.github.create_pr[0]"}, []string{"is not a list"}},
 		{[]string{"yolo", "config", "unset", "repos.infra.requests.github"}, nil},
-		{[]string{"yolo", "config", "unset", "repos.infra.requests.github.create_pr", "--user"}, []string{"workspace-only"}},
+		{[]string{"yolo", "config", "unset", "repos.infra.requests.github.create_pr", "--user"}, []string{"only a workspace config holds it"}},
 		{[]string{"yolo", "config", "set", "repos.infra.requests.github.create_pr", "false"}, nil},
 		{[]string{"yolo", "config", "add", "repos.infra.requests.github.runs", "nightly.yml"}, nil},
 	} {

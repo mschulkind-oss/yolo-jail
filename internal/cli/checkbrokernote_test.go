@@ -28,7 +28,7 @@ func TestCheckNamesYoloAllowInTheGrantsNothingNoteForATOMLUser(t *testing.T) {
 	newNamedVerbFixture(t, "", "")
 	_, out, errs := captureStd(t, func() int { return registry["check"]([]string{"check", "--no-build"}) })
 	all := out + errs
-	for _, want := range []string{"git-broker is selected and grants nothing", "`yolo allow git fetch`"} {
+	for _, want := range []string{"git-broker is selected, but your user config gives the \"git\" source no read access", "`yolo allow git fetch`"} {
 		if !strings.Contains(all, want) {
 			t.Fatalf("yolo check lacks %q:\n%s", want, all)
 		}

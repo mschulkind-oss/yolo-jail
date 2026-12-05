@@ -37,7 +37,7 @@ func TestConfigSetRefusesTheSetupKeyInAProject(t *testing.T) {
 	if got := readFile(t, ws.Path); strings.Contains(got, "setup") {
 		t.Fatalf("the project file holds setup:\n%s", got)
 	}
-	if !strings.Contains(out+errs, "config.setup is user-scope only") {
+	if !strings.Contains(out+errs, "config.setup: only your own config can set this key") {
 		t.Fatalf("the refusal does not say why: stdout=%q stderr=%q", out, errs)
 	}
 }

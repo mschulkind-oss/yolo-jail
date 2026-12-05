@@ -179,6 +179,13 @@ func hostGateHomeRaw(t *testing.T, cfg string, shell map[string]string) string {
 	if err := os.Unsetenv(piPolicy); err != nil {
 		t.Fatal(err)
 	}
+	// The same holds for the launch-flags opt-out: a worker or jail that exports
+	// YOLO_NO_LAUNCH_FLAGS=1 would skip every launch flag a pack adds, which no cell here asks for.
+	const noLaunchFlags = "YOLO_NO_LAUNCH_FLAGS"
+	t.Setenv(noLaunchFlags, "")
+	if err := os.Unsetenv(noLaunchFlags); err != nil {
+		t.Fatal(err)
+	}
 	// A REGION IN THE INVOKING SHELL, by default, and never the one this test process happens
 	// to run under (a jail's own AWS_REGION would otherwise decide the region pre-flight here
 	// and not in CI). Every cell selecting `bedrock` is about something else, and without a

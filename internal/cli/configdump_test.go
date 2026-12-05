@@ -120,7 +120,7 @@ func TestConfigDumpErrorsNameWhereTheKeyWasWritten(t *testing.T) {
 	if rc == 0 {
 		t.Errorf("config-dump accepted use_profiles:\n%s", out)
 	}
-	if want := "~/.config/yolo-jail/old.jsonc:2:19: config.use_profiles: RENAMED"; !strings.Contains(out, want) {
+	if want := "~/.config/yolo-jail/old.jsonc:2:19: config.use_profiles: yolo now calls this key `profile`"; !strings.Contains(out, want) {
 		t.Errorf("config-dump's error does not say where use_profiles was written (want %q):\n%s", want, out)
 	}
 }

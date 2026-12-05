@@ -238,7 +238,7 @@ func TestConfigMigrateShowsTheLibrarysRefusal(t *testing.T) {
 	if rc != 1 {
 		t.Fatalf("rc=%d, want 1\nstdout:\n%s\nstderr:\n%s", rc, out, errw)
 	}
-	if !strings.Contains(out, "brokered") || !strings.Contains(out, "nothing was written") {
+	if !strings.Contains(out, "brokered") || !strings.Contains(out, "wrote nothing") {
 		t.Errorf("the refusal does not show the difference:\n%s", out)
 	}
 	if present(filepath.Join(e.userDir, "config.toml")) {
@@ -381,7 +381,7 @@ func TestConfigMigrateDropsWrittenDefaultsAndKeepsTheProof(t *testing.T) {
 		t.Fatalf("--dry-run: rc=%d\n%s\n%s", rc, dry, errs)
 	}
 	for _, want := range []string{`"network.mode": "bridge" dropped: it is the default`,
-		`"perf_logging": false dropped: it is the default`, "identical"} {
+		`"perf_logging": false dropped: it is the default`, "means exactly what the old one does"} {
 		if !strings.Contains(dry, want) {
 			t.Errorf("--dry-run lacks %q:\n%s", want, dry)
 		}

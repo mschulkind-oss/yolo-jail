@@ -43,7 +43,7 @@ func TestConfigSetGroupsPreexistingProblemsByKind(t *testing.T) {
 			t.Fatalf("%q appears %d times, want once: %q", once, n, errs)
 		}
 	}
-	if n := strings.Count(errs, "a launch runs without it"); n != 2 {
+	if n := strings.Count(errs, "A launch still works without it"); n != 2 {
 		t.Fatalf("each kind's fix text should print once (2 kinds), got %d: %q", n, errs)
 	}
 	for _, id := range []string{"global.anthropic.claude-haiku-5-5", "global.anthropic.claude-sonnet-5-5",

@@ -24,8 +24,8 @@ func brokenLocalClones(t *testing.T) (cfg, missing string) {
 
 func wantLocalClonesRefusal(t *testing.T, verb, got, missing string) {
 	t.Helper()
-	for _, want := range []string{"config.local_clones: the entry '" + missing + "' does not exist",
-		"fix the path, clone the repository there, or remove the entry from"} {
+	for _, want := range []string{"config.local_clones: the entry \"" + missing + "\" does not exist",
+		"Fix the path, clone the repository there, or remove the entry from"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%s's refusal must say %q:\n%s", verb, want, got)
 		}

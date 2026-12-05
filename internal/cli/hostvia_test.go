@@ -315,7 +315,7 @@ func hostOpensTheAWSDoorwayForTheBridgeCarryingCopilot(t *testing.T, profile str
 			t.Errorf("copilot was handed %s=%q, a credential it has no client to use", name, v)
 		}
 	}
-	for _, want := range []string{`opened the "aws-auth" doorway`,
+	for _, want := range []string{`started a local connection to the host's "aws-auth" service`,
 		`AWS_CONTAINER_AUTHORIZATION_TOKEN, AWS_CONTAINER_CREDENTIALS_FULL_URI go to the "wire-bridge" service alone`} {
 		if !strings.Contains(l.errs, want) {
 			t.Errorf("the launch must say %q:\n%s", want, l.errs)

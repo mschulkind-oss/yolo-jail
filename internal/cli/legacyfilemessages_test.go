@@ -70,17 +70,14 @@ var legacyMessageAllowances = map[string]string{
 	"internal/configmigrate/":                       "the migration's reports quote the legacy keys (`\"enabled\"`, `brokered`) it converts",
 
 	// PERMANENT: messages about a legacy-only input, quoting the shape that input has.
-	"internal/config/brokered.go":                                  "`brokered` is a legacy-only key (RC-D37): its messages quote its legacy shape and the legacy files that hold it",
-	"internal/config/workspacefile.go:readWorkspaceFile":           "the per-workspace switch file is JSON yolo writes; its parse errors quote that file",
-	"internal/config/validate.go:validateConvertLater":             "`convert_later` is a key only a legacy user file holds",
-	"internal/config/validate.go:validateJournalRetired":           "the retirement of a legacy-only `journal` key quotes the value it read",
-	"internal/config/validate.go:validateMacosLogRetired":          "the retirement of a legacy-only `macos_log` key quotes the value it read",
-	"internal/config/validate.go:validateEnvSources":               "the legacy `env` list's retirement names its legacy successor's shape",
-	"internal/config/envsourcescope.go:envSourceScopeRefusal":      "format-aware: the JSON spelling is the legacy-file branch, a TOML file gets the verb",
-	"internal/config/mountsrequest.go:writableMountRequestRefusal": "format-aware: the JSON spelling is the legacy-file branch, a TOML file gets the TOML lines",
-	"internal/packload/profiles.go:UndeclaredProfileHelp":          "format-aware: the JSON spelling is the legacy-file branch, whose `profiles` key no verb writes",
-	"internal/cli/host.go:hostComposition.credentialRemedy":        "format-aware: the JSON spelling is the legacy-file branch, whose `profiles` key no verb writes",
-	"internal/cli/pack.go:<package-level>":                         "the pack help shows the legacy spelling of the packs list beside the verb",
+	"internal/config/brokered.go":                             "`brokered` is a legacy-only key (RC-D37): its messages quote its legacy shape and the legacy files that hold it",
+	"internal/config/workspacefile.go:readWorkspaceFile":      "the per-workspace switch file is JSON yolo writes; its parse errors quote that file",
+	"internal/config/validate.go:validateConvertLater":        "`convert_later` is a key only a legacy user file holds",
+	"internal/config/validate.go:validateEnvSources":          "the legacy `env` list's retirement names its legacy successor's shape",
+	"internal/config/envsourcescope.go:envSourceScopeRefusal": "format-aware: the JSON spelling is the legacy-file branch, a TOML file gets the verb",
+	"internal/packload/profiles.go:UndeclaredProfileHelp":     "format-aware: the JSON spelling is the legacy-file branch, whose `profiles` key no verb writes",
+	"internal/cli/host.go:hostComposition.credentialRemedy":   "format-aware: the JSON spelling is the legacy-file branch, whose `profiles` key no verb writes",
+	"internal/cli/pack.go:<package-level>":                    "the pack help shows the legacy spelling of the packs list beside the verb",
 
 	// PERMANENT: wire JSON and documentation of JSON output, not a config value to paste.
 	"internal/cli/approve.go:<package-level>":                 "documents `yolo approve --json` output",

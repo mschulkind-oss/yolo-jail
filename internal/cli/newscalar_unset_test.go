@@ -448,7 +448,7 @@ func TestConfigRegistryUnsetScalarDoesNotAcceptLegacyPathAsPublicAlias(t *testin
 	withConfigEditCWD(t, workspace.Root)
 	before := mustReadScalarUnset(t, workspace.Path)
 	rc, out, errw := dispatchConfigCapture(t, []string{"unset", "resources.cpus", "--project"})
-	if rc == 0 || out != "" || !strings.Contains(errw, "has no readable schema target") {
+	if rc == 0 || out != "" || !strings.Contains(errw, "has no config key resources.cpus") {
 		t.Fatalf("legacy path alias rc=%d stdout=%q stderr=%q", rc, out, errw)
 	}
 	if after := mustReadScalarUnset(t, workspace.Path); !bytes.Equal(after, before) {

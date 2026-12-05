@@ -24,7 +24,7 @@ func TestHostLaunchRefusalNamesTheIncludedFileAndLine(t *testing.T) {
 	if rc == 0 || env != nil {
 		t.Fatalf("use_profiles in an include must refuse `yolo host -- claude`: rc = %d\n%s", rc, errs)
 	}
-	want := "~/.config/yolo-jail/old.jsonc:2:19: config.use_profiles: RENAMED"
+	want := "~/.config/yolo-jail/old.jsonc:2:19: config.use_profiles: yolo now calls this key `profile`"
 	if !strings.Contains(errs, want) {
 		t.Errorf("the host refusal does not say where use_profiles was written (want %q):\n%s", want, errs)
 	}
@@ -43,7 +43,7 @@ func TestHostUnknownProfileRefusalNamesTheIncludedFileAndLine(t *testing.T) {
 	if rc == 0 || env != nil {
 		t.Fatalf("a profile entry for bash must refuse `yolo host -- bash`: rc = %d\n%s", rc, errs)
 	}
-	want := "~/.config/yolo-jail/p.jsonc:2:23: config.profile.bash: no pack installs a CLI named"
+	want := "~/.config/yolo-jail/p.jsonc:2:23: config.profile.bash: no pack installs a program named"
 	if !strings.Contains(errs, want) {
 		t.Errorf("the host refusal does not say where the profile entry was written (want %q):\n%s", want, errs)
 	}

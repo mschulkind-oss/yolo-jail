@@ -221,7 +221,7 @@ func TestHostApplyRejectsActiveHostImportExclusionsBeforeWriting(t *testing.T) {
 			home := hostComputedHome(t, `{"packs": ["pi"], "host_management": "own", `+
 				`"host_import_exclusions": {"pi/settings": ["/hooks"]}}`)
 			rc, report := tc.apply()
-			if rc == 0 || !strings.Contains(report, "cannot be used with host_management: own") {
+			if rc == 0 || !strings.Contains(report, "cannot be used while host_management is \"own\"") {
 				t.Fatalf("host apply did not refuse an active jail-only exclusion before writing: rc=%d\n%s", rc, report)
 			}
 			for _, path := range []string{

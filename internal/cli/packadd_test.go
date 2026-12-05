@@ -116,12 +116,12 @@ func TestPackRemoveOfTheDefaultPackSaysItStaysSelected(t *testing.T) {
 	t.Setenv("YOLO_VERSION", "")
 	rc, out, errw := runPackCapture(t, project.Root, []string{"remove", "cgroup-delegate"})
 	if rc != 0 || errw != "" || !strings.Contains(out, `Removed "cgroup-delegate" from packs`) ||
-		!strings.Contains(out, "is selected by default") || strings.Contains(out, "no longer reads it") {
+		!strings.Contains(out, "is always on") || strings.Contains(out, "no longer reads it") {
 		t.Fatalf("pack remove rc=%d stdout=%q stderr=%q", rc, out, errw)
 	}
 	rc, out, errw = runPackCapture(t, project.Root, []string{"remove", "cgroup-delegate"})
-	if rc == 0 || out != "" || !strings.Contains(errw, "is not in") || !strings.Contains(errw, "is selected by default") ||
-		!strings.Contains(errw, "no switch to turn it off") {
+	if rc == 0 || out != "" || !strings.Contains(errw, "is not in") || !strings.Contains(errw, "is always on") ||
+		!strings.Contains(errw, "no way to turn it off") {
 		t.Fatalf("absent remove rc=%d stdout=%q stderr=%q", rc, out, errw)
 	}
 }
