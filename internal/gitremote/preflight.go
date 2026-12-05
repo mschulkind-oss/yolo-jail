@@ -49,7 +49,7 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 	if !matches {
 		return refuse("a git URL rewrite (insteadOf or pushInsteadOf) changes where the helper sends this push, so remove that rewrite and try again")
 	}
-	var specs, cliOptions []string
+	var specs, cliOptions, forceFlags []string
 	for i := 0; i < len(arguments); i++ {
 		arg := arguments[i]
 		switch {
@@ -63,6 +63,8 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 			cliOptions = append(cliOptions, strings.TrimPrefix(arg, "--push-option="))
 		case strings.HasPrefix(arg, "-o") && len(arg) > 2:
 			cliOptions = append(cliOptions, arg[2:])
+		case isForcePushFlag(arg):
+			forceFlags = append(forceFlags, arg)
 		case strings.HasPrefix(arg, "-"):
 			return refuse("yolo does not support the push flag " + arg)
 		default:
@@ -72,7 +74,18 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 	if len(specs) == 0 {
 		return refuse("the push names no explicit refspec")
 	}
-	for _, s := range specs {
+	for n, s := range specs {
+		if !strings.Contains(s, ":") {
+			full, err := resolveBareBranch(ctx, dir, s)
+			if err != nil {
+				return PushPreflight{}, preflightGitFailure(err, "ambiguous or unsupported refspec "+s, refuse)
+			}
+			if full == "" {
+				return refuse("the refspec " + s + " is ambiguous or not supported")
+			}
+			s = full
+			specs[n] = s
+		}
 		plain := strings.TrimPrefix(s, "+")
 		source, dest, ok := strings.Cut(plain, ":")
 		if !ok || dest == "" || strings.ContainsAny(plain, "*^~?[") || (source != "" && strings.HasPrefix(source, "-")) {
@@ -131,6 +144,7 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 	for _, o := range cliOptions {
 		dryArgs = append(dryArgs, "--push-option="+o)
 	}
+	dryArgs = append(dryArgs, forceFlags...)
 	dryArgs = append(dryArgs, remote)
 	dryArgs = append(dryArgs, specs...)
 	dry, err := gitOutput(ctx, dir, dryArgs...)
@@ -218,6 +232,47 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 		return refuse("git's trial push did not select every ref you named")
 	}
 	return result, nil
+}
+
+// isForcePushFlag reports the standard force flags yolo passes through to git's
+// trial push: -f, --force, and --force-with-lease with or without a value.
+func isForcePushFlag(arg string) bool {
+	return arg == "-f" || arg == "--force" || arg == "--force-with-lease" || strings.HasPrefix(arg, "--force-with-lease=")
+}
+
+// resolveBareBranch turns a bare local branch name (optionally prefixed with +)
+// into name-to-name refs/heads form. It returns "" when the name is not exactly
+// one local branch: a full ref, a pattern, a missing branch, or a name that a tag
+// also uses (git itself calls that ambiguous).
+func resolveBareBranch(ctx context.Context, dir, spec string) (string, error) {
+	force := strings.HasPrefix(spec, "+")
+	name := strings.TrimPrefix(spec, "+")
+	if name == "" || strings.HasPrefix(name, "-") || strings.HasPrefix(name, "refs/") || strings.ContainsAny(name, "*^~?[\\ ") {
+		return "", nil
+	}
+	exists := func(ref string) (bool, error) {
+		_, err := gitOutput(ctx, dir, "show-ref", "--verify", "--quiet", ref)
+		if err == nil {
+			return true, nil
+		}
+		if e, ok := err.(*exec.ExitError); ok && e.ExitCode() == 1 {
+			return false, nil
+		}
+		return false, err
+	}
+	branch, err := exists("refs/heads/" + name)
+	if err != nil || !branch {
+		return "", err
+	}
+	tag, err := exists("refs/tags/" + name)
+	if err != nil || tag {
+		return "", err
+	}
+	full := "refs/heads/" + name + ":refs/heads/" + name
+	if force {
+		full = "+" + full
+	}
+	return full, nil
 }
 
 // urlRewrite is one effective url.<base>.insteadOf or pushInsteadOf entry.

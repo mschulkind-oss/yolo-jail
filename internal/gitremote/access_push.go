@@ -35,6 +35,9 @@ func prepareAccessProposal(ctx context.Context, args []string) (gitproto.PushPro
 		} else if strings.HasPrefix(a, "--push-option=") || (strings.HasPrefix(a, "-o") && len(a) > 2) {
 			options = append(options, a)
 			i++
+		} else if isForcePushFlag(a) {
+			options = append(options, a)
+			i++
 		} else {
 			break
 		}
@@ -45,7 +48,7 @@ func prepareAccessProposal(ctx context.Context, args []string) (gitproto.PushPro
 	remote := args[i]
 	pushArgs := append(append([]string{}, options...), args[i+1:]...)
 	for _, spec := range args[i+1:] {
-		if strings.HasPrefix(spec, "-") {
+		if strings.HasPrefix(spec, "-") && !isForcePushFlag(spec) {
 			return refuse()
 		}
 	}
