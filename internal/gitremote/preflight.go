@@ -140,7 +140,8 @@ func preparePushContext(ctx context.Context, remote string, arguments []string, 
 			return refuse("the source " + source + " does not name exactly one commit in this repository")
 		}
 		resolved[s] = strings.TrimSpace(string(id))
-		if full, err := gitOutput(ctx, dir, "rev-parse", "--symbolic-full-name", "--end-of-options", source); err == nil {
+		// A leading "-" was refused above; rev-parse echoes --end-of-options as output.
+		if full, err := gitOutput(ctx, dir, "rev-parse", "--symbolic-full-name", source); err == nil {
 			if names := strings.Fields(string(full)); len(names) == 1 {
 				fullSource[s] = names[0]
 			}
