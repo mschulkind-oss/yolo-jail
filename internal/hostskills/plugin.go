@@ -59,6 +59,10 @@ type PluginRequest struct {
 	SkillsDir string
 	// Tier is the DECLARED tier of that destination; ProbeTier decides what is used.
 	Tier Tier
+	// Agent is the destination's agent name when known (e.g. claude, agy, pi, codex).
+	Agent string
+	// TierInferred is true when Tier was inferred from a manifest-less root plugin (MOD-D1).
+	TierInferred bool
 	// Composed, Legacy, PreOwned and Claimed are the composition's ownership plumbing — see
 	// Request, whose fields these are passed straight through to. Claimed matters at BOTH tiers
 	// here, unlike plain skill delivery: it is what catches a second pack claiming one plugin
@@ -273,6 +277,9 @@ func deliverPluginFlat(req PluginRequest, name string) ([]Result, error) {
 		why = "its namespaced delivery here was downgraded to flat"
 		fix = "move what is at " + filepath.Join(req.SkillsDir, name) + " elsewhere to deliver " +
 			"the plugin whole"
+	} else if req.TierInferred && req.Agent != "" && !agentSupportsPluginTree(req.Agent) {
+		why = "agent " + req.Agent + " does not load plugin manifests in its skills directory"
+		fix = "use claude or copilot for plugin components"
 	}
 	// The refusals come FIRST, before the successes, because they are the part a user needs
 	// to read: a plugin whose hooks did not arrive is not the plugin they installed.

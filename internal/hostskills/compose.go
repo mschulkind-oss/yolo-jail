@@ -112,6 +112,9 @@ type Layer struct {
 	// (docs/reference/pack-system.md PN-D9), so a pack's own skills are delivered one by one at
 	// either tier.
 	Tier Tier
+	// InferredTier is true when Tier was promoted to TierNamespaced by Pack.InferredRootPluginTier
+	// (MOD-D1) rather than explicitly set by a pack manifest.
+	InferredTier bool
 	// Aliases is {other name → the name this layer delivers}: a name the layer does not write but
 	// stands for, so another layer's entry under it is a clash as one under the delivered name is.
 	// yolo's built-in suite under a shipped_skill_prefix claims each skill's bare name this way
@@ -433,8 +436,27 @@ func PackLayer(p *packload.Pack) Layer {
 	}
 	if l.Tier == TierFlat && p.InferredRootPluginTier() {
 		l.Tier = TierNamespaced
+		l.InferredTier = true
 	}
 	return l
+}
+
+// agentSupportsPluginTree reports whether agent loads a .claude-plugin/plugin.json tree directly
+// from its skills directory. An empty agent (hand-built destinations without an agent tag) keeps
+// the layer's tier unchanged.
+func agentSupportsPluginTree(agent string) bool {
+	return agent == "" || agent == "claude" || agent == "copilot"
+}
+
+// EffectiveTier returns the plugin delivery tier for a destination owned by agent. An inferred
+// root-plugin tier (MOD-D1, manifest-less .claude-plugin/plugin.json) applies only to agents that
+// load plugin manifests from their skills directory; other agents discover flat <skill>/SKILL.md
+// entries and receive the plugin's skills flat.
+func (l Layer) EffectiveTier(agent string) Tier {
+	if l.InferredTier && !agentSupportsPluginTree(agent) {
+		return TierFlat
+	}
+	return l.Tier
 }
 
 // Collision is one NAME two packs both want at one destination — the S1 refusal.
@@ -667,7 +689,7 @@ func NamesInNamespace(dests []Destination, namespace string) []string {
 func destinationClaims(d Destination) map[string][]Claim {
 	byName := map[string][]Claim{}
 	for _, l := range d.Layers {
-		claimed := layerClaims(l)
+		claimed := layerClaims(l, d.Agent)
 		names := make([]string, 0, len(claimed))
 		for name := range claimed {
 			names = append(names, name)
@@ -750,7 +772,7 @@ type layerClaim struct {
 // optimization: the shipped agent packs declare a `skills` contribution purely to NAME the
 // destination other packs merge into, so counting a directory Deliver never writes (its
 // `len(skills) == 0` early return) would have `claude` collide with a pack called `claude`.
-func layerClaims(l Layer) map[string][]layerClaim {
+func layerClaims(l Layer, agent string) map[string][]layerClaim {
 	pluginDirs := make([]string, 0, len(l.Plugins))
 	for _, pl := range l.Plugins {
 		pluginDirs = append(pluginDirs, pl.Dir)
@@ -780,7 +802,7 @@ func layerClaims(l Layer) map[string][]layerClaim {
 		out[delivered] = append(out[delivered], layerClaim{source: fmt.Sprintf("%s (skills[%d])", row.By.Source, row.Row), author: name, sourced: true})
 	}
 	for _, pl := range l.Plugins {
-		if l.Tier == TierNamespaced {
+		if l.EffectiveTier(agent) == TierNamespaced {
 			// The wrapper opted in: the plugin's whole tree lands at its own delivered name.
 			add(packname.Delivered(l.Namespace, pl.Name()),
 				layerClaim{source: pl.Dir, author: pl.Name(), plugin: pl})
@@ -1232,7 +1254,7 @@ func renderDestination(d Destination, req ComposeRequest, observe bool) ([]Resul
 	want := map[string]string{}
 	for _, l := range d.Layers {
 		l.RegistrationReserved = d.Reserved
-		res, err := writeLayer(d.Dir, l, req, preOwned, want, observe)
+		res, err := writeLayer(d.Dir, d.Agent, l, req, preOwned, want, observe)
 		out = append(out, res...)
 		if err != nil {
 			return out, err
@@ -1251,7 +1273,7 @@ func renderDestination(d Destination, req ComposeRequest, observe bool) ([]Resul
 // writeLayer writes one pack's contribution into the destination, at the tier it declared, and
 // records every path it claimed in `want` so the retire below can tell the composition from the
 // residue of an older one.
-func writeLayer(dir string, l Layer, req ComposeRequest, preOwned map[string]bool, want map[string]string,
+func writeLayer(dir, agent string, l Layer, req ComposeRequest, preOwned map[string]bool, want map[string]string,
 	observe bool) ([]Result, error) {
 	pluginDirs := make([]string, 0, len(l.Plugins))
 	for _, pl := range l.Plugins {
@@ -1263,7 +1285,8 @@ func writeLayer(dir string, l Layer, req ComposeRequest, preOwned map[string]boo
 	// the tier no longer names anything (docs/reference/pack-system.md PN-D9).
 	for _, pl := range l.Plugins {
 		res, err := DeliverPlugin(PluginRequest{
-			Pack: l.Pack, Namespace: l.Namespace, BareStep: l.BareStep, Plugin: pl, SkillsDir: dir, Tier: l.Tier,
+			Pack: l.Pack, Namespace: l.Namespace, BareStep: l.BareStep, Plugin: pl, SkillsDir: dir,
+			Tier: l.EffectiveTier(agent), Agent: agent, TierInferred: l.InferredTier,
 			SignInFormat: l.SignInFormats[pl.Dir],
 			Composed:     req.Composed, Legacy: req.Legacy, PreOwned: preOwned, Claimed: want,
 			ArchiveRoot: req.ArchiveRoot, Stamp: req.Stamp, Observe: observe,

@@ -72,7 +72,8 @@ func InspectImportedSkillShadows(workspace *WorkspaceSkills, sources []PackSkill
 			for _, plugin := range layer.Plugins {
 				pluginResults, err := hostskills.DeliverPlugin(hostskills.PluginRequest{
 					Pack: layer.Pack, Namespace: layer.Namespace, BareStep: layer.BareStep,
-					Plugin: plugin, SkillsDir: observeDir, Tier: layer.Tier, Observe: true,
+					Plugin: plugin, SkillsDir: observeDir, Tier: layer.EffectiveTier(target.Agent),
+					Agent: target.Agent, TierInferred: layer.InferredTier, Observe: true,
 				})
 				if err != nil {
 					return nil, fmt.Errorf("inspect pack %s plugin for %s: %w", layer.Pack, destination.Dir, err)

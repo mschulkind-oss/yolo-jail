@@ -80,7 +80,8 @@ type PackSkillSource struct {
 	Pack string
 	// Tier is the PACK's skills_tier (hostskills.PackTier) — the same for every source of one
 	// pack, because a tier decides what a skill is CALLED (S2). The zero value is flat.
-	Tier hostskills.Tier
+	Tier         hostskills.Tier
+	InferredTier bool
 	// Namespace and Shipped are the pack's naming (hostskills.Layer's fields of these names,
 	// docs/reference/pack-system.md#delivered-names): every skill and wrapped plugin is delivered as
 	// `<namespace>-<name>`, or bare when Namespace is "".
@@ -203,7 +204,7 @@ func SkillPlan(sources []PackSkillSource, targets []SkillTarget) []hostskills.De
 				i = len(d.Layers)
 				index[src.Pack] = i
 				d.Layers = append(d.Layers, hostskills.Layer{Pack: src.Pack, Description: src.Description,
-					Tier: src.Tier, Namespace: src.Namespace, BareStep: src.BareStep, Shipped: src.Shipped,
+					Tier: src.Tier, InferredTier: src.InferredTier, Namespace: src.Namespace, BareStep: src.BareStep, Shipped: src.Shipped,
 					SourceOf: src.SourceOf, SignInFormats: src.SignInFormats})
 			}
 			// A record with no Dir carries plugins and nothing to copy: the host's writer delivers

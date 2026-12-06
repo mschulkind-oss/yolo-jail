@@ -65,7 +65,7 @@ func ComposeInto(d Destination, dir string) (ComposeResult, error) {
 		// claim set is the one ownership input left, shared across the layers as the host render
 		// shares it.
 		l.RegistrationReserved = d.Reserved
-		res, err := writeLayer(dir, l, ComposeRequest{}, map[string]bool{}, claimed, false)
+		res, err := writeLayer(dir, d.Agent, l, ComposeRequest{}, map[string]bool{}, claimed, false)
 		out = append(out, res...)
 		if err != nil {
 			return ComposeResult{Results: out}, err

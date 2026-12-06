@@ -530,7 +530,7 @@ func TestRootPluginDoesNotDeliverSkillsTwice(t *testing.T) {
 
 			// layerClaims must only claim the plugin's name (and its skills at flat tier),
 			// not the wrapping pack's name.
-			claims := layerClaims(l)
+			claims := layerClaims(l, "")
 			if tier == TierNamespaced {
 				if _, hasPack := claims[l.Pack]; hasPack {
 					t.Errorf("layerClaims claimed pack name %q when pack has no loose skills: %+v", l.Pack, claims)
@@ -541,7 +541,7 @@ func TestRootPluginDoesNotDeliverSkillsTwice(t *testing.T) {
 			}
 
 			// writeLayer must deliver the plugin and NOT run a second pass over my-skill.
-			results, err := writeLayer(skillsDir, l, ComposeRequest{
+			results, err := writeLayer(skillsDir, "", l, ComposeRequest{
 				Composed: man, ArchiveRoot: archiveRoot, Stamp: stamp,
 			}, preOwned, claimed, false)
 			if err != nil {
