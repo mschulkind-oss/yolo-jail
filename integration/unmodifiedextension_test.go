@@ -100,7 +100,7 @@ echo "SETTINGS=$(tr -d ' \n' < "$HOME/.utreeagent/settings.json")"`
 		`PKG="version":"7.0.0"`,
 		"TREE_READONLY",
 		`"` + npmTreeEntry + `"`,
-		"Patched extensions this launch:",
+		"This launch uses these patched extensions:",
 		"extension " + owner + ": ~/" + npmTreeInto + ", an unmodified extension of " + npmTreeSource,
 		// The build's start line, with its disclosure: npm's own install of the version it builds.
 		"build extension " + owner + ": 7.0.0, the first build of it on this machine",

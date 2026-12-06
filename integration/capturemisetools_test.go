@@ -133,7 +133,7 @@ func TestAForkBuildIsHandedNoneOfTheUsersMiseTools(t *testing.T) {
 		`{"source": "file://`+fork+`", "name": "`+forkPack+`"}`)
 
 	out := miseFixtureCapture(t, bin, "the fork's build")
-	if !strings.Contains(out, "Sealed build: 1 of your mise_tools is withheld") {
+	if !strings.Contains(out, "This build runs sealed. 1 of your mise_tools is withheld") {
 		t.Errorf("the fork's build does not say it withheld the user's mise tool:\n%s", out)
 	}
 }

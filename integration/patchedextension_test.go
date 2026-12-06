@@ -138,7 +138,7 @@ echo "AUTOMODE=$(tr -d ' \n' < "$HOME/` + patchTreeAutomode + `")"`
 		"TREE_READONLY",
 		`"~/` + patchTreeInto + `"`,
 		`AUTOMODE={"autoMode":true}`,
-		"Patched extensions this launch:",
+		"This launch uses these patched extensions:",
 		"extension " + owner + ": ~/" + patchTreeInto + ", a patched extension of git+file://" + up.dir + "?ref=main + 1 patch",
 		"built extension " + owner + ": v1.1.0 (" + v11[:8] + ") + 1 patch; this jail runs it",
 	} {

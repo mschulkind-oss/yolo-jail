@@ -44,7 +44,7 @@ import (
 // materializeReport matches the line the in-jail materializer prints, whose fourth capture
 // group is the fallback arm that actually ran.
 var materializeReport = regexp.MustCompile(
-	`Materialized (\S+) from capture ([0-9a-f]{16}) by (reflink|hardlink|copy) \((\d+) files`)
+	`Unpacked (\S+) from saved copy ([0-9a-f]{16}) by (reflink|hardlink|copy) \((\d+) files`)
 
 // TestCaptureMaterializesIntoTwoWorkspacesWithOneDownload is slice 4's acceptance case.
 func TestCaptureMaterializesIntoTwoWorkspacesWithOneDownload(t *testing.T) {

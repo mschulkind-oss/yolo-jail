@@ -344,7 +344,7 @@ func TestHostFloorRunsARealCaptureOfAnInstallerFixture(t *testing.T) {
 		"no capture of " + captureFixtureBin + " on this machine yet; running `yolo capture " + captureFixtureBin + "`",
 		captureFixtureRan + "-INSTALL", // the pack's installer ran, in the capture jail
 		"captured " + captureFixtureBin,
-		"materialized " + captureFixtureBin + " from capture ",
+		"installed " + captureFixtureBin + " from yolo's saved copy ",
 		"starting " + captureFixtureBin + " (yolo's copy",
 	} {
 		if !strings.Contains(r.stderr, want) {

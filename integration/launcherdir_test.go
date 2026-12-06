@@ -218,7 +218,7 @@ func TestPackProgramDoesNotShadowABakedBinary(t *testing.T) {
 	}
 	// The declaration must not vanish in silence: a pack asked for a program and did not
 	// get a launcher, and "the image already provides it" is the answer the user needs.
-	if !strings.Contains(r.stderr, "no launcher for fzf") {
+	if !strings.Contains(r.stderr, "yolo did not set up fzf, because the image provides /bin/fzf") {
 		t.Errorf("the boot must say why fzf got no launcher:\nstderr: %s", r.stderr)
 	}
 
