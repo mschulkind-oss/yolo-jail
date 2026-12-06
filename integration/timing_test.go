@@ -235,7 +235,7 @@ func TestPerfLoggingIsRefusedInWorkspaceScope(t *testing.T) {
 
 	res := runYoloCLI(t, dir, "check", "--no-build")
 	if !strings.Contains(res.combined(), "perf_logging") ||
-		!strings.Contains(res.combined(), "user-scope only") {
+		!strings.Contains(res.combined(), "only your own config can set this") {
 		t.Errorf("a workspace perf_logging must be a check error naming the scope;\ngot:\n%s",
 			res.combined())
 	}

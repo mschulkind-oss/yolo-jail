@@ -35,8 +35,8 @@ func TestARequiredServiceThatDidNotStartRefusesAndTheHatchGetsAShell(t *testing.
 		t.Fatalf("a boot whose required wire bridge did not start must refuse: rc %d\n%s", refused.rc, got)
 	}
 	for _, want := range []string{
-		"required in-jail service 'wire-bridge'", // the service
-		`from pack "wire-bridge"`,                // the pack it came from
+		"service 'wire-bridge'",                  // the service
+		`which pack "claude" needs`,              // the pack that needs it
 		"CEREBRAS_API_KEY",                       // the cause: the key that never arrived
 		"env_sources",                            // its next step
 		paths.AllowUnreachableServicesEnv + "=1", // the way to a shell
@@ -55,7 +55,7 @@ func TestARequiredServiceThatDidNotStartRefusesAndTheHatchGetsAShell(t *testing.
 		t.Fatalf("%s=1 must get the launch past a required service that did not start: rc %d\n%s",
 			paths.AllowUnreachableServicesEnv, hatched.rc, hatched.combined())
 	}
-	if !strings.Contains(hatched.stderr, "CONTINUING although required in-jail service 'wire-bridge'") {
+	if !strings.Contains(hatched.stderr, paths.AllowUnreachableServicesEnv+" is set, so the jail starts although the service 'wire-bridge'") {
 		t.Errorf("the hatched boot does not say what it let through:\n%s", hatched.stderr)
 	}
 }

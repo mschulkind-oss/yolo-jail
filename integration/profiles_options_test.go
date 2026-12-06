@@ -91,7 +91,7 @@ func TestUndeclaredProfileNameRefusesTheLaunch(t *testing.T) {
 	}
 	// The declared list also names every provider a selected pack makes selectable by name
 	// (anthropic, from claude-auth), so the assertion is that bedrock is among them.
-	for _, want := range []string{`zai-fst`, `declared: `, `bedrock`} {
+	for _, want := range []string{`zai-fst`, `Profiles that exist: `, `bedrock`} {
 		if !strings.Contains(r.combined(), want) {
 			t.Errorf("the refusal should name %q:\n%s", want, r.combined())
 		}

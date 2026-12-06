@@ -144,8 +144,8 @@ func TestRetiredMcpPresetsKeyIsRefused(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Invalid jail config",
-		"config.mcp_presets: REMOVED",
-		"run `yolo pack add chrome-devtools` on the host",
+		"config.mcp_presets: yolo no longer reads this key",
+		"yolo pack add chrome-devtools",
 		"@modelcontextprotocol/server-sequential-thinking",
 	} {
 		if !strings.Contains(out, want) {

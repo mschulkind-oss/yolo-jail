@@ -119,7 +119,7 @@ func TestAWorkspaceReadWriteMountRefusesTheLaunch(t *testing.T) {
 		t.Fatalf("a workspace-scope read-write mount launched a jail (rc=%d):\n%s", r.rc, r.combined())
 	}
 	// RC-D24: a writable request is TOML-only, so a JSONC project's is refused convert-first.
-	for _, want := range []string{"deprecated JSONC format", "yolo config migrate"} {
+	for _, want := range []string{"is still JSONC", "yolo config migrate"} {
 		if !strings.Contains(r.combined(), want) {
 			t.Errorf("the refusal lacks %q:\n%s", want, r.combined())
 		}

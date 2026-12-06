@@ -134,7 +134,7 @@ func TestALaunchWhoseProgramCannotInstallIsRefused(t *testing.T) {
 		t.Errorf("the command ran after the refusal:\n%s", all)
 	}
 	for what, want := range map[string]string{
-		"the refusal": "REFUSING to start this jail",
+		"the refusal": "yolo did not start this jail, because it could not install a program",
 		"the program": "program " + readinessMissingBin + " (pack " + readinessPack + ")",
 		"the error":   "installer download failed: " + unreachableInstaller,
 		"the hatch":   paths.AllowMissingProgramsEnv + "=1 yolo <your command>",
@@ -157,14 +157,14 @@ func TestTheMissingProgramsHatchStartsTheJail(t *testing.T) {
 		t.Fatalf("rc = %d: %s must start the jail and run the command\n%s", r.rc, paths.AllowMissingProgramsEnv, all)
 	}
 	for _, want := range []string{
-		paths.AllowMissingProgramsEnv + " is set, so this jail starts WITHOUT",
+		paths.AllowMissingProgramsEnv + " is set, so this jail starts without these programs",
 		"program " + readinessMissingBin + " (pack " + readinessPack + ")",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the launch does not say %q:\n%s", want, all)
 		}
 	}
-	if strings.Contains(all, "REFUSING") {
+	if strings.Contains(all, "yolo did not start this jail") {
 		t.Errorf("the hatch still printed the refusal:\n%s", all)
 	}
 }

@@ -279,7 +279,7 @@ func TestHostFilesWorkspaceScopeSourceBearingRejected(t *testing.T) {
 	if check.rc == 0 {
 		t.Fatalf("workspace-scope source-bearing entry passed `yolo check`:\n%s", check.combined())
 	}
-	if !strings.Contains(check.combined(), "user-scope only") {
+	if !strings.Contains(check.combined(), "only your own config can set an entry that names a host source") {
 		t.Errorf("check rejected the entry but not with the scope explanation:\n%s", check.combined())
 	}
 }
@@ -331,7 +331,7 @@ func TestConfigTargetResolvesFromTheCwd(t *testing.T) {
 	if inside.rc != 0 {
 		t.Fatalf("surface ls in a workspace rc=%d\n%s\n%s", inside.rc, inside.stdout, inside.stderr)
 	}
-	if !strings.Contains(inside.combined(), "jail notch") || !strings.Contains(inside.combined(), dir) {
+	if !strings.Contains(inside.combined(), "in a jail") || !strings.Contains(inside.combined(), dir) {
 		t.Errorf("a workspace cwd must resolve THAT workspace at the jail notch, and the "+
 			"disclosure must name it:\n%s", inside.combined())
 	}
@@ -344,7 +344,7 @@ func TestConfigTargetResolvesFromTheCwd(t *testing.T) {
 		t.Fatalf("a non-workspace cwd must ANSWER about the host, not refuse: rc=%d\n%s\n%s",
 			out.rc, out.stdout, out.stderr)
 	}
-	if !strings.Contains(out.combined(), "host notch") {
+	if !strings.Contains(out.combined(), "on the host") {
 		t.Errorf("a non-workspace cwd must resolve the host target and say so:\n%s", out.combined())
 	}
 	if strings.Contains(out.combined(), outside) {
