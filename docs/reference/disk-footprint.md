@@ -715,6 +715,12 @@ show.
   could never take.
 - **On `macos-user`** it lists the backend's own storage, reading root-owned parts as unknown with
   the `sudo du` command to run, and it runs no `sudo` itself ([BF-D2](#BF-D2)).
+- **Capture store maintenance:** `yolo stores` (text and `--format json`) and `yolo check` also
+  read the persisted store-maintenance health record (`store-maintenance/health.json`) and a
+  read-only measurement of the capture store (`internal/capturegc`): candidate, protected, pinned,
+  unknown, and deferred logical bytes, backlog age, scheduler mode (`active`, `opted-out`, or
+  `degraded` event/launch-only), last/next attempt, image-root releases, and observed free-space
+  changes. Legacy pre-namespace entries remain retained and counted until proved safe to migrate.
 
 ## Lifecycle sweeps
 
@@ -1074,7 +1080,7 @@ record](#the-mise-use-record).
 | OQ-BF9 | **`yolo stores` records one dated sample per store per run, bounded, default on, `--no-record` to opt out.** | A read-only command could never report a rate. |
 | OQ-BF10 | **Host-cache aliasing is for content-addressed stores only, and the reason is injection, not size.** Built for pants' `lmdb_store`, which still aliases on any podman. **Superseded by [OQ-BF11](#OQ-BF11), built 2026-10-22**: the content-addressed store keeps its gates and package caches join it. | A path-keyed store is a write channel from jail to host. |
 | <a id="OQ-BF11"></a>[OQ-BF11](#OQ-BF11) | **Package caches are aliased too: a fixed list in code, caches never configs or credentials, only where jail-written files are owned by the user, only on a matching OS and architecture, each alias announced.** Ruled and built 2026-10-22; "owned by the user" is rootless podman, and macos-user waits for its run-as-you mode. | Poisoning a path-keyed cache takes intent; [the misguided-agent principle](misguided-agent-principle.md) puts that out of scope, and Safehouse shares the same caches read-write. A config file holds tokens a helpful agent would use, so it never crosses. |
-| A6 | **No background or periodic reclaim: no daemon, timer or cron.** Reaffirmed as [OQ-YW1](central-yolo-watcher.md#OQ-YW1). | It adds a lifecycle yolo does not have and maximizes P7 exposure; the launch fires at least as often as the artifacts are made. |
+| A6 | **No background or periodic reclaim: no daemon, timer or cron.** Reaffirmed as [OQ-YW1](central-yolo-watcher.md#OQ-YW1). **Superseded for user-level store maintenance by [GC-D2](../design/automatic-store-gc.md#GC-D2)** (`yolo internal store-gc` scheduled hourly via user-level `launchd`/`systemd --user` with user-scope `store_maintenance = false` opt-out, producer event coalescing, and the quiet launch slot; no `sudo`, lingering, `crontab`, or booted stopped guest). | It adds a lifecycle yolo does not have and maximizes P7 exposure; the launch fires at least as often as the artifacts are made. |
 | <a id="BF-D1"></a>BF-D1 | **The vendor version prune runs once per launcher invocation, after the install-or-update branch, under a frozen update policy too; it yields silently to a writer holding the install lock, pays no subprocess in the steady state, and never fails the command.** | A prune moves no version, so a frozen launcher still needs it; a delete that cannot be made must not stop the program under `set -e`. |
 | <a id="BF-D2"></a>BF-D2 | **On `macos-user`, `yolo prune` asks no container runtime and `yolo stores` lists the backend's own storage.** Its running jails are its host-services sessions, read from the locks each session holds; container-only prune sections print one not-applicable line and exit 0; every staging sweep keeps live sessions' staging and declines when sessions cannot be listed; no `sudo`; only this user's sessions are read. | The backend runs no container, so both commands used to fail asking a runtime named `macos-user`. |
 | <a id="BF-D3"></a>BF-D3 | **A `macos-user` launch runs a slot of its own for retired loophole state and the shared cache's offer**, after the config approval and before the launch lock, on its own goroutine, never after the backend returns. | Those two classes grow on a Mac whatever the backend; the others need a container runtime's liveness. |

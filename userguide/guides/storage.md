@@ -58,9 +58,23 @@ yolo does, `human` means you decide, and `not yolo's` means the bytes are anothe
 images that have lost their name are always yours to remove, with `podman image prune`, because yolo
 cannot tell they were ever its own.
 
-yolo also reclaims most stores by itself, at most once a day each, after a jail starts. That work
-never prints to your terminal, which by then belongs to the jail; it is logged in
-`<project>/.yolo/logs/housekeeping.log`. Set `YOLO_NO_AUTO_IMAGE_REAP=1` to turn it off.
+yolo also reclaims most stores by itself, at most once a day each, after a jail starts, and
+runs an hourly user-level maintenance scheduler (`launchd` on macOS, `systemd --user` on Linux)
+when available so capture-store cleanup continues even between launches. Routine maintenance stays
+quiet; `yolo stores` and `yolo check` report candidate, protected, pinned, unknown, and deferred
+bytes, backlog age, and scheduler health (`active`, `opted-out`, or `degraded` event/launch-only),
+and changing pressure or admission refusals print rate-limited notices with a next step. Set
+`store_maintenance = false` in your user config (`~/.config/yolo-jail/config.toml`) to opt out of
+scheduled maintenance without erasing pending state, or `YOLO_NO_AUTO_IMAGE_REAP=1` for a single
+launch.
+
+To keep a specific captured program key permanently across automatic cleanup, pin it explicitly:
+
+```bash
+yolo capture pin <key>       # protect an exact capture key from automatic eviction
+yolo capture pins            # list durable pins (add --all to include unpinned keys)
+yolo capture unpin <key>     # release a durable pin
+```
 
 Nothing ever deletes a home that `yolo --fresh-home` started a jail on. `yolo stores` lists each
 one, under `<project>/.yolo/setups/<setup>/home.fresh-<stamp>`, with its size and the `rm -r` that

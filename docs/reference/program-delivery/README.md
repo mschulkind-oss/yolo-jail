@@ -181,6 +181,15 @@ across workspaces ([`OQ-PD23`](rulings.md#OQ-PD23); `internal/capture/programinp
   mutating receipts. Customized or unobserved runtimes and unsupported platforms keep their declared
   bounded installer route, with unsupported preparation inspectable.
 - Failed candidate checks and retries follow [`PD-NF8`](no-fallback.md#exceptions-and-adjacent-rules-pd-nf4pd-nf8).
+- Capture store growth is bounded automatically under [`GC-D3`](../../design/automatic-store-gc.md#GC-D3)
+  (24 GiB high / 18 GiB target logical bytes, 1,000 high / 750 target global complete keys, 30-day
+  unused / 7-day superseded windows, and free-space pressure overrides) with a cooperative
+  publication/reader retirement fence. Lasting historical exact-key availability after live
+  obligations release requires an explicit durable pin (`yolo capture pin <key>`,
+  `yolo capture unpin <key>`, `yolo capture pins`; [`GC-D4`](../../design/automatic-store-gc.md#GC-D4)).
+  Under protected overage, discretionary prewarming and new cache admissions stop while existing
+  viable launches continue and required builds fail safely when temporary capacity cannot be
+  reserved.
 - Remaining external runtime acceptance (real rootless host, native Darwin, controlled cold/warm
   timing) is tracked in
   [`launch-update-preparation-plan.md`](../../design/launch-update-preparation-plan.md#ordinary-cli-and-mcp-capture).

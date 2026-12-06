@@ -378,8 +378,9 @@ To make "declined" mean *prevented work* rather than *fresh machine*, the candid
   that already exists, and adds a second writer to a file with no locking.
 - **Protecting by container name rather than by image.** Names are per workspace; the reaper's unit
   is the image, and one image can back several jails.
-- **A new persistence format, database or daemon**, and no change to capture-store GC, which has
-  its own model.
+- **A new persistence format, database or daemon**, and no change to capture-store GC's own
+  safety authority (both participate in the unified store-maintenance coordinator,
+  [`automatic-store-gc.md`](../design/automatic-store-gc.md)).
 
 > [!NOTE]
 > **Sorting images by last-used rather than by creation time is deferred, not rejected — and it no

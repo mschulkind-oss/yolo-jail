@@ -201,7 +201,9 @@ instead; it is off by default and cannot be undone, so read `yolo programs ls` f
 **`yolo capture <agent>`** records what an agent's vendor installer leaves behind, once per
 machine, so every other project puts that copy in place instead of downloading it again. A launch
 does this by itself the first time it needs an agent; set `YOLO_NO_AUTO_CAPTURE=1` to skip it, for
-example on a metered connection. Old recordings are reclaimed by `yolo prune`.
+example on a metered connection. Old recordings are reclaimed automatically under store
+maintenance or manually by `yolo prune`; use `yolo capture pin <key>`, `yolo capture unpin <key>`,
+and `yolo capture pins` to protect an exact key permanently.
 
 ## Setups and the yolo account
 
