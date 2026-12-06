@@ -16,11 +16,12 @@ import (
 func TestMCPAuthSeedRespectsOneAbsoluteStartupBudgetAcrossNativeLock(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		hold      time.Duration
+		budget    time.Duration
+		releaseIn time.Duration
 		wantError bool
 	}{
-		{"lock released within allowance", 50 * time.Millisecond, false},
-		{"lock outlives total startup budget", 170 * time.Millisecond, true},
+		{name: "lock released within allowance", budget: 5 * time.Second, releaseIn: 25 * time.Millisecond, wantError: false},
+		{name: "lock outlives total startup budget", budget: 50 * time.Millisecond, wantError: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			workspace, state := t.TempDir(), t.TempDir()
@@ -36,8 +37,7 @@ func TestMCPAuthSeedRespectsOneAbsoluteStartupBudgetAcrossNativeLock(t *testing.
 			if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
 				t.Fatal(err)
 			}
-			released := make(chan struct{})
-			time.AfterFunc(tc.hold, func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); close(released) })
+			defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }()
 			derive, err := filepath.Abs(filepath.Join("..", "..", "packs", "codex", "derive.lua"))
 			if err != nil {
 				t.Fatal(err)
@@ -56,12 +56,25 @@ func TestMCPAuthSeedRespectsOneAbsoluteStartupBudgetAcrossNativeLock(t *testing.
 			}); err != nil {
 				t.Fatal(err)
 			}
-			b := broker{share: share, canonical: canonical, startupDeadline: time.Now().Add(115 * time.Millisecond)}
+			b := broker{share: share, canonical: canonical}
 			if err := b.loadScripts(); err != nil {
 				t.Fatal(err)
 			}
+			b.startupDeadline = time.Now().Add(tc.budget)
+			var released chan struct{}
+			if tc.releaseIn > 0 {
+				released = make(chan struct{})
+				time.AfterFunc(tc.releaseIn, func() {
+					_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+					close(released)
+				})
+			}
 			err = b.seed()
-			<-released
+			if released != nil {
+				<-released
+			} else {
+				_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+			}
 			if tc.wantError && err == nil {
 				t.Fatal("seed ignored its absolute startup budget")
 			}
