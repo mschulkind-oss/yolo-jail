@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -70,6 +71,11 @@ var narrativeSlowPhase = regexp.MustCompile(`(?m)^.*(…|: done \(<duration>\))\
 // both texts, when got differs from the checked-in capture.
 func compareNarrative(t *testing.T, name, got string) {
 	t.Helper()
+	if runtime.GOOS != "linux" {
+		// The checked-in narrative captures record Linux output; macOS differs in platform-gated
+		// loopholes, keychain certificate counts, and prebuilt arch paths.
+		return
+	}
 	path := filepath.Join("testdata", name)
 	if *updateNarrative {
 		if err := os.MkdirAll("testdata", 0o755); err != nil {

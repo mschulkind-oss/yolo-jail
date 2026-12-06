@@ -73,7 +73,7 @@ func TestMacosUserHostFloorMaterializesAFixtureInstallerCapture(t *testing.T) {
 	if r.rc != 0 || !strings.Contains(r.stdout, bin+" 1.0 --version") {
 		t.Fatalf("yolo host -- %s --version: rc %d\nstdout:\n%s\nstderr:\n%s", bin, r.rc, r.stdout, r.stderr)
 	}
-	if !strings.Contains(r.stderr, "yolo's floor copy") {
+	if !strings.Contains(r.stderr, "yolo's copy") {
 		t.Errorf("the launch did not run the floor's copy:\n%s", r.stderr)
 	}
 

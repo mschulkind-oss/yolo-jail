@@ -65,10 +65,10 @@ func TestAnUnreadableEndpointIsReportedAsUnreadableAndRefuses(t *testing.T) {
 		paths.HostLoopbackEnvVar: paths.HostLoopbackShared,
 		paths.SerialEndpointEnv:  path,
 	})
-	if !strings.Contains(out, "UNREADABLE") || !strings.Contains(out, path) {
+	if !strings.Contains(out, "cannot read the connection details") || !strings.Contains(out, "may not open it") || !strings.Contains(out, path) {
 		t.Errorf("an unreadable endpoint is not reported as unreadable:\n%s", out)
 	}
-	if strings.Contains(out, "UNREACHABLE from") || strings.Contains(out, "rootless network stack") {
+	if strings.Contains(out, "cannot connect to the host service") || strings.Contains(out, "rootless network stack") {
 		t.Errorf("an unreadable endpoint is reported as a network fault:\n%s", out)
 	}
 	if err == nil {

@@ -73,7 +73,7 @@ func TestHostFloorBuildsAPackTreeProgramFromItsTree(t *testing.T) {
 	r := launch("the first launch", hostPackTreeBin)
 	if r.rc != 0 || strings.TrimSpace(r.stdout) != "x-1" ||
 		!strings.Contains(r.stderr, "no build of "+hostPackTreeBin+" from pack hostpacktreefx's tools/x") ||
-		!strings.Contains(r.stderr, "starting "+hostPackTreeBin+" (yolo's floor copy") {
+		!strings.Contains(r.stderr, "starting "+hostPackTreeBin+" (yolo's copy") {
 		t.Fatalf("the first launch did not build and run the floor's copy (want x-1)")
 	}
 	if rec := readFloorRecord(t, floor, hostPackTreeBin); rec.Via != "pack" || !strings.HasPrefix(rec.Version, "tree ") {

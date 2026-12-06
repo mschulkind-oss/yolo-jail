@@ -88,7 +88,7 @@ func TestMacosUserHostFloorBuildsAForkFixtureForTheMac(t *testing.T) {
 			forkFixtureBin, r.rc, r.stdout, r.stderr)
 	}
 	for _, want := range []string{"pinned fork " + forkFixtureForkPack + "/" + forkFixtureBin + " at ",
-		"in a separate sandboxed macOS account", "yolo's floor copy"} {
+		"in a separate sandboxed macOS account", "yolo's copy"} {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("the first launch's stderr lacks %q:\n%s", want, r.stderr)
 		}

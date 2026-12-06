@@ -126,7 +126,7 @@ func installPinnedNpmOnTheFloor(t *testing.T, dir, home string) string {
 		// THE DIGEST CHECK, against the real tarball: a ShippedNodeSHA256 entry copied wrong refuses
 		// the install here, where the unit tier's own tarball cannot tell.
 		"verified " + tarball + " against the digest yolo ships",
-		"starting " + pinnedNpmBin + " (yolo's floor copy",
+		"starting " + pinnedNpmBin + " (yolo's copy",
 	} {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("the first launch does not say %q:\n%s", want, r.stderr)
@@ -260,7 +260,7 @@ func TestHostFloorInstallsAPinnedNpmProgramOnTheRealNode(t *testing.T) {
 		t.Fatalf("the second `yolo host -- %s` did not run the floor's copy: rc %d\nstdout:\n%s\nstderr:\n%s",
 			pinnedNpmBin, again.rc, again.stdout, again.stderr)
 	}
-	if !strings.Contains(again.stderr, "starting "+pinnedNpmBin+" (yolo's floor copy") {
+	if !strings.Contains(again.stderr, "starting "+pinnedNpmBin+" (yolo's copy") {
 		t.Errorf("the second launch does not name the floor's copy:\n%s", again.stderr)
 	}
 	// A PINNED package is never polled, even once its last check is older than the update interval,
@@ -345,7 +345,7 @@ func TestHostFloorRunsARealCaptureOfAnInstallerFixture(t *testing.T) {
 		captureFixtureRan + "-INSTALL", // the pack's installer ran, in the capture jail
 		"captured " + captureFixtureBin,
 		"materialized " + captureFixtureBin + " from capture ",
-		"starting " + captureFixtureBin + " (yolo's floor copy",
+		"starting " + captureFixtureBin + " (yolo's copy",
 	} {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("the first launch's stderr does not say %q:\nstdout:\n%s\nstderr:\n%s", want, r.stdout, r.stderr)
@@ -482,7 +482,7 @@ func TestHostFloorInstallsTheVendorsRelease(t *testing.T) {
 				t.Fatalf("yolo host -- %s %s: rc %d\nstdout:\n%s\nstderr:\n%s", tc.binary, tc.versionArg, r.rc,
 					r.stdout, r.stderr)
 			}
-			if !strings.Contains(r.stderr, "starting "+tc.binary+" (yolo's floor copy") {
+			if !strings.Contains(r.stderr, "starting "+tc.binary+" (yolo's copy") {
 				t.Errorf("the launch did not run the floor's copy of %s:\n%s", tc.binary, r.stderr)
 			}
 			// Logged, not asserted: a vendor chooses which stream its version goes to, and what else it
