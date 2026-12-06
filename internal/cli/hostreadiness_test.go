@@ -2,12 +2,15 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -337,5 +340,45 @@ func TestHostUpdateUsesOnlyEffectiveMCPProgramsAndAllowsEmptyTreeVector(t *testi
 				t.Fatalf("MCP updates=%d want=%d calls=%v\n%s", mcpUpdates, want, dist.NpmCalls("install")[before:], out.String())
 			}
 		})
+	}
+}
+
+func TestAHostLaunchRefusesNoFloorEntryWithoutRedundantPrefixOrNetworkHint(t *testing.T) {
+	floorHostFixtureWith(t, `{"kind":"program","bin":"othercli","via":"pack","from":"tools/other","run":"othercli"}`, "")
+	sometool := filepath.Join(stubBins(t, "sometool"), "sometool")
+	_ = sometool
+	orig := hostTreesBuild
+	hostTreesBuild = func() bool { return false }
+	t.Cleanup(func() { hostTreesBuild = orig })
+
+	got := captureHostExec(t)
+	var errw bytes.Buffer
+	rc := hostExec(nil, []string{"sometool"}, io.Discard, &errw, nil)
+	if rc == 0 || got.execed {
+		t.Fatalf("rc=%d execed=%v, want refusal\n%s", rc, got.execed, errw.String())
+	}
+	out := errw.String()
+	if !strings.Contains(out, "      program othercli (pack floorpack): pack floorpack ships no tools/other") {
+		t.Errorf("expected stripped no-floor-entry line, got:\n%s", out)
+	}
+	if strings.Contains(out, "no floor entry") {
+		t.Errorf("refusal still has redundant 'no floor entry' prefix:\n%s", out)
+	}
+	if strings.Contains(out, "Fix what each line says (installs need the network).") {
+		t.Errorf("refusal printed network fix hint when all failures are ErrNoEntry:\n%s", out)
+	}
+
+	// Verify formatHostReadinessError handles both ErrNoEntry spellings and leaves other errors intact.
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("%w for foo: bar", hostfloor.ErrNoEntry), "bar"},
+		{fmt.Errorf("%w: bar", hostfloor.ErrNoEntry), "bar"},
+		{errors.New("plain error"), "plain error"},
+	} {
+		if got := formatHostReadinessError(tc.err); got != tc.want {
+			t.Errorf("formatHostReadinessError(%v) = %q, want %q", tc.err, got, tc.want)
+		}
 	}
 }

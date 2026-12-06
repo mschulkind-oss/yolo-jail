@@ -173,8 +173,7 @@ func planRelocation(m *Manifest, tree, to string) (*relocation, []string, error)
 					return nil, nil, fmt.Errorf("reading %s to rewrite it: %w", r.Path, err)
 				}
 				if binary {
-					reasons = append(reasons, fmt.Sprintf("%s is not text and embeds %s — a "+
-						"prefix substitution in a binary is not a string edit", r.Path, from))
+					reasons = append(reasons, notRelocatableBinaryReason(r.Path, from))
 					continue
 				}
 				rel.content[r.Path] = true

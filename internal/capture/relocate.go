@@ -100,11 +100,7 @@ func scanContentRefs(tree, home string) ([]AbsoluteRef, []string, error) {
 		rel = filepath.ToSlash(rel)
 		refs = append(refs, AbsoluteRef{Path: rel, Kind: RefFileContent, Value: home})
 		if binary {
-			blockers = append(blockers, fmt.Sprintf(
-				"%s is not text and embeds %s — a prefix substitution in a binary is not a "+
-					"string edit (the path may be length-prefixed, offset-referenced or "+
-					"checksummed), so this capture cannot be materialized into another home",
-				rel, home))
+			blockers = append(blockers, notRelocatableBinaryReason(rel, home))
 		}
 		return nil
 	})
@@ -114,6 +110,15 @@ func scanContentRefs(tree, home string) ([]AbsoluteRef, []string, error) {
 	sort.Slice(refs, func(i, j int) bool { return refs[i].Path < refs[j].Path })
 	sort.Strings(blockers)
 	return refs, blockers, nil
+}
+
+// notRelocatableBinaryReason explains why a binary file embedding home makes a capture
+// non-relocatable, naming the common build-time causes so a pack author can fix it.
+func notRelocatableBinaryReason(rel, home string) string {
+	return fmt.Sprintf(
+		"%s is not text and embeds %s (often from build paths like `go build` without `-trimpath`, "+
+			"or a hardcoded home path), so it cannot be relocated to another home",
+		rel, home)
 }
 
 // fileHasPrefix reports whether the file's bytes contain needle, and whether the file looks

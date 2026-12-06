@@ -325,13 +325,17 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 	var list strings.Builder
 	var leaveOut []string
 	seenPack := map[string]bool{}
+	allNoEntry := true
 	for _, f := range failed {
+		if !errors.Is(f.err, hostfloor.ErrNoEntry) {
+			allNoEntry = false
+		}
 		// A newer yolo's record is not an install failure: Ensure refused to install over it, and
 		// its error already names `yolo update`.
 		if errors.Is(f.err, hostfloor.ErrNewerRecord) {
 			fmt.Fprintf(&list, "      %s: will not install over a newer yolo's copy: %v\n", f.who, f.err)
 		} else {
-			fmt.Fprintf(&list, "      %s: %v\n", f.who, f.err)
+			fmt.Fprintf(&list, "      %s: %s\n", f.who, formatHostReadinessError(f.err))
 		}
 		if !seenPack[f.pack] {
 			seenPack[f.pack] = true
@@ -357,7 +361,10 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 	}
 	// REFUSAL, not a warning, in the jail's words: a launch without a program its own config
 	// selected is not the environment that config promised.
-	ways := "      Fix what each line says (installs need the network).\n"
+	var ways string
+	if !allNoEntry {
+		ways = "      Fix what each line says (installs need the network).\n"
+	}
 	for _, pack := range leaveOut {
 		ways += "      Or remove the pack:\n          yolo pack remove " + shquote.Quote(pack) + "\n" +
 			"      Or let yolo skip installing it on the host:\n          " +
@@ -368,4 +375,22 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 		"          %s=1 yolo host -- %s\n", list.String(), ways,
 		paths.AllowMissingProgramsEnv, shquote.Join(cmd))
 	return r, 1
+}
+
+// formatHostReadinessError strips the redundant "no floor entry [for <bin>]: " prefix when the
+// readiness line already begins with "program <bin> (pack <pack>): ".
+func formatHostReadinessError(err error) string {
+	msg := err.Error()
+	if !errors.Is(err, hostfloor.ErrNoEntry) {
+		return msg
+	}
+	if rest, ok := strings.CutPrefix(msg, "no floor entry: "); ok {
+		return rest
+	}
+	if rest, ok := strings.CutPrefix(msg, "no floor entry for "); ok {
+		if _, after, hasColon := strings.Cut(rest, ": "); hasColon {
+			return after
+		}
+	}
+	return msg
 }

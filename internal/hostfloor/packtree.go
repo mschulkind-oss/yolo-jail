@@ -70,6 +70,12 @@ type PackTreeDelivery struct {
 	Build func() (*capture.Entry, error)
 }
 
+// buildOf describes the captured build of bin from this delivery, avoiding double-possessive
+// phrasing when d.What already contains one (e.g. "pack foo's src at tree digest ...").
+func (d PackTreeDelivery) buildOf(bin string) string {
+	return "the build of " + bin + " from " + d.What
+}
+
 // cannotBuildReason is the refusal of a build of bin that cannot run on this machine (why, with its
 // setup step), and the prebuilt opt-in when the pack declares one here.
 func (d PackTreeDelivery) cannotBuildReason(bin, why string) string {
@@ -183,10 +189,10 @@ func (f *Floor) packTreeProvisionable(st Status) Status {
 	}
 	if d.Hit != nil {
 		if entry, err := d.Hit(); err == nil {
-			if why := buildUnusableAs(p, d.What+"'s build of "+p.Bin(), entry); why != "" {
+			if why := buildUnusableAs(p, d.buildOf(p.Bin()), entry); why != "" {
 				st.Disposition, st.Reason = NoEntry, why
 			} else if why := f.storeProgramLoaderProblem(entry, p.Install.ProgramPath()); why != "" {
-				st.Disposition, st.Reason = NoEntry, d.What+"'s build of "+p.Bin()+" "+why
+				st.Disposition, st.Reason = NoEntry, d.buildOf(p.Bin())+" "+why
 			}
 			return st
 		}
@@ -262,7 +268,7 @@ func (f *Floor) installFromPackTree(ctx context.Context, p Program, dir string) 
 			return nil, fmt.Errorf("the build of %s from %s ran and stored nothing", bin, d.What)
 		}
 	}
-	what := d.What + "'s build of " + bin
+	what := d.buildOf(bin)
 	if why := buildUnusableAs(p, what, entry); why != "" {
 		return nil, &noEntryError{reason: why}
 	}
