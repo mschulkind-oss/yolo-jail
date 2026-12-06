@@ -66,6 +66,13 @@ func TestAdversarialBreakoutGHFlagSmuggling(t *testing.T) {
 	}
 	for _, a := range attacks {
 		for _, l := range strings.Split(string(log), "\n") {
+			// NewRunner's own startup reads (--version, auth token --hostname github.com for
+			// redaction, and auth status for host login metadata) are not refused calls;
+			// assertGitHubBrokerRead in githubbroker_test.go allows the same startup lines.
+			if l == "--version" || l == "auth token --hostname github.com" ||
+				l == "auth status --hostname github.com --active --json hosts" {
+				continue
+			}
 			if strings.Contains(l, a.marker) {
 				t.Errorf("the host gh was invoked for the refused call %q: %q", a.cmd, l)
 			}
