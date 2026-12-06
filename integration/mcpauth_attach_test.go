@@ -56,7 +56,7 @@ func TestMCPAuthAttachRefusesMissingKeeperRecordWithoutLog(t *testing.T) {
 	}
 	marker := filepath.Join(workspace, "attached-executed")
 	result := runYolo(t, workspace, `touch /workspace/attached-executed`, withEnv("YOLO_NO_AUTO_IMAGE_REAP=1"))
-	if result.rc == 0 || !strings.Contains(result.stderr, "selected MCP teardown requirement") || strings.Contains(result.stderr, "Attaching to existing jail") {
+	if result.rc == 0 || !strings.Contains(result.stderr, "final save") || strings.Contains(result.stderr, "Attaching to existing jail") {
 		t.Fatalf("stale known-off record admitted or announced attach: rc=%d stderr=%s", result.rc, result.stderr)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
@@ -80,7 +80,7 @@ func TestMCPAuthAttachRefusesMissingKeeperRecordWithoutLog(t *testing.T) {
 		t.Fatalf("cannot make the keeper log unreadable by name: %v", err)
 	}
 	result = runYolo(t, workspace, `touch /workspace/attached-executed`, withEnv("YOLO_NO_AUTO_IMAGE_REAP=1"))
-	if result.rc == 0 || !strings.Contains(result.stderr, "selected MCP teardown requirement") || !strings.Contains(result.stderr, "yolo stop") {
+	if result.rc == 0 || !strings.Contains(result.stderr, "final save") || !strings.Contains(result.stderr, "yolo stop") {
 		t.Fatalf("selected attach with no keeper record was not refused with recovery advice: rc=%d stderr=%s", result.rc, result.stderr)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
