@@ -40,7 +40,7 @@ func gcEntry(key string, n int64, pinned bool) storegc.Entry {
 
 func TestSectionStoreMaintenance(t *testing.T) {
 	healthy := storegc.Health{Scheduler: storegc.SchedulerState{Mode: storegc.SchedulerActive}}
-	over := storegc.Snapshot{Entries: []storegc.Entry{gcEntry("big", 9*storegc.GiB, true)}}
+	over := storegc.Snapshot{Entries: []storegc.Entry{gcEntry("big", 25*storegc.GiB, true)}}
 	cases := []struct {
 		name string
 		opts *Options
@@ -51,7 +51,7 @@ func TestSectionStoreMaintenance(t *testing.T) {
 		{"degraded scheduler", storeGCOptions(t, &storegc.Health{Scheduler: storegc.SchedulerState{Mode: storegc.SchedulerDegraded, Detail: "no systemd --user"}}, storegc.Snapshot{}, nil),
 			[]string{"[WARN] the user-level maintenance scheduler is unavailable", "no systemd --user", "yolo update", "yolo check` again"}},
 		{"protected overage", storeGCOptions(t, &healthy, over, nil),
-			[]string{"[WARN] the capture store is over its limit with 9.0 GiB protected", "yolo capture unpin <key>", "yolo stores"}},
+			[]string{"[WARN] the capture store is over its limit with 25.0 GiB protected", "yolo capture unpin <key>", "yolo stores"}},
 		{"persistent failure", storeGCOptions(t, &storegc.Health{Scheduler: healthy.Scheduler,
 			Families: map[storegc.Family]storegc.FamilyHealth{storegc.FamilyImages: {Verdict: "unknown", Reason: "no runtime", Failures: 4}}}, storegc.Snapshot{}, nil),
 			[]string{"[WARN] runtime-images cleanup has failed 4 passes in a row", "no runtime", "yolo prune"}},

@@ -135,7 +135,7 @@ func protectedOverageStore() storegc.Snapshot {
 	var snap storegc.Snapshot
 	for i := 0; i < 5; i++ {
 		snap.Entries = append(snap.Entries, storegc.Entry{Key: string(rune('a' + i)), Kind: storegc.KindComplete,
-			Size: storegc.KnownSize(2 * storegc.GiB), Protected: true, Reconstructible: true})
+			Size: storegc.KnownSize(5 * storegc.GiB), Protected: true, Reconstructible: true})
 	}
 	snap.Free = storegc.FreeSpace{Known: true, Capacity: 500 * storegc.GiB, Available: 300 * storegc.GiB}
 	return snap
