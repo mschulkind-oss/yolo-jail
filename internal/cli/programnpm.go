@@ -215,18 +215,22 @@ const npmCaptureTrustStore = "openssl:file=" + npmCaptureTrustStorePath + ";dir=
 
 func npmCaptureEnvironment(home, node, userConfig string) []string {
 	// Disable OpenSSL's compiled-in directory so only the immutable image bundle is trusted.
-	return []string{"HOME=" + home, "PATH=" + filepath.Dir(node) + ":/bin:/usr/bin", "LANG=C.UTF-8", "SSL_CERT_FILE=" + npmCaptureTrustStorePath, "SSL_CERT_DIR=", "NODE_OPTIONS=--use-openssl-ca", "NPM_CONFIG_CACHE=" + filepath.Join(home, ".cache/npm"), "NPM_CONFIG_USERCONFIG=" + userConfig, "NPM_CONFIG_GLOBALCONFIG=/dev/null", "NPM_CONFIG_UPDATE_NOTIFIER=false", "NPM_CONFIG_FUND=false", "MISE_DATA_DIR=" + filepath.Join(home, ".local/share/mise"), "MISE_CONFIG_DIR=" + filepath.Join(home, ".config/mise"), "MISE_YES=1"}
+	return []string{"HOME=" + home, "TMPDIR=" + filepath.Dir(userConfig), "PATH=" + filepath.Dir(node) + ":/bin:/usr/bin", "LANG=C.UTF-8", "SSL_CERT_FILE=" + npmCaptureTrustStorePath, "SSL_CERT_DIR=", "NODE_OPTIONS=--use-openssl-ca", "NPM_CONFIG_CACHE=" + filepath.Join(home, ".cache/npm"), "NPM_CONFIG_USERCONFIG=" + userConfig, "NPM_CONFIG_GLOBALCONFIG=/dev/null", "NPM_CONFIG_UPDATE_NOTIFIER=false", "NPM_CONFIG_FUND=false", "MISE_DATA_DIR=" + filepath.Join(home, ".local/share/mise"), "MISE_CONFIG_DIR=" + filepath.Join(home, ".config/mise"), "MISE_YES=1"}
 }
 
-func createNPMCaptureUserConfig() (string, func(), error) {
-	dir, err := os.MkdirTemp("", "yolo-npm-capture-")
+func createNPMCaptureUserConfig(baseDir string) (string, func(), error) {
+	if baseDir != "" {
+		if err := os.MkdirAll(baseDir, 0o755); err != nil {
+			return "", nil, fmt.Errorf("create private npm config area: %w", err)
+		}
+	}
+	dir, err := os.MkdirTemp(baseDir, "yolo-npm-capture-")
 	if err != nil {
 		return "", nil, fmt.Errorf("create private npm config area: %w", err)
 	}
 	path := filepath.Join(dir, "user.npmrc")
 	cleanup := func() {
-		_ = os.Remove(path)
-		_ = os.Remove(dir)
+		_ = os.RemoveAll(dir)
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -393,7 +397,7 @@ func npmCaptureNPM(node string) (string, error) {
 }
 
 func observeNPMCaptureRuntime(ctx context.Context, home, node string) (npmCaptureRuntime, error) {
-	userConfig, cleanup, err := createNPMCaptureUserConfig()
+	userConfig, cleanup, err := createNPMCaptureUserConfig(home)
 	if err != nil {
 		return npmCaptureRuntime{}, err
 	}
@@ -442,7 +446,7 @@ func resolveNPMCapture(ctx context.Context, in npmCaptureInput, dir, home string
 	if err != nil {
 		return nil, err
 	}
-	userConfig, cleanup, err := createNPMCaptureUserConfig()
+	userConfig, cleanup, err := createNPMCaptureUserConfig(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -503,6 +507,10 @@ func npmCaptureArtifacts(in npmCaptureInput, identity string) []string {
 }
 
 func installNPMCapture(ctx context.Context, r npmCaptureResolution, identity, home string, w io.Writer) error {
+	return installNPMCaptureAt(ctx, r, identity, home, home, w)
+}
+
+func installNPMCaptureAt(ctx context.Context, r npmCaptureResolution, identity, home, stagingDir string, w io.Writer) error {
 	inputs, err := r.inputs()
 	if err != nil {
 		return err
@@ -514,7 +522,7 @@ func installNPMCapture(ctx context.Context, r npmCaptureResolution, identity, ho
 	if want != identity {
 		return fmt.Errorf("npm capture identity changed — retry preparation")
 	}
-	userConfig, cleanup, err := createNPMCaptureUserConfig()
+	userConfig, cleanup, err := createNPMCaptureUserConfig(stagingDir)
 	if err != nil {
 		return err
 	}
@@ -642,7 +650,7 @@ func runProgramNPM(args []string, w io.Writer) int {
 		var r npmCaptureResolution
 		err = json.Unmarshal(raw, &r)
 		if err == nil {
-			err = installNPMCapture(ctx, r, args[2], home, w)
+			err = installNPMCaptureAt(ctx, r, args[2], home, filepath.Dir(args[1]), w)
 		}
 	}
 	if err != nil {

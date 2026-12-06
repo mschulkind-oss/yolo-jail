@@ -11,6 +11,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -710,5 +712,49 @@ func TestAPatchedForkIsNeverServedAPlainForksBuild(t *testing.T) {
 	if _, err := buildFork(patched, buildMode{force: true, lock: pidlock.NoWait}, &out, &errw, false); err == nil ||
 		!strings.Contains(err.Error(), "is a patched fork") {
 		t.Errorf("buildFork of a patched fork = %v, want it refused", err)
+	}
+}
+
+func TestForkBuildAndTreeBuildJailArgvSetStagingTMPDIR(t *testing.T) {
+	want := "TMPDIR=" + path.Join(containerWorkspace, "tmp")
+	if argv := forkBuildJailArgv("make"); !slices.Contains(argv, want) {
+		t.Errorf("forkBuildJailArgv missing %q: %v", want, argv)
+	}
+	if argv := treeBuildJailArgv("make", "ext"); !slices.Contains(argv, want) {
+		t.Errorf("treeBuildJailArgv missing %q: %v", want, argv)
+	}
+}
+
+func TestRunCaptureChildSetsStagingTMPDIR(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("TMPDIR", "/tmp")
+	parent := t.TempDir()
+	staging := filepath.Join(parent, "staging-fork")
+	if err := os.MkdirAll(staging, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seenFile := filepath.Join(t.TempDir(), "seen-tmpdir")
+	prev := forkBuildChildCommand
+	forkBuildChildCommand = func([]string) (*exec.Cmd, error) {
+		return exec.Command("sh", "-c", `printf '%s' "$TMPDIR" > "$1"`, "sh", seenFile), nil
+	}
+	t.Cleanup(func() { forkBuildChildCommand = prev })
+
+	rc, timedOut := runCaptureChild(context.Background(), time.Minute, staging, "probe", []string{"probe"},
+		captureStreams{out: io.Discard, errw: io.Discard})
+	if rc != 0 || timedOut {
+		t.Fatalf("runCaptureChild = (%d, %v), want (0, false)", rc, timedOut)
+	}
+	got, err := os.ReadFile(seenFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(staging, "tmp")
+	if string(got) != want {
+		t.Errorf("child TMPDIR = %q, want %q", string(got), want)
+	}
+	cleanupForkBuildWorkspace(staging, "yolo-fork-test")
+	if _, err := os.Stat(staging); !os.IsNotExist(err) {
+		t.Errorf("cleanupForkBuildWorkspace did not remove %q: %v", staging, err)
 	}
 }

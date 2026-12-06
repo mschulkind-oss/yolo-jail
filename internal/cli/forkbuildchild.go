@@ -168,6 +168,12 @@ func runCaptureChild(ctx context.Context, bound time.Duration, staging, key stri
 	default:
 		cmd.Env = patchrecovery.WithoutScoped(os.Environ())
 	}
+	if tmpDir, tmpErr := stagingTmpDir(staging); tmpErr != nil {
+		fmt.Fprintf(errw, "yolo: could not prepare build temp directory for %s: %v\n", key, tmpErr)
+		return 1, false
+	} else if tmpDir != "" {
+		cmd.Env = setEnvVar(cmd.Env, "TMPDIR", tmpDir)
+	}
 	jail, err := newChildJailPipes()
 	if err != nil {
 		fmt.Fprintf(errw, "yolo: could not start the build jail of %s: %v\n", key, err)

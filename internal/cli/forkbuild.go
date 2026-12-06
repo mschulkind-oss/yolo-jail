@@ -1682,7 +1682,7 @@ func forkBuildJailArgv(build string) []string {
 		"--surface-root-of=" + containerWorkspace,
 		"--scan-content-refs",
 		"--line-status=" + path.Join(containerWorkspace, capture.InstallerStatusLeaf),
-		"--", "env", "YOLO_BYPASS_SHIMS=1", "bash", "-c", script,
+		"--", "env", "YOLO_BYPASS_SHIMS=1", "TMPDIR=" + path.Join(containerWorkspace, "tmp"), "bash", "-c", script,
 	}
 }
 
@@ -1779,7 +1779,7 @@ func treeBuildJailArgv(build, name string) []string {
 		"--surface-root-of=" + containerWorkspace,
 		"--scan-content-refs",
 		"--line-status=" + path.Join(containerWorkspace, capture.InstallerStatusLeaf),
-		"--", "env", "YOLO_BYPASS_SHIMS=1", "bash", "-c", script,
+		"--", "env", "YOLO_BYPASS_SHIMS=1", "TMPDIR=" + path.Join(containerWorkspace, "tmp"), "bash", "-c", script,
 	}
 }
 

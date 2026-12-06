@@ -656,3 +656,39 @@ func TestCaptureStagingInNamespaceIsNilForOtherRuntimes(t *testing.T) {
 		}
 	}
 }
+
+func TestRunCaptureJailSetsStagingTMPDIR(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	parent := t.TempDir()
+	workspace := filepath.Join(parent, "staging-bin")
+	if err := os.MkdirAll(workspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var gotTMPDIR string
+	prev := captureRunPipeline
+	captureRunPipeline = func(opts run.Options) int {
+		gotTMPDIR = opts.Getenv("TMPDIR")
+		return 0
+	}
+	t.Cleanup(func() { captureRunPipeline = prev })
+
+	rc := runCaptureJail(workspace, "probetool", captureJailArgv("probetool"), &captureSeal{installer: true},
+		captureStreams{out: io.Discard, errw: io.Discard}, false)
+	if rc != 0 {
+		t.Fatalf("runCaptureJail rc = %d, want 0", rc)
+	}
+	wantTMPDIR := filepath.Join(workspace, "tmp")
+	if gotTMPDIR != wantTMPDIR {
+		t.Errorf("opts.Getenv(TMPDIR) = %q, want %q", gotTMPDIR, wantTMPDIR)
+	}
+	if fi, err := os.Stat(wantTMPDIR); err != nil || !fi.IsDir() {
+		t.Errorf("staging tmp dir %q was not created: %v", wantTMPDIR, err)
+	}
+	if !containsArg(captureJailArgv("probetool"), "TMPDIR="+path.Join(containerWorkspace, "tmp")) {
+		t.Errorf("captureJailArgv missing container TMPDIR: %v", captureJailArgv("probetool"))
+	}
+	cleanupCaptureWorkspace(workspace, "yolo-capture-test")
+	if _, err := os.Stat(workspace); !os.IsNotExist(err) {
+		t.Errorf("cleanupCaptureWorkspace did not remove %q: %v", workspace, err)
+	}
+}

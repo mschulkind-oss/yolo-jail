@@ -993,6 +993,27 @@ const MacosUserMachineLeaf = "macos-user"
 // GlobalCache returns the shared cache dir.
 func GlobalCache() string { return filepath.Join(GlobalStorage(), "cache") }
 
+const hostScratchLeaf = "scratch"
+
+// HostScratchDir returns $HOME/.local/share/yolo-jail/scratch — the host-only,
+// disk-backed scratch root for heavy replay/build temporary directories when TMPDIR is
+// unset or /tmp — or "" when no real home resolves (home() fell back to "/").
+//
+// ⚠ DELIBERATELY NOT UNDER GlobalCache(). The cache dir is bind-mounted READ-WRITE into
+// every jail at ~/.cache; host replay and build scratch trees are host-only.
+func HostScratchDir() string {
+	h := home()
+	if h == "/" {
+		return ""
+	}
+	return HostScratchDirUnder(h)
+}
+
+// HostScratchDirUnder is HostScratchDir under an EXPLICIT home.
+func HostScratchDirUnder(home string) string {
+	return filepath.Join(GlobalStorageUnder(home), hostScratchLeaf)
+}
+
 // embeddedPacksLeaf is the state-dir child holding the content-addressed copies of the packs
 // compiled into the binary (internal/packload's embeddedcache.go).
 const embeddedPacksLeaf = "embedded-packs"

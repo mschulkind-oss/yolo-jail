@@ -750,13 +750,40 @@ const packdeclNPMKind = "npm"
 // home, which capture.Materialize allows only for a manifest whose full scan found every
 // reference it would have to rewrite. The scan reads the delta once, at capture time — an act
 // that already downloads and installs the whole thing.
+// stagingTmpDir returns <staging>/tmp, creating it if needed, or "" when staging is empty.
+// Capture jails and build subprocesses use this disk-backed directory as TMPDIR instead
+// of filling host /tmp tmpfs; cleanupCaptureWorkspace removes staging after admission/teardown.
+func stagingTmpDir(staging string) (string, error) {
+	if staging == "" {
+		return "", nil
+	}
+	dir := filepath.Join(staging, "tmp")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+// setEnvVar returns env with key=value set, replacing any existing entry for key.
+func setEnvVar(env []string, key, value string) []string {
+	prefix := key + "="
+	out := make([]string, 0, len(env)+1)
+	for _, item := range env {
+		if strings.HasPrefix(item, prefix) {
+			continue
+		}
+		out = append(out, item)
+	}
+	return append(out, prefix+value)
+}
+
 func captureJailArgv(bin string) []string {
 	return []string{
 		"yolo", "internal", "capture-run",
 		"--out=" + path.Join(containerWorkspace, captureOutLeaf),
 		"--surface-root-of=" + containerWorkspace,
 		"--scan-content-refs",
-		"--", "env", entrypoint.InstallOnlyEnv + "=1", bin,
+		"--", "env", entrypoint.InstallOnlyEnv + "=1", "TMPDIR=" + path.Join(containerWorkspace, "tmp"), bin,
 	}
 }
 
@@ -794,7 +821,17 @@ func runCaptureJail(workspace, bin string, argv []string, seal *captureSeal, s c
 	opts.Args = argv
 	opts.Color = color
 	// The outer launch's recovery hatches are not this jail's (patchrecovery.WithoutScoped).
-	opts.Getenv = patchrecovery.GetenvWithoutScoped(nil)
+	baseGetenv := patchrecovery.GetenvWithoutScoped(nil)
+	if tmpDir, err := stagingTmpDir(workspace); err == nil && tmpDir != "" {
+		opts.Getenv = func(k string) string {
+			if k == "TMPDIR" {
+				return tmpDir
+			}
+			return baseGetenv(k)
+		}
+	} else {
+		opts.Getenv = baseGetenv
+	}
 	actRT := ""
 	if len(on) > 0 {
 		if on[0].runtime != "" {

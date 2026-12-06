@@ -367,3 +367,25 @@ func TestMacosUserMachineRootIsItsOwnStore(t *testing.T) {
 		}
 	}
 }
+
+func TestHostScratchDir(t *testing.T) {
+	t.Setenv("HOME", "/home/someone")
+	got := HostScratchDir()
+	want := filepath.Join(GlobalStorage(), "scratch")
+	if got != want {
+		t.Errorf("HostScratchDir() = %q, want %q", got, want)
+	}
+	if scopeUnderOrEqual(got, GlobalCache()) || scopeUnderOrEqual(GlobalCache(), got) {
+		t.Errorf("HostScratchDir() %q overlaps GlobalCache() %q", got, GlobalCache())
+	}
+	if !scopeUnderOrEqual(got, GlobalStorage()) {
+		t.Errorf("HostScratchDir() %q is not under GlobalStorage() %q", got, GlobalStorage())
+	}
+	if gotUnder := HostScratchDirUnder("/custom/home"); gotUnder != "/custom/home/.local/share/yolo-jail/scratch" {
+		t.Errorf("HostScratchDirUnder = %q", gotUnder)
+	}
+	t.Setenv("HOME", "")
+	if empty := HostScratchDir(); empty != "" {
+		t.Errorf("HostScratchDir() with empty HOME = %q, want empty", empty)
+	}
+}

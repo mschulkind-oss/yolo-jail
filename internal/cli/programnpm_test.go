@@ -303,7 +303,8 @@ func TestNPMCaptureEnvironmentUsesOnlyTheImageTrustStore(t *testing.T) {
 	} {
 		t.Setenv(name, value)
 	}
-	userConfig, cleanup, err := createNPMCaptureUserConfig()
+	baseDir := t.TempDir()
+	userConfig, cleanup, err := createNPMCaptureUserConfig(baseDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,6 +315,12 @@ func TestNPMCaptureEnvironmentUsesOnlyTheImageTrustStore(t *testing.T) {
 		if ok {
 			got[name] = value
 		}
+	}
+	if got["TMPDIR"] != filepath.Dir(userConfig) {
+		t.Fatalf("producer TMPDIR = %q, want %q", got["TMPDIR"], filepath.Dir(userConfig))
+	}
+	if filepath.Dir(filepath.Dir(userConfig)) != baseDir {
+		t.Fatalf("producer npm config dir %q is not under staging baseDir %q", filepath.Dir(userConfig), baseDir)
 	}
 	if got["SSL_CERT_FILE"] != "/etc/ssl/certs/ca-bundle.crt" || got["SSL_CERT_DIR"] != "" || got["NODE_OPTIONS"] != "--use-openssl-ca" {
 		t.Fatalf("producer did not select the fixed image CA bundle with verified OpenSSL trust: %v", got)
@@ -329,17 +336,28 @@ func TestNPMCaptureEnvironmentUsesOnlyTheImageTrustStore(t *testing.T) {
 }
 
 func TestNPMCapturePrivateUserConfigIsEmptyAndRemoved(t *testing.T) {
-	path, cleanup, err := createNPMCaptureUserConfig()
+	baseDir := t.TempDir()
+	path, cleanup, err := createNPMCaptureUserConfig(baseDir)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if filepath.Dir(filepath.Dir(path)) != baseDir {
+		t.Fatalf("producer user config %q is not under %q", path, baseDir)
 	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() != 0 || !filepath.IsAbs(path) {
 		t.Fatalf("producer user config is not an absolute empty regular file: %s %+v %v", path, info, err)
 	}
+	artifact := filepath.Join(filepath.Dir(path), "npm-temp-artifact")
+	if err := os.WriteFile(artifact, []byte("tmp"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	cleanup()
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
 		t.Fatalf("owned npm config was not removed after its command lifetime: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatalf("owned npm capture temp dir was not removed after its command lifetime: %v", err)
 	}
 }
 
@@ -400,7 +418,7 @@ func TestNPMCaptureNodeBoundaryValidatesImageTrustBeforeMise(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			userConfig, cleanup, err := createNPMCaptureUserConfig()
+			userConfig, cleanup, err := createNPMCaptureUserConfig(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -453,7 +471,7 @@ func TestNPMCaptureNodeBoundaryAllowsOnlyFixedImageTrust(t *testing.T) {
 	if err := os.WriteFile(node, []byte("synthetic node"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	userConfig, cleanup, err := createNPMCaptureUserConfig()
+	userConfig, cleanup, err := createNPMCaptureUserConfig(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

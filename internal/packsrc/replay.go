@@ -60,6 +60,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // ReplayTimeout bounds one advance's replays before a build, their prefetches included: a budget
@@ -432,7 +434,11 @@ func walkNpm(list []ListEntry, opts WalkOptions) WalkResult {
 	}
 	r := ReplayResult{Entry: list[0], Clean: true}
 	if opts.OnFit != nil {
-		dir, err := os.MkdirTemp("", "yolo-npm-tree-")
+		root, err := replayScratchRoot()
+		var dir string
+		if err == nil {
+			dir, err = os.MkdirTemp(root, "yolo-npm-tree-")
+		}
 		if err == nil {
 			err = opts.OnFit(dir)
 			_ = os.RemoveAll(dir)
@@ -524,11 +530,34 @@ type scratch struct {
 	treeMerge bool
 }
 
+// replayScratchRoot returns the parent directory for heavy replay/walk scratch
+// directories (yolo-npm-tree-* and yolo-patched-replay-*). When TMPDIR is unset
+// or points at /tmp (the tmpfs default on Linux), it routes to paths.HostScratchDir()
+// under paths.GlobalStorage() so full git/npm checkouts stay on disk rather than
+// exhausting /tmp tmpfs. Explicit non-default TMPDIR overrides are respected.
+func replayScratchRoot() (string, error) {
+	if tmp := os.Getenv("TMPDIR"); tmp != "" && filepath.Clean(tmp) != "/tmp" {
+		return tmp, nil
+	}
+	root := paths.HostScratchDir()
+	if root == "" {
+		return "", nil
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return "", err
+	}
+	return root, nil
+}
+
 // newScratchOf makes a scratch repository borrowing every mirror's objects, run by the git binary
 // gitBin: the upstream's, and a patch branch's (patchbranch.go), whose commits and files live in a mirror of
 // their own.
 func newScratchOf(gitBin string, b budget, mirrors ...string) (*scratch, error) {
-	dir, err := os.MkdirTemp("", "yolo-patched-replay-")
+	root, err := replayScratchRoot()
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp(root, "yolo-patched-replay-")
 	if err != nil {
 		return nil, err
 	}

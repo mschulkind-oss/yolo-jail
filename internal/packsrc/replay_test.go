@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
@@ -435,5 +436,100 @@ func TestGitAtLeast(t *testing.T) {
 		if got := gitAtLeast(v, replayMinGit); got != want {
 			t.Errorf("gitAtLeast(%q) = %v, want %v", v, got, want)
 		}
+	}
+}
+
+func TestWalkNpmScratchDir(t *testing.T) {
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+	wantScratch := paths.HostScratchDir()
+	cacheDir := paths.GlobalCache()
+
+	for _, tc := range []struct {
+		name    string
+		tmpdir  string
+		wantDir string
+	}{
+		{name: "unset TMPDIR", tmpdir: "", wantDir: wantScratch},
+		{name: "default /tmp TMPDIR", tmpdir: "/tmp", wantDir: wantScratch},
+		{name: "explicit non-default TMPDIR", tmpdir: t.TempDir(), wantDir: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("TMPDIR", tc.tmpdir)
+			wantParent := tc.wantDir
+			if wantParent == "" {
+				wantParent = tc.tmpdir
+			}
+			var seenDir string
+			res := walkNpm([]ListEntry{{Commit: "1.0.0"}}, WalkOptions{
+				OnFit: func(dir string) error {
+					seenDir = dir
+					if filepath.Dir(dir) != wantParent {
+						t.Errorf("walkNpm dir = %q, want parent %q", dir, wantParent)
+					}
+					if !strings.HasPrefix(filepath.Base(dir), "yolo-npm-tree-") {
+						t.Errorf("walkNpm dir base = %q, want yolo-npm-tree- prefix", filepath.Base(dir))
+					}
+					if strings.HasPrefix(dir, cacheDir+string(filepath.Separator)) || dir == cacheDir {
+						t.Errorf("walkNpm dir %q must not be under GlobalCache %q", dir, cacheDir)
+					}
+					return nil
+				},
+			})
+			if res.Fit != 0 || len(res.Results) != 1 || res.Results[0].Err != nil {
+				t.Fatalf("walkNpm failed: %+v", res)
+			}
+			if _, err := os.Stat(seenDir); !os.IsNotExist(err) {
+				t.Errorf("walkNpm scratch dir %q was not removed after walk: %v", seenDir, err)
+			}
+		})
+	}
+}
+
+func TestReplayScratchDir(t *testing.T) {
+	u := newPatchedUpstream(t)
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+	wantScratch := paths.HostScratchDir()
+	cacheDir := paths.GlobalCache()
+	mirror := u.store.mirrorPath(mustAddr(t, u.source("main")).Repo)
+
+	for _, tc := range []struct {
+		name   string
+		tmpdir string
+		custom bool
+	}{
+		{name: "unset TMPDIR", tmpdir: ""},
+		{name: "default /tmp TMPDIR", tmpdir: "/tmp"},
+		{name: "explicit non-default TMPDIR", tmpdir: t.TempDir(), custom: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("TMPDIR", tc.tmpdir)
+			wantParent := wantScratch
+			if tc.custom {
+				wantParent = tc.tmpdir
+			}
+			sc, err := newScratchOf(u.store.git(), budget{ctx: context.Background(), d: time.Minute}, mirror)
+			if err != nil {
+				t.Fatalf("newScratchOf: %v", err)
+			}
+			if filepath.Dir(sc.dir) != wantParent {
+				sc.remove()
+				t.Fatalf("newScratchOf dir = %q, want parent %q", sc.dir, wantParent)
+			}
+			if !strings.HasPrefix(filepath.Base(sc.dir), "yolo-patched-replay-") {
+				sc.remove()
+				t.Fatalf("newScratchOf dir base = %q, want yolo-patched-replay- prefix", filepath.Base(sc.dir))
+			}
+			if strings.HasPrefix(sc.dir, cacheDir+string(filepath.Separator)) || sc.dir == cacheDir {
+				sc.remove()
+				t.Fatalf("newScratchOf dir %q must not be under GlobalCache %q", sc.dir, cacheDir)
+			}
+			dir := sc.dir
+			sc.remove()
+			if _, err := os.Stat(dir); !os.IsNotExist(err) {
+				t.Errorf("replay scratch dir %q was not removed: %v", dir, err)
+			}
+		})
 	}
 }
