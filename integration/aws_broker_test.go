@@ -34,6 +34,16 @@ type s3BrokerJail struct {
 
 func newS3BrokerJail(t *testing.T, userConfig string) *s3BrokerJail {
 	t.Helper()
+	return newS3BrokerJailSetup(t, func() { packHome(t, userConfig) })
+}
+
+func newS3BrokerJailTOML(t *testing.T, userTOML string) *s3BrokerJail {
+	t.Helper()
+	return newS3BrokerJailSetup(t, func() { writeUserTOML(t, userTOML) })
+}
+
+func newS3BrokerJailSetup(t *testing.T, setupHome func()) *s3BrokerJail {
+	t.Helper()
 	requireJail(t)
 	if rt := detectRuntime(); rt != "podman" {
 		t.Skipf("the aws broker smoke needs podman, runtime is %q", rt)
@@ -61,7 +71,7 @@ func newS3BrokerJail(t *testing.T, userConfig string) *s3BrokerJail {
 	s3fixture.MustStart(t, server)
 	t.Cleanup(server.Close)
 
-	packHome(t, userConfig)
+	setupHome()
 	env := []string{
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"AWS_ENDPOINT_URL_S3=" + server.URL(),

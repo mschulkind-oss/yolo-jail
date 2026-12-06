@@ -270,7 +270,7 @@ func findGrantDeclaringPack(source string, packSettings []config.ReadablePackDec
 	for _, p := range packSettings {
 		if p.Pack == source && len(p.Grants) > 0 {
 			return config.LoopholeGrantDeclaration{Pack: p.Pack, Loophole: p.Loophole, Access: p.Access,
-				Grants: append([]loopholedecl.Grant(nil), p.Grants...)}, true
+				Grants: append([]loopholedecl.Grant(nil), p.Grants...), CallBroker: p.CallBroker}, true
 		}
 	}
 	return config.LoopholeGrantDeclaration{}, false

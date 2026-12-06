@@ -19,7 +19,13 @@ import (
 // says nothing about a real AWS account, a rootless-only path or the macOS backends (see
 // docs/reference/loopback-tls-reachability.md).
 func TestScopedBrokerNeverCeilingRefusesOneCellThroughTheRealFront(t *testing.T) {
-	fx := newS3BrokerJail(t, `{"packs":["aws"],"allow":{"aws":{"always":["read","all"],"never":["all.put_objects"]}}}`)
+	fx := newS3BrokerJailTOML(t, `
+packs = ["aws"]
+
+[allow.aws]
+always = ["read", "all"]
+never = ["all.put_objects"]
+`)
 	script := ghScript(
 		"aws s3 ls s3://bkt/team/",                              // A: a read runs
 		"printf 'x\\n' | aws s3 cp - s3://bkt/team/refused.txt", // B: never, refused

@@ -38,3 +38,26 @@ func TestLoopholeGrantsLeaveSameNamedCallBrokerCellCeilingsToTheCallBroker(t *te
 		t.Fatal("an undeclared grant kind was accepted")
 	}
 }
+
+func TestWithLoopholeGrantsPassesCallBrokerForBareTableTokens(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	writeGrantUserConfig(t, "packs = [\"aws\"]\n\n[allow.aws]\nalways = [\"read\", \"all\"]\nnever = [\"all.put_objects\"]\n")
+	ws := t.TempDir()
+	read, err := ReadWorkspaceForGate(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lps := []GateLoophole{{
+		Pack:     "aws",
+		Loophole: "aws-broker",
+		Grants:   []loopholedecl.Grant{{Kind: "read", Text: "read objects", RequestableByDefault: true}},
+		CallBroker: &loopholedecl.CallBroker{
+			Source: "aws",
+			Cells:  []loopholedecl.CallBrokerCell{{Name: "put_objects", Tables: []string{"working_set", "all"}}},
+		},
+	}}
+	check := WithLoopholeGrants(nil, ws, read, lps)
+	if check == nil || check.Fatal != nil {
+		t.Fatalf("WithLoopholeGrants failed with bare call-broker table token: check=%v", check)
+	}
+}

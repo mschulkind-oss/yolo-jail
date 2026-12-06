@@ -33,7 +33,7 @@ func ResolveStandings(workspace string, inJail bool, lps []*Loophole) (map[strin
 			continue
 		}
 		gate = append(gate, config.GateLoophole{Pack: lp.Pack, Loophole: lp.Name, Access: lp.Access,
-			Grants: append([]Grant(nil), lp.Grants...)})
+			Grants: append([]Grant(nil), lp.Grants...), CallBroker: lp.CallBroker})
 	}
 	if len(gate) == 0 {
 		return nil, nil

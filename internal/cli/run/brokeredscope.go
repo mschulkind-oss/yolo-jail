@@ -81,7 +81,7 @@ func CollectScopeCheck(in ScopeInput) *config.ScopeCheck {
 			continue
 		}
 		selected = append(selected, config.ReadablePackDeclaration{Pack: lp.Pack, Settings: lp.Settings,
-			Loophole: lp.Name, Grants: lp.Grants})
+			Loophole: lp.Name, Grants: lp.Grants, CallBroker: lp.CallBroker})
 		if lp.CallBroker != nil && lp.Enabled {
 			selectedCallBrokers = append(selectedCallBrokers, config.SelectedCallBrokerScope{Source: lp.CallBroker.Source, Label: lp.Name, Pack: lp.Pack, Declaration: lp.CallBroker})
 		}
@@ -90,7 +90,7 @@ func CollectScopeCheck(in ScopeInput) *config.ScopeCheck {
 		}
 		if len(lp.Grants) > 0 {
 			granting = append(granting, config.GateLoophole{Pack: lp.Pack, Loophole: lp.Name,
-				Access: lp.Access, Grants: lp.Grants, Inert: grantInertLine(lp, in.Runtime, allow)})
+				Access: lp.Access, Grants: lp.Grants, CallBroker: lp.CallBroker, Inert: grantInertLine(lp, in.Runtime, allow)})
 		}
 	}
 	var check *config.ScopeCheck

@@ -47,6 +47,7 @@ func ApprovalLoopholeGrantsPath(workspace string) string {
 type GateLoophole struct {
 	Pack, Loophole, Access string
 	Grants                 []loopholedecl.Grant
+	CallBroker             *loopholedecl.CallBroker
 	// Inert is the inert report's line (loopholes.InertNote.Line) when this setup runs the
 	// loophole not at all, "" when it runs.
 	Inert string
@@ -127,7 +128,7 @@ func WithLoopholeGrants(check *ScopeCheck, workspace string, read *WorkspaceRead
 	inert := map[string]string{}
 	for _, lp := range lps {
 		decls = append(decls, LoopholeGrantDeclaration{Pack: lp.Pack, Loophole: lp.Loophole, Access: lp.Access,
-			Grants: append([]loopholedecl.Grant(nil), lp.Grants...)})
+			Grants: append([]loopholedecl.Grant(nil), lp.Grants...), CallBroker: cloneReadableCallBroker(lp.CallBroker)})
 		if lp.Inert != "" {
 			inert[lp.Pack] = lp.Inert
 		}

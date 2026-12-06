@@ -145,7 +145,7 @@ func (h *CLIHandler) currentAuthority() (brokerscope.File, *jsonx.OrderedMap, er
 			plan, planErr := config.ResolveLoopholeGrants(config.LoopholeGrantInput{
 				User: user, Workspace: workspaceRequest,
 				Declarations: []config.LoopholeGrantDeclaration{{Pack: pack.Name, Loophole: module.Name,
-					Access: module.Decl.Access, Grants: []loopholedecl.Grant{readGrant}}},
+					Access: module.Decl.Access, Grants: []loopholedecl.Grant{readGrant}, CallBroker: b}},
 			})
 			if planErr != nil || len(plan.Packs) != 1 || len(plan.Packs[0].Kinds) != 1 || plan.Packs[0].Kinds[0].Standing != config.LoopholeKindCandidate {
 				return brokerscope.File{}, nil, errors.New("the human no longer allows this pack to read, so nothing ran. Ask the human to run yolo allow on the host")
