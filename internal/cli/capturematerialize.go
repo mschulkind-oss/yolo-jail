@@ -438,6 +438,7 @@ func resolveProgramCaptureFor(store *capture.Store, bin, platform, compatibility
 	if err != nil {
 		return nil, nil, err
 	}
+	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 	return entry, &best.Record, nil
 }
 
@@ -480,6 +481,7 @@ func macosUserCaptures(dir string, bins []string, platform string, forks map[str
 		if err != nil || picked[entry.Key] {
 			continue
 		}
+		_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 		picked[entry.Key] = true
 		stage = append(stage, macosuser.CaptureEntry{Bin: bin, Key: entry.Key, Source: entry.Root})
 	}
@@ -538,6 +540,7 @@ func resolveFloorCapture(store *capture.Store, bin, platform string) (*capture.E
 	if err != nil {
 		return nil, nil, err
 	}
+	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 	return entry, &jail.Record, nil
 }
 
@@ -592,5 +595,6 @@ func resolveForkBuildGuarded(store *capture.Store, bin, platform, source, revisi
 		_ = ob.Release()
 		return nil, nil, nil, err
 	}
+	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 	return entry, &best.Record, ob, nil
 }

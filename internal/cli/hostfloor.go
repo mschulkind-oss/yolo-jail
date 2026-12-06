@@ -778,6 +778,7 @@ func floorPatchedBuild(p hostfloor.Program, g *packsrc.GoodBuild, receiptRecipe 
 	for _, receipt := range records {
 		if receipt.Fork == fork.Key() && receipt.Bin == p.Bin() && receipt.Platform == floorPatchedPlatform() &&
 			receipt.Source == patchedBuildSource(fork.Source) && receipt.Revision == g.Commit && receipt.Recipe == receiptRecipe {
+			_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 			patched.Entry = entry
 			return patched, nil
 		}

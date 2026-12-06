@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -375,6 +376,91 @@ func (s *Store) ReadVerifiedUse(key string) VerifiedUse {
 		return VerifiedUse{}
 	}
 	return readVerifiedUseFile(filepath.Join(s.useDir(), key+".json"), key)
+}
+
+// HasVerifiedUseFile reports whether gc/use/<key>.json exists on disk (even if malformed).
+func (s *Store) HasVerifiedUseFile(key string) (bool, error) {
+	if err := validSegment(key); err != nil {
+		return false, err
+	}
+	_, err := os.Lstat(filepath.Join(s.useDir(), key+".json"))
+	if err == nil {
+		return true, nil
+	}
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return true, err
+}
+
+// FallbackVerifiedUse returns verified use from a managed auto/entries/<key> entry's
+// .yolo-capture-complete mtime when gc/use/<key>.json is absent and the entry has a
+// valid completion marker, manifest, and receipt naming key. Malformed use records,
+// legacy entries, and historical receipt timestamps are never used.
+func (s *Store) FallbackVerifiedUse(key string, records Records) VerifiedUse {
+	if validSegment(key) != nil || s.IsLegacyEntry(key) {
+		return VerifiedUse{}
+	}
+	if exists, err := s.HasVerifiedUseFile(key); err != nil || exists {
+		return VerifiedUse{}
+	}
+	dir := s.AutoEntryDir(key)
+	markerPath := filepath.Join(dir, completeMarker)
+	info, err := os.Lstat(markerPath)
+	if err != nil || !info.Mode().IsRegular() || info.ModTime().IsZero() {
+		return VerifiedUse{}
+	}
+	markerData, err := os.ReadFile(markerPath)
+	if err != nil || strings.TrimSpace(string(markerData)) != key {
+		return VerifiedUse{}
+	}
+	if _, err := ReadManifest(dir); err != nil {
+		return VerifiedUse{}
+	}
+	if records == nil {
+		return VerifiedUse{}
+	}
+	recs, err := records(dir)
+	if err != nil {
+		return VerifiedUse{}
+	}
+	hasReceipt := false
+	for _, r := range recs {
+		if r.Key == key {
+			hasReceipt = true
+			break
+		}
+	}
+	if !hasReceipt {
+		return VerifiedUse{}
+	}
+	return VerifiedUse{Known: true, Time: info.ModTime().UTC()}
+}
+
+// BackfillVerifiedUse persists gc/use/<key>.json from the entry's completion marker
+// mtime when gc/use/<key>.json is absent and the managed entry has a valid completion
+// marker, manifest, and receipt naming key. Legacy entries and existing (including
+// malformed) use records are never mutated.
+func (s *Store) BackfillVerifiedUse(ctx context.Context, key string, records Records) error {
+	u := s.FallbackVerifiedUse(key, records)
+	if !u.Known {
+		return nil
+	}
+	p := filepath.Join(s.useDir(), key+".json")
+	err := s.withFence(ctx, func() error {
+		if exists, err := s.HasVerifiedUseFile(key); err != nil || exists {
+			return err
+		}
+		data, merr := json.Marshal(useRecord{Key: key, UsedAt: u.Time})
+		if merr != nil {
+			return merr
+		}
+		return atomicWriteFile(p, data, 0o644)
+	})
+	if isReadOnlyFS(err) {
+		return nil
+	}
+	return err
 }
 
 func readVerifiedUseFile(path, key string) VerifiedUse {

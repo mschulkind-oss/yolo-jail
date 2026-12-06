@@ -3717,6 +3717,7 @@ func recoverGoodBuildGuarded(store *capture.Store, fork, platform, recipe string
 	if err != nil {
 		return nil, nil
 	}
+	_ = store.RecordVerifiedUse(context.Background(), bestKey)
 	return &packsrc.GoodBuild{Commit: best.Revision, Tag: best.Tag, Version: best.Version, Series: best.Series,
 		Recipe: best.Recipe, Tree: best.Tree, Patches: patches, Entry: bestKey, At: best.Time.Unix()}, ob
 }
@@ -3768,6 +3769,7 @@ func resolvePatchedBuildGuarded(store *capture.Store, fork, bin, platform, sourc
 		_ = ob.Release()
 		return nil, nil, nil, err
 	}
+	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 	return entry, best, ob, nil
 }
 

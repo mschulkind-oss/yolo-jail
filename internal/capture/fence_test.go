@@ -104,7 +104,16 @@ func TestDurablePinsAndCoalescedVerifiedUsePreserveCanonicalMetadata(t *testing.
 		return nil, nil
 	}
 
+	// Admission records verified use for both entries.
+	if u := s.ReadVerifiedUse(oldEntry.Key); !u.Known {
+		t.Fatalf("admission must record verified use, got %+v", u)
+	}
+	if u := s.ReadVerifiedUse(newEntry.Key); !u.Known {
+		t.Fatalf("admission must record verified use for new entry, got %+v", u)
+	}
+
 	// Missing use is unknown, never ancient or receipt time.
+	must(t, os.Remove(filepath.Join(s.useDir(), oldEntry.Key+".json")))
 	if u := s.ReadVerifiedUse(oldEntry.Key); u.Known {
 		t.Fatalf("missing use must be unknown, got %+v", u)
 	}
@@ -238,5 +247,109 @@ func TestConcurrentMaterializationSurvivesRetirement(t *testing.T) {
 	must(t, err)
 	if len(reap.Entries) != 1 || reap.Entries[0].Key != oldEntry.Key {
 		t.Fatalf("expected oldEntry %s to be retired after reader release, got %+v", oldEntry.Key, reap.Entries)
+	}
+}
+
+func TestCommitAdmissionRecordsVerifiedUse(t *testing.T) {
+	s := &Store{Dir: t.TempDir()}
+	staged, err := s.Stage("fresh-admit")
+	must(t, err)
+	must(t, os.MkdirAll(filepath.Join(staged, "bin"), 0o755))
+	must(t, os.WriteFile(filepath.Join(staged, "bin", "tool"), []byte("v1"), 0o755))
+
+	entry, err := s.Admit(staged)
+	must(t, err)
+	u := s.ReadVerifiedUse(entry.Key)
+	if !u.Known || u.Time.IsZero() {
+		t.Fatalf("fresh Admit must record verified use, got %+v", u)
+	}
+
+	// Remove gc/use/<key>.json and re-admit identical bytes (duplicate path):
+	// verified use must be recorded again.
+	must(t, os.Remove(filepath.Join(s.useDir(), entry.Key+".json")))
+	staged2, err := s.Stage("dup-admit")
+	must(t, err)
+	must(t, os.MkdirAll(filepath.Join(staged2, "bin"), 0o755))
+	must(t, os.WriteFile(filepath.Join(staged2, "bin", "tool"), []byte("v1"), 0o755))
+	entry2, err := s.Admit(staged2)
+	must(t, err)
+	if entry2.Key != entry.Key {
+		t.Fatalf("duplicate key mismatch: %s vs %s", entry2.Key, entry.Key)
+	}
+	u2 := s.ReadVerifiedUse(entry.Key)
+	if !u2.Known || u2.Time.IsZero() {
+		t.Fatalf("duplicate Admit must record verified use, got %+v", u2)
+	}
+}
+
+func TestFallbackAndBackfillVerifiedUse(t *testing.T) {
+	s := &Store{Dir: t.TempDir()}
+	receiptTime := time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC)
+	markerTime := time.Date(2026, 11, 15, 12, 30, 0, 0, time.UTC)
+
+	entry, _, _ := admitAutoFixture(t, s, "managed-1", "tool", "managed-bytes", receiptTime)
+	// Simulate an existing managed entry admitted before RecordVerifiedUse was wired.
+	must(t, os.Remove(filepath.Join(s.useDir(), entry.Key+".json")))
+	markerPath := filepath.Join(entry.Root, completeMarker)
+	must(t, os.Chtimes(markerPath, markerTime, markerTime))
+
+	read := func(dir string) ([]Record, error) {
+		k := filepath.Base(dir)
+		if _, err := os.Stat(ReceiptsPath(dir)); err != nil {
+			return nil, err
+		}
+		return []Record{{Key: k, Bin: "tool", Platform: "linux/amd64", Time: receiptTime}}, nil
+	}
+
+	// Fallback returns marker mtime, never historical receipt time.
+	fb := s.FallbackVerifiedUse(entry.Key, read)
+	if !fb.Known || !fb.Time.Equal(markerTime) {
+		t.Fatalf("FallbackVerifiedUse = %+v, want %v (receiptTime was %v)", fb, markerTime, receiptTime)
+	}
+
+	// Legacy entries must remain conservative (unknown, never backfilled or mutated).
+	legacyKey := legacyFixture(t, s, "legacy-1", "legacy-bytes")
+	must(t, os.Remove(filepath.Join(s.useDir(), legacyKey+".json")))
+	if lfb := s.FallbackVerifiedUse(legacyKey, read); lfb.Known {
+		t.Fatalf("legacy FallbackVerifiedUse must be unknown, got %+v", lfb)
+	}
+	must(t, s.BackfillVerifiedUse(context.Background(), legacyKey, read))
+	if exists(filepath.Join(s.useDir(), legacyKey+".json")) || !s.IsLegacyEntry(legacyKey) {
+		t.Fatalf("legacy entry must not be backfilled or mutated")
+	}
+
+	// Maintenance Pass with Records backfills gc/use/<key>.json for managed entry.
+	_, err := s.Pass(context.Background(), PassOptions{Records: read})
+	must(t, err)
+	got := s.ReadVerifiedUse(entry.Key)
+	if !got.Known || !got.Time.Equal(markerTime) {
+		t.Fatalf("after Pass backfill ReadVerifiedUse = %+v, want %v", got, markerTime)
+	}
+
+	// Malformed gc/use/<key>.json must remain unknown and must not be overwritten.
+	malformedEntry, _, _ := admitAutoFixture(t, s, "managed-bad-use", "tool", "bad-use-bytes", receiptTime)
+	must(t, os.WriteFile(filepath.Join(s.useDir(), malformedEntry.Key+".json"), []byte("{corrupt"), 0o644))
+	if mfb := s.FallbackVerifiedUse(malformedEntry.Key, read); mfb.Known {
+		t.Fatalf("malformed use must not fall back, got %+v", mfb)
+	}
+	must(t, s.BackfillVerifiedUse(context.Background(), malformedEntry.Key, read))
+	raw, err := os.ReadFile(filepath.Join(s.useDir(), malformedEntry.Key+".json"))
+	must(t, err)
+	if string(raw) != "{corrupt" {
+		t.Fatalf("malformed use file was overwritten: %q", string(raw))
+	}
+
+	// Missing manifest or missing receipt stays unknown.
+	noManifest, _, _ := admitAutoFixture(t, s, "managed-no-man", "tool", "no-man-bytes", receiptTime)
+	must(t, os.Remove(filepath.Join(s.useDir(), noManifest.Key+".json")))
+	must(t, os.Remove(ManifestPath(noManifest.Root)))
+	if nm := s.FallbackVerifiedUse(noManifest.Key, read); nm.Known {
+		t.Fatalf("missing manifest must stay unknown, got %+v", nm)
+	}
+	noReceipt, _, _ := admitAutoFixture(t, s, "managed-no-rec", "tool", "no-rec-bytes", receiptTime)
+	must(t, os.Remove(filepath.Join(s.useDir(), noReceipt.Key+".json")))
+	must(t, os.Remove(ReceiptsPath(noReceipt.Root)))
+	if nr := s.FallbackVerifiedUse(noReceipt.Key, read); nr.Known {
+		t.Fatalf("missing receipt must stay unknown, got %+v", nr)
 	}
 }

@@ -35,9 +35,13 @@ func Measure(store *capture.Store) (storegc.Snapshot, error) {
 	}
 	var snap storegc.Snapshot
 	for _, e := range usage.Entries {
+		use := e.Use
+		if !e.Legacy && !use.Known {
+			use = store.FallbackVerifiedUse(e.Name, capturerecords.Read)
+		}
 		entry := storegc.Entry{Key: e.Name, Kind: storegc.KindComplete, Size: sizeOf(e.TreeUsage),
 			Protected: e.Protected, Pinned: e.Pinned, Reconstructible: !e.Legacy,
-			LastUse: e.Use.Time, LastUseKnown: e.Use.Known, Superseded: !winners[e.Name]}
+			LastUse: use.Time, LastUseKnown: use.Known, Superseded: !winners[e.Name]}
 		if e.Legacy {
 			entry.Kind = storegc.KindLegacy
 		}

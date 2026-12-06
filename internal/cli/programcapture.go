@@ -100,6 +100,7 @@ func prepareProgramCapture(ctx context.Context, store *capture.Store, inputs cap
 		return nil, err
 	}
 	if entry != nil {
+		_ = store.RecordVerifiedUse(ctx, entry.Key)
 		return entry, nil
 	}
 	// A new build is about to consume space: it is required, so only an unreservable

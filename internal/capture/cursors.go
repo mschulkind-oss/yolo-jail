@@ -208,6 +208,9 @@ type PassOptions struct {
 	// StagingAbandoned reports whether the producer of a staging directory is provably gone
 	// (P2: never age alone). Nil retains every staging directory.
 	StagingAbandoned func(id string) (bool, error)
+	// Records reads an entry's receipts for optional verified-use backfill of complete
+	// managed entries that lack gc/use/<key>.json.
+	Records Records
 }
 
 // UnknownTree is a tree no protocol step explains. It is retained and labeled unknown (P1).
@@ -300,7 +303,15 @@ func (s *Store) Pass(ctx context.Context, opts PassOptions) (PassReport, error) 
 		rep.StagingRemoved = append(rep.StagingRemoved, id)
 	}
 	rep.Pending = page(ClassPending)
-	page(ClassComplete)
+	complete := page(ClassComplete)
+	if opts.Records != nil {
+		for _, key := range complete {
+			if err := ctx.Err(); err != nil {
+				return rep, err
+			}
+			note(s.BackfillVerifiedUse(ctx, key, opts.Records))
+		}
+	}
 	for _, name := range page(ClassLegacy) {
 		rep.Unknown = append(rep.Unknown, UnknownTree{ClassLegacy, name, "legacy entry not migrated"})
 	}

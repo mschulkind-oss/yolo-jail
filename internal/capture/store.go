@@ -439,6 +439,7 @@ func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, 
 		}
 		if duplicate {
 			entry = &Entry{Key: key, Root: entryPath, Tree: TreeDir(entryPath), Digest: digest}
+			_ = s.RecordVerifiedUse(ctx, key)
 			return nil
 		}
 		var err error
@@ -525,6 +526,7 @@ func (s *Store) commitAdmission(staged, key, digest string, whole bool) (*Entry,
 	if err := os.WriteFile(filepath.Join(entry, completeMarker), []byte(key+"\n"), 0o644); err != nil {
 		return nil, err
 	}
+	_ = s.RecordVerifiedUse(context.Background(), key)
 	return &Entry{Key: key, Root: entry, Tree: tree, Digest: digest}, nil
 }
 
