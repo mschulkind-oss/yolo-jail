@@ -27,7 +27,7 @@ func retired(p Plan) map[string]Reason {
 
 func TestDefaultsAreGCD3(t *testing.T) {
 	p := DefaultPolicy()
-	if p.HighBytes != 8*GiB || p.TargetBytes != 6*GiB || p.HighKeys != 1000 || p.TargetKeys != 750 ||
+	if p.HighBytes != 24*GiB || p.TargetBytes != 18*GiB || p.HighKeys != 1000 || p.TargetKeys != 750 ||
 		p.UnusedWindow != day(30) || p.SupersededWindow != day(7) || p.MetadataTarget != 64*MiB ||
 		p.FreeRecoveryMargin != 2*GiB ||
 		p.Budget != (Budget{Runtime: 30 * time.Second, FSOps: 1000, RetirementStarts: 16}) {

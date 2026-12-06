@@ -79,7 +79,7 @@ func TestPlanCompactsMetadataOverTarget(t *testing.T) {
 func overStore() Snapshot {
 	var es []Entry
 	for i := 0; i < 5; i++ {
-		e := complete(string(rune('a'+i)), 2*GiB, day(100))
+		e := complete(string(rune('a'+i)), 5*GiB, day(100))
 		e.Protected = true
 		es = append(es, e)
 	}
@@ -87,7 +87,7 @@ func overStore() Snapshot {
 }
 
 func TestProtectedOverageRefusesDiscretionaryAdmission(t *testing.T) {
-	snap := overStore() // 10 GiB protected > 8 GiB high
+	snap := overStore() // 25 GiB protected > 24 GiB high
 	plan := PlanPass(snap, DefaultPolicy(), t0)
 	if !plan.Overage.Bytes || len(plan.Actions) != 0 {
 		t.Fatalf("protected bytes must be retained and overage reported: %+v", plan)
@@ -150,7 +150,7 @@ func TestDiscretionaryRefusedOnFreeSpacePressureAndUnboundedRetention(t *testing
 	unknown := complete("u", 0, day(1))
 	unknown.Size = UnknownSize()
 	unknown.Protected = true
-	big := complete("big", 7*GiB, day(1))
+	big := complete("big", 19*GiB, day(1))
 	big.Protected = true
 	if d := Admit(Snapshot{Entries: []Entry{unknown, big}}, DefaultPolicy(), Request{Class: Cache}); d.Allowed || d.Reason != RefusalUnboundedSize {
 		t.Fatalf("unknown retained bytes admitted as bounded: %+v", d)

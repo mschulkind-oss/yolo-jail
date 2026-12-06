@@ -49,11 +49,11 @@ type Policy struct {
 	Budget           Budget
 }
 
-// DefaultPolicy returns the GC-D3 initial defaults.
+// DefaultPolicy returns the GC-D3 defaults.
 func DefaultPolicy() Policy {
 	return Policy{
-		HighBytes:           8 * GiB,
-		TargetBytes:         6 * GiB,
+		HighBytes:           24 * GiB,
+		TargetBytes:         18 * GiB,
 		HighKeys:            1000,
 		TargetKeys:          750,
 		UnusedWindow:        30 * 24 * time.Hour,
