@@ -526,7 +526,7 @@ func TestAWSAuthServesAYoloHostAgentThroughItsDoorway(t *testing.T) {
 			t.Errorf("the stand-in pi did not see %s:\n%s%s", want, r.combined(), awsAuthDaemonLog(t))
 		}
 	}
-	for _, want := range []string{`opened the "aws-auth" doorway`, `Profile bedrock: declared by bedrock; pi → provider "bedrock"`} {
+	for _, want := range []string{`started a local connection to the host's "aws-auth" service`, `Profile bedrock: declared by bedrock; pi → provider "bedrock"`} {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("the launch must say %q:\n%s", want, r.stderr)
 		}
@@ -596,7 +596,7 @@ func TestAWSAuthWithholdsItsPointerFromABedrockKeyHostAgent(t *testing.T) {
 	if !strings.Contains(r.stdout, "BEARER=present") {
 		t.Errorf("pi on bedrock-key was not handed the Bedrock API key:\n%s", r.combined())
 	}
-	if strings.Contains(r.stderr, `opened the "aws-auth" doorway`) {
+	if strings.Contains(r.stderr, `started a local connection to the host's "aws-auth" service`) {
 		t.Errorf("a launch where no agent claims aws-auth's pointer opened its doorway:\n%s", r.stderr)
 	}
 	if strings.Contains(r.combined(), probe) {
