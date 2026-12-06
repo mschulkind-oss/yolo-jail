@@ -688,3 +688,57 @@ func TestSelectedNPMResolutionObservesRuntimeAndRejectsLockConflict(t *testing.T
 		t.Fatal("unobserved installer runtime accepted")
 	}
 }
+
+func TestObserveNPMCaptureRuntimeWithReadOnlyHome(t *testing.T) {
+	imagePath := filepath.Join(t.TempDir(), "image-id")
+	if err := os.WriteFile(imagePath, []byte("test-image-id\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldImage := npmCaptureImagePath
+	npmCaptureImagePath = imagePath
+	t.Cleanup(func() { npmCaptureImagePath = oldImage })
+
+	binDir := t.TempDir()
+	recordPath := filepath.Join(t.TempDir(), "userconfig-path")
+	nodePath := filepath.Join(binDir, "node")
+	nodeScript := "#!/bin/sh\nset -eu\nprintf '%s' \"$NPM_CONFIG_USERCONFIG\" > " + shquote.Quote(recordPath) + "\nprintf '%s\\n' '{\"node\":\"v22.0.0\",\"abi\":\"127\",\"platform\":\"linux\",\"arch\":\"x64\"}'\n"
+	if err := os.WriteFile(nodePath, []byte(nodeScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	npmPath := filepath.Join(binDir, "npm")
+	if err := os.WriteFile(npmPath, []byte("#!/bin/sh\necho 10.9.0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	roHome := t.TempDir()
+	if err := os.Chmod(roHome, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(roHome, 0o755) })
+
+	got, err := observeNPMCaptureRuntime(context.Background(), roHome, nodePath)
+	if err != nil {
+		t.Fatalf("observeNPMCaptureRuntime with read-only home failed: %v", err)
+	}
+	if got.Image != "test-image-id" || got.Node != "v22.0.0" || got.NPM != "10.9.0" || got.Platform != "linux/amd64" || got.ABI != "127" || got.NodeDigest == "" || got.TrustStore != npmCaptureTrustStore {
+		t.Fatalf("unexpected observed runtime: %+v", got)
+	}
+	entries, err := os.ReadDir(roHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("read-only home was modified: %v", entries)
+	}
+	recorded, err := os.ReadFile(recordPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userConfig := string(recorded)
+	if userConfig == "" || strings.HasPrefix(userConfig, roHome+string(filepath.Separator)) {
+		t.Fatalf("userConfig %q should not be under read-only home %q", userConfig, roHome)
+	}
+	if _, err := os.Lstat(filepath.Dir(userConfig)); !os.IsNotExist(err) {
+		t.Fatalf("temporary npm config dir %q was not cleaned up: %v", filepath.Dir(userConfig), err)
+	}
+}

@@ -397,7 +397,7 @@ func npmCaptureNPM(node string) (string, error) {
 }
 
 func observeNPMCaptureRuntime(ctx context.Context, home, node string) (npmCaptureRuntime, error) {
-	userConfig, cleanup, err := createNPMCaptureUserConfig(home)
+	userConfig, cleanup, err := createNPMCaptureUserConfig("")
 	if err != nil {
 		return npmCaptureRuntime{}, err
 	}
