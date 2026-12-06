@@ -669,7 +669,7 @@ func TestGitHubBrokerAWideningEntryAdmitsARepositoryForOneWorkspace(t *testing.T
 		t.Fatalf("a launch whose workspace entry changed started with no approval:\n%s", r.combined())
 	}
 	for _, s := range []string{"repository scope", "+ yolo-lib/lib", config.WorkspaceConfigName, "added",
-		"github-broker: 1 added, 0 removed, 0 source changed", "(brokered.github.repos)", "--accept-config-changes"} {
+		"github-broker: 1 added, 0 removed, 0 now read from a different place", "(brokered.github.repos)", "--accept-config-changes"} {
 		if !strings.Contains(r.combined(), s) {
 			t.Errorf("the refusal does not name %q:\n%s", s, r.combined())
 		}
