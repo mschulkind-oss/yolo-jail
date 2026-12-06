@@ -92,6 +92,14 @@ Exec flags (yolo host -- ...):
                                 any YOLO_ALLOW_* variable, and no config key. A jail launch
                                 takes the same flag, and the jail holds the set for its
                                 whole life (` + "`yolo run --help`" + `).
+  --credentials-only            Fast credential-only launch for non-agent host daemons:
+                                requires --with-credentials and skips host.apply_gate
+                                (surface/skill sync), upstream git fork checks, host_floor
+                                program materialization, and host pack refresh. Resolves
+                                only the granted provider credentials, runs all credential
+                                safety and disclosure checks on stderr, and execs the
+                                command directly. Incompatible with -p / --profile and
+                                --update / -u.
   --timing                      Time this launch: record its stages' spans in
                                 the host timing log in ~/.local/share/yolo-jail/logs and
                                 print the table before the command starts, as a jail
@@ -180,6 +188,7 @@ Examples:
   yolo -p bedrock host -- claude      # the same launch, with -p before host
   yolo host --with-credentials zai -- curl ...   # any command, handed zai's key
   yolo host --with-credentials all -- usage-bar   # every provider's key, keys only
+  yolo host --credentials-only --with-credentials all -- tokenbadger   # host daemon, keys only (skips surfaces, forks, floor)
   yolo host -p bedrock --with-credentials zai -- claude   # bedrock, plus zai's key
   eval "$(yolo host env)"             # the same environment, in this shell
   eval "$(yolo host env --with-credentials zai)"   # zai's key, in this shell
@@ -298,8 +307,9 @@ func hostExecWithoutCommand(flagArgs []string, out, errw io.Writer) int {
 
 // hostExecFlags is what the exec half accepts before `--`.
 type hostExecFlags struct {
-	update  bool
-	profile string
+	update          bool
+	credentialsOnly bool
+	profile         string
 	// grant is the --with-credentials request, nil when the flag was not given: the only
 	// spelling that makes one (credential-sources-separation.md OQ-ES5, ruled for the host).
 	grant *hostGrantRequest
@@ -406,6 +416,9 @@ type hostGrantRequest struct {
 // TestTheJailGrantFlagIsTheHostsSpelling keeps the two one spelling.
 const withCredentialsFlag = "--with-credentials"
 
+// credentialsOnlyFlag is the fast, pack-isolated host daemon credential-injection flag.
+const credentialsOnlyFlag = "--credentials-only"
+
 // addGrantValue folds one --with-credentials value into the request: comma-separated, every
 // element a name. An empty element is refused rather than dropped — `--with-credentials ""`
 // asking for nothing is a mistake, and a grant that silently grants nothing hides it.
@@ -486,6 +499,10 @@ func parseHostExecFlags(args []string, errw io.Writer) (hostExecFlags, bool) {
 		}
 		if a == "--update" || a == "-u" {
 			f.update = true
+			continue
+		}
+		if a == credentialsOnlyFlag {
+			f.credentialsOnly = true
 			continue
 		}
 		if a == hostTimingFlag {
@@ -665,12 +682,22 @@ func hostExec(flagArgs, cmd []string, out, errw io.Writer, stdin io.Reader) int 
 		fmt.Fprintf(errw, "yolo host: nothing to run after `--`\n\n%s\n", hostUsage)
 		return 2
 	}
+	if flags.credentialsOnly {
+		if rc := validateCredentialsOnlyFlags(flags, cmd, errw); rc != 0 {
+			return rc
+		}
+	}
 	hostSetup, rc := resolveHostSetup(flags.setup, os.Getenv, runtime.GOOS, errw)
 	if rc != 0 {
 		return rc
 	}
 	flags.resolved = hostSetup
 	if hostSetup.RunAs == setup.RunAsYoloAccount {
+		if flags.credentialsOnly {
+			fmt.Fprintf(errw, "yolo host: %s is not supported with --setup %s; use --setup host-self or omit --setup.\n",
+				credentialsOnlyFlag, hostSetup.Name)
+			return 2
+		}
 		opts := run.NewDefaultOptions()
 		opts.Color = true
 		opts.Invocation = append([]string{}, os.Args[1:]...)
@@ -712,9 +739,39 @@ func hostExec(flagArgs, cmd []string, out, errw io.Writer, stdin io.Reader) int 
 	appendHostRunAuditLog(hostAuditWorkspace(), hostSetup.Name, cmd, errw)
 	trace := startHostLaunchTrace(cmd[0], flags.timing, errw)
 	trace.recordInvocation()
-	rc = hostLaunch(flags, profile, cmd, out, trace.errw, errw, stdin, trace)
+	if flags.credentialsOnly {
+		rc = hostLaunchCredentialsOnly(flags, cmd, trace.errw, trace)
+	} else {
+		rc = hostLaunch(flags, profile, cmd, out, trace.errw, errw, stdin, trace)
+	}
 	trace.end(rc)
 	return rc
+}
+
+func validateCredentialsOnlyFlags(flags hostExecFlags, cmd []string, errw io.Writer) int {
+	if flags.grant == nil {
+		cmdHint := "<command>"
+		if len(cmd) > 0 {
+			cmdHint = shquote.Join(cmd)
+		}
+		fmt.Fprintf(errw, "yolo host: %s requires %s <provider[,provider...]|all> to specify which provider credentials to inject.\n"+
+			"  Retry with e.g. `yolo host %s %s all -- %s`.\n",
+			credentialsOnlyFlag, withCredentialsFlag, credentialsOnlyFlag, withCredentialsFlag, cmdHint)
+		return 2
+	}
+	if flags.profile != "" {
+		fmt.Fprintf(errw, "yolo host: %s cannot be combined with -p / --profile (%q): %s injects provider keys only and selects no agent profile.\n"+
+			"  Drop -p / --profile, or drop %s to launch with a profile.\n",
+			credentialsOnlyFlag, flags.profile, credentialsOnlyFlag, credentialsOnlyFlag)
+		return 2
+	}
+	if flags.update {
+		fmt.Fprintf(errw, "yolo host: %s cannot be combined with --update / -u: %s skips program preparation and host_floor materialization.\n"+
+			"  Drop --update / -u, or drop %s to update and launch an agent.\n",
+			credentialsOnlyFlag, credentialsOnlyFlag, credentialsOnlyFlag)
+		return 2
+	}
+	return 0
 }
 
 func hostAuditWorkspace() string {
@@ -1283,6 +1340,119 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 		return 126
 	}
 	return 0 // unreachable: a successful Exec never returns
+}
+
+// hostLaunchCredentialsOnly is the fast, pack-isolated credential-injection path for
+// `yolo host --credentials-only --with-credentials <...> -- <cmd...>`. It skips host pack
+// refresh, host.apply_gate (surfaces/skills), upstream git fork checks, host_floor program
+// materialization, model menus, and session homes, while still enforcing all credential
+// safety/disclosure checks and exec'ing <cmd...> directly.
+func hostLaunchCredentialsOnly(flags hostExecFlags, cmd []string, errw io.Writer, trace *hostLaunchTrace) int {
+	if rc, refused := retiredHostManagementRefusal(errw, "yolo host"); refused {
+		return rc
+	}
+	var launch *hostComposition
+	trace.phase(errw, "host.compose", "Composing credentials", func(w io.Writer) bool {
+		launch = composeHostLaunchWith(cmd[0], hostNoProfile(filepath.Base(cmd[0])), flags.grant, func(msg string) {
+			fmt.Fprintf(w, "Warning: %s\n", msg)
+		}, hostServicesRefuse)
+		return true
+	})
+	trace.recordComposition(launch, "")
+
+	sp := trace.span("host.preflight")
+	if rc := hostPreflightCredentialsOnly(launch, errw); rc != 0 {
+		sp.End()
+		return rc
+	}
+	sp.End()
+
+	lp := hostLaunchPath()
+	childPath := hostChildPath(lp, "")
+	var resolved hostTarget
+	var rc int
+	trace.phase(errw, "host.resolve_target", "Resolving "+filepath.Base(cmd[0]), func(w io.Writer) bool {
+		resolved, rc = resolveHostCredentialsOnlyTarget(cmd[0], lp, w)
+		return rc == 0
+	})
+	if rc != 0 {
+		return rc
+	}
+	target := resolved.Path
+
+	if line := launch.providerEnvLine(); line != "" {
+		fmt.Fprintf(errw, "yolo host: %s\n", line)
+	}
+
+	environ := launch.childEnviron(childPath)
+	hostSession, err := run.OpenHostSession(launch.workspace, flags.resolved, paths.IsMacOS, errw)
+	if err != nil {
+		fmt.Fprintf(errw, "yolo host: could not record this launch for `yolo ps` (%v), so it does not list %s. "+
+			"The launch goes on; `yolo ps` lists the next one.\n", err, cmd[0])
+	} else {
+		defer hostSession.End()
+	}
+
+	trace.handOver()
+	printHostStartingLine(errw, cmd[0], resolved)
+	packload.ReleaseEmbedded()
+	if err := hostSession.KeepAcrossExec(); err != nil {
+		fmt.Fprintf(errw, "yolo host: could not hand this launch's session lock to %s (%v), so `yolo ps` "+
+			"will not list it once it starts.\n", cmd[0], err)
+	}
+	trace.log.HandedOver("exec")
+	if err := hostSyscallExec(target, cmd, environ); err != nil {
+		fmt.Fprintf(errw, "yolo host: exec %s: %v\n", target, err)
+		return 126
+	}
+	return 0 // unreachable: a successful Exec never returns
+}
+
+func hostPreflightCredentialsOnly(launch *hostComposition, errw io.Writer) int {
+	if launch.err != nil {
+		fmt.Fprintf(errw, "yolo host: refusing to launch: %v\n", launch.err)
+		return 1
+	}
+	for _, line := range launch.selectionLines() {
+		fmt.Fprintf(errw, "yolo host: %s\n", line)
+	}
+	refusal, warnings := launch.envOverrideLines(os.Getenv)
+	for _, w := range warnings {
+		printHostLines(errw, w)
+	}
+	if len(refusal) > 0 {
+		printHostLines(errw, refusal)
+		return 1
+	}
+	blocks := [][]string{launch.regionLines()}
+	for _, line := range launch.shadowLines() {
+		blocks = append(blocks, []string{line})
+	}
+	for _, block := range append(blocks, launch.credentialScopeLines(), launch.grantLines()) {
+		printHostLines(errw, block)
+	}
+	return 0
+}
+
+func resolveHostCredentialsOnlyTarget(cmd0 string, lp *hostpath.Launch, errw io.Writer) (hostTarget, int) {
+	floorBin := hostFloorBinDir()
+	child := hostChildLaunch(lp)
+	target, err := child.LookPathSkipping(cmd0, floorBin)
+	if err != nil {
+		line := ""
+		if !strings.ContainsRune(cmd0, os.PathSeparator) {
+			line = child.MissLine(hostpath.Miss{Bin: cmd0, Skipping: []string{floorBin}})
+		}
+		if line == "" {
+			line = err.Error()
+		}
+		fmt.Fprintf(errw, "yolo host: %s\n", line)
+		return hostTarget{}, 127
+	}
+	if strings.ContainsRune(cmd0, os.PathSeparator) {
+		return hostTarget{Path: target, Origin: originGiven}, 0
+	}
+	return hostTarget{Path: target, Origin: originPath, Part: child.PartOf(filepath.Dir(target))}, 0
 }
 
 // hostPreflight is the launch's pre-flights over its composition, in order, each refusing with

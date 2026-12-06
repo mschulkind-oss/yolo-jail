@@ -402,6 +402,14 @@ refuses, naming the known ones. Only the typed flag grants
 takes the same flag since 2026-10-05, and the jail holds the set for its whole life
 ([§5.2](../design/credential-sources-separation.md#52-the-jail-half---with-credentials-at-a-jail-launch-built)).
 
+**`--credentials-only` is the fast, pack-isolated path for non-agent host daemons.**
+`yolo host --credentials-only --with-credentials all -- <cmd...>` requires `--with-credentials`
+(refusing without it and refusing `-p` / `--profile` or `--update` / `-u`) and skips
+`host.apply_gate` (surface and skill sync), upstream git fork checks, `host_floor` program
+materialization, and host pack refresh. It resolves only the granted provider credentials,
+enforces all credential safety and disclosure checks on stderr, and `exec`s `<cmd...>` directly,
+isolated from unrelated pack build or materialization failures.
+
 **A profile the wire bridge serves starts the bridge for that launch.** `yolo host -p cerebras --
 claude` and `yolo host -p codex -- claude` start the bridge's host half as the launch's own
 child, on a loopback port it picked, answering only that launch's caller token, which claude gets
