@@ -759,7 +759,7 @@ func TestPackBrokerHTTPEndToEnd(t *testing.T) {
 	// plain-loopback fixture is not. Nothing is filed for the human, nothing is sent.
 	for name, body := range map[string]string{"single write": write, "multi write": multi} {
 		rc, out := r.httpCall("evaluate", "", body)
-		if !strings.Contains(lower(out), "refused") || !strings.Contains(lower(out), "ancestry") {
+		if !strings.Contains(lower(out), "refused") || !strings.Contains(lower(out), "confirm which project this write belongs to") {
 			t.Errorf("%s: want a fail-closed ancestry refusal, rc=%d out=%q", name, rc, out)
 		}
 		if rc, out := r.httpCall("ask", "", body); len(r.pending()) != 0 {
@@ -793,7 +793,7 @@ func TestPackBrokerHTTPEndToEnd(t *testing.T) {
 		hostEnv: []string{"FIXTURE_CLIENT_TOKEN=" + fx.token}})
 	defer signed.stop()
 	rc, out := signed.httpCall("act", "operationName=ReadAlpha", read)
-	if rc == 0 || !strings.Contains(lower(out), "signer") {
+	if rc == 0 || !strings.Contains(lower(out), "signs itself") {
 		t.Fatalf("the custom signer path must be refused by name: rc=%d out=%q\n%s", rc, out, signed.log())
 	}
 	if _, writes := fx.inspect(); writes != 0 {
