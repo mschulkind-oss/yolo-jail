@@ -165,7 +165,7 @@ func TestTheChildBuildJailsOwnStreamsCrossApart(t *testing.T) {
 			t.Cleanup(func() { forkBuildChildCommand = prev })
 			var out, errw, jailOut, jailErr bytes.Buffer
 			readies := 0
-			rc, bound := runForkBuildChild(context.Background(), time.Hour, "/s", forkBuild{},
+			rc, bound := runForkBuildChild(context.Background(), time.Hour, t.TempDir(), forkBuild{},
 				captureStreams{out: &out, errw: &errw, jailOut: &jailOut, jailErr: &jailErr,
 					jailReady: func() { readies++ }}, false)
 			if rc != 125 || bound {

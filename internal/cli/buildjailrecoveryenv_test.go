@@ -27,7 +27,7 @@ func TestTheBuildJailChildIsNotHandedTheOuterLaunchsRecoveryHatches(t *testing.T
 	}
 	t.Cleanup(func() { forkBuildChildCommand = prev })
 	var jailOut, errw bytes.Buffer
-	rc, _ := runForkBuildChild(context.Background(), time.Hour, "/s", forkBuild{},
+	rc, _ := runForkBuildChild(context.Background(), time.Hour, t.TempDir(), forkBuild{},
 		captureStreams{out: &bytes.Buffer{}, errw: &errw, jailOut: &jailOut, jailErr: &bytes.Buffer{}}, false)
 	if rc != 0 {
 		t.Fatalf("the child = %d: %s", rc, errw.String())

@@ -873,11 +873,11 @@ func TestTheChildBuildJailIsStoppedByTheScopeAndTheBound(t *testing.T) {
 	t.Cleanup(func() { forkBuildChildCommand = prev })
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(300 * time.Millisecond); cancel() }()
-	rc, bound := runForkBuildChild(ctx, time.Hour, "/s", forkBuild{}, discardStreams, false)
+	rc, bound := runForkBuildChild(ctx, time.Hour, t.TempDir(), forkBuild{}, discardStreams, false)
 	if rc != 130 || bound {
 		t.Errorf("a cancelled child = %d, bound %v; want the SIGINT's 130 and no bound", rc, bound)
 	}
-	rc, bound = runForkBuildChild(context.Background(), 300*time.Millisecond, "/s", forkBuild{}, discardStreams, false)
+	rc, bound = runForkBuildChild(context.Background(), 300*time.Millisecond, t.TempDir(), forkBuild{}, discardStreams, false)
 	if rc != 130 || !bound {
 		t.Errorf("a child past its bound = %d, bound %v; want 130 and the bound", rc, bound)
 	}
