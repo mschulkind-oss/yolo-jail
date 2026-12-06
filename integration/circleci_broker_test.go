@@ -22,7 +22,7 @@ func TestCircleCIFakeHostCLIUsesRealClassifier(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "circleci"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	packHome(t, `{"packs":["circleci"],"allow":{"circleci":{"always":["read"]}}}`)
+	packHome(t, `{"packs":["circleci","git"],"allow":{"circleci":{"always":["read"]}}}`)
 	// XDG_CONFIG_HOME is declared host environment, so it must be set to show it is
 	// redacted. It names the isolated HOME's .config, where packHome links
 	// .config/containers: podman reads its machine connections from
@@ -96,7 +96,7 @@ func TestCircleCIClassifierSurfaceThroughTheRealClassifier(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "circleci"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	packHome(t, `{"packs":["circleci"],"allow":{"circleci":{"always":["read"]}}}`)
+	packHome(t, `{"packs":["circleci","git"],"allow":{"circleci":{"always":["read"]}}}`)
 	env := []string{
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"CIRCLE_TOKEN=synthetic-circleci-host-token",
