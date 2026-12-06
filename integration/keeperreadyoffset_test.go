@@ -51,9 +51,9 @@ func TestADeathInTheReadyWindowIsToldOnceAtTheFirstSessionsQuit(t *testing.T) {
 	dir := writeProject(t, `{}`)
 	cname := jailName(dir)
 	logPath := filepath.Join(paths.GlobalStorage(), "logs", "jail-keeper-"+cname+".log")
-	ready := "holds " + cname + " until its last session leaves"
+	ready := "keeps " + cname + " running until its last session quits"
 	want := "host service '" + service + "' went down"
-	started := regexp.MustCompile(`keeper: started, pid (\d+)`)
+	started := regexp.MustCompile(`Started the background yolo process \(pid (\d+)\)\.`)
 
 	run := startYoloBackground(t, "first", dir, `echo SESSION-IN-$((40+2))`)
 	var m []string

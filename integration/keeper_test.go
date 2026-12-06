@@ -80,8 +80,8 @@ func TestQuittingTheFirstSessionLeavesTheOthersRunning(t *testing.T) {
 	t.Cleanup(func() { writeRelease(t, dir, releaseFirst) })
 	awaitOutput(t, first, regexp.MustCompile(`FIRST-IN-42`))
 	awaitLaunchLockReleased(t, dir, first)
-	if !strings.Contains(first.combined(), "keeper: yolo internal daemon jail-keeper will hold") ||
-		!regexp.MustCompile(`keeper: started, pid \d+`).MatchString(first.combined()) {
+	if !strings.Contains(first.combined(), "A background yolo process keeps ") ||
+		!regexp.MustCompile(`Started the background yolo process \(pid \d+\)\.`).MatchString(first.combined()) {
 		t.Errorf("the fresh launch did not disclose its keeper:\n%s", first.combined())
 	}
 	keeper := keeperPID(t, dir)
@@ -135,7 +135,7 @@ func TestQuittingTheFirstSessionLeavesTheOthersRunning(t *testing.T) {
 	if !strings.Contains(second.combined(), "SECOND-OUT-42") {
 		t.Errorf("the second session did not finish its command:\n%s", second.combined())
 	}
-	if !strings.Contains(second.combined(), "keeper: the last session of "+cname+" left; ending the jail") {
+	if !strings.Contains(second.combined(), "The last session of "+cname+" quit. Ending the jail.") {
 		t.Errorf("the last quit did not stream the keeper's teardown:\n%s", second.combined())
 	}
 	if n := runningContainers(t, cname); n != 0 {
@@ -192,7 +192,7 @@ func TestAKilledKeeperLeavesItsSessionsAndRefusesArrivals(t *testing.T) {
 	if !strings.Contains(first.combined(), "FIRST-OUT-42") {
 		t.Errorf("the session did not finish its command:\n%s", first.combined())
 	}
-	if !strings.Contains(first.combined(), "This jail's keeper is gone, and this was its last session") {
+	if !strings.Contains(first.combined(), "The yolo process that kept this jail running has exited, and this was its last session") {
 		t.Errorf("the last session did not say it reaps the unkept jail:\n%s", first.combined())
 	}
 	if n := runningContainers(t, cname); n != 0 {
@@ -320,7 +320,7 @@ func TestAKilledMainProcessClientLeavesTheJailKept(t *testing.T) {
 	if rc := first.wait(t, jailTimeout()); rc != 0 {
 		t.Errorf("the session ended rc %d:\n%s", rc, first.combined())
 	}
-	if !strings.Contains(first.combined(), "keeper: the last session of "+cname+" left; ending the jail") {
+	if !strings.Contains(first.combined(), "The last session of "+cname+" quit. Ending the jail.") {
 		t.Errorf("the last quit did not stream the keeper's teardown:\n%s", first.combined())
 	}
 	if n := runningContainers(t, cname); n != 0 {

@@ -60,13 +60,13 @@ import (
 // the jail, and no container of the workspace runs.
 func TestASIGINTBetweenReadyAndTheFirstSessionEndsTheJailPromptly(t *testing.T) {
 	requireJail(t)
-	started := regexp.MustCompile(`keeper: started, pid (\d+)`)
+	started := regexp.MustCompile(`Started the background yolo process \(pid (\d+)\)\.`)
 	const bound = 10 * time.Second // half the launch's 20 s unwind bound
 	for try := 1; try <= 3; try++ {
 		dir := writeProject(t, `{}`)
 		cname := jailName(dir)
 		logPath := filepath.Join(paths.GlobalStorage(), "logs", "jail-keeper-"+cname+".log")
-		ready := "holds " + cname + " until its last session leaves"
+		ready := "keeps " + cname + " running until its last session quits"
 		run := startYoloBackground(t, "interrupted", dir, `echo SESSION-IN-$((40+2)); sleep 600`)
 		var m []string
 		for deadline := time.Now().Add(jailTimeout()); ; time.Sleep(2 * time.Millisecond) {
@@ -199,11 +199,11 @@ func startYoloAtTerminal(t *testing.T, name, dir, script string) *bgRun {
 // test, ending the second session within them, never saw.
 func holdAtReadyWithAnother(t *testing.T, try int, firstScript string) *readyWindowWithAnother {
 	t.Helper()
-	started := regexp.MustCompile(`keeper: started, pid (\d+)`)
+	started := regexp.MustCompile(`Started the background yolo process \(pid (\d+)\)\.`)
 	dir := writeProject(t, `{}`)
 	cname := jailName(dir)
 	logPath := filepath.Join(paths.GlobalStorage(), "logs", "jail-keeper-"+cname+".log")
-	ready := "holds " + cname + " until its last session leaves"
+	ready := "keeps " + cname + " running until its last session quits"
 	// The spawned frame after "keeper: started" records the launch under this flock. Stopping
 	// the launcher while it owns that lock strands the attach immediately after its header,
 	// before its own record and exec. Own the lock before starting the launcher, and release it

@@ -24,7 +24,7 @@ func TestASIGINTRightAfterTheKeeperStartedLeavesNoJailRunning(t *testing.T) {
 	requireJail(t)
 	dir := writeProject(t, `{}`)
 	cname := jailName(dir)
-	started := regexp.MustCompile(`keeper: started, pid (\d+)`)
+	started := regexp.MustCompile(`Started the background yolo process \(pid (\d+)\)\.`)
 	for _, delay := range []time.Duration{0, 100 * time.Millisecond, 200 * time.Millisecond} {
 		run := startYoloBackground(t, "interrupted", dir, `echo SESSION-IN-$((40+2)); sleep 600`)
 		// Polled tightly: the window is the few hundred milliseconds before the container exists.

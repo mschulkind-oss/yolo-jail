@@ -31,7 +31,7 @@ import (
 // command, and the keeper and container must tear down once the second tab exits.
 func TestStartingTabSIGINTAfterLaunchLockReleaseKeepsJailForWaitingTab(t *testing.T) {
 	requireJail(t)
-	started := regexp.MustCompile(`keeper: started, pid (\d+)`)
+	started := regexp.MustCompile(`Started the background yolo process \(pid (\d+)\)\.`)
 	dir := writeProject(t, `{}`)
 	cname := jailName(dir)
 	logPath := filepath.Join(paths.GlobalStorage(), "logs", "jail-keeper-"+cname+".log")
