@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -47,5 +48,20 @@ func TestABinaryBusyBeingWrittenIsRetriedNotRefused(t *testing.T) {
 	if res.Outcome != PodmanReady {
 		t.Fatalf("outcome=%v after %d attempts: a binary busy being written refused the launch "+
 			"(%s)", res.Outcome, calls, res.Refusal("podman"))
+	}
+}
+
+// On Linux, RunPodmanAttempt uses memfd_create so it never touches /tmp or TMPDIR: even when
+// TMPDIR points at an unusable/missing directory, the probe succeeds and reads back both
+// streams without touching /tmp.
+func TestRunPodmanAttemptSucceedsWhenTmpDirIsUnusableOnLinux(t *testing.T) {
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "no-such-dir"))
+	a := RunPodmanAttempt([]string{"sh", "-c", `echo '{"ok":true}'; echo warm >&2`},
+		time.Now().Add(5*time.Second), nil)
+	if a.StartErr != nil || !a.Exited || a.RC != 0 {
+		t.Fatalf("attempt = %+v, want memfd-backed attempt to succeed without TMPDIR", a)
+	}
+	if strings.TrimSpace(a.Stdout) != `{"ok":true}` || strings.TrimSpace(a.Stderr) != "warm" {
+		t.Errorf("unexpected output: stdout=%q stderr=%q", a.Stdout, a.Stderr)
 	}
 }

@@ -2,12 +2,14 @@ package runtime
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
@@ -99,6 +101,10 @@ func TestAnAttemptOfAMissingBinaryDoesNotStart(t *testing.T) {
 // gate says it was yolo's own scratch file, names the directory to fix, and does not tell the
 // user to install podman (PR-D23).
 func TestAScratchFileYoloCannotCreateIsNamedAsYolos(t *testing.T) {
+	origMemfd := tryMemfdTemp
+	tryMemfdTemp = func(string) (*os.File, error) { return nil, syscall.ENOSYS }
+	t.Cleanup(func() { tryMemfdTemp = origMemfd })
+
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "no-such-dir"))
 	a := RunPodmanAttempt([]string{"sh", "-c", "echo '{}'"}, time.Now().Add(5*time.Second), nil)
 	var scratch *ProbeScratchError
@@ -120,5 +126,54 @@ func TestAScratchFileYoloCannotCreateIsNamedAsYolos(t *testing.T) {
 	if !strings.Contains(refusal, "yolo could not create the scratch file for podman's answer") ||
 		!strings.Contains(refusal, "TMPDIR") || strings.Contains(refusal, "install podman") {
 		t.Errorf("refusal = %q", refusal)
+	}
+}
+
+// When memfd_create is unavailable and /tmp returns ENOSPC, RunPodmanAttempt falls back to
+// an unlinked temp file under yolo's disk-backed storage dir and leaves no file behind. If the
+// fallback also fails with ENOSPC, ProbeScratchError is returned coherently (PR-D23).
+func TestUnlinkedTempFallsBackOutsideTmpOnENOSPC(t *testing.T) {
+	testsupport.UnsetLCAll(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	origMemfd := tryMemfdTemp
+	tryMemfdTemp = func(string) (*os.File, error) { return nil, syscall.ENOSYS }
+	t.Cleanup(func() { tryMemfdTemp = origMemfd })
+
+	origCreate := createTempFile
+	t.Cleanup(func() { createTempFile = origCreate })
+
+	createTempFile = func(dir, pattern string) (*os.File, error) {
+		if dir == "" {
+			return nil, &os.PathError{Op: "open", Path: "/tmp/yolo-podman-ready-1.out", Err: syscall.ENOSPC}
+		}
+		return os.CreateTemp(dir, pattern)
+	}
+
+	a := RunPodmanAttempt([]string{"sh", "-c", `echo '{"ok":true}'; echo warm >&2`},
+		time.Now().Add(5*time.Second), nil)
+	if a.StartErr != nil || !a.Exited || a.RC != 0 {
+		t.Fatalf("attempt = %+v, want fallback to succeed", a)
+	}
+	if strings.TrimSpace(a.Stdout) != `{"ok":true}` || strings.TrimSpace(a.Stderr) != "warm" {
+		t.Errorf("unexpected output: stdout=%q stderr=%q", a.Stdout, a.Stderr)
+	}
+	entries, err := os.ReadDir(filepath.Join(paths.GlobalStorage(), "podman-ready"))
+	if err != nil {
+		t.Fatalf("ReadDir fallback: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("fallback dir left %d uncleaned files: %v", len(entries), entries)
+	}
+
+	// If both /tmp and the fallback return ENOSPC, ProbeScratchError wraps ENOSPC.
+	createTempFile = func(dir, pattern string) (*os.File, error) {
+		return nil, &os.PathError{Op: "open", Path: filepath.Join(dir, pattern), Err: syscall.ENOSPC}
+	}
+	a = RunPodmanAttempt([]string{"sh", "-c", "echo '{}'"}, time.Now().Add(5*time.Second), nil)
+	var scratch *ProbeScratchError
+	if !errors.As(a.StartErr, &scratch) || !errors.Is(a.StartErr, syscall.ENOSPC) {
+		t.Fatalf("attempt = %+v, want *ProbeScratchError wrapping ENOSPC", a)
 	}
 }

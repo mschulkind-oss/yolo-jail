@@ -5,8 +5,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // attemptOutputCap bounds how much of an attempt's stdout or stderr is read back. A
@@ -91,16 +94,54 @@ func (e *ProbeScratchError) Error() string {
 
 func (e *ProbeScratchError) Unwrap() error { return e.Err }
 
-// unlinkedTemp creates a temp file and removes its name at once: only the two descriptors
-// (yolo's and the child's) keep it alive, so nothing is left behind whichever way either
-// process ends.
+// tryMemfdTemp and createTempFile are package seams so tests can exercise the
+// fallback and scratch-error paths without filling /tmp or breaking the host.
+var (
+	tryMemfdTemp   = memfdTemp
+	createTempFile = os.CreateTemp
+)
+
+// unlinkedTemp creates an anonymous or unlinked scratch file for one probe stream.
+// On Linux it prefers memfd_create so /tmp exhaustion never wedges readiness probes;
+// otherwise it creates an unlinked temp file in TMPDIR (/tmp) and falls back to
+// yolo's disk-backed storage dir on ENOSPC/EDQUOT. Only the two descriptors (yolo's
+// and the child's) keep an unlinked file alive, so nothing is left behind whichever
+// way either process ends.
 func unlinkedTemp(pattern string) (*os.File, error) {
-	f, err := os.CreateTemp("", pattern)
+	if f, err := tryMemfdTemp(pattern); err == nil {
+		return f, nil
+	} else if errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.ENFILE) {
+		return nil, err
+	}
+	f, err := unlinkedTempIn("", pattern)
+	if err == nil {
+		return f, nil
+	}
+	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
+		if dir, dirErr := fallbackScratchDir(); dirErr == nil {
+			if fb, fbErr := unlinkedTempIn(dir, pattern); fbErr == nil {
+				return fb, nil
+			}
+		}
+	}
+	return nil, err
+}
+
+func unlinkedTempIn(dir, pattern string) (*os.File, error) {
+	f, err := createTempFile(dir, pattern)
 	if err != nil {
 		return nil, err
 	}
 	_ = os.Remove(f.Name())
 	return f, nil
+}
+
+func fallbackScratchDir() (string, error) {
+	dir := filepath.Join(paths.GlobalStorage(), "podman-ready")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 // readBack reads a file from its start, up to attemptOutputCap. ReadAt, because the child
