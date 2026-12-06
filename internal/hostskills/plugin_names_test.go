@@ -179,26 +179,50 @@ func TestTwoNamesOneNamespaceDeliversAlikeAreRefusedNamingBoth(t *testing.T) {
 }
 
 func TestInferredRootPluginDeliversFlatAndClaimsInnerSkillsForNonPluginAgents(t *testing.T) {
-	root := t.TempDir()
-	writePluginFile(t, filepath.Join(root, ".claude-plugin", "plugin.json"), `{"name":"matt-craft","skills":"./skills"}`)
-	writePluginFile(t, filepath.Join(root, "skills", "design-doc", "SKILL.md"), "---\nname: design-doc\n---\nDesign doc.\n")
-	p, problems := packload.LoadDirForUse(root, "matt-craft")
-	if p == nil {
-		t.Fatal(problems)
-	}
-	l := PackLayer(p)
-	if l.Tier != TierNamespaced || !l.InferredTier {
-		t.Fatalf("PackLayer: tier=%v inferred=%v, want namespaced+inferred", l.Tier, l.InferredTier)
-	}
-	other := exampleLayer(t, "other/pack", "", false, "design-doc")
-	for _, agent := range []string{"agy", "pi", "codex"} {
-		d := Destination{Dir: "~/." + agent + "/skills", Agent: agent, Layers: []Layer{l, other}}
-		if cols := Collisions([]Destination{d}); len(cols) != 1 || cols[0].Name != "design-doc" {
-			t.Errorf("%s: Collisions = %+v, want 1 collision on design-doc", agent, cols)
+	t.Run("with components infers namespaced for claude and flat for non-plugin agents", func(t *testing.T) {
+		root := t.TempDir()
+		writePluginFile(t, filepath.Join(root, ".claude-plugin", "plugin.json"), `{"name":"root-mod","skills":"./skills"}`)
+		writePluginFile(t, filepath.Join(root, "hooks", "hooks.json"), `{"hooks":{}}`)
+		writePluginFile(t, filepath.Join(root, "skills", "design-doc", "SKILL.md"), "---\nname: design-doc\n---\nDesign doc.\n")
+		p, problems := packload.LoadDirForUse(root, "root-mod")
+		if p == nil {
+			t.Fatal(problems)
 		}
-	}
-	claudeDest := Destination{Dir: "~/.claude/skills", Agent: "claude", Layers: []Layer{l, other}}
-	if cols := Collisions([]Destination{claudeDest}); len(cols) != 0 {
-		t.Errorf("claude: Collisions = %+v, want 0", cols)
-	}
+		l := PackLayer(p)
+		if l.Tier != TierNamespaced || !l.InferredTier {
+			t.Fatalf("PackLayer: tier=%v inferred=%v, want namespaced+inferred", l.Tier, l.InferredTier)
+		}
+		other := exampleLayer(t, "other/pack", "", false, "design-doc")
+		for _, agent := range []string{"agy", "pi", "codex"} {
+			d := Destination{Dir: "~/." + agent + "/skills", Agent: agent, Layers: []Layer{l, other}}
+			if cols := Collisions([]Destination{d}); len(cols) != 1 || cols[0].Name != "design-doc" {
+				t.Errorf("%s: Collisions = %+v, want 1 collision on design-doc", agent, cols)
+			}
+		}
+		claudeDest := Destination{Dir: "~/.claude/skills", Agent: "claude", Layers: []Layer{l, other}}
+		if cols := Collisions([]Destination{claudeDest}); len(cols) != 0 {
+			t.Errorf("claude: Collisions = %+v, want 0", cols)
+		}
+	})
+
+	t.Run("skills-only stays flat everywhere including claude", func(t *testing.T) {
+		root := t.TempDir()
+		writePluginFile(t, filepath.Join(root, ".claude-plugin", "plugin.json"), `{"name":"matt-craft","skills":"./skills"}`)
+		writePluginFile(t, filepath.Join(root, "skills", "design-doc", "SKILL.md"), "---\nname: design-doc\n---\nDesign doc.\n")
+		p, problems := packload.LoadDirForUse(root, "matt-craft")
+		if p == nil {
+			t.Fatal(problems)
+		}
+		l := PackLayer(p)
+		if l.Tier != TierFlat || l.InferredTier {
+			t.Fatalf("PackLayer: tier=%v inferred=%v, want flat+notinferred", l.Tier, l.InferredTier)
+		}
+		other := exampleLayer(t, "other/pack", "", false, "design-doc")
+		for _, agent := range []string{"claude", "agy", "pi", "codex"} {
+			d := Destination{Dir: "~/." + agent + "/skills", Agent: agent, Layers: []Layer{l, other}}
+			if cols := Collisions([]Destination{d}); len(cols) != 1 || cols[0].Name != "design-doc" {
+				t.Errorf("%s: Collisions = %+v, want 1 collision on design-doc", agent, cols)
+			}
+		}
+	})
 }

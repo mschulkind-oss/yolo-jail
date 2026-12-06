@@ -204,15 +204,29 @@ func TestInferredRootPluginTier(t *testing.T) {
 		}
 	}
 
-	t.Run("manifest-less root claude plugin infers namespaced", func(t *testing.T) {
+	t.Run("manifest-less root claude plugin with components infers namespaced", func(t *testing.T) {
 		root := t.TempDir()
 		write(t, root, ".claude-plugin/plugin.json", `{"name":"root-mod"}`)
+		write(t, root, "hooks/hooks.json", `{"hooks":{}}`)
 		p, probs := LoadDir(root, "root-mod")
 		if len(probs) != 0 {
 			t.Fatalf("LoadDir: %v", probs)
 		}
 		if !p.InferredRootPluginTier() {
-			t.Error("InferredRootPluginTier() = false, want true for manifest-less root .claude-plugin/plugin.json")
+			t.Error("InferredRootPluginTier() = false, want true for manifest-less root .claude-plugin/plugin.json with components")
+		}
+	})
+
+	t.Run("manifest-less skills-only root claude plugin stays flat", func(t *testing.T) {
+		root := t.TempDir()
+		write(t, root, ".claude-plugin/plugin.json", `{"name":"skills-only","skills":"./skills"}`)
+		write(t, root, "skills/design-doc/SKILL.md", "---\nname: design-doc\n---\n")
+		p, probs := LoadDir(root, "skills-only")
+		if len(probs) != 0 {
+			t.Fatalf("LoadDir: %v", probs)
+		}
+		if p.InferredRootPluginTier() {
+			t.Error("InferredRootPluginTier() = true, want false for skills-only root plugin")
 		}
 	})
 

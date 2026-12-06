@@ -317,44 +317,77 @@ func TestAJailRefusesARootModWhoseNameIsAPath(t *testing.T) {
 	}
 }
 
-// A manifest-less root Claude plugin that ships skills (e.g. .claude-plugin/plugin.json +
-// skills/<name>/SKILL.md with no pack.toml/pack.json) delivers whole to plugin-loading agents
-// (claude) and unpacks its skills flat at top level for agents that only discover
-// <skills-dir>/<skill>/SKILL.md (agy, pi, codex).
+// A manifest-less skills-only root Claude plugin (.claude-plugin/plugin.json + skills/ with no
+// non-skill components) stays flat everywhere—including claude—while one WITH components (e.g.
+// hooks/hooks.json) delivers whole to claude and unpacks its skills flat for agy/pi/codex.
 func TestAJailDeliversAManifestLessRootPluginSkillsFlatToNonPluginAgents(t *testing.T) {
-	home := packHome(t)
-	root := filepath.Join(t.TempDir(), "matt-craft")
-	files := map[string]string{
-		".claude-plugin/plugin.json":   `{"name":"matt-craft","skills":"./skills"}`,
-		"skills/design-doc/SKILL.md":   "---\nname: design-doc\n---\nDesign doc.\n",
-		"skills/vantage-docs/SKILL.md": "---\nname: vantage-docs\n---\nVantage docs.\n",
-	}
-	for rel, body := range files {
-		p := filepath.Join(root, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
+	t.Run("skills-only stays flat everywhere", func(t *testing.T) {
+		home := packHome(t)
+		root := filepath.Join(t.TempDir(), "matt-craft")
+		files := map[string]string{
+			".claude-plugin/plugin.json":   `{"name":"matt-craft","skills":"./skills"}`,
+			"skills/design-doc/SKILL.md":   "---\nname: design-doc\n---\nDesign doc.\n",
+			"skills/vantage-docs/SKILL.md": "---\nname: vantage-docs\n---\nVantage docs.\n",
 		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	entry := `{"source":"file://` + root + `","name":"matt-craft"}`
-	writeUserPacks(t, home, `["claude","agy","pi","codex",`+entry+`]`)
-	staging, said := stageJailSkills(t, goldenOptions(t.TempDir(), home), "yolo-test-root-plugin-flat")
-
-	claudeDest := filepath.Join(staging, jailcontent.SkillStagingName("claude"))
-	if _, err := os.Stat(filepath.Join(claudeDest, "matt-craft", ".claude-plugin", "plugin.json")); err != nil {
-		t.Errorf("claude did not receive whole plugin tree: %v\nsaid:\n%s", err, said)
-	}
-	for _, agent := range []string{"agy", "pi", "codex"} {
-		dest := filepath.Join(staging, jailcontent.SkillStagingName(agent))
-		for _, skill := range []string{"design-doc", "vantage-docs"} {
-			if _, err := os.Stat(filepath.Join(dest, skill, "SKILL.md")); err != nil {
-				t.Errorf("%s did not receive flat skill %s: %v", agent, skill, err)
+		for rel, body := range files {
+			p := filepath.Join(root, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
 			}
 		}
-		if _, err := os.Stat(filepath.Join(dest, "matt-craft")); !os.IsNotExist(err) {
-			t.Errorf("%s received nested matt-craft/ plugin dir instead of flat skills (%v)", agent, err)
+		entry := `{"source":"file://` + root + `","name":"matt-craft"}`
+		writeUserPacks(t, home, `["claude","agy","pi","codex",`+entry+`]`)
+		staging, said := stageJailSkills(t, goldenOptions(t.TempDir(), home), "yolo-test-root-plugin-flat")
+
+		for _, agent := range []string{"claude", "agy", "pi", "codex"} {
+			dest := filepath.Join(staging, jailcontent.SkillStagingName(agent))
+			for _, skill := range []string{"design-doc", "vantage-docs"} {
+				if _, err := os.Stat(filepath.Join(dest, skill, "SKILL.md")); err != nil {
+					t.Errorf("%s did not receive flat skill %s: %v\nsaid:\n%s", agent, skill, err, said)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(dest, "matt-craft")); !os.IsNotExist(err) {
+				t.Errorf("%s received nested matt-craft/ plugin dir instead of flat skills (%v)", agent, err)
+			}
 		}
-	}
+	})
+
+	t.Run("with components delivers whole to claude and flat to non-plugin agents", func(t *testing.T) {
+		home := packHome(t)
+		root := filepath.Join(t.TempDir(), "root-mod")
+		files := map[string]string{
+			".claude-plugin/plugin.json": `{"name":"root-mod","skills":"./skills"}`,
+			"hooks/hooks.json":           `{"hooks":{}}`,
+			"skills/design-doc/SKILL.md": "---\nname: design-doc\n---\nDesign doc.\n",
+		}
+		for rel, body := range files {
+			p := filepath.Join(root, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		entry := `{"source":"file://` + root + `","name":"root-mod"}`
+		writeUserPacks(t, home, `["claude","agy","pi","codex",`+entry+`]`)
+		staging, said := stageJailSkills(t, goldenOptions(t.TempDir(), home), "yolo-test-root-mod-mixed")
+
+		claudeDest := filepath.Join(staging, jailcontent.SkillStagingName("claude"))
+		if _, err := os.Stat(filepath.Join(claudeDest, "root-mod", ".claude-plugin", "plugin.json")); err != nil {
+			t.Errorf("claude did not receive whole plugin tree: %v\nsaid:\n%s", err, said)
+		}
+		for _, agent := range []string{"agy", "pi", "codex"} {
+			dest := filepath.Join(staging, jailcontent.SkillStagingName(agent))
+			if _, err := os.Stat(filepath.Join(dest, "design-doc", "SKILL.md")); err != nil {
+				t.Errorf("%s did not receive flat skill design-doc: %v", agent, err)
+			}
+			if _, err := os.Stat(filepath.Join(dest, "root-mod")); !os.IsNotExist(err) {
+				t.Errorf("%s received nested root-mod/ plugin dir instead of flat skills (%v)", agent, err)
+			}
+		}
+	})
 }

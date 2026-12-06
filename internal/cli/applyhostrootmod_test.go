@@ -264,8 +264,8 @@ func TestApplyHostRefusesARootModNoAgentPackReceives(t *testing.T) {
 	}
 }
 
-// A manifest-less root plugin with skills delivers whole to claude (~/.claude/skills/<plugin>/)
-// and unpacks its skills flat to non-plugin agents (~/.gemini/config/skills/<skill>/SKILL.md).
+// A manifest-less skills-only root plugin delivers flat to both claude and non-plugin agents
+// when it carries no non-skill components.
 func TestApplyHostDeliversManifestlessRootPluginSkillsFlatToNonPluginAgent(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "matt-craft")
 	writeFile(t, filepath.Join(root, ".claude-plugin", "plugin.json"), `{"name":"matt-craft","skills":"./skills"}`)
@@ -275,13 +275,12 @@ func TestApplyHostDeliversManifestlessRootPluginSkillsFlatToNonPluginAgent(t *te
 	if rc != 0 {
 		t.Fatalf("applyHost exited %d:\n%s", rc, report)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "matt-craft", ".claude-plugin", "plugin.json")); err != nil {
-		t.Errorf("claude did not receive whole plugin tree: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".gemini", "config", "skills", "design-doc", "SKILL.md")); err != nil {
-		t.Errorf("agy did not receive flat skill design-doc: %v", err)
-	}
-	if _, err := os.Lstat(filepath.Join(home, ".gemini", "config", "skills", "matt-craft")); !os.IsNotExist(err) {
-		t.Errorf("agy received nested matt-craft/ plugin dir instead of flat skills (%v)", err)
+	for _, dest := range []string{filepath.Join(home, ".claude", "skills"), filepath.Join(home, ".gemini", "config", "skills")} {
+		if _, err := os.Stat(filepath.Join(dest, "design-doc", "SKILL.md")); err != nil {
+			t.Errorf("%s did not receive flat skill design-doc: %v", dest, err)
+		}
+		if _, err := os.Lstat(filepath.Join(dest, "matt-craft")); !os.IsNotExist(err) {
+			t.Errorf("%s received nested matt-craft/ plugin dir instead of flat skills (%v)", dest, err)
+		}
 	}
 }
