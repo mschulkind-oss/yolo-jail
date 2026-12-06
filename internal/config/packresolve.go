@@ -81,6 +81,11 @@ type ResolvePackSpec struct {
 	// fetch of file contents) and the staging copy write what they are doing there, and the stream
 	// closes when the pack is resolved. Nil shows nothing, which is every caller but a launch's staging.
 	Tail packsrc.TailOpener
+	// WorkingTreeDir, when non-nil, allocates the directory a `local` clone's working tree is
+	// copied into during resolution. When nil, STAGE mode (Dest != "") uses a per-call temporary
+	// directory removed before ResolvePack returns, and DECLARATION mode falls back to
+	// packload.ProcessPackDir.
+	WorkingTreeDir func() (string, error)
 }
 
 // ResolvedPack is one entry the resolver loaded.
@@ -224,14 +229,34 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			store.Say("resolving " + entry.Source)
 		}
 		var wt *packsrc.WorkingTree
+		var wtTempRoot string
 		if entry.Local != "" && addr.Kind == packsrc.KindGit && entry.Skills == nil {
 			// THE CLONE'S WORKING TREE RUNS when the launch's record says so (LPC-D14): the one reader of the
-			// record, so every notch and verb agrees. The snapshot lives in this process's pack tree.
+			// record, so every notch and verb agrees.
 			wtAddr := addr
+			wtDir := spec.WorkingTreeDir
+			if wtDir == nil && spec.Dest != "" {
+				// STAGE mode copies from the working tree into spec.Dest before returning, so the
+				// snapshot needs only this call's lifetime — never the process pack tree.
+				wtDir = func() (string, error) {
+					tmp, err := os.MkdirTemp("", "yolo-pack-workingtree-")
+					if err != nil {
+						return "", err
+					}
+					wtTempRoot = tmp
+					return filepath.Join(tmp, entry.Slug()), nil
+				}
+			}
+			if wtDir == nil {
+				wtDir = func() (string, error) { return packload.ProcessPackDir(entry.Slug()) }
+			}
 			wt, out.WorkingTreeFallback = store.ResolveWorkingTree(packsrc.WorkingTreeSpec{
 				Name: entry.Name, Clone: entry.Local, Addr: wtAddr, Subdir: entry.Subdir,
-				Dir: func() (string, error) { return packload.ProcessPackDir(entry.Slug()) },
+				Dir: wtDir,
 			})
+			if wtTempRoot != "" {
+				defer os.RemoveAll(wtTempRoot)
+			}
 		}
 		var res *packsrc.Resolved
 		if (entry.Skills != nil || pureWholeInspection) && !addr.IsLocal() && wt == nil {

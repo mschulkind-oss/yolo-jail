@@ -65,7 +65,17 @@ func readableBrokerSelection(user *jsonx.OrderedMap, sources *Sources) ([]string
 		return true
 	}
 	resolveOnce := func(entry PackEntry) (*packload.Pack, error) {
-		spec := ResolvePackSpec{ReadOnlyStore: true}
+		spec := ResolvePackSpec{
+			ReadOnlyStore: true,
+			WorkingTreeDir: func() (string, error) {
+				root, err := os.MkdirTemp("", "yolo-readable-broker-pack-")
+				if err != nil {
+					return "", err
+				}
+				temporaryRoots = append(temporaryRoots, root)
+				return filepath.Join(root, entry.Slug()), nil
+			},
+		}
 		if len(entry.Only) > 0 || len(entry.Exclude) > 0 {
 			root, err := os.MkdirTemp("", "yolo-readable-broker-pack-")
 			if err != nil {

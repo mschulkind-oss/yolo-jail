@@ -109,7 +109,8 @@ func (h *CLIHandler) currentAuthority() (brokerscope.File, *jsonx.OrderedMap, er
 	if err != nil {
 		return brokerscope.File{}, nil, errors.New("yolo could not read what the human has allowed, so nothing ran. Run yolo check on the host, then run the command again")
 	}
-	packs, _, _, complete := config.UserScopeSelectedPacksWithNotes()
+	packs, _, _, complete, cleanup := config.UserScopeSelectedPacksWithNotesScoped()
+	defer cleanup()
 	if !complete {
 		return brokerscope.File{}, nil, errors.New("yolo could not read the list of selected packs, so nothing ran. Run yolo check on the host, then run the command again")
 	}

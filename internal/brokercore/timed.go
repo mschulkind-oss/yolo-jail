@@ -13,8 +13,8 @@ import (
 // SelectedTimedLimit loads only cap metadata. Selection is not approval
 // authority: the store still requires its source-specific live revalidator.
 func SelectedTimedLimit(source string, q brokerstore.Request) (brokerstore.TimedBound, error) {
-	packs, _, _, complete := config.UserScopeSelectedPacksWithNotes()
-	defer packload.ReleaseEmbedded()
+	packs, _, _, complete, cleanup := config.UserScopeSelectedPacksWithNotesScoped()
+	defer cleanup()
 	if !complete {
 		return brokerstore.TimedBound{}, fmt.Errorf("yolo could not read which packs are selected, so it cannot check the time limit for %s. Run yolo config check on the host, then run the command again", source)
 	}

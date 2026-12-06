@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
@@ -140,5 +141,154 @@ func TestAMissingSubdirInALocalClonesWorkingTreeNamesTheCloneAndTheFix(t *testin
 	}
 	if strings.Contains(err.Error(), "real directory ancestry") {
 		t.Errorf("error still says %q: %v", "real directory ancestry", err)
+	}
+}
+
+// STAGE mode copies from the working tree into spec.Dest before returning, so it must never
+// leak a snapshot into the process-lifetime pack tree (packload.ProcessPackDir).
+func TestResolvePackStageModeDoesNotLeakIntoProcessPackDir(t *testing.T) {
+	useProfileKeysHome(t)
+	entry, _ := localClonePack(t, "", "")
+	packload.ReleaseEmbedded()
+	t.Cleanup(packload.ReleaseEmbedded)
+
+	dest := filepath.Join(t.TempDir(), "loc")
+	res, err := ResolvePack(entry, ResolvePackSpec{Dest: dest, Getenv: noPackRoot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.WorkingTree == nil {
+		t.Fatalf("WorkingTree = nil, want local clone working tree")
+	}
+	if loc := packload.ProcessTreeLocation(); loc != "" {
+		t.Fatalf("STAGE mode leaked working tree into process pack tree %q", loc)
+	}
+}
+
+// Long-lived host brokers (git-broker, gh-broker) call BrokeredGrantKindsWithNotes on every
+// request. With a selected `local` pack clone, repeated calls must neither leak snapshots into
+// packload.ProcessPackDir (/tmp/yolo-embedded-lease-*) nor leave temporary staging directories behind.
+func TestBrokeredGrantKindsWithNotesDoesNotLeakLocalCloneIntoProcessPackDir(t *testing.T) {
+	useProfileKeysHome(t)
+	origin := gitPackRepo(t, map[string]string{"pack.json": `{"name":"loc"}`}, nil)
+	clone := filepath.Join(t.TempDir(), "clone")
+	cmd := exec.Command("git", "clone", "-q", origin, clone)
+	cmd.Env = testsupport.HermeticGitEnv(packsrc.CleanGitEnv(os.Environ()))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git clone: %v\n%s", err, out)
+	}
+	gitURL := "https://example.invalid/fixture/loc"
+	if err := os.WriteFile(filepath.Join(clone, "note.md"), []byte("uncommitted"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store := &packsrc.Store{Dir: paths.PacksDir(), Getenv: noPackRoot}
+	if err := store.SaveLocalCopyRecord(packsrc.LocalCopyDecision{
+		Name: "fixture/loc", Ref: "main", Clone: clone, Copy: packsrc.CopyWorkingTree,
+	}); err != nil {
+		t.Fatalf("SaveLocalCopyRecord: %v", err)
+	}
+
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	packload.ReleaseEmbedded()
+	t.Cleanup(packload.ReleaseEmbedded)
+
+	userTOML := "packs = [\"git\", { git = \"" + gitURL + "\", ref = \"main\", local = \"" + clone + "\" }]\n\n[allow.git]\nalways = [\"fetch\"]\non_request = [\"push\"]\n"
+	userTOMLPath := filepath.Join(filepath.Dir(paths.UserConfigPath()), "config.toml")
+	if err := os.MkdirAll(filepath.Dir(userTOMLPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(userTOMLPath, []byte(userTOML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := range 2 {
+		kinds, canonical, notes, err := BrokeredGrantKindsWithNotes("git")
+		if err != nil {
+			t.Fatalf("call %d: BrokeredGrantKindsWithNotes: %v", i+1, err)
+		}
+		if !canonical || len(kinds) == 0 {
+			t.Fatalf("call %d: kinds=%v canonical=%v notes=%v, want canonical git grant kinds", i+1, kinds, canonical, notes)
+		}
+	}
+	if loc := packload.ProcessTreeLocation(); loc != "" {
+		t.Fatalf("BrokeredGrantKindsWithNotes leaked working tree into process pack tree %q", loc)
+	}
+	leftovers, err := filepath.Glob(filepath.Join(tmp, "yolo-readable-broker-pack-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leftovers) != 0 {
+		t.Fatalf("BrokeredGrantKindsWithNotes left temporary directories behind: %v", leftovers)
+	}
+}
+
+// Long-lived callers of UserScopeSelectedPacksWithNotesScoped (callbroker, brokercore) must not
+// leak local-clone snapshots into packload.ProcessPackDir and must remove their temporary staging
+// directories when cleanup runs.
+func TestUserScopeSelectedPacksWithNotesScopedCleansUpLocalCloneWorkingTree(t *testing.T) {
+	useProfileKeysHome(t)
+	origin := gitPackRepo(t, map[string]string{"pack.json": `{"name":"loc"}`}, nil)
+	clone := filepath.Join(t.TempDir(), "clone")
+	cmd := exec.Command("git", "clone", "-q", origin, clone)
+	cmd.Env = testsupport.HermeticGitEnv(packsrc.CleanGitEnv(os.Environ()))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git clone: %v\n%s", err, out)
+	}
+	gitURL := "https://example.invalid/fixture/loc"
+	if err := os.WriteFile(filepath.Join(clone, "note.md"), []byte("uncommitted"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store := &packsrc.Store{Dir: paths.PacksDir(), Getenv: noPackRoot}
+	if err := store.SaveLocalCopyRecord(packsrc.LocalCopyDecision{
+		Name: "fixture/loc", Ref: "main", Clone: clone, Copy: packsrc.CopyWorkingTree,
+	}); err != nil {
+		t.Fatalf("SaveLocalCopyRecord: %v", err)
+	}
+
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	packload.ReleaseEmbedded()
+	t.Cleanup(packload.ReleaseEmbedded)
+
+	userTOML := "packs = [\"git\", { git = \"" + gitURL + "\", ref = \"main\", local = \"" + clone + "\" }]\n"
+	userTOMLPath := filepath.Join(filepath.Dir(paths.UserConfigPath()), "config.toml")
+	if err := os.MkdirAll(filepath.Dir(userTOMLPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(userTOMLPath, []byte(userTOML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	packs, _, problems, complete, cleanup := UserScopeSelectedPacksWithNotesScoped()
+	if !complete || len(problems) != 0 {
+		cleanup()
+		t.Fatalf("complete=%t problems=%v, want complete selection", complete, problems)
+	}
+	if loc := packload.ProcessTreeLocation(); loc != "" {
+		cleanup()
+		t.Fatalf("UserScopeSelectedPacksWithNotesScoped leaked into process pack tree %q", loc)
+	}
+	var cloneRoot string
+	for _, p := range packs {
+		if p != nil && p.Name == "fixture/loc" {
+			cloneRoot = p.Root
+		}
+	}
+	if cloneRoot == "" {
+		cleanup()
+		t.Fatalf("fixture/loc not found in selected packs")
+	}
+	if _, err := os.Stat(filepath.Join(cloneRoot, "note.md")); err != nil {
+		cleanup()
+		t.Fatalf("staged working tree not readable before cleanup: %v", err)
+	}
+	cleanup()
+	leftovers, err := filepath.Glob(filepath.Join(tmp, "yolo-selected-packs-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leftovers) != 0 {
+		t.Fatalf("cleanup left temporary directories behind: %v", leftovers)
 	}
 }

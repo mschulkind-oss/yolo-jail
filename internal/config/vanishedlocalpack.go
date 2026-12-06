@@ -28,12 +28,43 @@ func vanishedPackNote(entry PackEntry, source string) string {
 // every other unresolved entry, and any closure error, still makes complete false, and each is
 // named in problems with its own error, so a caller that fails closed can say what to repair.
 func UserScopeSelectedPacksWithNotes() (packs []*packload.Pack, notes, problems []string, complete bool) {
+	packs, notes, problems, complete, _ = userScopeSelectedPacksWithNotes(false)
+	return packs, notes, problems, complete
+}
+
+// UserScopeSelectedPacksWithNotesScoped is UserScopeSelectedPacksWithNotes for long-lived callers
+// (host brokers) that read selected pack declarations on every request: any local-clone working
+// tree is staged into a per-call temporary directory removed by cleanup rather than the
+// process-lifetime pack tree. Callers must invoke cleanup once they finish reading the returned packs.
+func UserScopeSelectedPacksWithNotesScoped() (packs []*packload.Pack, notes, problems []string, complete bool, cleanup func()) {
+	return userScopeSelectedPacksWithNotes(true)
+}
+
+func userScopeSelectedPacksWithNotes(scoped bool) (packs []*packload.Pack, notes, problems []string, complete bool, cleanup func()) {
+	var temporaryRoots []string
+	cleanup = func() {
+		for _, root := range temporaryRoots {
+			_ = os.RemoveAll(root)
+		}
+		temporaryRoots = nil
+	}
+	var workingTreeDir func(PackEntry) (string, error)
+	if scoped {
+		workingTreeDir = func(entry PackEntry) (string, error) {
+			root, err := os.MkdirTemp("", "yolo-selected-packs-")
+			if err != nil {
+				return "", err
+			}
+			temporaryRoots = append(temporaryRoots, root)
+			return filepath.Join(root, entry.Slug()), nil
+		}
+	}
 	entries, err := LoadPacks(func(string) {})
 	if err != nil {
-		return nil, nil, []string{"yolo could not read your pack list: " + err.Error()}, false
+		return nil, nil, []string{"yolo could not read your pack list: " + err.Error()}, false, cleanup
 	}
 	selection := UserScopeSelection()
-	resolved := SelectedPackDeclarationsDetailed(entries, selection, nil, packload.EmbeddedFS())
+	resolved := selectedPackDeclarationsDetailedWithStore(entries, selection, nil, packload.EmbeddedFS(), "", "", workingTreeDir)
 	embeddedNames := packload.EmbeddedNames()
 	// A remote the store lacks is fetched, here, as a launch would; when any fetch lands the
 	// selection is resolved again, so the missing state normally just disappears.
@@ -51,7 +82,8 @@ func UserScopeSelectedPacksWithNotes() (packs []*packload.Pack, notes, problems 
 		}
 	}
 	if fetched {
-		resolved = SelectedPackDeclarationsDetailed(entries, selection, nil, packload.EmbeddedFS())
+		cleanup()
+		resolved = selectedPackDeclarationsDetailedWithStore(entries, selection, nil, packload.EmbeddedFS(), "", "", workingTreeDir)
 	}
 	complete = resolved.ClosureErr == nil
 	if resolved.ClosureErr != nil {
@@ -83,7 +115,7 @@ func UserScopeSelectedPacksWithNotes() (packs []*packload.Pack, notes, problems 
 			}
 		}
 	}
-	return packs, notes, problems, complete
+	return packs, notes, problems, complete, cleanup
 }
 
 // vanishedLocalPack reports a selected entry whose source is a local directory that does not

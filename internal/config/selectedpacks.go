@@ -116,6 +116,12 @@ func SelectedPackDeclarationsDetailed(entries []PackEntry, selection packload.Se
 // for tests of the exact local Git reads performed by declaration validation.
 func SelectedPackDeclarationsDetailedWithStore(entries []PackEntry, selection packload.Selection,
 	getenv func(string) string, embeddedFS fs.FS, storeDir, git string) PackSelection {
+	return selectedPackDeclarationsDetailedWithStore(entries, selection, getenv, embeddedFS, storeDir, git, nil)
+}
+
+func selectedPackDeclarationsDetailedWithStore(entries []PackEntry, selection packload.Selection,
+	getenv func(string) string, embeddedFS fs.FS, storeDir, git string,
+	workingTreeDir func(PackEntry) (string, error)) PackSelection {
 	embedded := func(name string) (*packload.Pack, bool) {
 		return embeddedPackDeclarationFromFS(embeddedFS, name)
 	}
@@ -157,7 +163,12 @@ func SelectedPackDeclarationsDetailedWithStore(entries []PackEntry, selection pa
 					return nil, err
 				}
 			}
-			res, err := ResolvePack(entry, ResolvePackSpec{ReadOnlyStore: true, StoreDir: storeDir, Git: git, Getenv: getenv})
+			spec := ResolvePackSpec{ReadOnlyStore: true, StoreDir: storeDir, Git: git, Getenv: getenv}
+			if workingTreeDir != nil {
+				e := entry
+				spec.WorkingTreeDir = func() (string, error) { return workingTreeDir(e) }
+			}
+			res, err := ResolvePack(entry, spec)
 			if err != nil {
 				return nil, err
 			}
