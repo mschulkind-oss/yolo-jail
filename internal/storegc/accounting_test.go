@@ -178,17 +178,17 @@ func TestProtectedOverageBreakdownAndRemediation(t *testing.T) {
 	p := DefaultPolicy()
 
 	t.Run("no pins reports breakdown and avoids pin advice", func(t *testing.T) {
-		obl := complete("obl", 4*GiB, day(1))
+		obl := complete("obl", 12*GiB, day(1))
 		obl.Protected = true
-		unknownUse := complete("u", 4*GiB, 0)
+		unknownUse := complete("u", 8*GiB, 0)
 		unknownUse.LastUseKnown = false
-		legacy := Entry{Key: "leg", Kind: KindLegacy, Size: KnownSize(2 * GiB)}
+		legacy := Entry{Key: "leg", Kind: KindLegacy, Size: KnownSize(6 * GiB)}
 
 		d := Admit(Snapshot{Entries: []Entry{obl, unknownUse, legacy}}, p, Request{Class: Cache, Expected: KnownSize(MiB)})
 		if d.Allowed || d.Reason != RefusalProtectedOverage {
 			t.Fatalf("got %+v", d)
 		}
-		for _, want := range []string{"4.0 GiB active obligations (1 key)", "2.0 GiB legacy (1 key)", "4.0 GiB unknown-use (1 key)"} {
+		for _, want := range []string{"12.0 GiB active obligations (1 key)", "6.0 GiB legacy (1 key)", "8.0 GiB unknown-use (1 key)"} {
 			if !strings.Contains(d.Message, want) {
 				t.Errorf("message %q missing %q", d.Message, want)
 			}
@@ -206,7 +206,7 @@ func TestProtectedOverageBreakdownAndRemediation(t *testing.T) {
 
 	t.Run("unknown-use only reports exact keys and honest next step", func(t *testing.T) {
 		var es []Entry
-		for i := 0; i < 19; i++ {
+		for i := 0; i < 25; i++ {
 			e := complete(fmt.Sprintf("u%02d", i), GiB, 0)
 			e.LastUseKnown = false
 			es = append(es, e)
@@ -215,7 +215,7 @@ func TestProtectedOverageBreakdownAndRemediation(t *testing.T) {
 		if d.Allowed || d.Reason != RefusalProtectedOverage {
 			t.Fatalf("got %+v", d)
 		}
-		if !strings.Contains(d.Message, "19.0 GiB unknown-use (19 keys)") {
+		if !strings.Contains(d.Message, "25.0 GiB unknown-use (25 keys)") {
 			t.Errorf("message %q missing unknown-use breakdown", d.Message)
 		}
 		if !strings.Contains(d.NextStep, "yolo prune") || !strings.Contains(d.NextStep, "yolo stores") {
@@ -227,16 +227,16 @@ func TestProtectedOverageBreakdownAndRemediation(t *testing.T) {
 	})
 
 	t.Run("with durable pins advises unpinning alongside prune and stores", func(t *testing.T) {
-		pinned := complete("pin1", 5*GiB, day(1))
+		pinned := complete("pin1", 15*GiB, day(1))
 		pinned.Pinned = true
-		unknownUse := complete("u1", 4*GiB, 0)
+		unknownUse := complete("u1", 10*GiB, 0)
 		unknownUse.LastUseKnown = false
 
 		d := Admit(Snapshot{Entries: []Entry{pinned, unknownUse}}, p, Request{Class: Cache, Expected: KnownSize(MiB)})
 		if d.Allowed || d.Reason != RefusalProtectedOverage {
 			t.Fatalf("got %+v", d)
 		}
-		for _, want := range []string{"5.0 GiB durably pinned (1 key)", "4.0 GiB unknown-use (1 key)"} {
+		for _, want := range []string{"15.0 GiB durably pinned (1 key)", "10.0 GiB unknown-use (1 key)"} {
 			if !strings.Contains(d.Message, want) {
 				t.Errorf("message %q missing %q", d.Message, want)
 			}
