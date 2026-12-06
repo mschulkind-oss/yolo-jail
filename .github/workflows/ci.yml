@@ -120,7 +120,7 @@ jobs:
 
       # The same `just check-ci` gate checks the published user guide with
       # the latest vantage-check via uvx. Keep CI and the local gate on one command.
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       # `just check-ci` needs `just` itself plus staticcheck.  Installed
       # directly rather than through mise-action so this job doesn't also
