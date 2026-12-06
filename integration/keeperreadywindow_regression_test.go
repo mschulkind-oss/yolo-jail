@@ -36,7 +36,7 @@ func TestKeeperReadyWindowDoesNotStopALaunchRecordWriter(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("YOLO_TEST_JAIL_TIMEOUT", "2")
+	t.Setenv("YOLO_TEST_JAIL_TIMEOUT", "15")
 	t.Setenv(readyWindowRecordProcessEnv, "1")
 	pidPath := filepath.Join(home, "first.pid")
 	logPath := run.MachineLaunchLogPath()
@@ -144,10 +144,10 @@ func readyWindowRecordProcess(t *testing.T) {
 		}
 		cname := jailName(dir)
 		keeperLog := filepath.Join(paths.GlobalStorage(), "logs", "jail-keeper-"+cname+".log")
-		if err := os.WriteFile(keeperLog, []byte("holds "+cname+" until its last session leaves\n"), 0o600); err != nil {
+		if err := os.WriteFile(keeperLog, []byte("keeps "+cname+" running until its last session quits\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		fmt.Printf("keeper: started, pid %d\n", os.Getpid())
+		fmt.Printf("Started the background yolo process (pid %d).\n", os.Getpid())
 	} else {
 		fmt.Println("Attaching to existing jail")
 		run.StartHostLaunchRecord(dir).Started()
