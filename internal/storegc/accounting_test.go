@@ -2,7 +2,9 @@ package storegc
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -170,4 +172,79 @@ func TestCoordinatorUsesInjectedClock(t *testing.T) {
 	if d := c.Admit(Snapshot{}, Request{Class: Cache, Expected: KnownSize(1)}); !d.Allowed {
 		t.Fatal("refused")
 	}
+}
+
+func TestProtectedOverageBreakdownAndRemediation(t *testing.T) {
+	p := DefaultPolicy()
+
+	t.Run("no pins reports breakdown and avoids pin advice", func(t *testing.T) {
+		obl := complete("obl", 4*GiB, day(1))
+		obl.Protected = true
+		unknownUse := complete("u", 4*GiB, 0)
+		unknownUse.LastUseKnown = false
+		legacy := Entry{Key: "leg", Kind: KindLegacy, Size: KnownSize(2 * GiB)}
+
+		d := Admit(Snapshot{Entries: []Entry{obl, unknownUse, legacy}}, p, Request{Class: Cache, Expected: KnownSize(MiB)})
+		if d.Allowed || d.Reason != RefusalProtectedOverage {
+			t.Fatalf("got %+v", d)
+		}
+		for _, want := range []string{"4.0 GiB active obligations (1 key)", "2.0 GiB legacy (1 key)", "4.0 GiB unknown-use (1 key)"} {
+			if !strings.Contains(d.Message, want) {
+				t.Errorf("message %q missing %q", d.Message, want)
+			}
+		}
+		if strings.Contains(d.Message, "durably pinned") {
+			t.Errorf("message %q should not mention durably pinned when PinnedKeys == 0", d.Message)
+		}
+		if !strings.Contains(d.NextStep, "yolo prune") || !strings.Contains(d.NextStep, "yolo stores") {
+			t.Errorf("next step %q should direct to yolo prune and yolo stores", d.NextStep)
+		}
+		if strings.Contains(strings.ToLower(d.NextStep), "pin") {
+			t.Errorf("next step %q must not advise releasing pins when PinnedKeys == 0", d.NextStep)
+		}
+	})
+
+	t.Run("unknown-use only reports exact keys and honest next step", func(t *testing.T) {
+		var es []Entry
+		for i := 0; i < 19; i++ {
+			e := complete(fmt.Sprintf("u%02d", i), GiB, 0)
+			e.LastUseKnown = false
+			es = append(es, e)
+		}
+		d := Admit(Snapshot{Entries: es}, p, Request{Class: Prewarm, Expected: KnownSize(MiB)})
+		if d.Allowed || d.Reason != RefusalProtectedOverage {
+			t.Fatalf("got %+v", d)
+		}
+		if !strings.Contains(d.Message, "19.0 GiB unknown-use (19 keys)") {
+			t.Errorf("message %q missing unknown-use breakdown", d.Message)
+		}
+		if !strings.Contains(d.NextStep, "yolo prune") || !strings.Contains(d.NextStep, "yolo stores") {
+			t.Errorf("next step %q missing remediation commands", d.NextStep)
+		}
+		if strings.Contains(strings.ToLower(d.NextStep), "pin") {
+			t.Errorf("next step %q must not mention pins when PinnedKeys == 0", d.NextStep)
+		}
+	})
+
+	t.Run("with durable pins advises unpinning alongside prune and stores", func(t *testing.T) {
+		pinned := complete("pin1", 5*GiB, day(1))
+		pinned.Pinned = true
+		unknownUse := complete("u1", 4*GiB, 0)
+		unknownUse.LastUseKnown = false
+
+		d := Admit(Snapshot{Entries: []Entry{pinned, unknownUse}}, p, Request{Class: Cache, Expected: KnownSize(MiB)})
+		if d.Allowed || d.Reason != RefusalProtectedOverage {
+			t.Fatalf("got %+v", d)
+		}
+		for _, want := range []string{"5.0 GiB durably pinned (1 key)", "4.0 GiB unknown-use (1 key)"} {
+			if !strings.Contains(d.Message, want) {
+				t.Errorf("message %q missing %q", d.Message, want)
+			}
+		}
+		for _, want := range []string{"yolo capture unpin", "yolo capture pins", "yolo prune", "yolo stores"} {
+			if !strings.Contains(d.NextStep, want) {
+				t.Errorf("next step %q missing %q", d.NextStep, want)
+			}
+		}
+	})
 }

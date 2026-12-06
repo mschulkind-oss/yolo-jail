@@ -3,6 +3,7 @@ package storegc
 import (
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // Accounting is capture accounting over a snapshot. Logical bytes are kept apart from
@@ -174,8 +175,7 @@ func Admit(snap Snapshot, p Policy, req Request) Decision {
 	if req.Class != Required {
 		switch {
 		case over.Any():
-			return refuse(RefusalProtectedOverage, fmt.Sprintf(
-				"the capture store is over its limit with %s protected (%d keys)", formatBytes(over.RetainedBytes), over.RetainedKeys), storesNextStep)
+			return refuse(RefusalProtectedOverage, protectedOverageMessage(over), protectedOverageNextStep(over))
 		case freePressure:
 			return refuse(RefusalFreeSpace, fmt.Sprintf(
 				"free disk space (%s) is below %s", formatBytes(free.Available), formatBytes(p.FreeThreshold(free.Capacity))), storesNextStep)
@@ -204,6 +204,49 @@ func Admit(snap Snapshot, p Policy, req Request) Decision {
 
 func refuse(r RefusalReason, msg, next string) Decision {
 	return Decision{Reason: r, Message: msg, NextStep: next}
+}
+
+func protectedOverageMessage(over Overage) string {
+	var parts []string
+	if over.PinnedKeys > 0 || over.PinnedBytes > 0 {
+		parts = append(parts, formatBreakdownPart("durably pinned", over.PinnedBytes, over.PinnedKeys))
+	}
+	if over.ObligationKeys > 0 || over.ObligationBytes > 0 {
+		parts = append(parts, formatBreakdownPart("active obligations", over.ObligationBytes, over.ObligationKeys))
+	}
+	if over.LegacyKeys > 0 || over.LegacyBytes > 0 {
+		parts = append(parts, formatBreakdownPart("legacy", over.LegacyBytes, over.LegacyKeys))
+	}
+	if over.UnknownUseKeys > 0 || over.UnknownUseBytes > 0 {
+		parts = append(parts, formatBreakdownPart("unknown-use", over.UnknownUseBytes, over.UnknownUseKeys))
+	}
+	base := fmt.Sprintf("the capture store is over its limit with %s protected (%d %s",
+		formatBytes(over.RetainedBytes), over.RetainedKeys, pluralKey(over.RetainedKeys))
+	if len(parts) == 0 {
+		return base + ")"
+	}
+	return base + ": " + strings.Join(parts, ", ") + ")"
+}
+
+func protectedOverageNextStep(over Overage) string {
+	if over.PinnedKeys > 0 {
+		return "Release durable pins you no longer need with `yolo capture unpin <key>` (`yolo capture pins` lists them), run `yolo prune`, or inspect with `yolo stores`"
+	}
+	return "Run `yolo prune` to reclaim eligible store data, or `yolo stores` to inspect what the capture store retains"
+}
+
+func formatBreakdownPart(label string, bytes int64, keys int) string {
+	if keys > 0 {
+		return fmt.Sprintf("%s %s (%d %s)", formatBytes(bytes), label, keys, pluralKey(keys))
+	}
+	return fmt.Sprintf("%s %s", formatBytes(bytes), label)
+}
+
+func pluralKey(n int) string {
+	if n == 1 {
+		return "key"
+	}
+	return "keys"
 }
 
 func formatBytes(n int64) string {

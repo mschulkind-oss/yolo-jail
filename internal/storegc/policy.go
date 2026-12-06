@@ -219,6 +219,15 @@ type Overage struct {
 	// RetainedBytes and RetainedKeys are the figures retained regardless of pressure.
 	RetainedBytes int64
 	RetainedKeys  int
+	// Breakdown of retained entries across non-overlapping categories.
+	PinnedBytes     int64
+	PinnedKeys      int
+	ObligationBytes int64
+	ObligationKeys  int
+	LegacyBytes     int64
+	LegacyKeys      int
+	UnknownUseBytes int64
+	UnknownUseKeys  int
 	// UnknownRetained counts retained entries whose size is unknown.
 	UnknownRetained int
 }
@@ -410,10 +419,28 @@ func overage(entries []Entry, p Policy) Overage {
 		if e.Kind == KindComplete {
 			o.RetainedKeys++
 		}
+		var bytes int64
 		if e.Size.Known {
-			o.RetainedBytes += e.Size.Bytes
+			bytes = e.Size.Bytes
+			o.RetainedBytes += bytes
 		} else {
 			o.UnknownRetained++
+		}
+		switch {
+		case e.Kind == KindLegacy:
+			o.LegacyKeys++
+			o.LegacyBytes += bytes
+		case e.Kind == KindComplete && e.Pinned:
+			o.PinnedKeys++
+			o.PinnedBytes += bytes
+		case e.Protected || e.Kind == KindStaging || e.Kind == KindPending || e.Kind == KindBacklog:
+			if e.Kind == KindComplete {
+				o.ObligationKeys++
+			}
+			o.ObligationBytes += bytes
+		case e.Kind == KindComplete && !e.LastUseKnown:
+			o.UnknownUseKeys++
+			o.UnknownUseBytes += bytes
 		}
 	}
 	o.Bytes = o.RetainedBytes > p.HighBytes

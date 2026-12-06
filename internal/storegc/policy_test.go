@@ -282,3 +282,43 @@ func TestUnknownSizeRetireIsNotCountedAsFreed(t *testing.T) {
 		}
 	}
 }
+
+func TestOverageBreakdownCountsEachCategoryWithoutOverlap(t *testing.T) {
+	p := DefaultPolicy()
+	p.HighBytes = 10 * MiB
+
+	pinned := complete("pinned", 3*MiB, day(1))
+	pinned.Pinned = true
+	pinned.Protected = true // also protected; must count once under pinned
+
+	obl := complete("obl", 4*MiB, day(1))
+	obl.Protected = true
+	obl.LastUseKnown = false // also unknown-use; must count once under obligations
+
+	unknownUse := complete("unknown-use", 5*MiB, 0)
+	unknownUse.LastUseKnown = false
+
+	legacy := Entry{Key: "legacy", Kind: KindLegacy, Size: KnownSize(2 * MiB)}
+	staging := Entry{Key: "staging", Kind: KindStaging, Size: KnownSize(MiB)}
+	eligible := complete("eligible", 10*MiB, day(1))
+
+	o := overage([]Entry{pinned, obl, unknownUse, legacy, staging, eligible}, p)
+	if !o.Bytes || o.Keys {
+		t.Fatalf("expected byte overage only: %+v", o)
+	}
+	if o.RetainedBytes != 15*MiB || o.RetainedKeys != 3 {
+		t.Fatalf("retained = %d bytes / %d keys, want %d / 3: %+v", o.RetainedBytes, o.RetainedKeys, 15*MiB, o)
+	}
+	if o.PinnedBytes != 3*MiB || o.PinnedKeys != 1 {
+		t.Fatalf("pinned = %d / %d: %+v", o.PinnedBytes, o.PinnedKeys, o)
+	}
+	if o.ObligationBytes != 5*MiB || o.ObligationKeys != 1 {
+		t.Fatalf("obligations = %d / %d: %+v", o.ObligationBytes, o.ObligationKeys, o)
+	}
+	if o.LegacyBytes != 2*MiB || o.LegacyKeys != 1 {
+		t.Fatalf("legacy = %d / %d: %+v", o.LegacyBytes, o.LegacyKeys, o)
+	}
+	if o.UnknownUseBytes != 5*MiB || o.UnknownUseKeys != 1 {
+		t.Fatalf("unknown-use = %d / %d: %+v", o.UnknownUseBytes, o.UnknownUseKeys, o)
+	}
+}
