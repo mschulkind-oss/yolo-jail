@@ -1674,13 +1674,70 @@ func TestStopHomeProcessesStopsEveryoneUnderTheHome(t *testing.T) {
 // removing. This one ignores SIGTERM, so a signal would show as a stop that took its grace.
 func TestStopHomeProcessesWaitsForAScratchRemover(t *testing.T) {
 	home := t.TempDir()
-	remover := startStandIn(t, home, nil, "sh", `trap '' TERM; sleep 1; :`, "internal", "scratch-rm")
+	syncDir := t.TempDir()
+	readyFIFO := filepath.Join(syncDir, "ready.fifo")
+	releaseFIFO := filepath.Join(syncDir, "release.fifo")
+	if err := syscall.Mkfifo(readyFIFO, 0o600); err != nil {
+		t.Fatalf("mkfifo ready: %v", err)
+	}
+	if err := syscall.Mkfifo(releaseFIFO, 0o600); err != nil {
+		t.Fatalf("mkfifo release: %v", err)
+	}
 
-	stopped, err := stopHomeProcessesWithin(home, 30*time.Second, 5*time.Second)
+	remover := startStandIn(t, home,
+		[]string{"READY_FIFO=" + readyFIFO, "RELEASE_FIFO=" + releaseFIFO},
+		"sh", `trap '' TERM; : > "$READY_FIFO"; : < "$RELEASE_FIFO"`, "internal", "scratch-rm")
+
+	readyRead, err := os.Open(readyFIFO)
+	if err != nil {
+		t.Fatalf("open ready fifo: %v", err)
+	}
+	_ = readyRead.Close()
+
+	observedRounds := 0
+	waited := make(chan struct{})
+	stopDone := make(chan struct{})
+	var once sync.Once
+	go func() {
+		select {
+		case <-waited:
+			if f, err := os.OpenFile(releaseFIFO, os.O_WRONLY, 0); err == nil {
+				_ = f.Close()
+			}
+		case <-stopDone:
+		}
+	}()
+
+	probes := stopProcessProbes{
+		list: func(h string) []homeProcess {
+			listed := homeProcesses(h)
+			for _, p := range listed {
+				if p.pid == remover {
+					observedRounds++
+					if observedRounds >= 2 {
+						once.Do(func() { close(waited) })
+					}
+					break
+				}
+			}
+			return listed
+		},
+		inspect: inspectStopProcess,
+		home:    processHomeObservation,
+		kill:    syscall.Kill,
+	}
+
+	stopped, err := stopHomeProcessesWithinWithProbes(home, 30*time.Second, 5*time.Second, probes)
+	close(stopDone)
+	select {
+	case <-waited:
+	default:
+		t.Fatalf("stop returned before observing the live scratch remover across a wait round (observedRounds=%d, stopped=%v, err=%v)", observedRounds, stopped, err)
+	}
 	if err != nil || len(stopped) != 0 {
 		t.Errorf("stopped %v (%v), want the remover waited for and nothing signalled", stopped, err)
 	}
-	if !processGone(remover) {
+	if !awaitProcessGone(remover, 5*time.Second) {
 		t.Error("the stop returned while the scratch remover was still running")
 	}
 }
