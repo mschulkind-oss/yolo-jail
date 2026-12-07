@@ -127,7 +127,8 @@ Merge edge cases that surprise people:
   skills and briefing prose an agent then follows, and a workspace config travels
   with the repo and is agent-editable, so it must not be able to name content that
   enters the jail. If a project needs its own agent configuration it already has a
-  git repo and can lay out whatever it likes in the workspace.
+  git repo and can lay out whatever it likes in the workspace; for workspace-scoped
+  skill-only Git imports in `yolo-jail.toml`, use `[skill_imports.<handle>]`.
 - The `agents` key is **retired**, and an `agents` entry is a hard `yolo check`
   error on the host rather than something ignored. An agent arrives as a pack:
   `yolo pack add claude` is the spelling, and `yolo pack --help` is the tooling.
@@ -322,7 +323,8 @@ does **not** project those files into `/home/agent/` inside the jail.
      YOLO composes these into `/home/agent/.pi/agent/AGENTS.md` in the jail and
      `~/.pi/agent/AGENTS.md` on the host via `yolo host apply`.
   2. **Workspace Project Files** (Per-repository) — place instructions in `<workspace>/AGENTS.md`
-     (or `<workspace>/.pi/`), committed directly into the project repository.
+     (or `<workspace>/.pi/`), committed directly into the project repository, or declare
+     `[skill_imports.<handle>]` in `yolo-jail.toml` for workspace-scoped skill-only Git imports.
   3. **Explicit Projections** (Per-jail bridge) — declare explicit host file projections in
      `host_files` in user config (`yolo config-ref`). Ad-hoc agent dotfiles on the host
      (like `~/.pi/agent/APPEND_SYSTEM.md`) are never read or mounted by YOLO.

@@ -2268,6 +2268,7 @@
     config travels with the repo and is agent-editable, so it must not decide what
     content (skills and briefing prose an agent then FOLLOWS) enters the jail.  A
     repo that wants to configure its own agents can just commit the files.
+    For workspace-scoped skill-only Git imports in yolo-jail.toml, use `[skill_imports.<handle>]` instead.
     `yolo pack add <handle>` and `yolo pack remove <handle>` edit this list.
     [bold]The packs yolo ships are selected by BARE NAME, and none is on by default:[/bold]
     Example (~/.config/yolo-jail/config.toml):

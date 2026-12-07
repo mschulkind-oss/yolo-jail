@@ -41,27 +41,47 @@ func TestLoadPacksIgnoresWorkspaceScopeByConstruction(t *testing.T) {
 // A `packs` key in workspace scope is a hard ERROR, not silently ignored: an inert
 // key looks exactly like a broken feature.
 func TestValidatePacksRejectsWorkspaceScope(t *testing.T) {
-	home := t.TempDir()
-	ws := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("YOLO_VERSION", "")
-	write(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{}`)
-	write(t, filepath.Join(ws, WorkspaceConfigName), `{"packs": ["file:///p"]}`)
+	cases := []struct {
+		name      string
+		wsContent string
+		want      []string
+	}{
+		{
+			name:      "non-bare string",
+			wsContent: `{"packs": ["file:///p"]}`,
+			want:      []string{"bare shipped pack names only", "`yolo pack add` on the host", "[skill_imports.<handle>]"},
+		},
+		{
+			name:      "object form",
+			wsContent: `{"packs": [{"git": "https://example.test/acme/skills"}]}`,
+			want:      []string{"bare shipped pack names only", "`yolo pack add <name>` on the host", "[skill_imports.<handle>]"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			ws := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("YOLO_VERSION", "")
+			write(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{}`)
+			write(t, filepath.Join(ws, WorkspaceConfigName), tc.wsContent)
 
-	errs, _ := ValidateConfig(decode(t, `{}`), ws, nil)
-	var found string
-	for _, e := range errs {
-		if strings.HasPrefix(e, "config.packs") {
-			found = e
-		}
-	}
-	if found == "" {
-		t.Fatalf("no config.packs error; got %v", errs)
-	}
-	for _, want := range []string{"bare shipped pack names only", "`yolo pack add` on the host"} {
-		if !strings.Contains(found, want) {
-			t.Errorf("error %q missing %q", found, want)
-		}
+			errs, _ := ValidateConfig(decode(t, `{}`), ws, nil)
+			var found string
+			for _, e := range errs {
+				if strings.HasPrefix(e, "config.packs") {
+					found = e
+				}
+			}
+			if found == "" {
+				t.Fatalf("no config.packs error; got %v", errs)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(found, want) {
+					t.Errorf("error %q missing %q", found, want)
+				}
+			}
+		})
 	}
 }
 

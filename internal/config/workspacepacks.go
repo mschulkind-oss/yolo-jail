@@ -319,7 +319,8 @@ func EvaluateWorkspacePacks(workspace string, userEntries []PackEntry, policyWir
 		if !isStr {
 			res.StructuralErrors = append(res.StructuralErrors, fmt.Sprintf(
 				"%s: workspace %s accepts bare shipped pack names only (no object form or filters) — "+
-					"remove it here and run `yolo pack add <name>` on the host to configure it in %s",
+					"remove it here and run `yolo pack add <name>` on the host to configure it in %s; "+
+					"for workspace-scoped skill-only Git repos, use `[skill_imports.<handle>]` instead",
 				itemPath, packsKey, paths.UserConfigDisplayPath()))
 			continue
 		}
@@ -328,7 +329,7 @@ func EvaluateWorkspacePacks(workspace string, userEntries []PackEntry, policyWir
 			res.StructuralErrors = append(res.StructuralErrors, fmt.Sprintf(
 				"%s: %q is not a bare pack name (workspace %s accepts bare shipped pack names only, "+
 					"never file://, git+, or local paths) — remove it here and run `yolo pack add` on the host "+
-					"to add it to %s",
+					"to add it to %s; for workspace-scoped skill-only Git repos, use `[skill_imports.<handle>]` instead",
 				itemPath, s, packsKey, paths.UserConfigDisplayPath()))
 			continue
 		}

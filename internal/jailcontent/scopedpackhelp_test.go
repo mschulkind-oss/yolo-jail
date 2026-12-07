@@ -72,6 +72,9 @@ func TestRenderBuiltinSkillsKeepsScopedPackAuthorityAndInspectionAdvice(t *testi
 					t.Errorf("rendered configuring skill misses %q", want)
 				}
 			}
+			if tc.name == "container" && !strings.Contains(body, "[skill_imports.<handle>]") {
+				t.Errorf("rendered container configuring skill misses %q", "[skill_imports.<handle>]")
+			}
 		})
 	}
 }
@@ -86,4 +89,7 @@ func TestWriteBuiltinSkillsWithoutFactsKeepsScopedPackAdvice(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertScopedPackAdvice(t, string(body))
+	if !strings.Contains(string(body), "[skill_imports.<handle>]") {
+		t.Error("configuring-the-jail skill must mention [skill_imports.<handle>] for workspace skill imports")
+	}
 }

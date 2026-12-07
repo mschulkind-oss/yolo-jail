@@ -73,3 +73,18 @@ func TestConfigRefResourcePathsAreCyan(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigRefPacksCrossReferencesSkillImports(t *testing.T) {
+	plain := Render(false)
+	start := strings.Index(plain, "  packs (array):")
+	if start < 0 {
+		t.Fatal("packs section not found in config-ref")
+	}
+	section := plain[start:]
+	if next := strings.Index(section[1:], "\n  pack_sources "); next >= 0 {
+		section = section[:1+next]
+	}
+	if !strings.Contains(section, "[skill_imports.<handle>]") {
+		t.Errorf("packs section in config-ref must cross-reference [skill_imports.<handle>]; got:\n%s", section)
+	}
+}
