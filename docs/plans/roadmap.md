@@ -219,7 +219,7 @@ or opportunistic filler when higher-milestone lanes are idle.
 25. [Internal pack-authoring schema cleanups](../design/pack-conventions.md) — low near-term user pull:
     [declaration parity](../design/declaration-parity.md),
     [credential sources separation](../design/credential-sources-separation.md),
-    [loophole packaging](../design/loophole-packaging.md),
+    [loophole packaging (`LP-D1`–`LP-D3`, `DECIDED`)](../design/loophole-packaging.md#decision-ledger),
     [provisioner sets](../design/provisioner-sets.md),
     [pack buildable programs](../design/pack-buildable-programs.md), and
     [host-notch services](../design/host-notch-services.md).
@@ -352,7 +352,7 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
 
 54. Rulings nothing shipped waits on. Gating one later step: [the host-file permission asymmetry](BACKLOG.md#E2) with
     [its host-side twin](pack-host-management-plan.md#open-questions) (graduated stub), [the skills fan-out](BACKLOG.md#OQ-S4),
-    [the pack-file conventions](../design/pack-conventions.md), [loophole env and guest fields](../design/loophole-packaging.md),
+    [the pack-file conventions](../design/pack-conventions.md),
     and [macos-user's stale home-root file](../reference/macos-user-home-tiers.md). Only closing a document:
     [pack telemetry](../reference/pack-system.md#oq-acp4),
     [stateful-surface comments](BACKLOG.md#OQ-E4), and [the upstream mise issue](../design/jail-state-separation-design.md).
