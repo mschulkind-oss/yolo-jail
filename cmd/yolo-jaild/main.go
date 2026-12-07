@@ -7,6 +7,7 @@
 //	yolo-jaild openai-auth-adapter # in-jail Codex refresh adapter
 //	yolo-jaild aws-credential-adapter # in-jail AWS container-credentials endpoint
 //	yolo-jaild call-broker-http-front # non-authoritative HTTP front for a selected host broker
+//	yolo-jaild http-auth-proxy    # loopback HTTP/SSE adapter for [http_proxy] loopholes
 //	yolo-jaild wire-bridge        # anthropic→openai wire bridge (selection-lazy)
 //	yolo-jaild nix-roots          # the root watcher (docs/reference/in-jail-nix-roots.md "The root watcher")
 //
@@ -21,6 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/awscredadapter"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/durable"
+	"github.com/mschulkind-oss/yolo-jail/internal/httpauthproxy"
 	"github.com/mschulkind-oss/yolo-jail/internal/nixroots"
 	"github.com/mschulkind-oss/yolo-jail/internal/oauthterminator"
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauthadapter"
@@ -61,6 +63,8 @@ func run(args []string) int {
 		return awscredadapter.Main(rest)
 	case "call-broker-http-front":
 		return callbroker.HTTPFrontMain(rest)
+	case "http-auth-proxy":
+		return httpauthproxy.JailMain(rest)
 	case "wire-bridge":
 		return wirebridged.Main(rest)
 	case "nix-roots":
@@ -78,6 +82,6 @@ func run(args []string) int {
 // (TestRunJudgesGuestScopeAgainstTheRealHome).
 var usage = func() int {
 	fmt.Fprintln(os.Stderr, "yolo-jaild runs yolo's background services inside the jail, and yolo starts it for you. Usage: yolo-jaild <supervise|oauth-terminator|openai-auth-adapter|"+
-		"aws-credential-adapter|call-broker-http-front|wire-bridge|nix-roots|reap-worktrees|durable-size> [args...]")
+		"aws-credential-adapter|call-broker-http-front|http-auth-proxy|wire-bridge|nix-roots|reap-worktrees|durable-size> [args...]")
 	return 2
 }

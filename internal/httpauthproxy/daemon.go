@@ -130,11 +130,13 @@ func LoadPolicyFromSettings(settingsPath string, overrides PolicyOverrides) (Pol
 		if err != nil {
 			return Policy{}, fmt.Errorf("%s: %w", loopholedecl.SettingKeyHTTPProxyAllowedRoutes, err)
 		}
-		if err := ValidateRoutePatterns(list); err != nil {
-			return Policy{}, fmt.Errorf("%s: %w", loopholedecl.SettingKeyHTTPProxyAllowedRoutes, err)
+		if len(list) > 0 {
+			if err := ValidateRoutePatterns(list); err != nil {
+				return Policy{}, fmt.Errorf("%s: %w", loopholedecl.SettingKeyHTTPProxyAllowedRoutes, err)
+			}
+			allowedRoutes = list
+			allowedRoutesSet = true
 		}
-		allowedRoutes = list
-		allowedRoutesSet = true
 	}
 
 	var allowedMethods []string
@@ -144,12 +146,14 @@ func LoadPolicyFromSettings(settingsPath string, overrides PolicyOverrides) (Pol
 		if err != nil {
 			return Policy{}, fmt.Errorf("%s: %w", loopholedecl.SettingKeyHTTPProxyAllowedMethods, err)
 		}
-		norm, err := ValidateHTTPMethods(list)
-		if err != nil {
-			return Policy{}, fmt.Errorf("%s: %w", loopholedecl.SettingKeyHTTPProxyAllowedMethods, err)
+		if len(list) > 0 {
+			norm, err := ValidateHTTPMethods(list)
+			if err != nil {
+				return Policy{}, fmt.Errorf("%s: %w", loopholedecl.SettingKeyHTTPProxyAllowedMethods, err)
+			}
+			allowedMethods = norm
+			allowedMethodsSet = true
 		}
-		allowedMethods = norm
-		allowedMethodsSet = true
 	}
 
 	actor := overrides.Actor

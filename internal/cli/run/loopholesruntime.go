@@ -601,6 +601,8 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 			daemonOf[lp.Name] = lp.HostDaemon
 		} else if lp.CallBroker != nil {
 			daemonOf[lp.Name] = loopholes.CoreCallBrokerHostDaemon()
+		} else if lp.HTTPProxy != nil {
+			daemonOf[lp.Name] = loopholes.CoreHTTPAuthProxyHostDaemon()
 		}
 	}
 	order, external := hostDaemonOrder(set, discovered, cfg, allow)
@@ -1476,6 +1478,9 @@ func (o *Options) startExternalService(
 		outcome.Kind = hostservice.StartupKindPreflightRefused
 		outcome.Phase = hostservice.StartupPhasePreflight
 		return loopholeDaemon{name: name, startupOutcome: outcome}, false
+	}
+	if o.Workspace != "" && len(cmdArgs) >= 4 && cmdArgs[1] == "internal" && cmdArgs[2] == "daemon" && cmdArgs[3] == "http-auth-proxy" {
+		cmdArgs = append(cmdArgs, "--workspace", o.Workspace)
 	}
 	outcome := o.nextStartupAttempt(hostservice.StartupOwnerLaunch, name)
 	failed := func(kind hostservice.StartupKind, phase hostservice.StartupPhase) (loopholeDaemon, bool) {

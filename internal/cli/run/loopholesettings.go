@@ -6,6 +6,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -153,7 +154,9 @@ func (o *Options) publishLoopholeSettings(plan *preparedLoopholeSettings, cname 
 			}
 			// EVERY CHECKED DAEMON GETS A PRIVATE SNAPSHOT: since HD-R1 each host daemon is this
 			// launch's own, so another workspace cannot swap the bytes it starts on.
-			if plan.checked[lp.Name] || granting {
+			// An [http_proxy] loophole also always uses a private 0600 host-only snapshot so
+			// `token_file` never lands in a shared or jail-visible settings file.
+			if plan.checked[lp.Name] || granting || lp.HTTPProxy != nil {
 				path, cleanup, err := loopholes.WritePrivateSettingsSnapshot(lp, body)
 				if err != nil {
 					o.cleanupSettingsSnapshots()
@@ -256,7 +259,8 @@ func (o *Options) cleanupSettingsSnapshots() {
 }
 
 // discloseLoopholeSettings prints `loophole <name>: <sentence>` for every bool setting
-// whose declaration carries a `disclose` sentence and whose RESOLVED value is true.
+// whose declaration carries a `disclose` sentence and whose RESOLVED value is true,
+// and discloses `[http_proxy]` target URL and coarse-ceiling access (OQ-HP2).
 func (o *Options) discloseLoopholeSettingsResolved(lp *loopholes.Loophole, values *jsonx.OrderedMap) {
 	out := o.pr(o.Stderr)
 	for _, decl := range lp.Settings {
@@ -267,4 +271,68 @@ func (o *Options) discloseLoopholeSettingsResolved(lp *loopholes.Loophole, value
 			out.print("[bold yellow]loophole " + lp.Name + ": " + decl.Disclose + "[/bold yellow]")
 		}
 	}
+	o.discloseHTTPProxySettings(lp, values)
+}
+
+func (o *Options) discloseHTTPProxySettings(lp *loopholes.Loophole, values *jsonx.OrderedMap) {
+	if lp == nil || lp.HTTPProxy == nil || values == nil {
+		return
+	}
+	targetURL, _ := values.Get(loopholedecl.SettingKeyHTTPProxyURL)
+	urlStr, _ := targetURL.(string)
+	if urlStr == "" {
+		return
+	}
+	routes, routesCoarse := httpProxyCeilingValues(values, loopholedecl.SettingKeyHTTPProxyAllowedRoutes, true)
+	methods, methodsCoarse := httpProxyCeilingValues(values, loopholedecl.SettingKeyHTTPProxyAllowedMethods, false)
+	out := o.pr(o.Stderr)
+	if routesCoarse || methodsCoarse {
+		var broad []string
+		if routesCoarse {
+			broad = append(broad, "unrestricted routes")
+		} else {
+			broad = append(broad, "routes "+strings.Join(routes, ", "))
+		}
+		if methodsCoarse {
+			broad = append(broad, "unrestricted methods")
+		} else {
+			broad = append(broad, "methods "+strings.Join(methods, ", "))
+		}
+		out.print("[bold yellow]loophole " + richtext.Escape(lp.Name) +
+			": HTTP/SSE auth-proxy targeting " + richtext.Escape(urlStr) +
+			" with broad coarse-ceiling access (" + richtext.Escape(strings.Join(broad, "; ")) +
+			"; OQ-HP2)[/bold yellow]")
+		return
+	}
+	out.print("[bold yellow]loophole " + richtext.Escape(lp.Name) +
+		": HTTP/SSE auth-proxy targeting " + richtext.Escape(urlStr) +
+		" (routes: " + richtext.Escape(strings.Join(routes, ", ")) +
+		"; methods: " + richtext.Escape(strings.Join(methods, ", ")) + ")[/bold yellow]")
+}
+
+func httpProxyCeilingValues(values *jsonx.OrderedMap, key string, isRoute bool) ([]string, bool) {
+	raw, ok := values.Get(key)
+	if !ok || raw == nil {
+		return nil, true
+	}
+	var items []string
+	switch v := raw.(type) {
+	case []string:
+		items = append(items, v...)
+	case []any:
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				items = append(items, s)
+			}
+		}
+	}
+	if len(items) == 0 {
+		return nil, true
+	}
+	for _, item := range items {
+		if item == "*" || (isRoute && item == "/*") {
+			return items, true
+		}
+	}
+	return items, false
 }

@@ -99,3 +99,19 @@ func TestTheHTTPAuthProxyMemberIsDispatched(t *testing.T) {
 		t.Errorf("rc=%d stderr=%q, want http-auth-proxy's own flag refusal", rc, out)
 	}
 }
+
+func TestTheHTTPAuthProxyAdapterMemberIsDispatched(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := os.Stderr
+	os.Stderr = w
+	rc := Run([]string{"http-auth-proxy-adapter"})
+	os.Stderr = saved
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	if rc != 2 || !strings.Contains(string(out), "http-auth-proxy-adapter: --loophole is required") {
+		t.Errorf("rc=%d stderr=%q, want http-auth-proxy-adapter's own flag refusal", rc, out)
+	}
+}

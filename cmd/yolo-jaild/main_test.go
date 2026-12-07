@@ -100,6 +100,17 @@ func TestDispatchRoutesAWSCredentialAdapter(t *testing.T) {
 	}
 }
 
+func TestDispatchRoutesHTTPAuthProxy(t *testing.T) {
+	t.Setenv("YOLO_SERVICE_FLAPBOARD_TOKEN", strings.Repeat("ab", 32))
+	if rc := run([]string{"http-auth-proxy", "--listen", "bad address", "--loophole", "flapboard", "--caller-token"}); rc != 1 {
+		t.Fatalf("http-auth-proxy dispatch rc = %d, want adapter failure 1 "+
+			"(2 means it fell through to usage — the case is missing or misspelled)", rc)
+	}
+	if rc := run([]string{"http-auth-proxy"}); rc != 2 {
+		t.Fatalf("http-auth-proxy without required flags rc = %d, want usage 2", rc)
+	}
+}
+
 // The root watcher's row: the entrypoint starts ["yolo-jaild", "nix-roots"], and with no
 // auto dir bound (this test process has none) the watcher exits 0, where a missing row
 // would fall through to usage and exit 2.

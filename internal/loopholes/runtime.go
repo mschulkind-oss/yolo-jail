@@ -558,7 +558,8 @@ func (s Set) FrontedHostNames(from []*Loophole, runtime string) []string {
 // (ServedJailDaemonNames), whose address its pointers name, so its host daemon serving does not
 // serve them.
 func frontedShape(m *Loophole) bool {
-	return m.HostDaemon != nil && m.JailDaemon == nil && m.Transport == loopholedecl.TransportLoopbackTLS
+	return ((m.HostDaemon != nil && m.JailDaemon == nil) || (m.HTTPProxy != nil && m.HTTPProxy.Listen == "")) &&
+		m.Transport == loopholedecl.TransportLoopbackTLS
 }
 
 // FrontedHostWhy is why each record of the fronted shape (frontedShape) that FrontedHostNames
@@ -611,6 +612,28 @@ func jailDaemonSpecs(loopholes []*Loophole, runtime string, gate *Set,
 	specs := []JailDaemonSpec{}
 	for _, m := range loopholes {
 		if !admitsJailSideEffects(m, runtime, gate, what) {
+			continue
+		}
+		if m.HTTPProxy != nil {
+			if m.HTTPProxy.Listen == "" {
+				continue
+			}
+			cmd := []string{"yolo-jaild", "http-auth-proxy", "--listen", loopholedecl.TokenListen, "--loophole", m.Name}
+			if m.HTTPProxy.CallerToken {
+				cmd = append(cmd, "--caller-token")
+			}
+			var hostCmd []string
+			if m.HTTPProxy.CallerToken {
+				hostCmd = []string{"yolo", "internal", "daemon", "http-auth-proxy-adapter", "--listen", loopholedecl.TokenListen, "--loophole", m.Name, "--caller-token"}
+			}
+			specs = append(specs, JailDaemonSpec{
+				Name:        m.Name,
+				Cmd:         cmd,
+				Restart:     "on-failure",
+				CallerToken: m.HTTPProxy.CallerToken,
+				Listen:      m.HTTPProxy.Listen,
+				HostCmd:     hostCmd,
+			})
 			continue
 		}
 		if m.JailDaemon == nil {
@@ -872,6 +895,12 @@ func manifestHostDaemonSpecs(loopholes []*Loophole, gate *Set) *jsonx.OrderedMap
 			// http_proxy excludes a pack-owned host_daemon. Core runs its own reverse proxy
 			// behind publishes = "socket" with {settings} resolved to the loophole's state dir.
 			cmd := substituteAll(CoreHTTPAuthProxyHostDaemon().Cmd, loopholedecl.TokenSettings, SettingsFileFor(m.Name))
+			for _, h := range m.HTTPProxy.StripHeaders {
+				cmd = append(cmd, "--strip-header", h)
+			}
+			for _, h := range m.HTTPProxy.InjectHeaders {
+				cmd = append(cmd, "--inject-header", h.Name+"="+h.Value)
+			}
 			spec := jsonx.NewOrderedMap()
 			spec.Set("command", toAnySlice(cmd))
 			spec.Set("description", m.Description)
