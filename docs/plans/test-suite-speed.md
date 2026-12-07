@@ -3,7 +3,7 @@ title: "Test suite speed"
 date: 2026-09-27
 status: accepted
 stage: DECIDED
-next: "Add the opt-in local integration-sharding Justfile recipe (TS-D3, reusing scripts/nightly-shard.py); audit the remaining timer tests and dominant package setups recorded by the 2026-10-08 retake; and repeat the target measurements only when host-wide idleness can be verified"
+next: "Build Tasks ts1–ts3 in docs/plans/test-suite-speed-plan.md (opt-in local integration-sharding Justfile recipe under TS-D3, event-driven cuts to remaining real-clock waits in internal/entrypoint, internal/packsrc, and internal/cli/run), then verify and graduate in Task ts4"
 tags: [testing, ci, performance, plan]
 summary: "The suite-speed investigation, changes built so far, measurement recipes and retakes, and the settled decisions on the landing gate, darwin lint, and local integration sharding (TS-D1–TS-D3)."
 ---
