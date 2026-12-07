@@ -2,9 +2,9 @@
 title: "Pre-HN security audit, named TCB, and operating principles: implementation plan"
 date: 2026-12-03
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Task tcb-governance: add .github/CODEOWNERS, the TCB-Audit trailer check and the operating principles (Slice S1)"
+next: "none (all six tasks S1–S6 built)"
 depends-on: [security-audit-and-operating-principles.md]
 tags: [plan, security, tcb, audit, fuzzing, supply-chain, v0.25]
 summary: "Tree-grounded build handoff for security-audit-and-operating-principles.md: six tasks build Slices S1–S6 (TCB governance, supply-chain pinning and govulncheck, cross-platform TCB fuzzers, live-jail breakout suites, the published threat model, and the closing ten-boundary audit ledger)."

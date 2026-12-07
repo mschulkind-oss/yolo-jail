@@ -60,3 +60,5 @@
 /internal/cgd/ @mschulkind
 /internal/cli/run/assemble_parts.go @mschulkind
 /internal/cli/run/network.go @mschulkind
+/internal/broker/ @mschulkind
+/internal/httpauthproxy/ @mschulkind

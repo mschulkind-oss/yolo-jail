@@ -1,20 +1,56 @@
 ---
 status: current
-verified: 2026-09-09
-verified_commit: 40915b60
+verified: 2026-12-07
+verified_commit: ff6331d4e
 covers:
-  - internal/cgd/
-  - internal/cli/run/cgddaemon_linux.go
-  - internal/cli/run/network.go
-  - internal/cli/run/assemble_parts.go
+  - .github/CODEOWNERS
+  - internal/paths/workspacescope.go
+  - internal/cli/run/workspacescopeguard.go
+  - internal/config/workspacescope.go
+  - internal/jailcontent/workspaceskills.go
+  - internal/nofollow/
+  - internal/ghbroker/
+  - internal/gitbroker/
+  - internal/gitproto/
+  - internal/macosuser/
+  - internal/packdecl/workspaceverdict.go
+  - internal/config/workspacepacks.go
+  - internal/cli/run/packs.go
+  - internal/cli/run/preflight.go
   - internal/config/snapshot.go
+  - internal/config/gateread.go
+  - internal/cli/run/approvalpresentation.go
+  - internal/approvalqueue/
+  - internal/brokercore/
+  - internal/brokerpolicy/
+  - internal/brokerstore/
+  - internal/brokerscope/
+  - internal/callbroker/
+  - internal/cli/approve.go
+  - internal/cli/approvesources.go
+  - internal/hostcas/
+  - internal/cli/run/hostcasalias.go
+  - internal/cli/run/hostloopback.go
+  - internal/entrypoint/reachability.go
+  - internal/svcendpoint/
+  - internal/frameproto/
+  - internal/peercaller/
+  - internal/loopholegrant/
+  - internal/loopholes/
+  - internal/cli/run/loopholesruntime.go
+  - internal/cli/run/cgddaemon_linux.go
+  - internal/cgd/
+  - internal/cli/run/assemble_parts.go
+  - internal/cli/run/network.go
+  - internal/broker/
+  - internal/httpauthproxy/
 tags: [security, privsep, cgroups, tcb, audit]
-summary: "The privilege-separation model: all host-privileged code is concentrated in a small auditable surface — container lifecycle, the cgroup delegate, the port-forward bridge, the config-change gate — while everything inside the jail runs with no special privilege. What the trust boundary is, what crosses it, and what to read when auditing."
+summary: "The privilege-separation model and ten-part Trusted Computing Base (TCB): all host-privileged code is concentrated in the named ten-part TCB in .github/CODEOWNERS, while everything inside the jail runs with no special privilege."
 ---
 
 # The security shim — where the trust boundary is
 
-**Status:** CURRENT as of 2026-09-09, verified against `40915b60`.
+**Status:** CURRENT as of 2026-12-07, verified against `ff6331d4e`.
 
 yolo's security model borrows from two long-standing examples of privilege separation.
 **xscreensaver**: only a tiny, auditable piece of code runs privileged (lock/unlock), while all
@@ -36,7 +72,10 @@ surface is small enough to read in an afternoon, and that a bug anywhere else ca
 | 3. Port-forward bridge — host loopback ports into the jail | `internal/cli/run` (`network.go`) |
 | 4. Config-change gate — a human approves an agent's config edit | `internal/config` (`CheckConfigChanges`), `internal/cli/run` (`checkConfigChanges`) |
 
-**Reads with:** [`loophole-system.md`](loophole-system.md) and
+**Reads with:** [`security-audit-v025.md`](security-audit-v025.md) (the ten-boundary v0.25 audit ledger),
+[the ten-part TCB definition](../design/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)
+(and [`.github/CODEOWNERS`](../../.github/CODEOWNERS), the single source of truth for TCB paths),
+[`loophole-system.md`](loophole-system.md) and
 [`loophole-protocol.md`](loophole-protocol.md) (every *other* thing that crosses the boundary,
 and the wire it speaks), [`loophole-transport.md`](loophole-transport.md) (the loopback-TLS
 model), [`config-safety.md`](config-safety.md) (component 4 in full),
@@ -46,12 +85,13 @@ may claim from the host, and why the answer is disclosure rather than a prompt),
 direction, which this model sits *outside* of).
 
 > [!IMPORTANT]
-> **This document sizes the TCB; it does not enumerate the whole trust boundary.** Since the pack
-> system landed, three further channels cross it that no table here covers: pack-shipped
-> **loopholes** (host code execution), the **`mount`** and **`reads-host`** contribution kinds
-> (host reads), and **`host_files`**. Read [`loophole-system.md`](loophole-system.md) and
-> [`pack-system.md`](pack-system.md)'s credential-boundary section before treating the four components as the whole
-> bridge.
+> **The four components below are the original core shim; the full ten-part TCB** is defined in
+> [the design's §1](../design/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)
+> and audited in [`security-audit-v025.md`](security-audit-v025.md): `workspacescope`,
+> `workspaceskills`, `ghbroker`, `gitbroker`, `seatbelt`, `workspacepacks`, `approval`, `hostcas`,
+> `hostloopback`, and `loophole` transport & shim core.
+> Read [`loophole-system.md`](loophole-system.md) and
+> [`pack-system.md`](pack-system.md)'s credential-boundary section alongside this document.
 
 ---
 
