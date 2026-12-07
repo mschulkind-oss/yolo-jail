@@ -195,7 +195,9 @@ editorial pass over the repository README, `userguide/`, `--help`, and first-run
 
 21. [Composable sandbox interface](../design/composable-sandbox-interface.md) — define and ship the thin
     runtime seams so yolo and SandVault compose cleanly rather than replacing each other, paired with
-    [yolo as a toolbox](../design/yolo-as-a-toolbox.md) and a working SandVault plugin.
+    [yolo as a toolbox](../design/yolo-as-a-toolbox.md) and a working SandVault plugin. Seam 1's
+    Linux-testable steps S1.1–S1.2 are planned in
+    [the plan](../design/composable-sandbox-interface-plan.md); S1.3–S1.5 wait on the Mac P0 witnesses.
 
 22. [Anti-slop Layer 3 — public face and HN readiness](../design/anti-slop-and-test-overhaul.md) — final
     human-grade editorial pass over the repository README, `userguide/`, CLI `--help`, and first-run Mac and Linux

@@ -3,7 +3,7 @@ title: "Composable sandbox boundaries — delegating the wall without unifying t
 date: 2026-12-03
 status: accepted
 stage: DECIDED
-next: "Build S1.1 (external setup schema riding the macos-user pipeline per SI-D5) and S1.2 (provider-neutral `internal/extconfinement` contract + fail-closed capability gate) on Linux now; in parallel, the owner's Mac agent runs Step P0 (§3.2's six witnesses against real `sv2`), which gates S1.3–S1.5 (`sv2` adapter, wall-prefix substitution at every confined exec per SI-D6, real-`sv2` verification)"
+next: "Build S1.1 and S1.2 from composable-sandbox-interface-plan.md (Task s1 first; Tasks s3 and s4 independent) on Linux now; in parallel, the owner's Mac agent runs Step P0 (§3.2's six witnesses against real `sv2`), which gates S1.3–S1.5 and their own plan"
 tags: [architecture, sandvault, confinement, composability, brokers, setups, interface]
 summary: "Rather than standardizing a cross-project sandbox configuration format, yolo-jail and neighboring tools like SandVault sv2 compose through two thin runtime seams: a pluggable confinement-provider interface plugged into yolo as a named `setup` (so yolo delegates the wall to sv2 via CLI flags while owning the per-setup `$HOME`, packs, config composition, brokers, and approvals) and a Phase 2 standalone broker-endpoint contract (so sv2 users can adopt yolo's credential brokers and approval queue without yolo's environment layer). Standardizing policy DSLs or agent manifest formats is explicitly deferred. Designer decisions SI-D1–SI-D4 (2026-12-03, reversible by the owner) settle OQ-SI1–OQ-SI4; a second tree audit adds SI-D5 (the external provider substitutes the wall inside the existing macos-user pipeline rather than adding a new backend string) and SI-D6 (the provider wraps every confined exec, not one agent argv), and re-sequences the Seam 1 plan so S1.1–S1.2 proceed before the Mac-only P0."
 ---
@@ -19,7 +19,10 @@ built. [OQ-SI1](#OQ-SI1)–[OQ-SI4](#OQ-SI4) are settled 2026-12-03 as designer 
 found that the run pipeline cannot take a new backend string cheaply and that a guest launch
 issues many confined execs, not one; designer decisions [SI-D5](#SI-D5) and [SI-D6](#SI-D6)
 settle both and the [§3.4](#34-seam-1-implementation-plan-and-verification) plan now follows
-them.
+them. The plan for S1.1 and S1.2 is
+[`composable-sandbox-interface-plan.md`](composable-sandbox-interface-plan.md) (2026-12-07), and
+completing it against the tree added designer decision [SI-D7](#SI-D7) (the external setup's
+fields, run_as and network).
 
 > **In short.** Don't try to standardize a universal sandbox config file across tools; standardize
 > two thin runtime boundaries instead — a *confinement-provider* interface so yolo can hand the
@@ -46,7 +49,7 @@ mixing yolo's environment with SandVault's wall.
 
 **Needs your ruling:** None. All former open questions are settled in the
 [Decision ledger](#8-decision-ledger) as designer decisions [SI-D1](#SI-D1)–[SI-D6](#SI-D6)
-(2026-12-03, reversible by the owner). **Needs your Mac:** Step P0's six witnesses
+and [SI-D7](#SI-D7) (2026-12-03 and 2026-12-07, reversible by the owner). **Needs your Mac:** Step P0's six witnesses
 ([§3.2](#32-friction-points-to-verify-in-the-sv2-prototype)) run only on a Mac with `sv2`
 installed.
 
@@ -266,7 +269,8 @@ concrete seams where external confinement providers currently meet fixed assumpt
 
 Seam 1 executes in one macOS measurement prototype and five independently testable Go steps.
 **S1.1 and S1.2 do not wait on P0**: neither names an `sv2` flag, and both are testable on
-Linux. S1.3 onward consumes P0's measurements and waits for them.
+Linux. S1.3 onward consumes P0's measurements and waits for them. S1.1 and S1.2 are planned
+per file in [`composable-sandbox-interface-plan.md`](composable-sandbox-interface-plan.md).
 
 | Step | Scope | Key files | Verification |
 | :--- | :--- | :--- | :--- |
@@ -392,7 +396,7 @@ decisions from 2026-12-03 that the owner may overturn).
 
 ## 8. Decision ledger
 
-Designer decisions (`SI-D1`–`SI-D6`), made here and reversible by the owner.
+Designer decisions (`SI-D1`–`SI-D7`), made here and reversible by the owner.
 
 | ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -402,3 +406,4 @@ Designer decisions (`SI-D1`–`SI-D6`), made here and reversible by the owner.
 | <a id="SI-D4"></a><a id="OQ-SI4"></a>**SI-D4 ([OQ-SI4](#OQ-SI4))** | *Designer decision (2026-12-03, reversible by the owner).* **Option A — Seam 2 (standalone `yolo brokers` for non-yolo SandVault/Safehouse users) is in scope as Phase 2, sequenced strictly after Seam 1's prototype proves the `sv2` ↔ broker loopback + `.endpoint` path crossing.** Delivers two-way Unix composability aligned with [`yolo-as-a-toolbox.md`](yolo-as-a-toolbox.md) while keeping Phase 1 focused and ensuring Seam 1's broker wiring stays decoupled from container/pack assumptions. Rejected alternative: **B** (defer indefinitely — leaves composition one-way and strands yolo's highest-leverage standalone capability). | 2026-12-03 | [§4](#4-seam-2-standalone-brokers-and-endpoint-contract) | — |
 | <a id="SI-D5"></a>**SI-D5** | *Designer decision (2026-12-03, reversible by the owner).* **An external confinement setup rides the macos-user pipeline: `setup.Backend()` returns `"macos-user"` for `confinement = "external"`, and the provider replaces only the wall prefix of each confined exec.** The provider is named by its own `Setup` accessor, which disclosure, `yolo describe`, `yolo check` and the autonomy gate read; the run pipeline's backend-identity branches see a non-container guest, which is what the launch is. This inherits every marked macos-user decision instead of re-deciding each one, and keeps a wrongly-inherited container arm impossible rather than merely unclassified. v1 is darwin-only (`setup.Buildable` refuses elsewhere). Rejected alternatives: **B** (a new `"external"` backend string with its own arm: every `rt != "macos-user"` site silently routes it down container paths, and the parity census cannot see that); **C** (an early-returning external arm before the backend branches: pack staging, home selection, context mounts and broker grants are interleaved with those branches, so the arm would re-implement them). | 2026-12-03 | [§3.3](#33-live-tree-seams-and-couplings-to-address-2026-12-03-audit), [§3.4](#34-seam-1-implementation-plan-and-verification), [§3.5](#35-second-audit-the-pipeline-branches-on-backend-identity-and-the-wall-wraps-many-execs) | — |
 | <a id="SI-D6"></a>**SI-D6** | *Designer decision (2026-12-03, reversible by the owner).* **The provider contract wraps every confined exec: `Provider.WallPrefix(spec) []string` is called once per exec site, where `spec` carries [§3.1](#31-lifecycle-of-a-delegated-launch)'s inputs for that exec, and replaces the `RunAs.Argv` + `sandbox-exec -f <profile>` prefix.** The `env -i` pairs and env-file handling stay yolo's, so no secret reaches argv ([SI-D2](#SI-D2)). `runplan.go`'s wall check generalizes to "every confined argv carries this setup's wall prefix", so a builder that forgets the provider fails the plan check instead of running unconfined. Account-dependent steps (the `sudo` rule, `dscl` provisioning, `chmod +a` grants) take the account the provider reports (P0's "which account" witness) and skip yolo's own account creation. Rejected alternative: **B** (one provider invocation running a yolo supervisor that starts bootstrap, daemons and agent inside a single sandbox: the host issues these as separate steps today, each with its own host-side checks and plan assertions, so this restructures the guest boot and is a larger change than the wall swap it serves). | 2026-12-03 | [§3.1](#31-lifecycle-of-a-delegated-launch), [§3.2](#32-friction-points-to-verify-in-the-sv2-prototype), [§3.4](#34-seam-1-implementation-plan-and-verification), [§3.5](#35-second-audit-the-pipeline-branches-on-backend-identity-and-the-wall-wraps-many-execs) | — |
+| <a id="SI-D7"></a>**SI-D7** | *Designer decision (2026-12-07, reversible by the owner), made while completing [the plan](composable-sandbox-interface-plan.md) against the tree.* **An external setup is `confinement = "external"` plus a required `provider` (one value today, `sandvault`) and an optional `provider_bin` (default: the provider's own binary, `sv2`; an absolute path or a bare name on `PATH`); either provider field on another confinement is refused. `run_as = "yolo-account"` with external is refused, because the provider runs the agent under its own account ([SI-D6](#SI-D6)), and the launch line describes it as "as its own account". An external setup shares the Mac's network, so `network.mode = "bridge"` is refused as for Seatbelt. Until S1.4 substitutes the provider's wall, `setup.Buildable` refuses every external setup as not built yet, naming `seatbelt-self`.** The last rule keeps S1.1 from shipping a setup that `Backend() == "macos-user"` ([SI-D5](#SI-D5)) would launch under yolo's own Seatbelt wall while the launch line names SandVault. Rejected alternatives: **B** (honor `run_as` by layering yolo's `sudo` hop under the provider: two account owners for one boundary, against [P3](#p3-no-privilege-blur)); **C** (let a defined external setup launch on the plain macos-user arm before S1.4: a disclosure that names a wall the launch does not use). | 2026-12-07 | [§3.4](#34-seam-1-implementation-plan-and-verification), [plan Task s1](composable-sandbox-interface-plan.md#task-s1-external-confinement-in-internalsetup-s11-part-1) | — |
