@@ -40,7 +40,7 @@ launch-path change, the full integration suite ([AGENTS.md, Workflow](../../AGEN
 | The pinned Markdown checker | `scripts/vantage-check.sh` |
 | The recipe | `done` in the `Justfile` |
 
-**Reads with:** [suite speed](../plans/test-suite-speed.md) (independent timing work, whose own
+**Reads with:** [suite speed](test-suite-speed.md) (independent timing work, whose own
 questions stay in that source).
 
 ---
@@ -168,7 +168,7 @@ The old recipe (`check`, then the tree check) took 241 s in a new checkout path.
 in one importable package used to select a third to a half of the module's packages for testing,
 because Go's test cache invalidates for every package a change reaches. `internal/cli` and
 `internal/cli/run` import nearly every package, so most Go changes still pay to lint those two; that
-remaining cost is the [suite-speed](../plans/test-suite-speed.md) work, not something selection can
+remaining cost is the [suite-speed](test-suite-speed.md) work, not something selection can
 remove.
 
 ## What this does not license
@@ -179,7 +179,7 @@ remove.
 - No weakening of [the rootless networking and ID-mapping carve-outs](../../AGENTS.md#testing).
 - No dependency on a remote CI service, a network-aware selector or publication credentials.
 - No repository snapshots, per-file hash manifests, approval of bytes or signed receipts.
-- No suite-wide scheduling limit; [the suite-speed ledger](../plans/test-suite-speed.md#decision-ledger)
+- No suite-wide scheduling limit; [the suite-speed ledger](test-suite-speed.md#decision-ledger)
   remains authoritative.
 
 > [!WARNING]

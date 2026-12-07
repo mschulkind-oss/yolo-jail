@@ -369,7 +369,7 @@ func TestTheRealCodexDoorwayAnswersOnlyTheLaunchsCallerToken(t *testing.T) {
 // FIRST. The pick used to bind port 0 and let the port go at once, and this launch binds other
 // listeners before it opens its doorways: once the claude broker's front was handed the Codex
 // doorway's port, the doorway's own bind failed with "address already in use", and the launch was
-// refused (docs/plans/test-suite-speed.md). Here, just before the real start, another listener asks
+// refused (docs/reference/test-suite-speed.md). Here, just before the real start, another listener asks
 // for the exact port the doorway was planned on, which makes that race deterministic. It must be
 // refused, and the doorway must still open on the address codex was pointed at. Driven through
 // Run's macos-user arm, so the pick (servedaddresses.go), the plan (planMacosUserDoorways) and the

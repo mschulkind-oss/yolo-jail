@@ -313,13 +313,13 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** verify
 - **After:** t13, t14, t15
 - **Waits on questions:** none
-- **Scope:** `docs/plans/test-suite-speed.md`
-- **Verify:** `uvx vantage-check docs/plans/test-suite-speed.md`
+- **Scope:** `docs/reference/test-suite-speed.md`
+- **Verify:** `uvx vantage-check docs/reference/test-suite-speed.md`
 - **Criteria:**
-  - **c1:** A dated `v0.25` overhaul entry in `docs/plans/test-suite-speed.md` (naming the measured HEAD SHA, which must include `t13`, `t14`, and `t15`) records the updated top-level `func Test` counts across `internal/cli`, `internal/cli/run`, `internal/entrypoint`, and `integration` (counted from `*_test.go`, e.g. via `rg -c '^func Test'`), beside the `bdf365a3c` baselines (`internal/cli`: 3,422; `internal/cli/run`: 3,206).
+  - **c1:** A dated `v0.25` overhaul entry in `docs/reference/test-suite-speed.md` (naming the measured HEAD SHA, which must include `t13`, `t14`, and `t15`) records the updated top-level `func Test` counts across `internal/cli`, `internal/cli/run`, `internal/entrypoint`, and `integration` (counted from `*_test.go`, e.g. via `rg -c '^func Test'`), beside the `bdf365a3c` baselines (`internal/cli`: 3,422; `internal/cli/run`: 3,206).
   - **c2:** The entry records the `internal/cli` before/after `git`-start counts and 570-fixture wall-time delta from `t13`'s commit (`b95317dba`), keeping its shared-host load caveat explicit rather than presenting it as an idle-host target check.
   - **c3:** The entry records the offline predicted 2-shard Linux integration balance computed by `python3 scripts/nightly-shard.py select --durations .github/linux-integration-durations.txt --total 2 --index 1|2` over the sorted top-level `Test*` names in `integration/*_test.go`, compared against the prior 2-shard round-robin split over the same listing (noting that `.github/linux-integration-durations.txt` is seeded from `.github/nightly-macos-durations.txt` until refreshed from Linux shard logs).
-  - **c4:** The entry explicitly states that idle-host whole-suite wall-time retakes (recipes 1 and 3) and post-push CI shard spread (recipe 4) are deferred to `docs/plans/test-suite-speed.md`'s standing idle-host retake workflow (`AS-D5`), and the task runs no whole-suite `go test` or `gh` API commands.
+  - **c4:** The entry explicitly states that idle-host whole-suite wall-time retakes (recipes 1 and 3) and post-push CI shard spread (recipe 4) are deferred to `docs/reference/test-suite-speed.md`'s standing idle-host retake workflow (`AS-D5`), and the task runs no whole-suite `go test` or `gh` API commands.
 - **Change:** Measurement record (`AS-D5`).
 - **Fence:** Docs only.
 - **Commit:** `docs(plans): record the test overhaul's measured speedup`

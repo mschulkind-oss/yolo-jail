@@ -4,7 +4,7 @@ package packsrc
 // the detached HEAD it left and the parent of each commit it made, both plain files of the fresh
 // repository (.git/HEAD and its loose objects, which nothing packs, since every replay run carries
 // gc.auto=0). Starting git is most of what a replay costs where starting a process is slow (about
-// 25 ms a start on a macOS host, measured in docs/plans/test-suite-speed.md), and these reads were
+// 25 ms a start on a macOS host, measured in docs/reference/test-suite-speed.md), and these reads were
 // two of a replay's starts: the `rev-parse HEAD` after each member's `git am`, and the
 // `rev-list --reverse HEAD ^<base>` naming the commits one `git am` of the whole series made.
 //

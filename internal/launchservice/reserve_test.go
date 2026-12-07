@@ -21,7 +21,7 @@ const doorwayServiceEnv = "LAUNCHSERVICE_TEST_DOORWAY_SERVICE"
 // used to bind port 0 and close the listener at once, so the kernel was free to hand the port to
 // whatever bound next. Once that was the same launch's claude broker front, bound between the pick
 // and the service's start, and the service's own bind then failed with "address already in use",
-// which refused the launch (docs/plans/test-suite-speed.md). Here another listener asks for the
+// which refused the launch (docs/reference/test-suite-speed.md). Here another listener asks for the
 // exact port between the pick and the start, which makes that race deterministic: it must be
 // refused, and the service must still start and answer on the address its clients were composed
 // with. The service is ServeListener, the body every doorway runs.

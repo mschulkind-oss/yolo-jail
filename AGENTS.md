@@ -444,6 +444,7 @@ Five rules ([§3](docs/reference/security-audit-and-operating-principles.md#3-co
 | In-jail nix roots: translated roots, the root watcher, `yolo nix-roots` | [`in-jail-nix-roots.md`](docs/reference/in-jail-nix-roots.md) |
 | Cgroup delegate security model | [`security-shim.md`](docs/reference/security-shim.md) |
 | TCB fuzzing: targets, invariants, `just fuzz`, nightly CI, crash workflow | [`tcb-fuzzing.md`](docs/reference/tcb-fuzzing.md) |
+| Test suite speed: landing gate, darwin lint, integration sharding, measurement recipes | [`test-suite-speed.md`](docs/reference/test-suite-speed.md) |
 | macOS backends | [`macos.md`](userguide/guides/macos.md) |
 | macos-user nix integration, disabled-feature surface | [`macos-user-nix-and-features.md`](docs/reference/macos-user-nix-and-features.md) |
 | The standing macOS direction | [`macos-no-vm-direction.md`](docs/reference/macos-no-vm-direction.md) |

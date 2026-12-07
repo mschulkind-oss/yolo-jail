@@ -5,7 +5,7 @@ package packsrc
 // forwards every run to. /usr/bin/git is an xcrun trampoline: each run looks up the active
 // developer directory and starts the real git there, which doubles what one git start costs —
 // MEASURED on the maintainer's Mac 2026-10-23, 20.0–21.1 ms a `/usr/bin/git --version` against
-// 10.1–11.2 ms for `$(xcrun --find git) --version` (docs/plans/test-suite-speed.md) — and a
+// 10.1–11.2 ms for `$(xcrun --find git) --version` (docs/reference/test-suite-speed.md) — and a
 // patched fork's check and replay start git dozens of times a launch.
 //
 // xcrun is asked once per process for each DEVELOPER_DIR, and its answer is the binary the shim

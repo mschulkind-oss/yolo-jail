@@ -16,7 +16,7 @@ import (
 
 // gateFIFO makes a named pipe a child blocks on (`read x < <path>`) until release writes a
 // line to it. A child gated this way runs exactly as long as the test says, so these tests
-// wait on that event instead of on a child's sleep (docs/plans/test-suite-speed.md). A gate
+// wait on that event instead of on a child's sleep (docs/reference/test-suite-speed.md). A gate
 // never released is opened and closed at cleanup, which ends the child's read with EOF.
 func gateFIFO(t *testing.T) (path string, release func()) {
 	t.Helper()

@@ -178,9 +178,9 @@ principles plus a plain-English Security Policy and Threat Model in `userguide/`
 
 19. [Anti-slop Layer 2 and test suite overhaul](../design/anti-slop-and-test-overhaul.md) — prune dead or
     over-abstracted critical-layer code, remove redundant or prose-pinning unit tests, speed up integration
-    shards via [test suite speed (`TS-D1`–`TS-D3`, `DECIDED`)](test-suite-speed.md#decision-ledger)
-    ([`TS-D2`](test-suite-speed.md#TS-D2) keeps darwin lint in `just check-ci`;
-    [`TS-D3`](test-suite-speed.md#TS-D3) adds an opt-in local integration-sharding `Justfile` recipe reusing
+    shards via [test suite speed (`TS-D1`–`TS-D3`, graduated to a reference 2026-12-07)](../reference/test-suite-speed.md#decision-ledger)
+    ([`TS-D2`](../reference/test-suite-speed.md#TS-D2) keeps darwin lint in `just check-ci`;
+    [`TS-D3`](../reference/test-suite-speed.md#TS-D3) built `just test-integration-sharded` reusing
     `scripts/nightly-shard.py`, reversible by the owner), and resolve
     [landing-gate flakes](BACKLOG.md#landing-gate-flakes-2026-11-12).
 

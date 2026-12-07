@@ -310,7 +310,7 @@ Verified on Linux under `go test -short`: `TestMacosUserSuiteSpendsNoRootSudo`,
 - An ownership-*enabled* APFS volume for the third cache-relocation case (requires root for
   `diskutil enableOwnership`).
 - Independent of this suite: `internal/cli`'s test runtime on macOS (tracked in
-  [`test-suite-speed.md`](../plans/test-suite-speed.md)), which previously hit the 20-minute
+  [`test-suite-speed.md`](test-suite-speed.md)), which previously hit the 20-minute
   timeout under `just check-ci` on the developer Mac.
 
 ---

@@ -388,7 +388,7 @@ func TestHostCodexClaudeRunsThroughALaunchOwnedBridge(t *testing.T) {
 // askForPlannedPortsFirst has another listener ask for every address a launch-owned service was
 // planned on, just before the real start, and returns the addresses it was given. The pick used to
 // let the port go at once, so whatever bound next could be handed it, and the service's own bind
-// then failed with "address already in use" (docs/plans/test-suite-speed.md); asking for the exact
+// then failed with "address already in use" (docs/reference/test-suite-speed.md); asking for the exact
 // port makes that race deterministic.
 func askForPlannedPortsFirst(t *testing.T) *[]string {
 	t.Helper()
