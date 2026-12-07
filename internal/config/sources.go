@@ -418,6 +418,17 @@ func (s *Sources) Locations(path string) []string {
 	return s.root.follow(rest).locations()
 }
 
+// ClearsList reports whether the highest-precedence entry at path (spelled "config.<key>")
+// is an explicit list reset (such as TOML `[]`).
+func (s *Sources) ClearsList(path string) bool {
+	rest, ok := strings.CutPrefix(path, "config.")
+	if !ok || s == nil {
+		return false
+	}
+	n := s.root.follow(rest)
+	return n != nil && n.clearList
+}
+
 // follow walks a message's config path — `key`, `.key` and `[index]` steps, the spelling the
 // validators print after "config." — through the record, and returns the deepest node it
 // reached, nil when not even the first key is recorded. Keys are matched against the record

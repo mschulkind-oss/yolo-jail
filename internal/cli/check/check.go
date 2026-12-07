@@ -659,6 +659,43 @@ func (s *configSources) orNone() configSources {
 	return *s
 }
 
+// workspaceEmptyListResetWarnings warns when a workspace config's explicit `[]` resets a
+// non-empty user-scope list, so accidental leftover scaffolding (such as `mounts = []`) is
+// surfaced with the workspace file and key.
+func workspaceEmptyListResetWarnings(userConfig, workspaceConfig *jsonx.OrderedMap, wsSrc *config.Sources) []string {
+	if userConfig == nil || workspaceConfig == nil || wsSrc == nil {
+		return nil
+	}
+	var out []string
+	var walk func(u, w *jsonx.OrderedMap, prefix string)
+	walk = func(u, w *jsonx.OrderedMap, prefix string) {
+		for _, k := range w.Keys() {
+			wv, _ := w.Get(k)
+			uv, ok := u.Get(k)
+			if !ok {
+				continue
+			}
+			keyPath := k
+			if prefix != "" {
+				keyPath = prefix + "." + k
+			}
+			if um, ok := uv.(*jsonx.OrderedMap); ok {
+				if wm, ok := wv.(*jsonx.OrderedMap); ok {
+					walk(um, wm, keyPath)
+					continue
+				}
+			}
+			wl, wOK := wv.([]any)
+			ul, uOK := uv.([]any)
+			if wOK && uOK && len(wl) == 0 && len(ul) > 0 && wsSrc.ClearsList("config."+keyPath) {
+				out = append(out, "config."+keyPath+": workspace [] resets a non-empty user-scope list (effective value is [])")
+			}
+		}
+	}
+	walk(userConfig, workspaceConfig, "")
+	return out
+}
+
 // sectionConfigFiles runs the Config Files block. Returns (userConfig,
 // workspaceConfig, their provenance, parseFailed). A parse failure sets parseFailed
 // so the caller early-exits with the fail-only summary.
@@ -838,6 +875,7 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 	// launch's, since a committed entry would print it at every launch of every contributor
 	// who selects no such pack (docs/reference/workspace-widening.md WW-D22).
 	warnings = append(warnings, config.UnbrokeredSourceWarnings(merged, resolver)...)
+	warnings = append(warnings, workspaceEmptyListResetWarnings(userConfig, workspaceConfig, located.workspace)...)
 	// A selected pack's broker that the user config grants nothing: a legitimate choice, so a
 	// plain note naming the grant to add, never a warning (docs/design/boundary-broker.md BB-D109,
 	// BB-D110).

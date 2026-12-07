@@ -81,6 +81,7 @@ func ConfigCheck(opts Options) int {
 	}
 	validationOptions := config.ValidationOptions{SkipLocalCloneGit: true, SkipHostPathFacts: opts.inJail()}
 	errors, warnings := config.ValidateConfigWithOptions(merged, opts.Workspace, resolver, validationOptions)
+	warnings = append(warnings, workspaceEmptyListResetWarnings(userConfig, workspaceConfig, src.orNone().workspace)...)
 	if source := src.orNone().merged; source != nil {
 		errors = source.Annotate(errors)
 		warnings = source.Annotate(warnings)

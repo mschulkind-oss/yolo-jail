@@ -679,3 +679,82 @@ func TestCheckRefusesWorkspaceScopeBreach(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckWarnsWhenWorkspaceEmptyListResetsUserList(t *testing.T) {
+	runCase := func(t *testing.T, userTOML, wsName, wsBody string, runConfigCheck bool) (string, string) {
+		t.Helper()
+		home := canonicalTempDir(t)
+		t.Setenv("HOME", home)
+		t.Setenv("YOLO_VERSION", "")
+		t.Setenv("YOLO_USER_LAYER", "")
+		cfgDir := filepath.Join(home, ".config", "yolo-jail")
+		must(t, os.MkdirAll(cfgDir, 0o755))
+		must(t, os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte(userTOML), 0o644))
+		// Host files a mount or env.files entry may name so missing-file errors do not mask warnings.
+		must(t, os.WriteFile(filepath.Join(home, "token"), []byte("tok"), 0o644))
+		must(t, os.WriteFile(filepath.Join(home, "user.env"), []byte("A=1\n"), 0o644))
+
+		var out bytes.Buffer
+		opts := baseOptions(t, &out)
+		opts.PathExists = func(p string) bool { _, err := os.Stat(p); return err == nil }
+		if wsName != "" {
+			must(t, os.WriteFile(filepath.Join(opts.Workspace, wsName), []byte(wsBody), 0o644))
+		}
+		if runConfigCheck {
+			ConfigCheck(opts)
+		} else {
+			Check(opts)
+		}
+		return opts.Workspace, stripANSI(out.String())
+	}
+
+	userMounts := "mounts = [{ host = \"~/token\", at = \"/ctx/token\", mode = \"ro\" }]\n"
+
+	t.Run("yolo check warns on mounts = []", func(t *testing.T) {
+		ws, got := runCase(t, userMounts, "yolo-jail.toml", "mounts = []\n", false)
+		want := "[WARN] " + filepath.Join(ws, "yolo-jail.toml") + ":1:10: config.mounts: workspace [] resets a non-empty user-scope list (effective value is []) (also written at ~/.config/yolo-jail/config.toml:1:10)"
+		if !strings.Contains(got, want) {
+			t.Errorf("expected warning %q in output:\n%s", want, got)
+		}
+	})
+
+	t.Run("yolo config check warns on mounts = []", func(t *testing.T) {
+		ws, got := runCase(t, userMounts, "yolo-jail.toml", "mounts = []\n", true)
+		want := "[WARN] " + filepath.Join(ws, "yolo-jail.toml") + ":1:10: config.mounts: workspace [] resets a non-empty user-scope list (effective value is []) (also written at ~/.config/yolo-jail/config.toml:1:10)"
+		if !strings.Contains(got, want) {
+			t.Errorf("expected warning %q in output:\n%s", want, got)
+		}
+	})
+
+	t.Run("nested key env.files = []", func(t *testing.T) {
+		userEnv := "[env]\nfiles = [\"~/user.env\"]\n"
+		ws, got := runCase(t, userEnv, "yolo-jail.toml", "[env]\nfiles = []\n", true)
+		want := "[WARN] " + filepath.Join(ws, "yolo-jail.toml") + ":2:9: config.env.files: workspace [] resets a non-empty user-scope list (effective value is []) (also written at ~/.config/yolo-jail/config.toml:2:9)"
+		if !strings.Contains(got, want) {
+			t.Errorf("expected warning %q in output:\n%s", want, got)
+		}
+	})
+
+	t.Run("no warning when user list is unset or empty", func(t *testing.T) {
+		for _, userBody := range []string{"", "mounts = []\n"} {
+			_, got := runCase(t, userBody, "yolo-jail.toml", "mounts = []\n", true)
+			if strings.Contains(got, "resets a non-empty user-scope list") {
+				t.Errorf("unexpected reset warning for user=%q:\n%s", userBody, got)
+			}
+		}
+	})
+
+	t.Run("no warning when workspace list is non-empty", func(t *testing.T) {
+		_, got := runCase(t, userMounts, "yolo-jail.toml", userMounts, true)
+		if strings.Contains(got, "resets a non-empty user-scope list") {
+			t.Errorf("unexpected reset warning for non-empty workspace list:\n%s", got)
+		}
+	})
+
+	t.Run("no warning for JSONC empty list which does not reset", func(t *testing.T) {
+		_, got := runCase(t, userMounts, "yolo-jail.jsonc", `{"mounts": []}`+"\n", true)
+		if strings.Contains(got, "resets a non-empty user-scope list") {
+			t.Errorf("unexpected reset warning for JSONC []:\n%s", got)
+		}
+	})
+}
