@@ -93,8 +93,8 @@ func (ctx *editValidationContext) selectedPacks() ([]*packload.Pack, error) {
 				}
 			}
 			resolved, err := ResolvePack(entry, ResolvePackSpec{ReadOnlyStore: true})
-			if err != nil && !entry.IsLocal() && (errors.Is(err, packsrc.ErrNotFetched) || errors.Is(err, packsrc.ErrNotCheckedOut) || errors.Is(err, packsrc.ErrDefaultRefUnavailable)) {
-				ctx.packNotes = append(ctx.packNotes, fmt.Sprintf("pack %s scoped selection is unverified: %v; the next host launch resolves its candidates", entry.Name, err))
+			if err != nil && !entry.IsLocal() && isUnfetchedPackErr(err) {
+				ctx.packNotes = append(ctx.packNotes, unfetchedPackNote(entry.Name, err, true))
 				return nil, nil
 			}
 			if err != nil {
@@ -126,6 +126,10 @@ func (ctx *editValidationContext) selectedPacks() ([]*packload.Pack, error) {
 				// (SelectedPackDeclarations' partial answer): the edit cannot touch `packs`, so
 				// it changes nothing this pack declares, and the host checks it at its launch.
 				ctx.packNotes = append(ctx.packNotes, err.Error())
+				return nil, nil
+			}
+			if err != nil && !entry.IsLocal() && isUnfetchedPackErr(err) {
+				ctx.packNotes = append(ctx.packNotes, unfetchedPackNote(entry.Name, err, false))
 				return nil, nil
 			}
 			if err != nil {
@@ -372,4 +376,29 @@ func selectedFetchedPackRoot(entry PackEntry, jailEdit bool) (root string, sourc
 		return "", false, fmt.Errorf("yolo cannot find the files for the pack %s as this entry selects them. Run `yolo pack install` on the host, then try the edit again", entry.Name)
 	}
 	return resolved.Root, resolved.StagedFrom == "", nil
+}
+
+func isUnfetchedPackErr(err error) bool {
+	return errors.Is(err, packsrc.ErrNotFetched) ||
+		errors.Is(err, packsrc.ErrNotCheckedOut) ||
+		errors.Is(err, packsrc.ErrDefaultRefUnavailable)
+}
+
+func unfetchedPackReason(err error) string {
+	switch {
+	case errors.Is(err, packsrc.ErrNotCheckedOut):
+		return "not checked out in the pack store yet"
+	case errors.Is(err, packsrc.ErrDefaultRefUnavailable):
+		return "no recorded default-ref pin yet"
+	default:
+		return "not fetched yet"
+	}
+}
+
+func unfetchedPackNote(name string, err error, scoped bool) string {
+	reason := unfetchedPackReason(err)
+	if scoped {
+		return fmt.Sprintf("pack %s scoped selection is unverified (%s); the next host launch resolves its candidates (or run `yolo pack install` once it is in your config)", name, reason)
+	}
+	return fmt.Sprintf("pack %s is unverified (%s); the next host launch will fetch it (or run `yolo pack install` once it is in your config)", name, reason)
 }

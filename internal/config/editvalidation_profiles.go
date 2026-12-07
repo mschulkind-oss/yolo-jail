@@ -59,9 +59,9 @@ func explicitEditProfileNamespaces(ctx *editValidationContext) (map[string]bool,
 		if pack == nil {
 			root, err := ctx.configuredPackRoot(entry)
 			if err != nil {
-				if errors.Is(err, ErrPackUnverifiableInJail) {
-					// The namespace is unknowable from this jail; the caller steps its half
-					// aside, as validateProfile does when UseProfileCLINames cannot answer.
+				if errors.Is(err, ErrPackUnverifiableInJail) || (!entry.IsLocal() && isUnfetchedPackErr(err)) {
+					// The namespace is unknowable from this jail or before the git pack is fetched;
+					// the caller steps its half aside, as validateProfile does when UseProfileCLINames cannot answer.
 					return nil, nil, err
 				}
 				return nil, nil, fmt.Errorf("yolo could not find the pack %s to check profile names: %w. Fix the pack source, then run the command again", entry.Name, err)

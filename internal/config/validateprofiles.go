@@ -104,9 +104,10 @@ func validateProfile(config *jsonx.OrderedMap, errs *[]string, edit ...*editVali
 	if wantsNamespace {
 		if len(edit) != 0 && edit[0] != nil {
 			namespace, sets, err := explicitEditProfileNamespaces(edit[0])
-			if errors.Is(err, ErrPackUnverifiableInJail) {
-				// A jail cannot read that pack, so the namespace is unknowable here: the
-				// namespace half steps aside, as below when UseProfileCLINames cannot answer.
+			if errors.Is(err, ErrPackUnverifiableInJail) || isUnfetchedPackErr(err) {
+				// A jail cannot read that pack, or a git pack has not been fetched yet, so the
+				// namespace is unknowable here: the namespace half steps aside, as below when
+				// UseProfileCLINames cannot answer.
 			} else if err != nil {
 				add(errs, "config."+ProfileKey+": cannot validate the planned CLI namespace: "+err.Error())
 			} else {
