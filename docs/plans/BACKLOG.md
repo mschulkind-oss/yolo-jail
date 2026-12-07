@@ -1538,4 +1538,20 @@ fail silently at boot.
   Declare reusable execution environments in user config (e.g., `[envs.flapboard-triage]` with packs,
   setup/backend, grants, and scratch root) addressable via `yolo env run <name> -- <cmd...>` or a
   generated shim for short-lived headless `-p` invocations. Relates to [`yolo-as-a-toolbox.md`](../design/yolo-as-a-toolbox.md) (`v0.24`).
+- **`YOLO-JAIL-7` — `yolo-ps`: structured `--format json` and untruncated `args` for allowlisted host processes.**
+  Today [`yolo-ps`](../../cmd/yolo-ps/main.go) outputs a fixed-width table from [`internal/hostprocesses`](../../internal/hostprocesses/hostprocesses.go)
+  that truncates `COMMAND` to ~25 characters, hiding subcommands and flags when multiple instances of
+  one binary run on the host. Needs a wire-protocol and cross-platform (GNU + macOS BSD `ps`) design
+  for `--format json` / `--wide` (`pid`, `comm`, `args`, `elapsed`, `cpu_pct`, `mem_pct`, `rss_kb`)
+  while preserving newline-safety and frozen field/grant boundaries.
+- **`YOLO-JAIL-8` — Scope `[env.set]` by confinement or setup so jail-only env vars do not leak to `yolo host`.**
+  `[env.set]` values intended only for containers (e.g. `FLAPBOARD_TOKEN_FILE = "/ctx/..."`,
+  `FLAPBOARD_URL = "http://host.containers.internal:..."`, `YOLO_JAIL = "1"`) currently apply to
+  `yolo host` (`host-self`) agents as well. Needs a config-schema design for confinement- or
+  setup-scoped env (such as `[setups.<name>.env.set]` or `[env.jail]`) and merge semantics.
+- **`YOLO-JAIL-11` — Per-program opt-out from `host_wrappers` and quiet wrapper diagnostics.**
+  With `host_management = "own"`, `host_wrappers` wraps every pack-declared program on the host PATH,
+  shadowing host-deployed binaries (e.g. `flapboard`) and printing ~40 lines of sync/routing output
+  around CLI stdout. Needs a config/manifest schema decision (`host_wrappers = { except = [...] }` vs
+  per-`[[program]]` `host = false`) and a stderr-only, silent-when-unchanged wrapper output policy.
 
