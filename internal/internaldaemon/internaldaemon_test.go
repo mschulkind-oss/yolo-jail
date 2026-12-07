@@ -80,3 +80,22 @@ func TestTheCopilotAuthBrokerMemberIsDispatched(t *testing.T) {
 		t.Errorf("rc=%d stderr=%q, want the copilot-auth-broker's own --socket refusal", rc, out)
 	}
 }
+
+// TestTheHTTPAuthProxyMemberIsDispatched: CoreHTTPAuthProxyHostDaemon spells
+// `yolo internal daemon http-auth-proxy`, so the name must reach httpauthproxy.Main
+// rather than "unknown daemon".
+func TestTheHTTPAuthProxyMemberIsDispatched(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := os.Stderr
+	os.Stderr = w
+	rc := Run([]string{"http-auth-proxy"})
+	os.Stderr = saved
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	if rc != 2 || !strings.Contains(string(out), "yolo-http-auth-proxy: --socket and --settings are required") {
+		t.Errorf("rc=%d stderr=%q, want http-auth-proxy's own flag refusal", rc, out)
+	}
+}
