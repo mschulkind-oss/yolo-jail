@@ -9,7 +9,7 @@ func networkPhrase(c Confinement) string {
 		return "bridged unless network.mode is host"
 	case ConfinementAppleContainer:
 		return "always bridged"
-	case ConfinementSeatbelt:
+	case ConfinementSeatbelt, ConfinementExternal:
 		return "shares the Mac's network"
 	case ConfinementHost:
 		return "shares this machine's network"
@@ -84,7 +84,7 @@ func networkHeadline(s Setup, mode string) string {
 	switch {
 	case s.Confinement == ConfinementAppleContainer && mode == "host":
 		return fmt.Sprintf("setup %s always runs bridged, so the jail cannot share this machine's network.", s.Name)
-	case s.Confinement == ConfinementSeatbelt && mode == "bridge":
+	case (s.Confinement == ConfinementSeatbelt || s.Confinement == ConfinementExternal) && mode == "bridge":
 		return fmt.Sprintf("setup %s always shares the Mac's network, so the agent cannot have a loopback of its own.", s.Name)
 	case s.Confinement == ConfinementHost && mode == "bridge":
 		return fmt.Sprintf("setup %s always shares this machine's network, so the agent cannot have a loopback of its own.", s.Name)

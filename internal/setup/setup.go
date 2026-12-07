@@ -12,6 +12,7 @@ package setup
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -29,6 +30,7 @@ const (
 	ConfinementSeatbelt       Confinement = "seatbelt"
 	ConfinementLandlock       Confinement = "landlock"
 	ConfinementHost           Confinement = "host"
+	ConfinementExternal       Confinement = "external"
 
 	RunAsSelf        RunAs = "self"
 	RunAsYoloAccount RunAs = "yolo-account"
@@ -43,7 +45,7 @@ const (
 // Confinements and RunAsValues are every value of each field, in the design's table order;
 // refusals list them in this order.
 func Confinements() []Confinement {
-	return []Confinement{ConfinementPodman, ConfinementAppleContainer, ConfinementSeatbelt, ConfinementLandlock, ConfinementHost}
+	return []Confinement{ConfinementPodman, ConfinementAppleContainer, ConfinementSeatbelt, ConfinementLandlock, ConfinementHost, ConfinementExternal}
 }
 
 func RunAsValues() []RunAs { return []RunAs{RunAsSelf, RunAsYoloAccount} }
@@ -53,6 +55,8 @@ type Setup struct {
 	Name        string
 	Confinement Confinement
 	RunAs       RunAs
+	Provider    string
+	ProviderBin string
 	BuiltIn     bool
 }
 
@@ -87,7 +91,7 @@ func (s Setup) Kind() Kind {
 	switch s.Confinement {
 	case ConfinementPodman, ConfinementAppleContainer:
 		return KindJail
-	case ConfinementSeatbelt, ConfinementLandlock:
+	case ConfinementSeatbelt, ConfinementLandlock, ConfinementExternal:
 		return KindGuest
 	case ConfinementHost:
 		return KindHost
@@ -103,7 +107,7 @@ func (s Setup) Backend() string {
 		return "podman"
 	case ConfinementAppleContainer:
 		return "container"
-	case ConfinementSeatbelt:
+	case ConfinementSeatbelt, ConfinementExternal:
 		return "macos-user"
 	}
 	return ""
@@ -153,12 +157,38 @@ func Decode(name string, fields map[string]string) (Setup, error) {
 					name, v, joinRunAs(), name, DefaultRunAs)
 			}
 			s.RunAs = r
+		case "provider":
+			s.Provider = v
+		case "provider_bin":
+			s.ProviderBin = v
 		case "policy":
 			// Design §6, verbatim: someone reaching for a looser rule list is pointed at the
 			// one looser setup there is.
 			return Setup{}, fmt.Errorf("setups.%s: `policy` is not a setup field; Seatbelt has one rule list. Remove it:\n    yolo config unset setups.%s.policy --user\nFor fewer refusals, run as the yolo account with no Seatbelt:\n    yolo host --setup host-yolo-account -- claude", name, name)
 		default:
-			return Setup{}, fmt.Errorf("setups.%s: `%s` is not a setup field; a setup has `confinement` and `run_as`. Remove it:\n    yolo config unset setups.%s.%s --user", name, k, name, k)
+			return Setup{}, fmt.Errorf("setups.%s: `%s` is not a setup field; a setup has `confinement`, `run_as`, `provider` and `provider_bin`. Remove it:\n    yolo config unset setups.%s.%s --user", name, k, name, k)
+		}
+	}
+	if s.Confinement == ConfinementExternal {
+		if s.Provider == "" {
+			return Setup{}, fmt.Errorf("setups.%s: confinement = %q needs a provider. Set one:\n    yolo config set setups.%s.provider %s --user",
+				name, s.Confinement, name, Providers()[0])
+		}
+		if !knownProvider(s.Provider) {
+			return Setup{}, fmt.Errorf("setups.%s: provider = %q is not a provider. The values: %s. Set one:\n    yolo config set setups.%s.provider %s --user",
+				name, s.Provider, joinProviders(), name, Providers()[0])
+		}
+		if s.ProviderBin != "" && !filepath.IsAbs(s.ProviderBin) && strings.Contains(s.ProviderBin, "/") {
+			defaultBin, _, _ := providerInstall(s.Provider)
+			return Setup{}, fmt.Errorf("setups.%s: provider_bin = %q is neither an absolute path nor a bare command name. Set one:\n    yolo config set setups.%s.provider_bin %s --user",
+				name, s.ProviderBin, name, defaultBin)
+		}
+	} else {
+		if s.Provider != "" {
+			return Setup{}, fmt.Errorf("setups.%s: `provider` applies only to confinement = \"external\". Remove it:\n    yolo config unset setups.%s.provider --user", name, name)
+		}
+		if s.ProviderBin != "" {
+			return Setup{}, fmt.Errorf("setups.%s: `provider_bin` applies only to confinement = \"external\". Remove it:\n    yolo config unset setups.%s.provider_bin --user", name, name)
 		}
 	}
 	return s, nil
@@ -264,21 +294,33 @@ func technologyName(c Confinement) string {
 	return string(c)
 }
 
+func setupTechnologyName(s Setup) string {
+	if s.Confinement == ConfinementExternal {
+		return providerDisplayName(s.Provider)
+	}
+	return technologyName(s.Confinement)
+}
+
 // Describe spells a setup's fields for the launch line, the footer and the briefing:
 // one phrase per confinement, one per run_as, then the technology's network (design §2:
 // "Seatbelt, deny-by-default, as you; shares the Mac's network"). Landlock's network is its
 // own design's, so it has no network phrase.
 func Describe(s Setup) string {
-	conf := technologyName(s.Confinement)
+	conf := setupTechnologyName(s)
 	switch s.Confinement {
 	case ConfinementSeatbelt:
 		conf = "Seatbelt, deny-by-default"
 	case ConfinementLandlock:
 		conf = "Landlock (not built)"
+	case ConfinementExternal:
+		conf = setupTechnologyName(s) + " (external provider)"
 	}
 	who := "as you"
 	if s.RunAs == RunAsYoloAccount {
 		who = "as the yolo account"
+	}
+	if s.Confinement == ConfinementExternal {
+		who = "as its own account"
 	}
 	out := conf + ", " + who
 	if net := networkPhrase(s.Confinement); net != "" {

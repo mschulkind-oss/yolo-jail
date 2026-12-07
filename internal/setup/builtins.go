@@ -161,9 +161,9 @@ func buildable(s Setup, goos string, hasBinary func(string) bool, findAlternativ
 	mac := goos == "darwin"
 	// A technology this OS does not have.
 	switch s.Confinement {
-	case ConfinementSeatbelt, ConfinementAppleContainer:
+	case ConfinementSeatbelt, ConfinementAppleContainer, ConfinementExternal:
 		if !mac {
-			return fmt.Errorf("setup %q uses %s, which only macOS has. On this machine:\n    %s", s.Name, technologyName(s.Confinement), launchLine("podman-self"))
+			return fmt.Errorf("setup %q uses %s, which only macOS has. On this machine:\n    %s", s.Name, setupTechnologyName(s), launchLine("podman-self"))
 		}
 	case ConfinementLandlock:
 		if mac {
@@ -175,6 +175,22 @@ func buildable(s Setup, goos string, hasBinary func(string) bool, findAlternativ
 	if s.RunAs == RunAsYoloAccount && (s.Confinement == ConfinementPodman || s.Confinement == ConfinementAppleContainer) {
 		return fmt.Errorf("setups.%s: %s cannot run as the yolo account yet. Run it as you:\n    yolo config set setups.%s.run_as self --user\nOr use the built-in:\n    %s",
 			s.Name, technologyName(s.Confinement), s.Name, launchLine(string(s.Confinement)+"-self"))
+	}
+	if s.Confinement == ConfinementExternal {
+		if s.RunAs == RunAsYoloAccount {
+			return fmt.Errorf("setups.%s: %s runs the agent under its own account. Run it as you:\n    yolo config set setups.%s.run_as self --user",
+				s.Name, setupTechnologyName(s), s.Name)
+		}
+		binary := s.ProviderBinary()
+		if _, url, ok := providerInstall(s.Provider); ok && hasBinary != nil && !hasBinary(binary) {
+			e := &MissingTechnologyError{Setup: s, GOOS: goos, Technology: setupTechnologyName(s), Binary: binary, Install: url}
+			if findAlternative {
+				e.Alternative = alternative(s, goos, hasBinary)
+			}
+			return e
+		}
+		return fmt.Errorf("setup %q is not built yet: yolo does not hand the wall to %s until its adapter lands. The nearest built setup on macOS:\n    %s",
+			s.Name, setupTechnologyName(s), launchLine("seatbelt-self"))
 	}
 	if s.Confinement == ConfinementLandlock {
 		return fmt.Errorf("setup %q is not built yet. The nearest built setup on %s:\n    %s", s.Name, osName(goos), launchLine("podman-self"))

@@ -74,10 +74,10 @@ func TestDecodeRefusals(t *testing.T) {
 			"For fewer refusals, run as the yolo account with no Seatbelt:\n    yolo host --setup host-yolo-account -- claude",
 		}},
 		{"lab", map[string]string{"network": "host"}, []string{
-			"setups.lab: `network` is not a setup field; a setup has `confinement` and `run_as`. Remove it:\n    yolo config unset setups.lab.network --user",
+			"setups.lab: `network` is not a setup field; a setup has `confinement`, `run_as`, `provider` and `provider_bin`. Remove it:\n    yolo config unset setups.lab.network --user",
 		}},
 		{"lab", map[string]string{"confinement": "docker"}, []string{
-			`setups.lab: confinement = "docker" is not a confinement. The values: podman, apple-container, seatbelt, landlock, host.`,
+			`setups.lab: confinement = "docker" is not a confinement. The values: podman, apple-container, seatbelt, landlock, host, external.`,
 			"yolo config set setups.lab.confinement podman --user",
 		}},
 		{"lab", map[string]string{"run_as": "account"}, []string{
@@ -407,6 +407,7 @@ func TestDerivedValuesFollowConfinementOnly(t *testing.T) {
 		{setup.ConfinementSeatbelt, "macos-user", setup.KindGuest},
 		{setup.ConfinementLandlock, "", setup.KindGuest},
 		{setup.ConfinementHost, "", setup.KindHost},
+		{setup.ConfinementExternal, "macos-user", setup.KindGuest},
 	} {
 		for _, ra := range []setup.RunAs{setup.RunAsSelf, setup.RunAsYoloAccount} {
 			s := setup.Setup{Name: "x", Confinement: c.conf, RunAs: ra}
