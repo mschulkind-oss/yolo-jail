@@ -2,7 +2,7 @@
 title: "Generic HTTP/SSE auth-proxy loophole (and host-daemon contract)"
 date: 2026-12-07
 status: proposed
-stage: DISCUSS
+stage: DESIGN
 next: "Settle OQ-HP1 through OQ-HP4, then split Option A (generic HTTP/SSE auth-proxy) and Option B (host-daemon contract docs) into build items"
 tags: [design, broker, packs, http, loopholes]
 summary: "Open TCB and schema questions for adding a declarative HTTP/SSE credential-injecting reverse-proxy loophole (motivated by flapboard) alongside standalone host-daemon contract documentation."
@@ -29,7 +29,7 @@ The request asks for two things:
 ## Open questions
 
 <a id="OQ-HP1"></a>
-### OQ-HP1 — Origin and SSRF policy: allow loopback HTTP alongside HTTPS DNS?
+### [`OQ-HP1`](#OQ-HP1) — Origin and SSRF policy: allow loopback HTTP alongside HTTPS DNS?
 
 Accepted [`pack-brokers-http.md`](pack-brokers-http.md) restricts HTTP broker upstreams to **HTTPS with a DNS hostname** (refusing plain HTTP and IP literals to prevent SSRF against host-local services). `flapboard` and similar developer daemons often run on the host itself at `http://127.0.0.1:<port>` (or `http://[::1]:<port>`), alongside remote hubs at `https://<dns-host>`.
 
@@ -37,7 +37,7 @@ Accepted [`pack-brokers-http.md`](pack-brokers-http.md) restricts HTTP broker up
 - **Option 2 (HTTPS DNS only):** Keep [`pack-brokers-http.md`](pack-brokers-http.md)'s rule unchanged; local daemons must terminate TLS behind a DNS name (e.g. Tailscale/local CA) or ship a custom `host_daemon`.
 
 <a id="OQ-HP2"></a>
-### OQ-HP2 — Authorization model: require a `callbroker` classifier or allow classifier-free header-injecting reverse proxy?
+### [`OQ-HP2`](#OQ-HP2) — Authorization model: require a `callbroker` classifier or allow classifier-free header-injecting reverse proxy?
 
 [`pack-brokers-http.md`](pack-brokers-http.md) and [`OQ-HTTP1`](pack-brokers-http.md#OQ-HTTP1) require every HTTP broker request to pass through a pack-declared `callbroker` classifier and an operation grant before dispatch. For services like `flapboard` that already enforce workspace/project authorization server-side from host-injected headers (`X-Actor`, `X-Scope-Project`), writing a full HTTP classifier is boilerplate — but skipping the classifier widens the proxy into an authenticated tunnel to every path on `url`.
 
@@ -45,7 +45,7 @@ Accepted [`pack-brokers-http.md`](pack-brokers-http.md) restricts HTTP broker up
 - **Option 2 (require `callbroker` classifier + grant):** Keep [`pack-brokers-http.md`](pack-brokers-http.md)'s invariant: every built-in HTTP loophole must declare a `callbroker` classifier and grant table, even if a pack chooses a coarse grant.
 
 <a id="OQ-HP3"></a>
-### OQ-HP3 — Config placement: loophole settings (`fenced_file`) vs `[allow.<pack>]`?
+### [`OQ-HP3`](#OQ-HP3) — Config placement: loophole settings (`fenced_file`) vs `[allow.<pack>]`?
 
 The request sketches `url` and `token_file` under `[allow.<pack>]`. In `yolo-jail`'s config model, `[allow.<pack>]` is the **grant ceiling** (`always` / `on_request` / `never`), whereas typed loophole parameters live in loophole settings (where host-only secret paths already reuse `fenced_file` rules: host-owned, non-symlink, mode `0600`, `<= 8 KiB`).
 
@@ -53,9 +53,9 @@ The request sketches `url` and `token_file` under `[allow.<pack>]`. In `yolo-jai
 - **Option 2 (expand `[allow.<pack>]`):** Allow `[allow.<pack>]` to carry `url` and `token_file` directly alongside grant ceilings.
 
 <a id="OQ-HP4"></a>
-### OQ-HP4 — Split Option B (host-daemon contract docs) into an independent item?
+### [`OQ-HP4`](#OQ-HP4) — Split Option B (host-daemon contract docs) into an independent item?
 
 Documenting the actual `loophole.toml` + `publishes = "socket"` + `{settings}` host-daemon contract in `yolo config-ref` and `docs/reference/` has standalone value for custom Go daemons and does not depend on Option A's TCB rulings.
 
-- **Option 1 (split — recommended):** Split Option B into its own independent docs item that matches the real `publishes = "socket"` / `{settings}` / `loophole-protocol.md` contract, and keep Option A gated on `OQ-HP1`–`OQ-HP3`.
+- **Option 1 (split — recommended):** Split Option B into its own independent docs item that matches the real `publishes = "socket"` / `{settings}` / `loophole-protocol.md` contract, and keep Option A gated on [`OQ-HP1`](#OQ-HP1)–[`OQ-HP3`](#OQ-HP3).
 - **Option 2 (keep bundled):** Hold Option B until Option A is designed and ship both together.
