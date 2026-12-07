@@ -3,7 +3,7 @@ title: "Brokered GitHub Copilot auth through a host daemon and wire-bridge"
 date: 2026-12-07
 status: accepted
 stage: DECIDED
-next: "Complete docs/design/copilot-wire-bridge-plan.md against the current tree and build copilot-auth-broker, wire-bridge's /provider/github-copilot route, and packs/pi's yolo-copilot-auth.js extension"
+next: "Build Task c1 in docs/design/copilot-wire-bridge-plan.md (copilot-auth-broker host daemon, canonical store, and packs/copilot-auth loophole manifest)"
 tags: [design, auth, copilot, wire-bridge, broker]
 summary: "Decided architecture keeping the long-lived GitHub Copilot OAuth token strictly on the host in a copilot-auth-broker loophole daemon inside packs/copilot-auth, minting short-lived Copilot API tokens to wire-bridge's /provider/github-copilot route, and wiring pi across jails, macos-user, and yolo host via an env-driven extension without violating HS-D31. Designer decisions CWB-D1 through CWB-D6 (2026-12-07) are reversible by the owner."
 ---
