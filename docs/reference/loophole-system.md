@@ -15,6 +15,8 @@ covers:
   - internal/cli/run/loopholeinert.go
   - internal/cli/run/loopholeretire.go
   - internal/cli/run/loopholesruntime.go
+  - internal/cli/run/loopholesettings.go
+  - internal/httpauthproxy/
   - internal/cli/check/sections_loopholes.go
   - internal/config/validate_loopholes.go
   - internal/config/loopholeplacement.go
@@ -27,7 +29,7 @@ summary: "How a loophole gets onto a machine and when it runs: the `loophole` co
 
 # The loophole system — packaging, activation and disclosure
 
-**Status:** CURRENT as of 2026-10-07, checked against the worktree based on `31312f66`. The broker section and the `OQ-BP` rows were added on 2026-10-16, checked against `8e65f3444`, when the broker-as-a-pack design graduated here and into [`pack-binaries.md`](pack-binaries.md). The principles, the activation sections and their ledger rows were rewritten on 2026-11-02, checked against `14801eccf`, when the switch was replaced by grants; that system's own account is [`loophole-grants.md`](loophole-grants.md).
+**Status:** CURRENT as of 2026-10-07, checked against the worktree based on `31312f66`. The broker section and the `OQ-BP` rows were added on 2026-10-16, checked against `8e65f3444`, when the broker-as-a-pack design graduated here and into [`pack-binaries.md`](pack-binaries.md). The principles, the activation sections and their ledger rows were rewritten on 2026-11-02, checked against `14801eccf`, when the switch was replaced by grants; that system's own account is [`loophole-grants.md`](loophole-grants.md). The custom host-daemon contract and declarative HTTP/SSE auth-proxy loophole (`[http_proxy]`, `[allow.<pack>]`, and [`OQ-HP1`](#oq-hp1)–[`OQ-HP4`](#oq-hp4)) graduated here and into [`loophole-protocol.md`](loophole-protocol.md#the-publishes--socket-lifecycle-and-settings-contract) on 2026-12-07, verified against `aacecfa7f`.
 
 A **loophole** is a single controlled permeability point between a jail and the host: a
 declared, narrow passage through the wall, and the only extension point that can put a
@@ -52,7 +54,8 @@ run it, and a project reaches the host through it only once a grant covers that 
 | Container argv, daemon specs, `doctor_cmd` execution, the inert report | `internal/loopholes` (`RuntimeArgsFor`, `ManifestHostDaemonSpecs`, `RunDoctorChecks`, `InertNote`, `PlatformInertNotes`) |
 | The placement rule, both faces | `internal/config` (`loopholeplacement.go`), `internal/loopholes` (`placement.go`) |
 | Crossing enumeration for a pack's loophole | `internal/packload` (`loopholesource.go`'s `loopholeClaims`), merged into the pack's footprint by `FootprintOf` |
-| The launch disclosure, the spawn boundary, the inert lines, name exclusivity | `internal/cli/run` (`disclosureClasses`, `startLoopholesDisclosed`, `loopholeinert.go`, `PackLoopholeNameConflicts`) |
+| The launch disclosure, the spawn boundary, the inert lines, name exclusivity | `internal/cli/run` (`disclosureClasses`, `startLoopholesDisclosed`, `loopholeinert.go`, `loopholesettings.go`, `PackLoopholeNameConflicts`) |
+| Declarative HTTP/SSE auth-proxy daemon, fenced token reader, URL/ceiling validator, and jail-side adapter | `internal/httpauthproxy` (`ValidateUpstreamURL`, `ValidateRoutePatterns`, `daemon.go`, `proxy.go`, `sse.go`, `fencedfile.go`, `adapter.go`), `internal/loopholedecl/httpproxy.go` |
 | State retirement on deselect, and its sweeper | `internal/packstage` (`RetireLoopholeState`), `internal/cli/run` (`loopholeretire.go`), `internal/prune` (`PruneRetiredLoopholeState`) |
 | Config validation, scope refusals, workspace-switch disclosure, settings | `internal/config` (`validate_loopholes.go`, `validate_loopholesettings.go`, `WorkspaceLoopholeSwitches`) |
 | The host-target refusal and the jail-census exclusion | `internal/render` (`fieldset.go`) |
@@ -965,7 +968,20 @@ A pack shipping a custom host daemon declares:
 ### Declarative HTTP/SSE auth proxies (`[http_proxy]` and `[allow.<pack>]`)
 
 Instead of shipping a custom `[host_daemon]`, a pack whose CLI talks to a local or remote HTTP/SSE
-API can declare `[http_proxy]` (mutually exclusive with `[host_daemon]` and `[call_broker]`):
+API can declare `[http_proxy]` (mutually exclusive with `[host_daemon]` and `[call_broker]`). Core
+runs the host-side reverse proxy (`yolo internal daemon http-auth-proxy`) behind `svcendpoint`'s
+`publishes = "socket"` front and the jail-side loopback adapter (`yolo-jaild http-auth-proxy`).
+
+The trust boundary separates three actors:
+
+1. **The jailed agent** cannot read the real bearer token, cannot spoof host-derived identity or
+   scope headers, and cannot choose or redirect the upstream destination.
+2. **A workspace config** (`.yolo.toml`) cannot choose `url` or `token_file`; it can only request
+   access within the user-scope ceiling ([`OQ-HP1`](#oq-hp1), [`OQ-HP2`](#oq-hp2)).
+3. **User-scope config on the host** owns `url`, `token_file`, and the authorization ceiling under
+   `[allow.<pack>]` ([`OQ-HP3`](#oq-hp3)).
+
+Manifest keys under `[http_proxy]` (`internal/loopholedecl/httpproxy.go`):
 
 - `listen`: loopback `host:port` where the jail-side adapter (`yolo-jaild http-auth-proxy`) listens.
 - `caller_token`: boolean; when `true`, the jail-side adapter demands the launch's caller token.
@@ -977,18 +993,37 @@ API can declare `[http_proxy]` (mutually exclusive with `[host_daemon]` and `[ca
   `scope = "user"`, no `default`) and supports optional `allowed_routes` and `allowed_methods`
   (`type = "string_list"`, `scope = "user"`).
 
-Users configure the proxy in user-scope `~/.config/yolo-jail/config.toml` under `[allow.<pack>]`:
+Users configure each HTTP loophole pack in user-scope `~/.config/yolo-jail/config.toml` under its
+own `[allow.<pack>]` table ([`OQ-HP3`](#oq-hp3)):
+
+```toml
+[allow.flapboard]
+url = "http://127.0.0.1:8310"
+token_file = "~/.config/flapboard/token"
+on_request = ["*"]
+
+[allow.linear]
+url = "https://api.linear.app"
+token_file = "~/.config/linear/token"
+```
 
 - `url`: required upstream base URL. Plain `http://` is allowed **only** for host loopback
-  (`127.0.0.1`, `[::1]`, `localhost`); every non-loopback target requires `https://`.
-- `token_file`: required path to a host-owned, non-symlink regular file, mode `0600`, `<= 8 KiB`,
-  read strictly on the host (never exposed to the jail).
+  (`127.0.0.1`, `[::1]`, `localhost`); every non-loopback target requires `https://`
+  ([`OQ-HP1`](#oq-hp1)).
+- `token_file`: required path to a host-owned, non-symlink regular file (`O_NOFOLLOW`), mode
+  `0600`, `<= 8 KiB`, read strictly on the host (its path and bytes never enter the jail or logs).
 - `allowed_routes` / `allowed_methods`: optional route and HTTP method ceilings; coarse ceilings
-  (such as `["*"]` or omitted ceilings) are disclosed loudly at launch.
+  (such as `["*"]` or omitted ceilings) require no per-route classifier and are disclosed loudly on
+  the non-suppressible launch stream (`discloseHTTPProxySettings` in
+  `internal/cli/run/loopholesettings.go`, [`OQ-HP2`](#oq-hp2)).
 - `always` / `on_request`: grant ceilings when the manifest declares `[[grants]]`.
 
-Redirects are disabled (`http.ErrUseLastResponse`), and `Content-Type: text/event-stream` responses
-stream unbuffered with upstream cancellation when the jail client disconnects.
+On every forwarded request, the host proxy strips any jail-supplied `Authorization` or configured
+identity/scope headers, injects `Authorization: Bearer <token>` plus configured `inject_headers`,
+and disables redirects (`http.ErrUseLastResponse`) so an upstream response can never redirect the
+proxy to a second host. When an upstream responds with `Content-Type: text/event-stream`, the proxy
+flushes chunks without response buffering and cancels the upstream request when the jail client
+disconnects.
 
 ## A brokered loophole's repository scope
 
@@ -1320,3 +1355,7 @@ and after the design docs were deleted this table is where they resolve.
 | <a id="oq-bp3"></a>[`OQ-BP3`](#oq-bp3) | Superseded by [`OQ-BP4`](#oq-bp4): the bind-host path rule ([`OQ-LP14`](#oq-lp14)) was a dependency of emptying the channel, through `audio`, not of the broker | Superseded, not wrong: a future goal smaller than emptying a channel gets the original answer, proceed beside it, and should not inherit the coupling. |
 | <a id="oq-bp4"></a>[`OQ-BP4`](#oq-bp4) | **No inhabitants**: the bundled channel is retired, not shrunk | Deleting the last entry deleted the directory, its embed and every reader; see [What emptying the bundled channel left behind](#what-emptying-the-bundled-channel-left-behind). |
 | <a id="oq-cap2"></a>[`OQ-CAP2`](#oq-cap2) | A pack **can** ship a loophole — the contribution kind, rather than working around the absence of one | The argument that a pack could not serve a capability rested on none of the contribution kinds being a daemon; this kind falsifies that premise, and the narrower conclusion survives for a better reason: selection is how a pack-shipped loophole turns on and off, so supersession is only ever needed for loopholes selection cannot remove. |
+| <a id="oq-hp1"></a>[`OQ-HP1`](#oq-hp1) | Only user-scope config on the host sets `url` and `token_file` (never workspace config or pack defaults); allow plain `http://` on host loopback (`127.0.0.1`, `[::1]`, `localhost`) and require `https://` for every non-loopback target | A workspace repo cannot redirect a bearer token to an attacker-controlled upstream or point the proxy at an arbitrary host file, and bearer tokens never leave the host in cleartext. Built in `internal/httpauthproxy/validate.go`, `internal/config/validate_loopholesettings.go`, and `internal/loopholedecl/httpproxy.go`. |
+| <a id="oq-hp2"></a>[`OQ-HP2`](#oq-hp2) | User-scope config sets the API ceiling (including optional route and method limits), and workspaces request access within that ceiling; coarse ceilings without a per-route classifier are allowed when disclosed at launch | Local and host-scoped APIs that enforce workspace scope from host-injected headers do not need a per-route classifier, while narrowed ceilings are still enforced before forwarding and broad ceilings stay loud on the non-suppressible launch stream (`discloseHTTPProxySettings` in `internal/cli/run/loopholesettings.go`). |
+| <a id="oq-hp3"></a>[`OQ-HP3`](#oq-hp3) | Keep `url` and `token_file` together with grant and route ceilings under `[allow.<pack>]` as declared loophole settings, with fenced-file validation on `token_file` | Matches existing loophole packs (such as `aws-auth` and `host-processes`), gives each HTTP loophole its own `[allow.<pack>]` table editable with `yolo config set`, and enforces `O_NOFOLLOW`, host UID, mode `0600`, and `<= 8 KiB` strictly on the host (`internal/httpauthproxy/fencedfile.go`). |
+| <a id="oq-hp4"></a>[`OQ-HP4`](#oq-hp4) | Ship complete custom host-daemon contract documentation (`host_daemon`, `[[grants]]`, `[settings.<key>]`, `publishes = "socket"`, `{settings}`, `.endpoint`) in `yolo config-ref`, this document, and [`loophole-protocol.md`](loophole-protocol.md) alongside the HTTP/SSE auth-proxy work | Packs that outgrow declarative `[http_proxy]` need one authoritative reference for custom socket-based host daemons; pinned by `TestConfigRefDocumentsCustomHostDaemonAndHTTPProxy` in `internal/cli/configrefhostdaemondocs_test.go`. |

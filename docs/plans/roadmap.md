@@ -157,7 +157,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 17. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
     Claude Code alongside [model lists and pickers](../design/model-lists-and-pickers.md).
 
-18. [Generic HTTP/SSE auth-proxy loophole](../design/http-sse-auth-proxy.md) ([`OQ-HP1`](../design/http-sse-auth-proxy.md#decision-ledger)–[`OQ-HP4`](../design/http-sse-auth-proxy.md#decision-ledger)) — `DECIDED`; plan landed (`docs/design/http-sse-auth-proxy-plan.md`), building `p1`–`p6`.
+18. [Generic HTTP/SSE auth-proxy loophole](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) ([`OQ-HP1`](../reference/loophole-system.md#oq-hp1)–[`OQ-HP4`](../reference/loophole-system.md#oq-hp4)) — built and graduated into [`loophole-system.md`](../reference/loophole-system.md#custom-host-daemons-and-declarative-httpsse-auth-proxies) and [`loophole-protocol.md`](../reference/loophole-protocol.md#the-publishes--socket-lifecycle-and-settings-contract) (2026-12-07): declarative `[http_proxy]` loophole daemon (`internal/httpauthproxy/`), user-scope `[allow.<pack>]` URL/fenced-token/ceiling enforcement, SSE streaming + disconnect cancellation, non-suppressible launch disclosure, and custom host-daemon contract docs in `yolo config-ref` and `docs/reference/`.
 
 19. [Brokered GitHub Copilot auth via `wire-bridge`](../design/copilot-wire-bridge.md) — `SKETCH`; host-side `copilot-auth` loophole daemon paired with a `wire-bridge` route for `github-copilot` so `pi` (jails and `yolo host`) never exposes a long-lived GitHub OAuth token in jail-writable `auth.json`.
 

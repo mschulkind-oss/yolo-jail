@@ -24,7 +24,7 @@ summary: "Decided architecture keeping the long-lived GitHub Copilot OAuth token
 
 **Needs your ruling:** None. Every design decision is settled in the [Decision Ledger](#decision-ledger) ([`CWB-D1`](#CWB-D1)–[`CWB-D6`](#CWB-D6) are designer decisions from 2026-12-07 that the owner may overturn).
 
-**Reads with:** [`../reference/wire-bridge.md`](../reference/wire-bridge.md) (the `wire-bridge` daemon and caller-token model), [`../reference/agent-credentials.md`](../reference/agent-credentials.md) (`openai-auth-broker`, `aws-auth`, `claude-oauth-broker`, and `host_shared_credentials`), [`../reference/providers.md`](../reference/providers.md) ([`OQ-PE5`](../reference/providers.md#OQ-PE5), `PE-D6`, [`BR-D27`](../reference/providers.md#BR-D27)), [`host-notch-services.md`](host-notch-services.md) ([`HS-D31`](host-notch-services.md#HS-D31)), [`http-sse-auth-proxy.md`](http-sse-auth-proxy.md) (contrasting static-token host proxying).
+**Reads with:** [`../reference/wire-bridge.md`](../reference/wire-bridge.md) (the `wire-bridge` daemon and caller-token model), [`../reference/agent-credentials.md`](../reference/agent-credentials.md) (`openai-auth-broker`, `aws-auth`, `claude-oauth-broker`, and `host_shared_credentials`), [`../reference/providers.md`](../reference/providers.md) ([`OQ-PE5`](../reference/providers.md#OQ-PE5), `PE-D6`, [`BR-D27`](../reference/providers.md#BR-D27)), [`host-notch-services.md`](host-notch-services.md) ([`HS-D31`](host-notch-services.md#HS-D31)), [`../reference/loophole-system.md`](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) (contrasting static-token host proxying).
 
 ---
 
@@ -85,7 +85,7 @@ This matches yolo's standing broker architecture for two-tier credentials:
 
 - `openai-auth-broker` (`internal/wirebridged/handler.go:NewCodexResponsesHandler` / `NewCodexResponsesHandlerUnix`) keeps the long-lived OpenAI refresh token on the host and serves short-lived access tokens to `wire-bridge` over loopback-TLS / private Unix socket.
 - `aws-auth` (`internal/sigv4/credentials.go`) keeps the long-lived SSO session on the host and serves short-lived (~1h) narrowed STS credentials over loopback-TLS.
-- By contrast, [`http-sse-auth-proxy.md`](http-sse-auth-proxy.md) terminates HTTPS on the host specifically because static bearer tokens have no short-lived mintable equivalent.
+- By contrast, [declarative HTTP/SSE auth proxies](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) terminate HTTPS on the host specifically because static bearer tokens have no short-lived mintable equivalent.
 
 **Trade-off accepted:** A compromised process inside a jail that can reach `copilot-auth-broker`'s loopback-TLS endpoint can obtain a ~30-minute Copilot inference token (usable until its TTL expires), but **never** the long-lived GitHub `read:user` OAuth token and **never** write access to the canonical host store. In exchange, streaming SSE payloads cross a single local proxy (`wire-bridge`) instead of double-hopping through a second host HTTPS proxy, and `copilot-auth-broker` stays small, auditable, and structurally identical to `openai-auth-broker`.
 
