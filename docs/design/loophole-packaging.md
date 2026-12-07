@@ -2,7 +2,7 @@
 title: "Loophole packaging — the two questions still open"
 date: 2026-08-13
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Fold LP-D1–LP-D3 (adding an LP-D1 anchor) into docs/reference/loophole-system.md, update packJailEnvProblems's OQ-LP5 doc comment in internal/loopholedecl/packshipped.go, repoint the code comments citing loophole-packaging.md, and retire this stub once the owner confirms LP-D2–LP-D3"
 tags: [loopholes, packs, config, guest]
 summary: "A stub. The loophole packaging design is built and its as-built account is docs/reference/loophole-system.md; its two remaining questions (OQ-LP5 on pack-shipped jail_env and OQ-LP7 on a guest field census) are settled 2026-12-07 as designer decisions LP-D2 and LP-D3 (reversible by the owner), beside LP-D1."
@@ -10,11 +10,21 @@ summary: "A stub. The loophole packaging design is built and its as-built accoun
 
 # Loophole packaging — the two questions still open
 
-**Status:** 2026-12-07 (audited at `af3dee788548`). The design itself graduated on 2026-08-13 and
+**Status:** 2026-12-07 (audited at `2090709c0b63`). The design itself graduated on 2026-08-13 and
 its as-built account is [`../reference/loophole-system.md`](../reference/loophole-system.md).
 The two remaining questions ([OQ-LP5](#OQ-LP5) and [OQ-LP7](#OQ-LP7)) are settled 2026-12-07 as
 designer decisions [LP-D2](#LP-D2) and [LP-D3](#LP-D3) (reversible by the owner), beside the
-earlier implementation decision [LP-D1](#LP-D1).
+earlier implementation decision [LP-D1](#LP-D1). All three match what is built in the tree; no
+code work remains before graduation. **MEASURED (unit tests, 2026-12-07):** `internal/loopholedecl`
+(`TestPackShipped*`, `TestJailEnv*`), `internal/render` (`TestGuestNotchSentenceHasExactlyOneHome`,
+`TestNotchUnbuiltNamesTheVerbItWasGiven`, `TestTarget*`), `internal/packload`
+(`TestAudioPackPointersAreDeliveredOnlyWhereTheLoopholeBinds`,
+`TestOnlyABoundLoopholesWithheldPointerIsWordedAsBound`,
+`TestABoundPointersNotchClauseOutranksTheLaunchsReason`), `internal/cli/check`
+(`TestCheckPredictsABoundLoopholeServedWhereItsBindsGo`), `internal/cli/run`
+(`TestABoundLoopholesPointerReachesOnlyTheJailThatBindsIt`,
+`TestMacosUserHandsTheSandboxNoAudioPointer`, `TestTheHostWordsAGatedBoundPointerAsTheHostsOwn`),
+and `internal/cli` (`TestHostEnvWithholdsTheAudioPointers`) all pass.
 
 > **In short.** `jail_env` stays refused for pack-shipped loopholes because `[[env]]` with
 > `served_by` (including bound loopholes under `LP-D1`) covers every shipped consumer without a
@@ -35,11 +45,12 @@ overturn.
 > [`../reference/loophole-transport.md`](../reference/loophole-transport.md); the wire is
 > [`../reference/loophole-protocol.md`](../reference/loophole-protocol.md).
 >
-> **This stub exists for one reason:** a reference doc may not carry a live question, and
-> two of this design's questions have never been ruled. They keep their ids and this
-> filename so that every inbound link to them keeps resolving.
+> **This stub now holds only the settled [LP-D1](#LP-D1)–[LP-D3](#LP-D3) ledger rows and the
+> [OQ-LP5](#OQ-LP5) / [OQ-LP7](#OQ-LP7) anchors** so inbound links keep resolving until they
+> graduate into [`../reference/loophole-system.md`](../reference/loophole-system.md) and code
+> comments citing this file are repointed.
 
-Both are cheap to rule and expensive to discover later. Neither blocks anything shipped.
+Neither settlement requires code changes: both match what is already built.
 
 > [!NOTE]
 > **Two pieces of the old body did NOT graduate, and are cited from Go.** They live in git
