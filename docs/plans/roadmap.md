@@ -1,7 +1,6 @@
 ---
 title: "Roadmap"
 status: accepted
-stage: CURRENT
 tags: [roadmap, priorities, milestones]
 summary: "Staged release roadmap (v0.22 to v0.24) owning the priority order of yolo-jail's open work and the reason for each milestone; each linked document owns its own state and next step."
 vantage:
@@ -97,47 +96,47 @@ approval gates for external tools, automatic disk maintenance, and optional non-
    `seatbelt-yolo-account`, `yolo host`) with explicit non-goals and posture-change control so modes never
    drift organically.
 
-9. [One home per workspace](../design/unified-workspace-home.md) — finish remaining slices and Mac witnesses
-   in [the plan](../design/unified-workspace-home-plan.md) and
-   [`jail-home.md`](../reference/jail-home.md#the-guest-joins-the-unified-workspace-home) so switching between
-   container and macOS non-VM setups keeps sessions intact.
+10. [One home per workspace](../design/unified-workspace-home.md) — finish remaining slices and Mac witnesses
+    in [the plan](../design/unified-workspace-home-plan.md) and
+    [`jail-home.md`](../reference/jail-home.md#the-guest-joins-the-unified-workspace-home) so switching between
+    container and macOS non-VM setups keeps sessions intact.
 
-10. [First-class macOS non-VM setups](../design/macos-user-model.md) — finish remaining `seatbelt-self` and
+11. [First-class macOS non-VM setups](../design/macos-user-model.md) — finish remaining `seatbelt-self` and
     `seatbelt-yolo-account` performance, keychain, and TLS work across
     [the macos-user plan](../design/macos-user-model-plan.md),
     [macOS no-VM direction](../reference/macos-no-vm-direction.md),
-    [macOS backend performance](../research/macos-backend-performance.md),
-    [Claude's sign-ins in macOS Keychain at `yolo host`](../design/claude-keychain-at-host.md),
+    [macOS backend performance](../research/macos-backend-performance.md#8-results),
+    [Claude's sign-ins in macOS Keychain at `yolo host`](../design/claude-keychain-at-host.md#3-the-design),
     [keychain from a jail](../design/keychain-from-a-jail.md), and
     [native TLS under macos-user](../design/macos-native-tls.md).
 
-11. [Dependency update lifecycle, startup budgets, and caching (`DU-D1`–`DU-D8`)](../design/dependency-update-lifecycle.md#7-decision-ledger) —
+12. [Dependency update lifecycle, startup budgets, and caching (`DU-D1`–`DU-D8`)](../design/dependency-update-lifecycle.md#7-decision-ledger) —
     establish one predictable update matrix across `yolo`, Nix/OCI image, `mise`, pack programs/`host_floor`,
     and git packs/extensions, paired with trace-driven cold/warm startup caching building on
     [startup tracing](../design/startup-tracing.md) ([plan](../design/startup-tracing-plan.md)),
     [launcher updates per jail start](../reference/launcher-update-per-jail-start.md), and
-    [host floor update cadence](../design/host-floor-update-cadence.md).
+    [host floor update cadence](../design/host-floor-update-cadence.md#the-rule).
     `dependency-update-lifecycle.md` is `DECIDED` (`DU-D1`–`DU-D8`, designer decisions settling
     [`OQ-DU1`](../design/dependency-update-lifecycle.md#OQ-DU1)–[`OQ-DU4`](../design/dependency-update-lifecycle.md#OQ-DU4),
     reversible by the owner): ready to build `DU-D1`–`DU-D3`, `DU-D5`, and
     `userguide/guides/updates-and-performance.md` now, with `DU-D4`/`DU-D8` following `U7b`–`U9`.
 
-12. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
+13. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
     tighten 2-minute Mac and Linux onboarding, cut verbose unconsidered launch/boot logging, and eliminate
     weird or over-clever prose.
 
-13. [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../reference/plain-language-principle.md#message-shape) — apply
+14. [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../reference/plain-language-principle.md#message-shape) — apply
     rules `S1`–`S13` from [`plain-language-principle.md`](../reference/plain-language-principle.md) over
     [the message audit](../research/message-rewrites/README.md), alongside
-    [a local startup-message gallery](../design/startup-message-gallery.md) and
-    [CLI visual polish](cli-visual-polish.md).
+    [a local startup-message gallery](../design/startup-message-gallery.md#the-architecture-in-one-picture) and
+    [CLI visual polish](cli-visual-polish.md#per-command-checklist).
 
-14. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) — cherry-pick
+15. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) — cherry-pick
     skills and tools from a shared team pack without wrapper packs, per
     [the behavioral design](../design/toml-scoped-pack-imports.md) and
     [implemented reference](../reference/toml-scoped-pack-imports/README.md).
 
-15. [Workspace MCP files (`WM-D1`)](../design/workspace-mcp-sources.md#decision-ledger) and
+16. [Workspace MCP files (`WM-D1`)](../design/workspace-mcp-sources.md#decision-ledger) and
     [workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../reference/workspace-packs.md#decision-ledger) —
     make repo `.mcp.json` and workspace packs work smoothly out of the box (keeping
     [workspace Git skill imports](../reference/workspace-git-skills/README.md) separate), pairing team-pack
@@ -149,17 +148,17 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `internal/packdecl`, `internal/packload`, `internal/cli/run`, and `packs/{claude,copilot,pi}/pack.toml`,
     then fold into [`../reference/mcp-configuration.md`](../reference/mcp-configuration.md).
 
-16. [Automatic store maintenance (`GC-D1`–`GC-D4`)](../design/automatic-store-gc.md#decision-ledger) — build
+17. [Automatic store maintenance (`GC-D1`–`GC-D4`)](../design/automatic-store-gc.md#decision-ledger) — build
     [the companion plan](../design/automatic-store-gc-plan.md) (`t2`–`t7`, preserving
     [the independent advice](../research/automatic-store-gc-advisory-20261028.md)) so new users never
     silently fill their disks.
 
-17. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
+18. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
     Claude Code alongside [model lists and pickers](../design/model-lists-and-pickers.md).
 
-18. [Generic HTTP/SSE auth-proxy loophole](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) ([`OQ-HP1`](../reference/loophole-system.md#oq-hp1)–[`OQ-HP4`](../reference/loophole-system.md#oq-hp4)) — built and graduated into [`loophole-system.md`](../reference/loophole-system.md#custom-host-daemons-and-declarative-httpsse-auth-proxies) and [`loophole-protocol.md`](../reference/loophole-protocol.md#the-publishes--socket-lifecycle-and-settings-contract) (2026-12-07): declarative `[http_proxy]` loophole daemon (`internal/httpauthproxy/`), user-scope `[allow.<pack>]` URL/fenced-token/ceiling enforcement, SSE streaming + disconnect cancellation, non-suppressible launch disclosure, and custom host-daemon contract docs in `yolo config-ref` and `docs/reference/`.
+19. [Generic HTTP/SSE auth-proxy loophole](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) ([`OQ-HP1`](../reference/loophole-system.md#oq-hp1)–[`OQ-HP4`](../reference/loophole-system.md#oq-hp4)) — built and graduated into [`loophole-system.md`](../reference/loophole-system.md#custom-host-daemons-and-declarative-httpsse-auth-proxies) and [`loophole-protocol.md`](../reference/loophole-protocol.md#the-publishes--socket-lifecycle-and-settings-contract) (2026-12-07): declarative `[http_proxy]` loophole daemon (`internal/httpauthproxy/`), user-scope `[allow.<pack>]` URL/fenced-token/ceiling enforcement, SSE streaming + disconnect cancellation, non-suppressible launch disclosure, and custom host-daemon contract docs in `yolo config-ref` and `docs/reference/`.
 
-19. [Brokered GitHub Copilot auth via `wire-bridge`](../reference/agent-credentials.md#the-github-copilot-credential-service) ([`CWB-D1`](../reference/agent-credentials.md#CWB-D1)–[`CWB-D6`](../reference/agent-credentials.md#CWB-D6)) — built and graduated into [`agent-credentials.md`](../reference/agent-credentials.md#the-github-copilot-credential-service), [`wire-bridge.md`](../reference/wire-bridge.md#the-github-copilot-provider-route-providergithub-copilotsubpath), and [`providers.md`](../reference/providers.md) (2026-12-07): host-only `copilot-auth-broker` loophole daemon (`internal/copilotauth/`), `yolo copilot-auth <login|import|status|logout>`, provider-scoped `/provider/github-copilot/<subpath>` route in `wire-bridge`, and env-driven `yolo-copilot-auth.js` extension in `packs/pi` across jails, `macos-user`, and `yolo host -- pi`.
+20. [Brokered GitHub Copilot auth via `wire-bridge`](../reference/agent-credentials.md#the-github-copilot-credential-service) ([`CWB-D1`](../reference/agent-credentials.md#CWB-D1)–[`CWB-D6`](../reference/agent-credentials.md#CWB-D6)) — built and graduated into [`agent-credentials.md`](../reference/agent-credentials.md#the-github-copilot-credential-service), [`wire-bridge.md`](../reference/wire-bridge.md#the-github-copilot-provider-route-providergithub-copilotsubpath), and [`providers.md`](../reference/providers.md) (2026-12-07): host-only `copilot-auth-broker` loophole daemon (`internal/copilotauth/`), `yolo copilot-auth <login|import|status|logout>`, provider-scoped `/provider/github-copilot/<subpath>` route in `wire-bridge`, and env-driven `yolo-copilot-auth.js` extension in `packs/pi` across jails, `macos-user`, and `yolo host -- pi`.
 
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
@@ -167,7 +166,7 @@ Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phas
 checks, overhaul the test suite, prune bloated critical-layer code, and publish concrete development operating
 principles plus a plain-English Security Policy and Threat Model in `userguide/`.
 
-18. [Pre-HN security audit, named TCB, and operating principles (`SA-D1`–`SA-D4`)](../reference/security-audit-and-operating-principles.md) —
+21. [Pre-HN security audit, named TCB, and operating principles (`SA-D1`–`SA-D4`)](../reference/security-audit-and-operating-principles.md) —
     built and graduated to a reference (2026-12-07; audit ledger in
     [`security-audit-v025.md`](../reference/security-audit-v025.md)): ten-part TCB in `.github/CODEOWNERS`
     with `TCB-Audit:` CI guard (`SA-D1`), TCB fuzzers unified with [`tcb-fuzzing.md`](../reference/tcb-fuzzing.md)
@@ -176,7 +175,7 @@ principles plus a plain-English Security Policy and Threat Model in `userguide/`
     `userguide/guides/security-and-threat-model.md` + `SECURITY.md`.
     The 27-path inbound trust inventory is graduated into [the trust-paths reference](../reference/trust-paths.md).
 
-19. [Anti-slop Layer 2 and test suite overhaul](../design/anti-slop-and-test-overhaul.md) — prune dead or
+22. [Anti-slop Layer 2 and test suite overhaul](../design/anti-slop-and-test-overhaul.md) — prune dead or
     over-abstracted critical-layer code, remove redundant or prose-pinning unit tests, speed up integration
     shards via [test suite speed (`TS-D1`–`TS-D3`, graduated to a reference 2026-12-07)](../reference/test-suite-speed.md#decision-ledger)
     ([`TS-D2`](../reference/test-suite-speed.md#TS-D2) keeps darwin lint in `just check-ci`;
@@ -184,7 +183,7 @@ principles plus a plain-English Security Policy and Threat Model in `userguide/`
     `scripts/nightly-shard.py`, reversible by the owner), and resolve
     [landing-gate flakes](BACKLOG.md#landing-gate-flakes-2026-11-12).
 
-20. [Open-source hygiene (`OS-D1`–`OS-D4`)](../reference/open-source-hygiene.md) — built and graduated to a
+23. [Open-source hygiene (`OS-D1`–`OS-D4`)](../reference/open-source-hygiene.md) — built and graduated to a
     reference (2026-12-03): `docs/research/` swept (`OS-D1`), `.gitignore` tidied (`OS-D2`), `last-release`
     omission recorded (`OS-D3`), and `internal/hostmigrate` kept until `v1.0.0` (`OS-D4`).
 
@@ -193,13 +192,13 @@ principles plus a plain-English Security Policy and Threat Model in `userguide/`
 Ship modular sandbox and toolbox interop with a working SandVault plugin, and complete a final Layer 3 public
 editorial pass over the repository README, `userguide/`, `--help`, and first-run demos before posting to HN.
 
-21. [Composable sandbox interface](../design/composable-sandbox-interface.md) — define and ship the thin
+24. [Composable sandbox interface](../design/composable-sandbox-interface.md) — define and ship the thin
     runtime seams so yolo and SandVault compose cleanly rather than replacing each other, paired with
     [yolo as a toolbox](../design/yolo-as-a-toolbox.md) and a working SandVault plugin. Seam 1's
     Linux-testable steps S1.1–S1.2 are built
     ([the plan](../design/composable-sandbox-interface-plan.md)); S1.3–S1.5 wait on the Mac P0 witnesses.
 
-22. [Anti-slop Layer 3 — public face and HN readiness](../design/anti-slop-and-test-overhaul.md) — final
+25. [Anti-slop Layer 3 — public face and HN readiness](../design/anti-slop-and-test-overhaul.md) — final
     human-grade editorial pass over the repository README, `userguide/`, CLI `--help`, and first-run Mac and Linux
     demos before posting to HN.
 
@@ -208,61 +207,61 @@ editorial pass over the repository README, `userguide/`, `--help`, and first-run
 Work below is explicitly downranked behind `v0.22`–`v0.24`, already built pending verification or graduation,
 or opportunistic filler when higher-milestone lanes are idle.
 
-23. [Coming from SandVault or Agent Safehouse (`NB-D1`–`NB-D23`)](../reference/sandvault-safehouse-compat.md#decision-ledger) —
+26. [Coming from SandVault or Agent Safehouse (`NB-D1`–`NB-D23`)](../reference/sandvault-safehouse-compat.md#decision-ledger) —
     built and graduated (`yolo try`, `yolo import`, `.imported.toml`, container integration tests, and user guide);
     runtime sandbox delegation continues on the modular SandVault plugin route in `v0.24`.
 
-24. [Host render target](../design/host-render-target.md) — `BUILT` (`9.2` and `9.6` settled as designer
+27. [Host render target](../design/host-render-target.md) — `BUILT` (`9.2` and `9.6` settled as designer
     decisions, reversible by the owner; ready to graduate into reference docs when prioritized); deprioritized
     behind confined macOS and Linux adoption.
 
-25. [Internal pack-authoring schema cleanups](../design/pack-conventions.md) — low near-term user pull:
+28. [Internal pack-authoring schema cleanups](../design/pack-conventions.md) — low near-term user pull:
     [pack buildable programs](../design/pack-buildable-programs.md) and
     [host-notch services (`HS-D35`, graduated)](../reference/host-notch-services.md).
     ([Provisioner sets](../reference/provisioner-sets.md) is graduated.)
 
-26. [Git sourced skills and AWS verification](git-skills-aws-verification.md#separate-measurements-and-nonblocking-review-notes) —
+29. [Git sourced skills and AWS verification](git-skills-aws-verification.md#separate-measurements-and-nonblocking-review-notes) —
     N7 ran on Linux; Mac witnesses W-GSS1–3 remain.
 
-27. [Host `yolo check` warnings for old `pi` and leftover `mcp-adapter.json` (`MC-D1`)](../reference/mcp-configuration.md#MC-D1) —
-    built and graduated (pinned by unit tests; live LSP, Chrome DevTools, and AgentCore gateway checks remain in items 61–62).
+30. [Host `yolo check` warnings for old `pi` and leftover `mcp-adapter.json` (`MC-D1`)](../reference/mcp-configuration.md#MC-D1) —
+    built and graduated (pinned by unit tests; live LSP, Chrome DevTools, and AgentCore gateway checks remain in the live-agent and cloud-account checks below).
 
-28. [Enable profile-served daemons on attach (`AD-D7`)](../design/attach-daemon-activation.md#decision-ledger) —
+31. [Enable profile-served daemons on attach (`AD-D7`)](../design/attach-daemon-activation.md#decision-ledger) —
     settled for additive container daemon activation without ending sibling sessions.
 
-29. [VM-local side disks for per-side paths (`VL-D1`–`VL-D12`)](../design/vm-local-volumes.md#decision-ledger) —
+32. [VM-local side disks for per-side paths (`VL-D1`–`VL-D12`)](../design/vm-local-volumes.md#decision-ledger) —
     gated on the `container` 1.5.0 probe before completing
     [vm-local-volumes-plan.md](../design/vm-local-volumes-plan.md).
 
-30. [Private-tap programs (`PT-D1`–`PT-D17`)](../design/private-tap-programs.md#decision-ledger) —
+33. [Private-tap programs (`PT-D1`–`PT-D17`)](../design/private-tap-programs.md#decision-ledger) —
     first build step waits on the Mac `brew fetch` measurement.
 
-31. [Bedrock credential model allowlist (`MA-D1`–`MA-D15`)](../reference/model-allowlist.md#why-its-this-way) —
+34. [Bedrock credential model allowlist (`MA-D1`–`MA-D15`)](../reference/model-allowlist.md#why-its-this-way) —
     built and graduated; live AWS measurements remain.
 
-32. [Provider reachability and model display names](../reference/providers.md#the-built-in-provider-reachability-and-model-name-rulings) —
+35. [Provider reachability and model display names](../reference/providers.md#the-built-in-provider-reachability-and-model-name-rulings) —
     built and graduated; live picker verification remains.
 
-33. [Diagnostics past the boundary (`DB-D1`–`DB-D6`)](../reference/diagnostics-past-the-boundary.md#decision-ledger) —
+36. [Diagnostics past the boundary (`DB-D1`–`DB-D6`)](../reference/diagnostics-past-the-boundary.md#decision-ledger) —
     built and graduated; live container and `macos-user` runs remain unmeasured.
 
-34. [What just happened in this jail (`JH-D1`–`JH-D21`)](../reference/jail-history.md#why-its-this-way) —
+37. [What just happened in this jail (`JH-D1`–`JH-D21`)](../reference/jail-history.md#why-its-this-way) —
     built and graduated; live multi-launch observation remains.
 
-35. [Agent directory map (`AM-D1`–`AM-D30`)](../reference/agent-directory-map.md#follow-on-rollout) —
+38. [Agent directory map (`AM-D1`–`AM-D30`)](../reference/agent-directory-map.md#follow-on-rollout) —
     `directory` kind, evaluator, all five CLI call sites, and pi's measured map are built and graduated
     (superseding [pack-declared-file-diagnostics.md](../design/pack-declared-file-diagnostics.md) per
     [AM-D28](../reference/agent-directory-map.md#AM-D28)); follow-on maps for `opencode`, `claude`,
     `codex`, `copilot`, `agy`, and `omp` plus `internal/prune/agentlogs.go` retirement remain.
 
-36. [Claude Code's hooks modules and mods management](../research/claude-code-extensions-footer.md#decision-ledger) —
+39. [Claude Code's hooks modules and mods management](../research/claude-code-extensions-footer.md#decision-ledger) —
     steps 1–2 built for footer (`CM-D1`–`CM-D3`) and steps 1–3 for
     [Claude Code mods (`MOD-D1`–`MOD-D3`)](../research/claude-code-mods-management.md#5-decision-ledger).
 
-37. [One login per machine (`ULS-D1`–`ULS-D3`)](../reference/agent-credentials.md#managed-host-credential-views-host_shared_credentials) —
+40. [One login per machine (`ULS-D1`–`ULS-D3`)](../reference/agent-credentials.md#managed-host-credential-views-host_shared_credentials) —
     built and graduated; live login/refresh turns remain unmeasured.
 
-38. [Image paste and herdr integrations](../design/image-paste.md#11-decision-ledger) —
+41. [Image paste and herdr integrations](../design/image-paste.md#11-decision-ledger) —
     `PA-D1`–`PA-D16`, [herdr image paste (`HIP-D1`)](../research/herdr-image-paste.md#4-decision-ledger)
     ([guide](../../userguide/guides/image-paste.md)),
     [herdr integration (`OQ-HR1`, `HR-D1`–`HR-D13`)](../reference/herdr-integration.md#decision-ledger)
@@ -270,22 +269,22 @@ or opportunistic filler when higher-milestone lanes are idle.
     [herdr per-agent integration (`HAI-D1`–`HAI-D12`)](../design/herdr-agent-integration.md#13-decision-ledger),
     and [approvals in herdr (`HA-D1`–`HA-D20`)](../design/herdr-approvals.md#decision-ledger).
 
-39. [Environment-manager user stories (`US-D1`–`US-D10`)](../design/environment-manager-user-stories.md#decision-ledger) —
+42. [Environment-manager user stories (`US-D1`–`US-D10`)](../design/environment-manager-user-stories.md#decision-ledger) —
     built; live host/jail launches unmeasured.
 
-40. [Shared jail tool store relocation (`STR-D1`–`STR-D6`)](../design/shared-tool-store-relocation.md#7-decision-ledger) —
+43. [Shared jail tool store relocation (`STR-D1`–`STR-D6`)](../design/shared-tool-store-relocation.md#7-decision-ledger) —
     implemented per [the plan](shared-tool-store-relocation.md); pending graduation.
 
-41. [Storage tiers (`BS-D1`–`BS-D18`)](../design/storage-tiers.md#decision-ledger) —
+44. [Storage tiers (`BS-D1`–`BS-D18`)](../design/storage-tiers.md#decision-ledger) —
     complete [the companion plan sketch](../design/storage-tiers-plan.md) after higher-priority milestones.
 
-42. [Cache isolation (`CI-D1`–`CI-D10`)](../design/cache-isolation.md#9-decision-ledger) —
+45. [Cache isolation (`CI-D1`–`CI-D10`)](../design/cache-isolation.md#9-decision-ledger) —
     complete [`cache-isolation-plan.md`](../design/cache-isolation-plan.md) after `v0.22` store GC.
 
-43. [Composed-file postures (`CFP-D1`–`CFP-D3`)](../design/composed-file-permissions.md#decision-ledger) —
+46. [Composed-file postures (`CFP-D1`–`CFP-D3`)](../design/composed-file-permissions.md#decision-ledger) —
     built and folded into [`../reference/composed-file-permissions.md`](../reference/composed-file-permissions.md).
 
-44. [Claude credential-view retirement test hardening](../reference/claude-oauth-interposition.md#retiring-a-workspace-view-when-a-launch-selects-off) —
+47. [Claude credential-view retirement test hardening](../reference/claude-oauth-interposition.md#retiring-a-workspace-view-when-a-launch-selects-off) —
     graduated from `claude-view-retirement-plan.md` (built and measured natively under
     [OQ-MT9](../design/macos-native-tls.md#OQ-MT9)). Two review-backlog unit tests remain:
     separate production-caller cases for switch-off with the broker selected vs. switch-on with
@@ -294,70 +293,63 @@ or opportunistic filler when higher-milestone lanes are idle.
 
 ## Waiting on an owner ruling
 
-Each entry names the open questions that hold it. Defects whose repair waits on a ruling come first.
+Each entry names the open questions that hold it, ordered by priority: live defects first, active `v0.22`
+builds second, cross-cutting architecture and wording third, and low-urgency backlog last.
 
-44. Live host defect (2026-11-26): [resource groups' binding `io.max` cap on the agent child](../design/resource-groups.md#OQ-RG5)
+48. **Live host defect (2026-11-26):** [resource groups' binding `io.max` cap on the agent child](../design/resource-groups.md#OQ-RG5)
     stalled Btrfs commits across the owner's host; the owner turned `resource_groups.default` off pending a ruling on
-    what replaces the hard cap. Also new (2026-11-27): [host floor update cadence](../design/host-floor-update-cadence.md)
-    ([OQ-HF1](../design/host-floor-update-cadence.md#OQ-HF1) and [OQ-HF2](../design/host-floor-update-cadence.md#OQ-HF2))
-    carries the owner's "once per start, no hourly throttle" rule to `yolo host`.
+    what replaces the hard cap.
 
-45. Launch defects measured 2026-10-19: a `Ctrl-C` during provisioning is reported as an
+49. **Launch defects measured 2026-10-19:** a `Ctrl-C` during provisioning is reported as an
     unwritable log ([OQ-PLW1](../design/provisioning-interrupt.md#OQ-PLW1)); a podman launch on a Mac cannot use a
     workspace reached through a symlink ([OQ-SWB1](../design/symlinked-workspace-binds.md#OQ-SWB1)), and its
     verification needs podman on a Mac.
 
-46. Rulings that hold a defect's fix: [`--no-daemon` for in-jail `codex`](../research/codex-background-service.md#OQ-CDX3), since `codex agents` starts
-    the daemon yolo turns off; and [whose OpenAI login host pi uses](../design/pi-host-openai-auth.md), since its first
+50. **Rulings holding a defect's fix:** [`--no-daemon` for in-jail `codex`](../research/codex-background-service.md#OQ-CDX3), since `codex agents` starts
+    the daemon yolo turns off; and [whose OpenAI login host pi uses](../design/pi-host-openai-auth.md#OQ-3), since its first
     refresh replaces yours.
 
-47. Calls filed 2026-11-12, each holding a build: [OQ-GW16](../design/github-write-scopes.md#OQ-GW16), on REST deletes,
-    holds [the GitHub work-kinds plan](../design/github-write-scopes-plan.md)'s Task 2 (Task 1 is built);
-    and [OQ-KH1](../design/claude-keychain-at-host.md#OQ-KH1)
-    with [OQ-KH2](../design/claude-keychain-at-host.md#OQ-KH2) hold [Claude's sign-ins in the macOS Keychain at
-    `yolo host`](../design/claude-keychain-at-host.md), so a Mac's `yolo host` has no one MCP sign-in until they are
-    ruled; its Mac checks size the second.
+51. **Active `v0.22` builds waiting on rulings:**
+    [the boundary broker's write kinds for every workspace](../design/boundary-broker.md#OQ-BB23);
+    [OQ-KH1](../design/claude-keychain-at-host.md#OQ-KH1) and [OQ-KH2](../design/claude-keychain-at-host.md#OQ-KH2) for
+    Claude's MCP sign-ins in macOS Keychain at `yolo host` (its Mac checks size the second);
+    [host floor update cadence](../design/host-floor-update-cadence.md#OQ-HF1)
+    ([OQ-HF2](../design/host-floor-update-cadence.md#OQ-HF2)) carrying "once per start, no hourly throttle" to `yolo host`;
+    [the color pass's frozen `yolo run` progress golden](cli-visual-polish.md#OQ-VP1); and
+    [the startup-message gallery's Stage 4 maintenance ratchet](../design/startup-message-gallery.md#OQ-SMG1).
+    ([OQ-GW16](../design/github-write-scopes.md#OQ-GW16) is ruled; [live config apply](../design/live-config-apply.md#OQ-LA7-question) is graduated.)
 
-48. Calls that had no filed home until 2026-11-12: [the color pass's frozen `yolo run`
-    progress golden](cli-visual-polish.md#OQ-VP1); [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2); and
-    [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10).
+52. **Cross-cutting architecture and wording:**
+    [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
+    with [OQ-CO16](../reference/config-ownership.md#OQ-CO16);
+    [whether yolo may hold an editor preference](../design/baked-editor-preference.md), whose first ruling decides an image change every jail pays;
+    [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2);
+    [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3);
+    [computed briefings](../design/computed-briefings-plan.md) ([OQ-CBP1](../design/computed-briefings.md#OQ-CBP1)
+    and [OQ-CBP2](../design/computed-briefings.md#OQ-CBP2));
+    and remaining reference calls:
+    [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10),
+    [where the workspace layer's links are ignored](../reference/agent-briefings.md#OQ-WS6),
+    [the dry run's exit](../reference/report-tiers.md#OQ-RO8) (code sets 1 where the ruling says 0), and
+    [macos-user's stale home-root file](../reference/macos-user-home-tiers.md#OQ-HT5).
 
-49. [Computed briefings](../design/computed-briefings-plan.md), [OQ-CBP1](../design/computed-briefings.md#OQ-CBP1)
-    and [OQ-CBP2](../design/computed-briefings.md#OQ-CBP2) — the maintainer, 2026-10-24: a pack's briefing should
-    tell each workspace's agent exactly how to finish a change according to the grants that workspace was approved.
-
-50. Rulings holding other builds:
-    [live config apply's next-session moves](../design/live-config-apply.md#OQ-LA7-question); and [the boundary broker's write kinds for every
-    workspace](../design/boundary-broker.md#OQ-BB23).
-
-51. [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
-    with [OQ-CO16](../reference/config-ownership.md#OQ-CO16).
-
-52. Ask-driven designs: [whether yolo may hold an editor preference](../design/baked-editor-preference.md),
-    asked for by the maintainer, whose first ruling decides an image change every jail pays.
-    [Coming from SandVault or Agent Safehouse](../reference/sandvault-safehouse-compat.md) is built and graduated;
-    [image paste](../design/image-paste.md) and
-    [herdr's image paste in a jail](../research/herdr-image-paste.md) are `DECIDED`.
-
-53. Calls left at one decision each, each with its facts and a leaning:
-    [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3),
-    [array-append pinning](BACKLOG.md#E5),
-    [the pack system's other calls](../reference/pack-system.md), [where the workspace layer's links are
-    ignored](../reference/agent-briefings.md), and
-    [the dry run's exit](../reference/report-tiers.md), which the code sets to 1 where the ruling says 0.
-
-54. Rulings nothing shipped waits on. Gating one later step: [the host-file permission asymmetry](BACKLOG.md#E2) with
-    [its host-side twin](pack-host-management-plan.md#open-questions) (graduated stub), [the skills fan-out](BACKLOG.md#OQ-S4),
-    [the pack-file conventions](../design/pack-conventions.md),
-    and [macos-user's stale home-root file](../reference/macos-user-home-tiers.md). Only closing a document:
+53. **Low-urgency backlog rulings:**
+    [closing E5 array-append pinning](BACKLOG.md#OQ-BK1),
+    [the host-file permission asymmetry (E1 + E2)](BACKLOG.md#OQ-BK2) with
+    [its host-side twin](pack-host-management-plan.md#open-questions) (graduated stub),
+    [same-key `config-overlay` collision (OQ-CO)](BACKLOG.md#OQ-BK3),
+    [the skills fan-out](BACKLOG.md#OQ-S4), and
+    [stateful-surface comments](BACKLOG.md#OQ-E4).
+    (Closed or non-blocking pointers: [the pack system's other calls](../reference/pack-system.md),
     [pack telemetry](../reference/pack-system.md#oq-acp4),
-    [stateful-surface comments](BACKLOG.md#OQ-E4), and [the upstream mise issue](../design/jail-state-separation-design.md).
+    [the pack-file conventions](../design/pack-conventions.md), and
+    [the upstream mise issue](../design/jail-state-separation-design.md).)
 
 ## Waiting on a Mac, CI, a rootless host or an outside account
 
 External hardware, runner, and real-account witnesses that cannot be run inside a nested Linux container.
 
-55. One session at a Mac, with `sudo`'s password and the runner stopped, completes [the benchmark](../research/macos-backend-performance.md#8-results)
+54. One session at a Mac, with `sudo`'s password and the runner stopped, completes [the benchmark](../research/macos-backend-performance.md#8-results)
     — [auto-capture](../reference/program-delivery/rulings.md#decision-ledger), Podman Machine on applehv and
     [NFS from macOS's `nfsd`](../research/macos-vm-runtime-comparison.md#6-is-there-an-open-stack-with-faster-shared-folders)
     — first, as [the comparison's refresh](../reference/macos-no-vm-direction.md#when-to-refresh-this) waits on it. It
@@ -365,7 +357,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     and a macos-user launch with a dotted `packages` entry, the
     [unmeasured half of the attribute-path resolver](../reference/image-staging-vs-baking.md#what-a-packages-entry-names).
 
-56. The owner's Mac and the Mac runner, for work whose code is in: [named setups](../reference/named-setups.md#unverified-on-macos)' W-SU3
+55. The owner's Mac and the Mac runner, for work whose code is in: [named setups](../reference/named-setups.md#unverified-on-macos)' W-SU3
     (`host-yolo-account`, [its plan](../design/named-setups-plan.md#mac-checks)), plus the owner's call to flip the Mac default to `seatbelt-self` ([OQ-SU4](../reference/named-setups.md#OQ-SU4));
     [the account mode](../design/macos-user-model.md)'s remaining slices and witnesses (its shared `/tmp`, [W-TMP1](../design/macos-user-model-plan.md#W-TMP1), passed 2026-11-24); [the Seatbelt profile's disclosure on a
     real launch](../research/agent-safehouse.md); [the keychain witness
@@ -388,7 +380,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [the patched fork's remaining verification](../reference/patched-forks.md#14-unbuilt-and-unmeasured), with the
     maintainer's test of the migration kit.
 
-57. [Image build reuse](../reference/image-staging-vs-baking.md)'s native Apple Container warm-launch validation (its
+56. [Image build reuse](../reference/image-staging-vs-baking.md)'s native Apple Container warm-launch validation (its
     dispatch passed on 2026-11-13); then [Podman Machines pinned to applehv](../research/macos-vm-runtime-comparison.md#32-on-a-shared-mac-folder),
     as Podman's installer gives libkrun, the slowest shared folder measured; then
     [OrbStack as a Podman host](../research/orbstack-as-a-podman-host-plan.md)'s native proof, when the maintainer
@@ -401,14 +393,14 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     post-prune launch clears [Apple Container image pruning](../reference/image-retention.md#apple-container-image-pruning)'s
     owed reload witness (dropping a stale `image-delivery/<id>.delivered.json` record).
 
-58. The next `macos-user.yml` run confirms in CI what [a developer Mac ran](../reference/macos-user-suite-on-a-developer-mac.md):
+57. The next `macos-user.yml` run confirms in CI what [a developer Mac ran](../reference/macos-user-suite-on-a-developer-mac.md):
     the macos-user suite, [the bounded privilege lifecycle](../reference/macos-user-privilege-lifecycle.md)'s narrow-sudo
     step, the macos-user keeper and [the capture fixtures](../reference/install-capture.md); it reads [the manual checks' item 4
     twin](runbooks/macos-user-manual-checks.md) for the first time; and it runs
     [I/O priority](../design/io-priority.md)'s hardware check for the first time. The ownership-enabled volume still
     needs a Mac with root.
 
-59. A human with a subscription login finishes [the credential-view runbook](runbooks/claude-credential-view-measures.md)
+58. A human with a subscription login finishes [the credential-view runbook](runbooks/claude-credential-view-measures.md)
     for [Claude's login without interception](../design/claude-login-without-interception.md): its Mac half ran on
     2026-10-24 and 2026-10-25, and the Linux parts and the rootless day remain (the no-secret synthetic native
     coordination checks graduated into
@@ -418,7 +410,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     last held item, and records one browser login and one shared expiry for
     [the OpenAI service](../reference/agent-credentials.md#openai-measured).
 
-60. A real rootless Linux host, which a nested jail is not, clears [a real reboot](../reference/podman-readiness.md),
+59. A real rootless Linux host, which a nested jail is not, clears [a real reboot](../reference/podman-readiness.md),
     [a low-space collection with a jail up](../reference/image-retention.md#owed-host-steps),
     [the keeper's scope move and logout](../reference/jail-keeper.md#unverified-and-unbuilt),
     [per-jail host daemons'](../reference/host-daemon-ownership.md#unmeasured) first launch, [live config apply's](../reference/live-config-apply.md)
@@ -439,7 +431,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     and [herdr integration's real-host, rootless Podman, and macOS measurements](../reference/herdr-integration.md#unmeasured-on-real-hosts-and-macos).
     A real Linux GPU host verifies [the graphics-driver tree](../reference/gpu-graphics.md#unverified-on-a-real-gpu-host) and tests Mesa 26.2.5 with it present.
 
-61. One live agent session per check, which no test may start: [the footer](../reference/agent-footer.md#what-has-and-has-not-been-observed),
+60. One live agent session per check, which no test may start: [the footer](../reference/agent-footer.md#what-has-and-has-not-been-observed),
     [Claude's LSP plugin](../reference/mcp-configuration.md#lsp-claudes-route-is-a-generated-plugin),
     [the via route](../design/wire-bridge-gateway.md#41-how-it-is-built),
     [menus under a model list](../design/model-lists-and-pickers.md#13-build-order-and-what-done-looks-like),
@@ -458,14 +450,14 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     and a live agent transcript exercising the `explaining-what-happened` skill and `yolo history`
     ([workspace event record](../reference/jail-history.md#unmeasured)).
 
-62. A human with the cloud account clears [an SSO lapse mid-turn](../reference/agent-credentials.md#sso-chain-order),
+61. A human with the cloud account clears [an SSO lapse mid-turn](../reference/agent-credentials.md#sso-chain-order),
     [settings-only Bedrock mode](../reference/providers.md#two-channels-split-by-payload-type),
     [the Bedrock credential model allowlist's live measurements](../reference/model-allowlist.md#unmeasured-against-live-aws),
     [an AgentCore gateway](../reference/mcp-configuration.md#agentcore-web-search-on-bedrock-profiles) and
     [a Claude usage-limit response](../design/wire-bridge-gateway.md#5-part-4--the-subscription-arm-and-opt-in-failover-ruled),
     which the failover build waits on.
 
-63. The maintainer's own commits and launches clear [the `matt` pack's `briefing/`](../reference/pack-system.md#briefing),
+62. The maintainer's own commits and launches clear [the `matt` pack's `briefing/`](../reference/pack-system.md#briefing),
     [its posture list at the host](../reference/pack-system.md#posture-lists-owed),
     [a dropped pack's host output](../reference/pack-system.md#retiring-a-dropped-packs-host-output),
     [the fzf pack](../examples/claude-fzf-pack/README.md#adopting-it), his pack's move to pi's package folder,
@@ -473,45 +465,45 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [the listen-port fix where reported](../reference/wire-bridge.md#what-can-hold-the-listen-port-before-the-bridge-does)
     and [the runner Mac's published-ports change](../reference/mac-actions-runner.md).
 
-64. A live `llama-server` and one manual turn per agent clear [the `llamacpp` provider](../../packs/llamacpp/README.md),
+63. A live `llama-server` and one manual turn per agent clear [the `llamacpp` provider](../../packs/llamacpp/README.md),
     whose spellings have never met a server; copilot is the one to try first.
 
-65. The mise use record's first 30-day window gives [the disk footprint's re-measure](../reference/disk-footprint.md#owed-measurements)
+64. The mise use record's first 30-day window gives [the disk footprint's re-measure](../reference/disk-footprint.md#owed-measurements)
     its first offer to check, on the host.
 
-66. Nix dropping Intel Macs, when nixpkgs 26.05's security fixes stop on 2026-12-31, brings back [what replaces the
+65. Nix dropping Intel Macs, when nixpkgs 26.05's security fixes stop on 2026-12-31, brings back [what replaces the
     Intel macOS runner](../research/macos-support-matrix.md#OQ-MX1), deferred until then.
 
-67. The maintainer files [VZ's memory request](../research/macos-vm-runtime-comparison.md#43-draft-feedback-assistant-request),
+66. The maintainer files [VZ's memory request](../research/macos-vm-runtime-comparison.md#43-draft-feedback-assistant-request),
     the upstream reports drafted with the VM-local design on [VZ's virtio-fs cache policy](../research/apple-container-file-cost.md#21-per-file-cost-not-bandwidth)
     and [VZ keeping freed guest memory](../research/macos-vm-runtime-comparison.md#42-adding-a-balloon-to-apple-container-ourselves),
     and the upstream `pi-subagents` issue for a multi-owner required-child-extension registry
     ([PAS-D9](../reference/simultaneous-auth-and-pack-isolation.md#PAS-D9)).
 
-68. The owner's Mac clears [repository instruction files' macOS cells](../reference/workspace-instruction-files.md#unverified-on-macos):
+67. The owner's Mac clears [repository instruction files' macOS cells](../reference/workspace-instruction-files.md#unverified-on-macos):
     the `repo_instructions` mode rendering at macos-user and Apple Container, `yolo host -- claude` reading `--settings` on a Mac,
     and a real agent session honoring a setting inside a jail.
 
-69. The owner's Mac clears [tool skills' macOS witnesses](../reference/mise-tool-skills.md#unverified-on-macos): macos-user's
+68. The owner's Mac clears [tool skills' macOS witnesses](../reference/mise-tool-skills.md#unverified-on-macos): macos-user's
     confined provisioning stage writing the snapshot in both modes, and Apple Container delivering it on the next launch.
 
-70. The owner's Mac clears [native macOS per-session profile homes' remaining runtime checks](../reference/macos-user-session-profiles.md#unverified-on-macos):
+69. The owner's Mac clears [native macOS per-session profile homes' remaining runtime checks](../reference/macos-user-session-profiles.md#unverified-on-macos):
     Seatbelt physical-path access to `~/.yolo-native-sessions/…` and shared symlink targets, `AccountIdle`
     process census deferring and then retiring detached descendants, crash/relaunch capture and cleanup, and
     real multi-provider Pi subagent sessions.
 
-71. Live nested-jail end-to-end and macOS runs clear [workspace-selected packs' unverified cells](../reference/workspace-packs.md#unverified):
+70. Live nested-jail end-to-end and macOS runs clear [workspace-selected packs' unverified cells](../reference/workspace-packs.md#unverified):
     fresh launch approval prompt with the Workspace packs footprint block, attach, `workspace_packs` veto, `yolo host --`
     omission notice, and macOS setups (`seatbelt-self`, `seatbelt-yolo-account`, `apple-container-self`).
 
-72. The owner's Mac clears [backend parity's unverified macOS cells](../reference/backend-parity.md#unverified-on-macos):
+71. The owner's Mac clears [backend parity's unverified macOS cells](../reference/backend-parity.md#unverified-on-macos):
     `network.mode = "host"` on Podman Machine on a Mac ([`BP-D38`](../reference/backend-parity.md#BP-D38)),
     new top-level `host_files` folders on `seatbelt-yolo-account` ([`BP-D39`](../reference/backend-parity.md#BP-D39)),
     and Apple's `--localhost` DNS route on `container` 1.5.0+.
 
 ## Boundaries
 
-73. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
+72. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
     **Iced**, with what would thaw each: [`yolo cache relocate`](cache-relocation.md) (someone wanting it),
     [in-jail nix on the container Macs](setup-support-gaps.md#2-ranked-gap-backlog) (a user for whom `packages:`, mise
     and macos-user all fall short), [an in-jail agent's request for a live config apply](../reference/live-config-apply.md#LA-S5)
@@ -519,13 +511,13 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [a central host watcher](../reference/central-yolo-watcher.md#what-would-have-to-be-true-before-building-one) (a
     duty that must hold a listener across launches).
 
-74. **Ids Vantage cannot index**, reached here by name:
+73. **Ids Vantage cannot index**, reached here by name:
     [SS-6](../design/jail-state-separation-design.md#ss-6),
-    [E1, E2, E5 and CO](BACKLOG.md#E1), [the host-files mode](pack-host-management-plan.md#open-questions), and two
+    [the host-files mode](pack-host-management-plan.md#open-questions), and two
     outside this queue: [OQ-SH1](../research/macos-support-matrix.md#OQ-SH1), which blocks nothing, and
     [JD-4](../reference/macos-user-provisioning.md#JD-4), a maintainer follow-up.
 
-75. **With no id at all:** [Go comments citing sections by number](README.md#the-dangling-n-citations-in-go-comments),
+74. **With no id at all:** [Go comments citing sections by number](README.md#the-dangling-n-citations-in-go-comments),
     [check 2's two marker conventions](README.md#check-2-has-two-known-errors-and-a-convention-question-under-each),
     [the storage lifecycle's `min-free` values](../reference/image-retention.md#owed-host-steps), the unruled half of
     [OQ-ST2](../reference/pack-system.md#oq-st2) on user-reserved skill children, and whether a bare `-p` whose packs

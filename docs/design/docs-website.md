@@ -4,7 +4,7 @@ date: 2026-09-25
 status: in-review
 tags: [docs, website, userguide, vantage, cloudflare, deploy, graduated]
 summary: "A stub. The built site graduated on 2026-10-01 to docs/reference/docs-website.md: the closed userguide/ tree, the pinned Vantage build, the static-assets Worker, Workers Builds as the one deployer, the gate, and the rulings OQ-DW1, OQ-DW2 (DW-D1) and DW-D2. What stays here is OQ-DW3, filed 2026-10-01 from the question the design's layout section left waiting on OQ-DW1: whether runtime messages name the site's URL rather than a userguide/ repository path."
-stage: GRADUATED
+stage: DESIGN
 next: "Rule OQ-DW3: whether yolo's runtime messages name the guide's URL on the site instead of a userguide/ repository path"
 vantage:
   status-chip: true

@@ -720,47 +720,50 @@ contract.
 
 ## Open questions
 
-- 💬 **[`OQ-CO15`](#OQ-CO15) — what does the jail's `rmw` arm do with a table its derive does
-  not declare in full?** <a id="OQ-CO15"></a> `regenerateManagedTables` clears and rewrites every
-  object-valued computed key, while the host's table probe claims only declared keys, so such a
-  table would be cleared in a jail and merged at the host. No shipped pack does this.
+1. 💬 **OQ-CO15: What does the jail's `rmw` arm do with a table its derive does
+   not declare in full?**
 
-  - **(a) Assert its leaves**, as the host does: the notches agree and the user's keys survive;
-    a leaf yolo stopped asserting stays unless the derive tombstones it.
-  - **(b) Skip it with a boot note**: nothing lost, but the contribution does not arrive.
-  - **(c) Refuse the pack at load**: loud, and it forbids a shape the host handles.
+   `regenerateManagedTables` clears and rewrites every
+   object-valued computed key, while the host's table probe claims only declared keys, so such a
+   table would be cleared in a jail and merged at the host. No shipped pack does this.
 
-  <!-- vantage: question id=OQ-CO15 leaning="(a) assert its leaves: it is what the host notch already does, so it makes one declaration mean one thing at both notches, which is the scope note's own requirement." -->
+   - **(a) Assert its leaves**, as the host does: the notches agree and the user's keys survive;
+     a leaf yolo stopped asserting stays unless the derive tombstones it.
+   - **(b) Skip it with a boot note**: nothing lost, but the contribution does not arrive.
+   - **(c) Refuse the pack at load**: loud, and it forbids a shape the host handles.
 
-  _Leaning:_ **(a).** It is what the host notch already does, so it makes one declaration mean
-  one thing at both notches, which is what the scope note above requires. Skipping it with a boot
-  note hides a pack's contribution, and refusing the pack forbids a shape the host already handles. Not urgent: it changes nothing
-  until a pack ships the shape.
+   <!-- vantage: question id=OQ-CO15 leaning="(a) assert its leaves: it is what the host notch already does, so it makes one declaration mean one thing at both notches, which is the scope note's own requirement." -->
 
-  **Answer:**
-  > _(empty — fill in when decided)_
+   _Leaning:_ **(a).** It is what the host notch already does, so it makes one declaration mean
+   one thing at both notches, which is what the scope note above requires. Skipping it with a boot
+   note hides a pack's contribution, and refusing the pack forbids a shape the host already handles. Not urgent: it changes nothing
+   until a pack ships the shape.
 
-- 💬 **[`OQ-CO16`](#OQ-CO16) — do the provider catalogs stay declared in full?**
-  <a id="OQ-CO16"></a> The [provider catalogs](#in-full-tables) are declared in full because
-  their key set tracks the selected providers, keeping the wholesale take they had before
-  [`CO13`](#co13). The cost: a provider the user added by hand is dropped at a first-migration
-  adoption and at a host apply, and unlike an MCP server a hand-added provider is plausible.
+   **Answer:**
+   > _(empty — fill in when decided)_
 
-  - **(a) Keep them declared** (today): no stale entry; a user's own provider must be declared
-    in yolo config.
-  - **(b) Stop declaring them**: hand-added providers survive, but a provider yolo stopped
-    selecting stays and points at an endpoint the jail no longer serves.
-  - **(c) Decide per catalog**, e.g. by whether the agent has its own way to add one.
+2. 💬 **OQ-CO16: Do the provider catalogs stay declared in full?**
 
-  <!-- vantage: question id=OQ-CO16 leaning="(a) keep them declared in full: a stale provider entry names an endpoint the jail no longer serves, which fails at use rather than at boot, and yolo config already has a place for a user's own provider." -->
+   The [provider catalogs](#in-full-tables) are declared in full because
+   their key set tracks the selected providers, keeping the wholesale take they had before
+   [`CO13`](#co13). The cost: a provider the user added by hand is dropped at a first-migration
+   adoption and at a host apply, and unlike an MCP server a hand-added provider is plausible.
 
-  _Leaning:_ **(a).** A stale provider entry names an endpoint or credential the jail no longer
-  serves, so it fails when the agent uses it rather than at boot, which is worse than a dropped
-  entry the boot can report. And yolo config already has a place for a user's own provider.
-  Weak: it rests on a guess about how many users hand-edit a catalog.
+   - **(a) Keep them declared** (today): no stale entry; a user's own provider must be declared
+     in yolo config.
+   - **(b) Stop declaring them**: hand-added providers survive, but a provider yolo stopped
+     selecting stays and points at an endpoint the jail no longer serves.
+   - **(c) Decide per catalog**, e.g. by whether the agent has its own way to add one.
 
-  **Answer:**
-  > _(empty — fill in when decided)_
+   <!-- vantage: question id=OQ-CO16 leaning="(a) keep them declared in full: a stale provider entry names an endpoint the jail no longer serves, which fails at use rather than at boot, and yolo config already has a place for a user's own provider." -->
+
+   _Leaning:_ **(a).** A stale provider entry names an endpoint or credential the jail no longer
+   serves, so it fails when the agent uses it rather than at boot, which is worse than a dropped
+   entry the boot can report. And yolo config already has a place for a user's own provider.
+   Weak: it rests on a guess about how many users hand-edit a catalog.
+
+   **Answer:**
+   > _(empty — fill in when decided)_
 
 ---
 

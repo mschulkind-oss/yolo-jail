@@ -16,7 +16,7 @@ next: "Rule OQ-RG5: the agent child's binding io.max cap stalled the owner's Btr
 
 **Start at [§7](#7-decisions-research-gates-and-routing)** — implement only the opt-in Linux path, with authority and device evidence bounding enforcement and performance claims.
 
-**Needs your ruling:** None.
+**Needs your ruling:** [OQ-RG5](#OQ-RG5).
 
 **Read with:** [I/O-priority design](io-priority.md) (existing, in review), [cgroup-delegate reference](../reference/security-shim.md) (existing), [roadmap](../plans/roadmap.md) (routes this work), [Linux cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html), [systemd slices](https://www.freedesktop.org/software/systemd/man/latest/systemd.slice.html), and [systemd resource control](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html).
 
@@ -138,8 +138,6 @@ These rows compact the four answered design questions; the request's other requi
 
 ### Open questions
 
-<a id="OQ-RG5"></a>
-
 1. 💬 **OQ-RG5: The accounting-and-responsiveness gate failed on the owner's host. What replaces a binding `io.max` cap on the agent child?**
 
    *What happened (2026-11-26).* The owner's `batch-yolo.slice` has a budget of 2 GB/s reads and 1 GB/s writes on `nvme0n1`. The 5/95 split ([OQ-RG2](#3-shared-child-ceilings)) set `batch-yolo-agent.slice` to 100 MB/s reads and 50 MB/s writes. Every launch places itself, its keeper and its container in the agent child, and nothing yet places work in the batch child. So every jail on the machine, with all its builds and test suites, shared one 50 MB/s write ceiling, and the 95% child sat idle. The `yolo-jail` container alone wrote 228.6 GB in 3h21m.
@@ -167,6 +165,9 @@ These rows compact the four answered design questions; the request's other requi
    *Leaning:* **B**, with the cost model as its controller, decided by measurement: on the owner's host, compare desktop latency under jail load for no control, B with `io.cost.qos` enabled, and E. Each option on this list is an assumption until then, as the gate itself says.
 
    *Until it is ruled,* the owner's relief is to unset `resource_groups.default` and then clear the agent child's runtime caps. Removing the parent's budget alone makes every mapped launch refuse ("no finite allowance to split").
+
+   **Answer:**
+   > _(empty — fill in when decided)_
 
 ### Engineering gates for enforcement and performance claims
 

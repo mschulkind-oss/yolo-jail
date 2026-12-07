@@ -655,25 +655,25 @@ What the comparison teaches:
 
 ## 5. Open questions
 
-1. 💬 <a id="OQ-CDX3"></a>**[OQ-CDX3](#OQ-CDX3): In a jail and on macos-user, `codex agents`
+1. 💬 **OQ-CDX3: In a jail and on macos-user, `codex agents`
    still starts Codex's daemon. Accept that, or hand every in-jail `codex` `--no-daemon`?**
 
-   **Why it is a question:** each fix costs something the [OQ-CDX1](#decision-ledger) ruling did not weigh, and
-   CDX-D4 had recorded the `macos-user` residue as an implementation decision when it is a
-   trade for you to make.
-   Background: [the setup, and each option in full](#background-to-oq-cdx3).
+   Running `codex agents` in a jail or on `macos-user` starts Codex's background daemon even
+   though yolo turned auto-start off. Later `codex` sessions in that workspace attach to it,
+   bringing back the stale model list (and on `macos-user`, outliving the sandbox with a closed
+   refresh doorway). See [the setup and full options](#background-to-oq-cdx3).
 
-   - **A — Accept it, and say so.**
-   - **B — The codex pack declares `--no-daemon` as an autonomous launch flag.** You lose
+   - **A. Accept it, and say so.**
+   - **B. The codex pack declares `--no-daemon` as an autonomous launch flag.** You lose
      `--remote` in jails.
-   - **C — Give core the host's word rule.** Core then names one agent's subcommands.
+   - **C. Give core the host's word rule.** Core then names one agent's subcommands.
+
+   <!-- vantage: question id=OQ-CDX3 leaning="B: the codex pack declares --no-daemon as an autonomous launch flag, so no in-jail codex starts or attaches to a daemon, as OQ-CDX1's ruling already implies; --remote in a jail is the one loss, with a one-invocation hatch." -->
 
    _Leaning:_ **B.** [OQ-CDX1](#decision-ledger)'s ruling already gave `codex agents` and `codex queue` up, B makes
    every notch agree with that, and it is one pack line. `--remote` from inside a jail, the one
    loss beyond the ruling, has a one-invocation hatch. Choose A if `codex agents` in a jail
    matters more than the stale list it can bring back.
-
-   <!-- vantage: question id=OQ-CDX3 leaning="B: the codex pack declares --no-daemon as an autonomous launch flag, so no in-jail codex starts or attaches to a daemon, as OQ-CDX1's ruling already implies; --remote in a jail is the one loss, with a one-invocation hatch." -->
 
    **Answer:**
    > _(empty — fill in when decided)_

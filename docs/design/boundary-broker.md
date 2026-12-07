@@ -2355,28 +2355,30 @@ covered:
 
 ## 14. Open questions
 
-1. 💬 <a id="OQ-BB23"></a>**[OQ-BB23](#OQ-BB23): May the user config grant write kinds to every workspace?**
+1. 💬 **OQ-BB23: May the user config grant write kinds to every workspace?**
 
-    A user wants every workspace to be able to create branches or pull requests in its own
-    approved repositories without repeating the request in every project's config file. Today the
-    two config formats diverge: TOML `[allow.<source>].always` (`internal/config/readableallow.go`,
-    `TestReadableAlwaysPushNeedsNamedTargetAndAlwaysNewBranchesNeedsRead`) already materializes
-    yes/no write capabilities (`new_branches`, `create_pr`, `create_issue`) onto every workspace's
-    concrete scope (shown at each workspace's approval, while `push` in `always` stays a ceiling
-    requiring a named target — noted in [`config/rulings.md`](../reference/config/rulings.md#what-the-redesign-took-over-and-what-it-reversed)),
-    whereas legacy JSONC (`brokered.<source>.grants`) still accepts only `{"kind": "read", "repo": "*"}`
-    ([BB-D107](#BB-D107)). This decides whether user-wide yes/no write grants are intended across
-    every workspace or whether write grants should stay per workspace.
+    You want every workspace to be able to create branches or pull requests in its own approved
+    repositories without repeating the request in each project's config file. Today the two config
+    formats disagree: TOML `[allow.<source>].always` already grants yes/no write capabilities
+    (`new_branches`, `create_pr`, `create_issue`) to every workspace (still shown at each
+    workspace's approval prompt), while keeping `push` as a ceiling that needs a named target.
+    Legacy JSONC (`brokered.<source>.grants`) still accepts only read grants across all
+    repositories ([BB-D107](#BB-D107)). Decide whether user-wide yes/no write grants should apply
+    to every workspace or stay per workspace.
 
-    - **A — Keep user-wide grants read-only.** Write grants stay per workspace ([BB-D96](#BB-D96));
+    - **A. Keep user-wide grants read-only.** Write grants stay per workspace ([BB-D96](#BB-D96));
       restrict TOML `allow.<source>.always` to read capabilities and leave legacy JSONC read-only.
-    - **B — Keep TOML `allow.<source>.always` as built for yes/no write capabilities** (`new_branches`,
+    - **B. Keep TOML `allow.<source>.always` as built for yes/no write capabilities** (`new_branches`,
       `create_pr`, `create_issue`), still shown at each workspace's approval, with named-target
       capabilities (`push`) staying ceilings; leave legacy JSONC read-only for the migration window.
 
-    <!-- vantage: question id=OQ-BB23 leaning="B — TOML allow.<source>.always already materializes yes/no write capabilities behind each workspace's approval gate while keeping named-target push as a ceiling, and legacy JSONC is in its migration window." -->
+    *Implementation note:* TOML materialization lives in `internal/config/readableallow.go`
+    (pinned by `TestReadableAlwaysPushNeedsNamedTargetAndAlwaysNewBranchesNeedsRead`) and is noted
+    in [`config/rulings.md`](../reference/config/rulings.md#what-the-redesign-took-over-and-what-it-reversed).
 
-    _Leaning:_ **B** — TOML `allow.<source>.always` already materializes yes/no write capabilities
+    <!-- vantage: question id=OQ-BB23 leaning="B: TOML allow.<source>.always already materializes yes/no write capabilities behind each workspace's approval gate while keeping named-target push as a ceiling, and legacy JSONC is in its migration window." -->
+
+    _Leaning:_ **B.** TOML `allow.<source>.always` already materializes yes/no write capabilities
     behind each workspace's approval gate while keeping named-target `push` as a ceiling, and
     legacy JSONC is in its migration window.
 

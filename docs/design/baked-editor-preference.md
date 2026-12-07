@@ -202,21 +202,9 @@ pre-authenticated, which nothing in a jail makes true. Both say it is not signed
 
 ## 7. Open Questions
 
-<a id="oq-ed1-background"></a>**Background to [OQ-ED1](#OQ-ED1), below.** As first filed, the question named three forms: unset unless the user names an
-editor; derived from a new config key; or derived from what the user's `mise_tools`/`packages`
-happen to provide.
+1. 💬 **OQ-ED1: What does `VISUAL` become?**
 
-⚠ **Restated 2026-09-30 with letters, and with the premise made explicit.** The question arises
-only if neovim leaves the image, which is [§3](#3-the-proposal) item 1 and has no question of its
-own, so answering this one rules that too. (D) is the way to say no.
-
-Under (A), a
-user names one with an `env_sources` entry such as `{"VISUAL": "vim"}`, which works today: the
-value lands in `~/.config/yolo-user-env.sh`, and the generated `.bashrc` sources that after its
-own `export VISUAL=nvim`.
-
-1. 💬 <a id="OQ-ED1"></a>**[OQ-ED1](#OQ-ED1): what does `VISUAL` become?**
-   `EDITOR=cat` is deliberate and stays, which makes `VISUAL` the human's only escape from it — it
+   `EDITOR=cat` is deliberate and stays, which makes `VISUAL` the human's only escape from it: it
    is what Copilot's ctrl-g uses to open a real editor. The stakes: whether "no editor configured" is a legible state or a keystroke
    that quietly does nothing. Answering it also rules whether neovim leaves the image
    ([the premise, and naming one today](#oq-ed1-background)).
@@ -236,18 +224,10 @@ own `export VISUAL=nvim`.
    **Answer:**
    > _(empty — fill in when decided)_
 
-<a id="oq-ed2-background"></a>**Background to [OQ-ED2](#OQ-ED2), below.**
+2. 💬 **OQ-ED2: Does the host-nvim-config machinery survive, and where does it live?**
 
-⚠ **Restated 2026-09-30 with letters.** The block used to call this a documented macOS-guide
-behavior; that guide no longer mentions nvim, and `jail-home.md` is where it is written down.
-
-Under (A), a pack can already
-declare the mount (`mount`) and the value (`env`); whether the boot copy fits an existing
-contribution kind is not checked.
-
-2. 💬 <a id="OQ-ED2"></a>**[OQ-ED2](#OQ-ED2): does the host-nvim-config machinery survive, and where does it live?**
    Sites 6 and 7 are a mount, a boot step and a copy-merge into the `.config` overlay, documented in
-   [`jail-home.md`](../reference/jail-home.md) — real machinery serving people who do want their own
+   [`jail-home.md`](../reference/jail-home.md): real machinery serving people who do want their own
    nvim config in the jail. Today it runs for anyone whose host has `~/.config/nvim`, whether or not
    they asked. The stakes: whether core keeps editor-shaped code after the preference leaves.
    [What a pack can already declare](#oq-ed2-background) bears on (A).
@@ -258,29 +238,20 @@ contribution kind is not checked.
 
    <!-- vantage: question id=OQ-ED2 leaning="Move it to an opt-in pack. It is the guardrails precedent applied exactly: a genuinely useful editor-specific behaviour that core has no reason to know about, and a pack is where the mount, the boot copy and the VISUAL value can travel together." -->
 
-   _Leaning:_ **Move it to an opt-in pack** — the `guardrails` precedent applied exactly. The mount,
+   _Leaning:_ **Move it to an opt-in pack**, applying the `guardrails` precedent directly. The mount,
    the copy step and the `VISUAL` value are one feature, and a pack is where they can travel
    together instead of core knowing about an editor.
 
    **Answer:**
    > _(empty — fill in when decided)_
 
-<a id="oq-ed3-background"></a>**Background to [OQ-ED3](#OQ-ED3), below.** The two aliases
-are the sharpest edge: yolo rewrites two commands to a third program, so a user who
-installs real `vim` still gets nvim.
+3. 💬 **OQ-ED3: Do `alias vi` / `alias vim` go, and is there a general rule?**
 
-⚠ **Restated 2026-09-30 with letters.** They are fixed text in the generated `.bashrc`
-(`bashrcPart4`, [`shell.go`](../../internal/entrypoint/shell.go)). The pack aliases written above
-them add launch flags to the command typed, and the boot announces each one (*"yolo CHANGED what
-these commands mean in this jail's interactive shell"*); these two are announced nowhere. If nvim
-leaves the image they point at nothing, so keeping them unchanged is not offered.
-
-3. 💬 <a id="OQ-ED3"></a>**[OQ-ED3](#OQ-ED3): do `alias vi` / `alias vim` go, and is there a general rule?**
    Dropping them is easy; the question worth asking is whether
-   the repo wants a stated rule — *core never aliases one program's name to another's* — since a
+   the repo wants a stated rule (*core never aliases one program's name to another's*), since a
    one-off deletion invites the next one. The stakes: a line in `AGENTS.md`, or nothing.
    What they do, where they live, and why keeping them unchanged is not offered, is
-   [in the background above](#oq-ed3-background).
+   [in the background below](#oq-ed3-background).
 
    - **(A) Drop them, and state the rule** in `AGENTS.md`: core never aliases one program's name to
      another's.
@@ -291,11 +262,31 @@ leaves the image they point at nothing, so keeping them unchanged is not offered
    <!-- vantage: question id=OQ-ED3 leaning="Drop them, and state the rule. The blocker shims already occupy the legitimate version of this (refuse and suggest, never silently substitute), so an alias that silently substitutes is the same act without the disclosure." -->
 
    _Leaning:_ **Drop them and state the rule.** The blocker shims already hold the legitimate form of
-   this — refuse and suggest, never silently substitute — so an alias that silently substitutes is
+   this (refuse and suggest, never silently substitute), so an alias that silently substitutes is
    that act with the disclosure removed.
 
    **Answer:**
    > _(empty — fill in when decided)_
+
+### Background notes
+
+<a id="oq-ed1-background"></a>**Background to [OQ-ED1](#OQ-ED1).** This question arises only if
+neovim leaves the image ([§3](#3-the-proposal) item 1), so answering it rules that too; (D) is
+the way to say no. Under (A), a user names an editor with an `env_sources` entry such as
+`{"VISUAL": "vim"}`, which works today: the value lands in `~/.config/yolo-user-env.sh`, and the
+generated `.bashrc` sources that after its own `export VISUAL=nvim`.
+
+<a id="oq-ed2-background"></a>**Background to [OQ-ED2](#OQ-ED2).** Under (A), a pack can already
+declare the mount (`mount`) and the value (`env`); whether the boot copy fits an existing
+contribution kind is not checked.
+
+<a id="oq-ed3-background"></a>**Background to [OQ-ED3](#OQ-ED3).** The two aliases are the sharpest
+edge: yolo rewrites two commands to a third program, so a user who installs real `vim` still gets
+nvim. They are fixed text in the generated `.bashrc` (`bashrcPart4`,
+[`shell.go`](../../internal/entrypoint/shell.go)). The pack aliases written above them add launch
+flags to the command typed, and the boot announces each one (*"yolo CHANGED what these commands
+mean in this jail's interactive shell"*); these two are announced nowhere. If nvim leaves the
+image they point at nothing, so keeping them unchanged is not offered.
 
 ## 8. Decision Ledger
 

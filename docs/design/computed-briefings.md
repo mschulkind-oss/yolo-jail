@@ -1,8 +1,8 @@
 ---
 title: "A briefing that knows what this jail may push: computed pack prose"
 date: 2026-10-27
-status: accepted
-stage: DECIDED
+status: in-review
+stage: DESIGN
 next: "Complete the implementation plan against the current tree"
 tags: [briefing, packs, derive, lua, broker, grants, git, design]
 summary: "Core supplies approved facts directly; producers see named facts, not full config, and producer failures abort the composition and invoking operation."

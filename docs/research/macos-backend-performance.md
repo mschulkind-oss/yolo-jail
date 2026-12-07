@@ -854,7 +854,9 @@ then a replacement that keeps the ruling and states the measurement.
    on first touch and reserves none up front (C4), and the VM's boot is under a second of a launch
    that takes several (C2).
 
-1. 💬 <a id="OQ-MB2"></a>**OQ-MB2: Do the three drafted rewordings above replace the direction's ruled sentences?**
+## Open Questions
+
+1. 💬 **OQ-MB2: Do the three drafted rewordings above replace the direction's ruled sentences?**
 
    You read [the macOS direction](../reference/macos-no-vm-direction.md) and it says `macos-user`
    is "the fast native one" and that a Mac container VM is "slow to start" and "reserves RAM up
