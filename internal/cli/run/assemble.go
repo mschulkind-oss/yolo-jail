@@ -1212,7 +1212,7 @@ func (o *Options) servedDaemons(specs []loopholes.JailDaemonSpec) packload.Serve
 	names, listen := loopholes.ServedJailDaemonNames(o.runtime, specs)
 	// The BOUND LOOPHOLES the argv binds are served by name too (jailDaemonsFor recorded them
 	// beside this payload): their pointers name a path in the jail that exists exactly when the
-	// bind does (docs/design/loophole-packaging.md LP-D1).
+	// bind does (docs/reference/loophole-system.md LP-D1).
 	names = append(append([]string(nil), names...), o.jailBound...)
 	// And the FRONTED HOST LOOPHOLES jailDaemonsFor recorded: a pointer `served_by` one reaches
 	// its host daemon through yolo's loopback-TLS front (loopholes.FrontedHostNames,

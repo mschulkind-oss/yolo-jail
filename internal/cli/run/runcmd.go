@@ -378,7 +378,7 @@ type Options struct {
 	// jailBound are the BOUND LOOPHOLES (loopholes.JailBoundNames: no jail daemon, host binds or
 	// devices) whose binds the last jail-daemon payload this process composed would put on the
 	// container argv, recorded beside it so servedDaemons serves their names: a pack env pointer
-	// `served_by` one reaches the jail only where its binds do (docs/design/loophole-packaging.md
+	// `served_by` one reaches the jail only where its binds do (docs/reference/loophole-system.md
 	// LP-D1). nil on macos-user, which binds nothing, and when none is active.
 	jailBound []string
 	// composedGrants are the grant kinds held, by loophole name (grantedKinds), that the last

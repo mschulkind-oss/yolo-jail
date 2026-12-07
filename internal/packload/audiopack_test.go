@@ -484,7 +484,7 @@ const audioShapedManifest = `{
   }
 }`
 
-// THE POINTERS ARE SERVED BY THE LOOPHOLE THAT BINDS THEIR SOCKETS (docs/design/loophole-packaging.md
+// THE POINTERS ARE SERVED BY THE LOOPHOLE THAT BINDS THEIR SOCKETS (docs/reference/loophole-system.md
 // LP-D1). The pack's `env` declares `served_by: "audio"`, so the credential gate delivers
 // PULSE_SERVER and PIPEWIRE_REMOTE only where a launch serves that name — a container launch
 // whose argv binds the loophole — and withholds and names them everywhere else. Without it they
@@ -564,7 +564,7 @@ func TestAudioPackPointersAreDeliveredOnlyWhereTheLoopholeBinds(t *testing.T) {
 }
 
 // ONLY A LOOPHOLE WITH NO JAIL DAEMON AND SOMETHING TO BIND IS A BOUND LOOPHOLE
-// (docs/design/loophole-packaging.md LP-D1), so only its withheld pointer is worded as one. A
+// (docs/reference/loophole-system.md LP-D1), so only its withheld pointer is worded as one. A
 // loophole that declares a `jail_daemon` beside a bind is served by that daemon: its pointer
 // names the daemon's address, and a notch that withholds it says the daemon does not run there.
 // Worded as a bound loophole's, the host's line would claim a client there reaches the host's own
@@ -645,7 +645,7 @@ func servedByFixturePack(t *testing.T, name, decl string) *packload.Pack {
 	return loadPack(t, root)
 }
 
-// A NOTCH THAT BINDS NOTHING OUTRANKS ANY REASON A LAUNCH GIVES (docs/design/loophole-packaging.md
+// A NOTCH THAT BINDS NOTHING OUTRANKS ANY REASON A LAUNCH GIVES (docs/reference/loophole-system.md
 // LP-D1). At `yolo host --` the launch's served set carries a reason for every profile-served name
 // it did not open a doorway for (internal/cli/run's PlanHostDoorways), a gated pointer `served_by`
 // a bound loophole included, and that reason is a doorway's: "`yolo host --` opens its doorway for

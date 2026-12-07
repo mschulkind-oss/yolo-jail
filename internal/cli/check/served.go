@@ -44,7 +44,7 @@ func (o *Options) predictedServed(merged *jsonx.OrderedMap, packs []*packload.Pa
 	// the address a private namespace serves (docs/plans/notch-convergence.md NC-D41).
 	names, listen := loopholes.ServedJailDaemonNames(rt, specs)
 	// The BOUND LOOPHOLES the launch's argv would bind, served by name as the launch's
-	// servedDaemons serves them (docs/design/loophole-packaging.md LP-D1), and the macos-user
+	// servedDaemons serves them (docs/reference/loophole-system.md LP-D1), and the macos-user
 	// mark the launch sets, so a pointer at one is predicted withheld, in the launch's words.
 	// And the FRONTED HOST LOOPHOLES, whose host daemon the launch starts and fronts over
 	// loopback-TLS (loopholes.FrontedHostNames, docs/reference/git-broker.md ID-6), served by

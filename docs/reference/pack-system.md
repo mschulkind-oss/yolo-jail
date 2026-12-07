@@ -2547,7 +2547,7 @@ rules are `packdecl.EnvOverride`'s doc comment.
 An `env` contribution whose variables point a client at a yolo jail daemon declares that daemon
 as **`served_by`**: the loophole's name for a loophole's `jail_daemon`, or the service's name. A
 loophole that runs no jail daemon but binds host sockets or devices into the jail (a **bound
-loophole**, [`loophole-packaging.md` LP-D1](../design/loophole-packaging.md#LP-D1)) is named the
+loophole**, [`loophole-system.md` LP-D1](loophole-system.md#LP-D1)) is named the
 same way, and is served wherever a container launch's argv carries its binds: never at `yolo host`
 or on macos-user, which bind nothing, and not in a jail with the loophole off. The
 variables are then delivered only where that daemon is served: in a container launch whose

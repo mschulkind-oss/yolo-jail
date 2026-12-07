@@ -11,7 +11,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
-// THE PREDICTION SERVES A BOUND LOOPHOLE WHERE THE LAUNCH DOES (docs/design/loophole-packaging.md
+// THE PREDICTION SERVES A BOUND LOOPHOLE WHERE THE LAUNCH DOES (docs/reference/loophole-system.md
 // LP-D1): a loophole with a host bind and no jail daemon is served by name on a container
 // runtime, where the argv binds it, and not on macos-user, which binds nothing. So a pack env
 // pointer `served_by` one (packs/audio's PULSE_SERVER) is predicted delivered or withheld exactly

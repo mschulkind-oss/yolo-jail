@@ -127,9 +127,11 @@ func LoadDirPackShipped(dir string) (*Manifest, error) {
 // `audio` relies on exactly that conditionality — PULSE_SERVER only makes sense
 // once the sockets crossed — so a pack-shipped audio-shaped loophole routed through
 // `env` would set the variable even when the loophole is inactive, pointing a
-// PulseAudio client at a socket that is not there. That is OQ-LP5, and it is
-// resolved by the first real pack that wants conditional env: the fix is the
-// cross-kind pass, which is purely additive.
+// PulseAudio client at a socket that is not there. Bound loopholes (LP-D1) now
+// cover `audio` via `[[env]]` with `served_by = "audio"`, and LP-D2 (OQ-LP5 in
+// docs/reference/loophole-system.md#LP-D2) keeps `jail_env` refused unless a
+// future pack with neither `jail_daemon` nor host binds/devices needs conditional
+// env — in which case adding the cross-kind pass is purely additive.
 func (m *Manifest) packJailEnvProblems(manifestPath string) []string {
 	if m.JailEnv == nil || m.JailEnv.Len() == 0 {
 		return nil

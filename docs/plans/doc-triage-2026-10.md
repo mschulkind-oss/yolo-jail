@@ -64,12 +64,12 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 - **My opinion:** file it, since the draft is ready (the jail cannot post it), and expect nothing.
 - **To graduate:** the body already lives in the reference doc. Delete the stub, then rename the reference (see section D).
 
-#### 8. Does `jail_env` stay refused for pack-shipped loopholes? ([OQ-LP5](../design/loophole-packaging.md#OQ-LP5))
-- **Why:** this asks whether a pack may set an environment variable only when its loophole actually turns on. A loophole is a host capability wired into the jail. The one pack that wanted this, `audio`, no longer needs it: since [LP-D1](../design/loophole-packaging.md#LP-D1) its variables reach only a jail that binds the loophole.
+#### 8. Does `jail_env` stay refused for pack-shipped loopholes? ([OQ-LP5](../reference/loophole-system.md#OQ-LP5))
+- **Why:** this asks whether a pack may set an environment variable only when its loophole actually turns on. A loophole is a host capability wired into the jail. The one pack that wanted this, `audio`, no longer needs it: since [LP-D1](../reference/loophole-system.md#LP-D1) its variables reach only a jail that binds the loophole.
 - **What changes:** keeping the refusal changes nothing. Allowing it needs a new check for collisions across contribution kinds.
 - **My opinion:** keep the refusal and close the question. No shipped pack needs this today.
 
-#### 9. Does the `guest` setting get its own list of allowed config fields, or keep borrowing the host's? ([OQ-LP7](../design/loophole-packaging.md#OQ-LP7))
+#### 9. Does the `guest` setting get its own list of allowed config fields, or keep borrowing the host's? ([OQ-LP7](../reference/loophole-system.md#OQ-LP7))
 - **Why:** `guest` is the setting for a sandboxed process on the real machine, which is what macos-user does. Today it reuses the host's field list. Nothing reads that funnel: `guest` cannot be selected yet.
 - **My opinion:** close it here and move it to the guest-notch questions in [`environment-manager-user-stories.md`](../design/environment-manager-user-stories.md), its own `next` says the two belong together. Write the separate list when `guest` is built, not before.
 - **To graduate (items 8 and 9):** add an `LP-D1` anchor to [`loophole-system.md`](../reference/loophole-system.md), which has none today. Repoint the comments in 27 code files that cite `loophole-packaging`, then delete the stub.

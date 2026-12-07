@@ -63,6 +63,10 @@ var fixtureCitations = map[string]string{
 	"docs/design/loophole-activation.md": "deleted, not graduated. internal/config and " +
 		"internal/loopholedecl cite it as `git show 9190a4d1^:docs/design/loophole-activation.md` " +
 		"§1.4 — the text is in history and the comment says so",
+	"docs/design/loophole-packaging.md": "graduated 2026-12-07 into docs/reference/loophole-system.md. " +
+		"internal/config, internal/loopholedecl, and internal/loopholes cite " +
+		"`git show 9190a4d1^:docs/design/loophole-packaging.md` for pre-graduation sections " +
+		"(The finding, risk R5, §2.1c, §3.1, §4.3, §5.1) that live only in history",
 	"docs/design/pack-config-keys.md": "deleted, not graduated. internal/loopholedecl and " +
 		"internal/loopholes cite it as `git show 2faee0cc^:docs/design/pack-config-keys.md` — " +
 		"same shape, same reason",

@@ -12,7 +12,7 @@
 #     so nothing is understated.
 #
 #  2. `jail_env` is absent, and the variables (PULSE_SERVER, PIPEWIRE_REMOTE) live in the pack's
-#     `env` contribution, marked `served_by = "audio"` (docs/design/loophole-packaging.md LP-D1).
+#     `env` contribution, marked `served_by = "audio"` (docs/reference/loophole-system.md#LP-D1).
 #     `jail_env` is refused for a pack-shipped loophole, and `served_by` naming this loophole makes
 #     the variables follow the binds below: a launch serves the name only where its container argv
 #     carries them, so `yolo host`, macos-user and a jail that holds no `use` grant withhold both.

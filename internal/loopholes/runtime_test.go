@@ -720,7 +720,7 @@ func jailboundFixture(t *testing.T) Set {
 	return approvedSetFrom(md)
 }
 
-// A BOUND LOOPHOLE IS SERVED BY NAME WHERE THE ARGV BINDS IT (docs/design/loophole-packaging.md
+// A BOUND LOOPHOLE IS SERVED BY NAME WHERE THE ARGV BINDS IT (docs/reference/loophole-system.md
 // LP-D1): on a container runtime every active loophole with a bind or a device and no jail daemon,
 // and nothing else — a jail daemon's record is served through its daemon, and a record that binds
 // nothing has nothing a pointer could name.

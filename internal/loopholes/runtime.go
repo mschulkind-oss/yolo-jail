@@ -480,7 +480,7 @@ func admitsJailSideEffects(m *Loophole, runtime string, gate *Set, what string) 
 // line that loop already said and warnf says it once).
 //
 // It is the bind-only half of "served at this notch" (packload.ServedDaemons;
-// docs/design/loophole-packaging.md LP-D1): a pack `env` pointer `served_by` such a loophole
+// docs/reference/loophole-system.md LP-D1): a pack `env` pointer `served_by` such a loophole
 // (packs/audio's PULSE_SERVER, PIPEWIRE_REMOTE) names a socket that exists in the jail only when
 // the argv bound it, so the launch serves its name exactly when this lists it, and the credential
 // gate withholds and names the pointer everywhere else. A record with a jail daemon is not listed:

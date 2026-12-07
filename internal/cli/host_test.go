@@ -727,7 +727,7 @@ func hostExportKeys(out string) []string {
 //
 // THE FIXTURE IS A LOCAL PACK WITH PLAIN ENV, and it was the shipped `audio` pack until
 // 2026-10-04. audio's two variables are `served_by` its loophole now
-// (docs/design/loophole-packaging.md LP-D1), so the host withholds them — they name sockets only
+// (docs/reference/loophole-system.md LP-D1), so the host withholds them — they name sockets only
 // a jail's bind provides — and TestHostEnvWithholdsTheAudioPointers pins that. A plain `env`
 // contribution, which points at no daemon, is what every notch delivers, so it is what this
 // test needs. Its names sort AFTER SECRET_TOKEN, so a composition that sorted the whole output
@@ -808,7 +808,7 @@ func writeLocalEnvPack(t *testing.T, home, vars string) {
 }
 
 // THE HOST NOTCH WITHHOLDS THE AUDIO POINTERS, even with the loophole on (docs/design/
-// loophole-packaging.md LP-D1). MEASURED 2026-10-04 before this: `yolo host env --agent claude`
+// loophole-system.md LP-D1). MEASURED 2026-10-04 before this: `yolo host env --agent claude`
 // with packs [claude, audio] exported PULSE_SERVER='unix:/run/pulse/native', and libpulse handed
 // that value never tries $XDG_RUNTIME_DIR/pulse/native, so `yolo host -- claude` broke the host's
 // own audio. The host binds nothing (there is no jail), so neither variable is exported, and the

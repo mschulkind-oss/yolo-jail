@@ -117,7 +117,7 @@ what happened, and at the host it did harm: `yolo host -- claude` pointed libpul
 `$XDG_RUNTIME_DIR/pulse/native`, so selecting this pack broke the host's audio. `served_by` names
 this loophole, which runs no jail daemon but binds the sockets, and a launch serves that name only
 where its container argv carries the binds
-([LP-D1](../../docs/design/loophole-packaging.md#LP-D1)): a podman jail on Linux that holds the
+([LP-D1](../../docs/reference/loophole-system.md#LP-D1)): a podman jail on Linux that holds the
 `use` grant. `yolo host`, macos-user, a Mac, and a jail without the grant leave both variables out
 and name them at launch; without the grant the line names the step that grants it. With the grant,
 a host missing one of the sockets still gets that socket's variable, because a missing socket

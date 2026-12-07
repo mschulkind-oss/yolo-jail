@@ -218,7 +218,6 @@ or opportunistic filler when higher-milestone lanes are idle.
 
 25. [Internal pack-authoring schema cleanups](../design/pack-conventions.md) — low near-term user pull:
     [declaration parity](../design/declaration-parity.md),
-    [loophole packaging (`LP-D1`–`LP-D3`, `BUILT`)](../design/loophole-packaging.md#decision-ledger),
     [provisioner sets](../design/provisioner-sets.md),
     [pack buildable programs](../design/pack-buildable-programs.md), and
     [host-notch services (`HS-D35`, `BUILT`)](../design/host-notch-services.md).

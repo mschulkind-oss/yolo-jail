@@ -283,7 +283,7 @@ var hostWithheldAtLaunch = map[packdecl.Kind]string{
 	// docs/plans/notch-convergence.md NC-D16's one "served at this notch" predicate
 	// (packload/served.go): the host serves no jail daemon but the doorways and the pack
 	// services a launch opens, so a pointer at any other is withheld and named at launch. The
-	// shipped case is audio's (LP-D1, docs/design/loophole-packaging.md): a bound loophole's
+	// shipped case is audio's (LP-D1, docs/reference/loophole-system.md): a bound loophole's
 	// socket path exists only in a jail that binds it, and a client at the host reaches its
 	// own server at the default path instead.
 	packdecl.KindEnv: "a variable `served_by` a daemon the host does not serve — a bound " +

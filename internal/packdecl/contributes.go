@@ -809,7 +809,7 @@ type Contribution struct {
 	// ServedBy names what these vars point a client at: a jail daemon — a loophole's
 	// `jail_daemon` by the loophole's name, or a pack service's by the service's — or a BOUND
 	// LOOPHOLE, one that runs no jail daemon but binds host sockets or devices into the jail,
-	// by its name (docs/design/loophole-packaging.md LP-D1). `env` only. Core then delivers them
+	// by its name (docs/reference/loophole-system.md LP-D1). `env` only. Core then delivers them
 	// only where that name is SERVED AT THIS NOTCH (packload.ServedDaemons: a daemon the notch
 	// runs, or a bound loophole its container argv binds, which the host and macos-user never
 	// do), and names them where it drops them, because an address nothing serves is a dead

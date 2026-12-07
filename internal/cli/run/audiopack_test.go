@@ -514,7 +514,7 @@ func TestShippedAudioPackEmitsAReadOnlyBindIntoTheContainerArgv(t *testing.T) {
 	// environment variables travel as the pack's `env` contribution because `jail_env`
 	// is refused for a pack-shipped loophole. That contribution is `served_by` this
 	// loophole, so it reaches a jail only where this argv binds it
-	// (docs/design/loophole-packaging.md LP-D1; the tests at the end of this file).
+	// (docs/reference/loophole-system.md LP-D1; the tests at the end of this file).
 	for _, unwanted := range []string{"--add-host", "PULSE_SERVER"} {
 		if strings.Contains(joined, unwanted) {
 			t.Errorf("the pack's loophole must not emit %s (the env goes through the `env` "+
@@ -567,7 +567,7 @@ func inJailLauncher() bool {
 	return ok
 }
 
-// ─── The pack env goes only where the loophole's binds go (docs/design/loophole-packaging.md
+// ─── The pack env goes only where the loophole's binds go (docs/reference/loophole-system.md
 // LP-D1) ───
 //
 // MEASURED before this (2026-10-04): with packs [claude, audio], `yolo host env --agent claude`

@@ -19,7 +19,7 @@ package packload
 // daemon but binds host sockets or devices into a jail (a BOUND LOOPHOLE, LP-D1's term) is served
 // by name at a notch whose container argv carries its binds (internal/loopholes' JailBoundNames):
 // never at the host, never on macos-user, and on a container runtime only while it is active
-// (docs/design/loophole-packaging.md LP-D1).
+// (docs/reference/loophole-system.md LP-D1).
 //
 // WHY ONE PREDICATE. Each notch used to answer "does anything listen there?" its own way. The
 // host composed no adapter address (a WithoutServiceAdaptations option) and cleared every via
@@ -267,7 +267,7 @@ func (s ServedDaemons) notServedWhy(daemon string) string {
 	}
 }
 
-// notBoundWhy is notServedWhy for a BOUND LOOPHOLE (a term docs/design/loophole-packaging.md
+// notBoundWhy is notServedWhy for a BOUND LOOPHOLE (a term docs/reference/loophole-system.md
 // LP-D1 coins): a loophole that serves its clients by binding host sockets or devices into a
 // jail, declaring no `jail_daemon` (loopholes' JailBoundNames applies it). A pointer `served_by`
 // one names a path that exists only in a jail whose argv carried the binds, so the clause says
