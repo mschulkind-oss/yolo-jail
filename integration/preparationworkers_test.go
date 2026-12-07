@@ -1536,8 +1536,8 @@ func stopRound(procs []homeProcess) []homeProcess {
 // --- the tests ---
 
 // standInScript is a stand-in's body: it sleeps until a SIGTERM, which it takes as a real
-// process does, ending its own child with it.
-const standInScript = `trap 'kill $!; exit 143' TERM; sleep 600 & wait`
+// process does, ending its own child with it before exiting.
+const standInScript = `trap '[ -n "$!" ] && { kill "$!"; wait "$!"; }; exit 143' TERM; sleep 600 & wait`
 
 // startStandIn starts `sh -c script args...` with argv[0] argv0 and HOME=home (plus env),
 // DETACHED — the shell that starts it exits at once, so it is no child of this test binary, as a
