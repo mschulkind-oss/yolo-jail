@@ -99,16 +99,37 @@ func TestAPatchedExtensionsHoldPacks(t *testing.T) {
 	}
 }
 
-// PPX-D10: the lint warns, naming the line to add, when no list entry of the pack equals
-// `~/<into>`, and is silent once one does.
+// PPX-D10, PC-D4: the lint warns, naming the line to add — deriving the list hint from any
+// registering slot in the pack set, or naming only ~/<into> with no agent name or surface path
+// when no registering slot is declared — and is silent once a list entry names it.
 func TestThePatchedTreeLintNamesTheListEntryToAdd(t *testing.T) {
 	matt := agentPack(t, "matt", patchedTreeContribution(), piPackagesList("git:github.com/me/pi-subagents"))
-	got := LintPatchedTrees(matt)
-	if len(got) != 1 || !strings.Contains(got[0], `"~/`+treeInto+`"`) || !strings.Contains(got[0], "no agent loads it") {
-		t.Errorf("lint = %q, want one warning naming ~/%s", got, treeInto)
+	foo := agentPack(t, "foo", packdecl.Contribution{
+		Kind: packdecl.KindFiles, Agent: "foo", Into: ".foo/packs",
+		Register: &packdecl.FilesRegister{Surface: "foo/settings", Path: "/extensions"},
+	})
+	got := LintPatchedTrees(matt, []*Pack{foo, matt})
+	if len(got) != 1 || !strings.Contains(got[0], `"~/`+treeInto+`"`) ||
+		!strings.Contains(got[0], "no agent loads it") ||
+		!strings.Contains(got[0], `"foo/settings"`) ||
+		!strings.Contains(got[0], `"/extensions"`) ||
+		strings.Contains(got[0], "pi/settings") ||
+		strings.Contains(got[0], "/packages") {
+		t.Errorf("lint with synthetic registering slot = %q", got)
 	}
+
+	gotNoSlot := LintPatchedTrees(matt, []*Pack{matt})
+	if len(gotNoSlot) != 1 || !strings.Contains(gotNoSlot[0], `"~/`+treeInto+`"`) ||
+		!strings.Contains(gotNoSlot[0], "no agent loads it") ||
+		strings.Contains(gotNoSlot[0], "pi/settings") ||
+		strings.Contains(gotNoSlot[0], "/packages") ||
+		strings.Contains(gotNoSlot[0], "foo/settings") ||
+		strings.Contains(gotNoSlot[0], "for pi") {
+		t.Errorf("lint with no registering slot = %q", gotNoSlot)
+	}
+
 	listed := agentPack(t, "matt", patchedTreeContribution(), piPackagesList("~/"+treeInto))
-	if got := LintPatchedTrees(listed); len(got) != 0 {
+	if got := LintPatchedTrees(listed, []*Pack{foo, listed}); len(got) != 0 {
 		t.Errorf("a listed tree is linted: %q", got)
 	}
 }

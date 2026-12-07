@@ -178,3 +178,19 @@ func TestATreeRecipeIsTaggedAndCarriesItsInputs(t *testing.T) {
 		t.Error("TreeSourceRecipe does not read the subdirectory off the source")
 	}
 }
+
+func TestPatchedExtensionMissingIntoIsAgentNeutral(t *testing.T) {
+	c := goodPatchedExtension()
+	c.Into = ""
+	joined := strings.Join(patchedExtensionProblems("contributes[0]", c), "\n")
+	for _, want := range []string{`needs "into"`, "extension's name"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing-into refusal %q does not contain %q", joined, want)
+		}
+	}
+	for _, forbid := range []string{".pi/", "yolo-patched"} {
+		if strings.Contains(joined, forbid) {
+			t.Errorf("missing-into refusal %q names agent-specific path %q", joined, forbid)
+		}
+	}
+}

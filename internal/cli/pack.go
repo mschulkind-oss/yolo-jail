@@ -921,7 +921,7 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 	// warning, not a failure — the tree is built and mounted, and no agent loads it. And one a list
 	// loads twice, from its tree and from a remote entry of the same name (PPX-D34): a warning too,
 	// since the agent still starts.
-	for _, w := range packload.LintPatchedTrees(pack) {
+	for _, w := range packload.LintPatchedTrees(pack, withShippedSlots(pack)) {
 		pr.Printf("[yellow]⚠[/yellow] %s", richtext.Escape(w))
 	}
 	for _, w := range packload.LintDuplicateLoads(pack) {

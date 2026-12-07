@@ -35,7 +35,7 @@ func TestAListEntryUnderTheTreeLoadsIt(t *testing.T) {
 			t.Errorf("entry %q: owner %q (jail %v, host %v), want loading it %v", tc.entry, f.Owner,
 				f.ListedInJail, f.ListedAtHost, tc.loads)
 		}
-		if linted := len(LintPatchedTrees(matt)) != 0; linted == tc.loads {
+		if linted := len(LintPatchedTrees(matt, []*Pack{pi, matt})) != 0; linted == tc.loads {
 			t.Errorf("entry %q: linted %v, want %v", tc.entry, linted, !tc.loads)
 		}
 	}

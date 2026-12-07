@@ -193,8 +193,7 @@ func patchedExtensionProblems(label string, c Contribution) []string {
 	}
 	if c.Into == "" {
 		problems = append(problems, label+": "+what+" needs \"into\" — the home-relative directory "+
-			"its built tree lands at, e.g. \".pi/agent/yolo-patched/<name>\"; its last segment is "+
-			"the extension's name")
+			"its built tree lands at; its last segment is the extension's name")
 	} else if name := ExtensionName(c.Into); !ValidBinName(name) {
 		problems = append(problems, fmt.Sprintf("%s.into %q: its last segment, %q, is the "+
 			"extension's name, and must be a bare name", label, c.Into, name))

@@ -170,8 +170,24 @@ func TestAnUnlistedTreeIsLintedAndStopsNothing(t *testing.T) {
 	if d := patchedTreesInArgv(t, argv)[treeKey]; d.Stop || d.Owner != "" {
 		t.Errorf("an unlisted tree stopped %q", d.Owner)
 	}
-	if !strings.Contains(printed, "no agent loads it") || !strings.Contains(printed, "~/"+treeInto) {
-		t.Errorf("the launch does not lint the unlisted tree:\n%s", printed)
+	if !strings.Contains(printed, "no agent loads it") || !strings.Contains(printed, "~/"+treeInto) ||
+		strings.Contains(printed, "pi/settings") || strings.Contains(printed, "/packages") {
+		t.Errorf("the launch does not lint the unlisted tree without agent-specific hints:\n%s", printed)
+	}
+}
+
+func TestAnUnlistedTreeDerivesHintFromSelectedRegisteringSlot(t *testing.T) {
+	treeLaunchHomeAt(t, false, treeInto, `,{"kind":"files","agent":"tool","into":".tool/packs","register":{"surface":"tool/settings","path":"/extensions"}}`)
+	_, printed := fakePodmanLaunch(t, func(o *Options) {
+		o.BuildTrees = func(r TreeBuildRequest) map[string]TreeDelivery {
+			return map[string]TreeDelivery{treeKey: {Reason: "none"}}
+		}
+	})
+	if !strings.Contains(printed, "no agent loads it") ||
+		!strings.Contains(printed, `"tool/settings"`) ||
+		!strings.Contains(printed, `"/extensions"`) ||
+		strings.Contains(printed, "pi/settings") {
+		t.Errorf("the launch does not derive its lint hint from the selected registering slot:\n%s", printed)
 	}
 }
 

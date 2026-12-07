@@ -44,8 +44,10 @@ func TestPackLintOnAPatchedExtension(t *testing.T) {
 		t.Fatalf("a patched extension's pack does not lint clean: rc %d\n%s%s", rc, out.String(), errw.String())
 	}
 	if !strings.Contains(out.String(), `"~/.pi/agent/yolo-patched/pi-subagents"`) ||
-		!strings.Contains(out.String(), "no agent loads it") {
-		t.Errorf("lint does not name the list entry to add:\n%s", out.String())
+		!strings.Contains(out.String(), "no agent loads it") ||
+		!strings.Contains(out.String(), `"pi/settings"`) ||
+		!strings.Contains(out.String(), `"/packages"`) {
+		t.Errorf("lint does not name the list entry and registering slot hint to add:\n%s", out.String())
 	}
 	out.Reset()
 	if rc := packMain([]string{"lint", writePatchedExtensionPack(t, true)}, &out, &errw, false); rc != 0 {

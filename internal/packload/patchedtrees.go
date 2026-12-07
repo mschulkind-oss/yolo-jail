@@ -223,13 +223,16 @@ func surfaceOwner(packs []*Pack, key manifest.SurfaceKey) string {
 }
 
 // LintPatchedTrees is the one lint a patched extension gets at `yolo pack lint` and once at launch
-// (PPX-D10): a warning, naming the line to add, for every patched extension of p that no list entry
-// in p names, so the tree is built and mounted and no agent loads it. An entry names it when it is
-// `~/<into>` or a path inside it (loadsTree): core reads none of an agent's package grammar.
-func LintPatchedTrees(p *Pack) []string {
+// (PPX-D10, PC-D4): a warning, naming the line to add, for every patched extension of p that no list
+// entry in p names, so the tree is built and mounted and no agent loads it. An entry names it when
+// it is `~/<into>` or a path inside it (loadsTree): core reads none of an agent's package grammar.
+// The list hint (surface and path) is derived from registering slots declared in set; when set
+// declares none, only the entry `~/<into>` is named with no agent name or surface path.
+func LintPatchedTrees(p *Pack, set []*Pack) []string {
 	if p == nil || p.Decl == nil {
 		return nil
 	}
+	hint := registeringListHint(set)
 	var out []string
 	for _, c := range p.Decl.Contributions() {
 		if !c.IsBuiltTree() || c.Into == "" {
@@ -245,12 +248,45 @@ func LintPatchedTrees(p *Pack) []string {
 				"or keep that string as the entry's \"fallback\", which takes its place where no " +
 				"tree is handed"
 		}
+		where := `to a "config-list" entry`
+		if hint != "" {
+			where = fmt.Sprintf("to a list (%s)", hint)
+		}
 		out = append(out, fmt.Sprintf("pack %s: extension %s/%s is built and mounted at ~/%s, and no "+
-			"list entry in the pack names it, so no agent loads it — add %q to the agent's packages "+
-			"list (for pi, a \"config-list\" on \"pi/settings\" at \"/packages\"), and %s",
-			p.Name, p.Name, c.ExtensionName(), strings.TrimSuffix(c.Into, "/"), entry, drop))
+			"list entry in the pack names it, so no agent loads it — add %q %s, and %s",
+			p.Name, p.Name, c.ExtensionName(), strings.TrimSuffix(c.Into, "/"), entry, where, drop))
 	}
 	return out
+}
+
+func registeringListHint(set []*Pack) string {
+	var parts []string
+	seen := map[string]bool{}
+	add := func(r *packdecl.FilesRegister) {
+		if r == nil {
+			return
+		}
+		key := r.Surface + "\x00" + r.Path
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		parts = append(parts, fmt.Sprintf(`a "config-list" on %q at %q`, r.Surface, r.Path))
+	}
+	for _, sp := range set {
+		if sp == nil || sp.Decl == nil {
+			continue
+		}
+		for _, s := range sp.Decl.Slots() {
+			add(s.Register)
+		}
+		for _, c := range sp.Decl.Contributions() {
+			if c.Kind == packdecl.KindFiles {
+				add(c.Register)
+			}
+		}
+	}
+	return strings.Join(parts, ", or ")
 }
 
 // listedAnywhere reports whether any list body of p adds entry, whatever surface it names.
