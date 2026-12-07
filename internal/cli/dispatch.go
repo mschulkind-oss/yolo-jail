@@ -92,6 +92,8 @@ var registry = map[string]func(args []string) int{
 	"request": runRequest,
 	// The named verb for the readable config's active_provider table (activeprovider.go).
 	"active-provider": runActiveProvider,
+	// Import a SandVault or Agent Safehouse setup into a per-workspace `.imported.toml` (import.go).
+	"import": runImport,
 }
 
 // valueTakingFlags are the flags whose value is the NEXT argv token rather than being

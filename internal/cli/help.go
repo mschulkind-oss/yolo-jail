@@ -113,6 +113,7 @@ var commandHelp = []struct{ name, blurb string }{
 	// names for a workspace created before the account (macOS applies an inherited ACL at
 	// creation time only), so the verb must be findable from `yolo --help`.
 	{"yolo-account", "The yolo account agents run as on a Mac: 'create', 'remove', 'share [path]', 'unshare <path>'"},
+	{"import", "Import a SandVault or Agent Safehouse setup into a per-workspace .imported.toml"},
 }
 
 // commandSections groups commandHelp for `yolo --help`, in render order. Every
@@ -126,7 +127,7 @@ var commandSections = []struct {
 	{"Setup & Check", []string{"setup", "check", "update", "trace", "prune", "stores", "nix-roots",
 		"init", "init-user-config", "apply", "check-deps", "programs", "capture", "yolo-account", "host-daemon"}},
 	{"Config & Packs", []string{"config", "config-ref", "features", "describe", "surface", "pack",
-		"skills", "active-provider"}},
+		"skills", "active-provider", "import"}},
 	{"Approvals & Brokers", []string{"allow", "request", "approve", "wait", "host-run", "paste", "history",
 		"audit", "loopholes", "broker", "openai-auth", "claude-auth", "copilot-auth", "mcp-auth", "gh", "access",
 		"git-remote", "github", "herdr"}},
