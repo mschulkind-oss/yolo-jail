@@ -3,28 +3,28 @@ title: "Passing bearer tokens to host and remote HTTP APIs without exposing them
 date: 2026-12-07
 status: in-review
 stage: DESIGN
-next: "Rule OQ-HP1 through OQ-HP4, then split the HTTP/SSE proxy and host-daemon contract docs into build work"
+next: "Rule OQ-HP3 and OQ-HP4, then split the HTTP/SSE proxy and host-daemon contract docs into build work"
 tags: [design, broker, packs, http, loopholes]
-summary: "Four open rulings needed before adding a declarative HTTP and SSE credential-injecting proxy loophole alongside standalone host-daemon contract documentation."
+summary: "Settled trust boundary and ceiling model for a declarative HTTP and SSE credential-injecting proxy loophole (OQ-HP1 and OQ-HP2 decided); two schema and split rulings remain (OQ-HP3, OQ-HP4)."
 ---
 
 # Passing bearer tokens to host and remote HTTP APIs without exposing them to the jail
 
-**Status:** 2026-12-07. Nothing built.
+**Status:** 2026-12-07. Nothing built. [`OQ-HP1`](#decision-ledger) and [`OQ-HP2`](#decision-ledger) are settled; [`OQ-HP3`](#OQ-HP3) and [`OQ-HP4`](#OQ-HP4) remain open.
 
-> **In short.** A pack whose CLI talks to a local or remote HTTP and Server-Sent Events (SSE) API should not have to write a custom TLS daemon or mount a secret token into the jail just to inject a bearer header. Adding a declarative HTTP and SSE proxy loophole solves that, but it collides with three rules that the existing HTTP pack broker enforces today.
+> **In short.** A pack whose CLI talks to a local or remote HTTP and Server-Sent Events (SSE) API should not have to write a custom TLS daemon or mount a secret token into the jail just to inject a bearer header. User-scope config on the host owns the upstream target and the route/method ceiling, while workspaces request access within that ceiling.
 
 **Why it matters.** Today a tool like `flapboard` either exposes its real bearer token to the jail through a host file mount, opens a raw host port, or writes a bespoke Go daemon to speak `yolo-jail`'s loopback-TLS protocol.
 
-**The shape.** A host-side HTTP and SSE reverse proxy declared in a pack's loophole manifest, paired with a separate documentation update for packs that still write their own custom host daemon.
+**The shape.** A host-side HTTP and SSE reverse proxy declared in a pack's loophole manifest, paired with standalone documentation for packs that still write their own custom host daemon.
 
-**Cost.** Relaxing the existing HTTP broker rules for this loophole widens what a user-configured URL can reach (loopback HTTP on the host) and, if allowed without a classifier, lets a jailed agent call any path on that upstream service.
+**Cost.** Allowing user-configured loopback HTTP and optional coarse ceilings widens what a single loophole can reach compared to the SaaS-only `call_broker.http` rules, so the launch stream discloses broad service access loudly.
 
-**Start at [Open Questions](#open-questions):** four rulings settle the security boundary and the split before any code is written.
+**Start at [Trust model and proposed shape](#trust-model-and-proposed-shape):** the settled architecture is there, and only two open rulings remain below.
 
-**Needs your ruling:** [`OQ-HP1`](#OQ-HP1), [`OQ-HP2`](#OQ-HP2), [`OQ-HP3`](#OQ-HP3), [`OQ-HP4`](#OQ-HP4).
+**Needs your ruling:** [`OQ-HP3`](#OQ-HP3), [`OQ-HP4`](#OQ-HP4).
 
-**Reads with:** [`pack-brokers-http.md`](pack-brokers-http.md) (the accepted HTTP pack-broker design whose origin and classifier rules this request challenges), [`pack-brokers.md`](pack-brokers.md) (shared classifier, grant, and approval rules), [`../reference/loophole-protocol.md`](../reference/loophole-protocol.md) (the existing `.endpoint` wire format and socket-based host-daemon contract).
+**Reads with:** [`pack-brokers-http.md`](pack-brokers-http.md) (the SaaS-oriented HTTP pack-broker design), [`pack-brokers.md`](pack-brokers.md) (shared classifier, grant, and approval rules), [`../reference/loophole-protocol.md`](../reference/loophole-protocol.md) (the existing `.endpoint` wire format and socket-based host-daemon contract).
 
 ---
 
@@ -35,78 +35,55 @@ summary: "Four open rulings needed before adding a declarative HTTP and SSE cred
 - **Program delivery:** A pack can deliver its CLI binary into the jail from a release or a local dev checkout without bind-mounting host binaries.
 - **Loopback-TLS loopholes:** A loophole (a controlled host-to-jail service channel) gives each jail its own `0600` endpoint file and `YOLO_SERVICE_<NAME>_ENDPOINT` environment variable over local TLS.
 - **Custom host daemons:** A pack can already run its own host daemon by publishing a Unix socket (`publishes = "socket"`). Core passes both resolved settings and grants in one JSON settings file, and [`../reference/loophole-protocol.md`](../reference/loophole-protocol.md) documents the one-line `.endpoint` format. Core refuses `publishes = "endpoint"` on every manifest it reads.
-- **Managed HTTP pack brokers:** Accepted [`pack-brokers-http.md`](pack-brokers-http.md) defines a host-managed HTTP front that holds credentials on the host. It requires every upstream origin to use HTTPS with a DNS hostname, and it requires every request to pass through a pack-declared classifier and an operation grant before dispatch.
+- **SaaS HTTP pack brokers:** Accepted [`pack-brokers-http.md`](pack-brokers-http.md) defines a host-managed HTTP front for remote SaaS APIs where `call_broker.http.origin` requires `https://` with a dotted DNS hostname and a pack-declared request classifier.
 
-## Where the request collides with existing rules
+## Trust model and proposed shape
 
-`flapboard` (and similar developer tools) talk to either a local host daemon (such as `http://127.0.0.1:8310`) or a remote hub (such as `https://flapboard.example.ts.net`), stream long-lived SSE (`Content-Type: text/event-stream`) responses, and enforce workspace scope server-side from trusted request headers (`Authorization`, `X-Actor`, `X-Scope-Project`).
+The design separates three actors and enforces one rule for each:
 
-| Need | Today in `yolo-jail` | Ruling needed |
-| :--- | :--- | :--- |
-| Call a local host daemon at `http://127.0.0.1:<port>` | Refused by [`pack-brokers-http.md`](pack-brokers-http.md) (HTTPS with DNS hostnames only) | [`OQ-HP1`](#OQ-HP1) |
-| Inject `Authorization`, `X-Actor`, and `X-Scope-Project` without writing a per-endpoint classifier | Refused by [`pack-brokers-http.md`](pack-brokers-http.md) and [`OQ-HTTP1`](pack-brokers-http.md#OQ-HTTP1) (classifier and grant required) | [`OQ-HP2`](#OQ-HP2) |
-| Configure `url` and host-only `token_file` in user config | `[allow.<pack>]` holds grant ceilings (`always`, `on_request`, `never`); typed parameters live in loophole settings | [`OQ-HP3`](#OQ-HP3) |
-| Document the custom host-daemon contract for Go daemons | Wire format exists in [`../reference/loophole-protocol.md`](../reference/loophole-protocol.md); `yolo config-ref` does not document the `loophole.toml` host-daemon contract end to end | [`OQ-HP4`](#OQ-HP4) |
+1. **The jailed agent** cannot read the real bearer token, cannot spoof host-derived identity or scope headers, and cannot choose or redirect the upstream destination.
+2. **A workspace config** (`.yolo.toml` in a cloned repo) cannot choose the proxy target (`url`) or `token_file`. It can only request access within the ceiling that user-scope config grants.
+3. **User-scope config on the host** owns both the upstream `url` and the authorization ceiling for the API.
 
-## What this does not license
+### Upstream target (`url`)
 
-Regardless of how [`OQ-HP1`](#OQ-HP1) through [`OQ-HP4`](#OQ-HP4) are ruled, this design keeps four hard boundaries:
+- Only user-scope config on the host may set `url` and `token_file`. A pack manifest declares that it accepts them; a workspace config never supplies them.
+- Plain `http://` is allowed only for host loopback (`127.0.0.1`, `[::1]`, or `localhost`). Every non-loopback `url` must use `https://` so bearer tokens never leave the host in cleartext.
+- Redirects are disabled so the proxy never follows an upstream response to a second host.
 
-1. **No jail-controlled upstream URLs.** The upstream `url` is configured only in user-scope config on the host, never by the workspace or by a pack default.
-2. **No private-network or metadata SSRF.** Private LAN ranges, link-local addresses, and cloud metadata IPs remain refused even if loopback HTTP is allowed.
-3. **No secret bytes in the jail.** `token_file` is read strictly on the host; the jail never sees the file path or token value, and any spoofed `Authorization` or host-derived identity header from the jail is stripped and overwritten on the host.
-4. **No buffered SSE.** When an upstream responds with `text/event-stream`, the proxy flushes chunks immediately and cancels the upstream request when the jail client disconnects.
+### Authorization ceiling and workspace requests
+
+- User-scope config sets the ceiling for the API, including optional allowed routes and HTTP methods.
+- A workspace requests access within that ceiling. If the user ceiling allows all routes and methods on the upstream (for example, when the upstream itself enforces workspace scope from host-injected headers like `flapboard` does), no per-route classifier is required and the launch stream discloses broad access to that service. If the user narrows the ceiling to specific routes or methods, the host proxy enforces that ceiling before forwarding.
+
+### Host-side header injection and SSE streaming
+
+- `token_file` is read strictly on the host; its path and bytes never enter the jail.
+- On every forwarded request, the host strips any jail-supplied `Authorization` or configured identity/scope headers and injects `Authorization: Bearer <token>` plus any configured workspace-derived or grant-derived headers (such as `X-Actor` and `X-Scope-Project`).
+- When an upstream responds with `Content-Type: text/event-stream`, the proxy flushes chunks without response buffering and cancels the upstream request when the jail client disconnects.
 
 ## Open Questions
 
-1. 💬 **OQ-HP1: May a user point an HTTP loophole at plain HTTP on host loopback (`127.0.0.1` or `[::1]`)?**
+1. 💬 **OQ-HP3: Where in user-scope config should a user set `url` and `token_file`?**
 
-   Matt runs `flapboard` locally on his desktop at `http://127.0.0.1:8310` and wants jailed agents to call it through a built-in HTTP loophole. Today [`pack-brokers-http.md`](pack-brokers-http.md) restricts every HTTP broker upstream to HTTPS with a DNS hostname to block Server-Side Request Forgery (SSRF) against host-local services. If that rule stays unchanged, every local host daemon must either terminate TLS behind a DNS name or ship its own custom host daemon. We know of one concrete local daemon today (`flapboard`), with other host-local developer tools expected to follow the same pattern.
+   Matt configures the `flapboard` loophole in his user config and wants to set `url` and `token_file`. Today `[allow.<pack>]` holds grant ceilings (`always`, `on_request`, or `never`), while typed loophole parameters live in loophole settings where host-only secret paths already reuse fenced-file validation (host-owned, non-symlink, mode `0600`, at most 8 KiB). Putting `url` and `token_file` in loophole settings keeps ceilings and connection parameters separate, while putting them under `[allow.<pack>]` keeps everything for a pack in one table.
 
-   - **A: Allow user-configured loopback HTTP alongside remote HTTPS DNS.** Users can set `url = "http://127.0.0.1:<port>"` or `http://[::1]:<port>` in user-scope config, while every non-loopback origin still requires `https://<dns-host>` and private LAN, link-local, and metadata IPs stay refused. Local daemons work out of the box without TLS boilerplate, at the cost of trusting user-scope config to name a loopback port.
-   - **B: Keep HTTPS with DNS hostnames only.** Every HTTP loophole rejects plain HTTP and IP literals. Local services must run behind local TLS and a DNS name, or implement a custom socket-based host daemon instead of using the built-in proxy.
+   - **A: Put `url` and `token_file` in user-scope loophole settings.** `[allow.<pack>]` stays strictly a grant and route/method ceiling, and `token_file` reuses existing fenced-file validation with no new config semantics.
+   - **B: Expand `[allow.<pack>]` to accept `url` and `token_file`.** Users configure the grant ceiling, route limits, `url`, and `token_file` in one table, at the cost of mixing authorization ceilings with service parameters across the config schema.
 
-   <!-- vantage: question id=OQ-HP1 leaning="A (Allow user-configured loopback HTTP) because user-scope config already controls host port forwarding, and requiring local TLS blocks the common host-daemon case." -->
+   <!-- vantage: question id=OQ-HP3 leaning="A (Put url and token_file in loophole settings) because it keeps authorization ceilings separate from service parameters and reuses fenced-file checks." -->
 
-   _Leaning:_ A (Allow user-configured loopback HTTP) because user-scope config already controls host port forwarding, and requiring local TLS blocks the common host-daemon case.
-
-   **Answer:**
-   > _(empty, fill in when decided)_
-
-2. 💬 **OQ-HP2: May a pack declare a classifier-free HTTP proxy when the upstream service enforces authorization from host-injected headers?**
-
-   Matt writes a `flapboard` pack whose upstream server already authorizes every request from three host-injected headers (`Authorization`, `X-Actor`, and `X-Scope-Project`). Today [`pack-brokers-http.md`](pack-brokers-http.md) and [`OQ-HTTP1`](pack-brokers-http.md#OQ-HTTP1) require every HTTP broker call to pass through a pack-declared request classifier and an operation grant before the host sends it. Requiring a classifier forces pack authors to mirror an upstream API's routes in `yolo-jail` even when the upstream already enforces scope, while dropping the classifier turns the loophole into an authenticated tunnel to every path on `url`.
-
-   - **A: Allow an opt-in classifier-free header-injecting proxy.** A pack can declare a credential-injecting reverse proxy without a request classifier; the host overwrites `Authorization`, `X-Actor`, and `X-Scope-Project` on every request and discloses broad access to that service at launch. Pack authors skip route-mirroring boilerplate, at the cost of relying on the upstream service to enforce per-route rules.
-   - **B: Require a request classifier and grant on every built-in HTTP loophole.** Every pack using the built-in HTTP proxy must declare a classifier and grant table, even if the grant is coarse. All HTTP loopholes follow one uniform approval and audit contract, at the cost of extra manifest work for packs whose upstream already authorizes by actor and project.
-
-   <!-- vantage: question id=OQ-HP2 leaning="A (Allow an opt-in classifier-free proxy) when disclosed loudly at launch, because server-side actor and project scoping is common for internal HTTP tools." -->
-
-   _Leaning:_ A (Allow an opt-in classifier-free proxy) when disclosed loudly at launch, because server-side actor and project scoping is common for internal HTTP tools.
+   _Leaning:_ A (Put `url` and `token_file` in loophole settings) because it keeps authorization ceilings separate from service parameters and reuses fenced-file checks.
 
    **Answer:**
    > _(empty, fill in when decided)_
 
-3. 💬 **OQ-HP3: Where should a user configure `url` and `token_file` for an HTTP loophole?**
+2. 💬 **OQ-HP4: Should documenting the custom host-daemon contract ship as its own independent item?**
 
-   Matt configures the `flapboard` loophole in his user config and wants to set `url` and `token_file`. The original request sketched both keys under `[allow.<pack>]`, which today holds only grant ceilings (`always`, `on_request`, or `never`). Typed loophole parameters already live in loophole settings, where host-only secret paths automatically enforce fenced-file checks (host-owned, non-symlink, mode `0600`, at most 8 KiB).
+   Authors writing custom Go host daemons (such as a dedicated `flapboard broker`) want one complete reference in `yolo config-ref` and `docs/reference/` covering `loophole.toml` keys, the `publishes = "socket"` lifecycle, the `{settings}` JSON payload containing settings and grants, and the `.endpoint` format already documented in [`../reference/loophole-protocol.md`](../reference/loophole-protocol.md). That documentation describes behavior that already exists today and does not depend on [`OQ-HP3`](#OQ-HP3) or on building the HTTP and SSE proxy.
 
-   - **A: Put `url` and `token_file` in user-scope loophole settings.** `[allow.<pack>]` stays strictly a grant ceiling, and `token_file` reuses the existing fenced-file validation with no new config semantics. Users configure settings in the same table as every other loophole.
-   - **B: Expand `[allow.<pack>]` to accept `url` and `token_file`.** Users put the grant ceiling and connection settings in one table, at the cost of mixing authorization ceilings with service parameters across the config schema.
-
-   <!-- vantage: question id=OQ-HP3 leaning="A (Put url and token_file in loophole settings) because it keeps grant ceilings separate from service parameters and reuses fenced-file checks." -->
-
-   _Leaning:_ A (Put `url` and `token_file` in loophole settings) because it keeps grant ceilings separate from service parameters and reuses fenced-file checks.
-
-   **Answer:**
-   > _(empty, fill in when decided)_
-
-4. 💬 **OQ-HP4: Should documenting the custom host-daemon contract ship as its own independent item?**
-
-   Authors writing custom Go host daemons (such as a dedicated `flapboard broker`) want one complete reference in `yolo config-ref` and `docs/reference/` covering `loophole.toml` keys, the `publishes = "socket"` lifecycle, the `{settings}` JSON payload containing settings and grants, and the `.endpoint` format already documented in [`../reference/loophole-protocol.md`](../reference/loophole-protocol.md). That documentation describes behavior that already exists today and does not depend on [`OQ-HP1`](#OQ-HP1) through [`OQ-HP3`](#OQ-HP3).
-
-   - **A: Split the host-daemon contract docs into an independent item.** Documentation for custom Go host daemons lands immediately against the existing `publishes = "socket"` and `{settings}` contract, while the built-in HTTP and SSE proxy waits on [`OQ-HP1`](#OQ-HP1) through [`OQ-HP3`](#OQ-HP3).
-   - **B: Keep both bundled in one item.** The host-daemon contract docs wait until the built-in HTTP and SSE proxy is ruled and designed, so both land together.
+   - **A: Split the host-daemon contract docs into an independent item.** Documentation for custom Go host daemons lands immediately against the existing `publishes = "socket"` and `{settings}` contract, while the built-in HTTP and SSE proxy waits on [`OQ-HP3`](#OQ-HP3).
+   - **B: Keep both bundled in one item.** The host-daemon contract docs wait until the built-in HTTP and SSE proxy is ruled and built, so both land together.
 
    <!-- vantage: question id=OQ-HP4 leaning="A (Split into an independent item) because the custom host-daemon contract already exists and unblocks external daemon authors right away." -->
 
@@ -114,3 +91,10 @@ Regardless of how [`OQ-HP1`](#OQ-HP1) through [`OQ-HP4`](#OQ-HP4) are ruled, thi
 
    **Answer:**
    > _(empty, fill in when decided)_
+
+## Decision Ledger
+
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| OQ-HP1 | Only user-scope config on the host sets `url` and `token_file` (never workspace or pack defaults); allow plain `http://` on host loopback (`127.0.0.1`, `[::1]`, `localhost`) and require `https://` for every non-loopback target (tier 1 structural). | 2026-12-07 | [Upstream target (`url`)](#upstream-target-url) | No |
+| OQ-HP2 | User-scope config sets the API ceiling (including optional route and method limits), and workspaces request access within that ceiling; coarse ceilings without a per-route classifier are allowed when disclosed at launch (tier 1 structural). | 2026-12-07 | [Authorization ceiling and workspace requests](#authorization-ceiling-and-workspace-requests) | No |
