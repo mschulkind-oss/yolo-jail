@@ -34,7 +34,8 @@ import (
 // kills the subshell and leaves the hung podman running. So
 // TestTheNightlysMachineStepResetsTheVMBeforeItsLastAttempt runs the step's own `run:`
 // script under `bash -e` (the shell GitHub gives a step with no `shell:`), against a
-// fake podman, with the 6-minute deadlines scaled to 2 seconds.
+// fake podman, with the 6-minute deadlines scaled to 2 seconds for hung steps and 30
+// seconds for non-hung steps so CPU contention does not falsely trip the watchdog.
 
 // workflowFile, workflowJob and workflowStep are a workflow as the runner reads it — parsed,
 // so a `run:` script arrives with its indentation removed, exactly as bash gets it.
@@ -138,7 +139,13 @@ exit 0
 `
 
 // stepDeadlineRe matches the step's 6-minute deadline literal, which the run below scales.
-var stepDeadlineRe = regexp.MustCompile(`\b360\b`)
+var (
+	stepDeadlineRe = regexp.MustCompile(`\b360\b`)
+	resetCallRe    = regexp.MustCompile(`(\breset_with_deadline[ \t]+)360\b`)
+	resetElapsedRe = regexp.MustCompile(`(\breset_started[^;\n]*-ge[ \t]+)360\b`)
+	startCallRe    = regexp.MustCompile(`(\bstart_with_deadline[ \t]+)360\b`)
+	startElapsedRe = regexp.MustCompile(`(\battempt_started[^;\n]*-ge[ \t]+)360\b`)
+)
 
 type machineStepRun struct {
 	out   string
@@ -182,11 +189,34 @@ func runNightlyMachineStep(t *testing.T, script, starts string, initHangsOn int)
 			"run it, since a real podman could then delete the developer's machine", podmanBin)
 	}
 	script = strings.ReplaceAll(script, podmanBin, bin)
-	if !stepDeadlineRe.MatchString(script) {
-		t.Fatalf("the step's deadlines are no longer the literal 360 this test scales, so a run "+
-			"would take minutes; scale the new spelling here:\n%s", script)
+	resetDeadline := "30"
+	if initHangsOn > 0 {
+		resetDeadline = "2"
 	}
-	script = stepDeadlineRe.ReplaceAllString(script, "2")
+	startDeadline := "30"
+	if strings.Contains(starts, "hang") {
+		startDeadline = "2"
+	}
+	for _, sub := range []struct {
+		re       *regexp.Regexp
+		deadline string
+	}{
+		{resetCallRe, resetDeadline},
+		{resetElapsedRe, resetDeadline},
+		{startCallRe, startDeadline},
+		{startElapsedRe, startDeadline},
+	} {
+		if !sub.re.MatchString(script) {
+			t.Fatalf("the step's deadlines are no longer the literal 360 spelling (%s) this test "+
+				"scales, so a run would take minutes; scale the new spelling here:\n%s",
+				sub.re, script)
+		}
+		script = sub.re.ReplaceAllString(script, "${1}"+sub.deadline)
+	}
+	if stepDeadlineRe.MatchString(script) {
+		t.Fatalf("an unscaled 360s deadline remains in the step; scale it here so a run "+
+			"cannot take minutes:\n%s", script)
+	}
 	script = strings.ReplaceAll(script, "sleep 5", "sleep 0")
 	path := filepath.Join(dir, "step.sh")
 	if err := os.WriteFile(path, []byte(script), 0o644); err != nil {
