@@ -105,6 +105,20 @@ func Check(opts Options) int {
 	r.line(r.style("Version: "+verLine, ansiDim))
 	r.blank()
 
+	// --- Workspace Scope ---
+	if breach := paths.WorkspaceScopeBreach(workspace); breach != nil {
+		r.sectionHeader("Workspace")
+		r.fail(
+			"there is no valid workspace here: "+breach.What(),
+			"yolo check uses the current directory as the workspace (there is no --workspace flag): cd into a project directory and run `yolo check` again",
+		)
+		r.blank()
+		r.setScopeNotReached([]string{"container runtime, nix, global storage, config, packs, and subsequent readiness checks"})
+		o.sectionScope(r)
+		r.summaryFailOnly()
+		return finish(o.Stdout, os.Stderr, o.Format, r, 1)
+	}
+
 	// --- Container Runtime ---
 	failedBeforeRuntime := r.failed
 	detectedRuntime := o.sectionContainerRuntime(r)

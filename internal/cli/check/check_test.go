@@ -617,3 +617,65 @@ func TestCheckReadsTheWorkspaceLocalOverride(t *testing.T) {
 		t.Errorf("check did not name the local override it parsed:\n%s", got)
 	}
 }
+
+func TestCheckRefusesWorkspaceScopeBreach(t *testing.T) {
+	home := canonicalTempDir(t)
+	t.Setenv("HOME", home)
+	stateSub := filepath.Join(home, ".local", "share", "yolo-jail", "home")
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	must(t, os.MkdirAll(stateSub, 0o755))
+	must(t, os.MkdirAll(cfgDir, 0o755))
+
+	cases := []struct {
+		name     string
+		ws       string
+		wantWhat string
+	}{
+		{"workspace is HOME", home, "IS your home directory"},
+		{"workspace contains state dir", filepath.Join(home, ".local", "share"), "CONTAINS yolo's own state directory"},
+		{"workspace inside state dir", stateSub, "is INSIDE yolo's own state directory"},
+		{"workspace is user config dir", cfgDir, "IS yolo's user config directory"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			opts := baseOptions(t, &out)
+			opts.Workspace = tc.ws
+			rc := Check(opts)
+			if rc != 1 {
+				t.Fatalf("Check(%q) = %d, want 1", tc.ws, rc)
+			}
+			got := stripANSI(out.String())
+			for _, want := range []string{"there is no valid workspace here", tc.wantWhat, "project directory"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("output missing %q:\n%s", want, got)
+				}
+			}
+			for _, unwanted := range []string{"Loopholes", "bind-mounts :rw"} {
+				if strings.Contains(got, unwanted) {
+					t.Errorf("output should not reach %q on workspace scope breach:\n%s", unwanted, got)
+				}
+			}
+		})
+	}
+
+	t.Run("json format", func(t *testing.T) {
+		var out bytes.Buffer
+		opts := baseOptions(t, &out)
+		opts.Workspace = home
+		opts.Format = "json"
+		if rc := Check(opts); rc != 1 {
+			t.Fatalf("Check(%q, json) = %d, want 1", home, rc)
+		}
+		var report Report
+		if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+			t.Fatalf("unmarshal check report: %v\n%s", err, out.String())
+		}
+		if report.Failed != 1 || len(report.Findings) != 1 || report.Findings[0].Section != "Workspace" {
+			t.Fatalf("unexpected JSON report: %+v", report)
+		}
+		if len(report.Scope.NotReached) == 0 {
+			t.Fatalf("expected non-empty Scope.NotReached: %+v", report.Scope)
+		}
+	})
+}
