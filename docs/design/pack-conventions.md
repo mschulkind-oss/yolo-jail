@@ -1,20 +1,32 @@
 ---
 title: "A pack file should state only what is particular to it: three conventions weighed, what each saves, and the rule that keeps an older yolo safe"
 date: 2026-10-05
-status: in-review
-stage: DESIGN
-next: "Rule OQ-PC3, then OQ-PC1 and OQ-PC2, which depends on it; each leans toward keeping what packs write today. Nothing here gates the patch-series work, which waits on a release carrying the launch's skip with every host on it (§11 step 0). PC-D4 needs no ruling and rides the pi packages build"
+status: accepted
+stage: DECIDED
+next: "Build PC-D4 (remove hardcoded pi/settings from LintPatchedTrees and .pi/agent/yolo-patched/<name> from patchedext.go); OQ-PC1..OQ-PC3 settled to C/B/C as designer decisions PC-D16..PC-D18 (reversible by the owner) under OQ-RC19 and standing rulings; PC-D15 built"
 tags: [packs, manifest, conventions, pi, patched-extensions, skew, design]
-summary: "Pack files repeat facts the system already knows: a patched pi extension and the list entry naming its own path, one entry per file in a shared folder, prose addressed by a line rather than by a folder, a loophole line naming its own folder. Each convention weighed here is a load-time expansion into contributions the pack could have written, so validation, the footprint, the launch's disclosures and the render never know it exists, and the pack that owns a layout declares the convention about it so core applies it by name. Reviewed the day it was drafted: across today's packs the three save about five lines in all, each amends or reverses a standing ruling, and every new pack field is refused at every launch by every released yolo, so each question leans toward keeping today's written form until every host runs a release that skips what it cannot read."
+summary: "Pack files repeat facts the system already knows: a patched pi extension and the list entry naming its own path, one entry per file in a shared folder, prose addressed by a line rather than by a folder, a loophole line naming its own folder. Audited and settled 2026-12-07 at 95767957c: OQ-RC19 (graduated into pack-system.md, accepted 2026-10-25 and built by 2026-10-30) took over OQ-PC1..OQ-PC3 with home/, overlays/, pack.toml, and loophole.toml. All three open questions are settled to keeping the written form (OQ-PC1=C / PC-D16, OQ-PC2=B / PC-D17, OQ-PC3=C / PC-D18, designer decisions reversible by the owner) under OQ-RC19 and standing rulings. PC-D15 is built (2026-10-06); PC-D4 (removing hardcoded pi/settings and .pi/agent/yolo-patched/<name> from core's patched-tree lint and missing-into refusal) is the sole remaining unbuilt item."
 vantage:
   status-chip: true
 ---
 
 # A pack file should state only what is particular to it
 
-**Status:** 2026-10-05, drafted and corrected after review the same day. Nothing built. Read
-against the tree at `c321336a8`; counts are in [Appendix A](#appendix-a-counts), evidence in
-[Appendix B](#appendix-b-evidence).
+**Status:** 2026-12-07, audited at `95767957c45b` and advanced to `DECIDED`. Drafted and
+reviewed 2026-10-05 against `c321336a8` (counts in [Appendix A](#appendix-a-counts), 2026-10-05
+evidence in [Appendix B](#appendix-b-evidence)). Since drafting: [PC-D15](#PC-D15) shipped on
+2026-10-06 (`b843cf1e5`, `0da66904a`); the owner accepted the manifest redesign on 2026-10-25
+([OQ-RC19](../reference/config/rulings.md#OQ-RC19), *"it all sounds good and I want to move
+forward"*, built by 2026-10-30 in `8ae8f4628`, `586331867`, `9839d26d3`, and graduated into
+[`pack-system.md`](../reference/pack-system.md#grouped-pack-toml)), taking over
+[OQ-PC1](#OQ-PC1)–[OQ-PC3](#OQ-PC3) with `home/`, `overlays/`, `pack.toml`, and `loophole.toml`
+([`config/rulings.md`](../reference/config/rulings.md#what-the-redesign-took-over-and-what-it-reversed));
+and both `skips-unreadable-contributions` and registering slots (`packs/pi/pack.toml`:
+`.pi/agent/yolo-packs`, `register = { path = "/packages", surface = "pi/settings" }`) have
+shipped, without [PC-D4](#PC-D4). All three open questions are settled as designer decisions
+([PC-D16](#PC-D16)–[PC-D18](#PC-D18), reversible by the owner) to keeping the written form (C, B,
+C); **[PC-D4](#PC-D4)** is the sole remaining unbuilt item (`internal/packload/patchedtrees.go:250`
+and `internal/packdecl/patchedext.go:196`).
 
 > **In short.** A convention is a load-time expansion into contributions the pack could have
 > written, so nothing after it (validation, the footprint, the launch's disclosures, the render)
@@ -41,8 +53,10 @@ the pack outright.
 **Start at [§2](#2-what-an-older-yolo-does-with-a-convention)**: what an older yolo does with a
 pack decides what shape every convention may take.
 
-**Needs your ruling:** [OQ-PC3](#OQ-PC3) first, then [OQ-PC1](#OQ-PC1), then [OQ-PC2](#OQ-PC2),
-which is asked only if [OQ-PC1](#OQ-PC1) allows folders.
+**Needs your ruling:** None. [OQ-PC1](#OQ-PC1), [OQ-PC2](#OQ-PC2) and [OQ-PC3](#OQ-PC3) are
+settled as designer decisions [PC-D16](#PC-D16), [PC-D17](#PC-D17) and [PC-D18](#PC-D18)
+(2026-12-07, reversible by the owner) under [OQ-RC19](../reference/config/rulings.md#OQ-RC19) and
+standing rulings.
 
 **Reads with:** [pack-system.md, pi packages](../reference/pack-system.md#pi-packages) (the slot [OQ-PC3](#OQ-PC3) would
 widen), [`patched-extensions.md`](../reference/pi-extensions.md) (the tree and its entry),
@@ -609,129 +623,70 @@ a field an author left out, and never makes a pack that a yolo with the skip ref
 
 ## 10. What done looks like
 
-- **[PC-D4](#PC-D4)**: the patched-tree lint names the list from a registering slot's
-  declaration, no string `pi/settings` remains in core's text for it, and with no registering
-  slot selected it names the entry `~/<into>` and no agent. The missing-`into` refusal gives no
-  agent's path.
-- **If [OQ-PC3](#OQ-PC3) is A**: the maintainer's patched extensions pack, with three trees in
-  pi's package folder and no list entry for them, gives a jail's pi all three, and
-  `settings.json`'s `packages` holds one `~/.pi/agent/yolo-packs/<name>` entry for each.
-  `pi-archimedes` and `pi-automode` in the same folder load as their written entries say, with no
-  root entry. `yolo pack footprint` lists each registration, marked implied, with the slot's
-  pack. A pack landing at one of those paths is refused at the launch, naming both.
-- **If [OQ-PC1](#OQ-PC1) is A or B**: an opted-in pack's `pi/` and `briefing/pi/` reach pi as
-  their written forms would, and a pack that did not opt in renders byte-identical files.
-- Each convention built appears in `yolo features`, and a yolo with the skip that is older than
-  it, reading a pack that uses it, launches and names what it left out.
+- **[PC-D4](#PC-D4)** (remaining unbuilt item): `packload.LintPatchedTrees` names the list from a
+  registering slot's `register` declaration in the selected packs (the shipped packs plus the
+  pack itself at `yolo pack lint`), no hardcoded `pi/settings` string remains in core's text for
+  it (`internal/packload/patchedtrees.go:250`), and with no registering slot selected it names the
+  entry `~/<into>` and no agent. The missing-`into` refusal in `internal/packdecl/patchedext.go:196`
+  gives no agent's path (no `.pi/agent/yolo-patched/<name>`).
+- **[PC-D15](#PC-D15)** (built 2026-10-06, `b843cf1e5`, `0da66904a`): every host read refuses a
+  `shared_credentials` or `shared_directory` hook whose `at` is not a machine-scope `state` dir
+  of the same pack, and refuses a `state` path declared at both scopes.
+- **C1, C2, C3** (not built, closed by [PC-D16](#PC-D16)–[PC-D18](#PC-D18)): packs keep the
+  written form for patched-extension list entries, agent-addressed folders/briefings, and
+  loopholes; `home/`, `overlays/`, `pack.toml`, and `loophole.toml`
+  ([`pack-system.md`](../reference/pack-system.md#grouped-pack-toml),
+  [OQ-RC19](../reference/config/rulings.md#OQ-RC19)) are the shipped pack-consolidation
+  conventions.
 
 ## 11. What I would build, in order
 
-0. **A release carrying the skip, with every host on it.** This is the maintainer's first
-   patch-series request, and it is not this doc's build. It gates every new pack field anywhere,
-   this doc's included: until a host runs it, a field that host's yolo does not know refuses every
-   launch there. It is also what the patch-series work waits on. Nothing below is.
-1. **[PC-D4](#PC-D4), inside the [pi packages](../reference/pack-system.md#pi-packages) build**: the
-   patched-tree lint names the list from the registering slot's `register`, and the missing-`into`
-   refusal drops pi's path. That build registers addressed trees only. Keep its emission a loop
-   over landings, so [OQ-PC3](#OQ-PC3)'s option A, if ruled, is one more predicate.
-2. **After [OQ-PC3](#OQ-PC3), if A**: emission over direct-child patched landings at the
-   selection's rewrite, the written-entry replacement, the launch's check over resolved landings,
-   PPX-D40's wording, the guide and `config-ref`, and its feature name.
-3. **After [OQ-PC1](#OQ-PC1), if A or B**: the opt-in line and its feature name, and agent
-   folders at the selection's rewrite and in `GovernedSources`.
-4. **After [OQ-PC2](#OQ-PC2), if A**: loophole folders, in the load.
-5. **The maintainer**: his packs, keeping written entries until every host he uses reads each
-   convention.
+0. **Done.** Releases carrying `skips-unreadable-contributions` and registering slots
+   (`packs/pi/pack.toml`, `internal/packdecl/filesregister.go`, `internal/packload/registration.go`)
+   have shipped. [PC-D15](#PC-D15) shipped on 2026-10-06 (`b843cf1e5`, `0da66904a`).
+1. **[PC-D4](#PC-D4) (remaining build)**: update `packload.LintPatchedTrees`
+   (`internal/packload/patchedtrees.go:229-256`) and its two callers
+   (`internal/cli/pack.go:923`, `internal/cli/run/patchedtrees.go:190`) so the warning derives the
+   list hint from registering slots in the selected/shipped packs rather than hardcoding
+   `pi/settings` / `/packages`, and remove the `.pi/agent/yolo-patched/<name>` example from
+   `patchedExtensionProblems` (`internal/packdecl/patchedext.go:196`).
+2. **Closed (not built):** C1 ([PC-D18](#PC-D18)), C2 ([PC-D16](#PC-D16)) and C3
+   ([PC-D17](#PC-D17)).
 
 ## 12. Open questions
 
-1. 💬 <a id="OQ-PC1"></a>**OQ-PC1: May a pack opt in to folders named after an agent, so `pi/`
-   and `briefing/pi/` reach pi with no line each?**
-
-   Under route C, `matt` has two lines for pi. This would make them one opt-in line, and it
-   reverses the ruled non-goal *"A filename never addresses"*
-   ([§4.2](#42-c2-a-folder-named-after-an-agent-is-addressed-to-it)).
-
-   - **A — Yes, with `"conventions": 1`, and a folder naming an agent this jail lacks fails the
-     launch**, as a written `agents` entry does ([BA-P3](../reference/agent-briefings.md#ba-p3)).
-   - **B — Yes, but such a folder is reported and skipped**: the laxer tier
-     [OQ-BA3](../reference/agent-briefings.md#oq-ba3) rejected.
-   - **C — No.** One written line per folder, as today.
-
-   <!-- vantage: question id=OQ-PC1 leaning="C: across today's packs the folders save two lines, and A or B adds a line every released yolo refuses at every launch. Revisit once every host runs a release with the skip and a second pack ships agent-only folders." -->
-
-   _Leaning:_ **C**: across today's packs the folders save two lines, and A or B adds a line every
-   released yolo refuses at every launch. Revisit once every host runs a release with the skip and
-   a second pack ships agent-only folders.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 <a id="OQ-PC2"></a>**OQ-PC2: May a `loopholes/<name>/` folder alone give an opted-in pack
-   that loophole?**
-
-   Every loophole yolo ships is one line naming its own folder, and runs a daemon on the host
-   ([§4.3](#43-c3-a-loophole-folder-is-the-loophole)). Asked only if [OQ-PC1](#OQ-PC1) is A or B.
-
-   - **A — Yes.** Disclosed as today, marked implied. A module directory added to an opted-in
-     pack joins the next launch with no edit.
-   - **B — No.** A loophole is always one written line.
-
-   <!-- vantage: question id=OQ-PC2 leaning="B: each loophole pack would trade its one loophole line for the opt-in line, saving nothing, and in the conventional local pack A reopens the channel OQ-LP10 retired." -->
-
-   _Leaning:_ **B**: each loophole pack would trade its one loophole line for the opt-in line,
-   saving nothing, and in the conventional local pack A reopens the channel
-   [OQ-LP10](../reference/loophole-system.md#oq-lp10) retired.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 <a id="OQ-PC3"></a>**OQ-PC3: May a patched extension placed directly in pi's package folder
-   load with no list entry?**
-
-   Each of the maintainer's patched extensions is a `files` tree plus a `config-list` entry naming
-   it ([§4.1](#41-c1-a-patched-extension-in-pis-package-folder-loads-with-no-list-entry)). The
-   first draft decided this as an implementation choice; it amends rulings, so it is asked.
-
-   - **A — Yes, when `into` is a direct child of the folder.** Three of five trees lose a line,
-     and a pack named like an extension collides with it. Amends
-     [OQ-4](pi-pack-extensions.md#10-decision-ledger) and
-     [BA-P4](../reference/agent-briefings.md#ba-p4).
-   - **B — Yes, through a new field naming the agent.** No collision and no pi path, but every
-     release through v0.11.1 refuses the pack.
-   - **C — No.** Keep the entry.
-
-   <!-- vantage: question id=OQ-PC3 leaning="C: it saves three lines in one pack; A buys them by amending a ruled invariant and opening a collision nothing checks today, and B adds a field every released yolo refuses. B is the shape to revisit once every host runs a release with the skip." -->
-
-   _Leaning:_ **C**: it saves three lines in one pack. A buys them by amending a ruled invariant
-   and opening a collision nothing checks today, and B adds a field every released yolo refuses.
-   B is the shape to revisit once every host runs a release with the skip.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. All three questions were settled on 2026-12-07 as designer decisions reversible by the
+owner, consistent with [OQ-RC19](../reference/config/rulings.md#OQ-RC19) and standing rulings:
+[OQ-PC1](#OQ-PC1) → **C** ([PC-D16](#PC-D16)), [OQ-PC2](#OQ-PC2) → **B** ([PC-D17](#PC-D17)), and
+[OQ-PC3](#OQ-PC3) → **C** ([PC-D18](#PC-D18)).
 
 ## Decision Ledger
 
-Implementation decisions made in drafting and review, each reversible and each the maintainer's
-to overrule. A decision under an open question applies only if that question is ruled its way.
+Implementation and settlement decisions made in drafting, review, and the 2026-12-07 audit; each
+designer decision is reversible by the owner (none of `PC-D*` is an owner ruling). Decisions that
+were conditional on [OQ-PC1](#OQ-PC1) A/B, [OQ-PC2](#OQ-PC2) A, or [OQ-PC3](#OQ-PC3) A are marked
+moot under [PC-D16](#PC-D16)–[PC-D18](#PC-D18).
 
 | ID | Decision | Why it holds | Built |
 | :--- | :--- | :--- | :--- |
-| <a id="PC-D1"></a>PC-D1 | **Withdrawn in review, 2026-10-05: now [OQ-PC3](#OQ-PC3).** It registered a written `into` directly in a registering slot as an implementation decision. That amends [`pi-pack-extensions.md`](pi-pack-extensions.md)'s [OQ-4](pi-pack-extensions.md#10-decision-ledger), [OQ-6](pi-pack-extensions.md#10-decision-ledger) and [invariant 2](pi-pack-extensions.md#8-invariants-and-failure-modes), and [BA-P4](../reference/agent-briefings.md#ba-p4) | A ledger decision may not override a ruling | — |
-| <a id="PC-D2"></a>PC-D2 | Under [OQ-PC3](#OQ-PC3) A: a written list entry of the **contributing pack** that loads a tree (`loadsTree`, [PPX-D36](../reference/pi-extensions.md#PPX-D36)), in any list or posture, replaces that tree's registration | [P5](#p5); `owningAgentPack` reads only the contributing pack's lists; lets a monorepo tree and a guarded-only tree live in the folder | — |
-| <a id="PC-D3"></a>PC-D3 | Under [OQ-PC3](#OQ-PC3) A: a tree deeper than a direct child of a registering slot is not registered; lint and `yolo check` warn, naming the direct-child form; never refused | A deeper tree can sit inside another pack's landing, and a new refusal on a use read refuses a launch | — |
-| <a id="PC-D4"></a>PC-D4 | The patched-tree lint names the list from the `register` of a registering slot the selected packs declare (the shipped packs, at `yolo pack lint`), not pi's surface. With none selected it names the entry `~/<into>` and no agent. The missing-`into` refusal gives no agent's path. Needs no ruling, and rides the [pi packages](../reference/pack-system.md#pi-packages) build | [P2](#p2): core's text names pi today, at `patchedtrees.go:199` and in the missing-`into` refusal's example in `patchedext.go` | — |
+| <a id="PC-D1"></a>PC-D1 | **Withdrawn in review, 2026-10-05: now [OQ-PC3](#OQ-PC3) / [PC-D18](#PC-D18).** It registered a written `into` directly in a registering slot as an implementation decision. That amends [`pi-pack-extensions.md`](pi-pack-extensions.md)'s [OQ-4](pi-pack-extensions.md#10-decision-ledger), [OQ-6](pi-pack-extensions.md#10-decision-ledger) and [invariant 2](pi-pack-extensions.md#8-invariants-and-failure-modes), and [BA-P4](../reference/agent-briefings.md#ba-p4) | A ledger decision may not override a ruling | — |
+| <a id="PC-D2"></a>PC-D2 | Under [OQ-PC3](#OQ-PC3) A: a written list entry of the **contributing pack** that loads a tree (`loadsTree`, [PPX-D36](../reference/pi-extensions.md#PPX-D36)), in any list or posture, replaces that tree's registration | [P5](#p5); `owningAgentPack` reads only the contributing pack's lists; lets a monorepo tree and a guarded-only tree live in the folder | moot ([PC-D18](#PC-D18)) |
+| <a id="PC-D3"></a>PC-D3 | Under [OQ-PC3](#OQ-PC3) A: a tree deeper than a direct child of a registering slot is not registered; lint and `yolo check` warn, naming the direct-child form; never refused | A deeper tree can sit inside another pack's landing, and a new refusal on a use read refuses a launch | moot ([PC-D18](#PC-D18)) |
+| <a id="PC-D4"></a>PC-D4 | The patched-tree lint names the list from the `register` of a registering slot the selected packs declare (the shipped packs plus the pack itself, at `yolo pack lint`), not pi's surface. With none selected it names the entry `~/<into>` and no agent. The missing-`into` refusal gives no agent's path. Needs no ruling | [P2](#p2) and [`AGENTS.md`](../../AGENTS.md) (*"Core does not know what an agent is"*): core's text still names pi at `internal/packload/patchedtrees.go:250` and `internal/packdecl/patchedext.go:196` (audited at `95767957c`) | no |
 | <a id="PC-D5"></a>PC-D5 | **Withdrawn in review, 2026-10-05: the posture spelling is handed to [OQ-M1](../reference/pack-system.md#OQ-M1)** ([§7](#7-considered-and-not-proposed)) | It is syntax, and review found it reverses [PF-D69](../reference/patched-forks.md#PF-D69)'s premise for `guarded` on an older host | — |
-| <a id="PC-D6"></a>PC-D6 | Each convention gets a `yolo features` name in the commit that builds it; names provisional | [PF-D71](../reference/patched-forks.md#PF-D71)'s rule: a yolo without it would skip that use | — |
-| <a id="PC-D7"></a>PC-D7 | An implied contribution carries its rule and declaring pack, never serialized into a manifest; footprint, lint, `yolo check`, the launch and `yolo host apply` name it; JSON outputs carry `implied_by` | [P4](#p4) | — |
-| <a id="PC-D8"></a>PC-D8 | Lint prints a `note:` for a written contribution equal to what a convention implies, saying it can go once every host reads the convention; never a warning, exit status unchanged | The written form is the one an older host needs, so lint must not push authors off it | — |
-| <a id="PC-D9"></a>PC-D9 | Under [OQ-PC1](#OQ-PC1) A or B: an agent folder is read only in a pack that opted in, and only when the pack root holds an entry spelled exactly as the identity. A folder named like a core folder (`skills`, `briefing`, `loopholes`), or named by any field of the pack's own manifest, is never one; that list is derived from the manifest, never enumerated | The `briefing/` rule ([`pack-system.md`](../reference/pack-system.md#briefing-directory)); without the derived list, a pack claiming an agent name like `patches` would receive every opted-in pack's series folder | — |
-| <a id="PC-D10"></a>PC-D10 | Single-pack views resolve agent-declared conventions against the packs yolo ships plus the pack itself, and say so, including that a delivery to an agent a configured, non-shipped pack provides is not shown. `yolo check` and the launch resolve against the selected set | The lint takes no config. The shipped set is what `reportShippedSurfaceClash` already reads for the same reason, and it warns rather than refuses because the selection is unknown there | — |
-| <a id="PC-D11"></a>PC-D11 | Under [OQ-PC1](#OQ-PC1) A or B: a written `from` naming an `<agent>/` folder or a path inside it governs the whole folder, and a written addressed tree for the same agent does too. In `briefing/<agent>/` a written `from` governs its one file, and a briefing with no `from` governs only files directly inside `briefing/`. Agent folders expand for every name in the selected vocabulary, whether or not that agent declares a destination | A tree is one mount; one addressed tree per agent per pack; briefing governance is per file; expanding by vocabulary keeps the no-destination report ([R1](../reference/agent-briefings.md#ba-r1)) firing as for the written form. What a folder naming an unselected agent does is [OQ-PC1](#OQ-PC1)'s A or B | — |
-| <a id="PC-D12"></a>PC-D12 | C1 and C2 expand at the selection's rewrite, beside `packload.ApplyForks`, wherever it runs; C3 at the pack load; `briefing/<agent>/` inside `GovernedSources`, from the vocabulary the rewrite records on the pack. Every expansion records the written declaration as `origDecl`, and each place gets a test that fails when its call is deleted | The readers of a selection take it as loaded, not resolved ([§5.1](#51-two-expansion-points-both-already-there)), and `ApplyForks` is already the one rewrite every assembled selection passes | — |
-| <a id="PC-D13"></a>PC-D13 | Under [OQ-PC1](#OQ-PC1) A or B: the opt-in is `"conventions": <n>`. A build reading an `n` above its highest applies its highest and names the rest in one line, never refuses. Each level gets a `yolo features` name | The use read refuses a malformed value, so a build that read `2` as malformed would refuse every launch, against [P3](#p3) | — |
-| <a id="PC-D14"></a>PC-D14 | Under [OQ-PC1](#OQ-PC1) A or B: `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` inside `briefing/<agent>/` is refused in a pack that opted in. In a pack that did not, the folder stays unread | [OQ-PB2](../reference/pack-system.md#oq-pb2) refuses those names as a source at any depth, and the load's check reads only the files directly inside `briefing/` today; opt-in only, so an upgrade refuses no existing pack | — |
-| <a id="PC-D15"></a>PC-D15 | A `shared_credentials` or `shared_directory` hook whose `at` is not one of its pack's machine-scope `state` dirs is refused by every host read of the manifest (`yolo pack lint`, `yolo check`, a launch's use read), through the predicate and the sentence the boot's hook step uses (`packdecl.Manifest.DeclaresMachineState`, `packdecl.Manifest.UndeclaredHookStateProblem`). The sentence names the next step for this pack: change the scope of the workspace `state` already at that path, or else add the machine `state` line. A path one pack declares as `state` at both scopes is refused too (`validateStateScopes`), since its two binds share one destination and podman refuses the container. `unshare_directory` is exempt: it undoes a link into a dir the pack no longer declares. The jail's tolerant decode does not run either check, so the boot's own refusal at the hook step stays where it was. **The refusal is wider than the boot's**: the use read runs on every launch, so a `yolo host` launch and a sealed build jail, which never run the hook step and used to accept such a pack, refuse it now | Every jail launch of this pack fails at the hook step, so the host refusal moves that failure to where it is cheap to fix. Refusing the launches that skip the hook step as well is accepted because a manifest's validity is not per notch: every other check in `Manifest.Validate` refuses a contribution on every use read, including notches that never read that contribution. The pack is wrong on its face, and the fix is the one manifest edit the refusal names. A machine `state` skipped as version skew on a use read leaves its hook refused on the host as the boot would refuse it; skipping the hook with it, as [PF-D76](../reference/patched-forks.md#PF-D76) skips an adapter, is not built | 2026-10-06 |
+| <a id="PC-D6"></a>PC-D6 | Each convention gets a `yolo features` name in the commit that builds it; names provisional | [PF-D71](../reference/patched-forks.md#PF-D71)'s rule: a yolo without it would skip that use | moot ([PC-D16](#PC-D16)–[PC-D18](#PC-D18)) |
+| <a id="PC-D7"></a>PC-D7 | An implied contribution carries its rule and declaring pack, never serialized into a manifest; footprint, lint, `yolo check`, the launch and `yolo host apply` name it; JSON outputs carry `implied_by` | [P4](#p4) | moot ([PC-D16](#PC-D16)–[PC-D18](#PC-D18)) |
+| <a id="PC-D8"></a>PC-D8 | Lint prints a `note:` for a written contribution equal to what a convention implies, saying it can go once every host reads the convention; never a warning, exit status unchanged | The written form is the one an older host needs, so lint must not push authors off it | moot ([PC-D16](#PC-D16)–[PC-D18](#PC-D18)) |
+| <a id="PC-D9"></a>PC-D9 | Under [OQ-PC1](#OQ-PC1) A or B: an agent folder is read only in a pack that opted in, and only when the pack root holds an entry spelled exactly as the identity. A folder named like a core folder (`skills`, `briefing`, `loopholes`), or named by any field of the pack's own manifest, is never one; that list is derived from the manifest, never enumerated | The `briefing/` rule ([`pack-system.md`](../reference/pack-system.md#briefing-directory)); without the derived list, a pack claiming an agent name like `patches` would receive every opted-in pack's series folder | moot ([PC-D16](#PC-D16)) |
+| <a id="PC-D10"></a>PC-D10 | Single-pack views resolve agent-declared conventions against the packs yolo ships plus the pack itself, and say so, including that a delivery to an agent a configured, non-shipped pack provides is not shown. `yolo check` and the launch resolve against the selected set | The lint takes no config. The shipped set is what `reportShippedSurfaceClash` already reads for the same reason, and it warns rather than refuses because the selection is unknown there | moot for C1/C2 ([PC-D16](#PC-D16), [PC-D18](#PC-D18)); applies to [PC-D4](#PC-D4)'s single-pack lint |
+| <a id="PC-D11"></a>PC-D11 | Under [OQ-PC1](#OQ-PC1) A or B: a written `from` naming an `<agent>/` folder or a path inside it governs the whole folder, and a written addressed tree for the same agent does too. In `briefing/<agent>/` a written `from` governs its one file, and a briefing with no `from` governs only files directly inside `briefing/`. Agent folders expand for every name in the selected vocabulary, whether or not that agent declares a destination | A tree is one mount; one addressed tree per agent per pack; briefing governance is per file; expanding by vocabulary keeps the no-destination report ([R1](../reference/agent-briefings.md#ba-r1)) firing as for the written form. What a folder naming an unselected agent does is [OQ-PC1](#OQ-PC1)'s A or B | moot ([PC-D16](#PC-D16)) |
+| <a id="PC-D12"></a>PC-D12 | C1 and C2 expand at the selection's rewrite, beside `packload.ApplyForks`, wherever it runs; C3 at the pack load; `briefing/<agent>/` inside `GovernedSources`, from the vocabulary the rewrite records on the pack. Every expansion records the written declaration as `origDecl`, and each place gets a test that fails when its call is deleted | The readers of a selection take it as loaded, not resolved ([§5.1](#51-two-expansion-points-both-already-there)), and `ApplyForks` is already the one rewrite every assembled selection passes | moot ([PC-D16](#PC-D16)–[PC-D18](#PC-D18)) |
+| <a id="PC-D13"></a>PC-D13 | Under [OQ-PC1](#OQ-PC1) A or B: the opt-in is `"conventions": <n>`. A build reading an `n` above its highest applies its highest and names the rest in one line, never refuses. Each level gets a `yolo features` name | The use read refuses a malformed value, so a build that read `2` as malformed would refuse every launch, against [P3](#p3) | moot ([PC-D16](#PC-D16)) |
+| <a id="PC-D14"></a>PC-D14 | Under [OQ-PC1](#OQ-PC1) A or B: `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` inside `briefing/<agent>/` is refused in a pack that opted in. In a pack that did not, the folder stays unread | [OQ-PB2](../reference/pack-system.md#oq-pb2) refuses those names as a source at any depth, and the load's check reads only the files directly inside `briefing/` today; opt-in only, so an upgrade refuses no existing pack | moot ([PC-D16](#PC-D16)) |
+| <a id="PC-D15"></a>PC-D15 | A `shared_credentials` or `shared_directory` hook whose `at` is not one of its pack's machine-scope `state` dirs is refused by every host read of the manifest (`yolo pack lint`, `yolo check`, a launch's use read), through the predicate and the sentence the boot's hook step uses (`packdecl.Manifest.DeclaresMachineState`, `packdecl.Manifest.UndeclaredHookStateProblem`). The sentence names the next step for this pack: change the scope of the workspace `state` already at that path, or else add the machine `state` line. A path one pack declares as `state` at both scopes is refused too (`validateStateScopes`), since its two binds share one destination and podman refuses the container. `unshare_directory` is exempt: it undoes a link into a dir the pack no longer declares. The jail's tolerant decode does not run either check, so the boot's own refusal at the hook step stays where it was. **The refusal is wider than the boot's**: the use read runs on every launch, so a `yolo host` launch and a sealed build jail, which never run the hook step and used to accept such a pack, refuse it now | Every jail launch of this pack fails at the hook step, so the host refusal moves that failure to where it is cheap to fix. Refusing the launches that skip the hook step as well is accepted because a manifest's validity is not per notch: every other check in `Manifest.Validate` refuses a contribution on every use read, including notches that never read that contribution. The pack is wrong on its face, and the fix is the one manifest edit the refusal names. A machine `state` skipped as version skew on a use read leaves its hook refused on the host as the boot would refuse it; skipping the hook with it, as [PF-D76](../reference/patched-forks.md#PF-D76) skips an adapter, is not built | ✅ 2026-10-06 (`b843cf1e5`, `0da66904a`) |
+| <a id="PC-D16"></a><a id="OQ-PC1"></a>**PC-D16 ([OQ-PC1](#OQ-PC1))** | *Designer decision (2026-12-07, reversible by the owner).* **Option C — No: do not add opt-in `<agent>/` or `briefing/<agent>/` addressing folders; keep one written `[[files]]` / `[[briefing]]` entry per addressed folder.** Rejected alternatives: **A** (`"conventions": 1` opt-in failing launch for unselected agent folders) and **B** (reporting and skipping unselected agent folders, which also reverses [OQ-BA3](../reference/agent-briefings.md#oq-ba3)) | [`config/rulings.md`](../reference/config/rulings.md#what-the-redesign-took-over-and-what-it-reversed) records [OQ-PC1](#OQ-PC1)–[OQ-PC3](#OQ-PC3) as taken over by [OQ-RC19](../reference/config/rulings.md#OQ-RC19)'s `home/`, `overlays/`, and grouped `pack.toml` (accepted 2026-10-25, built `8ae8f4628`, graduated into [`pack-system.md`](../reference/pack-system.md#grouped-pack-toml)). Across the measured packs C2 saved only two lines while reversing [`pack-system.md`](../reference/pack-system.md#briefing-non-goals)'s standing rule *"A filename never addresses"* | nothing to build |
+| <a id="PC-D17"></a><a id="OQ-PC2"></a>**PC-D17 ([OQ-PC2](#OQ-PC2))** | *Designer decision (2026-12-07, reversible by the owner).* **Option B — No: a loophole is always a written declaration in the pack manifest, never implied by a `loopholes/<name>/` directory alone.** Rejected alternative: **A** (implying a loophole contribution from `loopholes/<name>/loophole.toml` in an opted-in pack) | Moot under [PC-D16](#PC-D16) (asked only if [OQ-PC1](#OQ-PC1) was A or B); saves nothing in loophole-only packs; and in `~/.config/yolo-jail/local` option A would reopen the presence-activates host-daemon channel [OQ-LP10](../reference/loophole-system.md#oq-lp10) retired | nothing to build |
+| <a id="PC-D18"></a><a id="OQ-PC3"></a>**PC-D18 ([OQ-PC3](#OQ-PC3))** | *Designer decision (2026-12-07, reversible by the owner).* **Option C — No: keep the written list entry for a patched extension rather than auto-registering a direct child of a registering slot.** Rejected alternatives: **A** (auto-registering a direct-child `into` in a registering slot, which amends [`pi-pack-extensions.md`](pi-pack-extensions.md)'s [OQ-4](pi-pack-extensions.md#10-decision-ledger), [OQ-6](pi-pack-extensions.md#10-decision-ledger), and [invariant 2](pi-pack-extensions.md#8-invariants-and-failure-modes), plus [BA-P4](../reference/agent-briefings.md#ba-p4), and opens an extension-name vs. pack-name landing collision) and **B** (adding a new agent-addressing field on patched extensions, which [`pack-system.md`](../reference/pack-system.md#grouped-pack-toml) / [OQ-RC19](../reference/config/rulings.md#OQ-RC19) did not ask for) | Saves only three lines in one pack; preserves all standing slot-namespacing invariants without introducing a second addressing mechanism for built trees | nothing to build |
 
 ## Appendix A: counts
 

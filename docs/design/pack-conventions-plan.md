@@ -1,102 +1,70 @@
 ---
-title: "Plan sketch: pack-file conventions"
+title: "Plan: pack-file conventions (PC-D4)"
 date: 2026-10-05
-status: draft
-stage: SKETCH
-next: "Nothing to plan until OQ-PC3, OQ-PC1 and OQ-PC2 are ruled, except PC-D4, which rides the pi packages emission step (`packload.Registrations`); an implementation-plan pass then re-reads the tree"
+status: accepted
+stage: DECIDED
+planning-actions: none
+next: "Execute Task t1 (PC-D4): update LintPatchedTrees (internal/packload/patchedtrees.go:229-256) and its callers (internal/cli/pack.go:923, internal/cli/run/patchedtrees.go:190) to derive list hints from registering slots, and drop the hardcoded pi path from patchedExtensionProblems (internal/packdecl/patchedext.go:196)"
 depends-on:
-  - pack-conventions.md#OQ-PC1
-  - pack-conventions.md#OQ-PC2
-  - pack-conventions.md#OQ-PC3
+  - pack-conventions.md
 tags: [packs, manifest, conventions, plan]
-summary: "Parking lot for build-level detail behind pack-conventions.md: where each convention expands, which existing readers must see the expanded set, the tests each owes, and the order. Not a hand-off; the design wins on behavior."
+summary: "Build plan for the one remaining unbuilt decision of pack-conventions.md (PC-D4): removing hardcoded pi/settings and .pi/agent/yolo-patched/<name> from core's patched-tree lint and missing-into refusal. C1–C3 are closed/not built (PC-D16..PC-D18), and PC-D15 shipped on 2026-10-06."
 ---
 
-# Plan sketch: pack-file conventions
+# Plan: pack-file conventions ([PC-D4](pack-conventions.md#PC-D4))
 
-**Status:** 2026-10-05, corrected after review the same day. Incomplete, and unstable while
-questions are open. Do not build from it.
+**Status:** 2026-12-07, audited at `95767957c45b` and advanced to `DECIDED`.
+[OQ-PC1](pack-conventions.md#OQ-PC1), [OQ-PC2](pack-conventions.md#OQ-PC2), and
+[OQ-PC3](pack-conventions.md#OQ-PC3) are settled to keeping the written form as designer decisions
+[PC-D16](pack-conventions.md#PC-D16), [PC-D17](pack-conventions.md#PC-D17), and
+[PC-D18](pack-conventions.md#PC-D18) (reversible by the owner) under
+[OQ-RC19](../reference/config/rulings.md#OQ-RC19). [PC-D15](pack-conventions.md#PC-D15) shipped on
+2026-10-06 (`b843cf1e5`, `0da66904a`). Only **[PC-D4](pack-conventions.md#PC-D4)** remains to
+build.
 
-**Precedence:** [`pack-conventions.md`](pack-conventions.md) wins on behavior. This file holds
-settled detail the design does not need.
+**Precedence:** [`pack-conventions.md`](pack-conventions.md) wins on behavior; the current tree
+wins on facts.
 
 ---
 
-## Where things go
+## Tasks
 
-- **The expansion point ([PC-D12](pack-conventions.md#PC-D12)).** One function over a selection,
-  called beside `packload.ApplyForks` wherever that runs: `config.PackSelection.applyForks`
-  (inside `config.SelectPacks`, which the launch's `stagePacksInto`, `cli.selectHostPacks` and
-  `yolo check`'s pack checks call), the entrypoint's `loadPackRoot`, and an attach's
-  `run.loadPackTree`. It returns clones, as `ApplyForks` does, whose `Decl` holds the implied
-  contributions and whose `origDecl` holds the written ones; `ResolveDestinations` keeps an
-  `origDecl` that is already set. `yolo pack lint` and `yolo pack footprint <dir>` call it over
-  `packload.Embedded()` plus the pack ([PC-D10](pack-conventions.md#PC-D10)).
-- **C1, if [OQ-PC3](pack-conventions.md#OQ-PC3) is A.** The readers that must see the
-  registration all take the selection as loaded today:
-  - `packload.PatchedTrees` and `owningAgentPack`, through `run.notePatchedTrees`,
-    `cli.advanceHostTrees`, `cli.hostTreeGate`, `forkpin.go`, `capturehost.go`,
-    `patchedrebase.go`, `patchedseriescheck.go`, `packlintseries.go` and the launch's tree arm in
-    `run/packfiles.go`;
-  - `LintPatchedTrees` and `LintDuplicateLoads`, on one pack, from `cli/pack.go` and
-    `run/patchedtrees.go`;
-  - `packoverlay.Collect`'s list pass, for the jail's surface render, the `yolo config render`
-    preview and `config ls`'s provenance;
-  - `yolo host apply`'s render.
+### Task t1: Derive patched-tree lint hints from registering slots and drop hardcoded pi paths ([PC-D4](pack-conventions.md#PC-D4))
 
-  The registration joins the contributing pack's list contributions on the clone. The
-  written-entry replacement asks `loadsTree` over the contributing pack's lists and posture lists.
-  `run.packDestConflicts` must compare resolved landings, either by running over
-  `ResolveDestinations` output or by applying `SlotLanding` to addressed trees inside it. Each
-  single-pack lint reads the expansion of the set it is given.
-- **PC-D4, no ruling.** `LintPatchedTrees` reads the registering slots of the set it is given and
-  names the list from a `register`; with none it names `~/<into>` alone. The missing-`into`
-  refusal in `packdecl/patchedext.go` drops its pi path.
-- **C2, if [OQ-PC1](pack-conventions.md#OQ-PC1) is A or B.** `<agent>/` becomes an addressed
-  `files` contribution at the expansion point, keyed on `packload.AgentNames` of the selection.
-  The step records that vocabulary on each clone, and `governedBriefing` walks
-  `briefing/<agent>/` for each name in it. The callers that must pass expanded packs are
-  `packBriefingProses` (`run/packs.go`), `packtree.go`'s briefing refresh, `applyhostbriefings.go`,
-  `borrowingSources`, `run/unmatchedaudience.go` and `cli/pack.go`'s lint.
-  `reservedBriefingFiles` extends into `briefing/<agent>/` for an opted-in pack
-  ([PC-D14](pack-conventions.md#PC-D14)). The opt-in's level is read by
-  [PC-D13](pack-conventions.md#PC-D13)'s rule.
-- **C3, if [OQ-PC2](pack-conventions.md#OQ-PC2) is A.** In the pack load (`LoadDir`, `LoadDirForUse`),
-  which has the root, never in the manifest decode, which has none. The load records `origDecl`.
-- **Provenance.** A non-serialized field on `packdecl.Contribution`, like `ForkedBy`, read by the
-  footprint's detail column and the JSON outputs.
-- **Features.** One `namedFeatures` entry per convention, each with its
-  `TestEveryNamedFeatureIsReadable` case.
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/packload/patchedtrees.go`, `internal/packload/patchedtrees_test.go`, `internal/packdecl/patchedext.go`, `internal/packdecl/patchedext_test.go`, `internal/cli/pack.go`, `internal/cli/run/patchedtrees.go`
+- **Verify:** `go test -short -timeout 120s ./internal/packdecl ./internal/packload ./internal/cli ./internal/cli/run`
+- **Criteria:**
+  - **c1:** `packload.LintPatchedTrees` (`internal/packload/patchedtrees.go`) derives its list hint (`surface` and `path`) from registering slots (`c.Kind == packdecl.KindFiles && c.Register != nil`) declared in the provided pack set, with no hardcoded `"pi/settings"` or `"/packages"` string in core.
+  - **c2:** When no registering slot is declared in the provided pack set, `LintPatchedTrees` names the entry `~/<into>` with no agent name and no surface path.
+  - **c3:** Both production callers pass the relevant pack set: `notePatchedTrees` (`internal/cli/run/patchedtrees.go`) passes the selected `packs`, and `yolo pack lint` (`internal/cli/pack.go`) passes `packload.Embedded()` plus the linted pack ([PC-D10](pack-conventions.md#PC-D10)).
+  - **c4:** `patchedExtensionProblems` (`internal/packdecl/patchedext.go`) gives an agent-neutral missing-`into` refusal with no `.pi/agent/yolo-patched/<name>` or other agent-specific path.
+  - **c5:** Unit tests cover synthetic registering slots (e.g. `foo/settings` at `/extensions`), no registering slots, missing-`into` wording, and both production callers; targeted tests pass.
+
+- **Settled, do not re-open:** [PC-D4](pack-conventions.md#PC-D4), [PC-D10](pack-conventions.md#PC-D10), and [AGENTS.md](../../AGENTS.md) (*"Core does not know what an agent is"*).
+- **Tests first:** Add red-first tests in `internal/packload/patchedtrees_test.go` and `internal/packdecl/patchedext_test.go` asserting that `LintPatchedTrees` names a synthetic registering slot's `Register.Surface`/`Register.Path` without `"pi/settings"`, names `~/<into>` with no agent name when no registering slot is selected, and `patchedExtensionProblems` contains no `.pi/` path.
+- **Change:** Update `LintPatchedTrees` (or add a set-aware variant called by both production callers) to inspect registering slots in the pack set; update `internal/cli/run/patchedtrees.go` and `internal/cli/pack.go`; replace the hardcoded `.pi/agent/yolo-patched/<name>` example in `internal/packdecl/patchedext.go`.
+- **Fence:** Do not build C1, C2, or C3 (closed by [PC-D16](pack-conventions.md#PC-D16)–[PC-D18](pack-conventions.md#PC-D18)).
+- **Commit:** `fix(packload): derive patched-tree lint hints from registering slots`
+
+## Closed (not built)
+
+- **C1 ([PC-D18](pack-conventions.md#PC-D18))**, **C2 ([PC-D16](pack-conventions.md#PC-D16))**,
+  and **C3 ([PC-D17](pack-conventions.md#PC-D17))**: settled to keeping the written form;
+  `home/`, `overlays/`, `pack.toml`, and `loophole.toml`
+  ([`pack-system.md`](../reference/pack-system.md#grouped-pack-toml),
+  [OQ-RC19](../reference/config/rulings.md#OQ-RC19)) are the shipped conventions.
 
 ## Answered in review (2026-10-05)
 
 - **Does the patched-tree pipeline read the resolved copy?** No. Every call site takes the
-  selection as loaded, so C1 cannot ride destination resolution. That is why the expansion point
-  moved.
+  selection as loaded.
 - **What does an empty posture left by a skipped field do?** It validates
   (`validateAutonomyPosture` accepts one), so an older read keeps the launch flags and drops every
-  key. Recorded in the design's [§7](pack-conventions.md#7-considered-and-not-proposed) row for the posture spelling, which is now [OQ-M1](../reference/pack-system.md#OQ-M1)'s.
+  key. Recorded in the design's [§7](pack-conventions.md#7-considered-and-not-proposed) row for
+  the posture spelling, which was handed to [OQ-M1](../reference/pack-system.md#OQ-M1).
 - **Does anything host-side match a shared-dir hook's `at` against the pack's machine `state`?**
-  No. `RunPackHooks` runs only from the boot, so the defect was filed on the roadmap as a lint bug,
-  and fixed by [PC-D15](pack-conventions.md#PC-D15): every host read now refuses it.
-
-## Tests the build owes
-
-- At each expansion point, a test through the production caller that fails when the expansion
-  call is deleted.
-- C1: a direct-child patched tree with no written entry gets exactly one registration at both
-  notches; a written entry inside the tree suppresses it; a deeper tree warns and registers
-  nothing; a landing equal to another pack's addressed landing is refused, naming both packs;
-  `yolo host -- pi` stops for an implied registration whose tree is missing.
-- PC-D4: the lint's text holds no agent name, with and without a registering slot selected.
-- C2: a folder for a selected agent with no destination fires the no-destination report; a
-  folder naming a shipped, unselected agent is refused or reported, per the ruling;
-  `briefing/claude/CLAUDE.md` is refused only in an opted-in pack.
-- Each convention: a read by a yolo with the skip that is older than the convention launches and
-  names the skip; an opt-in at a higher level is read as the highest level known.
-
-## Order
-
-1. PC-D4 with the pi packages build.
-2. C1, after [OQ-PC3](pack-conventions.md#OQ-PC3).
-3. C2, after [OQ-PC1](pack-conventions.md#OQ-PC1); C3, after [OQ-PC2](pack-conventions.md#OQ-PC2).
+  Fixed by [PC-D15](pack-conventions.md#PC-D15) (`b843cf1e5`, `0da66904a`): every host read now
+  refuses it.
