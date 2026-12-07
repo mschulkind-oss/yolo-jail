@@ -10,7 +10,7 @@ package packload
 // (docs/design/declaration-parity.md), confined in its Seatbelt guest, except the ones the guest
 // declines by name (internal/loopholes' JailDaemonsRunIn), and it also serves the credential
 // DOORWAYS its launch opens outside the guest, whose jail-daemon form the guest declines
-// (docs/design/host-notch-services.md HS-D15; "doorway" is that ruling's word for the thin
+// (docs/reference/host-notch-services.md HS-D15; "doorway" is that ruling's word for the thin
 // adapter an agent's client talks to, which checks the launch's caller token and forwards to the
 // service's host daemon); and the host notch runs none but the doorways `yolo host --` opens for
 // the one agent it runs (HS-D21, internal/cli/run's hostdoorways.go). internal/loopholes'
@@ -66,7 +66,7 @@ type ServedDaemons struct {
 	// address, for the declared addresses this launch moved. Empty on a private namespace.
 	rebind map[string]string
 	// host marks the host notch's set (AtHost): a notch that runs a jail daemon only as a
-	// credential doorway its launch opens (docs/design/host-notch-services.md HS-D15, HS-D21),
+	// credential doorway its launch opens (docs/reference/host-notch-services.md HS-D15, HS-D21),
 	// so a daemon it does not serve is worded as one this launch did not open, never as one
 	// only a jail could run.
 	host bool
@@ -211,7 +211,7 @@ func (s ServedDaemons) AtHost() ServedDaemons {
 
 // RunsLaunchOwnedServices reports whether s is the served set of a notch whose launch runs a pack
 // service as a LAUNCH-OWNED host half outside every jail (internal/launchservice;
-// docs/design/host-notch-services.md §4.7, §4.8): the host's set (AtHost) and macos-user's
+// docs/reference/host-notch-services.md §4.7, §4.8): the host's set (AtHost) and macos-user's
 // (MountsNothing), the two notches with no network namespace of their own, where a service's jail
 // daemon never runs and its host half does. A container's set answers false: its jail runs the
 // service's jail daemon. `yolo check` asks it to predict the via trigger those launches apply
@@ -427,7 +427,7 @@ func NothingServed() ServedDaemons { return ServedDaemons{} }
 
 // ServedByLaunch is the set a host or macos-user launch serves once it has decided to start the
 // named pack services' host halves as launch-owned children (internal/launchservice,
-// docs/design/host-notch-services.md). Their addresses come from WithRebind, the ports that
+// docs/reference/host-notch-services.md). Their addresses come from WithRebind, the ports that
 // launch picked. A macos-user launch serves them beside the jail daemons its guest runs (Plus).
 func ServedByLaunch(services []string) ServedDaemons { return ServedInJail(services) }
 
@@ -596,7 +596,7 @@ func UnservedLines(scope *CredentialScope, unservedVias []string, byLaunch Launc
 // UnservedLinesWith is UnservedLines with the launch's own line for a via or carrier it cleared,
 // keyed by profile, in place of the notch's: at `yolo host --` a via whose service the launch would
 // start, and which the agent's own config files carry, is cleared because a host launch renders no
-// per-launch file (docs/design/host-notch-services.md HS-D31), and the line, naming the profile and
+// per-launch file (docs/reference/host-notch-services.md HS-D31), and the line, naming the profile and
 // whether its via or its carrier was cleared, says so. A profile with no entry gets the notch's line.
 func UnservedLinesWith(scope *CredentialScope, unservedVias []string, viaLines map[string]string,
 	byLaunch LaunchServes) []string {
@@ -677,14 +677,14 @@ type ViaRouted struct {
 }
 
 // ViaRoutedServices is THE VIA TRIGGER of a launch that runs pack services as launch-owned host
-// halves (docs/design/host-notch-services.md HS-D30; wire-bridge-gateway.md WG-I46): every held
+// halves (docs/reference/host-notch-services.md HS-D30; wire-bridge-gateway.md WG-I46): every held
 // service that declares a `via_address`, that in.Served does not serve already, and that admit
 // admits, for which a what-if composition with that service served names it as the route of some
 // agent of in.Active, by its profile's own `via` or by its carrier (ResolvedProfile.ViaFor,
 // WG-I44), in service order, each with the agents it routes and the ones it would not (Agents,
 // NoEffect), sorted. A launch plans a service only when its Agents is non-empty.
 //
-// ROUTED MEANS RE-POINTED (docs/design/host-notch-services.md HS-D33; WG-I15's word, widened to
+// ROUTED MEANS RE-POINTED (docs/reference/host-notch-services.md HS-D33; WG-I15's word, widened to
 // the adapter address): an agent counts only when serving the service would carry its requests,
 // its derived config carrying its via URL (DerivedViaPointers: pi, opencode, oh-omp, codex) or its
 // environment naming an address of the service (ViaRePoints: claude and copilot, which ride the
@@ -870,7 +870,7 @@ func ViaNoEffect(route, agent, service string) string {
 // surface's declared path (its name when no selected pack declares it), sorted and deduplicated;
 // nil when only its environment does, or nothing. A notch that renders no per-launch file cannot
 // point such an agent at a per-launch address: `yolo host --` keeps its via cleared and says why
-// (docs/design/host-notch-services.md HS-D31, OQ-HS3).
+// (docs/reference/host-notch-services.md HS-D31, OQ-HS3).
 func FileCarriedVia(packs []*Pack, r ViaRouted, agent string, useProfiles map[string]string) ([]string, error) {
 	pointers, err := DerivedViaPointers(packs, r.Providers, useProfiles, r.Resolved, agent)
 	if err != nil {
@@ -914,7 +914,7 @@ func FileCarriedVia(packs []*Pack, r ViaRouted, agent string, useProfiles map[st
 // provider of agent's active set. That is the part of an agent's own key channel that a jail's
 // daemon reads from the agent's env file (internal/wirebridged's keyFor) and that env_sources does
 // not carry, so the wire bridge's host half signs a via or carrier route as a jail's bridge does
-// (docs/design/host-notch-services.md HS-D32). Never another agent's: the gate composed each value
+// (docs/reference/host-notch-services.md HS-D32). Never another agent's: the gate composed each value
 // for agent alone. nil when none applies.
 func ServiceCredentialVars(scope *CredentialScope, providers *jsonx.OrderedMap, agent string) map[string]string {
 	d := scope.Agent(agent)

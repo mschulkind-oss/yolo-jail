@@ -406,7 +406,7 @@ type Options struct {
 	// (noteParentJailPointers). VALUES ARE CREDENTIALS: never printed, never logged. nil when none.
 	parentPointers map[string]map[string]string
 	// launchServices are the LAUNCH-OWNED SERVICES this macos-user launch planned
-	// (macosuserservices.go, docs/design/host-notch-services.md §4.7): pack services whose host
+	// (macosuserservices.go, docs/reference/host-notch-services.md §4.7): pack services whose host
 	// half runs as this launch's child because a profiled agent's pairing needs one. Settled
 	// once per process, so the channel's compositions and the start share one port and token.
 	// launchServiceAgents names, per service, the agents whose pairing needed it.
@@ -424,7 +424,7 @@ type Options struct {
 	// one disclosure that says so (noteRefusedServiceHosts). nil when none.
 	refusedServiceHosts []launchservice.RefusedDoorway
 	// launchDoorways are the DOORWAYS this macos-user launch opens outside its sandbox as
-	// launch-owned listeners (macosuserdoorways.go, docs/design/host-notch-services.md HS-D15),
+	// launch-owned listeners (macosuserdoorways.go, docs/reference/host-notch-services.md HS-D15),
 	// planned from the payload at the served addresses and caller tokens the channel composed.
 	launchDoorways []*launchservice.Plan
 	// served is the SERVED ADDRESSES this process has settled on (servedaddresses.go,

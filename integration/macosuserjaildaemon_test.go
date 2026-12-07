@@ -23,7 +23,7 @@ import (
 // supervisor behind when the command exits.
 //
 // THE SUBJECT IS A LOCAL PACK'S COPY OF THE OPENAI REFRESH ADAPTER. Until HS-D15
-// (docs/design/host-notch-services.md, the doorway rule, 2026-09-29) a bare `"packs":
+// (docs/reference/host-notch-services.md, the doorway rule, 2026-09-29) a bare `"packs":
 // ["claude"]` handed the guest the shipped adapter; since then the shipped manifest declares
 // `jail_daemon.host_cmd`, so the launch opens that doorway outside the sandbox and no shipped
 // pack hands the guest anything (TestMacosUserOpensTheCodexDoorwayOutsideTheSandbox covers the

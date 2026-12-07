@@ -2,7 +2,7 @@ package launchservice
 
 // listener.go is the DAEMON SIDE of a launch-owned listener: the body a host half runs when its
 // whole job is one loopback listener, which a credential service's DOORWAY is
-// (docs/design/host-notch-services.md HS-D15; "doorway" is that ruling's word for the thin
+// (docs/reference/host-notch-services.md HS-D15; "doorway" is that ruling's word for the thin
 // adapter an agent's client talks to, which checks the launch's caller token and forwards to the
 // service's host daemon). The launch side is Start, and the two halves speak this package's one
 // contract: the input file InputEnv names, the readiness line on paths.JailDaemonReadyFDEnv, and

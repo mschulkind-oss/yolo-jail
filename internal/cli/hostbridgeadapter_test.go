@@ -1,7 +1,7 @@
 package cli
 
 // hostbridgeadapter_test.go pins the host notch's answer to an adapter a pack's own service serves
-// (docs/design/host-notch-services.md; ES-D18 as HS-D5 narrows it). A host launch starts the
+// (docs/reference/host-notch-services.md; ES-D18 as HS-D5 narrows it). A host launch starts the
 // service's host half for its command (hostservices_test.go has that half); what is pinned here
 // is what stays as it was: an agent that speaks the provider's own wire is not bridged, an
 // adapter no pack service serves still composes, and a service this launch cannot start (a

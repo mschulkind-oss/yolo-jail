@@ -129,7 +129,7 @@ func viaFixture(t *testing.T) ([]*packload.Pack, *jsonx.OrderedMap, func(*Option
 	return packs, userEnv, tune
 }
 
-// ON MACOS-USER THE VIA IS SERVED BY THE BRIDGE'S HOST HALF (docs/design/host-notch-services.md
+// ON MACOS-USER THE VIA IS SERVED BY THE BRIDGE'S HOST HALF (docs/reference/host-notch-services.md
 // HS-D30, which reverses the clearing NC-D16 gave this backend). A container launch runs the wire
 // bridge, so pi's `pz` keeps its via; macos-user's guest declines the bridge's jail daemon, and the
 // channel now plans the bridge's host half for the via (the via trigger) and composes pi's via at

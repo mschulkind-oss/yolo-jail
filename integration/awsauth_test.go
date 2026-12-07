@@ -86,7 +86,7 @@ import (
 //
 // The runtime must be podman: Apple Container is inert for every loopback-tls loophole
 // (backendInertReason), and macos-user declines the jail-side adapter and opens it outside the
-// sandbox as a doorway instead (docs/design/host-notch-services.md HS-D15), which
+// sandbox as a doorway instead (docs/reference/host-notch-services.md HS-D15), which
 // TestMacosUserOpensTheAWSDoorwayOutsideTheSandbox measures on a Mac.
 //
 // No t.Parallel(): the integration package runs serially by design, and these two tests
@@ -475,7 +475,7 @@ echo "HTTP=$(curl -sS -o "$PWD/awsauth-host-body.json" -w '%{http_code}' -H "Aut
 `
 
 // TestAWSAuthServesAYoloHostAgentThroughItsDoorway is the same chain at `yolo host`, with the
-// real built `yolo` (docs/design/host-notch-services.md HS-D21, §4.8): `yolo host -- pi` on
+// real built `yolo` (docs/reference/host-notch-services.md HS-D21, §4.8): `yolo host -- pi` on
 // `"profile": {"pi": "bedrock"}` ensures the aws-auth host service (spawned against the fake
 // `aws`), fronts it for this launch, opens the adapter as its own listener on a port it picked,
 // and hands pi the pointer and the token; the stand-in pi gets the fake's credential with the

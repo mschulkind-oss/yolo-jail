@@ -171,7 +171,7 @@ func composeHostInputs(cfg *jsonx.OrderedMap, packs []*packload.Pack, home strin
 		}
 		if refusal := packload.PairingRefusal(packs, providers, resolved, agent, profile,
 			unservable); refusal != nil {
-			// A BRIDGED SELECTION (docs/design/host-notch-services.md OQ-HS3, ruled per launch):
+			// A BRIDGED SELECTION (docs/reference/host-notch-services.md OQ-HS3, ruled per launch):
 			// its address is a port one launch picks for a service that lives only as long as
 			// that launch, so no file can hold it, and the apply says where the selection does
 			// take effect instead of calling it refused.
@@ -183,7 +183,7 @@ func composeHostInputs(cfg *jsonx.OrderedMap, packs []*packload.Pack, home strin
 				"the host: %s", agent, profile, firstLine(refusal.Error())))
 			continue
 		}
-		// A VIA OR CARRIER (docs/design/host-notch-services.md HS-D33): the table above renders it
+		// A VIA OR CARRIER (docs/reference/host-notch-services.md HS-D33): the table above renders it
 		// inert, so the apply says where the selection's route does take effect, as it does for a
 		// bridged selection.
 		if note := viaSelectionNote(cfg, packs, userProfiles, agent, profile); note != "" {
@@ -197,7 +197,7 @@ func composeHostInputs(cfg *jsonx.OrderedMap, packs []*packload.Pack, home strin
 		c.selection = append(c.selection, agent+" → "+strings.Join(set, ","))
 	}
 	vars[entrypoint.UseProfilesWireEnv] = wireJSON(use)
-	// THE PURE WORKERS (hostPureWorkers; docs/design/host-notch-services.md HS-D29): a file holds
+	// THE PURE WORKERS (hostPureWorkers; docs/reference/host-notch-services.md HS-D29): a file holds
 	// no process, so the apply starts none and names each one, as `yolo host env` does, with the
 	// launch that does start it (OQ-HS3). Over every agent's selection the apply renders, the gate
 	// a launch of one of them would ask.
@@ -401,7 +401,7 @@ func sortedOmitted(lines []string) []string {
 
 // viaSelectionNote is what `yolo host apply` says of a profile selection whose via, or whose
 // carrier, routes agent through a pack service once served (hostViaWhatIf, the what-if `yolo host
-// --` plans by; docs/design/host-notch-services.md HS-D33), "" for any other: the apply renders the
+// --` plans by; docs/reference/host-notch-services.md HS-D33), "" for any other: the apply renders the
 // via inert (WG-I12 as WG-I46 narrowed it), since the service's address is a port one launch picks.
 // A route the agent's environment carries takes effect through `yolo host -- <agent>` or its host
 // wrapper, which start the service; one its own config file carries, only in a jail or on

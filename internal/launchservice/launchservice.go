@@ -1,7 +1,7 @@
 // Package launchservice runs a pack service's HOST HALF as a LAUNCH-OWNED SERVICE: a child of the
 // one host or macos-user launch whose agent is paired through the service, on a loopback port that
 // launch picked, answering only callers that carry that launch's caller token, and gone when the
-// agent exits (docs/design/host-notch-services.md; OQ-HS3 ruled per launch, OQ-HS4 decided as
+// agent exits (docs/reference/host-notch-services.md; OQ-HS3 ruled per launch, OQ-HS4 decided as
 // leaned). "Launch-owned service" is that doc's term (§1.2).
 //
 // ONE PATH FOR EVERY HOST HALF. Nothing here knows what the wire bridge is: a service is admitted
@@ -199,7 +199,7 @@ func Admit(packs []*packload.Pack, service string) (Declared, error) {
 }
 
 // AdmitDoorway is Admit's gate for a loophole's DOORWAY opened outside a sandbox
-// (docs/design/host-notch-services.md HS-D15; the loophole's `jail_daemon.host_cmd`): the same
+// (docs/reference/host-notch-services.md HS-D15; the loophole's `jail_daemon.host_cmd`): the same
 // rule, read for a declaration that is not a service's. pack is the pack that ships the
 // loophole ("" when none of packs does), and it must be one yolo ships or a local one; cmd, the
 // resolved host argv, must name `yolo`; restart is the loophole's `jail_daemon.restart`, which
@@ -307,7 +307,7 @@ type Plan struct {
 // listener, this launch's own host-service fronts included, can be given it in between. A plan
 // the launch never starts is Released.
 //
-// THE VIA ADDRESS IS RESERVED BESIDE THE ADAPTATIONS (docs/design/host-notch-services.md HS-D30),
+// THE VIA ADDRESS IS RESERVED BESIDE THE ADAPTATIONS (docs/reference/host-notch-services.md HS-D30),
 // so Served rebinds a via or carrier base to the picked port (packload.ServedDaemons.ServedURL,
 // which ViaServedAt applies) and the host half listens on the descriptor the launch handed it.
 // Before it, a macos-user launch that planned the bridge for one agent's adapter pairing left
@@ -443,7 +443,7 @@ func (p *Plan) Addresses() []string {
 // names: each one's AgentDelivery.Shape, the env derive's output, which is where a derive points
 // its agent at a route (claude's ANTHROPIC_BASE_URL). Those are the only routes the service
 // opens, since it serves by the same selection the derives composed from, so they are what every
-// notch's disclosure names (docs/design/host-notch-services.md HS-D24): `yolo host --`, the
+// notch's disclosure names (docs/reference/host-notch-services.md HS-D24): `yolo host --`, the
 // macos-user start, and that arm's dry run. A nil delivery counts for nothing, and a plan none of
 // the agents was pointed into names every address rather than none.
 //
@@ -462,7 +462,7 @@ func (p *Plan) PointedAt(deliveries ...*packload.AgentDelivery) []string {
 // launch composed for the agents the service routes (packload.ViaURLFor, its via or carrier
 // route). A via route is carried by an agent's own config file as often as by its environment
 // (pi's models.json, rendered at boot from the profile table), so no Shape names it, and the
-// service opens it all the same (docs/design/host-notch-services.md HS-D24, as HS-D30 widened it).
+// service opens it all the same (docs/reference/host-notch-services.md HS-D24, as HS-D30 widened it).
 func (p *Plan) RoutedAt(viaURLs []string, deliveries ...*packload.AgentDelivery) []string {
 	var out []string
 	for _, a := range p.Addresses() {

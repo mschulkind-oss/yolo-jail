@@ -330,7 +330,7 @@ func opencodeHostLoginNotice(d deps) string {
 // notStarted is what prepare returns when no login exists and none can be asked for: nil, or for
 // the codex view a launch that sets nothing and names why the refresh URL a started one serves
 // is unset. That URL's doorway is closed at the host because the managed launch serves it
-// itself (docs/design/host-notch-services.md HS-D20, HS-D22), so with that launch not started,
+// itself (docs/reference/host-notch-services.md HS-D20, HS-D22), so with that launch not started,
 // the missing login is the reason, and logging in is the fix, in ensureLogin's own words. pi's
 // view and a login alone serve no such variable.
 func notStarted(p Prelaunch) *Launch {
@@ -364,7 +364,7 @@ func loginRemedy(bin string) string {
 // broker's private socket through request (openauthclient.RequestUnix in production). One body
 // for both of its placements: `yolo host -- codex` serves it in-process (prepare), and a
 // macos-user launch opens it as a launch-owned doorway outside the sandbox (DoorwayMain;
-// docs/design/host-notch-services.md HS-D15). Closing listener stops it.
+// docs/reference/host-notch-services.md HS-D15). Closing listener stops it.
 func serveAdapter(listener net.Listener, socket, callerToken string, request requestFunc, stderr io.Writer) error {
 	refresh := func(_ context.Context, marker string) (openaiauthadapter.Token, error) {
 		raw, err := request(socket, map[string]any{"action": "refresh", "refresh_token": marker}, stderr)
@@ -382,7 +382,7 @@ func serveAdapter(listener net.Listener, socket, callerToken string, request req
 
 // DoorwayMain is `yolo internal daemon openai-auth-adapter --listen <addr>`: Codex's refresh
 // DOORWAY opened outside a sandbox whose agent shares the host's loopback, as the loophole's
-// `jail_daemon.host_cmd` declares (docs/design/host-notch-services.md HS-D15; the word is that
+// `jail_daemon.host_cmd` declares (docs/reference/host-notch-services.md HS-D15; the word is that
 // ruling's for the thin adapter an agent's client talks to). A macos-user launch starts it as a
 // launch-owned listener (internal/launchservice) on the port it picked for the loophole's
 // `listen`, the port packs/codex's CODEX_REFRESH_TOKEN_URL_OVERRIDE names in that sandbox, and
@@ -693,7 +693,7 @@ func (l *Launch) Run(target string, argv, environ []string, stdin io.Reader, std
 // StartPrivate starts the OpenAI credential daemon of a launch with no jail and returns its private
 // host-to-host socket and the stop that ends it (privatedaemon.go): what a `yolo host` launch hands
 // a launch-owned service that reaches the credential service host to host
-// (docs/design/host-notch-services.md HS-D3), when its prelaunch started none. stop does not wait.
+// (docs/reference/host-notch-services.md HS-D3), when its prelaunch started none. stop does not wait.
 //
 // The daemon runs from the launch's pin (pin, resolved when it is about to start) and is told jail.
 func StartPrivate(stderr io.Writer, pin HelperPin, jail string) (string, func(), error) {

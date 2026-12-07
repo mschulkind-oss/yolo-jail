@@ -56,7 +56,7 @@ it.
 **Reads with:** [`copilot-token-storage.md`](../research/copilot-token-storage.md) (the
 measurement this answers, and the maintainer's direction on
 [OQ-CT1](../research/copilot-token-storage.md#OQ-CT1)),
-[`host-notch-services.md`](host-notch-services.md#HS-D15) (HS-D15, the doorway rule this design
+[`host-notch-services.md`](../reference/host-notch-services.md#HS-D15) (HS-D15, the doorway rule this design
 follows), [`loophole-transport.md`](../reference/loophole-transport.md) (the jail-to-host hop),
 [`agent-credentials.md`](../reference/agent-credentials.md#the-credential-boundary) (the boundary
 [OQ-KC1](#8-decision-ledger)'s ruling opens for Copilot's login), and [`boundary-broker.md`](boundary-broker.md#61-linux) (BB-D11, the
@@ -163,8 +163,8 @@ testing.
 | **Secret Service item, collection, alias** | An *item* is one secret plus a set of string *attributes* and a label. A *collection* is a group of items. An *alias* is a name for a collection, and `default` is the one clients use | [Secret Service spec](https://specifications.freedesktop.org/secret-service/latest/) |
 | **session (`plain`, `dh`)** | How secrets travel between client and service. `plain` sends them as they are. `dh` agrees a key by Diffie-Hellman and sends them AES-encrypted. Not a login session | [Spec, transferring secrets](https://specifications.freedesktop.org/secret-service/latest/transfer-secrets.html) |
 | **prompt** | The spec's object for "a human must act", for example an unlock dialog | [Spec, prompts](https://specifications.freedesktop.org/secret-service/latest/prompts.html) |
-| **host half** | The part of a credential service that runs on the host | [HS-D15](host-notch-services.md#HS-D15) |
-| **doorway** | The thin adapter an agent's client talks to, which checks the caller and forwards to the host half | [HS-D15](host-notch-services.md#HS-D15) |
+| **host half** | The part of a credential service that runs on the host | [HS-D15](../reference/host-notch-services.md#HS-D15) |
+| **doorway** | The thin adapter an agent's client talks to, which checks the caller and forwards to the host half | [HS-D15](../reference/host-notch-services.md#HS-D15) |
 | **`loopback-tls`** | yolo's jail-to-host transport: TLS over loopback TCP with a pinned certificate and a per-(jail, service) bearer token | [`loophole-transport.md`](../reference/loophole-transport.md#what-loopback-tls-is-in-five-steps) |
 | **agent env file** | The per-agent file the credential gate writes, which that agent's launcher sources just before the exec | [`providers.md`](../reference/providers.md#the-credential-gate) |
 | **notch** | One setting of yolo's confinement dial. `yolo host` is the host notch | [`config-target-resolution.md`](../reference/config-target-resolution.md) |
@@ -573,7 +573,7 @@ workspace unless a selected pack declares their `service` machine-wide ([KC-D18]
   ([§3.14](#314-what-yolo-itself-must-change)), so an endpoint that answers means the route is on.
 - **Never at `yolo host`.** The host notch already withholds a pack pointer at a jail daemon
   ([`host.go`](../../internal/cli/host.go#L1628-L1631)), and no loophole host daemon starts there
-  ([HS-D20](host-notch-services.md#HS-D20)).
+  ([HS-D20](../reference/host-notch-services.md#HS-D20)).
   The same concern made `CLAUDE_SECURESTORAGE_CONFIG_DIR` a launcher-side value
   ([`claudesecurestorage.go`](../../internal/cli/run/claudesecurestorage.go#L18-L21)).
 - **`XDG_RUNTIME_DIR` is not set.** Setting it would change where unrelated programs look for
@@ -1044,7 +1044,7 @@ recorded on 2026-10-07. None is built except [OQ-KC5](#OQ-KC5)'s Copilot route. 
 | <a id="KC-D5"></a>[`KC-D5`](#8-decision-ledger) | *Implementation decision.* Keys are fetched once, when the host half starts and before it writes its readiness line, waiting up to 120 s for an OS unlock dialog. On giving up, the host half withdraws its request and writes `failed` with the reason. The launch's backstop is 130 s. After that, keys are held in memory. Sealed files are re-read under a per-namespace host lock on every request. A deleted key item takes effect at the next launch in its namespace | 2026-09-29 | [§3.3](#33-the-host-side-the-doorway-into-the-real-keychain) | — |
 | <a id="KC-D6"></a>[`KC-D6`](#8-decision-ledger) | *Implementation decision.* On macOS, `/usr/bin/security` with secrets on stdin only. On Linux, the user's Secret Service through the launch's own `DBUS_SESSION_BUS_ADDRESS` only, with BB-D11's no-fallback rule | 2026-09-29 | [§3.3](#33-the-host-side-the-doorway-into-the-real-keychain) | — |
 | <a id="KC-D7"></a>[`KC-D7`](#8-decision-ledger) | *Implementation decision, revised 2026-10-10 for [OQ-KC1](#8-decision-ledger) and [OQ-KC3](#8-decision-ledger).* One workspace namespace per workspace, shared by every program in its jail, and one machine namespace per pack that declares a machine list. The workspace tier is keyed by the container name, which the launch hands the per-jail host half at startup, not by the preamble's 32-bit jail identity. The machine tier is the `service` attribute against the machine lists of the packs this launch selected, also handed over at startup, never named by the client. The host half touches no keychain item without yolo's marker except the host Copilot's own login items, and those only when copilot is selected ([KC-D17](#KC-D17)) | 2026-09-29 | [§3.4](#34-scoping-which-items-a-jail-may-read-or-write) | — |
-| <a id="KC-D8"></a>[`KC-D8`](#8-decision-ledger) | *Implementation decision, under [HS-D15](host-notch-services.md#HS-D15).* The in-jail service is the doorway, as a jail daemon, because its socket must sit in the container's own filesystem: virtiofs does not carry a host socket's connection. The hop is `loopback-tls`. The one difference: the check is the socket's mode plus the peer uid, since D-Bus carries no caller token | 2026-09-29 | [§3.4](#34-scoping-which-items-a-jail-may-read-or-write) | — |
+| <a id="KC-D8"></a>[`KC-D8`](#8-decision-ledger) | *Implementation decision, under [HS-D15](../reference/host-notch-services.md#HS-D15).* The in-jail service is the doorway, as a jail daemon, because its socket must sit in the container's own filesystem: virtiofs does not carry a host socket's connection. The hop is `loopback-tls`. The one difference: the check is the socket's mode plus the peer uid, since D-Bus carries no caller token | 2026-09-29 | [§3.4](#34-scoping-which-items-a-jail-may-read-or-write) | — |
 | <a id="KC-D9"></a>[`KC-D9`](#8-decision-ledger) | *Implementation decision, superseded 2026-10-10 by [KC-D18](#KC-D18) under [OQ-KC3](#8-decision-ledger)'s ruling.* The bus address was a launcher-side value in the opted-in agent's env file, one socket per agent | 2026-09-29 | [§3.5](#35-who-gets-the-bus-address) | — |
 | <a id="KC-D10"></a>[`KC-D10`](#8-decision-ledger) | *Implementation decision.* The limits and waits in [§3.8](#38-defaults-and-limits). None is configurable in v1 | 2026-09-29 | [§3.8](#38-defaults-and-limits) | — |
 | <a id="KC-D11"></a>[`KC-D11`](#8-decision-ledger) | *Implementation decision.* Login-copy mechanics: a host-only machine copy, a merge at a fresh launch, a harvest at the jail's end and at the next start, per-workspace SHA-256 records, removals carried, and a host lock. A launch with the route on harvests and then removes the entries yolo placed that are still unchanged, and never merges | 2026-09-29 | [§5](#5-the-fallback-copy-only-copilottokens-and-say-so) | — |

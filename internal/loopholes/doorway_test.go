@@ -1,6 +1,6 @@
 package loopholes
 
-// doorway_test.go pins the DOORWAY half of guestrun.go (docs/design/host-notch-services.md
+// doorway_test.go pins the DOORWAY half of guestrun.go (docs/reference/host-notch-services.md
 // HS-D15; "doorway" is that ruling's word for the thin adapter an agent's client talks to): a
 // loophole jail daemon that declares `jail_daemon.host_cmd` opens outside the macos-user guest,
 // as a launch-owned listener, and stays in the served set.

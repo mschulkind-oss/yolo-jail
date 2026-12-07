@@ -33,7 +33,7 @@ that owned it has gone ([§3](#3-what-it-means-for-yolo-one-row-per-notch)).
 macos-user. [OQ-CDX1](#decision-ledger) and [OQ-CDX2](#decision-ledger) were ruled 2026-09-29.
 
 **Reads with:** [`agent-credentials.md`'s OpenAI service](../reference/agent-credentials.md#the-openai-subscription-credential-service) (the refresh owner the
-daemon talks to), [`host-notch-services.md`](../design/host-notch-services.md#HS-D15) (the doorway
+daemon talks to), [`host-notch-services.md`](../reference/host-notch-services.md#HS-D15) (the doorway
 rule), [`host-daemon-ownership.md`](../reference/host-daemon-ownership.md#HD-R1) (HD-R1, no host
 singletons), [`central-yolo-watcher.md`](../reference/central-yolo-watcher.md) (the watcher reference), and
 [`host-agent-environment.md`](../reference/host-agent-environment.md#the-host-agent-floor) (the host agent floor).
@@ -478,7 +478,7 @@ launched started one** (INFERRED: no yolo launch was run).
   ([`manifest.jsonc`](../../packs/codex-auth/loopholes/openai-auth-broker/loophole.toml)).
   The **doorway** is the thin adapter an agent's client talks to, which checks the launch's caller
   token and forwards to the host service
-  ([HS-D15](../design/host-notch-services.md#HS-D15)). A daemon that inherits that URL keeps a
+  ([HS-D15](../reference/host-notch-services.md#HS-D15)). A daemon that inherits that URL keeps a
   working address until the container ends (INFERRED).
 - **It goes stale after every Codex update yolo installs.** The launcher moves the CLI with
   `codex update` at most hourly ([`shims.go:1462`](../../internal/entrypoint/shims.go#L1462)). The next launch's TUI starts the **old** selected package, prints
@@ -543,7 +543,7 @@ launched started one** (INFERRED: no yolo launch was run).
   It stops working; it does not write into B's tree (INFERRED).
 - **Its refresh address dies.** The macos-user doorway is a launch-owned listener on a port the
   launch picks and closes when the sandboxed command exits
-  ([HS-D15](../design/host-notch-services.md#HS-D15),
+  ([HS-D15](../reference/host-notch-services.md#HS-D15),
   [`launchservice.go:223`](../../internal/launchservice/launchservice.go#L223)). A surviving daemon
   keeps the old port, which is the host hazard below, inside the sandbox (INFERRED).
 
@@ -611,7 +611,7 @@ so the host broker can serve it without touching the user's own `~/.codex`
 
 ## 4. Is it a strategy yolo could use
 
-| | Codex's daemon | yolo's launch-owned service ([HS-D11](../design/host-notch-services.md#HS-D11)) | yolo's host singletons, retired by [HD-R1](../reference/host-daemon-ownership.md#HD-R1) (ruled, not built) | The watcher reference's S7 ([YW-D5](../reference/central-yolo-watcher.md#YW-D5)) |
+| | Codex's daemon | yolo's launch-owned service ([HS-D11](../reference/host-notch-services.md#HS-D11)) | yolo's host singletons, retired by [HD-R1](../reference/host-daemon-ownership.md#HD-R1) (ruled, not built) | The watcher reference's S7 ([YW-D5](../reference/central-yolo-watcher.md#YW-D5)) |
 | :--- | :--- | :--- | :--- | :--- |
 | Started by | the CLI, on demand, `setsid` | the launch | the first launch, `setsid` | yolo, `setsid` |
 | Ends | the server: an explicit stop, or a reboot. The updater loop: a reboot, a kill, or updates turned off in its settings | with the agent; a lifeline pipe covers a killed launch | never | never |
@@ -633,7 +633,7 @@ What the comparison teaches:
    exploration's precondition
    ([What would have to be true before building one](../reference/central-yolo-watcher.md#what-would-have-to-be-true-before-building-one), item 4) asks for
    a rule that is not this, and the incident shows why.
-3. **A launch-owned doorway assumes the agent leaves nothing behind.** [HS-D15](../design/host-notch-services.md#HS-D15)
+3. **A launch-owned doorway assumes the agent leaves nothing behind.** [HS-D15](../reference/host-notch-services.md#HS-D15)
    closes the doorway when the agent exits. A tool that daemonizes breaks that assumption, and
    nothing in the doorway rule notices. The jail's fixed address survives it only because the
    container bounds the daemon's life. Any future launch-owned doorway at the host or in macos-user

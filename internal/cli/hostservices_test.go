@@ -1,7 +1,7 @@
 package cli
 
 // hostservices_test.go pins the host launch's LAUNCH-OWNED SERVICES
-// (docs/design/host-notch-services.md; OQ-NC1 ruled A, OQ-HS3 per launch, OQ-HS4 as leaned):
+// (docs/reference/host-notch-services.md; OQ-NC1 ruled A, OQ-HS3 per launch, OQ-HS4 as leaned):
 // `yolo host -p codex -- claude` starts the wire bridge's host half as its child, on a port it
 // picked, behind its caller token, points claude at it, and stops it when claude exits, by any
 // route. Every cell goes through hostMain. The agent is this test binary in its fake-agent mode

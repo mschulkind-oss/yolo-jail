@@ -16,7 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
-// THE REAL HOST HALF THROUGH THE MACOS-USER ARM (docs/design/host-notch-services.md HS-D14). The
+// THE REAL HOST HALF THROUGH THE MACOS-USER ARM (docs/reference/host-notch-services.md HS-D14). The
 // sibling tests (macosuserservices_test.go) stub startMacosUserService; this one leaves it alone,
 // so the arm self-execs `yolo internal daemon wire-bridge`, which is this test binary through
 // TestMain's internaldaemon dispatch. Only the sandbox is faked: MacosUserRun is where the

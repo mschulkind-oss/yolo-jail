@@ -428,6 +428,7 @@ Five rules ([§3](docs/reference/security-audit-and-operating-principles.md#3-co
 | Loopholes: what each one opens | [`loopholes.md`](userguide/guides/loopholes.md), [`loophole-protocol.md`](docs/reference/loophole-protocol.md) |
 | The loophole system: activation, trust, the pack-shipped subset | [`loophole-system.md`](docs/reference/loophole-system.md) |
 | The wire-bridge service pack and `needs` | [`wire-bridge.md`](docs/reference/wire-bridge.md) |
+| Launch-owned host-notch services and credential doorways (`yolo host`, `macos-user`) | [`host-notch-services.md`](docs/reference/host-notch-services.md) |
 | Config-change confirmation flow | [`config-safety.md`](docs/reference/config-safety.md) |
 | `--timing`, `perf_logging`, the host perf log | [`perf-logging.md`](docs/reference/perf-logging.md) |
 | Jail-side diagnostic tier, boot snapshot, `yolo-jaild.log`, `YOLO_JAIL_DIAG` | [`diagnostics-past-the-boundary.md`](docs/reference/diagnostics-past-the-boundary.md) |

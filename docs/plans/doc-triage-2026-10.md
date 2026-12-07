@@ -41,7 +41,7 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 - **My opinion:** A. The 1M-window assumption itself was removed on 2026-10-16, whatever you rule.
 - **To graduate:** amend section 3, then fold the doc into [`providers.md`](../reference/providers.md), which already covers OpenRouter.
 
-#### 4. Does a fetched pack's host-side half run at `yolo host` and on macos-user? ([OQ-HS5](../design/host-notch-services.md#OQ-HS5))
+#### 4. Does a fetched pack's host-side half run at `yolo host` and on macos-user? ([OQ-HS5](../reference/host-notch-services.md#OQ-HS5))
 - **Why:** packs shipped with yolo and local packs (a path on your own disk) may already run code on the host outside any sandbox. A pack fetched from a `git+` URL is refused by name. Someone else's code would run on your machine at every launch that needs it.
 - **Options:** (a) keep refusing; the workaround is a local clone. (b) allow it after a one-time approval at `pack install`, which brings back the approval prompt that [OQ-TP9](../reference/trust-paths.md#OQ-TP9) removed. (c) allow it the way a local pack is allowed, printing its command line before it starts.
 - **My opinion:** (a). It matches your [OQ-EW1](../design/agent-event-watchers.md#14-decision-ledger) ruling for the sibling case, a host-side sidecar: only your own config may declare host code.

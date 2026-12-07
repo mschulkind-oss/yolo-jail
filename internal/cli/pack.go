@@ -1833,7 +1833,7 @@ func packFootprintLocal(arg string, pr richtext.Printer, errw io.Writer) int {
 	}
 	// A PATH ON THIS MACHINE IS A LOCAL PACK, the origin a `file://` entry selecting it resolves to
 	// (config.ResolvePack), so the footprint claims the host code a launch runs for it: a doorway's
-	// host argv (packload.Pack.MayRunHostHalf; docs/design/host-notch-services.md HS-D27).
+	// host argv (packload.Pack.MayRunHostHalf; docs/reference/host-notch-services.md HS-D27).
 	pack.Local = true
 	return reportFootprint([]*packload.Pack{pack}, pr)
 }

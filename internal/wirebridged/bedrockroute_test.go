@@ -226,7 +226,7 @@ func TestTheAdapterAddressServesOnlyAViaProfile(t *testing.T) {
 }
 
 // TestAJailBridgeOnCodexPlansOnlyClaudesRoute: the jail's half of HS-D24's rule
-// (docs/design/host-notch-services.md). The shipped composed table names the Bedrock adapter's
+// (docs/reference/host-notch-services.md). The shipped composed table names the Bedrock adapter's
 // address under bedrock (WG-I39) beside the Codex route's under openai-codex, and the jail's
 // agents carry that table (FT-D2's names), yet a boot whose only selection is claude on `codex`
 // plans claude's route alone: no via route and nothing at 8214, the address no agent was pointed at.

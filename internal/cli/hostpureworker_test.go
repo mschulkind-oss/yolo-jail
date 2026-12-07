@@ -1,7 +1,7 @@
 package cli
 
 // hostpureworker_test.go pins the host notch's PURE WORKERS (hostPureWorkers;
-// docs/design/host-notch-services.md §1.2 and HS-D29): a held pack service no adaptation names,
+// docs/reference/host-notch-services.md §1.2 and HS-D29): a held pack service no adaptation names,
 // so no agent's pairing starts it. `yolo host -- <command>` starts each one that declares a host
 // half, admission admits and the selection's gate asks for, as a launch-owned child beside the
 // command, and stops it when the command exits; every worker it does not start is named.

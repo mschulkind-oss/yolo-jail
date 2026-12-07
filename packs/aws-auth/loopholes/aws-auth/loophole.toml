@@ -135,7 +135,7 @@ detach = true
 # or role govern what the credentials can do.
 #
 # `host_cmd` opens the same doorway on the host for a launch whose agent shares the host's loopback
-# (docs/design/host-notch-services.md HS-D15): a macos-user launch runs it outside the sandbox as a
+# (docs/reference/host-notch-services.md HS-D15): a macos-user launch runs it outside the sandbox as a
 # listener it owns, on the port it picked for `listen`, exactly when the jail daemon would start,
 # and stops it when the sandboxed command exits.
 [jail_daemon]

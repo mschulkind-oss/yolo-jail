@@ -137,7 +137,7 @@ type JailDaemon struct {
 	Listen string
 	// HostCmd is `jail_daemon.host_cmd`: the argv that opens this same DOORWAY on the host
 	// instead, for a launch whose agent shares the host's loopback rather than having one of its
-	// own (docs/design/host-notch-services.md HS-D15, the doorway rule; "doorway" is that
+	// own (docs/reference/host-notch-services.md HS-D15, the doorway rule; "doorway" is that
 	// ruling's word for the thin adapter an agent's client talks to, which checks the launch's
 	// caller token and forwards to the loophole's host daemon). Such a launch runs it outside
 	// its sandbox as a LAUNCH-OWNED listener (that doc's §1.2 term: a child of the one launch,

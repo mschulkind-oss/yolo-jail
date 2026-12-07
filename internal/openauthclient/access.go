@@ -34,7 +34,7 @@ func RequestAccessToken(endpointPath string, stderr io.Writer) (AccessTokenView,
 // RequestAccessTokenUnix is RequestAccessToken over the host-only broker socket
 // (RequestUnix), for a host half: a launch-owned service outside every jail, which reaches the
 // credential service the way managed host Codex and pi do and never through a jail endpoint file
-// (docs/design/host-notch-services.md HS-D3). It receives the same access-only view.
+// (docs/reference/host-notch-services.md HS-D3). It receives the same access-only view.
 func RequestAccessTokenUnix(socketPath string, stderr io.Writer) (AccessTokenView, error) {
 	response, err := RequestUnix(socketPath, map[string]any{"action": "token", "view": "access"}, stderr)
 	if err != nil {

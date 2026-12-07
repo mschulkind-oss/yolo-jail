@@ -1,7 +1,7 @@
 package run
 
 // macosuserservices.go is the macos-user launch's LAUNCH-OWNED SERVICES
-// (docs/design/host-notch-services.md §4.7; docs/plans/notch-convergence.md OQ-NC1, ruled A).
+// (docs/reference/host-notch-services.md §4.7; docs/plans/notch-convergence.md OQ-NC1, ruled A).
 // That backend has no network namespace, so a pack service that serves an agent's pairing reaches
 // it the way it reaches `yolo host`: its host half runs as this launch's child, outside Seatbelt,
 // on a loopback port this launch picked, answering only this launch's caller token, supervised
@@ -173,7 +173,7 @@ func (o *Options) planMacosUserService(err error, packs []*packload.Pack) (bool,
 
 // planMacosUserViaServices adds to this launch's launch-owned services every pack service a via
 // or a carrier routes a profiled agent through once served (packload.ViaRoutedServices,
-// docs/design/host-notch-services.md HS-D30): the what-if composes the provider table and resolves
+// docs/reference/host-notch-services.md HS-D30): the what-if composes the provider table and resolves
 // the profiles with the service served, over the launch's own inputs and served set (served), and
 // a service whose admitted host half would carry an agent is planned (launchservice.NewPlan, its
 // adaptations' and its via address's ports reserved). Called before the channel composes, so the
@@ -518,7 +518,7 @@ func isWorkerPlan(plan *launchservice.Plan) bool { return len(plan.Moved) == 0 }
 // launchservice.Plan.RoutedAt over the channel's delivery to each agent the service carries
 // (serviceAgents, whichever trigger planned it) and the via URLs of the agents whose config the
 // via re-points, the one reading the start line, the dry run's line and `yolo host --` share
-// (docs/design/host-notch-services.md HS-D24). A pure worker's plan has none of the launch's, which
+// (docs/reference/host-notch-services.md HS-D24). A pure worker's plan has none of the launch's, which
 // the dry run's line says in words rather than as an empty list (workerPointedAt).
 func (o *Options) servicePointedAt(plan *launchservice.Plan, channel *packChannel) []string {
 	if isWorkerPlan(plan) {
@@ -562,7 +562,7 @@ func workerPointedAt(channel *packChannel, service string) string {
 }
 
 // planMacosUserWorkers adds to this launch's launch-owned services every PURE WORKER whose host
-// half it runs outside the sandbox (docs/design/host-notch-services.md HS-D29; a held service no
+// half it runs outside the sandbox (docs/reference/host-notch-services.md HS-D29; a held service no
 // adaptation names, so no pairing plans it): one that declares a host half and NO jail daemon,
 // that admission admits (launchservice.Admit: a pack yolo ships or a local one), and that the
 // selection's gate asks for, read off the channel's own selection

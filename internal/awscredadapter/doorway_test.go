@@ -1,7 +1,7 @@
 package awscredadapter
 
 // doorway_test.go pins DoorwayMain's body (doorwayPrepare): the AWS credential DOORWAY a
-// macos-user launch opens outside its sandbox (docs/design/host-notch-services.md HS-D15) is this
+// macos-user launch opens outside its sandbox (docs/reference/host-notch-services.md HS-D15) is this
 // package's Handler, fed from the launch's input: the caller token the launch minted, and the
 // endpoint file of the session's aws-auth front, which it forwards through as the jail's copy does.
 

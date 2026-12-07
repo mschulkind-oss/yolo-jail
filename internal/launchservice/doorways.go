@@ -1,7 +1,7 @@
 package launchservice
 
 // doorways.go is where a composed jail-daemon payload meets AdmitDoorway: which of its credential
-// DOORWAYS may open outside a sandbox (docs/design/host-notch-services.md HS-D15; "doorway" is
+// DOORWAYS may open outside a sandbox (docs/reference/host-notch-services.md HS-D15; "doorway" is
 // that ruling's word for the thin adapter an agent's client talks to, which checks the launch's
 // caller token and forwards to the service's host daemon). A doorway is a loophole jail daemon
 // that declares its host argv, `jail_daemon.host_cmd`.

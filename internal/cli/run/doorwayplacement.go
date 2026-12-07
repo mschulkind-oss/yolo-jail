@@ -2,7 +2,7 @@ package run
 
 // doorwayplacement.go is the one refusal every backend makes when the placement rule
 // (docs/reference/loophole-system.md#the-placement-rule) refuses the host service a planned
-// doorway forwards to. A DOORWAY is docs/design/host-notch-services.md HS-D15's word: the thin
+// doorway forwards to. A DOORWAY is docs/reference/host-notch-services.md HS-D15's word: the thin
 // adapter an agent's client talks to, which checks the launch's caller token and forwards to a
 // credential service's host daemon (aws-auth's container-credentials adapter, the Codex refresh
 // adapter). Where it runs differs by backend: inside a container jail as a jail daemon, outside the

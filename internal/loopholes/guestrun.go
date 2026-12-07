@@ -15,7 +15,7 @@ package loopholes
 // ONE OF THEM DECLINES ONLY A PLACEMENT, never the daemon: one that declares
 // `jail_daemon.host_cmd` is a credential service's DOORWAY (the thin adapter an agent's client
 // talks to, which checks the launch's caller token and forwards to the service's host daemon;
-// the word is docs/design/host-notch-services.md HS-D15's), and HS-D15 opens it on whichever
+// the word is docs/reference/host-notch-services.md HS-D15's), and HS-D15 opens it on whichever
 // loopback the agent sees. The guest shares the Mac's, so the launch opens it there, outside
 // the sandbox, as a launch-owned listener (DoorwaysOutside), and the served set counts it
 // (ServedJailDaemons). What the guest declines is only its jail-daemon form. A pack service
@@ -197,7 +197,7 @@ func isDoorway(s JailDaemonSpec) bool {
 
 // DoorwaysOutside is the doorways in specs that a launch on runtime rt opens OUTSIDE its jail,
 // as launch-owned listeners on the host's loopback, instead of running their jail daemons
-// (docs/design/host-notch-services.md HS-D15): on macos-user, whose agent shares the Mac's
+// (docs/reference/host-notch-services.md HS-D15): on macos-user, whose agent shares the Mac's
 // loopback, every one that declares `jail_daemon.host_cmd`; on every other runtime none, since
 // a container has a loopback of its own and runs the doorway inside. Order is kept.
 func DoorwaysOutside(rt string, specs []JailDaemonSpec) []JailDaemonSpec {

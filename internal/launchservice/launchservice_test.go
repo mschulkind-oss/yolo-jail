@@ -467,7 +467,7 @@ const viaBridgeManifest = `{"name": "wire-bridge", "contributes": [
   {"kind": "service", "name": "wire-bridge-helper",
    "host_daemon": {"cmd": ["yolo", "internal", "daemon", "wire-bridge-helper"]}}]}`
 
-// THE PLAN RESERVES THE VIA ADDRESS (docs/design/host-notch-services.md HS-D30): NewPlan moves the
+// THE PLAN RESERVES THE VIA ADDRESS (docs/reference/host-notch-services.md HS-D30): NewPlan moves the
 // service's declared `via_address` to a port of this launch's beside its adaptations, holds it from
 // the pick (no other listener can be given it), and the served set rebinds a via base to it, so a
 // profile's via names the port the host half listens on. Before it a macos-user launch that planned

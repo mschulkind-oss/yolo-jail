@@ -48,7 +48,7 @@ func TestPiViaRouteURLProbeUsesPublishedSessionHome(t *testing.T) {
 	}
 }
 
-// TestMacosUserBridgesPiThroughTheHostHalfViaRoute is HS-D30 (docs/design/host-notch-services.md;
+// TestMacosUserBridgesPiThroughTheHostHalfViaRoute is HS-D30 (docs/reference/host-notch-services.md;
 // wire-bridge-gateway.md WG-I46) on the hardware. pi on the shipped bedrock-bridge routes through
 // the wire bridge's VIA address, and on macos-user, whose guest declines the bridge's jail daemon,
 // the launch plans the bridge's host half for that via, reserves a port for its via address, and

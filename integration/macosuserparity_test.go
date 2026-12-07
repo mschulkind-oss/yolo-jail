@@ -125,7 +125,7 @@ func TestMacosUserReportsOnlyPlatformInertLoopholes(t *testing.T) {
 	// (noteMacosUserJailDaemonDeclines): the OAuth terminator (it needs a container's
 	// --add-host and :443), the wire bridge's jail daemon (a pack service runs its host half
 	// here), and since HS-D15 claude's OpenAI refresh adapter, whose doorway the launch opens
-	// outside the sandbox instead (docs/design/host-notch-services.md HS-D15).
+	// outside the sandbox instead (docs/reference/host-notch-services.md HS-D15).
 	for _, want := range []string{
 		"Declined: these jail daemons do not run in the macos-user sandbox",
 		"claude-oauth-broker: yolo-jaild oauth-terminator — ",

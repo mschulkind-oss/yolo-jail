@@ -412,7 +412,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		// included, is content at a path on this machine (packload.Pack.Local), and a staged or
 		// filtered copy of it still is; a git+file:// entry is a fetched pack, whatever its
 		// repository's path. The two decide whether a launch runs the pack's host code
-		// (packload.Pack.MayRunHostHalf; docs/design/host-notch-services.md HS-D27).
+		// (packload.Pack.MayRunHostHalf; docs/reference/host-notch-services.md HS-D27).
 		out.Pack.Official = entry.Embedded()
 		out.Pack.Local = entry.IsLocal() && !entry.Embedded()
 		if len(entry.Only) > 0 {

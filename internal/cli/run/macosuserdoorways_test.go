@@ -1,7 +1,7 @@
 package run
 
 // macosuserdoorways_test.go pins the macos-user launch's LAUNCH-OWNED DOORWAYS
-// (macosuserdoorways.go; docs/design/host-notch-services.md HS-D15, the doorway rule): the Codex
+// (macosuserdoorways.go; docs/reference/host-notch-services.md HS-D15, the doorway rule): the Codex
 // refresh adapter and the AWS credential adapter open outside the Seatbelt sandbox as this
 // launch's own listeners, at the ports and behind the caller tokens the channel composed their
 // clients with, and stop when the sandboxed command exits.

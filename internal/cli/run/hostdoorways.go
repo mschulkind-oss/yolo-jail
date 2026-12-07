@@ -1,7 +1,7 @@
 package run
 
 // hostdoorways.go is the `yolo host` launch's LAUNCH-OWNED DOORWAYS
-// (docs/design/host-notch-services.md HS-D15, the doorway rule, ruled 2026-09-29; HS-D21 records
+// (docs/reference/host-notch-services.md HS-D15, the doorway rule, ruled 2026-09-29; HS-D21 records
 // this build). A DOORWAY is that ruling's word for the thin adapter an agent's client talks to,
 // which checks the launch's caller token and forwards to a credential service's host daemon.
 // The rule: the host daemon is the same on every backend, and the doorway opens on whichever
@@ -117,7 +117,7 @@ func PlanHostDoorways(cfg *jsonx.OrderedMap, packs []*packload.Pack, sel packloa
 }
 
 // PlanHostDoorwaysFor is PlanHostDoorways for a launch whose launch-owned service carries the
-// agents in carried through a via or a carrier (docs/design/host-notch-services.md HS-D30): a
+// agents in carried through a via or a carrier (docs/reference/host-notch-services.md HS-D30): a
 // clientless one of them is a doorway's client after all, since the service signs its requests
 // with the credential the doorway serves, so its platform asks for the doorway as a client's
 // does (HS-D32, narrowing HS-D23). A doorway only such an agent's platform asked for is recorded

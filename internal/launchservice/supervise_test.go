@@ -1,7 +1,7 @@
 package launchservice
 
 // supervise_test.go pins a launch-owned service's SUPERVISION (Running.Supervise;
-// docs/design/host-notch-services.md HS-D28): a service that dies while its agent runs is named
+// docs/reference/host-notch-services.md HS-D28): a service that dies while its agent runs is named
 // in one line and restarted under its declared policy, on the same reserved socket, so the
 // agent's fixed address still reaches it and a request made while it is down waits instead of
 // failing. The services are this test binary's fakeDoorway, run under Start exactly as a launch

@@ -509,7 +509,7 @@ func servePlan(ctx context.Context, p plan, e *entrypoint.Env) int {
 	//
 	// THE HOST HALF PUBLISHES NO FILE: nothing at the host reads one, its launch learns it is
 	// listening from the readiness line below, and a file under a jail path is one of the inputs
-	// the host half moved off (docs/design/host-notch-services.md §2.2).
+	// the host half moved off (docs/reference/host-notch-services.md §2.2).
 	published := !hostHalf(e)
 	if !published {
 		logf("a host half: no endpoint file is published; the launch reads the readiness line")

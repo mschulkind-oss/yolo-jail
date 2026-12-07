@@ -68,7 +68,7 @@ yolo host: opened the "aws-auth" doorway (pack "aws-auth", pid …) on 127.0.0.1
 With no `profile` set, the launch withholds the pointer and names the
 `yolo config set allow.aws-auth.profile` step. pi counts
 the pointer as a credential; so do opencode and, by its AWS SDK's chain, codex and claude
-([`host-notch-services.md` §4.8](../../docs/design/host-notch-services.md#48-yolo-host)).
+([`host-notch-services.md` §4.8](../../docs/reference/host-notch-services.md#48-yolo-host)).
 
 | Setting | What it does |
 |---|---|
@@ -177,8 +177,8 @@ leaves the pointer out and says why: a jail launch with no `profile` set, and
 Mac's loopback the agent shares, as a listener that launch owns, and `yolo host -- <agent>` does
 the same for the one agent it runs when that agent is on a Bedrock provider, stopping it when the
 agent exits; both deliver the pointer at a port the launch picks
-([`host-notch-services.md` HS-D15](../../docs/design/host-notch-services.md#HS-D15),
-[§4.8](../../docs/design/host-notch-services.md#48-yolo-host);
+([`host-notch-services.md` HS-D15](../../docs/reference/host-notch-services.md#HS-D15),
+[§4.8](../../docs/reference/host-notch-services.md#48-yolo-host);
 [notch convergence §2.4](../../docs/plans/notch-convergence.md#24-the-addresses-those-secrets-protect-are-composed-not-literal)).
 A profile of your own in `~/.aws` still wins at the host: every shipped agent's AWS client asks
 the profile it resolves before the pointer, so an agent you already point at a profile keeps
@@ -340,7 +340,7 @@ says so and exits, and the launch reports it.
 sandbox, on the Mac, as a listener the launch owns: started only when some agent's selected
 provider is Bedrock, answering only this launch's caller token, and stopped when the sandboxed
 command exits; the sandbox runs no copy of it
-([`host-notch-services.md` HS-D15](../../docs/design/host-notch-services.md#HS-D15); not yet
+([`host-notch-services.md` HS-D15](../../docs/reference/host-notch-services.md#HS-D15); not yet
 run on a Mac). `yolo host -- <agent>` opens it the same way for an agent on a Bedrock provider.
 Apple Container
 (`runtime: "container"`) carries no container→host connection — measured on 1.1.0: the

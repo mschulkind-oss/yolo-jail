@@ -133,7 +133,7 @@ Config is TOML now, and repo policy says advice names a command, not a file to e
 
 Rule 1 and rule 6.
 
-- **Before:** `…whose part yolo's managed codex launch plays at the host with an adapter of its own (docs/design/host-notch-services.md HS-D20), and that launch did not start…`
+- **Before:** `…whose part yolo's managed codex launch plays at the host with an adapter of its own (docs/reference/host-notch-services.md HS-D20), and that launch did not start…`
 - **After:** see the entry under [OpenAI login on the host](#openai-login-on-the-host).
 - **Sites:**
   - `internal/openaiauthhost/host.go:335`
@@ -685,7 +685,7 @@ P4 and P5 cover the bulk. These are the ones whose next step is wrong or uses in
 - **Where:** `internal/openaiauthhost/host.go:335`. This appears in the launch's list of variables that were not set.
 - **Before:**
   ```text
-  whose part yolo's managed codex launch plays at the host with an adapter of its own (docs/design/host-notch-services.md HS-D20), and that launch did not start: there is no OpenAI login, and this is not an interactive terminal to log in at (<remedy>)
+  whose part yolo's managed codex launch plays at the host with an adapter of its own (docs/reference/host-notch-services.md HS-D20), and that launch did not start: there is no OpenAI login, and this is not an interactive terminal to log in at (<remedy>)
   ```
 - **After:**
   ```text

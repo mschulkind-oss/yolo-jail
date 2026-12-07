@@ -1,7 +1,7 @@
 package run
 
 // macosuserviaroute_test.go pins the wire bridge's VIA and CARRIER routes on macos-user
-// (docs/design/host-notch-services.md HS-D30, HS-D31; docs/design/wire-bridge-gateway.md
+// (docs/reference/host-notch-services.md HS-D30, HS-D31; docs/design/wire-bridge-gateway.md
 // WG-I46). That backend runs a pack service only as a launch-owned host half, so a profile whose
 // `via` (or whose carrier, WG-I44) routes an agent through the bridge is composed against the host
 // half the launch plans for it, at the port the launch picked for the bridge's `via_address`.

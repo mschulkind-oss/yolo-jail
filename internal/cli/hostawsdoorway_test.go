@@ -1,7 +1,7 @@
 package cli
 
 // hostawsdoorway_test.go pins the `yolo host` launch's AWS DOORWAY
-// (docs/design/host-notch-services.md HS-D15, the doorway rule, and HS-D21, its host build): for
+// (docs/reference/host-notch-services.md HS-D15, the doorway rule, and HS-D21, its host build): for
 // an agent whose profile selects a Bedrock provider, with aws-auth enabled, `yolo host --` opens
 // aws-auth's container-credentials adapter as a launch-owned listener on a port it picked,
 // behind a caller token it minted, forwarding to the real aws-auth host service through a front

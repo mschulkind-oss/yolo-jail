@@ -1,7 +1,7 @@
 package run
 
 // doorwayplacement_test.go pins the placement refusal of a doorway's host service on the backends
-// with a jail (doorwayplacement.go; docs/design/host-notch-services.md HS-D34), as
+// with a jail (doorwayplacement.go; docs/reference/host-notch-services.md HS-D34), as
 // hostdoorwaysplacement_test.go pins it at `yolo host`: when the placement rule refuses the host
 // service a doorway forwards to, the launch refuses before anything starts, where it used to open
 // the doorway (outside the macos-user sandbox, or inside a container as its jail daemon) pointed at

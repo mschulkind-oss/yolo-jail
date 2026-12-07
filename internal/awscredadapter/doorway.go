@@ -2,7 +2,7 @@ package awscredadapter
 
 // doorway.go is `yolo internal daemon aws-credential-adapter --listen <addr>`: this adapter
 // opened OUTSIDE a sandbox whose agent shares the host's loopback, as the loophole's
-// `jail_daemon.host_cmd` declares (docs/design/host-notch-services.md HS-D15, the doorway rule;
+// `jail_daemon.host_cmd` declares (docs/reference/host-notch-services.md HS-D15, the doorway rule;
 // "doorway" is that ruling's word for the thin adapter an agent's client talks to, which checks
 // the launch's caller token and forwards to the service's host daemon). A macos-user launch
 // starts it as a launch-owned listener (internal/launchservice) on the port it picked for the

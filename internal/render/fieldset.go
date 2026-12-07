@@ -119,7 +119,7 @@ var refusalReasons = map[packdecl.Kind]string{
 	// there is no client for the daemon, no `--add-host` to write, no YOLO_JAIL_DAEMONS to
 	// populate, and nothing for the endpoint file to be mounted into.
 	//
-	// ONE SHAPE ONLY since the doorway rule (docs/design/host-notch-services.md HS-D15, built at
+	// ONE SHAPE ONLY since the doorway rule (docs/reference/host-notch-services.md HS-D15, built at
 	// `yolo host --` by HS-D21): a credential loophole whose `jail_daemon` declares a `host_cmd`
 	// has a client off-container, the agent `yolo host --` runs, and its doorway opens there
 	// (hostAtLaunch). What is left here is every other loophole, whose only client is a
@@ -142,7 +142,7 @@ var refusalReasons = map[packdecl.Kind]string{
 	// the thing the code decides by.
 	//
 	// Since 2026-09-28 a service's HOST HALF runs at `yolo host --` beside the one agent paired
-	// through it (docs/design/host-notch-services.md OQ-NC1, OQ-HS4), which is hostAtLaunch's
+	// through it (docs/reference/host-notch-services.md OQ-NC1, OQ-HS4), which is hostAtLaunch's
 	// entry; this one names the shape the host runs nothing for, a service with no host half or
 	// one whose host half the origin gate refuses (a fetched pack's, HS-D27).
 	//
@@ -267,11 +267,11 @@ var hostAtLaunch = map[packdecl.Kind]string{
 		"for the one launch: `yolo host -- <program>` hands it, for the user scope's `repo_instructions` " +
 		"mode, and `yolo host apply` writes no per-workspace setting into the home every workspace shares " +
 		"(it writes only the replacement text, into the briefing)",
-	// docs/design/host-notch-services.md OQ-NC1 (A) and OQ-HS4.
+	// docs/reference/host-notch-services.md OQ-NC1 (A) and OQ-HS4.
 	packdecl.KindService: "a service's host half (`host_daemon`, in a pack yolo ships or a local " +
 		"one) runs at `yolo host -- <program>` beside the one agent paired through it, and stops " +
 		"when that agent exits; `yolo host apply` runs no process for it to live beside",
-	// docs/design/host-notch-services.md HS-D15 (the doorway rule) and HS-D21.
+	// docs/reference/host-notch-services.md HS-D15 (the doorway rule) and HS-D21.
 	packdecl.KindLoophole: "a credential loophole runs only while `yolo host -- <program>` runs an agent " +
 		"that asks for it. `yolo host apply` starts no agent, so it has nothing to apply",
 }

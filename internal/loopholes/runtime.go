@@ -178,7 +178,7 @@ type JailDaemonSpec struct {
 	Endpoint         string
 	// HostCmd is the loophole's `jail_daemon.host_cmd` (loopholedecl.JailDaemon.HostCmd): the argv
 	// that opens this daemon's DOORWAY on the host instead, as a launch-owned listener, for a
-	// launch whose agent shares the host's loopback (docs/design/host-notch-services.md HS-D15;
+	// launch whose agent shares the host's loopback (docs/reference/host-notch-services.md HS-D15;
 	// DoorwaysOutside). nil when not declared, and cleared by a launch that will not admit it,
 	// so the jail daemon runs where it would have. NOT on the wire: the supervisor never runs it.
 	HostCmd []string

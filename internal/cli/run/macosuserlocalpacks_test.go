@@ -1,7 +1,7 @@
 package run
 
 // macosuserlocalpacks_test.go pins three things the macos-user arm does with host code it runs
-// outside the sandbox (docs/design/host-notch-services.md):
+// outside the sandbox (docs/reference/host-notch-services.md):
 //
 //   - HS-D27: a LOCAL pack's doorway and service host half run, as a pack yolo ships does, and are
 //     named, argv and all, before they start; a FETCHED pack's do not (fetchedPackSource makes

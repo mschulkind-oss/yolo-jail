@@ -14,7 +14,7 @@ import (
 )
 
 // TestMacosUserOpensTheCodexDoorwayOutsideTheSandbox is HS-D15, the doorway rule
-// (docs/design/host-notch-services.md, ruled 2026-09-29; OQ-OA6 route (b)), on the hardware. A
+// (docs/reference/host-notch-services.md, ruled 2026-09-29; OQ-OA6 route (b)), on the hardware. A
 // DOORWAY is that ruling's word for the thin adapter an agent's client talks to, which checks the
 // launch's caller token and forwards to the credential service's host daemon. The sandbox shares
 // Mac's loopback, so selecting `codex` and `openai-auth` opens Codex's refresh doorway itself,

@@ -23,7 +23,7 @@ func placedDoorwayModule(t *testing.T, root, program string) {
 }
 
 // `yolo check` PREDICTS HS-D34'S REFUSAL. A doorway whose host service the placement rule refuses
-// refuses the launch on every backend (docs/design/host-notch-services.md#HS-D34), so the check's
+// refuses the launch on every backend (docs/reference/host-notch-services.md#HS-D34), so the check's
 // row for it is a [FAIL] that says the launch will refuse and names the fix, not a list of
 // placement problems under a row that reads as a skipped validator.
 func TestCheckSaysTheLaunchRefusesADoorwayWhoseServiceThePlacementRuleRefuses(t *testing.T) {

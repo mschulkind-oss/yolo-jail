@@ -164,7 +164,7 @@ func TestSectionPacksPredictsAViaWithNoEffect(t *testing.T) {
 
 // TestSectionPacksPredictsTheViaRouteRefusalOnMacosUser: the profile
 // TestSectionPacksPredictsTheViaRouteRefusal FAILS on a container runtime FAILS on macos-user too.
-// That launch now serves a via through the bridge's host half (docs/design/host-notch-services.md
+// That launch now serves a via through the bridge's host half (docs/reference/host-notch-services.md
 // HS-D30, which reversed the clearing NC-D16 gave it) and its channel's via gate refuses the route
 // the bridge cannot serve, so check predicts the refusal there as well, as OQ-NC1 A's services
 // at every notch make it. Deleting protocolPairingGap's via trigger fails this.
@@ -183,7 +183,7 @@ func TestSectionPacksPredictsTheViaRouteRefusalOnMacosUser(t *testing.T) {
 }
 
 // TestSectionPacksPredictsAViaWithNoEffectOnMacosUser: on macos-user a via that re-points nothing
-// of its agent plans no host half (packload.ViaRouted.NoEffect, docs/design/host-notch-services.md
+// of its agent plans no host half (packload.ViaRouted.NoEffect, docs/reference/host-notch-services.md
 // HS-D33), so the via stays cleared and the launch WARNS, in its own words, that the via has no
 // effect and the service is not started. Check predicts that warning and not the via gate's, which
 // it would give only were the bridge predicted served. Deleting the NoEffect filter from

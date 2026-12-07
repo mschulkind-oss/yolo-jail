@@ -2,7 +2,7 @@ package run
 
 // doorwayrestart_test.go pins that a doorway's DECLARED restart policy (its loophole's
 // `jail_daemon.restart`) reaches the launch-owned supervision at both notches that open one
-// outside a sandbox (docs/design/host-notch-services.md HS-D28): `yolo host --`'s plan
+// outside a sandbox (docs/reference/host-notch-services.md HS-D28): `yolo host --`'s plan
 // (PlanHostDoorways) and the macos-user arm's (planMacosUserDoorways). Both hand it to
 // launchservice.AdmitDoorway, whose own rule TestAdmitDoorwayAppliesTheHostHalfRule pins; these
 // cells pin the two call sites, so a doorway that declares "no" is never restarted because one of

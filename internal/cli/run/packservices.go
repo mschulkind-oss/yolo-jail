@@ -15,7 +15,7 @@ package run
 // host_daemon is NOT composed here: a container launch runs a service's jail daemon, and the
 // host half runs only as a launch-owned child of the one launch whose agent's pairing needs it
 // (internal/launchservice; macosuserservices.go for this package's macos-user arm, internal/cli's
-// host launch for `yolo host --`; docs/design/host-notch-services.md). What this file records of
+// host launch for `yolo host --`; docs/reference/host-notch-services.md). What this file records of
 // it is whether the launch would admit it (launchservice.AdmitServiceHosts), because on
 // macos-user that decides where the jail daemon goes: declined when its admitted host half
 // serves an adaptation instead, run in the guest otherwise (loopholes.JailDaemonsRunIn;

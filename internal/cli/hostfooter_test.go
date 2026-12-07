@@ -230,7 +230,7 @@ func TestHostFooterRunKeepsArgvWhole(t *testing.T) {
 
 // TestHostFooterNamesABridgedSelectionTheHostServes: claude's codex profile is one a host launch
 // composes since `yolo host -- claude` starts the wire bridge's host half for it
-// (docs/design/host-notch-services.md HS-D10), so the footer names it as a jail's does, when
+// (docs/reference/host-notch-services.md HS-D10), so the footer names it as a jail's does, when
 // openai-auth is listed. Before, the host refused the
 // selection and the footer named the login (FT-D1).
 func TestHostFooterNamesABridgedSelectionTheHostServes(t *testing.T) {

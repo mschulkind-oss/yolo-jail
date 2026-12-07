@@ -267,7 +267,7 @@ The related rulings: [OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) A
 login … a shared store without interception races the broker"*, with OpenAI having *"one
 machine-wide login lineage for the host and the jails"*); NC-D1 (*"host is supposed to act like
 everywhere else"*, [ledger](../plans/notch-convergence.md#7-decision-ledger)); and
-[OQ-HS3](host-notch-services.md#11-decision-ledger) (*"fine with agents either being broken or not having
+[OQ-HS3](../reference/host-notch-services.md#11-decision-ledger) (*"fine with agents either being broken or not having
 features … if not launched correctly"*).
 
 ### 3.2 What a seeded entry does afterwards: refresh, rotation, the lock
@@ -331,7 +331,7 @@ extension installed in `~/.pi/agent/extensions/`:
   the launch hands pi no socket, and [`brokerFailure`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js)
   cannot tell that case from a direct launch.
 
-[OQ-HS3](host-notch-services.md#11-decision-ledger) covers the direct launch. It does not obviously cover a
+[OQ-HS3](../reference/host-notch-services.md#11-decision-ledger) covers the direct launch. It does not obviously cover a
 correct launch replacing the user's account.
 
 **A buildable fix** *(the marker dispatch, coined here)* (INFERRED). `refreshToken` sends a credential

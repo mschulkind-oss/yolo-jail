@@ -56,7 +56,7 @@ func resolveKey(keyEnvName, home, agent string) (key, source string) {
 // (resolveKey), and in the HOST HALF the launch's input and this process's environment only, both
 // already folded into e (launchservice.ReadInput). A host half reads no key file: the files under
 // ~/.config are a jail home's, and at the host the credential gate's delivery for the served
-// agent arrives in the input instead (docs/design/host-notch-services.md §4.3).
+// agent arrives in the input instead (docs/reference/host-notch-services.md §4.3).
 func keyFor(e *entrypoint.Env, name, agent string) (key, source string) {
 	if !hostHalf(e) {
 		return resolveKey(name, e.Home, agent)

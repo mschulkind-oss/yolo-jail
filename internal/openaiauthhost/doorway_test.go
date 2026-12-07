@@ -1,7 +1,7 @@
 package openaiauthhost
 
 // doorway_test.go pins DoorwayMain's body (doorwayPrepare): the Codex refresh DOORWAY a
-// macos-user launch opens outside its sandbox (docs/design/host-notch-services.md HS-D15) is
+// macos-user launch opens outside its sandbox (docs/reference/host-notch-services.md HS-D15) is
 // serveAdapter, the adapter `yolo host -- codex` serves, fed from the launch's input: the caller
 // token the Codex launcher binds into the refresh marker, and the host broker's private socket.
 

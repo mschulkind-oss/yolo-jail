@@ -48,7 +48,7 @@ detach = true
 # (docs/plans/notch-convergence.md §2.4).
 #
 # `host_cmd` opens the same doorway on the host for a launch whose agent shares the host's loopback
-# (docs/design/host-notch-services.md HS-D15; OQ-OA6 route (b)): a macos-user launch runs it
+# (docs/reference/host-notch-services.md HS-D15; OQ-OA6 route (b)): a macos-user launch runs it
 # outside the sandbox as a listener it owns, on the port it picked for `listen`, and stops it when
 # the sandboxed command exits. It serves the adapter `yolo host -- codex` serves.
 [jail_daemon]

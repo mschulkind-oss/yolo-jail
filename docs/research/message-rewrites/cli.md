@@ -28,11 +28,11 @@ The second pass added the background build, saved-copy and `yolo host apply` rep
 
 ### P1. Design-doc IDs and file paths inside user messages
 
-A user cannot act on the design id or on `docs/design/host-notch-services.md`. Neither of those files ships with a release. (Rules 1, 6, 8.)
+A user cannot act on the design id or on `docs/reference/host-notch-services.md`. Neither of those files ships with a release. (Rules 1, 6, 8.)
 
 - **Before:**
   ```text
-  … a host service lives only for the command that starts it (docs/design/host-notch-services.md OQ-HS3). Launch the agent as `%s`, …
+  … a host service lives only for the command that starts it (docs/reference/host-notch-services.md OQ-HS3). Launch the agent as `%s`, …
   ```
 - **After:** `… a host service lives only as long as the command that starts it. Launch the agent as `%s`, …`
 - **Sites:** `host.go:3288`, `host.go:3384`, `host.go:3390`, `host.go:3470`, `host.go:3546`, `host.go:3549`, `hostinputs.go:318`, `hostinputs.go:416`, `hostinputs.go:423`, `hostinputs.go:444`, `hostmodelmenu.go:200`, `hostmodelmenu.go:388`, `hostmcponce.go:35`, `configpromotewrite.go:102`, `autocapture.go:157`, `describe.go:283`, `configmigrate.go:191`, `commands.go:374` (the last one is written out below).
@@ -791,7 +791,7 @@ The remedy groups print a headline, items, and a `Remedy` or `NoRemedy` line. Se
 - **Where:** `host.go:3285-3290`. The user sees this when `yolo host env` or `apply` meets a profile that needs a pack's service.
 - **Before:**
   ```text
-  profile %q pairs %s with provider %q through pack %q's %q service, and this command runs no process, so there is no command whose lifetime that service could follow: a host service lives only for the command that starts it (docs/design/host-notch-services.md OQ-HS3). Launch the agent as `%s`, or through its host wrapper, which starts the service for that command and stops it when %s exits
+  profile %q pairs %s with provider %q through pack %q's %q service, and this command runs no process, so there is no command whose lifetime that service could follow: a host service lives only for the command that starts it (docs/reference/host-notch-services.md OQ-HS3). Launch the agent as `%s`, or through its host wrapper, which starts the service for that command and stops it when %s exits
   ```
 - **After:**
   ```text

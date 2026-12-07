@@ -138,14 +138,14 @@ contribution is the only thing that tells the three apart.
 
 **That fact decides the host notch too** (2026-09-27,
 [ES-D18](providers.md#ES-D18), narrowed 2026-09-28 by
-[HS-D5](../design/host-notch-services.md#HS-D5)). The host runs no pack service's jail daemon and macos-user
+[HS-D5](host-notch-services.md#HS-D5)). The host runs no pack service's jail daemon and macos-user
 declines the bridge's, so they first compose their table without it served (`ComposeProvidersAt`,
 the one composition every notch calls with its own served set: `NothingServed()` at the host, the
 daemons its guest runs on macos-user;
 [notch convergence item 2](../plans/notch-convergence.md#tier-1--the-loopback-services-p3)). A
 pairing only the first shape resolves then refuses at the gate as `UnservedAdapterError`, and
 that refusal is the trigger for a
-[launch-owned service](../design/host-notch-services.md#12-terms): a launch that owns its command
+[launch-owned service](host-notch-services.md#12-terms): a launch that owns its command
 (`yolo host --`, a macos-user launch) admits the service's host half, picks its port, and
 composes again with that service served (`launchservice.Served`), so the agent is paired through
 the adaptation at that port ([`wire-bridge.md`](wire-bridge.md#at-the-host-notch)). A service

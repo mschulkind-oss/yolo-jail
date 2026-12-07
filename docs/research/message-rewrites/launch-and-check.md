@@ -662,7 +662,7 @@ Users who install a release do not have the source tree. A path such as `docs/re
 - **Before:**
   ```text
   [FAIL] loophole %s: the launch will refuse its doorway
-  -> The next launch refuses: the %q doorway forwards to this host service, which the placement rule refuses to start, so no backend opens the doorway (docs/design/host-notch-services.md#HS-D34). Move %s's files out of that tree, then run `yolo check --no-build` again.
+  -> The next launch refuses: the %q doorway forwards to this host service, which the placement rule refuses to start, so no backend opens the doorway (docs/reference/host-notch-services.md#HS-D34). Move %s's files out of that tree, then run `yolo check --no-build` again.
   ```
 - **After:**
   ```text

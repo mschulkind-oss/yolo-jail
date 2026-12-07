@@ -106,7 +106,7 @@ func Run(args []string) int {
 	case "aws-credential-adapter":
 		// aws-auth's DOORWAY outside a sandbox that shares the host's loopback (the loophole's
 		// `jail_daemon.host_cmd`): a launch-owned listener a macos-user launch starts, handed its
-		// inputs in a file (docs/design/host-notch-services.md HS-D15).
+		// inputs in a file (docs/reference/host-notch-services.md HS-D15).
 		serve = awscredadapter.DoorwayMain
 	case "openai-auth-adapter":
 		// openai-auth's Codex refresh DOORWAY, the same way (HS-D15; OQ-OA6 route (b)).
@@ -146,7 +146,7 @@ func Run(args []string) int {
 	case "wire-bridge":
 		// The wire bridge's HOST HALF (packs/wire-bridge's `host_daemon`): a launch-owned
 		// service a host or macos-user launch starts for the one agent it runs, handed its
-		// inputs in a file, never on this argv (docs/design/host-notch-services.md).
+		// inputs in a file, never on this argv (docs/reference/host-notch-services.md).
 		serve = wirebridged.HostMain
 	default:
 		fmt.Fprintf(os.Stderr, "yolo internal daemon: unknown daemon %q\n", args[0])

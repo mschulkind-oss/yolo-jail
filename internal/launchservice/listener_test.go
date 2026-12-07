@@ -1,7 +1,7 @@
 package launchservice
 
 // listener_test.go pins a credential DOORWAY's two halves in this package
-// (docs/design/host-notch-services.md HS-D15): its admission (AdmitDoorway, the rule every host
+// (docs/reference/host-notch-services.md HS-D15): its admission (AdmitDoorway, the rule every host
 // half passes), its plan at the launch's own address and token (PlanAt), and its daemon side
 // (ServeListener), run as this test binary under Start exactly as a launch runs
 // `yolo internal daemon <adapter>`.

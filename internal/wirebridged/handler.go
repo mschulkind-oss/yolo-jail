@@ -93,7 +93,7 @@ func NewCodexResponsesHandler(upstreamBaseURL, brokerEndpoint string) http.Handl
 // NewCodexResponsesHandlerUnix is NewCodexResponsesHandler for the bridge's HOST HALF: the
 // access-only view comes from the host broker's private socket (openauthclient.RequestUnix), the
 // path managed host Codex and pi use, never from a jail endpoint file
-// (docs/design/host-notch-services.md HS-D3).
+// (docs/reference/host-notch-services.md HS-D3).
 func NewCodexResponsesHandlerUnix(upstreamBaseURL, brokerSocket string) http.Handler {
 	return newCodexResponsesHandler(upstreamBaseURL, func(stderr io.Writer) (openauthclient.AccessTokenView, error) {
 		return openauthclient.RequestAccessTokenUnix(brokerSocket, stderr)

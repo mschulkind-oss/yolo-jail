@@ -1,7 +1,7 @@
 package wirebridged
 
 // hosthalf.go is `yolo internal daemon wire-bridge`: the bridge's HOST HALF, a launch-owned
-// service (docs/design/host-notch-services.md; internal/launchservice). A host launch
+// service (docs/reference/host-notch-services.md; internal/launchservice). A host launch
 // (`yolo host --`, the wrappers) or a macos-user launch starts it as its own child when an agent
 // it runs is paired through the bridge or routed through it by a via or a carrier, and stops it
 // when that agent exits.
@@ -12,7 +12,7 @@ package wirebridged
 // jail home's key files (keyFor), the Codex route's access-token view from the host broker's
 // private socket rather than a jail endpoint file (HS-D3), and no endpoint file is published.
 // It serves every route its input's tables select, as a jail's bridge does: the adapter route,
-// and the via routes on the via address the launch reserved for it (docs/design/host-notch-services.md
+// and the via routes on the via address the launch reserved for it (docs/reference/host-notch-services.md
 // HS-D30, which superseded HS-D13's "adapter route only"; wire-bridge-gateway.md WG-I46), each via
 // route signing or keying with the credential the launch's input carries for its agent (keyFor).
 // A selection that routes nothing here is a launch that should not have started it, so it says

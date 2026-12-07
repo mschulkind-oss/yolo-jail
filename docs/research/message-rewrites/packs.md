@@ -270,7 +270,7 @@ Sites: `internal/hostfloor/patched.go:490`, `internal/hostfloor/built.go:232` ("
 - **Where:** `internal/packload/served.go:263-266` — `yolo host --` explains a withheld variable.
 - **Before:**
   ```text
-  which `yolo host --` opens for no selection: at the host a jail daemon runs only as a doorway opened for the one agent a launch runs, and only when every pointer to it is gated on that agent's selected profile or provider, which this one's is not (docs/design/host-notch-services.md HS-D15, HS-D22)
+  which `yolo host --` opens for no selection: at the host a jail daemon runs only as a doorway opened for the one agent a launch runs, and only when every pointer to it is gated on that agent's selected profile or provider, which this one's is not (docs/reference/host-notch-services.md HS-D15, HS-D22)
   ```
 - **After:**
   ```text
@@ -282,7 +282,7 @@ Sites: `internal/hostfloor/patched.go:490`, `internal/hostfloor/built.go:232` ("
 - **Where:** `internal/packload/served.go:870-872` — a launch or `yolo check` reports that a profile's route changes nothing for an agent.
 - **Before:**
   ```text
-  %s's config does not point it at the %q service, so the %s has no effect on %s (its config is what it would be without it) and the service is not started for it (docs/design/host-notch-services.md HS-D30)
+  %s's config does not point it at the %q service, so the %s has no effect on %s (its config is what it would be without it) and the service is not started for it (docs/reference/host-notch-services.md HS-D30)
   ```
 - **After:**
   ```text

@@ -463,7 +463,7 @@ instead of compiling a replacement during launch.
     ([JD-9](macos-user-provisioning.md#JD-9));
   - a **doorway**: a daemon that also declares a host argv (`jail_daemon.host_cmd`), which opens
     outside the sandbox for this launch instead, as a listener the launch owns on the Mac's
-    loopback the agent shares ([HS-D15](../design/host-notch-services.md#HS-D15)). Both shipped
+    loopback the agent shares ([HS-D15](host-notch-services.md#HS-D15)). Both shipped
     credential adapters, the OpenAI refresh adapter and the AWS credential adapter, are doorways
     since 2026-09-29, so no shipped pack hands the sandbox a daemon today, and the supervisor
     runs only for a pack that declares a jail daemon without a host argv;

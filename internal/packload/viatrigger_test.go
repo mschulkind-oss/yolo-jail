@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// viatrigger_test.go pins THE VIA TRIGGER's what-if (ViaRoutedServices; docs/design/host-notch-services.md
+// viatrigger_test.go pins THE VIA TRIGGER's what-if (ViaRoutedServices; docs/reference/host-notch-services.md
 // HS-D30) and the file-carried reading `yolo host --` decides by (FileCarriedVia, HS-D31), over the
 // shipped packs: a notch that serves no wire bridge asks whether serving it would route an agent
 // through it, by its profile's `via` or by the profile's carrier (WG-I44).

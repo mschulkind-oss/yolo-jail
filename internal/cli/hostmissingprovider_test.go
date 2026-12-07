@@ -8,7 +8,7 @@ package cli
 // Claude login while the footer said "codex (bridge)". Then it refused, first as a missing
 // provider and then as ES-D18's unserved bridge. Now openai-auth and wire-bridge join through
 // claude's `needs`, and every spelling starts the bridge's host half for claude
-// (docs/design/host-notch-services.md).
+// (docs/reference/host-notch-services.md).
 
 import (
 	"io"
@@ -25,7 +25,7 @@ const claudeAlone = `{"packs": ["claude"]}`
 // EVERY FRONT DOOR: the four spellings the dig measured exiting 0 on claude's own login, each
 // through cli.Main in a child process with a fake claude first on PATH that prints what it was
 // handed. Each now starts the wire bridge's host half for claude and points claude at it
-// (docs/design/host-notch-services.md §9). The child is this test binary re-run with the spelling
+// (docs/reference/host-notch-services.md §9). The child is this test binary re-run with the spelling
 // in an env var, as TestLeadingProfileReachesHostExec does, because Main writes to the process's
 // own streams; its OpenAI prelaunch is stubbed, as every host cell's is (hostGateHome).
 func TestEveryHostSpellingOfClaudeOnCodexStartsTheBridge(t *testing.T) {

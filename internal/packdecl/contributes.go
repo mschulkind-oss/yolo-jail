@@ -1285,7 +1285,7 @@ type Contribution struct {
 	// HostDaemon is the service's HOST half: the argv a host launch (`yolo host --`, the
 	// wrappers) and a macos-user launch run as a launch-owned child when the one agent they
 	// start is paired through this service, or, for a pure worker (a service no adaptation
-	// names), beside the command (internal/launchservice; docs/design/host-notch-services.md
+	// names), beside the command (internal/launchservice; docs/reference/host-notch-services.md
 	// OQ-HS4, HS-D29). It runs for a pack yolo ships or a local one, never a fetched one
 	// (HS-D27), and is restarted under the jail daemon's `restart` when it dies (HS-D28). On
 	// macos-user an admitted host half that serves the pack's adaptation is why the guest
@@ -2487,7 +2487,7 @@ type ServiceJailDaemon struct {
 // ServiceHostDaemon is a service's HOST half, run by internal/launchservice as a child of the
 // one host or macos-user launch whose agent is paired through the service (or, for a pure
 // worker, beside its command: HS-D29), for that launch's lifetime
-// (docs/design/host-notch-services.md OQ-HS3, OQ-HS4). The launch hands it its address and
+// (docs/reference/host-notch-services.md OQ-HS3, OQ-HS4). The launch hands it its address and
 // caller token in a 0600 input file, never on the argv, and stops it when the command exits.
 // A host half runs for a pack yolo ships or a local one (packload.Pack.MayRunHostHalf); a
 // fetched pack's is refused by name (HS-D27, OQ-HS5), and on macos-user its service's jail

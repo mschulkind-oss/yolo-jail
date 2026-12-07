@@ -311,7 +311,7 @@ func (o *Options) checkLoopholes(r *reporter) {
 // reportPlacementRefusedDoorway reports, as a [FAIL], a loophole whose host service the placement
 // rule (docs/reference/loophole-system.md#the-placement-rule) refuses while a doorway the next
 // launch on rt serves forwards to it, and reports whether it did. That launch refuses on every
-// backend (docs/design/host-notch-services.md#HS-D34, run's refusePlacementOfDoorways), so the row
+// backend (docs/reference/host-notch-services.md#HS-D34, run's refusePlacementOfDoorways), so the row
 // says so and names the fix. Only where the backend's spawn would start the service
 // (run.HostServiceAdmittedOn), as the launch judges it; a loophole with no served doorway keeps
 // the rows below, since its launch only skips the service.

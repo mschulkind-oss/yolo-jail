@@ -1,6 +1,6 @@
 package wirebridged
 
-// hosthalf_test.go pins the bridge's HOST HALF (hosthalf.go; docs/design/host-notch-services.md):
+// hosthalf_test.go pins the bridge's HOST HALF (hosthalf.go; docs/reference/host-notch-services.md):
 // its inputs come from the launch's input file, a provider key from that input rather than a jail
 // key file, the Codex route's view from the host broker socket, and it publishes no endpoint file.
 
@@ -280,7 +280,7 @@ func runHostHalfFor(t *testing.T, getenv func(string) string) {
 	}
 }
 
-// THE HOST HALF SERVES A VIA ROUTE (docs/design/host-notch-services.md HS-D30, superseding HS-D13's
+// THE HOST HALF SERVES A VIA ROUTE (docs/reference/host-notch-services.md HS-D30, superseding HS-D13's
 // "adapter route only"): pi on bedrock-bridge, from the launch's input tables alone, is served on
 // its via address behind the caller token, and with no AWS credential in the input its route
 // answers 503 naming runtime's URL composed from the provider's region — the assertion a jail's

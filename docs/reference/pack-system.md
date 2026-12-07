@@ -2553,7 +2553,7 @@ or on macos-user, which bind nothing, and not in a jail with the loophole off. T
 variables are then delivered only where that daemon is served: in a container launch whose
 payload includes it, in the macos-user guest or at the doorway that launch opens for it, and at
 `yolo host` at the doorway it opens for its one agent, aws-auth's for an agent on a Bedrock
-provider ([`host-notch-services.md` §4.8](../design/host-notch-services.md#48-yolo-host)). They
+provider ([`host-notch-services.md` §4.8](host-notch-services.md#48-yolo-host)). They
 are left out, and the launch names them and why, wherever nothing serves the daemon, such as a
 loophole left disabled or `yolo host env`, which runs no process. An address nothing serves is a
 dead pointer, and on a shared loopback it

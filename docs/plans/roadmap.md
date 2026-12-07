@@ -220,7 +220,7 @@ or opportunistic filler when higher-milestone lanes are idle.
     [declaration parity](../design/declaration-parity.md),
     [provisioner sets](../design/provisioner-sets.md),
     [pack buildable programs](../design/pack-buildable-programs.md), and
-    [host-notch services (`HS-D35`, `BUILT`)](../design/host-notch-services.md).
+    [host-notch services (`HS-D35`, graduated)](../reference/host-notch-services.md).
 
 26. [Git sourced skills and AWS verification](git-skills-aws-verification.md#separate-measurements-and-nonblocking-review-notes) —
     N7 ran on Linux; Mac witnesses W-GSS1–3 remain.

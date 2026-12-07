@@ -618,13 +618,13 @@ pointed at a service that never started (`run.Options.placementWorkspace`,
 `refusePlacementOfDoorways`).
 
 **Every backend refuses that doorway the same way**
-([HS-D34](../design/host-notch-services.md#HS-D34)). A container jail runs the doorway inside as
+([HS-D34](host-notch-services.md#HS-D34)). A container jail runs the doorway inside as
 a jail daemon, and macos-user opens it outside the sandbox, so either one would answer every
 request `ServiceUnreachable` behind the refused service. Both launches refuse after the
 config-change gate and before the keeper's spawn, a join or any host service (a macos-user dry
 run is refused too), through the same check (`refusePlacementOfJailDoorways`). A service that fails at spawn for any
 other reason still leaves its doorway answering with the reason
-([HS-D19](../design/host-notch-services.md#HS-D19)).
+([HS-D19](host-notch-services.md#HS-D19)).
 
 > [!WARNING]
 > **The rule cannot be complete, and it has two edges.** yolo knows the workspace it is
@@ -1156,8 +1156,8 @@ one of two clauses, per contribution, pointing at `yolo config-ref` for the reas
 - **At launch only.** A credential loophole whose `jail_daemon` declares a `host_cmd`, in a pack
   yolo ships, has a client off-container, the agent `yolo host --` runs: its **doorway** opens at
   `yolo host -- <program>` for the agent whose selection asks for it, and closes when that agent
-  exits ([HS-D15](../design/host-notch-services.md#HS-D15), built at the host by
-  [HS-D21](../design/host-notch-services.md#HS-D21)). *Doorway* is that ruling's word for the thin
+  exits ([HS-D15](host-notch-services.md#HS-D15), built at the host by
+  [HS-D21](host-notch-services.md#HS-D21)). *Doorway* is that ruling's word for the thin
   adapter an agent's client talks to, which checks the launch's caller token and forwards to the
   host daemon. The apply decides this with the launch's own composition and admission check
   (`run.HostDoorwayLoopholes` re-runs `run.PlanHostDoorways`'), so it names what an enabled
@@ -1165,8 +1165,8 @@ one of two clauses, per contribution, pointing at `yolo config-ref` for the reas
   two ways. Every selected pack's loophole is read as running, because a pack's loophole has no
   switch at any notch. And there is no selection filter, since the apply runs no agent, so
   `openai-auth-broker` is named: a launch opens its doorway for no selection
-  ([HS-D22](../design/host-notch-services.md#HS-D22)), and `yolo host -- codex` serves that
-  address from its own managed launch instead ([HS-D20](../design/host-notch-services.md#HS-D20)).
+  ([HS-D22](host-notch-services.md#HS-D22)), and `yolo host -- codex` serves that
+  address from its own managed launch instead ([HS-D20](host-notch-services.md#HS-D20)).
 - **Does not apply.** Every other loophole, and the reason is not the naive one. A loophole's
   effect *is* on the host, so "not applicable off-container" reads as obviously wrong. The honest
   reason is the inverse, and it is spelled out (in `config-ref`, and as the kind's entry in

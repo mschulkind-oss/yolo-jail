@@ -258,7 +258,7 @@ integration runs had spiked to 28–34/day (with 6 of 16 overlapping runs failin
 - A port-0 bind race seen once in four unit runs (`TestEnvOverrideRefusesTheMacosUserLaunch`,
   where the claude broker's front claimed the Codex doorway's port before bind) was fixed via
   reserved bound sockets (`internal/launchservice/reserve.go`, [`NC-D69`](../plans/notch-convergence.md#NC-D69),
-  [`HS-D26`](../design/host-notch-services.md#HS-D26)).
+  [`HS-D26`](host-notch-services.md#HS-D26)).
 
 ### 2026-10-08 clean-tree retake (`b2eeffc12b63`)
 

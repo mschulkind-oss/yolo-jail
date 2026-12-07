@@ -100,7 +100,7 @@ no machine-wide watcher), and
   launch before any host service or the container exists, that owns the jail for its whole life
   and exits once the jail is known gone. At `macos-user` and `yolo host`, one per workspace per
   notch whenever a launch holds something sessions share. It is **not** a supervisor (it restarts
-  nothing except supervised `macos-user` doorways/services per [HS-D28](../design/host-notch-services.md#HS-D28),
+  nothing except supervised `macos-user` doorways/services per [HS-D28](host-notch-services.md#HS-D28),
   and nothing restarts it), **not** a central watcher (it serves one key), and **not** a
   housekeeper (it cleans up only what its own jail made, [JL-D23](#JL-D23)).
 - **Hold process.** The container's main process (`YOLO_JAIL_MAIN=hold`), which runs boot and
@@ -508,7 +508,7 @@ Key mechanisms:
 - **At `macos-user`** ([JL-D38](#JL-D38), [JL-D86](#JL-D86), [JL-D88](#JL-D88)): the keeper
   owns everything outside the sandbox — one host-services dir per key, fronts, fronted daemons,
   credential-view registration, doorways, launch-owned services (adopting their reserved sockets
-  via `--reserved-fd` so restarts under [HS-D28](../design/host-notch-services.md#HS-D28) keep
+  via `--reserved-fd` so restarts under [HS-D28](host-notch-services.md#HS-D28) keep
   their addresses), and (once built) host-side sidecars and the ping box. All sessions share the
   keeper's listeners and caller tokens, fixing workspace env-file and `.codex/auth.json`
   clobbering between concurrent sandboxes.
@@ -519,7 +519,7 @@ Key mechanisms:
   `owners/<key>.granted` so joiners skip redundant `chmod +a` calls ([JL-D88](#JL-D88)).
 - **At `yolo host`** ([OQ-JL9](#OQ-JL9)): the keeper owns only what a workspace's sessions share
   (sidecars and ping box). The bridge's host half, the AWS doorway
-  ([HS-D21](../design/host-notch-services.md#HS-D21)), and the Codex refresh adapter (whose
+  ([HS-D21](host-notch-services.md#HS-D21)), and the Codex refresh adapter (whose
   machine-wide home keeps [NC-D18](../plans/notch-convergence.md#NC-D18)'s shared token and
   lock) stay each launch's own.
 - **The roster and contract version** ([JL-D38](#JL-D38), [JL-D45](#JL-D45)). `owners/<key>.keeper.json`
@@ -603,13 +603,13 @@ lock and runs as before (`yolo host` execs or stays resident only for its own se
 
 ### Host-service lifetime under the keeper
 
-Under [JL-D43](#JL-D43), [OQ-HS3](../design/host-notch-services.md#11-decision-ledger)'s *"a
+Under [JL-D43](#JL-D43), [OQ-HS3](host-notch-services.md#11-decision-ledger)'s *"a
 host service lives for the launch that starts it"* reads as the **key's life** for everything a
 keeper holds (the jail at container backends; one workspace's sessions at `macos-user` or
 `yolo host`), and literally as the launch for what a session keeps (sandbox-account processes at
 `macos-user`; the bridge, AWS doorway, and Codex adapter at `yolo host`). Nothing outlives the
 key's last session, `yolo host apply` still renders no per-launch address, and `yolo host env`
-still refuses bridged profiles. [HS-D15](../design/host-notch-services.md#HS-D15)'s doorway
+still refuses bridged profiles. [HS-D15](host-notch-services.md#HS-D15)'s doorway
 placement is unchanged; at `macos-user` its owner is the keeper.
 
 ---
@@ -685,7 +685,7 @@ half is a designer decision reversible by the owner).
 | <a id="OQ-JL6"></a>[OQ-JL6](#OQ-JL6) | **Maintainer ruling:** A; no linger. *"As soon as the last one exits, the jail shuts down. So no, with one tab there is no way to re-enter the same jail."* A lone tab's agent switch is a fresh launch; a bare `yolo` shell switches agents with no teardown ([JL-D11](#JL-D11), [JL-D12](#JL-D12)). | 2026-09-29 | ✅ as ledgered |
 | <a id="OQ-JL7"></a>[OQ-JL7](#OQ-JL7) | **Maintainer ruling:** A (*"93A."*). A killed keeper leaves its sessions running without host services, each told when it ends; a new arrival is refused naming the live sessions and `yolo stop`; the container (or key) is reaped once they leave. | 2026-09-29 | ✅ `refuseUnkeptJail`, `endSession` unkept reap, `FinishStop` |
 | <a id="OQ-JL8"></a>[OQ-JL8](#OQ-JL8) | **Maintainer ruling:** A (*"94A."*). A session's agent ends with its pane (its launcher hangs up its own in-jail processes before exiting); the other sessions and the jail carry on. | 2026-09-29 | ✅ attach ([JL-D51](#JL-D51), [JL-D52](#JL-D52)) and first session ([JL-D58](#JL-D58)) |
-| <a id="OQ-JL9"></a>[OQ-JL9](#OQ-JL9) | **Maintainer ruling:** A. *"The keeper holds what a workspace's sessions share, at the scope they share it; the bridge is shared by no one, and the Codex home is shared by the whole machine, where NC-D18 already counts it."* At `yolo host`, the bridge's host half, AWS doorway ([HS-D21](../design/host-notch-services.md#HS-D21)), and Codex refresh adapter stay each launch's own, keeping [NC-D18](../plans/notch-convergence.md#NC-D18)'s machine-wide token and lock. | 2026-10-10 | ✅ as today: launch-owned |
+| <a id="OQ-JL9"></a>[OQ-JL9](#OQ-JL9) | **Maintainer ruling:** A. *"The keeper holds what a workspace's sessions share, at the scope they share it; the bridge is shared by no one, and the Codex home is shared by the whole machine, where NC-D18 already counts it."* At `yolo host`, the bridge's host half, AWS doorway ([HS-D21](host-notch-services.md#HS-D21)), and Codex refresh adapter stay each launch's own, keeping [NC-D18](../plans/notch-convergence.md#NC-D18)'s machine-wide token and lock. | 2026-10-10 | ✅ as today: launch-owned |
 | <a id="JL-D1"></a>JL-D1 | *Implementation decision.* **pid 1 is a hold process, and every session enters by exec.** | 2026-09-29 | ✅ `entrypoint.holdJail`, `run.startJailMain`, `run.firstSessionExecCmd` |
 | <a id="JL-D2"></a>JL-D2 | *Implementation decision.* **The count is a host-only kernel lock**, one shared file per container name taken under the launch lock; `ExecIDs` is display-only ([JL-P2](#JL-P2)). | 2026-09-29 | ✅ `internal/cli/run/sessionlock.go` |
 | <a id="JL-D3"></a>JL-D3 | *Implementation decision.* **An unopenable lock means "sessions remain"**; the keeper waits only for the container's own end ([JL-P3](#JL-P3)). | 2026-09-29 | ✅ `keeper.watchSessions` |
@@ -723,12 +723,12 @@ half is a designer decision reversible by the owner).
 | <a id="JL-D35"></a>JL-D35 | *Implementation decision.* **The keeper takes its own embedded pack-tree lease and resolves packs from the staged pack tree**, never from the fresh launch's per-process trees. | 2026-09-29 | ✅ `checkPlan`, `loadPackTree`, `adoptPackRecords` |
 | <a id="JL-D36"></a>JL-D36 | *Implementation decision* ([OQ-JL5](#OQ-JL5)). **A `yolo host` launch with a keeper stays resident as its session** (`launchservice.RunAgent` shape) because inherited flocks miscount both ways; one with no keeper keeps `exec`'ing. | 2026-09-29 | — waits on `agent-event-watchers.md` |
 | <a id="JL-D37"></a>JL-D37 | *Implementation decision.* **One keeper per key, one key per workspace per notch** (`<cname>` for containers; `<cname>.macos-user`, `<cname>.guest`, `<cname>.host`); keys never span notches; `WorkspaceScopeBreach` dirs get no key. | 2026-09-29 | ✅ at `macos-user` ([JL-D86](#JL-D86)) |
-| <a id="JL-D38"></a>JL-D38 | *Implementation decision.* **At `macos-user` the keeper holds everything outside the sandbox** (one host-services dir, fronts, fronted daemons, credential view, doorways, launch-owned services with [HS-D28](../design/host-notch-services.md#HS-D28) supervision, sidecars/box); sandbox-account `sudo` steps stay per-session; keeper writes `0600` roster. | 2026-09-29 | ✅ at `macos-user` less sidecars/box ([JL-D86](#JL-D86), [JL-D88](#JL-D88)) |
+| <a id="JL-D38"></a>JL-D38 | *Implementation decision.* **At `macos-user` the keeper holds everything outside the sandbox** (one host-services dir, fronts, fronted daemons, credential view, doorways, launch-owned services with [HS-D28](host-notch-services.md#HS-D28) supervision, sidecars/box); sandbox-account `sudo` steps stay per-session; keeper writes `0600` roster. | 2026-09-29 | ✅ at `macos-user` less sidecars/box ([JL-D86](#JL-D86), [JL-D88](#JL-D88)) |
 | <a id="JL-D39"></a>JL-D39 | *Implementation decision.* **A joining launch counts itself, reads the roster, and starts nothing the keeper holds**; missing services take refusal or `YOLO_ALLOW_ATTACH_SKEW=1`, never automatic restart. | 2026-09-29 | ✅ `arriveMacosUser`, `seedFromRoster`, `joinMacosUserKeeper` |
 | <a id="JL-D40"></a>JL-D40 | *Implementation decision.* **At every notch the last session streams the keeper's teardown**; keeper ends on lifeline/start failure before ready or `LOCK_EX` after; `macos-user` session launcher gets `RunAgent` signal handling. | 2026-09-29 | ✅ `macosuserarm.go` ([JL-D85](#JL-D85)), `endMacosUserSession` ([JL-D86](#JL-D86)) |
 | <a id="JL-D41"></a>JL-D41 | *Implementation decision.* **Fresh `macos-user`/`yolo host` launches disclose the keeper naming the setup; joiners print `keeper: joined ...` plus held disclosures.** | 2026-09-29 | ✅ `macosUserKeeperLine`, `joinedKeeperLine` ([JL-D86](#JL-D86), [JL-D89](#JL-D89)) |
 | <a id="JL-D42"></a>JL-D42 | *Implementation decision.* **No keeper is spawned when a launch's plan holds nothing a keeper at its notch owns**; runs as before without session lock. | 2026-09-29 | ✅ `macosUserKeeps` ([JL-D86](#JL-D86)) |
-| <a id="JL-D43"></a>JL-D43 | *Implementation decision.* **[OQ-HS3](../design/host-notch-services.md#11-decision-ledger)'s "launch" is the key's life for what a keeper holds, and the launch itself for what a session keeps**; [HS-D15](../design/host-notch-services.md#HS-D15) reads the same way. | 2026-09-29 | ✅ as ledgered |
+| <a id="JL-D43"></a>JL-D43 | *Implementation decision.* **[OQ-HS3](host-notch-services.md#11-decision-ledger)'s "launch" is the key's life for what a keeper holds, and the launch itself for what a session keeps**; [HS-D15](host-notch-services.md#HS-D15) reads the same way. | 2026-09-29 | ✅ as ledgered |
 | <a id="JL-D44"></a>JL-D44 | *Implementation decision* ([OQ-JL7](#OQ-JL7) at `macos-user`/`yolo host`). **Unkept keys refuse arrivals naming live sessions and `yolo stop`; `yolo stop` ends keeper and live sessions via per-session records** (`--at host` for host notch). | 2026-09-29 | ✅ at `macos-user` (`StopMacosUser`, [JL-D86](#JL-D86), [JL-D87](#JL-D87), [JL-D89](#JL-D89)) |
 | <a id="JL-D45"></a>JL-D45 | *Implementation decision.* **Roster carries a contract version** (`keeperRosterContract = 1`); joiners refuse unknown versions naming `yolo stop`. | 2026-09-29 | ✅ `keeperstate.go` ([JL-D86](#JL-D86)) |
 | <a id="JL-D46"></a>JL-D46 | *Retired step-2 transition decision* (hold followed first session until keeper landed). | 2026-09-29 | retired at step 3 |

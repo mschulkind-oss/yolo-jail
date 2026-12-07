@@ -365,7 +365,7 @@ func moduleClaims(mod LoopholeModule, hostHalf bool) []loopholeClaim {
 	}
 	// A DOORWAY'S HOST ARGV (`jail_daemon.host_cmd`) is host execution too: a launch whose agent
 	// shares the host's loopback runs it outside its sandbox, as the user, in place of the jail
-	// daemon (docs/design/host-notch-services.md HS-D15). RAW, so its {listen} survives. ONLY FOR
+	// daemon (docs/reference/host-notch-services.md HS-D15). RAW, so its {listen} survives. ONLY FOR
 	// A PACK YOLO SHIPS OR A LOCAL ONE, because those are the packs whose host argv a launch
 	// admits (internal/launchservice's AdmitDoorway; HS-D12's origin rule, widened to a local pack
 	// by HS-D27): a fetched pack's is refused at every launch and runs nowhere, so claiming it

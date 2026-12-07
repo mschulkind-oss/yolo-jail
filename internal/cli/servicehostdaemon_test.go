@@ -8,7 +8,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
-// EVERY SHIPPED SERVICE'S HOST HALF IS ONE THIS BINARY RUNS (docs/design/host-notch-services.md
+// EVERY SHIPPED SERVICE'S HOST HALF IS ONE THIS BINARY RUNS (docs/reference/host-notch-services.md
 // OQ-HS4): its argv is `yolo internal daemon <name>`, admitted by the launch's gate, and the
 // daemon group knows the name. A host half naming a daemon the group lacks would pass validation
 // and then refuse every bridged host launch at its start.

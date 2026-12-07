@@ -123,7 +123,7 @@ func TestResolvePackDeclarationModeAnswersAsTheLaunchDoes(t *testing.T) {
 }
 
 // AN EMBEDDED ENTRY RESOLVES OFFICIAL, IN EVERY MODE, and nothing else does (packload.Pack.Official,
-// the mark that admits a service's host half, docs/design/host-notch-services.md OQ-HS4). A local
+// the mark that admits a service's host half, docs/reference/host-notch-services.md OQ-HS4). A local
 // pack that takes an embedded pack's name is not yolo's, whatever it declares.
 func TestResolvePackMarksOnlyAnEmbeddedEntryOfficial(t *testing.T) {
 	for _, spec := range []ResolvePackSpec{{}, {Dest: filepath.Join(t.TempDir(), "wire-bridge")}} {
@@ -152,7 +152,7 @@ func TestResolvePackMarksOnlyAnEmbeddedEntryOfficial(t *testing.T) {
 // A FILE:// ENTRY, THE CONVENTIONAL LOCAL PACK INCLUDED, RESOLVES LOCAL, in both modes and through
 // its filters, and a FETCHED one does not, though its repository is a path on this machine too:
 // packload.Pack.Local is what admits a pack's host half at the host and on macos-user
-// (docs/design/host-notch-services.md HS-D27), and only the user's own file:// line, or the
+// (docs/reference/host-notch-services.md HS-D27), and only the user's own file:// line, or the
 // directory beside their config, is that word. An embedded entry is official and not local.
 // Deleting the Local line in ResolvePack fails every local case.
 func TestResolvePackMarksAFileEntryLocalAndAFetchedOneNot(t *testing.T) {

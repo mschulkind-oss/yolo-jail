@@ -18,7 +18,7 @@ import (
 const wireBridgeHostHalfArgv = "internal daemon wire-bridge"
 
 // TestMacosUserRunsTheWireBridgeHostHalfForABridgedProfile is HS-D14
-// (docs/design/host-notch-services.md §4.7) on the hardware. With `claude` profiled at `cerebras`,
+// (docs/reference/host-notch-services.md §4.7) on the hardware. With `claude` profiled at `cerebras`,
 // the macos-user guest declines the bridge's jail daemon, and the launch starts the bridge's HOST
 // HALF itself: outside Seatbelt, as the host user, on a loopback port this launch picked, answering
 // only this launch's caller token, and stopped when the command exits.

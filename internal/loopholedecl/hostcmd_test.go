@@ -2,7 +2,7 @@ package loopholedecl_test
 
 // hostcmd_test.go pins `jail_daemon.host_cmd` (JailDaemon.HostCmd): the argv that opens a
 // credential DOORWAY on the host, as a launch-owned listener, for a launch whose agent shares the
-// host's loopback (docs/design/host-notch-services.md HS-D15). It is carried raw, with {listen} as
+// host's loopback (docs/reference/host-notch-services.md HS-D15). It is carried raw, with {listen} as
 // its one token, and refused where it could open a doorway nobody's clients reach or that answers
 // anyone.
 

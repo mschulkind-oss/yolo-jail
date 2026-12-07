@@ -126,7 +126,7 @@ func protocolPairingGap(packs []*packload.Pack, merged *jsonx.OrderedMap, served
 			"did not resolve (" + err.Error() + "). The launch will report this problem " +
 			"first; the pairing is unchecked until it is fixed"}
 	}
-	// THE VIA TRIGGER, PREDICTED (docs/design/host-notch-services.md HS-D30): a launch that runs pack
+	// THE VIA TRIGGER, PREDICTED (docs/reference/host-notch-services.md HS-D30): a launch that runs pack
 	// services as launch-owned host halves (macos-user, the one such runtime `check` predicts) plans
 	// the service a via or a carrier routes a profiled agent through once served, and composes
 	// against it, so the via is served there and the via gate below asks of it, as the launch does.

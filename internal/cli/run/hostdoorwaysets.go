@@ -53,7 +53,7 @@ import (
 
 // HostDoorwayLoopholes names each loophole of packs whose credential doorway the host notch
 // composes, the one a `yolo host --` launch opens for an agent whose selection asks for it
-// (docs/design/host-notch-services.md HS-D15, HS-D21), with a login loophole named whether or not
+// (docs/reference/host-notch-services.md HS-D15, HS-D21), with a login loophole named whether or not
 // it has its profile yet, and no selection filter (this file's header says why). cfg is the user-scope
 // config, whose loophole settings the set is discovered with. Empty when no pack ships a
 // loophole, in which case nothing is discovered.

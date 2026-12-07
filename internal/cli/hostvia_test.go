@@ -1,7 +1,7 @@
 package cli
 
 // hostvia_test.go pins `via` at the host notch (docs/design/wire-bridge-gateway.md WG-I12, as
-// WG-I46 narrowed it; docs/design/host-notch-services.md HS-D30 to HS-D32). `yolo host env` and the
+// WG-I46 narrowed it; docs/reference/host-notch-services.md HS-D30 to HS-D32). `yolo host env` and the
 // footer's tables carry no via URL even when the user lists wire-bridge in `packs`, which gives
 // ResolveProfiles a via_address to resolve there: neither owns a process a service could live
 // beside. `yolo host --` starts the bridge's host half for a via or a carrier that routes its agent
@@ -130,7 +130,7 @@ set = { AWS_CONTAINER_CREDENTIALS_FULL_URI = "` + deadLoopbackURL(t) + `" }
 `
 }
 
-// COPILOT ON A BEDROCK BRIDGE PROFILE AT `yolo host` (docs/design/host-notch-services.md HS-D30):
+// COPILOT ON A BEDROCK BRIDGE PROFILE AT `yolo host` (docs/reference/host-notch-services.md HS-D30):
 // `-p bedrock-bridge -- copilot` (the profile's via) and `-p bedrock -- copilot` (the carrier,
 // WG-I44) each start the bridge's host half for the launch, point copilot at the adapter address
 // composed for the via at the port the launch picked, with the caller token as its key, and the

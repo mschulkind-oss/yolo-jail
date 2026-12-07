@@ -976,7 +976,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 
 	// hostServicesStart: this is the one front door that owns its command's lifetime, so a
 	// profile paired through a pack service runs that service's host half for the command
-	// (docs/design/host-notch-services.md; OQ-NC1 A, OQ-HS3 per launch).
+	// (docs/reference/host-notch-services.md; OQ-NC1 A, OQ-HS3 per launch).
 	var launch *hostComposition
 	trace.phase(errw, "host.compose", "Composing the launch", func(w io.Writer) bool {
 		launch = composeHostLaunchWith(cmd[0], flags.profile, flags.grant, func(msg string) {
@@ -1190,7 +1190,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 			defer hostSession.End()
 		}
 	}
-	// THE LAUNCH-OWNED SERVICES (docs/design/host-notch-services.md §4.4): started after the
+	// THE LAUNCH-OWNED SERVICES (docs/reference/host-notch-services.md §4.4): started after the
 	// agent resolved on PATH and after the prelaunch, so a missing agent starts nothing and the
 	// OpenAI login exists before the bridge asks for a view; the agent starts only once each
 	// service is listening, and every one stops when the agent exits. Said on stderr, every
@@ -1919,7 +1919,7 @@ type hostComposition struct {
 	// sorted, for the disclosure to name.
 	unservedVias []string
 	// viaWhy is, keyed by profile, this launch's own line for a via or carrier it cleared because
-	// the agent's own config files carry it (planHostViaService; docs/design/host-notch-services.md
+	// the agent's own config files carry it (planHostViaService; docs/reference/host-notch-services.md
 	// HS-D31), which the "Not set at this notch" block prints in place of the notch's line.
 	viaWhy map[string]string
 	// serviceVars is what the credential gate composed for the agent that its launch-owned service
@@ -1963,10 +1963,10 @@ type hostComposition struct {
 	configuredSet []string
 	// services are the launch-owned services this composition planned (hostServicesStart), or
 	// the one a pairing needs (hostServicesDetect, with no ports or token): zero or one, since
-	// one agent resolves one pairing (docs/design/host-notch-services.md §4.2).
+	// one agent resolves one pairing (docs/reference/host-notch-services.md §4.2).
 	services []*launchservice.Plan
 	// workers are the PURE WORKERS whose host half this launch starts beside its agent
-	// (hostPureWorkers; docs/design/host-notch-services.md §1.2, HS-D29), planned only by the
+	// (hostPureWorkers; docs/reference/host-notch-services.md §1.2, HS-D29), planned only by the
 	// front door that runs the agent, and workerNotes the line for every other worker the
 	// selection holds: one that runs only in a jail, one whose host half is refused, one no gate
 	// of the selection asks for, or, at a front door that runs no agent, one that only
@@ -1974,7 +1974,7 @@ type hostComposition struct {
 	workers     []*launchservice.Plan
 	workerNotes []string
 	// doorways are the credential doorways this launch opens for its agent
-	// (run.PlanHostDoorways; docs/design/host-notch-services.md HS-D15, HS-D21), planned only
+	// (run.PlanHostDoorways; docs/reference/host-notch-services.md HS-D15, HS-D21), planned only
 	// by the front door that runs the agent, and the reason each one it leaves closed is closed.
 	doorways *run.HostDoorways
 	// frontedWhy is why the host notch serves no FRONTED HOST LOOPHOLE (run.HostFrontedWhy;
@@ -2293,7 +2293,7 @@ func (c *hostComposition) unservedLines(byLaunch packload.LaunchServes) []string
 // managedHostVars is a managed host launch's word on each withheld variable: served for one it
 // sets from a server of its own (openaiauthhost's Codex adapter), and otherwise the launch's own
 // reason when it did not start that server (NotServed: no login and no terminal), so the line
-// names the cause the launch knows rather than the notch's (docs/design/host-notch-services.md
+// names the cause the launch knows rather than the notch's (docs/reference/host-notch-services.md
 // HS-D20, HS-D22). nil when there is no managed launch.
 func managedHostVars(managed managedOpenAIHostLaunch) packload.LaunchServes {
 	if managed == nil {
@@ -2879,7 +2879,7 @@ func composeHostVarsFor(cfg *jsonx.OrderedMap, workspace, agent, command, profil
 }
 
 // hostServicesMode is what a host composition does when the one agent it composes for is paired
-// through a pack service's adaptation (docs/design/host-notch-services.md §4.2, the trigger).
+// through a pack service's adaptation (docs/reference/host-notch-services.md §4.2, the trigger).
 type hostServicesMode int
 
 const (
@@ -3093,7 +3093,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 		return c
 	}
 
-	// THE VIA TRIGGER (docs/design/host-notch-services.md HS-D30, HS-D31; OQ-NC1 A: a selected pack's
+	// THE VIA TRIGGER (docs/reference/host-notch-services.md HS-D30, HS-D31; OQ-NC1 A: a selected pack's
 	// services run at every notch), beside the adapter trigger below and for `yolo host --` only,
 	// the front door that owns its command's lifetime (OQ-HS3): when serving a pack service would
 	// route this agent through it, by its profile's `via` or by the profile's carrier (WG-I44), the
@@ -3226,7 +3226,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 	// resolveConfiguredPack, which reads a git pack from the pack store the way a launch
 	// does. One the store does not have refuses the launch above (NC-D5).
 	//
-	// THE CREDENTIAL DOORWAYS (docs/design/host-notch-services.md HS-D15, the doorway rule;
+	// THE CREDENTIAL DOORWAYS (docs/reference/host-notch-services.md HS-D15, the doorway rule;
 	// HS-D21): a loophole's doorway that this agent's selection asks for, aws-auth's for an
 	// agent on a Bedrock provider, is served at this notch by `yolo host --`, which opens it as
 	// a launch-owned listener on a port it picked, behind a caller token it minted
@@ -3250,7 +3250,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 	}
 	c.doorways = doorways
 	c.frontedWhy = run.HostFrontedWhy(cfg, packs)
-	// THE PURE WORKERS (docs/design/host-notch-services.md HS-D29): every held service no
+	// THE PURE WORKERS (docs/reference/host-notch-services.md HS-D29): every held service no
 	// adaptation names, whose host half no pairing starts. `yolo host --` starts each one the
 	// gate asks for and admission admits, beside the agent; every other front door, and every
 	// worker this launch does not start, gets a line. BEFORE THE GATE, so a pack env pointer at a
@@ -3312,7 +3312,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 			Setting: packload.LoopholeSettingIn(cfg)},
 	}
 	scope, err := packload.ScopeCredentials(c.scopeInput)
-	// A PAIRING THROUGH A PACK SERVICE'S ADAPTATION (docs/design/host-notch-services.md §4.2). The
+	// A PAIRING THROUGH A PACK SERVICE'S ADAPTATION (docs/reference/host-notch-services.md §4.2). The
 	// composition above served nothing, so the gate refused it; a launch that owns its process
 	// runs the service's host half as a launch-owned child and composes the agent against it
 	// (NC-D65: OQ-NC1's option A at the host). One agent resolves one pairing, so this adds at
@@ -3733,7 +3733,7 @@ func hostViaWhatIf(cfg *jsonx.OrderedMap, packs []*packload.Pack,
 	return hostViaRoute{}, nil
 }
 
-// planHostViaService is the host half of THE VIA TRIGGER (docs/design/host-notch-services.md
+// planHostViaService is the host half of THE VIA TRIGGER (docs/reference/host-notch-services.md
 // HS-D30, HS-D31; hostViaWhatIf, the what-if macos-user asks too): for `yolo host --`
 // (hostServicesStart), the plan of the pack service that serving would route this launch's agent
 // through, by profile's `via` or by its carrier (WG-I44), nil when none would; for `yolo host env`
@@ -3855,7 +3855,7 @@ func (c *hostComposition) serviceOnlyLine() string {
 }
 
 // hostPureWorkers is a host composition's answer to the PURE WORKERS of packs
-// (docs/design/host-notch-services.md §1.2: a held service no adaptation names, so no pairing
+// (docs/reference/host-notch-services.md §1.2: a held service no adaptation names, so no pairing
 // starts it as §4.2 starts the bridge): the plans of the ones a `yolo host --` launch starts
 // beside its agent (starts), one line for every worker the launch does not start, in the order
 // the services are held (packload.HeldServices), and, keyed by worker, the clause a withheld pack

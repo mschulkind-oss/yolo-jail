@@ -462,7 +462,7 @@ func literalKeyWarning(packs []*Pack, agent, quoted, provider string, own luahoo
 // selected pack installs agent, and that pack binds the platform for it (bindsPlatform). It is
 // the test the profile line's "reaches nothing" warning applies, exported for the host launch,
 // which opens a platform-gated doorway only for an agent that has a client for it
-// (docs/design/host-notch-services.md HS-D23).
+// (docs/reference/host-notch-services.md HS-D23).
 func AgentBindsPlatform(packs []*Pack, agent, platform string) bool {
 	owner := binOwner(packs, agent)
 	return owner != nil && owner.Decl != nil && bindsPlatform(packs, owner, agent, platform)
