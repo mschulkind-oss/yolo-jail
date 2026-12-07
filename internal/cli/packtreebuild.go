@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -147,7 +148,7 @@ func prunePackTreeOutput(outDir string, m *capture.Manifest, bin string) ([]stri
 	}
 	tree := capture.TreeDir(outDir)
 	for _, d := range dropped {
-		if err := os.RemoveAll(filepath.Join(tree, filepath.FromSlash(d))); err != nil {
+		if err := removeAllWritable(filepath.Join(tree, filepath.FromSlash(d))); err != nil {
 			return nil, fmt.Errorf("dropping %s from the build's output: %w", d, err)
 		}
 	}
@@ -162,6 +163,47 @@ func prunePackTreeOutput(outDir string, m *capture.Manifest, bin string) ([]stri
 	*m = *trimmed
 	sort.Strings(dropped)
 	return dropped, nil
+}
+
+// removeAllWritable removes root and any children beneath it, making read-only directories and
+// regular files writable first so trees like Go's module cache (~/go/pkg/mod, mode 0555/0444) can
+// be unlinked. Symlinks are never chmod-ed because os.Chmod follows them.
+func removeAllWritable(root string) error {
+	if _, err := os.Lstat(root); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		if d.IsDir() {
+			info, ierr := d.Info()
+			if ierr != nil {
+				return nil
+			}
+			if info.Mode().Perm()&0o700 != 0o700 {
+				_ = os.Chmod(p, info.Mode().Perm()|0o700)
+			}
+			return nil
+		}
+		if d.Type().IsRegular() {
+			info, ierr := d.Info()
+			if ierr != nil {
+				return nil
+			}
+			if info.Mode().Perm()&0o200 == 0 {
+				_ = os.Chmod(p, info.Mode().Perm()|0o200)
+			}
+		}
+		return nil
+	})
+	return os.RemoveAll(root)
 }
 
 // packTreeAdmitProblem is a pack-tree build's admit check, "" when its output may be admitted: the

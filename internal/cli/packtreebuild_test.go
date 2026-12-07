@@ -512,3 +512,77 @@ func TestALinkInsideThePackAboveItsSourceIsRefused(t *testing.T) {
 		t.Errorf("the staging holds the host's key")
 	}
 }
+
+// Regression test for YOLO-JAIL-1: `go build` populates ~/go/pkg/mod with read-only files (0444)
+// and directories (0555). prunePackTreeOutput must make dropped subtrees writable before removing
+// them, without following symlinks to modify targets outside the tree.
+func TestPrunePackTreeOutputRemovesReadOnlyGoModCache(t *testing.T) {
+	base := t.TempDir()
+	outDir := filepath.Join(base, "out")
+	tree := capture.TreeDir(outDir)
+
+	progDir := filepath.Join(tree, ".local", "lib", "yolo-programs", "x")
+	writeFile(t, filepath.Join(progDir, "x"), "#!/bin/sh\necho x\n")
+	if err := os.Chmod(filepath.Join(progDir, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(tree, ".local", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../lib/yolo-programs/x/x", filepath.Join(tree, ".local", "bin", "x")); err != nil {
+		t.Fatal(err)
+	}
+
+	outside := filepath.Join(base, "outside-readonly")
+	writeFile(t, outside, "untouched\n")
+	if err := os.Chmod(outside, 0o444); err != nil {
+		t.Fatal(err)
+	}
+
+	modDir := filepath.Join(tree, "go", "pkg", "mod", "example.com", "m@v1.0.0")
+	license := filepath.Join(modDir, "LICENSE")
+	writeFile(t, license, "MIT\n")
+	if err := os.Symlink(outside, filepath.Join(tree, "go", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(license, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	roDirs := []string{
+		modDir,
+		filepath.Join(tree, "go", "pkg", "mod", "example.com"),
+		filepath.Join(tree, "go", "pkg", "mod"),
+	}
+	for _, d := range roDirs {
+		if err := os.Chmod(d, 0o555); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for i := len(roDirs) - 1; i >= 0; i-- {
+			_ = os.Chmod(roDirs[i], 0o755)
+		}
+		_ = os.Chmod(outside, 0o644)
+	})
+
+	m, err := capture.ManifestForTree(tree, "/home/agent", "linux/amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dropped, err := prunePackTreeOutput(outDir, m, "x")
+	if err != nil {
+		t.Fatalf("prunePackTreeOutput failed on read-only go/pkg/mod: %v", err)
+	}
+	if !slices.Equal(dropped, []string{"go"}) {
+		t.Errorf("dropped = %v, want [go]", dropped)
+	}
+	if _, err := os.Lstat(filepath.Join(tree, "go")); !os.IsNotExist(err) {
+		t.Errorf("dropped go directory still exists: %v", err)
+	}
+	if fi, err := os.Stat(outside); err != nil || fi.Mode().Perm() != 0o444 {
+		t.Errorf("symlink target outside tree had mode %v (%v), want 0444", fi.Mode().Perm(), err)
+	}
+	if _, err := os.Stat(filepath.Join(progDir, "x")); err != nil {
+		t.Errorf("kept program binary missing: %v", err)
+	}
+}
