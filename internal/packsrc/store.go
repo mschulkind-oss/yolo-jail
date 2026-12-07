@@ -107,6 +107,9 @@ type Store struct {
 	// checkStartWaiting, when non-nil, is called once a check-start transaction finds its lock
 	// held and is about to wait: a test's seam for cancelling a request that is really waiting.
 	checkStartWaiting func()
+	// newBudgetHook, when non-nil, replaces newBudget's context.WithTimeout so a test can
+	// expire a shared budget deterministically without real-clock sleeps.
+	newBudgetHook func(parent context.Context, d time.Duration) (budget, context.CancelFunc)
 }
 
 // ErrLockHeld is a lock a NoWait store found held by another process: nothing ran under it.
@@ -240,6 +243,9 @@ type budget struct {
 
 // newBudget starts a budget of the store's Timeout. The caller cancels it when done.
 func (s *Store) newBudget() (budget, context.CancelFunc) {
+	if s.newBudgetHook != nil {
+		return s.newBudgetHook(s.parentCtx(), s.timeout())
+	}
 	ctx, cancel := context.WithTimeout(s.parentCtx(), s.timeout())
 	return budget{ctx: ctx, d: s.timeout()}, cancel
 }

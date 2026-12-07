@@ -782,9 +782,14 @@ func TestARefreshThrottlesOnlyItsOwnWorkspace(t *testing.T) {
 // REFRESH_HEARTBEAT's minute, and probeBeatSeconds is the same interval spelled for sleep(1),
 // which takes a fractional operand on GNU coreutils and on macOS alike. The cells wait in
 // multiples of it, so each wait still spans a fixed number of beats however short a beat is.
+//
+// 50ms is the minimum safe floor: `_start_refresh_heartbeat` is a detached bash subshell
+// that forks `sleep`, `$(_refresh_lock_owner)`, and `touch -c` each beat, so an injectable
+// Go clock cannot drive it and proving heartbeat absence after launcher death requires
+// waiting several real beats above shell fork/exec latency.
 const (
-	probeBeat        = 200 * time.Millisecond
-	probeBeatSeconds = "0.2"
+	probeBeat        = 50 * time.Millisecond
+	probeBeatSeconds = "0.05"
 )
 
 // TestALiveRefreshKeepsItsLockFresh: the stale break reads only the lock's age, so a LIVE
@@ -806,7 +811,7 @@ func TestALiveRefreshKeepsItsLockFresh(t *testing.T) {
 			t.Fatalf("a live holder's lock stayed %s old: nothing keeps it younger than "+
 				"STALE_LOCK, so the next launcher breaks it mid-refresh", lockAge(t, a.lockPath()))
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(probeBeat)
 	}
 	_, stderrB := b.run(t, "")
 	if !strings.Contains(stderrB, "another refresh holds") {

@@ -5,10 +5,13 @@ package entrypoint
 // what it says, and the rule that a check which fails, hangs or is missing never fails the boot.
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -267,17 +270,54 @@ func TestATimedOutBootCheckLeavesNoGrandchild(t *testing.T) {
 	if err != nil {
 		t.Skip("no sleep on PATH")
 	}
+	mv := filepath.Join(filepath.Dir(sleep), "mv")
+	if _, err := os.Stat(mv); err != nil {
+		mv, err = exec.LookPath("mv")
+		if err != nil {
+			t.Skip("no mv on PATH")
+		}
+	}
 	saved := bootCheckTimeout
 	bootCheckTimeout = 300 * time.Millisecond
 	t.Cleanup(func() { bootCheckTimeout = saved })
 
 	e, _, _, _ := bootCheckEnv(t)
-	late := filepath.Join(e.Home, "late")
-	body := "( " + sleep + " 1; : > " + shquote.Quote(late) + " ) </dev/null >/dev/null 2>&1 &\n" + sleep + " 30\n"
+	pidFile := filepath.Join(e.Home, "grandchild.pid")
+	pidTmp := pidFile + ".tmp"
+	body := `/bin/sh -c 'printf "%s\n" "$$" > "$1" && "$4" "$1" "$2" && exec "$3" 30' _ ` +
+		shquote.Quote(pidTmp) + " " + shquote.Quote(pidFile) + " " + shquote.Quote(sleep) + " " + shquote.Quote(mv) +
+		" </dev/null >/dev/null 2>&1 &\nexec " + shquote.Quote(sleep) + " 30\n"
 	runBootCheckStep(t, e, bootContainer, []*packload.Pack{checkPack(t, e, "spawner", body)})
-	time.Sleep(1500 * time.Millisecond)
-	if _, err := os.Stat(late); err == nil {
-		t.Error("a grandchild of a timed-out check survived and acted after the boot moved on")
+
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("grandchild did not atomically publish its PID before boot check timeout: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || pid <= 0 {
+		t.Fatalf("invalid published grandchild PID %q: %v", string(raw), err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+
+	// Verify the grandchild is gone: ESRCH on hosts where init reaps reparented children, or
+	// zombie state ('Z') in containers whose PID 1 does not reap them (kill(0) returns nil on
+	// an unreaped zombie). Poll briefly up to a 2s watchdog in case SIGKILL is still draining.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		err := syscall.Kill(pid, 0)
+		if errors.Is(err, syscall.ESRCH) {
+			break
+		}
+		if err == nil {
+			out, psErr := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+			if psErr != nil || strings.HasPrefix(strings.TrimSpace(string(out)), "Z") {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("grandchild pid %d of a timed-out check survived (kill(0) err=%v)", pid, err)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

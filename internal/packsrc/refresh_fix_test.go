@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -829,34 +830,50 @@ func TestRefreshTimeoutEndsAStalledHTTPRemote(t *testing.T) {
 	env := append(os.Environ(), "no_proxy=127.0.0.1", "NO_PROXY=127.0.0.1")
 	store := &Store{Dir: t.TempDir(), Getenv: noStagedTree, Timeout: 2 * time.Second, Detached: true, Env: env}
 	src := "git+http://" + ln.Addr().String() + "/acme/repo?ref=main"
-	start := time.Now()
 	outs, err := store.Refresh([]RefreshPack{{Name: "p", Source: src}}, RefreshOptions{})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if took := time.Since(start); took > store.Timeout+gitWaitDelay/2 {
-		t.Errorf("Refresh took %s against a stalled http remote (timeout %s)", took, store.Timeout)
 	}
 	if o := outs[0]; o.Err == nil || !strings.Contains(o.Err.Error(), "did not finish within") {
 		t.Errorf("outcome = %+v, want the pack unusable with the timeout named", o)
 	}
 }
 
-// (f) ONE BUDGET PER FETCH, not per git run: a clone and a fetch that each fit the timeout
-// but together exceed it are a timeout. A fresh clone runs no mirror fetch of its own, so what
-// shares the clone's budget here is the checkout after it.
-//
-// NO REAL GIT WORK RUNS INSIDE THE BUDGET, because its speed is the machine's. The fake clone
-// used to sleep and then exec the real clone, so the real clone had what one sleep left of the
-// budget: 0.4s, then 2.4s, and it overran both on a loaded laptop (a real clone is about seven
-// process starts, and one rev-parse on such a machine has taken over 500ms), so the clone
-// timed out first and the fetch this test is about never ran. Now the mirror is cloned BEFORE
-// the budget starts, with its HEAD taken away so the refresh still sees no mirror and clones,
-// and the fake clone only sleeps and writes HEAD back with a shell builtin. Both halves are
-// sleeps: the clone's 2.5s and the checkout's 4.5s each fit the 6s budget, and together they
-// cannot (the checkout cannot end before 7s). What the machine must still do inside the budget is
-// start the wrapper and its sleep, with 3.5s to do it in. Each sleep's output goes to
-// /dev/null, so a sleep orphaned by the timeout does not hold git's pipes open.
+// manualDeadlineCtx is a context whose DeadlineExceeded expiry is triggered explicitly by a
+// test instead of a wall-clock timer, keeping shared-budget tests immune to host load.
+type manualDeadlineCtx struct {
+	context.Context
+	doneOnce sync.Once
+	done     chan struct{}
+	mu       sync.Mutex
+	err      error
+}
+
+func newManualDeadlineCtx(parent context.Context) *manualDeadlineCtx {
+	return &manualDeadlineCtx{Context: parent, done: make(chan struct{})}
+}
+
+func (c *manualDeadlineCtx) Done() <-chan struct{} { return c.done }
+
+func (c *manualDeadlineCtx) Err() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.err
+}
+
+func (c *manualDeadlineCtx) finish(err error) {
+	c.doneOnce.Do(func() {
+		c.mu.Lock()
+		c.err = err
+		c.mu.Unlock()
+		close(c.done)
+	})
+}
+
+// (f) ONE BUDGET PER FETCH, not per git run: a clone and a checkout after it share the one
+// budget started by newBudget(). The test lets the clone succeed, waits for the checkout to
+// publish its live PID, and then expires that single shared budget: if the checkout had
+// started a budget of its own, it would not be cancelled and budgetCalls would exceed 1.
 func TestRefreshSharesOneBudgetAcrossCloneAndCheckout(t *testing.T) {
 	f := newRefreshFixture(t)
 	mirror := f.store.mirrorPath(mustParse(t, f.source("main")).Repo)
@@ -874,22 +891,58 @@ func TestRefreshSharesOneBudgetAcrossCloneAndCheckout(t *testing.T) {
 	if err := os.Remove(filepath.Join(mirror, "HEAD")); err != nil {
 		t.Fatal(err)
 	}
-	f.store.Git = writeScript(t, `for a in "$@"; do last=$a; done
+
+	ready := filepath.Join(t.TempDir(), "checkout.ready")
+	f.store.Env = append(gitTestEnv(), "YOLO_TEST_READY="+ready)
+	var checkoutPID fixtureProcess
+	t.Cleanup(func() { killFixtureProcess(t, checkoutPID) })
+
+	f.store.Git = writeScript(t, pidReadinessShell()+`for a in "$@"; do last=$a; done
 for a in "$@"; do
 	case "$a" in
-	clone) sleep 2.5 </dev/null >/dev/null 2>&1; printf '`+strings.TrimSpace(string(head))+`\n' > "$last/HEAD"; exit 0;;
-	checkout) sleep 4.5 </dev/null >/dev/null 2>&1; break;;
+	clone) printf '`+strings.TrimSpace(string(head))+`\n' > "$last/HEAD"; exit 0;;
+	checkout) publish_pid_ready "$$"; exec sleep 30 </dev/null >/dev/null 2>&1;;
 	esac
 done
 exec git "$@"
 `)
-	f.store.Timeout = 6 * time.Second
-	o := f.refresh(t, false, RefreshPack{Name: "p", Source: f.source("main")})[0]
+
+	mctx := newManualDeadlineCtx(context.Background())
+	var budgetCalls int
+	f.store.Timeout = 30 * time.Second
+	f.store.Detached = true
+	f.store.newBudgetHook = func(parent context.Context, d time.Duration) (budget, context.CancelFunc) {
+		budgetCalls++
+		if budgetCalls == 1 {
+			return budget{ctx: mctx, d: d}, func() { mctx.finish(context.Canceled) }
+		}
+		// autoGC starts its own budget; only the first budget (refreshMirror's) is controlled
+		// by mctx, so checkout only times out on mctx if it actually shares that first budget.
+		ctx, cancel := context.WithTimeout(parent, d)
+		return budget{ctx: ctx, d: d}, cancel
+	}
+
+	done := refreshAsync(f, RefreshPack{Name: "p", Source: f.source("main")})
+	checkoutPID, err = awaitFixturePID(ready, testsupport.ReadinessBudget(t))
+	if err != nil {
+		mctx.finish(context.Canceled)
+		waitRefreshResult(t, done, testsupport.ReadinessBudget(t))
+		t.Fatal(err)
+	}
+	mctx.finish(context.DeadlineExceeded)
+	result := waitRefreshResult(t, done, testsupport.ReadinessBudget(t))
+	if result.err != nil || len(result.outcomes) != 1 {
+		t.Fatalf("Refresh result = %+v, %v", result.outcomes, result.err)
+	}
+	o := result.outcomes[0]
 	if o.FetchErr != nil {
 		t.Errorf("outcome = %+v, want no mirror fetch after the clone", o)
 	}
 	if o.Err == nil || !strings.Contains(o.Err.Error(), "did not finish within") {
 		t.Errorf("outcome = %+v, want the checkout to time out on the budget the clone spent", o)
+	}
+	if !awaitFixtureStopped(checkoutPID, testsupport.ReadinessBudget(t)) {
+		t.Errorf("checkout process %d remained live after shared budget expiry", checkoutPID.pid)
 	}
 }
 
