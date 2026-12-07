@@ -86,6 +86,11 @@ their siblings).
   `~/.config/yolo-jail/workspaces/`, for state it writes on its own; it is not the user's to edit
   and is described in `workspacefile.go`'s header. A command the user types writes the user's
   file; a side effect never does.
+- **The per-workspace imported file (`.imported.toml`).** `yolo import` writes
+  `~/.config/yolo-jail/workspaces/<slug>-<12-hex-sha256>.imported.toml` (sharing the stem of the
+  per-workspace switch file). It carries `workspace`, an `[imported]` provenance table (`tool`,
+  `version`, `date`, `source_files`, `lock_hashes`), and only `packs`, `mounts`, `env.files`,
+  `workspace_readonly`, and `setup`; any other key is refused. `yolo import --remove` deletes it.
 
 On the maintainer's machines the user config is four files, `config.toml`, `config.d/overrides.toml`,
 and a work and a personal file a dotfiles manager places in `config.d/` on the right machines. A
@@ -94,17 +99,25 @@ migration converts each where it is and never merges them.
 ## Merge order
 
 ```text
-config.toml ── its include_if_found ── config.d/*.toml ── --user-layer      (user scope)
+config.toml ── its include_if_found ── config.d/*.toml ── --user-layer / .imported.toml   (user scope)
       │
-yolo-jail.toml ── its includes ── yolo-jail.local.toml ── its includes      (project scope)
+yolo-jail.toml ── its includes ── yolo-jail.local.toml ── its includes                    (project scope)
       │
-the per-workspace file yolo writes                                          (one workspace)
+the per-workspace file yolo writes                                                        (one workspace)
 ```
 
 `LoadReadableConfig` composes the user scope (`loadReadableUserScopeWithInputUse`), then the
 project files over it, then the per-workspace file (`applyWorkspaceFile`). `--user-layer` is a
-launch flag naming one more user-scope file. Inside a jail the config is a generated snapshot of
-the host's merge, so a check there cannot judge host paths ([validation.md](validation.md)).
+launch flag naming one more user-scope file. For jail launches and their inspection commands
+(`yolo check`, `yolo config dump`, `yolo config why`, `LoadPacks`, `LoadRWMounts`), the
+workspace's `.imported.toml` (or `yolo try`'s in-memory trial layer) merges at `--user-layer`
+precedence after `config.d/*.toml`; nested inherited scope (`LoadConfigWithoutWorkspaceFile*`)
+and host-notch commands (`yolo host --`, `yolo host apply`) do not consume it. Required source
+locks from `[imported]` provenance (or trial translator output) are unioned into
+`workspace_readonly` **after** all workspace, local, and included composition so workspace
+overrides (`[]` or legacy JSONC `null`) cannot remove them. Inside a jail the config is a
+generated snapshot of the host's merge, so a check there cannot judge host paths
+([validation.md](validation.md)).
 
 Every value keeps a record of the file and line that wrote it, which is what `yolo config why`
 prints and what every refusal names.
@@ -231,4 +244,4 @@ rebound. No roots are dropped or source identities migrated. See [RC-D73](ruling
 - The readable merge and removal spellings: `internal/config/readablemerge.go`, `removals.go`.
 - The schema, its scopes and the rename table: `internal/config/schema.go`, `renames.go`,
   `readablevalidate.go`.
-- The per-workspace file: `internal/config/workspacefile.go`.
+- The per-workspace files: `internal/config/workspacefile.go`, `importedfile.go`.

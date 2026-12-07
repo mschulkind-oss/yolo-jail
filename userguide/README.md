@@ -86,6 +86,7 @@ and the Mac sandbox.
 | [Storage](guides/storage.md) | What persists, what yolo reclaims, and moving caches |
 | [Older JSONC Configs](guides/legacy-jsonc-config.md) | Which old files are still read, and how to convert them |
 | [Writing Your Own Pack](guides/migrating-to-packs.md) | Your setup as a pack, and applying it to your own machine |
+| [Coming from SandVault or Agent Safehouse](guides/migrating-from-sandvault-and-safehouse.md) | Trying and importing a SandVault or Agent Safehouse setup on container backends |
 | [Follow an Upstream with a Patch Series](guides/patch-series.md) | Your changes to a program or a pi extension, kept on its newest upstream version |
 | [Run a Host Command for the Agent](guides/host-commands.md) | You run one line on the host; its output goes back to the agent |
 | [Paste an Image into the Agent](guides/image-paste.md) | `yolo paste`: a screenshot from your clipboard, attached in any agent on any setup |
