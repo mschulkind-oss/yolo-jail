@@ -1,13 +1,9 @@
 {
   "id": "gofmt",
   "label": "Go sources are gofmt-clean",
-  "command": [
-    "sh",
-    "-c",
-    "out=$(gofmt -l cmd internal integration); if [ -n \"$out\" ]; then printf 'unformatted Go files:\\n%s\\n' \"$out\" >&2; exit 1; fi"
-  ],
-  "scope": "tree",
+  "command": ["sh", "scripts/gofmt-check.sh"],
+  "scope": "change",
   "tier": "fast",
   "budget_ms": 2000,
-  "reads": ["cmd/", "internal/", "integration/"]
+  "reads": ["cmd/", "internal/", "integration/", "scripts/gofmt-check.sh"]
 }
