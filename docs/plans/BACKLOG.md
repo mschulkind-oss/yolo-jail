@@ -1554,4 +1554,10 @@ fail silently at boot.
   shadowing host-deployed binaries (e.g. `flapboard`) and printing ~40 lines of sync/routing output
   around CLI stdout. Needs a config/manifest schema decision (`host_wrappers = { except = [...] }` vs
   per-`[[program]]` `host = false`) and a stderr-only, silent-when-unchanged wrapper output policy.
+- **`YOLO-JAIL-14` — Broker-backed Claude/Codex/Copilot access tokens for host daemons (`--credentials-only` / `<broker>-auth header`).**
+  Extend `yolo host --credentials-only --with-credentials` (and/or add `yolo claude-auth header`,
+  `yolo openai-auth header`, `yolo copilot-auth header`, matching `yolo mcp-auth header SERVER`) so
+  long-running host daemons like `tokenbadger` receive only an audited, short-lived access token
+  instead of reading `~/.local/share/yolo-jail/home/.claude-shared-credentials/.credentials.json`
+  (which carries the live refresh token). Touches TCB brokers; queue after [`copilot-wire-bridge.md`](../design/copilot-wire-bridge.md) finishes.
 
