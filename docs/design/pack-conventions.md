@@ -26,7 +26,7 @@ and both `skips-unreadable-contributions` and registering slots (`packs/pi/pack.
 shipped, without [PC-D4](#PC-D4). All three open questions are settled as designer decisions
 ([PC-D16](#PC-D16)–[PC-D18](#PC-D18), reversible by the owner) to keeping the written form (C, B,
 C); **[PC-D4](#PC-D4)** is the sole remaining unbuilt item (`internal/packload/patchedtrees.go:250`
-and `internal/packdecl/patchedext.go:196`).
+and `internal/packdecl/patchedext.go:196,293`).
 
 > **In short.** A convention is a load-time expansion into contributions the pack could have
 > written, so nothing after it (validation, the footprint, the launch's disclosures, the render)
@@ -627,8 +627,10 @@ a field an author left out, and never makes a pack that a yolo with the skip ref
   registering slot's `register` declaration in the selected packs (the shipped packs plus the
   pack itself at `yolo pack lint`), no hardcoded `pi/settings` string remains in core's text for
   it (`internal/packload/patchedtrees.go:250`), and with no registering slot selected it names the
-  entry `~/<into>` and no agent. The missing-`into` refusal in `internal/packdecl/patchedext.go:196`
-  gives no agent's path (no `.pi/agent/yolo-patched/<name>`).
+  entry `~/<into>` and no agent. The missing-`into` refusals in
+  `internal/packdecl/patchedext.go:196,293` (`patchedExtensionProblems`,
+  `unmodifiedExtensionProblems`) give no agent's path (no `.pi/agent/yolo-patched/<name>` or
+  `.pi/agent/yolo-ext/<name>`).
 - **[PC-D15](#PC-D15)** (built 2026-10-06, `b843cf1e5`, `0da66904a`): every host read refuses a
   `shared_credentials` or `shared_directory` hook whose `at` is not a machine-scope `state` dir
   of the same pack, and refuses a `state` path declared at both scopes.
@@ -647,9 +649,10 @@ a field an author left out, and never makes a pack that a yolo with the skip ref
 1. **[PC-D4](#PC-D4) (remaining build)**: update `packload.LintPatchedTrees`
    (`internal/packload/patchedtrees.go:229-256`) and its two callers
    (`internal/cli/pack.go:923`, `internal/cli/run/patchedtrees.go:190`) so the warning derives the
-   list hint from registering slots in the selected/shipped packs rather than hardcoding
-   `pi/settings` / `/packages`, and remove the `.pi/agent/yolo-patched/<name>` example from
-   `patchedExtensionProblems` (`internal/packdecl/patchedext.go:196`).
+   list hint from registering slots (`Manifest.Slots()`) in the selected/shipped packs rather than
+   hardcoding `pi/settings` / `/packages`, and remove the `.pi/agent/yolo-patched/<name>` and
+   `.pi/agent/yolo-ext/<name>` examples from `patchedExtensionProblems` and
+   `unmodifiedExtensionProblems` (`internal/packdecl/patchedext.go:196,293`).
 2. **Closed (not built):** C1 ([PC-D18](#PC-D18)), C2 ([PC-D16](#PC-D16)) and C3
    ([PC-D17](#PC-D17)).
 
@@ -672,7 +675,7 @@ moot under [PC-D16](#PC-D16)–[PC-D18](#PC-D18).
 | <a id="PC-D1"></a>PC-D1 | **Withdrawn in review, 2026-10-05: now [OQ-PC3](#OQ-PC3) / [PC-D18](#PC-D18).** It registered a written `into` directly in a registering slot as an implementation decision. That amends [`pi-pack-extensions.md`](pi-pack-extensions.md)'s [OQ-4](pi-pack-extensions.md#10-decision-ledger), [OQ-6](pi-pack-extensions.md#10-decision-ledger) and [invariant 2](pi-pack-extensions.md#8-invariants-and-failure-modes), and [BA-P4](../reference/agent-briefings.md#ba-p4) | A ledger decision may not override a ruling | — |
 | <a id="PC-D2"></a>PC-D2 | Under [OQ-PC3](#OQ-PC3) A: a written list entry of the **contributing pack** that loads a tree (`loadsTree`, [PPX-D36](../reference/pi-extensions.md#PPX-D36)), in any list or posture, replaces that tree's registration | [P5](#p5); `owningAgentPack` reads only the contributing pack's lists; lets a monorepo tree and a guarded-only tree live in the folder | moot ([PC-D18](#PC-D18)) |
 | <a id="PC-D3"></a>PC-D3 | Under [OQ-PC3](#OQ-PC3) A: a tree deeper than a direct child of a registering slot is not registered; lint and `yolo check` warn, naming the direct-child form; never refused | A deeper tree can sit inside another pack's landing, and a new refusal on a use read refuses a launch | moot ([PC-D18](#PC-D18)) |
-| <a id="PC-D4"></a>PC-D4 | The patched-tree lint names the list from the `register` of a registering slot the selected packs declare (the shipped packs plus the pack itself, at `yolo pack lint`), not pi's surface. With none selected it names the entry `~/<into>` and no agent. The missing-`into` refusal gives no agent's path. Needs no ruling | [P2](#p2) and [`AGENTS.md`](../../AGENTS.md) (*"Core does not know what an agent is"*): core's text still names pi at `internal/packload/patchedtrees.go:250` and `internal/packdecl/patchedext.go:196` (audited at `95767957c`) | no |
+| <a id="PC-D4"></a>PC-D4 | The patched-tree lint names the list from the `register` of a registering slot the selected packs declare (the shipped packs plus the pack itself, at `yolo pack lint`), not pi's surface. With none selected it names the entry `~/<into>` and no agent. The missing-`into` refusals give no agent's path. Needs no ruling | [P2](#p2) and [`AGENTS.md`](../../AGENTS.md) (*"Core does not know what an agent is"*): core's text still names pi at `internal/packload/patchedtrees.go:250` and `internal/packdecl/patchedext.go:196,293` (audited at `a80a1e21b`) | no |
 | <a id="PC-D5"></a>PC-D5 | **Withdrawn in review, 2026-10-05: the posture spelling is handed to [OQ-M1](../reference/pack-system.md#OQ-M1)** ([§7](#7-considered-and-not-proposed)) | It is syntax, and review found it reverses [PF-D69](../reference/patched-forks.md#PF-D69)'s premise for `guarded` on an older host | — |
 | <a id="PC-D6"></a>PC-D6 | Each convention gets a `yolo features` name in the commit that builds it; names provisional | [PF-D71](../reference/patched-forks.md#PF-D71)'s rule: a yolo without it would skip that use | moot ([PC-D16](#PC-D16)–[PC-D18](#PC-D18)) |
 | <a id="PC-D7"></a>PC-D7 | An implied contribution carries its rule and declaring pack, never serialized into a manifest; footprint, lint, `yolo check`, the launch and `yolo host apply` name it; JSON outputs carry `implied_by` | [P4](#p4) | moot ([PC-D16](#PC-D16)–[PC-D18](#PC-D18)) |

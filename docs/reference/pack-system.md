@@ -2451,8 +2451,9 @@ ordinary `files` entries, untouched by this.
 a theme from `~/.pi/agent/yolo-packs/<pack>` in a jail; that is a human check (select a pack whose
 pi folder holds an extension and a theme, start pi, see both load). The maintainer's own pack
 still lists its extensions and themes one `files` entry each; migrating it to one addressed tree
-is owed. Whether a patched extension whose written `into` is a direct child of the slot is
-registered too is open, as [`OQ-PC3`](../design/pack-conventions.md#OQ-PC3). Non-goals:
+is owed. A patched extension whose written `into` is a direct child of the slot is not auto-registered; it
+keeps its written list entry ([`OQ-PC3`](../design/pack-conventions.md#OQ-PC3) /
+[`PC-D18`](../design/pack-conventions.md#PC-D18)). Non-goals:
 registering trees for other agents (none takes a list of package paths; Claude's `enabledPlugins`
 is an object map), and policing clashes between extensions.
 
