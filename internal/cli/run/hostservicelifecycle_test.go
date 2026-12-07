@@ -417,11 +417,11 @@ func TestPerJailRecordlessStartupReasonCleanup(t *testing.T) {
 		kind       hostservice.StartupKind
 		grandchild bool
 	}{
-		{mode: "silent-exit", timeout: 3 * time.Second, kind: hostservice.StartupKindProcessExited},
-		{mode: "silent-hang", timeout: 400 * time.Millisecond, kind: hostservice.StartupKindReadinessTimedOut},
-		{mode: "silent-grandchild-exit", timeout: 400 * time.Millisecond,
+		{mode: "silent-exit", timeout: readyFixtureBudget(t), kind: hostservice.StartupKindProcessExited},
+		{mode: "silent-hang", timeout: 100 * time.Millisecond, kind: hostservice.StartupKindReadinessTimedOut},
+		{mode: "silent-grandchild-exit", timeout: 100 * time.Millisecond,
 			kind: hostservice.StartupKindProcessExited, grandchild: true},
-		{mode: "silent-grandchild-hang", timeout: 400 * time.Millisecond,
+		{mode: "silent-grandchild-hang", timeout: 100 * time.Millisecond,
 			kind: hostservice.StartupKindReadinessTimedOut, grandchild: true},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
@@ -430,6 +430,38 @@ func TestPerJailRecordlessStartupReasonCleanup(t *testing.T) {
 			t.Setenv(perJailGrandchildReadyEnv, ready)
 			t.Setenv(perJailGrandchildReleaseEnv, release)
 			t.Setenv(perJailGrandchildResultEnv, result)
+			if tc.grandchild {
+				// Synchronize on the fixture's own setup events (grandchild holding fd 3, and for
+				// silent-grandchild-exit the direct child's exit) before startExternalService
+				// starts its readiness deadline clock, so two sequential subprocess execs never
+				// race a short wall-clock budget under CI load.
+				swapSeam(t, &externalServiceReadyWaitHook, func(_ string, exited <-chan struct{}) {
+					deadline := time.Now().Add(15 * time.Second)
+					for time.Now().Before(deadline) {
+						if _, err := os.Stat(ready); err == nil {
+							break
+						}
+						select {
+						case <-exited:
+							// Child exited before writing ready (or right as ready appeared);
+							// stop waiting so the test reports the fixture failure promptly.
+							return
+						default:
+						}
+						time.Sleep(10 * time.Millisecond)
+					}
+					if tc.kind == hostservice.StartupKindProcessExited {
+						if remaining := time.Until(deadline); remaining > 0 {
+							timer := time.NewTimer(remaining)
+							defer timer.Stop()
+							select {
+							case <-exited:
+							case <-timer.C:
+							}
+						}
+					}
+				})
+			}
 			t.Cleanup(func() {
 				_ = os.WriteFile(release, []byte("go"), 0o600)
 				if data, err := os.ReadFile(ready); err == nil {

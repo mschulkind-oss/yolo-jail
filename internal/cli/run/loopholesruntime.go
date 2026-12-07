@@ -1134,6 +1134,12 @@ func (o *Options) serviceReadyTimeout() time.Duration {
 // the five-second default for other host services.
 var mcpAuthReadinessBudget = 45 * time.Second
 
+// externalServiceReadyWaitHook, when non-nil (tests only), runs in startExternalService after
+// cmd.Start and before the readiness deadline clock starts, so a fixture that must spawn a
+// descendant or exit before the readiness budget is measured can synchronize on that event
+// rather than racing process startup against a short wall-clock timeout.
+var externalServiceReadyWaitHook func(name string, exited <-chan struct{})
+
 func (o *Options) serviceReadyTimeoutFor(hd *loopholes.HostDaemon) time.Duration {
 	if hd != nil && hd.Detach && hd.LaunchInput == "mcp-auth-share" {
 		return mcpAuthReadinessBudget
@@ -1663,6 +1669,9 @@ func (o *Options) startExternalService(
 		// publishes only after this wait succeeds.
 		reachable = func() bool { return socketConnectable(daemonPath, time.Second) }
 		awaited = daemonPath
+	}
+	if externalServiceReadyWaitHook != nil {
+		externalServiceReadyWaitHook(name, exited)
 	}
 	readyWait := o.serviceReadyTimeoutFor(hd)
 	readyDeadline := time.Time{}
