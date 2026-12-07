@@ -296,18 +296,16 @@ or opportunistic filler when higher-milestone lanes are idle.
 Each entry names the open questions that hold it, ordered by priority: live defects first, active `v0.22`
 builds second, cross-cutting architecture and wording third, and low-urgency backlog last.
 
-48. **Live host defect (2026-11-26):** [resource groups' binding `io.max` cap on the agent child](../design/resource-groups.md#OQ-RG5)
-    stalled Btrfs commits across the owner's host; the owner turned `resource_groups.default` off pending a ruling on
-    what replaces the hard cap.
+48. **Live host defect (2026-11-26, ruled 2026-12-07):** [resource groups' binding `io.max` cap on the agent child](../design/resource-groups.md#OQ-RG5)
+    stalled Btrfs commits across the owner's host; ruled Option B (`io.weight` under `io.cost.qos`, coordinated with `sysadmin` via Flapboard `SYSADMIN-2`, not yet built).
 
-49. **Launch defects measured 2026-10-19:** a `Ctrl-C` during provisioning is reported as an
-    unwritable log ([OQ-PLW1](../design/provisioning-interrupt.md#OQ-PLW1)); a podman launch on a Mac cannot use a
-    workspace reached through a symlink ([OQ-SWB1](../design/symlinked-workspace-binds.md#OQ-SWB1)), and its
+49. **Launch defects measured 2026-10-19 (ruled 2026-12-07):** a `Ctrl-C` during provisioning is reported as an
+    unwritable log ([OQ-PLW1](../design/provisioning-interrupt.md#OQ-PLW1), ruled Option B, not yet built); a podman launch on a Mac cannot use a
+    workspace reached through a symlink ([OQ-SWB1](../design/symlinked-workspace-binds.md#OQ-SWB1), ruled Option A, not yet built), and its
     verification needs podman on a Mac.
 
-50. **Rulings holding a defect's fix:** [`--no-daemon` for in-jail `codex`](../research/codex-background-service.md#OQ-CDX3), since `codex agents` starts
-    the daemon yolo turns off; and [whose OpenAI login host pi uses](../design/pi-host-openai-auth.md#OQ-3), since its first
-    refresh replaces yours.
+50. **Rulings holding a defect's fix:** [whose OpenAI login host pi uses](../design/pi-host-openai-auth.md#OQ-3), since its first
+    refresh replaces yours. ([`--no-daemon` for in-jail `codex`](../research/codex-background-service.md#OQ-CDX3) is ruled Option B, 2026-12-07, not yet built.)
 
 51. **Active `v0.22` builds waiting on rulings:**
     [the boundary broker's write kinds for every workspace](../design/boundary-broker.md#OQ-BB23);
@@ -323,10 +321,10 @@ builds second, cross-cutting architecture and wording third, and low-urgency bac
     [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16);
     [whether yolo may hold an editor preference](../design/baked-editor-preference.md), whose first ruling decides an image change every jail pays;
-    [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2);
-    [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3);
     [computed briefings](../design/computed-briefings-plan.md) ([OQ-CBP1](../design/computed-briefings.md#OQ-CBP1)
     and [OQ-CBP2](../design/computed-briefings.md#OQ-CBP2));
+    [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3);
+    [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2);
     and remaining reference calls:
     [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10),
     [where the workspace layer's links are ignored](../reference/agent-briefings.md#OQ-WS6),

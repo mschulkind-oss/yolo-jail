@@ -1,18 +1,18 @@
 ---
 title: "A Ctrl-C during provisioning is reported as an unwritable log"
 date: 2026-11-06
-status: in-review
-stage: DESIGN
-next: "Rule OQ-PLW1; the repair in internal/provision and internal/macosuser waits on it"
+status: accepted
+stage: DECIDED
+next: "Implement OQ-PLW1 Option B (check log writability before reporting failure) in internal/provision and internal/macosuser"
 tags: [provisioning, diagnostics, happy-path, interrupts, logging]
-summary: "When the provisioning stage is interrupted, the log writer is signalled with it, and the stage reports that the log could not be written and names permissions and disk space, neither of which was true when measured. One ruling decides how the stage tells an interrupted writer from a failed one."
+summary: "When the provisioning stage is interrupted, the log writer is signalled with it, and the stage reports that the log could not be written and names permissions and disk space, neither of which was true when measured. Ruled (OQ-PLW1, Option B): check log writability with an append before blaming the log."
 ---
 
 # A Ctrl-C during provisioning is reported as an unwritable log
 
-**Status:** 2026-12-02 (audited against `9b0d46ea8`): nothing built (`logFailure` in
-`internal/provision/provision.go` still names both causes). Measured on a Mac on 2026-10-19: the
-log was 6637 bytes, owned by the user, with 67 GiB free, and its last line was
+**Status:** 2026-12-07 ([OQ-PLW1](#OQ-PLW1) ruled Option B; code audited against `9b0d46ea8`): accepted, nothing
+built (`logFailure` in `internal/provision/provision.go` still names both causes). Measured on a Mac
+on 2026-10-19: the log was 6637 bytes, owned by the user, with 67 GiB free, and its last line was
 `PROVISIONING FAILED (exit 141)`.
 
 > **In short.** A log writer that stopped because the user interrupted the launch has not shown that
@@ -23,7 +23,7 @@ log was 6637 bytes, owned by the user, with 67 GiB free, and its last line was
 ([`happy-path-principle.md`](../reference/happy-path-principle.md)). This one names two wrong steps,
 and the same run then wrote its failure line into the log it had just called unwritable.
 
-**Needs your ruling:** [OQ-PLW1](#OQ-PLW1).
+**Needs your ruling:** None.
 
 **Reads with:** [`storage-and-config.md`](../reference/storage-and-config.md)
 (where the provisioning log lives).
@@ -78,14 +78,17 @@ How each backend handles that exit:
   (`internal/entrypoint/jailmain.go`) continues to record any non-zero stage status as
   `outcomeRefused` and end the session; multi-session provisioning takeover is out of scope here.
 
-## 3. Behavior contract once ruled
+## 3. Behavior contract
 
-The mechanics below are designer-specified (reversible by the owner) so whichever option
-[OQ-PLW1](#OQ-PLW1) chooses can be built without silent guesses across `internal/provision` and
-`internal/macosuser`.
+Per [OQ-PLW1](#OQ-PLW1) (Option B), when the log writer exits non-zero (`_plog != 0`), the
+provisioning stage checks whether the log is still writable by appending a line before blaming the
+log. If that append succeeds, the log is writable: the stage reports that provisioning was
+interrupted and tells the user to run `yolo` again, exiting with `StageInterruptedStatus`. Only a
+failed append prints the permissions-and-disk guidance and exits `StageLogFailedStatus` (`81`). No
+signal numbers are special-cased, so the check covers every way the writer can stop.
 
-- **Bounded exit-status contract.** Under Option A or B, an interrupted writer exits with a new
-  bounded status (`StageInterruptedStatus = 83`, extending the reserved `79–82` range in
+- **Bounded exit-status contract.** An interrupted writer exits with a new bounded status
+  (`StageInterruptedStatus = 83`, extending the reserved `79–82` range in
   `internal/provision/provision.go`) rather than reusing `StageLogFailedStatus` (`81`) or returning
   an unrecognized code:
   - Reusing `81` sends `macosuser.runProvisionStage` (when `Deps.Ending` is false) straight back to
@@ -95,9 +98,8 @@ The mechanics below are designer-specified (reversible by the owner) so whicheve
     agent after an interrupt.
   - Handling `StageInterruptedStatus` in `macosuser.runProvisionStage` stops the launch without
     printing permissions-and-disk guidance (while `Deps.Ending` still wins and suppresses `sayFailed`
-    when host `yolo` was signalled). Under Option C, `StageLogFailedStatus` (`81`) remains the single
-    status and `macosuser.runProvisionStage`'s wording matches `provision.Script`'s revised line.
-- **Option B probe edge cases** (applicable if Option B is chosen):
+    when host `yolo` was signalled).
+- **Writability-probe edge cases:**
   - *Failed setup (`_prc != 0`):* the existing `PROVISIONING FAILED (exit $_prc)` append already
     tests writability; its exit status decides directly without a second write.
   - *Succeeded setup (`_prc == 0`) with non-zero writer (`_plog != 0`):* append a non-empty line
@@ -121,36 +123,11 @@ The mechanics below are designer-specified (reversible by the owner) so whicheve
   - A pack Node-floor refusal (`RefusedStatus`, `78`) still exits `StageRefusedStatus` (`79`)
     regardless of log writability.
 
-## Open Questions
+## Decision Ledger
 
-1. 💬 **OQ-PLW1: When the user presses Ctrl-C during provisioning, what should the launch say?**
-
-   Matt launches a jail and presses Ctrl-C while `mise install` runs. The launch prints
-   *"Provisioning log could not be written … repair workspace .yolo permissions or free disk
-   space, then retry yolo."* His log is complete, he owns it, and the disk has 67 GiB free. He
-   spends time checking permissions and disk before realizing his own Ctrl-C caused it. The stage
-   reads only the writer's exit status, and a signalled writer and a failed one both exit non-zero.
-
-   - **A — Read the status as an interrupt.** A writer that exited from SIGINT or SIGPIPE (status
-     130 or 141) prints *"Provisioning interrupted — run yolo again to continue."* A writer killed
-     by any other signal still gets the permissions-and-disk message.
-   - **B — Check the log before blaming it.** When the writer exits non-zero, the stage appends one
-     more line to the log. If that append succeeds, the log is writable, and the stage says the
-     provisioning was interrupted and to run `yolo` again. Only a failed append gets the
-     permissions-and-disk message. No signal numbers are involved, and it covers any way the writer
-     can die.
-   - **C — Stop naming causes.** Keep one message, but drop the guesses: *"Provisioning stopped
-     before its log was complete (writer exit 130); run yolo again, and if this repeats, check that
-     .yolo is writable and the disk has space."* Nothing new is decided, and a real write failure
-     reads the same as an interrupt.
-
-   <!-- vantage: question id=OQ-PLW1 leaning="B — check the log before blaming it. It tests the claim the message makes, so it is right for every way the writer can stop, and a failed setup already makes such an append today." -->
-
-   _Leaning:_ B — check the log before blaming it. It tests the claim the message makes, so it is
-   right for every way the writer can stop, and a failed setup already makes such an append today.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Ruling | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| OQ-PLW1 | **Option B — check the log before blaming it.** When the log writer exits non-zero, append a line to the log before blaming it; a successful append proves writability and reports an interrupt (`StageInterruptedStatus = 83`), while only a failed append reports an unwritable log (`StageLogFailedStatus = 81`). Tests the claim the message makes for every way the writer can stop, and a failed setup already makes such an append today. | 2026-12-07 | [§3 Behavior contract](#3-behavior-contract) | Not built |
 
 ## Appendix A: Evidence
 
