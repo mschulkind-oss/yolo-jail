@@ -2,24 +2,27 @@
 title: "One trace per launch: where startup time goes, and how to see it"
 status: accepted
 stage: DECIDED
-next: "U6a–U6b3 C (launcher ownership, keeper join, final argv propagation, and symlinked-home fix) are built; next in startup-tracing-plan.md are U6c, U7b, U8, U9, U10 and U12"
+next: "U1–U12 are landed on main (including u6c–u12 at 48008e86a, a6c3bc329, bc0287b0c, 82a5803a1, a7455effa, 5857bc490, fe5a2f690; fixes ad3873cbd, 158f75fa6); six completion follow-ups remain before stamping stage: BUILT (see §13)"
 tags: [observability, timing, tracing, startup, perf]
 summary: "Turns the existing timing spans into one trace per launch that follows the launch across every process it starts, fills the stretches no span covers today, and reads it back as a text summary and an exported timeline for an off-the-shelf viewer."
 ---
 
 # One trace per launch: where startup time goes, and how to see it
 
-**Status:** 2026-11-23. [OQ-TR1–4](#decision-ledger) remain settled; **Needs your ruling: None**.
-At source pin `0d91fbda84c1f3ef99422badca118d13400e2a7c`
-(tree `c346b22a08bfdd94366b1ae04c9b1e1c2da1b57c`), the joined-process trace-only lifetime
-adapter landed at ancestor `7f1be8842e819f301ef1f5822952f83394f5fd3f`. The source-built
-identity/recorder, independent trace installation/root and process-lifetime adapters, admitted
-sink, bounded store/live-claim, host reader/graph/summary, immediate jail-writing, Chrome/OTLP
-encoder, and offline CLI/export are partial foundations. As of 2026-11-27, U6b3 A (launcher ownership, `449c16ab6`), U6b3 B (keeper join, `1c6d0dfc9`, `eae9da26e`), U6b3 C (final argv propagation, `b71d0cb31`), and the symlinked-home trace fix (`00a884893`) are built on main. Deliberate child carriers (U6c), safe live jail-source ingestion/refresh (U7b), remaining host spans (U8), native guest propagation (U9), preparation acts (U10) and references (U12) remain pending.
-These source observations are not test, backend, runtime-containment or overhead evidence.
+**Status:** 2026-12-07. [OQ-TR1–4](#decision-ledger) remain settled; **Needs your ruling: None**.
+All originally planned source slices have landed on main: U1–U5, U6a, U6b1, U6b2, U6b3 A/B/C
+(launcher ownership `449c16ab6`, keeper join `1c6d0dfc9`, `eae9da26e`, final argv propagation
+`b71d0cb31`, symlinked-home fix `00a884893`), U7a, U11, and U6c–U12 (build/capture joins
+`48008e86a`, jail-source ingestion `a6c3bc329`, remaining host spans `bc0287b0c`, host-service
+spans `82a5803a1`, macos-user joining `a7455effa`, preparation traces `5857bc490`, CLI/perf docs
+`fe5a2f690`, plus fixes `ad3873cbd` and `158f75fa6`).
 
-The engineering contracts below remain accepted; only the inventoried source slices are built.
-Source evidence is not a test, backend, runtime-containment, endpoint, or overhead pass.
+The engineering contracts below remain accepted, and the design is **not yet `BUILT`**: six
+completion gaps remain before `stage: BUILT` can be stamped — the quiet recording line, the
+admitted-sink benchmark, no-agent podman integration tests, `docs/reference/perf-logging.md`
+reconciliation, the owner-host on/off comparison and baseline, and native Mac / Apple Container
+trace witnesses (enumerated in
+[Remaining work to reach BUILT](#remaining-work-to-reach-built)).
 The two measured launches in [Appendix A](#appendix-a-two-measured-launches) remain historical.
 The 10 ms host and 5 ms boot budgets are measurement budgets, not launch pass/fail guards, and
 remain unmeasured for this integration under [§8](#8-gates-and-the-overhead-budget).
@@ -46,8 +49,8 @@ two existing log formats.
 
 **Needs your ruling:** None.
 
-**Reads with:** [`startup-tracing-plan.md`](startup-tracing-plan.md) (the partial implementation
-plan at the current source pin; its launcher, keeper and final-argv slices all remain unbuilt),
+**Reads with:** [`startup-tracing-plan.md`](startup-tracing-plan.md) (the companion implementation
+plan tracking the landed units and remaining completion work),
 [`perf-logging.md`](../reference/perf-logging.md) (the reference for the timing system this
 extends; its principles P1 to P5 hold unchanged).
 
@@ -1075,45 +1078,92 @@ was in as "did not end"; a build jail's spans sit under the launch span that wai
 macos-user and Apple Container take every step in the same change as podman. Each step lands with
 its part of the reference rewritten.
 
+### Remaining work to reach BUILT
+
+Every originally planned implementation slice (`u6c`–`u12`) has landed on main, but six gaps remain
+between HEAD and `stage: BUILT`. Each item below is a concrete follow-up to complete (and mirror in
+[`startup-tracing-plan.md`](startup-tracing-plan.md) when the plan is next refreshed); `stage: BUILT`
+is stamped only after all six close:
+
+1. **Quiet recording line names `yolo trace show` (build).** Update `noteTimingLogLocation` in
+   `internal/cli/run/run.go` so that when a silently recording launch recorded a trace, the dim
+   stderr line names `yolo trace show` (including the trace ID when one was published), satisfying
+   [§6](#6-reading-a-trace) and [§8](#8-gates-and-the-overhead-budget). When trace admission
+   declined or no trace was recorded, keep the line unchanged (naming only `host-perf.log` and
+   `--timing`). Pin with a call-site test in `internal/cli/run` that exercises the production caller
+   of `noteTimingLogLocation` and fails if the `yolo trace show` hint is dropped.
+2. **Sink overhead benchmark — EV-TR6 first half (build).** Add a `Benchmark...` in `internal/perf`
+   exercising the admitted trace sink's per-event append (complementing `BenchmarkWriterEvent` in
+   `internal/jailtrace/jailtrace_test.go`). Neither benchmark is a test pass condition
+   ([TR-D13](#decision-ledger)). Record the measured ns/event times 600 host events and times 400
+   jail lines in `docs/reference/perf-logging.md` against the 10 ms host and 5 ms boot budgets
+   ([§8](#8-gates-and-the-overhead-budget)).
+3. **No-agent podman runtime integration (build).** Add serial `requireJail` tests (no `t.Parallel()`)
+   under `integration/` verifying: recording off creates no trace directory; a recorded fresh launch
+   yields one trace with launcher, keeper, and jail lanes that `yolo trace show` summarizes and
+   `yolo trace export` writes; an attach records its intended trace/source; a fork-build child joins
+   only through the hidden `--trace-context` handoff; and a boot killed mid-step shows that step as
+   did-not-end. Note in the commit message that a nested jail cannot verify reachability or
+   rootless-only paths.
+4. **Reconcile `docs/reference/perf-logging.md` (docs).** Replace the stale `"not a tracer"` bullet
+   under `## What this does not do` so it distinguishes the flat legacy `host-perf.log` from
+   collected traces; re-verify its frontmatter (`verified`, `verified_commit`, and `covers` adding
+   `internal/tracefile/`, `internal/jailtrace/`, `internal/cli/trace.go`,
+   `internal/cli/run/invocationtrace.go`, `internal/cli/run/jailsource_ingest.go`,
+   `internal/cli/preparationtrace.go`, and `internal/hostservice/trace.go`); describe the quiet line
+   and sink benchmark figures; pass `scripts/vantage-check.sh`.
+5. **Owner-host on/off comparison and launch baseline — EV-TR6 second half (build).** On the owner's
+   host (never starting an interactive agent; no timing assertion becomes a test), record one
+   comparison of the same launch with recording on and off ([§8](#8-gates-and-the-overhead-budget))
+   and the baseline of three launches each of first-after-reboot, warm-unchanged, and
+   fork-upstream-moved ([§9](#9-finding-where-the-time-goes) step 1,
+   [§13](#13-what-i-would-build-in-order) step 5). Enter the on/off delta and nine `yolo trace show`
+   summaries in `docs/reference/perf-logging.md` with date, commit, and unattributed time per class
+   stated against the 5% target.
+6. **Native Mac and Apple Container trace witnesses — U9 native proof (docs).** Write the witness
+   list (fresh/attach source mapping, `session.exec`, private-leaf non-exposure, sandbox-account
+   source location) for the owner's Mac and record executed results as a lab report under
+   `docs/lab-reports/`; until run, keep native Mac and Apple Container proof explicitly owed.
+7. **Completion audit (verify).** Once items 1–6 have landed, audit HEAD against this design and
+   stamp `stage: BUILT` on both `docs/design/startup-tracing.md` and
+   `docs/design/startup-tracing-plan.md`.
+
 ## Decision Ledger
 
 The `OQ-TR` rows are the owner's settled rulings; the `TR-D` rows are engineering decisions.
-TR-D15–22 clarify contracts without reopening [OQ-TR1–4](#decision-ledger). TR-D20–21 have partial
-U6b2 library implementations; TR-D22's joined-lifetime adapter is source-built, while its
-production ownership/finalization and caller integration remain unbuilt. The source inventory is
-restamped at `0d91fbda84c1f3ef99422badca118d13400e2a7c`; the adapter landed at ancestor
-`7f1be8842e819f301ef1f5822952f83394f5fd3f`. Built entries describe source existence, not tests
-run or backend/runtime-containment/endpoint/overhead passes. A partial entry is not feature
-completion.
+TR-D15–23 clarify contracts without reopening [OQ-TR1–4](#decision-ledger). All originally planned
+source slices (U1–U12) have landed on main; remaining runtime-integration, benchmark, reference,
+owner-host baseline, and native-Mac proof items are tracked under
+[Remaining work to reach BUILT](#remaining-work-to-reach-built).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| OQ-TR1 | The timeline is an exported file for an existing viewer: Chrome trace JSON for Perfetto, and OTLP JSON. yolo ships no viewer and links no SDK | 2026-11-19 | [§7](#7-the-viewer-decision) | Partial: offline export CLI exists; no shipped viewer or SDK decision changes |
-| OQ-TR2 | Recording is off by default and turned on by user-scope config (`perf_logging = true`); a workspace or project config cannot turn it on. Traces stay small by TR-D11's caps | 2026-11-19 | [§8](#8-gates-and-the-overhead-budget) | Existing timing gates; production trace admission pending |
-| OQ-TR3 | Traces are kept machine-wide, under `~/.local/share/yolo-jail/logs/traces/`, naming the workspace by short code | 2026-11-19 | [§5.3](#53-writers-files-and-trust) | Partial: offline reader/CLI understand the store; production lifecycle pending |
-| OQ-TR4 | A trace is sent to a collector only on demand, by `yolo trace export --otlp-endpoint` | 2026-11-19 | [§7](#7-the-viewer-decision) | Partial: explicit POST export source exists; no endpoint/runtime pass claimed |
-| TR-D1 | `internal/perf` stays the recorder; no tracing SDK is linked | 2026-11-19 | [§7](#7-the-viewer-decision) | Existing recorder and U1 tracing foundations |
-| TR-D2 | Ids and the parent reference use the W3C trace-context formats | 2026-11-19 | [§5.1](#51-identity) | U1 identity/context APIs exist |
-| TR-D3 | The jail receives the context as `YOLO_TRACEPARENT`; a launcher never adopts one from its environment | 2026-11-19 | [§5.2](#52-propagation) | Partial: U5 consumers/writers exist; complete deliberate host wiring pending |
-| TR-D4 | A trace is a directory with one file per writing process, each admitted line appended synchronously as it happens | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | Partial: admitted-sink library exists; production wiring pending |
-| TR-D5 | Jail writers mint no IDs; host conversion persists random span IDs and publishes a non-destructive sanitized snapshot with matching bookkeeping | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | Partial: U5 id-less producers exist; conversion/publication pending |
-| TR-D6 | Establish and persist per-source clock calibration before admission; apply ready-event differences over 50 ms before trace-window filtering | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | — |
-| TR-D7 | A span given no parent is placed by enclosure in time within its lane; existing call sites stay flat | 2026-11-19 | [§5.4](#54-parents) | U2 graph resolves explicit parents before derived enclosure |
-| TR-D8 | `host-perf.log` and `yolo-perf.log` keep their formats; the trace is a second sink | 2026-11-19 | [§5.3](#53-writers-files-and-trust) | Partial: independent trace/root library exists; production wiring pending |
-| TR-D9 | Scheduler acts are traces of their own, shown to a launch as overlap by time | 2026-11-19 | [§5.5](#55-work-that-is-not-a-child-of-a-launch) | —; production scheduler traces pending |
-| TR-D10 | The startup window ends at the `session.exec` mark | 2026-11-19 | [§4](#4-vocabulary) | Partial: reader/summary foundations; complete collection pending |
-| TR-D11 | Limits: 10,000 trace events per process, 8 attributes per span, 240 bytes per value, 2,000 admitted jail occurrences per trace, 200,000 content bytes per trace, 50 traces and 10,000,000 retained content bytes at physical peak; never prune a live trace | 2026-11-20 | [§5.7](#57-limits-and-failure) | Partial: bounded-store library exists; production lifecycle pending |
-| TR-D12 | The reading verb is `yolo trace`, with list/show and explicit export | 2026-11-20 | [§6](#6-reading-a-trace) | Offline list/show/export source exists; refresh pending |
-| TR-D13 | The time budgets are checked by a benchmark and one recorded comparison, never by a test's pass condition | 2026-11-19 | [§8](#8-gates-and-the-overhead-budget) | —; benchmark and recorded on/off evidence pending |
-| TR-D14 | Export preserves recorded identities and diagnostics; unparented OTLP events remain resource metadata, malformed graphs error, and no observed span is invented | 2026-11-19 | [§7](#7-the-viewer-decision) | U3 encoders and source tests/goldens exist; tests not run in this amendment |
-| TR-D15 | Join deliberately through launch options or the validated fork-build hidden argument; each separate process owns one lane, while in-process children reuse collector/sink and an explicit parent | 2026-11-20 | [§5.2](#52-propagation) | —; complete carrier wiring pending |
-| TR-D16 | Host-private multisource registration retains each source's workspace/setup; at most 16 instances and 4,096 registry content bytes per trace at peak. Dynamic exposure uses the existing writable `.local` anchor, without mount widening; unsafe or unavailable exposure degrades collection | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | —; safe locator, producer path change, and backend proof pending |
-| TR-D17 | Occurrence identity is source instance plus absolute byte offset, never content equality. Pair only continuous, unambiguous source-order evidence using bounded exact original producer spelling; normalization is display-only. Matching evidence stays private, transactionally persisted, and charged at physical peak; unavailable equality means unfinished/orphan evidence, never guessed completion. Preserve random span associations, calibration, frozen explicit parents, admitted observations, and completed intervals | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | Partial: U7a bounded lexical parser, private matching projection, occurrence budget and coarse-second marker exist; U7b persisted pairing/association, calibration/parent state, registration/confinement and refresh pending; tests not run in this amendment |
-| TR-D18 | Reserve all physical peak content before effects, including private/control and old/temp copies. Mint/join/prune validate one admitted directory/lock with continuous live claims; no join mkdir, delayed batching, intentional contention waits, or destructive fallback. Failed lanes stop and partial bytes remain charged | 2026-11-20 | [§5.7](#57-limits-and-failure) | Partial: bounded admission/live claims and U6b2 pending reservation/once-only publication exist; production lifecycle remains pending |
-| TR-D19 | Export uses metadata-start selection, Chrome default, literal `-o` or stdout, and explicit exact-URL OTLP POST with no proxy, ambient credentials, redirects, or retries; enforce bounded/redacted responses and typed rejection counts | 2026-11-20 | [§7](#7-the-viewer-decision) | CLI/export source exists at `eedb4b30194ea23020b4630e35cde2ddc80c1507`; no endpoint/runtime pass claimed |
-| TR-D20 | One early neutral root; actual branch commits late; designated start permits canonical reader naming without changing recorded identity, names, time, or parent | 2026-11-21 | [Early recording and late launch truth](#early-recording-and-late-launch-truth) | Partial: U6b2 neutral-root designation and public-only resolver exist; production branch classification remains unbuilt |
-| TR-D21 | Recognized private pending admission protects physical metadata capacity; original owner publishes exactly seven public keys once; pending/incomplete/unavailable selection and crash retention are explicit | 2026-11-21 | [Pending admission and once-only publication](#pending-admission-and-once-only-publication) | Partial: U6b2 pending store/publication and public metadata authority exist; production selection/finalizer remains unbuilt |
-| TR-D22 | Explicit invocation lifetime ownership covers frontend/keeper final events and once-release; actual waiting-span carrier and independent child claims; no status-frame acknowledgement or kill-flush promise | 2026-11-21 | [Caller ownership, propagation, and finalization](#caller-ownership-propagation-and-finalization) | Partial: joined-process trace-only adapter is source-built; production launcher/keeper ownership and carrier wiring remain unbuilt |
+| OQ-TR1 | The timeline is an exported file for an existing viewer: Chrome trace JSON for Perfetto, and OTLP JSON. yolo ships no viewer and links no SDK | 2026-11-19 | [§7](#7-the-viewer-decision) | Built (source): Chrome/OTLP export CLI landed; no shipped viewer or SDK |
+| OQ-TR2 | Recording is off by default and turned on by user-scope config (`perf_logging = true`); a workspace or project config cannot turn it on. Traces stay small by TR-D11's caps | 2026-11-19 | [§8](#8-gates-and-the-overhead-budget) | Built (source): launcher/keeper admission follows existing recording gate; quiet-line hint and integration test remain |
+| OQ-TR3 | Traces are kept machine-wide, under `~/.local/share/yolo-jail/logs/traces/`, naming the workspace by short code | 2026-11-19 | [§5.3](#53-writers-files-and-trust) | Built (source): store lifecycle wired in `invocationtrace.go`; integration test remains |
+| OQ-TR4 | A trace is sent to a collector only on demand, by `yolo trace export --otlp-endpoint` | 2026-11-19 | [§7](#7-the-viewer-decision) | Built (source): explicit POST export in `internal/cli/trace.go` |
+| TR-D1 | `internal/perf` stays the recorder; no tracing SDK is linked | 2026-11-19 | [§7](#7-the-viewer-decision) | Built |
+| TR-D2 | Ids and the parent reference use the W3C trace-context formats | 2026-11-19 | [§5.1](#51-identity) | Built |
+| TR-D3 | The jail receives the context as `YOLO_TRACEPARENT`; a launcher never adopts one from its environment | 2026-11-19 | [§5.2](#52-propagation) | Built (source): `traceenv.go`, `b71d0cb31`, `a7455effa`; integration and native-Mac proof remain |
+| TR-D4 | A trace is a directory with one file per writing process, each admitted line appended synchronously as it happens | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | Built (source): `admittedtrace.go`, `invocationtrace.go`, `82a5803a1` |
+| TR-D5 | Jail writers mint no IDs; host conversion persists random span IDs and publishes a non-destructive sanitized snapshot with matching bookkeeping | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | Built (source): `jailsource_ingest.go` (`a6c3bc329`) |
+| TR-D6 | Establish and persist per-source clock calibration before admission; apply ready-event differences over 50 ms before trace-window filtering | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | Built (source): `jailsource_ingest.go` (`a6c3bc329`) |
+| TR-D7 | A span given no parent is placed by enclosure in time within its lane; existing call sites stay flat | 2026-11-19 | [§5.4](#54-parents) | Built |
+| TR-D8 | `host-perf.log` and `yolo-perf.log` keep their formats; the trace is a second sink | 2026-11-19 | [§5.3](#53-writers-files-and-trust) | Built (source): `invocationtrace.go` (`449c16ab6`) |
+| TR-D9 | Scheduler acts are traces of their own, shown to a launch as overlap by time | 2026-11-19 | [§5.5](#55-work-that-is-not-a-child-of-a-launch) | Built (source): `preparationtrace.go` (`5857bc490`) |
+| TR-D10 | The startup window ends at the `session.exec` mark | 2026-11-19 | [§4](#4-vocabulary) | Built (source); integration and native-Mac proof remain |
+| TR-D11 | Limits: 10,000 trace events per process, 8 attributes per span, 240 bytes per value, 2,000 admitted jail occurrences per trace, 200,000 content bytes per trace, 50 traces and 10,000,000 retained content bytes at physical peak; never prune a live trace | 2026-11-20 | [§5.7](#57-limits-and-failure) | Built (source): `tracestore.go`, `invocationtrace.go`, `jailsource_ingest.go` |
+| TR-D12 | The reading verb is `yolo trace`, with list/show and explicit export | 2026-11-20 | [§6](#6-reading-a-trace) | Built (source): `internal/cli/trace.go`; quiet-line hint in `noteTimingLogLocation` remains |
+| TR-D13 | The time budgets are checked by a benchmark and one recorded comparison, never by a test's pass condition | 2026-11-19 | [§8](#8-gates-and-the-overhead-budget) | Partial: `BenchmarkWriterEvent` in `internal/jailtrace`; `internal/perf` sink benchmark and owner-host on/off comparison remain |
+| TR-D14 | Export preserves recorded identities and diagnostics; unparented OTLP events remain resource metadata, malformed graphs error, and no observed span is invented | 2026-11-19 | [§7](#7-the-viewer-decision) | Built (source): `chrome.go`, `otlp.go` |
+| TR-D15 | Join deliberately through launch options or the validated fork-build hidden argument; each separate process owns one lane, while in-process children reuse collector/sink and an explicit parent | 2026-11-20 | [§5.2](#52-propagation) | Built (source): `48008e86a`, `1c6d0dfc9`; integration test remains |
+| TR-D16 | Host-private multisource registration retains each source's workspace/setup; at most 16 instances and 4,096 registry content bytes per trace at peak. Dynamic exposure uses the existing writable `.local` anchor, without mount widening; unsafe or unavailable exposure degrades collection | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | Built (source): `jailsource_ingest.go` (`a6c3bc329`); native Mac and Apple Container proof remain |
+| TR-D17 | Occurrence identity is source instance plus absolute byte offset, never content equality. Pair only continuous, unambiguous source-order evidence using bounded exact original producer spelling; normalization is display-only. Matching evidence stays private, transactionally persisted, and charged at physical peak; unavailable equality means unfinished/orphan evidence, never guessed completion. Preserve random span associations, calibration, frozen explicit parents, admitted observations, and completed intervals | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | Built (source): `jailsource.go` and `jailsource_ingest.go` (`a6c3bc329`) |
+| TR-D18 | Reserve all physical peak content before effects, including private/control and old/temp copies. Mint/join/prune validate one admitted directory/lock with continuous live claims; no join mkdir, delayed batching, intentional contention waits, or destructive fallback. Failed lanes stop and partial bytes remain charged | 2026-11-20 | [§5.7](#57-limits-and-failure) | Built (source): `tracestore.go`, `invocationtrace.go`, `ad3873cbd` |
+| TR-D19 | Export uses metadata-start selection, Chrome default, literal `-o` or stdout, and explicit exact-URL OTLP POST with no proxy, ambient credentials, redirects, or retries; enforce bounded/redacted responses and typed rejection counts | 2026-11-20 | [§7](#7-the-viewer-decision) | Built (source): `internal/cli/trace.go` |
+| TR-D20 | One early neutral root; actual branch commits late; designated start permits canonical reader naming without changing recorded identity, names, time, or parent | 2026-11-21 | [Early recording and late launch truth](#early-recording-and-late-launch-truth) | Built (source): `invocationtrace.go` (`449c16ab6`) |
+| TR-D21 | Recognized private pending admission protects physical metadata capacity; original owner publishes exactly seven public keys once; pending/incomplete/unavailable selection and crash retention are explicit | 2026-11-21 | [Pending admission and once-only publication](#pending-admission-and-once-only-publication) | Built (source): `tracestore.go`, `invocationtrace.go` (`449c16ab6`) |
+| TR-D22 | Explicit invocation lifetime ownership covers frontend/keeper final events and once-release; actual waiting-span carrier and independent child claims; no status-frame acknowledgement or kill-flush promise | 2026-11-21 | [Caller ownership, propagation, and finalization](#caller-ownership-propagation-and-finalization) | Built (source): `449c16ab6`, `1c6d0dfc9`, `eae9da26e`, `b71d0cb31` |
 | TR-D23 | Symlinked ancestors above the trace store's own root are followed, because they are the user's layout (macOS `/var`, Silverblue `/home`); a link at the store root, or at a component yolo creates beneath it, is still refused by name (no-follow). The path is never resolved in production, and the decline names the path it judged and why | 2026-11-27 | [§5.3](#53-writers-files-and-trust) | Built: `openStoreRoot`, pinned by `TestOpenTraceStoreAcceptsSymlinkedAncestorsButNotARootLink` |
 
 ## Appendix A: two measured launches
