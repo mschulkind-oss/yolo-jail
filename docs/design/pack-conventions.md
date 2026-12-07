@@ -3,16 +3,16 @@ title: "A pack file should state only what is particular to it: three convention
 date: 2026-10-05
 status: accepted
 stage: DECIDED
-next: "Build PC-D4 (remove hardcoded pi/settings from LintPatchedTrees and .pi/agent/yolo-patched/<name> from patchedext.go); OQ-PC1..OQ-PC3 settled to C/B/C as designer decisions PC-D16..PC-D18 (reversible by the owner) under OQ-RC19 and standing rulings; PC-D15 built"
+next: "Finish PC-D4 (remove .pi/agent/yolo-ext/<name> from unmodifiedExtensionProblems at internal/packdecl/patchedext.go:291 and add an [[exposes]] registering-slot test in internal/packload/patchedtrees_test.go); LintPatchedTrees, both callers, and patchedExtensionProblems shipped in 87b32e4f3; OQ-PC1..OQ-PC3 settled to C/B/C as PC-D16..PC-D18; PC-D15 built"
 tags: [packs, manifest, conventions, pi, patched-extensions, skew, design]
-summary: "Pack files repeat facts the system already knows: a patched pi extension and the list entry naming its own path, one entry per file in a shared folder, prose addressed by a line rather than by a folder, a loophole line naming its own folder. Audited and settled 2026-12-07 at 95767957c: OQ-RC19 (graduated into pack-system.md, accepted 2026-10-25 and built by 2026-10-30) took over OQ-PC1..OQ-PC3 with home/, overlays/, pack.toml, and loophole.toml. All three open questions are settled to keeping the written form (OQ-PC1=C / PC-D16, OQ-PC2=B / PC-D17, OQ-PC3=C / PC-D18, designer decisions reversible by the owner) under OQ-RC19 and standing rulings. PC-D15 is built (2026-10-06); PC-D4 (removing hardcoded pi/settings and .pi/agent/yolo-patched/<name> from core's patched-tree lint and missing-into refusal) is the sole remaining unbuilt item."
+summary: "Pack files repeat facts the system already knows: a patched pi extension and the list entry naming its own path, one entry per file in a shared folder, prose addressed by a line rather than by a folder, a loophole line naming its own folder. Audited and settled 2026-12-07: OQ-RC19 (graduated into pack-system.md, accepted 2026-10-25 and built by 2026-10-30) took over OQ-PC1..OQ-PC3 with home/, overlays/, pack.toml, and loophole.toml. All three open questions are settled to keeping the written form (OQ-PC1=C / PC-D16, OQ-PC2=B / PC-D17, OQ-PC3=C / PC-D18, designer decisions reversible by the owner) under OQ-RC19 and standing rulings. PC-D15 is built (2026-10-06), and 87b32e4f3 shipped LintPatchedTrees, its callers, and patchedExtensionProblems for PC-D4; only unmodifiedExtensionProblems (internal/packdecl/patchedext.go:291) and an [[exposes]] registering-slot test remain."
 vantage:
   status-chip: true
 ---
 
 # A pack file should state only what is particular to it
 
-**Status:** 2026-12-07, audited at `95767957c45b` and advanced to `DECIDED`. Drafted and
+**Status:** 2026-12-07, audited at `0de234fef69a` (`DECIDED`, partially built). Drafted and
 reviewed 2026-10-05 against `c321336a8` (counts in [Appendix A](#appendix-a-counts), 2026-10-05
 evidence in [Appendix B](#appendix-b-evidence)). Since drafting: [PC-D15](#PC-D15) shipped on
 2026-10-06 (`b843cf1e5`, `0da66904a`); the owner accepted the manifest redesign on 2026-10-25
@@ -21,12 +21,15 @@ forward"*, built by 2026-10-30 in `8ae8f4628`, `586331867`, `9839d26d3`, and gra
 [`pack-system.md`](../reference/pack-system.md#grouped-pack-toml)), taking over
 [OQ-PC1](#OQ-PC1)–[OQ-PC3](#OQ-PC3) with `home/`, `overlays/`, `pack.toml`, and `loophole.toml`
 ([`config/rulings.md`](../reference/config/rulings.md#what-the-redesign-took-over-and-what-it-reversed));
-and both `skips-unreadable-contributions` and registering slots (`packs/pi/pack.toml`:
+both `skips-unreadable-contributions` and registering slots (`packs/pi/pack.toml`:
 `.pi/agent/yolo-packs`, `register = { path = "/packages", surface = "pi/settings" }`) have
-shipped, without [PC-D4](#PC-D4). All three open questions are settled as designer decisions
+shipped; and `87b32e4f3` shipped the `LintPatchedTrees`, caller, and `patchedExtensionProblems`
+parts of [PC-D4](#PC-D4). All three open questions are settled as designer decisions
 ([PC-D16](#PC-D16)–[PC-D18](#PC-D18), reversible by the owner) to keeping the written form (C, B,
-C); **[PC-D4](#PC-D4)** is the sole remaining unbuilt item (`internal/packload/patchedtrees.go:250`
-and `internal/packdecl/patchedext.go:196,293`).
+C); the remainder of **[PC-D4](#PC-D4)** — dropping `.pi/agent/yolo-ext/<name>` from
+`unmodifiedExtensionProblems` (`internal/packdecl/patchedext.go:291`) and adding an `[[exposes]]`
+registering-slot unit test in `internal/packload/patchedtrees_test.go` — is the sole remaining
+unbuilt item.
 
 > **In short.** A convention is a load-time expansion into contributions the pack could have
 > written, so nothing after it (validation, the footprint, the launch's disclosures, the render)
@@ -66,7 +69,7 @@ amend), [`agent-briefings.md`](../reference/agent-briefings.md) (the audience ru
 activation rulings [OQ-PC2](#OQ-PC2) bears on), [`pack-system.md`](../reference/pack-system.md#manifest-principles-m1-m5)
 (syntax, per-kind defaults, and the posture spelling handed there),
 [`pack-system.md`](../reference/pack-system.md#slots-and-contributions) (the agent named once per pack and `[[exposes]]` slots), and
-[`pack-conventions-plan.md`](pack-conventions-plan.md) (the implementation sketch, incomplete).
+[`pack-conventions-plan.md`](pack-conventions-plan.md) (the implementation plan for the remainder of [PC-D4](#PC-D4)).
 
 ---
 
@@ -315,10 +318,10 @@ nothing registers it, and the patched-tree lint names the entry to add
 ([PPX-D10](../reference/pi-extensions.md#PPX-D10)). Degraded, and named. A release through v0.11.1 knows
 no patched extension and refuses `patches`, whichever `into` it names.
 
-**Core's text.** The patch-series guide, `config-ref`'s `files` entry, and the missing-`into`
-refusal in `packdecl` each recommend `.pi/agent/yolo-patched/<name>`. Under C1 they would
-recommend the slot. Separately, the patched-tree lint names pi's surface in core's own text today
-(`patchedtrees.go:199`); [PC-D4](#PC-D4) fixes that without C1.
+**Core's text.** The patch-series guide, `config-ref`'s `files` entry, and (originally) the
+missing-`into` refusals in `packdecl` recommended `.pi/agent/yolo-patched/<name>` or
+`.pi/agent/yolo-ext/<name>`. Under C1 they would recommend the slot. Separately, the patched-tree
+lint named pi's surface in core's own text; [PC-D4](#PC-D4) fixed that in `87b32e4f3` without C1.
 
 **The other spelling.** A new field on the patched extension can name the agent instead, with core
 picking a landing in the slot namespaced by the contributing pack. That keeps
@@ -623,14 +626,15 @@ a field an author left out, and never makes a pack that a yolo with the skip ref
 
 ## 10. What done looks like
 
-- **[PC-D4](#PC-D4)** (remaining unbuilt item): `packload.LintPatchedTrees` names the list from a
-  registering slot's `register` declaration in the selected packs (the shipped packs plus the
-  pack itself at `yolo pack lint`), no hardcoded `pi/settings` string remains in core's text for
-  it (`internal/packload/patchedtrees.go:250`), and with no registering slot selected it names the
-  entry `~/<into>` and no agent. The missing-`into` refusals in
-  `internal/packdecl/patchedext.go:196,293` (`patchedExtensionProblems`,
-  `unmodifiedExtensionProblems`) give no agent's path (no `.pi/agent/yolo-patched/<name>` or
-  `.pi/agent/yolo-ext/<name>`).
+- **[PC-D4](#PC-D4)** (partially built in `87b32e4f3`; remainder unbuilt): `packload.LintPatchedTrees`
+  (`internal/packload/patchedtrees.go`) names the list from registering slots (`Manifest.Slots()`
+  and legacy `files` slots) in the selected packs (the shipped packs plus the pack itself at
+  `yolo pack lint`), no hardcoded `pi/settings` string remains in core's text, and with no
+  registering slot selected it names the entry `~/<into>` and no agent (shipped in `87b32e4f3`,
+  alongside the agent-neutral `patchedExtensionProblems` refusal at
+  `internal/packdecl/patchedext.go:195`). Remaining: drop `.pi/agent/yolo-ext/<name>` from
+  `unmodifiedExtensionProblems` (`internal/packdecl/patchedext.go:291`) and add unit tests for
+  `unmodifiedExtensionProblems` and an `[[exposes]]` registering slot.
 - **[PC-D15](#PC-D15)** (built 2026-10-06, `b843cf1e5`, `0da66904a`): every host read refuses a
   `shared_credentials` or `shared_directory` hook whose `at` is not a machine-scope `state` dir
   of the same pack, and refuses a `state` path declared at both scopes.
@@ -645,14 +649,14 @@ a field an author left out, and never makes a pack that a yolo with the skip ref
 
 0. **Done.** Releases carrying `skips-unreadable-contributions` and registering slots
    (`packs/pi/pack.toml`, `internal/packdecl/filesregister.go`, `internal/packload/registration.go`)
-   have shipped. [PC-D15](#PC-D15) shipped on 2026-10-06 (`b843cf1e5`, `0da66904a`).
-1. **[PC-D4](#PC-D4) (remaining build)**: update `packload.LintPatchedTrees`
-   (`internal/packload/patchedtrees.go:229-256`) and its two callers
-   (`internal/cli/pack.go:923`, `internal/cli/run/patchedtrees.go:190`) so the warning derives the
-   list hint from registering slots (`Manifest.Slots()`) in the selected/shipped packs rather than
-   hardcoding `pi/settings` / `/packages`, and remove the `.pi/agent/yolo-patched/<name>` and
-   `.pi/agent/yolo-ext/<name>` examples from `patchedExtensionProblems` and
-   `unmodifiedExtensionProblems` (`internal/packdecl/patchedext.go:196,293`).
+   have shipped. [PC-D15](#PC-D15) shipped on 2026-10-06 (`b843cf1e5`, `0da66904a`). `87b32e4f3`
+   shipped `packload.LintPatchedTrees(p, set)` (`internal/packload/patchedtrees.go`), its two
+   callers (`internal/cli/pack.go:924`, `internal/cli/run/patchedtrees.go:190`), and the
+   agent-neutral `patchedExtensionProblems` refusal (`internal/packdecl/patchedext.go:195`).
+1. **[PC-D4](#PC-D4) (remaining build)**: remove the `.pi/agent/yolo-ext/<name>` example from
+   `unmodifiedExtensionProblems` (`internal/packdecl/patchedext.go:291`) and add unit tests in
+   `internal/packdecl/patchedext_test.go` and `internal/packload/patchedtrees_test.go` (covering an
+   `[[exposes]]` registering slot via `Manifest.Slots()`).
 2. **Closed (not built):** C1 ([PC-D18](#PC-D18)), C2 ([PC-D16](#PC-D16)) and C3
    ([PC-D17](#PC-D17)).
 
@@ -675,7 +679,7 @@ moot under [PC-D16](#PC-D16)–[PC-D18](#PC-D18).
 | <a id="PC-D1"></a>PC-D1 | **Withdrawn in review, 2026-10-05: now [OQ-PC3](#OQ-PC3) / [PC-D18](#PC-D18).** It registered a written `into` directly in a registering slot as an implementation decision. That amends [`pi-pack-extensions.md`](pi-pack-extensions.md)'s [OQ-4](pi-pack-extensions.md#10-decision-ledger), [OQ-6](pi-pack-extensions.md#10-decision-ledger) and [invariant 2](pi-pack-extensions.md#8-invariants-and-failure-modes), and [BA-P4](../reference/agent-briefings.md#ba-p4) | A ledger decision may not override a ruling | — |
 | <a id="PC-D2"></a>PC-D2 | Under [OQ-PC3](#OQ-PC3) A: a written list entry of the **contributing pack** that loads a tree (`loadsTree`, [PPX-D36](../reference/pi-extensions.md#PPX-D36)), in any list or posture, replaces that tree's registration | [P5](#p5); `owningAgentPack` reads only the contributing pack's lists; lets a monorepo tree and a guarded-only tree live in the folder | moot ([PC-D18](#PC-D18)) |
 | <a id="PC-D3"></a>PC-D3 | Under [OQ-PC3](#OQ-PC3) A: a tree deeper than a direct child of a registering slot is not registered; lint and `yolo check` warn, naming the direct-child form; never refused | A deeper tree can sit inside another pack's landing, and a new refusal on a use read refuses a launch | moot ([PC-D18](#PC-D18)) |
-| <a id="PC-D4"></a>PC-D4 | The patched-tree lint names the list from the `register` of a registering slot the selected packs declare (the shipped packs plus the pack itself, at `yolo pack lint`), not pi's surface. With none selected it names the entry `~/<into>` and no agent. The missing-`into` refusals give no agent's path. Needs no ruling | [P2](#p2) and [`AGENTS.md`](../../AGENTS.md) (*"Core does not know what an agent is"*): core's text still names pi at `internal/packload/patchedtrees.go:250` and `internal/packdecl/patchedext.go:196,293` (audited at `a80a1e21b`) | no |
+| <a id="PC-D4"></a>PC-D4 | The patched-tree lint names the list from the `register` of a registering slot the selected packs declare (the shipped packs plus the pack itself, at `yolo pack lint`), not pi's surface. With none selected it names the entry `~/<into>` and no agent. The missing-`into` refusals give no agent's path. Needs no ruling | [P2](#p2) and [`AGENTS.md`](../../AGENTS.md) (*"Core does not know what an agent is"*): audited at `0de234fef69a`, `87b32e4f3` fixed `LintPatchedTrees`, both callers, and `patchedExtensionProblems`; only `unmodifiedExtensionProblems` at `internal/packdecl/patchedext.go:291` still names `.pi/agent/yolo-ext/<name>` | partial (`87b32e4f3`) |
 | <a id="PC-D5"></a>PC-D5 | **Withdrawn in review, 2026-10-05: the posture spelling is handed to [OQ-M1](../reference/pack-system.md#OQ-M1)** ([§7](#7-considered-and-not-proposed)) | It is syntax, and review found it reverses [PF-D69](../reference/patched-forks.md#PF-D69)'s premise for `guarded` on an older host | — |
 | <a id="PC-D6"></a>PC-D6 | Each convention gets a `yolo features` name in the commit that builds it; names provisional | [PF-D71](../reference/patched-forks.md#PF-D71)'s rule: a yolo without it would skip that use | moot ([PC-D16](#PC-D16)–[PC-D18](#PC-D18)) |
 | <a id="PC-D7"></a>PC-D7 | An implied contribution carries its rule and declaring pack, never serialized into a manifest; footprint, lint, `yolo check`, the launch and `yolo host apply` name it; JSON outputs carry `implied_by` | [P4](#p4) | moot ([PC-D16](#PC-D16)–[PC-D18](#PC-D18)) |
