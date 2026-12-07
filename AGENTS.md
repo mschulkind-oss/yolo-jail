@@ -505,5 +505,5 @@ dashboard's build command changed too ([`docs-website.md`](docs/reference/docs-w
 
 ## Flapboard
 
-- Project: `yolo-jail` — run the `flapboard` skill to check in and absorb accepted tickets into `docs/plans/BACKLOG.md` or `docs/plans/roadmap.md`.
+- Project: `yolo-jail` — run the `flapboard` skill to check in and absorb accepted tickets into [`docs/plans/BACKLOG.md`](docs/plans/BACKLOG.md) or [`docs/plans/roadmap.md`](docs/plans/roadmap.md).
 
