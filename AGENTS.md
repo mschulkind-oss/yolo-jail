@@ -502,3 +502,8 @@ dashboard's build command changed too ([`docs-website.md`](docs/reference/docs-w
    checking, so a wrong one is worse than none. The sweeps that keep this corpus honest are in
    [docs/plans/README.md](docs/plans/README.md#keeping-this-corpus-honest--the-five-checks-so-they-are-re-runnable).
    Run them when a sprint closes: **drift clusters at status lines**, not evenly.
+
+## Flapboard
+
+- Project: `yolo-jail` — run the `flapboard` skill to check in and absorb accepted tickets into `docs/plans/BACKLOG.md` or `docs/plans/roadmap.md`.
+

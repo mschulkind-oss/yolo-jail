@@ -1526,3 +1526,16 @@ fail silently at boot.
   `blockedBy:` lines, and that a frozen `source: title` criterion still classifies as
   "criterion is a topic" after a criterion is appended. Smallest next step: re-read the
   current extension in the pack's own repository; fix there if still present.
+
+## Absorbed from Flapboard (2026-12-07)
+
+- **`YOLO-JAIL-1` — `via = "pack"` build capture fails on Go's read-only module cache (`~/go/pkg/mod`).**
+  `go build` inside the sealed build jail marks downloaded module files read-only; capture cleanup tries
+  to drop `~/go` without making files writable first (`unlinkat .../LICENSE: permission denied`). Fix by
+  either `chmod +w` before deleting `~/go` during capture cleanup or defaulting `GOMODCACHE` / `GOCACHE`
+  under the build's `TMPDIR`.
+- **`YOLO-JAIL-3` — Named execution environments ("virtualenvs") and generated shims.**
+  Declare reusable execution environments in user config (e.g., `[envs.flapboard-triage]` with packs,
+  setup/backend, grants, and scratch root) addressable via `yolo env run <name> -- <cmd...>` or a
+  generated shim for short-lived headless `-p` invocations. Relates to [`yolo-as-a-toolbox.md`](../design/yolo-as-a-toolbox.md) (`v0.24`).
+
