@@ -264,6 +264,10 @@ test:
     # everything, so this recipe asks for it.
     YOLO_TEST_REAL_PACK_INSTALLS=1 python3 scripts/go_packages.py run go test -count=1 -timeout 0 -- ./integration
 
+# Run the integration suite across `shards` concurrent `go test` processes (opt-in; `just test` remains serial).
+test-integration-sharded shards="4" *args:
+    python3 scripts/run-integration-shards.py --shards "$1" "${@:2}"
+
 # Run fast tests only (skip container integration tests).
 # -timeout is per PACKAGE, and is SHORT_TEST_TIMEOUT in scripts/go_packages.py,
 # which says why it is 3h (internal/cli, serial and git-process-bound, on a
@@ -387,6 +391,8 @@ lint-ci: lint
     python3 scripts/test-mac-ac-linux-builder.py
     # The macOS nightly's duration-balanced shard partition, and the workflow step that calls it.
     python3 scripts/test_nightly_shard.py
+    # The opt-in local integration-sharding runner and its Justfile wiring.
+    python3 scripts/test_run_integration_shards.py
     # The re-run of a job no hosted runner took: when it re-runs, and what it watches.
     python3 scripts/test_ci_rerun_unacquired.py
     # An answered question left in question form still reads as a decision to make, and only
