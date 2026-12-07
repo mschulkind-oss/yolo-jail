@@ -735,6 +735,12 @@ func TestOutputPressureTTYCancellationDoesNotBlockReset(t *testing.T) {
 	// EAGAIN, at its strongest: master is read before the signal. The pinned TTY must still
 	// give the pending suspension's reset no room, so the signal still finds it pending.
 	t.Run("master-drained-before-signal", func(t *testing.T) { runFullTTYSignalCancellation(t, syscall.SIGTERM, false, true) })
+	// Target 'S' is written right after c.Start(), before RunWithProxyObserved calls setRaw.
+	// Holding StageSpawned past 'S' proves the fixture waits for raw mode before sending ^Z:
+	// writing 0x1a while ISIG is still set lets the line discipline swallow it.
+	t.Run("target-ready-before-raw-tty", func(t *testing.T) {
+		runFullTTYSignalCancellationWithSpawnGate(t, syscall.SIGTERM, false, false, true)
+	})
 }
 
 func TestOutputPressureTTYWaitBoundsHelperStderr(t *testing.T) {
@@ -742,6 +748,10 @@ func TestOutputPressureTTYWaitBoundsHelperStderr(t *testing.T) {
 }
 
 func runFullTTYSignalCancellation(t *testing.T, sig syscall.Signal, holdStderr, drainBeforeSignal bool) {
+	runFullTTYSignalCancellationWithSpawnGate(t, sig, holdStderr, drainBeforeSignal, false)
+}
+
+func runFullTTYSignalCancellationWithSpawnGate(t *testing.T, sig syscall.Signal, holdStderr, drainBeforeSignal, holdSpawned bool) {
 	master, slave, err := openPty()
 	if err != nil {
 		t.Skipf("cannot open pty: %v", err)
@@ -772,7 +782,10 @@ func runFullTTYSignalCancellation(t *testing.T, sig syscall.Signal, holdStderr, 
 	cmd.Stdin, cmd.Stdout = hostTTY, hostTTY
 	cmd.Env = append(os.Environ(), "YOLO_TTYPROXY_PRESSURE_HELPER=1", "YOLO_TTYPROXY_PRESSURE_FIFO="+control,
 		"YOLO_TTYPROXY_PRESSURE_BYTES="+strconv.Itoa(16*1024*1024), "YOLO_TTYPROXY_EXPECT_SUSPEND=1")
-	var stderr bytes.Buffer
+	if holdSpawned {
+		cmd.Env = append(cmd.Env, "YOLO_TTYPROXY_HOLD_AFTER_SPAWNED=1")
+	}
+	var stderr synchronizedTestBuffer
 	cmd.Stderr = &stderr
 	// Cmd.Wait otherwise waits for copied stderr until every inherited pipe writer closes.
 	// WaitDelay forcibly closes those copied pipes after its bound; if the child itself exited
@@ -793,6 +806,9 @@ func runFullTTYSignalCancellation(t *testing.T, sig syscall.Signal, holdStderr, 
 	}
 	waited := false
 	defer func() {
+		if holdSpawned {
+			_ = os.WriteFile(control+".spawned-release", []byte("release"), 0600)
+		}
 		closeHeldStderr()
 		if waited {
 			return
@@ -841,6 +857,28 @@ func runFullTTYSignalCancellation(t *testing.T, sig syscall.Signal, holdStderr, 
 	}
 	if _, err := os.Stat(control + ".pid"); err != nil {
 		t.Fatalf("the owned child PID was not recorded before signal-arm testing: %v", err)
+	}
+	var onCooked func()
+	sawCooked := false
+	if holdSpawned {
+		if err := waitPressureMarker(t, control+".spawned", 'G', time.Now().Add(childDeadline)); err != nil {
+			t.Fatalf("proxy did not enter pre-raw StageSpawned gate: %v stderr=%q", err, stderr.String())
+		}
+		onCooked = func() {
+			sawCooked = true
+			if err := os.WriteFile(control+".spawned-release", []byte("release"), 0600); err != nil {
+				t.Errorf("release StageSpawned gate: %v", err)
+			}
+		}
+	}
+	// Target 'S' is emitted as soon as the grandchild starts, before RunWithProxyObserved
+	// puts the host TTY into raw mode. Wait for raw mode before filling, pinning, and writing
+	// 0x1a; otherwise ISIG in cooked mode swallows ^Z and proxyLoop never sees it.
+	if err := waitForRawTTY(slave, time.Now().Add(childDeadline), onCooked); err != nil {
+		t.Fatalf("proxy did not put host TTY into raw mode before %s: %v stderr=%q", sig, err, stderr.String())
+	}
+	if holdSpawned && !sawCooked {
+		t.Fatal("StageSpawned gate did not hold host TTY cooked before setRaw")
 	}
 	if _, err := fillTTYUntilEAGAIN(probe); err != nil {
 		t.Fatalf("independent nonblocking TTY probe did not prove output pressure: %v", err)
@@ -927,6 +965,29 @@ func runFullTTYSignalCancellation(t *testing.T, sig syscall.Signal, holdStderr, 
 	if stage, err := os.ReadFile(control + ".proxy"); err != nil || string(stage) == "Z" || string(stage) == "R" {
 		t.Fatalf("signal %s left a latent suspend/resume stage %q (err=%v)", sig, stage, err)
 	}
+}
+
+func waitForRawTTY(fd int, deadline time.Time, onCooked func()) error {
+	notifiedCooked := false
+	for time.Now().Before(deadline) {
+		termios, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
+		if err != nil {
+			return err
+		}
+		if termios.Lflag&(unix.ICANON|unix.ISIG|unix.ECHO) == 0 && termios.Oflag&unix.OPOST == 0 {
+			return nil
+		}
+		if !notifiedCooked && onCooked != nil {
+			notifiedCooked = true
+			onCooked()
+		}
+		time.Sleep(time.Millisecond)
+	}
+	termios, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
+	if err != nil {
+		return fmt.Errorf("timed out waiting for raw TTY (TCGETS error: %w)", err)
+	}
+	return fmt.Errorf("timed out waiting for raw TTY (lflag=%#x oflag=%#x)", termios.Lflag, termios.Oflag)
 }
 
 func fillTTYUntilEAGAIN(fd int) (int, error) {
