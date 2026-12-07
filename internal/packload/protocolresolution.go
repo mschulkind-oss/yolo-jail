@@ -178,7 +178,7 @@ func (e *UnservedAdapterError) Error() string {
 // nil, the agent's derive ran over a provider it could not see, and the agent launched with
 // nothing re-pointed. Measured at the host with `"packs": ["claude"]`: `yolo host -p codex --
 // claude` exited 0 and claude received three context-window constants and no address, so it
-// ran on its own Claude login (docs/design/credential-sources-separation.md ES-D25).
+// ran on its own Claude login (docs/reference/providers.md ES-D25).
 type MissingProviderError struct {
 	// Agent, Profile and Provider are the selection that refused.
 	Agent, Profile, Provider string

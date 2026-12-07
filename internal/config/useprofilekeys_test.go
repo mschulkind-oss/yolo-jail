@@ -127,7 +127,7 @@ func TestValidateProfileKeysStillChecksValuesWhenTheUniverseIsUnknown(t *testing
 }
 
 // UnknownProfileKey is the validator's refusal for one key, for `yolo host`, which never
-// runs ValidateConfig (credential-sources-separation.md ES-D5): it must answer exactly what
+// runs ValidateConfig (docs/reference/providers.md ES-D5): it must answer exactly what
 // ValidateConfig answers — the same message for an unknown key, and nothing for a key some
 // resolvable pack installs, selected or not — or the two notches would disagree about one
 // user file again.

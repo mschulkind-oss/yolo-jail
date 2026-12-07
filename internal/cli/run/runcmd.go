@@ -238,7 +238,7 @@ type Options struct {
 	UseProfiles map[string]string
 	// WithCredentials is --with-credentials as typed on THIS launch: provider names and `all`,
 	// every occurrence's comma list split, in order; nil when the flag was not given
-	// (docs/design/credential-sources-separation.md OQ-ES5's jail half, jailgrant.go). It is
+	// (docs/reference/providers.md OQ-ES5's jail half, jailgrant.go). It is
 	// the grant's ONLY source: no config key, no environment variable, no -p and no
 	// use_profiles entry sets it, and nothing else in this struct implies it. The front door's
 	// parse is the one writer (internal/cli's parseRunArgs).

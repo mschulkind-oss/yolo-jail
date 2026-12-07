@@ -1,7 +1,7 @@
 package cli
 
 // hostcredentialgrant_test.go pins WHO A HOST PROFILE REACHES and the remedies the credential
-// disclosure names (docs/design/credential-sources-separation.md §5, ES-D2 to ES-D5, and
+// disclosure names (docs/reference/providers.md ES-D2 to ES-D5, and
 // docs/plans/notch-convergence.md OQ-NC5): a bare `-p <profile>` reaches agent CLIs only, at
 // every notch, so `yolo host -p <profile> -- <cmd>` for a command no selected pack installs is
 // refused, naming `--with-credentials`, the one grant that hands an ad-hoc command a provider's

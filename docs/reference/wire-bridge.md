@@ -996,7 +996,7 @@ receives a token that is good only against this launch's bridge.
   ([`OQ-BR8`](providers.md#OQ-BR8)), and the launcher then asks the
   credential service for that token view before claude starts, writing no file, and starts the
   OpenAI login at a terminal when there is none, as the codex and pi launchers do
-  ([ES-D28](../design/credential-sources-separation.md#10-decision-ledger)).
+  ([ES-D28](providers.md#ES-D28)).
 - **Shutdown.** The daemon stops on `SIGINT`/`SIGTERM` (the supervisor's stop signal) and, when it
   was serving, removes its endpoint file, because a file that outlives its listener points the
   next reader at a closed port. A healthy idle waits on the same signal.

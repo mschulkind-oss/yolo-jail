@@ -1,7 +1,7 @@
 package integration
 
 // jailgrant_test.go is the integration tier of --with-credentials AT A JAIL LAUNCH
-// (docs/design/credential-sources-separation.md §5.2, ES-D31 to ES-D39): a real jail launched with
+// (docs/reference/providers.md ES-D31 to ES-D39): a real jail launched with
 // the grant holds the granted key in its first session and in a session attached to it later,
 // holds no key the grant did not name, carries the value on no process's command line and nowhere
 // in the runtime's `inspect` of the container, and refuses an attach that asks for a provider it

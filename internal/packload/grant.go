@@ -1,7 +1,7 @@
 package packload
 
 // grant.go is the --with-credentials GRANT's resolution and its per-provider account, read by
-// every notch (docs/design/credential-sources-separation.md OQ-ES5): `yolo host` and a jail launch
+// every notch (docs/reference/providers.md OQ-ES5): `yolo host` and a jail launch
 // resolve one request the same way and report it in the same words, so one flag cannot mean two
 // things at two notches. What differs is the vehicle: the host's grant is a recipient of the gate
 // (ScopeInput.Grants), and a jail's is held by every process of the jail, outside the gate's

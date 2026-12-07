@@ -1,7 +1,7 @@
 package entrypoint
 
 // claude_codex_login_test.go pins the OpenAI login a claude jail on a bridged Codex route
-// ensures before claude starts (docs/design/credential-sources-separation.md ES-D28). Only the
+// ensures before claude starts (docs/reference/providers.md ES-D28). Only the
 // codex and pi packs declared the prelaunch hook, so `yolo -p codex -- claude` in a jail never
 // started the login: on a machine never logged in to OpenAI, claude started, and its first
 // request failed inside the bridge (wirebridged's NewCodexResponsesHandler asks the credential

@@ -126,7 +126,7 @@ func TestCheckProviderCredentialsRefusesAnUnhydratedKey(t *testing.T) {
 //     the user's own "no" read back as a fault. This fixture is that shape on the zai pack
 //     the rest of this file uses, with NO agent selecting the dropped provider. With one
 //     selecting it the pre-flight still demands no key, but the SELECTION refuses at the
-//     protocol gate, naming the null (docs/design/credential-sources-separation.md ES-D25):
+//     protocol gate, naming the null (docs/reference/providers.md ES-D25):
 //     a profile composed into nothing is the silent no-op declaration-parity.md P1 forbids,
 //     and the refusal is about the selection, never a missing credential;
 //   - the same pack with its entry cataloged still refuses, naming the provider and the

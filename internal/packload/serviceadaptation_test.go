@@ -1,7 +1,7 @@
 package packload
 
 // serviceadaptation_test.go pins the composition and the gate for a notch that runs NO pack
-// service (docs/design/credential-sources-separation.md ES-D18): an adaptation whose own pack
+// service (docs/reference/providers.md ES-D18): an adaptation whose own pack
 // serves it with a `service` (packs/wire-bridge's shape) composes no address there, while a
 // service-less adapter (a remote gateway, a proxy the user runs) composes as it always has;
 // and a pairing only the left-out adaptation would resolve refuses as *UnservedAdapterError.

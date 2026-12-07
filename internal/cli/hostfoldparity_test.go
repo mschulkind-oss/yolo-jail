@@ -34,7 +34,7 @@ import (
 //
 // alpha also SHIPS the provider `p` names, with no endpoint. The fixture used to select a
 // profile whose provider nothing declared, which the protocol gate now refuses by name
-// (docs/design/credential-sources-separation.md ES-D25); an endpoint-less provider has nothing
+// (docs/reference/providers.md ES-D25); an endpoint-less provider has nothing
 // to pair, so the fold is still the only thing the selection changes.
 //
 // The removal half this fixture used to carry (a profile body nulling a key nothing

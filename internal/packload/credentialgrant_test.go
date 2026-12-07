@@ -1,7 +1,7 @@
 package packload
 
 // credentialgrant_test.go pins the gate's half of THE GRANT (ScopeInput.Grants,
-// docs/design/credential-sources-separation.md OQ-ES5, ruled for the host 2026-09-27): a granted
+// docs/reference/providers.md OQ-ES5, ruled for the host 2026-09-27): a granted
 // process receives the named providers' claimed env_sources values and nothing else a
 // selection would bring — no provider selected, so no derive, no pre-flight demand, and no
 // widening of the derive's lookup. The host's call site is pinned in internal/cli.

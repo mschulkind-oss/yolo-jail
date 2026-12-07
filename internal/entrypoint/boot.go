@@ -236,7 +236,7 @@ func hydrateEnvFromUserEnvFile(e *Env) {
 }
 
 // JailGrantFileRel is where a container jail's --with-credentials grant reaches the jail, relative
-// to the jail home (docs/design/credential-sources-separation.md §5.2, ES-D37): a per-launch file
+// to the jail home (docs/reference/providers.md ES-D37): a per-launch file
 // of plain `export K='v'` lines the launcher writes once, at the fresh launch, and never rewrites.
 // On podman it is a `:ro` bind of a 0600 file in the launcher's own state, outside the workspace;
 // on Apple Container a copy in the jail home, as that backend's env_sources channel is. Absent on

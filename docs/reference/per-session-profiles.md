@@ -351,7 +351,7 @@ shared overlay ([OQ-SP2](#OQ-SP2)):
   ([`wire-bridge.md`](wire-bridge.md)); session homes isolate config, not traffic.
 - **Credential confidentiality between sessions**: a snapshot is readable by the jail's uid, like
   the shared agent env files
-  ([OQ-ES5](../design/credential-sources-separation.md#10-decision-ledger)).
+  ([OQ-ES5](providers.md#OQ-ES5)).
 
 ## Mac verification checks
 

@@ -233,7 +233,7 @@ func profileNameProblem(name string) string {
 
 // UnknownProfileKey is validateProfile's refusal for ONE `profile` key, for a caller that never
 // runs ValidateConfig: `yolo host`, which reads the user file directly
-// (docs/design/credential-sources-separation.md ES-D5). It returns the exact message the
+// (docs/reference/providers.md ES-D5). It returns the exact message the
 // validator adds and true when no resolvable pack — selected or not — installs a CLI named key,
 // and false when one does or when that namespace cannot be enumerated (an unresolvable
 // configured pack), where the validator steps aside too. One rule and one message, so the host

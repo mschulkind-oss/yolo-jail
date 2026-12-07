@@ -1,6 +1,6 @@
 package run
 
-// jailgrant.go is --with-credentials AT A JAIL LAUNCH (docs/design/credential-sources-separation.md
+// jailgrant.go is --with-credentials AT A JAIL LAUNCH (docs/reference/providers.md
 // OQ-ES5's jail half, ruled 2026-10-05; ES-D31 to ES-D39). The maintainer: "The jail shouldn't be
 // able to discover credentials from outside that it wasn't launched with. But you should be able
 // to run a jail with whatever set of credentials you want. Like that should be the same."

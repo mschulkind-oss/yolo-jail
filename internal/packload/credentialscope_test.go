@@ -254,7 +254,7 @@ func TestCredentialScopeDisclosureNamesOnly(t *testing.T) {
 
 // A notch's Remedy is appended to each WITHHELD line and to no other, and is handed the
 // group's claimants; with no notes the lines are Disclosure's, which is the jail's wording
-// (credential-sources-separation.md ES-D2 leaves it unchanged).
+// (docs/reference/providers.md ES-D2 leaves it unchanged).
 func TestCredentialScopeDisclosureRemedyReachesWithheldLinesOnly(t *testing.T) {
 	scope, err := ScopeCredentials(ScopeInput{
 		Providers:  twoProviders(t),

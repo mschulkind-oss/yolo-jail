@@ -83,7 +83,7 @@ type ScopeInput struct {
 	// does not execute pack code (internal/cli/check/envoverrides.go) — so every launch
 	// path, which leaves it false, gets the derives by default.
 	NoDerives bool
-	// Grants is the per-invocation GRANT (docs/design/credential-sources-separation.md
+	// Grants is the per-invocation GRANT (docs/reference/providers.md
 	// OQ-ES5, ruled for the host notch 2026-09-27): process name → the providers whose
 	// claimed env_sources values that process ALSO receives. Keys only: a grant selects no
 	// profile and no provider, so it runs no derive, fires no gated env, re-points nothing,
@@ -1101,7 +1101,7 @@ func (d *AgentDelivery) Empty() bool {
 // DisclosureNotes is what one notch adds to the gate's disclosure, for facts the gate cannot
 // know: how a withheld credential can be received there, what the launched process already
 // holds, and what a jail's own grant holds. The zero value adds nothing, and is the wording of a
-// jail launched with no grant (docs/design/credential-sources-separation.md ES-D2).
+// jail launched with no grant (docs/reference/providers.md ES-D2).
 type DisclosureNotes struct {
 	// Granted reports whether name is held by a grant EVERY process of the launch shares: a
 	// jail's --with-credentials, which the jail holds for its whole life, or a macos-user
@@ -1418,7 +1418,7 @@ func (s *CredentialScope) DisclosureWith(notes DisclosureNotes) []string {
 // disclosureRule is the disclosure's head line: the rule every line under it follows. Under a
 // grant (ScopeInput.Grants, or a jail's own, whose lines notesGranted says are present) a process
 // no profile selects is a recipient too, so the rule names the grant beside the profile
-// (credential-sources-separation.md ES-D22). Otherwise, as at every jail launched with no grant,
+// (docs/reference/providers.md ES-D22). Otherwise, as at every jail launched with no grant,
 // the recipients are the agents whose profile selects the provider.
 func (s *CredentialScope) disclosureRule(notesGranted bool) string {
 	if notesGranted {

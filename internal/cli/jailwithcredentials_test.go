@@ -1,7 +1,7 @@
 package cli
 
 // jailwithcredentials_test.go pins the FRONT DOOR of the grant's jail half
-// (docs/design/credential-sources-separation.md OQ-ES5, the jail half ruled 2026-10-05): a jail
+// (docs/reference/providers.md OQ-ES5, the jail half ruled 2026-10-05): a jail
 // launch given `--with-credentials` reads it in the host's grammar into the one Options field the
 // launch resolves it from (run.Options.WithCredentials), where it used to be refused as host-only.
 // What the launch then does with it is internal/cli/run's jailgrant_test.go.

@@ -1,7 +1,7 @@
 package cli
 
 // hostwithcredentials_test.go pins THE HOST'S EXPLICIT GRANT, `yolo host --with-credentials
-// <provider[,provider...]|all> -- <cmd>` (docs/design/credential-sources-separation.md OQ-ES5,
+// <provider[,provider...]|all> -- <cmd>` (docs/reference/providers.md OQ-ES5,
 // ruled for the host 2026-09-27): the one command receives the named providers' CLAIMED
 // env_sources values, keys only, disclosed by name on every run. Every cell runs `yolo host`
 // through hostMain to the exec (hostGateRun), as hostcredentialgrant_test.go's cells do, so a

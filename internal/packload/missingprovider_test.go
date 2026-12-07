@@ -1,7 +1,7 @@
 package packload
 
 // missingprovider_test.go pins the protocol gate's answer for a selected profile whose provider
-// the composed table does not hold (docs/design/credential-sources-separation.md ES-D25): a
+// the composed table does not hold (docs/reference/providers.md ES-D25): a
 // refusal naming why, except where the provider's row has no reader in the agent's launch
 // environment. Every case goes in at AgentEnv, the runner both notches reduce through, over
 // the SHIPPED packs where the case is a shipped one. The host's call sites are pinned in

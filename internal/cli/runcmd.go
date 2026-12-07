@@ -378,7 +378,7 @@ func parseRunArgs(args []string, opts *run.Options) runArgv {
 			}
 			continue
 		}
-		// THE GRANT (docs/design/credential-sources-separation.md OQ-ES5's jail half, ruled
+		// THE GRANT (docs/reference/providers.md OQ-ES5's jail half, ruled
 		// 2026-10-05): the host's flag, read in the host's grammar (addGrantValue: comma lists,
 		// repeatable, an empty element refused as misuse) into the one field the launch reads it
 		// from. Spelled as a LITERAL for TestRunUsageListsEveryRunFlag's reason, beside

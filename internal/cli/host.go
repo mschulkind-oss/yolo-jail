@@ -313,7 +313,7 @@ type hostExecFlags struct {
 	credentialsOnly bool
 	profile         string
 	// grant is the --with-credentials request, nil when the flag was not given: the only
-	// spelling that makes one (credential-sources-separation.md OQ-ES5, ruled for the host).
+	// spelling that makes one (docs/reference/providers.md OQ-ES5, ruled for the host).
 	grant *hostGrantRequest
 	// help is a --help/-h among the exec flags: parseHostExecFlags stops there, and hostExec
 	// prints the usage and exits 0.
@@ -2240,7 +2240,7 @@ func (c *hostComposition) grantLines() []string {
 
 // credentialScopeLines is the gate's disclosure for this launch, nil when nothing the user
 // configured was scoped. It is packload's wording, the jail notch's lines, plus what only this
-// notch can say (docs/design/credential-sources-separation.md): a withheld line names the typed
+// notch can say (docs/reference/providers.md): a withheld line names the typed
 // `-p` that would deliver it (credentialRemedy, ES-D2), and a withheld name the process holds
 // anyway — the invoking shell's own value (ES-D4), or one yolo composed from another source —
 // is said to be held, never withheld (processHolds).
@@ -2969,7 +2969,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 		// The fold with no -p: what the config alone selects for this agent (MM-D30).
 		c.configuredSet = packload.ProfileSets(hostProfileFold(cfg, packs, agent, "").Table)[agent]
 	}
-	// NO PROFILE KEYS A COMMAND NO PACK INSTALLS (docs/design/credential-sources-separation.md
+	// NO PROFILE KEYS A COMMAND NO PACK INSTALLS (docs/reference/providers.md
 	// ES-D5, and OQ-NC5 for the typed -p below). A `profile` entry for `bash` delivered
 	// here only because this notch ran no validation, while `yolo check` and every jail launch
 	// refuse that entry in the same user file. So a profile key doing the selecting is asked
@@ -3193,7 +3193,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 	c.envSources = config.DescribeEnvSources(workspace, scoped)
 	c.consulted = append(append([]string(nil), c.envSources...), packload.FromLaunchEnv)
 
-	// THE GRANT (docs/design/credential-sources-separation.md OQ-ES5, ruled for the host
+	// THE GRANT (docs/reference/providers.md OQ-ES5, ruled for the host
 	// 2026-09-27): the named providers' claimed env_sources values, for this one process, keys
 	// only. Resolved here, after the table and env_sources it reads and before the gate, which
 	// delivers it — a grant is one more recipient of a claimed value, so the gate's own claim
@@ -3605,7 +3605,7 @@ func composedHostProviders(cfg *jsonx.OrderedMap, packs []*packload.Pack,
 		return packload.ComposeProvidersAt(user, packs, addresses, launchservice.Served(services),
 			packload.WithModelFacts(shared), config.WithOfflineModelCatalog(cfg, packs))
 	}
-	// NO ADDRESS A PACK'S OWN SERVICE SERVES (docs/design/credential-sources-separation.md
+	// NO ADDRESS A PACK'S OWN SERVICE SERVES (docs/reference/providers.md
 	// ES-D18): `yolo host` starts no jail daemon, so nothing is served at this notch
 	// (packload.NothingServed) and the wire bridge's adapter address — declared by
 	// packs/wire-bridge beside the service whose in-jail daemon listens on it — is left out.

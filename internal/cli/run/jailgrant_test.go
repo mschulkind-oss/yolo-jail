@@ -1,7 +1,7 @@
 package run
 
 // jailgrant_test.go pins --with-credentials AT A JAIL LAUNCH (jailgrant.go;
-// docs/design/credential-sources-separation.md OQ-ES5's jail half, ES-D31 to ES-D39), one cell per
+// docs/reference/providers.md OQ-ES5's jail half, ES-D31 to ES-D39), one cell per
 // vehicle and per rule, each driven through the production path that carries it: Run for the
 // resolution and the macos-user arm, a whole podman launch to its keeper's plan, the grant file
 // staging on Apple Container, the keeper's start record and its teardown, and attachExisting for

@@ -1,7 +1,7 @@
 package entrypoint
 
 // jailgrantfile_test.go pins the jail's half of the --with-credentials grant file
-// (docs/design/credential-sources-separation.md ES-D37): the boot's hydrate step, which every
+// (docs/reference/providers.md ES-D37): the boot's hydrate step, which every
 // session's entrypoint runs too, exports the grant file's values into the process environment and
 // e.Vars, never a YOLO_ name, and a jail with no file reads nothing. Driven through the boot step
 // table, so dropping the step's call fails it.

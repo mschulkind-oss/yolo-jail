@@ -1,7 +1,7 @@
 package cli
 
 // hostmissingprovider_test.go pins the host notch's answer to claude's codex profile on a bare
-// `"packs": ["claude"]` (docs/design/credential-sources-separation.md ES-D24, ES-D25; notch
+// `"packs": ["claude"]` (docs/reference/providers.md ES-D24, ES-D25; notch
 // convergence items 3 and 6). Only packs/codex-auth declares the openai-codex provider. The host
 // used to apply no `needs`, so that launch held no such provider: it exited 0 and handed claude
 // three context-window constants and no address (measured 2026-09-27), so claude ran on its own

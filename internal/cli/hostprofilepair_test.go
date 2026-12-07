@@ -1,7 +1,7 @@
 package cli
 
 // hostprofilepair_test.go pins the host -p value read in the run path's grammar
-// (docs/design/credential-sources-separation.md ES-D27). `yolo host -p claude=codex -- claude`
+// (docs/reference/providers.md ES-D27). `yolo host -p claude=codex -- claude`
 // used to refuse as an undeclared profile named "claude=codex", so the jail's spelling with
 // `host` added looked like a typo rather than meeting the host's own answer for that profile.
 

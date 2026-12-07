@@ -36,12 +36,12 @@ summary: "The two channels that deliver a pack's environment to an agent running
 
 **Status:** CURRENT as of 2026-09-09, verified against `40915b60`. The credential disclosure's
 remedies for an ad-hoc command (execution flow step 2, and the paragraph after it) are newer, from
-2026-09-27 ([ES-D2 to ES-D5](../design/credential-sources-separation.md#10-decision-ledger), with
+2026-09-27 ([ES-D2](providers.md#ES-D2) to [ES-D5](providers.md#ES-D5), with
 the remedy's corrections in ES-D10 to ES-D12), and are pinned by unit tests through `hostMain`;
 since 2026-09-28 a bare `-p` reaches agent CLIs only here, as in a jail
 ([OQ-NC5](../plans/notch-convergence.md#7-decision-ledger), which retired ES-D1's `-p` grant). So is
 the `--with-credentials` grant beside it, from 2026-09-27
-([OQ-ES5](../design/credential-sources-separation.md#10-decision-ledger)'s host half, ES-D13 to ES-D17), and
+([OQ-ES5](providers.md#OQ-ES5)'s host half, ES-D13 to ES-D17), and
 the refusal of a profile the in-jail bridge would serve (ES-D18 to ES-D20). The removal of
 `yolo host apply --shell-init` is newer still, ruled 2026-09-27 ([HE-D1](#he-d1)), and is pinned
 by unit tests through `hostMain`; so is the one-row-per-cause shape of the `yolo check` section
@@ -333,7 +333,7 @@ refused for naming no command, the host verb having no default one.
    installs the command. A typed `-p` for a command no selected pack installs is refused, naming
    `--with-credentials` ([OQ-NC5](../plans/notch-convergence.md#7-decision-ledger)), and a `profile`
    key no resolvable pack installs is refused with the validator's message
-   ([ES-D5](../design/credential-sources-separation.md#10-decision-ledger)), so no profile
+   ([ES-D5](providers.md#ES-D5)), so no profile
    selects for such a command.
 3. **Compose the process environment** — start from the current environment, then apply the one
    ordered composition every notch serializes ([notch-convergence NC-D72](../plans/notch-convergence.md#NC-D72)):
@@ -390,17 +390,17 @@ agent keeps its profile and receives the granted keys too.
 `eval "$(yolo host env --with-credentials all)"` is the shell spelling. There, with neither
 `--agent` nor `-p`, the script is an ad-hoc command's slice, so no agent's provider shape reaches
 the shell. With `-p` it is the slice `-p` composes, the verb's default agent's, plus the keys
-([ES-D21](../design/credential-sources-separation.md#10-decision-ledger)). Every run given the
+([ES-D21](providers.md#ES-D21)). Every run given the
 flag prints a `Credential grant` block, names only, and a named provider with nothing to hand
 over is reported. On such a run, a withheld line names the same run with the claimant added to
 the grant, such as `yolo host --with-credentials zai,cerebras -- usage-bar`, rather than a `-p`,
 which would replace the typed profile and drop the grant
-([ES-D23](../design/credential-sources-separation.md#10-decision-ledger)). An unknown provider
+([ES-D23](providers.md#ES-D23)). An unknown provider
 refuses, naming the known ones. Only the typed flag grants
-([OQ-ES5](../design/credential-sources-separation.md#10-decision-ledger);
-[ES-D13 to ES-D16](../design/credential-sources-separation.md#10-decision-ledger)). A jail launch
+([OQ-ES5](providers.md#OQ-ES5);
+[ES-D13](providers.md#ES-D13) to [ES-D16](providers.md#ES-D16)). A jail launch
 takes the same flag since 2026-10-05, and the jail holds the set for its whole life
-([§5.2](../design/credential-sources-separation.md#52-the-jail-half---with-credentials-at-a-jail-launch-built)).
+([`--with-credentials`](providers.md#with-credentials)).
 
 **`--credentials-only` is the fast, pack-isolated path for non-agent host daemons.**
 `yolo host --credentials-only --with-credentials all -- <cmd...>` requires `--with-credentials`

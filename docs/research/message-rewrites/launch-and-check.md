@@ -584,7 +584,7 @@ Users who install a release do not have the source tree. A path such as `docs/re
 - **Where:** `internal/cli/run/jailgrant.go:405`.
 - **Before:**
   ```text
-    and beyond the grant: %s's %s profile, selected by this entry, delivers %s into %s's own env file, which every process of this jail can read. An attach's profile brings its provider's key, as ruled (credential-sources-separation.md, OQ-ES5 (attach -p))
+    and beyond the grant: %s's %s profile, selected by this entry, delivers %s into %s's own env file, which every process of this jail can read. An attach's profile brings its provider's key, as ruled (providers.md, OQ-ES5 (attach -p))
   ```
 - **After:**
   ```text
