@@ -157,7 +157,9 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 17. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
     Claude Code alongside [model lists and pickers](../design/model-lists-and-pickers.md).
 
-18. [Generic HTTP/SSE auth-proxy loophole](../design/http-sse-auth-proxy.md) ([`OQ-HP1`](../design/http-sse-auth-proxy.md#decision-ledger)–[`OQ-HP4`](../design/http-sse-auth-proxy.md#decision-ledger)) — `DECIDED`; ready to plan and build the built-in HTTP/SSE credential-injecting loophole and bundled custom host-daemon contract docs.
+18. [Generic HTTP/SSE auth-proxy loophole](../design/http-sse-auth-proxy.md) ([`OQ-HP1`](../design/http-sse-auth-proxy.md#decision-ledger)–[`OQ-HP4`](../design/http-sse-auth-proxy.md#decision-ledger)) — `DECIDED`; plan landed (`docs/design/http-sse-auth-proxy-plan.md`), building `p1`–`p6`.
+
+19. [Brokered GitHub Copilot auth via `wire-bridge`](../design/copilot-wire-bridge.md) — `SKETCH`; host-side `copilot-auth` loophole daemon paired with a `wire-bridge` route for `github-copilot` so `pi` (jails and `yolo host`) never exposes a long-lived GitHub OAuth token in jail-writable `auth.json`.
 
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
