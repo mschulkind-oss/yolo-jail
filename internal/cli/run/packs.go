@@ -121,7 +121,7 @@ func touchAgentStagingDir(cname string) {
 // Sets jailcontent.SetPackSkillDirs as a side effect, which PrepareSkills consumes on the
 // next call. Ordering is therefore load-bearing: stagePacks runs first.
 func (o *Options) stagePacks(cname string) (string, []*packload.Pack, []jailcontent.PackBriefing, error) {
-	entries, wsRes, err := config.LoadEffectivePacks(o.Workspace, func(msg string) {
+	entries, wsRes, err := config.LoadEffectivePacksWithTrial(o.Workspace, o.TrialLayer, func(msg string) {
 		o.pr(o.Stderr).print("[yellow]Warning: packs: " + msg + "[/yellow]")
 	})
 	if err != nil {

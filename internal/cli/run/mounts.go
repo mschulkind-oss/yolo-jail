@@ -19,8 +19,86 @@ import (
 // :ro suffix is silently ignored, so a loud warning is printed (the protection
 // can't be enforced, and the paths can't be skipped since they're inside the
 // writable /workspace).
+func (o *Options) requiredSourceLocks() []string {
+	if o.inContainer() {
+		return nil
+	}
+	return config.RequiredSourceLocksForWorkspace(o.Workspace, o.TrialLayer)
+}
+
+// refuseImportedSeatbeltSetup refuses Seatbelt setups (`seatbelt-self` and
+// `seatbelt-yolo-account`) when an imported layer or trial layer is active (NB-D21, §7).
+func (o *Options) refuseImportedSeatbeltSetup() bool {
+	if o.inContainer() {
+		return false
+	}
+	if o.Setup.Name != "seatbelt-self" && o.Setup.Name != "seatbelt-yolo-account" {
+		return false
+	}
+	active := o.TrialLayer != nil
+	if !active && o.Workspace != "" {
+		active = config.ReadImportedFile(o.Workspace).Applies
+	}
+	if !active {
+		return false
+	}
+	out := o.pr(o.Stderr)
+	out.printf("[bold red]Refusing launch: setup %q is not supported for imported or trial configurations.[/bold red]", o.Setup.Name)
+	out.print("SandVault and Safehouse imports require a container setup (`podman-self` or `apple-container-self`). " +
+		"Relaunch with `--setup podman-self` or `--setup apple-container-self`, or remove the import with `yolo import --remove`.")
+	return true
+}
+
+// validateRequiredSourceLocks enforces translator/provenance required source locks before
+// launching, refusing (never warning and skipping) when a target is missing, escapes the
+// workspace, or cannot be bound read-only on rt (NB-D17, P7).
+func (o *Options) validateRequiredSourceLocks(rt string) bool {
+	locks := o.requiredSourceLocks()
+	if len(locks) == 0 {
+		return false
+	}
+	out := o.pr(o.Stderr)
+	if reason := o.roBindsUnsupported(rt); reason != "" {
+		out.printf("[bold red]Refusing launch: required source lock(s) (%s) cannot be enforced on this runtime.[/bold red]", strings.Join(locks, ", "))
+		out.print(reason)
+		return true
+	}
+	workspaceRoot := resolvePath(o.Workspace)
+	for _, rel := range locks {
+		if rel == "" || filepath.IsAbs(rel) {
+			out.printf("[bold red]Refusing launch: required source lock %q is not a workspace-relative path.[/bold red]", rel)
+			out.print("Restore the source file inside the workspace and re-run `yolo import`, or remove the import with `yolo import --remove`.")
+			return true
+		}
+		hostSubpath := resolvePath(filepath.Join(o.Workspace, rel))
+		if !isUnderOrEqual(hostSubpath, workspaceRoot) {
+			out.printf("[bold red]Refusing launch: required source lock %q escapes workspace %s.[/bold red]", rel, o.Workspace)
+			out.print("Restore the source file inside the workspace and re-run `yolo import`, or remove the import with `yolo import --remove`.")
+			return true
+		}
+		if !fileExists(hostSubpath) {
+			out.printf("[bold red]Refusing launch: required source lock %q does not exist in %s.[/bold red]", rel, o.Workspace)
+			out.print("Restore the source file and re-run `yolo import`, or remove the import with `yolo import --remove`.")
+			return true
+		}
+	}
+	return false
+}
+
 func (o *Options) workspaceReadonlyMountArgs(cfg *jsonx.OrderedMap, rt string) []string {
 	entries := cfgStrList(cfg, "workspace_readonly")
+	if locks := o.requiredSourceLocks(); len(locks) > 0 {
+		seen := make(map[string]bool, len(entries))
+		for _, e := range entries {
+			seen[e] = true
+		}
+		for _, l := range locks {
+			if l != "" && !seen[l] {
+				seen[l] = true
+				entries = append(entries, l)
+			}
+		}
+	}
 	if len(entries) == 0 {
 		return nil
 	}

@@ -652,16 +652,28 @@ func composeReadableConfigWithInputUseAudit(workspace string, strict bool, warn 
 // composeReadableAuthoredConfigWithInputUseAudit composes actual User and workspace readers,
 // without substituting the own-jail assembled delivery copy used by ordinary reads.
 func composeReadableAuthoredConfigWithInputUseAudit(workspace string, strict bool, warn Warn, record, withWorkspaceFile bool, input *ConfigReadInput, inputUsed *bool, roleAudit *[]editTargetReadObservation) (*jsonx.OrderedMap, *srcNode, error) {
+	return composeReadableAuthoredConfigWithTrial(workspace, nil, strict, warn, record, withWorkspaceFile, input, inputUsed, roleAudit)
+}
+
+func composeReadableAuthoredConfigWithTrial(workspace string, trial *TrialLayer, strict bool, warn Warn, record, withWorkspaceFile bool, input *ConfigReadInput, inputUsed *bool, roleAudit *[]editTargetReadObservation) (*jsonx.OrderedMap, *srcNode, error) {
 	if input == nil && roleAudit != nil {
 		input = &ConfigReadInput{roleAudit: roleAudit}
-	}
-	userCfg, userNode, err := loadReadableUserScopeWithInputUse(paths.UserConfigPath(), strict, warn, record, input, inputUsed)
-	if err != nil {
-		return nil, nil, err
 	}
 	ws := workspace
 	if ws == "" {
 		ws = cwd()
+	}
+	var userCfg *jsonx.OrderedMap
+	var userNode *srcNode
+	var imp *ImportedFile
+	var err error
+	if withWorkspaceFile {
+		userCfg, userNode, imp, err = loadReadableUserScopeForContextWithInputUse(paths.UserConfigPath(), ws, trial, strict, warn, record, input, inputUsed)
+	} else {
+		userCfg, userNode, err = loadReadableUserScopeWithInputUse(paths.UserConfigPath(), strict, warn, record, input, inputUsed)
+	}
+	if err != nil {
+		return nil, nil, err
 	}
 	merged, mergedNode, err := loadReadableWorkspaceConfigOverWithInputUse(ws, strict, warn, record, userCfg, userNode, input, inputUsed)
 	if err != nil {
@@ -669,6 +681,9 @@ func composeReadableAuthoredConfigWithInputUseAudit(workspace string, strict boo
 	}
 	if withWorkspaceFile {
 		merged, mergedNode = applyWorkspaceFile(merged, mergedNode, workspace, record)
+		if imp != nil && len(imp.RequiredLocks) > 0 {
+			merged, mergedNode = applyRequiredSourceLocksNode(merged, mergedNode, imp.RequiredLocks, imp)
+		}
 	}
 	return merged, mergedNode, nil
 }
@@ -710,6 +725,16 @@ func LoadConfig(workspace string, strict bool, warn Warn) (*jsonx.OrderedMap, er
 // LoadConfigWithSources is LoadConfig plus source positions in the effective map.
 func LoadConfigWithSources(workspace string, strict bool, warn Warn) (*jsonx.OrderedMap, *Sources, error) {
 	return LoadReadableConfigWithSources(workspace, strict, warn)
+}
+
+// LoadConfigWithSourcesAndTrial is LoadConfigWithSources with an in-memory trial layer
+// applied at `--user-layer` precedence (NB-D1, NB-D14, NB-D16).
+func LoadConfigWithSourcesAndTrial(workspace string, strict bool, warn Warn, trial *TrialLayer) (*jsonx.OrderedMap, *Sources, error) {
+	if trial == nil {
+		return LoadReadableConfigWithSources(workspace, strict, warn)
+	}
+	m, n, err := composeReadableAuthoredConfigWithTrial(workspace, trial, strict, warn, true, true, nil, nil, nil)
+	return m, sourcesOf(n), err
 }
 
 // LoadConfigWithoutWorkspaceFile is LoadConfig less the per-workspace file (workspacefile.go):

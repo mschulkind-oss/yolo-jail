@@ -133,7 +133,7 @@ func (o *Options) configCtxMounts(rt string, cfg *jsonx.OrderedMap, note func(st
 		}
 		elements = append(elements, m)
 	}
-	rw, err := config.LoadRWMounts(nil)
+	rw, err := config.LoadRWMountsWithTrial(o.Workspace, o.TrialLayer, nil)
 	if err != nil {
 		// Unreachable on a launch, which loaded the same file strict before getting here;
 		// said rather than swallowed, because a read-write mount the user wrote that silently

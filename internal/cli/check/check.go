@@ -647,6 +647,7 @@ func mergeScopes(userConfig, workspaceConfig *jsonx.OrderedMap, src *configSourc
 	}
 	merged, mergedSrc := config.MergeConfigWithSources(userConfig, src.user, workspaceConfig, src.workspace)
 	merged, mergedSrc = config.WithWorkspaceFile(merged, mergedSrc, workspace)
+	merged, mergedSrc = config.ApplyRequiredSourceLocks(merged, mergedSrc, config.RequiredSourceLocksForFile(workspace))
 	src.merged = mergedSrc
 	return merged
 }
@@ -719,7 +720,7 @@ func (o *Options) sectionConfigFilesWithStrictness(r *reporter, workspace string
 	// launch would say; the check says them too, after the line naming the file.
 	var loadNotices []string
 	notice := func(msg string) { loadNotices = append(loadNotices, msg) }
-	userConfig, userSrc, err := config.UserScopeConfigWithSources(strict, notice)
+	userConfig, userSrc, err := config.UserScopeConfigForWorkspaceWithSources(workspace, strict, notice)
 	src.user = userSrc
 	if err != nil {
 		userConfig = jsonx.NewOrderedMap()
@@ -781,6 +782,7 @@ func (o *Options) sectionConfigFilesWithStrictness(r *reporter, workspace string
 		r.warn(termsafe.VisibleLines(msg), termsafe.VisibleLines(note))
 	}
 	o.reportWorkspaceFile(r, workspace)
+	o.reportImportedFile(r, workspace)
 	o.reportWorkspaceConfigLock(r, workspace)
 	r.blank()
 	return userConfig, workspaceConfig, src, failed
@@ -826,6 +828,21 @@ func (o *Options) reportWorkspaceFile(r *reporter, workspace string) {
 		return
 	}
 	r.okPath("Parsed per-workspace file: ", wf.Path, " (no switches)")
+}
+
+func (o *Options) reportImportedFile(r *reporter, workspace string) {
+	if o.inJail() && config.IsJailOwnWorkspace(workspace) {
+		return
+	}
+	imp := config.ReadImportedFile(workspace)
+	if imp == nil || !imp.Exists || !imp.Applies {
+		return
+	}
+	tool := imp.Tool
+	if tool == "" {
+		tool = "import"
+	}
+	r.okPath("Parsed imported config: ", imp.Path, " (from "+tool+")")
 }
 
 // sectionMergedConfig runs the Merged Configuration block. Returns true when

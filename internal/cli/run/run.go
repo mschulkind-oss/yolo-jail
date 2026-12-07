@@ -285,6 +285,9 @@ func Run(opts Options) (rc int) {
 	if refused {
 		return rc
 	}
+	if o.refuseImportedSeatbeltSetup() {
+		return 1
+	}
 	// The launch line names the jail this launch keys its state by, now that the setup is known.
 	o.keyLaunchRecord(o.jailName())
 	o.InvocationScope.recordResolvedJail(o.jailName())
@@ -313,6 +316,9 @@ func Run(opts Options) (rc int) {
 		}
 	}
 	o.runtime = rt
+	if o.validateRequiredSourceLocks(rt) {
+		return 1
+	}
 	if o.Update && !o.DryRun && rt == "macos-user" { // parity: Refused — this backend has no fresh program-update route
 		o.pr(o.Stderr).printf("Refusing --update: the macOS sandbox setup cannot update programs during a launch. Launch without --update, or run this update with a container setup (`--setup podman-self`).")
 		return 1
@@ -1711,7 +1717,7 @@ func (o *Options) discardUnheldPackTree(cname string) {
 // carry a value only this notice consumes.
 func (o *Options) warnIfNoPacks() {
 	problems := 0
-	entries, _, err := config.LoadEffectivePacks(o.Workspace, func(string) { problems++ })
+	entries, _, err := config.LoadEffectivePacksWithTrial(o.Workspace, o.TrialLayer, func(string) { problems++ })
 	// HasConfiguredPack, not len(entries): the conventional local pack is included with no
 	// config line (config.localPackEntry), and it is CONTENT — a jail whose only pack is
 	// ~/.config/yolo-jail/local has skills and prose and still nothing to run them. Counting

@@ -361,6 +361,26 @@ func LoadRWMounts(warn Warn) ([]ContextMount, error) {
 	return rwElements(userCfg, mountScopeUser), nil
 }
 
+// LoadRWMountsForWorkspace is LoadRWMounts with workspace's `.imported.toml` layer included
+// at `--user-layer` precedence (NB-D14).
+func LoadRWMountsForWorkspace(workspace string, warn Warn) ([]ContextMount, error) {
+	return LoadRWMountsWithTrial(workspace, nil, warn)
+}
+
+// LoadRWMountsWithTrial is LoadRWMountsForWorkspace with an in-memory trial layer applied at
+// `--user-layer` precedence (NB-D1, NB-D14).
+func LoadRWMountsWithTrial(workspace string, trial *TrialLayer, warn Warn) ([]ContextMount, error) {
+	if warn == nil {
+		warn = func(string) {}
+	}
+	p := paths.UserConfigPath()
+	userCfg, _, _, err := loadReadableUserScopeForContextWithInputUse(p, workspace, trial, true, warn, false, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return rwElements(userCfg, mountScopeUser), nil
+}
+
 // MountElementWhere is where the `mounts` element m was written, for a launch message that
 // names it: its validator path ("config.mounts[2]", the spelling `yolo check` reports it by)
 // and the file, line and column of each place that wrote it, highest precedence first
@@ -539,6 +559,11 @@ func validateMountScope(config *jsonx.OrderedMap, workspace string, errs *[]stri
 		return
 	}
 	user := validationUserScope(edit...)
+	if len(edit) == 0 && workspace != "" {
+		if u, err := UserScopeConfigForWorkspace(workspace, false, func(string) {}); err == nil {
+			user = u
+		}
+	}
 	allowed := userAllowsWritableMountRequests(user)
 	for n, m := range elements {
 		node := wsNode.key(mountsKey).elem(indices[n])

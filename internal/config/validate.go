@@ -154,6 +154,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 		validateGateReadableAllowance(config, workspace, errs)
 	}
 	validateWorkspaceFile(workspace, errs, warns)
+	validateImportedFile(workspace, errs, warns)
 	validateJournalRetired(config, errs, warns)
 	validateKVM(config, errs)
 	validateEphemeralStorage(config, errs)

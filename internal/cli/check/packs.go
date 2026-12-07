@@ -150,7 +150,7 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	// empty-packs warning when they occur: the problems are printed right above it here,
 	// so the two together read as "these entries were skipped, and what is left is
 	// nothing" rather than as a misdiagnosis.
-	entries, err := config.LoadPacks(r.configWarn)
+	entries, err := config.LoadPacksForWorkspace(o.Workspace, r.configWarn)
 	if err != nil {
 		r.fail("Loading packs: "+err.Error(),
 			"Fix the `packs` list in "+paths.UserConfigDisplayPath()+" (`yolo pack --help` shows an entry's forms), "+recheck)

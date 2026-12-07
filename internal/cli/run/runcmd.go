@@ -78,6 +78,8 @@ type Options struct {
 	mcpCallbackGeneration  string
 	mcpTeardownID          string
 	mcpOutcomeReader       *os.File
+	// TrialLayer carries an in-memory translated layer for `yolo try` (NB-D1, NB-D16).
+	TrialLayer *config.TrialLayer
 	// TapFetcher overrides the host-side Homebrew tap fetcher for unit tests (PT-D1..PT-D17).
 	TapFetcher *tapprograms.Fetcher
 	// --- CLI surface (typer options + ctx.args) ---

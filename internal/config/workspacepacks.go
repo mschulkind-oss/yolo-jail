@@ -476,7 +476,26 @@ func buildWorkspaceProviderKeyIndex(userEntries []PackEntry, embeddedFS fs.FS, e
 // Validation (`resolveSelectedPacksForWorkspace`) and the launch (`stagePacks`, `capabilityLaunch`)
 // all call this single function so they can never disagree on what is selected or reserved.
 func LoadEffectivePacks(workspace string, warn Warn) ([]PackEntry, WorkspacePacksResult, error) {
-	userEntries, err := LoadPacks(warn)
+	return LoadEffectivePacksWithTrial(workspace, nil, warn)
+}
+
+// LoadEffectivePacksWithTrial is LoadEffectivePacks with an in-memory trial layer applied at
+// `--user-layer` precedence (NB-D1, NB-D14).
+func LoadEffectivePacksWithTrial(workspace string, trial *TrialLayer, warn Warn) ([]PackEntry, WorkspacePacksResult, error) {
+	if warn == nil {
+		warn = func(string) {}
+	}
+	var userEntries []PackEntry
+	var err error
+	if trial != nil {
+		var problems []string
+		userEntries, problems, err = loadPackEntriesForContext(workspace, trial, warn)
+		for _, p := range locateInUserScope(problems) {
+			warn(p + " — entry skipped")
+		}
+	} else {
+		userEntries, err = LoadPacksForWorkspace(workspace, warn)
+	}
 	if err != nil {
 		return nil, WorkspacePacksResult{}, err
 	}

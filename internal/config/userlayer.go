@@ -175,6 +175,21 @@ func UserScopeConfigWithSources(strict bool, warn Warn) (*jsonx.OrderedMap, *Sou
 	return LoadReadableUserScopeConfigWithSources(strict, warn)
 }
 
+// UserScopeConfigForWorkspace is UserScopeConfig plus the workspace's `.imported.toml`
+// layer (when it exists and applies), for explicit jail/inspection callers only (NB-D14).
+func UserScopeConfigForWorkspace(workspace string, strict bool, warn Warn) (*jsonx.OrderedMap, error) {
+	p := paths.UserConfigPath()
+	m, _, _, err := loadReadableUserScopeForContextWithInputUse(p, workspace, nil, strict, warn, false, nil, nil)
+	return m, err
+}
+
+// UserScopeConfigForWorkspaceWithSources is UserScopeConfigForWorkspace with provenance.
+func UserScopeConfigForWorkspaceWithSources(workspace string, strict bool, warn Warn) (*jsonx.OrderedMap, *Sources, error) {
+	p := paths.UserConfigPath()
+	m, node, _, err := loadReadableUserScopeForContextWithInputUse(p, workspace, nil, strict, warn, true, nil, nil)
+	return m, sourcesOf(node), err
+}
+
 // UserScopeSources is the provenance of the user scope UserScopeConfigOrEmpty reads, nil
 // when it cannot be read: for a caller that already holds that config, validated it, and
 // wants the refusals located. It reads the files again, so it belongs on an error path.
@@ -239,6 +254,28 @@ func loadReadableUserScopeWithInputUse(path string, strict bool, warn Warn, reco
 		return nil, nil, err
 	}
 	return cfg, node, nil
+}
+
+// loadReadableUserScopeForContextWithInputUse is loadReadableUserScopeWithInputUse plus the
+// explicit workspace `.imported.toml` or in-memory trial layer at `--user-layer` precedence.
+func loadReadableUserScopeForContextWithInputUse(path, workspace string, trial *TrialLayer, strict bool, warn Warn, record bool, input *ConfigReadInput, inputUsed *bool) (*jsonx.OrderedMap, *srcNode, *ImportedFile, error) {
+	selectedPath, _, readable, err := resolveUserConfigPath(path)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	_ = selectedPath
+	cfg, node, err := loadReadableUserScopeWithInputUse(path, strict, warn, record, input, inputUsed)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	imp, err := loadImportedLayerForContext(workspace, trial, strict, record, warn)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if imp != nil && imp.Applies {
+		cfg, node = applyImportedLayerToUserScope(cfg, node, imp, readable && cfg != nil && cfg.Len() > 0, record, warn)
+	}
+	return cfg, node, imp, nil
 }
 
 // readableBase is whether the user config the layer applies over is the TOML one: a legacy JSONC

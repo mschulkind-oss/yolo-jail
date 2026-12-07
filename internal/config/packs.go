@@ -309,6 +309,19 @@ func LoadPacks(warn Warn) ([]PackEntry, error) {
 	return entries, err
 }
 
+// LoadPacksForWorkspace is LoadPacks with workspace's `.imported.toml` layer included
+// at `--user-layer` precedence (NB-D14).
+func LoadPacksForWorkspace(workspace string, warn Warn) ([]PackEntry, error) {
+	if warn == nil {
+		warn = func(string) {}
+	}
+	entries, problems, err := loadPackEntriesForContext(workspace, nil, warn)
+	for _, p := range locateInUserScope(problems) {
+		warn(p + " — entry skipped")
+	}
+	return entries, err
+}
+
 // LoadPackEntries is LoadPacks returning the `packs` entries it could not lower instead of
 // handing them to a warning sink: one problem per malformed entry, in list order, each naming
 // the entry (`config.packs[1]: …`). The entries returned are the ones that lowered, the
@@ -329,6 +342,10 @@ func LoadPackEntries() ([]PackEntry, []string, error) {
 // loadPackEntries is the read both spellings share; warn receives only the loader's own
 // warnings, never an entry problem.
 func loadPackEntries(warn Warn) ([]PackEntry, []string, error) {
+	return loadPackEntriesForContext("", nil, warn)
+}
+
+func loadPackEntriesForContext(workspace string, trial *TrialLayer, warn Warn) ([]PackEntry, []string, error) {
 	userPath := paths.UserConfigPath()
 	_, _, readable, pathErr := resolveUserConfigPath(userPath)
 	if pathErr != nil {
@@ -341,7 +358,18 @@ func loadPackEntries(warn Warn) ([]PackEntry, []string, error) {
 	var userCfg *jsonx.OrderedMap
 	var sources *Sources
 	var err error
-	if readable {
+	if workspace != "" || trial != nil {
+		var node *srcNode
+		var imp *ImportedFile
+		userCfg, node, imp, err = loadReadableUserScopeForContextWithInputUse(userPath, workspace, trial, true, warn, true, nil, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		sources = sourcesOf(node)
+		if imp != nil && imp.Applies {
+			readable = true
+		}
+	} else if readable {
 		userCfg, sources, err = LoadReadableUserScopeConfigWithSources(true, warn)
 	} else {
 		userCfg, err = loadUserScopeConfig(userPath, userPath, true, warn)

@@ -82,10 +82,14 @@ const workspaceFileHeader = `// yolo's per-workspace file for the workspace name
 // (resolveWorkspaceForFile), so a link to the workspace and the path behind it, or two
 // spellings of one folder on a case-insensitive file system, name one file.
 func WorkspaceFilePath(workspace string) string {
+	return workspaceFileStem(workspace) + ".jsonc"
+}
+
+func workspaceFileStem(workspace string) string {
 	resolved := resolveWorkspaceForFile(workspace)
 	sum := sha256.Sum256([]byte(resolved))
 	return filepath.Join(paths.WorkspaceFilesDir(),
-		workspaceFileSlug(filepath.Base(resolved))+"-"+hex.EncodeToString(sum[:])[:12]+".jsonc")
+		workspaceFileSlug(filepath.Base(resolved))+"-"+hex.EncodeToString(sum[:])[:12])
 }
 
 // resolveWorkspaceForFile is the workspace as the per-workspace file names it: `~/` expanded,

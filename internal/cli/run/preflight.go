@@ -27,7 +27,10 @@ func (o *Options) loadAndValidateConfig() (*jsonx.OrderedMap, bool) {
 
 	// WithSources: every refusal below names the file and line its key was written at
 	// (config's sources.go), since the config is composed from many files.
-	cfg, src, err := config.LoadConfigWithSources(o.Workspace, true, func(string) {})
+	var loadWarnings []string
+	cfg, src, err := config.LoadConfigWithSourcesAndTrial(o.Workspace, true, func(msg string) {
+		loadWarnings = append(loadWarnings, msg)
+	}, o.TrialLayer)
 	o.configSources = src
 	if err != nil {
 		// ConfigError → print the message; any other load error also surfaces
@@ -35,6 +38,18 @@ func (o *Options) loadAndValidateConfig() (*jsonx.OrderedMap, bool) {
 		// config).
 		out.printf("[bold red]%s[/bold red]", configMessageText(err.Error()))
 		return nil, false
+	}
+	for _, msg := range loadWarnings {
+		out.printf("  [yellow]⚠ %s[/yellow]", configMessageText(msg))
+	}
+	if !o.inContainer() && o.TrialLayer == nil {
+		if imp := config.ReadImportedFile(o.Workspace); imp.Applies {
+			tool := imp.Tool
+			if tool == "" {
+				tool = "import"
+			}
+			out.printf("Imported from %s: %s", tool, imp.Path)
+		}
 	}
 
 	resolver := loopholeResolver()
@@ -103,7 +118,7 @@ const AllowUnmetCapabilitiesEnv = config.AllowUnmetCapabilitiesEnv
 func (o *Options) capabilityLaunch(cfg *jsonx.OrderedMap) *config.CapabilityLaunch {
 	return &config.CapabilityLaunch{
 		Packs: func() ([]*packload.Pack, bool) {
-			entries, _, err := config.LoadEffectivePacks(o.Workspace, func(string) {})
+			entries, _, err := config.LoadEffectivePacksWithTrial(o.Workspace, o.TrialLayer, func(string) {})
 			if err != nil {
 				return nil, false
 			}

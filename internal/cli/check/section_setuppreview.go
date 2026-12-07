@@ -104,7 +104,7 @@ func (o *Options) sectionSetupPreview(r *reporter, merged *jsonx.OrderedMap) {
 }
 
 func (o *Options) previewDepRequirements(r *reporter) []depcheck.Requirement {
-	entries, err := config.LoadPacks(r.configWarn)
+	entries, err := config.LoadPacksForWorkspace(o.Workspace, r.configWarn)
 	if err != nil || len(entries) == 0 {
 		return nil
 	}
