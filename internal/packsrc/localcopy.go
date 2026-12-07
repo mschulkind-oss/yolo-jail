@@ -77,8 +77,10 @@ type LocalCopyDecision struct {
 	Ahead, Behind int
 	// Dirty is any tracked change or untracked-not-ignored file UNDER THE PACK'S DIRECTORY (a change elsewhere in
 	// the repository is not the pack's); Changed counts the first, Untracked the second. Files is the pack's file
-	// set, the count the line shows.
+	// set, the count the line shows. LocalDirty is whether the config opted into staging dirty working-tree files
+	// (`dirty = true`); when false, only the committed branch tip `refs/heads/<ref>` is staged.
 	Dirty              bool
+	LocalDirty         bool
 	Changed, Untracked int
 	Files              int
 	// Verified is whether this launch's check reached origin.
@@ -118,6 +120,7 @@ type localFacts struct {
 	// Behind count two unrelated histories.
 	Unrelated          bool
 	Changed, Untracked int
+	LocalDirty         bool
 	// Files is the working tree's file set (workingtree.go) and Scope the in-repo directory the pack, and so the
 	// dirty count and the file set, is limited to ("" for the whole repository).
 	Files  int
@@ -177,7 +180,7 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 	d := LocalCopyDecision{
 		Name: f.Name, Ref: f.Ref, Clone: f.Path, OriginCommit: f.OriginCommit, CloneCommit: f.CloneCommit,
 		Ahead: f.Ahead, Behind: f.Behind, Changed: f.Changed, Untracked: f.Untracked, Files: f.Files,
-		Dirty: f.Changed+f.Untracked > 0, Verified: f.Verified, At: f.Now.Unix(),
+		Dirty: f.Changed+f.Untracked > 0, LocalDirty: f.LocalDirty, Verified: f.Verified, At: f.Now.Unix(),
 	}
 	remote := f.Remote
 	if remote == "" {
@@ -195,21 +198,32 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 		d.Copy, d.Relation, d.Warn, d.Line = CopyWorkingTree, rel, warn, line
 		return d
 	}
+	modeLabel := "committed branch tip " + f.Ref
+	if f.LocalDirty {
+		modeLabel = "working tree, dirty = true"
+	}
 	uncommitted := ""
 	if n := f.Changed + f.Untracked; n > 0 {
 		uncommitted = fmt.Sprintf("%d %s uncommitted", n, plural(n, "file", "files"))
 		if f.Untracked > 0 {
 			uncommitted += fmt.Sprintf(" (%d untracked)", f.Untracked)
 		}
+		if !f.LocalDirty {
+			uncommitted += ", ignored unless dirty = true"
+		}
 	}
 	describe := func(parts ...string) string {
-		out := []string{"working tree"}
+		out := []string{modeLabel}
 		for _, p := range append(parts, uncommitted) {
 			if p != "" {
 				out = append(out, p)
 			}
 		}
 		return "local " + f.shown() + " (" + strings.Join(out, ", ") + f.fileCount() + ")"
+	}
+	modeDesc := modeLabel
+	if !f.LocalDirty && uncommitted != "" {
+		modeDesc += ", " + uncommitted
 	}
 	push := func(args ...string) string {
 		return git(append([]string{"push"}, append(args, "--", remote, f.Ref)...)...)
@@ -239,10 +253,14 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 		if f.ByPatch {
 			witness = "every commit in it has a patch-equivalent on origin and origin was rewritten, so nothing in it is unpushed"
 		}
-		if d.Dirty {
+		if f.LocalDirty && d.Dirty {
 			return working(relRewritten, true, describe("origin was rewritten, so the clone is stale: "+witness)+" — to move your changes onto origin: "+git("stash")+", "+reset+", "+git("stash", "pop"))
 		}
-		return origin(relRewritten, "clone "+f.shown()+" is stale: "+witness+" — "+reset, true)
+		ignored := ""
+		if d.Dirty {
+			ignored = "; uncommitted changes ignored unless dirty = true"
+		}
+		return origin(relRewritten, "clone "+f.shown()+" is stale: "+witness+ignored+" — "+reset, true)
 	case f.Ahead > 0 && f.Behind > 0 && f.Unrelated:
 		// NO SHARED HISTORY (LPC-D18): origin's history was replaced, so the counts compare two unrelated
 		// histories and a push would overwrite origin. Reported, not resolved: the clone still runs.
@@ -252,23 +270,25 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 			describe(), f.word(), f.word(), f.Repo, f.word(),
 			git("fetch", "--", remote, f.Ref), git("reset", "--hard", remote+"/"+f.Ref)))
 	case f.Ahead > 0 && f.Behind > 0 && f.PushSafe:
-		return working(relDiverged, true, fmt.Sprintf("local %s (working tree%s) has diverged from origin: %d unpushed, %d behind, "+
+		return working(relDiverged, true, fmt.Sprintf("local %s (%s%s) has diverged from origin: %d unpushed, %d behind, "+
 			"each of the %d a patch-equivalent of an unpushed commit — if you rebased: %s; if origin is the newer side: %s",
-			f.shown(), f.fileCount(), f.Ahead, f.Behind, f.Behind, push("--force-with-lease"), git("reset", "--hard", remote+"/"+f.Ref)))
+			f.shown(), modeDesc, f.fileCount(), f.Ahead, f.Behind, f.Behind, push("--force-with-lease"), git("reset", "--hard", remote+"/"+f.Ref)))
 	case f.Ahead > 0 && f.Behind > 0:
 		// A GENUINE DIVERGENCE: each side holds work the other lacks, so no force-push is offered.
 		unique := ""
 		if len(f.Unique) > 0 {
 			unique = " — only in the clone: " + uniqueWords(f.Unique, f.UniqueMore)
 		}
-		return working(relDiverged, true, fmt.Sprintf("local %s (working tree%s) has diverged from origin: %d unpushed, %d behind%s — "+
+		return working(relDiverged, true, fmt.Sprintf("local %s (%s%s) has diverged from origin: %d unpushed, %d behind%s — "+
 			"rebase the clone onto origin, or, if origin is the newer side: %s",
-			f.shown(), f.fileCount(), f.Ahead, f.Behind, unique, git("reset", "--hard", remote+"/"+f.Ref)))
+			f.shown(), modeDesc, f.fileCount(), f.Ahead, f.Behind, unique, git("reset", "--hard", remote+"/"+f.Ref)))
 	case f.Ahead > 0:
 		return working(relAhead, false, describe(fmt.Sprintf("%d unpushed %s", f.Ahead, plural(f.Ahead, "commit", "commits"))))
+	case f.LocalDirty && d.Dirty:
+		return working(relBehind, true, fmt.Sprintf("local %s (%s%s) is behind origin by %d and has uncommitted changes — %s",
+			f.shown(), modeLabel, f.fileCount(), f.Behind, git("pull")))
 	case d.Dirty:
-		return working(relBehind, true, fmt.Sprintf("local %s (working tree%s) is behind origin by %d and has uncommitted changes — %s",
-			f.shown(), f.fileCount(), f.Behind, git("pull")))
+		return origin(relBehind, fmt.Sprintf("clone is %d behind origin (uncommitted changes ignored unless dirty = true) — %s", f.Behind, git("pull")), false)
 	}
 	return origin(relBehind, fmt.Sprintf("clone is %d behind origin and clean — %s", f.Behind, git("pull")), false)
 }
@@ -304,7 +324,7 @@ func (s *Store) localCopyFor(it refreshItem, originCommit string, fetchErr error
 	b := budget{ctx: ctx, d: LocalCopyDeadline}
 	f := localFacts{
 		Name: it.name, Ref: strings.TrimPrefix(it.addr.Ref, "refs/heads/"), Repo: it.addr.Repo, Path: it.local,
-		OriginCommit: originCommit, Verified: fetchErr == nil, Now: now,
+		OriginCommit: originCommit, Verified: fetchErr == nil, Now: now, LocalDirty: it.localDirty,
 		Scope: scopeOf(it.addr.Path, it.subdir), Subdir: it.subdir, Home: s.getenv("HOME"),
 	}
 	if fetchErr != nil {
@@ -433,8 +453,14 @@ func (s *Store) readLocalClone(b budget, a Addr, f *localFacts) {
 	}
 	f.Changed, f.Untracked = countStatus(status)
 	// The file count is the staged file set's; a count that cannot be read leaves the line without one.
-	if plan, perr := s.planWorkingTree(b, f.Path, a.Path, f.Subdir); perr == nil {
-		f.Files = len(plan.files)
+	if f.LocalDirty {
+		if plan, perr := s.planWorkingTree(b, f.Path, a.Path, f.Subdir); perr == nil {
+			f.Files = len(plan.files)
+		}
+	} else {
+		if plan, perr := s.planCommittedTree(b, f.Path, a.Path, f.Subdir, f.Ref, false); perr == nil {
+			f.Files = len(plan.files)
+		}
 	}
 }
 

@@ -263,7 +263,7 @@ func TestPackStatusShowsTheLocalCopyFromTheRecord(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("status rc=%d\n%s", rc, out)
 	}
-	for _, w := range []string{"local ~/src/tillr (working tree, equal to origin; 1 file)", "decided at the last launch", "the next launch decides again"} {
+	for _, w := range []string{"local ~/src/tillr (committed branch tip main, equal to origin; 1 file)", "decided at the last launch", "the next launch decides again"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("status lacks %q:\n%s", w, out)
 		}

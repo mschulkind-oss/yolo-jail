@@ -38,7 +38,7 @@ func localClonePack(t *testing.T, link, target string) (PackEntry, string) {
 		t.Fatal(err)
 	}
 	source := "git+file://" + origin + "?ref=main"
-	entry := PackEntry{Source: source, Name: "loc", Local: clone}
+	entry := PackEntry{Source: source, Name: "loc", Local: clone, LocalDirty: true}
 	store := &packsrc.Store{Dir: paths.PacksDir(), Getenv: noPackRoot}
 	outs, err := store.Refresh([]packsrc.RefreshPack{entry.RefreshSpec(false)}, packsrc.RefreshOptions{LockPath: packsrc.LockPath(paths.UserConfigPath())})
 	if err != nil || outs[0].Err != nil || outs[0].Local == nil || outs[0].Local.Copy != packsrc.CopyWorkingTree {
@@ -71,6 +71,44 @@ func TestResolvePackStagesALocalClonesWorkingTree(t *testing.T) {
 		if err != nil || r.WorkingTree == nil {
 			t.Errorf("spec %+v: %+v, %v, want the working tree too", spec, r.WorkingTree, err)
 		}
+	}
+}
+
+// Default (LocalDirty == false) stages only the committed branch tip, ignoring uncommitted edits and untracked files.
+func TestResolvePackDefaultsLocalCloneToCommittedBranchTip(t *testing.T) {
+	useProfileKeysHome(t)
+	origin := gitPackRepo(t, map[string]string{"pack.json": `{"name":"loc"}`}, nil)
+	clone := filepath.Join(t.TempDir(), "clone")
+	cmd := exec.Command("git", "clone", "-q", origin, clone)
+	cmd.Env = testsupport.HermeticGitEnv(packsrc.CleanGitEnv(os.Environ()))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git clone: %v\n%s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(clone, "pack.json"), []byte(`{"name":"dirty-edit"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(clone, "untracked.md"), []byte("uncommitted"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	entry := PackEntry{Source: "git+file://" + origin + "?ref=main", Name: "loc", Local: clone}
+	store := &packsrc.Store{Dir: paths.PacksDir(), Getenv: noPackRoot}
+	outs, err := store.Refresh([]packsrc.RefreshPack{entry.RefreshSpec(false)}, packsrc.RefreshOptions{LockPath: packsrc.LockPath(paths.UserConfigPath())})
+	if err != nil || outs[0].Err != nil || outs[0].Local == nil || outs[0].Local.Copy != packsrc.CopyWorkingTree {
+		t.Fatalf("refresh = %+v, %v: want committed branch tip decision", outs, err)
+	}
+	dest := filepath.Join(t.TempDir(), "loc")
+	res, err := ResolvePack(entry, ResolvePackSpec{Dest: dest, Getenv: noPackRoot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.WorkingTree == nil || res.WorkingTreeFallback != "" {
+		t.Fatalf("WorkingTree %+v fallback %q, want committed branch tip staged", res.WorkingTree, res.WorkingTreeFallback)
+	}
+	if b, err := os.ReadFile(filepath.Join(dest, "pack.json")); err != nil || string(b) != `{"name":"loc"}` {
+		t.Errorf("pack.json = %q, %v; want committed content, not dirty edit", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "untracked.md")); err == nil {
+		t.Errorf("untracked.md was staged despite dirty = false")
 	}
 }
 

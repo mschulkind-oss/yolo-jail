@@ -49,7 +49,7 @@ func checkReadablePacksFromEmbeddedNames(raw any, definitions map[string]packsrc
 				}
 			}
 		} else {
-			rest, local, localErr := splitLocalKey(rawEntry, i)
+			rest, local, localDirty, localErr := splitLocalKey(rawEntry, i)
 			if localErr != nil {
 				problems = append(problems, item+" ("+loc+"): "+localErr.Error())
 				continue
@@ -69,6 +69,7 @@ func checkReadablePacksFromEmbeddedNames(raw any, definitions map[string]packsrc
 				KeepNamesStep: ref.KeepNamesStep, AcceptNamesStep: ref.AcceptNamesStep, BareStep: ref.BareStep,
 			}
 			entry.Local = local
+			entry.LocalDirty = localDirty
 			entry.ConfigOrigin = item + " (" + loc + ")"
 			localPath = ref.LocalPath
 		}
@@ -196,6 +197,6 @@ func (entry PackEntry) RefreshSpec(updateDefaultRef bool) packsrc.RefreshPack {
 	return packsrc.RefreshPack{
 		Name: entry.Name, Source: entry.Source, AllowDefaultRef: entry.AllowDefaultRef,
 		PreserveDefaultPin: !updateDefaultRef && entry.AllowDefaultRef,
-		Local:              entry.Local, Subdir: entry.Subdir,
+		Local:              entry.Local, LocalDirty: entry.LocalDirty, Subdir: entry.Subdir,
 	}
 }

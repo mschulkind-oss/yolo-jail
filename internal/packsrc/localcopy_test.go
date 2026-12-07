@@ -51,9 +51,13 @@ func newLocalCopyFixture(t *testing.T) *localCopyFixture {
 
 // launch is one fresh launch's refresh of the pack named "tillr", whose `local` is local.
 func (f *localCopyFixture) launch(t *testing.T, source, local string) Outcome {
+	return f.launchDirty(t, source, local, false)
+}
+
+func (f *localCopyFixture) launchDirty(t *testing.T, source, local string, dirty bool) Outcome {
 	t.Helper()
 	f.now = f.now.Add(time.Minute)
-	outs, err := f.store.Refresh([]RefreshPack{{Name: "tillr", Source: source, Local: local}},
+	outs, err := f.store.Refresh([]RefreshPack{{Name: "tillr", Source: source, Local: local, LocalDirty: dirty}},
 		RefreshOptions{LockPath: f.lock, Now: func() time.Time { return f.now }})
 	if err != nil {
 		t.Fatalf("Refresh: %v", err)
@@ -75,6 +79,7 @@ func (f *localCopyFixture) push(t *testing.T, rel string) string {
 func TestTheCopyDecisionOverRealClones(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
+		dirty bool
 		setup func(t *testing.T, f *localCopyFixture) (source, local string)
 		copy  LocalCopy
 		warn  bool
@@ -83,20 +88,27 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 		lines []string
 	}{
 		{name: "equal and clean", copy: CopyWorkingTree, rel: "equal",
-			lines: []string{"local %C (working tree, equal to origin; 1 file)"}},
+			lines: []string{"local %C (committed branch tip main, equal to origin; 1 file)"}},
 		{name: "equal and dirty", copy: CopyWorkingTree, rel: "equal",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				write(t, filepath.Join(f.clone, "pack.json"), `{"name":"edited"}`)
 				write(t, filepath.Join(f.clone, "new.md"), "new")
 				return f.source, f.clone
 			},
-			lines: []string{"working tree", "equal to origin", "2 files uncommitted", "1 untracked"}},
+			lines: []string{"committed branch tip main", "equal to origin", "2 files uncommitted (1 untracked), ignored unless dirty = true"}},
+		{name: "equal and dirty (dirty = true)", dirty: true, copy: CopyWorkingTree, rel: "equal",
+			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
+				write(t, filepath.Join(f.clone, "pack.json"), `{"name":"edited"}`)
+				write(t, filepath.Join(f.clone, "new.md"), "new")
+				return f.source, f.clone
+			},
+			lines: []string{"working tree, dirty = true", "equal to origin", "2 files uncommitted", "1 untracked"}},
 		{name: "ahead", copy: CopyWorkingTree, rel: "ahead",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				commitFile(t, f.clone, "mine.md", "mine")
 				return f.source, f.clone
 			},
-			lines: []string{"local %C (working tree", "1 unpushed commit"}},
+			lines: []string{"local %C (committed branch tip main", "1 unpushed commit"}},
 		{name: "ahead by two", copy: CopyWorkingTree, rel: "ahead",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				commitFile(t, f.clone, "a.md", "a")
@@ -110,13 +122,20 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 				return f.source, f.clone
 			},
 			lines: []string{"origin main %O (clone is 1 behind origin and clean — git -C %Q pull)"}},
-		{name: "behind and dirty runs the working tree", copy: CopyWorkingTree, warn: true, rel: "behind",
+		{name: "behind and dirty runs origin by default", copy: CopyOrigin, warn: false, rel: "behind",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				f.push(t, "theirs.md")
 				write(t, filepath.Join(f.clone, "wip.md"), "wip")
 				return f.source, f.clone
 			},
-			lines: []string{"local %C (working tree; 2 files) is behind origin by 1 and has uncommitted changes — git -C %Q pull"}},
+			lines: []string{"origin main %O (clone is 1 behind origin (uncommitted changes ignored unless dirty = true) — git -C %Q pull)"}},
+		{name: "behind and dirty runs the working tree (dirty = true)", dirty: true, copy: CopyWorkingTree, warn: true, rel: "behind",
+			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
+				f.push(t, "theirs.md")
+				write(t, filepath.Join(f.clone, "wip.md"), "wip")
+				return f.source, f.clone
+			},
+			lines: []string{"local %C (working tree, dirty = true; 2 files) is behind origin by 1 and has uncommitted changes — git -C %Q pull"}},
 		{name: "diverged", copy: CopyWorkingTree, warn: true, rel: "diverged",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				f.push(t, "theirs.md")
@@ -137,7 +156,7 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 			},
 			lines: []string{"origin main %O (clone %C is stale: its tip was once origin's tip and origin was rewritten",
 				"nothing in it is unpushed — git -C %Q reset --hard origin/main)"}},
-		{name: "origin rewritten, clone dirty runs the working tree", copy: CopyWorkingTree, warn: true, rel: "rewritten",
+		{name: "origin rewritten, clone dirty runs origin by default", copy: CopyOrigin, warn: true, rel: "rewritten",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				f.push(t, "theirs.md")
 				gitIn(t, f.clone, "fetch", "-q", "origin")
@@ -148,7 +167,20 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 				write(t, filepath.Join(f.clone, "wip.md"), "wip")
 				return f.source, f.clone
 			},
-			lines: []string{"working tree", "origin was rewritten", "1 file uncommitted",
+			lines: []string{"origin main %O (clone %C is stale: its tip was once origin's tip and origin was rewritten",
+				"uncommitted changes ignored unless dirty = true", "git -C %Q reset --hard origin/main)"}},
+		{name: "origin rewritten, clone dirty runs the working tree (dirty = true)", dirty: true, copy: CopyWorkingTree, warn: true, rel: "rewritten",
+			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
+				f.push(t, "theirs.md")
+				gitIn(t, f.clone, "fetch", "-q", "origin")
+				gitIn(t, f.clone, "merge", "-q", "--ff-only", "origin/main")
+				gitIn(t, f.pusher, "reset", "-q", "--hard", "HEAD~1")
+				commitFile(t, f.pusher, "rewritten.md", "rewritten")
+				gitIn(t, f.pusher, "push", "-q", "--force", "origin", "main")
+				write(t, filepath.Join(f.clone, "wip.md"), "wip")
+				return f.source, f.clone
+			},
+			lines: []string{"working tree, dirty = true", "origin was rewritten", "1 file uncommitted",
 				"git -C %Q stash, git -C %Q reset --hard origin/main, git -C %Q stash pop"}},
 		{name: "clone absent", copy: CopyOrigin, rel: "absent",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
@@ -198,13 +230,13 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 				t.Cleanup(func() { _ = os.Rename(f.bare+".gone", f.bare) })
 				return f.source, f.clone
 			},
-			lines: []string{"local %C (working tree, not verified:", "last fetched", "yolo pack update when online"}},
+			lines: []string{"local %C (committed branch tip main, not verified:", "last fetched", "yolo pack update when online"}},
 		{name: "origin deleted the branch", copy: CopyWorkingTree, warn: true, rel: "origin-gone",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				gitIn(t, f.bare, "update-ref", "-d", "refs/heads/main")
 				return f.source, f.clone
 			},
-			lines: []string{"local %C (working tree, not on origin", "push -- origin main"}},
+			lines: []string{"local %C (committed branch tip main, not on origin", "push -- origin main"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newLocalCopyFixture(t)
@@ -218,7 +250,7 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 				source, local = tc.setup(t, f)
 			}
 			refs := cloneState(t, f.clone)
-			o := f.launch(t, source, local)
+			o := f.launchDirty(t, source, local, tc.dirty)
 			d := o.Local
 			if d == nil {
 				t.Fatal("the refresh never consulted decideLocalCopy: Outcome.Local is nil")

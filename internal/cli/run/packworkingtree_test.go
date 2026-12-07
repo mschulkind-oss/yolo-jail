@@ -16,7 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-func localPackEntry(t *testing.T) (config.PackEntry, string) {
+func localPackEntry(t *testing.T, dirty bool) (config.PackEntry, string) {
 	t.Helper()
 	packHome(t)
 	origin := t.TempDir()
@@ -31,17 +31,17 @@ func localPackEntry(t *testing.T) (config.PackEntry, string) {
 	if err := os.WriteFile(filepath.Join(clone, "note.md"), []byte("uncommitted"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	entry := config.PackEntry{Source: "git+file://" + origin + "?ref=main", Name: "loc", Local: clone}
+	entry := config.PackEntry{Source: "git+file://" + origin + "?ref=main", Name: "loc", Local: clone, LocalDirty: dirty}
 	store := &packsrc.Store{Dir: paths.PacksDir()}
 	outs, err := store.Refresh([]packsrc.RefreshPack{entry.RefreshSpec(false)}, packsrc.RefreshOptions{})
 	if err != nil || outs[0].Local == nil || outs[0].Local.Copy != packsrc.CopyWorkingTree {
-		t.Fatalf("refresh = %+v, %v: want a decision that runs the working tree", outs, err)
+		t.Fatalf("refresh = %+v, %v: want a decision that runs the local clone", outs, err)
 	}
 	return entry, clone
 }
 
 func TestStagePackEntryStagesTheCloneAndWarnsWhenItCannot(t *testing.T) {
-	entry, clone := localPackEntry(t)
+	entry, clone := localPackEntry(t, true)
 	var stderr bytes.Buffer
 	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &stderr}
 	dest := filepath.Join(t.TempDir(), "loc")
@@ -69,5 +69,21 @@ func TestStagePackEntryStagesTheCloneAndWarnsWhenItCannot(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dest, "note.md")); err == nil {
 		t.Errorf("the clone's file staged although origin's copy runs")
+	}
+}
+
+func TestStagePackEntryDefaultsToCommittedBranchTip(t *testing.T) {
+	entry, _ := localPackEntry(t, false)
+	var stderr bytes.Buffer
+	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &stderr}
+	dest := filepath.Join(t.TempDir(), "loc")
+	if _, err := o.stagePackEntry(entry, dest); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dest, "pack.json")); err != nil || string(b) != `{"name":"loc"}` {
+		t.Fatalf("pack.json = %q, %v; want committed pack.json", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "note.md")); err == nil {
+		t.Fatalf("uncommitted note.md reached the staged tree when dirty = false")
 	}
 }

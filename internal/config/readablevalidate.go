@@ -273,6 +273,9 @@ func readableTypeNextStep(path []string) string {
 	if len(path) == 3 && path[0] == "packs" && path[2] == packLocalKey {
 		return "; write the path of your clone with `yolo config set packs[" + path[1] + "].local ~/src/<repo> --user`, or remove it with `yolo config unset packs[" + path[1] + "].local --user`"
 	}
+	if len(path) == 3 && path[0] == "packs" && path[2] == packLocalDirtyKey {
+		return "; write `dirty = true` to stage uncommitted changes from your local clone with `yolo config set packs[" + path[1] + "].dirty true --user`, or remove it with `yolo config unset packs[" + path[1] + "].dirty --user`"
+	}
 	return ""
 }
 

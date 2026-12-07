@@ -22,7 +22,7 @@ covers:
   - internal/skillimports/resolver.go
   - internal/gitbroker/importfetch.go
 tags: [packs, git, refresh, patched-forks, local-clones]
-summary: "How every fresh launch probes branch-following git packs, patched-fork upstreams, and workspace skill imports in parallel under a 5-second deadline, fetching only what moved, and how a git pack's optional local key runs the user's own clone working tree when it is at least as new as origin."
+summary: "How every fresh launch probes branch-following git packs, patched-fork upstreams, and workspace skill imports in parallel under a 5-second deadline, fetching only what moved, and how a git pack's optional local key runs the user's own clone committed branch tip by default (or working tree with dirty = true) when it is at least as new as origin."
 ---
 
 # Every launch checks the latest, and a pack's own clone can be the copy that runs
@@ -34,9 +34,9 @@ Every fresh launch probes each branch-following git pack and each patched fork's
 `git ls-remote` in parallel under a 5-second deadline, and fetches only what moved. There is no
 hourly refresh throttle: Principle P4 of [patched forks](patched-forks.md#1-principles) ("a
 steady-state launch runs no git") and the "at most hourly" clause of
-[`OQ-PF1`](pack-system.md#oq-pf1) are retired. The same launch check lets a git pack's optional
-`local` key run the user's own clone — uncommitted edits included — on a machine that has one, and
-origin's copy on a machine that does not.
+The same launch check lets a git pack's optional `local` key run the user's own clone — its
+committed branch tip (`refs/heads/<ref>`) by default, or its dirty working tree when `dirty = true`
+is set — on a machine that has one, and origin's copy on a machine that does not.
 
 **Branch-following pack** — a git pack whose `ref` is a branch name, so its ref rule fetches it
 when it moves ([`OQ-PF1`](pack-system.md#oq-pf1)); not a tag, a full commit, or an omitted `ref`.
@@ -171,16 +171,21 @@ deadline at each phase in place of one fetch timeout an hour.
 ```toml
 packs = [
   { git = "https://github.com/owner/tillr", ref = "main", local = "~/src/tillr" },
+  { git = "https://github.com/owner/wip", ref = "main", local = "~/src/wip", dirty = true },
 ]
 ```
 
-`local` says only "my clone of this repository may be at this path". It tags nothing for refresh:
-every branch pack is checked at every launch ([The launch check](#the-launch-check)).
+`local` says only "my clone of this repository may be at this path". By default (`dirty` omitted or
+`false`), only the clone's committed branch tip (`refs/heads/<ref>`) is staged, ignoring
+uncommitted edits and untracked files. Setting `dirty = true` opts in to staging the clone's
+working tree as it sits on disk. It tags nothing for refresh: every branch pack is checked at every
+launch ([The launch check](#the-launch-check)).
 
 | Rule | Behavior |
 | :--- | :--- |
-| Scope | `packs` is read from user config only, so `local` is user scope by construction; a workspace cannot name a host path. `local` is TOML-only and not valid in a `pack_sources` entry or a `{ pack = … }` entry |
-| Value | A string, `~` expanded with `paths.Home()` as `local_clones` does, absolute afterwards. Not absolute, not a string, or empty: refused, naming the entry and `yolo config set` |
+| Scope | `packs` is read from user config only, so `local` and `dirty` are user scope by construction; a workspace cannot name a host path. Both are TOML-only and not valid in a `pack_sources` entry or a `{ pack = … }` entry |
+| Value (`local`) | A string, `~` expanded with `paths.Home()` as `local_clones` does, absolute afterwards. Not absolute, not a string, or empty: refused, naming the entry and `yolo config set` |
+| Value (`dirty`) | Optional boolean, defaulting to `false`. Non-boolean or set without `local` on the same entry: refused, naming the entry and `yolo config set`/`unset` |
 | Needs | A `{ git = … }` entry with an explicit `ref`. No `ref`, a full commit, or `refs/tags/…`: refused ("`local` follows a branch: write `ref = \"main\"`") |
 | A short name that is a tag upstream | Config cannot know without the network, so the launch says the clone is not used for a tag ([Lines and next steps](#lines-and-next-steps)) and the pack stays frozen |
 | `bare`, `namespace` | Unchanged; they name the pack, not its source |
@@ -213,24 +218,28 @@ condition and the fix**:
 `decideLocalCopy` combines `pickCopy`'s relation between the clone's branch and origin's tip with
 whether the working tree is **dirty** (any tracked change or untracked-not-ignored file, from
 `git status` run with `GIT_OPTIONAL_LOCKS=0` and `core.fsmonitor=false`, so it writes nothing and
-runs no repository hook).
+runs no repository hook) and whether `dirty = true` is set on the pack entry.
 
-| Clone's branch vs origin's tip | Working tree | Runs | Line says |
+| Clone's branch vs origin's tip | Working tree / `dirty` | Runs | Line says |
 | :--- | :--- | :--- | :--- |
-| Equal | clean or dirty | working tree | `equal to origin` |
-| Ahead | clean or dirty | working tree | `N unpushed` |
-| Behind | clean | **origin's tip** (yolo's mirror) | `clone is N behind origin and clean` and `git -C <clone> pull` |
-| Behind | dirty | working tree, warned | `behind origin by N and has uncommitted changes — git -C <clone> pull` |
-| Diverged, the clone's tip was never origin's | any | working tree, warned | both counts and both directions ([LPC-D18](#LPC-D18)): PF-D99's `push --force-with-lease` if you rebased, `git -C <clone> reset --hard <remote>/<ref>` if origin is the newer side |
-| Diverged with **no shared history** (no merge base; [LPC-D18](#LPC-D18)) | any | working tree, warned | `shares no history with origin`, origin's history was replaced, a push would overwrite it; a fresh clone (`mv <clone> <clone>.old`, `git clone`) or `git -C <clone> fetch` then `reset --hard <remote>/<ref>` (`git pull` refuses unrelated histories); never the force-push |
-| Diverged, the clone's tip **was once origin's** (origin was rewritten; [LPC-D17](#LPC-D17)) | clean | **origin's tip**, warned | `clone is stale: its tip was once origin's tip and origin was rewritten`, and `git -C <clone> reset --hard <remote>/<ref>` |
-| Diverged, the clone's tip **was once origin's** ([LPC-D17](#LPC-D17)) | dirty | working tree, warned | `origin was rewritten`, and `git -C <clone> stash`, `reset --hard <remote>/<ref>`, `stash pop` to move the changes onto origin; never the force-push |
-| Fetch failed or timed out | any | working tree | `not verified`, the age of the last fetch, and `yolo pack update` |
-| Origin deleted the branch | any | working tree, warned | `not on origin`, PF-D99's push that restores it |
+| Equal | clean or dirty (`dirty = false`) | **committed branch tip** (`refs/heads/<ref>`) | `committed branch tip <ref>, equal to origin` (and notes uncommitted files `ignored unless dirty = true`) |
+| Equal | clean or dirty (`dirty = true`) | working tree | `working tree, dirty = true, equal to origin` |
+| Ahead | clean or dirty (`dirty = false`) | **committed branch tip** | `committed branch tip <ref>, N unpushed` (and notes uncommitted files `ignored unless dirty = true`) |
+| Ahead | clean or dirty (`dirty = true`) | working tree | `working tree, dirty = true, N unpushed` |
+| Behind | clean, or dirty with `dirty = false` | **origin's tip** (yolo's mirror) | `clone is N behind origin and clean` (or `uncommitted changes ignored unless dirty = true`) and `git -C <clone> pull` |
+| Behind | dirty with `dirty = true` | working tree, warned | `working tree, dirty = true` and `behind origin by N and has uncommitted changes — git -C <clone> pull` |
+| Diverged, the clone's tip was never origin's | any | clone (`committed branch tip` or `working tree, dirty = true`), warned | both counts and both directions ([LPC-D18](#LPC-D18)): PF-D99's `push --force-with-lease` if you rebased, `git -C <clone> reset --hard <remote>/<ref>` if origin is the newer side |
+| Diverged with **no shared history** (no merge base; [LPC-D18](#LPC-D18)) | any | clone (`committed branch tip` or `working tree, dirty = true`), warned | `shares no history with origin`, origin's history was replaced, a push would overwrite it; a fresh clone (`mv <clone> <clone>.old`, `git clone`) or `git -C <clone> fetch` then `reset --hard <remote>/<ref>` (`git pull` refuses unrelated histories); never the force-push |
+| Diverged, the clone's tip **was once origin's** (origin was rewritten; [LPC-D17](#LPC-D17)) | clean, or dirty with `dirty = false` | **origin's tip**, warned | `clone is stale: its tip was once origin's tip and origin was rewritten` (plus `uncommitted changes ignored unless dirty = true` when dirty), and `git -C <clone> reset --hard <remote>/<ref>` |
+| Diverged, the clone's tip **was once origin's** ([LPC-D17](#LPC-D17)) | dirty with `dirty = true` | working tree, warned | `working tree, dirty = true`, `origin was rewritten`, and `git -C <clone> stash`, `reset --hard <remote>/<ref>`, `stash pop` to move the changes onto origin; never the force-push |
+| Fetch failed or timed out | any | clone (`committed branch tip` or `working tree, dirty = true`), warned | `not verified`, the age of the last fetch, and `yolo pack update` |
+| Origin deleted the branch | any | clone (`committed branch tip` or `working tree, dirty = true`), warned | `not on origin`, PF-D99's push that restores it |
 | Clone absent | n/a | origin's tip | `no local clone at <path>` |
 
-A clean clone behind origin runs origin because nothing of the user's is lost and origin is newer;
-a dirty one runs the working tree because uncommitted edits are work in progress.
+By default (`dirty = false`), uncommitted edits never override origin or leak into builds: a behind
+or rewritten-diverged clone runs origin even when dirty. With `dirty = true`, a dirty clone behind
+origin or on a rewritten-diverged tip keeps its working tree because uncommitted edits are explicit
+work in progress ([LPC-D19](#LPC-D19)).
 
 **Origin's tip is always fetched from the address the pack names**, never from the clone's remote
 spelling, so the origin copy is the bytes a machine with no clone gets, from one shared mirror. The
@@ -238,10 +247,13 @@ clone's remote only has to name the same repository.
 
 ### What is staged
 
-- **The file set** is what git would add: tracked files plus untracked files that are not ignored,
-  from `git ls-files`, with `.git` never included. A tracked file deleted on disk is absent.
-  Ignored files (`.env`, `node_modules`, build output) never reach a jail; a new file the user
-  created does.
+- **Default (`dirty = false`):** only the committed git tree at `refs/heads/<ref>` (`git ls-tree`
+  and `git cat-file --batch`, read-only with `GIT_OPTIONAL_LOCKS=0` and `core.fsmonitor=false`).
+  Uncommitted edits and untracked files on disk are ignored.
+- **Opt-in (`dirty = true`):** the working-tree file set is what git would add: tracked files plus
+  untracked files that are not ignored, from `git ls-files`, with `.git` never included. A tracked
+  file deleted on disk is absent. Ignored files (`.env`, `node_modules`, build output) never reach a
+  jail; a new file the user created does.
 - **Submodules** (gitlinks) are not staged, matching the origin copy (`--recurse-submodules=no`).
 - **Content rules are the fetched pack's, not a `file://` pack's.** A `file://` pack follows
   symlinks; a `local` clone does not, so a link that leaves the pack refuses it, naming the file.
@@ -281,12 +293,13 @@ clone's remote only has to name the same repository.
 Each line ends with a step that works. One per `local` pack prints on every fresh launch:
 
 ```text
-tillr  local ~/src/tillr (working tree, equal to origin; 41 files)
+tillr  local ~/src/tillr (committed branch tip main, equal to origin; 41 files)
+tillr  local ~/src/tillr (committed branch tip main, equal to origin, 2 files uncommitted (1 untracked), ignored unless dirty = true; 41 files)
+tillr  local ~/src/tillr (working tree, dirty = true, 1 unpushed commit, 2 files uncommitted; 41 files)
 tillr  origin main 4cd0bc6b (no local clone at ~/src/tillr — git clone https://github.com/owner/tillr ~/src/tillr)
-tillr  local ~/src/tillr (working tree, 1 unpushed commit, 2 files uncommitted; 41 files)
 tillr  origin main 4cd0bc6b (clone is 3 behind origin and clean — git -C ~/src/tillr pull)
-Warning: tillr  local ~/src/tillr (working tree; 41 files) is behind origin by 3 and has uncommitted changes — git -C ~/src/tillr pull
-Warning: tillr  local ~/src/tillr (working tree, not verified: fetch timed out, last fetched 3 hours ago; 41 files) — yolo pack update when online
+Warning: tillr  local ~/src/tillr (working tree, dirty = true; 41 files) is behind origin by 3 and has uncommitted changes — git -C ~/src/tillr pull
+Warning: tillr  local ~/src/tillr (committed branch tip main, not verified: fetch timed out, last fetched 3 hours ago; 41 files) — yolo pack update when online
 Warning: tillr  origin main 4cd0bc6b (clone ~/src/tillr not used: its remote origin names github.com/o/other — fix the remote or the pack's git url)
 ```
 
@@ -389,4 +402,5 @@ Rulings and decisions from the design. The ids are cited from Go comments and si
 | <a id="LPC-D15"></a>LPC-D15 | A `local` path registers its clone in the local clone map. | 2026-11-23 |
 | <a id="LPC-D16"></a>LPC-D16 | Owner's "drop the hourly throttle entirely" reaches workspace `skill_imports` and a pack's skill payload, both checked at every fresh launch under the same probe and deadline; the background retry delays are failure backoff and stay; the in-jail launchers are owned by [`launcher-update-per-jail-start.md`](launcher-update-per-jail-start.md). | 2026-11-23 |
 | <a id="LPC-D17"></a>LPC-D17 | **Owner ruling** (*"yes, that all sounds right"*): a diverged clone whose tip was once origin's tip holds nothing unpushed (origin was rewritten elsewhere): clean runs origin's tip, dirty keeps the working tree (uncommitted edits are the user's); the advice is the reset onto origin, never a blind force-push. "Once origin's tip" is [PF-D99](patched-forks.md#PF-D99)'s one check (the clone's reflog of its tracking ref, or yolo's own record of fetched tips). | 2026-11-27 |
-| <a id="LPC-D18"></a>LPC-D18 | **Owner ruling** (*"yes, fix the yolo bugs"*, then *"not sure we have to support the 'no shared history' situation, but we at least need a better error"*): a clone whose branch shares NO history with origin's tip (`git merge-base` finds none: origin's history was replaced) is **reported, not resolved**: the copy choice is unchanged (working tree, warned) and the line says the clone shares no history with origin, that a push would overwrite origin, and the fix (a fresh clone, or `fetch` then `reset --hard <remote>/<ref>`; `git pull` refuses unrelated histories), never the force-push. A genuine divergence's line names both directions (force-with-lease push if you rebased, `reset --hard` if origin is newer). A git root the staged copy lacks is refused naming the copy (the clone's working tree, or origin's commit), whether the component is missing or a symlink or file, and the update. Also [PF-D99](patched-forks.md#PF-D99)'s 2026-12-01 amendment. | 2026-12-01 |
+| <a id="LPC-D18"></a>LPC-D18 | **Owner ruling** (*"yes, fix the yolo bugs"*, then *"not sure we have to support the 'no shared history' situation, but we at least need a better error"*): a clone whose branch shares NO history with origin's tip (`git merge-base` finds none: origin's history was replaced) is **reported, not resolved**: the copy choice is unchanged (clone, warned) and the line says the clone shares no history with origin, that a push would overwrite origin, and the fix (a fresh clone, or `fetch` then `reset --hard <remote>/<ref>`; `git pull` refuses unrelated histories), never the force-push. A genuine divergence's line names both directions (force-with-lease push if you rebased, `reset --hard` if origin is newer). A git root the staged copy lacks is refused naming the copy (the clone's working tree or committed branch tip, or origin's commit), whether the component is missing or a symlink or file, and the update. Also [PF-D99](patched-forks.md#PF-D99)'s 2026-12-01 amendment. | 2026-12-01 |
+| <a id="LPC-D19"></a>LPC-D19 | **Owner ruling** (supersedes [LPC-D10](#LPC-D10), [LPC-D12](#LPC-D12), and [LPC-D17](#LPC-D17) for the default mode): stop picking up dirty working-tree changes from local pack clones by default. When `dirty` is omitted or `false`, stage only the committed tree at `refs/heads/<ref>` (`git ls-tree` and `git cat-file --batch`, read-only), ignore uncommitted edits and untracked files, do not let uncommitted changes override origin on behind or rewritten-diverged clones, and state in the provenance line that the committed branch tip is running (and that any uncommitted edits are ignored unless `dirty = true`). Dirty working-tree staging and the dirty exceptions of LPC-D10/LPC-D12/LPC-D17 remain active only with explicit `dirty = true` on the entry, disclosed in the launch provenance line. | 2026-12-07 |

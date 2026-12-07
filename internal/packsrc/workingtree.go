@@ -18,6 +18,7 @@ package packsrc
 //   - READ ONLY toward the clone: `git -C <clone>` with GIT_OPTIONAL_LOCKS=0 and fsmonitor off.
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -25,6 +26,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -36,6 +38,9 @@ type WorkingTreeSpec struct {
 	Addr Addr
 	// Subdir is the entry's `subdir`, relative to the address's directory; the file set is limited to it.
 	Subdir string
+	// LocalDirty opts into staging uncommitted working-tree changes; false stages only the committed
+	// tree at refs/heads/<ref>.
+	LocalDirty bool
 	// Dir returns a new, empty directory to snapshot into. It is called only when there is something to stage.
 	Dir func() (string, error)
 }
@@ -77,20 +82,43 @@ func (s *Store) ResolveWorkingTree(spec WorkingTreeSpec) (*WorkingTree, string) 
 		return nil, ""
 	}
 	ref := strings.TrimPrefix(spec.Addr.Ref, "refs/heads/")
-	if rec == nil || rec.Copy != CopyWorkingTree || rec.Clone != spec.Clone || rec.Ref != ref {
+	if rec == nil || rec.Copy != CopyWorkingTree || rec.Clone != spec.Clone || rec.Ref != ref || rec.LocalDirty != spec.LocalDirty {
 		return nil, ""
 	}
 	origin := "origin " + ref
 	if rec.OriginCommit != "" {
 		origin += " " + shortCommit(rec.OriginCommit)
 	}
+	kind := "the committed branch tip of "
+	if spec.LocalDirty {
+		kind = "the working tree of "
+	}
 	fail := func(why string) (*WorkingTree, string) {
-		return nil, "pack " + spec.Name + ": the working tree of " + spec.Clone + " was not staged (" + why + ") — " +
+		return nil, "pack " + spec.Name + ": " + kind + spec.Clone + " was not staged (" + why + ") — " +
 			origin + " runs instead"
 	}
 	ctx, cancel := context.WithTimeout(s.parentCtx(), LocalCopyDeadline)
 	defer cancel()
-	plan, err := s.planWorkingTree(budget{ctx: ctx, d: LocalCopyDeadline}, spec.Clone, spec.Addr.Path, spec.Subdir)
+	b := budget{ctx: ctx, d: LocalCopyDeadline}
+	if !spec.LocalDirty {
+		plan, err := s.planCommittedTree(b, spec.Clone, spec.Addr.Path, spec.Subdir, ref, true)
+		if err != nil {
+			return fail(oneLine(err))
+		}
+		if len(plan.escapes) > 0 {
+			return fail(strings.Join(plan.escapes, "; ") + " — remove the link or point it inside the pack")
+		}
+		dir, err := spec.Dir()
+		if err != nil {
+			return fail(oneLine(err))
+		}
+		wt, err := s.stageCommittedTree(b, plan, dir)
+		if err != nil {
+			return fail(oneLine(err))
+		}
+		return wt, ""
+	}
+	plan, err := s.planWorkingTree(b, spec.Clone, spec.Addr.Path, spec.Subdir)
 	if err != nil {
 		return fail(oneLine(err))
 	}
@@ -197,6 +225,238 @@ func (s *Store) planWorkingTree(b budget, clone, addrPath, subdir string) (wtPla
 		plan.files = append(plan.files, f)
 	}
 	return plan, nil
+}
+
+type committedFile struct {
+	rel    string
+	oid    string
+	link   string
+	isLink bool
+	mode   os.FileMode
+}
+
+type committedPlan struct {
+	top     string
+	files   []committedFile
+	escapes []string
+}
+
+// planCommittedTree reads the committed tree at refs/heads/<ref> limited to addrPath/subdir,
+// skipping submodules (160000) and checking symlinks when checkLinks is true.
+func (s *Store) planCommittedTree(b budget, clone, addrPath, subdir, ref string, checkLinks bool) (committedPlan, error) {
+	var plan committedPlan
+	env := []string{"GIT_OPTIONAL_LOCKS=0"}
+	topOut, err := s.runEnv(b, "", env, "-C", clone, "-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel")
+	top := strings.TrimSpace(topOut)
+	if err != nil || top == "" {
+		return plan, errors.New("it is no longer a git clone")
+	}
+	top = filepath.Clean(top)
+	plan.top = top
+	scope := scopeOf(addrPath, subdir)
+	spec := []string{"--"}
+	if scope != "" {
+		spec = append(spec, ":(literal)"+scope)
+	}
+	lsArgs := append([]string{"-C", top, "-c", "core.fsmonitor=false", "ls-tree", "-r", "-z", "refs/heads/" + ref}, spec...)
+	lsOut, err := s.runEnv(b, "", env, lsArgs...)
+	if err != nil {
+		return plan, fmt.Errorf("its committed tree could not be listed: %w", err)
+	}
+	type cand struct {
+		p    string
+		file committedFile
+	}
+	var cands []cand
+	var gitlinks []string
+	var linkOids []string
+	for _, e := range strings.Split(lsOut, "\x00") {
+		meta, p, ok := strings.Cut(e, "\t")
+		if !ok || p == "" {
+			continue
+		}
+		fields := strings.Fields(meta)
+		if len(fields) != 3 {
+			continue
+		}
+		mode, typ, oid := fields[0], fields[1], fields[2]
+		if mode == "160000" {
+			gitlinks = append(gitlinks, p)
+			continue
+		}
+		if typ != "blob" {
+			continue
+		}
+		rel := p
+		if ap := strings.Trim(addrPath, "/"); ap != "" {
+			rel = strings.TrimPrefix(p, ap+"/")
+		}
+		f := committedFile{rel: rel, oid: oid, mode: 0o644}
+		switch mode {
+		case "120000":
+			f.isLink = true
+			linkOids = append(linkOids, oid)
+		case "100755":
+			f.mode = 0o755
+		}
+		cands = append(cands, cand{p: p, file: f})
+	}
+	var linkTargets map[string]string
+	if checkLinks && len(linkOids) > 0 {
+		var err error
+		linkTargets, err = s.readCommittedBlobs(b, top, linkOids)
+		if err != nil {
+			return plan, fmt.Errorf("its symlinks could not be read: %w", err)
+		}
+	}
+	seen := map[string]bool{}
+	for _, c := range cands {
+		if seen[c.p] || underAny(c.p, gitlinks) {
+			continue
+		}
+		seen[c.p] = true
+		f := c.file
+		if f.isLink && checkLinks {
+			target := linkTargets[f.oid]
+			f.link = target
+			if leavesPack(f.rel, target, subdir) {
+				plan.escapes = append(plan.escapes, fmt.Sprintf("%s is a link that leaves the pack (-> %s)", f.rel, target))
+				continue
+			}
+		}
+		plan.files = append(plan.files, f)
+	}
+	return plan, nil
+}
+
+func (s *Store) readCommittedBlobs(b budget, top string, oids []string) (map[string]string, error) {
+	cmd := s.gitCmd(b.ctx, "", "-C", top, "-c", "core.fsmonitor=false", "cat-file", "--batch")
+	cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0")
+	cmd.Stdin = strings.NewReader(strings.Join(oids, "\n") + "\n")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(oids))
+	r := bufio.NewReader(stdout)
+	for _, oid := range oids {
+		hdr, err := r.ReadString('\n')
+		if err != nil {
+			_ = cmd.Wait()
+			return nil, err
+		}
+		parts := strings.Fields(strings.TrimSpace(hdr))
+		if len(parts) != 3 || parts[1] != "blob" {
+			_ = cmd.Wait()
+			return nil, fmt.Errorf("unexpected cat-file header for %s: %q", oid, strings.TrimSpace(hdr))
+		}
+		size, err := strconv.ParseInt(parts[2], 10, 64)
+		if err != nil || size < 0 {
+			_ = cmd.Wait()
+			return nil, fmt.Errorf("invalid blob size for %s: %q", oid, parts[2])
+		}
+		buf := make([]byte, size)
+		if _, err := io.ReadFull(r, buf); err != nil {
+			_ = cmd.Wait()
+			return nil, err
+		}
+		if lf, err := r.ReadByte(); err != nil || lf != '\n' {
+			_ = cmd.Wait()
+			return nil, fmt.Errorf("malformed cat-file trailing byte for %s", oid)
+		}
+		out[oid] = string(buf)
+	}
+	if err := cmd.Wait(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *Store) stageCommittedTree(b budget, plan committedPlan, dir string) (*WorkingTree, error) {
+	wt := &WorkingTree{Root: dir}
+	var regFiles []committedFile
+	for _, f := range plan.files {
+		if f.isLink {
+			dst := filepath.Join(dir, filepath.FromSlash(f.rel))
+			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+				return nil, err
+			}
+			if err := os.Symlink(f.link, dst); err != nil {
+				return nil, err
+			}
+			wt.Files++
+		} else {
+			regFiles = append(regFiles, f)
+		}
+	}
+	if len(regFiles) == 0 {
+		return wt, nil
+	}
+	var stdin strings.Builder
+	for _, f := range regFiles {
+		stdin.WriteString(f.oid)
+		stdin.WriteByte('\n')
+	}
+	cmd := s.gitCmd(b.ctx, "", "-C", plan.top, "-c", "core.fsmonitor=false", "cat-file", "--batch")
+	cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0")
+	cmd.Stdin = strings.NewReader(stdin.String())
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	r := bufio.NewReader(stdout)
+	for _, f := range regFiles {
+		hdr, err := r.ReadString('\n')
+		if err != nil {
+			_ = cmd.Wait()
+			return nil, err
+		}
+		parts := strings.Fields(strings.TrimSpace(hdr))
+		if len(parts) != 3 || parts[1] != "blob" {
+			_ = cmd.Wait()
+			return nil, fmt.Errorf("unexpected cat-file header for %s: %q", f.rel, strings.TrimSpace(hdr))
+		}
+		size, err := strconv.ParseInt(parts[2], 10, 64)
+		if err != nil || size < 0 {
+			_ = cmd.Wait()
+			return nil, fmt.Errorf("invalid blob size for %s: %q", f.rel, parts[2])
+		}
+		dst := filepath.Join(dir, filepath.FromSlash(f.rel))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			_ = cmd.Wait()
+			return nil, err
+		}
+		out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, f.mode)
+		if err != nil {
+			_ = cmd.Wait()
+			return nil, err
+		}
+		_, copyErr := io.CopyN(out, r, size)
+		closeErr := out.Close()
+		if copyErr != nil {
+			_ = cmd.Wait()
+			return nil, copyErr
+		}
+		if closeErr != nil {
+			_ = cmd.Wait()
+			return nil, closeErr
+		}
+		if lf, err := r.ReadByte(); err != nil || lf != '\n' {
+			_ = cmd.Wait()
+			return nil, fmt.Errorf("malformed cat-file trailing byte for %s", f.rel)
+		}
+		wt.Files++
+	}
+	if err := cmd.Wait(); err != nil {
+		return nil, err
+	}
+	return wt, nil
 }
 
 // underAny reports whether p is a gitlink's path or below one.

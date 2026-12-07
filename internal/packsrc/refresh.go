@@ -141,6 +141,9 @@ type RefreshPack struct {
 	PreserveDefaultPin bool
 	// Local is the pack's `local` key: the user's clone, absolute. Empty for none.
 	Local string
+	// LocalDirty opts into staging uncommitted working-tree changes from Local (default false:
+	// committed branch tip `refs/heads/<ref>` only).
+	LocalDirty bool
 	// Subdir is the entry's `subdir`: the pack's directory below the address's, which a `local` clone's dirty
 	// count and file set are limited to.
 	Subdir string
@@ -334,7 +337,7 @@ func (s *Store) Refresh(packs []RefreshPack, opts RefreshOptions) ([]Outcome, er
 		}
 		item := refreshItem{idx: i, addr: a}
 		if a.Kind == KindGit && p.Local != "" {
-			item.name, item.local, item.subdir = p.Name, p.Local, p.Subdir
+			item.name, item.local, item.localDirty, item.subdir = p.Name, p.Local, p.LocalDirty, p.Subdir
 		}
 		items = append(items, item)
 	}
@@ -405,6 +408,7 @@ type refreshItem struct {
 	// name and local are the pack's handle and its `local` clone (RefreshPack.Local): set only for a git pack
 	// that names one, which the launch check then decides a copy for (localcopy.go).
 	name, local string
+	localDirty  bool
 	// subdir is RefreshPack.Subdir.
 	subdir string
 }

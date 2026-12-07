@@ -252,7 +252,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			}
 			wt, out.WorkingTreeFallback = store.ResolveWorkingTree(packsrc.WorkingTreeSpec{
 				Name: entry.Name, Clone: entry.Local, Addr: wtAddr, Subdir: entry.Subdir,
-				Dir: wtDir,
+				LocalDirty: entry.LocalDirty, Dir: wtDir,
 			})
 			if wtTempRoot != "" {
 				defer os.RemoveAll(wtTempRoot)

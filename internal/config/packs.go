@@ -128,6 +128,11 @@ type PackEntry struct {
 	// (packsrc decideLocalCopy) reads it. json:"-": a host path never crosses into the jail through YOLO_PACKS.
 	Local string `json:"-"`
 
+	// LocalDirty is the entry's `dirty` key: opt-in to staging uncommitted working-tree changes from
+	// `local` (docs/reference/local-pack-clones.md#the-key, LPC-D19). Defaults to false (committed
+	// branch tip `refs/heads/<ref>` only). json:"-" like Local.
+	LocalDirty bool `json:"-"`
+
 	// AllowDefaultRef carries the authored omitted-ref state into the resolver and the
 	// refresh adapter. It is never inferred from an empty ref in a legacy address.
 	AllowDefaultRef bool `json:"allowDefaultRef,omitempty"`

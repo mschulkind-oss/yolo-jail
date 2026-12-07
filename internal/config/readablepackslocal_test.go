@@ -17,24 +17,29 @@ func TestLoadPackEntriesLocalKey(t *testing.T) {
 	for _, tc := range []struct {
 		name, entry, want string // want "" = accepted
 		wantLocal         string // with ~ meaning the test home
+		wantDirty         bool
 	}{
-		{"absolute", `{ ` + localTestRepo + `, ref = "main", local = "/srv/clones/tillr" }`, "", "/srv/clones/tillr"},
-		{"tilde", `{ ` + localTestRepo + `, ref = "main", local = "~/src/tillr" }`, "", "~/src/tillr"},
-		{"bare tilde", `{ ` + localTestRepo + `, ref = "main", local = "~" }`, "", "~"},
-		{"slash branch", `{ ` + localTestRepo + `, ref = "feature/x", local = "/srv/c" }`, "", "/srv/c"},
-		{"with subdir", `{ ` + localTestRepo + `, ref = "main", subdir = "packs/a", local = "/srv/c" }`, "", "/srv/c"},
-		{"with namespace", `{ ` + localTestRepo + `, ref = "main", namespace = "mine", local = "/srv/c" }`, "", "/srv/c"},
-		{"no local", `{ ` + localTestRepo + `, ref = "main" }`, "", ""},
-		{"relative", `{ ` + localTestRepo + `, ref = "main", local = "src/tillr" }`, "not absolute", ""},
-		{"dot relative", `{ ` + localTestRepo + `, ref = "main", local = "./tillr" }`, "not absolute", ""},
-		{"user tilde", `{ ` + localTestRepo + `, ref = "main", local = "~bob/tillr" }`, "not absolute", ""},
-		{"empty", `{ ` + localTestRepo + `, ref = "main", local = "" }`, "non-empty", ""},
-		{"not a string", `{ ` + localTestRepo + `, ref = "main", local = 3 }`, "expected a string", ""},
-		{"no ref", `{ ` + localTestRepo + `, local = "/srv/c" }`, `local follows a branch: write ref = "main"`, ""},
-		{"commit ref", `{ ` + localTestRepo + `, ref = "0123456789abcdef0123456789abcdef01234567", local = "/srv/c" }`, "local follows a branch", ""},
-		{"tag ref", `{ ` + localTestRepo + `, ref = "refs/tags/v1", local = "/srv/c" }`, "local follows a branch", ""},
-		{"pack handle", `{ pack = "yolo/claude", local = "/srv/c" }`, "only on a { git = … } entry", ""},
-		{"skills", `{ ` + localTestRepo + `, ref = "main", local = "/srv/c", skills = { only = ["a"] } }`, "drop skills", ""},
+		{"absolute", `{ ` + localTestRepo + `, ref = "main", local = "/srv/clones/tillr" }`, "", "/srv/clones/tillr", false},
+		{"tilde", `{ ` + localTestRepo + `, ref = "main", local = "~/src/tillr" }`, "", "~/src/tillr", false},
+		{"bare tilde", `{ ` + localTestRepo + `, ref = "main", local = "~" }`, "", "~", false},
+		{"dirty true", `{ ` + localTestRepo + `, ref = "main", local = "/srv/c", dirty = true }`, "", "/srv/c", true},
+		{"dirty false", `{ ` + localTestRepo + `, ref = "main", local = "/srv/c", dirty = false }`, "", "/srv/c", false},
+		{"slash branch", `{ ` + localTestRepo + `, ref = "feature/x", local = "/srv/c" }`, "", "/srv/c", false},
+		{"with subdir", `{ ` + localTestRepo + `, ref = "main", subdir = "packs/a", local = "/srv/c" }`, "", "/srv/c", false},
+		{"with namespace", `{ ` + localTestRepo + `, ref = "main", namespace = "mine", local = "/srv/c" }`, "", "/srv/c", false},
+		{"no local", `{ ` + localTestRepo + `, ref = "main" }`, "", "", false},
+		{"relative", `{ ` + localTestRepo + `, ref = "main", local = "src/tillr" }`, "not absolute", "", false},
+		{"dot relative", `{ ` + localTestRepo + `, ref = "main", local = "./tillr" }`, "not absolute", "", false},
+		{"user tilde", `{ ` + localTestRepo + `, ref = "main", local = "~bob/tillr" }`, "not absolute", "", false},
+		{"empty", `{ ` + localTestRepo + `, ref = "main", local = "" }`, "non-empty", "", false},
+		{"not a string", `{ ` + localTestRepo + `, ref = "main", local = 3 }`, "expected a string", "", false},
+		{"dirty not a bool", `{ ` + localTestRepo + `, ref = "main", local = "/srv/c", dirty = "yes" }`, "expected a boolean", "", false},
+		{"dirty without local", `{ ` + localTestRepo + `, ref = "main", dirty = true }`, "dirty belongs only on", "", false},
+		{"no ref", `{ ` + localTestRepo + `, local = "/srv/c" }`, `local follows a branch: write ref = "main"`, "", false},
+		{"commit ref", `{ ` + localTestRepo + `, ref = "0123456789abcdef0123456789abcdef01234567", local = "/srv/c" }`, "local follows a branch", "", false},
+		{"tag ref", `{ ` + localTestRepo + `, ref = "refs/tags/v1", local = "/srv/c" }`, "local follows a branch", "", false},
+		{"pack handle", `{ pack = "yolo/claude", local = "/srv/c" }`, "only on a { git = … } entry", "", false},
+		{"skills", `{ ` + localTestRepo + `, ref = "main", local = "/srv/c", skills = { only = ["a"] } }`, "drop skills", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := readablePackTestHome(t)
@@ -57,6 +62,9 @@ func TestLoadPackEntriesLocalKey(t *testing.T) {
 			want := strings.Replace(tc.wantLocal, "~", home, 1)
 			if entries[0].Local != want {
 				t.Fatalf("Local = %q, want %q", entries[0].Local, want)
+			}
+			if entries[0].LocalDirty != tc.wantDirty {
+				t.Fatalf("LocalDirty = %v, want %v", entries[0].LocalDirty, tc.wantDirty)
 			}
 		})
 	}
@@ -105,7 +113,7 @@ func TestLocalKeyScope(t *testing.T) {
 func TestRefreshSpecCarriesTheLocalClone(t *testing.T) {
 	home := readablePackTestHome(t)
 	write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName),
-		"packs = [{ "+localTestRepo+", ref = \"main\", local = \"~/src/tillr\" }, { git = \"https://github.com/owner/other\", ref = \"main\" }]\n")
+		"packs = [{ "+localTestRepo+", ref = \"main\", local = \"~/src/tillr\", dirty = true }, { git = \"https://github.com/owner/other\", ref = \"main\" }]\n")
 	entries, problems, err := LoadPackEntries()
 	entries = withoutDefaultSelected(entries)
 	if err != nil || len(problems) != 0 || len(entries) != 2 {
@@ -114,7 +122,13 @@ func TestRefreshSpecCarriesTheLocalClone(t *testing.T) {
 	if got, want := entries[0].RefreshSpec(false).Local, filepath.Join(home, "src", "tillr"); got != want {
 		t.Errorf("RefreshSpec().Local = %q, want %q", got, want)
 	}
+	if !entries[0].RefreshSpec(false).LocalDirty {
+		t.Errorf("RefreshSpec().LocalDirty = false, want true")
+	}
 	if got := entries[1].RefreshSpec(false).Local; got != "" {
 		t.Errorf("a pack with no local has RefreshSpec().Local = %q", got)
+	}
+	if entries[1].RefreshSpec(false).LocalDirty {
+		t.Errorf("a pack with no local has RefreshSpec().LocalDirty = true")
 	}
 }
