@@ -61,6 +61,8 @@ var commandHelp = []struct{ name, blurb string }{
 	// Its Claude twin, directly below for the same reason (OQ-CL2): a jail's /logout signs out
 	// only that workspace now, so signing the MACHINE out is this verb's.
 	{"claude-auth", "Manage the machine-wide Claude login: 'status', 'inspect', 'refresh', 'logout'"},
+	// The GitHub Copilot twin (CWB-D3): manages the host broker's credentials.json.
+	{"copilot-auth", "Manage the machine-wide GitHub Copilot login: 'login', 'import', 'status', 'logout'"},
 	{"loopholes", "List the host features wired into jails, and check that each one works"},
 	// Beside the login verbs: it hands an agent the one MCP sign-in every jail shares.
 	{"mcp-auth", "Print an MCP server's Authorization header from the one shared sign-in: 'header <server>'"},
@@ -126,7 +128,7 @@ var commandSections = []struct {
 	{"Config & Packs", []string{"config", "config-ref", "features", "describe", "surface", "pack",
 		"skills", "active-provider"}},
 	{"Approvals & Brokers", []string{"allow", "request", "approve", "wait", "host-run", "paste", "history",
-		"audit", "loopholes", "broker", "openai-auth", "claude-auth", "mcp-auth", "gh", "access",
+		"audit", "loopholes", "broker", "openai-auth", "claude-auth", "copilot-auth", "mcp-auth", "gh", "access",
 		"git-remote", "github", "herdr"}},
 }
 

@@ -131,7 +131,9 @@ var subcommandUsage = map[string]subUsage{
 	"openai-auth": {text: openaiAuthUsage, valueFlags: []string{"--from", "--host-socket"}},
 	// `--view-delay` consumes the next token, so `yolo claude-auth refresh --view-delay --help`
 	// names a duration called "--help" (and is refused as one) rather than asking for help.
-	"claude-auth":      {text: claudeAuthUsage, valueFlags: []string{"--view-delay"}},
+	"claude-auth": {text: claudeAuthUsage, valueFlags: []string{"--view-delay"}},
+	// `--enterprise` and `--from` consume the next token.
+	"copilot-auth":     {text: copilotAuthUsage, valueFlags: []string{"--enterprise", "--from"}},
 	"init":             {text: initUsage, valueFlags: []string{"--mount", "-m"}},
 	"init-user-config": {text: initUserConfigUsage},
 	"config-ref":       {text: configRefUsage},
