@@ -200,11 +200,12 @@ condition under which the dependency is live:
   `packs` key the only place unreviewed code enters a launch.
 - **the condition** is a set of **bins**: the need is live when some *selected* pack installs one
   of them. Core speaks bins, not agents — "claude" here means "a selected pack installs the
-  `claude` CLI", which is exactly "claude is in use". Multiple bins are OR'd. No condition means
-  unconditional: `packs/claude` names `wire-bridge` that way, so the bridge joins every launch
-  with claude and idles unless claude's selection routes through it. The OpenAI credential
-  service is not a need: `packs/codex-auth`, which declares the `codex` profile and the service,
-  joins a launch only when the user selects it.
+  `claude` CLI", which is exactly "claude is in use". Multiple bins are OR'd. No condition means unconditional: `packs/claude` names `wire-bridge` that way, so the bridge
+joins every launch with claude and idles unless claude's selection routes through it.
+`packs/copilot-auth` declares `needs = [{ pack = "wire-bridge", when_bins = ["pi"] }]`, so
+`packs = ["pi", "copilot-auth"]` brings `wire-bridge` into the launch while `packs = ["copilot"]`
+alone does not. The OpenAI credential service is not a need: `packs/codex-auth`, which declares
+the `codex` profile and the service, joins a launch only when the user selects it.
 
 **Resolution happens host-side, at selection, before staging** — because the mount is the filter,
 so the closure must be computed before anything stages:
@@ -737,6 +738,34 @@ declared `via_address`, under the path prefix `/agent/<agent>/`. The design and 
 - **What is skipped.** A provider offering neither wire is skipped, and so is `openai-codex`, the
   ChatGPT subscription, whose credential a via route does not carry; each skip is logged with its
   reason.
+
+### The GitHub Copilot provider route (`/provider/github-copilot/<subpath>`)
+
+When `copilot-auth-broker` is wired for a launch (`YOLO_SERVICE_COPILOT_AUTH_BROKER_ENDPOINT` over
+loopback-TLS in jails, or `YOLO_COPILOT_AUTH_HOST_SOCKET` over `AF_UNIX` on the host half for
+`yolo host -- pi` and `macos-user`), `wire-bridge` serves `/provider/github-copilot/<subpath>` on
+`via_address` (`127.0.0.1:8216` in jails, or an ephemeral loopback port on the host half) without
+colliding with `/agent/<agent>/`. `WillServe` and `resolvePlan` activate it whenever the broker
+is wired — covering default multi-provider `pi`, `-p pi=copilot`, and mixed provider sets alike.
+
+- **Caller auth, path hygiene, and allowlist.** Every request must present
+  `YOLO_SERVICE_WIRE_BRIDGE_TOKEN` (`401` with `WWW-Authenticate: Bearer realm="wire-bridge"` on
+  mismatch) and pass `wire-bridge` path-segment hygiene (`400` on traversal). Only
+  `POST /chat/completions`, `POST /responses`, `POST /v1/messages`, `POST /v1/decisions`,
+  `POST /v1/systemone`, `GET /models`, and `POST /models/<id>/policy` are forwarded; all other
+  paths and methods return `404`.
+- **Credential isolation and headers.** Inbound `Authorization` and `x-api-key` are stripped;
+  the bridge injects `Authorization: Bearer <copilot_token>` and `COPILOT_HEADERS` while
+  preserving operational headers (`Content-Type`, `Accept`, `anthropic-version`,
+  `anthropic-beta`, `X-GitHub-Api-Version`, `Copilot-Vision-Request`, `X-Initiator`,
+  `Openai-Intent`).
+- **Token cache, retry, and streaming.** The route caches `{copilot_token, expires_at,
+  api_base_url, generation}` in memory under mutex/singleflight with a `5m` proactive refresh
+  margin, retries at most once on an upstream `401` with `{force_refresh: true, stale_generation}`
+  for replayable bodies, streams `text/event-stream` responses with immediate flush and
+  request-context cancellation, passes upstream `4xx`/`5xx` bodies through unchanged, and
+  translates broker `login_required` into `401` naming `yolo copilot-auth login` / `import`
+  (the host operator verbs are `yolo copilot-auth <login|import|status|logout>`).
 
 <a id="converse-on-a-via-route"></a>
 
@@ -1395,7 +1424,8 @@ only place the values themselves are stated.
 | Address override key | `adapters.<from>-><to>.address`, **user scope only** | `internal/config/adapters.go`, `yolo config-ref` |
 | Caller token | `YOLO_SERVICE_WIRE_BRIDGE_TOKEN`: 64 lowercase hex characters, 256 bits from `crypto/rand`, one per launch; accepted as `Authorization: Bearer` or `x-api-key`; anything else is `401` | `paths.ServiceCallerTokenEnv`, `run.launchCallerTokens`, `svcendpoint.NewToken`; checked in `wirebridged/auth.go` |
 | Restart policy | on failure | `packs/wire-bridge/pack.json` |
-| Served path | adapter routes: `POST /v1/messages`, and on a Bedrock upstream Bedrock's own `POST /model/{id}/invoke`, `/invoke-with-response-stream` and `/count-tokens` ([`WG-I47`](../design/wire-bridge-gateway.md#WG-I47)); via routes: any canonical path under `/agent/<agent>/` (no `.`, `..` or empty segment, no encoded `?` or `#`), and on a Bedrock upstream Bedrock's own `POST /model/{id}/converse` and `/converse-stream` ([`WG-I48`](../design/wire-bridge-gateway.md#WG-I48)) | `internal/wirebridged/handler.go`; `wirebridged.viaMux`, `wirebridged.canonicalViaTail`, `wirebridged.requestWire` |
+| Served path | adapter routes: `POST /v1/messages`, and on a Bedrock upstream Bedrock's own `POST /model/{id}/invoke`, `/invoke-with-response-stream` and `/count-tokens` ([`WG-I47`](../design/wire-bridge-gateway.md#WG-I47)); via routes: any canonical path under `/agent/<agent>/` (no `.`, `..` or empty segment, no encoded `?` or `#`), and on a Bedrock upstream Bedrock's own `POST /model/{id}/converse` and `/converse-stream` ([`WG-I48`](../design/wire-bridge-gateway.md#WG-I48)); Copilot provider route: `/provider/github-copilot/<subpath>` on `via_address` allowlisted to `POST /chat/completions`, `POST /responses`, `POST /v1/messages`, `POST /v1/decisions`, `POST /v1/systemone`, `GET /models`, `POST /models/<id>/policy` | `internal/wirebridged/handler.go`; `wirebridged.viaMux`, `wirebridged.canonicalViaTail`, `wirebridged.requestWire`; `internal/wirebridged/copilotroute.go` |
+| Copilot broker source & launch URL | `YOLO_SERVICE_COPILOT_AUTH_BROKER_ENDPOINT` (jails, loopback-TLS) or `YOLO_COPILOT_AUTH_HOST_SOCKET` (host half / `macos-user`, `AF_UNIX`); `YOLO_PI_COPILOT_BRIDGE_URL` points `pi` at `http://<via_address>/provider/github-copilot` | `wirebridged.CopilotBrokerEndpointEnv`, `wirebridged.CopilotHostSocketEnv`, `wirebridged.CopilotBridgeURLEnv` |
 | Upstream path | the provider's `openai` base URL plus `/chat/completions`; on the Codex route, the composed `openai-codex` entry's `openai-responses` base URL (the subscription's, as shipped) plus `/responses`; on a via route, the provider's chat-completions or Responses base URL (the one the path names) plus the path after the prefix, and for Converse the Bedrock upstream's host root (or its prefix before `/openai/v1`) plus `/model/<re-encoded id>/<op>` | `wirebridged.NewHandler`, `wirebridged.CodexResponsesBaseURL`, `wirebridged.viaUpstreams`, `wirebridged.passthroughHandler`, `wirebridged.conversePassthrough` |
 | Via request body limit | 64 MiB; larger is a 413 | `wirebridged.maxViaBody` |
 | Upstream timeout | 10 minutes, the one timeout the daemon adds. The adapter routes bound the whole exchange; a via route bounds only the wait for response headers, and a timeout there is a 504 | `wirebridged.upstreamTimeout`; `wirebridged.viaHeaderTimeout` |

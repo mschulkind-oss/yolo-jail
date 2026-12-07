@@ -962,6 +962,46 @@ in that home is stopped once, when no other launch of it is live
 > jail reaching it, and the agent pack dependency alone creates no second credential path. See
 > [the backend table](#per-backend-differences) for what each backend actually delivers.
 
+### The GitHub Copilot credential service
+
+`packs/copilot-auth` owns the `copilot-auth-broker` loophole
+(`packs/copilot-auth/loopholes/copilot-auth-broker/loophole.toml`), a host daemon
+(`yolo internal daemon copilot-auth-broker`) that keeps the long-lived GitHub OAuth token
+(`github_token`) strictly on the host and serves short-lived Copilot API tokens to
+[`wire-bridge`](wire-bridge.md). Its canonical store is
+`~/.local/share/yolo-jail/state/copilot-auth-broker/credentials.json` (mode `0600` in a `0700`
+directory), serialized under `refresh.lock` (`5s` `flock` timeout) with a `5m` proactive refresh
+margin. Because `loophole.toml` sets `state_files = [".mount-sentinel"]`, `credentials.json` is
+never bind-mounted into any jail.
+
+The broker exposes `POST /v1/token` and `GET /v1/status` (neither ever returns `github_token`):
+over `loopback-tls` (`YOLO_SERVICE_COPILOT_AUTH_BROKER_ENDPOINT`) in jails, and over a private
+mode-`0600` `AF_UNIX` socket (`YOLO_COPILOT_AUTH_HOST_SOCKET`) for `macos-user` and
+`yolo host -- pi`.
+
+`packs/copilot-auth` declares `needs = [{ pack = "wire-bridge", when_bins = ["pi"] }]`: when
+`pi` is selected alongside `copilot-auth` (`packs = ["pi", "copilot-auth"]`), `wire-bridge`
+joins the launch and serves `/provider/github-copilot/<subpath>` on `via_address` (gated by
+`YOLO_SERVICE_WIRE_BRIDGE_TOKEN`). `packs/pi`'s `yolo-copilot-auth.js` extension activates when
+`YOLO_PI_COPILOT_BRIDGE_URL` and `YOLO_SERVICE_WIRE_BRIDGE_TOKEN` are set, overriding `oauth`
+resolution so any stale `"github-copilot"` entry in `auth.json` cannot bypass the bridge. On
+`yolo host -- pi`, `yolo` starts a per-launch `copilot-auth-broker` and `wire-bridge` host half
+and exports both env vars with zero files written under `~/.pi/agent/`. Selecting `copilot`
+without `pi` does not pull `wire-bridge`.
+
+The host operator verbs are `yolo copilot-auth <login|import|status|logout>`:
+
+- `yolo copilot-auth login [--enterprise <domain>]`: runs GitHub Device Flow, validates the token
+  against `/copilot_internal/v2/token`, and writes `credentials.json` atomically under
+  `refresh.lock`.
+- `yolo copilot-auth import [--from <path>]`: explicitly adopts a `"github-copilot"` OAuth entry
+  from `--from` (or `.pi-shared-credentials/auth.json` / the host pi agent `auth.json`),
+  validates it upstream, writes `credentials.json` without mutating the source file, and prints
+  the next step to remove the old entry.
+- `yolo copilot-auth status`: prints login state, enterprise domain, derived `api_base_url`, and
+  Copilot token expiry with zero secret material.
+- `yolo copilot-auth logout`: removes `credentials.json` under `refresh.lock`.
+
 ### SSO-backed Bedrock credentials (`aws-auth`)
 
 The `aws-auth` pack turns a human's `aws sso login` on the host into Bedrock access inside a
@@ -1855,6 +1895,10 @@ $ rg -n '^detach = true' packs/*/loopholes/*/loophole.toml
 | OpenAI upstream request timeout (verified at `d4e435a3`) | 30 s | `internal/openaiauthdaemon` (`upstream.go`) |
 | OpenAI view markers (verified at `d4e435a3`) | `yolo-broker:<generation>` in Pi's and opencode's views; `yolo-broker:<generation>.<caller token>` in Codex's, the adapter stripping the suffix | `internal/openauthclient` (`pi.go`, `opencode.go`, `callermarker.go`) |
 | opencode's view (verified at `d4e435a3`) | the `openai` key of opencode's `auth.json`, merged by `yolo internal openai-auth-client token --opencode-auth`; at the host, `$XDG_DATA_HOME/opencode/auth.json`, else `~/.local/share/opencode/auth.json`, which yolo never writes | `internal/openauthclient/opencode.go`; `internal/openaiauthhost` (`opencodeHostAuthPath`) |
+| Copilot canonical state | `<loophole state>/credentials.json`, mode `0600` in a `0700` directory; `state_files = [".mount-sentinel"]` keeps it host-only | `internal/copilotauth`; `packs/copilot-auth/loopholes/copilot-auth-broker/loophole.toml` |
+| Copilot credential daemon | `yolo internal daemon copilot-auth-broker`, one per jail (`detach: true`) or private per-launch `AF_UNIX` socket on `yolo host -- pi` / `macos-user` | `internal/copilotauth`; `packs/copilot-auth/loopholes/copilot-auth-broker/loophole.toml` |
+| Copilot host verbs | `yolo copilot-auth <login|import|status|logout>`; `login`, `import`, and `logout` refuse inside a jail | `internal/cli/copilotauth.go`; `internal/copilotauth/operator.go` |
+| Copilot jail endpoint & bridge route | `YOLO_SERVICE_COPILOT_AUTH_BROKER_ENDPOINT` (or `YOLO_COPILOT_AUTH_HOST_SOCKET` on host/macos-user), consumed by `wire-bridge`'s `/provider/github-copilot/<subpath>` route (`YOLO_PI_COPILOT_BRIDGE_URL`) | `internal/wirebridged/copilotroute.go`; `packs/pi/home/.pi/agent/extensions/yolo-copilot-auth.js` |
 | AWS credential daemon | `yolo internal daemon aws-auth`, one per jail, `detach: true` | `internal/awsauthdaemon`; `packs/aws-auth/loopholes/aws-auth/loophole.toml` |
 | AWS settings keys | `loopholes.aws-auth.settings.profile`, `.role_arn`, `.session_policy` (strings) and `.unnarrowed` (bool, default `false`), every one `scope: "user"`, written in a TOML user config as `[allow.aws-auth]` (`yolo config set allow.aws-auth.profile <profile>`); the loophole runs whenever its pack is selected and serves nothing until `profile` is set | `packs/aws-auth/loopholes/aws-auth/loophole.toml`; `internal/awsauth` (`settings.go`) |
 | AWS pointer | `AWS_CONTAINER_CREDENTIALS_FULL_URI=http://{listen}/credentials` and `AWS_CONTAINER_AUTHORIZATION_TOKEN={caller_token}`, gated on the agent's provider declaring `"platform": "aws-bedrock"`, `served_by: "aws-auth"` | `packs/aws-auth/pack.json` |

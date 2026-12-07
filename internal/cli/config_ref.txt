@@ -530,11 +530,11 @@
     migration retires that file.  [cyan]yolo loopholes disable <name>[/cyan], run on
     the host in the project, removes it and exits 0.
 
-    THE OFF SWITCH.  Five loopholes hand over a login, a credential or the
+    THE OFF SWITCH.  Six loopholes hand over a login, a credential or the
     cgroup delegate with no grant at all: claude-oauth-broker (the claude-auth
-    pack), openai-auth-broker (codex-auth), mcp-auth-broker (mcp-auth),
-    aws-auth and cgroup-delegate.  You keep one of them off for every launch
-    with `off = true` in its pack's table:
+    pack), openai-auth-broker (codex-auth), copilot-auth-broker (copilot-auth),
+    mcp-auth-broker (mcp-auth), aws-auth and cgroup-delegate.  You keep one of
+    them off for every launch with `off = true` in its pack's table:
     Example (~/.config/yolo-jail/config.toml):
       [allow.aws-auth]
       off = true
@@ -4315,6 +4315,14 @@
     into the jail. Give gh a credential of its own if the work needs it
     (e.g. GH_TOKEN through env, or `gh auth login` in the jail).
     SSH keys are per-workspace — configure in <workspace>/.yolo/setups/<setup>/home/ssh/.
+    GitHub Copilot credentials for `pi` use `copilot-auth-broker` in
+    `packs/copilot-auth` (managed on the host via
+    `yolo copilot-auth <login|import|status|logout>`). The long-lived GitHub
+    token stays on the host (`credentials.json` is never mounted into jails);
+    `packs/copilot-auth` declares a conditional `wire-bridge` dependency
+    (`when_bins = ["pi"]`) so `packs = ["pi", "copilot-auth"]` launches wire
+    `wire-bridge`'s `/provider/github-copilot/<subpath>` route to mint and
+    inject short-lived Copilot API tokens from the broker.
 
   [bold]Tools & Runtimes[/bold]
     Runtimes: Node.js 22, Python 3.13, Go (managed by mise)

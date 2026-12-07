@@ -1830,13 +1830,18 @@ model list. Each agent pack declares the names in its program's `built_in_provid
   `"profile": {"pi": ["bedrock", "copilot"]}`, whose scoped list and pi-subagents scope
   then hold `github-copilot/**` and `github-copilot/*` beside Bedrock's. With pi selected and
   neither pack, `copilot` is undeclared, and the refusal names adding the pack; the former
-  profile name `github-copilot` is refused naming `copilot`. The
-  provider names no endpoint and no key: pi signs in with its own `/login`, which is not the
-  Copilot CLI's. It names the platform `github-copilot`, so opencode and oh-omp, which have it
-  built in, run it on their own clients; the Copilot CLI runs it on its own GitHub login, since
-  its pack needs a pack that ships a provider of that platform; and for an agent with no client
-  of its own (claude, codex) a bare `-p copilot` reaches nothing, which the launch's
-  profile line says with the `-p <agent>=` next step.
+  profile name `github-copilot` is refused naming `copilot`. The provider names no endpoint and
+  no key: `packs/copilot-auth` owns the `copilot-auth-broker` loophole (managed on the host via
+  `yolo copilot-auth <login|import|status|logout>`) and declares a conditional
+  `needs = [{ pack = "wire-bridge", when_bins = ["pi"] }]`. When `pi` is selected alongside
+  `copilot-auth`, `wire-bridge` serves `/provider/github-copilot/<subpath>` on `via_address`
+  backed by `copilot-auth-broker`, and `pi`'s `yolo-copilot-auth.js` extension routes
+  `github-copilot` there so the long-lived GitHub token never enters the jail. It names the
+  platform `github-copilot`, so opencode and oh-omp, which have it built in, run it on their
+  own clients; the Copilot CLI runs it on its own GitHub login, since its pack needs a pack that
+  ships a provider of that platform; and for an agent with no client of its own (claude, codex)
+  a bare `-p copilot` reaches nothing, which the launch's profile line says with the `-p <agent>=`
+  next step.
 
 A list a `models` contribution narrows with `only` still narrows such a provider, through the
 channel each agent has for a list and never a catalog row: pi's extension registration, oh-omp's
@@ -2530,7 +2535,8 @@ One rule governs how providers become selectable:
    `platform`: `anthropic`, `openai-codex` and `github-copilot` ([PE-D6](#PE-D6)) — with a
    selection `alias` named for the agent (`claude`, `codex`, `copilot`), the provider's model list
    where yolo owns one, and any credential loophole (`claude-oauth-broker` in `claude-auth`,
-   [OQ-PE5](#OQ-PE5); `openai-auth-broker` in `codex-auth`). None installs a program, so pi,
+   [OQ-PE5](#OQ-PE5); `openai-auth-broker` in `codex-auth`; `copilot-auth-broker` in
+   `copilot-auth`). None installs a program, so pi,
    opencode or oh-omp users can select any of them alone.
 3. **Each vendor agent pack `needs` its own vendor's provider pack unconditionally**
    ([OQ-PE1](#OQ-PE1), [OQ-PE2](#OQ-PE2), [PE-D5](#PE-D5)), printed as
@@ -2554,7 +2560,7 @@ Core switches on no pack or provider name in any of this: `needs`, `built_in_pro
 
 | Vendor | Provider pack | Declares | Brought in by | Vendor CLI on its profile | Other agents |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| GitHub Copilot | `copilot-auth` (formerly `github-copilot`) | provider `github-copilot`, platform `github-copilot`, alias `copilot` (formerly `github-copilot`), no endpoint, no key, `pinned_endpoint = true` | `copilot` `needs` it | own client and login, no warning | pi, opencode, oh-omp: own clients and `/login`; claude, codex: *reaches nothing* |
+| GitHub Copilot | `copilot-auth` (formerly `github-copilot`) | provider `github-copilot`, platform `github-copilot`, alias `copilot` (formerly `github-copilot`), no endpoint, no key, `pinned_endpoint = true`; loophole `copilot-auth-broker`; conditional `needs = [{ pack = "wire-bridge", when_bins = ["pi"] }]` | `copilot` `needs` it | own client and login, no warning | pi: `wire-bridge` `/provider/github-copilot/<subpath>` backed by `copilot-auth-broker` (`yolo copilot-auth <login\|import\|status\|logout>`); opencode, oh-omp: own clients and `/login`; claude, codex: *reaches nothing* |
 | Claude subscription | `claude-auth` | provider `anthropic`, platform `anthropic`, alias `claude`, no endpoint in v1 ([PE-D3](#PE-D3)), no key, `pinned_endpoint = true`; loophole `claude-oauth-broker` ([OQ-PE5](#OQ-PE5)) | `claude` `needs` it ([OQ-PE1](#OQ-PE1)); no `built_in_providers` entry ([PE-D1](#PE-D1)) | own client and login, no `ANTHROPIC_*` written | pi, opencode, oh-omp: own `anthropic` clients (pi's OAuth acceptance UNMEASURED); codex, copilot: *reaches nothing* |
 | OpenAI subscription | `codex-auth` (formerly `openai-auth`) | provider `openai-codex`, alias `codex`, pinned `openai-responses` endpoint and model list; loophole `openai-auth-broker` | `codex` `needs` it ([OQ-PE2](#OQ-PE2)) | own client and login (mapped through its `plans` and `yolo_lists`) | pi, opencode: own client, yolo's list; oh-omp: own list; claude: through the wire bridge |
 
@@ -3997,7 +4003,7 @@ above explains what each is for; this table is the only place the exact spelling
 | Kilo credential variable | `KILO_API_KEY` | `packs/kilo/pack.toml` |
 | Gateway model catalogs | Neither gateway pack declares a model or model default. The user supplies `providers.<gateway>.models`; profiles name an alias with their `model` option. | `packs/{openrouter,kilo}/pack.toml` |
 | The `codex` profile | `codex-auth`'s `openai-codex` provider with `alias = "codex"`, `pinned_endpoint = true`, and `formerly.packs = ["openai-auth"]`; `codex` needs it, and you may select `codex-auth` without `codex` | `packs/codex-auth/pack.toml` |
-| The `claude` and `copilot` profiles | `claude-auth` (`anthropic`, `alias = "claude"`, `pinned_endpoint = true`, `claude-oauth-broker`) needed by `claude`; `copilot-auth` (`github-copilot`, `alias = "copilot"`, `pinned_endpoint = true`, `formerly = { packs = ["github-copilot"], providers = { github-copilot = "copilot" } }`) needed by `copilot`; each selectable without its vendor agent | `packs/claude-auth/pack.toml`, `packs/copilot-auth/pack.toml` |
+| The `claude` and `copilot` profiles | `claude-auth` (`anthropic`, `alias = "claude"`, `pinned_endpoint = true`, `claude-oauth-broker`) needed by `claude`; `copilot-auth` (`github-copilot`, `alias = "copilot"`, `pinned_endpoint = true`, `copilot-auth-broker`, `needs = [{ pack = "wire-bridge", when_bins = ["pi"] }]`, `formerly = { packs = ["github-copilot"], providers = { github-copilot = "copilot" } }`) needed by `copilot`; each selectable without its vendor agent | `packs/claude-auth/pack.toml`, `packs/copilot-auth/pack.toml` |
 | Former-name record (`formerly`) | top-level manifest key `formerly = { packs = [...], providers = { <old> = <new> } }` (legacy `profiles` still read); refused naming the new name, never aliased | `internal/packdecl/formerly.go`, `internal/packload/profiles.go`, `internal/config/packs.go` |
 | Pinned provider endpoint (`pinned_endpoint`) | boolean on a pack's provider entry; refuses any user-layer `base_url` add or change, allowing removal | `internal/packdecl/contributes.go`, `internal/packload/providers.go` (`PinnedEndpointRefusal`) |
 | copilot BYOK variables | `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_TYPE`, `COPILOT_PROVIDER_WIRE_API`, `COPILOT_MODEL`, `COPILOT_PROVIDER_API_KEY`, `COPILOT_PROVIDER_MAX_PROMPT_TOKENS` | `packs/copilot/derive.lua` |
