@@ -399,8 +399,13 @@ func configWhyDefault(cfg *jsonx.OrderedMap, sources *config.Sources, steps []co
 	}
 	if present {
 		if locations := sources.Locations("config." + configWhyPath(steps)); len(locations) > 1 {
-			switch configWhyValueOf(cfg, steps).(type) {
-			case []any, *jsonx.OrderedMap:
+			switch v := configWhyValueOf(cfg, steps).(type) {
+			case []any:
+				if len(v) == 0 {
+					return "[] resets the list from " + locations[1] + "; the effective value is empty"
+				}
+				return "these files merge: removing one file's part leaves the others'"
+			case *jsonx.OrderedMap:
 				return "these files merge: removing one file's part leaves the others'"
 			}
 			return "without the first, the value set in " + locations[1] + " would apply"

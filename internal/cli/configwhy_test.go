@@ -260,3 +260,38 @@ func TestConfigWhyAndDumpNeverPrintAPrivateInlineValue(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigWhyReportsEmptyListResetOfLowerList(t *testing.T) {
+	fx := newNamedVerbFixture(t, "mounts = []\n",
+		"mounts = [{ host = \"~/.config/flapboard/token\", at = \"/ctx/flapboard-token\", mode = \"ro\" }]\n")
+
+	rc, out, errs := captureStd(t, func() int {
+		return registry["config"]([]string{"config", "why", "mounts"})
+	})
+	if rc != 0 {
+		t.Fatalf("rc=%d stdout=%q stderr=%q", rc, out, errs)
+	}
+	for _, want := range []string{
+		"mounts = []",
+		"set in  " + fx.project + ":1:10",
+		"under it, also set in  ~/.config/yolo-jail/config.d/work.toml:1:10",
+		"[] resets the list from ~/.config/yolo-jail/config.d/work.toml:1:10; the effective value is empty",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("config why output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "these files merge") {
+		t.Fatalf("config why output still claims files merge when [] resets the list:\n%s", out)
+	}
+
+	if err := os.WriteFile(fx.project, []byte("mounts = [{ host = \"~/extra\", at = \"/ctx/extra\", mode = \"ro\" }]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rc, out, errs = captureStd(t, func() int {
+		return registry["config"]([]string{"config", "why", "mounts"})
+	})
+	if rc != 0 || !strings.Contains(out, "these files merge") {
+		t.Fatalf("non-empty merged list rc=%d stdout=%q stderr=%q", rc, out, errs)
+	}
+}
