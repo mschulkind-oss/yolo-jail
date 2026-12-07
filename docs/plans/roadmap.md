@@ -221,7 +221,7 @@ or opportunistic filler when higher-milestone lanes are idle.
     [loophole packaging (`LP-D1`–`LP-D3`, `BUILT`)](../design/loophole-packaging.md#decision-ledger),
     [provisioner sets](../design/provisioner-sets.md),
     [pack buildable programs](../design/pack-buildable-programs.md), and
-    [host-notch services](../design/host-notch-services.md).
+    [host-notch services (`HS-D35`, `BUILT`)](../design/host-notch-services.md).
 
 26. [Git sourced skills and AWS verification](git-skills-aws-verification.md#separate-measurements-and-nonblocking-review-notes) —
     N7 ran on Linux; Mac witnesses W-GSS1–3 remain.
@@ -345,8 +345,7 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
     [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3),
     [array-append pinning](BACKLOG.md#E5),
     [the pack system's other calls](../reference/pack-system.md), [where the workspace layer's links are
-    ignored](../reference/agent-briefings.md),
-    [the AWS doorway's fetched host half](../design/host-notch-services.md#OQ-HS5), and
+    ignored](../reference/agent-briefings.md), and
     [the dry run's exit](../reference/report-tiers.md), which the code sets to 1 where the ruling says 0.
 
 54. Rulings nothing shipped waits on. Gating one later step: [the host-file permission asymmetry](BACKLOG.md#E2) with

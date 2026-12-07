@@ -1,19 +1,21 @@
 ---
 title: "A pack's service runs wherever its agent runs"
 date: 2026-09-28
-status: in-review
-stage: DESIGN
-next: "Have OQ-HS5 ruled (does a fetched pack's host half run?)"
+status: accepted
+stage: BUILT
+next: "Graduate the lasting content into docs/reference/wire-bridge.md and docs/reference/host-agent-environment.md (and delete this design doc); the owner may still overturn designer decision HS-D35 (OQ-HS5)"
 tags: [design, services, wire-bridge, host, notches, profiles, credentials, macos-user]
-summary: "Built 2026-09-28: yolo host and the macos-user launch start each needed pack service's host half as a child of that one launch, on a loopback port it picked, answering only that launch's caller token, and stop it when the agent exits (OQ-NC1 ruled A, OQ-HS3 per launch, OQ-HS4 as leaned). Built 2026-09-29: the doorway rule (HS-D15), so macos-user opens the Codex and AWS credential doorways the same way, and yolo host opens the AWS one for an agent on Bedrock. This doc holds the shape, the rulings, and the implementation decisions under them."
+summary: "Built 2026-09-28: yolo host and the macos-user launch start each needed pack service's host half as a child of that one launch, on a loopback port it picked, answering only that launch's caller token, and stop it when the agent exits (OQ-NC1 ruled A, OQ-HS3 per launch, OQ-HS4 as leaned). Built 2026-09-29: the doorway rule (HS-D15), so macos-user opens the Codex and AWS credential doorways the same way, and yolo host opens the AWS one for an agent on Bedrock. Settled 2026-12-07: designer decision HS-D35 (reversible by the owner) settles OQ-HS5 as option (a), keeping a fetched pack's host half and doorway refused by name. This doc holds the shape, the rulings, and the implementation decisions under them."
 vantage:
   status-chip: true
 ---
 
 # A pack's service runs wherever its agent runs
 
-**Status:** 2026-10-07 — [OQ-HS5](#OQ-HS5) still needs the maintainer's ruling;
-the implemented admission boundary and the evidence below do not settle it.
+**Status:** 2026-12-07 (audited against `9546bc8214fa`) — [OQ-HS5](#OQ-HS5) is settled as
+designer decision [HS-D35](#HS-D35) (reversible by the owner), keeping the already-built
+fetched-pack refusal ([HS-D27](#HS-D27)); every step in [§8](#8-what-was-built-in-order) is built
+and the doc is ready to graduate.
 2026-09-28: the mechanism, pinned by `TestStartWaitsForReadinessAndStopEndsTheService`
 and `TestTheHostHalfServesFromItsInputAndPublishesNoFile`; the host launch,
 `TestHostCodexClaudeRunsThroughALaunchOwnedBridge`; macos-user,
@@ -82,8 +84,8 @@ a bridged profile.
 
 **Start at [§4](#4-the-proposed-shape)**, the shape. The questions fall out of it.
 
-**Needs your ruling:** [OQ-HS5](#OQ-HS5), whether a fetched pack's host half runs.
-**Rulings:** [OQ-HS3](#11-decision-ledger), per launch (the maintainer, 2026-09-28), [OQ-HS4](#11-decision-ledger), decided as leaned and widened to a local pack by [HS-D27](#HS-D27), and [HS-D15](#HS-D15), the doorway rule (the maintainer, 2026-09-29). All three are built, HS-D15 for macos-user and, for the AWS doorway, at `yolo host`. One question awaits the maintainer: [OQ-HS5](#OQ-HS5), whether a fetched pack's host half runs.
+**Needs your ruling:** None. Every question is settled ([§11](#11-decision-ledger)); [HS-D35](#HS-D35) is a designer decision (settling [OQ-HS5](#OQ-HS5) on 2026-12-07) that the owner may overturn.
+**Rulings:** [OQ-HS3](#11-decision-ledger), per launch (the maintainer, 2026-09-28), [OQ-HS4](#11-decision-ledger), decided as leaned and widened to a local pack by [HS-D27](#HS-D27), and [HS-D15](#HS-D15), the doorway rule (the maintainer, 2026-09-29). All three are built, HS-D15 for macos-user and, for the AWS doorway, at `yolo host`. [OQ-HS5](#OQ-HS5) is settled as designer decision [HS-D35](#HS-D35) (reversible by the owner), keeping the already-built fetched-pack refusal.
 
 **Reads with:** [`notch-convergence.md`](../plans/notch-convergence.md) (the plan this doc is
 item 3 of: it owns whether the host runs services, the caller-secret ruling, and the selection
@@ -148,8 +150,8 @@ ruled the notches onto one code path per concern
   `yolo-jaild supervise` runs a `jail_daemon`: its argv names `yolo`, the launch hands it its
   address and caller secret off argv, and the launch-chosen address overrides
   [WB-D13](../reference/wire-bridge.md#wb-d13)'s ports. Only a shipped or local pack's host half
-  runs ([HS-D27](#HS-D27)); a fetched pack's is refused by name, failing closed until
-  [OQ-HS5](#OQ-HS5) is ruled. `wire-bridge.md`'s decomposition table files *"a daemon on the
+  runs ([HS-D27](#HS-D27)); a fetched pack's is refused by name, failing closed
+  ([HS-D35](#HS-D35), settling [OQ-HS5](#OQ-HS5)). `wire-bridge.md`'s decomposition table files *"a daemon on the
   host side of the boundary"* under the loophole half; that means a daemon holding host state
   for a jail, which a launch-owned service is not, since it holds nothing past its launch.
 - **Launch-owned service** *(coined here; the adjective is [OQ-OA6](../reference/agent-credentials.md#oq-oa6)'s
@@ -710,7 +712,7 @@ exported `AWS_REGION` or `AWS_PROFILE`, or `[default]`'s `region` names one, or 
 | The secret leaks through the agent's environment | the same-account threat is out of scope ([§3](#3-the-constraint-the-bridge-trusts-every-caller)). On `macos-user` every workspace shares one account home ([§4.7](#47-macos-user)) |
 | A resident parent changes Ctrl-Z and signal behavior | the managed Codex path is the baseline. Its behavior with a bridged claude is UNMEASURED |
 | The service outlives a crashed launch | the 5-second bound in [§4.4](#44-lifetime) |
-| A fetched pack uses `host_daemon` to run code on the host at every launch | [OQ-HS4](#11-decision-ledger)'s gate refuses it, pending [OQ-HS5](#OQ-HS5). A local pack's runs, and every launch names its argv before it starts ([HS-D27](#HS-D27)) |
+| A fetched pack uses `host_daemon` to run code on the host at every launch | [OQ-HS4](#11-decision-ledger)'s gate refuses it ([HS-D35](#HS-D35), settling [OQ-HS5](#OQ-HS5)). A local pack's runs, and every launch names its argv before it starts ([HS-D27](#HS-D27)) |
 | Applying `needs` at the host changes launches that work today (row 9 of [§2](#2-what-the-host-does-today-measured)) | the closure lands after notch-convergence item 2, which drops every unserved jail-daemon pointer by name ([§4.1](#41-selection-the-jails-closure-at-the-host)) |
 
 ## 7. What this does not cover
@@ -823,39 +825,12 @@ where the item says otherwise.
 
 ## 10. Open Questions
 
-Whether the host runs pack services at all, and what `macos-user` does, are
-[OQ-NC1](../plans/notch-convergence.md#7-decision-ledger)'s. How a loopback service knows its caller is
-ruled ([NC-D2](../plans/notch-convergence.md#7-decision-ledger), 2026-09-27: *"solve it in both
-places"*), with notch-convergence's mechanism (NC-D3). [OQ-HS3](#11-decision-ledger) (a host
-service lives for one launch) and [OQ-HS4](#11-decision-ledger) (the `host_daemon` slot, run
-generically) are ruled; the question left refines [OQ-HS4](#11-decision-ledger)'s gate.
-
-1. 💬 <a id="OQ-HS5"></a>**[OQ-HS5](#OQ-HS5): Does a fetched pack's host half run at `yolo host`
-   and on macos-user?** Since [HS-D27](#HS-D27) a shipped or local pack's service host half and
-   doorway run there, and a fetched one (a `git+` source) is refused by name.
-
-   - **(a) Keep refusing it.** You pay: a fetched pack's bridge or worker needs a local clone.
-   - **(b) Admit it after a one-time approval at `yolo pack install`.** You pay: the approval
-     gate [OQ-TP9](../reference/trust-paths.md#OQ-TP9) deleted returns for one kind.
-   - **(c) Admit it as a local pack is admitted**, its argv named before it starts. You pay:
-     someone else's code runs on the host, outside every sandbox, at each launch that needs it.
-
-   <!-- vantage: question id=OQ-HS5 leaning="(a): the maintainer's OQ-EW1 ruling refuses a fetched pack's host-side sidecar, the sibling kind of launch-run host code, and the two kinds should answer alike." -->
-
-   _Leaning:_ **(a).** The maintainer ruled the sibling question for host-side sidecars
-   ([OQ-EW1](agent-event-watchers.md#14-decision-ledger), 2026-09-29: *"Yes A."*): only the user's own word
-   may declare host-side code, and a fetched pack's is refused by name. A service host half is the
-   same kind of code, run by the launch outside every sandbox, so the two should answer alike.
-   The approval option would revive a gate [OQ-TP9](../reference/trust-paths.md#OQ-TP9) deleted.
-   **The tension the ruling should weigh:** a
-   fetched pack's LOOPHOLE host daemon already runs on the host, unconfined and with no approval,
-   at a container launch (`TestFetchedPackLoopholeSpawnsAndCrossesWithNoApproval`), so this
-   refusal guards a boundary another path already crosses. If that path is meant to stay open,
-   admitting it as a local pack is the consistent answer, and [OQ-EW1](agent-event-watchers.md#14-decision-ledger)'s refusal
-   would want the same second look.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every question is settled in the [Decision Ledger](#11-decision-ledger):
+[OQ-NC1](../plans/notch-convergence.md#7-decision-ledger) and
+[NC-D2](../plans/notch-convergence.md#7-decision-ledger) in notch-convergence;
+[OQ-HS3](#11-decision-ledger), [OQ-HS4](#11-decision-ledger) and [HS-D15](#HS-D15) by the
+maintainer; and [OQ-HS5](#OQ-HS5) as designer decision [HS-D35](#HS-D35) (2026-12-07, reversible
+by the owner).
 
 ## 11. Decision Ledger
 
@@ -866,7 +841,9 @@ HS-D16 to HS-D20 while building HS-D15 for macos-user, HS-D21 to HS-D23 while bu
 `yolo host`, HS-D24 fixing a disclosure that two separately built changes broke together, and
 HS-D25 fixing one that named the wrong cause. HS-D27 to HS-D29 were made on 2026-10-04 under the
 maintainer's delegation of that day (*"make them and build it … adjust later"*), each reversible,
-and HS-D30 to HS-D33 under the same delegation on 2026-10-05, HS-D33 from the review of HS-D30.
+HS-D30 to HS-D33 under the same delegation on 2026-10-05, HS-D33 from the review of HS-D30,
+HS-D34 on 2026-11-06 under the parity principle, and [HS-D35](#HS-D35) on 2026-12-07 as a
+designer decision (reversible by the owner) settling [OQ-HS5](#OQ-HS5).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -906,6 +883,7 @@ and HS-D30 to HS-D33 under the same delegation on 2026-10-05, HS-D33 from the re
 | <a id="HS-D32"></a>[`HS-D32`](#11-decision-ledger) | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* **The bridge is handed the credential the agent it carries signs with, and the agent is not handed what it cannot use.** A launch-owned service's input carries, beside the agent's `env_sources`, every pointer of the agent's fold at a daemon this notch serves and every region variable a selected pack declares for its provider's platform (`packload.ServiceCredentialVars`): what a jail's bridge reads from the agent's own env file. Narrows [HS-D23](#HS-D23): at `yolo host --` an agent with no client of its provider's platform that the launch's bridge carries is the AWS doorway's client through the bridge, so the doorway opens (`run.PlanHostDoorwaysFor`), its pointer and caller token go to the bridge's input alone and are removed from the agent's environment, and the launch says so. On macos-user the doorway opens on the jail's condition and the agent's environment is the gate's, unchanged | 2026-10-05 | [§4.8](#48-yolo-host) | ✅ `TestHostOpensTheAWSDoorwayForTheBridgeCarryingCopilot`, `TestTheMacosUserBridgeIsHandedTheAWSDoorwaysPointerForTheAgentItCarries`; real Bedrock turns through it are a human's to run |
 | <a id="HS-D33"></a>[`HS-D33`](#11-decision-ledger) | *Implementation decision, from the review of [HS-D30](#HS-D30), taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* Two parts. **A via starts its service only for an agent it re-points.** `packload.ViaRoutedServices` counted every agent whose profile's via or carrier named the service, so agy on `bedrock-bridge`, whose derive reads no via URL and whose environment names no address of the bridge, started the bridge's host half outside every sandbox, on three addresses nothing pointed at, at `yolo host --` and on macos-user (MEASURED 2026-10-05 at `04f204142` by the review's probe). An agent now counts only when its derived config carries its via URL (`DerivedViaPointers`) or its env derive's output, the `Shape` a launch composes for it, names an address of the service (`packload.ViaRePoints`: claude and copilot, which ride the `for_via` adapter address); the rest are `NoEffect`, no launch plans the service for them alone, and `yolo host --`, macos-user and `yolo check` on macos-user say the via has no effect on the agent (`packload.ViaNoEffect`). A derive that cannot run still counts, as before, the via gate and the boot naming it. **`yolo host env` names the launch that serves a via.** It runs no process, so it still starts nothing ([OQ-HS3](#11-decision-ledger)), but for a via or carrier `yolo host --` would serve (copilot on `bedrock-bridge` or plain `bedrock`) its `Not set at this notch` line says the service carries the agent's route and names `yolo host -p <profile> -- <agent>`, where the notch's line named no command; a file-carried via gets [HS-D31](#HS-D31)'s line there too. **`yolo host apply` says where a via takes effect,** as it says of a bridged selection (`bridgedSelectionNote`): it still renders the via inert and starts nothing, and names `yolo host -- <agent>` and the host wrappers for a route the agent's environment carries, or the jail or macos-user launch for one its own config file carries (`viaSelectionNote`, over the same what-if, `hostViaWhatIf`) | 2026-10-05 | [§4.2](#42-the-trigger) | ✅ `TestViaRoutedServicesCountsOnlyAnAgentTheViaRePoints`, `TestHostAgyOnABedrockBridgeProfileStartsNoBridge`, `TestTheMacosUserArmStartsNoBridgeForAViaThatRePointsNothing`, `TestSectionPacksPredictsAViaWithNoEffectOnMacosUser`, `TestHostEnvNamesTheLaunchThatServesAViaOrCarrier`, `TestHostApplySaysWhereAViaOrCarrierTakesEffect`, `TestHostApplyWritesNoViaAddressForAViaProfile` |
 | <a id="HS-D34"></a>[`HS-D34`](#11-decision-ledger) | *Implementation decision, under the parity principle; reversible.* **A doorway whose host service the placement rule refuses refuses the launch, on every backend.** The rule ([the placement rule](../reference/loophole-system.md#the-placement-rule)) is decided before any spawn, from the pack's files, the jail home tree and the workspace the launch mounts, so the doorway would only ever answer `ServiceUnreachable`: [§4.5](#45-failure-paths)'s "a doorway that cannot start refuses the launch" applies, not [HS-D19](#HS-D19)'s open-and-answer, which stays for a service that fails at spawn for any other reason. One check, `refusePlacementOfDoorways`, serves all three: `yolo host` in `HostDoorways.Start`, and the container and macos-user arms through `refusePlacementOfJailDoorways`, after the config-change gate's recomposition and before the keeper's spawn, a join, any host service or (macos-user) the dry-run plan. It judges every doorway the launch serves, including one whose host argv admission cleared (it still forwards to the same service), and only where the backend's spawn would start that service (`loopholeAllow`). **A keeper does not change the answer**: its key is the workspace and notch, so every session judges the same workspace, the same pack files and the same home tree; the refusal sits before the keeper/keeperless split and the join, and a keeper is never spawned for a refused doorway | 2026-11-06 | [§4.5](#45-failure-paths) | ✅ `TestMacosUserRefusesADoorwayWhoseServiceThePlacementRuleRefuses`, `TestMacosUserDryRunRefusesADoorwayWhoseServiceThePlacementRuleRefuses`, `TestContainerRefusesADoorwayWhoseServiceThePlacementRuleRefuses`, `TestHostDoorwaysStartRefusesWhenThePlacementRuleRefusesTheDoorwaysService`; HS-D19 kept by `TestMacosUserOpensADoorwayWhoseServiceThePlacementRuleAdmits` |
+| <a id="HS-D35"></a><a id="OQ-HS5"></a>[`HS-D35`](#11-decision-ledger) ([OQ-HS5](#OQ-HS5)) | *Designer decision (2026-12-07, reversible by the owner), settling [OQ-HS5](#OQ-HS5).* **Option (a) — Keep refusing a fetched pack's host half and doorway by name.** Only a shipped or local pack (`packload.Pack.MayRunHostHalf`: `Official \|\| Local`) may run a service's `host_daemon` or a doorway's `jail_daemon.host_cmd` at `yolo host` and on macos-user; a fetched (`git+`) pack is refused by name with the next step of selecting a local checkout by its `file://` path. **Why:** follows the standing owner ruling for host-side sidecars ([OQ-EW1](agent-event-watchers.md#14-decision-ledger), 2026-09-29: *"Yes A."* — only the user's own word declares host-side code; fetched packs are refused by name) and keeps the already-built admission boundary ([HS-D27](#HS-D27)). **Rejected alternatives:** **(b)** a one-time approval at `yolo pack install` (pruned by [OQ-TP9](../reference/trust-paths.md#OQ-TP9), which deleted fetched-pack approval prompts as theatre); **(c)** admitting fetched packs like local packs with argv disclosure before start (runs third-party code on the host outside every sandbox at every launch that needs it). **Tension preserved for the owner:** a fetched pack's *loophole* `host_daemon` still runs unconfined at a container launch (`TestFetchedPackLoopholeSpawnsAndCrossesWithNoApproval`); if the owner wants fetched-pack host halves and host-side sidecars unified with loophole host daemons, they may overturn `HS-D35` to (c) alongside revisiting [OQ-EW1](agent-event-watchers.md#14-decision-ledger) | 2026-12-07 | [§1.2](#12-terms), [§6](#6-costs-and-risks), [§10](#10-open-questions) | ✅ already built by [HS-D27](#HS-D27) (`packload.Pack.MayRunHostHalf`, `launchservice.Admit`, `launchservice.AdmitDoorway`; pinned by `TestAdmitRefusesAFetchedPacksHostHalfByName`, `TestAdmitDoorwayAppliesTheHostHalfRule`, `TestHostRefusesAFetchedPacksHostHalfByName`) |
 
 ## 12. The neighbors
 
