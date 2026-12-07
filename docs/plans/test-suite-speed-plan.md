@@ -2,9 +2,9 @@
 title: "Implementation plan: test suite speed"
 date: 2026-12-07
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Build Task ts1 (opt-in local integration-sharding runner and Justfile recipe under TS-D3), Task ts2 (event-driven cuts to remaining real-clock waits in internal/entrypoint and internal/packsrc), and Task ts3 (bounded audit and cuts to remaining fixed sleeps and refusal timeouts in internal/cli/run)"
+next: "Operator-run idle-host whole-suite target retakes for recipes 1, 3, and 4 per AS-D5; Tasks ts1–ts4 are built and verified"
 depends-on:
   - test-suite-speed.md
 tags: [testing, ci, performance, plan]
@@ -13,7 +13,7 @@ summary: "Tree-grounded implementation plan for the remaining owed work in docs/
 
 # Implementation plan: test suite speed
 
-**Status:** 2026-12-07. Written against `842ee365ab4a105135697a427233395e8a4185be`. Nothing in this companion plan built yet (prior items [`TS-D1`](test-suite-speed.md#TS-D1), [`OQ-TS1`](test-suite-speed.md#OQ-TS1)–[`OQ-TS3`](test-suite-speed.md#OQ-TS3), and [`TS-D2`](test-suite-speed.md#TS-D2) already landed; see [test-suite-speed.md](test-suite-speed.md#decision-ledger)). **Plan:** [test-suite-speed.md](test-suite-speed.md).
+**Status:** 2026-12-07. **BUILT** and verified (`ts1`: `d488b1501`, `ts2`: `a2e119741`, `ts3`: `c000aff50`, `ts4`: combined targeted verification and doc graduation against `75e06b329f3b`). Prior items [`TS-D1`](test-suite-speed.md#TS-D1), [`OQ-TS1`](test-suite-speed.md#OQ-TS1)–[`OQ-TS3`](test-suite-speed.md#OQ-TS3), and [`TS-D2`](test-suite-speed.md#TS-D2) had already landed; see [test-suite-speed.md](test-suite-speed.md#decision-ledger). Idle-host whole-suite target retakes for recipes 1, 3, and 4 remain operator-run measurement checks per [`AS-D5`](../design/anti-slop-and-test-overhaul.md#AS-D5). **Plan:** [test-suite-speed.md](test-suite-speed.md).
 
 **Precedence:** The plan ([test-suite-speed.md](test-suite-speed.md)) wins on behavior and rulings, the tree wins on cosmetic facts, and this companion plan is advice and first to be wrong. Do not reopen settled decisions [`TS-D1`](test-suite-speed.md#TS-D1) through [`TS-D3`](test-suite-speed.md#TS-D3), [`OQ-TS1`](test-suite-speed.md#OQ-TS1) through [`OQ-TS3`](test-suite-speed.md#OQ-TS3), or [`AS-D5`](../design/anti-slop-and-test-overhaul.md#AS-D5). Stop and report without committing if a named seam disappears, a proposed red test is not red for the stated reason, a sibling file is dirty, a fix crosses a task fence, or an out-of-scope gate fails.
 
