@@ -66,10 +66,10 @@ func (s State) validate() error {
 		return fmt.Errorf("unsupported Copilot credential state version %d", s.Version)
 	}
 	if s.GitHubToken == "" {
-		return errors.New("Copilot credential state has no github_token")
+		return errors.New("copilot credential state has no github_token")
 	}
 	if s.Generation == 0 {
-		return errors.New("Copilot credential generation must be positive")
+		return errors.New("copilot credential generation must be positive")
 	}
 	return nil
 }
@@ -173,7 +173,7 @@ func ensureStateDir(dir string, create bool) error {
 			return fmt.Errorf("create Copilot credential directory: %w", err)
 		}
 	} else if _, err := os.Stat(dir); err != nil {
-		return fmt.Errorf("Copilot credential directory %s is gone, and this daemon does not recreate it: %w", dir, err)
+		return fmt.Errorf("copilot credential directory %s is gone, and this daemon does not recreate it: %w", dir, err)
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return fmt.Errorf("secure Copilot credential directory: %w", err)
@@ -308,7 +308,7 @@ func (b Broker) shouldReuseCached(state State, req TokenRequest) bool {
 // Current reads the current state without refreshing.
 func (b Broker) Current() (State, error) {
 	if b.StatePath == "" {
-		return State{}, errors.New("Copilot auth broker state path is required")
+		return State{}, errors.New("copilot auth broker state path is required")
 	}
 	return loadState(b.StatePath)
 }
@@ -316,7 +316,7 @@ func (b Broker) Current() (State, error) {
 // Replace installs a newly authenticated GitHub token + Copilot token under refresh.lock.
 func (b Broker) Replace(githubToken, enterpriseDomain string, tok ExchangedToken) (State, error) {
 	if b.StatePath == "" || b.LockPath == "" {
-		return State{}, errors.New("Copilot auth broker state and lock paths are required")
+		return State{}, errors.New("copilot auth broker state and lock paths are required")
 	}
 	if githubToken == "" {
 		return State{}, errors.New("github_token is required")
@@ -348,7 +348,7 @@ func (b Broker) Replace(githubToken, enterpriseDomain string, tok ExchangedToken
 // Logout removes credentials.json under refresh.lock. Missing state is already logged out.
 func (b Broker) Logout() error {
 	if b.StatePath == "" || b.LockPath == "" {
-		return errors.New("Copilot auth broker state and lock paths are required")
+		return errors.New("copilot auth broker state and lock paths are required")
 	}
 	return b.withLock(func() error {
 		if err := os.Remove(b.StatePath); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -362,10 +362,10 @@ func (b Broker) Logout() error {
 // refresh under refresh.lock.
 func (b Broker) Token(ctx context.Context, req TokenRequest) (TokenResult, error) {
 	if b.StatePath == "" || b.LockPath == "" {
-		return TokenResult{}, errors.New("Copilot auth broker state and lock paths are required")
+		return TokenResult{}, errors.New("copilot auth broker state and lock paths are required")
 	}
 	if b.Exchanger == nil {
-		return TokenResult{}, errors.New("Copilot auth broker exchanger is required")
+		return TokenResult{}, errors.New("copilot auth broker exchanger is required")
 	}
 
 	// Fast path before acquiring the lock.

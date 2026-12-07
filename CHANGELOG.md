@@ -336,7 +336,7 @@ Config is TOML changed with commands, and agents reach git and GitHub through yo
 
 **Jails share your package caches.** With rootless podman on Linux, your npm, pnpm, yarn, pip, uv, Go, cargo and mise download caches are shared with the jail, never config or credentials. See [host-cache aliasing](docs/reference/disk-footprint.md#host-cas-aliasing).
 
-**Jails trust your host's certificate authorities**, including your macOS login keychain's, and the launch names each. See [the corporate certificate trap](docs/design/provisioner-sets.md#163-the-corporate-certificate-trap).
+**Jails trust your host's certificate authorities**, including your macOS login keychain's, and the launch names each. See [host CA trust across every jail](docs/reference/provisioner-sets.md#host-ca-trust-across-every-jail).
 
 **Packs can build their own tools** from source, again only when it changes; `yolo pack build` builds ahead, and `programs.overrides` builds from your checkout. See [programs built from a pack's tree](docs/reference/pack-system.md#program-via-pack).
 

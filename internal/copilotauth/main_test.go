@@ -225,7 +225,7 @@ func TestDualSocketsAndGracefulShutdownFinishInFlight(t *testing.T) {
 	if err := <-serveDone; err != nil {
 		t.Fatalf("serveHTTPDual err: %v", err)
 	}
-	_ = <-frontDone
+	<-frontDone
 }
 
 func TestEndWithPIDRemovesSockets(t *testing.T) {

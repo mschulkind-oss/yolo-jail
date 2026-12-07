@@ -145,47 +145,45 @@ func (c *copilotTokenCache) isFreshLocked(now time.Time) bool {
 }
 
 func (c *copilotTokenCache) getToken(ctx context.Context) (copilotauth.TokenResult, error) {
-	for {
-		c.mu.Lock()
-		if c.isFreshLocked(c.now()) {
-			res := c.cached
-			c.mu.Unlock()
-			return res, nil
-		}
-		if call := c.inflight; call != nil {
-			c.mu.Unlock()
-			select {
-			case <-call.done:
-				return call.res, call.err
-			case <-ctx.Done():
-				return copilotauth.TokenResult{}, ctx.Err()
-			}
-		}
-		call := &tokenRefreshCall{done: make(chan struct{})}
-		c.inflight = call
+	c.mu.Lock()
+	if c.isFreshLocked(c.now()) {
+		res := c.cached
 		c.mu.Unlock()
-
-		// Use a detached context bounded by copilotBrokerRequestTimeout so one
-		// caller cancelling does not abort an in-flight broker fetch shared by others.
-		fetchCtx, cancel := context.WithTimeout(context.Background(), copilotBrokerRequestTimeout)
-		res, err := c.fetch(fetchCtx, copilotauth.TokenRequest{})
-		cancel()
-
-		c.mu.Lock()
-		if err == nil {
-			c.cached = res
-		}
-		call.res = res
-		call.err = err
-		c.inflight = nil
-		close(call.done)
+		return res, nil
+	}
+	if call := c.inflight; call != nil {
 		c.mu.Unlock()
-
-		if ctx.Err() != nil {
+		select {
+		case <-call.done:
+			return call.res, call.err
+		case <-ctx.Done():
 			return copilotauth.TokenResult{}, ctx.Err()
 		}
-		return res, err
 	}
+	call := &tokenRefreshCall{done: make(chan struct{})}
+	c.inflight = call
+	c.mu.Unlock()
+
+	// Use a detached context bounded by copilotBrokerRequestTimeout so one
+	// caller cancelling does not abort an in-flight broker fetch shared by others.
+	fetchCtx, cancel := context.WithTimeout(context.Background(), copilotBrokerRequestTimeout)
+	res, err := c.fetch(fetchCtx, copilotauth.TokenRequest{})
+	cancel()
+
+	c.mu.Lock()
+	if err == nil {
+		c.cached = res
+	}
+	call.res = res
+	call.err = err
+	c.inflight = nil
+	close(call.done)
+	c.mu.Unlock()
+
+	if ctx.Err() != nil {
+		return copilotauth.TokenResult{}, ctx.Err()
+	}
+	return res, err
 }
 
 func (c *copilotTokenCache) refreshToken(ctx context.Context, staleGen uint64) (copilotauth.TokenResult, error) {
