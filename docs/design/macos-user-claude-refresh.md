@@ -1,6 +1,6 @@
 ---
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Review the completed synthetic slice; native vendor and real-login measurements require separate explicit authorization"
 summary: "Native Claude measurements for the already-ruled refresh-token-free credential view"
 ---

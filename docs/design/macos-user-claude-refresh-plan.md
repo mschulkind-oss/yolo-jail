@@ -1,6 +1,6 @@
 ---
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Independently review the completed synthetic candidate; vendor and real-login trials remain separately authorized work"
 depends-on:
   - macos-user-claude-refresh.md
