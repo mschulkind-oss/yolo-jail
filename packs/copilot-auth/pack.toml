@@ -3,6 +3,10 @@ description = "GitHub Copilot as one provider and profile: the Copilot CLI's own
 # PE-D7): a config still naming either is refused naming the new one.
 formerly = { packs = ["github-copilot"], providers = { github-copilot = "copilot" } }
 name = "copilot-auth"
+needs = [{ pack = "wire-bridge", when_bins = ["pi"] }]
+
+[[loophole]]
+from = "loopholes/copilot-auth-broker"
 
 # GITHUB COPILOT AS A PROVIDER, SELECTABLE WITH NO DECLARATION (docs/reference/providers.md,
 # "A provider the agent has built in", OQ-PE3, PE-D5): the provider and a

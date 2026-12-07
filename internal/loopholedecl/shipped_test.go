@@ -30,6 +30,7 @@ import (
 // (docs/reference/loophole-system.md#oq-a6).
 var shippedManifestHome = map[string]string{
 	"claude-oauth-broker": "claude-auth",
+	"copilot-auth-broker": "copilot-auth",
 	"audio":               "audio",
 	"host-processes":      "host-processes",
 	"journal":             "journal",
@@ -144,7 +145,7 @@ func shippedManifest(t *testing.T, name string) []byte {
 // through shippedManifestHome above. The acceptance bar is about what a release CARRIES.
 func TestShippedManifestsDecodeStrictly(t *testing.T) {
 	for _, name := range []string{
-		"audio", "claude-oauth-broker", "host-processes", "journal", "macos-log", "cgroup-delegate",
+		"audio", "claude-oauth-broker", "copilot-auth-broker", "host-processes", "journal", "macos-log", "cgroup-delegate",
 		"serial", "openai-auth-broker", "aws-auth",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -787,5 +788,31 @@ func TestShippedMacosLogFields(t *testing.T) {
 	if !reflect.DeepEqual(m.Grants, wantGrants) {
 		t.Errorf("grants = %+v\nwant     %+v — read_all must never be requestable by default: "+
 			"reading every entry on the Mac is the user's to allow", m.Grants, wantGrants)
+	}
+}
+
+func TestShippedCopilotAuthBrokerFields(t *testing.T) {
+	m, err := loopholedecl.Decode(shippedManifest(t, "copilot-auth-broker"), filepath.Join("/loopholes", "copilot-auth-broker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Transport != loopholedecl.TransportLoopbackTLS {
+		t.Errorf("transport = %q, want %q", m.Transport, loopholedecl.TransportLoopbackTLS)
+	}
+	if m.Lifecycle != "spawned" {
+		t.Errorf("lifecycle = %q, want %q", m.Lifecycle, "spawned")
+	}
+	if !reflect.DeepEqual(m.StateFiles, []string{".mount-sentinel"}) {
+		t.Errorf("state_files = %v, want [.mount-sentinel]", m.StateFiles)
+	}
+	if m.HostDaemon == nil {
+		t.Fatal("host_daemon is nil")
+	}
+	if m.HostDaemon.Publishes != loopholedecl.PublishesSocket || !m.HostDaemon.Detach || !m.HostDaemon.Preamble {
+		t.Errorf("host_daemon = %+v, want publishes=socket, detach=true, preamble=true", m.HostDaemon)
+	}
+	wantDoctor := []string{"yolo", "internal", "daemon", "copilot-auth-broker", "--self-check", "--state-file", "{state}/credentials.json"}
+	if !reflect.DeepEqual(m.DoctorCmd, wantDoctor) {
+		t.Errorf("doctor_cmd = %v, want %v", m.DoctorCmd, wantDoctor)
 	}
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/awsauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/awscredadapter"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbroker"
+	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/ghbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/gitbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
@@ -83,7 +84,7 @@ func IsDaemonArgv(argv []string) bool {
 // for an argv nothing emits any more.
 func Run(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: yolo internal daemon <aws-auth|aws-credential-adapter|call-broker|claude-oauth-broker|git-broker|github-broker|host-processes|jail-keeper|journal|macos-log|mcp-auth-broker|openai-auth-adapter|openai-auth-broker|serial|wire-bridge> [args...]")
+		fmt.Fprintln(os.Stderr, "usage: yolo internal daemon <aws-auth|aws-credential-adapter|call-broker|claude-oauth-broker|copilot-auth-broker|git-broker|github-broker|host-processes|jail-keeper|journal|macos-log|mcp-auth-broker|openai-auth-adapter|openai-auth-broker|serial|wire-bridge> [args...]")
 		return 2
 	}
 	rest := args[1:]
@@ -110,6 +111,8 @@ func Run(args []string) int {
 		serve = openaiauthhost.DoorwayMain
 	case "claude-oauth-broker":
 		serve = oauthbroker.Main
+	case "copilot-auth-broker":
+		serve = copilotauth.Main
 	case "call-broker":
 		serve = callbroker.Main
 	case "github-broker":

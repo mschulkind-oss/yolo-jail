@@ -1,0 +1,26 @@
+# The GitHub Copilot credential broker owned by `packs/copilot-auth`.
+# Keeps the long-lived GitHub OAuth token strictly on the host and serves
+# short-lived Copilot API tokens to `wire-bridge` over loopback-TLS (jails)
+# or a private mode-0600 AF_UNIX socket (`yolo host`).
+name = "copilot-auth-broker"
+description = "Serializes GitHub Copilot token refreshes on the host and serves short-lived Copilot API tokens."
+version = 1
+serves = ["copilot-token-mint"]
+transport = "loopback-tls"
+lifecycle = "spawned"
+# Keep state_files non-empty so the framework never mounts ~/.local/share/yolo-jail/state/copilot-auth-broker/
+# (which holds credentials.json) into any jail.
+state_files = [".mount-sentinel"]
+doctor_cmd = [
+  "yolo", "internal", "daemon", "copilot-auth-broker", "--self-check",
+  "--state-file", "{state}/credentials.json",
+]
+
+[host_daemon]
+cmd = [
+  "yolo", "internal", "daemon", "copilot-auth-broker",
+  "--socket", "{socket}",
+  "--state-file", "{state}/credentials.json",
+]
+publishes = "socket"
+detach = true

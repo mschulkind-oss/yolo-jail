@@ -64,3 +64,19 @@ func TestTheGitBrokerMemberIsDispatched(t *testing.T) {
 		t.Errorf("rc=%d stderr=%q, want the git-broker's own flag refusal", rc, out)
 	}
 }
+
+func TestTheCopilotAuthBrokerMemberIsDispatched(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := os.Stderr
+	os.Stderr = w
+	rc := Run([]string{"copilot-auth-broker"})
+	os.Stderr = saved
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	if rc != 2 || !strings.Contains(string(out), "yolo-copilot-auth-broker: --socket is required") {
+		t.Errorf("rc=%d stderr=%q, want the copilot-auth-broker's own --socket refusal", rc, out)
+	}
+}

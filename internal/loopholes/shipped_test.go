@@ -38,6 +38,7 @@ func repoRootDir(t *testing.T) string {
 // still brings it and no second selection step exists.
 var shippedLoopholes = []struct{ name, pack string }{
 	{"claude-oauth-broker", "claude-auth"},
+	{"copilot-auth-broker", "copilot-auth"},
 	{"audio", "audio"},
 	{"host-processes", "host-processes"},
 	{"journal", "journal"},
@@ -253,5 +254,51 @@ func TestShippedGitBrokerDefinesBranchAndTag(t *testing.T) {
 	}
 	if got := lp.Brokered.KindCapabilities["tag"]; got != "push_tags" {
 		t.Errorf("git-broker: kind_capabilities.tag = %q, want \"push_tags\"", got)
+	}
+}
+
+// TestShippedCopilotAuthBrokerMountsOnlySentinel pins that copilot-auth-broker's
+// state_files = [".mount-sentinel"] prevents credentials.json, refresh.lock, or
+// the whole state directory from ever being mounted into any jail.
+func TestShippedCopilotAuthBrokerMountsOnlySentinel(t *testing.T) {
+	unsetJail(t)
+	isolateModules(t)
+
+	stateRoot := t.TempDir()
+	origState := StateDirFor
+	StateDirFor = func(name string) string { return filepath.Join(stateRoot, name) }
+	t.Cleanup(func() { StateDirFor = origState })
+
+	const name = "copilot-auth-broker"
+	stateDir := filepath.Join(stateRoot, name)
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{".mount-sentinel", "credentials.json", "refresh.lock"} {
+		if err := os.WriteFile(filepath.Join(stateDir, f), []byte(f), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	module := shippedLoopholeModule(t, name, "copilot-auth")
+	set := NewSet(DiscoverOptions{PackModules: []PackModule{{Dir: module, HostExecApproved: true}}})
+	lp, ok := set.Lookup(name)
+	if !ok {
+		t.Fatalf("the shipped broker manifest at %s was not discovered", module)
+	}
+	if !lp.DeclaresMountSentinel() || !slices.Equal(lp.StateFiles, []string{MountSentinelName}) {
+		t.Fatalf("state_files = %v, want [%s]", lp.StateFiles, MountSentinelName)
+	}
+
+	args := set.RuntimeArgsFor([]*Loophole{lp}, "podman")
+	joined := strings.Join(args, " ")
+
+	for _, secret := range []string{"credentials.json", "refresh.lock"} {
+		if strings.Contains(joined, secret) {
+			t.Errorf("%s must not cross into the jail; argv: %v", secret, args)
+		}
+	}
+	if strings.Contains(joined, stateDir+":/var/lib/yolo-jail/loopholes/"+name+":ro") {
+		t.Errorf("whole state dir mounted; argv: %v", args)
 	}
 }
