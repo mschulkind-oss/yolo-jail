@@ -718,7 +718,7 @@ because they do not fit that shape, and all four live in `internal/packload/foot
   no recipe is deliberately **not** a claim on the name: it is Shared for a reason, and a
   content pack needing `claude` beside the pack that provides it is an ordinary dependency.
 - **`ProgramProviderCollisions`** — two selected packs carrying a recipe for one `program`
-  bin ([PS-D18](../design/provisioner-sets.md#PS-D18)). Fatal at launch, at `yolo host
+  bin ([PS-D18](provisioner-sets.md#PS-D18)). Fatal at launch, at `yolo host
   apply` and at `yolo check`, naming every provider and saying to drop all but one from
   `packs`. A clash made only of `program` claims is reported here and not again as an
   agent-name collision.
@@ -735,8 +735,8 @@ rule is not derivable from the field name — and the traps.
 #### `program`
 
 One kind with two shapes, told apart by whether the entry carries a **recipe**: a `via` and
-the fields that value needs ([OQ-PS11](../design/provisioner-sets.md#OQ-PS11) and
-[OQ-PS5](../design/provisioner-sets.md#OQ-PS5), ruled 2026-10-23). With a recipe, yolo
+the fields that value needs ([OQ-PS11](provisioner-sets.md#OQ-PS11) and
+[OQ-PS5](provisioner-sets.md#OQ-PS5), ruled 2026-10-23). With a recipe, yolo
 installs the program, as the rest of this section describes. With none, the entry is a
 [need](#program-needs).
 
@@ -1221,9 +1221,9 @@ has (an implementation choice, recorded 2026-10-01 by the maintainer's orchestra
 > user's own package manager is the right answer. A `via: installer` program's remedy is a
 > download-check-run command, never a pipe into a shell: it fetches the script to a temporary file,
 > `yolo internal installer-check` refuses a web page or a binary naming the URL, and only then
-> does `bash` run it, as the jail's launcher does ([`PS-D4`](../design/provisioner-sets.md#PS-D4)). `yolo check-deps` only
+> does `bash` run it, as the jail's launcher does ([`PS-D4`](provisioner-sets.md#PS-D4)). `yolo check-deps` only
 > prints it; `yolo host apply --assert` runs it behind its one prompt, with no terminal
-> ([`PS-D1`](../design/provisioner-sets.md#PS-D1)).
+> ([`PS-D1`](provisioner-sets.md#PS-D1)).
 
 <a id="program-via-source"></a>**`via: "source"` is a fork**: a program built from a pinned source
 address instead of a registry or a vendor installer
@@ -1535,7 +1535,7 @@ installs nothing for it. It takes `bin` and `install_hints` and nothing else; an
 is refused by name, with the two fixes (add a `via`, or delete the field). A need beside the
 same pack's own recipe for that bin is refused, and so are two recipes in one pack whose
 `platforms` overlap; recipes for platforms that do not overlap are one program with a recipe per
-machine ([PS-D20](../design/provisioner-sets.md#PS-D20)).
+machine ([PS-D20](provisioner-sets.md#PS-D20)).
 
 What satisfies a need is decided across the **selected** packs only, by the
 [OQ-BH14](jail-home.md#reserving-a-name-is-not-creating-a-directory) selection rule: an
@@ -1544,7 +1544,7 @@ unselected pack is treated as if it does not exist.
 | Selected packs carrying a recipe for the bin | What happens |
 | :--- | :--- |
 | exactly one | **Satisfied by that pack**, whatever its recipe: npm, an installer, a fork, its own tree. In the jail, a provider whose recipe is not published for that machine's platform does not count, so the need is checked as if no pack provided it. The launch prints `program <bin>, needed by pack <A>, is provided by pack <B>`, `yolo check` passes with the same line, and the jail's boot log records it. The provider's launcher installs the program. |
-| two or more | **Refused** at launch, at `yolo host apply` and at `yolo check`, naming every provider and saying to drop all but one from `packs` ([PS-D18](../design/provisioner-sets.md#PS-D18)). The user chooses the provider by choosing the pack, so yolo does not pick. |
+| two or more | **Refused** at launch, at `yolo host apply` and at `yolo check`, naming every provider and saying to drop all but one from `packs` ([PS-D18](provisioner-sets.md#PS-D18)). The user chooses the provider by choosing the pack, so yolo does not pick. |
 | none | The binary must **already exist**. In a jail or guest a missing bin is a **warning naming the bin**, never a boot failure: the pack's other contributions are fine, and a fatal here would stop the jail you need in order to fix the pack. At the host it feeds `check-deps` and `host apply` exactly as a recipe's hints do, which is what lets a content-only pack carry a remedy, and it is never offered an install. |
 
 A need generates nothing, so it cannot shadow the binary it names, and many packs may need one
@@ -5349,7 +5349,7 @@ in the config-overlay comments (R2, R3) it means the R1–R5 table below, never
 | <a id="oq-pf1"></a>[**OQ-PF1**](#oq-pf1) — a launch fetches and refreshes git packs itself, and the ref decides what moves: a pack not in the store is fetched, a commit or tag is never re-fetched, a branch is re-fetched at every fresh launch (LPC-D1 retired the hourly throttle), and every move is disclosed ([fetch, refresh, lock](#fetch-refresh-lock)). Maintainer ruling, 2026-09-25: *"yes, I want this"* | Both reasons for keeping the fetch in `yolo pack install` were gone. The approval prompt that had to run there was deleted by [`OQ-TP9`](trust-paths.md#OQ-TP9). The claim that a launch is offline was false: every launch already reaches the network for the nix build, the bootstrap npm installs and the agent launchers' evergreen updates. What the old rule really protected is that host-side content (loophole daemons, `reads-host` reads, `yolo host apply` renders into the real home) never moves silently. The ref rule keeps that: a tag or commit pin still does not move until an explicit `yolo pack install` or `yolo pack update`. The `Fetched pack` and `Updated pack` lines say when anything did. |
 | **[OQ-1](providers.md#pv-oq-1)** (profiles) — `autonomy` and `profile` stay two kinds | The confinement-conditional keys live in `autonomy` "and nowhere else", and the selectors are asymmetric: autonomy keys off the constructor-only fail-closed notch, profile names arrive through a merge an agent can edit. |
 | **[OQ-16](providers.md#pv-oq-16)/[OQ-17](providers.md#pv-oq-17)** (profiles) — the `profile` gate on `config-overlay` reads user-scope config at the HOST notch | A gated overlay rewrites real-home keys and a workspace config is agent-editable; inside a jail the blast radius is the disposable home, so the jail notch uses the full effective table. |
-| <a id="q1-3"></a>**Q1.3** — presence is its own claim, CombineShared. **Superseded in form by [OQ-PS11](../design/provisioner-sets.md#OQ-PS11)** (2026-10-23): the claim is now a `program` with no recipe, and the `requires` kind is refused | Install and presence are different claims; conflating them made a pack either lie about a baked binary or lose its `install_hints` entirely. A need owns no path, so many packs needing one binary is not a collision. |
+| <a id="q1-3"></a>**Q1.3** — presence is its own claim, CombineShared. **Superseded in form by [OQ-PS11](provisioner-sets.md#OQ-PS11)** (2026-10-23): the claim is now a `program` with no recipe, and the `requires` kind is refused | Install and presence are different claims; conflating them made a pack either lie about a baked binary or lose its `install_hints` entirely. A need owns no path, so many packs needing one binary is not a collision. |
 | <a id="q2-1"></a>**Q2.1** — several `program` contributions per pack, each with its own launcher | Exclusivity is per `bin`; `shellcheck` + `shfmt` in one pack is ordinary, and there is no case for constricting packs. |
 | <a id="q3-1"></a>**Q3.1** — prune only unconfigured slugs, contents-only; keep the unresolvable. **Superseded by [OQ-PK2](#oq-pk2)**: each launch stages a tree of its own, so there is no shared tree to prune | Clear-then-restage would discard a pack the user still wants because it could not be fetched; the staging root's inode is captured by a live jail's bind. Both still hold, and per-launch trees meet them by construction: no launch writes another's tree. |
 | <a id="two-provenance-derivations-row"></a>[**Two provenance derivations**](#two-provenance-derivations) (findings index #8, ruled 2026-08-02) — `agentcfg.Compose`'s fold and `entrypoint.rmwProvenance`'s write-order replay both answer "which layer won", and stay two until a third derivation exists | They answer one question about different mechanisms: a fold has every layer in hand, and an `rmw` write has no fold, its precedence being write order. One implementation would need a synthetic layer stack for `rmw` or a simulated write order for the fold. Maintainer ruling: *"yes, wait for 3 to unify."* The shared-corpus parity table is what holds the two to one answer meanwhile. |

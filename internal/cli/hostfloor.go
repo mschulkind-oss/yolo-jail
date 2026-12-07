@@ -1227,7 +1227,7 @@ func resolveHostLaunchTarget(packs []*packload.Pack, cmd0 string, lp *hostpath.L
 }
 
 // orderedCopy is the copy of a program the user's provisioner order gives to a manager rather than
-// to yolo's floor (docs/design/provisioner-sets.md PS-D12): the manager, and its command for the
+// to yolo's floor (docs/reference/provisioner-sets.md PS-D12): the manager, and its command for the
 // program.
 type orderedCopy struct{ via, remedy string }
 

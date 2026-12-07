@@ -146,7 +146,7 @@ func TestInstallerProgramRunsThePacksOwnScript(t *testing.T) {
 	// The launcher's contract: an installer's job is to leave an executable at
 	// $HOME/.local/bin/<bin>, which is the REAL_BIN the launcher then execs.
 	//
-	// It also records how it was run, for PS-D1 (docs/design/provisioner-sets.md): the
+	// It also records how it was run, for PS-D1 (docs/reference/provisioner-sets.md): the
 	// launcher starts it through the jail's own `yolo internal no-terminal`, so it leads a
 	// session of its own (no controlling terminal: its session id is its pid) and reads a
 	// /dev/null stdin. The unit tier routes a stub yolo; this is the jail's real one.

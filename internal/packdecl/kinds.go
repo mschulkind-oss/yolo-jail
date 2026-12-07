@@ -41,7 +41,7 @@ type Kind string
 const (
 	// KindProgram: a program the pack needs on PATH. ONE kind with two shapes, told apart by
 	// whether the entry carries a RECIPE (`via` and the fields that value requires) —
-	// docs/design/provisioner-sets.md OQ-PS11 and OQ-PS5, ruled 2026-10-23:
+	// docs/reference/provisioner-sets.md OQ-PS11 and OQ-PS5, ruled 2026-10-23:
 	//
 	//   - WITH a recipe (Contribution.Provides) yolo installs it: a lazy installer/updater in
 	//     ~/.yolo/bin/launch/, ordered SECOND on PATH since B2 — ahead of the install
@@ -749,7 +749,7 @@ func KnownKinds() []Kind {
 //
 // An entry stays here until no manifest anyone could stage still carries the kind.
 var retiredKinds = map[Kind]string{
-	// docs/design/provisioner-sets.md OQ-PS11, ruled 2026-10-23 with no transition: "We don't
+	// docs/reference/provisioner-sets.md OQ-PS11, ruled 2026-10-23 with no transition: "We don't
 	// have to support the old thing." A need is a `program` with no recipe now.
 	"requires": `kind "requires" has been REMOVED — write it as a "program" with no ` +
 		`recipe: a [[program]] table with bin = "<bin>" and no via, keeping any ` +

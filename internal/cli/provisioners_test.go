@@ -15,7 +15,7 @@ import (
 )
 
 // provisioners_test.go drives the user's provisioner order (`provisioners`,
-// docs/design/provisioner-sets.md PS-D11) through the two host reports that resolve a remedy —
+// docs/reference/provisioner-sets.md PS-D11) through the two host reports that resolve a remedy —
 // `yolo check-deps` and `yolo host apply --assert`'s dependency gate — the way each command runs,
 // so deleting the order's one read (packDepRequirements) fails both; and through the host floor's
 // production wiring (PS-D12), so deleting newHostFloor's Outranked fails the last two.

@@ -1,7 +1,7 @@
 package macosuser
 
-// cabundle.go is CORPORATE CA TRUST inside the macos-user sandbox (docs/design/provisioner-sets.md
-// §16.3, PS-D10 and PS-D14, built on OQ-PS14 and OQ-PS15 as ruled 2026-10-23: the host's trust,
+// cabundle.go is CORPORATE CA TRUST inside the macos-user sandbox (docs/reference/provisioner-sets.md,
+// PS-D10 and PS-D14, built on OQ-PS14 and OQ-PS15 as ruled 2026-10-23: the host's trust,
 // the login keychain's included, is the sandbox's).
 //
 // An employer that inspects TLS traffic has its MDM install its own certificate authority into

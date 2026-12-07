@@ -239,13 +239,13 @@ independent paths.
   bundle variables at it before any child spawns, unless the user's env layers name a bundle of
   their own; `.bashrc` sources the same decision. The file is per-workspace state, bound from the
   workspace ([`assemble_parts.go`](../../internal/cli/run/assemble_parts.go)). See
-  [PS-D16](../design/provisioner-sets.md#PS-D16).
+  [PS-D16](provisioner-sets.md#PS-D16).
 
 > [!NOTE]
 > **`NODE_EXTRA_CA_CERTS` is a single path, not a list.** The loophole launcher still joins several
 > CA paths with `os.PathListSeparator` (`internal/loopholes/runtime.go`), and Claude Code treats the
 > whole value as one filename (2.1.278's `maybeWarnAboutExtraCACerts`, offset 22159500). Since
-> [PS-D16](../design/provisioner-sets.md#PS-D16) the jail's boot reads that list as input and points
+> [PS-D16](provisioner-sets.md#PS-D16) the jail's boot reads that list as input and points
 > `NODE_EXTRA_CA_CERTS` at ONE file, `~/.config/yolo-extra-ca.pem`, holding every CA beyond the
 > public roots, so a second loophole CA no longer drops both. A file the user's own
 > `NODE_EXTRA_CA_CERTS` names is appended to it, never put in place of the loophole CAs.

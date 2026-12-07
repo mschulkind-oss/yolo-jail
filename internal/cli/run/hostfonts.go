@@ -1,7 +1,7 @@
 package run
 
 // hostfonts.go is the container half of `share_host_fonts` (OQ-NX9, ruled 2026-10-23,
-// docs/design/provisioner-sets.md): the user-scope opt-in that binds the user's own font
+// docs/reference/provisioner-sets.md): the user-scope opt-in that binds the user's own font
 // folder READ-ONLY into a container jail, where the jail's fontconfig finds it. The macos-user
 // half is internal/macosuser/fontsconf.go and fontcopy.go; `yolo host` runs as the user and
 // needs nothing.

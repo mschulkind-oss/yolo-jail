@@ -42,9 +42,9 @@ language server on any backend now, so that key no longer starts, feeds or is ch
 stage. The skip rule, the bootstrap's place in the stage and the installer-prompt warning were
 updated on 2026-09-30 for [AR-L3](agent-program-runtimes.md#ar-l3),
 [AR-L4](agent-program-runtimes.md#ar-l4) and
-[PS-D1](../design/provisioner-sets.md#PS-D1), read from code and unit tests only. The per-session
+[PS-D1](provisioner-sets.md#PS-D1), read from code and unit tests only. The per-session
 file names, the liveness record and the CA files were added on 2026-10-04
-([`<session>`](#the-session-key), [PS-D10](../design/provisioner-sets.md#PS-D10)), read from code and
+([`<session>`](#the-session-key), [PS-D10](provisioner-sets.md#PS-D10)), read from code and
 unit tests only. The [guest pack tree](#the-guest-pack-tree--one-per-launch-never-replaced) and the JD rows were added on 2026-10-16, checked against `8e65f3444`, when the jail-daemon plan graduated here; its native behavior is partly MEASURED ([what is still owed](#the-guest-pack-tree-is-unmeasured-natively)). Program readiness joined the same stage on 2026-10-06 ([JR-D2](program-readiness.md#JR-D2)); its fixture-based tests passed natively in run 43120634525 on 2026-11-11, and manual hardware verification is still pending.
 
 A container jail gets its tools from two places: an image **floor** that exists before any
@@ -246,7 +246,7 @@ rather than prompt, and the launch asks for the rule before any of this
    below it — and beside it the session's CA
    files when this Mac's keychains, or the bundle the launching user's `SSL_CERT_FILE` names,
    add a certificate (any in-date one, for the bundle) and a variable names them
-   ([PS-D10](../design/provisioner-sets.md#PS-D10)), swept with it;
+   ([PS-D10](provisioner-sets.md#PS-D10)), swept with it;
 3. the **darwin bootstrap** — `/usr/bin/sudo -n --user=_yolojail /usr/bin/env -i … <staged yolo>
    internal darwin-bootstrap`, yolo's own generators, **with no `sandbox-exec`**;
 4. **the stage** — `runProvisionStage`, confined;
@@ -329,7 +329,7 @@ the **first** process under that profile, not a second.
 > PATH-ordering and launcher artifact lives inside that home, so a stage that runs installers
 > on a schedule inherits both effects, unprompted. The prompt half is closed since 2026-09-30:
 > the launcher starts a vendor installer in a session of its own, with no `/dev/tty` and a
-> `/dev/null` stdin ([PS-D1](../design/provisioner-sets.md#PS-D1)). The rc-file half is not.
+> `/dev/null` stdin ([PS-D1](provisioner-sets.md#PS-D1)). The rc-file half is not.
 
 ### What the stage runs, and what it does not
 

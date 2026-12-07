@@ -88,7 +88,7 @@ const hostCAProbe = `echo "=== VARS ==="; ` +
 
 // TestAContainerJailTrustsTheHostsCAs: A CERTIFICATE AUTHORITY THE HOST TRUSTS IS TRUSTED IN A
 // CONTAINER JAIL, and the launch names it with its source (OQ-PS14, OQ-PS15; PS-D16 in
-// docs/design/provisioner-sets.md).
+// docs/reference/provisioner-sets.md).
 //
 // The host's bundle is the one its own OpenSSL reads, and SSL_CERT_FILE names it when set: the
 // launcher honors that, so the test hands the launch a host bundle holding a CA it minted, with no

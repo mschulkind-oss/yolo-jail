@@ -174,7 +174,7 @@ func runCheckOverConfigWith(t *testing.T, cfgJSON string, isMacOS bool, prep fun
 	return stripANSI(out.String())
 }
 
-// THE GATE IS THE BAKED IMAGE, NOT THE PLATFORM (provisioner-sets.md §9 step 2 / OQ-NX9).
+// THE GATE IS THE BAKED IMAGE, NOT THE PLATFORM (docs/reference/provisioner-sets.md, OQ-NX9).
 // Runs of Check() over identical fixtures — same resolvable GC root, same declared packages —
 // differing only in `confinement`, must disagree about the profile report, because the jail
 // notch composes PrimBakedImage and the host notch does not. The guest run is a Mac's: a

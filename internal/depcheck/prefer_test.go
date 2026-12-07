@@ -6,7 +6,7 @@ import (
 )
 
 // prefer_test.go covers the user's provisioner order (Requirement.Prefer,
-// docs/design/provisioner-sets.md PS-D11): a re-ranking of the recipes a pack declares, walked
+// docs/reference/provisioner-sets.md PS-D11): a re-ranking of the recipes a pack declares, walked
 // first, with yolo's default order after it.
 
 // claudeReq is a program with its own installer and a cask hint, as packs/claude declares it.

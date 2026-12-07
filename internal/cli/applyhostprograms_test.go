@@ -1,7 +1,7 @@
 package cli
 
 // applyhostprograms_test.go pins `yolo host apply`'s refusal of one program two selected packs
-// carry a recipe for (docs/design/provisioner-sets.md PS-D18). AgentNameCollisions skips a
+// carry a recipe for (docs/reference/provisioner-sets.md PS-D18). AgentNameCollisions skips a
 // clash made only of `program` claims, so this block is the only thing that stops host apply
 // writing such a set into a real home: delete it and the run proceeds.
 

@@ -1,7 +1,7 @@
 package cli
 
 // internalinstaller_test.go pins the two hidden verbs a vendor installer runs through
-// (docs/design/provisioner-sets.md): `yolo internal no-terminal` (PS-D1), which the jail's native
+// (docs/reference/provisioner-sets.md): `yolo internal no-terminal` (PS-D1), which the jail's native
 // launcher runs its installer under, and `yolo internal installer-check` (PS-D4), the check step
 // of a `via: installer` remedy at the host. Both are driven through runInternal, so the dispatch
 // is under test as well as the body.

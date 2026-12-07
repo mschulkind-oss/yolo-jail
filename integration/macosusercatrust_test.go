@@ -18,7 +18,7 @@ import (
 
 // TestMacosUserTrustsSystemKeychainCA: A CERTIFICATE AUTHORITY THE MAC'S SYSTEM OR LOGIN KEYCHAIN TRUSTS
 // FOR TLS IS TRUSTED INSIDE THE SANDBOX, and the launch names it (internal/macosuser/cabundle.go;
-// docs/design/provisioner-sets.md PS-D10, PS-D14, PS-D17).
+// docs/reference/provisioner-sets.md PS-D10, PS-D14, PS-D17).
 //
 // THE CA IS ONE THIS MAC ALREADY TRUSTS. The test never writes a keychain: the suite takes no
 // privilege `yolo yolo-account create` does not install, and adding a trusted root to the System keychain

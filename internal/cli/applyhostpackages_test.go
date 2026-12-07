@@ -1,6 +1,6 @@
 package cli
 
-// applyhostpackages_test.go pins the one thing docs/design/provisioner-sets.md §9 step 3 asks
+// applyhostpackages_test.go pins the one thing docs/reference/provisioner-sets.md (OQ-NX8) asks
 // for: `yolo host apply` and `yolo describe` say the SAME thing about `packages:`.
 //
 // The defect was a disagreement between two shipped commands (OQ-NX8). `packages` is a config
@@ -136,7 +136,7 @@ func TestHostApplyAndDescribeAgreeAboutPackages(t *testing.T) {
 	got := applyPackagesBlock(t)
 	if len(got) == 0 {
 		t.Fatalf("`yolo host apply` said nothing about `packages:` while describe said:\n%s\n"+
-			"That is the disagreement provisioner-sets.md §9 step 3 closes.",
+			"That is the disagreement provisioner-sets.md (OQ-NX8) closes.",
 			strings.Join(want, "\n"))
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

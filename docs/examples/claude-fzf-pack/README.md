@@ -265,7 +265,7 @@ three lines, and pack prose is attributed to its source, so it stays traceable.
 
 > **RESOLVED 2026-08-03.** The pack declares both tools as needs, with
 > `install_hints`. They were the `requires` kind until 2026-10-23, when that kind became a
-> `program` with no `via` ([OQ-PS11](../../design/provisioner-sets.md#OQ-PS11)). Three separate defects had to be fixed first, and each one is
+> `program` with no `via` ([OQ-PS11](../../reference/provisioner-sets.md#OQ-PS11)). Three separate defects had to be fixed first, and each one is
 > why the obvious declaration was wrong at the time:
 
 **1. A `program` launcher shadowed the image's real binary** (fixed 2026-08-02 by
@@ -298,7 +298,7 @@ the generator writes N launchers.
 originally meant *"yolo installs this"*, which is not what this pack wants.
 Fixed 2026-08-03 by the **`requires`** kind (presence-not-install, generates
 nothing, hints reach the host notch), which was then collapsed back into
-`program` with no `via` on 2026-10-23 ([OQ-PS11](../../design/provisioner-sets.md#OQ-PS11)).
+`program` with no `via` on 2026-10-23 ([OQ-PS11](../../reference/provisioner-sets.md#OQ-PS11)).
 That is the declaration this pack now makes, and the gap it closes is the one
 the old workaround left open — the pack carried no dependency declaration at all,
 so `yolo host apply` could not tell a host user to install `fd`/`fzf`, and the
@@ -389,7 +389,7 @@ the fourth remains a known limit of the surface table:
    (A separate gap this exposed: `install_hints` lived only on `program`, which
    then *implied* an install. That is what the `requires` kind fixed on 2026-08-03,
    later collapsed into `program` with no `via` on 2026-10-23 per
-   [OQ-PS11](../../design/provisioner-sets.md#OQ-PS11), and it is why this pack
+   [OQ-PS11](../../reference/provisioner-sets.md#OQ-PS11), and it is why this pack
    can finally declare its deps at all.)
 3. **A dropped pack's staged tree is never cleared, so it keeps rendering.**
    `stagePacks` clears only the `_official` subtree

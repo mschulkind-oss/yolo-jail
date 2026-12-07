@@ -66,8 +66,8 @@ func (o *Options) macosLaunchProbes() macosuser.LaunchProbes {
 // IT NO LONGER REPORTS THE `packages:` PROFILE. That report is
 // sectionPackageProfile's, gated on the notch composing no `render.PrimBakedImage`
 // rather than on this section running, because the platform was the wrong predicate
-// for it: the mechanism is (see section_packageprofile.go, provisioner-sets.md §9
-// step 2). This section keeps the probes that really are macOS-only.
+// for it: the mechanism is (see section_packageprofile.go, docs/reference/provisioner-sets.md,
+// OQ-NX9). This section keeps the probes that really are macOS-only.
 //
 // NO INTERPRETER PROBE. It had one until this comment was written, hard-FAILing
 // a python3-less Mac — and it had been dead since J2 swapped the launch path to

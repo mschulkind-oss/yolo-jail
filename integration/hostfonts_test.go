@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// hostfonts_test.go drives share_host_fonts (OQ-NX9, docs/design/provisioner-sets.md) through a
+// hostfonts_test.go drives share_host_fonts (OQ-NX9, docs/reference/provisioner-sets.md) through a
 // real jail: with the user-scope opt-in, the host user's font folder (~/.local/share/fonts on
 // Linux, ~/Library/Fonts on a Mac, which is the only folder a Mac host shares) is bound read-only
 // under the jail's ~/.local/share/fonts, the jail's own fontconfig lists the font in it, a write

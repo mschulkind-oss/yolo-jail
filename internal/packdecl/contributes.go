@@ -306,7 +306,7 @@ type Contribution struct {
 	// the launcher expands at run time from the same $HOME its `~/.local/bin/<bin>` is built from.
 	//
 	// IT EXISTS FOR AN INSTALLER WHOSE DEFAULT LANDING PATH IS NOT THE LAUNCHER'S, and copilot's
-	// is the case that needed it (docs/design/provisioner-sets.md PS-D1, which adds such a
+	// is the case that needed it (docs/reference/provisioner-sets.md PS-D1, which adds such a
 	// variable to the recipe of the flip that needs one): GitHub's script installs into
 	// `$PREFIX/bin`, and takes `PREFIX=/usr/local` when it runs as root, as it does in a
 	// container jail, whose read-only rootfs has no /usr/local to create. A pack's `env`
@@ -1667,7 +1667,7 @@ func (m *Manifest) InstallContributions() []Install {
 		in.Platforms = c.Platforms
 		// The install hints too, for every via: they are the program's OTHER recipes, which the
 		// user's provisioner order may rank above the one this projection installs
-		// (docs/design/provisioner-sets.md PS-D12). Copied, for Refresh's reason.
+		// (docs/reference/provisioner-sets.md PS-D12). Copied, for Refresh's reason.
 		if len(c.InstallHints) > 0 {
 			in.InstallHints = make(map[string]string, len(c.InstallHints))
 			for k, v := range c.InstallHints {
@@ -1791,7 +1791,7 @@ type DepRequirement struct {
 	SelfInstall string
 	// SelfInstallVia is the `via` SelfInstall was derived from ("npm" or "installer"), "" when
 	// there is no SelfInstall. The host dependency gate reads it to run an installer's remedy with
-	// no terminal (docs/design/provisioner-sets.md PS-D1), a fact about the remedy's kind that the
+	// no terminal (docs/reference/provisioner-sets.md PS-D1), a fact about the remedy's kind that the
 	// command string must not be parsed to recover.
 	SelfInstallVia string
 	// Platforms is a `program` contribution's `platforms` — where its vendor publishes a build
@@ -1847,7 +1847,7 @@ func selfInstallCommand(c Contribution) string {
 const InstallerCheckVerb = "installer-check"
 
 // InstallerRemedy is the host's remedy for a `via: installer` program: DOWNLOAD, CHECK, RUN, in
-// one subshell, never a pipe into a shell (docs/design/provisioner-sets.md PS-D4):
+// one subshell, never a pipe into a shell (docs/reference/provisioner-sets.md PS-D4):
 //
 //	(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL <url> -o "$f" &&
 //	 yolo internal installer-check <url> "$f" && bash "$f" </dev/null)
@@ -4398,7 +4398,7 @@ func knownRestart(v string) bool {
 }
 
 // validateProgramBins refuses, within ONE pack, the two ways of declaring a program BIN twice
-// that cannot mean anything (PS-D20, docs/design/provisioner-sets.md):
+// that cannot mean anything (PS-D20, docs/reference/provisioner-sets.md):
 //
 //   - a NEED beside a RECIPE for the same bin: the pack's own recipe already provides it, so the
 //     need asks for nothing;

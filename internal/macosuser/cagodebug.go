@@ -1,7 +1,7 @@
 package macosuser
 
 // cagodebug.go closes the separate account's Go gap (OQ-PS16 as ruled 2026-10-23, PS-D17 in
-// docs/design/provisioner-sets.md): a Go program in the sandbox trusts the same certificate
+// docs/reference/provisioner-sets.md): a Go program in the sandbox trusts the same certificate
 // authorities as the tools that read a CA file, the login keychain's included.
 //
 // THE GAP. A Go program on darwin verifies TLS through the Security framework, and in the

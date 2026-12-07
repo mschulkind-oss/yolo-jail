@@ -1,6 +1,6 @@
 package packload
 
-// programneeds_test.go pins OQ-PS5 and PS-D18 (docs/design/provisioner-sets.md): a `program`
+// programneeds_test.go pins OQ-PS5 and PS-D18 (docs/reference/provisioner-sets.md): a `program`
 // with no recipe is a need, satisfied by another SELECTED pack's recipe for the same bin; two
 // selected recipes for one bin are refused naming both; a need nobody provides keeps what the
 // retired `requires` kind did.

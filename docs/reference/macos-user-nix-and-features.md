@@ -151,7 +151,7 @@ Two things still differ from a container jail's floor:
 > `yoloNoncontainerPackages` are named for the axis rather than for macos-user because every
 > notch *below* `jail` needs them: "below jail" means "no baked image", and the tool closure has
 > to come from somewhere. A Linux `guest` notch is the next consumer and needs the identical
-> mechanism ([`../design/provisioner-sets.md`](../design/provisioner-sets.md)).
+> mechanism ([`provisioner-sets.md`](provisioner-sets.md)).
 
 **The GC root is the build's own out-link.** The build runs with `--out-link`, so nix creates
 the root as part of the build it is already running. The image path instead builds with
@@ -926,7 +926,7 @@ only place the values themselves are stated.
 | Host nix daemon opt-in (container backends only) | `YOLO_NIX_HOST_DAEMON` | `internal/cli/run/hostprobes.go` |
 | The guest prefix, holding the staged `yolo` and the darwin in-jail set | `/Users/Shared/yolo-staged/bin`, host-owned, each binary `0555`; the set is `yolo-jaild`, `yolo-serial`, `yolo-ps`, `yolo-log` | `macosuser.GuestBinDir`, `macosuser.GuestBinaries`; `flake.nix` `guestBinaries`; `stage-source-bundle.sh` `GUEST_BINARIES` |
 | The supervisor's env file (verified at `d4e435a3`; named per session since 2026-10-04) | `/Users/Shared/yolo-staged/env/<session>.daemons.env` ([`<session>`](macos-user-provisioning.md#the-session-key)), `0600` in a `0700` directory, one `user:_yolojail` read ACE | `macosuser.SandboxDaemonEnvFile` |
-| The sandbox's TLS trust (added 2026-10-04) | `NIX_SSL_CERT_FILE`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` name `/Users/Shared/yolo-staged/env/<session>.ca-bundle.crt` (the profile's public roots plus the CAs the System and login keychains trust for TLS, then the certificates of the bundle the launching user's `SSL_CERT_FILE` names that are not already there), or the profile's own bundle when they add none, and when the launch's own env layers set any of the five, all five name that value instead; `NODE_EXTRA_CA_CERTS` names `<session>.extra-ca.pem` only when there is one and the layers do not set it | `macosuser.ComposeCATrust` (`cabundle.go`); [PS-D10](../design/provisioner-sets.md#PS-D10) |
+| The sandbox's TLS trust (added 2026-10-04) | `NIX_SSL_CERT_FILE`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` name `/Users/Shared/yolo-staged/env/<session>.ca-bundle.crt` (the profile's public roots plus the CAs the System and login keychains trust for TLS, then the certificates of the bundle the launching user's `SSL_CERT_FILE` names that are not already there), or the profile's own bundle when they add none, and when the launch's own env layers set any of the five, all five name that value instead; `NODE_EXTRA_CA_CERTS` names `<session>.extra-ca.pem` only when there is one and the layers do not set it | `macosuser.ComposeCATrust` (`cabundle.go`); [PS-D10](provisioner-sets.md#PS-D10) |
 | The supervisor's own log (verified at `d4e435a3`) | `<workspace>/.yolo/home/local/state/yolo-jail-daemons/supervisor.log`, `~/.local/state/yolo-jail-daemons` in the sandbox | `macosuser.SupervisorLogName`, `SupervisorLogPath` |
 | The supervisor's readiness line, and the launch's wait for it (verified at `d4e435a3`) | `yolo-jaild supervise: supervising <names>`; 1.5 s | `supervisor.StartedLinePrefix`; `macosuser.supervisorReadyBound` |
 | The supervisor's stop (verified at `d4e435a3`) | SIGTERM to its process group, 10 s, then SIGKILL | `macosuser.jailDaemonStopGrace` (`real.go`) |

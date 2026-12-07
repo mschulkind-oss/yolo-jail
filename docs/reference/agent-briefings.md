@@ -693,7 +693,7 @@ single-pack groups are skipped.
 
 > [!WARNING]
 > **A need is deliberately not a claim.** A need is a `program` with no `via`
-> ([OQ-PS11](../design/provisioner-sets.md#OQ-PS11)). A content pack needing `claude` beside
+> ([OQ-PS11](provisioner-sets.md#OQ-PS11)). A content pack needing `claude` beside
 > the pack that provides claude is the most ordinary dependency a pack can declare, and a pack
 > needing `fzf` must not collide with another that installs it. That is why a need combines
 > as Shared. Nothing is lost by leaving it out: a pack that owns an agent while only asserting its

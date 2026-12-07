@@ -8,7 +8,7 @@ import (
 )
 
 // share_host_fonts is user-scope only (OQ-NX9, ruled 2026-10-23, in
-// docs/design/provisioner-sets.md): a workspace config travels with the repository, and the key
+// docs/reference/provisioner-sets.md): a workspace config travels with the repository, and the key
 // opens the user's own font folder to the jail, so the workspace value is never READ, and the
 // validator refuses it rather than letting it look like it worked.
 

@@ -21,7 +21,7 @@ const nixVersionTimeout = 15 * time.Second
 // (on macOS) the extra-platforms footgun warning and the positive "Linux builder configured"
 // line.
 //
-// THE DAEMON CHECK RUNS WHEREVER nix IS FOUND (docs/design/provisioner-sets.md PS-D5). It was
+// THE DAEMON CHECK RUNS WHEREVER nix IS FOUND (docs/reference/provisioner-sets.md PS-D5). It was
 // macOS-only, on the argument that `check` has no notch-shaped reason to probe a Linux host
 // about to launch a container, and a Linux container launch DOES use the host's daemon: it
 // runs its image build through the host's nix and bind-mounts the daemon socket into the jail

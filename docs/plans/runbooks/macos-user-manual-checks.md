@@ -931,7 +931,7 @@ running in another terminal.
 
 ## 12. A Go program in the separate account trusts your login keychain's CA — NEW 2026-10-23, NEVER RUN
 
-This checks [PS-D17](../../design/provisioner-sets.md#PS-D17). Run it on a Mac where a CA that
+This checks [PS-D17](../../reference/provisioner-sets.md#PS-D17). Run it on a Mac where a CA that
 signs a site you can reach (a company proxy's, typically) is marked "Always Trust" in **your
 login keychain only**, in the default separate-account mode. Nothing here writes a keychain.
 

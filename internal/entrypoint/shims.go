@@ -2023,7 +2023,7 @@ const FreshRefreshEnv = "YOLO_PACK_UPDATE"
 
 // NoTerminalVerb is the `yolo internal` verb the native launcher runs a vendor installer
 // through, so that it has no controlling terminal and a /dev/null stdin (internal/notty,
-// docs/design/provisioner-sets.md PS-D1). Spelled here, where the launcher template is, and
+// docs/reference/provisioner-sets.md PS-D1). Spelled here, where the launcher template is, and
 // dispatched on in internal/cli by this same constant.
 const NoTerminalVerb = "no-terminal"
 
@@ -2377,7 +2377,7 @@ _installer_body_kind() (
 )
 
 # _run_without_terminal runs its arguments as a command with NO CONTROLLING TERMINAL and a
-# /dev/null stdin (docs/design/provisioner-sets.md PS-D1), for the vendor installer below, on
+# /dev/null stdin (docs/reference/provisioner-sets.md PS-D1), for the vendor installer below, on
 # first use and on update alike. A /dev/null stdin alone does not stop a prompt: an installer
 # written to survive "curl | sh" reads /dev/tty, and codex's asked "Start Codex now? [y/N]"
 # there, so the installer is started in a session of its own, which has no /dev/tty. A shell

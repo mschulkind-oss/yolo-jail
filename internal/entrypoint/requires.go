@@ -1,7 +1,7 @@
 package entrypoint
 
 // requires.go is the jail half of a `program` NEED — an entry with no recipe
-// (docs/design/provisioner-sets.md OQ-PS11, OQ-PS5; it was the `requires` kind until
+// (docs/reference/provisioner-sets.md OQ-PS11, OQ-PS5; it was the `requires` kind until
 // 2026-10-23): a pack declares a binary that must EXIST, and yolo asserts it at boot instead of
 // installing it — unless another selected pack's recipe provides it, in which case that pack's
 // launcher is what puts it on PATH and the boot log names the provider.

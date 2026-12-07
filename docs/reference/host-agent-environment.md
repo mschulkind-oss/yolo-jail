@@ -1157,7 +1157,7 @@ line, pasted by the user. yolo offers no writer for it ([HE-D1](#he-d1)).
 - **Not the floor on the user's shell PATH.** A bare `claude` typed in a terminal reaches the
   floor only through a host wrapper, which execs `yolo host` ([`OQ-HP2`](#OQ-HP2)).
 - **Not choosing between provisioners.** The floor is one member of the host's provisioner set;
-  which one wins is [`provisioner-sets.md`](../design/provisioner-sets.md)'s.
+  which one wins is [`provisioner-sets.md`](provisioner-sets.md)'s.
 - **Not installing nix, mise or a system package manager** for a user who lacks one.
 
 ## Why it's this way

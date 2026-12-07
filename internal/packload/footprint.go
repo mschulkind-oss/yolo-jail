@@ -313,7 +313,7 @@ const SupersedesClaimKind = packdecl.Kind("supersedes")
 const ExecutablesClaimKind = packdecl.Kind("executables")
 
 // ProgramNeedClaimKind is the Claim.Kind a NEED — a `program` with no recipe
-// (docs/design/provisioner-sets.md OQ-PS11) — is reported under.
+// (docs/reference/provisioner-sets.md OQ-PS11) — is reported under.
 //
 // A DISPLAY LABEL, not a packdecl.Kind in the closed registry — the same shape and for the
 // same three reasons as SupersedesClaimKind above: a manifest spells it `kind: "program"`, so

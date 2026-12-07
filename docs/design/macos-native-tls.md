@@ -30,7 +30,7 @@ the cause in [§2](#2-the-cause) predicts every Mac.
 ideally from Nix, no maintained patches; never securityd), [OQ-MT2](#OQ-MT2) (account mode may
 miss login-keychain CAs; documented). **Ruled 2026-10-29:** [MT-D7](#decision-ledger) (keep Safehouse-style keychain access off; confirmed by [OQ-MT12](#OQ-MT12)'s 2026-10-29 exposure research). **Ruled 2026-11-03:** keep `SecurityServer` denied and ship the Copilot 1.0.93+ refusal ([`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md#4-recommendation)). The separate follow-up on `seatbelt-yolo-account` after Slice 12a moved it onto `DenyDefaultProfile` is tracked in [`BACKLOG.md`](../plans/BACKLOG.md#account-mode-copilot-tls).
 
-**Reads with:** [`provisioner-sets.md`](provisioner-sets.md) (the CA trust rulings, PS-D10 and
+**Reads with:** [`provisioner-sets.md`](../reference/provisioner-sets.md) (the CA trust rulings, PS-D10 and
 PS-D14), [`macos-user-model.md`](macos-user-model.md) (the profile and its keychain promise),
 [`copilot-native-networking.md`](../reference/copilot-native-networking.md) (yolo's native TLS controls and bounded Copilot/Safehouse comparison),
 [`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md) (2026-10-30 Copilot runtime witnesses W0–W8 and 2026-11-03 #65 ruling), and

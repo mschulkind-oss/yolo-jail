@@ -1,7 +1,7 @@
 package run
 
-// hostcatrust.go is THE HOST'S CA TRUST FOR A CONTAINER JAIL (docs/design/provisioner-sets.md
-// §16.3, PS-D16; OQ-PS14 and OQ-PS15 as ruled 2026-10-23: "in general, for the certificate
+// hostcatrust.go is THE HOST'S CA TRUST FOR A CONTAINER JAIL (docs/reference/provisioner-sets.md,
+// PS-D16; OQ-PS14 and OQ-PS15 as ruled 2026-10-23: "in general, for the certificate
 // authorities ... I do want to take the host set", and "if it was trusted on the host, it should
 // be trusted in the jail, regardless of how that trust got there").
 //

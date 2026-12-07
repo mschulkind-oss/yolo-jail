@@ -1,6 +1,6 @@
 package entrypoint
 
-// installernotty_test.go pins PS-D1 (docs/design/provisioner-sets.md) at the jail's launcher: the
+// installernotty_test.go pins PS-D1 (docs/reference/provisioner-sets.md) at the jail's launcher: the
 // native launcher runs the vendor's installer, on first use and on update alike, through
 // `yolo internal no-terminal`, with a /dev/null stdin. That the verb really leaves the child no
 // controlling terminal is internal/notty's test, over a pty; here a stub yolo stands in for it,

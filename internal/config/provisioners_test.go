@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// provisioners_test.go covers the `provisioners` key (docs/design/provisioner-sets.md PS-D11):
+// provisioners_test.go covers the `provisioners` key (docs/reference/provisioner-sets.md PS-D11):
 // read from user scope only, a per-package order replacing the environment's list for its binary,
 // every refused name left out by the reader, and validation through ValidateConfig, the call site
 // `yolo check` and a launch reach — PS-D3's refusal of a recipe no selected pack ships included.

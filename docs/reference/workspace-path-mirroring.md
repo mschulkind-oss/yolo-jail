@@ -873,7 +873,7 @@ inverts that: if both sides run the same nix-provided userland, content agrees, 
 whatever path agreement is needed is safe rather than merely convenient. The mechanism exists
 and is named — `yoloNoncontainerPackages` / `yoloUnavailablePackages`
 (`flake.nix` — re-resolved 2026-09-11), the subject of
-[the nix resolver read in depth](../design/provisioner-evidence.md#3-the-nix-resolver-in-depth), whose [`OQ-NX1`](../design/provisioner-sets.md#decision-ledger) was answered
+[the nix resolver read in depth](../design/provisioner-evidence.md#3-the-nix-resolver-in-depth), whose [`OQ-NX1`](provisioner-sets.md#OQ-NX1) was answered
 by events on 2026-09-02 (*"the host notch is a place agents run"*, `yolo host -- <cmd>`
 shipped 2026-08-30). This is a much larger programme than mirroring and I am not proposing it
 here; I am naming it as the place the maintainer's underlying goal actually lives, so that a

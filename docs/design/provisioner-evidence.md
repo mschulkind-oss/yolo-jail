@@ -11,7 +11,7 @@ vantage:
 # What each environment can actually provision — the survey, the coverage matrix and the nix resolver
 
 **Status:** CURRENT — the evidence companion to
-[`provisioner-sets.md`](provisioner-sets.md), split out of it on 2026-09-20 because one document
+[`provisioner-sets.md`](../reference/provisioner-sets.md), split out of it on 2026-09-20 because one document
 was carrying both the argument and everything the argument stands on. **Nothing here proposes
 anything and nothing here needs a ruling**: every ruling, every leaning and every open question
 lives in that doc, which cites this one. Claims are labelled **MEASURED**, **READ FROM CODE** or
@@ -20,7 +20,7 @@ on 2026-09-11, the inherited nix claims on 2026-08-02 and 2026-08-23
 ([§4.1](#41-inherited-from-the-retired-doc-with-its-own-dates)).
 
 > **In short.** Three readers are served by this material and only one of them needs this file.
-> Someone deciding the pack contract reads [`provisioner-sets.md`](provisioner-sets.md); someone
+> Someone deciding the pack contract reads [`provisioner-sets.md`](../reference/provisioner-sets.md); someone
 > checking **why the contract is shaped that way** reads this; someone sitting at a Mac with a
 > list of things to run reads the runbook. This is the middle one: what mechanisms exist per
 > environment, which manager covers what, the nix resolver in depth, and the dated facts behind
@@ -38,9 +38,9 @@ single fact that makes *"prefer the system manager"* impossible as a rule.
 > facts no Linux jail can reach, because a nested jail is structurally blind to the `macos-user`
 > backend and to rootless podman. They are cited by id throughout; the results and
 > what each one decides are in
-> [`provisioner-sets.md` §15](provisioner-sets.md#15-what-a-mac-session-should-measure), not here.
+> [`provisioner-sets.md` (M1–M5)](../reference/provisioner-sets.md#recorded-mac-measurements-m1m5-and-unmeasured-checks), not here.
 
-**Reads with:** [`provisioner-sets.md`](provisioner-sets.md) (the model, the rulings and the open
+**Reads with:** [`provisioner-sets.md`](../reference/provisioner-sets.md) (the model, the rulings and the open
 questions — this doc is its evidence half),
 `noncontainer-nix-environment.md` (retired;
 [§3](#3-the-nix-resolver-in-depth) is its content, and the note there says why it must not be
@@ -48,7 +48,7 @@ split back out), [`program-delivery.md`](../reference/program-delivery/README.md
 resolvers, named from the **record** side where this doc names the same mechanisms from the
 **environment** side), [`../reference/macos-user-provisioning.md`](../reference/macos-user-provisioning.md) (the guest's
 floor and its provisioning stage),
-[`provisioner-sets.md` §15](provisioner-sets.md#15-what-a-mac-session-should-measure)
+[`provisioner-sets.md` (M1–M5)](../reference/provisioner-sets.md#recorded-mac-measurements-m1m5-and-unmeasured-checks)
 (the five Mac items' results and what each decides), and
 [`../reference/image-staging-vs-baking.md`](../reference/image-staging-vs-baking.md) and
 [`../reference/macos-user-nix-and-features.md`](../reference/macos-user-nix-and-features.md#how-nix-works-here)
@@ -81,10 +81,10 @@ row.
 | 2 | **nix profile** — a buildEnv realized by `darwinpkg.Materialize`/`MaterializeAt`. ⚠ **Two attrs since 2026-09-12**: `yoloNoncontainerProfile` (the FLOOR plus `packages:`) for a notch with no image, `yoloNoncontainerPackages` (declared alone) for a container that already has one | nix | the floor, plus `packages:` | **drives**, opt-in only: `YOLO_STORE_PACKAGES=1` on podman + Linux + a nix daemon (`internal/cli/run/storepackages.go:314`) — declared packages ONLY, never the floor | **drives** — and no longer "the one mechanism that works there", since the floor arrives the same way | **absent — no caller.** `yolo host apply` has no `packages` path, honoured or refused ([§3.1](#31-what-is-already-solved-stated-precisely)) | `--out-link` GC root |
 | 3 | **mise** | mise | `mise_tools` (config key) | **drives** — `mise install` in `setupScript` (`internal/cli/run/command.go`) | **drives, since 2026-09-12** — `mise` is on the floor and the confined provisioning stage runs `mise install` before the agent (`internal/macosuser/provision.go`); the warning that said "absent" was retired with the gap. ⚠ NOT MEASURED on hardware | absent | `mise.lock` honoured, never written by yolo |
 | 4 | **npm, for servers** — MCP presets | `npm install -g` | `mcp_presets` | **drives** — bootstrap script (`BootstrapScript`, `internal/entrypoint/shell.go`) plus the evergreen refresh (`internal/entrypoint/serverrefresh.go`) | **absent, and warned**: the preset wrappers are Linux-absolute, so the bootstrap skips them and the stage installs none of the npm packages behind them (`Env.SkipMCPPresets`). The evergreen refresh has nothing to refresh here either: its set is the same preset package list, empty on this backend ([§1.1](#11-five-findings-the-table-forces), F5) | absent | receipts |
-| 5 | **npm, for programs** — `program via: npm` | `npm install -g` | pack `program` | **drives** — lazy launcher, hourly update (`internal/entrypoint/shims.go:342`) | **driven but unprovisioned** — the launcher is generated (`RunDarwinBootstrap`, `internal/entrypoint/darwin.go`) and second on `SandboxPath` (`internal/macosuser/macosuser.go`), and nothing supplies `npm`; it fails on the first invocation — **MEASURED 2026-09-11** ([M1](provisioner-sets.md#15-what-a-mac-session-should-measure)): `npm: command not found` then `⚠ <bin> not available`, exit 1, so *warned* after all | **hints** — present/missing plus a remedy; a `yolo host -- <bin>` wrapper is written (`hostwrap.Body`, `internal/hostwrap/hostwrap.go`) and exits 127 when the binary is absent (`internal/cli/host.go`) | receipt `kind:"npm"` |
+| 5 | **npm, for programs** — `program via: npm` | `npm install -g` | pack `program` | **drives** — lazy launcher, hourly update (`internal/entrypoint/shims.go:342`) | **driven but unprovisioned** — the launcher is generated (`RunDarwinBootstrap`, `internal/entrypoint/darwin.go`) and second on `SandboxPath` (`internal/macosuser/macosuser.go`), and nothing supplies `npm`; it fails on the first invocation — **MEASURED 2026-09-11** ([M1](../reference/provisioner-sets.md#recorded-mac-measurements-m1m5-and-unmeasured-checks)): `npm: command not found` then `⚠ <bin> not available`, exit 1, so *warned* after all | **hints** — present/missing plus a remedy; a `yolo host -- <bin>` wrapper is written (`hostwrap.Body`, `internal/hostwrap/hostwrap.go`) and exits 127 when the binary is absent (`internal/cli/host.go`) | receipt `kind:"npm"` |
 | 6 | **vendor installer** — `program via: installer` | `curl` the script, then `bash <file>` (`shims.go:1478`) | pack `program` | **drives** | **drives** — `curl` and `bash` exist at `/usr/bin` and it succeeds: **MEASURED 2026-09-11** (M1), three of three packs, two installing from scratch. The one working `program` provisioner the guest has | **hints**, as row 5 | receipt `kind:"installer"` |
-| 7 | **capture store** — yolo's own CAS | reflink → hardlink → copy (`capture.Materialize`, through `chain.placeFile`, in `internal/capture/materialize.go`) | derived from row 6 | **drives**, cold install only; auto-capture default on | **drives, since 2026-10-05** ([`install-capture.md`](../reference/install-capture.md#hand-offs--what-is-not-wired-and-the-exact-line-that-wires-it) H4, answered (b)): a launch the backend admits (its preconditions and the account-home hold, asked first) auto-captures a missing program with the macos-user capture act, stages a root-owned copy of each selected program's entry under `/var/yolo-jail/captures` (`macosuser.StageCaptureCommands`, best-effort: a failed copy downloads instead), and names it to the launchers, whose `_try_materialize` relocates it into the sandbox home through the rewrite, H2, which landed 2026-09-26. The recording half is MEASURED 2026-09-11 ([M4](provisioner-sets.md#15-what-a-mac-session-should-measure)); the materialize half and auto-capture there are NOT MEASURED on hardware | absent | capture manifest; receipt `kind:"capture"` |
-| 8 | **system package manager** — brew, brew-cask, apt, dnf, pacman; nix by elimination (probed like the rest since 2026-09-30, [`PS-D8`](provisioner-sets.md#PS-D8)) | none — command strings only | `install_hints` on `program` and `requires` | n/a (the image is the floor) | **hints** — `AssertRequiredBins` warns by name (`darwin.go`) | **hints only** — `check-deps` / `host apply` print the remedy and write `~/.config/yolo/Brewfile` and kin (`internal/cli/checkdeps.go`); **never executed** | the generated manifest |
+| 7 | **capture store** — yolo's own CAS | reflink → hardlink → copy (`capture.Materialize`, through `chain.placeFile`, in `internal/capture/materialize.go`) | derived from row 6 | **drives**, cold install only; auto-capture default on | **drives, since 2026-10-05** ([`install-capture.md`](../reference/install-capture.md#hand-offs--what-is-not-wired-and-the-exact-line-that-wires-it) H4, answered (b)): a launch the backend admits (its preconditions and the account-home hold, asked first) auto-captures a missing program with the macos-user capture act, stages a root-owned copy of each selected program's entry under `/var/yolo-jail/captures` (`macosuser.StageCaptureCommands`, best-effort: a failed copy downloads instead), and names it to the launchers, whose `_try_materialize` relocates it into the sandbox home through the rewrite, H2, which landed 2026-09-26. The recording half is MEASURED 2026-09-11 ([M4](../reference/provisioner-sets.md#recorded-mac-measurements-m1m5-and-unmeasured-checks)); the materialize half and auto-capture there are NOT MEASURED on hardware | absent | capture manifest; receipt `kind:"capture"` |
+| 8 | **system package manager** — brew, brew-cask, apt, dnf, pacman; nix by elimination (probed like the rest since 2026-09-30, [`PS-D8`](../reference/provisioner-sets.md#PS-D8)) | none — command strings only | `install_hints` on `program` and `requires` | n/a (the image is the floor) | **hints** — `AssertRequiredBins` warns by name (`darwin.go`) | **hints only** — `check-deps` / `host apply` print the remedy and write `~/.config/yolo/Brewfile` and kin (`internal/cli/checkdeps.go`); **never executed** | the generated manifest |
 | 9 | pnpm launcher | `npm install -g` | hardcoded (`shims.go:588`) | **drives** | driven, unprovisioned (as row 5) | absent | receipt `kind:"npm"` |
 | 10 | claude plugins | `claude plugins install` | pack hook | **drives** | **drives** (`darwin.go:112`) | refused by design (`internal/render/fieldset.go:118-120`) | claude's own file |
 
@@ -110,7 +110,7 @@ doc reached this same conclusion for its one resolver and stopped there; its
 **F2 — The system package manager is a provisioner yolo models completely and never uses.**
 `detectManager` picks brew on macOS and probes apt/dnf/pacman/brew on Linux, reaching `nix` by
 elimination (`internal/depcheck/depcheck.go`; ⚠ since 2026-09-30 it probes `nix` last and names no
-manager when it finds none, [`PS-D8`](provisioner-sets.md#PS-D8)). `installCmd` knows each manager's verb,
+manager when it finds none, [`PS-D8`](../reference/provisioner-sets.md#PS-D8)). `installCmd` knows each manager's verb,
 brew's cask verb included (`:190`). `Manifest` writes the manager's own bundle file
 (`:237`), and `check-deps` puts it at `~/.config/yolo/Brewfile` (`internal/cli/checkdeps.go:78-93`).
 Then it stops. **MEASURED negative:** no reader of a remedy ever executes it — every consumer of
@@ -132,13 +132,13 @@ consumer at all today"*. What the roadmap's thread 29 did on 2026-09-10 was **au
 6.4 and 4.3 as the mechanism for the `--assert` fatal, not design them, and
 [`OQ-RO7`](../reference/report-tiers.md#why-its-this-way) — whether the fatal covers `program` as well as `requires` — was
 RULED on 2026-09-11: **both fatal, only `program` gets the offer**, which is the predicate
-[`OQ-PS3`](provisioner-sets.md#decision-ledger)'s recipe model reinforces rather than disturbs (a `requires` is a need with no
+[`OQ-PS3`](../reference/provisioner-sets.md#decision-ledger)'s recipe model reinforces rather than disturbs (a `requires` is a need with no
 runnable recipe, so there is nothing to offer). ⚠ **And the shipped precedence has the pack choosing.** `depcheck.Check` ranks the
 declaring pack's *own* installer first and the detected manager's hint second, keeping the
 manager's command only as `Fallback` (`depcheck.go:147-151`, `:160-164`, re-read 2026-09-11;
 commit `b796d8b8`, *"remedies that lead with upstream"*). Under P1 that order is inverted: the
 user's preferred manager leads, and the pack's recipe is what it falls back to — which is the
-[shipped-default-order ruling](provisioner-sets.md#decision-ledger), and the reason that
+[shipped-default-order ruling](../reference/provisioner-sets.md#decision-ledger), and the reason that
 precedence comment is preserved rather than deleted.
 
 **F3 — `program` and `requires` differ nine ways in a jail and collapse at the host, and the
@@ -155,7 +155,7 @@ a requires gets an assertion), not in what they ask of a host"* (`contributes.go
 host-side artefact that does differ is the `yolo host --` wrapper `program` gets and `requires`
 does not (row 5), and it installs nothing. **The noun/verb mismatch** — `program` is a thing,
 `requires` is an act — is part of why the pair reads as incomparable; it is noted here and spent
-nowhere else, because naming is downstream ([`provisioner-sets.md`](provisioner-sets.md)).
+nowhere else, because naming is downstream ([`provisioner-sets.md`](../reference/provisioner-sets.md)).
 
 **F4 — The code already half-models the provisioner set, with one member.** The confinement
 Profile is a vector of primitives, and one of its six is not a confinement primitive at all:
@@ -173,7 +173,7 @@ profile is a candidate seventh (`PrimNixProfile`) and notes that `describe` swit
 that idea completed: a per-environment vector with as many members as
 [§1](#1-the-provisioner-inventory-per-environment) has rows, of which the tree today spells exactly
 one. Whether it lives in the Profile or beside it is an implementation choice the model doc
-delegates ([`provisioner-sets.md`](provisioner-sets.md)).
+delegates ([`provisioner-sets.md`](../reference/provisioner-sets.md)).
 
 **F5 (a defect, not a finding) — the guest has two provisioners armed and unreachable.** The
 macos-user run plan sets `YOLO_LSP_SERVERS` and `YOLO_MCP_PRESETS`, so every guest launcher is
@@ -202,7 +202,7 @@ Mac.
 ## 2. The coverage matrix: which manager covers what
 
 This table is the single most consequential fact the provisioner work rests on — it is what
-makes P4 and P5 ([`provisioner-sets.md`](provisioner-sets.md)) true rather than merely
+makes P4 and P5 ([`provisioner-sets.md`](../reference/provisioner-sets.md)) true rather than merely
 plausible, and it is the only reason *"prefer the system manager"* cannot be a rule. It was
 **measured 2026-08-02** in the retired
 `noncontainer-nix-environment.md`, sourced from the graduated pack-host
@@ -216,7 +216,7 @@ survivor.
 | `apt` | **0** | no Debian/Ubuntu release packages any of them, in any release |
 | `dnf` | **1** | `pi-coding-agent`, and only in Rawhide |
 | `pacman` | **2** | `openai-codex`, `opencode`; the other four are AUR-only, which `pacman -S` cannot install |
-| `brew` | **6** | four are **casks** (`claude-code`, `copilot-cli`, `codex`, `antigravity-cli`) — a Brewfile defect fixed 2026-08-02 by the `brew-cask` hint key, **exercised on a Mac 2026-09-11**: `brew bundle check` parses the generated cask lines and reports misses ([M2](provisioner-sets.md#15-what-a-mac-session-should-measure)) |
+| `brew` | **6** | four are **casks** (`claude-code`, `copilot-cli`, `codex`, `antigravity-cli`) — a Brewfile defect fixed 2026-08-02 by the `brew-cask` hint key, **exercised on a Mac 2026-09-11**: `brew bundle check` parses the generated cask lines and reports misses ([M2](../reference/provisioner-sets.md#recorded-mac-measurements-m1m5-and-unmeasured-checks)) |
 | `nix` | **6** | three are **`unfree`** (`claude-code`, `github-copilot-cli`, `antigravity-cli`), so a bare `nix profile install` refuses |
 
 Four things follow, and the maintainer asked for the third to be checked.
@@ -230,11 +230,11 @@ Four things follow, and the maintainer asked for the third to be checked.
   **`unfree`** — a licensing gate, not an absence. That widens the option space: `allowUnfree` is
   a decision a user can make once, where a missing package would have been a dead end. The jail
   and guest already handle it as warn-and-skip via `meta.available`
-  ([`OQ-NX6`](provisioner-sets.md#decision-ledger)), and yolo deliberately never sets it on the user's behalf.
+  ([`OQ-NX6`](../reference/provisioner-sets.md#decision-ledger)), and yolo deliberately never sets it on the user's behalf.
 - **The sharpest sentence cuts against a naive *prefer the system manager* rule:** on Linux, nix
   is the only manager covering all six, so **the reproducible path and the only-path-that-works
   path are the same path**. That is a much stronger argument for a nix route than
-  "reproducibility is nice", and it is why [`OQ-PS1`](provisioner-sets.md#decision-ledger) is not a nicety.
+  "reproducibility is nice", and it is why [`OQ-PS1`](../reference/provisioner-sets.md#decision-ledger) is not a nicety.
 
 ### 2.1 `install_hints` and a nix profile are complementary, not competitors
 
@@ -255,7 +255,7 @@ survive the ruling:
 
 1. **A user with no `/nix` gets nothing from it** ([§3.8](#38-what-if-the-user-has-no-nix)), and
    telling a brew user to install nix to get `copilot` is a worse experience than
-   `brew install copilot-cli`. This is half of [`OQ-PS1`](provisioner-sets.md#decision-ledger).
+   `brew install copilot-cli`. This is half of [`OQ-PS1`](../reference/provisioner-sets.md#decision-ledger).
 2. **`install_hints` answers a different question** — a pack's *host dependencies* generally.
    The pack-host plan's motivating case is `fzf` and `fd` for a file-suggestion pack, not agent
    CLIs. `fzf` is in nixpkgs, brew, apt and pacman alike; for that class a nix profile is
@@ -263,8 +263,8 @@ survive the ruling:
 3. **The printed remedy is the floor the design deliberately guarantees** (env-manager
    [dependency provisioning](../reference/what-yolo-is.md#dependency-provisioning):
    *"the composed manifest is always the floor"*). Anything driven is an *additional* offer, never
-   a replacement for the floor — which is exactly how [`OQ-PS2`](provisioner-sets.md#decision-ledger) was ruled on
-   2026-09-11 ([the drive-the-winner ruling](provisioner-sets.md#decision-ledger)): the
+   a replacement for the floor — which is exactly how [`OQ-PS2`](../reference/provisioner-sets.md#decision-ledger) was ruled on
+   2026-09-11 ([the drive-the-winner ruling](../reference/provisioner-sets.md#decision-ledger)): the
    offer was taken, the floor was not touched.
 
 ---
@@ -275,7 +275,7 @@ survive the ruling:
 `noncontainer-nix-environment.md`**, compacted. It is the only
 resolver with depth like this, for a reason worth stating: it is the one that already works at
 two notches and has no caller at the third, so it is where
-[`OQ-PS1`](provisioner-sets.md#decision-ledger) is decided. Its original analysis ran 2026-08-02 and was
+[`OQ-PS1`](../reference/provisioner-sets.md#decision-ledger) is decided. Its original analysis ran 2026-08-02 and was
 re-verified 2026-08-23; dates below are the original measurements' unless stated.
 
 > [!IMPORTANT]
@@ -288,7 +288,7 @@ re-verified 2026-08-23; dates below are the original measurements' unless stated
 > resolver a file again re-creates exactly the duplication that merge fixed. It belongs here,
 > with the rest of the evidence, as one row of [§1](#1-the-provisioner-inventory-per-environment)
 > read all the way down; the model it feeds is in
-> [`provisioner-sets.md`](provisioner-sets.md).
+> [`provisioner-sets.md`](../reference/provisioner-sets.md).
 
 **Four terms, pinned**, because three of them are routinely conflated in conversation about nix.
 
@@ -322,11 +322,11 @@ verified 2026-08-23; the flake line numbers re-resolved 2026-09-11 (**the merged
 | Pinning to yolo's `flake.lock` rather than the user's channel | **SHIPPED** (structural — it *is* the flake) | `flake.lock`, plus a second `nixpkgs-x86-darwin` input ([§3.7](#37-macos-vs-linux-coverage-freshness-and-the-traps)) |
 | A target system that follows the machine instead of a constant | **SHIPPED 2026-08-05** | `darwinpkg.NativeSystem()`, `internal/darwinpkg/darwinpkg.go:46-76` |
 | A **gcroot** on the realized profile | **SHIPPED 2026-08-05** — the root *is* the build's `--out-link`, so it cannot be skipped | `internal/darwinpkg/gcroot.go`, `darwinpkg.go:117-141` |
-| The resolved profile **reported** to a human | **SHIPPED 2026-08-05** for `describe`, and **2026-09-14** for `check` — both now gated on `PrimBakedImage` being absent ([the model doc's build order](provisioner-sets.md), step 2) | `printPackageProfile` (`internal/cli/describe.go`), `sectionPackageProfile` (`internal/cli/check/section_packageprofile.go`) |
+| The resolved profile **reported** to a human | **SHIPPED 2026-08-05** for `describe`, and **2026-09-14** for `check` — both now gated on `PrimBakedImage` being absent ([the model doc's build order](../reference/provisioner-sets.md), step 2) | `printPackageProfile` (`internal/cli/describe.go`), `sectionPackageProfile` (`internal/cli/check/section_packageprofile.go`) |
 | `yolo check` verifying nix + `/nix` + trusted-user **on macOS** | **SHIPPED** | `cli/check/section_nix_probe.go`, `sections_macos_platform.go` |
-| The same, on **Linux** | **PARTLY WIRED 2026-09-30** — the daemon connectivity probe runs wherever `nix` is found, except in a container jail its launch gave no host nix daemon, where it is a [SKIP] ([`PS-D5`](provisioner-sets.md#PS-D5)); the trusted-user verdict, the extra-platforms and builder block, and the platform section stay `IsMacOS`-gated by that decision | `sectionNix` in `section_nix_probe.go`, and `sectionMacOSPlatform`'s call in `check.go` ([`OQ-NX9`](provisioner-sets.md#decision-ledger)) |
+| The same, on **Linux** | **PARTLY WIRED 2026-09-30** — the daemon connectivity probe runs wherever `nix` is found, except in a container jail its launch gave no host nix daemon, where it is a [SKIP] ([`PS-D5`](../reference/provisioner-sets.md#PS-D5)); the trusted-user verdict, the extra-platforms and builder block, and the platform section stay `IsMacOS`-gated by that decision | `sectionNix` in `section_nix_probe.go`, and `sectionMacOSPlatform`'s call in `check.go` ([`OQ-NX9`](../reference/provisioner-sets.md#decision-ledger)) |
 | A **caller** for the profile at the `host` notch | **DOES NOT EXIST** | `yolo host apply` never touches nix (`cli/apply.go`: no `packages` handling) |
-| `packages:` reported by `yolo host apply` / `check --at host` | **DOES NOT EXIST** — `packages` is not a pack *kind*, so the `FieldSet` census never sees it | `render/fieldset.go`, `cli/apply.go` ([`OQ-NX8`](provisioner-sets.md#OQ-NX8)) |
+| `packages:` reported by `yolo host apply` / `check --at host` | **DOES NOT EXIST** — `packages` is not a pack *kind*, so the `FieldSet` census never sees it | `render/fieldset.go`, `cli/apply.go` ([`OQ-NX8`](../reference/provisioner-sets.md#OQ-NX8)) |
 
 **So the honest framing was never "should yolo build a host nix environment."** It was: *yolo
 already has one, for one notch on one platform, called by one backend.* Two of the original five
@@ -363,7 +363,7 @@ side: **one notch, one backend, no non-macOS coverage, and no host caller.**
 > **Two caveats, so it is not overstated.** `nix develop --ignore-environment` with
 > `stdenvNoCC` would reduce the dump — at which point you have hand-built a `buildEnv` with
 > extra steps. And a devShell *does* carry one thing a `buildEnv` cannot: environment variables
-> and `shellHook`s as part of the derivation. That is the whole of [`OQ-NX4`](provisioner-sets.md#OQ-NX4).
+> and `shellHook`s as part of the derivation. That is the whole of [`OQ-NX4`](../reference/provisioner-sets.md#OQ-NX4).
 
 **`nix shell` is the interesting dark horse and it loses on two shipped facts.** It is the
 cheapest correct mechanism for "run this command with these tools available" and needs no flake
@@ -375,9 +375,9 @@ Keep it in mind as a simplification if the `buildEnv` ever proves more machinery
 
 ### 3.3 `nix profile --profile <dir>`: the only candidate that reaches a user's own PATH
 
-This is [`OQ-PS10`](provisioner-sets.md#decision-ledger) — the *what does it leave behind* question, carved out of the old
-compound [`OQ-PS1`](provisioner-sets.md#decision-ledger)(c) on 2026-09-11 — and the reason the merged doc's own
-[`OQ-3`](provisioner-sets.md#decision-ledger) folded into it.
+This is [`OQ-PS10`](../reference/provisioner-sets.md#decision-ledger) — the *what does it leave behind* question, carved out of the old
+compound [`OQ-PS1`](../reference/provisioner-sets.md#decision-ledger)(c) on 2026-09-11 — and the reason the merged doc's own
+[`OQ-3`](../reference/provisioner-sets.md#decision-ledger) folded into it.
 
 `nix profile add` puts the binary on the user's PATH **forever, in every shell, with no
 cooperation from yolo** — which is precisely what a user asking *"how do I install copilot"*
@@ -392,13 +392,13 @@ the corpus considered it. `nix profile add --profile ~/.local/state/yolo/host-pr
 builds a **yolo-owned** profile the user's PATH does not see by default — a `buildEnv`-like
 stable path *with* generations, rollback and `nix profile list` provenance. Verified working
 2026-08-02 into a temp dir, and again on darwin 2026-09-11
-([M3](provisioner-sets.md#15-what-a-mac-session-should-measure)).
+([M3](../reference/provisioner-sets.md#recorded-mac-measurements-m1m5-and-unmeasured-checks)).
 
 > [!WARNING]
 > **⚠ Retracted 2026-09-11: "it costs the imperative/declarative purity the env-manager's sealing
 > story rests on… the closure table gains a row."** That sentence stood here and was the whole
-> basis of the old [`OQ-PS1`](provisioner-sets.md#decision-ledger)(c) conditional. It is **wrong**, and the correction is what
-> made [`OQ-PS10`](provisioner-sets.md#decision-ledger) answerable. Sealing's rule over the closure tiers is *"`--sealed`
+> basis of the old [`OQ-PS1`](../reference/provisioner-sets.md#decision-ledger)(c) conditional. It is **wrong**, and the correction is what
+> made [`OQ-PS10`](../reference/provisioner-sets.md#decision-ledger) answerable. Sealing's rule over the closure tiers is *"`--sealed`
 > refuses the **Undeclared** tier and **reports** the Declared-impure tier"*, and its criterion is
 > **nameability**
 > ([`what-yolo-is.md`, the input closure and sealing](../reference/what-yolo-is.md#the-input-closure-and-sealing)).
@@ -412,7 +412,7 @@ stable path *with* generations, rollback and `nix profile list` provenance. Veri
 > already puts the **whole toolchain** outside the sealed closure, and
 > that is the design, not an oversight.
 
-**Three costs that are real**, and they are what [`OQ-PS10`](provisioner-sets.md#decision-ledger) actually weighs: it
+**Three costs that are real**, and they are what [`OQ-PS10`](../reference/provisioner-sets.md#decision-ledger) actually weighs: it
 **mutates state yolo then owns** (a thing to reap, report and reason about across versions); its
 **pin is weaker** — MEASURED 2026-09-11, a `--profile` entry locks to whatever channel tarball
 `nixpkgs#…` resolved to, not to yolo's `flake.lock` (M3); and a bare install still **refuses
@@ -493,7 +493,7 @@ for the launcher answer over the rc-editing answer.
 all three live platforms while the jail installs them **lazily, at first use, via npm and
 curl-to-shell**. So the jail does not get its agent CLIs from nix either, and a host nix env
 would be **more reproducible than the jail** on exactly the axis the copilot question is about.
-That inversion is [`OQ-PS6`](provisioner-sets.md#decision-ledger)'s jail row.
+That inversion is [`OQ-PS6`](../reference/provisioner-sets.md#decision-ledger)'s jail row.
 
 > [!WARNING]
 > **The merged doc's `via` census is STALE and is corrected here.** It said *"four npm
@@ -533,7 +533,7 @@ version running in the jail, and `opencode` and `github-copilot-cli` lagged. A n
 "pinned, and a few days-to-weeks behind" — which for a CLI that ships daily interacts with the
 packs' auto-updater-off keys. **The specific version numbers are stale and deliberately not
 restated**; the freshness *argument* stands and is exactly what the
-[shipped-default-order ruling](provisioner-sets.md#decision-ledger) settles.
+[shipped-default-order ruling](../reference/provisioner-sets.md#decision-ledger) settles.
 
 > [!WARNING]
 > **⚠ Retracted, 2026-08-23: "`x86_64-darwin` is dead, an Intel Mac gets nothing."** The
@@ -553,7 +553,7 @@ restated**; the freshness *argument* stands and is exactly what the
 > override, not a `packages`-level filter.
 
 > [!WARNING]
-> **Three traps in the unfree warn-and-skip fix ([`OQ-NX6`](provisioner-sets.md#decision-ledger)), each of which
+> **Three traps in the unfree warn-and-skip fix ([`OQ-NX6`](../reference/provisioner-sets.md#decision-ledger)), each of which
 > cost a measurement to find. Do not re-derive them.**
 >
 > - **`availableOn` alone can never catch unfree, and more platform probing will not help.** It
@@ -583,26 +583,26 @@ restated**; the freshness *argument* stands and is exactly what the
 containing `gnugrep` still shadows `/usr/bin/grep` when its `bin` is prepended; the difference
 from a devShell is **legibility, not effect**. On a Mac host that is the BSD-vs-GNU hazard
 arriving by the front door instead of the back. Nothing warns today, on any path (confirmed
-absent 2026-08-23). That is [`OQ-NX5`](provisioner-sets.md#decision-ledger), and it is now also
+absent 2026-08-23). That is [`OQ-NX5`](../reference/provisioner-sets.md#decision-ledger), and it is now also
 [`OQ-P2`](../reference/macos-user-provisioning.md#why-it-is-this-way)'s problem one level down.
 
 ### 3.8 What if the user has no nix?
 
-Three sub-cases, and only one is interesting. This is the half of [`OQ-PS1`](provisioner-sets.md#decision-ledger) the merged
+Three sub-cases, and only one is interesting. This is the half of [`OQ-PS1`](../reference/provisioner-sets.md#decision-ledger) the merged
 doc treated as terminal.
 
 1. **No nix at all** (the common macOS/Linux user). The resolver is unavailable. `yolo check`
    already fails on `nix not found` and prints the download URL
    (`internal/cli/check/section_nix_probe.go:25`, read 2026-09-11) — but on Linux the `/nix`-exists
-   and `nix store info` probes were `IsMacOS`-gated and never ran ([`OQ-NX9`](provisioner-sets.md#decision-ledger);
-   the `nix store info` probe runs on every OS since 2026-09-30, [`PS-D5`](provisioner-sets.md#PS-D5)). **Telling
+   and `nix store info` probes were `IsMacOS`-gated and never ran ([`OQ-NX9`](../reference/provisioner-sets.md#decision-ledger);
+   the `nix store info` probe runs on every OS since 2026-09-30, [`PS-D5`](../reference/provisioner-sets.md#PS-D5)). **Telling
    a brew user to install nix to get `copilot` is worse than `brew install copilot-cli`**, so
    `install_hints` stays the floor. ⚠ **Re-examined 2026-09-11: that objection is about RANKING,
-   and it does not reach [`OQ-PS9`](provisioner-sets.md#decision-ledger).** It says nix must not lead the macOS default order —
-   which [`OQ-PS6`](provisioner-sets.md#decision-ledger)'s leaning already honours — and says nothing about a user whose only
+   and it does not reach [`OQ-PS9`](../reference/provisioner-sets.md#decision-ledger).** It says nix must not lead the macOS default order —
+   which [`OQ-PS6`](../reference/provisioner-sets.md#decision-ledger)'s leaning already honours — and says nothing about a user whose only
    covering provisioner *is* nix, which on a non-Arch Linux host is the ordinary case
    ([§2](#2-the-coverage-matrix-which-manager-covers-what)). The old
-   [`OQ-PS1`](provisioner-sets.md#decision-ledger)(b) leaning cited it for work it could not do.
+   [`OQ-PS1`](../reference/provisioner-sets.md#decision-ledger)(b) leaning cited it for work it could not do.
 2. **nix present, user not trusted.** Already handled as a warning, not a failure: a non-trusted
    user can still substitute from `cache.nixos.org`; being trusted is what makes
    `--accept-flake-config` consult yolo's cachix.
@@ -643,7 +643,7 @@ doc treated as terminal.
 
 Recorded so a later reader can tell measurement from inference. Everything in this table ran from
 a Linux podman jail at `77190a2b`/`6eb7fe7f` on 2026-09-11, for
-[`provisioner-sets.md`](provisioner-sets.md), before this evidence was split out of it.
+[`provisioner-sets.md`](../reference/provisioner-sets.md), before this evidence was split out of it.
 
 | Claim | Status | How |
 | :--- | :--- | :--- |
@@ -660,12 +660,12 @@ a Linux podman jail at `77190a2b`/`6eb7fe7f` on 2026-09-11, for
 | `PrimBakedImage`'s comment calls itself a provisioning primitive | READ FROM CODE | `internal/render/confinement.go:39-42` |
 | `describe` gates the profile line on `PrimBakedImage` being absent | READ FROM CODE | `internal/cli/describe.go:177-180` |
 | Auto-capture cannot run on macos-user | READ FROM CODE, **retired 2026-10-05** | `internal/cli/run/autocapture.go`'s file comment gave an empty `CAPTURES_DIR` as the reason ([`install-capture.md`](../reference/install-capture.md#hand-offs--what-is-not-wired-and-the-exact-line-that-wires-it) H4). H4 landed 2026-10-05: the macos-user arm calls the trigger for darwin, and the staged store fills `CAPTURES_DIR`. ⚠ This row gave a second reason, slice 6's relocation contract refusing until H2; H2 landed 2026-09-26 and retired it |
-| Any behaviour on macOS | **MEASURED 2026-09-11**, on a Mac — not from here | nothing in this table's own run could reach it: that jail is Linux, and a nested jail is structurally blind to the `macos-user` backend and to rootless podman (AGENTS.md carve-outs). The five-item Mac measurement list was what would close it, and it did — all five answered and recorded with the host and version that measured them ([`provisioner-sets.md` §15](provisioner-sets.md#15-what-a-mac-session-should-measure)) |
+| Any behaviour on macOS | **MEASURED 2026-09-11**, on a Mac — not from here | nothing in this table's own run could reach it: that jail is Linux, and a nested jail is structurally blind to the `macos-user` backend and to rootless podman (AGENTS.md carve-outs). The five-item Mac measurement list was what would close it, and it did — all five answered and recorded with the host and version that measured them ([`provisioner-sets.md` (M1–M5)](../reference/provisioner-sets.md#recorded-mac-measurements-m1m5-and-unmeasured-checks)) |
 
 **Drift found while verifying, reported not fixed:** `internal/cli/config_ref.txt:999-1000` still
 says the launcher is *"last on PATH"* (B2 moved it second, 2026-09-04);
 `internal/cli/packkinddocs_test.go:16` and `:37` speak of a "16th kind" and "15 kinds" against a
-set of 19; the two stale sibling-doc cells named in [`provisioner-sets.md`](provisioner-sets.md); F5;
+set of 19; the two stale sibling-doc cells named in [`provisioner-sets.md`](../reference/provisioner-sets.md); F5;
 and the three stale citations in [§4.1](#41-inherited-from-the-retired-doc-with-its-own-dates).
 
 ### 4.1 Inherited from the retired doc, with its own dates

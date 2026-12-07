@@ -2,7 +2,7 @@
 // script, a web page, a binary, or bytes that are neither. It is the host's copy of the check the
 // jail's native launcher makes (_installer_body_kind in internal/entrypoint/shims.go), used by
 // `yolo internal installer-check`, which a `via: installer` remedy at the host runs between its
-// download and its `sh` (docs/design/provisioner-sets.md PS-D4).
+// download and its `sh` (docs/reference/provisioner-sets.md PS-D4).
 //
 // TWO IMPLEMENTATIONS, ON PURPOSE (PS-D6): the launcher's is shell, because it must work with no
 // yolo on PATH and under macOS's stock bash 3.2, and this one is Go, because the host remedy runs

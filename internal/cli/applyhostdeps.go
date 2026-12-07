@@ -266,7 +266,7 @@ func packDepRequirements(p *packload.Pack) []depcheck.Requirement {
 			// An installer script's remedy runs with no terminal (PS-D1); npm's keeps it.
 			SelfInstallNoTerminal: d.SelfInstallVia == "installer",
 			Unpublished:           d.UnpublishedReason(runtime.GOOS, runtime.GOARCH),
-			// THE USER'S ORDER (`provisioners`, docs/design/provisioner-sets.md PS-D11): read
+			// THE USER'S ORDER (`provisioners`, docs/reference/provisioner-sets.md PS-D11): read
 			// here, the one adapter both reports feed, so `yolo check-deps` and `yolo host apply`
 			// offer the same command.
 			Prefer: config.ProvisionerOrder(config.ProvisionerEnvHost, d.Bin),

@@ -277,7 +277,7 @@ func printConfinementVector(pr richtext.Printer, prof render.Profile) {
 // report-tiers.md P2: a loss with no remedy says so rather than borrowing one it cannot cash.
 
 // packagesMaterializeAt is the materializes argument for notch under mechanism. At the HOST
-// it is false whatever the runtime (OQ-NX8, ruled 2026-10-23, docs/design/provisioner-sets.md):
+// it is false whatever the runtime (OQ-NX8, ruled 2026-10-23, docs/reference/provisioner-sets.md):
 // `yolo host` never applies the workspace's jail-only keys (HP-DIR3,
 // docs/reference/host-agent-environment.md#HP-DIR3), so `runtime: "macos-user"` — whose own
 // launches do build a profile — must not turn the host's inert line into "a run materializes

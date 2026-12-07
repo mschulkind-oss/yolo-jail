@@ -256,7 +256,7 @@ func Check(opts Options) int {
 	// NOT under the macos-user block, and that is the point: the tool closure is a
 	// question about the PROVISIONING mechanism, so the gate is `PrimBakedImage` being
 	// absent — the predicate `describe` already uses — rather than this host being a Mac
-	// (provisioner-sets.md §9 step 2). It prints nothing when the notch has an image.
+	// (docs/reference/provisioner-sets.md, OQ-NX9). It prints nothing when the notch has an image.
 	o.sectionPackageProfile(r, merged, runtimeSel)
 	o.sectionSetupPreview(r, merged)
 

@@ -283,7 +283,7 @@ func TestEveryProbeReadsTheCallersLookup(t *testing.T) {
 }
 
 // TestNixIsOfferedOnlyWhereTheLookupFindsIt: nix is probed like every other manager, never reached
-// by elimination (docs/design/provisioner-sets.md, OQ-PS9's answer). A lookup that finds no
+// by elimination (docs/reference/provisioner-sets.md, OQ-PS9's answer). A lookup that finds no
 // manager names none, so a host without nix is never told to run `nix profile install` while
 // `yolo check` reports nix missing; the binary is still missing, with no remedy and no bundle. A
 // lookup that finds nix, and no manager ahead of it, names nix's remedy as before.

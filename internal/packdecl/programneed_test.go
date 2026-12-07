@@ -1,6 +1,6 @@
 package packdecl
 
-// programneed_test.go pins OQ-PS11 (docs/design/provisioner-sets.md, ruled 2026-10-23): one
+// programneed_test.go pins OQ-PS11 (docs/reference/provisioner-sets.md, ruled 2026-10-23): one
 // `program` kind, a recipe-less entry being a NEED, and the old `requires` kind refused with
 // the next step rather than migrated.
 

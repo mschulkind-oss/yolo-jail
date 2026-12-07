@@ -1,7 +1,7 @@
 package packload
 
 // programneeds.go resolves a `program` NEED — an entry with no recipe — against the recipes the
-// other SELECTED packs carry (docs/design/provisioner-sets.md OQ-PS5 and PS-D18, ruled
+// other SELECTED packs carry (docs/reference/provisioner-sets.md OQ-PS5 and PS-D18, ruled
 // 2026-10-23): "pack A … needs a program, and you could have both pack B and C that the user
 // could choose on their own, which fills in that program need through whatever way pack B and C
 // want."

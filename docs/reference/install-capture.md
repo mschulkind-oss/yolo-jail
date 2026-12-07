@@ -551,7 +551,7 @@ Their reaps follow the same complement rule, so a fork's newest build per source
 Unit tests pin the capture profile's bytes, the argvs, the plan invariants, the relocation record
 and the stage scripts (run by `check-macos` with macOS's own `cp`, `chmod` and `mv`); none of them
 loads a profile or runs as the sandbox account. Items 1 and 2 ran on 2026-09-11 as
-[`provisioner-sets.md` M4](../design/provisioner-sets.md#15-what-a-mac-session-should-measure); the
+[`provisioner-sets.md` M4](provisioner-sets.md#recorded-mac-measurements-m1m5-and-unmeasured-checks); the
 rest have no recorded run.
 
 1. ✅ A dry run of `yolo capture claude` (the `macos-user` act forwards the run's dry-run): read the printed profile and both argvs.

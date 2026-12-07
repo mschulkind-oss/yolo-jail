@@ -655,7 +655,7 @@ other reason still leaves its doorway answering with the reason
 - **A jail-side daemon, `state_files` and a loophole manifest's `requires` get no crossing
   claim.** (That `requires` is the loophole field, `command_on_path` and `file_exists`; the pack
   contribution kind of the same name is retired, by
-  [`OQ-PS11`](../design/provisioner-sets.md#OQ-PS11).) A jail daemon is
+  [`OQ-PS11`](provisioner-sets.md#OQ-PS11).) A jail daemon is
   a process inside the container, the one place a pack's code was always allowed to run;
   `state_files` resolves inside yolo's own state tree rather than a path the user would
   recognize as theirs; and a `requires` probe is a `stat` that crosses nothing, so a disclosure

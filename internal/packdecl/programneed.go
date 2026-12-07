@@ -1,7 +1,7 @@
 package packdecl
 
 // programneed.go is the one predicate pair that splits the `program` kind in two
-// (docs/design/provisioner-sets.md OQ-PS11 and OQ-PS5, ruled 2026-10-23): an entry WITH a
+// (docs/reference/provisioner-sets.md OQ-PS11 and OQ-PS5, ruled 2026-10-23): an entry WITH a
 // recipe is installed by yolo, and one WITHOUT is a NEED that another selected pack's recipe
 // satisfies or that must already be on PATH. Every reader asks these two methods rather
 // than spelling `c.Via == ""` itself, so the line between the shapes is drawn in one place.

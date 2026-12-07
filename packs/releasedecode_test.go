@@ -453,7 +453,7 @@ var knownReleaseBreaks = []knownReleaseBreak{
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("sandbox_tmpdir_env")},
 	// Measured against v0.15.1 on 2026-10-23: guardrails' two `requires` entries became
-	// `program` with no recipe (docs/design/provisioner-sets.md OQ-PS11, ruled with no
+	// `program` with no recipe (docs/reference/provisioner-sets.md OQ-PS11, ruled with no
 	// transition), which v0.15.1's reader refuses as a program missing its "via". It is a
 	// validation problem, not an encoding/json refusal, so the rest of the manifest is read.
 	{release: "v0.15.1", pack: "guardrails", problem: `program needs "via"`,

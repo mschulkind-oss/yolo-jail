@@ -7,7 +7,7 @@ import (
 
 // shareHostFontsKey is the user-scope opt-in that shares the user's own font folder read-only
 // into a jail that does not run as them: a container jail and the macos-user separate-account
-// mode (OQ-NX9, ruled 2026-10-23, docs/design/provisioner-sets.md). The run-as-you mode reads
+// mode (OQ-NX9, ruled 2026-10-23, docs/reference/provisioner-sets.md). The run-as-you mode reads
 // ~/Library/Fonts always, so the key changes nothing there, and `yolo host` is the host.
 const shareHostFontsKey = "share_host_fonts"
 

@@ -1,6 +1,6 @@
 package entrypoint
 
-// catrust.go is a CONTAINER JAIL'S TLS TRUST (docs/design/provisioner-sets.md §16.3, PS-D16; OQ-PS14
+// catrust.go is a CONTAINER JAIL'S TLS TRUST (docs/reference/provisioner-sets.md, PS-D16; OQ-PS14
 // and OQ-PS15 as ruled 2026-10-23: "if it was trusted on the host, it should be trusted in the
 // jail, regardless of how that trust got there").
 //

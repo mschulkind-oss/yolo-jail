@@ -8,7 +8,7 @@ import (
 )
 
 // provisioners.go is the floor's half of the user's provisioner order (`provisioners`,
-// docs/design/provisioner-sets.md PS-D12). The floor installs a program from the pack's OWN
+// docs/reference/provisioner-sets.md PS-D12). The floor installs a program from the pack's OWN
 // recipe — its npm package on the floor's Node, or its vendor installer's capture — so it is the
 // provisioner the order calls `pack`. Where the user's order ranks a package manager above it,
 // and that manager is on the launch PATH with a recipe for the program, the manager supplies the

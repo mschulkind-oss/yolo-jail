@@ -13,7 +13,7 @@ import (
 )
 
 // provisioners.go is the `provisioners` key: the USER'S PROVISIONER ORDER, which re-ranks the
-// recipes the selected packs declare for a binary (docs/design/provisioner-sets.md §8.2, and the
+// recipes the selected packs declare for a binary (docs/reference/provisioner-sets.md, OQ-PS4, and the
 // grain OQ-PS7 ruled 2026-10-05 as PS-D9).
 //
 //	"provisioners": {

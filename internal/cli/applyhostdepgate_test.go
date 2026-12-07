@@ -292,7 +292,7 @@ func TestApplyHostAssertInstallsAnOfferedProgramAndCarriesOn(t *testing.T) {
 	}
 }
 
-// PS-D1 AND PS-D4 AT THE GATE (docs/design/provisioner-sets.md): an accepted `via: installer`
+// PS-D1 AND PS-D4 AT THE GATE (docs/reference/provisioner-sets.md): an accepted `via: installer`
 // remedy runs as the download-check-run command the prompt printed, with no terminal and a
 // /dev/null stdin, and the prompt says so before it is answered; an npm remedy in the same run
 // keeps the terminal. The runner is stubbed (no pack's install ever runs in a test): what it is

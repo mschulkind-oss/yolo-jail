@@ -651,7 +651,7 @@ TOML is now the default format. Some advice still shows JSON snippets such as `"
 
 ### Provisioner nix warning
 - **Where:** `internal/config/provisioners.go:149`.
-- **Before:** `nix is ranked above the pack's own recipe for %s, but an agent yolo's host floor holds does not come from nix yet (docs/design/provisioner-sets.md PS-D2): the floor keeps its own copy, …`
+- **Before:** `nix is ranked above the pack's own recipe for %s, but an agent yolo's host floor holds does not come from nix yet (docs/reference/provisioner-sets.md PS-D2): the floor keeps its own copy, …`
 - **After:** `You ranked nix first for %s, but yolo still installs it its own way, because it is in host_floor. To use nix, remove its pack from host_floor and install it yourself.`
 - **Why:** 6 (floor, decision ID), 8.
 
@@ -659,7 +659,7 @@ TOML is now the default format. Some advice still shows JSON snippets such as `"
 - **Where:** `internal/config/provisioners.go:348`.
 - **Before:**
   ```text
-  no order is read in a jail: its agents come from the pack's own launcher and capture store, never another provisioner (docs/design/provisioner-sets.md OQ-PS6), so this list would change nothing. "host" is the one environment this yolo resolves; remove it
+  no order is read in a jail: its agents come from the pack's own launcher and capture store, never another provisioner (docs/reference/provisioner-sets.md OQ-PS6), so this list would change nothing. "host" is the one environment this yolo resolves; remove it
   ```
 - **After:** `yolo uses this order only on the host, so it does nothing here. Use "host", or remove this entry.`
 - **Why:** 6, 8.

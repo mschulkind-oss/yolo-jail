@@ -1315,7 +1315,7 @@ func reportConfigResult(pr richtext.Printer, survey *hostApplySurvey, owner stri
 }
 
 // reportHostPackages says what `yolo describe` says about `packages:`, at the host notch
-// (docs/design/provisioner-sets.md §9 step 3, the narrow half of its OQ-NX8).
+// (docs/reference/provisioner-sets.md, OQ-NX8).
 //
 // TWO SHIPPED COMMANDS DISAGREED, which is the whole defect. `packages` is a config KEY and
 // not a pack KIND, so the host FieldSet census never sees it and this command printed nothing

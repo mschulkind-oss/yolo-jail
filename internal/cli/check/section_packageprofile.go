@@ -3,7 +3,7 @@ package check
 // section_packageprofile.go reports the `packages:` tool closure of a notch that has NO
 // BAKED IMAGE. It was the tail of the macos-user readiness section until this file existed,
 // and the move IS the change: the predicate is the PROVISIONING MECHANISM, never the
-// platform (docs/design/provisioner-sets.md §9 step 2, the narrow half of its OQ-NX9).
+// platform (docs/reference/provisioner-sets.md, OQ-NX9).
 //
 // `describe` has gated the same report on `render.PrimBakedImage` being ABSENT since
 // 2026-08-05 — "the question 'where does my toolset come from' has a nix-profile answer
@@ -57,7 +57,7 @@ func (o *Options) sectionPackageProfile(r *reporter, merged *jsonx.OrderedMap, m
 	}
 	declared := len(config.EffectivePackages(merged, platform))
 	// THE HOST NOTCH IS DECIDED BY THE NOTCH, NEVER THE RUNTIME (OQ-NX8, ruled 2026-10-23,
-	// docs/design/provisioner-sets.md#OQ-NX8). `yolo host` never applies the workspace's
+	// docs/reference/provisioner-sets.md#OQ-NX8). `yolo host` never applies the workspace's
 	// jail-only keys (HP-DIR3, docs/reference/host-agent-environment.md#HP-DIR3), so declared
 	// packages there are inert by design — not a gap awaiting a package layer, and not a
 	// finding. An info line, then, not a [WARN], and the same line on a Mac, whose macos-user
@@ -94,7 +94,7 @@ func (o *Options) sectionPackageProfile(r *reporter, merged *jsonx.OrderedMap, m
 
 // checkPackageProfile reports the RESOLVED `packages:` nix profile and its GC root — the
 // two facts that make a non-container notch's tool closure inspectable (N2's fourth
-// sub-item; docs/design/provisioner-sets.md §10 alternative H, formerly
+// sub-item; docs/reference/provisioner-sets.md, N2, formerly
 // noncontainer-nix-environment.md's Option 1).
 //
 // Read from the GC-ROOT SYMLINK, never by invoking nix: check already owns the one place a

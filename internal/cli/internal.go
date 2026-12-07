@@ -221,12 +221,12 @@ func runInternal(args []string) int {
 		// pointed at, and its caller is the bootstrap.
 		return runNodeFloorLaunchers(args[1:], os.Stderr)
 	case packdecl.InstallerCheckVerb:
-		// PS-D4 (docs/design/provisioner-sets.md): the CHECK step of a `via: installer` remedy
+		// PS-D4 (docs/reference/provisioner-sets.md): the CHECK step of a `via: installer` remedy
 		// at the host, between its download and its `sh` (packdecl.InstallerRemedy). Hidden:
 		// its caller is that printed command, and its rule is internal/installerbody's.
 		return runInstallerCheck(args[1:], os.Stderr)
 	case noTerminalVerb:
-		// PS-D1 (docs/design/provisioner-sets.md), called by the GENERATED LAUNCHERS to run a
+		// PS-D1 (docs/reference/provisioner-sets.md), called by the GENERATED LAUNCHERS to run a
 		// vendor installer, and every update act under its bound (program-delivery.md §3.5), with
 		// no controlling terminal and a /dev/null stdin (internal/notty). Hidden: its caller is the
 		// launcher, and a shell has no way to drop its terminal itself.

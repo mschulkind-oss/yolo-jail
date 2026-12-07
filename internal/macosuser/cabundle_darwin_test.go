@@ -17,7 +17,7 @@ import (
 // and filter the launch applies. It asserts only that the read works unprivileged and that
 // every block it returns is a certificate; what a runner's keychain holds is not this test's to
 // say, so the counts and the time it took are logged, the cost
-// docs/design/provisioner-sets.md §16.6 item 8 asked a Mac to record.
+// docs/reference/provisioner-sets.md (PS-D10) asked a Mac to record.
 func TestTheSystemKeychainIsReadableWithoutSudo(t *testing.T) {
 	if _, err := os.Stat(systemKeychainPath); err != nil {
 		t.Skipf("this Mac has no %s: %v", systemKeychainPath, err)

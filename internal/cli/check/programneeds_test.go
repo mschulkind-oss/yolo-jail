@@ -1,7 +1,7 @@
 package check
 
 // programneeds_test.go pins `yolo check`'s two call sites for a `program` need
-// (docs/design/provisioner-sets.md OQ-PS5, PS-D18): the "provided by" line for a need another
+// (docs/reference/provisioner-sets.md OQ-PS5, PS-D18): the "provided by" line for a need another
 // selected pack satisfies, and the FAIL for a program two selected packs carry a recipe for.
 // AgentNameCollisions skips a clash made only of `program` claims, so the provider FAIL is the
 // only thing standing between a two-provider config and a passing check.

@@ -1,5 +1,5 @@
 // Package catrust is the host's certificate-authority trust, read on the host and handed to a jail
-// (docs/design/provisioner-sets.md §16.3, OQ-PS14 and OQ-PS15 as ruled 2026-10-23: "if it was
+// (docs/reference/provisioner-sets.md, OQ-PS14 and OQ-PS15 as ruled 2026-10-23: "if it was
 // trusted on the host, it should be trusted in the jail, regardless of how that trust got there").
 //
 // It is the pure half every backend shares: the filter that keeps a certificate a TLS client can

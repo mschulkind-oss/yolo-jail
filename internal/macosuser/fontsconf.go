@@ -3,7 +3,7 @@ package macosuser
 // fontsconf.go is FONTS inside the macos-user sandbox: the core locator row OQ-NX4 ruled on
 // 2026-10-23 (core rows only), the human's own ~/Library/Fonts in the run-as-you mode (ruled the
 // same day), and the `share_host_fonts` opt-in for the separate-account mode (OQ-NX9, built now).
-// The design is docs/design/provisioner-sets.md §16.4.
+// The reference is docs/reference/provisioner-sets.md (OQ-NX4).
 //
 // nix fontconfig is built to read /etc/fonts/fonts.conf, which no Mac has, so with no variable
 // set it prints `Fontconfig error: Cannot load default config file` and knows DejaVu Sans alone.
@@ -199,7 +199,7 @@ func fontsConfContent(f FontSetup) string {
 	}
 	var b strings.Builder
 	b.WriteString("<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n" +
-		"<!-- Written by yolo for one macos-user session (docs/design/provisioner-sets.md §16.4). -->\n" +
+		"<!-- Written by yolo for one macos-user session (docs/reference/provisioner-sets.md, OQ-NX4). -->\n" +
 		"<fontconfig>\n")
 	dirs := slices.Clone(f.SystemDirs)
 	if f.UserFonts != "" {

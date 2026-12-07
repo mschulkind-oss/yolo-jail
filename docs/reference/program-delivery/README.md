@@ -70,7 +70,7 @@ V-axis prune), [`patched-forks.md`](../patched-forks.md) (`via: "source"` forks 
 [`image-staging-vs-baking.md`](../image-staging-vs-baking.md) (image cost model and mounted prefix),
 [`storage-and-config.md`](../storage-and-config.md) (storage lifetimes),
 [`trust-paths.md`](../trust-paths.md) (trust boundaries), and
-[`provisioner-sets.md`](../../design/provisioner-sets.md) (host-notch project dependencies).
+[`provisioner-sets.md`](../provisioner-sets.md) (host-notch project dependencies).
 
 ---
 
@@ -193,7 +193,7 @@ across workspaces ([`OQ-PD23`](rulings.md#OQ-PD23); `internal/capture/programinp
   [`install-capture.md`](../install-capture.md).
 - **Eager cold install at launch:** [`program-readiness.md`](../program-readiness.md).
 - **Node floors for npm programs:** [`agent-program-runtimes.md`](../agent-program-runtimes.md).
-- **Host-notch project provisioners:** [`provisioner-sets.md`](../../design/provisioner-sets.md)
+- **Host-notch project provisioners:** [`provisioner-sets.md`](../provisioner-sets.md)
   ([`OQ-PD16`](rulings.md#OQ-PD16)).
 - **Image baking cost model and `packages:` scope:**
   [`image-staging-vs-baking.md`](../image-staging-vs-baking.md).

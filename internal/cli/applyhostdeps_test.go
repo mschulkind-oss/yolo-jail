@@ -195,7 +195,7 @@ func TestApplyHostReportsHintsForAnotherManager(t *testing.T) {
 // TestApplyHostOffersNoManagerThePathLacks: on a launch PATH holding no package manager, a binary
 // whose only hint is nix's is missing with no remedy, and the line says no manager is on the PATH,
 // rather than offering `nix profile install` on a host where `yolo check` reports nix missing
-// (docs/design/provisioner-sets.md, OQ-PS9's answer). A hint-less `requires` names no manager
+// (docs/reference/provisioner-sets.md, OQ-PS9's answer). A hint-less `requires` names no manager
 // either. With nix on the PATH the same hint is the remedy. Put nix back as the manager reached by
 // elimination, and the first half fails.
 func TestApplyHostOffersNoManagerThePathLacks(t *testing.T) {

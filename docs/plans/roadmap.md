@@ -217,9 +217,9 @@ or opportunistic filler when higher-milestone lanes are idle.
     behind confined macOS and Linux adoption.
 
 25. [Internal pack-authoring schema cleanups](../design/pack-conventions.md) — low near-term user pull:
-    [provisioner sets](../design/provisioner-sets.md),
-    [pack buildable programs](../design/pack-buildable-programs.md), and
+    [pack buildable programs](../design/pack-buildable-programs.md) and
     [host-notch services (`HS-D35`, graduated)](../reference/host-notch-services.md).
+    ([Provisioner sets](../reference/provisioner-sets.md) is graduated.)
 
 26. [Git sourced skills and AWS verification](git-skills-aws-verification.md#separate-measurements-and-nonblocking-review-notes) —
     N7 ran on Linux; Mac witnesses W-GSS1–3 remain.
@@ -371,7 +371,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     real launch](../research/agent-safehouse.md); [the keychain witness
     W-KC5](../design/keychain-from-a-jail.md); [the native TLS witnesses](../design/macos-native-tls.md)
     ([Copilot native TLS reference](../reference/copilot-native-networking.md#next-native-verification-not-run-here));
-    [the provisioner's Mac confirmations](../design/provisioner-sets.md), before its nix closure is built;
+    [the provisioner's Mac confirmations](../reference/provisioner-sets.md#recorded-mac-measurements-m1m5-and-unmeasured-checks);
     [a pack's own tool built from its tree](../design/pack-buildable-programs.md), which fails under run-as-you mode;
     [JD-10's guest pack-tree cases](../reference/macos-user-provisioning.md#JD-10) a native run has not yet shown;
     [MCP sign-in sharing](../design/mcp-auth-sharing-plan.md)'s Mac witnesses (the owner checked Linux `yolo host`

@@ -261,7 +261,7 @@ type Floor struct {
 	// selected pack's are, which is the default by OQ-HP1.
 	Include func(pack string) bool
 	// Outranked is why the user's provisioner order gives a program to a provisioner other than
-	// the pack's own recipe, the one the floor installs (docs/design/provisioner-sets.md PS-D12),
+	// the pack's own recipe, the one the floor installs (docs/reference/provisioner-sets.md PS-D12),
 	// "" when it does not; such a program has no floor entry. nil => no order, so never
 	// (Outranker builds one).
 	Outranked func(p Program) string

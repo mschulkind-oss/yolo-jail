@@ -441,6 +441,7 @@ Five rules ([§3](docs/reference/security-audit-and-operating-principles.md#3-co
 | Workspace event record, launch id, `yolo history`, `explaining-what-happened` | [`jail-history.md`](docs/reference/jail-history.md) |
 | Terminal color: rich markup, the color gate, the terminal probe, `NO_COLOR` | [`cli-color.md`](docs/reference/cli-color.md) |
 | Program delivery: launchers, evergreen deps, the PATH ruling | [`program-delivery/`](docs/reference/program-delivery/README.md) |
+| Provisioner sets: unified `program` needs, `provisioners` precedence, host CA trust, `share_host_fonts` | [`provisioner-sets.md`](docs/reference/provisioner-sets.md) |
 | Disk footprint: the housekeeping slot, offered reclaim, `yolo stores`, host-cache aliasing | [`disk-footprint.md`](docs/reference/disk-footprint.md) |
 | In-jail nix roots: translated roots, the root watcher, `yolo nix-roots` | [`in-jail-nix-roots.md`](docs/reference/in-jail-nix-roots.md) |
 | Cgroup delegate security model | [`security-shim.md`](docs/reference/security-shim.md) |

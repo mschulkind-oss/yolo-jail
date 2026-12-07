@@ -264,7 +264,7 @@ func findingFor(r *reporter, msg string) (Finding, bool) {
 	return Finding{}, false
 }
 
-// PS-D5 (docs/design/provisioner-sets.md): the daemon connectivity probe runs on every OS where
+// PS-D5 (docs/reference/provisioner-sets.md): the daemon connectivity probe runs on every OS where
 // nix is found. It was gated on macOS, so a Linux host whose daemon was down got no line at all
 // before the launch that builds its image through that daemon. The trusted-user verdict and the
 // extra-platforms and builder block stay macOS-only: a Linux daemon answering "Trusted: 0" is

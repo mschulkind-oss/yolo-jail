@@ -1,7 +1,7 @@
 package run
 
 // packprogramneed_test.go pins the launch's half of OQ-PS5 and PS-D18
-// (docs/design/provisioner-sets.md) through the real stagePacks, so deleting the pre-flight or
+// (docs/reference/provisioner-sets.md) through the real stagePacks, so deleting the pre-flight or
 // the provided-program line fails here rather than only in packload's unit tests.
 
 import (

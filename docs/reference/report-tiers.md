@@ -731,9 +731,9 @@ Six properties an implementer would otherwise decide by accident:
    nobody's — that visibility is the protection against a piped `y`, since `promptYesNo` has no
    terminal gate by contract. A `via: installer` program's command downloads the script to a
    temporary file, checks it and only then runs it, never a pipe into `sh`
-   ([`PS-D4`](../design/provisioner-sets.md#PS-D4)), and it runs with no terminal and no stdin,
+   ([`PS-D4`](provisioner-sets.md#PS-D4)), and it runs with no terminal and no stdin,
    which the prompt says before it is answered
-   ([`PS-D1`](../design/provisioner-sets.md#PS-D1)); a package manager's command keeps the
+   ([`PS-D1`](provisioner-sets.md#PS-D1)); a package manager's command keeps the
    terminal for `sudo`.
 4. **Silence is NO**, so an unattended `--assert` refuses rather than installing.
 5. **An install that runs and leaves the binary missing is a decline.** The re-probe is the
@@ -742,10 +742,10 @@ Six properties an implementer would otherwise decide by accident:
    the re-probe: an installer run with no terminal that an interrupt (Ctrl-C), a hangup or a
    terminate signal stopped (yolo forwards those to it) stops the run with that signal's status
    and nothing written, even when the installer had already put its binary in place
-   ([`PS-D7`](../design/provisioner-sets.md#PS-D7)).
+   ([`PS-D7`](provisioner-sets.md#PS-D7)).
 6. **Both shapes are fatal; only a `program` with a recipe gets the install offer.**
    `hostDepFinding.installable` splits them. Offering to install a need (a `program` with no `via`,
-   the `requires` kind until [`OQ-PS11`](../design/provisioner-sets.md#OQ-PS11)) would contradict
+   the `requires` kind until [`OQ-PS11`](provisioner-sets.md#OQ-PS11)) would contradict
    what a need means, so it refuses with the remedy named — and when any blocker is un-offerable the whole set is refused
    rather than prompting for the installable half, because the run cannot complete either way and a
    prompt there would spend the user's `y` on a host this run has already refused.

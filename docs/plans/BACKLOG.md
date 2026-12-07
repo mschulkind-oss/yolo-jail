@@ -920,7 +920,7 @@ path. Found 2026-10-26.
 
 ### <a id="font-copy-gaps"></a>🔧 **The macos-user font copy: four gaps the lane's review left**
 
-The opt-in font copy (`share_host_fonts`, [PS-D19](../design/provisioner-sets.md#decision-ledger))
+The opt-in font copy (`share_host_fonts`, [PS-D19](../reference/provisioner-sets.md#PS-D19))
 landed with these open. A dry run returns before the copy is built, so it neither shows the copy
 nor its grant. Pruning can delete a copy a launch that lost the rename race is about to use, and
 turning the opt-in off removes the copy under a running session. The file copy re-opens each

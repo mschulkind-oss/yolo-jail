@@ -11,7 +11,7 @@
 // availableOn is a per-system predicate — so the exact same code resolves
 // x86_64-linux. Only the package's own name is still darwin-shaped, and
 // renaming a Go package is a mechanical move left for the consumer that needs
-// it (docs/design/provisioner-sets.md §10 alternative H; that section absorbed
+// it (docs/reference/provisioner-sets.md, N2; that reference absorbed
 // noncontainer-nix-environment.md's Option 1 on 2026-09-11).
 package darwinpkg
 
@@ -223,7 +223,7 @@ func ProfilePaths(outPath string, checkPkgConfigDir func(string) bool) ([]string
 		}
 	}
 	// Both pkg-config dirs, lib first, each only when it exists: zlib keeps its .pc file in
-	// share/pkgconfig (OQ-NX4, docs/design/provisioner-sets.md §16.5).
+	// share/pkgconfig (OQ-NX4, docs/reference/provisioner-sets.md).
 	var pcDirs []string
 	for _, d := range []string{pc, filepath.Join(out, "share", "pkgconfig")} {
 		if isDir(d) {

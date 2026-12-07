@@ -739,7 +739,7 @@
         # x86_64-linux exactly as it does for aarch64-darwin.  The axis is
         # "no baked image", not "macOS" — the `guest` notch needs a tool
         # closure for precisely the reason `host` does
-        # (docs/design/provisioner-sets.md, which absorbed that design), and a
+        # (docs/reference/provisioner-sets.md, which absorbed that design), and a
         # darwin-shaped name would have to be renamed again to serve it.
         noncontainerResolved = map (spec:
           let
@@ -1023,7 +1023,7 @@
               && !(builtins.elem n noncontainerDeclaredNames))
           coreFloorNames;
 
-        # FONTCONFIG'S RULE SET (docs/design/provisioner-sets.md §16.4): the macos-user
+        # FONTCONFIG'S RULE SET (docs/reference/provisioner-sets.md, OQ-NX4): the macos-user
         # launch's generated fonts.conf includes <profile>/etc/fonts/conf.d by its absolute
         # path, because nixpkgs builds fontconfig with --sysconfdir=/etc and the upstream
         # fonts.conf's own include names /etc/fonts/conf.d, which a Mac does not have.  The

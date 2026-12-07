@@ -137,7 +137,7 @@ current.
   [OQ-BR12](#16-decision-ledger)–[OQ-BR15](#16-decision-ledger) from [`bedrock-plumbing.md`](../reference/providers.md#the-shipped-bedrock-provider), and
   [OQ-PSW1](#16-decision-ledger) and [OQ-PSW3](#16-decision-ledger) from the retired `provider-switching.md`.
   Those two carried the old prefix `PS`, as `PS1` and `PS3`, until later that day, when that doc's series was
-  renamed `OQ-PSW` because [`provisioner-sets.md`](provisioner-sets.md) also uses `OQ-PS`.
+  renamed `OQ-PSW` because [`provisioner-sets.md`](../reference/provisioner-sets.md) also uses `OQ-PS`.
 
 **Needs your ruling:** nothing. [OQ-ML4](#OQ-ML4) and [OQ-ML5](#OQ-ML5), added 2026-10-13 at a downstream pack consumer's request, were ruled 2026-10-16; [OQ-MM1](#OQ-MM1) and [OQ-MM3](#OQ-MM3) were ruled 2026-10-15; [OQ-MM4](#16-decision-ledger) ([MM-D31](#MM-D31)) [OQ-MM5](#16-decision-ledger) ([MM-D30](#MM-D30)) and [OQ-MM6](#16-decision-ledger) were ruled 2026-10-05. Decided
 2026-09-30 as implementation choices, each reversible: [OQ-BR14](#16-decision-ledger) ([MM-D16](#MM-D16)) and [OQ-PSW1](#16-decision-ledger) ([MM-D17](#MM-D17)). Ruled 2026-09-29:

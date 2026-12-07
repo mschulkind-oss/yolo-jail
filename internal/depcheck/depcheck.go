@@ -37,7 +37,7 @@ type Requirement struct {
 	SelfInstall string
 	// SelfInstallNoTerminal says SelfInstall runs a vendor installer script, which a caller
 	// that runs the remedy must run with no controlling terminal and a /dev/null stdin
-	// (docs/design/provisioner-sets.md PS-D1). Carried onto Result.NoTerminal only when the
+	// (docs/reference/provisioner-sets.md PS-D1). Carried onto Result.NoTerminal only when the
 	// remedy chosen IS SelfInstall: a package-manager hint keeps the terminal, because its
 	// `sudo` asks for a password there.
 	SelfInstallNoTerminal bool
@@ -49,7 +49,7 @@ type Requirement struct {
 	Unpublished string
 	// Prefer is the USER'S PROVISIONER ORDER for this binary: provisioner names (Pack, or a
 	// manager in managers), most preferred first, from the user-scope `provisioners` key
-	// (docs/design/provisioner-sets.md PS-D11). nil is yolo's default order alone. It RE-RANKS and
+	// (docs/reference/provisioner-sets.md PS-D11). nil is yolo's default order alone. It RE-RANKS and
 	// never removes: Check walks it first and yolo's default order after it, so a binary the
 	// user's list has no recipe for still gets the remedy it gets today (resolutionOrder).
 	Prefer []string
@@ -69,7 +69,7 @@ func Provisioners() []string { return append([]string{Pack}, managers...) }
 // HasRecipe reports whether r carries a recipe for provisioner: its own installer for Pack, an
 // install hint for a manager (brew's cask flavor counting for brew, as hintFor reads it). The
 // config's per-package order is refused for a provisioner no selected pack ships a recipe for
-// (docs/design/provisioner-sets.md PS-D3), and asks it here so the refusal and the resolver read
+// (docs/reference/provisioner-sets.md PS-D3), and asks it here so the refusal and the resolver read
 // one rule.
 func HasRecipe(r Requirement, provisioner string) bool {
 	if provisioner == Pack {
@@ -233,7 +233,7 @@ func lookupOrDefault(look Lookup) Lookup {
 // managers is every host package manager this package knows, in the order detectManager probes
 // them (macOS asks brew first). nix is LAST and PROBED like the rest: it used to be returned by
 // elimination, unlooked-for, so a host with no manager was told to run `nix profile install` while
-// `yolo check` reported nix missing (docs/design/provisioner-sets.md, OQ-PS9's answer).
+// `yolo check` reported nix missing (docs/reference/provisioner-sets.md, OQ-PS9's answer).
 var managers = []string{"apt", "dnf", "pacman", "brew", "nix"}
 
 // NoManager is why a missing binary has no package-manager remedy when the lookup found none of
@@ -277,7 +277,7 @@ func detectManager(look Lookup) string {
 // selfInstallFlavor for why the default leads with the pack's installer — in short, a tool with
 // a first-party installer has a first-party updater, and a distro package silently pins it to
 // whatever that repo has; a user who ranks a manager above it accepts that cadence knowingly
-// (docs/design/provisioner-sets.md §8.2). The runner-up between the pack's installer and a
+// (docs/reference/provisioner-sets.md, OQ-PS4). The runner-up between the pack's installer and a
 // manager is kept as Fallback rather than discarded, so the user still sees the other token.
 func Check(reqs []Requirement, look Lookup) []Result {
 	look = lookupOrDefault(look)
@@ -307,7 +307,7 @@ func Check(reqs []Requirement, look Lookup) []Result {
 // when nothing in r's order has a recipe here. It is the question Check answers for a missing
 // binary, asked of one that may be present: the host floor asks it to learn whether the user's
 // order gives a program to a manager instead of to the pack's own recipe, which is what the floor
-// installs (docs/design/provisioner-sets.md PS-D12). One resolver, so the floor and the
+// installs (docs/reference/provisioner-sets.md PS-D12). One resolver, so the floor and the
 // dependency report cannot disagree about who supplies a binary.
 func Winner(r Requirement, look Lookup) string { return Resolve(r, look).Via }
 
@@ -350,7 +350,7 @@ type remedyCandidate struct {
 // (Prefer), then yolo's default — the pack's own recipe, then the detected manager — each name
 // once. Appending the default rather than replacing it is what makes the user's list a
 // RE-RANKING: a provisioner the list leaves out is still tried after it, so naming brew does not
-// leave an npm-only program with no remedy (docs/design/provisioner-sets.md PS-D11).
+// leave an npm-only program with no remedy (docs/reference/provisioner-sets.md PS-D11).
 func resolutionOrder(prefer []string, detected string) []string {
 	var out []string
 	seen := map[string]bool{"": true}

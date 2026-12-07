@@ -407,7 +407,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	// non-exclusive kinds, while an agent name is claimed across FOUR kinds, two of which
 	// merge by design.
 	// Beside it, and FIRST: one program NAME with a recipe in two selected packs — PS-D18
-	// (docs/design/provisioner-sets.md). The user chose the provider by choosing the pack, so
+	// (docs/reference/provisioner-sets.md). The user chose the provider by choosing the pack, so
 	// yolo does not pick one; the refusal names every provider and says to drop all but one
 	// from `packs`. AgentNameCollisions skips a clash made only of `program` claims, so this
 	// is the one report of it.
