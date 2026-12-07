@@ -352,10 +352,9 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
 
 54. Rulings nothing shipped waits on. Gating one later step: [the host-file permission asymmetry](BACKLOG.md#E2) with
     [its host-side twin](pack-host-management-plan.md#open-questions) (graduated stub), [the skills fan-out](BACKLOG.md#OQ-S4),
-    [sharing a claimed generic name](../design/credential-sources-separation.md#OQ-ES6),
     [the pack-file conventions](../design/pack-conventions.md), [loophole env and guest fields](../design/loophole-packaging.md),
     and [macos-user's stale home-root file](../reference/macos-user-home-tiers.md). Only closing a document:
-    [pack telemetry](../reference/pack-system.md#oq-acp4), [AWS's key pair](../design/credential-sources-separation.md#OQ-ES8),
+    [pack telemetry](../reference/pack-system.md#oq-acp4),
     [stateful-surface comments](BACKLOG.md#OQ-E4), and [the upstream mise issue](../design/jail-state-separation-design.md).
 
 ## Waiting on a Mac, CI, a rootless host or an outside account

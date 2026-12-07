@@ -1,8 +1,8 @@
 ---
 title: "Credential sources: implementation sketch"
-status: draft
+status: deprecated
 stage: SKETCH
-next: "Once the design rules OQ-ES6 (depends-on), turn §3's shared-name entry into build steps"
+next: "Nothing: every built item (ES-D1–ES-D39) is in the tree, OQ-ES6 was ruled no by the owner on 2026-11-09 (SE-D14), and OQ-ES8 is settled as ES-D40 with no code change. Retire alongside credential-sources-separation.md."
 depends-on:
   - credential-sources-separation.md#OQ-ES5
   - credential-sources-separation.md#OQ-ES6
@@ -11,16 +11,11 @@ tags: [providers, profiles, credentials, env-sources, plan]
 
 # Credential sources: implementation sketch
 
-**Status:** 2026-09-27; re-read 2026-09-30. [§1](#1-ship-now-es-d1-to-es-d5) is built (2026-09-27; the
-design's [ledger](credential-sources-separation.md#10-decision-ledger) has the commits and the
-mechanism choices and the review's fixes, ES-D6 to ES-D12). Everything after it is incomplete and blocked on the question
-it names, except [§3](#3-blocked-on-the-other-open-questions)'s [OQ-ES5](credential-sources-separation.md#10-decision-ledger) host half, ruled and built
-the same day (ES-D13 to ES-D17). [§2](#2-only-if-the-split-is-ruled-in) is moot since 2026-09-30,
-when the design's [OQ-ES1](credential-sources-separation.md#10-decision-ledger) was answered no, and so is
-[§3](#3-blocked-on-the-other-open-questions)'s [OQ-ES7](credential-sources-separation.md#10-decision-ledger)
-entry. [OQ-ES5](credential-sources-separation.md#10-decision-ledger)'s jail half was ruled and built
-2026-10-05 (the design's ES-D31 to ES-D36). What is left waits on
-[OQ-ES6](credential-sources-separation.md#OQ-ES6). Codebase facts were verified at `8da7840d`.
+**Status:** 2026-12-03 — **deprecated history; nothing remains to build.** [§1](#1-ship-now-es-d1-to-es-d5) is built (2026-09-27; the
+design's [ledger](credential-sources-separation.md#10-decision-ledger) has the commits, the
+mechanism choices, and the review's fixes, ES-D6 to ES-D12). [§3](#3-blocked-on-the-other-open-questions)'s [OQ-ES5](credential-sources-separation.md#10-decision-ledger) host half was ruled and built
+the same day (ES-D13 to ES-D17), and its jail half was ruled and built
+2026-10-05 (ES-D31 to ES-D39). [§2](#2-only-if-the-split-is-ruled-in) was mooted 2026-09-30 under [OQ-ES1](credential-sources-separation.md#10-decision-ledger) and later superseded by the built `[env]` / `[env.secrets]` two-set split ([`providers.md`](../reference/providers.md#the-two-env-sets-public-and-private), 2026-11-09–2026-11-12). [§3](#3-blocked-on-the-other-open-questions)'s [OQ-ES7](credential-sources-separation.md#10-decision-ledger) entry is moot since [OQ-NC5](../plans/notch-convergence.md#7-decision-ledger), and [OQ-ES6](credential-sources-separation.md#OQ-ES6) was ruled **no** by the owner on 2026-11-09 ([SE-D14](../reference/providers.md#SE-D14): no config widening for a claimed name; `--with-credentials` is the one widening), so [§3](#3-blocked-on-the-other-open-questions)'s shared-name entry will not be built. Codebase facts below were verified at `8da7840d`.
 
 > **Precedence.** This sketch accompanies
 > [`credential-sources-separation.md`](credential-sources-separation.md). The design wins on
@@ -96,10 +91,7 @@ the shared file is narrowed where `deliverChannel` calls `writeUserEnvFile`, not
   which the session env file carries. The flag joined `runFlags`, `refuseHostOnlyFlags` is deleted, and
   its disclosure is not suppressible
   ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)).
-- **[OQ-ES6](credential-sources-separation.md#OQ-ES6)**, a user-scope shared-name
-  acknowledgment. It would be read through `UserScopeConfig`, never the merged config. The gate
-  would treat an acknowledged name as unclaimed for `SharedEnvSources` and `EnvSourcesFor`, and
-  `Disclosure` would name it on every launch.
+- **[OQ-ES6](credential-sources-separation.md#OQ-ES6)**, **ruled no by the owner on 2026-11-09 ([SE-D14](../reference/providers.md#SE-D14))**: a claimed name never reaches every process from config, and `--with-credentials` is the one widening. Nothing here is built. As originally sketched, a user-scope shared-name acknowledgment would have been read through `UserScopeConfig`, treated as unclaimed for `SharedEnvSources` and `EnvSourcesFor`, and disclosed on every launch.
 - **[OQ-ES7](credential-sources-separation.md#10-decision-ledger)**, moot since
   [OQ-NC5](../plans/notch-convergence.md#7-decision-ledger): a typed host `-p` for an ad-hoc command is now
   refused, so nothing here is built. As filed, a CLI-less pack's gated env under a

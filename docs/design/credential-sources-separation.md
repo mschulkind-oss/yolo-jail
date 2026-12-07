@@ -1,11 +1,11 @@
 ---
 title: "Should credentials leave env_sources?"
 date: 2026-09-27
-status: in-review
-stage: DESIGN
-next: "Rule OQ-ES6 — whether a user may share a claimed generic name such as AWS_PROFILE with every process"
+status: accepted
+stage: BUILT
+next: "Retire this doc and its sketch once the remaining ES-D1–ES-D40 historical ledger rows are folded into docs/reference/providers.md (the credential gate, --with-credentials, and [env.secrets] already live there) and the owner confirms ES-D40"
 tags: [providers, profiles, credentials, env-sources, notches, cli]
-summary: "A key listed in env_sources is withheld from `yolo host -- bash`, and the filing proposed a separate credential_sources key. Measured against the built credential gate: the surprise happens only for a claimed name that env_sources supplies, the host remedy (`yolo host -p <profile> -- <cmd>`) is already built but undocumented, and the split would revisit OQ-CN1. Five implementation decisions, now built, make the host remedy findable. OQ-ES5's host half is ruled (2026-09-27): an explicit `yolo host --with-credentials <provider…|all>` grant, keys only. Its jail half is ruled (2026-10-05) and built: the same flag at a jail launch, at every notch, the jail's grant fixed at its launch (ES-D31 to ES-D39). Two questions stay open: shared generic names such as AWS_PROFILE (OQ-ES6), and whether AWS's two-part credential needs more than a declared list of names (OQ-ES8). The split itself (OQ-ES1) is answered no by OQ-ES5's own ruling, and aws-auth's pointer under a typed -p (OQ-ES7) is moot, since -p reaches agent CLIs only."
+summary: "A key listed in env_sources was withheld from `yolo host -- bash`, and the filing proposed a separate credential_sources key. Measured against the built credential gate, five host decisions (ES-D1–ES-D5) made the remedy findable, and OQ-ES5's explicit `--with-credentials` grant was ruled and built for both host (2026-09-27, ES-D13–ES-D17) and jail/macos-user (2026-10-05, ES-D31–ES-D39). OQ-ES1's initial 'no split' was later revisited by the owner on 2026-11-09 as the `[env]` / `[env.secrets]` two-set split (SE-D1–SE-D16, graduated to docs/reference/providers.md), which also ruled OQ-ES6 (SE-D14: no config widening for a claimed name; `--with-credentials` is the one widening). OQ-ES8 is settled 2026-12-03 as designer decision ES-D40 (reversible by the owner: keep AWS's two-part credential on `[env.secrets]` and `api_key_env_name`'s declared list of names until a second multi-variable credential appears). Every decision is settled and built."
 vantage:
   status-chip: true
 ---
@@ -30,10 +30,9 @@ superseded: **the jail half was ruled 2026-10-05 and is BUILT**
 launch takes the flag at every notch and ES-D17's refusal is retired. The same day,
 [ES-D18](#10-decision-ledger) stopped `yolo host` composing the in-jail wire bridge's adapter
 address, which ES-D10 had found it pointing claude at. A review the same day found gaps in that
-work, fixed as the ledger's [ES-D19](#10-decision-ledger) onward. [OQ-ES6](#OQ-ES6) is still
-open. Triaged 2026-09-30: [OQ-ES1](#10-decision-ledger) is answered no by
-[OQ-ES5](#10-decision-ledger)'s own ruling, which keeps `env_sources` the one store, so
-[OQ-ES2](#10-decision-ledger) and [OQ-ES4](#10-decision-ledger) are moot, as each said they would be. [OQ-ES7](#10-decision-ledger)
+work, fixed as the ledger's [ES-D19](#10-decision-ledger) onward. Triaged 2026-09-30: [OQ-ES1](#10-decision-ledger) was initially answered no by
+[OQ-ES5](#10-decision-ledger)'s own ruling, keeping `env_sources` the one store, so
+[OQ-ES2](#10-decision-ledger) and [OQ-ES4](#10-decision-ledger) were moot. **Revisited and built 2026-11-09–2026-11-12:** the owner split `[env]` (public) and `[env.secrets]` (private) with `yolo config secret` / `unsecret` ([SE-D1](../reference/providers.md#SE-D1)–[SE-D16](../reference/providers.md#SE-D16), graduated to [`providers.md`](../reference/providers.md#the-two-env-sets-public-and-private)), and in the same ruling answered **[OQ-ES6](#OQ-ES6) no** ([SE-D14](../reference/providers.md#SE-D14): a claimed name never reaches every process from config; `--with-credentials` is the one widening). **Audited 2026-12-03 (`d6e0b8df6`):** [OQ-ES8](#OQ-ES8) is settled as designer decision [ES-D40](#ES-D40) (reversible by the owner: keep AWS's two-part credential on `[env.secrets]` and `api_key_env_name`'s declared list of names until a second multi-variable credential appears). Every question in this doc is settled and built. [OQ-ES7](#10-decision-ledger)
 is moot since [OQ-NC5](../plans/notch-convergence.md#7-decision-ledger). **ES-D1 is retired**
 (2026-09-28): [notch-convergence OQ-NC5](../plans/notch-convergence.md#7-decision-ledger) ruled that a bare
 `-p` reaches agent CLIs only at every notch, so `yolo host -p <profile> -- <cmd>` for a command no
@@ -62,10 +61,7 @@ fires on `AWS_PROFILE` for every claude-pack user.
 [§5](#5-the-host-half-is-built-what-shipping-it-takes), and for the ruled multi-provider grant,
 [§5.1](#51-the-explicit-grant---with-credentials-built).
 
-**Needs your ruling:** [OQ-ES6](#OQ-ES6), which asks for an exception to
-[OQ-BR4](../reference/providers.md#oq-br4), and [OQ-ES8](#OQ-ES8), moved here from a deleted doc. [OQ-ES5](#10-decision-ledger) is ruled at both halves, and both are
-built ([§5.1](#51-the-explicit-grant---with-credentials-built) and
-[§5.2](#52-the-jail-half---with-credentials-at-a-jail-launch-built)).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#10-decision-ledger)); [ES-D40](#ES-D40) ([OQ-ES8](#OQ-ES8)) is a designer decision from 2026-12-03 that the owner may overturn. [OQ-ES5](#10-decision-ledger) is ruled at both halves and built ([§5.1](#51-the-explicit-grant---with-credentials-built) and [§5.2](#52-the-jail-half---with-credentials-at-a-jail-launch-built)), and [OQ-ES6](#OQ-ES6) was ruled by the owner on 2026-11-09 as [SE-D14](../reference/providers.md#SE-D14).
 
 **Reads with:** [`credential-sources-separation-plan.md`](credential-sources-separation-plan.md)
 (the sketch; its host section is built), [`providers.md`'s credential gate](../reference/providers.md#the-credential-gate)
@@ -263,8 +259,7 @@ same rule keeps them out of the jail's shared file (`SharedEnvSources`, read fro
 The gate cannot tell "AWS keys for Bedrock" from "AWS keys for terraform", because both use the
 same variable names. **This is a sharper surprise than the incident**, because the user declared
 no AWS provider and selected no Bedrock profile. Selecting the claude pack is enough.
-`yolo host -p bedrock -- terraform` is a remedy for one command. [OQ-ES6](#OQ-ES6) asks whether a
-standing one is wanted.
+`yolo host --with-credentials bedrock -- terraform` (originally `-p bedrock`) is a remedy for one command. The owner ruled in [OQ-ES6](#OQ-ES6) ([SE-D14](../reference/providers.md#SE-D14), 2026-11-09) that no standing config widening is wanted: the per-invocation `--with-credentials` grant stays the one widening.
 
 ### 3.5 What the disclosure says, and what it gets wrong
 
@@ -539,7 +534,7 @@ macos-user; the macOS nightly runs the integration test on whichever runtime it 
 | A tool that reads `.env` itself (Vite, Next.js, Django) | Unaffected. The gate governs what yolo adds to an environment, not files a tool opens | Unaffected, unless the user moves keys out of `.env` to satisfy the split |
 | A withheld key | Disclosed, and at the host the line names the remedy (ES-D2) | Disclosed, and scoped by the key's own name |
 | Leak prevention | By name, for every composed provider's claim | Still by name. The split cannot route a name no provider claims ([§4.2](#42-what-it-would-revisit)) |
-| `AWS_PROFILE` under the claude pack | Withheld from shells ([OQ-ES6](#OQ-ES6)) | Refused outright under [OQ-ES2](#10-decision-ledger)'s filed leaning |
+| `AWS_PROFILE` under the claude pack | Withheld from shells ([OQ-ES6](#OQ-ES6), ruled no config widening by [SE-D14](../reference/providers.md#SE-D14)) | Refused outright under [OQ-ES2](#10-decision-ledger)'s filed leaning (and now refused in `[env]` under [SE-D7](../reference/providers.md#SE-D7), with `--with-credentials` as the one widening) |
 | An ad-hoc host command | `yolo host -p <profile> -- <cmd>`, built | The same |
 | Configuration effort | Add the key, select a profile | Classify every variable as one or the other |
 
@@ -564,7 +559,7 @@ works:
 | **C. `--all-credentials` for one invocation** | Rejected as a flag of its own. At the host, the maintainer's [OQ-ES5](#10-decision-ledger) ruling makes the same grant a VALUE of the one explicit flag, `--with-credentials all`, for a command that needs every provider's key: the usage-bar case |
 | **C′. `--with-credentials <provider…>`, an explicit grant naming providers** | **Ruled for the host, 2026-09-27, and for the jail and macos-user, 2026-10-05** ([OQ-ES5](#10-decision-ledger)). Both built ([§5.1](#51-the-explicit-grant---with-credentials-built), [§5.2](#52-the-jail-half---with-credentials-at-a-jail-launch-built)) |
 | **D. `unscoped: true` inside an `env_sources` inline map** | Rejected. It is a per-file flag in a per-name problem, and it would sit in a workspace-editable file |
-| **E. A user-scope acknowledgment that shares one claimed name with every process** | Open, as [OQ-ES6](#OQ-ES6). It is the `AWS_PROFILE` case |
+| **E. A user-scope acknowledgment that shares one claimed name with every process** | **Rejected** by the owner ([OQ-ES6](#OQ-ES6) / [SE-D14](../reference/providers.md#SE-D14), 2026-11-09): a claimed name never reaches every process from config; `--with-credentials` is the one widening |
 
 ## 8. What this does not license
 
@@ -594,53 +589,7 @@ works:
 
 ## 9. Open Questions
 
-1. 💬 <a id="OQ-ES6"></a>**OQ-ES6: May a user share a claimed generic name, such as `AWS_PROFILE`, with every process?**
-
-   <!-- vantage: question id=OQ-ES6 leaning="Yes, by a user-scope, per-name acknowledgment that shares that one claimed name with every process and is disclosed on every launch: a deliberate user exception to OQ-BR4 that only the user file can express, since a workspace config is agent-editable." -->
-
-   bedrock's claim list makes the claude pack alone enough to take `AWS_PROFILE` and the static
-   AWS pair from `aws` and `terraform`, at the host and in every jail shell
-   ([§3.4](#34-the-case-the-filing-missed-claimed-generic-names)). This asks for **a user-made
-   exception to [OQ-BR4](../reference/providers.md#oq-br4)**, which is yours to make or refuse.
-
-   The options:
-   - (a) the per-invocation grant stays the only remedy: `yolo host -p bedrock -- terraform`, or
-     [OQ-ES5](#10-decision-ledger)'s flag in a jail;
-   - (b) a user-scope, per-name acknowledgment that shares one claimed name with every process,
-     disclosed on every launch;
-   - (c) narrow [CN-D2](../reference/providers.md#CN-D2)'s list ([caveat](#background-to-oq-es6)).
-
-   The stakes: whether selecting the claude pack silently changes ordinary AWS tooling.
-
-   _Leaning:_ (b), in user scope only, because a workspace config can be edited by an agent. It is
-   explicit, it names one variable, and it is disclosed on every launch, so it does not silently
-   ride along.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 <a id="OQ-ES8"></a>**OQ-ES8: Does AWS's two-part credential need more than a declared list of names?** *(Moved 2026-10-16 from the deleted `agent-auth-modes.md`, where it was the ninth question.)*
-
-   AWS's static credential is two variables that work only together, `AWS_ACCESS_KEY_ID` and
-   `AWS_SECRET_ACCESS_KEY`. Since [OQ-CN1](../reference/providers.md#oq-cn1) (ruled 2026-09-26)
-   the `bedrock` provider in `packs/bedrock/pack.json` lists both names, and `env_sources`
-   supplies the values, which [OQ-ES1](#10-decision-ledger) keeps as the one credential store. Is that the
-   answer, or should a pair be declared as a pair, for example with one template that fills both?
-   The SSO route (`packs/aws-auth`) needs no pair: it is one pointer variable.
-
-   <!-- vantage: question id=OQ-ES8 leaning="Leave AWS's two-part credential on env_sources until a second credential made of several variables shows up." -->
-
-   _Leaning:_ Leave AWS's two-part credential on env_sources until a second credential made of several variables shows up.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-### 9.1 Background to the open questions
-
-#### Background to [OQ-ES6](#OQ-ES6)
-
-On option (c), narrowing [CN-D2](../reference/providers.md#CN-D2)'s list: at the host,
-though, `AWS_PROFILE` selects the user's own SSO credentials, so it is not a harmless name.
+None. Every filed question is settled in the [Decision Ledger](#10-decision-ledger) ([OQ-ES6](#OQ-ES6) by the owner's 2026-11-09 ruling [SE-D14](../reference/providers.md#SE-D14), and [OQ-ES8](#OQ-ES8) / [ES-D40](#ES-D40) as a designer decision from 2026-12-03 that the owner may overturn).
 
 ## 10. Decision Ledger
 
@@ -650,9 +599,11 @@ though, `AWS_PROFILE` selects the user's own SSO credentials, so it is not a har
 | [OQ-ES5](#10-decision-ledger) (jail half) | **Ruled in review, none of the options as written:** *"The jail shouldn't be able to discover credentials from outside that it wasn't launched with. But you should be able to run a jail with whatever set of credentials you want. Like that should be the same."* `--with-credentials` works at a jail launch at every notch, and a jail holds exactly the credentials it was launched with; an attach asking for others is refused, naming a fresh launch (read from the ruling) | 2026-10-05 | [§5.2](#52-the-jail-half---with-credentials-at-a-jail-launch-built) | ✅ 2026-10-05, as ES-D31 to ES-D39 ([§5.2](#52-the-jail-half---with-credentials-at-a-jail-launch-built)); a profile an attach selects still delivers its key, as ruled in the next row (ES-D39) |
 | [OQ-ES5](#10-decision-ledger) (attach `-p`) | **Ruled in review, keep today's behavior:** an attach with `-p <profile>` still delivers that profile's provider key into the jail, and the docs and disclosure say so plainly. *"B is fine. I just don't want it to be by default loaded so another agent is incentivized to find it. this still protects this. it's not a adversarial type of thing."* The launch-time rule stands for what is loaded by default | 2026-10-05 | the walkthrough | ✅ 2026-10-05, as ES-D39: the docs say it, and an attach's grant disclosure names each key its profile delivers beyond the grant |
 | OQ-ES3 | *Answered by the tree, not ruled.* Filed as question 3: "how should an arbitrary command request provider credentials?" At the host, `yolo host -p <profile> -- <cmd>` already delivers that profile's claimed `env_sources` values to any command and discloses it as `<cmd> only`. ES-D1 to ES-D5 finish it. The jail and multi-provider half is [OQ-ES5](#10-decision-ledger); the CLI-less half is [OQ-ES7](#10-decision-ledger) | 2026-09-27 | [§5](#5-the-host-half-is-built-what-shipping-it-takes) | ✅ behavior at `8da7840d`; pinned `595f9022` |
-| OQ-ES1 | **Answered by [OQ-ES5](#10-decision-ledger)'s host ruling:** no split. `env_sources` stays the one credential store. The maintainer: *"this is the credential store and it needs to be able to be shared because I don't want to put it in multiple places"*, approving a solution that kept the one store (*"I like the rest of the solution a lot"*). The filed surprise is met by the disclosure's remedies and the explicit grant | 2026-09-30 | [§4.2](#42-what-it-would-revisit) | ✅ nothing to build: `env_sources` is already the one store |
-| [OQ-ES2](#10-decision-ledger), [OQ-ES4](#10-decision-ledger) | **Moot** by [OQ-ES1](#10-decision-ledger)'s no, as each said on filing: with no split, there is no claimed-name refusal to design and no `credential_sources` scope | 2026-09-30 | [§4.3](#43-what-it-costs-that-the-filing-did-not-count) | — |
+| OQ-ES1 | **Initially answered no by [OQ-ES5](#10-decision-ledger)'s host ruling (2026-09-30):** no split; `env_sources` stayed the one credential store (*"this is the credential store and it needs to be able to be shared because I don't want to put it in multiple places"*, approving *"I like the rest of the solution a lot"*). **Superseded 2026-11-09 by the owner's two-set ruling** ([`providers.md`](../reference/providers.md#the-two-env-sets-public-and-private), [SE-D1](../reference/providers.md#SE-D1)–[SE-D16](../reference/providers.md#SE-D16)): *"we keep the same thing right now for general safe environment variables, and then if you want to have a secret … you need to move it to the private set"* — splitting `[env]` (public, every process) and `[env.secrets]` (private, claimed names only) with `yolo config secret` / `unsecret`, while keeping [OQ-CN1](../reference/providers.md#oq-cn1)'s name-based routing inside `[env.secrets]` | 2026-09-30 · superseded 2026-11-09 | [§4.2](#42-what-it-would-revisit) · [`providers.md`](../reference/providers.md#the-two-env-sets-public-and-private) | ✅ built 2026-11-12 as `[env]` / `[env.secrets]` |
+| [OQ-ES2](#10-decision-ledger), [OQ-ES4](#10-decision-ledger) | **Initially moot** by [OQ-ES1](#10-decision-ledger)'s 2026-09-30 no. **Re-answered 2026-11-09** by the two-set split: a provider's claimed key in `[env]` refuses at every notch with no `YOLO_ALLOW_*` hatch ([SE-D7](../reference/providers.md#SE-D7), [SE-D10](../reference/providers.md#SE-D10), [SE-D15](../reference/providers.md#SE-D15)), and `[env.secrets]` exists in both user and workspace scopes with workspace files confined to the workspace ([SE-D5](../reference/providers.md#SE-D5)) | 2026-09-30 · re-answered 2026-11-09 | [§4.3](#43-what-it-costs-that-the-filing-did-not-count) · [`providers.md`](../reference/providers.md#the-two-env-sets-public-and-private) | ✅ built 2026-11-12 |
+| <a id="OQ-ES6"></a>**[OQ-ES6](#OQ-ES6)** | **Ruled no by the owner (2026-11-09), recorded as [SE-D14](../reference/providers.md#SE-D14) ([OQ-SE3](../reference/providers.md#OQ-SE3), option A):** **a claimed name never reaches every process from config; the per-launch `--with-credentials` grant is the one widening.** Option (a) stood over a user-scope per-name acknowledgment (b) and narrowing `bedrock`'s claim list (c, where `AWS_PROFILE` selects SSO credentials at the host and is not harmless) | 2026-11-09 | [§3.4](#34-the-case-the-filing-missed-claimed-generic-names) · [SE-D14](../reference/providers.md#SE-D14) | ✅ `TestAPublicNameAProviderClaimsIsReportedAndNotWidened`, `TestTheFallbackStillScopesAClaimedNameNobodyHydrated` |
 | OQ-ES7 | **Moot since [OQ-NC5](../plans/notch-convergence.md#7-decision-ledger)** (2026-09-28): a typed host `-p` for a command no selected pack installs is refused, naming `--with-credentials` ([NC-D62](../plans/notch-convergence.md#NC-D62)), so it can no longer hand an ad-hoc command anything. The grant is keys only by [OQ-ES5](#10-decision-ledger)'s ruling and fires no gated env (ES-D13). Whether a grant should carry a CLI-less pack's pointer would be a new question about the grant, not this one | 2026-09-30 | [§3.1](#31-at-the-host) | — |
+| <a id="ES-D40"></a><a id="OQ-ES8"></a>**ES-D40 ([OQ-ES8](#OQ-ES8))** | *Designer decision (2026-12-03, reversible by the owner).* **No — leave AWS's two-part credential (`AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`) on `[env.secrets]` and `api_key_env_name`'s declared list of names ([CN-D1](../reference/providers.md#CN-D1), `packs/bedrock/pack.toml`), with no pair-template schema, until a second multi-variable credential appears.** Audited at `d6e0b8df6`: `bedrock` and `bedrock-key` (`packs/bedrock/pack.toml`) are the only shipped providers declaring a list of `api_key_env_name`s (every other shipped provider declares a single string), `packdecl.EnvNames` and `ScopeCredentials` already scope and deliver all listed variables together from `[env.secrets]`, and `packs/aws-auth` handles the primary SSO route with one pointer variable (`AWS_CONTAINER_CREDENTIALS_FULL_URI`). Rejected alternative: a dedicated pair-template manifest schema (adds schema and validation surface for a single provider's static-key fallback) | 2026-12-03 | [§10](#10-decision-ledger) | shipped (no code change) |
 | ES-D1 | *Implementation decision.* The typed host `-p` is the grant for any command, pinned through `hostMain` with a non-agent basename. The cells fail if the agent loop checks installation or the basename keying goes. The notches differ on purpose: the jail's `-p` never keys the `--` command. *Retired 2026-09-28 by [OQ-NC5](../plans/notch-convergence.md#7-decision-ledger):* a bare `-p` reaches agent CLIs only at every notch, and a host `-p` for a command no selected pack installs is refused, naming `--with-credentials` ([NC-D62](../plans/notch-convergence.md#NC-D62)) | 2026-09-27 | [§5](#5-the-host-half-is-built-what-shipping-it-takes) | ✅ `595f9022`; retired as NC-D62 |
 | ES-D2 | *Implementation decision.* At the host, a "withheld" line names `yolo host -p <profile> -- <cmd>`, using a declared profile that resolves to the claimant, or says to declare one. The jail's line is unchanged until [OQ-ES5](#10-decision-ledger). *Amended 2026-10-05 by ES-D31:* the jail's line names a name the jail's own grant holds as every process's, and still names no remedy, since a running jail takes no grant later (ES-D33). *Amended 2026-09-27 by ES-D23:* on a run given `--with-credentials`, the line names that run with its grant widened instead. *Amended 2026-09-28 by [NC-D62](../plans/notch-convergence.md#NC-D62):* for an ad-hoc command the line names the grant, `yolo host --with-credentials <provider> -- <cmd>`, and the `-p` arm is an agent's only | 2026-09-27 | [§5](#5-the-host-half-is-built-what-shipping-it-takes) | ✅ `hostComposition.credentialRemedy`, pinned by `TestHostGrantWithheldLineNamesTheGrantRemedy` and `TestHostEnvWithheldLineNamesTheGrantRemedy` |
 | ES-D3 | *Implementation decision.* `hostUsage`, providers.md's host-notch bullet and host-agent-environment.md describe `-p` as applying to any wrapped command. *Amended 2026-09-28 by [NC-D62](../plans/notch-convergence.md#NC-D62):* they describe `-p` as reaching agent CLIs only, and `--with-credentials` as an ad-hoc command's grant | 2026-09-27 | [§5](#5-the-host-half-is-built-what-shipping-it-takes) | ✅ `hostUsage`, pinned by `TestHostHelpDescribesProfileAsReachingAgentCLIsOnly` (help), and `internal/cli/config_ref.txt` (config-ref); providers.md and host-agent-environment.md 2026-09-27 |
