@@ -347,9 +347,8 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
     [array-append pinning](BACKLOG.md#E5),
     [the pack system's other calls](../reference/pack-system.md), [where the workspace layer's links are
     ignored](../reference/agent-briefings.md),
-    [the AWS doorway's fetched host half](../design/host-notch-services.md#OQ-HS5),
-    [the dry run's exit](../reference/report-tiers.md), which the code sets to 1 where the ruling says 0, and
-    [the declaration-parity call](../design/declaration-parity.md#OQ-DP10).
+    [the AWS doorway's fetched host half](../design/host-notch-services.md#OQ-HS5), and
+    [the dry run's exit](../reference/report-tiers.md), which the code sets to 1 where the ruling says 0.
 
 54. Rulings nothing shipped waits on. Gating one later step: [the host-file permission asymmetry](BACKLOG.md#E2) with
     [its host-side twin](pack-host-management-plan.md#open-questions) (graduated stub), [the skills fan-out](BACKLOG.md#OQ-S4),

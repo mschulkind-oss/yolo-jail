@@ -1,25 +1,27 @@
 ---
 title: "One declaration, many mechanisms — and the four inputs that decide which one runs"
 date: 2026-09-12
-status: in-review
-stage: DESIGN
-next: "Rule OQ-DP10, whether and how macos-user enforces resources.pids_limit. DP-L16 is withdrawn by host-tool-provisioning.md's HP-DIR3"
+status: accepted
+stage: DECIDED
+next: "Update the macos-user resources.pids_limit warning (internal/setupcensus/configkeys.go) per DP-I16 to name kern.maxprocperuid and podman-self, complete the remaining Mac witnesses in §11 step 7, and graduate the settled principles and catalog into docs/reference/"
 tags: [confinement, notches, backends, macos-user, guest, parity, silent-drop]
-summary: "The maintainer's principle already holds where it is built: `packages:` ships three mechanisms behind one key. But it quantifies over a composed primitive vector, not over a backend, and that vector has FOUR inputs — notch, mechanism, platform, and which verb is running — of which two are now named, one is a plain word, and one is deliberately nameless. This is the catalog of every declaration a site accepts and does not honor, sorted into four dispositions. Four of its questions were ruled in review on 2026-09-12, a fifth dissolved, and two more ruled on 2026-09-13. Two filed on 2026-09-21 — OQ-DP8 and OQ-DP9, how a macos-user jail daemon's argv resolves with no image and whether it runs confined — were ruled on 2026-09-28 and are built."
+summary: "The maintainer's principle already holds where it is built: `packages:` ships three mechanisms behind one key. But it quantifies over a composed primitive vector, not over a backend, and that vector has FOUR inputs — notch, mechanism, platform, and which verb is running — of which two are now named, one is a plain word, and one is deliberately nameless. This is the catalog of every declaration a site accepts and does not honor, sorted into four dispositions. Four of its questions were ruled in review on 2026-09-12, a fifth dissolved, two more ruled on 2026-09-13, and OQ-DP8/OQ-DP9 were ruled on 2026-09-28 and built. OQ-DP10 is settled on 2026-12-07 as designer decision DP-I16 (reversible by the owner)."
 vantage:
   status-chip: true
 ---
 
 # One declaration, many mechanisms — and the four inputs that decide which one runs
 
-**Status:** 2026-09-12 — a catalog, amended after review and **partly built since**; every question
-is ruled but [OQ-DP10](#OQ-DP10) (2026-10-04), and what is left is build order. [OQ-DP5](#decision-ledger)'s second half was **built on
+**Status:** 2026-12-07 (audited at `180866f81416`) — a catalog, amended after review and **mostly built since**; every question
+is settled, with [OQ-DP10](#OQ-DP10) settled on 2026-12-07 as designer decision [DP-I16](#DP-I16) (reversible by the owner), and what is left is build order and Mac witnesses. [OQ-DP5](#decision-ledger)'s second half was **built on
 2026-10-01**: `render.FieldSet` now classifies every top-level config key at the host notch
 (`internal/render/configkeys.go`, total over the schema by test), and `yolo host apply` names
 each key the user config declares that the host leaves undone
 ([DP-B31](#54-the-host-notch-and-the-entry-point); MEASURED by tests only, through `hostMain`).
 It found one key nobody had listed, [DP-B46](#54-the-host-notch-and-the-entry-point), and that
 key's fix is built (2026-10-04: `yolo host --` asks the capability gate). Left:
+updating the `macos-user` `resources.pids_limit` warning in `internal/setupcensus/configkeys.go`
+per [DP-I16](#DP-I16) to name `kern.maxprocperuid` and `podman-self`,
 the delivery half of [`DP-D15`](#7-ruled-divergent-and-the-ones-i-would-re-open)'s directory-shaped
 cells (its refusal half is built, and [`context-mounts.md`](../reference/context-mounts.md) owns the rest), and
 [§11](#11-what-i-would-build-in-order)'s step 7, which waits on a Mac (its macos-user rows'
@@ -74,10 +76,11 @@ runs its declared argv from a darwin guest prefix, confined by the Seatbelt prof
 **Start at [§5](#5-silently-broken)** — the bucket that is a defect whichever way the
 principle is settled.
 
-**All nine are ruled.** Four on 2026-09-12, a fifth dissolved the same day, and
-[OQ-DP5](#decision-ledger) and [OQ-DP7](#decision-ledger) on 2026-09-13 — all in the
-[Decision Ledger](#decision-ledger). [OQ-DP8](#decision-ledger) and [OQ-DP9](#decision-ledger), filed 2026-09-21,
-were ruled on 2026-09-28 and are built; everything else is build order, not design.
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger)):
+[OQ-DP1](#decision-ledger)–[OQ-DP9](#decision-ledger) were ruled (with [OQ-DP6](#decision-ledger)
+dissolved) by the owner between 2026-09-12 and 2026-09-28 and are built, and
+[OQ-DP10](#OQ-DP10) is settled on 2026-12-07 as designer decision [DP-I16](#DP-I16) (reversible by
+the owner); everything else is build order and Mac verification, not design.
 
 **Reads with:** [`backend-parity.md`](../reference/backend-parity.md) (the same idea on ONE input; it owns
 the backend census and its own questions, which this doc does not re-open),
@@ -986,7 +989,7 @@ These hold. They are here so the maintainer can walk past them quickly, and so n
 
 | id | Declaration and site | The reason, and why it survives |
 | :--- | :--- | :--- |
-| **DP-D1** | `resources` via rlimits — macos-user | Both rlimit substitutes evaluated and rejected **by name**: `RLIMIT_AS` is address space, not RSS (it breaks JITs and the Go runtime); `RLIMIT_NPROC` is per-USER and would collide across concurrent sessions on the shared `_yolojail` account. *"A cap a user believes in but that does not hold is worse than a documented absence."* The ruling is about those two stand-ins and nothing wider: it never ruled out another mechanism, and since 2026-10-04 three keys ship by one each, each disclosed as what it is — `io` as the process disk policy ([io-priority.md IO-D13](io-priority.md#11-decision-ledger)), `cpus` cooperatively and `memory` by a sampled guard ([DP-I8](#DP-I8), [DP-I9](#DP-I9)). `pids_limit` is still warned ([OQ-DP10](#OQ-DP10)). |
+| **DP-D1** | `resources` via rlimits — macos-user | Both rlimit substitutes evaluated and rejected **by name**: `RLIMIT_AS` is address space, not RSS (it breaks JITs and the Go runtime); `RLIMIT_NPROC` is per-USER and would collide across concurrent sessions on the shared `_yolojail` account (and across the invoking user's own host processes under `seatbelt-self`). *"A cap a user believes in but that does not hold is worse than a documented absence."* The ruling is about those two stand-ins and nothing wider: it never ruled out another mechanism, and since 2026-10-04 three keys ship by one each, each disclosed as what it is — `io` as the process disk policy ([io-priority.md IO-D13](io-priority.md#11-decision-ledger)), `cpus` cooperatively and `memory` by a sampled guard ([DP-I8](#DP-I8), [DP-I9](#DP-I9)). `pids_limit` stays warned, with `kern.maxprocperuid` and `podman-self` named ([DP-I16](#DP-I16), settling [OQ-DP10](#OQ-DP10)). |
 | **DP-D2** | `per_side_paths` — macos-user | *"Seatbelt filters permissions and cannot fork a path."* Two contents at one path is a mount-namespace capability with no SBPL spelling and no prospect of one. ⚠ **Holds, with one outcome reached another way** ([DP-I11](#DP-I11)): uv's venv is REDIRECTED rather than shadowed, which is a tool's own setting, not a second content at one path; `node_modules` has no such setting and stays shared. |
 | **DP-D3** | `cache_relocations` — macos-user | ⚠ **CORRECTED 2026-10-05: the FEATURE half was never ruled, and is built.** This row carried no maintainer quote, and it predates [OQ-DP4](#decision-ledger)'s "however we can make it work" and [OQ-CX5](../reference/context-mounts.md#oq-cx5)'s link-plus-Seatbelt delivery: the profile that denied the target is one yolo generates, so yolo can open it. On macos-user a user-scope entry is now a link the bootstrap lays at `~/.cache/<subdir>` plus Seatbelt rules on the resolved target and two launch-time probes, unmeasured on a Mac ([`cache-relocation.md`](../plans/cache-relocation.md#macos-user-a-link-plus-seatbelt-rules), [CR-D1](../plans/cache-relocation.md#CR-D1)). **The WORKAROUND half stands**: a symlink the USER lays opens nothing, because Seatbelt judges the target and no rule names it. (Both docs that recommended the workaround — `internal/cli/config_ref.txt`'s entry and [`cache-relocation.md`](../plans/cache-relocation.md) — were corrected 2026-09-13 on the strength of the probe rather than the argument; [DP-B37](#55-doc-drift-the-same-failure-in-a-different-file) and [DP-B38](#55-doc-drift-the-same-failure-in-a-different-file) are closed.) |
 | **DP-D4** | `:ro` binds — Apple Container | A CONSENT argument, not a capability one: a grant a human approved against the word *read-only* must not be honored writably. `run.roBindsUnsupported` was hoisted into `backendcaps.go` specifically so a third caller cannot miss it, after the pack `mount` kind silently did. |
@@ -1450,42 +1453,13 @@ outcome. What "all paths" means, and the costs accepted, are in the ledger row.
 
 ## Open Questions
 
-**Needs your ruling:** [OQ-DP10](#OQ-DP10).
-
-**Background to [OQ-DP10](#OQ-DP10)** (filed 2026-10-04). `resources.pids_limit` is the one
-`resources` key macos-user still reads and ignores; the other three ship by
-[IO-D13](io-priority.md#11-decision-ledger), [DP-I8](#DP-I8) and [DP-I9](#DP-I9). Three facts bear
-on it:
-
-- `RLIMIT_NPROC` is the mechanism [DP-D1](#7-ruled-divergent-and-the-ones-i-would-re-open)
-  rejected: it is per-USER, so it would collide across concurrent sessions on the one `_yolojail`
-  account.
-- A sampled count, on the memory guard's loop, cannot stop the case the key exists for: a fork bomb
-  fills the table in milliseconds, between two samples.
-- macOS already caps every uid at `kern.maxprocperuid`, and the agent runs as `_yolojail`, not as
-  you, so a fork bomb in the sandbox exhausts that account's slots and not yours.
-  `TestMacosUserMemoryGuard` prints `kern.maxproc`, `kern.maxprocperuid` and the sandbox's
-  `ulimit -u` as the evidence (not yet run).
-
-1. 💬 <a id="OQ-DP10"></a>**[OQ-DP10](#OQ-DP10): Does macos-user enforce `resources.pids_limit`, and how?**
-
-   Its background is the paragraph above.
-
-   - **(a) leave it warned**, and say in the warning what macOS's own per-uid cap already does.
-   - **(b) a sampled count on the session guard**, stopping the newest subtree past the limit: catches slow growth, never a fork bomb.
-   - **(c) a root-owned launchd watchdog** that can act on the account's processes at kernel speed: a standing privileged process this backend has never had.
-
-   <!-- vantage: question id=OQ-DP10 leaning="(a) leave it warned, and name kern.maxprocperuid in the warning: (b) cannot stop the one case the key exists for, and (c) is a privileged daemon for a cap the kernel already applies per uid." -->
-
-   _Leaning:_ (a). The cost is that `pids_limit` stays a key that does nothing here. A sampled count would claim a fork-bomb guard it cannot be, and a launchd watchdog adds a privileged daemon for a cap the kernel already applies to the sandbox account.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-Every other question this catalog raised is ruled and compacted into the
-[Decision Ledger](#decision-ledger), the reasoning of three of them kept in
-[§12](#12-background-to-three-of-the-questions). Everything else in this catalog is an
-approval, not a decision — see [§3](#3-the-four-dispositions-and-how-to-walk-the-catalog).
+None. Every question this catalog raised is settled and compacted into the
+[Decision Ledger](#decision-ledger) — [OQ-DP1](#decision-ledger)–[OQ-DP9](#decision-ledger) by
+owner ruling (with [OQ-DP6](#decision-ledger) dissolved), and [OQ-DP10](#OQ-DP10) on 2026-12-07
+as designer decision [DP-I16](#DP-I16) (reversible by the owner). The background to three earlier
+rulings is kept in [§12](#12-background-to-three-of-the-questions). Everything else in this
+catalog is an approval, not a decision — see
+[§3](#3-the-four-dispositions-and-how-to-walk-the-catalog).
 
 ---
 
@@ -1519,3 +1493,4 @@ approval, not a decision — see [§3](#3-the-four-dispositions-and-how-to-walk-
 | <a id="DP-I13"></a>DP-I13 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* **The host honors `after: "host:<path>"` with S3's skip rule, and reports it at three tiers.** The file is prepended, in the jail's bytes (the file, `\n---\n\n`, the composition), only when it is the user's: never when it is a briefing destination in the composed set (its own `into`, which every shipped agent pack's `after` names, or another pack's — a hand-written one there is the adoption gate's to move into the local pack, which composes it back) or a path the briefing record lists with `HostBriefingOwner`, compared by path and then by file identity (`os.SameFile`: a symlink or hard link to either is the same file, the dotfiles-manager layout that, compared by path alone, read yolo's previous output back in and grew the file on every apply); and never opened when it cannot be read as a file (a dangling link on its path, anything but a regular file, a read error), the destination composed without it. A destination's `after` is the first contribution at that path carrying one, in pack order: a borrower's synthesized copy carries none. Report: a prepended file is one line naming it, printed with the destination's own line when that would change and `--verbose` once settled; a skip as yolo's output is `--verbose` only, since every home reaches it on every run; an unreadable file is a yellow warning in a jail launch's words, never a refusal. ✅ Built 2026-10-04 | 2026-10-04 | [DP-B26](#54-the-host-notch-and-the-entry-point), [OQ-HC1](../reference/host-agent-environment.md#oq-hc1) |
 | <a id="DP-I14"></a>DP-I14 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* **macos-user relays the two port keys' remaps.** One TCP relay per entry whose two port numbers differ, opened by the launch outside the sandbox (in Go: the backend bakes no socat) when the session starts — inside the backend, through `macosuser.JailDaemons.OnLaunch`, after every step that can refuse the launch, its preconditions and its nix build included, so a refused or still-building launch publishes nothing — and closed with its live connections when the command exits. A relay never listens on a port the launch picked for one of its own served addresses, since those picks go free before the sandbox starts and the guest daemon handed one may not have bound it yet. A `network.ports` "[IP:]HOST:JAIL" relay listens on IP:HOST, or on 0.0.0.0:HOST when the entry names no address, which is podman `-p`'s default (inferred, not measured on a Mac), and dials 127.0.0.1:JAIL; so it publishes whatever listens on the Mac's 127.0.0.1:JAIL — the sandbox's service, or one of the human's own, either bound to 127.0.0.1 alone — on a real interface, which podman's `-p` never does, and the relay's launch line says so, naming the `127.0.0.1:HOST:JAIL` entry that keeps it on the Mac, whenever it does not listen on loopback. A `network.forward_host_ports` "JAIL:HOST" relay listens on 127.0.0.1:JAIL and dials 127.0.0.1:HOST, as the container path's host socat does. **TCP only**: a `/udp` remap is named in the port-key notice as not relayed, with a container runtime as the next step. **Gated on the mode the launch resolves** (`resolveNetModeSource`): an explicit `network.mode: "host"` or a typed `--network host` drops both keys, as on podman, and the notice names whichever set it; under the seal no relay runs, since the seal hands a build no forward and no published port. A same-port entry gets no relay: it is already satisfied, and a listener would take the port its service holds. A relay whose port is in use warns, naming the entry and `lsof -iTCP:<port> -sTCP:LISTEN`, and the launch goes on (the socat-absent shape) while the relay retries the port every second and takes it once it frees: two terminals in one workspace are two sessions, each opening its own relays, so without the retry a remap the first session's relay held went when that session ended, under the second session's agent. Any other listen failure warns and skips the entry. A `--dry-run` prints *Would relay …* and opens nothing. One plan (`run.planMacosUserPortRelays`) feeds the relays, the notice and the agent's briefing, whose standing constraints (`run.backendLimits`, through `refreshJailBriefings`) name each relayed remap and, beside a `ports` relay, name the relays as the one exception to "nothing publishes a port" and to "bind to `127.0.0.1`"; the notice for a non-empty `ports` list ends with the step that keeps a service private (bind it to `127.0.0.1`, on a port no relay publishes on a real interface, or use a container runtime). **Not built:** SBPL `network-bind` confinement ([G13](../plans/setup-support-gaps.md)'s confinement half; the loopback re-allow it needs is unmeasured), and a listener bound to `::1` alone is not reached, since the relays dial 127.0.0.1. ✅ Built 2026-10-05; unit-tested on Linux, not yet run on a Mac (`TestMacosUserRelaysPortRemaps`) | 2026-10-05 | [§5.1.1](#511-dp-b3-by-entry-form-and-why-the-remedy-is-not-refusal), [DP-B3](#51-macos-user-read-by-nobody-warned-by-nobody), [DP-L2](#6-alignable-with-the-mechanism-and-its-cost) |
 | <a id="DP-I15"></a>DP-I15 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* **A directory `host_files` source crosses on macos-user by a confined, capped COPY.** DP-D15's size reason ("we can't do /ctx by copying, some of these directories are huge") does not reach this key: on a container backend the entry is bound and then copied into the home at boot (`entrypoint.stageHostFile`), so it is a launch-time copy on every backend that delivers it. The host CLI copies it into the root-owned context tree through an `os.Root` on the source, following a link only where it resolves inside it, to a file or a folder (`run.copyCtxTreeConfined`), and records each file's permission bits beside the copy; the bootstrap, which runs outside Seatbelt, merges it into the home through an `os.Root` on the destination, creates each file with its recorded bits and refuses any link it meets there (`entrypoint.copyTreeBeneath`; [`context-mounts.md` CX-D26](../reference/context-mounts.md#CX-D26)). **The cap is 32 MiB and 4096 files and folders per entry, 64 MiB and 8192 per launch**, every write charged before it is made: measured 2026-10-05 in this repo's jail, regular-file bytes with links followed and entries as files plus directories, ~/.ssh 92 bytes in 2, ~/.config/git 947 in 3, ~/.config/nvim 4,860 in 9, ~/.config/opencode 526,352 in 65, ~/.config/go 686,623 in 58, a whole ~/.config 1,877,305 in 191, and the host log directory this repo's yolo-jail.jsonc mounts 2,662,745 in 39; the per-entry caps are workspace skills' ([WS-D18](../reference/agent-briefings.md#ws-d18)) and sit about 12× and 21× above the largest. Over the cap, or a copy that fails, ENDS the launch naming the entry and the remedies (split into file entries; podman; Apple Container 1.1.0), the file branch's fail-closed rule, rather than a partial tree that looks like the user's. ⚠ No `~/.aws` was measured (none in the jail): the HUMAN check is a real `~/.aws` with `aws-auth -p bedrock` | 2026-10-05 | [DP-D15](#7-ruled-divergent-and-the-ones-i-would-re-open), note 3 of [§6.1](#61-dp-l1-the-mechanism-is-a-copy-and-what-nobody-has-measured) |
+| <a id="DP-I16"></a><a id="OQ-DP10"></a>DP-I16 ([OQ-DP10](#OQ-DP10)) | *Designer decision (2026-12-07, reversible by the owner; warning text update not yet built).* **Option (a) — leave `resources.pids_limit` warned on `macos-user`, and update its `setupcensus` notice (`internal/setupcensus/configkeys.go`, printed by `macosuser.printResourceDispositions`) to name `kern.maxprocperuid` and `podman-self`.** Standing ruling [DP-D1](#7-ruled-divergent-and-the-ones-i-would-re-open) (*"a cap a user believes in but that does not hold is worse than a documented absence"*) already rejected `RLIMIT_NPROC` because it is per-UID, colliding across concurrent sessions on `_yolojail` (`seatbelt-yolo-account`) and across the invoking user's own host processes under `seatbelt-self`. The warning should name macOS's per-UID kernel cap (`kern.maxprocperuid`) accurately across both Seatbelt setups — under `seatbelt-yolo-account` a fork bomb exhausts `_yolojail`'s per-UID slots rather than the human's, whereas under `seatbelt-self` the sandbox runs as the invoking user and shares that user's per-UID cap — and name `podman-self` as the next step for a kernel-enforced per-jail PID cap (Apple Container drops `resources.pids_limit`). Rejected alternatives: **(b)** a sampled count on `session-guard`'s 2 s polling loop cannot stop a fork bomb (which fills the process table in milliseconds between samples) and would claim a guard it cannot provide, violating [DP-D1](#7-ruled-divergent-and-the-ones-i-would-re-open); **(c)** a root-owned `launchd` watchdog would add a standing privileged daemon that `macos-user` has never had (and `seatbelt-self` runs unprivileged without `sudo`) for a per-UID limit the kernel already enforces. `TestMacosUserMemoryGuard` still logs `kern.maxproc`, `kern.maxprocperuid` and `ulimit -u` on a Mac | 2026-12-07 | [DP-D1](#7-ruled-divergent-and-the-ones-i-would-re-open) |
