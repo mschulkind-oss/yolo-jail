@@ -513,7 +513,7 @@ func (s Set) JailBoundNames(from []*Loophole, runtime string) []string {
 // container argv decided at launch (docs/reference/loophole-grants.md §4.4). It is read
 // from the manifest's shape, never from a name.
 func (l *Loophole) Mediated() bool {
-	return l.HostDaemon != nil || l.CallBroker != nil || (l.JailDaemon != nil && len(l.JailDaemon.HostCmd) > 0)
+	return l.HostDaemon != nil || l.CallBroker != nil || l.HTTPProxy != nil || (l.JailDaemon != nil && len(l.JailDaemon.HostCmd) > 0)
 }
 
 // grantWithholdsBinds is whether m's binds and devices stay out of the jail for want of a
@@ -823,6 +823,18 @@ func CoreCallBrokerHostDaemon() *HostDaemon {
 		Publishes: PublishesSocket, RequestEnd: RequestEndFramed, Preamble: true, LaunchInput: "call-broker-scope"}
 }
 
+// CoreHTTPAuthProxyHostDaemon is runtime metadata for declarative `[http_proxy]` loopholes,
+// never a pack manifest command. It is wired for `publishes = "socket"` and `{settings}`
+// resolution, and its selected declaration is admitted by Set.ManifestHostDaemonSpecs' origin gate.
+func CoreHTTPAuthProxyHostDaemon() *HostDaemon {
+	return &HostDaemon{
+		Cmd:        []string{"yolo", "internal", "daemon", "http-auth-proxy", "--socket", "{socket}", "--settings", "{settings}"},
+		Publishes:  PublishesSocket,
+		RequestEnd: RequestEndFramed,
+		Preamble:   true,
+	}
+}
+
 // See gateAdmitsCrossing; Set.ManifestHostDaemonSpecs is the gated form.
 func ManifestHostDaemonSpecs(loopholes []*Loophole) *jsonx.OrderedMap {
 	return manifestHostDaemonSpecs(loopholes, nil)
@@ -838,7 +850,7 @@ func (s Set) ManifestHostDaemonSpecs(from []*Loophole) *jsonx.OrderedMap {
 func manifestHostDaemonSpecs(loopholes []*Loophole, gate *Set) *jsonx.OrderedMap {
 	out := jsonx.NewOrderedMap()
 	for _, m := range loopholes {
-		if m.FromConfig() || (m.HostDaemon == nil && m.CallBroker == nil) {
+		if m.FromConfig() || (m.HostDaemon == nil && m.CallBroker == nil && m.HTTPProxy == nil) {
 			continue
 		}
 		if !m.Active() {
@@ -852,6 +864,16 @@ func manifestHostDaemonSpecs(loopholes []*Loophole, gate *Set) *jsonx.OrderedMap
 			// executable, fronted socket and private launch input for this record.
 			spec := jsonx.NewOrderedMap()
 			spec.Set("command", toAnySlice(CoreCallBrokerHostDaemon().Cmd))
+			spec.Set("description", m.Description)
+			out.Set(m.Name, spec)
+			continue
+		}
+		if m.HTTPProxy != nil {
+			// http_proxy excludes a pack-owned host_daemon. Core runs its own reverse proxy
+			// behind publishes = "socket" with {settings} resolved to the loophole's state dir.
+			cmd := substituteAll(CoreHTTPAuthProxyHostDaemon().Cmd, loopholedecl.TokenSettings, SettingsFileFor(m.Name))
+			spec := jsonx.NewOrderedMap()
+			spec.Set("command", toAnySlice(cmd))
 			spec.Set("description", m.Description)
 			out.Set(m.Name, spec)
 			continue

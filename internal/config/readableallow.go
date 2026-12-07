@@ -40,12 +40,14 @@ type ReadablePackDeclaration struct {
 	Access     string
 	Grants     []loopholedecl.Grant
 	CallBroker *loopholedecl.CallBroker
+	HTTPProxy  *loopholedecl.HTTPProxy
 }
 
 // clone is a detached copy: the settings' defaults and the grants are copied, not shared.
 func (d ReadablePackDeclaration) clone() ReadablePackDeclaration {
 	d.Settings = cloneReadableSettingDecls(d.Settings)
 	d.CallBroker = cloneReadableCallBroker(d.CallBroker)
+	d.HTTPProxy = cloneReadableHTTPProxy(d.HTTPProxy)
 	if d.Grants != nil {
 		d.Grants = append([]loopholedecl.Grant(nil), d.Grants...)
 	}
@@ -252,6 +254,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 	}
 	selected := readableSet(input.SelectedPacks)
 	grantPacks, selectedGrants := loopholeGrantDeclarationsOf(input.PackSettings, selected)
+	httpProxyPacks := httpProxyDeclarationsOf(input.PackSettings)
 	plan := ReadableAllowancePlan{PackSettings: map[string]map[string]any{}, PackSettingOrigins: map[string]map[string][]string{}}
 	seenSources := map[string]bool{}
 	for _, declaration := range input.Declarations {
@@ -440,6 +443,13 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 			if settingErr != nil {
 				return plan, fmt.Errorf("allow.%s.%s: %w", name, key, settingErr)
 			}
+			if httpProxyPacks[name] != nil {
+				var hpErr error
+				normalized, hpErr = validateHTTPProxySettingValue(key, normalized)
+				if hpErr != nil {
+					return plan, fmt.Errorf("allow.%s.%s: %w", name, key, hpErr)
+				}
+			}
 			if selected[name] {
 				putReadableSetting(&plan, name, key, normalized, input.UserOrigins["allow."+name+"."+key])
 			}
@@ -532,6 +542,21 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 				}
 				if !found {
 					return plan, fmt.Errorf("requests.%s.%s is not declared; declared pack settings are %s", name, key, strings.Join(readableSettingNames(declaredSettings), ", "))
+				}
+				if httpProxyPacks[name] != nil && (key == loopholedecl.SettingKeyHTTPProxyAllowedRoutes || key == loopholedecl.SettingKeyHTTPProxyAllowedMethods) {
+					value := readableValue(table, key)
+					normalized, settingErr := readableSettingValue(value, setting)
+					if settingErr != nil {
+						return plan, fmt.Errorf("requests.%s.%s: %w", name, key, settingErr)
+					}
+					bounded, boundErr := validateHTTPProxyWorkspaceCeilingRequest(name, key, normalized, allow)
+					if boundErr != nil {
+						return plan, boundErr
+					}
+					if selected[name] {
+						putReadableSetting(&plan, name, key, bounded, input.WorkspaceOrigins["requests."+name+"."+key])
+					}
+					continue
 				}
 				if setting.Scope == loopholedecl.SettingScopeUser {
 					return plan, fmt.Errorf("requests.%s.%s is a setting only your own config can hold. Set it with `yolo config set allow.%s.%s <value> --user`", name, key, name, key)

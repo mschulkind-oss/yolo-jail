@@ -256,7 +256,7 @@ func validateGateReadableAllowance(config *jsonx.OrderedMap, workspace string, e
 	// from the launch's running scope brokers (call brokers such as aws among them), so any
 	// other resolution error here may be one the launch does not raise.
 	var retired *RetiredReposKeyError
-	if errors.As(err, &retired) || err != nil && (hasScopedBrokerVocabulary(user, read.Config) || hasDeclarationScopedVocabulary(declarations, user, read.Config)) {
+	if errors.As(err, &retired) || err != nil && (hasScopedBrokerVocabulary(user, read.Config) || hasDeclarationScopedVocabulary(declarations, user, read.Config) || hasHTTPProxySettingsVocabulary(settings, user, read.Config)) {
 		add(errs, err.Error())
 	}
 }

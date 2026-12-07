@@ -4,10 +4,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
 
 // argsFor builds the container argv for every ENABLED loophole module under root.
@@ -985,4 +989,78 @@ func turnOff(t *testing.T, set Set, name string) {
 		t.Fatalf("%s did not load", name)
 	}
 	lp.Enabled = false
+}
+
+func TestCoreHTTPAuthProxyHostDaemonAndSettingsResolution(t *testing.T) {
+	hd := CoreHTTPAuthProxyHostDaemon()
+	if hd == nil {
+		t.Fatal("CoreHTTPAuthProxyHostDaemon() = nil")
+	}
+	if hd.Publishes != PublishesSocket {
+		t.Errorf("Publishes = %q, want %q", hd.Publishes, PublishesSocket)
+	}
+	if hd.RequestEnd != RequestEndFramed {
+		t.Errorf("RequestEnd = %q, want %q", hd.RequestEnd, RequestEndFramed)
+	}
+	if !hd.Preamble {
+		t.Error("Preamble = false, want true")
+	}
+	if !slices.Contains(hd.Cmd, "{socket}") || !slices.Contains(hd.Cmd, loopholedecl.TokenSettings) {
+		t.Errorf("Cmd = %v, want {socket} and {settings}", hd.Cmd)
+	}
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "share"))
+
+	lp := &Loophole{
+		Name:        "flapboard",
+		Path:        filepath.Join(home, "packs", "flapboard", "loopholes", "flapboard"),
+		Description: "Flapboard HTTP proxy",
+		Enabled:     true,
+		Pack:        "flapboard",
+		Source:      SourcePack,
+		Transport:   TransportLoopbackTLS,
+		HTTPProxy:   &loopholedecl.HTTPProxy{Listen: "127.0.0.1:8311", CallerToken: true},
+		Settings: []Setting{
+			{Key: loopholedecl.SettingKeyHTTPProxyURL, Type: loopholedecl.SettingTypeString, Scope: loopholedecl.SettingScopeUser},
+			{Key: loopholedecl.SettingKeyHTTPProxyTokenFile, Type: loopholedecl.SettingTypeString, Scope: loopholedecl.SettingScopeUser},
+		},
+	}
+	if !lp.Mediated() {
+		t.Error("Loophole.Mediated() = false for HTTPProxy loophole")
+	}
+
+	// Ungated ManifestHostDaemonSpecs must refuse SourcePack HTTPProxy records.
+	if specs := ManifestHostDaemonSpecs([]*Loophole{lp}); specs.Len() != 0 {
+		t.Fatalf("ungated ManifestHostDaemonSpecs admitted SourcePack HTTPProxy: %v", specs.Keys())
+	}
+
+	// Approved Set admits it with {settings} resolved to SettingsFileFor(lp.Name).
+	set := Set{all: []*Loophole{lp}, gate: map[string]bool{lp.Path: true}}
+	specs := set.ManifestHostDaemonSpecs([]*Loophole{lp})
+	if specs.Len() != 1 {
+		t.Fatalf("gated ManifestHostDaemonSpecs len = %d, want 1", specs.Len())
+	}
+	rawSpec, ok := specs.Get("flapboard")
+	if !ok {
+		t.Fatal("missing flapboard spec")
+	}
+	specMap, _ := rawSpec.(*jsonx.OrderedMap)
+	cmdVal, _ := specMap.Get("command")
+	cmdSlice, _ := cmdVal.([]any)
+	wantSettings := SettingsFileFor("flapboard")
+	foundSettings := false
+	for _, item := range cmdSlice {
+		s, _ := item.(string)
+		if s == loopholedecl.TokenSettings {
+			t.Errorf("unresolved {settings} token remained in command: %v", cmdSlice)
+		}
+		if s == wantSettings {
+			foundSettings = true
+		}
+	}
+	if !foundSettings {
+		t.Errorf("resolved command %v did not contain %q", cmdSlice, wantSettings)
+	}
 }

@@ -131,6 +131,8 @@ type Loophole struct {
 	// CallBroker is the selected manifest's call-broker declaration. It is metadata only until
 	// the core call pipeline is implemented; it never admits a daemon by itself.
 	CallBroker *loopholedecl.CallBroker
+	// HTTPProxy is the selected manifest's declarative HTTP/SSE auth-proxy declaration.
+	HTTPProxy *loopholedecl.HTTPProxy
 	// Grants is the manifest's `[[grants]]` declarations verbatim (loopholedecl/grants.go): the
 	// grant kinds a project can be granted. Nil means the loophole is ungated.
 	Grants []Grant

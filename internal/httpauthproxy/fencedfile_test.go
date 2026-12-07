@@ -1,0 +1,204 @@
+package httpauthproxy
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("EvalSymlinks(t.TempDir()): %v", err)
+	}
+	return dir
+}
+
+func TestReadFencedTokenFileValid(t *testing.T) {
+	dir := realTempDir(t)
+	tokenPath := filepath.Join(dir, "token")
+	const secret = "fb_tok_super_secret_value"
+	if err := os.WriteFile(tokenPath, []byte(secret), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	got, err := ReadFencedTokenFile(tokenPath)
+	if err != nil {
+		t.Fatalf("ReadFencedTokenFile(%q): %v", tokenPath, err)
+	}
+	if got != secret {
+		t.Fatalf("got %q, want %q", got, secret)
+	}
+	if err := ValidateFencedTokenFile(tokenPath); err != nil {
+		t.Fatalf("ValidateFencedTokenFile(%q): %v", tokenPath, err)
+	}
+}
+
+func TestReadFencedTokenFileTildeExpansion(t *testing.T) {
+	home := realTempDir(t)
+	t.Setenv("HOME", home)
+	sub := filepath.Join(home, ".config", "flapboard")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	tokenPath := filepath.Join(sub, "token")
+	const secret = "tok-tilde-123"
+	if err := os.WriteFile(tokenPath, []byte(secret), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	got, err := ReadFencedTokenFile("~/.config/flapboard/token")
+	if err != nil {
+		t.Fatalf("ReadFencedTokenFile(~/...): %v", err)
+	}
+	if got != secret {
+		t.Fatalf("got %q, want %q", got, secret)
+	}
+}
+
+func TestReadFencedTokenFileRejectsSymlinksAndTOCTOU(t *testing.T) {
+	dir := realTempDir(t)
+	realFile := filepath.Join(dir, "real-token")
+	const secret = "secret-bytes-never-leak"
+	if err := os.WriteFile(realFile, []byte(secret), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	// Leaf symlink
+	leafLink := filepath.Join(dir, "leaf-link")
+	if err := os.Symlink(realFile, leafLink); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	if _, err := ReadFencedTokenFile(leafLink); err == nil {
+		t.Fatal("ReadFencedTokenFile accepted leaf symlink")
+	} else if strings.Contains(err.Error(), leafLink) || strings.Contains(err.Error(), secret) {
+		t.Fatalf("error leaked path or secret: %v", err)
+	}
+
+	// Parent directory symlink
+	realSub := filepath.Join(dir, "real-sub")
+	if err := os.Mkdir(realSub, 0o700); err != nil {
+		t.Fatalf("Mkdir: %v", err)
+	}
+	subToken := filepath.Join(realSub, "token")
+	if err := os.WriteFile(subToken, []byte(secret), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	parentLink := filepath.Join(dir, "parent-link")
+	if err := os.Symlink(realSub, parentLink); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	linkTarget := filepath.Join(parentLink, "token")
+	if _, err := ReadFencedTokenFile(linkTarget); err == nil {
+		t.Fatal("ReadFencedTokenFile accepted parent symlink")
+	} else if strings.Contains(err.Error(), linkTarget) || strings.Contains(err.Error(), secret) {
+		t.Fatalf("error leaked path or secret: %v", err)
+	}
+
+	// TOCTOU race: swap leaf to symlink after parent directory is validated
+	raceDir := filepath.Join(dir, "race")
+	if err := os.Mkdir(raceDir, 0o700); err != nil {
+		t.Fatalf("Mkdir: %v", err)
+	}
+	raceToken := filepath.Join(raceDir, "token")
+	if err := os.WriteFile(raceToken, []byte(secret), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	_, err := ReadFencedTokenFile(raceToken, func() {
+		_ = os.Remove(raceToken)
+		if err := os.Symlink(realFile, raceToken); err != nil {
+			t.Fatalf("Symlink in TOCTOU hook: %v", err)
+		}
+	})
+	if err == nil {
+		t.Fatal("ReadFencedTokenFile accepted TOCTOU symlink swap")
+	}
+	if strings.Contains(err.Error(), raceToken) || strings.Contains(err.Error(), secret) {
+		t.Fatalf("error leaked path or secret: %v", err)
+	}
+}
+
+func TestReadFencedTokenFileRejectsBadModeTypeSizeAndContent(t *testing.T) {
+	dir := realTempDir(t)
+
+	// Wrong permissions (0644, 0400, 0660)
+	for _, perm := range []os.FileMode{0o644, 0o400, 0o660} {
+		p := filepath.Join(dir, "perm-"+perm.String())
+		const secret = "secret-val-999"
+		if err := os.WriteFile(p, []byte(secret), perm); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		if err := os.Chmod(p, perm); err != nil {
+			t.Fatalf("Chmod: %v", err)
+		}
+		if _, err := ReadFencedTokenFile(p); err == nil {
+			t.Fatalf("ReadFencedTokenFile accepted mode %v", perm)
+		} else if strings.Contains(err.Error(), p) || strings.Contains(err.Error(), secret) {
+			t.Fatalf("error leaked path or secret: %v", err)
+		}
+	}
+
+	// Directory instead of regular file
+	subDir := filepath.Join(dir, "subdir")
+	if err := os.Mkdir(subDir, 0o600); err != nil {
+		t.Fatalf("Mkdir: %v", err)
+	}
+	if _, err := ReadFencedTokenFile(subDir); err == nil {
+		t.Fatal("ReadFencedTokenFile accepted directory")
+	}
+
+	// Empty file
+	emptyPath := filepath.Join(dir, "empty")
+	if err := os.WriteFile(emptyPath, nil, 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	if _, err := ReadFencedTokenFile(emptyPath); err == nil {
+		t.Fatal("ReadFencedTokenFile accepted empty file")
+	}
+
+	// Exactly 8 KiB succeeds
+	exactPath := filepath.Join(dir, "exact-8k")
+	exactBytes := []byte(strings.Repeat("a", MaxTokenFileSize))
+	if err := os.WriteFile(exactPath, exactBytes, 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	if got, err := ReadFencedTokenFile(exactPath); err != nil || len(got) != MaxTokenFileSize {
+		t.Fatalf("ReadFencedTokenFile(8 KiB) = len %d, err %v", len(got), err)
+	}
+
+	// > 8 KiB rejected
+	tooBigPath := filepath.Join(dir, "too-big")
+	tooBigBytes := []byte(strings.Repeat("a", MaxTokenFileSize+1))
+	if err := os.WriteFile(tooBigPath, tooBigBytes, 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	if _, err := ReadFencedTokenFile(tooBigPath); err == nil {
+		t.Fatal("ReadFencedTokenFile accepted > 8 KiB file")
+	} else if strings.Contains(err.Error(), tooBigPath) || strings.Contains(err.Error(), "aaaa") {
+		t.Fatalf("error leaked path or secret: %v", err)
+	}
+
+	// Control characters rejected (newline, CR, NUL)
+	for _, bad := range []string{"secret-val\n", "secret-val\r", "secret-val\x00en", "secret-val\x1ben"} {
+		ctrlPath := filepath.Join(dir, "ctrl")
+		if err := os.WriteFile(ctrlPath, []byte(bad), 0o600); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		if _, err := ReadFencedTokenFile(ctrlPath); err == nil {
+			t.Fatalf("ReadFencedTokenFile accepted control char in %q", bad)
+		} else if strings.Contains(err.Error(), ctrlPath) || strings.Contains(err.Error(), "secret-val") {
+			t.Fatalf("error leaked path or secret: %v", err)
+		}
+	}
+
+	// Relative or traversal path rejected without leaking path
+	for _, rel := range []string{"", "relative/token", "/etc/../tmp/token", "~/../token", "~"} {
+		if _, err := ReadFencedTokenFile(rel); err == nil {
+			t.Fatalf("ReadFencedTokenFile accepted %q", rel)
+		} else if rel != "" && strings.Contains(err.Error(), rel) {
+			t.Fatalf("error leaked path %q: %v", rel, err)
+		}
+	}
+}

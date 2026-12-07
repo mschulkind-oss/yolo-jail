@@ -37,7 +37,8 @@ func ReadableDeclarationsForPacks(packs []*packload.Pack) ([]ReadableBrokerDecla
 			}
 			moduleSettings := cloneReadableSettingDecls(module.Decl.Settings)
 			settings = append(settings, ReadablePackDeclaration{Pack: pack.Name, Settings: moduleSettings,
-				Loophole: module.Name, Access: module.Decl.Access, Grants: append([]loopholedecl.Grant(nil), module.Decl.Grants...), CallBroker: cloneReadableCallBroker(module.Decl.CallBroker)})
+				Loophole: module.Name, Access: module.Decl.Access, Grants: append([]loopholedecl.Grant(nil), module.Decl.Grants...),
+				CallBroker: cloneReadableCallBroker(module.Decl.CallBroker), HTTPProxy: cloneReadableHTTPProxy(module.Decl.HTTPProxy)})
 			if module.Decl.CallBroker != nil {
 				brokers = append(brokers, readableCallBrokerDeclaration(pack.Name, module.Name, module.Decl.CallBroker, moduleSettings))
 			} else if module.Decl.Brokered != nil {

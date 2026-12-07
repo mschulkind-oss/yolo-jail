@@ -49,6 +49,8 @@ type LoopholeInfo struct {
 	Brokered *loopholedecl.Brokered
 	// CallBroker is the selected call-broker declaration, or nil.
 	CallBroker *loopholedecl.CallBroker
+	// HTTPProxy is the selected declarative HTTP/SSE auth-proxy declaration, or nil.
+	HTTPProxy *loopholedecl.HTTPProxy
 	// Grants is the loophole's `[[grants]]` declarations: their legacy keys name the legacy
 	// settings the legacy projection reads (loopholegrantlegacy.go), which the settings
 	// validator accepts though the manifest no longer declares them.
@@ -145,6 +147,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateBrokered(config, workspace, resolver, errs, warns, edit)
 	validateCallBrokerConfig(workspace, config, resolver, errs, warns, edit)
 	validateLoopholeGrants(config, workspace, errs, warns, edit)
+	validateHTTPProxyConfig(config, workspace, resolver, errs, edit)
 	validateBrokeredRequests(config, workspace, warns, edit)
 	if edit == nil {
 		// An edit's validation resolves the same authority in validateProvidersForExplicit.

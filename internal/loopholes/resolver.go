@@ -64,11 +64,14 @@ func (r *Resolver) Known() (map[string]config.LoopholeInfo, bool) {
 			// A canonical call_broker block participates in config metadata and the change gate,
 			// but does not activate a broker runtime.
 			CallBroker: lp.CallBroker,
+			// A declarative http_proxy block participates in config validation and host-daemon
+			// settings resolution.
+			HTTPProxy: lp.HTTPProxy,
 			// The `[[grants]]` declarations, whose legacy keys name the legacy settings the
 			// legacy projection reads (config/loopholegrantlegacy.go).
 			Grants: lp.Grants,
 		}
-		if lp.HostDaemon != nil || lp.CallBroker != nil {
+		if lp.HostDaemon != nil || lp.CallBroker != nil || lp.HTTPProxy != nil {
 			info.StateDir = lp.StateDir()
 		}
 		out[lp.Name] = info

@@ -83,8 +83,15 @@ func validateLoopholeSettings(spec *jsonx.OrderedMap, path string, info *Loophol
 			add(errs, keyPath+": expected "+settingTypePhrase(decl.Type)+", got null")
 			continue
 		}
-		if _, typeErr := loopholedecl.CoerceSettingValue(decl.Type, value); typeErr != "" {
+		coerced, typeErr := loopholedecl.CoerceSettingValue(decl.Type, value)
+		if typeErr != "" {
 			add(errs, keyPath+": "+typeErr)
+			continue
+		}
+		if info.HTTPProxy != nil {
+			if _, hpErr := validateHTTPProxySettingValue(key, coerced); hpErr != nil {
+				add(errs, keyPath+": "+hpErr.Error())
+			}
 		}
 	}
 }
