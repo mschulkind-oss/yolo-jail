@@ -1559,5 +1559,5 @@ fail silently at boot.
   `yolo openai-auth header`, `yolo copilot-auth header`, matching `yolo mcp-auth header SERVER`) so
   long-running host daemons like `tokenbadger` receive only an audited, short-lived access token
   instead of reading `~/.local/share/yolo-jail/home/.claude-shared-credentials/.credentials.json`
-  (which carries the live refresh token). Touches TCB brokers; queue after [`copilot-wire-bridge.md`](../design/copilot-wire-bridge.md) finishes.
+  (which carries the live refresh token). Touches TCB brokers; builds on [`agent-credentials.md`](../reference/agent-credentials.md#the-github-copilot-credential-service).
 

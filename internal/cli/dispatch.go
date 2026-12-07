@@ -51,7 +51,7 @@ var registry = map[string]func(args []string) int{
 	// (claudeauth.go; docs/design/claude-login-without-interception.md, OQ-CL2).
 	"claude-auth": runClaudeAuth,
 	// The host operator's verbs for the machine's GitHub Copilot login
-	// (copilotauth.go; docs/design/copilot-wire-bridge.md, CWB-D3).
+	// (copilotauth.go; docs/reference/agent-credentials.md#CWB-D3).
 	"copilot-auth": runCopilotAuth,
 	"prune":        runPrune,
 	"stores":       runStores,

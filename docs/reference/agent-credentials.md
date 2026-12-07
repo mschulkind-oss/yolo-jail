@@ -15,6 +15,8 @@ covers:
   - internal/cli/run/nativeclaudecoordination_test.go
   - internal/cli/run/macosctxtree.go
   - internal/cli/claudeauth.go
+  - internal/cli/copilotauth.go
+  - internal/copilotauth/
   - internal/config/envsources.go
   - internal/config/load.go
   - internal/config/userlayer.go
@@ -42,6 +44,7 @@ covers:
   - internal/openaiauthhost/
   - internal/cli/run/openaiauthmigration.go
   - packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js
+  - packs/pi/home/.pi/agent/extensions/yolo-copilot-auth.js
   - packs/opencode/home/.config/opencode/plugins/yolo-openai-auth.js
   - internal/macosuser/seatbelt.go
   - internal/macosuser/envfile.go
@@ -52,6 +55,7 @@ covers:
   - internal/packdecl/envoverride.go
   - internal/packload/envoverride.go
   - packs/claude-auth/loopholes/claude-oauth-broker/
+  - packs/copilot-auth/loopholes/copilot-auth-broker/
   - packs/codex-auth/
   - packs/aws-auth/
 tags: [credentials, security, boundary, env_sources, host_files, broker, oauth, aws, bedrock, sso]
@@ -86,7 +90,13 @@ the universal login sharing design (`universal-login-sharing.md`) graduated into
 [Why it's this way](#why-its-this-way) ([`ULS-D1`](#ULS-D1)–[`ULS-D3`](#ULS-D3) /
 [`OQ-ULS1`](#OQ-ULS1)–[`OQ-ULS3`](#OQ-ULS3)): unit tests are
 MEASURED; live `yolo host -- pi` and `yolo host -- claude` login/refresh turns against a real
-provider on a real host remain UNMEASURED.
+provider on a real host remain UNMEASURED. On 2026-12-07 (verified against `180866f81`), the
+brokered GitHub Copilot auth design (`copilot-wire-bridge.md`) graduated into
+[The GitHub Copilot credential service](#the-github-copilot-credential-service),
+[Why it's this way](#why-its-this-way) ([`CWB-D1`](#CWB-D1)–[`CWB-D6`](#CWB-D6)), and
+[`wire-bridge.md`](wire-bridge.md#the-github-copilot-provider-route-providergithub-copilotsubpath):
+unit tests and end-to-end integration tests with a stub GitHub Copilot upstream are MEASURED; live
+GitHub Device Flow login against `github.com` remains UNMEASURED.
 
 yolo-jail's credential story is **structural, not a policy one**: host credentials are
 *physically absent* from the jail, and the only credentials an agent can reach are ones a human
@@ -966,34 +976,50 @@ in that home is stopped once, when no other launch of it is live
 
 `packs/copilot-auth` owns the `copilot-auth-broker` loophole
 (`packs/copilot-auth/loopholes/copilot-auth-broker/loophole.toml`), a host daemon
-(`yolo internal daemon copilot-auth-broker`) that keeps the long-lived GitHub OAuth token
-(`github_token`) strictly on the host and serves short-lived Copilot API tokens to
-[`wire-bridge`](wire-bridge.md). Its canonical store is
-`~/.local/share/yolo-jail/state/copilot-auth-broker/credentials.json` (mode `0600` in a `0700`
-directory), serialized under `refresh.lock` (`5s` `flock` timeout) with a `5m` proactive refresh
-margin. Because `loophole.toml` sets `state_files = [".mount-sentinel"]`, `credentials.json` is
-never bind-mounted into any jail.
+(`yolo internal daemon copilot-auth-broker`, `detach = true`, one per jail) that keeps the
+long-lived GitHub OAuth token (`github_token`) strictly on the host and serves short-lived
+(~30 min) Copilot API tokens to [`wire-bridge`](wire-bridge.md) ([`CWB-D1`](#CWB-D1)). Its
+canonical store is `~/.local/share/yolo-jail/state/copilot-auth-broker/credentials.json` (mode
+`0600` in a `0700` directory, `1 MiB` max read, atomic temp-file + `fsync` + `rename`), serialized
+under `refresh.lock` (`5s` `flock` timeout) with double-checked refresh (`5m` proactive margin,
+`15s` upstream HTTP timeout, monotonic `generation`). `api_base_url` is derived from `proxy-ep=`
+in the minted Copilot token (`proxy.xxx` → `https://api.xxx`, falling back to
+`https://copilot-api.<enterprise_domain>` or `https://api.individual.githubcopilot.com`). Because
+`loophole.toml` sets `state_files = [".mount-sentinel"]`, `credentials.json` is never bind-mounted
+into any jail ([`CWB-D3`](#CWB-D3)).
 
 The broker exposes `POST /v1/token` and `GET /v1/status` (neither ever returns `github_token`):
 over `loopback-tls` (`YOLO_SERVICE_COPILOT_AUTH_BROKER_ENDPOINT`) in jails, and over a private
 mode-`0600` `AF_UNIX` socket (`YOLO_COPILOT_AUTH_HOST_SOCKET`) for `macos-user` and
-`yolo host -- pi`.
+`yolo host -- pi`. When `credentials.json` is absent or GitHub rejects `github_token` with
+`401`/`403`, the broker returns `401` (`login_required`) naming `yolo copilot-auth login` and
+`yolo copilot-auth import`; upstream `429`/`5xx` or timeouts return `502`/`503` without discarding
+`github_token`.
 
-`packs/copilot-auth` declares `needs = [{ pack = "wire-bridge", when_bins = ["pi"] }]`: when
-`pi` is selected alongside `copilot-auth` (`packs = ["pi", "copilot-auth"]`), `wire-bridge`
-joins the launch and serves `/provider/github-copilot/<subpath>` on `via_address` (gated by
-`YOLO_SERVICE_WIRE_BRIDGE_TOKEN`). `packs/pi`'s `yolo-copilot-auth.js` extension activates when
-`YOLO_PI_COPILOT_BRIDGE_URL` and `YOLO_SERVICE_WIRE_BRIDGE_TOKEN` are set, overriding `oauth`
-resolution so any stale `"github-copilot"` entry in `auth.json` cannot bypass the bridge. On
+`packs/copilot-auth` declares `needs = [{ pack = "wire-bridge", when_bins = ["pi"] }]`
+([`CWB-D5`](#CWB-D5)): when `pi` is selected alongside `copilot-auth`
+(`packs = ["pi", "copilot-auth"]`), `wire-bridge` joins the launch and serves
+`/provider/github-copilot/<subpath>` on `via_address` (gated by `YOLO_SERVICE_WIRE_BRIDGE_TOKEN`,
+[`CWB-D4`](#CWB-D4)). `packs/pi`'s `yolo-copilot-auth.js` extension activates exclusively when
+both `YOLO_PI_COPILOT_BRIDGE_URL` and `YOLO_SERVICE_WIRE_BRIDGE_TOKEN` are set, preserving all
+five built-in Copilot APIs and model catalog while overriding `oauth` resolution so any stale
+`"github-copilot"` entry in `auth.json` cannot bypass the bridge ([`CWB-D2`](#CWB-D2)). On
 `yolo host -- pi`, `yolo` starts a per-launch `copilot-auth-broker` and `wire-bridge` host half
-and exports both env vars with zero files written under `~/.pi/agent/`. Selecting `copilot`
-without `pi` does not pull `wire-bridge`.
+and exports both env vars with zero files written under `~/.pi/agent/` (preserving
+[`HS-D31`](../design/host-notch-services.md#HS-D31)). Bare `pi` (outside yolo) sees
+`YOLO_PI_COPILOT_BRIDGE_URL` unset and keeps using `~/.pi/agent/auth.json` unchanged. Selecting
+`copilot` without `pi` does not pull `wire-bridge`; `packs/copilot` keeps its own GitHub CLI
+login, and `opencode` / `oh-omp` can adopt the agent-agnostic `/provider/github-copilot/<subpath>`
+route in a follow-up without broker or bridge protocol changes.
 
-The host operator verbs are `yolo copilot-auth <login|import|status|logout>`:
+`.pi-shared-credentials/auth.json` and `host_shared_credentials` stay intact for non-brokered
+providers, and yolo never silently reads, migrates, mutates, or falls back to `auth.json` for
+`github-copilot` when `copilot-auth` is selected ([`CWB-D6`](#CWB-D6)). The host operator verbs
+are `yolo copilot-auth <login|import|status|logout>`:
 
 - `yolo copilot-auth login [--enterprise <domain>]`: runs GitHub Device Flow, validates the token
   against `/copilot_internal/v2/token`, and writes `credentials.json` atomically under
-  `refresh.lock`.
+  `refresh.lock` (leaving any existing `credentials.json` untouched on error or cancellation).
 - `yolo copilot-auth import [--from <path>]`: explicitly adopts a `"github-copilot"` OAuth entry
   from `--from` (or `.pi-shared-credentials/auth.json` / the host pi agent `auth.json`),
   validates it upstream, writes `credentials.json` without mutating the source file, and prints
@@ -1854,6 +1880,12 @@ Rulings a future change would otherwise undo, kept with their original IDs.
 | <a id="ULS-D1"></a><a id="OQ-ULS1"></a>**ULS-D1 ([OQ-ULS1](#OQ-ULS1))** (*designer decision, 2026-12-02, reversible by the owner*): **managed host views under `paths.HostAgentStoreDir(<pack>)` (`0700`, never mounted by any jail), never mutating `$HOME`** | Brokered packs (`claude`) keep their live broker view ([CL-D27](../design/claude-login-without-interception.md#CL-D27)); non-brokered `shared_credentials` packs declaring `host_view` (`pi` first, via `session_home`) use launch-boundary seed and exit-boundary harvest under a host-only `flock` (`5s` timeout, `O_NOFOLLOW`, `1 MiB` cap, atomic `0600` writes, resident parent, non-fatal fallback to real-home login). Packs without a narrow redirection knob (`agy`, `muse-code`) decline with a disclosure. Machine-scope credential dirs and broker canonical stores are durable user credential state excluded from `yolo prune` / state resets. Rejected: **B** (symlinking `$HOME` into the machine store — violates [OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) and real-home isolation); **C** (a host credential daemon per provider — unnecessary machinery for non-brokered files). |
 | <a id="ULS-D2"></a><a id="OQ-ULS2"></a>**ULS-D2 ([OQ-ULS2](#OQ-ULS2))** (*designer decision, 2026-12-02, reversible by the owner*): **opt-in twice — pack-declared `host_view` plus user-scope `host_shared_credentials = true` (default `false`)** | Workspace/project config is refused naming `yolo config set host_shared_credentials true --user`, and workspace packs cannot declare `shared_credentials` or `host_view`. `YOLO_CLAUDE_CREDENTIAL_VIEW=1` stays honored until [CL-D7](../design/claude-login-without-interception.md#CL-D7) retires it. Rejected: **B** (on by default on landing — overturns the standing credential-boundary warning without a real-machine measurement; owner may flip the default later); **C** (per-provider user config — premature complexity for four packs). |
 | <a id="ULS-D3"></a><a id="OQ-ULS3"></a>**ULS-D3 ([OQ-ULS3](#OQ-ULS3))** (*designer decision, 2026-12-02, reversible by the owner*): **cross-agent model-login translation (`pi`/`muse-code`) is out of scope; leave two stores** | Each pack keeps its own machine-scope store (`.pi-shared-credentials/auth.json` and `.muse-shared-credentials/auth.json`). Reopen only if a second concrete agent pair needs model-login translation or upstream schemas/refresh ownership converge. Rejected: **A** (one file, dual-parse — disproved 2026-10-13: pi's `ReadOnlyAuthStorage.load()` rejects both candidate shapes, and the packs declare different `at` dirs); **B** (general derive/transform framework — disproportionate core complexity and two-way refresh-race risk for one vendor-specific pair). |
+| <a id="CWB-D1"></a>**CWB-D1** (*designer decision, 2026-12-07, reversible by the owner*): **host token-mint broker (`copilot-auth-broker`) + upstream HTTPS in `wire-bridge`** | `copilot-auth-broker` keeps the long-lived GitHub OAuth token strictly on the host, exchanges it for short-lived (~30 min) Copilot API tokens under `refresh.lock`, and serves `{copilot_token, expires_at, api_base_url, generation}` to `wire-bridge` over loopback-TLS (jails) or private `AF_UNIX` socket (host half); `wire-bridge` makes the upstream HTTPS call. Matches `openai-auth-broker` and `aws-auth` for two-tier credentials and avoids double-hopping SSE streams. Rejected: **host-side HTTPS termination in `copilot-auth-broker`** (keeps even the ~30-min token out of the jail, at the cost of double-proxying every LLM SSE stream and duplicating `wire-bridge`'s HTTP proxy machinery). |
+| <a id="CWB-D2"></a>**CWB-D2** (*designer decision, 2026-12-07, reversible by the owner*): **env-driven `yolo-copilot-auth.js` extension in `packs/pi` across all notches** | `pi` receives `YOLO_PI_COPILOT_BRIDGE_URL` + `YOLO_SERVICE_WIRE_BRIDGE_TOKEN` in jails, `macos-user`, and `yolo host -- pi`, overriding `github-copilot` in-process while preserving all five built-in APIs and catalog entries, defeating `model-registry.js:60`'s `auth.json` OAuth `baseUrl` override, leaving bare `pi` untouched, and keeping [`HS-D31`](../design/host-notch-services.md#HS-D31) intact (zero files written at `yolo host -- pi`). Rejected: **rendering a per-launch `models.json` in `session_home` on `yolo host -- pi`** (relaxes `HS-D31` and still loses to a legacy `"github-copilot"` entry in `auth.json`). |
+| <a id="CWB-D3"></a>**CWB-D3** (*designer decision, 2026-12-07, reversible by the owner*): **host-only canonical store + `yolo copilot-auth <login\|status\|import\|logout>` operator CLI** | Store at `~/.local/share/yolo-jail/state/copilot-auth-broker/credentials.json` (`0600`), flock-serialized via `refresh.lock` (`5s` timeout) with double-checked refresh (`5m` proactive margin, `15s` upstream timeout, atomic rename) and `state_files = [".mount-sentinel"]`. Supports both `github.com` and GitHub Enterprise domains (`--enterprise`), deriving `api_base_url` from `proxy-ep=`. Mirrors `openai-auth-broker` and `claude-oauth-broker`. |
+| <a id="CWB-D4"></a>**CWB-D4** (*designer decision, 2026-12-07, reversible by the owner*): **provider-scoped `/provider/github-copilot/<subpath>` route on `wire-bridge`'s `via_address`** | Authenticated by `YOLO_SERVICE_WIRE_BRIDGE_TOKEN`, allowlisting Copilot's chat, responses, Anthropic-messages, models, policy, and classifier subpaths, stripping caller auth, injecting `Authorization: Bearer <copilot_token>` + `COPILOT_HEADERS`, caching tokens in memory with singleflight, and retrying once on upstream `401`. Chosen over `/agent/<agent>/` so `github-copilot` works in mixed provider sets (`["bedrock-bridge", "copilot"]`) and default multi-provider `pi` sessions without route collision ([`wire-bridge.md`](wire-bridge.md#the-github-copilot-provider-route-providergithub-copilotsubpath)). |
+| <a id="CWB-D5"></a>**CWB-D5** (*designer decision, 2026-12-07, reversible by the owner*): **`packs/copilot-auth` owns `loopholes/copilot-auth-broker` and conditionally needs `wire-bridge` when `pi` is selected (`when_bins = ["pi"]`)** | Follows [`OQ-PE5`](providers.md#OQ-PE5), [`OQ-A10`](loophole-system.md#oq-a10), and [`BR-D27`](providers.md#BR-D27): keeps `packs = ["copilot"]` free of an idle `wire-bridge` while automatically joining `wire-bridge` for `packs = ["pi", "copilot-auth"]`. `opencode` and `oh-omp` can adopt the same route in a follow-up without broker or bridge changes. |
+| <a id="CWB-D6"></a>**CWB-D6** (*designer decision, 2026-12-07, reversible by the owner*): **explicit `yolo copilot-auth import`, no silent migration or fallback, and `.pi-shared-credentials` retained** | Existing `auth.json` files are never silently read or mutated; unauthenticated broker calls fail loudly naming `yolo copilot-auth login` and `yolo copilot-auth import`; `.pi-shared-credentials` and `host_shared_credentials` remain intact for non-brokered providers. |
 
 ## Current values
 

@@ -26,7 +26,7 @@ const (
 	DefaultViaListenAddr = "127.0.0.1:8216"
 
 	// CopilotRoutePrefix is the provider-scoped path prefix on via_address for GitHub
-	// Copilot inference (docs/design/copilot-wire-bridge.md CWB-D4).
+	// Copilot inference (docs/reference/agent-credentials.md#CWB-D4).
 	CopilotRoutePrefix = "/provider/github-copilot"
 
 	// CopilotHostSocketEnv is the private AF_UNIX socket path handed to wire-bridge's
