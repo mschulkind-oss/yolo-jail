@@ -202,9 +202,13 @@ func serviceEndpointEnvArgs(in *assembleInput, o *Options) []string {
 			out = append(out, "-e", hostServiceEnvVar(bridge.Name)+"="+
 				paths.JailHostServicesDir+"/"+bridge.Endpoint)
 			ready = append(ready, bridge.Name)
-			if copilotWired {
-				out = append(out, "-e", wirebridged.CopilotBridgeURLEnv+"="+
-					copilotBridgeURL(o.movedServedAddresses()))
+			if copilotWired && hasPack(in.packs, "pi") {
+				if copilotauth.HasLogin() {
+					out = append(out, "-e", wirebridged.CopilotBridgeURLEnv+"="+
+						copilotBridgeURL(o.movedServedAddresses()))
+				} else {
+					o.pr(o.Stderr).print("[yellow]" + copilotauth.UnloggedInPiNotice(nil) + "[/yellow]")
+				}
 			}
 		}
 	}
@@ -217,6 +221,15 @@ func serviceEndpointEnvArgs(in *assembleInput, o *Options) []string {
 		out = append(out, "-e", paths.JailDaemonReadyNamesEnv+"="+strings.Join(ready, ","))
 	}
 	return out
+}
+
+func hasPack(packs []*packload.Pack, name string) bool {
+	for _, p := range packs {
+		if p != nil && p.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 func copilotBridgeURL(moved map[string]string) string {

@@ -167,6 +167,13 @@ func ReadState(path string) (State, error) {
 	return loadState(path)
 }
 
+// HasLogin reports whether the canonical host Copilot credential store
+// currently holds a valid login.
+func HasLogin() bool {
+	_, err := ReadState(DefaultStatePath())
+	return err == nil
+}
+
 func ensureStateDir(dir string, create bool) error {
 	if create {
 		if err := os.MkdirAll(dir, 0o700); err != nil {

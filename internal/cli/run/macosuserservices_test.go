@@ -9,6 +9,7 @@ package run
 // no service and no agent runs.
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/url"
@@ -243,6 +244,7 @@ func TestMacosUserPiAndCopilotAuthPlansWireBridgeAndExportsBridgeEnv(t *testing.
 		officialPack(t, "wire-bridge"),
 	}
 	o, cfg, _, _ := attachFixture(t, currentJailEnv, packs, nil, nil)
+	seedTestCopilotLogin(t)
 	loopholes.SetPackModules(packLoopholeModules(packs))
 	t.Cleanup(func() { loopholes.SetPackModules(nil) })
 	o.runtime = "macos-user"
@@ -286,5 +288,33 @@ func TestMacosUserPiAndCopilotAuthPlansWireBridgeAndExportsBridgeEnv(t *testing.
 	}
 	if seenInput[wirebridged.CopilotBridgeURLEnv] != bridgeURL {
 		t.Errorf("%s = %q, want %q", wirebridged.CopilotBridgeURLEnv, seenInput[wirebridged.CopilotBridgeURLEnv], bridgeURL)
+	}
+}
+
+func TestMacosUserPiAndCopilotAuthWithholdsBridgeWhenHostNotLoggedIn(t *testing.T) {
+	packs := []*packload.Pack{
+		officialPack(t, "pi"),
+		officialPack(t, "copilot-auth"),
+		officialPack(t, "wire-bridge"),
+	}
+	o, cfg, _, _ := attachFixture(t, currentJailEnv, packs, nil, nil)
+	loopholes.SetPackModules(packLoopholeModules(packs))
+	t.Cleanup(func() { loopholes.SetPackModules(nil) })
+	var stderr bytes.Buffer
+	o.Stderr = &stderr
+	o.runtime = "macos-user"
+	o.launchServices = nil
+	if _, err := o.composePackChannel(cfg, packs, nil); err != nil {
+		t.Fatalf("composePackChannel: %v", err)
+	}
+	if len(o.launchServices) != 0 {
+		t.Errorf("launchServices = %+v, want none when host copilot-auth is not logged in", o.launchServices)
+	}
+	if got := o.copilotBridgeURL(); got != "" {
+		t.Errorf("copilotBridgeURL() = %q, want empty when host copilot-auth is not logged in", got)
+	}
+	if !strings.Contains(stderr.String(), "copilot-auth: not logged in on the host") ||
+		!strings.Contains(stderr.String(), "yolo copilot-auth") {
+		t.Errorf("expected unlogged-in copilot-auth notice on stderr:\n%s", stderr.String())
 	}
 }

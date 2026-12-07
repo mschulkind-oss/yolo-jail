@@ -818,6 +818,24 @@ func TestHostRunsALocalPacksBridgeHostHalfAndNamesItBeforeItStarts(t *testing.T)
 
 func TestHostPiWithCopilotAuthStartsBrokersExportsEnvAndWritesZeroFiles(t *testing.T) {
 	home := hostGateHome(t, `{"packs": ["pi", "copilot-auth"]}`, nil)
+	statePath := copilotauth.DefaultStatePath()
+	if err := os.MkdirAll(filepath.Dir(statePath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stateBytes, err := json.Marshal(copilotauth.State{
+		Version:          copilotauth.StateVersion,
+		GitHubToken:      "ghu_test_host_login",
+		CopilotToken:     "tid=test;exp=1900000000;proxy-ep=proxy.individual.githubcopilot.com",
+		CopilotExpiresAt: 1900000000,
+		APIBaseURL:       "https://api.individual.githubcopilot.com",
+		Generation:       1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statePath, stateBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	piAgentDir := filepath.Join(home, ".pi", "agent")
 	if err := os.MkdirAll(piAgentDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -907,5 +925,75 @@ func TestHostPiWithCopilotAuthStartsBrokersExportsEnvAndWritesZeroFiles(t *testi
 			_ = c.Close()
 			t.Errorf("wire-bridge listener at %s is still open after pi exited", movedAddr)
 		}
+	}
+}
+
+func TestHostPiWithCopilotAuthWithholdsBridgeWhenHostNotLoggedIn(t *testing.T) {
+	home := hostGateHome(t, `{"packs": ["pi", "copilot-auth"]}`, nil)
+	piAgentDir := filepath.Join(home, ".pi", "agent")
+	if err := os.MkdirAll(piAgentDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(piAgentDir, "auth.json"),
+		[]byte(`{"github-copilot":{"type":"oauth","refresh":"ghu_existing_host_pi"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	bin := filepath.Join(t.TempDir(), "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "pi"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	var copilotStarted, bridgeStarted int
+	origCopilot := startHostCopilotService
+	startHostCopilotService = func(_ io.Writer, _ copilotauth.HelperPin, _ string) (string, func(), error) {
+		copilotStarted++
+		return "/tmp/test-copilot-host.sock", func() {}, nil
+	}
+	t.Cleanup(func() { startHostCopilotService = origCopilot })
+
+	origStart := startLaunchService
+	startLaunchService = func(plan *launchservice.Plan, input map[string]string) (*launchservice.Running, error) {
+		bridgeStarted++
+		return origStart(plan, input)
+	}
+	t.Cleanup(func() { startLaunchService = origStart })
+
+	var execed bool
+	var execEnv []string
+	origExec := hostSyscallExec
+	hostSyscallExec = func(_ string, _ []string, env []string) error {
+		execed = true
+		execEnv = append([]string(nil), env...)
+		return nil
+	}
+	t.Cleanup(func() { hostSyscallExec = origExec })
+
+	var out, errw bytes.Buffer
+	rc := hostMain([]string{"--", "pi"}, &out, &errw, false, strings.NewReader(""))
+	if rc != 0 {
+		t.Fatalf("hostMain(-- pi) = %d\n%s%s", rc, out.String(), errw.String())
+	}
+	if !execed {
+		t.Fatalf("expected hostMain to exec pi directly when no launch services are needed")
+	}
+	if copilotStarted != 0 {
+		t.Errorf("copilot-auth-broker started %d times when host has no login, want 0", copilotStarted)
+	}
+	if bridgeStarted != 0 {
+		t.Errorf("wire-bridge started %d times when host has no login, want 0", bridgeStarted)
+	}
+	joinedEnv := strings.Join(execEnv, "\n")
+	if strings.Contains(joinedEnv, wirebridged.CopilotBridgeURLEnv+"=") {
+		t.Errorf("pi env must not set %s when host copilot-auth is not logged in:\n%s",
+			wirebridged.CopilotBridgeURLEnv, joinedEnv)
+	}
+	if !strings.Contains(errw.String(), "copilot-auth: not logged in on the host") ||
+		!strings.Contains(errw.String(), "yolo copilot-auth import") {
+		t.Errorf("expected unlogged-in copilot-auth import notice on stderr:\n%s", errw.String())
 	}
 }

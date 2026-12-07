@@ -1246,7 +1246,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 				launch.openAISocket = socket
 			}
 		}
-		if launch.copilotSocket == "" && len(launch.services)+len(launch.workers) > 0 &&
+		if launch.copilotSocket == "" && launch.copilotBridgeURL != "" && len(launch.services)+len(launch.workers) > 0 &&
 			launch.agent == "pi" && run.HostCopilotAuthServiceOn(launch.cfg, launch.packs) {
 			socket, stopCopilot, cerr := startHostCopilotService(errw, launch.helperPin, launch.helperJail())
 			if cerr != nil {
@@ -3136,31 +3136,37 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 		}
 		if services == hostServicesStart && c.agent == "pi" && run.HostCopilotAuthServiceOn(cfg, packs) {
 			if _, ok := packload.ServiceNamed(packs, wirebridged.ServiceName); ok {
-				var bridgePlan *launchservice.Plan
-				for _, p := range c.services {
-					if p.Service == wirebridged.ServiceName {
-						bridgePlan = p
-						break
+				if !copilotauth.HasLogin() {
+					if warn != nil {
+						warn(copilotauth.UnloggedInPiNotice(nil))
 					}
-				}
-				if bridgePlan == nil {
-					if d, aerr := launchservice.Admit(packs, wirebridged.ServiceName); aerr == nil {
-						var perr error
-						bridgePlan, perr = launchservice.NewPlan(packs, d)
-						if perr != nil {
-							c.err = perr
-							return c
+				} else {
+					var bridgePlan *launchservice.Plan
+					for _, p := range c.services {
+						if p.Service == wirebridged.ServiceName {
+							bridgePlan = p
+							break
 						}
-						c.services = append(c.services, bridgePlan)
 					}
-				}
-				if bridgePlan != nil {
-					addr := bridgePlan.Moved[wirebridged.DefaultViaListenAddr]
-					if addr == "" {
-						addr = wirebridged.DefaultViaListenAddr
+					if bridgePlan == nil {
+						if d, aerr := launchservice.Admit(packs, wirebridged.ServiceName); aerr == nil {
+							var perr error
+							bridgePlan, perr = launchservice.NewPlan(packs, d)
+							if perr != nil {
+								c.err = perr
+								return c
+							}
+							c.services = append(c.services, bridgePlan)
+						}
 					}
-					c.copilotBridgeURL = "http://" + addr + wirebridged.CopilotRoutePrefix
-					c.copilotBridgeToken = bridgePlan.Token
+					if bridgePlan != nil {
+						addr := bridgePlan.Moved[wirebridged.DefaultViaListenAddr]
+						if addr == "" {
+							addr = wirebridged.DefaultViaListenAddr
+						}
+						c.copilotBridgeURL = "http://" + addr + wirebridged.CopilotRoutePrefix
+						c.copilotBridgeToken = bridgePlan.Token
+					}
 				}
 			}
 		}

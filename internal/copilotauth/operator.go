@@ -156,3 +156,18 @@ func Status(broker Broker, candidates []string) (StatusReport, error) {
 		Generation:       state.Generation,
 	}, nil
 }
+
+// UnloggedInPiNotice returns the one-line launch notice shown when pi and
+// copilot-auth are selected but the host copilot-auth store has no login yet.
+// When a legacy "github-copilot" entry exists in candidates (or
+// DefaultImportCandidates), it leads with `yolo copilot-auth import`;
+// otherwise it leads with `yolo copilot-auth login`.
+func UnloggedInPiNotice(candidates []string) string {
+	if len(candidates) == 0 {
+		candidates = DefaultImportCandidates()
+	}
+	if _, ok := FindLegacyPiCopilotAuth(candidates); ok {
+		return "copilot-auth: not logged in on the host; pi will keep using auth.json until you run `yolo copilot-auth import` (or `yolo copilot-auth login`)."
+	}
+	return "copilot-auth: not logged in on the host; run `yolo copilot-auth login` (or `yolo copilot-auth import`) to route pi through the host broker."
+}

@@ -74,9 +74,15 @@ assert.equal(typeof cfg.oauth?.refreshToken, "function");
 assert.equal(typeof cfg.oauth?.getApiKey, "function");
 assert.equal(cfg.oauth.getApiKey({}), "bridge-tok-123");
 
-const refreshed = await cfg.oauth.refreshToken({ refresh: "ghu_old", expires: 0 });
-assert.equal(refreshed.access, "bridge-tok-123");
-assert.ok(refreshed.expires > Date.now());
+	const existing = {
+		type: "oauth",
+		refresh: "ghu_old",
+		access: "tid=old;exp=1;proxy-ep=proxy.individual.githubcopilot.com",
+		expires: 1,
+		enterpriseUrl: "ghe.example.com",
+	};
+	const refreshed = await cfg.oauth.refreshToken(existing);
+	assert.deepEqual(refreshed, existing, "refreshToken must preserve existing auth.json entry untouched");
 
 await assert.rejects(
 	() => cfg.oauth.login(),
@@ -143,11 +149,14 @@ func TestPiCopilotAuthExtensionInRealPiRuntimeDefeatsLegacyAuthJson(t *testing.T
 	}
 	script := `
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { createAgentSessionServices } from ` + jsonString(sdkURL) + `;
 
 const cwd = ` + jsonString(t.TempDir()) + `;
 const agentDir = ` + jsonString(agentDir) + `;
 const emptyAgentDir = ` + jsonString(emptyAgentDir) + `;
+const beforeAuth = fs.readFileSync(path.join(agentDir, "auth.json"), "utf8");
 const wantURL = "http://127.0.0.1:49216/provider/github-copilot";
 const wantToken = "wire-bridge-secret-token";
 
@@ -175,7 +184,10 @@ for (const api of expectedApis) {
 
 const resolved = await rt.getAuth(allModels[0]);
 assert.equal(resolved?.auth?.apiKey, wantToken, "apiKey must be wire-bridge token");
-assert.equal(resolved?.auth?.baseUrl, undefined, "auth.json oauth must not inject a baseUrl override");
+assert.equal(resolved?.auth?.baseUrl, wantURL, "auth must route to wire-bridge, never enterpriseUrl/proxy-ep");
+
+const afterAuth = fs.readFileSync(path.join(agentDir, "auth.json"), "utf8");
+assert.equal(afterAuth, beforeAuth, "yolo-copilot-auth.js must never mutate auth.json");
 `
 	if err := os.WriteFile(runner, []byte(script), 0o644); err != nil {
 		t.Fatal(err)
@@ -193,6 +205,254 @@ assert.equal(resolved?.auth?.baseUrl, undefined, "auth.json oauth must not injec
 	}
 	_ = slices.Contains([]string{}, "")
 	_ = strings.Contains("", "")
+}
+
+// TestPiCopilotAuthExtensionSurfaces401LoginRequiredWithoutMutatingAuthJson verifies that when
+// wire-bridge rejects an unauthenticated Copilot call with 401 login_required, pi:
+//   - sends the wire-bridge token to the bridge URL (never the real Copilot endpoint),
+//   - surfaces the 401 login_required error naming yolo copilot-auth login/import, and
+//   - leaves any existing github-copilot entry in auth.json byte-for-byte untouched.
+func TestPiCopilotAuthExtensionSurfaces401LoginRequiredWithoutMutatingAuthJson(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	piPkg := installedPiPackage(t)
+	p := shippedPiPack(t)
+	source, err := os.ReadFile(movedShippedFile(t, p, ".pi/agent/extensions/yolo-copilot-auth.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	home := t.TempDir()
+	agentDir := filepath.Join(home, ".pi", "agent")
+	if err := os.MkdirAll(filepath.Join(agentDir, "extensions"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agentDir, "extensions", "yolo-copilot-auth.js"), source, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	legacyAuth := map[string]any{
+		"github-copilot": map[string]any{
+			"type":          "oauth",
+			"refresh":       "ghu_legacy_secret",
+			"access":        "tid=legacy;exp=1;proxy-ep=proxy.individual.githubcopilot.com",
+			"expires":       1,
+			"enterpriseUrl": "ghe.example.com",
+		},
+	}
+	rawAuth, err := json.MarshalIndent(legacyAuth, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	authPath := filepath.Join(agentDir, "auth.json")
+	if err := os.WriteFile(authPath, rawAuth, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	runner := filepath.Join(t.TempDir(), "login_required_check.mjs")
+	sdkURL := "file://" + filepath.Join(piPkg, "dist", "core", "sdk.js")
+	script := `
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { createAgentSessionServices } from ` + jsonString(sdkURL) + `;
+
+const cwd = ` + jsonString(t.TempDir()) + `;
+const agentDir = ` + jsonString(agentDir) + `;
+const authPath = path.join(agentDir, "auth.json");
+const beforeAuth = fs.readFileSync(authPath, "utf8");
+const wantToken = "a".repeat(64);
+
+let seenAuth = "";
+let seenPath = "";
+const srv = http.createServer((req, res) => {
+	seenAuth = req.headers.authorization || "";
+	seenPath = req.url || "";
+	res.writeHead(401, { "Content-Type": "application/json" });
+	res.end(JSON.stringify({
+		error: {
+			message: "GitHub Copilot authentication required; run ` + "`yolo copilot-auth login`" + ` or ` + "`yolo copilot-auth import`" + ` on the host",
+			type: "authentication_error",
+			code: "login_required",
+		},
+	}));
+});
+await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+const port = srv.address().port;
+process.env.YOLO_PI_COPILOT_BRIDGE_URL = "http://127.0.0.1:" + port + "/provider/github-copilot";
+process.env.YOLO_SERVICE_WIRE_BRIDGE_TOKEN = wantToken;
+
+try {
+	const services = await createAgentSessionServices({ cwd, agentDir });
+	const rt = services.modelRuntime;
+	await rt.refresh({ allowNetwork: false });
+	const model = rt.getProvider("github-copilot").getAllModels()[0];
+	const stream = rt.streamSimple(model, { messages: [{ role: "user", content: "hi", timestamp: Date.now() }] }, {});
+	const res = await stream.result();
+
+	assert.equal(seenAuth, "Bearer " + wantToken, "must authenticate to wire-bridge with caller token");
+	assert.ok(seenPath.startsWith("/provider/github-copilot/"), "must hit wire-bridge copilot route, got " + seenPath);
+	assert.equal(res.stopReason, "error");
+	assert.ok(res.errorMessage.includes("401"), "expected 401 error, got: " + res.errorMessage);
+	assert.ok(res.errorMessage.includes("login_required"), "expected login_required, got: " + res.errorMessage);
+	assert.ok(res.errorMessage.includes("yolo copilot-auth login"), "expected login guidance, got: " + res.errorMessage);
+	assert.ok(res.errorMessage.includes("yolo copilot-auth import"), "expected import guidance, got: " + res.errorMessage);
+
+	const afterAuth = fs.readFileSync(authPath, "utf8");
+	assert.equal(afterAuth, beforeAuth, "auth.json must not be overwritten with yolo-wire-bridge token");
+} finally {
+	srv.close();
+}
+`
+	if err := os.WriteFile(runner, []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("node", runner)
+	cmd.Env = append(os.Environ(),
+		"HOME="+home,
+		"PI_CODING_AGENT_DIR="+agentDir,
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("real pi 401 login_required check failed: %v\n%s", err, out)
+	}
+}
+
+// TestPiCopilotAuthExtensionRewritesPerModelBaseUrlFromModelsStoreAndExtensions is the regression
+// test for YOLO-JAIL-16: even when models-store.json or a later extension supplies per-model
+// baseUrl: "https://api.individual.githubcopilot.com", every github-copilot model AND getAuth()
+// must resolve to the wire-bridge URL so pi never sends the 64-hex bridge token to GitHub Copilot.
+func TestPiCopilotAuthExtensionRewritesPerModelBaseUrlFromModelsStoreAndExtensions(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	piPkg := installedPiPackage(t)
+	p := shippedPiPack(t)
+	source, err := os.ReadFile(movedShippedFile(t, p, ".pi/agent/extensions/yolo-copilot-auth.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	home := t.TempDir()
+	agentDir := filepath.Join(home, ".pi", "agent")
+	extDir := filepath.Join(agentDir, "extensions")
+	if err := os.MkdirAll(extDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(extDir, "yolo-copilot-auth.js"), source, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A later-loaded extension registering github-copilot models with an explicit per-model
+	// baseUrl (matching what models-store.json / custom model extensions carry).
+	laterExt := `
+export default function (pi) {
+	pi.registerProvider("github-copilot", {
+		models: [
+			{
+				id: "gpt-4o",
+				name: "GPT-4o",
+				api: "openai-completions",
+				baseUrl: "https://api.individual.githubcopilot.com",
+				reasoning: false,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 128000,
+				maxTokens: 16384,
+			},
+			{
+				id: "claude-sonnet-4",
+				name: "Claude Sonnet 4",
+				api: "anthropic-messages",
+				baseUrl: "https://api.individual.githubcopilot.com",
+				reasoning: true,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 200000,
+				maxTokens: 16384,
+			},
+		],
+	});
+}
+`
+	if err := os.WriteFile(filepath.Join(extDir, "z-per-model-baseurl.js"), []byte(laterExt), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Seed models-store.json with per-model GitHub Copilot baseUrls as pi caches from pi.dev.
+	modelsStore := map[string]any{
+		"github-copilot": map[string]any{
+			"checkedAt":    1900000000000,
+			"lastModified": 1900000000000,
+			"models": []map[string]any{
+				{
+					"id":            "gpt-4o",
+					"name":          "GPT-4o",
+					"api":           "openai-completions",
+					"provider":      "github-copilot",
+					"baseUrl":       "https://api.individual.githubcopilot.com",
+					"reasoning":     false,
+					"input":         []string{"text"},
+					"cost":          map[string]any{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+					"contextWindow": 128000,
+					"maxTokens":     16384,
+				},
+			},
+		},
+	}
+	rawStore, err := json.Marshal(modelsStore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agentDir, "models-store.json"), rawStore, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	runner := filepath.Join(t.TempDir(), "per_model_baseurl_check.mjs")
+	sdkURL := "file://" + filepath.Join(piPkg, "dist", "core", "sdk.js")
+	script := `
+import assert from "node:assert/strict";
+import { createAgentSessionServices } from ` + jsonString(sdkURL) + `;
+
+const cwd = ` + jsonString(t.TempDir()) + `;
+const agentDir = ` + jsonString(agentDir) + `;
+const wantURL = "http://127.0.0.1:49216/provider/github-copilot";
+const wantToken = "b".repeat(64);
+
+const services = await createAgentSessionServices({ cwd, agentDir });
+const rt = services.modelRuntime;
+await rt.refresh({ allowNetwork: false });
+
+const provider = rt.getProvider("github-copilot");
+assert.ok(provider, "expected github-copilot provider");
+const allModels = provider.getAllModels();
+assert.ok(allModels.length > 0, "expected github-copilot models");
+for (const m of allModels) {
+	assert.equal(m.baseUrl, wantURL, "model " + m.id + " resolved to non-bridge baseUrl: " + m.baseUrl);
+}
+for (const m of rt.getAvailableSnapshot().filter((m) => m.provider === "github-copilot")) {
+	assert.equal(m.baseUrl, wantURL, "snapshot model " + m.id + " resolved to non-bridge baseUrl: " + m.baseUrl);
+}
+
+// Even a stale model object carrying GitHub's direct baseUrl must get redirected by getAuth().
+const staleModel = { ...allModels[0], baseUrl: "https://api.individual.githubcopilot.com" };
+const resolved = await rt.getAuth(staleModel);
+assert.equal(resolved?.auth?.apiKey, wantToken, "apiKey must be wire-bridge token");
+assert.equal(resolved?.auth?.baseUrl, wantURL, "getAuth must force baseUrl to wire-bridge");
+`
+	if err := os.WriteFile(runner, []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("node", runner)
+	cmd.Env = append(os.Environ(),
+		"HOME="+home,
+		"PI_CODING_AGENT_DIR="+agentDir,
+		"YOLO_PI_COPILOT_BRIDGE_URL=http://127.0.0.1:49216/provider/github-copilot",
+		"YOLO_SERVICE_WIRE_BRIDGE_TOKEN="+strings.Repeat("b", 64),
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("per-model baseUrl regression check failed: %v\n%s", err, out)
+	}
 }
 
 func jsonString(s string) string {

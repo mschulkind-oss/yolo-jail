@@ -82,6 +82,9 @@ func ReadPiCopilotEntry(authPath string) (PiOAuthEntry, string, error) {
 	if entry.Refresh == "" {
 		return PiOAuthEntry{}, "", fmt.Errorf("%s[%q] has no refresh token", authPath, PiCopilotProviderKey)
 	}
+	if entry.Refresh == "yolo-wire-bridge" {
+		return PiOAuthEntry{}, "", fmt.Errorf("%s[%q] holds a synthetic yolo-wire-bridge placeholder, not a GitHub OAuth refresh token; run `yolo copilot-auth login`", authPath, PiCopilotProviderKey)
+	}
 
 	domain, err := NormalizeEnterpriseDomain(entry.EnterpriseURL)
 	if err != nil {

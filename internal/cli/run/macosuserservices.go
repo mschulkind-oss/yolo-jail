@@ -42,6 +42,7 @@ import (
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
@@ -232,10 +233,14 @@ func (o *Options) planMacosUserViaServices(cfg *jsonx.OrderedMap, packs []*packl
 // names wire-bridge.
 func (o *Options) planMacosUserCopilotBridge(cfg *jsonx.OrderedMap, packs []*packload.Pack) error {
 	o.copilotBridgeActive = false
-	if !copilotAuthLoopholeActive(cfg) {
+	if !copilotAuthLoopholeActive(cfg) || !hasPack(packs, "pi") {
 		return nil
 	}
 	if _, ok := packload.ServiceNamed(packs, wirebridged.ServiceName); !ok {
+		return nil
+	}
+	if !copilotauth.HasLogin() {
+		o.pr(o.Stderr).print("[yellow]" + copilotauth.UnloggedInPiNotice(nil) + "[/yellow]")
 		return nil
 	}
 	o.copilotBridgeActive = true

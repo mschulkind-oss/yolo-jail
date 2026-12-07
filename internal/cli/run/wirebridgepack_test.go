@@ -10,9 +10,14 @@ package run
 // the other.
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -20,6 +25,28 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
+
+func seedTestCopilotLogin(t *testing.T) {
+	t.Helper()
+	statePath := copilotauth.DefaultStatePath()
+	if err := os.MkdirAll(filepath.Dir(statePath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(copilotauth.State{
+		Version:          copilotauth.StateVersion,
+		GitHubToken:      "ghu_test_host_login",
+		CopilotToken:     "tid=test;exp=1900000000;proxy-ep=proxy.individual.githubcopilot.com",
+		CopilotExpiresAt: 1900000000,
+		APIBaseURL:       "https://api.individual.githubcopilot.com",
+		Generation:       1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statePath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // bridgedLaunch is the acceptance story's pack set: claude and cerebras
 // configured, the bridge joined the way the closure joins it — appended to the
@@ -609,6 +636,7 @@ func TestPiAndCopilotAuthJoinsWireBridgeAndRegistersWitness(t *testing.T) {
 
 	packs := append([]*packload.Pack{byName["pi"], byName["copilot-auth"]}, added...)
 	la := zaiLaunchAssembled(t, packs, bareConfig(), nil, func(*Options) {
+		seedTestCopilotLogin(t)
 		loopholes.SetPackModules(packLoopholeModules(packs))
 	})
 	if v := envArgValues(la.argv, "YOLO_JAIL_DAEMONS"); len(v) != 1 || !strings.Contains(v[0], `"wire-bridge"`) {
@@ -628,5 +656,60 @@ func TestPiAndCopilotAuthJoinsWireBridgeAndRegistersWitness(t *testing.T) {
 	}
 	if v := la.channelEnv(t, "YOLO_SERVICE_WIRE_BRIDGE_TOKEN"); len(v) != 1 {
 		t.Errorf("YOLO_SERVICE_WIRE_BRIDGE_TOKEN missing from channel: %q", v)
+	}
+}
+
+// TestCopilotBridgeURLWithheldWhenHostCopilotAuthNotLoggedIn pins YOLO-JAIL-16:
+// when host copilot-auth has no login yet, launching with packs=[pi, copilot-auth]
+// must NOT export YOLO_PI_COPILOT_BRIDGE_URL (so pi keeps using auth.json instead
+// of breaking existing logins) and must print a one-line notice naming the next step.
+func TestCopilotBridgeURLWithheldWhenHostCopilotAuthNotLoggedIn(t *testing.T) {
+	packs := []*packload.Pack{
+		officialPack(t, "pi"),
+		officialPack(t, "copilot-auth"),
+		officialPack(t, "wire-bridge"),
+	}
+	for _, tc := range []struct {
+		name       string
+		seedLegacy bool
+		wantSubstr []string
+	}{
+		{
+			name:       "with legacy auth.json",
+			seedLegacy: true,
+			wantSubstr: []string{"copilot-auth: not logged in on the host", "auth.json", "yolo copilot-auth import"},
+		},
+		{
+			name:       "without legacy auth.json",
+			seedLegacy: false,
+			wantSubstr: []string{"copilot-auth: not logged in on the host", "yolo copilot-auth login"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			la := zaiLaunchAssembled(t, packs, bareConfig(), nil, func(o *Options) {
+				o.Stderr = &stderr
+				loopholes.SetPackModules(packLoopholeModules(packs))
+				if tc.seedLegacy {
+					sharedDir := filepath.Join(paths.GlobalHome(), ".pi-shared-credentials")
+					if err := os.MkdirAll(sharedDir, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(sharedDir, "auth.json"),
+						[]byte(`{"github-copilot":{"type":"oauth","refresh":"ghu_legacy_ok"}}`), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+			if v := envArgValues(la.argv, wirebridged.CopilotBridgeURLEnv); len(v) != 0 {
+				t.Errorf("%s must be withheld when host copilot-auth is not logged in, got %q",
+					wirebridged.CopilotBridgeURLEnv, v)
+			}
+			for _, want := range tc.wantSubstr {
+				if !strings.Contains(stderr.String(), want) {
+					t.Errorf("launch stderr missing %q:\n%s", want, stderr.String())
+				}
+			}
+		})
 	}
 }

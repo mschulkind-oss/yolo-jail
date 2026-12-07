@@ -323,3 +323,47 @@ func TestStatusAndLogout(t *testing.T) {
 		t.Fatalf("second Logout: %v", err)
 	}
 }
+
+func TestHasLoginAndSyntheticPlaceholderRejection(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+
+	if HasLogin() {
+		t.Fatal("HasLogin() = true when credentials.json is absent")
+	}
+
+	// Synthetic placeholder from older yolo-copilot-auth.js is rejected and not offered for import.
+	poisoned := filepath.Join(home, "poisoned-auth.json")
+	if err := os.WriteFile(poisoned, []byte(`{"github-copilot":{"type":"oauth","refresh":"yolo-wire-bridge","access":"deadbeef","expires":9999999999999}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ReadPiCopilotEntry(poisoned); err == nil || !strings.Contains(err.Error(), "yolo copilot-auth login") {
+		t.Errorf("ReadPiCopilotEntry(poisoned) = %v, want error naming yolo copilot-auth login", err)
+	}
+	if got, ok := FindLegacyPiCopilotAuth([]string{poisoned}); ok {
+		t.Errorf("FindLegacyPiCopilotAuth accepted poisoned entry: %q", got)
+	}
+	if msg := UnloggedInPiNotice([]string{poisoned}); !strings.Contains(msg, "yolo copilot-auth login") {
+		t.Errorf("UnloggedInPiNotice(poisoned) = %q, want login guidance", msg)
+	}
+
+	validLegacy := filepath.Join(home, "valid-auth.json")
+	if err := os.WriteFile(validLegacy, []byte(`{"github-copilot":{"type":"oauth","refresh":"ghu_valid_legacy"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if msg := UnloggedInPiNotice([]string{validLegacy}); !strings.Contains(msg, "yolo copilot-auth import") || !strings.Contains(msg, "auth.json") {
+		t.Errorf("UnloggedInPiNotice(validLegacy) = %q, want import guidance", msg)
+	}
+
+	broker := DefaultBroker()
+	if _, err := broker.Replace("ghu_host_token", "", ExchangedToken{
+		CopilotToken: "tid=ok;exp=1900001000;proxy-ep=proxy.individual.githubcopilot.com",
+		ExpiresAt:    1900001000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !HasLogin() {
+		t.Fatal("HasLogin() = false after broker.Replace")
+	}
+}
