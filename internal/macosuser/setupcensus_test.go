@@ -112,3 +112,23 @@ func TestTheOrchestratorNamesEachAspectInItsParentsLine(t *testing.T) {
 		}
 	}
 }
+
+func TestMacosUserPidsLimitDryRunNamesKernelCapAndPodmanSelf(t *testing.T) {
+	got := dryRunWith(t, orchestratorNoticeSamples["resources.pids_limit"])
+	for _, want := range []string{
+		"Warning: resources are NOT enforced on macos-user — pids_limit.",
+		"kern.maxprocperuid",
+		"seatbelt-yolo-account",
+		"_yolojail",
+		"seatbelt-self",
+		"invoking user",
+		"podman-self",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("dry run for resources.pids_limit lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "your user's own limits") {
+		t.Errorf("dry run for resources.pids_limit still contains inaccurate claim:\n%s", got)
+	}
+}

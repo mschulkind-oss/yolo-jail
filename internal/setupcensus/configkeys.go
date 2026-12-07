@@ -293,8 +293,10 @@ var configKeys = map[string]Entry{
 					"the notice naming it, with any other key no mechanism here acts on "+
 					"(unenforcedResourceKeys)", Notice{
 					Says: "resources are NOT enforced on macos-user",
-					Then: "macOS has no cgroups and there is no VM to size, so these are read and " +
-						"ignored; the agent runs with your user's own limits.",
+					Then: "macOS has no cgroups and only enforces the per-UID kernel cap " +
+						"kern.maxprocperuid: seatbelt-yolo-account shares _yolojail's per-UID " +
+						"slots, while seatbelt-self shares the invoking user's per-UID cap. Use " +
+						"podman-self for a kernel-enforced per-jail PID cap.",
 					By: "macosuser.printResourceDispositions",
 				}),
 				Guide: []string{"`machine.resources.pids_limit`"},

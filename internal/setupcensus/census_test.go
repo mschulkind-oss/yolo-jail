@@ -88,6 +88,38 @@ func TestMCPAuthDeclarationPerSetup(t *testing.T) {
 	}
 }
 
+// TestMacosUserResourcesPidsLimitNoticePerDPI16 pins the DP-I16 wording for resources.pids_limit
+// on macos-user: Warned via macosuser.printResourceDispositions, naming kern.maxprocperuid,
+// distinguishing seatbelt-yolo-account from seatbelt-self, and naming podman-self.
+func TestMacosUserResourcesPidsLimitNoticePerDPI16(t *testing.T) {
+	cell, ok := Find("resources.pids_limit")
+	if !ok {
+		t.Fatal("resources.pids_limit is not in the setup census")
+	}
+	if cell.MacosUser.Disposition != Warned {
+		t.Fatalf("resources.pids_limit on macos-user = %s, want Warned", cell.MacosUser.Disposition)
+	}
+	n := cell.MacosUser.Notice
+	if n.By != "macosuser.printResourceDispositions" {
+		t.Errorf("Notice.By = %q, want macosuser.printResourceDispositions", n.By)
+	}
+	for _, want := range []string{
+		"kern.maxprocperuid",
+		"seatbelt-yolo-account",
+		"_yolojail",
+		"seatbelt-self",
+		"invoking user",
+		"podman-self",
+	} {
+		if !strings.Contains(n.Then, want) {
+			t.Errorf("Notice.Then lacks %q: %q", want, n.Then)
+		}
+	}
+	if strings.Contains(n.Then, "your user's own limits") {
+		t.Errorf("Notice.Then still contains inaccurate claim: %q", n.Then)
+	}
+}
+
 // TestTheCensusHasNoPhantomEntries is the other direction: a key retired from the schema (or a
 // kind retired from the decoder) must not leave an entry nothing reads.
 func TestTheCensusHasNoPhantomEntries(t *testing.T) {
