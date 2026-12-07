@@ -1560,4 +1560,11 @@ fail silently at boot.
   long-running host daemons like `tokenbadger` receive only an audited, short-lived access token
   instead of reading `~/.local/share/yolo-jail/home/.claude-shared-credentials/.credentials.json`
   (which carries the live refresh token). Touches TCB brokers; builds on [`agent-credentials.md`](../reference/agent-credentials.md#the-github-copilot-credential-service).
+- **`YOLO-JAIL-15` — `github-broker`: smoother working-set and approval ergonomics for code-review workspaces.**
+  In workspaces dedicated to reviewing incoming PRs created outside the workspace, every review/approve
+  hits an individual broker prompt. Needs a TCB/policy design for (1) a review-requested working set or
+  scoped grant (e.g. `review_requested.comment_prs` / `review_requested.review_prs`, distinguishing
+  comments from `approve_prs`) and (2) batch working-set admission (`yolo request github working-set 43 46 ...`
+  with one human approval). Separate stderr clarity fix for interactive approvals succeeding with exit 0
+  queued in `tillr` (`item-request-86239d030e`).
 
