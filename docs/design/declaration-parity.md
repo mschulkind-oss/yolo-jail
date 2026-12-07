@@ -3,7 +3,7 @@ title: "One declaration, many mechanisms — and the four inputs that decide whi
 date: 2026-09-12
 status: accepted
 stage: DECIDED
-next: "Update the macos-user resources.pids_limit warning (internal/setupcensus/configkeys.go) per DP-I16 to name kern.maxprocperuid and podman-self, complete the remaining Mac witnesses in §11 step 7, and graduate the settled principles and catalog into docs/reference/"
+next: "Build Task d1 in docs/design/declaration-parity-plan.md (update the macos-user resources.pids_limit setupcensus notice per DP-I16 to name kern.maxprocperuid and podman-self)"
 tags: [confinement, notches, backends, macos-user, guest, parity, silent-drop]
 summary: "The maintainer's principle already holds where it is built: `packages:` ships three mechanisms behind one key. But it quantifies over a composed primitive vector, not over a backend, and that vector has FOUR inputs — notch, mechanism, platform, and which verb is running — of which two are now named, one is a plain word, and one is deliberately nameless. This is the catalog of every declaration a site accepts and does not honor, sorted into four dispositions. Four of its questions were ruled in review on 2026-09-12, a fifth dissolved, two more ruled on 2026-09-13, and OQ-DP8/OQ-DP9 were ruled on 2026-09-28 and built. OQ-DP10 is settled on 2026-12-07 as designer decision DP-I16 (reversible by the owner)."
 vantage:
