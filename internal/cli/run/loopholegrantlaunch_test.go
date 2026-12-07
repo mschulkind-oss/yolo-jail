@@ -331,3 +331,73 @@ func TestAnInertGrantDeclaringLoopholeIsNamedInTheJailEnv(t *testing.T) {
 		t.Errorf("a loophole that runs here was named inert: %v", env)
 	}
 }
+
+// TestKeeperPlanCarriesLaunchIDToAccessSnapshotAndGrantFile pins the fresh-launch path across
+// the keeper boundary: armLaunchRecord -> keeperPlanFor / macosUserKeeperPlanFor -> newKeeper ->
+// startLoopholesMatching -> publishLoopholeSettings. Without keeperPlan.LaunchID and newKeeper
+// copying it to Options.accessLaunchID, the keeper falls back to a random 16-hex-char ID and
+// writes .yolo/access/<hex>.json while the jail receives YOLO_LAUNCH_ID=L-..., causing
+// `yolo access loopholes` inside the jail to report `absent`.
+func TestKeeperPlanCarriesLaunchIDToAccessSnapshotAndGrantFile(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns a host shell fixture and uses stat(1)")
+	}
+	marker := filepath.Join(t.TempDir(), "daemon.marker")
+	g := newGrantLaunch(t, "journal", journalShaped(marker), "[allow.journal]\nalways = [\"read\"]\n", "")
+	g.o.armLaunchRecord()
+	wantID := g.o.launchID()
+	if !strings.HasPrefix(wantID, "L-") {
+		t.Fatalf("launchID() = %q, want unified L-... id", wantID)
+	}
+	g.gate(t)
+
+	cname := "yolo-keeper-launch-id-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	t.Cleanup(func() { _ = os.RemoveAll(hostServiceSocketsDir(cname, false)) })
+	cfg := jsonx.NewOrderedMap()
+
+	plan, err := g.o.keeperPlanFor(cfg, "podman", cname, stagedPacks{}, nil, nil, nil, "", "", []string{"podman", "run"}, &assembleInput{})
+	if err != nil {
+		t.Fatalf("keeperPlanFor: %v", err)
+	}
+	if plan.LaunchID != wantID {
+		t.Fatalf("keeperPlanFor.LaunchID = %q, want %q", plan.LaunchID, wantID)
+	}
+	g.o.macosUserKey = &macosUserKeying{}
+	macPlan, err := g.o.macosUserKeeperPlanFor(cfg, "macos-user", cname, stagedPacks{}, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("macosUserKeeperPlanFor: %v", err)
+	}
+	if macPlan.LaunchID != wantID {
+		t.Fatalf("macosUserKeeperPlanFor.LaunchID = %q, want %q", macPlan.LaunchID, wantID)
+	}
+
+	k := newKeeper(plan, KeeperSeams{}, nil, nil, nil, nil)
+	_ = k.o.startLoopholesMatching(loopholes.NewHostSet(nil), cname, "podman", cfg, k.o.loopholeAllow("podman", cfg))
+
+	_, _, body := readSnapshotMarker(t, marker)
+	copyPath := filepath.Join(t.TempDir(), "grant.json")
+	if err := os.WriteFile(copyPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, block, err := loopholegrant.Read(copyPath)
+	if err != nil || block == nil {
+		t.Fatalf("grant file read: block=%v err=%v", block, err)
+	}
+	if block.LaunchID != wantID {
+		t.Errorf("grant block LaunchID = %q, want %q", block.LaunchID, wantID)
+	}
+
+	snap, err := loopholegrant.ReadSnapshot(g.ws, wantID, g.ws)
+	if err != nil {
+		t.Fatalf("ReadSnapshot(%q, %q): %v", g.ws, wantID, err)
+	}
+	if snap.LaunchID != wantID {
+		t.Errorf("snapshot LaunchID = %q, want %q", snap.LaunchID, wantID)
+	}
+	if len(snap.Loopholes) != 1 || snap.Loopholes[0].Loophole != "journal" {
+		t.Fatalf("snapshot loopholes = %+v, want [journal]", snap.Loopholes)
+	}
+	if got := snap.Loopholes[0].Kinds["read"].Standing; got != loopholegrant.Granted {
+		t.Errorf("journal read standing = %q, want %q", got, loopholegrant.Granted)
+	}
+}

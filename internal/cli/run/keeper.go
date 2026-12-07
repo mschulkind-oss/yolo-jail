@@ -293,6 +293,7 @@ func newKeeper(plan *keeperPlan, seams KeeperSeams, progress, lifeline, lock *os
 	}
 	o := NewDefaultOptions()
 	o.Workspace = plan.Workspace
+	o.accessLaunchID = plan.LaunchID
 	o.Network = plan.Network
 	o.orbStackPodman = plan.OrbStack
 	o.MacosUserMode = plan.MacosUserMode

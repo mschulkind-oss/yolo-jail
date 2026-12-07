@@ -12,6 +12,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/ghbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/gitremote"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -564,5 +565,56 @@ func TestAccessReadoutUsesLiveBrokerAndApprovedSnapshot(t *testing.T) {
 		if !strings.Contains(s2, want) {
 			t.Errorf("degraded readout lacks %q:\n%s", want, s2)
 		}
+	}
+}
+
+func TestAccessLoopholesReadsUnifiedLaunchIDSnapshot(t *testing.T) {
+	ws, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	launchID := jailhistory.NewLaunchID(time.Date(2026, 12, 7, 4, 32, 10, 0, time.UTC), "ae3a2fd4")
+	if err := loopholegrant.WriteSnapshot(ws, loopholegrant.Snapshot{
+		Schema:    loopholegrant.SnapshotSchema,
+		LaunchID:  launchID,
+		Workspace: ws,
+		Container: "yolo-test",
+		Loopholes: []loopholegrant.SnapshotLoophole{{
+			Loophole: "journal",
+			Pack:     "journal",
+			Access:   "read the host's journal",
+			Kinds: map[string]loopholegrant.Kind{
+				"read": {Standing: loopholegrant.Granted, Text: "read your user journal"},
+			},
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	env := func(key string) string {
+		switch key {
+		case "YOLO_HOST_DIR", "YOLO_WORKSPACE":
+			return ws
+		case paths.LaunchIDEnv:
+			return launchID
+		}
+		return ""
+	}
+	out, errOut := accessFiles(t)
+	code := runAccessWithDeps([]string{"loopholes", "--json"}, accessDeps{}, env, strings.NewReader(""), out, errOut)
+	if code != 0 {
+		t.Fatalf("loopholes json exit=%d", code)
+	}
+	if _, err := out.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	var got accessLoopholeSection
+	if err := json.NewDecoder(out).Decode(&got); err != nil {
+		t.Fatalf("decode loopholes json: %v", err)
+	}
+	if got.State != "present" || got.LaunchID != launchID {
+		t.Fatalf("got state=%q launch_id=%q, want present %q", got.State, got.LaunchID, launchID)
+	}
+	if len(got.Items) != 1 || got.Items[0].Loophole != "journal" || got.Items[0].Kinds["read"].Standing != loopholegrant.Granted {
+		t.Fatalf("unexpected items: %+v", got.Items)
 	}
 }

@@ -53,6 +53,10 @@ type keeperPlan struct {
 	Workspace string `json:"workspace"`
 	Cname     string `json:"cname"`
 	Runtime   string `json:"runtime"`
+	// LaunchID is the launch's unified id (Options.launchID, JH-D5), which the keeper writes into
+	// its grant files and access snapshot so `yolo access loopholes` inside the jail reads the
+	// same id as YOLO_LAUNCH_ID.
+	LaunchID string `json:"launch_id,omitempty"`
 	// Setup is the selected launch setup, frozen so host service input producers do not infer it.
 	Setup string `json:"setup,omitempty"`
 	// Home is the workspace home the launch binds (Options.homeDir; docs/reference/named-setups.md#state-per-setup):

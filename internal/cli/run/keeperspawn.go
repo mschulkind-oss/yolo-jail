@@ -256,7 +256,7 @@ func (o *Options) keeperPlanFor(cfg *jsonx.OrderedMap, rt, cname string, staged 
 		teardownID = hex.EncodeToString(nonce[:])
 	}
 	return &keeperPlan{
-		Build: keeperBuildStamp(), Pin: o.pinOrZero(), Workspace: o.Workspace, Cname: cname, Runtime: rt, Setup: o.Setup.Name, Home: o.homeDir(),
+		Build: keeperBuildStamp(), Pin: o.pinOrZero(), Workspace: o.Workspace, Cname: cname, Runtime: rt, LaunchID: o.launchID(), Setup: o.Setup.Name, Home: o.homeDir(),
 		Network: o.Network, OrbStack: o.orbStackPodman && o.Getenv(hostLoopbackOptOutEnv) == "",
 		ResourceGroupSlice: o.placedAgentSlice(),
 		Color:              o.streamColor(), Config: raw,
@@ -1403,7 +1403,7 @@ func (o *Options) macosUserKeeperPlanFor(cfg *jsonx.OrderedMap, rt, cname string
 		names = append(names, p.Name)
 	}
 	plan := &keeperPlan{
-		Build: keeperBuildStamp(), Pin: o.pinOrZero(), Workspace: o.Workspace, Cname: cname, Runtime: rt, Setup: o.Setup.Name, Home: o.homeDir(), Network: o.Network,
+		Build: keeperBuildStamp(), Pin: o.pinOrZero(), Workspace: o.Workspace, Cname: cname, Runtime: rt, LaunchID: o.launchID(), Setup: o.Setup.Name, Home: o.homeDir(), Network: o.Network,
 		MacosUserMode: o.MacosUserMode,
 		Color:         o.streamColor(), Config: raw, PackTree: staged.root, Packs: names, Services: services,
 		Payload: payload, ApprovedScopes: o.approvedScopes, CallBrokerCells: cloneCallBrokerCells(o.callBrokerCells), CallBrokerDelivered: cloneDeliveredAsks(o.callBrokerDelivered), ApprovedHTTPBindings: cloneHTTPBindings(o.approvedHTTPBindings), PrivateClientEntrypoints: slices.Clone(o.privateClientEntrypoints), ApprovedGrants: o.approvedGrants, ReadWithoutScope: o.readWithoutScope,
