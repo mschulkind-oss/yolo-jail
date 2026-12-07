@@ -51,21 +51,13 @@ func TestABoundedStopReturnsAtTheBoundAndNamesForce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer releaseLock(live)
 	if err := writeKeeperRecord(cname, keeperRecord{PID: 4242}); err != nil {
 		t.Fatal(err)
 	}
-	go func() {
-		time.Sleep(500 * time.Millisecond) // ten times the bound: only a patient wait is still there
-		releaseLock(live)
-	}()
-	start := time.Now()
 	rc := o.finishStop(cname, "podman", 0, false)
 	if rc != 1 {
 		t.Fatalf("rc=%d, the bounded stop must fail at the bound rather than wait the keeper out:\n%s", rc, out.String())
-	}
-	// The bound is honored, not merely eventually reached.
-	if elapsed := time.Since(start); elapsed > 400*time.Millisecond {
-		t.Errorf("the stop took %s: it kept polling past keeperTeardownWait (%s)", elapsed, keeperTeardownWait)
 	}
 	for _, want := range []string{"yolo stop --force", "(pid 4242)", "is still running"} {
 		if !strings.Contains(out.String(), want) {

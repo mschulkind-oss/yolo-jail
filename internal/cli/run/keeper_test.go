@@ -708,13 +708,20 @@ func TestAQuittingSessionFindsWhatItLeft(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		defer withKeeper(t)()
 		// The keeper, blocked on the exclusive lock, takes it a moment after the quit.
+		done := make(chan struct{})
+		closed := make(chan struct{})
 		go func() {
+			defer close(closed)
 			time.Sleep(50 * time.Millisecond)
 			f, _ := openSessionLock(cname)
 			_ = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-			time.Sleep(time.Second)
+			<-done
 			_ = f.Close()
 		}()
+		t.Cleanup(func() {
+			close(done)
+			<-closed
+		})
 		o := goldenOptions("/ws", t.TempDir())
 		if got, _ := o.probeAfterQuit(cname); got != quitLast {
 			t.Errorf("got %v, want quitLast", got)

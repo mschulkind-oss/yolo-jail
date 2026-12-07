@@ -81,7 +81,7 @@ const (
 const relayDialTimeout = 10 * time.Second
 
 // relayRetryInterval is how often a relay whose port was in use at launch tries it again.
-const relayRetryInterval = time.Second
+var relayRetryInterval = time.Second
 
 // relayAcceptBackoff is the pause after an accept error that did not come from closing the
 // listener (a process out of file descriptors, say), so the relay keeps serving rather than

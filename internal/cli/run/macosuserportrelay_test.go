@@ -650,6 +650,9 @@ func awaitBanner(addr string, within time.Duration) (string, error) {
 // A PORT IN USE IS TAKEN OVER WHEN IT FREES: the second relay on one port comes back with the
 // in-use error AND a relay, which answers on the port once the first relay's listener has gone.
 func TestPortRelayTakesAPortOverWhenItFrees(t *testing.T) {
+	saved := relayRetryInterval
+	relayRetryInterval = 20 * time.Millisecond
+	t.Cleanup(func() { relayRetryInterval = saved })
 	far := listenLoopback(t, 0)
 	serveOnce(far, speaksFirst("the far side"))
 	first, err := startPortRelay("127.0.0.1:0", far.Addr().String())
@@ -682,6 +685,9 @@ func TestPortRelayTakesAPortOverWhenItFrees(t *testing.T) {
 
 // A waiting relay that is stopped stops waiting: the port, once it frees, stays free.
 func TestPortRelayStoppedWhileWaitingNeverListens(t *testing.T) {
+	saved := relayRetryInterval
+	relayRetryInterval = 20 * time.Millisecond
+	t.Cleanup(func() { relayRetryInterval = saved })
 	holder := listenLoopback(t, 0)
 	addr := holder.Addr().String()
 	r, err := startPortRelay(addr, loopback(freeLoopbackPort(t)))
@@ -707,6 +713,9 @@ func TestPortRelayStoppedWhileWaitingNeverListens(t *testing.T) {
 // when the earlier session ends, the remap stays up for the later one's agent. Through the
 // launch's own opener, as each session runs it.
 func TestMacosUserSecondSessionTakesTheRemapOver(t *testing.T) {
+	saved := relayRetryInterval
+	relayRetryInterval = 20 * time.Millisecond
+	t.Cleanup(func() { relayRetryInterval = saved })
 	host := listenLoopback(t, 0)
 	serveOnce(host, speaksFirst("the host's service"))
 	j := freeLoopbackPort(t)

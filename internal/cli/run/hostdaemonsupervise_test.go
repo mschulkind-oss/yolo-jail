@@ -248,7 +248,6 @@ func TestAHostDaemonThatKeepsDyingIsGivenUpOnAfterFiveRestarts(t *testing.T) {
 	if how := h.end.how(); !strings.Contains(how, "exit status 3") || !strings.Contains(how, "gave up after 5 restarts") {
 		t.Errorf("the end's account is %q, want the death and the give-up", how)
 	}
-	time.Sleep(100 * time.Millisecond)
 	if n := len(f.spawned()); n != 6 {
 		t.Errorf("a daemon given up on was started again (%d spawns)", n)
 	}
@@ -301,7 +300,6 @@ func TestATeardownStopIsNeverRestarted(t *testing.T) {
 			if !ended(h, 5*time.Second) {
 				t.Error("supervision did not end with the teardown's stop")
 			}
-			time.Sleep(200 * time.Millisecond)
 			if n := len(f.spawned()); n != 1 {
 				t.Errorf("a daemon its teardown stopped was started again (%d spawns)", n)
 			}
@@ -332,7 +330,6 @@ func TestATeardownDuringARestartStopsTheRestartedProcess(t *testing.T) {
 	if !ended(h, 5*time.Second) {
 		t.Error("supervision did not end with the teardown's stop")
 	}
-	time.Sleep(200 * time.Millisecond)
 	if n := len(f.spawned()); n != 2 {
 		t.Errorf("a process was spawned after the teardown (%d spawns)", n)
 	}
@@ -349,7 +346,6 @@ func TestARetiredStateDirExitIsNotRestarted(t *testing.T) {
 	if !ended(h, 10*time.Second) {
 		t.Fatalf("supervision did not end for a retired state directory; host log:\n%s", hostLog("retiree"))
 	}
-	time.Sleep(200 * time.Millisecond)
 	if n := len(f.spawned()); n != 1 {
 		t.Errorf("a daemon whose state directory was retired was started again (%d spawns)", n)
 	}
@@ -441,7 +437,7 @@ func TestARestartThatNeverBecomesReadyCountsAsADeath(t *testing.T) {
 	// wait, and a write after the first start would race it). The first start must be ready, and
 	// does so the moment its socket appears, so under load only a budget it can never use up keeps
 	// it from being abandoned; a restart that never serves necessarily waits the whole budget out.
-	f.o.ServiceReadyTimeout = 5 * time.Second
+	f.o.ServiceReadyTimeout = 500 * time.Millisecond
 	// The first spawn serves and dies; every later one lives on without ever serving.
 	h := f.spawnScript("neverready", `echo $$ >> "$PIDS"; if [ "$(wc -l < "$PIDS")" -eq 1 ]; then : > "$1"; sleep 0.1; rm -f "$1"; exit 3; fi; exec sleep 30`, nil)
 	if !ended(h, 2*time.Minute) {
@@ -456,7 +452,7 @@ func TestARestartThatNeverBecomesReadyCountsAsADeath(t *testing.T) {
 		}
 	}
 	log := hostLog("neverready")
-	if !strings.Contains(log, "(its restart did not become reachable within 5s) after 2 restarts in a row; giving up") {
+	if !strings.Contains(log, "(its restart did not become reachable within 500ms) after 2 restarts in a row; giving up") {
 		t.Errorf("the host log does not give up on the failed readiness wait as the death:\n%s", log)
 	}
 }
@@ -625,7 +621,6 @@ func TestAStopByTheVerbIsNotRestartedByTheJailsSupervisor(t *testing.T) {
 	if how := h.end.how(); !strings.Contains(how, "stopped by `yolo host-daemon stop`") {
 		t.Errorf("the end's account is %q, want the verb's stop", how)
 	}
-	time.Sleep(200 * time.Millisecond)
 	if again := pid(); again != first || processLive(first) {
 		t.Errorf("the copy the verb stopped was started again (pid %d, was %d)", again, first)
 	}

@@ -419,9 +419,9 @@ func TestPerJailRecordlessStartupReasonCleanup(t *testing.T) {
 	}{
 		{mode: "silent-exit", timeout: 3 * time.Second, kind: hostservice.StartupKindProcessExited},
 		{mode: "silent-hang", timeout: 400 * time.Millisecond, kind: hostservice.StartupKindReadinessTimedOut},
-		{mode: "silent-grandchild-exit", timeout: 1500 * time.Millisecond,
+		{mode: "silent-grandchild-exit", timeout: 400 * time.Millisecond,
 			kind: hostservice.StartupKindProcessExited, grandchild: true},
-		{mode: "silent-grandchild-hang", timeout: 1500 * time.Millisecond,
+		{mode: "silent-grandchild-hang", timeout: 400 * time.Millisecond,
 			kind: hostservice.StartupKindReadinessTimedOut, grandchild: true},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
@@ -436,6 +436,9 @@ func TestPerJailRecordlessStartupReasonCleanup(t *testing.T) {
 					if pid, err := strconv.Atoi(string(data)); err == nil {
 						deadline := time.Now().Add(5 * time.Second)
 						for time.Now().Before(deadline) && syscall.Kill(pid, 0) == nil {
+							if _, err := os.Stat(result); err == nil {
+								break
+							}
 							time.Sleep(20 * time.Millisecond)
 						}
 						_ = syscall.Kill(pid, syscall.SIGKILL)
