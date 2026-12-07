@@ -5,8 +5,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/darwinpkg"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 )
 
 // provisioners_test.go drives the user's provisioner order (`provisioners`,
@@ -194,5 +199,68 @@ func TestHostLaunchNamesTheManagersInstallWhenTheOrderedCopyIsMissing(t *testing
 		if strings.Contains(report, wrong) {
 			t.Errorf("the stop says %q, which is false or not the step here:\n%s", wrong, report)
 		}
+	}
+}
+
+// TestHostLaunchBuildsNixClosureIntoFloorWhenOrderRanksNixFirst (PS-D2): pins the production
+// call site in newHostFloor (NixRecipe + BuildNixClosure). With nix ranked first and on PATH,
+// `yolo host -- floorcli` builds the flake.lock-pinned closure into the host floor without
+// running npm or `nix profile`, and execs the store binary.
+func TestHostLaunchBuildsNixClosureIntoFloorWhenOrderRanksNixFirst(t *testing.T) {
+	const floorNixProgram = `{"kind":"program","bin":"floorcli","via":"npm","package":"floorcli-pkg",` +
+		`"install_hints":{"nix":"floorcli-nix"}}`
+	dist, _ := floorHostFixtureWith(t, floorNixProgram, `,"provisioners":{"host":["nix"]}`)
+	stubBins(t, "nix")
+
+	repo := t.TempDir()
+	writeFile(t, filepath.Join(repo, "flake.nix"), "{}\n")
+	writeFile(t, filepath.Join(repo, "flake.lock"), "{}\n")
+	prevBundle := resolveHostFloorBundle
+	resolveHostFloorBundle = func() (reporoot.Resolution, bool) {
+		return reporoot.Resolution{Root: repo}, true
+	}
+	t.Cleanup(func() { resolveHostFloorBundle = prevBundle })
+
+	storeOut := filepath.Join(t.TempDir(), "nix-store-floorcli")
+	if err := os.MkdirAll(filepath.Join(storeOut, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	storeBin := filepath.Join(storeOut, "bin", "floorcli")
+	writeFile(t, storeBin, "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(storeBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotPkgs []any
+	var gotOutLink string
+	prevMat := hostFloorNixMaterialize
+	hostFloorNixMaterialize = func(_ string, packages []any, _, outLink string, _ io.Writer) (*darwinpkg.DarwinPackages, error) {
+		gotPkgs = packages
+		gotOutLink = outLink
+		if err := os.Symlink(storeOut, outLink); err != nil {
+			return nil, err
+		}
+		return &darwinpkg.DarwinPackages{ProfilePath: storeOut, PathPrefix: []string{storeOut + "/bin"}}, nil
+	}
+	t.Cleanup(func() { hostFloorNixMaterialize = prevMat })
+
+	got := captureHostExec(t)
+	var errw bytes.Buffer
+	rc := hostExec(nil, []string{"floorcli"}, io.Discard, &errw, nil)
+	if rc != 0 || !got.execed {
+		t.Fatalf("rc=%d execed=%v, want 0/true\n%s", rc, got.execed, errw.String())
+	}
+	if !reflect.DeepEqual(gotPkgs, []any{"floorcli-nix"}) {
+		t.Errorf("MaterializeAt packages = %v, want [floorcli-nix]", gotPkgs)
+	}
+	if !strings.HasPrefix(gotOutLink, paths.HostFloorDir()+string(filepath.Separator)) {
+		t.Errorf("outLink %q must be inside HostFloorDir %q", gotOutLink, paths.HostFloorDir())
+	}
+	if n := len(dist.NpmCalls("install")); n != 0 {
+		t.Errorf("npm install ran %d times, want 0 when nix builds the floor entry", n)
+	}
+	launcherBody := readFileT(t, got.target)
+	if !strings.Contains(launcherBody, storeBin) {
+		t.Errorf("launched floor entry %s does not exec %s:\n%s", got.target, storeBin, launcherBody)
 	}
 }

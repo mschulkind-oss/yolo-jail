@@ -90,8 +90,8 @@ func TestValidateProvisioners(t *testing.T) {
 	}
 
 	// No selected pack ships a nix recipe for a program the floor holds (no shipped agent pack
-	// does), so no order naming nix is warned about: rg is a `requires`, which nix supplying is the
-	// order working (TestNixAboveThePacksRecipeWarnsOnlyForAFloorProgramWithANixRecipe).
+	// does), and PS-D2's nix closure build is now wired, so no order naming nix emits the retired
+	// temporary warning.
 	for _, cfg := range []string{
 		`{"provisioners": {"host": ["nix", "pack"]}}`,
 		`{"provisioners": {"per_package": {"rg": {"host": ["brew", "nix"]}}}}`,
@@ -114,13 +114,10 @@ func TestValidateProvisioners(t *testing.T) {
 	}
 }
 
-// TestNixAboveThePacksRecipeWarnsOnlyForAFloorProgramWithANixRecipe: the warning is for an order
-// that would give nix a program yolo's host floor holds, which the floor keeps on its own recipe
-// until PS-D2's build (hostfloor.Outranking) — a selected `program` with its own recipe AND a nix
-// recipe, ranked to nix. It names that program at the order that ranks it: the environment's list,
-// or the program's own. Nix below `pack`, a per-package order putting `pack` first, a `requires`
-// (rg) and a program with no nix recipe (claude) are the order working, and are not warned about.
-func TestNixAboveThePacksRecipeWarnsOnlyForAFloorProgramWithANixRecipe(t *testing.T) {
+// TestNixAboveThePacksRecipeEmitsNoTemporaryWarning: PS-D2 is built, so ranking `nix` above
+// `pack` for a floor program with a nix recipe builds the flake.lock-pinned closure into its
+// floor entry and no longer emits the temporary PS-D13 warning.
+func TestNixAboveThePacksRecipeEmitsNoTemporaryWarning(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "nixpack")
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
@@ -129,20 +126,20 @@ func TestNixAboveThePacksRecipeWarnsOnlyForAFloorProgramWithANixRecipe(t *testin
 		`"bin": "nixcli", "via": "npm", "package": "nixcli-pkg", "install_hints": {"nix": "nixcli", "brew": "nixcli"}}]}`)
 	selectionHome(t, `["claude", "guardrails", "`+root+`"]`)
 	clean := t.TempDir()
-	for cfg, want := range map[string]string{
-		`{"provisioners": {"host": ["nix", "pack"]}}`:                                                                   "config.provisioners.host: You ranked nix first for nixcli,",
-		`{"provisioners": {"host": ["brew", "nix"]}}`:                                                                   "config.provisioners.host: You ranked nix first for nixcli,",
-		`{"provisioners": {"per_package": {"nixcli": {"host": ["brew", "nix"]}}}}`:                                      "config.provisioners.per_package.nixcli.host: You ranked nix first for nixcli,",
-		`{"provisioners": {"host": ["nix"], "per_package": {"nixcli": {"host": ["pack"]}}}}`:                            "",
-		`{"provisioners": {"host": ["pack", "nix"]}}`:                                                                   "",
-		`{"provisioners": {"per_package": {"rg": {"host": ["nix"]}}}}`:                                                  "",
-		`{"provisioners": {"per_package": {"claude": {"host": ["brew", "pack"]}}}}`:                                     "",
-		`{"provisioners": {"host": ["brew"]}}`:                                                                          "",
-		`{"host_floor": false, "provisioners": {"host": ["nix"]}}`:                                                      "",
-		`{"host_floor": {"*": false}, "provisioners": {"host": ["nix"]}}`:                                               "",
-		`{"host_floor": {"*": true, "nixpack": false}, "provisioners": {"host": ["nix"]}}`:                              "",
-		`{"host_floor": {"*": true, "nixpack": false}, "provisioners": {"per_package": {"nixcli": {"host": ["nix"]}}}}`: "",
-		`{"host_floor": {"*": false, "nixpack": true}, "provisioners": {"host": ["nix"]}}`:                              "config.provisioners.host: You ranked nix first for nixcli,",
+	for _, cfg := range []string{
+		`{"provisioners": {"host": ["nix", "pack"]}}`,
+		`{"provisioners": {"host": ["brew", "nix"]}}`,
+		`{"provisioners": {"per_package": {"nixcli": {"host": ["brew", "nix"]}}}}`,
+		`{"provisioners": {"host": ["nix"], "per_package": {"nixcli": {"host": ["pack"]}}}}`,
+		`{"provisioners": {"host": ["pack", "nix"]}}`,
+		`{"provisioners": {"per_package": {"rg": {"host": ["nix"]}}}}`,
+		`{"provisioners": {"per_package": {"claude": {"host": ["brew", "pack"]}}}}`,
+		`{"provisioners": {"host": ["brew"]}}`,
+		`{"host_floor": false, "provisioners": {"host": ["nix"]}}`,
+		`{"host_floor": {"*": false}, "provisioners": {"host": ["nix"]}}`,
+		`{"host_floor": {"*": true, "nixpack": false}, "provisioners": {"host": ["nix"]}}`,
+		`{"host_floor": {"*": true, "nixpack": false}, "provisioners": {"per_package": {"nixcli": {"host": ["nix"]}}}}`,
+		`{"host_floor": {"*": false, "nixpack": true}, "provisioners": {"host": ["nix"]}}`,
 	} {
 		errs, warns := ValidateConfig(decode(t, cfg), clean, nil)
 		var nix []string
@@ -151,8 +148,8 @@ func TestNixAboveThePacksRecipeWarnsOnlyForAFloorProgramWithANixRecipe(t *testin
 				nix = append(nix, w)
 			}
 		}
-		if want == "" && len(nix) != 0 || want != "" && (len(nix) != 1 || !strings.Contains(nix[0], want)) {
-			t.Errorf("%s: nix warnings %q, want %q", cfg, nix, want)
+		if len(nix) != 0 {
+			t.Errorf("%s: unexpected temporary nix warnings %q", cfg, nix)
 		}
 		if got := strings.Join(errs, "\n"); strings.Contains(got, "config.provisioners") {
 			t.Errorf("%s refused: %s", cfg, got)

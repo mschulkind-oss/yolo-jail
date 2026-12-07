@@ -104,30 +104,24 @@ func provisionerNames(v any) []string {
 
 // validateProvisioners checks the `provisioners` key: its shape, every environment and every
 // provisioner name in it, and each per-package order against the recipes the selected packs ship
-// (PS-D3). User scope only. It warns where an order ranks nix above the pack's own recipe, which
-// does not reach a program the host floor holds yet, and only for a program a selected pack ships a
-// nix recipe for (nixAbovePack).
+// (PS-D3). User scope only.
 func validateProvisioners(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, edit ...*editValidationContext) {
 	v, present := config.Get(provisionersKey)
 	if !present {
 		return
 	}
 	if v != nil {
-		var reqs, floorReqs map[string][]depcheck.Requirement
+		var reqs map[string][]depcheck.Requirement
 		complete := true
-		if hasPerPackage(v) || namesNix(v) {
+		if hasPerPackage(v) {
 			if len(edit) != 0 && edit[0] != nil {
-				reqs, floorReqs, complete = selectedDepRequirements(config, edit[0].packs)
+				reqs, complete = selectedDepRequirements(edit[0].packs)
 			} else {
-				reqs, floorReqs, complete = selectedDepRequirements(config)
+				reqs, complete = selectedDepRequirements()
 			}
 		}
 		for _, prob := range provisionersProblems(v, reqs, complete) {
 			add(errs, "config."+provisionersKey+prob)
-		}
-		for _, w := range nixAbovePack(config, floorReqs) {
-			add(warns, "config."+provisionersKey+w.at+": "+fmt.Sprintf(provisionersNixWarning,
-				strings.Join(w.bins, ", ")))
 		}
 	}
 	wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...)
@@ -141,122 +135,8 @@ func validateProvisioners(config *jsonx.OrderedMap, workspace string, errs, warn
 	}
 }
 
-// provisionersNixWarning is what an order ranking nix above the pack's own recipe for a floor
-// program is told, %s being those programs. PS-D2 decided that an agent the user's order gives to
-// nix is built, pinned by yolo's own flake.lock, into its host floor entry rather than put in a
-// `nix profile`; that build is not written, so the floor keeps such an agent on its own recipe
-// (hostfloor.Outranking), and nix supplies only what the floor does not hold.
-const provisionersNixWarning = "You ranked nix first for %s, but yolo still installs it its own way, because it is in host_floor. " +
-	"To use nix, remove its pack from host_floor and install it yourself."
-
-// nixWarning is one order provisionersNixWarning is about: its path below the key, and the floor
-// programs it would give to nix.
-type nixWarning struct {
-	at   string
-	bins []string
-}
-
-// nixAbovePack is every order in cfg's `provisioners` that would give a FLOOR PROGRAM to nix —
-// one a selected pack installs with its own recipe (an npm package or a vendor installer) and
-// also ships a nix recipe for — where the floor in fact keeps it (hostfloor.Outranking). An order
-// does that when nix comes before `pack` in it, or it names nix and leaves `pack` to yolo's
-// default, which comes after the list. reqs is what the selected packs declare per binary
-// (selectedDepRequirements). Nothing else is warned about: a `program` with no recipe has no floor entry, so
-// nix supplying it is the order working, and no shipped agent pack ships a nix recipe, so an
-// order naming nix changes nothing for them.
-func nixAbovePack(cfg *jsonx.OrderedMap, reqs map[string][]depcheck.Requirement) []nixWarning {
-	var bins []string
-	for bin, declared := range reqs {
-		for _, r := range declared {
-			if r.SelfInstall != "" && depcheck.HasRecipe(r, NixProvisioner) {
-				bins = append(bins, bin)
-				break
-			}
-		}
-	}
-	sort.Strings(bins)
-	var out []nixWarning
-	byAt := map[string]int{}
-	for _, bin := range bins {
-		if !nixBeforePack(provisionerOrder(cfg, ProvisionerEnvHost, bin)) {
-			continue
-		}
-		at := "." + ProvisionerEnvHost
-		if hasPerPackageOrder(cfg, ProvisionerEnvHost, bin) {
-			at = "." + provisionersPerPackage + "." + bin + "." + ProvisionerEnvHost
-		}
-		if i, ok := byAt[at]; ok {
-			out[i].bins = append(out[i].bins, bin)
-			continue
-		}
-		byAt[at] = len(out)
-		out = append(out, nixWarning{at: at, bins: []string{bin}})
-	}
-	return out
-}
-
 // NixProvisioner is the provisioner name of the user's nix.
 const NixProvisioner = "nix"
-
-// nixBeforePack reports whether order names nix ahead of `pack`, or names nix and not `pack`.
-func nixBeforePack(order []string) bool {
-	for _, name := range order {
-		switch name {
-		case depcheck.Pack:
-			return false
-		case NixProvisioner:
-			return true
-		}
-	}
-	return false
-}
-
-// namesNix reports whether any order in v names nix, the one case nixAbovePack needs the selected
-// packs resolved for.
-func namesNix(v any) bool {
-	root, ok := v.(*jsonx.OrderedMap)
-	if !ok {
-		return false
-	}
-	has := func(list any) bool {
-		for _, name := range provisionerNames(list) {
-			if name == NixProvisioner {
-				return true
-			}
-		}
-		return false
-	}
-	if has(mapGet(root, ProvisionerEnvHost)) {
-		return true
-	}
-	if byBin, ok := mapGet(root, provisionersPerPackage).(*jsonx.OrderedMap); ok {
-		for _, bin := range byBin.Keys() {
-			if envs, ok := mapGet(byBin, bin).(*jsonx.OrderedMap); ok && has(mapGet(envs, ProvisionerEnvHost)) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// hasPerPackageOrder reports whether cfg writes bin's own order for env, the one provisionerOrder
-// then reads in place of the environment's list.
-func hasPerPackageOrder(cfg *jsonx.OrderedMap, env, bin string) bool {
-	root, ok := mapGet(cfg, provisionersKey).(*jsonx.OrderedMap)
-	if !ok {
-		return false
-	}
-	byBin, ok := mapGet(root, provisionersPerPackage).(*jsonx.OrderedMap)
-	if !ok {
-		return false
-	}
-	envs, ok := mapGet(byBin, bin).(*jsonx.OrderedMap)
-	if !ok {
-		return false
-	}
-	_, ok = envs.Get(env)
-	return ok
-}
 
 // mapGet is m's value at k, nil when absent.
 func mapGet(m *jsonx.OrderedMap, k string) any {
@@ -276,10 +156,8 @@ func hasPerPackage(v any) bool {
 }
 
 // selectedDepRequirements returns all selected requirements for recipe validation,
-// the requirements whose packs remain in the effective host floor for warnings,
-// and whether the whole selection resolved. Exclusion must not erase a binary's
-// declared recipes: those are still available when the floor does not own it.
-func selectedDepRequirements(cfg *jsonx.OrderedMap, selectedPacks ...[]*packload.Pack) (map[string][]depcheck.Requirement, map[string][]depcheck.Requirement, bool) {
+// and whether the whole selection resolved.
+func selectedDepRequirements(selectedPacks ...[]*packload.Pack) (map[string][]depcheck.Requirement, bool) {
 	var packs []*packload.Pack
 	complete := true
 	if len(selectedPacks) != 0 {
@@ -287,14 +165,7 @@ func selectedDepRequirements(cfg *jsonx.OrderedMap, selectedPacks ...[]*packload
 	} else {
 		packs, complete = resolveSelectedPacks()
 	}
-	var floorPacks []*packload.Pack
-	wire := hostFloorWire(cfg)
-	for _, p := range packs {
-		if allowed, _ := PackPolicyDecision(wire, p.Name); allowed {
-			floorPacks = append(floorPacks, p)
-		}
-	}
-	return depRequirementsOf(packs), depRequirementsOf(floorPacks), complete
+	return depRequirementsOf(packs), complete
 }
 
 func depRequirementsOf(packs []*packload.Pack) map[string][]depcheck.Requirement {

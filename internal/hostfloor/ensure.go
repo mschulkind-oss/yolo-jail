@@ -223,6 +223,9 @@ func (f *Floor) servesANearMiss(p Program, rec *Record) bool {
 
 // describeRecipe says what an install will run, for the line that starts it.
 func (f *Floor) describeRecipe(p Program) string {
+	if hint := f.nixRecipe(p); hint != "" {
+		return "nix closure (flake-pinned) for " + hint
+	}
 	in := p.Install
 	switch in.Kind {
 	case "npm":
@@ -254,7 +257,7 @@ func (f *Floor) describeRecipe(p Program) string {
 // refresh is its advance, under UpdatesAllowed, which its own arm runs and which never comes here
 // (ensurePatched, advances).
 func (f *Floor) refresh(ctx context.Context, p Program, st Status) (Status, Outcome, error) {
-	if p.Install.Kind == packdecl.InstallKindSource {
+	if p.Install.Kind == packdecl.InstallKindSource || (st.Record != nil && st.Record.Via == NixProvisioner) {
 		return st, Current, nil
 	}
 	if !f.ManualUpdate && f.HoldRefresh != nil && f.HoldRefresh() {
@@ -565,26 +568,30 @@ func (f *Floor) installSelected(ctx context.Context, p Program, patched *Patched
 		return nil, err
 	}
 	var rec *Record
-	switch p.Install.Kind {
-	case "npm":
-		rec, err = f.installNpm(ctx, p, dir, npmVersion...)
-	case "native":
-		rec, err = f.installFromCapture(p, dir)
-	case packdecl.InstallKindSource:
-		if p.Install.IsPackTree() {
-			// Its own arm, never a fork's build (packtree.go).
-			rec, err = f.installFromPackTree(ctx, p, dir)
-		} else if p.Install.IsPatchedFork() {
-			if patched != nil {
-				rec, err = f.installFromPatchedState(ctx, p, dir, *patched)
+	if hint := f.nixRecipe(p); hint != "" {
+		rec, err = f.installFromNix(ctx, p, dir, hint)
+	} else {
+		switch p.Install.Kind {
+		case "npm":
+			rec, err = f.installNpm(ctx, p, dir, npmVersion...)
+		case "native":
+			rec, err = f.installFromCapture(p, dir)
+		case packdecl.InstallKindSource:
+			if p.Install.IsPackTree() {
+				// Its own arm, never a fork's build (packtree.go).
+				rec, err = f.installFromPackTree(ctx, p, dir)
+			} else if p.Install.IsPatchedFork() {
+				if patched != nil {
+					rec, err = f.installFromPatchedState(ctx, p, dir, *patched)
+				} else {
+					rec, err = f.installFromPatchedBuild(ctx, p, dir)
+				}
 			} else {
-				rec, err = f.installFromPatchedBuild(ctx, p, dir)
+				rec, err = f.installFromBuild(ctx, p, dir)
 			}
-		} else {
-			rec, err = f.installFromBuild(ctx, p, dir)
+		default:
+			err = fmt.Errorf("no recipe for via %q", p.Install.Kind)
 		}
-	default:
-		err = fmt.Errorf("no recipe for via %q", p.Install.Kind)
 	}
 	if err != nil {
 		_ = os.RemoveAll(dir)
@@ -602,7 +609,8 @@ func (f *Floor) installSelected(ctx context.Context, p Program, patched *Patched
 			return nil, &noEntryError{reason: "the " + bin + " its install left " + why}
 		}
 	}
-	rec.Bin, rec.Pack, rec.Via, rec.Declared, rec.Dir = bin, p.Pack, via(p.Install), declared(p.Install), dir
+	activeVia, activeDeclared := f.activeViaAndDeclared(p)
+	rec.Bin, rec.Pack, rec.Via, rec.Declared, rec.Dir = bin, p.Pack, activeVia, activeDeclared, dir
 	rec.Installed = f.now().UTC()
 	rec.Checked = rec.Installed
 	if err := os.WriteFile(filepath.Join(dir, completeMarker), nil, 0o600); err != nil {
@@ -630,6 +638,33 @@ func (f *Floor) installSelected(ctx context.Context, p Program, patched *Patched
 	// sessions have no process-to-version liveness record, so no age or count proves one unused.
 	// Only the explicit confirmed cleanup deletes them (RemoveRetainedVersions).
 	return rec, nil
+}
+
+// installFromNix realizes a flake.lock-pinned nix closure for p into dir, GC-rooted via
+// `--out-link` inside the host prefix (PS-D2).
+func (f *Floor) installFromNix(ctx context.Context, p Program, dir, hint string) (*Record, error) {
+	if f.BuildNixClosure == nil {
+		return nil, errors.New("nix closure builds are not configured for yolo host")
+	}
+	pkgs := ParseNixPackages(hint)
+	if len(pkgs) == 0 {
+		return nil, fmt.Errorf("empty nix recipe %q for %s", hint, p.Bin())
+	}
+	outLink := filepath.Join(dir, "nix-result")
+	storePath, err := f.BuildNixClosure(ctx, pkgs, outLink)
+	if err != nil {
+		return nil, err
+	}
+	entry := filepath.Join(storePath, "bin", p.Bin())
+	fi, err := os.Stat(entry)
+	if err != nil || fi.IsDir() {
+		return nil, fmt.Errorf("nix closure %s does not provide bin/%s", storePath, p.Bin())
+	}
+	return &Record{
+		Version: "nix " + filepath.Base(storePath),
+		Entry:   entry,
+		Exec:    []string{entry},
+	}, nil
 }
 
 // installID names one install directory: time-ordered, unique per process.

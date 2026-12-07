@@ -1,6 +1,8 @@
 package hostfloor
 
 import (
+	"strings"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/depcheck"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
@@ -19,8 +21,8 @@ import (
 // floor program always has one (the floor IS it), whatever command a report would spell for it.
 const floorRecipe = "the floor's install"
 
-// NixProvisioner is the provisioner name of the user's nix, the one manager that never takes an
-// agent from the floor yet (Outranking says why).
+// NixProvisioner is the provisioner name of the user's nix, which builds a flake.lock-pinned
+// closure into the floor entry rather than taking the program out of the floor (PS-D2).
 const NixProvisioner = "nix"
 
 // Outranking is who the user's order gives p to instead of the floor, and that provisioner's
@@ -46,11 +48,8 @@ func Outranking(orderFor func(bin string) []string, look depcheck.Lookup) func(P
 		}
 		res := depcheck.Resolve(depcheck.Requirement{Bin: p.Bin(), Hints: p.Install.InstallHints,
 			SelfInstall: floorRecipe, Prefer: order}, look)
-		// NIX KEEPS THE FLOOR'S ENTRY, for now. PS-D2 decided that an agent the user's order gives
-		// to their nix is built, pinned by yolo's own flake.lock, INTO this floor entry, never put
-		// in a `nix profile`; that build is not written yet, so the floor keeps the pack's recipe
-		// rather than hand the agent to `nix profile install`. The config check says so
-		// (config.provisionersNixWarning).
+		// NIX STAYS IN THE FLOOR (PS-D2): when nix wins, the floor itself builds a flake.lock-pinned
+		// closure into the program's floor entry (NixRecipeFor), so Outranking returns ("", "").
 		if res.Via == "" || res.Via == depcheck.Pack || res.Via == NixProvisioner {
 			return "", ""
 		}
@@ -76,4 +75,40 @@ func Outranker(orderFor func(bin string) []string, look depcheck.Lookup) func(Pr
 func OutrankedReason(via, bin string) string {
 	return "the user config's `provisioners` order ranks " + via + " first for " + bin +
 		", so " + via + "'s copy is the one to run"
+}
+
+// NixRecipeFor returns p's nix install hint when the user's provisioner order ranks `nix` above
+// the pack's own recipe for p AND `nix` is on the launch PATH AND p is a non-fork, non-brew
+// floor program whose pack declares a nix hint (PS-D2); "" otherwise.
+func NixRecipeFor(orderFor func(bin string) []string, look depcheck.Lookup) func(Program) string {
+	return func(p Program) string {
+		if p.Install.Kind == packdecl.InstallKindSource || p.Install.Kind == packdecl.InstallKindBrew {
+			return ""
+		}
+		order := orderFor(p.Bin())
+		if len(order) == 0 {
+			return ""
+		}
+		res := depcheck.Resolve(depcheck.Requirement{Bin: p.Bin(), Hints: p.Install.InstallHints,
+			SelfInstall: floorRecipe, Prefer: order}, look)
+		if res.Via != NixProvisioner {
+			return ""
+		}
+		return p.Install.InstallHints[NixProvisioner]
+	}
+}
+
+// ParseNixPackages extracts nixpkgs attr names from an install_hints["nix"] value, ignoring any
+// trailing `&& <step>` and stripping any leading `nixpkgs#` prefix.
+func ParseNixPackages(hint string) []string {
+	pkgsPart, _, _ := strings.Cut(hint, "&&")
+	fields := strings.Fields(pkgsPart)
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		f = strings.TrimPrefix(f, "nixpkgs#")
+		if f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }

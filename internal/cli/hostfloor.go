@@ -18,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/darwinpkg"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostpath"
@@ -27,6 +28,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
+	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
@@ -74,9 +76,13 @@ var newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Flo
 		CaptureRecords: capturerecords.FloorRead,
 		NodeFloor:      hostfloor.HighestNodeFloor(progs),
 		Include:        func(pack string) bool { return entrypoint.PackPolicyAllows(floorWire, pack) },
-		// The user's provisioner order (PS-D12): a program it gives to a manager on the launch PATH
-		// has no floor entry. The PATH is resolved only when an order names one.
-		Outranked: hostfloor.Outranker(hostProvisionerOrder, lazyLaunchLookup()),
+		// The user's provisioner order (PS-D12, PS-D2): a program it gives to a manager other than
+		// nix on the launch PATH has no floor entry; one it gives to nix builds a flake.lock-pinned
+		// closure into its floor entry, GC-rooted inside the host prefix. The PATH is resolved only
+		// when an order names one.
+		Outranked:       hostfloor.Outranker(hostProvisionerOrder, lazyLaunchLookup()),
+		NixRecipe:       hostfloor.NixRecipeFor(hostProvisionerOrder, lazyLaunchLookup()),
+		BuildNixClosure: buildHostFloorNixClosure(out),
 		UpdatesAllowed: func(pack string) bool {
 			return entrypoint.PackPolicyAllows(updatesWire, pack)
 		},
@@ -1485,4 +1491,37 @@ func (c *hostComposition) childEnviron(childPath string) []string {
 		}
 	}
 	return append(out, "PATH="+childPath)
+}
+
+// hostFloorNixMaterialize is darwinpkg.MaterializeAt, a package var so CLI tests can inject a
+// nix builder without a real nix daemon (PS-D2).
+var hostFloorNixMaterialize = darwinpkg.MaterializeAt
+
+// resolveHostFloorBundle is reporoot.Resolve, a package var so CLI tests can supply a bundle root.
+var resolveHostFloorBundle = func() (reporoot.Resolution, bool) {
+	return reporoot.Resolve(os.Getenv)
+}
+
+// buildHostFloorNixClosure builds a flake.lock-pinned nix closure for packages into outLink
+// inside the host prefix (PS-D2).
+func buildHostFloorNixClosure(out io.Writer) func(context.Context, []string, string) (string, error) {
+	return func(_ context.Context, packages []string, outLink string) (string, error) {
+		repoRes, ok := resolveHostFloorBundle()
+		if !ok {
+			return "", fmt.Errorf("no yolo-jail bundle was found for this yolo. %s", reporoot.ReinstallSteps)
+		}
+		pkgAny := make([]any, len(packages))
+		for i, pkg := range packages {
+			pkgAny[i] = pkg
+		}
+		res, err := hostFloorNixMaterialize(repoRes.Root, pkgAny, "", outLink, out)
+		if err != nil {
+			return "", err
+		}
+		if len(res.Skipped) > 0 {
+			return "", fmt.Errorf("yolo's flake-locked nixpkgs could not build %s on this platform",
+				strings.Join(res.Skipped, ", "))
+		}
+		return res.ProfilePath, nil
+	}
 }

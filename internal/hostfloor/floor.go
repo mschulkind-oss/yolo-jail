@@ -265,6 +265,14 @@ type Floor struct {
 	// "" when it does not; such a program has no floor entry. nil => no order, so never
 	// (Outranker builds one).
 	Outranked func(p Program) string
+	// NixRecipe returns the nix install hint (from InstallHints["nix"]) when the user's
+	// provisioner order ranks `nix` above `pack` for p and `nix` is on the launch PATH (PS-D2).
+	// Empty string means the floor uses the pack's own recipe.
+	NixRecipe func(p Program) string
+	// BuildNixClosure builds a flake.lock-pinned nix closure for packages, rooted via
+	// `--out-link` at outLink inside Dir, returning the store out-path whose `<out>/bin` holds
+	// the binary.
+	BuildNixClosure func(ctx context.Context, packages []string, outLink string) (string, error)
 	// UpdatesAllowed is the `agent_updates` policy for a pack. nil => allowed, the ruled default.
 	UpdatesAllowed func(pack string) bool
 	// ManualUpdate is set only for an explicit launch-scoped --update request. It bypasses automatic
@@ -661,6 +669,9 @@ func (f *Floor) recipeNoEntryReason(p Program) string {
 	if why := in.UnpublishedReason(f.GOOS, f.GOARCH); why != "" {
 		return "its vendor publishes no build here: " + why
 	}
+	if f.nixRecipe(p) != "" {
+		return ""
+	}
 	switch in.Kind {
 	case "npm":
 		if _, ok := nodePlatform(f.GOOS, f.GOARCH); !ok {
@@ -762,12 +773,14 @@ func (f *Floor) Status(p Program) Status {
 		return f.provisionable(st)
 	}
 	st.Disposition, st.Record = Provisioned, rec
+	activeVia, activeDeclared := f.activeViaAndDeclared(p)
 	switch {
-	case rec.Via != via(p.Install):
-		st.Pending = "the pack now installs it via " + via(p.Install) + ", not " + rec.Via
-	case rec.Declared != declared(p.Install):
-		st.Pending = "the pack now declares " + declared(p.Install) + " (installed: " +
+	case rec.Via != activeVia:
+		st.Pending = "the pack now installs it via " + activeVia + ", not " + rec.Via
+	case rec.Declared != activeDeclared:
+		st.Pending = "the pack now declares " + activeDeclared + " (installed: " +
 			rec.Declared + ")"
+	case activeVia == NixProvisioner:
 	case p.Install.IsForkBuild():
 		st.Pending = f.buildPending(p, rec)
 	case p.Install.IsPackTree():
@@ -777,6 +790,20 @@ func (f *Floor) Status(p Program) Status {
 			p.Install.NodeFloor
 	}
 	return st
+}
+
+func (f *Floor) nixRecipe(p Program) string {
+	if f.NixRecipe == nil {
+		return ""
+	}
+	return strings.TrimSpace(f.NixRecipe(p))
+}
+
+func (f *Floor) activeViaAndDeclared(p Program) (string, string) {
+	if hint := f.nixRecipe(p); hint != "" {
+		return NixProvisioner, hint
+	}
+	return via(p.Install), declared(p.Install)
 }
 
 // buildPending is why a provisioned fork build is not the one its fork asks for now, "" when it
@@ -813,6 +840,9 @@ func (f *Floor) buildPending(p Program, rec *Record) string {
 // machine lacks (HP-D15). It reads the store offline, never the network. A provisioned entry never comes through here: the
 // floor already holds it, whatever the store says now.
 func (f *Floor) provisionable(st Status) Status {
+	if f.nixRecipe(st.Program) != "" {
+		return st
+	}
 	if st.Program.Install.IsForkBuild() {
 		return f.buildProvisionable(st)
 	}
