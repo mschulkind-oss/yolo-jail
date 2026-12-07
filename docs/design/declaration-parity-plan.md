@@ -2,9 +2,9 @@
 title: "Implementation plan: remaining declaration-parity work (DP-I16 and DP-B39)"
 date: 2026-12-07
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Build Task d1 (update the macos-user resources.pids_limit setupcensus notice per DP-I16 and pin it by test)"
+next: "Tasks d1–d3 are built and verified on Linux; run the remaining Mac-only witnesses in declaration-parity.md §11 step 7 and graduate declaration-parity.md into docs/reference/"
 depends-on:
   - declaration-parity.md
 tags: [confinement, notches, backends, macos-user, parity, plan]
@@ -13,7 +13,7 @@ summary: "Tree-grounded implementation plan for the remaining Linux-buildable wo
 
 # Implementation plan: remaining declaration-parity work (DP-I16 and DP-B39)
 
-**Status:** 2026-12-07. Written against `95767957c45bcafcd646b7260a221615ba37844d`. Most of [`declaration-parity.md`](declaration-parity.md) is already built; this plan covers the remaining Linux-buildable code, doc, and verification work (`DP-I16` and `DP-B39`). **Design:** [declaration-parity.md](declaration-parity.md).
+**Status:** 2026-12-07 — **BUILT**. Tasks `d1` (`ea7330c69`), `d2` (`50faa6330`), and `d3` (verification and graduation to `stage: BUILT`) have landed and are verified on Linux across `internal/setupcensus`, `internal/macosuser`, `internal/cli`, and `internal/cli/run`. Hardware-only Mac witnesses in [`declaration-parity.md` §11 step 7](declaration-parity.md#11-what-i-would-build-in-order) remain for macOS CI / developer Mac sessions. Written against `95767957c45bcafcd646b7260a221615ba37844d`. **Design:** [declaration-parity.md](declaration-parity.md).
 
 **Precedence:** The design wins on behavior, the tree wins on cosmetic facts, and this plan is advice and first to be wrong. Do not reopen settled rulings [`OQ-DP1`](declaration-parity.md#decision-ledger)–[`OQ-DP9`](declaration-parity.md#decision-ledger) or designer decision [`DP-I16`](declaration-parity.md#DP-I16) ([`OQ-DP10`](declaration-parity.md#OQ-DP10)). Stop and report without committing if a named seam disappears, a proposed red test is not red for the stated reason, a sibling file is dirty, a fix crosses a task fence, or an out-of-scope gate fails.
 
