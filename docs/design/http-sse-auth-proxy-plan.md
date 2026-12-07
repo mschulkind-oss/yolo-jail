@@ -2,9 +2,9 @@
 title: "Implementation plan: passing bearer tokens to host and remote HTTP APIs without exposing them to the jail"
 date: 2026-12-07
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Build Task p1 (loophole manifest schema for declarative HTTP/SSE auth-proxy)"
+next: "None — Tasks p1 through p6 are built and verified."
 depends-on:
   - http-sse-auth-proxy.md
 tags: [design, broker, packs, http, loopholes, plan]
@@ -13,7 +13,7 @@ summary: "Tree-grounded implementation plan for the declarative HTTP/SSE auth-pr
 
 # Implementation plan: passing bearer tokens to host and remote HTTP APIs without exposing them to the jail
 
-**Status:** 2026-12-07. Written against `9b8245d4b6edbdc434346593d840364a523683c3`. Nothing built. **Design:** [http-sse-auth-proxy.md](http-sse-auth-proxy.md).
+**Status:** BUILT, 2026-12-07. Tasks p1 through p6 are built and verified end-to-end. **Design:** [http-sse-auth-proxy.md](http-sse-auth-proxy.md).
 
 **Precedence:** The design wins on behavior, the tree wins on cosmetic facts, and this plan is advice and first to be wrong. Do not reopen settled rulings [`OQ-HP1`](http-sse-auth-proxy.md#decision-ledger) through [`OQ-HP4`](http-sse-auth-proxy.md#decision-ledger). Stop and report without committing if a named seam disappears, a proposed red test is not red for the stated reason, a sibling file is dirty, a fix crosses a task fence, or an out-of-scope gate fails.
 

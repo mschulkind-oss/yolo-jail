@@ -2,15 +2,15 @@
 title: "Passing bearer tokens to host and remote HTTP APIs without exposing them to the jail"
 date: 2026-12-07
 status: accepted
-stage: DECIDED
-next: "Complete the implementation plan and build both the generic HTTP/SSE auth-proxy loophole and the bundled custom host-daemon contract documentation"
+stage: BUILT
+next: "Graduate to docs/reference/ when the HTTP/SSE auth-proxy surface is folded into the standing reference docs."
 tags: [design, broker, packs, http, loopholes]
-summary: "Decided architecture for a declarative HTTP and SSE credential-injecting proxy loophole (OQ-HP1 through OQ-HP4 settled), bundled with custom host-daemon contract documentation."
+summary: "Built architecture for a declarative HTTP and SSE credential-injecting proxy loophole (OQ-HP1 through OQ-HP4), bundled with custom host-daemon contract documentation."
 ---
 
 # Passing bearer tokens to host and remote HTTP APIs without exposing them to the jail
 
-**Status:** 2026-12-07. Nothing built. All rulings ([`OQ-HP1`](#decision-ledger) through [`OQ-HP4`](#decision-ledger)) are settled; ready to plan and build.
+**Status:** BUILT, 2026-12-07. All rulings ([`OQ-HP1`](#decision-ledger) through [`OQ-HP4`](#decision-ledger)) are built and verified end-to-end (see [http-sse-auth-proxy-plan.md](http-sse-auth-proxy-plan.md)).
 
 > **In short.** A pack whose CLI talks to a local or remote HTTP and Server-Sent Events (SSE) API should not have to write a custom TLS daemon or mount a secret token into the jail just to inject a bearer header. User-scope config on the host owns the upstream target, secret path, and route/method ceiling under `[allow.<pack>]`, while workspaces request access within that ceiling.
 
@@ -85,7 +85,7 @@ This work also ships complete documentation in `yolo config-ref` and `docs/refer
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| OQ-HP1 | Only user-scope config on the host sets `url` and `token_file` (never workspace or pack defaults); allow plain `http://` on host loopback (`127.0.0.1`, `[::1]`, `localhost`) and require `https://` for every non-loopback target (tier 1 structural). | 2026-12-07 | [User-scope config layout (`[allow.<pack>]`)](#user-scope-config-layout-allowpack) | No |
-| OQ-HP2 | User-scope config sets the API ceiling (including optional route and method limits), and workspaces request access within that ceiling; coarse ceilings without a per-route classifier are allowed when disclosed at launch (tier 1 structural). | 2026-12-07 | [Authorization ceiling and workspace requests](#authorization-ceiling-and-workspace-requests) | No |
-| OQ-HP3 | Keep `url` and `token_file` together with grant and route ceilings under `[allow.<pack>]` as declared loophole settings (matching existing packs like `aws-auth`, with one `[allow.<pack>]` table per HTTP loophole pack and fenced-file validation on `token_file`; tier 1 structural). | 2026-12-07 | [User-scope config layout (`[allow.<pack>]`)](#user-scope-config-layout-allowpack) | No |
-| OQ-HP4 | Keep custom host-daemon contract documentation (`publishes = "socket"`, `{settings}`, `.endpoint`) bundled with the HTTP and SSE auth-proxy work rather than splitting it into a separate item (tier 1 structural). | 2026-12-07 | [Bundled custom host-daemon contract documentation](#bundled-custom-host-daemon-contract-documentation) | No |
+| OQ-HP1 | Only user-scope config on the host sets `url` and `token_file` (never workspace or pack defaults); allow plain `http://` on host loopback (`127.0.0.1`, `[::1]`, `localhost`) and require `https://` for every non-loopback target (tier 1 structural). | 2026-12-07 | [User-scope config layout (`[allow.<pack>]`)](#user-scope-config-layout-allowpack) | Yes |
+| OQ-HP2 | User-scope config sets the API ceiling (including optional route and method limits), and workspaces request access within that ceiling; coarse ceilings without a per-route classifier are allowed when disclosed at launch (tier 1 structural). | 2026-12-07 | [Authorization ceiling and workspace requests](#authorization-ceiling-and-workspace-requests) | Yes |
+| OQ-HP3 | Keep `url` and `token_file` together with grant and route ceilings under `[allow.<pack>]` as declared loophole settings (matching existing packs like `aws-auth`, with one `[allow.<pack>]` table per HTTP loophole pack and fenced-file validation on `token_file`; tier 1 structural). | 2026-12-07 | [User-scope config layout (`[allow.<pack>]`)](#user-scope-config-layout-allowpack) | Yes |
+| OQ-HP4 | Keep custom host-daemon contract documentation (`publishes = "socket"`, `{settings}`, `.endpoint`) bundled with the HTTP and SSE auth-proxy work rather than splitting it into a separate item (tier 1 structural). | 2026-12-07 | [Bundled custom host-daemon contract documentation](#bundled-custom-host-daemon-contract-documentation) | Yes |
