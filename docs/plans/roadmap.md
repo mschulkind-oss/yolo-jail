@@ -157,7 +157,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 17. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
     Claude Code alongside [model lists and pickers](../design/model-lists-and-pickers.md).
 
-18. [Generic HTTP/SSE auth-proxy loophole](../design/http-sse-auth-proxy.md) ([`OQ-HP3`](../design/http-sse-auth-proxy.md#OQ-HP3), [`OQ-HP4`](../design/http-sse-auth-proxy.md#OQ-HP4)) — [`OQ-HP1`](../design/http-sse-auth-proxy.md#decision-ledger) and [`OQ-HP2`](../design/http-sse-auth-proxy.md#decision-ledger) settled; settle config placement and Option B split to unblock build.
+18. [Generic HTTP/SSE auth-proxy loophole](../design/http-sse-auth-proxy.md) ([`OQ-HP1`](../design/http-sse-auth-proxy.md#decision-ledger)–[`OQ-HP4`](../design/http-sse-auth-proxy.md#decision-ledger)) — `DECIDED`; ready to plan and build the built-in HTTP/SSE credential-injecting loophole and bundled custom host-daemon contract docs.
 
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
