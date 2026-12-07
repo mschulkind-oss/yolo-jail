@@ -395,6 +395,30 @@ Two boundaries before the steps, both blunter than anything in the client sectio
 > self-delimiting and does not need the EOF. A client that hangs up is the exception: when
 > its socket closes, the front closes the upstream socket, so a streaming daemon sees EOF.
 
+### The `publishes = "socket"` lifecycle and `{settings}` contract
+
+For a pack-shipped custom host daemon (`[host_daemon]` with `publishes = "socket"` in
+`loophole.toml`; see [`loophole-system.md`](loophole-system.md#custom-host-daemons-and-declarative-httpsse-auth-proxies)
+for the full `host_daemon`, `[[grants]]`, `[settings.<key>]`, and `[http_proxy]` / `[allow.<pack>]`
+schemas):
+
+1. **Settings & grants snapshot (`{settings}`).** Before spawning the daemon, core resolves every
+   declared `[settings.<key>]` (defaults/type-zeros filled, in declaration order) and writes a
+   host-only `0600` JSON file passed via `{settings}` in `host_daemon.cmd` (and
+   `host_daemon.settings_check` if declared). When the manifest declares `[[grants]]`, the
+   same snapshot carries the reserved `"grants"` object (`pack`, `workspace`, `container`,
+   `launch_id`, `pid`, `access`, and `kinds.<kind>.{standing, values, text, value_noun}`), which
+   `yolo config apply` updates live in-place for mediated loopholes.
+2. **Spawn & front splice.** Core allocates the AF_UNIX path for `{socket}`, spawns
+   `host_daemon.cmd`, and runs `svcendpoint.ServeFront` to terminate loopback-TLS, verify the
+   64-hex token (`0x01` ack), prepend the connection preamble (unless `preamble = false`), and
+   splice bytes to `{socket}`.
+3. **Endpoint publication & teardown.** Core publishes the `.endpoint` file at
+   `/run/yolo-services/<name>.endpoint` (`YOLO_SERVICE_<NAME>_ENDPOINT`), health-probes it via
+   `svcendpoint.Probe` / `svcendpoint.DialLocal`, and on jail exit sends `SIGTERM` (5s grace, then
+   `SIGKILL`) to the daemon's process group (or the daemon alone when `detach = true`) and unlinks
+   `.endpoint`.
+
 The steps, in an order that is load-bearing — **publish last**, so a published file always
 names a live listener:
 

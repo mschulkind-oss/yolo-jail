@@ -869,6 +869,127 @@ disclosed before it runs; it is invoked only when the selected, active, placemen
 is eligible to start. A launch refusal identifies the validator result and the user's next
 configuration step rather than treating a host-service bypass as repair.
 
+### `[settings.<key>]` schema and the `{settings}` JSON payload
+
+Each `[settings.<key>]` block in `loophole.toml` declares a key in lowercase `snake_case`:
+
+- `type` (required): `"string"`, `"bool"`, `"int"`, or `"string_list"`.
+- `scope`: `"user"` (default; set only in user-scope `[allow.<pack>]`) or `"request"` (user default
+  under `[allow.<pack>]`, overridden per project under `[requests.<pack>]`). `"workspace"` is
+  refused at load.
+- `default`: optional default coerced to `type`; when omitted, the resolved payload carries the
+  type's zero value (`""`, `false`, `0`, or `[]`).
+- `description`: optional one-line summary.
+- `disclose`: optional launch disclosure sentence printed as `loophole <name>: <sentence>` when
+  a `bool` setting resolves to `true`.
+- `legacy_workspace`: optional boolean allowing a legacy JSONC project file's value for a
+  user-scope setting with a one-line disclosure.
+
+Core writes `{settings}` as a `0600` private JSON file on the host (never mounted into the jail)
+with every declared key in declaration order. When the loophole also declares `[[grants]]` (or
+declares `[[grants]]` with no settings), the `{settings}` snapshot carries the reserved `"grants"`
+object alongside the flat settings keys:
+
+```json
+{
+  "url": "http://127.0.0.1:8310",
+  "grants": {
+    "pack": "my-pack",
+    "workspace": "/path/to/workspace",
+    "container": "yolo-my-pack-a1b2c3d4",
+    "launch_id": "...",
+    "pid": 12345,
+    "access": "access the host service",
+    "kinds": {
+      "use": {
+        "standing": "granted",
+        "values": [],
+        "text": "use the host service",
+        "value_noun": ""
+      }
+    }
+  }
+}
+```
+
+`standing` is one of `"granted"`, `"requestable"`, `"pending"`, or `"not_allowed"`. For mediated
+loopholes, `yolo config apply` rewrites the `"grants"` block in-place so the running daemon sees
+updated standings on its next request while settings stay frozen for the launch.
+
+## Custom host daemons and declarative HTTP/SSE auth proxies
+
+### Custom host-daemon `loophole.toml` keys
+
+A pack shipping a custom host daemon declares:
+
+- **`[host_daemon]`**:
+  - `cmd` (required non-empty string list): host command argv, executed directly. Supports tokens
+    `{socket}`, `{endpoint}`, `{settings}`, `{loophole_dir}`, `{binary:<name>}`, and
+    `{repository_scope}`.
+  - `publishes`: `"socket"` (required for pack-shipped loopholes; `"endpoint"` is refused).
+  - `request_end`: `"framed"` (default, 4-byte length-prefixed request) or `"eof"` (front
+    half-closes the upstream socket when the request direction ends).
+  - `preamble`: boolean (default `true`; core prepends the host-asserted connection preamble with
+    `jail_id`; set `false` for dumb-pipe daemons).
+  - `settings_check`: optional non-empty argv list executed before start (must reference `{settings}`,
+    and `cmd` must also consume `{settings}`).
+  - `launch_check`: boolean (default `false`; requires `request_end = "framed"`).
+  - `startup_reason`: boolean (default `false`).
+  - `detach`: boolean (default `false`; teardown SIGTERMs only the daemon rather than its process
+    group).
+  - `scope`: `"jail"` (default; `"host"` is retired and refused).
+  - `env`: optional environment variable mapping for the daemon process.
+  - `launch_input`: optional lowercase producer name (such as `"mcp-auth-share"`).
+- **`[[grants]]`**:
+  - `kind` (required lowercase `snake_case`), `text` (required gate/refusal line), `valued` (bool;
+    `on_request` only), `requestable_by_default` (bool; disallowed when `valued = true`),
+    `value_noun` (string for valued-kind refusals), plus legacy migration keys (`legacy_enable`,
+    `legacy_setting`, `legacy_values`, `legacy_default_values`).
+
+### The `publishes = "socket"` lifecycle
+
+1. Core allocates a host-side AF_UNIX socket path for `{socket}`, writes the `0600` `{settings}`
+   JSON snapshot (running `settings_check` first if declared), and spawns `host_daemon.cmd`.
+2. Core runs the audited loopback-TLS front (`svcendpoint.ServeFront`) in front of `{socket}` and
+   publishes a `0600` `.endpoint` file into the jail at `/run/yolo-services/<name>.endpoint`
+   (`YOLO_SERVICE_<NAME>_ENDPOINT`).
+3. Each jail connection completes TLS pinning, the 64-hex token handshake (`0x01` ack), and (when
+   `preamble = true`) receives the host-asserted connection preamble before bytes are spliced to
+   `{socket}`.
+4. Readiness and `yolo check` probe the `.endpoint` file (`svcendpoint.Probe` /
+   `svcendpoint.DialLocal`); teardown sends `SIGTERM` (then `SIGKILL` after 5s) to the daemon's
+   process group (or the daemon alone if `detach = true`) and unlinks `.endpoint`.
+5. See [`loophole-protocol.md`](loophole-protocol.md) for the `.endpoint` wire format, TLS SNI
+   (`yolo-host-service`), token frame, and frame protocol v1.
+
+### Declarative HTTP/SSE auth proxies (`[http_proxy]` and `[allow.<pack>]`)
+
+Instead of shipping a custom `[host_daemon]`, a pack whose CLI talks to a local or remote HTTP/SSE
+API can declare `[http_proxy]` (mutually exclusive with `[host_daemon]` and `[call_broker]`):
+
+- `listen`: loopback `host:port` where the jail-side adapter (`yolo-jaild http-auth-proxy`) listens.
+- `caller_token`: boolean; when `true`, the jail-side adapter demands the launch's caller token.
+- `strip_headers`: list of header names stripped from jail requests (in addition to `Authorization`,
+  `Proxy-*`, `Yolo-*`, hop-by-hop headers, and any `inject_headers`).
+- `inject_headers`: mapping of `Header-Name = "value"` injected on every forwarded request (supports
+  literals or host-derived tokens such as `{actor}` and `{workspace_name}`).
+- `[http_proxy]` requires user-scope `[settings.url]` and `[settings.token_file]` (`type = "string"`,
+  `scope = "user"`, no `default`) and supports optional `allowed_routes` and `allowed_methods`
+  (`type = "string_list"`, `scope = "user"`).
+
+Users configure the proxy in user-scope `~/.config/yolo-jail/config.toml` under `[allow.<pack>]`:
+
+- `url`: required upstream base URL. Plain `http://` is allowed **only** for host loopback
+  (`127.0.0.1`, `[::1]`, `localhost`); every non-loopback target requires `https://`.
+- `token_file`: required path to a host-owned, non-symlink regular file, mode `0600`, `<= 8 KiB`,
+  read strictly on the host (never exposed to the jail).
+- `allowed_routes` / `allowed_methods`: optional route and HTTP method ceilings; coarse ceilings
+  (such as `["*"]` or omitted ceilings) are disclosed loudly at launch.
+- `always` / `on_request`: grant ceilings when the manifest declares `[[grants]]`.
+
+Redirects are disabled (`http.ErrUseLastResponse`), and `Content-Type: text/event-stream` responses
+stream unbuffered with upstream cancellation when the jail client disconnects.
+
 ## A brokered loophole's repository scope
 
 A loophole whose host daemon runs a host credential's commands for the jail declares a

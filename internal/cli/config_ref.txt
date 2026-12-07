@@ -574,6 +574,73 @@
       where the config-change approval prompt lives, and a value that could change
       under a running daemon could be changed by the agent inside it.
 
+    HTTP PROXY ([http_proxy] loopholes).  A pack whose [cyan]loophole.toml[/cyan] declares
+    `[http_proxy]` uses core's built-in HTTP/SSE auth-proxy daemon instead of a
+    custom `[host_daemon]`.  You configure its target and credentials in user
+    scope under `[allow.<pack>]`:
+      • `url` (string, required): upstream base URL.  Plain `http://` is
+        permitted ONLY for host loopback (`127.0.0.1`, `[::1]`, `localhost`);
+        every non-loopback target requires `https://`.
+      • `token_file` (string, required): path to a host-owned, non-symlink
+        regular file, mode `0600`, at most 8 KiB, read strictly on the host.
+        Its path and bytes never enter the jail.
+      • `allowed_routes` (string_list, optional): route ceiling (e.g. `["/v1/*"]`
+        or `["*"]`).
+      • `allowed_methods` (string_list, optional): HTTP method ceiling (e.g.
+        `["GET", "POST"]`).
+      • `always` / `on_request`: grant ceilings when the manifest declares
+        `[[grants]]`.
+    Edit with [cyan]yolo config set allow.<pack>.url <url> --user[/cyan] and
+    [cyan]yolo config set allow.<pack>.token_file <path> --user[/cyan].  A
+    workspace's `[requests.<pack>]` can never set `url` or `token_file` — it
+    only asks within the ceiling your `[allow.<pack>]` sets.  Redirects are
+    disabled, `text/event-stream` SSE responses stream unbuffered and cancel
+    upstream on client disconnect, and coarse ceilings are disclosed loudly at
+    launch.
+
+    CUSTOM HOST DAEMONS (`loophole.toml`).  A pack shipping its own host daemon
+    declares these manifest blocks in `loophole.toml` (see
+    docs/reference/loophole-system.md):
+      • `[host_daemon]`: `cmd` (non-empty argv list; tokens `{socket}`,
+        `{endpoint}`, `{settings}`, `{loophole_dir}`, `{binary:<name>}`,
+        `{repository_scope}`), `publishes = "socket"` (required for pack
+        loopholes; `"endpoint"` is refused), `request_end` (`"framed"` default
+        or `"eof"`), `preamble` (bool, default `true`), `settings_check` (argv
+        with `{settings}`), `launch_check` (bool, requires `request_end =
+        "framed"`), `startup_reason` (bool), `detach` (bool), `scope` (`"jail"`
+        only), `env` (map), `launch_input` (string).
+      • `[[grants]]`: `kind` (snake_case), `text` (gate/refusal line),
+        `valued` (bool; `on_request` only), `requestable_by_default` (bool),
+        `value_noun` (string).
+      • `[settings.<key>]`: `type` (`"string"`, `"bool"`, `"int"`,
+        `"string_list"`), `scope` (`"user"` default or `"request"`, never
+        `"workspace"`), `default`, `description`, `disclose` (bool-only launch
+        disclosure).
+      • `[http_proxy]` (mutually exclusive with `[host_daemon]` and
+        `[call_broker]`): `listen` (loopback `host:port`), `caller_token`
+        (bool), `strip_headers` (list), `inject_headers` (header -> value map);
+        requires user-scope `[settings.url]` and `[settings.token_file]` with no
+        default, and supports optional `allowed_routes` / `allowed_methods`.
+
+    `publishes = "socket"` LIFECYCLE AND `{settings}` PAYLOAD:
+      1. Core allocates a host-side AF_UNIX path for `{socket}`, writes the
+         `0600` `{settings}` JSON file (never mounted into the jail), and spawns
+         `host_daemon.cmd` (running `settings_check` first if declared).
+      2. Core runs the audited loopback-TLS front (`svcendpoint.ServeFront`)
+         between the jail and `{socket}`, publishes the `0600` `.endpoint` file
+         at `/run/yolo-services/<name>.endpoint` (`YOLO_SERVICE_<NAME>_ENDPOINT`),
+         checks TLS + 64-hex token + `0x01` ack per connection, and prepends
+         the host-asserted connection preamble unless `preamble = false`.
+      3. `{settings}` is a flat JSON object carrying every declared setting in
+         declaration order (with defaults/type-zeros filled).  When the loophole
+         declares `[[grants]]`, the private `{settings}` snapshot also carries
+         the reserved `"grants"` key (`pack`, `workspace`, `container`,
+         `launch_id`, `pid`, `access`, and `kinds.<kind>.{standing, values,
+         text, value_noun}`), updated live by `yolo config apply`.
+      4. For the `.endpoint` wire format (`<host:port> <base64-cert> <token>`,
+         TLS SNI `yolo-host-service`, 4-byte token frame, `0x01` ack, and frame
+         protocol v1), see docs/reference/loophole-protocol.md.
+
     Each loophole gets:
       • Its endpoint file bind-mounted into the jail under /run/yolo-services/
       • An env var so agents can locate the service without hard-coding paths:
@@ -2704,6 +2771,10 @@
                     a dir the pack lacks is refused BY NAME, not skipped.  The loophole's
                     NAME is that dir's basename and must match the manifest's own `name`;
                     it is sole-owned, so two packs shipping one name is an error.
+                    A custom host daemon uses `[host_daemon]` with `publishes = "socket"`,
+                    `[[grants]]`, and `[settings.<key>]` (or `[http_proxy]` for the
+                    declarative HTTP/SSE auth proxy); see `allow.<pack>` above and
+                    docs/reference/loophole-system.md / docs/reference/loophole-protocol.md.
                     THE SHARPEST KIND, and the only one whose claim is host code
                     EXECUTION rather than a host read.  Every crossing the module
                     declares is a SEPARATE claim, disclosed rather than approved (there
