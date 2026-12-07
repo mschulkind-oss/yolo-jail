@@ -19,8 +19,10 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 )
 
 // fakeLaunched is a started service the test can see stopped. The in-process keeper calls
@@ -231,5 +233,58 @@ func TestTheMacosUserArmRefusesWhenTheServiceCannotStart(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), `the "wire-bridge" service (pack "wire-bridge") did not start`) {
 		t.Errorf("the refusal must name the service:\n%s", stderr.String())
+	}
+}
+
+func TestMacosUserPiAndCopilotAuthPlansWireBridgeAndExportsBridgeEnv(t *testing.T) {
+	packs := []*packload.Pack{
+		officialPack(t, "pi"),
+		officialPack(t, "copilot-auth"),
+		officialPack(t, "wire-bridge"),
+	}
+	o, cfg, _, _ := attachFixture(t, currentJailEnv, packs, nil, nil)
+	loopholes.SetPackModules(packLoopholeModules(packs))
+	t.Cleanup(func() { loopholes.SetPackModules(nil) })
+	o.runtime = "macos-user"
+	o.launchServices = nil
+	channel, err := o.composePackChannel(cfg, packs, nil)
+	if err != nil {
+		t.Fatalf("composePackChannel: %v", err)
+	}
+	if len(o.launchServices) != 1 || o.launchServices[0].Service != wirebridged.ServiceName {
+		t.Fatalf("launchServices = %+v, want wire-bridge", o.launchServices)
+	}
+	bridgeURL := o.copilotBridgeURL()
+	if !strings.HasPrefix(bridgeURL, "http://127.0.0.1:") || !strings.HasSuffix(bridgeURL, wirebridged.CopilotRoutePrefix) {
+		t.Fatalf("copilotBridgeURL() = %q", bridgeURL)
+	}
+	tokens := channel.guestSharedCallerTokens(nil, o.launchServices)
+	if tokens["YOLO_SERVICE_WIRE_BRIDGE_TOKEN"] == "" {
+		t.Fatalf("missing YOLO_SERVICE_WIRE_BRIDGE_TOKEN in guestSharedCallerTokens: %v", tokens)
+	}
+
+	starts := o.macosUserServiceStarts(channel, "")
+	if len(starts) != 1 {
+		t.Fatalf("starts = %d, want 1", len(starts))
+	}
+	var seenInput map[string]string
+	orig := startMacosUserService
+	startMacosUserService = func(p *launchservice.Plan, env map[string]string) (launchedService, string, error) {
+		seenInput = env
+		var stopped atomic.Int32
+		return fakeLaunched{&stopped}, "/tmp/wire-bridge.log", nil
+	}
+	t.Cleanup(func() { startMacosUserService = orig })
+
+	stop, _, err := o.startMacosUserServicesWithCopilot(starts, "", "/tmp/copilot-host.sock", nil)
+	if err != nil {
+		t.Fatalf("startMacosUserServicesWithCopilot: %v", err)
+	}
+	defer stop()
+	if seenInput[wirebridged.CopilotHostSocketEnv] != "/tmp/copilot-host.sock" {
+		t.Errorf("%s = %q, want /tmp/copilot-host.sock", wirebridged.CopilotHostSocketEnv, seenInput[wirebridged.CopilotHostSocketEnv])
+	}
+	if seenInput[wirebridged.CopilotBridgeURLEnv] != bridgeURL {
+		t.Errorf("%s = %q, want %q", wirebridged.CopilotBridgeURLEnv, seenInput[wirebridged.CopilotBridgeURLEnv], bridgeURL)
 	}
 }

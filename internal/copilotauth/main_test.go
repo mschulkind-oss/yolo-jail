@@ -21,7 +21,11 @@ import (
 
 func TestMain(m *testing.M) {
 	if os.Getenv("GO_TEST_COPILOT_DAEMON") == "1" {
-		os.Exit(Main(os.Args[1:]))
+		args := os.Args[1:]
+		if len(args) >= 3 && args[0] == "internal" && args[1] == "daemon" && args[2] == BrokerName {
+			args = args[3:]
+		}
+		os.Exit(Main(args))
 	}
 	if os.Getenv("GO_TEST_COPILOT_WATCH_TARGET") == "1" {
 		// Exit as soon as stdin closes.

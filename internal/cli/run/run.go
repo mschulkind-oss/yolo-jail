@@ -39,6 +39,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/tapprograms"
 	"github.com/mschulkind-oss/yolo-jail/internal/ttyproxy"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
+	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 )
 
 // macosCtxDelivery's undeliveredDirs field LOST ITS LAST READER on 2026-10-05, when
@@ -966,6 +967,9 @@ func Run(opts Options) (rc int) {
 		for k, v := range channel.guestSharedCallerTokens(loopholes.ServedJailDaemons(rt, jailDaemons), o.launchServices) {
 			launchEnv.Set(k, v)
 		}
+		if bridgeURL := o.copilotBridgeURL(); bridgeURL != "" {
+			launchEnv.Set(wirebridged.CopilotBridgeURLEnv, bridgeURL)
+		}
 		o.noteCredentialScope(channel)
 		o.noteHeldGrant(grantMacosUserSession, launched, channelProfiled(channel))
 		o.noteMacosUserCredentialScope(channel, launched)
@@ -1120,7 +1124,7 @@ func Run(opts Options) (rc int) {
 			// it may ask for a view, and stopped when the sandboxed command exits. One that does
 			// not start refuses the launch before the command runs.
 			sp = o.Perf.Span("launch.start_services")
-			stopServices, _, err := o.startMacosUserServices(o.macosUserServiceStarts(channel, openAISocket), openAISocket, nil)
+			stopServices, _, err := o.startMacosUserServicesWithCopilot(o.macosUserServiceStarts(channel, openAISocket), openAISocket, copilotHostSocket(handles), nil)
 			sp.End()
 			if err != nil {
 				o.pr(o.Stderr).printf("[bold red]Refusing the macos-user launch: %s[/bold red]", err.Error())

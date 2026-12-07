@@ -2,6 +2,7 @@ package run
 
 import (
 	"github.com/mschulkind-oss/yolo-jail/internal/broker"
+	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 )
@@ -22,6 +23,12 @@ func openAIServiceRefusal() string {
 func openAIAuthLoopholeActive(cfg *jsonx.OrderedMap) bool {
 	set := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
 	lp, ok := set.Lookup(openAIAuthBrokerName)
+	return ok && lp.Active() && set.MayRunHostCode(lp)
+}
+
+func copilotAuthLoopholeActive(cfg *jsonx.OrderedMap) bool {
+	set := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+	lp, ok := set.Lookup(copilotauth.BrokerName)
 	return ok && lp.Active() && set.MayRunHostCode(lp)
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
+	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // bridgedLaunch is the acceptance story's pack set: claude and cerebras
@@ -566,5 +567,66 @@ func TestASelectedHTTPFrontJoinsTheBootReadinessNamesOnce(t *testing.T) {
 				t.Errorf("the front's daemon must join the supervisor's payload: %q", v)
 			}
 		})
+	}
+}
+
+func TestPiAndCopilotAuthJoinsWireBridgeAndRegistersWitness(t *testing.T) {
+	loaded, problems := packload.MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	if len(problems) != 0 {
+		t.Fatalf("materializing official packs: %v", problems)
+	}
+	byName := map[string]*packload.Pack{}
+	for _, p := range loaded {
+		byName[p.Name] = p
+	}
+	lookup := func(name string) (*packload.Pack, bool) {
+		p, ok := byName[name]
+		return p, ok
+	}
+	added, _, err := packload.ResolveNeeds([]*packload.Pack{byName["pi"], byName["copilot-auth"]}, lookup)
+	if err != nil {
+		t.Fatalf("ResolveNeeds(pi, copilot-auth): %v", err)
+	}
+	var hasBridge bool
+	for _, p := range added {
+		if p.Name == wirebridged.ServiceName {
+			hasBridge = true
+		}
+	}
+	if !hasBridge {
+		t.Fatalf("packs=[pi, copilot-auth] did not join wire-bridge: %v", added)
+	}
+
+	copilotOnly, _, err := packload.ResolveNeeds([]*packload.Pack{byName["copilot"]}, lookup)
+	if err != nil {
+		t.Fatalf("ResolveNeeds(copilot): %v", err)
+	}
+	for _, p := range copilotOnly {
+		if p.Name == wirebridged.ServiceName {
+			t.Fatalf("packs=[copilot] alone must not join wire-bridge")
+		}
+	}
+
+	packs := append([]*packload.Pack{byName["pi"], byName["copilot-auth"]}, added...)
+	la := zaiLaunchAssembled(t, packs, bareConfig(), nil, func(*Options) {
+		loopholes.SetPackModules(packLoopholeModules(packs))
+	})
+	if v := envArgValues(la.argv, "YOLO_JAIL_DAEMONS"); len(v) != 1 || !strings.Contains(v[0], `"wire-bridge"`) {
+		t.Errorf("YOLO_JAIL_DAEMONS missing wire-bridge: %q", v)
+	}
+	if v := envArgValues(la.argv, "YOLO_SERVICE_WIRE_BRIDGE_ENDPOINT"); len(v) != 1 ||
+		v[0] != "YOLO_SERVICE_WIRE_BRIDGE_ENDPOINT=/run/yolo-services/wire-bridge.endpoint" {
+		t.Errorf("YOLO_SERVICE_WIRE_BRIDGE_ENDPOINT = %q", v)
+	}
+	if v := envArgValues(la.argv, paths.JailDaemonReadyNamesEnv); len(v) != 1 ||
+		v[0] != paths.JailDaemonReadyNamesEnv+"=wire-bridge" {
+		t.Errorf("YOLO_JAIL_DAEMON_READY_NAMES = %q, want wire-bridge", v)
+	}
+	if v := envArgValues(la.argv, wirebridged.CopilotBridgeURLEnv); len(v) != 1 ||
+		v[0] != wirebridged.CopilotBridgeURLEnv+"=http://"+wirebridged.DefaultViaListenAddr+wirebridged.CopilotRoutePrefix {
+		t.Errorf("%s = %q", wirebridged.CopilotBridgeURLEnv, v)
+	}
+	if v := la.channelEnv(t, "YOLO_SERVICE_WIRE_BRIDGE_TOKEN"); len(v) != 1 {
+		t.Errorf("YOLO_SERVICE_WIRE_BRIDGE_TOKEN missing from channel: %q", v)
 	}
 }

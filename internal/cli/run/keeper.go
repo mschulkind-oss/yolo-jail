@@ -1416,7 +1416,7 @@ func (k *keeper) holdKey(cfg *jsonx.OrderedMap) int {
 		starts = append(starts, serviceStart{plan: h.plan(), input: h.Input, pointedAt: h.PointedAt, worker: h.Worker})
 	}
 	sp = o.Perf.Span("launch.start_services")
-	_, started, err = o.startMacosUserServices(starts, openAISocket, k.adoptReservedFor)
+	_, started, err = o.startMacosUserServicesWithCopilot(starts, openAISocket, copilotHostSocket(k.handles), k.adoptReservedFor)
 	sp.End()
 	if err != nil {
 		return refuse(err)

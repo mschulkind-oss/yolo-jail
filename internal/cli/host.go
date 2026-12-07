@@ -17,6 +17,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/agentenv"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostpath"
@@ -34,6 +35,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 )
 
 const hostUsage = `yolo host — configure and launch coding agents directly on this machine, with no jail
@@ -1244,6 +1246,20 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 				launch.openAISocket = socket
 			}
 		}
+		if launch.copilotSocket == "" && len(launch.services)+len(launch.workers) > 0 &&
+			launch.agent == "pi" && run.HostCopilotAuthServiceOn(launch.cfg, launch.packs) {
+			socket, stopCopilot, cerr := startHostCopilotService(errw, launch.helperPin, launch.helperJail())
+			if cerr != nil {
+				for _, started := range running {
+					started.Stop()
+				}
+				sp.End()
+				fmt.Fprintf(errw, "yolo host: refusing to launch: could not start the Copilot credential service: %v\n", cerr)
+				return 1
+			}
+			defer stopCopilot()
+			launch.copilotSocket = socket
+		}
 		// The bridged pairing's service, then the pure workers (HS-D29): each one a child of this
 		// process for the agent's life, a start that fails refusing the launch with the ones
 		// already open stopped. Code from a pack yolo does not ship is named, argv and all, BEFORE
@@ -1569,6 +1585,9 @@ var startLaunchService = launchservice.Start
 // services; a var so a test can observe the start without spawning one.
 var startHostOpenAIService = openaiauthhost.StartPrivate
 
+// startHostCopilotService starts this launch's own Copilot credential daemon for `yolo host -- pi`.
+var startHostCopilotService = copilotauth.StartPrivate
+
 // noteHostHalfFromALocalPack is the disclosure of a service's host half that a pack yolo does not
 // ship declares, printed BEFORE it starts: a local pack's (launchservice.Declared.Local; HS-D27,
 // the only other origin admission lets through), whose argv is the user's own code, run on their
@@ -1599,6 +1618,12 @@ func (c *hostComposition) serviceInput() map[string]string {
 	env := c.wireTables()
 	if c.openAISocket != "" {
 		env[openauthclient.HostSocketEnv] = c.openAISocket
+	}
+	if c.copilotSocket != "" {
+		env[wirebridged.CopilotHostSocketEnv] = c.copilotSocket
+	}
+	if c.copilotBridgeURL != "" {
+		env[wirebridged.CopilotBridgeURLEnv] = c.copilotBridgeURL
 	}
 	// The doorway pointers and region variables the gate composed for the agent (HS-D32), which
 	// the service signs a via or carrier route with: into the service's input alone.
@@ -1966,7 +1991,10 @@ type hostComposition struct {
 	workspace string
 	// openAISocket is the private socket of this launch's own OpenAI credential daemon, which its
 	// launch-owned services reach the credential service by (serviceInput), "" when it runs none.
-	openAISocket string
+	openAISocket       string
+	copilotSocket      string
+	copilotBridgeURL   string
+	copilotBridgeToken string
 	// selection is the one selection function's answer this launch composed from: packs is its
 	// complete set, and its causes are the packs the closure joined (selectionLines).
 	selection hostPackSet
@@ -3106,6 +3134,36 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 			}
 			sort.Strings(c.unservedVias)
 		}
+		if services == hostServicesStart && c.agent == "pi" && run.HostCopilotAuthServiceOn(cfg, packs) {
+			if _, ok := packload.ServiceNamed(packs, wirebridged.ServiceName); ok {
+				var bridgePlan *launchservice.Plan
+				for _, p := range c.services {
+					if p.Service == wirebridged.ServiceName {
+						bridgePlan = p
+						break
+					}
+				}
+				if bridgePlan == nil {
+					if d, aerr := launchservice.Admit(packs, wirebridged.ServiceName); aerr == nil {
+						var perr error
+						bridgePlan, perr = launchservice.NewPlan(packs, d)
+						if perr != nil {
+							c.err = perr
+							return c
+						}
+						c.services = append(c.services, bridgePlan)
+					}
+				}
+				if bridgePlan != nil {
+					addr := bridgePlan.Moved[wirebridged.DefaultViaListenAddr]
+					if addr == "" {
+						addr = wirebridged.DefaultViaListenAddr
+					}
+					c.copilotBridgeURL = "http://" + addr + wirebridged.CopilotRoutePrefix
+					c.copilotBridgeToken = bridgePlan.Token
+				}
+			}
+		}
 	}
 
 	// The secret channel, hydrated BEFORE the fold because the credential gate below reads
@@ -3372,6 +3430,17 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 		vars = append(vars, agentenv.Var{Key: k, Value: wire[k]})
 		c.origins = append(c.origins, packload.FromProfileEnv)
 		c.originPacks = append(c.originPacks, "")
+	}
+
+	if c.copilotBridgeURL != "" && c.copilotBridgeToken != "" {
+		copilotVars := []string{wirebridged.CopilotBridgeURLEnv, paths.ServiceCallerTokenEnv(wirebridged.ServiceName)}
+		vars, c.origins, c.originPacks = withoutNames(vars, c.origins, c.originPacks, copilotVars)
+		vars = append(vars,
+			agentenv.Var{Key: wirebridged.CopilotBridgeURLEnv, Value: c.copilotBridgeURL},
+			agentenv.Var{Key: paths.ServiceCallerTokenEnv(wirebridged.ServiceName), Value: c.copilotBridgeToken},
+		)
+		c.origins = append(c.origins, packload.FromProfileEnv, packload.FromProfileEnv)
+		c.originPacks = append(c.originPacks, "", "")
 	}
 
 	c.vars = vars

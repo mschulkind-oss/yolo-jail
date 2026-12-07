@@ -28,12 +28,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
+	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
@@ -812,4 +814,98 @@ func TestHostRunsALocalPacksBridgeHostHalfAndNamesItBeforeItStarts(t *testing.T)
 			named, started, l.errs)
 	}
 	assertServiceGone(t, l)
+}
+
+func TestHostPiWithCopilotAuthStartsBrokersExportsEnvAndWritesZeroFiles(t *testing.T) {
+	home := hostGateHome(t, `{"packs": ["pi", "copilot-auth"]}`, nil)
+	piAgentDir := filepath.Join(home, ".pi", "agent")
+	if err := os.MkdirAll(piAgentDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	bin := filepath.Join(t.TempDir(), "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	envDump := filepath.Join(t.TempDir(), "pi-env.txt")
+	piScript := fmt.Sprintf("#!/bin/sh\nenv > %q\nexit 0\n", envDump)
+	if err := os.WriteFile(filepath.Join(bin, "pi"), []byte(piScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	var copilotStarted, copilotStopped int
+	origCopilot := startHostCopilotService
+	startHostCopilotService = func(_ io.Writer, _ copilotauth.HelperPin, _ string) (string, func(), error) {
+		copilotStarted++
+		return "/tmp/test-copilot-host.sock", func() { copilotStopped++ }, nil
+	}
+	t.Cleanup(func() { startHostCopilotService = origCopilot })
+
+	var bridgePlan *launchservice.Plan
+	var bridgeInput map[string]string
+	var bridgeRunning *launchservice.Running
+	origStart := startLaunchService
+	startLaunchService = func(plan *launchservice.Plan, input map[string]string) (*launchservice.Running, error) {
+		bridgePlan = plan
+		bridgeInput = input
+		r, err := origStart(plan, input)
+		bridgeRunning = r
+		return r, err
+	}
+	t.Cleanup(func() { startLaunchService = origStart })
+
+	var out, errw bytes.Buffer
+	rc := hostMain([]string{"--", "pi"}, &out, &errw, false, strings.NewReader(""))
+	if rc != 0 {
+		t.Fatalf("hostMain(-- pi) = %d\n%s%s", rc, out.String(), errw.String())
+	}
+
+	if copilotStarted != 1 || copilotStopped != 1 {
+		t.Fatalf("copilot broker started=%d stopped=%d, want 1/1", copilotStarted, copilotStopped)
+	}
+	if bridgePlan == nil || bridgePlan.Service != wirebridged.ServiceName {
+		t.Fatalf("expected wire-bridge to be started, got %+v", bridgePlan)
+	}
+	movedAddr := bridgePlan.Moved[wirebridged.DefaultViaListenAddr]
+	if movedAddr == "" || movedAddr == wirebridged.DefaultViaListenAddr {
+		t.Fatalf("expected ephemeral loopback port for wire-bridge via_address, got %v", bridgePlan.Moved)
+	}
+	wantBridgeURL := "http://" + movedAddr + wirebridged.CopilotRoutePrefix
+	if bridgeInput[wirebridged.CopilotHostSocketEnv] != "/tmp/test-copilot-host.sock" {
+		t.Errorf("wire-bridge input %s = %q, want /tmp/test-copilot-host.sock",
+			wirebridged.CopilotHostSocketEnv, bridgeInput[wirebridged.CopilotHostSocketEnv])
+	}
+	if bridgeInput[wirebridged.CopilotBridgeURLEnv] != wantBridgeURL {
+		t.Errorf("wire-bridge input %s = %q, want %q",
+			wirebridged.CopilotBridgeURLEnv, bridgeInput[wirebridged.CopilotBridgeURLEnv], wantBridgeURL)
+	}
+
+	rawEnv, err := os.ReadFile(envDump)
+	if err != nil {
+		t.Fatalf("read pi env dump: %v", err)
+	}
+	piEnv := string(rawEnv)
+	if !strings.Contains(piEnv, wirebridged.CopilotBridgeURLEnv+"="+wantBridgeURL+"\n") {
+		t.Errorf("pi env missing %s=%s:\n%s", wirebridged.CopilotBridgeURLEnv, wantBridgeURL, piEnv)
+	}
+	if !strings.Contains(piEnv, "YOLO_SERVICE_WIRE_BRIDGE_TOKEN="+bridgePlan.Token+"\n") {
+		t.Errorf("pi env missing YOLO_SERVICE_WIRE_BRIDGE_TOKEN=%s:\n%s", bridgePlan.Token, piEnv)
+	}
+
+	entries, err := os.ReadDir(piAgentDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			t.Errorf("HS-D31 violation: yolo host -- pi wrote file %q under %s", e.Name(), piAgentDir)
+		}
+	}
+	if bridgeRunning != nil {
+		if c, derr := net.DialTimeout("tcp", movedAddr, 100*time.Millisecond); derr == nil {
+			_ = c.Close()
+			t.Errorf("wire-bridge listener at %s is still open after pi exited", movedAddr)
+		}
+	}
 }

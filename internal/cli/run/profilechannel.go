@@ -213,6 +213,9 @@ func (o *Options) composePackChannel(cfg *jsonx.OrderedMap, packs []*packload.Pa
 			return nil, err
 		}
 		viaNotes = notes
+		if err := o.planMacosUserCopilotBridge(cfg, packs); err != nil {
+			return nil, err
+		}
 	}
 	// ONE RETRY PER LAUNCH-OWNED SERVICE (macosuserservices.go): on macos-user a pairing through a
 	// pack service's adaptation refuses at the gate below until this launch plans that service's

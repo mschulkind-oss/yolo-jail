@@ -226,6 +226,54 @@ func (o *Options) planMacosUserViaServices(cfg *jsonx.OrderedMap, packs []*packl
 	return notes, nil
 }
 
+// planMacosUserCopilotBridge plans wire-bridge's host half on macos-user when
+// copilot-auth-broker is active and a selected pack contributes wire-bridge (e.g.
+// packs = ["pi", "copilot-auth"], CWB-D5), even when no profile's via or adapter
+// names wire-bridge.
+func (o *Options) planMacosUserCopilotBridge(cfg *jsonx.OrderedMap, packs []*packload.Pack) error {
+	o.copilotBridgeActive = false
+	if !copilotAuthLoopholeActive(cfg) {
+		return nil
+	}
+	if _, ok := packload.ServiceNamed(packs, wirebridged.ServiceName); !ok {
+		return nil
+	}
+	o.copilotBridgeActive = true
+	if o.launchServiceRunning(wirebridged.ServiceName) {
+		return nil
+	}
+	d, aerr := launchservice.Admit(packs, wirebridged.ServiceName)
+	if aerr != nil {
+		return aerr
+	}
+	plan, perr := launchservice.NewPlan(packs, d)
+	if perr != nil {
+		return perr
+	}
+	o.launchServices = append(o.launchServices, plan)
+	return nil
+}
+
+// copilotBridgeURL returns the loopback wire-bridge URL for pi's
+// YOLO_PI_COPILOT_BRIDGE_URL on macos-user when copilot-auth-broker and wire-bridge
+// are active, or "" otherwise.
+func (o *Options) copilotBridgeURL() string {
+	if !o.copilotBridgeActive {
+		return ""
+	}
+	for _, plan := range o.launchServices {
+		if plan.Service != wirebridged.ServiceName {
+			continue
+		}
+		addr := plan.Moved[wirebridged.DefaultViaListenAddr]
+		if addr == "" {
+			addr = wirebridged.DefaultViaListenAddr
+		}
+		return "http://" + addr + wirebridged.CopilotRoutePrefix
+	}
+	return ""
+}
+
 // checkServedViaRoutes is the via gate (wirebridged.ViaRouteGate, WG-I13 to WG-I15) over the tables
 // a macos-user channel composed once it planned its launch-owned services: a re-pointed via agent
 // the service will serve no route for refuses the launch, and a route without the wire the agent
@@ -356,9 +404,13 @@ type serviceStart struct {
 // for a launch whose keeper starts that daemon after this composes.
 func (o *Options) macosUserServiceStarts(channel *packChannel, hostSocket string) []serviceStart {
 	var out []serviceStart
+	bridgeURL := o.copilotBridgeURL()
 	for _, plan := range o.launchServices {
 		st := serviceStart{plan: plan, input: channel.launchServiceInput(o.serviceAgents(plan, channel), hostSocket),
 			worker: isWorkerPlan(plan)}
+		if plan.Service == wirebridged.ServiceName && bridgeURL != "" {
+			st.input[wirebridged.CopilotBridgeURLEnv] = bridgeURL
+		}
 		if st.worker {
 			st.pointedAt = workerPointedAt(channel, plan.Service)
 		} else {
@@ -384,6 +436,11 @@ func (o *Options) macosUserServiceStarts(channel *packChannel, hostSocket string
 // the launch that spawned the keeper that starts it (startMacosUserDoorways says why).
 func (o *Options) startMacosUserServices(starts []serviceStart, hostSocket string,
 	before func(*launchservice.Plan)) (func(), []launchedHeld, error) {
+	return o.startMacosUserServicesWithCopilot(starts, hostSocket, "", before)
+}
+
+func (o *Options) startMacosUserServicesWithCopilot(starts []serviceStart, hostSocket, copilotSocket string,
+	before func(*launchservice.Plan)) (func(), []launchedHeld, error) {
 	var running []launchedHeld
 	stop := func() {
 		for _, r := range running {
@@ -405,6 +462,15 @@ func (o *Options) startMacosUserServices(starts []serviceStart, hostSocket strin
 				input = map[string]string{}
 			}
 			input[openauthclient.HostSocketEnv] = hostSocket
+		}
+		if plan.Service == wirebridged.ServiceName && copilotSocket != "" {
+			if _, named := input[wirebridged.CopilotHostSocketEnv]; !named {
+				input = maps.Clone(input)
+				if input == nil {
+					input = map[string]string{}
+				}
+				input[wirebridged.CopilotHostSocketEnv] = copilotSocket
+			}
 		}
 		o.pinMacosUserPlan(plan)
 		r, log, err := startMacosUserService(plan, input)

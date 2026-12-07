@@ -403,6 +403,7 @@ type Options struct {
 	// once per process, so the channel's compositions and the start share one port and token.
 	// launchServiceAgents names, per service, the agents whose pairing needed it.
 	launchServices      []*launchservice.Plan
+	copilotBridgeActive bool
 	launchServiceAgents map[string][]string
 	// refusedDoorways are the doorways whose host argv (`jail_daemon.host_cmd`) the last
 	// jail-daemon payload this process composed did not admit (launchservice.AdmitDoorways: a pack

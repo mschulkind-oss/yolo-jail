@@ -390,6 +390,18 @@ func HostOpenAIServiceOn(cfg *jsonx.OrderedMap, packs []*packload.Pack) bool {
 	return ok && lp.Active() && set.MayRunHostCode(lp)
 }
 
+// HostCopilotAuthServiceOn reports whether a `yolo host` launch of packs, under the user-scope
+// cfg, enables copilot-auth-broker and may run its host code.
+func HostCopilotAuthServiceOn(cfg *jsonx.OrderedMap, packs []*packload.Pack) bool {
+	set := loopholes.NewSet(loopholes.DiscoverOptions{
+		LoopholesConfig:   loopholes.LaunchBlock(cfg),
+		PackModules:       packLoopholeModules(packs),
+		PackSupersessions: packSupersessions(packs),
+	})
+	lp, ok := set.Lookup("copilot-auth-broker")
+	return ok && lp.Active() && set.MayRunHostCode(lp)
+}
+
 // HostFrontedWhy is why a `yolo host` launch of packs serves none of their FRONTED HOST
 // LOOPHOLES (loopholes.Set.FrontedHostWhy at the host notch; docs/reference/git-broker.md
 // ID-6), keyed by loophole name: packs/git's rewrite is withheld there because the agent's git

@@ -26,6 +26,7 @@ import (
 	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/broker"
+	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauthdaemon"
@@ -51,6 +52,17 @@ func openAIHostSocket(handles []loopholeDaemon) string {
 	for _, h := range handles {
 		if h.name == openaiauth.LoopholeName && h.upstream != "" {
 			return openaiauthdaemon.HostSocketPath(h.upstream)
+		}
+	}
+	return ""
+}
+
+// copilotHostSocket is the private host-to-host socket of the Copilot credential daemon this
+// launch started, "" when this launch started none.
+func copilotHostSocket(handles []loopholeDaemon) string {
+	for _, h := range handles {
+		if h.name == copilotauth.BrokerName && h.upstream != "" {
+			return copilotauth.HostSocketPath(h.upstream)
 		}
 	}
 	return ""

@@ -29,6 +29,7 @@ import (
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
@@ -193,13 +194,18 @@ func serviceEndpointEnvArgs(in *assembleInput, o *Options) []string {
 	// claim (packload.ServiceNamed, notch-convergence NC-D59). This took the first hit.
 	if bridge, ok := packload.ServiceNamed(in.packs, wirebridged.ServiceName); ok && bridge.Endpoint != "" {
 		channel := in.envChannel(o)
+		copilotWired := slices.Contains(promisedEndpoints(in.rt, in.cfg), copilotauth.BrokerName)
 		// The use-profiles table goes in as composed, never lowered here: WillServe lowers it
 		// with the daemon's own lowering, which reads an active set's list as its first entry,
 		// so the two ends cannot read one selection differently.
-		if wirebridged.WillServe(channel.providers, channel.profiles, channel.resolvedProfiles) {
+		if wirebridged.WillServeWithCopilot(channel.providers, channel.profiles, channel.resolvedProfiles, copilotWired) {
 			out = append(out, "-e", hostServiceEnvVar(bridge.Name)+"="+
 				paths.JailHostServicesDir+"/"+bridge.Endpoint)
 			ready = append(ready, bridge.Name)
+			if copilotWired {
+				out = append(out, "-e", wirebridged.CopilotBridgeURLEnv+"="+
+					copilotBridgeURL(o.movedServedAddresses()))
+			}
 		}
 	}
 	for _, spec := range in.jailDaemons {
@@ -211,6 +217,14 @@ func serviceEndpointEnvArgs(in *assembleInput, o *Options) []string {
 		out = append(out, "-e", paths.JailDaemonReadyNamesEnv+"="+strings.Join(ready, ","))
 	}
 	return out
+}
+
+func copilotBridgeURL(moved map[string]string) string {
+	addr := wirebridged.DefaultViaListenAddr
+	if m, ok := moved[addr]; ok && m != "" {
+		addr = m
+	}
+	return "http://" + addr + wirebridged.CopilotRoutePrefix
 }
 
 // withoutUnselectedProfileDaemons drops from specs every PROFILE-SERVED daemon (a jail daemon
