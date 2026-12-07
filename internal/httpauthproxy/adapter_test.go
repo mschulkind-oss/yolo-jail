@@ -93,7 +93,7 @@ func TestAdapterEndToEndWithHostDaemonAndSSE(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	tokenFile := filepath.Join(t.TempDir(), "token")
+	tokenFile := filepath.Join(realTempDir(t), "token")
 	if err := os.WriteFile(tokenFile, []byte("secret-upstream-token"), 0o600); err != nil {
 		t.Fatal(err)
 	}

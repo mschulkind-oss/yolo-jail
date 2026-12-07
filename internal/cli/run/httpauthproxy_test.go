@@ -236,7 +236,11 @@ func TestHTTPAuthProxyStartAndStopLifecycle(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 
-	tokenPath := filepath.Join(t.TempDir(), "tok")
+	tokenDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokenPath := filepath.Join(tokenDir, "tok")
 	if err := os.WriteFile(tokenPath, []byte("lifecycle-secret"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +299,7 @@ func TestHTTPAuthProxyStartAndStopLifecycle(t *testing.T) {
 	client := &http.Client{
 		Transport: &http.Transport{
 			DialContext: func(_ context.Context, _, _ string) (net.Conn, error) {
-				return svcendpoint.Dial(endpointPath, 5*time.Second)
+				return svcendpoint.DialLocal(endpointPath, 5*time.Second)
 			},
 		},
 	}
