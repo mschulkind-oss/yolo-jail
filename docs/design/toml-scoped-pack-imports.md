@@ -1,8 +1,8 @@
 ---
 title: "Direct user-level scoped pack imports in TOML"
 status: accepted
-stage: DECIDED
-next: "Complete safe full-suite integration and the remaining presentation checks in the companion plan"
+stage: BUILT
+next: "Complete remaining presentation and full-suite checks in the companion plan; implemented reference lives in docs/reference/toml-scoped-pack-imports/README.md"
 depends-on:
   - ../research/toml-scoped-pack-imports.md
 tags: [packs, skills, toml, design]

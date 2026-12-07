@@ -2,8 +2,8 @@
 title: "Pack brokers: a third-party pack brokers its own service through core's grants, approvals and dry run"
 date: 2026-11-04
 status: accepted
-stage: DECIDED
-next: "The HTTP plan's remaining tasks (pack-brokers-http-plan.md Task 4 onward); publication stays off"
+stage: BUILT
+next: "Graduate to docs/reference/pack-brokers.md"
 depends-on:
   - boundary-broker.md
   - github-write-scopes.md

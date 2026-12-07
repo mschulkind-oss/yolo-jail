@@ -2,8 +2,8 @@
 title: "Ask before you act: the jail reads its own access, and a dry run answers with the broker's own decision"
 date: 2026-11-04
 status: accepted
-stage: DECIDED
-next: "Build Task 4 of the plan (the own-jail readout and grant snapshot) once it is authorized, then Task 5 (the prediction-divergence tripwire)"
+stage: BUILT
+next: "Graduate to docs/reference/access-introspection.md"
 depends-on:
   - boundary-broker.md
   - github-write-scopes.md

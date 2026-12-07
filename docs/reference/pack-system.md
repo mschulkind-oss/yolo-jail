@@ -33,8 +33,7 @@ covers:
   - internal/loopholedecl/capabilities.go
   - packs/
 tags: [packs, config, kinds, manifest, prism, trust, disclosure]
-stage: DECIDED
-next: "Build the three independent tasks in pack-system-plan.md (pk-d2-host-list-prune, pk-d3-promote-list-capture, pk-d4-lua-sandbox-pointer-strip), then advance to CURRENT"
+stage: CURRENT
 ---
 
 # The pack system — how a jail gets everything in it
@@ -4946,8 +4945,6 @@ longer waits for the other launch's staging.
 - **Not verified on the macOS backends.** The unit and integration tests run on Linux podman.
   Whether `TestMacosUserTwoConcurrentLaunchesOfOneWorkspace` reaches its sessions, and whether an
   Apple Container attach finds its tree through the host record, are for a Mac run to show.
-
-<!-- vantage: question id=OQ-PK2 -->
 
 #### <a id="oq-pk2"></a>✅ [`OQ-PK2`](#oq-pk2) — does a running jail keep the pack tree it booted with?
 

@@ -2,8 +2,8 @@
 title: "Scoped broker policy: one allow / ask / deny contract, with resource scopes, for every operation broker"
 date: 2026-11-17
 status: accepted
-stage: DECIDED
-next: "Units U1–U9 are built (U9 in c8a1f4d0c); next in scoped-broker-policy-plan.md is U10 (Git broker fetch policy), followed by U11 (GitHub) and U12 (remaining declaration-owned scope rows, scoped-ask producer and integration)"
+stage: BUILT
+next: "Graduate to docs/reference/scoped-broker-policy.md"
 depends-on:
   - pack-brokers.md
   - github-write-scopes.md

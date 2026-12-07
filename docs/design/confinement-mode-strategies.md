@@ -2,8 +2,8 @@
 title: "Confinement mode strategies — explicit boundaries and posture-change control"
 date: 2026-12-04
 status: accepted
-stage: DECIDED
-next: "Implement the four build slices (CMS-D1 posture-lock test, CMS-D2 host-yolo-account census in internal/render, CMS-D3 rootful Podman launch disclosure, and userguide/confinement.md strategy links), then graduate §2–§4 to docs/reference/"
+stage: BUILT
+next: "Graduate §2–§4 to docs/reference/"
 tags: [confinement, setups, security, seatbelt, podman, apple-container, host, v0.23]
 summary: "Each yolo-jail setup enforces a conscious threat boundary with explicit non-goals rather than drifting organically. Defines per-setup strategies across five boundary axes for podman-self, apple-container-self, seatbelt-self, seatbelt-yolo-account, and unconfined yolo host (host-self, host-yolo-account), classifies hard-refused vs degraded vs unsupported invariants, and establishes a posture-change control rule gating PRs across this doc, userguide/, and tests. Designer decisions CMS-D1–CMS-D3 (2026-12-04, reversible by the owner) settle OQ-CM1–OQ-CM3."
 vantage:
