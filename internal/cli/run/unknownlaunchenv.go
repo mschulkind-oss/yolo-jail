@@ -20,6 +20,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/repoinstr"
 	"github.com/mschulkind-oss/yolo-jail/internal/selfupdate"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
+	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 )
 
 // knownLaunchYOLOEnvNames is diagnostic recognition only, not a registry of supported
@@ -81,9 +82,10 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		"YOLO_SERVICE_MCP_AUTH_BROKER_ENDPOINT",
 		"YOLO_SERVICE_GITHUB_BROKER_ENDPOINT", "YOLO_SERVICE_WIRE_BRIDGE_ENDPOINT",
 		"YOLO_SERVICE_WIRE_BRIDGE_TOKEN",
-		// These two fixed names are shipped-pack facts with runtime readers. Do not derive or
+		// These fixed names are shipped-pack facts with runtime readers. Do not derive or
 		// hydrate an unselected pack merely to recognize its inherited diagnostic name.
 		"YOLO_AUTH_PRELAUNCH_CODEX_FLAG", "YOLO_AUTH_PRELAUNCH_CODEX_PATH", "YOLO_PI_PROVIDER_POLICY",
+		wirebridged.CopilotBridgeURLEnv,
 		// Retired 2026-10-23; jails started by an older yolo still export them, so a nested launch
 		// from one must not warn about a name its user cannot unset. YOLO_PROGRAM_OVERRIDES carried
 		// the dev override's live mount, which BG-D19 deleted.

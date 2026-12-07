@@ -159,9 +159,23 @@ type plan struct {
 	adapter    *route
 	adapterWhy string // why no adapter route, when adapter is nil
 	via        viaPlan
+	copilot    copilotPlan
 }
 
-func (p plan) serves() bool { return p.adapter != nil || len(p.via.Routes) > 0 }
+func (p plan) serves() bool {
+	return p.adapter != nil || len(p.via.Routes) > 0 || p.copilot.Active
+}
+
+func (p plan) hasViaListener() bool {
+	return len(p.via.Routes) > 0 || p.copilot.Active
+}
+
+func (p plan) viaListenAddr() string {
+	if p.via.ListenAddr != "" {
+		return p.via.ListenAddr
+	}
+	return p.copilot.ListenAddr
+}
 
 // idleReason is the whole plan's idle line: the adapter's reason, then each skipped via
 // profile's, so an almost-working via selection is named rather than hidden behind the
@@ -174,12 +188,28 @@ func (p plan) idleReason() string {
 
 // resolvePlan is the boot read of the whole decision.
 func resolvePlan(e *entrypoint.Env) plan {
-	return planFor(e.LoadProviders(), bootUseProfiles(e), e.LoadProfiles())
+	src := copilotBrokerSourceFor(e)
+	p := planForWithCopilot(e.LoadProviders(), bootUseProfiles(e), e.LoadProfiles(), src.wired())
+	p.copilot.Endpoint = src.Endpoint
+	p.copilot.HostSocket = src.HostSocket
+	if p.copilot.Active && p.via.ListenAddr == "" {
+		if bridgeURL := e.Getenv(CopilotBridgeURLEnv); bridgeURL != "" {
+			if addr, ok := loopbackListenAddr(bridgeURL); ok {
+				p.copilot.ListenAddr = addr
+			}
+		}
+	}
+	return p
 }
 
 // planFor is the pure core both call sites share (WillServe, the daemon's boot).
 func planFor(providers *jsonx.OrderedMap, useProfiles map[string]string,
 	resolved map[string]packload.ResolvedProfile) plan {
+	return planForWithCopilot(providers, useProfiles, resolved, false)
+}
+
+func planForWithCopilot(providers *jsonx.OrderedMap, useProfiles map[string]string,
+	resolved map[string]packload.ResolvedProfile, copilotBrokerWired bool) plan {
 	var p plan
 	if rt, why := routeFor(providers, useProfiles, resolved); why == "" {
 		p.adapter = &rt
@@ -187,6 +217,14 @@ func planFor(providers *jsonx.OrderedMap, useProfiles map[string]string,
 		p.adapterWhy = why
 	}
 	p.via = viaRoutesFor(providers, useProfiles, resolved)
+	if copilotBrokerWired {
+		p.copilot.Active = true
+		if p.via.ListenAddr != "" {
+			p.copilot.ListenAddr = p.via.ListenAddr
+		} else {
+			p.copilot.ListenAddr = DefaultViaListenAddr
+		}
+	}
 	return p
 }
 
@@ -368,7 +406,7 @@ func servePlan(ctx context.Context, p plan, e *entrypoint.Env) int {
 		}, keySources(e, p.adapter.Agent))
 		handler, keySource, why := adapterHandler(route, e)
 		switch {
-		case why != "" && len(p.via.Routes) == 0:
+		case why != "" && !p.hasViaListener():
 			logf("idling: %s", why)
 			if route.CodexAccessToken {
 				signalNotReady(ServiceName, "Codex upstream credential endpoint is unavailable")
@@ -403,9 +441,26 @@ func servePlan(ctx context.Context, p plan, e *entrypoint.Env) int {
 			}
 		}
 	}
-	if len(p.via.Routes) > 0 {
-		handler, lines := viaHandlerFor(p.via, e, allow.via)
-		ls = append(ls, &listener{addr: p.via.ListenAddr, what: "via routes", kind: "via",
+	if p.hasViaListener() {
+		var handler http.Handler
+		var lines []string
+		if len(p.via.Routes) > 0 {
+			handler, lines = viaHandlerFor(p.via, e, allow.via)
+		}
+		if p.copilot.Active {
+			var copilotHandler http.Handler
+			var brokerDesc string
+			if hostHalf(e) {
+				copilotHandler = newCopilotHandlerUnix(p.copilot.HostSocket)
+				brokerDesc = "host socket"
+			} else {
+				copilotHandler = newCopilotHandler(p.copilot.Endpoint)
+				brokerDesc = "loopback-TLS"
+			}
+			lines = append(lines, CopilotRoutePrefix+"/ github-copilot (copilot-auth-broker via "+brokerDesc+")")
+			handler = combineViaHandlers(handler, copilotHandler)
+		}
+		ls = append(ls, &listener{addr: p.viaListenAddr(), what: "via routes", kind: "via",
 			handler: requireOpenAICaller(token, "the via address", handler), h2c: true})
 		serving = append(serving, "via routes on {addr} (endpoint {endpoint}): "+strings.Join(lines, "; "))
 		for _, skip := range p.via.Skipped {
@@ -847,7 +902,16 @@ func bootUseProfiles(e *entrypoint.Env) map[string]string {
 // no caller lowers it on its own.
 func WillServe(providers, useProfiles *jsonx.OrderedMap,
 	resolved map[string]packload.ResolvedProfile) bool {
-	return planFor(providers, useProfilesTable(useProfiles), resolved).serves()
+	return WillServeWithCopilot(providers, useProfiles, resolved, false)
+}
+
+// WillServeWithCopilot is WillServe with copilot-auth-broker wiring state.
+// When copilotBrokerWired is true, wire-bridge serves /provider/github-copilot/<subpath>
+// on via_address for default multi-provider pi, -p pi=copilot, and mixed provider sets
+// without colliding with /agent/<agent>/.
+func WillServeWithCopilot(providers, useProfiles *jsonx.OrderedMap,
+	resolved map[string]packload.ResolvedProfile, copilotBrokerWired bool) bool {
+	return planForWithCopilot(providers, useProfilesTable(useProfiles), resolved, copilotBrokerWired).serves()
 }
 
 // routeFor is the pure core of the decision, and the only place it is made:
