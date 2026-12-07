@@ -479,3 +479,27 @@ func TestANoticeRendersAsTheLaunchPrintsIt(t *testing.T) {
 		t.Errorf("Warning for an unknown path = %q, want it to name the path", got)
 	}
 }
+
+func TestTheExternalColumnInheritsSeatbelt(t *testing.T) {
+	for _, p := range Paths() {
+		e, _ := Find(p)
+		got := e.Cell(ExternalMac)
+		if e.External == nil {
+			if got != e.MacosUser {
+				t.Errorf("%s: external cell %+v, want the Seatbelt/macOS cell %+v", p, got, e.MacosUser)
+			}
+			continue
+		}
+		if got.Disposition != Refused || !strings.Contains(got.Reason, "extconfinement.ValidateGrants") {
+			t.Errorf("%s: an external override must be a refusal by the capability gate, got %+v", p, got)
+		}
+	}
+	for _, s := range Setups() {
+		if s == ExternalMac {
+			t.Fatal("ExternalMac is not a user-guide column; keep it out of Setups()")
+		}
+	}
+	if ExternalMac.String() != "external/macOS" {
+		t.Errorf("String() = %q", ExternalMac.String())
+	}
+}

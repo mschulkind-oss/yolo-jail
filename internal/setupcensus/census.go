@@ -65,6 +65,9 @@ const (
 	AppleContainer
 	// MacosUser is the macos-user backend: a Seatbelt sandbox on the Mac, no container.
 	MacosUser
+	// ExternalMac is an external confinement provider on macOS (e.g., SandVault), kept out of
+	// Setups() because it is not a user-guide column.
+	ExternalMac
 )
 
 // Setups returns the four setups in the guide's column order.
@@ -83,6 +86,8 @@ func (s Setup) String() string {
 		return "container/macOS"
 	case MacosUser:
 		return "Seatbelt/macOS"
+	case ExternalMac:
+		return "external/macOS"
 	}
 	return "unknown setup"
 }
@@ -208,6 +213,11 @@ func Warning(s Setup, path string) Notice {
 type Entry struct {
 	PodmanLinux, PodmanMac, AppleContainer, MacosUser Cell
 
+	// External overrides MacosUser for ExternalMac. The setupcensus gains an external/macOS
+	// column whose cells inherit the Seatbelt/macOS cell unless the capability gate can refuse
+	// that key or kind.
+	External *Cell
+
 	// Guide names the rows of userguide/reference/settings-per-setup.md this entry is checked
 	// against: each is the start of one row's first cell, footnote references removed. Every
 	// row whose first cell starts with a key or kind name is claimed by some entry, and a key
@@ -231,6 +241,11 @@ func (e Entry) Cell(s Setup) Cell {
 	case AppleContainer:
 		return e.AppleContainer
 	case MacosUser:
+		return e.MacosUser
+	case ExternalMac:
+		if e.External != nil {
+			return *e.External
+		}
 		return e.MacosUser
 	}
 	return Cell{}
