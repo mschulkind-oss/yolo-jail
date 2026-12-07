@@ -210,6 +210,10 @@ func userSetupTables() (map[string]setup.Setup, []string) {
 
 // setupSummary is a setup's fields in a few words, for `list` (design §6: "Seatbelt, as you").
 func setupSummary(s setup.Setup) string {
+	if s.Confinement == setup.ConfinementExternal {
+		head, _, _ := strings.Cut(setup.Describe(s), ";")
+		return strings.Replace(head, " (external provider)", "", 1)
+	}
 	tech := map[setup.Confinement]string{
 		setup.ConfinementPodman:         "Podman",
 		setup.ConfinementAppleContainer: "Apple Container",
@@ -337,7 +341,15 @@ func setupLookup(name string, user map[string]setup.Setup, problems []string) (s
 
 // setupTable is a setup as design §6 spells it, the way it would be written in a config file.
 func setupTable(s setup.Setup) string {
-	return fmt.Sprintf("[setups.%s]\nconfinement = %q\nrun_as = %q\n", s.Name, string(s.Confinement), string(s.RunAs))
+	var b strings.Builder
+	fmt.Fprintf(&b, "[setups.%s]\nconfinement = %q\nrun_as = %q\n", s.Name, string(s.Confinement), string(s.RunAs))
+	if s.Provider != "" {
+		fmt.Fprintf(&b, "provider = %q\n", s.Provider)
+	}
+	if s.ProviderBin != "" {
+		fmt.Fprintf(&b, "provider_bin = %q\n", s.ProviderBin)
+	}
+	return b.String()
 }
 
 func setupShow(name string, out, errw io.Writer) int {
@@ -424,22 +436,43 @@ func setupNew(args []string, out, errw io.Writer) int {
 			shquote.QuoteDisplay(workspace), shquote.Join([]string{"yolo", "setup", "new", name, "--from", from}))
 		return 1
 	}
-	for _, field := range []struct{ key, value string }{
-		{"confinement", string(src.Confinement)},
-		{"run_as", string(src.RunAs)},
-	} {
+	if src.Confinement == setup.ConfinementExternal {
+		parts := []string{
+			fmt.Sprintf("confinement = %q", string(src.Confinement)),
+			fmt.Sprintf("run_as = %q", string(src.RunAs)),
+		}
+		if src.Provider != "" {
+			parts = append(parts, fmt.Sprintf("provider = %q", src.Provider))
+		}
+		if src.ProviderBin != "" {
+			parts = append(parts, fmt.Sprintf("provider_bin = %q", src.ProviderBin))
+		}
 		var editOut, editErr bytes.Buffer
-		argv := []string{"set", "setups." + name + "." + field.key, field.value, "--user"}
+		argv := []string{"set", "setups." + name, "{" + strings.Join(parts, ", ") + "}", "--user"}
 		if rc := runConfigEditWithMode(argv, &editOut, &editErr, workspace, false); rc != 0 {
 			io.Copy(errw, &editErr)
-			if field.key != "confinement" {
-				fmt.Fprintf(errw, "[setups.%s] was written only in part. Remove it, then run this again:\n    yolo config unset setups.%s --user\n", name, name)
-			}
 			return rc
 		}
 		io.Copy(errw, &editErr)
+	} else {
+		for _, field := range []struct{ key, value string }{
+			{"confinement", string(src.Confinement)},
+			{"run_as", string(src.RunAs)},
+		} {
+			var editOut, editErr bytes.Buffer
+			argv := []string{"set", "setups." + name + "." + field.key, field.value, "--user"}
+			if rc := runConfigEditWithMode(argv, &editOut, &editErr, workspace, false); rc != 0 {
+				io.Copy(errw, &editErr)
+				if field.key != "confinement" {
+					fmt.Fprintf(errw, "[setups.%s] was written only in part. Remove it, then run this again:\n    yolo config unset setups.%s --user\n", name, name)
+				}
+				return rc
+			}
+			io.Copy(errw, &editErr)
+		}
 	}
-	fmt.Fprintf(out, "%s\n%s", paths.UserConfigDisplayPath(), setupTable(setup.Setup{Name: name, Confinement: src.Confinement, RunAs: src.RunAs}))
+	copied := setup.Setup{Name: name, Confinement: src.Confinement, RunAs: src.RunAs, Provider: src.Provider, ProviderBin: src.ProviderBin}
+	fmt.Fprintf(out, "%s\n%s", paths.UserConfigDisplayPath(), setupTable(copied))
 	fmt.Fprintf(out, "Written, from %s. Make it your default:\n    yolo config set setup %s --user\n", src.Name, name)
 	return 0
 }

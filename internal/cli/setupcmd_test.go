@@ -323,3 +323,44 @@ func TestSetupListMarksTheSetupsRunningHere(t *testing.T) {
 		t.Errorf("a running setup is marked as one that could not be asked:\n%s", out)
 	}
 }
+
+func TestSetupExternalProviderFieldsInShowListAndNew(t *testing.T) {
+	home := setupsHome(t)
+	userConfigWith(t, home, "[setups.sv]\nconfinement = \"external\"\nprovider = \"sandvault\"\nprovider_bin = \"/opt/sv/bin/sv2\"\n")
+
+	rc, out, errw := runSetupCapture("show", "sv")
+	if rc != 0 {
+		t.Fatalf("show rc=%d err=%q", rc, errw)
+	}
+	wantShow := "[setups.sv]\nconfinement = \"external\"\nrun_as = \"self\"\nprovider = \"sandvault\"\nprovider_bin = \"/opt/sv/bin/sv2\"\n"
+	if !strings.HasSuffix(out, wantShow) {
+		t.Fatalf("show out=%q, want suffix %q", out, wantShow)
+	}
+
+	rc, out, errw = runSetupCapture("list")
+	if rc != 0 || errw != "" {
+		t.Fatalf("list rc=%d err=%q", rc, errw)
+	}
+	var svLine string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "sv ") {
+			svLine = line
+			break
+		}
+	}
+	for _, want := range []string{"SandVault, as its own account", "not available here"} {
+		if !strings.Contains(svLine, want) {
+			t.Errorf("list line for sv %q missing %q", svLine, want)
+		}
+	}
+
+	rc, out, errw = runSetupCapture("new", "sv2-copy", "--from", "sv")
+	if rc != 0 {
+		t.Fatalf("new rc=%d out=%q err=%q", rc, out, errw)
+	}
+	_, user, _ := config.SelectedSetupFromConfig()
+	got, ok := user["sv2-copy"]
+	if !ok || got.Confinement != setup.ConfinementExternal || got.Provider != "sandvault" || got.ProviderBin != "/opt/sv/bin/sv2" {
+		t.Fatalf("copied setup = %+v (ok=%v)", got, ok)
+	}
+}

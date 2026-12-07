@@ -20,7 +20,7 @@ covers:
   - internal/runtime/macosusersessions.go
   - internal/paths/setupstate.go
 tags: [setups, confinement, macos-user, seatbelt, podman, apple-container, ps, stores]
-summary: "How named setups select where an agent runs: two independent fields (confinement and run_as) with per-field defaults, eight built-in names (<confinement>-<run_as>), user-scope-only definitions and selection, per-OS defaults without probing, network.mode refusal, per-setup slices under .yolo/setups/<name>/, retired legacy spellings, and unified machine-wide yolo ps and yolo stores."
+summary: "How named setups select where an agent runs: two independent fields (confinement and run_as) with per-field defaults plus provider fields for an external setup, eight built-in names (<confinement>-<run_as>), user-scope-only definitions and selection, per-OS defaults without probing, network.mode refusal, per-setup slices under .yolo/setups/<name>/, retired legacy spellings, and unified machine-wide yolo ps and yolo stores."
 ---
 
 # Named setups — one name chooses every wall
@@ -128,8 +128,11 @@ meaning or default.
 | | `seatbelt` | Real Mac under yolo's deny-by-default Seatbelt rule list; no image, no VM | Does not exist | Linux |
 | | `landlock` | Does not exist | Reserved (planned bwrap + Landlock, not built) | macOS; Linux until built, naming `podman-self` |
 | | `host` | No walls: your machine and credentials | The same | Every selection except `yolo host` |
+| | `external` | Delegates confinement to an external provider (`provider`; not built yet) | Does not exist | Linux; macOS until the provider adapter lands |
 | `run_as` | `self` | The agent runs as you | The same | Nowhere |
-| | `yolo-account` | As `_yolojail`, crossed to by a sudo rule `yolo yolo-account create` installs | Reserved (Linux yolo account not built, [MT-R2](#MT-R2)) | With `podman` or `apple-container` ([OQ-MT7](#OQ-MT7)); on Linux until built |
+| | `yolo-account` | As `_yolojail`, crossed to by a sudo rule `yolo yolo-account create` installs | Reserved (Linux yolo account not built, [MT-R2](#MT-R2)) | With `podman`, `apple-container`, or `external` ([OQ-MT7](#OQ-MT7), [SI-D7](../design/composable-sandbox-interface.md#SI-D7)); on Linux until built |
+| `provider` | `sandvault` | External confinement provider for `confinement = "external"` (required there) | — | Any confinement other than `external`; unknown provider names |
+| `provider_bin` | `<name>` or `<abs-path>` | Optional override for the provider binary (defaults to `sv2`) | — | Any confinement other than `external`; relative paths with `/` |
 
 ### Independent per-field defaults
 
@@ -147,6 +150,19 @@ A field added in a future release receives a default that preserves existing set
 Seatbelt offers one rule list, deny-by-default ([SU-R4](#SU-R4)). There is no `policy` field; an
 unknown `policy` field in `[setups.<name>]` is refused naming `yolo config unset` and
 `yolo host --setup host-yolo-account`.
+
+### External confinement (not built yet)
+
+`confinement = "external"` delegates the confinement wall on macOS to an external provider instead of
+yolo's own Seatbelt rule list ([composable sandbox interface](../design/composable-sandbox-interface.md),
+[SI-D7](../design/composable-sandbox-interface.md#SI-D7)). `provider` is required (`sandvault` is
+the only value today) and `provider_bin` optionally overrides the provider's binary (`sv2` by
+default, as a bare name on `PATH` or an absolute path). `run_as = "yolo-account"` is refused because
+the provider runs the agent under its own account, and `network.mode = "bridge"` is refused because
+the setup shares the Mac's network.
+
+Until the provider adapter lands, a launch selecting an external setup refuses as not built yet and
+names `seatbelt-self`.
 
 ### Network is outside the setup
 

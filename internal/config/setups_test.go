@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
@@ -195,4 +196,50 @@ func TestASetupFieldMustBeAString(t *testing.T) {
 		"config.setup: expected a setup name",
 		"config.setups.lab.confinement: expected a string",
 		"config.setups.odd: expected a table")
+}
+
+func TestAnExternalUserSetupValidatesClean(t *testing.T) {
+	home := setupsHome(t)
+	userTOMLWith(t, home, "[setups.sv]\nconfinement = \"external\"\nprovider = \"sandvault\"\nprovider_bin = \"/opt/sv/bin/sv2\"\n")
+	if errs := validateUserTOML(t); len(errs) != 0 {
+		t.Fatalf("errors = %v", errs)
+	}
+	_, user, _ := SelectedSetupFromConfig()
+	if user["sv"].Provider != "sandvault" || user["sv"].ProviderBinary() != "/opt/sv/bin/sv2" {
+		t.Fatalf("user setups = %+v", user)
+	}
+}
+
+func TestAProviderFieldMustBeAString(t *testing.T) {
+	home := setupsHome(t)
+	userTOMLWith(t, home, "[setups.sv]\nconfinement = \"external\"\nprovider = 3\n")
+	wantAll(t, validateUserTOML(t), "config.setups.sv.provider: expected a string (got 3)")
+
+	home2 := setupsHome(t)
+	userTOMLWith(t, home2, "[setups.sv]\nconfinement = \"external\"\nprovider = \"sandvault\"\nprovider_bin = true\n")
+	wantAll(t, validateUserTOML(t), "config.setups.sv.provider_bin: expected a string (got true)")
+
+	home3 := setupsHome(t)
+	userConfigWith(t, home3, `{"setups": {"sv": {"confinement": "external", "provider": 3, "provider_bin": true}}}`)
+	wantAll(t, validateUserTOML(t),
+		"config.setups.sv.provider: expected a string (got 3)",
+		"config.setups.sv.provider_bin: expected a string (got true)")
+}
+
+func TestAProjectExternalTableNamesStepsThatRun(t *testing.T) {
+	table := jsonx.NewOrderedMap()
+	table.Set("confinement", "external")
+	table.Set("provider", "sandvault")
+	msg := setupsProjectRefusal("sv", table)
+	if strings.Contains(msg, "--from external-") {
+		t.Fatalf("names a built-in that does not exist:\n%s", msg)
+	}
+	for _, w := range []string{
+		"yolo config set setups.sv.confinement external --user",
+		"yolo config set setups.sv.provider sandvault --user",
+	} {
+		if !strings.Contains(msg, w) {
+			t.Errorf("missing %q in:\n%s", w, msg)
+		}
+	}
 }

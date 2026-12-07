@@ -101,7 +101,7 @@ func SchemaKeys() []SchemaKey {
 	}
 	// Named setups (setups.go): `setups.*.*` takes any field so setup.Decode, not the walk,
 	// refuses an unknown one with its own next step.
-	for _, path := range []string{"setups.*", "setups.*.*", "setups.*.confinement", "setups.*.run_as"} {
+	for _, path := range []string{"setups.*", "setups.*.*", "setups.*.confinement", "setups.*.run_as", "setups.*.provider", "setups.*.provider_bin"} {
 		add(path)
 	}
 	return schemaKeys(paths, legacySchemaScope, legacySchemaType, removalPolicy)
@@ -612,7 +612,7 @@ func fieldSensitivePath(path string) bool {
 
 func legacySchemaType(path string) SchemaType {
 	switch path {
-	case "setup", "mise_store", "setups.*.confinement", "setups.*.run_as",
+	case "setup", "mise_store", "setups.*.confinement", "setups.*.run_as", "setups.*.provider", "setups.*.provider_bin",
 		"mcp_servers.*.command", "mcp_servers.*.url", "mcp_servers.*.transport",
 		"mcp_servers.*.provides", "mcp_servers.*.headers.*", "mcp_servers.*.oauth.client_id",
 		"mcp_servers.*.oauth.scopes.*":

@@ -3,9 +3,11 @@ package config
 import (
 	"runtime"
 	"sort"
+	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
 // setups.go is the config half of named setups (docs/reference/named-setups.md; plan slice 2):
@@ -111,6 +113,25 @@ func setupsProjectRefusal(name string, table any) string {
 			}
 		}
 	}
+	if c == setup.ConfinementExternal {
+		var lines []string
+		if m, ok := asMap(table); ok {
+			for _, k := range m.Keys() {
+				v, _ := m.Get(k)
+				s, isStr := v.(string)
+				if !isStr || s == "" {
+					continue
+				}
+				lines = append(lines, "    yolo config set setups."+name+"."+k+" "+shquote.QuoteDisplay(s)+" --user")
+			}
+		}
+		if len(lines) == 0 {
+			lines = []string{"    yolo config set setups." + name + ".confinement external --user"}
+		}
+		return "a project cannot define a setup; setups are yours.\n" +
+			"Define it in your user config instead:\n" +
+			strings.Join(lines, "\n")
+	}
 	from := string(c) + "-" + string(r)
 	if !setup.IsBuiltIn(from) {
 		from = string(c) + "-" + string(setup.RunAsSelf)
@@ -196,7 +217,7 @@ func validateSetups(config *jsonx.OrderedMap, workspace string, errs *[]string, 
 					continue
 				}
 				typed := true
-				for _, field := range []string{"confinement", "run_as"} {
+				for _, field := range []string{"confinement", "run_as", "provider", "provider_bin"} {
 					if fv, present := tm.Get(field); present {
 						if _, isString := fv.(string); !isString {
 							add(errs, "config.setups."+name+"."+field+": expected a string (got "+pyReprValue(fv)+")")
