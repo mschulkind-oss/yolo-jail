@@ -3744,11 +3744,15 @@
     seconds inside the sandbox, which stops the session's largest process when it is
     over (not kernel-enforced); cpus sets GOMAXPROCS, CARGO_BUILD_JOBS,
     RAYON_NUM_THREADS and OMP_NUM_THREADS, no higher than the Mac's CPU count, a
-    default programs may ignore; pids_limit is read and ignored. The launch says each.
+    default programs may ignore; pids_limit is read and ignored (macOS has no cgroups and
+    only enforces the per-UID kernel cap kern.maxprocperuid: seatbelt-yolo-account shares
+    _yolojail's per-UID slots, while seatbelt-self shares the invoking user's per-UID cap;
+    use podman-self for a kernel-enforced per-jail PID cap). The launch says each.
     • [bold]memory[/bold] (string): Maximum memory. Format: number + suffix (b/k/m/g).
+      Default: no limit on podman; half of host RAM (min 4g; 8g on probe failure) on Apple Container.
       Examples: "8g" (8 GB), "512m" (512 MB), "2g".
       Maps to --memory flag. OOM-killed if exceeded.
-    • [bold]cpus[/bold] (number|string): CPU limit as a decimal. Default: no limit.
+    • [bold]cpus[/bold] (number|string): CPU limit as a decimal. Default: no limit on podman; half of host CPUs (min 2) on Apple Container.
       Examples: 4 (four cores), 2.5 (two and a half cores), "0.5" (half a core).
       Maps to --cpus flag (CFS quota).
     • [bold]pids_limit[/bold] (integer): Maximum number of processes. Default: 32768 (Podman's built-in default of 2048 is too low for agent workloads).

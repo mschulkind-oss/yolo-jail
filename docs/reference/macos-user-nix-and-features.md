@@ -695,8 +695,9 @@ A whole class of container features has no attachment point.
 **`resources`** has no cgroup to write, so each key does what macOS allows (2026-10-04): `io` sets
 the session's process disk policy ([`io-priority.md` §5.5](../design/io-priority.md#55-macos-user-the-second-step)),
 `cpus` sets four parallelism defaults cooperatively, `memory` is a sampled guard inside the
-sandbox that stops the largest process, and `pids_limit` is **not enforced, and warned**
-([`declaration-parity.md` DP-I8, DP-I9 and OQ-DP10](../design/declaration-parity.md#decision-ledger)).
+sandbox that stops the largest process, and `pids_limit` is **not enforced, and warned** —
+naming macOS's per-UID `kern.maxprocperuid` cap and `podman-self` for a kernel-enforced
+per-jail PID cap ([`declaration-parity.md` DP-I8, DP-I9 and DP-I16](../design/declaration-parity.md#DP-I16)).
 
 > [!WARNING]
 > **An rlimit fix is refused, not pending, and rlimits are the trap.** `RLIMIT_AS` is **address space,
