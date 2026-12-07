@@ -207,15 +207,19 @@ assert.equal(authData["github-copilot"]?.refresh, "ghu_stale_legacy_secret", "st
 const extPath = path.join(home, ".pi", "agent", "extensions", "yolo-copilot-auth.js");
 const mod = await import(pathToFileURL(extPath).href);
 const registered = [];
-mod.default({ registerProvider: (id, cfg) => registered.push([id, cfg]) });
+await mod.default({ registerProvider: (id, cfg) => registered.push([id, cfg]) });
 assert.equal(registered.length, 1, "yolo-copilot-auth.js must register github-copilot");
 const [id, cfg] = registered[0];
 assert.equal(id, "github-copilot");
 assert.equal(cfg.baseUrl, process.env.YOLO_PI_COPILOT_BRIDGE_URL);
 assert.equal(cfg.apiKey, process.env.YOLO_SERVICE_WIRE_BRIDGE_TOKEN);
 assert.equal(cfg.oauth.getApiKey(authData["github-copilot"]), process.env.YOLO_SERVICE_WIRE_BRIDGE_TOKEN);
-const refreshed = await cfg.oauth.refreshToken(authData["github-copilot"]);
-assert.equal(refreshed.access, process.env.YOLO_SERVICE_WIRE_BRIDGE_TOKEN);
+const preserved = await cfg.oauth.refreshToken(authData["github-copilot"]);
+assert.deepEqual(preserved, authData["github-copilot"], "refreshToken must preserve existing auth.json entry untouched");
+const synthesized = await cfg.oauth.refreshToken(undefined);
+assert.equal(synthesized.access, process.env.YOLO_SERVICE_WIRE_BRIDGE_TOKEN);
+const modified = cfg.oauth.modifyModels([{ id: "gpt-4o", baseUrl: "https://api.stale.invalid" }]);
+assert.equal(modified[0].baseUrl, process.env.YOLO_PI_COPILOT_BRIDGE_URL);
 
 const resp = await fetch(cfg.baseUrl + "/chat/completions", {
   method: "POST",
@@ -378,6 +382,7 @@ echo "AUTH_CODE=$auth"
 
 	r := runCommand(t, dir, []string{"host", "--", "pi"}, withEnv(
 		"YOLO_VERSION=",
+		"PI_CODING_AGENT_DIR=",
 		"PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		wirebridged.CopilotBridgeURLEnv+"=",
 		"YOLO_SERVICE_WIRE_BRIDGE_TOKEN=",
@@ -432,17 +437,36 @@ echo "AUTH_CODE=$auth"
 			up.userAgent, up.editorVersion, up.pluginVersion, up.integrationID)
 	}
 
-	// HS-D31: zero files written under host ~/.pi/agent.
-	entries, err := os.ReadDir(piAgentDir)
-	if err != nil {
-		t.Fatalf("read host ~/.pi/agent: %v", err)
+	// HS-D31: zero files written under host ~/.pi/agent. On a real host (not in-jail),
+	// prepareHostSessionHomes legitimately creates empty declared shared directories
+	// (packs/pi/pack.toml session_homes) so the session home's symlinks resolve, but must
+	// never write any file or unexpected directory under ~/.pi/agent.
+	allowedSharedDirs := map[string]bool{
+		"agents":   true,
+		"bin":      true,
+		"git":      true,
+		"npm":      true,
+		"sessions": true,
+		"tools":    true,
 	}
-	if len(entries) != 0 {
-		var names []string
-		for _, e := range entries {
-			names = append(names, e.Name())
+	if err := filepath.WalkDir(piAgentDir, func(p string, d os.DirEntry, werr error) error {
+		if werr != nil {
+			return werr
 		}
-		t.Errorf("HS-D31 violation: yolo host -- pi wrote entries under %s: %v", piAgentDir, names)
+		if p == piAgentDir {
+			return nil
+		}
+		rel, rerr := filepath.Rel(piAgentDir, p)
+		if rerr != nil {
+			return rerr
+		}
+		if d.IsDir() && allowedSharedDirs[rel] {
+			return nil
+		}
+		t.Errorf("HS-D31 violation: yolo host -- pi created unexpected entry %q (dir=%v) under %s", rel, d.IsDir(), piAgentDir)
+		return nil
+	}); err != nil {
+		t.Fatalf("walk host ~/.pi/agent: %v", err)
 	}
 
 	if strings.Contains(r.combined(), forged.githubToken) || strings.Contains(r.combined(), forged.copilotToken) {
