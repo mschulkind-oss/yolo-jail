@@ -2,9 +2,9 @@
 title: "Plan: composable sandbox boundaries — Seam 1 steps S1.1 and S1.2"
 date: 2026-12-07
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Build Task s1 (external confinement in internal/setup); Tasks s3 and s4 are independent and may run beside it; Task s2 after Task s1"
+next: "Owner's Mac agent runs Step P0 (§3.2's six witnesses against real `sv2`), then plan and build S1.3–S1.5; Tasks s1–s4 (S1.1–S1.2) are built"
 depends-on:
   - composable-sandbox-interface.md
 tags: [plan, sandvault, confinement, setups, interface]
@@ -13,7 +13,7 @@ summary: "Implementation plan for the Linux-testable half of Seam 1: the `confin
 
 # Plan: composable sandbox boundaries — S1.1 and S1.2
 
-**Status:** 2026-12-07. Completed against the tree, written against `842ee365ab`.
+**Status:** 2026-12-07 — MEASURED: unit tests landed on Linux for all four tasks (`s1`: `6f472daec`, `s2`: `4ecfa3793`, `s3`: `e846613a4`, `s4`: `85e0143b8`); UNMEASURED: macOS runtime execution against real `sv2` (waits on Mac-only Step P0 and S1.3–S1.5). Written against `842ee365ab`.
 **Design:** [`composable-sandbox-interface.md`](composable-sandbox-interface.md), its
 [§3.4](composable-sandbox-interface.md#34-seam-1-implementation-plan-and-verification) steps S1.1
 and S1.2, under decisions [SI-D1](composable-sandbox-interface.md#SI-D1),
