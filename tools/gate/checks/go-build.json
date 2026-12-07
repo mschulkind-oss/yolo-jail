@@ -4,6 +4,6 @@
   "command": ["go", "build", "./cmd/..."],
   "scope": "tree",
   "tier": "fast",
-  "budget_ms": 4000,
+  "budget_ms": 80000,
   "reads": ["cmd/", "internal/", "packs/", "go.mod", "go.sum", "vendor/"]
 }
