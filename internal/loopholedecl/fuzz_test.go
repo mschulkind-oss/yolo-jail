@@ -54,6 +54,22 @@ func checkDecoded(t *testing.T, who string, data []byte, m *Manifest) {
 		t.Fatalf("%s accepted absolute requires.file_exists %q and the pack-shipped subset did not refuse it",
 			who, m.Requires.FileExists)
 	}
+	if m.HTTPProxy != nil {
+		if m.HostDaemon != nil || m.CallBroker != nil || m.Brokered != nil {
+			t.Fatalf("%s accepted http_proxy alongside host_daemon/call_broker/brokered", who)
+		}
+		if m.Transport != TransportLoopbackTLS {
+			t.Fatalf("%s accepted http_proxy with transport %q", who, m.Transport)
+		}
+		for _, h := range m.HTTPProxy.InjectHeaders {
+			if strings.EqualFold(h.Name, "authorization") {
+				t.Fatalf("%s accepted http_proxy.inject_headers with Authorization", who)
+			}
+		}
+		if err := validateHTTPProxySettings(fuzzDir+"/loophole.toml", m.HTTPProxy, m.Settings); err != nil {
+			t.Fatalf("%s accepted http_proxy with invalid settings: %v", who, err)
+		}
+	}
 }
 
 // FuzzLoopholeDecl feeds arbitrary bytes, and manifests injected with each banned declaration,
@@ -65,6 +81,7 @@ func FuzzLoopholeDecl(f *testing.F) {
 	f.Add([]byte(`{"name":"x","description":"d","host_daemon":{"cmd":["a"],"publishes":"endpoint"}}`), "a", uint8(2))
 	f.Add([]byte(`{"name":"x","description":"d","host_daemon":{"cmd":["a"],"scope":"host"}}`), "a", uint8(3))
 	f.Add([]byte("name = \"x\"\ndescription = \"d\"\n[jail_env]\nA = \"b\"\n"), "a", uint8(0))
+	f.Add([]byte("name = \"x\"\n[settings.url]\ntype = \"string\"\nscope = \"user\"\n[settings.token_file]\ntype = \"string\"\nscope = \"user\"\n[http_proxy]\nlisten = \"127.0.0.1:8311\"\ncaller_token = true\nstrip_headers = [\"X-Actor\"]\n[http_proxy.inject_headers]\n\"X-Actor\" = \"{actor}\"\n"), "x", uint8(4))
 	f.Add([]byte(``), "", uint8(4))
 	f.Fuzz(func(t *testing.T, data []byte, token string, variant uint8) {
 		sm, serr := Decode(data, fuzzDir)

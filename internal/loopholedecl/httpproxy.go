@@ -1,0 +1,209 @@
+package loopholedecl
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
+)
+
+// HTTPProxy is the declarative HTTP/SSE auth-proxy declaration (`[http_proxy]` in
+// loophole.toml). Core runs the host-side reverse proxy behind `publishes = "socket"`
+// (reading `url` and `token_file` from user-scope settings) and the jail-side loopback
+// adapter (`yolo-jaild http-auth-proxy`).
+type HTTPProxy struct {
+	// Listen is `http_proxy.listen`: the loopback `host:port` the jail-side adapter
+	// serves its callers at on a jail with a network namespace of its own (validated
+	// with ListenAddressProblem when non-empty).
+	Listen string
+	// CallerToken is `http_proxy.caller_token`: when true, the jail-side adapter
+	// demands this launch's caller token (paths.ServiceCallerTokenEnv) on every request.
+	CallerToken bool
+	// StripHeaders is `http_proxy.strip_headers`: HTTP header names stripped from
+	// incoming jail requests before forwarding upstream (in addition to Authorization,
+	// which is always stripped, and any header in InjectHeaders).
+	StripHeaders []string
+	// InjectHeaders is `http_proxy.inject_headers`: HTTP headers injected by the host
+	// proxy on every forwarded request, in declaration order. Values may be literals or
+	// host-derived identity/scope tokens (such as `{actor}` or `{workspace_name}`).
+	InjectHeaders []HTTPProxyInjectHeader
+}
+
+// HTTPProxyInjectHeader is one host-injected header rule in declaration order.
+type HTTPProxyInjectHeader struct {
+	Name  string
+	Value string
+}
+
+const (
+	// SettingKeyHTTPProxyURL is the required user-scope setting key for the upstream URL.
+	SettingKeyHTTPProxyURL = "url"
+	// SettingKeyHTTPProxyTokenFile is the required user-scope setting key for the fenced token file.
+	SettingKeyHTTPProxyTokenFile = "token_file"
+	// SettingKeyHTTPProxyAllowedRoutes is the optional user-scope route ceiling setting key.
+	SettingKeyHTTPProxyAllowedRoutes = "allowed_routes"
+	// SettingKeyHTTPProxyAllowedMethods is the optional user-scope HTTP method ceiling setting key.
+	SettingKeyHTTPProxyAllowedMethods = "allowed_methods"
+)
+
+func parseHTTPProxy(manifestPath string, raw any) (*HTTPProxy, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	m, ok := raw.(*jsonx.OrderedMap)
+	if !ok {
+		return nil, Errorf("%s: 'http_proxy' must be a mapping", manifestPath)
+	}
+
+	listen := ""
+	if lv, ok := m.Get(keyListen); ok && lv != nil {
+		s, isStr := lv.(string)
+		if !isStr {
+			return nil, Errorf("%s: 'http_proxy.listen' must be a string, not %s",
+				manifestPath, pytext.Repr(Str(lv)))
+		}
+		if s != "" {
+			if why := ListenAddressProblem(s); why != "" {
+				return nil, Errorf("%s: 'http_proxy.listen' %s %s", manifestPath, pytext.Repr(s), why)
+			}
+		}
+		listen = s
+	}
+
+	callerToken := false
+	if cv, ok := m.Get(keyCallerToken); ok {
+		b, isBool := cv.(bool)
+		if !isBool {
+			return nil, Errorf("%s: 'http_proxy.caller_token' must be a boolean, not %s",
+				manifestPath, pytext.Repr(Str(cv)))
+		}
+		callerToken = b
+	}
+
+	var stripHeaders []string
+	if sv, ok := m.Get(keyStripHeaders); ok && sv != nil {
+		list, isList := sv.([]any)
+		if !isList || !AllStrings(list) {
+			return nil, Errorf("%s: 'http_proxy.strip_headers' must be a list of header names", manifestPath)
+		}
+		seen := map[string]bool{}
+		for i, h := range StringSlice(list) {
+			if err := refuseControlChars(manifestPath, fmt.Sprintf("'http_proxy.strip_headers[%d]'", i), h); err != nil {
+				return nil, err
+			}
+			if !validHTTPProxyHeaderName(h) {
+				return nil, Errorf("%s: 'http_proxy.strip_headers[%d]' %s is not a valid strippable HTTP header name",
+					manifestPath, i, pytext.Repr(h))
+			}
+			folded := strings.ToLower(h)
+			if seen[folded] {
+				return nil, Errorf("%s: 'http_proxy.strip_headers' lists duplicate header %q", manifestPath, h)
+			}
+			seen[folded] = true
+			stripHeaders = append(stripHeaders, h)
+		}
+	}
+
+	var injectHeaders []HTTPProxyInjectHeader
+	if iv, ok := m.Get(keyInjectHeaders); ok && iv != nil {
+		im, isMap := iv.(*jsonx.OrderedMap)
+		if !isMap {
+			return nil, Errorf("%s: 'http_proxy.inject_headers' must be a mapping of header name -> value", manifestPath)
+		}
+		seen := map[string]bool{}
+		for _, name := range im.Keys() {
+			if err := refuseControlChars(manifestPath, "'http_proxy.inject_headers' key", name); err != nil {
+				return nil, err
+			}
+			if !validHTTPProxyHeaderName(name) || strings.EqualFold(name, "authorization") {
+				return nil, Errorf("%s: 'http_proxy.inject_headers' key %s is not a valid injectable HTTP header name",
+					manifestPath, pytext.Repr(name))
+			}
+			folded := strings.ToLower(name)
+			if seen[folded] {
+				return nil, Errorf("%s: 'http_proxy.inject_headers' lists duplicate header %q", manifestPath, name)
+			}
+			seen[folded] = true
+			valRaw, _ := im.Get(name)
+			val, isStr := valRaw.(string)
+			if !isStr || val == "" {
+				return nil, Errorf("%s: 'http_proxy.inject_headers.%s' must be a non-empty string", manifestPath, name)
+			}
+			if err := refuseControlChars(manifestPath, fmt.Sprintf("'http_proxy.inject_headers.%s'", name), val); err != nil {
+				return nil, err
+			}
+			injectHeaders = append(injectHeaders, HTTPProxyInjectHeader{Name: name, Value: val})
+		}
+	}
+
+	return &HTTPProxy{
+		Listen:        listen,
+		CallerToken:   callerToken,
+		StripHeaders:  stripHeaders,
+		InjectHeaders: injectHeaders,
+	}, nil
+}
+
+func validHTTPProxyHeaderName(s string) bool {
+	if s == "" || !httpHeaderToken.MatchString(s) {
+		return false
+	}
+	folded := strings.ToLower(s)
+	if strings.HasPrefix(folded, "proxy-") || strings.HasPrefix(folded, "yolo-") {
+		return false
+	}
+	switch folded {
+	case "host", "connection", "cookie", "set-cookie", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade":
+		return false
+	}
+	return true
+}
+
+func validateHTTPProxySettings(manifestPath string, hp *HTTPProxy, settings []Setting) error {
+	if hp == nil {
+		return nil
+	}
+	for _, key := range []string{SettingKeyHTTPProxyURL, SettingKeyHTTPProxyTokenFile} {
+		s, ok := SettingByKey(settings, key)
+		if !ok {
+			return Errorf("%s: 'http_proxy' requires a [settings.%s] declaration with type = %q, scope = %q, and no default",
+				manifestPath, key, SettingTypeString, SettingScopeUser)
+		}
+		if s.Type != SettingTypeString {
+			return Errorf("%s: 'settings.%s.type' must be %q for 'http_proxy' (got %q)",
+				manifestPath, key, SettingTypeString, s.Type)
+		}
+		if s.Scope != SettingScopeUser {
+			return Errorf("%s: 'settings.%s.scope' must be %q for 'http_proxy' (got %q)",
+				manifestPath, key, SettingScopeUser, s.Scope)
+		}
+		if s.DefaultSet {
+			return Errorf("%s: 'settings.%s' cannot declare a pack default for 'http_proxy'",
+				manifestPath, key)
+		}
+		if s.LegacyWorkspace {
+			return Errorf("%s: 'settings.%s.legacy_workspace' cannot be true for 'http_proxy'",
+				manifestPath, key)
+		}
+	}
+	for _, key := range []string{SettingKeyHTTPProxyAllowedRoutes, SettingKeyHTTPProxyAllowedMethods} {
+		s, ok := SettingByKey(settings, key)
+		if !ok {
+			continue
+		}
+		if s.Type != SettingTypeStringList {
+			return Errorf("%s: 'settings.%s.type' must be %q for 'http_proxy' (got %q)",
+				manifestPath, key, SettingTypeStringList, s.Type)
+		}
+		if s.Scope != SettingScopeUser {
+			return Errorf("%s: 'settings.%s.scope' must be %q for 'http_proxy' (got %q)",
+				manifestPath, key, SettingScopeUser, s.Scope)
+		}
+		if s.LegacyWorkspace {
+			return Errorf("%s: 'settings.%s.legacy_workspace' cannot be true for 'http_proxy'",
+				manifestPath, key)
+		}
+	}
+	return nil
+}

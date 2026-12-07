@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("{\"name\":\"x\",\"settings\":{\"url\":{\"type\":\"string\",\"scope\":\"user\",\"default\":\"http://127.0.0.1:8080\"},\"token_file\":{\"type\":\"string\",\"scope\":\"user\"}},\"http_proxy\":{\"listen\":\"127.0.0.1:8311\"}}")
+string("x")
+uint8(4)

@@ -42,6 +42,7 @@ const (
 	keyServes         = "serves"
 	keySettings       = "settings"
 	keyCallBroker     = "call_broker"
+	keyHTTPProxy      = "http_proxy"
 	// The `settings.<key>` DECLARATION keys (settings.go). `description` is shared
 	// with the top level and spelled once, which is the whole reason this block of
 	// constants exists.
@@ -67,6 +68,8 @@ const (
 	keyRestart       = "restart"
 	keyCallerToken   = "caller_token"
 	keyListen        = "listen"
+	keyStripHeaders  = "strip_headers"
+	keyInjectHeaders = "inject_headers"
 	keyHostCmd       = "host_cmd"
 	keyHost          = "host"
 	keyContainer     = "container"
@@ -259,7 +262,7 @@ var (
 		keyName, keyDescription, keyVersion, keyTransport, keyLifecycle,
 		keyIntercepts, keyBrokerIP, keyCACert, keyJailEnv, keyDoctorCmd, keyHostDaemon,
 		keyJailDaemon, keyHostBindMounts, keyHostDevices, keyStateFiles, keyRequires, keyPlatforms, keyServes,
-		keySettings, keyCallBroker, keyBrokered, keyGrants, keyAccess, keyBinaries, keyInheritFromParentJail,
+		keySettings, keyCallBroker, keyHTTPProxy, keyBrokered, keyGrants, keyAccess, keyBinaries, keyInheritFromParentJail,
 	}
 	// settingDeclKeys is the census for ONE `settings.<key>` declaration. It is
 	// enforced by parseSettings and DELIBERATELY NOT descended into by
@@ -281,6 +284,7 @@ var (
 	// places: what is this value shared across.
 	hostDaemonKeys    = []string{keyCmd, keySettingsCheck, keyEnv, keyPublishes, keyRequestEnd, keyPreamble, keyScope, keyLaunchCheck, keyStartupReason, keyDetach, keyLaunchInput}
 	jailDaemonKeys    = []string{keyCmd, keyRestart, keyCallerToken, keyListen, keyHostCmd}
+	httpProxyKeys     = []string{keyListen, keyCallerToken, keyStripHeaders, keyInjectHeaders}
 	interceptKeys     = []string{keyHost}
 	hostBindMountKeys = []string{keyHost, keyContainer, keyReadonly}
 	requiresKeys      = []string{keyCommandOnPath, keyFileExists}
@@ -317,6 +321,9 @@ func unknownKeyNotes(data *jsonx.OrderedMap, manifestPath string, strict bool) [
 	}
 	if m, ok := getOrNil(data, keyJailDaemon).(*jsonx.OrderedMap); ok {
 		check(m, keyJailDaemon+".", jailDaemonKeys)
+	}
+	if m, ok := getOrNil(data, keyHTTPProxy).(*jsonx.OrderedMap); ok {
+		check(m, keyHTTPProxy+".", httpProxyKeys)
 	}
 	if m, ok := getOrNil(data, keyRequires).(*jsonx.OrderedMap); ok {
 		check(m, keyRequires+".", requiresKeys)

@@ -69,6 +69,7 @@ func (m *Manifest) PackShippedProblems(manifestPath string) []string {
 	out = append(out, m.packCACertProblems(manifestPath)...)
 	out = append(out, m.packRequiresProblems(manifestPath)...)
 	out = append(out, m.packPublishesProblems(manifestPath)...)
+	out = append(out, m.packHTTPProxyProblems(manifestPath)...)
 	return out
 }
 
@@ -493,4 +494,17 @@ func (m *Manifest) packPublishesProblems(manifestPath string) []string {
 			" publishes = \"socket\". Bind a plain AF_UNIX socket at the path yolo puts in '%s'."+
 			" yolo adds the TLS front and publishes the endpoint file for you.",
 		manifestPath, pytext.Repr(m.HostDaemon.Publishes), "{socket}")}
+}
+
+func (m *Manifest) packHTTPProxyProblems(manifestPath string) []string {
+	if m.HTTPProxy == nil {
+		return nil
+	}
+	if err := validateHTTPProxySettings(manifestPath, m.HTTPProxy, m.Settings); err != nil {
+		if merr, ok := err.(*Error); ok {
+			return merr.Problems()
+		}
+		return []string{err.Error()}
+	}
+	return nil
 }

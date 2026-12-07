@@ -362,6 +362,8 @@ type Manifest struct {
 	Brokered *Brokered
 	// CallBroker is a call-broker declaration. It does not imply a runnable daemon in this slice.
 	CallBroker *CallBroker
+	// HTTPProxy is a declarative HTTP/SSE auth-proxy declaration (`[http_proxy]`).
+	HTTPProxy *HTTPProxy
 	// Grants are the `[[grants]]` declarations (grants.go), in written order: the grant kinds a
 	// project can be granted at the config-change gate. nil means the loophole is ungated.
 	Grants []Grant
@@ -827,6 +829,21 @@ func walk(data *jsonx.OrderedMap, manifestPath, dirName string, legacy bool) (*M
 			return nil, Errorf("%s: 'call_broker' requires transport %q so the core front can reach its host daemon", manifestPath, TransportLoopbackTLS)
 		}
 	}
+	httpProxy, err := parseHTTPProxy(manifestPath, getOrNil(data, keyHTTPProxy))
+	if err != nil {
+		return nil, err
+	}
+	if httpProxy != nil {
+		if hostDaemon != nil || callBroker != nil || brokered != nil {
+			return nil, Errorf("%s: 'http_proxy' is mutually exclusive with 'host_daemon', 'call_broker', and 'brokered'; remove the other block(s)", manifestPath)
+		}
+		if transport != TransportLoopbackTLS {
+			return nil, Errorf("%s: 'http_proxy' requires transport %q so the core front can reach its host daemon", manifestPath, TransportLoopbackTLS)
+		}
+		if err := validateHTTPProxySettings(manifestPath, httpProxy, settings); err != nil {
+			return nil, err
+		}
+	}
 	grants, err := parseGrants(manifestPath, getOrNil(data, keyGrants))
 	if err != nil {
 		return nil, err
@@ -939,6 +956,7 @@ func walk(data *jsonx.OrderedMap, manifestPath, dirName string, legacy bool) (*M
 		Settings:              settings,
 		Brokered:              brokered,
 		CallBroker:            callBroker,
+		HTTPProxy:             httpProxy,
 		Grants:                grants,
 		Access:                access,
 		LegacyDefaultOff:      legacyDefaultOff,
