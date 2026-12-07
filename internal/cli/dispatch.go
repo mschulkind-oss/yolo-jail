@@ -94,6 +94,8 @@ var registry = map[string]func(args []string) int{
 	"active-provider": runActiveProvider,
 	// Import a SandVault or Agent Safehouse setup into a per-workspace `.imported.toml` (import.go).
 	"import": runImport,
+	// Try a detected SandVault or Agent Safehouse setup in memory without writing config (try.go).
+	"try": runTry,
 }
 
 // valueTakingFlags are the flags whose value is the NEXT argv token rather than being

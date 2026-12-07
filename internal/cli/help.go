@@ -114,6 +114,7 @@ var commandHelp = []struct{ name, blurb string }{
 	// creation time only), so the verb must be findable from `yolo --help`.
 	{"yolo-account", "The yolo account agents run as on a Mac: 'create', 'remove', 'share [path]', 'unshare <path>'"},
 	{"import", "Import a SandVault or Agent Safehouse setup into a per-workspace .imported.toml"},
+	{"try", "Try a detected SandVault or Agent Safehouse setup without writing configuration"},
 }
 
 // commandSections groups commandHelp for `yolo --help`, in render order. Every
@@ -123,7 +124,7 @@ var commandSections = []struct {
 	title string
 	names []string
 }{
-	{"Launch", []string{"run", "host", "stop", "ps"}},
+	{"Launch", []string{"run", "host", "try", "stop", "ps"}},
 	{"Setup & Check", []string{"setup", "check", "update", "trace", "prune", "stores", "nix-roots",
 		"init", "init-user-config", "apply", "check-deps", "programs", "capture", "yolo-account", "host-daemon"}},
 	{"Config & Packs", []string{"config", "config-ref", "features", "describe", "surface", "pack",

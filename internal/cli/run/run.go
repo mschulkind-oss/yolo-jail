@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/claudeview"
+	"github.com/mschulkind-oss/yolo-jail/internal/compat"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/durable"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -1731,6 +1732,63 @@ func (o *Options) warnIfNoPacks() {
 	out := o.pr(o.Stderr)
 	out.print("[bold yellow]" + config.NoPacksMessage + ".[/bold yellow]")
 	out.print("[yellow]" + config.NoPacksGuidance + "[/yellow]")
+
+	// Host-only read-only detection pointer for SandVault / Agent Safehouse (NB-D20, NB-D13).
+	// Never emitted in-jail, and never blocks or fails when nothing or only a partial SandVault setup is present.
+	if !o.inContainer() && o.TrialLayer == nil {
+		var det *compat.Detection
+		var detErr error
+		if o.DetectCompat != nil {
+			det, detErr = o.DetectCompat()
+		} else {
+			det, detErr = compat.Detect(&compat.DetectEnv{
+				WorkDir: o.Workspace,
+			})
+		}
+		if detErr == nil && det != nil {
+			svUsable := det.SandVault.Presence == compat.PresencePresent
+			shUsable := det.Safehouse.Presence == compat.PresencePresent || det.Safehouse.Presence == compat.PresencePartial
+			switch {
+			case svUsable && shUsable:
+				out.print("[yellow]Detected SandVault and Agent Safehouse setups — try either without writing config: `yolo try sandvault` or `yolo try safehouse -- <args>`.[/yellow]")
+			case svUsable:
+				out.print("[yellow]Detected a SandVault setup — try it without writing config: `yolo try sandvault`.[/yellow]")
+			case shUsable:
+				out.print("[yellow]Detected an Agent Safehouse setup — try it without writing config: `yolo try safehouse -- <args>`.[/yellow]")
+			}
+		}
+	}
+}
+
+const trialJailEnv = "YOLO_TRIAL_JAIL"
+
+func trialToolFromInspectEnv(envLines []string) string {
+	for _, line := range envLines {
+		if v, ok := strings.CutPrefix(line, trialJailEnv+"="); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// ProbeRunningJail reports whether a container jail for workspace and the selected setup
+// is currently running. Used by `yolo try` to refuse before printing disclosure or building.
+func ProbeRunningJail(workspace, setupFlag string) (cname string, running bool) {
+	o := NewDefaultOptions()
+	o.Workspace = workspace
+	o.SetupName = setupFlag
+	fillDefaults(&o)
+	s, ok := o.selectedSetup()
+	if !ok {
+		return "", false
+	}
+	rt := s.Backend()
+	if rt != "podman" && rt != "container" {
+		return "", false
+	}
+	cname = JailNameFor(workspace, s)
+	cid, known := o.probeRunningContainer(cname, rt, attachProbeTimeout)
+	return cname, known && cid != ""
 }
 
 // notePackHostAccess prints, to stderr, what each loaded pack READS from the host this
@@ -1962,6 +2020,11 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}
 
 		if existingCID != "" {
+			if o.TrialLayer != nil {
+				out.printf("[bold red]Refusing trial launch: a jail (%s) is already running for this workspace.[/bold red]", cname)
+				out.print("[dim]An attach never re-stages, so a trial cannot join a running jail. Stop it with `yolo stop`, then run `yolo try` again.[/dim]")
+				return 1
+			}
 			if o.Update {
 				o.refuseFreshAttach()
 				return 1
@@ -3486,6 +3549,11 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 		o.refuseAttachSetupTruth(rt, cname, truthErr)
 		releaseLock()
 		return 1, false
+	}
+	if envKnown {
+		if trialTool := trialToolFromInspectEnv(envLines); trialTool != "" {
+			out.printf("Attaching to a running %s trial jail (no configuration written; run `yolo import %s` to keep it or `yolo stop` for a fresh plain launch).", trialTool, trialTool)
+		}
 	}
 	// A jail on a fresh home is entered on that home, and the entry says so (freshhome.go). A
 	// restart continues as a fresh launch of this invocation, on the home it chose.

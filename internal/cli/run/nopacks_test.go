@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/compat"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 )
 
@@ -147,6 +148,123 @@ func TestWarnIfNoPacksKeysOffPacksNotAgents(t *testing.T) {
 	if !strings.Contains(got, "no coding agent") {
 		t.Errorf("notice missing the no-agent claim:\n%s", got)
 	}
+}
+
+func TestWarnIfNoPacksDetectsSafehouseAndSandVaultHostOnly(t *testing.T) {
+	t.Run("safehouse detected on host", func(t *testing.T) {
+		userPacksConfig(t, `{}`)
+		var errBuf bytes.Buffer
+		o := goldenOptions("/ws", t.TempDir())
+		o.Stderr = &errBuf
+		o.Stdout = discardBuf()
+		o.PathExists = func(p string) bool {
+			if p == "/.dockerenv" || p == "/run/.containerenv" {
+				return false
+			}
+			return false
+		}
+		o.Getenv = func(k string) string {
+			if k == "YOLO_JAIL" || k == "container" {
+				return ""
+			}
+			return ""
+		}
+		o.DetectCompat = func() (*compat.Detection, error) {
+			return &compat.Detection{
+				Safehouse: compat.SafehouseDetection{Presence: compat.PresencePresent},
+			}, nil
+		}
+		o.warnIfNoPacks()
+		got := errBuf.String()
+		if !strings.Contains(got, "yolo try safehouse") {
+			t.Errorf("expected `yolo try safehouse` pointer, got:\n%s", got)
+		}
+		if strings.Contains(got, "yolo try sandvault") {
+			t.Errorf("unexpected sandvault pointer when only safehouse detected:\n%s", got)
+		}
+	})
+
+	t.Run("sandvault detected on host", func(t *testing.T) {
+		userPacksConfig(t, `{}`)
+		var errBuf bytes.Buffer
+		o := goldenOptions("/ws", t.TempDir())
+		o.Stderr = &errBuf
+		o.Stdout = discardBuf()
+		o.PathExists = func(string) bool { return false }
+		o.Getenv = func(string) string { return "" }
+		o.DetectCompat = func() (*compat.Detection, error) {
+			return &compat.Detection{
+				SandVault: compat.SandVaultDetection{Presence: compat.PresencePresent},
+			}, nil
+		}
+		o.warnIfNoPacks()
+		got := errBuf.String()
+		if !strings.Contains(got, "yolo try sandvault") {
+			t.Errorf("expected `yolo try sandvault` pointer, got:\n%s", got)
+		}
+	})
+
+	t.Run("both detected names both spellings", func(t *testing.T) {
+		userPacksConfig(t, `{}`)
+		var errBuf bytes.Buffer
+		o := goldenOptions("/ws", t.TempDir())
+		o.Stderr = &errBuf
+		o.Stdout = discardBuf()
+		o.PathExists = func(string) bool { return false }
+		o.Getenv = func(string) string { return "" }
+		o.DetectCompat = func() (*compat.Detection, error) {
+			return &compat.Detection{
+				SandVault: compat.SandVaultDetection{Presence: compat.PresencePresent},
+				Safehouse: compat.SafehouseDetection{Presence: compat.PresencePresent},
+			}, nil
+		}
+		o.warnIfNoPacks()
+		got := errBuf.String()
+		if !strings.Contains(got, "yolo try sandvault") || !strings.Contains(got, "yolo try safehouse") {
+			t.Errorf("expected both `yolo try sandvault` and `yolo try safehouse`, got:\n%s", got)
+		}
+	})
+
+	t.Run("partial sandvault does not emit pointer", func(t *testing.T) {
+		userPacksConfig(t, `{}`)
+		var errBuf bytes.Buffer
+		o := goldenOptions("/ws", t.TempDir())
+		o.Stderr = &errBuf
+		o.Stdout = discardBuf()
+		o.PathExists = func(string) bool { return false }
+		o.Getenv = func(string) string { return "" }
+		o.DetectCompat = func() (*compat.Detection, error) {
+			return &compat.Detection{
+				SandVault: compat.SandVaultDetection{Presence: compat.PresencePartial},
+			}, nil
+		}
+		o.warnIfNoPacks()
+		got := errBuf.String()
+		if strings.Contains(got, "yolo try") {
+			t.Errorf("partial sandvault must not emit yolo try pointer, got:\n%s", got)
+		}
+	})
+
+	t.Run("never emitted in-jail", func(t *testing.T) {
+		userPacksConfig(t, `{}`)
+		var errBuf bytes.Buffer
+		o := goldenOptions("/ws", t.TempDir())
+		o.Stderr = &errBuf
+		o.Stdout = discardBuf()
+		o.IsMacOS = false
+		o.PathExists = func(p string) bool {
+			return p == "/.dockerenv" || p == "/run/.containerenv"
+		}
+		o.DetectCompat = func() (*compat.Detection, error) {
+			t.Fatal("DetectCompat must not be called in-jail")
+			return nil, nil
+		}
+		o.warnIfNoPacks()
+		got := errBuf.String()
+		if strings.Contains(got, "yolo try") {
+			t.Errorf("in-jail launch must not emit yolo try pointer, got:\n%s", got)
+		}
+	})
 }
 
 // TestLaunchNoticesHonorNoColor drives a real launch notice (the no-packs notice,

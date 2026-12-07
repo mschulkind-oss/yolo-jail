@@ -23,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/clipimage"
+	"github.com/mschulkind-oss/yolo-jail/internal/compat"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
@@ -80,6 +81,11 @@ type Options struct {
 	mcpOutcomeReader       *os.File
 	// TrialLayer carries an in-memory translated layer for `yolo try` (NB-D1, NB-D16).
 	TrialLayer *config.TrialLayer
+	// TrialEnvPass carries non-reserved set `--env-pass`/`SAFEHOUSE_ENV_PASS` variables
+	// as trial-only launch grants (NB-D22), never inherited by nested launches.
+	TrialEnvPass map[string]string
+	// DetectCompat overrides read-only SandVault/Safehouse detection in warnIfNoPacks (NB-D20).
+	DetectCompat func() (*compat.Detection, error)
 	// TapFetcher overrides the host-side Homebrew tap fetcher for unit tests (PT-D1..PT-D17).
 	TapFetcher *tapprograms.Fetcher
 	// --- CLI surface (typer options + ctx.args) ---

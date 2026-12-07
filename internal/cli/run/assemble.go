@@ -1339,6 +1339,19 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 	if o.Setup.Name != "" {
 		env = append(env, "-e", setup.EnvVar+"="+o.Setup.Name)
 	}
+	if o.TrialLayer != nil {
+		env = append(env, "-e", trialJailEnv+"="+o.TrialLayer.Tool)
+		if !in.sealed && len(o.TrialEnvPass) > 0 {
+			keys := make([]string, 0, len(o.TrialEnvPass))
+			for k := range o.TrialEnvPass {
+				keys = append(keys, k)
+			}
+			slices.Sort(keys)
+			for _, k := range keys {
+				env = append(env, "-e", k+"="+o.TrialEnvPass[k])
+			}
+		}
+	}
 	if id := o.launchID(); id != "" {
 		env = append(env, "-e", paths.LaunchIDEnv+"="+id)
 	}
