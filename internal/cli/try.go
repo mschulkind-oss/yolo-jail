@@ -30,7 +30,15 @@ Flags:
   --always-trust-workdir-config[=BOOL]   Honor Safehouse trust for this run without editing trusted-workdirs
   --without-profile FILE                 Drop a Safehouse .sb profile containing (deny rules
   --dry-run                              Print the disclosure and in-memory layer without launching
-  --help, -h                             Show this help`
+  --help, -h                             Show this help
+
+Note:
+  Safehouse's --stdout requests policy output rather than execution and is refused;
+  use "yolo import safehouse --dry-run" instead.
+
+Examples:
+  yolo try sandvault
+  yolo try safehouse --dry-run -- --rw=/tmp/out`
 
 type tryEnv struct {
 	inJail                func() bool

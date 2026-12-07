@@ -171,6 +171,15 @@ func TestSharedFreshDemandRetriesStateLockAtInitialAndFinalAdmissions(t *testing
 			}
 			lockReady := make(chan *pidlock.Lock, 1)
 			lockErr := make(chan error, 1)
+			lockContended := make(chan struct{}, 1)
+			previousHeldHook := sharedDemandLockHeldHook
+			sharedDemandLockHeldHook = func() {
+				select {
+				case lockContended <- struct{}{}:
+				default:
+				}
+			}
+			t.Cleanup(func() { sharedDemandLockHeldHook = previousHeldHook })
 			previousHook := sharedDemandAdmissionHook
 			sharedDemandAdmissionHook = func(d preparationDemand) {
 				if d.Key != key || d.Identity != identity || !d.Fresh || calls.Add(1) != tc.guardCall {
@@ -210,7 +219,11 @@ func TestSharedFreshDemandRetriesStateLockAtInitialAndFinalAdmissions(t *testing
 				t.Fatalf("production fresh demand did not reach requested authorization site; output so far:\n%s", output.String())
 			}
 			defer held.Release()
-			time.Sleep(3 * sharedDemandPoll)
+			select {
+			case <-lockContended:
+			case <-time.After(testsupport.ReadinessBudget(t)):
+				t.Fatal("fresh demand did not observe held demand state.lock")
+			}
 			select {
 			case result := <-done:
 				t.Fatalf("fresh demand published a result while demand state.lock was held: %+v\n%s", result.delivery["tool"], result.output)

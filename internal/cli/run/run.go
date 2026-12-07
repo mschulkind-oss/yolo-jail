@@ -1783,7 +1783,7 @@ func ProbeRunningJail(workspace, setupFlag string) (cname string, running bool) 
 		return "", false
 	}
 	rt := s.Backend()
-	if rt != "podman" && rt != "container" {
+	if rt != "podman" && rt != "container" { // parity: NotApplicable — yolo try only probes running container jails; native setups are refused before launching
 		return "", false
 	}
 	cname = JailNameFor(workspace, s)

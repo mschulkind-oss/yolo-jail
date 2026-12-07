@@ -38,13 +38,15 @@ func shippedModules(t *testing.T) map[string]string {
 // field, including declaration order of settings and env keys.
 func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 	modules := shippedModules(t)
-	// This pack first shipped after the JSONC→TOML conversion, so it has no
+	// These packs first shipped after the JSONC→TOML conversion, so they have no
 	// historical JSONC manifest to compare against. shippedManifestHome's total
-	// table still subjects it to strict and tolerant TOML decode tests.
-	if _, exists := modules["mcp-auth__mcp-auth-broker"]; !exists {
-		t.Fatal("post-conversion MCP broker module is missing; remove its exemption")
+	// table still subjects them to strict and tolerant TOML decode tests.
+	for _, postConversion := range []string{"mcp-auth__mcp-auth-broker", "copilot-auth__copilot-auth-broker"} {
+		if _, exists := modules[postConversion]; !exists {
+			t.Fatalf("post-conversion module %s is missing; remove its exemption", postConversion)
+		}
+		delete(modules, postConversion)
 	}
-	delete(modules, "mcp-auth__mcp-auth-broker")
 	legacy, err := filepath.Glob(filepath.Join("testdata", "legacy-shipped", "*.json"))
 	if err != nil {
 		t.Fatal(err)

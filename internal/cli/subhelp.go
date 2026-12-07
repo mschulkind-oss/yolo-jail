@@ -147,6 +147,7 @@ var subcommandUsage = map[string]subUsage{
 	"request":         {text: requestUsage},
 	"active-provider": {text: activeProviderUsage},
 	"import":          {text: importUsage, valueFlags: []string{"--setup", "--without-profile"}},
+	"try":             {text: tryUsage, valueFlags: []string{"--setup", "--without-profile"}},
 }
 
 // helpRequested reports whether args (the rewritten argv[1:], so args[0] is

@@ -47,6 +47,9 @@ var sharedDemandAdmissionHook func(preparationDemand)
 // pause seam for the worker contending with its own admission.
 var sharedDemandMonitorHook func()
 
+// sharedDemandLockHeldHook runs when withDemandState observes state.lock held by another holder.
+var sharedDemandLockHeldHook func()
+
 // sharedDemandAfterMonitorReadHook pauses after the first demand snapshot, outside
 // state.lock, to exercise withdrawal before the authorization reread.
 var sharedDemandAfterMonitorReadHook func(int)
@@ -143,6 +146,9 @@ func withDemandState(ctx context.Context, dir string, wait bool, fn func() error
 	lock, err := pidlock.Acquire(filepath.Join(dir, "state.lock"), mode, nil)
 	if err != nil {
 		if errors.Is(err, pidlock.ErrHeld) {
+			if sharedDemandLockHeldHook != nil {
+				sharedDemandLockHeldHook()
+			}
 			return &sharedDemandStateLockHeld{cause: err}
 		}
 		return err

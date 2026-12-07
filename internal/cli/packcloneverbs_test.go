@@ -92,11 +92,20 @@ func (f *cloneVerbFixture) commit(t *testing.T, dir, rel, body string) {
 
 func (f *cloneVerbFixture) config(t *testing.T, local string) {
 	t.Helper()
+	f.configDirty(t, local, false)
+}
+
+func (f *cloneVerbFixture) configDirty(t *testing.T, local string, dirty bool) {
+	t.Helper()
 	dir := filepath.Join(f.home, ".config", "yolo-jail")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	body := "packs = [{ git = \"" + cloneVerbURL + "\", ref = \"main\", local = \"" + local + "\" }]\n"
+	extra := ""
+	if dirty {
+		extra = ", dirty = true"
+	}
+	body := "packs = [{ git = \"" + cloneVerbURL + "\", ref = \"main\", local = \"" + local + "\"" + extra + " }]\n"
 	if err := os.WriteFile(filepath.Join(dir, paths.UserConfigTOMLName), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -156,23 +165,24 @@ func TestPackUpdatePrintsWhichCopyRunsAndNeverTouchesTheClone(t *testing.T) {
 		wantRC       int
 		wantBehindBy int // the clone still lacks this many origin commits afterwards
 	}{
-		{name: "equal", wantOut: []string{"local ~/src/tillr (working tree, equal to origin; 1 file)"},
+		{name: "equal", wantOut: []string{"local ~/src/tillr (committed branch tip main, equal to origin; 1 file)"},
 			notInOut: []string{"→"}},
 		{name: "ahead",
 			setup:    func(t *testing.T, f *cloneVerbFixture) { f.commit(t, f.clone, "mine.md", "mine") },
-			wantOut:  []string{"local ~/src/tillr (working tree, 1 unpushed commit; 2 files)"},
+			wantOut:  []string{"local ~/src/tillr (committed branch tip main, 1 unpushed commit; 2 files)"},
 			notInOut: []string{"→"}},
 		{name: "behind and clean runs origin",
 			setup:   func(t *testing.T, f *cloneVerbFixture) { f.originMoves(t) },
 			wantOut: []string{"origin main ", "(clone is 1 behind origin and clean — git -C ~/src/tillr pull)"}, wantBehindBy: 1},
 		{name: "behind and dirty runs the working tree, warned",
 			setup: func(t *testing.T, f *cloneVerbFixture) {
+				f.configDirty(t, "~/src/tillr", true)
 				f.originMoves(t)
 				if err := os.WriteFile(filepath.Join(f.clone, "wip.md"), []byte("wip"), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			},
-			wantErr:  []string{"Warning: ", "local ~/src/tillr (working tree; 2 files) is behind origin by 1 and has uncommitted changes — git -C ~/src/tillr pull"},
+			wantErr:  []string{"Warning: ", "local ~/src/tillr (working tree, dirty = true; 2 files) is behind origin by 1 and has uncommitted changes — git -C ~/src/tillr pull"},
 			notInOut: []string{"→"}, wantBehindBy: 1},
 		{name: "clone absent",
 			setup:   func(t *testing.T, f *cloneVerbFixture) { f.config(t, "~/src/nowhere") },
@@ -239,7 +249,7 @@ func TestPackUpdateOfflineFailsButSaysWhichCopyRuns(t *testing.T) {
 	if !strings.Contains(errw, "could not fetch main") || strings.Contains(errw, "pack install: \n") {
 		t.Errorf("stderr does not name the failed fetch:\n%s", errw)
 	}
-	if !strings.Contains(errw, "local ~/src/tillr (working tree, not verified:") || !strings.Contains(errw, "yolo pack update when online") {
+	if !strings.Contains(errw, "local ~/src/tillr (committed branch tip main, not verified:") || !strings.Contains(errw, "yolo pack update when online") {
 		t.Errorf("the line does not say the clone runs unverified:\n%s", errw)
 	}
 }

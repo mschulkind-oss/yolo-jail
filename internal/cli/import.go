@@ -42,7 +42,12 @@ Flags:
   --replace                       Overwrite an existing .imported.toml atomically
   --remove                        Delete this workspace's .imported.toml regardless of tool
   --global                        Print a config.toml block to paste and write nothing
-  --help, -h                      Show this help`
+  --help, -h                      Show this help
+
+Examples:
+  yolo import sandvault
+  yolo import safehouse --dry-run -- --rw=/tmp/out
+  yolo import --remove`
 
 type importEnv struct {
 	inJail                func() bool

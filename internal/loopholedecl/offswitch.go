@@ -14,6 +14,7 @@ import "sort"
 // against the official pack embed.
 var offSwitchLoopholes = map[string]string{
 	"claude-oauth-broker": "claude-auth",
+	"copilot-auth-broker": "copilot-auth",
 	"openai-auth-broker":  "codex-auth",
 	"mcp-auth-broker":     "mcp-auth",
 	"aws-auth":            "aws-auth",

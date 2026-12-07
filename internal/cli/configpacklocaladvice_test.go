@@ -99,6 +99,10 @@ func TestPackLocalKeyAdviceEditsAnInlineTableEntry(t *testing.T) {
 			[]string{gitKey, "ref = 'main'", "# tail"}, []string{"skills"}},
 		{"set local", []string{"set", "packs[0].local", clone, "--user"}, "local = '" + clone + "-old'",
 			[]string{"# tail", "local = \"" + clone + "\""}, []string{clone + "-old"}},
+		{"unset dirty", []string{"unset", "packs[0].dirty", "--user"}, "local = '" + clone + "', dirty = true",
+			[]string{"# top", "# keep", gitKey, "local = '" + clone + "'", "# tail"}, []string{"dirty"}},
+		{"set dirty", []string{"set", "packs[0].dirty", "true", "--user"}, "local = '" + clone + "', dirty = false",
+			[]string{"# tail", "dirty = true"}, []string{"false"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			user := testconfig.User(t, "")

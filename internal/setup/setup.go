@@ -185,10 +185,10 @@ func Decode(name string, fields map[string]string) (Setup, error) {
 		}
 	} else {
 		if s.Provider != "" {
-			return Setup{}, fmt.Errorf("setups.%s: `provider` applies only to confinement = \"external\". Remove it:\n    yolo config unset setups.%s.provider --user", name, name)
+			return Setup{}, fmt.Errorf("setups.%s: `provider` applies only to confinement = %q. Remove it:\n    yolo config unset setups.%s.provider --user", name, ConfinementExternal, name)
 		}
 		if s.ProviderBin != "" {
-			return Setup{}, fmt.Errorf("setups.%s: `provider_bin` applies only to confinement = \"external\". Remove it:\n    yolo config unset setups.%s.provider_bin --user", name, name)
+			return Setup{}, fmt.Errorf("setups.%s: `provider_bin` applies only to confinement = %q. Remove it:\n    yolo config unset setups.%s.provider_bin --user", name, ConfinementExternal, name)
 		}
 	}
 	return s, nil

@@ -256,7 +256,7 @@ func (f *sharedDemandProcessFixture) requester(t *testing.T) (*exec.Cmd, string,
 }
 func (f *sharedDemandProcessFixture) child(t *testing.T) (net.Conn, int) {
 	t.Helper()
-	_ = f.listener.SetDeadline(time.Now().Add(10 * time.Second))
+	_ = f.listener.SetDeadline(time.Now().Add(testsupport.ReadinessBudget(t)))
 	conn, err := f.listener.Accept()
 	if err != nil {
 		t.Fatalf("no synthetic child: %v; worker log: %s", err, mustRead(t, backgroundAdvanceLog()))

@@ -279,7 +279,7 @@ func TestUserScopeSelectedPacksWithNotesScopedCleansUpLocalCloneWorkingTree(t *t
 	}
 	store := &packsrc.Store{Dir: paths.PacksDir(), Getenv: noPackRoot}
 	if err := store.SaveLocalCopyRecord(packsrc.LocalCopyDecision{
-		Name: "fixture/loc", Ref: "main", Clone: clone, Copy: packsrc.CopyWorkingTree,
+		Name: "fixture/loc", Ref: "main", Clone: clone, Copy: packsrc.CopyWorkingTree, LocalDirty: true,
 	}); err != nil {
 		t.Fatalf("SaveLocalCopyRecord: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestUserScopeSelectedPacksWithNotesScopedCleansUpLocalCloneWorkingTree(t *t
 	packload.ReleaseEmbedded()
 	t.Cleanup(packload.ReleaseEmbedded)
 
-	userTOML := "packs = [\"git\", { git = \"" + gitURL + "\", ref = \"main\", local = \"" + clone + "\" }]\n"
+	userTOML := "packs = [\"git\", { git = \"" + gitURL + "\", ref = \"main\", local = \"" + clone + "\", dirty = true }]\n"
 	userTOMLPath := filepath.Join(filepath.Dir(paths.UserConfigPath()), "config.toml")
 	if err := os.MkdirAll(filepath.Dir(userTOMLPath), 0o755); err != nil {
 		t.Fatal(err)

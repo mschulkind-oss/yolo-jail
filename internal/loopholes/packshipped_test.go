@@ -480,6 +480,7 @@ func TestSubsetManifestProjectsEveryField(t *testing.T) {
 		Serves:           []string{"acme-capability"},
 		Brokered:         &Brokered{Source: "acme", RemoteHost: "acme.test"},
 		CallBroker:       &loopholedecl.CallBroker{Source: "acme-calls", Front: "cli", Program: "acme", Classifier: []string{"yolo", "internal"}},
+		HTTPProxy:        &loopholedecl.HTTPProxy{Listen: "127.0.0.1:0"},
 		Grants:           []Grant{{Kind: "read", Text: "read acme"}},
 		Access:           "reach acme",
 		LegacyDefaultOff: true,

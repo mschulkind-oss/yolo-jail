@@ -76,7 +76,7 @@ func TestPreparationTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
 	// The fake child callback precedes the scheduler's persisted result snapshot. Drain the injected
 	// production loop after both callbacks so assertions observe completed task results, not an
 	// intermediate state.
-	dispatchDeadline := time.NewTimer(5 * time.Second)
+	dispatchDeadline := time.NewTimer(testsupport.ReadinessBudget(t))
 	defer dispatchDeadline.Stop()
 	for range 2 {
 		select {

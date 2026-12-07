@@ -65,7 +65,7 @@ func TestEveryKeyAdviceNamesForUnsetIsRemovable(t *testing.T) {
 		if path[0].Key == "repos" {
 			continue // namedRepoUnset plans these; TestNamedRepoUnset* covers them
 		}
-		if path[0].Key == "packs" && len(path) == 3 && path[2].Key == "local" {
+		if path[0].Key == "packs" && len(path) == 3 && (path[2].Key == "local" || path[2].Key == "dirty") {
 			// An inline-table key inside an element of the `packs` array: no fixture can be written
 			// through PlanEdit (a TOML table path cannot hold an array index). The real edit path runs on an
 			// inline-table entry in TestPackLocalKeyAdviceEditsAnInlineTableEntry (configpacklocaladvice_test.go).

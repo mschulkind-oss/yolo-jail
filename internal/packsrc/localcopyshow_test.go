@@ -25,7 +25,7 @@ func TestLocalLinesShowTheCloneWithTildeForHome(t *testing.T) {
 		setup func(t *testing.T, f *localCopyFixture) (source, local string)
 		want  []string
 	}{
-		{name: "equal", want: []string{"tillr  local ~/clone (working tree, equal to origin; 1 file)"}},
+		{name: "equal", want: []string{"tillr  local ~/clone (committed branch tip main, equal to origin; 1 file)"}},
 		{name: "behind and clean",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				f.push(t, "theirs.md")
@@ -80,32 +80,33 @@ func TestLocalLinesKeepAPathOutsideHomeAbsolute(t *testing.T) {
 func TestEveryWorkingTreeLineCarriesTheFileCount(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
+		dirty bool
 		setup func(t *testing.T, f *localCopyFixture)
 		want  string
 	}{
 		{name: "equal", want: "; 1 file)"},
-		{name: "equal dirty", want: "2 files uncommitted (1 untracked); 2 files)",
+		{name: "equal dirty", dirty: true, want: "2 files uncommitted (1 untracked); 2 files)",
 			setup: func(t *testing.T, f *localCopyFixture) {
 				write(t, filepath.Join(f.clone, "new.md"), "n")
 				write(t, filepath.Join(f.clone, "pack.json"), "{}")
 			}},
 		{name: "ahead", want: "1 unpushed commit; 2 files)",
 			setup: func(t *testing.T, f *localCopyFixture) { commitFile(t, f.clone, "mine.md", "m") }},
-		{name: "behind dirty", want: "(working tree; 2 files) is behind origin by 1 and has uncommitted changes",
+		{name: "behind dirty", dirty: true, want: "(working tree, dirty = true; 2 files) is behind origin by 1 and has uncommitted changes",
 			setup: func(t *testing.T, f *localCopyFixture) {
 				f.push(t, "t.md")
 				write(t, filepath.Join(f.clone, "w.md"), "w")
 			}},
-		{name: "diverged", want: "(working tree; 2 files) has diverged from origin",
+		{name: "diverged", want: "(committed branch tip main; 2 files) has diverged from origin",
 			setup: func(t *testing.T, f *localCopyFixture) { f.push(t, "t.md"); commitFile(t, f.clone, "mine.md", "m") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newLocalCopyFixture(t)
-			f.launch(t, f.source, f.clone)
+			f.launchDirty(t, f.source, f.clone, tc.dirty)
 			if tc.setup != nil {
 				tc.setup(t, f)
 			}
-			line, _ := f.launch(t, f.source, f.clone).LocalLine()
+			line, _ := f.launchDirty(t, f.source, f.clone, tc.dirty).LocalLine()
 			if !strings.Contains(line, tc.want) {
 				t.Errorf("line %q lacks %q", line, tc.want)
 			}
