@@ -2,9 +2,9 @@
 title: "Implementation plan: brokered GitHub Copilot auth through a host daemon and wire-bridge"
 date: 2026-12-07
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Build Task c1 (copilot-auth-broker host daemon, canonical store, and packs/copilot-auth loophole manifest)"
+next: "None — Tasks c1 through c6 are built and verified."
 depends-on:
   - copilot-wire-bridge.md
 tags: [design, auth, copilot, wire-bridge, broker, plan]
@@ -13,7 +13,7 @@ summary: "Tree-grounded implementation plan for copilot-auth-broker, yolo copilo
 
 # Implementation plan: brokered GitHub Copilot auth through a host daemon and wire-bridge
 
-**Status:** 2026-12-07. Written against `3b99602d15176c5f924c0b6f0584eefef52057ed`. Nothing built. **Design:** [copilot-wire-bridge.md](copilot-wire-bridge.md).
+**Status:** BUILT, 2026-12-07. Tasks c1 through c6 are built and verified end-to-end. **Design:** [copilot-wire-bridge.md](copilot-wire-bridge.md).
 
 **Precedence:** The design wins on behavior, the tree wins on cosmetic facts, and this plan is advice and first to be wrong. Do not reopen settled decisions [`CWB-D1`](copilot-wire-bridge.md#CWB-D1) through [`CWB-D6`](copilot-wire-bridge.md#CWB-D6). Stop and report without committing if a named seam disappears, a proposed red test is not red for the stated reason, a sibling file is dirty, a fix crosses a task fence, or an out-of-scope gate fails.
 
