@@ -58,7 +58,7 @@ installed.
 decomposing yolo's own subsystems into standalone Unix utilities that yolo still orchestrates),
 [`what-yolo-is.md`](../reference/what-yolo-is.md) (charter, named setups, and the
 separability of `internal/agentcfg`),
-[`sandvault-safehouse-compat.md`](sandvault-safehouse-compat.md) (one-time config import/try —
+[`sandvault-safehouse-compat.md`](../reference/sandvault-safehouse-compat.md) (one-time config import/try —
 orthogonal to delegating the wall at runtime), and
 [`loophole-transport.md`](../reference/loophole-transport.md) (the loopback-TLS + `.endpoint`
 contract Seam 2 reuses).
@@ -142,7 +142,7 @@ such as `sv2`) that a yolo named `setup` invokes to run a prepared command insid
 over the real machine, alongside Seatbelt and Landlock) so `yolo check`, `yolo describe`,
 `yolo setup list`, `setup.LaunchDisclosure`, and `render.Profile.AgentAutonomy` gating stay
 truthful and integrated. It is *not* a pack, and it is *not* a config translator (unlike
-[`sandvault-safehouse-compat.md`](sandvault-safehouse-compat.md), which reads an existing SandVault
+[`sandvault-safehouse-compat.md`](../reference/sandvault-safehouse-compat.md), which reads an existing SandVault
 setup once and translates it into a yolo container config).
 
 ### 3.1 Lifecycle of a delegated launch

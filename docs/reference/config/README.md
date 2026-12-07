@@ -88,7 +88,7 @@ their siblings).
   file; a side effect never does.
 - **The per-workspace imported file (`.imported.toml`).** `yolo import` writes
   `~/.config/yolo-jail/workspaces/<slug>-<12-hex-sha256>.imported.toml` (sharing the stem of the
-  per-workspace switch file). It carries `workspace`, an `[imported]` provenance table (`tool`,
+  per-workspace switch file; see [`sandvault-safehouse-compat.md`](../sandvault-safehouse-compat.md)). It carries `workspace`, an `[imported]` provenance table (`tool`,
   `version`, `date`, `source_files`, `lock_hashes`), and only `packs`, `mounts`, `env.files`,
   `workspace_readonly`, and `setup`; any other key is refused. `yolo import --remove` deletes it.
 

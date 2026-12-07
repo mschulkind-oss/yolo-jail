@@ -25,7 +25,7 @@ design ([OQ-MCW2](#decision-ledger) to [OQ-MCW4](#decision-ledger)).
 **Needs your ruling:** nothing. [OQ-MM10](#OQ-MM10) ruled 2026-11-03. **Ruled 2026-10-23:** [OQ-MM7](#OQ-MM7), [OQ-MM8](#OQ-MM8) (a trial), [OQ-MM9](#OQ-MM9), raised by the [first Mac run](#first-mac-run-2026-10-22).
 
 **Reads with:** [Agent Safehouse research](../research/agent-safehouse.md) (the evidence for every
-Safehouse claim here), [SandVault and Safehouse compatibility](sandvault-safehouse-compat.md), and
+Safehouse claim here), [SandVault and Safehouse compatibility](../reference/sandvault-safehouse-compat.md), and
 [the configurable workspace root](configurable-workspace-root.md), whose questions this doc puts on
 hold.
 
@@ -59,7 +59,7 @@ another deny. Podman has no such list: a container starts empty and sees only wh
 SandVault and yolo share the same file rules: yolo's profile calls itself *"SandVault-parity"*, so
 both expose `/opt/src/clientX` in the same way. SandVault additionally denies mounting and three
 system services; yolo plans to adopt those
-([A2](sandvault-safehouse-compat.md)).
+([A2](../reference/sandvault-safehouse-compat.md#A2)).
 
 ## 3. Podman, mapped onto the Safehouse model
 

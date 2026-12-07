@@ -208,9 +208,9 @@ editorial pass over the repository README, `userguide/`, `--help`, and first-run
 Work below is explicitly downranked behind `v0.22`–`v0.24`, already built pending verification or graduation,
 or opportunistic filler when higher-milestone lanes are idle.
 
-23. [Coming from SandVault or Agent Safehouse (`NB-D1`–`NB-D23`)](../design/sandvault-safehouse-compat.md#11-decision-ledger) —
-    shelved (owner ruling, 2026-12-03): superseded by the modular SandVault plugin route in `v0.24`;
-    [`sandvault-safehouse-compat-plan.md`](../design/sandvault-safehouse-compat-plan.md) stays parked.
+23. [Coming from SandVault or Agent Safehouse (`NB-D1`–`NB-D23`)](../reference/sandvault-safehouse-compat.md#decision-ledger) —
+    built and graduated (`yolo try`, `yolo import`, `.imported.toml`, container integration tests, and user guide);
+    runtime sandbox delegation continues on the modular SandVault plugin route in `v0.24`.
 
 24. [Host render target](../design/host-render-target.md) — `BUILT` (`9.2` and `9.6` settled as designer
     decisions, reversible by the owner; ready to graduate into reference docs when prioritized); deprioritized
@@ -335,9 +335,9 @@ Each entry names the open questions that hold it. Defects whose repair waits on 
 
 52. Ask-driven designs: [whether yolo may hold an editor preference](../design/baked-editor-preference.md),
     asked for by the maintainer, whose first ruling decides an image change every jail pays.
-    [Coming from SandVault or Agent Safehouse](../design/sandvault-safehouse-compat.md),
-    [image paste](../design/image-paste.md), and
-    [herdr's image paste in a jail](../research/herdr-image-paste.md) are all now `DECIDED`.
+    [Coming from SandVault or Agent Safehouse](../reference/sandvault-safehouse-compat.md) is built and graduated;
+    [image paste](../design/image-paste.md) and
+    [herdr's image paste in a jail](../research/herdr-image-paste.md) are `DECIDED`.
 
 53. Calls left at one decision each, each with its facts and a leaning:
     [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3),

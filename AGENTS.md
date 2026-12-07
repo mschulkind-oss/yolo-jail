@@ -450,6 +450,7 @@ Five rules ([§3](docs/reference/security-audit-and-operating-principles.md#3-co
 | macos-user nix integration, disabled-feature surface | [`macos-user-nix-and-features.md`](docs/reference/macos-user-nix-and-features.md) |
 | The standing macOS direction | [`macos-no-vm-direction.md`](docs/reference/macos-no-vm-direction.md) |
 | The one-time host→jail handoff | [`host-to-jail-handoff.md`](docs/reference/host-to-jail-handoff.md) |
+| Coming from SandVault or Agent Safehouse (`yolo try`, `yolo import`, `.imported.toml`) | [`sandvault-safehouse-compat.md`](docs/reference/sandvault-safehouse-compat.md) |
 | Releasing: the gates, partial states, resuming | [`release-process.md`](docs/reference/release-process.md) |
 | The docs site and its Cloudflare deploy | [`docs-website.md`](docs/reference/docs-website.md) |
 

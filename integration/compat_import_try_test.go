@@ -1,7 +1,7 @@
 package integration
 
 // compat_import_try_test.go is the container integration tier for
-// docs/design/sandvault-safehouse-compat.md: `yolo try safehouse --trust-workdir-config`,
+// docs/reference/sandvault-safehouse-compat.md: `yolo try safehouse --trust-workdir-config`,
 // required source lock enforcement against workspace `workspace_readonly` overrides (`[]` and
 // legacy JSONC `null`), `yolo import safehouse` applying on the next fresh launch with its
 // one-line disclosure, and `yolo import --remove` clearing the imported layer.

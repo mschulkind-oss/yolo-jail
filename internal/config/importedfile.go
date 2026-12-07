@@ -12,7 +12,7 @@ import (
 )
 
 // importedfile.go implements the per-workspace `.imported.toml` user layer and the in-memory
-// trial layer (docs/design/sandvault-safehouse-compat.md §5–§6, NB-D2, NB-D14, NB-D16, NB-D17).
+// trial layer (docs/reference/sandvault-safehouse-compat.md#the-import, #the-trial, NB-D2, NB-D14, NB-D16, NB-D17).
 //
 // Like workspacefile.go, `.imported.toml` lives in ~/.config/yolo-jail/workspaces/ and uses the
 // exact same stem (`<slug>-<12-hex-sha256>`), but it is TOML, holds only `workspace`, `[imported]`
