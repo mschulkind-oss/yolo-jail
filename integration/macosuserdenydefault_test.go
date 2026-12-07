@@ -801,7 +801,7 @@ func denyDefaultCases() []denyDefaultCase {
 			script: func(f denyDefaultFixtures) string { return "ls -la " + sh(f.hostHome+"/.ssh") },
 			want:   wantRefused,
 		},
-		// The adversarial breakout probes (docs/design/security-audit-and-operating-principles.md
+		// The adversarial breakout probes (docs/reference/security-audit-and-operating-principles.md
 		// §2.2): the secret reads an attacker in the sandbox would try first.
 		{
 			name: "breakout_aws_credentials_refused",

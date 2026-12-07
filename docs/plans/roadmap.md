@@ -167,10 +167,13 @@ Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phas
 checks, overhaul the test suite, prune bloated critical-layer code, and publish concrete development operating
 principles plus a plain-English Security Policy and Threat Model in `userguide/`.
 
-18. [Pre-HN security audit, named TCB, and operating principles](../design/security-audit-and-operating-principles.md) —
-    audit the ten-part TCB, add automated live-jail adversarial breakout tests, wire `govulncheck` and
-    SHA-pinned Actions, land Phase 2 loopback HTTP/wire-bridge/approval fuzzing, and publish concrete
-    development operating principles plus `userguide/guides/security-and-threat-model.md`.
+18. [Pre-HN security audit, named TCB, and operating principles (`SA-D1`–`SA-D4`)](../reference/security-audit-and-operating-principles.md) —
+    built and graduated to a reference (2026-12-07; audit ledger in
+    [`security-audit-v025.md`](../reference/security-audit-v025.md)): ten-part TCB in `.github/CODEOWNERS`
+    with `TCB-Audit:` CI guard (`SA-D1`), TCB fuzzers unified with [`tcb-fuzzing.md`](../reference/tcb-fuzzing.md)
+    (`SA-D2`), live-jail adversarial breakout suites on Linux and macOS (`SA-D3`), SHA-pinned Actions and
+    `govulncheck` CI gate (`SA-D4`), operating principles in `AGENTS.md`, and
+    `userguide/guides/security-and-threat-model.md` + `SECURITY.md`.
     The 27-path inbound trust inventory is graduated into [the trust-paths reference](../reference/trust-paths.md).
 
 19. [Anti-slop Layer 2 and test suite overhaul](../design/anti-slop-and-test-overhaul.md) — prune dead or

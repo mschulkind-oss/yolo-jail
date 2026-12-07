@@ -53,7 +53,7 @@ the owner)**.
 
 **Reads with:** [`boundary-broker.md`](../design/boundary-broker.md#BB-D62) (`FuzzClassify`
 origin), [`workspace-packs.md`](workspace-packs.md#WP-D1) (workspace verdict rules),
-[`security-audit-and-operating-principles.md`](../design/security-audit-and-operating-principles.md#SA-D2)
+[`security-audit-and-operating-principles.md`](security-audit-and-operating-principles.md#SA-D2)
 (ten-part TCB and operating principles), [`git-broker.md`](git-broker.md) (SSH/HTTPS remote and
 pkt-line protocol boundaries), and [`loophole-transport.md`](loophole-transport.md) (loopback-TLS
 framing and endpoint files).
@@ -130,8 +130,8 @@ package.
 
 | Package & file | Target(s) | Invariants asserted |
 | :--- | :--- | :--- |
-| `internal/macosuser/seatbelt_fuzz_test.go` | `FuzzSeatbeltProfileRender` | Cross-platform (no OS build tag): balanced parentheses, no unescaped quote/newline breakout from SBPL strings, presence of `(deny default)`, and zero `(allow ...)` after `closingDenies` ([SA-D2](../design/security-audit-and-operating-principles.md#SA-D2)). |
-| `internal/cgd/fuzz_test.go` | `FuzzCGDParseRequest` | Cross-platform (no OS build tag): panic-freedom and `ValidateCgroupName`/`ParseMemoryValue` bounds on accepted requests ([SA-D2](../design/security-audit-and-operating-principles.md#SA-D2)). |
+| `internal/macosuser/seatbelt_fuzz_test.go` | `FuzzSeatbeltProfileRender` | Cross-platform (no OS build tag): balanced parentheses, no unescaped quote/newline breakout from SBPL strings, presence of `(deny default)`, and zero `(allow ...)` after `closingDenies` ([SA-D2](security-audit-and-operating-principles.md#SA-D2)). |
+| `internal/cgd/fuzz_test.go` | `FuzzCGDParseRequest` | Cross-platform (no OS build tag): panic-freedom and `ValidateCgroupName`/`ParseMemoryValue` bounds on accepted requests ([SA-D2](security-audit-and-operating-principles.md#SA-D2)). |
 
 ---
 

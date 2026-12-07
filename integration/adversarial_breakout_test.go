@@ -1,7 +1,7 @@
 package integration
 
 // adversarial_breakout_test.go is the Linux half of the live-jail adversarial breakout suite
-// (docs/design/security-audit-and-operating-principles.md §2.2): an attacker inside a real jail
+// (docs/reference/security-audit-and-operating-principles.md §2.2): an attacker inside a real jail
 // tries the vectors that table names, and each probe asserts the defense the table promises.
 // The macOS half is the breakout_* cases in macosuserdenydefault_test.go.
 //

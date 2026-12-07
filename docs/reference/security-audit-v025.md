@@ -54,9 +54,9 @@ summary: "Pre-HN v0.25 ten-boundary security audit ledger covering all ten TCB b
 
 This ledger records the pre-HN `v0.25` line-by-line audit of all ten Trusted Computing Base (TCB)
 boundaries defined in
-[the design's §1](../design/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)
+[the TCB reference (§1)](security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)
 and enforced via [`.github/CODEOWNERS`](../../.github/CODEOWNERS), following
-[§2.1's audit checklist](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit).
+[§2.1's audit checklist](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit).
 Every finding carries one of three verdicts:
 
 - `fixed` — resolved in a committed change with a regression test (commit SHA and test name recorded)
@@ -76,7 +76,7 @@ plain-English threat model and root `SECURITY.md` (`cdbe2d64d`).
 **Paths:** `internal/paths/workspacescope.go`, `internal/cli/run/workspacescopeguard.go`,
 `internal/config/workspacescope.go`
 
-**What was audited ([design §2.1](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
+**What was audited ([TCB reference §2.1](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
 - `paths.WorkspaceScopeBreach` and `paths.WritableSourceScopeBreach` bidirectional containment
   (`ScopeIsRoot`, `ScopeContainsRoot`, `ScopeInsideRoot`) and `resolveScopePath` symlink
   resolution on both workspace and boundary roots (`$HOME`, `~/.local/share/yolo-jail`,
@@ -100,7 +100,7 @@ plain-English threat model and root `SECURITY.md` (`cdbe2d64d`).
 
 **Paths:** `internal/jailcontent/workspaceskills.go`, `internal/nofollow/`
 
-**What was audited ([design §2.1](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
+**What was audited ([TCB reference §2.1](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
 - `confinedTree.resolve` lexical symlink traversal inside `os.Root`, `underSpelling` alias
   matching, `maxLinkHops` (40) cycle bounding, and `excluded` filtering (`.git`, `.yolo`,
   `perSide`).
@@ -128,7 +128,7 @@ plain-English threat model and root `SECURITY.md` (`cdbe2d64d`).
 
 **Paths:** `internal/ghbroker/` (`policy.go`, `evaluate.go`, `dispatch.go`, `api.go`, `fuzz_test.go`)
 
-**What was audited ([design §2.1](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
+**What was audited ([TCB reference §2.1](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
 - `ghbroker` command and flag grammar against `gh` (`refusedCommands`, `hostFileFlags`,
   `atFileFlags`, `hostFilePositionals`, `readOnly`).
 - `apiEndpointPath` and `apiPathProblem` URL/path decoding (`%2f`, `%2e%2e`, double-encoding `%25`,
@@ -154,7 +154,7 @@ plain-English threat model and root `SECURITY.md` (`cdbe2d64d`).
 **Paths:** `internal/gitbroker/` (`broker.go`, `policy.go`, `push.go`, `approval.go`),
 `internal/gitproto/` (`pktline.go`, `receivepack.go`, `fuzz_test.go`)
 
-**What was audited ([design §2.1](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
+**What was audited ([TCB reference §2.1](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
 - `gitproto.Reader` and `ReadCommands` pkt-line framing (`MaxPacket`, `MaxCommandBytes` 32 MiB with
   `packetOverhead` accounting, rejection of `push-cert`, `Delim`/`ResponseEnd` in command/option
   lists, invalid object IDs, and control-byte refs).
@@ -177,7 +177,7 @@ plain-English threat model and root `SECURITY.md` (`cdbe2d64d`).
 **Paths:** `internal/macosuser/` (`seatbeltdeny.go`, `seatbelt.go`, `macosuser.go`, `orchestrator.go`,
 `seatbelt_fuzz_test.go`)
 
-**What was audited ([design §2.1](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
+**What was audited ([TCB reference §2.1](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
 - `DenyDefaultProfile` SBPL rule ordering (`(deny default)` first, write allowances before
   `readonlyDenies` / `homeReadonlyDenies`, all allowances before `closingDenies` ending with
   `(deny appleevent-send)`).
@@ -210,7 +210,7 @@ plain-English threat model and root `SECURITY.md` (`cdbe2d64d`).
 **Paths:** `internal/packdecl/workspaceverdict.go`, `internal/config/workspacepacks.go`,
 `internal/cli/run/packs.go`, `internal/cli/run/preflight.go`
 
-**What was audited ([design §2.1](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
+**What was audited ([TCB reference §2.1](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
 - `packdecl.CheckWorkspaceAdmission` and `HookWorkspaceVerdictOf` default-refuse behavior for
   unknown kinds/hooks, `host_keychain_env`, `host_daemon`, `via = "brew"`, `scope != "workspace"`,
   and patched extensions.
@@ -233,7 +233,7 @@ plain-English threat model and root `SECURITY.md` (`cdbe2d64d`).
 `internal/brokerpolicy/`, `internal/brokerstore/`, `internal/brokerscope/`, `internal/callbroker/`,
 `internal/cli/approve.go`, `internal/cli/approvesources.go`
 
-**What was audited ([design §2.1](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
+**What was audited ([TCB reference §2.1](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
 - `config.ReadWorkspaceForGate` strict parsing, provenance checks (`brokeredOutsideProblems`,
   `readableScopeOutsideProblems`), and host-side `ApprovalSnapshotPath` storage.
 - `brokercore.BindLease` lease binding and `internal/cli/approvesources.go` user-scope pack
@@ -252,7 +252,7 @@ plain-English threat model and root `SECURITY.md` (`cdbe2d64d`).
 
 **Paths:** `internal/hostcas/hostcas.go`, `internal/cli/run/hostcasalias.go`
 
-**What was audited ([design §2.1](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
+**What was audited ([TCB reference §2.1](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
 - Every `hostcas` store entry on Linux and macOS (`TestNoStoreNamesAConfigOrCredentialPath`),
   confirming only cache subdirectories (never `~/.ssh`, `~/.npmrc`, `~/.cargo/credentials*`, or
   `~/.config/*`) are aliased, and only under rootless podman or `seatbelt-self` ownership.
@@ -272,7 +272,7 @@ plain-English threat model and root `SECURITY.md` (`cdbe2d64d`).
 
 **Paths:** `internal/cli/run/hostloopback.go`, `internal/entrypoint/reachability.go`
 
-**What was audited ([design §2.1](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
+**What was audited ([TCB reference §2.1](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
 - Positive-only rootless `pasta` / `slirp4netns` capability probing (`host.security.rootless`),
   preservation of explicit `network.mode`, `YOLO_NO_HOST_LOOPBACK` opt-out, and disposition
   reporting (`requested`, `shared`, `unsupported`, `unknown`).
@@ -293,7 +293,7 @@ plain-English threat model and root `SECURITY.md` (`cdbe2d64d`).
 `internal/cli/run/cgddaemon_linux.go`, `internal/cgd/`, `internal/cli/run/assemble_parts.go`,
 `internal/cli/run/network.go`, `internal/broker/`, `internal/httpauthproxy/`
 
-**What was audited ([design §2.1](../design/security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
+**What was audited ([TCB reference §2.1](security-audit-and-operating-principles.md#21-systematic-tcb-boundary-audit)):**
 - `svcendpoint` `0700` directory / `0600` endpoint-file checks, `subtle.ConstantTimeCompare` bearer
   token verification, in-memory cert pinning, and `ServeFront` / `ServeFrontWithOptions` framing.
 - `frameproto` bounded frame reads and `cgd` `SO_PEERCRED` + `TargetFromPidfd` + `Target.Alive`

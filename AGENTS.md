@@ -383,8 +383,8 @@ The mechanics behind each of these are in
 ## Operating principles (the TCB)
 
 The trusted computing base is the path list in [`.github/CODEOWNERS`](.github/CODEOWNERS), the one
-list ([design §1](docs/design/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)).
-Five rules ([design §3](docs/design/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)):
+list ([`security-audit-and-operating-principles.md`](docs/reference/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)).
+Five rules ([§3](docs/reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)):
 
 1. **AI authors; tests and humans verify the TCB.** A commit touching a CODEOWNERS path carries a
    `TCB-Audit:` trailer naming the invariant or breakout check run (a pull request body may carry it

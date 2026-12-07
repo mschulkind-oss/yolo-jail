@@ -1,7 +1,7 @@
 # The trusted computing base (TCB): the ONE list of paths whose change needs a TCB review.
 # scripts/check-tcb-audit.py reads this file and carries no second list, so a path is added here
-# and nowhere else. One boundary per group; the design is
-# docs/design/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb
+# and nowhere else. One boundary per group; the reference is
+# docs/reference/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb
 
 # 1 workspacescope
 /internal/paths/workspacescope.go @mschulkind

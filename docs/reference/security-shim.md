@@ -73,7 +73,7 @@ surface is small enough to read in an afternoon, and that a bug anywhere else ca
 | 4. Config-change gate — a human approves an agent's config edit | `internal/config` (`CheckConfigChanges`), `internal/cli/run` (`checkConfigChanges`) |
 
 **Reads with:** [`security-audit-v025.md`](security-audit-v025.md) (the ten-boundary v0.25 audit ledger),
-[the ten-part TCB definition](../design/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)
+[the ten-part TCB definition](security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)
 (and [`.github/CODEOWNERS`](../../.github/CODEOWNERS), the single source of truth for TCB paths),
 [`loophole-system.md`](loophole-system.md) and
 [`loophole-protocol.md`](loophole-protocol.md) (every *other* thing that crosses the boundary,
@@ -86,7 +86,7 @@ direction, which this model sits *outside* of).
 
 > [!IMPORTANT]
 > **The four components below are the original core shim; the full ten-part TCB** is defined in
-> [the design's §1](../design/security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)
+> [the TCB reference (§1)](security-audit-and-operating-principles.md#1-named-trusted-computing-base-tcb)
 > and audited in [`security-audit-v025.md`](security-audit-v025.md): `workspacescope`,
 > `workspaceskills`, `ghbroker`, `gitbroker`, `seatbelt`, `workspacepacks`, `approval`, `hostcas`,
 > `hostloopback`, and `loophole` transport & shim core.

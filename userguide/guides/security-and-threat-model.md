@@ -100,7 +100,7 @@ the project limits where unreviewed code can reach:
 - **Plain statements of limits.** The sections above are part of that rule.
 
 The [operating principles](https://github.com/mschulkind-oss/yolo-jail/blob/main/AGENTS.md#operating-principles-the-tcb)
-and the [design behind this page](https://github.com/mschulkind-oss/yolo-jail/blob/main/docs/design/security-audit-and-operating-principles.md)
+and the [TCB and operating-principles reference](https://github.com/mschulkind-oss/yolo-jail/blob/main/docs/reference/security-audit-and-operating-principles.md)
 are in the repository.
 
 ## Reporting a vulnerability
