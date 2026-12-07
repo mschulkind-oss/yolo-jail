@@ -45,7 +45,7 @@ import (
 // standing privileged process this backend has never had — that one is the maintainer's call
 // and is not built. The guard needs no privilege at all: it is the parent of what it stops.
 //
-// IT STAYS IN THE SESSION'S PROCESS GROUP, deliberately (docs/design/declaration-parity.md
+// IT STAYS IN THE SESSION'S PROCESS GROUP, deliberately (docs/reference/declaration-parity.md
 // ledger). A guard that moved the agent into a group of its own and handed it the terminal
 // would take job control away from everything upstream: ^Z would stop only the agent, while
 // sudo — which waits on the guard, its command — saw nothing stop, and the session would hang

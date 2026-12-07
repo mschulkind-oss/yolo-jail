@@ -1,7 +1,7 @@
 package cli
 
 // hostconfigkeys_test.go pins the report half of the config-key census
-// (docs/design/declaration-parity.md OQ-DP5's second half, DP-B31) through the real
+// (docs/reference/declaration-parity.md OQ-DP5's second half, DP-B31) through the real
 // `yolo host apply`: every key the user config declares that render's census says the host
 // leaves undone is named on the notch line, once, and no key the host honors is. The census's
 // own drift gate (every key classified, every entry with a reason) is render's

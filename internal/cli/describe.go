@@ -146,7 +146,7 @@ func describeMain(args []string, out, errw io.Writer, color bool) int {
 	pr.Printf("[bold]setup[/bold]        %s", setupLine)
 	pr.Printf("[bold]environment[/bold]  confinement [cyan]%s[/cyan]", notch)
 	// jailcontent.ConfinementProfile, which is ALSO what the agent's briefing header
-	// reads (OQ-DP2, docs/design/declaration-parity.md §2.3). This was `confinementProfile`,
+	// reads (OQ-DP2, docs/reference/declaration-parity.md §2.3). This was `confinementProfile`,
 	// a private twin of the briefing's own lookup, and the two disagreed: describe honored
 	// render.ProfileFor's instruction to source a printed vector from the backend that knows
 	// the platform and the briefing did not, so the human and the agent were told different

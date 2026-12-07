@@ -42,7 +42,7 @@ package run
 // report takes a per-call sink in loopholes.DiscoverOptions, which is not built.
 //
 // Implementation decisions, taken under the maintainer's 2026-10-04 delegation, reversible
-// (docs/design/declaration-parity.md's ledger).
+// (docs/reference/declaration-parity.md's ledger).
 
 import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"

@@ -7,7 +7,7 @@ package loopholes
 // and what the supervisor starts cannot be three different selections.
 //
 // A container runs every daemon its payload names. macos-user runs them too since OQ-DP8 and
-// OQ-DP9 (docs/design/declaration-parity.md, ruled 2026-09-28: "if you would have run it in
+// OQ-DP9 (docs/reference/declaration-parity.md, ruled 2026-09-28: "if you would have run it in
 // the jail container, you run it on the guest"), confined by the Seatbelt profile — except
 // the shapes below, each declined for a reason that is a fact about the declaration and
 // this backend rather than about yolo's roadmap.

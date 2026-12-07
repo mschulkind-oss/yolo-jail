@@ -28,7 +28,7 @@ import (
 // every other backend, laid out host-side at the paths the jail will open, ready to be
 // staged root-owned and read-only under /var/yolo-jail.
 //
-// It is DP-L1 (docs/design/declaration-parity.md §6.1, ruled by OQ-DP4: "yes, build,
+// It is DP-L1 (docs/reference/declaration-parity.md §6.1, ruled by OQ-DP4: "yes, build,
 // however we can make it work"). Two declarations were accepted, validated and then
 // silently dropped on macos-user — a pack's `reads-host` grant, which rendered its
 // surface from DEFAULTS so the agent ran on a settings file the human did not write; and

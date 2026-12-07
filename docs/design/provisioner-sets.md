@@ -1615,7 +1615,7 @@ fontconfig, which would read a distro `fonts.conf` written for a different fontc
 **On a container jail.** `JailFields` honors every kind in `packdecl.KnownKinds()` by default
 (`internal/render/fieldset.go` lines 187-201), so the new kind would count as honored at `jail`
 on the container backends too, and `packages:` entries are read on every backend. An accepted
-declaration with no effect is the defect [`declaration-parity.md`](declaration-parity.md) exists
+declaration with no effect is the defect [`declaration-parity.md`](../reference/declaration-parity.md) exists
 to name, so each container case needs an answer. `FieldSet` is keyed by notch, not by backend, so
 it cannot say "honored on macos-user and not on podman". The kind goes into
 `jailRenderedElsewhere` (fieldset.go line 220) with its reason, because the launch produces its

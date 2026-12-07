@@ -34,7 +34,7 @@ import (
 // ⚠ ONE ENTRY IS HALF-PAIRED, and this passage used to say it was not paired at all: that
 // the network sentence at the bottom "has no note* counterpart, because nothing on the
 // launch path says anything about `network.ports` or `forward_host_ports` on this backend at
-// all", with DP-L2's stderr half (docs/design/declaration-parity.md §5.1.1 (2)) unbuilt. It
+// all", with DP-L2's stderr half (docs/reference/declaration-parity.md §5.1.1 (2)) unbuilt. It
 // is built — noteMacosUserPortKeys prints one line per non-empty key, called from the
 // macos-user arm of run.Run.
 //
@@ -128,7 +128,7 @@ func backendLimits(rt string, packs []*packload.Pack, cfg *jsonx.OrderedMap, rel
 	}
 
 	// THE ONE NETWORK SENTENCE NEITHER PARAGRAPH SAYS, and this is the only surface with
-	// a place to put it (docs/design/declaration-parity.md §5.1.1 (3)). The briefing's
+	// a place to put it (docs/reference/declaration-parity.md §5.1.1 (3)). The briefing's
 	// host-networking paragraph is true here and incomplete: it says `localhost` reaches
 	// the host and that no port mapping is needed, which leaves an agent to assume the
 	// usual container reading — that a listener is confined until something publishes it.

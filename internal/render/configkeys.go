@@ -1,7 +1,7 @@
 package render
 
 // configkeys.go extends the census from contribution kinds to CONFIG KEYS
-// (docs/design/declaration-parity.md, OQ-DP5's second half, ruled 2026-09-13; DP-B31).
+// (docs/reference/declaration-parity.md, OQ-DP5's second half, ruled 2026-09-13; DP-B31).
 //
 // THE GAP IT CLOSES. FieldSet was the machinery built to guarantee that nothing a pack declares
 // is silently absent at a target, and it was keyed on packdecl.Kind alone. A top-level config

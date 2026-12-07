@@ -24,7 +24,7 @@
 # installed launcher out of it. The rest of the darwin dirs are NOT A HOST INSTALL. They are what a macos-user launch
 # stages into the sandbox's root-owned prefix (/var/yolo-jail/bin), the guest's
 # counterpart of a container's /opt/yolo-jail/bin: an in-jail binary a declared
-# `jail_daemon.cmd` names runs there as declared (docs/design/declaration-parity.md
+# `jail_daemon.cmd` names runs there as declared (docs/reference/declaration-parity.md
 # OQ-DP8, ruled 2026-09-28). They live under share/yolo-jail/bin, never beside
 # the host `yolo`, so the host ship set stays {yolo} and nothing puts them on a
 # host PATH. YOLO_BUNDLE_GUEST_OSES narrows them away (`just install` on Linux

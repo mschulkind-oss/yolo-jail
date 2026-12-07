@@ -3,7 +3,7 @@ package cli
 // hostapplynotch.go says docs/reference/report-tiers.md's TIER-1 facts ONCE per run: which
 // contribution kinds and which of your config keys DO NOT APPLY at the host notch, and which
 // autonomy posture this notch renders. Both halves are render.FieldSet's census answers (the
-// keys since docs/design/declaration-parity.md OQ-DP5's second half: InertKeys).
+// keys since docs/reference/declaration-parity.md OQ-DP5's second half: InertKeys).
 //
 // A tier-1 fact is true of the NOTCH rather than of the home, so it is the same sentence on
 // every machine — and the report printed it per CONTRIBUTION. Measured in this jail on

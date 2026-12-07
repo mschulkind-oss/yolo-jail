@@ -23,7 +23,7 @@ const declParityMacSetup = "seatbelt-yolo-account"
 // THE MAC CHECK'S BRIEFING ROWS, HELD AGAINST THE LINUX COMPOSITION.
 //
 // integration/macosuserdeclparity_test.go's TestMacosUserBriefingAndLaunchLinesDescribeThisBackend
-// asserts declaration parity's macos-user rows (docs/design/declaration-parity.md §11 step 7)
+// asserts declaration parity's macos-user rows (docs/reference/declaration-parity.md §11 step 7)
 // against the briefing a real macos-user launch delivers, and only the scheduled macos-user
 // job on a Mac runs it. Its rows were written on 2026-10-01 without a Mac, and one of them
 // contradicted what this package composes: DP-B6 refused ANY mention of `yolo-cglimit`, while
@@ -68,7 +68,7 @@ func TestMacosUserDeclParityBriefingRowsHoldForTheComposedBriefing(t *testing.T)
 			t.Errorf("%s: the Mac job requires %q in the delivered briefing, and the macos-user "+
 				"briefing this package composes for the same config lacks it, so that job fails. "+
 				"Fix whichever side is wrong; the row's ruling is in "+
-				"docs/design/declaration-parity.md.\n%s", r.row, want, got)
+				"docs/reference/declaration-parity.md.\n%s", r.row, want, got)
 		}
 	}
 	for _, r := range src.unwanted {
@@ -76,7 +76,7 @@ func TestMacosUserDeclParityBriefingRowsHoldForTheComposedBriefing(t *testing.T)
 			t.Errorf("%s: the Mac job refuses %q in the delivered briefing, and the macos-user "+
 				"briefing this package composes for the same config contains it, so that job "+
 				"fails. Fix whichever side is wrong; the row's ruling is in "+
-				"docs/design/declaration-parity.md.\n%s", r.row, unwanted, got)
+				"docs/reference/declaration-parity.md.\n%s", r.row, unwanted, got)
 		}
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// stagedyolopath_test.go is docs/design/declaration-parity.md DP-B8 / DP-L4.
+// stagedyolopath_test.go is docs/reference/declaration-parity.md DP-B8 / DP-L4.
 //
 // Every generated launcher carries `_refresh_servers` and `_try_materialize`, and both
 // open `command -v yolo || return`. On this backend the only yolo the sandbox can reach is

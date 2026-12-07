@@ -1,7 +1,7 @@
 package check
 
 // servedguest_test.go pins `yolo check` predicting what a macos-user launch SERVES since OQ-DP8
-// and OQ-DP9 (docs/design/declaration-parity.md): its Seatbelt guest runs a loophole's jail
+// and OQ-DP9 (docs/reference/declaration-parity.md): its Seatbelt guest runs a loophole's jail
 // daemon, so the prediction serves it and composes its pointer, exactly as the launch's
 // servedDaemons does; it declines the wire bridge's jail daemon (the launch runs that service's
 // host half instead, for its adaptation), so the prediction serves that one only on a container

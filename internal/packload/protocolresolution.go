@@ -173,7 +173,7 @@ func (e *UnservedAdapterError) Error() string {
 }
 
 // MissingProviderError is the gate's refusal for a selected profile whose provider the
-// composed table does not hold. docs/design/declaration-parity.md P1 names the one state that
+// composed table does not hold. docs/reference/declaration-parity.md P1 names the one state that
 // is never legal, a declaration accepted and doing nothing, and this was it: the gate returned
 // nil, the agent's derive ran over a provider it could not see, and the agent launched with
 // nothing re-pointed. Measured at the host with `"packs": ["claude"]`: `yolo host -p codex --

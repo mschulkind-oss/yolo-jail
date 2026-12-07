@@ -14,7 +14,7 @@ import (
 //
 // Two packages say this sentence — `cli.applyMain` for `yolo apply --at guest` and
 // `run.Run` for a guest-notch LAUNCH, both on Linux since the notch launches on macOS
-// (docs/design/declaration-parity.md DP-A12, DP-B16) — and internal/cli imports
+// (docs/reference/declaration-parity.md DP-A12, DP-B16) — and internal/cli imports
 // internal/cli/run, so neither could own the string. OQ-DP3 ruled
 // the launch gate must reuse apply's sentence VERBATIM, and "verbatim" enforced by two
 // authors reading each other's files is the drift this catalog is a list of. So the

@@ -25,7 +25,7 @@ import (
 // KindGuest, ProfileFor) and the other notch-keyed user-facing reason text in this file,
 // and render.KindGuest's own doc comment carries the same Phase 7 story.
 //
-// A SECOND COPY IS THE DEFECT, not an inconvenience. docs/design/declaration-parity.md
+// A SECOND COPY IS THE DEFECT, not an inconvenience. docs/reference/declaration-parity.md
 // exists to name declarations a surface accepts and does not honor, and the two surfaces
 // disagreeing about one notch by one word is that defect wearing a smaller hat — which is
 // why OQ-DP3 ruled the launch gate must reuse this sentence VERBATIM rather than write its
@@ -136,7 +136,7 @@ var refusalReasons = map[packdecl.Kind]string{
 		"connect it to or to mount its endpoint file into",
 	// `service` had NO entry here until 2026-09-13, so it fell to Refuse's generic fallback —
 	// "<kind> is not applicable at this confinement level", which names the kind and says nothing
-	// about it (docs/design/declaration-parity.md DP-B27 / DP-L6). Its reason was not missing,
+	// about it (docs/reference/declaration-parity.md DP-B27 / DP-L6). Its reason was not missing,
 	// only misplaced, in internal/cli/config_ref.txt's host-notch list, where
 	// TestEveryHostNotchInapplicableKindHasItsReasonDocumented keeps it READABLE without making it
 	// the thing the code decides by.

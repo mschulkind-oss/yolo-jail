@@ -101,7 +101,7 @@ func TestTheArgvDisclosureIsSilentWhenNothingChanged(t *testing.T) {
 // production caller by design — entrypoint.packAliases runs it over the bare `<bin>` to build
 // the jail's shell alias — and that call site carries its own disclosure, pinned by its own
 // deletion test (entrypoint/shellaliasdisclosure_test.go). One producer, two mechanisms, one
-// disclosure each: docs/design/declaration-parity.md §5.6. A tree-wide scan here would fail
+// disclosure each: docs/reference/declaration-parity.md §5.6. A tree-wide scan here would fail
 // on that call site and the fix would be to delete the second disclosure's own pin, which is
 // backwards.
 func TestLaunchFlagInjectionHasOneDisclosedCallSite(t *testing.T) {

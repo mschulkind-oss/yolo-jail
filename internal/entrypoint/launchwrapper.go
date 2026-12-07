@@ -1,7 +1,7 @@
 package entrypoint
 
 // launchwrapper.go is the INSTALLER/WRAPPER SPLIT that OQ-DP7 rules must be paid for
-// before the third launch spelling can close (docs/design/declaration-parity.md §5.6.1 (3),
+// before the third launch spelling can close (docs/reference/declaration-parity.md §5.6.1 (3),
 // DP-B44).
 //
 // THE SPLIT, AND WHY THERE HAD TO BE ONE. Until this file, one generated script did two

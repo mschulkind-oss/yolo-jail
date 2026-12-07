@@ -3,7 +3,7 @@ package run
 // macosuserguestdaemons.go composes what the macos-user arm hands its Seatbelt guest's
 // jail-daemon supervisor (internal/macosuser's jaildaemon.go;
 // docs/reference/macos-user-nix-and-features.md, built on OQ-DP8 and OQ-DP9 of
-// docs/design/declaration-parity.md).
+// docs/reference/declaration-parity.md).
 //
 // # Two vehicles, and why the daemons get their own
 //

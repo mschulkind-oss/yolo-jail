@@ -276,7 +276,7 @@ type Options struct {
 	// `host_files` entries, laid out at the /ctx-relative paths the jail reads. The
 	// container backends carry those bytes on a `:ro` mount; this one has no mounts, so
 	// the tree is staged read-only beside the packs and named to the bootstrap as
-	// YOLO_CTX_ROOT (DP-L1, docs/design/declaration-parity.md §6.1).
+	// YOLO_CTX_ROOT (DP-L1, docs/reference/declaration-parity.md §6.1).
 	//
 	// A PARAMETER and not something this package composes, for the reason HostContext
 	// states: composing it is a read of the invoking user's own config and home, which is
@@ -524,7 +524,7 @@ func unenforcedResourceKeys(res *jsonx.OrderedMap) []string {
 // setting it to the declared count, capped at that count (cooperativeCPUCount), can only
 // LOWER a program's parallelism, never raise it. That rule is why MAKEFLAGS and
 // CMAKE_BUILD_PARALLEL_LEVEL are not here: make's default is one job, so `-j4` would turn a
-// serial build parallel (docs/design/declaration-parity.md ledger). Each is a default, under
+// serial build parallel (docs/reference/declaration-parity.md ledger). Each is a default, under
 // every value the user's own env layers set.
 //
 //   - GOMAXPROCS: the Go runtime's OS threads running Go code, and `go build -p`'s default.

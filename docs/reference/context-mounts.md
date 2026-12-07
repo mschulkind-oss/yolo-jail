@@ -54,7 +54,7 @@ Seatbelt argument this generalizes), [`gate-placement-principle.md`](gate-placem
 (why a declared read-write mount is disclosed rather than gated).
 [RC-D24](config/rulings.md#RC-D24) rules which config files may declare a read-write
 element ([its background](config/rulings.md#a-writable-mount-from-a-workspace)), and
-[`../design/declaration-parity.md`](../design/declaration-parity.md) owns the parity rulings
+[`declaration-parity.md`](declaration-parity.md) owns the parity rulings
 (DP-D15, DP-L1) this builds on. `yolo config-ref` is the authority for the key's syntax.
 
 ---
@@ -458,7 +458,7 @@ arm, before the config-change prompt and any host service, `--dry-run` included)
 
 <a id="CX-D9"></a><a id="CX-D10"></a><a id="CX-D20"></a>
 
-[DP-D15](../design/declaration-parity.md#7-ruled-divergent-and-the-ones-i-would-re-open) ruled
+[DP-D15](declaration-parity.md#ruled-divergences) ruled
 an undeliverable macos-user context mount a **fatal refusal** rather than a silent absence,
 because a copy was then the only mechanism and "some of these directories are huge". A source the
 sandbox account can reach needs no copy, so the ruling is narrowed, not overturned
@@ -502,7 +502,7 @@ resolved source**, and the agent cannot re-point it, because the link and its pa
 root-owned. That keeps the *name* honest; **it is not security.** The agent can make its own link
 anywhere in the writable set, pointing anywhere, and gains nothing, because Seatbelt evaluates
 the **target** of every access, absolute or relative (measured 2026-09-13, macOS 26.5 arm64,
-[`declaration-parity.md` §6.1](../design/declaration-parity.md#61-dp-l1-the-mechanism-is-a-copy-and-what-nobody-has-measured)).
+[`declaration-parity.md` §6.1](declaration-parity.md#macos-user-native-mechanisms)).
 A relative escape (`$YOLO_CONTEXT_DIR/src/../../..`) is judged where it lands. A link inside a
 **rw** source that points outside it grants the jail nothing; it is still a hazard for a *host*
 program that follows it later, which the launch disclosure's injection sentence names.
@@ -780,7 +780,7 @@ only place the values themselves are stated.
 | :--- | :--- | :--- |
 | <a id="oq-cx-symlink"></a>[`Mount sources and links`, 2026-10-29](#oq-cx-symlink) | Every mount a workspace config declares, read-only or writable: (1) a source whose written path is inside the workspace, or inside any other mount (no mounts in mounts), is refused; (2) the config-change approval shows and records the source's resolved destination beside the written path, and the launch refuses a source that now resolves elsewhere. Built: [Mount sources and links](#mount-sources-and-links) | The maintainer: *"let's just include the destination in the approval prompt and recording. this combined with no symlinks in agent writeable locations (this means no mounts in mounts I guess) makes it safe."* A link in a place the jail can write is the agent's, so following it lets the agent choose what is mounted; a link elsewhere is safe once the human approves where it lands. |
 | <a id="oq-cx3"></a>[`OQ-CX3`](#oq-cx3) | The read-only form keeps its ordinary rules and takes no share of the rw refusal predicate, answered by [OQ-PR3](podman-readiness.md#why-its-this-way) | The maintainer ruled that a jail mounting the logs dir may read it: *"It's just like anything else on the host, it's outside of their view."* The shared predicate would refuse that mount. Whether a workspace config may declare any host mount is a scope question, [OQ-AS3](../research/agent-safehouse.md#OQ-AS3), whose presentation should name a user-scope ro mount of `$HOME`. |
-| <a id="oq-cx5"></a>[`OQ-CX5`](#oq-cx5) | DP-D15 is narrowed: deliver by link plus Seatbelt where the preflight and siting pass, refuse fatally elsewhere | DP-D15 is conditional in the maintainer's words (*"if we can't do it, we can't do it, we'll just make it a fatal error"*), and [OQ-DP4](../design/declaration-parity.md#decision-ledger) asked for delivery *"however we can make it work"*. DP-D15 said "can't" because a copy was the only mechanism; for a reachable source it is not. |
+| <a id="oq-cx5"></a>[`OQ-CX5`](#oq-cx5) | DP-D15 is narrowed: deliver by link plus Seatbelt where the preflight and siting pass, refuse fatally elsewhere | DP-D15 is conditional in the maintainer's words (*"if we can't do it, we can't do it, we'll just make it a fatal error"*), and [OQ-DP4](declaration-parity.md#decision-ledger) asked for delivery *"however we can make it work"*. DP-D15 said "can't" because a copy was the only mechanism; for a reachable source it is not. |
 | <a id="oq-cx7"></a>[`OQ-CX7`](#oq-cx7) | A context source inside a real home stays refused on macos-user; no ACL grant, no per-launch clone ([CX-D23](#CX-D23)) | The maintainer: *"I don't want to start setting ACLs or whatever on files and home directories … If you want to share something, you must put it in a shared location, and I think that's going to solidify mental models … And I also don't want this clone. That could be very slow."* |
 | <a id="oq-cx7-amended"></a>[`OQ-CX7`, amended 2026-10-16](#oq-cx7-amended) | A `mounts` object element may be `"optional": true`: a backend that cannot deliver it skips it with one line instead of refusing ([Optional mounts](#optional-mounts)). A required element, and every safety refusal, is unchanged | The maintainer: *"Yes, I like the optional mount choice. Let's add that."* The home-source refusal stands; optional is how one config serves macos-user and a container backend at once. |
 | <a id="oq-cx8"></a>[`OQ-CX8`](#oq-cx8) | A `/Volumes` source or a privacy-protected folder refuses fatally until measured ([CX-D5](#CX-D5)) | An unmeasured delivery fails only when the agent opens the path. Revisit with the `/Volumes` measurement; the privacy-folder half was measured unreadable. |

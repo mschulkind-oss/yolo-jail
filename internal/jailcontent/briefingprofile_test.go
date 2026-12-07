@@ -202,7 +202,7 @@ func TestTheHostSetupBaseIsTheHeaderAlone(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // OQ-DP2: the mechanism is the second axis, and both printing surfaces read one
-// function (docs/design/declaration-parity.md §2.3).
+// function (docs/reference/declaration-parity.md §2.3).
 // ---------------------------------------------------------------------------
 
 // The header's vector is ConfinementProfile's, for every (notch, mechanism, platform)

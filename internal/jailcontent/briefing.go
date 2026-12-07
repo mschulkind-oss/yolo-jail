@@ -146,7 +146,7 @@ type BriefingInput struct {
 	// that does not exist.
 	//
 	// IT REPLACED A BOOLEAN, and that is the whole of OQ-DP2
-	// (docs/design/declaration-parity.md §2.3). The field used to be `NoContainer bool`,
+	// (docs/reference/declaration-parity.md §2.3). The field used to be `NoContainer bool`,
 	// which is the mechanism smuggled in as one of its own consequences: it could say
 	// "there is no container" but not "a Seatbelt profile around a separate account is
 	// what there is instead", so every notch still printed the LINUX primitive vector
@@ -262,7 +262,7 @@ func (in BriefingInput) configName() string {
 // ConfinementProfile is the (notch, mechanism, platform) → primitive vector lookup that
 // BOTH printing surfaces read: this package's briefing header, for the agent, and
 // cli.describe's `enforced by` block, for the human. OQ-DP2 ruled them one function
-// (docs/design/declaration-parity.md §2.3); before that they were two, and the agent's
+// (docs/reference/declaration-parity.md §2.3); before that they were two, and the agent's
 // copy was the wrong one.
 //
 // IT IS NOT render.ProfileFor, which is deliberately platform-blind — a render Target

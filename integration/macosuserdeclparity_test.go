@@ -6,7 +6,7 @@ import (
 )
 
 // DECLARATION PARITY'S macos-user ROWS, ASKED OF A REAL LAUNCH
-// (docs/design/declaration-parity.md §5.1 and §11 step 7).
+// (docs/reference/declaration-parity.md §5.1 and §11 step 7).
 //
 // THE GAP. The catalog's macos-user rows were each fixed in code and pinned on Linux, where the
 // briefing is composed by jailcontent.BriefingContent and the launch lines by the run arm's

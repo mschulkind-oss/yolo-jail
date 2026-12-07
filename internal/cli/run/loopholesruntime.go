@@ -214,7 +214,7 @@ func (o *Options) advertiseHostFor(rt string, cfg *jsonx.OrderedMap) string {
 // backendInertReason states and the launch now reports for every pack (packloopholes.go).
 //
 // MACOS-USER IS ALWAYS TRUE, and it is the only runtime here that is true by
-// CONSTRUCTION rather than by configuration (DP-L2, docs/design/declaration-parity.md
+// CONSTRUCTION rather than by configuration (DP-L2, docs/reference/declaration-parity.md
 // §5.1.1). Neither Seatbelt profile yolo emits contains a single `network*` operation —
 // `(allow default)` covers it — and nothing in internal/macosuser touches a port, a bind
 // or a listener. A sandboxed process is an ordinary child of the launcher on the

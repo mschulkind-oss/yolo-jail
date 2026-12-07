@@ -1,7 +1,7 @@
 package entrypoint
 
 // launchflags.go is the THIRD spelling of a pack's declared launch flags
-// (docs/design/declaration-parity.md §5.6, DP-B44, OQ-DP7): the one a non-interactive
+// (docs/reference/declaration-parity.md §5.6, DP-B44, OQ-DP7): the one a non-interactive
 // in-jail shell takes.
 //
 // THREE SPELLINGS, ONE INJECTOR AND ONE RECORD. A pack's `launch` flags reach a program

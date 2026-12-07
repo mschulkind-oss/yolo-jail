@@ -5188,7 +5188,7 @@ other two ([`OQ-RO3`](report-tiers.md#why-its-this-way): a launch has no quiet m
 > the alias, and there is a boot line. Until 2026-09-13 there was neither, on the argument
 > that `type copilot` prints the definition — a way to check the fact, never a way to be told
 > it. Why the two mechanisms cannot become one:
-> [`declaration-parity.md` §5.6](../design/declaration-parity.md#56-one-declaration-two-mechanisms-the-argv-rewrite-and-the-shell-alias).
+> [`declaration-parity.md` §5.6](declaration-parity.md#unified-launch-flag-injection).
 
 > [!IMPORTANT]
 > **Which kinds the disclosure covers is DATA, not a switch at the print site.**

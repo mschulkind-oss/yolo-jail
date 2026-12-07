@@ -219,7 +219,7 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		Setup:              o.Setup,
 		SetupDescription:   setup.LaunchDescription(o.Setup, appliedNet),
 		// THE MECHANISM, which is the second axis of the header and was a boolean until
-		// OQ-DP2 (docs/design/declaration-parity.md §2.3). `rt` rather than the config,
+		// OQ-DP2 (docs/reference/declaration-parity.md §2.3). `rt` rather than the config,
 		// for the same reason the network, resource and mount fields above are: this
 		// describes what the launch APPLIES. The header derives both answers from it —
 		// whether there is a container at all, and which primitives are actually

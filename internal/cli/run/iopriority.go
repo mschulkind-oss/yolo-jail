@@ -13,7 +13,7 @@ import (
 // (docs/design/io-priority.md §5.2). The decision itself is appliedIOPriority
 // (backendcaps.go), shared with the briefing.
 //
-// WHY A LINE AT ALL. P1 of docs/design/declaration-parity.md: "the one state that is never
+// WHY A LINE AT ALL. P1 of docs/reference/declaration-parity.md: "the one state that is never
 // legal is accepting a declaration and doing nothing". A declared priority on a disk whose
 // scheduler ignores it, or on a backend that cannot pass it, is exactly that state, so the
 // launch says so — one disclosure line, never a refusal (OQ-DP5 (a)). And like every

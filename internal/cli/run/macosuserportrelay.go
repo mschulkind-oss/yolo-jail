@@ -1,7 +1,7 @@
 package run
 
 // macosuserportrelay.go delivers the REMAPS of the two port keys on macos-user
-// (docs/design/declaration-parity.md §5.1.1, corrected 2026-10-05): one TCP relay per entry whose
+// (docs/reference/declaration-parity.md §5.1.1, corrected 2026-10-05): one TCP relay per entry whose
 // two port numbers differ, opened OUTSIDE the sandbox as this launch's own listener when the
 // session starts, and closed when the command exits, with its live connections.
 //
@@ -49,7 +49,7 @@ package run
 //     a remap over when the first ends (startPortRelay). One that cannot listen for any other
 //     reason warns and is skipped, and so is one on a port this launch picked for a served address.
 //
-// Its decisions are recorded as an implementation decision in docs/design/declaration-parity.md's
+// Its decisions are recorded as an implementation decision in docs/reference/declaration-parity.md's
 // ledger, under the maintainer's 2026-10-04 delegation, and are reversible.
 
 import (

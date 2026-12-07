@@ -7,7 +7,7 @@ package packload
 // pack service's — is served at a notch when that notch runs it, in its jail or beside it: a
 // container runtime runs every daemon in its launch's composed payload (internal/cli/run's
 // jailDaemonsFor), in the jail; macos-user runs them too since OQ-DP8/OQ-DP9
-// (docs/design/declaration-parity.md), confined in its Seatbelt guest, except the ones the guest
+// (docs/reference/declaration-parity.md), confined in its Seatbelt guest, except the ones the guest
 // declines by name (internal/loopholes' JailDaemonsRunIn), and it also serves the credential
 // DOORWAYS its launch opens outside the guest, whose jail-daemon form the guest declines
 // (docs/reference/host-notch-services.md HS-D15; "doorway" is that ruling's word for the thin

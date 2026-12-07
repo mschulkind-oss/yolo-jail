@@ -180,7 +180,7 @@ fails ([agent-directory-map.md](agent-directory-map.md#each-verb)).
 > a jail, against every destination, so yolo's composition is not prepended under its other name.
 
 `after: "host:…"` is **honored at the host too, where it names the user's own file**
-([DP-B26](../design/declaration-parity.md#54-the-host-notch-and-the-entry-point)): `yolo host
+([DP-B26](declaration-parity.md#host-notch-census-and-reporting)): `yolo host
 apply` opens the user block with it, through the same composer as the jail. It is not read
 when it names yolo's own output — a destination the apply composes, which is what every shipped
 agent pack's `after` names (its own `into`), or a file the briefing record lists as yolo's, by

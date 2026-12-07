@@ -588,7 +588,7 @@ func TestAtOverridesTheCwdAndIsDisclosedAsTheChooser(t *testing.T) {
 
 // `--setup seatbelt-self` IS REFUSED WITH THE SENTENCE `yolo apply` USES, verbatim apart from the verb.
 // render.NotchUnbuilt exists because two packages say it and neither can import the other;
-// a third spelling of one notch's status is the drift docs/design/declaration-parity.md
+// a third spelling of one notch's status is the drift docs/reference/declaration-parity.md
 // exists to name (OQ-DP3), so this compares the two commands' real output.
 func TestAtGuestIsRefusedWithApplysOwnSentence(t *testing.T) {
 	// On Linux, where both verbs refuse: on macOS apply points at the guest launch instead

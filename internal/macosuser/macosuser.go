@@ -1301,7 +1301,7 @@ func WorkspaceACLStripScript(workspace string) string {
 //
 // # THE STAGED yolo IS ON IT, and that is what makes `yolo` a resolvable NAME in here
 //
-// docs/design/declaration-parity.md DP-B8 / DP-L4. Every generated launcher carries two
+// docs/reference/declaration-parity.md DP-B8 / DP-L4. Every generated launcher carries two
 // functions that open `command -v yolo || return` — `_refresh_servers` (the MCP/LSP server
 // refresh) and `_try_materialize` (program-delivery.md §6.3's "use an already-captured
 // install instead of downloading it") — and on this backend both returned at that line on

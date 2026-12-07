@@ -1179,7 +1179,7 @@ func Run(opts Options) (rc int) {
 		// every one of them below the return a few lines down. So `devices`, `gpu`,
 		// `kvm`, `network.ports` and `network.forward_host_ports` were accepted,
 		// validated, and then not mentioned by anything — the DP-B4 and DP-B3 rows of
-		// docs/design/declaration-parity.md, fixed by DP-L10 and DP-L2's stderr half.
+		// docs/reference/declaration-parity.md, fixed by DP-L10 and DP-L2's stderr half.
 		//
 		// HERE RATHER THAN ABOVE THE DISPATCH, which is where the catalog's cells
 		// describe the call site: hoisted, they would double-warn on a macOS podman or

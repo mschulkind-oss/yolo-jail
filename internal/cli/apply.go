@@ -201,7 +201,7 @@ func applyMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) 
 		}
 		// render.NotchUnbuilt is the sentence, not a literal: `run.Run` refuses a Linux guest
 		// LAUNCH with the same words (OQ-DP3), and two spellings of one notch's status is
-		// the drift docs/design/declaration-parity.md exists to name. The verb is the
+		// the drift docs/reference/declaration-parity.md exists to name. The verb is the
 		// parameter; the next step is this verb's own.
 		pr.Printf("[yellow]%s[/yellow]", render.NotchUnbuilt("apply"))
 		// THE JAIL STEP DEPENDS ON WHAT A BARE LAUNCH SELECTS, not on whether `--setup` was
@@ -984,7 +984,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// The user's own inline loopholes, per entry: the `loopholes` key is honored here, so the
 	// key census below cannot name one, and a jail runs it while no host verb does.
 	notch.InertLoopholes = inertInlineLoopholes(userCfg, loaded)
-	// THE CONFIG-KEY CENSUS (docs/design/declaration-parity.md OQ-DP5's second half, DP-B31):
+	// THE CONFIG-KEY CENSUS (docs/reference/declaration-parity.md OQ-DP5's second half, DP-B31):
 	// every key the user scope declares that the host's FieldSet says this notch leaves undone
 	// is named on the same line as the kinds, from the same FieldSet the kinds are read off.
 	notch.InertKeys = inertConfigKeys(userCfg, hostFields)
@@ -1763,7 +1763,7 @@ func applySealed(out, errw io.Writer, color bool) int {
 			// pack" in English while `yolo config promote` shipped (configpromote.go),
 			// so the one remedy a reader could act on was the DISCARDING one — a
 			// refusal steering toward data loss by being vaguer about the alternative.
-			// docs/design/declaration-parity.md DP-B33 / DP-L14; §9 records the sweep
+			// docs/reference/declaration-parity.md DP-B33 / DP-L14; §9 records the sweep
 			// row that claimed the verb did not exist.
 			refusals = append(refusals, fmt.Sprintf(
 				"%s/%s has %d captured in-jail edit(s) outranking every layer but "+

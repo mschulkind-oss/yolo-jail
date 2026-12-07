@@ -247,7 +247,7 @@ type RunPlan struct {
 // HostContext is what the HOST CLI composed for this launch's `/ctx` delivery: the tree
 // of host bytes, and the record of what went into it. It is the macos-user answer to
 // "the bytes cross on a /ctx mount and this backend has no mounts" — the mechanism is a
-// COPY (docs/design/declaration-parity.md DP-L1 / §6.1, ruled by OQ-DP4).
+// COPY (docs/reference/declaration-parity.md DP-L1 / §6.1, ruled by OQ-DP4).
 //
 // ⚠ EVERY FIELD IS COMPOSED BY THE CALLER AND NEVER BY THIS PACKAGE, and that is a
 // credential-boundary constraint rather than a layering preference. Filling it means
@@ -1029,7 +1029,7 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 		bootstrapEnv.Set(SandboxEnvFileEnv, envFile)
 	}
 
-	// THE DECLARED RESOURCES THIS BACKEND NOW ACTS ON (docs/design/declaration-parity.md
+	// THE DECLARED RESOURCES THIS BACKEND NOW ACTS ON (docs/reference/declaration-parity.md
 	// DP-D1's two rejected stand-ins were RLIMIT_AS and RLIMIT_NPROC; neither is used): the I/O
 	// priority the orchestrator sets as a disk policy, the memory guard the launch argv runs,
 	// and the cpus value buildPlan's parallelism defaults were set from. pids_limit is the one

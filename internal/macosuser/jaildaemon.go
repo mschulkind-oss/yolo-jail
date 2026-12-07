@@ -5,7 +5,7 @@ package macosuser
 // one supervisor that runs the declared daemons inside the Seatbelt profile
 // (docs/reference/macos-user-nix-and-features.md, "The jail daemons run in the sandbox").
 //
-// # The two rulings this builds (docs/design/declaration-parity.md, 2026-09-28)
+// # The two rulings this builds (docs/reference/declaration-parity.md, 2026-09-28)
 //
 // The maintainer's principle, which both follow from: "if you would have run it on the host
 // before, it runs on the host. If you would have run it in the jail container, you run it on

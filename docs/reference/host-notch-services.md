@@ -45,7 +45,7 @@ Three principles govern launch-owned services and doorways:
 
 - <a id="HS-P1"></a>**HS-P1. The notch changes how a declaration is delivered, never whether.**
   A selected pack's declarations are honored at every notch or refused there by name
-  ([`declaration-parity.md` P1](../design/declaration-parity.md#1-the-principle-and-what-it-does-not-say)).
+  ([`declaration-parity.md` P1](declaration-parity.md#the-principle-p1p4)).
 - <a id="HS-P2"></a>**HS-P2. A service lives as long as the launch that needed it.** No singleton,
   no reaper, no version skew between a service and its caller ([HD-R1](host-daemon-ownership.md#HD-R1)).
 - <a id="HS-P3"></a>**HS-P3. A loopback listener answers only its own launch, at every notch.**
@@ -356,5 +356,5 @@ reversible by the owner) settling [OQ-HS5](#OQ-HS5).
 | [`loophole-system.md`](loophole-system.md) | [The placement rule](loophole-system.md#the-placement-rule) enforced by [HS-D34](#HS-D34) |
 | [`trust-paths.md`](trust-paths.md) | [OQ-TP9](trust-paths.md#OQ-TP9) and [TP-D1](trust-paths.md#TP-D1) (origin admission and spawn-boundary disclosure) |
 | [`notch-convergence.md`](../plans/notch-convergence.md) | [OQ-NC1](../plans/notch-convergence.md#7-decision-ledger), [NC-D2](../plans/notch-convergence.md#7-decision-ledger), [NC-D65](../plans/notch-convergence.md#NC-D65), [NC-D69](../plans/notch-convergence.md#NC-D69) |
-| [`declaration-parity.md`](../design/declaration-parity.md) | P1, [OQ-DP8](../design/declaration-parity.md#decision-ledger), [OQ-DP9](../design/declaration-parity.md#decision-ledger), [DP-I10](../design/declaration-parity.md#DP-I10) |
+| [`declaration-parity.md`](declaration-parity.md) | P1, [OQ-DP8](declaration-parity.md#OQ-DP8), [OQ-DP9](declaration-parity.md#OQ-DP9), [DP-I10](declaration-parity.md#DP-I10) |
 | [`wire-bridge-gateway.md`](../design/wire-bridge-gateway.md) | [WG-I8](../design/wire-bridge-gateway.md#WG-I8), [WG-I12](../design/wire-bridge-gateway.md#WG-I12), [WG-I46](../design/wire-bridge-gateway.md#WG-I46) |

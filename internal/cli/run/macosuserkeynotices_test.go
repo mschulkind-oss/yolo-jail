@@ -13,7 +13,7 @@ import (
 )
 
 // macosuserkeynotices_test.go pins the two stderr notices the macos-user arm owes the
-// HUMAN: the platform keys (docs/design/declaration-parity.md DP-B4 / DP-L10) and the port
+// HUMAN: the platform keys (docs/reference/declaration-parity.md DP-B4 / DP-L10) and the port
 // keys (DP-B3 / DP-L2's second half).
 //
 // ⚠ EVERY CASE RUNS Run(). Both printers are pure functions of the config, so a unit test

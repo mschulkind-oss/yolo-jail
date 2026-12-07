@@ -9,7 +9,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
 )
 
-// TestApplySealedNamesThePromoteVerb is docs/design/declaration-parity.md DP-B33 / DP-L14.
+// TestApplySealedNamesThePromoteVerb is docs/reference/declaration-parity.md DP-B33 / DP-L14.
 //
 // `apply --sealed`'s refusal for an outstanding capture overlay offered two exits and
 // spelled only one of them as a command: *"promote them into a pack or `yolo config reset

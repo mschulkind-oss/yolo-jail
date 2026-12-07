@@ -13,7 +13,7 @@ import (
 // the halves of one defect that could not be fixed separately.
 //
 // MEASURED ON HARDWARE 2026-09-13 (macOS 26.5, arm64), running the three Seatbelt probes
-// docs/design/declaration-parity.md §6.1's CAUTION asked for:
+// docs/reference/declaration-parity.md §6.1's CAUTION asked for:
 //
 //	profile denies (subpath "/tmp")          → touch /tmp/canary SUCCEEDED (rule never matched)
 //	profile denies (subpath "/private/tmp")  → touch /tmp/canary  Operation not permitted

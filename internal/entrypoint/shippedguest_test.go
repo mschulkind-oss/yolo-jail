@@ -15,7 +15,7 @@ var (
 )
 
 // TestGuestSetAgreesAcrossFlakeAndBundleAndIsASubsetOfTheShipSet pins the darwin in-jail set a
-// macos-user guest runs (bin/darwin-<arch>, docs/design/declaration-parity.md OQ-DP8) across the
+// macos-user guest runs (bin/darwin-<arch>, docs/reference/declaration-parity.md OQ-DP8) across the
 // two shared binary lists: flake.nix's guestBinaries and the bundle script's GUEST_BINARIES. A
 // name in one and not the other is a guest that a shipped bundle cannot run. Every guest name must
 // also be a SHIPPED name — the guest runs the same program a container does, built for another

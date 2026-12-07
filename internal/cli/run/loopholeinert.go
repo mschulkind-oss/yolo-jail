@@ -385,7 +385,7 @@ func inertLineFor(pack string, note loopholes.InertNote) string {
 // (docs/reference/mcp-configuration.md, the retired mcp_presets key): the browser is the chrome-devtools pack.
 
 // noteMacosUserPlatformGaps names what this backend does with the PLATFORM keys — `devices`,
-// `gpu`, `kvm` and `ephemeral_storage` (docs/design/declaration-parity.md DP-B4, fixed by DP-L10;
+// `gpu`, `kvm` and `ephemeral_storage` (docs/reference/declaration-parity.md DP-B4, fixed by DP-L10;
 // DP-B5) — and discloses the one host editor config a container launch delivers and this one
 // does not.
 //
@@ -516,7 +516,7 @@ func deviceLabels(entries []any) []string {
 	return out
 }
 
-// noteMacosUserPortKeys is the human half of DP-L2 (docs/design/declaration-parity.md
+// noteMacosUserPortKeys is the human half of DP-L2 (docs/reference/declaration-parity.md
 // §5.1.1 (2)): one stderr line per non-empty `network.ports` / `network.forward_host_ports`.
 //
 // WHAT IT PAIRS WITH. The AGENT learns the same facts from its briefing: sharesLauncherNetns

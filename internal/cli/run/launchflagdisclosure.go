@@ -60,7 +60,7 @@ import (
 // nobody was told about is the gap the maintainer closed. What stays true is the half that
 // argued against putting it HERE: the host would be describing a file it has not written
 // yet, on the attach path does not rewrite at all, and on macos-user writes into a shell rc
-// that backend's login zsh never reads. See docs/design/declaration-parity.md §5.6.
+// that backend's login zsh never reads. See docs/reference/declaration-parity.md §5.6.
 func (o *Options) injectLaunchFlagsDisclosed(packs []*packload.Pack, argv []string) []string {
 	out, inj := packload.InjectLaunchFlags(packs, jailLaunchAutonomy(), argv)
 	o.noteLaunchFlagInjection(inj)

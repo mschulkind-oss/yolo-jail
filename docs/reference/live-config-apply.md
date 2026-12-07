@@ -545,7 +545,7 @@ Implemented in [`internal/brokerscope/live.go`](../../internal/brokerscope/live.
 | :--- | :--- |
 | A host propagation point bound `rslave` at launch, with later mounts made under it from `podman unshare` | Rejected. Depends on Podman's rootless mount namespace propagating `shared` (unmeasured), still needs `/ctx` provisioning, and adds a host-side mount to clean up. The new mount API needs neither. |
 | A notice only at attach, never a prompt | Rejected by [OQ-LA4](#OQ-LA4): an interactive attach is a moment a human is known to be present. Answering `N` still starts the session ([LA-D14](#LA-D14)). |
-| Copy the source into the jail | Rejected for size, as [DP-D15](../design/declaration-parity.md#7-ruled-divergent-and-the-ones-i-would-re-open) was. |
+| Copy the source into the jail | Rejected for size, as [DP-D15](declaration-parity.md#ruled-divergences) was. |
 | Restart the GitHub broker with a new scope file | Rejected. Supervised restarts reuse argv and file ([BB-D32](../design/boundary-broker.md#BB-D32)), a restart drops in-flight `gh` calls, and the re-read already exists. |
 | A separate `yolo trust` verb that records only | Rejected. `--record-only` on `yolo config apply` covers it, and [OQ-WT5](config/rulings.md#OQ-WT5) was ruled for the existing prompt. |
 

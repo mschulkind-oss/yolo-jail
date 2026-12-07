@@ -217,7 +217,6 @@ or opportunistic filler when higher-milestone lanes are idle.
     behind confined macOS and Linux adoption.
 
 25. [Internal pack-authoring schema cleanups](../design/pack-conventions.md) — low near-term user pull:
-    [declaration parity](../design/declaration-parity.md),
     [provisioner sets](../design/provisioner-sets.md),
     [pack buildable programs](../design/pack-buildable-programs.md), and
     [host-notch services (`HS-D35`, graduated)](../reference/host-notch-services.md).

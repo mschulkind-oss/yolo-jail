@@ -277,7 +277,7 @@ func resolveConfigTarget(setupName string) (configTarget, string) {
 	default:
 		// render.NotchUnbuilt is the SENTENCE, not a literal: `yolo apply` at the guest notch and
 		// the launch gate both say it, and three spellings of one notch's status is the drift
-		// docs/design/declaration-parity.md exists to name (OQ-DP3). The next step is this
+		// docs/reference/declaration-parity.md exists to name (OQ-DP3). The next step is this
 		// verb's own, on a line of its own so the sentence line stays the shared one.
 		return configTarget{}, render.NotchUnbuilt("config") + "\n" + guestConfigNextStep()
 	}

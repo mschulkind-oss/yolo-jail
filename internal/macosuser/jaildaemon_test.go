@@ -1,7 +1,7 @@
 package macosuser
 
 // jaildaemon_test.go pins the guest half of the loophole lifecycle (jaildaemon.go; OQ-DP8 and
-// OQ-DP9 of docs/design/declaration-parity.md): the darwin in-jail binaries are staged into the
+// OQ-DP9 of docs/reference/declaration-parity.md): the darwin in-jail binaries are staged into the
 // sandbox's root-owned prefix, the declared daemon command reaches the supervisor VERBATIM, the
 // supervisor runs UNDER the session's Seatbelt profile as the sandbox account, and it reads its
 // caller tokens from a root-owned 0600 file only that account is granted read on.

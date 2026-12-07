@@ -1,6 +1,6 @@
 package render
 
-// configkeys_test.go is the config-key census's drift gate (docs/design/declaration-parity.md
+// configkeys_test.go is the config-key census's drift gate (docs/reference/declaration-parity.md
 // OQ-DP5, DP-B31), in internal/config/inherit_test.go's three directions: every live key is
 // classified, nothing classified is a key the schema lacks, and every classification says why.
 // The report half, that `yolo host apply` names what this census says it leaves undone, is

@@ -473,7 +473,7 @@ func TestBriefedResourceLimitsAreASubsetOfTheEmittedFlags(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// macos-user: the briefing batch (docs/design/declaration-parity.md §11 step 1)
+// macos-user: the briefing batch (docs/reference/declaration-parity.md §11 step 1)
 // ---------------------------------------------------------------------------
 //
 // THESE ROWS ASSERT THE BRIEFING ONLY, AND THAT IS FORCED. Every test above drives the

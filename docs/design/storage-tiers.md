@@ -377,7 +377,7 @@ uses the running jail's mounts and reports when the current rules differ from th
 | A disk is removed during a session | Open files fail. Nothing is detected or recovered. Restore the disk and relaunch |
 | A tier's root changes in config | New launches use the new root after `init`. Old data stays where it was, and its links now point outside every configured tier, so they are reported as not managed. Moving that data is a manual copy |
 
-Refusing is what [DP-D15](declaration-parity.md#7-ruled-divergent-and-the-ones-i-would-re-open)
+Refusing is what [DP-D15](../reference/declaration-parity.md#ruled-divergences)
 asks for: *"a fatal error … rather than having it be surprisingly not there"*. A dangling link would
 not fill the SSD: writes through one fail and `mkdir -p` reports that the path exists
 ([A1](#appendix-a-what-was-measured-in-this-jail)). The agent would instead meet missing

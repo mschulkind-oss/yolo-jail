@@ -14,7 +14,7 @@ import (
 )
 
 // TestMacosUserRelaysPortRemaps is the port remaps on the hardware (internal/cli/run's
-// macosuserportrelay.go; docs/design/declaration-parity.md §5.1.1, corrected 2026-10-05). A
+// macosuserportrelay.go; docs/reference/declaration-parity.md §5.1.1, corrected 2026-10-05). A
 // macos-user sandbox shares the Mac's network stack, so a same-port entry needs nothing, and a
 // REMAP is carried by a TCP relay the launch opens outside the sandbox, as the host user, for the
 // command's lifetime:

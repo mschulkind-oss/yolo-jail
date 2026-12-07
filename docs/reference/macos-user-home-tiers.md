@@ -82,7 +82,7 @@ and the current global-`HOME` implementation), [`../design/macos-user-model.md`]
 [`jail-home.md`](jail-home.md) (the container home layout this converges on — its *Shared
 credentials* section is the relative-link fact the mirror exists for),
 [`agent-credentials.md`](agent-credentials.md) (what crosses the boundary, and the per-backend
-table), [`../design/declaration-parity.md`](../design/declaration-parity.md) (`DP-L1`, the
+table), [`declaration-parity.md`](declaration-parity.md) (`DP-L1`, the
 copy-plus-profile mechanism and its measured verdict),
 [`macos-user-provisioning.md`](macos-user-provisioning.md) (the floor and the confined stage,
 whose [`OQ-P3`](macos-user-provisioning.md#oq-p3) takes its answer from the mise-store fact
@@ -480,7 +480,7 @@ Silicon, macOS 26.5, 2026-09-13: a link in an allowed directory pointing into a 
 `Operation not permitted` for both an absolute and a relative spelling, with three controls
 behaving). The same measurement is why a symlink YOU make for a cache opens nothing here, why
 yolo's own `cache_relocations` delivery opens the link's TARGET in the profile it generates
-([HT-D16](#ht-d16)), and why [`declaration-parity.md`](../design/declaration-parity.md) settled
+([HT-D16](#ht-d16)), and why [`declaration-parity.md`](declaration-parity.md) settled
 `DP-L1` on a copy rather than a staged symlink.
 
 ## Seatbelt does the read-only half of a bind, and the launcher does the other
@@ -501,7 +501,7 @@ holds regardless of uid. One difference survives and must be stated: a copy is a
 launch where a bind reflects a host-side edit live — equivalent for `host_files`, whose `readonly`
 entries are re-rendered at boot on the container too, and a real degradation for a `mount` of a
 live directory. The per-declaration census and its rulings are
-[`declaration-parity.md`](../design/declaration-parity.md)'s, not this document's.
+[`declaration-parity.md`](declaration-parity.md)'s, not this document's.
 
 **What Seatbelt cannot supply**, so the resemblance to a container jail stops here:
 
@@ -918,7 +918,7 @@ documents cite.
 | <a id="ht-d17"></a>[**HT-D17**](#ht-d17) — *Owner ruling (2026-10-29, amended 2026-11-02 for issue #70).* Inherited core config relaunch admission never trusts a writable receipt, generated header, or unrecorded digest match; an existing destination is admitted only via a host-owned sealed `0444` delivery record beside the staged overlay (`<staging root>/inherited-delivered/<cname>.json`) or an unchanged prior-delivered hardlink, and the installer never displaces a late occupant at the effect boundary | The 2026-10-29 slice admitted only an unchanged hardlink snapshot (`os.SameFile` to the sealed staged source) to prevent overwriting an owner-created config file while preserving relaunches. When the installer copied the file instead of hardlinking (as in run-as-you Seatbelt and now unconditionally under `MMP-D35`), the copy had an inode of its own and every relaunch refused. The 2026-11-02 owner ruling added the sealed `0444` host-owned delivery record in the staging root (which the agent cannot write) listing each destination's sha256 content digests, allowing both unchanged reuse and verified replacement of a changed body while still refusing unrecorded copies, header-only matches, and late occupants |
 | <a id="p1"></a>[**P1**](#p1) — a split must restore every tier it breaks, **explicitly** | Colocation is not a mechanism. The machine tier's *backing* works here by accident — the shared dir is a plain directory because there is only one home to put it in — so any change separating the directories has to replace that accident with something stated. A fix that repairs the workspace tier and leaves the machine tier to luck has moved the bug. |
 | <a id="p2"></a>[**P2**](#p2) — the tier of a path is what the pack declares, and there is no second list of "which dirs are per-workspace" | The list is the podman mount table, and adding a directory to one without the other is the drift this layout exists to end. Applied to home-root files it also decides the redirect rule: the layout manages what THIS launch declares. |
-| <a id="retraction"></a>[**Retracted**](#retraction) — *"the single home IS this backend's shared-credentials mechanism"* | It stood in this doc's first draft, in `run.go`, in `seatbeltcapture.go`, in the backend reference and in the roadmap, and it is wrong in the one way that mattered: the mechanism is the `shared_credentials` **hook**, which runs on every backend, and the home only ever supplied the *backing* of the pack-declared `scope: machine` directory. A carve-out whose stated reason was wrong survived for months because the reason sounded structural ([`declaration-parity.md` DP-D15](../design/declaration-parity.md#7-ruled-divergent-and-the-ones-i-would-re-open)). What actually refuses a per-workspace home is parity. |
+| <a id="retraction"></a>[**Retracted**](#retraction) — *"the single home IS this backend's shared-credentials mechanism"* | It stood in this doc's first draft, in `run.go`, in `seatbeltcapture.go`, in the backend reference and in the roadmap, and it is wrong in the one way that mattered: the mechanism is the `shared_credentials` **hook**, which runs on every backend, and the home only ever supplied the *backing* of the pack-declared `scope: machine` directory. A carve-out whose stated reason was wrong survived for months because the reason sounded structural ([`declaration-parity.md` DP-D15](declaration-parity.md#ruled-divergences)). What actually refuses a per-workspace home is parity. |
 | <a id="history-sharing"></a>[**Not reopened**](#history-sharing) — cross-workspace agent history is not a feature anybody asked for | *"Cross-workspace agent history is a thing some people want"* is unsourced and the tree contradicts it: every doc treats history isolation as the intent (`per_jail_history` is *"belt and braces"* in [`jail-home.md`](jail-home.md)) and nothing records a request to share it. A shared-history feature would be a pack-scope or config change on **every** backend, which is [P2](#p2) seen from the other side — not a macos-user question. |
 
 ## Current values

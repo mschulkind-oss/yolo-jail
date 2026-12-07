@@ -247,7 +247,7 @@ var configColorVerbs = map[string]func(t configTarget, args []string, out, errw 
 // for refusing `--setup`.
 //
 // REFUSED RATHER THAN ACCEPTED AND IGNORED. A flag a verb takes and does nothing with is the
-// declaration-parity defect (docs/design/declaration-parity.md): a surface that accepts a
+// declaration-parity defect (docs/reference/declaration-parity.md): a surface that accepts a
 // declaration it does not honor. `--setup host-self` on `promote` would be worse than inert — it
 // would resolve a target with no workspace store, so the verb would report nothing to promote
 // for a workspace full of captures.

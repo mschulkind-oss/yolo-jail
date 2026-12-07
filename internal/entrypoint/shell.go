@@ -27,7 +27,7 @@ import (
 // alone and were re-implemented nowhere, because the alias's argv is always bare. The two
 // mechanisms cannot be collapsed further — the host rewrite happens before the container
 // exists and the alias only exists inside it — so what is shared is the producer and its
-// record. See docs/design/declaration-parity.md §5.6.
+// record. See docs/reference/declaration-parity.md §5.6.
 //
 // NO profile table. It took one until OQ-PT8 shrank the kind: a kind:profile body could
 // carry launch flags, and a selected variant's contribution had to reach the alias or the
