@@ -1,30 +1,32 @@
 ---
 title: "macOS support matrix — every runtime × builder × config"
-status: in-review
-stage: DESIGN
-next: "Nothing until Nix drops Intel Macs, when nixpkgs 26.05's security support ends on 2026-12-31; then rule OQ-MX1, which the maintainer deferred until then on 2026-10-05"
+status: accepted
+stage: CURRENT
+next: "Nothing until Nix drops Intel Macs, when nixpkgs 26.05's security support ends on 2026-12-31; then re-open OQ-MX1, which the owner deferred until then on 2026-10-05"
 tags: [research, macos, tracker, ci]
 ---
 
 # macOS support matrix — every runtime × builder × config
 
-**Status:** a live tracker, reconciled against the tree **2026-08-23**, with the `macos-user` cells
-updated **2026-09-11** from a session on real hardware and a doc sweep of **2026-09-24** that moved
-the cells later rulings and builds had overtaken (each says so with that date). Cells
-carry the date they were last checked; an undated cell is from the 2026-07 era
-and has not been re-measured. The 2026-08-23 pass was written from a Linux jail and verified no cell
-on a Mac; [M] cells restate what a Mac session recorded, with its date. **Two Mac sessions have
-landed since** — 2026-09-10 (the four manual checks) and 2026-09-11 (five provisioner measurements
-plus one new defect) — and both moved cells here rather than only their own docs. **Two hardware
-instruments now run unattended**: the `macos-user` CI job on GitHub's `macos-latest`
-([`macos-user.yml`](../../.github/workflows/macos-user.yml), since 2026-09-12, scheduled) and the
-Apple Container parity job on a self-hosted Mac
+**Status:** a live tracker, audited against the tree **2026-12-08** (at `d4170e8d1853`). Reconciled
+previously on **2026-08-23**, with the `macos-user` cells updated **2026-09-11** from a session on
+real hardware and a doc sweep of **2026-09-24** that moved the cells later rulings and builds had
+overtaken (each says so with that date). Cells carry the date they were last checked; an undated
+cell is from the 2026-07 era and has not been re-measured. The 2026-08-23 and 2026-12-08 passes
+were written from a Linux jail and verified no cell on a Mac; [M] cells restate what a Mac session
+recorded, with its date. **Two hardware instruments now run unattended**: the `macos-user` CI job
+on GitHub's `macos-latest` ([`macos-user.yml`](../../.github/workflows/macos-user.yml), since
+2026-09-12, scheduled) and the Apple Container parity job on a self-hosted Mac
 ([`apple-container.yml`](../../.github/workflows/apple-container.yml), since 2026-09-14,
-dispatch-only). A cell a test on either job pins is marked [CI]. On **2026-10-05** the
-maintainer deferred [OQ-MX1](#OQ-MX1), what replaces the Intel runner, until Nix actually drops
-Intel Macs.
+dispatch-only). A cell a test on either job pins is marked [CI].
 
-**Needs your ruling:** [OQ-SH1](#OQ-SH1), whether macos-user self-hosting is worth pursuing; it blocks nothing. [OQ-MX1](#OQ-MX1) (what replaces `macos-26-intel`) was deferred in review on 2026-10-05 until Nix actually drops Intel Macs, when nixpkgs 26.05's security support ends on 2026-12-31, and is 🔒 until then. [OQ-MX2](#decision-ledger) is moot since 2026-09-30: the three `packages:` tests no longer fail on the nightly's runner. *MX* stands for this matrix; the prefix was coined for these two questions on 2026-09-26.
+**Needs your ruling:** None. [OQ-MX1](#OQ-MX1) (what replaces `macos-26-intel`) was deferred in
+review by the owner on 2026-10-05 (*"defer until it happens"*) until Nix drops Intel Macs, when
+nixpkgs 26.05's security support ends on 2026-12-31. [OQ-SH1](#OQ-SH1) (whether macos-user
+self-hosting is worth pursuing) is settled 2026-12-08 as designer decision [MX-D1](#MX-D1)
+(reversible by the owner). [OQ-MX2](#decision-ledger) is moot since 2026-09-30: the three
+`packages:` tests no longer fail on the nightly's runner. *MX* stands for this matrix; the prefix
+was coined for these questions on 2026-09-26.
 
 > [!NOTE]
 > **Code citations name a FILE, not a line** (since 2026-09-24). The line numbers this tracker
@@ -105,7 +107,7 @@ and nothing else here does.** Verified against `flake.nix` 2026-08-23.
 | Previous night | `32557449248` — `FAIL … 5073.141s` | 2026-08-22 |
 | The real 08-22 failure | `TestExtraPackageLibFarm` at **1216.11s** against the job's 1200s cap — the only one. Fixed by an explicit 40-minute `withTimeout(nixBuildJailTimeout)` on both `packages:`-setting tests (`01a51dc4`, `integration/packages_test.go`); the lib farm then passed at 812.37s | 2026-08-23 |
 | **Darwin warmup: RUNS, and stays** | Skipped from 2026-08-23 (`e5b60902`), when every darwin launch realised an image and the warmup wasted 12m0s a night, to 2026-09-25 (`0c4bdbee`), once the stock short-circuit stopped that. MEASURED on the eight nightlies of 2026-09-26 → 2026-09-29: it warmed 91 of 93 shards in 1m59s–4m45s, each shard's first container test fell back to its steady-state cost, and no test timed out ([`agent-install-in-ci.md`](../reference/agent-install-in-ci.md#suite-warmup)). Linux CI keeps it too | 2026-09-30 |
-| Image-skew oracle on darwin | **auto-downgraded to `warn`** — a Linux-runner-built image can never match a darwin `nix eval`, so on a Mac you do **not** get the stale-image protection. Check by hand | 2026-08-23 |
+| Image-skew oracle on darwin | **`fail` by default on every host, darwin included** (since 2026-09-12, `integration/imageskew_test.go`). `imageIdentity` is a system-invariant content hash declared outside `eachDefaultSystem` (`TestImageIdentityIsSystemInvariant`), so the old darwin-only downgrade to `warn` is gone; `YOLO_TEST_IMAGE_SKEW=warn\|off` is the explicit hatch | 2026-12-08 |
 
 - **The three `packages:`-declaring tests do not fail on the builder-less nightly runner**
   ([OQ-MX2](#decision-ledger), moot 2026-09-30). `TestExtraPackageLibFarm` and
@@ -128,11 +130,16 @@ warmup back it costs what the same test costs later in the run
 
 ## 1. The three macOS runtimes (where the agent runs)
 
+The three runtimes are selected by built-in named setups (`internal/setup/builtins.go`,
+`internal/config/setupselect.go`): `podman-self`, `apple-container-self` (the default macOS setup),
+`seatbelt-self` (Seatbelt running as you), and `seatbelt-yolo-account` (Seatbelt running as
+`_yolojail`), alongside the unconfined `host-self` (`yolo host`) and `host-yolo-account` setups.
+
 | Runtime | Kind | Status | Notes |
 |---|---|---|---|
-| **podman** | container in one shared podman-machine VM | ✅ [L/CI] | first-class; the reference macOS container path |
-| **Apple Container (AC)** | one lightweight VM per container | 🟡 [M] | default macOS runtime; early-stage — hit limits in the 2026-07 session (bind-mount cap, `:ro` ignored, no `--net=host`, OCI convert). ⚠ *`:ro` ignored* is **refuted on `container` 1.1.0** (measured 2026-09-14, [`backend-parity.md`](../reference/backend-parity.md#apple-container-read-only-and-single-file-binds)); a container→host connection carrying nothing is the limit measured instead (2026-09-15) |
-| **macos-user** | native macOS user + Seatbelt, NO VM | ✅ [M] *(2026-07-21 build)* + ⚠ | **PROVEN on real HW 2026-07-21** (macOS 26.5 arm64): Seatbelt launch runs the agent as `_yolojail`, `packages:` via native darwin nix (buildEnv) with `which just` → `/nix/store/…` ([OQ-1](../plans/runbooks/macos-user-manual-checks.md#OQ-1) path_helper fix holds), finding-6 password set, fresh-inode re-exec (no SIGKILL), host creds invisible, teardown idempotent. **Runbook → [macos-user-manual-checks.md](../plans/runbooks/macos-user-manual-checks.md).** **⚠ The backend has changed underneath that proof (see the row below).** |
+| **podman** (`podman-self`) | container in one shared podman-machine VM | ✅ [L/CI] | first-class; the reference macOS container path |
+| **Apple Container (AC)** (`apple-container-self`) | one lightweight VM per container | 🟡 [M] | default macOS setup (`setup.Default("darwin")`); early-stage — hit limits in the 2026-07 session (bind-mount cap, `:ro` ignored, no `--net=host`, OCI convert). ⚠ *`:ro` ignored* is **refuted on `container` 1.1.0** (measured 2026-09-14, [`backend-parity.md`](../reference/backend-parity.md#apple-container-read-only-and-single-file-binds)); a container→host connection carrying nothing is the limit measured instead (2026-09-15) |
+| **macos-user** (`seatbelt-self`, `seatbelt-yolo-account`) | native macOS process + deny-by-default Seatbelt, NO VM | ✅ [M] *(2026-11)* | **PROVEN on real HW** (macOS 26.5 arm64, 2026-07-21 and re-measured 2026-09-10/11 and 2026-11-03/04/13/24): both `seatbelt-self` (run as you, no admin setup) and `seatbelt-yolo-account` (run as `_yolojail`) now share one deny-by-default Seatbelt profile with closed `/tmp` ([`macos-user-model-plan.md`](../design/macos-user-model-plan.md), slices 1–10 and 12a built; W1b, W1c and W-TMP1 passed on Mac hardware), `packages:` via native darwin nix (buildEnv) with `which just` → `/nix/store/…` ([OQ-1](../plans/runbooks/macos-user-manual-checks.md#OQ-1) path_helper fix holds), host creds invisible, teardown idempotent. **Runbook → [macos-user-manual-checks.md](../plans/runbooks/macos-user-manual-checks.md).** |
 | ↳ *macos-user, since 2026-07-21* | — | ✅ [M] *(2026-09-11)* | **What moved, and what it means for the ✅ above.** (a) ~~Pack staging has never run on a Mac~~ — **RAN 2026-09-11**: `StagePackCommands` staged the session's two local packs (44 + 3 files) and the surfaces rendered from them, including a `config-overlay` key reaching `claude/settings` and two `shared_credentials` symlinks. (b) **The confinement half was re-measured 2026-08-19** by running the work under the profile a real `--dry-run` emits: `go build ./...`, full `go test -short ./...` (58 pkgs) and `just test-fast` pass; SSH keys/`~/.claude`/`~/.aws`/keychains all `Operation not permitted`. (c) ~~The `sudo -u _yolojail` launch itself is still unproven end-to-end~~ — **PROVEN 2026-09-10** (runbook item 1) and exercised four more times 2026-09-11. (d) **`workspace_readonly` was a silent no-op here until 2026-08-23** (see [§3](#3-feature--runtime-coverage-does-each-yolo-capability-work-per-runtime)). (e) ~~**NEW 2026-09-11: the launch does not forward a command faithfully**~~ — **FIXED 2026-09-12**: `sudo --login` joined multi-line commands and let an intermediate shell expand `$VAR` first, silently and with exit 0; the flag is gone from the launch argv and `PlanInvariants` refuses it on both argvs. Verified on hardware both ways, including that [`OQ-1`](../plans/runbooks/macos-user-manual-checks.md#OQ-1)'s acceptance bar does not depend on it ([no `sudo --login` anywhere in this backend](../reference/macos-user-provisioning.md#no-sudo---login-anywhere-in-this-backend)). (f) **NEW 2026-09-12, also fixed the same day: a stale layout link from a DELETED workspace bricked every later launch whose packs did not declare that path** — a core `.claude.json` redirect needed `~/.claude` as a directory, and `MkdirAll` through a dangling symlink fails; found by the first hardware run of the macos-user twins. 📄 [../plans/runbooks/macos-user-manual-checks.md](../plans/runbooks/macos-user-manual-checks.md) |
 
 ## 2. Builder (how the Linux image / packages get built) — CONTAINER RUNTIMES ONLY
@@ -151,12 +158,11 @@ question exists only for podman/AC.
 
 ## 3. Feature × runtime coverage (does each yolo capability work per runtime?)
 
-Rows marked **(2026-08-23)** were re-derived from the tree by this pass; the rest
-are from the 2026-07 era and were not re-measured. Cells marked **(2026-09-16)**
-were re-derived again by a doc sweep, which found four macos-user cells naming a
-mechanism the tree no longer has: two asserted a gap that is CLOSED (host bytes
-now cross the mount boundary by copy; skills and briefings are delivered), one
-named a generator that no longer runs here, one a host service that now does.
+For the authoritative per-setup table of every config key and pack contribution kind, see
+[`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md). Rows below track
+capability status and hardware-measurement dates across the three macOS runtimes. Rows marked
+**(2026-08-23)** were re-derived from the tree by that pass; **(2026-09-16)** and **(2026-12-08)**
+mark later doc sweeps; the rest are from the 2026-07 era and were not re-measured.
 **A ❌ rots the same way a ✅ does**, and less visibly — nobody re-checks a cell
 that says the thing does not work.
 
@@ -175,13 +181,13 @@ that says the thing does not work.
 | **pack surfaces** | ✅ [L] via `:ro` `/ctx/packs` | 🟡 [M] (container pipeline; unverified on AC) | ✅ **[M] RAN 2026-09-11** — staged root-owned to `/var/yolo-jail/packs/<session>` by `StagePackCommands`, and the surfaces rendered from it (see [§1](#1-the-three-macos-runtimes-where-the-agent-runs)'s ↳ row, item (a)). ⚠ This cell read *"wired 2026-08-12, NEVER RUN ON A MAC"* until 2026-09-24, thirteen days after that row recorded the run. |
 | **skills / briefings** | ✅ (bind mounts) | 🟡 [M] (container pipeline; unverified on AC) | ✅ **delivered by COPY since 2026-09-03** (`ef0282ab`). The host composes the same trees the container path mounts, from the same two declaration lists (`buildMacosHomeOverlay`), lays them out BY DESTINATION, stages them root-owned, and the boot copies them over the sandbox home (`entrypoint.InstallHomeOverlay`); a missing overlay degrades to a warning. Verified on a Mac by `TestDarwinBootstrapInstallsTheHomeOverlay`, which runs in the `check-macos` CI job [M][CI]. **The enforcement primitive followed on 2026-09-27 (G14):** the copy was WRITABLE where a bind is `:ro`, and the launch said so; the session's Seatbelt profile now denies every write, rename and delete of what was copied, at the physical path in the workspace sidecar, and the note is retired (`macosuser.ResolveHomeReadonly`). ⚠ The rules are Linux-pinned; the kernel's refusal is asserted by two Mac tests that have not run. ⚠ **Until 2026-09-27 the copy also deleted the state dir ABOVE pi's, omp's, agy's and opencode's destinations on every launch** (G36, [the fix](../reference/macos-user-home-tiers.md#the-overlay-replaces-its-destinations-and-nothing-else)); the Mac test for it, `TestMacosUserOverlayInstallKeepsTheAgentStateBesideItsSkills`, has not run yet. ⚠ This cell read *"do not reach this home at all … there are none"* from 2026-08-23 until 2026-09-16, thirteen days after the copy shipped. |
 | MCP preset wrappers | ✅ | 🟡 [M] (container pipeline; unverified on AC) | ❌ **not generated — SKIPPED BY RULING, and the launch says so** (Open Decision #4, resolved 2026-09-03). The bodies are Linux-absolute — `/usr/bin/chromium`, `exec /bin/node`, `/etc/fonts` in `mcp_wrappers.go`, no `GOOS` guard — and this backend bakes no image, so `DarwinEnvFrom` sets `Env.SkipMCPPresets`: no wrappers are written, the npm packages behind them are not installed either, no agent's MCP config gets an entry for a preset (since 2026-10-04; until then each named the missing `mcp-wrappers` `node`), and `RunDarwinBootstrap` warns whenever `mcp_presets` is non-empty, naming each preset it left out and `mcp_servers` as the way to configure a server here. `GenerateMCPWrappers` is now reached only from the Linux boot and from `yolo check`'s container-shaped preflight. ⚠ This cell said the darwin bootstrap runs it unconditionally, leaving "three dead files in a Mac home" — true of the mechanism until 2026-09-03, and "harmless until exec'd" stopped being true the day `mcp_presets` reached a real Mac config. |
-| loopholes / host services | ✅ | ❌ **starts, cannot be reached** (2026-09-18) — the OpenAI service is the one AC starts, but on `container` 1.1.0 a container→host connection completes its handshake and carries nothing (measured 2026-09-15, `TestAppleContainerReachesHostLoopback`, and the same on every CI run through 2026-10-03); every pack loophole is reported inert with that reason (`36c47baa`). Local Network privacy, the likely culprit behind the published-port fault, is not the cause here on the evidence, and Apple's documented `--localhost` route is unmeasured ([`backend-parity.md`](../reference/backend-parity.md#container-to-host-reachability-on-apple-container)) | 🟡 **every admitted HOST loophole starts; no JAIL daemon does** (2026-09-18). The macos-user arm routes through `startLoopholesDisclosed` like every other backend, so the allow-list of one is gone — measured on a bare `"packs": ["claude"]`, the openai-auth broker AND claude's oauth broker start. The sandbox uid is granted each endpoint by ACL (`macosuser.EndpointGrantCommands`, from `BuildRunPlan`'s stage commands). **The credential service stays the only FAIL-CLOSED one.** The jail-side half runs nothing at all: the same config declares THREE jail daemons and each is DECLINED BY NAME at launch, because `YOLO_JAIL_DAEMONS` is a container argv and `internal/macosuser` has no consumer for it. A loophole this backend cannot serve is inert and DISCLOSED as inert, with no pack exempt from that report — the `withoutOpenAIAuthPack` carve-out was deleted on 2026-09-18, having made the one service the backend actually starts the single pack the launch said nothing about. ⚠ This cell said "none start here" and called `EndpointGrantCommands` a built-but-uncalled primitive with zero production call sites; both stopped being true when the broker was wired to this arm. ⚠ **This cell went on to say Track L part 1 was NOT STARTED and the broker's spawn printed no host-exec disclosure** — false since `c28bfde7` (2026-09-17), which put this arm on the general `startLoopholesDisclosed` path, disclosure included. What remains is the jail half, blocked on [`OQ-DP8`](../reference/declaration-parity.md#decision-ledger) and [`OQ-DP9`](../reference/declaration-parity.md#decision-ledger) (since built: [reference](../reference/macos-user-nix-and-features.md#the-jail-daemons-run-in-the-sandbox)). |
+| loopholes / host services | ✅ | ❌ **starts, cannot be reached** (2026-09-18) — the OpenAI service is the one AC starts, but on `container` 1.1.0 a container→host connection completes its handshake and carries nothing (measured 2026-09-15, `TestAppleContainerReachesHostLoopback`, and the same on every CI run through 2026-10-03); every pack loophole is reported inert with that reason (`36c47baa`). Local Network privacy, the likely culprit behind the published-port fault, is not the cause here on the evidence, and Apple's documented `--localhost` route is unmeasured ([`backend-parity.md`](../reference/backend-parity.md#container-to-host-reachability-on-apple-container)) | ✅ **[CI] host loopholes and confined jail daemons both run** (updated 2026-12-08). The macos-user arm routes host loopholes through `startLoopholesDisclosed` like every other backend, granting the sandbox uid each endpoint by ACL (`macosuser.EndpointGrantCommands`); the credential service stays fail-closed, and any loophole this backend cannot serve is disclosed as inert. The jail-daemon half landed on 2026-10-08 (JD-10: `internal/macosuser/jaildaemon.go`, `internal/loopholes/guestrun.go`, `internal/cli/run/jaildaemondecline.go`) and is partly **MEASURED on CI**: `macos-user.yml` run `43120634525` (2026-11-11) passed `TestMacosUserJailDaemonRunsConfinedInTheGuest` and `TestMacosUserRunsAModuleDirJailDaemonInTheGuest` ([reference](../reference/macos-user-nix-and-features.md#the-jail-daemons-run-in-the-sandbox)). |
 | `env_sources` (API keys) | ✅ | ✅ | ✅ [L] (fixed 2026-07) |
 | `security.blocked_tools` | ✅ | ✅ | ✅ [L] (baked into bootstrap) |
 | `mise_tools`/`mcp`/`lsp` | ✅ | ✅ | ✅ [L] (baked into bootstrap) — but see the MCP-wrapper row |
 | bridge networking (nested podman) | ✅ [L] | ⬜ (AC networks internally) | ⬜ (no container) |
 | GPU passthrough | ⬜ macOS has none | ⬜ | ⬜ |
-| Resource limits | via machine VM | ✅ native `--cpus/--memory` | ❌ Seatbelt has no cgroups |
+| Resource limits | via machine VM | ✅ native `--cpus/--memory` | 🟡 **partial** (2026-12-08; `internal/macosuser/orchestrator.go`). Seatbelt has no cgroups: `resources.io` is applied (`setiopolicy_np`), `resources.cpus` is honored cooperatively via build-tool parallelism env defaults, `resources.memory` is guarded by sampling (not kernel-enforced), and `resources.pids_limit` is not enforced (warns via `setupcensus`) |
 | Isolation strength | VM | VM (per-container) | Seatbelt (weaker; documented) |
 
 > [!WARNING]
@@ -242,8 +248,9 @@ order a Mac session should attack it:
 
 📄 [../plans/runbooks/macos-user-manual-checks.md](../plans/runbooks/macos-user-manual-checks.md)
 is the collected list of what only a Mac can verify, and
-[../plans/environment-manager-plan.md](../plans/environment-manager-plan.md) Phase 7 owns the
-`guest` notch's Mac step.
+[`macos-user-model-plan.md`](../design/macos-user-model-plan.md) tracks the remaining Mac checks
+for the `seatbelt-self` and `seatbelt-yolo-account` setups (which superseded
+[`environment-manager-plan.md`](../plans/environment-manager-plan.md) Phase 7's `guest` notch).
 
 ## 5. Roadmap (ordered)
 
@@ -298,53 +305,8 @@ is the collected list of what only a Mac can verify, and
    (Open Decision #3, 2026-07-23). No longer a documented fallback; the
    container builder is the sole builder. A user's own nix-darwin
    `linux-builder` remains only as a personal escape hatch (row above).
-8. 💬 <a id="OQ-MX1"></a>**[OQ-MX1](#OQ-MX1): Decide what replaces `macos-26-intel` once Nix drops Intel Macs**
-
-   Waits on Nix's support for Intel Macs ending: nixpkgs 26.05, the last branch supporting
-   them, is security-fixed only to 2026-12-31, and the maintainer deferred the choice until then. The
-   background, and each option's cost in full, are in
-   [Replacing `macos-26-intel`](#replacing-macos-26-intel--the-background-and-each-options-cost).
-   - **(A)** Move the podman macOS suite onto the self-hosted Mac, dispatched the way the
-     Apple Container job is.
-   - **(B)** Drop the container-backend macOS tests to macos-user only, on GitHub's hosted
-     `macos-latest`.
-   - **(C)** Keep the Intel runner on the frozen 26.05 pin until GitHub retires the image.
-
-   <!-- vantage: question id=OQ-MX1 leaning="(A): move the podman macOS suite onto the self-hosted Mac that already runs the Apple Container job. Podman stays a supported Mac runtime on Apple Silicon for features Apple Container lacks, and uptime-shaped coverage is the trade already accepted there. (B) is the fallback if a full run on one machine is too slow." -->
-
-   _Leaning:_ **(A).** The runner exists and already carries one Mac backend. Podman stays a
-   supported Mac runtime on Apple Silicon too, for the shared Claude login and published ports
-   Apple Container lacks ([`macos.md`](../../userguide/guides/macos.md#choosing-a-setup)), so
-   its hardware coverage is worth keeping, and coverage shaped like the Mac's uptime is the trade
-   already accepted for Apple Container. (B) is the cheap fallback if a full run on one machine
-   proves too slow. Option C keeps covering Intel Macs, where the guide sends Intel users, but only
-   postpones the choice to late 2027.
-
-   **Answer:**
-   > **Deferred in review 2026-10-05, none of the options:** *"defer until it happens."* What
-   > replaces the Intel runner is decided when Nix actually drops Intel Macs, that is when
-   > nixpkgs 26.05's security support ends on 2026-12-31, and not before. Until then the podman
-   > macOS suite stays on `macos-26-intel` on the 26.05 pin. The question is 🔒 until that date;
-   > its options and leaning are to be re-checked against the runners of the day when it is
-   > asked again.
-
-9. 💬 <a id="OQ-SH1"></a>**[OQ-SH1](#OQ-SH1): Is macos-user self-hosting worth pursuing at all?** (maintainer; blocks nothing)
-
-   <!-- vantage: question id=OQ-SH1 -->
-
-   A macos-user jail cannot launch another one: `sudo` cannot run inside a Seatbelt sandbox, and
-   a sandbox refuses any profile but its own (measured 2026-09-03;
-   [DP-D14](../reference/declaration-parity.md#ruled-divergences)).
-   Options when filed:
-
-   - develop the pieces inside a macos-user jail, which works today;
-   - use a podman jail on the Mac;
-   - start a VM through Virtualization.framework, unproven;
-   - a scoped sudoers rule, root-equivalent unless pinned exactly;
-   - a host daemon that starts jails, rejected as the `docker.sock` pattern.
-
-   Moved here on 2026-10-16 from the deleted `macos-revival-and-distribution-plan.md`, where it
-   was SH-1 (*SH*: self-hosting).
+8. **Decide what replaces `macos-26-intel` once Nix drops Intel Macs** — **deferred by the owner on 2026-10-05** ([OQ-MX1](#OQ-MX1)): *"defer until it happens."* Re-opened when nixpkgs 26.05's security support ends on 2026-12-31; until then the podman macOS suite stays on `macos-26-intel` on the 26.05 pin. Background, options and leaning are preserved in [Replacing `macos-26-intel`](#replacing-macos-26-intel--the-background-and-each-options-cost) to be re-checked against the runners of the day when the window closes.
+9. **macos-user self-hosting** — **settled 2026-12-08, not pursued** ([MX-D1](#MX-D1) / [OQ-SH1](#OQ-SH1), designer decision, reversible by the owner). A macos-user jail cannot launch another one: `sudo` cannot run inside a Seatbelt sandbox, and `sandbox_apply` refuses any profile but its own (measured 2026-09-03; [DP-D14](../reference/declaration-parity.md#ruled-divergences)). Developing pieces inside a macos-user jail works today (`go build ./...`, `just test-fast`), nested container tests use `podman-self`, and hardware verification runs on `macos-user.yml` (`macos-latest`). Workarounds — a scoped `NOPASSWD` sudoers rule (root-equivalent / breaks the no-NOPASSWD promise), a host launcher daemon (rejected as the `docker.sock` pattern), or a nested Virtualization.framework VM (unproven and defeats the no-VM premise) — are rejected.
 
 ### Replacing `macos-26-intel` — the background and each option's cost
 
@@ -354,8 +316,8 @@ is the collected list of what only a Mac can verify, and
 nightly must stay on an Intel runner because GitHub's Apple Silicon runners
 cannot nest a VM for Podman Machine. Deadline-driven, not
 defect-driven, and the only item in the roadmap list with a date attached; the
-maintainer deferred the ruling on 2026-10-05 until the window closes. *(The id was minted 2026-09-26 so the question can be
-linked.)*
+owner deferred the ruling on 2026-10-05 (*"defer until it happens"*) until the window closes on
+2026-12-31. *(The id was minted 2026-09-26 so the question can be linked.)*
 
 **Restated 2026-09-30.** When this was filed the self-hosted option meant standing up a
 runner. One exists now: the maintainer registered a Mac on 2026-09-14 and it runs
@@ -376,19 +338,27 @@ for the first time:
   until GitHub retires the image (planned around late 2027). Cost: the flake keeps an
   unpatched nixpkgs for `x86_64-darwin`, which is also what a real Intel Mac user gets.
 
+*Leaning when deferred (2026-10-05):* **(A)** — the runner exists and already carries one Mac
+backend, and Podman stays a supported Mac runtime on Apple Silicon for features Apple Container
+lacks ([`macos.md`](../../userguide/guides/macos.md#choosing-a-setup)), with **(B)** as fallback
+if a full run on one machine proves too slow. Re-check all three options against the runners of
+the day on 2026-12-31.
+
 ## 6. Cross-refs
+- **[settings-per-setup.md](../../userguide/reference/settings-per-setup.md)** — authoritative per-setup table of every config key and pack contribution kind.
+- **[macos-user-model-plan.md](../design/macos-user-model-plan.md)** — the deny-by-default Seatbelt rebuild (`seatbelt-self` and `seatbelt-yolo-account`) and its Mac verification checks.
 - **[runbooks/mac-ac-container-builder.md](../plans/runbooks/mac-ac-container-builder.md)** — Mac test (zero-sudo) for the gating AC-builder cell.
-- **[runbooks/macos-user-manual-checks.md](../plans/runbooks/macos-user-manual-checks.md)** — what only a Mac can verify about the macos-user backend.
+- **[runbooks/macos-user-manual-checks.md](../plans/runbooks/macos-user-manual-checks.md)** — what only a Mac can verify about the macos-user backend, item by item, with each item's automated twin and the open threads.
 - [image-staging-vs-baking.md](../reference/image-staging-vs-baking.md#the-macos-linux-builder-for-a-linux-reader) — the container builder that offloads a Mac's Linux image build, and why a Mac needs one, explained for a Linux reader.
 - [macos-no-vm-direction.md](../reference/macos-no-vm-direction.md) — the "pursue both backends" decision.
 - [macos-user-nix-and-features.md](../reference/macos-user-nix-and-features.md) — the macos-user backend's reference: native nix, and the surface a container would have given you.
 - [image-staging-vs-baking.md](../reference/image-staging-vs-baking.md#the-binary-cache) — the binary cache, the prebuilt-download happy path.
-- **[macos-user-manual-checks.md](../plans/runbooks/macos-user-manual-checks.md)** — what only a Mac can verify on the macos-user backend, item by item, with each item's automated twin and the open threads; [environment-manager-plan.md](../plans/environment-manager-plan.md) Phase 7 owns the `guest` notch's Mac step.
 - [provisioner-sets.md](../reference/provisioner-sets.md) — absorbed `noncontainer-nix-environment.md` on 2026-09-11, split on 2026-09-20, and graduated to `docs/reference/provisioner-sets.md`. Its [Decision Ledger](../reference/provisioner-sets.md#decision-ledger) (`N2`, [`OQ-NX2`](../reference/provisioner-sets.md#OQ-NX2), [`OQ-NX6`](../reference/provisioner-sets.md#OQ-NX6)) records the shipped nix-profile work; the survey half, [provisioner-evidence.md](../design/provisioner-evidence.md), is where [macOS vs Linux coverage and freshness](../design/provisioner-evidence.md#37-macos-vs-linux-coverage-freshness-and-the-traps) measured the `x86_64-darwin` drop probe-by-probe and where its retraction lives.
 
 ## Decision Ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| [OQ-MX1](#OQ-MX1) | **Deferred until it happens, none of the options:** what replaces `macos-26-intel` is decided when Nix drops Intel Macs, when nixpkgs 26.05's security support ends on 2026-12-31; until then the podman macOS suite stays on the Intel runner and the 26.05 pin | 2026-10-05 | [OQ-MX1](#OQ-MX1), [§0](#0-the-platform-deadline--x86_64-darwin-is-on-a-clock) | deferred |
+| <a id="OQ-MX1"></a>**[OQ-MX1](#OQ-MX1)** | **Owner ruling — deferred until it happens:** *"defer until it happens."* What replaces `macos-26-intel` is decided when Nix drops Intel Macs, when nixpkgs 26.05's security support ends on 2026-12-31; until then the podman macOS suite stays on the Intel runner and the 26.05 pin | 2026-10-05 | [§5 item 8](#5-roadmap-ordered), [§0](#0-the-platform-deadline--x86_64-darwin-is-on-a-clock) | deferred |
 | OQ-MX2 | **Moot:** the three `packages:`-declaring tests no longer fail on the builder-less nightly runner, so no skip is needed. The nightly substitutes their image variants from Cachix, and the store-delivery test skips off Linux; a cache miss failing them is the wanted signal | 2026-09-30 | [§0.1](#01-ci-status--the-macos-nightly) | ✅ measured 2026-09-29 |
+| <a id="MX-D1"></a><a id="OQ-SH1"></a>**MX-D1 ([OQ-SH1](#OQ-SH1))** | *Designer decision (2026-12-08, reversible by the owner).* **Do not pursue macos-user self-hosting.** Seatbelt's `sandbox_apply` equality check refuses nested profiles and `sudo` cannot run inside Seatbelt ([DP-D14](../reference/declaration-parity.md#ruled-divergences)). Developing pieces inside a macos-user jail works today; nested-jail runs on macOS use `podman-self`, and hardware coverage runs on `macos-user.yml` (`macos-latest`). Rejected alternatives: a scoped `NOPASSWD` sudoers rule (root-equivalent / violates the no-NOPASSWD promise), a host launcher daemon (rejected as the `docker.sock` pattern), and a nested Virtualization.framework VM (unproven and defeats the no-VM premise) | 2026-12-08 | [§5 item 9](#5-roadmap-ordered) | — (not pursued) |
