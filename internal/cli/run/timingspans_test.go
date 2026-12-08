@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -955,5 +957,170 @@ func TestWindowASilentWithoutAChildExit(t *testing.T) {
 	}
 	if _, ok := o.Perf.LastEvent("shutdown.window_a"); ok {
 		t.Error("recorded a Window A that never happened")
+	}
+}
+
+// TestTeardownAfterExitRunsIndependentStepsInParallel verifies with an event-driven
+// synchronization barrier that stop_loopholes, capture_config, oom_check, and recordWindowA
+// overlap concurrently, that startScratchRemoval runs before any parallel step enters, and
+// that concurrent stderr/perf writes remain race-free.
+func TestTeardownAfterExitRunsIndependentStepsInParallel(t *testing.T) {
+	ws := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	emptyLoopholeDirs(t)
+
+	o := goldenOptions(ws, home)
+	o.IsMacOS = true
+	o.Timing = true
+	var errb bytes.Buffer
+	o.Stderr = &errb
+	o.initPerf("yolo-ws-test0000")
+	o.Perf.Mark("child.exited")
+	end := markAt(t, o, "child.exited")
+
+	o.scratchVolumes = ScratchVolumeNames("volume", "yolo-ws-test0000", "0123456789abcdef")
+	o.scratchRemovalOnce = &sync.Once{}
+
+	var scratchStarted atomic.Bool
+	var scratchBeforeParallel atomic.Bool
+	const barrierCount = 4
+	entered := make(chan string, barrierCount)
+	release := make(chan struct{})
+
+	o.StartDetached = func(_ []string, _ *os.File) error {
+		scratchStarted.Store(true)
+		return nil
+	}
+
+	arrive := func(name string) {
+		if !scratchStarted.Load() {
+			scratchBeforeParallel.Store(true)
+		}
+		entered <- name
+		<-release
+	}
+
+	o.CaptureOnTerminate = func(_, _, _ string) {
+		arrive("capture_config")
+	}
+
+	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+		if len(argv) >= 2 && argv[0] == "podman" && argv[1] == "machine" {
+			arrive("oom_check")
+			return ExecResult{Ran: true, RC: 0, Stdout: `[{"State":"running","Resources":{"Memory":2048}}]`}
+		}
+		if len(argv) >= 2 && argv[0] == "podman" && argv[1] == "events" {
+			arrive("record_window_a")
+			return ExecResult{Ran: true, RC: 0, Stdout: windowAFixture(end, 500*time.Millisecond)}
+		}
+		return ExecResult{Ran: true, RC: 0}
+	}
+
+	handles := []loopholeDaemon{{
+		name: "test-front",
+		stop: func() {
+			arrive("stop_loopholes")
+			panic("boom") // exercises concurrent o.pr(o.Stderr) output
+		},
+	}}
+
+	done := make(chan bool, 1)
+	go func() {
+		done <- o.teardownAfterExit(nil, "", handles, t.TempDir(), "yolo-ws-test0000", "podman", "", 137)
+	}()
+
+	seen := make(map[string]bool, barrierCount)
+	deadline := time.After(5 * time.Second)
+	for len(seen) < barrierCount {
+		select {
+		case name := <-entered:
+			seen[name] = true
+		case <-deadline:
+			close(release)
+			t.Fatalf("teardown steps did not run in parallel; only arrived: %v", seen)
+		}
+	}
+	close(release)
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("teardownAfterExit did not return after releasing barrier")
+	}
+
+	if scratchBeforeParallel.Load() {
+		t.Error("a parallel teardown step entered before startScratchRemoval completed")
+	}
+	if !strings.Contains(errb.String(), "test-front") {
+		t.Errorf("stderr missing stopLoopholes panic warning; got:\n%s", errb.String())
+	}
+	if !strings.Contains(errb.String(), "137") {
+		t.Errorf("stderr missing OOM killer warning; got:\n%s", errb.String())
+	}
+	if _, ok := o.Perf.LastEvent("shutdown.window_a"); !ok {
+		t.Error("shutdown.window_a was not recorded")
+	}
+}
+
+// TestTeardownAfterExitOrdersForgetGoneAfterStopLoopholes verifies that forgetGoneContainer
+// never runs its existence probe before stopLoopholes has finished and released the
+// per-workspace flock, and that clearOwnerPIDIf still removes only matching PIDs.
+func TestTeardownAfterExitOrdersForgetGoneAfterStopLoopholes(t *testing.T) {
+	ws := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	emptyLoopholeDirs(t)
+
+	const cname = "yolo-ws-order000"
+	if err := os.MkdirAll(ownerPIDDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ownerPIDFile(cname), []byte("4242\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	o := goldenOptions(ws, home)
+	o.Getpid = func() int { return 4242 }
+
+	var stopFinished atomic.Bool
+	var probeDuringStop atomic.Bool
+	var probeCount atomic.Int32
+
+	handles := []loopholeDaemon{{
+		name: "ordered-front",
+		stop: func() {
+			if probeCount.Load() != 0 {
+				probeDuringStop.Store(true)
+			}
+		},
+		finalFailure: func() error {
+			stopFinished.Store(true)
+			return nil
+		},
+	}}
+
+	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+		if len(argv) >= 2 && argv[1] == "ps" {
+			n := probeCount.Add(1)
+			// First probe is stopLoopholes' own; second is forgetGoneContainer's, which
+			// must only run after stopLoopholes' handles have finished stopping.
+			if n >= 2 && !stopFinished.Load() {
+				probeDuringStop.Store(true)
+			}
+		}
+		return ExecResult{Ran: true, RC: 0}
+	}
+
+	o.teardownAfterExit(nil, "", handles, t.TempDir(), cname, "podman", "", 0)
+
+	if probeDuringStop.Load() {
+		t.Error("forgetGoneContainer probed before stopLoopholes finished")
+	}
+	if probeCount.Load() < 2 {
+		t.Errorf("expected at least 2 existence probes (stopLoopholes + forgetGoneContainer), got %d", probeCount.Load())
+	}
+	if _, ok := readOwnerPID(cname); ok {
+		t.Error("clearOwnerPIDIf left matching owner PID file behind")
 	}
 }

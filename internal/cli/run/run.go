@@ -3255,41 +3255,81 @@ func reportRuntimeStartError(out printer, rt string, err error) {
 
 func (o *Options) teardownAfterExit(socatProcs []*forwardProc, portSocketDir string,
 	hostServices []loopholeDaemon, socketsDir, cname, rt, skeleton string, rc int) bool {
+	if o.Stderr != nil {
+		if _, ok := o.Stderr.(*syncWriter); !ok {
+			origStderr := o.Stderr
+			o.Stderr = &syncWriter{w: origStderr}
+			defer func() { o.Stderr = origStderr }()
+		}
+	}
 	// FIRST: the scratch volumes' deletion, started detached and never awaited
 	// (scratchremoval.go). The proxy has returned, so the child is reaped and the termios
 	// restored; this spawn is what moved a 32 s delete out of the client that held the
 	// terminal, and starting it first gives it the most head start on a relaunch.
 	o.startScratchRemoval(rt)
-	sp := o.Perf.Span("shutdown.cleanup_port_forwarding")
-	cleanupPortForwarding(socatProcs, portSocketDir)
-	sp.End()
-	sp = o.Perf.Span("shutdown.stop_loopholes")
-	harvestFailed := o.stopLoopholes(hostServices, socketsDir, cname, rt)
-	sp.End()
-	// The tracking file, once the runtime says the `--rm` container is gone. Before this a
-	// normal exit left it, so prune.PruneOrphanAgentStaging kept the jail's AGENTS_DIR entry,
-	// and every skeleton in it, for as long as the file lasted (trackingcleanup.go).
-	sp = o.Perf.Span("shutdown.clear_tracking")
-	o.forgetGoneContainer(cname, rt, skeleton)
-	sp.End()
-	// E3: the container is `--rm` and now gone, so fold this session's in-jail config
-	// edits into their overlay sidecars from the host side, before anyone can ask
-	// `yolo config diff` and get last session's answer.
-	sp = o.Perf.Span("shutdown.capture_config")
-	o.captureConfigOnTerminate(rt)
-	sp.End()
-	// Only while it still names this process (JL-D28 (4)): the keeper's, when the keeper runs this
-	// chain. A teardown that ran late would otherwise take the next jail's keeper's file away.
-	clearOwnerPIDIf(cname, o.Getpid())
-	sp = o.Perf.Span("shutdown.oom_check")
-	o.maybeWarnAboutOOMKiller(rc, rt)
-	sp.End()
-	// LAST in the chain, and that position is load-bearing: the query passes
-	// --until now, which has to be later than any cleanup event conmon wrote
-	// (D9). It records on the RECORDING gate, so a quiet `perf_logging: true`
-	// launch gets Window A's cost in its file — the number is unpredictable
-	// enough that "type --timing next time" was never a real answer.
-	o.recordWindowA(cname, rt)
+
+	var (
+		wg            sync.WaitGroup
+		harvestFailed bool
+	)
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		sp := o.Perf.Span("shutdown.cleanup_port_forwarding")
+		cleanupPortForwarding(socatProcs, portSocketDir)
+		sp.End()
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		sp := o.Perf.Span("shutdown.stop_loopholes")
+		harvestFailed = o.stopLoopholes(hostServices, socketsDir, cname, rt)
+		sp.End()
+		// The tracking file, once the runtime says the `--rm` container is gone. Before this a
+		// normal exit left it, so prune.PruneOrphanAgentStaging kept the jail's AGENTS_DIR entry,
+		// and every skeleton in it, for as long as the file lasted (trackingcleanup.go).
+		// Must run strictly after stopLoopholes so the two never race on the non-blocking
+		// per-workspace flock or container existence probe.
+		sp = o.Perf.Span("shutdown.clear_tracking")
+		o.forgetGoneContainer(cname, rt, skeleton)
+		sp.End()
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		// E3: the container is `--rm` and now gone, so fold this session's in-jail config
+		// edits into their overlay sidecars from the host side, before anyone can ask
+		// `yolo config diff` and get last session's answer.
+		sp := o.Perf.Span("shutdown.capture_config")
+		o.captureConfigOnTerminate(rt)
+		sp.End()
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		// Only while it still names this process (JL-D28 (4)): the keeper's, when the keeper runs this
+		// chain. A teardown that ran late would otherwise take the next jail's keeper's file away.
+		clearOwnerPIDIf(cname, o.Getpid())
+		sp := o.Perf.Span("shutdown.oom_check")
+		o.maybeWarnAboutOOMKiller(rc, rt)
+		sp.End()
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		// Records on the RECORDING gate, so a quiet `perf_logging: true` launch gets
+		// Window A's cost in its file. The container is already stopped and conmon's events
+		// are already written before teardownAfterExit is entered; --stream=false reads
+		// them without waiting on any other teardown step.
+		o.recordWindowA(cname, rt)
+	}()
+
+	wg.Wait()
 	return harvestFailed
 }
 
