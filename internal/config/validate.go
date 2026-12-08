@@ -74,9 +74,10 @@ type LoopholeResolver interface {
 // check, plus LaunchMode for the launch-time disposition of unadmittable bare-name workspace
 // packs (WP-D4: skip with warning at launch, error in check).
 type ValidationOptions struct {
-	SkipLocalCloneGit bool
-	SkipHostPathFacts bool
-	LaunchMode        bool
+	SkipLocalCloneGit   bool
+	SkipHostPathFacts   bool
+	LaunchMode          bool
+	SkipBrokeredSkipped bool
 }
 
 // ValidateConfig returns (errors, warnings) in a fixed append order (a frozen
@@ -148,7 +149,9 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateCallBrokerConfig(workspace, config, resolver, errs, warns, edit)
 	validateLoopholeGrants(config, workspace, errs, warns, edit)
 	validateHTTPProxyConfig(config, workspace, resolver, errs, edit)
-	validateBrokeredRequests(config, workspace, warns, edit)
+	if !validationOptions.SkipBrokeredSkipped {
+		validateBrokeredRequests(config, workspace, warns, edit)
+	}
 	if edit == nil {
 		// An edit's validation resolves the same authority in validateProvidersForExplicit.
 		validateGateReadableAllowance(config, workspace, errs)

@@ -162,7 +162,8 @@ func assertSkippedBrokerRequestAdvice(t *testing.T, all string) {
 			t.Fatalf("yolo check lacks the line %q:\n%s", want, all)
 		}
 	}
-	if !strings.Contains(all, "This project asks to use github runs release-request.yml, nightly-macos.yml,") {
+	if !strings.Contains(all, "This project asks to use github, and your config does not let projects ask for these capabilities") ||
+		!strings.Contains(all, "runs release-request.yml, nightly-macos.yml") {
 		t.Fatalf("yolo check does not name the request:\n%s", all)
 	}
 }

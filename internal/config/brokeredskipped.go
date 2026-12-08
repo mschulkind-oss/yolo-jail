@@ -87,7 +87,12 @@ func (s BrokeredSkippedRequest) locationKeys() []string {
 // what is the request as the reports name it: source, capability and values, each escaped for a
 // terminal, since the project file is the agent's to write.
 func (s BrokeredSkippedRequest) what() string {
-	out := termsafe.Visible(s.sourceName()) + " " + termsafe.Visible(s.Capability)
+	return termsafe.Visible(s.sourceName()) + " " + s.capabilityAndValues()
+}
+
+// capabilityAndValues is the capability and any values, each escaped for a terminal.
+func (s BrokeredSkippedRequest) capabilityAndValues() string {
+	out := termsafe.Visible(s.Capability)
 	if len(s.Values) > 0 {
 		shown := make([]string, len(s.Values))
 		for i, v := range s.Values {
@@ -154,6 +159,74 @@ func brokeredSkippedRequestMessage(s BrokeredSkippedRequest) string {
 	return b.String()
 }
 
+type brokeredSkippedGroup struct {
+	source string
+	items  []BrokeredSkippedRequest
+}
+
+// groupBrokeredSkippedBySource groups skipped requests by sourceName(), preserving first-seen
+// source order and item order within each source.
+func groupBrokeredSkippedBySource(skipped []BrokeredSkippedRequest) []brokeredSkippedGroup {
+	var groups []brokeredSkippedGroup
+	index := make(map[string]int)
+	for _, s := range skipped {
+		src := s.sourceName()
+		if i, ok := index[src]; ok {
+			groups[i].items = append(groups[i].items, s)
+			continue
+		}
+		index[src] = len(groups)
+		groups = append(groups, brokeredSkippedGroup{source: src, items: []BrokeredSkippedRequest{s}})
+	}
+	return groups
+}
+
+// remedies returns the copy-pasteable host commands for a group, deduplicating the named-repo
+// declaration so `yolo allow repos <name> <repository>` appears at most once per source group.
+func (g brokeredSkippedGroup) remedies() []string {
+	first := g.items[0]
+	if first.conflictNote() != "" {
+		return nil
+	}
+	out := make([]string, 0, len(g.items)+1)
+	for _, s := range g.items {
+		out = append(out, s.AllowCommand())
+	}
+	if first.Table != "" && first.Repository != "" && first.UserRepository == "" {
+		out = append(out, "yolo allow repos "+first.Table+" "+first.Repository)
+	}
+	return out
+}
+
+// brokeredSkippedGroupMessage formats one source's skipped requests for `yolo check`,
+// `yolo config check`, or a launch/apply without a gate prompt.
+func brokeredSkippedGroupMessage(g brokeredSkippedGroup) string {
+	if len(g.items) == 1 {
+		return brokeredSkippedRequestMessage(g.items[0])
+	}
+	first := g.items[0]
+	var b strings.Builder
+	fmt.Fprintf(&b, "This project asks to use %s, and your config does not let projects ask for these capabilities, so this project runs without them:\n",
+		termsafe.Visible(g.source))
+	for _, s := range g.items {
+		b.WriteString("    – " + s.capabilityAndValues() + "\n")
+	}
+	if note := first.conflictNote(); note != "" {
+		b.WriteString("  " + note)
+		return b.String()
+	}
+	lead := "To let any project ask for them"
+	if first.Table != "" {
+		lead = "To allow them on this repository"
+	}
+	b.WriteString("  " + lead + ", run on the host:\n")
+	for _, c := range g.remedies() {
+		b.WriteString("    " + termsafe.Visible(c) + "\n")
+	}
+	b.WriteString("  then approve it for this workspace, if that command did not already ask:\n    yolo config apply")
+	return b.String()
+}
+
 // brokeredSkippedHeading is the gate block's heading for the skipped requests.
 const brokeredSkippedHeading = "Host access this project asks for that your config does not allow:"
 
@@ -167,28 +240,70 @@ func BrokeredSkippedFromScope(scope *ScopeCheck) []BrokeredSkippedRequest {
 	return brokeredSkippedRequests(scope.ReadableInput.Requests)
 }
 
-// brokeredSkippedGateLines are the gate's lines for the skipped requests of the scope in play:
-// each request, the allow command alone on its line, then the approval step once. Nil when none.
+// BrokeredSkippedWarnings returns one grouped warning per source for skipped requests in scope,
+// used when a launch or `yolo config apply` does not open the approval gate.
+func BrokeredSkippedWarnings(scope *ScopeCheck) []string {
+	if scope == nil || scope.ReadableInput == nil {
+		return nil
+	}
+	groups := groupBrokeredSkippedBySource(brokeredSkippedRequests(scope.ReadableInput.Requests))
+	if len(groups) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(groups))
+	for _, g := range groups {
+		out = append(out, brokeredSkippedGroupMessage(g))
+	}
+	return out
+}
+
+// brokeredSkippedGateLines are the gate's lines for the skipped requests of the scope in play,
+// grouped by source with compact allow commands and the approval step once. Nil when none.
 func brokeredSkippedGateLines(scope *ScopeCheck) []string {
 	if scope == nil || scope.ReadableInput == nil {
 		return nil
 	}
-	skipped := brokeredSkippedRequests(scope.ReadableInput.Requests)
-	if len(skipped) == 0 {
+	groups := groupBrokeredSkippedBySource(brokeredSkippedRequests(scope.ReadableInput.Requests))
+	if len(groups) == 0 {
 		return nil
 	}
 	out := []string{brokeredSkippedHeading}
-	for _, s := range skipped {
-		if note := s.conflictNote(); note != "" {
-			out = append(out, "  – "+s.what()+" (not allowed on request by your config, so this project runs without it); "+note)
+	hasRemedies := false
+	for _, g := range groups {
+		first := g.items[0]
+		if len(g.items) == 1 {
+			if note := first.conflictNote(); note != "" {
+				out = append(out, "  – "+first.what()+" (not allowed on request by your config, so this project runs without it); "+note)
+				continue
+			}
+			hasRemedies = true
+			out = append(out, "  – "+first.what()+" (not allowed on request by your config, so this project runs without it); to allow it, run on the host:")
+			for _, c := range g.remedies() {
+				out = append(out, "      "+termsafe.Visible(c))
+			}
 			continue
 		}
-		out = append(out, "  – "+s.what()+" (not allowed on request by your config, so this project runs without it); to allow it, run on the host:")
-		for _, c := range s.remedies() {
+		if note := first.conflictNote(); note != "" {
+			out = append(out, "  – "+termsafe.Visible(g.source)+" (not allowed on request by your config, so this project runs without them); "+note)
+			for _, s := range g.items {
+				out = append(out, "      • "+s.capabilityAndValues())
+			}
+			continue
+		}
+		hasRemedies = true
+		out = append(out, "  – "+termsafe.Visible(g.source)+" (not allowed on request by your config, so this project runs without them):")
+		for _, s := range g.items {
+			out = append(out, "      • "+s.capabilityAndValues())
+		}
+		out = append(out, "    to allow them, run on the host:")
+		for _, c := range g.remedies() {
 			out = append(out, "      "+termsafe.Visible(c))
 		}
 	}
-	return append(out, "  then approve it for this workspace:", "      yolo config apply")
+	if hasRemedies {
+		out = append(out, "  then approve it for this workspace:", "      yolo config apply")
+	}
+	return out
 }
 
 // validateBrokeredRequests warns for each project broker request the user's ceiling leaves out,
@@ -242,8 +357,8 @@ func validateBrokeredRequests(config *jsonx.OrderedMap, workspace string, warns 
 	if err != nil {
 		return // the readable allowance's own validation reports it
 	}
-	for _, s := range brokeredSkippedRequests(plan.Requests) {
-		add(warns, lineLocated(wsNode, brokeredSkippedRequestMessage(s), s.locationKeys()...))
+	for _, g := range groupBrokeredSkippedBySource(brokeredSkippedRequests(plan.Requests)) {
+		add(warns, lineLocated(wsNode, brokeredSkippedGroupMessage(g), g.items[0].locationKeys()...))
 	}
 }
 

@@ -2,10 +2,12 @@ package config
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/testconfig"
 )
@@ -47,16 +49,22 @@ func TestABrokerRequestOutsideTheCeilingWarnsNamingTheAllowCommand(t *testing.T)
 	all := strings.Join(warns, "\n")
 	for _, want := range []string{
 		paths.WorkspaceConfigTOMLName + ":2: ",
-		"asks to use github runs release-request.yml, nightly-macos.yml",
+		"This project asks to use github, and your config does not let projects ask for these capabilities, so this project runs without them:",
+		"– runs release-request.yml, nightly-macos.yml",
+		"– approve_runs github-actions[bot]",
 		"\n    yolo allow github on_request runs\n",
-		paths.WorkspaceConfigTOMLName + ":3: ",
-		"asks to use github approve_runs github-actions[bot]",
 		"\n    yolo allow github on_request approve_runs\n",
 		"\n    yolo config apply",
 	} {
 		if !strings.Contains(all, want) {
 			t.Fatalf("warnings = %q\nwant one to contain %q", warns, want)
 		}
+	}
+	if count := strings.Count(all, "This project asks to use github"); count != 1 {
+		t.Fatalf("warnings repeated boilerplate %d times, want 1:\n%s", count, all)
+	}
+	if count := strings.Count(all, "yolo config apply"); count != 1 {
+		t.Fatalf("warnings repeated yolo config apply %d times, want 1:\n%s", count, all)
 	}
 }
 
@@ -137,8 +145,8 @@ func TestTheGateShowsABrokerRequestOutsideTheCeilingWithItsAllowCommand(t *testi
 			t.Fatalf("the gate's block lacks the line %q:\n%s", want, strings.Join(block, "\n"))
 		}
 	}
-	if !strings.Contains(strings.Join(block, "\n"), "– github runs release-request.yml, nightly-macos.yml (not allowed on request by your config") {
-		t.Fatalf("the gate's block does not name the request:\n%s", strings.Join(block, "\n"))
+	if !strings.Contains(strings.Join(block, "\n"), "– github (not allowed on request by your config, so this project runs without them):\n      • runs release-request.yml, nightly-macos.yml\n      • approve_runs github-actions[bot]") {
+		t.Fatalf("the gate's block does not group the requests:\n%s", strings.Join(block, "\n"))
 	}
 
 	// With no terminal the refusal shows the same lines.
@@ -164,5 +172,98 @@ func TestTheGateShowsNoSkippedBlockWithinTheCeiling(t *testing.T) {
 	}
 	if p.got != nil && slices.Contains(p.got.ScopeBlock, brokeredSkippedHeading) {
 		t.Fatalf("a request within the ceiling was shown skipped:\n%s", strings.Join(p.got.ScopeBlock, "\n"))
+	}
+}
+
+func TestSixDisallowedGitHubCapabilitiesAreGroupedCompactlyBySource(t *testing.T) {
+	requests := "[requests.github]\n" +
+		"create_pr = true\n" +
+		"runs = [\"release.yml\"]\n" +
+		"approve_runs = [\"github-actions[bot]\"]\n" +
+		"[requests.github.working_set]\n" +
+		"approve_prs = true\n" +
+		"[requests.github.all]\n" +
+		"comment_issues = true\n" +
+		"edit_issues = true\n" +
+		"\n[requests.git]\n" +
+		"push = [\"main\"]\n"
+	ws := skippedBrokerFixture(t, "[allow.github]\nalways = [\"read\"]\n[allow.git]\nalways = [\"fetch\"]\n", requests)
+	merged, err := LoadConfig(ws, true, discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs, warns := ValidateConfig(merged, ws, nil)
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %q", errs)
+	}
+	allWarns := strings.Join(warns, "\n")
+	if count := strings.Count(allWarns, "This project asks to use github"); count != 1 {
+		t.Fatalf("github boilerplate count = %d, want 1:\n%s", count, allWarns)
+	}
+	if count := strings.Count(allWarns, "This project asks to use git "); count != 1 {
+		t.Fatalf("git boilerplate count = %d, want 1:\n%s", count, allWarns)
+	}
+	for _, capName := range []string{"create_pr", "runs", "approve_runs", "working_set.approve_prs", "all.comment_issues", "all.edit_issues"} {
+		cmd := "    yolo allow github on_request " + capName
+		if !strings.Contains(allWarns, cmd) {
+			t.Fatalf("warnings missing %q:\n%s", cmd, allWarns)
+		}
+	}
+	if !strings.Contains(allWarns, "    yolo allow git on_request push") {
+		t.Fatalf("warnings missing git allow command:\n%s", allWarns)
+	}
+
+	writeReadableScopeRemote(t, ws, "[remote \"origin\"]\nurl = https://github.com/acme/repo.git\n")
+	read, err := ReadWorkspaceForGate(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitDecl, err := loopholedecl.LoadDir(filepath.Join("..", "..", "packs", "git", "loopholes", "git-broker"))
+	if err != nil {
+		t.Fatalf("LoadDir(git-broker): %v", err)
+	}
+	gitReadable := readableBrokerDeclaration("git", "git-broker", *gitDecl.Brokered, gitDecl.Settings)
+	gitBroker := ScopeBroker{Source: gitDecl.Brokered.Source, Label: "git-broker", Brokered: *gitDecl.Brokered, Readable: &gitReadable}
+	ghBroker := githubCellsShippedBroker(t)
+	scope := NewScopeCheck(ws, []ScopeBroker{gitBroker, ghBroker}, read)
+	p := &reportPrompter{accept: true}
+	if _, err := CheckConfigAndScopeChanges(ws, read.Config, scope, true, false, p); err != nil {
+		t.Fatal(err)
+	}
+	if p.got == nil {
+		t.Fatal("expected gate prompt")
+	}
+	gate := strings.Join(p.got.ScopeBlock, "\n")
+	if count := strings.Count(gate, "not allowed on request by your config"); count != 2 {
+		t.Fatalf("gate boilerplate count = %d (one per source), want 2:\n%s", count, gate)
+	}
+	if count := strings.Count(gate, "      yolo config apply"); count != 1 {
+		t.Fatalf("gate apply step count = %d, want 1:\n%s", count, gate)
+	}
+	for _, capName := range []string{"create_pr", "runs", "approve_runs", "working_set.approve_prs", "all.comment_issues", "all.edit_issues"} {
+		cmd := "      yolo allow github on_request " + capName
+		if count := strings.Count(gate, cmd); count != 1 {
+			t.Fatalf("gate allow command %q count = %d, want 1:\n%s", cmd, count, gate)
+		}
+	}
+}
+
+func TestNamedRepoMultiCapabilityConflictPrintsConflictNoteOnce(t *testing.T) {
+	requests := "[repos.infra]\nrepo = \"github.com/acme/infra\"\n" +
+		"[repos.infra.requests.github]\n" +
+		"runs = [\"ci.yml\"]\n" +
+		"approve_runs = [\"github-actions[bot]\"]\n"
+	ws := skippedBrokerFixture(t, "[repos.infra]\nrepo = \"github.com/other/infra\"\n[allow.github]\nalways = [\"read\"]\n", requests)
+	merged, err := LoadConfig(ws, true, discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, warns := ValidateConfig(merged, ws, nil)
+	all := strings.Join(warns, "\n")
+	if count := strings.Count(all, "repos.infra is your config's name for github.com/other/infra, not github.com/acme/infra"); count != 1 {
+		t.Fatalf("conflict note count = %d, want 1:\n%s", count, all)
+	}
+	if strings.Contains(all, "yolo allow") {
+		t.Fatalf("conflicting named repo must not offer yolo allow:\n%s", all)
 	}
 }

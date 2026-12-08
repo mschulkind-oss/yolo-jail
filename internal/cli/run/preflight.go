@@ -53,7 +53,13 @@ func (o *Options) loadAndValidateConfig() (*jsonx.OrderedMap, bool) {
 	}
 
 	resolver := loopholeResolver()
-	configErrors, configWarnings := config.ValidateConfigForLaunch(cfg, o.Workspace, resolver)
+	var configErrors, configWarnings []string
+	if !o.DryRun && !o.inContainer() {
+		configErrors, configWarnings = config.ValidateConfigWithOptions(cfg, o.Workspace, resolver,
+			config.ValidationOptions{LaunchMode: true, SkipBrokeredSkipped: true})
+	} else {
+		configErrors, configWarnings = config.ValidateConfigForLaunch(cfg, o.Workspace, resolver)
+	}
 	configErrors = src.Annotate(configErrors)
 	configWarnings = src.Annotate(configWarnings)
 	// The pack switch: an `allow.<pack>` table naming a pack `packs` does not list selects
@@ -440,6 +446,11 @@ func (o *Options) runConfigGate(merged *jsonx.OrderedMap, rt string, h *gateHook
 		interactive, o.AcceptConfigChanges, pr)
 	o.workspaceMounts = nil
 	if ok && err == nil {
+		if !pr.shown && !o.inContainer() {
+			for _, msg := range config.BrokeredSkippedWarnings(scope) {
+				o.pr(o.Stderr).printf("  [yellow]⚠ %s[/yellow]", configMessageText(msg))
+			}
+		}
 		cells, policyErr := freezeCallBrokerCells(merged, read.Config, merged)
 		if policyErr != nil {
 			o.pr(o.Stderr).printf("[bold red]%s[/bold red]", richtext.Escape(policyErr.Error()))
@@ -693,6 +704,7 @@ type changePrompter struct {
 	o           *Options
 	preQuestion []string
 	attach      bool
+	shown       bool
 }
 
 func (p *changePrompter) Prompt(diffLines []string) bool {
@@ -703,6 +715,7 @@ func (p *changePrompter) Prompt(diffLines []string) bool {
 // name the repository scope whenever it changed, and only the scope when the config did
 // not, and the scope block comes first. One y approves the whole bundle, as ruled.
 func (p *changePrompter) PromptReport(r config.ChangeReport) bool {
+	p.shown = true
 	out := p.o.pr(p.o.Stderr)
 	header, question := "Workspace config changed since last run:",
 		"Accept these workspace config changes? [y/N] "
@@ -759,6 +772,7 @@ func (p *changePrompter) PromptReport(r config.ChangeReport) bool {
 // host mounts the approved config holds (RC-D24), which the flag approves as a `y` does but
 // never unseen.
 func (p *changePrompter) ReportAccepted(r config.ChangeReport) {
+	p.shown = true
 	out := p.o.pr(p.o.Stderr)
 	what := "Repository scope changed since last run"
 	mounts := "mounts"
