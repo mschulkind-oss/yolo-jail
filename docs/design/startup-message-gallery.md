@@ -378,10 +378,10 @@ Seed notes for the planner, not a plan. Each stage is useful alone, and none req
 
 "Does not ask" is a first-class result. The tile shows the scenario, its story, the empty screen, and the unchanged record. It does not go blank or missing.
 
-At `48008e86`, `compareScope` (`internal/config/scopeapproval.go`) produces:
+At `355a81b9b` (re-audited from `48008e86` after `d02565d6f`), `compareScope` (`internal/config/scopeapproval.go`) produces:
 
 - **Scenario (a):** an inactive/empty call-broker declaration with no concrete roots and no prior record is skipped and does not ask.
-- **Scenario (b):** a non-dormant active broker whose declaration metadata changed while admitted roots did not still asks with header `"Repository scope changed since last run:"`, discarding `scopeBlock` and zero root counts in favor of `compareScope`'s `"selected call-broker declaration for <source>:"` diff lines.
+- **Scenario (b):** a non-dormant active broker whose declaration metadata changed while admitted roots did not still asks with header `"Repository scope changed since last run:"`, discarding `scopeBlock` and zero root counts in favor of `compareScope`'s `"What the <source> broker will be allowed to do (changed since you last approved it):"` diff lines (filtering raw declaration hash lines and falling back to `"  ~ the installed pack describes this broker differently, and your existing workspace grants are unchanged"` when no disclosure lines differ).
 - **Scenario (c):** a true root addition asks with `scopeBlock`'s labeled root block and counts.
 
 If Stage 1 lands on that behavior, the capture records it as it is, and the capture commit pins the source version it belongs to. It does not fix the message or the gate.
@@ -526,7 +526,7 @@ None. [OQ-SMG1](#OQ-SMG1) was ruled 2026-12-07 and compacted into the [Decision 
 
 ## Unverified assumptions
 
-Rows marked verified were checked against `48008e86aa2db6c3443698f37cf750ea960a67ca`. The remaining rows are planner/builder checks to confirm before relying on them.
+Rows marked verified were checked against `48008e86aa2db6c3443698f37cf750ea960a67ca` and re-audited at `355a81b9b` (2026-12-08). The remaining rows are planner/builder checks to confirm before relying on them.
 
 | # | Assumption | If false |
 | :--- | :--- | :--- |
