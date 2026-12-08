@@ -178,6 +178,16 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [Release CI via SHA-scoped `workflow_dispatch` (`RCI-D1`–`RCI-D5`)](../design/release-ci-dispatch.md#7-decision-ledger) — `DECIDED` (designer decisions implementing operator request, reversible by the owner): add SHA-scoped `workflow_dispatch` (`CI-release-${{ inputs.sha }}`, `cancel-in-progress: false`) to `.github/workflows/ci.yml` while keeping `CI-${{ github.ref }}` burst cancellation for ordinary `push`/`pull_request` runs, and update `release-request.yml`, `tools/release-wiring/preflight.sh`, and `tools/release-gate/` to dispatch and accept exact-SHA `workflow_dispatch` CI proofs per [the companion plan](../design/release-ci-dispatch-plan.md).
 
+20. [Immediate Ctrl-C cancellation of launch program/extension builds and wait loops (`BC-D1`–`BC-D6`)](../design/launch-build-cancellation.md#decision-ledger) —
+    build [the companion plan](../design/launch-build-cancellation-plan.md) (`t1`–`t4`): two-tier
+    `InterruptScope` escalation so repeat Ctrl-C is never swallowed, exit `130` with a clear cancellation
+    message when any required launch build is interrupted (preserving
+    [`PF-D25`](../reference/patched-forks.md#PF-D25) when every interrupted key has a serving good build),
+    context-aware cancellation across all `buildFork`/`buildPool` wait loops, clean sealed build-container
+    teardown on child and parent sides, and signal-aware `yolo internal capture-run` context in
+    `internal/capture` with event-driven regression tests (`BC-D1`–`BC-D6` are designer decisions,
+    2026-12-08, reversible by the owner).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
