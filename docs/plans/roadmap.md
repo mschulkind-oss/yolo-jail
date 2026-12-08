@@ -9,7 +9,7 @@ vantage:
 
 # Roadmap
 
-**Reconciled:** 2026-12-07.
+**Reconciled:** 2026-12-08.
 
 This page owns the order in which open work is taken up, and why. Document order is priority order — both for
 Vantage and for `tillr`. Each linked document owns its own state, next step, and gates; read it before starting,
@@ -168,6 +168,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `yolo host apply`, and `yolo check`, replace hand-edit `bare = false` advice with concrete `yolo` CLI
     verbs (`NamespaceStep`, `yolo pack remove`), and show pack-relative paths for non-local packs instead
     of internal SHA cache paths.
+
+20. [Release CI via SHA-scoped `workflow_dispatch` (`RCI-D1`–`RCI-D5`)](../design/release-ci-dispatch.md#7-decision-ledger) — `DECIDED` (designer decisions implementing operator request, reversible by the owner): add SHA-scoped `workflow_dispatch` (`CI-release-${{ inputs.sha }}`, `cancel-in-progress: false`) to `.github/workflows/ci.yml` while keeping `CI-${{ github.ref }}` burst cancellation for ordinary `push`/`pull_request` runs, and update `release-request.yml`, `tools/release-wiring/preflight.sh`, and `tools/release-gate/` to dispatch and accept exact-SHA `workflow_dispatch` CI proofs per [the companion plan](../design/release-ci-dispatch-plan.md).
 
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
