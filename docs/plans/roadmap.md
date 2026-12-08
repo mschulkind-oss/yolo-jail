@@ -197,6 +197,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [Stop workspace empty lists from wiping user-scope config (`WE-D1`–`WE-D5`)](../design/workspace-empty-list-preservation.md) — execute Tasks t1–t4 in [the build hand-off](../design/workspace-empty-list-preservation-plan.md): preserve user-scope additive lists (`mounts`, `install.nix`, `env.files`, `env.sources`, `machine.ports`, `packs`, etc.) across the user → workspace boundary when a workspace config writes `[]` (2026-12-08 owner ruling `WE-D1`, superseding `RC-D52` for workspace-over-user additive lists), keep intra-scope resets (`config.d/`, `yolo-jail.local.toml`, `call_roots.*`, `requests.*`) and `security.blocked_tools = []` intact, unify `MergeConfigWithSources`, align `yolo check` and `yolo config why`, and record `RC-D76` in [`docs/reference/config/rulings.md`](../reference/config/rulings.md).
 
+20. [Sealed build-jail preflight (`SB-D1`–`SB-D4`)](../design/sealed-build-jail-preflight.md#5-decision-ledger) —
+    skip host-wide `refresh_configured_packs` and unrelated-pack config probing inside narrowed sealed build
+    jails (pack-tree programs, plain/patched forks, patched extensions, and ordinary npm capture producers)
+    while keeping strict core config validation, fail-closed target-pack staging, and every `seal.go`
+    isolation invariant intact (cutting pre-container overhead from ~72s to <2s). `DECIDED` (`SB-D1`–`SB-D4`,
+    designer decisions from an operator request, 2026-12-08, reversible by the owner); ready to execute
+    Tasks `t1`–`t3` in [the build hand-off](../design/sealed-build-jail-preflight-plan.md).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
