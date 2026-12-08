@@ -12,6 +12,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
 func TestRunPreCollectorAndWrapperSpansUseActualStartEvidence(t *testing.T) {
@@ -95,62 +96,84 @@ func TestRunPreCollectorAndWrapperSpansUseActualStartEvidence(t *testing.T) {
 }
 
 func TestRunPhase1AndPreLockSpansWithoutDuplicates(t *testing.T) {
-	_, ws, _, _ := attachStagingFixture(t)
-	scope := NewInvocationScope()
-	t.Cleanup(scope.Finalize)
-	attachThroughRun(t, ws, func(o *Options) {
-		recordingOn(o)
-		o.InvocationScope = scope
+	checkSpans := func(t *testing.T, ws string, requireStagePacks bool) {
+		t.Helper()
+		scope := NewInvocationScope()
+		t.Cleanup(scope.Finalize)
+		attachThroughRun(t, ws, func(o *Options) {
+			recordingOn(o)
+			o.InvocationScope = scope
+		})
+
+		tt := readLaunchTrace(t)
+		starts := map[string]int{}
+		ends := map[string]int{}
+		marks := map[string]int{}
+		for _, m := range tt.lane {
+			name, _ := m["name"].(string)
+			switch m["k"] {
+			case "start":
+				starts[name]++
+			case "end":
+				ends[name]++
+			case "mark":
+				marks[name]++
+			}
+		}
+
+		if marks["probes.done"] != 1 || starts["probes.done"] != 0 || ends["probes.done"] != 0 {
+			t.Fatalf("probes.done must remain a single mark, got marks=%d starts=%d ends=%d",
+				marks["probes.done"], starts["probes.done"], ends["probes.done"])
+		}
+
+		wantSpans := []string{
+			"launch.probe.repo_root",
+			"launch.probe.ensure_storage",
+			"launch.probe.config_migration",
+			"launch.probe.config",
+			"launch.probe.resource_group",
+			"launch.probe.host_import_exclusions",
+			"launch.probe.setup",
+			"launch.probe.network_refusal",
+			"launch.probe.runtime",
+			"launch.source_skew",
+			"launch.pin_helper",
+			"launch.select_home",
+			"launch.prepare_pack_pins",
+			"launch.channel",
+			"launch.jail_grant",
+			"launch.jail_daemons",
+		}
+		if requireStagePacks {
+			wantSpans = append(wantSpans, "launch.stage_packs")
+		} else if starts["launch.stage_packs"] != ends["launch.stage_packs"] || starts["launch.stage_packs"] > 1 {
+			t.Errorf("span launch.stage_packs: starts=%d ends=%d, want balanced <= 1",
+				starts["launch.stage_packs"], ends["launch.stage_packs"])
+		}
+		for _, name := range wantSpans {
+			if starts[name] != 1 || ends[name] != 1 {
+				t.Errorf("span %s: starts=%d ends=%d, want 1/1", name, starts[name], ends[name])
+			}
+		}
+		if starts["launch.refresh_configured_packs"] != ends["launch.refresh_configured_packs"] || starts["launch.refresh_configured_packs"] > 1 {
+			t.Errorf("launch.refresh_configured_packs: starts=%d ends=%d, want balanced <= 1",
+				starts["launch.refresh_configured_packs"], ends["launch.refresh_configured_packs"])
+		}
+	}
+
+	t.Run("warm attach", func(t *testing.T) {
+		_, ws, _, _ := attachStagingFixture(t)
+		checkSpans(t, ws, false)
 	})
 
-	tt := readLaunchTrace(t)
-	starts := map[string]int{}
-	ends := map[string]int{}
-	marks := map[string]int{}
-	for _, m := range tt.lane {
-		name, _ := m["name"].(string)
-		switch m["k"] {
-		case "start":
-			starts[name]++
-		case "end":
-			ends[name]++
-		case "mark":
-			marks[name]++
+	t.Run("fallback staging without live tree", func(t *testing.T) {
+		_, ws, _, _ := attachStagingFixture(t)
+		cname := yoloruntime.JailName(ws, "podman-self")
+		if err := os.Remove(paths.LivePackTreeRecord(cname)); err != nil {
+			t.Fatalf("remove live pack tree record: %v", err)
 		}
-	}
-
-	if marks["probes.done"] != 1 || starts["probes.done"] != 0 || ends["probes.done"] != 0 {
-		t.Fatalf("probes.done must remain a single mark, got marks=%d starts=%d ends=%d",
-			marks["probes.done"], starts["probes.done"], ends["probes.done"])
-	}
-
-	wantSpans := []string{
-		"launch.probe.repo_root",
-		"launch.probe.ensure_storage",
-		"launch.probe.config_migration",
-		"launch.probe.config",
-		"launch.probe.resource_group",
-		"launch.probe.host_import_exclusions",
-		"launch.probe.setup",
-		"launch.probe.network_refusal",
-		"launch.probe.runtime",
-		"launch.source_skew",
-		"launch.pin_helper",
-		"launch.select_home",
-		"launch.stage_packs",
-		"launch.prepare_pack_pins",
-		"launch.channel",
-		"launch.jail_grant",
-		"launch.jail_daemons",
-	}
-	for _, name := range wantSpans {
-		if starts[name] != 1 || ends[name] != 1 {
-			t.Errorf("span %s: starts=%d ends=%d, want 1/1", name, starts[name], ends[name])
-		}
-	}
-	if starts["launch.refresh_configured_packs"] > 1 {
-		t.Errorf("launch.refresh_configured_packs duplicated: %d starts", starts["launch.refresh_configured_packs"])
-	}
+		checkSpans(t, ws, true)
+	})
 }
 
 func TestKeeperContainerCreateSpanEndsOnFirstOutput(t *testing.T) {
