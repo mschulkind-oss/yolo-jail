@@ -1636,15 +1636,9 @@ func (a *advance) run() advanceResult {
 		a.sayUnlessReport("%s: upstream moved — %s is newer than the good build %s; %s", f.Label(),
 			list[0].Label(), run.GoodBuildLabel(good), a.replaying("replaying the series"))
 	case edited:
-		if a.unmodified() {
-			a.why = ", its build recipe edited since the good build " + run.GoodBuildLabel(good)
-			a.sayUnlessReport("%s: its build recipe changed since the good build %s; building it again", f.Label(),
-				run.GoodBuildLabel(good))
-		} else {
-			a.why = ", its series or build recipe edited since the good build " + run.GoodBuildLabel(good)
-			a.sayUnlessReport("%s: its series or build recipe changed since the good build %s; replaying the edited series",
-				f.Label(), run.GoodBuildLabel(good))
-		}
+		why, line := a.editedReason(good)
+		a.why = why
+		a.sayUnlessReport("%s", line)
 	case good != nil && a.serving == nil:
 		a.why = ", the good build " + run.GoodBuildLabel(good) + " being gone from the capture store"
 		a.sayUnlessReport("%s: the good build %s is gone from the capture store; building it again", f.Label(),
@@ -3163,6 +3157,46 @@ func patchBranchLabel(s *packsrc.Series) string {
 		return ""
 	}
 	return s.PatchBranch.Label()
+}
+
+// editedReason names the exact field that changed since good (series digest or patch-branch commit,
+// and/or build recipe) for both buildReport start lines (why) and plain lines (line).
+func (a *advance) editedReason(good *packsrc.GoodBuild) (why, line string) {
+	label := run.GoodBuildLabel(good)
+	if good.Series != a.series.Digest {
+		kind := "patch series digest"
+		oldID := shortSHA(good.Series)
+		if good.PatchBranch != "" {
+			oldID = good.PatchBranch
+		}
+		newID := shortSHA(a.series.Digest)
+		if a.series.PatchBranch != nil {
+			kind = "patch branch commit"
+			if a.series.PatchBranch.Commit != "" {
+				newID = a.series.PatchBranch.Label()
+			}
+		}
+		recipeAtOldSeries := forkBuild{Fork: a.f, Series: &packsrc.Series{Digest: good.Series}}.recipe()
+		var what string
+		if recipeAtOldSeries != "" && good.Recipe != recipeAtOldSeries {
+			what = fmt.Sprintf("its %s (%s -> %s) and build recipe (%s -> %s) changed",
+				kind, oldID, newID, shortSHA(good.Recipe), shortSHA(a.recipe))
+		} else {
+			what = fmt.Sprintf("its %s changed (%s -> %s)", kind, oldID, newID)
+		}
+		why = fmt.Sprintf(", %s since the good build %s", what, label)
+		line = fmt.Sprintf("%s: %s since the good build %s; %s", a.f.Label(), what, label,
+			a.replaying("replaying the edited series"))
+		return why, line
+	}
+	what := fmt.Sprintf("its build recipe changed (%s -> %s)", shortSHA(good.Recipe), shortSHA(a.recipe))
+	why = fmt.Sprintf(", %s since the good build %s", what, label)
+	if a.unmodified() {
+		line = fmt.Sprintf("%s: %s since the good build %s; building it again", a.f.Label(), what, label)
+	} else {
+		line = fmt.Sprintf("%s: %s since the good build %s; replaying the series", a.f.Label(), what, label)
+	}
+	return why, line
 }
 
 // editedSeries is the move line's account of an edited recipe: the series' count and digest for a

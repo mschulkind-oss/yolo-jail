@@ -963,3 +963,234 @@ func TestFreshBuildFailureRetainsServingBytesButCarriesUnconditionalRefusal(t *t
 		t.Fatalf("failed fresh build moved good: %+v", rec.Good)
 	}
 }
+
+func TestPatchedForkAndExtensionUnchangedInputsReuseGoodBuild(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	bumpMtimes := func(t *testing.T, dir string, mtime time.Time) {
+		t.Helper()
+		err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			return os.Chtimes(p, mtime, mtime)
+		})
+		if err != nil {
+			t.Fatalf("chtimes %s: %v", dir, err)
+		}
+	}
+	rewriteToolchainReceipt := func(t *testing.T, key, toolchain string) {
+		t.Helper()
+		entry, err := (&capture.Store{Dir: paths.CapturesDir()}).Resolve(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		receiptPath := capture.ReceiptsPath(entry.Root)
+		recs, err := entrypoint.ReadBuildReceipts(receiptPath)
+		if err != nil || len(recs) == 0 {
+			t.Fatalf("ReadBuildReceipts(%s): recs=%+v err=%v", receiptPath, recs, err)
+		}
+		recs[0].Toolchain = toolchain
+		if err := os.WriteFile(receiptPath, []byte(recs[0].Line()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("patched fork", func(t *testing.T) {
+		fx, _, _, first, _, _ := firstAdvance(t)
+		if first.delivery.Key == "" || len(fx.builds) != 1 {
+			t.Fatalf("initial build failed: result=%+v builds=%d", first, len(fx.builds))
+		}
+		bumpMtimes(t, fx.forkDir, fx.now.Add(10*time.Minute))
+		rewriteToolchainReceipt(t, first.delivery.Key, "image-identity-changed")
+		fx.later(2 * time.Hour)
+		second, out, _ := fx.launch(t, "podman")
+		if second.failed || second.built || second.delivery.Key != first.delivery.Key || len(fx.builds) != 1 {
+			t.Fatalf("unchanged patched fork rebuilt: result=%+v builds=%d\n%s", second, len(fx.builds), out)
+		}
+	})
+
+	t.Run("patched extension", func(t *testing.T) {
+		fx := newTreeFixture(t, `"f.txt"`)
+		first, out1 := fx.deliver(t, true)
+		if first.Entry == "" || len(fx.builds) != 1 {
+			t.Fatalf("initial extension build failed: %+v\n%s", first, out1)
+		}
+		bumpMtimes(t, fx.treeDir, fx.now.Add(10*time.Minute))
+		rewriteToolchainReceipt(t, first.Entry, "image-identity-changed")
+		fx.setNow(fx.now.Add(2 * time.Hour))
+		second, out2 := fx.deliver(t, true)
+		if second.Entry != first.Entry || len(fx.builds) != 1 {
+			t.Fatalf("unchanged patched extension rebuilt: first=%+v second=%+v builds=%d\n%s",
+				first, second, len(fx.builds), out2)
+		}
+	})
+
+	t.Run("patch branch", func(t *testing.T) {
+		fx := newPatchBranchAdvanceFixture(t)
+		first, out1, _ := fx.launch(t, "podman")
+		if first.failed || first.delivery.Key == "" || len(fx.builds) != 1 {
+			t.Fatalf("initial patch branch build failed: %+v\n%s", first, out1)
+		}
+		bumpMtimes(t, fx.forkDir, fx.now.Add(10*time.Minute))
+		rewriteToolchainReceipt(t, first.delivery.Key, "image-identity-changed")
+		fx.later(2 * time.Hour)
+		second, out2, _ := fx.launch(t, "podman")
+		if second.failed || second.built || second.delivery.Key != first.delivery.Key || len(fx.builds) != 1 {
+			t.Fatalf("unchanged patch branch rebuilt: result=%+v builds=%d\n%s", second, len(fx.builds), out2)
+		}
+	})
+}
+
+func TestPatchedRebuildReasonNamesExactChangedField(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	editPatch := func(t *testing.T, forkDir, from, to string) {
+		t.Helper()
+		patches, err := filepath.Glob(filepath.Join(forkDir, "patches", "*.patch"))
+		if err != nil || len(patches) == 0 {
+			t.Fatalf("locate patches: files=%v err=%v", patches, err)
+		}
+		data, err := os.ReadFile(patches[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		updated := bytes.Replace(data, []byte(from), []byte(to), 1)
+		if bytes.Equal(updated, data) {
+			t.Fatalf("patch token %q not found in %s", from, patches[0])
+		}
+		if err := os.WriteFile(patches[0], updated, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	editBuildCmd := func(t *testing.T, manifest, from, to string) {
+		t.Helper()
+		data, err := os.ReadFile(manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		updated := bytes.Replace(data, []byte(from), []byte(to), 1)
+		if bytes.Equal(updated, data) {
+			t.Fatalf("build token %q not found in %s", from, manifest)
+		}
+		if err := os.WriteFile(manifest, updated, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("series-only change", func(t *testing.T) {
+		fx, _, _, _, _, _ := firstAdvance(t)
+		good1 := fx.record(t).Good
+		editPatch(t, fx.forkDir, "Subject: [PATCH 1/2]", "Subject: [PATCH 1/2] v2")
+		newSeries1, err := fx.fork(t).ReadSeries()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r1, out1, _ := fx.launch(t, "podman")
+		if r1.failed || len(fx.builds) != 2 {
+			t.Fatalf("series-only rebuild failed: %+v builds=%d\n%s", r1, len(fx.builds), out1)
+		}
+		wantLine := fmt.Sprintf("forkpack/tool: its patch series digest changed (%s -> %s) since the good build %s; replaying the edited series",
+			shortSHA(good1.Series), shortSHA(newSeries1.Digest), run.GoodBuildLabel(good1))
+		if !strings.Contains(out1, wantLine) || strings.Contains(out1, "series or build recipe") {
+			t.Fatalf("plain launch output = %q\nwant %q without ambiguous phrasing", out1, wantLine)
+		}
+
+		good2 := fx.record(t).Good
+		editPatch(t, fx.forkDir, "Subject: [PATCH 1/2] v2", "Subject: [PATCH 1/2] v3")
+		newSeries2, err := fx.fork(t).ReadSeries()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r2, term := fx.launchReported(t)
+		if r2.failed || len(fx.builds) != 3 {
+			t.Fatalf("reported series-only rebuild failed: %+v builds=%d\n%s", r2, len(fx.builds), term)
+		}
+		wantWhy := fmt.Sprintf(", its patch series digest changed (%s -> %s) since the good build %s",
+			shortSHA(good2.Series), shortSHA(newSeries2.Digest), run.GoodBuildLabel(good2))
+		if !strings.Contains(term, wantWhy) || strings.Contains(term, "series or build recipe") {
+			t.Fatalf("reported launch output = %q\nwant %q without ambiguous phrasing", term, wantWhy)
+		}
+	})
+
+	t.Run("recipe-only change", func(t *testing.T) {
+		fx, _, _, _, _, _ := firstAdvance(t)
+		good1 := fx.record(t).Good
+		editBuildCmd(t, fx.manifest, `"build":"sh build.sh"`, `"build":"sh build.sh --v2"`)
+		series1, err := fx.fork(t).ReadSeries()
+		if err != nil {
+			t.Fatal(err)
+		}
+		newRecipe1 := forkBuild{Fork: fx.fork(t), Series: series1}.recipe()
+		r1, out1, _ := fx.launch(t, "podman")
+		if r1.failed || len(fx.builds) != 2 {
+			t.Fatalf("recipe-only rebuild failed: %+v builds=%d\n%s", r1, len(fx.builds), out1)
+		}
+		wantLine := fmt.Sprintf("forkpack/tool: its build recipe changed (%s -> %s) since the good build %s; replaying the series",
+			shortSHA(good1.Recipe), shortSHA(newRecipe1), run.GoodBuildLabel(good1))
+		if !strings.Contains(out1, wantLine) || strings.Contains(out1, "series or build recipe") {
+			t.Fatalf("plain launch output = %q\nwant %q without ambiguous phrasing", out1, wantLine)
+		}
+
+		good2 := fx.record(t).Good
+		editBuildCmd(t, fx.manifest, `"build":"sh build.sh --v2"`, `"build":"sh build.sh --v3"`)
+		series2, err := fx.fork(t).ReadSeries()
+		if err != nil {
+			t.Fatal(err)
+		}
+		newRecipe2 := forkBuild{Fork: fx.fork(t), Series: series2}.recipe()
+		r2, term := fx.launchReported(t)
+		if r2.failed || len(fx.builds) != 3 {
+			t.Fatalf("reported recipe-only rebuild failed: %+v builds=%d\n%s", r2, len(fx.builds), term)
+		}
+		wantWhy := fmt.Sprintf(", its build recipe changed (%s -> %s) since the good build %s",
+			shortSHA(good2.Recipe), shortSHA(newRecipe2), run.GoodBuildLabel(good2))
+		if !strings.Contains(term, wantWhy) || strings.Contains(term, "series or build recipe") {
+			t.Fatalf("reported launch output = %q\nwant %q without ambiguous phrasing", term, wantWhy)
+		}
+	})
+
+	t.Run("series and build recipe change", func(t *testing.T) {
+		fx, _, _, _, _, _ := firstAdvance(t)
+		good := fx.record(t).Good
+		editPatch(t, fx.forkDir, "Subject: [PATCH 1/2]", "Subject: [PATCH 1/2] both")
+		editBuildCmd(t, fx.manifest, `"build":"sh build.sh"`, `"build":"sh build.sh --both"`)
+		newSeries, err := fx.fork(t).ReadSeries()
+		if err != nil {
+			t.Fatal(err)
+		}
+		newRecipe := forkBuild{Fork: fx.fork(t), Series: newSeries}.recipe()
+		r, out, _ := fx.launch(t, "podman")
+		if r.failed || len(fx.builds) != 2 {
+			t.Fatalf("combined rebuild failed: %+v builds=%d\n%s", r, len(fx.builds), out)
+		}
+		wantLine := fmt.Sprintf("forkpack/tool: its patch series digest (%s -> %s) and build recipe (%s -> %s) changed since the good build %s; replaying the edited series",
+			shortSHA(good.Series), shortSHA(newSeries.Digest), shortSHA(good.Recipe), shortSHA(newRecipe), run.GoodBuildLabel(good))
+		if !strings.Contains(out, wantLine) || strings.Contains(out, "series or build recipe") {
+			t.Fatalf("combined change output = %q\nwant %q", out, wantLine)
+		}
+	})
+
+	t.Run("patch branch commit change", func(t *testing.T) {
+		fx := newPatchBranchAdvanceFixture(t)
+		first, out1, _ := fx.launch(t, "podman")
+		if first.failed || len(fx.builds) != 1 {
+			t.Fatalf("initial patch branch build failed: %+v\n%s", first, out1)
+		}
+		good := fx.record(t).Good
+		fx.patchBranchCommit(t, map[int]string{10: "ten", 12: "twelve", 14: "fourteen"})
+		fx.later(2 * time.Hour)
+		r, out2, _ := fx.launch(t, "podman")
+		if r.failed || len(fx.builds) != 2 {
+			t.Fatalf("patch branch rebuild failed: %+v builds=%d\n%s", r, len(fx.builds), out2)
+		}
+		newGood := fx.record(t).Good
+		wantLine := fmt.Sprintf("forkpack/tool: its patch branch commit changed (%s -> %s) since the good build %s; replaying the edited series",
+			good.PatchBranch, newGood.PatchBranch, run.GoodBuildLabel(good))
+		if !strings.Contains(out2, wantLine) || strings.Contains(out2, "series or build recipe") {
+			t.Fatalf("patch branch output = %q\nwant %q", out2, wantLine)
+		}
+	})
+}
