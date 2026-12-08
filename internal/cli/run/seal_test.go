@@ -37,12 +37,12 @@ import (
 // sealedEnvAllowlist is every -e NAME a sealed launch may hand its jail. Adding one is a decision
 // about what a fork's build may see; graphics is present only as an explicit disabled value.
 var sealedEnvAllowlist = map[string]bool{
-	"CARGO_HOME": true, "COPILOT_ALLOW_ALL": true, "EDITOR": true, "GIT_PAGER": true, "GOPATH": true,
+	"CARGO_HOME": true, "COPILOT_ALLOW_ALL": true, "EDITOR": true, "GIT_PAGER": true, "GOCACHE": true, "GOMODCACHE": true, "GOPATH": true,
 	"HOME": true, "IS_SANDBOX": true, "JAIL_HOME": true, "LD_LIBRARY_PATH": true, "MISE_CACHE_DIR": true,
 	"MISE_DATA_DIR": true, "MISE_ENV": true,
 	"MISE_PYTHON_GITHUB_ATTESTATIONS": true, "MISE_PYTHON_PRECOMPILED_FLAVOR": true,
 	"MISE_TRUSTED_CONFIG_PATHS": true, "MISE_YES": true, "NPM_CONFIG_CACHE": true, "NPM_CONFIG_PREFIX": true, "YARN_CACHE_FOLDER": true,
-	"NPM_CONFIG_FUND": true, "NPM_CONFIG_UPDATE_NOTIFIER": true,
+	"NPM_CONFIG_FUND": true, "NPM_CONFIG_UPDATE_NOTIFIER": true, "npm_config_cache": true,
 	"OVERMIND_SOCKET": true, "PAGER": true, "RUSTUP_HOME": true, "TZ": true,
 	"VISUAL": true, "YOLO_AGENT_UPDATES": true, "YOLO_CONTEXT_DIR": true,
 	"YOLO_CONTRACT_TAGS": true, "YOLO_DURABLE_DIR": true, "YOLO_HOST_CA_FILE": true, "YOLO_HOME_STATE": true, "YOLO_HOST_DIR": true, "YOLO_HOST_LAYERS": true,
@@ -373,6 +373,8 @@ func TestASealedLaunchHandsTheJailNoCrossing(t *testing.T) {
 		case sealWithin(ws, src), sealWithin(filepath.Join(paths.AgentsDir(), cname), src), repo != "" && sealWithin(repo, src):
 		case src == hostNixStore && dest == hostNixStore:
 			// FP-D11 keeps the host's store, read-only, for store-delivered packages: toolchain.
+		case src == paths.SealedBuildCacheDir() && dest == "/var/cache/yolo-build":
+			// SBC-D2: the dedicated, credential-free sealed build cache store.
 		default:
 			t.Errorf("a sealed launch binds the host's %s at %s", src, dest)
 		}
@@ -645,5 +647,94 @@ func TestASealedBuildsNetworkDisclosureIsWhatItsLaunchApplies(t *testing.T) {
 	}
 	if sealedBuildSharesNetns("container", false, func(string) bool { return true }) {
 		t.Error("Apple Container's sealed build is said to share the launcher's network; it runs on its own bridge")
+	}
+}
+
+func TestSealedBuildCacheMountAndEnv(t *testing.T) {
+	// Sealed end-to-end launch: mounts paths.SealedBuildCacheDir() at /var/cache/yolo-build,
+	// creates go-build/go-mod/npm subdirs (0o755), and sets all four Go/npm cache env vars.
+	sealedArgv, _, _, _ := sealedLaunch(t, true)
+	cacheRoot := paths.SealedBuildCacheDir()
+	if got := sealedBindSources(sealedArgv)["/var/cache/yolo-build"]; got != cacheRoot {
+		t.Errorf("sealed /var/cache/yolo-build source = %q, want %q", got, cacheRoot)
+	}
+	for _, sub := range []string{"go-build", "go-mod", "npm"} {
+		info, err := os.Stat(filepath.Join(cacheRoot, sub))
+		if err != nil {
+			t.Fatalf("sealed build cache subdir %s missing: %v", sub, err)
+		}
+		if !info.IsDir() {
+			t.Errorf("sealed build cache subdir %s is not a directory", sub)
+		}
+	}
+	wantEnv := map[string]string{
+		"GOCACHE":          "/var/cache/yolo-build/go-build",
+		"GOMODCACHE":       "/var/cache/yolo-build/go-mod",
+		"NPM_CONFIG_CACHE": "/var/cache/yolo-build/npm",
+		"npm_config_cache": "/var/cache/yolo-build/npm",
+	}
+	for k, want := range wantEnv {
+		if got, ok := envValue(sealedArgv, k); !ok || got != want {
+			t.Errorf("sealed launch -e %s = %q (present=%v), want %q", k, got, ok, want)
+		}
+	}
+
+	// Unsealed end-to-end launch: binds neither /var/cache/yolo-build nor SealedBuildCacheDir,
+	// and leaves NPM_CONFIG_CACHE at /home/agent/.cache/npm without GOCACHE/GOMODCACHE/npm_config_cache.
+	unsealedArgv, _, _, _ := sealedLaunch(t, false)
+	if src, ok := sealedBindSources(unsealedArgv)["/var/cache/yolo-build"]; ok {
+		t.Errorf("unsealed launch unexpectedly binds /var/cache/yolo-build from %q", src)
+	}
+	for dest, src := range sealedBindSources(unsealedArgv) {
+		if src == paths.SealedBuildCacheDir() {
+			t.Errorf("unsealed launch unexpectedly binds SealedBuildCacheDir at %s", dest)
+		}
+	}
+	if got, ok := envValue(unsealedArgv, "NPM_CONFIG_CACHE"); !ok || got != "/home/agent/.cache/npm" {
+		t.Errorf("unsealed NPM_CONFIG_CACHE = %q (present=%v), want /home/agent/.cache/npm", got, ok)
+	}
+	for _, k := range []string{"GOCACHE", "GOMODCACHE", "npm_config_cache"} {
+		if got, ok := envValue(unsealedArgv, k); ok {
+			t.Errorf("unsealed launch unexpectedly sets %s=%q", k, got)
+		}
+	}
+
+	// Both container backends (podman and container) emit /var/cache/yolo-build only when
+	// in.sealed && in.sealedBuildCache != "".
+	for _, rt := range []string{"podman", "container"} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		emptyLoopholeDirs(t)
+		o := goldenOptions("/ws", home)
+		o.Sealed = true
+		in := relocationInput(t, rt, t.TempDir(), nil)
+		in.sealed = true
+		in.sealedBuildCache = "/host/build-cache"
+		argv := o.assembleRunCmd(in)
+		if got := sealedBindSources(argv)["/var/cache/yolo-build"]; got != "/host/build-cache" {
+			t.Errorf("%s sealed argv /var/cache/yolo-build = %q, want /host/build-cache", rt, got)
+		}
+
+		in.sealed = false
+		unsealed := o.assembleRunCmd(in)
+		if src, ok := sealedBindSources(unsealed)["/var/cache/yolo-build"]; ok {
+			t.Errorf("%s unsealed argv unexpectedly binds /var/cache/yolo-build from %q", rt, src)
+		}
+	}
+}
+
+func TestEnsureSealedBuildCacheFailsLoudly(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	// Block GlobalStorage() with a regular file so ensureSealedBuildCache cannot MkdirAll.
+	storage := paths.GlobalStorage()
+	if err := os.MkdirAll(filepath.Dir(storage), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(storage, []byte("not-a-dir"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureSealedBuildCache(); err == nil {
+		t.Fatal("ensureSealedBuildCache() succeeded when GlobalStorage() is a file, want error")
 	}
 }

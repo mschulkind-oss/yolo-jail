@@ -124,6 +124,11 @@ type assembleInput struct {
 	// sealed is THE SEAL (Options.Sealed, seal.go), carried here so argv assembly withholds every
 	// crossing site it emits. False for every launch but a fork build.
 	sealed bool
+	// sealedBuildCache is the host side of /var/cache/yolo-build (paths.SealedBuildCacheDir):
+	// the persistent, credential-free Go/npm build cache mounted only into sealed container
+	// builds (seal.go, docs/design/sealed-build-cache.md SBC-D2). Empty on unsealed launches
+	// and on hand-built test inputs that do not opt in.
+	sealedBuildCache string
 	// captureJail is Options.captureJail: this launch is a capture jail, sealed or not, which is
 	// handed none of the user config's `mise_tools` (jailMiseTools, FP-D19). False for every
 	// ordinary launch, and for every hand-built assembleInput in a test.
@@ -1247,10 +1252,14 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 			graphicsEnabled = "1"
 		}
 	}
+	npmConfigCache := "/home/agent/.cache/npm"
+	if in.sealed && in.sealedBuildCache != "" {
+		npmConfigCache = sealedBuildCacheContainerDir + "/npm"
+	}
 	env := []string{
 		"-e", "JAIL_HOME=/home/agent",
 		"-e", "NPM_CONFIG_PREFIX=/home/agent/.npm-global",
-		"-e", "NPM_CONFIG_CACHE=/home/agent/.cache/npm",
+		"-e", "NPM_CONFIG_CACHE=" + npmConfigCache,
 		// Yarn classic takes /usr/local/share as root's home, and the jail runs as uid 0, so without
 		// this its cache lands outside ~/.cache and the yarn host-cache alias (OQ-BF11) is inert
 		// (TestAssemblePinsTheYarnCacheUnderTheCacheMount).
@@ -1279,6 +1288,13 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 		// it, and core names no agent (docs/reference/agent-directory-map.md, Survey defects).
 		"-e", "PAGER=cat",
 		"-e", "GIT_PAGER=cat",
+	}
+	if in.sealed && in.sealedBuildCache != "" {
+		env = append(env,
+			"-e", "GOCACHE="+sealedBuildCacheContainerDir+"/go-build",
+			"-e", "GOMODCACHE="+sealedBuildCacheContainerDir+"/go-mod",
+			"-e", "npm_config_cache="+sealedBuildCacheContainerDir+"/npm",
+		)
 	}
 	if in.hostTZ != "" {
 		env = append(env, "-e", "TZ="+in.hostTZ)

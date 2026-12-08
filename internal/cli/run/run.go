@@ -2640,11 +2640,19 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	}
 	// A SEALED BUILD'S ~/.cache AND /mise ARE ITS OWN: private directories of its workspace, made
 	// before the argv names them (seal.go). Every other launch binds the machine's shared two.
+	// Its Go/npm build cache is the dedicated persistent store under GlobalStorage (SBC-D1, SBC-D4).
+	var sealedBuildCache string
 	if o.Sealed {
 		var serr error
 		if cacheDir, miseStore, serr = sealedStores(o.Workspace); serr != nil {
 			out.printf("[bold red]could not make the sealed build's own cache and mise store: %s[/bold red]",
 				serr.Error())
+			lock.Close()
+			return 1
+		}
+		if sealedBuildCache, serr = ensureSealedBuildCache(); serr != nil {
+			out.printf("[bold red]could not prepare the sealed build cache (%s): %s. Check permissions on %s.[/bold red]",
+				paths.SealedBuildCacheDir(), serr.Error(), paths.GlobalStorage())
 			lock.Close()
 			return 1
 		}
@@ -2694,6 +2702,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		miseStore:            miseStore,
 		cacheDir:             cacheDir,
 		sealed:               o.Sealed,
+		sealedBuildCache:     sealedBuildCache,
 		captureJail:          o.captureJail(),
 		sealedTree:           o.SealedTree,
 		hostTZ:               detectHostTZ(),

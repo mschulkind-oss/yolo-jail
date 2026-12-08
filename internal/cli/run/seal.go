@@ -105,6 +105,7 @@ package run
 // under a home directory no bind makes writable (docs/reference/pi-extensions.md PPX-D41).
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -123,9 +124,32 @@ import (
 // sealedStoreLeaves are the private ~/.cache and /mise of a sealed build, under its workspace's
 // state dir: the build's own, so nothing it writes there reaches any other jail.
 const (
-	sealedCacheLeaf = "build-cache"
-	sealedMiseLeaf  = "build-mise"
+	sealedCacheLeaf              = "build-cache"
+	sealedMiseLeaf               = "build-mise"
+	sealedBuildCacheContainerDir = "/var/cache/yolo-build"
 )
+
+var sealedBuildCacheSubdirs = []string{"go-build", "go-mod", "npm"}
+
+// ensureSealedBuildCache creates the dedicated, credential-free persistent build-cache root
+// (paths.SealedBuildCacheDir) and its go-build, go-mod, and npm subdirectories (0o755) for a
+// sealed container launch (docs/design/sealed-build-cache.md SBC-D1, SBC-D4).
+func ensureSealedBuildCache() (string, error) {
+	root := paths.SealedBuildCacheDir()
+	if root == "" {
+		return "", fmt.Errorf("could not resolve sealed build cache directory (HOME is unset or root)")
+	}
+	for _, d := range append([]string{root},
+		filepath.Join(root, sealedBuildCacheSubdirs[0]),
+		filepath.Join(root, sealedBuildCacheSubdirs[1]),
+		filepath.Join(root, sealedBuildCacheSubdirs[2]),
+	) {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return "", err
+		}
+	}
+	return root, nil
+}
 
 // sealedChannel is the channel a sealed launch delivers: no env_sources, no pack env, no provider,
 // no profile and no caller token. Its credential scope is the gate's answer to an empty input, so

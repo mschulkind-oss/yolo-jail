@@ -389,3 +389,30 @@ func TestHostScratchDir(t *testing.T) {
 		t.Errorf("HostScratchDir() with empty HOME = %q, want empty", empty)
 	}
 }
+
+func TestSealedBuildCacheDir(t *testing.T) {
+	if SealedBuildCacheLeaf != "build-cache" {
+		t.Fatalf("SealedBuildCacheLeaf = %q, want %q", SealedBuildCacheLeaf, "build-cache")
+	}
+	t.Setenv("HOME", "/home/someone")
+	got := SealedBuildCacheDir()
+	want := filepath.Join(GlobalStorage(), "build-cache")
+	if got != want {
+		t.Errorf("SealedBuildCacheDir() = %q, want %q", got, want)
+	}
+	if !scopeUnderOrEqual(got, GlobalStorage()) {
+		t.Errorf("SealedBuildCacheDir() %q is not under GlobalStorage() %q", got, GlobalStorage())
+	}
+	for _, shared := range []string{GlobalCache(), GlobalHome(), GlobalMise()} {
+		if scopeUnderOrEqual(got, shared) || scopeUnderOrEqual(shared, got) {
+			t.Errorf("SealedBuildCacheDir() %q overlaps %q", got, shared)
+		}
+	}
+	if gotUnder := SealedBuildCacheDirUnder("/custom/home"); gotUnder != "/custom/home/.local/share/yolo-jail/build-cache" {
+		t.Errorf("SealedBuildCacheDirUnder = %q", gotUnder)
+	}
+	t.Setenv("HOME", "")
+	if empty := SealedBuildCacheDir(); empty != "" {
+		t.Errorf("SealedBuildCacheDir() with empty HOME = %q, want empty", empty)
+	}
+}

@@ -993,6 +993,31 @@ const MacosUserMachineLeaf = "macos-user"
 // GlobalCache returns the shared cache dir.
 func GlobalCache() string { return filepath.Join(GlobalStorage(), "cache") }
 
+// SealedBuildCacheLeaf is the state-dir child holding the dedicated,
+// credential-free persistent build cache for sealed container build jails
+// (docs/design/sealed-build-cache.md SBC-D1).
+const SealedBuildCacheLeaf = "build-cache"
+
+// SealedBuildCacheDir returns $HOME/.local/share/yolo-jail/build-cache — the
+// persistent build-cache root for sealed container builds — or "" when no real
+// home resolves (home() fell back to "/").
+//
+// ⚠ DELIBERATELY NOT UNDER GlobalCache(), GlobalHome(), OR GlobalMise().
+// Those stores are mounted into ordinary jails or hold host-facing state; the
+// sealed build cache is mounted only into sealed container builds.
+func SealedBuildCacheDir() string {
+	h := home()
+	if h == "/" {
+		return ""
+	}
+	return SealedBuildCacheDirUnder(h)
+}
+
+// SealedBuildCacheDirUnder is SealedBuildCacheDir under an EXPLICIT home.
+func SealedBuildCacheDirUnder(home string) string {
+	return filepath.Join(GlobalStorageUnder(home), SealedBuildCacheLeaf)
+}
+
 const hostScratchLeaf = "scratch"
 
 // HostScratchDir returns $HOME/.local/share/yolo-jail/scratch — the host-only,
