@@ -63,7 +63,7 @@ const RefusedStatus = 78
 // stop on these: macos-user checks them before its legacy log-marker classification,
 // and the container stops on every non-zero wrapper status. Ordinary setup failures
 // accepted by the user (or run without a terminal) still return zero.
-// 79–82 are reserved here, outside sysexits (64–78) and signal statuses (128+N).
+// 79–83 are reserved here, outside sysexits (64–78) and signal statuses (128+N).
 const (
 	StageRefusedStatus   = 79 // setup refused; independent of whether its marker was writable
 	StageAbortedStatus   = 80 // the human explicitly declined to continue
@@ -72,6 +72,7 @@ const (
 	// Only a backend that checks for it before the first log write exits with it (macos-user's
 	// guest-bin check, macosuser.guestBinCheck); Script itself never does.
 	StageYoloMissingStatus = 82
+	StageInterruptedStatus = 83 // log writer stopped while the log remained writable
 )
 
 // StartupLogName is the provisioning log's file name, in the workspace's logs directory, and
@@ -269,19 +270,29 @@ func Script(logPath, setup string, color bool) string {
 		"(" + setup + ") 2>&1 | " + appendLog + " --tee >&2; " +
 		`_pstatus=("${PIPESTATUS[@]}"); _prc="${_pstatus[0]}"; _plog="${_pstatus[1]}"; ` +
 		`if [ "$_prc" -ne 0 ]; then ` +
-		`printf "` + FailedMarker + ` (exit %s)\n" "$_prc" | ` + appendLog + ` || _plog=1; ` +
+		`_pmark=0; printf "` + FailedMarker + ` (exit %s)\n" "$_prc" | ` + appendLog + ` || _pmark=1; ` +
 		`if [ "$_prc" -eq ` + refused + ` ]; then ` +
 		`printf "` + red + `✗ Provisioning refused the launch (exit %s): the reason is above — log: ` +
 		dquoteEscape(logPath) + reset + `\n" "$_prc" >&2; ` +
 		"exit " + strconv.Itoa(StageRefusedStatus) + "; fi; " +
-		`if [ "$_plog" -ne 0 ]; then ` + logFailure(logPath) + "; fi; " +
+		`if [ "$_pmark" -ne 0 ]; then ` + logFailure(logPath) + "; fi; " +
+		`if [ "$_plog" -ne 0 ]; then ` + logInterrupted() + "; fi; " +
 		`printf "` + red + `✗ Provisioning failed (exit %s) — log: ` +
 		dquoteEscape(logPath) + reset + `\n" "$_prc" >&2; ` +
 		`if [ -t 0 ] && [ "${YOLO_PROVISION_PROMPT:-1}" != "0" ]; then ` +
 		`printf "Provisioning failed — continue anyway? [Y/n] " >&2; ` +
 		`read -r _ans; case "$_ans" in [nN]*) exit ` + strconv.Itoa(StageAbortedStatus) + ";; esac; " +
 		"fi; fi; " +
-		`if [ "$_plog" -ne 0 ]; then ` + logFailure(logPath) + "; fi"
+		`if [ "$_plog" -ne 0 ]; then ` +
+		`if printf "PROVISIONING INTERRUPTED (writer exit %s)\n" "$_plog" | ` + appendLog + `; then ` +
+		logInterrupted() + `; else ` + logFailure(logPath) + `; fi; fi`
+}
+
+// logInterrupted reports that provisioning was interrupted while the log remained writable,
+// naming `yolo` as the next step without blaming permissions or disk space.
+func logInterrupted() string {
+	return `printf "Provisioning interrupted — run yolo again to continue.\n" >&2; exit ` +
+		strconv.Itoa(StageInterruptedStatus)
 }
 
 // logFailure uses stderr because the log is precisely what cannot be trusted here.

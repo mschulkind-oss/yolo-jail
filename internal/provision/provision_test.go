@@ -442,3 +442,178 @@ func TestStartupLogWorkspaceInvertsStartupLog(t *testing.T) {
 		}
 	}
 }
+
+func fakeYoloDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	script := `#!/bin/sh
+if [ "$1" != "internal" ] || [ "$2" != "log-append" ]; then
+	exit 2
+fi
+ws="$3"
+name="$4"
+mode="$5"
+log="$ws/.yolo/logs/$name"
+case "$mode" in
+--reset)
+	if [ "${FAKE_YOLO_FAIL_RESET:-0}" != "0" ]; then
+		exit "${FAKE_YOLO_FAIL_RESET}"
+	fi
+	mkdir -p "$(dirname "$log")" && cat > "$log"
+	;;
+--tee)
+	if [ "${FAKE_YOLO_FAIL_TEE:-0}" != "0" ]; then
+		exit "${FAKE_YOLO_FAIL_TEE}"
+	fi
+	tee -a "$log"
+	;;
+*)
+	if [ "${FAKE_YOLO_FAIL_APPEND:-0}" != "0" ]; then
+		exit "${FAKE_YOLO_FAIL_APPEND}"
+	fi
+	cat >> "$log"
+	;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "yolo"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func runStageWithFakeYolo(t *testing.T, setup string, stdin *os.File, extraEnv ...string) (rc int, stdout, stderr, log string) {
+	t.Helper()
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("no bash on PATH; the stage script is bash")
+	}
+	logPath := StartupLog(t.TempDir())
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bash, "-c", Script(logPath, setup, false)+"; echo TARGET-REACHED")
+	cmd.Env = append(os.Environ(), "PATH="+fakeYoloDir(t)+":"+os.Getenv("PATH"))
+	cmd.Env = append(cmd.Env, extraEnv...)
+	if stdin != nil {
+		cmd.Stdin = stdin
+	}
+	var out, errb strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err = cmd.Run()
+	if ee, ok := err.(*exec.ExitError); ok {
+		rc = ee.ExitCode()
+	} else if err != nil {
+		t.Fatalf("the stage script could not be run: %v", err)
+	}
+	body, _ := os.ReadFile(logPath)
+	return rc, out.String(), errb.String(), string(body)
+}
+
+func TestInterruptedWriterWithFailedSetupAndWritableLog(t *testing.T) {
+	rc, stdout, stderr, log := runStageWithFakeYolo(t, Setup("exit 141"), nil, "FAKE_YOLO_FAIL_TEE=1")
+	if rc != StageInterruptedStatus {
+		t.Errorf("rc = %d, want StageInterruptedStatus (%d); stderr:\n%s", rc, StageInterruptedStatus, stderr)
+	}
+	if strings.Contains(stdout, "TARGET-REACHED") {
+		t.Errorf("the target ran after an interrupted provisioning stage:\n%s", stdout)
+	}
+	if !strings.Contains(stderr, "Provisioning interrupted — run yolo again to continue.") {
+		t.Errorf("stderr does not report interrupt with yolo next step:\n%s", stderr)
+	}
+	for _, forbidden := range []string{"Provisioning log could not be written", "permissions", "disk space"} {
+		if strings.Contains(stderr, forbidden) {
+			t.Errorf("stderr must not mention %q when the log is writable:\n%s", forbidden, stderr)
+		}
+	}
+	if !strings.Contains(log, FailedMarker) {
+		t.Errorf("expected FailedMarker in writable log:\n%s", log)
+	}
+}
+
+func TestInterruptedWriterWithSucceededSetupAndWritableLog(t *testing.T) {
+	rc, stdout, stderr, log := runStageWithFakeYolo(t, Setup("true"), nil, "FAKE_YOLO_FAIL_TEE=143")
+	if rc != StageInterruptedStatus {
+		t.Errorf("rc = %d, want StageInterruptedStatus (%d); stderr:\n%s", rc, StageInterruptedStatus, stderr)
+	}
+	if strings.Contains(stdout, "TARGET-REACHED") {
+		t.Errorf("the target ran after an interrupted provisioning stage:\n%s", stdout)
+	}
+	if !strings.Contains(stderr, "Provisioning interrupted — run yolo again to continue.") {
+		t.Errorf("stderr does not report interrupt with yolo next step:\n%s", stderr)
+	}
+	for _, forbidden := range []string{"Provisioning log could not be written", "permissions", "disk space"} {
+		if strings.Contains(stderr, forbidden) {
+			t.Errorf("stderr must not mention %q when the log is writable:\n%s", forbidden, stderr)
+		}
+	}
+	if strings.Contains(log, FailedMarker) {
+		t.Errorf("probe line must not contain FailedMarker when setup succeeded:\n%s", log)
+	}
+	if !strings.Contains(log, "PROVISIONING INTERRUPTED (writer exit 143)") {
+		t.Errorf("expected non-empty interrupt probe line in log:\n%s", log)
+	}
+}
+
+func TestGenuinelyUnwritableLogStillExitsStageLogFailedStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup string
+		env   []string
+	}{
+		{
+			name:  "failed reset",
+			setup: Setup("true"),
+			env:   []string{"FAKE_YOLO_FAIL_RESET=1"},
+		},
+		{
+			name:  "failed marker append when setup failed",
+			setup: Setup("exit 1"),
+			env:   []string{"FAKE_YOLO_FAIL_APPEND=1"},
+		},
+		{
+			name:  "failed tee and failed marker append when setup failed",
+			setup: Setup("exit 141"),
+			env:   []string{"FAKE_YOLO_FAIL_TEE=1", "FAKE_YOLO_FAIL_APPEND=1"},
+		},
+		{
+			name:  "failed tee and failed probe append when setup succeeded",
+			setup: Setup("true"),
+			env:   []string{"FAKE_YOLO_FAIL_TEE=1", "FAKE_YOLO_FAIL_APPEND=1"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rc, stdout, stderr, _ := runStageWithFakeYolo(t, tc.setup, nil, tc.env...)
+			if rc != StageLogFailedStatus {
+				t.Errorf("rc = %d, want StageLogFailedStatus (%d); stderr:\n%s", rc, StageLogFailedStatus, stderr)
+			}
+			if strings.Contains(stdout, "TARGET-REACHED") {
+				t.Errorf("the target ran despite an unwritable log:\n%s", stdout)
+			}
+			if !strings.Contains(stderr, "Provisioning log could not be written") {
+				t.Errorf("stderr missing logFailure message:\n%s", stderr)
+			}
+		})
+	}
+}
+
+func TestRefusalWinsOverFailingWriterAndUnwritableLog(t *testing.T) {
+	rc, stdout, stderr, _ := runStageWithFakeYolo(
+		t,
+		Setup("exit "+strconv.Itoa(RefusedStatus)),
+		nil,
+		"FAKE_YOLO_FAIL_TEE=1",
+		"FAKE_YOLO_FAIL_APPEND=1",
+	)
+	if rc != StageRefusedStatus {
+		t.Errorf("rc = %d, want StageRefusedStatus (%d); stderr:\n%s", rc, StageRefusedStatus, stderr)
+	}
+	if strings.Contains(stdout, "TARGET-REACHED") {
+		t.Errorf("the target ran after RefusedStatus:\n%s", stdout)
+	}
+	if !strings.Contains(stderr, "refused the launch") {
+		t.Errorf("stderr missing refusal message:\n%s", stderr)
+	}
+	if strings.Contains(stderr, "Provisioning log could not be written") {
+		t.Errorf("refusal must win over logFailure:\n%s", stderr)
+	}
+}

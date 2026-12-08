@@ -83,3 +83,30 @@ func TestARefusalAtATerminalDoesNotOfferToContinue(t *testing.T) {
 		t.Errorf("the target ran after a refusal at a terminal:\n%s", stdout)
 	}
 }
+
+// AT A TERMINAL, an interrupted writer with a writable log exits with StageInterruptedStatus
+// and never prompts "continue anyway?" or reaches the target.
+func TestAnInterruptedWriterAtATerminalDoesNotPromptOrReachTarget(t *testing.T) {
+	master, slave := openPty(t)
+	if _, err := master.Write([]byte("y\n")); err != nil {
+		t.Fatal(err)
+	}
+	rc, stdout, stderr, _ := runStageWithFakeYolo(t, Setup("exit 141"), slave, "FAKE_YOLO_FAIL_TEE=1")
+	if strings.Contains(stderr, "continue anyway?") {
+		t.Errorf("an interrupted writer at a terminal offered to continue:\n%s", stderr)
+	}
+	if rc != StageInterruptedStatus {
+		t.Errorf("rc = %d, want StageInterruptedStatus (%d); stderr:\n%s", rc, StageInterruptedStatus, stderr)
+	}
+	if strings.Contains(stdout, "TARGET-REACHED") {
+		t.Errorf("the target ran after an interrupted writer at a terminal:\n%s", stdout)
+	}
+	if !strings.Contains(stderr, "Provisioning interrupted — run yolo again to continue.") {
+		t.Errorf("stderr missing interrupt message:\n%s", stderr)
+	}
+	for _, forbidden := range []string{"Provisioning log could not be written", "permissions", "disk space"} {
+		if strings.Contains(stderr, forbidden) {
+			t.Errorf("stderr must not mention %q when the log is writable:\n%s", forbidden, stderr)
+		}
+	}
+}
