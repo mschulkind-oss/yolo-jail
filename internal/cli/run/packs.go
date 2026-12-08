@@ -151,6 +151,10 @@ func (o *Options) stagePacks(cname string) (string, []*packload.Pack, []jailcont
 // noteWorkspacePacks prints one non-suppressible provenance line per workspace-selected pack
 // on every launch (docs/reference/workspace-packs.md, "Collaborator visibility and approval", WP-D2, WP-D3).
 func (o *Options) noteWorkspacePacks(wsRes config.WorkspacePacksResult) {
+	if o.workspacePacksNoted {
+		return
+	}
+	o.workspacePacksNoted = true
 	out := o.pr(o.Stderr)
 	for _, outcome := range wsRes.Outcomes {
 		switch outcome.Status {
@@ -165,6 +169,57 @@ func (o *Options) noteWorkspacePacks(wsRes config.WorkspacePacksResult) {
 				richtext.Escape(outcome.Name), richtext.Escape(outcome.File)))
 		}
 	}
+}
+
+// configuredPacksForAttachDiff resolves the user's configured packs read-only (with no
+// network refresh and no throwaway pack-tree staging) so a warm attach can compute
+// diffPackSets against the running jail's live tree. Returns ok=false when any entry
+// cannot be resolved in place (for example, an unfetched git pack or a filtered entry
+// whose temp dir is removed on return) so the caller falls back to full refresh/staging.
+func (o *Options) configuredPacksForAttachDiff() ([]*packload.Pack, config.WorkspacePacksResult, bool) {
+	entries, wsRes, err := config.LoadEffectivePacksWithTrial(o.Workspace, o.TrialLayer, func(string) {})
+	if err != nil {
+		return nil, config.WorkspacePacksResult{}, false
+	}
+	entries = o.narrowedPackEntries(entries)
+	if problems := packload.EmbeddedProblems(); len(problems) > 0 {
+		return nil, config.WorkspacePacksResult{}, false
+	}
+	resolveEntry := func(entry config.PackEntry) (*packload.Pack, error) {
+		if !entry.Embedded() && entry.Skills == nil && (len(entry.Only) > 0 || len(entry.Exclude) > 0) {
+			return nil, fmt.Errorf("filtered pack %s requires staging", entry.Name)
+		}
+		if entry.Embedded() && entry.Skills == nil && (len(entry.Only) > 0 || len(entry.Exclude) > 0) {
+			return nil, fmt.Errorf("filtered embedded pack %s requires staging", entry.Name)
+		}
+		if entry.Local != "" && entry.Skills == nil {
+			return nil, fmt.Errorf("local working-tree pack %s requires staging", entry.Name)
+		}
+		res, err := config.ResolvePack(entry, config.ResolvePackSpec{
+			ReadOnlyStore: true,
+			Getenv:        o.Getenv,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if res.WorkingTreeFallback != "" || len(res.Problems) > 0 || res.Pack == nil {
+			return nil, fmt.Errorf("pack %s requires full staging", entry.Name)
+		}
+		res.Pack.WorkspaceFile = entry.WorkspaceFile
+		return res.Pack, nil
+	}
+	sel, err := config.SelectPacks(entries, config.PackSelectSpec{
+		Resolve:   resolveEntry,
+		FailFast:  true,
+		Selection: o.launchSelection(),
+		Join: func(p *packload.Pack) (*packload.Pack, error) {
+			return resolveEntry(config.EmbeddedPackEntry(p.Name))
+		},
+	})
+	if err != nil || sel.ClosureErr != nil {
+		return nil, config.WorkspacePacksResult{}, false
+	}
+	return sel.Packs(), wsRes, true
 }
 
 // stagePacksInto is stagePacks' body: it stages the selected packs into stagingRoot, a tree

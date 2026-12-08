@@ -252,7 +252,6 @@ func Run(opts Options) (rc int) {
 			o.takeBackUnapprovedCeiling()
 		}
 	}()
-	o.refreshPacks()
 	cfgSp := o.Perf.Span("launch.probe.config")
 	cfg, ok := o.loadAndValidateConfig()
 	cfgSp.End()
@@ -507,13 +506,20 @@ func Run(opts Options) (rc int) {
 	o.herdr = &herdrPane{}
 	defer o.releaseHerdrAgent()
 	var staged stagedPacks
-	stagedOK := o.withPhase("launch.stage_packs", "Staging packs", func() bool {
-		var ok bool
-		staged, ok = o.stageRunPacks(cname)
-		return ok
-	})
-	if !stagedOK {
-		return 1
+	if fastStaged, diff, ok := o.tryFastWarmAttachPacks(cname, rt); ok {
+		staged = fastStaged
+		o.fastAttached = true
+		o.fastAttachDiff = diff
+	} else {
+		o.refreshPacks()
+		stagedOK := o.withPhase("launch.stage_packs", "Staging packs", func() bool {
+			var ok bool
+			staged, ok = o.stageRunPacks(cname)
+			return ok
+		})
+		if !stagedOK {
+			return 1
+		}
 	}
 	staged.hostImportExclusions = selectedHostImportExclusions(hostImportExclusions, staged.packs)
 	// THE repo_instructions MODE, resolved once and handed to every staged pack, above the dispatch so
@@ -611,7 +617,16 @@ func Run(opts Options) (rc int) {
 	chanSp := o.Perf.Span("launch.channel")
 	channel, err := o.launchChannel(cfg, staged.packs)
 	chanSp.End()
-	if err != nil {
+	if err != nil && o.fastAttached {
+		// The running jail's packs cannot compose this entry's channel (e.g. a profile
+		// added since boot): fall back to full refresh and staging so attachExisting's
+		// skew disposition (settleAttachSkew) handles it with diff and restart prompt.
+		var ok bool
+		staged, channel, ok = o.fallbackFromFastAttach(cfg, rt, cname, hostImportExclusions)
+		if !ok {
+			return 1
+		}
+	} else if err != nil {
 		// The composed provider table is the one thing a launch cannot disagree with
 		// itself about, so a composition that refuses refuses HERE — above the backend
 		// dispatch, before either arm starts a thing. printProviderRefusal is the same
@@ -626,6 +641,16 @@ func Run(opts Options) (rc int) {
 	grantSp := o.Perf.Span("launch.jail_grant")
 	err = o.resolveJailGrant(channel)
 	grantSp.End()
+	if err != nil && o.fastAttached {
+		var ok bool
+		staged, channel, ok = o.fallbackFromFastAttach(cfg, rt, cname, hostImportExclusions)
+		if !ok {
+			return 1
+		}
+		grantSp = o.Perf.Span("launch.jail_grant")
+		err = o.resolveJailGrant(channel)
+		grantSp.End()
+	}
 	if err != nil {
 		o.printProviderRefusal([]string{"Refusing to launch: " + err.Error()})
 		return 1
@@ -2057,6 +2082,20 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}
 		if !o.awaitPreviousKeeper(cname) {
 			return 1
+		}
+	}
+
+	if o.fastAttached {
+		var ok bool
+		staged, channel, injectedArgs, jailDaemons, ok = o.materializeFreshPacksAfterFastAttach(cfg, rt, cname, staged.hostImportExclusions)
+		if !ok {
+			return 1
+		}
+		packStaging, loadedPacks = staged.root, staged.packs
+		fullCommand = append([]string{}, injectedArgs...)
+		targetCmd = "bash"
+		if len(fullCommand) > 0 {
+			targetCmd = shquoteJoin(fullCommand)
 		}
 	}
 

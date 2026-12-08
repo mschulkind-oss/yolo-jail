@@ -303,6 +303,9 @@ func packContentDigest(root string) (string, error) {
 		}
 		switch {
 		case d.IsDir():
+			if d.Name() == ".git" && rel != "." {
+				return filepath.SkipDir
+			}
 			fmt.Fprintf(h, "d %s\n", filepath.ToSlash(rel))
 		case d.Type()&fs.ModeSymlink != 0:
 			target, err := os.Readlink(p)
@@ -469,9 +472,124 @@ type attachPackSkew struct {
 // claude binds (that release's claude declares a hook this build removed). Composing from the
 // configured packs then would deliver into that jail exactly what OQ-PK2 (c) keeps from it, so it
 // is returned as a skew, with the refusal of a selection only the configured packs satisfy.
+// tryFastWarmAttachPacks fast-paths a warm attach when a running container's pack-trees/.live
+// tree is present and readable. It loads the running jail's booted packs directly from that
+// live tree and computes diffPackSets against the configured packs read-only, skipping both
+// launch.refresh_configured_packs and throwaway launch.stage_packs work that attach immediately
+// discards. Returns ok=false whenever the jail is not running or its live tree cannot be used,
+// so the caller falls back to full refresh and staging.
+func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSetDiff, bool) {
+	if rt == "macos-user" || o.NeverAttach || o.FreshHome || o.Update || o.DryRun ||
+		o.TrialLayer != nil || o.cachedGoodOwner != "" {
+		return stagedPacks{}, packSetDiff{}, false
+	}
+	liveDir, unfound := runningJailPackTree(cname, rt)
+	if liveDir == "" || unfound != "" || liveDir == paths.LegacyPackStagingDir(cname) {
+		return stagedPacks{}, packSetDiff{}, false
+	}
+	booted, err := loadPackTree(liveDir)
+	if err != nil {
+		return stagedPacks{}, packSetDiff{}, false
+	}
+	configured, wsRes, ok := o.configuredPacksForAttachDiff()
+	if !ok {
+		return stagedPacks{}, packSetDiff{}, false
+	}
+	diff := diffPackSets(configured, booted)
+	packload.MapSkillPayloadTargets(booted, skillPayloadReadingRoot(cname, rt, liveDir))
+	adoptPackRecords(booted)
+	o.noteWorkspacePacks(wsRes)
+	if o.OnlyPacks == nil {
+		o.recordAndRetirePackLoopholes(configured)
+	}
+	return stagedPacks{
+		root:      liveDir,
+		packs:     booted,
+		briefings: quietPackBriefings(booted),
+	}, diff, true
+}
+
+// fallbackFromFastAttach runs the full pack refresh and staging path when the warm-attach
+// fast path cannot compose the entry's channel or grant over the running jail's packs.
+func (o *Options) fallbackFromFastAttach(cfg *jsonx.OrderedMap, rt, cname string,
+	hostImportExclusions map[string][]string) (stagedPacks, *packChannel, bool) {
+	o.fastAttached = false
+	o.fastAttachDiff = packSetDiff{}
+	o.refreshPacks()
+	var staged stagedPacks
+	stagedOK := o.withPhase("launch.stage_packs", "Staging packs", func() bool {
+		var ok bool
+		staged, ok = o.stageRunPacks(cname)
+		return ok
+	})
+	if !stagedOK {
+		return stagedPacks{}, nil, false
+	}
+	staged.hostImportExclusions = selectedHostImportExclusions(hostImportExclusions, staged.packs)
+	if !o.applyRepoInstructions(cfg, rt, staged.packs) {
+		return stagedPacks{}, nil, false
+	}
+	o.forkPinned = o.noteForkPins(staged.packs, rt)
+	if o.refuseNonPackTreeOverrides(staged.packs) {
+		return stagedPacks{}, nil, false
+	}
+	o.patchedTrees = o.notePatchedTrees(staged.packs)
+	if !o.selectCachedGood(rt) {
+		return stagedPacks{}, nil, false
+	}
+	channel, err := o.launchChannel(cfg, staged.packs)
+	if err != nil {
+		o.printProviderRefusal([]string{"Refusing to launch: " + err.Error()})
+		return stagedPacks{}, nil, false
+	}
+	return staged, channel, true
+}
+
+// materializeFreshPacksAfterFastAttach runs full pack refresh and staging when a launch that
+// took the warm-attach fast path ends up on the fresh-launch path (either the container stopped
+// before the launch lock was acquired, or attachExisting's contract gate restarted it).
+func (o *Options) materializeFreshPacksAfterFastAttach(cfg *jsonx.OrderedMap, rt, cname string,
+	_ map[string][]string) (stagedPacks, *packChannel, []string, []loopholes.JailDaemonSpec, bool) {
+	hostImportExclusions, err := config.LoadHostImportExclusions()
+	if err != nil {
+		o.pr(o.Stderr).printf("[bold red]Refusing host import exclusions: %s[/bold red]", err)
+		return stagedPacks{}, nil, nil, nil, false
+	}
+	staged, channel, ok := o.fallbackFromFastAttach(cfg, rt, cname, hostImportExclusions)
+	if !ok {
+		return stagedPacks{}, nil, nil, nil, false
+	}
+	if err := o.resolveJailGrant(channel); err != nil {
+		o.printProviderRefusal([]string{"Refusing to launch: " + err.Error()})
+		return stagedPacks{}, nil, nil, nil, false
+	}
+	injectedArgs := o.Args
+	if len(injectedArgs) > 0 {
+		injectedArgs = o.injectLaunchFlagsDisclosed(staged.packs, injectedArgs)
+	}
+	jailDaemons := o.jailDaemonsFor(cfg, rt, staged.packs)
+	if o.Sealed {
+		jailDaemons = nil
+	}
+	return staged, channel, injectedArgs, jailDaemons, true
+}
+
 func (o *Options) runningJailPackView(cname, rt string, cfg *jsonx.OrderedMap, fresh stagedPacks,
 	channel *packChannel, targetCmd string) (attachPackView, *attachPackSkew) {
 	dir, unfound := runningJailPackTree(cname, rt)
+	if o.fastAttached && dir != "" && dir == fresh.root {
+		return attachPackView{
+			staged:    fresh,
+			channel:   channel,
+			targetCmd: targetCmd,
+			diff:      o.fastAttachDiff,
+		}, nil
+	}
+	if o.fastAttached {
+		if configured, _, ok := o.configuredPacksForAttachDiff(); ok {
+			fresh.packs = configured
+		}
+	}
 	if dir == "" {
 		var rows []string
 		for _, p := range fresh.packs {

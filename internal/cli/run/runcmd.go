@@ -320,6 +320,11 @@ type Options struct {
 	// then on the container holds packTree, so Run's deferred discardUnheldPackTree leaves it
 	// and forgetGoneContainer removes it once the runtime answers the container is gone.
 	packTreeHeld bool
+	// fastAttached is set when Run took the warm-attach fast path (skipping pack refresh and
+	// throwaway staging because a running jail's pack-trees/.live tree was present and readable).
+	fastAttached        bool
+	fastAttachDiff      packSetDiff
+	workspacePacksNoted bool
 	// launchGuard is a container launch's signal arm from its pack staging until an arm of its own
 	// takes over, and what it would discard on a signal before then (launchguard.go). nil on
 	// macos-user and in a caller that never stages.
