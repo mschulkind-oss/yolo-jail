@@ -18,8 +18,9 @@ const (
 
 // RemovalRule attaches one explicitly known removal convention to an exact schema path.
 type RemovalRule struct {
-	Path   string
-	Policy RemovalPolicy
+	Path                string
+	Policy              RemovalPolicy
+	CrossScopeClearable bool
 }
 
 // RemovalPolicies returns only legacy paths whose null/removal behavior is uniform and known.
@@ -50,10 +51,10 @@ func ReadableRemovalPolicies() []RemovalRule {
 		{Path: "install.nix.*.platforms", Policy: RemovalEmptyList},
 		{Path: "machine.ports", Policy: RemovalEmptyList},
 		{Path: "machine.forward", Policy: RemovalEmptyList},
-		{Path: "mcp_servers.*.command", Policy: RemovalEmptyList},
-		{Path: "mcp_servers.*.args", Policy: RemovalEmptyList},
-		{Path: "mcp_servers.*.oauth.scopes", Policy: RemovalEmptyList},
-		{Path: "mcp_servers.*.requires_env", Policy: RemovalEmptyList},
+		{Path: "mcp_servers.*.command", Policy: RemovalEmptyList, CrossScopeClearable: true},
+		{Path: "mcp_servers.*.args", Policy: RemovalEmptyList, CrossScopeClearable: true},
+		{Path: "mcp_servers.*.oauth.scopes", Policy: RemovalEmptyList, CrossScopeClearable: true},
+		{Path: "mcp_servers.*.requires_env", Policy: RemovalEmptyList, CrossScopeClearable: true},
 		{Path: "env.sources", Policy: RemovalEmptyList},
 		{Path: "env.sources.*.unset", Policy: RemovalEmptyList},
 		{Path: "env.files", Policy: RemovalEmptyList},
@@ -67,14 +68,14 @@ func ReadableRemovalPolicies() []RemovalRule {
 		{Path: "host_path", Policy: RemovalEmptyList},
 		{Path: "workspace_sets.*.workspaces", Policy: RemovalEmptyList},
 		{Path: "required_capabilities", Policy: RemovalEmptyList},
-		{Path: "providers.*.capabilities", Policy: RemovalEmptyList},
+		{Path: "providers.*.capabilities", Policy: RemovalEmptyList, CrossScopeClearable: true},
 		{Path: "providers.*.variants.*.capabilities", Policy: RemovalEmptyList},
-		{Path: "providers.*.every_model.thinking", Policy: RemovalEmptyList},
-		{Path: "providers.*.every_model.accepts", Policy: RemovalEmptyList},
-		{Path: "providers.*.models.*.thinking", Policy: RemovalEmptyList},
-		{Path: "providers.*.models.*.accepts", Policy: RemovalEmptyList},
-		{Path: "model_facts.*.thinking", Policy: RemovalEmptyList},
-		{Path: "model_facts.*.accepts", Policy: RemovalEmptyList},
+		{Path: "providers.*.every_model.thinking", Policy: RemovalEmptyList, CrossScopeClearable: true},
+		{Path: "providers.*.every_model.accepts", Policy: RemovalEmptyList, CrossScopeClearable: true},
+		{Path: "providers.*.models.*.thinking", Policy: RemovalEmptyList, CrossScopeClearable: true},
+		{Path: "providers.*.models.*.accepts", Policy: RemovalEmptyList, CrossScopeClearable: true},
+		{Path: "model_facts.*.thinking", Policy: RemovalEmptyList, CrossScopeClearable: true},
+		{Path: "model_facts.*.accepts", Policy: RemovalEmptyList, CrossScopeClearable: true},
 		{Path: "allow.*.always", Policy: RemovalEmptyList},
 		{Path: "allow.*.on_request", Policy: RemovalEmptyList},
 		{Path: "allow.*.never", Policy: RemovalEmptyList},
@@ -106,7 +107,7 @@ func ReadableRemovalPolicies() []RemovalRule {
 		// the spelling the readable merge already gives that meaning (RC-D52).
 		{Path: "lsp_servers.*", Policy: RemovalOffString},
 		{Path: "install.mise.*", Policy: RemovalOffString},
-		{Path: "security.blocked_tools", Policy: RemovalEmptyList},
+		{Path: "security.blocked_tools", Policy: RemovalEmptyList, CrossScopeClearable: true},
 		{Path: "providers.*", Policy: RemovalOffString},
 		{Path: "providers.*.variants.*", Policy: RemovalOffString},
 	}

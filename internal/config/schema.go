@@ -33,10 +33,11 @@ const (
 // SchemaKey describes one concrete or wildcard path in a config vocabulary. Wildcard path
 // components name arbitrary keys/items; they are never literal accepted keys.
 type SchemaKey struct {
-	Path    string
-	Scope   SchemaScope
-	Type    SchemaType
-	Removal RemovalPolicy
+	Path                string
+	Scope               SchemaScope
+	Type                SchemaType
+	Removal             RemovalPolicy
+	CrossScopeClearable bool
 }
 
 // SchemaKeys returns the deterministic legacy JSONC path census, including retired keys kept
@@ -557,6 +558,7 @@ func ReadableSchemaKeys() []SchemaKey {
 	out := make([]SchemaKey, 0, len(paths))
 	for path, key := range paths {
 		key.Removal = readableRemovalPolicy(path)
+		key.CrossScopeClearable = readableCrossScopeClearable(path)
 		out = append(out, key)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
@@ -690,4 +692,13 @@ func readableRemovalPolicy(path string) RemovalPolicy {
 		}
 	}
 	return RemovalUnspecified
+}
+
+func readableCrossScopeClearable(path string) bool {
+	for _, rule := range ReadableRemovalPolicies() {
+		if rule.Path == path {
+			return rule.CrossScopeClearable
+		}
+	}
+	return false
 }

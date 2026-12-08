@@ -311,7 +311,13 @@ func (s *Sources) node() *srcNode {
 // contributed are then unattributed.
 func MergeConfigWithSources(base *jsonx.OrderedMap, baseSrc *Sources, override *jsonx.OrderedMap,
 	overrideSrc *Sources) (*jsonx.OrderedMap, *Sources) {
-	merged, node := mergeConfig(base, override, baseSrc.node(), overrideSrc.node())
+	if base == nil {
+		base = jsonx.NewOrderedMap()
+	}
+	if override == nil {
+		override = jsonx.NewOrderedMap()
+	}
+	merged, node := mergeReadableConfigCrossScope(base, override, baseSrc.node(), overrideSrc.node(), nil, false)
 	keepUserOffSwitchesOff(merged, node, base, baseSrc.node())
 	return merged, sourcesOf(node)
 }

@@ -405,16 +405,24 @@ func mergeReadableConfig(base, override *jsonx.OrderedMap, baseSource, overrideS
 }
 
 func mergeReadableConfigMode(base, override *jsonx.OrderedMap, baseSource, overrideSource *srcNode, path []string, clearEmptyLists bool) (*jsonx.OrderedMap, *srcNode) {
+	return mergeReadableConfigModeWithScope(base, override, baseSource, overrideSource, path, clearEmptyLists, false)
+}
+
+func mergeReadableConfigCrossScope(base, override *jsonx.OrderedMap, baseSource, overrideSource *srcNode, path []string, clearEmptyLists bool) (*jsonx.OrderedMap, *srcNode) {
+	return mergeReadableConfigModeWithScope(base, override, baseSource, overrideSource, path, clearEmptyLists, true)
+}
+
+func mergeReadableConfigModeWithScope(base, override *jsonx.OrderedMap, baseSource, overrideSource *srcNode, path []string, clearEmptyLists, crossScope bool) (*jsonx.OrderedMap, *srcNode) {
 	if len(path) != 0 {
-		return mergeReadableConfigWalk(base, override, baseSource, overrideSource, path, clearEmptyLists)
+		return mergeReadableConfigWalk(base, override, baseSource, overrideSource, path, clearEmptyLists, crossScope)
 	}
 	// Two configs' env lists meet in layer order under one key (alignEnvForMerge, RC-D50).
 	base, override, baseSource, overrideSource = alignEnvForMerge(base, override, baseSource, overrideSource)
-	merged, node := mergeReadableConfigWalk(base, override, baseSource, overrideSource, path, clearEmptyLists)
+	merged, node := mergeReadableConfigWalk(base, override, baseSource, overrideSource, path, clearEmptyLists, crossScope)
 	return canonicalEnvReset(merged, node)
 }
 
-func mergeReadableConfigWalk(base, override *jsonx.OrderedMap, baseSource, overrideSource *srcNode, path []string, clearEmptyLists bool) (*jsonx.OrderedMap, *srcNode) {
+func mergeReadableConfigWalk(base, override *jsonx.OrderedMap, baseSource, overrideSource *srcNode, path []string, clearEmptyLists, crossScope bool) (*jsonx.OrderedMap, *srcNode) {
 	track := baseSource != nil || overrideSource != nil
 	result := jsonx.NewOrderedMap()
 	var node *srcNode
@@ -450,7 +458,7 @@ func mergeReadableConfigWalk(base, override *jsonx.OrderedMap, baseSource, overr
 						}
 						continue
 					}
-					merged, mergedSource := mergeReadableConfigMode(baseMap, overrideMap, baseMapNode, overrideMapNode, appendReadablePath(path, key), clearEmptyLists)
+					merged, mergedSource := mergeReadableConfigModeWithScope(baseMap, overrideMap, baseMapNode, overrideMapNode, appendReadablePath(path, key), clearEmptyLists, crossScope)
 					if len(path) == 0 && key == "mcp_servers" {
 						secureMCPServerMerge(baseMap, overrideMap, merged)
 					}
@@ -465,8 +473,10 @@ func mergeReadableConfigWalk(base, override *jsonx.OrderedMap, baseSource, overr
 				if overrideList, ok := asList(value); ok {
 					baseListNode := node.key(key)
 					overrideListNode := overrideSource.key(key)
-					clearList := overrideListNode != nil && overrideListNode.clearList
-					if clearEmptyLists && len(overrideList) == 0 && readableMergeRemovalPolicy(appendReadablePath(path, key)) == RemovalEmptyList {
+					listPath := appendReadablePath(path, key)
+					allowClear := !crossScope || readableMergeCrossScopeClearable(listPath)
+					clearList := allowClear && overrideListNode != nil && overrideListNode.clearList
+					if allowClear && clearEmptyLists && len(overrideList) == 0 && readableMergeRemovalPolicy(listPath) == RemovalEmptyList {
 						clearList = true
 					}
 					if clearList {
@@ -522,4 +532,11 @@ func readableMergeRemovalPolicy(path []string) RemovalPolicy {
 		return rule.Removal
 	}
 	return RemovalUnspecified
+}
+
+func readableMergeCrossScopeClearable(path []string) bool {
+	if rule, ok := readableSchemaRule(path); ok {
+		return rule.CrossScopeClearable
+	}
+	return false
 }

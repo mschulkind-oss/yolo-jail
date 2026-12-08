@@ -315,8 +315,8 @@ func TestLoadReadableConfigComposesEmptyListResetAcrossThreeLayersWithSources(t 
 	workspace := t.TempDir()
 	projectPath := filepath.Join(workspace, paths.WorkspaceConfigTOMLName)
 	localPath := filepath.Join(workspace, paths.WorkspaceLocalConfigTOMLName)
-	write(t, projectPath, "[install]\nnix = []\n")
-	write(t, localPath, "[install]\nnix = ['b']\n")
+	write(t, projectPath, "[install]\nnix = ['x']\n")
+	write(t, localPath, "[install]\nnix = []\n")
 
 	got, sources, err := LoadReadableConfigWithSources(workspace, true, nil)
 	if err != nil {
@@ -324,8 +324,11 @@ func TestLoadReadableConfigComposesEmptyListResetAcrossThreeLayersWithSources(t 
 	}
 	install, _ := got.Get("install")
 	nix, _ := install.(*jsonx.OrderedMap).Get("nix")
-	if !reflect.DeepEqual(nix, []any{"b"}) {
-		t.Fatalf("three-layer install.nix = %#v, want [\"b\"] after the middle empty list clears the base", nix)
+	if !reflect.DeepEqual(nix, []any{"a"}) {
+		t.Fatalf("three-layer install.nix = %#v, want [\"a\"] after local empty list clears project 'x' while preserving user 'a'", nix)
+	}
+	if sources.ClearsList("config.install.nix") {
+		t.Fatal("cross-scope merge propagated workspace clearList onto non-cross-scope-clearable install.nix")
 	}
 	locations := sources.Locations("config.install.nix")
 	for _, path := range []string{userPath, projectPath, localPath} {
@@ -341,8 +344,127 @@ func TestLoadReadableConfigComposesEmptyListResetAcrossThreeLayersWithSources(t 
 		}
 	}
 	itemLocations := sources.Locations("config.install.nix[0]")
-	if len(itemLocations) != 1 || !strings.Contains(itemLocations[0], filepath.Base(localPath)+":") {
-		t.Errorf("surviving install.nix item provenance = %q, want only local layer %q", itemLocations, localPath)
+	if len(itemLocations) != 1 || !strings.Contains(itemLocations[0], filepath.Base(userPath)+":") {
+		t.Errorf("surviving install.nix item provenance = %q, want only user layer %q", itemLocations, userPath)
+	}
+
+	// Standalone workspace read still preserves the intra-workspace clearList marker.
+	wsOnly, wsSources, err := LoadReadableWorkspaceConfigWithSources(workspace, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsInstall, _ := wsOnly.Get("install")
+	wsNix, _ := wsInstall.(*jsonx.OrderedMap).Get("nix")
+	if !reflect.DeepEqual(wsNix, []any{}) {
+		t.Fatalf("standalone workspace install.nix = %#v, want []", wsNix)
+	}
+	if !wsSources.ClearsList("config.install.nix") {
+		t.Fatal("standalone LoadReadableWorkspaceConfigWithSources lost clearList marker on install.nix")
+	}
+}
+
+func TestReadableCrossScopeEmptyListClearingPolicyAndMerge(t *testing.T) {
+	wantCrossScope := map[string]bool{
+		"security.blocked_tools":           true,
+		"mcp_servers.*.command":            true,
+		"mcp_servers.*.args":               true,
+		"mcp_servers.*.oauth.scopes":       true,
+		"mcp_servers.*.requires_env":       true,
+		"providers.*.capabilities":         true,
+		"providers.*.every_model.thinking": true,
+		"providers.*.every_model.accepts":  true,
+		"providers.*.models.*.thinking":    true,
+		"providers.*.models.*.accepts":     true,
+		"model_facts.*.thinking":           true,
+		"model_facts.*.accepts":            true,
+	}
+	gotCrossScope := map[string]bool{}
+	for _, rule := range ReadableRemovalPolicies() {
+		if rule.CrossScopeClearable {
+			if rule.Policy != RemovalEmptyList {
+				t.Errorf("cross-scope-clearable rule %q has policy %v, want RemovalEmptyList", rule.Path, rule.Policy)
+			}
+			gotCrossScope[rule.Path] = true
+		}
+	}
+	if !reflect.DeepEqual(gotCrossScope, wantCrossScope) {
+		t.Fatalf("cross-scope-clearable rules = %v, want %v", gotCrossScope, wantCrossScope)
+	}
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName), `
+packs = ['claude']
+[install]
+nix = ['a']
+[security]
+blocked_tools = ['grep']
+[mcp_servers.demo]
+command = ['npx']
+args = ['-y', 'demo']
+`)
+	workspace := t.TempDir()
+	write(t, filepath.Join(workspace, paths.WorkspaceConfigTOMLName), `
+packs = []
+[install]
+nix = []
+[security]
+blocked_tools = []
+[mcp_servers.demo]
+args = []
+`)
+	write(t, filepath.Join(workspace, paths.WorkspaceLocalConfigTOMLName), `
+[install]
+nix = ['b']
+`)
+
+	got, sources, err := LoadReadableConfigWithSources(workspace, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if packs, _ := got.Get("packs"); !reflect.DeepEqual(packs, []any{"claude"}) {
+		t.Fatalf("packs = %#v, want ['claude']", packs)
+	}
+	install, _ := got.Get("install")
+	if nix, _ := install.(*jsonx.OrderedMap).Get("nix"); !reflect.DeepEqual(nix, []any{"a", "b"}) {
+		t.Fatalf("install.nix = %#v, want ['a', 'b']", nix)
+	}
+	if sources.ClearsList("config.install.nix") {
+		t.Fatal("install.nix should not propagate clearList across user->workspace boundary")
+	}
+	security, _ := got.Get("security")
+	if blocked, _ := security.(*jsonx.OrderedMap).Get("blocked_tools"); !reflect.DeepEqual(blocked, []any{}) {
+		t.Fatalf("security.blocked_tools = %#v, want []", blocked)
+	}
+	mcpServers, _ := got.Get("mcp_servers")
+	demo, _ := mcpServers.(*jsonx.OrderedMap).Get("demo")
+	if args, _ := demo.(*jsonx.OrderedMap).Get("args"); !reflect.DeepEqual(args, []any{}) {
+		t.Fatalf("mcp_servers.demo.args = %#v, want []", args)
+	}
+	if cmd, _ := demo.(*jsonx.OrderedMap).Get("command"); !reflect.DeepEqual(cmd, []any{"npx"}) {
+		t.Fatalf("mcp_servers.demo.command = %#v, want ['npx']", cmd)
+	}
+
+	// MergeConfigWithSources routes through the same cross-scope merge seam.
+	userCfg, userSrc, err := UserScopeConfigWithSources(true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsCfg, wsSrc, err := LoadReadableWorkspaceConfigWithSources(workspace, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mergedViaSources, mergedSources := MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
+	mInstall, _ := mergedViaSources.Get("install")
+	if nix, _ := mInstall.(*jsonx.OrderedMap).Get("nix"); !reflect.DeepEqual(nix, []any{"a", "b"}) {
+		t.Fatalf("MergeConfigWithSources install.nix = %#v, want ['a', 'b']", nix)
+	}
+	if mergedSources.ClearsList("config.install.nix") {
+		t.Fatal("MergeConfigWithSources propagated clearList on install.nix")
+	}
+	mSecurity, _ := mergedViaSources.Get("security")
+	if blocked, _ := mSecurity.(*jsonx.OrderedMap).Get("blocked_tools"); !reflect.DeepEqual(blocked, []any{}) {
+		t.Fatalf("MergeConfigWithSources security.blocked_tools = %#v, want []", blocked)
 	}
 }
 
@@ -592,18 +714,22 @@ func TestReadableListSchemaDeclaresElementShape(t *testing.T) {
 func TestLoadReadableConfigComposesNewUserAndWorkspaceLayers(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName), "packs = ['claude']\n")
+	write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName), "packs = ['claude']\n[install]\nnix = ['git']\n")
 	workspace := t.TempDir()
-	write(t, filepath.Join(workspace, paths.WorkspaceConfigTOMLName), "[install]\nnix = ['just']\n")
+	write(t, filepath.Join(workspace, paths.WorkspaceConfigTOMLName), "packs = []\n[install]\nnix = ['just']\n")
 	got, err := LoadReadableConfig(workspace, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if packs, _ := got.Get("packs"); !reflect.DeepEqual(packs, []any{"claude"}) {
-		t.Fatalf("composed packs = %#v", packs)
+		t.Fatalf("composed packs = %#v, want user-scope preservation", packs)
 	}
-	if _, exists := got.Get("install"); !exists {
+	install, exists := got.Get("install")
+	if !exists {
 		t.Fatalf("composed readable workspace layer missing: %#v", got)
+	}
+	if nix, _ := install.(*jsonx.OrderedMap).Get("nix"); !reflect.DeepEqual(nix, []any{"git", "just"}) {
+		t.Fatalf("composed install.nix = %#v, want ['git', 'just']", nix)
 	}
 }
 
@@ -694,8 +820,8 @@ func TestStandardReadersComposeIncludesFragmentsExplicitLayerAndProjectLocalOrde
 		t.Fatal(err)
 	}
 	install, _ = asMap(mustValue(t, composed, "install"))
-	if nix, _ := install.Get("nix"); !reflect.DeepEqual(nix, []any{}) {
-		t.Fatalf("local empty list did not clear composed install.nix: %#v", nix)
+	if nix, _ := install.Get("nix"); !reflect.DeepEqual(nix, []any{"inherited", "main", "included", "first", "second", "explicit", "explicit-include"}) {
+		t.Fatalf("local empty list cleared project install.nix while preserving user scope: %#v", nix)
 	}
 	machine, _ := asMap(mustValue(t, composed, "machine"))
 	resources, _ := asMap(mustValue(t, machine, "resources"))

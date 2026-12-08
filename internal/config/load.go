@@ -525,11 +525,11 @@ func loadReadableWorkspaceConfigOverWithInputUse(workspace string, strict bool, 
 		defer at.ws.close()
 	}
 	seen := map[string]struct{}{}
-	merged := base
-	if merged == nil {
-		merged = jsonx.NewOrderedMap()
+	if base == nil {
+		base = jsonx.NewOrderedMap()
 	}
-	mergedNode := baseNode
+	wsCfg := jsonx.NewOrderedMap()
+	var wsNode *srcNode
 	for _, name := range []string{WorkspaceConfigName, WorkspaceLocalConfigName} {
 		layerAt := at
 		if name == WorkspaceConfigName {
@@ -552,8 +552,9 @@ func loadReadableWorkspaceConfigOverWithInputUse(workspace string, strict bool, 
 		if err != nil {
 			return nil, nil, err
 		}
-		merged, mergedNode = mergeReadableConfigMode(merged, layer, mergedNode, layerNode, nil, strings.EqualFold(filepath.Ext(path), ".toml"))
+		wsCfg, wsNode = mergeReadableConfigMode(wsCfg, layer, wsNode, layerNode, nil, strings.EqualFold(filepath.Ext(path), ".toml"))
 	}
+	merged, mergedNode := mergeReadableConfigCrossScope(base, wsCfg, baseNode, wsNode, nil, false)
 	keepUserOffSwitchesOff(merged, mergedNode, base, baseNode)
 	return lowerReadableCallRoots(merged, mergedNode)
 }
