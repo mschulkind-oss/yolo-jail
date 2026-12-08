@@ -207,6 +207,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [Unserializing concurrent fork preparation checks within a launch (`FCC-D1`–`FCC-D5`)](../design/fork-check-concurrency.md#5-decision-ledger) — build [the companion plan](../design/fork-check-concurrency-plan.md) (`t1`–`t3`): launch-scoped `CheckCoalescer`, repo-keyed `patchBranchFetches`, single-mirror fetch decoupling in `findCandidates`/`resolvePatchBranch`, and `buildPool`/`advancePool` wiring with event-driven concurrency and call-count tests, while preserving every fresh-launch upstream probe ([`LPC-D6`](../reference/local-pack-clones.md#LPC-D6)) and lock order ([`PF-D17`](../reference/patched-forks.md#66-locks-and-their-order)). `fork-check-concurrency.md` is `DECIDED` (`FCC-D1`–`FCC-D5` are designer decisions reversible by the owner).
 
+20. [Broker selection resilience (`BSR-D1`–`BSR-D3`)](../design/broker-selection-resilience.md) — prevent transient unrelated-pack or config-edit blips from flipping shipped `git`/`github` brokers to `selection unknown`, and surface the exact failing pack/config and error on `yolo approve`'s final line and in `yolo history` ([companion plan seed](../design/broker-selection-resilience-plan.md)). `BSR-D1`–`BSR-D3` are settled as designer decisions (reversible by the owner); [OQ-BSR1](../design/broker-selection-resilience.md#OQ-BSR1) waits on the owner to decide whether unreadable *present* manifests in unrelated packs stay fail-closed per [`ID-14`](../reference/git-broker.md#ID-14) or are isolated from shipped `git`/`github` brokers.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
