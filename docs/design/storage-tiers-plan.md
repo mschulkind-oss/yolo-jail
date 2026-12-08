@@ -43,7 +43,7 @@ stale. Do not implement from it.
   `statx` mount ID against `/proc/self/mountinfo`'s first field, writes `<root>/yolo-tiers/.yolo-tier`,
   and records `{canonical_root, mount_point, fs_type, tier_id, capabilities}` atomically in
   `~/.local/share/yolo-jail/tiers-state.json` (never in the jail-mounted cache); align the
-  mountinfo helper with [`STR-D2`](shared-tool-store-relocation.md#STR-D2).
+  mountinfo helper with [`STR-D2`](../reference/shared-tool-store-relocation.md#STR-D2).
 - [BS-D17 (`OQ-BS4`)](storage-tiers.md#BS-D17): first delivery ships Linux `podman-self` (both
   rootless and rootful) plus `yolo host` (links only); `seatbelt-self` and `seatbelt-yolo-account`
   are a second delivery; `apple-container-self` and macOS Podman Machine refuse while any tier rule

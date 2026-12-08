@@ -157,7 +157,7 @@ therefore differs from the existing courtesy locks and session-file sweeps.
   offered age purge, automatic only after consent; heavy re-fetch remains opt-in.
 - [Cache relocation's settled questions](../reference/cache-relocation.md#decision-ledger)
   concern automation, host reflection and broader sharing, not a default isolation mechanism.
-  [Shared-tool placement](../design/shared-tool-store-relocation.md),
+  [Shared-tool placement](../reference/shared-tool-store-relocation.md),
   [storage tiers](../design/storage-tiers.md) and
   [VM-local cache placement](../design/vm-local-volumes.md#OQ-VL2) stay independent.
 - [XB-D12](../reference/pi-extension-store-builds.md#XB-D12), **2026-10-05**, forbids

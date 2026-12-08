@@ -434,6 +434,7 @@ Five rules ([§3](docs/reference/security-audit-and-operating-principles.md#3-co
 | `--timing`, `perf_logging`, the host perf log | [`perf-logging.md`](docs/reference/perf-logging.md) |
 | Jail-side diagnostic tier, boot snapshot, `yolo-jaild.log`, `YOLO_JAIL_DIAG` | [`diagnostics-past-the-boundary.md`](docs/reference/diagnostics-past-the-boundary.md) |
 | Storage paths and state separation | [`storage-and-config.md`](docs/reference/storage-and-config.md) |
+| Shared jail tool store relocation (`mise_store`, mount-identity pin, cutover) | [`shared-tool-store-relocation.md`](docs/reference/shared-tool-store-relocation.md) |
 | What the image bakes vs. what a launch delivers; the mounted prefix; the rebuild/reload cost model | [`image-staging-vs-baking.md`](docs/reference/image-staging-vs-baking.md) |
 | Image and GC-root retention, the reapers | [`image-retention.md`](docs/reference/image-retention.md) |
 | Host self-update channels, checks, state and trust boundary | [`self-update.md`](docs/reference/self-update.md) |

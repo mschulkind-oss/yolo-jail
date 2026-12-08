@@ -89,7 +89,7 @@ type MiseStoreResolveOptions struct {
 }
 
 // ResolveMiseStore is the single host-side resolver for the jail's shared mise
-// tool store (docs/design/shared-tool-store-relocation.md §3, STR-D1..STR-D3).
+// tool store (docs/reference/shared-tool-store-relocation.md, STR-D1..STR-D3).
 func ResolveMiseStore(opts MiseStoreResolveOptions) (MiseStoreResolution, error) {
 	if opts.InJail {
 		return MiseStoreResolution{

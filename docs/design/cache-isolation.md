@@ -50,8 +50,8 @@ remain. Same-workspace sessions remain mutually trusted.
 
 No new arbitrary writable host root, cache quota/size knob, forced active eviction,
 account-wide cleanup, credential reset or new administrative privilege is introduced.
-[Storage tiers](storage-tiers.md), [shared-tool relocation](shared-tool-store-relocation.md)
-(`DECIDED`, `STR-D1`–`STR-D6`), and [VM-local volumes](vm-local-volumes.md) (`DECIDED`, where
+[Storage tiers](storage-tiers.md), [shared-tool relocation](../reference/shared-tool-store-relocation.md)
+(graduated, `STR-D1`–`STR-D6`), and [VM-local volumes](vm-local-volumes.md) (`DECIDED`, where
 [VL-D10](vm-local-volumes.md#VL-D10) keeps `~/.cache` as a host-managed bind rather than a
 VM-local disk) retain their independent decisions.
 

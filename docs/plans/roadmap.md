@@ -288,8 +288,9 @@ or opportunistic filler when higher-milestone lanes are idle.
     built and graduated into [`what-yolo-is.md`](../reference/what-yolo-is.md); live host/jail
     launches remain unmeasured.
 
-43. [Shared jail tool store relocation (`STR-D1`–`STR-D6`)](../design/shared-tool-store-relocation.md#7-decision-ledger) —
-    implemented per [the plan](shared-tool-store-relocation.md); pending graduation.
+43. [Shared jail tool store relocation (`STR-D1`–`STR-D6`)](../reference/shared-tool-store-relocation.md#decision-ledger) —
+    built and graduated; real Linux rootless-Podman host (or CI) run of
+    `integration/misestore_test.go` remains unmeasured.
 
 44. [Storage tiers (`BS-D1`–`BS-D18`)](../design/storage-tiers.md#decision-ledger) —
     complete [the companion plan sketch](../design/storage-tiers-plan.md) after higher-priority milestones.

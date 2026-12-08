@@ -213,7 +213,9 @@ every one. The four that carry meaning for how a jail behaves:
   are unmounted and unread; `yolo check` reports them and prints an optional `mv`
   (the maintainer's [`OQ-BH13`](jail-home.md#oq-bh13) ruling).
 - **`cache/`** — mounted read-write at `~/.cache` in every jail. A shared download cache.
-- **`mise/`** — the jail-land mise store, mounted at `/mise`. Shared by every jail. **The
+- **`mise/`** — the default jail-land mise store, mounted at `/mise`. Shared by every jail
+  (on Linux rootless Podman, user-scope `mise_store` can select one external host directory
+  instead — see [`shared-tool-store-relocation.md`](shared-tool-store-relocation.md)). **The
   host's own mise installation is never a party to this** and is never mounted.
 - **`agents/<container-name>/`** — the per-jail staging tree for composed briefings and
   merged skills, rebuilt on every invocation and mounted `:ro`; under `home/`, the podman

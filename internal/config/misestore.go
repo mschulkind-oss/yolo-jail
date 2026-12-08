@@ -11,7 +11,7 @@ import (
 )
 
 // MiseStoreKey is the user-scope-only config key selecting the jail's shared
-// mise data tree on Linux rootless Podman (docs/design/shared-tool-store-relocation.md).
+// mise data tree on Linux rootless Podman (docs/reference/shared-tool-store-relocation.md).
 const MiseStoreKey = "mise_store"
 
 // MiseStoreSetting is the validated user-scope mise_store configuration.

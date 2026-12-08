@@ -40,10 +40,10 @@ rest follows from it.
 [BS-D15](#BS-D15)–[BS-D18](#BS-D18) are designer decisions that the owner may overturn.
 
 **Reads with:** [implementation sketch](storage-tiers-plan.md) (incomplete seed until a planner
-completes it against the tree), [shared tool store relocation](shared-tool-store-relocation.md)
-(now `DECIDED`; [§8.3](#83-alignment-with-shared-tool-store-relocation) notes how
-[BS-D16](#BS-D16)/[STR-D2](shared-tool-store-relocation.md#STR-D2) align and why
-[BS-D17](#BS-D17)/[STR-D4](shared-tool-store-relocation.md#STR-D4) differ),
+completes it against the tree), [shared tool store relocation](../reference/shared-tool-store-relocation.md)
+(graduated; [§8.3](#83-alignment-with-shared-tool-store-relocation) notes how
+[BS-D16](#BS-D16)/[STR-D2](../reference/shared-tool-store-relocation.md#STR-D2) align and why
+[BS-D17](#BS-D17)/[STR-D4](../reference/shared-tool-store-relocation.md#STR-D4) differ),
 [durable scratch](../reference/jail-home.md#storage-classes-and-the-durable-dir) (restart survival, which this does not change),
 [cache relocation](../reference/cache-relocation.md) (machine caches, which are not workspace parts),
 [VM-local volumes](vm-local-volumes.md) (where a VM jail's jail-only copies go).
@@ -100,7 +100,7 @@ Principles:
   `.git`, `.yolo/home` or `.yolo` as a whole ([§4.2](#42-what-may-be-a-part)).
 - Machine-wide stores: the Nix store, container images, `~/.cache`, `/mise`. They are not parts of
   a workspace; [cache relocation](../reference/cache-relocation.md) and the
-  [tool-store relocation](shared-tool-store-relocation.md) cover them.
+  [tool-store relocation](../reference/shared-tool-store-relocation.md) cover them.
 - Quotas, deduplication, backups, a cleanup daemon, or a file watcher.
 - Moving the whole workspace. The owner already does that by moving the checkout.
 - Rules a committed project file declares ([BS-D11](#decision-ledger)).
@@ -323,7 +323,7 @@ At `init`, and at every launch and `yolo check` that uses the tier:
    directory that overlaps the workspace in either direction. Refuse a mirror collision
    ([§3.3](#33-what-the-jail-is-given)).
 3. Prove the disk is the one recorded at `init` ([BS-D16](#BS-D16), matching
-   [`STR-D2`](shared-tool-store-relocation.md#STR-D2)): open the resolved root (triggering any
+   [`STR-D2`](../reference/shared-tool-store-relocation.md#STR-D2)): open the resolved root (triggering any
    systemd `autofs` automount), query its `statx` mount ID, verify `(mount_point, fs_type)` in
    `/proc/self/mountinfo` against the record saved by `init` in
    `~/.local/share/yolo-jail/tiers-state.json` (never in the jail-mounted cache), and verify the
@@ -495,13 +495,13 @@ that point (owner ruling 2026-10-09, [BS-D12](#decision-ledger)).
 ### 8.3 Alignment with shared tool store relocation
 
 - **Disk-presence verification aligns:** [BS-D16](#BS-D16) and
-  [STR-D2](shared-tool-store-relocation.md#STR-D2) both verify `/proc/self/mountinfo`
+  [STR-D2](../reference/shared-tool-store-relocation.md#STR-D2) both verify `/proc/self/mountinfo`
   (`statx` mount ID → `(mount_point, fs_type)`) plus a marker file, and `cache_relocations`'
   parent-exists check should adopt the same primitive.
 - **First-delivery setup scope differs deliberately:** [BS-D17](#BS-D17) ships both rootless and
   rootful Linux `podman-self` (plus `yolo host`) because rootful workspace binds already produce
   root-owned build artifacts and [§5.4](#54-moving-a-part)/[§7](#7-risks) handle them, whereas
-  [STR-D4](shared-tool-store-relocation.md#STR-D4) restricts the shared `mise_store` to rootless
+  [STR-D4](../reference/shared-tool-store-relocation.md#STR-D4) restricts the shared `mise_store` to rootless
   Linux `podman-self` until rootful ownership policy for a shared tool store is settled. Both are
   designer decisions that the owner may overturn.
 
@@ -535,8 +535,8 @@ owner asked for, taken as the maintainer delegated such choices on 2026-10-04 (s
 | BS-D13 | A nested jail gets no tiers; `yolo host` applies links and mounts nothing | 2026-10-09 | [§5.6](#56-other-launch-kinds) | — |
 | BS-D14 | Reapers and `prune` never touch `yolo-tiers/`; `stores` lists tiers and orphaned directories | 2026-10-09 | [§5.5](#55-inventory-reclamation-and-reporting) | — |
 | <a id="BS-D15"></a><a id="OQ-BS2"></a>**BS-D15 ([OQ-BS2](#OQ-BS2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — user-scope default rules (`storage_tier_defaults` in `~/.config/yolo-jail/config.toml`) apply to every workspace**, with per-workspace rules (including `workspace`) overriding them. Makes new workspaces tiered on first launch without per-repo setup, matching the brief's goal of easy, seamless tiering. Rejected alternative: **B** (per-workspace rules only — requires `yolo tiers set` in every project before anything uses a tier). | 2026-12-02 | [§4.1](#41-configuration) | — |
-| <a id="BS-D16"></a><a id="OQ-BS3"></a>**BS-D16 ([OQ-BS3](#OQ-BS3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — prove disk presence via `/proc/self/mountinfo` (`statx` mount ID → `(mount_point, fs_type)`) recorded at `yolo tiers init` in `~/.local/share/yolo-jail/tiers-state.json` plus a regular `<root>/yolo-tiers/.yolo-tier` marker (`O_NOFOLLOW`)**, aligning with [`STR-D2`](shared-tool-store-relocation.md#STR-D2). Works unprivileged across btrfs, ext4, XFS, ZFS, mergerfs, NFS and SMB with no owner-typed UUID. Rejected alternatives: **B** (owner-typed filesystem UUID — unavailable on ZFS, mergerfs and network shares, and fails `FS_IOC_GETFSUUID` on btrfs); **C** (root-exists only — silently fills the underlying disk when a mount is absent). | 2026-12-02 | [§5.1](#51-admitting-a-tier), [§8.3](#83-alignment-with-shared-tool-store-relocation) | — |
-| <a id="BS-D17"></a><a id="OQ-BS4"></a>**BS-D17 ([OQ-BS4](#OQ-BS4))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — first delivery supports Linux `podman-self` (both rootless and rootful) plus `yolo host`** (links only, no mounts); `seatbelt-self` and `seatbelt-yolo-account` follow in a second delivery; `apple-container-self` and macOS Podman Machine refuse while any tier rule applies. Deliberately broader than [`STR-D4`](shared-tool-store-relocation.md#STR-D4) (rootless-only for shared `mise_store`) because rootful workspace binds already produce root-owned build artifacts and [§5.4](#54-moving-a-part)/[§7](#7-risks) handle them. Rejected alternatives: **A′** (rootless Linux Podman only — unnecessarily blocks rootful Linux setups where the mechanism is already measured); **B** (all backends at once — blocks Linux delivery on unmeasured macOS work). | 2026-12-02 | [§8.1](#81-backends), [§8.3](#83-alignment-with-shared-tool-store-relocation) | — |
+| <a id="BS-D16"></a><a id="OQ-BS3"></a>**BS-D16 ([OQ-BS3](#OQ-BS3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — prove disk presence via `/proc/self/mountinfo` (`statx` mount ID → `(mount_point, fs_type)`) recorded at `yolo tiers init` in `~/.local/share/yolo-jail/tiers-state.json` plus a regular `<root>/yolo-tiers/.yolo-tier` marker (`O_NOFOLLOW`)**, aligning with [`STR-D2`](../reference/shared-tool-store-relocation.md#STR-D2). Works unprivileged across btrfs, ext4, XFS, ZFS, mergerfs, NFS and SMB with no owner-typed UUID. Rejected alternatives: **B** (owner-typed filesystem UUID — unavailable on ZFS, mergerfs and network shares, and fails `FS_IOC_GETFSUUID` on btrfs); **C** (root-exists only — silently fills the underlying disk when a mount is absent). | 2026-12-02 | [§5.1](#51-admitting-a-tier), [§8.3](#83-alignment-with-shared-tool-store-relocation) | — |
+| <a id="BS-D17"></a><a id="OQ-BS4"></a>**BS-D17 ([OQ-BS4](#OQ-BS4))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — first delivery supports Linux `podman-self` (both rootless and rootful) plus `yolo host`** (links only, no mounts); `seatbelt-self` and `seatbelt-yolo-account` follow in a second delivery; `apple-container-self` and macOS Podman Machine refuse while any tier rule applies. Deliberately broader than [`STR-D4`](../reference/shared-tool-store-relocation.md#STR-D4) (rootless-only for shared `mise_store`) because rootful workspace binds already produce root-owned build artifacts and [§5.4](#54-moving-a-part)/[§7](#7-risks) handle them. Rejected alternatives: **A′** (rootless Linux Podman only — unnecessarily blocks rootful Linux setups where the mechanism is already measured); **B** (all backends at once — blocks Linux delivery on unmeasured macOS work). | 2026-12-02 | [§8.1](#81-backends), [§8.3](#83-alignment-with-shared-tool-store-relocation) | — |
 | <a id="BS-D18"></a><a id="OQ-BS5"></a>**BS-D18 ([OQ-BS5](#OQ-BS5))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — a rule on a jail-only part (`node_modules`, `.venv`, `per_side_paths`) moves only the jail's per-side bind source**, keeping `/workspace/<rel>` a real directory inside the jail and leaving any host-side copy on the workspace tier. Avoids symlink hazards (including Python `venv` refusing linked `.venv`) inside the jail. Rejected alternative: **B** (move both copies via host link + mirror-path shadow — exposes both sides to symlink breakage). | 2026-12-02 | [§3.2](#32-jail-only-parts), [§7](#7-risks) | — |
 
 ## Appendix A: what was measured in this jail

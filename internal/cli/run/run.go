@@ -2554,7 +2554,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// working jail for a preference about where bytes live. Every decline is
 	// disclosed instead (noteHostCASAlias, at the banner).
 	// Resolve the single canonical host mise store BEFORE hostcas planning,
-	// persistence mapping, and mount assembly (docs/design/shared-tool-store-relocation.md).
+	// persistence mapping, and mount assembly (docs/reference/shared-tool-store-relocation.md).
 	// Nested launches keep /mise and sealed builds keep their private per-workspace /mise.
 	cacheDir, miseStore := paths.GlobalCache(), jailMiseStoreDir(o.inJail())
 	if !o.Sealed {

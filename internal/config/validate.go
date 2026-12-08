@@ -1964,7 +1964,7 @@ func validateCacheRelocations(config *jsonx.OrderedMap, workspace string, errs, 
 	}
 }
 
-// validateMiseStore enforces the mise_store rules (docs/design/shared-tool-store-relocation.md):
+// validateMiseStore enforces the mise_store rules (docs/reference/shared-tool-store-relocation.md):
 // user-scope only, non-empty absolute host directory path, symlink-resolved on host,
 // outside credential/yolo/HostMiseDir/workspace boundaries. Inside a jail, host filesystem
 // probes are skipped while syntax, shape, and scope checks still run.
