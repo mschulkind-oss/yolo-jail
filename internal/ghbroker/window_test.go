@@ -603,3 +603,286 @@ func TestWindowAllowedButUncoveredNamesTheRequestAndTheNextStep(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowApprovalStderrCellStop(t *testing.T) {
+	setupCellStop := func(t *testing.T) (*Broker, *hostGHFake, string) {
+		t.Helper()
+		b, gh := workingSetBroker(t)
+		addMember(t, b, brokerstore.WorkingPR, "#7")
+		withCells(t, b) // working_set.approve_prs absent -> cell-stop assessment.message
+		return b, gh, paths.JailShortHash(b.authority.scope.Container)
+	}
+
+	t.Run("approved_exact_exit_0", func(t *testing.T) {
+		b, _, jail := setupCellStop(t)
+		var filed string
+		b.delivery = &fakeDelivery{ready: true, request: func(q brokerstore.Request) error {
+			filed = q.ID
+			_, err := b.store.Decide(q.ID, "pending", brokerstore.Decision{})
+			return err
+		}}
+		b.execute = func(_ context.Context, argv []string, _ []byte, out, _ func([]byte)) RunResult {
+			if len(argv) >= 2 && argv[0] == "api" && strings.HasPrefix(argv[1], "repos/o/r/issues/") {
+				out([]byte(`{"number":7,"pull_request":{},"state":"open","title":"t","user":{"login":"u"}}`))
+				return RunResult{Exit: 0}
+			}
+			out([]byte("approved\n"))
+			return RunResult{Exit: 0}
+		}
+		var stdout, stderr bytes.Buffer
+		code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "review", "7", "--approve"}, Repo: "o/r"},
+			jail, func(p []byte) { stdout.Write(p) }, func(p []byte) { stderr.Write(p) })
+		if code != 0 || filed == "" {
+			t.Fatalf("code=%d filed=%q stderr=%q", code, filed, stderr.String())
+		}
+		if stdout.String() != "approved\n" {
+			t.Fatalf("stdout=%q, want %q", stdout.String(), "approved\n")
+		}
+		wantErr := "github-broker: request " + filed + " was approved by the human; command ran and succeeded (exit 0).\n"
+		if stderr.String() != wantErr {
+			t.Fatalf("stderr=%q, want %q", stderr.String(), wantErr)
+		}
+		if ev := lastAudit(t); ev.Reason != "" {
+			t.Fatalf("audit Reason=%q, want empty", ev.Reason)
+		}
+	})
+
+	t.Run("approved_for_timed_grant_exit_0", func(t *testing.T) {
+		b, _, jail := setupCellStop(t)
+		b.store.Entries = RequestEntries
+		var filed string
+		b.delivery = &fakeDelivery{ready: true, request: func(q brokerstore.Request) error {
+			filed = q.ID
+			if _, err := b.store.DecideWorking(q.ID, brokerstore.Decision{For: time.Minute}); err != nil {
+				t.Fatalf("DecideWorking: %v", err)
+			}
+			return nil
+		}}
+		b.execute = func(_ context.Context, argv []string, _ []byte, out, _ func([]byte)) RunResult {
+			if len(argv) >= 2 && argv[0] == "api" && strings.HasPrefix(argv[1], "repos/o/r/issues/") {
+				out([]byte(`{"number":7,"pull_request":{},"state":"open","title":"t","user":{"login":"u"}}`))
+				return RunResult{Exit: 0}
+			}
+			out([]byte("approved\n"))
+			return RunResult{Exit: 0}
+		}
+		var stdout, stderr bytes.Buffer
+		code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "review", "7", "--approve"}, Repo: "o/r"},
+			jail, func(p []byte) { stdout.Write(p) }, func(p []byte) { stderr.Write(p) })
+		if code != 0 || filed == "" {
+			t.Fatalf("code=%d filed=%q stderr=%q", code, filed, stderr.String())
+		}
+		if stdout.String() != "approved\n" {
+			t.Fatalf("stdout=%q, want %q", stdout.String(), "approved\n")
+		}
+		wantErr := "github-broker: request " + filed + " was approved by the human; command ran and succeeded (exit 0).\n"
+		if stderr.String() != wantErr {
+			t.Fatalf("stderr=%q, want %q", stderr.String(), wantErr)
+		}
+		if ev := lastAudit(t); ev.Reason != "" {
+			t.Fatalf("audit Reason=%q, want empty", ev.Reason)
+		}
+	})
+
+	t.Run("approved_nonzero_gh_exit", func(t *testing.T) {
+		b, _, jail := setupCellStop(t)
+		b.delivery = &fakeDelivery{ready: true, request: func(q brokerstore.Request) error {
+			_, err := b.store.Decide(q.ID, "pending", brokerstore.Decision{})
+			return err
+		}}
+		b.execute = func(_ context.Context, argv []string, _ []byte, out, errOut func([]byte)) RunResult {
+			if len(argv) >= 2 && argv[0] == "api" && strings.HasPrefix(argv[1], "repos/o/r/issues/") {
+				out([]byte(`{"number":7,"pull_request":{},"state":"open","title":"t","user":{"login":"u"}}`))
+				return RunResult{Exit: 0}
+			}
+			errOut([]byte("gh: review failed\n"))
+			return RunResult{Exit: 1}
+		}
+		var stdout, stderr bytes.Buffer
+		code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "review", "7", "--approve"}, Repo: "o/r"},
+			jail, func(p []byte) { stdout.Write(p) }, func(p []byte) { stderr.Write(p) })
+		if code != 1 {
+			t.Fatalf("code=%d, want 1", code)
+		}
+		if stderr.String() != "gh: review failed\n" {
+			t.Fatalf("stderr=%q, want %q", stderr.String(), "gh: review failed\n")
+		}
+	})
+
+	t.Run("approved_gh_exit_auth", func(t *testing.T) {
+		b, _, jail := setupCellStop(t)
+		b.delivery = &fakeDelivery{ready: true, request: func(q brokerstore.Request) error {
+			_, err := b.store.Decide(q.ID, "pending", brokerstore.Decision{})
+			return err
+		}}
+		b.execute = func(_ context.Context, argv []string, _ []byte, out, _ func([]byte)) RunResult {
+			if len(argv) >= 2 && argv[0] == "api" && strings.HasPrefix(argv[1], "repos/o/r/issues/") {
+				out([]byte(`{"number":7,"pull_request":{},"state":"open","title":"t","user":{"login":"u"}}`))
+				return RunResult{Exit: 0}
+			}
+			return RunResult{Exit: ghExitAuth}
+		}
+		var stderr bytes.Buffer
+		code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "review", "7", "--approve"}, Repo: "o/r"},
+			jail, func([]byte) {}, func(p []byte) { stderr.Write(p) })
+		if code != ExitUnavailable {
+			t.Fatalf("code=%d, want %d", code, ExitUnavailable)
+		}
+		if strings.Contains(stderr.String(), "needs the human's approval") || strings.Contains(stderr.String(), "was approved by the human; command ran and succeeded") {
+			t.Fatalf("unexpected notice or confirmation in stderr=%q", stderr.String())
+		}
+	})
+
+	t.Run("approved_audit_error", func(t *testing.T) {
+		b, _, jail := setupCellStop(t)
+		b.delivery = &fakeDelivery{ready: true, request: func(q brokerstore.Request) error {
+			_, err := b.store.Decide(q.ID, "pending", brokerstore.Decision{})
+			return err
+		}}
+		origAudit := b.store.Audit
+		b.store.Audit = func(ctx context.Context, kind string, q brokerstore.Request, g brokerstore.Grant) error {
+			if kind == "grant-used" {
+				return errors.New("audit unavailable")
+			}
+			return origAudit(ctx, kind, q, g)
+		}
+		var stderr bytes.Buffer
+		code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "review", "7", "--approve"}, Repo: "o/r"},
+			jail, func([]byte) {}, func(p []byte) { stderr.Write(p) })
+		if code != ExitUnavailable {
+			t.Fatalf("code=%d, want %d", code, ExitUnavailable)
+		}
+		if strings.Contains(stderr.String(), "needs the human's approval") || strings.Contains(stderr.String(), "was approved by the human; command ran and succeeded") {
+			t.Fatalf("unexpected notice or confirmation in stderr=%q", stderr.String())
+		}
+	})
+
+	t.Run("racing_preexisting_grant", func(t *testing.T) {
+		b, _, jail := setupCellStop(t)
+		// First call times out and leaves a pending request.
+		expireCh := make(chan time.Time, 1)
+		expireCh <- time.Now()
+		b.timers = holdTimers{
+			Expire: func(time.Duration) (<-chan time.Time, func()) { return expireCh, func() {} },
+			Poll:   func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} },
+		}
+		if code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "review", "7", "--approve"}, Repo: "o/r"},
+			jail, func([]byte) {}, func([]byte) {}); code != ExitTempFail {
+			t.Fatalf("first call code=%d, want %d", code, ExitTempFail)
+		}
+		rs, _, err := b.store.List()
+		if err != nil || len(rs) != 1 {
+			t.Fatalf("requests=%+v err=%v", rs, err)
+		}
+		if _, err := b.store.Decide(rs[0].ID, "pending", brokerstore.Decision{}); err != nil {
+			t.Fatal(err)
+		}
+		var stderr bytes.Buffer
+		code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "review", "7", "--approve"}, Repo: "o/r"},
+			jail, func([]byte) {}, func(p []byte) { stderr.Write(p) })
+		if code != 0 {
+			t.Fatalf("second call code=%d, stderr=%q", code, stderr.String())
+		}
+		if stderr.String() != "" {
+			t.Fatalf("stderr=%q, want empty", stderr.String())
+		}
+	})
+
+	t.Run("timed_out", func(t *testing.T) {
+		b, _, jail := setupCellStop(t)
+		expireCh := make(chan time.Time, 1)
+		b.delivery = &fakeDelivery{ready: true, request: func(brokerstore.Request) error {
+			expireCh <- time.Now()
+			return nil
+		}}
+		b.timers = holdTimers{
+			Expire: func(time.Duration) (<-chan time.Time, func()) { return expireCh, func() {} },
+			Poll:   func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} },
+		}
+		var stderr bytes.Buffer
+		code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "review", "7", "--approve"}, Repo: "o/r"},
+			jail, func([]byte) {}, func(p []byte) { stderr.Write(p) })
+		if code != ExitTempFail {
+			t.Fatalf("code=%d, want %d", code, ExitTempFail)
+		}
+		if !strings.Contains(stderr.String(), "needs the human's approval here") || !strings.Contains(stderr.String(), "yolo approve") {
+			t.Fatalf("stderr=%q missing cell-stop notice or pending message", stderr.String())
+		}
+		if strings.Contains(stderr.String(), "was approved by the human; command ran and succeeded") {
+			t.Fatalf("unexpected confirmation in stderr=%q", stderr.String())
+		}
+	})
+
+	t.Run("denied", func(t *testing.T) {
+		b, _, jail := setupCellStop(t)
+		b.delivery = &fakeDelivery{ready: true, request: func(q brokerstore.Request) error {
+			_, err := b.store.Decide(q.ID, "pending", brokerstore.Decision{Deny: true})
+			return err
+		}}
+		var stderr bytes.Buffer
+		code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "review", "7", "--approve"}, Repo: "o/r"},
+			jail, func([]byte) {}, func(p []byte) { stderr.Write(p) })
+		if code != ExitNoPerm {
+			t.Fatalf("code=%d, want %d", code, ExitNoPerm)
+		}
+		if !strings.Contains(stderr.String(), "needs the human's approval here") || !strings.Contains(stderr.String(), "denied") {
+			t.Fatalf("stderr=%q missing cell-stop notice or denied message", stderr.String())
+		}
+		if strings.Contains(stderr.String(), "was approved by the human; command ran and succeeded") {
+			t.Fatalf("unexpected confirmation in stderr=%q", stderr.String())
+		}
+	})
+}
+
+func TestWindowApprovalStderrScopedRead(t *testing.T) {
+	t.Run("approved_exit_0", func(t *testing.T) {
+		b, jail, _ := scopedReadFixture(t, "packs = [\"github\"]\n[allow.github]\non_request = [\"read\"]\n", "ask")
+		var filed string
+		b.delivery = &fakeDelivery{ready: true, request: func(q brokerstore.Request) error {
+			filed = q.ID
+			_, err := b.store.Decide(q.ID, "pending", brokerstore.Decision{})
+			return err
+		}}
+		b.execute = func(_ context.Context, _ []string, _ []byte, out, _ func([]byte)) RunResult {
+			out([]byte("pr-body\n"))
+			return RunResult{Exit: 0}
+		}
+		var stdout, stderr bytes.Buffer
+		code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "view", "1"}, Repo: "o/r"},
+			jail, func(p []byte) { stdout.Write(p) }, func(p []byte) { stderr.Write(p) })
+		if code != 0 || filed == "" {
+			t.Fatalf("code=%d filed=%q stderr=%q", code, filed, stderr.String())
+		}
+		if stdout.String() != "pr-body\n" {
+			t.Fatalf("stdout=%q, want %q", stdout.String(), "pr-body\n")
+		}
+		wantErr := "github-broker: request " + filed + " was approved by the human; command ran and succeeded (exit 0).\n"
+		if stderr.String() != wantErr {
+			t.Fatalf("stderr=%q, want %q", stderr.String(), wantErr)
+		}
+		if ev := lastAudit(t); ev.Reason != "" {
+			t.Fatalf("audit Reason=%q, want empty", ev.Reason)
+		}
+	})
+
+	t.Run("approved_nonzero_gh_exit", func(t *testing.T) {
+		b, jail, _ := scopedReadFixture(t, "packs = [\"github\"]\n[allow.github]\non_request = [\"read\"]\n", "ask")
+		b.delivery = &fakeDelivery{ready: true, request: func(q brokerstore.Request) error {
+			_, err := b.store.Decide(q.ID, "pending", brokerstore.Decision{})
+			return err
+		}}
+		b.execute = func(_ context.Context, _ []string, _ []byte, _, errOut func([]byte)) RunResult {
+			errOut([]byte("gh: not found\n"))
+			return RunResult{Exit: 1}
+		}
+		var stderr bytes.Buffer
+		code := b.ServeContext(context.Background(), Request{Argv: []string{"pr", "view", "1"}, Repo: "o/r"},
+			jail, func([]byte) {}, func(p []byte) { stderr.Write(p) })
+		if code != 1 {
+			t.Fatalf("code=%d, want 1", code)
+		}
+		if stderr.String() != "gh: not found\n" {
+			t.Fatalf("stderr=%q, want %q", stderr.String(), "gh: not found\n")
+		}
+	})
+}

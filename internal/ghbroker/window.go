@@ -132,6 +132,13 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 	// A non-covering fact read is not repeated after the decision; merged-item cleanup is the
 	// existing act-only consequence of that fact.
 	t := targetOf(d.Argv, d.Repos)
+	var pendingNotice string
+	emitPendingNotice := func() {
+		if pendingNotice != "" {
+			stderr([]byte(pendingNotice))
+			pendingNotice = ""
+		}
+	}
 	if assessment.Verdict == "runs" {
 		if assessment.facts.merged {
 			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), endReasonOf(assessment.facts.closedItem),
@@ -141,9 +148,7 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 			return code, msg
 		}
 	} else if assessment.Verdict == "asks" {
-		if assessment.message != "" {
-			stderr([]byte(assessment.message))
-		}
+		pendingNotice = assessment.message
 		if assessment.endMerged || assessment.endClosed {
 			_, _ = b.store.EndWorkingResource(b.workspace, t.storeRepo(), t.resource(), endReasonOf(assessment.endClosed),
 				mergedEndKinds()...)
@@ -178,7 +183,7 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 	ev.CommandDigest, ev.StdinDigest = q.Digest, q.StdinDigest
 	// run spends a grant through consume and, when one covers the command, dispatches it under
 	// the store's lock and reports its exit.
-	run := func(phaseCtx context.Context, consume func(dispatch func() error) (brokerstore.Grant, bool, error)) (bool, int, string) {
+	run := func(phaseCtx context.Context, dispatchedOut *bool, consume func(dispatch func() error) (brokerstore.Grant, bool, error)) (bool, int, string) {
 		if phaseCtx.Err() != nil {
 			return true, ExitTempFail, "caller disconnected or broker stopped; nothing ran; run the same command again: a grant approved for it is kept across a broker or jail restart and covers the retry"
 		}
@@ -206,6 +211,9 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 						}
 					}
 				}
+			}
+			if dispatchedOut != nil {
+				*dispatchedOut = true
 			}
 			code = b.dispatch(phaseCtx, req, d, captureInto(&captured, stdout), stderr, ev)
 			return nil
@@ -236,7 +244,8 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 	decideGate := b.exactGrantGate(decideCtx, q)
 	var filed brokerstore.Request
 	var filing *brokerstore.FilingError
-	if ok, code, msg := run(decideCtx, func(dispatch func() error) (brokerstore.Grant, bool, error) {
+	var preWaitDispatched bool
+	if ok, code, msg := run(decideCtx, &preWaitDispatched, func(dispatch func() error) (brokerstore.Grant, bool, error) {
 		used, ok, f, err := b.store.SpendExactOrFileContext(decideCtx, q, decideGate, dispatch)
 		filed = f
 		if errors.As(err, &filing) {
@@ -244,10 +253,14 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 		}
 		return used, ok, err
 	}); ok {
+		if !preWaitDispatched {
+			emitPendingNotice()
+		}
 		return code, msg
 	}
 	q = filed
 	if filing != nil {
+		emitPendingNotice()
 		err := filing.Err
 		var limit *brokerstore.PendingLimitError
 		if errors.As(err, &limit) {
@@ -264,13 +277,16 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 	}
 	ev.Request = q.ID
 	if err = b.delivery.Request(parentCtx, q); err != nil {
+		emitPendingNotice()
 		return ExitTempFail, fmt.Sprintf("Request %s is waiting, but the human was not notified. Ask them to run `yolo approve %s` on the host.", q.ID, q.ID)
 	}
 	status, err := b.waitStatus(parentCtx, jail, q.ID)
 	if err != nil {
+		emitPendingNotice()
 		return ExitTempFail, pendingMessage(t, d.Argv, q.ID, b.notifierNote(jail, q.ID))
 	}
 	if status.State != "allowed" {
+		emitPendingNotice()
 		return ExitNoPerm, fmt.Sprintf("Request %s is %s, so nothing ran. Ask the human before you try it again.", q.ID, status.State)
 	}
 	// Post-answer execution gets a fresh 30 s execution budget on parentCtx without
@@ -279,15 +295,22 @@ func (b *Broker) windowWithScope(parentCtx context.Context, fs *factSession, req
 	execCtx, cancelExec := b.budget(parentCtx, executeBudget)
 	defer cancelExec()
 	execGate := b.exactGrantGate(execCtx, q)
-	if ok, code, msg := run(execCtx, func(dispatch func() error) (brokerstore.Grant, bool, error) {
+	if ok, code, msg := run(execCtx, nil, func(dispatch func() error) (brokerstore.Grant, bool, error) {
 		return b.store.ConsumeExactDispatchContext(execCtx, b.workspace, jail, d.Set, q.Digest, execGate, dispatch)
 	}); ok {
+		if code == 0 && msg == "" {
+			stderr(approvalConfirmedMessage(q.ID))
+		}
 		return code, naming(q.ID, msg)
 	}
 	// Answered with `--add` or `--for`: no command grant, but an entry on the resource now.
 	if code, msg, ok := b.coveredWrite(execCtx, fs, req, jail, d, t, stdout, stderr, ev, nil); ok {
+		if code == 0 && msg == "" {
+			stderr(approvalConfirmedMessage(q.ID))
+		}
 		return code, naming(q.ID, msg)
 	}
+	emitPendingNotice()
 	return ExitNoPerm, allowedUncoveredMessage(q.ID)
 }
 
@@ -375,6 +398,9 @@ func (b *Broker) holdAndRunRead(parentCtx context.Context, req Request, jail str
 	if ok, code, msg := runRead(execCtx, func(dispatch func() error) (brokerstore.Grant, bool, error) {
 		return b.store.ConsumeExactDispatchContext(execCtx, b.workspace, jail, d.Set, q.Digest, execGate, dispatch)
 	}); ok {
+		if code == 0 && msg == "" {
+			stderr(approvalConfirmedMessage(q.ID))
+		}
 		return code, naming(q.ID, msg)
 	}
 	if dec, _, by, _, err := b.decideRead(execCtx, repo); err == nil && dec == brokerpolicy.Run {
@@ -382,9 +408,17 @@ func (b *Broker) holdAndRunRead(parentCtx context.Context, req Request, jail str
 			return ExitUnavailable, "host gh is unavailable"
 		}
 		ev.Set, ev.Grant = setTimed, by
-		return b.dispatch(execCtx, req, d, stdout, stderr, ev), ""
+		code := b.dispatch(execCtx, req, d, stdout, stderr, ev)
+		if code == 0 {
+			stderr(approvalConfirmedMessage(q.ID))
+		}
+		return code, ""
 	}
 	return ExitNoPerm, allowedUncoveredMessage(q.ID)
+}
+
+func approvalConfirmedMessage(id string) []byte {
+	return []byte(fmt.Sprintf("github-broker: request %s was approved by the human; command ran and succeeded (exit 0).\n", id))
 }
 
 // naming is msg, a refusal after request id was filed, led by id when msg does not already
