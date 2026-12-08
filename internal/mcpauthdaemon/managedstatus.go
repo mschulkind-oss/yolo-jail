@@ -146,7 +146,7 @@ func readOnceStatus(stateDir string, share mcpauth.Share, sources []mcpauth.Once
 		for i, source := range sources {
 			snapshot := snapshots[i]
 			state := string(snapshot.State)
-			srcRow := map[string]any{"pack": source.Pack, "path": filepath.Join(source.Store.Dir, source.Store.File), "classification": state, "capturable": true, "state": "no entry"}
+			srcRow := map[string]any{"pack": source.Pack, "path": source.Store.DisplayPath(), "classification": state, "capturable": true, "state": "no entry"}
 			if snapshot.State != mcpauth.SourceParsed {
 				srcRow["state"] = state
 				if state == "malformed" || state == "unsafe" || state == "unavailable" {

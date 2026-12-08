@@ -155,7 +155,8 @@ func TestOnceQualifiedSameLeafSourcesKeepScriptsAndAdoptionDistinct(t *testing.T
 				if err := os.Mkdir(lockDir, 0700); err != nil {
 					t.Fatal(err)
 				}
-				sources[1].Store.Sleep = func(time.Duration) {
+				store := sources[1].Store.(mcpauth.SourceStore)
+				store.Sleep = func(time.Duration) {
 					changedUnderLock = true
 					entry["serverUrl"] = "https://replaced-source.invalid/mcp"
 					original, err = json.Marshal(doc)
@@ -169,6 +170,7 @@ func TestOnceQualifiedSameLeafSourcesKeepScriptsAndAdoptionDistinct(t *testing.T
 						t.Fatal(err)
 					}
 				}
+				sources[1].Store = store
 			}
 			if kind == "changed-before-record-refresh" {
 				if err := f.b.passAll(context.Background(), once, sources[:1]); err != nil {

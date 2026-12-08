@@ -333,8 +333,9 @@ func TestOnceASecondStoreWithoutTheEntryIsNotASignOut(t *testing.T) {
 		t.Fatalf("record = %+v, want its origin %s", r, f.dir)
 	}
 	other := f.src
-	other.Store = f.clock.source(t.TempDir())
-	writeSource(t, other.Store.Dir, `{"claudeAiOauth":{"accessToken":"login"},"mcpOAuth":{}}`)
+	otherDir := t.TempDir()
+	other.Store = f.clock.source(otherDir)
+	writeSource(t, otherDir, `{"claudeAiOauth":{"accessToken":"login"},"mcpOAuth":{}}`)
 	if err := f.broker.Pass(context.Background(), other, []OnceServer{f.server}); err != nil {
 		t.Fatal(err)
 	}

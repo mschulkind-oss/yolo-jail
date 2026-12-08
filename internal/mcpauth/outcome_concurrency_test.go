@@ -82,7 +82,7 @@ func TestOutcomeLatestNativeSignInAdvancesGeneration(t *testing.T) {
 
 func TestOutcomeSourceWritebackPendingKeepsCommittedObservation(t *testing.T) {
 	f := outcomeFixture(t)
-	lock := filepath.Join(f.dir, f.src.Store.LockDir)
+	lock := filepath.Join(f.dir, f.src.Store.(SourceStore).LockDir)
 	if err := os.Mkdir(lock, 0755); err != nil {
 		t.Fatal(err)
 	}

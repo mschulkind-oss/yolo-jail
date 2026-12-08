@@ -32,6 +32,12 @@ type Share struct {
 	SignIn  *mcpsignin.Launch `json:"sign_in,omitempty"`
 }
 
+// KeychainSource identifies a macOS Keychain generic-password item holding an agent's store.
+type KeychainSource struct {
+	Service string `json:"service"`
+	Account string `json:"account"`
+}
+
 // Source is a selected pack's sign-in store in an explicit host-owned directory.
 // Logical pack provenance, declared Lua adapter and store paths are independent.
 type Source struct {
@@ -44,6 +50,7 @@ type Source struct {
 	Dir        string           `json:"dir"`
 	Store      string           `json:"store"`
 	LockDir    string           `json:"lock_dir"`
+	Keychain   *KeychainSource  `json:"keychain,omitempty"`
 	Decl       packdecl.MCPAuth `json:"decl"`
 }
 
@@ -62,9 +69,16 @@ func (s Source) Validate() error {
 	for _, part := range strings.Split(s.Pack, "/") {
 		logical = logical && validLeaf(part)
 	}
+	storeValid := validLeaf(s.Store)
+	if s.Keychain != nil {
+		storeValid = s.Store == "" &&
+			s.Keychain.Service != "" && s.Keychain.Account != "" &&
+			!strings.ContainsAny(s.Keychain.Service, "\x00\r\n") &&
+			!strings.ContainsAny(s.Keychain.Account, "\x00\r\n")
+	}
 	if !logical || !validLeaf(s.AdapterName()) ||
 		!filepath.IsAbs(s.DeriveFile) || filepath.Base(s.DeriveFile) != "derive.lua" ||
-		!filepath.IsAbs(s.Dir) || filepath.Clean(s.Dir) != s.Dir || !validLeaf(s.Store) || !validLeaf(s.LockDir) ||
+		!filepath.IsAbs(s.Dir) || filepath.Clean(s.Dir) != s.Dir || !storeValid || !validLeaf(s.LockDir) ||
 		s.Decl.Format != "json" || s.Decl.Lock == nil || s.Decl.Lock.Protocol != "proper-lockfile" || s.Decl.Lock.StaleSeconds <= 0 ||
 		s.Decl.Fields.AccessToken == "" || s.Decl.Fields.RefreshToken == "" {
 		return errors.New("a pack's MCP sign-in setting is not supported, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
@@ -73,8 +87,20 @@ func (s Source) Validate() error {
 }
 
 // SourceStore is the source's store with the lock wait the broker uses.
-func (s Source) SourceStore(wait time.Duration) SourceStore {
-	return SourceStore{Dir: s.Dir, File: s.Store, LockDir: s.LockDir, Stale: time.Duration(s.Decl.Lock.StaleSeconds) * time.Second,
+func (s Source) SourceStore(wait time.Duration) SourceAdapter {
+	stale := time.Duration(s.Decl.Lock.StaleSeconds) * time.Second
+	if s.Keychain != nil {
+		return &KeychainSourceStore{
+			Dir:       s.Dir,
+			LockDir:   s.LockDir,
+			Service:   s.Keychain.Service,
+			Account:   s.Keychain.Account,
+			Stale:     stale,
+			Wait:      wait,
+			EntriesAt: append([]string(nil), s.Decl.EntriesAt...),
+		}
+	}
+	return SourceStore{Dir: s.Dir, File: s.Store, LockDir: s.LockDir, Stale: stale,
 		Wait: wait, EntriesAt: append([]string(nil), s.Decl.EntriesAt...)}
 }
 

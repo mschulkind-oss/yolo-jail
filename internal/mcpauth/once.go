@@ -34,7 +34,7 @@ type OnceServer struct {
 // OnceSource is an agent's machine-wide store the broker adopts from and writes back to.
 type OnceSource struct {
 	Pack   string
-	Store  SourceStore
+	Store  SourceAdapter
 	Fields packdecl.MCPAuthFields
 	// Match reports the server URL and issuer a native entry names (the pack's mcp_auth match
 	// function), and false for an entry it does not recognize.
@@ -264,7 +264,7 @@ func sourceMatchesRecord(src OnceSource, server OnceServer, record *Record, raw 
 // originOf reports whether src is the store record was adopted from: the one store whose
 // losing the entry signs the sign-in out everywhere (OQ-MA4, ID-18).
 func originOf(record *Record, src OnceSource) bool {
-	return record.SourceDir == "" || record.SourceDir == src.Store.Dir
+	return record.SourceDir == "" || record.SourceDir == src.Store.SourceID()
 }
 
 // ours reports whether a source entry is the broker's to write: it holds no refresh token, or
@@ -436,7 +436,7 @@ func (b *OnceBroker) adopt(ctx context.Context, src OnceSource, server OnceServe
 			AdoptedFrom: src.Pack, Entry: entry, AccessToken: tokens.AccessToken, RefreshToken: newRT, ExpiresAtMS: expires,
 			ClientID: clientID, TokenEndpoint: discovery.TokenEndpoint, RefreshedAt: now.UTC().Format(time.RFC3339),
 			SourceKey: key, Issuer: discovery.Issuer, LifetimeMS: lifetime.Milliseconds(), AdoptedRefreshH: tokenHash(rt),
-			SourceDir: src.Store.Dir}
+			SourceDir: src.Store.SourceID()}
 		for i := range file.Records {
 			if file.Records[i].Server == server.Name && file.Records[i].Identity == server.Identity {
 				next.Generation = file.Records[i].Generation + 1

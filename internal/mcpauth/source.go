@@ -9,11 +9,22 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
+
+// SourceAdapter is the broker's interface to an agent's machine-wide sign-in store
+// (a file via SourceStore, or Claude's macOS Keychain item via KeychainSourceStore).
+type SourceAdapter interface {
+	Snapshot() SourceSnapshot
+	Read() (map[string]json.RawMessage, bool, error)
+	Update(func(entries map[string]json.RawMessage) (bool, error)) error
+	SourceID() string
+	DisplayPath() string
+}
 
 // SourceStore is an agent's own sign-in store that every jail on the machine reads: Claude's
 // credential file in the machine-scope shared directory (CL-D22's bridge), whose `mcpOAuth`
@@ -55,6 +66,14 @@ func (s SourceStore) sleep(d time.Duration) {
 		return
 	}
 	time.Sleep(d)
+}
+
+func (s SourceStore) SourceID() string {
+	return s.Dir
+}
+
+func (s SourceStore) DisplayPath() string {
+	return filepath.Join(s.Dir, s.File)
 }
 
 func (s SourceStore) open() (*os.Root, error) {
@@ -139,18 +158,22 @@ func (s SourceStore) readIn(root *os.Root) (map[string]json.RawMessage, map[stri
 	if err != nil {
 		return nil, nil, err
 	}
+	return parseSourceDocument(data, s.EntriesAt)
+}
+
+func parseSourceDocument(data []byte, entriesAt []string) (map[string]json.RawMessage, map[string]json.RawMessage, error) {
 	doc, err := decodeObject(data)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: not a JSON object", errSourceMalformed)
 	}
-	raw, err := rawAtPath(doc, s.EntriesAt)
+	raw, err := rawAtPath(doc, entriesAt)
 	if err != nil {
 		// Only an absent final member is an empty map; anything else is malformed.
 		parent := doc
-		for i, part := range s.EntriesAt {
+		for i, part := range entriesAt {
 			value, ok := parent[part]
 			if !ok {
-				if i == len(s.EntriesAt)-1 {
+				if i == len(entriesAt)-1 {
 					return map[string]json.RawMessage{}, doc, nil
 				}
 				break
