@@ -167,7 +167,7 @@ jobs:
             echo "base=${parent}" >> "$GITHUB_OUTPUT"
           fi
           echo "head=${SHA}" >> "$GITHUB_OUTPUT"
-      - uses: trufflesecurity/trufflehog@8b570972cef51d425045781168f13dcc8687d1ef # main
+      - uses: trufflesecurity/trufflehog@53994e5fdb819a37ade5a191e60644c3b0316f81 # main
         with:
           base: ${{ steps.scan-range.outputs.base }}
           head: ${{ steps.scan-range.outputs.head }}
