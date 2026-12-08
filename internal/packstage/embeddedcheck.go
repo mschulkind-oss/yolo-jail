@@ -32,7 +32,7 @@ func CheckEmbedded(source fs.FS, only, exclude []string) (*Result, error) {
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("embedded pack %s is not a regular file", path)
 		}
-		return w.file(path, path, info)
+		return w.file(path, path, info.Mode())
 	})
 	if err != nil {
 		return nil, err

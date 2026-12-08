@@ -1,6 +1,7 @@
 package packstage
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -248,5 +249,92 @@ func TestStageRejectsMissingRoot(t *testing.T) {
 	_, err := Stage(Spec{Root: filepath.Join(t.TempDir(), "nope"), Dest: t.TempDir()})
 	if err == nil {
 		t.Fatal("expected an error for a missing pack root")
+	}
+}
+
+func buildLargePackTree(tb testing.TB, root string, totalFiles int) {
+	tb.Helper()
+	const dirs = 50
+	for d := range dirs {
+		dir := filepath.Join(root, fmt.Sprintf("pkg/sub-%02d/nested", d))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	payload := []byte("package sample\n// pack content for large-tree staging test\n")
+	for i := range totalFiles {
+		dir := filepath.Join(root, fmt.Sprintf("pkg/sub-%02d/nested", i%dirs))
+		mode := os.FileMode(0o644)
+		name := fmt.Sprintf("file-%04d.txt", i)
+		if i%25 == 0 {
+			mode = 0o755
+			name = fmt.Sprintf("tool-%04d.sh", i)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), payload, mode); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	// Add .git and node_modules trees that must not be staged.
+	if err := os.MkdirAll(filepath.Join(root, ".git", "objects", "aa"), 0o755); err != nil {
+		tb.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".git", "objects", "aa", "deadbeef"), []byte("git"), 0o644); err != nil {
+		tb.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "ui", "node_modules", "pkg"), 0o755); err != nil {
+		tb.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ui", "node_modules", "pkg", "index.js"), []byte("nm"), 0o644); err != nil {
+		tb.Fatal(err)
+	}
+	// Add an in-pack symlink that must resolve to a regular file in dest.
+	if err := os.Symlink(filepath.Join("pkg", "sub-00", "nested", "tool-0000.sh"), filepath.Join(root, "run.sh")); err != nil {
+		tb.Fatal(err)
+	}
+}
+
+func TestStageLargePackTree(t *testing.T) {
+	const totalFiles = 4500
+	root, dest := t.TempDir(), t.TempDir()
+	buildLargePackTree(t, root, totalFiles)
+
+	res, err := Stage(Spec{Root: root, Dest: dest})
+	if err != nil {
+		t.Fatalf("Stage large pack tree: %v", err)
+	}
+	if want := totalFiles + 1; len(res.Staged) != want {
+		t.Fatalf("staged count = %d, want %d", len(res.Staged), want)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0] != "ui/node_modules" {
+		t.Errorf("skipped = %v, want [ui/node_modules]", res.Skipped)
+	}
+	// Verify a non-executable file, an executable file, and the resolved symlink.
+	if fi, err := os.Stat(filepath.Join(dest, "pkg", "sub-01", "nested", "file-0001.txt")); err != nil || fi.Mode().Perm() != 0o644 {
+		t.Errorf("regular file mode/err = %v, %v", fi, err)
+	}
+	if fi, err := os.Stat(filepath.Join(dest, "pkg", "sub-00", "nested", "tool-0000.sh")); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Errorf("executable file mode/err = %v, %v", fi, err)
+	}
+	if fi, err := os.Lstat(filepath.Join(dest, "run.sh")); err != nil || fi.Mode()&os.ModeSymlink != 0 || fi.Mode().Perm() != 0o755 {
+		t.Errorf("staged symlink run.sh: mode=%v err=%v", fi, err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, ".git")); !os.IsNotExist(err) {
+		t.Errorf(".git was staged: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "ui", "node_modules")); !os.IsNotExist(err) {
+		t.Errorf("node_modules was staged: %v", err)
+	}
+}
+
+func BenchmarkStageLargePackTree(b *testing.B) {
+	const totalFiles = 4500
+	root := b.TempDir()
+	buildLargePackTree(b, root, totalFiles)
+	b.ResetTimer()
+	for b.Loop() {
+		dest := b.TempDir()
+		if _, err := Stage(Spec{Root: root, Dest: dest}); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

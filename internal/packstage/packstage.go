@@ -42,10 +42,13 @@ package packstage
 import (
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Spec is what the executor needs to stage one pack: where the tree is, where it
@@ -140,12 +143,71 @@ func walk(spec Spec, write bool) (*Result, error) {
 		}
 	}
 
+	rootResolved, err := filepath.EvalSymlinks(rootAbs)
+	if err != nil {
+		rootResolved = rootAbs
+	}
+
 	res := &Result{}
-	w := walker{spec: spec, write: write, rootAbs: rootAbs, res: res,
-		following: map[string]bool{}}
+	w := walker{
+		spec:         spec,
+		write:        write,
+		rootAbs:      rootAbs,
+		rootResolved: rootResolved,
+		res:          res,
+		following:    map[string]bool{},
+		createdDirs:  map[string]bool{},
+	}
+
+	var (
+		wg        sync.WaitGroup
+		abortOnce sync.Once
+		errOnce   sync.Once
+		firstErr  error
+	)
+	if write {
+		w.jobs = make(chan copyJob, 256)
+		w.abortCh = make(chan struct{})
+		recordErr := func(err error) {
+			errOnce.Do(func() {
+				firstErr = err
+				abortOnce.Do(func() { close(w.abortCh) })
+			})
+		}
+		workers := runtime.GOMAXPROCS(0)
+		if workers < 4 {
+			workers = 4
+		} else if workers > 16 {
+			workers = 16
+		}
+		for range workers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				buf := make([]byte, 32*1024)
+				for job := range w.jobs {
+					if w.aborted() {
+						return
+					}
+					if err := copyFileWithBuf(job.src, job.dst, job.mode, buf); err != nil {
+						recordErr(fmt.Errorf("staging %s: %w", job.rel, err))
+						return
+					}
+				}
+			}()
+		}
+	}
+
 	walkErr := w.dir(rootAbs, "")
+	if write {
+		close(w.jobs)
+		wg.Wait()
+	}
 	if walkErr != nil {
 		return nil, walkErr
+	}
+	if firstErr != nil {
+		return nil, firstErr
 	}
 	sort.Strings(res.Staged)
 	sort.Strings(res.Excluded)
@@ -153,21 +215,58 @@ func walk(spec Spec, write bool) (*Result, error) {
 	return res, nil
 }
 
+type copyJob struct {
+	src  string
+	dst  string
+	rel  string
+	mode os.FileMode
+}
+
 // walker is one walk's state: the spec, where it copies to, and — when spec.FollowSymlinks —
 // the real directories a followed link is currently inside, which is what stops a link loop.
 type walker struct {
-	spec      Spec
-	write     bool
-	rootAbs   string
-	res       *Result
-	following map[string]bool
+	spec         Spec
+	write        bool
+	rootAbs      string
+	rootResolved string
+	res          *Result
+	following    map[string]bool
+	createdDirs  map[string]bool
+	jobs         chan copyJob
+	abortCh      chan struct{}
+}
+
+func (w *walker) aborted() bool {
+	if w.abortCh == nil {
+		return false
+	}
+	select {
+	case <-w.abortCh:
+		return true
+	default:
+		return false
+	}
+}
+
+func (w *walker) ensureDir(dir string) error {
+	if w.createdDirs[dir] {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	w.createdDirs[dir] = true
+	return nil
 }
 
 // dir walks the directory at path, whose pack-relative name is prefix ("" for the root).
 func (w *walker) dir(path, prefix string) error {
-	return filepath.Walk(path, func(p string, fi os.FileInfo, err error) error {
+	return filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if w.aborted() {
+			return filepath.SkipAll
 		}
 		sub, err := filepath.Rel(path, p)
 		if err != nil {
@@ -181,9 +280,12 @@ func (w *walker) dir(path, prefix string) error {
 			rel = prefix + "/" + rel
 		}
 
+		isDir := d.IsDir()
+		isSymlink := d.Type()&fs.ModeSymlink != 0
+
 		// Skip the pack's own VCS metadata: it is never content, and copying it
 		// would put a whole second .git tree inside the jail.
-		if fi.IsDir() && (rel == ".git" || strings.HasSuffix(rel, "/.git")) {
+		if isDir && (rel == ".git" || strings.HasSuffix(rel, "/.git")) {
 			return filepath.SkipDir
 		}
 		// A dependency tree is never pack content: a package manager's virtual store carries
@@ -191,25 +293,37 @@ func (w *walker) dir(path, prefix string) error {
 		// the whole walk (requests #29). It is skipped WITHOUT being read, so a link inside it is
 		// never followed, and named in Result.Skipped. A link NAMED node_modules is skipped
 		// unfollowed too (pnpm workspaces link one in).
-		if filepath.Base(p) == "node_modules" && (fi.IsDir() || fi.Mode()&os.ModeSymlink != 0) {
+		if d.Name() == "node_modules" && (isDir || isSymlink) {
 			w.res.Skipped = append(w.res.Skipped, rel)
-			if fi.IsDir() {
+			if isDir {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if fi.IsDir() {
+		if isDir {
 			return nil // directories are created lazily, per staged file
 		}
 
-		if fi.Mode()&os.ModeSymlink != 0 {
+		if isSymlink {
 			resolved, err := w.link(p, rel)
 			if err != nil || resolved == nil {
 				return err
 			}
-			fi = resolved
+			return w.file(p, rel, resolved.Mode())
 		}
-		return w.file(p, rel, fi)
+		if !matches(rel, w.spec.Only, w.spec.Exclude) {
+			w.res.Excluded = append(w.res.Excluded, rel)
+			return nil
+		}
+		var mode os.FileMode
+		if w.write {
+			fi, err := d.Info()
+			if err != nil {
+				return err
+			}
+			mode = fi.Mode()
+		}
+		return w.stageFile(p, rel, mode)
 	})
 }
 
@@ -239,7 +353,7 @@ func (w *walker) link(path, rel string) (os.FileInfo, error) {
 		return nil, w.dir(real, rel)
 	}
 	// Rule 1: a symlink is inspected, never followed blindly.
-	ok, terr := targetInsideRoot(w.rootAbs, path)
+	ok, terr := targetInsideResolvedRoot(w.rootResolved, path)
 	if terr != nil {
 		return nil, fmt.Errorf("pack file %s: %w", rel, terr)
 	}
@@ -262,18 +376,28 @@ func (w *walker) link(path, rel string) (os.FileInfo, error) {
 
 // file stages one regular file (a followed link's target included) at rel, or records it
 // excluded.
-func (w *walker) file(path, rel string, fi os.FileInfo) error {
+func (w *walker) file(path, rel string, mode os.FileMode) error {
 	if !matches(rel, w.spec.Only, w.spec.Exclude) {
 		w.res.Excluded = append(w.res.Excluded, rel)
 		return nil
 	}
-	// The exec bit rides through — copyFile below preserves it — and that IS the
+	return w.stageFile(path, rel, mode)
+}
+
+func (w *walker) stageFile(path, rel string, mode os.FileMode) error {
+	// The exec bit rides through — copyFileWithBuf below preserves it — and that IS the
 	// feature: a skill that tells an agent to run references/check.sh must be able to
 	// ship references/check.sh runnable. See the package doc for the gate this replaced
 	// and why it was the wrong instrument.
 	if w.write {
-		if err := copyFile(path, filepath.Join(w.spec.Dest, filepath.FromSlash(rel)), fi.Mode()); err != nil {
+		dst := filepath.Join(w.spec.Dest, filepath.FromSlash(rel))
+		if err := w.ensureDir(filepath.Dir(dst)); err != nil {
 			return fmt.Errorf("staging %s: %w", rel, err)
+		}
+		select {
+		case w.jobs <- copyJob{src: path, dst: dst, rel: rel, mode: mode}:
+		case <-w.abortCh:
+			return filepath.SkipAll
 		}
 	}
 	w.res.Staged = append(w.res.Staged, rel)
@@ -326,15 +450,19 @@ func globMatch(pattern, name string) bool {
 // targetInsideRoot reports whether a symlink at path resolves inside root. Uses
 // EvalSymlinks so a chain of links cannot smuggle an escape past a single check.
 func targetInsideRoot(root, path string) (bool, error) {
+	rootResolved, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		rootResolved = root
+	}
+	return targetInsideResolvedRoot(rootResolved, path)
+}
+
+func targetInsideResolvedRoot(rootResolved, path string) (bool, error) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		// A dangling link stages nothing useful and is very likely a mistake; treat
 		// it as outside rather than guessing.
 		return false, nil
-	}
-	rootResolved, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		rootResolved = root
 	}
 	rel, err := filepath.Rel(rootResolved, resolved)
 	if err != nil {
@@ -371,13 +499,13 @@ func clearContents(dir string) error {
 //
 // Only the 0o111 bits come from the source; the read/write bits stay 0o644, so a
 // group-writable file in someone else's repo does not widen the staged copy.
-func copyFile(src, dst string, srcMode os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
+func copyFileWithBuf(src, dst string, srcMode os.FileMode, buf []byte) error {
 	mode := os.FileMode(0o644)
 	if srcMode.Perm()&0o111 != 0 {
 		mode = 0o755
+	}
+	if cloned, err := tryClonePath(src, dst, mode); cloned {
+		return err
 	}
 	in, err := os.Open(src)
 	if err != nil {
@@ -388,15 +516,18 @@ func copyFile(src, dst string, srcMode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	if err := out.Close(); err != nil {
-		return err
+	if !tryCloneOpenFiles(in, out) {
+		if _, err := io.CopyBuffer(out, in, buf); err != nil {
+			out.Close()
+			return err
+		}
 	}
 	// Chmod explicitly: O_CREATE's mode is masked by umask, and an existing dst (a
 	// re-stage into a dir whose contents were cleared, or a same-name file) keeps its old
 	// mode entirely. Neither path reliably lands the exec bit without this.
-	return os.Chmod(dst, mode)
+	if err := out.Chmod(mode); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }

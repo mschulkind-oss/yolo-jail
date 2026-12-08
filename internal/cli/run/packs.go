@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -258,12 +259,19 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	//     WG-I7). Staging it rather than trusting the load is the mount-is-the-filter rule: the
 	//     entrypoint renders every pack under YOLO_PACK_ROOT, so an added pack whose tree never
 	//     lands is an added pack that does nothing.
+	preStaged := o.preStagePackEntries(stagingRoot, officialRoot, entries)
+	entryIdx := 0
 	sel, err := config.SelectPacks(entries, config.PackSelectSpec{
 		Resolve: func(entry config.PackEntry) (*packload.Pack, error) {
-			if entry.Embedded() {
-				return o.stagePackEntry(entry, filepath.Join(officialRoot, entry.Name))
+			i := entryIdx
+			entryIdx++
+			if i < len(preStaged) && preStaged[i].ready {
+				for _, line := range preStaged[i].warnings {
+					o.pr(o.Stderr).print(line)
+				}
+				return preStaged[i].pack, preStaged[i].err
 			}
-			return o.stagePackEntry(entry, filepath.Join(stagingRoot, entry.Slug()))
+			return o.stagePackEntry(entry, stageEntryDest(stagingRoot, officialRoot, entry))
 		},
 		FailFast:  true,
 		Selection: o.launchSelection(),
@@ -976,35 +984,126 @@ func (o *Options) packSkillSourceDirs(p *packload.Pack) []jailcontent.PackSkillS
 // NO SILENT CAPS: a pack that staged nothing is almost always an `only`/`exclude` typo, and the
 // user would otherwise just see a pack that "does nothing". Say so, with the count that proves
 // the tree was not empty.
+type stagedEntryResult struct {
+	pack     *packload.Pack
+	warnings []string
+	err      error
+	ready    bool
+}
+
+func stageEntryDest(stagingRoot, officialRoot string, entry config.PackEntry) string {
+	if entry.Embedded() {
+		return filepath.Join(officialRoot, entry.Name)
+	}
+	return filepath.Join(stagingRoot, entry.Slug())
+}
+
+// preStagePackEntries stages entries with distinct destinations concurrently so launching with
+// multiple large packs does not serialize their file walks and copies. Warnings and errors are
+// buffered per entry and replayed in config order by SelectPacks's Resolve callback, preserving
+// deterministic precedence, fail-fast order, and output order.
+func (o *Options) preStagePackEntries(stagingRoot, officialRoot string, entries []config.PackEntry) []stagedEntryResult {
+	if len(entries) <= 1 {
+		return nil
+	}
+	results := make([]stagedEntryResult, len(entries))
+	seenDest := make(map[string]bool, len(entries))
+	type job struct {
+		idx   int
+		entry config.PackEntry
+		dest  string
+	}
+	var jobs []job
+	for i, entry := range entries {
+		dest := stageEntryDest(stagingRoot, officialRoot, entry)
+		if seenDest[dest] {
+			continue
+		}
+		seenDest[dest] = true
+		jobs = append(jobs, job{idx: i, entry: entry, dest: dest})
+	}
+	if len(jobs) <= 1 {
+		return nil
+	}
+	workers := len(jobs)
+	if workers > 8 {
+		workers = 8
+	}
+	jobCh := make(chan job, len(jobs))
+	for _, j := range jobs {
+		jobCh <- j
+	}
+	close(jobCh)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobCh {
+				p, warnings, err := o.stagePackEntryCollect(j.entry, j.dest)
+				results[j.idx] = stagedEntryResult{
+					pack:     p,
+					warnings: warnings,
+					err:      err,
+					ready:    true,
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	return results
+}
+
 func (o *Options) stagePackEntry(entry config.PackEntry, dest string) (*packload.Pack, error) {
+	p, warnings, err := o.stagePackEntryCollect(entry, dest)
+	for _, line := range warnings {
+		o.pr(o.Stderr).print(line)
+	}
+	return p, err
+}
+
+func (o *Options) stagePackEntryCollect(entry config.PackEntry, dest string) (*packload.Pack, []string, error) {
+	var warnings []string
 	res, err := config.ResolvePack(entry, config.ResolvePackSpec{Dest: dest, Getenv: o.Getenv, Tail: o.tailOpener()})
 	if err != nil {
-		return nil, err
+		return nil, warnings, err
 	}
 	if res.WorkingTreeFallback != "" {
 		// A DISCLOSURE (§6.5): the clone was to run and could not be staged, so another copy runs.
-		o.pr(o.Stderr).print("[yellow]Warning: " + res.WorkingTreeFallback + "[/yellow]")
+		warnings = append(warnings, "[yellow]Warning: "+res.WorkingTreeFallback+"[/yellow]")
 	}
-	if res.Staged != nil && len(res.Staged.Staged) == 0 {
-		o.pr(o.Stderr).print(fmt.Sprintf(
-			"[yellow]Warning: pack %s staged 0 files (%d excluded by only/exclude) — "+
-				"check its filters[/yellow]", entry.Name, len(res.Staged.Excluded)))
+	if res.Staged != nil {
+		if note := res.Staged.SkippedNote(); note != "" {
+			warnings = append(warnings, "[dim]pack "+richtext.Escape(entry.Name)+": "+richtext.Escape(note)+"[/dim]")
+		}
+		if len(res.Staged.Staged) == 0 {
+			warnings = append(warnings, fmt.Sprintf(
+				"[yellow]Warning: pack %s staged 0 files (%d excluded by only/exclude) — "+
+					"check its filters[/yellow]", entry.Name, len(res.Staged.Excluded)))
+		}
 	}
 	if len(res.Problems) > 0 {
 		// A REFUSED PACK'S SKIPS ARE SAID FIRST (PF-D75): the refusal names one problem, and that
 		// problem may be one only a skip left, so the lines naming the field and `update yolo` go
 		// before it.
 		if res.Pack != nil {
-			o.noteSkippedContributions(res.Pack)
+			for _, note := range res.Pack.SkewNotes {
+				warnings = append(warnings, "[yellow]Warning: "+note+"[/yellow]")
+			}
 		}
-		return nil, fmt.Errorf("packs: %s", res.Problems[0])
+		return nil, warnings, fmt.Errorf("packs: %s", res.Problems[0])
 	}
 	if res.Pack == nil {
-		return nil, fmt.Errorf("packs: %s: could not be loaded", entry.Name)
+		return nil, warnings, fmt.Errorf("packs: %s: could not be loaded", entry.Name)
 	}
 	res.Pack.WorkspaceFile = entry.WorkspaceFile
-	o.noteSkippedContributions(res.Pack)
-	return res.Pack, nil
+	// A DISCLOSURE, so no quiet switch (OQ-RO3): the launch goes on without what the line names,
+	// and the line is the only place that says so. The jail's boot reads the same skips and logs
+	// them without repeating them (packload.PackTreeEntry.Skipped; docs/reference/patched-forks.md PF-D68).
+	for _, note := range res.Pack.SkewNotes {
+		warnings = append(warnings, "[yellow]Warning: "+note+"[/yellow]")
+	}
+	return res.Pack, warnings, nil
 }
 
 // noteProvidedPrograms prints, to stderr, one line per `program` need another selected pack
@@ -1015,18 +1114,6 @@ func (o *Options) noteProvidedPrograms(loaded []*packload.Pack) {
 		if line := n.ProvidedLine(); line != "" {
 			o.pr(o.Stderr).print("[dim]" + line + "[/dim]")
 		}
-	}
-}
-
-// noteSkippedContributions prints, to stderr, one line per contribution of p this yolo cannot
-// read and skipped (or, for a kind that only restricts, kept without the field it cannot read),
-// and per pack-wide field it ignored: Pack.SkewNotes from the use read (packload.LoadDirForUse,
-// docs/reference/patched-forks.md PF-D68). A DISCLOSURE, so no quiet switch (OQ-RO3): the launch
-// goes on without what the line names, and the line is the only place that says so. The jail's
-// boot reads the same skips and logs them without repeating them (packload.PackTreeEntry.Skipped).
-func (o *Options) noteSkippedContributions(p *packload.Pack) {
-	for _, note := range p.SkewNotes {
-		o.pr(o.Stderr).print("[yellow]Warning: " + note + "[/yellow]")
 	}
 }
 

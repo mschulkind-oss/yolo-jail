@@ -9,10 +9,12 @@ package run
 
 import (
 	"bytes"
+	"fmt"
 	"go/ast"
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -551,5 +553,156 @@ func TestAnAttachInjectsTheJailsOwnLaunchFlags(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "as you typed it") {
 		t.Errorf("an attach that dropped a disclosed flag said nothing:\n%s", stderr.String())
+	}
+}
+
+func seedLargeLocalPack(tb testing.TB, dir, name string, count int, withNodeModules bool) {
+	tb.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		tb.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pack.json"), []byte(`{"name":"`+name+`"}`), 0o644); err != nil {
+		tb.Fatal(err)
+	}
+	const dirs = 20
+	for d := range dirs {
+		if err := os.MkdirAll(filepath.Join(dir, "files", fmt.Sprintf("d%02d", d)), 0o755); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	payload := []byte("pack=" + name + "\n")
+	for i := range count {
+		p := filepath.Join(dir, "files", fmt.Sprintf("d%02d", i%dirs), fmt.Sprintf("f%04d.txt", i))
+		if err := os.WriteFile(p, payload, 0o644); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	if withNodeModules {
+		nm := filepath.Join(dir, "node_modules", "dep")
+		if err := os.MkdirAll(nm, 0o755); err != nil {
+			tb.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(nm, "index.js"), []byte("ignored"), 0o644); err != nil {
+			tb.Fatal(err)
+		}
+	}
+}
+
+// TestStagePacksParallelLargePacksPreservesPrecedenceAndIsolation verifies that parallel pack
+// staging preserves deterministic precedence order, discloses skipped node_modules trees,
+// isolates each launch into its own immutable pack tree, and fails closed on an unstageable pack.
+func TestStagePacksParallelLargePacksPreservesPrecedenceAndIsolation(t *testing.T) {
+	home := packHome(t)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("YOLO_PACK_ROOT", "")
+
+	alpha := localPackDir(t, "alpha")
+	beta := localPackDir(t, "beta")
+	gamma := localPackDir(t, "gamma")
+	seedLargeLocalPack(t, alpha, "alpha", 1500, true)
+	seedLargeLocalPack(t, beta, "beta", 1500, false)
+	seedLargeLocalPack(t, gamma, "gamma", 1500, false)
+	writeUserPacks(t, home, `["file://`+alpha+`", "guardrails", "file://`+beta+`", "file://`+gamma+`"]`)
+
+	var stderr1 bytes.Buffer
+	o1 := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &stderr1}
+	tree1, loaded1, _, err := o1.stagePacks("yolo-test-parallel-large")
+	if err != nil {
+		t.Fatalf("stagePacks launch 1: %v", err)
+	}
+	wantOrder := []string{"alpha", "guardrails", "beta", "gamma", "cgroup-delegate"}
+	if got := packNames(loaded1); !slices.Equal(got, wantOrder) {
+		t.Errorf("pack precedence order = %v, want %v", got, wantOrder)
+	}
+	if !strings.Contains(stderr1.String(), "node_modules") {
+		t.Errorf("expected node_modules skip disclosure in stderr, got:\n%s", stderr1.String())
+	}
+
+	// Mutate a source file in alpha after launch 1: tree1 must remain immutable and isolated.
+	mutRel := filepath.Join("files", "d00", "f0000.txt")
+	if err := os.WriteFile(filepath.Join(alpha, mutRel), []byte("mutated-after-launch-1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var stderr2 bytes.Buffer
+	o2 := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: &stderr2}
+	tree2, _, _, err := o2.stagePacks("yolo-test-parallel-large")
+	if err != nil {
+		t.Fatalf("stagePacks launch 2: %v", err)
+	}
+	if tree1 == tree2 {
+		t.Fatalf("two launches shared the same pack tree %q", tree1)
+	}
+	slugAlpha := "alpha"
+	for _, p := range loaded1 {
+		if p.Name == "alpha" {
+			slugAlpha = filepath.Base(p.Root)
+			break
+		}
+	}
+	got1, err := os.ReadFile(filepath.Join(tree1, slugAlpha, mutRel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got1) != "pack=alpha\n" {
+		t.Errorf("tree1 mutated after source change: got %q, want %q", string(got1), "pack=alpha\n")
+	}
+	got2, err := os.ReadFile(filepath.Join(tree2, slugAlpha, mutRel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got2) != "mutated-after-launch-1\n" {
+		t.Errorf("tree2 = %q, want updated content", string(got2))
+	}
+
+	// Fail-closed: adding a broken pack fails stagePacks and leaves no partial tree behind.
+	broken := localPackDir(t, "broken")
+	seedLargeLocalPack(t, broken, "broken", 10, false)
+	if err := os.Symlink(filepath.Join(broken, "does-not-exist"), filepath.Join(broken, "dangling.md")); err != nil {
+		t.Fatal(err)
+	}
+	writeUserPacks(t, home, `["file://`+alpha+`", "file://`+broken+`"]`)
+	beforeTrees, err := os.ReadDir(paths.PackTreeRoot("yolo-test-parallel-large"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o3 := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: discardBuf()}
+	if _, _, _, err := o3.stagePacks("yolo-test-parallel-large"); err == nil {
+		t.Fatal("expected stagePacks to fail closed on dangling symlink in broken pack")
+	}
+	afterTrees, err := os.ReadDir(paths.PackTreeRoot("yolo-test-parallel-large"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterTrees) != len(beforeTrees) {
+		t.Errorf("failed stagePacks left partial tree behind: before=%d after=%d", len(beforeTrees), len(afterTrees))
+	}
+}
+
+func BenchmarkStagePacksLargePack(b *testing.B) {
+	home := b.TempDir()
+	b.Setenv("HOME", home)
+	b.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	b.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	b.Setenv("YOLO_PACK_ROOT", "")
+
+	large := filepath.Join(home, "large-pack")
+	seedLargeLocalPack(b, large, "large", 4500, false)
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		b.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.jsonc"), []byte(`{"packs":["file://`+large+`"]}`), 0o644); err != nil {
+		b.Fatal(err)
+	}
+	ws := b.TempDir()
+	b.ResetTimer()
+	for b.Loop() {
+		o := &Options{Workspace: ws, Stdout: discardBuf(), Stderr: discardBuf()}
+		tree, _, _, err := o.stagePacks("yolo-bench-large")
+		if err != nil {
+			b.Fatal(err)
+		}
+		discardPackTree("yolo-bench-large", tree)
 	}
 }
