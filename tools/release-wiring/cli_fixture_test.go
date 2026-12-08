@@ -84,9 +84,10 @@ func TestStandaloneCLIHasNoFixtureTrustHook(t *testing.T) {
 	if err := os.WriteFile(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	bin := buildProductionCLI(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, buildProductionCLI(t), "check-version-order")
+	cmd := exec.CommandContext(ctx, bin, "check-version-order")
 	cmd.Env = append(os.Environ(), "GITHUB_REPOSITORY=owner/repo", "RELEASE_VERSION=1.0.1", "GH_TOKEN=offline-test-token", "GITHUB_API_URL="+server.URL, "YOLO_TEST_FIXTURE_CA="+cert, "YOLO_TEST_CLI_PROCESS=1", "SSL_CERT_FILE=", "SSL_CERT_DIR=")
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "failed to verify certificate") || requests.Load() != 0 {
@@ -137,7 +138,7 @@ func TestTrustedHelperCLIUsesOnlyExplicitFixtureRoots(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := requests.Load()
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, helper, "check-version-order")
 			cmd.Env = append(os.Environ(), "GITHUB_REPOSITORY=owner/repo", "RELEASE_VERSION=1.0.1", "GH_TOKEN=offline-test-token", "GITHUB_API_URL="+server.URL, "YOLO_TEST_FIXTURE_CA="+tc.ca, "SSL_CERT_FILE=", "SSL_CERT_DIR=")

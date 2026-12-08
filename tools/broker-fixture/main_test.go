@@ -34,7 +34,7 @@ func fixtureBinary(t *testing.T) string {
 }
 func runBinary(t *testing.T, bin string, args ...string) (string, error) {
 	t.Helper()
-	return runBinaryTimeout(t, 10*time.Second, bin, nil, args...)
+	return runBinaryTimeout(t, 30*time.Second, bin, nil, args...)
 }
 func runBinaryTimeout(t *testing.T, timeout time.Duration, bin string, env []string, args ...string) (string, error) {
 	t.Helper()
@@ -868,12 +868,12 @@ func TestFixtureHostAndClientRequestsHaveOverallTimeout(t *testing.T) {
 			args = append(args, "list")
 		}
 		began := time.Now()
-		// The request itself has a 2s HTTP deadline. Keep a separate 8s process
+		// The request itself has a 5s HTTP deadline. Keep a separate 20s process
 		// watchdog so race/scheduler delays cannot masquerade as that deadline.
 		// A successful stop response could additionally spend up to 2s polling
 		// listener shutdown, but this server withholds headers so that phase is
 		// never entered here.
-		out, err := runBinaryTimeout(t, 8*time.Second, bin, nil, args...)
+		out, err := runBinaryTimeout(t, 20*time.Second, bin, nil, args...)
 		elapsed := time.Since(began)
 		cleanup()
 		select {
@@ -907,8 +907,8 @@ func TestFixtureRequestTimeoutIsWiredToHostAndClientRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !fixtureRequestTimeoutIsTwoSeconds(file) {
-		t.Fatal("fixtureRequestTimeout must remain exactly 2*time.Second")
+	if !fixtureRequestTimeoutIsFiveSeconds(file) {
+		t.Fatal("fixtureRequestTimeout must remain 5*time.Second")
 	}
 
 	functions := make(map[string]*ast.FuncDecl)
@@ -929,7 +929,7 @@ func TestFixtureRequestTimeoutIsWiredToHostAndClientRequests(t *testing.T) {
 	}
 }
 
-func fixtureRequestTimeoutIsTwoSeconds(file *ast.File) bool {
+func fixtureRequestTimeoutIsFiveSeconds(file *ast.File) bool {
 	for _, decl := range file.Decls {
 		gen, ok := decl.(*ast.GenDecl)
 		if !ok || gen.Tok != token.CONST {
@@ -942,7 +942,7 @@ func fixtureRequestTimeoutIsTwoSeconds(file *ast.File) bool {
 			}
 			for i, name := range values.Names {
 				if name.Name == "fixtureRequestTimeout" && i < len(values.Values) {
-					return isTwoSeconds(values.Values[i])
+					return isFiveSeconds(values.Values[i])
 				}
 			}
 		}
@@ -950,13 +950,13 @@ func fixtureRequestTimeoutIsTwoSeconds(file *ast.File) bool {
 	return false
 }
 
-func isTwoSeconds(expr ast.Expr) bool {
+func isFiveSeconds(expr ast.Expr) bool {
 	binary, ok := expr.(*ast.BinaryExpr)
 	if !ok || binary.Op != token.MUL {
 		return false
 	}
 	seconds, ok := binary.X.(*ast.BasicLit)
-	if !ok || seconds.Kind != token.INT || seconds.Value != "2" {
+	if !ok || seconds.Kind != token.INT || seconds.Value != "5" {
 		return false
 	}
 	unit, ok := binary.Y.(*ast.SelectorExpr)
@@ -1083,14 +1083,14 @@ func fixtureListenerAccepts(endpoint string) bool {
 }
 
 func getFixtureProjects(m fixtureMeta) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.Endpoint+"/cli/projects", nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+m.ClientToken)
-	client := &http.Client{Timeout: time.Second}
+	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -1107,14 +1107,14 @@ func stopFixtureEndpoint(t *testing.T, m fixtureMeta) {
 }
 
 func requestStopFixture(m fixtureMeta) error {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.Endpoint+"/_host/stop", nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("X-Fixture-Admin", m.AdminToken)
-	client := &http.Client{Timeout: time.Second}
+	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err

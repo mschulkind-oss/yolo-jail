@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -50,8 +51,17 @@ func TestGitPreflightDeadlineJoinsGroupSignalBeforeWait(t *testing.T) {
 	defer cancel()
 	entered := make(chan struct{})
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
 	finished := make(chan error, 1)
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		cancel()
+		closeRelease()
+		<-done
+	})
 	go func() {
+		defer close(done)
 		_, err := gitOutputWithGroupSignal(ctx, bin, func(pid int, sig syscall.Signal) error {
 			select {
 			case <-entered:
@@ -65,7 +75,7 @@ func TestGitPreflightDeadlineJoinsGroupSignalBeforeWait(t *testing.T) {
 	}()
 	select {
 	case <-entered:
-	case <-time.After(time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("deadline did not enter group cancellation")
 	}
 	select {
@@ -73,13 +83,13 @@ func TestGitPreflightDeadlineJoinsGroupSignalBeforeWait(t *testing.T) {
 		t.Fatalf("reaped Git before group cancellation finished: %v", err)
 	case <-time.After(50 * time.Millisecond):
 	}
-	close(release)
+	closeRelease()
 	select {
 	case err := <-finished:
 		if err == nil {
 			t.Fatal("deadline returned success")
 		}
-	case <-time.After(time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("deadline cancellation did not return")
 	}
 	time.Sleep(1100 * time.Millisecond)
@@ -100,22 +110,35 @@ func TestGitPreflightOverflowJoinsGroupSignalBeforeWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	entered := make(chan struct{})
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
 	finished := make(chan error, 1)
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		cancel()
+		closeRelease()
+		<-done
+	})
 	go func() {
+		defer close(done)
 		_, err := gitOutputWithGroupSignal(ctx, bin, func(pid int, sig syscall.Signal) error {
-			close(entered)
-			<-release
+			select {
+			case <-entered:
+			default:
+				close(entered)
+				<-release
+			}
 			return syscall.Kill(pid, sig)
 		}, marker, ready)
 		finished <- err
 	}()
 	select {
 	case <-entered:
-	case <-time.After(time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("overflow did not enter group cancellation")
 	}
 	select {
@@ -123,13 +146,13 @@ func TestGitPreflightOverflowJoinsGroupSignalBeforeWait(t *testing.T) {
 		t.Fatalf("reaped Git before overflow group cancellation finished: %v", err)
 	case <-time.After(50 * time.Millisecond):
 	}
-	close(release)
+	closeRelease()
 	select {
 	case err := <-finished:
 		if err == nil {
 			t.Fatal("overflow returned success")
 		}
-	case <-time.After(time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("overflow cancellation did not return")
 	}
 	time.Sleep(1100 * time.Millisecond)

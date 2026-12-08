@@ -26,7 +26,7 @@ import (
 
 const (
 	fixtureIdentity       = "synthetic-pack-broker-fixture-v1"
-	fixtureRequestTimeout = 2 * time.Second
+	fixtureRequestTimeout = 5 * time.Second
 	// defaultFixtureShutdownTimeout is how long a stopping fixture lets its in-flight
 	// requests drain before it closes its listeners and reports a failed shutdown.
 	defaultFixtureShutdownTimeout = time.Second

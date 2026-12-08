@@ -14,6 +14,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
@@ -1066,6 +1067,9 @@ func TestTraceStoreLateJoinAfterPrune(t *testing.T) {
 }
 
 func TestTraceStoreInabilityAccountAndContention(t *testing.T) {
+	prevTimeout := admissionLockTimeout
+	admissionLockTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { admissionLockTimeout = prevTimeout })
 	s, root, private := traceStoreFixture(t)
 	c := storeMint(t, s, 1, 1)
 	f, err := os.OpenFile(filepath.Join(root, ".admission"), os.O_RDWR, 0)

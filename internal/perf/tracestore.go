@@ -30,8 +30,9 @@ const (
 	MaxStoreContentBytes = int64(10000000)
 	diagnosticBytes      = 512
 	identityLimit        = 512
-	admissionLockTimeout = 2 * time.Second
 )
+
+var admissionLockTimeout = 15 * time.Second
 
 // TraceMetadata retains only the seven public metadata keys. Workspace is a short code,
 // never a locator; source registration belongs to the separate, host-private root.
