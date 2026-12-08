@@ -268,7 +268,7 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		ApprovedScopes:    cloneApprovedScopes(o.approvedScopes),
 		LoopholeName:      lp.Name,
 		ProviderAllowlist: o.launchInputAllowlists[lp.Name],
-		UnnarrowedService: snapshotSettingBool(o.settingsSnapshots[lp.Name], "unnarrowed"),
+		UnnarrowedService: snapshotSettingBool(o.getSettingsSnapshot(lp.Name), "unnarrowed"),
 	}
 	if launchInput == "call-broker-scope" {
 		input, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, o.approvedHTTPBindings)
@@ -276,8 +276,8 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 			o.pr(o.Stderr).print("[red]Call broker '" + lp.Name + "' has no selected gate-approved scope or program identity; it was not started. Retry with its pack selected and approve its scope at the gate.[/red]")
 			return false
 		}
-		input.ScopeFile = o.scopeFiles[lp.Name]
-		if grant := o.settingsSnapshots[lp.Name]; grant != nil {
+		input.ScopeFile, _ = o.scopeFile(lp.Name)
+		if grant := o.getSettingsSnapshot(lp.Name); grant != nil {
 			input.GrantFile = grant.path
 		}
 		if o.servicesSession != nil {

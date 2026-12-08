@@ -452,7 +452,7 @@ func (o *Options) scopeTokenArg(name, word string) (string, bool) {
 	if !strings.Contains(word, loopholedecl.TokenRepositoryScope) {
 		return word, true
 	}
-	path, ok := o.scopeFiles[name]
+	path, ok := o.scopeFile(name)
 	if !ok {
 		return word, false
 	}
@@ -462,8 +462,13 @@ func (o *Options) scopeTokenArg(name, word string) (string, bool) {
 // removeScopeFile is a brokered loophole's teardown half: the scope file goes with the
 // daemon it was written for.
 func (o *Options) removeScopeFile(name string) {
-	if path, ok := o.scopeFiles[name]; ok {
-		_ = brokerscope.Remove(path)
+	unlock := o.lockLoopholeState()
+	path, ok := o.scopeFiles[name]
+	if ok {
 		delete(o.scopeFiles, name)
+	}
+	unlock()
+	if ok {
+		_ = brokerscope.Remove(path)
 	}
 }

@@ -2,10 +2,22 @@ package run
 
 import (
 	"io"
+	"sync"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (s lockedWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
+}
 
 // printer wraps the shared richtext renderer: color mode emits ANSI, otherwise
 // known style tags are stripped (literal brackets like [path] or [y/N] survive
@@ -88,7 +100,11 @@ func (o *Options) attachNoColorEnvArgs(envLines []string) []string {
 // unset or empty. That environment is o.Getenv, the one every other launch decision reads,
 // so a test's fake environment governs color too.
 func (o *Options) pr(w io.Writer) printer {
-	return printer{rt: richtext.Printer{W: orDiscard(w), Color: o.streamColor()}}
+	dst := orDiscard(w)
+	if o.stderrMu != nil && w != nil {
+		dst = lockedWriter{mu: o.stderrMu, w: dst}
+	}
+	return printer{rt: richtext.Printer{W: dst, Color: o.streamColor()}}
 }
 
 // prOut is pr for a writer on STDOUT, for output that IS a verb's payload rather than a

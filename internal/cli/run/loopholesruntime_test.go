@@ -3,13 +3,22 @@ package run
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -318,5 +327,467 @@ func TestStopLoopholesConcurrentPanicFailureAndFinalStopObserved(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("stderr output missing %q; got:\n%s", want, got)
 		}
+	}
+}
+
+const concurrentTestHangGuard = 30 * time.Second
+
+func makeTestFIFO(t *testing.T, dir, name string) string {
+	t.Helper()
+	p := filepath.Join(dir, name+".fifo")
+	if err := syscall.Mkfifo(p, 0o600); err != nil {
+		t.Fatalf("mkfifo %s: %v", p, err)
+	}
+	return p
+}
+
+func waitForTestFile(t *testing.T, path string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("timed out after %s waiting for %s", timeout, path)
+}
+
+func waitForTestStartedCount(t *testing.T, dir string, names []string, want int, timeout time.Duration) []string {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		var found []string
+		for _, name := range names {
+			if _, err := os.Stat(filepath.Join(dir, name+".started")); err == nil {
+				found = append(found, name)
+			}
+		}
+		if len(found) >= want {
+			return found
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("timed out after %s waiting for %d started markers in %s", timeout, want, dir)
+	return nil
+}
+
+func releaseFIFO(t *testing.T, fifoPath string) {
+	t.Helper()
+	f, err := os.OpenFile(fifoPath, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatalf("open fifo %s for write: %v", fifoPath, err)
+	}
+	_, _ = f.WriteString("go\n")
+	_ = f.Close()
+}
+
+// writePyDaemonPack creates a test pack whose loophole runs a python3 script in {loophole_dir}/daemon.py.
+func writePyDaemonPack(t *testing.T, packName, loopholeName, manifest, pyScript string) *packload.Pack {
+	t.Helper()
+	p := writeRealLoopholePack(t, packName, loopholeName, manifest)
+	if err := os.WriteFile(filepath.Join(p.Root, "loopholes", loopholeName, "daemon.py"), []byte(pyScript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// fifoGatedDaemonScript returns a python3 script that records its start marker,
+// blocks on its FIFO until released, binds/listens on {socket}, and serves until stopped.
+func fifoGatedDaemonScript(startedMarker, fifoPath string) string {
+	return fmt.Sprintf(`import os, socket, sys
+open(%q, "w").close()
+with open(%q, "r") as f:
+    f.read(1)
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(sys.argv[1])
+s.listen(4)
+while True:
+    try:
+        c, _ = s.accept()
+        c.close()
+    except OSError:
+        break
+`, startedMarker, fifoPath)
+}
+
+const simpleSocketDaemonScript = `import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(sys.argv[1])
+s.listen(4)
+while True:
+    try:
+        c, _ = s.accept()
+        c.close()
+    except OSError:
+        break
+`
+
+func multiPackHostSet(t *testing.T, names []string, packs []*packload.Pack) loopholes.Set {
+	t.Helper()
+	cfg := newConfig()
+	loopCfg := jsonx.NewOrderedMap()
+	for _, lpName := range names {
+		entry := jsonx.NewOrderedMap()
+		entry.Set("enabled", true)
+		loopCfg.Set(lpName, entry)
+	}
+	cfg.Set("loopholes", loopCfg)
+	startingLoopholePacks(packs...)
+	t.Cleanup(func() { startingLoopholePacks() })
+	return loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+}
+
+func TestStartLoopholesMatchingConcurrentOrder(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns host processes and uses mkfifo")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not available")
+	}
+	redirectState(t)
+	coordDir := t.TempDir()
+	names := []string{"svc-0", "svc-1", "svc-2", "svc-3"}
+	var packs []*packload.Pack
+	fifos := map[string]string{}
+	for _, name := range names {
+		fifo := makeTestFIFO(t, coordDir, name)
+		fifos[name] = fifo
+		startedMarker := filepath.Join(coordDir, name+".started")
+		script := fifoGatedDaemonScript(startedMarker, fifo)
+		manifest := fmt.Sprintf(`{
+  "name": %q,
+  "host_daemon": {
+    "cmd": ["python3", "{loophole_dir}/daemon.py", "{socket}"],
+    "publishes": "socket"
+  }
+}`, name)
+		packs = append(packs, writePyDaemonPack(t, "pack-"+name, name, manifest, script))
+	}
+	set := multiPackHostSet(t, names, packs)
+
+	o, output := lifecycleOptions(t, concurrentTestHangGuard)
+	cname := "yolo-concurrent-order-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	socketsDir := hostServiceSocketsDir(cname, false)
+	t.Cleanup(func() { _ = os.RemoveAll(socketsDir) })
+
+	done := make(chan []loopholeDaemon, 1)
+	go func() {
+		done <- o.startLoopholesMatching(set, cname, "podman", newConfig(), func(string) bool { return true })
+	}()
+
+	// All 4 services must enter start concurrently before any FIFO is released.
+	waitForTestStartedCount(t, coordDir, names, 4, concurrentTestHangGuard)
+
+	// Release in reverse order so svc-3 finishes first and svc-0 finishes last.
+	for i := len(names) - 1; i >= 0; i-- {
+		releaseFIFO(t, fifos[names[i]])
+	}
+
+	var handles []loopholeDaemon
+	select {
+	case handles = <-done:
+	case <-time.After(concurrentTestHangGuard):
+		t.Fatalf("startLoopholesMatching hung; output:\n%s", output.String())
+	}
+	t.Cleanup(func() { o.stopLoopholes(handles, socketsDir, cname, "podman") })
+
+	if len(handles) != len(names) {
+		t.Fatalf("handles len = %d, want %d; output:\n%s", len(handles), len(names), output.String())
+	}
+	if len(o.startupOutcomes) != len(names) {
+		t.Fatalf("startupOutcomes len = %d, want %d; output:\n%s", len(o.startupOutcomes), len(names), output.String())
+	}
+	for i, want := range names {
+		if handles[i].name != want {
+			t.Errorf("handles[%d].name = %q, want %q (deterministic order)", i, handles[i].name, want)
+		}
+		if o.startupOutcomes[i].Service != want {
+			t.Errorf("startupOutcomes[%d].Service = %q, want %q (deterministic order)", i, o.startupOutcomes[i].Service, want)
+		}
+		if o.startupOutcomes[i].Kind != hostservice.StartupKindReady {
+			t.Errorf("startupOutcomes[%d].Kind = %v, want Ready", i, o.startupOutcomes[i].Kind)
+		}
+	}
+}
+
+func TestStartLoopholesMatchingBoundedConcurrency(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns host processes and uses mkfifo")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not available")
+	}
+	redirectState(t)
+	coordDir := t.TempDir()
+	names := []string{"bnd-0", "bnd-1", "bnd-2", "bnd-3"}
+	var packs []*packload.Pack
+	fifos := map[string]string{}
+	for _, name := range names {
+		fifo := makeTestFIFO(t, coordDir, name)
+		fifos[name] = fifo
+		startedMarker := filepath.Join(coordDir, name+".started")
+		script := fifoGatedDaemonScript(startedMarker, fifo)
+		manifest := fmt.Sprintf(`{
+  "name": %q,
+  "host_daemon": {
+    "cmd": ["python3", "{loophole_dir}/daemon.py", "{socket}"],
+    "publishes": "socket"
+  }
+}`, name)
+		packs = append(packs, writePyDaemonPack(t, "pack-"+name, name, manifest, script))
+	}
+	set := multiPackHostSet(t, names, packs)
+
+	o, output := lifecycleOptions(t, concurrentTestHangGuard)
+	o.loopholeStartConcurrency = 2
+	cname := "yolo-bounded-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	socketsDir := hostServiceSocketsDir(cname, false)
+	t.Cleanup(func() { _ = os.RemoveAll(socketsDir) })
+
+	done := make(chan []loopholeDaemon, 1)
+	go func() {
+		done <- o.startLoopholesMatching(set, cname, "podman", newConfig(), func(string) bool { return true })
+	}()
+
+	// With concurrency=2, the first two start and hold both worker slots.
+	started := waitForTestStartedCount(t, coordDir, names, 2, concurrentTestHangGuard)
+	if len(started) != 2 {
+		t.Fatalf("started = %v, want exactly 2 active under concurrency=2", started)
+	}
+	for _, later := range names[2:] {
+		if _, err := os.Stat(filepath.Join(coordDir, later+".started")); !os.IsNotExist(err) {
+			t.Fatalf("%s started while 2 workers were still blocked", later)
+		}
+	}
+
+	// Unblocking one allows the 3rd to start, and unblocking the 2nd allows the 4th.
+	releaseFIFO(t, fifos[names[0]])
+	waitForTestFile(t, filepath.Join(coordDir, names[2]+".started"), concurrentTestHangGuard)
+	if _, err := os.Stat(filepath.Join(coordDir, names[3]+".started")); !os.IsNotExist(err) {
+		t.Fatalf("%s started while 2 workers were still occupied", names[3])
+	}
+
+	releaseFIFO(t, fifos[names[1]])
+	waitForTestFile(t, filepath.Join(coordDir, names[3]+".started"), concurrentTestHangGuard)
+	releaseFIFO(t, fifos[names[2]])
+	releaseFIFO(t, fifos[names[3]])
+
+	var handles []loopholeDaemon
+	select {
+	case handles = <-done:
+	case <-time.After(concurrentTestHangGuard):
+		t.Fatalf("startLoopholesMatching hung; output:\n%s", output.String())
+	}
+	t.Cleanup(func() { o.stopLoopholes(handles, socketsDir, cname, "podman") })
+
+	if len(handles) != len(names) {
+		t.Fatalf("handles len = %d, want %d; output:\n%s", len(handles), len(names), output.String())
+	}
+}
+
+func TestStartLoopholesMatchingFailureCleanup(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns host processes")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not available")
+	}
+	redirectState(t)
+	t.Cleanup(WaitForLaunchInputCleanups)
+
+	stateDir := filepath.Join(t.TempDir(), "launch-input-state")
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	markerDir := t.TempDir()
+	failInputSeen := filepath.Join(markerDir, "fail-input.path")
+
+	okManifest := `{
+  "name": "ok-svc",
+  "host_daemon": {
+    "cmd": ["python3", "{loophole_dir}/daemon.py", "{socket}"],
+    "publishes": "socket"
+  }
+}`
+	failManifest := fmt.Sprintf(`{
+  "name": "fail-svc",
+  "settings": {"profile": {"type": "string", "scope": "user", "default": "p1"}},
+  "host_daemon": {
+    "cmd": ["/bin/sh", "-c", %q, "--", "{launch_input}", "{settings}", "{socket}"],
+    "settings_check": ["/bin/sh", "-c", "exit 0", "validator", "{settings}"],
+    "launch_input": "test-fail-input",
+    "publishes": "socket"
+  }
+}`, fmt.Sprintf(`exec python3 -c 'import sys; open(%q, "w").write(sys.argv[1]); sys.exit(4)' "$1"`, failInputSeen))
+	ok2Manifest := `{
+  "name": "ok-svc-2",
+  "host_daemon": {
+    "cmd": ["python3", "{loophole_dir}/daemon.py", "{socket}"],
+    "publishes": "socket"
+  }
+}`
+
+	packs := []*packload.Pack{
+		writePyDaemonPack(t, "pack-ok1", "ok-svc", okManifest, simpleSocketDaemonScript),
+		writeRealLoopholePack(t, "pack-fail", "fail-svc", failManifest),
+		writePyDaemonPack(t, "pack-ok2", "ok-svc-2", ok2Manifest, simpleSocketDaemonScript),
+	}
+	set := multiPackHostSet(t, []string{"ok-svc", "fail-svc", "ok-svc-2"}, packs)
+
+	o, output := lifecycleOptions(t, concurrentTestHangGuard)
+	o.launchInputMountArgv = []string{"-v", o.Workspace + ":/workspace:rw"}
+	o.launchInputProducers = map[string]LaunchInputProducer{
+		"test-fail-input": {
+			StateDir: func(LaunchInputContext) string { return stateDir },
+			Produce:  func(LaunchInputContext) ([]byte, error) { return []byte(`{"ok":true}`), nil },
+		},
+	}
+
+	cname := "yolo-fail-cleanup-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	socketsDir := hostServiceSocketsDir(cname, false)
+	t.Cleanup(func() { _ = os.RemoveAll(socketsDir) })
+
+	handles := o.startLoopholesMatching(set, cname, "podman", settingsConfig("fail-svc", "p2"),
+		func(string) bool { return true })
+	t.Cleanup(func() { o.stopLoopholes(handles, socketsDir, cname, "podman") })
+
+	WaitForLaunchInputCleanups()
+
+	if len(handles) != 2 || handles[0].name != "ok-svc" || handles[1].name != "ok-svc-2" {
+		t.Fatalf("handles = %+v, want [ok-svc, ok-svc-2]; output:\n%s", handles, output.String())
+	}
+	if len(o.startupOutcomes) != 3 {
+		t.Fatalf("startupOutcomes len = %d, want 3; outcomes=%+v\noutput:\n%s", len(o.startupOutcomes), o.startupOutcomes, output.String())
+	}
+	if o.startupOutcomes[0].Service != "ok-svc" || o.startupOutcomes[0].Kind != hostservice.StartupKindReady {
+		t.Errorf("outcome[0] = %+v, want ok-svc Ready", o.startupOutcomes[0])
+	}
+	if o.startupOutcomes[1].Service != "fail-svc" || o.startupOutcomes[1].Kind != hostservice.StartupKindProcessExited {
+		t.Errorf("outcome[1] = %+v, want fail-svc ProcessExited", o.startupOutcomes[1])
+	}
+	if o.startupOutcomes[2].Service != "ok-svc-2" || o.startupOutcomes[2].Kind != hostservice.StartupKindReady {
+		t.Errorf("outcome[2] = %+v, want ok-svc-2 Ready", o.startupOutcomes[2])
+	}
+
+	inputPathBytes, err := os.ReadFile(failInputSeen)
+	if err != nil || len(inputPathBytes) == 0 {
+		t.Fatalf("failing daemon did not record its launch input path: err=%v", err)
+	}
+	if _, err := os.Stat(string(inputPathBytes)); !os.IsNotExist(err) {
+		t.Fatalf("launch input file %q was not cleaned up after failure: err=%v", string(inputPathBytes), err)
+	}
+	if left := privateSettingsSnapshots(t, "fail-svc"); len(left) != 0 {
+		t.Fatalf("private settings snapshot survived failed spawn: %v", left)
+	}
+}
+
+func TestStartLoopholesMatchingStartupRefusal(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns host processes and uses python3/mkfifo")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not available")
+	}
+	redirectState(t)
+	coordDir := t.TempDir()
+
+	refuseScript := `import json, os, socket, struct, sys
+record = {"version": 1, "service": "ref-0", "attempt": os.environ["YOLO_HOST_SERVICE_ATTEMPT"], "class": "configuration", "reason": "Bad configuration in fixture.", "remedy": "Fix fixture config."}
+data = json.dumps(record, separators=(",", ":")).encode()
+s = socket.socket(fileno=3)
+s.sendall(struct.pack(">I", len(data)) + data)
+sys.exit(2)
+`
+
+	// ref-0 refuses immediately with configuration class; ref-1 starts concurrently;
+	// ref-2 is queued behind them (concurrency=2) and must be skipped once ref-0 refuses.
+	ref0Pack := writeRealLoopholePack(t, "pack-ref0", "ref-0", `{
+  "name": "ref-0",
+  "host_daemon": {
+    "cmd": ["python3", "{loophole_dir}/refuse.py", "--socket", "{socket}"],
+    "publishes": "socket",
+    "startup_reason": true
+  }
+}`)
+	if err := os.WriteFile(filepath.Join(ref0Pack.Root, "loopholes", "ref-0", "refuse.py"), []byte(refuseScript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ref1Fifo := makeTestFIFO(t, coordDir, "ref-1")
+	ref1Started := filepath.Join(coordDir, "ref-1.started")
+	ref1Pack := writePyDaemonPack(t, "pack-ref1", "ref-1", `{
+  "name": "ref-1",
+  "host_daemon": {
+    "cmd": ["python3", "{loophole_dir}/daemon.py", "{socket}"],
+    "publishes": "socket"
+  }
+}`, fifoGatedDaemonScript(ref1Started, ref1Fifo))
+
+	ref2Started := filepath.Join(coordDir, "ref-2.started")
+	ref2Pack := writePyDaemonPack(t, "pack-ref2", "ref-2", `{
+  "name": "ref-2",
+  "host_daemon": {
+    "cmd": ["python3", "{loophole_dir}/daemon.py", "{socket}"],
+    "publishes": "socket"
+  }
+}`, fmt.Sprintf("open(%q, 'w').close()\n", ref2Started)+simpleSocketDaemonScript)
+
+	set := multiPackHostSet(t, []string{"ref-0", "ref-1", "ref-2"}, []*packload.Pack{ref0Pack, ref1Pack, ref2Pack})
+
+	var output bytes.Buffer
+	o := &Options{Workspace: t.TempDir(), loopholeStartConcurrency: 2}
+	fillDefaults(o)
+	o.Stdout, o.Stderr = &output, &output
+	o.PathExists = func(string) bool { return false }
+	o.ServiceReadyTimeout = concurrentTestHangGuard
+
+	cname := "yolo-refusal-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	socketsDir := hostServiceSocketsDir(cname, false)
+	t.Cleanup(func() { _ = os.RemoveAll(socketsDir) })
+
+	done := make(chan []loopholeDaemon, 1)
+	go func() {
+		done <- o.startLoopholesMatching(set, cname, "podman", newConfig(), func(string) bool { return true })
+	}()
+
+	// Wait for ref-1 to be in-flight while ref-0 refuses, then release ref-1.
+	waitForTestFile(t, ref1Started, concurrentTestHangGuard)
+	// Wait until ref-0's refusal is recorded before releasing ref-1 so ref-2 is guaranteed to see it.
+	deadline := time.Now().Add(concurrentTestHangGuard)
+	for time.Now().Before(deadline) {
+		if o.hasStartupRefusal() {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !o.hasStartupRefusal() {
+		releaseFIFO(t, ref1Fifo)
+		t.Fatalf("ref-0 did not record startupRefusal within %s; output:\n%s", concurrentTestHangGuard, output.String())
+	}
+	releaseFIFO(t, ref1Fifo)
+
+	var handles []loopholeDaemon
+	select {
+	case handles = <-done:
+	case <-time.After(concurrentTestHangGuard):
+		t.Fatalf("startLoopholesMatching hung; output:\n%s", output.String())
+	}
+
+	if o.startupRefusal == nil || o.startupRefusal.name != "ref-0" {
+		t.Fatalf("startupRefusal = %+v, want ref-0", o.startupRefusal)
+	}
+	if _, err := os.Stat(ref2Started); !os.IsNotExist(err) {
+		t.Fatalf("ref-2 started despite ref-0 having already recorded startupRefusal")
+	}
+	// Caller unwinds any concurrently-started handles on refusal.
+	if !strings.Contains(output.String(), "") {
+		_ = handles
+	}
+	if o.stopLoopholes(handles, socketsDir, cname, "podman") {
+		t.Fatalf("stopLoopholes reported failure unwinding started handles on refusal")
+	}
+	if len(handles) != 1 || handles[0].name != "ref-1" {
+		t.Fatalf("handles = %+v, want [ref-1] (the one concurrently started service)", handles)
 	}
 }

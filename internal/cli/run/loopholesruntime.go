@@ -84,9 +84,59 @@ type ownedSettingsSnapshot struct {
 	cleanup func()
 }
 
+const defaultLoopholeStartConcurrency = 4
+
+func (o *Options) lockLoopholeState() func() {
+	if o.loopholeMu == nil {
+		return func() {}
+	}
+	o.loopholeMu.Lock()
+	return o.loopholeMu.Unlock
+}
+
+func (o *Options) recordStartupRefusal(r *hostStartupRefusal) {
+	unlock := o.lockLoopholeState()
+	defer unlock()
+	if o.startupRefusal == nil {
+		o.startupRefusal = r
+	}
+}
+
+func (o *Options) hasStartupRefusal() bool {
+	unlock := o.lockLoopholeState()
+	defer unlock()
+	return o.startupRefusal != nil
+}
+
+func (o *Options) getSettingsSnapshot(name string) *ownedSettingsSnapshot {
+	unlock := o.lockLoopholeState()
+	defer unlock()
+	return o.settingsSnapshots[name]
+}
+
+func (o *Options) takeSettingsSnapshot(name string) *ownedSettingsSnapshot {
+	unlock := o.lockLoopholeState()
+	defer unlock()
+	s := o.settingsSnapshots[name]
+	if s != nil {
+		delete(o.settingsSnapshots, name)
+	}
+	return s
+}
+
+func (o *Options) scopeFile(name string) (string, bool) {
+	unlock := o.lockLoopholeState()
+	defer unlock()
+	p, ok := o.scopeFiles[name]
+	return p, ok
+}
+
 func (o *Options) nextStartupAttempt(owner hostservice.StartupOwner, service string) hostservice.StartupOutcome {
+	unlock := o.lockLoopholeState()
 	o.startupAttempt++
-	return hostservice.StartupOutcome{Owner: owner, Service: service, Attempt: o.startupAttempt,
+	attempt := o.startupAttempt
+	unlock()
+	return hostservice.StartupOutcome{Owner: owner, Service: service, Attempt: attempt,
 		Kind: hostservice.StartupKindUnknown, Phase: hostservice.StartupPhaseUnknown,
 		ReasonRead: hostservice.StartupReasonReadOutcome{Kind: hostservice.StartupReasonReadNotEnabled}}
 }
@@ -470,6 +520,12 @@ func (o *Options) prepareLoopholeSettingsForStart(set loopholes.Set, cfg *jsonx.
 
 func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cfg *jsonx.OrderedMap,
 	allow func(string) bool) []loopholeDaemon {
+	if o.loopholeMu == nil {
+		o.loopholeMu = &sync.Mutex{}
+	}
+	if o.stderrMu == nil {
+		o.stderrMu = &sync.Mutex{}
+	}
 	if o.runtime == "" && rt != "" {
 		o.runtime = rt
 	}
@@ -607,100 +663,136 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 		}
 	}
 	order, external := hostDaemonOrder(set, discovered, cfg, allow)
-	for _, name := range order {
-		// THE BUILTIN-NAME SKIP IS GONE, and its absence is the last piece of the
-		// activation sprint rather than a simplification.
-		//
-		// It used to drop the host daemon of any loophole whose name matched
-		// paths.BuiltinLoopholeNames — `journal` or `cgroup-delegate` — with a warning
-		// saying the declarations had crossed anyway. There is no builtin name left for
-		// it to fire on: both are pack-shipped manifests now, `journal` declares a
-		// host_daemon that this loop is SUPPOSED to spawn, and `cgroup-delegate` declares
-		// none at all so it never enters `order`. Keeping the branch would have inverted
-		// the original defect — refusing to start the very daemon the manifest exists to
-		// declare — which is what "do not recreate that shape in reverse" means.
-		if placementRefused[name] || recordOf[name].CallBroker != nil && o.scopeFiles[name] == "" {
-			continue
+	type loopholeStartResult struct {
+		handle loopholeDaemon
+		ok     bool
+	}
+	results := make([]loopholeStartResult, len(order))
+	if len(order) > 0 {
+		concurrency := o.loopholeStartConcurrency
+		if concurrency <= 0 {
+			concurrency = defaultLoopholeStartConcurrency
 		}
-		// NO DAEMON IS ENSURED HERE ANY MORE (HD-R1, hostdaemonperjail.go). A record declaring
-		// `host_daemon.scope: "host"` used to be fronted over the one machine-wide daemon
-		// (startHostSingleton, deleted); every host daemon is now this jail's own, spawned
-		// below like any other and ended with the jail.
-		//
-		// MIGRATE, THEN SPAWN: the OpenAI legacy-state migration, under the lock it always ran
-		// under, before this launch's own OpenAI daemon reads the state (hostdaemonperjail.go).
-		if name == openaiauth.LoopholeName && !o.migrateLegacyOpenAIAuthState() {
-			continue
+		if len(order) < concurrency {
+			concurrency = len(order)
 		}
-		lp := recordOf[name]
-		hasLaunchInput := lp != nil && daemonOf[name] != nil && daemonOf[name].LaunchInput != ""
-		if hasLaunchInput && !o.preflightLaunchInputCommand(name, external[name]) {
-			continue
+		jobs := make(chan int, len(order))
+		for i := range order {
+			jobs <- i
 		}
-		if hasLaunchInput && !o.writeLaunchInput(lp, cname) {
-			continue
-		}
-		h, ok := o.startExternalService(name, external[name], socketsDir, transportOf[name], advertise, daemonOf[name])
-		o.collectStartupOutcome(h.startupOutcome)
-		if hasLaunchInput {
-			launchInputMu.Lock()
-			report := o.launchInputReports[name]
-			delete(o.launchInputReports, name)
-			launchInputMu.Unlock()
-			if ok && report != nil {
-				report()
-			}
-		}
-		if hasLaunchInput {
-			launchInputMu.Lock()
-			path := o.launchInputFiles[name]
-			published := o.launchInputOwners[name]
-			launchInputMu.Unlock()
-			cleanup := func() { o.removeLaunchInput(name, path, published) }
-			if h.inputExited == nil {
-				if !ok {
-					cleanup() // refusal before exec; no daemon can still read it
-				} else {
-					// A daemonizing wrapper has no observable child-exit signal.
-					o.pr(o.Stderr).print("[yellow]Host service input exit is unknown; retain its private file until the daemon is known stopped.[/yellow]")
-				}
-			} else {
-				exited, unknown := h.inputExited, h.inputUnknown
-				launchInputCleanups.Add(1)
-				go func() {
-					defer launchInputCleanups.Done()
-					select {
-					case <-exited:
-						cleanup()
-					case <-unknown:
-						// The wrapper's child is unobservable; leave its input intact.
+		close(jobs)
+		var wg sync.WaitGroup
+		for range concurrency {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for idx := range jobs {
+					if o.hasStartupRefusal() {
+						continue
 					}
-				}()
-			}
-		}
-		if _, brokered := o.scopeFiles[name]; brokered {
-			if !ok {
-				o.removeScopeFile(name)
-			} else {
-				// The scope file goes with the daemon it was written for (BB-D32).
-				stop := h.stop
-				h.stop = func() {
-					stop()
-					o.removeScopeFile(name)
+					name := order[idx]
+					// THE BUILTIN-NAME SKIP IS GONE, and its absence is the last piece of the
+					// activation sprint rather than a simplification.
+					//
+					// It used to drop the host daemon of any loophole whose name matched
+					// paths.BuiltinLoopholeNames — `journal` or `cgroup-delegate` — with a warning
+					// saying the declarations had crossed anyway. There is no builtin name left for
+					// it to fire on: both are pack-shipped manifests now, `journal` declares a
+					// host_daemon that this loop is SUPPOSED to spawn, and `cgroup-delegate` declares
+					// none at all so it never enters `order`. Keeping the branch would have inverted
+					// the original defect — refusing to start the very daemon the manifest exists to
+					// declare — which is what "do not recreate that shape in reverse" means.
+					if placementRefused[name] || recordOf[name].CallBroker != nil && func() bool { p, _ := o.scopeFile(name); return p == "" }() {
+						continue
+					}
+					// NO DAEMON IS ENSURED HERE ANY MORE (HD-R1, hostdaemonperjail.go). A record declaring
+					// `host_daemon.scope: "host"` used to be fronted over the one machine-wide daemon
+					// (startHostSingleton, deleted); every host daemon is now this jail's own, spawned
+					// below like any other and ended with the jail.
+					//
+					// MIGRATE, THEN SPAWN: the OpenAI legacy-state migration, under the lock it always ran
+					// under, before this launch's own OpenAI daemon reads the state (hostdaemonperjail.go).
+					if name == openaiauth.LoopholeName && !o.migrateLegacyOpenAIAuthState() {
+						continue
+					}
+					lp := recordOf[name]
+					hasLaunchInput := lp != nil && daemonOf[name] != nil && daemonOf[name].LaunchInput != ""
+					if hasLaunchInput && !o.preflightLaunchInputCommand(name, external[name]) {
+						continue
+					}
+					if hasLaunchInput && !o.writeLaunchInput(lp, cname) {
+						continue
+					}
+					h, ok := o.startExternalService(name, external[name], socketsDir, transportOf[name], advertise, daemonOf[name])
+					if hasLaunchInput {
+						launchInputMu.Lock()
+						report := o.launchInputReports[name]
+						delete(o.launchInputReports, name)
+						launchInputMu.Unlock()
+						if ok && report != nil {
+							report()
+						}
+					}
+					if hasLaunchInput {
+						launchInputMu.Lock()
+						path := o.launchInputFiles[name]
+						published := o.launchInputOwners[name]
+						launchInputMu.Unlock()
+						cleanup := func() { o.removeLaunchInput(name, path, published) }
+						if h.inputExited == nil {
+							if !ok {
+								cleanup() // refusal before exec; no daemon can still read it
+							} else {
+								// A daemonizing wrapper has no observable child-exit signal.
+								o.pr(o.Stderr).print("[yellow]Host service input exit is unknown; retain its private file until the daemon is known stopped.[/yellow]")
+							}
+						} else {
+							exited, unknown := h.inputExited, h.inputUnknown
+							launchInputCleanups.Add(1)
+							go func() {
+								defer launchInputCleanups.Done()
+								select {
+								case <-exited:
+									cleanup()
+								case <-unknown:
+									// The wrapper's child is unobservable; leave its input intact.
+								}
+							}()
+						}
+					}
+					if _, brokered := o.scopeFile(name); brokered {
+						if !ok {
+							o.removeScopeFile(name)
+						} else {
+							// The scope file goes with the daemon it was written for (BB-D32).
+							stop := h.stop
+							h.stop = func() {
+								stop()
+								o.removeScopeFile(name)
+							}
+						}
+					}
+					if ok {
+						// Its variable is the assembler's, emitted before this spawn
+						// (endpointPromisedAtAssembly), so the handle carries none to insert twice.
+						if endpointPromisedAtAssembly(recordOf[name]) {
+							h.envVarName = ""
+						}
+						h = markLaunchCheck(h, recordOf[name])
+					}
+					results[idx] = loopholeStartResult{handle: h, ok: ok}
 				}
-			}
+			}()
 		}
-		if ok {
-			// Its variable is the assembler's, emitted before this spawn
-			// (endpointPromisedAtAssembly), so the handle carries none to insert twice.
-			if endpointPromisedAtAssembly(recordOf[name]) {
-				h.envVarName = ""
-			}
-			h = markLaunchCheck(h, recordOf[name])
-			handles = append(handles, h)
-		}
-		if o.startupRefusal != nil {
-			break
+		wg.Wait()
+	}
+	for i, name := range order {
+		res := results[i]
+		o.collectStartupOutcome(res.handle.startupOutcome)
+		if res.ok {
+			handles = append(handles, res.handle)
+		} else if _, brokered := o.scopeFile(name); brokered {
+			o.removeScopeFile(name)
 		}
 	}
 	o.cleanupSettingsSnapshots()
@@ -1630,13 +1722,14 @@ func (o *Options) startExternalService(
 	}
 	var snapshotCleanup func()
 	snapshotOwned := false
-	if snapshot := o.settingsSnapshots[name]; snapshot != nil && snapshot.cleanup != nil {
-		stable := loopholes.SettingsFileFor(name)
-		for i, arg := range cmdArgs {
-			cmdArgs[i] = strings.ReplaceAll(arg, stable, snapshot.path)
+	if snapshot := o.takeSettingsSnapshot(name); snapshot != nil {
+		if snapshot.cleanup != nil {
+			stable := loopholes.SettingsFileFor(name)
+			for i, arg := range cmdArgs {
+				cmdArgs[i] = strings.ReplaceAll(arg, stable, snapshot.path)
+			}
+			snapshotCleanup = snapshot.cleanup
 		}
-		snapshotCleanup = snapshot.cleanup
-		delete(o.settingsSnapshots, name)
 	}
 	defer func() {
 		if !snapshotOwned && snapshotCleanup != nil {
@@ -1888,10 +1981,10 @@ func (o *Options) startExternalService(
 			outcome.Reason = readResult.read.Reason
 			outcome.Remedy = readResult.read.Remedy
 			if failure != "" && readResult.read.ReasonClass == "configuration" {
-				o.startupRefusal = &hostStartupRefusal{
+				o.recordStartupRefusal(&hostStartupRefusal{
 					name: name, class: readResult.read.ReasonClass,
 					reason: readResult.read.Reason, remedy: readResult.read.Remedy,
-				}
+				})
 			}
 		}
 	}
@@ -1952,7 +2045,7 @@ func (o *Options) startExternalService(
 		} else {
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		}
-		if o.startupRefusal == nil {
+		if !o.hasStartupRefusal() {
 			// Not fatal — ordinary reachability failures keep their established severity. A typed
 			// configuration refusal is returned to the caller below, before this derived symptom.
 			// Any other cooperative refusal is the daemon's own cause, so it is printed FIRST, and

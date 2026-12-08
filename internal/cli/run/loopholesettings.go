@@ -250,11 +250,17 @@ func (o *Options) frozenLoopholeSettings() map[string][]byte {
 }
 
 func (o *Options) cleanupSettingsSnapshots() {
+	unlock := o.lockLoopholeState()
+	var cleanups []func()
 	for name, snapshot := range o.settingsSnapshots {
 		if snapshot != nil && snapshot.cleanup != nil {
-			snapshot.cleanup()
+			cleanups = append(cleanups, snapshot.cleanup)
 		}
 		delete(o.settingsSnapshots, name)
+	}
+	unlock()
+	for _, fn := range cleanups {
+		fn()
 	}
 }
 
