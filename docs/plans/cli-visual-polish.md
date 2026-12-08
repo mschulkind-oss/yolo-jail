@@ -1,8 +1,8 @@
 ---
 title: "CLI visual polish — color to guide the eye"
-status: in-review
-stage: DESIGN
-next: "Rule OQ-VP1 (whether the frozen `yolo run` progress lines may change bytes to take color); everything else in this plan is built"
+status: accepted
+stage: DECIDED
+next: "Color the `yolo run` progress sub-steps (`↳ mise install`, `↳ bootstrap`) bold cyan under `NO_COLOR` and update both goldens (OQ-VP1 A); everything else in this plan is built"
 tags: [plan, cli, color, polish]
 ---
 
@@ -10,7 +10,8 @@ tags: [plan, cli, color, polish]
 
 **Status:** 2026-12-02 (audited against `1a8f86dda`). Everything except the frozen `yolo run` progress lines is built: palette extension (`6be7884`), `--help` and `surface render --explain` (`59568e4`), `yolo ps` (`d71dba3`), `NO_COLOR` gate unification (2026-09-26), `loopholes status` and `loopholes list` (2026-10-01), config help and `init`/`init-user-config` status lines (2026-10-08), startup/launch banners (`eb9697b77`), Group C colors (2026-11-12), and Group C glyphs and status column (2026-11-13). `check` keeps its own richer private ANSI (background/inverse badges richtext lacks) — left as-is per the palette-gaps note. `yolo builder` and `internal/builder` were deleted on 2026-07-23 when the container builder became the sole builder, so builder polish is dropped. `broker status` is now `yolo host-daemon status` (with `broker` surviving as an alias for the Claude broker). The invariant's `NO_COLOR` clause is enforced by one gate — see [Implementation decisions](#implementation-decisions--no_color-2026-09-26), which also names the one terminal-half gap left. This is the *content* follow-on to the color-*rendering* mechanism in [cli-color.md](../reference/cli-color.md).
 
-**Needs your ruling:** [OQ-VP1](#OQ-VP1).
+**Needs your ruling:** None. [OQ-VP1](#OQ-VP1) was ruled 2026-12-07 and compacted into the
+[Decision Ledger](#decision-ledger).
 
 ## Goal
 
@@ -216,13 +217,14 @@ Highest value, low risk (text stays byte-identical after strip).
   errors are bold red. The richtext tags are rendered around trusted style text,
   leaving paths and filesystem errors literal and preserving stripped bytes.
 - [ ] **`yolo run` progress sub-steps** (`StepAnnounceMiseInstall` and `StepAnnounceBootstrap`, wrapped by `provision.Script` in `internal/provision/provision.go`) —
-  **Impact: med · Effort: med, FROZEN BYTES.** The `↳ mise install` and
+  **Impact: med · Effort: med, APPROVED ([OQ-VP1](#OQ-VP1)).** The `↳ mise install` and
   `↳ bootstrap` phase lines render as flat plain text against mise's own
-  chatter; give them `[cyan]` or `[bold]` so each phase boundary reads as a
-  heading. **Caveat:** `internal/cli/run/testdata/final_cmd_bash.txt` (read by
-  `command_test.go` and `command_nocolor_test.go`) and
-  `internal/macosuser/testdata/runas_account_argvs.golden.json` pin these exact
-  bytes, so this is a deliberate golden update, waiting on [OQ-VP1](#OQ-VP1).
+  chatter; turn them bold cyan under the same `NO_COLOR` gate the `⚡ Executing`
+  line already takes, and update both goldens
+  (`internal/cli/run/testdata/final_cmd_bash.txt`, read by `command_test.go` and
+  `command_nocolor_test.go`, and
+  `internal/macosuser/testdata/runas_account_argvs.golden.json`) in that commit.
+  Per the owner's ruling, never let a golden block work.
 - [x] **DONE (`eb9697b77`): `yolo` startup banner** — **Impact: low-med · Effort: low.** Fully
   monochrome. It is now TWO lines from two renderers, so this item is two edits:
   `internal/banner`'s `Startup` (the `yolo-jail <version> | <platform> |
@@ -317,24 +319,14 @@ golden update — call it out for human sign-off, don't fold it in silently.
 4. ~~init status lines~~ — colored additively through richtext (2026-10-08).
 5. ~~Group C polish~~: color done 2026-11-12, glyphs and the status column 2026-11-13; the
    cross-cutting passes are done too.
-6. ~~Banner~~ done; the run sub-steps are the one frozen-byte surface left, waiting on [OQ-VP1](#OQ-VP1).
+6. ~~Banner~~ done; the run sub-steps are the one remaining surface, approved under [OQ-VP1](#OQ-VP1) (bold cyan under `NO_COLOR`, updating both goldens).
 
 ## Open Questions
 
-1. 💬 <a id="OQ-VP1"></a>**[OQ-VP1](#OQ-VP1): May the frozen `yolo run` progress lines change bytes to take color?**
+None. [OQ-VP1](#OQ-VP1) was ruled 2026-12-07 and compacted into the [Decision Ledger](#decision-ledger).
 
-   You start a jail and watch provisioning scroll. The `↳ mise install` and `↳ bootstrap` lines
-   that mark each phase are plain text in a stream of mise's own output, so the phase boundaries
-   are hard to find. Coloring them changes bytes two goldens pin, which this plan's invariant says
-   needs your sign-off.
+## Decision Ledger
 
-   - **A.** Sign off: the phase lines turn bold cyan under the same `NO_COLOR` gate the
-     `⚡ Executing` line already takes, and both goldens are updated in that one commit.
-   - **B.** Keep the bytes frozen, and the item is dropped.
-
-   <!-- vantage: question id=OQ-VP1 leaning="A. The phase lines are the one heading in that stream, the gate already exists for the lines beside them, and the golden update is a single reviewed commit." -->
-
-   _Leaning:_ A. The phase lines are the one heading in that stream, the gate already exists for the lines beside them, and the golden update is a single reviewed commit.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-VP1"></a>[`OQ-VP1`](#OQ-VP1) | **Owner ruling, Option A:** sign off on coloring the frozen `yolo run` progress lines (`↳ mise install`, `↳ bootstrap`) bold cyan under the `NO_COLOR` gate and updating both goldens in that commit; never let a golden block work | 2026-12-07 | [Group B](#group-b--yellow-partial-or-plain-mostly-additive) | no |

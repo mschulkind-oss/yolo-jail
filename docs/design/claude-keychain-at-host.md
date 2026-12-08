@@ -1,20 +1,20 @@
 ---
 title: "Claude's sign-ins in a Mac's Keychain at yolo host: edit one entry of Claude's own item, or leave it alone"
 date: 2026-11-12
-status: in-review
-stage: DESIGN
-next: "Rule OQ-KH1 and OQ-KH2; on the Mac, finish W-KH1 (with host Claude signed in to Slack, which sizes OQ-KH2) and W-KH2 step 2"
+status: accepted
+stage: DECIDED
+next: "On the Mac, finish W-KH1 (with host Claude signed in to Slack) and W-KH2 step 2, then complete claude-keychain-at-host-plan.md and build"
 depends-on: []
 tags: [design, macos, keychain, claude, mcp, oauth, credentials, yolo-host]
-summary: "On a Mac, host Claude keeps its login and its MCP sign-ins in one login-Keychain item, so the one MCP sign-in that Linux yolo host adopts from ~/.claude/.credentials.json has nothing to adopt from there. This design keeps the Linux mechanism and changes only the store adapter: the launcher reads Claude's own Keychain item through /usr/bin/security, which the item already trusts, and writes back one mcpOAuth entry with the same command Claude itself uses, under Claude's own write lock. The write is bounded by what security takes on stdin, about 4 KB, and yolo never puts a secret on an argv. Two rulings are owed: whether yolo may edit Claude's own Keychain item at all, and what happens when the item is too large to write that way."
+summary: "On a Mac, host Claude keeps its login and its MCP sign-ins in one login-Keychain item, so the one MCP sign-in that Linux yolo host adopts from ~/.claude/.credentials.json has nothing to adopt from there. This design keeps the Linux mechanism and changes only the store adapter: the launcher reads Claude's own Keychain item through /usr/bin/security, which the item already trusts, and writes back one mcpOAuth entry with the same command Claude itself uses, under Claude's own write lock (OQ-KH1 A). Within security -i's 4,032-byte stdin cap the write goes on stdin; above the cap yolo matches Claude's own behavior and falls back to security's argv (OQ-KH2 C)."
 vantage:
   status-chip: true
 ---
 
 # Claude's sign-ins in a Mac's Keychain at `yolo host`
 
-**Status:** 2026-12-02 (audited against `fbc32399f`). Nothing built; [OQ-KH1](#OQ-KH1) and
-[OQ-KH2](#OQ-KH2) await owner ruling. Claude's storage code was read from the Claude Code
+**Status:** 2026-12-07 (evidence audited against `fbc32399f`). Nothing built; [OQ-KH1](#OQ-KH1)
+and [OQ-KH2](#OQ-KH2) were ruled 2026-12-07 ([Decision Ledger](#decision-ledger)). Claude's storage code was read from the Claude Code
 2.1.323/2.1.325 bundles installed in this jail (its JavaScript is the same on every platform;
 [KE3](#KE3)); Keychain facts come from the
 [2026-10-25 Mac session](../plans/runbooks/mac-claude-login-session.md#what-the-table-abbreviates-the-2026-10-25-lab-report-retired-into-this-section),
@@ -22,9 +22,10 @@ the 2026-11-13 Mac lab runs below, and [Appendix A](#appendix-a--evidence).
 
 > **In short.** The one MCP sign-in at a Mac's `yolo host` is the Linux mechanism with a second
 > store adapter: Claude keeps its MCP sign-ins in one Keychain item that already trusts
-> `/usr/bin/security`, so yolo can read it and write back one entry exactly as Claude does, under
-> Claude's own lock. What it cannot do is write an item larger than `security` takes on stdin
-> without putting the secret on a command line.
+> `/usr/bin/security`, so yolo reads it and writes back one entry exactly as Claude does, under
+> Claude's own lock ([OQ-KH1](#OQ-KH1)). Writes up to `security -i`'s 4,032-byte stdin cap go on
+> stdin; above the cap, yolo matches Claude's own behavior and falls back to `security`'s argv
+> ([OQ-KH2](#OQ-KH2)).
 
 **Why it matters.** [OQ-MA10](mcp-auth-sharing.md#OQ-MA10) put the one MCP sign-in at `yolo host`
 on Linux by default and left the Mac unsupported until this design exists. Today a Mac user who
@@ -35,13 +36,15 @@ signed in to Slack in host Claude sees the launch say the one sign-in is not kep
 broker's adoption, refresh and sign-out rules are unchanged ([§3](#3-the-design)).
 
 **Cost.** yolo writes into another program's Keychain item, which nothing in yolo does today
-([§3.4](#34-what-yolo-never-does)), and the tier is lost on a Mac whose item is too large to write
-([OQ-KH2](#OQ-KH2)).
+([§3.4](#34-what-yolo-never-does)), and when an item exceeds the 4,032-byte stdin cap it falls
+back to `security`'s argv as Claude itself does ([OQ-KH2](#OQ-KH2)), briefly exposing the hex
+payload to same-user processes for the length of that call.
 
 **Start at [§2](#2-what-claude-does-on-a-mac)** — Claude's own Keychain path decides everything
 after it.
 
-**Needs your ruling:** [OQ-KH1](#OQ-KH1), [OQ-KH2](#OQ-KH2).
+**Needs your ruling:** None. [OQ-KH1](#OQ-KH1) and [OQ-KH2](#OQ-KH2) were ruled 2026-12-07 and
+compacted into the [Decision Ledger](#decision-ledger).
 
 **Reads with:** [`mcp-auth-sharing.md`](mcp-auth-sharing.md) (the broker this adds a store to, and
 [§10](mcp-auth-sharing.md#10-parity-every-backend-and-notch)'s Mac row it closes),
@@ -49,8 +52,8 @@ after it.
 and the rule that its host half touches no item without yolo's marker),
 [`claude-login-without-interception.md`](claude-login-without-interception.md#CL-D27) (the host
 Claude *login*, which this design leaves where CL-D27 put it), and the plan seed,
-[`claude-keychain-at-host-plan.md`](claude-keychain-at-host-plan.md) (a sketch: not a hand-off,
-incomplete while either question is open).
+[`claude-keychain-at-host-plan.md`](claude-keychain-at-host-plan.md) (a sketch awaiting Mac
+checks [W-KH1](#w-kh1)–[W-KH2](#w-kh2) and completion against the tree).
 
 ---
 
@@ -115,9 +118,9 @@ Read from the 2.1.323 bundle unless marked; [W-KH1](#w-kh1) to [W-KH3](#w-kh3) c
 6. **Reads are cached for 30 s**, and a write re-reads first, so a write never starts from a stale
    cache ([KE2](#KE2)).
 
-**What follows:** yolo can share Claude's lock, need open no dialog, and need hold nothing Claude
-does not already expose to every same-user process. The one thing it cannot match without
-breaking a standing rule is item 4's argv branch.
+**What follows:** yolo shares Claude's lock, opens no dialog, and holds nothing Claude does not
+already expose to every same-user process ([OQ-KH1](#OQ-KH1)). Above the 4,032-byte stdin cap,
+yolo matches item 4's argv fallback ([OQ-KH2](#OQ-KH2)).
 
 ## 3. The design
 
@@ -133,7 +136,7 @@ out, the single refresher, write-back after each refresh, sign-out, the audit lo
 | Identify | the store directory | the service and account of [§2](#2-what-claude-does-on-a-mac) item 2, from the launched Claude's environment |
 | Lock | `<dir>/.storage-write.lock` | the same lock, in the storage dir of [§2](#2-what-claude-does-on-a-mac) item 5 |
 | Read | parse the file | `security find-generic-password -a <account> -s <service> -w`, stdout only |
-| Write | temp file, `fsync`, rename | one `add-generic-password -U -a <account> -s <service> -X <hex>` on `security -i`'s stdin, within the stdin cap |
+| Write | temp file, `fsync`, rename | one `add-generic-password -U -a <account> -s <service> -X <hex>` on `security -i`'s stdin within the 4,032-byte stdin cap, or on `security`'s argv above it (matching Claude, [OQ-KH2](#OQ-KH2)) |
 | Record's `source_dir` ([ID-18](mcp-auth-sharing-plan.md#id-18)) | the directory | the item, named by service and account, so a jail's bridge file never counts as this store |
 
 **A write is a read-modify-write of one `mcpOAuth` entry, under the lock.** Every other key,
@@ -164,10 +167,11 @@ writes leave it.
 - **Lock held.** Claude's lock is taken as [ID-12](mcp-auth-sharing-plan.md#id-12) takes it; a pass
   that cannot take it skips the write and retries at the next poll.
 - **Item too large.** yolo checks the exact command bytes (newline included) against the 4,032-byte
-  stdin cap *before* invoking `security -i`: a write that would exceed the cap is never sent
-  (never relying on `security -i` to fail cleanly, because [W-KH3](#w-kh3) proved it silently
-  stores truncated bytes past 4,095 characters while exiting 1). What happens next is
-  [OQ-KH2](#OQ-KH2).
+  stdin cap *before* invoking `security -i`: a write that would exceed the cap is never sent to
+  `security -i` (never relying on `security -i` to fail cleanly, because [W-KH3](#w-kh3) proved it
+  silently stores truncated bytes past 4,095 characters while exiting 1). Above the cap, yolo
+  matches Claude's own behavior and invokes `security add-generic-password -U -a <account> -s
+  <service> -X <hex>` on the argv ([OQ-KH2](#OQ-KH2)).
 - **Item disappears between read and write.** `-U` would recreate it; the write therefore re-reads
   under the lock and writes only when the item is still present.
 - **Claude's config dir changed mid-session.** Not possible: the identity is fixed from the
@@ -175,13 +179,17 @@ writes leave it.
 
 ### 3.4 What yolo never does
 
-- Never puts a secret, or the hex of one, on an argv ([KC rule](keychain-from-a-jail.md#33-the-host-side-the-doorway-into-the-real-keychain)).
+- Never puts a secret, or the hex of one, on an argv when the write fits within the 4,032-byte
+  stdin cap; above that cap, [OQ-KH2](#OQ-KH2) carves out one explicit exception for Claude's item
+  so yolo matches Claude's own `security` fallback (the general
+  [KC rule](keychain-from-a-jail.md#33-the-host-side-the-doorway-into-the-real-keychain) still
+  holds everywhere else).
 - Never reads, writes or deletes any Keychain item other than the launched Claude's own, and
   never lists the Keychain. This is the second named exception to "only items yolo created",
   after the host Copilot's login item ([KC-D17](keychain-from-a-jail.md#KC-D17)).
 - Never deletes Claude's item, and never creates one that was absent.
 - Never adds an application to the item's access list, and never calls Security.framework itself
-  under [OQ-KH2](#OQ-KH2)'s leaning.
+  ([OQ-KH2](#OQ-KH2)).
 - Never runs at a host launch of any program but Claude, or when the credential view is on.
 
 ### 3.5 Disclosure
@@ -207,7 +215,9 @@ that sign-in is adopted at the next `yolo host -- claude`. This is the Linux cos
 2. After the first pass, [W-KH1](#w-kh1)'s key listing shows the Slack entry without
    `refreshToken`, and `claudeAiOauth` unchanged.
 3. Codex in a jail uses the same Slack sign-in.
-4. No `security` process ever shows the item's contents on its argv.
+4. For items within the 4,032-byte stdin cap, no `security` process shows the item's contents on
+   its argv; items above the cap use `security`'s argv fallback without triggering `security -i`
+   truncation.
 5. No macOS dialog appears at any launch on an unlocked Keychain.
 
 ### 3.8 Alternatives considered
@@ -216,7 +226,7 @@ that sign-in is adopted at the next `yolo host -- claude`. This is the Linux cos
 | :--- | :--- |
 | Move host Claude's whole store to a file (the credential view, or a private store seeded from the item) | Rejected for this design: the view changes whose *login* host Claude uses, which is CL-D27's opt-in, not this tier's; a private seeded store forks the user's login into two refreshers |
 | A `security` shim on host Claude's PATH that fails the Keychain so Claude falls back to its file | Rejected: it moves the user's login out of the Keychain, which [OQ-MA6](mcp-auth-sharing.md#decision-ledger)'s reason forbids — do not relax another program's store |
-| Call Security.framework directly (no cgo, dynamic import) | Held as [OQ-KH2](#OQ-KH2)'s option B |
+| Call Security.framework directly (no cgo, dynamic import) | Rejected under [OQ-KH2](#OQ-KH2): would add macOS access-list prompts per `yolo` build; yolo matches Claude's argv fallback above the stdin cap instead |
 
 ### 3.9 Risks
 
@@ -224,54 +234,12 @@ that sign-in is adopted at the next `yolo host -- claude`. This is the Linux cos
 | :--- | :--- |
 | Claude does not take the lock for a Keychain write on macOS ([§2](#2-what-claude-does-on-a-mac) item 5 is confirmed on Linux; the Mac's own build is not yet read) | [W-KH2](#w-kh2) reads the darwin build; if it does not, a write races Claude's and the tier stays off at a Mac host until a new design |
 | A Claude update renames the item or changes its encoding | A read that does not parse is never written and never a sign-out ([§3.2](#32-reads-outcomes-and-sign-out)) |
-| Typical items exceed the stdin cap, so the tier rarely works | [W-KH1](#w-kh1) measures the size; it is the input to [OQ-KH2](#OQ-KH2) |
+| Typical items exceed the stdin cap, so the argv fallback runs often | Above the 4,032-byte stdin cap, yolo matches Claude's argv fallback ([OQ-KH2](#OQ-KH2)); [W-KH1](#w-kh1) measures the real size |
 
 ## 4. Open questions
 
-1. 💬 <a id="OQ-KH1"></a>**OQ-KH1: May `yolo host` on a Mac edit the MCP sign-ins inside Claude Code's own Keychain item?**
-
-   Dana signed in to Slack in Claude on her Mac, then runs `yolo host -- claude`. Today the
-   launch says the one sign-in is not kept at `yolo host` and names `yolo -- claude`; her Codex
-   jail cannot use that Slack sign-in. On Linux the same launch edits one entry of Claude's own
-   credentials file, by your ruling of 2026-11-09. On a Mac that store is a Keychain item, and
-   yolo has never written another program's Keychain item.
-
-   - **A — Edit it, the way Claude does.** yolo reads the item and writes back one entry with
-     the same `security` command Claude uses, under Claude's lock. Dana sees the adoption line
-     and her jails share the Slack sign-in. The item's access list does not change.
-   - **B — Leave it unsupported.** Dana keeps seeing the "not kept here" line; the one sign-in
-     works only in jails, and host Claude signs in on its own.
-
-   <!-- vantage: question id=OQ-KH1 leaning="A — it is the Linux ruling on the same store, and the item already trusts security, so yolo gains nothing Claude does not already expose." -->
-
-   _Leaning:_ A — it is the Linux ruling on the same store, and the item already trusts security, so yolo gains nothing Claude does not already expose.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 <a id="OQ-KH2"></a>**OQ-KH2: What happens when Claude's Keychain item is too large for yolo to write safely?**
-
-   Dana's item holds her Claude login and her Slack sign-in. Claude writes the item through
-   `security`, sending it on stdin when it is short and on the command line when it is not,
-   where for that moment any process of hers can read it. yolo's rule is never to put a secret
-   on a command line, which limits it to an item of about 1.9 KB of JSON. Whether a typical item
-   with one Slack sign-in fits is not measured yet.
-
-   - **A — Stop for that session, and say so.** The launch prints `the one sign-in is off for
-     this session: your Claude Code keychain item is too large to update without putting it on
-     a command line`, and Slack signs in on its own until the item shrinks.
-   - **B — Call the Keychain directly.** No size limit. macOS asks Dana to let `yolo` use the
-     item; after *Always Allow*, `yolo` joins the item's access list, and each new `yolo` build
-     likely asks again.
-   - **C — Do what Claude does.** Use the command line above the limit; the token is visible to
-     her other processes for the length of one `security` call.
-
-   <!-- vantage: question id=OQ-KH2 leaning="A, weakly — it breaks no rule and adds no dialog; if the Mac measurement shows most items are too large, A is nearly B of the previous question and this should be re-asked." -->
-
-   _Leaning:_ A, weakly — it breaks no rule and adds no dialog; if the Mac measurement shows most items are too large, A is nearly B of the previous question and this should be re-asked.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. [OQ-KH1](#OQ-KH1) and [OQ-KH2](#OQ-KH2) were ruled 2026-12-07 and compacted into the
+[Decision Ledger](#decision-ledger).
 
 ## Mac checks
 
@@ -283,7 +251,7 @@ counts only.
 ### W-KH1
 
 **Item identity, contents and size.** Settles [§2](#2-what-claude-does-on-a-mac)
-items 1 to 3 and sizes [OQ-KH2](#OQ-KH2). **Setup:** host Claude signed in, and signed in to
+items 1 to 3 and measures how often [OQ-KH2](#OQ-KH2)'s argv fallback fires. **Setup:** host Claude signed in, and signed in to
 Slack through its plugin (`/mcp` in a host `claude`). If Slack is not signed in, the agent records
 that and stops; the sign-in is the owner's, at the Mac.
 
@@ -312,7 +280,8 @@ that and stops; the sign-in is the owner's, at the Mac.
    (`hex` or `other`) and stop.
 
 **Report:** the three outputs and the Claude version (`claude --version`). **Decides:** whether
-[§2](#2-what-claude-does-on-a-mac) items 1–3 hold; the byte count against the 1.9 KB limit is [OQ-KH2](#OQ-KH2)'s stakes.
+[§2](#2-what-claude-does-on-a-mac) items 1–3 hold; the byte count against the 1.9 KB limit shows
+whether [OQ-KH2](#OQ-KH2)'s argv fallback fires in typical use.
 
 *Run 2026-11-13 on 2.1.325* (lab report): the item is named as expected and is 560 bytes, with keys `['claudeAiOauth']` and no `mcpOAuth`: host Claude is not signed in to Slack, so the witness stops at its setup.
 
@@ -405,6 +374,8 @@ shorter. **Report:** both lines and the read-back counts. **Decides:** the stdin
 | <a id="KH-D2"></a>KH-D2 | *Designer decision (owner may overturn).* An absent item (exit 44) is `SourceAbsent` — never a sign-out (matching an absent file under [OQ-MA4](mcp-auth-sharing.md#decision-ledger), [KE6](#KE6)) and not a Keychain failure; only a cleanly parsed JSON object proves an entry disappeared. Every other failed read (exit 36, 51, 128, timeout) is unreadable, never a sign-out, and stops Keychain reads for the session | 2026-12-02 | [§3.2](#32-reads-outcomes-and-sign-out) | — |
 | <a id="KH-D3"></a>KH-D3 | *Designer decision (owner may overturn).* A write re-reads under Claude's lock and never recreates an absent item | 2026-11-12 | [§3.3](#33-failure-paths) | — |
 | <a id="KH-D4"></a>KH-D4 | *Designer decision (owner may overturn).* The 4,032-byte stdin cap is enforced on the exact command bytes (newline included) before invoking `security -i`, because [W-KH3](#w-kh3) measured `security -i` silently storing truncated bytes past 4,095 characters while exiting 1 | 2026-12-02 | [§3.3](#33-failure-paths) | — |
+| <a id="OQ-KH1"></a>[`OQ-KH1`](#OQ-KH1) | **Owner ruling, Option A:** `yolo host` on a Mac edits the MCP sign-in entry inside Claude Code's own Keychain item via `/usr/bin/security` under Claude's lock — matching the Linux ruling on the same store, since the item already trusts `security` and yolo gains nothing Claude does not already expose | 2026-12-07 | [§3.1](#31-the-component), [§3.4](#34-what-yolo-never-does) | — |
+| <a id="OQ-KH2"></a>[`OQ-KH2`](#OQ-KH2) | **Owner ruling, Option C:** when Claude's Keychain item exceeds `security -i`'s 4,032-byte stdin cap, yolo matches Claude's own behavior and falls back to `security add-generic-password` on the argv | 2026-12-07 | [§3.1](#31-the-component), [§3.3](#33-failure-paths), [§3.4](#34-what-yolo-never-does) | — |
 
 ## Appendix A — Evidence
 

@@ -31,7 +31,8 @@ summary: "Who owns an agent's config file is declared by the user-scope `host_ma
 
 **Status:** Verified 2026-10-16 against `8e65f344`. Graduated from the design doc
 `docs/design/config-ownership-and-promotion.md`, deleted the same day in `60168f077` (git history keeps it).
-Two questions are open and block nothing ([Open questions](#open-questions)); the measured
+One question is open and blocks nothing ([Open questions](#open-questions)); [OQ-CO15](#OQ-CO15)
+was ruled 2026-12-07 ([Why it's this way](#why-its-this-way)). The measured
 behavior no ruling has closed is in [Known gaps](#known-gaps).
 
 yolo writes agents' config files at several **notches** — the places a render lands: a jail, a
@@ -496,10 +497,12 @@ but a table. Nothing downstream sees the wrapper.
   Only the `version.SourceSkew` launch gate refuses that pairing.
 
 > [!WARNING]
-> **The jail's `rmw` arm does not read the declaration.** `regenerateManagedTables` clears and
+> **The jail's `rmw` arm does not yet read the declaration.** `regenerateManagedTables` clears and
 > rewrites every object-valued computed key, declared or not. No shipped `rmw` surface returns
-> an undeclared table, so nothing observable differs today; what it should do is
-> [`OQ-CO15`](#OQ-CO15).
+> an undeclared table, so nothing observable differs today. [`OQ-CO15`](#OQ-CO15) (ruled
+> 2026-12-07) settles the target behavior: the jail's `rmw` arm asserts only the leaves of an
+> undeclared table, matching the host notch so one declaration means one thing at both notches
+> (unbuilt).
 
 ---
 
@@ -720,40 +723,52 @@ contract.
 
 ## Open questions
 
-1. 💬 **OQ-CO15: What does the jail's `rmw` arm do with a table its derive does
-   not declare in full?**
+1. 💬 **OQ-CO16: Do the provider catalogs stay declared in full?**
 
-   `regenerateManagedTables` clears and rewrites every
-   object-valued computed key, while the host's table probe claims only declared keys, so such a
-   table would be cleared in a jail and merged at the host. No shipped pack does this.
+   **What "declared in full" (`ctx.in_full`) actually means:** when a pack's `derive.lua` wraps a
+   top-level table in `ctx.in_full(...)`, it tells yolo *"this entire table is generated from
+   yolo's current config on every render — do not try to preserve extra keys that were already in
+   the file."* Today, the four provider catalogs (`codex/config`'s `model_providers`,
+   `opencode/config`'s `provider`, and `providers` on `pi/models` and `oh-omp/models`) are
+   declared in full, the same way `mcpServers` is ([`CO13`](#co13)).
 
-   - **(a) Assert its leaves**, as the host does: the notches agree and the user's keys survive;
-     a leaf yolo stopped asserting stays unless the derive tombstones it.
-   - **(b) Skip it with a boot note**: nothing lost, but the contribution does not arrive.
-   - **(c) Refuse the pack at load**: loud, and it forbids a shape the host handles.
+   **Concrete before/after example.** Suppose your `~/.pi/agent/models.json` currently has two
+   entries under `"providers"`:
 
-   <!-- vantage: question id=OQ-CO15 leaning="(a) assert its leaves: it is what the host notch already does, so it makes one declaration mean one thing at both notches, which is the scope note's own requirement." -->
+   - `"openai-codex"` — written earlier by yolo when you had the `codex-auth` pack enabled,
+     pointing at yolo's local proxy/endpoint; and
+   - `"my-local-ollama"` — a custom provider you hand-edited directly into `models.json` (not
+     declared in any yolo pack or config).
 
-   _Leaning:_ **(a).** It is what the host notch already does, so it makes one declaration mean
-   one thing at both notches, which is what the scope note above requires. Skipping it with a boot
-   note hides a pack's contribution, and refusing the pack forbids a shape the host already handles. Not urgent: it changes nothing
-   until a pack ships the shape.
+   Now you either (1) go through a first-migration adoption (for example, turning on
+   `host_management = "own"` and running `yolo host apply`, or a jail's first prism migration),
+   or (2) remove the `codex-auth` pack and re-render:
 
-   **Answer:**
-   > _(empty — fill in when decided)_
+   - **Under (a) Keep declared in full (today's behavior):** yolo replaces the whole `"providers"`
+     table with only the providers your active yolo packs declare.
+     - *If you remove `codex-auth`:* `"openai-codex"` is removed cleanly on the next render, so
+       the agent never tries to call a dead endpoint.
+     - *What happens to `"my-local-ollama"`:* it is **dropped** at adoption / host apply (saved
+       once in the adoption archive, not kept in `models.json`). To keep a custom provider, you
+       declare it in yolo config (for example in your local pack's `config-overlay`) rather than
+       hand-editing `models.json`.
+   - **Under (b) Stop declaring them in full (leaf-merged instead):** yolo only writes/updates the
+     specific provider keys its active packs declare and leaves every other key in `"providers"`
+     untouched.
+     - *What happens to `"my-local-ollama"`:* it **survives** adoption and every host apply
+       untouched.
+     - *If you remove `codex-auth`:* yolo stops mentioning `"openai-codex"`, so the old entry
+       **stays behind** in `models.json` pointing at an endpoint or credential the jail no longer
+       serves — it looks valid at boot and only fails later when the agent tries to use that model.
 
-2. 💬 **OQ-CO16: Do the provider catalogs stay declared in full?**
-
-   The [provider catalogs](#in-full-tables) are declared in full because
-   their key set tracks the selected providers, keeping the wholesale take they had before
-   [`CO13`](#co13). The cost: a provider the user added by hand is dropped at a first-migration
-   adoption and at a host apply, and unlike an MCP server a hand-added provider is plausible.
-
-   - **(a) Keep them declared** (today): no stale entry; a user's own provider must be declared
-     in yolo config.
-   - **(b) Stop declaring them**: hand-added providers survive, but a provider yolo stopped
-     selecting stays and points at an endpoint the jail no longer serves.
-   - **(c) Decide per catalog**, e.g. by whether the agent has its own way to add one.
+   - **(a) Keep them declared in full** (today): no stale provider entries left behind when you
+     drop a pack; a user's own custom provider must be declared in yolo config rather than
+     hand-edited into the agent's catalog file.
+   - **(b) Stop declaring them in full**: hand-added providers in the agent's file survive
+     adoption and apply, but a provider yolo stopped selecting lingers and points at a dead
+     endpoint until removed by hand.
+   - **(c) Decide per catalog**, e.g. keep declared in full where the agent has no in-app way to
+     add a custom provider, and leaf-merge where users commonly hand-add entries.
 
    <!-- vantage: question id=OQ-CO16 leaning="(a) keep them declared in full: a stale provider entry names an endpoint the jail no longer serves, which fails at use rather than at boot, and yolo config already has a place for a user's own provider." -->
 
@@ -791,6 +806,7 @@ question.
 | <a id="oq-co12"></a>[`OQ-CO12`](#oq-co12) | **Keys-and-values, not bytes**, for switching to `own`; a deleted `null` or `{}` key is a bug, not conformance | A derived file has no insertion order to preserve; teaching `own`'s encoder `rmw`'s byte layout would push formatting into the capture path. Relaxing a criterion moves the burden of each freed axis onto whatever else reports it — hence `Formatting` |
 | <a id="co13"></a>[`CO13`](#co13) | **A derive declares an in-full table with the `ctx.in_full` sentinel**, read at both notches | Four discriminators (key set, tombstone presence, value shape, a lower layer) flip on configuration, not intent. A reserved key would oblige every reader of a computed layer to strip it; a third sentinel reuses a decoder that already has that job. A surface field is the wrong granularity: the claim is per key |
 | <a id="oq-co14"></a>[`OQ-CO14`](#oq-co14) | **Ruled 2026-10-05:** a config saying `"assert"` is refused naming `none` and `own`; on a home `assert` wrote into with the key unset, the default is `none` with no prompt or notice and the file is left as rendered; `own` later takes it over as any first apply does; the provenance mark stays | In the maintainer's words, whichever value the user picks has to work from the state the home is in: at `none` *"our job is done"* |
+| <a id="OQ-CO15"></a>[`OQ-CO15`](#OQ-CO15) | **Ruled 2026-12-07, Option (a):** the jail's `rmw` arm asserts only the leaves of a computed table not declared `in_full` (unbuilt; [In-full tables](#in-full-tables)) | Matches what the host notch already does, so one `ctx.in_full` declaration means one thing at both notches |
 | <a id="CO-D3"></a>[`CO-D3`](#CO-D3) | **`--revert` runs under `none`, set or unset, and is refused under `own`** | After the retirement no other value lets yolo's keys come out; under `own` the next apply would compose them back |
 | <a id="CO-D7"></a>[`CO-D7`](#CO-D7) | **The provenance mark stays; nothing clears it at upgrade.** The launcher's render/baseline label keys on the mark, never on the posture | Clearing it would compose every key yolo wrote into a jail as the user's own `host` layer — the laundering the `retired:` label exists to stop |
 | <a id="CO-D12"></a>[`CO-D12`](#CO-D12) | **`--revert` withdraws the values yolo wrote, never a whole key holding the user's** | The record is per top-level key; whole-key withdrawal took the user's `env` var with yolo's Bedrock switch |

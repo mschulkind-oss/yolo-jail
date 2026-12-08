@@ -1,24 +1,24 @@
 ---
 title: "A storybook for startup messages: see each line, where it comes from, and how it reads"
 date: 2026-12-02
-status: in-review
-stage: DESIGN
-next: "Review the Stage 1 design without treating OQ-SMG1 as a prerequisite; planning and implementation require separate authorization. The maintenance-rule choice gates only Stage 4."
+status: accepted
+stage: DECIDED
+next: "Planning and implementation require separate authorization; Stage 4 uses domain-ratchet coverage gating (OQ-SMG1 B)"
 tags: [design, startup, messages, terminal, gallery, storybook, dev-tooling]
 summary: "Proposed local startup-message gallery: package-owned Go caller captures, committed JSON without line numbers, and ignored static HTML with source-bound comparison panes. No message rewrite, implementation authorization, public deployment or quiet launch."
 ---
 
 # A storybook for startup messages: see each line, where it comes from, and how it reads
 
-**Status:** 2026-12-02. Design only; nothing is built or authorized for implementation. Audited against the tree at `48008e86aa2db6c3443698f37cf750ea960a67ca`; the [source grounding](../research/startup-message-gallery-grounding.md) retains the 2026-11-17 baseline survey at `a2b6554ce4439fb695ccdf85ab9a9649a0f9ad2c`. New package, file and recipe names are proposals. Remaining [unverified assumptions](#unverified-assumptions) are planner/builder checks, not owner decisions.
+**Status:** 2026-12-07 ([OQ-SMG1](#OQ-SMG1) ruled 2026-12-07). Design only; nothing is built or authorized for implementation. Audited against the tree at `48008e86aa2db6c3443698f37cf750ea960a67ca`; the [source grounding](../research/startup-message-gallery-grounding.md) retains the 2026-11-17 baseline survey at `a2b6554ce4439fb695ccdf85ab9a9649a0f9ad2c`. New package, file and recipe names are proposals. Remaining [unverified assumptions](#unverified-assumptions) are planner/builder checks, not owner decisions.
 
 > **In short.** Review startup output through captures of real Go callers in synthetic worlds, not a second layer of message wording. A local static page makes bytes, origins and before/after differences visible without claiming to reproduce every terminal.
 
 **Why it matters.** Startup output can be noisy enough to go unread. Existing caller assertions help prevent regressions, but do not offer a browsable view of cumulative output and source ownership.
 
-**The shape.** [What exists and why it is not enough](#what-already-exists-and-why-it-is-not-enough); [the architecture](#the-architecture-in-one-picture); [terms](#terms-of-art); nine decisions (D-SMG1 to D-SMG9); [stages](#design-stages); [acceptance scenarios](#acceptance-scenarios); [one owner question](#open-questions).
+**The shape.** [What exists and why it is not enough](#what-already-exists-and-why-it-is-not-enough); [the architecture](#the-architecture-in-one-picture); [terms](#terms-of-art); nine decisions (D-SMG1 to D-SMG9); [stages](#design-stages); [decision ledger](#decision-ledger); [acceptance scenarios](#acceptance-scenarios).
 
-**Needs your ruling:** [OQ-SMG1](#OQ-SMG1). It gates Stage 4 only.
+**Needs your ruling:** None. [OQ-SMG1](#OQ-SMG1) was ruled 2026-12-07 and compacted into the [Decision Ledger](#decision-ledger).
 
 **Reads with:** [`report-tiers.md`](../reference/report-tiers.md) ([OQ-RO3](../reference/report-tiers.md#why-its-this-way): no quiet launch; which details are required), [`happy-path-principle.md`](../reference/happy-path-principle.md) (every stop names the next step), [`plain-language-principle.md`](../reference/plain-language-principle.md), [the message-shape rules](../reference/plain-language-principle.md#message-shape) (`S1`–`S13`), [the message audit](../research/message-rewrites/README.md) (breadth; its line citations are a historical snapshot), and the [approval gallery](approval-experience/gallery/index.html) whose machinery this design copies.
 
@@ -334,7 +334,7 @@ Each site has one status on the coverage page:
 
 A captured site never covers its neighbor. If a function has two print calls and scenarios reach only the first, the second is `uncovered`, and deleting it turns nothing red; the coverage page showed it as unprotected beforehand. Deleting the first is red.
 
-Whether coverage becomes a gate is [OQ-SMG1](#OQ-SMG1).
+In Stage 4, coverage gates **ratchet by domain** ([OQ-SMG1](#OQ-SMG1)): once a domain is fully covered, new uncaptured emit calls in that domain fail tests (accepting only `covered` or `witnessed` sites), while incomplete domains still report only. This protects completed coverage without making the gallery a prerequisite for unrelated changes. Stages 1–3 do not depend on this gate.
 
 ### D-SMG8. Generation has no side effects, and the harness checks rather than trusts
 
@@ -372,7 +372,7 @@ Seed notes for the planner, not a plan. Each stage is useful alone, and none req
 | **1. Scope-prompt trio** | Recorder, schema, validation, capture compare/update, generator, `dev-messages`, source index, emit-site identity, variant side-by-side, baseline comparison. `sync` segments only. Three `caller` scenarios through the approval gate that today's `changePrompter` serves: (a) a selected call broker whose capability is inactive or empty; (b) an active broker whose declaration metadata changed while its admitted roots did not, with workspace config unchanged; (c) a true root addition. Each has a control variant in which the identical state is already approved. Where a scenario asks, its variants are interactive no, end-of-input and unattended refusal. | The motivating confusion. It exercises streams, record preservation, the next step on refusal, and the emitter/wording split. |
 | **2. Contrast set** | Config change with no/EOF/refusal; one before/after argv disclosure; fork and extension inventory with the attach contrast; one required-service failure; warm and cold progress with multi-line live tails (`progress/tail`) and guarded interleaved output (`progress.Guard`). `driven` and `async` segments with witness marks. Width seam for `approvalPresentationWidth`. First `helper` scenarios for pathological widths. | The packet's evaluation set. It adds transient output, multi-line live redraws, the clock, and non-synchronous evidence. |
 | **3. Whole startup** | First `Run`-level narrative, the tally, baseline comparison, computed findings, the census and coverage page | Needs Stage 1 and 2 families to exist before a narrative means anything |
-| **4. Widening** | Per-domain expansion, entrypoint and boot-log lanes, the gate chosen under [OQ-SMG1](#OQ-SMG1), optional `native` captures, a shared index page with the approval gallery | Open-ended. Driven by which domains the owner wants to rewrite next. |
+| **4. Widening** | Per-domain expansion, entrypoint and boot-log lanes, the domain-ratchet coverage gate ([OQ-SMG1](#OQ-SMG1)), optional `native` captures, a shared index page with the approval gallery | Open-ended. Driven by which domains the owner wants to rewrite next. |
 
 **The trio records behavior; it does not prescribe it.** Whether scenarios (a) and (b) prompt is the broker work's decision, not this design's. Their outcome (asks, does not ask, or refuses) is a recorded field of the capture, read from what the gate did. No required fact in (a) or (b) says a prompt must appear. The required facts in the trio are limited to what the existing caller tests already assert, for example that an interactive no leaves the approval record unchanged.
 
@@ -409,6 +409,7 @@ The `D-SMG` and [`OQ-SMG2`](#decision-ledger) entries below are **designer choic
 | D-SMG9 | Designer choice (owner may overturn): narratives captured, never fabricated by stitching; tallies/dimming without launch-output hiding | 2026-11-17 | [Narratives](#d-smg9-a-narrative-shows-a-whole-startup-with-every-line-owned-and-counted) | — |
 | OQ-SMG2 | Designer scope withdrawal (owner may overturn): public publication is outside scope; local-only, with any future publication separately designed | 2026-11-17 | [Local generation](#d-smg5-the-page-is-static-html-generated-locally-and-not-committed) | — |
 | — | Designer choice (owner may overturn): scope trio records actual gate behavior, not prompt-policy assertions; broker authority stays separate | 2026-11-17 | [Stages](#design-stages) | — |
+| <a id="OQ-SMG1"></a>[`OQ-SMG1`](#OQ-SMG1) | **Owner ruling, Option B:** ratchet coverage gating by domain in Stage 4 — once a domain is fully covered, new gaps there fail tests (accepting only `covered` or `witnessed` sites) while other domains still report only, protecting completed coverage without making the gallery a prerequisite for unrelated changes | 2026-12-07 | [D-SMG7](#d-smg7-deleting-a-caller-turns-a-capture-test-red) | — |
 
 ## Acceptance scenarios
 
@@ -521,29 +522,7 @@ Each is a statement a later implementation must make true. "Red" means a failing
 
 ## Open questions
 
-1. 💬 **OQ-SMG1: Should a new or changed startup message eventually require a gallery scenario?**
-
-   A contributor adds a startup line and runs the tests. The proposed coverage page shows any
-   uncaptured emit calls, but reporting alone does not prevent new gaps. Should later maintenance
-   make those gaps fail tests? This is a standing rule for everyone who changes a message,
-   not a prerequisite for Stages 1–3.
-
-   - **A — Report only.** Contributors see missing coverage but tests stay green.
-   - **B — Ratchet by domain.** Once a domain is fully covered, new gaps there fail tests;
-     other domains still report only.
-   - **C — Gate everything after Stage 3.** Every uncaptured startup emit call fails tests.
-
-   <!-- vantage: question id=OQ-SMG1 leaning="B — ratchet by domain: protect completed coverage without making the gallery a prerequisite for unrelated changes." -->
-
-   _Leaning:_ B — ratchet by domain: protect completed coverage without making the gallery a prerequisite for unrelated changes.
-
-   **Answer:**
-
-   > _(empty — fill in when decided)_
-
-The maintenance gate accepts only `covered` or `witnessed` sites in the chosen domain; the
-[coverage contract](#d-smg7-deleting-a-caller-turns-a-capture-test-red) defines those states.
-Stages 1–3 do not depend on this choice. [OQ-SMG2](#decision-ledger) is withdrawn, not an open decision.
+None. [OQ-SMG1](#OQ-SMG1) was ruled 2026-12-07 and compacted into the [Decision Ledger](#decision-ledger). [OQ-SMG2](#decision-ledger) is withdrawn, not an open decision.
 
 ## Unverified assumptions
 

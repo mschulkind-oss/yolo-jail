@@ -1,9 +1,9 @@
 ---
 title: "Reads run, writes ring the doorbell: GitHub access across the jail boundary, one resource at a time"
 date: 2026-09-28
-status: in-review
-stage: DESIGN
-next: "Rule OQ-BB23 (whether user config may grant write kinds to every workspace across TOML and legacy JSONC); build the macOS notifier, BB-D113's audit-completeness follow-up, and the remaining BB-D76/79 resource-model pieces"
+status: accepted
+stage: DECIDED
+next: "Build the macOS notifier, BB-D113's audit-completeness follow-up, and the remaining BB-D76/79 resource-model pieces"
 depends-on:
   - agent-event-watchers.md
 tags: [design, credentials, github, gh, git, approvals, notifications, loopholes, audit, broker]
@@ -99,10 +99,9 @@ background wait ([OQ-BB17](#OQ-BB17)).
 
 **Start at [§3](#3-the-flow)**, the flow. Everything else is what one step of it needs.
 
-**Needs your ruling:** [OQ-BB23](#OQ-BB23), whether the user config may grant write kinds to
-every workspace (TOML `allow.<source>.always` already materializes yes/no write capabilities while
-legacy JSONC stays read-only). [OQ-BB24](#OQ-BB24) was ruled 2026-11-13 and its CLI flag is built
-([BB-D113](#BB-D113)). Every earlier question is compacted into [§15](#15-decision-ledger).
+**Needs your ruling:** None. Every question — including [OQ-BB23](#OQ-BB23), ruled 2026-12-07,
+and [OQ-BB24](#OQ-BB24), ruled 2026-11-13 ([BB-D113](#BB-D113)) — is compacted into
+[§15](#15-decision-ledger).
 
 **Reads with:** [`git-broker.md`](../reference/git-broker.md) (step 1's factoring of the broker core, and git
 as its second source), [`agent-event-watchers.md`](agent-event-watchers.md) (the `yolo notify` doorbell
@@ -1261,6 +1260,12 @@ the human's y; and a write runs under one of four things.
 | Ends | Removed from the workspace config, or its kind removed from the user config | When its resource is gone (a PR on merge, [BB-D97](#BB-D97); a branch, deleted, [OQ-GB2](../reference/git-broker.md#OQ-GB2)) or it is revoked | At its expiry, by the clock, or revoked | One use per command, 15 minutes, or revoked; never the broker stopping ([BB-D99](#BB-D99)) |
 | Audited as | `held: <grant>` | its id, `w-…` | its id, `g-…` | its id, `g-…` |
 
+- **Uniform user-wide write grants in TOML ([OQ-BB23](#OQ-BB23), ruled 2026-12-07).** Across all
+  sources, TOML `allow.<source>.always` materializes yes/no write capabilities (`new_branches`,
+  `create_pr`, `create_issue`) for every workspace, still shown at each workspace's config-change
+  approval gate, while named-target capabilities (`push`) remain a user-scope ceiling that needs
+  a workspace target. Legacy JSONC (`brokered.<source>.grants`) stays read-only for the migration
+  window.
 - **Off by default.** No workspace holds a user grant until the user allows its kind and a
   human approves the workspace's grant, and the git
   source does not run at all until the user includes it
@@ -2216,9 +2221,7 @@ tree. Step 5 is a conversation about bringing one in.
 
 ### 11.5 What still waits on a ruling
 
-- [OQ-BB23](#OQ-BB23): whether the user config may grant write kinds to every workspace (TOML
-  `allow.<source>.always` already materializes yes/no write capabilities, while legacy JSONC
-  accepts only `read`).
+Nothing. [OQ-BB23](#OQ-BB23) was ruled 2026-12-07 and compacted into [§15](#15-decision-ledger).
 
 ### 11.6 Testing constraints
 
@@ -2355,35 +2358,8 @@ covered:
 
 ## 14. Open questions
 
-1. 💬 **OQ-BB23: May the user config grant write kinds to every workspace?**
-
-    You want every workspace to be able to create branches or pull requests in its own approved
-    repositories without repeating the request in each project's config file. Today the two config
-    formats disagree: TOML `[allow.<source>].always` already grants yes/no write capabilities
-    (`new_branches`, `create_pr`, `create_issue`) to every workspace (still shown at each
-    workspace's approval prompt), while keeping `push` as a ceiling that needs a named target.
-    Legacy JSONC (`brokered.<source>.grants`) still accepts only read grants across all
-    repositories ([BB-D107](#BB-D107)). Decide whether user-wide yes/no write grants should apply
-    to every workspace or stay per workspace.
-
-    - **A. Keep user-wide grants read-only.** Write grants stay per workspace ([BB-D96](#BB-D96));
-      restrict TOML `allow.<source>.always` to read capabilities and leave legacy JSONC read-only.
-    - **B. Keep TOML `allow.<source>.always` as built for yes/no write capabilities** (`new_branches`,
-      `create_pr`, `create_issue`), still shown at each workspace's approval, with named-target
-      capabilities (`push`) staying ceilings; leave legacy JSONC read-only for the migration window.
-
-    *Implementation note:* TOML materialization lives in `internal/config/readableallow.go`
-    (pinned by `TestReadableAlwaysPushNeedsNamedTargetAndAlwaysNewBranchesNeedsRead`) and is noted
-    in [`config/rulings.md`](../reference/config/rulings.md#what-the-redesign-took-over-and-what-it-reversed).
-
-    <!-- vantage: question id=OQ-BB23 leaning="B: TOML allow.<source>.always already materializes yes/no write capabilities behind each workspace's approval gate while keeping named-target push as a ceiling, and legacy JSONC is in its migration window." -->
-
-    _Leaning:_ **B.** TOML `allow.<source>.always` already materializes yes/no write capabilities
-    behind each workspace's approval gate while keeping named-target `push` as a ceiling, and
-    legacy JSONC is in its migration window.
-
-    **Answer:**
-    > _(empty — fill in when decided)_
+None. Every question filed in this design has been ruled and compacted into
+[§15](#15-decision-ledger).
 
 ## 15. Decision Ledger
 
@@ -2520,6 +2496,7 @@ covered:
 | <a id="BB-D110"></a>[`BB-D110`](#15-decision-ledger) | *Implementation decision,* carrying out [BB-D104](#BB-D104)'s *"So it's basically a no-op option"*, after a review found the first build put every workspace through the scope prompt once the pack was selected. A broker source that holds no read grant now, and held none at its last approved record, stays out of the config-change gate entirely: no prompt at a terminal, no refusal without one, and nothing recorded. `config.NewScopeCheck` clears such a source's remotes, `brokered.<source>.repos` entry and grants, so the launch, `yolo config apply` and `yolo check --accept-config-changes` all skip it the same way; the launch says in a dim line that the broker grants nothing and names the grant to add. When a read grant first applies, the prompt shows the remotes (or `repos` entries) as added beside the grant, even where an older record already lists them, since that record was approved while the broker could do nothing, and one approval takes both. When the grant is withdrawn, the next approval shows the scope and the grant removed, once, and records them cleared; after that the source is out of the gate again. **The remotes are cleared, not kept,** because a source with no read grant holds nothing, so a re-grant shows every remote again beside the grant rather than relying on an approval made under a different grant. A record from before this change, holding remotes and no grant, is left as it is while the source stays out of the gate. Since such a launch's scope file holds no remotes, a broker whose scope file holds no read grant at all refuses a call naming the read grant before it checks the remote, so the refusal never tells the user to add a remote. Host `yolo check`'s note for an ungranted broker is a plain line, not a warning. Separately, the read grant is checked again inside `ghbroker.Authority.Classify`, against the scope file it has just read, so a request filed with a read grant and approved after `yolo config apply` withdrew it is refused at revalidation rather than run | 2026-10-24 | [§5.6](#56-the-repository-scope) | built: `config.NewScopeCheck`, `config.ScopeSource.Dormant`, `config.ScopeSource.FirstRead`, `ghbroker.Authority.Classify`, `gitbroker` `serveRequest`, pinned by `TestABrokerWithNoReadGrantStaysOutOfTheGate`, `TestNoReadGrantAndNoRemotesNamesTheGrant`, `TestASelectedBrokerPackPutsTheBrokerInPlay`, `TestAReadGrantWithdrawnDuringTheWaitRefusesTheWrite`, `TestCheckSaysUpFrontWhatASelectedBrokerGrants` and, end to end, `TestGitBrokerWithNoGrantRefusesTheFetch` |
 | <a id="BB-D111"></a>[`BB-D111`](#15-decision-ledger) | *Implementation decision,* carrying out [BB-D76](#BB-D76), [BB-D79](#BB-D79) and [BB-D92](#BB-D92) for GitHub. Under a `create_pr` or `create_issue` grant the user allows and the project requests, `gh pr create` and `gh issue create` run unasked, and the new PR or issue joins the working set by the number in `gh`'s own report, never from output the agent shaped (`--jq`, `--template`, `--include`, `--paginate`, `--slurp`, `--silent`, `--dry-run`). A write to a working-set PR or issue runs unasked when it is on an exact list: the item itself, its comments, reviews and requested reviewers, and an issue's assignees, each written plainly in the path; anything else under it, a percent-encoded or re-cased segment included, asks as a write to the repository. A merge always asks, and one that runs ends the PR's entry, as does a PR the broker finds merged; `--auto` does not end it. A PR or issue is recorded as `#<n>` under the lower-cased `github.com/o/r`. Before each covered write one read of the item's state is made, and a failed read asks. `yolo approve r-<id> --add` adds a PR or issue, and `--for <duration>` a timed entry on the request's resource. These ask as repository writes even on a working-set item: a create-PR call carrying an `issue` field (it would turn an existing issue into a PR), `--add-project`/`--remove-project`, labels and sub-issues. Each unasked write is re-checked against the live scope and the user's allowance under the store lock, and audited before it runs | 2026-10-30 | [§5.7](#57-permission-sets) | built: `ghbroker` `coveredWrite`, `targetOf`, `createdNumber`; `brokerstore` working-set entries; pinned by `TestCreatePRUnderAGrantRunsUnaskedAndJoinsTheWorkingSet`, `TestWorkingSetMergeAsksAndEndsTheEntry`, `TestAnEncodedMergeOnAWorkingSetPRAsks`, `TestAUserGrantWithdrawnBeforeTheTransactionAsks`, `TestAnUnreadableIssueStateAsks`, `TestApproveGitHubForCLI`, `TestApproveGitHubWithoutTheEntriesHookRefusesFor` (`--add` was later removed per [`git-broker.md`](../reference/git-broker.md#GB-D28) and [`github-write-scopes.md`](github-write-scopes.md#GW-D34)) |
 | <a id="BB-D113"></a><a id="OQ-BB24"></a>[`BB-D113`](#15-decision-ledger) | **Ruled 2026-11-13 ([OQ-BB24](#OQ-BB24)), A then B, delegated by the owner to Fable 5.2:** `yolo approve --json` gains an opt-in `--ended` flag listing the requests, grants and working-set entries ended within the store's 7 days, with answer kind, `until`, `via`, end reason and denial note. Reasons: the store already persists those fields (`internal/brokerstore/store.go`), the prune keeps decided requests and ended grants 7 days and `Store.Snapshot()` already returns them, so the flag is a filter in the CLI's JSON view with no new storage or write path; the queue model already carries an ended grant's state (`internal/approvalqueue/model/views.go`). Audit events for ends, revokes, expiries and working-set changes follow as a separate audit-completeness item that does not block the flag; alone they would need new synced writes on every end path and inherit the machine-wide audit file's cross-workspace filtering. Option C, neither, was rejected: it leaves a gap the flag closes cheaply. Conditions: (1) opt-in and additive within schema 1, default output unchanged; (2) an ended request is masked as pending detail is ([RH-D6](../reference/request-history-and-privacy.md#RH-D6)), and the queue persists nothing and never claims complete history; (3) each ended record carries its workspace, and the output states the 7-day horizon and that a record a live grant or working-set entry references can be kept longer; (4) the build confirms ended working-set entries get the same 7-day retention before the flag promises them | 2026-11-13 | [Past requests](#past-requests-what-the-surface-does-not-list), [§8](#8-audit) | built for Option A: `yolo approve --json --ended` and `--web --ended` (`internal/cli/approve.go`, `internal/brokerstore/watch.go`, `internal/approvalqueue/queue_ended_test.go`), pinned by `TestApproveJSONEndedFlagValidationAndOutput`, `TestStateViewWithEndedIncludesDecidedEndedAndHorizon`, and `internal/brokerstore/working_test.go` (7-day working-set retention); Option B (audit events for ends/revokes/expiries/working-set changes) remains pending |
+| <a id="OQ-BB23"></a>[`OQ-BB23`](#15-decision-ledger) | **Ruled 2026-12-07, Option B:** uniform TOML `allow.<source>.always` / write-ceiling configuration model across all sources — keep TOML `allow.<source>.always` as built for yes/no write capabilities (`new_branches`, `create_pr`, `create_issue`), still shown at each workspace's approval gate, with named-target capabilities (`push`) staying ceilings; leave legacy JSONC read-only for the migration window | 2026-12-07 | [§5.8](#58-long-lived-access-and-temporary-access) | built (`internal/config/readableallow.go`, pinned by `TestReadableAlwaysPushNeedsNamedTargetAndAlwaysNewBranchesNeedsRead`) |
 
 ## Appendix A — prior art: unYOLO, re-analyzed from source (2026-08-12)
 

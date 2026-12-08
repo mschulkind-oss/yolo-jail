@@ -1,16 +1,16 @@
 ---
 title: "The host floor checks for updates once per host start, not once an hour"
 date: 2026-11-27
-status: in-review
+status: accepted
 tags: [host-floor, updates, program-delivery, host, evergreen]
-summary: "The host floor's hourly evergreen poll and its hourly pre-launch refresh go. A top-level `yolo host --` launch checks every program once, in parallel under one short deadline; a launch nested inside another host launch does not. Two questions are open: what counts as a start, and what an offline start pays."
-stage: DESIGN
-next: "Rule OQ-HF1 and OQ-HF2; the clock-free part (delete the hourly gate, check without the lock, one parallel phase) builds under either answer"
+summary: "The host floor's hourly evergreen poll and its hourly pre-launch refresh go. A top-level `yolo host --` launch checks every program once, in parallel under one short deadline; a launch nested inside another host launch checks nothing (OQ-HF1 B), and an offline start probes upstream first under the 8 s bound before running expensive refresh or capture acts (OQ-HF2 B)."
+stage: DECIDED
+next: "Build the clock-free check phase, start-token nesting gate (OQ-HF1 B), and probe-first offline guard (OQ-HF2 B)"
 ---
 
 # The host floor checks for updates once per host start, not once an hour
 
-**Status:** 2026-12-02 (audited against `d72cde4d7`). Nothing built; [OQ-HF1](#OQ-HF1) and [OQ-HF2](#OQ-HF2) await owner ruling ([Appendix A](#appendix-a-evidence)); no timing here is measured.
+**Status:** 2026-12-07 (evidence audited against `d72cde4d7`). Nothing built; [OQ-HF1](#OQ-HF1) and [OQ-HF2](#OQ-HF2) were ruled 2026-12-07 ([Decision ledger](#decision-ledger), [Appendix A](#appendix-a-evidence)); no timing here is measured.
 
 > **In short.** The owner's rule for launchers is "check once per start; relaunching is how you pick up a new
 > version" ([LU-D1](../reference/launcher-update-per-jail-start.md#LU-D1)). The host has no jail start, so its start is the
@@ -23,11 +23,11 @@ launcher and the pack check already follow the ruling ([LU-D11](../reference/lau
 **The shape.** A **host start** ([Vocabulary](#vocabulary)) gates one **check phase**; what the phase finds is acted on
 under the program's own lock. No clock decides anything.
 
-**Cost.** An offline top-level launch pays the deadline each time instead of once an hour ([OQ-HF2](#OQ-HF2) is the open part).
+**Cost.** An offline top-level launch pays the 8 s probe deadline each time instead of once an hour ([OQ-HF2](#OQ-HF2)).
 
 **Start at [The rule](#the-rule).**
 
-**Needs your ruling:** [OQ-HF1](#OQ-HF1), [OQ-HF2](#OQ-HF2).
+**Needs your ruling:** None. [OQ-HF1](#OQ-HF1) and [OQ-HF2](#OQ-HF2) were ruled 2026-12-07 and compacted into the [Decision ledger](#decision-ledger).
 
 **Reads with:** [`launcher-update-per-jail-start.md`](../reference/launcher-update-per-jail-start.md) (the rule this carries to the host),
 [`local-pack-clones.md`](../reference/local-pack-clones.md) (the pack check, which owns the sibling branch refresh and the probe-and-deadline
@@ -72,15 +72,13 @@ puts a wrapper first is NOT MEASURED.
 - **Host start** *(coined here)*: a `yolo host --` launch, or a `yolo host apply --assert`, that is not nested in another.
   It is the host's counterpart of a [jail start](../reference/launcher-update-per-jail-start.md#vocabulary).
 - **Nested launch** *(coined here)*: a `yolo host --` run by a process that descends from a host start still running
-  ([OQ-HF1](#OQ-HF1) decides whether the distinction exists).
+  ([OQ-HF1](#OQ-HF1)).
 - **Check phase** *(coined here)*: the one step of a host start in which every evergreen-eligible program is asked
   whether a newer version exists. **Eligible** means installed, not pinned, not a fork's build, allowed by `agent_updates`,
   and inside the floor.
 - **Verdict**: a program's answer from the phase: current, a newer version, or could not check (with why).
 
 ## The rule
-
-*Written under [OQ-HF1](#OQ-HF1)'s leaning, B. Under A there are no nested launches and every other line stands.*
 
 ### The start
 
@@ -141,6 +139,14 @@ nested launch never refreshes, so a refresh that fails on new content is retried
 [XB-D26](../reference/pi-extension-store-builds.md#XB-D26) rules for the jail. Its `refresh/<bin>.stamp` file has no reader and goes; `<bin>.seen/`
 and the lock stay, and a stamp an older yolo left is ignored and never deleted. Its 60 s bound is unchanged: it is an act, not a probe.
 
+### Probe before expensive acts
+
+Before running an expensive act that depends on the network — `pi update --extensions` (60 s bound) or booting a capture jail when a
+capture is past its 24 h age — a host start probes the upstream first under the 8 s `UpstreamProbeTimeout` bound ([OQ-HF2](#OQ-HF2)).
+When the probe fails, the launch skips the act, prints "could not check", and runs the installed version, so an offline start waits
+at most 8 s instead of ~68 s or a capture jail's run. Online starts pay one extra HEAD request. The jail's launchers have the same
+shape per jail start, so the matching jail-side change is owed separately in its own doc.
+
 ### `--update`, the capture age and what stays
 
 - **`--update` (`ManualUpdate`)** keeps its meaning: it checks now whatever the start, the token, `agent_updates` or the capture
@@ -161,36 +167,8 @@ says nothing. A found update prints today's `updating …` and `updated …` lin
 
 ## Open questions
 
-1. 💬 **OQ-HF1: What counts as one start at the host?**
-
-   Maya runs `yolo host -- pi`. Her orchestrating pi starts twenty sub-pis in a minute, each through the wrapper directory on her PATH, so each one is its own `yolo host -- pi`. The hourly gate that kept this to one registry check an hour is going, and the owner's rule says "once per start", but a host has no jail whose start can be counted. Her script that loops over the wrapper from a bare shell is a different case.
-
-   - **A — Every launch checks.** Maya's twenty sub-pis each ask the registry, and each runs `pi update --extensions`. Simplest, and what the pack check already does at every launch. A bare-shell loop and the fan-out cost the same.
-   - **B — A launch checks unless it runs inside another host launch.** The twenty inherit the orchestrator's start and ask nothing; her bare-shell loop still checks each time. Relaunching pi from a terminal is how she picks up a release. A lost token only causes an extra check.
-   - **C — Once per login or boot.** After a release, relaunching pi still runs the old one until she reboots, which is the opposite of "relaunch is how you pick up changes".
-
-   A short clock window (a check skipped when one ran a minute ago) was rejected in the body: it is a clock decision, the thing the owner removed.
-
-   <!-- vantage: question id=OQ-HF1 leaning="B (inside another host launch checks nothing) — the jail's rule at the host: one check per start, fan-out pays once, no file to own; A is the fallback and only the gate changes." -->
-
-   _Leaning:_ B (inside another host launch checks nothing) — it is the jail's rule at the host: one check per start, a fan-out pays once, no file to own. A is the fallback, and only the gate differs.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-HF2: Should an offline start probe the upstream before it runs an expensive check, or after it fails?**
-
-   Sam is on a flaky tether when he runs `yolo host -- pi`. pi's refresh runs `pi update --extensions`, bounded at 60 s, and only after it fails does the floor probe the registry for 8 s and say "could not check" ([PD-NF3](../reference/program-delivery/rulings.md#PD-NF3) chose this order so a success makes no extra request). With the hourly stamp gone that is up to about 68 s at every start, instead of once an hour; typical offline time is NOT MEASURED, and a DNS failure returns at once. The same applies to claude: with its newest capture 3 days old and no network, each start would boot a capture jail that then fails.
-
-   - **A — Keep probing after the failure.** An online start makes no extra request; an offline one may wait about 68 s (pi) or a capture jail's run (claude), at every start.
-   - **B — Probe first, then run the act.** An online start makes one extra 8 s-bounded request; an offline one waits 8 s and says "could not check", at every start. The jail's launchers have the same shape per jail start, so the same change would be owed there, in their doc.
-
-   <!-- vantage: question id=OQ-HF2 leaning="B (probe first) — an offline start waits 8 s instead of about 68 s, and the extra request is one HEAD when online; the jail's owed change is a separate doc." -->
-
-   _Leaning:_ B (probe first) — an offline start waits 8 s instead of about 68 s, and the extra request is one HEAD when online. The jail's matching change is another doc's.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. [OQ-HF1](#OQ-HF1) and [OQ-HF2](#OQ-HF2) were ruled 2026-12-07 and compacted into the
+[Decision ledger](#decision-ledger).
 
 ## Test impact
 
@@ -200,7 +178,7 @@ Every row must fail if its production call site is deleted, and none waits on a 
 | :--- | :--- |
 | `internal/hostfloor/floor_test.go` `TestTheEvergreenRefreshIsThrottledAndFollowsAgentUpdates` | Replaced: two `Ensure`s make two `npm view`s with no clock moved; a pinned program, a frozen pack and a nested launch make none; `ManualUpdate` makes one |
 | `internal/hostfloor/prelaunch_test.go` `TestPrelaunchRefreshRunsOnceAnIntervalOnItsOwnStamp` (reads `DefaultUpdateInterval`) | Replaced: a start refreshes, a nested launch does not, changed content refreshes at a start and fails closed until the next; no `pi.stamp` is written |
-| `internal/hostfloor/evergreen_test.go` `TestNoRecaptureRunsInsideTheAgeOrTheIntervalOrUnderAHold`, `…WaitsOutTheInterval` | The stamp half is deleted; the age and hold halves stay; the offline test follows [OQ-HF2](#OQ-HF2)'s answer |
+| `internal/hostfloor/evergreen_test.go` `TestNoRecaptureRunsInsideTheAgeOrTheIntervalOrUnderAHold`, `…WaitsOutTheInterval` | The stamp half is deleted; the age and hold halves stay; the offline test pins probe-first ([OQ-HF2](#OQ-HF2)) |
 | `internal/cli/hostfloorwiring_test.go` (3 sites), `hostnofallback_test.go` | Drop `f.UpdateInterval = time.Nanosecond` (the field is deleted); `CaptureRefreshAge` lines stay |
 | `integration/hostfloor_test.go` `ageFloorRecordCheck` and its call | Deleted: nothing gates on `checked`, so the pinned-program check no longer needs it to reach the pinned rule |
 | `internal/cli/hostreadinessrefuseearly_test.go` | Kept and extended: a known source/patched refusal starts no check phase, and a known update refusal starts no optional update for later programs |
@@ -221,6 +199,8 @@ Every row must fail if its production call site is deleted, and none waits on a 
 | HF-D9 | *Designer decision, reversible (owner may overturn).* The progress line is one per phase, printed only when a registry poll is in it | 2026-11-27 | [Disclosures](#disclosures) | no |
 | HF-D10 | *Designer decision, reversible (owner may overturn).* `yolo host apply --assert` is a start; the pack branch refresh stays [`local-pack-clones.md`](../reference/local-pack-clones.md)'s | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
 | HF-D11 | *Designer decision, reversible (owner may overturn).* Refuse-early (`Floor.HoldRefresh`, `15eb2abc1`) is preserved: source/patched checks run before the concurrent check phase starts, and an update refusal suppresses later programs' optional updates even with a newer verdict | 2026-12-02 | [The check phase](#the-check-phase) | no |
+| <a id="OQ-HF1"></a>[`OQ-HF1`](#OQ-HF1) | **Owner ruling, Option B:** a launch nested inside another live host launch checks nothing (one check per start via a process-tree start token; fan-out pays once, no file to own; Option A is the fallback) | 2026-12-07 | [The start](#the-start) | no |
+| <a id="OQ-HF2"></a>[`OQ-HF2`](#OQ-HF2) | **Owner ruling, Option B:** probe upstream first under the 8 s bound before running an expensive refresh or capture act, so an offline start waits at most 8 s instead of ~68 s and online starts pay one HEAD request; the jail's matching change is a separate doc | 2026-12-07 | [Probe before expensive acts](#probe-before-expensive-acts) | no |
 
 ## Appendix A: Evidence
 
