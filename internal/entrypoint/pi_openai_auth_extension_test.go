@@ -995,3 +995,134 @@ func TestPiOpenAIAuthJailRouteNeverRegistersNatively(t *testing.T) {
 if ("apiKey" in cfg) throw new Error("the jail's registration carries a key method");
 `)
 }
+
+// MARKER DISPATCH ON REFRESH (docs/design/pi-host-openai-auth.md OQ-3 A): on both the jail
+// route (oauth.refreshToken) and the host route (auth.oauth.refresh), a credential carrying
+// yolo's broker marker refreshes via `yolo internal openai-auth-client token` and never calls
+// pi's built-in refresh; any other credential delegates to pi's built-in openai-codex
+// `auth.oauth.refresh(credential, signal)` and never invokes `yolo`; and when pi's built-in
+// refresh is unavailable for a non-broker credential, it rejects explicitly and never falls
+// back to the broker.
+func TestPiOpenAIAuthExtensionMarkerDispatchOnRefresh(t *testing.T) {
+	t.Parallel()
+	for _, route := range piRoutes {
+		t.Run(route.name, func(t *testing.T) {
+			t.Parallel()
+			t.Run("broker marker refreshes via broker and never calls builtin", func(t *testing.T) {
+				t.Parallel()
+				f := newPiExtensionFixture(t)
+				f.builtinStub(t)
+				f.fakeClient(t, `
+case "$3" in
+  token) printf '{"access_token":"broker-access","expires_at":4102444800000,"generation":12}\n' ;;
+  *) printf 'unexpected %s\n' "$3" >&2; exit 9 ;;
+esac
+`)
+				f.output(t, route, piRegisterHarness+`
+const res = await view.refresh({ refresh: "yolo-broker:12", access: "old", expires: 1 }, new AbortController().signal);
+eq([res.access, res.refresh, res.expires], ["broker-access", "yolo-broker:12", 4102444800000], "broker refresh");
+`)
+				want := "internal openai-auth-client token\n"
+				if got := f.calls(t); got != want {
+					t.Fatalf("broker calls = %q, want %q", strings.TrimSpace(got), strings.TrimSpace(want))
+				}
+			})
+
+			t.Run("non-broker credential delegates to builtin refresh and never invokes yolo", func(t *testing.T) {
+				t.Parallel()
+				f := newPiExtensionFixture(t)
+				f.stubPiAI(t, piCatalogStubJS+`
+export const refreshCalls = [];
+export function builtinProviders() {
+	const models = () => Object.keys(known).map((id) => getBuiltinModel("openai-codex", id));
+	return [{
+		id: "openai-codex", name: "OpenAI Codex (legacy)", baseUrl: "https://catalog.example",
+		auth: { oauth: {
+			name: "pi's own login", isSubscription: true,
+			login: async () => { throw new Error("pi's own login ran"); },
+			refresh: async function(credential, signal) {
+				refreshCalls.push({ refresh: credential?.refresh, hasSignal: signal instanceof AbortSignal, bound: this?.name === "pi's own login" });
+				return { type: "oauth", access: "own-new-access", refresh: "own-new-refresh", expires: 4102444800000 };
+			},
+			toAuth: async (c) => ({ apiKey: c.access }),
+		} },
+		getModels: models, getAllModels: models, refreshModels: async () => {},
+		streamSimple: () => "builtin-stream",
+	}];
+}
+`)
+				writePiCoreStub(t, f.dir, piNativeCoreStubJS)
+				f.fakeClient(t, `printf 'yolo must not be called for non-broker credential\n' >&2; exit 9`)
+				f.output(t, route, piRegisterHarness+`
+const { refreshCalls } = await import("@earendil-works/pi-ai/providers/all");
+for (const cred of [
+	{ refresh: "own-refresh", access: "own-old", expires: 1 },
+	{ refresh: "yolo-broker:0", access: "bad-marker", expires: 1 },
+	{ refresh: "yolo-broker:1a", access: "bad-marker", expires: 1 },
+	{},
+]) {
+	const res = await view.refresh(cred, new AbortController().signal);
+	eq(res, { type: "oauth", access: "own-new-access", refresh: "own-new-refresh", expires: 4102444800000 }, "delegated refresh for " + JSON.stringify(cred.refresh));
+}
+eq(refreshCalls, [
+	{ refresh: "own-refresh", hasSignal: true, bound: true },
+	{ refresh: "yolo-broker:0", hasSignal: true, bound: true },
+	{ refresh: "yolo-broker:1a", hasSignal: true, bound: true },
+	{ refresh: undefined, hasSignal: true, bound: true },
+], "builtin refresh calls");
+`)
+				if got := f.calls(t); got != "" {
+					t.Fatalf("yolo was invoked for non-broker credential: %q", got)
+				}
+			})
+
+			t.Run("non-broker credential rejects explicitly when builtin refresh is unavailable", func(t *testing.T) {
+				t.Parallel()
+				cases := map[string]string{
+					"builtin provider lacks oauth.refresh": piCatalogStubJS + `
+export function builtinProviders() {
+	const models = () => Object.keys(known).map((id) => getBuiltinModel("openai-codex", id));
+	return [{
+		id: "openai-codex", name: "OpenAI Codex (legacy)", baseUrl: "https://catalog.example",
+		auth: { oauth: {} },
+		getModels: models, getAllModels: models,
+		streamSimple: () => "builtin-stream",
+	}];
+}
+`,
+				}
+				if !route.socket {
+					cases["no pi-ai module"] = ""
+				}
+				for name, allJS := range cases {
+					t.Run(name, func(t *testing.T) {
+						t.Parallel()
+						f := newPiExtensionFixture(t)
+						if allJS != "" {
+							f.stubPiAI(t, allJS)
+						}
+						writePiCoreStub(t, f.dir, piNativeCoreStubJS)
+						f.fakeClient(t, `
+case "$3" in
+  token) printf '{"access_token":"broker-must-not-run","expires_at":4102444800000,"generation":1}\n' ;;
+esac
+`)
+						f.output(t, route, piRegisterHarness+`
+let err;
+try {
+	await view.refresh({ refresh: "own-refresh", access: "own-old", expires: 1 }, new AbortController().signal);
+} catch (e) {
+	err = e;
+}
+if (!err) throw new Error("expected explicit error when builtin refresh is unavailable");
+if (!/unavailable/i.test(err.message)) throw new Error("unexpected error message: " + err.message);
+`)
+						if got := f.calls(t); got != "" {
+							t.Fatalf("fell back to brokerToken when builtin refresh was unavailable: %q", got)
+						}
+					})
+				}
+			})
+		})
+	}
+}

@@ -100,7 +100,7 @@ import extension from "./extension.mjs";
 let view;
 await extension({ registerProvider(...args) { view = registrationView(args); } });
 const signal = new AbortController().signal;
-const calls = [["login", () => view.login({})], ["refresh", () => view.refresh({}, signal)]];
+const calls = [["login", () => view.login({})], ["refresh", () => view.refresh({ refresh: "yolo-broker:1" }, signal)]];
 if (view.native) calls.push(["resolve", () => view.provider.auth.apiKey.resolve({ ctx: {}, signal })]);
 const messages = {};
 for (const [name, call] of calls) {

@@ -169,6 +169,43 @@ const CODEX_BASE_URL = "https://chatgpt.com/backend-api";
 const CODEX_NAME = "OpenAI Codex";
 const CODEX_LOGIN_NAME = "OpenAI Codex (yolo shared login)";
 
+// Marker format written by brokerToken() into credential.refresh (internal/openauthclient/codex.go).
+// Only credentials carrying this marker belong to yolo's shared login broker; any other refresh
+// value is a personal OpenAI login stored in auth.json and must refresh through pi's built-in
+// openai-codex OAuth handler, never overwritten by the broker (docs/design/pi-host-openai-auth.md OQ-3 A).
+const BROKER_REFRESH_MARKER = /^yolo-broker:[1-9][0-9]*$/;
+
+function isBrokerRefreshCredential(credential) {
+	return typeof credential?.refresh === "string" && BROKER_REFRESH_MARKER.test(credential.refresh);
+}
+
+async function builtinCodexOAuthRefresh() {
+	try {
+		const all = await import("@earendil-works/pi-ai/providers/all");
+		const base =
+			typeof all.builtinProviders === "function"
+				? all.builtinProviders().find((provider) => provider?.id === "openai-codex")
+				: undefined;
+		if (typeof base?.auth?.oauth?.refresh === "function") {
+			return (credential, signal) => base.auth.oauth.refresh(credential, signal);
+		}
+	} catch {
+		// no built-in refresh: the caller rejects explicitly
+	}
+	return undefined;
+}
+
+async function delegateBuiltinRefresh(credential, signal, getRefresh) {
+	const builtinRefresh = await getRefresh();
+	if (typeof builtinRefresh !== "function") {
+		throw new Error(
+			"OpenAI credential refresh: cannot refresh a personal OpenAI login because pi's built-in " +
+				"openai-codex OAuth refresh is unavailable.",
+		);
+	}
+	return builtinRefresh(credential, signal);
+}
+
 // builtinCodexProvider returns pi's own openai-codex provider (a complete pi-ai Provider:
 // address, catalog, streams and its own oauth) when pi exports one that serves this
 // registration's api, else undefined. The specifier resolves through the alias pi's extension
@@ -386,7 +423,16 @@ function nativeCodexProvider(base, models, guard) {
 				name: CODEX_LOGIN_NAME,
 				isSubscription: true,
 				login: async (interaction) => ({ ...(await brokerLogin(interaction?.signal)), type: "oauth" }),
-				refresh: async (_credential, signal) => ({ ...(await brokerToken(signal)), type: "oauth" }),
+				refresh: async (credential, signal) => {
+					if (isBrokerRefreshCredential(credential)) {
+						return { ...(await brokerToken(signal)), type: "oauth" };
+					}
+					return delegateBuiltinRefresh(credential, signal, () =>
+						typeof base?.auth?.oauth?.refresh === "function"
+							? (cred, sig) => base.auth.oauth.refresh(cred, sig)
+							: undefined,
+					);
+				},
 				toAuth: async (credential) => ({ apiKey: credential.access }),
 			},
 			apiKey: {
@@ -484,7 +530,12 @@ export default async function registerYoloOpenAIAuth(pi) {
 				name: CODEX_LOGIN_NAME,
 				isSubscription: true,
 				login: (_callbacks) => brokerLogin(),
-				refreshToken: (_credentials, signal) => brokerToken(signal),
+				refreshToken: async (credentials, signal) => {
+					if (isBrokerRefreshCredential(credentials)) {
+						return brokerToken(signal);
+					}
+					return delegateBuiltinRefresh(credentials, signal, builtinCodexOAuthRefresh);
+				},
 				getApiKey: (credentials) => credentials.access,
 			},
 			...(definitions ? { models: definitions } : {}),

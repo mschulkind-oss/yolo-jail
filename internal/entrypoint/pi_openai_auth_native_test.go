@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,7 +89,15 @@ const piNativeHarness = `
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 const fetched = [];
-globalThis.fetch = async (url) => { fetched.push(String(url)); throw new Error("the test's network is off"); };
+const tokenResponse = process.env.PI_TOKEN_REFRESH_RESPONSE;
+globalThis.fetch = async (url) => {
+	const target = String(url);
+	fetched.push(target);
+	if (tokenResponse && target === "https://auth.openai.com/oauth/token") {
+		return new Response(tokenResponse, { status: 200, headers: { "content-type": "application/json" } });
+	}
+	throw new Error("the test's network is off");
+};
 const pi = await import(process.env.PI_INDEX);
 const version = typeof pi.VERSION === "string" && pi.VERSION.length > 0 ? pi.VERSION : "version unknown";
 const absent = (object, names) => names.filter((name) => typeof object?.[name] !== "function");
@@ -157,6 +166,18 @@ type piNativeRun struct {
 // variable set or not. The fake client answers as an authenticated broker.
 func runPiNative(t *testing.T, pkg string, socket bool, auth string) piNativeRun {
 	t.Helper()
+	run := runPiNativeWithRefresh(t, pkg, socket, auth, "")
+	if len(run.Fetched) != 0 {
+		t.Errorf("pi or the extension fetched %v with PI_OFFLINE set", run.Fetched)
+	}
+	if !run.AuthUnchanged {
+		t.Errorf("auth.json changed: yolo writes nothing into the user's pi login file (NC-D37)")
+	}
+	return run
+}
+
+func runPiNativeWithRefresh(t *testing.T, pkg string, socket bool, auth, tokenRefreshResponse string) piNativeRun {
+	t.Helper()
 	p := shippedPiPack(t)
 	source, err := os.ReadFile(movedShippedFile(t, p, ".pi/agent/extensions/yolo-openai-auth.js"))
 	if err != nil {
@@ -212,6 +233,9 @@ esac
 	if socket {
 		cmd.Env = append(cmd.Env, openauthclient.HostSocketEnv+"="+filepath.Join(dir, "absent.sock"))
 	}
+	if tokenRefreshResponse != "" {
+		cmd.Env = append(cmd.Env, "PI_TOKEN_REFRESH_RESPONSE="+tokenRefreshResponse)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -230,12 +254,6 @@ esac
 	}
 	if len(run.Diagnostics) != 0 {
 		t.Errorf("pi %s reported %v loading the extension", run.Version, run.Diagnostics)
-	}
-	if len(run.Fetched) != 0 {
-		t.Errorf("pi or the extension fetched %v with PI_OFFLINE set", run.Fetched)
-	}
-	if !run.AuthUnchanged {
-		t.Errorf("auth.json changed: yolo writes nothing into the user's pi login file (NC-D37)")
 	}
 	if len(run.Missing) != 0 {
 		t.Skipf("the pi at %s (%s) has no %s, which this test reads, so it checked only that the extension "+
@@ -295,6 +313,41 @@ func TestPiOpenAIAuthUnderPisOwnRuntimeAStoredLoginWinsOverTheHostRoute(t *testi
 	if !run.Configured || run.APIKey != "own-access" || len(run.Calls) != 0 {
 		t.Errorf("configured %v resolving %q with client calls %q, want the stored login's token and no call",
 			run.Configured, run.APIKey, run.Calls)
+	}
+}
+
+// A NEAR-EXPIRY OWN LOGIN IN auth.json REFRESHES THROUGH OPENAI, NOT THE BROKER (OQ-3 A):
+// when auth.json holds a personal OpenAI login within pi's five-minute refresh window, pi's
+// refresh delegates to its built-in openai-codex refresh (fetching auth.openai.com) and never
+// invokes yolo's broker, on both the host route and the jail route.
+func TestPiOpenAIAuthUnderPisOwnRuntimeNearExpiryOwnLoginRefreshesThroughOpenAI(t *testing.T) {
+	pkg := installedPiPackage(t)
+	nearExpiry := time.Now().Add(60 * time.Second).UnixMilli()
+	stored := fmt.Sprintf(`{"openai-codex":{"type":"oauth","access":"own-old","refresh":"own-refresh","expires":%d}}`, nearExpiry)
+	const dummyAccessJWT = "eyJhbGciOiJub25lIn0.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjdC1vd24ifX0.sig"
+	refreshJSON := fmt.Sprintf(`{"access_token":%q,"refresh_token":"own-refreshed-token","expires_in":3600}`, dummyAccessJWT)
+	for _, socket := range []bool{true, false} {
+		name := "jail route"
+		if socket {
+			name = "host route"
+		}
+		t.Run(name, func(t *testing.T) {
+			run := runPiNativeWithRefresh(t, pkg, socket, stored, refreshJSON)
+			if !run.Configured || run.APIKey != dummyAccessJWT {
+				t.Errorf("configured=%v apiKey=%q, want configured=true apiKey=%q", run.Configured, run.APIKey, dummyAccessJWT)
+			}
+			if len(run.Fetched) == 0 {
+				t.Errorf("expected pi's built-in refresh to fetch https://auth.openai.com/oauth/token, got none")
+			}
+			for _, u := range run.Fetched {
+				if u != "https://auth.openai.com/oauth/token" {
+					t.Errorf("unexpected fetch URL %q, want https://auth.openai.com/oauth/token", u)
+				}
+			}
+			if len(run.Calls) != 0 {
+				t.Errorf("yolo client calls = %q, want none when refreshing a personal login", run.Calls)
+			}
+		})
 	}
 }
 
