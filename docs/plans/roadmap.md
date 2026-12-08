@@ -233,8 +233,8 @@ or opportunistic filler when higher-milestone lanes are idle.
     gated on the `container` 1.5.0 probe before completing
     [vm-local-volumes-plan.md](../design/vm-local-volumes-plan.md).
 
-33. [Private-tap programs (`PT-D1`–`PT-D17`)](../design/private-tap-programs.md#decision-ledger) —
-    first build step waits on the Mac `brew fetch` measurement.
+33. [Private-tap programs (`PT-D1`–`PT-D17`)](../reference/private-tap-programs.md#why-its-this-way) —
+    built and graduated; native Mac `brew fetch`, macOS delivery, and real private-tap checks remain in item 72.
 
 34. [Bedrock credential model allowlist (`MA-D1`–`MA-D15`)](../reference/model-allowlist.md#why-its-this-way) —
     built and graduated; live AWS measurements remain.
@@ -499,9 +499,14 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     new top-level `host_files` folders on `seatbelt-yolo-account` ([`BP-D39`](../reference/backend-parity.md#BP-D39)),
     and Apple's `--localhost` DNS route on `container` 1.5.0+.
 
+72. The owner's Mac clears [private-tap programs' macOS and private-tap checks](../reference/private-tap-programs.md#unverified-on-macos):
+    native `brew fetch --os/--arch` against `mschulkind-oss/homebrew-tap` (`swarf`, `polyclav`, `yolo-jail`),
+    real delivery on macOS podman, Apple Container, and `macos-user` (including Seatbelt kernel-deny runs for
+    standard Homebrew paths), and real private-tap authentication once a private tap is published.
+
 ## Boundaries
 
-72. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
+73. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
     **Iced**, with what would thaw each: [`yolo cache relocate`](cache-relocation.md) (someone wanting it),
     [in-jail nix on the container Macs](setup-support-gaps.md#2-ranked-gap-backlog) (a user for whom `packages:`, mise
     and macos-user all fall short), [an in-jail agent's request for a live config apply](../reference/live-config-apply.md#LA-S5)
@@ -509,13 +514,13 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [a central host watcher](../reference/central-yolo-watcher.md#what-would-have-to-be-true-before-building-one) (a
     duty that must hold a listener across launches).
 
-73. **Ids Vantage cannot index**, reached here by name:
+74. **Ids Vantage cannot index**, reached here by name:
     [SS-6](../design/jail-state-separation-design.md#ss-6),
     [the host-files mode](pack-host-management-plan.md#open-questions), and two
     outside this queue: [OQ-SH1](../research/macos-support-matrix.md#OQ-SH1), which blocks nothing, and
     [JD-4](../reference/macos-user-provisioning.md#JD-4), a maintainer follow-up.
 
-74. **With no id at all:** [Go comments citing sections by number](README.md#the-dangling-n-citations-in-go-comments),
+75. **With no id at all:** [Go comments citing sections by number](README.md#the-dangling-n-citations-in-go-comments),
     [check 2's two marker conventions](README.md#check-2-has-two-known-errors-and-a-convention-question-under-each),
     [the storage lifecycle's `min-free` values](../reference/image-retention.md#owed-host-steps), the unruled half of
     [OQ-ST2](../reference/pack-system.md#oq-st2) on user-reserved skill children, and whether a bare `-p` whose packs

@@ -6,7 +6,7 @@ import (
 )
 
 // stageTapProgramsCommands returns the host stage commands that copy each admitted Homebrew tap
-// program binary into dstDir with mode 0555 (docs/design/private-tap-programs.md PT-D5).
+// program binary into dstDir with mode 0555 (docs/reference/private-tap-programs.md PT-D5).
 func stageTapProgramsCommands(dstDir string, programs map[string]string) [][]string {
 	if dstDir == "" || len(programs) == 0 {
 		return nil

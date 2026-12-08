@@ -10,7 +10,7 @@ import (
 )
 
 // brewTapLauncher renders the launcher placed in ~/.yolo/bin/launch/<bin> for a
-// `program` declared `via = "brew"` (docs/design/private-tap-programs.md PT-D5).
+// `program` declared `via = "brew"` (docs/reference/private-tap-programs.md PT-D5).
 //
 // The jail never fetches (PT-P4): the host fetched and verified the binary and delivered it
 // read-only at `${YOLO_TAP_PROGRAMS_DIR:-/run/yolo/tap-programs}/<bin>`. In install-only mode

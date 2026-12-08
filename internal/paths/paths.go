@@ -1066,7 +1066,7 @@ func PackBinariesDirUnder(home string) string {
 }
 
 // tapProgramsLeaf is the state-dir child holding the HOMEBREW TAP PROGRAMS store
-// (internal/tapprograms, docs/design/private-tap-programs.md PT-D3).
+// (internal/tapprograms, docs/reference/private-tap-programs.md PT-D3).
 const tapProgramsLeaf = "tap-programs"
 
 // TapProgramContainerDir is the container-side mount parent where each admitted tap program
@@ -1080,7 +1080,7 @@ const TapProgramDirEnv = "YOLO_TAP_PROGRAMS_DIR"
 
 // TapProgramsDir returns $HOME/.local/share/yolo-jail/tap-programs — the content-addressed
 // store of host-fetched Homebrew tap programs (`blobs/<sha256>/<bin>`, mode 0555) and their
-// last-good records (docs/design/private-tap-programs.md PT-D3).
+// last-good records (docs/reference/private-tap-programs.md PT-D3).
 //
 // ⚠ NEVER UNDER GlobalCache() (which every jail mounts read-write) AND NEVER MOUNTED WHOLE:
 // a jail receives only one read-only file bind (or read-only staged copy) per admitted binary.

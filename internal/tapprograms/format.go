@@ -19,7 +19,7 @@ var homebrewInterpPrefixes = []string{
 
 // VerifyExecutable verifies that data is an executable binary matching platform (`<goos>/<goarch>`),
 // and on Linux that its ELF program interpreter (PT_INTERP), if any, does not point into a
-// Homebrew prefix (docs/design/private-tap-programs.md PT-D4).
+// Homebrew prefix (docs/reference/private-tap-programs.md PT-D4).
 func VerifyExecutable(data []byte, platform string) error {
 	goos, goarch, ok := strings.Cut(platform, "/")
 	if !ok || goos == "" || goarch == "" {

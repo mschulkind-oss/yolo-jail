@@ -8,7 +8,7 @@ import (
 )
 
 // ViaBrew is the `via` a private-tap Homebrew program declares
-// (docs/design/private-tap-programs.md PT-D13): the host runs the user's own `brew` to fetch
+// (docs/reference/private-tap-programs.md PT-D13): the host runs the user's own `brew` to fetch
 // the build for the jail's platform into a content-addressed tap store, each jail backend
 // receives the verified bytes read-only, and `yolo host` runs brew's own copy.
 const ViaBrew = "brew"
@@ -28,7 +28,7 @@ func BrewFormulaTap(formula string) string {
 
 // BrewFormulaProblem reports why a Homebrew `formula` selector is invalid, or "" when valid.
 // It must be fully qualified as `owner/tap/name` so a bare name can never resolve to
-// homebrew/core (docs/design/private-tap-programs.md §4.1).
+// homebrew/core (docs/reference/private-tap-programs.md#declaration).
 func BrewFormulaProblem(formula string) string {
 	if formula == "" {
 		return "is empty — name a fully-qualified tap formula like \"org/tap/tool\""

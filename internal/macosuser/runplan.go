@@ -364,7 +364,7 @@ type HostContext struct {
 	// to materialize: the launch then prunes no staged entry (StageCaptureCommands' keepAll).
 	CapturesKeepAll bool
 	// TapPrograms maps each admitted Homebrew tap program's bin name to its host tap-store
-	// binary path (docs/design/private-tap-programs.md PT-D5). Staged read-only under
+	// binary path (docs/reference/private-tap-programs.md PT-D5). Staged read-only under
 	// StagingRoot and granted via params.StagedReads.
 	TapPrograms map[string]string
 }
@@ -487,7 +487,7 @@ type PlanSession struct {
 	// Fonts is the session's composed fonts (fontsconf.go; the zero value composes none).
 	Fonts FontSetup
 	// TapPrograms maps each admitted Homebrew tap program's bin name to its host tap-store
-	// binary path (docs/design/private-tap-programs.md PT-D5). Staged read-only under
+	// binary path (docs/reference/private-tap-programs.md PT-D5). Staged read-only under
 	// StagingRoot and granted via params.StagedReads; empty when no tap program is selected.
 	TapPrograms map[string]string
 	// Mode is who the sandbox runs as (mode.go, MMP-D2); the zero value is the second account,

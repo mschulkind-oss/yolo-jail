@@ -175,7 +175,7 @@ type Contribution struct {
 	Run      string                   `json:"run,omitempty"`
 	Prebuilt map[string]PrebuiltBuild `json:"prebuilt,omitempty"`
 	// Formula is the fully-qualified Homebrew tap formula (`owner/tap/name`) for a `program`
-	// delivered `via: "brew"` (brew.go, docs/design/private-tap-programs.md PT-D13). Required on
+	// delivered `via: "brew"` (brew.go, docs/reference/private-tap-programs.md PT-D13). Required on
 	// `via: "brew"` and refused everywhere else.
 	Formula string `json:"formula,omitempty"`
 	// ForkedBy is NOT a manifest field, and no manifest can set it: the fork rewrite

@@ -13,7 +13,7 @@ import (
 )
 
 // Record is the last-good record for one (formula, platform, bin, relPath) tuple in the tap store
-// (docs/design/private-tap-programs.md PT-D6).
+// (docs/reference/private-tap-programs.md PT-D6).
 type Record struct {
 	Formula         string    `json:"formula"`
 	Platform        string    `json:"platform"`
@@ -233,7 +233,7 @@ func acquireLock(storeDir, name string) (func(), error) {
 }
 
 // sanitizeVersion keeps only a safe, validated version string (no control chars or newlines)
-// for last-good notices (PT-D2 / §4.2).
+// for last-good notices (PT-D2).
 func sanitizeVersion(v string) string {
 	v = strings.TrimSpace(v)
 	if v == "" || len(v) > 64 {

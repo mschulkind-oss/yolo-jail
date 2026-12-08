@@ -1415,7 +1415,7 @@ func Run(opts Options) (rc int) {
 		// selected installer program's darwin entry, after the auto-capture above may have made it,
 		// for the backend to stage root-owned and name to its launchers.
 		ctxDelivery.ctx.Captures, ctxDelivery.ctx.CapturesKept, ctxDelivery.ctx.CapturesKeepAll = o.macosUserCaptures(staged.packs)
-		// HOMEBREW TAP PROGRAMS (docs/design/private-tap-programs.md PT-D1, PT-D5): fetch darwin
+		// HOMEBREW TAP PROGRAMS (docs/reference/private-tap-programs.md PT-D1, PT-D5): fetch darwin
 		// builds host-side into the tap store and hand them to macos-user for read-only staging.
 		if !o.DryRun {
 			tapDeliveries, tapOK := o.prepareTapPrograms(context.Background(), staged.packs, macosUserJailPlatform(), rt, "")
@@ -2270,7 +2270,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		o.autoCaptureInstallerPrograms(staged.packs, containerJailPlatform(), sp)
 		return true
 	})
-	// HOMEBREW TAP PROGRAMS (docs/design/private-tap-programs.md PT-D1..PT-D8, PT-D12):
+	// HOMEBREW TAP PROGRAMS (docs/reference/private-tap-programs.md PT-D1..PT-D8, PT-D12):
 	// runs host-side on the fresh-container branch ONLY (after every attach decision), checks
 	// podman VM arch before invoking brew, admits verified bytes into the tap store, and binds
 	// one read-only file per program into /run/yolo/tap-programs/<bin>.

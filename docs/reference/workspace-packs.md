@@ -134,7 +134,7 @@ or field and why:
 1. **`state`**: `scope` must be `workspace` (or unset, which means `workspace`); `machine` is refused.
 2. **`hook`**: the hook name must be `per_jail_history`, `unshare_directory`, or `boot_check`. Any
    other hook is refused.
-3. **`program`**: `via = "brew"` is refused ([PT-D10](../design/private-tap-programs.md#PT-D10)),
+3. **`program`**: `via = "brew"` is refused ([PT-D10](private-tap-programs.md#PT-D10)),
    because it makes the host run Homebrew. Recipe-less needs and non-brew recipes are admitted.
 4. **`service`**: a declaration carrying `host_daemon` is refused, because Seatbelt setups and host
    workers spawn a service's host half outside the sandbox. `jail_daemon`-only services are admitted.
