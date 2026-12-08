@@ -162,6 +162,13 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [GitHub broker: clear stderr when interactive approval succeeds (`GBA-D1`–`GBA-D3`)](../design/github-broker-approval-stderr.md#5-decision-ledger) — `DECIDED` (zero open questions; designer decisions from YOLO-JAIL-15 part 3, reversible by the owner); ready to build from [the companion plan](../design/github-broker-approval-stderr-plan.md): defer `assessment.message` in `windowWithScope` to non-running returns, emit a one-line `stderr` confirmation on approved exit-0 completion, and keep all non-approved refusal/timeout UX and exit codes unchanged.
 
+21. [Concise, grouped, and actionable skill name collision refusals (`SCM-D1`–`SCM-D3`)](../design/skill-collision-message.md#decision-ledger) —
+    build [the companion plan](../design/skill-collision-message-plan.md) (`t1`–`t3`): group identical
+    skill name collisions across agent skill directories into one refusal entry across launch,
+    `yolo host apply`, and `yolo check`, replace hand-edit `bare = false` advice with concrete `yolo` CLI
+    verbs (`NamespaceStep`, `yolo pack remove`), and show pack-relative paths for non-local packs instead
+    of internal SHA cache paths.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
