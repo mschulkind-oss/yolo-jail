@@ -79,13 +79,16 @@ func Run(opts Options) (rc int) {
 	// reasons reaches it: it writes nothing under the workspace (the line lands in yolo's own
 	// log directory, the one every launch writes, whatever its workspace) and names the
 	// workspace only by the short code crossings.log already uses.
+	armStart := time.Now()
 	o.armLaunchRecord()
 	defer func() { o.recordLaunchExit(rc) }()
 	// THE PREWARM ENDS WITH THE LAUNCH (imageprewarm.go): whichever return ends it — a refusal, an
 	// error, the jail's own end — the image prewarm's nix is stopped and waited for first, rather
 	// than left running with no parent. A signal's teardown stops it with the rest (nixchildren).
 	defer o.stopImagePrewarm()
+	o.RecordPreCollector("launch.pre_collector.arm_launch_record", time.Since(armStart))
 
+	guardsStart := time.Now()
 	// THE LIVE-OVERLAY GUARD, before any other work — no storage touch beyond the launch
 	// line above, no config load, no staging: this launch would jail the running session's
 	// own live workspace over its own home (liveoverlayguard.go states the two measured
@@ -131,6 +134,7 @@ func Run(opts Options) (rc int) {
 		o.refuseLinkedState(linked)
 		return 1
 	}
+	o.RecordPreCollector("launch.pre_collector.early_guards", time.Since(guardsStart))
 
 	// PERSIST THE LAUNCHER'S HALF (report-tiers.md, the launch stream). Everything this process
 	// prints from here on is teed into <workspace>/.yolo/logs/launch.log, beside the
@@ -143,9 +147,11 @@ func Run(opts Options) (rc int) {
 	// creating a file under the workspace it is refusing to touch would be one.
 	// Everything below it is fair game, and a failure here is silent by design
 	// (launchlog.go).
+	logStart := time.Now()
 	o.workspaceEventsAllowed = true
 	launchLog := attachLaunchLog(o)
 	defer func() { launchLog.finish(rc) }()
+	o.RecordPreCollector("launch.pre_collector.attach_launch_log", time.Since(logStart))
 
 	// THIS LAUNCH'S PACK RECORDS ARE ITS OWN. stagePacks records the pack-shipped
 	// loophole modules, the `supersedes` claims and the pack skills sources
@@ -2032,7 +2038,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			// TRI-STATE (PR-D8 of docs/reference/podman-readiness.md): a runtime that could
 			// not say whether this workspace's jail is running refuses the launch, rather than
 			// starting a fresh one beside a jail that may be up.
+			probeSp := o.Perf.Span("launch.probe_running_container")
 			cid, known := o.probeRunningContainer(cname, rt, attachProbeTimeout)
+			probeSp.End()
 			if !known {
 				out.printf("[bold red]Refusing to launch: could not ask %s whether this workspace's "+
 					"jail (%s) is already running.[/bold red]", rt, cname)
@@ -2055,7 +2063,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			}
 			// A JAIL WHOSE KEEPER DIED is not entered (JL-D13, as OQ-JL7 ruled): its sessions run on
 			// without host services, and `yolo stop` then a launch is the remedy.
-			if o.refuseUnkeptJail(cname, rt) {
+			keeperProbeSp := o.Perf.Span("launch.probe_keeper")
+			unkept := o.refuseUnkeptJail(cname, rt)
+			keeperProbeSp.End()
+			if unkept {
 				return 1
 			}
 			// The attach's window over the workspace's shared staging ends inside attachExisting,
@@ -2077,7 +2088,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}
 		// EVERY FRESH LAUNCH WAITS FOR AN OLD KEEPER (JL-D28 (1)): one keeper per container name at
 		// every instant. The attach-skew restart has waited already, holding the lock (JL-D26).
-		if probeKeeper(cname) == keeperGone {
+		keeperProbeSp := o.Perf.Span("launch.probe_keeper")
+		kState := probeKeeper(cname)
+		keeperProbeSp.End()
+		if kState == keeperGone {
 			break
 		}
 		if !o.awaitPreviousKeeper(cname) {
@@ -2103,24 +2117,33 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// Retry only this workspace's previously claimed outcomes while the launch
 	// lock is held, before a new keeper can own this name. Uncertain runtime or
 	// a still-counted ending session leaves the old generation intact.
+	cfgCheckSp := o.Perf.Span("launch.check_config_changes")
 	o.retireWorkspaceMCPOutcomes(cname)
 	o.logRecord("decision: fresh launch of %s (no running jail to attach to)", cname)
-	if !o.checkConfigChanges(cfg, rt) {
+	cfgOK := o.checkConfigChanges(cfg, rt)
+	cfgCheckSp.End()
+	if !cfgOK {
 		return 1
 	}
 	o.skillImportGatePassed = true
 	// THE GATE'S GRANTS, on what this launch serves: the payload and channel were composed above
 	// the dispatch from the approval record, and the argv below binds what this gate approved.
+	grantsSp := o.Perf.Span("launch.recompose_grants")
 	var recomposeErr error
-	if channel, jailDaemons, recomposeErr = o.recomposeForApprovedGrants(cfg, rt, loadedPacks, channel, jailDaemons); recomposeErr != nil {
+	channel, jailDaemons, recomposeErr = o.recomposeForApprovedGrants(cfg, rt, loadedPacks, channel, jailDaemons)
+	grantsSp.End()
+	if recomposeErr != nil {
 		o.printProviderRefusal([]string{"Refusing to launch: " + recomposeErr.Error()})
 		return 1
 	}
 	// A DOORWAY WHOSE HOST SERVICE THE PLACEMENT RULE REFUSES refuses the launch here, before the
 	// keeper's spawn and the jail's start (doorwayplacement.go, HS-D34): the jail's adapter would run
 	// with no endpoint and answer every request ServiceUnreachable.
-	if err := o.refusePlacementOfJailDoorways(rt, cfg, loadedPacks, jailDaemons); err != nil {
-		o.pr(o.Stderr).printf("[bold red]Refusing to launch: %s[/bold red]", err.Error())
+	doorwaySp := o.Perf.Span("launch.check_doorway_placement")
+	doorwayErr := o.refusePlacementOfJailDoorways(rt, cfg, loadedPacks, jailDaemons)
+	doorwaySp.End()
+	if doorwayErr != nil {
+		o.pr(o.Stderr).printf("[bold red]Refusing to launch: %s[/bold red]", doorwayErr.Error())
 		return 1
 	}
 	if o.Update && config.InJail() {
@@ -2130,9 +2153,11 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}
 	}
 
+	artifactsSp := o.Perf.Span("launch.write_config_artifacts")
 	o.freezeLaunchMCP(rt, cfg, loadedPacks, o.launchMCPSelection, "")
 	// --- Freeze this launch's config artifacts under <workspace>/.yolo ---
 	o.writeLaunchConfigArtifacts(cfg)
+	artifactsSp.End()
 
 	// --- Workspace flock (non-blocking first, then blocking with a notice) ---
 	//
@@ -2166,7 +2191,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 
 	// Re-check after acquiring the lock — another process may have won.
 	if !o.NeverAttach {
-		if raced := o.findRunningContainer(cname, rt); raced != "" {
+		recheckSp := o.Perf.Span("launch.recheck_running_container")
+		raced := o.findRunningContainer(cname, rt)
+		recheckSp.End()
+		if raced != "" {
 			if o.Update {
 				o.refuseFreshAttach()
 				return 1
@@ -2198,11 +2226,19 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	//
 	// So a failed removal is treated as what it is — evidence of a live container — and the
 	// launch waits for it to become attachable rather than racing it to a name collision.
-	if stale := o.findExistingContainer(cname, rt); stale != "" {
+	findStaleSp := o.Perf.Span("launch.find_stale_container")
+	stale := o.findExistingContainer(cname, rt)
+	findStaleSp.End()
+	if stale != "" {
 		o.pr(o.Stderr).printf("Removing stale container %s...", cname)
+		rmStaleSp := o.Perf.Span("launch.remove_stale_container")
 		removed := o.removeStaleContainer(cname, rt)
+		rmStaleSp.End()
 		if !removed && !o.NeverAttach {
-			if live := o.waitForRunningContainer(cname, rt); live != "" {
+			waitSp := o.Perf.Span("launch.wait_running_container")
+			live := o.waitForRunningContainer(cname, rt)
+			waitSp.End()
+			if live != "" {
 				if o.Update {
 					out.printf("Refusing --update: this workspace already has a running jail, and preparation cannot change the environment it is using.")
 					out.printf("Stop it with `yolo stop`, then retry `yolo --update -- <command>` as a fresh launch.")
@@ -2221,7 +2257,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		// (forceRemoveStoppedContainer is never for a container that may run); a container that IS
 		// running, or that even a forced removal does not clear, is refused with the removal named.
 		if !removed {
-			if o.clearStaleRemainder(cname, rt) {
+			clearSp := o.Perf.Span("launch.clear_stale_remainder")
+			cleared := o.clearStaleRemainder(cname, rt)
+			clearSp.End()
+			if cleared {
 				removed = true
 			}
 		}
@@ -2238,27 +2277,35 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	if !o.DryRun && !o.Sealed {
 		o.InvocationScope.commitBranch("launch", cname)
 	}
-	if !o.prepareFreshSkillPayloads(cname, rt, staged) {
+	skillsSp := o.Perf.Span("launch.prepare_fresh_skills")
+	skillsOK := o.prepareFreshSkillPayloads(cname, rt, staged)
+	skillsSp.End()
+	if !skillsOK {
 		return 1
 	}
 
 	// No container of this name will be attached to from here: this is a fresh launch. So the
 	// shared staging tree a jail launched before per-launch pack trees bound can go, once the
 	// runtime answers that no container of the name exists (packtree.go).
+	retireSp := o.Perf.Span("launch.retire_stale_state")
 	o.retireLegacyPackStaging(cname, rt)
 	// The same known-gone evidence retires the prepared-HTTP ownership record an earlier launch of
 	// this container left when it ended uncleanly, which would otherwise refuse this launch's HTTP
 	// front (privatehttpownership.go).
 	o.retireStalePreparedHTTPOwnership(cname, rt)
+	retireSp.End()
 
 	// Settings checks are pure launch preflight. Run them after the attach decision, but before
 	// auto-capture, fork builds, image work or any shared service publication. The exact frozen
 	// bytes travel in the keeper plan and are published only after the terminal disclosure.
 	if !o.Sealed {
+		settingsSp := o.Perf.Span("launch.settings_preflight")
 		settingsSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
 		allowSettings := o.loopholeAllow(rt, cfg)
 		o.discloseSettingsCheckHostExec(staged.packs, settingsSet, cfg, allowSettings)
-		if !o.prepareLoopholeSettingsForStart(settingsSet, cfg, allowSettings) {
+		settingsOK := o.prepareLoopholeSettingsForStart(settingsSet, cfg, allowSettings)
+		settingsSp.End()
+		if !settingsOK {
 			out.printf("[bold red]Refusing to launch: %s[/bold red]", richtext.Escape(o.startupRefusal.Error()))
 			return 1
 		}
@@ -2294,7 +2341,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// first launch grows by one installer download per uncaptured program, and
 	// the very first nested --timing run measured 109 of its 125 seconds in
 	// this call — every bit of it between two spans, pointing at nothing.
-	if status := o.prepareOrdinaryPrograms(cfg, rt, repoRoot, staged.packs, channel); status != 0 {
+	prepSp := o.Perf.Span("launch.prepare_programs")
+	status := o.prepareOrdinaryPrograms(cfg, rt, repoRoot, staged.packs, channel)
+	prepSp.End()
+	if status != 0 {
 		return status
 	}
 	// EACH CHECKED PRIVATE CLIENT'S HTTP FRONT joins this launch's jail daemons (slice 3.4): the
@@ -2465,16 +2515,22 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// snapshot is written now (sessionsnapshot.go): one id for the session's snapshot and for its
 	// hangup, never two.
 	sessionID := newSessionID()
-	if err := deliverChannel(wsState, rt, sessionID, channel); err != nil {
-		o.refuseSnapshotWrite(err)
+	sp = o.Perf.Span("launch.deliver_channel")
+	deliverErr := deliverChannel(wsState, rt, sessionID, channel)
+	sp.End()
+	if deliverErr != nil {
+		o.refuseSnapshotWrite(deliverErr)
 		lock.Close()
 		return 1
 	}
 	// THE JAIL'S --with-credentials GRANT FILE (jailgrant.go, ES-D37): written here, once, by the
 	// fresh launch alone, outside the workspace (and on Apple Container copied into the home it
 	// binds), never on the argv. An attach never reaches this line, so no later entry changes it.
-	if err := o.stageJailGrant(cname, rt, wsState); err != nil {
-		out.printf("[bold red]Refusing to launch: %s[/bold red]", richtext.Escape(err.Error()))
+	sp = o.Perf.Span("launch.stage_jail_grant")
+	grantErr := o.stageJailGrant(cname, rt, wsState)
+	sp.End()
+	if grantErr != nil {
+		out.printf("[bold red]Refusing to launch: %s[/bold red]", richtext.Escape(grantErr.Error()))
 		out.print("[dim]Free the disk or fix the directory's permissions, then launch again; or launch " +
 			"without --with-credentials.[/dim]")
 		lock.Close()
@@ -2521,7 +2577,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// argv. What that early ensure also did, without saying so, was mint the CA and leaf the
 	// argv mounts into the jail; so the mint is done here, before the argv, on its own
 	// (mintBrokerCertificates).
+	sp = o.Perf.Span("launch.mint_broker_certs")
 	o.mintBrokerCertificates(rt, cfg)
+	sp.End()
 	socketsDir := hostServiceSocketsDir(cname, o.IsMacOS)
 
 	// Store-prune gate (host-only; never from inside a jail — an inner CLI can't
@@ -2537,7 +2595,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	storePruneOK := false
 	// A sealed build prunes nothing: its /mise is its own, and it has no reason to (seal.go).
 	if !o.inJail() && !o.Sealed {
+		sp = o.Perf.Span("launch.probe_store_prune")
 		live, known := o.liveYoloContainers(rt)
+		sp.End()
 		if known && len(live) == 0 {
 			storePruneOK = true
 		}
@@ -2558,24 +2618,19 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	var relocations []config.CacheRelocation
 	var relErr error
 	if !o.Sealed {
+		sp = o.Perf.Span("launch.cache_relocations")
 		relocations, relErr = config.LoadCacheRelocations(func(msg string) {
 			out.printf("[yellow]Warning: %s[/yellow]", msg)
 		})
+		if relErr == nil && rt != "container" {
+			relErr = storage.EnsureCacheRelocations(relocations)
+		}
+		sp.End()
 	}
 	if relErr != nil {
 		out.printf("[bold red]%s[/bold red]", relErr.Error())
 		lock.Close()
 		return 1
-	}
-	// Apple Container gets the list (assembly warns that it is skipping them) but
-	// not the directories: provisioning a mountpoint nothing will mount over just
-	// leaves an empty stub in the cache that reads like lost data.
-	if rt != "container" {
-		if err := storage.EnsureCacheRelocations(relocations); err != nil {
-			out.printf("[bold red]%s[/bold red]", err.Error())
-			lock.Close()
-			return 1
-		}
 	}
 
 	// L9's host-CAS alias (disk-footprint.md OQ-BF10), decided and
@@ -2596,7 +2651,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// Nested launches keep /mise and sealed builds keep their private per-workspace /mise.
 	cacheDir, miseStore := paths.GlobalCache(), jailMiseStoreDir(o.inJail())
 	if !o.Sealed {
+		sp = o.Perf.Span("launch.resolve_mise_store")
 		res, merr := o.resolveLaunchMiseStore(rt, out)
+		sp.End()
 		if merr != nil {
 			out.printf("[bold red]%s[/bold red]", merr.Error())
 			lock.Close()
@@ -2608,7 +2665,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 
 	var hostCAS []hostcas.Disposition
 	if !o.Sealed {
+		sp = o.Perf.Span("launch.host_cas_alias")
 		hostCAS = prepareHostCASAlias(o.planHostCASAlias(rt, relocations, wsState))
+		sp.End()
 	}
 
 	// User host_files (docs/reference/composed-file-permissions.md). Read with the same
@@ -2625,6 +2684,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// feature degrading, not the jail running against the wrong storage.
 	var hostFiles []config.HostFileEntry
 	var hfErr error
+	sp = o.Perf.Span("launch.stage_host_files")
 	if !o.Sealed {
 		hostFiles, hfErr = config.LoadHostFiles(cfg, func(msg string) {
 			out.printf("[yellow]Warning: %s[/yellow]", msg)
@@ -2644,6 +2704,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// destination is a config that cannot be satisfied, and picking a winner quietly is how a
 	// working :ro-mounted file gets overwritten.
 	if cols := config.SurfaceCollisions(hostFiles, packSurfacePaths(staged.packs), cfg, o.configSources); len(cols) > 0 {
+		sp.End()
 		for _, c := range cols {
 			out.printf("[bold red]%s[/bold red]", c)
 		}
@@ -2656,6 +2717,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		printReplacedLinks(out, wsState,
 			prepareHostFiles(wsState, hostFiles, loadedPacks, config.WritableHomeDirs(cfg, loadedPacks)))
 	}
+	sp.End()
 	// The machine-scope shared dirs' bind SOURCES, for THIS launch's selection and on both
 	// container backends, since both bind them from the machine store (shareddirsources.go).
 	// storage.EnsureGlobalStorage creates only the shipped packs' ones, before any config is
@@ -2663,8 +2725,11 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// container with a bare statfs error. Fatal for that reason, and before the skeleton, so
 	// the refusal leaves nothing behind.
 	if !o.Sealed { // the seal binds none of them (seal.go)
-		if err := ensureSharedDirSources(loadedPacks); err != nil {
-			out.printf("[bold red]%s[/bold red]", err.Error())
+		sp = o.Perf.Span("launch.ensure_shared_dirs")
+		sharedErr := ensureSharedDirSources(loadedPacks)
+		sp.End()
+		if sharedErr != nil {
+			out.printf("[bold red]%s[/bold red]", sharedErr.Error())
 			lock.Close()
 			return 1
 		}
@@ -2698,7 +2763,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	}
 	// THE MISE USE RECORD'S CLOCK (miseuserecording.go): a host launch says, in the store it binds,
 	// since when the host's launches have run jails that record the tool versions they use.
+	sp = o.Perf.Span("launch.mark_mise_use_recording")
 	o.markMiseUseRecording(miseStore)
+	sp.End()
 
 	// --- Assemble the ordered argv ---
 	// THE SCRATCH VOLUMES' NAMES, minted once for this launch and read by both the argv and
@@ -2764,7 +2831,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// to STDERR, beside the launch's other disclosures: this launch's stdout is its command's, so a
 	// keychain note there reads as the command's output
 	// (TestHostTrustNotesNeverReachTheCommandsStdout).
+	sp = o.Perf.Span("launch.host_ca_trust")
 	in.hostCAFile = o.prepareHostCATrust(rt, wsState, o.pr(o.Stderr))
+	sp.End()
 	// THE HOME SKELETON (homeskeleton.go): a NEW per-jail directory, bound :ro at
 	// /home/agent, holding only the mountpoints and links this launch's binds need. Here,
 	// and only here, because this is the first point where all three of its inputs exist
@@ -2778,7 +2847,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// the argv binding it come from one value; TestRunContainerBuildsTheSkeletonOnTheFreshPath
 	// pins that flow. Apple Container builds none: it binds wsState whole at /home/agent.
 	if rt != "container" { // parity: HonoredBy — Apple Container binds this workspace's own wsState read-write at /home/agent, which needs no mountpoints and holds no other workspace's
+		sp = o.Perf.Span("launch.build_home_skeleton")
 		sk, err := buildHomeSkeleton(paths.HomeSkeletonRoot(cname), in.packs, in.cfg, in.hostFiles, in.treeDirs)
+		sp.End()
 		if err != nil {
 			out.printf("[bold red]%s[/bold red]", err.Error())
 			lock.Close()
@@ -2805,8 +2876,11 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// freezes into the container and writes the record of the config mounts the argv bound, so a
 	// later `yolo config apply` knows what this jail has. An attach never reaches here. A failure
 	// costs only live mount changes, which then wait for a restart, so it warns and launches.
-	if _, err := o.prepareCtxMountsToken(in); err != nil {
-		out.printf("[yellow]Warning: yolo could not save its list of the folders this jail mounts (%s). The jail starts, but a later change to `mounts` takes effect only after `yolo stop`, then `yolo`.[/yellow]", richtext.Escape(err.Error()))
+	sp = o.Perf.Span("launch.prepare_ctx_mounts")
+	_, ctxMountsErr := o.prepareCtxMountsToken(in)
+	sp.End()
+	if ctxMountsErr != nil {
+		out.printf("[yellow]Warning: yolo could not save its list of the folders this jail mounts (%s). The jail starts, but a later change to `mounts` takes effect only after `yolo stop`, then `yolo`.[/yellow]", richtext.Escape(ctxMountsErr.Error()))
 	}
 	sp = o.Perf.Span("launch.assemble_argv")
 	runCmd := o.assembleRunCmd(in)
@@ -3625,7 +3699,11 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	}
 	// ONE inspect serves the banner's baked version and the contract gate's tags — the
 	// container's whole frozen env, read once.
+	sp := o.Perf.Span("attach.inspect_container_env")
 	envLines, envKnown := o.inspectContainerEnv(rt, cname)
+	sp.End()
+
+	sp = o.Perf.Span("attach.check_grant_and_setup")
 	o.warnAttachMiseStoreMismatch(rt, cname, out)
 	// An attach enters the jail that is already running, not the setup this invocation
 	// would have started. Disclose only its immutable inspected setup/network facts; when
@@ -3633,6 +3711,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// than describe the requested state as if it were applied.
 	actualSetup, actualNetwork, truthErr := attachSetupAndNetwork(o, envLines, envKnown, rt, cfg)
 	if truthErr != nil {
+		sp.End()
 		o.refuseAttachSetupTruth(rt, cname, truthErr)
 		releaseLock()
 		return 1, false
@@ -3665,7 +3744,9 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// it, and asks for no other. A request the running jail does not hold is refused before anything
 	// is written, naming the fresh launch; a subset of it, or the same set, or none, goes ahead.
 	runningGrant, grantKnown := runningJailGrant(cname)
-	if o.refuseGrantTheJailLacks(cname, runningGrant, grantKnown) {
+	grantRefused := o.refuseGrantTheJailLacks(cname, runningGrant, grantKnown)
+	sp.End()
+	if grantRefused {
 		releaseLock()
 		return 1, false
 	}
@@ -3676,15 +3757,20 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// difference, and takes the gate's own disposition before anything is written: the
 	// acknowledgment, a restart, or a refusal (settleAttachSkew). Never the configured packs in
 	// its place: those are what OQ-PK2 (c) keeps from a running jail.
+	sp = o.Perf.Span("attach.running_pack_view")
 	view, packSkew := o.runningJailPackView(cname, rt, cfg, staged, channel, targetCmd)
+	sp.End()
 	deliver := true
 	// THE SKEW THIS ENTRY ACKNOWLEDGED, when it went ahead under AllowAttachSkewEnv: the briefing
 	// this attach refreshes names it for the session it starts (SK-D15). At most one: the first
 	// acknowledgment withholds the whole channel, and nothing after it asks again.
 	var acked *attachSkew
 	if packSkew != nil {
+		skewSp := o.Perf.Span("attach.settle_pack_skew")
 		skew := o.packSkew(baked, packSkew)
-		switch o.settleAttachSkew(cname, rt, skew) {
+		disp := o.settleAttachSkew(cname, rt, skew)
+		skewSp.End()
+		switch disp {
 		case skewRestarted:
 			return 0, true
 		case skewAcknowledged:
@@ -3703,6 +3789,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	}
 	channel, targetCmd = view.channel, view.targetCmd
 	attachPacks, attachTree := view.staged.packs, view.staged.root
+	httpSp := o.Perf.Span("attach.validate_private_http")
 	if view.unreadable || view.unfound != "" {
 		// THE RUNNING TREE IS GONE, so nothing it selected can be checked here. That refuses only
 		// when the host holds evidence of an HTTP front this entry cannot verify: an ownership
@@ -3726,6 +3813,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 			preparedExpected, identityErr = o.runningHTTPPreparedExpected(cname)
 		}
 		if identityErr != nil || preparedExpected {
+			httpSp.End()
 			reason := "the running launch retains a prepared HTTP identity that its lost pack tree can no longer verify"
 			if identityErr != nil {
 				reason = identityErr.Error()
@@ -3752,6 +3840,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 		}
 	}
 	if privateErr != nil {
+		httpSp.End()
 		releaseLock()
 		o.pr(o.Stderr).print("[bold red]Refusing to attach: yolo cannot confirm that the running jail's private HTTP services are the ones this launch set up.[/bold red]")
 		o.pr(o.Stderr).printf("Stop the jail with %s, then launch again.", stopRemedy(rt, cname))
@@ -3761,34 +3850,39 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// A SELECTED PRIVATE HTTP CLIENT'S COMMAND starts its bound bootstrap, from the running jail's
 	// own entrypoints record (validateAttachedPrivateHTTP, above): an attach mints, installs and
 	// refreshes nothing.
-	if bound, bindErr := bindPrivateClientCommand(targetCmd, privateBindings, nil); bindErr != nil {
+	bound, bindErr := bindPrivateClientCommand(targetCmd, privateBindings, nil)
+	httpSp.End()
+	if bindErr != nil {
 		releaseLock()
 		o.pr(o.Stderr).print("[bold red]Refusing to attach: yolo could not prepare the private HTTP services for this session.[/bold red]")
 		o.pr(o.Stderr).printf("Stop the jail with %s, then launch again.", stopRemedy(rt, cname))
 		o.pr(o.Stderr).printf("[dim](Detail: %s.)[/dim]", richtext.Escape(bindErr.Error()))
 		return 1, false
-	} else {
-		targetCmd = bound
 	}
+	targetCmd = bound
 	// A PROFILE-SERVED DAEMON this entry's selection needs and the running jail never started
 	// (OQ-CN7 (b)): its launch selected no profile it serves, and an attach starts no daemon, so
 	// the pointer this entry would deliver points at nothing. The attach-skew disposition, as
 	// for any jail that cannot take what an entry delivers: a restart, a refusal, or the hatch.
 	// entryDaemons is what this entry's selection runs in the jail, kept for the launch check
 	// below: it decides which host services this entry's agents reach.
+	contractSp := o.Perf.Span("attach.check_contract")
 	var entryDaemons []loopholes.JailDaemonSpec
 	if deliver && !view.unreadable {
 		entryDaemons = o.jailDaemonsFor(cfg, rt, view.staged.packs)
 		if missing := missingProfileServedDaemons(envLines,
 			entryDaemons, view.staged.packs); len(missing) > 0 {
 			skew := profileDaemonSkew(missing)
-			switch o.settleAttachSkew(cname, rt, skew) {
+			disp := o.settleAttachSkew(cname, rt, skew)
+			switch disp {
 			case skewRestarted:
+				contractSp.End()
 				return 0, true
 			case skewAcknowledged:
 				acked = &skew
 				deliver = false
 			default:
+				contractSp.End()
 				releaseLock()
 				return 1, false
 			}
@@ -3804,6 +3898,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 				return o.composePackChannel(cfg, packs, channel.userEnv)
 			})
 		if err != nil {
+			contractSp.End()
 			o.printProviderRefusal([]string{"Refusing to attach: " + err.Error()})
 			releaseLock()
 			return 1, false
@@ -3821,6 +3916,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 			skew := o.contractSkew(baked, missing)
 			switch o.settleAttachSkew(cname, rt, skew) {
 			case skewRestarted:
+				contractSp.End()
 				return 0, true
 			case skewAcknowledged:
 				// The host-side degradation: nothing of this entry's channel is written, so the
@@ -3829,6 +3925,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 				acked = &skew
 				deliver = false
 			default:
+				contractSp.End()
 				releaseLock()
 				return 1, false
 			}
@@ -3842,6 +3939,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 			o.warnIfJailIsOlderThanTheLauncher(rt, cname, baked)
 		}
 	}
+	contractSp.End()
 	// THIS ENTRY IS A SESSION OF THE JAIL, counted while the launch lock is held and before the
 	// exec (sessionlock.go), so an orphan sweep never stops a jail with this session in it, and its
 	// keeper never drains under it. A count that had to wait was waiting on a sweep that held the
@@ -3849,7 +3947,10 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// still held, before anything below discards the pack tree the fresh path boots from. A count
 	// that found the jail's KEEPER holding the lock is arriving during a drain (JL-D28): it never
 	// counts itself into a jail being stopped, and the caller waits for that keeper instead.
-	if o.holdSessionLock(cname) && (o.keeperDrainSeen || o.findRunningContainer(cname, rt) == "") {
+	sp = o.Perf.Span("attach.hold_session_lock")
+	sessHeld := o.holdSessionLock(cname)
+	sp.End()
+	if sessHeld && (o.keeperDrainSeen || o.findRunningContainer(cname, rt) == "") {
 		o.releaseSessionLock()
 		return 0, true
 	}
@@ -3862,7 +3963,9 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// THE ATTACH-TIME GATE (liveapply.go, docs/reference/live-config-apply.md "The attach-time gate"), lock still
 	// held: with a human at stdin, the config apply's own sequence; without one, one notice.
 	// It never fails the attach.
+	sp = o.Perf.Span("attach.live_apply")
 	o.applyAtAttach(cname, rt, cfg, envLines)
+	sp.End()
 	// Going ahead. The host-side readers switch to the jail's own packs, and the skills and
 	// briefing staging the jail binds is refreshed from them, still under the lock: another
 	// launch of the workspace writes the same staging. This launch's own pack tree has done its
@@ -4082,7 +4185,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// returns, before the arm lets go.
 	o.herdrSessionKey = sessionID
 	o.registerHerdrAgent(view.staged.packs, o.Args)
-	sp := o.Perf.Span("attach.exec")
+	sp = o.Perf.Span("attach.exec")
 	o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), rt == "podman" && !o.IsMacOS, sp, nil)
 	// THE ATTACH'S TRACE CARRIER: that actual span, or the explicit empty carrier (traceenv.go).
 	runCmd = o.withTraceEnv(runCmd, cname, o.keeperTraceContext(sp))

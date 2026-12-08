@@ -123,6 +123,18 @@ func TestRunRunInvocationTraceOutlivesTitleRestore(t *testing.T) {
 		laneIndex(lane, "end", "process.title_restore") > laneIndex(lane, "end", "invocation") {
 		t.Errorf("the title restore must end before the invocation does: %v", lane)
 	}
+	for _, recName := range []string{
+		"process.parse_run_args",
+		"process.wire_pipeline",
+		"process.title_setup",
+		"launch.pre_collector.arm_launch_record",
+		"launch.pre_collector.early_guards",
+		"launch.pre_collector.attach_launch_log",
+	} {
+		if laneCount(lane, "record", recName) != 1 {
+			t.Errorf("want 1 record for pre-collector step %s, got %d", recName, laneCount(lane, "record", recName))
+		}
+	}
 }
 
 // TestRunRunInvocationTraceFinalizesWithNoIndicator: the nil-indicator path has no restore defer

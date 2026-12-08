@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/broker"
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
@@ -1432,6 +1433,7 @@ func runRun(args []string) int {
 	//
 	// The one refusal the fold used to make (a -p with no readable name) went with the heuristic
 	// that needed it — docs/reference/providers.md OQ-PT5.
+	parseStart := time.Now()
 	parsed := parseRunArgs(args, &opts)
 	// A value flag given no value, in the words and with the exit code `yolo host` uses for
 	// the same typo (readValueFlag, notch-convergence.md row A2).
@@ -1448,10 +1450,12 @@ func runRun(args []string) int {
 	// this field is what additionally makes the report PRINT, which an inherited
 	// YOLO_VERBOSE=1 must not do (D12, docs/reference/perf-logging.md).
 	opts.Verbose = explicitVerbose()
+	opts.RecordPreCollector("process.parse_run_args", time.Since(parseStart))
 	return wireAndLaunchRunPipeline(opts)
 }
 
 func wireAndLaunchRunPipeline(opts run.Options) int {
+	wireStart := time.Now()
 	// The collector is built INSIDE the pipeline, and Options crosses that seam by value, so the
 	// front door is handed it through this ref (run.PerfRef): read by the title restore below,
 	// after Run returns, and by the macos-user handler while Run runs. Unconditional, since the
@@ -1567,11 +1571,14 @@ func wireAndLaunchRunPipeline(opts run.Options) int {
 	scope := run.NewInvocationScope()
 	opts.InvocationScope = scope
 	defer scope.Finalize()
+	opts.RecordPreCollector("process.wire_pipeline", time.Since(wireStart))
 	// Set the tmux/kitty jail indicator around the run, restoring on exit. The
 	// restore runs as subprocesses (kitten/tmux) with no timeout of their own,
 	// so it is spanned — the last unmeasured step between the report printing
 	// and the shell prompt returning (design H6).
+	setupStart := time.Now()
 	restore := SetupJailIndicator()
+	opts.RecordPreCollector("process.title_setup", time.Since(setupStart))
 	if restore != nil {
 		// ONCE, because BOTH arms call it now. The defer below covers a normal exit;
 		// run.Options.RestoreTerminal covers the signal one, where ttyproxy

@@ -10,6 +10,21 @@ import (
 // into the launcher so process.wrapper can be recorded as a completed interval.
 const WrapperStartNSEnv = "YOLO_WRAPPER_START_NS"
 
+// PreCollectorRecord is a named duration measured before initPerf constructs the collector.
+type PreCollectorRecord struct {
+	Name string
+	Dur  time.Duration
+}
+
+// RecordPreCollector appends a pre-collector interval to be flushed into Perf by
+// recordPreCollectorSpans once initPerf has constructed the collector.
+func (o *Options) RecordPreCollector(name string, dur time.Duration) {
+	if o == nil || name == "" {
+		return
+	}
+	o.PreCollectorRecords = append(o.PreCollectorRecords, PreCollectorRecord{Name: name, Dur: dur})
+}
+
 func (o *Options) procStartTime() (time.Time, string) {
 	if o.ProcessStartTime != nil {
 		return o.ProcessStartTime()
@@ -55,4 +70,10 @@ func (o *Options) recordPreCollectorSpans() {
 		return
 	}
 	o.Perf.Record("process.pre_collector", collectorStart.Sub(osStart))
+	for _, r := range o.PreCollectorRecords {
+		if r.Name == "" {
+			continue
+		}
+		o.Perf.Record(r.Name, r.Dur)
+	}
 }

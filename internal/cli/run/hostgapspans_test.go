@@ -1,6 +1,7 @@
 package run
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -294,4 +296,138 @@ func TestKeeperContainerCreateSpanEndsOnFirstOutput(t *testing.T) {
 			t.Fatalf("container.create on failure: starts=%d ends=%d, want 1/1", starts, ends)
 		}
 	})
+}
+
+func TestAttachHostGapSpans(t *testing.T) {
+	_, ws, _, _ := attachStagingFixture(t)
+	scope := NewInvocationScope()
+	t.Cleanup(scope.Finalize)
+	attachThroughRun(t, ws, func(o *Options) {
+		recordingOn(o)
+		o.InvocationScope = scope
+	})
+
+	tt := readLaunchTrace(t)
+	starts := map[string]int{}
+	ends := map[string]int{}
+	for _, m := range tt.lane {
+		name, _ := m["name"].(string)
+		switch m["k"] {
+		case "start":
+			starts[name]++
+		case "end":
+			ends[name]++
+		}
+	}
+
+	wantSpans := []string{
+		"launch.reap_orphaned_jails",
+		"launch.probe_running_container",
+		"launch.probe_keeper",
+		"attach.inspect_container_env",
+		"attach.check_grant_and_setup",
+		"attach.running_pack_view",
+		"attach.validate_private_http",
+		"attach.check_contract",
+		"attach.hold_session_lock",
+		"attach.live_apply",
+		"launch.handoff_read",
+	}
+	for _, name := range wantSpans {
+		if starts[name] != 1 || ends[name] != 1 {
+			t.Errorf("attach span %s: starts=%d ends=%d, want 1/1", name, starts[name], ends[name])
+		}
+	}
+}
+
+func TestFreshLaunchHostGapSpans(t *testing.T) {
+	home := packHome(t)
+	writeUserPacks(t, home, `[]`)
+	ws := t.TempDir()
+	t.Setenv("PATH", t.TempDir())
+
+	var out, errOut bytes.Buffer
+	o := dispatchOptions(t, ws, "podman", &out, &errOut, nil)
+	recordingOn(o)
+	repo, _ := o.RepoRoot()
+	o.PathExists = func(p string) bool {
+		return p == filepath.Join(prebuiltBinDir(repo.Root), "yolo-entrypoint")
+	}
+	o.Exec = func([]string, string, []string, time.Duration) ExecResult {
+		return ExecResult{Ran: true, RC: 0}
+	}
+	o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
+		return image.LoadResult{OK: true, Ref: "localhost/yolo-jail:test"}
+	}
+	scope := NewInvocationScope()
+	t.Cleanup(scope.Finalize)
+	o.InvocationScope = scope
+
+	_ = Run(*o)
+
+	tt := readLaunchTrace(t)
+	starts := map[string]int{}
+	ends := map[string]int{}
+	records := map[string]int{}
+	for _, m := range tt.lane {
+		name, _ := m["name"].(string)
+		switch m["k"] {
+		case "start":
+			starts[name]++
+		case "end":
+			ends[name]++
+		case "record":
+			records[name]++
+		}
+	}
+
+	wantPreCollector := []string{
+		"launch.pre_collector.arm_launch_record",
+		"launch.pre_collector.early_guards",
+		"launch.pre_collector.attach_launch_log",
+	}
+	for _, name := range wantPreCollector {
+		if records[name] != 1 {
+			t.Errorf("pre-collector record %s: count=%d, want 1", name, records[name])
+		}
+	}
+
+	wantSpans := []string{
+		// Window 1: launch.reap_orphaned_jails -> launch.auto_capture
+		"launch.reap_orphaned_jails",
+		"launch.probe_running_container",
+		"launch.probe_keeper",
+		"launch.check_config_changes",
+		"launch.recompose_grants",
+		"launch.check_doorway_placement",
+		"launch.write_config_artifacts",
+		"launch.recheck_running_container",
+		"launch.find_stale_container",
+		"launch.prepare_fresh_skills",
+		"launch.retire_stale_state",
+		"launch.settings_preflight",
+		"launch.prepare_programs",
+		"launch.auto_capture",
+		// Window 2: launch.unify_home -> launch.assemble_argv
+		"launch.unify_home",
+		"launch.deliver_channel",
+		"launch.stage_jail_grant",
+		"launch.mint_broker_certs",
+		"launch.probe_store_prune",
+		"launch.cache_relocations",
+		"launch.resolve_mise_store",
+		"launch.host_cas_alias",
+		"launch.stage_host_files",
+		"launch.ensure_shared_dirs",
+		"launch.mark_mise_use_recording",
+		"launch.host_ca_trust",
+		"launch.build_home_skeleton",
+		"launch.prepare_ctx_mounts",
+		"launch.assemble_argv",
+	}
+	for _, name := range wantSpans {
+		if starts[name] != 1 || ends[name] != 1 {
+			t.Errorf("fresh launch span %s: starts=%d ends=%d, want 1/1", name, starts[name], ends[name])
+		}
+	}
 }
