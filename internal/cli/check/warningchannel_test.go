@@ -1,6 +1,6 @@
 package check
 
-// THE WARNING CHANNEL — step 1 of docs/design/reference-mismatch-diagnostics.md §7.
+// THE WARNING CHANNEL — as-built §1 of docs/reference/stringly-typed-references-principle.md.
 //
 // `yolo check` used to have TWO diagnostic channels and a summary that aggregated one:
 // graded [WARN] rows incremented the count behind the summary line, while the bare
@@ -43,7 +43,7 @@ package check
 // DIRECTLY for exactly that reason: it is a section test, not an end-to-end one.
 //
 // ResolveEnv (entrypoint.go) is the reachable one, and it is the case
-// reference-mismatch-diagnostics.md §3 actually measured — a missing env_sources file is
+// stringly-typed-references-principle.md actually measured — a missing env_sources file is
 // portability, never a validation error (validate.go rejects only shape), so nothing
 // short-circuits ahead of it. TestEnvSourcesWarningsReachTheSummary is the end-to-end
 // proof; TestEveryConfigWarnSinkIsGraded is what covers the other two, structurally,
@@ -178,7 +178,7 @@ func TestEnvSourcesWarningsReachTheSummary(t *testing.T) {
 	if after-before != 2 {
 		t.Errorf("the summary's warning count did not move by the two unresolvable "+
 			"env_sources entries: %d -> %d (delta %d, want 2). This is the two-channel "+
-			"defect of reference-mismatch-diagnostics.md §3 — the findings printed and "+
+			"defect of docs/reference/stringly-typed-references-principle.md — the findings printed and "+
 			"the summary did not count them:\n%s", before, after, after-before, got)
 	}
 	// Both findings must still be VISIBLE, and as graded rows: counting them while
@@ -214,7 +214,7 @@ func TestGradedConfigWarningsDoNotChangeTheExitCode(t *testing.T) {
 	}
 	if exit != 0 {
 		t.Errorf("exit = %d, want 0. A counted warning must not become a refusal — that is "+
-			"OQ-RM1 in reference-mismatch-diagnostics.md and it is UNRULED:\n%s", exit, got)
+			"OQ-RM1 in docs/reference/stringly-typed-references-principle.md:\n%s", exit, got)
 	}
 }
 
@@ -301,7 +301,7 @@ func TestNoUngradedWarningChannelSurvives(t *testing.T) {
 			// value passed as a Warn sink.
 			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "warningLine" {
 				t.Errorf("%s:%d references .warningLine — the ungraded second channel of "+
-					"reference-mismatch-diagnostics.md §3. Route the finding through "+
+					"docs/reference/stringly-typed-references-principle.md. Route the finding through "+
 					"r.configWarn (or r.warn) so the summary counts it.",
 					name, fset.Position(sel.Pos()).Line)
 			}
@@ -432,7 +432,7 @@ func TestEveryConfigWarnSinkIsGraded(t *testing.T) {
 			if isDiscardingSink(call.Args[len(call.Args)-1]) {
 				t.Errorf("%s:%d discards config.%s's warnings. Hand it r.configWarn — a "+
 					"finding nothing counts is the two-channel defect of "+
-					"reference-mismatch-diagnostics.md §3, whether it is printed uncounted "+
+					"docs/reference/stringly-typed-references-principle.md, whether it is printed uncounted "+
 					"or not printed at all. (If this loader's findings are genuinely "+
 					"re-reported elsewhere, add it to reReported and say where.)",
 					name, fset.Position(call.Pos()).Line, sel.Sel.Name)

@@ -75,7 +75,7 @@ func (o *Options) checkLoopholes(r *reporter) {
 	// RC==nil branch). Only which loopholes this section can see changes.
 	entries, set := loopholes.ValidateSet()
 	// Every `supersedes` claim that matched no served capability, GRADED — the loophole
-	// half of docs/design/reference-mismatch-diagnostics.md §7 step 1. Discover warns
+	// half of docs/reference/stringly-typed-references-principle.md (RM-D1). Discover warns
 	// these to stderr as it applies the claims, but this section walks through ValidateSet
 	// and never calls Discover, so until this row existed the did-you-mean reached neither
 	// the screen nor the summary of the one command a user runs to find out why a

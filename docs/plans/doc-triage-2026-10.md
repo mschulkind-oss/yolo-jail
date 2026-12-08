@@ -74,7 +74,7 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 - **My opinion:** close it here and move it to the guest-notch questions (graduated into [`what-yolo-is.md`](../reference/what-yolo-is.md#Q7)), its own `next` says the two belong together. Write the separate list when `guest` is built, not before.
 - **To graduate (items 8 and 9):** add an `LP-D1` anchor to [`loophole-system.md`](../reference/loophole-system.md), which has none today. Repoint the comments in 27 code files that cite `loophole-packaging`, then delete the stub.
 
-#### 10. Is there an escape hatch for a mistyped pack, provider or other name? ([OQ-RM4](../design/reference-mismatch-diagnostics.md#OQ-RM4))
+#### 10. Is there an escape hatch for a mistyped pack, provider or other name? ([OQ-RM4](../reference/stringly-typed-references-principle.md#OQ-RM4))
 - **Why:** a mistyped name is now fatal. Other fatal stops have a `YOLO_ALLOW_*` override, but those cover conditions outside your config, such as being offline. The build shipped with no override.
 - **Options:** no override; or `YOLO_ALLOW_UNMATCHED_REFERENCES`.
 - **My opinion:** no override. The fix (correct the name) is always shorter than the workaround, and your rule that overrides are not for yolo's own bugs points the same way.

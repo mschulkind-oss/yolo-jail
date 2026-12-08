@@ -39,7 +39,7 @@ import (
 // The sub-launch is spelled the way runCaptureJail spells it, and the parent's record is
 // read twice: once before, once after. Nothing about the WARNING is asserted — that
 // travels through internal/loopholes' package-level warnf straight to os.Stderr and is
-// not reachable from here (docs/design/reference-mismatch-diagnostics.md step 1). The
+// not reachable from here (docs/reference/stringly-typed-references-principle.md). The
 // record is the cause, and the cause is what this measures.
 func TestASubLaunchLeavesTheParentLaunchsPackRecordsAlone(t *testing.T) {
 	home := packHome(t)

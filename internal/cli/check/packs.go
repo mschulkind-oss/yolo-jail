@@ -135,8 +135,8 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	defer r.blank()
 
 	// Per-entry problems land on r.configWarn as GRADED [WARN] rows the summary counts.
-	// They were ungraded "Warning:" lines until step 1 of
-	// docs/design/reference-mismatch-diagnostics.md, which meant a skipped pack entry —
+	// They were ungraded "Warning:" lines until the single-warning-channel fix in
+	// docs/reference/stringly-typed-references-principle.md, which meant a skipped pack entry —
 	// a pack the user asked for and did not get — would not have been counted.
 	//
 	// SAY "WOULD NOT HAVE BEEN" RATHER THAN "WAS NOT", because this sink is UNREACHABLE

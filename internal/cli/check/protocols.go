@@ -66,7 +66,7 @@ import (
 // closure reads the same file first and a second counted read would grade every malformed
 // entry twice). Both loaders' findings are GRADED and COUNTED rather than printed beside the
 // verdict, because a finding nothing counts is the
-// two-channel defect docs/design/reference-mismatch-diagnostics.md §3 names — and
+// two-channel defect docs/reference/stringly-typed-references-principle.md names — and
 // TestEveryConfigWarnSinkIsGraded is what noticed the first draft of this file discarding
 // both.
 //

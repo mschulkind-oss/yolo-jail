@@ -221,8 +221,8 @@ func Check(opts Options) int {
 	// Silent on a load error (the Config Files section above reports a bad user
 	// config with far better context) and silent when nothing is configured. The
 	// loader's own warnings go to r.configWarn — the GRADED [WARN] path the summary
-	// counts, not the ungraded "Warning:" line this used to emit (step 1 of
-	// docs/design/reference-mismatch-diagnostics.md §7).
+	// counts, not the ungraded "Warning:" line this used to emit (as-built §1 of
+	// docs/reference/stringly-typed-references-principle.md).
 	//
 	// MEASURED 2026-09-02, and worth knowing before trusting this line: that sink is
 	// currently UNREACHABLE from here. Every problem checkCacheRelocations can report

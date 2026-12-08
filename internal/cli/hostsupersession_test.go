@@ -1,6 +1,6 @@
 package cli
 
-// hostsupersession_test.go pins docs/design/reference-mismatch-diagnostics.md §7 step 4 at the
+// hostsupersession_test.go pins docs/reference/stringly-typed-references-principle.md (RM-D5) at the
 // HOST NOTCH: a selected pack's `supersedes` claim that matches no capability any loophole of
 // the pack set serves refuses `yolo host --` and `yolo host env`, through the gate a jail launch
 // refuses on (run.UnmatchedSupersessionRefusal), in the same words. One code path per concern,

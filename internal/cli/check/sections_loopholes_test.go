@@ -1115,7 +1115,7 @@ func recordSupersessions(t *testing.T, claims ...loopholes.PackSupersession) {
 }
 
 // TestCheckLoopholesGradesAnUnmatchedSupersession is the LOOPHOLE HALF of
-// docs/design/reference-mismatch-diagnostics.md §7 step 1, graded at step 4's severity: a
+// docs/reference/stringly-typed-references-principle.md (RM-D1), graded at the launch's severity: a
 // `supersedes` claim that matches no served capability used to reach nobody from `yolo
 // check`. The did-you-mean was written to stderr by Discover's warnf, and this section
 // never calls Discover — it walks through ValidateSet — so the best mismatch diagnostic in

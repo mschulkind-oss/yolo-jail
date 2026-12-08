@@ -9,13 +9,13 @@ import (
 )
 
 // unmatchedSupersessionVerdict opens the refusal at every notch. The sentences under it are
-// the discovery warning's, unchanged (docs/design/reference-mismatch-diagnostics.md §4.4: "the
+// the discovery warning's, unchanged (docs/reference/stringly-typed-references-principle.md: "the
 // same sentence, as a launch refusal"); only the disposition around them is the launch's.
 const unmatchedSupersessionVerdict = "a selected pack's `supersedes` names a capability no " +
 	"loophole of this launch serves."
 
 // refuseUnmatchedSupersessions is the launch's supersession gate
-// (docs/design/reference-mismatch-diagnostics.md §7 steps 4 and 5): a selected pack's
+// (docs/reference/stringly-typed-references-principle.md RM-D3, RM-D4): a selected pack's
 // `supersedes` claim that matches no capability any loophole of this pack set serves REFUSES
 // the launch, with the claim's own sentence, the fix, and — only when version.SourceSkew can
 // prove it — the skew that would explain it (RM-D2).

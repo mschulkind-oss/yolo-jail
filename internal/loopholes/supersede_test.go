@@ -298,7 +298,7 @@ func TestUnmatchedSupersessionIsReported(t *testing.T) {
 
 // TestUnmatchedSupersessionSentenceIsPunctuated: the did-you-mean ends its sentence with a
 // question mark, so the served list opens the next one with no period of its own — the
-// sentence as docs/design/reference-mismatch-diagnostics.md §3 quotes it. It used to read
+// sentence as docs/reference/stringly-typed-references-principle.md specifies. It used to read
 // "…refresh'?. Served here", and since the launch refuses with this sentence, it is the one
 // a user reads at every refused launch.
 func TestUnmatchedSupersessionSentenceIsPunctuated(t *testing.T) {

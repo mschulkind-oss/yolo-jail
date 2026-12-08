@@ -2919,8 +2919,8 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 	packs := sel.packs
 	// A `supersedes` claim that matches no capability any loophole of this selection serves
 	// REFUSES, through the gate a jail launch refuses on and in its words
-	// (run.UnmatchedSupersessionRefusal; docs/design/reference-mismatch-diagnostics.md §7
-	// step 4, one path per concern by NC-D1). At this notch a claim retires a loophole's
+	// (run.UnmatchedSupersessionRefusal; docs/reference/stringly-typed-references-principle.md
+	// RM-D5, one path per concern by NC-D1). At this notch a claim retires a loophole's
 	// doorway, so a mistyped one leaves the doorway open as it leaves a jail's loophole
 	// running. Here, as the first question asked of the complete selection and before
 	// run.PlanHostDoorways, whose discovery warns the same sentence to stderr, so the finding

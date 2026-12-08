@@ -57,7 +57,7 @@ func (o *Options) runEntrypointPreflight(r *reporter, _, workspace string, merge
 	// file is a GRADED [WARN] row the summary counts (r.configWarn), not the ungraded
 	// "Warning:" line this used to emit: an env_sources entry naming a file that is not
 	// on this machine is the measured case in
-	// docs/design/reference-mismatch-diagnostics.md §3 where five printed warnings sat
+	// docs/reference/stringly-typed-references-principle.md where five printed warnings sat
 	// under a summary saying two. It stays a warning, never a failure — §8's non-goal:
 	// a host file absent here is portability, not a typo.
 	//

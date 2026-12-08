@@ -205,7 +205,7 @@ func (r *reporter) hostFact(msg, whereToCheck string) {
 // the warn count. `yolo check` therefore had two diagnostic channels and a summary
 // that aggregated one — measured, three bogus env_sources entries printed five
 // Warning lines under a summary reading "2 warnings". See
-// docs/design/reference-mismatch-diagnostics.md §3 and §7 step 1, which offered
+// docs/reference/stringly-typed-references-principle.md (as-built §1), which offered
 // "make bare Warning: lines reach the summary, or route them through the
 // reporter"; this is the latter, because the former would have meant a third count
 // and a badge nobody else uses.

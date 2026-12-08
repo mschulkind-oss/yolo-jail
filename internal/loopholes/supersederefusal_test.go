@@ -11,7 +11,7 @@ import (
 )
 
 // TestSupersessionProblemsForReadsTheGivenPackSetAndPrintsNothing is the launch's gate
-// (docs/design/reference-mismatch-diagnostics.md §7 step 4) at its callee: the problems of
+// (docs/reference/stringly-typed-references-principle.md RM-D3) at its callee: the problems of
 // the pack set it is HANDED, not of whatever the process recorded, and not one line on the
 // warning channel. The launch runs it over the packs it has just staged, before recording
 // them, and refuses on the answer; a gate that read the records would judge the previous

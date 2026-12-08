@@ -8,7 +8,7 @@ import (
 )
 
 // supersederefusal.go is the ENFORCING half of the supersession match
-// (docs/design/reference-mismatch-diagnostics.md §7 steps 4 and 5): what the launch refuses
+// (docs/reference/stringly-typed-references-principle.md RM-D1..RM-D4): what the launch refuses
 // on, and what `yolo check` grades [FAIL] as the prediction of that refusal (RM-D1). The
 // sentence each finding carries is unmatchedSupersessions'; this file adds only what an
 // enforcing surface says under it, so the two surfaces read alike by construction.

@@ -2003,7 +2003,7 @@ addressed contributions in the scaffold's `README.md`, which ships nowhere.
 - **No per-file consumer toggle and no fetch-origin rule** ([`OQ-PB4`](#oq-pb4)). Selecting a pack
   is the consent for its prose, as for every other kind.
 - **The severity of a mistyped `from`** stays a warning here; whether it should refuse belongs to
-  [`reference-mismatch-diagnostics.md`](../design/reference-mismatch-diagnostics.md).
+  [`stringly-typed-references-principle.md`](stringly-typed-references-principle.md).
 
 > [!NOTE]
 > **A content `into` narrows at the host notch only**, for `briefing` and `skills` alike.
@@ -4070,10 +4070,8 @@ branches in the same order, which is what stops the gate and the explanation fro
 > older than the source tree it builds from, the refusal says so and names `just install`: a
 > capability only a newer shipped pack serves is skew, not a typo. The message is most of the
 > value: *"pack 'claude-bedrock' supersedes capability 'claude-oauth-refersh', which NO loophole
-> on this machine serves — did you mean 'claude-oauth-refresh'?"* is a fix. The design is
-> [`reference-mismatch-diagnostics.md`](../design/reference-mismatch-diagnostics.md),
-> [§7](../design/reference-mismatch-diagnostics.md#7-sequencing-by-user-visible-payoff) steps 4
-> and 5.
+> on this machine serves — did you mean 'claude-oauth-refresh'?"* is a fix. See
+> [`stringly-typed-references-principle.md`](stringly-typed-references-principle.md#as-built-diagnostics-and-enforcement).
 
 There is deliberately **no yolo-owned registry of capability names**: core does not know what
 an agent is, and a central registry would rebuild the registry the pack system exists to

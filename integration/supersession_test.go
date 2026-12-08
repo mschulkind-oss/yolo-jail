@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// TestLaunchRefusesAnUnmatchedSupersession is docs/design/reference-mismatch-diagnostics.md
-// §7 step 4 in a real launch, on the design's own example: a pack superseding
+// TestLaunchRefusesAnUnmatchedSupersession pins docs/reference/stringly-typed-references-principle.md
+// (RM-D1..RM-D5) in a real launch, on the example of a pack superseding
 // `claude-oauth-refersh` beside the shipped claude pack, whose broker serves
 // `claude-oauth-refresh`. The claim retires nothing, so the launch must STOP rather than start
 // a jail whose author believes the broker was turned off, and `yolo check` must predict that

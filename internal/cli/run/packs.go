@@ -471,7 +471,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	// PPX-D39): each asks whether another selected pack provides what one names, and the
 	// narrowing is what dropped that pack.
 	// A `supersedes` claim that matches no capability any loophole of this set serves
-	// (refuseUnmatchedSupersessions; docs/design/reference-mismatch-diagnostics.md §7 step 4).
+	// (refuseUnmatchedSupersessions; docs/reference/stringly-typed-references-principle.md RM-D3).
 	// FATAL: a claim that retires nothing is
 	// indistinguishable from one that worked. And BEFORE the ninth, deliberately: checkViaRoutes
 	// composes the jail-daemon payload through NewHostSet, whose discovery warns this same

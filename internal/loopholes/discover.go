@@ -738,7 +738,7 @@ func NewSelectedSet(loopholesConfig *jsonx.OrderedMap, modules []PackModule, sup
 // Discover warned about, so a caller may ask more than once without a duplicate
 // line. Discover itself warns each problem to stderr as it applies the claims; this
 // is the value-shaped seam for the two surfaces that ENFORCE them
-// (docs/design/reference-mismatch-diagnostics.md RM-D1): the launch refuses on it
+// (docs/reference/stringly-typed-references-principle.md RM-D1): the launch refuses on it
 // (SupersessionProblemsFor, from its staged packs) and `yolo check`'s loophole section
 // grades each one as a [FAIL] row, both through validateSetOf, which never reaches
 // Discover's stderr line.
@@ -1005,7 +1005,7 @@ func ValidateSet() ([]ValidateEntry, Set) {
 // gate reads at both of its enforcing surfaces: `yolo check`, through ValidateSet over the
 // recorded packs, and the launch, through SupersessionProblemsFor over the packs it staged.
 // So the preflight shares the gate it predicts rather than copying it
-// (docs/design/reference-mismatch-diagnostics.md RM-D1). It prints nothing about a claim:
+// (docs/reference/stringly-typed-references-principle.md RM-D1). It prints nothing about a claim:
 // only Discover warns one, and a caller reading this decides the finding's disposition.
 func validateSetOf(mods []PackModule, claims []PackSupersession) ([]ValidateEntry, Set) {
 	entries := validateModules(mods)

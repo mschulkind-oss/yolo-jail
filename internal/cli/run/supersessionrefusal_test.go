@@ -16,8 +16,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
 
-// supersessionrefusal_test.go is docs/design/reference-mismatch-diagnostics.md §7 steps 4
-// and 5: the launch REFUSES a selected pack's `supersedes` claim that matches no capability
+// supersessionrefusal_test.go pins docs/reference/stringly-typed-references-principle.md (RM-D2, RM-D3, RM-D4):
+// the launch REFUSES a selected pack's `supersedes` claim that matches no capability
 // any loophole of its pack set serves, with the discovery warning's own sentence, the fix,
 // and the skew clause when version.SourceSkew proves one.
 //
