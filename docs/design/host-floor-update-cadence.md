@@ -204,10 +204,14 @@ Every row must fail if its production call site is deleted, and none waits on a 
 
 ## Appendix A: Evidence
 
-Read at `fd75c97c4` (2026-11-27) and re-audited at `d72cde4d7` (2026-12-02) in the source; nothing was run.
+Read at `fd75c97c4` (2026-11-27), re-audited at `d72cde4d7` (2026-12-02) and `355a81b9b` (2026-12-08) in the source; nothing was run.
 
 - The gate, the stamp-first write and its two take-backs: `Floor.refresh` and `failedUpdate` in `internal/hostfloor/ensure.go`.
+  `Floor.refresh` also skips flake-pinned Nix closures (`st.Record.Via == NixProvisioner`, `f6d5ea08f`) alongside `InstallKindSource`
+  (untouched by this design).
   `checked` is read by `refresh` and set to the install time by the install, and by nothing else in `internal/` (`rg`).
+  `internal/tapprograms/fetch.go` (`07ff6c6f5`) defines its own `DefaultUpdateInterval` (1 h, PT-D15, private Homebrew tap fetches),
+  independent of `hostfloor.DefaultUpdateInterval` and untouched by this design.
 - The refuse-early guard (`15eb2abc1`): `Floor.HoldRefresh` in `internal/hostfloor/floor.go`, checked at the top of `Floor.refresh`
   in `internal/hostfloor/ensure.go`, and wired in `hostReadinessAct` (`internal/cli/hostreadiness.go`) after ordering
   `InstallKindSource` programs ahead of npm/native programs.
