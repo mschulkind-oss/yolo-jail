@@ -5,10 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -296,5 +299,281 @@ func TestEndToEndAgainstTheFakeYolo(t *testing.T) {
 	cmdline, _ := os.ReadFile("/proc/self/cmdline")
 	if bytes.Contains(cmdline, []byte(tok.Token)) {
 		t.Fatal("token in argv")
+	}
+}
+
+func scanTreeForSecrets(t *testing.T, roots []string, allowPath string, secrets ...string) {
+	t.Helper()
+	for _, root := range roots {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				return nil
+			}
+			if allowPath != "" && path == allowPath {
+				return nil
+			}
+			b, rerr := os.ReadFile(path)
+			if rerr != nil {
+				return rerr
+			}
+			for _, s := range secrets {
+				if s != "" && bytes.Contains(b, []byte(s)) {
+					t.Errorf("secret %q found in %s", s, path)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walking %s: %v", root, err)
+		}
+	}
+}
+
+func TestNoSecretResidueEndToEnd(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(base, "home")
+	logsDir := filepath.Join(home, ".local", "share", "yolo-jail", "logs")
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	for _, d := range []string{logsDir, cfgDir} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(logsDir, "launch.log"), []byte("existing log\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ws := filepath.Join(base, "workspace")
+	if err := os.MkdirAll(filepath.Join(ws, ".yolo", "logs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	tmpDir := filepath.Join(base, "tmp")
+	launchRoot := filepath.Join(tmpDir, "launch")
+	if err := os.MkdirAll(launchRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	scriptDir := filepath.Join(base, "script")
+	if err := os.MkdirAll(scriptDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	populated := td("approve-json-populated.json")
+	watchFile := watchOpening(t, scriptDir)
+
+	t.Setenv("HOME", home)
+	t.Setenv("TMPDIR", tmpDir)
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	t.Chdir(ws)
+
+	rec := filepath.Join(base, "rec.jsonl")
+	fake := fakeyolo.Install(t, fakeyolo.Script{
+		Record: rec,
+		JSON:   []fakeyolo.Run{{Stdout: populated}},
+		Watch:  []fakeyolo.Run{{Stdout: watchFile, Block: true}},
+	})
+
+	out, errb := newSyncBuf(), newSyncBuf()
+	opened := make(chan string, 4)
+	stdinR, _ := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, Env{
+			Yolo:             fake,
+			Args:             []string{"--reconcile", "50ms"},
+			LaunchRoot:       launchRoot,
+			Open:             func(path string) error { opened <- path; return nil },
+			Stdin:            stdinR,
+			Stdout:           out,
+			Stderr:           errb,
+			StdoutIsTerminal: true,
+		})
+	}()
+	stopped := false
+	stopQueue := func() {
+		if stopped {
+			return
+		}
+		stopped = true
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("run returned %v", err)
+			}
+		case <-time.After(guard):
+			t.Error("run did not return after cancel")
+		}
+	}
+	defer stopQueue()
+
+	link := waitLine(t, out, "Open: ")
+	m := regexp.MustCompile(`^Open: (http://127\.0\.0\.1:\d+)/#code=([A-Za-z0-9_-]{22})$`).FindStringSubmatch(link)
+	if m == nil {
+		t.Fatalf("link line %q", link)
+	}
+	origin, code := m[1], m[2]
+
+	var launchPath string
+	select {
+	case launchPath = <-opened:
+	case <-time.After(guard):
+		t.Fatal("opener was never called")
+	}
+	if strings.Contains(launchPath, code) {
+		t.Fatalf("launcher path %q contains code", launchPath)
+	}
+
+	roots := []string{home, ws, tmpDir}
+	// Before exchange: only the launcher file may hold the code.
+	scanTreeForSecrets(t, roots, launchPath, code)
+
+	cli := &http.Client{Timeout: guard}
+	do := func(method, path string, hdr map[string]string, body string) (int, string) {
+		req, _ := http.NewRequest(method, origin+path, strings.NewReader(body))
+		for k, v := range hdr {
+			req.Header.Set(k, v)
+		}
+		resp, err := cli.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+
+	st, body := do("POST", "/api/session", map[string]string{"Origin": origin, "Content-Type": "application/json"}, `{"code":"`+code+`"}`)
+	if st != 200 {
+		t.Fatalf("exchange: %d", st)
+	}
+	var tok struct{ Token string }
+	if err := json.Unmarshal([]byte(body), &tok); err != nil || tok.Token == "" {
+		t.Fatalf("bad session response: %v %q", err, body)
+	}
+
+	// Wait until the queue is Live (watch child has emitted its opening state), and also
+	// send a request carrying secrets in query/header to verify the server log omits them.
+	deadline := time.Now().Add(guard)
+	for {
+		st, body := do("GET", "/api/state?token="+tok.Token+"&code="+code, map[string]string{"Authorization": "Bearer " + tok.Token}, "")
+		if st != 200 {
+			t.Fatalf("state: %d", st)
+		}
+		var pub model.Published
+		if err := json.Unmarshal([]byte(body), &pub); err != nil {
+			t.Fatal(err)
+		}
+		if pub.Freshness.State == model.FreshLive {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never live: %+v", pub.Freshness)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// After exchange: the launcher file must be gone and neither code nor token may appear
+	// anywhere on disk.
+	if _, err := os.Stat(launchPath); !os.IsNotExist(err) {
+		t.Fatalf("launcher file survived exchange: %v", err)
+	}
+	scanTreeForSecrets(t, roots, "", code, tok.Token)
+
+	// Wait for at least one watch child and two json children so all child paths are exercised.
+	for {
+		calls := fakeyolo.Calls(t, rec)
+		var watches, jsons int
+		for _, c := range calls {
+			switch c.Mode {
+			case "watch":
+				watches++
+			case "json":
+				jsons++
+			}
+		}
+		if watches >= 1 && jsons >= 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected watch and json children, got %+v", calls)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	calls := fakeyolo.Calls(t, rec)
+	for _, c := range calls {
+		for _, a := range c.Args {
+			if strings.Contains(a, code) || strings.Contains(a, tok.Token) {
+				t.Fatalf("secret in child args %v", c.Args)
+			}
+		}
+		for _, e := range c.Env {
+			if strings.Contains(e, code) || strings.Contains(e, tok.Token) {
+				t.Fatalf("secret in child env")
+			}
+		}
+	}
+
+	if runtime.GOOS == "linux" {
+		checkProc := func(pid int, required bool) {
+			for _, name := range []string{"cmdline", "environ"} {
+				p := filepath.Join("/proc", strconv.Itoa(pid), name)
+				b, err := os.ReadFile(p)
+				if err != nil {
+					if !required && os.IsNotExist(err) {
+						continue
+					}
+					t.Fatalf("reading %s: %v", p, err)
+				}
+				for _, s := range []string{code, tok.Token} {
+					if bytes.Contains(b, []byte(s)) {
+						t.Fatalf("secret found in %s", p)
+					}
+				}
+			}
+		}
+		checkProc(os.Getpid(), true)
+		watchChecked := false
+		for _, c := range calls {
+			if c.Mode == "watch" {
+				checkProc(c.Pid, true)
+				watchChecked = true
+			} else {
+				checkProc(c.Pid, false)
+			}
+		}
+		if !watchChecked {
+			t.Fatal("did not inspect any watch child in /proc")
+		}
+	}
+
+	// Shut down and verify no residue remains on disk or in LaunchRoot.
+	stopQueue()
+	scanTreeForSecrets(t, roots, "", code, tok.Token)
+	entries, err := os.ReadDir(launchRoot)
+	if err != nil {
+		t.Fatalf("reading launchRoot: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("launchRoot not empty after shutdown: %v", entries)
+	}
+
+	for _, secret := range []string{code, tok.Token} {
+		if strings.Contains(errb.String(), secret) {
+			t.Fatalf("secret logged to stderr:\n%s", errb.String())
+		}
+	}
+	for _, l := range strings.Split(out.String(), "\n") {
+		if !strings.HasPrefix(l, "Open: ") && (strings.Contains(l, code) || strings.Contains(l, tok.Token)) {
+			t.Fatalf("secret printed outside Open line: %q", l)
+		}
 	}
 }
