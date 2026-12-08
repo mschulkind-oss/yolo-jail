@@ -729,29 +729,25 @@ func TestOutputPressureCancellationRestoresOwnedTerminal(t *testing.T) {
 
 func TestOutputPressureTTYCancellationDoesNotBlockReset(t *testing.T) {
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
-		t.Run(sig.String(), func(t *testing.T) { runFullTTYSignalCancellation(t, sig, false, false) })
+		t.Run(sig.String(), func(t *testing.T) { runFullTTYSignalCancellation(t, sig, false, false, false) })
 	}
 	// What the kernel's late flush into master's line discipline does to a TTY filled to
 	// EAGAIN, at its strongest: master is read before the signal. The pinned TTY must still
 	// give the pending suspension's reset no room, so the signal still finds it pending.
-	t.Run("master-drained-before-signal", func(t *testing.T) { runFullTTYSignalCancellation(t, syscall.SIGTERM, false, true) })
+	t.Run("master-drained-before-signal", func(t *testing.T) { runFullTTYSignalCancellation(t, syscall.SIGTERM, false, true, false) })
 	// Target 'S' is written right after c.Start(), before RunWithProxyObserved calls setRaw.
 	// Holding StageSpawned past 'S' proves the fixture waits for raw mode before sending ^Z:
 	// writing 0x1a while ISIG is still set lets the line discipline swallow it.
 	t.Run("target-ready-before-raw-tty", func(t *testing.T) {
-		runFullTTYSignalCancellationWithSpawnGate(t, syscall.SIGTERM, false, false, true)
+		runFullTTYSignalCancellation(t, syscall.SIGTERM, false, false, true)
 	})
 }
 
 func TestOutputPressureTTYWaitBoundsHelperStderr(t *testing.T) {
-	runFullTTYSignalCancellation(t, syscall.SIGTERM, true, false)
+	runFullTTYSignalCancellation(t, syscall.SIGTERM, true, false, false)
 }
 
-func runFullTTYSignalCancellation(t *testing.T, sig syscall.Signal, holdStderr, drainBeforeSignal bool) {
-	runFullTTYSignalCancellationWithSpawnGate(t, sig, holdStderr, drainBeforeSignal, false)
-}
-
-func runFullTTYSignalCancellationWithSpawnGate(t *testing.T, sig syscall.Signal, holdStderr, drainBeforeSignal, holdSpawned bool) {
+func runFullTTYSignalCancellation(t *testing.T, sig syscall.Signal, holdStderr, drainBeforeSignal, holdSpawned bool) {
 	master, slave, err := openPty()
 	if err != nil {
 		t.Skipf("cannot open pty: %v", err)
