@@ -5,6 +5,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full commit SHA on main to verify"
+        required: true
+        type: string
+
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('CI release {0}', inputs.sha) || format('CI ({0})', github.ref_name) }}
 
 permissions:
   contents: read
@@ -14,11 +22,11 @@ permissions:
 # (owner ruling, the same day). A superseded commit is not tested on its own; the newest one is,
 # and every push is made only after the local landing gate (`just check-ci`) passed on it. A pull
 # request's ref is its own, so each PR keeps only its newest run too. A cancelled run is not
-# re-run by rerun-unacquired.yml, and the release gate names the re-run when the exact commit it
-# needs was superseded.
+# re-run by rerun-unacquired.yml, and a release-request dispatch runs in its own non-cancelling
+# SHA-scoped group (`CI-release-<sha>`) so later main pushes cannot cancel it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'workflow_dispatch' && format('CI-release-{0}', inputs.sha) || format('{0}-{1}', github.workflow, github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 # Opt every JavaScript action into Node.js 24 ahead of GitHub's
 # 2026-06-02 default switch.  ``actions/upload-artifact@v5`` still
@@ -36,9 +44,28 @@ jobs:
   tcb-audit:
     runs-on: ubuntu-latest
     steps:
+      - name: Check the requested commit's form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! printf '%s\n' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::the sha input must be a full lowercase commit SHA, got '${SHA}'"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || '' }}
           fetch-depth: 0
+      - name: Check the requested commit is on main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::${SHA} is not on main; CI workflow_dispatch verifies only main's commits"
+            exit 1
+          fi
       - name: TCB-Audit trailer
         env:
           EVENT: ${{ github.event_name }}
@@ -47,10 +74,17 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.sha }}
+          TARGET_SHA: ${{ inputs.sha }}
         run: |
           if [ "$EVENT" = pull_request ]; then
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.txt"
             python3 scripts/check-tcb-audit.py --base "$PR_BASE" --head "$PR_HEAD" --pr-body-file "$RUNNER_TEMP/pr-body.txt"
+          elif [ "$EVENT" = workflow_dispatch ]; then
+            if git rev-parse --verify "${TARGET_SHA}^" >/dev/null 2>&1; then
+              python3 scripts/check-tcb-audit.py --base "${TARGET_SHA}^" --head "$TARGET_SHA"
+            else
+              echo "check-tcb-audit: root commit $TARGET_SHA has no parent; skipping"
+            fi
           else
             python3 scripts/check-tcb-audit.py --base "$PUSH_BEFORE" --head "$PUSH_AFTER"
           fi
@@ -63,7 +97,28 @@ jobs:
   vulncheck:
     runs-on: ubuntu-latest
     steps:
+      - name: Check the requested commit's form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! printf '%s\n' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::the sha input must be a full lowercase commit SHA, got '${SHA}'"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || '' }}
+          fetch-depth: 0
+      - name: Check the requested commit is on main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::${SHA} is not on main; CI workflow_dispatch verifies only main's commits"
+            exit 1
+          fi
       # go.mod records the minimum Go version (1.26.0); using go-version-file would scan that old
       # patch release against stdlib CVEs already fixed in later 1.26.x patches. Scan the latest
       # 1.26.x patch toolchain instead.
@@ -80,11 +135,42 @@ jobs:
   secrets-scan:
     runs-on: ubuntu-latest
     steps:
+      - name: Check the requested commit's form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! printf '%s\n' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::the sha input must be a full lowercase commit SHA, got '${SHA}'"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || '' }}
           fetch-depth: 0
+      - name: Check the requested commit is on main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::${SHA} is not on main; CI workflow_dispatch verifies only main's commits"
+            exit 1
+          fi
+      - name: Determine scan range on workflow_dispatch
+        id: scan-range
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if parent=$(git rev-parse --verify "${SHA}^" 2>/dev/null); then
+            echo "base=${parent}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "head=${SHA}" >> "$GITHUB_OUTPUT"
       - uses: trufflesecurity/trufflehog@8b570972cef51d425045781168f13dcc8687d1ef # main
         with:
+          base: ${{ steps.scan-range.outputs.base }}
+          head: ${{ steps.scan-range.outputs.head }}
           extra_args: --only-verified
 
   # The Go tree gets its own job, running the SAME gate as the local landing
@@ -103,6 +189,15 @@ jobs:
   check-go:
     runs-on: ubuntu-latest
     steps:
+      - name: Check the requested commit's form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! printf '%s\n' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::the sha input must be a full lowercase commit SHA, got '${SHA}'"
+            exit 1
+          fi
       # Full history AND TAGS, which the short suite reads: release compatibility probes use
       # valid local version tags ordered independently of commit ancestry. The attach and packs'
       # previous-release checks exclude a tag on candidate HEAD; tap-install-check includes it
@@ -116,7 +211,18 @@ jobs:
       # Under GitHub Actions a missing valid local tag is a failure, not a skip.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || '' }}
           fetch-depth: 0
+
+      - name: Check the requested commit is on main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::${SHA} is not on main; CI workflow_dispatch verifies only main's commits"
+            exit 1
+          fi
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -231,12 +337,32 @@ jobs:
         shard: [1, 2, 3]
     if: >
       github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
       github.event.pull_request.head.repo.full_name == github.repository
     steps:
+      - name: Check the requested commit's form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! printf '%s\n' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::the sha input must be a full lowercase commit SHA, got '${SHA}'"
+            exit 1
+          fi
       # Tags too, for the same last-release tests check-go runs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || '' }}
           fetch-depth: 0
+      - name: Check the requested commit is on main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::${SHA} is not on main; CI workflow_dispatch verifies only main's commits"
+            exit 1
+          fi
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -294,9 +420,28 @@ jobs:
     runs-on: ${{ matrix.os }}
     needs: check-go
     steps:
+      - name: Check the requested commit's form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! printf '%s\n' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::the sha input must be a full lowercase commit SHA, got '${SHA}'"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || '' }}
           fetch-depth: 0
+      - name: Check the requested commit is on main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::${SHA} is not on main; CI workflow_dispatch verifies only main's commits"
+            exit 1
+          fi
 
       # GitHub-hosted runners start with ~14 GB free on /.  A full nix build
       # of yolo-jail (chromium + gcc + podman + nix) needed ~8 GB of store
@@ -387,9 +532,28 @@ jobs:
     env:
       INTEGRATION_SHARDS: 2
     steps:
+      - name: Check the requested commit's form
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! printf '%s\n' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::the sha input must be a full lowercase commit SHA, got '${SHA}'"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || '' }}
           fetch-depth: 0
+      - name: Check the requested commit is on main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::${SHA} is not on main; CI workflow_dispatch verifies only main's commits"
+            exit 1
+          fi
 
       # Same disk pressure considerations as build-image.  Loading the image
       # into podman's rootless store doubles its on-disk footprint, and the

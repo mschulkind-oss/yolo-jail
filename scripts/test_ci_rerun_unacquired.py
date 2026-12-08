@@ -126,14 +126,21 @@ class Workflow(unittest.TestCase):
 
     def test_ci_and_apple_container_cancel_superseded_runs(self):
         # The ruling of 2026-11-03: one run per workflow and ref. ci.yml cancels the older run in
-        # progress; the slow Mac-only apple-container.yml lets the running one finish and replaces
+        # progress on push/pull_request (while isolating workflow_dispatch runs by inputs.sha);
+        # the slow Mac-only apple-container.yml lets the running one finish and replaces
         # only a queued one, or a burst of pushes cancels every run before it completes.
-        for name, cancel in (("ci.yml", "true"), ("apple-container.yml", "false")):
-            body = (WORKFLOW.parent / name).read_text()
-            block = re.search(r"^concurrency:\n((?:  .+\n)+)", body, re.M)
-            self.assertIsNotNone(block, "%s has no top-level concurrency group" % name)
-            self.assertIn("group: ${{ github.workflow }}-${{ github.ref }}", block.group(1), name)
-            self.assertIn("cancel-in-progress: " + cancel, block.group(1), name)
+        ci_body = (WORKFLOW.parent / "ci.yml").read_text()
+        ci_block = re.search(r"^concurrency:\n((?:  .+\n)+)", ci_body, re.M)
+        self.assertIsNotNone(ci_block, "ci.yml has no top-level concurrency group")
+        self.assertIn("format('{0}-{1}', github.workflow, github.ref)", ci_block.group(1), "ci.yml")
+        self.assertIn("format('CI-release-{0}', inputs.sha)", ci_block.group(1), "ci.yml")
+        self.assertIn("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}", ci_block.group(1), "ci.yml")
+
+        ac_body = (WORKFLOW.parent / "apple-container.yml").read_text()
+        ac_block = re.search(r"^concurrency:\n((?:  .+\n)+)", ac_body, re.M)
+        self.assertIsNotNone(ac_block, "apple-container.yml has no top-level concurrency group")
+        self.assertIn("group: ${{ github.workflow }}-${{ github.ref }}", ac_block.group(1), "apple-container.yml")
+        self.assertIn("cancel-in-progress: false", ac_block.group(1), "apple-container.yml")
 
     def test_it_never_reruns_a_fork(self):
         self.assertIn("github.event.workflow_run.head_repository.full_name == github.repository", self.text)
