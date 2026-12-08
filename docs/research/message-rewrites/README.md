@@ -1,22 +1,24 @@
 ---
 title: User-facing message rewrites
 status: accepted
-stage: CURRENT
+stage: GRADUATED
 planning-actions: none
 date: 2026-11-07
-next: "Apply the settled style rules (S1–S13) across the six parts and the four uncovered files listed below, in the per-part sweep tasks t3–t8 of docs/design/anti-slop-and-test-overhaul-plan.md"
 tags: [research, messages, cli, ux, audit]
-summary: "A six-part audit of every user- and agent-facing message in yolo (snapshot from 2026-11-07), measured against the plain-language and happy-path principles. Every wrong-today bug and verb gap it found is now fixed; the language sweep across ~1,100 messages follows the settled style rules in the message-shape section of docs/reference/plain-language-principle.md (S1–S13)."
+summary: "A six-part audit of every user- and agent-facing message in yolo (snapshot from 2026-11-07), measured against the plain-language and happy-path principles. Every wrong-today bug, missing config verb, and plain-language sweep across all six partitions has landed; the standing rules (1–8 and S1–S13, MSG-D1–MSG-D5) live in docs/reference/plain-language-principle.md."
 ---
 
 # User-facing message rewrites
 
-**Status:** CURRENT — re-audited 2026-12-03 against `d6e0b8df6ca2`. Every wrong-today bug and
-missing verb this audit found has landed; the language sweep across the six parts is the sweep tasks t3–t8 of
-[the overhaul plan](../../design/anti-slop-and-test-overhaul-plan.md). They follow the settled style
-rules ([`S1`–`S13`](../../reference/plain-language-principle.md#message-shape), backed by designer
-decisions `MSG-D1`–`MSG-D5`, reversible by the owner) now in
-[`plain-language-principle.md`](../../reference/plain-language-principle.md).
+**Status:** GRADUATED, 2026-12-08. The standing rules (`1`–`8` and [`S1`–`S13`](../../reference/plain-language-principle.md#message-shape),
+backed by designer decisions `MSG-D1`–`MSG-D5`, reversible by the owner) and the sweep record live
+in [`plain-language-principle.md`](../../reference/plain-language-principle.md) (moved in
+`7356f0e4a`, which removed `docs/design/message-style.md`). Every wrong-today bug and missing verb
+this audit found has landed, and all six sweep parts (`t3`–`t8` of
+[the overhaul plan](../../design/anti-slop-and-test-overhaul-plan.md)) have been applied
+(`47276960d`, `023708f2d`, `4f2f8dd19`, `d833fa4a7`, `e2051d557`, `9100b43ac`). What stays under
+`docs/research/message-rewrites/` is the historical six-part before/after audit archive from
+2026-11-07.
 
 This is an audit of every message yolo prints to a person or to an agent, measured against
 [the plain-language principle](../../reference/plain-language-principle.md): write to the reader
@@ -30,34 +32,34 @@ principle's rule N.
    text that can never print. These were bugs, fixed first and on their own, from
    [Messages that are wrong today](#messages-that-are-wrong-today) and each part's "Wrong today"
    section. All of them are now fixed.
-2. **Messages that are badly written** — true, but not in the plain-language style. This is the
+2. **Messages that are badly written** — true, but not in the plain-language style. This was the
    language sweep, done afterwards, from [the patterns](#patterns-that-recur-across-the-parts)
    and the parts' before/after entries. The style those rewrites follow — voice, the order of a
-   refusal, where a command goes, how a path is shown — is settled in
+   refusal, where a command goes, how a path is shown — lives in
    [the message-shape rules](../../reference/plain-language-principle.md#message-shape) (`S1`–`S13`,
-   designer decisions `MSG-D1`–`MSG-D5`, reversible by the owner); the parts' Afters are reworded
-   to its rules before they are applied.
+   designer decisions `MSG-D1`–`MSG-D5`, reversible by the owner). All six parts have now been
+   applied.
 
-Each part below lists messages that break a rule. Each entry gives the current text ("Before"), a
-proposed rewrite ("After") and the rule it breaks ("Why"). This is research: it changes no code,
-and the language sweep has not been applied yet.
+Each part below lists messages that broke a rule at the 2026-11-07 snapshot. Each entry gives the
+original text ("Before"), the proposed rewrite ("After") and the rule it broke ("Why"). Where a
+proposed After conflicted with `S1`–`S13`, the moved rules won.
 
 The audit is a snapshot of the tree on 2026-11-07. Line numbers move as code changes, so treat
-each `file:line` as the place to start looking, not a promise.
+each `file:line` as a historical locator.
 
 ## The parts
 
 The source was split by package. Each part was read once, then read again to settle what the first
 pass left open.
 
-| Part | Covers |
-|---|---|
-| [CLI commands](cli.md) | `internal/cli` (top level), including `yolo --help`, every command's usage text and `config_ref.txt` |
-| [Launching and `yolo check`](launch-and-check.md) | `internal/cli/run`, `internal/cli/check` |
-| [Inside the jail](jail-boot.md) | `internal/entrypoint`, `internal/jailcontent` (the briefing and the built-in skills an agent reads), every `cmd/` binary |
-| [Config](config.md) | `internal/config`, `internal/configedit`, `internal/configmigrate`, `internal/configdoc` |
-| [Packs](packs.md) | `internal/packload`, `packdecl`, `packsrc`, `agentcfg`, `render`, `hostskills`, `loopholes`, `loopholedecl`, `hostfloor` |
-| [Brokers, macOS and the rest](brokers-macos-rest.md) | every other `internal/` package: the git and GitHub brokers, approvals, `callbroker`, macos-user, images, self-update, auth daemons |
+| Part | Covers | Sweep commit |
+|---|---|---|
+| [CLI commands](cli.md) | `internal/cli` (top level), including `yolo --help`, every command's usage text and `config_ref.txt` | `47276960d` |
+| [Launching and `yolo check`](launch-and-check.md) | `internal/cli/run`, `internal/cli/check` | `023708f2d` |
+| [Inside the jail](jail-boot.md) | `internal/entrypoint`, `internal/jailcontent` (the briefing and the built-in skills an agent reads), every `cmd/` binary | `4f2f8dd19` |
+| [Config](config.md) | `internal/config`, `internal/configedit`, `internal/configmigrate`, `internal/configdoc` | `d833fa4a7` |
+| [Packs](packs.md) | `internal/packload`, `packdecl`, `packsrc`, `agentcfg`, `render`, `hostskills`, `loopholes`, `loopholedecl`, `hostfloor` | `e2051d557` |
+| [Brokers, macOS and the rest](brokers-macos-rest.md) | every other `internal/` package: the git and GitHub brokers, approvals, `callbroker`, macos-user, images, self-update, auth daemons | `9100b43ac` |
 
 Each part opens with its own patterns: one problem repeated across many messages, with a single
 fix for all of them. After that come the individual entries. Each part ends with "Wrong today"
@@ -139,11 +141,12 @@ The parts left these open. Each followed from a standing rule, so none waited on
    `internal/config/hostfloor.go`).*
 3. **Skill-file cuts.** The two built-in skills and the skills briefing are agent-facing text, so
    rules 6 and 8 apply: cut history and internals an agent does not need to act
-   ([jail-boot.md](jail-boot.md)). Done in the language sweep.
+   ([jail-boot.md](jail-boot.md)). *Applied in `4f2f8dd19`.*
 4. **Bug-only refusals.** A refusal only a yolo bug can cause ends by saying so and linking the
    issues page: the [happy path principle](../../reference/happy-path-principle.md) requires
    naming who can act ([jail-boot.md](jail-boot.md)), now also codified as rule
-   [`S11`](../../reference/plain-language-principle.md#s11). Done in the language sweep.
+   [`S11`](../../reference/plain-language-principle.md#s11). *Applied in the six sweep commits
+   above.*
 5. **Two unconfirmed facts** behind rewrites, verified against the tree on 2026-12-03:
    - **Overlay file naming** (`internal/packoverlay/conventional.go`, `conventionalIdentity`):
      conventional overlay files are named `<agent>-<surface>[@<profile>].<ext>` with `.jsonc`,

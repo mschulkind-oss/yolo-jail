@@ -125,10 +125,12 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     tighten 2-minute Mac and Linux onboarding, cut verbose unconsidered launch/boot logging, and eliminate
     weird or over-clever prose.
 
-14. [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../reference/plain-language-principle.md#message-shape) — apply
-    rules `S1`–`S13` from [`plain-language-principle.md`](../reference/plain-language-principle.md) over
-    [the message audit](../research/message-rewrites/README.md), alongside
-    [a local startup-message gallery](../design/startup-message-gallery.md#the-architecture-in-one-picture) and
+14. [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../reference/plain-language-principle.md#message-shape) —
+    applied rules `S1`–`S13` from [`plain-language-principle.md`](../reference/plain-language-principle.md)
+    across all six partitions of [the message audit](../research/message-rewrites/README.md)
+    (graduated 2026-12-08; wrong-today fixes and `S1`–`S13` sweep commits recorded in
+    [`plain-language-principle.md`](../reference/plain-language-principle.md#sweep-record)),
+    alongside [a local startup-message gallery](../design/startup-message-gallery.md#the-architecture-in-one-picture) and
     [CLI visual polish](cli-visual-polish.md#per-command-checklist).
 
 15. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) — cherry-pick

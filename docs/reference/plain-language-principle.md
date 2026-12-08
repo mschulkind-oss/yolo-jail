@@ -1,6 +1,6 @@
 ---
 status: current
-verified: 2026-11-09
+verified: 2026-12-08
 summary: "Everything yolo writes for a reader who is not reading its code — printed messages, usage text, the agent briefing and skills, the user guide, the changelog — is written to that reader, in their terms, in plain sentences, and names what to do next."
 tags: [principle, cli, ux, errors, docs, writing]
 ---
@@ -26,7 +26,7 @@ skills).
 
 ## The rules
 
-The numbers are stable: the [message audit](../research/message-rewrites/README.md) cites them.
+The numbers are stable: the graduated [message audit](../research/message-rewrites/README.md) cites them.
 
 1. **Write to the reader, in their terms.** Say what they can now do, see or must do. Name no
    package, Go symbol, commit hash, or file the reader never touches. A file they do touch
@@ -52,8 +52,8 @@ The numbers are stable: the [message audit](../research/message-rewrites/README.
 ## Message shape
 
 The rules above say what a message must not contain. These thirteen say how one is shaped. They
-are named `S1`–`S13` (the ids are coined here as stable anchors, and the sweep tasks and the
-[message audit](../research/message-rewrites/README.md) cite them). Five designer decisions from
+are named `S1`–`S13` (the ids are coined here as stable anchors, and the graduated
+[message audit](../research/message-rewrites/README.md) cites them). Five designer decisions from
 2026-12-02, `MSG-D1`–`MSG-D5`, settled the open questions behind them; the owner may reverse
 them.
 
@@ -103,6 +103,20 @@ them.
 - **Advice names a `yolo` verb, not a file to hand-edit** (AGENTS.md, "Config is TOML"). Keep the
   verb's exact spelling, its flags, and any `%s`-style placeholder and what fills it.
 - American English.
+
+## Sweep record
+
+The 2026-11-07 six-part message audit ([`docs/research/message-rewrites/README.md`](../research/message-rewrites/README.md),
+now `GRADUATED`) drove two completed passes over the codebase:
+
+- **Wrong-today fixes** (false advice, JSON snippets in TOML advice, missing config verbs,
+  unreachable branches, formatting bugs): `de5c3a223`, `ad7b7161b`, `90b74519d`, `f610d55a1`,
+  `c879f67ed`, `2bbdd801f`, `98feb08a3`, `c0bcff2ff`, and `e4a9a7a85`.
+- **Plain-language sweep (`S1`–`S13`):** `47276960d` (`internal/cli`), `023708f2d`
+  (`internal/cli/run` and `internal/cli/check`), `4f2f8dd19` (`internal/entrypoint`,
+  `internal/jailcontent`, `cmd/*`), `d833fa4a7` (`internal/config*`), `e2051d557` (packs,
+  rendering, loopholes, host floor), and `9100b43ac` (brokers, macOS, storage, and remaining
+  packages).
 
 ## Read it back
 
