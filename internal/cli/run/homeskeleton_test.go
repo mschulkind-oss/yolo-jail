@@ -545,7 +545,7 @@ func assertEveryHomeBindHasASkeletonEntry(t *testing.T, argv []string, skeleton 
 // the golden fixture and for one that exercises every config-driven kind.
 func TestEveryHomeBindHasASkeletonEntry(t *testing.T) {
 	t.Run("golden", func(t *testing.T) {
-		home := t.TempDir()
+		home := evalTempDir(t)
 		t.Setenv("HOME", home)
 		emptyLoopholeDirs(t)
 		o := goldenOptions("/ws", home)
@@ -557,10 +557,10 @@ func TestEveryHomeBindHasASkeletonEntry(t *testing.T) {
 	})
 
 	t.Run("every config-driven kind", func(t *testing.T) {
-		home := t.TempDir()
+		home := evalTempDir(t)
 		t.Setenv("HOME", home)
 		emptyLoopholeDirs(t)
-		ws := t.TempDir()
+		ws := evalTempDir(t)
 		o := goldenOptions(ws, home)
 		o.Stdout, o.Stderr = discardBuf(), discardBuf()
 

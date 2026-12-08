@@ -58,8 +58,8 @@ func TestNoHostHomeBindSurvivesOnAppleContainer(t *testing.T) {
 // home, and then only the exclusion below separates a grant from ordinary plumbing.
 func hostHomeSourcedMounts(t *testing.T, rt string) map[string]string {
 	t.Helper()
-	ws := t.TempDir()
-	home := t.TempDir()
+	ws := evalTempDir(t)
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 

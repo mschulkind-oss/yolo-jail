@@ -113,7 +113,7 @@ func goldenOptions(workspace, home string) *Options {
 // drift, since the entrypoint depends on the exact flags and env.
 func TestAssembleRunCmdPodmanLinuxGolden(t *testing.T) {
 	ws := "/ws"
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions(ws, home)
@@ -289,7 +289,7 @@ func TestAssembleCacheRelocations(t *testing.T) {
 // against the frozen argv: adding the feature must be a pure no-op for every
 // user who has not configured it.
 func TestAssembleCacheRelocationsNoneMatchesGolden(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions("/ws", home)
@@ -369,7 +369,7 @@ func TestAssembleWritableHomeDirs(t *testing.T) {
 // TestAssembleWritableHomeDirsNoneMatchesGolden pins the empty case against the
 // frozen argv: the feature must be a pure no-op for anyone not using it.
 func TestAssembleWritableHomeDirsNoneMatchesGolden(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions("/ws", home)

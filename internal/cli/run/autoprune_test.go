@@ -32,7 +32,7 @@ func writeUserAutoprune(t *testing.T, home, body string) {
 // TestAssembleWritableHomeDirsNoneMatchesGolden makes, and for a stronger reason: this one
 // deletes files.
 func TestAutopruneEmitsNothingByDefault(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	emptyLoopholeDirs(t)

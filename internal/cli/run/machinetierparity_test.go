@@ -55,8 +55,8 @@ func TestMachineWideMountsReachBothContainerBackends(t *testing.T) {
 // /home/agent mount itself is excluded (see the waiver above).
 func nestedMachineTierMounts(t *testing.T, rt string) map[string]string {
 	t.Helper()
-	ws := t.TempDir()
-	home := t.TempDir()
+	ws := evalTempDir(t)
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions(ws, home)

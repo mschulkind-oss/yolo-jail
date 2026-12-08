@@ -151,7 +151,7 @@ func TestAliasDestinationNestsInsideTheCacheMount(t *testing.T) {
 // machine with no recognised host store pays nothing for this feature, and the
 // launcher's default probe must not be able to change that.
 func TestNoAliasArgvMatchesGolden(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions("/ws", home)
@@ -712,7 +712,7 @@ func TestPlanHostCASAliasAliasesPackageCachesOnlyOnRootless(t *testing.T) {
 // host side is the one planHostCASAlias hands hostcas — or the stranded path the
 // launch pre-creates would not be the directory the mount lands on.
 func TestEveryJailRootIsABindThePodmanArgvEmits(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions("/ws", home)

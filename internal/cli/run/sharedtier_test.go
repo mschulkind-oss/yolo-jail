@@ -39,8 +39,8 @@ func TestSharedDirsAreMountedFromGlobalHomeOnEveryContainerBackend(t *testing.T)
 
 	for _, rt := range []string{"podman", "container"} {
 		t.Run(rt, func(t *testing.T) {
-			ws := t.TempDir()
-			home := t.TempDir()
+			ws := evalTempDir(t)
+			home := evalTempDir(t)
 			t.Setenv("HOME", home)
 			emptyLoopholeDirs(t)
 			o := goldenOptions(ws, home)

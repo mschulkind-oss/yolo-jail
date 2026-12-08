@@ -981,7 +981,8 @@ func TestLaunchInputCleanupLockFailureReportsWithoutPayload(t *testing.T) {
 
 func assembledPrivateFixtureMounts(t *testing.T, workspace, cname string) []string {
 	t.Helper()
-	home := t.TempDir()
+	home := evalTempDir(t)
+	resolvedWS := resolveBindSource(workspace)
 	t.Setenv("HOME", home)
 	o := goldenOptions(workspace, home)
 	input := &assembleInput{cfg: newConfig(), rt: "podman", cname: cname,
@@ -1006,7 +1007,9 @@ func assembledPrivateFixtureMounts(t *testing.T, workspace, cname string) []stri
 			continue
 		}
 		if _, err := os.Lstat(mount.src); os.IsNotExist(err) {
-			if !strings.HasPrefix(mount.src, home+string(os.PathSeparator)) && !strings.HasPrefix(mount.src, workspace+string(os.PathSeparator)) {
+			if !strings.HasPrefix(mount.src, home+string(os.PathSeparator)) &&
+				!strings.HasPrefix(mount.src, workspace+string(os.PathSeparator)) &&
+				!strings.HasPrefix(mount.src, resolvedWS+string(os.PathSeparator)) {
 				t.Fatalf("assembler referenced missing source outside fixture: %s", mount.src)
 			}
 			if err := os.MkdirAll(mount.src, 0o700); err != nil {

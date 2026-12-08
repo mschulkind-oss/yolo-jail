@@ -606,7 +606,7 @@ func TestTheHerdrHintReachesTheSessionClientAlone(t *testing.T) {
 // and neither it nor the first session's exec names any HERDR_ variable.
 func TestAHerdrPaneLeavesNoHerdrVariableOnTheContainerArgv(t *testing.T) {
 	ws := "/ws"
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions(ws, home)

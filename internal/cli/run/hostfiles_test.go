@@ -318,13 +318,13 @@ func TestAHostFilesEntryUnderAnUnselectedPacksDirIsStaged(t *testing.T) {
 		{"codex selected", []string{"claude", "codex"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
+			home := evalTempDir(t)
 			t.Setenv("HOME", home)
 			emptyLoopholeDirs(t)
 			o := goldenOptions("/ws", home)
 			o.Stdout, o.Stderr = discardBuf(), discardBuf()
 			packs := packsFixture(t, tc.packs...)
-			wsState := filepath.Join(t.TempDir(), "home")
+			wsState := filepath.Join(evalTempDir(t), "home")
 			if err := os.MkdirAll(wsState, 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -516,11 +516,11 @@ func assertUniqueBindDests(t *testing.T, argv []string) {
 // the skeleton.
 func hostFilesLaunch(t *testing.T, packNames []string, writableHomeDirs []any, entries []config.HostFileEntry) (argv []string, wsState, skeleton string) {
 	t.Helper()
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	packs := packsFixture(t, packNames...)
-	ws := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: discardBuf()}
+	ws := &Options{Workspace: evalTempDir(t), Stdout: discardBuf(), Stderr: discardBuf()}
 
 	in := relocationInput(t, "podman", "", nil)
 	in.cfg.Set("writable_home_dirs", writableHomeDirs)

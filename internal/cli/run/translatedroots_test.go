@@ -336,12 +336,13 @@ func TestADaemonRefusalIsTheOneFailureALaunchSays(t *testing.T) {
 
 // mapLaunch assembles a podman launch with the host nix daemon mounted, and returns the map
 // its argv states (nil when it states none).
-func mapLaunch(t *testing.T, getenv func(string) string, sealed bool) (nixroots.HostMap, *assembleInput) {
+func mapLaunch(t *testing.T, getenv func(string) string, sealed bool) (nixroots.HostMap, *assembleInput, string) {
 	t.Helper()
-	home := t.TempDir()
+	home := evalTempDir(t)
+	ws := filepath.Join(home, "code", "proj")
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
-	o := goldenOptions("/home/u/code/proj", home)
+	o := goldenOptions(ws, home)
 	o.PathExists = func(p string) bool { return p == hostNixSocket || p == hostNixStore }
 	o.Getenv = getenv
 	in := &assembleInput{
@@ -351,10 +352,10 @@ func mapLaunch(t *testing.T, getenv func(string) string, sealed bool) (nixroots.
 		imageRef:     goldenImageRef,
 		jailPrefix:   goldenJailPrefix,
 		packs:        claudePackFixture(t),
-		agentsPath:   "/home/u/.local/share/yolo-jail/agents/yolo-proj-abcd1234",
+		agentsPath:   filepath.Join(home, ".local/share/yolo-jail/agents/yolo-proj-abcd1234"),
 		homeSkeleton: goldenHomeSkeleton,
-		wsState:      "/home/u/code/proj/.yolo/home",
-		miseStore:    "/home/u/.local/share/yolo-jail/mise",
+		wsState:      filepath.Join(ws, ".yolo/home"),
+		miseStore:    filepath.Join(home, ".local/share/yolo-jail/mise"),
 		yoloVersion:  "9.9.9-test",
 		mountTargets: map[string]struct{}{},
 		sealed:       sealed,
@@ -376,7 +377,7 @@ func mapLaunch(t *testing.T, getenv func(string) string, sealed bool) (nixroots.
 			}
 		}
 	}
-	return m, in
+	return m, in, ws
 }
 
 // THE HOST HALF, and the link between the halves: a host launch with the nix daemon mounted
@@ -384,7 +385,7 @@ func mapLaunch(t *testing.T, getenv func(string) string, sealed bool) (nixroots.
 // translates to the workspace's home overlay on the host, while the read-only home skeleton
 // and the scratch /tmp stay masks.
 func TestAHostLaunchStatesTheMapItsJailRootsThrough(t *testing.T) {
-	m, in := mapLaunch(t, func(string) string { return "" }, false)
+	m, in, ws := mapLaunch(t, func(string) string { return "" }, false)
 	if m == nil {
 		t.Fatalf("a launch mounting the host nix daemon stated no %s", nixroots.MapEnv)
 	}
@@ -392,7 +393,7 @@ func TestAHostLaunchStatesTheMapItsJailRootsThrough(t *testing.T) {
 		jail, want string
 		ok         bool
 	}{
-		{"/workspace/result", "/home/u/code/proj/result", true},
+		{"/workspace/result", filepath.Join(ws, "result"), true},
 		// The jail's paths.BuildDir(), under ~/.local: where the image, prefix and package
 		// roots live (NR-D2's "a mapped bind").
 		{"/home/agent/.local/share/yolo-jail/build/prefix-roots/0123456789abcdef",
@@ -412,7 +413,7 @@ func TestAHostLaunchStatesTheMapItsJailRootsThrough(t *testing.T) {
 // Only a jail with the host's nix daemon reads the map, and a sealed build is withheld the
 // daemon (seal.go), so neither states one.
 func TestNoMapWithoutTheHostNixDaemon(t *testing.T) {
-	if m, _ := mapLaunch(t, func(string) string { return "" }, true); m != nil {
+	if m, _, _ := mapLaunch(t, func(string) string { return "" }, true); m != nil {
 		t.Errorf("a sealed launch stated a host path map: %v", m)
 	}
 	home := t.TempDir()

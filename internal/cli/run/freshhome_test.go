@@ -72,7 +72,7 @@ func TestFreshHomeLaunchBindsANewEmptyHome(t *testing.T) {
 // TestFreshHomeContainerLaunchBindsTheFreshHome is the same call site on the podman arm: the
 // container argv tells the session the fresh home, and every home bind's source is beneath it.
 func TestFreshHomeContainerLaunchBindsTheFreshHome(t *testing.T) {
-	ws := t.TempDir()
+	ws := evalTempDir(t)
 	argv, printed := fakePodmanLaunchIn(t, ws, "", func(o *Options) { o.FreshHome = true })
 	if argv == nil {
 		t.Fatalf("the launch never reached podman run:\n%s", printed)

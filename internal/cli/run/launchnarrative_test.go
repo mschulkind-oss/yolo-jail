@@ -129,8 +129,8 @@ func TestLaunchNarrativeColdAndWarmWithOneAgentPack(t *testing.T) {
 	hostLauncher(t)
 	home := packHome(t)
 	writeUserConfigTOML(t, home, "packs = [\"claude\"]\n")
-	ws := t.TempDir()
-	bin := t.TempDir()
+	ws := evalTempDir(t)
+	bin := evalTempDir(t)
 	if err := os.WriteFile(filepath.Join(bin, "podman"), []byte("#!/bin/sh\nexit 3\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}

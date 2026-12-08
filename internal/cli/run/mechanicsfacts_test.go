@@ -281,7 +281,7 @@ func TestMechanicsFactsIncludeLocalConfigScopeAndHostBackendTiming(t *testing.T)
 }
 
 func TestMechanicsHostFileFactUsesEmittedBackingAndOriginalSource(t *testing.T) {
-	source := filepath.Join(t.TempDir(), "npmrc")
+	source := filepath.Join(evalTempDir(t), "npmrc")
 	if err := os.WriteFile(source, []byte("registry=https://example.invalid"), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -54,7 +54,7 @@ func TestThePersistenceMapIsTheMountPlan(t *testing.T) {
 		{"podman-sealed", "podman", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
+			home := evalTempDir(t)
 			t.Setenv("HOME", home)
 			emptyLoopholeDirs(t)
 			o := goldenOptions("/ws", home)

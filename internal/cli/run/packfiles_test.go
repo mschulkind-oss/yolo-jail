@@ -30,7 +30,7 @@ func filesMounts(argv []string, destRel string) []string {
 // `from` path a single FILE instead of a directory (the Apple Container case).
 func filesPack(t *testing.T, name, from, into string, contents map[string]string) *packload.Pack {
 	t.Helper()
-	root := t.TempDir()
+	root := evalTempDir(t)
 	if len(contents) == 0 {
 		// MkdirAll first: a `files` `from` may name a file NESTED in the pack
 		// ("files/models.json" on the host this was measured from), not only one at the root.
@@ -225,7 +225,7 @@ func TestAppleContainerSnapshotIsRetiredOnlyWhileUnchanged(t *testing.T) {
 // on KindSkills and KindBriefing and never on KindFiles. This asserts the bind the
 // footprint and the host refusal string both already promised.
 func TestAssemblePackFilesMount(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions("/ws", home)
@@ -287,7 +287,7 @@ func TestPackFilesTargetsResolvesAddressedSlot(t *testing.T) {
 // argv: delivering the kind must be a pure no-op for every pack that does not declare it
 // (none of the six shipped packs does).
 func TestAssemblePackFilesNoneMatchesGolden(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions("/ws", home)
@@ -377,7 +377,7 @@ func TestAssemblePackFilesSingleFileMaterializesOnAppleContainer(t *testing.T) {
 // binds a single file fine, so it must still get a real mount rather than a copy (a copy
 // would silently stop tracking edits to the pack's tree).
 func TestAssemblePackFilesSingleFileMountsOnPodman(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions("/ws", home)

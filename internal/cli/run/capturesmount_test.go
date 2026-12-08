@@ -63,7 +63,7 @@ func captureAssembleInput(t *testing.T, rt, capturesDir string) []string {
 // files are frozen at admit, so a jail that could rewrite one would be rewriting bytes every
 // other workspace on the machine runs.
 func TestPodmanBindsTheCaptureStoreReadOnly(t *testing.T) {
-	store := t.TempDir()
+	store := evalTempDir(t)
 	got := captureAssembleInput(t, "podman", store)
 
 	if want := store + ":/ctx/captures:ro"; !slices.Contains(got, want) {

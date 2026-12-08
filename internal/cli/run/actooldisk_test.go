@@ -38,7 +38,7 @@ func miseMountSource(argv []string) string {
 }
 
 func TestAppleContainerMountsItsWorkspacesOwnToolDisk(t *testing.T) {
-	ws, home := t.TempDir(), t.TempDir()
+	ws, home := evalTempDir(t), evalTempDir(t)
 	t.Setenv("HOME", home)
 	o, in, _ := acPackInput(t, ws, home)
 

@@ -122,7 +122,7 @@ esac
 
 func darwinTestEvent(t *testing.T) brokerstore.EventView {
 	t.Helper()
-	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(time.Second)
 	return brokerstore.EventView{
 		Schema: 1,
 		Event:  "request-filed",

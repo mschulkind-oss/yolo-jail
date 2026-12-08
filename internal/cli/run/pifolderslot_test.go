@@ -33,7 +33,7 @@ func shippedPiPack(t *testing.T) *packload.Pack {
 // piFolderContentPack addresses pi with one folder laid out as a pi package.
 func piFolderContentPack(t *testing.T) *packload.Pack {
 	t.Helper()
-	root := t.TempDir()
+	root := evalTempDir(t)
 	for rel, body := range map[string]string{
 		"pack.json":                       `{"name":"matt","contributes":[{"kind":"files","agents":["pi"],"from":"files/pi"}]}`,
 		"files/pi/extensions/tok-rate.ts": "export default function () {}\n",
@@ -55,7 +55,7 @@ func piFolderContentPack(t *testing.T) *packload.Pack {
 }
 
 func TestAPiFolderIsDeliveredWherePiListsIt(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions("/ws", home)

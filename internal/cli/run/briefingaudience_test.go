@@ -48,7 +48,7 @@ func addressedBriefingPack(t *testing.T, name string, agents ...string) *packloa
 // the second one is true: routing an addressed contribution at the jail notch is a later step,
 // so today its correct contribution to the argv is exactly nothing.
 func TestAssembleSkipsABriefingWithNoDestination(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	o := goldenOptions("/ws", home)

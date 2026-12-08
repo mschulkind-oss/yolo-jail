@@ -42,7 +42,7 @@ func configuredSharedDirPack(t *testing.T) *packload.Pack {
 // it, the configured pack's source did not, and podman refused the container with a bare
 // "statfs …: no such file or directory".
 func TestAConfiguredPacksSharedDirGetsABindSource(t *testing.T) {
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 	packs := append(packsFixture(t, "claude"), configuredSharedDirPack(t))

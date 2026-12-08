@@ -19,7 +19,7 @@ import (
 // the ownership record all live under the test's own tree.
 func retireHome(t *testing.T) string {
 	t.Helper()
-	home := t.TempDir()
+	home := evalTempDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	return home
