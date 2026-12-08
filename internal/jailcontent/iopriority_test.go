@@ -7,7 +7,7 @@ import (
 
 // TestBriefingStatesThePassedIOPriorityOnItsOwnLine: a passed class gets its own line,
 // called advisory, and never joins the "kernel-enforced" limits line — the agent can raise
-// it, and the disk may ignore it (docs/design/io-priority.md §5.2). Nothing passed, or a
+// it, and the disk may ignore it (docs/reference/io-priority.md §5.2). Nothing passed, or a
 // value that names no class, means no line.
 func TestBriefingStatesThePassedIOPriorityOnItsOwnLine(t *testing.T) {
 	body := reachable(BriefingInput{
@@ -66,7 +66,7 @@ func TestTheBriefingNamesTheSchedulersThatIgnoreTheValue(t *testing.T) {
 // nothing a host process does for it. Wherever the host nix daemon is mounted the jail runs
 // with NIX_REMOTE=daemon, so a `nix build` and its store writes run in the daemon's builders
 // on the host, at the host's priority; an agent told "builds yield" would count those in
-// (docs/design/io-priority.md §2, Non-Goal 6).
+// (docs/reference/io-priority.md §2, Non-Goal 6).
 func TestTheBriefingScopesTheIOPriorityToTheJail(t *testing.T) {
 	body := reachable(BriefingInput{Workspace: "/w", IOPriority: "low"})
 	var line string
@@ -83,7 +83,7 @@ func TestTheBriefingScopesTheIOPriorityToTheJail(t *testing.T) {
 }
 
 // TestTheMacosUserBriefingNamesTheDiskPolicy: on macos-user the priority is a macOS disk I/O
-// policy the launcher set before the session (docs/design/io-priority.md §5.5), so the line
+// policy the launcher set before the session (docs/reference/io-priority.md §5.5), so the line
 // names IOPOL_UTILITY or IOPOL_THROTTLE, stays advisory and scoped, and carries none of the
 // Linux sentence — no class, no scheduler, no writeback clause, no boot of an entrypoint.
 func TestTheMacosUserBriefingNamesTheDiskPolicy(t *testing.T) {

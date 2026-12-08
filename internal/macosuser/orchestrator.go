@@ -161,7 +161,7 @@ type Deps struct {
 	// SetDiskIOPolicy sets THIS process's disk I/O policy (setiopolicy_np, process scope), and
 	// DiskIOPolicy reads it back (getiopolicy_np): the launcher calls them on itself before the
 	// bootstrap, so every process the session starts inherits a declared resources.io
-	// (docs/design/io-priority.md §5.5, IO-D7). Seams because the call is darwin's alone
+	// (docs/reference/io-priority.md §5.5, IO-D7). Seams because the call is darwin's alone
 	// (internal/ioprio's diskpolicy_darwin.go), and a test must see it made, and made first.
 	// nil means this build cannot set one, which the launch reports like a failed set.
 	SetDiskIOPolicy func(policy int) error
@@ -486,7 +486,7 @@ func MacosSandboxEnv(deps Deps, cfg *jsonx.OrderedMap) *jsonx.OrderedMap {
 
 // unenforcedResourceKeys is every `resources` key the "NOT enforced" warning below names:
 // the ones this backend reads and does nothing with. Since build step 5 of
-// docs/design/io-priority.md that is no longer all of them:
+// docs/reference/io-priority.md that is no longer all of them:
 //
 //   - `io` is never named. A declared priority is set as the process disk policy before the
 //     bootstrap (RunMacosUser), and one that resolves to "normal" makes no call on any backend
@@ -1303,7 +1303,7 @@ func RunMacosUser(deps Deps, opts Options) int {
 		out.print(line)
 	}
 
-	// THE DISK I/O POLICY (docs/design/io-priority.md §5.5, IO-D7), set on THIS process before
+	// THE DISK I/O POLICY (docs/reference/io-priority.md §5.5, IO-D7), set on THIS process before
 	// anything that does the session's I/O starts: the stage copies, the bootstrap, the
 	// provisioning stage, the jail daemons and the agent all descend from it, and a process
 	// policy is inherited across fork and exec — measured through sudo, env -i and sandbox-exec

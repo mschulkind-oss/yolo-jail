@@ -18,7 +18,7 @@ next: "Coordinate host io.cost.qos setup and latency measurement with sysadmin v
 
 **Needs your ruling:** None.
 
-**Read with:** [I/O-priority design](io-priority.md) (existing, in review), [cgroup-delegate reference](../reference/security-shim.md) (existing), [roadmap](../plans/roadmap.md) (routes this work), [Linux cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html), [systemd slices](https://www.freedesktop.org/software/systemd/man/latest/systemd.slice.html), and [systemd resource control](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html).
+**Read with:** [I/O-priority reference](../reference/io-priority.md) (graduated), [cgroup-delegate reference](../reference/security-shim.md) (existing), [roadmap](../plans/roadmap.md) (routes this work), [Linux cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html), [systemd slices](https://www.freedesktop.org/software/systemd/man/latest/systemd.slice.html), and [systemd resource control](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html).
 
 ## 1. Boundary and evidence
 
@@ -34,11 +34,11 @@ The request reports that a Forms import accumulated approximately **4.4 GiB read
 |---|---|---|
 | [`appliedResourceLimits`](../../internal/cli/run/backendcaps.go) | Assembles backend-specific container memory, CPU, and PID limits. | It does not assemble an aggregate host I/O cap shared across Yolo launches. |
 | [`resources.io`](../../internal/ioprio/ioprio.go) and its [launch handling](../../internal/cli/run/iopriority.go) | Process I/O priority, disclosed or warned about by supported launch paths. | Priority is not a shared bandwidth ceiling; buffered writeback and Kyber limit its applicability. |
-| [I/O-priority design](io-priority.md) | Excludes bandwidth caps in [§2](io-priority.md#2-non-goals) and leaves [OQ-IO7](io-priority.md#OQ-IO7) about a per-container cgroup control open. | That question does not decide the requested shared `io.max` budget. |
+| [I/O-priority reference](../reference/io-priority.md) | Excludes bandwidth caps in [Non-goals](../reference/io-priority.md#non-goals) and settles [IO-D17 (OQ-IO7)](../reference/io-priority.md#IO-D17) with no per-container cgroup control in v1. | That decision does not decide the requested shared `io.max` budget. |
 | [Cgroup delegate](../reference/security-shim.md) and [`internal/cgd/ops.go`](../../internal/cgd/ops.go) | Jail-scoped child operations for CPU, memory, and PIDs. | It neither grants host-group placement nor establishes delegated host I/O authority. Expanding its scope would change its security boundary. |
 | [Host execution path](../../internal/cli/host.go) | Host-mode agent execution ultimately reaches `hostSyscallExec`. | It establishes a path requiring placement, not evidence that this path is already placed. |
 
-These are bounded checks, **not** an exhaustive claim that no other component can affect I/O. The [I/O-priority design](io-priority.md) also identifies host Nix builders as processes of the host daemon, outside the jail process tree. Placing their client cannot be represented as placing the builders.
+These are bounded checks, **not** an exhaustive claim that no other component can affect I/O. The [I/O-priority reference](../reference/io-priority.md) also identifies host Nix builders as processes of the host daemon, outside the jail process tree. Placing their client cannot be represented as placing the builders.
 
 ## 2. Ownership and placement architecture
 

@@ -10,7 +10,7 @@ import (
 )
 
 // iopriority.go puts the declared `resources.io.priority` on every thread and child of the
-// jail (docs/design/io-priority.md §5.1; the mechanism is IO-D1, the failure paths IO-D4).
+// jail (docs/reference/io-priority.md §5.1; the mechanism is IO-D1, the failure paths IO-D4).
 //
 // # Why a pinned thread and a re-exec
 //
@@ -35,7 +35,7 @@ import (
 // process-group call (setpgid, then IOPRIO_WHO_PGRP). The first misses every child Main
 // starts before it; the second is racy; the third reaches every other process in the
 // group, and needs a group of its own and a foreground-group guard to be safe
-// (docs/design/io-priority.md §6).
+// (docs/reference/io-priority.md §6).
 
 // ioPriorityOutcome is what applyIOPriority found, held until the boot log exists. At most
 // one of the two is set; neither is set when nothing was declared.

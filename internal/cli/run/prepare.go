@@ -48,7 +48,7 @@ func hasGoBinary() bool {
 // never re-derived here from cfg: on a fresh launch it is the value the argv passes
 // (appliedIOPriority), and on an attach the one the jail was launched with
 // (launchedIOPriority), because an attach's cfg is the CURRENT config, and a config edit
-// reaches a jail's processes only at its next fresh launch (docs/design/io-priority.md
+// reaches a jail's processes only at its next fresh launch (docs/reference/io-priority.md
 // §5.1). Deriving it here told an attached agent a class no process in its jail held.
 func (o *Options) refreshJailBriefings(cname string, cfg *jsonx.OrderedMap, rt string, staged stagedPacks,
 	io ioprio.Priority, factSheets ...*jailcontent.FactSheet) (string, error) {

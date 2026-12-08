@@ -1,7 +1,7 @@
 package integration
 
 // iopriority_test.go is the end-to-end acceptance of `resources.io.priority`
-// (docs/design/io-priority.md §8, "Done looks like" 1 and 3). The unit tier pins each piece
+// (docs/reference/io-priority.md §8, "Done looks like" 1 and 3). The unit tier pins each piece
 // — the pinned-thread re-exec in a subprocess (internal/entrypoint), the argv and briefing
 // per backend and the disclosure over fake sysfs trees (internal/cli/run), the check's
 // grading (internal/cli/check). Only a real jail proves the chain: the launcher's value

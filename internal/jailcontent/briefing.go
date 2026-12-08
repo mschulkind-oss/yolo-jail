@@ -125,7 +125,7 @@ type BriefingInput struct {
 	// IOPriority is the disk I/O priority the launch PASSED to the entrypoint ("low" or
 	// "idle"), empty where it passed none. It is rendered on a line of its own, never inside
 	// the kernel-enforced limits line: any process can raise its own priority, and the disk
-	// under the workspace may ignore it (docs/design/io-priority.md §5.2).
+	// under the workspace may ignore it (docs/reference/io-priority.md §5.2).
 	IOPriority string
 	// Setup is the selected setup and its fields. SetupDescription is the user-facing spelling
 	// supplied by the launch pipeline; empty uses setup.Describe.

@@ -12,7 +12,7 @@ import (
 )
 
 // sectionIOPriority grades the disk a declared `resources.io.priority` lands on
-// (docs/design/io-priority.md §5.4). It prints nothing at all unless a priority other than
+// (docs/reference/io-priority.md §5.4). It prints nothing at all unless a priority other than
 // "normal" is declared: an undeclared key gets no row (OQ-DP5).
 //
 // The grading is the launch's own (internal/ioprio.Resolve and Grade, IO-D5), so `yolo

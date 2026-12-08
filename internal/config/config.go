@@ -193,7 +193,7 @@ var (
 	knownMCPOAuthKeys    = set("client_id", "scopes", "callback_port")
 	knownDeviceKeys      = set("usb", "description", "cgroup_rule")
 	// `io` is the disk I/O priority, read by internal/ioprio's Parse in validation and by
-	// every reader after it (docs/design/io-priority.md §4).
+	// every reader after it (docs/reference/io-priority.md §4).
 	knownResourcesKeys      = set("memory", "cpus", "pids_limit", "io")
 	knownResourceGroupsKeys = set("default", "maintenance", "agent_percent", "workspaces", "projects")
 	// knownHostServiceKeys is the INLINE loophole entry's key census. It must

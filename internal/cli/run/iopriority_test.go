@@ -265,7 +265,7 @@ func TestTheFreshLaunchNotesTheIOPriority(t *testing.T) {
 	})
 	if note == 0 {
 		t.Fatal("runContainer never calls noteIOPriority: a declared priority the disk ignores " +
-			"would launch in silence (docs/design/io-priority.md §5.2)")
+			"would launch in silence (docs/reference/io-priority.md §5.2)")
 	}
 	if banner == 0 || note < banner {
 		t.Error("noteIOPriority must follow the launch banner, beside warnIfNoPacks")

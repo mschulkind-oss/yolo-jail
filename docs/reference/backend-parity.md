@@ -380,7 +380,7 @@ These behaviors are unit-tested on Linux and have not yet been observed on Mac h
 - **No `rlimit` emulation of container `resources` on `macos-user`.** `RLIMIT_AS` is not
   `--memory` and `RLIMIT_NPROC` collides across concurrent sessions. `io`, `cpus`, and `memory`
   use their own disclosed mechanisms
-  ([`io-priority.md` IO-D13](../design/io-priority.md#11-decision-ledger),
+  ([`io-priority.md` IO-D13](io-priority.md#IO-D13),
   [`declaration-parity.md` DP-I8, DP-I9](declaration-parity.md#decision-ledger));
   `pids_limit` stays `Warned`, naming macOS's per-UID `kern.maxprocperuid` cap and `podman-self`
   for a kernel-enforced per-jail PID cap ([`DP-I16`](declaration-parity.md#DP-I16)).

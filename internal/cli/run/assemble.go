@@ -801,7 +801,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		runCmd = append(runCmd, groupArgs...)
 	}
 	// The disk I/O priority is not a limit and takes no runtime flag: the entrypoint
-	// applies it from this variable (docs/design/io-priority.md §5.1). The decision is the
+	// applies it from this variable (docs/reference/io-priority.md §5.1). The decision is the
 	// one the briefing reads (appliedIOPriority).
 	runCmd = append(runCmd, ioPriorityEnvArgs(appliedIOPriority(rt, o.IsMacOS, config.Resources(cfg)))...)
 

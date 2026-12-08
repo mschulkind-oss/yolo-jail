@@ -12,7 +12,7 @@ const whoProcess = 1
 //
 // The caller must hold the thread (runtime.LockOSThread) for the set to mean anything: an
 // unpinned goroutine sets whichever thread it happened to be scheduled on, and a later
-// child started from another goroutine does not inherit it (docs/design/io-priority.md
+// child started from another goroutine does not inherit it (docs/reference/io-priority.md
 // §3.1, measured).
 func SetCurrentThread(v int) error {
 	_, _, errno := syscall.RawSyscall(syscall.SYS_IOPRIO_SET, whoProcess, 0, uintptr(v))

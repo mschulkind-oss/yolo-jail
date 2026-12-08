@@ -693,7 +693,7 @@ A whole class of container features has no attachment point.
 ### No cgroups, and no VM to size
 
 **`resources`** has no cgroup to write, so each key does what macOS allows (2026-10-04): `io` sets
-the session's process disk policy ([`io-priority.md` §5.5](../design/io-priority.md#55-macos-user-the-second-step)),
+the session's process disk policy ([`io-priority.md`](io-priority.md#macos-user)),
 `cpus` sets four parallelism defaults cooperatively, `memory` is a sampled guard inside the
 sandbox that stops the largest process, and `pids_limit` is **not enforced, and warned** —
 naming macOS's per-UID `kern.maxprocperuid` cap and `podman-self` for a kernel-enforced

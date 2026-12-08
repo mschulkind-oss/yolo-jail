@@ -48,7 +48,7 @@ type Disk struct {
 	Name      string
 	Scheduler string
 	// Crypt: the path to this disk crossed a dm-crypt mapping, whose writes BFQ serves
-	// at the worker thread's priority rather than the caller's (docs/design/io-priority.md
+	// at the worker thread's priority rather than the caller's (docs/reference/io-priority.md
 	// §3.1).
 	Crypt bool
 }
@@ -345,7 +345,7 @@ const (
 	EffectNone
 )
 
-// Grade is docs/design/io-priority.md §5.4's table. BFQ honors both values; mq-deadline
+// Grade is docs/reference/io-priority.md §5.4's table. BFQ honors both values; mq-deadline
 // keeps one queue per class and ignores the level, so "low" (BE7) is BE4 there and only
 // "idle" yields; Kyber and none ignore priority altogether.
 func Grade(p Priority, scheduler string) Effect {

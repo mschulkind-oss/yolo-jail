@@ -341,7 +341,7 @@ func appliedResourceLimits(rt string, resCfg *jsonx.OrderedMap, acDefaultMemory 
 // appliedIOPriority is the disk I/O priority this launch applies, which is not always the one
 // the config declares: podman on a Linux host passes it to the entrypoint, nested jails
 // included, and the macos-user launcher sets it on itself as a process disk policy
-// (docs/design/io-priority.md §5.2, IO-D2; §5.5, IO-D7). It feeds the podman argv
+// (docs/reference/io-priority.md §5.2, IO-D2; §5.5, IO-D7). It feeds the podman argv
 // (ioPriorityEnvArgs) and the fresh launch's briefing, so the agent is told a priority exactly
 // where one is applied — the same argv/briefing pairing as appliedResourceLimits, and for the
 // same reason. An attach briefs launchedIOPriority instead: its config is the current one.

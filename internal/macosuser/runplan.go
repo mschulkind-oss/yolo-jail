@@ -212,7 +212,7 @@ type RunPlan struct {
 	NixClientDir string
 	// IOPriority is the declared resources.io priority, which the launcher sets on itself as
 	// a process disk policy before the bootstrap, so every process of the session inherits it
-	// (orchestrator.go, applyDiskIOPolicy; docs/design/io-priority.md §5.5). Normal sets
+	// (orchestrator.go, applyDiskIOPolicy; docs/reference/io-priority.md §5.5). Normal sets
 	// nothing.
 	IOPriority ioprio.Priority
 	// SessionGuard is the declared resources.memory, which the launch argv enforces by

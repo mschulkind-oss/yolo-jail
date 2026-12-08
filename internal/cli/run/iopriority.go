@@ -10,7 +10,7 @@ import (
 
 // iopriority.go is the launcher's half of `resources.io.priority`: the environment value the
 // entrypoint applies, and the one line a launch prints where the declaration does nothing
-// (docs/design/io-priority.md §5.2). The decision itself is appliedIOPriority
+// (docs/reference/io-priority.md §5.2). The decision itself is appliedIOPriority
 // (backendcaps.go), shared with the briefing.
 //
 // WHY A LINE AT ALL. P1 of docs/reference/declaration-parity.md: "the one state that is never

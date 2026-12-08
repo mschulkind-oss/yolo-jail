@@ -1821,7 +1821,7 @@ func validateResources(config *jsonx.OrderedMap, errs *[]string) {
 	}
 	// The disk I/O priority, through the SAME reader the launcher, the briefing, the
 	// macos-user line and `yolo check` use, so the shorthand cannot be accepted here and
-	// read differently there (docs/design/io-priority.md §4, IO-D3).
+	// read differently there (docs/reference/io-priority.md §4, IO-D3).
 	if ioV, _ := resources.Get("io"); ioV != nil {
 		_, problems := ioprio.Parse(ioV, "config.resources.io")
 		for _, p := range problems {

@@ -2,7 +2,7 @@
 // path lands on, shared by every reader: config validation, the launcher and its briefing,
 // the macos-user orchestrator, `yolo check`, and the two that apply it: yolo-entrypoint on
 // Linux (ioprio_set) and the macos-user launcher on macOS (setiopolicy_np)
-// (docs/design/io-priority.md).
+// (docs/reference/io-priority.md).
 //
 // ONE PACKAGE, BECAUSE THE SHORTHAND HAS FIVE READERS. `"io": "low"` means
 // `{"priority": "low"}` and nothing else (IO-D3), and a second hand-written reading of it —

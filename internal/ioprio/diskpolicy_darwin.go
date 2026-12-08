@@ -12,7 +12,7 @@ import (
 // afterwards inherits (getiopolicy_np(3): "the I/O policy of a newly created process is
 // inherited from its parent process"). The macos-user launcher is the one caller; it sets the
 // policy on itself before the bootstrap, so the bootstrap, the provisioning stage, the jail
-// daemons and the agent all start under it (docs/design/io-priority.md §5.5, IO-D7). Measured
+// daemons and the agent all start under it (docs/reference/io-priority.md §5.5, IO-D7). Measured
 // to survive the launch's sudo, env -i and sandbox-exec: GitHub Actions run 37121866798.
 //
 // WHY A TRAMPOLINE AND NOT cgo. Every shipped binary is built with CGO_ENABLED=0

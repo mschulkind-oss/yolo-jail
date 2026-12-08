@@ -8,7 +8,7 @@ import "errors"
 // build is live (the macos-user bootstrap compiles the entrypoint package), but that path
 // never reaches a caller of these: macos-user's mechanism is the process disk policy,
 // setiopolicy_np, which the launcher sets through SetProcessDiskPolicy
-// (diskpolicy_darwin.go; docs/design/io-priority.md §5.5).
+// (diskpolicy_darwin.go; docs/reference/io-priority.md §5.5).
 var errUnsupported = errors.New("I/O priority is set only on Linux")
 
 // SetCurrentThread is Linux-only; see sys_linux.go.

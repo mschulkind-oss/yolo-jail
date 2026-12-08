@@ -447,6 +447,7 @@ Five rules ([§3](docs/reference/security-audit-and-operating-principles.md#3-co
 | Disk footprint: the housekeeping slot, offered reclaim, `yolo stores`, host-cache aliasing | [`disk-footprint.md`](docs/reference/disk-footprint.md) |
 | In-jail nix roots: translated roots, the root watcher, `yolo nix-roots` | [`in-jail-nix-roots.md`](docs/reference/in-jail-nix-roots.md) |
 | Cgroup delegate security model | [`security-shim.md`](docs/reference/security-shim.md) |
+| Disk I/O priority: kernel levers, schedulers, per-backend dispositions, macos-user disk policy | [`io-priority.md`](docs/reference/io-priority.md) |
 | TCB fuzzing: targets, invariants, `just fuzz`, nightly CI, crash workflow | [`tcb-fuzzing.md`](docs/reference/tcb-fuzzing.md) |
 | Test suite speed: landing gate, darwin lint, integration sharding, measurement recipes | [`test-suite-speed.md`](docs/reference/test-suite-speed.md) |
 | macOS backends | [`macos.md`](userguide/guides/macos.md) |

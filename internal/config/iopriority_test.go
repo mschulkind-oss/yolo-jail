@@ -7,7 +7,7 @@ import (
 
 // TestResourcesIoIsAKnownKeyInBothForms drives the whole validator, so deleting `io` from
 // knownResourcesKeys fails it as surely as a broken reader does: the key was an unknown-key
-// error until it existed (docs/design/io-priority.md §4, "State that exists").
+// error until it existed (docs/reference/io-priority.md §4, "State that exists").
 func TestResourcesIoIsAKnownKeyInBothForms(t *testing.T) {
 	for _, body := range []string{
 		`"low"`, `"idle"`, `"normal"`, `null`, `{}`,

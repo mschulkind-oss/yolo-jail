@@ -2999,7 +2999,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 
 	// Beside it, for the same reason: a declared disk I/O priority this backend cannot pass,
 	// or that the disk under the workspace ignores, is a declaration doing nothing, and this
-	// is where a user reads what the launch will not do (docs/design/io-priority.md §5.2).
+	// is where a user reads what the launch will not do (docs/reference/io-priority.md §5.2).
 	o.noteIOPriority(rt, ioprio.FromResources(config.Resources(cfg)))
 
 	// And a machine-scope folder a selected pack stopped sharing, still in the machine store,
