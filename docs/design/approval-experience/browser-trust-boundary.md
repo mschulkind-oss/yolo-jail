@@ -1,26 +1,27 @@
 ---
 title: "Who may talk to the approval queue: a terminal-delivered secret, never an ambient one"
 date: 2026-11-09
-status: draft
-stage: DESIGN
-next: "Rule OQ-BT1 before mutation; complete the remaining real-host, browser and desktop-opener checks for the built read-only slice"
+status: accepted
+stage: DECIDED
+next: "Complete the remaining real-host, browser and desktop-opener checks for the built read-only slice; implement and pass the mutation slice and its gate tests (T14–T21) under BT-D1"
 depends-on:
   - README.md
 tags: [design, approvals, queue, browser, security, trust-boundary]
-summary: "The browser trust boundary for the optional approval queue (W2). Loopback binding and peer-address checks distinguish nothing from a jail, and a cookie leaks across ports to any listener a jail runs on the host's loopback. So the queue authenticates every data route with a per-launch session token held only in the page's origin-scoped storage and sent as a header, obtained by exchanging a one-time bootstrap code printed only to the terminal that started the queue. Mutation stays out until the test plan here passes."
+summary: "The browser trust boundary for the optional approval queue (W2). Loopback binding and peer-address checks distinguish nothing from a jail, and a cookie leaks across ports to any listener a jail runs on the host's loopback. So the queue authenticates every data route with a per-launch session token held only in the page's origin-scoped storage and sent as a header, obtained by exchanging a one-time bootstrap code printed only to the terminal that started the queue. Designer decision BT-D1 (2026-12-08, reversible by the owner) settles OQ-BT1 (one click in the authenticated tab approves, without per-Allow WebAuthn). Mutation stays out until the test plan here passes."
 ---
 
 # Who may talk to the approval queue: a terminal-delivered secret, never an ambient one
 
-**Status:** Read-only bootstrap, Host/Origin checks, header-token authentication, rendering
-hardening and the bootstrap race alarm are built in
-[`internal/approvalqueue`](../../../internal/approvalqueue/), checked against source at
-`62b8bbda3`. The earlier design evidence was checked at `04f300a9e`. No mutation route or
-mutation tests are implemented. The [umbrella's test evidence](README.md#54-the-read-only-queue-as-built-yolo-approve---web)
-distinguishes implemented unit/static checks from outstanding real-host, real-browser and desktop
-proof. UNMEASURED: no connection from a jail to a host listener has been observed from the host
-side; the source-address claim in [§3](#3-why-loopback-binding-and-peer-checks-are-not-a-boundary)
-is inferred from the forwarding mechanism and is test T2's to measure.
+**Status:** 2026-12-08 (audited against `d4170e8d1853`). Read-only bootstrap, Host/Origin checks,
+header-token authentication, rendering hardening and the bootstrap race alarm are built in
+[`internal/approvalqueue`](../../../internal/approvalqueue/) (earlier source checks at `62b8bbda3`
+and `04f300a9e`). No mutation route or mutation tests are implemented. [OQ-BT1](#OQ-BT1) is settled
+2026-12-08 as designer decision [BT-D1](#BT-D1) (reversible by the owner). The
+[umbrella's test evidence](README.md#54-the-read-only-queue-as-built-yolo-approve---web) distinguishes
+implemented unit/static checks from outstanding real-host, real-browser and desktop proof.
+UNMEASURED: no connection from a jail to a host listener has been observed from the host side; the
+source-address claim in [§3](#3-why-loopback-binding-and-peer-checks-are-not-a-boundary) is inferred
+from the forwarding mechanism and is test T2's to measure.
 
 > **In short.** Anything a jail can do on the host's loopback, it can do to the queue, so the
 > queue trusts only a secret the jail never sees: a per-launch token minted in the queue's memory,
@@ -28,7 +29,7 @@ is inferred from the forwarding mechanism and is test T2's to measure.
 > request header rather than a cookie, because a cookie follows the browser to any port on the
 > same host, including one a jail listens on.
 
-**Why it matters.** [`approve.go`](../../../internal/cli/approve.go#L98) already warns that a UI
+**Why it matters.** [`approve.go`](../../../internal/cli/approve.go#L116) already warns that a UI
 built outside yolo must never accept approvals from the jails it approves. Read-only is not exempt:
 request text, argv and workspaces are private, and a page anyone on the loopback can fetch publishes
 them to every jail.
@@ -46,7 +47,9 @@ under a pipe, a redirect or `yolo host-run` is refused.
 **Start at [§3](#3-why-loopback-binding-and-peer-checks-are-not-a-boundary)**; the token design in
 [§4](#4-authentication-a-one-time-code-for-a-header-token) follows from it.
 
-**Needs your ruling:** [OQ-BT1](#OQ-BT1).
+**Needs your ruling:** None. Every question is settled ([Decision Ledger](#11-decision-ledger));
+[BT-D1](#BT-D1) is a designer decision (settling [OQ-BT1](#OQ-BT1) on 2026-12-08) that the owner
+may overturn.
 
 **Reads with:** [`README.md`](README.md) (the umbrella: rulings AE-R1 to AE-R6 and the five rules
 this doc implements), [`web-request-queue.md`](web-request-queue.md) (the queue this boundary
@@ -68,10 +71,11 @@ authorize building any mutation route.
    hardened version of the earlier URL-carried-token/cookie plan: the code rides in the
    URL *fragment*, and the cookie is replaced by a header token. Implementation does not close
    the outstanding runtime evidence gates.
-2. A mutation route may exist only after [OQ-BT1](#OQ-BT1) is settled and every test marked
-   *mutation gate* in [§7](#7-test-plan) passes, including the ones that need a real jail on a
-   rootless host. The bootstrap shape in [§4.2](#42-the-flow) is already ruled and built;
-   it is not an additional owner question.
+2. A mutation route may exist only after every test marked *mutation gate* in
+   [§7](#7-test-plan) passes, including the ones that need a real jail on a rootless host.
+   [BT-D1](#BT-D1) (designer decision, 2026-12-08, reversible by the owner) settles
+   [OQ-BT1](#OQ-BT1): one click in the authenticated tab approves, without a per-Allow WebAuthn
+   prompt. The bootstrap shape in [§4.2](#42-the-flow) is already ruled and built.
 3. No CLI change is needed for either slice ([§6.1](#61-provenance-a-browser-decision-is-a-host-decision)).
 
 ### Non-goals
@@ -243,7 +247,7 @@ alarmed code answer 409 and change nothing.
 | Unix socket plus a browser extension | Rejected for now: peer credentials would be real, but an extension is per-browser install and its own review |
 | TLS client certificate | Rejected: certificate enrollment and per-browser stores for a localhost tool |
 | OS keychain | Rejected: the browser cannot read it, so it only moves the delivery problem |
-| WebAuthn or passkey per decision | Not a bootstrap; a candidate *add-on* for mutation, see [OQ-BT1](#OQ-BT1). Needs a domain relying-party id, so `localhost`, not `127.0.0.1`; browser support UNMEASURED |
+| WebAuthn or passkey per decision | Not a bootstrap; rejected as a mutation add-on in [BT-D1](#BT-D1) (designer decision, reversible by the owner). Needs a domain relying-party id, so `localhost`, not `127.0.0.1`; browser support UNMEASURED; revisit if hostile-text testing ever finds a hole |
 | Random `*.localhost` subdomain per launch | Deferred: host-scoped storage without a token in a header, but Safari's `*.localhost` resolution is UNMEASURED |
 
 ## 5. Browser hardening and safe rendering
@@ -292,12 +296,12 @@ send a header. It reconnects with the same token; a 401 sends the page to the "g
 
 ## 6. The mutation slice: per-action binding
 
-Designed now so the read-only slice does not foreclose it; **not implemented.** Building it waits
-on [OQ-BT1](#OQ-BT1), and enabling it waits on the mutation gate in [§7](#7-test-plan).
-Nothing below adds a CLI surface.
+Designed now so the read-only slice does not foreclose it; **not implemented.** [BT-D1](#BT-D1)
+settles the per-Allow confirmation question (one click in the authenticated tab); enabling mutation
+waits on the mutation gate in [§7](#7-test-plan). Nothing below adds a CLI surface.
 
 **Offered actions, by source.** The listing's per-source `authority` field
-([`watch.go`](../../../internal/brokerstore/watch.go#L257)) is `core` or `deny-only`.
+([`watch.go`](../../../internal/brokerstore/watch.go#L278)) is `core` or `deny-only`.
 
 | Request | Offered | Not offered, and why |
 | :--- | :--- | :--- |
@@ -309,9 +313,10 @@ Nothing below adds a CLI surface.
 
 1. **Authenticate** as [§5](#5-browser-hardening-and-safe-rendering), `Origin` required.
 2. **Validate shape.** `id` matches `^r-[0-9a-f]{32}$` exactly, the shape the store mints
-   ([`store.go`](../../../internal/brokerstore/store.go#L741)). This is the only guard against an id
-   read as a flag: `yolo approve` has no `--` and refuses any argument beginning with `-`
-   ([`approve.go`](../../../internal/cli/approve.go#L288)), so `--deny` or `--for=session` as an id
+   ([`store.go`](../../../internal/brokerstore/store.go#L778), via `newID` at
+   [`store.go#L676`](../../../internal/brokerstore/store.go#L676)). This is the only guard against
+   an id read as a flag: `yolo approve` has no `--` and refuses any argument beginning with `-`
+   ([`approve.go`](../../../internal/cli/approve.go#L366)), so `--deny` or `--for=session` as an id
    would otherwise be parsed as an option. `action` is `allow-once` or `deny`; `note` is non-empty
    valid UTF-8 of at most 500 characters.
 3. **Deduplicate.** `nonce` is single-use, issued with each rendered request view; a repeat returns
@@ -345,7 +350,7 @@ store's lock guards the decision (AE-E3 in [README §10](README.md#10-observable
 ### 6.1 Provenance: a browser decision is a host decision
 
 `yolo approve` records `via: on_request` when its environment's `YOLO_REQUEST_ID` names the request,
-and `via: host` otherwise ([`approveVia`](../../../internal/cli/approve.go#L178),
+and `via: host` otherwise ([`approveVia`](../../../internal/cli/approve.go#L238),
 [JH-D11](../../reference/jail-history.md#JH-D11)). The queue runs `yolo approve` as a host process on the host
 user's click, so `host` is true. Clearing `YOLO_REQUEST_ID` from the child keeps it from ever being
 mislabeled as the hook.
@@ -456,24 +461,18 @@ in item 12. It has no mutation route: no handler for `/api/decision`, no code pa
 
 ## 10. Open questions
 
-1. 💬 **OQ-BT1: Should approving in the browser need one more proof that a person is there, beyond the open tab?**
+None. Every filed question is settled in the [Decision Ledger](#11-decision-ledger)
+([OQ-BT1](#OQ-BT1) / [BT-D1](#BT-D1) is a designer decision from 2026-12-08 that the owner may
+overturn).
 
-   Dana has the queue open in a browser tab while two jails work. A request arrives to push a branch,
-   and she clicks Allow once. With the design as written that click is enough: the tab holds the
-   session token, so anything that could run script in that tab could click too. The rendering rules
-   are meant to make that impossible, but a single rendering bug would turn the tab into an approval
-   button for whoever wrote the request text.
+## 11. Decision Ledger
 
-   - **A — The open tab is enough.** One click approves, as a toast's button does. A rendering bug
-     is the failure, and the hostile-text tests are the defense.
-   - **B — Each Allow asks the device.** Each Allow shows the browser's passkey or fingerprint prompt
-     (WebAuthn user verification); Deny stays one click. A script in the tab cannot answer the
-     prompt. Costs a prompt per Allow, a one-time passkey registration per queue launch, a
-     `localhost` address instead of `127.0.0.1`, and browser support that has not been measured.
+*`BT-R1` records a verbatim owner ruling. All `BT-D*` entries below are designer decisions
+(reversible by the owner); none of the `BT-D*` rows is an owner ruling.*
 
-   <!-- vantage: question id=OQ-BT1 leaning="A — the toast already approves with one click, and B's localhost and WebAuthn support are unmeasured; revisit if the hostile-text tests ever find a hole." -->
-
-   _Leaning:_ A — the toast already approves with one click, and B's localhost and WebAuthn support are unmeasured; revisit if the hostile-text tests ever find a hole.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="BT-R1"></a>**BT-R1** | *Owner ruling (2026-11-09):* `"a host command ... launches a URL to a browser with a preshared key"`. Delivered as a 128-bit single-use bootstrap code in the URL fragment, printed once to the starting terminal and written into a `0600` launcher file in a fresh `0700` directory so the platform opener's argv carries only the file path and never the code; non-terminal start refused; spent-code replay triggers the race alarm (409, revoke all tokens, warn once per code, open nothing) | 2026-11-09 | [§4.2](#42-the-flow), [§8](#8-the-read-only-slice-requirements) | Yes: [`launcher.go`](../../../internal/approvalqueue/launcher.go), [`auth.go`](../../../internal/approvalqueue/server/auth.go); real-host (T1, T2, T12 host-run) and desktop-opener (L4) checks open |
+| <a id="BT-D1"></a><a id="OQ-BT1"></a>**BT-D1 ([OQ-BT1](#OQ-BT1))** | *Designer decision (2026-12-08, reversible by the owner).* **Option A — The open tab is enough.** One click in the authenticated tab approves, matching the native notification toast's one-click model and keeping the queue bound to `127.0.0.1:<port>` without an unmeasured `localhost` + WebAuthn ceremony. Defense against untrusted request text stays `textContent`-only rendering, strict CSP (`default-src 'none'; script-src 'self'`), static check T7, and hostile-text browser test T8. Rejected alternative: **B** (WebAuthn passkey or fingerprint prompt per Allow — requires switching from `127.0.0.1` to `localhost`, per-launch passkey registration, and unmeasured cross-browser WebAuthn user-verification support; revisit if hostile-text testing ever finds a hole) | 2026-12-08 | [§1](#1-scope-and-verdict), [§4.4](#44-alternatives), [§6](#6-the-mutation-slice-per-action-binding) | No (mutation slice and T14–T21 not implemented) |
+| <a id="BT-D2"></a>**BT-D2** | *Designer decision (2026-11-09, reversible by the owner).* Authenticate every data route (snapshot and SSE stream) with a per-launch 256-bit `Authorization: Bearer <token>` held only in origin-scoped `sessionStorage` and read SSE via `fetch` instead of `EventSource`, rejecting `HttpOnly; SameSite=Strict` cookies because cookies are not port-isolated and leak to any listener a jail runs on `127.0.0.1` | 2026-11-09 | [§4.1](#41-why-not-the-cookie), [§5](#5-browser-hardening-and-safe-rendering) | Yes: [`server.go`](../../../internal/approvalqueue/server/server.go), [`app.js`](../../../internal/approvalqueue/web/app.js); browser checks (T5, T6, T8, T9 reload, T10) open |
+| <a id="BT-D3"></a>**BT-D3** | *Designer decision (2026-11-09, reversible by the owner).* No CLI change for browser provenance: the mutation slice invokes `yolo approve` on the host with `YOLO_REQUEST_ID` omitted so the store records `via: host`, and logs each decision on the queue's own terminal | 2026-11-09 | [§6.1](#61-provenance-a-browser-decision-is-a-host-decision) | No (mutation slice not implemented) |
