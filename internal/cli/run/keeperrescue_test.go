@@ -329,3 +329,55 @@ func TestCheckFindsASetupJailsMovedState(t *testing.T) {
 		t.Errorf("want one warning per setup jail (2), got %d in %v", n, got)
 	}
 }
+
+func TestPlanRescueMatchesResolvedBindSourcesFromSymlinkedHome(t *testing.T) {
+	for _, rt := range []string{"podman", "container"} {
+		t.Run(rt, func(t *testing.T) {
+			_, _, realWS, linkWS, hostHome := symlinkedWorkspaceFixture(t)
+			emptyLoopholeDirs(t)
+
+			linkHome := filepath.Join(linkWS, ".yolo", "home")
+			realHome := filepath.Join(realWS, ".yolo", "home")
+
+			o := goldenOptions(linkWS, hostHome)
+			o.IsMacOS = true
+			o.Stderr = &bytes.Buffer{}
+
+			in := relocationInput(t, rt, linkHome, nil)
+			in.cname = yoloruntime.FromResolved(realWS)
+			in.scratchID = "sc1"
+			in.agentsPath = filepath.Join(linkWS, ".yolo", "agents")
+			if rt == "container" {
+				in.miseStore = "/mise-disk"
+			}
+
+			argv := o.assembleRunCmd(in)
+			got := planRescue(argv, in.imageRef, linkHome)
+
+			var gotRels []string
+			for _, it := range got {
+				gotRels = append(gotRels, it.Rel)
+				if !strings.HasPrefix(it.Source, realHome) {
+					t.Errorf("rescue item %+v source does not use resolved home %q", it, realHome)
+				}
+			}
+
+			if rt == "podman" {
+				for _, want := range []string{"npm-global", "local", "bash_history", "claude"} {
+					if !slices.Contains(gotRels, want) {
+						t.Errorf("planRescue(%q) rels = %v, missing %q (items: %+v)", linkHome, gotRels, want, got)
+					}
+				}
+				for _, internal := range internalHomeSubtrees() {
+					if slices.Contains(gotRels, internal) {
+						t.Errorf("planRescue(%q) rels = %v, unexpectedly included internal %q", linkHome, gotRels, internal)
+					}
+				}
+			} else {
+				if !slices.Equal(gotRels, []string{"."}) {
+					t.Errorf("planRescue(%q) rels = %v, want [\".\"] (items: %+v)", linkHome, gotRels, got)
+				}
+			}
+		})
+	}
+}

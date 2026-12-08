@@ -97,7 +97,7 @@ func planRescue(runCmd []string, imageRef, home string) []rescueItem {
 	if home == "" {
 		return nil
 	}
-	home = filepath.Clean(home)
+	home = resolveBindSource(filepath.Clean(home))
 	mounts := argvMounts(mountArgv(runCmd, imageRef))
 	internal := internalHomeSubtrees()
 	var items []rescueItem
