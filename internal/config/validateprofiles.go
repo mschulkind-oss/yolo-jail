@@ -63,6 +63,10 @@ func validateUseProfilesRetired(config *jsonx.OrderedMap, errs, warns *[]string)
 // is a BARE list, narrowed to its first entry at such an agent and said at launch (OQ-AP3,
 // config.ProfileTableFor), never refused for it.
 func validateProfile(config *jsonx.OrderedMap, errs *[]string, edit ...*editValidationContext) {
+	validateProfileWithMemo(config, errs, nil, edit...)
+}
+
+func validateProfileWithMemo(config *jsonx.OrderedMap, errs *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	v, present := config.Get(ProfileKey)
 	if !present || v == nil {
 		return
@@ -122,7 +126,19 @@ func validateProfile(config *jsonx.OrderedMap, errs *[]string, edit ...*editVali
 			// broken install as a typo'd profile key, so the NAMESPACE half steps aside; the
 			// shape half below still runs, because a value that is not a string is a fact
 			// about this config alone.
-			if names, known := UseProfileCLINames(); known {
+			if memo != nil {
+				if names, capMap, known := memo.profileCLIsQuery(); known {
+					installed, namespaceKnown = names, true
+					for _, k := range keys {
+						if val, _ := profiles.Get(k); k != ProfileEveryAgent {
+							if list, isList := val.([]any); isList && len(list) > 1 {
+								capable = capMap
+								break
+							}
+						}
+					}
+				}
+			} else if names, known := UseProfileCLINames(); known {
 				installed, namespaceKnown = names, true
 				// The set-capable half is asked only when an agent is NAMED with a list of more
 				// than one, since it walks the same universe again.

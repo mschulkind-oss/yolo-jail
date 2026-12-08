@@ -19,6 +19,8 @@ package config
 // PackSelection.Packs is the one precedence order at every notch (OQ-NC4).
 
 import (
+	"sync"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
@@ -49,6 +51,9 @@ type PackSelectSpec struct {
 	// through the same resolver as an entry, as the bare-name entry it stands for
 	// (EmbeddedPackEntry).
 	Join func(*packload.Pack) (*packload.Pack, error)
+	// Concurrent resolves independent pack entries (and closure joins) in parallel while
+	// preserving entry order for FailFast, Unresolved, Announce, and PackSelection.Packs.
+	Concurrent bool
 }
 
 // UnresolvedPackEntry is one entry SelectPacks could not resolve, with the resolver's own error.
@@ -127,22 +132,59 @@ func SelectPacks(entries []PackEntry, spec PackSelectSpec) (PackSelection, error
 
 func selectPacksWithEmbeddedLookup(entries []PackEntry, spec PackSelectSpec, embedded func(string) (*packload.Pack, bool)) (PackSelection, error) {
 	var sel PackSelection
-	for _, e := range entries {
-		p, err := spec.Resolve(e)
-		if err != nil {
-			if spec.FailFast {
-				return sel, err
-			}
-			sel.Unresolved = append(sel.Unresolved, UnresolvedPackEntry{Entry: e, Err: err})
-			continue
+	type resolveResult struct {
+		pack *packload.Pack
+		err  error
+	}
+	if spec.Concurrent && len(entries) > 1 {
+		results := make([]resolveResult, len(entries))
+		var wg sync.WaitGroup
+		wg.Add(len(entries))
+		for i, e := range entries {
+			go func(idx int, entry PackEntry) {
+				defer wg.Done()
+				p, err := spec.Resolve(entry)
+				results[idx] = resolveResult{pack: p, err: err}
+			}(i, e)
 		}
-		if p != nil {
-			sel.Configured = append(sel.Configured, p)
-			if e.Implicit {
-				if sel.implicit == nil {
-					sel.implicit = map[*packload.Pack]bool{}
+		wg.Wait()
+		for i, e := range entries {
+			r := results[i]
+			if r.err != nil {
+				if spec.FailFast {
+					return sel, r.err
 				}
-				sel.implicit[p] = true
+				sel.Unresolved = append(sel.Unresolved, UnresolvedPackEntry{Entry: e, Err: r.err})
+				continue
+			}
+			if r.pack != nil {
+				sel.Configured = append(sel.Configured, r.pack)
+				if e.Implicit {
+					if sel.implicit == nil {
+						sel.implicit = map[*packload.Pack]bool{}
+					}
+					sel.implicit[r.pack] = true
+				}
+			}
+		}
+	} else {
+		for _, e := range entries {
+			p, err := spec.Resolve(e)
+			if err != nil {
+				if spec.FailFast {
+					return sel, err
+				}
+				sel.Unresolved = append(sel.Unresolved, UnresolvedPackEntry{Entry: e, Err: err})
+				continue
+			}
+			if p != nil {
+				sel.Configured = append(sel.Configured, p)
+				if e.Implicit {
+					if sel.implicit == nil {
+						sel.implicit = map[*packload.Pack]bool{}
+					}
+					sel.implicit[p] = true
+				}
 			}
 		}
 	}
@@ -156,23 +198,53 @@ func selectPacksWithEmbeddedLookup(entries []PackEntry, spec PackSelectSpec, emb
 		}
 		return sel, nil
 	}
-	for i, p := range added {
-		if spec.Announce != nil {
-			spec.Announce(causes[i])
+	if spec.Concurrent && spec.Join != nil && len(added) > 1 {
+		joinResults := make([]resolveResult, len(added))
+		var wg sync.WaitGroup
+		wg.Add(len(added))
+		for i, p := range added {
+			go func(idx int, pack *packload.Pack) {
+				defer wg.Done()
+				joined, err := spec.Join(pack)
+				joinResults[idx] = resolveResult{pack: joined, err: err}
+			}(i, p)
 		}
-		joined := p
-		if spec.Join != nil {
-			if joined, err = spec.Join(p); err != nil {
+		wg.Wait()
+		for i, p := range added {
+			if spec.Announce != nil {
+				spec.Announce(causes[i])
+			}
+			r := joinResults[i]
+			if r.err != nil {
 				if spec.FailFast {
-					return sel, err
+					return sel, r.err
 				}
 				sel.Unresolved = append(sel.Unresolved,
-					UnresolvedPackEntry{Entry: EmbeddedPackEntry(p.Name), Err: err})
+					UnresolvedPackEntry{Entry: EmbeddedPackEntry(p.Name), Err: r.err})
 				continue
 			}
+			sel.Added = append(sel.Added, r.pack)
+			sel.Causes = append(sel.Causes, causes[i])
 		}
-		sel.Added = append(sel.Added, joined)
-		sel.Causes = append(sel.Causes, causes[i])
+	} else {
+		for i, p := range added {
+			if spec.Announce != nil {
+				spec.Announce(causes[i])
+			}
+			joined := p
+			if spec.Join != nil {
+				if joined, err = spec.Join(p); err != nil {
+					if spec.FailFast {
+						return sel, err
+					}
+					sel.Unresolved = append(sel.Unresolved,
+						UnresolvedPackEntry{Entry: EmbeddedPackEntry(p.Name), Err: err})
+					continue
+				}
+			}
+			sel.Added = append(sel.Added, joined)
+			sel.Causes = append(sel.Causes, causes[i])
+		}
 	}
 	// THE FORK REWRITE, once the set is final (docs/reference/forked-programs-as-packs.md FP-D5):
 	// every base a selected fork names is replaced by a copy whose program carries the fork's

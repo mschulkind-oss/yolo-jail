@@ -507,6 +507,10 @@ func loopholeGrantDeclarationsOf(packs []ReadablePackDeclaration, selected map[s
 // a request outside the ceiling is a warning naming the command that allows it (§5). Each is
 // located at the line it was written on. Nothing to read when no selected pack declares grants.
 func validateLoopholeGrants(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, edit ...*editValidationContext) {
+	validateLoopholeGrantsWithMemo(config, workspace, errs, warns, nil, edit...)
+}
+
+func validateLoopholeGrantsWithMemo(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	_, hasAllow := config.Get("allow")
 	_, hasRequests := config.Get("requests")
 	_, hasLegacy := config.Get("loopholes") // read through the legacy projection
@@ -516,6 +520,8 @@ func validateLoopholeGrants(config *jsonx.OrderedMap, workspace string, errs, wa
 	var packs []*packload.Pack
 	if len(edit) != 0 && edit[0] != nil {
 		packs = edit[0].packs
+	} else if memo != nil {
+		packs, _ = memo.selected()
 	} else {
 		packs, _ = resolveSelectedPacks()
 	}

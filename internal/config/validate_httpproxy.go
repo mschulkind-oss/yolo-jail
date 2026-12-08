@@ -134,6 +134,10 @@ func httpProxyStringListSetting(table *jsonx.OrderedMap, key string) ([]string, 
 }
 
 func validateHTTPProxyConfig(config *jsonx.OrderedMap, workspace string, resolver LoopholeResolver, errs *[]string, edit ...*editValidationContext) {
+	validateHTTPProxyConfigWithMemo(config, workspace, resolver, errs, nil, edit...)
+}
+
+func validateHTTPProxyConfigWithMemo(config *jsonx.OrderedMap, workspace string, resolver LoopholeResolver, errs *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	_, hasAllow := config.Get("allow")
 	_, hasRequests := config.Get("requests")
 	if !hasAllow && !hasRequests {
@@ -155,7 +159,11 @@ func validateHTTPProxyConfig(config *jsonx.OrderedMap, workspace string, resolve
 	if len(edit) != 0 && edit[0] != nil {
 		packs = edit[0].packs
 	} else if len(httpProxies) == 0 {
-		packs, _ = resolveSelectedPacks()
+		if memo != nil {
+			packs, _ = memo.selected()
+		} else {
+			packs, _ = resolveSelectedPacks()
+		}
 	}
 	if len(packs) > 0 {
 		_, packSettings, err := ReadableDeclarationsForPacks(packs)

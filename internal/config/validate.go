@@ -120,6 +120,15 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	if edit != nil && resolver == nil {
 		resolver = explicitPackLoopholeResolver{packs: edit.packs}
 	}
+	var memo *validationMemo
+	if edit == nil && !validationOptions.SealedBuild {
+		memo = newValidationMemo(workspace, resolver)
+		memo.warm()
+		defer memo.wait()
+		if resolver != nil {
+			resolver = memoLoopholeResolver{memo: memo}
+		}
+	}
 	errs := &[]string{}
 	warns := &[]string{}
 
@@ -138,7 +147,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateAgentsRetired(config, errs, warns)
 	validatePackages(config, errs)
 	if !validationOptions.SealedBuild {
-		validateMounts(config, workspace, errs, warns, validationOptions.SkipHostPathFacts, edit)
+		validateMountsWithMemo(config, workspace, errs, warns, validationOptions.SkipHostPathFacts, memo, edit)
 	}
 	validateAllowMounts(config, errs)
 	validateWorkspaceAllow(config, workspace, errs, edit)
@@ -154,14 +163,14 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 		validateBrokerMountFence(config, workspace, resolver, errs, warns, edit)
 		validateBrokered(config, workspace, resolver, errs, warns, edit)
 		validateCallBrokerConfig(workspace, config, resolver, errs, warns, edit)
-		validateLoopholeGrants(config, workspace, errs, warns, edit)
-		validateHTTPProxyConfig(config, workspace, resolver, errs, edit)
+		validateLoopholeGrantsWithMemo(config, workspace, errs, warns, memo, edit)
+		validateHTTPProxyConfigWithMemo(config, workspace, resolver, errs, memo, edit)
 		if !validationOptions.SkipBrokeredSkipped {
-			validateBrokeredRequests(config, workspace, warns, edit)
+			validateBrokeredRequestsWithMemo(config, workspace, warns, memo, edit)
 		}
 		if edit == nil {
 			// An edit's validation resolves the same authority in validateProvidersForExplicit.
-			validateGateReadableAllowance(config, workspace, errs)
+			validateGateReadableAllowanceWithMemo(config, workspace, errs, memo)
 		}
 	}
 	validateWorkspaceFile(workspace, errs, warns)
@@ -181,7 +190,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateMCPPresetsRetired(config, errs, warns)
 	validateMCPServers(config, errs)
 	if !validationOptions.SealedBuild {
-		validatePackMCPServers(workspace, errs, edit)
+		validatePackMCPServersWithMemo(workspace, errs, memo, edit)
 	}
 	if edit == nil {
 		validateProviders(config, workspace, errs, warns)
@@ -191,7 +200,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateAgentProfilesRetired(config, errs, warns)
 	validateUseProfilesRetired(config, errs, warns)
 	if !validationOptions.SealedBuild {
-		validateProfile(config, errs, edit)
+		validateProfileWithMemo(config, errs, memo, edit)
 	}
 	if edit == nil {
 		validateActiveProvider(config, workspace, errs)
@@ -227,11 +236,11 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateMiseStore(config, workspace, errs, warns, edit)
 	if !validationOptions.SealedBuild {
 		if edit == nil {
-			validateWritableHomeDirs(config, workspace, errs)
+			validateWritableHomeDirsWithMemo(config, workspace, errs, memo)
 		} else {
 			validateWritableHomeDirs(config, workspace, errs, edit.packs)
 		}
-		validateHostFiles(config, workspace, errs, edit)
+		validateHostFilesWithMemo(config, workspace, errs, memo, edit)
 	}
 	validateHostWrappers(config, workspace, errs, edit)
 	validateShareHostFonts(config, workspace, errs, edit)
@@ -251,7 +260,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateWorkspaceSets(config, workspace, errs, edit)
 	validateHostPath(config, workspace, errs, edit)
 	if !validationOptions.SealedBuild {
-		validateProvisioners(config, workspace, errs, warns, edit)
+		validateProvisionersWithMemo(config, workspace, errs, warns, memo, edit)
 	}
 	validatePerfLogging(config, workspace, errs, edit)
 	validateSetups(config, workspace, errs, edit)
@@ -1567,9 +1576,15 @@ func loopbackMCPHost(host string) bool {
 // validation reserves names for), so the launch and `yolo check` refuse alike; a selection that
 // cannot be read refuses nothing here, its own failure being louder elsewhere.
 func validatePackMCPServers(workspace string, errs *[]string, edit ...*editValidationContext) {
+	validatePackMCPServersWithMemo(workspace, errs, nil, edit...)
+}
+
+func validatePackMCPServersWithMemo(workspace string, errs *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	var packs []*packload.Pack
 	if len(edit) != 0 && edit[0] != nil {
 		packs = edit[0].packs
+	} else if memo != nil {
+		packs, _, _ = memo.wsSelected()
 	} else {
 		packs, _, _ = resolveSelectedPacksForWorkspace(workspace)
 	}

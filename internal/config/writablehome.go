@@ -313,6 +313,10 @@ func checkWritableHomeDir(s string, reserved map[string]string, packWSFile map[s
 // pack resolution. A selection that resolves only partly still reserves what it could
 // read; resolveSelectedPacks says why that is the right answer.
 func validateWritableHomeDirs(config *jsonx.OrderedMap, workspace string, errs *[]string, selectedPacks ...[]*packload.Pack) {
+	validateWritableHomeDirsWithMemo(config, workspace, errs, nil, selectedPacks...)
+}
+
+func validateWritableHomeDirsWithMemo(config *jsonx.OrderedMap, workspace string, errs *[]string, memo *validationMemo, selectedPacks ...[]*packload.Pack) {
 	v, present := config.Get(writableHomeDirsKey)
 	if !present || v == nil {
 		return
@@ -321,6 +325,8 @@ func validateWritableHomeDirs(config *jsonx.OrderedMap, workspace string, errs *
 	var wsFiles map[string]string
 	if len(selectedPacks) != 0 {
 		selected = selectedPacks[0]
+	} else if memo != nil {
+		selected, wsFiles, _ = memo.wsSelected()
 	} else {
 		selected, wsFiles, _ = resolveSelectedPacksForWorkspace(workspace)
 	}

@@ -222,6 +222,10 @@ func resolveGateReadableAllowance(workspace string, user *jsonx.OrderedMap, user
 // Nothing when the config names none of the keys the gate resolves, or when a read it needs
 // fails: each such failure is reported by its own validator.
 func validateGateReadableAllowance(config *jsonx.OrderedMap, workspace string, errs *[]string) {
+	validateGateReadableAllowanceWithMemo(config, workspace, errs, nil)
+}
+
+func validateGateReadableAllowanceWithMemo(config *jsonx.OrderedMap, workspace string, errs *[]string, memo *validationMemo) {
 	named := false
 	for _, key := range []string{"allow", "repos", "requests", "scopes", "contexts"} {
 		if _, present := config.Get(key); present {
@@ -239,7 +243,14 @@ func validateGateReadableAllowance(config *jsonx.OrderedMap, workspace string, e
 	if err != nil {
 		return
 	}
-	packs := nonNilPacks(func() []*packload.Pack { p, _ := resolveSelectedPacks(); return p }())
+	packs := nonNilPacks(func() []*packload.Pack {
+		if memo != nil {
+			p, _ := memo.selected()
+			return p
+		}
+		p, _ := resolveSelectedPacks()
+		return p
+	}())
 	declarations, settings, err := ReadableDeclarationsForPacks(packs)
 	if err != nil {
 		if hasScopedBrokerVocabulary(user, read.Config) {

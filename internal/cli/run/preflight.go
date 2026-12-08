@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -23,14 +24,23 @@ import (
 // satisfies. Returns (config, ok). ok=false means the caller
 // must exit(1) — the messages were already printed.
 func (o *Options) loadAndValidateConfig() (*jsonx.OrderedMap, bool) {
-	out := o.pr(o.Stderr)
+	cfg, src, loadWarnings, err := o.loadConfigFileStage()
+	return o.validateLoadedConfig(cfg, src, loadWarnings, err)
+}
 
-	// WithSources: every refusal below names the file and line its key was written at
-	// (config's sources.go), since the config is composed from many files.
+func (o *Options) loadConfigFileStage() (*jsonx.OrderedMap, *config.Sources, []string, error) {
 	var loadWarnings []string
 	cfg, src, err := config.LoadConfigWithSourcesAndTrial(o.Workspace, true, func(msg string) {
 		loadWarnings = append(loadWarnings, msg)
 	}, o.TrialLayer)
+	return cfg, src, loadWarnings, err
+}
+
+func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Sources, loadWarnings []string, err error) (*jsonx.OrderedMap, bool) {
+	out := o.pr(o.Stderr)
+
+	// WithSources: every refusal below names the file and line its key was written at
+	// (config's sources.go), since the config is composed from many files.
 	o.configSources = src
 	if err != nil {
 		// ConfigError → print the message; any other load error also surfaces
@@ -52,7 +62,19 @@ func (o *Options) loadAndValidateConfig() (*jsonx.OrderedMap, bool) {
 		}
 	}
 
-	resolver := loopholeResolver()
+	resolver := &cachedLoopholeResolver{base: loopholeResolver()}
+	var (
+		missing []string
+		capErr  error
+		capWG   sync.WaitGroup
+	)
+	if !o.selectionNarrowed() {
+		capWG.Add(1)
+		go func() {
+			defer capWG.Done()
+			missing, capErr = config.UnmetCapabilities(cfg, o.capabilityLaunch(cfg))
+		}()
+	}
 	var configErrors, configWarnings []string
 	if !o.DryRun && !o.inContainer() {
 		configErrors, configWarnings = config.ValidateConfigWithOptions(cfg, o.Workspace, resolver,
@@ -65,6 +87,7 @@ func (o *Options) loadAndValidateConfig() (*jsonx.OrderedMap, bool) {
 	// The pack switch: an `allow.<pack>` table naming a pack `packs` does not list selects
 	// nothing, so it is refused here exactly as `yolo check` refuses it (docs/reference/config/user-config.md#one-switch-packs).
 	configErrors = append(configErrors, config.AllowPackSwitchErrors()...)
+	capWG.Wait()
 
 	for _, msg := range configWarnings {
 		out.printf("  [yellow]⚠ %s[/yellow]", configMessageText(msg))
@@ -93,10 +116,24 @@ func (o *Options) loadAndValidateConfig() (*jsonx.OrderedMap, bool) {
 	// (declaration-parity.md) recorded the alternative as a known defect in advance:
 	// the delivery this replaces sits below the macos-user return, so a check written
 	// there would silently not refuse on exactly one backend.
-	if o.refuseUnmetCapabilities(cfg, src) {
+	if o.refuseUnmetCapabilitiesResult(src, missing, capErr) {
 		return nil, false
 	}
 	return cfg, true
+}
+
+type cachedLoopholeResolver struct {
+	base  config.LoopholeResolver
+	once  sync.Once
+	known map[string]config.LoopholeInfo
+	ok    bool
+}
+
+func (r *cachedLoopholeResolver) Known() (map[string]config.LoopholeInfo, bool) {
+	r.once.Do(func() {
+		r.known, r.ok = r.base.Known()
+	})
+	return r.known, r.ok
 }
 
 // configMessageText is a config message as the launch prints it, through markup. It names the
@@ -174,6 +211,13 @@ func (o *Options) refuseUnmetCapabilities(cfg *jsonx.OrderedMap, src *config.Sou
 		return false
 	}
 	missing, err := config.UnmetCapabilities(cfg, o.capabilityLaunch(cfg))
+	return o.refuseUnmetCapabilitiesResult(src, missing, err)
+}
+
+func (o *Options) refuseUnmetCapabilitiesResult(src *config.Sources, missing []string, err error) bool {
+	if o.selectionNarrowed() {
+		return false
+	}
 	// The words are config.UnmetCapabilityRefusal's, shared with `yolo host --` (the gate's host
 	// notch), so the two notches cannot come to say different things about one gap; the markup is
 	// this notch's own: a warning in yellow, a refusal's verdict in bold red and its next step dim.

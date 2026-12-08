@@ -485,6 +485,10 @@ func pathUnderOrEqual(child, base string) bool {
 // for the read-write form the trust predicate, the refusal set and the duplicate-destination
 // rule (docs/reference/context-mounts.md#the-config-shape).
 func validateMounts(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, skipHostPathFacts bool, edit ...*editValidationContext) {
+	validateMountsWithMemo(config, workspace, errs, warns, skipHostPathFacts, nil, edit...)
+}
+
+func validateMountsWithMemo(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, skipHostPathFacts bool, memo *validationMemo, edit ...*editValidationContext) {
 	mountsV, present := config.Get(mountsKey)
 	if !present || mountsV == nil {
 		return
@@ -521,6 +525,9 @@ func validateMounts(config *jsonx.OrderedMap, workspace string, errs, warns *[]s
 		if !(inJail() && jailOwnWorkspace(workspace)) {
 			if len(edit) != 0 && edit[0] != nil {
 				validateMountDestinations(config, errs, edit[0].packs)
+			} else if memo != nil {
+				packs, _ := memo.selected()
+				validateMountDestinations(config, errs, packs)
 			} else {
 				validateMountDestinations(config, errs)
 			}

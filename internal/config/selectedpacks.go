@@ -179,6 +179,7 @@ func selectedPackDeclarationsDetailedWithStore(entries []PackEntry, selection pa
 		},
 		Selection:      selection,
 		EmbeddedLookup: embedded,
+		Concurrent:     true,
 	})
 	return selected
 }

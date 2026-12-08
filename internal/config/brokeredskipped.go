@@ -313,6 +313,10 @@ func brokeredSkippedGateLines(scope *ScopeCheck) []string {
 // by the legacy reader, as `yolo request` judges it; nothing to report then. Every read that
 // fails is reported by its own validator, so this one says nothing about it.
 func validateBrokeredRequests(config *jsonx.OrderedMap, workspace string, warns *[]string, edit ...*editValidationContext) {
+	validateBrokeredRequestsWithMemo(config, workspace, warns, nil, edit...)
+}
+
+func validateBrokeredRequestsWithMemo(config *jsonx.OrderedMap, workspace string, warns *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	_, hasRequests := config.Get("requests")
 	_, hasNamed := config.Get("repos")
 	if !hasRequests && !hasNamed || inJail() {
@@ -325,7 +329,11 @@ func validateBrokeredRequests(config *jsonx.OrderedMap, workspace string, warns 
 		packs = edit[0].packs
 		user, ws, wsNode = edit[0].rawUser, edit[0].rawWorkspace, edit[0].workspaceOrigins.node()
 	} else {
-		packs, _ = resolveSelectedPacks()
+		if memo != nil {
+			packs, _ = memo.selected()
+		} else {
+			packs, _ = resolveSelectedPacks()
+		}
 		var err error
 		user, _, err = LoadReadableUserScopeConfigWithSources(false, func(string) {})
 		if err != nil {

@@ -33,6 +33,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -929,6 +930,25 @@ func SetCapableCLINames() (map[string]bool, bool) {
 	return out, true
 }
 
+// ProfileCLINames returns both UseProfileCLINames and SetCapableCLINames from a single
+// universe walk.
+func ProfileCLINames() ([]string, map[string]bool, bool) {
+	clis, known := useProfileCLIs()
+	if !known {
+		return nil, nil, false
+	}
+	names := make([]string, 0, len(clis))
+	capable := map[string]bool{}
+	for name, holds := range clis {
+		names = append(names, name)
+		if holds {
+			capable[name] = true
+		}
+	}
+	sort.Strings(names)
+	return names, capable, true
+}
+
 // useProfileCLIs is the one walk both namespaces above read: every CLI a resolvable pack
 // installs, mapped to whether its program declares `provider_sets`.
 func useProfileCLIs() (map[string]bool, bool) {
@@ -943,38 +963,84 @@ func useProfileCLIs() (map[string]bool, bool) {
 	if len(names) > 0 && fsys == nil {
 		return nil, false
 	}
-	seen := map[string]bool{}
-	for _, name := range names {
-		info, err := fs.Stat(fsys, name)
-		if err != nil || !info.IsDir() {
-			return nil, false
-		}
-		root := filepath.Join(string(filepath.Separator), "embedded", name)
-		p, problems, err := packload.ReadSelectedPackFS(fsys, name, root, name, nil, nil)
-		if err != nil || len(problems) > 0 || p == nil || p.Decl == nil {
-			return nil, false
-		}
-		p.Official = true
-		for _, bin := range p.InstallBins() {
-			seen[bin] = p.Decl.HoldsProviderSets(bin)
+	type binCapable struct {
+		bin     string
+		capable bool
+	}
+	type itemResult struct {
+		bins []binCapable
+		ok   bool
+	}
+	var nonEmbedded []PackEntry
+	for _, entry := range entries {
+		if !entry.Embedded() {
+			nonEmbedded = append(nonEmbedded, entry)
 		}
 	}
-	for _, entry := range entries {
-		if entry.Embedded() {
-			continue // already in the set above
-		}
-		// The one resolver (ResolvePack), declaration mode, so a filtered entry contributes the
-		// bins of the tree its filters leave — the tree the launch stages. nil Getenv: the store
-		// falls back to the real environment, which is what a resolver running behind a read-only
-		// surface wants (the staged-tree fallback is how a nested launch's local packs resolve).
-		// A local pack's links are followed, as at every notch (OQ-NC9), so a dotfile-deployed
-		// pack does not make it step aside.
-		res, err := ResolvePack(entry, ResolvePackSpec{ReadOnlyStore: true})
-		if err != nil || res.Pack == nil || len(res.Problems) > 0 {
+	embResults := make([]itemResult, len(names))
+	cfgResults := make([]itemResult, len(nonEmbedded))
+	var wg sync.WaitGroup
+	for i, name := range names {
+		wg.Add(1)
+		go func(idx int, packName string) {
+			defer wg.Done()
+			info, err := fs.Stat(fsys, packName)
+			if err != nil || !info.IsDir() {
+				return
+			}
+			root := filepath.Join(string(filepath.Separator), "embedded", packName)
+			p, problems, err := packload.ReadSelectedPackFS(fsys, packName, root, packName, nil, nil)
+			if err != nil || len(problems) > 0 || p == nil || p.Decl == nil {
+				return
+			}
+			p.Official = true
+			installBins := p.InstallBins()
+			bins := make([]binCapable, 0, len(installBins))
+			for _, bin := range installBins {
+				bins = append(bins, binCapable{bin: bin, capable: p.Decl.HoldsProviderSets(bin)})
+			}
+			embResults[idx] = itemResult{bins: bins, ok: true}
+		}(i, name)
+	}
+	for i, entry := range nonEmbedded {
+		wg.Add(1)
+		go func(idx int, e PackEntry) {
+			defer wg.Done()
+			// The one resolver (ResolvePack), declaration mode, so a filtered entry contributes the
+			// bins of the tree its filters leave — the tree the launch stages. nil Getenv: the store
+			// falls back to the real environment, which is what a resolver running behind a read-only
+			// surface wants (the staged-tree fallback is how a nested launch's local packs resolve).
+			// A local pack's links are followed, as at every notch (OQ-NC9), so a dotfile-deployed
+			// pack does not make it step aside.
+			res, err := ResolvePack(e, ResolvePackSpec{ReadOnlyStore: true})
+			if err != nil || res.Pack == nil || len(res.Problems) > 0 {
+				return
+			}
+			installBins := res.Pack.InstallBins()
+			bins := make([]binCapable, 0, len(installBins))
+			for _, bin := range installBins {
+				bins = append(bins, binCapable{bin: bin, capable: res.Pack.Decl.HoldsProviderSets(bin)})
+			}
+			cfgResults[idx] = itemResult{bins: bins, ok: true}
+		}(i, entry)
+	}
+	wg.Wait()
+
+	seen := map[string]bool{}
+	for _, r := range embResults {
+		if !r.ok {
 			return nil, false
 		}
-		for _, bin := range res.Pack.InstallBins() {
-			seen[bin] = res.Pack.Decl.HoldsProviderSets(bin)
+		for _, bc := range r.bins {
+			seen[bc.bin] = bc.capable
+		}
+	}
+	for _, r := range cfgResults {
+		if !r.ok {
+			return nil, false
+		}
+		for _, bc := range r.bins {
+			seen[bc.bin] = bc.capable
 		}
 	}
 	return seen, true

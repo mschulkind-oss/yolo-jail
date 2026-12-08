@@ -314,29 +314,71 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	//     WG-I7). Staging it rather than trusting the load is the mount-is-the-filter rule: the
 	//     entrypoint renders every pack under YOLO_PACK_ROOT, so an added pack whose tree never
 	//     lands is an added pack that does nothing.
-	preStaged := o.preStagePackEntries(stagingRoot, officialRoot, entries)
-	entryIdx := 0
+	type stagedEntryWarnings struct {
+		pack     *packload.Pack
+		warnings []string
+		err      error
+	}
+	var warnMu sync.Mutex
+	entryWarns := make(map[string]stagedEntryWarnings, len(entries))
+	joinWarns := map[string]stagedEntryWarnings{}
+	entryKey := func(e config.PackEntry) string {
+		return e.Name + "\x00" + e.Source + "\x00" + e.Slug()
+	}
 	sel, err := config.SelectPacks(entries, config.PackSelectSpec{
 		Resolve: func(entry config.PackEntry) (*packload.Pack, error) {
-			i := entryIdx
-			entryIdx++
-			if i < len(preStaged) && preStaged[i].ready {
-				for _, line := range preStaged[i].warnings {
-					o.pr(o.Stderr).print(line)
-				}
-				return preStaged[i].pack, preStaged[i].err
-			}
-			return o.stagePackEntry(entry, stageEntryDest(stagingRoot, officialRoot, entry))
+			p, warns, rerr := o.stagePackEntryCollect(entry, stageEntryDest(stagingRoot, officialRoot, entry))
+			warnMu.Lock()
+			entryWarns[entryKey(entry)] = stagedEntryWarnings{pack: p, warnings: warns, err: rerr}
+			warnMu.Unlock()
+			return p, rerr
 		},
-		FailFast:  true,
-		Selection: o.launchSelection(),
+		FailFast:   true,
+		Concurrent: true,
+		Selection:  o.launchSelection(),
 		Announce: func(cause string) {
 			o.routineLine("%s", cause)
 		},
 		Join: func(p *packload.Pack) (*packload.Pack, error) {
-			return o.stagePackEntry(config.EmbeddedPackEntry(p.Name), filepath.Join(officialRoot, p.Name))
+			p2, warns, jerr := o.stagePackEntryCollect(config.EmbeddedPackEntry(p.Name), filepath.Join(officialRoot, p.Name))
+			warnMu.Lock()
+			joinWarns[p.Name] = stagedEntryWarnings{pack: p2, warnings: warns, err: jerr}
+			warnMu.Unlock()
+			return p2, jerr
 		},
 	})
+	for _, entry := range entries {
+		rec, ok := entryWarns[entryKey(entry)]
+		if !ok {
+			continue
+		}
+		for _, w := range rec.warnings {
+			o.pr(o.Stderr).print(w)
+		}
+		if rec.err != nil {
+			break
+		}
+	}
+	for _, p := range sel.Added {
+		if p == nil {
+			continue
+		}
+		if rec, ok := joinWarns[p.Name]; ok {
+			for _, w := range rec.warnings {
+				o.pr(o.Stderr).print(w)
+			}
+		}
+	}
+	if err != nil {
+		for _, rec := range joinWarns {
+			if rec.err != nil {
+				for _, w := range rec.warnings {
+					o.pr(o.Stderr).print(w)
+				}
+				break
+			}
+		}
+	}
 	if sel.ClosureErr != nil {
 		return nil, nil, fmt.Errorf("packs: %w", sel.ClosureErr)
 	}
@@ -347,9 +389,39 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	packload.ResolveSelectedSkillPayloads(loaded, launchStore(), packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath())}, false)
 	var skillDirs []jailcontent.PackSkillSource
 	var briefings []jailcontent.PackBriefing
-	for _, p := range loaded {
-		skillDirs = append(skillDirs, o.packSkillSourceDirs(p)...)
-		briefings = append(briefings, o.packBriefingProses(p.Name, p)...)
+	if len(loaded) > 1 {
+		type packContent struct {
+			skills    []jailcontent.PackSkillSource
+			briefings []jailcontent.PackBriefing
+			warnings  []string
+		}
+		perPack := make([]packContent, len(loaded))
+		var wg sync.WaitGroup
+		wg.Add(len(loaded))
+		for i, p := range loaded {
+			go func(idx int, pack *packload.Pack) {
+				defer wg.Done()
+				var warns []string
+				skills, sWarns := o.packSkillSourceDirsBuffered(pack)
+				warns = append(warns, sWarns...)
+				briefs, bWarns := o.packBriefingProsesBuffered(pack.Name, pack)
+				warns = append(warns, bWarns...)
+				perPack[idx] = packContent{skills: skills, briefings: briefs, warnings: warns}
+			}(i, p)
+		}
+		wg.Wait()
+		for _, pc := range perPack {
+			for _, w := range pc.warnings {
+				o.pr(o.Stderr).print(w)
+			}
+			skillDirs = append(skillDirs, pc.skills...)
+			briefings = append(briefings, pc.briefings...)
+		}
+	} else {
+		for _, p := range loaded {
+			skillDirs = append(skillDirs, o.packSkillSourceDirs(p)...)
+			briefings = append(briefings, o.packBriefingProses(p.Name, p)...)
+		}
 	}
 	// THERE USED TO BE A CONSENT PRE-FLIGHT HERE, ahead of the mechanical ones below: every
 	// claim a pack made that yolo understood and declined, folded into one fatal
@@ -608,7 +680,7 @@ func (o *Options) checkProfileTargets() error {
 	if len(o.UseProfiles) == 0 {
 		return nil
 	}
-	names, known := config.UseProfileCLINames()
+	names, capable, known := config.ProfileCLINames()
 	if !known {
 		return nil
 	}
@@ -624,29 +696,13 @@ func (o *Options) checkProfileTargets() error {
 		clis = append(clis, cli)
 	}
 	sort.Strings(clis)
-	// A LIST NAMED AT A SINGLE-PROVIDER CLI (docs/reference/providers.md OQ-AP2, ruled
-	// 2026-09-29) is refused over the same universe, whether or not this launch selects the
-	// CLI's pack: the user asked that agent for something it cannot do, which is a fact about
-	// the flag and the agent, and the config validator refuses the same list named in the
-	// `profile` key on the same terms. The selected agents' lists are asked again after resolution, with the
-	// set's other rules (ProfileSetProblems).
-	// Asked only when some pair carries a list: the namespace walk resolves every configured
-	// pack, and a launch whose pairs each name one profile has nothing here to refuse.
-	var capable map[string]bool
-	capableKnown := false
-	for _, cli := range clis {
-		if strings.Contains(o.UseProfiles[cli], ",") {
-			capable, capableKnown = config.SetCapableCLINames()
-			break
-		}
-	}
 	for _, cli := range clis {
 		if !installed[cli] {
 			problems = append(problems, fmt.Sprintf("-p %s=%s: no pack installs a "+
 				"CLI named %q (installed: %s)", cli, o.UseProfiles[cli], cli, have))
 			continue
 		}
-		if list := packload.SplitProfileList(o.UseProfiles[cli]); len(list) > 1 && capableKnown && !capable[cli] {
+		if list := packload.SplitProfileList(o.UseProfiles[cli]); len(list) > 1 && !capable[cli] {
 			problems = append(problems, "-p "+cli+"="+o.UseProfiles[cli]+": "+
 				packload.SingleProviderSetRefusal(cli, list))
 		}
@@ -973,7 +1029,8 @@ func resolveConfiguredPacks() []*packload.Pack {
 			}
 			return res.Pack, nil
 		},
-		Selection: config.UserScopeSelection(),
+		Selection:  config.UserScopeSelection(),
+		Concurrent: true,
 	})
 	return sel.Packs()
 }
@@ -1024,11 +1081,20 @@ func resolvePackSupersessions() []loopholes.PackSupersession {
 // only/exclude filter that removed the skills dir is reported here rather than surfacing as
 // a pack that "does nothing".
 func (o *Options) packSkillSourceDirs(p *packload.Pack) []jailcontent.PackSkillSource {
-	sources, problems := p.SkillsSources()
-	for _, prob := range problems {
-		o.pr(o.Stderr).print("[yellow]Warning: " + prob + "[/yellow]")
+	dirs, warns := o.packSkillSourceDirsBuffered(p)
+	for _, w := range warns {
+		o.pr(o.Stderr).print(w)
 	}
-	return jailSkillSources(p, sources)
+	return dirs
+}
+
+func (o *Options) packSkillSourceDirsBuffered(p *packload.Pack) ([]jailcontent.PackSkillSource, []string) {
+	sources, problems := p.SkillsSources()
+	var warns []string
+	for _, prob := range problems {
+		warns = append(warns, "[yellow]Warning: "+prob+"[/yellow]")
+	}
+	return jailSkillSources(p, sources), warns
 }
 
 // stagePackEntry stages one entry into dest through the one pack resolver (config.ResolvePack,
@@ -1195,15 +1261,24 @@ func (o *Options) noteProvidedPrograms(loaded []*packload.Pack) {
 // broadcast, which is the documented jail/host asymmetry (packload.ResolveDestinations), out of
 // scope here.
 func (o *Options) packBriefingProses(name string, p *packload.Pack) []jailcontent.PackBriefing {
+	out, warns := o.packBriefingProsesBuffered(name, p)
+	for _, w := range warns {
+		o.pr(o.Stderr).print(w)
+	}
+	return out
+}
+
+func (o *Options) packBriefingProsesBuffered(name string, p *packload.Pack) ([]jailcontent.PackBriefing, []string) {
 	sources, problems := p.GovernedSources(packdecl.KindBriefing)
+	var warns []string
 	for _, prob := range problems {
-		o.pr(o.Stderr).print("[yellow]Warning: " + prob + "[/yellow]")
+		warns = append(warns, "[yellow]Warning: "+prob+"[/yellow]")
 	}
 	out := make([]jailcontent.PackBriefing, 0, len(sources))
 	for _, src := range sources {
 		out = append(out, jailcontent.PackBriefing{Name: name, Text: src.Text, Agents: effectiveContributionAgents(src.By), Shipped: p.Official})
 	}
-	return out
+	return out, warns
 }
 
 func effectiveContributionAgents(c packdecl.Contribution) []string {

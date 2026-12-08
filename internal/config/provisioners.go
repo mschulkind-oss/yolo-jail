@@ -106,6 +106,10 @@ func provisionerNames(v any) []string {
 // provisioner name in it, and each per-package order against the recipes the selected packs ship
 // (PS-D3). User scope only.
 func validateProvisioners(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, edit ...*editValidationContext) {
+	validateProvisionersWithMemo(config, workspace, errs, warns, nil, edit...)
+}
+
+func validateProvisionersWithMemo(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	v, present := config.Get(provisionersKey)
 	if !present {
 		return
@@ -116,6 +120,9 @@ func validateProvisioners(config *jsonx.OrderedMap, workspace string, errs, warn
 		if hasPerPackage(v) {
 			if len(edit) != 0 && edit[0] != nil {
 				reqs, complete = selectedDepRequirements(edit[0].packs)
+			} else if memo != nil {
+				packs, ok := memo.selected()
+				reqs, complete = depRequirementsOf(packs), ok
 			} else {
 				reqs, complete = selectedDepRequirements()
 			}

@@ -913,16 +913,28 @@ func probeHostFileSource(entry HostFileEntry) string {
 // Stat'ing them would turn a valid host config into a fatal error on every nested
 // run. Shape and scope rules still apply everywhere.
 func validateHostFiles(config *jsonx.OrderedMap, workspace string, errs *[]string, edit ...*editValidationContext) {
+	validateHostFilesWithMemo(config, workspace, errs, nil, edit...)
+}
+
+func validateHostFilesWithMemo(config *jsonx.OrderedMap, workspace string, errs *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	v, present := config.Get(hostFilesKey)
 	if !present {
 		// Every workspace key survives into the merged map, so an absent key here
 		// proves the workspace config has none either — no re-read needed.
 		return
 	}
+	var memoPacks []*packload.Pack
+	hasMemoPacks := false
+	if (len(edit) == 0 || edit[0] == nil) && memo != nil {
+		memoPacks, _ = memo.selected()
+		hasMemoPacks = true
+	}
 	if v != nil {
 		var problems []string
 		if len(edit) != 0 && edit[0] != nil {
 			_, problems = checkHostFiles(v, "merged", !inJail(), edit[0].packs)
+		} else if hasMemoPacks {
+			_, problems = checkHostFiles(v, "merged", !inJail(), memoPacks)
 		} else {
 			_, problems = checkHostFiles(v, "merged", !inJail())
 		}
@@ -950,6 +962,8 @@ func validateHostFiles(config *jsonx.OrderedMap, workspace string, errs *[]strin
 	var wsIndices []int
 	if len(edit) != 0 && edit[0] != nil {
 		wsEntries, wsIndices, _ = checkHostFilesIndexed(wsValue, "workspace", false, edit[0].packs)
+	} else if hasMemoPacks {
+		wsEntries, wsIndices, _ = checkHostFilesIndexed(wsValue, "workspace", false, memoPacks)
 	} else {
 		wsEntries, wsIndices, _ = checkHostFilesIndexed(wsValue, "workspace", false)
 	}
