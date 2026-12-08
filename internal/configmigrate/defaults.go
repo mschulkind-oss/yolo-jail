@@ -1,6 +1,11 @@
 package configmigrate
 
 import (
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
@@ -147,4 +152,133 @@ func removePath(values *jsonx.OrderedMap, path []string) {
 	if child.Len() == 0 {
 		values.Delete(path[0])
 	}
+}
+
+// dropInertEmptyLists removes from values, one old file's lowering, every empty list `[]` that
+// came from an empty list in the legacy file (never from `null`, which was a legacy reset) at a
+// RemovalEmptyList path. In JSONC an empty list added nothing to lower layers; in TOML `[]`
+// would reset them.
+func dropInertEmptyLists(values, old *jsonx.OrderedMap, origins map[string][]string) []DroppedInert {
+	return dropInertEmptyListsAt(values, old, origins, nil, nil)
+}
+
+func dropInertEmptyListsAt(node *jsonx.OrderedMap, old *jsonx.OrderedMap, origins map[string][]string, schemaPath, concretePath []string) []DroppedInert {
+	if node == nil {
+		return nil
+	}
+	var out []DroppedInert
+	for _, k := range slices.Clone(node.Keys()) {
+		v, _ := node.Get(k)
+		nextSchema := append(append([]string(nil), schemaPath...), k)
+		nextConcrete := append(append([]string(nil), concretePath...), k)
+		switch child := v.(type) {
+		case *jsonx.OrderedMap:
+			wasNonEmpty := child.Len() > 0
+			out = append(out, dropInertEmptyListsAt(child, old, origins, nextSchema, nextConcrete)...)
+			if wasNonEmpty && child.Len() == 0 {
+				node.Delete(k)
+			}
+		case []any:
+			if len(child) == 0 && config.IsEmptyListRemovalPath(nextSchema) {
+				orig := originPath(origins, nextConcrete)
+				if oldVal, ok := lookupAny(old, orig); ok {
+					if oldList, isList := oldVal.([]any); isList && len(oldList) == 0 {
+						out = append(out, DroppedInert{
+							Path:  dotted(orig),
+							Value: "[]",
+							Why:   "an empty list in a legacy file added nothing, and in TOML `[]` would reset lower layers",
+						})
+						node.Delete(k)
+					}
+				}
+				continue
+			}
+			elemSchema := append(append([]string(nil), nextSchema...), "*")
+			for i, elem := range child {
+				if m, ok := elem.(*jsonx.OrderedMap); ok {
+					elemConcrete := append(append([]string(nil), nextConcrete...), strconv.Itoa(i))
+					out = append(out, dropInertEmptyListsAt(m, old, origins, elemSchema, elemConcrete)...)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func originPath(origins map[string][]string, path []string) []string {
+	for n := len(path); n > 0; n-- {
+		if origin, ok := origins[strings.Join(path[:n], "\x00")]; ok {
+			out := make([]string, 0, len(origin)+len(path)-n)
+			out = append(out, origin...)
+			out = append(out, path[n:]...)
+			return out
+		}
+	}
+	return path
+}
+
+func lookupAny(root *jsonx.OrderedMap, path []string) (any, bool) {
+	var cur any = root
+	for _, step := range path {
+		switch node := cur.(type) {
+		case *jsonx.OrderedMap:
+			v, ok := node.Get(step)
+			if !ok {
+				return nil, false
+			}
+			cur = v
+		case []any:
+			i, err := strconv.Atoi(step)
+			if err != nil || i < 0 || i >= len(node) {
+				return nil, false
+			}
+			cur = node[i]
+		default:
+			return nil, false
+		}
+	}
+	return cur, true
+}
+
+// stripEmptyRemovalLists removes empty lists at RemovalEmptyList paths from a canonical map so
+// an inert legacy `[]` and an omitted TOML key compare equal on both sides of the proof.
+func stripEmptyRemovalLists(node *jsonx.OrderedMap, schemaPath []string) {
+	if node == nil {
+		return
+	}
+	for _, k := range slices.Clone(node.Keys()) {
+		v, _ := node.Get(k)
+		nextSchema := append(append([]string(nil), schemaPath...), k)
+		switch child := v.(type) {
+		case *jsonx.OrderedMap:
+			wasNonEmpty := child.Len() > 0
+			stripEmptyRemovalLists(child, nextSchema)
+			if wasNonEmpty && child.Len() == 0 {
+				node.Delete(k)
+			}
+		case []any:
+			if len(child) == 0 && config.IsEmptyListRemovalPath(nextSchema) {
+				node.Delete(k)
+				continue
+			}
+			elemSchema := append(append([]string(nil), nextSchema...), "*")
+			for _, elem := range child {
+				if m, ok := elem.(*jsonx.OrderedMap); ok {
+					stripEmptyRemovalLists(m, elemSchema)
+				}
+			}
+		default:
+			if isEmptySlice(v) && config.IsEmptyListRemovalPath(nextSchema) {
+				node.Delete(k)
+			}
+		}
+	}
+}
+
+func isEmptySlice(v any) bool {
+	if v == nil {
+		return false
+	}
+	rv := reflect.ValueOf(v)
+	return rv.Kind() == reflect.Slice && rv.Len() == 0
 }

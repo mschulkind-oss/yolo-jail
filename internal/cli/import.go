@@ -557,6 +557,18 @@ func isEmptyConfigFragment(cfg compat.ConfigFragment) bool {
 }
 
 func encodeImportTOML(cfg compat.ConfigFragment, header string) ([]byte, error) {
+	if len(cfg.Packs) == 0 {
+		cfg.Packs = nil
+	}
+	if len(cfg.Mounts) == 0 {
+		cfg.Mounts = nil
+	}
+	if cfg.Env != nil && len(cfg.Env.Files) == 0 {
+		cfg.Env = nil
+	}
+	if len(cfg.WorkspaceReadonly) == 0 {
+		cfg.WorkspaceReadonly = nil
+	}
 	var buf bytes.Buffer
 	buf.WriteString(header)
 	enc := toml.NewEncoder(&buf)

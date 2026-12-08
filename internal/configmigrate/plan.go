@@ -513,6 +513,7 @@ func convertFile(f *File, remotes []string, view *userView, writers writerCounts
 	l := lower(f.doc.Values, loweringContext{scope: f.Scope, remotes: remotes, user: view, twinOf: opts.twinOf, repos: repos}, f.Logical)
 	dropped := dropDefaults(l.values, writers)
 	l.inert = append(l.inert, dropNullDefaults(l.values, f.doc.Values, writers)...)
+	l.inert = append(l.inert, dropInertEmptyLists(l.values, f.doc.Values, l.origins)...)
 	var folded []FoldedFact
 	if opts.fold {
 		folded = foldEveryModel(l.values)
@@ -1143,6 +1144,7 @@ func readCanonical(g *Graph, userTop, layer, workspace string, remotes []string,
 		config.ApplyWrittenDefaults(m)
 		config.ApplyGPUNullDefaults(m)
 		unfoldEveryModel(m)
+		stripEmptyRemovalLists(m, nil)
 	}
 	for _, pair := range []struct {
 		m   *jsonx.OrderedMap

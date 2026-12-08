@@ -600,3 +600,30 @@ func TestConfigSecretDropNamesTheScopeOfTheKeptCopy(t *testing.T) {
 		t.Errorf("the kept copy's scope is named:\n%s", out.String())
 	}
 }
+
+func TestConfigSecretMoveLastDotenvOmitsEmptyFilesReset(t *testing.T) {
+	secretFixture(t, "")
+	ws, _ := os.Getwd()
+	if err := os.WriteFile(filepath.Join(ws, ".env.secret"), []byte("TOKEN=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wsCfg := filepath.Join(ws, "yolo-jail.toml")
+	if err := os.WriteFile(wsCfg, []byte("[env]\nfiles = [\".env.secret\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if rc := configRunW([]string{"secret", "--dotenv", ".env.secret", "--project"}, &out, &errw); rc != 0 {
+		t.Fatalf("rc %d: %s", rc, errw.String())
+	}
+	got, err := os.ReadFile(wsCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(got)
+	if strings.Contains(text, "= []") {
+		t.Fatalf("moving last dotenv left an empty-list reset:\n%s", text)
+	}
+	if !strings.Contains(text, "[env.secrets]") || !strings.Contains(text, ".env.secret") {
+		t.Fatalf("expected .env.secret moved to [env.secrets]:\n%s", text)
+	}
+}

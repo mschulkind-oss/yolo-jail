@@ -126,3 +126,12 @@ func TestInitMountFlagWritesTOMLMounts(t *testing.T) {
 		t.Errorf("the scaffolded file does not load strictly: %v\n%s", err, body)
 	}
 }
+
+func TestPointerFileNeverEmitsEmptyMountsReset(t *testing.T) {
+	for _, mounts := range [][]string{nil, {}} {
+		got := pointerFile(mounts)
+		if strings.Contains(got, "mounts") || strings.Contains(got, "[]") {
+			t.Errorf("pointerFile(%#v) emitted mounts or empty-list reset:\n%s", mounts, got)
+		}
+	}
+}

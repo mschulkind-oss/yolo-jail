@@ -423,3 +423,36 @@ func TestPlanRespellsTOMLParentByteForByte(t *testing.T) {
 		t.Fatalf("respelled parent:\n%s", got)
 	}
 }
+
+// Inert empty lists in a legacy workspace JSONC file added nothing to user-scope lists and must
+// not become TOML `[]` resets that wipe user-scope entries; an explicit legacy `null` still
+// converts to `[]`.
+func TestMigrationOmitsInertLegacyEmptyLists(t *testing.T) {
+	home := env(t)
+	userDir := filepath.Join(home, ".config", "yolo-jail")
+	ws := realDir(t)
+	write(t, filepath.Join(userDir, "config.toml"), "packs = [\"claude\"]\nmounts = [\"/shared/ctx\"]\n")
+	wsOld := filepath.Join(ws, "yolo-jail.jsonc")
+	write(t, wsOld, `{"mounts": [], "env": {"files": []}, "network": {"ports": []}}`+"\n")
+
+	p := plan(t, Request{UserConfigDir: userDir, Workspace: ws})
+	if !p.Equal {
+		t.Fatalf("unequal: %+v", p.Differences)
+	}
+	got := string(target(t, p, wsOld).Bytes)
+	if strings.Contains(got, "= []") || strings.Contains(got, "mounts") || strings.Contains(got, "ports") {
+		t.Fatalf("migrated workspace file emitted an empty-list reset:\n%s", got)
+	}
+
+	// Explicit legacy `null` still converts to `[]` reset.
+	write(t, filepath.Join(userDir, "config.toml"), "packs = [\"claude\"]\nmounts = [\"/shared/ctx\"]\n\n[security]\nblocked_tools = [\"wget\"]\n")
+	write(t, wsOld, `{"security": {"blocked_tools": null}}`+"\n")
+	pNull := plan(t, Request{UserConfigDir: userDir, Workspace: ws})
+	if !pNull.Equal {
+		t.Fatalf("unequal for explicit null: %+v", pNull.Differences)
+	}
+	gotNull := string(target(t, pNull, wsOld).Bytes)
+	if !strings.Contains(gotNull, "blocked_tools = []") {
+		t.Fatalf("explicit legacy null did not convert to blocked_tools = []:\n%s", gotNull)
+	}
+}

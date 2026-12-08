@@ -73,3 +73,57 @@ func TestPlanEditCreatesTableUsingExistingCRLFStyle(t *testing.T) {
 		t.Fatalf("CRLF table invalid: %v", err)
 	}
 }
+
+func TestPlanEditRemoveLastItemOfEmptyListRemovalKeyRemovesKey(t *testing.T) {
+	cases := []struct {
+		name   string
+		before string
+		path   []configdoc.Step
+		prune  bool
+		want   string
+	}{
+		{
+			name:   "inline mounts",
+			before: "mounts = [\"/only\"]\n",
+			path:   []configdoc.Step{{Key: "mounts"}, {Index: 0, IsIndex: true}},
+			want:   "",
+		},
+		{
+			name:   "array-table mounts",
+			before: "[[mounts]]\nhost = \"/only\"\nat = \"/ctx/only\"\n",
+			path:   []configdoc.Step{{Key: "mounts"}, {Index: 0, IsIndex: true}},
+			want:   "",
+		},
+		{
+			name:   "nested env.files with prune",
+			before: "[env]\nfiles = [\".env\"]\n",
+			path:   []configdoc.Step{{Key: "env"}, {Key: "files"}, {Index: 0, IsIndex: true}},
+			prune:  true,
+			want:   "",
+		},
+		{
+			name:   "multi-item mounts keeps remaining item",
+			before: "mounts = [\"/a\", \"/b\"]\n",
+			path:   []configdoc.Step{{Key: "mounts"}, {Index: 0, IsIndex: true}},
+			want:   "mounts = [ \"/b\"]\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := PlanEdit([]byte(tc.before), configdoc.TOML, Mutation{
+				Action:            Remove,
+				Path:              tc.path,
+				PruneEmptiedTable: tc.prune,
+			})
+			if err != nil {
+				t.Fatalf("PlanEdit: %v", err)
+			}
+			if string(p.Updated) != tc.want {
+				t.Fatalf("got %q, want %q", p.Updated, tc.want)
+			}
+			if strings.Contains(string(p.Updated), "= []") {
+				t.Fatalf("emitted empty-list reset: %q", p.Updated)
+			}
+		})
+	}
+}

@@ -210,3 +210,21 @@ func TestPackRemoveTakesOutAPackListedInAConfigDFragment(t *testing.T) {
 		t.Errorf("config.toml changed:\n%s", got)
 	}
 }
+
+func TestPackRemoveLastPackOmitsEmptyPacksList(t *testing.T) {
+	project := testconfig.Workspace(t, "")
+	user := testconfig.User(t, "packs = [\"claude\"]\n")
+	t.Setenv("HOME", user.Root)
+	t.Setenv("YOLO_VERSION", "")
+	rc, _, errw := runPackCapture(t, project.Root, []string{"remove", "claude"})
+	if rc != 0 {
+		t.Fatalf("pack remove rc=%d stderr=%q", rc, errw)
+	}
+	got, err := os.ReadFile(user.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), "packs") || strings.Contains(string(got), "[]") {
+		t.Fatalf("removing last pack left packs or empty-list reset:\n%s", got)
+	}
+}

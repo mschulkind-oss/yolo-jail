@@ -120,3 +120,9 @@ func removalPolicy(path string) RemovalPolicy {
 	}
 	return RemovalUnspecified
 }
+
+// IsEmptyListRemovalPath reports whether path is a readable-config list key whose TOML `[]`
+// acts as a clearList reset (RemovalEmptyList).
+func IsEmptyListRemovalPath(path []string) bool {
+	return readableMergeRemovalPolicy(path) == RemovalEmptyList
+}

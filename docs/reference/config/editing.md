@@ -95,12 +95,14 @@ whose values cannot be safely told apart from a secret is not printed, and the o
   `--dry-run` never creates it.
 - A value's type comes from the schema, never from whether the text looks like a number: a mise
   version stays a string, and a TOML literal (`'"NEW"'`) is accepted where the schema needs one.
-- `unset` of a key with no removal spelling removes its entry from the named file, whatever it
-  holds (a scalar, a list or a whole table), so a lower layer's value or the default may reappear.
+- `unset` of a key with no removal spelling — or of a list key such as `mounts` or `packs`
+  (where TOML `[]` would reset lower layers; use `yolo config set <key> '[]'` for an explicit
+  reset) — removes its entry from the named file, whatever it holds (a scalar, a list or a whole
+  table), so a lower layer's value or the default may reappear.
   Removing a whole table such as `machine.gpu`, which `unset` used to refuse, is the owner's
   ruling of 2026-11-14.
-  A key that has a removal spelling takes it instead, as do an agent's provider and a legacy null
-  ([README](README.md#how-layers-merge-and-how-a-layer-turns-something-off)):
+  A key with a non-list removal spelling takes it instead, as do an agent's provider and a legacy
+  null ([README](README.md#how-layers-merge-and-how-a-layer-turns-something-off)):
   `yolo config unset mcp_servers.tavily --local` writes `mcp_servers.tavily = "off"`. A key that
   advice tells the user to unset is one `unset` removes (`TestEveryKeyAdviceNamesForUnsetIsRemovable`).
 - An `unset` that removes the last key of a `[table]` removes the table's header too, with the

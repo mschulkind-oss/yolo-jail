@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/compat"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
@@ -476,5 +477,30 @@ func TestImportSandVault(t *testing.T) {
 		!strings.Contains(text, `"claude"`) ||
 		!strings.Contains(text, `"chrome-devtools"`) {
 		t.Fatalf("unexpected sandvault .imported.toml:\n%s", text)
+	}
+}
+
+func TestEncodeImportTOMLNeverEmitsEmptyListResets(t *testing.T) {
+	cfg := compat.ConfigFragment{
+		Workspace:         "/tmp/ws",
+		Packs:             []string{},
+		Mounts:            []compat.MountFragment{},
+		Env:               &compat.EnvFragment{Files: []string{}},
+		WorkspaceReadonly: []string{},
+		Imported: &compat.Provenance{
+			Tool:        "safehouse",
+			Version:     "1",
+			Date:        "2026-12-08T00:00:00Z",
+			SourceFiles: []string{},
+			LockHashes:  map[string]string{},
+		},
+	}
+	got, err := encodeImportTOML(cfg, "# header\n")
+	if err != nil {
+		t.Fatalf("encodeImportTOML: %v", err)
+	}
+	text := string(got)
+	if strings.Contains(text, "= []") || strings.Contains(text, "[env]") {
+		t.Fatalf("encodeImportTOML emitted empty-list reset or empty [env]:\n%s", text)
 	}
 }

@@ -435,3 +435,59 @@ func TestRunConfigEditUnsetRemovesEachGPULeaf(t *testing.T) {
 		})
 	}
 }
+
+func TestRunConfigEditUnsetRemovesEmptyListRemovalKeysInsteadOfWritingEmptyList(t *testing.T) {
+	t.Run("unset mounts removes key instead of writing mounts = []", func(t *testing.T) {
+		user := testconfig.User(t, "mounts = [\"/user/shared\"]\n")
+		project := testconfig.Workspace(t, "mounts = [\"/proj/a\", \"/proj/b\"]\n")
+		t.Setenv("HOME", user.Root)
+		t.Setenv("YOLO_VERSION", "")
+		rc, out, errw := runConfigEditCapture(t, project.Root, []string{"unset", "mounts", "--project"})
+		if rc != 0 || errw != "" {
+			t.Fatalf("unset mounts rc=%d stdout=%q stderr=%q", rc, out, errw)
+		}
+		got, err := os.ReadFile(project.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(got), "mounts") || strings.Contains(string(got), "[]") {
+			t.Fatalf("unset mounts left mounts or empty-list reset:\n%s", got)
+		}
+	})
+
+	t.Run("unset mounts removes existing mounts = []", func(t *testing.T) {
+		user := testconfig.User(t, "mounts = [\"/user/shared\"]\n")
+		project := testconfig.Workspace(t, "mounts = []\n")
+		t.Setenv("HOME", user.Root)
+		t.Setenv("YOLO_VERSION", "")
+		rc, out, errw := runConfigEditCapture(t, project.Root, []string{"unset", "mounts", "--project"})
+		if rc != 0 || errw != "" {
+			t.Fatalf("unset mounts rc=%d stdout=%q stderr=%q", rc, out, errw)
+		}
+		got, err := os.ReadFile(project.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(got), "mounts") || strings.Contains(string(got), "[]") {
+			t.Fatalf("unset mounts left mounts = []:\n%s", got)
+		}
+	})
+
+	t.Run("unset indexed last item removes key instead of writing mounts = []", func(t *testing.T) {
+		user := testconfig.User(t, "mounts = [\"/user/shared\"]\n")
+		project := testconfig.Workspace(t, "mounts = [\"/only\"]\n")
+		t.Setenv("HOME", user.Root)
+		t.Setenv("YOLO_VERSION", "")
+		rc, out, errw := runConfigEditCapture(t, project.Root, []string{"unset", "mounts[0]", "--project"})
+		if rc != 0 || errw != "" {
+			t.Fatalf("unset mounts[0] rc=%d stdout=%q stderr=%q", rc, out, errw)
+		}
+		got, err := os.ReadFile(project.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(got), "mounts") || strings.Contains(string(got), "[]") {
+			t.Fatalf("unset mounts[0] left mounts or empty-list reset:\n%s", got)
+		}
+	})
+}

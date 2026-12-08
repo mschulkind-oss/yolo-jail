@@ -522,17 +522,18 @@ func configEditUnsetMutation(format configdoc.Format, canonicalPath, authoredPat
 	if rule.Removal == config.RemovalOffString && rule.Type == config.SchemaTypeString {
 		rule.Removal = config.RemovalUnspecified
 	}
+	// A list key whose TOML `[]` is a clearList reset (RemovalEmptyList, e.g. mounts or packs)
+	// is unset by removing its entry from this file rather than writing `[]`, so unsetting does
+	// not silently wipe lower layers; an explicit reset is `yolo config set <key> '[]'`.
+	if rule.Removal == config.RemovalEmptyList {
+		rule.Removal = config.RemovalUnspecified
+	}
 	switch rule.Removal {
 	case config.RemovalNull, config.RemovalTombstone:
 		if format != configdoc.JSONC {
 			return configedit.Mutation{}, fmt.Errorf("a TOML file cannot remove this key this way")
 		}
 		mutation.Value = nil
-	case config.RemovalEmptyList:
-		if format != configdoc.TOML {
-			return configedit.Mutation{}, fmt.Errorf("an old-format file cannot remove this key this way")
-		}
-		mutation.Value = []any{}
 	case config.RemovalOffString:
 		if format != configdoc.TOML {
 			return configedit.Mutation{}, fmt.Errorf("an old-format file cannot remove this key this way")

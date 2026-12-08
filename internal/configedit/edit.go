@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/configdoc"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
@@ -238,6 +239,18 @@ func PlanEdit(data []byte, format configdoc.Format, m Mutation) (*Plan, error) {
 		}
 		setValue(root, path, append(append([]any(nil), items...), normalized))
 	case Remove:
+		if format == configdoc.TOML && last.IsIndex && len(parentPath) > 0 && config.IsEmptyListRemovalPath(stepKeys(parentPath)) {
+			if _, ok, e := doc.Index.Item(path...); e != nil {
+				return nil, e
+			} else if ok {
+				if items, valid := parent.([]any); valid && last.Index >= 0 && last.Index < len(items) && len(items) == 1 {
+					path = parentPath
+					parentPath = path[:len(path)-1]
+					last = path[len(path)-1]
+					parent, parentOK = lookup(root, parentPath)
+				}
+			}
+		}
 		if format == configdoc.TOML && last.IsIndex {
 			itemPath := path
 			_, ok, e := doc.Index.Item(itemPath...)
@@ -2336,4 +2349,16 @@ func tomlKey(s string) string {
 		}
 	}
 	return strconv.Quote(s)
+}
+
+func stepKeys(steps []configdoc.Step) []string {
+	out := make([]string, len(steps))
+	for i, s := range steps {
+		if s.IsIndex {
+			out[i] = "*"
+		} else {
+			out[i] = s.Key
+		}
+	}
+	return out
 }
