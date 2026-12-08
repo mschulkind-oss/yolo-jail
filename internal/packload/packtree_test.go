@@ -9,8 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 )
 
 func packTreeContribution() packdecl.Contribution {
@@ -127,6 +129,67 @@ func TestPackTreeDigestIsTheSourceDirectorysContent(t *testing.T) {
 	want, _ := PackTreeDigest(filepath.Join(p.Root, "tools", "board-cli"))
 	if got, err := f.Digest(); err != nil || got != want || got == "" {
 		t.Errorf("Fork.Digest = %q, %v; want %q", got, err, want)
+	}
+}
+
+// TestPackTreeDigestSkipsYoloGitMarkerAndIgnoresMtime pins that volatile workspace/VCS/store state
+// (.yolo, .git, .yolo-pack-complete) and file/directory mtime changes do not change PackTreeDigest,
+// and that PackTreeDigestSkip exposes the exact skipped set as a defensive copy.
+func TestPackTreeDigestSkipsYoloGitMarkerAndIgnoresMtime(t *testing.T) {
+	skip := PackTreeDigestSkip()
+	for _, name := range []string{".git", ".yolo", packsrc.TreeCompleteMarker} {
+		if !skip[name] {
+			t.Errorf("PackTreeDigestSkip() missing %q: %v", name, skip)
+		}
+	}
+	skip["mutated"] = true
+	if PackTreeDigestSkip()["mutated"] {
+		t.Error("mutating PackTreeDigestSkip() mutated packTreeDigestSkip")
+	}
+
+	dir := filepath.Join(t.TempDir(), "src")
+	writeTree(t, dir, map[string]string{"VERSION": "1\n", "lib/a.sh": "echo a\n"})
+	base, err := PackTreeDigest(dir)
+	if err != nil || base == "" {
+		t.Fatalf("PackTreeDigest = %q, %v", base, err)
+	}
+
+	// Mtime changes on files and directories must not move the digest.
+	newTime := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	for _, rel := range []string{"VERSION", "lib/a.sh", "lib", "."} {
+		if err := os.Chtimes(filepath.Join(dir, rel), newTime, newTime); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := PackTreeDigest(dir); err != nil || got != base {
+		t.Errorf("mtime change moved PackTreeDigest: %s -> %s (err=%v)", base, got, err)
+	}
+
+	// .git changes must not move the digest.
+	writeTree(t, dir, map[string]string{".git/HEAD": "ref: refs/heads/main\n", ".git/index": "idx1"})
+	if got, err := PackTreeDigest(dir); err != nil || got != base {
+		t.Errorf(".git creation moved PackTreeDigest: %s -> %s (err=%v)", base, got, err)
+	}
+	writeTree(t, dir, map[string]string{".git/HEAD": "ref: refs/heads/other\n", ".git/index": "idx2"})
+	if got, err := PackTreeDigest(dir); err != nil || got != base {
+		t.Errorf(".git mutation moved PackTreeDigest: %s -> %s (err=%v)", base, got, err)
+	}
+
+	// .yolo workspace state (e.g. launching yolo inside a pack-tree checkout or file:// pack)
+	// must not move the digest.
+	writeTree(t, dir, map[string]string{
+		".yolo/logs/launch.log": "launch 1\n",
+		".yolo/home/state":      "abc\n",
+	})
+	if got, err := PackTreeDigest(dir); err != nil || got != base {
+		t.Errorf(".yolo creation moved PackTreeDigest: %s -> %s (err=%v)", base, got, err)
+	}
+	writeTree(t, dir, map[string]string{
+		".yolo/logs/launch.log": "launch 2\n",
+		".yolo/handover.md":     "notes\n",
+	})
+	if got, err := PackTreeDigest(dir); err != nil || got != base {
+		t.Errorf(".yolo mutation moved PackTreeDigest: %s -> %s (err=%v)", base, got, err)
 	}
 }
 

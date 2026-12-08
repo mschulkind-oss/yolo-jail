@@ -586,3 +586,89 @@ func TestPrunePackTreeOutputRemovesReadOnlyGoModCache(t *testing.T) {
 		t.Errorf("kept program binary missing: %v", err)
 	}
 }
+
+// Regression test: unchanged pack-tree inputs across mtime changes, .git changes, .yolo workspace
+// state changes, and differing Toolchain receipt values produce the same PackTreeDigest, stage
+// without the skipped entries, and hit resolveForkBuild without rebuilding (BG-D3, BG-D20, FP-D8).
+func TestPackTreeUnchangedInputsReuseCaptureAcrossMtimeGitYoloAndToolchain(t *testing.T) {
+	const build = `printf '#!/bin/sh\necho x-%s\n' "$(cat VERSION)" > x`
+	f, digest := packTreeBuildFixture(t, build)
+
+	// Populate .yolo workspace state and .yolo-pack-complete alongside .git in the source dir.
+	srcDir := f.SourceDir()
+	writeFile(t, filepath.Join(srcDir, ".yolo", "logs", "launch.log"), "launch 1\n")
+	writeFile(t, filepath.Join(srcDir, ".yolo-pack-complete"), "")
+
+	gotDigest, err := f.Digest()
+	if err != nil || gotDigest != digest {
+		t.Fatalf("Digest with .yolo and .yolo-pack-complete = %q (%v), want %q", gotDigest, err, digest)
+	}
+
+	// stagePackTreeSource and PackTreeDigest must agree on the skipped set.
+	stagedDir := filepath.Join(t.TempDir(), "staged")
+	if err := stagePackTreeSource(f, digest, stagedDir); err != nil {
+		t.Fatalf("stagePackTreeSource = %v", err)
+	}
+	for _, skipped := range []string{".git", ".yolo", ".yolo-pack-complete"} {
+		if _, err := os.Lstat(filepath.Join(stagedDir, skipped)); !os.IsNotExist(err) {
+			t.Errorf("staged tree contains skipped entry %s: err=%v", skipped, err)
+		}
+	}
+
+	var seen run.Options
+	runs := 0
+	withFakeCaptureJail(t, fakePackTreeJail(t, &seen, &runs))
+	b := forkBuild{Fork: f, Commit: digest, Platform: "linux/amd64"}
+	mode := buildMode{lock: pidlock.NoWait, runJail: func(staging string, b forkBuild, s captureStreams) int {
+		return forkBuildRunJail(staging, b, s, false)
+	}}
+	entry, err := buildFork(b, mode, io.Discard, io.Discard, false)
+	if err != nil || entry == nil || runs != 1 {
+		t.Fatalf("initial buildFork = %v, %v (runs=%d)", entry, err, runs)
+	}
+
+	// Mutate mtimes, .git, and .yolo in the source directory.
+	newTime := time.Date(2031, 5, 6, 7, 8, 9, 0, time.UTC)
+	for _, p := range []string{filepath.Join(srcDir, "VERSION"), srcDir} {
+		if err := os.Chtimes(p, newTime, newTime); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(srcDir, ".git", "HEAD"), "ref: refs/heads/other\n")
+	writeFile(t, filepath.Join(srcDir, ".git", "index"), "changed-index\n")
+	writeFile(t, filepath.Join(srcDir, ".yolo", "logs", "launch.log"), "launch 2\n")
+	writeFile(t, filepath.Join(srcDir, ".yolo", "handover.md"), "handoff\n")
+
+	afterDigest, err := f.Digest()
+	if err != nil || afterDigest != digest {
+		t.Fatalf("Digest after volatile changes = %q (%v), want %q", afterDigest, err, digest)
+	}
+
+	// Differing Toolchain receipt values must still hit resolveForkBuild (toolchain is provenance
+	// only, not keyed: BG-D3).
+	receiptsData, err := os.ReadFile(capture.ReceiptsPath(entry.Root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedReceipts := strings.ReplaceAll(string(receiptsData), "image-identity-abc", "image-identity-other")
+	if updatedReceipts == string(receiptsData) {
+		t.Fatalf("expected initial receipt to record image-identity-abc:\n%s", receiptsData)
+	}
+	if err := os.WriteFile(capture.ReceiptsPath(entry.Root), []byte(updatedReceipts), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	store := &capture.Store{Dir: paths.CapturesDir()}
+	hit, _, err := resolveForkBuild(store, "x", "linux/amd64", "pack:fx/tools/x", afterDigest, b.recipe())
+	if err != nil || hit.Key != entry.Key {
+		t.Fatalf("resolveForkBuild after volatile changes & toolchain diff = %v, %v; want %s", hit, err, entry.Key)
+	}
+	if gotReceipts, err := os.ReadFile(capture.ReceiptsPath(hit.Root)); err != nil || !strings.Contains(string(gotReceipts), "image-identity-other") {
+		t.Errorf("hit receipt missing updated Toolchain (err=%v):\n%s", err, gotReceipts)
+	}
+
+	again, err := buildFork(b, mode, io.Discard, io.Discard, false)
+	if err != nil || again.Key != entry.Key || runs != 1 {
+		t.Errorf("buildFork after volatile changes = %v, %v (runs=%d); want hit %s and 1 run", again, err, runs, entry.Key)
+	}
+}

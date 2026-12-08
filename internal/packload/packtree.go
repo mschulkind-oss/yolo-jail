@@ -230,11 +230,16 @@ func PackTreePrograms(packs []*Pack) []Fork {
 }
 
 // packTreeDigestSkip is what a pack-tree digest leaves out: the source directory's own `.git`,
-// which a `file://` pack checked out in place carries and which reaches no build (BG-D3), and the
-// pack store's completion marker, which a fetched pack's checkout keeps at its root and a launch's
-// staging copies with it, so a `from: "."` source holds it. The build's staging copies the same
-// set, so the build is handed exactly the digested bytes.
-var packTreeDigestSkip = map[string]bool{".git": true, packsrc.TreeCompleteMarker: true}
+// which a `file://` pack checked out in place carries and which reaches no build (BG-D3), yolo's
+// own `.yolo` workspace state directory, which launching yolo inside a pack-tree checkout or
+// `file://` pack creates, and the pack store's completion marker, which a fetched pack's checkout
+// keeps at its root and a launch's staging copies with it, so a `from: "."` source holds it. The
+// build's staging copies the same set, so the build is handed exactly the digested bytes.
+var packTreeDigestSkip = map[string]bool{
+	".git":                     true,
+	".yolo":                    true,
+	packsrc.TreeCompleteMarker: true,
+}
 
 // PackTreeDigestSkip is packTreeDigestSkip, copied, for the staging copy that must leave out
 // exactly what the digest does.
