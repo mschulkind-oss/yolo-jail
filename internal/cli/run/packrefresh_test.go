@@ -341,6 +341,77 @@ func TestRefreshPacksReportsNoPhaseForSkippedWork(t *testing.T) {
 	}
 }
 
+func TestRefreshPacksSkipsNarrowedSealedBuildJails(t *testing.T) {
+	cases := []struct {
+		name        string
+		sealed      bool
+		onlyPacks   []string
+		wantRefresh bool
+	}{
+		{name: "sealed narrowed to target", sealed: true, onlyPacks: []string{"target"}, wantRefresh: false},
+		{name: "sealed narrowed to empty", sealed: true, onlyPacks: []string{}, wantRefresh: false},
+		{name: "unsealed", sealed: false, onlyPacks: nil, wantRefresh: true},
+		{name: "unsealed with OnlyPacks", sealed: false, onlyPacks: []string{"target"}, wantRefresh: true},
+		{name: "sealed un-narrowed", sealed: true, onlyPacks: nil, wantRefresh: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := hostRefreshEnv(t)
+			repo := refreshGitRepo(t)
+			writeUserPacks(t, home, `[{"name":"gp","source":"git+file://`+repo+`?ref=main"}]`)
+
+			realGit, err := exec.LookPath("git")
+			if err != nil {
+				t.Skip("git not available")
+			}
+			bin := t.TempDir()
+			gitLog := filepath.Join(t.TempDir(), "git-calls")
+			script := "#!/bin/sh\necho \"$@\" >> '" + gitLog + "'\nexec '" + realGit + "' \"$@\"\n"
+			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+			var checkCalls int
+			prev := packCheckStart
+			t.Cleanup(func() { packCheckStart = prev })
+			packCheckStart = func() (*packsrc.PackCheck, context.CancelFunc) {
+				checkCalls++
+				return prev()
+			}
+
+			var stdout, stderr bytes.Buffer
+			o := dispatchOptions(t, t.TempDir(), "macos-user", &stdout, &stderr, nil)
+			o.Sealed = tc.sealed
+			o.OnlyPacks = tc.onlyPacks
+			var events []perf.Event
+			o.Perf = perf.New(nil, func(e perf.Event) { events = append(events, e) })
+
+			o.refreshPacks()
+
+			assertPhaseEvents(t, events, "launch.refresh_configured_packs", tc.wantRefresh)
+
+			gitData, _ := os.ReadFile(gitLog)
+			gitInvocations := len(strings.FieldsFunc(string(gitData), func(r rune) bool { return r == '\n' }))
+			if tc.wantRefresh {
+				if checkCalls != 1 {
+					t.Errorf("packCheckStart calls = %d, want 1", checkCalls)
+				}
+				if gitInvocations == 0 {
+					t.Errorf("git invocations = 0, want > 0")
+				}
+			} else {
+				if checkCalls != 0 {
+					t.Errorf("packCheckStart calls = %d, want 0", checkCalls)
+				}
+				if gitInvocations != 0 {
+					t.Errorf("git invocations = %d, want 0:\n%s", gitInvocations, string(gitData))
+				}
+			}
+		})
+	}
+}
+
 // A pack with a `local` clone ALWAYS says which copy runs (docs/reference/local-pack-clones.md#which-lines-a-launch-prints): its bytes may
 // be uncommitted work, which is a disclosure. A line that is a warning goes to warn, the rest to say; a pack with
 // no decision prints nothing of this kind. The decision itself is pinned in internal/packsrc/localcopy_test.go.

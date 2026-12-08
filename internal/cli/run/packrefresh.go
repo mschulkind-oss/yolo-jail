@@ -133,8 +133,12 @@ func launchStore() *packsrc.Store { return packsrc.LaunchStore(paths.PacksDir())
 // from the repo-root gate), and a fetch, a checkout and a lockfile rewrite are all
 // materializing. A dry run's resolution then reads the store as it stands, the way `yolo
 // check` does.
+//
+// A narrowed sealed build jail (o.Sealed && o.selectionNarrowed()) also skips it: the build
+// act has already pinned its target pack(s) and must not reach the network or emit
+// launch.refresh_configured_packs.
 func (o *Options) refreshPacks() {
-	if o.DryRun {
+	if o.DryRun || (o.Sealed && o.selectionNarrowed()) {
 		return
 	}
 	refreshConfiguredPacks(
