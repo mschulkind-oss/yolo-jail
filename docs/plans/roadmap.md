@@ -205,6 +205,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     designer decisions from an operator request, 2026-12-08, reversible by the owner); ready to execute
     Tasks `t1`–`t3` in [the build hand-off](../design/sealed-build-jail-preflight-plan.md).
 
+20. [Unserializing concurrent fork preparation checks within a launch (`FCC-D1`–`FCC-D5`)](../design/fork-check-concurrency.md#5-decision-ledger) — build [the companion plan](../design/fork-check-concurrency-plan.md) (`t1`–`t3`): launch-scoped `CheckCoalescer`, repo-keyed `patchBranchFetches`, single-mirror fetch decoupling in `findCandidates`/`resolvePatchBranch`, and `buildPool`/`advancePool` wiring with event-driven concurrency and call-count tests, while preserving every fresh-launch upstream probe ([`LPC-D6`](../reference/local-pack-clones.md#LPC-D6)) and lock order ([`PF-D17`](../reference/patched-forks.md#66-locks-and-their-order)). `fork-check-concurrency.md` is `DECIDED` (`FCC-D1`–`FCC-D5` are designer decisions reversible by the owner).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
