@@ -114,6 +114,11 @@ type runResult struct {
 // stderr is shown.
 func (f *Floor) runBounded(ctx context.Context, timeout time.Duration, dir string, env, argv []string,
 	capture bool) (*runResult, error) {
+	return f.runBoundedTo(ctx, timeout, dir, env, argv, capture, f.out())
+}
+
+func (f *Floor) runBoundedTo(ctx context.Context, timeout time.Duration, dir string, env, argv []string,
+	capture bool, out io.Writer) (*runResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
@@ -130,7 +135,7 @@ func (f *Floor) runBounded(ctx context.Context, timeout time.Duration, dir strin
 	}
 	cmd.WaitDelay = 5 * time.Second
 	res := &runResult{tail: &tailWriter{max: tailLines}}
-	shown := &indentWriter{w: f.out(), indent: "    "}
+	shown := &indentWriter{w: out, indent: "    "}
 	errSink := io.MultiWriter(shown, res.tail)
 	cmd.Stderr = errSink
 	if capture {

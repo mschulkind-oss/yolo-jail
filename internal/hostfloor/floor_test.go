@@ -218,56 +218,238 @@ func TestAKilledInstallTimesOutAndLeavesNothing(t *testing.T) {
 	}
 }
 
-// TestTheEvergreenRefreshIsThrottledAndFollowsAgentUpdates is the jail launcher's cadence at the
-// host: no poll inside the interval, none when `agent_updates` freezes the pack, and an update
-// once the interval has passed.
-func TestTheEvergreenRefreshIsThrottledAndFollowsAgentUpdates(t *testing.T) {
+// TestTheEvergreenRefreshChecksAtEveryStartAndFollowsPolicy: two Ensure calls make two `npm view`
+// polls with no clock movement; pinned, frozen (`UpdatesAllowed` false), and `Nested` launches make
+// none; and `ManualUpdate` bypasses `Nested` and `UpdatesAllowed`.
+func TestTheEvergreenRefreshChecksAtEveryStartAndFollowsPolicy(t *testing.T) {
 	w := newWorld(t)
-	clk := &clock{t: time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)}
-	w.floor.Now = clk.now
+	w.publish("opencode-ai", "1.0.0", "bin=opencode")
+	p := npmProgram("opencode", "opencode", "opencode-ai")
+	if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	// Frozen (`UpdatesAllowed` false) makes no poll.
+	w.publish("opencode-ai", "2.0.0", "bin=opencode")
+	frozen := *w.floor
+	frozen.UpdatesAllowed = func(pack string) bool { return pack != "opencode" }
+	if _, outcome, _ := frozen.Ensure(context.Background(), p); outcome != Current || len(w.npmCalls("view")) != 0 {
+		t.Fatalf("with agent_updates freezing the pack: outcome %s, %d polls", outcome, len(w.npmCalls("view")))
+	}
+	// Nested makes no poll.
+	nested := *w.floor
+	nested.Nested = true
+	if _, outcome, _ := nested.Ensure(context.Background(), p); outcome != Current || len(w.npmCalls("view")) != 0 {
+		t.Fatalf("on a nested launch: outcome %s, %d polls", outcome, len(w.npmCalls("view")))
+	}
+	// Two top-level Ensure calls make two `npm view` calls with no clock movement.
+	st, outcome, err := w.floor.Ensure(context.Background(), p)
+	if err != nil || outcome != Updated || st.Record.Version != "2.0.0" || len(w.npmCalls("view")) != 1 {
+		t.Fatalf("first refresh: outcome %s, version %v, err %v, views=%d\n%s",
+			outcome, st.Record, err, len(w.npmCalls("view")), w.out.String())
+	}
+	// EVERY INSTALL IT REPLACED IS RETAINED, the first included: a host session started on it may
+	// still read its bytes, and only the explicit confirmed cleanup deletes them.
+	w.publish("opencode-ai", "3.0.0", "bin=opencode")
+	if st, outcome, err = w.floor.Ensure(context.Background(), p); err != nil || outcome != Updated || st.Record.Version != "3.0.0" || len(w.npmCalls("view")) != 2 {
+		t.Fatalf("second refresh with no clock movement: outcome %s, version %v, err %v, views=%d",
+			outcome, st.Record, err, len(w.npmCalls("view")))
+	}
+	// ManualUpdate bypasses both Nested and UpdatesAllowed.
+	w.publish("opencode-ai", "4.0.0", "bin=opencode")
+	manual := *w.floor
+	manual.ManualUpdate = true
+	manual.Nested = true
+	manual.UpdatesAllowed = func(string) bool { return false }
+	if st, outcome, err = manual.Ensure(context.Background(), p); err != nil || outcome != Updated || st.Record.Version != "4.0.0" || len(w.npmCalls("view")) != 3 {
+		t.Fatalf("manual update bypassing Nested+UpdatesAllowed: outcome %s, version %v, err %v, views=%d",
+			outcome, st.Record, err, len(w.npmCalls("view")))
+	}
+	dirs, _ := os.ReadDir(w.floor.programsDir("opencode"))
+	if len(dirs) != 4 {
+		t.Errorf("%d install directories after four versions, want all four retained", len(dirs))
+	}
+	if got := w.floor.RetainedVersions(); len(got) != 3 {
+		t.Errorf("RetainedVersions = %+v, want the three older versions", got)
+	}
+	removed, err := w.floor.RemoveRetainedVersions()
+	if err != nil || len(removed) != 3 {
+		t.Fatalf("RemoveRetainedVersions = %+v, %v; want the three older versions", removed, err)
+	}
+	dirs, _ = os.ReadDir(w.floor.programsDir("opencode"))
+	if st := w.floor.Status(p); len(dirs) != 1 || st.Disposition != Provisioned || st.Record.Version != "4.0.0" {
+		t.Errorf("after the cleanup: %d directories, %s %v; want only the served 4.0.0", len(dirs), st.Disposition, st.Record)
+	}
+}
+
+// TestCheckPhaseRunsConcurrentlyWithoutLockAndFeedsEnsure: CheckPhase filters eligible programs,
+// prints one progress line only when an npm poll runs, runs polls concurrently under one deadline
+// without holding the program lock, and feeds verdicts (current, newer, could-not-check) to
+// subsequent Ensure calls on the same Floor without polling twice.
+func TestCheckPhaseRunsConcurrentlyWithoutLockAndFeedsEnsure(t *testing.T) {
+	w := newWorld(t)
+	w.publish("pkg-current", "1.0.0", "bin=cur")
+	w.publish("pkg-newer", "1.0.0", "bin=upd")
+	w.publish("pkg-pinned", "1.0.0", "bin=pin")
+	w.publish("pkg-frozen", "1.0.0", "bin=frz")
+	w.publish("pkg-outside", "1.0.0", "bin=out")
+	pCur := npmProgram("cur", "cur", "pkg-current")
+	pUpd := npmProgram("upd", "upd", "pkg-newer")
+	pPin := npmProgram("pin", "pin", "pkg-pinned@1.0.0")
+	pFrz := npmProgram("frz", "frz", "pkg-frozen")
+	pOut := npmProgram("out", "out", "pkg-outside")
+	for _, p := range []Program{pCur, pUpd, pPin, pFrz, pOut} {
+		if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.floor.Include = func(pack string) bool { return pack != "out" }
+	w.floor.UpdatesAllowed = func(pack string) bool { return pack != "frz" }
+
+	// No npm poll in phase (only pinned/frozen/outside): prints no checking line.
+	w.floor.CheckPhase(context.Background(), []Program{pPin, pFrz, pOut})
+	if strings.Contains(w.out.String(), "checking ") {
+		t.Fatalf("CheckPhase printed a line with no npm poll:\n%s", w.out.String())
+	}
+
+	// Publish newer versions for upd and ineligible programs.
+	w.publish("pkg-newer", "2.0.0", "bin=upd")
+	w.publish("pkg-pinned", "2.0.0", "bin=pin")
+	w.publish("pkg-frozen", "2.0.0", "bin=frz")
+	w.publish("pkg-outside", "2.0.0", "bin=out")
+
+	// Hold upd's program lock during CheckPhase: CheckPhase takes no lock, so it does not block.
+	lk, err := acquire(w.floor.lockPath("upd"), false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.floor.CheckPhase(context.Background(), []Program{pCur, pUpd, pPin, pFrz, pOut})
+	lk.release()
+
+	if want := "yolo host: checking cur, upd for newer versions (at most 8 s)\n"; !strings.Contains(w.out.String(), want) {
+		t.Errorf("CheckPhase output lacked %q:\n%s", want, w.out.String())
+	}
+	if views := len(w.npmCalls("view")); views != 2 {
+		t.Fatalf("CheckPhase ran %d views, want 2 (cur and upd only)", views)
+	}
+
+	// Subsequent Ensure calls consume verdicts and never poll twice.
+	if st, outcome, err := w.floor.Ensure(context.Background(), pCur); err != nil || outcome != Current || st.Record.Version != "1.0.0" {
+		t.Fatalf("Ensure(cur) = %s %+v %v", outcome, st.Record, err)
+	}
+	if st, outcome, err := w.floor.Ensure(context.Background(), pUpd); err != nil || outcome != Updated || st.Record.Version != "2.0.0" {
+		t.Fatalf("Ensure(upd) = %s %+v %v", outcome, st.Record, err)
+	}
+	if views := len(w.npmCalls("view")); views != 2 {
+		t.Fatalf("Ensure polled again after CheckPhase (%d views, want 2)", views)
+	}
+
+	// Tighter caller deadline produces a could-not-check verdict with the next-step line.
+	w.publish("pkg-current", "3.0.0", "bin=cur")
+	tightCtx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	w.floor.CheckPhase(tightCtx, []Program{pCur})
+	viewsAfterTight := len(w.npmCalls("view"))
+	st, outcome, err := w.floor.Ensure(context.Background(), pCur)
+	if err != nil || outcome != Current || st.Record.Version != "1.0.0" {
+		t.Fatalf("Ensure after timed-out CheckPhase = %s %+v %v", outcome, st.Record, err)
+	}
+	if len(w.npmCalls("view")) != viewsAfterTight {
+		t.Errorf("Ensure polled again after timed-out CheckPhase")
+	}
+	if want := "It asks again at the next start, or now with: yolo host --update -- cur"; !strings.Contains(w.out.String(), want) {
+		t.Errorf("could-not-check line lacked next step %q:\n%s", want, w.out.String())
+	}
+}
+
+// TestCheckPhaseRunsEligibleChecksConcurrently proves with a channel rendezvous (no sleeps) that
+// CheckPhase runs eligible checks concurrently rather than serially.
+func TestCheckPhaseRunsEligibleChecksConcurrently(t *testing.T) {
+	w := newWorld(t)
+	w.publish("pkg-a", "1.0.0", "bin=a")
+	w.publish("pkg-b", "1.0.0", "bin=b")
+	pA := npmProgram("a", "a", "pkg-a")
+	pB := npmProgram("b", "b", "pkg-b")
+	for _, p := range []Program{pA, pB} {
+		if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entered := make(chan string, 2)
+	release := make(chan struct{})
+	w.floor.PrepareNPM = func(ctx context.Context, p Program, _ string, _ bool) (*PreparedNPM, error) {
+		entered <- p.Bin()
+		select {
+		case <-release:
+			return nil, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.floor.CheckPhase(context.Background(), []Program{pA, pB})
+	}()
+	// Both goroutines must enter PrepareNPM before either is released; serial execution would hang here.
+	gotA := <-entered
+	gotB := <-entered
+	if gotA == gotB {
+		t.Fatalf("same bin entered twice: %q", gotA)
+	}
+	close(release)
+	<-done
+}
+
+// TestRefreshSkipsInstallWhenLockReReadFindsVersionAlreadyInstalled: CheckPhase records a newer
+// verdict, another launch installs that version before Ensure takes the lock, and Ensure's
+// re-read under the lock skips the duplicate install.
+func TestRefreshSkipsInstallWhenLockReReadFindsVersionAlreadyInstalled(t *testing.T) {
+	w := newWorld(t)
 	w.publish("opencode-ai", "1.0.0", "bin=opencode")
 	p := npmProgram("opencode", "opencode", "opencode-ai")
 	if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
 	w.publish("opencode-ai", "2.0.0", "bin=opencode")
+	w.floor.CheckPhase(context.Background(), []Program{p})
 
-	clk.t = clk.t.Add(30 * time.Minute)
-	if _, outcome, _ := w.floor.Ensure(context.Background(), p); outcome != Current || len(w.npmCalls("view")) != 0 {
-		t.Fatalf("inside the interval: outcome %s, %d polls", outcome, len(w.npmCalls("view")))
+	// Simulate another launch installing 2.0.0 before w.floor.Ensure takes the lock.
+	other := *w.floor
+	other.checkVerdicts = nil
+	if st, outcome, err := other.Ensure(context.Background(), p); err != nil || outcome != Updated || st.Record.Version != "2.0.0" {
+		t.Fatalf("other launch install: %s %+v %v", outcome, st.Record, err)
 	}
-	clk.t = clk.t.Add(2 * time.Hour)
-	frozen := *w.floor
-	frozen.UpdatesAllowed = func(pack string) bool { return pack != "opencode" }
-	if _, outcome, _ := frozen.Ensure(context.Background(), p); outcome != Current || len(w.npmCalls("view")) != 0 {
-		t.Fatalf("with agent_updates freezing the pack: outcome %s, %d polls", outcome, len(w.npmCalls("view")))
-	}
+	installsBefore := len(w.npmCalls("install"))
+
 	st, outcome, err := w.floor.Ensure(context.Background(), p)
-	if err != nil || outcome != Updated || st.Record.Version != "2.0.0" {
-		t.Fatalf("past the interval: outcome %s, version %v, err %v\n%s", outcome, st.Record, err, w.out.String())
+	if err != nil || outcome != Current || st.Record.Version != "2.0.0" {
+		t.Fatalf("Ensure after concurrent install = %s %+v %v", outcome, st.Record, err)
 	}
-	// EVERY INSTALL IT REPLACED IS RETAINED, the first included: a host session started on it may
-	// still read its bytes, and only the explicit confirmed cleanup deletes them (it used to keep
-	// only the current and previous versions).
-	w.publish("opencode-ai", "3.0.0", "bin=opencode")
-	clk.t = clk.t.Add(2 * time.Hour)
-	if _, outcome, _ := w.floor.Ensure(context.Background(), p); outcome != Updated {
-		t.Fatalf("third version: %s", outcome)
+	if len(w.npmCalls("install")) != installsBefore {
+		t.Errorf("duplicate install ran (%d installs, want %d)", len(w.npmCalls("install")), installsBefore)
 	}
-	dirs, _ := os.ReadDir(w.floor.programsDir("opencode"))
-	if len(dirs) != 3 {
-		t.Errorf("%d install directories after three versions, want all three retained", len(dirs))
+}
+
+// TestHoldRefreshSuppressesOptionalUpdatesEvenWithNewerVerdict: when HoldRefresh returns true,
+// Ensure keeps the installed version even when CheckPhase already recorded a newer verdict.
+func TestHoldRefreshSuppressesOptionalUpdatesEvenWithNewerVerdict(t *testing.T) {
+	w := newWorld(t)
+	w.publish("opencode-ai", "1.0.0", "bin=opencode")
+	p := npmProgram("opencode", "opencode", "opencode-ai")
+	if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
+		t.Fatal(err)
 	}
-	if got := w.floor.RetainedVersions(); len(got) != 2 {
-		t.Errorf("RetainedVersions = %+v, want the two older versions", got)
+	w.publish("opencode-ai", "2.0.0", "bin=opencode")
+	w.floor.CheckPhase(context.Background(), []Program{p})
+	installsBefore := len(w.npmCalls("install"))
+
+	w.floor.HoldRefresh = func() bool { return true }
+	st, outcome, err := w.floor.Ensure(context.Background(), p)
+	if err != nil || outcome != Current || st.Record.Version != "1.0.0" {
+		t.Fatalf("Ensure under HoldRefresh = %s %+v %v", outcome, st.Record, err)
 	}
-	removed, err := w.floor.RemoveRetainedVersions()
-	if err != nil || len(removed) != 2 {
-		t.Fatalf("RemoveRetainedVersions = %+v, %v; want the two older versions", removed, err)
-	}
-	dirs, _ = os.ReadDir(w.floor.programsDir("opencode"))
-	if st := w.floor.Status(p); len(dirs) != 1 || st.Disposition != Provisioned || st.Record.Version != "3.0.0" {
-		t.Errorf("after the cleanup: %d directories, %s %v; want only the served 3.0.0", len(dirs), st.Disposition, st.Record)
+	if len(w.npmCalls("install")) != installsBefore {
+		t.Errorf("optional update ran under HoldRefresh")
 	}
 }
 

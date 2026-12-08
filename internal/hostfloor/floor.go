@@ -200,8 +200,10 @@ const (
 	DefaultInstallTimeout = 600 * time.Second
 	// DefaultPollTimeout bounds the evergreen poll, the jail launcher's UPDATE_TIMEOUT.
 	DefaultPollTimeout = 60 * time.Second
-	// DefaultUpdateInterval is the hourly rate the jail launchers had before they moved to one check per jail start (LU-D11: the host has no jail start yet): at most one evergreen
-	// poll per program per hour, at the program's own invocation.
+	// FloorCheckDeadline bounds one host start's concurrent check phase (HF-D4).
+	FloorCheckDeadline = 8 * time.Second
+	// DefaultUpdateInterval is kept temporarily until hf4 removes the remaining callers in
+	// prelaunch.go, cli tests, and integration tests; Floor.refresh no longer reads it.
 	DefaultUpdateInterval = time.Hour
 	// DefaultCaptureRefreshAge is how old the machine's newest capture of an installer program
 	// may be before the evergreen refresh runs the capture act again to look for a newer release
@@ -221,6 +223,12 @@ type PreparedNPM struct {
 	// install), so a capture is never published on a Node it was not proven on. nil never matches:
 	// the install falls back to the bounded installer.
 	Matches func(ctx context.Context, nodeBin string) (bool, error)
+}
+
+// checkVerdict is one program's outcome from Floor.CheckPhase.
+type checkVerdict struct {
+	newer string
+	err   error
 }
 
 // preparedDecision is the one PrepareNPM decision a floor operation holds for a bin, with the Node
@@ -278,6 +286,11 @@ type Floor struct {
 	// ManualUpdate is set only for an explicit launch-scoped --update request. It bypasses automatic
 	// policy and timing holds without bypassing declared pins, provisioner ownership or platform rules.
 	ManualUpdate bool
+	// Nested is true when this launch runs inside a live host start (OQ-HF1 Option B).
+	// Automatic check-phase polls and pre-launch refreshes are skipped; ManualUpdate bypasses it.
+	Nested bool
+	// checkVerdicts stores launch-scoped CheckPhase outcomes by bin name for later Ensure calls.
+	checkVerdicts map[string]checkVerdict
 	// HoldRefresh, when it answers true, makes Ensure skip the OPTIONAL refresh of a program that
 	// already has a usable copy (the registry poll and the capture older than
 	// CaptureRefreshAge): the caller already knows the launch will be refused, so that work would

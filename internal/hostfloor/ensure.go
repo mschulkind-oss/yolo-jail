@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
@@ -245,11 +247,95 @@ func (f *Floor) describeRecipe(p Program) string {
 	return in.Kind
 }
 
-// refresh is the evergreen half: at most one poll per UpdateInterval, only when `agent_updates`
-// allows the pack to move, and a pinned npm package never polled (the declaration IS the answer,
-// and a moved declaration is Pending, handled by Ensure). A poll that cannot reach upstream keeps
-// the installed version and waits out the interval — the jail launcher's stamp-on-failure rule. A
-// failed update past a newer version found is PD-NF1's refusal (failedUpdate), its stamp taken back.
+// CheckPhase runs one concurrent version check across all evergreen-eligible installed programs
+// in programs under a single FloorCheckDeadline-bounded context (respecting an already-tighter
+// caller deadline) without holding any program lock, storing verdicts on f for later Ensure calls
+// on the same Floor. It prints one progress line only when at least one npm registry poll runs.
+func (f *Floor) CheckPhase(ctx context.Context, programs []Program) {
+	if f.Nested || f.ManualUpdate || (f.HoldRefresh != nil && f.HoldRefresh()) {
+		return
+	}
+	type candidate struct {
+		p   Program
+		rec *Record
+	}
+	var eligible []candidate
+	var npmBins []string
+	seen := make(map[string]bool, len(programs))
+	for _, p := range programs {
+		bin := p.Bin()
+		if seen[bin] {
+			continue
+		}
+		seen[bin] = true
+		if f.OutsideTheFloor(p) {
+			continue
+		}
+		st := f.Status(p)
+		if st.Disposition != Provisioned || st.Pending != "" || st.Newer || st.Record == nil {
+			continue
+		}
+		if p.Install.Kind == packdecl.InstallKindSource || st.Record.Via == NixProvisioner {
+			continue
+		}
+		if f.UpdatesAllowed != nil && !f.UpdatesAllowed(p.Pack) {
+			continue
+		}
+		if p.Install.Kind == "npm" {
+			_, version := packdecl.SplitNpmSpec(p.Install.Package)
+			if packdecl.NpmSpecIsPinned(version) {
+				continue
+			}
+			if f.PrepareNPM == nil {
+				npmBins = append(npmBins, bin)
+			}
+		}
+		eligible = append(eligible, candidate{p: p, rec: st.Record})
+	}
+	if len(eligible) == 0 {
+		return
+	}
+	if len(npmBins) > 0 {
+		f.say("checking %s for newer versions (at most 8 s)", strings.Join(npmBins, ", "))
+	}
+	phaseCtx, cancel := context.WithTimeout(ctx, FloorCheckDeadline)
+	defer cancel()
+	out := &syncWriter{w: f.out()}
+	verdicts := make([]checkVerdict, len(eligible))
+	var wg sync.WaitGroup
+	for i, item := range eligible {
+		wg.Add(1)
+		go func(i int, p Program, rec *Record) {
+			defer wg.Done()
+			newer, err := f.checkVersion(phaseCtx, p, rec, FloorCheckDeadline, false, out)
+			verdicts[i] = checkVerdict{newer: newer, err: err}
+		}(i, item.p, item.rec)
+	}
+	wg.Wait()
+	if f.checkVerdicts == nil {
+		f.checkVerdicts = make(map[string]checkVerdict, len(eligible))
+	}
+	for i, item := range eligible {
+		f.checkVerdicts[item.p.Bin()] = verdicts[i]
+	}
+}
+
+type syncWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *syncWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
+}
+
+// refresh is the evergreen half: checks at a host start (or consumes a precomputed CheckPhase
+// verdict) when `agent_updates` allows the pack to move, and a pinned npm package never polled
+// (the declaration IS the answer, and a moved declaration is Pending, handled by Ensure). A poll
+// takes no lock; only acting on a newer verdict or native recapture takes the program lock without
+// waiting and re-reads the record before installing.
 //
 // A FORK'S BUILD IS NEVER POLLED: its pin moves it (`yolo pack update`, on the host), which
 // Status reports as Pending, and a poll of anything would be the rebuild on a timer
@@ -261,6 +347,9 @@ func (f *Floor) refresh(ctx context.Context, p Program, st Status) (Status, Outc
 		return st, Current, nil
 	}
 	if !f.ManualUpdate && f.HoldRefresh != nil && f.HoldRefresh() {
+		return st, Current, nil
+	}
+	if !f.ManualUpdate && f.Nested {
 		return st, Current, nil
 	}
 	rec := st.Record
@@ -287,8 +376,42 @@ func (f *Floor) refresh(ctx context.Context, p Program, st Status) (Status, Outc
 	if !f.ManualUpdate && !selectedChanged && f.UpdatesAllowed != nil && !f.UpdatesAllowed(p.Pack) {
 		return st, Current, nil
 	}
-	if !f.ManualUpdate && !selectedChanged && f.now().Sub(rec.Checked) < f.updateInterval() {
+	var newer string
+	var err error
+	if !f.ManualUpdate && !selectedChanged {
+		if v, ok := f.checkVerdicts[p.Bin()]; ok {
+			delete(f.checkVerdicts, p.Bin())
+			newer, err = v.newer, v.err
+		} else {
+			newer, err = f.newerThan(ctx, p, rec)
+		}
+	} else {
+		newer, err = f.newerThan(ctx, p, rec)
+	}
+	if err != nil {
+		f.say("%s: could not check for a newer version (%v); running the installed %s. "+
+			"It asks again at the next start, or now with: yolo host --update -- %s",
+			p.Bin(), err, rec.Version, p.Bin())
+		if f.ManualUpdate {
+			return st, Kept, fmt.Errorf("could not check %s for an update: %w", p.Bin(), err)
+		}
 		return st, Current, nil
+	}
+	needRecapture := false
+	if newer == "" && p.Install.Kind == "native" {
+		if f.ManualUpdate && (f.Capture == nil || f.ResolveCapture == nil ||
+			f.cannotCapture(p.Bin(), "recaptures it") != "") {
+			return st, Kept, fmt.Errorf("cannot check %s for a newer installer release on this platform", p.Bin())
+		}
+		if f.Capture != nil && f.ResolveCapture != nil && f.cannotCapture(p.Bin(), "recaptures it") == "" {
+			needRecapture = f.ManualUpdate || f.now().Sub(f.newestCaptureTime(p.Bin(), rec)) >= f.captureRefreshAge()
+		}
+	}
+	if newer == "" && !needRecapture {
+		return st, Current, nil
+	}
+	if err := f.ensureDir("locks"); err != nil {
+		return st, "", err
 	}
 	lk, err := acquire(f.lockPath(p.Bin()), false, nil)
 	if err != nil {
@@ -301,58 +424,39 @@ func (f *Floor) refresh(ctx context.Context, p Program, st Status) (Status, Outc
 		return st, Current, nil
 	}
 	defer lk.release()
-	// Stamped FIRST, whatever the poll says: a registry that is down is asked again in an hour,
-	// not on every launch until it answers. A failed update takes it back (failedUpdate): the
-	// next launch retries, rather than running the older version quietly for an interval.
-	checked := rec.Checked
-	rec.Checked = f.now().UTC()
-	_ = f.writeRecord(rec)
-
-	newer, err := f.newerThan(ctx, p, rec)
-	if err != nil {
-		f.say("%s: could not check for a newer version (%v); running the installed %s",
-			p.Bin(), err, rec.Version)
-		if f.ManualUpdate {
-			return st, Kept, fmt.Errorf("could not check %s for an update: %w", p.Bin(), err)
+	// Re-read the record under the lock: another launch may have already installed this version.
+	if current := f.Status(p); current.Newer {
+		return current, "", newerRecordError{current.Reason}
+	} else if current.Disposition == Provisioned && current.Record != nil {
+		st, rec = current, current.Record
+		if newer != "" && rec.Version == newer {
+			return st, Current, nil
 		}
-		return st, Current, nil
 	}
-	if newer == "" && p.Install.Kind == "native" {
-		if f.ManualUpdate && (f.Capture == nil || f.ResolveCapture == nil ||
-			f.cannotCapture(p.Bin(), "recaptures it") != "") {
-			return st, Kept, fmt.Errorf("cannot check %s for a newer installer release on this platform", p.Bin())
-		}
+	if newer == "" && needRecapture {
 		// THE INSTALLER RECIPE'S POLL (HP-D16): nothing newer is in the store, so once the machine's
-		// newest capture is a day old, the capture act runs to look for a newer release. A failed or
-		// contended capture keeps the installed version, and the stamp above holds the next automatic
-		// try off for the interval, as a failed npm update does.
+		// newest capture is a day old, the capture act runs to look for a newer release.
 		if newer, err = f.recaptureWhenOld(p, rec, f.ManualUpdate); err != nil {
 			if f.ManualUpdate {
 				f.say("%s: could not capture a newer release (%v)", p.Bin(), err)
 				return st, Kept, fmt.Errorf("could not capture a newer release for %s: %w", p.Bin(), err)
 			}
 			// ANOTHER CAPTURE HOLDS ITS LOCK (PD-NF5): this launch checked nothing, so the installed
-			// version runs, said in one line, and the stamp goes back so the next launch looks again
-			// rather than an interval later, as a busy update lock never stamps at all.
+			// version runs, said in one line.
 			if errors.Is(err, ErrCaptureBusy) {
-				rec.Checked = checked
-				_ = f.writeRecord(rec)
 				f.say("%s: another `yolo capture %s` is in progress; running the installed %s",
 					p.Bin(), p.Bin(), rec.Version)
 				return st, Kept, nil
 			}
 			// THE CAPTURE IS THE CHECK (PD-NF3): a capture that failed because the installer's
 			// upstream cannot be reached is a check that could not run, so the installed version
-			// runs and the stamp holds the next try off for the interval, as an npm poll's does.
-			// Any other failure, or one the probe cannot vouch for, is a failed update.
-			// The installer's own download host (its pack's update_probes entry, where the program's releases come from)
-			// is asked first: the script can be fetched while the release it downloads cannot.
+			// runs. Any other failure, or one the probe cannot vouch for, is a failed update.
 			if url, why := f.firstUnreachable(ctx, p.Install.UpdateProbeURL, p.Install.InstallerURL); why != nil {
 				f.say("%s: could not check for a newer release: %s is unreachable (%v), and the capture "+
 					"failed (%v); running the installed %s", p.Bin(), url, why, err, rec.Version)
 				return st, Kept, nil
 			}
-			return f.failedUpdate(p, st, checked, "", "capturing a newer release", err)
+			return f.failedUpdate(p, st, "", "capturing a newer release", err)
 		}
 	}
 	if newer == "" {
@@ -365,7 +469,7 @@ func (f *Floor) refresh(ctx context.Context, p Program, st Status) (Status, Outc
 			f.say("could not update %s (%v)", p.Bin(), err)
 			return st, Kept, fmt.Errorf("could not update %s: %w", p.Bin(), err)
 		}
-		return f.failedUpdate(p, st, checked, newer, "the update", err)
+		return f.failedUpdate(p, st, newer, "the update", err)
 	}
 	f.say("updated %s to %s", p.Bin(), next.Version)
 	return f.Status(p), Updated, nil
@@ -373,13 +477,9 @@ func (f *Floor) refresh(ctx context.Context, p Program, st Status) (Status, Outc
 
 // failedUpdate is a failed automatic update of p past a newer version found (newer, "" when the act
 // that failed was the one that would have named it): PD-NF1's refusal, unless the user's hatch
-// covers p, when the installed version runs with one line saying so. Either way the record's stamp
-// goes back to checked, so the next launch tries again instead of running the older version quietly
-// until the interval passes.
-func (f *Floor) failedUpdate(p Program, st Status, checked time.Time, newer, act string, err error) (Status, Outcome, error) {
+// covers p, when the installed version runs with one line saying so.
+func (f *Floor) failedUpdate(p Program, st Status, newer, act string, err error) (Status, Outcome, error) {
 	rec := st.Record
-	rec.Checked = checked
-	_ = f.writeRecord(rec)
 	if f.useInstalled(p) {
 		f.sayUsingInstalled(p, rec.Version, act, err)
 		return st, Kept, nil
@@ -408,31 +508,52 @@ func (f *Floor) replaceInvalidatedNPM(ctx context.Context, p Program, st Status)
 
 // newerThan reports the version an update would install, or "" when the installed one is current.
 func (f *Floor) newerThan(ctx context.Context, p Program, rec *Record) (string, error) {
+	return f.checkVersion(ctx, p, rec, f.pollTimeout(), true, f.out())
+}
+
+func (f *Floor) checkVersion(ctx context.Context, p Program, rec *Record, timeout time.Duration, announce bool, out io.Writer) (string, error) {
 	switch p.Install.Kind {
 	case "npm":
 		nodeBin := f.nodeBin(rec.Node)
 		if !f.NodeReady(rec.Node) {
 			return "", fmt.Errorf("its Node v%s is no longer installed for yolo host", rec.Node)
 		}
-		if selected, err := f.selectPreparedNPM(ctx, p, nodeBin, f.ManualUpdate, f.pollTimeout()); err != nil {
-			return "", err
-		} else if selected != nil {
-			if selected.Compatibility == rec.Recipe && selected.EntryKey == rec.Capture {
-				return "", nil
+		if announce {
+			if selected, err := f.selectPreparedNPM(ctx, p, nodeBin, f.ManualUpdate, timeout); err != nil {
+				return "", err
+			} else if selected != nil {
+				if selected.Compatibility == rec.Recipe && selected.EntryKey == rec.Capture {
+					return "", nil
+				}
+				return selected.Version, nil
 			}
-			return selected.Version, nil
+		} else if f.PrepareNPM != nil {
+			checkCtx, cancel := context.WithTimeout(ctx, timeout)
+			selected, err := f.PrepareNPM(checkCtx, p, nodeBin, false)
+			cancel()
+			if err != nil {
+				return "", err
+			}
+			if selected != nil {
+				if selected.Compatibility == rec.Recipe && selected.EntryKey == rec.Capture {
+					return "", nil
+				}
+				return selected.Version, nil
+			}
 		}
 		name, version := packdecl.SplitNpmSpec(p.Install.Package)
 		if packdecl.NpmSpecIsPinned(version) {
 			return "", nil
 		}
-		// SAID BEFORE THE POLL, because the poll is the network: a slow or unreachable registry
-		// holds the launch for up to the poll timeout, once an interval, before the "starting"
-		// line — a wait that is yolo's, not the agent's, and a launch has no quiet mode.
-		f.say("checking the npm registry for a newer %s than %s (at most %s)", p.Bin(), rec.Version,
-			f.pollTimeout())
-		res, err := f.runBounded(ctx, f.pollTimeout(), f.Dir, f.npmEnv(nodeBin, ""),
-			[]string{filepath.Join(nodeBin, "npm"), "view", name, "version"}, true)
+		if announce {
+			// SAID BEFORE THE POLL, because the poll is the network: a slow or unreachable registry
+			// holds the launch for up to the poll timeout before the "starting" line — a wait
+			// that is yolo's, not the agent's, and a launch has no quiet mode.
+			f.say("checking the npm registry for a newer %s than %s (at most %s)", p.Bin(), rec.Version,
+				timeout)
+		}
+		res, err := f.runBoundedTo(ctx, timeout, f.Dir, f.npmEnv(nodeBin, ""),
+			[]string{filepath.Join(nodeBin, "npm"), "view", name, "version"}, true, out)
 		if err != nil {
 			return "", failure("npm view", err, res)
 		}

@@ -92,8 +92,7 @@ func TestManualUpdateRecapturesAnOtherwiseRecentNativeInstall(t *testing.T) {
 }
 
 // TestNoRecaptureRunsInsideTheAgeOrTheIntervalOrUnderAHold: the capture costs a jail, so it waits
-// out the capture-refresh age even once the hourly stamp allows a poll; it waits out the hourly
-// stamp too; and `agent_updates` holding the pack holds it.
+// out the capture-refresh age, and `agent_updates` holding the pack holds it.
 func TestNoRecaptureRunsInsideTheAgeOrTheIntervalOrUnderAHold(t *testing.T) {
 	e := newEvergreenWorld(t)
 	e.clk.t = e.clk.t.Add(2 * time.Hour)
@@ -106,13 +105,6 @@ func TestNoRecaptureRunsInsideTheAgeOrTheIntervalOrUnderAHold(t *testing.T) {
 	if _, outcome, err := held.Ensure(context.Background(), installerProgram("claude", "claude")); err != nil ||
 		outcome != Current || e.captures != 0 {
 		t.Fatalf("under agent_updates false: %s %v after %d captures", outcome, err, e.captures)
-	}
-	// The stamp a poll writes holds the next one off for the interval, whatever the age.
-	rec, _ := e.floor.readRecord("claude")
-	rec.Checked = e.clk.t.Add(-10 * time.Minute)
-	must(t, e.floor.writeRecord(rec))
-	if _, outcome, _ := e.ensure(); outcome != Current || e.captures != 0 {
-		t.Fatalf("inside the hourly interval: %s after %d captures", outcome, e.captures)
 	}
 }
 
@@ -139,8 +131,7 @@ func TestAMachineThatCannotCaptureKeepsItsCopyAndSaysNothing(t *testing.T) {
 
 // TestARecaptureFailingOfflineKeepsTheInstalledCopyAndWaitsOutTheInterval is PD-NF3: the capture
 // is the check, so a capture that failed while the installer's upstream cannot be reached is a check
-// that could not run. 2.1.267 runs, the line says it could not check, and the stamp written before
-// the capture holds the next try off until the interval has passed.
+// that could not run. 2.1.267 runs and the line says it could not check.
 func TestARecaptureFailingOfflineKeepsTheInstalledCopyAndWaitsOutTheInterval(t *testing.T) {
 	e := newEvergreenWorld(t)
 	e.capturing = func(string) error { return errors.New("the installer could not be downloaded") }
@@ -160,17 +151,6 @@ func TestARecaptureFailingOfflineKeepsTheInstalledCopyAndWaitsOutTheInterval(t *
 	if !strings.Contains(e.out.String(), "claude: could not check for a newer release: "+
 		"https://example.invalid/claude/install.sh is unreachable") {
 		t.Errorf("the could-not-check line was not said:\n%s", e.out.String())
-	}
-	if rec, _ := e.floor.readRecord("claude"); !rec.Checked.Equal(e.clk.t) {
-		t.Errorf("the record was checked at %s, want stamped now (%s)", rec.Checked, e.clk.t)
-	}
-	e.clk.t = e.clk.t.Add(10 * time.Minute)
-	if _, _, _ = e.ensure(); e.captures != 1 {
-		t.Errorf("a failed capture was retried inside the interval (%d captures)", e.captures)
-	}
-	e.clk.t = e.clk.t.Add(time.Hour)
-	if _, _, _ = e.ensure(); e.captures != 2 {
-		t.Errorf("past the interval: %d captures, want the retry", e.captures)
 	}
 }
 

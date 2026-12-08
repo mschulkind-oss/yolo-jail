@@ -42,30 +42,29 @@ func (w *pollWitness) String() string {
 	return w.buf.String()
 }
 
-// TestTheRefreshSaysItIsPollingBeforeItPolls: no notice on the install or inside the interval,
-// where nothing is polled; past it, the notice is written before the one `npm view` starts, and
+// TestTheRefreshSaysItIsPollingBeforeItPolls: no notice on the install or on a nested launch,
+// where nothing is polled; on a start, the notice is written before the one `npm view` starts, and
 // names the program, the installed version and the bound.
 func TestTheRefreshSaysItIsPollingBeforeItPolls(t *testing.T) {
 	w := newWorld(t)
-	clk := &clock{t: time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)}
-	w.floor.Now = clk.now
 	w.floor.PollTimeout = 7 * time.Second
 	w.publish("opencode-ai", "1.0.0", "bin=opencode")
 	p := npmProgram("opencode", "opencode", "opencode-ai")
 	if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	clk.t = clk.t.Add(30 * time.Minute)
-	if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
+	nested := *w.floor
+	nested.Nested = true
+	if _, _, err := nested.Ensure(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(w.out.String(), pollNotice) {
-		t.Fatalf("the notice was printed with no poll to make:\n%s", w.out.String())
+	if strings.Contains(w.out.String(), pollNotice) || len(w.npmCalls("view")) != 0 {
+		t.Fatalf("the notice was printed or polled on install/nested (%d views):\n%s",
+			len(w.npmCalls("view")), w.out.String())
 	}
 
 	witness := &pollWitness{dist: w.dist, viewsAt: -1}
 	w.floor.Out = witness
-	clk.t = clk.t.Add(2 * time.Hour)
 	if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
