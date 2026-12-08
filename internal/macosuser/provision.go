@@ -64,15 +64,15 @@ import (
 //
 // The bootstrap runs whether or not `mise install` succeeded (provision.Stage, AR-L4), as on
 // the container: a workspace's broken mise.toml must not be what skips the Node floor check.
-func ProvisionSetup(bootstrapScript string) string {
+func ProvisionSetup(bootstrapScript string, color bool) string {
 	return provision.Stage(
 		[]string{
-			provision.StepAnnounceMiseInstall,
+			provision.StepAnnounceMiseInstall(color),
 			provision.StepMiseInstall,
 			provision.StepToolSkills(`"$PWD"`, ""),
 		},
 		[]string{
-			provision.StepAnnounceBootstrap,
+			provision.StepAnnounceBootstrap(color),
 			provision.StepRunBootstrapAt(bootstrapScript),
 		},
 	)
@@ -98,7 +98,7 @@ func ProvisionSetup(bootstrapScript string) string {
 // caller decides); BuildRunPlan passes the NO_COLOR half of the one gate over the env the
 // sandbox will run in.
 func ProvisionScript(workspace, bootstrapScript string, color bool) string {
-	return provision.Script(provision.StartupLog(workspace), ProvisionSetup(bootstrapScript), color)
+	return provision.Script(provision.StartupLog(workspace), ProvisionSetup(bootstrapScript, color), color)
 }
 
 // ProvisionArgv builds the stage's privileged argv:

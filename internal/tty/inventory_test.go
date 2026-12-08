@@ -26,8 +26,8 @@ var colorEmitters = map[string]string{
 		"newReporter's color is check's Color gate",
 	"internal/cli/run/command.go": "the generated container script's lines; scriptColor, " +
 		"NoColor over the launch environment",
-	"internal/provision/provision.go": "the provisioning stage's failure line; the caller's " +
-		"NoColor decision (Script's color parameter)",
+	"internal/provision/provision.go": "the provisioning stage's failure line and announce lines; " +
+		"the caller's NoColor decision (Script's, StepAnnounceMiseInstall's, and StepAnnounceBootstrap's color parameter)",
 	"internal/entrypoint/boot.go": "the exec-into hand-over line; NoColor over the jail's " +
 		"environment",
 	"internal/entrypoint/shell.go": "the jail's .bashrc prompt; gated in bash on NO_COLOR " +

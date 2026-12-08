@@ -54,7 +54,7 @@ func TestASessionWithChangedMiseToolsInstallsThemOnce(t *testing.T) {
 	if rc := reprovisionMise(miseSessionEnv(t, `{"jq":"1.8.0"}`, "pnpm"), run, &said); rc != 0 {
 		t.Fatalf("rc = %d", rc)
 	}
-	want := provision.SetupBypassingShims(provision.StepAnnounceMiseInstall, provision.StepMiseInstall,
+	want := provision.SetupBypassingShims(provision.StepAnnounceMiseInstall(true), provision.StepMiseInstall,
 		provision.StepToolSkills("/workspace", mainStatePath(provision.ToolSkillsLockName)))
 	if len(ran) != 1 || ran[0] != want {
 		t.Fatalf("ran %q, want the one mise install stage %q", ran, want)
@@ -89,6 +89,37 @@ func TestAFailedSessionMiseInstallIsRetriedByTheNextSession(t *testing.T) {
 	}
 	if reprovisionMise(miseSessionEnv(t, `{"jq":"1.8.0"}`, ""), fail, &bytes.Buffer{}); ran != 2 {
 		t.Errorf("the next session did not try again (ran %d)", ran)
+	}
+}
+
+func TestSessionMiseInstallAnnounceHonorsNoColor(t *testing.T) {
+	for _, tc := range []struct {
+		noColor string
+		color   bool
+	}{
+		{"", true},
+		{"1", false},
+	} {
+		t.Run("NO_COLOR="+tc.noColor, func(t *testing.T) {
+			withJailMainDir(t)
+			home := t.TempDir()
+			vars := map[string]string{"JAIL_HOME": home, "YOLO_MISE_TOOLS": `{"jq":"1.8.0"}`}
+			if tc.noColor != "" {
+				vars["NO_COLOR"] = tc.noColor
+			}
+			e := NewEnv(vars)
+			e.Home = home
+			var ran []string
+			run := func(_ *Env, stage string) int { ran = append(ran, stage); return 0 }
+			if rc := reprovisionMise(e, run, &bytes.Buffer{}); rc != 0 {
+				t.Fatalf("rc = %d", rc)
+			}
+			want := provision.SetupBypassingShims(provision.StepAnnounceMiseInstall(tc.color), provision.StepMiseInstall,
+				provision.StepToolSkills("/workspace", mainStatePath(provision.ToolSkillsLockName)))
+			if len(ran) != 1 || ran[0] != want {
+				t.Errorf("NO_COLOR=%q: ran %q, want %q", tc.noColor, ran, want)
+			}
+		})
 	}
 }
 

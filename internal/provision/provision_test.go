@@ -92,12 +92,47 @@ func TestAnAwkwardWorkspacePathCannotBreakTheScript(t *testing.T) {
 // And the shapes both backends really emit, parsed the same way: a syntax error here is
 // a launch that dies before it provisions anything.
 func TestBothBackendsComposeParseableScripts(t *testing.T) {
-	assertParses(t, Script(StartupLog("/workspace"), SetupBypassingShims(
-		StepPruneStore, StepAnnounceMiseInstall, StepMiseInstall,
-		StepAnnounceBootstrap, StepRunBootstrap, StepRunVenvPrecreate), true))
-	assertParses(t, Script(StartupLog("/Users/Shared/yolo/proj"), Setup(
-		StepAnnounceMiseInstall, StepMiseInstall, StepAnnounceBootstrap,
-		StepRunBootstrapAt("/Users/Shared/yolo/proj/.yolo/home/yolo-bootstrap.sh")), true))
+	for _, color := range []bool{true, false} {
+		assertParses(t, Script(StartupLog("/workspace"), SetupBypassingShims(
+			StepPruneStore, StepAnnounceMiseInstall(color), StepMiseInstall,
+			StepAnnounceBootstrap(color), StepRunBootstrap, StepRunVenvPrecreate), color))
+		assertParses(t, Script(StartupLog("/Users/Shared/yolo/proj"), Setup(
+			StepAnnounceMiseInstall(color), StepMiseInstall, StepAnnounceBootstrap(color),
+			StepRunBootstrapAt("/Users/Shared/yolo/proj/.yolo/home/yolo-bootstrap.sh")), color))
+	}
+}
+
+func TestStepAnnounceColorsAndDiffersOnlyByANSI(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fn   func(bool) string
+		want string
+	}{
+		{"mise install", StepAnnounceMiseInstall, "  ↳ mise install"},
+		{"bootstrap", StepAnnounceBootstrap, "  ↳ bootstrap"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			colored := tc.fn(true)
+			plain := tc.fn(false)
+			if strings.Contains(colored, "'") || strings.Contains(plain, "'") {
+				t.Fatalf("announce step must contain no single quote so sh -c '...' stays valid: %q / %q", colored, plain)
+			}
+			assertParses(t, StageBypassingShims([]string{colored}, []string{colored}))
+			assertParses(t, StageBypassingShims([]string{plain}, []string{plain}))
+			assertParses(t, SetupBypassingShims(colored))
+			assertParses(t, SetupBypassingShims(plain))
+			stripped := strings.ReplaceAll(strings.ReplaceAll(colored, `\033[1;36m`, ""), `\033[0m`, "")
+			if stripped != plain {
+				t.Errorf("colored without ANSI = %q, want %q", stripped, plain)
+			}
+			if !strings.Contains(colored, `\033[1;36m`+tc.want+`\033[0m`) {
+				t.Errorf("colored = %q, want bold cyan %q", colored, tc.want)
+			}
+			if !strings.Contains(plain, `"`+tc.want+`\n"`) || strings.Contains(plain, `\033`) {
+				t.Errorf("plain = %q, want uncolored %q", plain, tc.want)
+			}
+		})
+	}
 }
 
 // assertParses runs `bash -n` over a composed script. Skipped where bash is absent —

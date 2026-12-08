@@ -283,8 +283,8 @@ func TestStageAndAgentShareOneEnvironment(t *testing.T) {
 // script), so both are pinned — an omission nothing asserts is indistinguishable from a
 // step someone forgot.
 func TestStageTakesFiveOfTheSevenSteps(t *testing.T) {
-	body := ProvisionSetup("/ws/.yolo/home/yolo-bootstrap.sh")
-	for _, want := range []string{provision.StepMiseInstall, provision.StepAnnounceBootstrap} {
+	body := ProvisionSetup("/ws/.yolo/home/yolo-bootstrap.sh", true)
+	for _, want := range []string{provision.StepMiseInstall, provision.StepAnnounceBootstrap(true)} {
 		if !strings.Contains(body, want) {
 			t.Errorf("stage body is missing %q:\n%s", want, body)
 		}
@@ -333,7 +333,7 @@ func TestAFailedMiseInstallStillRunsThisBackendsBootstrap(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			cmd := exec.Command("bash", "-c", "("+ProvisionSetup(script)+")")
+			cmd := exec.Command("bash", "-c", "("+ProvisionSetup(script, true)+")")
 			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"))
 			err := cmd.Run()
 			rc := 0

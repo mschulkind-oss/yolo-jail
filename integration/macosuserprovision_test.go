@@ -133,7 +133,7 @@ func TestMacosUserProvisioningStageRunsAndRecordsItself(t *testing.T) {
 	// this file; a derived list that quietly became empty would make everything below
 	// vacuous, which is what TestMacosUserStageSubsetIsWhatItemSevenReads rules out.
 	announces := macosUserStageAnnounces(macosuser.ProvisionSetup(
-		macosuser.ProvisionBootstrapScript(ws)))
+		macosuser.ProvisionBootstrapScript(ws), false))
 	if len(announces) == 0 {
 		t.Fatalf("runbook item 7: macos-user's stage declares no announce steps, so this "+
 			"test has nothing to look for in %s and every check below would pass "+
@@ -295,8 +295,8 @@ func macosUserStageBannerTime(line string) (time.Time, bool) {
 // macos-user's stage ever takes an announce step that is not in this list, which is the
 // half a hand-written list normally lacks.
 var macosUserStageAnnounceSteps = []string{
-	provision.StepAnnounceMiseInstall,
-	provision.StepAnnounceBootstrap,
+	provision.StepAnnounceMiseInstall(false),
+	provision.StepAnnounceBootstrap(false),
 }
 
 // macosUserStageAnnounces returns the TEXT of every announce step in a stage body, in the
@@ -327,8 +327,9 @@ func macosUserStageSteps(setup string) []string {
 	return out
 }
 
-// macosUserAnnounceText extracts the text a provision.StepAnnounce* constant echoes —
-// `echo "  ↳ mise install" >&2` yields `  ↳ mise install`.
+// macosUserAnnounceText extracts the text a provision.StepAnnounce* function emits —
+// `printf "  ↳ mise install\n" >&2` or `printf "\033[1;36m  ↳ mise install\033[0m\n" >&2`
+// yields `  ↳ mise install`.
 //
 // Derived rather than transcribed so that rewording a step is a change in ONE place. A
 // transcribed copy would keep compiling, keep passing everywhere this suite is developed,
@@ -339,7 +340,11 @@ func macosUserAnnounceText(step string) string {
 	if i < 0 || j <= i {
 		return step
 	}
-	return step[i+1 : j]
+	s := step[i+1 : j]
+	s = strings.TrimSuffix(s, `\n`)
+	s = strings.ReplaceAll(s, `\033[1;36m`, "")
+	s = strings.ReplaceAll(s, `\033[0m`, "")
+	return s
 }
 
 // ---------------------------------------------------------------------------
@@ -355,8 +360,10 @@ func macosUserAnnounceText(step string) string {
 // `just check-ci` — not on the Mac three weeks later.
 func TestMacosUserStageAnnounceTextIsWhatTheStageEchoes(t *testing.T) {
 	for _, tc := range []struct{ step, want string }{
-		{provision.StepAnnounceMiseInstall, "  ↳ mise install"},
-		{provision.StepAnnounceBootstrap, "  ↳ bootstrap"},
+		{provision.StepAnnounceMiseInstall(false), "  ↳ mise install"},
+		{provision.StepAnnounceMiseInstall(true), "  ↳ mise install"},
+		{provision.StepAnnounceBootstrap(false), "  ↳ bootstrap"},
+		{provision.StepAnnounceBootstrap(true), "  ↳ bootstrap"},
 	} {
 		if got := macosUserAnnounceText(tc.step); got != tc.want {
 			t.Errorf("macosUserAnnounceText(%q) = %q, want %q. Runbook item 7 greps the "+
@@ -428,11 +435,11 @@ func TestMacosUserStageBannerMatchesTheScriptItParses(t *testing.T) {
 // what item 7 should say when the new step is the one that failed — which is the whole
 // point of being told at all.
 func TestMacosUserStageSubsetIsWhatItemSevenReads(t *testing.T) {
-	setup := macosuser.ProvisionSetup("/Users/Shared/yolo/ws/.yolo/yolo-bootstrap.sh")
+	setup := macosuser.ProvisionSetup("/Users/Shared/yolo/ws/.yolo/yolo-bootstrap.sh", false)
 
 	var announced []string
 	for _, step := range macosUserStageSteps(setup) {
-		if strings.HasPrefix(step, `echo "`) {
+		if strings.HasPrefix(step, `printf "`) {
 			announced = append(announced, step)
 		}
 	}

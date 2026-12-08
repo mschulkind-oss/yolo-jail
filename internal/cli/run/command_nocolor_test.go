@@ -38,10 +38,21 @@ func TestTheContainerScriptHonorsNoColor(t *testing.T) {
 			t.Fatalf("NO_COLOR=%q: the launch did not reach its target (rc %d):\n%s\n%s",
 				tc.noColor, rc, stdout, stderr)
 		}
-		for _, words := range []string{"📦 Provisioning tools...", "✗ Provisioning failed (exit 1)",
-			"⚡ Executing: " + targetCmdForTest} {
+		for _, words := range []string{"📦 Provisioning tools...", "  ↳ mise install", "  ↳ bootstrap",
+			"✗ Provisioning failed (exit 1)", "⚡ Executing: " + targetCmdForTest} {
 			if !strings.Contains(stderr, words) {
 				t.Errorf("NO_COLOR=%q: stderr lost %q:\n%q", tc.noColor, words, stderr)
+			}
+		}
+		if tc.wantANSI {
+			for _, colored := range []string{
+				"\x1b[1;36m  ↳ mise install\x1b[0m",
+				"\x1b[1;36m  ↳ bootstrap\x1b[0m",
+			} {
+				if !strings.Contains(stderr, colored) {
+					t.Errorf("NO_COLOR=%q: stderr missing colored announce %q:\n%q",
+						tc.noColor, colored, stderr)
+				}
 			}
 		}
 		if hasANSI := strings.Contains(stderr, "\x1b["); hasANSI != tc.wantANSI {

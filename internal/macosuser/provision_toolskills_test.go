@@ -35,7 +35,7 @@ func runToolSkillsStage(t *testing.T, allowlist, yoloRC string) (rc int, order s
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command("bash", "-c", "("+ProvisionSetup(script)+")")
+	cmd := exec.Command("bash", "-c", "("+ProvisionSetup(script, true)+")")
 	cmd.Dir = ws
 	cmd.Env = []string{"PATH=" + dir + ":/bin:/usr/bin", "YOLO_MISE_SKILL_TOOLS=" + allowlist}
 	if err := cmd.Run(); err != nil {

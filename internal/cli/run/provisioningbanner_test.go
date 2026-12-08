@@ -41,7 +41,7 @@ func TestProvisioningFailedBannerBindsItsThreeSites(t *testing.T) {
 		t.Errorf("provisionScript no longer emits %q — nothing else writes it, so a failed "+
 			"provision leaves a log its two readers cannot recognize", provisioningFailedBanner)
 	}
-	if strings.Contains(setupScript, provisioningFailedBanner) {
+	if strings.Contains(setupScript(true), provisioningFailedBanner) {
 		t.Errorf("setupScript now contains %q; the banner belongs to provisionScript, and "+
 			"setupScript's comment says so", provisioningFailedBanner)
 	}
@@ -85,7 +85,7 @@ func TestProvisioningFailedBannerBindsItsThreeSites(t *testing.T) {
 func TestFinalInternalCmdClosesOverEveryFrozenConstant(t *testing.T) {
 	got := buildProvisionStage(true) + "; " + buildSessionCmd("bash", false, true)
 	for name, part := range map[string]string{
-		"setupScript":     setupScript,
+		"setupScript":     setupScript(true),
 		"provisionScript": provisionScript(true),
 		"miseActivate":    miseActivate,
 	} {

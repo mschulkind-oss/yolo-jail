@@ -36,7 +36,7 @@ const jailWorkspace = "/workspace"
 // ONE thing binds THESE bytes: testdata/final_cmd_bash.txt, which
 // TestFirstSessionBytesAreTheGolden (command_test.go) compares for exact equality against the
 // provisioning stage and the first session's command joined as the first session runs them —
-// and the stage composes this variable, so any drift here is a golden diff. The in-jail
+// and the stage composes this function, so any drift here is a golden diff. The in-jail
 // entrypoint runs the stage and parses none of it.
 //
 // This comment used to claim the literal "PROVISIONING FAILED" as a second binder of
@@ -45,19 +45,21 @@ const jailWorkspace = "/workspace"
 // Tools resolve on install only; a workspace mise.lock, when present, governs
 // resolution (mise honors it by default), and upgrades happen only through an
 // explicit act — docs/reference/program-delivery/rulings.md OQ-PD3.
-var setupScript = provision.StageBypassingShims(
-	[]string{
-		provision.StepPruneStore,
-		provision.StepAnnounceMiseInstall,
-		provision.StepMiseInstall,
-		provision.StepToolSkills(jailWorkspace, provision.JailMainDir+"/"+provision.ToolSkillsLockName),
-		provision.StepRunVenvPrecreate,
-	},
-	[]string{
-		provision.StepAnnounceBootstrap,
-		provision.StepRunBootstrap,
-	},
-)
+func setupScript(color bool) string {
+	return provision.StageBypassingShims(
+		[]string{
+			provision.StepPruneStore,
+			provision.StepAnnounceMiseInstall(color),
+			provision.StepMiseInstall,
+			provision.StepToolSkills(jailWorkspace, provision.JailMainDir+"/"+provision.ToolSkillsLockName),
+			provision.StepRunVenvPrecreate,
+		},
+		[]string{
+			provision.StepAnnounceBootstrap(color),
+			provision.StepRunBootstrap,
+		},
+	)
+}
 
 // startupLog is the in-jail provisioning log path — the workspace bind's .yolo sidecar,
 // which is the same file jailcontent.ReadProvisioningFailed reads from the HOST side.
@@ -91,7 +93,9 @@ const miseActivate = `. "$HOME/.config/yolo-user-env.sh" 2>/dev/null; ` +
 // where the literal now lives (provision.FailedMarker), which is also where its readers are
 // named; the golden would be re-blessed around a rename without complaint, and only a
 // single definition makes the rename a compile error instead.
-func provisionScript(color bool) string { return provision.Script(startupLog, setupScript, color) }
+func provisionScript(color bool) string {
+	return provision.Script(startupLog, setupScript(color), color)
+}
 
 // scriptSGR is the escape pair one generated printf line is wrapped in, spelled as
 // printf's own `\033` escape (the bytes the golden pins), or two empty strings when

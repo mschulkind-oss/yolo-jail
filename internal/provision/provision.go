@@ -129,10 +129,6 @@ const (
 		`if [ -L "$_p" ] && [ ! -e "$_p" ]; then ` +
 		`rm -f -- "$_p" && echo "  ↳ pruned dangling store symlink: $_p" >&2; ` +
 		`fi; done; fi`
-	// StepAnnounceMiseInstall / StepAnnounceBootstrap are the progress lines. They are
-	// steps rather than decoration because they are also what a tee'd startup.log shows
-	// a reader as the last thing that started.
-	StepAnnounceMiseInstall = `echo "  ↳ mise install" >&2`
 	// StepMiseInstall shows mise's own progress exactly when there is something to
 	// install. `--quiet` silenced it unconditionally, so a first boot's toolchain
 	// downloads — minutes — ran under nothing but the announce line above; without
@@ -145,7 +141,6 @@ const (
 	// the quiet branch, which is the old step unchanged.
 	StepMiseInstall = "if mise ls --missing 2>/dev/null | read -r _; then " +
 		"mise install; else mise install --quiet; fi"
-	StepAnnounceBootstrap = `echo "  ↳ bootstrap" >&2`
 	// StepRunBootstrap execs the generated bootstrap script at the path the container
 	// BINDS it to. macos-user has no bind and names the real file instead — see
 	// StepRunBootstrapAt.
@@ -156,6 +151,28 @@ const (
 	// every launch — a step that reports success without ever having run.
 	StepRunVenvPrecreate = "~/.yolo-venv-precreate.sh >&2"
 )
+
+// StepAnnounceMiseInstall / StepAnnounceBootstrap are the progress lines. They are
+// steps rather than decoration because they are also what a tee'd startup.log shows
+// a reader as the last thing that started.
+//
+// `color` is the caller's NO_COLOR decision (tty.NoColor), matching Script. Double-quoted
+// with no single quotes so StageBypassingShims / SetupBypassingShims (`sh -c '…'`) stay
+// valid POSIX sh.
+func StepAnnounceMiseInstall(color bool) string {
+	return stepAnnounce("  ↳ mise install", color)
+}
+
+func StepAnnounceBootstrap(color bool) string {
+	return stepAnnounce("  ↳ bootstrap", color)
+}
+
+func stepAnnounce(label string, color bool) string {
+	if color {
+		return `printf "\033[1;36m` + label + `\033[0m\n" >&2`
+	}
+	return `printf "` + label + `\n" >&2`
+}
 
 // StepRunBootstrapAt is StepRunBootstrap for a backend that names the script by absolute
 // path instead of reaching it through a bind at ~/.yolo-bootstrap.sh.
