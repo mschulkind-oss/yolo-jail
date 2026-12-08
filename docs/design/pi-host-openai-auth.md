@@ -1,22 +1,23 @@
 ---
 title: "Why host Pi cannot select OpenAI Codex — and how to seed its auth"
 date: 2026-09-30
-status: in-review
-stage: DESIGN
-next: "Rule OQ-3, whose OpenAI login host pi uses when the user has their own; OQ-1 (D2) is built (open to owner revision) and OQ-2 is dissolved by providers.md OQ-3 (built-in providers)"
+status: accepted
+stage: DECIDED
+next: "Implement OQ-3 Option A (marker dispatch in refreshToken and one-time own-login / host-witness disclosures) in packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js"
 tags: [pi, host, openai-auth, credentials, model-picker]
-summary: "Pi gates a provider's models on a stored credential or a configured key. Inside a jail yolo seeds ~/.pi/agent/auth.json before launch; yolo host withholds that write under NC-D37, so openai-codex was unconfigured at the host notch although the broker socket and the extension are live. Pi also accepts a provider marked configured with no stored credential, which serves the host without writing the user's file: OQ-1 (D2) is built, OQ-2 is dissolved by providers.md OQ-3 (built-in providers no longer receive models.json rows), and OQ-3 stays open for an owner ruling."
+summary: "Pi gates a provider's models on a stored credential or a configured key. Inside a jail yolo seeds ~/.pi/agent/auth.json before launch; yolo host withholds that write under NC-D37, so openai-codex was unconfigured at the host notch although the broker socket and the extension are live. Pi also accepts a provider marked configured with no stored credential, which serves the host without writing the user's file: OQ-1 (D2) is built, OQ-2 is dissolved by providers.md OQ-3 (built-in providers no longer receive models.json rows), and OQ-3 is ruled Option A (keep a stored personal login via marker dispatch in refreshToken)."
 ---
 
 # Why host Pi cannot select OpenAI Codex — and how to seed its auth
 
-**Status:** 2026-12-02. Audited against `fbc32399f`. [OQ-1](#decision-ledger) decided as D2 on its
+**Status:** 2026-12-07 ([OQ-3](#OQ-3) ruled Option A; audited against `fbc32399f`). [OQ-1](#decision-ledger) decided as D2 on its
 leaning under the maintainer's 2026-10-04 delegation, open to his revision, and built
 ([§5.1](#51-as-built-the-native-registration)); a session of host pi has not been run on it yet.
 [OQ-2](#decision-ledger) dissolved ([PH-D5](#PH-D5)): [`providers.md` OQ-3](../reference/providers.md#bi-oq-3)
 (built 2026-10-05) stopped emitting `models.json` rows for pi's built-in providers, eliminating
-the catalog-refresh error without a separate derive change. [OQ-3](#OQ-3) is open for an owner
-ruling. Diagnosis measured live on the maintainer's host 2026-09-30, then re-verified against pi
+the catalog-refresh error without a separate derive change. [OQ-3](#OQ-3) is ruled Option A (keep
+your own login; [§3.3](#33-a-host-pi-that-already-has-its-own-openai-codex-login), not yet built).
+Diagnosis measured live on the maintainer's host 2026-09-30, then re-verified against pi
 0.99.2 and the tree at `2f579bb9` with offline probes of pi's own model runtime, whose commands and
 output are in [Appendix A](#appendix-a-the-probes).
 
@@ -43,7 +44,7 @@ the write families mutate the user's credential file.
 **Start at [§1](#1-the-diagnosis-why-host-pi-ignores-openai-codex)** for the runtime gate, then
 [§3.1](#31-what-nc-d37-protects) for what the host is protecting.
 
-**Needs your ruling:** [OQ-3](#OQ-3). **Decided under your delegation of 2026-10-04, yours to
+**Needs your ruling:** None. **Decided under your delegation of 2026-10-04, yours to
 overrule:** [OQ-1](#decision-ledger) D2 ([PH-D1](#PH-D1)).
 
 **Reads with:** [`notch-convergence.md`](../plans/notch-convergence.md) (NC-D37's host prelaunch rule),
@@ -334,26 +335,22 @@ extension installed in `~/.pi/agent/extensions/`:
 [OQ-HS3](../reference/host-notch-services.md#11-decision-ledger) covers the direct launch. It does not obviously cover a
 correct launch replacing the user's account.
 
-**A buildable fix** *(the marker dispatch, coined here)* (INFERRED). `refreshToken` sends a credential
-whose `refresh` matches the broker's marker (`^yolo-broker:[1-9][0-9]*$`,
+**Ruled fix — keep the user's own login ([OQ-3](#OQ-3), Option A)** *(the marker dispatch, coined
+here)* (INFERRED). A stored personal login keeps serving and refreshes directly against OpenAI, while
+yolo's broker serves only a missing or broker-marked entry. Specifically, `refreshToken` sends a
+credential whose `refresh` matches the broker's marker (`^yolo-broker:[1-9][0-9]*$`,
 [`codex.go`](../../internal/openauthclient/codex.go#L13)) to the broker, and any other credential to
 pi's built-in `openai-codex` refresh. The extension already imports `builtinProviders`
-(`builtinCodexProvider`). Pi supports one oauth method
-per provider, so `/login` stays yolo's broker login. An own login made before the extension arrived
-survives; a new one cannot be made while the extension is loaded. Whether the user's login or yolo's
-should win at all is [OQ-3](#OQ-3). Its options in full:
+(`builtinCodexProvider`). When a stored personal login is serving, the extension prints a one-time
+notice so the user knows which account is active. Pi supports one oauth method per provider, so
+`/login` stays yolo's broker login while the extension is loaded: an own login made before the
+extension arrived survives, and a new personal login cannot be started through `/login` while the
+extension is loaded. This composes with the built native-provider host route ([PH-D1](#PH-D1))
+without writing `auth.json` or maintaining a managed `pi` home, and matches host Claude keeping its
+own login ([OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) A).
 
-- **A — The user's own login wins.** A stored own login keeps serving and refreshes through OpenAI,
-  using the marker dispatch. yolo's login serves only a missing or broker-marked entry. `/login`
-  stays yolo's, so a new own login cannot be made while the extension is loaded, and the extension
-  says when an own login is serving.
-- **B — yolo's login wins under `yolo host` with the `codex` profile.** An own login is replaced, as
-  today, but disclosed. Pi's resolve order puts a stored credential first, so B forces a file write,
-  ruling out D for [OQ-1](#decision-ledger).
-- **C — Two lineages, kept apart.** [OQ-1](#decision-ledger)'s E: the managed directory serves `yolo host`, and the
-  user's `~/.pi/agent` keeps its own login untouched.
-
-What each option does to an own login is a column of the table in [§3.4](#34-for-the-authjson-seeding-the-option-space).
+What each seeding option does to an own login is a column of the table in
+[§3.4](#34-for-the-authjson-seeding-the-option-space).
 
 ### 3.4 For the auth.json seeding: the option space
 
@@ -473,9 +470,9 @@ supported forms exist (SOURCED, MEASURED by probe):
     `getAuth` returned the stand-in broker token while `auth.json` stayed `{}`.
   - The same probe with a stored own login (P8): `getAuth` returned the own access token, because a
     stored oauth entry wins. Near expiry pi refreshed it against `https://auth.openai.com/oauth/token`,
-    the built-in refresh, not the broker. Which oauth the native provider carries is therefore
-    [OQ-3](#OQ-3)'s question, and a stored broker view (a jail's, or the one `/login` already wrote on
-    the maintainer's host) still needs a broker-capable refresh: the marker dispatch of
+    the built-in refresh, not the broker. Under [OQ-3](#OQ-3) (Option A), a stored own login keeps
+    using pi's built-in refresh, while a stored broker view (a jail's, or the one `/login` already
+    wrote on the maintainer's host) still needs a broker-capable refresh: the marker dispatch of
     [§3.3](#33-a-host-pi-that-already-has-its-own-openai-codex-login).
   - `resolve` stays asynchronous, so `brokerFailure`'s messages survive. The implementer may keep the
     broker's view in memory until pi's five-minute window rather than ask the client per request.
@@ -594,7 +591,7 @@ doc's Option C pattern, because opencode has no native-provider equivalent of D2
 
 ## 5. Build order, and the tests that pin each step
 
-What to build, in order. Each step names the decision or open ruling it rests on. Each test has to
+What to build, in order. Each step names the decision it rests on. Each test has to
 fail when the production call site is deleted, not only when the callee changes.
 
 1. **The catalog noise ([PH-D5](#PH-D5) — dissolved, no build needed).** [`providers.md` OQ-3](../reference/providers.md#bi-oq-3)
@@ -732,57 +729,14 @@ a macos-user launch hands it only to the services and doorways it runs outside t
 
 ---
 
-## Open Questions
-
-1. 💬 **OQ-3: Whose OpenAI login should host pi use when you already have your own?**
-
-   Suppose you already logged host pi into your own ChatGPT account before yolo's pi extension was
-   installed, so `~/.pi/agent/auth.json` holds your own `openai-codex` refresh token. You then run
-   `yolo host -- pi` under the `codex` profile. Today, once your access token nears expiry, pi calls
-   yolo's `refreshToken` hook, which ignores your stored token, asks yolo's broker, and overwrites
-   your `auth.json` entry with yolo's shared login — a silent account switch that cannot be undone
-   through `/login` while the extension is loaded. Under a direct `pi` launch or `yolo host -p zai -- pi`,
-   that refresh fails instead.
-
-   - **A — Keep your own login.** A stored personal login keeps serving and refreshes directly
-     against OpenAI; yolo's broker serves only a missing or broker-marked entry, and the extension
-     prints a one-time notice when your own login is serving. `/login` stays yolo's shared login
-     while the extension is loaded, so a new personal login cannot be started there. Works with
-     today's no-file-write host registration.
-   - **B — Use yolo's shared login under `yolo host` on the `codex` profile.** `yolo host` replaces
-     a stored personal login with yolo's broker entry and discloses the replacement. Because pi
-     resolves a stored credential ahead of a provider's key method, this requires writing
-     `~/.pi/agent/auth.json` at launch (replacing today's no-file-write host registration).
-   - **C — Keep two separate homes.** `yolo host -- pi` runs against a yolo-managed pi agent
-     directory with its own `auth.json`, leaving `~/.pi/agent` untouched for direct `pi` launches
-     (as host codex already does). Under `yolo host`, however, your other pi OAuth logins in
-     `~/.pi/agent/auth.json` are absent, and yolo must maintain links for the rest of pi's agent
-     directory.
-
-   <!-- vantage: question id=OQ-3 leaning="A (Keep your own login) — fixes today's silent replacement without writing auth.json or maintaining a managed pi home, composes with the built native-provider host route, and matches host claude keeping its own login." -->
-
-   _Leaning:_ A (Keep your own login) — fixes today's silent replacement without writing `auth.json`
-   or maintaining a managed pi home, composes with the built native-provider host route
-   ([PH-D1](#PH-D1)), and matches host claude keeping its own login
-   ([OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) A). Full comparison in
-   [§3.3](#33-a-host-pi-that-already-has-its-own-openai-codex-login) and
-   [§3.4](#34-for-the-authjson-seeding-the-option-space); codex's precedent
-   ([OQ-OA3](../reference/agent-credentials.md#oq-oa3)) took C's managed-home shape, and Copilot
-   ([OQ-KC1](keychain-from-a-jail.md#8-decision-ledger)) shared the host's own login across host and
-   jails.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
----
-
 ## Decision Ledger
 
 Every row is reversible. [PH-D1](#PH-D1) is [OQ-1](#decision-ledger), decided on its leaning on
 2026-10-04 under the maintainer's delegation of that day; [PH-D2](#PH-D2)–[PH-D4](#PH-D4) are
 implementation decisions taken building it; [PH-D5](#PH-D5) is [OQ-2](#decision-ledger), dissolved
 on 2026-12-02 because [`providers.md` OQ-3](../reference/providers.md#bi-oq-3)
-(built 2026-10-05) eliminated the underlying `models.json` rows.
+(built 2026-10-05) eliminated the underlying `models.json` rows; [OQ-3](#OQ-3) was ruled on
+2026-12-07.
 
 | ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -791,6 +745,7 @@ on 2026-12-02 because [`providers.md` OQ-3](../reference/providers.md#bi-oq-3)
 | <a id="PH-D3"></a>PH-D3 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* **The key method's `resolve` reuses the broker's view until five minutes before it expires**, pi's own refresh window for a stored login (pi-ai `auth/resolve.js`), instead of asking the client on every request. A token the broker replaced meanwhile is used until then, exactly as pi uses a stored login's, the jail's included | 2026-10-04 | [§5.1](#51-as-built-the-native-registration) | ✅ 2026-10-04; `TestPiOpenAIAuthHostRouteRegistersPisBuiltInAsANativeProvider` and `TestPiOpenAIAuthHostRouteAsksAgainForATokenNearItsEnd` |
 | <a id="PH-D4"></a>PH-D4 | *Implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible.* **Nothing to register natively falls back to the `ProviderConfig`**: a pi whose root's `ModelRuntime` has no `registerNativeProvider`, the method its loader hands a provider object to, or whose `providers/all` exports no `builtinProviders`, none for `openai-codex`, or one not serving `openai-codex-responses`. Such a pi keeps the host behavior it had before D2, `/login` included. The route is chosen by asking for the method, not by a throw: pi 0.80.10 exports the built-in, and its `registerProvider` took a provider object for a name, threw nothing, and failed applying it, which lost the registration and reported the extension as failed under the `try`/`catch` this row first named (MEASURED 2026-10-04). 0.81.0, the next release, has the method, as do 0.87.1, 0.99.2, 1.0.1 and 1.0.2 (MEASURED), and 0.81.0's changelog records the registration (SOURCED, its `CHANGELOG.md`) | 2026-10-04 | [§5.1](#51-as-built-the-native-registration) | ✅ 2026-10-04; `TestPiOpenAIAuthHostRouteFallsBackToTheProviderConfig`, whose cases fail with the method check or the api check removed |
 | <a id="PH-D5"></a>PH-D5 | **OQ-2: Dissolved.** Superseded by [`providers.md` OQ-3](../reference/providers.md#bi-oq-3) (ruled and built 2026-10-05): `packs/pi/derive.lua` no longer emits `models.json` rows for any provider in `packs/pi/pack.toml`'s `built_in_providers.names` (`cerebras`, `deepseek`, `openrouter`, etc.; pinned by `TestNoAgentCataloguesAProviderItHasBuiltIn`), and pi skips unkeyed built-ins with no row silently (P5). There is no built-in row left to strip `apiKey` from, so no derive change is needed | 2026-12-02 | [§2](#2-secondary-symptom-catalog-refresh-failures-under-credential-scoping), [§3.5](#35-for-catalog-refresh-noise) | n/a (dissolved by [`providers.md` OQ-3](../reference/providers.md#bi-oq-3)) |
+| OQ-3 | **Option A — Keep your own login.** A stored personal `openai-codex` login in `~/.pi/agent/auth.json` keeps serving and refreshes directly against OpenAI via marker dispatch in `refreshToken` (broker-marked `yolo-broker:` credentials go to the broker; all others go to pi's built-in refresh), with a one-time notice when an own login is serving. `/login` stays yolo's shared login while the extension is loaded. Fixes today's silent replacement without writing `auth.json` or maintaining a managed `pi` home, composes with the built native-provider host route ([PH-D1](#PH-D1)), and matches host Claude keeping its own login ([OQ-NC7](../plans/notch-convergence.md#7-decision-ledger) A). | 2026-12-07 | [§3.3](#33-a-host-pi-that-already-has-its-own-openai-codex-login), [§5](#5-build-order-and-the-tests-that-pin-each-step) step 2 | Not built |
 
 ---
 
