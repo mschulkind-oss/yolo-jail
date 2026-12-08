@@ -42,7 +42,7 @@ Resource Groups
 
   ✗ [FAIL] yolo cannot find its build files
          -> yolo cannot find the Nix recipe it builds each jail from.
-            Fix: Reinstall yolo from Homebrew or a release archive, which include the build files each jail is made from (see "Other ways to install" at https://docs.yolo-jail.mschulkind.dev); a ` + "`go install`" + ` or pipx install does not include them. In a yolo-jail checkout, run ` + "`just install`" + `, or run ` + "`just build-dev-bundle`" + ` and then the launcher it prints.
+            Fix: Reinstall yolo from Homebrew or a release archive, which include the build files each jail is made from (see "Other ways to install" at https://docs.yolo-jail.mschulkind.dev/#/getting-started.md); a ` + "`go install`" + ` or pipx install does not include them. In a yolo-jail checkout, run ` + "`just install`" + `, or run ` + "`just build-dev-bundle`" + ` and then the launcher it prints.
             Then run ` + "`yolo check`" + ` again.
 Merged Configuration
   - No runtime available — see Container Runtime above

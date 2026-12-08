@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // machineshares.go reads the folders a macOS Podman Machine shares with its VM, and
@@ -350,7 +352,7 @@ func (s MachineShares) UnsharedRefusal(unreachable []string) string {
 		"  " + rm + "\n" +
 		"  " + s.MachineInitCommand(unreachable) + "\n" +
 		"  podman machine start\n" +
-		"See userguide/guides/macos.md — Podman on a Mac."
+		"See " + paths.DocsPageURL("guides/macos.md") + " — Podman on a Mac."
 }
 
 // ResolveThroughExisting resolves the symlinks in path's longest EXISTING ancestor and

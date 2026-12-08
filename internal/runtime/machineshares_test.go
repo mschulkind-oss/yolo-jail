@@ -244,7 +244,7 @@ func TestRefusalNamesThePathAndTheGuideShapedFix(t *testing.T) {
 		// The guide's init command: the defaults repeated, then Cellar — never the one keg.
 		"podman machine init -v /Users:/Users -v /private:/private -v /var/folders:/var/folders -v /opt/homebrew/Cellar:/opt/homebrew/Cellar",
 		"podman machine start",
-		"userguide/guides/macos.md",
+		"https://docs.yolo-jail.mschulkind.dev/#/guides/macos.md",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("refusal lacks %q:\n%s", want, msg)

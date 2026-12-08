@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
@@ -220,7 +221,7 @@ func (o *Options) checkAppleContainerVmnetSubnet(r *reporter, gw string) bool {
 			"coherently:\n"+
 			"  container system stop && container system start\n"+
 			"If it recurs, pin the CIDR in ~/.config/container/config.toml "+
-			"([network] subnet = \"192.168.64.1/24\").  The macOS guide at https://docs.yolo-jail.mschulkind.dev has more.")
+			"([network] subnet = \"192.168.64.1/24\").  The macOS guide at "+paths.DocsPageURL("guides/macos.md")+" has more.")
 	return true
 }
 
@@ -269,7 +270,7 @@ func (o *Options) checkAppleContainerVmnetNAT(r *reporter, gw string) {
 	case !subnetDerived:
 		note += "Verify " + subnet + " is the container subnet.  "
 	}
-	note += "The macOS guide at https://docs.yolo-jail.mschulkind.dev has more."
+	note += "The macOS guide at " + paths.DocsPageURL("guides/macos.md") + " has more."
 
 	r.warn("IP forwarding is off, so Apple Container on macOS 15 probably has no outbound internet", note)
 }

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // scheduler.go is the user-level host scheduler lifecycle (GC-D2): a launchd user agent on
@@ -418,14 +420,14 @@ func systemdRel(name string) string { return filepath.Join(".config", "systemd",
 func RenderSystemdService(exe string) string {
 	return fmt.Sprintf(`[Unit]
 Description=yolo-jail automatic store maintenance
-Documentation=https://docs.yolo-jail.mschulkind.dev
+Documentation=%s
 
 [Service]
 Type=oneshot
 ExecStart=%s internal store-gc
 Nice=15
 IOSchedulingClass=idle
-`, systemdQuote(exe))
+`, paths.DocsBaseURL, systemdQuote(exe))
 }
 
 // RenderSystemdTimer renders the hourly timer. Persistent=true catches up an hour missed while

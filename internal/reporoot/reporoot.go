@@ -70,7 +70,7 @@ var bundleGOOS = runtime.GOOS
 // ReinstallSteps is the next step when yolo cannot find the files a launch builds each jail from.
 // Most users have no checkout, so `just` comes last, for the ones who do.
 const ReinstallSteps = "Reinstall yolo from Homebrew or a release archive, which include the build files each jail is made from " +
-	"(see \"Other ways to install\" at https://docs.yolo-jail.mschulkind.dev); a `go install` or pipx install does not include them. " +
+	"(see \"Other ways to install\" at " + paths.DocsBaseURL + "/#/getting-started.md); a `go install` or pipx install does not include them. " +
 	"In a yolo-jail checkout, run `just install`, or run `just build-dev-bundle` and then the launcher it prints."
 
 var resolveExecutable = os.Executable

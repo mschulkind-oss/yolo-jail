@@ -31,7 +31,7 @@ var briefingContent string
 // (docs/reference/config/project-config.md#no-file-at-all, convention C5). It names the docs and the one command that
 // adds a key, which is what a reader opening an empty config wants to know.
 const workspacePointerHead = "# yolo-jail: this project needs no settings; with none, yolo runs on its defaults.\n" +
-	"# What can go here: https://docs.yolo-jail.mschulkind.dev, or `yolo config-ref` for every key.\n" +
+	"# What can go here: " + paths.DocsBaseURL + ", or `yolo config-ref` for every key.\n" +
 	"# Add a key with:  yolo config set <key> <value> --project\n"
 
 // pointerFile is the pointer text, plus a `mounts` list when the user passed --mount: an
