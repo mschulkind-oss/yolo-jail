@@ -2042,6 +2042,14 @@ func runProvisionStage(deps Deps, out printer, plan RunPlan) bool {
 		deps.sayFailed(out, "[bold red]Provisioning log could not be written.[/bold red] Repair workspace .yolo permissions or free disk space, then retry yolo; log: "+log+".")
 		return false
 	}
+	if rc == provision.StageInterruptedStatus {
+		if stop, gone := guestBinGoneStop(deps, plan); gone {
+			deps.sayFailed(out, stop)
+			return false
+		}
+		deps.sayFailed(out, "[bold red]Provisioning was interrupted.[/bold red] Run yolo again to continue; log: "+log+".")
+		return false
+	}
 	vetoed := true // the conservative reading; see the docstring.
 	if rc != provision.StageRefusedStatus && rc != provision.StageAbortedStatus && cleared && deps.ReadFile != nil {
 		body, ok := deps.ReadFile(log)

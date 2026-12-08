@@ -18,6 +18,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 )
 
 // hostGateLaunch runs `yolo host [flags] -- <agent>` over the shipped claude, codex, pi, zai
@@ -184,6 +185,12 @@ func hostGateHomeRaw(t *testing.T, cfg string, shell map[string]string) string {
 	const noLaunchFlags = "YOLO_NO_LAUNCH_FLAGS"
 	t.Setenv(noLaunchFlags, "")
 	if err := os.Unsetenv(noLaunchFlags); err != nil {
+		t.Fatal(err)
+	}
+	// A Pi jail with copilot-auth exports YOLO_PI_COPILOT_BRIDGE_URL; unset it so the fixture
+	// reflects a host invoking shell rather than the outer jail.
+	t.Setenv(wirebridged.CopilotBridgeURLEnv, "")
+	if err := os.Unsetenv(wirebridged.CopilotBridgeURLEnv); err != nil {
 		t.Fatal(err)
 	}
 	// A REGION IN THE INVOKING SHELL, by default, and never the one this test process happens

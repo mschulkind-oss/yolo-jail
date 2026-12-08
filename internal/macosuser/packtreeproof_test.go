@@ -186,7 +186,9 @@ func TestALiveGuestKeepsTheTreeInOneLine(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tree, claims, out, _ := runPackTreeLaunch(t, 0, func() ([]GuestProc, error) {
-				return append(hostTable(), tc.holder), nil
+				holder := tc.holder
+				holder.Start = time.Now()
+				return append(hostTable(), holder), nil
 			}, nil)
 			if _, err := os.Stat(filepath.Join(tree, "local", "loopholes", "hello", "bin", "hello")); err != nil {
 				t.Errorf("a tree a live guest may read was removed: %v", err)

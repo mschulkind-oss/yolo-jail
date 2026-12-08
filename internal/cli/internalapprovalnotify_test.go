@@ -61,7 +61,7 @@ func TestInternalApprovalNotifyDispatch(t *testing.T) {
 			if err == nil || !strings.Contains(string(out), "host `yolo approve`") || strings.Contains(string(out), "unknown internal") {
 				t.Fatalf("dispatch err=%v out=%s", err, out)
 			}
-			expected := map[string]string{"arguments": "takes no arguments", "jail": "requires the Linux host", "invalid-json": "invalid request JSON", "expired": "unexpired pending", "missing-address": "DBUS_SESSION_BUS_ADDRESS is missing", "absent-bus": "connect to supplied bus"}[kind]
+			expected := map[string]string{"arguments": "takes no arguments", "jail": "requires the host, not a jail", "invalid-json": "invalid request JSON", "expired": "unexpired pending", "missing-address": "DBUS_SESSION_BUS_ADDRESS is missing", "absent-bus": "connect to supplied bus"}[kind]
 			if !strings.Contains(string(out), expected) {
 				t.Fatalf("want %q got %s", expected, out)
 			}

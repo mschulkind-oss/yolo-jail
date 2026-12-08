@@ -1026,7 +1026,7 @@ func TestScriptOutcomesReachRunProvisionStage(t *testing.T) {
 		{"refusal without marker", "exit 78", "marker", false, provision.StageRefusedStatus},
 		{"refusal", "exit 78", "", false, provision.StageRefusedStatus},
 		{"reset failure", "true", "reset", false, provision.StageLogFailedStatus},
-		{"tee failure", "true", "tee", false, provision.StageLogFailedStatus},
+		{"tee failure", "true", "tee", false, provision.StageInterruptedStatus},
 		{"ordinary failure without marker", "exit 7", "marker", false, provision.StageLogFailedStatus},
 		{"accepted degraded setup", "exit 7", "", true, 0},
 		{"success", "true", "", true, 0},

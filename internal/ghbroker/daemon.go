@@ -129,7 +129,7 @@ func (b *Broker) checkPredictionDivergence(ctx context.Context, holder string, a
 	if !diverged {
 		return
 	}
-	auditCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	auditCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	b.audit.AppendContext(auditCtx, brokeraudit.Event{
 		Event:            "prediction-diverged",
@@ -519,7 +519,11 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 			ev.Outcome = "canceled"
 			ev.Reason = "caller canceled while the host command was running; inspect its effect before any retry"
 		}
-		auditCtx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+		auditBudget := 5 * time.Second
+		if ctx.Err() != nil {
+			auditBudget = 250 * time.Millisecond
+		}
+		auditCtx, cancel := context.WithTimeout(context.Background(), auditBudget)
 		defer cancel()
 		b.audit.AppendContext(auditCtx, ev)
 		if ev.Event == "call" {

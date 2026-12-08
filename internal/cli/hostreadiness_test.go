@@ -308,7 +308,7 @@ func TestHostUpdateUsesOnlyEffectiveMCPProgramsAndAllowsEmptyTreeVector(t *testi
 		t.Run(tc.name, func(t *testing.T) {
 			dist, _ := floorHostFixtureWith(t, `{"kind":"program","bin":"floorcli","via":"npm","package":"floorcli-pkg"},`+
 				`{"kind":"mcp","name":"fixture-server","bin":"mcpcli","config":{"command":"mcpcli"}},`+
-				`{"kind":"program","bin":"mcpcli","via":"npm","package":"mcpcli-pkg"}`, tc.extra)
+				`{"kind":"program","bin":"mcpcli","via":"npm","package":"mcpcli-pkg"}`, `,"agent_updates":false`+tc.extra)
 			dist.Publish("mcpcli-pkg", "1.0.0", "bin=mcpcli")
 			// Seed ordinary mandatory readiness, so the count below measures fresh updates only.
 			captureHostExec(t)

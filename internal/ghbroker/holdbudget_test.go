@@ -19,6 +19,7 @@ func TestScopedHoldExecutionBudget(t *testing.T) {
 		var phaseBudgets []time.Duration
 		var execErr error
 		var execDeadline time.Time
+		var execRemaining time.Duration
 		var execOK bool
 
 		pollCh := make(chan time.Time, 4)
@@ -48,6 +49,9 @@ func TestScopedHoldExecutionBudget(t *testing.T) {
 		b.execute = func(ctx context.Context, argv []string, _ []byte, _, _ func([]byte)) RunResult {
 			execErr = ctx.Err()
 			execDeadline, execOK = ctx.Deadline()
+			if execOK {
+				execRemaining = time.Until(execDeadline)
+			}
 			*calls = append(*calls, argv[0])
 			return RunResult{Exit: 0}
 		}
@@ -86,8 +90,8 @@ func TestScopedHoldExecutionBudget(t *testing.T) {
 		if execErr != nil {
 			t.Fatalf("expected live fresh execution context, got %v", execErr)
 		}
-		if !execOK || time.Until(execDeadline) < 25*time.Second {
-			t.Fatalf("expected fresh ~30s execution deadline, got %v (ok=%v)", time.Until(execDeadline), execOK)
+		if !execOK || execRemaining < 25*time.Second {
+			t.Fatalf("expected fresh ~30s execution deadline, got %v (ok=%v)", execRemaining, execOK)
 		}
 		mu.Lock()
 		defer mu.Unlock()
