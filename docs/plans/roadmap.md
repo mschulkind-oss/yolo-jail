@@ -78,6 +78,13 @@ approval gates for external tools, automatic disk maintenance, and optional non-
    are built and graduated to a reference; remaining exclusions (no second real non-AWS service, no HTTP-front
    end-to-end mediation proof, and native macOS / live AWS limits) stay documented there.
 
+8. [Dedicated persistent build cache for sealed build jails (`SBC-D1`–`SBC-D6`)](../design/sealed-build-cache.md#5-decision-ledger) —
+   `DECIDED` (designer decisions from 2026-12-08, reversible by the owner): give container sealed build jails
+   one dedicated, credential-free, yolo-owned persistent Go/npm cache store (`~/.local/share/yolo-jail/build-cache`
+   mounted at `/var/cache/yolo-build` with `GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE`, and `npm_config_cache`),
+   accounted for in the persistence map and seal contract and visible to `yolo stores` and `yolo prune` (Tasks
+   `t1`–`t3` in [the companion plan](../design/sealed-build-cache-plan.md)).
+
 8. [The approval and broker foundation](../design/boundary-broker.md#11-the-build-in-the-maintainers-five-steps) —
    close out remaining verification for
    [request history and privacy](../reference/request-history-and-privacy.md) (graduated to a reference,
