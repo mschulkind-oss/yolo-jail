@@ -1,22 +1,21 @@
 ---
 title: "Yielding the CPU: default-on idle CPU priority for Linux Podman jails"
 date: 2026-12-08
-status: in-review
-stage: DESIGN
-next: "Rule OQ-BCP1 — decides how background CPU priority composes with mapped resource groups"
+status: accepted
+stage: DECIDED
+next: "Write implementation plan and build default-on idle CPU priority (yolo-jails.slice) for Linux rootless Podman"
 tags: [resources, cpu, cgroups, systemd, podman, latency, performance]
 summary: "Default-on background CPU priority (CPUWeight=idle / cpu.idle=1) for Linux rootless Podman jails via a dedicated runtime systemd user slice (yolo-jails.slice), with an explicit user-scope opt-out (machine.resources.cpu_priority = \"normal\"), graceful degradation with non-suppressible disclosure when systemd user manager or cpu.idle is unavailable, and explicit composition rules with resource_groups."
 vantage:
   status-chip: true
 design-audit:
   content-sha256: "c46ff2dcd95c8de4fdc6231abaf0b5fc6d1f3bbc5898197dd7019fefd0690b03"
-  open-oqs:
-    - OQ-BCP1
+  open-oqs: []
 ---
 
 # Yielding the CPU — default-on idle CPU priority for Linux Podman jails
 
-**Status:** 2026-12-08. Nothing built. Codebase citations verified against `d4170e8d1`; desktop wakeup-latency evidence is from Flapboard ticket `YOLO-JAIL-18` (2026-12-08 measurement on `matt-desktop`).
+**Status:** 2026-12-08. Decided ([OQ-BCP1](#OQ-BCP1) ruled); nothing built. Codebase citations verified against `d4170e8d1`; desktop wakeup-latency evidence is from Flapboard ticket `YOLO-JAIL-18` (2026-12-08 measurement on `matt-desktop`).
 
 > **In short.** Placing Linux rootless Podman jails in a dedicated runtime user slice (`yolo-jails.slice`) with `CPUWeight=idle` (`cpu.idle=1`) lets interactive desktop wakeups preempt heavy jail builds without imposing any CPU throughput cap, and works on stock systemd desktops with zero root setup. It should be on by default with an explicit user-scope opt-out (`machine.resources.cpu_priority = "normal"`).
 
@@ -27,8 +26,6 @@ design-audit:
 **Cost.** Fresh unmapped Linux rootless Podman launches perform one cgroup read (and, on the first launch per login session, `systemctl --user` slice setup). Hosts without a systemd user manager, cgroup v2 `cpu.idle`, or rootless systemd-managed Podman degrade to normal CPU priority with a launch warning until opted out.
 
 **Start at [§2](#2-slice-ownership-and-placement)** — the slice model, fast path, and failure degradation.
-
-**Needs your ruling:** [OQ-BCP1](#OQ-BCP1).
 
 **Reads with:** [`resource-groups.md`](resource-groups.md) (opt-in owner-managed slices that also pass `--cgroup-parent`), [`io-priority.md`](io-priority.md) (sibling responsiveness design for disk I/O), [`backend-parity.md`](../reference/backend-parity.md) (the six setup dispositions), [`declaration-parity.md`](../reference/declaration-parity.md) (P1 disclosure rule), [`Linux cgroup v2`](https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu-interface-files), and [`systemd.resource-control(5)`](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html).
 
@@ -162,12 +159,7 @@ Every new config key is classified across all four setups in [`internal/setupcen
 1. **Unconfigured `resource_groups` launches ([`OQ-RG3`](resource-groups.md#decision-ledger)).** Absent a `resource_groups` mapping, yolo never resolves owner groups, never probes `io.max` / block devices / `io` delegation, never creates `<stem>-agent.slice`/`<stem>-batch.slice`, and never moves the launcher process. Background CPU priority operates on a separate, non-throttling `cpu` controller slice (`yolo-jails.slice`) that needs no owner slice setup and does not move the launcher; it does not violate [`OQ-RG3`](resource-groups.md#decision-ledger)'s owner-group or I/O-cap boundary.
 2. **Owner-managed parent slices are never rewritten ([`resource-groups.md` §2](resource-groups.md#2-ownership-and-placement-architecture)).** For a mapped launch (`<stem>.slice`), [`RG-R6`](resource-groups.md#RG-R6) already requires `--cgroup-parent=<stem>-agent.slice` on Podman (`resourceGroupContainerArgs` in [`resourcegroupplace.go`](../../internal/cli/run/resourcegroupplace.go#L222)). Because Podman accepts only one `--cgroup-parent`, a mapped launch **cannot** also pass `--cgroup-parent=yolo-jails.slice`, and yolo **must never** write `CPUWeight=idle` onto the owner-managed parent `<stem>.slice`.
 
-That leaves one genuine policy choice for **mapped launches** when `machine.resources.cpu_priority` is `"idle"` (default):
-
-- **Option A — Owner-managed slice governs (unmapped launches only use `yolo-jails.slice`).** When `resource_groups` places a launch in `<stem>-agent.slice`, yolo sets only the resource-group properties on the child slices and leaves CPU scheduling entirely to the owner's `<stem>.slice` hierarchy. The launch discloses that CPU priority is governed by `<stem>.slice` (and notes that setting `CPUWeight=idle` on `<stem>.slice` applies idle CPU priority to the whole group).
-- **Option B — Compose onto yolo-owned child slices.** Yolo still never touches `<stem>.slice`, but when `cpu_priority == "idle"`, yolo also sets `CPUWeight=idle` on the yolo-managed child slices (`<stem>-agent.slice` and `<stem>-batch.slice`) alongside their resource-group properties, respecting `cpu_priority = "normal"` to omit it. This preserves default desktop CPU protection for mapped launches, at the cost of overriding any non-idle `CPUWeight` the owner configured on `<stem>.slice` for yolo's children.
-
-This choice is left to the owner in [OQ-BCP1](#OQ-BCP1).
+**Precedence for mapped launches ([OQ-BCP1](#OQ-BCP1), ruled 2026-12-08):** **Owner-managed slice governs.** `yolo-jails.slice` applies to unmapped launches only. When `resource_groups` places a launch in `<stem>-agent.slice`, yolo sets only the resource-group properties on the child slices and leaves CPU scheduling entirely to the owner's `<stem>.slice` hierarchy, never overriding `CPUWeight` on `<stem>.slice` or its yolo-managed child slices. The launch discloses that CPU priority is governed by `<stem>.slice` and notes that setting `CPUWeight=idle` on `<stem>.slice` applies idle CPU priority to the whole group.
 
 ## 6. Acceptance outcomes
 
@@ -177,22 +169,12 @@ Because a nested Podman-in-Podman jail forces `--cgroups=disabled` and has no ho
 2. **Opt-out:** After `yolo config set machine.resources.cpu_priority normal --user`, a fresh launch omits `--cgroup-parent=yolo-jails.slice` and makes no `systemctl --user` calls; already-running jails are untouched until recreated.
 3. **Scope refusal:** Setting `machine.resources.cpu_priority` in `.yolo/config.toml` or `.yolo/config.local.toml` is refused before merge naming the user-scope host command.
 4. **Graceful degradation:** On a host without user systemd, on rootful Podman, or with `cgroup_manager = "cgroupfs"`, the launch succeeds without `--cgroup-parent=yolo-jails.slice` and prints one non-suppressible disclosure naming the cause and opt-out.
-5. **Resource-group precedence:** A mapped launch obeys the ruled option of [OQ-BCP1](#OQ-BCP1) without rewriting `<stem>.slice` or emitting duplicate `--cgroup-parent` flags.
+5. **Resource-group precedence:** A mapped launch leaves CPU priority to the owner's `<stem>.slice` ([OQ-BCP1](#OQ-BCP1)), without rewriting `<stem>.slice`, overriding child `CPUWeight`, or emitting duplicate `--cgroup-parent` flags, and discloses how to set `CPUWeight=idle` on `<stem>.slice`.
 6. **Observability:** `yolo check` reports the read-only CPU priority status on the host and makes zero host probes inside a jail.
 7. **Desktop responsiveness:** Under multi-jail CPU saturation, interactive desktop wakeups preempt jail threads with latency comparable to the 2026-12-08 `YOLO-JAIL-18` measurement while jails still saturate idle cores when the desktop is quiet.
 
-## 7. Open questions
+## Decision Ledger
 
-1. 💬 **OQ-BCP1: When a workspace is mapped to an owner-managed `resource_groups` slice, should the owner's slice govern CPU priority or should yolo also set `CPUWeight=idle` on its child slices?**
-
-   A mapped launch must pass `--cgroup-parent=<stem>-agent.slice` ([`RG-R6`](resource-groups.md#RG-R6)), so it cannot join `yolo-jails.slice`, and yolo never writes to the owner's `<stem>.slice`.
-
-   - **A (Owner slice governs):** `yolo-jails.slice` applies to unmapped launches only. Mapped launches inherit whatever CPU policy the owner set on `<stem>.slice`, and the launch discloses that fact.
-   - **B (Compose on child slices):** Unless opted out (`cpu_priority = "normal"`), yolo also sets `CPUWeight=idle` on the yolo-managed child slices `<stem>-agent.slice` and `<stem>-batch.slice`, keeping desktop protection on by default for mapped launches.
-
-   <!-- vantage: question id=OQ-BCP1 leaning="A (owner-managed slice governs) — keeps resource_groups.md's single-owner policy boundary clean while disclosing at launch how to set CPUWeight=idle on the owner's slice." -->
-
-   _Leaning:_ A (owner-managed slice governs) — keeps `resource_groups.md`'s single-owner policy boundary clean while disclosing at launch how to set `CPUWeight=idle` on the owner's slice.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-BCP1"></a>[`OQ-BCP1`](#OQ-BCP1) | **Option A — Owner-managed slice governs:** `yolo-jails.slice` applies to unmapped launches only; mapped `resource_groups` launches inherit the owner's `<stem>.slice` CPU policy and disclose at launch how to set `CPUWeight=idle` on `<stem>.slice`. | 2026-12-08 | [§5 Composition with `resource_groups`](#5-composition-with-resource_groups) | unbuilt |

@@ -1,21 +1,18 @@
 ---
 title: "yolo has an editor, and it should not — neovim is baked into every jail on every backend"
 date: 2026-09-22
-status: in-review
+status: accepted
 tags: [image, flake, core-floor, env, preferences, packs, macos-user]
-summary: "neovim sits in coreFloorNames, so it is baked into the image AND installed into the darwin nix profile, and its stated justification is that yolo sets VISUAL=nvim unconditionally — a circular argument yolo wrote for itself. Seven places carry the preference. The fix is the move the repo already made for blocked tools: the core floor carries yolo's dependencies, a human's editor comes from their own config, and the only real question is what VISUAL becomes."
-stage: DESIGN
-next: "Rule OQ-ED1 — it also decides whether neovim leaves the image, and OQ-ED2 and OQ-ED3 follow from it"
+summary: "neovim sits in coreFloorNames, so it is baked into the image AND installed into the darwin nix profile, and its stated justification is that yolo sets VISUAL=nvim unconditionally — a circular argument yolo wrote for itself. Seven places carry the preference. The fix is the move the repo already made for blocked tools: the core floor carries yolo's dependencies, a human's editor comes from their own config, and VISUAL stays unset unless named."
+stage: DECIDED
+next: "Implement removal of baked neovim, VISUAL=nvim, vi/vim aliases, and host nvim-config mount/copy"
 vantage:
   status-chip: true
 ---
 
 # yolo has an editor, and it should not — neovim is baked into every jail on every backend
 
-**Status:** 2026-09-30 — three rulings owed, [OQ-ED1](#OQ-ED1) to [OQ-ED3](#OQ-ED3).
-[OQ-ED4](#8-decision-ledger) was decided as an implementation choice ([ED-D1](#ED-D1)): this doc rules on
-neovim alone. Nothing built — re-verified 2026-09-30: `"neovim"` is still in `coreFloorNames` and both
-`VISUAL=nvim` copies are still constants. Code is cited by symbol, not by line.
+**Status:** 2026-12-08 — decided ([OQ-ED1](#OQ-ED1), [OQ-ED2](#OQ-ED2), [OQ-ED3](#OQ-ED3) ruled 2026-12-08; [OQ-ED4](#8-decision-ledger) decided as [ED-D1](#ED-D1)). Nothing built yet — `"neovim"` is still in `coreFloorNames` and both `VISUAL=nvim` copies are still constants. Code is cited by symbol, not by line.
 
 > **In short.** The core floor should carry what yolo's own machinery cannot run without. An editor
 > is a human's preference, and it belongs in that human's config.
@@ -26,19 +23,15 @@ unconditionally … nvim must exist without any `mise_tools` entry."* yolo set t
 created the requirement it is now satisfying. Meanwhile a user who wants a different editor cannot
 remove this one — `packages:` adds and never subtracts.
 
-**The shape.** One entry leaves `coreFloorNames`; `VISUAL` stops being a constant; the
-editor-specific boot step and aliases become conditional on somebody asking for them.
+**The shape.** `neovim` leaves `coreFloorNames`; `VISUAL` is left unset unless the user names one;
+the `vi`/`vim` aliases are dropped; and the host `~/.config/nvim` mount and boot copy step are
+deleted.
 
 **Cost.** The image moves once for everyone (it moves for any `flake.nix` change), and `VISUAL`
 becomes a thing that can be unset — which is a behaviour change for Copilot's ctrl-g.
 
 **Start at [§2](#2-dependency-or-preference--the-test-the-floor-does-not-apply)** — the test that
 decides what the floor is for. The seven sites fall out of it.
-
-**Needs your ruling:** [OQ-ED1](#OQ-ED1) (does nvim leave, and what does `VISUAL` become?),
-[OQ-ED2](#OQ-ED2) (where the host nvim config copy lives), [OQ-ED3](#OQ-ED3) (the `vi`/`vim` aliases,
-and whether to state a rule). [OQ-ED4](#8-decision-ledger) was decided as an implementation choice,
-[ED-D1](#ED-D1).
 
 **Reads with:** [`../reference/image-staging-vs-baking.md`](../reference/image-staging-vs-baking.md)
 (what baking costs and when the image moves),
@@ -139,23 +132,17 @@ pre-authenticated, which nothing in a jail makes true. Both say it is not signed
 ## 3. The proposal
 ## 3. The proposal
 
-1. **`neovim` leaves `coreFloorNames`.** The fatal floor gate needs no change — dropping an entry is
+1. **`neovim` leaves `coreFloorNames`** ([OQ-ED1](#OQ-ED1)). The fatal floor gate needs no change — dropping an entry is
    one of the two fixes its own error message offers
    (`noncontainerFloorPackages`, [`flake.nix`](../../flake.nix)). A user who wants it writes one `mise_tools` or `packages`
    entry in their own config, which is where a preference belongs.
-2. **`VISUAL` stops being a constant.** It becomes derived from what the user asked for, with no
-   yolo-chosen default — [OQ-ED1](#OQ-ED1) is which form that takes. `EDITOR=cat` **stays**: it is
+2. **`VISUAL` is unset unless the user names one, with the launch saying so once** ([OQ-ED1](#OQ-ED1)).
+   Both copies of the constant `VISUAL=nvim` (container `-e` and `.bashrc`) are removed. `EDITOR=cat` **stays**: it is
    not a preference, it is what stops `git commit` hanging an agent, and it has a stated reason.
-3. **The two `.bashrc` aliases go**, or become derived from the same answer — [OQ-ED3](#OQ-ED3).
-   Aliasing `vi` and `vim` to a third program is the strongest form of the opinion, because it
-   overrides a command the user may have installed deliberately.
-4. **The `nvim_config` boot step and its mount become conditional** on the user having asked for an
-   editor at all — [OQ-ED2](#OQ-ED2). Today the step's only condition is that `/ctx/host-nvim-config`
-   exists as a directory, and the image bakes that directory unconditionally (site 7), so the
-   condition never does any work: the step runs on every boot, copying an empty directory when
-   nothing is bound there. The host-side bind is gated only on the host having `~/.config/nvim` (and
-   skipped on an Apple Container below the read-only floor), never on anyone having asked for an
-   editor.
+3. **The two `.bashrc` aliases (`alias vi` / `alias vim`) are dropped**, with no new rule added to `AGENTS.md` ([OQ-ED3](#OQ-ED3)).
+   Aliasing `vi` and `vim` to a third program overrides a command the user may have installed deliberately and points at nothing once nvim leaves the image.
+4. **The host `~/.config/nvim` mount, `/ctx/host-nvim-config` mountpoint, and `nvim_config` boot copy step are deleted** ([OQ-ED2](#OQ-ED2)).
+   No opt-in pack replaces them; a user who wants their editor config in the jail configures a mount in their own config or pack.
 
 ### What must not change
 
@@ -173,7 +160,7 @@ pre-authenticated, which nothing in a jail makes true. Both say it is not signed
 | :--- | :--- |
 | **A. Leave it; one editor in the image is harmless** | **Rejected** — it is not removable, so "harmless" is only true for people who happen to agree. `packages:` adds and never subtracts, which makes a baked preference permanent. |
 | **B. Add an exclusion key so a user can drop a core entry** | **Runner-up, and the more general fix.** A `packages` subtraction would solve this and every future instance. Rejected *for this doc* because it is a new config surface answering a question that goes away once the floor holds dependencies only — and it would let a user break a real dependency. |
-| **C. Move it to an opt-in `editor` pack** | **Plausible, and the closest match to the `guardrails` precedent.** It buys a place for the aliases, the `VISUAL` value and the host-config mount to live together. Costs a pack for what may be one config line. [OQ-ED2](#OQ-ED2) decides whether the host-config machinery needs a home like this. |
+| **C. Move it to an opt-in `editor` pack** | **Rejected** ([OQ-ED2](#OQ-ED2)) — deletes the host-nvim-config mount and boot copy outright rather than creating a pack for editor config. |
 | **D. Keep it baked but make `VISUAL` configurable** | **Rejected as the worst of both** — it keeps ~200 MB of somebody else's editor in every image while admitting the preference was wrong. |
 | **E. Put it back as a default `mise_tools` entry** | **Rejected** — that is where it came from, and site 1's comment records the real problem with it: a per-workspace mise store is the wrong place for something wanted in every jail. The answer is *not in every jail*, not *a different store*. |
 
@@ -181,7 +168,7 @@ pre-authenticated, which nothing in a jail makes true. Both say it is not signed
 
 | Risk | Mitigation |
 | :--- | :--- |
-| **R1.** Copilot's ctrl-g stops working for a user who set nothing. | [OQ-ED1](#OQ-ED1) is exactly this question. Whatever it rules, the launch says once that no editor is configured — the failure must not be a keystroke that silently does nothing. |
+| **R1.** Copilot's ctrl-g stops working for a user who set nothing. | [OQ-ED1](#OQ-ED1) settled this: `VISUAL` is unset unless named, and the launch says once that no editor is configured so the user can act on it. |
 | **R2.** A user's muscle-memory `vi` breaks. | The aliases going is the visible half of the change and belongs in release notes. `vi` resolving to nothing is a clearer signal than `vi` silently being a different editor. |
 | **R3.** The image rebuild lands on everyone at once. | It is one rebuild, and the image moves for any `flake.nix` change already. The image gets smaller, which is the direction [`disk-footprint.md`](../reference/disk-footprint.md) wants. |
 | **R4.** `macos-user` loses an editor it only just gained. | That backend's floor exists so the backend is usable at all; an editor is not part of that claim. The exclusion machinery it already has is where a carve-out would go if one is wanted. |
@@ -191,8 +178,9 @@ pre-authenticated, which nothing in a jail makes true. Both say it is not signed
 
 1. A fresh jail with an empty config has **no `nvim`** on `PATH`, and nothing in the launch or the
    boot log mentions an editor.
-2. `VISUAL` in that jail is whatever [OQ-ED1](#OQ-ED1) ruled — and if that is "unset", it is unset in
-   **both** copies (the container `-e` and the `.bashrc`), which is the pair that has drifted before.
+2. `VISUAL` in that jail is unset ([OQ-ED1](#OQ-ED1)) in **both** copies (the container `-e` and
+   the `.bashrc`), which is the pair that has drifted before, and the launch discloses once that no
+   editor is configured.
 3. `EDITOR` is still `cat`, and `git commit` in that jail still does not hang.
 4. A user who declares an editor in their **own** config gets it, on both container backends and
    `macos-user`.
@@ -202,98 +190,16 @@ pre-authenticated, which nothing in a jail makes true. Both say it is not signed
 
 ## 7. Open Questions
 
-1. 💬 **OQ-ED1: What does `VISUAL` become?**
-
-   `EDITOR=cat` is deliberate and stays, which makes `VISUAL` the human's only escape from it: it
-   is what Copilot's ctrl-g uses to open a real editor. The stakes: whether "no editor configured" is a legible state or a keystroke
-   that quietly does nothing. Answering it also rules whether neovim leaves the image
-   ([the premise, and naming one today](#oq-ed1-background)).
-
-   - **(A) Unset unless the user names one**, and the launch says once that none is configured.
-   - **(B) Derived from a new config key** that names the editor.
-   - **(C) Derived from what the user's `mise_tools` or `packages` happen to provide.**
-   - **(D) Nothing changes**: neovim stays in the image and `VISUAL` stays `nvim`, which is
-     [§4](#4-alternatives-with-verdicts)'s alternative A.
-
-   <!-- vantage: question id=OQ-ED1 leaning="Unset unless the user names one, with the launch saying so once. A variable yolo invents is how the current circular justification happened; and an unset VISUAL makes ctrl-g fail in a way a user can act on, where VISUAL pointing at a missing binary fails in a way they cannot." -->
-
-   _Leaning:_ **Unset unless the user names one**, with the launch disclosing it once. A
-   yolo-invented value is how the present circularity happened, and an unset `VISUAL` fails in a way
-   the user can act on, where a `VISUAL` pointing at a missing binary does not.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-ED2: Does the host-nvim-config machinery survive, and where does it live?**
-
-   Sites 6 and 7 are a mount, a boot step and a copy-merge into the `.config` overlay, documented in
-   [`jail-home.md`](../reference/jail-home.md): real machinery serving people who do want their own
-   nvim config in the jail. Today it runs for anyone whose host has `~/.config/nvim`, whether or not
-   they asked. The stakes: whether core keeps editor-shaped code after the preference leaves.
-   [What a pack can already declare](#oq-ed2-background) bears on (A).
-
-   - **(A) Move it to an opt-in pack**, which can also carry the `VISUAL` value.
-   - **(B) Keep it in core, gated on an editor being configured.**
-   - **(C) Delete it.**
-
-   <!-- vantage: question id=OQ-ED2 leaning="Move it to an opt-in pack. It is the guardrails precedent applied exactly: a genuinely useful editor-specific behaviour that core has no reason to know about, and a pack is where the mount, the boot copy and the VISUAL value can travel together." -->
-
-   _Leaning:_ **Move it to an opt-in pack**, applying the `guardrails` precedent directly. The mount,
-   the copy step and the `VISUAL` value are one feature, and a pack is where they can travel
-   together instead of core knowing about an editor.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **OQ-ED3: Do `alias vi` / `alias vim` go, and is there a general rule?**
-
-   Dropping them is easy; the question worth asking is whether
-   the repo wants a stated rule (*core never aliases one program's name to another's*), since a
-   one-off deletion invites the next one. The stakes: a line in `AGENTS.md`, or nothing.
-   What they do, where they live, and why keeping them unchanged is not offered, is
-   [in the background below](#oq-ed3-background).
-
-   - **(A) Drop them, and state the rule** in `AGENTS.md`: core never aliases one program's name to
-     another's.
-   - **(B) Drop them, with no stated rule.**
-   - **(C) Derive them from [OQ-ED1](#OQ-ED1)'s answer**: `vi` and `vim` alias to the editor the user
-     named, and to nothing when none is named.
-
-   <!-- vantage: question id=OQ-ED3 leaning="Drop them, and state the rule. The blocker shims already occupy the legitimate version of this (refuse and suggest, never silently substitute), so an alias that silently substitutes is the same act without the disclosure." -->
-
-   _Leaning:_ **Drop them and state the rule.** The blocker shims already hold the legitimate form of
-   this (refuse and suggest, never silently substitute), so an alias that silently substitutes is
-   that act with the disclosure removed.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-### Background notes
-
-<a id="oq-ed1-background"></a>**Background to [OQ-ED1](#OQ-ED1).** This question arises only if
-neovim leaves the image ([§3](#3-the-proposal) item 1), so answering it rules that too; (D) is
-the way to say no. Under (A), a user names an editor with an `env_sources` entry such as
-`{"VISUAL": "vim"}`, which works today: the value lands in `~/.config/yolo-user-env.sh`, and the
-generated `.bashrc` sources that after its own `export VISUAL=nvim`.
-
-<a id="oq-ed2-background"></a>**Background to [OQ-ED2](#OQ-ED2).** Under (A), a pack can already
-declare the mount (`mount`) and the value (`env`); whether the boot copy fits an existing
-contribution kind is not checked.
-
-<a id="oq-ed3-background"></a>**Background to [OQ-ED3](#OQ-ED3).** The two aliases are the sharpest
-edge: yolo rewrites two commands to a third program, so a user who installs real `vim` still gets
-nvim. They are fixed text in the generated `.bashrc` (`bashrcPart4`,
-[`shell.go`](../../internal/entrypoint/shell.go)). The pack aliases written above them add launch
-flags to the command typed, and the boot announces each one (*"yolo CHANGED what these commands
-mean in this jail's interactive shell"*); these two are announced nowhere. If nvim leaves the
-image they point at nothing, so keeping them unchanged is not offered.
+None — [OQ-ED1](#OQ-ED1), [OQ-ED2](#OQ-ED2), and [OQ-ED3](#OQ-ED3) were ruled on 2026-12-08 and compacted into [§8 Decision Ledger](#8-decision-ledger).
 
 ## 8. Decision Ledger
 
-No rulings yet; one question decided as an implementation choice. Rows land here as
-[§7](#7-open-questions)'s questions are answered, and each ruling moves into the body section it governs.
+All open questions are ruled; implementation is still unbuilt.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-ED1"></a>[`OQ-ED1`](#OQ-ED1) | **Option A — `VISUAL` unset unless the user names one, with the launch disclosing it once; `neovim` leaves `coreFloorNames`.** Unset `VISUAL` fails legibly for Copilot's ctrl-g where a dangling `VISUAL=nvim` cannot. | 2026-12-08 | [§3 The proposal](#3-the-proposal) | unbuilt |
+| <a id="OQ-ED2"></a>[`OQ-ED2`](#OQ-ED2) | **Option C — Delete the host `~/.config/nvim` mount, `/ctx/host-nvim-config` mountpoint, and `nvim_config` boot copy step.** No opt-in pack replaces them. | 2026-12-08 | [§3 The proposal](#3-the-proposal) | unbuilt |
+| <a id="OQ-ED3"></a>[`OQ-ED3`](#OQ-ED3) | **Option B — Drop `alias vi` / `alias vim` from the generated `.bashrc`, with no new rule added to `AGENTS.md`.** | 2026-12-08 | [§3 The proposal](#3-the-proposal) | unbuilt |
 | OQ-ED4 | **Is `neovim` the only preference in the floor? No; this doc rules on `neovim` alone.** Decided as an implementation choice, [ED-D1](#ED-D1), reversible: the other twelve entries with no consumer go to a follow-up in measured byte order, each needing its own ruling, and `ripgrep` and `fd` stay as live dependencies of the guardrails pack | 2026-09-30 | [The rest of the floor](#the-rest-of-the-floor-measured-and-left-to-a-follow-up) | nothing to build |
 | <a id="ED-D1"></a>ED-D1 | *Implementation decision, [OQ-ED4](#8-decision-ledger).* **This doc rules on `neovim` alone; the rest of the floor audit is a follow-up.** The [measurement](#the-rest-of-the-floor-measured-and-left-to-a-follow-up) answered the factual question (neovim is not the only entry with no consumer), and what is left is the scope of this doc. Each other entry is a separate call about what every jail carries, so none is decided here, and none should ride on neovim's ruling. The follow-up takes them in the measured byte order: `sox`, `gh`, `overmind`, then the nine small ones. `ripgrep` and `fd` are not candidates: `packs/guardrails` generates its blockers only when they are on the agent's PATH. Reversible: the follow-up can be folded back into this doc | 2026-09-30 | [The rest of the floor](#the-rest-of-the-floor-measured-and-left-to-a-follow-up) | nothing to build |
