@@ -188,6 +188,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `internal/capture` with event-driven regression tests (`BC-D1`–`BC-D6` are designer decisions,
     2026-12-08, reversible by the owner).
 
+20. [Stop workspace empty lists from wiping user-scope config (`WE-D1`–`WE-D5`)](../design/workspace-empty-list-preservation.md) — execute Tasks t1–t4 in [the build hand-off](../design/workspace-empty-list-preservation-plan.md): preserve user-scope additive lists (`mounts`, `install.nix`, `env.files`, `env.sources`, `machine.ports`, `packs`, etc.) across the user → workspace boundary when a workspace config writes `[]` (2026-12-08 owner ruling `WE-D1`, superseding `RC-D52` for workspace-over-user additive lists), keep intra-scope resets (`config.d/`, `yolo-jail.local.toml`, `call_roots.*`, `requests.*`) and `security.blocked_tools = []` intact, unify `MergeConfigWithSources`, align `yolo check` and `yolo config why`, and record `RC-D76` in [`docs/reference/config/rulings.md`](../reference/config/rulings.md).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
