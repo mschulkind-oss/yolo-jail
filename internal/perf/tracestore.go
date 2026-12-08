@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -29,6 +30,7 @@ const (
 	MaxStoreContentBytes = int64(10000000)
 	diagnosticBytes      = 512
 	identityLimit        = 512
+	admissionLockTimeout = 2 * time.Second
 )
 
 // TraceMetadata retains only the seven public metadata keys. Workspace is a short code,
@@ -551,7 +553,7 @@ func OpenTraceStore(root, private string) (*TraceStore, error) {
 		return nil, traceDeclined()
 	}
 	// Prove this backend rejects a conflicting, independently opened file description.
-	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+	if flockExclusive(int(f.Fd())) != nil {
 		s.Close()
 		return nil, traceDeclined()
 	}
@@ -594,11 +596,42 @@ func (s *TraceStore) admission() (*os.File, error) {
 		return nil, err
 	}
 	i, err := f.Stat()
-	if err != nil || !os.SameFile(i, s.admissionInfo) || i.Size() != 0 || syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+	if err != nil || !os.SameFile(i, s.admissionInfo) || i.Size() != 0 || flockExclusive(int(f.Fd())) != nil {
 		f.Close()
 		return nil, traceDeclined()
 	}
 	return f, nil
+}
+
+func flockExclusive(fd int) error {
+	deadline := time.Now().Add(admissionLockTimeout)
+	backoff := time.Millisecond
+	for {
+		err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return nil
+		}
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
+			return err
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return err
+		}
+		if backoff > remaining {
+			backoff = remaining
+		}
+		time.Sleep(backoff)
+		if backoff < 20*time.Millisecond {
+			backoff *= 2
+			if backoff > 20*time.Millisecond {
+				backoff = 20 * time.Millisecond
+			}
+		}
+	}
 }
 
 func safeStoreFile(r *os.Root, name string, flags int) (*os.File, error) {

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 
@@ -1239,4 +1240,60 @@ func TestOpenTraceStoreAcceptsSymlinkedAncestorsButNotARootLink(t *testing.T) {
 			t.Fatal("a symlink at the private root was accepted")
 		}
 	})
+}
+
+func TestTraceStoreConcurrentLaunchesRecordWithoutDecline(t *testing.T) {
+	seed, root, private := traceStoreFixture(t)
+	for n := 1; n <= MaxRetainedTraces; n++ {
+		storeMint(t, seed, n, int64(n)).Close()
+	}
+
+	const workers = 8
+	start := make(chan struct{})
+	errs := make(chan error, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			s, err := OpenTraceStore(root, private)
+			if err != nil {
+				errs <- fmt.Errorf("worker %d OpenTraceStore: %w", idx, err)
+				return
+			}
+			defer s.Close()
+			m := storeMeta(1000+idx, int64(1000+idx))
+			c, err := s.MintPending(m.Trace, m.Start)
+			if err != nil {
+				errs <- fmt.Errorf("worker %d MintPending: %w", idx, err)
+				return
+			}
+			defer c.Close()
+			w, err := c.CreateLauncherWriter()
+			if err != nil {
+				errs <- fmt.Errorf("worker %d CreateLauncherWriter: %w", idx, err)
+				return
+			}
+			if _, err := w.Write([]byte("{}\n")); err != nil {
+				w.Close()
+				errs <- fmt.Errorf("worker %d Write: %w", idx, err)
+				return
+			}
+			if err := w.Close(); err != nil {
+				errs <- fmt.Errorf("worker %d Writer.Close: %w", idx, err)
+				return
+			}
+			if _, err := c.PublishPending(m); err != nil {
+				errs <- fmt.Errorf("worker %d PublishPending: %w", idx, err)
+				return
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
 }
