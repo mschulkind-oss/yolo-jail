@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -757,4 +758,90 @@ func TestRunCaptureChildSetsStagingTMPDIR(t *testing.T) {
 	if _, err := os.Stat(staging); !os.IsNotExist(err) {
 		t.Errorf("cleanupForkBuildWorkspace did not remove %q: %v", staging, err)
 	}
+}
+
+func TestPlainForkBuildLogsExactCacheMissReason(t *testing.T) {
+	setup := func(t *testing.T) (packload.Fork, func(packload.Fork, string) string) {
+		t.Helper()
+		f := forkBuildHome(t)
+		src := t.TempDir()
+		writeFile(t, filepath.Join(src, "Makefile"), "install:\n\techo built\n")
+		if err := os.Symlink("Makefile", filepath.Join(src, "GNUmakefile")); err != nil {
+			t.Fatal(err)
+		}
+		origCheckout := forkCheckout
+		forkCheckout = func(_ *packsrc.Store, _ packsrc.Addr, _ string) (string, error) {
+			return src, nil
+		}
+		t.Cleanup(func() { forkCheckout = origCheckout })
+
+		var jailSeen run.Options
+		withFakeCaptureJail(t, fakeBuildJail(t, &jailSeen, probetoolBuilt))
+		prevChild := forkBuildChild
+		forkBuildChild = func(_ context.Context, _ time.Duration, staging string, b forkBuild, s captureStreams,
+			color bool) (int, bool) {
+			return forkBuildRunJail(staging, b, s, color), false
+		}
+		t.Cleanup(func() { forkBuildChild = prevChild })
+
+		ws := t.TempDir()
+		logPath := paths.WorkspaceLogPath(ws, paths.BuildLogName(f.Key()))
+		runOnce := func(fork packload.Fork, commit string) string {
+			t.Helper()
+			var stream bytes.Buffer
+			req := run.ForkBuildRequest{
+				Pins:      []packload.ForkPin{{Fork: fork, Commit: commit}},
+				Platform:  "linux/arm64",
+				Runtime:   "podman",
+				Workspace: ws,
+				Interrupt: &run.ActInterrupt{},
+			}
+			forks, _ := runBuildSlot(run.BuildSlotRequest{Forks: &req, MaxChecks: 1, MaxBuilds: 1}, &stream, false)
+			if forks["probetool"].Key == "" {
+				t.Fatalf("the slot answered %+v\n%s", forks["probetool"], stream.String())
+			}
+			data, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatalf("reading build log %s: %v", logPath, err)
+			}
+			return string(data)
+		}
+		return f, runOnce
+	}
+
+	t.Run("no prior build", func(t *testing.T) {
+		f, runOnce := setup(t)
+		log := runOnce(f, forkTestCommit)
+		want := fmt.Sprintf("no prior build exists in the capture store for (%s, %s, %s)",
+			f.Bin, "linux/arm64", f.Source)
+		if !strings.Contains(log, want) {
+			t.Errorf("build log missing %q:\n%s", want, log)
+		}
+	})
+
+	t.Run("commit revision changed", func(t *testing.T) {
+		f, runOnce := setup(t)
+		_ = runOnce(f, forkTestCommit)
+		commit2 := "fedcba9876543210fedcba9876543210fedcba98"
+		log := runOnce(f, commit2)
+		want := fmt.Sprintf("commit revision changed (%s -> %s)", shortSHA(forkTestCommit), shortSHA(commit2))
+		if !strings.Contains(log, want) {
+			t.Errorf("build log missing %q:\n%s", want, log)
+		}
+	})
+
+	t.Run("build recipe changed at same revision", func(t *testing.T) {
+		f, runOnce := setup(t)
+		_ = runOnce(f, forkTestCommit)
+		f2 := f
+		f2.Build = "make install PREFIX=v2"
+		b1 := forkBuild{Fork: f, Commit: forkTestCommit, Platform: "linux/arm64"}
+		b2 := forkBuild{Fork: f2, Commit: forkTestCommit, Platform: "linux/arm64"}
+		log := runOnce(f2, forkTestCommit)
+		want := fmt.Sprintf("build recipe changed at the same revision (%s -> %s)",
+			shortSHA(b1.recipe()), shortSHA(b2.recipe()))
+		if !strings.Contains(log, want) {
+			t.Errorf("build log missing %q:\n%s", want, log)
+		}
+	})
 }

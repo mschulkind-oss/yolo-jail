@@ -565,6 +565,45 @@ func resolveForkBuild(store *capture.Store, bin, platform, source, revision, rec
 	return entry, rec, err
 }
 
+type forkBuildMissKind int
+
+const (
+	forkBuildMissNoPrior forkBuildMissKind = iota + 1
+	forkBuildMissRevision
+	forkBuildMissRecipe
+)
+
+type forkBuildMissError struct {
+	kind        forkBuildMissKind
+	storeDir    string
+	bin         string
+	platform    string
+	source      string
+	oldRevision string
+	newRevision string
+	oldRecipe   string
+	newRecipe   string
+}
+
+func (e *forkBuildMissError) Error() string {
+	switch e.kind {
+	case forkBuildMissNoPrior:
+		return fmt.Sprintf("nothing in %s records a build of %s for %s from %s", e.storeDir, e.bin, e.platform, e.source)
+	case forkBuildMissRevision:
+		return fmt.Sprintf("the newest build of %s from %s is of revision %s, not %s",
+			e.bin, e.source, shortSHA(e.oldRevision), shortSHA(e.newRevision))
+	case forkBuildMissRecipe:
+		oldRecipe := shortSHA(e.oldRecipe)
+		if oldRecipe == "" {
+			oldRecipe = "none"
+		}
+		return fmt.Sprintf("the newest build of %s at %s used build recipe %s, not %s",
+			e.bin, shortSHA(e.newRevision), oldRecipe, shortSHA(e.newRecipe))
+	default:
+		return "no matching build in capture store"
+	}
+}
+
 func resolveForkBuildGuarded(store *capture.Store, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, *capture.Obligation, error) {
 	if recipe == "" {
 		// NO RECIPE IS NO BUILD: a patched fork's recipe until step 2 gives it one (forkBuild.recipe),
@@ -577,14 +616,34 @@ func resolveForkBuildGuarded(store *capture.Store, bin, platform, source, revisi
 	}
 	best, ok := selected[capture.Program{Bin: bin, Platform: platform, Source: source}]
 	if !ok {
-		return nil, nil, nil, fmt.Errorf("nothing in %s records a build of %s from %s", store.Dir, bin, source)
+		return nil, nil, nil, &forkBuildMissError{
+			kind:     forkBuildMissNoPrior,
+			storeDir: store.Dir,
+			bin:      bin,
+			platform: platform,
+			source:   source,
+		}
 	}
 	if best.Record.Revision != revision {
-		return nil, nil, nil, fmt.Errorf("the newest build of %s from %s is of commit %s, not the pinned %s",
-			bin, source, best.Record.Revision, revision)
+		return nil, nil, nil, &forkBuildMissError{
+			kind:        forkBuildMissRevision,
+			bin:         bin,
+			platform:    platform,
+			source:      source,
+			oldRevision: best.Record.Revision,
+			newRevision: revision,
+		}
 	}
 	if best.Record.Recipe != recipe {
-		return nil, nil, nil, fmt.Errorf("the newest build of %s at %s used another build recipe", bin, revision)
+		return nil, nil, nil, &forkBuildMissError{
+			kind:        forkBuildMissRecipe,
+			bin:         bin,
+			platform:    platform,
+			source:      source,
+			newRevision: revision,
+			oldRecipe:   best.Record.Recipe,
+			newRecipe:   recipe,
+		}
 	}
 	ob, err := store.BeginRead(context.Background(), best.Key, "resolve-fork-build")
 	if err != nil {

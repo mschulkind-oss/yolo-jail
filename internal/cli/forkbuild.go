@@ -487,6 +487,8 @@ type buildMode struct {
 	replaySpent time.Duration
 	// sourceReplay binds and records a patched source's second replay when an advance owns it.
 	sourceReplay sourceReplayOptions
+	// missWhy is the cache-miss clause surfaced when a no-build pack-tree copy runs at launch.
+	missWhy string
 	// settle, when non-nil, is run with the build's result — its entry, or the error that ended it
 	// — while the build's lock is still held, and every return from the act after the lock was
 	// taken goes through it: a PATCHED fork's advance records a failed build and moves the good
@@ -1300,7 +1302,41 @@ func buildForksForLaunch(req run.ForkBuildRequest, _, errw io.Writer, color bool
 // — the entry the jail materializes, or why there is none, with the build's last lines under the
 // warning. After a Ctrl-C ended the launch's wait (PF-D57) it begins no build, since each would be a
 // new wait the user had just declined, and one the Ctrl-C reached mid-build is stopped.
-func buildPlainForkForLaunch(b forkBuild, rt string, report *buildReport, it *poolItem, color bool) entrypoint.ForkDelivery {
+// buildMissWhy formats resolveForkBuild's miss error as the clause appended to a build's start
+// line and log (buildStart.why). Toolchain/image identity is not a cache key (BG-D3), so only
+// no-prior, revision/tree-digest, and recipe-hash misses are reported.
+func buildMissWhy(b forkBuild, err error) string {
+	if err == nil {
+		return ""
+	}
+	var miss *forkBuildMissError
+	if !errors.As(err, &miss) {
+		return ", " + err.Error()
+	}
+	switch miss.kind {
+	case forkBuildMissNoPrior:
+		return fmt.Sprintf(", no prior build exists in the capture store for (%s, %s, %s)",
+			miss.bin, miss.platform, miss.source)
+	case forkBuildMissRevision:
+		what := "commit revision"
+		if b.Fork.IsPackTree() {
+			what = "tree digest"
+		}
+		return fmt.Sprintf(", %s changed (%s -> %s)",
+			what, shortSHA(miss.oldRevision), shortSHA(miss.newRevision))
+	case forkBuildMissRecipe:
+		oldRecipe := shortSHA(miss.oldRecipe)
+		if oldRecipe == "" {
+			oldRecipe = "none"
+		}
+		return fmt.Sprintf(", build recipe changed at the same revision (%s -> %s)",
+			oldRecipe, shortSHA(miss.newRecipe))
+	default:
+		return ", " + err.Error()
+	}
+}
+
+func buildPlainForkForLaunch(b forkBuild, rt string, report *buildReport, it *poolItem, color bool, missErr error) entrypoint.ForkDelivery {
 	epr := richtext.Printer{W: it.stream(), Color: color}
 	packTree := b.Fork.IsPackTree()
 	stopped := func(what string) entrypoint.ForkDelivery {
@@ -1340,7 +1376,7 @@ func buildPlainForkForLaunch(b forkBuild, rt string, report *buildReport, it *po
 			b.Fork.PrebuiltOptInClause(b.Platform), Cause: refused.cause}
 	}
 	ctx := it.context()
-	start := buildStart{fork: b.Fork, what: b.Fork.Source + " at " + shortSHA(b.Commit), line: b.buildLine()}
+	start := buildStart{fork: b.Fork, what: b.Fork.Source + " at " + shortSHA(b.Commit), why: buildMissWhy(b, missErr), line: b.buildLine()}
 	if b.Fork.IsPackTree() {
 		// Its subject is its pack's tree at its digest, and the line disclosed is the pack's own
 		// `build`, which buildRuns says the placement around (BG-D4).

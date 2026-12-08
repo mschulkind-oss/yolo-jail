@@ -9,6 +9,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -671,4 +672,83 @@ func TestPackTreeUnchangedInputsReuseCaptureAcrossMtimeGitYoloAndToolchain(t *te
 	if err != nil || again.Key != entry.Key || runs != 1 {
 		t.Errorf("buildFork after volatile changes = %v, %v (runs=%d); want hit %s and 1 run", again, err, runs, entry.Key)
 	}
+}
+
+func TestPackTreeBuildLogsExactCacheMissReason(t *testing.T) {
+	const build1 = `printf '#!/bin/sh\necho x-%s\n' "$(cat VERSION)" > x`
+	const build2 = `printf '#!/bin/sh\necho x2-%s\n' "$(cat VERSION)" > x`
+	setup := func(t *testing.T) (packload.Fork, string, string, func(packload.Fork, string) string) {
+		t.Helper()
+		f, digest := packTreeBuildFixture(t, build1)
+		var seen run.Options
+		runs := 0
+		withFakeCaptureJail(t, fakePackTreeJail(t, &seen, &runs))
+		prev := forkBuildChild
+		forkBuildChild = func(_ context.Context, _ time.Duration, staging string, b forkBuild, s captureStreams,
+			color bool) (int, bool) {
+			return forkBuildRunJail(staging, b, s, color), false
+		}
+		t.Cleanup(func() { forkBuildChild = prev })
+		ws := floortest.ResolvedTemp(t)
+		logPath := paths.WorkspaceLogPath(ws, paths.BuildLogName(f.Key()))
+		runOnce := func(fork packload.Fork, commit string) string {
+			t.Helper()
+			var stream bytes.Buffer
+			req := run.ForkBuildRequest{
+				Pins:      []packload.ForkPin{{Fork: fork, Commit: commit}},
+				Platform:  "linux/amd64",
+				Runtime:   "podman",
+				Workspace: ws,
+				Interrupt: &run.ActInterrupt{},
+			}
+			forks, _ := runBuildSlot(run.BuildSlotRequest{Forks: &req, MaxChecks: 1, MaxBuilds: 1}, &stream, false)
+			if forks["x"].Key == "" {
+				t.Fatalf("the slot answered %+v\n%s", forks["x"], stream.String())
+			}
+			data, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatalf("reading build log %s: %v", logPath, err)
+			}
+			return string(data)
+		}
+		return f, digest, ws, runOnce
+	}
+
+	t.Run("no prior build", func(t *testing.T) {
+		f, digest1, _, runOnce := setup(t)
+		log := runOnce(f, digest1)
+		want := fmt.Sprintf("no prior build exists in the capture store for (%s, %s, %s)",
+			f.Bin, "linux/amd64", f.BuildSource())
+		if !strings.Contains(log, want) {
+			t.Errorf("build log missing %q:\n%s", want, log)
+		}
+	})
+
+	t.Run("tree digest changed", func(t *testing.T) {
+		f, digest1, _, runOnce := setup(t)
+		_ = runOnce(f, digest1)
+		writeFile(t, filepath.Join(f.SourceDir(), "VERSION"), "2.0\n")
+		digest2, err := packload.PackTreeDigest(f.SourceDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		log := runOnce(f, digest2)
+		want := fmt.Sprintf("tree digest changed (%s -> %s)", shortSHA(digest1), shortSHA(digest2))
+		if !strings.Contains(log, want) {
+			t.Errorf("build log missing %q:\n%s", want, log)
+		}
+	})
+
+	t.Run("build recipe changed at same revision", func(t *testing.T) {
+		f, digest1, _, runOnce := setup(t)
+		_ = runOnce(f, digest1)
+		f2 := f
+		f2.Build = build2
+		log := runOnce(f2, digest1)
+		want := fmt.Sprintf("build recipe changed at the same revision (%s -> %s)",
+			shortSHA(f.PackTreeRecipe()), shortSHA(f2.PackTreeRecipe()))
+		if !strings.Contains(log, want) {
+			t.Errorf("build log missing %q:\n%s", want, log)
+		}
+	})
 }

@@ -368,8 +368,9 @@ func admitPackTreeCopyUnderLock(b forkBuild, mode buildMode, store *capture.Stor
 		mode.run.admitted(entry.Key, len(m.Entries), m.TotalBytes())
 		return entry, nil
 	}
-	pr.Printf("[green]copied[/green] %s  [cyan]%s[/cyan]  %d paths, %s  [dim]%s; no build line, so nothing ran[/dim]",
-		richtext.Escape(f.Label()), entry.Key, len(m.Entries), humanBytes(m.TotalBytes()), richtext.Escape(packTreeWhat(b)))
+	pr.Printf("[green]copied[/green] %s  [cyan]%s[/cyan]  %d paths, %s  [dim]%s%s; no build line, so nothing ran[/dim]",
+		richtext.Escape(f.Label()), entry.Key, len(m.Entries), humanBytes(m.TotalBytes()),
+		richtext.Escape(packTreeWhat(b)), richtext.Escape(mode.missWhy))
 	return entry, nil
 }
 
@@ -377,7 +378,7 @@ func admitPackTreeCopyUnderLock(b forkBuild, mode buildMode, store *capture.Stor
 // key it: the host's copy through the build act (buildFork), which takes the build's lock and
 // checks for a hit under it, then the result line — or why there is none. It takes no build slot,
 // since no jail runs.
-func copyPackTreeForLaunch(b forkBuild, rt string, it *poolItem, color bool) entrypoint.ForkDelivery {
+func copyPackTreeForLaunch(b forkBuild, rt string, it *poolItem, color bool, missErr error) entrypoint.ForkDelivery {
 	pr := richtext.Printer{W: it.stream(), Color: color}
 	if it.stopped() {
 		return entrypoint.ForkDelivery{Reason: b.Fork.Bin + " was not copied from pack " + b.Fork.Pack +
@@ -385,7 +386,7 @@ func copyPackTreeForLaunch(b forkBuild, rt string, it *poolItem, color bool) ent
 	}
 	ctx := it.context()
 	entry, err := buildFork(b, buildMode{lock: pidlock.Mode{Wait: true, Bound: forkBuildWaitBound, Cancel: ctx.Done()},
-		runtime: rt, admitCtx: ctx}, it.stream(), it.stream(), color)
+		runtime: rt, admitCtx: ctx, missWhy: buildMissWhy(b, missErr)}, it.stream(), it.stream(), color)
 	if err != nil {
 		// Refused like a failed build (BG-D14), with no build log: no build ran.
 		pr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("Warning: could not copy %s from %s (%v) — "+

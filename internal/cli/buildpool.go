@@ -649,7 +649,8 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 			}
 			answer(p.Fork.Bin, d)
 		}
-		if entry, _, err := resolveForkBuild(store, p.Fork.Bin, req.Platform, b.selectSource(), p.Commit, b.recipe()); err == nil {
+		entry, _, missErr := resolveForkBuild(store, p.Fork.Bin, req.Platform, b.selectSource(), p.Commit, b.recipe())
+		if missErr == nil {
 			// A HIT PRINTS NOTHING (BG-D10), a pack-tree program's as a fork's.
 			answer(p.Fork.Bin, entrypoint.ForkDelivery{Key: entry.Key, Reused: true})
 			continue
@@ -668,18 +669,18 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 				// NO BUILD LINE (BG-D5): the host's copy, admitted under the build's lock, with no jail
 				// and no build slot.
 				pool.add(p.Fork.Label(), func(it *poolItem) {
-					freshAnswer(copyPackTreeForLaunch(b, req.Runtime, it, color))
+					freshAnswer(copyPackTreeForLaunch(b, req.Runtime, it, color, missErr))
 				})
 				continue
 			}
 			pool.add(p.Fork.Label(), func(it *poolItem) {
-				freshAnswer(buildPlainForkForLaunch(b, req.Runtime, pool.report, it, color))
+				freshAnswer(buildPlainForkForLaunch(b, req.Runtime, pool.report, it, color, missErr))
 			})
 			continue
 		}
 		missing++
 		pool.add(p.Fork.Label(), func(it *poolItem) {
-			freshAnswer(buildPlainForkForLaunch(b, req.Runtime, pool.report, it, color))
+			freshAnswer(buildPlainForkForLaunch(b, req.Runtime, pool.report, it, color, missErr))
 		})
 	}
 	if missing > 0 && !req.Interrupt.Interrupted() {
