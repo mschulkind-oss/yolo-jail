@@ -856,9 +856,8 @@ func Run(opts Options) (rc int) {
 			o.dryRunTreeDeliveries()
 		} else if o.macosUserPreflight() {
 			o.addPackTreePins(staged.packs, rt)
-			slotOK := o.runForkBuildSlotAndRefusals(cfg, rt, repoRoot)
-			if !slotOK {
-				return 1
+			if code := o.runForkBuildSlotAndRefusals(cfg, rt, repoRoot); code != 0 {
+				return code
 			}
 		}
 		// THE MACOS-USER ARM (macosuserarm.go; JL-D40), from here to the last teardown below. A
@@ -2305,9 +2304,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// a missing patched build (missingbuilds.go; PPX-D40, PF-D77) refuse the launch here, before the
 	// image step and the boot, whatever the command.
 	o.addPackTreePins(staged.packs, rt)
-	if !o.runForkBuildSlotAndRefusals(cfg, rt, repoRoot) {
+	if code := o.runForkBuildSlotAndRefusals(cfg, rt, repoRoot); code != 0 {
 		lock.Close()
-		return 1
+		return code
 	}
 
 	// Refresh the per-jail skills + AGENTS/CLAUDE staging from this launch's own pack tree. An

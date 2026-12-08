@@ -68,12 +68,13 @@ type buildPool struct {
 	act    *run.ActInterrupt
 	start  func(context.Context)
 
-	mu      sync.Mutex
-	ctx     context.Context
-	line    *progress.Line
-	items   []*poolItem
-	flushed int // items[:flushed] are printed
-	ended   int
+	mu         sync.Mutex
+	ctx        context.Context
+	line       *progress.Line
+	cancelling bool
+	items      []*poolItem
+	flushed    int // items[:flushed] are printed
+	ended      int
 }
 
 // poolItem is one key of the pool: its lines, and what it is doing now, which the pool's line says.
@@ -147,10 +148,20 @@ func (p *buildPool) run() {
 	}
 	scope := func(ctx context.Context) { p.runUnder(ctx) }
 	if p.act == nil {
-		run.InterruptScope(scope)
+		run.InterruptScopeWithFeedback(scope, p.onFirstInterrupt)
 		return
 	}
-	p.act.Scope(scope)
+	p.act.ScopeWithFeedback(scope, p.onFirstInterrupt)
+}
+
+func (p *buildPool) onFirstInterrupt() {
+	p.mu.Lock()
+	p.cancelling = true
+	line := p.line
+	p.mu.Unlock()
+	if line != nil {
+		line.Set("Cancelling in-flight builds…")
+	}
 }
 
 // runUnder runs the same bounded pool under a parent act's cancellation context. The scheduler uses
@@ -188,6 +199,9 @@ func (p *buildPool) runUnder(ctx context.Context) {
 // renderLocked is the pool's line's detail: what is building, how many are checking — naming a check
 // that waits for another's lock — and how many keys have ended. Callers hold mu.
 func (p *buildPool) renderLocked() string {
+	if p.cancelling {
+		return "Cancelling in-flight builds…"
+	}
 	var building, waiting []string
 	checking := 0
 	for _, it := range p.items {
@@ -552,23 +566,27 @@ func runBuildSlot(req run.BuildSlotRequest, stream io.Writer, color bool) (map[s
 		}
 	}
 	pool.run()
-	// The persistent scheduler owns next-launch fork preparation; do not start a competing one-shot
-	// advance from this launch. Registration follows the existing build slot so cold readiness still
-	// performs its ordinary foreground pin/build when no artifact exists.
-	if req.Forks != nil {
-		if err := registerForkPreparation(req.Forks.Pins, *req.Forks, stream, color, req.Perf); err != nil {
-			fmt.Fprintf(stream, "⚠ yolo could not record the next-launch update for the background builder (%v). Run yolo pack prepare stop, then yolo pack prepare start\n", err)
+	if !act.Interrupted() {
+		// The persistent scheduler owns next-launch fork preparation; do not start a competing one-shot
+		// advance from this launch. Registration follows the existing build slot so cold readiness still
+		// performs its ordinary foreground pin/build when no artifact exists.
+		if req.Forks != nil {
+			if err := registerForkPreparation(req.Forks.Pins, *req.Forks, stream, color, req.Perf); err != nil {
+				fmt.Fprintf(stream, "⚠ yolo could not record the next-launch update for the background builder (%v). Run yolo pack prepare stop, then yolo pack prepare start\n", err)
+			}
 		}
 	}
 	// A cause that held a good build is said once, when every key has printed (buildcauses.go).
 	pool.report.flush()
-	if tr := req.Trees; tr != nil && tr.Build {
-		span := pool.report.preparationSpan("preparation.registration")
-		err := registerTreePreparation(tr.Trees, *tr, stream)
-		pool.report.preparationOutcome("preparation.registration", "selected trees", err)
-		span.End()
-		if err != nil {
-			fmt.Fprintf(stream, "⚠ yolo could not record the next-launch update for the background builder (%v). Run yolo pack prepare stop, then yolo pack prepare start\n", err)
+	if !act.Interrupted() {
+		if tr := req.Trees; tr != nil && tr.Build {
+			span := pool.report.preparationSpan("preparation.registration")
+			err := registerTreePreparation(tr.Trees, *tr, stream)
+			pool.report.preparationOutcome("preparation.registration", "selected trees", err)
+			span.End()
+			if err != nil {
+				fmt.Fprintf(stream, "⚠ yolo could not record the next-launch update for the background builder (%v). Run yolo pack prepare stop, then yolo pack prepare start\n", err)
+			}
 		}
 	}
 	return forks, trees

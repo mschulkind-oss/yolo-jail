@@ -30,15 +30,41 @@ import (
 // nil when none did. A SIGHUP or SIGTERM that arrived is raised again once the scope's arm is gone,
 // and this never returns then: the arm under it ends the process.
 func InterruptScope(fn func(ctx context.Context)) (interrupted os.Signal) {
+	return InterruptScopeWithFeedback(fn, nil)
+}
+
+// InterruptScopeWithFeedback is InterruptScope with an optional hook invoked immediately when the
+// first SIGINT arrives. A second SIGINT arriving while fn is still unwinding immediately disarms
+// the scope and reraises SIGINT to the enclosing arm.
+func InterruptScopeWithFeedback(fn func(ctx context.Context), onFirstInterrupt func()) (interrupted os.Signal) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var mu sync.Mutex
 	var got os.Signal
-	a := armInterruptScope(func(s os.Signal) {
+	var escalated bool
+	a := armInterruptScopeWith(func(arm *launchSignalArm, s os.Signal) {
 		mu.Lock()
-		if got == nil || s != syscall.SIGINT {
+		if got == nil {
 			got = s
+			mu.Unlock()
+			cancel()
+			if s == syscall.SIGINT && onFirstInterrupt != nil {
+				onFirstInterrupt()
+			}
+			return
 		}
+		if s == syscall.SIGINT {
+			if escalated {
+				mu.Unlock()
+				return
+			}
+			escalated = true
+			mu.Unlock()
+			arm.disarm()
+			reraiseSignal(syscall.SIGINT)
+			return
+		}
+		got = s
 		mu.Unlock()
 		cancel()
 	})
@@ -46,8 +72,9 @@ func InterruptScope(fn func(ctx context.Context)) (interrupted os.Signal) {
 	a.disarm()
 	mu.Lock()
 	sig := got
+	wasEscalated := escalated
 	mu.Unlock()
-	if sig != nil && sig != syscall.SIGINT {
+	if !wasEscalated && sig != nil && sig != syscall.SIGINT {
 		reraiseSignal(sig)
 	}
 	return sig
@@ -71,7 +98,12 @@ type ActInterrupt struct {
 // Scope runs fn under an interrupt scope (InterruptScope) and returns what that returns, recording a
 // SIGINT that ended fn's work for the act's later work to read.
 func (a *ActInterrupt) Scope(fn func(ctx context.Context)) os.Signal {
-	sig := InterruptScope(fn)
+	return a.ScopeWithFeedback(fn, nil)
+}
+
+// ScopeWithFeedback is Scope with an optional immediate-feedback hook invoked on the first SIGINT.
+func (a *ActInterrupt) ScopeWithFeedback(fn func(ctx context.Context), onFirstInterrupt func()) os.Signal {
+	sig := InterruptScopeWithFeedback(fn, onFirstInterrupt)
 	if a != nil && sig != nil {
 		a.mu.Lock()
 		a.sig = sig
@@ -94,12 +126,16 @@ func (a *ActInterrupt) Interrupted() bool {
 // is handed to interrupt, and nothing else happens — no teardown, no exit — until the scope
 // disarms it. It never begins a teardown, so its disarm always succeeds.
 func armInterruptScope(interrupt func(os.Signal)) *launchSignalArm {
+	return armInterruptScopeWith(func(_ *launchSignalArm, s os.Signal) { interrupt(s) })
+}
+
+func armInterruptScopeWith(interrupt func(*launchSignalArm, os.Signal)) *launchSignalArm {
 	a := &launchSignalArm{signals: make(chan os.Signal, 4), done: make(chan struct{}), exited: make(chan struct{})}
 	go func() {
 		for {
 			select {
 			case s := <-a.signals:
-				interrupt(s)
+				interrupt(a, s)
 			case <-a.done:
 				return
 			}

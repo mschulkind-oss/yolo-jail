@@ -7,6 +7,7 @@ package run
 // evaluated once; and the delivery record loses no hand that the pool's advances make at once.
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -14,11 +15,15 @@ import (
 	goruntime "runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
 // slotLaunchHome selects a patched fork of an agent's program and a patched extension the agent's
@@ -249,5 +254,171 @@ func TestTheDeliveryRecordKeepsEveryHandThePoolMakesAtOnce(t *testing.T) {
 	got, err := readHandedForks(tree)
 	if err != nil || len(got) != n {
 		t.Errorf("the record holds %d of %d hands (%v): %+v", len(got), n, err, got)
+	}
+}
+
+func packTreeLaunchHome(t *testing.T) {
+	t.Helper()
+	home := packHome(t)
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_PACK_ROOT", "")
+	pack := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(pack, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("pack.json", `{"contributes":[{"kind":"program","bin":"x","via":"pack","from":"tools/x","build":"make","run":"x"}]}`)
+	write("tools/x/VERSION", "1\n")
+	writeUserPacks(t, home, `[{"source":"file://`+pack+`","name":"fx"}]`)
+}
+
+func podmanLaunchCode(t *testing.T, mutate func(*Options)) (int, string) {
+	t.Helper()
+	ws := t.TempDir()
+	bin, rec := t.TempDir(), t.TempDir()
+	argvFile := filepath.Join(rec, "argv")
+	script := "#!/bin/sh\nif [ \"$1\" = run ]; then printf '%s\\n' \"$@\" > " + argvFile + "\nfi\nexit 3\n"
+	if err := os.WriteFile(filepath.Join(bin, "podman"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":/bin:/usr/bin")
+	var stdout, stderr bytes.Buffer
+	o := dispatchOptions(t, ws, "podman", &stdout, &stderr, nil)
+	repo, _ := o.RepoRoot()
+	o.PathExists = func(p string) bool { return p == filepath.Join(prebuiltBinDir(repo.Root), "yolo-entrypoint") }
+	o.Exec = func([]string, string, []string, time.Duration) ExecResult { return ExecResult{Ran: true, RC: 0} }
+	o.autoLoad = func(image.AutoLoadOptions) image.LoadResult { return image.LoadResult{OK: true, Ref: goldenImageRef} }
+	store := t.TempDir()
+	o.CapturesDir = func() string { return store }
+	mutate(o)
+	rc := Run(*o)
+	return rc, stdout.String() + stderr.String()
+}
+
+func TestInterruptedPackTreeProgramCancelsContainerAndMacosUserWithExit130(t *testing.T) {
+	t.Run("podman", func(t *testing.T) {
+		packTreeLaunchHome(t)
+		prewarmStopped := make(chan struct{})
+		rc, out := podmanLaunchCode(t, func(o *Options) {
+			o.prewarmImage = func(opts image.AutoLoadOptions) {
+				<-opts.Context.Done()
+				close(prewarmStopped)
+			}
+			o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
+				t.Error("container image load must not run after build cancellation")
+				return image.LoadResult{OK: true, Ref: goldenImageRef}
+			}
+			o.BuildSlot = func(r BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery) {
+				r.Forks.Interrupt.Scope(func(ctx context.Context) {
+					_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+					<-ctx.Done()
+				})
+				return map[string]entrypoint.ForkDelivery{"x": {Reason: "interrupted"}}, nil
+			}
+		})
+		if rc != 130 {
+			t.Fatalf("podman Run = %d, want 130\nout:\n%s", rc, out)
+		}
+		select {
+		case <-prewarmStopped:
+		case <-time.After(5 * time.Second):
+			t.Fatal("imageprewarm was not stopped on exit-130 cancellation")
+		}
+		if !strings.Contains(out, "fx/x") || !strings.Contains(out, "yolo") {
+			t.Errorf("cancellation message lacks interrupted build or yolo retry:\n%s", out)
+		}
+	})
+
+	t.Run("macos-user", func(t *testing.T) {
+		packTreeLaunchHome(t)
+		ws := t.TempDir()
+		var stdout, stderr bytes.Buffer
+		o := dispatchOptions(t, ws, "macos-user", &stdout, &stderr, nil)
+		o.MacosUserLaunchProbes = setUpMacProbes
+		o.Getenv = func(name string) string {
+			if name == "YOLO_SETUP" {
+				return testSetupForRuntime("macos-user")
+			}
+			return ""
+		}
+		store := t.TempDir()
+		o.CapturesDir = func() string { return store }
+		o.MacosUserRun = func(_ *jsonx.OrderedMap, _ string, _, _ []string, _, _ string, _ macosuser.HomeOverlay, _ macosuser.HostContext, _ bool,
+			_ *jsonx.OrderedMap, _ []packload.BlockedTool, _ macosuser.JailDaemons) int {
+			t.Error("macos-user jail boot must not run after build cancellation")
+			return 0
+		}
+		o.BuildSlot = func(r BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery) {
+			r.Forks.Interrupt.Scope(func(ctx context.Context) {
+				_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+				<-ctx.Done()
+			})
+			return map[string]entrypoint.ForkDelivery{"x": {Reason: "interrupted"}}, nil
+		}
+		if rc := Run(*o); rc != 130 {
+			t.Fatalf("macos-user Run = %d, want 130\nstderr:\n%s", rc, stderr.String())
+		}
+		msg := stderr.String()
+		if !strings.Contains(msg, "fx/x") || !strings.Contains(msg, "yolo") {
+			t.Errorf("cancellation message lacks interrupted build or yolo retry:\n%s", msg)
+		}
+	})
+}
+
+func TestInterruptedUpdateWithServingGoodBuildCancelsWithExit130(t *testing.T) {
+	slotLaunchHome(t)
+	treeDir := t.TempDir()
+	rc, out := podmanLaunchCode(t, func(o *Options) {
+		o.Update = true
+		o.prewarmImage = func(image.AutoLoadOptions) {}
+		o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
+			t.Error("container image load must not run when --update build is interrupted")
+			return image.LoadResult{OK: true, Ref: goldenImageRef}
+		}
+		o.BuildSlot = func(r BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery) {
+			r.Forks.Interrupt.Scope(func(ctx context.Context) {
+				_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+				<-ctx.Done()
+			})
+			return map[string]entrypoint.ForkDelivery{"tool": {Key: "good-fork"}},
+				map[string]TreeDelivery{treeKey: {Dir: treeDir, Entry: "good-tree"}}
+		}
+	})
+	if rc != 130 {
+		t.Fatalf("Run with interrupted --update = %d, want 130\nout:\n%s", rc, out)
+	}
+	if !strings.Contains(out, "yolo") {
+		t.Errorf("cancellation message lacks yolo retry:\n%s", out)
+	}
+}
+
+func TestInterruptedServedAdvancePreservesPFD25(t *testing.T) {
+	slotLaunchHome(t)
+	treeDir := t.TempDir()
+	loaded := false
+	_, printed := fakePodmanLaunch(t, func(o *Options) {
+		o.prewarmImage = func(image.AutoLoadOptions) {}
+		prevLoad := o.autoLoad
+		o.autoLoad = func(opts image.AutoLoadOptions) image.LoadResult {
+			loaded = true
+			return prevLoad(opts)
+		}
+		o.BuildSlot = func(r BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery) {
+			r.Forks.Interrupt.Scope(func(ctx context.Context) {
+				_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+				<-ctx.Done()
+			})
+			return map[string]entrypoint.ForkDelivery{"tool": {Key: "good-fork"}},
+				map[string]TreeDelivery{treeKey: {Dir: treeDir, Entry: "good-tree"}}
+		}
+	})
+	if !loaded {
+		t.Fatalf("served advance after SIGINT did not preserve PF-D25 and proceed to launch:\n%s", printed)
 	}
 }

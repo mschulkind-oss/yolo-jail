@@ -15,10 +15,13 @@ package run
 import (
 	goruntime "runtime" // stdlib; this package's `runtime` is yolo's own (run.go)
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
 // BuildSlotRequest is the fork-build slot's whole act (Options.BuildSlot): the fork builds' request
@@ -72,15 +75,35 @@ var handedForksMu sync.Mutex
 // docs/reference/pi-extensions.md §11): there a fork and a patched extension are each built for the
 // sandbox's darwin platform (jailPlatform), and a delivered extension's per-launch copy reaches the
 // sandbox home through the home overlay (buildMacosHomeOverlayWith) rather than a mount.
-func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string, parent *perf.Span) {
+func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string, parent *perf.Span) (plannedForks []packload.ForkPin, plannedTrees []packload.Fork) {
 	// Every pack-tree program delivered from a prebuilt artifact is said, once the slot has answered.
 	defer o.notePrebuiltDeliveries()
 	// And every one built, or reused, from the user's checkout (programoverrides.go, OQ-BG3).
 	defer o.noteCheckoutDeliveries()
 	if o.BuildSlot == nil {
-		o.forkDelivered = o.forkDeliveriesFor(rt)
-		o.treeDelivered = o.treeDeliveriesFor(rt)
-		return
+		forks, fReq := o.forkBuildPlan(rt)
+		if forks != nil {
+			if fReq != nil {
+				if o.BuildForks != nil {
+					forks = o.finishForkDeliveries(forks, fReq, o.BuildForks(*fReq))
+				}
+				plannedForks = fReq.Pins
+			}
+			o.recordHandedForks(forks)
+			o.forkDelivered = forks
+		}
+		trees, tReq := o.treeBuildPlan(rt)
+		if trees != nil {
+			if tReq != nil {
+				if o.BuildTrees != nil {
+					trees = o.finishTreeDeliveries(trees, o.BuildTrees(*tReq))
+				}
+				plannedTrees = tReq.Trees
+			}
+			o.recordHandedTrees(trees)
+			o.treeDelivered = trees
+		}
+		return plannedForks, plannedTrees
 	}
 	forks, fReq := o.forkBuildPlan(rt)
 	trees, tReq := o.treeBuildPlan(rt)
@@ -92,9 +115,11 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string, p
 			MaxBuilds: SlotBuildJails(rt)})
 		if fReq != nil {
 			o.finishForkDeliveries(forks, fReq, fAns)
+			plannedForks = fReq.Pins
 		}
 		if tReq != nil {
 			o.finishTreeDeliveries(trees, tAns)
+			plannedTrees = tReq.Trees
 		}
 	}
 	if forks != nil {
@@ -104,30 +129,77 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string, p
 		o.recordHandedTrees(trees)
 	}
 	o.forkDelivered, o.treeDelivered = forks, trees
+	return plannedForks, plannedTrees
 }
 
 // runForkBuildSlotAndRefusals is a fresh launch's whole fork-build slot, both arms' one sequence
 // (the container path's runContainer and the macos-user arm, PF-D97): the recovery hatches' scope
-// said once, the slot run, then the refusals the slot's answers decide — a failed fresh
-// preparation, a patch failure (patchfailures.go; PF-D81, PF-D83) and a missing patched build
-// (missingbuilds.go; PPX-D40, PF-D77) — with the fallback lines between them. False when the
-// launch refuses, having said why; the caller lets go of what it holds and returns 1.
-func (o *Options) runForkBuildSlotAndRefusals(cfg *jsonx.OrderedMap, rt, repoRoot string) bool {
+// said once, the slot run, then cancellation (130) or the refusals the slot's answers decide — a
+// failed fresh preparation, a patch failure (patchfailures.go; PF-D81, PF-D83) and a missing
+// patched build (missingbuilds.go; PPX-D40, PF-D77) — with the fallback lines between them. Returns
+// 0 when the launch proceeds, 130 when interrupted without a serving build (or under --update), or
+// 1 when the launch refuses, having said why.
+func (o *Options) runForkBuildSlotAndRefusals(cfg *jsonx.OrderedMap, rt, repoRoot string) int {
 	forkSpan := o.Perf.Span("launch.fork_builds")
 	o.noteRecoveryHatches(rt, false) // recoveryscope.go: what each set recovery hatch reaches, once
-	o.runForkBuildSlot(cfg, rt, repoRoot, forkSpan)
+	plannedForks, plannedTrees := o.runForkBuildSlot(cfg, rt, repoRoot, forkSpan)
+	if o.patchedAct.Interrupted() {
+		if missing := o.interruptedBuilds(plannedForks, plannedTrees); o.Update || len(missing) > 0 {
+			o.stopImagePrewarm()
+			if len(missing) == 0 {
+				missing = plannedBuildLabels(plannedForks, plannedTrees)
+			}
+			retry := "yolo"
+			if o.Update {
+				retry = "yolo --update"
+			}
+			o.pr(o.Stderr).printf("[yellow]Cancelled:[/yellow] build interrupted for %s. Run `%s` to retry.",
+				richtext.Escape(strings.Join(missing, ", ")), retry)
+			forkSpan.End()
+			return 130
+		}
+	}
 	// A PATCH SERIES THAT DOES NOT APPLY IS FATAL: its error block first, before any line about what
 	// the slot delivered, then the refusal when an intact older build would otherwise run in silence;
 	// YOLO_ALLOW_PATCH_FAILURES=1 runs that build for this launch.
 	if o.refuseFreshPreparation() || o.refusePatchFailures(rt) {
 		forkSpan.End()
-		return false
+		return 1
 	}
 	o.noteTreeDeliveries(rt)
 	forkSpan.End()
 	// A MISSING PATCHED BUILD IS FATAL, whatever the command, naming each cause once and the ways
 	// back; YOLO_ALLOW_MISSING_PROGRAMS=1 goes on without them.
-	return !o.refuseMissingBuilds(rt)
+	if o.refuseMissingBuilds(rt) {
+		return 1
+	}
+	return 0
+}
+
+func (o *Options) interruptedBuilds(forks []packload.ForkPin, trees []packload.Fork) []string {
+	var missing []string
+	for _, p := range forks {
+		if d := o.forkDelivered[p.Fork.Bin]; d.Key == "" {
+			missing = append(missing, p.Fork.Label())
+		}
+	}
+	for _, f := range trees {
+		if d := o.treeDelivered[f.Key()]; d.Dir == "" {
+			missing = append(missing, f.Label())
+		}
+	}
+	return missing
+}
+
+func plannedBuildLabels(forks []packload.ForkPin, trees []packload.Fork) []string {
+	labels := make([]string, 0, len(forks)+len(trees))
+	for _, p := range forks {
+		labels = append(labels, p.Fork.Label())
+	}
+	for _, f := range trees {
+		labels = append(labels, f.Label())
+	}
+	return labels
 }
 
 // refuseFreshPreparation runs before the ordinary patch/missing-build hatches.

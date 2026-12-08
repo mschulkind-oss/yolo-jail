@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -401,5 +402,97 @@ func TestABuildsOutputIsTheLatestLinesUnderThePoolsLine(t *testing.T) {
 	}
 	if _, log := sink.halves(); strings.Contains(log, "Compiling") {
 		t.Errorf("the tail's rows reached the log half: %q", log)
+	}
+}
+
+func TestBuildPoolFirstSIGINTUpdatesLiveProgressLine(t *testing.T) {
+	sink := &transientSink{}
+	cfg := progress.Config{Live: true, Immediate: true, Plain: true, Width: func() int { return 80 }}
+	act := &run.ActInterrupt{}
+	pool := newBuildPool(sink, cfg, false, "", "podman", 0, 0, act)
+	entered := make(chan struct{})
+	var cancelledTerm string
+	pool.add("fork a", func(it *poolItem) {
+		close(entered)
+		<-it.context().Done()
+		cancelledTerm, _ = sink.halves()
+	})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		pool.run()
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("pool item did not start")
+	}
+	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("pool.run did not return after SIGINT")
+	}
+	if !strings.Contains(cancelledTerm, "Cancelling in-flight builds…") {
+		t.Errorf("live progress line was not updated to cancelling message on first SIGINT: %q", cancelledTerm)
+	}
+}
+
+func TestRunBuildSlotSkipsPostPoolRegistrationWhenActInterrupted(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	stubPreparationWorkerStart(t)
+
+	act := &run.ActInterrupt{}
+	act.Scope(func(ctx context.Context) {
+		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+		<-ctx.Done()
+	})
+	if !act.Interrupted() {
+		t.Fatal("act did not record SIGINT")
+	}
+
+	fork := packload.Fork{
+		Pack:    "forkpack",
+		Bin:     "tool",
+		Source:  "git+https://example.invalid/fork?ref=main",
+		Patches: "patches",
+	}
+	tree := packload.Fork{
+		Pack:    "treepack",
+		Bin:     "ext-1",
+		Into:    ".pi/agent/extensions/ext-1",
+		Source:  "git+https://example.invalid/tree?ref=main",
+		Patches: "patches",
+	}
+	forkReq := run.ForkBuildRequest{
+		Pins:      []packload.ForkPin{{Fork: fork, Commit: strings.Repeat("a", 40), Ref: "main"}},
+		Platform:  patchedTestPlatform,
+		Runtime:   "podman",
+		Workspace: t.TempDir(),
+		Interrupt: act,
+	}
+	treeReq := run.TreeBuildRequest{
+		Trees:     []packload.Fork{tree},
+		Platform:  patchedTestPlatform,
+		Runtime:   "podman",
+		Workspace: t.TempDir(),
+		Build:     true,
+		CopyRoot:  filepath.Join(t.TempDir(), "trees.patched"),
+		Interrupt: act,
+	}
+	var out syncBuffer
+	runBuildSlot(run.BuildSlotRequest{Forks: &forkReq, Trees: &treeReq, MaxBuilds: 1}, &out, false)
+	if snap, err := readPreparationSnapshot(fork.Key()); err == nil && (snap.Key != "" || snap.Phase != "") {
+		t.Errorf("registerForkPreparation ran despite interrupted act: %+v", snap)
+	}
+	if snap, err := readPreparationSnapshot(tree.Key()); err == nil && (snap.Key != "" || snap.Phase != "") {
+		t.Errorf("registerTreePreparation ran despite interrupted act: %+v", snap)
 	}
 }
