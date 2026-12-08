@@ -1,6 +1,6 @@
 // Package clipimage reads one image from the host clipboard, checks it and re-encodes it as a
 // fresh PNG, and keeps it in the workspace's paste store, <workspace>/.yolo/paste/
-// (docs/design/image-paste.md §7). It is the single place that knows the host's clipboard
+// (docs/reference/image-paste.md#clipboard-reader-normalization-and-paste-store). It is the single place that knows the host's clipboard
 // tools: wl-paste and xclip on Linux, osascript on macOS, and the matching writers (wl-copy,
 // xclip, pbcopy) `yolo paste` uses to put the saved image's path back on the clipboard.
 //
@@ -21,8 +21,8 @@ import (
 	"time"
 )
 
-// Deadline bounds one whole read of the clipboard (design §7.1): a clipboard owner that does
-// not answer counts as a failure.
+// Deadline bounds one whole read of the clipboard (docs/reference/image-paste.md#reading-the-host-clipboard):
+// a clipboard owner that does not answer counts as a failure.
 const Deadline = 2 * time.Second
 
 // The refusals. Each error the package returns wraps one of these, and its text names the next

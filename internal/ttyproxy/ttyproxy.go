@@ -235,8 +235,8 @@ type Observer struct {
 	// own streams instead of the user's command payload.
 	Stdout io.Writer
 	Stderr io.Writer
-	// OnImagePaste, when set, is the paste arm's host callback (docs/design/image-paste.md
-	// §3, §8.3). Called on a separate goroutine whenever the proxy sees a stdin chunk that is
+	// OnImagePaste, when set, is the paste arm's host callback
+	// (docs/reference/image-paste.md#how-the-paste-arm-works). Called on a separate goroutine whenever the proxy sees a stdin chunk that is
 	// exactly one Ctrl+V while the program in the jail has bracketed paste enabled. Returning
 	// a non-empty in-jail path with ok=true makes the proxy type ESC[200~<path>ESC[201~ into
 	// the pty instead of the keypress; ok=false forwards the original Ctrl+V unchanged. Input
@@ -965,7 +965,7 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 	suspendResumePending := false
 	var resumeSuspendedInput func()
 
-	// Paste arm state (docs/design/image-paste.md §3, §8.1, §8.4): track
+	// Paste arm state (docs/reference/image-paste.md#how-the-paste-arm-works): track
 	// bracketed-paste mode from the jail's output stream, run OnImagePaste off
 	// the pump loop so jail output keeps flowing, and hold subsequent input
 	// chunks in order until each paste finishes.

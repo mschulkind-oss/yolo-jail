@@ -22,7 +22,7 @@ import (
 
 // TestMacosUserPasteboardProbe RECORDS whether a process in the macos-user sandbox can read the
 // pasteboard of the user who launched it, and asserts nothing about the answer. It is measurement
-// M1 of docs/design/image-paste.md, the input OQ-PA1 waits on: the session Seatbelt profile is
+// M1 of docs/reference/image-paste.md#unverified-and-unmeasured, the input PA-D14 (OQ-PA1) waits on: the session Seatbelt profile is
 // `(allow default)` with no deny of the pasteboard's mach service, so whether the sandbox account
 // (`_yolojail`, entered through sudo from the user's own session) reaches the user's pasteboard
 // depends on which bootstrap namespace it inherits, which nobody had measured. If it can, every

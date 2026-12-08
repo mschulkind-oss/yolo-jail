@@ -261,8 +261,9 @@ or opportunistic filler when higher-milestone lanes are idle.
 40. [One login per machine (`ULS-D1`–`ULS-D3`)](../reference/agent-credentials.md#managed-host-credential-views-host_shared_credentials) —
     built and graduated; live login/refresh turns remain unmeasured.
 
-41. [Image paste and herdr integrations](../design/image-paste.md#11-decision-ledger) —
-    `PA-D1`–`PA-D16`, [herdr image paste (`HIP-D1`)](../research/herdr-image-paste.md#4-decision-ledger)
+41. [Image paste (`PA-D1`–`PA-D16`)](../reference/image-paste.md#decision-ledger) (built and graduated;
+    macOS and real-terminal measurements M1–M6 remain in item 73) and herdr integrations —
+    [herdr image paste (`HIP-D1`)](../research/herdr-image-paste.md#4-decision-ledger)
     ([guide](../../userguide/guides/image-paste.md)),
     [herdr integration (`OQ-HR1`, `HR-D1`–`HR-D13`)](../reference/herdr-integration.md#decision-ledger)
     (built and graduated; real-host, rootless Podman, and macOS measurements remain),
@@ -504,9 +505,14 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     real delivery on macOS podman, Apple Container, and `macos-user` (including Seatbelt kernel-deny runs for
     standard Homebrew paths), and real private-tap authentication once a private tap is published.
 
+73. The owner's Mac and real terminal sessions clear [image paste's unverified measurements](../reference/image-paste.md#unverified-and-unmeasured)
+    (M1–M6): the `seatbelt-yolo-account` pasteboard probe from a real Terminal session (adding `(global-name "com.apple.pasteboard.1")`
+    to `seatbeltProfile` if M1 finds it open per [PA-D14](../reference/image-paste.md#PA-D14)), Darwin terminal-proxy runtime
+    verification, real-terminal single-chunk Ctrl+V delivery, and path-paste attachment across all eight shipped agents.
+
 ## Boundaries
 
-73. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
+74. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
     **Iced**, with what would thaw each: [`yolo cache relocate`](cache-relocation.md) (someone wanting it),
     [in-jail nix on the container Macs](setup-support-gaps.md#2-ranked-gap-backlog) (a user for whom `packages:`, mise
     and macos-user all fall short), [an in-jail agent's request for a live config apply](../reference/live-config-apply.md#LA-S5)
@@ -514,13 +520,13 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [a central host watcher](../reference/central-yolo-watcher.md#what-would-have-to-be-true-before-building-one) (a
     duty that must hold a listener across launches).
 
-74. **Ids Vantage cannot index**, reached here by name:
+75. **Ids Vantage cannot index**, reached here by name:
     [SS-6](../design/jail-state-separation-design.md#ss-6),
     [the host-files mode](pack-host-management-plan.md#open-questions), and two
     outside this queue: [OQ-SH1](../research/macos-support-matrix.md#OQ-SH1), which blocks nothing, and
     [JD-4](../reference/macos-user-provisioning.md#JD-4), a maintainer follow-up.
 
-75. **With no id at all:** [Go comments citing sections by number](README.md#the-dangling-n-citations-in-go-comments),
+76. **With no id at all:** [Go comments citing sections by number](README.md#the-dangling-n-citations-in-go-comments),
     [check 2's two marker conventions](README.md#check-2-has-two-known-errors-and-a-convention-question-under-each),
     [the storage lifecycle's `min-free` values](../reference/image-retention.md#owed-host-steps), the unruled half of
     [OQ-ST2](../reference/pack-system.md#oq-st2) on user-reserved skill children, and whether a bare `-p` whose packs

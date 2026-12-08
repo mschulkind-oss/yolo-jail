@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestLaunchDisclosesImagePasteState pins docs/design/image-paste.md §8.3 and §10 step 4:
+// TestLaunchDisclosesImagePasteState pins docs/reference/image-paste.md#disclosure-and-failure-paths:
 // every Linux container launch emits the non-suppressible `image paste:` disclosure line.
 // Deleting the prepareImagePaste call site in internal/cli/run/run.go fails this test.
 func TestLaunchDisclosesImagePasteState(t *testing.T) {

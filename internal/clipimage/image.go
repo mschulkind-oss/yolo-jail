@@ -10,7 +10,7 @@ import (
 	"io"
 )
 
-// The caps (design §7.2, PA-D5).
+// The caps (docs/reference/image-paste.md#checks-and-re-encoding, PA-D5).
 const (
 	MaxBytes  = 32 << 20
 	MaxPixels = 40_000_000

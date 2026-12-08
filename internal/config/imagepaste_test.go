@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// image_paste is user-scope only and defaults to true (docs/design/image-paste.md §4, PA-D16).
+// image_paste is user-scope only and defaults to true (docs/reference/image-paste.md#the-chord-and-the-bracketed-paste-gate, PA-D16).
 func TestImagePasteReadsUserConfigOnlyAndDefaultsTrue(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

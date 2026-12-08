@@ -16,7 +16,7 @@ import (
 )
 
 // imagepaste.go wires the host terminal proxy's Ctrl+V image paste arm
-// (docs/design/image-paste.md §3, §4, §7, §8.3, §8.4, §10 step 4):
+// (docs/reference/image-paste.md):
 //
 //   - At session start, checks the user-scope `image_paste` toggle (default true, PA-D16)
 //     and probes the host clipboard reader once, emitting the non-suppressible launch

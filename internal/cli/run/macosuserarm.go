@@ -91,7 +91,7 @@ type MacosUserArm struct {
 	// as the guest's yolo and starts its helpers from (HelperPin, macosuser.PinnedSelfExe).
 	helperPin *helperpin.Pin
 	// imagePaste is the active session's Ctrl+V paste-arm callback handed to the TTY proxy
-	// (docs/design/image-paste.md §6.3, PA-D10).
+	// (docs/reference/image-paste.md#per-backend, PA-D10).
 	imagePaste func() (string, bool)
 }
 

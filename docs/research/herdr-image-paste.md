@@ -25,8 +25,8 @@ the owner). The owner reported the symptom: pasting an image into a jailed agent
 [Decision Ledger](#4-decision-ledger) as designer decision [HIP-D1](#HIP-D1) (reversible by the
 owner).
 
-**Reads with:** [image paste in a jail](../design/image-paste.md) (`DECIDED`; yolo's own design for
-the same problem, and `yolo paste`, which works today),
+**Reads with:** [image paste in a jail](../reference/image-paste.md) (`CURRENT`; yolo's own
+mechanism for the same problem, and `yolo paste`, which works on every backend),
 [herdr agent integration](../design/herdr-agent-integration.md) (the proposed `herdr` pack),
 [herdr integration](../reference/herdr-integration.md).
 
@@ -56,7 +56,7 @@ The steps:
    paste.
 5. **The server types the path.** It sends the file's path to the pane as a paste
    (`paste_client_clipboard_image_path`, `src/server/headless.rs`). Every agent yolo ships attaches
-   an image whose path is pasted to it ([image paste §2.1](../design/image-paste.md#21-how-each-agent-gets-a-pasted-image)).
+   an image whose path is pasted to it ([image paste](../reference/image-paste.md#how-each-agent-attaches-a-pasted-image)).
 
 **Why it fails in a jail.** The path is real on the host. A jail has its own `/tmp` and sees none of
 the host's, so the agent is handed a path that does not exist where it runs.
@@ -68,9 +68,9 @@ the host's, so the agent is handed a path that does not exist where it runs.
   in herdr's own code (`src/`) handles it.
 - **The agents do not use one.** Claude Code, pi and the others read a pasted image by running a
   host clipboard tool (`wl-paste`, `xclip`, `osascript`;
-  [image paste §2.1](../design/image-paste.md#21-how-each-agent-gets-a-pasted-image)). None of those reaches the host clipboard from inside
+  [image paste](../reference/image-paste.md#how-each-agent-attaches-a-pasted-image)). None of those reaches the host clipboard from inside
   a jail, and yolo's design deliberately gives the jail no clipboard
-  ([image paste §3](../design/image-paste.md#3-the-recommendation-type-the-path-dont-open-a-channel)).
+  ([image paste](../reference/image-paste.md#how-the-paste-arm-works)).
 
 So a path to a file the jail can read is the only form in which an image reaches a jailed agent.
 
@@ -129,7 +129,7 @@ paste is only the path to an image file outside the workspace, it would copy the
 project's `.yolo/paste/`, as `yolo paste` does, and pass the paste on with the path the jail sees.
 That would also fix drag-and-drop and any terminal that pastes files the same way, and it would show
 each jail only its own pastes. But it is new code, and it reverses a non-goal of the
-[image paste design](../design/image-paste.md) ("Drag-and-drop of a host file … a different
+[image paste reference](../reference/image-paste.md#non-goals) ("Drag-and-drop of a host file … a different
 feature"). The owner called it "too fancy" on 2026-11-28, so it is recorded here and not proposed.
 
 ## 4. Decision Ledger

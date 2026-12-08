@@ -331,7 +331,7 @@ func (o *Options) runMacosUserHousekeeping(consent reclaimConsent) {
 }
 
 // reapWorkspacePastes applies the paste store's retention (7 days, 200 files;
-// docs/design/image-paste.md §7.3) to this launch's workspace.
+// docs/reference/image-paste.md#the-paste-store) to this launch's workspace.
 func (o *Options) reapWorkspacePastes(guard prune.Guard) {
 	if o.Workspace == "" {
 		return

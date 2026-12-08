@@ -1431,7 +1431,7 @@ func Run(opts Options) int {
 		totalSaved += agentLogBytes
 	}
 
-	// --- Pasted image store retention (docs/design/image-paste.md §7.3) ---
+	// --- Pasted image store retention (docs/reference/image-paste.md#the-paste-store) ---
 	var pasteBytes int64
 	var pasteFiles int
 	for _, ws := range workspaces {

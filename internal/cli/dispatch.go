@@ -79,7 +79,7 @@ var registry = map[string]func(args []string) int{
 	"host-run": runHostRunVerb,
 	"wait":     runWaitVerb,
 	// The host clipboard's image, saved into the workspace for the agent (paste.go;
-	// docs/design/image-paste.md §6.4).
+	// docs/reference/image-paste.md#fallback-on-every-backend-yolo-paste).
 	"paste": runPaste,
 	// What happened to this workspace's requests, in a jail and on the host (history.go).
 	"history": runHistoryVerb,

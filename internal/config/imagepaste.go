@@ -5,7 +5,7 @@ import (
 )
 
 // imagePasteKey is the user-scope-only boolean toggle for the terminal proxy's Ctrl+V image
-// paste arm (docs/design/image-paste.md §4, PA-D16). Default is true; workspace config may
+// paste arm (docs/reference/image-paste.md#the-chord-and-the-bracketed-paste-gate, PA-D16). Default is true; workspace config may
 // not set it so a repository cannot silently re-enable host key interception when the user
 // has turned it off.
 const imagePasteKey = "image_paste"

@@ -84,7 +84,7 @@ func runArmedSession(cmd []string, arm *launchSignalArm, o *Options) (int, error
 
 // runMacosUserProxy runs a macos-user session command under the TTY proxy on Linux
 // and Darwin so ^Z suspends the proxy, SIGWINCH propagates, and Ctrl+V triggers the
-// host image paste arm (docs/design/image-paste.md §6.2, §6.3, PA-D10). The caller's
+// host image paste arm (docs/reference/image-paste.md#per-backend, PA-D10). The caller's
 // MacosUserArm owns signal delivery (Observer.Arm), so the proxy installs no
 // INT/HUP/TERM handler of its own; onProcess receives the running child's *os.Process
 // synchronously inside Observer.Arm.

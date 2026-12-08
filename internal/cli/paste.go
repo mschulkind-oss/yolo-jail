@@ -18,7 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
-// paste.go is `yolo paste` (docs/design/image-paste.md §6.4, PA-D9): a host command that saves
+// paste.go is `yolo paste` (docs/reference/image-paste.md#fallback-on-every-backend-yolo-paste, PA-D9): a host command that saves
 // the host clipboard's image into the workspace's paste store and puts the file's in-jail path
 // on the clipboard, so the user's next ordinary paste hands the agent an image path it attaches.
 // It needs no terminal proxy, only the workspace bind, so it works on every backend. The reading,

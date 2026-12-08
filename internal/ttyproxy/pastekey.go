@@ -3,7 +3,7 @@
 package ttyproxy
 
 // pastekey.go holds the pure state transitions of the image-paste arm
-// (docs/design/image-paste.md §4, §5.1, §8.1, §8.3): matching a stdin chunk
+// (docs/reference/image-paste.md): matching a stdin chunk
 // that is exact Ctrl+V, and tracking the session's bracketed-paste mode from
 // the jail's output stream. Clipboard reading, image normalization, and paste
 // store writes live in the host callback supplied via Observer.OnImagePaste;
@@ -19,7 +19,7 @@ const (
 
 	// bpTailCap bounds the trailing bytes carried across output reads so a
 	// split `CSI ? ... 2004 h/l` or `ESC c` is still observed without
-	// accumulating unbounded state (§8.1).
+	// accumulating unbounded state (docs/reference/image-paste.md#bracketed-paste-tracking-tmux-attach-and-ssh).
 	bpTailCap = 16
 )
 
@@ -27,7 +27,7 @@ const (
 // the raw control byte 0x16, kitty's `CSI 118;<mods>[:<event>]u` (Ctrl only,
 // locks masked, press or repeat), or xterm's `CSI 27;<mods>;118~` (Ctrl only).
 // A Ctrl+V inside a larger chunk (including a bracketed text paste containing
-// 0x16) or a key-release event never matches (§5.1).
+// 0x16) or a key-release event never matches (docs/reference/image-paste.md#exact-single-key-chunk-matching).
 func isExactPasteKey(data []byte) bool {
 	if len(data) == 1 && data[0] == pasteByte {
 		return true
@@ -42,7 +42,7 @@ func isExactPasteKey(data []byte) bool {
 
 // bracketedPasteTracker observes the jail's output stream without altering or
 // delaying it and tracks whether bracketed paste (DEC private mode 2004) is
-// currently enabled. Initial state is off (§8.1).
+// currently enabled. Initial state is off (docs/reference/image-paste.md#bracketed-paste-tracking-tmux-attach-and-ssh).
 type bracketedPasteTracker struct {
 	on   bool
 	tail []byte

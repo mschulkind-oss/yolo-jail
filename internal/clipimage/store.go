@@ -16,7 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// The paste store (design §7.3, PA-D6).
+// The paste store (docs/reference/image-paste.md#the-paste-store, PA-D6).
 const (
 	// DirName is the store's directory under <workspace>/.yolo.
 	DirName = "paste"
