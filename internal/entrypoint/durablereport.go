@@ -11,6 +11,14 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
+// durableSizeMaxAge bounds how old a complete durable-size record may be to skip the
+// synchronous boot walk when the durable directory's top-level mtime has not advanced
+// (docs/design/dependency-update-lifecycle.md §3.3, DU-D3).
+const durableSizeMaxAge = 24 * time.Hour
+
+// measureDurableFn runs the bounded size walk; a seam for tests.
+var measureDurableFn = durable.Measure
+
 // ReportDurableDir is the launch line for the durable dir (docs/reference/jail-home.md#storage-classes-and-the-durable-dir
 // §5.4, OQ-DS2): yolo never deletes a worktree you made there (only clean, idle ones a pack's
 // tool left, DS-P4), so every fresh launch says how many
@@ -47,18 +55,25 @@ func reportDurableDir(e *Env, now func() time.Time) {
 	// invisible from a container jail, and calling it gone at every launch was a false alarm.
 	sc := durable.ScanDir(durable.ScanOptions{Workspace: ws, Aliases: aliases,
 		GoneRoots: append([]string{ws}, paths.ScratchDests()...)})
-	sz, err := durable.Measure(ws, durable.WalkBudget, now)
-	if err == nil {
-		// A walk that finished is the true total, kept for the launch whose walk will not. One
-		// that stopped is shown beside the last complete count, and a count with no budget
-		// starts in the background for the next launch, so boot never waits on it.
-		if !sz.Partial {
-			_ = durable.RecordSize(ws, sz, now())
-		} else {
-			if rec, ok := durable.LastSize(ws); ok {
-				sz.Last = rec
+	var sz durable.Size
+	var err error
+	if rec, ok := warmDurableSize(ws, now()); ok {
+		sz = durable.Size{Bytes: rec.Bytes}
+		_ = startDurableCount(e, ws)
+	} else {
+		sz, err = measureDurableFn(ws, durable.WalkBudget, now)
+		if err == nil {
+			// A walk that finished is the true total, kept for the launch whose walk will not. One
+			// that stopped is shown beside the last complete count, and a count with no budget
+			// starts in the background for the next launch, so boot never waits on it.
+			if !sz.Partial {
+				_ = durable.RecordSize(ws, sz, now())
+			} else {
+				if rec, ok := durable.LastSize(ws); ok {
+					sz.Last = rec
+				}
+				sz.Counting = startDurableCount(e, ws)
 			}
-			sz.Counting = startDurableCount(e, ws)
 		}
 	}
 	lines := durable.LaunchLines(sc, sz, err, durable.WalkBudget, now())
@@ -68,6 +83,35 @@ func reportDurableDir(e *Env, now func() time.Time) {
 	if len(lines) == 0 {
 		e.note("durable dir: " + dir + " holds nothing to report")
 	}
+}
+
+func warmDurableSize(ws string, now time.Time) (durable.SizeRecord, bool) {
+	rec, ok := durable.LastSize(ws)
+	if !ok {
+		return durable.SizeRecord{}, false
+	}
+	age := now.Sub(rec.MeasuredAt)
+	if age < 0 || age >= durableSizeMaxAge {
+		return durable.SizeRecord{}, false
+	}
+	mtime, ok := durableTopMtime(ws)
+	if !ok || mtime.After(rec.MeasuredAt) {
+		return durable.SizeRecord{}, false
+	}
+	return rec, true
+}
+
+func durableTopMtime(ws string) (time.Time, bool) {
+	r, err := durable.Open(ws)
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer r.Close()
+	fi, err := r.Stat(".")
+	if err != nil {
+		return time.Time{}, false
+	}
+	return fi.ModTime(), true
 }
 
 // startDurableCountFn spawns `yolo-jaild durable-size` detached, its output appended to
