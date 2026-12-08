@@ -1,7 +1,7 @@
 package run
 
-// jailname.go is the name a launch's RUNNING jail is keyed by (docs/design/named-setups-plan.md
-// SUP-D2, slice 6a-iii): the project key runtime.FromWorkspace returns, with the setup's name
+// jailname.go is the name a launch's RUNNING jail is keyed by (docs/reference/named-setups.md#SUP-D2):
+// the project key runtime.FromWorkspace returns, with the setup's name
 // appended (runtime.JailName). Everything that identifies a running jail or its per-run state
 // reads it: the container name, the keeper key and its macos-user and guest keys, the host
 // services' short hash, the staged pack tree, the tracking file, the launch lock. What stays per

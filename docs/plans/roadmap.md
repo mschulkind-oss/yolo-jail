@@ -368,7 +368,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [unmeasured half of the attribute-path resolver](../reference/image-staging-vs-baking.md#what-a-packages-entry-names).
 
 55. The owner's Mac and the Mac runner, for work whose code is in: [named setups](../reference/named-setups.md#unverified-on-macos)' W-SU3
-    (`host-yolo-account`, [its plan](../design/named-setups-plan.md#mac-checks)), plus the owner's call to flip the Mac default to `seatbelt-self` ([OQ-SU4](../reference/named-setups.md#OQ-SU4));
+    (`host-yolo-account`), plus the owner's call to flip the Mac default to `seatbelt-self` ([OQ-SU4](../reference/named-setups.md#OQ-SU4));
     [the account mode](../design/macos-user-model.md)'s remaining slices and witnesses (its shared `/tmp`, [W-TMP1](../design/macos-user-model-plan.md#W-TMP1), passed 2026-11-24); [the Seatbelt profile's disclosure on a
     real launch](../research/agent-safehouse.md); [the keychain witness
     W-KC5](../design/keychain-from-a-jail.md); [the native TLS witnesses](../design/macos-native-tls.md)

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// A SEATBELT SETUP ON macOS, ASKED OF A REAL SANDBOX (docs/design/named-setups-plan.md slice 9).
+// A SEATBELT SETUP ON macOS, ASKED OF A REAL SANDBOX (docs/reference/named-setups.md).
 //
 // THE RULE. A launch resolves one named setup (config.SelectSetup), and `seatbelt-self` is the
 // Seatbelt confinement run as you: the macos-user backend in its run-as-you mode, at the guest

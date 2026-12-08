@@ -42,9 +42,7 @@ meaning by OS.
 unified workspace home plus per-setup slices),
 [`loophole-grants.md`](loophole-grants.md) (grants stay per project across every setup),
 [`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md) (user-facing per-setup
-matrix), [`macos-user-model.md`](../design/macos-user-model.md) (the two ways of running Seatbelt),
-[`named-setups-plan.md`](../design/named-setups-plan.md) (build slices, `SUP-D1`–`SUP-D58`, and Mac
-witnesses).
+matrix), [`macos-user-model.md`](../design/macos-user-model.md) (the two ways of running Seatbelt).
 
 | Part | Lives in |
 | :--- | :--- |
@@ -101,7 +99,7 @@ installed on this machine.
 `setup` unset or selects per machine in a `config.d` fragment.
 
 **`YOLO_SETUP` inside a launched session.** Every launch exports `YOLO_SETUP=<name>` into the
-session it starts as the session marker ([SUP-D4](../design/named-setups-plan.md#SUP-D4)). Inside a
+session it starts as the session marker ([SUP-D4](#SUP-D4)). Inside a
 launched session (`YOLO_VERSION` set, no `--setup` flag), an inherited `YOLO_SETUP` naming a setup
 this machine cannot run is ignored with one disclosure line, and selection falls through to user
 config and the OS default (so a nested launch inside an `apple-container-self` container selects
@@ -284,7 +282,7 @@ built one; an unknown setup lists the defined names.
   tree).
 - **Setup-qualified jail names.** Running jails and per-run host state are keyed by
   `runtime.JailName(ws, setup)` = `runtime.FromWorkspace(ws) + "-" + setup`
-  ([SUP-D2](../design/named-setups-plan.md#SUP-D2)), while `runtime.FromWorkspace(ws)` remains the
+  ([SUP-D2](#SUP-D2)), while `runtime.FromWorkspace(ws)` remains the
   project key for approvals and grants.
 - **Per-project state** stays at the workspace level: config-change approvals, loophole grants,
   `.yolo/durable`, `.yolo/handover.md`, and `.yolo/logs/launch.log` (every line names its setup).
@@ -410,14 +408,30 @@ workspace.
 
 ## Unverified on macOS
 
-- **W-SU3 (`host-yolo-account`, slice 8):** `yolo host --setup host-yolo-account -- bash` on a real
-  Mac confirming the `_yolojail` sudo crossing with no `sandbox-exec` wrapper, workspace access, and
-  `yolo ps` listing the session as `host-yolo-account`
-  ([`named-setups-plan.md#mac-checks`](../design/named-setups-plan.md#mac-checks)).
+- **W-SU3 (`host-yolo-account`, slice 8):** run `yolo host --setup host-yolo-account -- bash` in a
+  workspace under `/Users/Shared/yolo/b` on a real Mac and confirm:
+  - the first yolo line names `host-yolo-account (no walls, as the yolo account; shares the Mac's network)`;
+  - `id -un` prints `_yolojail`;
+  - `ps -o command= -p $$` and `ps -ef | grep sandbox-exec` show no `sandbox-exec` wrapper for the session;
+  - `echo $HOME` prints `…/b/.yolo/setups/host-yolo-account/home`;
+  - `touch ~/Desktop/x` in the invoking user's real home fails;
+  - `log show --last 2m --predicate 'sender == "Sandbox"'` shows no denial from this session's processes;
+  - `yolo ps` lists the session as `host-yolo-account`;
+  - on a Mac without the account, the launch refuses naming `yolo yolo-account create`.
 - **Mac default flip ([OQ-SU4](#OQ-SU4)):** switching `setup.Default("darwin")` from
   `apple-container-self` to `seatbelt-self` waits on the owner calling the Seatbelt path ready.
 
 Both are tracked in [the roadmap](../plans/roadmap.md#waiting-on-a-mac-ci-a-rootless-host-or-an-outside-account).
+
+### Known minor follow-ups
+
+Recorded from the slice 6a-iii/6b review (carried from the retired build plan):
+
+- **Project lock after `awaitPreviousKeeper`:** a launch that waits for a previous keeper releases
+  its launch lock (closing the companion project lock) and retakes only the launch lock, briefly
+  reopening the [SUP-D36](#SUP-D36) window.
+- **Unconditional legacy-jail probe:** `refuseLegacyJail` runs `podman ps -a` / `container ls --all`
+  even when no local legacy keeper record, tracking file, or `.yolo/home` exists.
 
 ---
 
@@ -466,3 +480,70 @@ for code comments and cross-document references.
 | <a id="SU-D12"></a>SU-D12 | *Designer decision.* Every `yolo host -- <command>` opens a session record for its lifetime so `yolo ps` lists `host-self` and `host-yolo-account` launches completely. | 2026-11-06 |
 | <a id="SU-D13"></a>SU-D13 | *Designer decision.* `yolo ps` table columns, sort order, `yolo.ps/1` JSON schema, setup-vocabulary values, `null` for unknown, and exit code `0`. | 2026-11-06 |
 | <a id="SU-D14"></a>SU-D14 | *Designer decision.* Unified `yolo stores` inventory (`yolo.stores/1`), per-source technology sections tagged with `confinement`, single machine-wide rows, and multi-source liveness judgments. | 2026-11-06 |
+
+### Implementation decisions (`SUP-D1`–`SUP-D58`)
+
+Mechanism decisions from the retired build plan (`docs/design/named-setups-plan.md`, deleted once all
+11 slices landed), preserved with their original IDs for code comments and cross-document references.
+Entries are implementation decisions unless marked **Owner**.
+
+| ID | Decision |
+| :--- | :--- |
+| <a id="SUP-D1"></a>SUP-D1 | Stdlib-only `internal/setup` package holds field types, `Setup`, built-ins, per-OS default, name validation, selection, buildability, network check, and bridges (`Backend()`, `Kind()`, `RunAs`) so both `internal/config` and `internal/render` can use it without circular imports. |
+| <a id="SUP-D2"></a>SUP-D2 | Setup-qualified jail name: `runtime.JailName(ws, setup)` = `runtime.FromWorkspace(ws) + "-" + setup` for every per-run key (container name, short hash, keeper key, pack tree, skeleton, tracking, session key); `runtime.FromWorkspace` stays the project key for approvals and grants. |
+| <a id="SUP-D3"></a>SUP-D3 | Setup names match `^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$` (lowercase, digits, inner hyphens, max 32 chars) so they compose safely into container names, keeper keys, and session keys. |
+| <a id="SUP-D4"></a>SUP-D4 | `YOLO_SETUP=<name>` is also the session marker exported into every launched session, replacing `YOLO_CONFINEMENT`; in-jail readers (footer, `yolo config drift`, macos-user advice) read the setup from it. |
+| <a id="SUP-D5"></a>SUP-D5 | `host-yolo-account` runs the macos-user orchestrator's account plan with `Unconfined: true` (full sudo crossing, grant stage, bootstrap, workspace home, minus `sandbox-exec`) rather than `hostLaunch`. |
+| <a id="SUP-D6"></a>SUP-D6 | `YOLO_RUNTIME` and removed config keys refuse on the host naming their replacements, and warn (ignored) inside a launched session so nested launches under an older outer launcher are not blocked. |
+| <a id="SUP-D7"></a>SUP-D7 | `just load` uses `YOLO_LOAD_RUNTIME`; integration harness and CI workflows use `YOLO_SETUP` instead of `YOLO_RUNTIME`. |
+| <a id="SUP-D8"></a>SUP-D8 | `internal/setupcensus` keeps four columns renamed to built-in setups: `podman-self / Linux`, `podman-self / macOS`, `apple-container-self`, and `seatbelt-*` (with `run_as` differences as aspects). |
+| <a id="SUP-D9"></a>SUP-D9 | Silent automatic `.yolo/home` move gated on no running jail of the project, real directory (`Lstat`), and invoking-user ownership ([OQ-SU5](#OQ-SU5)); prints one informational line, no prompt. *Superseded for container setups and `seatbelt-self` by [unified workspace home](../design/unified-workspace-home.md).* |
+| <a id="SUP-D10"></a>SUP-D10 | A running container under the legacy `runtime.FromWorkspace(ws)` name refuses the launch before home adoption, naming `yolo stop` and the runtime's stop command. |
+| <a id="SUP-D11"></a>SUP-D11 | Without `--setup`, `yolo stop` and `yolo ps` act on all setups; `yolo config drift` and `yolo describe` use the selected setup and name it. |
+| <a id="SUP-D12"></a>SUP-D12 | Inside a launched session (`YOLO_VERSION` set, no `--setup`), an inherited `YOLO_SETUP` naming a setup this machine cannot run is ignored with one disclosure line, falling through to user config and OS default. |
+| <a id="SUP-D13"></a>SUP-D13 | `run.NetworkRefusal` judges only written `network.mode` or typed `--network` (never the resolved default), serving launch and `yolo check`, naming the flag or `yolo config unset network.mode` with the source file's scope. |
+| <a id="SUP-D14"></a>SUP-D14 | Host acts (capture jail, fork build jail, host floor) run as the selected setup when its backend matches the act's runtime, else that backend's built-in (`actSetup`, `actMacosUserMode`). |
+| <a id="SUP-D15"></a>SUP-D15 | `yolo config migrate` converts only user-scope retired values naming one setup (`runtime = "podman"` / `"container"`, `confinement = "jail"` dropped); project-scope and ambiguous values stay refused naming their next step. |
+| <a id="SUP-D16"></a>SUP-D16 | Removed keys (`confinement`, `runtime`, `macos_user_mode`) select nothing; `yolo check` derives package-profile notch and macos-user account mode from the selected setup. |
+| <a id="SUP-D17"></a>SUP-D17 | TOML files holding retired setup keys get the same value-aware refusal, `yolo config unset`, and user-scope `yolo config migrate` in-place rewrite as JSONC files. |
+| <a id="SUP-D18"></a>SUP-D18 | Launch disclosures use compact source labels (`--setup`, `YOLO_SETUP`, `user config`, `default`) via one shared `setup.LaunchDisclosure` helper. |
+| <a id="SUP-D19"></a>SUP-D19 | Historical landing split of slice 6a into 6a-i (path helpers + `adoptLegacyHome`) and 6a-ii (home bind switch); wait on custody proof later superseded by [SUP-D30](#SUP-D30). |
+| <a id="SUP-D20"></a>SUP-D20 | Legacy-home attribution and case matrix: checks type, owner, layout attribution (guarding Apple Container vs. Podman layouts), then liveness; uses destination-exclusive rename (`renameat2`/`renameatx_np`) and names one clearing step on any non-movable case. *Amended by [unified workspace home](../design/unified-workspace-home.md) (attribution covers only the non-shared remainder).* |
+| <a id="SUP-D21"></a>SUP-D21 | While an attributed legacy `.yolo/home` remains in place (deferred or left), that setup bound `.yolo/home` instead of creating an empty setup home. *Superseded for container setups by [unified workspace home](../design/unified-workspace-home.md) (`UHP-D7`): a launch always binds its own slice.* |
+| <a id="SUP-D22"></a>SUP-D22 | `runtime.SourceAnswer{Confinement, State, Names}` is the uniform source answer; container source availability comes from `setup.Buildable` of each technology's built-in. |
+| <a id="SUP-D23"></a>SUP-D23 | Container launch records stay at `paths.ContainerDir()/<name>` as JSON (non-`{` files read as legacy one-line workspace records); `SessionRecord` keeps `notch` beside the launch-record fields. |
+| <a id="SUP-D24"></a>SUP-D24 | Each `yolo ps` source runs under its own `context.WithTimeout` (10 s per source, 5 s per row, injectable via `psDeps`); context expiry yields `timed-out`. |
+| <a id="SUP-D25"></a>SUP-D25 | Podman start time comes from `{{.StartedAt}}` in `podman ps --format`; Apple Container start time was later wired to `startedDate` in [SUP-D54](#SUP-D54). |
+| <a id="SUP-D26"></a>SUP-D26 | Historical interim rule before slice 11d: single-runtime `yolo ps` pruned no tracking file when both Mac runtimes were installed. |
+| <a id="SUP-D27"></a>SUP-D27 | `yolo ps --setup` and `yolo stores --setup` resolve `<name>` via `setup.Lookup`, reusing the launch's refusal text. |
+| <a id="SUP-D28"></a>SUP-D28 | The `host` listing source is `runtime.ListSessions` filtered to `notch: host`, and the `seatbelt` source is the remainder. |
+| <a id="SUP-D29"></a>SUP-D29 | `yolo host` hands its session lock across `exec` (`KeepAcrossExec`), recording its PID; liveness requires both held lock and live PID, and a failed open warns without refusing the agent. |
+| <a id="SUP-D30"></a>SUP-D30 | No bind-source descriptor custody on any backend, implementing [OQ-SU7](#OQ-SU7): homes and pack bind sources bind by pathname after the no-link check, with the concurrent swap race accepted under the [misguided-agent principle](misguided-agent-principle.md). |
+| <a id="SUP-D31"></a>SUP-D31 | **Owner** (*"yes, A"*, 2026-11-06). Legacy-home move also accepts a directory owned by the yolo account when the selected setup is `seatbelt-yolo-account`. |
+| <a id="SUP-D32"></a>SUP-D32 | Historical landing split of slice 6a-ii (home switch + prism store) and 6a-iii (setup-qualified `cname`, per-setup boot baseline, staged pack tree, legacy-jail refusal). |
+| <a id="SUP-D33"></a>SUP-D33 | `pack-files-mountpoints.json` lives beside each home and moves with a legacy home under the same directory descriptors. *Moot for slices under [unified workspace home](../design/unified-workspace-home.md); still applies to the legacy remainder.* |
+| <a id="SUP-D34"></a>SUP-D34 | Every reader of a home (launch, keeper, in-jail capture via `YOLO_HOME_STATE`, MCP-auth share, Claude credential view, prune/log sweeps, `yolo config`, macos-user) reads the bound home rather than guessing. *Amended by [unified workspace home](../design/unified-workspace-home.md): agent-state readers follow the unified home while install state and credential views stay in the slice.* |
+| <a id="SUP-D35"></a>SUP-D35 | The prism capture store lives beside each home (`paths.PrismStateRel`, signaled via `YOLO_HOME_STATE`) and moves with the legacy home so one setup never diffs against another's render. *Moot for slices under [unified workspace home](../design/unified-workspace-home.md); still applies to the legacy remainder.* |
+| <a id="SUP-D36"></a>SUP-D36 | The legacy-home decision runs under the project lock (the legacy jail name's launch lock), which rides on the setup's launch lock and is taken first. *Extended to fresh launches by [unified workspace home](../design/unified-workspace-home.md).* |
+| <a id="SUP-D37"></a>SUP-D37 | Launch config records (`config-boot.json`, `config-assembled.json`, `config-assembled-origins.json`) live in `.yolo/setups/<setup>/` (`internal/config/setupstate.go`); empty setup reads `YOLO_SETUP` or returns `config.ErrNoSessionSetup`. |
+| <a id="SUP-D38"></a>SUP-D38 | Fork-build staging records carry the jail name on a second line (`stagingJailName`) so retries do not re-derive a changed setup's name. |
+| <a id="SUP-D39"></a>SUP-D39 | Per-project records (approvals, scope, grants, host `launch.log` `jail=` label) keep `runtime.FromWorkspace`; per-jail state (container, keeper, locks, host-services hash, pack tree, tracking, tool disk, timing log) takes `runtime.JailName`. |
+| <a id="SUP-D40"></a>SUP-D40 | `yolo stop` stops the selected setup's jail and any legacy-named jail (`run.JailKnown`). |
+| <a id="SUP-D41"></a>SUP-D41 | Host-side config writes (`refuseWhileJailRuns`) refuse when either the selected setup's jail or a legacy-named jail is live. |
+| <a id="SUP-D42"></a>SUP-D42 | Orphan and tool-disk reapers parse optional setup suffixes (`runtime.IsJailOfResolved`) and `miseuse` records carry `Setup`; unanswered probes stay unknown and are never reaped. |
+| <a id="SUP-D43"></a>SUP-D43 | The [SUP-D10](#SUP-D10) refusal probes via `jailRuns` (keepers, live sessions, container runtimes on `PATH`); an unanswered probe does not refuse the launch, and the subsequent move treats unknown as running. |
+| <a id="SUP-D44"></a>SUP-D44 | The host-daemon spawn guard stays keyed by `runtime.FromWorkspace`; a keeper's `Options` answers `jailName` from its plan's `Cname` so teardown cleans up custom setups' files. |
+| <a id="SUP-D45"></a>SUP-D45 | `yolo --fresh-home` checks only its own setup-qualified jail (plus any legacy jail); `yolo check`'s moved-`.yolo` check scans all workspace keeper records (legacy or setup-qualified). |
+| <a id="SUP-D46"></a>SUP-D46 | `yolo stop` stops the selected setup, every other setup with state under `.yolo/setups` on its own technology, and any legacy jail, printing `stopped <setup>` for each; `--setup <name>` stops one. |
+| <a id="SUP-D47"></a>SUP-D47 | Historical interim rule before slice 11d: `yolo setup list`'s running column read `run.JailRunState` (later replaced by `psDiscover` in [SUP-D56](#SUP-D56)). |
+| <a id="SUP-D48"></a>SUP-D48 | Historical interim rule before slice 11d: `yolo ps` gained a `SETUP` column and `yolo stores`' Seatbelt rows were labeled per jail (table layout later replaced by slice 11d). |
+| <a id="SUP-D49"></a>SUP-D49 | **Owner** (2026-11-09). Witness W-SU4 revised to match [SUP-D9](#SUP-D9)'s silent move rather than a `[y/N]` prompt (the plan follows the design). |
+| <a id="SUP-D50"></a>SUP-D50 | **Owner** (2026-11-09). Mac checks run on `main` after landing and gate no slice off `main`; findings are fixed forward (*"we don't use branches for this"*). |
+| <a id="SUP-D51"></a>SUP-D51 | Linked `.yolo` or `.yolo/home` is refused up front by the linked-state guard (`linkedWorkspaceState`) before the launch log or legacy-home move; the move's link handling covers only links under `.yolo/setups`. |
+| <a id="SUP-D52"></a>SUP-D52 | **Owner** (2026-11-09). A Seatbelt relaunch with no delivery record under its setup-qualified jail name falls back to the legacy-named record with the same seal/owner/digest proof, then writes its own new-name record. |
+| <a id="SUP-D53"></a>SUP-D53 | `runtime.PruneStaleTrackingFiles` prunes a legacy (technology-less) record only when every container source is `listed`; `not-installed` (a `PATH` miss) never authorizes pruning one. |
+| <a id="SUP-D54"></a>SUP-D54 | `runtime.ParseContainerLsRows` reads Apple Container's start time from `status.startedDate` (RFC 3339) in `container ls --format json`, amending [SUP-D25](#SUP-D25). |
+| <a id="SUP-D55"></a>SUP-D55 | Slices 11d and 11e landed together; `runtime.SessionRecord` carries `setup`, `started`, and `yolo_version` for every `yolo host` and Seatbelt launch. |
+| <a id="SUP-D56"></a>SUP-D56 | `yolo setup list`'s running column reads `psDiscover` narrowed to the current workspace, unifying it with `yolo ps`; `run.JailRunState` was deleted. |
+| <a id="SUP-D57"></a>SUP-D57 | `yolo stores` consumes `yolo ps`'s multi-source discovery via `stores.Options.Sources`, collects technology-bound sections once per listed container source tagged with `confinement`, and declines liveness judgments when any container source is not `listed`. |
+| <a id="SUP-D58"></a>SUP-D58 | The `/nix/store` section stays one machine-wide section; Podman ledger keys stay unsuffixed to preserve growth history, while other technologies suffix `@<confinement>`. |

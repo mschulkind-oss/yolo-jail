@@ -1,8 +1,8 @@
 package cli
 
 // yoloaccount_test.go pins `yolo yolo-account create | remove | share | unshare` and the
-// refusal of the four macos-* verbs they replaced (OQ-MT8 of docs/reference/named-setups.md;
-// slice 7 of docs/design/named-setups-plan.md). No test here runs a real act: those ask for
+// refusal of the four macos-* verbs they replaced (OQ-MT8 of docs/reference/named-setups.md).
+// No test here runs a real act: those ask for
 // sudo and change the Mac, so the dispatcher is driven with stand-ins and the real wiring is
 // read only where it refuses (any system but macOS).
 

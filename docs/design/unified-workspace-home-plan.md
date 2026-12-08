@@ -603,7 +603,7 @@ Open follow-ups from the [2026-12-02 Mac lab report](../lab-reports/2026-12-02-m
 - **Tests that will break, and should:** the SUP-D21 cases named in U5, plus any `legacyhome_test.go` case asserting
   `legacyHomeDeferred` binds `.yolo/home`. Rewrite to the new behavior.
 - **Docs describing the old behavior, by path:** `docs/reference/named-setups.md` (`State per setup` and `SU-D6`, which
-  carries the pointer); `docs/design/named-setups-plan.md` SUP-D21 and SUP-D34 (status
+  carries the pointer); `docs/reference/named-setups.md` `SUP-D21` and `SUP-D34` (status
   note); `docs/reference/jail-home.md`, `docs/reference/storage-and-config.md`,
   `docs/reference/macos-user-home-tiers.md` and `userguide/reference/settings-per-setup.md` (claims that a per-setup
   home is THE per-workspace state, and that installs and logins are kept with the project): these rewrites are

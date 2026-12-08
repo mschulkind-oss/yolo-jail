@@ -35,8 +35,7 @@ workspace; a guest and a container resume each other's sessions only through a p
 
 **Ruled 2026-11-24:** [OQ-UH1](#OQ-UH1) to [OQ-UH5](#OQ-UH5), each as leaned; no question remains open.
 
-**Reads with:** [`named-setups.md`](../reference/named-setups.md) (its `State per setup` section and SU-D6 are what this amends),
-[`named-setups-plan.md`](named-setups-plan.md) (SUP-D9 to SUP-D36, the move this generalizes),
+**Reads with:** [`named-setups.md`](../reference/named-setups.md) (its `State per setup` section, `SU-D6`, and `SUP-D9`–`SUP-D36`, the move this generalizes),
 [`jail-home.md`](../reference/jail-home.md) (mount stack and the layout split),
 [`happy-path-principle.md`](../reference/happy-path-principle.md) (every refusal here names a next step),
 [`no-symlink-guessing-principle.md`](../reference/no-symlink-guessing-principle.md) (the merge and the alias),
@@ -126,7 +125,7 @@ generated, an install, a database no one has measured, or carved out by its pack
 | :--- | :--- | :--- |
 | `.local`, `.npm-global`, `go`, the mise store, a pack's installed payload (`.codex/packages/standalone`, pi's `agent/npm`, `git`, `bin`, `tools`) | Slice | ELF on Linux, Mach-O on macOS: two setups would write incompatible bytes to one path |
 | `~/.yolo/bin/block` and `launch`, bootstrap and venv scripts, perf and socat logs, `agent-env`, launcher receipts | Slice | Emptied and regenerated each boot (`resetAnchorDir`); a second boot would remove a live peer's blockers, which are first on `PATH` |
-| `prism/`, `config-boot.json`, `config-assembled*.json`, the mountpoint record, the staged pack tree | Slice | Each describes what *this setup* rendered ([SUP-D35](named-setups-plan.md#SUP-D35), [SUP-D37](named-setups-plan.md#SUP-D37)) |
+| `prism/`, `config-boot.json`, `config-assembled*.json`, the mountpoint record, the staged pack tree | Slice | Each describes what *this setup* rendered ([SUP-D35](../reference/named-setups.md#SUP-D35), [SUP-D37](../reference/named-setups.md#SUP-D37)) |
 | core `.config`, `.ssh`, `bash_history`, `venv-shadows`, `writable-home` | Slice | Generated per setup; a single-file bind whose inode a link cannot replace; per-side by design; user-declared dirs of unknown content |
 | `.cache`, `/mise`, `.*-shared-credentials` | Machine | Unchanged |
 | **claude** `projects`, `file-history`, `todos`, `plans`, `shell-snapshots`, `session-env`, `paste-cache`, `plugins`, `mods`, `jail-history/`, and the caches (`stats-cache.json`, `policy-limits.json*`, `remote-settings.json*`, `cache`, `telemetry`, `backups`, `debug`) | Unified home | The sessions UH-R1 asks to keep; the rest is regenerable, and a list of names would rot. Native code in `plugins` is UNVERIFIED ([W-UH3](#mac-checks)) |
@@ -207,7 +206,7 @@ directory because its home is a `:ro` skeleton.
 
 Host-side readers (prune, the agent-log purge, `yolo config`, the Claude view) would follow an absolute `/workspace/…`
 link to nothing; they read agent state from the unified home and install state from the slice, which amends
-[SUP-D34](named-setups-plan.md#SUP-D34).
+[SUP-D34](../reference/named-setups.md#SUP-D34).
 
 Alternatives, each with its verdict, are in [Appendix B](#appendix-b-alternatives-considered).
 
@@ -322,7 +321,7 @@ homes both hold is kept twice.
 ### 7.4 The yolo account
 
 `seatbelt-yolo-account` runs as another macOS user. Its slice has an inherited ACL
-([SUP-D31](named-setups-plan.md#SUP-D31)); the unified home must too, or the account cannot write what the user
+([SUP-D31](../reference/named-setups.md#SUP-D31)); the unified home must too, or the account cannot write what the user
 created and the reverse. Until [W-UH4](#mac-checks) shows both directions work, that setup keeps a private whole
 state directory and says so on the launch line ([UH-D13](#decision-ledger)).
 
@@ -402,7 +401,7 @@ Per child of `D`, walking beneath `paths.OpenWorkspaceHomeRoot` (which refuses a
 - **Union**, order independent up to which of two colliding files keeps the name.
 - **Crash-convergent.** The source tree is its own worklist, a half-merged unified home is a valid one, and a rerun
   continues; the refuse-to-replace rename and the `.from-` suffix make a second pass a no-op.
-- **Silent at launch**, through the plan and commit split of [`commitHome`](named-setups-plan.md#SUP-D9) (`09ba35cd9`):
+- **Silent at launch**, through the plan and commit split of [`commitHome`](../reference/named-setups.md#SUP-D9) (`09ba35cd9`):
   `selectHome` plans and mutates nothing, each arm commits after its last refusal and before its first write, so a
   declined or failed launch moves nothing. One informational line, also in `launch.log`, names counts per source and any
   `.from-` copies; no prompt ([OQ-SU5](../reference/named-setups.md#OQ-SU5)).
@@ -411,7 +410,7 @@ Per child of `D`, walking beneath `paths.OpenWorkspaceHomeRoot` (which refuses a
   and the merge only adds to the unified home. A deferral loses nothing; the sessions appear at the next launch with
   no jail running.
 - **Also left, with the `mv -n` to run:** a link at `.yolo` or on the `setups` chain; a source that is not a real
-  directory owned by the user (or, for the yolo account, by it, [SUP-D31](named-setups-plan.md#SUP-D31)); a source that is
+  directory owned by the user (or, for the yolo account, by it, [SUP-D31](../reference/named-setups.md#SUP-D31)); a source that is
   its own mount.
 
 ### 9.3 The legacy home, in two steps
@@ -419,7 +418,7 @@ Per child of `D`, walking beneath `paths.OpenWorkspaceHomeRoot` (which refuses a
 1. **Shared children** of every selected pack's directories merge into the unified home, unconditionally, so sessions
    never wait behind an attribution refusal.
 2. **The remainder** (installs, generated files) moves to the attributed setup's slice by the existing
-   `adoptLegacyHome` rules, which `09ba35cd9` made late and layout-aware. [SUP-D20](named-setups-plan.md#SUP-D20)'s
+   `adoptLegacyHome` rules, which `09ba35cd9` made late and layout-aware. [SUP-D20](../reference/named-setups.md#SUP-D20)'s
    attribution now covers only this remainder.
 
 ### 9.4 Stranded users, and what they see
@@ -438,7 +437,7 @@ The plan and commit split with its three pin tests, `projectJails` and `jailRuns
 `OpenWorkspaceHomeRoot` and its no-link chain, `renameNoReplaceBetween` and the `legacyHomeRename` test seam, the
 `left(...)` message shape, the owner check. The merge is a pure package taking an open source root, a destination root
 and a classifier; `legacyhome.go` becomes its caller. Not reused: whole-home attribution as a verdict on sessions, and
-[SUP-D21](named-setups-plan.md#SUP-D21)'s "keep using the legacy home until moved": a deferral now binds the setup's
+[SUP-D21](../reference/named-setups.md#SUP-D21)'s "keep using the legacy home until moved": a deferral now binds the setup's
 slice, and the merge later is a union over a populated unified home.
 
 ## 10. Host and jail never share
@@ -483,13 +482,13 @@ The owner's bonus needs nothing from the core except that a link's target is a v
 | [SU-D6](../reference/named-setups.md#SU-D6) and the "two setups never share a home; run side by side" of its `State per setup` section | Agent; no owner quote, and the owner's goal was config (2026-11-04) | **Superseded**; `State per setup` gets a pointer |
 | [OQ-SU5](../reference/named-setups.md#OQ-SU5), [OQ-SU7](../reference/named-setups.md#OQ-SU7) | **Owner** | **Stand.** Only the destination changes; the owner is asked to note it, not re-argue |
 | [DIR-BH1](../reference/jail-home.md#dir-bh1), [OQ-BH14](../reference/jail-home.md#oq-bh14), [OQ-BH15](../reference/jail-home.md#oq-bh15), [DIR-BH2](../reference/jail-home.md#dir-bh2) | **Owner** | **Stand**, satisfied ([§6.4](#64-dir-bh1-no-tension)) |
-| [SUP-D31](named-setups-plan.md#SUP-D31) | **Owner** ("yes, A") | **Stands** for the owner check on sources |
+| [SUP-D31](../reference/named-setups.md#SUP-D31) | **Owner** ("yes, A") | **Stands** for the owner check on sources |
 | [OQ-WP8](../reference/workspace-path-mirroring.md#OQ-WP8), no mirroring | **Owner** | **Stands**; the alias avoids mirroring |
-| [SUP-D9](named-setups-plan.md#SUP-D9), [SUP-D21](named-setups-plan.md#SUP-D21) | Agent | **Superseded**: the merge, and a deferral binds the slice |
-| [SUP-D20](named-setups-plan.md#SUP-D20) | Agent | **Amended**: attribution covers only the remainder |
-| [SUP-D33](named-setups-plan.md#SUP-D33), [SUP-D35](named-setups-plan.md#SUP-D35) | Agent | **Moot** for slices, which never move; true of the legacy remainder |
-| [SUP-D34](named-setups-plan.md#SUP-D34) | Agent | **Amended**: agent state is read from the unified home, install state from the slice |
-| [SUP-D36](named-setups-plan.md#SUP-D36) | Agent | **Extended** to every fresh launch ([§7.2](#72-where-it-runs)) |
+| [SUP-D9](../reference/named-setups.md#SUP-D9), [SUP-D21](../reference/named-setups.md#SUP-D21) | Agent | **Superseded**: the merge, and a deferral binds the slice |
+| [SUP-D20](../reference/named-setups.md#SUP-D20) | Agent | **Amended**: attribution covers only the remainder |
+| [SUP-D33](../reference/named-setups.md#SUP-D33), [SUP-D35](../reference/named-setups.md#SUP-D35) | Agent | **Moot** for slices, which never move; true of the legacy remainder |
+| [SUP-D34](../reference/named-setups.md#SUP-D34) | Agent | **Amended**: agent state is read from the unified home, install state from the slice |
+| [SUP-D36](../reference/named-setups.md#SUP-D36) | Agent | **Extended** to every fresh launch ([§7.2](#72-where-it-runs)) |
 | [MMP-D5](macos-user-model-plan.md#MMP-D5), [OQ-BH12](../reference/jail-home.md#oq-bh12) | Agent | **Kept**; "the home" now means the slice |
 | [MMP-D32](macos-user-model-plan.md#MMP-D32) | Agent | **Narrowed** to the legacy home a guest can still meet |
 | [JL-D28](../reference/jail-keeper.md#JL-D28) | Agent | **Extended** to one container class per workspace |

@@ -4,7 +4,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
-// legacyjail.go is SUP-D10 (docs/design/named-setups-plan.md): a jail an older yolo started,
+// legacyjail.go is SUP-D10 (docs/reference/named-setups.md#SUP-D10): a jail an older yolo started,
 // keyed by the project key alone (legacyJailName), refuses the launch. Its name is not this
 // launch's jail name (jailname.go), so nothing else in the launch would find it: the launch would
 // start a second jail of the project beside it, on the home the first one still binds.

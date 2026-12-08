@@ -40,8 +40,8 @@ func AccountCreate(deps Deps) int { return AccountCreateWith(deps, CreateOptions
 
 // AccountCreateWith is AccountCreate with its flags.
 //
-// A MACHINE ALREADY SET UP IS NOT ASKED FOR A PASSWORD (W-SU5 of
-// docs/design/named-setups-plan.md). When the account exists and every step that needs root
+// A MACHINE ALREADY SET UP IS NOT ASKED FOR A PASSWORD (OQ-MT8 of
+// docs/reference/named-setups.md). When the account exists and every step that needs root
 // is observably done already (existingSetup), create re-checks the run-as rule with no prompt
 // and finishes with exit 0; only a step known to need root, the rule known missing or wrong
 // among them, starts the sudo path. Before this, every re-run asked sudo to grep the 0440 rule

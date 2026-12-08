@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// createexisting_test.go pins `yolo yolo-account create` on a Mac already set up (W-SU5 of
-// docs/design/named-setups-plan.md): no sudo that can prompt, exit 0, and the sudo path only
+// createexisting_test.go pins `yolo yolo-account create` on a Mac already set up (OQ-MT8 of
+// docs/reference/named-setups.md): no sudo that can prompt, exit 0, and the sudo path only
 // when a step is known to need root.
 
 // setUpMacDeps is mockDeps on a Mac `yolo yolo-account create` has finished on: the account
