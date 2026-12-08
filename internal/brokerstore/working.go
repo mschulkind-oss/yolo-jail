@@ -1,6 +1,7 @@
 package brokerstore
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -86,6 +87,9 @@ func (s *Store) upsertWorkingIn(r *records, now time.Time, e WorkingEntry) (Work
 		switch {
 		case w.Timed() && !e.Timed():
 			w.Expires, w.By = time.Time{}, e.By
+			if err := s.auditWorking(context.Background(), "working-set-joined", Request{Workspace: w.Workspace, Repo: w.Repo}, *w); err != nil {
+				return WorkingEntry{}, false, err
+			}
 		case w.Timed() && e.Expires.After(w.Expires):
 			w.Expires = e.Expires
 		default:
@@ -98,6 +102,9 @@ func (s *Store) upsertWorkingIn(r *records, now time.Time, e WorkingEntry) (Work
 		return WorkingEntry{}, false, err
 	}
 	e.ID, e.Added, e.Ended, e.EndReason = id, now, time.Time{}, ""
+	if err := s.auditWorking(context.Background(), "working-set-joined", Request{Workspace: e.Workspace, Repo: e.Repo}, e); err != nil {
+		return WorkingEntry{}, false, err
+	}
 	if err := s.write("working", id, e); err != nil {
 		return WorkingEntry{}, false, err
 	}
@@ -164,6 +171,9 @@ func (s *Store) EndWorking(id, reason string) error {
 				return nil
 			}
 			w.Ended, w.EndReason = now, reason
+			if err := s.auditWorking(context.Background(), "working-set-ended", Request{Workspace: w.Workspace, Repo: w.Repo}, *w); err != nil {
+				return err
+			}
 			return s.write("working", w.ID, w)
 		}
 		return refusal(ErrUnknownID, "No approved write named %q exists, so nothing changed.", id)
@@ -219,6 +229,9 @@ func (s *Store) RevokeIn(id, workspace string) (int, error) {
 				ended++
 				g.Ended = now
 				g.EndReason = EndRevoked
+				if err := s.audit(context.Background(), "grant-ended", grantParentRequest(r, *g), *g); err != nil {
+					return err
+				}
 				if err := s.write("grants", g.ID, g); err != nil {
 					return err
 				}
@@ -236,6 +249,9 @@ func (s *Store) RevokeIn(id, workspace string) (int, error) {
 			if w.Live() {
 				ended++
 				w.Ended, w.EndReason = now, EndRevoked
+				if err := s.auditWorking(context.Background(), "working-set-ended", Request{Workspace: w.Workspace, Repo: w.Repo}, *w); err != nil {
+					return err
+				}
 				if err := s.write("working", w.ID, w); err != nil {
 					return err
 				}

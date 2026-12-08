@@ -34,15 +34,15 @@ Refuses inside a jail: the log is on the host, and yolo mounts it into no jail.
 Flags:
   --since <when>      Only events at or after <when>: a duration back from now
                       (30m, 2h, 7d) or an RFC 3339 time.
-  --event <name>      Only events of this kind, such as call, evaluate, or
+  --event <name>      Only events of this kind, such as call, evaluate,
+                      grant-ended, working-set-joined, working-set-ended, or
                       prediction-diverged.
   --service <source>  Only calls/events to this broker source, such as github or mcp-auth.
   --jail <id>         Only calls from this jail id.
   --workspace <path>  Only calls from this workspace.
   --set <name>        Only calls the broker assigned this set: read-only,
                       read-write, refused or out-of-scope.
-  --grant <id>        Only calls run under this grant (broker write execution
-                      is not integrated yet).
+  --grant <id>        Only calls/events for this grant or working-set id.
   --json              Print each matching line as stored, one JSON object per line.
   --help, -h          Show this help.
 
@@ -189,6 +189,7 @@ func auditLine(e brokeraudit.Event) string {
 		exit = strconv.Itoa(*e.Exit)
 	}
 	var line string
+	isLifecycle := e.Event == "grant-ended" || e.Event == "working-set-joined" || e.Event == "working-set-ended"
 	if e.Server != "" && len(e.Argv) == 0 {
 		detail := fmt.Sprintf("%s %s %s", termsafe.Visible(e.Service), termsafe.Visible(e.Event), termsafe.Visible(e.Server))
 		if e.Generation != 0 {
@@ -199,6 +200,35 @@ func auditLine(e brokeraudit.Event) string {
 		}
 		line = fmt.Sprintf("%s  %-12s  %-12s  %4s  %s", termsafe.Visible(e.Time),
 			termsafe.Visible(e.Jail), termsafe.Visible(e.Set), exit, detail)
+	} else if isLifecycle || len(e.Argv) == 0 {
+		jail := e.Jail
+		if jail == "" {
+			jail = "-"
+		}
+		set := e.Set
+		if set == "" {
+			set = "-"
+		}
+		detail := fmt.Sprintf("%s %s", termsafe.Visible(e.Service), termsafe.Visible(e.Event))
+		if e.Grant != "" {
+			detail += " " + termsafe.Visible(e.Grant)
+		}
+		if e.Kind != "" {
+			detail += " " + termsafe.Visible(e.Kind)
+		}
+		if e.Resource != "" {
+			detail += " " + termsafe.Visible(e.Resource)
+		}
+		if e.Repo != "" {
+			detail += " in " + termsafe.Visible(e.Repo)
+		}
+		if e.Reason != "" {
+			detail += fmt.Sprintf(" (%s)", termsafe.Visible(e.Reason))
+		} else if e.Outcome != "" {
+			detail += " " + termsafe.Visible(e.Outcome)
+		}
+		line = fmt.Sprintf("%s  %-12s  %-12s  %4s  %s", termsafe.Visible(e.Time),
+			termsafe.Visible(jail), termsafe.Visible(set), exit, detail)
 	} else {
 		line = fmt.Sprintf("%s  %-12s  %-12s  %-11s  %4s  %s: %s", termsafe.Visible(e.Time),
 			termsafe.Visible(e.Jail), termsafe.Visible(e.Set), termsafe.Visible(e.Outcome), exit,

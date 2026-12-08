@@ -271,7 +271,13 @@ func TestDecideWorkingConcurrentFreshReaderSeesWholeAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	entered, release := make(chan struct{}), make(chan struct{})
-	s.Audit = func(_ context.Context, _ string, _ Request, _ Grant) error { close(entered); <-release; return nil }
+	s.Audit = func(_ context.Context, kind string, _ Request, _ Grant) error {
+		if kind == "decision" {
+			close(entered)
+			<-release
+		}
+		return nil
+	}
 	result := make(chan error, 1)
 	go func() { _, err := s.DecideWorking(q.ID, Decision{Add: true}); result <- err }()
 	<-entered

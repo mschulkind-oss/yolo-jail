@@ -12,21 +12,36 @@ import (
 // or environment belong in a pack's required authorization audit.
 func StoreAudit(log *brokeraudit.Log, source string) func(context.Context, string, brokerstore.Request, brokerstore.Grant) error {
 	return func(ctx context.Context, kind string, q brokerstore.Request, g brokerstore.Grant) error {
+		if kind == "working-set-joined" {
+			// callbroker/joined.go emits working-set-joined with the triggering call's digest.
+			return nil
+		}
 		outcome := "pending"
-		if kind == "decision" {
+		reason := q.Reason
+		switch kind {
+		case "decision":
 			outcome = "denied"
 			if g.ID != "" {
 				outcome = "allowed"
 			}
-		}
-		if kind == "grant-used" {
+		case "grant-used":
 			outcome = "spent-before-dispatch"
+		case "grant-ended":
+			outcome = "ended"
+			if r := g.EndedBy(); r != "" {
+				reason = r
+			}
+		case "working-set-ended":
+			outcome = "ended"
+			if g.EndReason != "" {
+				reason = g.EndReason
+			}
 		}
 		jail := q.Jail
 		if g.UsedBy != "" {
 			jail = g.UsedBy
 		}
 		return log.RequiredContext(ctx, brokeraudit.Event{Event: kind, Service: source, Jail: jail,
-			Set: "write", Outcome: outcome, CommandDigest: q.Digest, Request: q.ID, Grant: g.ID})
+			Set: "write", Outcome: outcome, Reason: reason, CommandDigest: q.Digest, Request: q.ID, Grant: g.ID})
 	}
 }

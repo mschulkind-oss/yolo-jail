@@ -109,3 +109,72 @@ func TestTheDaemonEnablesTheMissingPackFetchBeforeItsHandlerRuns(t *testing.T) {
 	}
 	config.EnableMissingPackFetch(nil) // the process-wide switch goes back off for the other tests
 }
+
+func TestStoreAuditRecordsLifecycleEvents(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("YOLO_USER_LAYER", "")
+	log := brokeraudit.Open(paths.BrokerAuditLog(), nil)
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	store := &brokerstore.Store{
+		Dir:    paths.BrokerSourceDir("fake"),
+		Source: "fake",
+		Now:    func() time.Time { return now },
+		Revalidate: func(brokerstore.Request) (brokerstore.Policy, error) {
+			return brokerstore.Policy{Window: 15 * time.Minute, MaxWindow: 15 * time.Minute, Uses: 1}, nil
+		},
+		Audit: StoreAudit(log, "fake"),
+	}
+	q, err := store.FileContext(context.Background(), brokerstore.Request{
+		Jail: "j1", Start: "s1", Workspace: "/ws/one", Argv: []string{"write"},
+		Repo: "o/r", Set: "fake-write", StdinDigest: "none",
+		Policy: brokerstore.Policy{Window: 15 * time.Minute, MaxWindow: 15 * time.Minute, Uses: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := store.Decide(q.ID, "pending", brokerstore.Decision{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Revoke(g.ID); err != nil {
+		t.Fatal(err)
+	}
+	w, added, err := store.AddWorking(brokerstore.WorkingEntry{
+		Workspace: "/ws/one", Repo: "o/r", Kind: brokerstore.WorkingPR, Resource: "#42", By: "human",
+	})
+	if err != nil || !added {
+		t.Fatalf("AddWorking: added=%v err=%v", added, err)
+	}
+	if err := store.EndWorking(w.ID, brokerstore.EndMerged); err != nil {
+		t.Fatal(err)
+	}
+
+	events, _, err := brokeraudit.Read(paths.BrokerAuditLog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotGrantEnded, gotJoined, gotWorkingEnded bool
+	for _, ev := range events {
+		if ev.Service != "fake" || ev.Workspace != "/ws/one" {
+			continue
+		}
+		switch ev.Event {
+		case "grant-ended":
+			if ev.Grant == g.ID && ev.Reason == brokerstore.EndRevoked {
+				gotGrantEnded = true
+			}
+		case "working-set-joined":
+			if ev.Grant == w.ID && ev.Kind == brokerstore.WorkingPR && ev.Resource == "#42" {
+				gotJoined = true
+			}
+		case "working-set-ended":
+			if ev.Grant == w.ID && ev.Kind == brokerstore.WorkingPR && ev.Resource == "#42" && ev.Reason == brokerstore.EndMerged {
+				gotWorkingEnded = true
+			}
+		}
+	}
+	if !gotGrantEnded || !gotJoined || !gotWorkingEnded {
+		t.Fatalf("missing lifecycle audit events: grant-ended=%v working-set-joined=%v working-set-ended=%v events=%+v",
+			gotGrantEnded, gotJoined, gotWorkingEnded, events)
+	}
+}

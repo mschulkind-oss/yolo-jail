@@ -55,8 +55,8 @@ type RefUpdate struct {
 	CoveredBy string `json:"covered_by,omitempty"`
 }
 
-// Event is one audit line. The delivery-gated handler also records request, decision
-// and grant-used authorization evidence; lifetime teardown records grant-ended.
+// Event is one audit line. The delivery-gated handler also records request, decision,
+// grant-used, grant-ended, working-set-joined, and working-set-ended lifecycle evidence.
 type Event struct {
 	Time    string `json:"time"`
 	Event   string `json:"event"`
@@ -91,6 +91,10 @@ type Event struct {
 	Refs []RefUpdate `json:"refs,omitempty"`
 	// Set is the permission set the classifier assigned, or "refused" or "out-of-scope".
 	Set string `json:"set"`
+	// Kind and Resource identify the write's resource kind and target (such as "branch" and
+	// "refs/heads/agent/x", or "pr" and "#12") on working-set lifecycle events.
+	Kind     string `json:"kind,omitempty"`
+	Resource string `json:"resource,omitempty"`
 	// Cell is the GitHub cell whose working-set line covered the write, as its path
 	// (`working_set.comment_prs`; docs/design/github-write-scopes.md GW-D13), "" for any other cover.
 	Cell string `json:"cell,omitempty"`

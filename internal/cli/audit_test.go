@@ -189,3 +189,72 @@ func TestAuditEventFilter(t *testing.T) {
 		t.Fatalf("unexpected prediction-diverged filter output: %q", out)
 	}
 }
+
+func TestAuditRendersAndFiltersLifecycleEvents(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "broker", "audit.jsonl")
+	l := brokeraudit.Open(path, nil)
+	for _, ev := range []brokeraudit.Event{
+		{
+			Time: "2026-12-08T10:00:00Z", Event: "grant-ended", Service: "github",
+			Workspace: "/w/one", Grant: "g-111", Reason: "revoked", Outcome: "ended",
+		},
+		{
+			Time: "2026-12-08T10:01:00Z", Event: "working-set-joined", Service: "git",
+			Workspace: "/w/one", Grant: "w-222", Kind: "branch", Resource: "refs/heads/agent/x",
+			Repo: "github.com/o/r", Outcome: "joined",
+		},
+		{
+			Time: "2026-12-08T10:02:00Z", Event: "working-set-ended", Service: "github",
+			Workspace: "/w/two", Grant: "w-333", Kind: "pr", Resource: "#12",
+			Repo: "o/r", Reason: "merged", Outcome: "ended",
+		},
+	} {
+		l.Append(ev)
+	}
+
+	rc, out, errOut := runAuditCase(t, path)
+	if rc != 0 || errOut != "" {
+		t.Fatalf("rc %d out %q err %q", rc, out, errOut)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("expected 3 lines, got %d:\n%s", len(lines), out)
+	}
+	if !strings.Contains(lines[0], "github grant-ended g-111 (revoked)") || !strings.Contains(lines[0], "[/w/one]") {
+		t.Errorf("grant-ended line = %q", lines[0])
+	}
+	if !strings.Contains(lines[1], "git working-set-joined w-222 branch refs/heads/agent/x in github.com/o/r joined") || !strings.Contains(lines[1], "[/w/one]") {
+		t.Errorf("working-set-joined line = %q", lines[1])
+	}
+	if !strings.Contains(lines[2], "github working-set-ended w-333 pr #12 in o/r (merged)") || !strings.Contains(lines[2], "[/w/two]") {
+		t.Errorf("working-set-ended line = %q", lines[2])
+	}
+
+	for _, tc := range []struct {
+		args []string
+		want int
+	}{
+		{[]string{"--event", "grant-ended"}, 1},
+		{[]string{"--event", "working-set-joined"}, 1},
+		{[]string{"--event", "working-set-ended"}, 1},
+		{[]string{"--service", "github"}, 2},
+		{[]string{"--service", "git"}, 1},
+		{[]string{"--workspace", "/w/one"}, 2},
+		{[]string{"--workspace", "/w/two"}, 1},
+		{[]string{"--grant", "g-111"}, 1},
+		{[]string{"--grant", "w-222"}, 1},
+		{[]string{"--grant", "w-333"}, 1},
+	} {
+		rc, out, errOut := runAuditCase(t, path, append(tc.args, "--json")...)
+		if rc != 0 || errOut != "" {
+			t.Fatalf("args=%v rc=%d err=%q", tc.args, rc, errOut)
+		}
+		got := 0
+		if s := strings.TrimSpace(out); s != "" {
+			got = len(strings.Split(s, "\n"))
+		}
+		if got != tc.want {
+			t.Errorf("yolo audit %v: %d lines, want %d:\n%s", tc.args, got, tc.want, out)
+		}
+	}
+}

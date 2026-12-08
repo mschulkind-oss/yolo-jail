@@ -1,6 +1,7 @@
 package brokerstore
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -178,5 +179,85 @@ func TestRevokeAllForWorkspace(t *testing.T) {
 	}
 	if _, err := s.RevokeIn(eB.ID, "/a"); err == nil {
 		t.Fatal("a workspace filter was accepted with one id")
+	}
+}
+
+func TestWorkingSetAuditEventsAreEmittedAtMostOnce(t *testing.T) {
+	s, _ := workingFixture(t)
+	s.Entries = func(q Request) ([]WorkingEntry, error) {
+		return []WorkingEntry{
+			{Workspace: q.Workspace, Repo: q.Repo, Kind: WorkingBranch, Resource: "refs/heads/decided", By: "human"},
+		}, nil
+	}
+	type auditedEvent struct {
+		event, id, workspace, kind, resource, reason string
+	}
+	var events []auditedEvent
+	s.Audit = func(_ context.Context, ev string, q Request, g Grant) error {
+		events = append(events, auditedEvent{
+			event:     ev,
+			id:        g.ID,
+			workspace: g.Workspace,
+			kind:      g.Kind,
+			resource:  g.Resource,
+			reason:    g.EndReason,
+		})
+		return nil
+	}
+
+	// 1. AddWorking emits working-set-joined once; duplicate AddWorking emits nothing.
+	w1, added, err := s.AddWorking(branch("/ws", "refs/heads/added"))
+	if err != nil || !added {
+		t.Fatalf("AddWorking: added=%v err=%v", added, err)
+	}
+	if _, added, err := s.AddWorking(branch("/ws", "refs/heads/added")); err != nil || added {
+		t.Fatalf("duplicate AddWorking: added=%v err=%v", added, err)
+	}
+
+	// 2. DecideWorking emits decision + working-set-joined.
+	q, err := s.File(Request{Jail: "j", Start: "s", Workspace: "/ws", Argv: []string{"push"}, Repo: "github.com/o/r", StdinDigest: "d", Set: "push", Policy: Policy{Window: 15 * time.Minute, MaxWindow: time.Hour, Uses: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decided, err := s.DecideWorking(q.ID, Decision{Add: true})
+	if err != nil || len(decided) != 1 {
+		t.Fatalf("DecideWorking: %+v %v", decided, err)
+	}
+
+	// 3. EndWorking emits working-set-ended once; repeating EndWorking emits nothing.
+	if err := s.EndWorking(w1.ID, EndDeleted); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EndWorking(w1.ID, EndDeleted); err != nil {
+		t.Fatal(err)
+	}
+
+	// 4. RevokeIn emits working-set-ended once; repeating RevokeIn emits nothing.
+	if n, err := s.RevokeIn("all", "/ws"); err != nil || n != 1 {
+		t.Fatalf("RevokeIn: n=%d err=%v", n, err)
+	}
+	if n, err := s.RevokeIn("all", "/ws"); err != nil || n != 0 {
+		t.Fatalf("repeat RevokeIn: n=%d err=%v", n, err)
+	}
+
+	var lifecycle []auditedEvent
+	for _, ev := range events {
+		if ev.event == "working-set-joined" || ev.event == "working-set-ended" {
+			lifecycle = append(lifecycle, ev)
+		}
+	}
+	want := []auditedEvent{
+		{event: "working-set-joined", id: w1.ID, workspace: "/ws", kind: WorkingBranch, resource: "refs/heads/added"},
+		{event: "working-set-joined", id: decided[0].ID, workspace: "/ws", kind: WorkingBranch, resource: "refs/heads/decided"},
+		{event: "working-set-ended", id: w1.ID, workspace: "/ws", kind: WorkingBranch, resource: "refs/heads/added", reason: EndDeleted},
+		{event: "working-set-ended", id: decided[0].ID, workspace: "/ws", kind: WorkingBranch, resource: "refs/heads/decided", reason: EndRevoked},
+	}
+	if len(lifecycle) != len(want) {
+		t.Fatalf("working-set lifecycle events = %+v, want %+v", lifecycle, want)
+	}
+	for i := range want {
+		if lifecycle[i] != want[i] {
+			t.Errorf("lifecycle[%d] = %+v, want %+v", i, lifecycle[i], want[i])
+		}
 	}
 }

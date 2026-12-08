@@ -243,6 +243,9 @@ func (s *Store) EndWorkingResource(workspace, repo, resource, reason string, kin
 				continue
 			}
 			w.Ended, w.EndReason = now, reason
+			if err := s.auditWorking(context.Background(), "working-set-ended", Request{Workspace: w.Workspace, Repo: w.Repo}, *w); err != nil {
+				return err
+			}
 			if err := s.write("working", w.ID, w); err != nil {
 				return err
 			}

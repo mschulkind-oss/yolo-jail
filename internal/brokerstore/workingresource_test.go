@@ -262,3 +262,57 @@ func TestInspectWorkingSetReadsOnlyWorkingNeverGrants(t *testing.T) {
 		t.Fatalf("got %+v, %v (want only the lasting branch of /ws, and no read of grants/)", got, err)
 	}
 }
+
+func TestEndWorkingResourceAuditsAtMostOnce(t *testing.T) {
+	s, now := workingFixture(t)
+	type auditedEvent struct {
+		event, id, workspace, kind, resource, reason string
+	}
+	var events []auditedEvent
+	s.Audit = func(_ context.Context, ev string, q Request, g Grant) error {
+		events = append(events, auditedEvent{
+			event:     ev,
+			id:        g.ID,
+			workspace: g.Workspace,
+			kind:      g.Kind,
+			resource:  g.Resource,
+			reason:    g.EndReason,
+		})
+		return nil
+	}
+	pr, _, err := s.AddWorking(WorkingEntry{Workspace: "/ws", Repo: "github.com/o/r", Kind: WorkingPR, Resource: "#12", By: "human"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	merge, _, err := s.AddWorking(WorkingEntry{Workspace: "/ws", Repo: "github.com/o/r", Kind: WorkingMerge, Resource: "#12", By: "human", Expires: now.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.EndWorkingResource("/ws", "github.com/o/r", "#12", EndMerged, WorkingPR, WorkingMerge); err != nil || n != 2 {
+		t.Fatalf("EndWorkingResource: n=%d err=%v", n, err)
+	}
+	// Repeating EndWorkingResource emits no duplicate working-set-ended events.
+	if n, err := s.EndWorkingResource("/ws", "github.com/o/r", "#12", EndMerged, WorkingPR, WorkingMerge); err != nil || n != 0 {
+		t.Fatalf("repeat EndWorkingResource: n=%d err=%v", n, err)
+	}
+	var ended []auditedEvent
+	for _, ev := range events {
+		if ev.event == "working-set-ended" {
+			ended = append(ended, ev)
+		}
+	}
+	want := map[string]auditedEvent{
+		pr.ID:    {event: "working-set-ended", id: pr.ID, workspace: "/ws", kind: WorkingPR, resource: "#12", reason: EndMerged},
+		merge.ID: {event: "working-set-ended", id: merge.ID, workspace: "/ws", kind: WorkingMerge, resource: "#12", reason: EndMerged},
+	}
+	if len(ended) != len(want) {
+		t.Fatalf("working-set-ended events = %+v, want %+v", ended, want)
+	}
+	for _, got := range ended {
+		w, ok := want[got.id]
+		if !ok || got != w {
+			t.Errorf("unexpected working-set-ended = %+v, want %+v", got, w)
+		}
+		delete(want, got.id)
+	}
+}

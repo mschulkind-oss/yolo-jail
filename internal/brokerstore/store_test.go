@@ -2,6 +2,7 @@ package brokerstore
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -274,3 +275,113 @@ func TestALegacyGrantTakesItsRequestsWorkspace(t *testing.T) {
 }
 
 func unchangedPolicy(q Request) (Policy, error) { return q.Policy, nil }
+
+func TestGrantEndAuditEventsAreEmittedAtMostOnce(t *testing.T) {
+	s, now, input := fixture(t)
+	type auditedEvent struct {
+		kind, id, workspace, reason string
+	}
+	var events []auditedEvent
+	s.Audit = func(_ context.Context, kind string, q Request, g Grant) error {
+		events = append(events, auditedEvent{
+			kind:      kind,
+			id:        g.ID,
+			workspace: g.Workspace,
+			reason:    g.EndedBy(),
+		})
+		return nil
+	}
+
+	// 1. Use exhaustion: request -> decision -> grant-used -> grant-ended (used).
+	q1, err := s.File(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g1, err := s.Decide(q1.ID, "pending", Decision{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := s.Consume(input.Workspace, input.Jail, input.Set, q1.Digest, s.Revalidate); err != nil || !ok {
+		t.Fatalf("consume: ok=%v err=%v", ok, err)
+	}
+
+	// 2. Explicit revoke: grant-ended (revoked) emitted once; repeating Revoke emits nothing.
+	input2 := input
+	input2.Argv = []string{"pr", "merge", "2"}
+	q2, err := s.File(input2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g2, err := s.Decide(q2.ID, "pending", Decision{For: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Revoke(g2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Revoke(g2.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Clock expiry: InspectContext does not emit; first transaction (List) emits once;
+	//    subsequent List and prune after 7 days do not emit again.
+	input3 := input
+	input3.Argv = []string{"pr", "merge", "3"}
+	q3, err := s.File(input3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g3, err := s.Decide(q3.ID, "pending", Decision{For: 10 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = g3.Expires
+	if _, _, _, _, err := s.InspectContext(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	beforeList := len(events)
+	if _, _, err := s.List(); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != beforeList+1 {
+		t.Fatalf("expected 1 expiry audit on first List, got %d: %+v", len(events)-beforeList, events[beforeList:])
+	}
+	if _, _, err := s.List(); err != nil {
+		t.Fatal(err)
+	}
+	*now = g3.Expires.Add(8 * 24 * time.Hour)
+	if _, _, err := s.List(); err != nil {
+		t.Fatal(err)
+	}
+
+	var ended []auditedEvent
+	var reqCount, decCount, usedCount int
+	for _, ev := range events {
+		switch ev.kind {
+		case "request":
+			reqCount++
+		case "decision":
+			decCount++
+		case "grant-used":
+			usedCount++
+		case "grant-ended":
+			ended = append(ended, ev)
+		}
+	}
+	if reqCount != 3 || decCount != 3 || usedCount != 1 {
+		t.Fatalf("existing audit invariants broken: req=%d dec=%d used=%d", reqCount, decCount, usedCount)
+	}
+	want := []auditedEvent{
+		{kind: "grant-ended", id: g1.ID, workspace: "/project", reason: EndUsed},
+		{kind: "grant-ended", id: g2.ID, workspace: "/project", reason: EndRevoked},
+		{kind: "grant-ended", id: g3.ID, workspace: "/project", reason: EndExpired},
+	}
+	if len(ended) != len(want) {
+		t.Fatalf("grant-ended events = %+v, want %+v", ended, want)
+	}
+	for i := range want {
+		if ended[i] != want[i] {
+			t.Errorf("grant-ended[%d] = %+v, want %+v", i, ended[i], want[i])
+		}
+	}
+}

@@ -200,6 +200,10 @@ type Grant struct {
 	// Issued is the uses the decision granted, so a watch that first sees a grant after it
 	// was used can still tell. A record written before the field existed has zero.
 	Issued int `json:",omitempty"`
+	// Kind and Resource are transient working-set metadata carried to Store.Audit for
+	// working-set lifecycle events; they are never persisted on grant records.
+	Kind     string `json:"-"`
+	Resource string `json:"-"`
 }
 
 // EndedBy is why the grant ended, "" while it is live.
@@ -328,6 +332,46 @@ func (s *Store) audit(ctx context.Context, kind string, q Request, g Grant) erro
 	return nil
 }
 
+func grantParentRequest(r *records, g Grant) Request {
+	for _, q := range r.requests {
+		if q.ID == g.Request {
+			return q
+		}
+	}
+	return Request{
+		ID:        g.Request,
+		Jail:      g.Jail,
+		Start:     g.Start,
+		Workspace: g.Workspace,
+		Set:       g.Set,
+		Digest:    g.Digest,
+	}
+}
+
+func (s *Store) auditWorking(ctx context.Context, event string, q Request, w WorkingEntry) error {
+	if q.Workspace == "" {
+		q.Workspace = w.Workspace
+	}
+	if q.Repo == "" {
+		q.Repo = w.Repo
+	}
+	if q.Reason == "" {
+		q.Reason = w.EndReason
+	}
+	return s.audit(ctx, event, q, Grant{
+		ID:        w.ID,
+		Request:   q.ID,
+		Jail:      q.Jail,
+		Start:     q.Start,
+		Workspace: w.Workspace,
+		Set:       q.Set,
+		Expires:   w.Expires,
+		EndReason: w.EndReason,
+		Kind:      kindOf(w),
+		Resource:  w.Resource,
+	})
+}
+
 // CommandDigest binds canonical argv, repository and stdin digest, never a policy.
 func CommandDigest(q Request) string { return digest(q) }
 
@@ -420,6 +464,9 @@ func (s *Store) transactionContext(ctx context.Context, fn func(*records, time.T
 			if g.Ended.IsZero() && !now.Before(g.Expires) {
 				g.Ended = g.Expires
 				g.EndReason = EndExpired
+				if err = s.audit(ctx, "grant-ended", grantParentRequest(&r, *g), *g); err != nil {
+					return err
+				}
 				if err = s.write("grants", g.ID, g); err != nil {
 					return err
 				}
@@ -1258,6 +1305,11 @@ func (s *Store) DecideWorking(id string, d Decision) ([]WorkingEntry, error) {
 					return s.undoWorkingAnswer(*q, pending, written, err)
 				}
 			}
+			for _, e := range q.workingEntries {
+				if err := s.auditWorking(context.Background(), "working-set-joined", *q, e); err != nil {
+					return err
+				}
+			}
 			return nil
 		}
 		return refusal(ErrUnknownID, "request %q not found", id)
@@ -1392,6 +1444,11 @@ func (s *Store) spendInPrepared(ctx context.Context, r *records, now time.Time, 
 	}
 	if err := s.audit(ctx, "grant-used", parent, *stored); err != nil {
 		return Grant{}, false, err
+	}
+	if stored.Uses == 0 {
+		if err := s.audit(ctx, "grant-ended", parent, *stored); err != nil {
+			return Grant{}, false, err
+		}
 	}
 	return *stored, true, nil
 }
