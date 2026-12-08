@@ -14,7 +14,7 @@ import (
 // EVALUATING the floor profile each darwin system realizes, not by reading flake.nix's text.
 //
 // rustls is what lets mise reach HTTPS under the macos-user Seatbelt profile, which denies
-// securityd (docs/design/macos-native-tls.md). No public cache holds that build, so every Mac
+// securityd (docs/reference/macos-native-tls.md). No public cache holds that build, so every Mac
 // and every macOS CI runner compiles it. The check phase is off because upstream's
 // cargoTestFlags carry `--all-features`, so it recompiled mise with a different feature set
 // and ran the nextest suite serially: with it on, the build ran past "Build the macOS floor"'s

@@ -1267,7 +1267,7 @@ the colleague who reported the refusal):
   W1's Sandbox-log line passes. **New:** the account-mode profile denies Copilot
   `com.apple.SecurityServer` and the system trust settings, so Copilot 1.0.105 cannot make HTTPS
   requests in account mode: #65's failure, until now run-as-you's alone.
-  Still open on main, with no ruling: the profile still denies the service by [MT-D7](macos-native-tls.md#decision-ledger), the
+  Still open on main, with no ruling: the profile still denies the service by [MT-D7](../reference/macos-native-tls.md#decision-ledger), the
   Copilot version gate still names only self mode, and Copilot's own refusal still lists account mode as a route
   that runs (BACKLOG, [account mode denies Copilot's TLS](../plans/BACKLOG.md#account-mode-copilot-tls)).
 - **W2 (slice 11's precondition 3, the rows not yet recorded):** with `macos_user_mode = "self"` in

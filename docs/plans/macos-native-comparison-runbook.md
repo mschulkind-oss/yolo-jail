@@ -9,13 +9,13 @@ summary: "Copy-pastable commands and decisive outputs for every outstanding nati
 
 # Synthetic native macOS comparison
 
-**Preparation only, written 2026-10-29 against `e66398b09c0571a98927b6b9eb5256a480ae4dac`; no Mac execution.** The [D159 SecurityServer audit](../design/macos-native-tls.md#mac-evidence-boundary) is existing evidence against yolo `d159a57f0`, not a rerun and not proof for another build. The [native TLS design](../design/macos-native-tls.md#mac-side-follow-up--audit-the-securityserver-boundary) and [Copilot networking reference](../reference/copilot-native-networking.md) own the behavior and source provenance.
+**Preparation only, written 2026-10-29 against `e66398b09c0571a98927b6b9eb5256a480ae4dac`; no Mac execution.** The [D159 SecurityServer audit](../reference/macos-native-tls.md#mac-evidence-boundary) is existing evidence against yolo `d159a57f0`, not a rerun and not proof for another build. The [native TLS reference](../reference/macos-native-tls.md#mac-side-follow-up--audit-the-securityserver-boundary) and [Copilot networking reference](../reference/copilot-native-networking.md) own the behavior and source provenance.
 
 ## Scope and stop conditions
 
-The [design's settled scope](../design/macos-native-tls.md#mac-side-follow-up--audit-the-securityserver-boundary) owns behavior. This document prepares the remaining Safehouse comparison, restrictive synthetic ACL, and native SSL-policy/hostname controls, and holds the commands for every other outstanding native witness. Each witness answers one open question in the design, listed under [Native witnesses, one per open question](#native-witnesses-one-per-open-question). Do not reopen the yolo baseline or claim current Copilot works.
+The [reference's settled scope](../reference/macos-native-tls.md#mac-side-follow-up--audit-the-securityserver-boundary) owns behavior. This document prepares the remaining Safehouse comparison, restrictive synthetic ACL, and native SSL-policy/hostname controls, and holds the commands for every other outstanding native witness. Each witness answers one open question in the design, listed under [Native witnesses, one per open question](#native-witnesses-one-per-open-question). Do not reopen the yolo baseline or claim current Copilot works.
 
-- **The 2026-10-29 run used the disposable account `yolo-witness`** ([Mac evidence](../design/macos-native-tls.md#mac-evidence-witness-run)); the maintainer removed it afterwards, and `sudo bash /Users/Shared/yolo/witness-account.sh create` makes it again for a later run. Answered rows are in the [Decision Ledger](../design/macos-native-tls.md#decision-ledger); only [OQ-MT6](../design/macos-native-tls.md#OQ-MT6) and [OQ-MT11](../design/macos-native-tls.md#OQ-MT11) remain.
+- **The 2026-10-29 run used the disposable account `yolo-witness`** ([Mac evidence](../reference/macos-native-tls.md#mac-evidence-witness-run)); the maintainer removed it afterwards, and `sudo bash /Users/Shared/yolo/witness-account.sh create` makes it again for a later run. Answered rows are in the [Decision Ledger](../reference/macos-native-tls.md#decision-ledger); only [OQ-MT6](../reference/macos-native-tls.md#OQ-MT6) remains.
 - **Every yolo macos-user launch is a Security.framework call too.** At each launch the host-side yolo exports certificates from the System keychain and from the launching user's login keychain with `/usr/bin/security find-certificate` ([`cabundle.go`](../../internal/macosuser/cabundle.go), the `ReadLoginKeychain` seam in [`orchestrator.go`](../../internal/macosuser/orchestrator.go)). So every launch, capture and integration run below happens only in the disposable account's own session, never the owner's.
 - Use a wholly disposable, synthetic-only macOS UID/session for **every** Security.framework call in this runbook, including fixture creation, setup, preflight, comparison rows, and cleanup. That session must not use or contain the owner's login keychains or credentials. A disposable workspace or separate `HOME` under the owner's UID/session is not sufficient.
 - The retained [`SecKeychainCreate` header](https://github.com/apple-oss-distributions/Security/blob/main/OSX/libsecurity_keychain/lib/SecKeychain.h) documents creation at a supplied file path but says nothing about whether creation changes the current user's default keychain or search list; no implementation source is retained here to settle that side effect. Treat it as **unknown**. Do not call `SecKeychainCreate` in an owner UID/session, even transiently. If a wholly disposable synthetic-only UID/session is unavailable, stop before setup; never snapshot/restore owner state as a workaround.
@@ -37,7 +37,7 @@ The host that prepared this document was Linux without `sandbox-exec`. That is a
 | [Safehouse Copilot profile](https://github.com/eugene1g/agent-safehouse/blob/f1c6a6a355b1d82cc3f4b267c53f1f9ce456f9af/profiles/60-agents/copilot-cli.sb) and [keychain profile](https://github.com/eugene1g/agent-safehouse/blob/f1c6a6a355b1d82cc3f4b267c53f1f9ce456f9af/profiles/55-integrations-optional/keychain.sb) | Verify the selected agent's requirement and exact file/service grants | Profile selection is policy evidence only, not item access or actual Copilot behavior. |
 | [Safehouse policy architecture](https://github.com/eugene1g/agent-safehouse/blob/f1c6a6a355b1d82cc3f4b267c53f1f9ce456f9af/docs/docs/policy-architecture.md), [launch implementation](https://github.com/eugene1g/agent-safehouse/blob/f1c6a6a355b1d82cc3f4b267c53f1f9ce456f9af/bin/lib/runtime/launch.sh), and [debugging guide](https://github.com/eugene1g/agent-safehouse/blob/f1c6a6a355b1d82cc3f4b267c53f1f9ce456f9af/docs/docs/debugging.md) | Confirm appended rules render after selected profiles and child processes inherit the outer sandbox | A policy probe is not the Copilot CLI's optional inner shell sandbox. |
 | [`yolo internal macos-user-profile`](../../internal/cli/macosuserprofile.go) | Render a yolo P0 harness profile for an explicit workspace and temp directory | This helper omits production launch inputs; label it harness P0, never full launch equivalence. |
-| [`DenyDefaultProfile`](../../internal/macosuser/seatbeltdeny.go) and the [D159 audit](../design/macos-native-tls.md#mac-evidence-boundary) | Check the unchanged deny and identify prior measured baseline | Audit ran against `d159a57f0`; do not silently attribute its results to the current tree. |
+| [`DenyDefaultProfile`](../../internal/macosuser/seatbeltdeny.go) and the [D159 audit](../reference/macos-native-tls.md#mac-evidence-boundary) | Check the unchanged deny and identify prior measured baseline | Audit ran against `d159a57f0`; do not silently attribute its results to the current tree. |
 | [Apple Security framework headers](https://github.com/apple-oss-distributions/Security) | Confirm legacy fixture APIs and access-list arguments before compiling | Read-only header snapshot was unversioned `main`; record the actual macOS SDK/Xcode version and recheck its installed headers before execution. |
 
 ## Prepare an isolated fixture
@@ -129,7 +129,7 @@ yolo internal macos-user-profile --mode self \
 
 Inspect the result and verify the four mandatory service denies are present: `com.apple.SecurityServer`, `com.apple.securityd`, `com.apple.securityd.xpc` and `com.apple.secd`. Run the same probe, with the same real `HOME` and fixture, under this profile. Label the row **yolo P0 harness profile**, not production launch: `macosUserProfileMain` explicitly leaves machine dirs, context mounts, cache relocations, readonly-workspace state, staged home content and devices empty. It cannot establish complete launch equivalence.
 
-The prior measured yolo results remain exactly those in the [D159 report](../design/macos-native-tls.md#mac-evidence-boundary): shipped launch and generated p0 blocked the tested operations on the then-readable fixture; p2 reallowed only SecurityServer and exposed the trusted permissive specimen. Do not repeat p2, do not construct a SecurityServer allow, and do not update the old report with this unexecuted runbook.
+The prior measured yolo results remain exactly those in the [D159 report](../reference/macos-native-tls.md#mac-evidence-boundary): shipped launch and generated p0 blocked the tested operations on the then-readable fixture; p2 reallowed only SecurityServer and exposed the trusted permissive specimen. Do not repeat p2, do not construct a SecurityServer allow, and do not update the old report with this unexecuted runbook.
 
 ## Build the disposable probes
 
@@ -170,7 +170,7 @@ Each prints only the mode, the host, the trust result or HTTP status, and the er
 
 ## Native witnesses, one per open question
 
-Each subsection below answers one 🔒 open question in [the native TLS design](../design/macos-native-tls.md#7-open-questions). Run them in one sitting, in the disposable account. Record each outcome against its question; a row that could not run is **untested**, never a pass.
+Each subsection below answers one witness in [the native TLS reference](../reference/macos-native-tls.md#remaining-unmeasured-witness). Run them in one sitting, in the disposable account. Record each outcome against its question; a row that could not run is **untested**, never a pass.
 
 **Common preamble, in every shell.** Each block is zsh. `DISPOSABLE` is the account name the owner chose for this run, and the guard stops the shell in any other session:
 
@@ -185,7 +185,7 @@ W=$(mktemp -d "$HOME/native-witness.XXXXXX") && cd "$W" && echo "W=$W"
 
 ### Safehouse effective policy
 
-Answers [OQ-MT3](../design/macos-native-tls.md#OQ-MT3). Needs the fixture from [Prepare an isolated fixture](#prepare-an-isolated-fixture) and the probe from [Build the disposable probes](#build-the-disposable-probes). Render both policies as in [Render and compare Safehouse policies](#render-and-compare-safehouse-policies), then:
+Answers [OQ-MT3](../reference/macos-native-tls.md#OQ-MT3). Needs the fixture from [Prepare an isolated fixture](#prepare-an-isolated-fixture) and the probe from [Build the disposable probes](#build-the-disposable-probes). Render both policies as in [Render and compare Safehouse policies](#render-and-compare-safehouse-policies), then:
 
 ```zsh
 shasum -a 256 "$(command -v safehouse)" "$W/safehouse-copilot.sb" "$W/safehouse-no-keychain.sb"
@@ -205,7 +205,7 @@ done
 
 ### Restrictive keychain ACL
 
-Answers [OQ-MT4](../design/macos-native-tls.md#OQ-MT4). Same fixture and probe; the restrictive item's access list is the empty array from step 3 of the fixture.
+Answers [OQ-MT4](../reference/macos-native-tls.md#OQ-MT4). Same fixture and probe; the restrictive item's access list is the empty array from step 3 of the fixture.
 
 ```zsh
 "$W/keychain-probe" --mode read --keychain "$W/fixture.keychain-db" --item synthetic-restricted
@@ -224,7 +224,7 @@ done
 
 ### Current P0, hostname and URLSession negative controls
 
-Answers [OQ-MT5](../design/macos-native-tls.md#OQ-MT5). Render the current-source harness profile first, as in [Render yolo harness P0](#render-yolo-harness-p0-preserve-the-measured-baseline-separately); the TLS probe's two modes are listed under [Build the disposable probes](#build-the-disposable-probes).
+Answers [OQ-MT5](../reference/macos-native-tls.md#OQ-MT5). Render the current-source harness profile first, as in [Render yolo harness P0](#render-yolo-harness-p0-preserve-the-measured-baseline-separately); the TLS probe's two modes are listed under [Build the disposable probes](#build-the-disposable-probes).
 
 ```zsh
 rg -c 'com\.apple\.(SecurityServer|securityd|securityd\.xpc|secd)"' "$W/yolo-p0-harness.sb"
@@ -260,7 +260,7 @@ An unreachable host or a changed chain is **unknown** for that row.
 
 ### MDM-installed CA under P0
 
-Answers [OQ-MT6](../design/macos-native-tls.md#OQ-MT6). Needs a managed Mac on a network that intercepts TLS with a CA only the MDM installed; without one, the row stays untested. The workspace runs in self mode, the mode [§5 of the design](../design/macos-native-tls.md#5-witnesses-for-the-mac) measured.
+Answers [OQ-MT6](../reference/macos-native-tls.md#OQ-MT6). Needs a managed Mac on a network that intercepts TLS with a CA only the MDM installed; without one, the row stays untested. The workspace runs in self mode, the mode [the 2026-10-23 Mac run](../reference/macos-native-tls.md#measured-on-the-maintainers-mac-2026-10-23) measured.
 
 ```zsh
 echo | openssl s_client -connect nodejs.org:443 -servername nodejs.org 2>/dev/null | openssl x509 -noout -issuer
@@ -274,12 +274,12 @@ yolo -- mise ls-remote node 2>&1 | tail -1
 | Output | Expected | Decisive |
 | :--- | :--- | :--- |
 | `issuer` | Names the corporate CA | A public issuer: the network does not intercept; the row is untested |
-| `mise ls-remote node` | A Node version | `bad certificate format` or an unknown-issuer error: trustd under P0 does not trust the MDM CA, and the claim in [§3 of the design](../design/macos-native-tls.md#3-the-proposal) is wrong |
+| `mise ls-remote node` | A Node version | `bad certificate format` or an unknown-issuer error: trustd under P0 does not trust the MDM CA, and the claim in [darwin `mise` delivery](../reference/macos-native-tls.md#darwin-mise-delivery-mt-d5) is wrong |
 | URLSession under P0 | HTTP status 200 | A trust failure: the same conclusion, without mise |
 
 ### Inherited account relaunch
 
-Answers [OQ-MT7](../design/macos-native-tls.md#OQ-MT7), the native half of [inherited user config relaunch admission](../reference/macos-user-home-tiers.md#inherited-user-config-delivery-and-relaunch-admission). Account mode is the default `macos_user_mode`; the disposable account must pass the macos-user integration gate. `YOLO_SRC` is a checkout at the commit under test.
+Answers [OQ-MT7](../reference/macos-native-tls.md#OQ-MT7), the native half of [inherited user config relaunch admission](../reference/macos-user-home-tiers.md#inherited-user-config-delivery-and-relaunch-admission). Account mode is the default `macos_user_mode`; the disposable account must pass the macos-user integration gate. `YOLO_SRC` is a checkout at the commit under test.
 
 ```zsh
 git -C "$YOLO_SRC" rev-parse HEAD
@@ -303,7 +303,7 @@ The `config.jsonc` written above is the disposable account's; remove it after th
 
 ### Capture compatibility context
 
-Answers [OQ-MT8](../design/macos-native-tls.md#OQ-MT8), the native half of the [capture compatibility context](../reference/install-capture.md#capture-compatibility-context). The capture runs Copilot's vendor installer once against an empty home; no login, prompt or API request follows.
+Answers [OQ-MT8](../reference/macos-native-tls.md#OQ-MT8), the native half of the [capture compatibility context](../reference/install-capture.md#capture-compatibility-context). The capture runs Copilot's vendor installer once against an empty home; no login, prompt or API request follows.
 
 ```zsh
 printf '{"runtime": "macos-user", "packs": ["copilot"]}\n' >"$W/yolo-jail.jsonc"
@@ -317,11 +317,11 @@ yolo -- copilot --version >"$W/version.log" 2>&1; tail -3 "$W/version.log"
 | :--- | :--- | :--- |
 | `capture rc` | `0` | Non-zero with neither line below: a different capture failure; keep `capture.log` |
 | `rg` over the capture log | Nothing | `invalid macos-user launch context`: the capture still lacks its resolved context |
-| `version.log` tail | A version line, or the native TLS stop of [OQ-MT11](../design/macos-native-tls.md#OQ-MT11) | `cannot parse copilot's declared version probe`: keep the raw `version.log`, the emitter output the plan still owes |
+| `version.log` tail | A version line, or the native TLS stop of [OQ-MT11](../reference/macos-native-tls.md#OQ-MT11) | `cannot parse copilot's declared version probe`: keep the raw `version.log`, the emitter output the plan still owes |
 
 ### Claude credential view, On then Off
 
-Answers [OQ-MT9](../design/macos-native-tls.md#OQ-MT9), the native half of [Claude view retirement](../reference/claude-oauth-interposition.md#retiring-a-workspace-view-when-a-launch-selects-off). The view switch is `YOLO_CLAUDE_CREDENTIAL_VIEW` ([`claudeview.go`](../../internal/claudeview/claudeview.go)). The On launch needs a Claude login, made only in a disposable account the owner chose for that login; without one, the row is untested.
+Answers [OQ-MT9](../reference/macos-native-tls.md#OQ-MT9), the native half of [Claude view retirement](../reference/claude-oauth-interposition.md#retiring-a-workspace-view-when-a-launch-selects-off). The view switch is `YOLO_CLAUDE_CREDENTIAL_VIEW` ([`claudeview.go`](../../internal/claudeview/claudeview.go)). The On launch needs a Claude login, made only in a disposable account the owner chose for that login; without one, the row is untested.
 
 ```zsh
 printf '{"runtime": "macos-user", "packs": ["claude"]}\n' >"$W/yolo-jail.jsonc"
@@ -339,7 +339,7 @@ yolo claude-auth status >"$W/status-off.txt" 2>&1; cat "$W/status-off.txt"
 
 ### Apple Container JSON and image prune
 
-Answers [OQ-MT10](../design/macos-native-tls.md#OQ-MT10), the native half of [Apple Container image pruning](../reference/image-retention.md#apple-container-image-pruning). Needs Apple Container started for the disposable account (`container system start`) with only yolo images in its store.
+Answers [OQ-MT10](../reference/macos-native-tls.md#OQ-MT10), the native half of [Apple Container image pruning](../reference/image-retention.md#apple-container-image-pruning). Needs Apple Container started for the disposable account (`container system start`) with only yolo images in its store.
 
 ```zsh
 container --version
@@ -359,7 +359,7 @@ container image list --format json | jq -c '.[] | .configuration.name'
 
 ### Copilot native TLS under the keychain deny
 
-Answers [OQ-MT11](../design/macos-native-tls.md#OQ-MT11), tracked as [yolo-jail #65](https://github.com/mschulkind-oss/yolo-jail/issues/65). Run it in a disposable account with **no** Copilot login. The compatibility guard refuses Copilot 1.0.93 and newer before any request, so this witness needs a way past it; without one the row is untested ([Mac evidence](../design/macos-native-tls.md#mac-evidence-witness-run); the 2026-10-30 run reached Copilot only through hand-built profiles, [results](../research/copilot-keychain-boundary.md#mac-results-2026-10-30)): the request it makes is the credential-free release check the issue names. The SecurityServer deny stays.
+Answers [OQ-MT11](../reference/macos-native-tls.md#OQ-MT11), tracked as [yolo-jail #65](https://github.com/mschulkind-oss/yolo-jail/issues/65). Run it in a disposable account with **no** Copilot login. The compatibility guard refuses Copilot 1.0.93 and newer before any request, so this witness needs a way past it; without one the row is untested ([Mac evidence](../reference/macos-native-tls.md#mac-evidence-witness-run); the 2026-10-30 run reached Copilot only through hand-built profiles, [results](../research/copilot-keychain-boundary.md#mac-results-2026-10-30)): the request it makes is the credential-free release check the issue names. The SecurityServer deny stays.
 
 ```zsh
 printf '{"runtime": "macos-user", "packs": ["copilot"]}\n' >"$W/yolo-jail.jsonc"
@@ -396,13 +396,13 @@ No Mac execution or fixture operation occurred while preparing this runbook. The
 
 Every row is an open question in the design; its witness is the matching subsection of [Native witnesses, one per open question](#native-witnesses-one-per-open-question).
 
-- Safehouse permissive and overlay rows under the effective Copilot policy: [OQ-MT3](../design/macos-native-tls.md#OQ-MT3).
-- Restrictive ACL rows: [OQ-MT4](../design/macos-native-tls.md#OQ-MT4).
-- Current-source yolo P0 harness row, and the native SSL-policy hostname and URLSession negative controls under it: [OQ-MT5](../design/macos-native-tls.md#OQ-MT5). The existing real-launch baseline is from `d159a57f0` and is not replaced by it.
-- trustd trusting an MDM-only CA under P0: [OQ-MT6](../design/macos-native-tls.md#OQ-MT6).
-- The native transitions now on main: inherited account relaunch, [OQ-MT7](../design/macos-native-tls.md#OQ-MT7); capture context, [OQ-MT8](../design/macos-native-tls.md#OQ-MT8); Claude view On to Off, [OQ-MT9](../design/macos-native-tls.md#OQ-MT9).
-- Apple Container's emitted JSON and the prune that reads it: [OQ-MT10](../design/macos-native-tls.md#OQ-MT10).
-- Copilot's native HTTP path under the unchanged deny: [OQ-MT11](../design/macos-native-tls.md#OQ-MT11). Public release assets linking several TLS stacks do not identify the active caller; the credential-free release check is the one request this witness makes.
+- Safehouse permissive and overlay rows under the effective Copilot policy: [OQ-MT3](../reference/macos-native-tls.md#OQ-MT3).
+- Restrictive ACL rows: [OQ-MT4](../reference/macos-native-tls.md#OQ-MT4).
+- Current-source yolo P0 harness row, and the native SSL-policy hostname and URLSession negative controls under it: [OQ-MT5](../reference/macos-native-tls.md#OQ-MT5). The existing real-launch baseline is from `d159a57f0` and is not replaced by it.
+- trustd trusting an MDM-only CA under P0: [OQ-MT6](../reference/macos-native-tls.md#OQ-MT6).
+- The native transitions now on main: inherited account relaunch, [OQ-MT7](../reference/macos-native-tls.md#OQ-MT7); capture context, [OQ-MT8](../reference/macos-native-tls.md#OQ-MT8); Claude view On to Off, [OQ-MT9](../reference/macos-native-tls.md#OQ-MT9).
+- Apple Container's emitted JSON and the prune that reads it: [OQ-MT10](../reference/macos-native-tls.md#OQ-MT10).
+- Copilot's native HTTP path under the unchanged deny: [OQ-MT11](../reference/macos-native-tls.md#OQ-MT11). Public release assets linking several TLS stacks do not identify the active caller; the credential-free release check is the one request this witness makes.
 - Any pathless session or data-protection keychain operation stays untested and has no question: no owner, default or search-list operation is authorized.
 
 **Gates for this document:** repository-pinned Vantage style-guide read; `scripts/vantage-check.sh docs/plans/macos-native-comparison-runbook.md`; `git diff --check`; manual API/source and safety review. No Go test, nested jail, Mac test or full integration gate applies to this docs-only edit.

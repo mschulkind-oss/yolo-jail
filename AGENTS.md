@@ -453,6 +453,7 @@ Five rules ([§3](docs/reference/security-audit-and-operating-principles.md#3-co
 | Test suite speed: landing gate, darwin lint, integration sharding, measurement recipes | [`test-suite-speed.md`](docs/reference/test-suite-speed.md) |
 | macOS backends | [`macos.md`](userguide/guides/macos.md) |
 | macos-user nix integration, disabled-feature surface | [`macos-user-nix-and-features.md`](docs/reference/macos-user-nix-and-features.md) |
+| macOS native TLS under Seatbelt's SecurityServer deny (`mise` rustls, `MT-D1`–`MT-D7`) | [`macos-native-tls.md`](docs/reference/macos-native-tls.md) |
 | The standing macOS direction | [`macos-no-vm-direction.md`](docs/reference/macos-no-vm-direction.md) |
 | The one-time host→jail handoff | [`host-to-jail-handoff.md`](docs/reference/host-to-jail-handoff.md) |
 | Coming from SandVault or Agent Safehouse (`yolo try`, `yolo import`, `.imported.toml`) | [`sandvault-safehouse-compat.md`](docs/reference/sandvault-safehouse-compat.md) |

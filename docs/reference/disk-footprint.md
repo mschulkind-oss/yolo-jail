@@ -975,7 +975,7 @@ number; each is now one of the mechanisms above.
 - **Apple Container's image store has a bounded native JSON/reference selector**
   ([`image-retention.md`](image-retention.md#apple-container-image-pruning)). Apple Container
   1.1.0's `image list`, `ls --all`, and `image delete` behavior was measured natively on
-  2026-10-29 ([`OQ-MT10`](../design/macos-native-tls.md#OQ-MT10)); `container image inspect`, the
+  2026-10-29 ([`OQ-MT10`](macos-native-tls.md#OQ-MT10)); `container image inspect`, the
   external check-to-delete race, and a post-prune launch dropping a stale
   `image-delivery/<id>.delivered.json` record remain unverified on native hardware. Optional
   owner-label widening is intentionally absent; only repository references are candidates.

@@ -5,7 +5,7 @@ stage: DESIGN
 next: "Rule E5: the 2026-10-01 survey found no managed or defaults array that needs an append, and the guarded posture's emptied additionalDirectories was fixed without a ruling, so the one call left is whether E5 closes"
 tags: [backlog, packs, composed-config]
 design-audit:
-  content-sha256: "f395ec5fbc696263dee674f44f03856a7cd0c997195241785070332ad6a2392b"
+  content-sha256: "ea3fcf01d8fbd37743506d7a1abcb65aca815394981b637f92affaec3e1fd3ec"
   open-oqs:
     - OQ-BK1
     - OQ-BK2
@@ -784,7 +784,7 @@ belongs to a broker that cannot take live scope anyway. Found 2026-10-18.
 Measured on a Mac 2026-11-04 at main `723b75754` (installed `0.16.1+35`). Slice 12a moved
 `seatbelt-yolo-account` onto the deny-by-default profile, whose closing block denies the service
 (`internal/macosuser/seatbeltdeny.go`, the `service-deny` block, per
-[MT-D7](../design/macos-native-tls.md#decision-ledger)). The Sandbox log named `copilot deny(1)
+[MT-D7](../reference/macos-native-tls.md#decision-ledger)). The Sandbox log named `copilot deny(1)
 mach-lookup com.apple.SecurityServer` and the system trust settings; `copilot update` failed with
 `error sending request` in account mode and passed on 12a's parent `467d785d9`. Three places still
 say account mode is fine: the `PARITY` comment on `nativeCompatibilityShell`
@@ -795,7 +795,7 @@ the refusal's route list (`_yolo_self_mode_next_steps`), whose first route is
 witness [W-KC5](../design/keychain-from-a-jail.md#W-KC5) one request short of its answer. Smallest next
 step, an owner ruling that needs no new facts: grant account mode the trust-evaluation lookups
 Copilot needs (reopens MT-D7 and
-[OQ-MT12](../design/macos-native-tls.md#OQ-MT12)), or gate account mode too (a failing test that
+[OQ-MT12](../reference/macos-native-tls.md#OQ-MT12)), or gate account mode too (a failing test that
 launches the gate with an account-mode context and expects the refusal; then drop that route from
 the next steps).
 

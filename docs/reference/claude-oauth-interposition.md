@@ -919,8 +919,8 @@ interception layout's symlink:
 `internal/oauthbroker/viewretirement_test.go` and `internal/cli/run/claudeviewretirement_test.go`
 cover the production keeper caller, the runtime/mode location matrix, idempotence, sibling
 preservation, unsafe links, and lock/removal failures. Measured natively on macOS on 2026-10-29
-([`OQ-MT9`](../design/macos-native-tls.md#OQ-MT9),
-[Mac evidence](../design/macos-native-tls.md#mac-evidence-witness-run)): an On→Off sequence retired
+([`OQ-MT9`](macos-native-tls.md#OQ-MT9),
+[Mac evidence](macos-native-tls.md#mac-evidence-witness-run)): an On→Off sequence retired
 the workspace's registration (status dropped from 2 views to 1, leaving the host store unchanged)
 and returned the workspace credentials file to the shared-path symlink; `d366fd0df` cleared a
 spurious `YOLO_CLAUDE_CREDENTIAL_VIEW` warning (`3cad08c6a`). Two minor unit-test gaps remain from

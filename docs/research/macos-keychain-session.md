@@ -6,6 +6,18 @@ stage: DESIGN
 next: "Owner's Mac agent runs witnesses R1–R6 (§2) after [OQ-KS6](#OQ-KS6) authorizes R3 and R5, and H1 (§3.3) once the owner allows a witness root helper; the owner rules [OQ-KS1](#OQ-KS1) to OQ-KS9"
 tags: [research, design-input, macos, macos-user, keychain, securityd, audit-session, copilot]
 summary: "sudo changes a process's UIDs and nothing else in its kernel credential, so the macOS audit session id (ASID) and the audit user id (AUID) cross `sudo -u` unchanged, and securityd keys lock-all, its password dialogs and its keybag routines by that session. That is why an account-mode jail can lock the owner's keychains and raise dialogs on the owner's screen, while it still cannot read a keychain secret: the database bytes come from a file that POSIX permissions keep from `_yolojail`. Making a new session takes root in the kernel, but launchd does it for any user's own LaunchAgent that sets SessionCreate, which the 10-30 run measured without root. The owner then asked whether one passwordless sudo rule to a root helper that makes a fresh session would solve everything: it would cut lock-all and dialogs off the owner's session in both modes, and with it Copilot can reach SecurityServer in run-as-you without the owner's session exposed, which closes #65 for practical purposes. It does not solve everything: run-as-you would need setup for the first time, a root program runs at every launch, and the Mach bootstrap (clipboard, notifications) and the keybag routines are not keyed by the session alone. It is now the leaning, with the no-root launchd session host as the fallback; the cheap stopgap is denying SecurityServer in the account profile, which the 10-30 report wrongly says is already done."
+design-audit:
+  content-sha256: "4bb34454092ce282dc6a2673f3b3e6a1c43a2e8a84b50f75494b6e85f50753df"
+  open-oqs:
+    - OQ-KS1
+    - OQ-KS2
+    - OQ-KS3
+    - OQ-KS4
+    - OQ-KS5
+    - OQ-KS6
+    - OQ-KS7
+    - OQ-KS8
+    - OQ-KS9
 ---
 
 # Breaking the security-session chain that `sudo -u _yolojail` keeps
@@ -121,7 +133,7 @@ session, which only root or launchd can make.
 The 10-30 lab report (retired into the [boundary research results](copilot-keychain-boundary.md#mac-results-2026-10-30))
 said in its W5 section "Account mode's own profile still denies SecurityServer." The source says otherwise: the
 account profile is `(allow default)` and denies no Mach service, as the
-[Mac evidence, the boundary](../design/macos-native-tls.md#mac-evidence-boundary)
+[Mac evidence, the boundary](../reference/macos-native-tls.md#mac-evidence-boundary)
 table also records. So **the shipped account-mode agent itself, not only an unconfined process of
 `_yolojail`, can call lock-all on the owner's session** **[S, I; U: R3b]**. The results section does not
 repeat that sentence.
@@ -738,6 +750,6 @@ and the R2 keychain `$K` unlocked in A's desktop session before each lock row:
   [`macosuser.go`](../../internal/macosuser/macosuser.go), [`seatbelt.go`](../../internal/macosuser/seatbelt.go),
   [`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go); the
   [10-30 witness run](copilot-keychain-boundary.md#mac-results-2026-10-30), the
-  [10-29 runbook run](../design/macos-native-tls.md#mac-evidence-witness-run), the
-  [SecurityServer audit](../design/macos-native-tls.md#mac-evidence-boundary) and the
+  [10-29 runbook run](../reference/macos-native-tls.md#mac-evidence-witness-run), the
+  [SecurityServer audit](../reference/macos-native-tls.md#mac-evidence-boundary) and the
   [boundary research](../research/copilot-keychain-boundary.md).

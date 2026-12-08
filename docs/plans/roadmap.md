@@ -108,7 +108,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [macOS backend performance](../research/macos-backend-performance.md#8-results),
     [Claude's sign-ins in macOS Keychain at `yolo host`](../design/claude-keychain-at-host.md#3-the-design),
     [keychain from a jail](../design/keychain-from-a-jail.md), and
-    [native TLS under macos-user](../design/macos-native-tls.md).
+    [native TLS under macos-user](../reference/macos-native-tls.md).
 
 12. [Dependency update lifecycle, startup budgets, and caching (`DU-D1`–`DU-D8`)](../design/dependency-update-lifecycle.md#7-decision-ledger) —
     establish one predictable update matrix across `yolo`, Nix/OCI image, `mise`, pack programs/`host_floor`,
@@ -302,7 +302,7 @@ or opportunistic filler when higher-milestone lanes are idle.
 
 47. [Claude credential-view retirement test hardening](../reference/claude-oauth-interposition.md#retiring-a-workspace-view-when-a-launch-selects-off) —
     graduated from `claude-view-retirement-plan.md` (built and measured natively under
-    [OQ-MT9](../design/macos-native-tls.md#OQ-MT9)). Two review-backlog unit tests remain:
+    [OQ-MT9](../reference/macos-native-tls.md#OQ-MT9)). Two review-backlog unit tests remain:
     separate production-caller cases for switch-off with the broker selected vs. switch-on with
     the broker deselected, and a live non-logged-out selected-view post-retirement publication
     case.
@@ -375,7 +375,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     (`host-yolo-account`), plus the owner's call to flip the Mac default to `seatbelt-self` ([OQ-SU4](../reference/named-setups.md#OQ-SU4));
     [the account mode](../design/macos-user-model.md)'s remaining slices and witnesses (its shared `/tmp`, [W-TMP1](../design/macos-user-model-plan.md#W-TMP1), passed 2026-11-24); [the Seatbelt profile's disclosure on a
     real launch](../research/agent-safehouse.md); [the keychain witness
-    W-KC5](../design/keychain-from-a-jail.md); [the native TLS witnesses](../design/macos-native-tls.md)
+    W-KC5](../design/keychain-from-a-jail.md); [the remaining native TLS witness (OQ-MT6)](../reference/macos-native-tls.md#OQ-MT6)
     ([Copilot native TLS reference](../reference/copilot-native-networking.md#next-native-verification-not-run-here));
     [the provisioner's Mac confirmations](../reference/provisioner-sets.md#recorded-mac-measurements-m1m5-and-unmeasured-checks);
     [a pack's own tool built from its tree](../design/pack-buildable-programs.md), which fails under run-as-you mode;

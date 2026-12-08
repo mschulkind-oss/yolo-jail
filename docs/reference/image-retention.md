@@ -33,7 +33,7 @@ were graduated from the plan `storage-lifecycle.md` on 2026-10-16 and checked ag
 listed two `build/roots/<sha16>` image roots. MEASURED 2026-10-29 natively on Apple Container
 1.1.0: `image list`, `ls --all`, and `image delete` parsed and removed three superseded `yolo-jail`
 tags while keeping `latest`, the running container's image, and non-yolo images
-([`OQ-MT10`](../design/macos-native-tls.md#OQ-MT10)). UNMEASURED: the bounded store GC against a
+([`OQ-MT10`](macos-native-tls.md#OQ-MT10)). UNMEASURED: the bounded store GC against a
 real host store, a forced low-space GC with a jail up ([owed host steps](#owed-host-steps)),
 independent native `container image inspect`, and a post-prune Apple Container launch dropping a
 stale `image-delivery/<id>.delivered.json` record and reloading.
@@ -193,8 +193,8 @@ shared by both manual `yolo prune` (`RunPrune`) and automatic housekeeping
   delete remains an inherent native-runtime risk, not something source-derived fixtures prove away.
 
 **Measured and owed:** Measured natively on Apple Container 1.1.0 on 2026-10-29
-([`OQ-MT10`](../design/macos-native-tls.md#OQ-MT10),
-[Mac evidence](../design/macos-native-tls.md#mac-evidence-witness-run)): `image list` and
+([`OQ-MT10`](macos-native-tls.md#OQ-MT10),
+[Mac evidence](macos-native-tls.md#mac-evidence-witness-run)): `image list` and
 `ls --all` JSON parsed through the reader, and dry-run plus `--apply` removed three superseded
 `yolo-jail` tags while keeping `latest`, the running container's image, and every non-yolo image.
 Still owed:

@@ -33,7 +33,7 @@ from `docs/plans/install-capture.md`, deleted in `dffa38006`, whose own status l
 until a Mac has run H4"; that run is carried here as an owed check rather than a gate. The
 [`macos-user` capture compatibility context](#capture-compatibility-context) was folded in from
 `docs/design/native-capture-compatibility-context-plan.md` (verified against `d6e0b8df6`;
-measured natively on macOS 2026-10-29 in [`macos-native-tls.md`](../design/macos-native-tls.md#OQ-MT8)).
+measured natively on macOS 2026-10-29 in [`macos-native-tls.md`](macos-native-tls.md#OQ-MT8)).
 
 **Install capture** runs a vendor installer once, in a throwaway jail, records what it left in
 the home (the **delta**), and files that delta in a machine-wide content-addressed store. From then
@@ -538,7 +538,7 @@ Their reaps follow the same complement rule, so a fork's newest build per source
   INFERRED for the Mac: the darwin binary is also downloaded, so it cannot carry the staging home
   unless the installer writes it into a file.
 - **Native `macos-user` capture compatibility context** (2026-10-29, macOS,
-  [`OQ-MT8`](../design/macos-native-tls.md#OQ-MT8), `662d9103b` and `f44d66d64`): a native
+  [`OQ-MT8`](macos-native-tls.md#OQ-MT8), `662d9103b` and `f44d66d64`): a native
   `yolo capture copilot` carried a valid launch context (no `invalid macos-user launch context`)
   and reached the intended 1.0.93+ compatibility refusal rather than a version-probe parse error.
 - **Uid mapping is owed one confirmation on a real rootless host.** A nested jail runs

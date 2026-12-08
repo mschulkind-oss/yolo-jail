@@ -11,8 +11,8 @@ summary: "The owner's understanding is close but too broad. Copilot 1.0.93 and l
 **Status:** draft, 2026-10-30. The analysis was done from a Linux jail; the Mac witnesses W0 to W8
 then ran the same day ([results](#mac-results-2026-10-30)). It answers the owner's question on
 [yolo-jail #65](https://github.com/mschulkind-oss/yolo-jail/issues/65) before the ruling
-[MT-D7](../design/macos-native-tls.md#decision-ledger) is made final. It builds on, and does not
-repeat, the [SecurityServer audit](../design/macos-native-tls.md#mac-evidence-boundary), the
+[MT-D7](../reference/macos-native-tls.md#decision-ledger) is made final. It builds on, and does not
+repeat, the [SecurityServer audit](../reference/macos-native-tls.md#mac-evidence-boundary), the
 [Copilot TLS reference](../reference/copilot-native-networking.md), the
 [exposure-by-program table](macos-keychain-exposure-by-program.md) and the
 [token-storage measurement](copilot-token-storage.md).
@@ -40,7 +40,7 @@ repeat, the [SecurityServer audit](../design/macos-native-tls.md#mac-evidence-bo
   audit session id ([`session.cpp`](https://github.com/apple-oss-distributions/Security/blob/main/securityd/src/session.cpp)) **[S]**.
 - **p0** is yolo's unchanged run-as-you profile; **p2** is p0 plus one allow of
   `com.apple.SecurityServer`. Both terms come from the
-  [audit](../design/macos-native-tls.md#mac-evidence-boundary).
+  [audit](../reference/macos-native-tls.md#mac-evidence-boundary).
 - **Option (a)** is coined here: p2 used as a real launch profile, with every other keychain deny
   kept.
 
@@ -61,7 +61,7 @@ inside the jail and store things in the user's keychain."
 | `com.apple.trustd.agent` | trustd ([plist](https://github.com/apple-oss-distributions/Security/blob/main/trust/trustd/macOS/com.apple.trustd.agent.plist)) **[S]** | Certificate evaluation | Already allowed ([`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go#L685)) |
 
 Evidence: a 40-line SecureTransport client fails with `-9808` under p0 and succeeds under p2
-**[M]** ([Mac evidence, certificates](../design/macos-native-tls.md#mac-evidence-certificates)).
+**[M]** ([Mac evidence, certificates](../reference/macos-native-tls.md#mac-evidence-certificates)).
 Copilot 1.0.103 and 1.0.105 fail under p0 and work outside Seatbelt
 **[R]** ([#65](https://github.com/mschulkind-oss/yolo-jail/issues/65)). The upstream reporter denied
 one service at a time: only `com.apple.SecurityServer` broke `native-tls`, and denying `securityd`,
@@ -80,7 +80,7 @@ four things, and the service is only one of them:
    the database blob *from the client*
    ([`transition.cpp`](https://github.com/apple-oss-distributions/Security/blob/main/securityd/src/transition.cpp)) **[S]**.
    With the file denied and SecurityServer allowed, every path-based operation still failed,
-   with the client's own `EPERM` **[M]** ([Mac evidence, unreadable keychain](../design/macos-native-tls.md#mac-evidence-boundary)).
+   with the client's own `EPERM` **[M]** ([Mac evidence, unreadable keychain](../reference/macos-native-tls.md#mac-evidence-boundary)).
    yolo denies `~/Library/Keychains`, `/Library/Keychains` and `/System/Library/Keychains`
    ([`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go#L841-L855)).
 3. **An unlocked database in the caller's security session.** securityd reuses an unlocked
@@ -104,7 +104,7 @@ so `security find-generic-password` with no keychain named searches the jail's o
 
 | Routine | What it does | Gate found in public source |
 | :--- | :--- | :--- |
-| `lockAll` | Locks every keychain unlocked in the caller's session | none **[S]**. In run-as-you that is the owner's login keychain: denial of service, not disclosure ([audit, not tested](../design/macos-native-tls.md#mac-evidence-boundary)) |
+| `lockAll` | Locks every keychain unlocked in the caller's session | none **[S]**. In run-as-you that is the owner's login keychain: denial of service, not disclosure ([audit, not tested](../reference/macos-native-tls.md#mac-evidence-boundary)) |
 | `verifyKeyStorePassphrase`, `changeKeyStorePassphrase` | Make securityd show a keychain-password dialog to the user | none **[S]**. A prompt, so a phishing surface **[I]** |
 | `resetKeyStorePassphrase` | Calls `kb_reset` on the session's keybag with a passphrase the caller supplies | none in securityd **[S]**. The keybag service that receives it is not in the public tree, so its own check is **unknown [U: W5]**. If unchecked, this is destructive |
 | `postNotification` | Posts keychain events to other listeners | none **[S]**. Spoofing only |
@@ -126,7 +126,7 @@ so `security find-generic-password` with no keychain named searches the jail's o
 **True only for the Safehouse-style grant**, the service *plus* the keychain files *plus* secd,
 which is what MT-D7 names. Under that grant the access list is still enforced, and the exposure
 comes from what it already trusts **[M]**
-([OQ-MT3/MT4](../design/macos-native-tls.md#decision-ledger)):
+([OQ-MT3/MT4](../reference/macos-native-tls.md#decision-ledger)):
 
 - an item that trusts `/usr/bin/security`, such as `gh` or Claude Code, is readable with nothing
   downloaded;
@@ -151,11 +151,11 @@ the real file are the open escape class, because the file deny becomes the only 
 keychain ([keychain design §4.1](../design/keychain-from-a-jail.md#41-macos-user-no-seam-and-no-keychain-provisioning)).
 The owner's keychain files are unreadable to that UID by POSIX permissions. The account profile is
 `(allow default)` and does **not** deny securityd
-([Mac evidence, the boundary](../design/macos-native-tls.md#mac-evidence-boundary)) **[M, source]**.
+([Mac evidence, the boundary](../reference/macos-native-tls.md#mac-evidence-boundary)) **[M, source]**.
 So Copilot's TLS should already work there **[I, U: W2]**.
 
 **What account mode does not separate is the session.** `sudo -u` keeps the owner's security
-session **[M]** ([Mac evidence, the witness run](../design/macos-native-tls.md#mac-evidence-witness-run)),
+session **[M]** ([Mac evidence, the witness run](../reference/macos-native-tls.md#mac-evidence-witness-run)),
 and securityd keys `lockAll` and the keybag routines by that session, with the session's
 originator UID in the keybag context (`get_current_service_context`, [`session.cpp`](https://github.com/apple-oss-distributions/Security/blob/main/securityd/src/session.cpp)) **[S]**.
 Account mode therefore *already* exposes the [§1.2 session table](#12-what-allowing-that-one-service-exposes)
@@ -220,7 +220,7 @@ shipped boundary, independent of Copilot.
 ### (c) Make Copilot speak no SecureTransport
 
 - **No TLS-backend selector exists** in 1.0.105: every `COPILOT_*` name was listed **[B]**,
-  confirming the [Mac evidence, Copilot static](../design/macos-native-tls.md#mac-evidence-copilot-static).
+  confirming the [Mac evidence, Copilot static](../reference/macos-native-tls.md#mac-evidence-copilot-static).
 - **An HTTP proxy does not help.** `HTTPS_PROXY` opens a CONNECT tunnel, so the client still runs
   TLS ([networking reference](../reference/copilot-native-networking.md#answer-and-boundary)) **[I]**.
 - **Plain-HTTP endpoints exist and are documented:**
@@ -256,7 +256,7 @@ shipped boundary, independent of Copilot.
 - **The release tarball** carries `cli-main.js` plus `runtime.node`, which yolo's own unhardened
   Node could load, with `DYLD_INSERT_LIBRARIES` honored **[I]**.
 - **Either way it is function patching**, ruled out by
-  [MT-D3](../design/macos-native-tls.md#decision-ledger). Confirm the signature on the Mac with W0.
+  [MT-D3](../reference/macos-native-tls.md#decision-ledger). Confirm the signature on the Mac with W0.
 
 ### (e) A Seatbelt filter finer than the service name
 
@@ -478,7 +478,7 @@ The expected `bad certificate format` under p0 did not appear: 1.0.105 reports t
 store instead. The two vd files are root-owned, mode 0644, on the sealed system volume, and hold
 Apple's root certificates and trust settings. The account-mode half of W2 was not run, because the
 compatibility guard refuses Copilot 1.0.93+ first
-([OQ-MT11](../design/macos-native-tls.md#OQ-MT11)).
+([OQ-MT11](../reference/macos-native-tls.md#OQ-MT11)).
 
 **W3 and W4** (a synthetic default keychain in `yolo-witness`). Under p2 and vd a pathless read is
 rc 44; an add to the default keychain is rc 152; creating a new keychain in the workspace works.
@@ -611,7 +611,7 @@ Then each of the three commands it names leads to a running Copilot.
   for message-filter syntax.
 - Apple: [TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) and
   the [hardened-runtime entitlements](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.allow-dyld-environment-variables).
-- yolo's own records: the [SecurityServer audit](../design/macos-native-tls.md#mac-evidence-boundary),
-  the [witness run](../design/macos-native-tls.md#mac-evidence-witness-run),
-  [`macos-native-tls.md`](../design/macos-native-tls.md) and
+- yolo's own records: the [SecurityServer audit](../reference/macos-native-tls.md#mac-evidence-boundary),
+  the [witness run](../reference/macos-native-tls.md#mac-evidence-witness-run),
+  [`macos-native-tls.md`](../reference/macos-native-tls.md) and
   [`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go).
