@@ -366,17 +366,28 @@ func TestAFailedFetchWithNoMirrorFallsBackToTheTrackingRefThenATagThenRefuses(t 
 
 func TestEachRemoteIsFetchedOncePerCommand(t *testing.T) {
 	f := newCheckoutFixture(t)
+	gitIn(t, f.pusher, "push", "-q", "origin", "mine:refs/heads/other")
 	_, fetches := f.originWrapper(t)
 	// A first command clones origin's mirror, and a fresh clone needs no fetch; start from a
 	// mirror that exists so each command below has a fetch to share.
 	f.launch(t)
 	base := fetches()
 	f.now = f.now.Add(2 * time.Minute)
-	for _, owner := range []string{"forkpack/tool", "forkpack/other"} { // one launch, two owners, one patch branch
+	for _, tc := range []struct {
+		owner, branch string
+	}{
+		{"forkpack/tool", "mine"},
+		{"forkpack/other", "other"},
+	} { // one launch, two owners, distinct branches of the same shared remote
 		w := f.want()
-		w.Owner = owner
-		if res := f.store.CheckPatched(w, CheckOptions{Now: func() time.Time { return f.now }}); res.Err != nil {
+		w.Owner = tc.owner
+		w.PatchBranch = "git+file://" + f.machine + "?ref=" + tc.branch
+		res := f.store.CheckPatched(w, CheckOptions{Now: func() time.Time { return f.now }})
+		if res.Err != nil {
 			t.Fatal(res.Err)
+		}
+		if res.Record == nil || res.Record.Check == nil || res.Record.Check.Problem != "" {
+			t.Fatalf("%s (%s): check problem = %+v", tc.owner, tc.branch, res.Record)
 		}
 	}
 	if n := fetches() - base; n != 1 {

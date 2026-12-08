@@ -34,6 +34,7 @@ package packsrc
 //     pack series check` and `yolo pack status` cannot disagree about which copy they judged.
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -118,24 +119,47 @@ type patchBranchFetched struct {
 	err error
 }
 
-// patchBranchFetches is this PROCESS's record of the remote fetches it ran, per store, repository and ref
-// (patchBranchFetchReuse).
+type patchBranchFetchKey struct {
+	storeDir       string
+	repo           string
+	remoteTracking bool
+}
+
+// patchBranchFetches is this PROCESS's record of the remote fetches it ran, per store, repository and
+// remoteTracking mode (patchBranchFetchReuse). Bypassed when a CheckCoalescer is supplied.
 var patchBranchFetches sync.Map
 
 // fetchOnce is ONE CHECK CALL's record of the patch branch fetches it ran (CheckPatched): its refresh and the
 // check that follows a moved branch share them. Keyed as patchBranchFetches.
-type fetchOnce map[string]error
+type fetchOnce map[patchBranchFetchKey]error
 
 // patchBranchFetch is the per-mirror fetch step for one of a patch branch's repositories, always, unless this
 // check call already ran it — or, acrossCalls (a checkout's remote, the network fetch), unless this process ran
 // it within patchBranchFetchReuse. The checkout's own fetch, a local read, is asked again by every call, so a
 // branch moved since the last call is seen. The caller holds the mirror's lock.
 func (s *Store) patchBranchFetch(b budget, a Addr, mode fetchMode, now time.Time, once fetchOnce, acrossCalls bool) error {
-	key := s.Dir + "\x00" + a.Repo + "\x00" + a.Ref
+	return s.patchBranchFetchWith(b, a, mode, now, once, acrossCalls, nil)
+}
+
+func (s *Store) patchBranchFetchWith(b budget, a Addr, mode fetchMode, now time.Time, once fetchOnce, acrossCalls bool, coalescer *CheckCoalescer) error {
+	key := patchBranchFetchKey{storeDir: s.Dir, repo: a.Repo, remoteTracking: mode.remoteTracking}
+	if coalescer != nil && !s.NoWait {
+		_, err := coalesceDo(coalescer, s.parentCtx(), key, func(ctx context.Context) (struct{}, error) {
+			cs := *s
+			cs.Ctx = ctx
+			fb := b
+			fb.ctx = ctx
+			mode := mode
+			mode.always = true
+			step := cs.fetchStep(fb, a.Repo, []Addr{a}, mode, now)
+			return struct{}{}, step.fetchErr
+		})
+		return err
+	}
 	if err, ok := once[key]; ok {
 		return err
 	}
-	if v, ok := patchBranchFetches.Load(key); ok && acrossCalls {
+	if v, ok := patchBranchFetches.Load(key); ok && acrossCalls && coalescer == nil {
 		f := v.(patchBranchFetched)
 		if age := now.Sub(f.at); age >= 0 && age < patchBranchFetchReuse && mirrorExists(s.mirrorPath(a.Repo)) {
 			if once != nil {
@@ -149,7 +173,7 @@ func (s *Store) patchBranchFetch(b budget, a Addr, mode fetchMode, now time.Time
 	if once != nil {
 		once[key] = step.fetchErr
 	}
-	if acrossCalls {
+	if acrossCalls && coalescer == nil {
 		patchBranchFetches.Store(key, patchBranchFetched{at: now, err: step.fetchErr})
 	}
 	return step.fetchErr
