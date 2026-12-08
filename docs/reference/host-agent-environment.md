@@ -107,7 +107,7 @@ and why "just use wrappers for everything" does not collapse the problem.
 **Reads with:** [`providers.md`](providers.md) (what a provider declares, and which agent reads
 which endpoint), [`agent-credentials.md`](agent-credentials.md#where-a-relative-env_sources-path-resolves) (what a relative
 `env_sources` path points at — the secret channel this composition hydrates),
-[`../design/host-render-target.md`](../design/host-render-target.md) (the host as one notch of
+[`host-render-target.md`](host-render-target.md) (the host as one notch of
 the confinement dial), [`pack-system.md`](pack-system.md) (the contribution model),
 [`what-yolo-is.md`](what-yolo-is.md#the-confinement-dial) (the host as one notch of the
 confinement dial). For the

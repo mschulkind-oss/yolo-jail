@@ -90,7 +90,7 @@ file a pack declares; the schema is [`pack-system.md`](pack-system.md).
 [`config-ownership.md`](config-ownership.md)
 (the write side: ownership is declared in one user-scope key, and `host_management` decides
 whether a host home keeps a capture store at all);
-[`../design/host-render-target.md`](../design/host-render-target.md)
+[`host-render-target.md`](host-render-target.md)
 (*"the `cwd` selects nothing"* — the write-side ruling this document is the read half of);
 [`report-tiers.md`](report-tiers.md) (the disclosure rule the line here obeys).
 
@@ -204,7 +204,7 @@ resolves none gets the host target. Either way the disclosure names which, and w
 
 > [!WARNING]
 > **Do not read *"the `cwd` selects nothing"* as governing this.** That ruling
-> ([`host-render-target.md`](../design/host-render-target.md)) is about the **write** side,
+> ([`host-render-target.md`](host-render-target.md)) is about the **write** side,
 > where standing somewhere would silently change what yolo does to a real home. Choosing what
 > a *report* is about is not that hazard, and the working directory is the one input that
 > already names the thing a reader means by "this jail". What this design removed is not the

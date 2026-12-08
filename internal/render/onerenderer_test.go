@@ -81,7 +81,7 @@ func TestTheEngineHasOneCaller(t *testing.T) {
 	if len(offenders) > 0 {
 		t.Fatalf("a second render path: these files call the composition engine directly, "+
 			"which is what internal/render exists to be the only one to do "+
-			"(docs/design/host-render-target.md §8 step 3). Route them through a "+
+			"(docs/reference/host-render-target.md#one-renderer-four-targets). Route them through a "+
 			"render.Target instead:\n  %s", strings.Join(offenders, "\n  "))
 	}
 }

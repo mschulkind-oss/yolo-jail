@@ -37,7 +37,7 @@ Every backend difference is classified in code using a six-state disposition voc
 contribution kind, or runtime branch cannot silently drop behavior on another setup.
 
 **Reads with:** [`macos-user-nix-and-features.md`](macos-user-nix-and-features.md) (that
-backend's inert-feature inventory), [`host-render-target.md`](../design/host-render-target.md)
+backend's inert-feature inventory), [`host-render-target.md`](host-render-target.md)
 (`render.FieldSet` — the sibling platform-blind notch census),
 [`macos.md`](../../userguide/guides/macos.md) and
 [`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md) (the user-facing

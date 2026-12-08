@@ -957,7 +957,7 @@ func hostSurfaceBytes(e *Env, surface manifest.Surface) ([]byte, error) {
 	// Through Surface.HasHostLayer rather than an inline HostSource test: the host-side
 	// `config` verbs decide the same thing about the same surfaces, and this is the call
 	// site that makes the predicate the boot path's own rather than a claim the CLI makes
-	// about it (docs/design/host-render-target.md §3.4).
+	// about it (docs/reference/host-render-target.md#one-renderer-four-targets).
 	if !surface.HasHostLayer() {
 		return nil, nil
 	}

@@ -259,7 +259,7 @@ var miseConfig = manifest.Surface{
 // data to read, so this states it — beside the surface it describes rather than beside a
 // reader, which is the same argument Surface.Mode's doc comment records and the reason
 // `yolo config ls` no longer keeps a table of its own
-// (docs/design/host-render-target.md §3.4).
+// (docs/reference/host-render-target.md#one-renderer-four-targets).
 //
 // It grows only when CORE grows a surface with a Go-supplied dynamic layer. Every name
 // must be a real core surface — TestCoreComputedSurfacesAreCoreSurfaces refuses a stale

@@ -576,7 +576,7 @@ func TestManifestWithOverridesBuiltin(t *testing.T) {
 // layers are built in Go, so there is no declaration to read (see the doc comment) — and
 // the failure mode of a stale name is the same one the hand-maintained CLI maps had: a
 // `yolo config ls` column that claims a layer stack the render does not compose
-// (docs/design/host-render-target.md §3.4). One entry, and it cannot go stale silently.
+// (docs/reference/host-render-target.md#one-renderer-four-targets). One entry, and it cannot go stale silently.
 func TestCoreComputedSurfacesAreCoreSurfaces(t *testing.T) {
 	m := BuiltinManifest()
 	keys := CoreComputedSurfaces()

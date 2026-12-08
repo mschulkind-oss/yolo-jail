@@ -6,7 +6,7 @@ package cli
 // reason the maps drifted. `surfaceHasHostLayer` and `surfaceHasComputedLayer` were
 // `map[string]bool`s of "agent/name" beside builtinLayers, and nothing in the suite
 // enumerated the surfaces to notice that three of them were missing from the second one
-// (docs/design/host-render-target.md §3.4). The shape that fixes that is not "the
+// (docs/reference/host-render-target.md#one-renderer-four-targets). The shape that fixes that is not "the
 // derivation returns the right answer for the two surfaces I thought of" — it is an
 // enumeration over the manifest, so a surface added tomorrow is covered without anyone
 // registering it here.

@@ -1127,18 +1127,18 @@ A notch is a *confinement level*, deliberately decoupled from mechanism
 (`internal/config/confinement.go`), and it is a preset over a six-primitive vector
 (`internal/render/confinement.go`) — **not a path layout**. What the env-manager corpus
 claims is portable is the **declaration**, re-rendered per notch by one renderer:
-*"what is portable is the render"* ([`host-render-target.md`](../design/host-render-target.md)), and
+*"what is portable is the render"* ([`host-render-target.md`](host-render-target.md)), and
 *"the batteries are declarative, locked, and portable across confinement levels"*
 ([`what-yolo-is.md`](what-yolo-is.md)). No built
 artifact is designed to move between notches, and I could find no doc that wishes one would.
 
 The reasons a thing *cannot* cross to the host notch are enumerated, and **none of them is a
-path**. [`host-render-target.md`](../design/host-render-target.md) heads the list — *"things whose
+path**. [`host-render-target.md`](host-render-target.md) heads the list — *"things whose
 **definition** is jail-shaped"* — and `internal/render/fieldset.go` is the same census
 in executable form: `mount` needs a mount namespace; `reads-host` *"carries a host file INTO a
 jail — meaningless when there is no jail"*; `install` must not mutate a real toolchain;
 a loophole has no client without a container. Nine manifest fields, four meaningless without a
-container, **exactly one target-independent** ([`host-render-target.md`](../design/host-render-target.md)).
+container, **exactly one target-independent** ([`host-render-target.md`](host-render-target.md)).
 
 Two specifics worth recording because they look like path problems and are not:
 

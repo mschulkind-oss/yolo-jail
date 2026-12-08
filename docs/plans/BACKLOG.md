@@ -4,6 +4,14 @@ status: in-review
 stage: DESIGN
 next: "Rule E5: the 2026-10-01 survey found no managed or defaults array that needs an append, and the guarded posture's emptied additionalDirectories was fixed without a ruling, so the one call left is whether E5 closes"
 tags: [backlog, packs, composed-config]
+design-audit:
+  content-sha256: "f31b30216af9c587d47f69efe991b3221f7885aa180113447cc21544a2b3a77b"
+  open-oqs:
+    - OQ-BK1
+    - OQ-BK2
+    - OQ-BK3
+    - OQ-E4
+    - OQ-S4
 ---
 
 # Backlog — the one implementable list
@@ -142,7 +150,7 @@ compacted into [Settled, kept for the record](#settled-kept-for-the-record)).
 | [../reference/composed-file-permissions.md](../reference/composed-file-permissions.md) | ro/rw postures, the Derived/Shared/State taxonomy, the defect audit, writer classes | touching any composed file's permissions or the capture overlay |
 | [../reference/pack-system.md](../reference/pack-system.md) | **the pack system, whole**: the `contributes[]` manifest, every kind + footprints + conflict rules (the set is pinned by `packdecl/kinds_test.go`; this row stopped carrying a count after two went stale), the one-writer rule, the compose engine, `derive`, and selection/fetch/origin-gate | authoring, debugging, or changing a pack; changing the schema or a kind |
 | [../design/environment-manager-user-stories.md](../design/environment-manager-user-stories.md) | the same design **from the outside**: five worked stories (drift across two machines, a Mac fleet rollout that hits G3 then G1, the minimal-ladder user, the agent reading its own briefing at `host`, a security questionnaire) — `BUILT` 2026-12-02: `Q9` settled by named setups, `US-D1`–`US-D10` settled and built | pressure-testing a verb's output, or deciding what `apply`/`describe` must print |
-| [../design/host-render-target.md](../design/host-render-target.md) | **the host as a reduced render target**: the two duplicated render paths and the one `Target`-parameterized renderer that replaces them, which manifest fields even apply off-container, the confinement axis (jail / macos-user / host), `FieldSet` | adding a backend, touching host-side `config reset`/`capture`, or changing the boot render |
+| [../reference/host-render-target.md](../reference/host-render-target.md) | **the host as a reduced render target**: the two duplicated render paths and the one `Target`-parameterized renderer that replaces them, which manifest fields even apply off-container, the confinement axis (jail / macos-user / host), `FieldSet` | adding a backend, touching host-side `config reset`/`capture`, or changing the boot render |
 | [../reference/what-yolo-is.md](../reference/what-yolo-is.md) | **what yolo is**: confinement as a `jail`/`guest`/`host` dial rather than a `runtime` backend choice, the description as the product, the verbs (`apply`/`apply --sealed`/`describe`, deliberately no top-level `diff`, and the unbuilt `check --at`), what a pack means per notch, and what the wider identity costs; subsystem boundaries; where composition could run; how logic ships | deciding whether a feature is jail-shaped or *where* something executes, adding a config key, or writing user-facing copy |
 | [../reference/third-party-pack-logic.md](../reference/third-party-pack-logic.md) | the projector protocol; build/source tiers; trust | implementing pack logic |
 
@@ -286,8 +294,8 @@ non-test `prism*.go` is **917 lines** (verified). And `claude/config` is **corre
 
 ## Stage G — host-side composition (found 2026-07-27) — **now sequenced in the env-manager plan**
 
-Reasoning: [../design/host-render-target.md](../design/host-render-target.md) — [§3](../design/host-render-target.md#3-the-design-inside-yolo) is the
-design (one renderer, several targets), [§6](../design/host-render-target.md#6-the-host-as-a-reduced-target) is the finding these items came from.
+Reasoning: [../reference/host-render-target.md](../reference/host-render-target.md) — [One renderer, four targets](../reference/host-render-target.md#one-renderer-four-targets) is the
+design (one renderer, several targets), [The host as a reduced target](../reference/host-render-target.md#the-host-as-a-reduced-target) is the finding these items came from.
 
 **Moved 2026-07-31.** Stage G is the host-render slice of the wider environment-manager
 vision, and its six items now live — with their full evidence, the byte-equality gate, and
@@ -312,7 +320,7 @@ sentence that used to sit here (*"G1 (Phase 0) is the one to do first, and it wa
 nothing"*) was true when it was written and is now history — G1/G2 are fixed by
 `refuseHostSideWrite` in `internal/cli/configdiff.go`. Original order G1 → G2 → G4 → G3 → G5 → G6 was preserved
 as Phase 0 → 1 → 4. **Extracting any of this into a separate util
-is settled: no** (`host-render-target.md` [§2.3](../design/host-render-target.md#23-extraction-settled-and-the-answer-is-no), decided 2026-07-27) — the field census puts the
+is settled: no** ([`host-render-target.md`](../reference/host-render-target.md#the-confinement-axis-and-fieldset), decided 2026-07-27) — the field census puts the
 boundary through the middle of a single manifest, so the capability lives in yolo as
 `internal/render`.
 

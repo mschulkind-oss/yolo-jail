@@ -2,7 +2,7 @@ package cli
 
 // confignotch_test.go pins WHICH TARGET the `yolo config` verbs compose at, now that they
 // compose through render.Target rather than through a hand-copy of the boot render
-// (docs/design/host-render-target.md §8 step 3).
+// (docs/reference/host-render-target.md#one-renderer-four-targets).
 //
 // The notch is not a detail these commands may get approximately right. It decides two
 // paths at once — which home "~" resolves against, and what "${workspace}" binds to — and

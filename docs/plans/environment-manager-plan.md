@@ -97,7 +97,7 @@ approval — is shipped and is the substrate every phase renders through
 ([`../reference/pack-system.md`](../reference/pack-system.md#selection-and-the-load-path)).
 
 **Reads with:** the design doc (the spec); [`BACKLOG.md`](BACKLOG.md) Stage G +
-[`../design/host-render-target.md`](../design/host-render-target.md) (Phase 1's
+[`../reference/host-render-target.md`](../reference/host-render-target.md) (Phase 1's
 detailed design); [`../reference/pack-system.md`](../reference/pack-system.md#selection-and-the-load-path) (the pack
 substrate); [`fill-the-matrix-principle.md`](../reference/fill-the-matrix-principle.md) (the
 constraint on how many knobs each phase may expose).
@@ -131,7 +131,7 @@ added 2026-08-01 (the `yolo host apply` bypass-leak); it depends on 1/2/4 but no
 
 ## Phase 0 — Stop the destructive host-side write  *(was BACKLOG G1 + G2)*  ✅ **SHIPPED 2026-08-01**
 
-**Design/reasoning:** `host-render-target.md` [§6.1](../design/host-render-target.md#61-finding-yolo-already-does-this-and-it-is-destructive) (the probes), [§8](../design/host-render-target.md#8-what-i-would-actually-do-in-order) step 1.
+**Design/reasoning:** [`host-render-target.md`](../reference/host-render-target.md#one-renderer-four-targets) (the probes and host-side write guards, [`9.3`](../reference/host-render-target.md#9.3)).
 **Depends on:** nothing. **Ship regardless of whether the rest happens.**
 
 > [!NOTE]
@@ -181,7 +181,7 @@ first.
 
 ## Phase 1 — One renderer, several targets (`internal/render` + `Target`)  *(was BACKLOG G4 + G5 + G3)*  ✅ **SHIPPED** (1.1–1.3 2026-08-01; **1.4 2026-08-12**)
 
-**Design/reasoning:** `host-render-target.md` [§3](../design/host-render-target.md#3-the-design-inside-yolo) (the load-bearing section), [§4](../design/host-render-target.md#4-the-four-couplings-under-a-target), [§7.1](../design/host-render-target.md#71-yolo-launches-a-jail-nothing-observable-changes).
+**Design/reasoning:** [`host-render-target.md`](../reference/host-render-target.md#one-renderer-four-targets) (one renderer, four targets) and [how the four couplings sit under a `Target`](../reference/host-render-target.md#how-the-four-couplings-sit-under-a-target).
 **Depends on:** Phase 0 (so the refactor lands on non-destructive host paths).
 
 > [!NOTE]
@@ -223,7 +223,7 @@ process `$HOME`"), and the `cli/config.go` header promising it runs "the SAME en
   approximation of the boot render and *is* the boot render against a temp home.
 - **1.3 — `FieldSet`. *(G5)*** A target declares which kinds apply; an inapplicable kind
   gets a refusal **naming the kind**, never a silent skip. The census
-  (`host-render-target.md` [§2.1](../design/host-render-target.md#21-but-measure-how-much-of-a-pack-the-host-actually-wants)): only `config` is target-independent; `program` must be
+  ([`host-render-target.md`](../reference/host-render-target.md#contribution-kind-census-on-the-host)): only `config` is target-independent; `program` must be
   refused, `mount`/`reads-host` are unavailable off-container and must be refused rather
   than emulated (a copy goes silently stale). G3 below is what a silent skip looks like
   after a year in production.
@@ -251,7 +251,7 @@ process `$HOME`"), and the `cli/config.go` header promising it runs "the SAME en
   > **Residue, closed:** the `sudo -u _yolojail` staging step and the sandbox-uid read were
   > measured on a Mac on 2026-09-10 and 2026-09-12 ([runbook item 4](runbooks/macos-user-manual-checks.md#4-content-actually-reached-the-agent)).
 
-**The one hard risk (`host-render-target.md` [§3.5](../design/host-render-target.md#35-the-two-places-this-could-go-wrong)):** this refactors the **A12-fatal boot
+**The one hard risk ([`host-render-target.md`](../reference/host-render-target.md#one-renderer-four-targets)):** this refactors the **A12-fatal boot
 path** — a regression does not misconfigure an agent, it stops jails from *starting*,
 including the one you are reading this in. **Retire it with a byte-equality check of every
 shipped pack's rendered surfaces, before and after** — the same method Stage D used to
@@ -261,7 +261,7 @@ constraints: `entrypoint` must **not** gain a `cli` dependency (the edge runs
 `genStep`'s A12 fail-closed policy stay in the *caller*, not the renderer — that split is
 what lets a host target's refusal be a message while the jail stays loud-and-halting.
 
-**Extraction is settled: no** (`host-render-target.md` [§2.3](../design/host-render-target.md#23-extraction-settled-and-the-answer-is-no), decided 2026-07-27). This
+**Extraction is settled: no** ([`host-render-target.md`](../reference/host-render-target.md#the-confinement-axis-and-fieldset), decided 2026-07-27). This
 lives in yolo as `internal/render`, not a separate util — the field census puts the
 boundary through the middle of a single manifest, and G4's value is in the *deletion* of
 the duplicate renderer, host target or not.
@@ -363,15 +363,14 @@ description (and `--json` supersedes `config dump`), and `--at` selects a notch.
 > resolves deps and offers the install). So [OQ-6](#decision-ledger)/[OQ-7](#decision-ledger)'s resolutions are recorded but
 > unconsumed. This is the single largest gap between the design doc and the tree.
 
-**Design/reasoning:** `host-render-target.md` [§6](../design/host-render-target.md#6-the-host-as-a-reduced-target) (the whole section), [§6.5](../design/host-render-target.md#65-the-posture-stated-as-a-table) postures,
-[§7.2](../design/host-render-target.md#72-the-human-manages-their-own-machine); [`program` below `jail`](../reference/what-yolo-is.md#program-below-jail).
+**Design/reasoning:** [`host-render-target.md`](../reference/host-render-target.md#the-host-as-a-reduced-target) (the reduced host target and postures); [`program` below `jail`](../reference/what-yolo-is.md#program-below-jail).
 **Depends on:** Phase 1 (`render.Host`), Phase 3 (`apply`), Phase 2 (`--at host`).
 **Before you start — decide:** nothing outstanding. [OQ-1](#decision-ledger)..[OQ-9](#decision-ledger) are all RESOLVED ([OQ-5](#decision-ledger)
 moot); the host-render shape (pure `rmw`, user-scoped, no read-in layer, no capture) and
 the confirm-gated-install detail ([OQ-6](#decision-ledger)/7) are settled and assumed below.
 
 - **4.1** `render.Host(home)` renders the applicable kinds into the real `$HOME`;
-  postures `observe` → `assert` → (maybe never) `own` ([§6.5](../design/host-render-target.md#65-the-posture-stated-as-a-table)). Default `observe`
+  postures `observe` → `assert` → (maybe never) `own` ([ownership contract](../reference/host-render-target.md#ownership-contract-host_management)). Default `observe`
   (dry-run); `assert` **regenerates only the pack's `managed` keys** and leaves the
   user's own keys — the shipped "regenerate, don't reconcile" model applied to a real
   home. **No `--revert` verb** ([OQ-1](#decision-ledger), resolved): dropping yolo's management is "stop
@@ -552,7 +551,7 @@ manifest surface, and (behind a confirm) can run the remedies including `sudo`.
 > is exactly what [what it costs](../reference/what-yolo-is.md#what-it-costs) warns against (*"a three-notch story with a broken middle"*)
 > and what user-stories **Q7** asks a ruling on.
 
-**Design:** [the confinement dial](../reference/what-yolo-is.md#the-confinement-dial), [why the middle notch is `guest`](../reference/what-yolo-is.md#why-guest-not-sandbox); `host-render-target.md` [§9.7](../design/host-render-target.md#9-open-questions--the-discussion-part), [§9.8](../design/host-render-target.md#9-open-questions--the-discussion-part).
+**Design:** [the confinement dial](../reference/what-yolo-is.md#the-confinement-dial), [why the middle notch is `guest`](../reference/what-yolo-is.md#why-guest-not-sandbox); `host-render-target.md` [`9.7`](../reference/host-render-target.md#9.7), [`9.8`](../reference/host-render-target.md#9.8).
 **Depends on:** Phase 1 (guest is a `Target`), Phase 2 (the notch exists). This is where
 "three-notch story with a broken middle" ([what it costs](../reference/what-yolo-is.md#what-it-costs)) gets fixed.
 
@@ -765,7 +764,7 @@ first two as a proposal with a leaning; each was taken on that leaning.
 | ID | Decision | Date | Status |
 | :--- | :--- | :--- | :--- |
 | OQ-1 | **No `--revert` verb on the host target.** Undo is "stop declaring the key and re-apply", which drops it with a notice (regenerate, don't reconcile). ⚠ **REVERSED 2026-09-11** (table above): `yolo host apply --revert` shipped 2026-09-12, consuming the per-key host provenance record that did not exist when this was ruled; the host-render doc keeps its `--revert` design | 2026-08-01; reversed 2026-09-11 | ⚠ reversed; `--revert` built |
-| OQ-2 | **Host management is user-scoped; the workspace contributes nothing.** What `yolo host apply` asserts is a function of the user config and the packs the user installed, never of the repo it ran from ([`host-render-target.md` §6.6](../design/host-render-target.md#66-a-host-target-is-user-scoped-not-workspace-scoped)). So two workspaces cannot collide, `${workspace}` surfaces have no referent on the host, and any host capture overlay is user- or machine-scoped, keyed by target file | 2026-08-01 | ✅ the host render takes no workspace input and prunes `${workspace}` keys (`internal/entrypoint/hostoverlayprune.go`) |
+| OQ-2 | **Host management is user-scoped; the workspace contributes nothing.** What `yolo host apply` asserts is a function of the user config and the packs the user installed, never of the repo it ran from ([`host-render-target.md` `9.5`](../reference/host-render-target.md#9.5)). So two workspaces cannot collide, `${workspace}` surfaces have no referent on the host, and any host capture overlay is user- or machine-scoped, keyed by target file | 2026-08-01 | ✅ the host render takes no workspace input and prunes `${workspace}` keys (`internal/entrypoint/hostoverlayprune.go`) |
 | OQ-3 | **Retire the `reads-host` read-*in* layer; personal settings become a local pack.** ⚠ **REVERSED 2026-09-11** by [`OQ-CO10`](../reference/config-ownership.md#oq-co10): the layer stays, declared per surface and failing closed. Never implemented before the reversal | 2026-08-01; reversed 2026-09-11 | ⚠ reversed; the layer stays |
 | OQ-4 | **On the host notch, pure `rmw`:** yolo rewrites only the keys it declares (its `managed` block and dynamic tables), fills `defaults` where a key is absent, and touches nothing else, so a key yolo owns is overwritten on the next apply and a key the agent owns is never touched. ⚠ **REVERSED 2026-09-11** by [`OQ-CO3`](../reference/config-ownership.md#oq-co3): `own` composes the whole file with a host capture store | 2026-08-01; reversed 2026-09-11 | ⚠ reversed; the reversal built 2026-09-12 |
 | OQ-5 | **Where a host capture overlay lives:** moot under [OQ-4](#decision-ledger)'s pure `rmw`. Revived by the [OQ-4](#decision-ledger) reversal, and answered by the store `<home>/.local/share/yolo-jail/host-capture/` | 2026-08-01 | ✅ the host capture store |

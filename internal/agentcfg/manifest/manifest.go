@@ -361,7 +361,7 @@ func (s Surface) ResolvedMode() string {
 // (cli.truncateSurfaceToPureRender). Those three used to consult a hand-maintained
 // `map[string]bool` of "agent/name" beside the CLI, whose comment justified itself by a
 // two-entry Go bound that no longer exists — the grants are pack DATA now
-// (docs/design/host-render-target.md §3.4). A surface's own HostSource is the declaration;
+// (docs/reference/host-render-target.md#one-renderer-four-targets). A surface's own HostSource is the declaration;
 // a map keyed on identity cannot answer for a surface it has never heard of, and answering
 // wrongly means `config ls` prints a layer stack the jail does not compose.
 func (s Surface) HasHostLayer() bool { return s.ReadsHost }

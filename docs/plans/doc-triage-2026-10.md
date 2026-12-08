@@ -47,12 +47,12 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 - **My opinion:** (a). It matches your [OQ-EW1](../design/agent-event-watchers.md#14-decision-ledger) ruling for the sibling case, a host-side sidecar: only your own config may declare host code.
 - **To graduate:** also record the 2026-10-03 Mac CI pass that its `next` names. Then split the content between [`wire-bridge.md`](../reference/wire-bridge.md) and [`host-agent-environment.md`](../reference/host-agent-environment.md).
 
-#### 5. Is `yolo host apply` a narrow convenience, or a recommended way to configure agents? ([9.2](../design/host-render-target.md#9.2))
-- **Why:** this is the "doesn't writing my real dotfiles defeat the sandbox?" worry from July. The guard its leaning relied on, refusing to install programs at the host, is gone: installs there now happen behind a confirm prompt ([9.4](../design/host-render-target.md#decision-ledger)).
+#### 5. Is `yolo host apply` a narrow convenience, or a recommended way to configure agents? ([9.2](../reference/host-render-target.md#9.2))
+- **Why:** this is the "doesn't writing my real dotfiles defeat the sandbox?" worry from July. The guard its leaning relied on, refusing to install programs at the host, is gone: installs there now happen behind a confirm prompt ([9.4](../reference/host-render-target.md#9.4)).
 - **Options:** "narrow", stated as a product position and defended in a doc; or "first-class", meaning the host is just the no-confinement setting.
 - **My opinion:** close it as already answered. Your 9.1 ruling and [`what-yolo-is.md`](../reference/what-yolo-is.md) both say yolo manages the environment first and that `yolo host` is the no-confinement setting. That is the "first-class" answer, and the confirm prompts are the guard.
 
-#### 6. Should a clash between `host_files` and a configured pack's file be caught by `yolo check`, not only at launch? ([9.6](../design/host-render-target.md#9.6))
+#### 6. Should a clash between `host_files` and a configured pack's file be caught by `yolo check`, not only at launch? ([9.6](../reference/host-render-target.md#9.6))
 - **Why:** two writers for one file are already refused, fatally. But that check runs in the launch path, so `yolo check` shows a pass and the launch then stops.
 - **Options:** leave it (the leaning), or have `yolo check` run the same collision check after it loads the packs.
 - **My opinion:** rule "leave it" for this doc and put the `yolo check` half on the backlog. The happy-path rule, that every stop names the next step, already holds, because the launch refusal names the fix.

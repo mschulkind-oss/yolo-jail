@@ -56,7 +56,7 @@ func DeriveScript(p *Pack) string {
 // surfaces composes from its static layers alone.
 //
 // This is the DECLARATION the host-side `computed` column is derived from
-// (docs/design/host-render-target.md §3.4). There is no field in pack.json to read
+// (docs/reference/host-render-target.md#one-renderer-four-targets). There is no field in pack.json to read
 // instead, and that is the finding rather than a gap: a computed layer is produced by a
 // `yolo.derive(agent, surface, fn)` call, so the registration IS the declaration, and any
 // manifest flag beside it would be a second statement of one fact — exactly the drift the

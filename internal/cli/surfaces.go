@@ -85,7 +85,7 @@ var (
 // DERIVED, and that is the point of it. This was a hand-maintained
 // `map[string]bool{"claude/settings": true, …}` sitting beside `config ls` (with a `host`
 // twin next to it), restating what the render knows structurally — the payoff
-// docs/design/host-render-target.md §3.4 promised and step 3 shipped without. It had
+// docs/reference/host-render-target.md#one-renderer-four-targets retired. It had
 // drifted, and by three surfaces: `config ls` reported no computed layer for pi/settings,
 // pi/models or claude/config (pi/models composes from nothing else, so it listed with an
 // EMPTY layer stack), and `config render --explain` omitted its "this surface also has a

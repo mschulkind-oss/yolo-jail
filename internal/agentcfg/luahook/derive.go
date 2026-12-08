@@ -402,7 +402,7 @@ type inFullTable struct{ table *lua.LTable }
 // It exists because two readers need that state and MUST NOT be able to disagree about
 // what a registration is. Derive invokes one producer and marshals its return;
 // DeriveRegistrations only lists what registered, which is how `yolo config ls` derives
-// its `computed` column (docs/design/host-render-target.md §3.4). Sharing the setup is
+// its `computed` column (docs/reference/host-render-target.md#one-renderer-four-targets). Sharing the setup is
 // the whole point: the column and the boot render then answer "does this surface have a
 // computed layer?" from one execution of one script, so the column cannot drift from the
 // render the way the hand-maintained Go map it replaced had — that map was missing three

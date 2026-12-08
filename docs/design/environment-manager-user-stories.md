@@ -83,7 +83,7 @@ banner, `yolo pack ls`, the empty-packs notice) and follows the design doc's sam
 feature does not exist yet.
 
 **Reads with:** [what-yolo-is.md](../reference/what-yolo-is.md) (the charter and confinement dial
-these stories exercise, graduated there 2026-10-16 from the environment-manager design), [host-render-target.md](host-render-target.md) ([§6](host-render-target.md#6-the-host-as-a-reduced-target) is where the
+these stories exercise, graduated there 2026-10-16 from the environment-manager design), [`host-render-target.md`](../reference/host-render-target.md) ([the host as a reduced target](../reference/host-render-target.md#the-host-as-a-reduced-target) is where the
 failures in story 2 were probed), [../plans/BACKLOG.md](../plans/BACKLOG.md) Stage G.
 
 ---

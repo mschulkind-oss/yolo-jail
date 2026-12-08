@@ -351,7 +351,7 @@ func TestDeriveEnv_NonTableReturnFails(t *testing.T) {
 // surface with none. The two run the same registration session, so a surface must appear in
 // the listing exactly when Derive finds a producer for it. `yolo config ls`'s `computed`
 // column is derived through the listing while the boot render goes through Derive
-// (docs/design/host-render-target.md §3.4) — if these two could disagree, the column would
+// (docs/reference/host-render-target.md#one-renderer-four-targets) — if these two could disagree, the column would
 // be a second opinion about the render instead of a reading of it.
 func TestDeriveRegistrationsAndDeriveAgreeOnWhatRegistered(t *testing.T) {
 	script := `

@@ -60,7 +60,7 @@ unmanaged keys (`FirstApply && EntryLosses`).
 
 **Reads with:** [`config-safety.md`](config-safety.md) (the jail's launch-time approval, whose
 mechanism this mirrors and whose flag ruling it inherits),
-[`../design/host-render-target.md`](../design/host-render-target.md) (what a host render is, and
+[`host-render-target.md`](host-render-target.md) (what a host render is, and
 what the `KindHost` notch refuses), [`composed-file-permissions.md`](composed-file-permissions.md)
 (what a composed surface's posture is once written), [`host-agent-environment.md`'s launch PATH](host-agent-environment.md#the-launch-path-and-which-copy-of-a-program-runs) (which PATH the gate's survey
 probes against).

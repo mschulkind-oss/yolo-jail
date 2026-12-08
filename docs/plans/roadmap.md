@@ -222,9 +222,8 @@ or opportunistic filler when higher-milestone lanes are idle.
     built and graduated (`yolo try`, `yolo import`, `.imported.toml`, container integration tests, and user guide);
     runtime sandbox delegation continues on the modular SandVault plugin route in `v0.24`.
 
-27. [Host render target](../design/host-render-target.md) — `BUILT` (`9.2` and `9.6` settled as designer
-    decisions, reversible by the owner; ready to graduate into reference docs when prioritized); deprioritized
-    behind confined macOS and Linux adoption.
+27. [Host render target](../reference/host-render-target.md) — built and graduated (`9.2` and `9.6`
+    settled as designer decisions, reversible by the owner).
 
 28. [Internal pack-authoring schema cleanups](../design/pack-conventions.md) — low near-term user pull:
     [pack buildable programs](../design/pack-buildable-programs.md) and

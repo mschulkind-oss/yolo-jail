@@ -242,7 +242,7 @@ func hostFileRows(t configTarget) []surfaceRow {
 // EVERY COLUMN IS DERIVED FROM THE SURFACE, and none is enumerated here. Two of them used
 // to be: `surfaceHasHostLayer` and `surfaceHasComputedLayer` were `map[string]bool`s of
 // "agent/name" living directly below this function, restating what the render knows
-// structurally — the pair docs/design/host-render-target.md §3.4 promised would die with
+// structurally — the pair docs/reference/host-render-target.md#one-renderer-four-targets retired with
 // the Target abstraction and that outlived it. A map keyed on identity cannot answer for a
 // surface it has never heard of, so adding a surface silently made this print a layer
 // stack the jail does not compose; measured, the computed map was three surfaces behind
