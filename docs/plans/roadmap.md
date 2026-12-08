@@ -91,6 +91,11 @@ approval gates for external tools, automatic disk maintenance, and optional non-
    [synthetic coverage](../reference/managed-mcp-sign-in-coverage.md); independent review and native/rootless/Mac/provider witnesses remain owed).
    [Workspace repository-scope widening (`WW-D1`–`WW-D32`)](../reference/workspace-widening.md) is built and graduated to a reference (2026-12-03).
 
+9. [Default-on background CPU priority for Linux Podman jails](../design/background-cpu-priority.md)
+   ([OQ-BCP1](../design/background-cpu-priority.md#OQ-BCP1)) — place unmapped rootless Linux Podman jails in a
+   runtime `yolo-jails.slice` with `CPUWeight=idle` (`cpu.idle=1`) so interactive desktop wakeups preempt jail
+   workloads, with a user-scope opt-out; waits on the owner's ruling on composition with mapped `resource_groups`.
+
 9. [Confinement mode strategies — explicit boundaries and posture-change control](../design/confinement-mode-strategies.md) —
    define one conscious, documented strategy per setup (`podman-self`, `apple-container-self`, `seatbelt-self`,
    `seatbelt-yolo-account`, `yolo host`) with explicit non-goals and posture-change control so modes never
