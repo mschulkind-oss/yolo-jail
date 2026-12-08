@@ -1,9 +1,10 @@
 ---
 title: "Computed briefings: current-tree implementation handoff"
-date: 2026-10-28
-status: in-review
-stage: DESIGN
-next: "Resolve OQ-CBP1 and OQ-CBP2; materialize and verify the specified operation controls in an authorized implementation lane"
+date: 2026-12-08
+status: accepted
+stage: DECIDED
+planning-actions: none
+next: "Materialize and verify the specified operation controls in an authorized implementation lane"
 depends-on:
   - computed-briefings.md
   - ../reference/pack-system.md
@@ -22,8 +23,10 @@ unchanged from `e02bb526bc5b4d59fa5ba7293163cdee44f3ff78`. The accepted design a
 handoff were read in full. The three printed baseline red controls below were observed by the
 prior planner using temporary tests, then removed; this continuation ran no software tests or
 mutation probes. Exact operation fixtures, assertions and deletion controls are now specified
-as **unexecuted test recipes**, not runtime evidence. Two observable access-projection choices
-remain pending. This is not a ready-to-build claim or authorization to implement.
+as **unexecuted test recipes**, not runtime evidence. The two observable access-projection
+decisions ([OQ-CBP1](computed-briefings.md#OQ-CBP1) and [OQ-CBP2](computed-briefings.md#OQ-CBP2))
+are settled in the design as designer decisions (overturnable by the owner). This is not a
+ready-to-build claim or authorization to implement.
 
 **Design:** [computed briefings](computed-briefings.md). **Precedence:** the design wins on
 behavior; the tree wins on cosmetic facts; the plan is advice and is the first thing to be wrong.
@@ -191,7 +194,10 @@ authority fields. New readers accept version 1 with or without it; older JSON re
 this additive member. Validate its identities against that file's approved scope, not current
 workspace config. Missing metadata reads as an empty remote mapping, never a new host read;
 retain all concrete repositories/grants that can be normalized from the old file. The singleton
-projection alone waits on [the recorded mismatch](computed-briefings.md#OQ-CBP1).
+projection follows normalized unanimity ([OQ-CBP1](computed-briefings.md#OQ-CBP1)): expose
+`remotes[name]` only when all approved URLs for `name` normalize via `gitproto.Identity` to one
+repository identity, and omit ambiguous remote names from `remotes` while keeping all concrete
+approved identities in `repos`.
 
 **New, proposed:** an error-bearing core carrier of source → approved scope form, concrete
 repository entries, raw remote-name/identity associations, grants, effective allowed kinds,
@@ -275,8 +281,9 @@ matching live scope that could not be decoded/read. One bounded source transacti
 parts; filter working entries by `Live`, workspace, approved identity, `WorkingBranch` and
 `refs/heads/`, then sort names with declared grants taking `why=declared` precedence for an
 overlap. Existing `Store.Working` stays unchanged; no scope/store lock is recursively acquired.
-Snapshot values are copied before releasing the lock. Attach's scope-read exception projects
-false with the accepted reason; other read errors wait on [the explicit failure ruling](computed-briefings.md#OQ-CBP2).
+Snapshot values are copied before releasing the lock. Attach's scope-read exception projects false with the accepted reason; other snapshot,
+scope-discovery, or working-store read errors are fatal to the invoking composition and
+operation ([OQ-CBP2](computed-briefings.md#OQ-CBP2)).
 
 **New, proposed:** `brokerstore.ReadAccessSnapshot` is the context-bounded access snapshot that
 reads matching live scopes, read diagnostics, and live working entries under one source
@@ -292,9 +299,10 @@ The existing source locks already serialize broker decisions and scope replaceme
 Attach read failure produces the design's `running=false`, `why_not="its scope could not be
 read"`, and attach may continue **if the producer succeeds**. Unknown-source, producer, and
 read-declaration failures remain fatal. The API must distinguish unreadable matching scope
-from no live broker; `LiveFilesContext` alone cannot do that today. Snapshot/store error
-projection outside this specified attach case is conditional on [OQ-CBP2](computed-briefings.md#OQ-CBP2);
-do not silently treat unknown working-set data as complete.
+from no live broker; `LiveFilesContext` alone cannot do that today. Outside this specified
+attach case, snapshot/store read failures are fatal to the invoking composition and operation
+([OQ-CBP2](computed-briefings.md#OQ-CBP2)); do not silently treat unknown working-set data as
+complete.
 
 ### C4 — error-bearing batch composition
 
@@ -415,14 +423,19 @@ Use running-tree and authenticated mechanics readers for the refresh request. Ap
 metadata/snapshot decides access even when another apply step failed; E implements these new
 APIs rather than waiting for another lane to implement its own component.
 
-## Pending observable access-projection decisions
+## Settled observable access-projection decisions
 
-Two gaps found in current-source planning, [OQ-CBP1](computed-briefings.md#OQ-CBP1) (which repository identity one remote name
-exposes when it has several URLs) and [OQ-CBP2](computed-briefings.md#OQ-CBP2) (what happens when access snapshot/store reads
-fail outside the attach scope-file exception), are recorded as open questions in
-[the design](computed-briefings.md#open-questions-from-current-source-planning). They do not
-reopen the three settled computed-briefing rulings. Root must route the chosen behavior into
-that authority before dispatching affected implementation.
+Two gaps found in current-source planning are settled in
+[the design's Decision Ledger](computed-briefings.md#decision-ledger) as designer decisions
+(2026-12-08, overturnable by the owner); they do not reopen the three owner rulings:
+
+- [OQ-CBP1](computed-briefings.md#OQ-CBP1): remote-name projection uses normalized unanimity —
+  expose `remotes[name]` only when all approved URLs for `name` normalize via `gitproto.Identity`
+  to one repository identity, and omit ambiguous remote names from `remotes` while keeping all
+  concrete approved identities in `repos`.
+- [OQ-CBP2](computed-briefings.md#OQ-CBP2): outside the explicit attach unreadable-scope
+  exception, access snapshot, scope-discovery, and working-store read failures are fatal to the
+  invoking composition and operation; never publish incomplete facts.
 
 ## Permanent caller-red controls
 
@@ -911,21 +924,18 @@ manifest declarations. Delete native refresh fatal return to make the error row 
 native projection-to-refresh connection to make actual-facts positives red. Real native and
 Apple Container delivery remain platform/CI verification, not Linux fixture proof.
 
-Owner choices remain **conditional**, not accepted failure policy:
+Settled access-projection rows (designer decisions, 2026-12-08; owner may overturn):
 
 - [OQ-CBP1](computed-briefings.md#OQ-CBP1): test raw carrier round-trip with one remote holding `url` A and
-  `pushurl` B. If owner selects omission of ambiguous names, assert no `origin` for A≠B.
-  If owner selects singleton only for normalized unanimity, assert `origin=github.com/o/r`
-  for several equivalent URL spellings, absent for A≠B. Do not select first/fetch/push by
-  ordering. Pin the chosen equal-identity and distinct-identity expectations only after ruling.
+  `pushurl` B. Assert `origin=github.com/o/r` when several approved URL spellings normalize to
+  the same identity, and assert `origin` is omitted from `remotes` (while both concrete
+  identities remain in `repos`) when A and B normalize to distinct identities. Do not select
+  first/fetch/push by ordering.
 - [OQ-CBP2](computed-briefings.md#OQ-CBP2): inject working-store/transaction error `snapshot-broken` at actual
-  Run/attach/apply snapshot acquisition, not Lua. **If fatal is ruled**, require operation
-  rc 1, no batch publication/session delivery, appropriate fresh unwind or live preservation,
-  and live-apply mutations retained. **If a nonfatal false-source projection is ruled**, require
-  precisely the owner-specified source/reason and empty/withheld fields, successful producer
-  prose and operation completion; never silently assert stale/partial facts are valid. No such
-  nonfatal field/reason policy is selected here. Attach's accepted matching unreadable-scope
-  exception above is unconditional and distinct from this outer snapshot error.
+  Run/attach/apply snapshot acquisition, not Lua. Assert fatal failure: operation rc 1, no batch
+  publication/session delivery, appropriate fresh unwind or live preservation, and live-apply
+  mutations retained. Attach's accepted matching unreadable-scope exception above is distinct
+  from this outer snapshot error.
 
 **Unexecuted RED/green commands for the authorized builders**, after fixture/API materialization:
 
@@ -940,13 +950,22 @@ Record actual argv/base, fixture path, direct exit and expected assertion text a
 and each single-call deletion. Keep these permanent tests in the named implementation units;
 this docs-only continuation installs none and makes no executed-operation claim.
 
-## Ordered build units
+## Tasks
 
 Every unit reports baseline SHA, installed test path, actual red output, green gates, caller
 mutation control result, and any cosmetic drift. Every unit stops on the shared precedence
 conditions. Commit messages are proposals to use exactly once the respective unit is green.
 
-### A — declarations and virtual-source governance (independent after manifest handoff)
+### Task t1: Declarations and virtual-source governance
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Verify:** `go test -short -timeout 120s ./internal/packdecl ./internal/packload`
+- **Criteria:**
+  - **c1:** Pack briefing contributions accept `derive` and `reads` declarations in both TOML and JSON manifests with strict/tolerant parity, preserving `describes`, source locations, selected-pack audience validation, and remainder sources.
+  - **c2:** Physical/virtual source collisions (including empty physical files) are refused, interleaved physical/virtual ordering and original-governor metadata survive clones, and `SourceKey`/`carriesFor` treat a producer as content without requiring a physical file read.
+  - **c3:** Unit tests in `internal/packdecl` and `internal/packload` cover declaration validation, collision refusal, clone preservation, and JSON/TOML parity.
 
 - **Settled, do not re-open:** producer declaration and registration pair both ways; missing
   registration warns, undeclared registration refuses; producer output takes the virtual file's
@@ -960,11 +979,20 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 - **Change:** only A's map fence. Preserve `describes`, source locations, selected-pack audience
   validation and remainder sources. Update `SourceKey`/`carriesFor` so a producer counts as
   content without requiring a nonexistent file read.
-- **Gates:** `go test -short ./internal/packdecl ./internal/packload`.
 - **Fence:** no VM execution, config approval, scopes, host writes, or private pack edits.
 - **Commit:** `feat(packs): declare computed briefing sources`.
 
-### B — narrow Lua producer and inspection (independent core, CLI after A)
+### Task t2: Narrow Lua producer and inspection
+
+- **Seat:** build
+- **After:** t1
+- **Waits on questions:** none
+- **Verify:** `go test -short -timeout 120s ./internal/agentcfg/luahook ./internal/packload ./internal/cli`
+- **Criteria:**
+  - **c1:** Isolated Lua producer sessions expose only `notch`, destination `agent`, and declared `access` reads ([OQ-CB1](computed-briefings.md#OQ-CB1), [OQ-CB2](computed-briefings.md#OQ-CB2)), run one session per pack/composition with a 5-second budget, and enforce a strict string return of at most 64 KiB ([OQ-CB3](computed-briefings.md#OQ-CB3)).
+  - **c2:** Duplicate registrations, undeclared access reads, timeouts, non-string or >64 KiB returns, and Lua errors fail fatally; missing registrations warn and surplus registrations refuse; per-destination input mutations cannot leak across destinations.
+  - **c3:** `yolo pack lint` lists `derive:<name> → <agents> (reads access: ...)` without invoking producer bodies, and footprint inspection exposes declared reads before launch without adding a new credential/exec banner.
+  - **c4:** Unit tests in `internal/agentcfg/luahook`, `internal/packload`, and `internal/cli` cover isolation, timeout, size limits, pairing errors, and lint/footprint output.
 
 - **Settled, do not re-open:** only `notch`, destination `agent`, declared `access`; one session
   per pack/composition; five-second budget; strict string result ≤64 KiB; failure fatal.
@@ -981,11 +1009,20 @@ conditions. Commit messages are proposals to use exactly once the respective uni
   the declared read before launch without adding a new credential/exec banner. Source-universe
   contract C5 below is required before treating unselected as known. Unknown-source checks
   are C's, not a hardcoded git registry.
-- **Gates:** `go test -short ./internal/agentcfg/luahook ./internal/packload ./internal/cli`.
 - **Fence:** no start/disposition inference, no scope reads in Lua, no grants or typed settings.
 - **Commit:** `feat(briefing): evaluate isolated Lua producers`.
 
-### C — approved facts and snapshots (independent core; integration follows carrier handoff)
+### Task t3: Approved facts and snapshots
+
+- **Seat:** build
+- **After:** t1
+- **Waits on questions:** none
+- **Verify:** `go test -short -timeout 120s ./internal/config ./internal/brokerscope ./internal/brokerstore ./internal/cli/run`
+- **Criteria:**
+  - **c1:** Core projects applied (never configured) broker access facts with sorted concrete repository identities, wildcard expansion, broker start truth, and optional unselected sources represented as present with `running = false`.
+  - **c2:** Remote-name projection applies normalized unanimity ([OQ-CBP1](computed-briefings.md#OQ-CBP1)): `remotes[name]` is exposed only when all approved URLs for `name` normalize via `gitproto.Identity` to one identity, and ambiguous remote names are omitted from `remotes` while all concrete approved identities remain in `repos`.
+  - **c3:** Outside the explicit attach unreadable-scope exception (`running = false`, `why_not = "its scope could not be read"`), access snapshot, scope-discovery, and working-store read failures are fatal to the invoking composition and operation ([OQ-CBP2](computed-briefings.md#OQ-CBP2)).
+  - **c4:** Source-universe validation uses the installed/configured brokered-manifest discovery universe (rejecting typos such as `gti` with suggestion `git` and rejecting unselected non-optional sources), and caller-driven tests pin gate recording → keeper restoration → scope write, `startLoopholesMatching`, attach snapshot acquisition, and working-store snapshot reads.
 
 - **Settled, do not re-open:** applied, never configured; sorted concrete identities;
   wildcard expansion; broker start truth; source-not-selected optional entry is present/false.
@@ -1007,12 +1044,21 @@ conditions. Commit messages are proposals to use exactly once the respective uni
   adapter after C5's declaration-lookup handoff, not pretend an exported generic suggestion
   API or an all-unselected source registry exists. Reject `gti` with suggestion
   `git`; reject real unselected source unless optional; inspect brokered manifests, not pack slug.
-- **Gates:** `go test -short ./internal/config ./internal/brokerscope ./internal/brokerstore ./internal/cli/run`.
 - **Fence:** no credential reads, broker-policy widening, current-branch query, or universal
   config/schema redesign; carrier overlap is serialized with its owner.
 - **Commit:** `feat(briefing): project approved broker access facts`.
 
-### D — all composition callers and fatal publication (after A/B/C)
+### Task t4: Composition callers and fatal publication
+
+- **Seat:** build
+- **After:** t2, t3
+- **Waits on questions:** none
+- **Verify:** `go test -short -timeout 120s ./internal/cli/run ./internal/entrypoint ./internal/jailcontent ./internal/cli`
+- **Criteria:**
+  - **c1:** All briefing producers evaluate to completion in a batch before any destination file is published, called once per admitted deduplicated destination across fresh launch (`Run`/`keeper.run`), normal and legacy attach, and `yolo host apply` (`applyHost`).
+  - **c2:** Producer or snapshot failure aborts the invoking operation with no partial or stale briefing publication: fresh launch starts no agent and unwinds owned services, attach aborts without stopping the running jail, and `yolo host apply` leaves prior files untouched ([OQ-CB3](computed-briefings.md#OQ-CB3), [OQ-CBP2](computed-briefings.md#OQ-CBP2)).
+  - **c3:** Attach loads running pack sources through `runningJailPackView`/`loadPackTree` and evaluates against live applied access rather than newly requested config; host composition projects `access` as false with no broker.
+  - **c4:** Permanent caller-red controls in `internal/cli/run`, `internal/entrypoint`, `internal/jailcontent`, and `internal/cli` pin request transfer, marker-time publication, and fatal error propagation.
 
 - **Settled, do not re-open:** one call per admitted deduplicated destination; host has no
   broker; fresh launch starts no agent on failure; attach failure leaves existing jail running.
@@ -1030,11 +1076,20 @@ conditions. Commit messages are proposals to use exactly once the respective uni
   in `stagePacks`; attach loads running pack sources through `runningJailPackView`/`loadPackTree`
   and evaluates using live applied access, regardless of current cfg requests. Normal and
   legacy attach paths both propagate fatal producer errors. Host report uses the same batch.
-- **Gates:** `go test -short ./internal/cli/run ./internal/entrypoint ./internal/jailcontent ./internal/cli`.
 - **Fence:** no E live-apply hunks, no changing skills failure policy, no host grant query.
 - **Commit:** `feat(briefing): compose producers before publishing destinations`.
 
-### E — live scope refresh and delivery (after D)
+### Task t5: Live scope refresh and delivery
+
+- **Seat:** build
+- **After:** t4
+- **Waits on questions:** none
+- **Verify:** `go test -short -timeout 120s ./internal/cli/run -run 'Test.*(ComputedBriefing|LiveApplyBriefing|ConfigApply)'`
+- **Criteria:**
+  - **c1:** Scope-changing `configApply` and `applyAtAttach` recompose computed briefings once from the actual written scopes under the launch lock (with source locks released before Lua) using the running pack tree and applied mechanics.
+  - **c2:** Unchanged, record-only, non-running, or unknown-runtime applies do not spuriously refresh; partial multi-file scope replacements compose only actual written state; working-set pushes alone do not trigger re-render.
+  - **c3:** A post-replacement producer or snapshot failure fails the apply operation without publishing partial text, propagates cleanly through attach apply, and preserves `foldApplied`'s truthful report of completed scope mutations ([OQ-CB3](computed-briefings.md#OQ-CB3), [OQ-CBP2](computed-briefings.md#OQ-CBP2)).
+  - **c4:** Caller-driven tests in `internal/cli/run` cover live apply refresh, lock ordering, partial replacement, macos-user per-session applied scopes, and post-replacement failure propagation.
 
 - **Settled, do not re-open:** scope-changing apply composes from what it wrote, under the launch
   lock; working-set push alone does not render; failed producer fails apply, without fallback.
@@ -1050,8 +1105,6 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 - **Change:** E's fence. Compose once after the applicable scope step group, before successful
   operation completion. Do not silently map producer failure to pending/restart or omit it
   from the void attach apply path. Preserve `foldApplied`'s truthful partial state.
-- **Gates:** `go test -short ./internal/cli/run -run 'Test.*(ComputedBriefing|LiveApplyBriefing|ConfigApply)'`;
-  targeted integration cases below, once the code/fixtures exist.
 - **Fence:** no auto-restart, no rollback of completed approval/grants, no broker-triggered writes.
 - **Commit:** `feat(briefing): refresh computed prose after live scope apply`.
 
@@ -1099,12 +1152,11 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 ## Don't
 
-- Do not build affected access projections until the two pending observable decisions are
-  recorded in the behavioral authority. Once separately authorized, the responsible units
-  materialize their proposed interfaces/fixtures/permanent tests, obtain behavioral RED before
-  implementing the caller, then run caller-deletion controls after green and restore source.
-  C1–C5 and live-apply signatures above are their engineering work, not preexisting APIs or
-  executed-control admission gates. Precise recipes are the planning deliverable.
+- Once separately authorized, the responsible units materialize their proposed
+  interfaces/fixtures/permanent tests, obtain behavioral RED before implementing the caller,
+  then run caller-deletion controls after green and restore source. C1–C5 and live-apply
+  signatures above are their engineering work, not preexisting APIs or executed-control
+  admission gates. Precise recipes are the planning deliverable.
 - Do not read full config into producers, add typed settings preemptively, publish pack facts,
   probe logins, widen credentials/grants, or treat generated prose as broker authority.
 - Do not activate the old seed, implement in a private user's pack, or reinterpret an unknown
@@ -1121,8 +1173,9 @@ The current source confirms the feature gap: `Contribution` has no briefing `der
 refresh/render never evaluate one. The old seed's static map did not cover the keeper boundary,
 applied remote-name carrier, live kind eligibility, or incremental-publication failure.
 
-Before affected implementation dispatch, route the two observable gaps into the behavioral
-authority. This plan supplies [precise operation recipes](#operationcaller-regression-recipes),
+The two observable access-projection decisions ([OQ-CBP1](computed-briefings.md#OQ-CBP1) and
+[OQ-CBP2](computed-briefings.md#OQ-CBP2)) are now recorded in the behavioral authority. This
+plan supplies [precise operation recipes](#operationcaller-regression-recipes),
 not executed closure. In the first separately authorized responsible unit, materialize its
 interface, fixtures and permanent tests; record expected behavioral RED before implementing
 that caller. After green, run the specified production-call deletion controls and restore
@@ -1135,7 +1188,7 @@ review may be explicitly skipped for this planning change; neither that skip nor
 render/link checks is equivalent to a HIGH code review or the separately requested
 whole-document review.
 
-The [roadmap's computed-briefings entry](../plans/roadmap.md) routes this
-plan's pending [remote projection](computed-briefings.md#OQ-CBP1) and [snapshot failure](computed-briefings.md#OQ-CBP2) questions at the
-existing priority position. The accepted design's three original owner rulings remain settled;
-this routing is not plan readiness or authorization to implement.
+The [roadmap's computed-briefings entry](../plans/roadmap.md) tracks this plan alongside its
+settled [remote projection](computed-briefings.md#OQ-CBP1) and [snapshot failure](computed-briefings.md#OQ-CBP2)
+decisions. The accepted design's three original owner rulings remain settled; this update is
+not plan execution or authorization to implement.

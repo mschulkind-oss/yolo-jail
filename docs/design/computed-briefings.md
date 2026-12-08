@@ -1,9 +1,9 @@
 ---
 title: "A briefing that knows what this jail may push: computed pack prose"
-date: 2026-10-27
-status: in-review
-stage: DESIGN
-next: "Complete the implementation plan against the current tree"
+date: 2026-12-08
+status: accepted
+stage: DECIDED
+next: "Implement computed briefings from computed-briefings-plan.md"
 tags: [briefing, packs, derive, lua, broker, grants, git, design]
 summary: "Core supplies approved facts directly; producers see named facts, not full config, and producer failures abort the composition and invoking operation."
 vantage:
@@ -12,9 +12,9 @@ vantage:
 
 # A briefing that knows what this jail may push: computed pack prose
 
-**Status:** 2026-10-27. The three owner rulings are recorded; nothing is built. The system facts
-retained here were checked against the 2026-10-24 snapshot (`3aba3dad3`); this docs-only update
-did not re-audit implementation claims.
+**Status:** 2026-12-08. Nothing built. The three owner rulings (2026-10-27) and two designer
+access-projection decisions (2026-12-08, overturnable by the owner) are recorded. The system
+facts in [§2](#2-what-exists-today) were spot-checked against the current tree.
 
 > **In short.** A pack's briefing producer reads approved core facts directly through named,
 > declared inputs. Producers see named facts, not the effective config; a pack may later use its
@@ -42,7 +42,7 @@ than delivering incomplete briefing text.
 **Needs your ruling:** None.
 
 **Reads with:** [`computed-briefings-plan.md`](computed-briefings-plan.md) (the current-tree
-implementation plan; access-projection clarification and operation controls remain unfinished),
+implementation plan; operation controls remain unexecuted until implementation),
 [`config/rulings.md`](../reference/config/rulings.md) (renames the grant config this design reads; the
 dependency is in [§3.2](#32-what-a-producer-reads)), [`git-broker.md`](../reference/git-broker.md) (what each
 git grant lets a push do).
@@ -246,6 +246,16 @@ Rules:
   declined is absent. This is the body's existing rule extended to pack prose.
 - **A wildcard is expanded.** A grant on `*` appears on every approved repository; a producer
   never sees `*`.
+- **Multi-URL remotes use normalized unanimity** *(designer decision, 2026-12-08; owner may
+  overturn)*. Because a git remote can carry multiple `url` and `pushurl` entries
+  (`ReadAllRemotes`), core retains the raw approved remote associations rather than parsing
+  display labels, normalizes each approved URL for a remote name with `gitproto.Identity`, and
+  deduplicates the resulting repository identities. `ctx.access.<source>.remotes[name]` is exposed
+  if and only if all approved URLs for `name` normalize to a single repository identity (for
+  example, an HTTPS `url` and an SSH `pushurl` pointing to the same `github.com/o/r`). When a
+  remote's approved URLs normalize to two or more distinct identities — or none — that remote
+  name is omitted from `remotes` rather than silently choosing fetch or push precedence, while
+  every concrete approved repository identity remains in `repos`.
 - **Concept names, not config names.** `push_new_branches` and `push_branches` survive the
   readable-config rename of `brokered` to `allow` and `requests`, and of grant kinds to `fetch` and `push`
   ([the grant mapping there](../reference/config/user-config.md#what-a-jail-may-do-with-your-logins)). A producer reads the
@@ -335,6 +345,7 @@ per-project text there would mean writing into each repository, which
 | A declared `derive` with no registration | nothing delivered; a warning naming the line | the human at launch; `yolo pack lint` |
 | A registration no line declares | refused, naming the line to add | the human at launch; `yolo pack lint` |
 | The scope file of a running jail cannot be read on attach | the source is `running = false` with `why_not` *"its scope could not be read"*; the attach goes ahead | the agent, in the text its producer writes |
+| Access snapshot, scope-discovery, or working-store read fails outside the attach unreadable-scope exception | Fatal *(designer decision, 2026-12-08; owner may overturn)*: the invoking composition and operation abort without publishing incomplete facts, matching the producer-failure posture (fresh launch starts no agent and unwinds owned services; attach aborts without stopping the running jail; live `yolo config apply` reports failure while retaining completed scope mutations). | the human, naming the failing store or scope read and the repair step |
 
 Every refusal above names its next step, as the
 [happy path principle](../reference/happy-path-principle.md) requires.
@@ -349,6 +360,8 @@ Every refusal above names its next step, as the
 | A `branch main` grant | `push_branches = { {name="main", why="declared"} }` |
 | New branches only | `push_new_branches = true`; `push_branches` lists the branches this workspace created earlier |
 | Several remotes, different grants | one `repos` entry each; `remotes` says which is `origin` |
+| A remote with several approved URLs normalizing to one identity | `remotes.<name>` holds that single identity |
+| A remote whose approved URLs normalize to distinct identities | `<name>` is omitted from `remotes`; every concrete approved identity still appears in `repos` |
 | A workspace with no remotes | `remotes = {}`, `repos = {}` |
 
 ## 4. Worked example: the maintainer's finishing rules
@@ -488,37 +501,6 @@ No `if` reaches the agent: each one reads a single instruction.
 3. **Re-composition at `yolo config apply`.** Small, and it closes the mid-jail gap for new
    sessions.
 
-## Open questions from current source planning
-
-These two gaps were found while planning against the current source
-([the plan](computed-briefings-plan.md#pending-observable-access-projection-decisions)). They do
-not reopen the three settled rulings above.
-
-1. 💬 **OQ-CBP1: Which repository identity does one remote name expose when it has several URLs?**
-
-   <!-- vantage: question id=OQ-CBP1 -->
-
-   `ReadAllRemotes` retains multiple `url` and `pushurl` values for one name, while the
-   accepted `ctx.access.git.remotes[name]` is one identity. Raw approved associations will be
-   retained; display labels will not be parsed. Safe alternatives are omitting an ambiguous
-   name, or exposing one identity only when all approved URLs normalize to the same identity.
-   Selecting a distinct fetch or push URL silently would prescribe a new finishing behavior.
-
-   **Answer:** Pending; no singleton projection is claimed settled here.
-
-2. 💬 **OQ-CBP2: What happens when access snapshot/store reads fail outside the attach scope-file exception?**
-
-   <!-- vantage: question id=OQ-CBP2 leaning="Fail the invoking composition on snapshot/store-read errors outside the accepted attach scope-file exception; do not publish incomplete facts." -->
-
-   Attach has an explicit unreadable-scope false-source exception. The design does not specify
-   other scope-discovery or working-store failures; hiding them as empty branches could deliver
-   incomplete finishing instructions.
-
-   _Leaning:_ Fail the invoking composition on snapshot/store-read errors outside the accepted
-   attach scope-file exception; do not publish incomplete facts.
-
-   **Answer:** Pending; this proposal is not an owner ruling.
-
 ## Decision Ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
@@ -526,3 +508,5 @@ not reopen the three settled rulings above.
 | <a id="OQ-CB1"></a>[OQ-CB1](#decision-ledger) | Core supplies approved facts directly through named, declared reads; no pack-published proxy API | 2026-10-27 | [§3.2 What a producer reads](#32-what-a-producer-reads) | — |
 | <a id="OQ-CB2"></a>[OQ-CB2](#decision-ledger) | Producers receive named facts, not the whole effective config; pack-owned typed settings may be added when a real need appears | 2026-10-27 | [§3.2 What a producer reads](#32-what-a-producer-reads) | — |
 | <a id="OQ-CB3"></a>[OQ-CB3](#decision-ledger) | Producer Lua error, timeout, invalid return, or oversized return is fatal to its composition and invoking operation; no stale, partial, or fallback briefing is delivered | 2026-10-27 | [§3.6 Failure modes](#36-failure-modes) | — |
+| <a id="OQ-CBP1"></a>[OQ-CBP1](#decision-ledger) | *(Designer decision; owner may overturn)* Remote-name projection uses normalized unanimity: expose `remotes[name]` only when all approved URLs for `name` normalize via `gitproto.Identity` to one repository identity; omit ambiguous remote names from `remotes` while keeping all concrete approved identities in `repos` | 2026-12-08 | [§3.2 What a producer reads](#32-what-a-producer-reads) | — |
+| <a id="OQ-CBP2"></a>[OQ-CBP2](#decision-ledger) | *(Designer decision; owner may overturn)* Outside the explicit attach unreadable-scope exception, access snapshot, scope-discovery, and working-store read failures are fatal to the invoking composition and operation; never publish incomplete facts | 2026-12-08 | [§3.6 Failure modes](#36-failure-modes) | — |
