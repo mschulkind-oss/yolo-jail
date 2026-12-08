@@ -73,7 +73,7 @@ var registry = map[string]func(args []string) int{
 	"audit":      runAudit,
 	"approve":    runApprove,
 	"github":     runGithub,
-	// Host-only herdr approval notifier and readiness check (herdr.go; docs/design/herdr-approvals.md).
+	// Host-only herdr approval notifier and readiness check (herdr.go; docs/reference/herdr-approvals.md).
 	"herdr": runHerdr,
 	// A host command a human runs, delivered to the jail (hostrun.go); Main routes it early too.
 	"host-run": runHostRunVerb,

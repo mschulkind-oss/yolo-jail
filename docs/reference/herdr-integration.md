@@ -51,7 +51,7 @@ ever crosses into a jail** ([HR-D2](#HR-D2), [HR-D13](#HR-D13)).
   per-agent extensions under `host_management = "own"`, owning
   [OQ-HR5](herdr-agent-integration.md#OQ-HR5)–[OQ-HR7](herdr-agent-integration.md#OQ-HR7)
   and [OQ-HR9](herdr-agent-integration.md#OQ-HR9).
-- [`herdr-approvals.md`](../design/herdr-approvals.md): remote approval front end built on the
+- [`herdr-approvals.md`](herdr-approvals.md): remote approval front end built on the
   launcher's pane tokens (`yolo_jail`, `yolo_project`).
 - [`jail-keeper.md`](jail-keeper.md): the
   per-jail keeper that isolates container jails from herdr pane-close signal bursts
@@ -219,7 +219,7 @@ dim/warning line naming `YOLO_NO_HERDR=1` and the launch proceeds with the hint 
    ```
    herdr displays `--title` on the pane border (for split panes by default, or every pane when
    `[ui] pane_borders = "always"`). The `yolo_jail` and `yolo_project` tokens feed
-   [`herdr-approvals.md`](../design/herdr-approvals.md).
+   [`herdr-approvals.md`](herdr-approvals.md).
 
 When `HERDR_ENV=1`, `YOLO_NO_HERDR!=1`, `HERDR_PANE_ID` is non-empty, `argv[0]` is a selected
 pack's program, the `herdr` pack is not selected, and a selected pack is covered by

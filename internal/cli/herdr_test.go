@@ -355,7 +355,7 @@ func TestHerdrOnRequestPaneListFailureStaysExit0(t *testing.T) {
 }
 
 func TestHerdrOnRequestDoesNotConsumeStdinOnFallback(t *testing.T) {
-	// Pin HA-D2 / §9: a chained hook (`yolo herdr on-request || fallback`) must still receive
+	// Pin HA-D2 (docs/reference/herdr-approvals.md): a chained hook (`yolo herdr on-request || fallback`) must still receive
 	// the request JSON on stdin when herdr answers no_foreground_client and on-request exits 3.
 	r, w, err := os.Pipe()
 	if err != nil {

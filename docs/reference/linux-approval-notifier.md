@@ -36,7 +36,7 @@ changes — see [Verification and limits](#verification-and-limits).
 (P-1 through P-9 findings and NG-D5),
 [`linux-notification-capture.md` §4.2](../design/approval-experience/linux-notification-capture.md#42-the-notifier-candidate)
 (headless mako/swaync captures of the earlier `ff92fabc4` candidate),
-[`herdr-approvals.md`](../design/herdr-approvals.md) (chaining `yolo herdr on-request` with this hook).
+[`herdr-approvals.md`](herdr-approvals.md) (chaining `yolo herdr on-request` with this hook).
 
 | Part | Lives in |
 | :--- | :--- |

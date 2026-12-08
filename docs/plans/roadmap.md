@@ -281,7 +281,8 @@ or opportunistic filler when higher-milestone lanes are idle.
     (built and graduated; real-host, rootless Podman, and macOS measurements remain),
     [herdr per-agent integration (`HAI-D1`–`HAI-D12`)](../reference/herdr-agent-integration.md#decision-ledger)
     (built across all seven agents and graduated; real-herdr pane and Mac measurements remain),
-    and [approvals in herdr (`HA-D1`–`HA-D20`)](../design/herdr-approvals.md#decision-ledger).
+    and [approvals in herdr (`HA-D1`–`HA-D20`)](../reference/herdr-approvals.md#decision-ledger)
+    (built and graduated; live remote-herdr check remains).
 
 42. [Environment-manager user stories (`US-D1`–`US-D10`)](../reference/what-yolo-is.md#why-its-this-way) —
     built and graduated into [`what-yolo-is.md`](../reference/what-yolo-is.md); live host/jail
@@ -524,9 +525,13 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     to `seatbeltProfile` if M1 finds it open per [PA-D14](../reference/image-paste.md#PA-D14)), Darwin terminal-proxy runtime
     verification, real-terminal single-chunk Ctrl+V delivery, and path-paste attachment across all eight shipped agents.
 
+74. A human with a second machine clears [herdr approvals' live remote-herdr check](../reference/herdr-approvals.md#unverified-with-a-live-remote-herdr):
+    `ssh` into the host running `herdr` with `[ui.toast] delivery = "terminal"` and `herdr --remote <host> --remote-keybindings server`,
+    triggering a brokered approval and answering through `prefix+a`.
+
 ## Boundaries
 
-74. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
+75. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
     **Iced**, with what would thaw each: [`yolo cache relocate`](cache-relocation.md) (someone wanting it),
     [in-jail nix on the container Macs](setup-support-gaps.md#2-ranked-gap-backlog) (a user for whom `packages:`, mise
     and macos-user all fall short), [an in-jail agent's request for a live config apply](../reference/live-config-apply.md#LA-S5)
@@ -534,13 +539,13 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [a central host watcher](../reference/central-yolo-watcher.md#what-would-have-to-be-true-before-building-one) (a
     duty that must hold a listener across launches).
 
-75. **Ids Vantage cannot index**, reached here by name:
+76. **Ids Vantage cannot index**, reached here by name:
     [SS-6](../design/jail-state-separation-design.md#ss-6),
     [the host-files mode](pack-host-management-plan.md#open-questions), and two
     outside this queue: [OQ-SH1](../research/macos-support-matrix.md#OQ-SH1), which blocks nothing, and
     [JD-4](../reference/macos-user-provisioning.md#JD-4), a maintainer follow-up.
 
-76. **With no id at all:** [Go comments citing sections by number](README.md#the-dangling-n-citations-in-go-comments),
+77. **With no id at all:** [Go comments citing sections by number](README.md#the-dangling-n-citations-in-go-comments),
     [check 2's two marker conventions](README.md#check-2-has-two-known-errors-and-a-convention-question-under-each),
     [the storage lifecycle's `min-free` values](../reference/image-retention.md#owed-host-steps), the unruled half of
     [OQ-ST2](../reference/pack-system.md#oq-st2) on user-reserved skill children, and whether a bare `-p` whose packs

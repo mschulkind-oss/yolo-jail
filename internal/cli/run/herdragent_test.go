@@ -760,7 +760,7 @@ func TestTheLauncherReadsTheDeclaredHerdrAgent(t *testing.T) {
 	}
 }
 
-// TestHerdrPaneJailTokenMatchesBrokerRequestIdentity verifies HA-D1 / §9: the yolo_jail token
+// TestHerdrPaneJailTokenMatchesBrokerRequestIdentity verifies HA-D1 (docs/reference/herdr-approvals.md): the yolo_jail token
 // the launcher sets on the pane matches paths.JailShortHash(cname) for both the real workspace
 // path and a symlink pointing to it, with and without a named setup.
 func TestHerdrPaneJailTokenMatchesBrokerRequestIdentity(t *testing.T) {
