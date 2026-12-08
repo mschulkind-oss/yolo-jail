@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -829,17 +830,39 @@ func (o *Options) cgroupDelegateHonored(set loopholes.Set) bool {
 // because the front that took the relay's place is a goroutine in THIS process
 // whose stop() ran in the loop above, and the daemon behind it is this jail's own,
 // stopped (or detached) by that same stop() since HD-R1.
+type syncWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *syncWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
+}
+
 func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt string) bool {
-	failed := false
+	if len(handles) > 0 && o.Stderr != nil {
+		if _, ok := o.Stderr.(*syncWriter); !ok {
+			origStderr := o.Stderr
+			o.Stderr = &syncWriter{w: origStderr}
+			defer func() { o.Stderr = origStderr }()
+		}
+	}
 	out := o.pr(o.Stderr)
-	for _, h := range handles {
-		// One span PER FRONT, not one for the loop: a fronted daemon's stop
-		// is front-close (≤2s) plus a process-group SIGTERM→5s→SIGKILL, and
-		// the question this exists to answer is WHICH daemon lingered
-		// (design H3) — a single span around the loop answers only "one of
-		// them did".
-		sp := o.Perf.Span("shutdown.stop_front." + h.name)
-		func() {
+	failedPerHandle := make([]bool, len(handles))
+	var wg sync.WaitGroup
+	for i, h := range handles {
+		wg.Add(1)
+		go func(i int, h loopholeDaemon) {
+			defer wg.Done()
+			// One span PER FRONT, not one for the loop: a fronted daemon's stop
+			// is front-close (≤2s) plus a process-group SIGTERM→5s→SIGKILL, and
+			// the question this exists to answer is WHICH daemon lingered
+			// (design H3) — a single span around the loop answers only "one of
+			// them did".
+			sp := o.Perf.Span("shutdown.stop_front." + h.name)
+			defer sp.End()
 			// A PANICKING stop() IS REPORTED, not swallowed. The recover is here so
 			// one wedged handle cannot abandon the rest of the teardown — but a bare
 			// `_ = recover()` also erased the only evidence that a teardown step ran
@@ -848,7 +871,7 @@ func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt 
 			defer func() {
 				if r := recover(); r != nil {
 					if h.finalFailure != nil {
-						failed = true
+						failedPerHandle[i] = true
 					}
 					out.printf("[yellow]Warning: stopping host service '%s' panicked: %v"+
 						" — its process or its listener may still be running.[/yellow]", h.name, r)
@@ -859,14 +882,21 @@ func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt 
 			}
 			if h.finalFailure != nil {
 				if err := h.finalFailure(); err != nil {
-					failed = true
+					failedPerHandle[i] = true
 					out.printf("[bold red]The host service '%s' did not shut down cleanly (%v). Check its log, %s, before you launch again.[/bold red]", h.name, err, filepath.Join(loopholeLogDir(), "host-service-"+h.name+".log"))
 				} else if h.finalStopObserved != nil {
 					*h.finalStopObserved = true
 				}
 			}
-		}()
-		sp.End()
+		}(i, h)
+	}
+	wg.Wait()
+	failed := false
+	for _, f := range failedPerHandle {
+		if f {
+			failed = true
+			break
+		}
 	}
 	if socketsDir == "" {
 		return failed
@@ -1963,7 +1993,7 @@ func (o *Options) startExternalService(
 				alreadyExited = true
 			default:
 			}
-			o.stopService(out, name, hd, cur, curExited)
+			o.stopService(o.pr(o.launchStderr()), name, hd, cur, curExited)
 			if !checkFinalExit {
 				return
 			}
