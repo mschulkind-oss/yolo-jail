@@ -206,35 +206,126 @@ func TestLdCacheGenerationRecordsAnAbsentLdconfig(t *testing.T) {
 // TestRetiredMiseToolRemovalReportsAFailure pins the SECOND silent timeout branch.
 //
 // It calls miseUninstallTools rather than miseUninstallRetired only because a FAILING tool
-// has to be supplied; the loop itself is live on every launch, which the companion test
-// below pins so this one cannot quietly become a test of nothing.
+// has to be supplied; the loop itself is live on every launch when a retired tool is
+// installed, which the companion tests below pin.
 func TestRetiredMiseToolRemovalReportsAFailure(t *testing.T) {
 	fakeBin(t, "mise", "exit 7")
 	e, stderr, _ := loudEnv(t)
+	if err := os.MkdirAll(filepath.Join(e.MiseData, "installs", "retired-tool", "1.0.0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	miseUninstallTools(e, []string{"retired-tool"})
 	mustContain(t, "a failed mise uninstall", stderr, "retired-tool", "failed")
 }
 
-// TestRetiredMiseToolRemovalIsALivePerLaunchCost is the call-site half: the reporting test
-// above hands the loop its own list, so on its own it would still pass if the production
-// list emptied out and the two per-launch steps stopped existing. MEASURED in a nested jail
-// on 2026-09-19: two tools, ~20ms each, both previously silent.
-func TestRetiredMiseToolRemovalIsALivePerLaunchCost(t *testing.T) {
+// TestRetiredMiseToolRemovalSkipsWhenAbsent verifies that miseUninstallRetired spawns no
+// mise subprocess when none of packload.EmbeddedRetireMiseTools() are installed in mise.
+func TestRetiredMiseToolRemovalSkipsWhenAbsent(t *testing.T) {
 	if len(packload.RetireMiseTools(nil)) == 0 {
-		t.Skip("the retired-tool list is empty, so the reporting above is no longer a " +
-			"per-launch cost; delete both tests together rather than keeping a pin on " +
-			"a loop that never runs")
+		t.Skip("the retired-tool list is empty")
 	}
-	// The list is non-empty, so boot.go's miseUninstallRetired really does run this many
-	// bounded subprocesses on every launch and every attach. The report is what makes that
-	// cost attributable.
-	e, _, logOnly := loudEnv(t)
-	fakeBin(t, "mise", "exit 0")
+	e, stderr, logOnly := loudEnv(t)
+	invocations := filepath.Join(t.TempDir(), "mise-calls.log")
+	fakeBin(t, "mise", "printf '%s\\n' \"$*\" >> "+invocations+"\nexit 1")
+
 	miseUninstallRetired(e)
-	if !strings.Contains(logOnly.String(), "retired tool") {
-		t.Errorf("the per-launch retired-tool sweep left no record in the boot log:\n%s",
-			logOnly.String())
+
+	if _, err := os.Stat(invocations); !os.IsNotExist(err) {
+		data, _ := os.ReadFile(invocations)
+		t.Fatalf("miseUninstallRetired spawned mise when no retired tool was installed:\n%s", string(data))
 	}
+	if stderr.Len() != 0 {
+		t.Errorf("skipping absent retired tools wrote to terminal: %q", stderr.String())
+	}
+	mustContain(t, "the boot log", logOnly, "retired tool", "skipped (not installed)")
+}
+
+// TestRetiredMiseToolRemovalUninstallsWhenPresent verifies that miseUninstallRetired still
+// runs `mise uninstall --all <tool>` for any retired tool installed in $MISE_DATA_DIR/installs
+// (by sanitized directory name or .mise-installs.toml), while skipping absent ones.
+func TestRetiredMiseToolRemovalUninstallsWhenPresent(t *testing.T) {
+	e, stderr, logOnly := loudEnv(t)
+	// Seed only npm:@anthropic-ai/claude-code (via mise's sanitized dir name); leave
+	// npm:@github/copilot absent.
+	if err := os.MkdirAll(filepath.Join(e.MiseData, "installs", "npm-anthropic-ai-claude-code", "1.0.0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	invocations := filepath.Join(t.TempDir(), "mise-calls.log")
+	fakeBin(t, "mise", "printf '%s\\n' \"$*\" >> "+invocations+"\nexit 0")
+
+	miseUninstallRetired(e)
+
+	data, err := os.ReadFile(invocations)
+	if err != nil {
+		t.Fatalf("expected mise to be invoked for installed retired tool: %v", err)
+	}
+	calls := strings.TrimSpace(string(data))
+	wantCall := "uninstall --all npm:@anthropic-ai/claude-code"
+	if calls != wantCall {
+		t.Errorf("mise invocations = %q, want %q", calls, wantCall)
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("successful uninstall wrote to terminal: %q", stderr.String())
+	}
+	mustContain(t, "the boot log", logOnly,
+		"mise uninstall --all npm:@anthropic-ai/claude-code (retired tool): ok in",
+		"mise uninstall --all npm:@github/copilot (retired tool): skipped (not installed)",
+	)
+}
+
+// TestRetiredMiseToolRemovalManifestFallbackAndUnreadableStore verifies both:
+//  1. A retired tool recorded under a custom directory name in .mise-installs.toml is detected.
+//  2. When $MISE_DATA_DIR/installs is unreadable (ENOTDIR), miseUninstallRetired falls back
+//     to running mise uninstall --all rather than silently skipping.
+func TestRetiredMiseToolRemovalManifestFallbackAndUnreadableStore(t *testing.T) {
+	t.Run("mise-installs.toml mapping", func(t *testing.T) {
+		e, _, _ := loudEnv(t)
+		installsDir := filepath.Join(e.MiseData, "installs")
+		if err := os.MkdirAll(filepath.Join(installsDir, "custom-copilot-dir", "0.1.0"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		manifest := "[custom-copilot-dir]\nshort = \"npm:@github/copilot\"\nfull = \"npm:@github/copilot\"\n"
+		if err := os.WriteFile(filepath.Join(installsDir, ".mise-installs.toml"), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		invocations := filepath.Join(t.TempDir(), "mise-calls.log")
+		fakeBin(t, "mise", "printf '%s\\n' \"$*\" >> "+invocations+"\nexit 0")
+
+		miseUninstallRetired(e)
+
+		data, err := os.ReadFile(invocations)
+		if err != nil {
+			t.Fatalf("expected mise to be invoked via .mise-installs.toml mapping: %v", err)
+		}
+		if got := strings.TrimSpace(string(data)); got != "uninstall --all npm:@github/copilot" {
+			t.Errorf("mise invocations = %q, want %q", got, "uninstall --all npm:@github/copilot")
+		}
+	})
+
+	t.Run("unreadable installs dir falls back to mise uninstall", func(t *testing.T) {
+		e, _, _ := loudEnv(t)
+		if err := os.MkdirAll(e.MiseData, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// Regular file at installs/ produces ENOTDIR on os.ReadDir.
+		if err := os.WriteFile(filepath.Join(e.MiseData, "installs"), []byte("not a dir"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		invocations := filepath.Join(t.TempDir(), "mise-calls.log")
+		fakeBin(t, "mise", "printf '%s\\n' \"$*\" >> "+invocations+"\nexit 0")
+
+		miseUninstallRetired(e)
+
+		data, err := os.ReadFile(invocations)
+		if err != nil {
+			t.Fatalf("expected conservative fallback to invoke mise: %v", err)
+		}
+		lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+		if len(lines) != len(packload.EmbeddedRetireMiseTools()) {
+			t.Errorf("fallback invoked mise %d times, want %d:\n%s",
+				len(lines), len(packload.EmbeddedRetireMiseTools()), string(data))
+		}
+	})
 }
 
 // ---------------------------------------------------------------------------

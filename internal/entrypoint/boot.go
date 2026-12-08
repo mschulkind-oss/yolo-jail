@@ -1,12 +1,14 @@
 package entrypoint
 
 import (
+	"errors"
 	"fmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg" // registers the embedded packs with packload
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/tomlx"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 	"io"
 	"os"
@@ -562,14 +564,105 @@ var miseUninstallToolTimeout = 30 * time.Second
 // timeout here also leaves the retired tool INSTALLED, so the next boot pays again:
 // a silent one is a wait that recurs forever with no evidence on either end.
 func miseUninstallTools(e *Env, tools []string) {
+	if len(tools) == 0 {
+		return
+	}
+	installed, dirs, known := miseInstalledTools(e)
 	for _, tool := range tools {
 		toolName := strings.Trim(tool, `"`)
+		if known && !installed[toolName] && !dirs[toolName] && !dirs[miseInstallDirName(toolName)] {
+			e.note("mise uninstall --all " + toolName + " (retired tool): skipped (not installed)")
+			continue
+		}
 		cmd := exec.Command("mise", "uninstall", "--all", toolName)
 		cmd.Stdout = nil
 		cmd.Stderr = nil
 		runBoundedStep(e, "mise uninstall --all "+toolName+" (retired tool)",
 			miseUninstallToolTimeout, cmd)
 	}
+}
+
+// miseInstalledTools inspects $MISE_DATA_DIR/installs without spawning a mise
+// subprocess. It returns:
+//   - installed: tool short/full names from .mise-installs.toml whose directory exists
+//   - dirs: directory names present under $MISE_DATA_DIR/installs
+//   - known: false when $MISE_DATA_DIR is unknown or unreadable (other than ENOENT),
+//     in which case callers should fall back to invoking mise directly.
+func miseInstalledTools(e *Env) (installed, dirs map[string]bool, known bool) {
+	miseData := e.MiseData
+	if miseData == "" {
+		miseData = os.Getenv("MISE_DATA_DIR")
+	}
+	if miseData == "" && e.Home != "" {
+		miseData = filepath.Join(e.Home, ".local", "share", "mise")
+	}
+	if miseData == "" {
+		return nil, nil, false
+	}
+	installsDir := filepath.Join(miseData, "installs")
+	entries, err := os.ReadDir(installsDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string]bool{}, map[string]bool{}, true
+	}
+	if err != nil {
+		return nil, nil, false
+	}
+	dirs = map[string]bool{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		if entry.IsDir() {
+			dirs[name] = true
+			continue
+		}
+		if info, statErr := os.Stat(filepath.Join(installsDir, name)); statErr == nil && info.IsDir() {
+			dirs[name] = true
+		}
+	}
+	installed = map[string]bool{}
+	if len(dirs) == 0 {
+		return installed, dirs, true
+	}
+	if manifest, err := tomlx.DecodeFile(filepath.Join(installsDir, ".mise-installs.toml")); err == nil {
+		for dirName, val := range manifest {
+			if !dirs[dirName] {
+				continue
+			}
+			tbl, ok := val.(map[string]any)
+			if !ok {
+				continue
+			}
+			if short, ok := tbl["short"].(string); ok && short != "" {
+				installed[short] = true
+			}
+			if full, ok := tbl["full"].(string); ok && full != "" {
+				installed[full] = true
+			}
+		}
+	}
+	return installed, dirs, true
+}
+
+// miseInstallDirName returns the sanitized directory name mise uses under
+// $MISE_DATA_DIR/installs/ for a tool spec (e.g. "npm:@anthropic-ai/claude-code"
+// -> "npm-anthropic-ai-claude-code"): non-alphanumeric runs collapse to "-".
+func miseInstallDirName(toolName string) string {
+	var b strings.Builder
+	prevDash := false
+	for i := 0; i < len(toolName); i++ {
+		c := toolName[i]
+		isAlnum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if isAlnum {
+			b.WriteByte(c)
+			prevDash = false
+		} else if !prevDash && b.Len() > 0 {
+			b.WriteByte('-')
+			prevDash = true
+		}
+	}
+	return strings.TrimRight(b.String(), "-")
 }
 
 // ---------------------------------------------------------------------------
