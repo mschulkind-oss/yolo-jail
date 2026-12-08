@@ -1102,3 +1102,115 @@ func TestBlockedToolsNamesMustBeBare(t *testing.T) {
 		}
 	}
 }
+
+type recordingLoopholeResolver struct {
+	called bool
+}
+
+func (r *recordingLoopholeResolver) Known() (map[string]LoopholeInfo, bool) {
+	r.called = true
+	return map[string]LoopholeInfo{}, true
+}
+
+func TestValidateConfigSealedBuildSkipsPackProbingAndWithheldValidators(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("YOLO_VERSION", "")
+
+	ws := t.TempDir()
+	// Put an unresolvable pack and broken seal-withheld keys in user config so any
+	// pack-probing or seal-withheld validator would either call resolver.Known() or
+	// report errors/warnings.
+	write(t, paths.UserConfigPath(), `
+packs = ["no-such-unrelated-pack"]
+profile = { unknown_cli = "default" }
+mounts = [123]
+host_files = 123
+writable_home_dirs = ["relative-dir"]
+
+[loopholes]
+unknown_loophole = true
+
+[local_clones.broken]
+path = "/nonexistent/local/clone"
+
+[provisioners]
+host = ["nix"]
+[provisioners.per_package]
+foo = ["nix"]
+`)
+
+	cfg := decode(t, `{
+		"packs": ["no-such-unrelated-pack"],
+		"profile": {"unknown_cli": "default"},
+		"mounts": [123],
+		"host_files": 123,
+		"writable_home_dirs": ["relative-dir"],
+		"loopholes": {"unknown_loophole": true},
+		"local_clones": {"broken": {"path": "/nonexistent/local/clone"}},
+		"provisioners": {"host": ["nix"], "per_package": {"foo": ["nix"]}}
+	}`)
+
+	rec := &recordingLoopholeResolver{}
+	errs, warns := ValidateConfigWithOptions(cfg, ws, rec, ValidationOptions{SealedBuild: true})
+	if rec.called {
+		t.Fatal("SealedBuild: true called resolver.Known()")
+	}
+	if len(errs) != 0 || len(warns) != 0 {
+		t.Fatalf("SealedBuild: true reported unexpected findings: errs=%v warns=%v", errs, warns)
+	}
+
+	// Control: normal validation (SealedBuild: false) probes the resolver and reports findings.
+	recNormal := &recordingLoopholeResolver{}
+	normalErrs, normalWarns := ValidateConfig(cfg, ws, recNormal)
+	if !recNormal.called {
+		t.Fatal("control ValidateConfig did not call resolver.Known()")
+	}
+	if len(normalErrs) == 0 && len(normalWarns) == 0 {
+		t.Fatal("control ValidateConfig produced no findings for broken pack/withheld config")
+	}
+}
+
+func TestValidateConfigSealedBuildKeepsCoreConfigValidation(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("YOLO_VERSION", "")
+
+	ws := t.TempDir()
+	cfg := decode(t, `{
+		"bogus_top_key": 1,
+		"packages": "not-a-list",
+		"setups": "not-a-table",
+		"resources": {"memory": "not-a-size"},
+		"resource_groups": "not-a-table",
+		"security": {"blocked_tools": ["../../bad"]},
+		"network": {"mode": "bogus"},
+		"perf_logging": "not-a-bool"
+	}`)
+
+	errs, _ := ValidateConfigWithOptions(cfg, ws, nil, ValidationOptions{SealedBuild: true})
+	wants := []string{
+		"config.bogus_top_key:",
+		"config.packages:",
+		"config.setups:",
+		"config.resources.",
+		"resource_groups must be a table",
+		"config.security.",
+		"config.network.",
+		"config.perf_logging:",
+	}
+	for _, want := range wants {
+		found := false
+		for _, e := range errs {
+			if strings.Contains(e, want) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("SealedBuild: true missed core error %q; got errs=%v", want, errs)
+		}
+	}
+}

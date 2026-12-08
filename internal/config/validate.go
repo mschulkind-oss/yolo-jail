@@ -71,13 +71,17 @@ type LoopholeResolver interface {
 }
 
 // ValidationOptions adjusts only environment facts that are not available to a config-only
-// check, plus LaunchMode for the launch-time disposition of unadmittable bare-name workspace
-// packs (WP-D4: skip with warning at launch, error in check).
+// check, LaunchMode for the launch-time disposition of unadmittable bare-name workspace
+// packs (WP-D4: skip with warning at launch, error in check), and SealedBuild for sealed
+// build jails that withhold loopholes, mounts, host files, and unrelated packs.
 type ValidationOptions struct {
 	SkipLocalCloneGit   bool
 	SkipHostPathFacts   bool
 	LaunchMode          bool
 	SkipBrokeredSkipped bool
+	// SealedBuild skips pack-probing and seal-withheld validators while keeping pure
+	// in-memory core config validation active.
+	SealedBuild bool
 }
 
 // ValidateConfig returns (errors, warnings) in a fixed append order (a frozen
@@ -133,7 +137,9 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateRepoPath(config, errs, warns)
 	validateAgentsRetired(config, errs, warns)
 	validatePackages(config, errs)
-	validateMounts(config, workspace, errs, warns, validationOptions.SkipHostPathFacts, edit)
+	if !validationOptions.SealedBuild {
+		validateMounts(config, workspace, errs, warns, validationOptions.SkipHostPathFacts, edit)
+	}
 	validateAllowMounts(config, errs)
 	validateWorkspaceAllow(config, workspace, errs, edit)
 	if edit == nil {
@@ -143,18 +149,20 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateSkillImports(config, errs)
 	validateWorkspaceReadonly(config, errs)
 	validatePerSidePaths(config, errs)
-	validateLoopholes(config, workspace, resolver, errs, warns, edit)
-	validateBrokerMountFence(config, workspace, resolver, errs, warns, edit)
-	validateBrokered(config, workspace, resolver, errs, warns, edit)
-	validateCallBrokerConfig(workspace, config, resolver, errs, warns, edit)
-	validateLoopholeGrants(config, workspace, errs, warns, edit)
-	validateHTTPProxyConfig(config, workspace, resolver, errs, edit)
-	if !validationOptions.SkipBrokeredSkipped {
-		validateBrokeredRequests(config, workspace, warns, edit)
-	}
-	if edit == nil {
-		// An edit's validation resolves the same authority in validateProvidersForExplicit.
-		validateGateReadableAllowance(config, workspace, errs)
+	if !validationOptions.SealedBuild {
+		validateLoopholes(config, workspace, resolver, errs, warns, edit)
+		validateBrokerMountFence(config, workspace, resolver, errs, warns, edit)
+		validateBrokered(config, workspace, resolver, errs, warns, edit)
+		validateCallBrokerConfig(workspace, config, resolver, errs, warns, edit)
+		validateLoopholeGrants(config, workspace, errs, warns, edit)
+		validateHTTPProxyConfig(config, workspace, resolver, errs, edit)
+		if !validationOptions.SkipBrokeredSkipped {
+			validateBrokeredRequests(config, workspace, warns, edit)
+		}
+		if edit == nil {
+			// An edit's validation resolves the same authority in validateProvidersForExplicit.
+			validateGateReadableAllowance(config, workspace, errs)
+		}
 	}
 	validateWorkspaceFile(workspace, errs, warns)
 	validateImportedFile(workspace, errs, warns)
@@ -172,7 +180,9 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateLSPServers(config, errs)
 	validateMCPPresetsRetired(config, errs, warns)
 	validateMCPServers(config, errs)
-	validatePackMCPServers(workspace, errs, edit)
+	if !validationOptions.SealedBuild {
+		validatePackMCPServers(workspace, errs, edit)
+	}
 	if edit == nil {
 		validateProviders(config, workspace, errs, warns)
 	} else {
@@ -180,7 +190,9 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	}
 	validateAgentProfilesRetired(config, errs, warns)
 	validateUseProfilesRetired(config, errs, warns)
-	validateProfile(config, errs, edit)
+	if !validationOptions.SealedBuild {
+		validateProfile(config, errs, edit)
+	}
 	if edit == nil {
 		validateActiveProvider(config, workspace, errs)
 	}
@@ -213,16 +225,20 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	}
 	validateCacheRelocations(config, workspace, errs, warns, edit)
 	validateMiseStore(config, workspace, errs, warns, edit)
-	if edit == nil {
-		validateWritableHomeDirs(config, workspace, errs)
-	} else {
-		validateWritableHomeDirs(config, workspace, errs, edit.packs)
+	if !validationOptions.SealedBuild {
+		if edit == nil {
+			validateWritableHomeDirs(config, workspace, errs)
+		} else {
+			validateWritableHomeDirs(config, workspace, errs, edit.packs)
+		}
+		validateHostFiles(config, workspace, errs, edit)
 	}
-	validateHostFiles(config, workspace, errs, edit)
 	validateHostWrappers(config, workspace, errs, edit)
 	validateShareHostFonts(config, workspace, errs, edit)
 	validateImagePaste(config, workspace, errs, edit)
-	validateLocalClones(config, workspace, errs, validationOptions.SkipHostPathFacts, validationOptions.SkipLocalCloneGit, edit)
+	if !validationOptions.SealedBuild {
+		validateLocalClones(config, workspace, errs, validationOptions.SkipHostPathFacts, validationOptions.SkipLocalCloneGit, edit)
+	}
 	validateHostApplyOnLaunch(config, workspace, errs, edit)
 	validateHostSharedCredentials(config, workspace, errs, edit)
 	validateForbidHost(config, workspace, errs, edit)
@@ -234,7 +250,9 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateWorkspacePacksPolicy(config, workspace, errs, edit)
 	validateWorkspaceSets(config, workspace, errs, edit)
 	validateHostPath(config, workspace, errs, edit)
-	validateProvisioners(config, workspace, errs, warns, edit)
+	if !validationOptions.SealedBuild {
+		validateProvisioners(config, workspace, errs, warns, edit)
+	}
 	validatePerfLogging(config, workspace, errs, edit)
 	validateSetups(config, workspace, errs, edit)
 	validateMacosUserSharedTmp(config, workspace, errs, edit)
@@ -243,7 +261,9 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateStoreMaintenance(config, workspace, errs, edit)
 	validatePromotionTarget(config, workspace, errs, edit)
 	validateShippedSkillPrefix(config, workspace, errs, edit)
-	validatePacks(workspace, errs, warns, validationOptions.LaunchMode, edit)
+	if !validationOptions.SealedBuild {
+		validatePacks(workspace, errs, warns, validationOptions.LaunchMode, edit)
+	}
 	validatePrograms(config, workspace, errs, edit)
 
 	errors = *errs
