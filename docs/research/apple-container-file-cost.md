@@ -3,7 +3,7 @@ title: "Why file work is slow in an Apple Container jail, and what it means for 
 date: 2026-10-03
 status: accepted
 stage: DECIDED
-next: "The maintainer pushes §5's probe workflow (.github/workflows/ac-volume-probe.yml) and dispatches it once the runner's container is 1.5.0; record its results in §5 (the design in docs/design/vm-local-volumes.md waits on its first two answers); draft a Feedback Assistant report asking for a cache policy on VZ's virtio-fs, led by the runtime comparison's run without yolo with OrbStack's row as the control, and a comment for apple/container discussion #1516, for the maintainer to file"
+next: "The maintainer files the Feedback Assistant request drafted in §6.1 and posts the apple/container discussion #1516 comment drafted in §6.2; and dispatches §5's probe workflow (.github/workflows/ac-volume-probe.yml) once the runner's container is 1.5.0 so its results can be recorded in §5 (the design in docs/design/vm-local-volumes.md waits on its first two answers)"
 tags: [research, macos, apple-container, virtiofs, performance, python, postgres]
 summary: "A follow-up to the macOS backend benchmark. File work in an Apple Container jail is slow because every file costs a round trip to the Mac through virtiofs, not because bytes move slowly: 20,000 small files take 12 to 115 times as long to create, stat, read or delete on the shared workspace as on the VM's own ext4 disk, which beats even native APFS. A large Python and Django monorepo keeps its virtualenv, node_modules and build caches in the workspace, so it pays that cost on every import and every test run. The fix that the numbers point to is keeping those trees on a VM-local disk; yolo has no key for that today."
 vantage:
@@ -218,6 +218,140 @@ VM-local volumes before the design is written, and its results go in this sectio
     not a finding.
   - Everything it creates is named `acprobe-<run id>-…` and removed in a step that runs on failure
     too. It restarts the builder VM only if it found it running.
+
+## 6. Upstream drafts (unfiled)
+
+Two drafts for the maintainer to review and submit manually; nothing below has been sent.
+
+### 6.1 Draft: Feedback Assistant request (VZ `virtio-fs` cache policy)
+
+**A draft for the maintainer to file**, written 2026-12-08 from the measurements in
+[§2.1](#21-per-file-cost-not-bandwidth) and
+[the runtime comparison's shared-folder run without yolo](macos-vm-runtime-comparison.md#32-on-a-shared-mac-folder).
+Nothing below has been sent. Feedback Assistant asks for a title, an area, a type and a
+description; the area and type are suggestions. Attach [`fs.js`](#appendix-fsjs) and
+[`wl.sh`](macos-vm-runtime-comparison.md#appendix-a-the-scripts) with their output if helpful.
+
+**Filed:** not yet. Record the FB number and the date here once filed.
+
+- **Title:** Virtualization: add a configurable cache policy to `VZVirtioFileSystemDeviceConfiguration` (`virtio-fs`) for small-file workloads
+- **Area:** Virtualization framework
+- **Type:** Suggestion
+
+> **Summary.** Small-file metadata and read operations over Virtualization.framework's `virtio-fs`
+> cost an order of magnitude more than native APFS and ~9× more than a third-party `virtiofs`
+> implementation on the same Mac. Every `stat`, `open`, `create`, and `unlink` that misses or
+> bypasses guest caching pays a round trip to the host, turning ordinary developer workloads
+> (package installs, Python imports, ripgrep, test suites) into 2–24× slowdowns. Please expose a
+> configurable cache policy on `VZVirtioFileSystemDeviceConfiguration` (for example, selectable
+> metadata/attribute/data caching modes or TTLs) so runtimes and users who can trade strict
+> host-to-guest coherency for speed do not have to pay a host round trip on every file call.
+>
+> **Why it matters.** Container and VM tools on macOS — Apple's `container` CLI and Podman
+> Machine (`applehv`) among them — share a workspace directory from macOS into a Linux guest via
+> VZ's `virtio-fs`. A typical Python/Node monorepo holds tens of thousands of small files
+> (`.venv`, `node_modules`, source trees). Streaming bandwidth over VZ `virtio-fs` is already
+> 1.3–1.6 GB/s, which is not the bottleneck; the bottleneck is per-file latency on thousands of
+> small-file calls.
+>
+> **What we measured.** Apple M1 Max, 32 GiB, macOS 26.5 (25F71), `container` CLI 1.1.0, Podman
+> 6.0.2 (`applehv` provider), OrbStack 2.2.3. All runs below are `MEASURED` on the same Mac.
+>
+> First, running the same Python, Django, and Postgres workload without yolo
+> ([`macos-vm-runtime-comparison.md` §3.2](macos-vm-runtime-comparison.md#32-on-a-shared-mac-folder))
+> shows that Apple Container and Podman `applehv` — both built on Virtualization.framework's
+> `virtio-fs` — share the same cost, while OrbStack's `virtiofs` mount on the same Mac runs
+> close to native:
+>
+> | Shared-folder step (no yolo) | Native APFS | Apple Container (VZ) | Podman `applehv` (VZ) | OrbStack (`virtiofs` control) |
+> | :--- | ---: | ---: | ---: | ---: |
+> | create 20,000 small files | 3.16 s | 11.1 s | 12.8 s | 5.12 s |
+> | `stat` 20,000 | 91 ms | 2,171 ms | 2,306 ms | 241 ms |
+> | `stat` 20,000 missing names | 183 ms | 1,713 ms | 1,847 ms | 1,551 ms |
+> | open and read 20,000 | 1,284 ms | 6,070 ms | 7,421 ms | 2,204 ms |
+> | delete 20,000 | 1,917 ms | 4,638 ms | 5,412 ms | 2,556 ms |
+> | `pip install`, offline | 4.01 s | 8.35 s | 9.26 s | 5.34 s |
+> | `ripgrep` over virtualenv | 0.292 s | 1.568 s | 1.411 s | 0.370 s |
+> | `pgbench` read-only (tx/s) | 120,508 | 55,383 | 51,009 | 107,871 |
+>
+> OrbStack's guest also mounts the shared folder as `virtiofs` (`/proc/mounts`), so the
+> `virtiofs` protocol itself is capable of `stat` at 241 ms (9× faster than VZ's 2,171 ms) and
+> `ripgrep` at 0.370 s (~4× faster than VZ's 1.568 s) on this hardware.
+>
+> Second, isolating the per-file cost with [`fs.js`](#appendix-fsjs) in Apple Container
+> ([§2.1](#21-per-file-cost-not-bandwidth)) compares the shared `virtiofs` workspace against a
+> VM-local `ext4` volume in the same VM:
+>
+> | `fs.js` step | Native APFS | Shared workspace (`virtiofs`) | VM-local `ext4` (`/mise`) |
+> | :--- | ---: | ---: | ---: |
+> | sequential write / read, MB/s | 4,263–4,601 / 8,683–8,954 | 1,285 / 1,622 | 1,754–2,232 / 2,759–3,564 |
+> | create 20,000 files | 3.0 s | 11.1 s | 0.13–0.22 s |
+> | `stat` 20,000 | 85–90 ms | 2,150 ms | 19 ms |
+> | `stat` 20,000 missing | 170 ms | 1,341 ms | 106–110 ms |
+> | open and read 20,000 | 1,255 ms | 6,163 ms | 85–90 ms |
+> | list 200 folders | 30 ms | 179 ms | 3–4 ms |
+> | delete 20,000 | 1,900 ms | 4,867 ms | 41–42 ms |
+>
+> **What we are asking for.** A configurable cache policy on `VZVirtioFileSystemDeviceConfiguration`
+> (for example, an option controlling guest attribute/dentry/page-cache retention or metadata
+> TTL, alongside a strict coherent default). Even a policy that caches existing-file metadata in
+> the guest while still checking missing names on the host would eliminate most of the ~24×
+> `stat` penalty on shared trees without requiring users to move directories off the share.
+
+Before filing, check whether the current macOS release has added any new properties or cache
+options to `VZVirtioFileSystemDeviceConfiguration` in the Virtualization framework headers.
+
+### 6.2 Draft: `apple/container` discussion #1516 comment
+
+**A ready-to-post comment draft** for
+[`apple/container` discussion #1516](https://github.com/apple/container/discussions/1516),
+summarizing [§2.1](#21-per-file-cost-not-bandwidth)–[§2.3](#23-python-imports) and
+[`macos-vm-runtime-comparison.md` §3.2](macos-vm-runtime-comparison.md#32-on-a-shared-mac-folder).
+Nothing below has been posted.
+
+**Posted:** not yet. Record the comment URL and the date here once posted.
+
+> We measured `apple/container` (`1.1.0`, Apple M1 Max, macOS 26.5) to separate streaming
+> bandwidth from per-file metadata overhead on `virtiofs` vs. a VM-local `ext4` volume, and
+> compared it against Podman `applehv` (VZ) and OrbStack (`virtiofs`) on the same Mac.
+>
+> **1. `virtiofs` vs. VM-local `ext4` inside the same `container` VM (`fs.js` / `imp.py`):**
+>
+> Streaming bandwidth on `virtiofs` is fine for most dev work (1,285 MB/s write, 1,622 MB/s
+> read), but per-file operations cost 12–115× VM-local `ext4`:
+>
+> | Operation | Native APFS | Shared (`virtiofs`) | VM-local `ext4` |
+> | :--- | ---: | ---: | ---: |
+> | create 20,000 4 KiB files | 3.0 s | 11.1 s | 0.13–0.22 s |
+> | `stat` 20,000 files | 85–90 ms | 2,150 ms | 19 ms |
+> | `stat` 20,000 missing names | 170 ms | 1,341 ms | 106–110 ms |
+> | open + read 20,000 files | 1,255 ms | 6,163 ms | 85–90 ms |
+> | list 200 folders | 30 ms | 179 ms | 3–4 ms |
+> | delete 20,000 files | 1,900 ms | 4,867 ms | 41–42 ms |
+> | Python 40-pkg import (warm median) | 117 ms (3.13) | 273 ms (3.14) | 112 ms (3.14) |
+>
+> **2. The bottleneck is VZ's `virtio-fs` host server, not `apple/container`:**
+>
+> Running the same Python/Django/Postgres workload without our wrapper on the same Mac shows
+> Podman Machine on `applehv` (also Virtualization.framework) paying the same `virtio-fs` cost,
+> while OrbStack 2.2.3 — whose guest also mounts the shared folder as `virtiofs` in
+> `/proc/mounts` — runs near native:
+>
+> | Shared-folder step | Native APFS | `container` (VZ) | Podman `applehv` (VZ) | OrbStack (`virtiofs`) |
+> | :--- | ---: | ---: | ---: | ---: |
+> | `stat` 20,000 | 91 ms | 2,171 ms | 2,306 ms | 241 ms |
+> | `pip install`, offline | 4.01 s | 8.35 s | 9.26 s | 5.34 s |
+> | `ripgrep` over virtualenv | 0.292 s | 1.568 s | 1.411 s | 0.370 s |
+> | `pgbench` read-only (tx/s) | 120,508 | 55,383 | 51,009 | 107,871 |
+>
+> So `virtiofs` as a guest protocol can be ~9× faster on `stat` when the host side caches
+> aggressively; VZ's `virtio-fs` implementation does not currently expose a cache policy knob.
+>
+> **Practical takeaway:** for workloads with large small-file trees (`.venv`, `node_modules`,
+> build caches, Postgres data), keeping those directories on a VM-local `ext4` volume avoids the
+> per-file round trip entirely — `ext4` inside the VM is actually faster than native APFS for
+> small-file create/stat/read/delete — while we also file a Feedback Assistant request asking VZ
+> for a configurable `virtio-fs` cache policy.
 
 ## Appendix: fs.js
 
