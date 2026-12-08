@@ -68,6 +68,7 @@ type PackTreeEntry struct {
 	// refuses two of the pack's names delivered alike prints the command the launch would.
 	// Absent from an older tree, whose refusal names the step in words.
 	BareStep              string           `json:"bare_step,omitempty"`
+	NamespaceStep         string           `json:"namespace_step,omitempty"`
 	WorkspaceFile         string           `json:"workspace_file,omitempty"`
 	Projection            *SkillProjection `json:"projection,omitempty"`
 	SkillRows             []SkillTreeRow   `json:"skill_rows,omitempty"`
@@ -82,7 +83,7 @@ func (e PackTreeEntry) ApplyNaming(p *Pack) {
 		return
 	}
 	p.ImportIdentity = e.ImportIdentity
-	p.Namespace, p.NamespaceOwner, p.Landing, p.BareStep = e.Namespace, e.NamespaceOwner, e.Landing, e.BareStep
+	p.Namespace, p.NamespaceOwner, p.Landing, p.BareStep, p.NamespaceStep = e.Namespace, e.NamespaceOwner, e.Landing, e.BareStep, e.NamespaceStep
 	p.WorkspaceFile = e.WorkspaceFile
 }
 
@@ -109,7 +110,7 @@ func WritePackTreeRecordForWorkspace(root string, packs []*Pack, workspace strin
 			return fmt.Errorf("pack %s was loaded from %s, which is outside the folder yolo staged the packs in (%s). Run the command again", p.Name, p.Root, root)
 		}
 		entry := PackTreeEntry{Name: p.Name, Dir: filepath.ToSlash(rel),
-			Namespace: p.Namespace, NamespaceOwner: p.NamespaceOwner, Landing: p.Landing, BareStep: p.BareStep,
+			Namespace: p.Namespace, NamespaceOwner: p.NamespaceOwner, Landing: p.Landing, BareStep: p.BareStep, NamespaceStep: p.NamespaceStep,
 			WorkspaceFile: p.WorkspaceFile}
 		for _, note := range p.SkewNotes {
 			entry.Skipped = append(entry.Skipped, strings.TrimPrefix(note, "pack "+p.Name+": "))

@@ -213,3 +213,28 @@ func TestResolvePackMarksAFileEntryLocalAndAFetchedOneNot(t *testing.T) {
 			res.Pack.Local, res.Pack.Official)
 	}
 }
+
+func TestResolvePackThreadsNamespaceStep(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(t.TempDir(), "mine")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pack.toml"), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const step = "`yolo config set 'packs[0].bare' false --user`"
+	entry := PackEntry{
+		Source:        "file://" + filepath.ToSlash(dir),
+		Name:          "local/mine",
+		NamespaceStep: step,
+	}
+	res, err := ResolvePack(entry, ResolvePackSpec{Dest: filepath.Join(t.TempDir(), "staged")})
+	if err != nil {
+		t.Fatalf("ResolvePack: %v", err)
+	}
+	if res.Pack.NamespaceStep != step {
+		t.Errorf("Pack.NamespaceStep = %q, want %q", res.Pack.NamespaceStep, step)
+	}
+}

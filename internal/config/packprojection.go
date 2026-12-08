@@ -173,7 +173,7 @@ func projectPackSkills(entry PackEntry, spec ResolvePackSpec, root, commit strin
 	}
 	p.Namespace, p.NamespaceOwner, p.Landing = entry.Namespace, entry.NamespaceOwner, entry.Landing
 	p.ImportIdentity = entry.ImportIdentity()
-	p.KeepNamesStep, p.AcceptNamesStep, p.BareStep = entry.KeepNamesStep, entry.AcceptNamesStep, entry.BareStep
+	p.KeepNamesStep, p.AcceptNamesStep, p.BareStep, p.NamespaceStep = entry.KeepNamesStep, entry.AcceptNamesStep, entry.BareStep, entry.NamespaceStep
 	if spec.Dest != "" {
 		if err := materializeProjectedCarrier(p, entry, spec.Dest); err != nil {
 			return ResolvedPack{}, err

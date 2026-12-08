@@ -23,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/ioprio"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
 // skillsAudienceLaunch configures two agent packs, each naming its own skills destination and
@@ -181,4 +182,20 @@ func containsName(names []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestJailSkillSourcesThreadsNamespaceStep(t *testing.T) {
+	const step = "`yolo config set pack_sources.acme.bare false --user`"
+	p := &packload.Pack{
+		Name:          "acme/tools",
+		Root:          t.TempDir(),
+		NamespaceStep: step,
+	}
+	got := jailSkillSources(p, []packload.SkillsSource{{Dir: filepath.Join(p.Root, "skills")}})
+	if len(got) != 1 {
+		t.Fatalf("len(jailSkillSources) = %d, want 1", len(got))
+	}
+	if got[0].NamespaceStep != step {
+		t.Errorf("PackSkillSource.NamespaceStep = %q, want %q", got[0].NamespaceStep, step)
+	}
 }

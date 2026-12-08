@@ -89,6 +89,8 @@ type PackSkillSource struct {
 	Shipped   bool
 	// BareStep is hostskills.Layer.BareStep: the command that lists the pack bare.
 	BareStep string
+	// NamespaceStep is hostskills.Layer.NamespaceStep: the command that gives a bare pack a namespace.
+	NamespaceStep string
 	// Description goes into a namespaced subtree's plugin manifest.
 	Description string
 	// Plugins are the wrapped plugin trees this pack carries INSIDE Dir, or at the pack root when

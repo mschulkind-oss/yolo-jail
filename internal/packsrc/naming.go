@@ -190,6 +190,11 @@ func named(ref PackReference, scope handleScope, table, marked, bare bool, names
 				"then run `yolo check`", origin, scope.source.Name)
 		}
 		if bare || scope.source.Bare {
+			if bare {
+				ref.NamespaceStep = entryBareStep(origin, ref.Name, table, false)
+			} else {
+				ref.NamespaceStep = scope.source.AcceptNamesStep()
+			}
 			return ref, nil
 		}
 		// The key becomes the namespace only here, so only here must it be a word agents carry.
@@ -212,6 +217,7 @@ func named(ref PackReference, scope handleScope, table, marked, bare bool, names
 		}
 	default:
 		if bare {
+			ref.NamespaceStep = entryBareStep(origin, ref.Name, table, false)
 			return ref, nil
 		}
 		keep := entryBareStep(origin, ref.Name, table, true)

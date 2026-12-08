@@ -127,6 +127,11 @@ type PackReference struct {
 	// BareStep is set whenever Namespace is: the one command that lists this entry bare, the
 	// remedy for two of its names that its namespace delivers alike (§3.5).
 	BareStep string
+	// NamespaceStep is set when the entry is bare because of `bare = true` on the entry or its
+	// source: the command that drops `bare = true` (`bare = false`) so the pack gets a
+	// namespace. Empty for shipped packs, the conventional local pack, and packs that are not
+	// bare.
+	NamespaceStep string
 }
 
 // ParseSourceDefinitions validates the raw pack_sources table without loading any

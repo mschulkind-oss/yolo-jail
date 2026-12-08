@@ -119,9 +119,10 @@ type PackEntry struct {
 	Landing        string `json:"landing,omitempty"`
 	// KeepNamesStep is packsrc.PackReference.KeepNamesStep: set when Namespace is the default one.
 	KeepNamesStep string `json:"keepNamesStep,omitempty"`
-	// AcceptNamesStep and BareStep are packsrc.PackReference's fields of these names.
+	// AcceptNamesStep, BareStep and NamespaceStep are packsrc.PackReference's fields of these names.
 	AcceptNamesStep string `json:"acceptNamesStep,omitempty"`
 	BareStep        string `json:"bareStep,omitempty"`
+	NamespaceStep   string `json:"namespaceStep,omitempty"`
 
 	// Local is the entry's `local` key: the user's clone of this repository, `~` expanded and absolute
 	// (docs/reference/local-pack-clones.md#the-key, LPC-D7). Empty when unset. The per-launch copy rule

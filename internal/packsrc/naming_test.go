@@ -199,3 +199,38 @@ func TestADefaultedNamespaceCarriesTheStepThatKeepsItsNames(t *testing.T) {
 		}
 	}
 }
+
+func TestNamespaceStepForBarePacks(t *testing.T) {
+	sources, err := ParseSourceDefinitions(obj(
+		"bare-src", obj("git", "https://github.com/a/b", "bare", true),
+		"named-src", obj("git", "https://github.com/c/d"),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shipped := map[string]bool{"claude": true}
+	for _, tc := range []struct {
+		name  string
+		entry any
+		want  string
+	}{
+		{"source bare", "bare-src/tools", "`yolo config set pack_sources.bare-src.bare false --user`"},
+		{"entry bare on source pack", obj("pack", "named-src/tools", "bare", true), "`yolo config set 'packs[3].bare' false --user`"},
+		{"entry bare overrides source bare", obj("pack", "bare-src/tools", "bare", true), "`yolo config set 'packs[3].bare' false --user`"},
+		{"entry bare on git repo", obj("git", "https://github.com/bob/tools", "bare", true), "`yolo config set 'packs[3].bare' false --user`"},
+		{"entry bare on local/pack", obj("pack", "local/mine", "bare", true), "`yolo config set 'packs[3].bare' false --user`"},
+		{"shipped bare", "claude", ""},
+		{"shipped qualified", "yolo/claude", ""},
+		{"non-bare source pack", "named-src/tools", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ref, err := ParsePackReference(tc.entry, sources, "/home/u/.config/yolo-jail/packs", "/home/u", "config.packs[3]", shipped)
+			if err != nil {
+				t.Fatalf("ParsePackReference(%v): %v", tc.entry, err)
+			}
+			if ref.NamespaceStep != tc.want {
+				t.Errorf("NamespaceStep = %q, want %q", ref.NamespaceStep, tc.want)
+			}
+		})
+	}
+}

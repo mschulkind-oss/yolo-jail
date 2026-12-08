@@ -184,7 +184,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 				return fail(fmt.Errorf("%s", strings.Join(problems, "; ")))
 			}
 			p.Official = true
-			p.KeepNamesStep, p.AcceptNamesStep, p.BareStep = entry.KeepNamesStep, entry.AcceptNamesStep, entry.BareStep
+			p.KeepNamesStep, p.AcceptNamesStep, p.BareStep, p.NamespaceStep = entry.KeepNamesStep, entry.AcceptNamesStep, entry.BareStep, entry.NamespaceStep
 			p.Namespace, p.NamespaceOwner, p.Landing = entry.Namespace, entry.NamespaceOwner, entry.Landing
 			if len(entry.Only) > 0 {
 				p.SourcedSkillsWithheld = "legacy only filter withholds every sourced skill; remove only to register these rows"
@@ -419,8 +419,8 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			out.Pack.SourcedSkillsWithheld = "legacy only filter withholds every sourced skill; remove only to register these rows"
 		}
 		// The agent-facing naming the config entry computed (docs/reference/pack-system.md#delivered-names).
-		out.Pack.KeepNamesStep, out.Pack.AcceptNamesStep, out.Pack.BareStep =
-			entry.KeepNamesStep, entry.AcceptNamesStep, entry.BareStep
+		out.Pack.KeepNamesStep, out.Pack.AcceptNamesStep, out.Pack.BareStep, out.Pack.NamespaceStep =
+			entry.KeepNamesStep, entry.AcceptNamesStep, entry.BareStep, entry.NamespaceStep
 		out.Pack.Namespace, out.Pack.NamespaceOwner, out.Pack.Landing =
 			entry.Namespace, entry.NamespaceOwner, entry.Landing
 	}

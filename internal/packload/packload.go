@@ -32,6 +32,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
@@ -110,8 +111,8 @@ type Pack struct {
 	KeepNamesStep string
 	// AcceptNamesStep is the step that keeps the default namespace and records the choice, set with
 	// KeepNamesStep; BareStep is the one command that lists this entry bare, set whenever Namespace
-	// is (packsrc.PackReference).
-	AcceptNamesStep, BareStep string
+	// is; NamespaceStep is the one command that gives a bare entry a namespace (packsrc.PackReference).
+	AcceptNamesStep, BareStep, NamespaceStep string
 	// WorkspaceFile is the workspace config filename (e.g. "yolo-jail.toml") that selected
 	// this pack when it entered the selection from workspace scope (docs/reference/workspace-packs.md
 	// WP-D1). Empty for user-scope, default-selected, and local packs.
@@ -620,6 +621,28 @@ func (p *Pack) SourcePath(path string) string {
 		return path
 	}
 	return filepath.Join(p.SourceRoot, rel)
+}
+
+// DisplaySourcePath formats path for a user-facing message. For a local pack it returns the
+// ~-shortened editable SourcePath; for a non-local pack (fetched git or embedded/shipped) it
+// returns a pack-relative slash path so internal staging paths like packs/trees/<sha> or
+// embedded-packs/<hash> never leak.
+func (p *Pack) DisplaySourcePath(path, home string) string {
+	if p == nil {
+		return path
+	}
+	if p.Local && !p.Official {
+		return packsrc.TildePath(p.SourcePath(path), home)
+	}
+	for _, base := range []string{p.Root, p.SourceRoot} {
+		if base == "" {
+			continue
+		}
+		if rel, err := filepath.Rel(base, path); err == nil && filepath.IsLocal(rel) {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return filepath.ToSlash(path)
 }
 
 // CtxPath is the in-jail /ctx path a granted host file is mounted at. THE one definition

@@ -102,6 +102,8 @@ type Layer struct {
 	// BareStep is the one command that lists the layer's pack bare (packload.Pack.BareStep), named
 	// by a refusal of two of its names that Namespace delivers alike; "" when not known.
 	BareStep string
+	// NamespaceStep is the one command that gives a bare pack a namespace (packload.Pack.NamespaceStep).
+	NamespaceStep string
 	// Shipped marks a layer of a pack yolo ships, for the clash message: its names are bare and
 	// not the user's to change (pack-system.md#pack-name-clashes).
 	Shipped bool
@@ -418,7 +420,7 @@ func PackLayer(p *packload.Pack) Layer {
 		return Layer{}
 	}
 	plugins, _ := p.HonoredPlugins()
-	l := Layer{Pack: p.Name, Namespace: p.Namespace, BareStep: p.BareStep, Shipped: p.Official, Plugins: plugins,
+	l := Layer{Pack: p.Name, Namespace: p.Namespace, BareStep: p.BareStep, NamespaceStep: p.NamespaceStep, Shipped: p.Official, Plugins: plugins,
 		SourceOf: p.SourcePath}
 	if p.Official && l.Namespace == "" {
 		// A shipped pack's skills take the user's shipped_skill_prefix, as yolo's built-in skills
