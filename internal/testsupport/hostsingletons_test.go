@@ -23,6 +23,9 @@ func TestIsolateGivesAPrivateDirAndRestoresIt(t *testing.T) {
 	// A failure below still removes the dir: the release is idempotent.
 	t.Cleanup(release)
 	base := testtmp.ShortDir()
+	if resolved, err := filepath.EvalSymlinks(base); err == nil {
+		base = resolved
+	}
 	if dir == paths.DefaultHostSingletonDir || !strings.HasPrefix(dir, filepath.Join(base, dirPrefix)) {
 		t.Fatalf("HostSingletonDir = %q, want a private %s/%s* dir", dir, base, dirPrefix)
 	}
@@ -150,6 +153,43 @@ func startHeld(t *testing.T) <-chan struct{} {
 	t.Cleanup(func() { _ = cmd.Process.Kill(); <-done })
 	heldchildren.Hold(cmd.Process, done)
 	return done
+}
+
+// TestIsolateResolvesSymlinkedShortDir pins that IsolateHostSingletons resolves symlinks
+// on the directory it mints (as /tmp -> /private/tmp on Darwin), so HostSingletonDir
+// matches paths.HostServicesBase(true) and paths.HostServicesBase(false) alike.
+func TestIsolateResolvesSymlinkedShortDir(t *testing.T) {
+	t.Setenv(inheritEnv, "")
+	shortBase := testtmp.ShortDir()
+	realDir := filepath.Join(shortBase, "r")
+	linkDir := filepath.Join(shortBase, "l")
+	if len(linkDir) > testtmp.MaxShortDir {
+		t.Skipf("short link path %q exceeds MaxShortDir (%d)", linkDir, testtmp.MaxShortDir)
+	}
+	if err := os.MkdirAll(realDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(realDir) })
+	_ = os.Remove(linkDir)
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(linkDir) })
+
+	t.Setenv("TMPDIR", linkDir)
+	release := IsolateHostSingletons()
+	t.Cleanup(release)
+
+	wantBase, err := filepath.EvalSymlinks(realDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(paths.HostSingletonDir, filepath.Join(wantBase, dirPrefix)) {
+		t.Fatalf("HostSingletonDir = %q, want prefix %q", paths.HostSingletonDir, filepath.Join(wantBase, dirPrefix))
+	}
+	if gotMac, gotLinux := paths.HostServicesDir("yolo-ws-abcd1234", true), paths.HostServicesDir("yolo-ws-abcd1234", false); gotMac != gotLinux {
+		t.Fatalf("HostServicesDir(true) = %q != HostServicesDir(false) = %q", gotMac, gotLinux)
+	}
 }
 
 func writeFile(t *testing.T, p, content string) {

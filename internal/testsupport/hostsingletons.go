@@ -4,6 +4,7 @@ package testsupport
 
 import (
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/heldchildren"
@@ -51,6 +52,9 @@ func IsolateHostSingletons() (cleanup func()) {
 	dir, err := os.MkdirTemp(testtmp.ShortDir(), dirPrefix)
 	if err != nil {
 		panic("testsupport: creating a private host-singleton dir: " + err.Error())
+	}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
 	}
 	heldchildren.Enable()
 	prev, prevFront := paths.HostSingletonDir, paths.FrontSocketDir
