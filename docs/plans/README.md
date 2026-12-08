@@ -366,8 +366,9 @@ directions across its three runs. The argument for batching was that it saves on
   not a candidate. That is what held the two macOS-user designs until a Mac ran them.
 - **A reference carries no live question.** A doc with live questions leaves a **stub at its old
   path** holding them, so the roadmap rows that route them keep resolving, and only the built body
-  moves. The precedent is [`composed-file-permissions.md`](../design/composed-file-permissions.md)
-  (2026-09-09).
+  moves. The precedent was `design/composed-file-permissions.md` (2026-09-09, retired 2026-12-08
+  once [`CFP-D1`](../reference/composed-file-permissions.md#CFP-D1)–[`CFP-D3`](../reference/composed-file-permissions.md#CFP-D3)
+  folded into [`../reference/composed-file-permissions.md`](../reference/composed-file-permissions.md)).
 - **Fold into an existing reference rather than mint a second authority.** When a reference already
   owns the subsystem, the design's surviving rulings go into that reference's why-appendix and the
   design is deleted. `lua-transform-removal.md` was folded into

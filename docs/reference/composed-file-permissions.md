@@ -30,7 +30,7 @@ and verified against `ba80c719`; so was the Apple Container single-file correcti
 [why `0o444` is not a posture](#why-0o444-is-not-a-posture). On 2026-12-03, the per-Derived-surface
 `:ro` degradation table ([`CFP-D2`](#CFP-D2)) and the settled consequence rules
 ([`CFP-D1`](#CFP-D1), [`CFP-D3`](#CFP-D3) — designer decisions from 2026-12-02, reversible by the
-owner) were folded in from [`../design/composed-file-permissions.md`](../design/composed-file-permissions.md)
+owner) were folded in from the retired `composed-file-permissions` design stub
 and audited against `c9f43617d`. MEASURED: every mode was run end to
 end in a nested jail when `host_files` was built (2026-07-25), and real-container tests drive the
 source-less half (`integration/hostfiles_test.go`). The source-bearing half is covered by unit
@@ -74,9 +74,7 @@ There is no fourth answer, and "read-only-ish" is not one of the three: a `0o444
 **Reads with:** [`pack-system.md`](pack-system.md) (how a surface is declared, the four modes, and
 the layer fold), [`config-migration-to-prism.md`](config-migration-to-prism.md) (the boot state
 machine and the capture sidecars), [`jail-home.md`](jail-home.md) (the mount stack these postures
-sit on), [`git-identity.md`](git-identity.md) (the worked Derived case),
-[`../design/composed-file-permissions.md`](../design/composed-file-permissions.md) (the stub
-holding designer decisions `CFP-D1`–`CFP-D3` pending owner confirmation),
+sit on), [`git-identity.md`](git-identity.md) (the worked Derived case), and
 [`../../userguide/reference/settings-per-setup.md`](../../userguide/reference/settings-per-setup.md)
 (the code-pinned per-setup table for config keys and pack contribution kinds).
 

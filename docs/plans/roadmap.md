@@ -297,9 +297,6 @@ or opportunistic filler when higher-milestone lanes are idle.
 45. [Cache isolation (`CI-D1`–`CI-D10`)](../design/cache-isolation.md#9-decision-ledger) —
     complete [`cache-isolation-plan.md`](../design/cache-isolation-plan.md) after `v0.22` store GC.
 
-46. [Composed-file postures (`CFP-D1`–`CFP-D3`)](../design/composed-file-permissions.md#decision-ledger) —
-    built and folded into [`../reference/composed-file-permissions.md`](../reference/composed-file-permissions.md).
-
 47. [Claude credential-view retirement test hardening](../reference/claude-oauth-interposition.md#retiring-a-workspace-view-when-a-launch-selects-off) —
     graduated from `claude-view-retirement-plan.md` (built and measured natively under
     [OQ-MT9](../reference/macos-native-tls.md#OQ-MT9)). Two review-backlog unit tests remain:
