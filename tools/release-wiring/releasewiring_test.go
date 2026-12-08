@@ -1871,3 +1871,33 @@ func TestReleaseRequestEligibilityAllowsAResumeToReachTheWriteJob(t *testing.T) 
 	}
 	t.Fatal("release-request eligibility runs no preflight")
 }
+
+func TestHomebrewFormulaDependsOnTerminalNotifierOnlyOnAppleSiliconSonomaOrNewer(t *testing.T) {
+	root := t.TempDir()
+	bin, trace := fakeCommands(t)
+	for name, body := range map[string]string{
+		"curl": "printf 'offline source archive'\n",
+		"git":  `case "$1" in clone) mkdir -p "$3/Formula";; diff) exit 1;; push) echo 'fake tap writer' >> "$TRACE";; esac`,
+	} {
+		if e := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/bash\n"+body+"\n"), 0o755); e != nil {
+			t.Fatal(e)
+		}
+	}
+	out, e := runScript(t, root, filepath.Join(repositoryRoot(t), "tools/release-wiring/update-homebrew.sh"), bin, trace, "VERSION=9.8.7", "RELEASE_TAG=v9.8.7", "RELEASE_SHA="+testSHA, "HOMEBREW_TAP_TOKEN=offline-tap-token")
+	if e != nil {
+		t.Fatalf("formula generation failed: %v %s", e, out)
+	}
+	formula := readFile(t, filepath.Join(root, "tap/Formula/yolo-jail.rb"))
+	wantBlock := strings.Join([]string{
+		"  on_macos do",
+		"    on_arm do",
+		"      on_sonoma :or_newer do",
+		`        depends_on "terminal-notifier"`,
+		"      end",
+		"    end",
+		"  end",
+	}, "\n")
+	if !strings.Contains(formula, wantBlock) {
+		t.Fatalf("formula missing nested terminal-notifier dependency block:\n%s", formula)
+	}
+}

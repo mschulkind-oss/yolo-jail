@@ -211,15 +211,18 @@ func TestEntryRejectsInvalidEnvironmentAndInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"non-linux", "missing-bin", "relative-bin", "not-executable", "oversized-input", "wrong-schema", "trailing-json"} {
+	for _, kind := range []string{"unsupported-os", "in-jail", "missing-bin", "relative-bin", "not-executable", "oversized-input", "wrong-schema", "trailing-json"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newNotifierFixture(t)
 			data, _ := json.Marshal(f.event)
 			bin := exe
 			goos := "linux"
+			inJail := false
 			switch kind {
-			case "non-linux":
-				goos = "darwin"
+			case "unsupported-os":
+				goos = "windows"
+			case "in-jail":
+				inJail = true
 			case "missing-bin":
 				bin = ""
 			case "relative-bin":
@@ -241,7 +244,7 @@ func TestEntryRejectsInvalidEnvironmentAndInput(t *testing.T) {
 					return bin
 				}
 				return "unix:path=/fixture"
-			}, goos, false, func(context.Context, string) (Bus, error) { called = true; return f.bus, nil })
+			}, goos, inJail, func(context.Context, string) (Bus, error) { called = true; return f.bus, nil })
 			if rc == 0 || called || !strings.Contains(diagnostic.String(), "host `yolo approve`") {
 				t.Fatalf("rc=%d dialed=%v err=%s", rc, called, &diagnostic)
 			}

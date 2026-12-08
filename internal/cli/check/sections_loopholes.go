@@ -105,6 +105,7 @@ func (o *Options) checkLoopholes(r *reporter) {
 			"selected implicitly when it exists)", paths.LocalPackDir()))
 		return
 	}
+	o.checkDarwinTerminalNotifier(r, entries)
 	// Every loophole here is a pack's (ValidateSet reads the recorded packs), and a pack's
 	// loophole has no switch: it runs whenever its pack is selected and grants nothing until a
 	// grant covers the project (docs/reference/loophole-grants.md §4.1). So an `enabled`

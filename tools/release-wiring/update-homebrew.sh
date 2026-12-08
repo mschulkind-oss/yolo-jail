@@ -36,6 +36,14 @@ class YoloJail < Formula
 
   depends_on "go" => :build
 
+  on_macos do
+    on_arm do
+      on_sonoma :or_newer do
+        depends_on "terminal-notifier"
+      end
+    end
+  end
+
   def install
     ldflags = %W[
       -s -w

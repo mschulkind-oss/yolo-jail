@@ -26,8 +26,11 @@ func entry(args []string, in io.Reader, errout io.Writer, getenv func(string) st
 	if len(args) != 0 {
 		return fail(fmt.Errorf("approval-notify takes no arguments"))
 	}
-	if goos != "linux" || inJail {
-		return fail(fmt.Errorf("approval-notify requires the Linux host, not a jail"))
+	if inJail {
+		return fail(fmt.Errorf("approval-notify requires the host, not a jail"))
+	}
+	if goos != "linux" && goos != "darwin" {
+		return fail(fmt.Errorf("approval-notify requires a Linux or macOS host, not %s", goos))
 	}
 	data, err := io.ReadAll(io.LimitReader(in, 128*1024+1))
 	if err != nil {
@@ -50,7 +53,12 @@ func entry(args []string, in io.Reader, errout io.Writer, getenv func(string) st
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err = Run(ctx, event, Dependencies{Address: getenv("DBUS_SESSION_BUS_ADDRESS"), Bin: bin, Dial: dial, Decide: Decision, Guard: startGuard(bin, getenv("DBUS_SESSION_BUS_ADDRESS"))})
+	switch goos {
+	case "linux":
+		err = Run(ctx, event, Dependencies{Address: getenv("DBUS_SESSION_BUS_ADDRESS"), Bin: bin, Dial: dial, Decide: Decision, Guard: startGuard(bin, getenv("DBUS_SESSION_BUS_ADDRESS"))})
+	case "darwin":
+		err = RunDarwin(ctx, event, DarwinDependencies{Bin: bin, Decide: Decision})
+	}
 	if err != nil {
 		fmt.Fprintln(errout, err)
 		return 1
