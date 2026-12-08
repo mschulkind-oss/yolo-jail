@@ -27,7 +27,7 @@ func TestSelectedOrdinaryEmptyPackSealActualRuntimeInputs(t *testing.T) {
 	}
 	repo := strings.TrimSuffix(sealedBindSources(argv)["/opt/yolo-jail/share/yolo-jail"], "/")
 	for dest, src := range sealedBindSources(argv) {
-		if !strings.HasPrefix(src, "/") || sealWithin(ws, src) || sealWithin(filepath.Join(paths.AgentsDir(), cname), src) || repo != "" && sealWithin(repo, src) || src == hostNixStore && dest == hostNixStore {
+		if !strings.HasPrefix(src, "/") || sealWithin(ws, src) || sealWithin(filepath.Join(paths.AgentsDir(), cname), src) || repo != "" && sealWithin(repo, src) || src == hostNixStore && dest == hostNixStore || src == paths.SealedBuildCacheDir() && dest == "/var/cache/yolo-build" {
 			continue
 		}
 		t.Fatalf("ordinary producer received host bind %s:%s", src, dest)

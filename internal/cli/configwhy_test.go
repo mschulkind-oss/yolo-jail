@@ -262,8 +262,13 @@ func TestConfigWhyAndDumpNeverPrintAPrivateInlineValue(t *testing.T) {
 }
 
 func TestConfigWhyReportsEmptyListResetOfLowerList(t *testing.T) {
-	fx := newNamedVerbFixture(t, "mounts = []\n",
-		"mounts = [{ host = \"~/.config/flapboard/token\", at = \"/ctx/flapboard-token\", mode = \"ro\" }]\n")
+	fx := newNamedVerbFixture(t,
+		"mounts = [{ host = \"~/.config/flapboard/token\", at = \"/ctx/flapboard-token\", mode = \"ro\" }]\n",
+		"")
+	local := filepath.Join(fx.workspace, config.WorkspaceLocalTOMLConfigName)
+	if err := os.WriteFile(local, []byte("mounts = []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	rc, out, errs := captureStd(t, func() int {
 		return registry["config"]([]string{"config", "why", "mounts"})
@@ -273,9 +278,9 @@ func TestConfigWhyReportsEmptyListResetOfLowerList(t *testing.T) {
 	}
 	for _, want := range []string{
 		"mounts = []",
-		"set in  " + fx.project + ":1:10",
-		"under it, also set in  ~/.config/yolo-jail/config.d/work.toml:1:10",
-		"[] resets the list from ~/.config/yolo-jail/config.d/work.toml:1:10; the effective value is empty",
+		"set in  " + local + ":1:10",
+		"under it, also set in  " + fx.project + ":1:10",
+		"[] resets the list from " + fx.project + ":1:10; the effective value is empty",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("config why output lacks %q:\n%s", want, out)
@@ -285,7 +290,7 @@ func TestConfigWhyReportsEmptyListResetOfLowerList(t *testing.T) {
 		t.Fatalf("config why output still claims files merge when [] resets the list:\n%s", out)
 	}
 
-	if err := os.WriteFile(fx.project, []byte("mounts = [{ host = \"~/extra\", at = \"/ctx/extra\", mode = \"ro\" }]\n"), 0o600); err != nil {
+	if err := os.WriteFile(local, []byte("mounts = [{ host = \"~/extra\", at = \"/ctx/extra\", mode = \"ro\" }]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	rc, out, errs = captureStd(t, func() int {

@@ -1327,9 +1327,9 @@ func TestStandardReaderEscapesControlCharactersInTOMLIncludeLabels(t *testing.T)
 func TestStandardReaderKeepsTOMLEmptyResetAcrossNonemptyInclude(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName), "[install]\nnix = ['user']\n")
 	workspace := t.TempDir()
-	write(t, filepath.Join(workspace, WorkspaceTOMLConfigName), "include_if_found = ['add.toml']\n[install]\nnix = []\n")
+	write(t, filepath.Join(workspace, WorkspaceTOMLConfigName), "[install]\nnix = ['base']\n")
+	write(t, filepath.Join(workspace, WorkspaceLocalTOMLConfigName), "include_if_found = ['add.toml']\n[install]\nnix = []\n")
 	write(t, filepath.Join(workspace, "add.toml"), "[install]\nnix = ['new']\n")
 
 	withoutSources, err := LoadConfig(workspace, true, nil)

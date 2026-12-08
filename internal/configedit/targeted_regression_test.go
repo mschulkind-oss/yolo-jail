@@ -3,6 +3,7 @@ package configedit
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -258,12 +259,11 @@ func TestApplyTargetedRemovesSingletonAuthoredUserListElement(t *testing.T) {
 	mainAfter, _ := os.ReadFile(mainPath)
 	neighborAfter, _ := os.ReadFile(neighborPath)
 	modeAfter, _ := os.Stat(fragmentPath)
-	if strings.Contains(string(fragmentAfter), "messages") || !strings.Contains(string(fragmentAfter), "# keep fragment note") || !strings.Contains(string(fragmentAfter), "# keep model note") || string(mainAfter) != string(mainBefore) || string(neighborAfter) != string(neighborBefore) || modeAfter.Mode().Perm() != modeBefore.Mode().Perm() {
+	if strings.Contains(string(fragmentAfter), "messages") || strings.Contains(string(fragmentAfter), "capabilities") || strings.Contains(string(fragmentAfter), "= []") || !strings.Contains(string(fragmentAfter), "# keep fragment note") || !strings.Contains(string(fragmentAfter), "# keep model note") || string(mainAfter) != string(mainBefore) || string(neighborAfter) != string(neighborBefore) || modeAfter.Mode().Perm() != modeBefore.Mode().Perm() {
 		t.Fatalf("singleton removal changed wrong source or neighbor: fragment=%q main=%q neighbor=%q", fragmentAfter, mainAfter, neighborAfter)
 	}
-	// TOML [] is an explicit reset of inherited capabilities, unlike legacy JSONC [] union.
-	if got := userVariantCapabilities(t, home); len(got) != 0 {
-		t.Fatalf("singleton removal must retain the authored TOML empty-list reset: effective capabilities=%#v", got)
+	if got := userVariantCapabilities(t, home); !reflect.DeepEqual(got, []any{"web_search"}) {
+		t.Fatalf("singleton removal must remove the authored key rather than emitting []: effective capabilities=%#v", got)
 	}
 	assertNoTargetArtifacts(t, fragmentPath)
 }

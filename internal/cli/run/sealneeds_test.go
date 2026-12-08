@@ -93,6 +93,9 @@ func TestASealedBuildIsHandedNothingItsBasesNeedsDeclare(t *testing.T) {
 		}
 	}
 	for dest, src := range sealedBindSources(argv) {
+		if src == paths.SealedBuildCacheDir() && dest == "/var/cache/yolo-build" {
+			continue
+		}
 		if sealWithin(home, src) && !sealWithin(ws, src) && !sealWithin(filepath.Join(paths.AgentsDir(), cname), src) {
 			t.Errorf("a sealed launch binds the host home's %s at %s", src, dest)
 		}

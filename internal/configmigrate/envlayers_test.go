@@ -202,22 +202,22 @@ func TestMigrateWritesTheSharedEnvLowering(t *testing.T) {
 }
 
 // A legacy null that drops what a lower layer wrote converts to its TOML removal spelling
-// (config.LowerLegacyNulls, the lowering the inherited delivery uses too): `"packages": null` to
-// `install.nix = []`, a server's null to "off". The plan proves the merged config reads the same,
-// so it writes the file; it fails if migrate stops using the shared lowering, which refused both.
+// (config.LowerLegacyNulls, the lowering the inherited delivery uses too): `"security.blocked_tools": null`
+// to `blocked_tools = []`, a server's null to "off". The plan proves the merged config reads the
+// same, so it writes the file; it fails if migrate stops using the shared lowering, which refused both.
 func TestMigrateConvertsANullToItsTOMLRemovalSpelling(t *testing.T) {
 	home := env(t)
 	dir := filepath.Join(home, ".config", "yolo-jail")
-	write(t, filepath.Join(dir, "config.toml"), "[install]\nnix = ['hello']\n[mcp_servers.foo]\ncommand = ['foo-mcp']\n")
+	write(t, filepath.Join(dir, "config.toml"), "[security]\nblocked_tools = ['hello']\n[mcp_servers.foo]\ncommand = ['foo-mcp']\n")
 	ws := realDir(t)
 	old := filepath.Join(ws, "yolo-jail.jsonc")
-	write(t, old, `{"packages": null, "mcp_servers": {"foo": null}}`+"\n")
+	write(t, old, `{"security": {"blocked_tools": null}, "mcp_servers": {"foo": null}}`+"\n")
 	p := plan(t, Request{UserConfigDir: dir, Workspace: ws})
 	if len(p.NotConverted) > 0 {
 		t.Fatalf("not converted: %+v", p.NotConverted)
 	}
 	text := string(target(t, p, old).Bytes)
-	for _, want := range []string{"nix = []", `foo = "off"`} {
+	for _, want := range []string{"blocked_tools = []", `foo = "off"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the converted file does not carry %q:\n%s", want, text)
 		}

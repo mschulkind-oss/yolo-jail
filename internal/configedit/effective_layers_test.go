@@ -19,8 +19,8 @@ func TestApplyEffectiveValidatesReadableRemovalAndLiteralValues(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("HOME", home)
 		workspace := t.TempDir()
-		userPath := filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName)
-		writeEditFixture(t, userPath, "[[machine.ports]]\nhost = 8000\njail = 8000\n")
+		projectPath := filepath.Join(workspace, config.WorkspaceTOMLConfigName)
+		writeEditFixture(t, projectPath, "[[machine.ports]]\nhost = 8000\njail = 8000\n")
 		path := filepath.Join(workspace, config.WorkspaceLocalTOMLConfigName)
 		writeEditFixture(t, path, "machine.ports = [{ host = 9001, jail = 9001 }]\n")
 		mutation := Mutation{Action: Set, Path: []configdoc.Step{{Key: "machine"}, {Key: "ports"}}, Value: []any{}}

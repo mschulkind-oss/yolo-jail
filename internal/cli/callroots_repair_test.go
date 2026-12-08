@@ -50,7 +50,7 @@ func TestConfigEditCallRootsWithDeclaredReadAllowance(t *testing.T) {
 				}
 			}
 			data, err := os.ReadFile(file)
-			if err != nil || !strings.Contains(string(data), "aws = []") {
+			if err != nil || strings.Contains(string(data), "aws") || strings.Contains(string(data), "call_roots") {
 				t.Fatalf("unset data=%s err=%v", data, err)
 			}
 		})
