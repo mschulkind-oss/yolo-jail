@@ -73,11 +73,18 @@ func treeCopyName(key, prefix string) string {
 	return hex.EncodeToString(sum[:])[:32]
 }
 
+// treeCopyStats summarizes what copyTreeForLaunchStats did for perf span attributes.
+type treeCopyStats struct {
+	mode  string
+	files int
+	bytes int64
+}
+
 // reusableTreeCopy is copyTreeForLaunch under a stable root: the copy an earlier launch made of
 // this entry when there is one, a new one otherwise, and every copy of f no launch holds reaped.
 // errTreeEntryGone when the entry is no longer in the store, whether or not a copy of it exists,
 // so the caller re-reads the record as it does for a copy cut short.
-func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string, error) {
+func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string, treeCopyStats, error) {
 	store := &capture.Store{Dir: paths.CapturesDir()}
 	prefix := packdecl.TreeReservedDir(f.Bin)
 	slugDir := filepath.Join(root, run.PatchedCopySlug(f.Key()))
@@ -85,10 +92,10 @@ func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string
 	final := filepath.Join(slugDir, name)
 	entry, err := store.Resolve(key)
 	if err != nil {
-		return "", errTreeEntryGone
+		return "", treeCopyStats{mode: "reaped"}, errTreeEntryGone
 	}
 	if err := os.MkdirAll(slugDir, 0o700); err != nil {
-		return "", err
+		return "", treeCopyStats{mode: "error"}, err
 	}
 
 	// UNDER THE EXTENSION'S LOCK: take the existing copy's lease, or make the directory a new copy
@@ -123,28 +130,33 @@ func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string
 		_ = removeTreeCopy(p)
 	}
 	if err != nil {
-		return "", err
+		return "", treeCopyStats{mode: "error"}, err
 	}
 	if tmp == "" {
 		holdTreeCopyLease(lease)
-		return filepath.Join(final, treeCopyTreeLeaf), nil
+		return filepath.Join(final, treeCopyTreeLeaf), treeCopyStats{mode: "reused"}, nil
 	}
 
 	// A NEW COPY, made outside the lock (it is the slow part) into the leased directory.
-	_, cerr := capture.CopyTree(capture.CopyTreeOptions{Entry: entry, Prefix: prefix,
+	res, cerr := capture.CopyTree(capture.CopyTreeOptions{Entry: entry, Prefix: prefix,
 		Dest: filepath.Join(tmp, treeCopyTreeLeaf), Stderr: errw})
 	treeCopied(key)
 	if _, err := store.Resolve(key); err != nil {
 		_ = lease.Close()
 		_ = os.RemoveAll(tmp)
-		return "", errTreeEntryGone
+		stats := treeCopyStats{mode: "reaped"}
+		if res != nil {
+			stats.files, stats.bytes = res.Files, res.Bytes
+		}
+		return "", stats, errTreeEntryGone
 	}
 	if cerr != nil {
 		_ = lease.Close()
 		_ = os.RemoveAll(tmp)
-		return "", cerr
+		return "", treeCopyStats{mode: "error"}, cerr
 	}
 	var dir string
+	reusedWinner := false
 	err = withTreeCopyLock(slugDir, func() error {
 		if err := os.Rename(tmp, final); err == nil {
 			dir = final
@@ -154,6 +166,7 @@ func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string
 		if l, ok := leaseTreeCopy(final); ok {
 			_ = lease.Close()
 			lease, dir = l, final
+			reusedWinner = true
 			_ = os.RemoveAll(tmp)
 			return nil
 		}
@@ -162,10 +175,14 @@ func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string
 	if err != nil {
 		_ = lease.Close()
 		_ = os.RemoveAll(tmp)
-		return "", err
+		return "", treeCopyStats{mode: "error"}, err
 	}
 	holdTreeCopyLease(lease)
-	return filepath.Join(dir, treeCopyTreeLeaf), nil
+	if reusedWinner {
+		return filepath.Join(dir, treeCopyTreeLeaf), treeCopyStats{mode: "reused"}, nil
+	}
+	stats := treeCopyStats{mode: res.Mechanism(), files: res.Files, bytes: res.Bytes}
+	return filepath.Join(dir, treeCopyTreeLeaf), stats, nil
 }
 
 // withTreeCopyLock runs fn holding the exclusive flock of slugDir's lock file.

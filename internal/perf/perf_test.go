@@ -220,3 +220,25 @@ func TestNoteReachesTheFileButNotTheTable(t *testing.T) {
 	nilLog.Note("x", "y") // nil-safe like every other entry point
 	Disabled().Note("x", "y")
 }
+
+func TestSpanEndWithRecordsBoundedAttrs(t *testing.T) {
+	c := newFakeClock()
+	var got []Event
+	l := New(c.Now, func(e Event) { got = append(got, e) })
+
+	s := l.SpanWith("copy", Attr{Key: "key", Value: "ext"})
+	c.Advance(10 * time.Millisecond)
+	s.EndWith(Attr{Key: "mode", Value: "reflink"}, Attr{Key: "", Value: "ignored"}, Attr{Key: "files", Value: "42"})
+	s.EndWith(Attr{Key: "mode", Value: "duplicate"})
+
+	if len(got) != 2 {
+		t.Fatalf("expected 2 events, got %d: %+v", len(got), got)
+	}
+	if len(got[1].Attrs) != 2 || got[1].Attrs[0].Key != "mode" || got[1].Attrs[0].Value != "reflink" ||
+		got[1].Attrs[1].Key != "files" || got[1].Attrs[1].Value != "42" {
+		t.Fatalf("end attrs = %+v, want mode=reflink and files=42", got[1].Attrs)
+	}
+
+	var nilSpan *Span
+	nilSpan.EndWith(Attr{Key: "k", Value: "v"}) // must not panic
+}

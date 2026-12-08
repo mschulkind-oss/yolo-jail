@@ -592,14 +592,15 @@ func (r *buildReport) preparationSpan(name string) *perf.Span {
 	return r.preparationSpanFor(name, "")
 }
 
-func (r *buildReport) preparationSpanFor(name, key string) *perf.Span {
+func (r *buildReport) preparationSpanFor(name, key string, extra ...perf.Attr) *perf.Span {
 	if r == nil {
 		return nil
 	}
 	var attrs []perf.Attr
 	if key != "" {
-		attrs = []perf.Attr{{Key: "key", Value: key}}
+		attrs = append(attrs, perf.Attr{Key: "key", Value: key})
 	}
+	attrs = append(attrs, extra...)
 	if r.parent != nil {
 		return r.parent.Child(name, attrs...)
 	}

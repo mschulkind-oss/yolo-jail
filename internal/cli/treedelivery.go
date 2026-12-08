@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
@@ -31,6 +32,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/patchrecovery"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
@@ -259,10 +261,17 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 			return run.TreeDelivery{Reason: f.Label() + " has a build on this machine, and this launch staged no pack " +
 				"tree to copy it beside — a fresh launch delivers it", PatchFailure: patchFailure}, later
 		}
-		span := report.preparationSpan("preparation.copy_install")
-		dir, err := copyTreeForLaunch(f, r.delivery.Key, req.CopyRoot, req.ReuseCopies, errw)
+		span := report.preparationSpanFor("preparation.copy_install", f.Key(),
+			perf.Attr{Key: "target", Value: packdecl.TreeReservedDir(f.Bin)},
+			perf.Attr{Key: "reuse", Value: strconv.FormatBool(req.ReuseCopies)},
+		)
+		dir, stats, err := copyTreeForLaunchStats(f, r.delivery.Key, req.CopyRoot, req.ReuseCopies, errw)
 		report.preparationOutcome("preparation.copy_install", f.Key(), err)
-		span.End()
+		span.EndWith(
+			perf.Attr{Key: "mode", Value: stats.mode},
+			perf.Attr{Key: "files", Value: strconv.Itoa(stats.files)},
+			perf.Attr{Key: "bytes", Value: strconv.FormatInt(stats.bytes, 10)},
+		)
 		switch {
 		case err == nil:
 			d := run.TreeDelivery{Dir: dir, Entry: r.delivery.Key, PatchFailure: patchFailure}
@@ -410,6 +419,11 @@ func servingTreeOf(f packload.Fork, o advanceOptions, floor string, probeLegacy 
 // reuse is the request's ReuseCopies: copyRoot is then a stable root, and the copy is
 // reusableTreeCopy's, made once per build and handed as it is to a later launch of the same build.
 func copyTreeForLaunch(f packload.Fork, key, copyRoot string, reuse bool, errw io.Writer) (string, error) {
+	dir, _, err := copyTreeForLaunchStats(f, key, copyRoot, reuse, errw)
+	return dir, err
+}
+
+func copyTreeForLaunchStats(f packload.Fork, key, copyRoot string, reuse bool, errw io.Writer) (string, treeCopyStats, error) {
 	if reuse {
 		return reusableTreeCopy(f, key, copyRoot, errw)
 	}
@@ -418,18 +432,23 @@ func copyTreeForLaunch(f packload.Fork, key, copyRoot string, reuse bool, errw i
 	_ = os.RemoveAll(dest)
 	entry, err := store.Resolve(key)
 	if err != nil {
-		return "", errTreeEntryGone
+		return "", treeCopyStats{mode: "reaped"}, errTreeEntryGone
 	}
-	_, cerr := capture.CopyTree(capture.CopyTreeOptions{Entry: entry, Prefix: packdecl.TreeReservedDir(f.Bin),
+	res, cerr := capture.CopyTree(capture.CopyTreeOptions{Entry: entry, Prefix: packdecl.TreeReservedDir(f.Bin),
 		Dest: dest, Stderr: errw})
 	treeCopied(key)
 	if _, err := store.Resolve(key); err != nil {
 		_ = os.RemoveAll(dest)
-		return "", errTreeEntryGone
+		stats := treeCopyStats{mode: "reaped"}
+		if res != nil {
+			stats.files, stats.bytes = res.Files, res.Bytes
+		}
+		return "", stats, errTreeEntryGone
 	}
 	if cerr != nil {
 		_ = os.RemoveAll(dest)
-		return "", cerr
+		return "", treeCopyStats{mode: "error"}, cerr
 	}
-	return dest, nil
+	stats := treeCopyStats{mode: res.Mechanism(), files: res.Files, bytes: res.Bytes}
+	return dest, stats, nil
 }

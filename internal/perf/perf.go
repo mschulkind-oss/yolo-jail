@@ -445,12 +445,23 @@ func (s *Span) Context() (Context, bool) {
 
 // End records the span's duration. No-op on a nil Span.
 func (s *Span) End() {
+	s.end(nil)
+}
+
+// EndWith records the span's duration and attaches attributes to the end event
+// (bounded by MaxAttrs and MaxAttrValueBytes). No-op on a nil Span or after
+// the span has already ended.
+func (s *Span) EndWith(attrs ...Attr) {
+	s.end(attrs)
+}
+
+func (s *Span) end(attrs []Attr) {
 	if s == nil {
 		return
 	}
 	s.once.Do(func() {
 		at := s.l.now()
-		e := Event{Kind: KindEnd, Name: s.name, At: at, Dur: at.Sub(s.at), Span: s.id}
+		e := Event{Kind: KindEnd, Name: s.name, At: at, Dur: at.Sub(s.at), Span: s.id, Attrs: boundAttrs(attrs)}
 		if s.traceOnly {
 			s.l.emitIndependent(e)
 		} else {

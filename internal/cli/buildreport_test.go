@@ -26,6 +26,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
@@ -728,5 +729,33 @@ func TestAFailedBuildsTailIsItsOwnOutput(t *testing.T) {
 	}
 	if !strings.Contains(stream.logged(), "nested launch line 1") {
 		t.Errorf("launch.log lacks the nested launch's lines:\n%s", stream.logged())
+	}
+}
+
+func TestPreparationSpanForIncludesExtraAttrs(t *testing.T) {
+	var events []perf.Event
+	log := perf.NewTraced(nil, perf.MintTrace(), func(e perf.Event) { events = append(events, e) })
+	report := newBuildReport("", "podman", bytes.NewBuffer(nil), false)
+	report.perf = log
+
+	sp := report.preparationSpanFor("preparation.copy_install", "pack/ext",
+		perf.Attr{Key: "target", Value: ".pi/agent/extensions/ext"},
+		perf.Attr{Key: "reuse", Value: "false"},
+	)
+	sp.EndWith(perf.Attr{Key: "mode", Value: "reflink"})
+
+	if len(events) != 2 {
+		t.Fatalf("expected 2 events, got %d: %+v", len(events), events)
+	}
+	start := events[0]
+	if start.Kind != perf.KindStart || len(start.Attrs) != 3 ||
+		start.Attrs[0].Key != "key" || start.Attrs[0].Value != "pack/ext" ||
+		start.Attrs[1].Key != "target" || start.Attrs[1].Value != ".pi/agent/extensions/ext" ||
+		start.Attrs[2].Key != "reuse" || start.Attrs[2].Value != "false" {
+		t.Fatalf("unexpected start attrs: %+v", start.Attrs)
+	}
+	end := events[1]
+	if end.Kind != perf.KindEnd || len(end.Attrs) != 1 || end.Attrs[0].Key != "mode" || end.Attrs[0].Value != "reflink" {
+		t.Fatalf("unexpected end attrs: %+v", end.Attrs)
 	}
 }

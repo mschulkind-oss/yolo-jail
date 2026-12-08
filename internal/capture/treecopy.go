@@ -23,7 +23,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 // CopyTreeOptions configures CopyTree.
@@ -38,6 +41,28 @@ type CopyTreeOptions struct {
 	Dest string
 	// Stderr receives the copy report, as Materialize's (reportCopy); nil discards it.
 	Stderr io.Writer
+}
+
+const copyTreeParallelThreshold = 16
+
+type treeWorkItem struct {
+	e   ManifestEntry
+	src string
+	dst string
+}
+
+func copyTreeWorkers(n int) int {
+	w := runtime.GOMAXPROCS(0)
+	if w < 4 {
+		w = 4
+	}
+	if w > 16 {
+		w = 16
+	}
+	if w > n {
+		w = n
+	}
+	return w
 }
 
 // CopyTree copies the entry's subtree at Prefix into Dest, by reflink or by copy and never by
@@ -72,6 +97,7 @@ func CopyTree(opts CopyTreeOptions) (*MaterializeResult, error) {
 	res := &MaterializeResult{}
 	found := false
 	ch := newChain(false, "a tree is never hardlinked out of the store")
+	var items []treeWorkItem
 	for _, e := range m.Entries {
 		var rel string
 		switch {
@@ -91,13 +117,111 @@ func CopyTree(opts CopyTreeOptions) (*MaterializeResult, error) {
 		if rel != "" {
 			dst = filepath.Join(opts.Dest, filepath.FromSlash(rel))
 		}
-		if err := placeTreeEntry(src, dst, e, ch, res); err != nil {
-			return res, fmt.Errorf("capture copy %s: %w", e.Path, err)
+		if e.Kind == KindDir {
+			if err := placeTreeEntry(src, dst, e, ch, res); err != nil {
+				return res, fmt.Errorf("capture copy %s: %w", e.Path, err)
+			}
+			continue
 		}
+		items = append(items, treeWorkItem{e: e, src: src, dst: dst})
 	}
 	if !found {
 		return res, fmt.Errorf("capture copy: entry %s holds no directory %s", opts.Entry.Key, prefix)
 	}
+
+	// Probe through the first regular file sequentially so ch measures and retires any
+	// unsupported mechanism (reflink / copy_file_range) once before fanning out to workers.
+	probed := 0
+	for i, it := range items {
+		if err := placeTreeEntry(it.src, it.dst, it.e, ch, res); err != nil {
+			return res, fmt.Errorf("capture copy %s: %w", it.e.Path, err)
+		}
+		probed = i + 1
+		if it.e.Kind != KindSymlink {
+			if !ch.link && (ch.last == mechRangeCopy || ch.last == mechRangeUnknown) {
+				// copy_file_range did not share extents and there is no hardlink arm to demote it
+				// below; retire rangeOK so subsequent files use copyOne without FIEMAP_FLAG_SYNC.
+				ch.rangeOK = false
+			}
+			break
+		}
+	}
+
+	remaining := items[probed:]
+	if len(remaining) <= copyTreeParallelThreshold {
+		for _, it := range remaining {
+			if err := placeTreeEntry(it.src, it.dst, it.e, ch, res); err != nil {
+				return res, fmt.Errorf("capture copy %s: %w", it.e.Path, err)
+			}
+		}
+	} else {
+		workers := copyTreeWorkers(len(remaining))
+		type workerOut struct {
+			res MaterializeResult
+			ch  chain
+		}
+		outs := make([]workerOut, workers)
+		var nextIdx atomic.Uint64
+		var aborted atomic.Bool
+		var errOnce sync.Once
+		var firstErr error
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for w := range workers {
+			outs[w].ch = *ch
+			outs[w].ch.copiedDir = ""
+			go func(w int) {
+				defer wg.Done()
+				wch := &outs[w].ch
+				wres := &outs[w].res
+				for {
+					if aborted.Load() {
+						return
+					}
+					idx := int(nextIdx.Add(1) - 1)
+					if idx >= len(remaining) {
+						return
+					}
+					it := remaining[idx]
+					if err := placeTreeEntry(it.src, it.dst, it.e, wch, wres); err != nil {
+						errOnce.Do(func() {
+							firstErr = fmt.Errorf("capture copy %s: %w", it.e.Path, err)
+							aborted.Store(true)
+						})
+						return
+					}
+				}
+			}(w)
+		}
+		wg.Wait()
+		for i := range outs {
+			wres := &outs[i].res
+			res.Files += wres.Files
+			res.Symlinks += wres.Symlinks
+			res.Bytes += wres.Bytes
+			res.Reflinked += wres.Reflinked
+			res.Linked += wres.Linked
+			res.Copied += wres.Copied
+			res.CopiedBytes += wres.CopiedBytes
+			res.RangeCloned += wres.RangeCloned
+			res.RangeCopied += wres.RangeCopied
+			res.RangeUnverified += wres.RangeUnverified
+			wch := &outs[i].ch
+			if ch.reflinkWhy == "" && wch.reflinkWhy != "" {
+				ch.reflinkWhy = wch.reflinkWhy
+			}
+			if ch.rangeWhy == "" && wch.rangeWhy != "" {
+				ch.rangeWhy = wch.rangeWhy
+			}
+			if ch.copiedDir == "" && wch.copiedDir != "" {
+				ch.copiedDir = wch.copiedDir
+			}
+		}
+		if firstErr != nil {
+			return res, firstErr
+		}
+	}
+
 	ch.finish(res, opts.Entry.Tree, opts.Dest)
 	if res.Copied > 0 {
 		reportCopy(opts.Stderr, opts.Entry, opts.Dest, res)
