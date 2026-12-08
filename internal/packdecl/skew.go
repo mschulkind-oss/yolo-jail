@@ -204,7 +204,7 @@ func article(k Kind) string {
 // field it carries (the bin, the name, where it lands, the surface, the hook, the source), so a
 // pack with three `files` contributions says which one.
 func describeContribution(c Contribution) string {
-	for _, id := range []string{c.Bin, c.Name, c.Into, c.Surface, c.Hook, c.From} {
+	for _, id := range []string{c.Bin, c.Name, c.Into, c.Surface, c.Hook, c.From, c.Derive} {
 		if id != "" {
 			return fmt.Sprintf("the %s entry %q", c.Kind, id)
 		}

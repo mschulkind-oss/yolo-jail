@@ -17,7 +17,7 @@ import (
 func claudeInstructionsPack(sel *packdecl.InstructionsSelection) *packload.Pack {
 	p := listPack("claude-instr", packdecl.Contribution{
 		Kind: packdecl.KindInstructions, Agent: "claude", Bin: "claude",
-		Reads: []string{"AGENTS.md"},
+		Reads: packdecl.ContributionReads{Patterns: []string{"AGENTS.md"}},
 		Ignore: &packdecl.InstructionsIgnore{List: &packdecl.InstructionsList{
 			Surface: "claude/settings", Path: "/claudeMdExcludes",
 			Add: []string{"${workspace}/**/AGENTS.md", "${workspace}/**/CLAUDE.md"}}},
@@ -65,7 +65,7 @@ func TestInstructionsPlaceNothingForKeepNilAndHost(t *testing.T) {
 func TestInstructionsSetFoldsAsAnOverlayOnTheOwnersSurface(t *testing.T) {
 	sel := &packdecl.InstructionsSelection{Mode: "ignore", Workspace: "/workspace", Home: "/home/agent"}
 	setPack := listPack("setter", packdecl.Contribution{
-		Kind: packdecl.KindInstructions, Agent: "claude", Bin: "claude", Reads: []string{"AGENTS.md"},
+		Kind: packdecl.KindInstructions, Agent: "claude", Bin: "claude", Reads: packdecl.ContributionReads{Patterns: []string{"AGENTS.md"}},
 		Ignore: &packdecl.InstructionsIgnore{Set: &packdecl.InstructionsSet{
 			Surface: "claude/settings", Config: map[string]any{"project_doc_max_bytes": 0}}},
 	})

@@ -56,11 +56,15 @@ type GovernedSource struct {
 	By packdecl.Contribution
 	// Implicit reports that no declaration names this source: the P2 broadcast.
 	Implicit bool
+	// Virtual reports that this briefing source is computed by a declared Lua producer
+	// (`derive`) rather than read from a physical file. Abs and Text are empty.
+	Virtual bool
 	// Abs is the absolute path of the source in the pack's tree — the file for `briefing`, the
-	// directory for `skills`.
+	// directory for `skills` (empty for a Virtual briefing producer).
 	Abs string
-	// Text is the source's prose, right-trimmed, for `briefing`; empty for `skills`. Never empty
-	// for a returned briefing source: a blank file delivers nothing and is not returned.
+	// Text is the source's prose, right-trimmed, for physical `briefing` sources; empty for
+	// `skills` and for Virtual briefing producers (computed at composition time). Never empty
+	// for a returned physical briefing source: a blank file delivers nothing and is not returned.
 	Text string
 
 	// order is By's index in the declaration (len(decl) for the implicit governor), so a reader
@@ -270,6 +274,33 @@ func (p *Pack) governedBriefing() ([]GovernedSource, []governanceProblem) {
 		named[key] = true
 		report := func(msg string) {
 			problems = append(problems, governanceProblem{key: key, msg: msg})
+		}
+		if c.Derive != "" {
+			if c.From != "" {
+				report(fmt.Sprintf("pack %s: briefing producer %q cannot also declare \"from\" %q — remove \"from\"",
+					p.Name, c.Derive, c.From))
+				continue
+			}
+			full, ok := p.inPack(key)
+			if !ok {
+				report(fmt.Sprintf("pack %s: briefing producer %q virtual path %q escapes the pack tree — refused",
+					p.Name, c.Derive, key))
+				continue
+			}
+			if p.Root != "" {
+				if fi, err := os.Stat(full); err == nil {
+					namedFiles = append(namedFiles, fi)
+					report(fmt.Sprintf("pack %s: briefing producer %q collides with physical file %q — remove the file or rename the producer",
+						p.Name, c.Derive, key))
+					continue
+				} else if _, lerr := os.Lstat(full); lerr == nil {
+					report(fmt.Sprintf("pack %s: briefing producer %q collides with physical entry %q — remove the entry or rename the producer",
+						p.Name, c.Derive, key))
+					continue
+				}
+			}
+			out = append(out, GovernedSource{Rel: key, By: c, Virtual: true, order: order[i]})
+			continue
 		}
 		if packdecl.RepositoryInstructionFile(key) {
 			// Refused by the validator on both decode paths; this is for a caller that discarded

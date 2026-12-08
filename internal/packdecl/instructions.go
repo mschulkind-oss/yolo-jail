@@ -130,7 +130,7 @@ func (m *Manifest) InstructionsContributions() []Instructions {
 		if agent == "" {
 			agent = m.Agent
 		}
-		out = append(out, Instructions{Agent: agent, Bin: c.Bin, Reads: c.Reads, Ignore: c.Ignore, Redeliver: c.Redeliver})
+		out = append(out, Instructions{Agent: agent, Bin: c.Bin, Reads: append([]string(nil), c.Reads.Patterns...), Ignore: c.Ignore, Redeliver: c.Redeliver})
 	}
 	return out
 }
@@ -240,11 +240,13 @@ func instructionsProblems(label string, c Contribution, packAgent string) []stri
 		agent = packAgent
 	}
 	need("agent", agent)
-	if len(c.Reads) == 0 {
+	if len(c.Reads.Access) > 0 {
+		problems = append(problems, label+": kind \"instructions\" takes \"reads\" as workspace-relative filename patterns (strings), not access objects")
+	} else if len(c.Reads.Patterns) == 0 {
 		problems = append(problems, label+": kind \"instructions\" needs a non-empty \"reads\" — the "+
 			"workspace-relative names the agent loads, which the launch's disclosure counts")
 	}
-	for _, r := range c.Reads {
+	for _, r := range c.Reads.Patterns {
 		if r == "" || strings.HasPrefix(r, "/") || strings.Contains(r, "..") {
 			problems = append(problems, fmt.Sprintf("%s: reads entry %q must be a non-empty workspace-relative pattern", label, r))
 		}

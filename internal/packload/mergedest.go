@@ -559,7 +559,12 @@ func borrowedDestinations(src packdecl.Contribution, p *Pack, set []*Pack) []pac
 		// property that keeps every downstream reader free of an inference branch. A slot's
 		// `register` is not copied either: Registrations reads it off the slot itself.
 		c := packdecl.Contribution{
-			Kind: src.Kind, Into: SlotLanding(src.Kind, m.slot.Into, p.landingName()), From: src.From,
+			Kind:      src.Kind,
+			Into:      SlotLanding(src.Kind, m.slot.Into, p.landingName()),
+			From:      src.From,
+			Derive:    src.Derive,
+			Reads:     src.Reads.Clone(),
+			Describes: append([]packdecl.Kind(nil), src.Describes...),
 		}
 		if src.IsSourcedSkill() {
 			c = src

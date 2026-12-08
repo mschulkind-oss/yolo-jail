@@ -11,6 +11,7 @@ package packdecl
 // Contribution fields directly.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -678,6 +679,13 @@ type Contribution struct {
 	// shape (render.HostDelivers). The jail composer does not read it.
 	Describes []Kind `json:"describes,omitempty"`
 
+	// Derive names a Lua briefing producer registered via `yolo.briefing(name, fn)` in
+	// `derive.lua`, and Reads declares the core-owned access sources it may read
+	// (docs/design/computed-briefings.md). Only valid on `briefing` content (`agent` unset),
+	// mutually exclusive with `from` and `into`.
+	Derive string            `json:"derive,omitempty"`
+	Reads  ContributionReads `json:"reads,omitzero"`
+
 	// Tier is a TOMBSTONE for the per-contribution tier S2 removed: it declared a GLOBAL
 	// property (what a skill is called) at a PER-DESTINATION site, so it could not express a
 	// consistent name — and mergedest inherited it per destination, which is how a pack that
@@ -1243,10 +1251,10 @@ type Contribution struct {
 	ReadsSharedModels bool `json:"reads_shared_models,omitempty"`
 
 	// --- instructions (docs/reference/workspace-instruction-files.md, IF-D7; instructions.go) ---
-	// Reads are the workspace-relative name patterns the agent (this contribution's `agent`) loads,
+	// Reads are the workspace-relative name patterns the agent (this contribution's `agent`) loads
+	// (stored in Contribution.Reads.Patterns, shared with briefing producer's Reads.Access),
 	// Ignore is the one mechanism that stops it, and Redeliver gives back the user-level file that
 	// mechanism also drops. An agent with no Ignore is unsupported.
-	Reads     []string               `json:"reads,omitempty"`
 	Ignore    *InstructionsIgnore    `json:"ignore,omitempty"`
 	Redeliver *InstructionsRedeliver `json:"redeliver,omitempty"`
 
@@ -2714,9 +2722,89 @@ func (c Contribution) SourceKey() string {
 		if c.Kind == KindSkills {
 			return DefaultSkillsDir
 		}
+		if c.Kind == KindBriefing && c.Derive != "" {
+			return DefaultBriefingDir + "/" + c.Derive + ".md"
+		}
 		return ""
 	}
 	return path.Clean(c.From)
+}
+
+// IsBriefingProducer reports whether c declares a Lua-computed briefing producer
+// (`kind: "briefing"` content with `derive` set).
+func (c Contribution) IsBriefingProducer() bool {
+	return c.Kind == KindBriefing && c.Agent == "" && c.Derive != ""
+}
+
+// BriefingRead declares one core-owned access source a briefing producer may read.
+type BriefingRead struct {
+	Access   string `json:"access,omitempty"`
+	Optional bool   `json:"optional,omitempty"`
+}
+
+// ContributionReads holds the `reads` declaration for either `instructions` (workspace-relative
+// file patterns) or a `briefing` producer (core-owned access sources).
+type ContributionReads struct {
+	Patterns []string
+	Access   []BriefingRead
+}
+
+func (r ContributionReads) IsZero() bool {
+	return len(r.Patterns) == 0 && len(r.Access) == 0
+}
+
+func (r ContributionReads) Clone() ContributionReads {
+	return ContributionReads{
+		Patterns: append([]string(nil), r.Patterns...),
+		Access:   append([]BriefingRead(nil), r.Access...),
+	}
+}
+
+func (r ContributionReads) MarshalJSON() ([]byte, error) {
+	if len(r.Access) > 0 {
+		return json.Marshal(r.Access)
+	}
+	if len(r.Patterns) > 0 {
+		return json.Marshal(r.Patterns)
+	}
+	return []byte("null"), nil
+}
+
+func (r *ContributionReads) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*r = ContributionReads{}
+		return nil
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(trimmed, &items); err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		*r = ContributionReads{}
+		return nil
+	}
+	first := bytes.TrimSpace(items[0])
+	if len(first) > 0 && first[0] == '{' {
+		access := make([]BriefingRead, 0, len(items))
+		for _, item := range items {
+			var br BriefingRead
+			dec := json.NewDecoder(bytes.NewReader(item))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&br); err != nil {
+				return err
+			}
+			access = append(access, br)
+		}
+		*r = ContributionReads{Access: access}
+		return nil
+	}
+	var patterns []string
+	if err := json.Unmarshal(trimmed, &patterns); err != nil {
+		return err
+	}
+	*r = ContributionReads{Patterns: patterns}
+	return nil
 }
 
 // ReservedBriefingSourceProblem is the refusal for a briefing SOURCE whose basename is a
@@ -3573,7 +3661,98 @@ func (m *Manifest) validateDescribes() []string {
 	return problems
 }
 
-// appendServiceListenTokenProblems refuses loopholedecl.TokenListen in a pack service daemon's
+// BriefingDeriveSlugProblem returns "" when name is a valid lower-case briefing producer slug,
+// or a human-readable problem string otherwise.
+func BriefingDeriveSlugProblem(name string) string {
+	if name == "" {
+		return "must not be empty"
+	}
+	prevHyphen := true
+	for i := 0; i < len(name); i++ {
+		b := name[i]
+		isAlnum := (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+		if isAlnum {
+			prevHyphen = false
+			continue
+		}
+		if b == '-' && !prevHyphen && i+1 < len(name) {
+			prevHyphen = true
+			continue
+		}
+		return fmt.Sprintf("%q must be a lower-case slug (a-z, 0-9, and single hyphens between segments, e.g. \"finishing\")", name)
+	}
+	return ""
+}
+
+// briefingDeriveProblems validates `derive` and `reads` on a contribution:
+//   - `derive` is valid only on `briefing` content (`agent` unset), must be a lower-case slug,
+//     and is mutually exclusive with `from` and `into`.
+//   - `reads` is valid only on a briefing producer (`briefing` content with `derive`), each
+//     entry must name a non-empty `access` source, and `access` names must not repeat.
+func briefingDeriveProblems(label string, c Contribution) []string {
+	var problems []string
+	if c.Derive != "" {
+		switch {
+		case c.Kind != KindBriefing:
+			problems = append(problems, fmt.Sprintf(
+				"%s: kind %q does not take \"derive\" — only a \"briefing\" entry can declare a briefing producer",
+				label, c.Kind))
+		case c.Agent != "":
+			problems = append(problems, fmt.Sprintf(
+				"%s: a briefing DESTINATION (agent %q) takes no \"derive\" — it declares where addressed "+
+					"content lands and ships none of its own; drop \"agent\" or remove \"derive\"",
+				label, c.Agent))
+		default:
+			if prob := BriefingDeriveSlugProblem(c.Derive); prob != "" {
+				problems = append(problems, fmt.Sprintf("%s.derive: %s", label, prob))
+			}
+			if c.From != "" {
+				problems = append(problems, fmt.Sprintf(
+					"%s: a briefing producer (derive %q) takes no \"from\" — it computes prose from "+
+						"derive.lua rather than reading a file; remove \"from\" or remove \"derive\"",
+					label, c.Derive))
+			}
+			if c.Into != "" {
+				problems = append(problems, fmt.Sprintf(
+					"%s: a briefing producer (derive %q) takes no \"into\" — address it with "+
+						"\"agents\" (or omit both to broadcast)",
+					label, c.Derive))
+			}
+		}
+	}
+	if len(c.Reads.Patterns) > 0 || len(c.Reads.Access) > 0 {
+		if c.Kind != KindBriefing || c.Derive == "" || c.Agent != "" {
+			if c.Kind == KindBriefing {
+				problems = append(problems, fmt.Sprintf(
+					"%s: \"reads\" is only valid on a briefing producer (a \"briefing\" entry with \"derive\")",
+					label))
+			}
+		} else if len(c.Reads.Patterns) > 0 {
+			problems = append(problems, fmt.Sprintf(
+				"%s: \"reads\" on a briefing producer must be access objects (e.g. [{\"access\":\"git\"}]), not strings",
+				label))
+		} else {
+			seen := map[string]int{}
+			for j, r := range c.Reads.Access {
+				if strings.TrimSpace(r.Access) == "" {
+					problems = append(problems, fmt.Sprintf(
+						"%s.reads[%d].access: must not be empty — name the access source (e.g. \"git\")",
+						label, j))
+					continue
+				}
+				if first, dup := seen[r.Access]; dup {
+					problems = append(problems, fmt.Sprintf(
+						"%s.reads[%d]: duplicate access source %q (first at reads[%d])",
+						label, j, r.Access, first))
+					continue
+				}
+				seen[r.Access] = j
+			}
+		}
+	}
+	return problems
+}
+
 // argv. A service declares no listen address of its own (only a loophole's `jail_daemon.listen`
 // is one), so nothing resolves the token and the daemon would be handed an empty string. The
 // addresses a service answers at are its adapters' `address` and its `via_address`, which core
@@ -3884,7 +4063,9 @@ func (m *Manifest) validateDuplicateContentSources() []string {
 		// convention: dropping it would move the merged contribution onto the convention and
 		// stop the named file being delivered at all.
 		fromPart := ""
-		if k.src != "" && !(c.Kind == KindSkills && k.src == DefaultSkillsDir) {
+		if c.Derive != "" {
+			fromPart = fmt.Sprintf(",\"derive\":%q", c.Derive)
+		} else if k.src != "" && !(c.Kind == KindSkills && k.src == DefaultSkillsDir) {
 			fromPart = fmt.Sprintf(",\"from\":%q", k.src)
 		}
 		problems = append(problems, fmt.Sprintf(
@@ -4794,6 +4975,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	problems = append(problems, projectDirsProblems(label, c)...)
 	problems = append(problems, warnsAboveCharsProblems(label, c)...)
 	problems = append(problems, describesProblems(label, c)...)
+	problems = append(problems, briefingDeriveProblems(label, c)...)
 	problems = append(problems, filesSlotProblems(label, c)...)
 	// `update` is program's alone, refused in `profile`'s position and for `profile`'s
 	// reason: a verb declared on `requires` (which installs nothing) or on a content kind
@@ -4932,11 +5114,16 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	}
 	// `reads`, `ignore` and `redeliver` are the `instructions` kind's whole body, refused elsewhere
 	// for `forward`'s reason: nothing reads them on another kind.
+	if c.Kind != KindInstructions && c.Kind != KindBriefing && !c.Reads.IsZero() {
+		problems = append(problems, fmt.Sprintf(
+			"%s: kind %q does not take \"reads\" — it is part of the \"instructions\" kind's body "+
+				"(or a \"briefing\" producer); no consumer reads it on this kind", label, c.Kind))
+	}
 	if c.Kind != KindInstructions {
 		for _, f := range []struct {
 			name string
 			set  bool
-		}{{"reads", len(c.Reads) > 0}, {"ignore", c.Ignore != nil}, {"redeliver", c.Redeliver != nil}} {
+		}{{"ignore", c.Ignore != nil}, {"redeliver", c.Redeliver != nil}} {
 			if f.set {
 				problems = append(problems, fmt.Sprintf(
 					"%s: kind %q does not take %q — it is part of the \"instructions\" kind's body; "+
