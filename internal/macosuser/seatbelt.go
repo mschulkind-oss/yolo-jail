@@ -290,7 +290,7 @@ func relocationWriteAllow(relocs []CacheRelocation) string {
 		return ""
 	}
 	return "\n" +
-		";; --- cache_relocations (docs/plans/cache-relocation.md): each relocated\n" +
+		";; --- cache_relocations (docs/reference/cache-relocation.md): each relocated\n" +
 		";;     ~/.cache/<subdir> is a link to its RESOLVED target, the sandbox's own\n" +
 		";;     cache bytes, so the target is writable. ---\n" +
 		";; #seatbelt-test-id:cache-relocation-write-allow#\n" +

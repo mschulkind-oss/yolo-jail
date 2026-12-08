@@ -1020,7 +1020,7 @@ func TestASecondWorkspaceLayoutRepointsTheFirstsLinks(t *testing.T) {
 	}
 }
 
-// --- cache_relocations (docs/plans/cache-relocation.md, the macos-user section) ------------
+// --- cache_relocations (docs/reference/cache-relocation.md, the macos-user section) ------------
 
 // relocWire is DarwinCacheRelocationsEnv's value for m.
 func relocWire(m map[string]string) string { return DarwinCacheRelocationsWire(m) }

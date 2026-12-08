@@ -10,7 +10,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 )
 
-// CACHE RELOCATIONS ON A REAL macos-user LAUNCH (docs/plans/cache-relocation.md, the macos-user
+// CACHE RELOCATIONS ON A REAL macos-user LAUNCH (docs/reference/cache-relocation.md, the macos-user
 // section): a user-scope `cache_relocations` entry is a link the bootstrap lays at the sandbox
 // home's ~/.cache/<subdir> to the target, the Seatbelt profile opens the target, and the launch
 // asks — as the sandbox account, before the nix build, and once more with a real write under the
@@ -141,7 +141,7 @@ func TestMacosUserCacheRelocationRefusesAPopulatedTargetWithoutAccess(t *testing
 // THE /Volumes MEASUREMENT (CX-D5 narrowed for this key; OQ-CX8 in
 // docs/reference/context-mounts.md): macos-user.yml attaches two APFS disk images under /Volumes, one
 // with ownership on and one with it off, and an exFAT one, which takes no access entries (CR-D7 in
-// docs/plans/cache-relocation.md), and names them in macosUserRelocationVolumesEnv. For
+// docs/reference/cache-relocation.md), and names them in macosUserRelocationVolumesEnv. For
 // each, a launch relocates a subdir to a folder on it and writes there. RECORDED, never asserted:
 // the launch either writes (the profile's re-allow of the target, the probe and the volume let it
 // through) or refuses with the relocation probe's message (the probe did its job: the volume is

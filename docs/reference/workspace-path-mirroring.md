@@ -700,7 +700,7 @@ refused as a duplicate destination or shadow something the jail needs; absurd in
 trivially detectable, but a yes owes an explicit refusal list ([§9](#9-if-the-answer-were-yes-anyway--what-the-design-would-still-owe)). And note the asymmetry
 the code already documents: a missing mount **destination** auto-creates, but a missing
 **source** is fatal and the container never starts
-([`../plans/cache-relocation.md`](../plans/cache-relocation.md)).
+([`cache-relocation.md`](cache-relocation.md)).
 
 ### 7.2 macos-user does not mirror the path a Mac user would want
 

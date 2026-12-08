@@ -45,7 +45,7 @@ completes it against the tree), [shared tool store relocation](shared-tool-store
 [BS-D16](#BS-D16)/[STR-D2](shared-tool-store-relocation.md#STR-D2) align and why
 [BS-D17](#BS-D17)/[STR-D4](shared-tool-store-relocation.md#STR-D4) differ),
 [durable scratch](../reference/jail-home.md#storage-classes-and-the-durable-dir) (restart survival, which this does not change),
-[cache relocation](../plans/cache-relocation.md) (machine caches, which are not workspace parts),
+[cache relocation](../reference/cache-relocation.md) (machine caches, which are not workspace parts),
 [VM-local volumes](vm-local-volumes.md) (where a VM jail's jail-only copies go).
 
 ---
@@ -99,7 +99,7 @@ Principles:
 - Tiering a single file, a glob such as `**/node_modules`, tracked content, the workspace root,
   `.git`, `.yolo/home` or `.yolo` as a whole ([§4.2](#42-what-may-be-a-part)).
 - Machine-wide stores: the Nix store, container images, `~/.cache`, `/mise`. They are not parts of
-  a workspace; [cache relocation](../plans/cache-relocation.md) and the
+  a workspace; [cache relocation](../reference/cache-relocation.md) and the
   [tool-store relocation](shared-tool-store-relocation.md) cover them.
 - Quotas, deduplication, backups, a cleanup daemon, or a file watcher.
 - Moving the whole workspace. The owner already does that by moving the checkout.
@@ -117,7 +117,7 @@ Audited against `1974d34e3` (2026-12-02); links are evidence, not an edit plan.
 | `cache_relocations` | Trusted user-scope loading ([`relocations.go`](../../internal/config/relocations.go#L66)) | Machine caches only. Its presence check is that the target's parent exists, and then [`EnsureCacheRelocations`](../../internal/storage/ensure.go#L90) creates the last component, so a target under an unmounted drive's mountpoint lands on the disk beneath it |
 | Read-write context mounts | The refusal set ([`rwMountRefusal`](../../internal/config/mounts.go#L428), [here](../reference/context-mounts.md#the-refusal-set)) and the writable-source scope rule ([`WritableSourceScopeBreach`](../../internal/paths/workspacescope.go#L218)) | One source for every workspace, at `/ctx/...`, not inside the workspace tree |
 | Per-workspace properties file ([`workspacefile.go`](../../internal/config/workspacefile.go)) | Host-side, yolo-written per-workspace state, named `<folder>-<hash>` | No tier key |
-| macOS Seatbelt relocation links ([`ctxlinks.go`](../../internal/macosuser/ctxlinks.go)) | `seatbelt-self` and `seatbelt-yolo-account` already deliver by laying links plus Seatbelt rules, and admit targets under `/Volumes` with a write probe ([CR-D2](../plans/cache-relocation.md#CR-D2)) | Not wired to workspace parts |
+| macOS Seatbelt relocation links ([`ctxlinks.go`](../../internal/macosuser/ctxlinks.go)) | `seatbelt-self` and `seatbelt-yolo-account` already deliver by laying links plus Seatbelt rules, and admit targets under `/Volumes` with a write probe ([CR-D2](../reference/cache-relocation.md#CR-D2)) | Not wired to workspace parts |
 
 Rulings this does not reopen:
 
@@ -125,7 +125,7 @@ Rulings this does not reopen:
   A part under `.yolo/durable/` is opt-in ([§4.2](#42-what-may-be-a-part)).
 - [DS-D35](../reference/jail-home.md#DS-D35): durable scratch is temporary agent work; tiering a
   subdirectory of it does not change that.
-- [Cache relocation's scope boundary](../plans/cache-relocation.md#threat-model-why-user-scope-is-the-whole-design):
+- [Cache relocation's scope boundary](../reference/cache-relocation.md#threat-model-why-user-scope-is-the-whole-design):
   a writable host-path grant is user scope only. Tier roots follow it.
 - [OQ-JH1](../reference/jail-home.md#OQ-JH1) (relocating `.yolo` by a link) stays its own
   question; this design refuses `.yolo` and `.yolo/home` as parts.
@@ -470,7 +470,7 @@ size it is about to copy and asks before copying more than 1 GiB. `--yes` skips 
 | :--- | :--- |
 | Linux `podman-self`, rootless and rootful | Supported in the first delivery: links, mirror mounts, jail-only binds. Rootful tier files carry the same host-root ownership as every rootful bind ([§5.4](#54-moving-a-part), [§7](#7-risks)) |
 | `yolo host` | Supported in the first delivery: applies rules and links, mounts nothing ([§5.6](#56-other-launch-kinds)) |
-| `seatbelt-self`, `seatbelt-yolo-account` (`internal/macosuser`) | Second delivery. One copy on each side, so every part is a shared link, granted by Seatbelt rules the way [`ctxlinks.go`](../../internal/macosuser/ctxlinks.go) grants relocation targets, with a write probe under the session profile ([CR-D2](../plans/cache-relocation.md#CR-D2)). UNMEASURED |
+| `seatbelt-self`, `seatbelt-yolo-account` (`internal/macosuser`) | Second delivery. One copy on each side, so every part is a shared link, granted by Seatbelt rules the way [`ctxlinks.go`](../../internal/macosuser/ctxlinks.go) grants relocation targets, with a write probe under the session profile ([CR-D2](../reference/cache-relocation.md#CR-D2)). UNMEASURED |
 | `apple-container-self`, macOS Podman Machine | Refused while any tier rule applies, naming the active setup and `yolo tiers status`. Their jail-only copies belong on [VM-local volumes](vm-local-volumes.md), and a shared part would be one more virtiofs share per tier |
 
 Yolo checks no version of Podman, crun or git. When a tool's behavior breaks, the fix goes in at

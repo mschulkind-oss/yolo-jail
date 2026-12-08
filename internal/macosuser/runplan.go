@@ -970,7 +970,7 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	if config.ProgramsAutoprune(nil) {
 		bootstrapEnv.Set(entrypoint.OrphanAutopruneEnv, "1")
 	}
-	// THE CACHE RELOCATIONS' LINKS (ctxlinks.go; docs/plans/cache-relocation.md): the bootstrap
+	// THE CACHE RELOCATIONS' LINKS (ctxlinks.go; docs/reference/cache-relocation.md): the bootstrap
 	// lays ~/.cache/<subdir> → target for each, and removes a link it laid for a subdir no longer
 	// relocated (entrypoint's DarwinCacheRelocationsEnv). Named only when there is one, so a
 	// launch with none says so by absence and the bootstrap's sweep removes every link it laid.

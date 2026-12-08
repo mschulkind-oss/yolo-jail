@@ -604,7 +604,7 @@ Whether volume ownership flags and the system's removable- and network-volume pr
 `cache_relocations` alone is narrowed: a relocation **target** on a volume under `/Volumes` is
 admitted, because a relocation exists to put a cache on another disk, and a launch-time write
 under the session profile refuses a volume the sandbox cannot write before the agent starts
-([CR-D2](../plans/cache-relocation.md#CR-D2)). Context mounts keep this refusal.
+([CR-D2](cache-relocation.md#CR-D2)). Context mounts keep this refusal.
 
 ### Copies: a pack's single-file mount, and a directory host_files entry
 

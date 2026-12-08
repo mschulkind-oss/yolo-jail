@@ -114,7 +114,7 @@ func EnsureCacheRelocations(relocations []config.CacheRelocation) error {
 
 // EnsureCacheRelocationTargets is EnsureCacheRelocations for a backend that mounts nothing: the
 // macos-user backend, which delivers a relocation as a link in the sandbox account's ~/.cache
-// to the target rather than as a bind over a mountpoint (docs/plans/cache-relocation.md). So it
+// to the target rather than as a bind over a mountpoint (docs/reference/cache-relocation.md). So it
 // provisions the TARGET alone, by EnsureCacheRelocations' rule, and makes no
 // GlobalCache()/<subdir> mountpoint: nothing would mount over it, and an empty stub in the
 // machine cache reads like lost data.

@@ -532,7 +532,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
 ## Boundaries
 
 75. **Not committed to:** the unverified candidate ideas filed in [`BACKLOG.md`](BACKLOG.md#ideas-from-deleted-docs).
-    **Iced**, with what would thaw each: [`yolo cache relocate`](cache-relocation.md) (someone wanting it),
+    **Iced**, with what would thaw each: [`yolo cache relocate`](../reference/cache-relocation.md#CR-D9) (someone wanting it),
     [in-jail nix on the container Macs](setup-support-gaps.md#2-ranked-gap-backlog) (a user for whom `packages:`, mise
     and macos-user all fall short), [an in-jail agent's request for a live config apply](../reference/live-config-apply.md#LA-S5)
     (the boundary broker's request store and doorbell being ready) and

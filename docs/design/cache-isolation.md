@@ -359,9 +359,9 @@ which must be disclosed rather than advertised as a security-preserving downgrad
   a target between workspaces. Inspect/disclose each exception's target and sharing without
   expanding its grant, converting it into ownership, or creating a host-side reflection.
   Relocation mountpoints inside a private leaf use beneath-root `Mkdir` ([CI-D8](#CI-D8)).
-  The held [OQ-CR1](../plans/cache-relocation.md#OQ-CR1),
-  [OQ-CR2](../plans/cache-relocation.md#OQ-CR2) and
-  [OQ-CR3](../plans/cache-relocation.md#OQ-CR3) remain unchanged.
+  The settled [OQ-CR1](../reference/cache-relocation.md#OQ-CR1),
+  [OQ-CR2](../reference/cache-relocation.md#OQ-CR2) and
+  [OQ-CR3](../reference/cache-relocation.md#OQ-CR3) remain unchanged.
 - **Host-cache aliasing (`hostcas`)** under [OQ-BF11](../reference/disk-footprint.md#OQ-BF11)
   remains an explicit, disclosed sharing exception on rootless Linux `podman-self` and macOS
   `seatbelt-self` for its fixed list of existing host package caches (never configs or

@@ -208,7 +208,7 @@ func TestMacosUserStartsAConfigDeclaredLoophole(t *testing.T) {
 // (internal/macosuser/orchestrator.go; TestMacosUserIOPriorityIsApplied and
 // TestMacosUserMemoryGuard are their hardware tests). `cache_relocations` stopped warning on
 // 2026-10-05, when it began to be DELIVERED here: a link the bootstrap lays at ~/.cache/<subdir>
-// to the target, which the Seatbelt profile opens (docs/plans/cache-relocation.md, the macos-user
+// to the target, which the Seatbelt profile opens (docs/reference/cache-relocation.md, the macos-user
 // section). So the hardware checks what each line SAYS: that the sandboxed process runs with the
 // invoking user's own virtual-memory limit, and that a relocated cache subdir IS relocated — a
 // file written there in the sandbox lands at the target, and the launch discloses the link rather

@@ -716,7 +716,7 @@ func Run(opts Options) (rc int) {
 			return 1
 		}
 		// THE CACHE RELOCATIONS, beside them and for the same reasons (macosuserrelocations.go;
-		// docs/plans/cache-relocation.md): each user-scope `cache_relocations` entry becomes a link
+		// docs/reference/cache-relocation.md): each user-scope `cache_relocations` entry becomes a link
 		// the bootstrap lays at ~/.cache/<subdir> plus Seatbelt rules on its target, and one this
 		// backend cannot deliver refuses here, before anything else is asked. Read from the USER
 		// config alone (config.LoadCacheRelocations) — never cfg, the merged config, whose

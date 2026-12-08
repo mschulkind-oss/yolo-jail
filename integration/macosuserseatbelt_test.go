@@ -125,7 +125,7 @@ var seatbeltRules = []seatbeltRule{
 		"is refused with EPERM — context_ro_source_write_refused, registered against the rule " +
 		"that decides it. The deny is the one that keeps \"read-only\" true if a later edit " +
 		"ever re-allows writes there."},
-	// THE CACHE RELOCATIONS (docs/plans/cache-relocation.md, the macos-user section): each
+	// THE CACHE RELOCATIONS (docs/reference/cache-relocation.md, the macos-user section): each
 	// resolved target, read after the /Users and /Volumes denies and written beside the
 	// read-write context sources.
 	{id: "cache-relocation-read-allow"},
@@ -637,7 +637,7 @@ func seatbeltCases() []seatbeltCase {
 			want:    wantRefused,
 			refusal: "Operation not permitted",
 		},
-		// --- THE CACHE RELOCATIONS (docs/plans/cache-relocation.md, the macos-user section): the
+		// --- THE CACHE RELOCATIONS (docs/reference/cache-relocation.md, the macos-user section): the
 		// profile half, with no sandbox account. The DAC preflight, the link the bootstrap lays and
 		// a real launch are macosuserrelocations_test.go's. ---
 		{

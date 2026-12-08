@@ -110,7 +110,7 @@ host-only, and scoped to paths yolo itself realized; never a blanket collect.
 
 **P6. yolo does not manage host symlinks or mounts as a general primitive.** A layout a human
 declared, which yolo consumes, is the only acceptable shape
-([`cache-relocation.md`](../plans/cache-relocation.md)). No reclaimer may become a way around it.
+([`cache-relocation.md`](cache-relocation.md)). No reclaimer may become a way around it.
 
 **P7. A reclaimer must be safe to run at an arbitrary moment.** An automatic trigger makes this
 literal: the slot runs whenever any jail starts, including while others are mid-build. Anything

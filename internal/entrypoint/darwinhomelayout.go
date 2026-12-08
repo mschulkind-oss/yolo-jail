@@ -1174,7 +1174,7 @@ func writeAliasManifest(r *os.Root, laid map[string]string) error {
 	return r.Rename(tmp, darwinCacheAliasManifest)
 }
 
-// --- cache_relocations (docs/plans/cache-relocation.md) ------------------------------------
+// --- cache_relocations (docs/reference/cache-relocation.md) ------------------------------------
 
 // DarwinCacheRelocationsEnv names the user's cache relocations to the native bootstrap: a JSON
 // object of ~/.cache subdir to resolved target (DarwinCacheRelocationsWire), each of which the

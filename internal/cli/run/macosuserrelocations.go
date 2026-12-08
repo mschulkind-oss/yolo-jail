@@ -16,7 +16,7 @@ import (
 )
 
 // macosuserrelocations.go is the HOST half of `cache_relocations` on macos-user
-// (docs/plans/cache-relocation.md, the macos-user section): the backend has no bind to nest
+// (docs/reference/cache-relocation.md, the macos-user section): the backend has no bind to nest
 // inside ~/.cache, so each user-scope entry becomes a link the bootstrap lays at the sandbox
 // home's ~/.cache/<subdir> to the target, with the Seatbelt profile opening the target
 // (internal/macosuser/ctxlinks.go, its cache_relocations section). This file decides which

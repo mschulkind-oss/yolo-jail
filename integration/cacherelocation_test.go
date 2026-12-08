@@ -1,7 +1,7 @@
 package integration
 
 // cacherelocation_test.go is the podman end-to-end check of `cache_relocations`
-// (docs/plans/cache-relocation.md#test-plan): a cache subdir relocated in the USER config is a
+// (docs/reference/cache-relocation.md#verification-and-measurements): a cache subdir relocated in the USER config is a
 // read-write bind nested inside the `~/.cache` bind, so a file the host put at the target is
 // readable in the jail and a file the jail writes lands at the target, not in the machine
 // cache's own copy of that subdir.

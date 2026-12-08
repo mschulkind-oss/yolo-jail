@@ -545,7 +545,7 @@ func SiteContextCopies(s ContextSiting, copies, links []ContextLink, occupied []
 	return out
 }
 
-// --- cache_relocations (docs/plans/cache-relocation.md) ------------------------------------
+// --- cache_relocations (docs/reference/cache-relocation.md) ------------------------------------
 //
 // A USER-SCOPE `cache_relocations` entry is delivered here as the context mounts are, by the
 // same three gates and for the same reasons: there is no bind to make, so the yolo account

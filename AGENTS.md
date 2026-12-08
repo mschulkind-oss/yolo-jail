@@ -445,6 +445,7 @@ Five rules ([§3](docs/reference/security-audit-and-operating-principles.md#3-co
 | Provisioner sets: unified `program` needs, `provisioners` precedence, host CA trust, `share_host_fonts` | [`provisioner-sets.md`](docs/reference/provisioner-sets.md) |
 | Private Homebrew tap programs: host fetch, tap store, read-only delivery | [`private-tap-programs.md`](docs/reference/private-tap-programs.md) |
 | Disk footprint: the housekeeping slot, offered reclaim, `yolo stores`, host-cache aliasing | [`disk-footprint.md`](docs/reference/disk-footprint.md) |
+| Cache relocation: user-scope `cache_relocations`, Podman nested binds, macos-user link + Seatbelt delivery | [`cache-relocation.md`](docs/reference/cache-relocation.md) |
 | In-jail nix roots: translated roots, the root watcher, `yolo nix-roots` | [`in-jail-nix-roots.md`](docs/reference/in-jail-nix-roots.md) |
 | Cgroup delegate security model | [`security-shim.md`](docs/reference/security-shim.md) |
 | Disk I/O priority: kernel levers, schedulers, per-backend dispositions, macos-user disk policy | [`io-priority.md`](docs/reference/io-priority.md) |

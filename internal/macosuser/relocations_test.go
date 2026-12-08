@@ -1,7 +1,7 @@
 package macosuser
 
 // relocations_test.go pins the macos-user delivery of `cache_relocations`
-// (docs/plans/cache-relocation.md, the macos-user section; ctxlinks.go's cache_relocations
+// (docs/reference/cache-relocation.md, the macos-user section; ctxlinks.go's cache_relocations
 // section): the siting, the profile's two rules in their positions, the link named to the
 // bootstrap, the DAC preflight and the write under the session profile, PlanInvariants' rules,
 // the dry run's lines, the launch's disclosure, and where the launch runs each probe. Every

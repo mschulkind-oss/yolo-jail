@@ -155,7 +155,7 @@ therefore differs from the existing courtesy locks and session-file sweeps.
   Duplicated private working sets are a new cost, not evidence that this ruling chose a cap.
 - [OQ-BF1/BF2](../reference/disk-footprint.md#why-its-this-way), **2026-09-08**:
   offered age purge, automatic only after consent; heavy re-fetch remains opt-in.
-- [Cache relocation's three held questions](../plans/cache-relocation.md#open-questions)
+- [Cache relocation's settled questions](../reference/cache-relocation.md#decision-ledger)
   concern automation, host reflection and broader sharing, not a default isolation mechanism.
   [Shared-tool placement](../design/shared-tool-store-relocation.md),
   [storage tiers](../design/storage-tiers.md) and

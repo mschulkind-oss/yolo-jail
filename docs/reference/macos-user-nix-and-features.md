@@ -643,7 +643,7 @@ A whole class of container features has no attachment point.
   be in a home, the workspace or a context source. A DAC preflight before the nix build and one
   write under the session profile refuse a target the sandbox account cannot use, naming
   `yolo macos-fix-permissions`. Only `~/.cache` moves: a tool caching under `~/Library/Caches`
-  keeps its cache in the sandbox home ([`cache-relocation.md`](../plans/cache-relocation.md#macos-user-a-link-plus-seatbelt-rules)).
+  keeps its cache in the sandbox home ([`cache-relocation.md`](cache-relocation.md#macos-user-a-link-plus-seatbelt-rules)).
 - **`per_side_paths`** — **structurally impossible, and warned.** It gives the host and the
   sandbox *different contents at the same path*, which is a mount-namespace capability.
   Seatbelt can deny a path; it cannot fork one. This matters more than it looks, because
