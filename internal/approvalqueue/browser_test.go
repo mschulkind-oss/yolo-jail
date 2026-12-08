@@ -1029,3 +1029,99 @@ func TestBrowserHostileFixture_T8(t *testing.T) {
 		t.Fatalf("rendered text did not preserve full 1 MiB field (mainText len=%d)", len(mainText))
 	}
 }
+
+// README §10: Switching to the --ended history view (<details> card) and simulating a tab switch
+// (visibilitychange) re-masks revealed values.
+func TestBrowserEndedHistoryAndTabSwitch_README10(t *testing.T) {
+	browser := startHeadlessBrowser(t)
+	dir := t.TempDir()
+	rec := filepath.Join(dir, "rec.jsonl")
+	script := endedScript(t, rec)
+	script.Watch = []fakeyolo.Run{{Stdout: watchOpening(t, dir), Block: true}}
+	fake := fakeyolo.Install(t, script)
+	origin, code, stop := startQueue(t, fake, []string{"--no-open", "--ended"})
+	defer stop()
+
+	page := browser.newPage(t)
+	page.navigate(origin + "/#code=" + code)
+	page.waitQueueLive()
+
+	rawRes := page.evalString(`JSON.stringify((function() {
+		var main = document.getElementById('main');
+		var cards = Array.prototype.filter.call(main.children, function(el) {
+			return el.tagName === 'SECTION' && el.className === 'card';
+		});
+		var endedInPending = cards.some(function(c) {
+			return c.textContent.indexOf('r-ended0000000000000000000000000001') >= 0;
+		});
+		var txt = main.textContent || '';
+		var details = Array.prototype.find.call(main.querySelectorAll('details'), function(d) {
+			return d.textContent.indexOf('r-ended0000000000000000000000000001') >= 0;
+		});
+		if (!details) return { endedInPending: endedInPending, hasEndedReq: false };
+		var summary = details.querySelector('summary');
+		summary.click();
+		var btn = details.querySelector('button');
+		var mask = details.querySelector('span.mask');
+		var maskedBefore = mask ? mask.textContent : '';
+		var btnBefore = btn ? btn.textContent : '';
+		if (btn) btn.click();
+		var btnAfterShow = btn ? btn.textContent : '';
+		var revealedText = mask ? mask.textContent : '';
+		Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+		document.dispatchEvent(new Event('visibilitychange'));
+		var detailsAfter = Array.prototype.find.call(main.querySelectorAll('details'), function(d) {
+			return d.textContent.indexOf('r-ended0000000000000000000000000001') >= 0;
+		});
+		var btnAfter = detailsAfter ? detailsAfter.querySelector('button') : null;
+		var maskAfter = detailsAfter ? detailsAfter.querySelector('span.mask') : null;
+		return {
+			endedInPending: endedInPending,
+			hasEndedReq: txt.indexOf('r-ended0000000000000000000000000001') >= 0,
+			hasEndedGrant: txt.indexOf('g-ended0000000000000000000000000001') >= 0,
+			hasEndedWork: txt.indexOf('w-ended00000000000000000000000001') >= 0,
+			detailsOpen: details.open,
+			maskedBefore: maskedBefore,
+			btnBefore: btnBefore,
+			btnAfterShow: btnAfterShow,
+			revealedText: revealedText,
+			btnAfterHide: btnAfter ? btnAfter.textContent : '',
+			remaskedText: maskAfter ? maskAfter.textContent : ''
+		};
+	})())`, false)
+
+	var res struct {
+		EndedInPending bool   `json:"endedInPending"`
+		HasEndedReq    bool   `json:"hasEndedReq"`
+		HasEndedGrant  bool   `json:"hasEndedGrant"`
+		HasEndedWork   bool   `json:"hasEndedWork"`
+		DetailsOpen    bool   `json:"detailsOpen"`
+		MaskedBefore   string `json:"maskedBefore"`
+		BtnBefore      string `json:"btnBefore"`
+		BtnAfterShow   string `json:"btnAfterShow"`
+		RevealedText   string `json:"revealedText"`
+		BtnAfterHide   string `json:"btnAfterHide"`
+		RemaskedText   string `json:"remaskedText"`
+	}
+	if err := json.Unmarshal([]byte(rawRes), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.EndedInPending {
+		t.Error("ended request appeared in pending cards")
+	}
+	if !res.HasEndedReq || !res.HasEndedGrant || !res.HasEndedWork {
+		t.Errorf("missing ended history entries: %+v", res)
+	}
+	if !res.DetailsOpen {
+		t.Error("clicking summary did not open ended request <details>")
+	}
+	if !strings.HasPrefix(res.MaskedBefore, "[hidden:") || res.BtnBefore != "Show" {
+		t.Errorf("expected masked secret before Show: %+v", res)
+	}
+	if res.BtnAfterShow != "Hide" || strings.HasPrefix(res.RevealedText, "[hidden:") {
+		t.Errorf("clicking Show did not reveal secret: %+v", res)
+	}
+	if res.BtnAfterHide != "Show" || !strings.HasPrefix(res.RemaskedText, "[hidden:") {
+		t.Errorf("tab switch (visibilitychange) did not re-mask secret: %+v", res)
+	}
+}
