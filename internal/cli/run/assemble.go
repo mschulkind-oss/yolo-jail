@@ -1148,6 +1148,10 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	// public, and a fork build behind an inspecting proxy fetches nothing without it.
 	runCmd = append(runCmd, hostCAArgs(rt, in.wsState, in.hostCAFile)...)
 
+	// Resolve host-path bind sources before hostPathMapEnvArgs reads the argv's mounts
+	// and before handing the argv to podman or Apple container (no backend-specific branch).
+	resolveRunCmdBindSources(runCmd)
+
 	// --- the host path map (docs/reference/in-jail-nix-roots.md "Translated roots and the host path map") ---
 	// LAST BEFORE THE IMAGE, because it is read off every mount above: which host directory
 	// each one is, so an in-jail `yolo` can register its GC roots under the host's spelling

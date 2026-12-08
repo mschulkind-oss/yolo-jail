@@ -239,6 +239,102 @@ func perSideShadowCandidates(cfg *jsonx.OrderedMap, workspace string) []string {
 
 // --- fs helpers used by the mount builders ---
 
+// resolveRunCmdBindSources resolves host-path bind sources in a container run argv
+// (-v, --volume, --mount type=bind) in place so container runtimes whose VM cannot
+// follow host symlinks (such as /tmp -> /private/tmp on macOS) receive the real
+// host path, while preserving named volumes, anonymous volumes, tmpfs mounts, and
+// mount options unchanged.
+func resolveRunCmdBindSources(argv []string) {
+	resolveVolumeSpec := func(spec string) string {
+		parts := strings.Split(spec, ":")
+		if len(parts) < 2 {
+			// Anonymous volume (dest only); no source to resolve.
+			return spec
+		}
+		if !filepath.IsAbs(parts[0]) {
+			// Named volume (e.g. yolo-mise-store, yolo-scratch-*); preserve unchanged.
+			return spec
+		}
+		parts[0] = resolveBindSource(parts[0])
+		return strings.Join(parts, ":")
+	}
+
+	resolveMountSpec := func(spec string) string {
+		kvs := strings.Split(spec, ",")
+		isBind := false
+		srcIdx := -1
+		srcKey := ""
+		srcVal := ""
+		for i, kv := range kvs {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				continue
+			}
+			switch k {
+			case "type":
+				if v == "bind" {
+					isBind = true
+				}
+			case "source", "src":
+				srcIdx = i
+				srcKey = k
+				srcVal = v
+			}
+		}
+		if isBind && srcIdx >= 0 && filepath.IsAbs(srcVal) {
+			kvs[srcIdx] = srcKey + "=" + resolveBindSource(srcVal)
+			return strings.Join(kvs, ",")
+		}
+		return spec
+	}
+
+	for i := 0; i < len(argv); i++ {
+		a := argv[i]
+		switch {
+		case (a == "-v" || a == "--volume") && i+1 < len(argv):
+			i++
+			argv[i] = resolveVolumeSpec(argv[i])
+		case strings.HasPrefix(a, "--volume="):
+			argv[i] = "--volume=" + resolveVolumeSpec(strings.TrimPrefix(a, "--volume="))
+		case a == "--mount" && i+1 < len(argv):
+			i++
+			argv[i] = resolveMountSpec(argv[i])
+		case strings.HasPrefix(a, "--mount="):
+			argv[i] = "--mount=" + resolveMountSpec(strings.TrimPrefix(a, "--mount="))
+		}
+	}
+}
+
+// resolveBindSource resolves symlinks in an absolute host bind source path,
+// walking up to the deepest existing ancestor when the leaf does not yet exist
+// so a missing leaf beneath a symlinked parent (such as /tmp/ws/.yolo/home/local)
+// still resolves through the symlinked ancestor.
+func resolveBindSource(p string) string {
+	if !filepath.IsAbs(p) {
+		return p
+	}
+	clean := filepath.Clean(p)
+	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
+		return resolved
+	}
+	cur := clean
+	var tail []string
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return clean
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, tail[i])
+			}
+			return resolved
+		}
+	}
+}
+
 func resolvePath(p string) string {
 	if r, err := filepath.Abs(p); err == nil {
 		if evaled, err := filepath.EvalSymlinks(r); err == nil {

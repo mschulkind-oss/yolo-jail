@@ -37,7 +37,7 @@ func mechanicsHostFileBackings(facts *jailcontent.FactSheet, entries []config.Ho
 				marker := ":" + target
 				if at := strings.LastIndex(arg, marker); at >= 0 {
 					backing = arg[:at]
-					if backing == entry.Source {
+					if backing == entry.Source || resolveBindSource(backing) == resolveBindSource(entry.Source) {
 						delivery = "read-only bind from original host source"
 					} else {
 						delivery = "read-only bind from staged host-source copy"
