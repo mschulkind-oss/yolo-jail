@@ -10,8 +10,8 @@ import (
 )
 
 // FileProvenance describes a pack's vendored upstream files (e.g. packs/herdr/provenance.json).
-// It drives both host-side G4 adoption/pristine-older replacement (docs/design/herdr-agent-integration.md
-// §4.2, HAI-D3, HAI-D12) and the offline digest tripwire + `yolo check` probe.
+// It drives both host-side G4 adoption/pristine-older replacement (docs/reference/herdr-agent-integration.md#host-notch-ownership-and-existing-files,
+// HAI-D3, HAI-D12) and the offline digest tripwire + `yolo check` probe.
 type FileProvenance struct {
 	Upstream  string                    `json:"upstream"`
 	Tag       string                    `json:"tag"`

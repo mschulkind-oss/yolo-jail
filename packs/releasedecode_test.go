@@ -302,7 +302,7 @@ var knownReleaseBreaks = []knownReleaseBreak{
 		repair: dropKey("resume_args")},
 	// Measured against v0.20.1 on 2026-12-02/03: herdr declares `when_pack` (G3), `provenance`
 	// (G4), `host_only` (G6), `remove_matching` (G2), and `jail_only` on `config-list`
-	// (docs/design/herdr-agent-integration.md). v0.20.1 did not ship the `herdr` pack and its
+	// (docs/reference/herdr-agent-integration.md). v0.20.1 did not ship the `herdr` pack and its
 	// decoder skips contributions with unknown fields; an old jail keeps its staged tree on
 	// attach, and a fresh launch uses this tree's binaries.
 	{release: "v0.20.1", pack: "herdr", problem: `unknown field "provenance"`,

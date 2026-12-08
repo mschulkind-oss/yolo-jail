@@ -12,7 +12,7 @@ import (
 )
 
 // TestHerdrPackProvenanceDigestTripwire is the offline gate from
-// docs/design/herdr-agent-integration.md §3.3: every vendored file in packs/herdr must
+// docs/reference/herdr-agent-integration.md#vendored-pin-and-refresh-script: every vendored file in packs/herdr must
 // hash to the SHA-256 recorded in provenance.json, carry its recorded marker version,
 // and be declared in pack.toml beside provenance.json and LICENSE.
 func TestHerdrPackProvenanceDigestTripwire(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 
 // TestHostApplyHerdrPackG3AndG4 drives real `yolo host apply` (applyHost) into a scratch
 // HOME for the shipped `herdr` pack (G3 owner-gating on `pi`) and every G4 row of
-// docs/design/herdr-agent-integration.md §5.1 (absent, byte-identical adopt, pristine-older
+// docs/reference/herdr-agent-integration.md#host-notch-ownership-and-existing-files (absent, byte-identical adopt, pristine-older
 // archive+replace, newer-marker leave, user-edit refuse, symlink refuse).
 func TestHostApplyHerdrPackG3AndG4(t *testing.T) {
 	t.Run("G3: herdr without pi writes nothing and creates no .pi directory", func(t *testing.T) {

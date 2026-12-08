@@ -256,7 +256,7 @@ func selectedPacksHerdrAgent(packs []*packload.Pack, bin string) (string, bool) 
 
 // maybeHintHerdrPack prints a one-line activation hint on stderr when HERDR_ENV=1,
 // YOLO_NO_HERDR!=1, the `herdr` pack is not selected, and at least one selected pack is
-// covered by `herdr` (docs/design/herdr-agent-integration.md HAI-D10). Prints at most once
+// covered by `herdr` (docs/reference/herdr-agent-integration.md#opt-in-activation-and-launcher-hint, HAI-D10). Prints at most once
 // per launch and writes no state file.
 func (o *Options) maybeHintHerdrPack(packs []*packload.Pack) {
 	h := o.herdr

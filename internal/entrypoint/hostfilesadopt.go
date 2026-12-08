@@ -12,7 +12,7 @@ import (
 )
 
 // HostFileDisposition classifies an existing regular file on disk against a pack's pinned source
-// bytes and optional upstream provenance metadata (docs/design/herdr-agent-integration.md §5.1,
+// bytes and optional upstream provenance metadata (docs/reference/herdr-agent-integration.md#host-notch-ownership-and-existing-files,
 // G4, HAI-D3, HAI-D12).
 type HostFileDisposition uint8
 

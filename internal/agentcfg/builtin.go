@@ -73,7 +73,7 @@ func substituteWorkspaceValue(v any, workspace string) any {
 }
 
 // HomePlaceholder and HomeSingleQuotedPlaceholder are the per-notch absolute-home tokens
-// for config-overlay and config-list string values (G1, docs/design/herdr-agent-integration.md §4.2):
+// for config-overlay and config-list string values (G1, docs/reference/herdr-agent-integration.md#core-pack-primitives-g1g6):
 //   - ${home} expands to the target's absolute home directory (/home/agent in a jail, the
 //     sandbox home under macos-user, the real $HOME on the host).
 //   - ${home_sq} expands to the same path with single quotes escaped for placement inside a

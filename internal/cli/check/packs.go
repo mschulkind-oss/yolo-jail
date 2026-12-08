@@ -498,7 +498,7 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	}
 
 	// If the `herdr` pack is selected, run herdr's own status + install-over-ours probe in a
-	// throwaway home (docs/design/herdr-agent-integration.md §3.3, HAI-D4).
+	// throwaway home (docs/reference/herdr-agent-integration.md#yolo-check-install-over-ours-probe, HAI-D4).
 	o.herdrProbeReport(r, resolved)
 
 	// The launch's PROTOCOL-PAIRING gate, predicted over the SELECTED set — here rather

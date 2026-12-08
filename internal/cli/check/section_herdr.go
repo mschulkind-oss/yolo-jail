@@ -33,7 +33,7 @@ var herdrOutdatedRe = regexp.MustCompile(`(?m)^([a-z0-9-]+):\s+outdated\s+\(v(\d
 var herdrNeedsRepairRe = regexp.MustCompile(`(?m)^([a-z0-9-]+):\s+needs repair`)
 
 // herdrProbeReport runs the install-over-ours probe for the `herdr` pack when selected
-// (docs/design/herdr-agent-integration.md §3.3, HAI-D4). It renders the pack's active
+// (docs/reference/herdr-agent-integration.md#yolo-check-install-over-ours-probe, HAI-D4). It renders the pack's active
 // files into a throwaway scratch HOME, runs `herdr integration status` and
 // `herdr integration install <agent>` over it with a 10-second timeout per call, compares
 // the tree before and after, and removes the scratch directory on every exit path.

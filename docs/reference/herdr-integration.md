@@ -47,10 +47,10 @@ ever crosses into a jail** ([HR-D2](#HR-D2), [HR-D13](#HR-D13)).
 
 **Reads with:**
 
-- [`herdr-agent-integration.md`](../design/herdr-agent-integration.md): vendored `herdr` pack for
+- [`herdr-agent-integration.md`](herdr-agent-integration.md): vendored `herdr` pack for
   per-agent extensions under `host_management = "own"`, owning
-  [OQ-HR5](../design/herdr-agent-integration.md#OQ-HR5)–[OQ-HR7](../design/herdr-agent-integration.md#OQ-HR7)
-  and [OQ-HR9](../design/herdr-agent-integration.md#OQ-HR9).
+  [OQ-HR5](herdr-agent-integration.md#OQ-HR5)–[OQ-HR7](herdr-agent-integration.md#OQ-HR7)
+  and [OQ-HR9](herdr-agent-integration.md#OQ-HR9).
 - [`herdr-approvals.md`](../design/herdr-approvals.md): remote approval front end built on the
   launcher's pane tokens (`yolo_jail`, `yolo_project`).
 - [`jail-keeper.md`](jail-keeper.md): the
@@ -164,7 +164,7 @@ Every managed herdr pane receives:
 - Under `host_management = "own"`, yolo owns the host agent config files; any edit
   `herdr integration install` makes is a second writer. By owner ruling [HR-D10](#HR-D10), yolo
   delivers its own herdr integration rather than importing host locations written by herdr's
-  installer (see [`herdr-agent-integration.md`](../design/herdr-agent-integration.md)).
+  installer (see [`herdr-agent-integration.md`](herdr-agent-integration.md)).
 - One herdr artifact can still reach jail Claude today if the user ran
   `herdr integration install claude` on the host: the `SessionStart` hook entry in
   `~/.claude/settings.json` crosses through the claude pack's `readsHost = true` settings layer.
@@ -378,7 +378,7 @@ container's argv.
 
 What `herdr integration install <name>` writes as of herdr v0.9.5, and how each behaves at the host
 versus in a jail. Delivery of vendored extensions under `host_management = "own"` is designed in
-[`herdr-agent-integration.md`](../design/herdr-agent-integration.md) (built across all seven
+[`herdr-agent-integration.md`](herdr-agent-integration.md) (built across all seven
 covered agents in `packs/herdr/`).
 
 | yolo pack (program) | herdr v0.9.5 integration | Reports / state authority | Host | Jail |
@@ -431,7 +431,7 @@ rootless Linux, and macOS runs (tracked in
 | <a id="HR-D10"></a><a id="OQ-HR8"></a>**HR-D10 ([OQ-HR8](#OQ-HR8))** | **Owner ruling — herdr's agent integration must work with host management on, and without depending on upstream.** The owner, 2026-11-26: *"this herdr stuff also needs to work with host management on, so can't just import from the host locations that herdr writes. we need to sidestep that somehow."* Same day: *"I want to explore everything we can do ourselves without involving upstream."* Any option relying on `herdr integration install` writing host files or on upstream herdr changes is ruled out; [OQ-HR8](#OQ-HR8)'s upstream asks are closed. | 2026-11-26 |
 | <a id="HR-D11"></a><a id="OQ-HR2"></a>**HR-D11 ([OQ-HR2](#OQ-HR2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option C — host-built per-pane resume (`yolo <flags> -- <program> <resume-args> <id>`), per [HR-D7](#HR-D7).** Each agent pack declares `resume_args` so core names no agent; the jail writes at most a session id to `<workspace>/.yolo/herdr-resume/<sessionKey>`, read with `O_NOFOLLOW` and strictly validated on the host; missing/invalid ids report nothing without failing the launch. Rejected: bare `yolo -- <agent>` (looks restored while silently losing every conversation). | 2026-12-02 |
 | <a id="HR-D12"></a><a id="OQ-HR3"></a>**HR-D12 ([OQ-HR3](#OQ-HR3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A with the second-bind guard — mount a linked worktree's outside common `.git` directory read-write at its host path and disclose it, and bind the checkout at its host path beside `/workspace` when it does not collide with reserved container paths.** Measured: only a read-write `.git` bind commits, and the second checkout bind clears `prunable` without mutating host git locks or interfering with `herdr worktree remove`. If `commonDir` breaches `paths.WritableSourceScopeBreach`, refuse the mount with an actionable warning (`yolo host` or `$YOLO_DURABLE_DIR`). macos-user gets the matching Seatbelt read-write allowance. Rejected: read-only `.git` (refuses commits), `git worktree lock` (mutates host git state and outlives a killed launcher), warning-only (leaves herdr worktrees broken in every jail), and doing nothing (silent `(null)` git failure). | 2026-12-02 |
-| <a id="HR-D13"></a><a id="OQ-HR4"></a>**HR-D13 ([OQ-HR4](#OQ-HR4))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — no herdr handle or orchestration door crosses into a jail ([HR-D2](#HR-D2) stands).** Revisit only if in-jail multi-pane orchestration is explicitly requested or if [`herdr-agent-integration.md#OQ-HR5`](../design/herdr-agent-integration.md#OQ-HR5) opens a narrow report-only state channel. Rejected: notify-and-label door (duplicates `yolo notify` and herdr's own notifications) and orchestration door (makes a yolo-maintained filter over a changing socket API the security boundary). | 2026-12-02 |
+| <a id="HR-D13"></a><a id="OQ-HR4"></a>**HR-D13 ([OQ-HR4](#OQ-HR4))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — no herdr handle or orchestration door crosses into a jail ([HR-D2](#HR-D2) stands).** Revisit only if in-jail multi-pane orchestration is explicitly requested or if [`herdr-agent-integration.md#OQ-HR5`](herdr-agent-integration.md#OQ-HR5) opens a narrow report-only state channel. Rejected: notify-and-label door (duplicates `yolo notify` and herdr's own notifications) and orchestration door (makes a yolo-maintained filter over a changing socket API the security boundary). | 2026-12-02 |
 
 ### Implementation decisions
 
@@ -451,9 +451,9 @@ rootless Linux, and macOS runs (tracked in
 
 | ID | Disposition |
 | :--- | :--- |
-| <a id="OQ-HR5"></a>**[OQ-HR5](#OQ-HR5)** | Moved to [`herdr-agent-integration.md#OQ-HR5`](../design/herdr-agent-integration.md#OQ-HR5) (whether a jail's agent may report state to herdr). |
-| <a id="OQ-HR6"></a>**[OQ-HR6](#OQ-HR6)** | Moved to [`herdr-agent-integration.md#OQ-HR6`](../design/herdr-agent-integration.md#OQ-HR6) (how a user turns the `herdr` pack on). |
-| <a id="OQ-HR7"></a>**[OQ-HR7](#OQ-HR7)** | Moved to [`herdr-agent-integration.md#OQ-HR7`](../design/herdr-agent-integration.md#OQ-HR7) (whether hook-only agents get herdr's hook inside a jail). |
+| <a id="OQ-HR5"></a>**[OQ-HR5](#OQ-HR5)** | Moved to [`herdr-agent-integration.md#OQ-HR5`](herdr-agent-integration.md#OQ-HR5) (whether a jail's agent may report state to herdr). |
+| <a id="OQ-HR6"></a>**[OQ-HR6](#OQ-HR6)** | Moved to [`herdr-agent-integration.md#OQ-HR6`](herdr-agent-integration.md#OQ-HR6) (how a user turns the `herdr` pack on). |
+| <a id="OQ-HR7"></a>**[OQ-HR7](#OQ-HR7)** | Moved to [`herdr-agent-integration.md#OQ-HR7`](herdr-agent-integration.md#OQ-HR7) (whether hook-only agents get herdr's hook inside a jail). |
 
 ### Rejected alternatives
 

@@ -278,7 +278,8 @@ or opportunistic filler when higher-milestone lanes are idle.
     ([guide](../../userguide/guides/image-paste.md)),
     [herdr integration (`OQ-HR1`, `HR-D1`–`HR-D13`)](../reference/herdr-integration.md#decision-ledger)
     (built and graduated; real-host, rootless Podman, and macOS measurements remain),
-    [herdr per-agent integration (`HAI-D1`–`HAI-D12`)](../design/herdr-agent-integration.md#13-decision-ledger),
+    [herdr per-agent integration (`HAI-D1`–`HAI-D12`)](../reference/herdr-agent-integration.md#decision-ledger)
+    (built across all seven agents and graduated; real-herdr pane and Mac measurements remain),
     and [approvals in herdr (`HA-D1`–`HA-D20`)](../design/herdr-approvals.md#decision-ledger).
 
 42. [Environment-manager user stories (`US-D1`–`US-D10`)](../design/environment-manager-user-stories.md#decision-ledger) —

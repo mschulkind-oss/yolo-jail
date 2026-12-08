@@ -13,7 +13,7 @@ import (
 )
 
 // TestHerdrPackSlices2And3HostAndJailRender is the end-to-end call-site test for
-// docs/design/herdr-agent-integration.md slices 2 and 3 (G1, G2, G5, G6, HAI-D6, HAI-D11):
+// docs/reference/herdr-agent-integration.md (G1, G2, G5, G6, HAI-D6, HAI-D11):
 //   - On the host (under own, with an apostrophe in HOME): all 7 agents' files and config
 //     entries render with exact single-quoted absolute paths; stale host herdr hooks are
 //     replaced while user hooks survive.

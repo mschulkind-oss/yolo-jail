@@ -27,7 +27,7 @@ owner).
 
 **Reads with:** [image paste in a jail](../reference/image-paste.md) (`CURRENT`; yolo's own
 mechanism for the same problem, and `yolo paste`, which works on every backend),
-[herdr agent integration](../design/herdr-agent-integration.md) (the proposed `herdr` pack),
+[herdr agent integration](../reference/herdr-agent-integration.md) (the shipped `herdr` pack),
 [herdr integration](../reference/herdr-integration.md).
 
 ## 1. What herdr does with a pasted image
@@ -101,7 +101,7 @@ attach behavior in a real herdr pane, [`userguide/guides/image-paste.md`](../../
 documents the `yolo config add mounts` command, the login `mkdir -m 700 -p` gap-closer, the
 `TMPDIR` caveat, and the cross-project visibility trade-off. Putting the mount in a `herdr` pack
 instead is rejected for now: no `herdr` pack ships yet
-([herdr agent integration](../design/herdr-agent-integration.md#OQ-HR6)), pack `reads-host` and
+([herdr agent integration](../reference/herdr-agent-integration.md#OQ-HR6)), pack `reads-host` and
 `mount` contributions only accept host-home-relative sources landing under `/ctx`
 (`internal/packdecl/contributes.go:751, 2749`) rather than absolute `/tmp` paths with UID/`TMPDIR`
 expansion or host `/tmp` `mkdir`, M1 is still unmeasured, and cross-project visibility of pasted

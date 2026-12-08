@@ -1,7 +1,7 @@
 name = "herdr"
 description = "herdr (https://herdr.dev) per-agent integrations, vendored byte-for-byte from a pinned herdr release (provenance.json). State-authority extensions (pi, omp, opencode) render identically on the host (under host_management = \"own\") and in jails, inert outside a herdr pane (HERDR_ENV=1). Hook-only agents (claude, codex, copilot, agy) render on the host only (HAI-D11), while jails strip any host-imported Claude herdr hook (HAI-D6). Opt in with `yolo pack add herdr`."
 
-# docs/design/herdr-agent-integration.md (HAI-D1..HAI-D12).
+# docs/reference/herdr-agent-integration.md (HAI-D1..HAI-D12).
 # Every file is gated on its owning agent pack via `when_pack` (G3) so selecting `herdr`
 # without a covered agent pack writes nothing and creates no agent directory.
 # `provenance` enables G4 adoption, newer-marker preservation (HAI-D3), and pristine-older

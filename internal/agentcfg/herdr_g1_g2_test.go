@@ -9,7 +9,7 @@ import (
 
 // TestSubstituteHomeSingleQuoteMatchesHerdr pins G1's ${home_sq} expansion against the
 // measured `herdr 0.9.5` installer output on a home path containing an apostrophe
-// (docs/design/herdr-agent-integration.md §4.2 G1).
+// (docs/reference/herdr-agent-integration.md#core-pack-primitives-g1g6, G1).
 func TestSubstituteHomeSingleQuoteMatchesHerdr(t *testing.T) {
 	home := "/Users/o'malley"
 	wantCmd := `bash '/Users/o'"'"'malley/.claude/hooks/herdr-agent-state.sh' session`

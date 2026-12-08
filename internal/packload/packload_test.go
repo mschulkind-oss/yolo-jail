@@ -63,7 +63,7 @@ func TestEmbeddedPackSurfacesDecode(t *testing.T) {
 	// pre-answers the interactive "Do you trust this workspace?" dialog — packs/muse-code
 	// comments the proven shape at the declaration site.
 	// codex/hooks, agy/hooks, and opencode/cli are the G5 agent-owned surfaces added for
-	// docs/design/herdr-agent-integration.md slices 2–3.
+	// docs/reference/herdr-agent-integration.md#core-pack-primitives-g1g6.
 	// A drop here means a pack lost a surface in translation.
 	if total != 26 {
 		t.Errorf("official packs declare %d surfaces, want 26", total)

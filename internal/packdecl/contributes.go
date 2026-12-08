@@ -395,13 +395,13 @@ type Contribution struct {
 	From string `json:"from,omitempty"` // pack-relative source path
 	Into string `json:"into,omitempty"` // home-relative jail destination
 	// WhenPack gates a `files` contribution with `into` on another pack being selected
-	// (docs/design/herdr-agent-integration.md §4.2 G3). When non-empty, packload.ResolveDestinations
+	// (docs/reference/herdr-agent-integration.md#core-pack-primitives-g1g6, G3). When non-empty, packload.ResolveDestinations
 	// drops this contribution unless a pack with that name is in the selected set, so selecting
 	// e.g. `herdr` without `pi` writes nothing and creates no `~/.pi/` directory. `files` with
 	// `into` only; refused on destinations (`agent` set) and every other kind.
 	WhenPack string `json:"when_pack,omitempty"`
 	// Provenance names a pack-relative JSON provenance file (e.g. `provenance.json`) for a
-	// vendored `files` contribution (docs/design/herdr-agent-integration.md §4.2 G4, HAI-D12).
+	// vendored `files` contribution (docs/reference/herdr-agent-integration.md#host-notch-ownership-and-existing-files, G4, HAI-D12).
 	// On the host notch it lets `yolo host apply` adopt byte-identical files, leave newer
 	// upstream markers untouched (HAI-D3), and archive-then-replace provably pristine older
 	// releases. `files` with `from` and `into` only; refused elsewhere.
@@ -757,7 +757,7 @@ type Contribution struct {
 	Add    json.RawMessage `json:"add,omitempty"`
 	Remove json.RawMessage `json:"remove,omitempty"`
 	// RemoveMatching deletes every array element that contains any of these non-empty
-	// substrings in a string value (G2, docs/design/herdr-agent-integration.md §4.2).
+	// substrings in a string value (G2, docs/reference/herdr-agent-integration.md#core-pack-primitives-g1g6).
 	// Applied before `add` alongside `remove`; an element equal to one of `add` is kept
 	// in place so an already-canonical entry does not reorder. `config-list` only.
 	RemoveMatching []string `json:"remove_matching,omitempty"`
@@ -789,7 +789,7 @@ type Contribution struct {
 	// HostOnly withholds this contribution from confined notches (container jails and
 	// macos-user), rendering it only on the host (`yolo host apply` / host render).
 	// Allowed on `files`, `config-list`, and `config-overlay` (G6,
-	// docs/design/herdr-agent-integration.md §4.2, HAI-D11).
+	// docs/reference/herdr-agent-integration.md#core-pack-primitives-g1g6, HAI-D11).
 	HostOnly bool `json:"host_only,omitempty"`
 	// Vars is a static map of environment variables the pack sets in the jail. Values
 	// are literal strings only — no secrets, no host references — so an env contribution
