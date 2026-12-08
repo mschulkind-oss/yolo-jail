@@ -112,12 +112,44 @@ jobs:
           mkdir -p "$B/share/.venv"
           container volume create "$P-nest" >/dev/null
           out=$(container run --rm --name "$P-nest" -v "$B/share:/workspace" -v "$P-nest:/workspace/.venv" "$IMG" \
-            sh -c 'touch /workspace/.venv/from-volume /workspace/beside && stat -f -c %T /workspace/.venv /workspace' 2>&1)
+            sh -c '
+              printf "INIT=%s\n" "$(ls -A /workspace/.venv | paste -sd " " -)"
+              touch /workspace/.venv/from-volume /workspace/beside
+              printf "FS=%s\n" "$(stat -f -c %T /workspace/.venv /workspace | paste -sd " " -)"
+              printf "MOUNTS=%s\n" "$(grep -E " /workspace(/| )" /proc/mounts | paste -sd ";" - || true)"
+            ' 2>&1)
           rc=$?
           printf 'nest_rc\t%s\n' "$rc" >> "$R"
-          printf 'nest_fs_types\t%s\n' "$(echo "$out" | tr '\n' ' ')" >> "$R"
+          if [ "$rc" -eq 0 ]; then
+            init=$(printf '%s\n' "$out" | sed -n 's/^INIT=//p')
+            fs=$(printf '%s\n' "$out" | sed -n 's/^FS=//p')
+            mounts=$(printf '%s\n' "$out" | sed -n 's/^MOUNTS=//p')
+            printf 'nest_init_ls\t%s\n' "${init:-(empty)}" >> "$R"
+            printf 'nest_fs_types\t%s\n' "$fs" >> "$R"
+            printf 'nest_proc_mounts\t%s\n' "$mounts" >> "$R"
+          else
+            printf 'nest_init_ls\t\n' >> "$R"
+            printf 'nest_fs_types\t%s\n' "$(echo "$out" | tr '\n' ' ')" >> "$R"
+            printf 'nest_proc_mounts\t\n' >> "$R"
+          fi
           if [ -e "$B/share/.venv/from-volume" ]; then printf 'nest_mac_sees_volume_file\tyes\n' >> "$R"; else printf 'nest_mac_sees_volume_file\tno\n' >> "$R"; fi
           if [ -e "$B/share/beside" ]; then printf 'nest_mac_sees_shared_file\tyes\n' >> "$R"; else printf 'nest_mac_sees_shared_file\tno\n' >> "$R"; fi
+          rev_out=$(container run --rm --name "$P-nest-rev" -v "$P-nest:/workspace/.venv" -v "$B/share:/workspace" "$IMG" \
+            sh -c '
+              printf "FS=%s\n" "$(stat -f -c %T /workspace/.venv /workspace | paste -sd " " -)"
+              printf "MOUNTS=%s\n" "$(grep -E " /workspace(/| )" /proc/mounts | paste -sd ";" - || true)"
+            ' 2>&1)
+          rev_rc=$?
+          printf 'nest_rev_rc\t%s\n' "$rev_rc" >> "$R"
+          if [ "$rev_rc" -eq 0 ]; then
+            rev_fs=$(printf '%s\n' "$rev_out" | sed -n 's/^FS=//p')
+            rev_mounts=$(printf '%s\n' "$rev_out" | sed -n 's/^MOUNTS=//p')
+            printf 'nest_rev_fs_types\t%s\n' "$rev_fs" >> "$R"
+            printf 'nest_rev_proc_mounts\t%s\n' "$rev_mounts" >> "$R"
+          else
+            printf 'nest_rev_fs_types\t%s\n' "$(echo "$rev_out" | tr '\n' ' ')" >> "$R"
+            printf 'nest_rev_proc_mounts\t\n' >> "$R"
+          fi
           cat "$R"
 
       - name: "2. How many volumes one VM takes"
