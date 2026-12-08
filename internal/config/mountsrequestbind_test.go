@@ -295,3 +295,147 @@ func TestAWorkspaceAllowTableIsRefused(t *testing.T) {
 		t.Fatalf("errs = %q, want a workspace `allow` refused as user-scope only", got)
 	}
 }
+
+func TestUnchangedMountsAreSuppressedOnUnrelatedConfigChange(t *testing.T) {
+	h := newMountsHost(t)
+	h.userTOML(t, allowMountsLines)
+	roDir := mountSourceDir(t, "ro-logs")
+	rwDir := mountSourceDir(t, "rw-cache")
+	h.workspaceFile(t, paths.WorkspaceConfigTOMLName,
+		"mounts = [\n"+
+			"  '"+roDir+":/ctx/host-yolo-logs',\n"+
+			"  { host = '"+rwDir+"', at = '/ctx/cache', write = true },\n"+
+			"]\n")
+
+	initial := &reportPrompter{accept: true}
+	if ok, _ := approveRead(t, h.ws, initial, true, false); !ok || initial.got == nil {
+		t.Fatalf("initial approval failed: ok=%v", ok)
+	}
+	if len(initial.got.MountSources) != 1 || len(initial.got.WritableMounts) != 1 {
+		t.Fatalf("initial prompt should disclose both mounts: ro=%v rw=%v", initial.got.MountSources, initial.got.WritableMounts)
+	}
+
+	// Unrelated config change: mounts and their resolved destinations are unchanged.
+	h.workspaceFile(t, paths.WorkspaceConfigTOMLName,
+		"mounts = [\n"+
+			"  '"+roDir+":/ctx/host-yolo-logs',\n"+
+			"  { host = '"+rwDir+"', at = '/ctx/cache', write = true },\n"+
+			"]\n"+
+			"network = { mode = 'none' }\n")
+
+	t.Run("interactive prompt", func(t *testing.T) {
+		p := &reportPrompter{accept: false}
+		if ok, _ := approveRead(t, h.ws, p, true, false); ok || p.got == nil {
+			t.Fatalf("expected prompt on unrelated config change: ok=%v", ok)
+		}
+		if len(p.got.MountSources) != 0 || len(p.got.WritableMounts) != 0 {
+			t.Fatalf("unchanged mounts were not suppressed: ro=%v rw=%v", p.got.MountSources, p.got.WritableMounts)
+		}
+		if p.got.ApprovalChanges == nil || !p.got.ApprovalChanges.ReplayVerified {
+			t.Fatalf("ApprovalChanges replay failed: %+v", p.got.ApprovalChanges)
+		}
+	})
+
+	t.Run("non-interactive refusal", func(t *testing.T) {
+		read, err := ReadWorkspaceForGate(h.ws)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, _, err = ApproveWorkspaceRead(h.ws, read, nil, false, false, nil)
+		changed, ok := err.(*ChangedNonInteractiveError)
+		if !ok {
+			t.Fatalf("err = %v, want *ChangedNonInteractiveError", err)
+		}
+		if len(changed.MountSources) != 0 || len(changed.WritableMounts) != 0 {
+			t.Fatalf("unchanged mounts in refusal: ro=%v rw=%v", changed.MountSources, changed.WritableMounts)
+		}
+		if strings.Contains(changed.Error(), "read-only mount:") || strings.Contains(changed.Error(), WritableMountMarker) {
+			t.Fatalf("refusal printed unchanged mount notice:\n%s", changed.Error())
+		}
+	})
+
+	t.Run("accept-config-changes report", func(t *testing.T) {
+		ar := &acceptReporter{}
+		// Use a fresh workspace change without recording so other subtests keep the same baseline.
+		h2 := newMountsHost(t)
+		h2.userTOML(t, allowMountsLines)
+		h2.workspaceFile(t, paths.WorkspaceConfigTOMLName,
+			"mounts = ['"+roDir+":/ctx/host-yolo-logs']\n")
+		approveRead(t, h2.ws, &reportPrompter{accept: true}, true, false)
+		h2.workspaceFile(t, paths.WorkspaceConfigTOMLName,
+			"mounts = ['"+roDir+":/ctx/host-yolo-logs']\nnetwork = { mode = 'none' }\n")
+		approveRead(t, h2.ws, ar, false, true)
+		if ar.accepted == nil || len(ar.accepted.MountSources) != 0 || len(ar.accepted.WritableMounts) != 0 {
+			t.Fatalf("accepted report included unchanged mounts: %+v", ar.accepted)
+		}
+	})
+}
+
+func TestAddedChangedAndReResolvedMountsAreDisclosedWhileUnchangedAreSuppressed(t *testing.T) {
+	h := newMountsHost(t)
+	h.userTOML(t, allowMountsLines)
+	unchangedDir := mountSourceDir(t, "unchanged")
+	target1 := mountSourceDir(t, "target1")
+	target2 := mountSourceDir(t, "target2")
+	linksDir := mountSourceDir(t, "links")
+	link := filepath.Join(linksDir, "docs")
+	if err := os.Symlink(target1, link); err != nil {
+		t.Fatal(err)
+	}
+
+	h.workspaceFile(t, paths.WorkspaceConfigTOMLName,
+		"mounts = [\n"+
+			"  '"+unchangedDir+":/ctx/unchanged',\n"+
+			"  '"+link+":/ctx/docs',\n"+
+			"]\n")
+	approveRead(t, h.ws, &reportPrompter{accept: true}, true, false)
+
+	// 1. Add a new mount beside the unchanged ones: only the added mount is disclosed.
+	addedDir := mountSourceDir(t, "added")
+	h.workspaceFile(t, paths.WorkspaceConfigTOMLName,
+		"mounts = [\n"+
+			"  '"+unchangedDir+":/ctx/unchanged',\n"+
+			"  '"+link+":/ctx/docs',\n"+
+			"  '"+addedDir+":/ctx/added',\n"+
+			"]\n")
+	pAdd := &reportPrompter{accept: true}
+	if ok, _ := approveRead(t, h.ws, pAdd, true, false); !ok || pAdd.got == nil {
+		t.Fatalf("approval failed after adding mount")
+	}
+	if len(pAdd.got.MountSources) != 1 || !strings.Contains(pAdd.got.MountSources[0], addedDir) {
+		t.Fatalf("MountSources = %v, want only added mount %s", pAdd.got.MountSources, addedDir)
+	}
+	if pAdd.got.ApprovalChanges == nil || !pAdd.got.ApprovalChanges.ReplayVerified {
+		t.Fatalf("ApprovalChanges replay failed on add: %+v", pAdd.got.ApprovalChanges)
+	}
+
+	// 2. Retarget the symlink without editing config: only the re-resolved mount is disclosed.
+	retarget(t, link, target2)
+	pRetarget := &reportPrompter{accept: true}
+	if ok, _ := approveRead(t, h.ws, pRetarget, true, false); !ok || pRetarget.got == nil {
+		t.Fatalf("approval failed after retargeting symlink")
+	}
+	if len(pRetarget.got.MountSources) != 1 || !strings.Contains(pRetarget.got.MountSources[0], target2) {
+		t.Fatalf("MountSources = %v, want only re-resolved mount %s", pRetarget.got.MountSources, target2)
+	}
+	if pRetarget.got.ApprovalChanges == nil || !pRetarget.got.ApprovalChanges.ReplayVerified {
+		t.Fatalf("ApprovalChanges replay failed on retarget: %+v", pRetarget.got.ApprovalChanges)
+	}
+
+	// 3. Remove the added mount: no mount notice is printed, and replay still verifies.
+	h.workspaceFile(t, paths.WorkspaceConfigTOMLName,
+		"mounts = [\n"+
+			"  '"+unchangedDir+":/ctx/unchanged',\n"+
+			"  '"+link+":/ctx/docs',\n"+
+			"]\n")
+	pRemove := &reportPrompter{accept: false}
+	if ok, _ := approveRead(t, h.ws, pRemove, true, false); ok || pRemove.got == nil {
+		t.Fatalf("expected prompt after removing mount")
+	}
+	if len(pRemove.got.MountSources) != 0 || len(pRemove.got.WritableMounts) != 0 {
+		t.Fatalf("MountSources/WritableMounts should be empty on removal: ro=%v rw=%v", pRemove.got.MountSources, pRemove.got.WritableMounts)
+	}
+	if pRemove.got.ApprovalChanges == nil || !pRemove.got.ApprovalChanges.ReplayVerified {
+		t.Fatalf("ApprovalChanges replay failed on removal: %+v", pRemove.got.ApprovalChanges)
+	}
+}

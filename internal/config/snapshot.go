@@ -604,9 +604,11 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 	report.EntryEdits = append(report.EntryEdits, grants.out.requestEdits...)
 	if configChanged {
 		// RC-D24: approving this diff approves every writable mount in it, so it is shown loud.
-		mounts := mountElements(config, resolved)
-		report.WritableMounts = mountLines(mounts, true)
 		// oq-cx-symlink: and every read-only one, at the destination its source resolves to.
+		// Unchanged mounts whose resolved host destination is already in the approved snapshot
+		// are suppressed so unrelated config edits do not repeat them.
+		mounts := changedWorkspaceMounts(oldJSON, oldRecordPresent, mountElements(config, resolved))
+		report.WritableMounts = mountLines(mounts, true)
 		report.MountSources = mountLines(mounts, false)
 		// WP-D2: labeled footprint block for added/removed admitted workspace packs.
 		report.WorkspacePacksBlock = WorkspacePacksApprovalBlock(oldJSON, currentJSON)

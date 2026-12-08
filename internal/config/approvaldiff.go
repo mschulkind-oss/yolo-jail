@@ -80,7 +80,7 @@ func BuildApprovalChangeSet(previous, current *jsonx.OrderedMap, mountDisclosed 
 		replayed = jsonx.NewOrderedMap()
 	}
 	applyApprovalGroups(&replayed, groups)
-	if mountDisclosed {
+	if mountDisclosed || mountRecordOnlyRemoved(previous, current, groups) {
 		if value, ok := current.Get(mountRecordKey); ok {
 			replayed.Set(mountRecordKey, jsonx.DeepCopy(value))
 		} else {
@@ -247,6 +247,51 @@ func unmatchedItems(old, cur []any) (added []any, addedPositions []int, removed 
 		}
 	}
 	return added, addedPositions, removed, removedPositions
+}
+
+func mountRecordOnlyRemoved(previous, current *jsonx.OrderedMap, groups []ApprovalChangeGroup) bool {
+	if previous == nil || current == nil {
+		return false
+	}
+	mountsChanged := false
+	for _, g := range groups {
+		if len(g.path) > 0 && !g.path[0].ArrayIndex && g.path[0].Key == mountsKey {
+			mountsChanged = true
+			break
+		}
+	}
+	if !mountsChanged {
+		return false
+	}
+	curVal, hasCur := current.Get(mountRecordKey)
+	if !hasCur {
+		return true
+	}
+	prevVal, hasPrev := previous.Get(mountRecordKey)
+	if !hasPrev {
+		return false
+	}
+	prevList, prevOK := prevVal.([]any)
+	curList, curOK := curVal.([]any)
+	if !prevOK || !curOK {
+		return false
+	}
+	counts := make(map[string]int, len(prevList))
+	for _, v := range prevList {
+		key, ok := approvalValueKey(v)
+		if !ok {
+			return false
+		}
+		counts[key]++
+	}
+	for _, v := range curList {
+		key, ok := approvalValueKey(v)
+		if !ok || counts[key] == 0 {
+			return false
+		}
+		counts[key]--
+	}
+	return true
 }
 
 func sameMultiset(old, cur []any) bool {

@@ -193,6 +193,61 @@ func mountLines(mounts []WorkspaceMount, rw bool) []string {
 	return out
 }
 
+// changedWorkspaceMounts returns the subset of current whose mount declaration or resolved host
+// destination is not already identically recorded in previousJSON. When previousRecordPresent is
+// false, or previousJSON cannot be decoded, or previousJSON lacks mountRecordKey (or its length
+// disagrees with previous mounts), all of current is returned so nothing goes undisclosed.
+func changedWorkspaceMounts(previousJSON string, previousRecordPresent bool, current []WorkspaceMount) []WorkspaceMount {
+	if len(current) == 0 {
+		return nil
+	}
+	if !previousRecordPresent || previousJSON == "" {
+		return current
+	}
+	decoded, err := jsonx.Decode([]byte(previousJSON))
+	if err != nil {
+		return current
+	}
+	prevMap, ok := decoded.(*jsonx.OrderedMap)
+	if !ok {
+		return current
+	}
+	prevMounts := ParseMounts(prevMap)
+	if len(prevMounts) == 0 {
+		return current
+	}
+	rawRecords, hasRecords := prevMap.Get(mountRecordKey)
+	if !hasRecords {
+		return current
+	}
+	prevRecords, ok := rawRecords.([]any)
+	if !ok || len(prevRecords) != len(prevMounts) {
+		return current
+	}
+	type approvedMount struct {
+		host   string
+		record string
+	}
+	approved := make(map[approvedMount]int, len(prevMounts))
+	for i, pm := range prevMounts {
+		rec, ok := prevRecords[i].(string)
+		if !ok {
+			return current
+		}
+		approved[approvedMount{host: pm.Host, record: rec}]++
+	}
+	var changed []WorkspaceMount
+	for _, m := range current {
+		key := approvedMount{host: m.Mount.Host, record: m.recordEntry()}
+		if approved[key] > 0 {
+			approved[key]--
+			continue
+		}
+		changed = append(changed, m)
+	}
+	return changed
+}
+
 // withMountRecord is part with the workspace mounts' resolved sources added under
 // mountRecordKey; part itself is never changed.
 func withMountRecord(part, cfg *jsonx.OrderedMap, resolved map[string]string) *jsonx.OrderedMap {

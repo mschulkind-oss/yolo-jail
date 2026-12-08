@@ -182,3 +182,30 @@ func TestBuildApprovalChangeSetPreservesPreviousRecordPresenceAndRawIdentity(t *
 		})
 	}
 }
+
+func TestBuildApprovalChangeSetAllowsMountRemovalWithoutMountDisclosure(t *testing.T) {
+	previous := decode(t, `{
+      "mounts": ["/a:/ctx/a", "/b:/ctx/b"],
+      "(mount sources, resolved)": ["read-only /a -> /ctx/a", "read-only /b -> /ctx/b"]
+    }`)
+	current := decode(t, `{
+      "mounts": ["/a:/ctx/a"],
+      "(mount sources, resolved)": ["read-only /a -> /ctx/a"]
+    }`)
+	got := BuildApprovalChangeSet(previous, current, false)
+	if !got.ReplayVerified {
+		t.Fatalf("removing a mount with unchanged remaining mounts failed replay: %+v", got)
+	}
+	if len(got.Groups) != 1 || got.Groups[0].Path != "mounts" {
+		t.Fatalf("groups = %+v, want mounts change", got.Groups)
+	}
+
+	allRemoved := decode(t, `{}`)
+	gotAll := BuildApprovalChangeSet(previous, allRemoved, false)
+	if !gotAll.ReplayVerified {
+		t.Fatalf("removing all mounts failed replay: %+v", gotAll)
+	}
+	if len(gotAll.Groups) != 1 || gotAll.Groups[0].Path != "mounts" || gotAll.Groups[0].Verb != "removed" {
+		t.Fatalf("groups = %+v, want mounts removed", gotAll.Groups)
+	}
+}
