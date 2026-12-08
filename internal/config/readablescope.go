@@ -213,7 +213,7 @@ func resolveGateReadableAllowance(workspace string, user *jsonx.OrderedMap, user
 	return plan, user, carriedRead, annotateScopedBrokerConflict(err, userSources, read.sources)
 }
 
-// validateGateReadableAllowance reports what the launch's config-change gate would refuse in the
+// validateGateReadableAllowanceWithMemo reports what the launch's config-change gate would refuse in the
 // readable broker authority (readableScopeCheckWithSettings → ReadableAuthorityError), so
 // `yolo config check` and `yolo check` do not call valid a config a launch refuses for the
 // retired `requests.<source>.repos` list (GW-D75). It runs the gate's own resolution
@@ -221,10 +221,6 @@ func resolveGateReadableAllowance(workspace string, user *jsonx.OrderedMap, user
 // validation does (BuildReadableSemanticInputs), which is why only the unedited path (edit == nil) calls it.
 // Nothing when the config names none of the keys the gate resolves, or when a read it needs
 // fails: each such failure is reported by its own validator.
-func validateGateReadableAllowance(config *jsonx.OrderedMap, workspace string, errs *[]string) {
-	validateGateReadableAllowanceWithMemo(config, workspace, errs, nil)
-}
-
 func validateGateReadableAllowanceWithMemo(config *jsonx.OrderedMap, workspace string, errs *[]string, memo *validationMemo) {
 	named := false
 	for _, key := range []string{"allow", "repos", "requests", "scopes", "contexts"} {

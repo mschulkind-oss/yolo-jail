@@ -1569,16 +1569,12 @@ func loopbackMCPHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// validatePackMCPServers refuses an MCP server name two selected packs ship (packdecl.KindMCP is
+// validatePackMCPServersWithMemo refuses an MCP server name two selected packs ship (packdecl.KindMCP is
 // sole-owned by server name): the composed mcp_servers table is keyed by it, so the composer's
 // later-wins rule would hand every agent one pack's server under a name the other pack also
 // claims, with nothing said. The selection is the user scope's (resolveSelectedPacks, the one
 // validation reserves names for), so the launch and `yolo check` refuse alike; a selection that
 // cannot be read refuses nothing here, its own failure being louder elsewhere.
-func validatePackMCPServers(workspace string, errs *[]string, edit ...*editValidationContext) {
-	validatePackMCPServersWithMemo(workspace, errs, nil, edit...)
-}
-
 func validatePackMCPServersWithMemo(workspace string, errs *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	var packs []*packload.Pack
 	if len(edit) != 0 && edit[0] != nil {

@@ -481,13 +481,9 @@ func pathUnderOrEqual(child, base string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// validateMounts checks the `mounts` key: each element's shape, the existence warning, and
+// validateMountsWithMemo checks the `mounts` key: each element's shape, the existence warning, and
 // for the read-write form the trust predicate, the refusal set and the duplicate-destination
 // rule (docs/reference/context-mounts.md#the-config-shape).
-func validateMounts(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, skipHostPathFacts bool, edit ...*editValidationContext) {
-	validateMountsWithMemo(config, workspace, errs, warns, skipHostPathFacts, nil, edit...)
-}
-
 func validateMountsWithMemo(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, skipHostPathFacts bool, memo *validationMemo, edit ...*editValidationContext) {
 	mountsV, present := config.Get(mountsKey)
 	if !present || mountsV == nil {

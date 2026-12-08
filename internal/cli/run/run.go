@@ -2120,11 +2120,11 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	cfgCheckSp := o.Perf.Span("launch.check_config_changes")
 	o.retireWorkspaceMCPOutcomes(cname)
 	o.logRecord("decision: fresh launch of %s (no running jail to attach to)", cname)
-	cfgOK := o.checkConfigChanges(cfg, rt)
-	cfgCheckSp.End()
-	if !cfgOK {
+	if !o.checkConfigChanges(cfg, rt) {
+		cfgCheckSp.End()
 		return 1
 	}
+	cfgCheckSp.End()
 	o.skillImportGatePassed = true
 	// THE GATE'S GRANTS, on what this launch serves: the payload and channel were composed above
 	// the dispatch from the approval record, and the argv below binds what this gate approved.

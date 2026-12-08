@@ -203,17 +203,6 @@ func (o *Options) capabilityLaunch(cfg *jsonx.OrderedMap) *config.CapabilityLaun
 // with its own callers.
 //
 // src locates the key in the files that wrote it (config's sources.go); nil locates nothing.
-func (o *Options) refuseUnmetCapabilities(cfg *jsonx.OrderedMap, src *config.Sources) bool {
-	if o.selectionNarrowed() {
-		// A BUILD JAIL'S NARROWED SELECTION (seal.go, PPX-D39): the capability a config requires
-		// is one its agents need, a build jail runs none, and the agent that provides it is often
-		// a pack the narrowing dropped. The user's own launches count the whole selection.
-		return false
-	}
-	missing, err := config.UnmetCapabilities(cfg, o.capabilityLaunch(cfg))
-	return o.refuseUnmetCapabilitiesResult(src, missing, err)
-}
-
 func (o *Options) refuseUnmetCapabilitiesResult(src *config.Sources, missing []string, err error) bool {
 	if o.selectionNarrowed() {
 		return false

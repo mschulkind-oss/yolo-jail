@@ -502,14 +502,10 @@ func loopholeGrantDeclarationsOf(packs []ReadablePackDeclaration, selected map[s
 
 // --- the validator (`yolo check` and every launch) -------------------------------------------
 
-// validateLoopholeGrants judges the selected grant-declaring packs' ceilings and this project's
+// validateLoopholeGrantsWithMemo judges the selected grant-declaring packs' ceilings and this project's
 // requests: a valued kind under `always`, an undeclared kind or a misshapen request is an error;
 // a request outside the ceiling is a warning naming the command that allows it (§5). Each is
 // located at the line it was written on. Nothing to read when no selected pack declares grants.
-func validateLoopholeGrants(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, edit ...*editValidationContext) {
-	validateLoopholeGrantsWithMemo(config, workspace, errs, warns, nil, edit...)
-}
-
 func validateLoopholeGrantsWithMemo(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	_, hasAllow := config.Get("allow")
 	_, hasRequests := config.Get("requests")

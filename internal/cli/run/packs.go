@@ -1097,6 +1097,13 @@ func (o *Options) packSkillSourceDirsBuffered(p *packload.Pack) ([]jailcontent.P
 	return jailSkillSources(p, sources), warns
 }
 
+func stageEntryDest(stagingRoot, officialRoot string, entry config.PackEntry) string {
+	if entry.Embedded() {
+		return filepath.Join(officialRoot, entry.Name)
+	}
+	return filepath.Join(stagingRoot, entry.Slug())
+}
+
 // stagePackEntry stages one entry into dest through the one pack resolver (config.ResolvePack,
 // STAGE mode) and returns the pack loaded from the copy. FAIL-CLOSED (A12): a resolution or
 // staging refusal, and any manifest problem, is the launch's error. A refused staging's partial
@@ -1105,76 +1112,6 @@ func (o *Options) packSkillSourceDirsBuffered(p *packload.Pack) ([]jailcontent.P
 // NO SILENT CAPS: a pack that staged nothing is almost always an `only`/`exclude` typo, and the
 // user would otherwise just see a pack that "does nothing". Say so, with the count that proves
 // the tree was not empty.
-type stagedEntryResult struct {
-	pack     *packload.Pack
-	warnings []string
-	err      error
-	ready    bool
-}
-
-func stageEntryDest(stagingRoot, officialRoot string, entry config.PackEntry) string {
-	if entry.Embedded() {
-		return filepath.Join(officialRoot, entry.Name)
-	}
-	return filepath.Join(stagingRoot, entry.Slug())
-}
-
-// preStagePackEntries stages entries with distinct destinations concurrently so launching with
-// multiple large packs does not serialize their file walks and copies. Warnings and errors are
-// buffered per entry and replayed in config order by SelectPacks's Resolve callback, preserving
-// deterministic precedence, fail-fast order, and output order.
-func (o *Options) preStagePackEntries(stagingRoot, officialRoot string, entries []config.PackEntry) []stagedEntryResult {
-	if len(entries) <= 1 {
-		return nil
-	}
-	results := make([]stagedEntryResult, len(entries))
-	seenDest := make(map[string]bool, len(entries))
-	type job struct {
-		idx   int
-		entry config.PackEntry
-		dest  string
-	}
-	var jobs []job
-	for i, entry := range entries {
-		dest := stageEntryDest(stagingRoot, officialRoot, entry)
-		if seenDest[dest] {
-			continue
-		}
-		seenDest[dest] = true
-		jobs = append(jobs, job{idx: i, entry: entry, dest: dest})
-	}
-	if len(jobs) <= 1 {
-		return nil
-	}
-	workers := len(jobs)
-	if workers > 8 {
-		workers = 8
-	}
-	jobCh := make(chan job, len(jobs))
-	for _, j := range jobs {
-		jobCh <- j
-	}
-	close(jobCh)
-	var wg sync.WaitGroup
-	for range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := range jobCh {
-				p, warnings, err := o.stagePackEntryCollect(j.entry, j.dest)
-				results[j.idx] = stagedEntryResult{
-					pack:     p,
-					warnings: warnings,
-					err:      err,
-					ready:    true,
-				}
-			}
-		}()
-	}
-	wg.Wait()
-	return results
-}
-
 func (o *Options) stagePackEntry(entry config.PackEntry, dest string) (*packload.Pack, error) {
 	p, warnings, err := o.stagePackEntryCollect(entry, dest)
 	for _, line := range warnings {

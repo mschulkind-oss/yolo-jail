@@ -306,16 +306,12 @@ func brokeredSkippedGateLines(scope *ScopeCheck) []string {
 	return out
 }
 
-// validateBrokeredRequests warns for each project broker request the user's ceiling leaves out,
+// validateBrokeredRequestsWithMemo warns for each project broker request the user's ceiling leaves out,
 // located at the line it was written on. Nothing in a jail: `allow` is never inherited into the
 // jail's user config (inherit.go), so there every request would read as outside a ceiling the
 // jail cannot see; the host's check, launch and `yolo config apply` judge it. A legacy user config (`brokered`, no `allow`) is judged
 // by the legacy reader, as `yolo request` judges it; nothing to report then. Every read that
 // fails is reported by its own validator, so this one says nothing about it.
-func validateBrokeredRequests(config *jsonx.OrderedMap, workspace string, warns *[]string, edit ...*editValidationContext) {
-	validateBrokeredRequestsWithMemo(config, workspace, warns, nil, edit...)
-}
-
 func validateBrokeredRequestsWithMemo(config *jsonx.OrderedMap, workspace string, warns *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	_, hasRequests := config.Get("requests")
 	_, hasNamed := config.Get("repos")

@@ -133,10 +133,6 @@ func httpProxyStringListSetting(table *jsonx.OrderedMap, key string) ([]string, 
 	return list, true, nil
 }
 
-func validateHTTPProxyConfig(config *jsonx.OrderedMap, workspace string, resolver LoopholeResolver, errs *[]string, edit ...*editValidationContext) {
-	validateHTTPProxyConfigWithMemo(config, workspace, resolver, errs, nil, edit...)
-}
-
 func validateHTTPProxyConfigWithMemo(config *jsonx.OrderedMap, workspace string, resolver LoopholeResolver, errs *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	_, hasAllow := config.Get("allow")
 	_, hasRequests := config.Get("requests")

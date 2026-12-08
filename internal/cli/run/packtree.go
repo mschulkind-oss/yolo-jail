@@ -479,7 +479,7 @@ type attachPackSkew struct {
 // discards. Returns ok=false whenever the jail is not running or its live tree cannot be used,
 // so the caller falls back to full refresh and staging.
 func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSetDiff, bool) {
-	if rt == "macos-user" || o.NeverAttach || o.FreshHome || o.Update || o.DryRun ||
+	if rt == "macos-user" || o.NeverAttach || o.FreshHome || o.Update || o.DryRun || // parity: NotApplicable — macos-user runs no container and has no pack-trees/.live tree to fast-attach from
 		o.TrialLayer != nil || o.cachedGoodOwner != "" {
 		return stagedPacks{}, packSetDiff{}, false
 	}

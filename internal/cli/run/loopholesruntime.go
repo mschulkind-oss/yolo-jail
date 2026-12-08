@@ -786,13 +786,10 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 		}
 		wg.Wait()
 	}
-	for i, name := range order {
-		res := results[i]
+	for _, res := range results {
 		o.collectStartupOutcome(res.handle.startupOutcome)
 		if res.ok {
 			handles = append(handles, res.handle)
-		} else if _, brokered := o.scopeFile(name); brokered {
-			o.removeScopeFile(name)
 		}
 	}
 	o.cleanupSettingsSnapshots()

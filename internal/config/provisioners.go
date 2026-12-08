@@ -102,13 +102,9 @@ func provisionerNames(v any) []string {
 	return out
 }
 
-// validateProvisioners checks the `provisioners` key: its shape, every environment and every
+// validateProvisionersWithMemo checks the `provisioners` key: its shape, every environment and every
 // provisioner name in it, and each per-package order against the recipes the selected packs ship
 // (PS-D3). User scope only.
-func validateProvisioners(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, edit ...*editValidationContext) {
-	validateProvisionersWithMemo(config, workspace, errs, warns, nil, edit...)
-}
-
 func validateProvisionersWithMemo(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, memo *validationMemo, edit ...*editValidationContext) {
 	v, present := config.Get(provisionersKey)
 	if !present {
