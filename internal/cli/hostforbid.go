@@ -16,7 +16,7 @@ import (
 var hostRunsAuditNow = time.Now
 
 // refuseIfForbidHost refuses host-notch commands when user config sets
-// `forbid_host = true` (US-D7, docs/design/environment-manager-user-stories.md).
+// `forbid_host = true` (US-D7, docs/reference/what-yolo-is.md).
 func refuseIfForbidHost(verb string, errw io.Writer) bool {
 	if !config.ForbidHostEnabled() {
 		return false

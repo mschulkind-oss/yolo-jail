@@ -14,7 +14,7 @@ import (
 
 // sectionSetupPreview previews inert config keys and pack-declared install_hints
 // dependencies for the target setup named by `yolo check --setup <name>` (US-D3,
-// docs/design/environment-manager-user-stories.md). No-op when --setup was not passed
+// docs/reference/what-yolo-is.md). No-op when --setup was not passed
 // so default `yolo check` output stays unchanged.
 func (o *Options) sectionSetupPreview(r *reporter, merged *jsonx.OrderedMap) {
 	if o.Setup == "" {

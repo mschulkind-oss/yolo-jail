@@ -1,31 +1,42 @@
 ---
 status: current
-verified: 2026-10-16
-verified_commit: 8e65f3444
+verified: 2026-12-08
+verified_commit: f4b5948b2
 covers:
   - internal/agentcfg/
   - internal/agentcfg/luahook/
   - internal/macosuser/seatbelt.go
   - internal/config/confinement.go
+  - internal/config/forbidhost.go
   - internal/render/confinement.go
   - internal/render/fieldset.go
   - internal/cli/apply.go
+  - internal/cli/closure_exposure.go
   - internal/cli/describe.go
   - internal/cli/checkdeps.go
+  - internal/cli/check/section_setuppreview.go
+  - internal/cli/hostforbid.go
+  - internal/cli/init.go
+  - internal/cli/briefing.txt
   - internal/depcheck/
+  - internal/entrypoint/surfacereconcile.go
   - internal/jailcontent/briefing.go
+  - internal/jailcontent/briefingstamp.go
   - flake.nix
 tags: [charter, boundaries, architecture, separability, packs, confinement, notches]
 ---
 
 # What yolo is — the charter, named setups, and the boundaries
 
-**Status:** The charter graduated here from the environment-manager design on 2026-10-16. The
-named-setup section and the current setup-selection/refusal examples were checked against the
-implementation on 2026-11-03; the older notch vocabulary below is retained only where it explains
-internal render concepts or design history. The separability sections were verified 2026-09-09
-against `4385c81a` and re-read at the earlier verification commit. The direct setup override for
-`yolo check` and Linux Landlock setups are not built ([Not built](#not-built)).
+**Status:** The charter graduated here from the environment-manager design on 2026-10-16; the
+named-setup section and setup-selection/refusal examples were checked against the implementation on
+2026-11-03; and the user-story behavioral contracts ([US-D1](#US-D1)–[US-D10](#US-D10) and
+[Q9](#Q9)) graduated here from the retired `environment-manager-user-stories.md` on 2026-12-08
+(unit-tested across every contract; live container and macOS Seatbelt runs exercising
+`US-D2`–`US-D10` end-to-end are unmeasured). The older notch vocabulary below is retained only
+where it explains internal render concepts or design history. The separability sections were
+verified 2026-09-09 against `4385c81a` and re-read at the earlier verification commit. Linux
+Landlock setups remain reserved and unbuilt ([Not built](#not-built)).
 
 yolo describes the environment an agent works in — its tools, its config, its skills, its
 credentials — reproducibly, declaratively, per workspace. **Confinement is one attribute of that
@@ -40,10 +51,14 @@ description**, and a jail is the strongest setting of that attribute and the def
 | The named `setup` and its fields | `internal/setup` (`Setup`, `Confinement`, `RunAs`) |
 | The primitive model under the notches, and the autonomy policy | `internal/render` (`Profile`, `ProfileFor`, `AgentAutonomy`) |
 | Which pack kinds and config keys apply at each notch | `internal/render` (`HostFields`, `FieldSet`) |
-| `apply`, `apply --sealed` | `internal/cli` (`apply.go`: `applySealed`) |
-| `describe` | `internal/cli` (`describe.go`) |
+| `apply`, `apply --sealed`, open-closure summary | `internal/cli` (`apply.go`: `applySealed`, `closure_exposure.go`: `openClosureSummary`, `declaredReadsHostSurfaces`) |
+| `describe`, `describe --exposure` | `internal/cli` (`describe.go`, `closure_exposure.go`) |
+| `yolo check --setup <name>` inert-key preview | `internal/cli/check` (`section_setuppreview.go`) |
+| Declared-vs-rendered surface reconciliation | `internal/entrypoint` (`surfacereconcile.go`: `ReconcileRenderedSurfaces`, `ReconcileHostPackResults`) |
 | The dependency probe and its manifest | `internal/depcheck`, `internal/cli` (`checkdeps.go`, `applyhostdepgate.go`) |
-| The briefing's notch header | `internal/jailcontent` (`confinementHeader`) |
+| The briefing's notch header and stamp verification | `internal/jailcontent` (`confinementHeader`, `briefingstamp.go`), `internal/cli/run/prepare.go`, `internal/entrypoint/hostbriefing.go` |
+| Setup-parameterized `yolo init` banner | `internal/cli` (`init.go`: `printBriefingForSetup`, `briefing.txt`) |
+| Host policy floor (`forbid_host`) and host-run audit log | `internal/config` (`forbidhost.go`, `validate.go`), `internal/cli` (`hostforbid.go`) |
 | The wall itself | `internal/cli/run` (container flags), `internal/macosuser` (Seatbelt) |
 | Reproducibility | `flake.nix` |
 
@@ -51,9 +66,7 @@ description**, and a jail is the strongest setting of that attribute and the def
 [`third-party-pack-logic.md`](third-party-pack-logic.md) (how a pack ships *logic*, and where the
 unbuilt tier lives), [`host-agent-environment.md`](host-agent-environment.md) (the host notch's
 two channels and its agent floor), [`fill-the-matrix-principle.md`](fill-the-matrix-principle.md)
-(which bounds how many knobs the dial may expose),
-[`../design/environment-manager-user-stories.md`](../design/environment-manager-user-stories.md)
-(this charter walked through five users, and the open questions they raised), and
+(which bounds how many knobs the dial may expose), and
 [`../plans/environment-manager-plan.md`](../plans/environment-manager-plan.md) (the phases that
 built it, and the unbuilt Linux guest).
 
@@ -184,13 +197,14 @@ yolo -- <cmd>                    run <cmd> in the selected setup
 yolo --setup seatbelt-self -- c  choose a setup for one launch
 yolo apply                       make this environment match its description, run nothing
 yolo apply --setup host-self     … in your real home (also `yolo host apply`)
-yolo apply --sealed    … and refuse if anything undeclared participates
-yolo describe          print the resolved description
-yolo check-deps        probe this machine for what the selected packs need
-yolo check             is this environment healthy here?
+yolo apply --sealed              … and refuse if anything undeclared participates
+yolo describe                    print the resolved description
+yolo describe --exposure         print the noun-oriented reachability and credential view
+yolo check-deps                  probe this machine for what the selected packs need
+yolo check [--setup <name>]      is this environment healthy here? (or preview inert keys for <name>)
 ```
 
-There is deliberately **no top-level `diff`**: a definition that binds retires "compare my two
+There is deliberately **no top-level `diff`** ([US-D5](#US-D5)): a definition that binds retires "compare my two
 machines." `yolo config diff` keeps its per-surface job (captured against rendered), `yolo config
 drift` tells an in-jail agent a restart is owed, and a cross-machine comparison is `describe
 --json` on each side and `diff(1)`.
@@ -209,6 +223,12 @@ there is nothing to enter.
   the real home ([`host-agent-environment.md`](host-agent-environment.md#what-yolo-host-apply-renders-into-a-derived-surface)).
   Its run half is the separate verb `yolo host -- <cmd>`.
 - **At a Seatbelt setup** it follows the launch path; a Linux `landlock` setup is not built.
+- **Declared-vs-rendered surface reconciliation ([US-D4](#US-D4)).** Both `apply` and launch
+  bootstrap reconcile every declared surface of every selected pack against what was actually
+  rendered (`entrypoint.ReconcileRenderedSurfaces`, `entrypoint.ReconcileHostPackResults`) and
+  fail loudly on any shortfall not explained by a named `render.ModeSet`, `render.FieldSet`,
+  `unrendered` mode, `whenListed` gate, or session-skip exclusion. A renderer that never ran can
+  no longer report `0 rendered` as success.
 - `--format json` and `--timing` belong to the host notch's apply alone, and every other route
   refuses them by name.
 
@@ -216,10 +236,17 @@ there is nothing to enter.
 
 ### `describe`: the reproducibility claim, made checkable
 
-`yolo describe` prints the resolved description: the environment, the notch and its mechanism and
-primitive vector, the tools, the agents, the knowledge, the composed config, the services, the
-grants, and a description hash. `--json` carries the canonical computed config (it absorbed
-`config dump`), and `--hash` prints the pin for CI.
+`yolo describe` prints the resolved description: the environment, the setup and its mechanism and
+primitive vector, the tools, the agents, the knowledge, the composed config, declared `readsHost`
+surfaces ([US-D2](#US-D2)), the services, a one-line `network` summary so outbound access is never
+implicit ([US-D8](#US-D8)), the grants, and a description hash. `--json` carries the canonical
+computed config (it absorbed `config dump`), and `--hash` prints the pin for CI.
+
+`yolo describe --exposure` ([US-D8](#US-D8), `internal/cli/closure_exposure.go`) projects the same
+resolved description into a noun-oriented reachability view for security reviewers and operators:
+concrete workspace/mount paths, outbound and inbound `network` posture, omitted vs. brokered
+`credentials`, declared `readsHost` surfaces, and `yolo host` escalation (reporting when user
+config refuses it via `forbid_host = true`).
 
 > [!WARNING]
 > **An unsealed hash is worse than no hash**, because it looks authoritative while moving for
@@ -236,17 +263,24 @@ names it:
 | Tier | Inputs | nix analogue |
 | :--- | :--- | :--- |
 | **Locked** (pinned) | nixpkgs and the image (`flake.lock`); the pack set with per-pack commit pins (`packs.lock.json`) | `flake.lock` revs |
-| **Declared** (named by the definition) | `yolo-jail.jsonc`; pack `contributes[]` (surfaces, `defaults`/`managed`, `derive`); inline `env_sources` entries | `flake.nix` |
-| **Declared-impure** (named, but the content is machine state) | the user config; `include_if_found` targets; `env_sources` dotenv files; `mise_tools` (versions declared, toolchains fetched); a surface's declared `host` read-in layer | a fixed-output derivation |
-| **Undeclared** (participates, nothing names it) | `yolo-jail.local.jsonc` (auto-merged); the capture overlay; at the host notch, the PATH and the provider, region and override variables of the process that started yolo ([HE-DIR1](host-agent-environment.md#he-dir1), [HE-D10](host-agent-environment.md#he-d10)) | `--impure`, silently |
+| **Declared** (named by the definition) | `yolo-jail.toml` (or legacy `.jsonc`); pack `contributes[]` (surfaces, `defaults`/`managed`, `derive`); inline `env_sources` entries | `flake.nix` |
+| **Declared-impure** (named, but the content is machine state) | the user config; `include_if_found` targets; `env_sources` dotenv files; `mise_tools` (versions declared, toolchains fetched); a surface's declared `host` read-in layer (`manifest.Surface.ReadsHost`) | a fixed-output derivation |
+| **Undeclared** (participates, nothing names it) | `yolo-jail.local.toml` (or legacy `.jsonc`/`.json`, auto-merged); the capture overlay; at the host notch, the PATH and the provider, region and override variables of the process that started yolo ([HE-DIR1](host-agent-environment.md#he-dir1), [HE-D10](host-agent-environment.md#he-d10)) | `--impure`, silently |
 
 **The sealing rule, against that table: `--sealed` refuses the Undeclared tier and reports the
 Declared-impure tier; the Locked and Declared tiers are the definition.** `applySealed` refuses a
-workspace local config, any capture surface with outstanding overlay keys (naming `yolo config
+workspace local config (`config.ResolveReadableWorkspaceConfigPath` — catching both TOML and
+legacy JSONC/JSON), any capture surface with outstanding overlay keys (naming `yolo config
 promote` and `yolo config reset` as the two exits), a capture store it could not read, and an
-unset or retired `host_management`.
+unset or retired `host_management`, and discloses every declared `readsHost` surface
+([US-D2](#US-D2)). Unsealed `yolo apply` prints a one-line open-closure summary
+(`openClosureSummary`) whenever undeclared inputs are present. Capture remains in its existing
+compose slot (above `defaults`/`host`/`workspace`/`config-overlay:<pack>`, below `computed` and
+`managed`) so interactive in-jail edits are not silently discarded between ordinary launches
+([US-D1](#US-D1)).
 
-- **`--sealed` is opt-in, not the default.** The escapes it forbids are good features: capture
+- **`--sealed` is opt-in, not the default**, everywhere — never flipped silently by TTY-ness
+  ([US-D2](#US-D2)). The escapes it forbids are good features: capture
   keeps an agent's mid-session edit from being discarded, and a local config lets one machine
   drop two packages without touching the shared file. Sealing is for the moments that need "the
   declaration, and only the declaration": a CI pin, a hand-off, a release.
@@ -274,13 +308,16 @@ unset or retired `host_management`.
 
 <a id="check-at-a-notch"></a>
 
-### `check` and setup selection — no one-off override built
+### `check --setup <name>`: previewing inert keys and dependencies
 
 `yolo check` validates the machine, user and workspace config, the selected/default setup and
-its prerequisites. It has no one-off `--setup` override. The earlier proposal for
-`check --at <notch>` was not built; `--at` is now refused and names `--setup` for commands that
-support setup selection. `check` never writes. `yolo check-deps` and host apply report which
-selected contributions do not apply.
+its prerequisites without writing anything. Passing `--setup <name>` ([US-D3](#US-D3),
+`internal/cli/check/section_setuppreview.go`) adds a setup preview section that lists configured
+keys inert at the target setup's confinement tier (`packages`, `mounts`, `host_files`, `network.*`,
+`resources`, etc.) alongside the shared `internal/depcheck` probe-and-remedy output over
+pack-declared `install_hints`. The retired `--at` flag remains refused and names `--setup`.
+`yolo check-deps` runs the standalone dependency probe, and host apply reports which selected
+contributions do not apply.
 
 <a id="dependency-provisioning"></a>
 
@@ -341,14 +378,39 @@ container.
 
 <a id="the-briefing-states-the-notch"></a>
 
-## The briefing states the notch
+## The briefing states the notch — and stamps it
 
-The generated briefing tells the agent which notch it is in, because an agent that believes it
-is disposable when it is not will take a disposable agent's risks. `confinementHeader` writes the
-level, the grants and the absences on top of the same pack prose: at `host`, "this is the human's
-REAL machine … Changes are NOT disposable"; at `guest`, a restricted account with a real,
-persistent home. The jail's header keeps its historical bytes, so no existing jail's rendered
-briefing moves; the other notches add the primitive vector `describe` prints.
+The generated briefing tells the agent which setup and confinement tier it is in, because an agent
+that believes it is disposable when it is not will take a disposable agent's risks.
+`confinementHeader` writes the level, the grants and the absences on top of the same pack prose: at
+`host`, "this is the human's REAL machine … Changes are NOT disposable"; at `guest`, a restricted
+account with a real, persistent home. The jail's header keeps its historical bytes, so no existing
+jail's rendered briefing moves; the other notches add the primitive vector `describe` prints.
+
+- **Briefing stamp and verification ([US-D6](#US-D6)).** Every rendered briefing carries a
+  machine-readable header comment
+  (`<!-- yolo-briefing: setup=<name> confinement=<tier> workspace=<path> -->`,
+  `internal/jailcontent/briefingstamp.go`). Yolo's own launch and host-apply paths
+  (`internal/cli/run/prepare.go`, `internal/entrypoint/hostbriefing.go`) verify that stamp before
+  handing control to the agent, so a stale artifact from another setup cannot silently mislead an
+  agent across runs.
+- **Setup-parameterized `yolo init` banner ([US-D10](#US-D10)).** The post-init banner
+  (`internal/cli/init.go`: `printBriefingForSetup`, `internal/cli/briefing.txt`) parameterizes its
+  heading and isolation bullets on the resolved default setup (`YOLO — <setup> (<confinement
+  summary>)`), matching `confinementHeader` rather than hardcoding container-only copy.
+
+<a id="forbid-host-and-audit-log"></a>
+
+## Host policy floor and audit log
+
+User config (refused in workspace config; `internal/config/forbidhost.go`,
+`internal/config/validate.go`) supports `forbid_host = true` (default `false`, [US-D7](#US-D7)).
+When set, `yolo host` and `yolo apply --setup host-self` refuse, naming the user setting and how to
+clear it (`internal/cli/hostforbid.go`). Every `yolo host -- <cmd>` invocation appends an audit
+line (`<RFC3339> workspace=<ws> setup=<name> argv=<quoted>`) to
+`~/.local/share/yolo-jail/host-runs.log` (warning non-fatally on I/O error). This is an honest
+machine policy and audit control, not a root-proof boundary: a human with shell access to their own
+user config can still edit it.
 
 <a id="what-does-not-change"></a>
 
@@ -472,7 +534,8 @@ real logic should look like an MCP server, not like a plugin.
   is ours.
 - **`host` will be over-used.** It is faster and it has the user's real credentials. The counter
   is that `host` is a reduced environment that says what it cannot do, with the agent's prompts
-  left on; this is a product-discipline risk with no technical fix.
+  left on, backed by user-scope `forbid_host = true` and the `host-runs.log` audit trail
+  ([Host policy floor and audit log](#forbid-host-and-audit-log)) for managed machines.
 - **A Linux Landlock setup must be built before it is a supported launch choice.** Its names are
   reserved, but Linux users currently use `podman-self` for a confined container.
 
@@ -480,14 +543,11 @@ real logic should look like an MCP server, not like a plugin.
 
 ## Not built
 
-- **A one-off setup override for `yolo check`.** The command checks the resolved selection; there
-  is no `check --setup` flag.
-- **Linux Landlock setups.** `landlock-self` and `landlock-yolo-account` are reserved names, not
-  working launch choices. A refusal names `podman-self` as the nearest built setup.
-- **The questions the user stories raised** — capture against the closure, a shortfall as
-  success, briefing stamping, a confinement floor for an organization, the exposure view — live
-  in [`../design/environment-manager-user-stories.md`](../design/environment-manager-user-stories.md),
-  by id, and are not duplicated here.
+- **Linux Landlock setups ([US-D9](#US-D9)).** `landlock-self` and `landlock-yolo-account` are
+  reserved names marked `not built` (`internal/setup/builtins.go`, `UndecidedModes` in
+  `internal/render/modes.go`), not working launch choices. A refusal names `podman-self` as the
+  nearest built setup. They are not scheduled until rootless Podman proves insufficient for a
+  concrete Linux use case.
 
 ## What this does not license
 
@@ -519,3 +579,14 @@ host notch's only mode).
 | OQ-8 | The dependency checker's boundary is a declared schema (`install_hints`) a third-party doctor can read, not an importable Go package (2026-08-01) | A schema is portable to a project whose doctor is not Go; a Go package is worth it only if the probe grows subtle enough that a spec under-specifies it. |
 | OQ-EM1 | No elevation-class batching and no second prompt: the dependency gate prints each install's exact command above one prompt, so a `sudo` is visible before the answer (2026-09-30, answered by [`OQ-HP5`](host-agent-environment.md#OQ-HP5)) | The maintainer rejected asking again for what a selected pack declares: *"If pi is going to be available, it's because you've already configured that pack in your config file. You've acknowledged this already. We don't have to ask again … certainly not the second time."* |
 | OQ-EM2 | The read-in `host` layer stays, declared per surface (`manifest.Surface.ReadsHost`) and read fail-closed (2026-09-11; supersedes the plan's [`OQ-3`](../plans/environment-manager-plan.md#decision-ledger), which would have retired it) | Deciding the layer's binding, failure direction and coverage decided that it exists ([`OQ-CO10`, `OQ-CO11`](config-ownership.md#why-its-this-way)). A declared, enumerable, fail-closed input satisfies sealing's rule, and the hand-maintained provenance map that once argued for retirement is deleted: both provenance columns are derived. |
+| <a id="Q1"></a><a id="OQ-US1"></a><a id="US-D1"></a>**US-D1 ([OQ-US1](#OQ-US1) / Q1)** | *Designer decision (2026-12-02, reversible by the owner).* Keep capture in its current compose precedence slot (above `defaults`/`host`/`workspace`/`config-overlay:<pack>`, below `computed` and `managed`) and enforce closure through `yolo config promote`, `yolo config reset`, and `yolo apply --sealed`. | Making capture non-winning would silently drop interactive in-jail edits between ordinary unsealed launches; with both `promote` and `reset` shipped and named in the boot banner and `--sealed` refusal, closure is enforceable without breaking interactive ergonomics ([`config-ownership.md`](config-ownership.md#principles) P3). Rejected alternative: demoting capture to a non-winning staging-only layer. |
+| <a id="Q1a"></a><a id="OQ-US10"></a><a id="US-D2"></a>**US-D2 ([OQ-US10](#OQ-US10) / Q1a)** | *Designer decision (2026-12-02, reversible by the owner).* Keep `--sealed` as an explicit opt-in flag everywhere (never silently flipped by TTY-ness), print a one-line open-closure summary on unsealed `yolo apply` whenever undeclared inputs are present, and disclose declared `readsHost` surfaces on both `apply --sealed` and `describe`. | Preserves the explicit opt-in contract while closing interactive visibility and declared-impurity reporting gaps; `applySealed` uses `config.ResolveReadableWorkspaceConfigPath` so `yolo-jail.local.toml` is caught beside legacy `.jsonc`/`.json`. Rejected alternatives: default-on everywhere; default-on in non-TTY / CI only. |
+| <a id="Q1b"></a><a id="OQ-US11"></a><a id="US-D3"></a>**US-D3 ([OQ-US11](#OQ-US11) / Q1b)** | *Designer decision (2026-12-02, reversible by the owner).* Keep pack-declared `install_hints` as the single dependency-probing and remedy mechanism (no built-in nixpkgs-attr→native-manager lookup table and no separate `provides` field), and add `--setup <name>` to `yolo check` to preview inert keys alongside the shared `depcheck` probe-and-remedy output. | Reuses `render.FieldSet` and `internal/depcheck` without duplicating logic or introducing a rotting distro table; preserves confirm-gated install on `yolo host apply --assert` ([`OQ-EM1`](#why-its-this-way)). Rejected alternatives: a built-in attr→brew/apt table; leaving `yolo check` without `--setup <name>`. |
+| <a id="Q2"></a><a id="OQ-US2"></a><a id="US-D4"></a>**US-D4 ([OQ-US2](#OQ-US2) / Q2)** | *Designer decision (2026-12-02, reversible by the owner).* `apply` and launch bootstrap reconcile declared surfaces against rendered surfaces across every target and fail loudly on any shortfall not explained by a named `render.ModeSet` / `FieldSet` exclusion. | Makes silent-zero regressions structurally impossible on every current and future setup rather than relying solely on per-error fatality or macOS-only `PlanInvariants`. Rejected alternative: relying only on render-error fatality and per-backend invariants. |
+| <a id="Q3"></a><a id="OQ-US3"></a><a id="US-D5"></a>**US-D5 ([OQ-US3](#OQ-US3) / Q3)** | *Designer decision (2026-12-02, reversible by the owner).* Ratify the built state: do not add a top-level `yolo diff` verb. | Keeps `yolo config diff` as the per-surface capture-vs-rendered report, `yolo apply --sealed` as the whole-environment binding check, and `yolo describe --json` + `diff(1)` for ad-hoc cross-machine comparison. Rejected alternative: a top-level description-vs-description `yolo diff` verb. |
+| <a id="Q4"></a><a id="OQ-US4"></a><a id="US-D6"></a>**US-D6 ([OQ-US4](#OQ-US4) / Q4)** | *Designer decision (2026-12-02, reversible by the owner).* Stamp every rendered briefing with `<!-- yolo-briefing: setup=<name> confinement=<tier> workspace=<path> -->` and verify that stamp in yolo's own launch/apply path before handing control to the agent, without reviving the deleted `jail-startup` skill. | Putting the invariant in yolo's bootstrap/launch code guarantees an agent never acts on a stale cross-setup briefing instead of relying on probabilistic prompt-following in a skill. Rejected alternatives: leaving rendered briefings unstamped; reviving `jail-startup`. |
+| <a id="Q5"></a><a id="OQ-US5"></a><a id="US-D7"></a>**US-D7 ([OQ-US5](#OQ-US5) / Q5)** | *Designer decision (2026-12-02, reversible by the owner).* Add user-scope-only `forbid_host = true` (default `false`; refused in workspace config) so managed machines can forbid `yolo host` naming the user setting, and append a persistent audit line (timestamp, workspace, setup, argv) to `~/.local/share/yolo-jail/host-runs.log` on every `yolo host -- <cmd>` invocation. | Complements [`SU-D12`](named-setups.md#SU-D12)'s live session record with post-hoc auditability without reintroducing the retired three-notch strength vocabulary (`SU-R1`); documented honestly as a policy/audit control rather than a root-proof boundary. Rejected alternatives: `"maxConfinement": "jail"`; no floor and no audit log. |
+| <a id="Q6"></a><a id="OQ-US6"></a><a id="US-D8"></a>**US-D8 ([OQ-US6](#OQ-US6) / Q6)** | *Designer decision (2026-12-02, reversible by the owner).* Add `yolo describe --exposure` as a view on `describe` (no separate `yolo exposure` verb) printing concrete nouns (workspace/mounts, `network` outbound/inbound, omitted vs. brokered `credentials`, declared `readsHost` surfaces, and `yolo host` escalation), plus a one-line `network` summary in default `describe` output. | Keeps one description verb while giving non-technical reviewers an unambiguous, quotable reachability summary with no implicit outbound access. Rejected alternatives: a separate top-level `yolo exposure` verb; omitting `network` and `--exposure` from `describe`. |
+| <a id="Q7"></a><a id="OQ-US7"></a><a id="US-D9"></a>**US-D9 ([OQ-US7](#OQ-US7) / Q7)** | *Designer decision (2026-12-02, reversible by the owner).* Keep `landlock-self` and `landlock-yolo-account` in the built-in setup table explicitly marked `not built` (honoring [`MT-R2`](named-setups.md#MT-R2)), never advertise them as live capabilities, and do not schedule a Linux Landlock/bwrap guest backend until rootless Podman proves insufficient for a concrete Linux use case. | Preserves the reserved config spelling required by `MT-R2` without promising an unbuilt middle tier. Rejected alternatives: removing the reserved names; building a Linux Landlock/bwrap guest backend now. |
+| <a id="Q8"></a><a id="OQ-US8"></a><a id="US-D10"></a>**US-D10 ([OQ-US8](#OQ-US8) / Q8)** | *Designer decision (2026-12-02, reversible by the owner).* Parameterize `yolo init`'s post-init banner (`internal/cli/briefing.txt` / `printBriefingForSetup`) on the resolved default setup, matching `confinementHeader` in `internal/jailcontent/briefing.go`. | Eliminates the contradiction where `yolo init` prints container-only `YOLO JAIL — AGENT BRIEFING` prose on non-container setups. Rejected alternative: leaving `briefing.txt` hardcoded to container prose. |
+| <a id="Q9"></a>Q9 | Settled by named setups ([`SU-R1`](named-setups.md#SU-R1), [`MT-R3`](named-setups.md#MT-R3), owner ruling 2026-11-03): the user-facing three-notch config vocabulary (`confinement = "jail" \| "guest" \| "host"` and `--at`) is removed and refused, replaced by named setups whose fields name technologies and accounts; `"sandbox"` stays avoided. | The owner (2026-11-03): *"containment profiles, where you specify all of these things"*; *"we don't want to be shuffling config files. We need configurations that can be named on the command line."* Internal render code (`internal/render`) retains `KindJail`/`KindGuest`/`KindHost` as internal render-tier kinds. |

@@ -71,7 +71,7 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 
 #### 9. Does the `guest` setting get its own list of allowed config fields, or keep borrowing the host's? ([OQ-LP7](../reference/loophole-system.md#OQ-LP7))
 - **Why:** `guest` is the setting for a sandboxed process on the real machine, which is what macos-user does. Today it reuses the host's field list. Nothing reads that funnel: `guest` cannot be selected yet.
-- **My opinion:** close it here and move it to the guest-notch questions in [`environment-manager-user-stories.md`](../design/environment-manager-user-stories.md), its own `next` says the two belong together. Write the separate list when `guest` is built, not before.
+- **My opinion:** close it here and move it to the guest-notch questions (graduated into [`what-yolo-is.md`](../reference/what-yolo-is.md#Q7)), its own `next` says the two belong together. Write the separate list when `guest` is built, not before.
 - **To graduate (items 8 and 9):** add an `LP-D1` anchor to [`loophole-system.md`](../reference/loophole-system.md), which has none today. Repoint the comments in 27 code files that cite `loophole-packaging`, then delete the stub.
 
 #### 10. Is there an escape hatch for a mistyped pack, provider or other name? ([OQ-RM4](../design/reference-mismatch-diagnostics.md#OQ-RM4))

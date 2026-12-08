@@ -80,8 +80,8 @@ Five principles, numbered because code comments and sibling docs cite them.
   about who owns its files.
 - <a id="p3"></a>**P3 — Capture is a staging area, not a terminal layer.** A value that wins the
   merge while nothing declares it is a hole in the definition. The fix is to make declaring it
-  easy, not to stop capturing (the leaning recorded as
-  [`Q1`](../design/environment-manager-user-stories.md#Q1)).
+  easy, not to stop capturing (settled as
+  [`Q1`](what-yolo-is.md#Q1)).
 - <a id="p4"></a>**P4 — Promotion is the only non-destructive exit from capture.** The other
   exit, `yolo config reset`, discards.
 - <a id="p5"></a>**P5 — The host is a notch like any other, except where a real home forbids
@@ -647,8 +647,8 @@ stays rather than being retired ([`OQ-CO11`](#oq-co11)).
 
 - **No change to the jail's precedence stack.** Promotion works around it rather than
   reordering it.
-- **No sealing by default.** Whether `apply --sealed` is the default is
-  [`Q1a`](../design/environment-manager-user-stories.md#Q1a); this system adds one thing
+- **No sealing by default.** Keeping `apply --sealed` opt-in is settled by
+  [`Q1a`](what-yolo-is.md#Q1a); this system adds one thing
   `--sealed` refuses.
 - **No shared file.** The no-pack answer is `none` — yolo writes nothing and the file is the
   user's to hand-edit; a single machine that wants yolo's keys in it uses `own` plus `promote`.

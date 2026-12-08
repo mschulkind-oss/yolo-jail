@@ -11,7 +11,7 @@ const briefingStampSuffix = " -->"
 // BriefingStamp is the machine-readable header comment embedded in every rendered
 // briefing so yolo's launch and apply paths can verify that an artifact matches the
 // active setup, confinement tier, and workspace before handing control to an agent
-// (US-D6, docs/design/environment-manager-user-stories.md).
+// (US-D6, docs/reference/what-yolo-is.md).
 type BriefingStamp struct {
 	Setup       string
 	Confinement string

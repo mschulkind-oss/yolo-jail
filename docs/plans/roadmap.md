@@ -281,8 +281,9 @@ or opportunistic filler when higher-milestone lanes are idle.
     (built across all seven agents and graduated; real-herdr pane and Mac measurements remain),
     and [approvals in herdr (`HA-D1`–`HA-D20`)](../design/herdr-approvals.md#decision-ledger).
 
-42. [Environment-manager user stories (`US-D1`–`US-D10`)](../design/environment-manager-user-stories.md#decision-ledger) —
-    built; live host/jail launches unmeasured.
+42. [Environment-manager user stories (`US-D1`–`US-D10`)](../reference/what-yolo-is.md#why-its-this-way) —
+    built and graduated into [`what-yolo-is.md`](../reference/what-yolo-is.md); live host/jail
+    launches remain unmeasured.
 
 43. [Shared jail tool store relocation (`STR-D1`–`STR-D6`)](../design/shared-tool-store-relocation.md#7-decision-ledger) —
     implemented per [the plan](shared-tool-store-relocation.md); pending graduation.

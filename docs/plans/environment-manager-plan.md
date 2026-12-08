@@ -4,7 +4,7 @@ status: deprecated
 stage: SUPERSEDED
 next: "Nothing owed here: Phase 7 and the confinement key were replaced by named setups (docs/reference/named-setups.md); the Linux guest is its reserved landlock-yolo-account setup (MT-R2) and user-stories Q7"
 depends-on:
-  - ../design/environment-manager-user-stories.md
+  - ../reference/what-yolo-is.md
 ---
 
 # Environment-manager implementation plan
@@ -20,8 +20,8 @@ measured on a Mac (`TestMacosUserGuestNotchLaunchesTheSandbox` passed on the sch
 and `8b83df228` the `confinement` key, each naming setups instead, so the Mac half is now the `seatbelt-self` and
 `seatbelt-yolo-account` setups and [EMP-D1](#EMP-D1) to [EMP-D5](#EMP-D5) describe retired
 spellings. 7.2, Linux `guest`, has no code; named setups reserve it as `landlock-yolo-account`
-([MT-R2](../reference/named-setups.md#MT-R2)), and it still waits on
-[user-stories Q7](../design/environment-manager-user-stories.md#Q7), whether a Linux guest stays a
+([MT-R2](../reference/named-setups.md#MT-R2)), and
+[user-stories Q7](../reference/what-yolo-is.md#Q7) (now settled as [`US-D9`](../reference/what-yolo-is.md#US-D9)), whether a Linux guest stays a
 promise. The body below is the record as of 2026-10-04 and is not re-verified against named setups. Sequences the environment-manager design (the vision — finalized, the maintainer is happy with it;
 graduated 2026-10-16 into [`what-yolo-is.md`](../reference/what-yolo-is.md)) into buildable phases.
 
@@ -743,15 +743,15 @@ The ids are cited from sibling docs and [`BACKLOG.md`](BACKLOG.md), so the ledge
 > cross-document ledger collision is invisible by construction.
 
 **The decisions this plan does NOT hold, and must not be read as holding:** whether capture may
-keep outranking the definition (user-stories **Q1**, the unbuilt half of Phase 5.3), whether
-`apply` must reconcile declared-count against rendered-count (**Q2** — no such guard exists),
+keep outranking the definition (user-stories **Q1**), whether
+`apply` must reconcile declared-count against rendered-count (**Q2**),
 whether a rendered briefing carries a notch stamp (**Q4**), and whether Linux `guest` stays a
-promise (**Q7**). Those live in
-[`../design/environment-manager-user-stories.md`](../design/environment-manager-user-stories.md)
-as [Q1](../design/environment-manager-user-stories.md#Q1),
-[Q2](../design/environment-manager-user-stories.md#Q2),
-[Q4](../design/environment-manager-user-stories.md#Q4) and
-[Q7](../design/environment-manager-user-stories.md#Q7).
+promise (**Q7**). Those were settled and graduated into
+[`../reference/what-yolo-is.md`](../reference/what-yolo-is.md#why-its-this-way)
+as [Q1](../reference/what-yolo-is.md#Q1),
+[Q2](../reference/what-yolo-is.md#Q2),
+[Q4](../reference/what-yolo-is.md#Q4) and
+[Q7](../reference/what-yolo-is.md#Q7).
 
 ---
 

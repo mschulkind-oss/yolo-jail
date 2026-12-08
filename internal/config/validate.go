@@ -722,7 +722,7 @@ func validateHostSharedCredentials(config *jsonx.OrderedMap, workspace string, e
 }
 
 // validateForbidHost shape-checks the `forbid_host` user-scope policy switch
-// (docs/design/environment-manager-user-stories.md US-D7): boolean, user-scope only.
+// (docs/reference/what-yolo-is.md US-D7): boolean, user-scope only.
 func validateForbidHost(config *jsonx.OrderedMap, workspace string, errs *[]string, edit ...*editValidationContext) {
 	v, present := config.Get(ForbidHostKey)
 	if !present {

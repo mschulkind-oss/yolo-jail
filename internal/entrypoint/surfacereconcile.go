@@ -13,7 +13,7 @@ import (
 
 // SurfaceReconciliationShortfall is a declared pack surface that neither rendered to disk
 // nor was explained by a named render.ModeSet / render.FieldSet / unrendered / conditional
-// exclusion (US-D4, docs/design/environment-manager-user-stories.md).
+// exclusion (US-D4, docs/reference/what-yolo-is.md).
 type SurfaceReconciliationShortfall struct {
 	Pack    string
 	Surface string
