@@ -1143,14 +1143,18 @@ func (o *Options) serviceTermGrace() time.Duration {
 // multi-second sleeps.
 const serviceReadyTimeoutDefault = 5 * time.Second
 
-// servicePollInterval is the tick every readiness poll in this file runs on —
-// waitServiceReady's two loops and frontPublishFailure's.
-//
-// IT IS NOT A TIMEOUT, and the distinction is why it is named separately from
-// the deadlines above and below it: a tick expiring means "ask again", so it
-// decides nothing and reports nothing. The DEADLINE is the decision, and each
-// deadline branch in this file names what it waited for and for how long.
-const servicePollInterval = 50 * time.Millisecond
+// serviceRecheckInitial is the first retry delay after a filesystem event
+// for a target path that was not yet reachable (for example, the window
+// between bind(2) and listen(2) on a Unix socket).
+const serviceRecheckInitial = time.Millisecond
+
+// serviceRecheckMax caps the exponential backoff for rechecking an
+// already-observed path.
+const serviceRecheckMax = 25 * time.Millisecond
+
+// serviceFallbackPollInterval is used only when no filesystem watch or
+// notification channel is available for the readiness wait.
+const serviceFallbackPollInterval = 10 * time.Millisecond
 
 func (o *Options) serviceReadyTimeout() time.Duration {
 	if o.ServiceReadyTimeout > 0 {
@@ -1192,6 +1196,19 @@ func (o *Options) waitServiceReadyUntil(deadline time.Time, reachable func() boo
 
 func (o *Options) waitServiceReadyUntilWithTimeout(deadline time.Time, reachable func() bool,
 	exited <-chan struct{}, refused <-chan struct{}, cmd *exec.Cmd, timeout time.Duration) string {
+	return o.waitServiceReadyUntilWithEvents(deadline, "", nil, reachable, exited, refused, cmd, timeout)
+}
+
+func (o *Options) waitServiceReadyUntilWithEvents(
+	deadline time.Time,
+	awaitedPath string,
+	readyNotify <-chan struct{},
+	reachable func() bool,
+	exited <-chan struct{},
+	refused <-chan struct{},
+	cmd *exec.Cmd,
+	timeout time.Duration,
+) string {
 	// REAL WALL CLOCK, deliberately NOT o.Now(), and this is the one place the reason
 	// is written down — the two other readiness deadlines in this file used to point at
 	// relayKill for it, and relayKill went with internal/brokerrelay.
@@ -1204,47 +1221,134 @@ func (o *Options) waitServiceReadyUntilWithTimeout(deadline time.Time, reachable
 	// only the clock SOURCE is pinned to the wall, which is what keeps the frozen-clock
 	// regression catchable. internal/prune's own kill path takes time.Now() for the
 	// identical reason.
+	var watcher pathWatcher
+	var watchEvents <-chan struct{}
+	if awaitedPath != "" {
+		watcher = watchTargetPath(awaitedPath)
+		if watcher != nil {
+			defer watcher.close()
+			watchEvents = watcher.events()
+		}
+	}
+
+	if reachable() {
+		return ""
+	}
+	if !time.Now().Before(deadline) {
+		return "did not become reachable within " + timeout.String()
+	}
+
+	deadlineTimer := time.NewTimer(time.Until(deadline))
+	defer deadlineTimer.Stop()
+
+	var recheckTimer *time.Timer
+	var recheckC <-chan time.Time
+	var recheckDelay time.Duration
+	defer func() {
+		if recheckTimer != nil {
+			recheckTimer.Stop()
+		}
+	}()
+
+	armRecheck := func(delay time.Duration) {
+		if recheckTimer == nil {
+			recheckTimer = time.NewTimer(delay)
+			recheckC = recheckTimer.C
+			return
+		}
+		if !recheckTimer.Stop() {
+			select {
+			case <-recheckTimer.C:
+			default:
+			}
+		}
+		recheckTimer.Reset(delay)
+		recheckC = recheckTimer.C
+	}
+
+	if watchEvents == nil && readyNotify == nil {
+		recheckDelay = serviceFallbackPollInterval
+		armRecheck(recheckDelay)
+	} else if awaitedPath != "" && fileExists(awaitedPath) {
+		// The path already exists (for example, bind(2) completed before this
+		// wait started); schedule a short recheck in case listen(2) completes
+		// right after the initial probe.
+		recheckDelay = serviceRecheckInitial
+		armRecheck(recheckDelay)
+	}
+
+	cleanExited := false
+	expiredMsg := func() string {
+		if cleanExited {
+			return "exited (status 0) and its service never became reachable within " +
+				timeout.String()
+		}
+		return "did not become reachable within " + timeout.String()
+	}
+
 	for {
-		if reachable() {
-			return ""
-		}
-		if !time.Now().Before(deadline) {
-			return "did not become reachable within " + timeout.String()
-		}
 		select {
+		case <-watchEvents:
+			if reachable() {
+				return ""
+			}
+			// The target path changed on disk (for example, bind(2) created the
+			// socket just before listen(2)). Arm a short backoff recheck so we do
+			// not stall until the deadline if no second fs event arrives.
+			recheckDelay = serviceRecheckInitial
+			armRecheck(recheckDelay)
+
+		case _, ok := <-readyNotify:
+			if !ok {
+				readyNotify = nil
+			}
+			if reachable() {
+				return ""
+			}
+
+		case <-recheckC:
+			if reachable() {
+				return ""
+			}
+			if !time.Now().Before(deadline) {
+				return expiredMsg()
+			}
+			if watchEvents == nil && readyNotify == nil {
+				recheckDelay = serviceFallbackPollInterval
+			} else {
+				recheckDelay *= 2
+				if recheckDelay > serviceRecheckMax {
+					recheckDelay = serviceRecheckMax
+				}
+			}
+			armRecheck(recheckDelay)
+
 		case <-refused:
 			// Socket acceptance stays the authority (docs/reference/host-service-startup-diagnostics.md#what-the-parent-accepts): one more look before judging.
 			if reachable() {
 				return ""
 			}
 			return serviceRefusedStartup
+
 		case <-exited:
 			// One more look before judging: the daemon may have published and
 			// then exited deliberately.
 			if reachable() {
 				return ""
 			}
-			if st := cmd.ProcessState; st != nil && !st.Success() {
-				return "exited at startup (" + st.String() + ")"
+			if cmd != nil && cmd.ProcessState != nil && !cmd.ProcessState.Success() {
+				return "exited at startup (" + cmd.ProcessState.String() + ")"
 			}
-			// Clean exit: poll WITHOUT the exited channel — closed, it would
-			// win every select and turn this loop busy.
-			for time.Now().Before(deadline) {
-				if reachable() {
-					return ""
-				}
-				select {
-				case <-refused:
-					if reachable() {
-						return ""
-					}
-					return serviceRefusedStartup
-				case <-time.After(servicePollInterval):
-				}
+			// Clean exit (daemonizing wrapper): keep waiting without the exited
+			// channel so a closed channel cannot busy-spin select.
+			exited = nil
+			cleanExited = true
+
+		case <-deadlineTimer.C:
+			if reachable() {
+				return ""
 			}
-			return "exited (status 0) and its service never became reachable within " +
-				timeout.String()
-		case <-time.After(servicePollInterval):
+			return expiredMsg()
 		}
 	}
 }
@@ -1737,9 +1841,9 @@ func (o *Options) startExternalService(
 	if reasonConn == nil {
 		// Keep the legacy readiness path and its caller-owned timeout for services without
 		// the opt-in startup-reason channel.
-		failure = o.waitServiceReadyUntilWithTimeout(time.Now().Add(readyWait), reachable, exited, nil, cmd, readyWait)
+		failure = o.waitServiceReadyUntilWithEvents(time.Now().Add(readyWait), awaited, nil, reachable, exited, nil, cmd, readyWait)
 	} else {
-		failure = o.waitServiceReadyUntilWithTimeout(readyDeadline, reachable, exited, recordAccepted, cmd, readyWait)
+		failure = o.waitServiceReadyUntilWithEvents(readyDeadline, awaited, nil, reachable, exited, recordAccepted, cmd, readyWait)
 	}
 	var readResult reasonReadResult
 	readReceived := false
@@ -1942,7 +2046,8 @@ func (o *Options) startExternalService(
 		// A teardown ends the wait at once: restart reads the stop before the clause this
 		// returns, so the stop's wording never reaches a line, and supervision ends with the
 		// teardown rather than at the readiness deadline.
-		return o.waitServiceReadyUntil(time.Now().Add(o.serviceReadyTimeout()), reachable, nextExited, sup.stopCh, next)
+		readyTimeout := o.serviceReadyTimeout()
+		return o.waitServiceReadyUntilWithEvents(time.Now().Add(readyTimeout), awaited, nil, reachable, nextExited, sup.stopCh, next, readyTimeout)
 	}
 	sup.abandon = func(next *exec.Cmd) {
 		if hd != nil && hd.Detach {
@@ -2286,24 +2391,69 @@ func frontRun(publishPath, advertiseHost, upstreamPath string, stop <-chan struc
 func frontPublishFailure(endpointPath string, timeout time.Duration, failed <-chan error) string {
 	// Real wall clock, deliberately NOT o.Now() — see waitServiceReady.
 	deadline := time.Now().Add(timeout)
+
+	watcher := watchTargetPath(endpointPath)
+	var watchEvents <-chan struct{}
+	if watcher != nil {
+		defer watcher.close()
+		watchEvents = watcher.events()
+	}
+
+	if svcendpoint.Probe(endpointPath) {
+		return ""
+	}
+	select {
+	case err, ok := <-failed:
+		if !ok {
+			failed = nil
+		} else if err != nil {
+			return "could not bind its listener: " + err.Error()
+		}
+	default:
+	}
+	if !time.Now().Before(deadline) {
+		return "did not publish " + endpointPath + " within " + timeout.String()
+	}
+
+	deadlineTimer := time.NewTimer(time.Until(deadline))
+	defer deadlineTimer.Stop()
+
+	var fallbackC <-chan time.Time
+	if watchEvents == nil {
+		ticker := time.NewTicker(serviceFallbackPollInterval)
+		defer ticker.Stop()
+		fallbackC = ticker.C
+	}
+
 	for {
-		if svcendpoint.Probe(endpointPath) {
-			return ""
-		}
 		select {
-		case err := <-failed:
-			if err != nil {
-				return "could not bind its listener: " + err.Error()
-			}
-		default:
-		}
-		if !time.Now().Before(deadline) {
+		case <-watchEvents:
 			if svcendpoint.Probe(endpointPath) {
 				return ""
 			}
+		case err, ok := <-failed:
+			if !ok {
+				failed = nil
+			} else if err != nil {
+				return "could not bind its listener: " + err.Error()
+			}
+		case <-fallbackC:
+			if svcendpoint.Probe(endpointPath) {
+				return ""
+			}
+		case <-deadlineTimer.C:
+			if svcendpoint.Probe(endpointPath) {
+				return ""
+			}
+			select {
+			case err, ok := <-failed:
+				if ok && err != nil {
+					return "could not bind its listener: " + err.Error()
+				}
+			default:
+			}
 			return "did not publish " + endpointPath + " within " + timeout.String()
 		}
-		time.Sleep(servicePollInterval)
 	}
 }
 
