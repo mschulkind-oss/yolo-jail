@@ -126,20 +126,36 @@ func (a Adapter) writeFile(root *os.Root, path string, store Store) error {
 // It refuses a linked replica leaf: an adoption must not interpret it as a clean sign-out.
 // A none protocol is allowed only at an explicitly supplied launch boundary.
 func (a Adapter) UpdateFile(root *os.Root, path string, wait time.Duration, launchBoundary bool, plan func(Store) (Store, error)) error {
-	return a.updateFile(root, path, wait, launchBoundary, false, plan)
+	return a.updateFile(root, root, path, wait, launchBoundary, false, plan)
+}
+
+// UpdateFileWithLockRoot is UpdateFile with separate store and lock roots.
+func (a Adapter) UpdateFileWithLockRoot(storeRoot, lockRoot *os.Root, path string, wait time.Duration, launchBoundary bool, plan func(Store) (Store, error)) error {
+	if lockRoot == nil {
+		lockRoot = storeRoot
+	}
+	return a.updateFile(storeRoot, lockRoot, path, wait, launchBoundary, false, plan)
 }
 
 // SeedFile is UpdateFile for a canonical-to-replica seed. A linked leaf is replaceable
 // after acquiring the lock, without opening its target or treating it as an adoption.
 func (a Adapter) SeedFile(root *os.Root, path string, wait time.Duration, launchBoundary bool, plan func(Store) (Store, error)) error {
-	return a.updateFile(root, path, wait, launchBoundary, true, plan)
+	return a.updateFile(root, root, path, wait, launchBoundary, true, plan)
 }
 
-func (a Adapter) updateFile(root *os.Root, path string, wait time.Duration, launchBoundary, replaceLinkedLeaf bool, plan func(Store) (Store, error)) error {
+// SeedFileWithLockRoot is SeedFile with separate store and lock roots.
+func (a Adapter) SeedFileWithLockRoot(storeRoot, lockRoot *os.Root, path string, wait time.Duration, launchBoundary bool, plan func(Store) (Store, error)) error {
+	if lockRoot == nil {
+		lockRoot = storeRoot
+	}
+	return a.updateFile(storeRoot, lockRoot, path, wait, launchBoundary, true, plan)
+}
+
+func (a Adapter) updateFile(storeRoot, lockRoot *os.Root, path string, wait time.Duration, launchBoundary, replaceLinkedLeaf bool, plan func(Store) (Store, error)) error {
 	if a.Lock.Protocol == "none" && !launchBoundary {
 		return errors.New("mcp-auth: lock protocol none requires a launch boundary")
 	}
-	unlock, err := a.lockReplica(root, wait)
+	unlock, err := a.lockReplica(lockRoot, wait)
 	if err != nil {
 		return err
 	}
@@ -147,7 +163,7 @@ func (a Adapter) updateFile(root *os.Root, path string, wait time.Duration, laun
 	if filepath.IsAbs(path) {
 		return fmt.Errorf("mcp-auth: invalid replica path %q", path)
 	}
-	parent, leaf, err := openParentWithoutLinks(root, path)
+	parent, leaf, err := openParentWithoutLinks(storeRoot, path)
 	if err != nil {
 		return err
 	}
@@ -185,12 +201,20 @@ func (a Adapter) updateFile(root *os.Root, path string, wait time.Duration, laun
 // InspectFile observes an agent's store under its own lock, without writing it. A missing
 // store is a clean absence; a malformed or linked store is an error, never a sign-out.
 func (a Adapter) InspectFile(root *os.Root, path string, wait time.Duration, inspect func(Store) error) error {
-	unlock, err := a.lockReplica(root, wait)
+	return a.InspectFileWithLockRoot(root, root, path, wait, inspect)
+}
+
+// InspectFileWithLockRoot is InspectFile with separate store and lock roots.
+func (a Adapter) InspectFileWithLockRoot(storeRoot, lockRoot *os.Root, path string, wait time.Duration, inspect func(Store) error) error {
+	if lockRoot == nil {
+		lockRoot = storeRoot
+	}
+	unlock, err := a.lockReplica(lockRoot, wait)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	parent, leaf, err := openParentWithoutLinks(root, path)
+	parent, leaf, err := openParentWithoutLinks(storeRoot, path)
 	if err != nil {
 		return err
 	}

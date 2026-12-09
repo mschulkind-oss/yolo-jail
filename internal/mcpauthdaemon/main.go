@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -257,7 +258,90 @@ func (b *broker) root(replica mcpauth.Replica) (*os.Root, error) {
 	return paths.OpenStateSubdirRoot(home, replica.Root[1], filepath.Join(homePath, replica.Root[1]))
 }
 
-func (b *broker) prepareLockParent(root *os.Root, replica mcpauth.Replica) error {
+type replicaRootSet struct {
+	sliceRoot       *os.Root
+	storeRoot       *os.Root
+	lockRoot        *os.Root
+	lockDisplayBase string
+	unifiedRoot     *os.Root
+}
+
+func (r replicaRootSet) close() {
+	if r.unifiedRoot != nil {
+		_ = r.unifiedRoot.Close()
+	}
+	if r.sliceRoot != nil {
+		_ = r.sliceRoot.Close()
+	}
+}
+
+// replicaRoots opens the slice root for replica and, when unified-home composition replaced the
+// slice's store or lock parent with a link to /workspace/.yolo/unified-home/<dir>/..., opens the
+// real unified-home directory through no-link descriptors instead of following the symlink.
+func (b *broker) replicaRoots(replica mcpauth.Replica) (replicaRootSet, error) {
+	sliceRoot, err := b.root(replica)
+	if err != nil {
+		return replicaRootSet{}, err
+	}
+	res := replicaRootSet{
+		sliceRoot:       sliceRoot,
+		storeRoot:       sliceRoot,
+		lockRoot:        sliceRoot,
+		lockDisplayBase: filepath.Join(paths.WorkspaceStateDir(b.share.Workspace), b.share.HomeRel(), replica.Root[1]),
+	}
+	unifiedDir := path.Dir(filepath.ToSlash(replica.Decl.Store))
+	if unifiedDir == "" || unifiedDir == "." {
+		return res, nil
+	}
+	unifiedPrefix := "/workspace/.yolo/" + paths.UnifiedHomeName + "/" + unifiedDir + "/"
+	openUnified := func() (*os.Root, error) {
+		if res.unifiedRoot != nil {
+			return res.unifiedRoot, nil
+		}
+		unified, err := paths.OpenUnifiedHomeRoot(b.share.Workspace)
+		if err != nil {
+			return nil, err
+		}
+		defer unified.Close()
+		sub, err := paths.OpenStateSubdirRoot(unified, unifiedDir, filepath.Join(paths.UnifiedHome(b.share.Workspace), unifiedDir))
+		if err != nil {
+			return nil, err
+		}
+		res.unifiedRoot = sub
+		return sub, nil
+	}
+	isUnifiedLink := func(rel string) bool {
+		info, err := sliceRoot.Lstat(rel)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			return false
+		}
+		target, err := sliceRoot.Readlink(rel)
+		return err == nil && target == unifiedPrefix+filepath.ToSlash(rel)
+	}
+	if isUnifiedLink(replica.Store) {
+		uRoot, err := openUnified()
+		if err != nil {
+			res.close()
+			return replicaRootSet{}, err
+		}
+		res.storeRoot = uRoot
+	}
+	if replica.Lock.Protocol == "flock" && replica.Lock.Path != "" {
+		first := strings.Split(filepath.ToSlash(replica.Lock.Path), "/")[0]
+		if first != "" && first != "." && isUnifiedLink(first) {
+			uRoot, err := openUnified()
+			if err != nil {
+				res.close()
+				return replicaRootSet{}, err
+			}
+			res.lockRoot = uRoot
+			res.lockDisplayBase = filepath.Join(paths.UnifiedHome(b.share.Workspace), unifiedDir)
+		}
+	}
+	return res, nil
+}
+
+func (b *broker) prepareLockParent(root *os.Root, displayBase string, replica mcpauth.Replica) error {
 	parent := root
 	var opened []*os.Root
 	defer func() {
@@ -273,12 +357,13 @@ func (b *broker) prepareLockParent(root *os.Root, replica mcpauth.Replica) error
 		if err := parent.Mkdir(component, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return err
 		}
-		next, err := paths.OpenStateSubdirRoot(parent, component, filepath.Join(paths.WorkspaceStateDir(b.share.Workspace), b.share.HomeRel(), replica.Root[1], component))
+		next, err := paths.OpenStateSubdirRoot(parent, component, filepath.Join(displayBase, component))
 		if err != nil {
 			return err
 		}
 		opened = append(opened, next)
 		parent = next
+		displayBase = filepath.Join(displayBase, component)
 	}
 	return nil
 }
@@ -388,25 +473,25 @@ func (b *broker) seedReplica(file *mcpauth.CanonicalFile, replica mcpauth.Replic
 		b.seededEntry = map[string]json.RawMessage{}
 	}
 
-	root, err := b.root(replica)
+	roots, err := b.replicaRoots(replica)
 	if err != nil {
 		return err
 	}
-	if err = b.prepareLockParent(root, replica); err != nil {
-		root.Close()
+	if err = b.prepareLockParent(roots.lockRoot, roots.lockDisplayBase, replica); err != nil {
+		roots.close()
 		return fmt.Errorf("%s: cannot prepare the declared store lock; retry after repairing the workspace: %w", replica.Pack, err)
 	}
 	adapter, err := mcpauth.AdapterFor(&replica.Decl)
 	if err == nil {
 		wait, waitErr := b.waitForStore()
 		if waitErr != nil {
-			root.Close()
+			roots.close()
 			return waitErr
 		}
 		var events []mcpauth.Event
 		var managedUpdates = map[string]json.RawMessage{}
 		seededKeys := map[string]bool{}
-		err = adapter.SeedFile(root, replica.Store, wait, true, func(store mcpauth.Store) (mcpauth.Store, error) {
+		err = adapter.SeedFileWithLockRoot(roots.storeRoot, roots.lockRoot, replica.Store, wait, true, func(store mcpauth.Store) (mcpauth.Store, error) {
 			var eligible []mcpauth.SharedServer
 			for _, server := range replica.Servers() {
 				var record *mcpauth.Record
@@ -523,7 +608,7 @@ func (b *broker) seedReplica(file *mcpauth.CanonicalFile, replica mcpauth.Replic
 			b.auditEvents(events)
 		}
 	}
-	root.Close()
+	roots.close()
 	if err != nil {
 		return fmt.Errorf("%s: %w", replica.Pack, err)
 	}
@@ -539,21 +624,21 @@ func (b *broker) observe(allowSignOut bool) error {
 		if len(replica.Shared) == 0 {
 			continue
 		}
-		root, err := b.root(replica)
+		roots, err := b.replicaRoots(replica)
 		if err != nil {
 			problems = append(problems, err)
 			continue
 		}
 		if !allowSignOut {
-			if err = b.prepareLockParent(root, replica); err != nil {
-				root.Close()
+			if err = b.prepareLockParent(roots.lockRoot, roots.lockDisplayBase, replica); err != nil {
+				roots.close()
 				problems = append(problems, fmt.Errorf("%s: cannot prepare native store lock: %w", replica.Pack, err))
 				continue
 			}
 		}
 		adapter, err := mcpauth.AdapterFor(&replica.Decl)
 		if err != nil {
-			root.Close()
+			roots.close()
 			problems = append(problems, err)
 			continue
 		}
@@ -566,7 +651,7 @@ func (b *broker) observe(allowSignOut bool) error {
 			if waitErr != nil {
 				return waitErr
 			}
-			return adapter.InspectFile(root, replica.Store, wait, func(store mcpauth.Store) error {
+			return adapter.InspectFileWithLockRoot(roots.storeRoot, roots.lockRoot, replica.Store, wait, func(store mcpauth.Store) error {
 				shared := make([]mcpauth.SharedServer, 0, len(replica.Shared))
 				for _, server := range replica.Servers() {
 					managed, readErr := b.readManaged(replica, server)
@@ -620,7 +705,7 @@ func (b *broker) observe(allowSignOut bool) error {
 			// If an agent wrote a *different* sign-in while canonical committed, do not
 			// strip that new token: it will be harvested on the next launch.
 			if len(adopted) > 0 {
-				err = adapter.UpdateFile(root, replica.Store, lockWait, true, func(store mcpauth.Store) (mcpauth.Store, error) {
+				err = adapter.UpdateFileWithLockRoot(roots.storeRoot, roots.lockRoot, replica.Store, lockWait, true, func(store mcpauth.Store) (mcpauth.Store, error) {
 					for _, server := range replica.Servers() {
 						old, ok := adopted[server.Key]
 						if !ok || !bytes.Equal(old, store.Entries[server.Key]) {
@@ -643,7 +728,7 @@ func (b *broker) observe(allowSignOut bool) error {
 				}
 			}
 		}
-		root.Close()
+		roots.close()
 		if err != nil {
 			problems = append(problems, fmt.Errorf("%s: %w", replica.Pack, err))
 		}
