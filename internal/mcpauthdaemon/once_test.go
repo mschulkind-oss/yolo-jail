@@ -2,8 +2,10 @@ package mcpauthdaemon
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -474,5 +476,142 @@ func TestServeRunsTheOnePollAndReportsItInStatus(t *testing.T) {
 	close(stop)
 	if err := <-served; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestOnceKeychainSourceAdoptsStripsRecordsSourceIDAndSurfacesLabel(t *testing.T) {
+	f := newOnceDaemonFixture(t)
+	src := f.b.share.Sources[0]
+	src.Store = ""
+	src.Keychain = &mcpauth.KeychainSource{
+		Service: "Claude Code-credentials",
+		Account: "alice",
+	}
+	f.b.share.Sources = []mcpauth.Source{src}
+	if err := f.b.share.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.b.loadScripts(); err != nil {
+		t.Fatal(err)
+	}
+
+	initialBytes, err := os.ReadFile(filepath.Join(f.storeDir, ".credentials.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	keychainDoc := append([]byte(nil), initialBytes...)
+
+	sources := f.b.onceSources()
+	ks, ok := sources[0].Store.(*mcpauth.KeychainSourceStore)
+	if !ok {
+		t.Fatalf("onceSources()[0].Store = %T, want *mcpauth.KeychainSourceStore", sources[0].Store)
+	}
+	ks.RunSecurity = func(ctx context.Context, args []string, stdin io.Reader) ([]byte, int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(args) > 0 && args[0] == "find-generic-password" {
+			return append([]byte(nil), keychainDoc...), 0, nil
+		}
+		var hexPayload string
+		if len(args) == 1 && args[0] == "-i" {
+			inBytes, err := io.ReadAll(stdin)
+			if err != nil {
+				return nil, 1, err
+			}
+			line := strings.TrimSuffix(string(inBytes), "\n")
+			idx := strings.LastIndex(line, " -X ")
+			if idx < 0 {
+				t.Fatalf("unexpected -i line: %q", line)
+			}
+			hexPayload = line[idx+len(" -X "):]
+		} else {
+			for i := 0; i+1 < len(args); i++ {
+				if args[i] == "-X" {
+					hexPayload = args[i+1]
+					break
+				}
+			}
+		}
+		decoded, err := hex.DecodeString(hexPayload)
+		if err != nil {
+			t.Fatalf("decode hex payload: %v", err)
+		}
+		keychainDoc = decoded
+		return nil, 0, nil
+	}
+
+	const wantLabel = "Claude Code in your login keychain (Claude Code-credentials)"
+	const wantSourceID = "keychain:Claude Code-credentials/alice"
+
+	beforeRows := ReadOnceStatus(f.b.canonical.Dir, f.b.share, sources, "this launch's broker")
+	if len(beforeRows) != 1 || beforeRows[0]["state"] != "not-signed-in" {
+		t.Fatalf("beforeRows = %v", beforeRows)
+	}
+	beforeStores, _ := beforeRows[0]["source_stores"].([]any)
+	if len(beforeStores) != 1 {
+		t.Fatalf("before source_stores = %v", beforeRows[0]["source_stores"])
+	}
+	beforeStore := beforeStores[0].(map[string]any)
+	if beforeStore["path"] != wantLabel || beforeStore["state"] != "entry awaiting adoption" {
+		t.Fatalf("before source_store = %v", beforeStore)
+	}
+
+	once, err := f.b.newOnceBroker()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.b.passAll(context.Background(), once, sources); err != nil {
+		t.Fatal(err)
+	}
+	if rt := <-f.refreshs; rt != "rt-1" {
+		t.Fatalf("redeemed %q, want rt-1", rt)
+	}
+
+	mu.Lock()
+	updatedBytes := append([]byte(nil), keychainDoc...)
+	mu.Unlock()
+	var updatedDoc struct {
+		ClaudeAiOauth map[string]any            `json:"claudeAiOauth"`
+		MCP           map[string]map[string]any `json:"mcpOAuth"`
+	}
+	if err := json.Unmarshal(updatedBytes, &updatedDoc); err != nil {
+		t.Fatal(err)
+	}
+	if updatedDoc.ClaudeAiOauth == nil {
+		t.Fatal("claudeAiOauth was not preserved")
+	}
+	entry := updatedDoc.MCP["plugin:slack:slack|0000000000000000"]
+	if entry["accessToken"] != "at-2" || entry["refreshToken"] != nil {
+		t.Fatalf("keychain entry after adoption = %v, want accessToken=at-2 and refreshToken stripped", entry)
+	}
+
+	store, err := mcpauth.NewOnceStore(filepath.Join(f.b.canonical.Dir, "once"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := store.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(file.Records) != 1 || file.Records[0].RefreshToken != "rt-2" || file.Records[0].SourceDir != wantSourceID || file.Records[0].AdoptedFrom != "claude" {
+		t.Fatalf("canonical records = %+v, want SourceDir=%q RefreshToken=rt-2 AdoptedFrom=claude", file.Records, wantSourceID)
+	}
+
+	afterRows := ReadOnceStatus(f.b.canonical.Dir, f.b.share, sources, "this launch's broker")
+	if len(afterRows) != 1 || afterRows[0]["state"] != "live" || afterRows[0]["adopted_from"] != "claude" {
+		t.Fatalf("afterRows = %v", afterRows)
+	}
+	afterStores, _ := afterRows[0]["source_stores"].([]any)
+	if len(afterStores) != 1 {
+		t.Fatalf("after source_stores = %v", afterRows[0]["source_stores"])
+	}
+	afterStore := afterStores[0].(map[string]any)
+	if afterStore["path"] != wantLabel || afterStore["state"] != "managed entry" {
+		t.Fatalf("after source_store = %v", afterStore)
+	}
+	data, _ := json.Marshal(afterRows)
+	if strings.Contains(string(data), "at-2") || strings.Contains(string(data), "rt-2") {
+		t.Fatal("status output carries a token")
 	}
 }
