@@ -1282,6 +1282,14 @@ func BrokeredGrantKindsUsingReadablePolicy(source string) (kinds []string, canon
 // should show: each selected pack left out because its artifact is missing, with the next step.
 // The grant stays in effect; the notes only disclose.
 func BrokeredGrantKindsWithNotes(source string) (kinds []string, canonical bool, notes []string, err error) {
+	retryAuthorityRead(func() bool {
+		kinds, canonical, notes, err = brokeredGrantKindsWithNotesOnce(source)
+		return isTransientAuthorityReadErr(err)
+	})
+	return kinds, canonical, notes, err
+}
+
+func brokeredGrantKindsWithNotesOnce(source string) (kinds []string, canonical bool, notes []string, err error) {
 	user, sources, err := UserScopeConfigWithSources(true, func(string) {})
 	if err != nil {
 		return nil, true, nil, err
@@ -1329,11 +1337,19 @@ func BrokeredGrantKindsWithNotes(source string) (kinds []string, canonical bool,
 // scoped table with no broad `allow.<source>` makes the source canonical, so the legacy grant_kinds
 // fallback is not read beside it.
 func BrokeredGrantKindsForRepo(source, repo string) (kinds []string, canonical bool, err error) {
+	retryAuthorityRead(func() bool {
+		kinds, canonical, err = brokeredGrantKindsForRepoOnce(source, repo)
+		return isTransientAuthorityReadErr(err)
+	})
+	return kinds, canonical, err
+}
+
+func brokeredGrantKindsForRepoOnce(source, repo string) (kinds []string, canonical bool, err error) {
 	host, owned, _ := strings.Cut(repo, "/")
 	if !brokerscope.ValidRepo(owned) || host == "" {
 		return nil, true, fmt.Errorf("%q is not a concrete repository identity", repo)
 	}
-	broad, broadCanonical, err := BrokeredGrantKindsUsingReadablePolicy(source)
+	broad, broadCanonical, _, err := brokeredGrantKindsWithNotesOnce(source)
 	if err != nil {
 		return nil, true, err
 	}

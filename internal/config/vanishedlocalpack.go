@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 )
@@ -41,6 +42,20 @@ func UserScopeSelectedPacksWithNotesScoped() (packs []*packload.Pack, notes, pro
 }
 
 func userScopeSelectedPacksWithNotes(scoped bool) (packs []*packload.Pack, notes, problems []string, complete bool, cleanup func()) {
+	for attempt := 0; ; attempt++ {
+		var retry bool
+		packs, notes, problems, complete, cleanup, retry = userScopeSelectedPacksWithNotesOnce(scoped)
+		if !retry || brokerlock.Held() || attempt >= len(authorityRetryDelays) {
+			return packs, notes, problems, complete, cleanup
+		}
+		if cleanup != nil {
+			cleanup()
+		}
+		authorityRetrySleep(authorityRetryDelays[attempt])
+	}
+}
+
+func userScopeSelectedPacksWithNotesOnce(scoped bool) (packs []*packload.Pack, notes, problems []string, complete bool, cleanup func(), retry bool) {
 	var temporaryRoots []string
 	cleanup = func() {
 		for _, root := range temporaryRoots {
@@ -61,7 +76,7 @@ func userScopeSelectedPacksWithNotes(scoped bool) (packs []*packload.Pack, notes
 	}
 	entries, err := LoadPacks(func(string) {})
 	if err != nil {
-		return nil, nil, []string{"yolo could not read your pack list: " + err.Error()}, false, cleanup
+		return nil, nil, []string{"yolo could not read your pack list: " + err.Error()}, false, cleanup, isTransientAuthorityReadErr(err)
 	}
 	selection := UserScopeSelection()
 	resolved := selectedPackDeclarationsDetailedWithStore(entries, selection, nil, packload.EmbeddedFS(), "", "", workingTreeDir)
@@ -85,9 +100,11 @@ func userScopeSelectedPacksWithNotes(scoped bool) (packs []*packload.Pack, notes
 		cleanup()
 		resolved = selectedPackDeclarationsDetailedWithStore(entries, selection, nil, packload.EmbeddedFS(), "", "", workingTreeDir)
 	}
+	var errs []error
 	complete = resolved.ClosureErr == nil
 	if resolved.ClosureErr != nil {
 		problems = append(problems, "pack selection: "+resolved.ClosureErr.Error())
+		errs = append(errs, resolved.ClosureErr)
 	}
 	var skipped []string
 	for _, u := range resolved.Unresolved {
@@ -98,12 +115,16 @@ func userScopeSelectedPacksWithNotes(scoped bool) (packs []*packload.Pack, notes
 		}
 		complete = false
 		problems = append(problems, fmt.Sprintf("pack %s: %v", u.Entry.Name, u.Err))
+		if u.Err != nil {
+			errs = append(errs, u.Err)
+		}
 	}
 	packs = resolved.Packs()
 	if len(skipped) != 0 {
 		if user, uerr := UserScopeConfig(true, func(string) {}); uerr != nil {
 			complete = false
 			problems = append(problems, "read the user config: "+uerr.Error())
+			errs = append(errs, uerr)
 		} else {
 			var own map[string]packload.UserProfile
 			if raw, present := user.Get("profiles"); present && raw != nil {
@@ -112,10 +133,12 @@ func userScopeSelectedPacksWithNotes(scoped bool) (packs []*packload.Pack, notes
 			if perr := skippedProfileProblem(user, packs, own, skipped); perr != nil {
 				complete = false
 				problems = append(problems, perr.Error())
+				errs = append(errs, perr)
 			}
 		}
 	}
-	return packs, notes, problems, complete, cleanup
+	retry = !complete && len(errs) > 0 && allTransientAuthorityReadErrs(errs)
+	return packs, notes, problems, complete, cleanup, retry
 }
 
 // vanishedLocalPack reports a selected entry whose source is a local directory that does not

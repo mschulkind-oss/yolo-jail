@@ -94,14 +94,39 @@ func loadJSONCFile(path, label string, strict bool, warn Warn, record bool, at r
 	return m, f, fileTree(f, m), nil
 }
 
+// ErrUserConfigSyntax is returned by handleParseFailure in strict mode when a config file
+// fails to read or parse. It preserves the file label and underlying parse error without
+// changing the user-facing error text.
+type ErrUserConfigSyntax struct {
+	Label string
+	Err   error
+}
+
+func (e *ErrUserConfigSyntax) Error() string {
+	if e == nil {
+		return ""
+	}
+	if e.Err == nil {
+		return "Failed to parse " + termsafe.Visible(e.Label)
+	}
+	return "Failed to parse " + termsafe.Visible(e.Label) + ": " + e.Err.Error()
+}
+
+func (e *ErrUserConfigSyntax) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
 // handleParseFailure names the file by its label escaped (termsafe.Visible), since an include's
 // name is the agent's to choose (docs/reference/workspace-widening.md WW-P3).
 func handleParseFailure(label string, err error, strict bool, warn Warn) (*jsonx.OrderedMap, error) {
-	msg := "Failed to parse " + termsafe.Visible(label) + ": " + err.Error()
+	syntaxErr := &ErrUserConfigSyntax{Label: label, Err: err}
 	if strict {
-		return nil, configErr("%s", msg)
+		return nil, syntaxErr
 	}
-	warn(msg)
+	warn(syntaxErr.Error())
 	return jsonx.NewOrderedMap(), nil
 }
 
