@@ -135,7 +135,7 @@ func TestTraceStorePendingAdmissionAndPhysicalReservation(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "meta.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("pending published metadata")
 	}
-	control, err := pendingControl(c.dir, c.ID())
+	control, err := pendingControl(s.rootInfo, c.dir, c.ID())
 	if err != nil || control.Start != meta.Start || control.Trace != meta.Trace || !control.LauncherLane || control.MetaSlotBytes != 452 {
 		t.Fatal("immutable pending registration", control, err)
 	}
@@ -1303,4 +1303,333 @@ func TestTraceStoreConcurrentLaunchesRecordWithoutDecline(t *testing.T) {
 	for err := range errs {
 		t.Error(err)
 	}
+}
+
+func shiftPersistedDev(t *testing.T, root, traceID string, newDev uint64) {
+	t.Helper()
+	dir := filepath.Join(root, traceID)
+	idPath := filepath.Join(dir, ".identity")
+	rawID, err := os.ReadFile(idPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id storeIdentity
+	if err := json.Unmarshal(rawID, &id); err != nil {
+		t.Fatal(err)
+	}
+	id.Root[0] = newDev
+	id.Private[0] = newDev
+	id.Admission[0] = newDev
+	id.Directory[0] = newDev
+	id.Lock[0] = newDev
+	updatedID, err := json.Marshal(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(idPath, updatedID, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	pendingPath := filepath.Join(dir, ".pending")
+	rawPending, err := os.ReadFile(pendingPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reg pendingRegistration
+	if err := json.Unmarshal(rawPending, &reg); err != nil {
+		t.Fatal(err)
+	}
+	reg.MetaSlot[0] = newDev
+	reg.SealSlot[0] = newDev
+	updatedPending, err := json.Marshal(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pendingPath, updatedPending, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTraceStoreDevChangeAcrossReboot(t *testing.T) {
+	t.Run("inventory_join_validate_and_publish", func(t *testing.T) {
+		s1, root, private := traceStoreFixture(t)
+		curDev, ok := dev(s1.rootInfo)
+		if !ok {
+			t.Fatal("missing root st_dev")
+		}
+		oldDev := uint64(16777230)
+		if curDev == oldDev {
+			oldDev = 16777229
+		}
+
+		immMeta := storeMeta(1, 100)
+		cImm, err := s1.Mint(immMeta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wImm, err := cImm.CreateWriter("lane.jsonl")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := wImm.Write([]byte("{}\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := wImm.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := cImm.ReplacePrivate("source.json", []byte(`{"ok":true}`)); err != nil {
+			t.Fatal(err)
+		}
+		if err := cImm.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		pendMeta := storeMeta(2, 200)
+		cPend, err := s1.MintPending(pendMeta.Trace, pendMeta.Start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wPend, err := cPend.CreateLauncherWriter()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := wPend.Write([]byte(`{"launcher_root":true}` + "\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := wPend.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := cPend.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		pubMeta := storeMeta(3, 300)
+		cPub, err := s1.MintPending(pubMeta.Trace, pubMeta.Start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res, err := cPub.PublishPending(pubMeta); err != nil || res.State != TracePublished {
+			t.Fatalf("PublishPending pre-reboot: res=%v err=%v", res, err)
+		}
+		if err := cPub.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := s1.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		for _, id := range []string{immMeta.Trace, pendMeta.Trace, pubMeta.Trace} {
+			shiftPersistedDev(t, root, id, oldDev)
+		}
+
+		s2, err := OpenTraceStore(root, private)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s2.Close()
+
+		usage, err := s2.Usage()
+		if err != nil || usage.Traces != 3 {
+			t.Fatalf("post-reboot Usage: usage=%+v err=%v", usage, err)
+		}
+
+		jImm, err := s2.Join(immMeta.Trace)
+		if err != nil {
+			t.Fatalf("Join immediate post-reboot: %v", err)
+		}
+		if _, err := jImm.Usage(); err != nil {
+			t.Fatalf("validate/Usage immediate post-reboot: %v", err)
+		}
+		if got, err := jImm.Read("lane.jsonl"); err != nil || string(got) != "{}\n" {
+			t.Fatalf("Read immediate lane.jsonl post-reboot: got=%q err=%v", got, err)
+		}
+		if got, err := jImm.ReadPrivate("source.json"); err != nil || string(got) != `{"ok":true}` {
+			t.Fatalf("ReadPrivate post-reboot: got=%q err=%v", got, err)
+		}
+		if err := jImm.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		jPub, err := s2.Join(pubMeta.Trace)
+		if err != nil {
+			t.Fatalf("Join pending-published post-reboot: %v", err)
+		}
+		if _, err := jPub.Usage(); err != nil {
+			t.Fatalf("validate/Usage pending-published post-reboot: %v", err)
+		}
+		if _, _, err := readStoreBytes(jPub.dir, "meta.json", metadataSlotBytes); err != nil {
+			t.Fatalf("readStoreBytes pending-published meta.json post-reboot: %v", err)
+		}
+		if err := jPub.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		jPend, err := s2.Join(pendMeta.Trace)
+		if err != nil {
+			t.Fatalf("Join pending post-reboot: %v", err)
+		}
+		if _, err := jPend.Usage(); err != nil {
+			t.Fatalf("validate/Usage pending post-reboot: %v", err)
+		}
+		jPend.publisher = true
+		if res, err := jPend.PublishPending(pendMeta); err != nil || res.State != TracePublished {
+			t.Fatalf("PublishPending post-reboot: res=%v err=%v", res, err)
+		}
+		if res, err := jPend.PublishPending(pendMeta); err != nil || res.State != TraceAlreadyPublished {
+			t.Fatalf("repeated PublishPending post-reboot: res=%v err=%v", res, err)
+		}
+		if err := jPend.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		if usage, err := s2.Usage(); err != nil || usage.Traces != 3 {
+			t.Fatalf("post-publish Usage: usage=%+v err=%v", usage, err)
+		}
+	})
+
+	t.Run("prune_at_capacity_across_reboot", func(t *testing.T) {
+		s1, root, private := traceStoreFixture(t)
+		curDev, ok := dev(s1.rootInfo)
+		if !ok {
+			t.Fatal("missing root st_dev")
+		}
+		oldDev := curDev ^ 1
+
+		oldestPending := storeMeta(1, 1)
+		c1, err := s1.MintPending(oldestPending.Trace, oldestPending.Start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c1.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		secondPublished := storeMeta(2, 2)
+		c2, err := s1.MintPending(secondPublished.Trace, secondPublished.Start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res, err := c2.PublishPending(secondPublished); err != nil || res.State != TracePublished {
+			t.Fatalf("PublishPending: res=%v err=%v", res, err)
+		}
+		if err := c2.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		for n := 3; n <= MaxRetainedTraces; n++ {
+			storeMint(t, s1, n, int64(n)).Close()
+		}
+		if err := s1.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		for n := 1; n <= MaxRetainedTraces; n++ {
+			shiftPersistedDev(t, root, storeMeta(n, int64(n)).Trace, oldDev)
+		}
+
+		s2, err := OpenTraceStore(root, private)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s2.Close()
+
+		cNewPend, err := s2.MintPending(storeMeta(51, 51).Trace, 51)
+		if err != nil {
+			t.Fatalf("MintPending triggering prune post-reboot: %v", err)
+		}
+		if err := cNewPend.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(root, oldestPending.Trace)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("oldest pending entry was not pruned: %v", err)
+		}
+
+		cNewImm, err := s2.Mint(storeMeta(52, 52))
+		if err != nil {
+			t.Fatalf("Mint triggering prune post-reboot: %v", err)
+		}
+		if err := cNewImm.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(root, secondPublished.Trace)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("second pending-published entry was not pruned: %v", err)
+		}
+		if usage, err := s2.Usage(); err != nil || usage.Traces != MaxRetainedTraces {
+			t.Fatalf("post-prune Usage: usage=%+v err=%v", usage, err)
+		}
+	})
+
+	t.Run("rejects_mismatched_or_zero_inode", func(t *testing.T) {
+		for _, mode := range []string{"identity_dir_ino", "pending_meta_ino", "pending_zero_ino"} {
+			t.Run(mode, func(t *testing.T) {
+				s1, root, private := traceStoreFixture(t)
+				m := storeMeta(1, 10)
+				c, err := s1.MintPending(m.Trace, m.Start)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := c.Close(); err != nil {
+					t.Fatal(err)
+				}
+				if err := s1.Close(); err != nil {
+					t.Fatal(err)
+				}
+
+				dir := filepath.Join(root, m.Trace)
+				switch mode {
+				case "identity_dir_ino":
+					p, err := os.ReadFile(filepath.Join(dir, ".identity"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					var id storeIdentity
+					if err := json.Unmarshal(p, &id); err != nil {
+						t.Fatal(err)
+					}
+					id.Directory[1]++
+					out, err := json.Marshal(id)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(dir, ".identity"), out, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				case "pending_meta_ino", "pending_zero_ino":
+					p, err := os.ReadFile(filepath.Join(dir, ".pending"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					var reg pendingRegistration
+					if err := json.Unmarshal(p, &reg); err != nil {
+						t.Fatal(err)
+					}
+					if mode == "pending_zero_ino" {
+						reg.MetaSlot[1] = 0
+					} else {
+						reg.MetaSlot[1]++
+					}
+					out, err := json.Marshal(reg)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(dir, ".pending"), out, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				s2, err := OpenTraceStore(root, private)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer s2.Close()
+
+				if _, err := s2.Usage(); err == nil {
+					t.Fatal("corrupted inode was accepted")
+				}
+			})
+		}
+	})
 }

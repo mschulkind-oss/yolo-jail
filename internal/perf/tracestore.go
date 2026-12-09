@@ -204,15 +204,16 @@ func exactStoreJSON(p []byte, target any, keys []string) bool {
 	return json.Unmarshal(p, target) == nil
 }
 
-func pendingControl(r *os.Root, id string) (*pendingRegistration, error) {
+func pendingControl(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegistration, error) {
 	f, err := safeStoreFile(r, ".pending", os.O_RDONLY)
 	if err != nil {
 		return nil, err
 	}
+	i, se := f.Stat()
 	p, re := io.ReadAll(io.LimitReader(f, identityLimit+1))
 	ce := f.Close()
 	var control pendingRegistration
-	if re != nil || ce != nil || len(p) > identityLimit || !exactStoreJSON(p, &control, []string{"version", "trace", "start", "launcher_lane", "meta_slot_bytes", "meta_slot", "seal_slot"}) || control.Version != 1 || control.Trace != id || control.Start <= 0 || !control.LauncherLane || control.MetaSlotBytes != metadataSlotBytes || control.MetaSlot == [2]uint64{} || control.SealSlot == [2]uint64{} {
+	if se != nil || !sameDev(i, rootInfo) || re != nil || ce != nil || len(p) > identityLimit || !exactStoreJSON(p, &control, []string{"version", "trace", "start", "launcher_lane", "meta_slot_bytes", "meta_slot", "seal_slot"}) || control.Version != 1 || control.Trace != id || control.Start <= 0 || !control.LauncherLane || control.MetaSlotBytes != metadataSlotBytes || control.MetaSlot[1] == 0 || control.SealSlot[1] == 0 {
 		return nil, traceDeclined()
 	}
 	return &control, nil
@@ -251,23 +252,24 @@ func validPendingSnapshot(m TraceMetadata, id string, start int64) bool {
 }
 
 // Recognition is private admission evidence, not an offline public-reader requirement.
-func recognizePending(r *os.Root, id string) (*pendingRegistration, TraceMetadata, error) {
+func recognizePending(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegistration, TraceMetadata, error) {
 	f, err := safeStoreFile(r, ".identity", os.O_RDONLY)
 	if err != nil {
 		return nil, TraceMetadata{}, err
 	}
+	ii, ise := f.Stat()
 	identityBytes, readErr := io.ReadAll(io.LimitReader(f, identityLimit+1))
 	closeErr := f.Close()
 	var identity storeIdentity
-	if readErr != nil || closeErr != nil || len(identityBytes) > identityLimit || !exactStoreJSON(identityBytes, &identity, []string{"root", "private", "admission", "directory", "lock"}) {
+	if ise != nil || !sameDev(ii, rootInfo) || readErr != nil || closeErr != nil || len(identityBytes) > identityLimit || !exactStoreJSON(identityBytes, &identity, []string{"root", "private", "admission", "directory", "lock"}) {
 		return nil, TraceMetadata{}, traceDeclined()
 	}
-	control, err := pendingControl(r, id)
+	control, err := pendingControl(rootInfo, r, id)
 	if err != nil {
 		return nil, TraceMetadata{}, err
 	}
 	seal, si, err := readStoreBytes(r, ".publication-seal", publicationSealBytes)
-	if err != nil || inode(si) != control.SealSlot {
+	if err != nil || !matchesInodeOnDev(control.SealSlot, si, rootInfo) {
 		return nil, TraceMetadata{}, traceDeclined()
 	}
 	_, publicErr := r.Lstat("meta.json")
@@ -283,7 +285,7 @@ func recognizePending(r *os.Root, id string) (*pendingRegistration, TraceMetadat
 		return nil, TraceMetadata{}, traceDeclined()
 	}
 	p, mi, err := readStoreBytes(r, name, metadataSlotBytes)
-	if err != nil || inode(mi) != control.MetaSlot {
+	if err != nil || !matchesInodeOnDev(control.MetaSlot, mi, rootInfo) {
 		return nil, TraceMetadata{}, traceDeclined()
 	}
 	m := TraceMetadata{Trace: id, Start: control.Start}
@@ -321,7 +323,7 @@ func (c *TraceClaim) writePendingSlot(name string, p []byte, identity [2]uint64)
 		return err
 	}
 	i, se := f.Stat()
-	if se != nil || inode(i) != identity || i.Size() != int64(len(p)) {
+	if se != nil || !matchesInodeOnDev(identity, i, c.store.rootInfo) || i.Size() != int64(len(p)) {
 		f.Close()
 		return traceDeclined()
 	}
@@ -378,7 +380,7 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 	}
 	defer f.Close()
 	if repeated {
-		_, _, err := recognizePending(c.dir, c.id)
+		_, _, err := recognizePending(c.store.rootInfo, c.dir, c.id)
 		actual, _, re := readStoreBytes(c.dir, "meta.json", metadataSlotBytes)
 		if c.validate() != nil || err != nil || re != nil || !bytes.Equal(actual, p) {
 			c.publication = TracePublicationUnavailable
@@ -390,7 +392,7 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 	if c.validate() != nil {
 		return unavailable, traceDeclined()
 	}
-	control, _, err := recognizePending(c.dir, c.id)
+	control, _, err := recognizePending(c.store.rootInfo, c.dir, c.id)
 	if err != nil {
 		return unavailable, err
 	}
@@ -428,7 +430,7 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 	closeErr := dirfd.Close()
 	// Even uncertain syscall/close results cannot retry. Reconcile only the registered inode,
 	// sealed digest, and exact bytes; other content is retained and never adopted.
-	finalControl, _, recognitionErr := recognizePending(c.dir, c.id)
+	finalControl, _, recognitionErr := recognizePending(c.store.rootInfo, c.dir, c.id)
 	actual, _, readErr := readStoreBytes(c.dir, "meta.json", metadataSlotBytes)
 	exactSnapshot := c.validate() == nil && recognitionErr == nil && *finalControl == *c.pendingControl && readErr == nil && bytes.Equal(actual, p)
 	if renameErr != nil || closeErr != nil {
@@ -465,6 +467,39 @@ func inode(info fs.FileInfo) [2]uint64 {
 		return [2]uint64{}
 	}
 	return [2]uint64{uint64(s.Dev), uint64(s.Ino)}
+}
+
+func dev(info fs.FileInfo) (uint64, bool) {
+	s, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, false
+	}
+	return uint64(s.Dev), true
+}
+
+func ino(info fs.FileInfo) (uint64, bool) {
+	s, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || s.Ino == 0 {
+		return 0, false
+	}
+	return uint64(s.Ino), true
+}
+
+func sameDev(a, b fs.FileInfo) bool {
+	da, oka := dev(a)
+	db, okb := dev(b)
+	return oka && okb && da == db
+}
+
+func matchesInodeOnDev(persisted [2]uint64, current, devAnchor fs.FileInfo) bool {
+	if persisted[1] == 0 {
+		return false
+	}
+	curIno, ok := ino(current)
+	if !ok || curIno != persisted[1] {
+		return false
+	}
+	return sameDev(current, devAnchor)
 }
 
 func owned(info fs.FileInfo, directory bool) bool {
@@ -549,7 +584,7 @@ func OpenTraceStore(root, private string) (*TraceStore, error) {
 	}
 	defer f.Close()
 	s.admissionInfo, err = f.Stat()
-	if err != nil || !owned(s.admissionInfo, false) || s.admissionInfo.Size() != 0 {
+	if err != nil || !owned(s.admissionInfo, false) || s.admissionInfo.Size() != 0 || !sameDev(s.admissionInfo, s.rootInfo) {
 		s.Close()
 		return nil, traceDeclined()
 	}
@@ -655,15 +690,19 @@ func safeStoreFile(r *os.Root, name string, flags int) (*os.File, error) {
 // All physical content, including unknown files, controls and crash-left copies, is counted.
 // A link, nonregular file, incompatible permissions or unbounded tree cannot be safely counted.
 func storeTreeBytes(r *os.Root) (int64, error) {
+	rootInfo, err := r.Stat(".")
+	if err != nil {
+		return 0, traceDeclined()
+	}
 	var total int64
 	entries := 0
-	err := fs.WalkDir(r.FS(), ".", func(name string, d fs.DirEntry, walkErr error) error {
+	err = fs.WalkDir(r.FS(), ".", func(name string, d fs.DirEntry, walkErr error) error {
 		entries++
 		if walkErr != nil || entries > 100000 {
 			return traceDeclined()
 		}
 		i, err := r.Lstat(name)
-		if err != nil || !owned(i, d.IsDir()) {
+		if err != nil || !owned(i, d.IsDir()) || !sameDev(i, rootInfo) {
 			return traceDeclined()
 		}
 		if d.IsDir() {
@@ -675,7 +714,7 @@ func storeTreeBytes(r *os.Root) (int64, error) {
 		}
 		opened, err := f.Stat()
 		f.Close()
-		if err != nil || opened.Size() < 0 || opened.Size() > MaxStoreContentBytes || total > MaxStoreContentBytes-opened.Size() {
+		if err != nil || !sameDev(opened, rootInfo) || opened.Size() < 0 || opened.Size() > MaxStoreContentBytes || total > MaxStoreContentBytes-opened.Size() {
 			return traceDeclined()
 		}
 		total += opened.Size()
@@ -699,6 +738,14 @@ func storeJSON(r *os.Root, name string, target any, limit int64) error {
 
 func (s *TraceStore) identity(di, li fs.FileInfo) storeIdentity {
 	return storeIdentity{Root: inode(s.rootInfo), Private: inode(s.privateInfo), Admission: inode(s.admissionInfo), Directory: inode(di), Lock: inode(li)}
+}
+
+func (s *TraceStore) matchesIdentity(id storeIdentity, di, li fs.FileInfo) bool {
+	return matchesInodeOnDev(id.Root, s.rootInfo, s.rootInfo) &&
+		matchesInodeOnDev(id.Private, s.privateInfo, s.privateInfo) &&
+		matchesInodeOnDev(id.Admission, s.admissionInfo, s.rootInfo) &&
+		matchesInodeOnDev(id.Directory, di, s.rootInfo) &&
+		matchesInodeOnDev(id.Lock, li, s.rootInfo)
 }
 
 func (s *TraceStore) inventory() (storeInventory, error) {
@@ -751,9 +798,9 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 			di, de := r.Stat(".")
 			li, le := r.Lstat("lock")
 			ie := storeJSON(r, ".identity", &e.identity, identityLimit)
-			if de == nil && le == nil && ie == nil && owned(li, false) && li.Size() == 0 && e.identity == s.identity(di, li) {
+			if de == nil && le == nil && ie == nil && owned(li, false) && li.Size() == 0 && s.matchesIdentity(e.identity, di, li) {
 				if _, pe := r.Lstat(".pending"); pe == nil {
-					registration, meta, pe := recognizePending(r, e.id)
+					registration, meta, pe := recognizePending(s.rootInfo, r, e.id)
 					if pe == nil {
 						e.pending, e.meta, e.known = registration, meta, true
 					}
@@ -770,7 +817,7 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 		}
 		r.Close()
 		if pi, err := s.private.Lstat(e.id); err == nil {
-			if !owned(pi, true) {
+			if !owned(pi, true) || !sameDev(pi, s.privateInfo) {
 				return inv, traceDeclined()
 			}
 			p, err := s.private.OpenRoot(e.id)
@@ -812,19 +859,19 @@ func (c *TraceClaim) validate() error {
 		return traceDeclined()
 	}
 	di, err := c.store.root.Lstat(c.id)
-	if err != nil || !owned(di, true) || !os.SameFile(di, c.dirInfo) {
+	if err != nil || !owned(di, true) || !os.SameFile(di, c.dirInfo) || !sameDev(di, c.store.rootInfo) {
 		return traceDeclined()
 	}
 	li, err := c.dir.Lstat("lock")
-	if err != nil || !owned(li, false) || li.Size() != 0 || !os.SameFile(li, c.lockInfo) {
+	if err != nil || !owned(li, false) || li.Size() != 0 || !os.SameFile(li, c.lockInfo) || !sameDev(li, c.store.rootInfo) {
 		return traceDeclined()
 	}
 	var id storeIdentity
-	if storeJSON(c.dir, ".identity", &id, identityLimit) != nil || id != c.store.identity(di, li) {
+	if storeJSON(c.dir, ".identity", &id, identityLimit) != nil || !c.store.matchesIdentity(id, di, li) {
 		return traceDeclined()
 	}
 	if c.pendingControl != nil {
-		control, err := pendingControl(c.dir, c.id)
+		control, err := pendingControl(c.store.rootInfo, c.dir, c.id)
 		if err != nil || *control != *c.pendingControl {
 			return traceDeclined()
 		}
@@ -870,7 +917,7 @@ func (s *TraceStore) join(id string) (*TraceClaim, error) {
 	}
 	c := &TraceClaim{store: s, id: id, dir: r, dirInfo: di, lock: f, lockInfo: li}
 	if _, pe := r.Lstat(".pending"); pe == nil {
-		c.pendingControl, err = pendingControl(r, id)
+		c.pendingControl, err = pendingControl(s.rootInfo, r, id)
 		if err != nil {
 			c.Close()
 			return nil, traceDeclined()
@@ -1052,11 +1099,11 @@ func (s *TraceStore) prune(e storeEntry) error {
 	di, de := s.root.Lstat(e.id)
 	li, le := f.Stat()
 	var identity storeIdentity
-	if de != nil || le != nil || storeJSON(r, ".identity", &identity, identityLimit) != nil || identity != e.identity || identity != s.identity(di, li) {
+	if de != nil || le != nil || storeJSON(r, ".identity", &identity, identityLimit) != nil || identity != e.identity || !s.matchesIdentity(identity, di, li) {
 		return traceDeclined()
 	}
 	if e.pending != nil {
-		registration, _, err := recognizePending(r, e.id)
+		registration, _, err := recognizePending(s.rootInfo, r, e.id)
 		if err != nil || *registration != *e.pending {
 			return traceDeclined()
 		}
