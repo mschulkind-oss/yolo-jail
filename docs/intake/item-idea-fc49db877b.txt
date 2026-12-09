@@ -1,0 +1,5 @@
+Allow pack-free, workspace-scoped [http_proxy] definitions in user config (~/.config/yolo-jail/config.toml).
+
+Reuses internal/httpauthproxy/ with the same trust boundary (url, host-only token_file with O_NOFOLLOW/0600, listen, allowed_routes, allowed_methods, optional env export of the jail-side loopback URL) without requiring a full custom pack (pack.toml + loophole.toml + packs = [...]).
+
+Must support scoping access to specific workspaces (e.g. workspace opt-in via [requests.<name>] gated by user-scope workspace grants, or workspace-scoped [allow.<name>]), so a single workspace like explainers can receive a host-fenced token to a local service (such as LiteLLM /v1/audio/speech) while other jails get nothing.
