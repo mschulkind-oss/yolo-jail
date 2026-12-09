@@ -281,6 +281,17 @@ $ ./svc.sh uninstall            # keeps the registration
 $ ./config.sh remove --token <a fresh removal token from the UI>
 ```
 
+### Reboot recovery
+
+Observed 2026-12-08 at `e8c275383` (~75 minutes after a Mac reboot, with no manual start or
+stop): `actions.runner.mschulkind-oss-yolo-jail.matt` (`gui/501`), the Apple Container services
+in `gui/501` (`apiserver`, `machine-apiserver`, `container-core-images`,
+`container-network-vmnet.default`), `local.container-system-start`, `yolo-ac-builder`,
+`com.yolo-jail.mac-runner-dispatch`, and `com.yolo-jail.store-gc` all recovered cleanly and
+served parity runs. The Podman machine does not auto-start at login, and no scheduled
+self-hosted job needs it (only manual `orbstack.yml` uses `podman`, while `nightly-macos.yml`'s
+podman job runs on hosted `macos-26-intel`).
+
 ## Why it's this way
 
 ### No repository secret or probe PAT

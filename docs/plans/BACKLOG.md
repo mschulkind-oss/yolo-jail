@@ -1132,6 +1132,29 @@ off-tag form `0.17.0+82`; the on-tag form needs a nightly on the tag commit. W6 
 has one reading: the longest integration step was 59 minutes (shard 5, inflated by that 20-minute hang;
 about 39 without it, the next longest 37), and it asks for a second scheduled run.
 
+### <a id="apple-container-parity-keeper-drift-and-macos-user-nightly"></a>🔧 **Apple Container parity keeper wording drift (`023708f2d`) and `macos-user.yml` nightly 22-failure triage**
+
+Observed 2026-12-08 at `e8c275383` (retired lab report in git history at `7e38be113`):
+
+- **Apple Container parity (`apple-container.yml`):** red at every run since `023708f2d`
+  (*"rewrite launch and check messages in the plain-language style"*; last green at `24ddd79ea`,
+  first red at `4fbc1b080` through `48172751746` at `14db34c0a`).
+  `TestAppleContainerKeeperFirstSessionQuitsAlone` and `TestAppleContainerKeeperMainClientDeath`
+  in `integration/applecontainerkeeper_test.go` still match retired `keeper: …` strings, and
+  `hd10KeeperRole` in `integration/macosuserspawnlock_test.go:256-259` still matches `keeper:
+  yolo internal daemon jail-keeper will hold` / `keeper: joined yolo internal daemon jail-keeper
+  (pid ` so every launch classifies as `none`. The run also emits `AC-PARITY #2 VERDICT: DOES
+  NOT HOLD` (untraced). **Status:** queued for repair (update the tests to match a stable token
+  or event record, and investigate `AC-PARITY #2`).
+- **`macos-user.yml` nightly (hosted `macos-latest`):** red since 2026-11-28 (last green
+  2026-11-27 at `0abbfaec1`, failing from `b546619a5` through run `48006007221` at `1fbc1e48e`
+  with 22 failures). Sampled failures include wording drift
+  (`TestMacosUserAutopruneRemovesAnOrphan`, `TestMacosUserOpensTheAWSDoorwayOutsideTheSandbox`),
+  the guest merge count (`TestMacosUserGuestSessionsReachTheUnifiedHome` expecting `Merged 1
+  files` vs `Merged 2 files` with `jail-history/<hash>.jsonl`), and a missing capture manifest
+  (`TestMacosUserHostFloorBuildsAForkFixtureForTheMac`); the remaining 18 failures are untriaged.
+  **Status:** queued for repair and full triage.
+
 ### Settled, kept for the record
 
 | # | Item | Disposition |
