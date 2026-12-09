@@ -9,8 +9,10 @@ summary: "A pack cannot deliver a tool that needs a build from its own tree, poi
 
 # A pack's own tool, built from its own tree: one more source for the fork route's build act
 
-**Status:** 2026-10-23, audited at `64a6e2144`. Every row of the
-[Decision Ledger](#decision-ledger) is built and has a test on Linux. The Mac still owes work:
+**Status:** 2026-12-09 (originally audited 2026-10-23 at `64a6e2144`). Every row of the
+[Decision Ledger](#decision-ledger) is built and has a test on Linux except the 2026-12-09
+revision to [BG-D13](#BG-D13) (5-minute post-failure backoff), which is specified and not yet built.
+The Mac still owes work:
 macos-user's run-as-you mode fails done steps 1–4, and Apple Container and a Mac's `yolo host`
 have never run them ([§11](#11-what-done-looks-like)).
 
@@ -415,7 +417,8 @@ so nothing of the user's is in it.
 
 | Case | Behavior |
 | :--- | :--- |
-| Two launches need the same build | Serialized on the build's lock. The waiter takes the winner's result, success or failure, rather than repeating a failing build ([BG-D13](#BG-D13)). A launch that *starts* after a failure builds again, with no back-off. |
+| Two launches need the same build | Serialized on the build's lock. The waiter takes the winner's result, success or failure, rather than repeating a failing build ([BG-D13](#BG-D13)). |
+| A launch starts after a recent failure of the same build | Backs off for **5 minutes** using the per-identity failure record beside the build lock (`<lockPath>.failed`, keyed by `(source, tree_digest, recipe, platform)`), refusing the program without starting the build jail and naming the prior error, its log, and the immediate bypasses (`yolo pack build <pack>` or changing the source / next commit). After the 5-minute TTL expires, the next launch builds again. `yolo pack build <pack>` and any change to the tree digest or recipe bypass the backoff immediately; a successful build removes the record, and a caller-cancelled build writes none ([BG-D13](#BG-D13), designer's revision from an operator request; owner may overturn). |
 | `yolo pack build` while a launch builds the same key | Waits on the same lock and the same bound. Without `--force` it then finds the hit and prints that it is up to date. With `--force` it rebuilds anyway. |
 | Two different programs, or two platforms | Different identities, so they build in parallel under the pool's existing bound. |
 | A `file://` pack edited during a launch | No effect on that launch, which digests its own staged copy. The next launch sees the edit. |
@@ -460,7 +463,8 @@ programs are untouched.
 
 | Failure | Behavior |
 | :--- | :--- |
-| Build line exits non-zero | Program refused; the build log is `<workspace>/.yolo/build-<slug>.log` (the pool's existing log); retry `yolo pack build <pack>` |
+| Build line exits non-zero | Program refused; the build log is `<workspace>/.yolo/build-<slug>.log` (the pool's existing log); records a 5-minute failure backoff entry beside the build lock keyed by `(source, tree_digest, recipe, platform)` ([BG-D13](#BG-D13)); retry `yolo pack build <pack>` or fix and commit |
+| Launch starts within the 5-minute failure backoff window for the same `(source, tree_digest, recipe, platform)` | Program refused without starting the build jail, naming the prior failure, its log, and the immediate bypasses: `yolo pack build <pack>` on the host or updating the source (new tree digest / next commit). A build cancelled by its caller (e.g. Ctrl-C) writes no failure record ([BG-D13](#BG-D13)) |
 | Build exits 0 but `run` is absent or not a file | Treated as a failed build, named as "the build produced no `<run>`" |
 | Build jail never started (runtime down, seal refused) | The fork route's not-started reason and cause, unchanged |
 | Lock wait ran out (20 minutes) | That launch's failed build, naming the holder's pid and the lock |
@@ -491,6 +495,7 @@ yolo pack build [<pack>...] [--force] [--at jail|host]
   date.
 - **A fork in a named pack** is skipped with a line naming `yolo capture <bin>`, its explicit
   rebuild ([BG-D11](#BG-D11)).
+- **Backoff bypass**: `yolo pack build` always bypasses a launch failure backoff record for the target build identity, and removes the record on success ([BG-D13](#BG-D13)).
 - **Inside a jail** it refuses, naming the host command, since builds never run in a jail.
 - **Output and exit**: one line per program, *up to date*, *built* or *failed* with its log. Exit
   0 when nothing failed, 1 otherwise.
@@ -619,7 +624,7 @@ named call site at `64a6e2144` turned that test red.
 | <a id="BG-D10"></a>BG-D10 | **Lines**: an override or prebuilt line on every fresh launch and attach; the pool's lines when a build runs; nothing on a hit. | 2026-10-22 | [§4](#4-precedence-one-resolver-four-rungs) | built: `notePrebuiltDeliveries` and `noteCheckoutDeliveries` (`run/buildslot.go`), the attach's lines (`run/patchedforkline.go`), `hostfloor`'s `sayPackTreeDisclosure`; `TestALaunchWithNoSourceTakesThePrebuiltAndSaysItsSHA`, `TestALaunchBuildsAnOverriddenProgramFromItsCheckout`, `TestAnAttachSaysThePrebuiltItsJailRuns` (all three call sites mutation-checked), `TestAnAttachNamesTheCheckoutItsJailRuns`; the silent hit is step 3 of integration `TestPackTreeProgramBuildsOnceAndRebuildsOnChange` |
 | <a id="BG-D11"></a>BG-D11 | **`yolo pack build [<pack>...] [--force] [--at jail\|host]`** runs on the host only. It waits on the build lock, covers pack-tree programs, and names `yolo capture <bin>` for a fork. | 2026-10-22 | [§8](#8-failure-and-the-next-step) | built: `cli/packbuild.go`, dispatched by `yolo pack`'s `build` case; eleven `TestPackBuild*` tests and `TestPackHelpListsBuild` (mutation-checked: renaming the case turns ten red) |
 | <a id="BG-D12"></a>BG-D12 | **Materializing a new key replaces the program directory whole.** | 2026-10-22 | [§6.5](#65-materialize-replaces-the-whole-program-directory) | built: the source launcher clears `PRODUCES`, which for a pack-tree program holds the whole `~/.local/lib/yolo-programs/<bin>` (`packdecl.PackTreeProduces`); `TestAPackTreeLauncherReplacesAnOlderBuildWhole` (mutation-checked) |
-| <a id="BG-D13"></a>BG-D13 | **A waiter takes the winner's result, failure included.** A launch starting after a failure builds again, with no back-off. | 2026-10-22 | [§6.6](#66-two-at-once) | built: `waitedPackTreeFailure` in `packTreeAfterLock`; `TestAPackTreeWaiterTakesTheWinnersFailure` (mutation-checked) |
+| <a id="BG-D13"></a>BG-D13 | **A waiter takes the winner's result, failure included; a subsequent launch backs off for 5 minutes after a failure of the same build identity.** Revised 2026-12-09 (designer's decision from an operator request; owner may overturn): a failed pack-tree build writes its failure record beside the build lock (`<lockPath>.failed`, keyed by `(source, tree_digest, recipe, platform)`). A launch starting within **5 minutes** of that failure backs off without invoking the build jail, returning the recorded failure, its log, and clear next steps (`yolo pack build <pack>` on the host or a source fix / next commit), through the same fatal refusal path ([OQ-BG1](#decision-ledger), [BG-D21](#BG-D21)). After the 5-minute TTL expires, the next launch builds again. Explicit `yolo pack build <pack>` and any change to the tree digest or recipe (which changes the build identity and lock path) bypass the backoff immediately; a successful build removes the record, and a caller-cancelled build writes none. | 2026-12-09 (originally 2026-10-22) | [§6.6](#66-two-at-once), [§8](#8-failure-and-the-next-step) | waiter path built: `waitedPackTreeFailure` in `packTreeAfterLock`; `TestAPackTreeWaiterTakesTheWinnersFailure` (mutation-checked); 5-minute post-failure backoff revised, not yet built |
 | <a id="BG-D14"></a>BG-D14 | **A build failure's retry command is `yolo pack build <pack>`**, and its log is the pool's existing per-build log. | 2026-10-22 | [§8](#8-failure-and-the-next-step) | built: `packTreeRetry`, and the pool's `build-<slug>.log` (`buildLogName`); `TestAFailedPackTreeBuildIsRefusedWithItsLogAndRetry` (mutation-checked), integration `TestPackTreeProgramBuildFailureRefusesOnlyIt` |
 | <a id="BG-D15"></a>BG-D15 | **A nested launch inherits no override.** Its own user config decides. | 2026-10-22 | [§2](#2-goals-and-non-goals) | built: `programs` is a never-inherited key (`config/inherit.go`); `TestProgramOverridesAreNotInherited`. Deleting that entry leaves the test green, because an unlisted key is not inherited either: the outcome is pinned, and the entry is redundant by construction |
 | <a id="BG-D16"></a>BG-D16 | **`yolo pack lint` warns** when `from` is absent in the linted tree and no `prebuilt` is declared. | 2026-10-22 | [§3](#3-the-declaration) | built: `packdecl.PackTreeWarnings`, called by `yolo pack lint` (`cli/pack.go`); `TestPackLintWarnsWhenTheSourceDirectoryIsAbsent` (mutation-checked) |
