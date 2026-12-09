@@ -9,13 +9,17 @@ package run
 // `agents: ["pi"]`, and every patched extension's build jail refused before its build line ran.
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
@@ -373,5 +377,150 @@ writable_home_dirs = ["relative-dir"]
 	}
 	if _, ok := oNormal.loadAndValidateConfig(); ok {
 		t.Fatal("control unsealed loadAndValidateConfig() accepted broken config, want refusal")
+	}
+}
+
+func TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing(t *testing.T) {
+	home := packHome(t)
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_PACK_ROOT", "")
+	packs := t.TempDir()
+	treepackDir := filepath.Join(packs, "treepack")
+	if err := os.MkdirAll(treepackDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(treepackDir, "pack.json"), []byte(`{"contributes":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfgPath := filepath.Join(home, ".config", "yolo-jail", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tomlBody := `
+packs = ["local/treepack", "remote/unrelated"]
+
+[pack_sources]
+local = "` + packs + `"
+remote = "git+https://example.invalid/acme/unrelated.git?ref=main"
+
+[allow.unrelated]
+env = ["UNRELATED_ENV"]
+
+[allow.unselected]
+env = ["UNSELECTED_ENV"]
+`
+	if err := os.WriteFile(cfgPath, []byte(tomlBody), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	poisonBin := t.TempDir()
+	gitLog := filepath.Join(t.TempDir(), "git-calls")
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not available")
+	}
+	// Allow `git describe` (used by version/flake stamp) while failing and logging any pack/repo git call.
+	gitScript := "#!/bin/sh\nif [ \"$1\" = describe ]; then exec '" + realGit + "' \"$@\"; fi\necho \"$@\" >> '" + gitLog + "'\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(poisonBin, "git"), []byte(gitScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var loopholeCalls int
+	prevResolve := resolveLoopholes
+	t.Cleanup(func() { resolveLoopholes = prevResolve })
+	resolveLoopholes = func() config.LoopholeResolver {
+		loopholeCalls++
+		return prevResolve()
+	}
+
+	var checkCalls int
+	prevCheck := packCheckStart
+	t.Cleanup(func() { packCheckStart = prevCheck })
+	packCheckStart = func() (*packsrc.PackCheck, context.CancelFunc) {
+		checkCalls++
+		return prevCheck()
+	}
+
+	var events []perf.Event
+	argv, printed := fakePodmanLaunch(t, func(o *Options) {
+		t.Setenv("PATH", poisonBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		o.Perf = perf.New(nil, func(e perf.Event) { events = append(events, e) })
+		o.Sealed = true
+		o.OnlyPacks = []string{"treepack"}
+		o.CapturesDir = func() string { return "" }
+	})
+	if argv == nil {
+		t.Fatalf("sealed narrowed launch never reached runtime:\n%s", printed)
+	}
+	if gitData, _ := os.ReadFile(gitLog); len(gitData) != 0 {
+		t.Errorf("sealed narrowed launch invoked git:\n%s", string(gitData))
+	}
+	if loopholeCalls != 0 {
+		t.Errorf("resolveLoopholes calls = %d, want 0", loopholeCalls)
+	}
+	if checkCalls != 0 {
+		t.Errorf("packCheckStart calls = %d, want 0", checkCalls)
+	}
+
+	var sawProbeConfig, sawRefreshPacks bool
+	for _, e := range events {
+		if e.Name == "launch.probe.config" {
+			sawProbeConfig = true
+		}
+		if e.Name == "launch.refresh_configured_packs" {
+			sawRefreshPacks = true
+		}
+	}
+	if !sawProbeConfig {
+		t.Error("sealed narrowed launch did not record launch.probe.config span")
+	}
+	if sawRefreshPacks {
+		t.Error("sealed narrowed launch recorded launch.refresh_configured_packs, want omitted")
+	}
+
+	// Control: un-narrowed sealed launch (OnlyPacks == nil) still calls loopholeResolver and AllowPackSwitchErrors.
+	unnarrowedArgv, unnarrowedPrinted := fakePodmanLaunch(t, func(o *Options) {
+		o.Sealed = true
+		o.OnlyPacks = nil
+		o.CapturesDir = func() string { return "" }
+	})
+	if unnarrowedArgv != nil {
+		t.Fatalf("un-narrowed sealed launch should have refused [allow.unselected]:\n%s", unnarrowedPrinted)
+	}
+	if loopholeCalls == 0 {
+		t.Error("un-narrowed sealed launch did not call resolveLoopholes")
+	}
+	if !strings.Contains(unnarrowedPrinted, "allow.unselected") {
+		t.Errorf("un-narrowed sealed launch did not report allow.unselected:\n%s", unnarrowedPrinted)
+	}
+
+	// Invalid core config (invalid packages at top level) must still be rejected.
+	if err := os.WriteFile(cfgPath, []byte("packages = [123]\n"+tomlBody), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	badArgv, badPrinted := fakePodmanLaunch(t, func(o *Options) {
+		o.Sealed = true
+		o.OnlyPacks = []string{"treepack"}
+		o.CapturesDir = func() string { return "" }
+	})
+	if badArgv != nil {
+		t.Fatalf("sealed narrowed launch accepted invalid packages entry:\n%s", badPrinted)
+	}
+	if !strings.Contains(badPrinted, "packages") {
+		t.Errorf("invalid packages refusal did not mention packages:\n%s", badPrinted)
+	}
+
+	// Malformed TOML config must still be rejected.
+	if err := os.WriteFile(cfgPath, []byte("packs = [not valid toml\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	malArgv, _ := fakePodmanLaunch(t, func(o *Options) {
+		o.Sealed = true
+		o.OnlyPacks = []string{"treepack"}
+		o.CapturesDir = func() string { return "" }
+	})
+	if malArgv != nil {
+		t.Fatal("sealed narrowed launch accepted malformed TOML config")
 	}
 }

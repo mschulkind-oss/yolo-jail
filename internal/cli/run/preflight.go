@@ -20,6 +20,10 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
+// resolveLoopholes opens the file-backed loophole resolver for config validation.
+// A var only so tests can pin that sealed narrowed build jails do not invoke it.
+var resolveLoopholes = loopholeResolver
+
 // loadAndValidateConfig is run()'s config gate: load
 // strict, validate, gather same-file preset/null conflicts, print warnings,
 // then print+exit on errors, and last refuse a declared capability nothing
@@ -64,7 +68,11 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 		}
 	}
 
-	resolver := &cachedLoopholeResolver{base: loopholeResolver()}
+	sealedNarrowed := o.Sealed && o.selectionNarrowed()
+	var resolver config.LoopholeResolver
+	if !sealedNarrowed {
+		resolver = &cachedLoopholeResolver{base: resolveLoopholes()}
+	}
 	var (
 		missing []string
 		capErr  error
@@ -78,21 +86,28 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 		}()
 	}
 	var configErrors, configWarnings []string
-	if o.Sealed || (!o.DryRun && !o.inContainer()) {
+	if sealedNarrowed {
+		configErrors, configWarnings = config.ValidateConfigWithOptions(cfg, o.Workspace, nil,
+			config.ValidationOptions{
+				LaunchMode:  true,
+				SealedBuild: true,
+			})
+	} else if !o.DryRun && !o.inContainer() {
 		configErrors, configWarnings = config.ValidateConfigWithOptions(cfg, o.Workspace, resolver,
 			config.ValidationOptions{
 				LaunchMode:          true,
-				SkipBrokeredSkipped: !o.DryRun && !o.inContainer(),
-				SealedBuild:         o.Sealed,
+				SkipBrokeredSkipped: true,
 			})
 	} else {
 		configErrors, configWarnings = config.ValidateConfigForLaunch(cfg, o.Workspace, resolver)
 	}
 	configErrors = src.Annotate(configErrors)
 	configWarnings = src.Annotate(configWarnings)
-	// The pack switch: an `allow.<pack>` table naming a pack `packs` does not list selects
-	// nothing, so it is refused here exactly as `yolo check` refuses it (docs/reference/config/user-config.md#one-switch-packs).
-	configErrors = append(configErrors, config.AllowPackSwitchErrors()...)
+	if !sealedNarrowed {
+		// The pack switch: an `allow.<pack>` table naming a pack `packs` does not list selects
+		// nothing, so it is refused here exactly as `yolo check` refuses it (docs/reference/config/user-config.md#one-switch-packs).
+		configErrors = append(configErrors, config.AllowPackSwitchErrors()...)
+	}
 	capWG.Wait()
 
 	for _, msg := range configWarnings {
