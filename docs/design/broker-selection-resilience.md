@@ -1,36 +1,33 @@
 ---
 title: "Keep transient pack and config blips from flipping core brokers to selection unknown"
 date: 2026-12-08
-status: in-review
+status: accepted
 stage: DESIGN
-next: "Rule OQ-BSR1 (whether unreadable present manifests in unrelated packs stay fail-closed per ID-14 or are isolated from shipped git/github brokers); once decided, complete docs/design/broker-selection-resilience-plan.md and build BSR-D1–BSR-D3 plus the ruled OQ-BSR1 posture"
+next: "Complete docs/design/broker-selection-resilience-plan.md and build BSR-D1–BSR-D3 plus OQ-BSR1"
 tags: [broker, git-broker, github-broker, approvals, packs, reliability, security, v0.22]
-summary: "Diagnoses why transient unrelated-pack or config-edit blips strip standing authority from shipped git/github brokers and hide the failing pack in yolo approve / yolo history. Settles bounded retry outside broker store locks and atomic config/lockfile writes (BSR-D1), local-clone fallback alignment with ID-14 (BSR-D2), and exact-cause surfacing on the final line of yolo approve and in yolo history (BSR-D3), while filing OQ-BSR1 for the owner on whether unreadable present manifests in unrelated packs should widen ID-14's residual window."
+summary: "Diagnoses why transient unrelated-pack or config-edit blips strip standing authority from shipped git/github brokers and hide the failing pack in yolo approve / yolo history. Settles bounded retry outside broker store locks and atomic config/lockfile writes (BSR-D1), local-clone fallback alignment with ID-14 (BSR-D2), exact-cause surfacing on the final line of yolo approve and in yolo history (BSR-D3), and OQ-BSR1 (apply every syntactically valid manifest, isolate running brokers from unrelated unreadable manifests, and fall back to the last known-good pre-edit user config on live-broker hot-reload syntax errors)."
 vantage:
   status-chip: true
 design-audit:
   content-sha256: "2d238832c5e840de5701a38dd4683351e502fbf3d709590f69e2f587ea984eef"
-  open-oqs:
-    - OQ-BSR1
+  open-oqs: []
 ---
 
 # Keep transient pack and config blips from flipping core brokers to selection unknown
 
-**Status:** 2026-12-08 (audited at `d4170e8d1853a`). Nothing built. [BSR-D1](#BSR-D1)–[BSR-D3](#BSR-D3) are settled as designer decisions (reversible by the owner); [OQ-BSR1](#OQ-BSR1) waits on the owner because it directly touches the standing TCB ruling [ID-14](../reference/git-broker.md#ID-14) (2026-11-25).
+**Status:** 2026-12-08 (audited at `d4170e8d1853a`). Accepted; nothing built yet. [BSR-D1](#BSR-D1)–[BSR-D3](#BSR-D3) are settled as designer decisions (reversible by the owner) and [OQ-BSR1](#OQ-BSR1) is ruled by the owner (2026-12-08), extending [ID-14](../reference/git-broker.md#ID-14).
 
 > **In short.** Broker authority reads re-evaluate user config and every selected pack on every request, so a transient read, lock, or local-clone blip in an unrelated pack currently strips standing authority from shipped `git`/`github` brokers — and `yolo approve`'s two-line stderr layout drops the failing pack's name and error before `yolo history` records the hook failure.
 
 **Why it matters.** A single transient blip on the host turns standing-covered pushes across every running jail into a storm of bogus approval prompts that `yolo approve` itself refuses to allow (exit 6, `selection unknown`), with no clue in `yolo history` as to which pack or file caused it.
 
-**The shape.** Three uncontested layers — short bounded retry outside broker store locks plus atomic config/lockfile writes ([BSR-D1](#BSR-D1)), local-clone fallback alignment with `ID-14` ([BSR-D2](#BSR-D2)), and exact-cause surfacing on `yolo approve`'s final line and in `yolo history` ([BSR-D3](#BSR-D3)) — plus one owner policy call ([OQ-BSR1](#OQ-BSR1)) on unreadable *present* manifests in unrelated packs.
+**The shape.** Three uncontested layers — short bounded retry outside broker store locks plus atomic config/lockfile writes ([BSR-D1](#BSR-D1)), local-clone fallback alignment with `ID-14` ([BSR-D2](#BSR-D2)), and exact-cause surfacing on `yolo approve`'s final line and in `yolo history` ([BSR-D3](#BSR-D3)) — plus the settled [OQ-BSR1](#OQ-BSR1) rule for unreadable manifests and live-broker user-config syntax errors.
 
-**Cost.** Up to 250 ms latency on genuinely failing authority reads outside broker store locks; if [OQ-BSR1](#OQ-BSR1) chooses Option B, a wider accepted residual window on [ID-14](../reference/git-broker.md#ID-14) for unreadable non-core manifests during approvals (never during launches or `yolo check`).
+**Cost.** Up to 250 ms latency on genuinely failing authority reads outside broker store locks, plus a wider accepted residual window on [ID-14](../reference/git-broker.md#ID-14) for unreadable non-core manifests and last-known-good pre-edit user config fallback during live broker reads (never during cold launches, `yolo check`, or `yolo config check`).
 
 **Start at [§1 Incident and root-cause diagnosis](#1-incident-and-root-cause-diagnosis)** — the code seams that turned one host blip into an undiagnosable `selection unknown` storm.
 
-**Needs your ruling:** [OQ-BSR1](#OQ-BSR1).
-
-**Reads with:** [`broker-selection-resilience-plan.md`](broker-selection-resilience-plan.md) (the companion plan seed — incomplete while [OQ-BSR1](#OQ-BSR1) is open), [`git-broker.md#ID-14`](../reference/git-broker.md#ID-14) (the standing 2026-11-25 owner ruling on skipping absent packs for broker approvals), and [`jail-history.md`](../reference/jail-history.md) (how workspace events and `on_request` hook failures are recorded).
+**Reads with:** [`broker-selection-resilience-plan.md`](broker-selection-resilience-plan.md) (the companion build plan), [`git-broker.md#ID-14`](../reference/git-broker.md#ID-14) (the standing 2026-11-25 owner ruling on skipping absent packs for broker approvals), and [`jail-history.md`](../reference/jail-history.md) (how workspace events and `on_request` hook failures are recorded).
 
 ---
 
@@ -102,44 +99,23 @@ Three parts of the fix are pure reliability and observability improvements that 
 
 ---
 
-## 3. The TCB boundary tension with `ID-14`
+## 3. Unreadable manifests and live-broker config fallback
 
-Sections 2.1–2.3 eliminate short transient blips (≤ 250 ms), local-clone fallback failures, and blind `selection unknown` diagnostics. One real-world case remains: **an unrelated local pack whose `pack.toml` / `pack.json` IS present on disk, but is unparseable or unreadable for seconds or minutes** (e.g., mid-edit, unresolved git merge conflict, or broken local checkout — matching the 36-second window observed on 2026-12-08).
+Sections 2.1–2.3 eliminate short transient blips (≤ 250 ms), local-clone fallback failures, and blind `selection unknown` diagnostics. Two longer-lived edit states remain: an unrelated local pack whose manifest IS present on disk but temporarily unparseable (e.g., mid-edit, two-step pack addition, or git merge conflict for 30+ seconds), and a user-level `config.toml` temporarily saved with a syntax error while jails are already running.
 
-This directly confronts the standing owner ruling [ID-14](../reference/git-broker.md#ID-14) (2026-11-25):
+By owner ruling ([OQ-BSR1](#OQ-BSR1), 2026-12-08, extending [ID-14](../reference/git-broker.md#ID-14)):
 
-- Owner's words (2026-11-25): *"I don't think I want to be skipping any packs, although I could be convinced that just for these approvals that maybe you could skip a pack, because that seems safe."*
-- `ID-14` drew the fail-closed line at **absent artifacts only**: a vanished local directory or an unfetched remote pack is skipped, while **an unreadable or invalid manifest that IS present** still fails closed and withdraws `git`/`github` authority.
-- **Why `ID-14` drew that line:** If a present pack's manifest is unparseable, yolo cannot read whether that pack declares a duplicate `source = "git"` or `source = "github"` broker (which would be a duplicate-ownership collision) or a selected profile.
-- **Why a cached "last known non-broker" classification is rejected (not offered below):** Caching pack declarations across reads violates yolo's core invariant that host brokers reread user config and packs fresh on every call, introduces stale-state invalidation bugs across processes (`yolo approve` is short-lived, broker daemons are long-lived), and still fails on the first read after daemon start.
-
-Whether to preserve `ID-14`'s fail-closed line on unreadable present manifests or widen `ID-14`'s residual window to isolate shipped core brokers (`git`, `github`) from unrelated broken packs is a genuine security-posture vs. reliability policy call for the owner ([OQ-BSR1](#OQ-BSR1)).
+- **Unreadable present manifests in unrelated packs:** An additional pack cannot narrow another broker's ceiling, so broker authority reads (`readableBrokerSelection`, `UserScopeSelectedPacksWithNotes`, `approvalStores`) apply every syntactically valid manifest and skip any unrelated pack whose present manifest is unreadable or invalid, emitting a loud note naming the pack and parse error. All `ID-14` guards remain intact (never skip embedded `git`/`github`, a pack named like a shipped pack, a duplicate-named entry, or a pack needed for a selected profile). Cold launches, `yolo check`, and `yolo config check` remain strictly fail-closed.
+- **Last known-good pre-edit user config on live-broker hot-reload:** When a long-lived host broker daemon rereads user-level `config.toml` (and its included fragments) and hits a syntax error beyond [BSR-D1](#BSR-D1)'s bounded retry, it falls back to the last known-good pre-edit user config already loaded by that running broker, emitting a loud diagnostic naming the config path and parse error rather than stripping standing authority from already-running jails. Cold launches, initial broker startup with no prior known-good config, `yolo check`, and `yolo config check` remain strictly fail-closed; once the syntax error is fixed, the next reread immediately adopts the new config.
 
 ---
 
-## 4. Open Questions
-
-1. 💬 **OQ-BSR1: When an unrelated local pack's manifest IS present on disk but temporarily unreadable or invalid (e.g. mid-edit or git merge conflict for 30+ seconds), should shipped core brokers (`git`, `github`) keep their standing and `yolo approve` authority, or stay fail-closed per `ID-14`?**
-
-   During the 2026-12-08 incident, `git` standing authority and `yolo approve` failed for at least 36 seconds (`11:19:59` → `11:20:35`) before recovering at `11:20:59`. [BSR-D1](#BSR-D1) (250 ms bounded retry) and [BSR-D2](#BSR-D2) (local-clone origin fallback) cover millisecond save/lock races and uncached local-clone fallbacks, and [BSR-D3](#BSR-D3) ensures any remaining `selection unknown` names the exact failing pack and error. Only a multi-second broken/unreadable present manifest in an unrelated local pack still depends on this choice.
-
-   - **A — Keep `ID-14`'s fail-closed line on unreadable present manifests.** Shipped `git`/`github` brokers continue to fail closed if any selected pack has an unreadable/invalid manifest on disk (beyond the 250 ms retry in [BSR-D1](#BSR-D1)). `ID-14`'s TCB residual window does not widen, and [BSR-D3](#BSR-D3) immediately names the exact broken pack and parse error in `yolo approve` and `yolo history` so the user fixes it in seconds.
-   - **B — Isolate shipped core brokers (`git`, `github`) from unreadable present manifests in unrelated packs.** In broker authority reads only (`readableBrokerSelection` and `UserScopeSelectedPacksWithNotes` / `approvalStores`), if an unrelated pack (not embedded `git`/`github`, not named like a shipped pack, not duplicate-named, and not needed for a selected profile) has an unreadable/invalid manifest, skip it with a loud note naming the pack and error so shipped `git`/`github` keep their standing and `yolo approve` authority. Non-core/unknown pack brokers still fail closed, and launches / `yolo check` / `yolo config check` still refuse the broken pack strictly. **Trade-off:** widens `ID-14`'s accepted residual window — if a user edited a non-`git`-named pack to add a duplicate `source = "git"` broker and left a syntax error in it, broker authority reads would skip it until fixed (launches still refuse).
-
-   <!-- vantage: question id=OQ-BSR1 leaning="B — isolate shipped core brokers (git, github) from unreadable present manifests in unrelated packs, with loud notes and all ID-14 guards intact. Shipped git/github manifests are embedded in the binary and their allow.git/allow.github ceilings live in config.toml (which remains strictly fail-closed); letting a typo in an unrelated local skills pack break git push approvals across every running jail is the exact spam failure mode reported, and the residual window (a broken non-git-named pack trying to declare a duplicate git source) is narrow and refused at launch." -->
-
-   _Leaning:_ B — isolate shipped core brokers (`git`, `github`) from unreadable present manifests in unrelated packs, with loud notes and all `ID-14` guards intact. Shipped `git`/`github` manifests are embedded in the binary and their `allow.git`/`allow.github` ceilings live in `config.toml` (which remains strictly fail-closed); letting a typo in an unrelated local skills pack break git push approvals across every running jail is the exact spam failure mode reported, and the residual window (a broken non-`git`-named pack trying to declare a duplicate `git` source) is narrow and refused at launch.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
----
-
-## 5. Decision Ledger
+## 4. Decision Ledger
 
 | ID | Decision | Date | Owner / Source | Reversible by |
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="BSR-D1"></a>**BSR-D1** | **Short bounded retry outside broker store locks + atomic config/lockfile writes.** Broker authority reads retry transient filesystem, truncated-config/lockfile, and git-lock errors up to 3 times (`25ms`, `75ms`, `150ms`; `250ms` max, injected sleep seam), executing 0 retries while `brokerlock.Held()` is true; never retry deterministic policy/semantic refusals. Audit yolo-owned config/lockfile writers to use atomic temp-file + rename. | 2026-12-08 | Designer decision (from operator request) | Owner |
 | <a id="BSR-D2"></a>**BSR-D2** | **Align local-clone (`local`) fallback with `ID-14`.** When `ResolveWorkingTree` fails and falls back to an uncached origin (`missingArtifactKinds`), allow in-line fetch (outside broker store locks) or `ID-14` skip with a loud note naming the pack, working-tree fallback reason, and origin error, keeping all `ID-14` shadowing/duplicate/profile guards. | 2026-12-08 | Designer decision (from operator request) | Owner |
 | <a id="BSR-D3"></a>**BSR-D3** | **Surface exact pack/config path and error on `yolo approve`'s final line and in `yolo history`.** Embed `(cause: <pack or config>: <error>)` before trailing advice on the final stderr line of `yolo approve` so `brokerhook.failureLine()` (`FailureLineMax = 240`) preserves it; record `authorityErr` in `yolo history` when `gitbroker`/`ghbroker` withholds standing authority. | 2026-12-08 | Designer decision (from operator request) | Owner |
-| [`ID-14`](../reference/git-broker.md#ID-14) | **Standing owner ruling (referenced, not modified here).** Absent artifacts (vanished local dir, unfetched remote) are fetched in line or skipped for broker approvals only; unreadable present manifests stay fail-closed unless [OQ-BSR1](#OQ-BSR1) widens this line. | 2026-11-25 | Owner ruling (verbatim in `git-broker.md#ID-14`) | Owner |
+| <a id="OQ-BSR1"></a>[**OQ-BSR1**](#OQ-BSR1) | **Apply syntactically valid manifests, isolate running brokers from unrelated unreadable manifests, and fall back to last known-good pre-edit user config on live-broker syntax errors.** Because an additional pack cannot narrow another broker's ceiling, broker authority reads skip unrelated unreadable present manifests with a loud note (keeping all `ID-14` guards), and live host broker daemons fall back to their previously loaded valid user config on hot-reload syntax errors with a loud note. Cold launches, initial broker startup without a prior valid config, `yolo check`, and `yolo config check` remain strictly fail-closed. See [§3](#3-unreadable-manifests-and-live-broker-config-fallback). | 2026-12-08 | Owner ruling (Vantage `114e957b`, extending `ID-14`) | Owner |
+| [`ID-14`](../reference/git-broker.md#ID-14) | **Standing owner ruling (referenced, extended by [OQ-BSR1](#OQ-BSR1)).** Absent artifacts (vanished local dir, unfetched remote) are fetched in line or skipped for broker approvals only; [OQ-BSR1](#OQ-BSR1) extends this isolation to unrelated unreadable present manifests and live-broker pre-edit user config fallback. | 2026-11-25 | Owner ruling (verbatim in `git-broker.md#ID-14`) | Owner |
