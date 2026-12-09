@@ -1042,7 +1042,7 @@ func applyHostFloor(pr richtext.Printer, out io.Writer, packs []*packload.Pack, 
 	// generations are (noteRetainedHostTreeVersions), and the line names their one cleanup.
 	if n := len(floor.RetainedVersions()); write && n > 0 {
 		pr.Printf("[dim]kept %d older version(s) of programs yolo installed on the host: a running host session may still read "+
-			"these bytes; stop all host agent sessions, then `yolo host apply --revert --assert` deletes them[/dim]", n)
+			"these bytes; stop all host agent sessions, then `yolo prune --apply` deletes them[/dim]", n)
 	}
 	return rc
 }

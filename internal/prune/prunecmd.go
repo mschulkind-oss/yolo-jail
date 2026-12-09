@@ -843,6 +843,66 @@ func Run(opts Options) int {
 		totalSaved += hostFloorBytes
 	}
 
+	// --- Retained host agent floor versions ---
+	// Older complete install directories no record currently serves (e.g. superseded by an
+	// upgrade or left after a pack was deselected). Host sessions have no process-to-version
+	// liveness record, so `yolo host apply --assert` retains them and warns; `yolo prune`
+	// is their explicit cleanup, with the same running-session warning.
+	var hostFloorRetainedBytes int64
+	var hostFloorRetainedItems int
+	{
+		p.line("")
+		p.line("[bold]Retained host agent floor versions[/bold]")
+		bytes, items, names, rerr := PruneHostFloorRetained(joinPath(gs, hostFloorLeaf), apply)
+		hostFloorRetainedBytes = bytes
+		hostFloorRetainedItems = items
+		if items > 0 {
+			p.line("  [yellow]Warning: a running host session may still read these bytes; stop all host agent sessions before deleting them[/yellow]")
+			p.line(fmt.Sprintf("  %s: %s across %s older program version(s) in %s/",
+				verb(apply, "would remove", "removed"), FmtBytes(bytes), fmtComma(items), hostFloorLeaf))
+			for _, n := range names {
+				p.line("    [dim]" + n + "[/dim]")
+			}
+		} else if rerr == nil {
+			p.line("  [dim]none[/dim]")
+		}
+		if rerr != nil {
+			p.line(fmt.Sprintf("  [bold red]FAILED — %v[/bold red]", rerr))
+			declinedSweep = true
+		}
+		totalSaved += hostFloorRetainedBytes
+	}
+
+	// --- Retained patched-extension host builds ---
+	// Unlinked versioned directories under host-trees/ (docs/reference/pi-extensions.md §8.3).
+	// Host sessions have no process-to-version liveness record, so `yolo host apply --assert`
+	// retains them and warns; `yolo prune` is their explicit cleanup, with the same
+	// running-session warning.
+	var hostTreesBytes int64
+	var hostTreesItems int
+	{
+		p.line("")
+		p.line("[bold]Retained patched-extension host builds[/bold]")
+		bytes, items, names, terr := PruneHostTrees(joinPath(gs, hostTreesLeaf), joinPath(gs, "host-skills-manifest.json"), apply)
+		hostTreesBytes = bytes
+		hostTreesItems = items
+		if items > 0 {
+			p.line("  [yellow]Warning: a running host session may still read these bytes; stop all host agent sessions before deleting them[/yellow]")
+			p.line(fmt.Sprintf("  %s: %s across %s older patched-extension build(s) in %s/",
+				verb(apply, "would remove", "removed"), FmtBytes(bytes), fmtComma(items), hostTreesLeaf))
+			for _, n := range names {
+				p.line("    [dim]" + n + "[/dim]")
+			}
+		} else if terr == nil {
+			p.line("  [dim]none[/dim]")
+		}
+		if terr != nil {
+			p.line(fmt.Sprintf("  [bold red]FAILED — %v[/bold red]", terr))
+			declinedSweep = true
+		}
+		totalSaved += hostTreesBytes
+	}
+
 	// --- Ended host launches' session homes ---
 	// `yolo host`'s per-launch config directories (hostsessionhomes.go): each exec'd launch's is
 	// left for a later sweep, which the next launch runs too. Lease-gated, so the directory of a
@@ -1610,6 +1670,8 @@ func Run(opts Options) int {
 				{Name: "legacy_build_roots", Bytes: buildRootBytes, Count: buildRootDirs, Unit: "dirs"},
 				{Name: "host_render_archive", Bytes: hostArchiveBytes, Count: hostArchiveGens, Unit: "generations"},
 				{Name: "host_floor_interrupted", Bytes: hostFloorBytes, Count: hostFloorItems, Unit: "installs"},
+				{Name: "host_floor_retained", Bytes: hostFloorRetainedBytes, Count: hostFloorRetainedItems, Unit: "versions"},
+				{Name: "host_trees_retained", Bytes: hostTreesBytes, Count: hostTreesItems, Unit: "builds"},
 				{Name: "retired_loophole_state", Bytes: loopholeStateBytes, Count: loopholeStateGens, Unit: "generations"},
 				{Name: "superseded_captures", Bytes: captureBytes, Count: captureEntries, Unit: "entries"},
 				{Name: "embedded_pack_trees", Bytes: embeddedTreeBytes, Count: embeddedTreeCount, Unit: "trees"},

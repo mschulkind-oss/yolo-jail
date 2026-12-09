@@ -31,6 +31,10 @@ var imageDeliveryLeaf = filepath.Base(paths.ImageDeliveryDirUnder(string(filepat
 // paths.HostFloorDirUnder for the same reason as embeddedPacksLeaf.
 var hostFloorLeaf = filepath.Base(paths.HostFloorDirUnder(string(filepath.Separator)))
 
+// hostTreesLeaf is the state-dir child holding the host's patched-extension builds, read off
+// paths.HostTreesDirUnder for the same reason as embeddedPacksLeaf.
+var hostTreesLeaf = filepath.Base(paths.HostTreesDirUnder(string(filepath.Separator)))
+
 // killPID sends SIGTERM (or SIGKILL when force) to pid. A missing/dead target
 // yields an error the caller ignores (best-effort reap).
 func killPID(pid int, force bool) error {

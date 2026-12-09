@@ -1,6 +1,8 @@
 package prune
 
 import (
+	"path/filepath"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 )
 
@@ -21,4 +23,37 @@ import (
 // long an install takes.
 func PruneHostFloor(dir string, apply bool) (bytesRemoved int64, itemsRemoved int) {
 	return (&hostfloor.Floor{Dir: dir}).Sweep(apply)
+}
+
+// PruneHostFloorRetained reports and (when apply is true) deletes retained older host-floor
+// program versions — complete install directories no record currently serves
+// (hostfloor.Floor.RetainedVersions / RemoveRetainedVersions). Returns
+// (bytesRemoved, itemsRemoved, names, err); apply=false reports without touching disk.
+//
+// Callers must warn that a running host session may still read these bytes: host sessions have
+// no process-to-version liveness record, so deleting a retained version while a session is
+// reading it can break that session.
+func PruneHostFloorRetained(dir string, apply bool) (bytesRemoved int64, itemsRemoved int, names []string, err error) {
+	f := &hostfloor.Floor{Dir: dir}
+	retained := f.RetainedVersions()
+	if len(retained) == 0 {
+		return 0, 0, nil, nil
+	}
+	bytesByPath := make(map[string]int64, len(retained))
+	for _, v := range retained {
+		bytesByPath[v.Path] = dirSizeBytes(v.Path)
+	}
+	if !apply {
+		for _, v := range retained {
+			bytesRemoved += bytesByPath[v.Path]
+			names = append(names, v.Bin+"/"+filepath.Base(v.Path))
+		}
+		return bytesRemoved, len(retained), names, nil
+	}
+	removed, rerr := f.RemoveRetainedVersions()
+	for _, v := range removed {
+		bytesRemoved += bytesByPath[v.Path]
+		names = append(names, v.Bin+"/"+filepath.Base(v.Path))
+	}
+	return bytesRemoved, len(removed), names, rerr
 }

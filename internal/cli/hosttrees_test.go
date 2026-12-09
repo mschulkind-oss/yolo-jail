@@ -994,3 +994,20 @@ func TestHostUpdateUnsupportedTreeRefusesOnlyItsRequiredOwnerBeforeEffects(t *te
 		t.Fatalf("unsupported refusal lost reason/next step: %s", out.String())
 	}
 }
+
+func TestNoteRetainedHostTreeVersionsPointsToYoloPrune(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	oldDir := filepath.Join(paths.HostTreesDir(), "ext-slug", "v1")
+	if err := os.MkdirAll(oldDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	noteRetainedHostTreeVersions(richtext.Printer{W: &out, Color: false}, true)
+	got := out.String()
+	if !strings.Contains(got, "kept 1 older patched-extension build(s)") ||
+		!strings.Contains(got, "`yolo prune --apply` deletes them") ||
+		strings.Contains(got, "host apply --revert") {
+		t.Errorf("unexpected retained host-tree notice:\n%s", got)
+	}
+}

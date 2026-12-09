@@ -928,7 +928,7 @@ func noteRetainedHostTreeVersions(pr richtext.Printer, write bool) {
 		}
 	}
 	if retained > 0 {
-		pr.Printf("[dim]kept %d older patched-extension build(s): a running host session may still read these bytes; stop all host agent sessions, then `yolo host apply --revert --assert` deletes them[/dim]", retained)
+		pr.Printf("[dim]kept %d older patched-extension build(s): a running host session may still read these bytes; stop all host agent sessions, then `yolo prune --apply` deletes them[/dim]", retained)
 	}
 }
 
