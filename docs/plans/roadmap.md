@@ -209,6 +209,12 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [Broker selection resilience (`BSR-D1`–`BSR-D3`)](../design/broker-selection-resilience.md) — prevent transient unrelated-pack or config-edit blips from flipping shipped `git`/`github` brokers to `selection unknown`, and surface the exact failing pack/config and error on `yolo approve`'s final line and in `yolo history` ([companion plan seed](../design/broker-selection-resilience-plan.md)). `BSR-D1`–`BSR-D3` are settled as designer decisions (reversible by the owner); [OQ-BSR1](../design/broker-selection-resilience.md#OQ-BSR1) waits on the owner to decide whether unreadable *present* manifests in unrelated packs stay fail-closed per [`ID-14`](../reference/git-broker.md#ID-14) or are isolated from shipped `git`/`github` brokers.
 
+20. [Host-service readiness timeout ceiling (`SR-D1`)](../design/host-service-readiness-timeout.md#decision-ledger) —
+    build [the companion plan](../design/host-service-readiness-timeout-plan.md) (`t1`–`t2`): widen
+    `serviceReadyTimeoutDefault` in `internal/cli/run/loopholesruntime.go` from `5s` to `30s` with unit tests
+    pinning the widened ceiling and existing fast crash-exit handling, and update the four `docs/reference/`
+    current-values tables.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
