@@ -7,9 +7,10 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 type acLoginSeedProbe struct {
@@ -173,11 +174,7 @@ func TestACLoginSeedVerdictControls(t *testing.T) {
 // every host; this AST check makes them useless as a substitute if the real boot caller stops
 // checking that verdict or stops failing the test on a bad answer.
 func TestACLoginSeedBootCallerKeepsTheHardAssertion(t *testing.T) {
-	_, here, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("cannot locate the integration test source")
-	}
-	filename := filepath.Join(filepath.Dir(here), "applecontainerhome_test.go")
+	filename := filepath.Join(testutil.RepoRoot(t), "integration", "applecontainerhome_test.go")
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, filename, nil, 0)
 	if err != nil {

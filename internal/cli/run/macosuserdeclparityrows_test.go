@@ -5,13 +5,13 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
-	goruntime "runtime"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // declParityMacSetup is the setup the Mac test's launch runs under: macosUserRunProbe launches
@@ -127,12 +127,7 @@ type macosDeclParitySource struct {
 // any of them is missing, because a skip would silently stop checking every row.
 func readMacosDeclParitySource(t *testing.T) macosDeclParitySource {
 	t.Helper()
-	_, thisFile, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path — cannot locate the repo root")
-	}
-	path := filepath.Join(filepath.Dir(thisFile), "..", "..", "..",
-		"integration", "macosuserdeclparity_test.go")
+	path := filepath.Join(testutil.RepoRoot(t), "integration", "macosuserdeclparity_test.go")
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, nil, 0)
 	if err != nil {

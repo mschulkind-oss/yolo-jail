@@ -46,6 +46,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 const (
@@ -385,11 +386,7 @@ func warmupSkipReason(getenv func(string) string) string {
 // (integration/) — via runtime.Caller so it is independent of the working
 // directory the test binary is launched from.
 func moduleRoot() (string, error) {
-	_, thisFile, _, ok := goruntime.Caller(0)
-	if !ok {
-		return "", fmt.Errorf("runtime.Caller(0) failed")
-	}
-	return filepath.Dir(filepath.Dir(thisFile)), nil
+	return testutil.FindRepoRoot()
 }
 
 // ensureNixInPath ports conftest _ensure_nix_in_path: on darwin, prepend the

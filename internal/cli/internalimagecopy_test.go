@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	goruntime "runtime"
 	"strings"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 const imageCopyRootlessInfo = `{"host":{"security":{"rootless":true}},"store":{"graphDriverName":"overlay",` +
@@ -100,11 +100,7 @@ func TestImageCopyRefusesWhatALaunchDoesNotWrite(t *testing.T) {
 // the verb is worthless if `just load` goes back to spelling the copy in shell,
 // which is how its store spec lost the driver options the launch carries.
 func TestJustLoadCopiesThroughTheImageCopyVerb(t *testing.T) {
-	_, thisFile, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path")
-	}
-	body, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "..", "Justfile"))
+	body, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "Justfile"))
 	if err != nil {
 		t.Fatal(err)
 	}

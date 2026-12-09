@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/json5"
@@ -12,6 +11,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
@@ -42,14 +42,7 @@ func selectedEmbeddedPackForReadableDeclarations(t *testing.T, name string) *pac
 
 func pathBackedOfficialPackForReadableDeclarations(t *testing.T, name string) *packload.Pack {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate test source")
-	}
-	root, err := filepath.Abs(filepath.Join(filepath.Dir(file), "..", "..", "packs", name))
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := filepath.Join(testutil.RepoRoot(t), "packs", name)
 	loaded, problems := packload.LoadDir(root, name)
 	if len(problems) != 0 {
 		t.Fatalf("load path-backed official pack %s: %v", name, problems)

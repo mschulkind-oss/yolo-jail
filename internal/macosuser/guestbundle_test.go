@@ -14,23 +14,19 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	goruntime "runtime"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
 
 func repoFile(t *testing.T, rel string) string {
 	t.Helper()
-	_, thisFile, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path")
-	}
-	body, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "..", rel))
+	body, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), rel))
 	if err != nil {
 		t.Fatalf("read %s: %v", rel, err)
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // stageBundle writes a complete flake bundle at root: flake.nix, flake.lock and, when
@@ -77,11 +78,7 @@ func stageBundleAtForArch(t *testing.T, root string, withBinaries bool, arch str
 }
 
 func TestRequiredJailBinariesMatchPublishedSets(t *testing.T) {
-	_, file, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path")
-	}
-	root := filepath.Join(filepath.Dir(file), "..", "..", "..")
+	root := testutil.RepoRoot(t)
 	flake, err := os.ReadFile(filepath.Join(root, "flake.nix"))
 	if err != nil {
 		t.Fatal(err)
@@ -270,11 +267,7 @@ func TestMountDestinationsSatisfyTheExeRelativeResolver(t *testing.T) {
 // non-coverage — the same shape of bug one level up.
 func flakeSource(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path — cannot locate the repo root")
-	}
-	root := filepath.Join(filepath.Dir(thisFile), "..", "..", "..")
+	root := testutil.RepoRoot(t)
 	body, err := os.ReadFile(filepath.Join(root, "flake.nix"))
 	if err != nil {
 		t.Fatalf("read flake.nix at the resolved repo root %s: %v", root, err)

@@ -6,12 +6,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // stubRun builds a RunFunc keyed by the joined argv, returning canned stdout
@@ -818,11 +818,7 @@ func TestOwnerLabelSpellingMatchesTheFlake(t *testing.T) {
 // only purpose is to be imported by tests in five unrelated packages.)
 func pruneRepoRoot(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path — cannot locate the repo root")
-	}
-	root := filepath.Join(filepath.Dir(thisFile), "..", "..")
+	root := testutil.RepoRoot(t)
 	if _, err := os.Stat(filepath.Join(root, "flake.nix")); err != nil {
 		t.Fatalf("no flake.nix at the resolved repo root %s: %v", root, err)
 	}

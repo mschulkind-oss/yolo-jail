@@ -3,7 +3,6 @@ package run
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 func TestMechanicsProducedSetupReachesRenderedMechanicsMap(t *testing.T) {
@@ -293,8 +293,7 @@ func TestMechanicsHostFileFactUsesEmittedBackingAndOriginalSource(t *testing.T) 
 	if got.OriginalSource != source || got.BackingSource != source || got.HostSource != source || got.Delivery != "read-only bind from original host source" {
 		t.Fatalf("host_files path did not use actual argv backing and preserve origin: %#v", got)
 	}
-	_, testSource, _, _ := runtime.Caller(0)
-	runSource, err := os.ReadFile(filepath.Join(filepath.Dir(testSource), "run.go"))
+	runSource, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "internal", "cli", "run", "run.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,11 +322,7 @@ func TestAppliedMechanicsSnapshotDoesNotAdoptCurrentWorkspaceTextOrSkills(t *tes
 }
 
 func TestFreshMechanicsRefreshFollowsStoreAndHostFileDecisions(t *testing.T) {
-	_, source, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller could not locate this test")
-	}
-	body, err := os.ReadFile(filepath.Join(filepath.Dir(source), "run.go"))
+	body, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "internal", "cli", "run", "run.go"))
 	if err != nil {
 		t.Fatal(err)
 	}

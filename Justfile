@@ -75,7 +75,7 @@ dev *args:
 dev-storybook port="8765":
     #!/usr/bin/env bash
     set -euo pipefail
-    YOLO_UPDATE_APPROVAL_FIXTURES=1 go test -count=1 -run 'TestManifestsAreFolded|TestGalleryIsCurrent' ./internal/approvalfixtures/ >/dev/null
+    YOLO_UPDATE_APPROVAL_FIXTURES=1 go test -trimpath -count=1 -run 'TestManifestsAreFolded|TestGalleryIsCurrent' ./internal/approvalfixtures/ >/dev/null
     dir="$PWD/docs/design/approval-experience/gallery"
     echo "gallery: $dir/index.html"
     echo "open:    http://127.0.0.1:{{port}}/index.html"
@@ -256,7 +256,7 @@ cachix-push CACHE="yolo-jail":
 
 # Run all tests (Go unit + Go container integration suite)
 test:
-    python3 scripts/go_packages.py run go test -short
+    python3 scripts/go_packages.py run go test -short -trimpath
     # YOLO_TEST_REAL_PACK_INSTALLS keeps the tests that install a shipped pack's program
     # from its VENDOR. CI does not set it on the push path — that question is asked on a
     # `packs/**` change and weekly instead, because no commit can cause a vendor's release
@@ -277,7 +277,7 @@ test-integration-sharded shards="4" *args:
 # afterward fails the recipe, named (scripts/tmp-leak-gate.py says how to find and fix one).
 # No switch turns it off; a leak is fixed in the test that made it.
 test-fast:
-    python3 scripts/tmp-leak-gate.py python3 scripts/go_packages.py run go test -short -timeout=3h
+    python3 scripts/tmp-leak-gate.py python3 scripts/go_packages.py run go test -short -trimpath -timeout=3h
 
 # Mutation-fuzz every Fuzz* target for `fuzztime` each (scripts/run-fuzz.py). Deliberately NOT part
 # of check-ci or test-fast, which only replay the checked-in testdata/fuzz/ seeds. `just fuzz 2s`

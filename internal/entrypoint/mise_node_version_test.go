@@ -4,10 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // TestMiseSurfaceInstallsNoBakedRuntime enforces the "one runtime, one copy"
@@ -21,13 +21,7 @@ import (
 // Note the flake's pkgs.go (nativeBuildInputs) is only the host cross-compiler;
 // the jail go is the distinct imagePkgs.go entry.
 func TestMiseSurfaceInstallsNoBakedRuntime(t *testing.T) {
-	// Read the baked runtimes from flake.nix (repo root is two dirs up from this
-	// package: internal/entrypoint → internal → repo).
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	flakePath := filepath.Join(filepath.Dir(thisFile), "..", "..", "flake.nix")
+	flakePath := filepath.Join(testutil.RepoRoot(t), "flake.nix")
 	flake, err := os.ReadFile(flakePath)
 	if err != nil {
 		t.Skipf("cannot read flake.nix (%v) — skipping cross-check", err)

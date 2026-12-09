@@ -3,7 +3,6 @@ package run
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 func TestNativeMechanicsHostFileFactsReachProductionStaging(t *testing.T) {
@@ -60,11 +60,7 @@ func TestNativeMechanicsHostFileFactsReachProductionStaging(t *testing.T) {
 
 	// Pin the production caller: deleting the native staging handoff or moving it after
 	// suite composition must fail this test even though the isolated producer above works.
-	_, callerFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller could not locate native closure test")
-	}
-	runSource, err := os.ReadFile(filepath.Join(filepath.Dir(callerFile), "run.go"))
+	runSource, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "internal", "cli", "run", "run.go"))
 	if err != nil {
 		t.Fatal(err)
 	}

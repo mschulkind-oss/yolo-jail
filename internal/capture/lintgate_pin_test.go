@@ -22,9 +22,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	goruntime "runtime"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // lintedGOOS is the set of GOOS values the `lint` recipe analyzes, and the set this test
@@ -80,11 +81,7 @@ var unanalyzedFiles = map[string]string{
 // exists to catch into silent non-coverage one level up.
 func repoRootDir(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path — cannot locate the repo root")
-	}
-	root := filepath.Join(filepath.Dir(thisFile), "..", "..")
+	root := testutil.RepoRoot(t)
 	if _, err := os.Stat(filepath.Join(root, "flake.nix")); err != nil {
 		t.Fatalf("no flake.nix at the resolved repo root %s: %v", root, err)
 	}

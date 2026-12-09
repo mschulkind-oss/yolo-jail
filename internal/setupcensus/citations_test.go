@@ -20,20 +20,17 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // repoRoot is the checkout this test file sits in.
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path — cannot locate the repo root")
-	}
-	return filepath.Join(filepath.Dir(thisFile), "..", "..")
+	return testutil.RepoRoot(t)
 }
 
 // citation matches a parenthesized list naming a .go file, with the word before it, if any.

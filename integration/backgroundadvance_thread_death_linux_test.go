@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 const (
@@ -322,11 +323,7 @@ func testXBLeaderZombieTolerance(t *testing.T) {
 }
 
 func TestXBThreadDeathWaitIsUsedByTheSignalFixture(t *testing.T) {
-	_, thisFile, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("cannot locate Linux regression source")
-	}
-	source := filepath.Join(filepath.Dir(thisFile), "backgroundadvance_linux_test.go")
+	source := filepath.Join(testutil.RepoRoot(t), "integration", "backgroundadvance_linux_test.go")
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, source, nil, 0)
 	if err != nil {

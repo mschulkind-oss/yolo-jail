@@ -12,6 +12,8 @@ import (
 	goruntime "runtime"
 	"slices"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // All PIDs and observations here are synthetic. No cleanup is registered and no
@@ -107,8 +109,7 @@ func TestBackgroundAdvanceCaptureBuildHelperOwnership(t *testing.T) {
 // Pin the public killed caller to the tested adoption method: moving validation
 // into a disconnected helper or restoring raw PPID adoption must fail -short.
 func TestBackgroundAdvanceSignalsUsesGuardedHelperCapture(t *testing.T) {
-	_, here, _, _ := goruntime.Caller(0)
-	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(filepath.Dir(here), "backgroundadvance_linux_test.go"), nil, 0)
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(testutil.RepoRoot(t), "integration", "backgroundadvance_linux_test.go"), nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"testing"
 )
@@ -12,9 +11,12 @@ import (
 // buildYolo links the real hidden-command dispatcher into dir. A variable so the sharing test
 // can count builds without linking a binary.
 var buildYolo = func(dir string) ([]byte, error) {
-	_, source, _, _ := runtime.Caller(0)
-	cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "yolo"), "./cmd/yolo")
-	cmd.Dir = filepath.Join(filepath.Dir(source), "../..")
+	root, err := FindRepoRoot()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command("go", "build", "-trimpath", "-o", filepath.Join(dir, "yolo"), "./cmd/yolo")
+	cmd.Dir = root
 	return cmd.CombinedOutput()
 }
 

@@ -4,9 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // The ship set is spelled in THREE places and each one is silent when it is
@@ -49,11 +50,7 @@ var shipSetExemptCmds = map[string]bool{"goprobe": true}
 // non-coverage, which is the same shape of bug one level up.
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path — cannot locate the repo root")
-	}
-	root := filepath.Join(filepath.Dir(thisFile), "..", "..")
+	root := testutil.RepoRoot(t)
 	if _, err := os.Stat(filepath.Join(root, "flake.nix")); err != nil {
 		t.Fatalf("no flake.nix at the resolved repo root %s: %v", root, err)
 	}

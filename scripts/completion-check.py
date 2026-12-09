@@ -40,7 +40,7 @@ from go_packages import SHORT_TEST_TIMEOUT, package_patterns
 SCHEMA = 1
 # `just test-fast`'s go test, timeout included: without it go test's default of 10 minutes per
 # package applies, which internal/cli overruns on a Mac (go_packages.SHORT_TEST_TIMEOUT).
-SHORT_TEST = ["go", "test", "-short", f"-timeout={SHORT_TEST_TIMEOUT}"]
+SHORT_TEST = ["go", "test", "-short", "-trimpath", f"-timeout={SHORT_TEST_TIMEOUT}"]
 READERS_FILE = "scripts/completion-readers.json"
 
 # Changes to these are inputs to every check, or to the gate itself: full `just check-ci`.

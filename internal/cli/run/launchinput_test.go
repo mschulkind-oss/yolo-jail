@@ -23,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 const launchInputChildEnv = "YOLO_TEST_LAUNCH_INPUT_CHILD"
@@ -1114,11 +1115,7 @@ func TestFailedDaemonStartRemovesInputOnlyAfterObservedExit(t *testing.T) {
 // destination flock must be taken before the map mutex, just as publication
 // does. A reversed acquisition used to deadlock two simultaneous lifetimes.
 func TestLaunchInputCleanupLockOrder(t *testing.T) {
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("no source path")
-	}
-	tree, err := parser.ParseFile(token.NewFileSet(), filepath.Join(filepath.Dir(file), "launchinput.go"), nil, 0)
+	tree, err := parser.ParseFile(token.NewFileSet(), filepath.Join(testutil.RepoRoot(t), "internal", "cli", "run", "launchinput.go"), nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,10 +5,11 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
-	goruntime "runtime"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 func macosUserShellScripts(node ast.Node) []string {
@@ -255,10 +256,7 @@ func TestMacosUserRootSudoOperandSpellings(t *testing.T) {
 }
 
 func TestMacosUserSuiteRootSudoGuardUsesShellCommandScanner(t *testing.T) {
-	_, self, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("cannot locate this test source")
-	}
+	self := filepath.Join(testutil.RepoRoot(t), "integration", "macosusernorootsudo_test.go")
 	f, err := parser.ParseFile(token.NewFileSet(), self, nil, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
@@ -317,11 +315,7 @@ func TestMacosUserSuiteSpendsNoRootSudo(t *testing.T) {
 		"macosmachinereset_test.go:runNightlyMachineStep": {1, "the name of a stub written into a " +
 			"temporary PATH, so the nightly workflow's script runs no real sudo"},
 	}
-	_, self, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("cannot locate this package's directory")
-	}
-	files, err := filepath.Glob(filepath.Join(filepath.Dir(self), "*.go"))
+	files, err := filepath.Glob(filepath.Join(testutil.RepoRoot(t), "integration", "*.go"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("listing this package's Go files: %v (%d found)", err, len(files))
 	}

@@ -26,6 +26,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 	"reflect"
 	"runtime/debug"
 )
@@ -577,15 +578,11 @@ func auditedSealedMaterializationWitness(e *entrypoint.Env, r npmCaptureRecord) 
 
 func buildAuditedSealedCandidate(t *testing.T, ctx context.Context, root, owned string) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("source location unavailable")
-	}
 	actual, err := filepath.EvalSymlinks(filepath.Join(root, "internal/cli/programcapturesealedintegration_test.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	caller, err := filepath.EvalSymlinks(file)
+	caller, err := filepath.EvalSymlinks(filepath.Join(testutil.RepoRoot(t), "internal/cli/programcapturesealedintegration_test.go"))
 	if err != nil || caller != actual {
 		t.Fatal("test/source checkout differs")
 	}

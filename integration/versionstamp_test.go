@@ -15,6 +15,8 @@ import (
 	goruntime "runtime"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // TestTheJailsYoloCarriesItsMatchedBundleStamp pins the identity of the launcher
@@ -90,10 +92,7 @@ func TestTheJailsYoloCarriesItsMatchedBundleStamp(t *testing.T) {
 }
 
 func TestMatchedBundleStampTestUsesPairedLinuxHashAtCallsite(t *testing.T) {
-	_, source, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("cannot locate versionstamp_test.go to verify the matched-stamp callsite")
-	}
+	source := filepath.Join(testutil.RepoRoot(t), "integration", "versionstamp_test.go")
 	file, err := parser.ParseFile(token.NewFileSet(), source, nil, 0)
 	if err != nil {
 		t.Fatalf("parse versionstamp test source: %v", err)

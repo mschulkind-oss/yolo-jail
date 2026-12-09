@@ -18,9 +18,10 @@ package darwinpkg
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // readFlake returns flake.nix's source, or skips: an absent flake means a shipped
@@ -28,11 +29,7 @@ import (
 // flakeattr_test.go's cross-check).
 func readFlake(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "..", "flake.nix"))
+	data, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "flake.nix"))
 	if err != nil {
 		t.Skipf("cannot read flake.nix (%v) — skipping cross-check", err)
 	}

@@ -4,22 +4,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	goruntime "runtime"
 	"strings"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // justLoadBody is the `load` recipe's shebang body from the repository's Justfile, with its
 // recipe indent removed and `{{ runtime }}` rendered as rt, the way just would run it.
 func justLoadBody(t *testing.T, rt string) string {
 	t.Helper()
-	_, thisFile, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path")
-	}
-	src, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "..", "Justfile"))
+	src, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "Justfile"))
 	if err != nil {
 		t.Fatal(err)
 	}

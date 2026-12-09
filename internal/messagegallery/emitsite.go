@@ -66,8 +66,15 @@ func NormalizeFramePath(frameFile, repoRoot string) (relSlash, absPath string, o
 
 	cleaned := filepath.Clean(frameFile)
 	if !filepath.IsAbs(cleaned) {
+		// Under -trimpath, stdlib frames ("fmt/print.go") and external module
+		// frames ("golang.org/x/...") are relative paths without ModulePath.
+		// Only treat a relative path as in-repo when the file actually exists
+		// under repoRoot.
 		abs := filepath.Join(repoRoot, cleaned)
-		return filepath.ToSlash(cleaned), abs, true
+		if info, err := os.Stat(abs); err == nil && !info.IsDir() {
+			return filepath.ToSlash(cleaned), abs, true
+		}
+		return "", "", false
 	}
 
 	// Resolve symlinks (e.g. /var -> /private/var on darwin) before comparing with repoRoot.

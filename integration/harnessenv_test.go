@@ -89,7 +89,8 @@ sys.exit(17)
 		}
 	}
 	cmd.Env = append(env,
-		"PATH="+dir, "HOME="+dir, "YOLO_REPO_ROOT=/obsolete/checkout", "MATCHED_BUILD_CAPTURE="+capture)
+		"PATH="+dir, "HOME="+dir, "YOLO_REPO_ROOT=/obsolete/checkout",
+		"YOLO_TEST_REPO_ROOT="+root, "MATCHED_BUILD_CAPTURE="+capture)
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "building matched yolo bundle: exit status 17") ||
 		!strings.Contains(string(out), "matched build probe reached") {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // THE macos-user GATE — and the one property the whole suite rests on:
@@ -1086,11 +1087,7 @@ func TestMacosUserGateFailsARunThatExecutedNothing(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("no `go` on PATH, so the guard's call site in TestMain cannot be exercised")
 	}
-	_, thisFile, _, ok := goruntime.Caller(0)
-	if !ok {
-		t.Fatal("cannot locate this package's directory")
-	}
-	pkgDir := filepath.Dir(thisFile)
+	pkgDir := filepath.Join(testutil.RepoRoot(t), "integration")
 
 	run := func(declared bool) (int, string) {
 		t.Helper()

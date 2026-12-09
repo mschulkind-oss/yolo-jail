@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"runtime"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -27,6 +26,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/gitbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/gitproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // approvalcapture_test.go builds the real-supported fixtures of internal/approvalfixtures from
@@ -461,11 +461,8 @@ func acCompact(t *testing.T, raw json.RawMessage) string {
 }
 
 func acFixturesDir(t *testing.T) string {
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("cannot find the source directory")
-	}
-	return filepath.Join(filepath.Dir(file), "..", "approvalfixtures", "fixtures")
+	t.Helper()
+	return filepath.Join(testutil.RepoRoot(t), "internal", "approvalfixtures", "fixtures")
 }
 
 func acEvidence() []approvalfixtures.Evidence {

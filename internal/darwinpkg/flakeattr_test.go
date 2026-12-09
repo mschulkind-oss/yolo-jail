@@ -12,18 +12,14 @@ package darwinpkg
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 func TestFlakeExposesTheAttrsThisPackageRealizes(t *testing.T) {
-	// Repo root is two dirs up from this package (internal/darwinpkg → internal → repo).
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "..", "flake.nix"))
+	data, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "flake.nix"))
 	if err != nil {
 		t.Skipf("cannot read flake.nix (%v) — skipping cross-check", err)
 	}

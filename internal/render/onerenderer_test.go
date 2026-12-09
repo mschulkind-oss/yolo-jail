@@ -19,9 +19,10 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // engineEntries are the composition engine's two entries — the functions that ARE a
@@ -177,9 +178,5 @@ func walkGoFiles(t *testing.T, dir string, fn func(path string, file *ast.File))
 // test` run from any directory).
 func repoRootForRenderTest(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path — cannot locate the repo root")
-	}
-	return filepath.Dir(filepath.Dir(filepath.Dir(thisFile)))
+	return testutil.RepoRoot(t)
 }

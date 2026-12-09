@@ -128,4 +128,10 @@ func (p *prompter) Report() {
 	if !reflect.DeepEqual(refShifted, ref1) {
 		t.Fatalf("expected identical EmitSiteRef after comment/blank shift:\ngot:  %+v\nwant: %+v", refShifted, ref1)
 	}
+
+	// Under -trimpath, stdlib and external module frames are relative paths without
+	// ModulePath and must be classified as outside the repository.
+	if rel, abs, ok := NormalizeFramePath("fmt/print.go", tmp); ok {
+		t.Fatalf("stdlib -trimpath frame should be outside repo, got rel=%q abs=%q", rel, abs)
+	}
 }

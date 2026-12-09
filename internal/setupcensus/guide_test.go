@@ -20,13 +20,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 const guideRel = "userguide/reference/settings-per-setup.md"
@@ -66,11 +66,7 @@ func splitRow(line string) []string {
 // guideRows reads every table of the guide whose header names all four setups.
 func guideRows(t *testing.T) []guideRow {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller gave no source path — cannot locate the repo root")
-	}
-	path := filepath.Join(filepath.Dir(thisFile), "..", "..", guideRel)
+	path := filepath.Join(testutil.RepoRoot(t), guideRel)
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", guideRel, err)

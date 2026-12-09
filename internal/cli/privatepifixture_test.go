@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -24,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 const privateOfficialPackage = "opencode-ai"
@@ -405,8 +405,7 @@ func privateOfficialProducer(t *testing.T) (*selectedNPMFixture, run.ProgramCapt
 	if err := os.Chmod(filepath.Join(f.tools, "npm"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	_, file, _, _ := runtime.Caller(0)
-	source := filepath.Clean(filepath.Join(filepath.Dir(file), "../.."))
+	source := testutil.RepoRoot(t)
 	for _, name := range []string{"flake.nix", "flake.lock"} {
 		data, err := os.ReadFile(filepath.Join(source, name))
 		if err != nil {

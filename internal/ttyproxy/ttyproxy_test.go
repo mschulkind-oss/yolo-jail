@@ -24,6 +24,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 	"golang.org/x/sys/unix"
 )
 
@@ -3563,11 +3564,7 @@ func callContainsIdentifier(call *ast.CallExpr, name string) bool {
 
 func mustCurrentTestFile(t *testing.T) string {
 	t.Helper()
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate test source")
-	}
-	return filename
+	return filepath.Join(testutil.RepoRoot(t), "internal", "ttyproxy", "ttyproxy_test.go")
 }
 
 func TestPtySlaveDescriptorsHaveSingleFileOwners(t *testing.T) {
