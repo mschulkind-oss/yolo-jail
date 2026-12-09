@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,25 +17,30 @@ import (
 )
 
 const (
-	workflowPath = ".github/workflows/ci.yml"
-	branch       = "main"
-	event        = "push"
-	pageSize     = 100
-	maxPages     = 1000
+	workflowFile        = "ci.yml"
+	workflowPath        = ".github/workflows/" + workflowFile
+	branch              = "main"
+	event               = "push"
+	dispatchEvent       = "workflow_dispatch"
+	dispatchTitlePrefix = "CI release "
+	dispatchAppearMax   = 5 * time.Minute
+	pageSize            = 100
+	maxPages            = 1000
 )
 
 type gate struct {
-	repo       string
-	sha        string
-	token      string
-	client     *http.Client
-	baseURL    string
-	now        func() time.Time
-	sleep      func(context.Context, time.Duration) error
-	timeout    time.Duration
-	pollEvery  time.Duration
-	requestMax time.Duration
-	deadline   time.Time
+	repo              string
+	sha               string
+	token             string
+	client            *http.Client
+	baseURL           string
+	now               func() time.Time
+	sleep             func(context.Context, time.Duration) error
+	timeout           time.Duration
+	pollEvery         time.Duration
+	requestMax        time.Duration
+	deadline          time.Time
+	dispatchOnMissing bool
 }
 
 type proof struct {
@@ -111,6 +117,7 @@ func (g *gate) wait(parent context.Context) (proof, error) {
 		return proof{}, errors.New("the Actions workflow identity did not match the required CI workflow")
 	}
 
+	var dispatched *ciDispatch
 	for {
 		if err := api.checkDeadline(ctx, deadline); err != nil {
 			return proof{}, err
@@ -119,64 +126,69 @@ func (g *gate) wait(parent context.Context) (proof, error) {
 		if err != nil {
 			return proof{}, err
 		}
-		latest := newestEligible(runs, g.repo, g.sha, wf.ID)
-		if latest != nil {
-			current, err := api.getRun(ctx, latest.ID)
+		decision := decidePollAction(runs, g.repo, g.sha, wf.ID, g.dispatchOnMissing, dispatched, api.now())
+		if decision.run != nil {
+			current, err := api.getRun(ctx, decision.run.ID)
 			if err != nil {
 				return proof{}, err
 			}
-			if !eligible(current, g.repo, g.sha, wf.ID) || current.RunNumber != latest.RunNumber {
+			if !eligible(current, g.repo, g.sha, wf.ID) || current.RunNumber != decision.run.RunNumber {
 				return proof{}, errors.New("selected Actions run changed identity or no longer proves the requested commit")
 			}
-			switch current.Status {
-			case "queued", "in_progress", "waiting", "pending", "requested":
-				// Keep polling the newest matching run; an older green run cannot substitute.
-			case "completed":
-				if current.Conclusion == "cancelled" {
-					// ci.yml cancels a run when a newer push to main supersedes it, so the
-					// exact commit being released can be left with no finished run.
-					return proof{}, fmt.Errorf("latest matching CI run %d was cancelled, most likely "+
-						"superseded by a newer push to main; re-run it with `gh run rerun %d -R %s` "+
-						"(this cancels any newer CI run still in progress on main), wait for it to "+
-						"pass, then request the release again", current.ID, current.ID, g.repo)
-				}
-				if current.Conclusion != "success" {
-					return proof{}, errors.New("latest matching CI run did not conclude success")
-				}
-				if current.RunAttempt < 1 {
-					return proof{}, errors.New("completed CI run has no valid attempt number")
-				}
-				if err := api.requireJobs(ctx, current.ID, current.RunAttempt); err != nil {
-					return proof{}, err
-				}
-				// Close the rerun/newer-run window as far as an API observation can: refresh
-				// both the candidate list and the selected run after reading attempt jobs.
-				freshRuns, err := api.listRuns(ctx, wf.ID)
-				if err != nil {
-					return proof{}, err
-				}
-				freshest := newestEligible(freshRuns, g.repo, g.sha, wf.ID)
-				freshRun, err := api.getRun(ctx, current.ID)
-				if err != nil {
-					return proof{}, err
-				}
-				if freshest == nil || freshest.ID != current.ID || freshest.RunNumber != current.RunNumber ||
-					!eligible(freshRun, g.repo, g.sha, wf.ID) || freshRun.Status != "completed" ||
-					freshRun.Conclusion != "success" || freshRun.RunAttempt != current.RunAttempt {
-					// Re-evaluate instead of accepting an attempt whose identity changed.
-					continue
-				}
-				if !safeRunURL(freshRun.HTMLURL, g.repo, freshRun.ID) {
-					return proof{}, errors.New("the Actions API returned an invalid run URL")
-				}
-				return proof{
-					Repository: g.repo, SHA: g.sha, WorkflowID: wf.ID, WorkflowPath: workflowPath,
-					Branch: branch, Event: event, RunID: freshRun.ID, RunNumber: freshRun.RunNumber,
-					RunAttempt: freshRun.RunAttempt, HTMLURL: freshRun.HTMLURL, Conclusion: freshRun.Conclusion,
-				}, nil
-			default:
-				return proof{}, errors.New("latest matching CI run has an unrecognized status")
+			decision = evaluateRunDecision(&current, g.repo, g.sha, g.dispatchOnMissing)
+		}
+		switch decision.kind {
+		case actionPoll:
+			// Keep polling; an older green run cannot substitute.
+		case actionDispatch:
+			before := make(map[int64]bool, len(runs))
+			for _, r := range runs {
+				before[r.ID] = true
 			}
+			if err := api.dispatch(ctx); err != nil {
+				return proof{}, err
+			}
+			dispatched = &ciDispatch{before: before, at: api.now()}
+		case actionRefuse:
+			return proof{}, decision.reason
+		case actionVerifySuccess:
+			current := decision.run
+			if current.RunAttempt < 1 {
+				return proof{}, errors.New("completed CI run has no valid attempt number")
+			}
+			if err := api.requireJobs(ctx, current.ID, current.RunAttempt); err != nil {
+				return proof{}, err
+			}
+			// Close the rerun/newer-run window as far as an API observation can: refresh
+			// both the candidate list and the selected run after reading attempt jobs.
+			freshRuns, err := api.listRuns(ctx, wf.ID)
+			if err != nil {
+				return proof{}, err
+			}
+			var freshest *run
+			if dispatched != nil {
+				freshest = newestDispatched(freshRuns, g.repo, g.sha, wf.ID, dispatched.before)
+			} else {
+				freshest = newestEligible(freshRuns, g.repo, g.sha, wf.ID)
+			}
+			freshRun, err := api.getRun(ctx, current.ID)
+			if err != nil {
+				return proof{}, err
+			}
+			if freshest == nil || freshest.ID != current.ID || freshest.RunNumber != current.RunNumber ||
+				!eligible(freshRun, g.repo, g.sha, wf.ID) || freshRun.Status != "completed" ||
+				freshRun.Conclusion != "success" || freshRun.RunAttempt != current.RunAttempt {
+				// Re-evaluate instead of accepting an attempt whose identity changed.
+				continue
+			}
+			if !safeRunURL(freshRun.HTMLURL, g.repo, freshRun.ID) {
+				return proof{}, errors.New("the Actions API returned an invalid run URL")
+			}
+			return proof{
+				Repository: g.repo, SHA: g.sha, WorkflowID: wf.ID, WorkflowPath: workflowPath,
+				Branch: branch, Event: freshRun.Event, RunID: freshRun.ID, RunNumber: freshRun.RunNumber,
+				RunAttempt: freshRun.RunAttempt, HTMLURL: freshRun.HTMLURL, Conclusion: freshRun.Conclusion,
+			}, nil
 		}
 
 		if err := api.checkDeadline(ctx, deadline); err != nil {
@@ -219,8 +231,26 @@ func (g *gate) getWorkflow(ctx context.Context) (workflow, error) {
 }
 
 func (g *gate) listRuns(ctx context.Context, workflowID int64) ([]run, error) {
+	pushRuns, err := g.listRunsForQuery(ctx, workflowID, url.Values{
+		"event": {event}, "branch": {branch}, "head_sha": {g.sha}, "per_page": {strconv.Itoa(pageSize)},
+	})
+	if err != nil {
+		return nil, err
+	}
+	dispatchRuns, err := g.listRunsForQuery(ctx, workflowID, url.Values{
+		"event": {dispatchEvent}, "branch": {branch}, "per_page": {strconv.Itoa(pageSize)},
+	})
+	if err != nil {
+		return nil, err
+	}
+	all := make([]run, 0, len(pushRuns)+len(dispatchRuns))
+	all = append(all, pushRuns...)
+	all = append(all, dispatchRuns...)
+	return all, nil
+}
+
+func (g *gate) listRunsForQuery(ctx context.Context, workflowID int64, query url.Values) ([]run, error) {
 	endpoint := fmt.Sprintf("/repos/%s/actions/workflows/%d/runs", g.repo, workflowID)
-	query := url.Values{"event": {event}, "branch": {branch}, "head_sha": {g.sha}, "per_page": {strconv.Itoa(pageSize)}}
 	var all []run
 	for page := 1; page <= maxPages; page++ {
 		query.Set("page", strconv.Itoa(page))
@@ -239,6 +269,41 @@ func (g *gate) listRuns(ctx context.Context, workflowID int64) ([]run, error) {
 		query = next
 	}
 	return nil, errors.New("the Actions run pagination exceeded the safety limit")
+}
+
+func (g *gate) dispatch(ctx context.Context) error {
+	if err := g.checkDeadline(ctx, g.deadline); err != nil {
+		return err
+	}
+	body, err := json.Marshal(map[string]any{"ref": branch, "inputs": map[string]string{"sha": g.sha}})
+	if err != nil {
+		return errors.New("could not encode the CI dispatch request")
+	}
+	endpoint := strings.TrimRight(g.baseURL, "/") + "/repos/" + g.repo + "/actions/workflows/" + workflowFile + "/dispatches"
+	requestContext, cancel := context.WithTimeout(ctx, g.requestMax)
+	defer cancel()
+	req, err := http.NewRequestWithContext(requestContext, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return errors.New("could not construct the CI dispatch request")
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("Content-Type", "application/json")
+	if g.token != "" {
+		req.Header.Set("Authorization", "Bearer "+g.token)
+	}
+	response, err := g.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("the %s dispatch for %s did not reach the Actions API (not retried to avoid starting a second run); run `gh workflow run %s --repo %s --ref %s -f sha=%s` manually",
+			workflowFile, g.sha, workflowFile, g.repo, branch, g.sha)
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
+	response.Body.Close()
+	if response.StatusCode != http.StatusNoContent && response.StatusCode != http.StatusOK {
+		return fmt.Errorf("GitHub refused the %s dispatch for %s (HTTP %d); check that the token has actions: write or run `gh workflow run %s --repo %s --ref %s -f sha=%s` manually",
+			workflowFile, g.sha, response.StatusCode, workflowFile, g.repo, branch, g.sha)
+	}
+	return nil
 }
 
 func (g *gate) getRun(ctx context.Context, id int64) (run, error) {
@@ -461,17 +526,130 @@ func nextPage(header http.Header, current *url.URL, expectedPath string, expecte
 	return nil, nil
 }
 
+type ciDispatch struct {
+	before map[int64]bool
+	at     time.Time
+}
+
+type pollActionKind int
+
+const (
+	actionPoll pollActionKind = iota
+	actionDispatch
+	actionVerifySuccess
+	actionRefuse
+)
+
+type pollDecision struct {
+	kind   pollActionKind
+	run    *run
+	reason error
+}
+
+func decidePollAction(runs []run, repo, sha string, workflowID int64, dispatchOnMissing bool, dispatched *ciDispatch, now time.Time) pollDecision {
+	if dispatched != nil {
+		candidate := newestDispatched(runs, repo, sha, workflowID, dispatched.before)
+		if candidate == nil {
+			if now.Sub(dispatched.at) >= dispatchAppearMax {
+				return pollDecision{
+					kind: actionRefuse,
+					reason: fmt.Errorf("GitHub accepted the %s dispatch for %s, but no run titled %q appeared within %s; inspect with `gh run list --repo %s --workflow %s`",
+						workflowFile, sha, dispatchTitlePrefix+sha, dispatchAppearMax, repo, workflowFile),
+				}
+			}
+			return pollDecision{kind: actionPoll}
+		}
+		return evaluateRunDecision(candidate, repo, sha, false)
+	}
+	latest := newestEligible(runs, repo, sha, workflowID)
+	if latest == nil {
+		if dispatchOnMissing {
+			return pollDecision{kind: actionDispatch}
+		}
+		return pollDecision{kind: actionPoll}
+	}
+	return evaluateRunDecision(latest, repo, sha, dispatchOnMissing)
+}
+
+func evaluateRunDecision(r *run, repo, sha string, dispatchOnMissing bool) pollDecision {
+	switch r.Status {
+	case "queued", "in_progress", "waiting", "pending", "requested":
+		return pollDecision{kind: actionPoll, run: r}
+	case "completed":
+		if r.Conclusion == "cancelled" {
+			if r.Event == event && dispatchOnMissing {
+				return pollDecision{kind: actionDispatch}
+			}
+			if r.Event == event {
+				return pollDecision{
+					kind: actionRefuse,
+					reason: fmt.Errorf("latest matching CI run %d was cancelled, most likely superseded by a newer push to %s; "+
+						"dispatch an isolated proof with `gh workflow run %s --repo %s --ref %s -f sha=%s`, "+
+						"wait for it to pass, then request the release again",
+						r.ID, branch, workflowFile, repo, branch, sha),
+				}
+			}
+			return pollDecision{
+				kind: actionRefuse,
+				reason: fmt.Errorf("latest matching workflow_dispatch CI run %d was cancelled; "+
+					"dispatch a fresh proof with `gh workflow run %s --repo %s --ref %s -f sha=%s`, "+
+					"wait for it to pass, then request the release again",
+					r.ID, workflowFile, repo, branch, sha),
+			}
+		}
+		if r.Conclusion != "success" {
+			return pollDecision{
+				kind: actionRefuse,
+				reason: fmt.Errorf("latest matching CI run %d did not conclude success; "+
+					"inspect the failure with `gh run view %d --repo %s --log-failed` and resolve CI before requesting the release again",
+					r.ID, r.ID, repo),
+			}
+		}
+		return pollDecision{kind: actionVerifySuccess, run: r}
+	default:
+		return pollDecision{kind: actionRefuse, reason: errors.New("latest matching CI run has an unrecognized status")}
+	}
+}
+
 func eligible(candidate run, repo, sha string, workflowID int64) bool {
-	return candidate.ID > 0 && candidate.RunNumber > 0 && candidate.WorkflowID == workflowID &&
-		runWorkflowPath(candidate.Path) && candidate.HeadSHA == sha &&
-		candidate.HeadBranch == branch && candidate.Event == event &&
-		candidate.Repository.FullName == repo && candidate.HeadRepository.FullName == repo
+	if candidate.ID <= 0 || candidate.RunNumber <= 0 || candidate.WorkflowID != workflowID ||
+		!runWorkflowPath(candidate.Path) || candidate.HeadBranch != branch ||
+		candidate.Repository.FullName != repo || candidate.HeadRepository.FullName != repo {
+		return false
+	}
+	switch candidate.Event {
+	case event:
+		return candidate.HeadSHA == sha
+	case dispatchEvent:
+		return candidate.DisplayTitle == dispatchTitlePrefix+sha
+	default:
+		return false
+	}
 }
 
 func newestEligible(runs []run, repo, sha string, workflowID int64) *run {
 	eligibleRuns := make([]run, 0, len(runs))
 	for _, candidate := range runs {
 		if eligible(candidate, repo, sha, workflowID) {
+			eligibleRuns = append(eligibleRuns, candidate)
+		}
+	}
+	if len(eligibleRuns) == 0 {
+		return nil
+	}
+	sort.Slice(eligibleRuns, func(i, j int) bool {
+		if eligibleRuns[i].RunNumber == eligibleRuns[j].RunNumber {
+			return eligibleRuns[i].ID > eligibleRuns[j].ID
+		}
+		return eligibleRuns[i].RunNumber > eligibleRuns[j].RunNumber
+	})
+	return &eligibleRuns[0]
+}
+
+func newestDispatched(runs []run, repo, sha string, workflowID int64, before map[int64]bool) *run {
+	eligibleRuns := make([]run, 0, len(runs))
+	for _, candidate := range runs {
+		if candidate.Event == dispatchEvent && !before[candidate.ID] && eligible(candidate, repo, sha, workflowID) {
 			eligibleRuns = append(eligibleRuns, candidate)
 		}
 	}

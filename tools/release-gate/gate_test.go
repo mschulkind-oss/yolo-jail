@@ -24,14 +24,14 @@ func TestWaitReturnsExactCommitProof(t *testing.T) {
 	if err != nil {
 		t.Fatalf("wait: %v", err)
 	}
-	if got.SHA != testSHA || got.Repository != "owner/project" || got.RunID != 42 || got.RunAttempt != 3 || got.Conclusion != "success" {
-		t.Fatalf("proof = %+v, want exact SHA/repository and latest successful run 42 attempt 3", got)
+	if got.SHA != testSHA || got.Repository != "owner/project" || got.Event != "push" || got.RunID != 42 || got.RunAttempt != 3 || got.Conclusion != "success" {
+		t.Fatalf("proof = %+v, want exact SHA/repository, event=push, and latest successful run 42 attempt 3", got)
 	}
 	if api.jobAttempts[3] == 0 {
 		t.Fatal("latest attempt's jobs were not queried")
 	}
 	if api.queryMismatch {
-		t.Fatal("run listing omitted or changed required exact-SHA push filters")
+		t.Fatal("run listing omitted or changed required exact-SHA push/workflow_dispatch filters")
 	}
 }
 
@@ -101,9 +101,9 @@ func TestCompletedNonSuccessConclusionsRefuse(t *testing.T) {
 	}
 }
 
-func TestCancelledRunNamesTheRerun(t *testing.T) {
-	// ci.yml's concurrency group cancels a run a newer push supersedes; the refusal must name
-	// the re-run of that exact run and the retry, not only report the conclusion.
+func TestCancelledRunNamesWorkflowDispatch(t *testing.T) {
+	// ci.yml's concurrency group cancels a push run a newer push supersedes; the refusal must
+	// name an isolated workflow_dispatch for that exact SHA and the retry.
 	api := newFakeAPI()
 	api.runs = []run{testRun(61, 1, "completed", "cancelled")}
 	api.details[61] = []run{api.runs[0]}
@@ -112,7 +112,7 @@ func TestCancelledRunNamesTheRerun(t *testing.T) {
 	if err == nil {
 		t.Fatal("accepted a cancelled run")
 	}
-	for _, want := range []string{"gh run rerun 61 -R owner/project", "request the release again"} {
+	for _, want := range []string{"gh workflow run ci.yml --repo owner/project --ref main -f sha=" + testSHA, "request the release again"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %q does not name %q", err, want)
 		}
@@ -304,7 +304,7 @@ func TestLatestRunAppearingDuringFinalRefreshSupersedesGreenProof(t *testing.T) 
 	old := testRun(120, 1, "completed", "success")
 	newer := testRun(121, 1, "completed", "success")
 	api.runs = []run{old}
-	api.newRunAfterListCall = 2
+	api.newRunAfterPushListCall = 2
 	api.newerRun = &newer
 	api.details[120] = []run{old}
 	api.details[121] = []run{newer}
@@ -414,29 +414,34 @@ func (c *fakeClock) sleep(ctx context.Context, duration time.Duration) error {
 }
 
 type fakeAPI struct {
-	workflow            workflow
-	runs                []run
-	runsPages           map[int]runList
-	details             map[int64][]run
-	detailCalls         map[int64]int
-	jobMode             string
-	failureMode         string
-	failureStatus       int
-	retryStatus         int
-	retryRemaining      int
-	newRunAfterListCall int
-	newerRun            *run
-	queryMismatch       bool
-	paginateJobs        bool
-	blockWorkflow       bool
-	redirectTo          string
-	authSeen            bool
-	jobCalls            int
-	jobAttempts         map[int]int
-	jobPageCalls        map[int]int
-	runListCalls        int
-	runPageCalls        map[int]int
-	server              *httptest.Server
+	workflow                workflow
+	runs                    []run
+	runsPages               map[int]runList
+	details                 map[int64][]run
+	detailCalls             map[int64]int
+	jobMode                 string
+	failureMode             string
+	failureStatus           int
+	retryStatus             int
+	retryRemaining          int
+	newRunAfterPushListCall int
+	newerRun                *run
+	queryMismatch           bool
+	paginateJobs            bool
+	blockWorkflow           bool
+	redirectTo              string
+	authSeen                bool
+	jobCalls                int
+	jobAttempts             map[int]int
+	jobPageCalls            map[int]int
+	runListCalls            int
+	pushListCalls           int
+	runPageCalls            map[int]int
+	dispatchCalls           int
+	dispatchBodies          []string
+	dispatchStatus          int
+	onDispatch              func(api *fakeAPI)
+	server                  *httptest.Server
 }
 
 func newFakeAPI() *fakeAPI {
@@ -485,36 +490,71 @@ func (api *fakeAPI) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/actions/workflows/ci.yml/dispatches"):
+		api.dispatchCalls++
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err == nil {
+			encoded, _ := json.Marshal(body)
+			api.dispatchBodies = append(api.dispatchBodies, string(encoded))
+		}
+		if api.dispatchStatus != 0 {
+			http.Error(w, "dispatch refused", api.dispatchStatus)
+			return
+		}
+		if api.onDispatch != nil {
+			api.onDispatch(api)
+		}
+		w.WriteHeader(http.StatusNoContent)
 	case strings.HasSuffix(r.URL.Path, "/actions/workflows/ci.yml"):
 		api.writeJSON(w, api.workflow)
 	case strings.HasSuffix(r.URL.Path, "/actions/workflows/9/runs"):
 		api.runListCalls++
-		if r.URL.Query().Get("event") != event || r.URL.Query().Get("branch") != branch ||
-			r.URL.Query().Get("head_sha") != testSHA || r.URL.Query().Get("per_page") != fmt.Sprint(pageSize) {
+		q := r.URL.Query()
+		reqEvent := q.Get("event")
+		switch reqEvent {
+		case event:
+			api.pushListCalls++
+			if q.Get("branch") != branch || q.Get("head_sha") != testSHA || q.Get("per_page") != fmt.Sprint(pageSize) {
+				api.queryMismatch = true
+			}
+			if api.newerRun != nil && api.pushListCalls >= api.newRunAfterPushListCall {
+				api.runs = append(api.runs, *api.newerRun)
+				api.newerRun = nil
+			}
+		case dispatchEvent:
+			if q.Get("branch") != branch || q.Get("head_sha") != "" || q.Get("per_page") != fmt.Sprint(pageSize) {
+				api.queryMismatch = true
+			}
+		default:
 			api.queryMismatch = true
 		}
-		if api.newerRun != nil && api.runListCalls >= api.newRunAfterListCall {
-			api.runs = append(api.runs, *api.newerRun)
-		}
 		page := queryPage(r)
-		api.runPageCalls[page]++
-		if api.failureMode == "incomplete-runs" {
+		if reqEvent == event {
+			api.runPageCalls[page]++
+		}
+		var matching []run
+		for _, candidate := range api.runs {
+			if candidate.Event == reqEvent {
+				matching = append(matching, candidate)
+			}
+		}
+		if api.failureMode == "incomplete-runs" && reqEvent == event {
 			if page == 1 {
 				w.Header().Set("Link", api.paginationLink(r))
-				api.writeJSON(w, runList{TotalCount: 2, WorkflowRuns: api.runs})
+				api.writeJSON(w, runList{TotalCount: 2, WorkflowRuns: matching})
 			} else {
 				api.writeJSON(w, runList{TotalCount: 2})
 			}
 			return
 		}
-		if api.runsPages != nil {
+		if api.runsPages != nil && reqEvent == event {
 			if page == 1 {
 				w.Header().Set("Link", api.paginationLink(r))
 			}
 			api.writeJSON(w, api.runsPages[page])
 			return
 		}
-		api.writeJSON(w, runList{TotalCount: len(api.runs), WorkflowRuns: api.runs})
+		api.writeJSON(w, runList{TotalCount: len(matching), WorkflowRuns: matching})
 	case strings.Contains(r.URL.Path, "/actions/runs/") && strings.HasSuffix(r.URL.Path, "/jobs"):
 		api.serveJobs(w, r)
 	case strings.Contains(r.URL.Path, "/actions/runs/"):
@@ -635,6 +675,302 @@ func testRun(id int64, attempt int, status, conclusion string) run {
 		HeadSHA: testSHA, HeadBranch: branch, Event: event, Status: status, Conclusion: conclusion,
 		HTMLURL:    fmt.Sprintf("https://github.com/owner/project/actions/runs/%d", id),
 		Repository: repository{FullName: "owner/project"}, HeadRepository: repository{FullName: "owner/project"},
+	}
+}
+
+func testDispatchRun(id int64, attempt int, status, conclusion string) run {
+	return run{
+		ID: id, RunNumber: id, RunAttempt: attempt, WorkflowID: 9, Path: workflowPath,
+		HeadSHA: strings.Repeat("a", 40), HeadBranch: branch, Event: dispatchEvent,
+		DisplayTitle: dispatchTitlePrefix + testSHA,
+		Status:       status, Conclusion: conclusion,
+		HTMLURL:    fmt.Sprintf("https://github.com/owner/project/actions/runs/%d", id),
+		Repository: repository{FullName: "owner/project"}, HeadRepository: repository{FullName: "owner/project"},
+	}
+}
+
+func TestDecisionStateTable(t *testing.T) {
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	dispatched := &ciDispatch{before: map[int64]bool{10: true}, at: t0}
+
+	t.Run("active-run", func(t *testing.T) {
+		for _, status := range []string{"queued", "in_progress", "waiting", "pending", "requested"} {
+			r := testRun(20, 1, status, "")
+			if d := decidePollAction([]run{r}, "owner/project", testSHA, 9, false, nil, t0); d.kind != actionPoll || d.run == nil || d.run.ID != 20 {
+				t.Fatalf("status=%s dispatch=false: got %+v, want poll run 20", status, d)
+			}
+			if d := decidePollAction([]run{r}, "owner/project", testSHA, 9, true, nil, t0); d.kind != actionPoll || d.run == nil || d.run.ID != 20 {
+				t.Fatalf("status=%s dispatch=true: got %+v, want poll run 20", status, d)
+			}
+			dr := testDispatchRun(21, 1, status, "")
+			if d := decidePollAction([]run{testDispatchRun(10, 1, "completed", "cancelled"), dr}, "owner/project", testSHA, 9, true, dispatched, t0.Add(time.Minute)); d.kind != actionPoll || d.run == nil || d.run.ID != 21 {
+				t.Fatalf("status=%s already-dispatched: got %+v, want poll run 21", status, d)
+			}
+		}
+	})
+
+	t.Run("completed-success", func(t *testing.T) {
+		for _, r := range []run{testRun(30, 1, "completed", "success"), testDispatchRun(31, 1, "completed", "success")} {
+			if d := decidePollAction([]run{r}, "owner/project", testSHA, 9, false, nil, t0); d.kind != actionVerifySuccess || d.run == nil || d.run.ID != r.ID {
+				t.Fatalf("event=%s dispatch=false: got %+v, want verifySuccess", r.Event, d)
+			}
+			if d := decidePollAction([]run{r}, "owner/project", testSHA, 9, true, nil, t0); d.kind != actionVerifySuccess || d.run == nil || d.run.ID != r.ID {
+				t.Fatalf("event=%s dispatch=true: got %+v, want verifySuccess", r.Event, d)
+			}
+		}
+		dr := testDispatchRun(32, 1, "completed", "success")
+		if d := decidePollAction([]run{testDispatchRun(10, 1, "completed", "failure"), dr}, "owner/project", testSHA, 9, true, dispatched, t0.Add(time.Minute)); d.kind != actionVerifySuccess || d.run == nil || d.run.ID != 32 {
+			t.Fatalf("already-dispatched success: got %+v, want verifySuccess run 32", d)
+		}
+	})
+
+	t.Run("no-eligible-run", func(t *testing.T) {
+		if d := decidePollAction(nil, "owner/project", testSHA, 9, false, nil, t0); d.kind != actionPoll {
+			t.Fatalf("missing dispatch=false: got %+v, want poll", d)
+		}
+		if d := decidePollAction(nil, "owner/project", testSHA, 9, true, nil, t0); d.kind != actionDispatch {
+			t.Fatalf("missing dispatch=true: got %+v, want dispatch", d)
+		}
+		if d := decidePollAction([]run{testDispatchRun(10, 1, "completed", "success")}, "owner/project", testSHA, 9, true, dispatched, t0.Add(dispatchAppearMax-time.Second)); d.kind != actionPoll {
+			t.Fatalf("missing already-dispatched before timeout: got %+v, want poll (ignoring before ID 10)", d)
+		}
+		if d := decidePollAction(nil, "owner/project", testSHA, 9, true, dispatched, t0.Add(dispatchAppearMax)); d.kind != actionRefuse || !strings.Contains(d.reason.Error(), "gh run list --repo owner/project --workflow ci.yml") {
+			t.Fatalf("missing already-dispatched at timeout: got %+v, want appear-timeout refusal", d)
+		}
+	})
+
+	t.Run("push-cancelled", func(t *testing.T) {
+		cancelledPush := testRun(40, 1, "completed", "cancelled")
+		d := decidePollAction([]run{cancelledPush}, "owner/project", testSHA, 9, false, nil, t0)
+		if d.kind != actionRefuse || !strings.Contains(d.reason.Error(), "gh workflow run ci.yml --repo owner/project --ref main -f sha="+testSHA) {
+			t.Fatalf("push-cancelled dispatch=false: got %+v, want refusal naming gh workflow run", d)
+		}
+		if d := decidePollAction([]run{cancelledPush}, "owner/project", testSHA, 9, true, nil, t0); d.kind != actionDispatch {
+			t.Fatalf("push-cancelled dispatch=true: got %+v, want dispatch", d)
+		}
+		if d := decidePollAction([]run{cancelledPush}, "owner/project", testSHA, 9, true, dispatched, t0.Add(time.Minute)); d.kind != actionPoll {
+			t.Fatalf("push-cancelled already-dispatched before timeout: got %+v, want poll", d)
+		}
+		if d := decidePollAction([]run{cancelledPush}, "owner/project", testSHA, 9, true, dispatched, t0.Add(dispatchAppearMax)); d.kind != actionRefuse || !strings.Contains(d.reason.Error(), "gh run list --repo owner/project --workflow ci.yml") {
+			t.Fatalf("push-cancelled already-dispatched at timeout: got %+v, want appear-timeout refusal", d)
+		}
+	})
+
+	t.Run("workflow-dispatch-cancelled", func(t *testing.T) {
+		cancelledWD := testDispatchRun(50, 1, "completed", "cancelled")
+		for _, dispatchFlag := range []bool{false, true} {
+			d := decidePollAction([]run{cancelledWD}, "owner/project", testSHA, 9, dispatchFlag, nil, t0)
+			if d.kind != actionRefuse || !strings.Contains(d.reason.Error(), "50") || !strings.Contains(d.reason.Error(), "gh workflow run ci.yml") {
+				t.Fatalf("wd-cancelled dispatch=%v: got %+v, want refusal naming 50 and gh workflow run", dispatchFlag, d)
+			}
+		}
+		d := decidePollAction([]run{cancelledWD}, "owner/project", testSHA, 9, true, dispatched, t0.Add(time.Minute))
+		if d.kind != actionRefuse || !strings.Contains(d.reason.Error(), "50") {
+			t.Fatalf("wd-cancelled already-dispatched: got %+v, want refusal naming 50", d)
+		}
+	})
+
+	t.Run("non-success-non-cancelled", func(t *testing.T) {
+		for _, conclusion := range []string{"failure", "timed_out"} {
+			for _, r := range []run{testRun(60, 1, "completed", conclusion), testDispatchRun(61, 1, "completed", conclusion)} {
+				for _, dispatchFlag := range []bool{false, true} {
+					d := decidePollAction([]run{r}, "owner/project", testSHA, 9, dispatchFlag, nil, t0)
+					wantCmd := fmt.Sprintf("gh run view %d --repo owner/project --log-failed", r.ID)
+					if d.kind != actionRefuse || !strings.Contains(d.reason.Error(), wantCmd) {
+						t.Fatalf("conclusion=%s event=%s dispatch=%v: got %+v, want refusal naming %q", conclusion, r.Event, dispatchFlag, d, wantCmd)
+					}
+				}
+			}
+			dr := testDispatchRun(62, 1, "completed", conclusion)
+			d := decidePollAction([]run{dr}, "owner/project", testSHA, 9, true, dispatched, t0.Add(time.Minute))
+			if d.kind != actionRefuse || !strings.Contains(d.reason.Error(), "gh run view 62 --repo owner/project --log-failed") {
+				t.Fatalf("conclusion=%s already-dispatched: got %+v, want refusal naming run 62 log command", conclusion, d)
+			}
+		}
+	})
+}
+
+func TestWaitAcceptsGreenWorkflowDispatchRun(t *testing.T) {
+	api := newFakeAPI()
+	wd := testDispatchRun(200, 1, "completed", "success")
+	api.runs = []run{wd}
+	api.details[200] = []run{wd}
+	g, _ := newTestGate(t, api)
+	got, err := g.wait(context.Background())
+	if err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	if got.Event != "workflow_dispatch" || got.RunID != 200 || got.SHA != testSHA {
+		t.Fatalf("proof = %+v, want workflow_dispatch run 200 for %s", got, testSHA)
+	}
+	if api.queryMismatch {
+		t.Fatal("run listing omitted or changed required filters")
+	}
+}
+
+func TestWorkflowDispatchSupersedesCancelledPush(t *testing.T) {
+	api := newFakeAPI()
+	cancelledPush := testRun(201, 1, "completed", "cancelled")
+	wd := testDispatchRun(202, 1, "completed", "success")
+	api.runs = []run{cancelledPush, wd}
+	api.details[202] = []run{wd}
+	g, _ := newTestGate(t, api)
+	g.dispatchOnMissing = true
+	got, err := g.wait(context.Background())
+	if err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	if got.Event != "workflow_dispatch" || got.RunID != 202 || api.dispatchCalls != 0 {
+		t.Fatalf("proof=%+v dispatchCalls=%d, want run 202 without dispatching", got, api.dispatchCalls)
+	}
+}
+
+func TestWrongWorkflowDispatchAttributesNeverQualify(t *testing.T) {
+	mutations := map[string]func(*run){
+		"wrong-title":    func(r *run) { r.DisplayTitle = dispatchTitlePrefix + strings.Repeat("f", 40) },
+		"wrong-branch":   func(r *run) { r.HeadBranch = "feature" },
+		"wrong-repo":     func(r *run) { r.Repository.FullName = "other/project" },
+		"wrong-headrepo": func(r *run) { r.HeadRepository.FullName = "fork/project" },
+		"wrong-workflow": func(r *run) { r.WorkflowID++ },
+		"wrong-path":     func(r *run) { r.Path = ".github/workflows/other.yml" },
+	}
+	for name, mutate := range mutations {
+		t.Run(name, func(t *testing.T) {
+			api := newFakeAPI()
+			candidate := testDispatchRun(210, 1, "completed", "success")
+			mutate(&candidate)
+			api.runs = []run{candidate}
+			api.details[210] = []run{candidate}
+			g, _ := newTestGate(t, api)
+			g.timeout = time.Second
+			g.pollEvery = time.Second
+			if _, err := g.wait(context.Background()); err == nil {
+				t.Fatal("accepted ineligible workflow_dispatch candidate")
+			}
+			if api.detailCalls[210] != 0 {
+				t.Fatal("fetched details for ineligible workflow_dispatch candidate")
+			}
+		})
+	}
+}
+
+func TestDispatchOnMissingDispatchesOnceAndIgnoresBeforeIDs(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		initialRuns []run
+	}{
+		{
+			name:        "no-eligible-run",
+			initialRuns: nil,
+		},
+		{
+			name:        "cancelled-push-run",
+			initialRuns: []run{testRun(220, 1, "completed", "cancelled")},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := newFakeAPI()
+			api.runs = append([]run(nil), tc.initialRuns...)
+			api.onDispatch = func(a *fakeAPI) {
+				dispatched := testDispatchRun(225, 1, "queued", "")
+				a.runs = append(a.runs, dispatched)
+				a.details[225] = []run{dispatched, testDispatchRun(225, 1, "completed", "success")}
+			}
+			g, _ := newTestGate(t, api)
+			g.dispatchOnMissing = true
+			g.timeout = 10 * time.Minute
+			got, err := g.wait(context.Background())
+			if err != nil {
+				t.Fatalf("wait: %v", err)
+			}
+			if api.dispatchCalls != 1 {
+				t.Fatalf("dispatchCalls = %d, want 1", api.dispatchCalls)
+			}
+			wantBody := fmt.Sprintf(`{"inputs":{"sha":%q},"ref":"main"}`, testSHA)
+			if len(api.dispatchBodies) != 1 || api.dispatchBodies[0] != wantBody {
+				t.Fatalf("dispatchBodies = %v, want [%s]", api.dispatchBodies, wantBody)
+			}
+			if got.Event != "workflow_dispatch" || got.RunID != 225 {
+				t.Fatalf("proof = %+v, want workflow_dispatch run 225", got)
+			}
+		})
+	}
+}
+
+func TestDispatchNeverAutoRetriesFailuresOrCancelledDispatch(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  run
+	}{
+		{"push-failure", testRun(230, 1, "completed", "failure")},
+		{"wd-failure", testDispatchRun(231, 1, "completed", "failure")},
+		{"wd-cancelled", testDispatchRun(232, 1, "completed", "cancelled")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := newFakeAPI()
+			api.runs = []run{tc.run}
+			api.details[tc.run.ID] = []run{tc.run}
+			g, _ := newTestGate(t, api)
+			g.dispatchOnMissing = true
+			if _, err := g.wait(context.Background()); err == nil {
+				t.Fatalf("accepted %s", tc.name)
+			}
+			if api.dispatchCalls != 0 {
+				t.Fatalf("dispatchCalls = %d, want 0 (must never auto-retry %s)", api.dispatchCalls, tc.name)
+			}
+		})
+	}
+}
+
+func TestDispatchHTTPErrorsRefuseWithoutRetry(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusInternalServerError} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			api := newFakeAPI()
+			api.dispatchStatus = status
+			g, clock := newTestGate(t, api)
+			g.dispatchOnMissing = true
+			_, err := g.wait(context.Background())
+			if err == nil {
+				t.Fatal("accepted dispatch HTTP error")
+			}
+			if api.dispatchCalls != 1 || clock.sleeps != 0 {
+				t.Fatalf("dispatchCalls=%d sleeps=%d, want 1 dispatch and 0 retries", api.dispatchCalls, clock.sleeps)
+			}
+			if !strings.Contains(err.Error(), fmt.Sprintf("HTTP %d", status)) || !strings.Contains(err.Error(), "gh workflow run ci.yml") {
+				t.Fatalf("error %q did not name HTTP %d and manual dispatch command", err, status)
+			}
+		})
+	}
+}
+
+func TestDispatchAppearanceTimeoutRefuses(t *testing.T) {
+	api := newFakeAPI()
+	g, clock := newTestGate(t, api)
+	g.dispatchOnMissing = true
+	g.timeout = 10 * time.Minute
+	g.pollEvery = time.Minute
+	_, err := g.wait(context.Background())
+	if err == nil {
+		t.Fatal("expected appearance timeout refusal")
+	}
+	if api.dispatchCalls != 1 {
+		t.Fatalf("dispatchCalls = %d, want 1", api.dispatchCalls)
+	}
+	if clock.elapsed < dispatchAppearMax {
+		t.Fatalf("elapsed = %s, want >= %s", clock.elapsed, dispatchAppearMax)
+	}
+	if !strings.Contains(err.Error(), "gh run list --repo owner/project --workflow ci.yml") {
+		t.Fatalf("error %q did not name gh run list command", err)
+	}
+}
+
+func TestCLIDispatchOnMissingFlagIsParsed(t *testing.T) {
+	var stdout, stderr strings.Builder
+	if code := runCLI([]string{"--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit code=%d, want 0", code)
+	}
+	if !strings.Contains(stderr.String(), "-dispatch-on-missing") {
+		t.Fatalf("help output omitted -dispatch-on-missing: %q", stderr.String())
 	}
 }
 

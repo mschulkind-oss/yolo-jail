@@ -41,6 +41,7 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 	sha := flags.String("sha", "", "full 40-character commit SHA")
 	timeout := flags.Duration("timeout", defaultTimeout, "total wait deadline (default 1h)")
 	poll := flags.Duration("poll-interval", defaultPoll, "poll interval (default 15s)")
+	dispatchOnMissing := flags.Bool("dispatch-on-missing", false, "dispatch ci.yml on main for --sha when no eligible run exists or the newest push run was cancelled")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -65,10 +66,11 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		repo: *repo, sha: strings.ToLower(*sha), token: token, client: client,
 		baseURL: "https://api.github.com", now: time.Now, sleep: sleepContext,
 		timeout: *timeout, pollEvery: *poll, requestMax: defaultRequestMax,
+		dispatchOnMissing: *dispatchOnMissing,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	fmt.Fprintf(stderr, "Waiting for %s CI push proof at %s (timeout %s)\n", workflowPath, g.sha, g.timeout)
+	fmt.Fprintf(stderr, "Waiting for %s CI proof at %s (timeout %s)\n", workflowPath, g.sha, g.timeout)
 	result, err := g.wait(ctx)
 	if err != nil {
 		fmt.Fprintf(stderr, "release-gate: CI proof unavailable: %s. Nothing was tagged; rerun the release request after resolving CI or API access.\n", err)
