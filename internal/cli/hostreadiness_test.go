@@ -8,8 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
+	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -380,5 +386,196 @@ func TestAHostLaunchRefusesNoFloorEntryWithoutRedundantPrefixOrNetworkHint(t *te
 		if got := formatHostReadinessError(tc.err); got != tc.want {
 			t.Errorf("formatHostReadinessError(%v) = %q, want %q", tc.err, got, tc.want)
 		}
+	}
+}
+
+func admitTestCapture(bin, body string) error {
+	store := &capture.Store{Dir: paths.CapturesDir()}
+	staged, err := store.Stage(bin)
+	if err != nil {
+		return err
+	}
+	tree := capture.TreeDir(staged)
+	if err := os.MkdirAll(filepath.Join(tree, ".local", "bin"), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(tree, ".local", "bin", bin), []byte(body), 0o755); err != nil {
+		return err
+	}
+	if err := capture.WriteManifest(staged, &capture.Manifest{
+		Schema: capture.ManifestSchema, Home: "/home/agent", Platform: capture.Platform(),
+		Surfaces: []string{".local"}, Excluded: []string{},
+		Entries: []capture.ManifestEntry{
+			{Path: ".local", Kind: capture.KindDir, Mode: "0755"},
+			{Path: ".local/bin", Kind: capture.KindDir, Mode: "0755"},
+			{Path: ".local/bin/" + bin, Kind: capture.KindFile, Mode: "0755", Size: int64(len(body))},
+		},
+		AbsoluteRefs: []capture.AbsoluteRef{}, RefScan: capture.RefScanFull, Relocatable: true,
+	}); err != nil {
+		return err
+	}
+	entry, err := store.AdmitEntry(staged)
+	if err != nil {
+		return err
+	}
+	line := entrypoint.CaptureReceipt{
+		Bin: bin, Declared: "https://example.invalid/" + bin + "/install.sh", Key: entry.Key,
+		Digest: capture.DigestHash(entry.Digest), Bytes: int64(len(body)), Path: entry.Root,
+		Platform: capture.Platform(), Act: entrypoint.ReceiptActRecord, Time: time.Now(),
+	}.Line()
+	return entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), line)
+}
+
+func TestHostReadinessRunsIndependentCapturesConcurrentlyAndBounded(t *testing.T) {
+	_, pack := floorHostFixtureWith(t,
+		`{"kind":"program","bin":"prog1","via":"installer","url":"https://example.invalid/prog1/install.sh"},`+
+			`{"kind":"program","bin":"prog2","via":"installer","url":"https://example.invalid/prog2/install.sh"},`+
+			`{"kind":"program","bin":"prog3","via":"installer","url":"https://example.invalid/prog3/install.sh"},`+
+			`{"kind":"program","bin":"prog4","via":"installer","url":"https://example.invalid/prog4/install.sh"}`, "")
+	selected, problems := packload.LoadDir(pack, "floorpack")
+	if len(problems) != 0 {
+		t.Fatalf("load pack: %v", problems)
+	}
+	selected.Local = true
+
+	origFloor := newHostFloor
+	newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
+		f := productionHostFloor(out, progs)
+		f.GOOS = "linux"
+		f.Node.BaseURL = "http://127.0.0.1:1/test-guard-no-node-download"
+		return f
+	}
+	t.Cleanup(func() { newHostFloor = origFloor })
+	t.Setenv("YOLO_SETUP", "podman-self")
+	stubBins(t, "podman")
+
+	var inFlight, maxInFlight atomic.Int32
+	barrier := make(chan struct{})
+	var closeOnce sync.Once
+	origAct := hostFloorCaptureAct
+	hostFloorCaptureAct = func(args []string, out, errw io.Writer, color bool) int {
+		cur := inFlight.Add(1)
+		for {
+			prev := maxInFlight.Load()
+			if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		if cur >= hostReadinessConcurrency {
+			closeOnce.Do(func() { close(barrier) })
+		}
+		select {
+		case <-barrier:
+		case <-time.After(10 * time.Second):
+			inFlight.Add(-1)
+			fmt.Fprintf(errw, "timed out waiting for %d concurrent captures\n", hostReadinessConcurrency)
+			return 1
+		}
+		defer inFlight.Add(-1)
+		if err := admitTestCapture(args[0], "#!/bin/sh\necho "+args[0]+"\n"); err != nil {
+			fmt.Fprintf(errw, "admit %s: %v\n", args[0], err)
+			return 1
+		}
+		return 0
+	}
+	t.Cleanup(func() { hostFloorCaptureAct = origAct })
+
+	var errw bytes.Buffer
+	ready, rc := hostReadinessAct([]*packload.Pack{selected}, []string{"sometool"}, &errw, &run.ActInterrupt{})
+	if rc != 0 {
+		t.Fatalf("hostReadinessAct rc=%d:\n%s", rc, errw.String())
+	}
+	if got := maxInFlight.Load(); got != hostReadinessConcurrency {
+		t.Fatalf("max concurrent captures = %d, want %d", got, hostReadinessConcurrency)
+	}
+	for _, bin := range []string{"prog1", "prog2", "prog3", "prog4"} {
+		if !ready.done(bin) {
+			t.Errorf("%s not marked settled", bin)
+		}
+		if !floorHolds(bin) {
+			t.Errorf("%s not installed on floor", bin)
+		}
+	}
+}
+
+func TestHostReadinessSerializesOutputAndAggregatesFailuresDeterministically(t *testing.T) {
+	_, pack := floorHostFixtureWith(t,
+		`{"kind":"program","bin":"prog1","via":"installer","url":"https://example.invalid/prog1/install.sh"},`+
+			`{"kind":"program","bin":"prog2","via":"installer","url":"https://example.invalid/prog2/install.sh"},`+
+			`{"kind":"program","bin":"prog3","via":"installer","url":"https://example.invalid/prog3/install.sh"}`, "")
+	selected, problems := packload.LoadDir(pack, "floorpack")
+	if len(problems) != 0 {
+		t.Fatalf("load pack: %v", problems)
+	}
+	selected.Local = true
+
+	origFloor := newHostFloor
+	newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
+		f := productionHostFloor(out, progs)
+		f.GOOS = "linux"
+		f.Node.BaseURL = "http://127.0.0.1:1/test-guard-no-node-download"
+		return f
+	}
+	t.Cleanup(func() { newHostFloor = origFloor })
+	t.Setenv("YOLO_SETUP", "podman-self")
+	stubBins(t, "podman")
+
+	var finished23 atomic.Int32
+	done23 := make(chan struct{})
+	var closeOnce sync.Once
+	origAct := hostFloorCaptureAct
+	hostFloorCaptureAct = func(args []string, out, errw io.Writer, color bool) int {
+		bin := args[0]
+		if bin == "prog1" {
+			select {
+			case <-done23:
+			case <-time.After(10 * time.Second):
+				fmt.Fprintf(errw, "timed out waiting for prog2/prog3\n")
+				return 1
+			}
+			fmt.Fprintf(errw, "capture-line-%s\n", bin)
+			return 1
+		}
+		defer func() {
+			if finished23.Add(1) == 2 {
+				closeOnce.Do(func() { close(done23) })
+			}
+		}()
+		fmt.Fprintf(errw, "capture-line-%s\n", bin)
+		if bin == "prog3" {
+			return 1
+		}
+		if err := admitTestCapture(bin, "#!/bin/sh\necho "+bin+"\n"); err != nil {
+			fmt.Fprintf(errw, "admit %s: %v\n", bin, err)
+			return 1
+		}
+		return 0
+	}
+	t.Cleanup(func() { hostFloorCaptureAct = origAct })
+
+	var errw bytes.Buffer
+	ready, rc := hostReadinessAct([]*packload.Pack{selected}, []string{"sometool"}, &errw, &run.ActInterrupt{})
+	if rc != 1 {
+		t.Fatalf("hostReadinessAct rc=%d, want 1:\n%s", rc, errw.String())
+	}
+	for _, bin := range []string{"prog1", "prog2", "prog3"} {
+		if !ready.done(bin) {
+			t.Errorf("%s not marked settled", bin)
+		}
+	}
+	out := errw.String()
+	i1 := strings.Index(out, "capture-line-prog1\n")
+	i2 := strings.Index(out, "capture-line-prog2\n")
+	i3 := strings.Index(out, "capture-line-prog3\n")
+	if i1 < 0 || i2 < 0 || i3 < 0 || !(i1 < i2 && i2 < i3) {
+		t.Fatalf("capture output not serialized in declaration order (i1=%d i2=%d i3=%d):\n%s", i1, i2, i3, out)
+	}
+	f1 := strings.Index(out, "      program prog1 (pack floorpack): ")
+	f3 := strings.Index(out, "      program prog3 (pack floorpack): ")
+	if f1 < 0 || f3 < 0 || !(f1 < f3) {
+		t.Fatalf("failure lines not aggregated in declaration order (f1=%d f3=%d):\n%s", f1, f3, out)
+	}
+	if strings.Contains(out, "      program prog2 (pack floorpack): ") {
+		t.Fatalf("succeeding prog2 appeared in failure lines:\n%s", out)
 	}
 }

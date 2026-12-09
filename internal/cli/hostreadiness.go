@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -214,6 +216,15 @@ func hostFreshProgramPreparation(packs []*packload.Pack, cmd0 string, errw io.Wr
 	return rc
 }
 
+// hostReadinessConcurrency bounds how many independent program installs/captures
+// hostReadinessAct runs concurrently.
+const hostReadinessConcurrency = 3
+
+type hostReadinessResult struct {
+	settled bool
+	err     error
+}
+
 // hostReadinessAct runs the act for a launch of cmd. It returns what it settled and the launch's
 // exit code: nonzero when a program could not be installed and the bypass is not set, the refusal
 // already printed on errw.
@@ -295,28 +306,97 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 	// REFUSE EARLY: once one of those is known the launch is refused, so no other program's
 	// optional refresh starts. A program with no usable copy is still installed, so the one
 	// refusal reports it too.
-	floor.HoldRefresh = func() bool { return patchFailure || updateFailure }
-	for _, p := range todo {
+	var holdRefresh atomic.Bool
+	floor.HoldRefresh = holdRefresh.Load
+
+	recordErr := func(p hostfloor.Program, err error) {
+		// A PATCH FAILURE WITH SOMETHING TO RUN is not the missing-program hatch's (PF-D83).
+		var refusal *hostfloor.UpdateRefusal
+		if errors.As(err, &refusal) {
+			updateFailure = true
+			holdRefresh.Store(true)
+		}
+		var applicationFailure *packsrc.PatchFailure
+		if errors.As(err, &applicationFailure) && !errors.Is(err, hostfloor.ErrPatchFailureNothingRuns) {
+			patchFailure = true
+			holdRefresh.Store(true)
+			if applicationFailure.Kind != packsrc.PatchFailureBuild {
+				patchSeries = true
+			}
+		}
+		failed = append(failed, hostReadinessFailure{who: "program " + p.Bin() + " (pack " + p.Pack + ")",
+			pack: p.Pack, err: err})
+	}
+
+	// Source/patched programs run first so any early refusal (such as a patch series that does
+	// not apply) is known before any optional refresh in todo starts.
+	for _, p := range patched {
 		if floor.OutsideTheFloor(p) {
 			continue
 		}
 		_, _, err := floor.Ensure(ctx, p)
 		r.settled[p.Bin()] = true
 		if err != nil {
-			// A PATCH FAILURE WITH SOMETHING TO RUN is not the missing-program hatch's (PF-D83).
-			var refusal *hostfloor.UpdateRefusal
-			if errors.As(err, &refusal) {
-				updateFailure = true
-			}
-			var applicationFailure *packsrc.PatchFailure
-			if errors.As(err, &applicationFailure) && !errors.Is(err, hostfloor.ErrPatchFailureNothingRuns) {
-				patchFailure = true
-				if applicationFailure.Kind != packsrc.PatchFailureBuild {
-					patchSeries = true
+			recordErr(p, err)
+		}
+	}
+
+	var activeTodo []hostfloor.Program
+	for _, p := range todo {
+		if !floor.OutsideTheFloor(p) {
+			activeTodo = append(activeTodo, p)
+		}
+	}
+
+	switch len(activeTodo) {
+	case 0:
+	case 1:
+		p := activeTodo[0]
+		_, _, err := floor.Ensure(ctx, p)
+		r.settled[p.Bin()] = true
+		if err != nil {
+			recordErr(p, err)
+		}
+	default:
+		ord := newOrderedOutput(io.Discard, errw, len(activeTodo))
+		sem := make(chan struct{}, hostReadinessConcurrency)
+		results := make([]hostReadinessResult, len(activeTodo))
+		var wg sync.WaitGroup
+		for i, p := range activeTodo {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer ord.end(i)
+				select {
+				case sem <- struct{}{}:
+				case <-ctx.Done():
+					return
 				}
+				defer func() { <-sem }()
+				_, progErrw := ord.writers(i)
+				progFloor := newHostFloor(progErrw, progs)
+				progFloor.PatchBypassCommand = floor.PatchBypassCommand
+				progFloor.HoldRefresh = holdRefresh.Load
+				_, _, err := progFloor.Ensure(ctx, p)
+				results[i] = hostReadinessResult{settled: true, err: err}
+				if err != nil {
+					var refusal *hostfloor.UpdateRefusal
+					var applicationFailure *packsrc.PatchFailure
+					if errors.As(err, &refusal) ||
+						(errors.As(err, &applicationFailure) && !errors.Is(err, hostfloor.ErrPatchFailureNothingRuns)) {
+						holdRefresh.Store(true)
+					}
+				}
+			}()
+		}
+		wg.Wait()
+		for i, p := range activeTodo {
+			if results[i].settled {
+				r.settled[p.Bin()] = true
 			}
-			failed = append(failed, hostReadinessFailure{who: "program " + p.Bin() + " (pack " + p.Pack + ")",
-				pack: p.Pack, err: err})
+			if results[i].err != nil {
+				recordErr(p, results[i].err)
+			}
 		}
 	}
 	if len(failed) == 0 {
