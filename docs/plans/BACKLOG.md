@@ -1040,15 +1040,6 @@ rewrites views near expiry), so until then `status` lists the view as `no view f
 check the view file's absence against the registration's `written` flag and say "signed out in its jail"; a
 Linux test can drive the broker store.
 
-### <a id="apple-container-start-in-macos-user-workspace"></a>🔧 **Apple Container cannot start in a workspace macos-user already used**
-
-Launching Apple Container (the default runtime on that Mac) in a workspace whose `.yolo/home` holds the
-macos-user layout failed at container start with `mount failed with errno 17: failed to create directory
-'.claude-shared-credentials'` (`EEXIST`), and the error names no next step. Seen 2026-10-29 at `d159a57f0`;
-not investigated and not reproduced since. **Next step:** reproduce by launching macos-user then Apple
-Container in one workspace, find which layout entry (probably the `.claude-shared-credentials` link) blocks the
-mount, and either repair it or refuse naming `yolo --setup` for the one backend that workspace used.
-
 ### <a id="host-launch-invalid-context-recheck"></a>🔧 **Re-check `yolo host` on a Mac for the "invalid macos-user launch context" refusal**
 
 On 2026-10-29 at `d159a57f0`, `yolo host -- claude` printed `invalid macos-user launch context` and its Copilot
@@ -1110,27 +1101,24 @@ first on main before acting. The Claude repairs the same sessions asked for are 
    other credential was found; which one was not traced.
 4. **`yolo claude-auth refresh` wrote views without a `view: wrote` line** (the broker's own writes log
    it, `internal/oauthbroker/views.go`), so the runbook's witness line is absent after a CLI refresh.
-5. **A workspace macos-user has used cannot launch on Apple Container**: its `.yolo/home` keeps
-   `.claude-shared-credentials` as a symlink into `/Users/_yolojail`, and the mount fails with
-   `errno 17: failed to create directory '.claude-shared-credentials'`.
-6. **A `board` capture recorded for linux/arm64 was materialized on darwin** for `yolo host` and self
+5. **A `board` capture recorded for linux/arm64 was materialized on darwin** for `yolo host` and self
    mode (`capture materialize: entry c5dafe0445128f70 is a linux/arm64 capture and this is
    darwin/arm64`, `internal/capture/materialize.go`), blocking launches unless
    `YOLO_ALLOW_MISSING_PROGRAMS=1`.
-7. **The CI runner's `apple-container.yml` leaves a `yolo-jail` image per commit** on the maintainer's
+6. **The CI runner's `apple-container.yml` leaves a `yolo-jail` image per commit** on the maintainer's
    Mac and nothing prunes them (the data volume hit 99% on 2026-10-24).
-8. **Apple Container jails had no egress on 2026-10-24 and 10-27** (fresh `curlimages/curl` containers
+7. **Apple Container jails had no egress on 2026-10-24 and 10-27** (fresh `curlimages/curl` containers
    timed out to `claude.ai`, `1.1.1.1` and the network's own gateway `192.168.64.1`, while podman reached
    `claude.ai`); `sysctl net.inet.ip.forwarding` printed `0` and the application firewall was on. Untested
    hypothesis: vmnet's NAT needs forwarding. The CI runner's jobs passed meanwhile, so whether they had
    network is unknown. **Ask:** should the launch's egress probe on Apple Container name the sysctl?
-9. **`xcode_shim_make_runs`** (`integration/macosuserdenydefault_test.go`) skips on a Command-Line-Tools-only
+8. **`xcode_shim_make_runs`** (`integration/macosuserdenydefault_test.go`) skips on a Command-Line-Tools-only
    Mac, so the profile's Xcode license allow (`seatbeltdeny.go`) is unmeasured on hardware with Xcode.
    `macos_log_store_read_refused` skips on a managed Mac whose unified log is closed to a non-admin, so a
    Seatbelt-deny witness through `log show` needs an admin.
-10. **Six orphaned `signal-nix` shell loops** (the stand-in nix in `internal/cli/check/signalcleanup_test.go`)
-    were left with ppid 1 after two 2026-10-23 runs; a later run left none. The test's own comment says a
-    failed case's deferred SIGKILL skips cleanup by design.
+9. **Six orphaned `signal-nix` shell loops** (the stand-in nix in `internal/cli/check/signalcleanup_test.go`)
+   were left with ppid 1 after two 2026-10-23 runs; a later run left none. The test's own comment says a
+   failed case's deferred SIGKILL skips cleanup by design.
 
 ### <a id="nightly-42372802408-residue"></a>🔧 **Two nightly failures that passed on the Mac, and two witnesses still open**
 
