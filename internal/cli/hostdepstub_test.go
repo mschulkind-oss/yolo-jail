@@ -19,6 +19,7 @@ package cli
 //     fixture.
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -110,7 +111,7 @@ func TestMain(m *testing.M) {
 	// real probe asks the machine's podman, which is absent on the macOS runner (and any host
 	// without podman) and answers "unknown", making every fake build wait out forkBuildGoneWait and
 	// then refuse its output. A test about ownership installs a probe of its own.
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, true }
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, true }
 	// THE TESTS RUN AS ON THE HOST, wherever the package runs. A jail sets YOLO_VERSION, and with
 	// it every host apply refuses (hostapplyinjail.go) — so run inside this repo's own jail the
 	// package's host-notch tests would test the refusal instead of the apply, and stay green on

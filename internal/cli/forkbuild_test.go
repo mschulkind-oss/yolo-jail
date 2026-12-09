@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -29,6 +30,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
@@ -61,7 +63,7 @@ func TestCheckOutForkSourcePreservesFetchCancellation(t *testing.T) {
 func forkBuildHome(t *testing.T) packload.Fork {
 	t.Helper()
 	previousProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, true }
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, true }
 	t.Cleanup(func() { probeForkBuildContainer = previousProbe })
 	forkHostFixture(t, "probetool", captureFixtureInstaller)
 	l := &packsrc.ForkLock{}
@@ -168,7 +170,7 @@ func TestForkBuildRetryWaitsForDetachedKeeperEvenWhenContainerIsAbsent(t *testin
 
 	prevProbe := probeForkBuildContainer
 	probes := 0
-	probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 		probes++
 		if gotName != cname || gotRuntime != "podman" {
 			t.Errorf("retry probed %q on %q; want %q on the retained podman backend", gotName, gotRuntime, cname)
@@ -201,7 +203,7 @@ func TestForkBuildRetryRequiresWorkspaceLaunchOwnership(t *testing.T) {
 	staging, cname, marker := seedRetainedForkBuildWorkspace(t, b, "podman")
 	holdForkBuildFileLock(t, filepath.Join(paths.GlobalStorage(), "locks", cname+".lock"))
 	prevProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) {
 		t.Error("a busy workspace launch was followed by a runtime absence probe")
 		return false, true
 	}
@@ -236,7 +238,7 @@ func TestForkBuildRetryUsesRetainedBackendWhenRuntimeIsUnspecified(t *testing.T)
 	prevProbe := probeForkBuildContainer
 	probes := 0
 	var probeRuntimes []string
-	probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 		if probes < len(wantNames) && gotName != wantNames[probes] {
 			t.Errorf("probe %d named %q; want %q", probes, gotName, wantNames[probes])
 		}
@@ -315,7 +317,7 @@ func TestForkBuildRetryWithoutResolvedBackendEvidenceFailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	prevProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) {
 		t.Error("runtime was probed without actual resolved-backend evidence")
 		return false, true
 	}
@@ -346,7 +348,7 @@ func TestForkBuildRetryDoesNotProbeTheNewBackendForOldOwnership(t *testing.T) {
 	staging, cname, marker := seedRetainedForkBuildWorkspace(t, b, "podman")
 	prevProbe := probeForkBuildContainer
 	probes := 0
-	probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 		probes++
 		if gotName != cname || gotRuntime != "podman" {
 			t.Errorf("retry probed %q on %q; must check old ownership on podman", gotName, gotRuntime)
@@ -412,7 +414,7 @@ func holdForkBuildFileLock(t *testing.T, path string) {
 }
 
 func TestMacosUserForkBuildHasNoContainerCompletionWitness(t *testing.T) {
-	present, known := runtimeForkBuildContainerProbe("unused", "macos-user", time.Millisecond)
+	present, known := runtimeForkBuildContainerProbe(context.Background(), "unused", "macos-user", time.Millisecond)
 	if present || known {
 		t.Fatalf("macos-user container probe = present %v, known %v; without a native completion witness it must stay unknown", present, known)
 	}
@@ -443,7 +445,7 @@ func TestMacosUserForkBuildUnknownLivenessRetainsAndFencesWorkspace(t *testing.T
 
 	prevProbe := probeForkBuildContainer
 	probes := 0
-	probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 		probes++
 		if gotName != cname || gotRuntime != "macos-user" {
 			t.Errorf("native retry probed %q on %q; want %q on macos-user", gotName, gotRuntime, cname)
@@ -480,7 +482,7 @@ func TestMacosUserForkBuildSuccessStillCleansItsWorkspace(t *testing.T) {
 	agentState := filepath.Join(paths.AgentsDir(), cname)
 	marker := filepath.Join(agentState, "ordinary-build")
 	prevProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) {
 		t.Error("ordinary first build unexpectedly probed a previous jail")
 		return false, false
 	}
@@ -844,4 +846,141 @@ func TestPlainForkBuildLogsExactCacheMissReason(t *testing.T) {
 			t.Errorf("build log missing %q:\n%s", want, log)
 		}
 	})
+}
+
+func TestAwaitForkBuildContainerGoneAbortsImmediatelyOnContextCancel(t *testing.T) {
+	prevProbe, prevWait := probeForkBuildContainer, forkBuildGoneWait
+	forkBuildGoneWait = 30 * time.Second
+	t.Cleanup(func() {
+		probeForkBuildContainer, forkBuildGoneWait = prevProbe, prevWait
+	})
+
+	probed := make(chan struct{})
+	var once sync.Once
+	probeForkBuildContainer = func(ctx context.Context, cname, rt string, _ time.Duration) (bool, bool) {
+		if ctx == nil {
+			t.Error("probeForkBuildContainer received nil ctx")
+		}
+		if cname != "cancel-cname" || rt != "podman" {
+			t.Errorf("probeForkBuildContainer got (%q, %q), want (cancel-cname, podman)", cname, rt)
+		}
+		once.Do(func() { close(probed) })
+		return true, true
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan bool, 1)
+	go func() {
+		done <- awaitForkBuildContainerGone(ctx, "cancel-cname", "podman")
+	}()
+
+	select {
+	case <-probed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for first container probe")
+	}
+	cancel()
+
+	select {
+	case gone := <-done:
+		if gone {
+			t.Fatal("awaitForkBuildContainerGone = true after ctx cancel, want false")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("awaitForkBuildContainerGone did not abort promptly after ctx cancel")
+	}
+
+	// Already-cancelled context must not probe at all.
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) {
+		t.Fatal("probeForkBuildContainer called with already-cancelled context")
+		return false, false
+	}
+	if awaitForkBuildContainerGone(ctx, "cancel-cname", "podman") {
+		t.Fatal("awaitForkBuildContainerGone = true on pre-cancelled context, want false")
+	}
+}
+
+func TestBuildPlainForkForLaunchCancelsSourceCheckoutImmediately(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := forkBuildHome(t)
+	b := forkBuild{Fork: f, Commit: forkTestCommit, Platform: "linux/arm64"}
+
+	prevCheckout, prevFetch := forkCheckout, forkFetchCommit
+	t.Cleanup(func() { forkCheckout, forkFetchCommit = prevCheckout, prevFetch })
+
+	checkoutStarted := make(chan struct{})
+	var once sync.Once
+	forkCheckout = func(store *packsrc.Store, _ packsrc.Addr, _ string) (string, error) {
+		if store.Ctx == nil {
+			t.Fatal("buildPlainForkForLaunch did not set mode.sourceCheckoutCtx on checkoutStore")
+		}
+		once.Do(func() { close(checkoutStarted) })
+		<-store.Ctx.Done()
+		return "", store.Ctx.Err()
+	}
+	forkFetchCommit = func(*packsrc.Store, packsrc.Addr, string) error {
+		t.Fatal("forkFetchCommit called after checkout was cancelled by context")
+		return nil
+	}
+
+	ws := t.TempDir()
+	act := &run.ActInterrupt{}
+	pool := newBuildPool(io.Discard, progress.Config{}, false, ws, "podman", 1, 1, act)
+	var delivery entrypoint.ForkDelivery
+	pool.add(f.Label(), func(it *poolItem) {
+		delivery = buildPlainForkForLaunch(b, "podman", pool.report, it, false, nil)
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		pool.runUnder(ctx)
+	}()
+
+	select {
+	case <-checkoutStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for source checkout to start")
+	}
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("buildPlainForkForLaunch did not abort source checkout promptly on ctx cancel")
+	}
+	if delivery.Key != "" {
+		t.Fatalf("cancelled buildPlainForkForLaunch delivered key %q, want empty", delivery.Key)
+	}
+	if !strings.Contains(delivery.Reason, "Ctrl-C") {
+		t.Errorf("cancelled delivery reason = %q, want Ctrl-C cancellation message", delivery.Reason)
+	}
+}
+
+func TestSourceCopyAndReplayObserveContextCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	src := t.TempDir()
+	writeFile(t, filepath.Join(src, "file.txt"), "hello\n")
+	dst := filepath.Join(t.TempDir(), "dst")
+	if err := copySourceTreeSkipping(ctx, src, dst, nil, filepath.Dir(src)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("copySourceTreeSkipping(cancelled) = %v, want context.Canceled", err)
+	}
+	if _, err := os.Stat(dst); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("copySourceTreeSkipping created %s despite cancelled context", dst)
+	}
+
+	f := packload.Fork{Pack: "testpack", Bin: "tool", From: ".", Checkout: src}
+	if err := stagePackTreeSource(ctx, f, "unused-digest", filepath.Join(t.TempDir(), "stage")); !errors.Is(err, context.Canceled) {
+		t.Fatalf("stagePackTreeSource(cancelled) = %v, want context.Canceled", err)
+	}
+
+	b := forkBuild{Fork: packload.Fork{Pack: "testpack", Bin: "tool", Source: forkTestSource}, Commit: forkTestCommit}
+	if _, err := replayIntoSource(&packsrc.Store{Dir: t.TempDir(), Ctx: ctx}, b, filepath.Join(t.TempDir(), "replay"), 0, sourceReplayOptions{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("replayIntoSource(cancelled) = %v, want context.Canceled", err)
+	}
 }

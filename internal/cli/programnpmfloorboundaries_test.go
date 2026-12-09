@@ -69,7 +69,7 @@ func TestResolveSelectedNPMFloorErrorBoundaries(t *testing.T) {
 			writeFile(t, filepath.Join(outside, "resolution.json"), string(payload))
 			oldCmd, oldProbe := forkBuildChildCommand, probeForkBuildContainer
 			t.Cleanup(func() { forkBuildChildCommand = oldCmd; probeForkBuildContainer = oldProbe })
-			probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, true }
+			probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, true }
 			self, _ := os.Executable()
 			fixture := filepath.Join(t.TempDir(), "fixture.json")
 			forkBuildChildCommand = func(argv []string) (*exec.Cmd, error) {

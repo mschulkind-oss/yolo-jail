@@ -234,7 +234,7 @@ else exit 36; fi
 		forkBuildChildCommand = oldCmd
 		probeForkBuildContainer = oldProbe
 	})
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, true }
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, true }
 	forkBuildChildCommand = func(args []string) (*exec.Cmd, error) {
 		return exec.Command(self, append([]string{"npm-capture-runtime-test", f.root}, args...)...), nil
 	}

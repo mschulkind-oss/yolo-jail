@@ -181,7 +181,10 @@ func cleanupForkBuildWorkspace(staging, cname string) {
 // forkBuildWorkspaceReclaimable takes the final workspace launch lock and joins keeper completion
 // with the capture's resolved original backend. The returned release closure stays held through
 // admission and cleanup, so this one proof covers both without a status-code guess or second probe.
-func forkBuildWorkspaceReclaimable(staging, cname string) (func(), bool) {
+func forkBuildWorkspaceReclaimable(ctx context.Context, staging, cname string) (func(), bool) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	release, locked := run.TryWorkspaceLaunchLockFor(cname)
 	if !locked {
 		return nil, false
@@ -203,7 +206,7 @@ func forkBuildWorkspaceReclaimable(staging, cname string) (func(), bool) {
 	if rt == "macos-user" {
 		return release, true
 	}
-	if !awaitForkBuildContainerGone(cname, rt) {
+	if !awaitForkBuildContainerGone(ctx, cname, rt) {
 		return fail()
 	}
 	return release, true
@@ -215,18 +218,30 @@ func forkBuildWorkspaceReclaimable(staging, cname string) (func(), bool) {
 var forkBuildGoneWait = 30 * time.Second
 
 // awaitForkBuildContainerGone polls the original backend until it answers "absent", or the bound
-// passes; only a known absence returns true.
-func awaitForkBuildContainerGone(cname, rt string) bool {
+// passes or ctx is cancelled; only a known absence returns true.
+func awaitForkBuildContainerGone(ctx context.Context, cname, rt string) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if ctx.Err() != nil {
+		return false
+	}
 	deadline := time.Now().Add(forkBuildGoneWait)
 	for {
-		present, known := probeForkBuildContainer(cname, rt, forkBuildProbeTimeout)
+		present, known := probeForkBuildContainer(ctx, cname, rt, forkBuildProbeTimeout)
 		if known && !present {
 			return true
 		}
-		if !time.Now().Before(deadline) {
+		if ctx.Err() != nil || !time.Now().Before(deadline) {
 			return false
 		}
-		time.Sleep(250 * time.Millisecond)
+		timer := time.NewTimer(250 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return false
+		case <-timer.C:
+		}
 	}
 }
 
@@ -236,11 +251,39 @@ func awaitForkBuildContainerGone(cname, rt string) bool {
 // so it must remain unknown rather than interpreting the absence of a container as proof of teardown.
 var probeForkBuildContainer = runtimeForkBuildContainerProbe
 
-func runtimeForkBuildContainerProbe(cname, rt string, timeout time.Duration) (bool, bool) {
-	if rt == "macos-user" {
+func runtimeForkBuildContainerProbe(ctx context.Context, cname, rt string, timeout time.Duration) (bool, bool) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if rt == "macos-user" || ctx.Err() != nil {
 		return false, false
 	}
-	return run.ProbeExistingContainer(cname, rt, timeout)
+	probeCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	probeTimeout := timeout
+	if deadline, ok := probeCtx.Deadline(); ok {
+		if remaining := time.Until(deadline); remaining < probeTimeout {
+			probeTimeout = remaining
+		}
+		if probeTimeout <= 0 {
+			return false, false
+		}
+	}
+	type probeResult struct {
+		present bool
+		known   bool
+	}
+	ch := make(chan probeResult, 1)
+	go func() {
+		present, known := run.ProbeExistingContainer(cname, rt, probeTimeout)
+		ch <- probeResult{present: present, known: known}
+	}()
+	select {
+	case <-probeCtx.Done():
+		return false, false
+	case res := <-ch:
+		return res.present, res.known
+	}
 }
 
 func captureWorkspaceArtifactsExist(staging, cname string) bool {
@@ -912,6 +955,10 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		// NO BUILD LINE, NO JAIL (BG-D5): the host lays out and admits the copy, under this lock.
 		return admitPackTreeCopyUnderLock(b, mode, store, pr)
 	}
+	admitCtx := mode.admitCtx
+	if admitCtx == nil {
+		admitCtx = context.Background()
+	}
 	stagingID := "fork-" + b.id()
 	staging := store.StagingDir(stagingID)
 	// A retained workspace's jail is named by its record (stagingJailName), not by this run's setup.
@@ -964,7 +1011,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		// (checked above), and the host-side returned witness exists. Native capture has no
 		// container probe, so asking it would only answer unknown.
 		if !(oldRuntime == "macos-user" && forkBuildRunReturned(staging)) {
-			present, known := probeForkBuildContainer(cname, oldRuntime, forkBuildProbeTimeout)
+			present, known := probeForkBuildContainer(admitCtx, cname, oldRuntime, forkBuildProbeTimeout)
 			if !known || present {
 				releaseWorkspaceLaunch()
 				releaseWorkspaceLaunch = nil
@@ -976,10 +1023,6 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	}
 	// Required-build admission applies to the new child only. Retained workspace
 	// ownership and its original backend must be established before this gate.
-	admitCtx := mode.admitCtx
-	if admitCtx == nil {
-		admitCtx = context.Background()
-	}
 	if err := appleRequiredBuildAdmission(admitCtx, mode.runtime, f.CaptureArg()); err != nil {
 		return nil, err
 	}
@@ -1005,7 +1048,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		cname := stagingJailNameOr(staging, cname)
 		if !*mode.retainWorkspace {
 			if !workspaceLaunchHeld {
-				release, safe := forkBuildWorkspaceReclaimable(staging, cname)
+				release, safe := forkBuildWorkspaceReclaimable(admitCtx, staging, cname)
 				if safe {
 					releaseWorkspaceLaunch = release
 					workspaceLaunchHeld = true
@@ -1032,7 +1075,16 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		default:
 			mode.run.phase("replaying the series")
 		}
-		if tree, err = forkReplayIntoSource(mode.packs, b, src, mode.replaySpent, mode.sourceReplay); err != nil {
+		replayPacks := mode.packs
+		if replayPacks == nil {
+			replayPacks = packsrc.LaunchStore(paths.PacksDir())
+		}
+		if replayPacks.Ctx == nil {
+			copied := *replayPacks
+			copied.Ctx = admitCtx
+			replayPacks = &copied
+		}
+		if tree, err = forkReplayIntoSource(replayPacks, b, src, mode.replaySpent, mode.sourceReplay); err != nil {
 			what := "replaying the series onto"
 			switch {
 			case b.Series.PatchBranch != nil:
@@ -1061,7 +1113,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		// A PACK-TREE PROGRAM: its pack's staged source directory, minus `.git`, in place of a
 		// checkout (BG-D2), checked against the digest the build is keyed on.
 		mode.run.phase("copying its pack's source")
-		if err := stagePackTreeSource(f, b.Commit, src); err != nil {
+		if err := stagePackTreeSource(admitCtx, f, b.Commit, src); err != nil {
 			return nil, forkSourceError{err}
 		}
 		if mode.run == nil {
@@ -1169,7 +1221,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 				return 1
 			}
 			reclaimSp := advanceSpan(f, "reclaim")
-			release, safe := forkBuildWorkspaceReclaimable(staging, stagingJailNameOr(staging, cname))
+			release, safe := forkBuildWorkspaceReclaimable(admitCtx, staging, stagingJailNameOr(staging, cname))
 			reclaimSp.End()
 			if !safe {
 				*mode.retainWorkspace = true
@@ -1385,7 +1437,7 @@ func buildPlainForkForLaunch(b forkBuild, rt string, report *buildReport, it *po
 	r := report.begin(start, it)
 	bound := false
 	entry, err := buildFork(b, buildMode{lock: pidlock.Mode{Wait: true, Bound: forkBuildWaitBound, Cancel: ctx.Done()},
-		run: r, runJail: childJail(ctx, color, &bound), runtime: rt, admitCtx: ctx}, it.stream(), it.stream(), color)
+		run: r, runJail: childJail(ctx, color, &bound), runtime: rt, admitCtx: ctx, sourceCheckoutCtx: ctx}, it.stream(), it.stream(), color)
 	switch {
 	case err != nil && ctx.Err() != nil:
 		r.fail("interrupted")
@@ -1597,14 +1649,24 @@ func checkOutForkSourceWithStores(source, commit, dst string, checkoutStore, fet
 	}
 	res, err := forkCheckout(checkoutStore, a, commit)
 	if err != nil {
+		if checkoutStore != nil && checkoutStore.Ctx != nil && checkoutStore.Ctx.Err() != nil {
+			return checkoutStore.Ctx.Err()
+		}
 		if ferr := forkFetchCommit(fetchStore, a, commit); ferr != nil {
 			return fmt.Errorf("%w (fetching it: %w)", err, ferr)
+		}
+		if fetchStore != nil && fetchStore.Ctx != nil && fetchStore.Ctx.Err() != nil {
+			return fetchStore.Ctx.Err()
 		}
 		if res, err = forkCheckout(checkoutStore, a, commit); err != nil {
 			return err
 		}
 	}
-	return copySourceTree(res, dst)
+	var checkoutCtx context.Context
+	if checkoutStore != nil {
+		checkoutCtx = checkoutStore.Ctx
+	}
+	return copySourceTree(checkoutCtx, res, dst)
 }
 
 // forkFetchCommit fetches commit of a's repository by its id, through the launch's store policy. A
@@ -1628,12 +1690,12 @@ var forkCheckout = func(store *packsrc.Store, a packsrc.Addr, commit string) (st
 
 // copySourceTree copies src to dst: directories, regular files with their permission bits, and
 // symlinks as links. The pack store's completion marker at the tree's root is not the fork's.
-func copySourceTree(src, dst string) error {
+func copySourceTree(ctx context.Context, src, dst string) error {
 	abs, err := filepath.Abs(src)
 	if err != nil {
 		return err
 	}
-	return copySourceTreeSkipping(src, dst, map[string]bool{".yolo-pack-complete": true}, filepath.Dir(abs))
+	return copySourceTreeSkipping(ctx, src, dst, map[string]bool{".yolo-pack-complete": true}, filepath.Dir(abs))
 }
 
 // copySourceTreeSkipping copies src to dst leaving out skip, a set of slash-separated paths relative
@@ -1657,7 +1719,13 @@ func copySourceTree(src, dst string) error {
 // the OS does, and nothing from base down to src and below is followed (nofollow.WalkBelow). An empty
 // base is a dev override's checkout, any of whose ancestors an agent may write, reached from /
 // following only root's links (nofollow.Walk, BG-D22); packload.Fork.SourceBase says which.
-func copySourceTreeSkipping(src, dst string, skip map[string]bool, base string) error {
+func copySourceTreeSkipping(ctx context.Context, src, dst string, skip map[string]bool, base string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	walk := func(visit func(nofollow.Entry) error) error {
 		if base == "" {
 			return nofollow.Walk(src, skip, visit)
@@ -1665,6 +1733,9 @@ func copySourceTreeSkipping(src, dst string, skip map[string]bool, base string) 
 		return nofollow.WalkBelow(base, src, skip, visit)
 	}
 	return walk(func(e nofollow.Entry) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		target := filepath.Join(dst, e.Rel)
 		switch e.Kind {
 		case nofollow.Dir:

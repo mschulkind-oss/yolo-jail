@@ -9,6 +9,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"os/exec"
@@ -36,7 +37,7 @@ func hostPackTreeHome(t *testing.T, build, extra string) string {
 	t.Setenv(paths.AllowMissingProgramsEnv, "")
 	t.Chdir(floortest.ResolvedTemp(t))
 	previousProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, true }
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, true }
 	t.Cleanup(func() { probeForkBuildContainer = previousProbe })
 	fx := filepath.Join(floortest.ResolvedTemp(t), "fx")
 	writeFile(t, filepath.Join(fx, "tools", "x", "VERSION"), "1\n")

@@ -7,6 +7,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
@@ -37,7 +38,7 @@ func packBuildHome(t *testing.T, build, extra string) string {
 	t.Setenv("YOLO_SETUP", "podman-self")
 	t.Chdir(floortest.ResolvedTemp(t))
 	previousProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, true }
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, true }
 	t.Cleanup(func() { probeForkBuildContainer = previousProbe })
 	packs := floortest.ResolvedTemp(t)
 	fx := filepath.Join(packs, "fx")

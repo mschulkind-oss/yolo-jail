@@ -7,6 +7,7 @@ package cli
 // must resolve inside the program's directory (§3).
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -38,7 +39,7 @@ func packTreeStagingHome(t *testing.T, packs string) {
 	t.Setenv("YOLO_SETUP", "podman-self")
 	t.Chdir(floortest.ResolvedTemp(t))
 	previousProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, true }
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, true }
 	t.Cleanup(func() { probeForkBuildContainer = previousProbe })
 	writeFile(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{"packs":[`+packs+`]}`)
 }

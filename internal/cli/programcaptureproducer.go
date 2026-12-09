@@ -412,7 +412,7 @@ func stageProgramCapture(store *capture.Store, id string) (string, error) {
 	staging := store.StagingDir(id)
 	cname := stagingJailName(staging)
 	if captureWorkspaceArtifactsExist(staging, cname) {
-		release, safe := forkBuildWorkspaceReclaimable(staging, cname)
+		release, safe := forkBuildWorkspaceReclaimable(context.Background(), staging, cname)
 		if !safe {
 			return "", forkBuildRetained{msg: "selected npm runtime is not known gone — stop its owned jail, then retry preparation"}
 		}
@@ -426,7 +426,7 @@ func programCaptureRuntimeGone(workspace string) (func(), error) {
 	if !forkBuildRunReturned(workspace) {
 		return nil, forkBuildRetained{msg: "selected npm runtime has no return witness — stop its owned jail before retrying"}
 	}
-	release, safe := forkBuildWorkspaceReclaimable(workspace, stagingJailName(workspace))
+	release, safe := forkBuildWorkspaceReclaimable(context.Background(), workspace, stagingJailName(workspace))
 	if !safe {
 		return nil, forkBuildRetained{msg: "selected npm runtime teardown is unknown — wait for its owned jail to stop before retrying"}
 	}

@@ -8,6 +8,7 @@ package cli
 // advance records nothing against the commit and the next launch builds it.
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -37,7 +38,7 @@ func withForkBuildGoneWait(t *testing.T, d time.Duration) {
 func withForkBuildProbe(t *testing.T, probe func(cname, rt string) (bool, bool)) {
 	t.Helper()
 	prev := probeForkBuildContainer
-	probeForkBuildContainer = func(cname, rt string, _ time.Duration) (bool, bool) { return probe(cname, rt) }
+	probeForkBuildContainer = func(_ context.Context, cname, rt string, _ time.Duration) (bool, bool) { return probe(cname, rt) }
 	t.Cleanup(func() { probeForkBuildContainer = prev })
 }
 

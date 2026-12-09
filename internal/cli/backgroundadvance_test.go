@@ -286,7 +286,7 @@ func TestAnUnknownRunningBuildJailKeepsItsStagingAndTheCandidatePending(t *testi
 	pf := readyForABackgroundAdvance(t)
 	prevWait, prevProbe := forkBuildGoneWait, probeForkBuildContainer
 	forkBuildGoneWait = 0
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, false }
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, false }
 	t.Cleanup(func() { forkBuildGoneWait, probeForkBuildContainer = prevWait, prevProbe })
 	var staged string
 	prevChild := forkBuildChild

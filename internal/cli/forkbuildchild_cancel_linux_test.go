@@ -478,7 +478,7 @@ func TestCancelledForkBuildKeepsWorkspaceUntilItsDetachedKeeperStops(t *testing.
 
 	prevProbe := probeForkBuildContainer
 	keeperPresent, keeperKnown := true, true
-	probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 		if gotName != cname || gotRuntime != "podman" {
 			t.Errorf("retry probed container %q on %q; want %q on podman", gotName, gotRuntime, cname)
 		}

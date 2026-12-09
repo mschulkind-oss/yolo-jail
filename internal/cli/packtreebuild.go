@@ -18,6 +18,7 @@ package cli
 //   - the copy with NO BUILD LINE, which the host lays out and admits itself, with no jail (BG-D5).
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,7 +84,13 @@ func packTreeBuildSource(rt, id string) string {
 // minus `.git`, and checks that the copy is the tree digest says it builds: a source that moved
 // between the launch's digest and this copy would otherwise be admitted under the revision of
 // bytes it does not hold.
-func stagePackTreeSource(f packload.Fork, digest, dst string) error {
+func stagePackTreeSource(ctx context.Context, f packload.Fork, digest, dst string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	src := f.SourceDir()
 	if fi, err := os.Lstat(src); err != nil {
 		return fmt.Errorf("pack %s's source %s: %w", f.Pack, f.SourceSaid(), err)
@@ -94,7 +101,10 @@ func stagePackTreeSource(f packload.Fork, digest, dst string) error {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
 	}
-	if err := copySourceTreeSkipping(src, dst, packload.PackTreeDigestSkip(), f.SourceBase()); err != nil {
+	if err := copySourceTreeSkipping(ctx, src, dst, packload.PackTreeDigestSkip(), f.SourceBase()); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	got, err := packload.PackTreeDigest(dst)
@@ -276,7 +286,13 @@ func packTreeCopyStaging(b forkBuild) string { return "packtree-" + b.id() }
 // out its two paths itself — the staged source copied into the program's directory with the exec
 // bit on `run`, and the link — as a proto-entry in the store's staging, and admits it under b's
 // key, with the same manifest shape a build's trimmed output has. Called with b's build lock held.
-func admitPackTreeCopy(store *capture.Store, b forkBuild) (*capture.Entry, *capture.Manifest, error) {
+func admitPackTreeCopy(ctx context.Context, store *capture.Store, b forkBuild) (*capture.Entry, *capture.Manifest, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	f := b.Fork
 	staging, err := store.Stage(packTreeCopyStaging(b))
 	if err != nil {
@@ -286,7 +302,7 @@ func admitPackTreeCopy(store *capture.Store, b forkBuild) (*capture.Entry, *capt
 	out := filepath.Join(staging, captureOutLeaf)
 	tree := capture.TreeDir(out)
 	dir := filepath.Join(tree, filepath.FromSlash(packdecl.PackTreeProgramDir(f.Bin)))
-	if err := stagePackTreeSource(f, b.Commit, dir); err != nil {
+	if err := stagePackTreeSource(ctx, f, b.Commit, dir); err != nil {
 		return nil, nil, err
 	}
 	runPath := filepath.Join(dir, filepath.FromSlash(f.Run))
@@ -337,6 +353,9 @@ func admitPackTreeCopy(store *capture.Store, b forkBuild) (*capture.Entry, *capt
 	if err := capture.WriteManifest(out, m); err != nil {
 		return nil, nil, err
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	entry, err := store.AdmitEntry(out)
 	if err != nil {
 		return nil, nil, err
@@ -351,7 +370,7 @@ func admitPackTreeCopy(store *capture.Store, b forkBuild) (*capture.Entry, *capt
 func admitPackTreeCopyUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr richtext.Printer) (*capture.Entry, error) {
 	f := b.Fork
 	mode.run.phase("copying its pack's source; no build line, so no build jail")
-	entry, m, err := admitPackTreeCopy(store, b)
+	entry, m, err := admitPackTreeCopy(mode.admitCtx, store, b)
 	if err != nil {
 		return nil, err
 	}

@@ -125,7 +125,7 @@ func TestProgramCaptureAdmissionRejectsStaleInputBeforePublication(t *testing.T)
 func TestProgramCaptureAdmissionRetainsUnknownRuntimeOutput(t *testing.T) {
 	store, inputs, artifacts, produce := programAdmissionFixture(t)
 	oldProbe, oldWait := probeForkBuildContainer, forkBuildGoneWait
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, false }
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, false }
 	forkBuildGoneWait = 0
 	t.Cleanup(func() { probeForkBuildContainer = oldProbe; forkBuildGoneWait = oldWait })
 	producer := func(ctx context.Context, staging string) error {

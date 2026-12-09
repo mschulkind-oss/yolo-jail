@@ -57,7 +57,7 @@ func TestHandledForkBuildSignalRetainsUntilKeeperAndOriginalBackendAreGone(t *te
 			// an empty running-container table stands in for the idle Apple host here, so the
 			// retry reaches the original-backend probe this test counts.
 			fakeAppleListing(t, "ID IMAGE STATE\n", nil)
-			probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+			probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 				probes++
 				if gotName != cname || gotRuntime != "podman" {
 					t.Errorf("original-backend probe = (%q,%q), want (%q,podman)", gotName, gotRuntime, cname)
@@ -170,7 +170,7 @@ func TestHandledForkBuildSignalWithoutKeeperStillRetainsUnknownRunLifetime(t *te
 
 	probes := 0
 	previousProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 		probes++
 		if gotName != cname || gotRuntime != "podman" {
 			t.Errorf("original-backend probe = (%q,%q), want (%q,podman)", gotName, gotRuntime, cname)
@@ -261,7 +261,7 @@ func TestForkBuildDoesNotAdmitMutableOutputOrDeleteWorkspaceAfterUnknownKeeperWa
 					}
 					probeCalls := 0
 					previousProbe := probeForkBuildContainer
-					probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+					probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 						probeCalls++
 						if gotName != cname || gotRuntime != "podman" {
 							t.Errorf("lifetime probe = (%q,%q), want (%q,podman)", gotName, gotRuntime, cname)
@@ -342,7 +342,7 @@ func TestNativeBuildUnknownKeeperRefusesAdmissionAndRetainsOriginalState(t *test
 	}
 	probes := 0
 	previousProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) {
 		probes++
 		t.Error("native admission must not invent a container probe")
 		return false, false
@@ -473,7 +473,7 @@ func runNativeForkBuildForOwnershipTest(t *testing.T, setup func(string)) native
 	}
 	previousProbe := probeForkBuildContainer
 	probes := 0
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) {
 		probes++
 		t.Errorf("native completion invented a container probe")
 		return false, false

@@ -61,7 +61,7 @@ func TestExternallySignalledForkBuildRetainsAndFencesThroughProductionCaller(t *
 	withBoundedProductionForkBuildChild(t, time.Hour)
 	prevProbe := probeForkBuildContainer
 	probes := 0
-	probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 		probes++
 		if gotName != cname || gotRuntime != "podman" {
 			t.Errorf("retry probed %q on %q; want the original podman backend for %q", gotName, gotRuntime, cname)

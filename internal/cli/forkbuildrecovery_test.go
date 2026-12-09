@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -178,7 +179,7 @@ func TestForkBuildRetryJoinsPersistedRuntimeEvidenceBeforeReuse(t *testing.T) {
 			probeCalls := 0
 			var probeRuntimes []string
 			probeRuntime := ""
-			probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+			probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 				probeCalls++
 				if want := stagingJailName(staging); gotName != want || (probeCalls == 1 && gotName != cname) {
 					t.Errorf("probe cname = %q, want the jail staging's record names, %q (the retained build jail %q first)", gotName, want, cname)
@@ -266,7 +267,7 @@ exit 37
 		t.Fatal(err)
 	}
 	previousProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(cname, rt string, timeout time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(_ context.Context, cname, rt string, timeout time.Duration) (bool, bool) {
 		return run.ProbeExistingContainer(cname, rt, timeout)
 	}
 	t.Cleanup(func() { probeForkBuildContainer = previousProbe })
@@ -311,7 +312,7 @@ func TestForkBuildRetryWorkspaceLockOpenFailureRetainsEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	previousProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) {
 		t.Error("runtime probe ran after workspace lock open failed")
 		return false, true
 	}
@@ -347,7 +348,7 @@ func TestForkBuildRetryUncheckableKeeperLockRetainsEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	previousProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) {
 		t.Error("runtime probe ran while keeper liveness was unknown")
 		return false, true
 	}
@@ -523,7 +524,7 @@ func TestAMacosUserBuildThatReturnedIsReusedOnRetry(t *testing.T) {
 
 			previousProbe := probeForkBuildContainer
 			probeByRuntime := map[string]int{}
-			probeForkBuildContainer = func(gotName, gotRuntime string, _ time.Duration) (bool, bool) {
+			probeForkBuildContainer = func(_ context.Context, gotName, gotRuntime string, _ time.Duration) (bool, bool) {
 				if want := stagingJailName(staging); gotName != want || (len(probeByRuntime) == 0 && gotName != cname) {
 					t.Errorf("probe cname = %q, want the jail staging's record names, %q (the retained build jail %q first)", gotName, want, cname)
 				}
@@ -587,7 +588,7 @@ func TestARetainedContainerBuildThatReturnedIsStillProbed(t *testing.T) {
 	}
 	previousProbe := probeForkBuildContainer
 	probes := 0
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) {
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) {
 		probes++
 		return true, true // still present
 	}

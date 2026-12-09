@@ -112,7 +112,7 @@ func prepareProgramCapture(ctx context.Context, store *capture.Store, inputs cap
 	staging := store.StagingDir(stagingID)
 	cname := stagingJailName(staging)
 	if captureWorkspaceArtifactsExist(staging, cname) {
-		release, safe := forkBuildWorkspaceReclaimable(staging, cname)
+		release, safe := forkBuildWorkspaceReclaimable(ctx, staging, cname)
 		if !safe {
 			return nil, forkBuildRetained{msg: "program capture workspace is not known gone — stop its owned jail, then retry preparation"}
 		}
@@ -137,7 +137,7 @@ func prepareProgramCapture(ctx context.Context, store *capture.Store, inputs cap
 	// The jail is the one the run recorded (stagingJailNameOr), not only the one predicted: the
 	// known-gone proof and the reclaim below must name the same jail.
 	cname = stagingJailNameOr(staging, cname)
-	release, safe := forkBuildWorkspaceReclaimable(staging, cname)
+	release, safe := forkBuildWorkspaceReclaimable(ctx, staging, cname)
 	if !safe {
 		return nil, forkBuildRetained{msg: "program capture jail is not known gone — wait for its teardown, then retry preparation"}
 	}

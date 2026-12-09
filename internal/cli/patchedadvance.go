@@ -3840,6 +3840,11 @@ func replayIntoSource(packs *packsrc.Store, b forkBuild, dst string, spent time.
 	if packs == nil {
 		packs = packsrc.LaunchStore(paths.PacksDir())
 	}
+	if packs.Ctx != nil {
+		if err := packs.Ctx.Err(); err != nil {
+			return "", err
+		}
+	}
 	repo := packsrc.CheckRepo(b.Fork.Source)
 	if repo == "" {
 		return "", fmt.Errorf("%s names no upstream to check out", b.Fork.Source)
@@ -3847,9 +3852,14 @@ func replayIntoSource(packs *packsrc.Store, b forkBuild, dst string, spent time.
 	var w packsrc.WalkResult
 	var record packsrc.RecordReplayResult
 	for reread := 0; ; reread++ {
+		if packs.Ctx != nil {
+			if err := packs.Ctx.Err(); err != nil {
+				return "", err
+			}
+		}
 		w = packs.WalkSeries(repo, subdirOf(b.Fork.Source), b.Series, []packsrc.ListEntry{b.Entry}, packsrc.WalkOptions{
 			Snapshot: options.Snapshot, Spent: spent, StopOnPatchFailure: true,
-			OnFit: func(tree string) error { return copySourceTree(tree, dst) }})
+			OnFit: func(tree string) error { return copySourceTree(packs.Ctx, tree, dst) }})
 		record = packsrc.RecordReplayResult{}
 		if options.Record != nil {
 			record = options.Record(w)

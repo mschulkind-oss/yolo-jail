@@ -93,7 +93,7 @@ func TestProgramCaptureChildFloorRefusalUsesOwnedResultNotOutput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			oldCommand, oldProbe := forkBuildChildCommand, probeForkBuildContainer
 			t.Cleanup(func() { forkBuildChildCommand = oldCommand; probeForkBuildContainer = oldProbe })
-			probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, true }
+			probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, true }
 			workspace := t.TempDir()
 			in := npmCaptureInput{Owner: "floor-fixture", Bin: "probe", Package: "probe-pkg", NodeFloor: "99"}
 			unavailable := &run.NodeFloorUnavailable{Owner: in.Owner, Bin: in.Bin, Floor: in.NodeFloor, Available: "24.21.0 at /bin/node"}

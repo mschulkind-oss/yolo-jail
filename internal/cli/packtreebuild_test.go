@@ -73,7 +73,7 @@ func packTreeBuildFixture(t *testing.T, build string) (packload.Fork, string) {
 	t.Setenv("YOLO_VERSION", "")
 	t.Chdir(floortest.ResolvedTemp(t))
 	previousProbe := probeForkBuildContainer
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, true }
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, true }
 	t.Cleanup(func() { probeForkBuildContainer = previousProbe })
 	root := floortest.ResolvedTemp(t)
 	writeFile(t, filepath.Join(root, "tools", "x", "VERSION"), "1\n")
@@ -249,7 +249,7 @@ func TestAPackTreeProgramWithNoBuildLineIsCopiedWithNoJail(t *testing.T) {
 func TestAPackTreeSourceThatMovedIsRefused(t *testing.T) {
 	f, digest := packTreeBuildFixture(t, "")
 	writeFile(t, filepath.Join(f.SourceDir(), "x"), "#!/bin/sh\n")
-	err := stagePackTreeSource(f, digest, filepath.Join(t.TempDir(), "src"))
+	err := stagePackTreeSource(context.Background(), f, digest, filepath.Join(t.TempDir(), "src"))
 	if err == nil || !strings.Contains(err.Error(), "changed while it was staged") {
 		t.Fatalf("stagePackTreeSource = %v, want the moved-source refusal", err)
 	}
@@ -324,7 +324,7 @@ func TestTheBuildsCopyCopiesASymlinkAsALinkAndNeverFollowsIt(t *testing.T) {
 	if err := os.Symlink(key, filepath.Join(src, "keylink")); err != nil {
 		t.Fatal(err)
 	}
-	if err := copySourceTreeSkipping(src, dst, packload.PackTreeDigestSkip(), base); err != nil {
+	if err := copySourceTreeSkipping(context.Background(), src, dst, packload.PackTreeDigestSkip(), base); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"dirlink": outside, "keylink": key} {
@@ -365,7 +365,7 @@ func TestASymlinkedSourceRootIsRefused(t *testing.T) {
 		t.Errorf("PackTreeDigest of a symlinked root succeeded, want a refusal")
 	}
 	f := packload.Fork{Pack: "board", Bin: "board", Run: "make", Checkout: link}
-	if err := stagePackTreeSource(f, "digest", filepath.Join(base, "dst")); err == nil ||
+	if err := stagePackTreeSource(context.Background(), f, "digest", filepath.Join(base, "dst")); err == nil ||
 		!strings.Contains(err.Error(), "not a directory") {
 		t.Errorf("staging a symlinked checkout = %v, want a not-a-directory refusal", err)
 	}
@@ -395,7 +395,7 @@ func TestTheBuildsCopyRefusesAnUntrustedLinkAboveItsRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := copySourceTreeSkipping(filepath.Join(link, "tool"), dst, nil, ""); err == nil {
+	if err := copySourceTreeSkipping(context.Background(), filepath.Join(link, "tool"), dst, nil, ""); err == nil {
 		t.Errorf("the copy read through a user's link above its root")
 	}
 	if _, err := os.Stat(filepath.Join(dst, "id_ed25519")); err == nil {
@@ -420,7 +420,7 @@ func TestTheBuildsCopyNeverWritesThroughAnExistingEntry(t *testing.T) {
 	if err := os.Symlink(elsewhere, filepath.Join(dst, "lib")); err != nil {
 		t.Fatal(err)
 	}
-	if err := copySourceTreeSkipping(src, dst, nil, base); err == nil {
+	if err := copySourceTreeSkipping(context.Background(), src, dst, nil, base); err == nil {
 		t.Errorf("the copy went on past an existing destination entry")
 	}
 	if _, err := os.Lstat(filepath.Join(elsewhere, "x")); err == nil {
@@ -435,7 +435,7 @@ func TestTheBuildsCopyNeverWritesThroughAnExistingEntry(t *testing.T) {
 	if err := os.Remove(filepath.Join(dst, "lib")); err != nil {
 		t.Fatal(err)
 	}
-	if err := copySourceTreeSkipping(src, dst, nil, base); err == nil {
+	if err := copySourceTreeSkipping(context.Background(), src, dst, nil, base); err == nil {
 		t.Errorf("the copy overwrote an existing destination file")
 	}
 }
@@ -466,7 +466,7 @@ func TestStagingFollowsTheUsersStateLinkButNotACheckouts(t *testing.T) {
 	if err != nil || digest == "" {
 		t.Fatalf("Digest of a pack's tree under the user's state link = %q, %v", digest, err)
 	}
-	if err := stagePackTreeSource(own, digest, filepath.Join(base, "dst-own")); err != nil {
+	if err := stagePackTreeSource(context.Background(), own, digest, filepath.Join(base, "dst-own")); err != nil {
 		t.Errorf("staging a pack's tree under the user's state link: %v", err)
 	}
 	checkout := own
@@ -474,7 +474,7 @@ func TestStagingFollowsTheUsersStateLinkButNotACheckouts(t *testing.T) {
 	if d, err := checkout.Digest(); err == nil {
 		t.Errorf("Digest of a checkout behind a user's link = %q, want a refusal", d)
 	}
-	if err := stagePackTreeSource(checkout, digest, filepath.Join(base, "dst-checkout")); err == nil {
+	if err := stagePackTreeSource(context.Background(), checkout, digest, filepath.Join(base, "dst-checkout")); err == nil {
 		t.Errorf("staging a checkout behind a user's link succeeded, want a refusal")
 	}
 }
@@ -506,7 +506,7 @@ func TestALinkInsideThePackAboveItsSourceIsRefused(t *testing.T) {
 		t.Errorf("Digest read through a link inside the pack: %s", d)
 	}
 	dst := filepath.Join(base, "dst")
-	if err := stagePackTreeSource(f, "digest", dst); err == nil || strings.Contains(err.Error(), "changed while it was staged") {
+	if err := stagePackTreeSource(context.Background(), f, "digest", dst); err == nil || strings.Contains(err.Error(), "changed while it was staged") {
 		t.Errorf("staging through a link inside the pack = %v, want the link refused", err)
 	}
 	if _, err := os.Stat(filepath.Join(dst, "id_ed25519")); err == nil {
@@ -607,7 +607,7 @@ func TestPackTreeUnchangedInputsReuseCaptureAcrossMtimeGitYoloAndToolchain(t *te
 
 	// stagePackTreeSource and PackTreeDigest must agree on the skipped set.
 	stagedDir := filepath.Join(t.TempDir(), "staged")
-	if err := stagePackTreeSource(f, digest, stagedDir); err != nil {
+	if err := stagePackTreeSource(context.Background(), f, digest, stagedDir); err != nil {
 		t.Fatalf("stagePackTreeSource = %v", err)
 	}
 	for _, skipped := range []string{".git", ".yolo", ".yolo-pack-complete"} {

@@ -203,7 +203,7 @@ func TestProgramCaptureRetainsProducerWorkspaceWhenLivenessUnknown(t *testing.T)
 	forkBuildGoneWait = 0
 	// The resolve child's jail is known gone; once the install child has returned, the
 	// runtime can no longer account for its jail.
-	probeForkBuildContainer = func(string, string, time.Duration) (bool, bool) { return false, len(*homes) == 0 }
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) { return false, len(*homes) == 0 }
 	t.Cleanup(func() { forkBuildGoneWait = prevWait })
 	boundary, err := registerNPMCaptureRequest(context.Background(), f.store, f.in)
 	if err != nil {
