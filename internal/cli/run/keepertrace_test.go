@@ -330,3 +330,83 @@ func TestPlanBuildersFreezeTheLaunchersGate(t *testing.T) {
 		t.Errorf("a collector (the launcher froze ON) but the plans do not record: podman %v, macos-user %v", p, m)
 	}
 }
+
+// TestKeeperStartupSpansAreRecordedBeforePortForwarding pins the keeper's startup spans between
+// keeper lifetime start and launch.start_loopholes / launch.start_port_forwarding.
+func TestKeeperStartupSpansAreRecordedBeforePortForwarding(t *testing.T) {
+	var scope *InvocationScope
+	var ctx string
+	var session *sessionLock
+	f := startKeeperFixture(t, true, func(p *keeperPlan) {
+		lock, _, err := takeSessionLock(p.Cname)
+		if err != nil {
+			t.Fatal(err)
+		}
+		session = lock
+		scope, ctx = launcherWaitingContext(t, p.Workspace, p.Cname)
+		p.PerfRecording, p.TraceContext = true, ctx
+	})
+	if !f.relay() {
+		t.Fatalf("the relay ended before ready:\n%s", f.errOut.String())
+	}
+	session.release()
+	if rc := f.wait(); rc != 0 {
+		t.Fatalf("the keeper ended %d", rc)
+	}
+	scope.Finalize()
+
+	tr, _ := perf.ParseContext(ctx)
+	dir := filepath.Join(paths.TracesDir(), tr.Trace.String())
+	lanes := keeperLanes(dir)
+	if len(lanes) != 1 {
+		t.Fatalf("want one keeper lane in %s, got %v", dir, lanes)
+	}
+	lines := laneLines(t, lanes[0])
+
+	startIdx := map[string]int{}
+	endIdx := map[string]int{}
+	for i, m := range lines {
+		name, _ := m["name"].(string)
+		switch m["k"] {
+		case "start":
+			if _, ok := startIdx[name]; !ok {
+				startIdx[name] = i
+			}
+		case "end":
+			if _, ok := endIdx[name]; !ok {
+				endIdx[name] = i
+			}
+		}
+	}
+
+	keeperStart, ok := startIdx["keeper"]
+	if !ok {
+		t.Fatalf("missing keeper lifetime start in %v", lines)
+	}
+	loopholesStart, ok := startIdx["launch.start_loopholes"]
+	if !ok {
+		t.Fatalf("missing launch.start_loopholes start in %v", lines)
+	}
+
+	wantSpans := []string{
+		"keeper.move_into_scope",
+		"keeper.await_liveness_lock",
+		"keeper.open_log",
+		"keeper.write_owner_pid",
+		"keeper.stamp_state_identity",
+		"keeper.write_start_record",
+		"keeper.check_plan",
+	}
+	for _, name := range wantSpans {
+		s, okS := startIdx[name]
+		e, okE := endIdx[name]
+		if !okS || !okE {
+			t.Errorf("span %s missing start(%v) or end(%v)", name, okS, okE)
+			continue
+		}
+		if s <= keeperStart || e >= loopholesStart || s >= e {
+			t.Errorf("span %s [%d,%d] not strictly between keeper start (%d) and launch.start_loopholes (%d)",
+				name, s, e, keeperStart, loopholesStart)
+		}
+	}
+}

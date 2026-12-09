@@ -22,6 +22,8 @@ func skillPayloadReadingRoot(cname, rt, hostRoot string) string {
 // Called only after the final attach decision and fresh config approval. Earlier
 // staging is a validating reader and cannot advance a Git skill pair or stamp.
 func (o *Options) prepareFreshSkillPayloads(cname, rt string, staged stagedPacks) bool {
+	sp := o.Perf.Span("launch.prepare_fresh_skills")
+	defer sp.End()
 	hasRows := false
 	for _, p := range staged.packs {
 		hasRows = hasRows || len(p.SourcedSkillRows()) > 0
@@ -29,7 +31,9 @@ func (o *Options) prepareFreshSkillPayloads(cname, rt string, staged stagedPacks
 	if !hasRows {
 		return true
 	}
+	resolveSp := o.Perf.Span("launch.prepare_fresh_skills.resolve")
 	results := packload.ResolveSelectedSkillPayloads(staged.packs, launchStore(), packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath()), Force: o.Update}, true)
+	resolveSp.End()
 	for _, result := range results {
 		if result.Warning != "" {
 			o.pr(o.Stderr).printf("[yellow]%s[/yellow]", result.Warning)
@@ -39,11 +43,17 @@ func (o *Options) prepareFreshSkillPayloads(cname, rt string, staged stagedPacks
 			return false
 		}
 	}
-	if err := packload.StageSkillPayloads(staged.packs, staged.root, skillPayloadReadingRoot(cname, rt, staged.root)); err != nil {
+	stageSp := o.Perf.Span("launch.prepare_fresh_skills.stage")
+	err := packload.StageSkillPayloads(staged.packs, staged.root, skillPayloadReadingRoot(cname, rt, staged.root))
+	stageSp.End()
+	if err != nil {
 		o.pr(o.Stderr).printf("Refusing fresh launch: %s — correct the sourced skill or pin a usable full commit", err)
 		return false
 	}
-	if err := packload.WritePackTreeRecordForWorkspace(staged.root, staged.packs, o.Workspace); err != nil {
+	recordSp := o.Perf.Span("launch.prepare_fresh_skills.write_record")
+	err = packload.WritePackTreeRecordForWorkspace(staged.root, staged.packs, o.Workspace)
+	recordSp.End()
+	if err != nil {
 		o.pr(o.Stderr).printf("Cannot record skill payloads: %s — retry a fresh launch", err)
 		return false
 	}

@@ -427,10 +427,14 @@ func (k *keeper) run() int {
 	defer o.InvocationScope.Finalize()
 	o.initPerf(p.Cname)
 	o.initKeeperTrace(p)
+	sp := o.Perf.Span("keeper.move_into_scope")
 	scope, line := o.moveKeeperIntoScope(p.Cname, p.ResourceGroupSlice)
+	sp.End()
 	k.scope = scope
 
+	sp = o.Perf.Span("keeper.await_liveness_lock")
 	live, err := awaitLivenessLock(k.stateKey(), keeperLivenessWait)
+	sp.End()
 	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]Refusing to start the jail: the previous jail named %s is still "+
 			"shutting down (%v). Run %s, then launch again.[/bold red]",
@@ -442,9 +446,11 @@ func (k *keeper) run() int {
 	// THE LOG, only now that this keeper holds the name: opening sets the last one aside, and a
 	// keeper that refused above could have met a live one, whose log its last session may be
 	// streaming.
+	sp = o.Perf.Span("keeper.open_log")
 	if f, err := openKeeperLog(k.stateKey()); err == nil {
 		k.sink.setLog(f)
 	}
+	sp.End()
 	// The log's first line says which build this keeper is (PH-D9): its stdio is /dev/null, so
 	// internaldaemon.Run leaves the start line to the keeper.
 	k.sink.logOnlyf("%s", strings.TrimSuffix(helperpin.StartLine(time.Now(), KeeperVerb), "\n"))
@@ -452,8 +458,13 @@ func (k *keeper) run() int {
 	// The owner-PID file names a CONTAINER's owner, which the orphan reaper reads; a key at
 	// macos-user has no container, and its record alone says who holds it.
 	if p.Notch == "" {
+		sp = o.Perf.Span("keeper.write_owner_pid")
 		o.writeOwnerPID(p.Cname)
+		sp.End()
 	}
+	sp = o.Perf.Span("keeper.stamp_state_identity")
+	stateIdentity := k.stampStateIdentity()
+	sp.End()
 	k.recMu.Lock()
 	k.record = keeperRecord{PID: k.pid, Birth: keeperProcessBirth(k.pid), Started: time.Now(),
 		Workspace: p.Workspace, Runtime: p.Runtime, Home: p.Home, Skeleton: p.Skeleton, PackTree: p.PackTree,
@@ -463,11 +474,13 @@ func (k *keeper) run() int {
 		// What the jail is launched with, names only, for every attach to read (ES-D33).
 		Grant: p.Grant, PrivateClients: privateClientBins(p.PrivateClientEntrypoints),
 		// The identity stamp, before the container exists (keeperrescue.go).
-		StateIdentity: k.stampStateIdentity()}
+		StateIdentity: stateIdentity}
 	if p.Notch != "" {
 		k.record.Contract, k.record.Notch, k.record.Build = keeperRosterContract, p.Notch, p.Build
 	}
+	sp = o.Perf.Span("keeper.write_start_record")
 	err = writeKeeperStartRecord(k.stateKey(), k.record)
+	sp.End()
 	k.recorded = err == nil
 	k.recMu.Unlock()
 	if err != nil {
@@ -492,7 +505,9 @@ func (k *keeper) run() int {
 	}
 	k.sink.event(frameStarted, strconv.Itoa(k.pid))
 
+	sp = o.Perf.Span("keeper.check_plan")
 	cfg, err := k.checkPlan()
+	sp.End()
 	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]Refusing this launch's plan: %v.[/bold red]", err)
 		return k.unwindUnstarted(1)
