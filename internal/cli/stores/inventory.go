@@ -395,6 +395,11 @@ var stateReclaimers = map[string]Reclaimer{
 			prune.CopilotPkgKeep, int(prune.CopilotPkgGrace.Hours()/24)),
 		Trigger: "macos-user's `yolo prune --apply`; post-launch slot of a macos-user launch, daily"},
 	"host-trees": {Detail: "all admitted versions of each selected patched extension are retained because host-session liveness is untracked; a dropped extension's copies go at `yolo host apply --assert` under host_management \"own\", all versions go at `yolo host apply --revert`", Trigger: "yolo host apply --assert"},
+	paths.SealedBuildCacheLeaf: {
+		Func:    "PurgeSealedBuildCache",
+		Detail:  "go-build, go-mod, and npm caches older than --cache-age",
+		Trigger: "yolo prune --apply",
+	},
 }
 
 // macosUserContainerOnlyState names the state dir's children whose reclaimer is a pass

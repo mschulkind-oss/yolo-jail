@@ -497,3 +497,29 @@ func TestHostSessionHomesHaveAReclaimer(t *testing.T) {
 		t.Errorf("stateReclaimers[%q] = %+v, %v; want the ReapHostSessionHomes row", prune.HostSessionHomesLeaf, r, ok)
 	}
 }
+
+// The sealed build cache (paths.SealedBuildCacheLeaf) is YOLO'S OWN store: inventoried as
+// state.build-cache with VerdictYolo and reclaimer PurgeSealedBuildCache (SBC-D5).
+func TestSealedBuildCacheRowIsYolosOwn(t *testing.T) {
+	leaf := paths.SealedBuildCacheLeaf
+	r, ok := stateReclaimers[leaf]
+	if !ok || r.Func != "PurgeSealedBuildCache" {
+		t.Fatalf("stateReclaimers[%q] = %+v, %v; want PurgeSealedBuildCache", leaf, r, ok)
+	}
+	o, state := testOptions(t)
+	writeFile(t, filepath.Join(state, leaf, "go-build", "00", "artifact"), 42)
+	rows := stateStores(o, nil)
+	var row *Store
+	for i := range rows {
+		if rows[i].Key == "state."+leaf {
+			row = &rows[i]
+		}
+	}
+	if row == nil {
+		t.Fatalf("no state.%s row in %v", leaf, rows)
+	}
+	if row.Verdict != VerdictYolo || row.Reclaimer.Func != "PurgeSealedBuildCache" || row.Bytes != 42 {
+		t.Errorf("build-cache row = verdict %q, reclaimer %q, %d bytes; want VerdictYolo, "+
+			"PurgeSealedBuildCache, 42", row.Verdict, row.Reclaimer.Func, row.Bytes)
+	}
+}

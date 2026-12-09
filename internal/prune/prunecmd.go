@@ -1435,6 +1435,29 @@ func Run(opts Options) int {
 		totalSaved += cacheBytes
 	}
 
+	// --- Sealed build cache purge (age-based, SBC-D5) ---
+	var buildCacheBytes int64
+	var buildCacheFiles int
+	if opts.CacheAge > 0 {
+		buildCacheRoot := joinPath(gs, paths.SealedBuildCacheLeaf)
+		res := PurgeSealedBuildCache(buildCacheRoot, float64(opts.CacheAge), apply, opts.Now(), nil, purgeClock().Add(CachePurgeBudget))
+		buildCacheBytes, buildCacheFiles = res.Bytes, res.Files
+		if buildCacheFiles > 0 || len(res.Failed) > 0 || res.Partial {
+			p.line("")
+			p.line(fmt.Sprintf("[bold]Sealed build cache purge[/bold]  (subdirs=go-build,go-mod,npm, age > %dd)", opts.CacheAge))
+			p.line(fmt.Sprintf("  %s: %s across %s file(s)", verb(apply, "would remove", "removed"), FmtBytes(buildCacheBytes), fmtComma(buildCacheFiles)))
+			for _, f := range res.Failed {
+				p.line(fmt.Sprintf("  [yellow]could not finish removing %s — check its permissions and run "+
+					"`yolo prune --apply` again[/yellow]", f))
+			}
+			if res.Partial {
+				p.line(fmt.Sprintf("  [yellow]partial: stopped at the %s budget, so this is a lower bound — run `yolo prune --apply` again to continue[/yellow]",
+					CachePurgeBudget))
+			}
+		}
+		totalSaved += buildCacheBytes
+	}
+
 	// --- Copilot's self-update store (copilot/pkg; copilotpkg.go) ---
 	// The launch's slot reaps it automatically, once a day; this is the same rule on demand, with
 	// the same veto: the running jails' start times, asked of the runtime, or a decline. On
@@ -1681,6 +1704,7 @@ func Run(opts Options) int {
 				{Name: "agent_staging", Bytes: agentStagingBytes, Count: agentStagingDirs, Unit: "dirs"},
 				{Name: "shadowed_home", Bytes: shadowedBytes, Count: shadowedItems, Unit: "paths"},
 				{Name: "caches", Bytes: cacheBytes, Count: cacheFiles, Unit: "files"},
+				{Name: "sealed_build_cache", Bytes: buildCacheBytes, Count: buildCacheFiles, Unit: "files"},
 				miseVersionsCategory(miseSweep, apply),
 				{Name: "agent_logs", Bytes: agentLogBytes, Count: agentLogFiles, Unit: "files"},
 			},

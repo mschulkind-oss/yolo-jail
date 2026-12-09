@@ -306,13 +306,15 @@ func purgeOldFilesUnder(r *os.Root, rel string, cutoff time.Time, apply bool, gu
 // batch, each entry and each removal. Where it stops it leaves cursor, the path (relative to the
 // walk's start) of the first entry it did not finish.
 type purgeWalk struct {
-	cutoff   time.Time
-	apply    bool
-	guard    Guard
-	hold     func(rel string) bool // rel is slash-separated, relative to the walk's start; nil holds nothing
-	deadline time.Time             // zero: none
-	units    [][]string            // cachePurgeUnits' patterns for this walk; nil: every file on its own
-	resume   []string              // a cursor's path, split: what sorts before it is skipped
+	cutoff        time.Time
+	apply         bool
+	guard         Guard
+	hold          func(rel string) bool // rel is slash-separated, relative to the walk's start; nil holds nothing
+	deadline      time.Time             // zero: none
+	units         [][]string            // cachePurgeUnits' patterns for this walk; nil: every file on its own
+	unitMatch     func(rel string) bool // optional dynamic unit predicate (e.g. go-mod <module>@<version>)
+	relaxWritable bool                  // relax u+w on read-only (0555/0444) dirs/files when apply=true
+	resume        []string              // a cursor's path, split: what sorts before it is skipped
 
 	bytes   int64
 	files   int
@@ -414,6 +416,9 @@ func (w *purgeWalk) dir(r *os.Root, path, under string, resume []string) {
 
 // isUnit reports whether the directory at rel matches one of the walk's unit patterns.
 func (w *purgeWalk) isUnit(rel string) bool {
+	if w.unitMatch != nil && w.unitMatch(rel) {
+		return true
+	}
 	if len(w.units) == 0 {
 		return false
 	}
@@ -482,12 +487,18 @@ func (w *purgeWalk) unit(r *os.Root, path, under string) {
 			if purgeBeforeRemove != nil {
 				purgeBeforeRemove(path)
 			}
+			if w.relaxWritable {
+				ensureWritableDir(r, filepath.Dir(path))
+			}
 			gone := path
 			if !tomb {
 				gone = filepath.Join(filepath.Dir(path), purgeTombstonePrefix+filepath.Base(path))
 				if r.Rename(path, gone) != nil {
 					return
 				}
+			}
+			if w.relaxWritable {
+				relaxWritableTree(r, gone)
 			}
 			if err := r.RemoveAll(gone); err != nil {
 				// Renamed out of the tool's way, so nothing reads the rest; the next pass
@@ -591,6 +602,9 @@ func (w *purgeWalk) file(r *os.Root, path, under string) {
 			if purgeBeforeRemove != nil {
 				purgeBeforeRemove(path)
 			}
+			if w.relaxWritable {
+				ensureWritableDir(r, filepath.Dir(path))
+			}
 			removed = r.Remove(path) == nil
 		})
 		if !removed {
@@ -599,4 +613,145 @@ func (w *purgeWalk) file(r *os.Root, path, under string) {
 	}
 	w.bytes += size
 	w.files++
+}
+
+func ensureWritableDir(r *os.Root, dir string) {
+	if dir == "" || dir == "." {
+		return
+	}
+	st, err := r.Lstat(dir)
+	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return
+	}
+	if st.Mode().Perm()&0o200 == 0 {
+		_ = r.Chmod(dir, st.Mode().Perm()|0o200)
+	}
+}
+
+func relaxWritableTree(r *os.Root, root string) {
+	st, err := r.Lstat(root)
+	if err != nil || st.Mode()&os.ModeSymlink != 0 {
+		return
+	}
+	if !st.IsDir() {
+		if st.Mode().Perm()&0o200 == 0 {
+			_ = r.Chmod(root, st.Mode().Perm()|0o200)
+		}
+		return
+	}
+	if st.Mode().Perm()&0o700 != 0o700 {
+		_ = r.Chmod(root, st.Mode().Perm()|0o700)
+	}
+	f, err := r.Open(root)
+	if err != nil {
+		return
+	}
+	ents, err := f.ReadDir(-1)
+	f.Close()
+	if err != nil && len(ents) == 0 {
+		return
+	}
+	for _, e := range ents {
+		relaxWritableTree(r, filepath.Join(root, e.Name()))
+	}
+}
+
+// PurgeSealedBuildCache purges stale files older than olderThanDays in the dedicated
+// sealed build cache (go-build, go-mod, npm; SBC-D5). Absent buildCacheRoot is a quiet
+// no-op.
+//
+// go-build and npm are delegated to PurgeCacheByAgeFrom. go-mod is purged in two parts:
+//   - cache/download: per-file age purge (holding lock files, not module names);
+//   - unpacked <module>@<version> dirs (outside cache): whole version units only, removed
+//     only when the dir and every regular file inside are older than the cutoff and pass guard.
+//
+// When apply is true, read-only (0555/0444) permissions in go-mod are relaxed (u+w)
+// before removal so rootless-podman-owned module trees unlink cleanly.
+func PurgeSealedBuildCache(buildCacheRoot string, olderThanDays float64, apply bool, now time.Time, guard Guard, deadline time.Time) CachePurgeResult {
+	if buildCacheRoot == "" {
+		return CachePurgeResult{}
+	}
+	res := PurgeCacheByAgeFrom(buildCacheRoot, []string{"go-build", "npm"}, nil, olderThanDays, apply, now, guard, deadline, CachePurgeCursor{})
+	if res.Partial {
+		return res
+	}
+	root, err := os.OpenRoot(buildCacheRoot)
+	if err != nil {
+		return res
+	}
+	defer root.Close()
+
+	st, err := root.Lstat("go-mod")
+	if err != nil || !st.IsDir() {
+		return res
+	}
+	cutoff := now.Add(-time.Duration(olderThanDays * 86400 * float64(time.Second)))
+
+	// 1. go-mod/cache/download: per-file age purge (archives, .mod, .info, .ziphash).
+	dlWalk := purgeWalk{
+		cutoff:        cutoff,
+		apply:         apply,
+		guard:         guard,
+		deadline:      deadline,
+		relaxWritable: true,
+		hold: func(rel string) bool {
+			base := rel
+			if idx := strings.LastIndex(rel, "/"); idx >= 0 {
+				base = rel[idx+1:]
+			}
+			return isLockName(strings.ToLower(base))
+		},
+	}
+	dlWalk.run(root, filepath.Join("go-mod", "cache", "download"))
+	res.Bytes += dlWalk.bytes
+	res.Files += dlWalk.files
+	res.Failed = append(res.Failed, dlWalk.failed...)
+	if dlWalk.partial {
+		res.Partial = true
+		return res
+	}
+
+	// 2. Unpacked module version directories outside go-mod/cache, walked as whole units.
+	modWalk := purgeWalk{
+		cutoff:        cutoff,
+		apply:         apply,
+		guard:         guard,
+		deadline:      deadline,
+		relaxWritable: true,
+		unitMatch: func(rel string) bool {
+			base := rel
+			if idx := strings.LastIndex(rel, "/"); idx >= 0 {
+				base = rel[idx+1:]
+			}
+			return strings.Contains(base, "@") || strings.HasPrefix(base, purgeTombstonePrefix)
+		},
+	}
+	ents, ok := modWalk.readSorted(root, "go-mod")
+	if !ok {
+		res.Partial = true
+		return res
+	}
+	for _, e := range ents {
+		if e.Name() == "cache" || !e.IsDir() {
+			continue
+		}
+		if modWalk.expired() {
+			res.Partial = true
+			break
+		}
+		p := filepath.Join("go-mod", e.Name())
+		if modWalk.isUnit(e.Name()) {
+			modWalk.unit(root, p, e.Name())
+		} else {
+			modWalk.dir(root, p, e.Name(), nil)
+		}
+		if modWalk.partial {
+			res.Partial = true
+			break
+		}
+	}
+	res.Bytes += modWalk.bytes
+	res.Files += modWalk.files
+	res.Failed = append(res.Failed, modWalk.failed...)
+	return res
 }
