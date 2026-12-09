@@ -62,10 +62,10 @@ func TestApplyHostWithholdsProseAboutALoopholeTheHostOpensNoDoorwayFor(t *testin
 	if !strings.Contains(string(got), "ENV PROSE") {
 		t.Errorf("prose about an env var `yolo host --` delivers must reach the host:\n%s", got)
 	}
-	// The same run's notch line says the loophole does not apply, and names both withheld files.
-	if !hasLine(report, "does not apply at the host", "loophole",
-		"lh: briefing/hole.md describes loophole; lh: files/addressed.md describes loophole") {
-		t.Errorf("the notch line must name each withheld file beside the kind:\n%s", report)
+	// The same run's notch lines say the loophole does not apply, and name both withheld files.
+	if !hasLine(report, "does not apply at the host", "loophole") ||
+		!hasLine(report, "lh: briefing/hole.md describes loophole; lh: files/addressed.md describes loophole") {
+		t.Errorf("the notch lines must name the withheld kind and each withheld file:\n%s", report)
 	}
 	if strings.Contains(report, "briefing/env.md") {
 		t.Errorf("a delivered file is not a notch fact:\n%s", report)

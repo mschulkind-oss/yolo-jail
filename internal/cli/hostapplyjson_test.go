@@ -257,7 +257,7 @@ func TestHostApplyJSONNamesTheAtLaunchKinds(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("text dry run rc=%d\n%s", rc, report)
 	}
-	clauses := notchClauses(notchKindLines(report)[0])
+	clauses := notchClauses(notchKindLines(report)...)
 	for clause, kinds := range map[string][]string{
 		atLaunchClause: doc.AtLaunchKinds, doesNotApplyClause: doc.InapplicableKinds,
 	} {

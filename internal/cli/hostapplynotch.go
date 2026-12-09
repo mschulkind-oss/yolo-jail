@@ -513,8 +513,8 @@ func printNotchFacts(pr richtext.Printer, f notchFacts) {
 		if f.Autonomy {
 			parts = append(parts, "guarded posture — permission prompts stay on")
 		}
-		if len(parts) > 0 {
-			pr.Printf("  [dim]%s[/dim]", strings.Join(parts, " · "))
+		for _, part := range parts {
+			pr.Printf("  [dim]%s[/dim]", part)
 		}
 		return
 	}

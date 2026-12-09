@@ -709,12 +709,17 @@ func mcpEntryRemedy(home string, tables []droppedTable) string {
 		scope = fmt.Sprintf(" — one for each of %s, under the table key its loss line names (%s)",
 			joinWords(surfaces, "and"), joinWords(keys, "or"))
 	}
-	return fmt.Sprintf("declare it in %s — %s, each field of which "+
-		"`yolo config set <table>.<name>.<field> <value> --user` writes — which reaches every agent's files "+
-		"here as it reaches a jail's; or, for one agent's file alone, add an `[[overlay]]` table to "+
-		"%s, for example `[[overlay]]` with `surface = %q` and `set.%s.<name> = { … }`"+
-		"%s", userConfigPathIn(home), manifest.EntryKindHomes(), localPackManifestStep(home),
-		example.Surface, example.Table, scope)
+	return fmt.Sprintf(
+		"declare it in %s (reaches every agent's files here as it reaches a jail's):\n"+
+			"      %s\n"+
+			"      write fields with `yolo config set <table>.<name>.<field> <value> --user`\n"+
+			"      or, for one agent's file alone, add an `[[overlay]]` table to %s:\n"+
+			"      `[[overlay]]` with `surface = %q` and `set.%s.<name> = { … }`%s",
+		userConfigPathIn(home),
+		manifest.EntryKindHomes(),
+		localPackManifestStep(home),
+		example.Surface, example.Table, scope,
+	)
 }
 
 // localPackManifestStep names the local pack's manifest an overlay goes in: its pack.toml, or,

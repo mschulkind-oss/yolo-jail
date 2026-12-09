@@ -58,6 +58,11 @@ func TestHostApplyGroupsOneEntryLossAcrossAgentsUnderOneRemedy(t *testing.T) {
 		!strings.Contains(remedy, "`[[overlay]]` table") {
 		t.Errorf("the remedy must still name the per-surface `[[overlay]]` table and its file: %q", remedy)
 	}
+	// The remedy is formatted as concise, scannable lines rather than a single run-on paragraph.
+	if lines := strings.Split(remedy, "\n"); len(lines) < 4 {
+		t.Errorf("the dropped-entry remedy should be broken into multiple concise lines, got %d:\n%s",
+			len(lines), remedy)
+	}
 	// the remedy contract: grouping compresses the LINES, never the SET.
 	for _, name := range survey.DroppedEntryNames() {
 		if !strings.Contains(report, name) {

@@ -55,17 +55,17 @@ func TestHostApplyNamesEachKindOncePerGroup(t *testing.T) {
 	}
 
 	lines := notchKindLines(report)
-	if len(lines) != 1 {
-		t.Fatalf("the kinds that do not apply are a property of the NOTCH, so they are named "+
-			"once per run; got %d lines:\n%s", len(lines), report)
+	if len(lines) != 2 {
+		t.Fatalf("the kinds are named once per group on their own lines (at-launch and "+
+			"does-not-apply); got %d lines:\n%s", len(lines), report)
 	}
-	clauses := notchClauses(lines[0])
+	clauses := notchClauses(lines...)
 	for outcome, prefix := range map[hostNotchOutcome]string{
 		notchAtLaunch: atLaunchClause, notchDoesNotApply: doesNotApplyClause,
 	} {
 		clause, ok := clauses[prefix]
 		if !ok {
-			t.Fatalf("the notch line has no %q clause: %q", prefix, lines[0])
+			t.Fatalf("the notch lines have no %q clause: %q", prefix, lines)
 		}
 		for _, k := range groups[outcome] {
 			if n := countWord(clause, string(k)); n != 1 {
@@ -77,8 +77,10 @@ func TestHostApplyNamesEachKindOncePerGroup(t *testing.T) {
 	}
 	// the report vocabulary: `refused` belongs to an apply that STOPPED, and a kind with no
 	// meaning off-container stopped nothing.
-	if strings.Contains(lines[0], "refused") {
-		t.Errorf("a notch fact says `does not apply`, never `refused` (the report vocabulary): %q", lines[0])
+	for _, l := range lines {
+		if strings.Contains(l, "refused") {
+			t.Errorf("a notch fact says `does not apply`, never `refused` (the report vocabulary): %q", l)
+		}
 	}
 	// P8: the ~40-word reasons stay in internal/render and reach no terminal view. One of them,
 	// picked because its wording is the most distinctive of the seven, and one at-launch one.
@@ -105,10 +107,10 @@ func TestHostApplyNamesWhatYoloHostDeliversAtLaunch(t *testing.T) {
 	_, report := surveyApply(t)
 
 	lines := notchKindLines(report)
-	if len(lines) != 1 {
-		t.Fatalf("want one notch line, got %d:\n%s", len(lines), report)
+	if len(lines) != 2 {
+		t.Fatalf("want two notch kind lines, got %d:\n%s", len(lines), report)
 	}
-	clauses := notchClauses(lines[0])
+	clauses := notchClauses(lines...)
 	launched, notApplying := clauses[atLaunchClause], clauses[doesNotApplyClause]
 	for _, k := range []packdecl.Kind{packdecl.KindEnv, packdecl.KindBlockedTool,
 		packdecl.KindAdapter, packdecl.KindService, packdecl.KindLoophole} {
@@ -160,7 +162,7 @@ func TestHostApplyNamesAContainerOnlyLoopholeAsNotApplying(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("want one notch line, got %d:\n%s", len(lines), report)
 	}
-	clauses := notchClauses(lines[0])
+	clauses := notchClauses(lines...)
 	if _, ok := clauses[atLaunchClause]; ok {
 		t.Errorf("neither pack declares anything `yolo host --` delivers: %q", lines[0])
 	}
@@ -196,10 +198,10 @@ func TestHostApplyDecidesAServiceAndItsPointerByTheHostHalf(t *testing.T) {
 	_, report := surveyApply(t)
 
 	lines := notchKindLines(report)
-	if len(lines) != 1 {
-		t.Fatalf("want one notch line, got %d:\n%s", len(lines), report)
+	if len(lines) != 2 {
+		t.Fatalf("want two notch kind lines, got %d:\n%s", len(lines), report)
 	}
-	clauses := notchClauses(lines[0])
+	clauses := notchClauses(lines...)
 	for _, clause := range []string{atLaunchClause, doesNotApplyClause} {
 		for _, k := range []packdecl.Kind{packdecl.KindService, packdecl.KindEnv} {
 			if n := countWord(clauses[clause], string(k)); n != 1 {
@@ -268,10 +270,10 @@ func TestHostApplyDecidesAnAdapterByTheServiceThatAnswersIt(t *testing.T) {
 	_, report := surveyApply(t)
 
 	lines := notchKindLines(report)
-	if len(lines) != 1 {
-		t.Fatalf("want one notch line, got %d:\n%s", len(lines), report)
+	if len(lines) != 2 {
+		t.Fatalf("want two notch kind lines, got %d:\n%s", len(lines), report)
 	}
-	clauses := notchClauses(lines[0])
+	clauses := notchClauses(lines...)
 	for _, clause := range []string{atLaunchClause, doesNotApplyClause} {
 		if n := countWord(clauses[clause], string(packdecl.KindAdapter)); n != 1 {
 			t.Errorf("adapter is named %d times in the %q clause, want 1 (wire-bridge's and "+
@@ -312,15 +314,18 @@ const (
 	doesNotApplyClause = "does not apply at the host: "
 )
 
-// notchClauses splits the default notch line into its clauses, keyed by the clause's opening
-// words (atLaunchClause, doesNotApplyClause) and holding the names after them.
-func notchClauses(line string) map[string]string {
+// notchClauses splits notch lines into their clauses, keyed by the clause's opening words
+// (atLaunchClause, doesNotApplyClause) and holding the names after them.
+func notchClauses(lines ...string) map[string]string {
 	out := map[string]string{}
-	line = strings.TrimSpace(line)
-	for _, part := range strings.Split(line, " · ") {
-		for _, prefix := range []string{atLaunchClause, doesNotApplyClause} {
-			if rest, ok := strings.CutPrefix(part, prefix); ok {
-				out[prefix] = rest
+	for _, line := range lines {
+		for _, part := range strings.Split(strings.TrimSpace(line), "\n") {
+			for _, seg := range strings.Split(strings.TrimSpace(part), " · ") {
+				for _, prefix := range []string{atLaunchClause, doesNotApplyClause} {
+					if rest, ok := strings.CutPrefix(seg, prefix); ok {
+						out[prefix] = rest
+					}
+				}
 			}
 		}
 	}
@@ -353,13 +358,14 @@ func TestHostApplyNamesTheAutonomyPostureOnce(t *testing.T) {
 	}
 }
 
-// notchKindLines returns the report lines stating which kinds do not apply. Matched on the
-// vocabulary the report vocabulary fixes rather than on the whole sentence, so re-wording the
-// line does not silently turn this test into a tautology over zero lines.
+// notchKindLines returns the report lines stating which kinds apply at launch or do not apply.
+// Matched on the vocabulary the report vocabulary fixes rather than on the whole sentence, so
+// re-wording the line does not silently turn this test into a tautology over zero lines.
 func notchKindLines(report string) []string {
 	var out []string
 	for _, l := range strings.Split(report, "\n") {
-		if strings.Contains(l, "do not apply on the host") ||
+		if strings.Contains(l, atLaunchClause) ||
+			strings.Contains(l, "do not apply on the host") ||
 			strings.Contains(l, "does not apply on the host") ||
 			strings.Contains(l, "does not apply at the host:") {
 			out = append(out, l)
@@ -484,15 +490,20 @@ func TestHostApplyAutonomyLineNamesTheFoldWhenThereIsOne(t *testing.T) {
 	}
 }
 
-// THE DEFAULT VIEW'S TIER-1 FACTS ARE ONE LINE — the kinds, inert `packages:`, the posture — and
-// the rationale pointer and the fold clause are --verbose's. The maintainer's report opened with
-// three lines of this above every apply.
+// THE DEFAULT VIEW'S TIER-1 FACTS ARE CONCISE SEPARATE LINES — at-launch kinds, does-not-apply
+// kinds/config, and the posture — rather than one run-on wall-of-text joined by " · ", while the
+// rationale pointer and the fold clause remain --verbose's.
 func TestHostApplyTierOneFactsAreOneLineByDefault(t *testing.T) {
 	shippedPacksFixture(t)
 	_, report := surveyApply(t)
 	lines := notchKindLines(report)
-	if len(lines) != 1 || !strings.Contains(lines[0], "guarded posture") {
-		t.Fatalf("want one line naming the kinds and the posture, got %q:\n%s", lines, report)
+	if len(lines) != 2 {
+		t.Fatalf("want separate at-launch and does-not-apply lines, got %q:\n%s", lines, report)
+	}
+	for _, l := range lines {
+		if strings.Contains(l, " · ") {
+			t.Errorf("tier-1 notch line should not join clauses with ' · ': %q", l)
+		}
 	}
 	if n := strings.Count(report, "guarded posture"); n != 1 {
 		t.Errorf("the posture is stated %d times:\n%s", n, report)
