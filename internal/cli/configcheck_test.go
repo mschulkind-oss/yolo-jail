@@ -27,6 +27,9 @@ func TestConfigCheckDispatchValidInvalidAndJSON(t *testing.T) {
 	if !strings.Contains(text.String(), "Config Check") || strings.Contains(text.String(), "Container Runtime") || strings.Contains(text.String(), "Disk usage") {
 		t.Fatalf("config check ran the broad readiness check:\n%s", text.String())
 	}
+	if !strings.Contains(text.String(), "passed") || strings.Contains(text.String(), "0 failed") {
+		t.Fatalf("valid config check summary should report passed and never '0 failed':\n%s", text.String())
+	}
 
 	var jsonOut bytes.Buffer
 	if rc := configRunW([]string{"check", "--format", "json"}, &jsonOut, &bytes.Buffer{}); rc != 0 {
@@ -84,7 +87,7 @@ func TestConfigCheckDispatchValidInvalidAndJSON(t *testing.T) {
 	workspace = testconfig.WorkspaceFormat(t, configdoc.TOML, "unknown_config_key = true\n")
 	withConfigEditCWD(t, workspace.Root)
 	var invalid bytes.Buffer
-	if rc := configRunW([]string{"check"}, &invalid, &bytes.Buffer{}); rc != 1 || !strings.Contains(invalid.String(), "unknown_config_key") {
+	if rc := configRunW([]string{"check"}, &invalid, &bytes.Buffer{}); rc != 1 || !strings.Contains(invalid.String(), "unknown_config_key") || !strings.Contains(invalid.String(), "1 failed") {
 		t.Fatalf("invalid config check rc=%d output=%q", rc, invalid.String())
 	}
 }

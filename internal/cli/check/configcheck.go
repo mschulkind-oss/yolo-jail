@@ -154,7 +154,13 @@ var brokersIgnoringNeverSeam = func(source string) []string {
 
 func finishConfigCheck(opts Options, r *reporter) int {
 	r.sectionHeader("Summary")
-	parts := []string{r.styledCount(r.failed, "failed", ansiRed)}
+	var parts []string
+	if r.passed > 0 || r.failed == 0 {
+		parts = append(parts, r.styledCount(r.passed, "passed", ansiGreen))
+	}
+	if r.failed > 0 {
+		parts = append(parts, r.styledCount(r.failed, "failed", ansiRed))
+	}
 	if r.warned > 0 {
 		parts = append(parts, r.styledCount(r.warned, "warnings", ansiYellow))
 	}
