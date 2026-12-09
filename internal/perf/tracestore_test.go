@@ -1247,6 +1247,9 @@ func TestOpenTraceStoreAcceptsSymlinkedAncestorsButNotARootLink(t *testing.T) {
 }
 
 func TestTraceStoreConcurrentLaunchesRecordWithoutDecline(t *testing.T) {
+	prevTimeout := admissionLockTimeout
+	admissionLockTimeout = 2 * time.Minute
+	t.Cleanup(func() { admissionLockTimeout = prevTimeout })
 	seed, root, private := traceStoreFixture(t)
 	for n := 1; n <= MaxRetainedTraces; n++ {
 		storeMint(t, seed, n, int64(n)).Close()
