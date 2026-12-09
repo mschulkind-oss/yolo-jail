@@ -2809,6 +2809,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		cacheDir:             cacheDir,
 		sealed:               o.Sealed,
 		sealedBuildCache:     sealedBuildCache,
+		selectionNarrowed:    o.selectionNarrowed(),
 		captureJail:          o.captureJail(),
 		sealedTree:           o.SealedTree,
 		hostTZ:               detectHostTZ(),
@@ -2893,19 +2894,21 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	}
 	var refreshErr error
 	var facts *jailcontent.FactSheet
-	o.withPhase("launch.refresh_jail_briefings", "Composing the jail briefings", func() bool {
-		facts = o.mechanicsFactSheet(cname, cfg, rt, staged, storePkgs, hostFiles, sources)
-		facts.HostLoopback = hostLoopbackFromArgv(runCmd)
-		if rt != "macos-user" { // parity: NotApplicable — native macos-user shares the host nix paths without a bind
-			facts.NixDelivery = nixDelivery(rt, hostNixMountedFromArgv(runCmd))
-		}
-		mechanicsWorkspaceReadonlyFromArgv(o, facts, cfg, runCmd, rt)
-		mechanicsHostFileBackings(facts, hostFiles, runCmd, rt, wsState)
-		o.resolveFreshSkillImports(cfg)
-		_, refreshErr = o.refreshJailBriefings(cname, cfg, rt, staged,
-			appliedIOPriority(rt, o.IsMacOS, config.Resources(cfg)), facts)
-		return refreshErr == nil
-	})
+	if !(o.Sealed && o.selectionNarrowed()) {
+		o.withPhase("launch.refresh_jail_briefings", "Composing the jail briefings", func() bool {
+			facts = o.mechanicsFactSheet(cname, cfg, rt, staged, storePkgs, hostFiles, sources)
+			facts.HostLoopback = hostLoopbackFromArgv(runCmd)
+			if rt != "macos-user" { // parity: NotApplicable — native macos-user shares the host nix paths without a bind
+				facts.NixDelivery = nixDelivery(rt, hostNixMountedFromArgv(runCmd))
+			}
+			mechanicsWorkspaceReadonlyFromArgv(o, facts, cfg, runCmd, rt)
+			mechanicsHostFileBackings(facts, hostFiles, runCmd, rt, wsState)
+			o.resolveFreshSkillImports(cfg)
+			_, refreshErr = o.refreshJailBriefings(cname, cfg, rt, staged,
+				appliedIOPriority(rt, o.IsMacOS, config.Resources(cfg)), facts)
+			return refreshErr == nil
+		})
+	}
 	if refreshErr != nil {
 		out.printf("[bold red]%s[/bold red]", refreshErr.Error())
 		discardUnheldSkeleton(cname, in.homeSkeleton)
@@ -2923,19 +2926,23 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			runCmd = slices.Insert(runCmd, at, "-e", mcpsignin.WireEnv+"="+string(body))
 		}
 	}
-	if rt == "container" { // parity: HonoredBy — Apple Container copies into its home bind; Podman binds the staged file
-		if err := materializeAppleContainerBriefings(staged.packs, agentsPath, wsState); err != nil {
-			out.printf("[bold red]could not deliver the Apple Container briefing: %s — check that the workspace's .yolo/home is writable, then rerun `yolo`[/bold red]", richtext.Escape(err.Error()))
-			discardUnheldSkeleton(cname, in.homeSkeleton)
-			lock.Close()
-			return 1
+	if !(o.Sealed && o.selectionNarrowed()) {
+		if rt == "container" { // parity: HonoredBy — Apple Container copies into its home bind; Podman binds the staged file
+			if err := materializeAppleContainerBriefings(staged.packs, agentsPath, wsState); err != nil {
+				out.printf("[bold red]could not deliver the Apple Container briefing: %s — check that the workspace's .yolo/home is writable, then rerun `yolo`[/bold red]", richtext.Escape(err.Error()))
+				discardUnheldSkeleton(cname, in.homeSkeleton)
+				lock.Close()
+				return 1
+			}
 		}
 	}
 	if err := o.recordLaunchCtxMounts(in); err != nil {
 		out.printf("[yellow]Warning: yolo could not save its list of the folders this jail mounts (%s). The jail starts, but a later change to `mounts` takes effect only after `yolo stop`, then `yolo`.[/yellow]", richtext.Escape(err.Error()))
 	}
-	if err := writeMechanicsApplied(cname, in.ctxMountsToken, facts); err != nil {
-		out.printf("[yellow]Warning: yolo could not save its notes about this jail (%s). The agent's notes will not be updated by a later attach or `yolo config apply`; `yolo stop`, then `yolo`, fixes it.[/yellow]", richtext.Escape(err.Error()))
+	if facts != nil {
+		if err := writeMechanicsApplied(cname, in.ctxMountsToken, facts); err != nil {
+			out.printf("[yellow]Warning: yolo could not save its notes about this jail (%s). The agent's notes will not be updated by a later attach or `yolo config apply`; `yolo stop`, then `yolo`, fixes it.[/yellow]", richtext.Escape(err.Error()))
+		}
 	}
 
 	// Every bind source against the macOS Podman Machine's share list, now that the argv

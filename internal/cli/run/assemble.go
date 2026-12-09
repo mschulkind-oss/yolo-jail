@@ -129,6 +129,9 @@ type assembleInput struct {
 	// builds (seal.go, docs/design/sealed-build-cache.md SBC-D2). Empty on unsealed launches
 	// and on hand-built test inputs that do not opt in.
 	sealedBuildCache string
+	// selectionNarrowed is Options.selectionNarrowed(): when true alongside sealed, the launch
+	// skips briefing/skills composition and their container mounts.
+	selectionNarrowed bool
 	// captureJail is Options.captureJail: this launch is a capture jail, sealed or not, which is
 	// handed none of the user config's `mise_tools` (jailMiseTools, FP-D19). False for every
 	// ordinary launch, and for every hand-built assembleInput in a test.
@@ -946,14 +949,16 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	// advice was unfollowable in the configuration it most matters for: an agent pack
 	// naming ~/.claude/skills plus a user pack sharing a skills corpus is the whole point
 	// of the kind. Fixed rather than documented (plan OQ-C).
-	seenSkillDest := map[string]bool{}
-	for _, target := range packSkillTargets(in.packs) {
-		if seenSkillDest[target.Dest] {
-			continue
+	if !(in.sealed && in.selectionNarrowed) {
+		seenSkillDest := map[string]bool{}
+		for _, target := range packSkillTargets(in.packs) {
+			if seenSkillDest[target.Dest] {
+				continue
+			}
+			seenSkillDest[target.Dest] = true
+			runCmd = append(runCmd, "-v",
+				filepath.Join(in.agentsPath, target.Staging)+":/home/agent/"+target.Dest+":ro")
 		}
-		seenSkillDest[target.Dest] = true
-		runCmd = append(runCmd, "-v",
-			filepath.Join(in.agentsPath, target.Staging)+":/home/agent/"+target.Dest+":ro")
 	}
 
 	// --- PACK MANIFESTS, read-only at /ctx/packs ---
@@ -1075,10 +1080,12 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	// launch's briefing (or nothing on a fresh launch) before that producer runs.
 	// Podman instead binds the shared staging file read-only; its contents are
 	// refreshed before the container starts.
-	for _, d := range briefingDestinations(in.packs) {
-		staged := filepath.Join(in.agentsPath, briefingStagingName(d.Into))
-		if rt != "container" {
-			runCmd = append(runCmd, "-v", staged+":/home/agent/"+d.Into+":ro")
+	if !(in.sealed && in.selectionNarrowed) {
+		for _, d := range briefingDestinations(in.packs) {
+			staged := filepath.Join(in.agentsPath, briefingStagingName(d.Into))
+			if rt != "container" {
+				runCmd = append(runCmd, "-v", staged+":/home/agent/"+d.Into+":ro")
+			}
 		}
 	}
 

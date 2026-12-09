@@ -276,7 +276,7 @@ func captureHostWith(args []string, out, errw io.Writer, color bool, act capture
 
 	pr.Printf("[bold]capture[/bold] [cyan]%s[/cyan]  [dim]%s[/dim]", bin, target.URL)
 	runJail := func() int {
-		return runCaptureJail(staging, bin, captureJailArgv(bin), &captureSeal{installer: true},
+		return runCaptureJail(staging, bin, captureJailArgv(bin), &captureSeal{installer: true, only: []string{target.Pack}},
 			captureStreams{out: out, errw: errw, jailOut: act.jailStdout, jailErr: act.jailStderr,
 				sessionOut: act.jailStdout, sessionErr: act.sessionStderr}, color,
 			captureAct{runtime: arm.runtime, perf: act.perf, parentSpan: act.parentSpan})
@@ -794,9 +794,10 @@ func captureJailArgv(bin string) []string {
 // only thing this changes is the workspace and the command — argv, captureJailArgv(bin) for an
 // installer — and, for a FORK'S BUILD, the seal (docs/reference/forked-programs-as-packs.md FP-D9):
 // the pipeline withholds every host crossing (run.Options.Sealed) and narrows the pack selection to
-// the packs the seal names. An INSTALLER capture's seal (captureSeal.installer) is the same seal over
-// the whole selection: the script it runs is unpinned, so its jail gets no credential, host service
-// or host file. seal nil is no seal at all, which no production caller asks for.
+// the packs the seal names. An INSTALLER capture's seal (captureSeal.installer) is the same seal
+// narrowed to the target pack (and its transitive needs): the script it runs is unpinned, so its
+// jail gets no credential, host service, host file, or unrelated pack. seal nil is no seal at all,
+// which no production caller asks for.
 //
 // ONE WITHHOLDING REACHES BOTH KINDS, sealed or not: the user config's `mise_tools`
 // (docs/reference/forked-programs-as-packs.md FP-D19). The pipeline reads the suppressed store below

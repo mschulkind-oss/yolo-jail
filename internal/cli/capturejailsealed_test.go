@@ -31,6 +31,9 @@ func TestTheInstallerCaptureJailIsSealed(t *testing.T) {
 		t.Error("the installer capture jail is not sealed: it is handed the user's provider credentials, " +
 			"shared-credentials directories and host services while it runs an unpinned installer script")
 	}
+	if len(seen.OnlyPacks) != 1 || seen.OnlyPacks[0] != "fixture" {
+		t.Errorf("the installer capture jail OnlyPacks = %v, want [fixture]", seen.OnlyPacks)
+	}
 	if seen.SealedTree != "" {
 		t.Errorf("the installer capture jail is told it builds the patched extension %q", seen.SealedTree)
 	}

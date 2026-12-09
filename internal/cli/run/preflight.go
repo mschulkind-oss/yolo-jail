@@ -76,9 +76,13 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 		}()
 	}
 	var configErrors, configWarnings []string
-	if !o.DryRun && !o.inContainer() {
+	if o.Sealed || (!o.DryRun && !o.inContainer()) {
 		configErrors, configWarnings = config.ValidateConfigWithOptions(cfg, o.Workspace, resolver,
-			config.ValidationOptions{LaunchMode: true, SkipBrokeredSkipped: true})
+			config.ValidationOptions{
+				LaunchMode:          true,
+				SkipBrokeredSkipped: !o.DryRun && !o.inContainer(),
+				SealedBuild:         o.Sealed,
+			})
 	} else {
 		configErrors, configWarnings = config.ValidateConfigForLaunch(cfg, o.Workspace, resolver)
 	}

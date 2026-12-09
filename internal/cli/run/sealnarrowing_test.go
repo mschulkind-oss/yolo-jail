@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // narrowingHome writes a user config selecting agentpack, whose program makes `tool` an agent, and
@@ -235,5 +236,142 @@ func TestEverySealedBuildJailIsToldItIsOne(t *testing.T) {
 		if got := slices.Contains(argvValues(argv, "-e"), entrypoint.SealedBuildEnv+"=1"); got != tc.want {
 			t.Errorf("%s: %s=1 on the argv = %v, want %v", tc.name, entrypoint.SealedBuildEnv, got, tc.want)
 		}
+	}
+}
+
+func TestNarrowedSealedBuildJailSkipsBriefingsAndUnrelatedPacks(t *testing.T) {
+	narrowingHome(t,
+		`,{"kind":"briefing","from":"briefing/tool.md","into":".tool/TOOL.md"},{"kind":"skills","from":"skills","into":".tool/skills"}`,
+		"", "",
+		map[string]string{
+			"treepack/briefing/tool.md":      "Prose for tool.\n",
+			"treepack/skills/hello/SKILL.md": "---\nname: hello\ndescription: Says hello.\n---\nHello.\n",
+		})
+
+	runCase := func(sealed bool, only []string) (argv []string, printed string, events []perf.Event) {
+		argv, printed = fakePodmanLaunch(t, func(o *Options) {
+			o.Perf = perf.New(nil, func(e perf.Event) { events = append(events, e) })
+			o.Sealed = sealed
+			o.OnlyPacks = only
+			if sealed {
+				o.CapturesDir = func() string { return "" }
+			}
+		})
+		return argv, printed, events
+	}
+
+	hasBriefingSpan := func(events []perf.Event) bool {
+		for _, e := range events {
+			if e.Name == "launch.refresh_jail_briefings" {
+				return true
+			}
+		}
+		return false
+	}
+	hasVolumeMountPrefix := func(argv []string, substr string) bool {
+		for _, v := range argvValues(argv, "-v") {
+			if strings.Contains(v, substr) {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Control: normal unsealed launch runs briefing composition, stages briefings/skills, and stages both packs.
+	ctrlArgv, ctrlPrinted, ctrlEvents := runCase(false, nil)
+	if ctrlArgv == nil {
+		t.Fatalf("control launch never reached runtime:\n%s", ctrlPrinted)
+	}
+	if !hasBriefingSpan(ctrlEvents) {
+		t.Error("control launch did not emit launch.refresh_jail_briefings")
+	}
+	if !hasVolumeMountPrefix(ctrlArgv, "skills-") && !hasVolumeMountPrefix(ctrlArgv, "briefing-") {
+		t.Errorf("control launch did not mount skills or briefings: %v", argvValues(ctrlArgv, "-v"))
+	}
+
+	// Narrowed sealed build/capture jail: skips briefing composition and unrelated pack staging.
+	sealArgv, sealPrinted, sealEvents := runCase(true, []string{"treepack"})
+	if sealArgv == nil {
+		t.Fatalf("narrowed sealed launch never reached runtime:\n%s", sealPrinted)
+	}
+	if hasBriefingSpan(sealEvents) {
+		t.Error("narrowed sealed launch emitted launch.refresh_jail_briefings, want skipped")
+	}
+	if strings.Contains(sealPrinted, "Composing the jail briefings") {
+		t.Errorf("narrowed sealed launch printed briefing progress:\n%s", sealPrinted)
+	}
+	if hasVolumeMountPrefix(sealArgv, "skills-") || hasVolumeMountPrefix(sealArgv, "briefing-") {
+		t.Errorf("narrowed sealed launch mounted skills/briefings: %v", argvValues(sealArgv, "-v"))
+	}
+	// Verify stagePacks with Sealed+OnlyPacks stages treepack and skips unrelated agentpack.
+	o := &Options{
+		Workspace: t.TempDir(),
+		Sealed:    true,
+		OnlyPacks: []string{"treepack"},
+		Stderr:    &strings.Builder{},
+		Getenv:    os.Getenv,
+	}
+	stagedRoot, loaded, _, err := o.stagePacks("test-narrow-stage")
+	if err != nil {
+		t.Fatalf("stagePacks: %v", err)
+	}
+	defer func() { _ = os.RemoveAll(stagedRoot) }()
+	if len(loaded) != 1 || loaded[0].Name != "treepack" {
+		t.Errorf("stagePacks loaded = %v, want [treepack]", loaded)
+	}
+	entries, err := os.ReadDir(stagedRoot)
+	if err != nil {
+		t.Fatalf("read staged pack root %s: %v", stagedRoot, err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if slices.Contains(names, "agentpack") {
+		t.Errorf("unrelated pack agentpack was staged into %s: %v", stagedRoot, names)
+	}
+	if !slices.Contains(names, "treepack") {
+		t.Errorf("target pack treepack was not staged into %s: %v", stagedRoot, names)
+	}
+}
+
+func TestSealedBuildSkipsSealWithheldConfigValidation(t *testing.T) {
+	home := packHome(t)
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_PACK_ROOT", "")
+	ws := t.TempDir()
+	cfgPath := filepath.Join(home, ".config", "yolo-jail", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tomlBody := `
+packs = ["no-such-unrelated-pack"]
+mounts = ["/nonexistent/seal/mount"]
+writable_home_dirs = ["relative-dir"]
+`
+	if err := os.WriteFile(cfgPath, []byte(tomlBody), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var sealedErr, normalErr strings.Builder
+	oSealed := &Options{
+		Workspace: ws,
+		Sealed:    true,
+		OnlyPacks: []string{},
+		Stderr:    &sealedErr,
+		Getenv:    os.Getenv,
+	}
+	if _, ok := oSealed.loadAndValidateConfig(); !ok {
+		t.Fatalf("sealed loadAndValidateConfig() refused seal-withheld/unrelated-pack config:\n%s", sealedErr.String())
+	}
+
+	oNormal := &Options{
+		Workspace: ws,
+		Sealed:    false,
+		Stderr:    &normalErr,
+		Getenv:    os.Getenv,
+	}
+	if _, ok := oNormal.loadAndValidateConfig(); ok {
+		t.Fatal("control unsealed loadAndValidateConfig() accepted broken config, want refusal")
 	}
 }

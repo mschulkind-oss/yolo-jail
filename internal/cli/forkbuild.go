@@ -1908,8 +1908,8 @@ func forkBuildPlatform(rt string) string {
 // extension's build, to the extension's name (tree), which the jail is told
 // (run.Options.SealedTree) — or an INSTALLER capture's (installer), which runs a vendor script
 // fetched unpinned from the internet and so gets no credential, host service or host file either.
-// An installer capture keeps the whole selection (only nil) and is no build: it has no build line,
-// id or tree, and its macos-user arm is the installer act.
+// An installer capture narrows to the target pack (only = []string{target.Pack}) and is no build:
+// it has no build line, id or tree, and its macos-user arm is the installer act.
 //
 // build and id are a build's line and its build's id — a plain fork's (FP-D24), a patched fork's,
 // whose series buildFork has replayed into the checkout first (PF-D97), or a patched extension's,
