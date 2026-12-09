@@ -81,8 +81,11 @@ func assertTraceStoreClosePrivacy(t *testing.T, err error, roots ...string) {
 	if _, ok := err.(interface{ Unwrap() []error }); ok {
 		t.Error("close error retained joined underlying causes")
 	}
-	if err.Error() != traceDeclined().Error() {
-		t.Error("close error omitted the bounded store category and actionable next step")
+	msg := err.Error()
+	if !strings.HasPrefix(msg, "trace recording declined: ") ||
+		!(strings.Contains(msg, "ownership unavailable (") || strings.Contains(msg, "locking unavailable (") || strings.Contains(msg, "accounting unavailable (")) ||
+		!strings.Contains(msg, "keep the legacy timing log, or ") {
+		t.Errorf("close error omitted the bounded store category and actionable next step: %q", msg)
 	}
 }
 
@@ -1631,5 +1634,123 @@ func TestTraceStoreDevChangeAcrossReboot(t *testing.T) {
 				}
 			})
 		}
+	})
+}
+
+func assertSpecificDecline(t *testing.T, err error, cause, nextStepSubstr string, forbidden ...string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("expected %s decline, got nil", cause)
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "storage ownership, locking, accounting, or room is unavailable") {
+		t.Fatalf("decline used generic 4-way catch-all: %q", msg)
+	}
+	wantPrefix := "trace recording declined: " + cause + " unavailable ("
+	if !strings.HasPrefix(msg, wantPrefix) {
+		t.Fatalf("expected prefix %q, got %q", wantPrefix, msg)
+	}
+	if !strings.Contains(msg, "; keep the legacy timing log, or ") || !strings.Contains(msg, nextStepSubstr) {
+		t.Fatalf("decline omitted actionable next step %q: %q", nextStepSubstr, msg)
+	}
+	if errors.Unwrap(err) != nil {
+		t.Fatalf("decline retained wrapped error: %v", errors.Unwrap(err))
+	}
+	var pathError *os.PathError
+	if errors.As(err, &pathError) {
+		t.Fatalf("decline retained PathError: %v", pathError)
+	}
+	for _, s := range forbidden {
+		if s != "" && strings.Contains(msg, s) {
+			t.Fatalf("decline exposed forbidden string %q: %q", s, msg)
+		}
+	}
+}
+
+func TestTraceStoreDeclineCauses(t *testing.T) {
+	t.Run("ownership", func(t *testing.T) {
+		base, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Join(base, "traces")
+		private := filepath.Join(base, "private")
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_, err = OpenTraceStore(root, private)
+		assertSpecificDecline(t, err, "ownership", "0700/0600 permissions", root, private)
+	})
+
+	t.Run("locking_admission_contention", func(t *testing.T) {
+		prevTimeout := admissionLockTimeout
+		admissionLockTimeout = 20 * time.Millisecond
+		t.Cleanup(func() { admissionLockTimeout = prevTimeout })
+
+		s, root, private := traceStoreFixture(t)
+		held, err := os.OpenFile(filepath.Join(root, ".admission"), os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer held.Close()
+		if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			t.Fatal(err)
+		}
+		defer syscall.Flock(int(held.Fd()), syscall.LOCK_UN)
+
+		_, err = s.Usage()
+		assertSpecificDecline(t, err, "locking", "retry once concurrent yolo launches finish", root, private)
+	})
+
+	t.Run("locking_claim_held_exclusively", func(t *testing.T) {
+		s, root, private := traceStoreFixture(t)
+		m := storeMeta(1, 100)
+		c := storeMint(t, s, 1, 100)
+		c.Close()
+
+		held, err := os.OpenFile(filepath.Join(root, m.Trace, "lock"), os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer held.Close()
+		if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			t.Fatal(err)
+		}
+		defer syscall.Flock(int(held.Fd()), syscall.LOCK_UN)
+
+		_, err = s.Join(m.Trace)
+		assertSpecificDecline(t, err, "locking", "retry once concurrent yolo launches finish", root, private, m.Trace)
+	})
+
+	t.Run("room_active_traces_full", func(t *testing.T) {
+		s, root, private := traceStoreFixture(t)
+		for n := 1; n <= MaxRetainedTraces; n++ {
+			storeMint(t, s, n, int64(n))
+		}
+		_, err := s.MintPending(storeMeta(MaxRetainedTraces+1, 999).Trace, 999)
+		assertSpecificDecline(t, err, "room", "close active jails and remove old traces", root, private)
+	})
+
+	t.Run("room_per_trace_write_cap", func(t *testing.T) {
+		s, root, private := traceStoreFixture(t)
+		c := storeMint(t, s, 1, 100)
+		w, err := c.CreateWriter("lane-1.jsonl")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Close()
+
+		_, err = w.Write(bytes.Repeat([]byte("a"), int(MaxTraceContentBytes)))
+		assertSpecificDecline(t, err, "room", "close active jails and remove old traces", root, private, c.ID())
+	})
+
+	t.Run("accounting_unrecognized_entry", func(t *testing.T) {
+		s, root, private := traceStoreFixture(t)
+		badID := storeMeta(42, 42).Trace
+		if err := os.Mkdir(filepath.Join(root, badID), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		_, err := s.Usage()
+		assertSpecificDecline(t, err, "accounting", "remove unrecognized or corrupt entries", root, private, badID)
 	})
 }

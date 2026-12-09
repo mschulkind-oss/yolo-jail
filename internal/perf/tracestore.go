@@ -153,7 +153,7 @@ func readStoreBytes(r *os.Root, name string, size int) ([]byte, fs.FileInfo, err
 	p, re := io.ReadAll(io.LimitReader(f, int64(size+1)))
 	ce := f.Close()
 	if se != nil || re != nil || ce != nil || len(p) != size || i.Size() != int64(size) {
-		return nil, nil, traceDeclined()
+		return nil, nil, traceDeclinedAccounting("store metadata or seal record size is invalid")
 	}
 	return p, i, nil
 }
@@ -214,7 +214,7 @@ func pendingControl(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegist
 	ce := f.Close()
 	var control pendingRegistration
 	if se != nil || !sameDev(i, rootInfo) || re != nil || ce != nil || len(p) > identityLimit || !exactStoreJSON(p, &control, []string{"version", "trace", "start", "launcher_lane", "meta_slot_bytes", "meta_slot", "seal_slot"}) || control.Version != 1 || control.Trace != id || control.Start <= 0 || !control.LauncherLane || control.MetaSlotBytes != metadataSlotBytes || control.MetaSlot[1] == 0 || control.SealSlot[1] == 0 {
-		return nil, traceDeclined()
+		return nil, traceDeclinedAccounting("pending trace registration is unreadable or invalid")
 	}
 	return &control, nil
 }
@@ -223,16 +223,16 @@ func validPendingMetadata(p []byte, id string, start int64) (TraceMetadata, erro
 	var m TraceMetadata
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(p, &fields) != nil || len(fields) != 7 {
-		return m, traceDeclined()
+		return m, traceDeclinedAccounting("trace metadata JSON is malformed")
 	}
 	for _, key := range []string{"trace", "kind", "start", "jail", "workspace", "version", "commit"} {
 		v, ok := fields[key]
 		if !ok || bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
-			return m, traceDeclined()
+			return m, traceDeclinedAccounting("trace metadata is missing required fields")
 		}
 	}
 	if !exactStoreJSON(p, &m, []string{"trace", "kind", "start", "jail", "workspace", "version", "commit"}) || !validPendingSnapshot(m, id, start) {
-		return m, traceDeclined()
+		return m, traceDeclinedAccounting("trace metadata values are invalid")
 	}
 	return m, nil
 }
@@ -262,15 +262,18 @@ func recognizePending(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegi
 	closeErr := f.Close()
 	var identity storeIdentity
 	if ise != nil || !sameDev(ii, rootInfo) || readErr != nil || closeErr != nil || len(identityBytes) > identityLimit || !exactStoreJSON(identityBytes, &identity, []string{"root", "private", "admission", "directory", "lock"}) {
-		return nil, TraceMetadata{}, traceDeclined()
+		return nil, TraceMetadata{}, traceDeclinedAccounting("trace identity record is unreadable or invalid")
 	}
 	control, err := pendingControl(rootInfo, r, id)
 	if err != nil {
 		return nil, TraceMetadata{}, err
 	}
 	seal, si, err := readStoreBytes(r, ".publication-seal", publicationSealBytes)
-	if err != nil || !matchesInodeOnDev(control.SealSlot, si, rootInfo) {
-		return nil, TraceMetadata{}, traceDeclined()
+	if err != nil {
+		return nil, TraceMetadata{}, err
+	}
+	if !matchesInodeOnDev(control.SealSlot, si, rootInfo) {
+		return nil, TraceMetadata{}, traceDeclinedAccounting("pending publication seal inode does not match registration")
 	}
 	_, publicErr := r.Lstat("meta.json")
 	_, slotErr := r.Lstat(".meta-slot")
@@ -278,28 +281,31 @@ func recognizePending(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegi
 	published := publicErr == nil
 	if published {
 		if !errors.Is(slotErr, fs.ErrNotExist) {
-			return nil, TraceMetadata{}, traceDeclined()
+			return nil, TraceMetadata{}, traceDeclinedAccounting("published trace still has a pending metadata slot")
 		}
 		name = "meta.json"
 	} else if !errors.Is(publicErr, fs.ErrNotExist) || slotErr != nil {
-		return nil, TraceMetadata{}, traceDeclined()
+		return nil, TraceMetadata{}, traceDeclinedAccounting("pending trace metadata slot is missing or inconsistent")
 	}
 	p, mi, err := readStoreBytes(r, name, metadataSlotBytes)
-	if err != nil || !matchesInodeOnDev(control.MetaSlot, mi, rootInfo) {
-		return nil, TraceMetadata{}, traceDeclined()
+	if err != nil {
+		return nil, TraceMetadata{}, err
+	}
+	if !matchesInodeOnDev(control.MetaSlot, mi, rootInfo) {
+		return nil, TraceMetadata{}, traceDeclinedAccounting("pending metadata slot inode does not match registration")
 	}
 	m := TraceMetadata{Trace: id, Start: control.Start}
 	if published {
 		digest := sha256.Sum256(p)
 		if seal[0] != 1 || !bytes.Equal(seal[1:], digest[:]) {
-			return nil, m, traceDeclined()
+			return nil, m, traceDeclinedAccounting("published trace metadata digest does not match seal")
 		}
 		m, err = validPendingMetadata(p, id, control.Start)
 		if err != nil {
 			return nil, m, err
 		}
 	} else if !bytes.Equal(seal, make([]byte, publicationSealBytes)) || !bytes.Equal(p, bytes.Repeat([]byte(" "), metadataSlotBytes)) {
-		return nil, m, traceDeclined()
+		return nil, m, traceDeclinedAccounting("uninitialized pending metadata slot or seal was modified")
 	}
 	return control, m, nil
 }
@@ -307,12 +313,12 @@ func recognizePending(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegi
 func openClaimDirFD(c *TraceClaim) (*os.File, error) {
 	f, err := c.dir.Open(".")
 	if err != nil {
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace directory handle could not be opened")
 	}
 	i, err := f.Stat()
 	if err != nil || !owned(i, true) || !os.SameFile(i, c.dirInfo) {
 		f.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace directory ownership or identity changed")
 	}
 	return f, nil
 }
@@ -325,7 +331,7 @@ func (c *TraceClaim) writePendingSlot(name string, p []byte, identity [2]uint64)
 	i, se := f.Stat()
 	if se != nil || !matchesInodeOnDev(identity, i, c.store.rootInfo) || i.Size() != int64(len(p)) {
 		f.Close()
-		return traceDeclined()
+		return traceDeclinedAccounting("pending publication slot identity or size changed")
 	}
 	if c.publicationObserve != nil {
 		c.publicationObserve(name+".write", f)
@@ -336,7 +342,7 @@ func (c *TraceClaim) writePendingSlot(name string, p []byte, identity [2]uint64)
 	}
 	ce := f.Close()
 	if we != nil || n != len(p) || ce != nil {
-		return traceDeclined()
+		return traceDeclinedAccounting("pending publication slot write was incomplete")
 	}
 	return nil
 }
@@ -346,20 +352,20 @@ func (c *TraceClaim) writePendingSlot(name string, p []byte, identity [2]uint64)
 func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult, error) {
 	unavailable := TracePublicationResult{State: TracePublicationUnavailable}
 	if !c.mu.TryLock() {
-		return unavailable, traceDeclined()
+		return unavailable, traceDeclinedLocking("trace claim lock is already held")
 	}
 	defer c.mu.Unlock()
 	if !c.publisher || c.closed {
-		return unavailable, traceDeclined()
+		return unavailable, traceDeclinedAccounting("trace claim is closed or not the pending publisher")
 	}
 	repeated := c.publicationMeta != nil
 	if repeated {
 		if *c.publicationMeta != meta {
 			c.publication = TracePublicationConflict
-			return TracePublicationResult{State: c.publication}, traceDeclined()
+			return TracePublicationResult{State: c.publication}, traceDeclinedAccounting("trace publication metadata conflicts with an earlier attempt")
 		}
 		if c.publication != TracePublished {
-			return TracePublicationResult{State: c.publication}, traceDeclined()
+			return TracePublicationResult{State: c.publication}, traceDeclinedAccounting("trace publication already failed and cannot be retried")
 		}
 	} else {
 		frozen := meta
@@ -367,11 +373,11 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 		c.publication = TracePublicationUnavailable
 	}
 	if c.pendingControl == nil || !validPendingSnapshot(meta, c.id, c.pendingControl.Start) {
-		return unavailable, traceDeclined()
+		return unavailable, traceDeclinedAccounting("trace publication metadata is invalid")
 	}
 	p, err := json.Marshal(meta)
 	if err != nil || len(p) > metadataSlotBytes {
-		return unavailable, traceDeclined()
+		return unavailable, traceDeclinedRoom("trace metadata exceeds the reserved publication slot")
 	}
 	p = append(p, bytes.Repeat([]byte(" "), metadataSlotBytes-len(p))...)
 	f, err := c.store.admission()
@@ -384,13 +390,13 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 		actual, _, re := readStoreBytes(c.dir, "meta.json", metadataSlotBytes)
 		if c.validate() != nil || err != nil || re != nil || !bytes.Equal(actual, p) {
 			c.publication = TracePublicationUnavailable
-			return unavailable, traceDeclined()
+			return unavailable, traceDeclinedAccounting("published trace snapshot could not be revalidated")
 		}
 		return TracePublicationResult{State: TraceAlreadyPublished}, nil
 	}
 	c.publication = TracePublicationUnavailable
-	if c.validate() != nil {
-		return unavailable, traceDeclined()
+	if err := c.validate(); err != nil {
+		return unavailable, err
 	}
 	control, _, err := recognizePending(c.store.rootInfo, c.dir, c.id)
 	if err != nil {
@@ -399,8 +405,8 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 	if _, err = validPendingMetadata(p, c.id, control.Start); err != nil {
 		return unavailable, err
 	}
-	if c.admit(0) != nil {
-		return unavailable, traceDeclined()
+	if err := c.admit(0); err != nil {
+		return unavailable, err
 	}
 	dirfd, err := openClaimDirFD(c)
 	if err != nil {
@@ -416,9 +422,9 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 		dirfd.Close()
 		return unavailable, err
 	}
-	if c.validate() != nil {
+	if err := c.validate(); err != nil {
 		dirfd.Close()
-		return unavailable, traceDeclined()
+		return unavailable, err
 	}
 	if c.publicationObserve != nil {
 		c.publicationObserve("rename", dirfd)
@@ -435,10 +441,10 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 	exactSnapshot := c.validate() == nil && recognitionErr == nil && *finalControl == *c.pendingControl && readErr == nil && bytes.Equal(actual, p)
 	if renameErr != nil || closeErr != nil {
 		if !exactSnapshot {
-			return unavailable, traceDeclined()
+			return unavailable, traceDeclinedAccounting("pending metadata publication could not be verified")
 		}
 	} else if !exactSnapshot {
-		return unavailable, traceDeclined()
+		return unavailable, traceDeclinedAccounting("published metadata snapshot does not match registration")
 	}
 	c.publication = TracePublished
 	return TracePublicationResult{State: TracePublished}, nil
@@ -446,8 +452,24 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 
 var errTraceLive = errors.New("trace has a live claim")
 
-func traceDeclined() error {
-	return errors.New("trace recording declined: storage ownership, locking, accounting, or room is unavailable; keep the legacy timing log and ask the yolo maintainer to inspect the host trace store")
+func traceDeclinedCause(cause, why, next string) error {
+	return fmt.Errorf("trace recording declined: %s unavailable (%s); keep the legacy timing log, or %s", cause, why, next)
+}
+
+func traceDeclinedOwnership(why string) error {
+	return traceDeclinedCause("ownership", why, "ensure the host trace store directories and files are owned by you with 0700/0600 permissions")
+}
+
+func traceDeclinedLocking(why string) error {
+	return traceDeclinedCause("locking", why, "retry once concurrent yolo launches finish")
+}
+
+func traceDeclinedAccounting(why string) error {
+	return traceDeclinedCause("accounting", why, "remove unrecognized or corrupt entries from the host trace store")
+}
+
+func traceDeclinedRoom(why string) error {
+	return traceDeclinedCause("room", why, "close active jails and remove old traces from the host trace store")
 }
 
 // traceDeclinedAt declines naming the path it judged and why; the next step is to keep the
@@ -515,7 +537,7 @@ func owned(info fs.FileInfo, directory bool) bool {
 
 func openStoreRoot(path string) (*os.Root, fs.FileInfo, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return nil, nil, traceDeclined()
+		return nil, nil, traceDeclinedOwnership("trace store root path must be absolute and canonical")
 	}
 	// No symlink guessing for what yolo writes: the root itself is judged by name (Lstat), and
 	// OpenRoot plus O_NOFOLLOW guard everything created beneath it. Ancestors above the root
@@ -541,20 +563,20 @@ func openStoreRoot(path string) (*os.Root, fs.FileInfo, error) {
 		}
 	}
 	if err := os.Mkdir(path, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, nil, traceDeclined()
+		return nil, nil, traceDeclinedOwnership("trace store root directory could not be created")
 	}
 	i, err := os.Lstat(path)
 	if err != nil || !owned(i, true) {
-		return nil, nil, traceDeclined()
+		return nil, nil, traceDeclinedOwnership("trace store root directory must be owned by you with 0700 permissions")
 	}
 	r, err := os.OpenRoot(path)
 	if err != nil {
-		return nil, nil, traceDeclined()
+		return nil, nil, traceDeclinedOwnership("trace store root directory could not be opened")
 	}
 	opened, err := r.Stat(".")
 	if err != nil || !os.SameFile(i, opened) {
 		r.Close()
-		return nil, nil, traceDeclined()
+		return nil, nil, traceDeclinedOwnership("trace store root directory changed during open")
 	}
 	return r, i, nil
 }
@@ -565,7 +587,7 @@ func openStoreRoot(path string) (*os.Root, fs.FileInfo, error) {
 func OpenTraceStore(root, private string) (*TraceStore, error) {
 	within := func(a, b string) bool { return a == b || strings.HasPrefix(a, b+string(os.PathSeparator)) }
 	if within(root, private) || within(private, root) {
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("public and private trace store roots must be disjoint")
 	}
 	r, ri, err := openStoreRoot(root)
 	if err != nil {
@@ -580,30 +602,30 @@ func OpenTraceStore(root, private string) (*TraceStore, error) {
 	f, err := paths.OpenRootCreate(r, ".admission", os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 	if err != nil {
 		s.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace store admission lock file could not be created")
 	}
 	defer f.Close()
 	s.admissionInfo, err = f.Stat()
 	if err != nil || !owned(s.admissionInfo, false) || s.admissionInfo.Size() != 0 || !sameDev(s.admissionInfo, s.rootInfo) {
 		s.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace store admission lock file must be an empty 0600 file you own")
 	}
 	// Prove this backend rejects a conflicting, independently opened file description.
 	if flockExclusive(int(f.Fd())) != nil {
 		s.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedLocking("trace store admission lock could not be acquired")
 	}
 	probe, err := r.OpenFile(".admission", os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		s.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedLocking("trace store admission lock probe could not be opened")
 	}
 	probeErr := syscall.Flock(int(probe.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	probe.Close()
 	syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 	if !errors.Is(probeErr, syscall.EWOULDBLOCK) && !errors.Is(probeErr, syscall.EAGAIN) {
 		s.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedCause("locking", "filesystem flock does not isolate conflicting descriptors", "move the host trace store to a filesystem that supports flock")
 	}
 	return s, nil
 }
@@ -612,7 +634,7 @@ func (s *TraceStore) Close() error {
 	rootErr := s.root.Close()
 	privateErr := s.private.Close()
 	if rootErr != nil || privateErr != nil {
-		return traceDeclined()
+		return traceDeclinedOwnership("trace store root handle could not be closed cleanly")
 	}
 	return nil
 }
@@ -624,7 +646,7 @@ func (s *TraceStore) admission() (*os.File, error) {
 	}{{s.root, s.rootInfo}, {s.private, s.privateInfo}} {
 		i, err := os.Lstat(pair.r.Name())
 		if err != nil || !owned(i, true) || !os.SameFile(i, pair.i) {
-			return nil, traceDeclined()
+			return nil, traceDeclinedOwnership("trace store root ownership or directory identity changed")
 		}
 	}
 	f, err := safeStoreFile(s.root, ".admission", os.O_RDWR)
@@ -632,9 +654,13 @@ func (s *TraceStore) admission() (*os.File, error) {
 		return nil, err
 	}
 	i, err := f.Stat()
-	if err != nil || !os.SameFile(i, s.admissionInfo) || i.Size() != 0 || flockExclusive(int(f.Fd())) != nil {
+	if err != nil || !os.SameFile(i, s.admissionInfo) || i.Size() != 0 {
 		f.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace store admission lock file identity or size changed")
+	}
+	if flockExclusive(int(f.Fd())) != nil {
+		f.Close()
+		return nil, traceDeclinedLocking("trace store admission lock is held by another process or unavailable")
 	}
 	return f, nil
 }
@@ -673,16 +699,16 @@ func flockExclusive(fd int) error {
 func safeStoreFile(r *os.Root, name string, flags int) (*os.File, error) {
 	before, err := r.Lstat(name)
 	if err != nil || !owned(before, false) {
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace store file is missing, unowned, or has invalid permissions")
 	}
 	f, err := r.OpenFile(name, flags|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace store file could not be opened without following links")
 	}
 	i, err := f.Stat()
 	if err != nil || !owned(i, false) || !os.SameFile(before, i) {
 		f.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace store file ownership or identity changed")
 	}
 	return f, nil
 }
@@ -692,18 +718,18 @@ func safeStoreFile(r *os.Root, name string, flags int) (*os.File, error) {
 func storeTreeBytes(r *os.Root) (int64, error) {
 	rootInfo, err := r.Stat(".")
 	if err != nil {
-		return 0, traceDeclined()
+		return 0, traceDeclinedOwnership("trace store directory could not be inspected")
 	}
 	var total int64
 	entries := 0
 	err = fs.WalkDir(r.FS(), ".", func(name string, d fs.DirEntry, walkErr error) error {
 		entries++
 		if walkErr != nil || entries > 100000 {
-			return traceDeclined()
+			return traceDeclinedAccounting("trace store tree could not be walked or exceeded entry limit")
 		}
 		i, err := r.Lstat(name)
 		if err != nil || !owned(i, d.IsDir()) || !sameDev(i, rootInfo) {
-			return traceDeclined()
+			return traceDeclinedOwnership("trace store entry is unowned, a symlink, on a different device, or has invalid permissions")
 		}
 		if d.IsDir() {
 			return nil
@@ -714,8 +740,11 @@ func storeTreeBytes(r *os.Root) (int64, error) {
 		}
 		opened, err := f.Stat()
 		f.Close()
-		if err != nil || !sameDev(opened, rootInfo) || opened.Size() < 0 || opened.Size() > MaxStoreContentBytes || total > MaxStoreContentBytes-opened.Size() {
-			return traceDeclined()
+		if err != nil || !sameDev(opened, rootInfo) {
+			return traceDeclinedOwnership("trace store file could not be inspected or is on a different device")
+		}
+		if opened.Size() < 0 || opened.Size() > MaxStoreContentBytes || total > MaxStoreContentBytes-opened.Size() {
+			return traceDeclinedRoom("trace store content exceeds the global byte cap")
 		}
 		total += opened.Size()
 		return nil
@@ -731,7 +760,7 @@ func storeJSON(r *os.Root, name string, target any, limit int64) error {
 	defer f.Close()
 	p, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil || int64(len(p)) > limit || json.Unmarshal(p, target) != nil {
-		return traceDeclined()
+		return traceDeclinedAccounting("trace store JSON record is unreadable or invalid")
 	}
 	return nil
 }
@@ -755,30 +784,36 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 		return inv, err
 	}
 	private, err := storeTreeBytes(s.private)
-	if err != nil || public > MaxStoreContentBytes-private {
-		return inv, traceDeclined()
+	if err != nil {
+		return inv, err
+	}
+	if public > MaxStoreContentBytes-private {
+		return inv, traceDeclinedRoom("trace store public and private content exceed the global byte cap")
 	}
 	inv.bytes = public + private
 	privateEntries, err := fs.ReadDir(s.private.FS(), ".")
 	if err != nil {
-		return inv, traceDeclined()
+		return inv, traceDeclinedAccounting("private trace store directory could not be read")
 	}
 	for _, d := range privateEntries {
 		if d.IsDir() && validStoreID(d.Name()) {
 			r, err := s.private.OpenRoot(d.Name())
 			if err != nil {
-				return inv, traceDeclined()
+				return inv, traceDeclinedOwnership("private trace directory could not be opened")
 			}
 			n, err := storeTreeBytes(r)
 			r.Close()
-			if err != nil || n > MaxTraceContentBytes {
-				return inv, traceDeclined()
+			if err != nil {
+				return inv, err
+			}
+			if n > MaxTraceContentBytes {
+				return inv, traceDeclinedRoom("private trace directory exceeds the per-trace byte cap")
 			}
 		}
 	}
 	list, err := fs.ReadDir(s.root.FS(), ".")
 	if err != nil {
-		return inv, traceDeclined()
+		return inv, traceDeclinedAccounting("trace store directory could not be read")
 	}
 	for _, d := range list {
 		if !d.IsDir() {
@@ -787,7 +822,7 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 		e := storeEntry{id: d.Name()}
 		r, err := s.root.OpenRoot(e.id)
 		if err != nil {
-			return inv, traceDeclined()
+			return inv, traceDeclinedOwnership("trace directory could not be opened")
 		}
 		e.bytes, err = storeTreeBytes(r)
 		if err != nil {
@@ -812,17 +847,17 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 			}
 			if !e.known {
 				r.Close()
-				return inv, traceDeclined()
+				return inv, traceDeclinedAccounting("trace store contains an unrecognized or corrupt trace entry")
 			}
 		}
 		r.Close()
 		if pi, err := s.private.Lstat(e.id); err == nil {
 			if !owned(pi, true) || !sameDev(pi, s.privateInfo) {
-				return inv, traceDeclined()
+				return inv, traceDeclinedOwnership("private trace directory is unowned, on a different device, or has invalid permissions")
 			}
 			p, err := s.private.OpenRoot(e.id)
 			if err != nil {
-				return inv, traceDeclined()
+				return inv, traceDeclinedOwnership("private trace directory could not be opened")
 			}
 			n, err := storeTreeBytes(p)
 			p.Close()
@@ -831,15 +866,15 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 			}
 			e.bytes += n
 		} else if !errors.Is(err, fs.ErrNotExist) {
-			return inv, traceDeclined()
+			return inv, traceDeclinedOwnership("private trace directory could not be inspected")
 		}
 		if e.bytes > MaxTraceContentBytes {
-			return inv, traceDeclined()
+			return inv, traceDeclinedRoom("trace exceeds the per-trace byte cap")
 		}
 		inv.entries = append(inv.entries, e)
 	}
 	if len(inv.entries) > MaxRetainedTraces {
-		return inv, traceDeclined()
+		return inv, traceDeclinedRoom("trace store exceeds the retained trace count cap")
 	}
 	return inv, nil
 }
@@ -856,24 +891,27 @@ func (s *TraceStore) Usage() (TraceUsage, error) {
 
 func (c *TraceClaim) validate() error {
 	if c.closed {
-		return traceDeclined()
+		return traceDeclinedAccounting("trace claim is already closed")
 	}
 	di, err := c.store.root.Lstat(c.id)
 	if err != nil || !owned(di, true) || !os.SameFile(di, c.dirInfo) || !sameDev(di, c.store.rootInfo) {
-		return traceDeclined()
+		return traceDeclinedOwnership("trace directory ownership or identity changed")
 	}
 	li, err := c.dir.Lstat("lock")
 	if err != nil || !owned(li, false) || li.Size() != 0 || !os.SameFile(li, c.lockInfo) || !sameDev(li, c.store.rootInfo) {
-		return traceDeclined()
+		return traceDeclinedOwnership("trace lock file ownership or identity changed")
 	}
 	var id storeIdentity
 	if storeJSON(c.dir, ".identity", &id, identityLimit) != nil || !c.store.matchesIdentity(id, di, li) {
-		return traceDeclined()
+		return traceDeclinedAccounting("trace identity record does not match the store")
 	}
 	if c.pendingControl != nil {
 		control, err := pendingControl(c.store.rootInfo, c.dir, c.id)
-		if err != nil || *control != *c.pendingControl {
-			return traceDeclined()
+		if err != nil {
+			return err
+		}
+		if *control != *c.pendingControl {
+			return traceDeclinedAccounting("pending trace registration changed")
 		}
 	}
 	return nil
@@ -894,15 +932,15 @@ func (s *TraceStore) Join(id string) (*TraceClaim, error) {
 
 func (s *TraceStore) join(id string) (*TraceClaim, error) {
 	if !validStoreID(id) {
-		return nil, traceDeclined()
+		return nil, traceDeclinedAccounting("trace ID is invalid")
 	}
 	di, err := s.root.Lstat(id)
 	if err != nil || !owned(di, true) {
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace directory is missing, unowned, or has invalid permissions")
 	}
 	r, err := s.root.OpenRoot(id)
 	if err != nil {
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace directory could not be opened")
 	}
 	f, err := safeStoreFile(r, "lock", os.O_RDWR)
 	if err != nil {
@@ -910,25 +948,30 @@ func (s *TraceStore) join(id string) (*TraceClaim, error) {
 		return nil, err
 	}
 	li, err := f.Stat()
-	if err != nil || syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) != nil {
+	if err != nil {
 		f.Close()
 		r.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace lock file could not be inspected")
+	}
+	if syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) != nil {
+		f.Close()
+		r.Close()
+		return nil, traceDeclinedLocking("trace claim shared lock is held exclusively or unavailable")
 	}
 	c := &TraceClaim{store: s, id: id, dir: r, dirInfo: di, lock: f, lockInfo: li}
 	if _, pe := r.Lstat(".pending"); pe == nil {
 		c.pendingControl, err = pendingControl(s.rootInfo, r, id)
 		if err != nil {
 			c.Close()
-			return nil, traceDeclined()
+			return nil, err
 		}
 	} else if !errors.Is(pe, fs.ErrNotExist) {
 		c.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedAccounting("pending trace registration could not be inspected")
 	}
-	if c.validate() != nil {
+	if err := c.validate(); err != nil {
 		c.Close()
-		return nil, traceDeclined()
+		return nil, err
 	}
 	return c, nil
 }
@@ -936,12 +979,12 @@ func (s *TraceStore) join(id string) (*TraceClaim, error) {
 func storeCreate(r *os.Root, name string, p []byte) error {
 	f, err := r.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 	if err != nil {
-		return traceDeclined()
+		return traceDeclinedOwnership("trace store file could not be created")
 	}
 	n, err := f.Write(p)
 	ce := f.Close()
 	if err != nil || n != len(p) || ce != nil {
-		return traceDeclined()
+		return traceDeclinedAccounting("trace store file write was incomplete")
 	}
 	return nil
 }
@@ -955,25 +998,28 @@ func (s *TraceStore) Mint(meta TraceMetadata) (*TraceClaim, error) {
 // MintPending protects the original start and physically reserves publication capacity.
 func (s *TraceStore) MintPending(id string, originalStart int64) (*TraceClaim, error) {
 	if originalStart <= 0 {
-		return nil, traceDeclined()
+		return nil, traceDeclinedAccounting("pending trace start time is invalid")
 	}
 	return s.mint(TraceMetadata{Trace: id, Start: originalStart}, true)
 }
 
 func (s *TraceStore) mint(meta TraceMetadata, pending bool) (*TraceClaim, error) {
 	if !validStoreID(meta.Trace) {
-		return nil, traceDeclined()
+		return nil, traceDeclinedAccounting("trace ID is invalid")
 	}
 	for _, value := range []string{meta.Kind, meta.Jail, meta.Workspace, meta.Version, meta.Commit} {
 		if len(value) > 64 || strings.IndexFunc(value, func(r rune) bool {
 			return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-+", r))
 		}) >= 0 {
-			return nil, traceDeclined()
+			return nil, traceDeclinedAccounting("trace metadata field contains invalid characters or exceeds length limit")
 		}
 	}
 	data, err := json.Marshal(meta)
-	if err != nil || int64(len(data)+identityLimit+diagnosticBytes) > MaxTraceContentBytes {
-		return nil, traceDeclined()
+	if err != nil {
+		return nil, traceDeclinedAccounting("trace metadata could not be encoded")
+	}
+	if int64(len(data)+identityLimit+diagnosticBytes) > MaxTraceContentBytes {
+		return nil, traceDeclinedRoom("trace metadata exceeds the per-trace byte cap")
 	}
 	f, err := s.admission()
 	if err != nil {
@@ -985,11 +1031,11 @@ func (s *TraceStore) mint(meta TraceMetadata, pending bool) (*TraceClaim, error)
 		return nil, err
 	}
 	if _, err := s.root.Lstat(meta.Trace); !errors.Is(err, fs.ErrNotExist) {
-		return nil, traceDeclined()
+		return nil, traceDeclinedAccounting("trace ID already exists in the host trace store")
 	}
 	// An orphan private entry must never be adopted by a new trace with the same ID.
 	if _, err := s.private.Lstat(meta.Trace); !errors.Is(err, fs.ErrNotExist) {
-		return nil, traceDeclined()
+		return nil, traceDeclinedAccounting("orphan private trace entry already exists for this trace ID")
 	}
 	need := int64(len(data) + identityLimit + diagnosticBytes)
 	if pending {
@@ -1018,18 +1064,18 @@ func (s *TraceStore) mint(meta TraceMetadata, pending bool) (*TraceClaim, error)
 		}
 	}
 	if len(inv.entries) >= MaxRetainedTraces || inv.bytes > MaxStoreContentBytes-need {
-		return nil, traceDeclined()
+		return nil, traceDeclinedRoom("trace store is full of active traces and has no room to admit a new trace")
 	}
 	if s.root.Mkdir(meta.Trace, 0o700) != nil {
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace directory could not be created")
 	}
 	r, err := s.root.OpenRoot(meta.Trace)
 	if err != nil {
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace directory could not be opened")
 	}
 	defer r.Close()
-	if storeCreate(r, "lock", nil) != nil {
-		return nil, traceDeclined()
+	if err := storeCreate(r, "lock", nil); err != nil {
+		return nil, err
 	}
 	lock, err := safeStoreFile(r, "lock", os.O_RDWR)
 	if err != nil {
@@ -1037,39 +1083,48 @@ func (s *TraceStore) mint(meta TraceMetadata, pending bool) (*TraceClaim, error)
 	}
 	defer lock.Close()
 	if syscall.Flock(int(lock.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) != nil {
-		return nil, traceDeclined()
+		return nil, traceDeclinedLocking("trace claim shared lock could not be acquired")
 	}
 	di, err := r.Stat(".")
 	if err != nil {
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace directory could not be inspected")
 	}
 	li, err := lock.Stat()
 	if err != nil {
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace lock file could not be inspected")
 	}
 	identity, err := json.Marshal(s.identity(di, li))
 	if err != nil || len(identity) > identityLimit {
-		return nil, traceDeclined()
+		return nil, traceDeclinedAccounting("trace identity record could not be encoded")
 	}
-	if storeCreate(r, ".identity", identity) != nil || storeCreate(r, ".diagnostic", []byte(strings.Repeat(" ", diagnosticBytes))) != nil {
-		return nil, traceDeclined()
+	if err := storeCreate(r, ".identity", identity); err != nil {
+		return nil, err
+	}
+	if err := storeCreate(r, ".diagnostic", []byte(strings.Repeat(" ", diagnosticBytes))); err != nil {
+		return nil, err
 	}
 	if pending {
-		if storeCreate(r, ".meta-slot", bytes.Repeat([]byte(" "), metadataSlotBytes)) != nil || storeCreate(r, ".publication-seal", make([]byte, publicationSealBytes)) != nil {
-			return nil, traceDeclined()
+		if err := storeCreate(r, ".meta-slot", bytes.Repeat([]byte(" "), metadataSlotBytes)); err != nil {
+			return nil, err
+		}
+		if err := storeCreate(r, ".publication-seal", make([]byte, publicationSealBytes)); err != nil {
+			return nil, err
 		}
 		mi, me := r.Lstat(".meta-slot")
 		si, se := r.Lstat(".publication-seal")
 		if me != nil || se != nil {
-			return nil, traceDeclined()
+			return nil, traceDeclinedAccounting("pending trace slots could not be inspected")
 		}
 		registration := pendingRegistration{Version: 1, Trace: meta.Trace, Start: meta.Start, LauncherLane: true, MetaSlotBytes: metadataSlotBytes, MetaSlot: inode(mi), SealSlot: inode(si)}
 		control, err := json.Marshal(registration)
-		if err != nil || len(control) > identityLimit || storeCreate(r, ".pending", control) != nil {
-			return nil, traceDeclined()
+		if err != nil || len(control) > identityLimit {
+			return nil, traceDeclinedAccounting("pending trace registration could not be encoded")
 		}
-	} else if storeCreate(r, "meta.json", data) != nil {
-		return nil, traceDeclined()
+		if err := storeCreate(r, ".pending", control); err != nil {
+			return nil, err
+		}
+	} else if err := storeCreate(r, "meta.json", data); err != nil {
+		return nil, err
 	}
 	// Initial claim remains held until the returned independent claim is acquired.
 	claim, err := s.join(meta.Trace)
@@ -1082,7 +1137,7 @@ func (s *TraceStore) mint(meta TraceMetadata, pending bool) (*TraceClaim, error)
 func (s *TraceStore) prune(e storeEntry) error {
 	r, err := s.root.OpenRoot(e.id)
 	if err != nil {
-		return traceDeclined()
+		return traceDeclinedOwnership("trace directory could not be opened for pruning")
 	}
 	defer r.Close()
 	f, err := safeStoreFile(r, "lock", os.O_RDWR)
@@ -1094,27 +1149,30 @@ func (s *TraceStore) prune(e storeEntry) error {
 		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
 			return errTraceLive
 		}
-		return traceDeclined()
+		return traceDeclinedLocking("trace prune exclusive lock could not be acquired")
 	}
 	di, de := s.root.Lstat(e.id)
 	li, le := f.Stat()
 	var identity storeIdentity
 	if de != nil || le != nil || storeJSON(r, ".identity", &identity, identityLimit) != nil || identity != e.identity || !s.matchesIdentity(identity, di, li) {
-		return traceDeclined()
+		return traceDeclinedAccounting("trace identity changed before pruning")
 	}
 	if e.pending != nil {
 		registration, _, err := recognizePending(s.rootInfo, r, e.id)
-		if err != nil || *registration != *e.pending {
-			return traceDeclined()
+		if err != nil {
+			return err
+		}
+		if *registration != *e.pending {
+			return traceDeclinedAccounting("pending trace registration changed before pruning")
 		}
 	}
 	// Tree contents have already been conservatively verified under admission. Neither private
 	// source locators nor workspace source cleanup is implemented or authorized by this removal.
 	if err := s.private.RemoveAll(e.id); err != nil {
-		return traceDeclined()
+		return traceDeclinedOwnership("private trace directory could not be removed")
 	}
 	if err := s.root.RemoveAll(e.id); err != nil {
-		return traceDeclined()
+		return traceDeclinedOwnership("trace directory could not be removed")
 	}
 	return nil
 }
@@ -1130,31 +1188,46 @@ func (c *TraceClaim) Close() error {
 	c.closed = true
 	lockErr := c.lock.Close()
 	dirErr := c.dir.Close()
-	if lockErr != nil || dirErr != nil {
-		return traceDeclined()
+	if lockErr != nil {
+		return traceDeclinedLocking("trace claim lock handle could not be closed cleanly")
+	}
+	if dirErr != nil {
+		return traceDeclinedOwnership("trace claim directory handle could not be closed cleanly")
 	}
 	return nil
 }
 
 func (c *TraceClaim) admit(n int64) error {
-	if n < 0 || c.validate() != nil {
-		return traceDeclined()
+	if n < 0 {
+		return traceDeclinedAccounting("requested trace write size is negative")
+	}
+	if err := c.validate(); err != nil {
+		return err
 	}
 	inv, err := c.store.inventory()
-	if err != nil || inv.bytes > MaxStoreContentBytes-n {
-		return traceDeclined()
+	if err != nil {
+		return err
+	}
+	if inv.bytes > MaxStoreContentBytes-n {
+		return traceDeclinedRoom("trace store has reached the global byte cap")
 	}
 	for _, e := range inv.entries {
-		if e.id == c.id && e.known && e.bytes <= MaxTraceContentBytes-n {
+		if e.id == c.id {
+			if !e.known {
+				return traceDeclinedAccounting("trace entry is unrecognized in store inventory")
+			}
+			if e.bytes > MaxTraceContentBytes-n {
+				return traceDeclinedRoom("trace has reached the per-trace byte cap")
+			}
 			return nil
 		}
 	}
-	return traceDeclined()
+	return traceDeclinedAccounting("trace entry is missing from store inventory")
 }
 
 func (c *TraceClaim) Usage() (TraceUsage, error) {
 	if !c.mu.TryLock() {
-		return TraceUsage{}, traceDeclined()
+		return TraceUsage{}, traceDeclinedLocking("trace claim lock is already held")
 	}
 	defer c.mu.Unlock()
 	f, err := c.store.admission()
@@ -1162,16 +1235,19 @@ func (c *TraceClaim) Usage() (TraceUsage, error) {
 		return TraceUsage{}, err
 	}
 	defer f.Close()
-	if c.validate() != nil {
-		return TraceUsage{}, traceDeclined()
+	if err := c.validate(); err != nil {
+		return TraceUsage{}, err
 	}
 	inv, err := c.store.inventory()
+	if err != nil {
+		return TraceUsage{}, err
+	}
 	for _, e := range inv.entries {
 		if e.id == c.id {
-			return TraceUsage{Traces: 1, Bytes: e.bytes}, err
+			return TraceUsage{Traces: 1, Bytes: e.bytes}, nil
 		}
 	}
-	return TraceUsage{}, traceDeclined()
+	return TraceUsage{}, traceDeclinedAccounting("trace entry is missing from store inventory")
 }
 
 func validStoreName(name string) bool {
@@ -1189,36 +1265,36 @@ func (c *TraceClaim) CreateLauncherWriter() (*TraceWriter, error) {
 
 func (c *TraceClaim) createWriter(name string, launcher bool) (*TraceWriter, error) {
 	if !c.mu.TryLock() {
-		return nil, traceDeclined()
+		return nil, traceDeclinedLocking("trace claim lock is already held")
 	}
 	defer c.mu.Unlock()
 	if !validStoreName(name) {
-		return nil, traceDeclined()
+		return nil, traceDeclinedAccounting("trace writer file name is invalid")
 	}
 	f, err := c.store.admission()
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	if c.admit(0) != nil {
-		return nil, traceDeclined()
+	if err := c.admit(0); err != nil {
+		return nil, err
 	}
 	_, pe := c.dir.Lstat(".pending")
 	if launcher {
 		if !c.publisher || c.launcherCreated || pe != nil {
-			return nil, traceDeclined()
+			return nil, traceDeclinedAccounting("launcher writer is only available once on the original pending publisher")
 		}
 		entries, err := fs.ReadDir(c.dir.FS(), ".")
 		if err != nil {
-			return nil, traceDeclined()
+			return nil, traceDeclinedAccounting("trace directory could not be read")
 		}
 		for _, entry := range entries {
 			if strings.HasPrefix(entry.Name(), "launcher-") && strings.HasSuffix(entry.Name(), ".jsonl") {
-				return nil, traceDeclined()
+				return nil, traceDeclinedAccounting("launcher trace writer already exists")
 			}
 		}
 	} else if pe == nil && strings.HasPrefix(name, "launcher-") && strings.HasSuffix(name, ".jsonl") {
-		return nil, traceDeclined()
+		return nil, traceDeclinedAccounting("launcher writer name is reserved while trace publication is pending")
 	}
 	if launcher {
 		c.launcherCreated = true
@@ -1230,24 +1306,29 @@ func (c *TraceClaim) createWriter(name string, launcher bool) (*TraceWriter, err
 	file, err := claim.dir.OpenFile(name, os.O_WRONLY|os.O_APPEND|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 	if err != nil {
 		claim.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace writer file could not be created")
 	}
 	info, err := file.Stat()
-	if err != nil || !owned(info, false) || syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+	if err != nil || !owned(info, false) {
 		file.Close()
 		claim.Close()
-		return nil, traceDeclined()
+		return nil, traceDeclinedOwnership("trace writer file is unowned or has invalid permissions")
+	}
+	if syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		file.Close()
+		claim.Close()
+		return nil, traceDeclinedLocking("trace writer exclusive lock could not be acquired")
 	}
 	return &TraceWriter{claim: claim, file: file, name: name, info: info, launcher: launcher}, nil
 }
 
 func (w *TraceWriter) Write(p []byte) (int, error) {
 	if !w.mu.TryLock() {
-		return 0, traceDeclined()
+		return 0, traceDeclinedLocking("trace writer lock is already held")
 	}
 	defer w.mu.Unlock()
 	if w.disabled {
-		return 0, traceDeclined()
+		return 0, traceDeclinedAccounting("trace writer lane is closed or disabled")
 	}
 	f, err := w.claim.store.admission()
 	if err != nil {
@@ -1256,14 +1337,18 @@ func (w *TraceWriter) Write(p []byte) (int, error) {
 	}
 	defer f.Close()
 	i, err := w.claim.dir.Lstat(w.name)
-	if err != nil || !owned(i, false) || !os.SameFile(i, w.info) || w.claim.admit(int64(len(p))) != nil {
+	if err != nil || !owned(i, false) || !os.SameFile(i, w.info) {
 		w.disabled = true
-		return 0, traceDeclined()
+		return 0, traceDeclinedOwnership("trace writer file ownership or identity changed")
+	}
+	if err := w.claim.admit(int64(len(p))); err != nil {
+		w.disabled = true
+		return 0, err
 	}
 	n, err := w.file.Write(p)
 	if err != nil || n != len(p) {
 		w.disabled = true
-		return n, traceDeclined()
+		return n, traceDeclinedAccounting("trace writer append failed or was incomplete")
 	}
 	return n, nil
 }
@@ -1274,8 +1359,11 @@ func (w *TraceWriter) Close() error {
 	w.disabled = true
 	fileErr := w.file.Close()
 	claimErr := w.claim.Close()
-	if fileErr != nil || claimErr != nil {
-		return traceDeclined()
+	if fileErr != nil {
+		return traceDeclinedAccounting("trace writer file handle could not be closed cleanly")
+	}
+	if claimErr != nil {
+		return claimErr
 	}
 	return nil
 }
@@ -1304,11 +1392,14 @@ func (c *TraceClaim) ReadPrivate(name string) ([]byte, error) {
 
 func (c *TraceClaim) read(name string, private bool) ([]byte, error) {
 	if !c.mu.TryLock() {
-		return nil, traceDeclined()
+		return nil, traceDeclinedLocking("trace claim lock is already held")
 	}
 	defer c.mu.Unlock()
-	if !validStoreName(name) || c.validate() != nil {
-		return nil, traceDeclined()
+	if !validStoreName(name) {
+		return nil, traceDeclinedAccounting("trace file name is invalid")
+	}
+	if err := c.validate(); err != nil {
+		return nil, err
 	}
 	r := c.dir
 	if private {
@@ -1329,8 +1420,14 @@ func (c *TraceClaim) read(name string, private bool) ([]byte, error) {
 	info, se := f.Stat()
 	p, re := io.ReadAll(io.LimitReader(f, MaxTraceContentBytes+1))
 	ce := f.Close()
-	if se != nil || re != nil || ce != nil || int64(len(p)) > MaxTraceContentBytes || info.Size() != int64(len(p)) || !owned(info, false) {
-		return nil, traceDeclined()
+	if se != nil || re != nil || ce != nil || info.Size() != int64(len(p)) {
+		return nil, traceDeclinedAccounting("trace file could not be read cleanly")
+	}
+	if int64(len(p)) > MaxTraceContentBytes {
+		return nil, traceDeclinedRoom("trace file exceeds the per-trace byte cap")
+	}
+	if !owned(info, false) {
+		return nil, traceDeclinedOwnership("trace file is unowned or has invalid permissions")
 	}
 	return p, nil
 }
@@ -1339,11 +1436,14 @@ func (c *TraceClaim) read(name string, private bool) ([]byte, error) {
 // owned regular file, under admission and claim validation.
 func (c *TraceClaim) RemovePrivate(name string) error {
 	if !c.mu.TryLock() {
-		return traceDeclined()
+		return traceDeclinedLocking("trace claim lock is already held")
 	}
 	defer c.mu.Unlock()
-	if !validStoreName(name) || c.validate() != nil {
-		return traceDeclined()
+	if !validStoreName(name) {
+		return traceDeclinedAccounting("trace file name is invalid")
+	}
+	if err := c.validate(); err != nil {
+		return err
 	}
 	f, err := c.store.admission()
 	if err != nil {
@@ -1366,7 +1466,7 @@ func (c *TraceClaim) RemovePrivate(name string) error {
 		return err
 	}
 	if !owned(info, false) {
-		return traceDeclined()
+		return traceDeclinedOwnership("private trace file is unowned or has invalid permissions")
 	}
 	return r.Remove(name)
 }
@@ -1375,11 +1475,11 @@ func (c *TraceClaim) RemovePrivate(name string) error {
 // matching prefix. Missing private directory returns nil, nil.
 func (c *TraceClaim) ListPrivate(prefix string) ([]string, error) {
 	if !c.mu.TryLock() {
-		return nil, traceDeclined()
+		return nil, traceDeclinedLocking("trace claim lock is already held")
 	}
 	defer c.mu.Unlock()
-	if c.validate() != nil {
-		return nil, traceDeclined()
+	if err := c.validate(); err != nil {
+		return nil, err
 	}
 	r, err := c.store.private.OpenRoot(c.id)
 	if err != nil {
@@ -1406,37 +1506,37 @@ func (c *TraceClaim) ListPrivate(prefix string) ([]string, error) {
 
 func (c *TraceClaim) replace(name string, p []byte, private bool) error {
 	if !c.mu.TryLock() {
-		return traceDeclined()
+		return traceDeclinedLocking("trace claim lock is already held")
 	}
 	defer c.mu.Unlock()
 	if !validStoreName(name) {
-		return traceDeclined()
+		return traceDeclinedAccounting("trace file name is invalid")
 	}
 	if !private && c.pendingControl != nil && strings.HasPrefix(name, "launcher-") && strings.HasSuffix(name, ".jsonl") {
-		return traceDeclined()
+		return traceDeclinedAccounting("launcher writer name is reserved while trace publication is pending")
 	}
 	f, err := c.store.admission()
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if c.admit(int64(len(p))) != nil {
-		return traceDeclined()
+	if err := c.admit(int64(len(p))); err != nil {
+		return err
 	}
 	r := c.dir
 	if private {
 		if err := c.store.private.Mkdir(c.id, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-			return traceDeclined()
+			return traceDeclinedOwnership("private trace directory could not be created")
 		}
 		r, err = c.store.private.OpenRoot(c.id)
 		if err != nil {
-			return traceDeclined()
+			return traceDeclinedOwnership("private trace directory could not be opened")
 		}
 		defer r.Close()
 	}
 	old, err := r.Lstat(name)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) || err == nil && !owned(old, false) {
-		return traceDeclined()
+		return traceDeclinedOwnership("existing trace file is unowned or could not be inspected")
 	}
 	if old != nil {
 		// An active lane must not become unlinked content hidden from physical accounting.
@@ -1446,7 +1546,7 @@ func (c *TraceClaim) replace(name string, p []byte, private bool) error {
 		}
 		defer previous.Close() // Close the old copy before releasing machine admission.
 		if syscall.Flock(int(previous.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-			return traceDeclined()
+			return traceDeclinedLocking("existing trace file is locked by an active writer")
 		}
 	}
 	temp := ".replace-" + newTraceID().String()
@@ -1456,13 +1556,16 @@ func (c *TraceClaim) replace(name string, p []byte, private bool) error {
 	now, err := r.Lstat(name)
 	if old == nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			return traceDeclined()
+			return traceDeclinedAccounting("trace file appeared concurrently during replacement")
 		}
 	} else if err != nil || !owned(now, false) || !os.SameFile(old, now) {
-		return traceDeclined()
+		return traceDeclinedOwnership("trace file ownership or identity changed during replacement")
 	}
-	if c.validate() != nil || r.Rename(temp, name) != nil {
-		return traceDeclined()
+	if err := c.validate(); err != nil {
+		return err
+	}
+	if r.Rename(temp, name) != nil {
+		return traceDeclinedAccounting("trace file replacement rename failed")
 	}
 	return nil
 }
@@ -1472,19 +1575,19 @@ func (c *TraceClaim) replace(name string, p []byte, private bool) error {
 // was charged at mint before creating it, and its length never grows, even after a short write.
 func (c *TraceClaim) Diagnostic(category string) error {
 	if !c.mu.TryLock() {
-		return traceDeclined()
+		return traceDeclinedLocking("trace claim lock is already held")
 	}
 	defer c.mu.Unlock()
 	if c.diagnostic || len(category) > 64 || category == "" || SegmentName(category) != category {
-		return traceDeclined()
+		return traceDeclinedAccounting("diagnostic slot is already used or category is invalid")
 	}
 	f, err := c.store.admission()
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if c.admit(0) != nil {
-		return traceDeclined()
+	if err := c.admit(0); err != nil {
+		return err
 	}
 	d, err := safeStoreFile(c.dir, ".diagnostic", os.O_RDWR)
 	if err != nil {
@@ -1493,18 +1596,18 @@ func (c *TraceClaim) Diagnostic(category string) error {
 	defer d.Close()
 	info, err := d.Stat()
 	if err != nil || info.Size() != diagnosticBytes {
-		return traceDeclined()
+		return traceDeclinedAccounting("diagnostic slot size is invalid")
 	}
 	initial, err := io.ReadAll(io.LimitReader(d, diagnosticBytes+1))
 	if err != nil || string(initial) != strings.Repeat(" ", diagnosticBytes) {
-		return traceDeclined()
+		return traceDeclinedAccounting("diagnostic slot was already written or modified")
 	}
 	p := []byte(fmt.Sprintf("{\"category\":%q}\n", category))
 	p = append(p, []byte(strings.Repeat(" ", diagnosticBytes-len(p)))...)
 	c.diagnostic = true
 	n, err := d.WriteAt(p, 0)
 	if err != nil || n != len(p) {
-		return traceDeclined()
+		return traceDeclinedAccounting("diagnostic slot write was incomplete")
 	}
 	return nil
 }
