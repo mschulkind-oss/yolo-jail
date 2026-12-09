@@ -5,7 +5,7 @@ status: accepted
 tags: [image, flake, core-floor, env, preferences, packs, macos-user]
 summary: "neovim sits in coreFloorNames, so it is baked into the image AND installed into the darwin nix profile, and its stated justification is that yolo sets VISUAL=nvim unconditionally — a circular argument yolo wrote for itself. Seven places carry the preference. The fix is the move the repo already made for blocked tools: the core floor carries yolo's dependencies, a human's editor comes from their own config, and VISUAL stays unset unless named."
 stage: DECIDED
-next: "Implement removal of baked neovim, VISUAL=nvim, vi/vim aliases, and host nvim-config mount/copy"
+next: "Implement Tasks t1–t3 in docs/design/baked-editor-preference-plan.md"
 vantage:
   status-chip: true
 ---
@@ -33,7 +33,8 @@ becomes a thing that can be unset — which is a behaviour change for Copilot's 
 **Start at [§2](#2-dependency-or-preference--the-test-the-floor-does-not-apply)** — the test that
 decides what the floor is for. The seven sites fall out of it.
 
-**Reads with:** [`../reference/image-staging-vs-baking.md`](../reference/image-staging-vs-baking.md)
+**Reads with:** [`baked-editor-preference-plan.md`](baked-editor-preference-plan.md) (the companion
+build hand-off), [`../reference/image-staging-vs-baking.md`](../reference/image-staging-vs-baking.md)
 (what baking costs and when the image moves),
 [`../reference/macos-user-provisioning.md`](../reference/macos-user-provisioning.md) (the
 non-container floor, and [`OQ-P1`](../reference/macos-user-provisioning.md#oq-p1)'s exclusion list), [`program-delivery.md`](../reference/program-delivery/README.md) (the delivery routes an editor would
@@ -130,7 +131,6 @@ pre-authenticated, which nothing in a jail makes true. Both say it is not signed
 `TestConfigRefDoesNotClaimGhIsAuthenticated` (`internal/cli/briefingclaims_test.go`).
 
 ## 3. The proposal
-## 3. The proposal
 
 1. **`neovim` leaves `coreFloorNames`** ([OQ-ED1](#OQ-ED1)). The fatal floor gate needs no change — dropping an entry is
    one of the two fixes its own error message offers
@@ -176,17 +176,20 @@ pre-authenticated, which nothing in a jail makes true. Both say it is not signed
 
 ## 6. What done looks like
 
-1. A fresh jail with an empty config has **no `nvim`** on `PATH`, and nothing in the launch or the
-   boot log mentions an editor.
+1. A fresh jail with an empty config has **no `nvim`** on `PATH`, and the boot log has no
+   `nvim_config` / editor-config copy step ([OQ-ED2](#OQ-ED2)).
 2. `VISUAL` in that jail is unset ([OQ-ED1](#OQ-ED1)) in **both** copies (the container `-e` and
-   the `.bashrc`), which is the pair that has drifted before, and the launch discloses once that no
-   editor is configured.
+   the `.bashrc`), which is the pair that has drifted before, `vi`/`vim` are not aliased to `nvim`
+   ([OQ-ED3](#OQ-ED3)), and the launch discloses once that no editor is configured.
 3. `EDITOR` is still `cat`, and `git commit` in that jail still does not hang.
 4. A user who declares an editor in their **own** config gets it, on both container backends and
-   `macos-user`.
-5. `yolo check` does not report the floor as holed, and `internal/darwinpkg/floor.go`'s drift gate
-   still agrees with `flake.nix`.
-6. The image is smaller than the previous generation, and nothing else moved.
+   `macos-user` (verified on Linux via unit tests and `internal/darwinpkg/floor.go`'s drift gate;
+   live `macos-user` execution remains a Mac witness).
+5. `yolo check` does not report the floor as holed, `internal/darwinpkg/floor.go`'s drift gate
+   still agrees with `flake.nix`, and embedded briefing/config-ref/skill texts no longer claim baked
+   `nvim` or `/ctx/host-nvim-config`.
+6. `flake.nix` removes `"neovim"` from `coreFloorNames` and `$out/ctx/host-nvim-config` from `/ctx`,
+   with no other `coreFloorNames` entry changed ([ED-D1](#ED-D1)).
 
 ## 7. Open Questions
 

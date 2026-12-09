@@ -219,6 +219,17 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; waits on owner rulings for [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) (workspace scoping and gate model) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) (TOML namespace) before expanding [the companion plan seed](../design/pack-free-http-proxy-plan.md).
 
+20. [Remove baked neovim, `VISUAL=nvim`, `vi`/`vim` aliases, and host nvim-config mount (`OQ-ED1`–`OQ-ED3`, `ED-D1`)](../design/baked-editor-preference.md#8-decision-ledger) —
+    `DECIDED` ([`OQ-ED1`](../design/baked-editor-preference.md#OQ-ED1) Option A,
+    [`OQ-ED2`](../design/baked-editor-preference.md#OQ-ED2) Option C,
+    [`OQ-ED3`](../design/baked-editor-preference.md#OQ-ED3) Option B ruled 2026-12-08): execute
+    Tasks `t1`–`t3` in [the companion build plan](../design/baked-editor-preference-plan.md) to drop
+    `"neovim"` from `coreFloorNames` and `darwinpkg.ImageCoreNames`, unset `VISUAL` by default with
+    a one-time launch disclosure when no editor is configured (`EDITOR=cat` stays), drop
+    `alias vi`/`alias vim` from `.bashrc`, delete the host `~/.config/nvim` mount,
+    `/ctx/host-nvim-config` mountpoint, and `nvim_config` boot step, and reconcile embedded texts,
+    goldens, and reference docs.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
@@ -380,7 +391,6 @@ builds second, cross-cutting architecture and wording third, and low-urgency bac
 52. **Cross-cutting architecture and wording:**
     [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16);
-    [whether yolo may hold an editor preference](../design/baked-editor-preference.md), whose first ruling decides an image change every jail pays;
     [computed briefings](../design/computed-briefings-plan.md) ([OQ-CBP1](../design/computed-briefings.md#OQ-CBP1)
     and [OQ-CBP2](../design/computed-briefings.md#OQ-CBP2));
     [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3);
