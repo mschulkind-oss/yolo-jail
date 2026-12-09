@@ -15,6 +15,9 @@ type TargetedResult struct {
 	// edit leaves as it was and so was not refused for (config.EditProblems). A verb prints each
 	// as a warning (each names where it is written and the fix).
 	Preexisting []string
+	// Warnings is each non-refusing validation warning on the edited config
+	// (ValidatedExplicitEditResult.Warnings).
+	Warnings []string
 }
 
 // ApplyTargeted applies an edit to a config-owned resolved target through the existing
@@ -27,10 +30,14 @@ func ApplyTargeted(workspace string, target config.ResolvedEditTarget, mutation 
 	options.ExpectedBytes = target.ExpectedBytes()
 	mutation.Path = target.AuthoredPath()
 	var preexisting []string
+	var warnings []string
 	notify := options.OnValidated
 	options.OnValidated = func(result config.ValidatedExplicitEditResult) {
 		if preexisting == nil {
 			preexisting = result.Preexisting()
+		}
+		if warnings == nil {
+			warnings = result.Warnings()
 		}
 		if notify != nil {
 			notify(result)
@@ -41,13 +48,13 @@ func ApplyTargeted(workspace string, target config.ResolvedEditTarget, mutation 
 		if err != nil {
 			return TargetedResult{}, err
 		}
-		return TargetedResult{Path: target.LogicalPath, Plan: plan, Preexisting: preexisting}, nil
+		return TargetedResult{Path: target.LogicalPath, Plan: plan, Preexisting: preexisting, Warnings: warnings}, nil
 	}
 	plan, err := ApplyEffective(workspace, target.PhysicalPath, target.Format, mutation, options)
 	if err != nil {
 		return TargetedResult{}, err
 	}
-	return TargetedResult{Path: target.LogicalPath, Plan: plan, Preexisting: preexisting}, nil
+	return TargetedResult{Path: target.LogicalPath, Plan: plan, Preexisting: preexisting, Warnings: warnings}, nil
 }
 
 // ResolveTarget is the public configedit consumer seam for schema-driven target selection.

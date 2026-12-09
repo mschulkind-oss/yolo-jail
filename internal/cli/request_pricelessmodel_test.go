@@ -179,10 +179,21 @@ func TestUnsetScalarIsNotRefusedForAPricelessModelItLeaves(t *testing.T) {
 	}
 }
 
-// assertMergedConfigAccepted reads the config-only post-write check's verdict on the merged config.
+// assertMergedConfigAccepted reads the config-only post-write check's verdict on the merged config
+// when there is a pre-existing model-gap warning: it accepts the config while acknowledging the
+// warning rather than emitting an unqualified passing verdict.
 func assertMergedConfigAccepted(t *testing.T, out string) {
 	t.Helper()
-	if !strings.Contains(out, "[PASS] Merged config is semantically valid") {
-		t.Fatalf("the post-write config check did not accept the merged config: %q", out)
+	if !strings.Contains(out, "[WARN]") || !strings.Contains(out, "claude-haiku-5-5") {
+		t.Fatalf("the post-write config check did not warn on the pre-existing priceless model: %q", out)
+	}
+	if strings.Contains(out, "[PASS] Merged config is semantically valid\n") {
+		t.Fatalf("the post-write config check emitted an unqualified passing verdict despite warnings: %q", out)
+	}
+	if !strings.Contains(out, "[PASS] Merged config is semantically valid (with 1 warning)") {
+		t.Fatalf("the post-write config check did not accept the merged config with warning acknowledgement: %q", out)
+	}
+	if !strings.Contains(out, "1 warnings") {
+		t.Fatalf("the post-write config check summary did not report 1 warning: %q", out)
 	}
 }

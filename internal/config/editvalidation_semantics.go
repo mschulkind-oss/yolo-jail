@@ -6,6 +6,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
 type explicitRawScope struct {
@@ -126,8 +127,12 @@ func validateProvidersForExplicit(config, readableEffective *jsonx.OrderedMap, c
 // only for a gap it introduces; one the config already had is a warning
 // (ValidatedExplicitEditResult.Preexisting).
 func modelGapProblem(gap ProviderModelGap, ctx *editValidationContext) string {
+	return modelGapProblemFromSources(gap, ctx.userOrigins, ctx.workspaceOrigins)
+}
+
+func modelGapProblemFromSources(gap ProviderModelGap, userOrigins, workspaceOrigins *Sources) string {
 	message := fmt.Sprintf("provider %s model %q: %s", gap.Provider, gap.Model, gap.Problem)
-	for _, sources := range []*Sources{ctx.workspaceOrigins, ctx.userOrigins} {
+	for _, sources := range []*Sources{workspaceOrigins, userOrigins} {
 		if where := modelDeclaredAt(sources, gap.Provider, gap.Model); where != "" {
 			return where + ": " + message + ". Add it to that model's table there. A launch still works without it, " +
 				"but an edit that writes such a model is refused."
@@ -135,6 +140,35 @@ func modelGapProblem(gap ProviderModelGap, ctx *editValidationContext) string {
 	}
 	return message + ". Add it under [providers." + gap.Provider + ".models] in your user config. " +
 		"A launch still works without it, but an edit that writes such a model is refused."
+}
+
+// ReadableModelGapWarnings returns one warning per selected provider model whose maker or price
+// no layer states, formatted with its declaration location and fix. This runs the same model-gap
+// check as explicit edit validation (ReportModelGaps) so `yolo config check` and `configedit`
+// account for the same pre-existing model gaps.
+func ReadableModelGapWarnings(merged, rawUser, rawWorkspace *jsonx.OrderedMap, userOrigins, workspaceOrigins *Sources, packs []*packload.Pack) ([]string, error) {
+	catalog, err := providerCatalogForPacks(merged, rawUser, packs)
+	if err != nil {
+		return nil, err
+	}
+	semantic, err := BuildReadableSemanticInputs(ReadableSemanticInputSource{
+		Config:           merged,
+		User:             rawUser,
+		Workspace:        rawWorkspace,
+		UserOrigins:      readableUserOrigins(rawUser, userOrigins),
+		WorkspaceOrigins: readableWorkspaceOrigins(rawWorkspace, workspaceOrigins),
+		Packs:            packs,
+		Catalog:          catalog,
+		ReportModelGaps:  true,
+	})
+	if err != nil {
+		return nil, annotateScopedBrokerConflict(err, userOrigins, workspaceOrigins)
+	}
+	warnings := make([]string, 0, len(semantic.ModelGaps))
+	for _, gap := range semantic.ModelGaps {
+		warnings = append(warnings, modelGapProblemFromSources(gap, userOrigins, workspaceOrigins))
+	}
+	return warnings, nil
 }
 
 // modelDeclaredAt is where providers.<provider>.models.<model> is written in sources, the

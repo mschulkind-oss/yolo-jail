@@ -20,14 +20,21 @@ type explicitOfflineCatalog struct {
 }
 
 func explicitProviderCatalog(ctx *editValidationContext, config *jsonx.OrderedMap) (map[string]map[string]packdecl.ProviderModel, error) {
+	return providerCatalogForPacks(config, ctx.rawUser, ctx.packs)
+}
+
+func providerCatalogForPacks(config, rawUser *jsonx.OrderedMap, packs []*packload.Pack) (map[string]map[string]packdecl.ProviderModel, error) {
 	catalog := map[string]map[string]packdecl.ProviderModel{}
-	authored, _ := config.Get(providersKey)
+	var authored any
+	if config != nil {
+		authored, _ = config.Get(providersKey)
+	}
 	authoredProviders, _ := asMap(authored)
-	declarations, err := packload.ComposeProviderDeclarations(authoredProviders, ctx.packs)
+	declarations, err := packload.ComposeProviderDeclarations(authoredProviders, packs)
 	if err != nil {
 		return nil, fmt.Errorf("compose provider declarations for offline catalog: %w", err)
 	}
-	factsByID, err := offlineCatalogFacts(ctx.rawUser, ctx.packs)
+	factsByID, err := offlineCatalogFacts(rawUser, packs)
 	if err != nil {
 		return nil, err
 	}

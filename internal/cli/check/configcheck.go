@@ -86,6 +86,18 @@ func ConfigCheck(opts Options) int {
 		errors = source.Annotate(errors)
 		warnings = source.Annotate(warnings)
 	}
+	if packErr == nil && selection.Complete() {
+		modelGapWarnings, modelGapErr := config.ReadableModelGapWarnings(
+			merged, userConfig, workspaceConfig, src.orNone().user, src.orNone().workspace, selection.Packs(),
+		)
+		if modelGapErr != nil {
+			if len(errors) == 0 {
+				errors = append(errors, modelGapErr.Error())
+			}
+		} else {
+			warnings = append(warnings, modelGapWarnings...)
+		}
+	}
 	launch := &config.CapabilityLaunch{
 		Packs: func() ([]*packload.Pack, bool) { return selection.Packs(), selection.Complete() },
 		ProfileSets: func(packs []*packload.Pack) map[string][]string {
@@ -120,7 +132,15 @@ func ConfigCheck(opts Options) int {
 		inheritFailed = opts.reportInheritedScope(r, opts.Workspace, "")
 	}
 	if len(errors) == 0 && !inheritFailed && len(collisionFindings) == 0 {
-		r.ok("Merged config is semantically valid")
+		if r.warned > 0 {
+			noun := "warnings"
+			if r.warned == 1 {
+				noun = "warning"
+			}
+			r.ok(fmt.Sprintf("Merged config is semantically valid (with %d %s)", r.warned, noun))
+		} else {
+			r.ok("Merged config is semantically valid")
+		}
 	}
 	r.sectionHeader("Selected Packs")
 	for _, finding := range collisionFindings {

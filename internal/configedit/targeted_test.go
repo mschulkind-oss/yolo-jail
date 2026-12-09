@@ -210,3 +210,54 @@ func TestApplyTargetedRejectsStalePreimageAndUserRequestsBoundary(t *testing.T) 
 		t.Fatalf("User requests were not refused with the next step: %v", err)
 	}
 }
+
+func TestApplyTargetedAccountsForPreexistingModelGapsAndWarnings(t *testing.T) {
+	home, workspace := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_WORKSPACE", "")
+	t.Setenv("YOLO_HOST_DIR", "")
+
+	userPath := filepath.Join(home, ".config", "yolo-jail", "config.toml")
+	writeEditFixture(t, userPath, "packs = [\"git\", \"claude\", \"bedrock\"]\n\n"+
+		"[active_provider]\ndefault = \"bedrock\"\n\n"+
+		"[providers.bedrock.models.\"global.anthropic.claude-haiku-5-5\"]\n"+
+		"name = \"Haiku 5.5\"\ncontext = 1000000\n")
+	projectPath := filepath.Join(workspace, paths.WorkspaceConfigTOMLName)
+	writeEditFixture(t, projectPath, "[machine.resources]\ncpus = 2\n")
+
+	mutation := Mutation{Action: Set, Path: []configdoc.Step{{Key: "machine"}, {Key: "resources"}, {Key: "cpus"}}, Value: 4}
+	target, err := ResolveTarget(workspace, mutation, config.EditTargetChoice{Kind: config.EditTargetAutomatic})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := ApplyTargeted(workspace, target, mutation, ApplyOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Preexisting) != 1 || !strings.Contains(result.Preexisting[0], "claude-haiku-5-5") {
+		t.Fatalf("Preexisting = %q, want 1 priceless model problem", result.Preexisting)
+	}
+
+	userCfg, userSrc, err := config.UserScopeConfigWithSources(false, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsCfg, wsSrc, err := config.LoadWorkspaceConfigWithSources(workspace, false, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged, _ := config.MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
+	selection, _, packErr := config.UserScopeSelectedPackResolution()
+	if packErr != nil {
+		t.Fatal(packErr)
+	}
+	checkWarnings, err := config.ReadableModelGapWarnings(merged, userCfg, wsCfg, userSrc, wsSrc, selection.Packs())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(checkWarnings) != len(result.Preexisting) {
+		t.Fatalf("ReadableModelGapWarnings = %q, want same count as Preexisting %q", checkWarnings, result.Preexisting)
+	}
+}
