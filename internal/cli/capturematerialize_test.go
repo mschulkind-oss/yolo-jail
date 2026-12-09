@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -280,5 +281,56 @@ func TestInternalCaptureMaterializeWritesTheReceiptOfAMacosUserRelaunch(t *testi
 	}
 	if _, err := os.Stat(receipts); err != nil {
 		t.Fatalf("a macos-user relaunch's materialize wrote no receipt: %v", err)
+	}
+}
+
+// TestInternalCaptureMaterializeSucceedsAgainstReadOnly0555Store pins the production
+// capture-materialize call site succeeding against a sealed 0555 store (where BeginRead's
+// retirement-fence mkdir/open fails with EACCES on Linux and EPERM under Seatbelt).
+func TestInternalCaptureMaterializeSucceedsAgainstReadOnly0555Store(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("needs a non-root store reader: root bypasses 0555 directory permissions")
+	}
+	home := t.TempDir()
+	store := &capture.Store{Dir: t.TempDir()}
+	admitCaptureEntry(t, store, "probetool", "probetool", capture.Platform(),
+		home, "#!/bin/sh\necho probe\n", time.Now())
+	_ = os.RemoveAll(filepath.Join(store.AutoDir(), "locks"))
+
+	var dirs []string
+	if err := filepath.WalkDir(store.Dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			dirs = append(dirs, p)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for _, d := range dirs {
+			_ = os.Chmod(d, 0o755)
+		}
+	})
+	for i := len(dirs) - 1; i >= 0; i-- {
+		if err := os.Chmod(dirs[i], 0o555); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	receipts := filepath.Join(t.TempDir(), "ws", ".yolo", "receipts.jsonl")
+	rc := runInternal([]string{"capture-materialize",
+		"--store=" + store.Dir, "--home=" + home, "--bin=probetool",
+		"--declared=https://example.invalid/i.sh", "--receipts=" + receipts})
+	if rc != 0 {
+		t.Fatalf("capture-materialize against 0555 store exited %d", rc)
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".local", "bin", "probetool")); err != nil {
+		t.Fatalf("the program was not materialized from 0555 store: %v", err)
+	}
+	if _, err := os.Stat(receipts); err != nil {
+		t.Fatalf("materialize against 0555 store wrote no receipt: %v", err)
 	}
 }

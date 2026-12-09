@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -351,5 +354,122 @@ func TestFallbackAndBackfillVerifiedUse(t *testing.T) {
 	must(t, os.Remove(ReceiptsPath(noReceipt.Root)))
 	if nr := s.FallbackVerifiedUse(noReceipt.Key, read); nr.Known {
 		t.Fatalf("missing receipt must stay unknown, got %+v", nr)
+	}
+}
+
+func TestIsReadOnlyFS(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "EROFS", err: syscall.EROFS, want: true},
+		{name: "EPERM", err: syscall.EPERM, want: true},
+		{name: "EACCES", err: syscall.EACCES, want: true},
+		{name: "fs.ErrPermission", err: fs.ErrPermission, want: true},
+		{name: "wrapped PathError EPERM", err: &os.PathError{Op: "mkdir", Path: "/x", Err: syscall.EPERM}, want: true},
+		{name: "wrapped EACCES", err: fmt.Errorf("fence: %w", syscall.EACCES), want: true},
+		{name: "nil", err: nil, want: false},
+		{name: "ENOENT", err: os.ErrNotExist, want: false},
+		{name: "ENOSPC", err: syscall.ENOSPC, want: false},
+	} {
+		if got := isReadOnlyFS(tc.err); got != tc.want {
+			t.Errorf("isReadOnlyFS(%s) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func sealDirsReadOnly0555(t *testing.T, root string) {
+	t.Helper()
+	var dirs []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			dirs = append(dirs, p)
+		}
+		return nil
+	})
+	must(t, err)
+	t.Cleanup(func() {
+		for _, d := range dirs {
+			_ = os.Chmod(d, 0o755)
+		}
+	})
+	for i := len(dirs) - 1; i >= 0; i-- {
+		must(t, os.Chmod(dirs[i], 0o555))
+	}
+}
+
+func TestBeginReadOnReadOnly0555Store(t *testing.T) {
+	if base := os.Getenv("YOLO_TEST_READONLY_STORE_BASE"); base != "" {
+		key := os.Getenv("YOLO_TEST_READONLY_STORE_KEY")
+		must(t, os.Chdir(base))
+		if os.Geteuid() == 0 {
+			must(t, syscall.Setgid(65534))
+			must(t, syscall.Setuid(65534))
+		}
+		s := &Store{Dir: "store"}
+		ob, err := s.BeginRead(context.Background(), key, "materialize")
+		if err != nil {
+			t.Fatalf("BeginRead on 0555 store failed: %v", err)
+		}
+		if ob == nil || !ob.noop || ob.ID() != "" || ob.Key() != key {
+			t.Fatalf("BeginRead on 0555 store = %+v, want noop obligation for %s", ob, key)
+		}
+		if err := ob.Release(); err != nil {
+			t.Fatalf("Release on noop obligation: %v", err)
+		}
+		if err := s.RecordVerifiedUse(context.Background(), key); err != nil {
+			t.Fatalf("RecordVerifiedUse on 0555 store failed: %v", err)
+		}
+		if _, err := s.BeginRead(context.Background(), "0000000000000000", "materialize"); err == nil {
+			t.Fatalf("BeginRead for missing key on 0555 store must still fail")
+		}
+		return
+	}
+
+	if os.Geteuid() == 0 {
+		base := t.TempDir()
+		must(t, os.Chmod(base, 0o755))
+		storeDir := filepath.Join(base, "store")
+		s := &Store{Dir: storeDir}
+		entry, _, _ := admitAutoFixture(t, s, "ro-0555", "tool", "v1", time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
+		must(t, os.RemoveAll(s.locksDir()))
+		sealDirsReadOnly0555(t, storeDir)
+
+		cmd := exec.Command(os.Args[0], "-test.run=^TestBeginReadOnReadOnly0555Store$", "-test.v")
+		cmd.Env = append(os.Environ(),
+			"YOLO_TEST_READONLY_STORE_BASE="+base,
+			"YOLO_TEST_READONLY_STORE_KEY="+entry.Key,
+		)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("non-root 0555 store check failed: %v\n%s", err, out)
+		}
+		return
+	}
+
+	s := &Store{Dir: t.TempDir()}
+	entry, _, _ := admitAutoFixture(t, s, "ro-0555", "tool", "v1", time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
+	must(t, os.RemoveAll(s.locksDir()))
+	sealDirsReadOnly0555(t, s.Dir)
+
+	ob, err := s.BeginRead(context.Background(), entry.Key, "materialize")
+	if err != nil {
+		t.Fatalf("BeginRead on 0555 store failed: %v", err)
+	}
+	if ob == nil || !ob.noop || ob.ID() != "" || ob.Key() != entry.Key {
+		t.Fatalf("BeginRead on 0555 store = %+v, want noop obligation for %s", ob, entry.Key)
+	}
+	if err := ob.Release(); err != nil {
+		t.Fatalf("Release on noop obligation: %v", err)
+	}
+	if err := s.RecordVerifiedUse(context.Background(), entry.Key); err != nil {
+		t.Fatalf("RecordVerifiedUse on 0555 store failed: %v", err)
+	}
+	if _, err := s.BeginRead(context.Background(), "0000000000000000", "materialize"); err == nil {
+		t.Fatalf("BeginRead for missing key on 0555 store must still fail")
 	}
 }

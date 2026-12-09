@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,7 +123,10 @@ func (s *Store) useDir() string         { return filepath.Join(s.gcDir(), useLea
 func (s *Store) retiringDir() string    { return filepath.Join(s.gcDir(), retiringLeaf) }
 
 func isReadOnlyFS(err error) bool {
-	return errors.Is(err, syscall.EROFS)
+	return errors.Is(err, syscall.EROFS) ||
+		errors.Is(err, syscall.EPERM) ||
+		errors.Is(err, syscall.EACCES) ||
+		errors.Is(err, fs.ErrPermission)
 }
 
 func (s *Store) withFence(ctx context.Context, fn func() error) error {
