@@ -329,7 +329,7 @@ func List(deps Deps) int {
 	if outfmt.IsJSON(deps.Format) {
 		return listJSON(deps, all, standings)
 	}
-	// COLOR IS ADDITIVE (docs/plans/cli-visual-polish.md), as in Status: a colored line is the
+	// COLOR IS ADDITIVE (docs/reference/cli-color.md), as in Status: a colored line is the
 	// plain report's text wrapped in style tags, and what yolo did not write in it (a loophole's
 	// name, tags, intercept hosts, description, an unmet requirement's reason, a path) is
 	// Escaped, so a style tag inside it prints as text in both forms. A line that carries no
@@ -432,7 +432,7 @@ func Status(deps Deps) int {
 	if outfmt.IsJSON(deps.Format) {
 		return statusJSON(deps)
 	}
-	// COLOR IS ADDITIVE (docs/plans/cli-visual-polish.md): every line below is the plain
+	// COLOR IS ADDITIVE (docs/reference/cli-color.md): every line below is the plain
 	// report's text wrapped in style tags, so with color off the tags vanish and the text is
 	// unchanged. What yolo did not write (a loophole's name, a doctor's output, a supersession's
 	// reason) is Escaped, so a style tag inside it prints as text in both forms.
@@ -533,7 +533,7 @@ func runStatusDoctorChecks(set Set, all []*Loophole, settingsBlock *jsonx.Ordere
 }
 
 // doctorStateStyle is the color of each doctorState word, by the CLI's one convention
-// (docs/plans/cli-visual-polish.md): green for a check that passed, red for one that failed,
+// (docs/reference/cli-color.md#semantic-color-convention): green for a check that passed, red for one that failed,
 // yellow where the loophole wants attention (an unmet requirement, a check the origin gate
 // withheld), and dim where off is the expected answer (turned off, superseded by a selected
 // pack's choice, or declaring no self-check). Every state doctorState returns has an entry.

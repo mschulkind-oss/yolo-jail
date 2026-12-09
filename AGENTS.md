@@ -441,7 +441,7 @@ Five rules ([§3](docs/reference/security-audit-and-operating-principles.md#3-co
 | Loopback-TLS reachability, the witness, its severity rule | [`loopback-tls-reachability.md`](docs/reference/loopback-tls-reachability.md) |
 | Report tiers, the launch stream, why there is no quiet mode | [`report-tiers.md`](docs/reference/report-tiers.md) |
 | Workspace event record, launch id, `yolo history`, `explaining-what-happened` | [`jail-history.md`](docs/reference/jail-history.md) |
-| Terminal color: rich markup, the color gate, the terminal probe, `NO_COLOR` | [`cli-color.md`](docs/reference/cli-color.md) |
+| Terminal color: rich markup, the color gate, the terminal probe, `NO_COLOR`, semantic palette & per-command styling | [`cli-color.md`](docs/reference/cli-color.md) |
 | Program delivery: launchers, evergreen deps, the PATH ruling | [`program-delivery/`](docs/reference/program-delivery/README.md) |
 | Provisioner sets: unified `program` needs, `provisioners` precedence, host CA trust, `share_host_fonts` | [`provisioner-sets.md`](docs/reference/provisioner-sets.md) |
 | Private Homebrew tap programs: host fetch, tap store, read-only delivery | [`private-tap-programs.md`](docs/reference/private-tap-programs.md) |

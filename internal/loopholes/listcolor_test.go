@@ -1,12 +1,12 @@
 package loopholes
 
-// listcolor_test.go pins `yolo loopholes list`'s color (docs/plans/cli-visual-polish.md, Group A's
-// second item): with Deps.Color set, each state label is wrapped in its convention's color, the
-// loophole's name bold, its tags and transport/intercepts metadata dim and its description dim;
-// with it unset no escape is written, and the colored report with its escapes removed is the
-// plain report byte for byte, which is the plan's additive-color invariant
-// (docs/reference/cli-color.md, invariant 2). Driven through List over pack modules and a
-// supersession claim, so every state listState can return comes from discovery itself.
+// listcolor_test.go pins `yolo loopholes list`'s color (docs/reference/cli-color.md): with
+// Deps.Color set, each state label is wrapped in its convention's color, the loophole's name bold,
+// its tags and transport/intercepts metadata dim and its description dim; with it unset no escape
+// is written, and the colored report with its escapes removed is the plain report byte for byte,
+// which is the additive-color invariant (docs/reference/cli-color.md, invariant 2). Driven through
+// List over pack modules and a supersession claim, so every state listState can return comes from
+// discovery itself.
 
 import (
 	"bytes"

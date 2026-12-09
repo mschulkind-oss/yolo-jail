@@ -9,8 +9,8 @@ import (
 )
 
 func TestBadgeLines(t *testing.T) {
-	// ANSI-stripped forms: a glyph column before the badge (docs/plans/cli-visual-polish.md,
-	// Group C), blank for [SKIP] so its badge stays in the column.
+	// ANSI-stripped forms: a glyph column before the badge (docs/reference/cli-color.md#per-command-styling),
+	// blank for [SKIP] so its badge stays in the column.
 	if got := PassLine("ok thing"); got != "  ✓ [PASS] ok thing" {
 		t.Errorf("PassLine = %q", got)
 	}

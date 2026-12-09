@@ -85,7 +85,7 @@ func TestConfigRenderExplain(t *testing.T) {
 
 // TestConfigRenderExplainColor: with color forced, --explain wraps each layer
 // in its distinct hue (managed=green, host=blue) and the key in cyan — the
-// syntax-highlight-provenance from cli-visual-polish. With color off the output
+// syntax-highlight-provenance from docs/reference/cli-color.md. With color off the output
 // is plain (the byte-stable path the other tests assert).
 func TestConfigRenderExplainColor(t *testing.T) {
 	withHomeAndCwd(t)

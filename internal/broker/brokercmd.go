@@ -146,7 +146,7 @@ func PrintStatus(deps CLIDeps, name string) int {
 		}
 		return 0
 	}
-	// ONE STATUS COLUMN (docs/plans/cli-visual-polish.md, Group C): each copy's line is its
+	// ONE STATUS COLUMN (docs/reference/cli-color.md#per-command-styling): each copy's line is its
 	// identity, padded to the widest identity in the report, then a glyph and the mark, so the
 	// marks line up down the report and a ✗ stands out. The padding is computed on the plain
 	// identity and written outside its tags, so the colored column lines up as the plain one does.
@@ -210,7 +210,7 @@ func statusMark(accepting bool) string {
 }
 
 // socketValue renders a status line's socket path as its value: cyan, so the label/value split
-// is visible (docs/plans/cli-visual-polish.md, Group C), and escaped, since the path is not text
+// is visible (docs/reference/cli-color.md#per-command-styling), and escaped, since the path is not text
 // yolo wrote. Stripped, it is the path.
 func socketValue(socket string) string {
 	return "[cyan]" + richtext.Escape(socket) + "[/cyan]"

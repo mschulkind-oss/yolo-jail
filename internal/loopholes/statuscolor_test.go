@@ -1,11 +1,11 @@
 package loopholes
 
-// statuscolor_test.go pins `yolo loopholes status`'s color (docs/plans/cli-visual-polish.md, Group
-// A's first item): with Deps.Color set, each state word is wrapped in its convention's color, the
-// loophole's name bold and its rc and doctor output dim; with it unset no escape is written, and
-// the colored report with its escapes removed is the plain report byte for byte, which is the
-// plan's additive-color invariant. Driven through Status over user-config loopholes whose
-// doctor_cmd really runs (`true`, /bin/sh), so the states come from RunDoctorChecks.
+// statuscolor_test.go pins `yolo loopholes status`'s color (docs/reference/cli-color.md): with
+// Deps.Color set, each state word is wrapped in its convention's color, the loophole's name bold
+// and its rc and doctor output dim; with it unset no escape is written, and the colored report
+// with its escapes removed is the plain report byte for byte, which is the additive-color
+// invariant. Driven through Status over user-config loopholes whose doctor_cmd really runs
+// (`true`, /bin/sh), so the states come from RunDoctorChecks.
 
 import (
 	"bytes"

@@ -37,8 +37,8 @@ func TestRenderColorGate(t *testing.T) {
 	}
 }
 
-// TestFullPalette covers all six foreground hues plus bold/dim — the palette the
-// visual-polish plan relies on (one hue per composition layer in --explain).
+// TestFullPalette covers all six foreground hues plus bold/dim — the palette in
+// docs/reference/cli-color.md (one hue per composition layer in --explain).
 func TestFullPalette(t *testing.T) {
 	cases := map[string]string{
 		"bold":    ansiBold,

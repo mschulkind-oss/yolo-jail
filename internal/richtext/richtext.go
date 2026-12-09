@@ -37,7 +37,7 @@ const (
 // styles ("bold red") concatenate; closing tags all reset. blue+magenta round
 // out the foreground palette to six hues, enough to give each composition layer
 // (defaults/host/workspace/overlay/managed) a distinct color in
-// `yolo config render --explain` (docs/plans/cli-visual-polish.md).
+// `yolo surface render --explain` (docs/reference/cli-color.md).
 var ansiForTag = map[string]string{
 	"bold": ansiBold, "dim": ansiDim, "red": ansiRed, "green": ansiGreen,
 	"yellow": ansiYellow, "blue": ansiBlue, "magenta": ansiMagenta, "cyan": ansiCyan,

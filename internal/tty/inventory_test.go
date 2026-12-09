@@ -15,7 +15,7 @@ import (
 
 // colorEmitters is EVERY non-test Go file in cmd/ and internal/ whose string literals hold an
 // ANSI escape (a CSI, `ESC [`), each with the decision that governs it. It is the inventory
-// behind docs/plans/cli-visual-polish.md's invariant: a new entry is a new place yolo can add
+// behind docs/reference/cli-color.md's invariant: a new entry is a new place yolo can add
 // color, and adding one here is the moment to route it through Color (or NoColor, for text
 // another process prints) — the audit that found `prune` and `ttyproxy` still carrying
 // private copies of the terminal probe is the reason the list is enforced rather than kept.

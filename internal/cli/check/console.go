@@ -14,7 +14,7 @@ const (
 	badgeWarn = "[WARN]"
 	badgeSkip = "[SKIP]"
 
-	// The scannable glyphs before the badges (docs/plans/cli-visual-polish.md, Group C): the
+	// The scannable glyphs before the badges (docs/reference/cli-color.md#per-command-styling): the
 	// eye finds a ✗ in a column of ✓ faster than it reads [FAIL] among [PASS]. They are literal
 	// text, so the plain report carries them too; on a terminal each takes its badge's hue.
 	// [SKIP] has no glyph, only the blank that keeps its badge in the column: it reports an

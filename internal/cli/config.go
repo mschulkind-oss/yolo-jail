@@ -780,7 +780,7 @@ func hostLayerFor(t configTarget, s manifest.Surface) ([]byte, string, error) {
 
 // colorLayer wraps a provenance layer name in its distinct hue so --explain
 // reads like syntax-highlighted provenance: one hue per composition layer
-// (docs/plans/cli-visual-polish.md). A compound value ("config-overlay:pack")
+// (docs/reference/cli-color.md#per-command-styling). A compound value ("config-overlay:pack")
 // keys its hue on the leading word.
 func colorLayer(layer string) string {
 	tag := map[string]string{

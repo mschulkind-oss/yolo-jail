@@ -1193,7 +1193,7 @@ func (o *Options) sectionRunningJails(r *reporter, detectedRuntime string) {
 			marker = " " + r.style("("+reason+")", ansiRed)
 			orphans = append(orphans, orphan{c.name, c.runningFor, cws, reason})
 		}
-		// The workspace tail is dim so the jail name is what the eye lands on (cli-visual-polish.md).
+		// The workspace tail is dim so the jail name is what the eye lands on (docs/reference/cli-color.md).
 		r.line("    " + c.name + r.style(" -> "+cws, ansiDim) + marker)
 	}
 	if len(orphans) > 0 {

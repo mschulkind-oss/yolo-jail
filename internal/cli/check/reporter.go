@@ -120,7 +120,7 @@ func (r *reporter) ok(msg string) {
 
 // okPath is ok for a "<label><path><tail>" finding whose path is the value: the recorded
 // message is the plain concatenation, and on a terminal the path is cyan so the label/value
-// boundary is visible (docs/plans/cli-visual-polish.md, Group C). Stripped, the line is
+// boundary is visible (docs/reference/cli-color.md#per-command-styling). Stripped, the line is
 // byte-identical to ok(label + path + tail).
 func (r *reporter) okPath(label, path, tail string) {
 	r.passed++

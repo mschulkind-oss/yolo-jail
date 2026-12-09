@@ -165,7 +165,9 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     (graduated 2026-12-08; wrong-today fixes and `S1`–`S13` sweep commits recorded in
     [`plain-language-principle.md`](../reference/plain-language-principle.md#sweep-record)),
     alongside [a local startup-message gallery](../design/startup-message-gallery.md#the-architecture-in-one-picture) and
-    [CLI visual polish](cli-visual-polish.md#per-command-checklist).
+    [CLI visual polish](../reference/cli-color.md#per-command-styling) (graduated 2026-12-09 into
+    [`cli-color.md`](../reference/cli-color.md); all items built, including
+    [`OQ-VP1`](../reference/cli-color.md#OQ-VP1) in `669630fb3`).
 
 15. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) — cherry-pick
     skills and tools from a shared team pack without wrapper packs, per
@@ -414,10 +416,9 @@ builds second, cross-cutting architecture and wording third, and low-urgency bac
     [OQ-KH1](../design/claude-keychain-at-host.md#OQ-KH1) and [OQ-KH2](../design/claude-keychain-at-host.md#OQ-KH2) for
     Claude's MCP sign-ins in macOS Keychain at `yolo host` (its Mac checks size the second);
     [host floor update cadence](../design/host-floor-update-cadence.md#OQ-HF1)
-    ([OQ-HF2](../design/host-floor-update-cadence.md#OQ-HF2)) carrying "once per start, no hourly throttle" to `yolo host`;
-    [the color pass's frozen `yolo run` progress golden](cli-visual-polish.md#OQ-VP1); and
+    ([OQ-HF2](../design/host-floor-update-cadence.md#OQ-HF2)) carrying "once per start, no hourly throttle" to `yolo host`; and
     [the startup-message gallery's Stage 4 maintenance ratchet](../design/startup-message-gallery.md#OQ-SMG1).
-    ([OQ-GW16](../design/github-write-scopes.md#OQ-GW16) is ruled; [live config apply](../design/live-config-apply.md#OQ-LA7-question) is graduated.)
+    ([OQ-GW16](../design/github-write-scopes.md#OQ-GW16) is ruled; [OQ-VP1](../reference/cli-color.md#OQ-VP1) is built and graduated; [live config apply](../design/live-config-apply.md#OQ-LA7-question) is graduated.)
 
 52. **Cross-cutting architecture and wording:**
     [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),

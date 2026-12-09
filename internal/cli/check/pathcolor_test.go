@@ -1,6 +1,6 @@
 package check
 
-// pathcolor_test.go pins the Group C polish of docs/plans/cli-visual-polish.md for `yolo check`:
+// pathcolor_test.go pins the `yolo check` path styling in docs/reference/cli-color.md:
 // a path that is a finding's value is cyan, and a running jail's ` -> workspace` tail is dim, so
 // the label and the jail name are what the eye lands on. Color is additive: stripped, every line
 // is the plain report byte for byte, and the recorded (JSON) message never carries an escape.

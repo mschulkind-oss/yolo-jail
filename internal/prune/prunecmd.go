@@ -436,7 +436,7 @@ func Run(opts Options) int {
 	declinedSweep := false
 
 	// The mode token is colored at the top so DRY-RUN and APPLY differ at a glance, not only in
-	// the far summary (docs/plans/cli-visual-polish.md, Group C): yellow for a run that changes
+	// the far summary (docs/reference/cli-color.md#per-command-styling): yellow for a run that changes
 	// nothing, red for one that deletes. Stripped, the header is unchanged.
 	mode, modeStyle := "DRY-RUN", "bold yellow"
 	if apply {

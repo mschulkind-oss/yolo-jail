@@ -54,9 +54,9 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Constraint (deleted tests cite their replacement):** `AS-D2`. Each test deletion names, in the
   commit body, either the deleted production code or the surviving test that fails when the call site
   goes.
-- **Advice (sibling questions):** If [`OQ-VP1`](../plans/cli-visual-polish.md#OQ-VP1) or
-  [`OQ-DW3`](docs-website.md#OQ-DW3) is ruled while a sweep task runs, apply the ruling in that task;
-  otherwise leave the frozen lines uncolored and keep `userguide/` paths.
+- **Advice (sibling questions):** [`OQ-VP1`](../reference/cli-color.md#OQ-VP1) is ruled and built
+  (`669630fb3`). If [`OQ-DW3`](docs-website.md#OQ-DW3) is ruled while a sweep task runs, apply the
+  ruling in that task; otherwise keep `userguide/` paths.
 - **Advice (durations source):** The macOS nightly already reads
   `.github/nightly-macos-durations.txt` through `scripts/nightly-shard.py select`; the Linux table is
   generated the same way (`nightly-shard.py durations`) from downloaded Linux shard logs.

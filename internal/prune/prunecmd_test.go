@@ -547,7 +547,7 @@ func TestRunColorGateHonorsTTY(t *testing.T) {
 	}
 }
 
-// TestTheModeBannerColorsItsMode pins the Group C polish of docs/plans/cli-visual-polish.md: the
+// TestTheModeBannerColorsItsMode pins the mode-banner styling in docs/reference/cli-color.md: the
 // header says DRY-RUN in bold yellow and APPLY in bold red, so the mode shows at the top, and
 // stripped it is the plain header.
 func TestTheModeBannerColorsItsMode(t *testing.T) {

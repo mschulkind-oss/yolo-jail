@@ -427,8 +427,8 @@ func TestColorMarkupHonorsNoColor(t *testing.T) {
 	}
 }
 
-// TestStatusColorsItsSocketPathsAdditively pins the Group C polish of
-// docs/plans/cli-visual-polish.md: each socket path, and the older yolo's stop command, is cyan
+// TestStatusColorsItsSocketPathsAdditively pins the socket-path styling of
+// docs/reference/cli-color.md: each socket path, and the older yolo's stop command, is cyan
 // on a terminal, and the colored report without its escapes is the plain one byte for byte.
 func TestStatusColorsItsSocketPathsAdditively(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
@@ -453,8 +453,8 @@ func TestStatusColorsItsSocketPathsAdditively(t *testing.T) {
 	}
 }
 
-// TestStatusAlignsItsMarksIntoOneGlyphColumn pins the Group C glyph-and-column polish of
-// docs/plans/cli-visual-polish.md: each copy's mark is a ✓ or ✗ glyph and its word, the marks of
+// TestStatusAlignsItsMarksIntoOneGlyphColumn pins the glyph-and-column styling of
+// docs/reference/cli-color.md: each copy's mark is a ✓ or ✗ glyph and its word, the marks of
 // every line in the report start in one column however long each identity is, the glyphs are
 // green and red on a terminal, and the colored report without its escapes is the plain one.
 func TestStatusAlignsItsMarksIntoOneGlyphColumn(t *testing.T) {

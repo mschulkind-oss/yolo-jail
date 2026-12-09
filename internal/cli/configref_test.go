@@ -31,7 +31,7 @@ func TestNoTagsLeakInColorOrPlain(t *testing.T) {
 	}
 }
 
-// TestConfigRefValueLabelsAreGreen pins the Group C polish of docs/plans/cli-visual-polish.md:
+// TestConfigRefValueLabelsAreGreen pins the config-ref value-label styling in docs/reference/cli-color.md:
 // each `Default:` and `Values:` label is green in color output and plain text otherwise.
 func TestConfigRefValueLabelsAreGreen(t *testing.T) {
 	color, plain := Render(true), Render(false)
@@ -50,8 +50,8 @@ func TestConfigRefValueLabelsAreGreen(t *testing.T) {
 	}
 }
 
-// TestConfigRefResourcePathsAreCyan pins the Cross-cutting resource-path polish of
-// docs/plans/cli-visual-polish.md: config file paths and endpoint paths on label: path lines
+// TestConfigRefResourcePathsAreCyan pins the resource-path styling in
+// docs/reference/cli-color.md: config file paths and endpoint paths on label: path lines
 // are cyan in color output and plain text otherwise.
 func TestConfigRefResourcePathsAreCyan(t *testing.T) {
 	color, plain := Render(true), Render(false)
