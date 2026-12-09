@@ -144,7 +144,6 @@ func TestApprovalNotifyRealCLIAndStoreBoundary(t *testing.T) {
 			if kind == "duration-policy" {
 				p.Window = time.Minute
 				p.MaxWindow = 2 * time.Minute
-				p.Session = false
 			}
 			q, err := s.File(brokerstore.Request{Jail: paths.JailShortHash(sf.Container), Start: start, Workspace: sf.Workspace, LaunchID: sf.LaunchID, Argv: d.Argv, Repo: "o/r", Set: d.Set, Policy: p, StdinDigest: "stdin", About: ghbroker.RequestAbout(d.Argv, d.Repos)})
 			if err != nil {

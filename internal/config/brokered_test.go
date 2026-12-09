@@ -540,15 +540,14 @@ func TestTheGatesReadIsStrictAndItsEntryNamesEachFile(t *testing.T) {
 func TestUserScopeBrokeredSetsAreValidatedAndReadable(t *testing.T) {
 	h := newBrokeredHost(t)
 	write(t, h.userCfg, `{"brokered": {"github": {"sets": [
-	  {"name": "read-only", "mode": "standing", "admit": ["pr comment"]},
-	  {"name": "review", "mode": "windowed", "window": "1h", "max_window": "session", "uses": 50,
-	   "admit": ["pr comment", "pr review"]},
-	  {"name": "read-write", "mode": "windowed", "window": "15m"}
+	  {"name": "read-only", "mode": "standing"},
+	  {"name": "review", "mode": "windowed"},
+	  {"name": "read-write", "mode": "windowed"}
 	]}}}`)
 	if errs, _ := h.validate(t); brokeredLines(errs) != "" {
 		t.Fatalf("a user-scope sets list was refused:\n%s", errs)
 	}
-	want := "read-only (+ pr comment), review 1h max session 50 uses (+ pr comment, + pr review), read-write 15m"
+	want := "read-only, review, read-write"
 	if got := BrokeredSetsDisclosure(BrokeredSets("github")); got != want {
 		t.Fatalf("disclosure %q, want %q", got, want)
 	}
@@ -557,9 +556,8 @@ func TestUserScopeBrokeredSetsAreValidatedAndReadable(t *testing.T) {
 	}
 }
 
-// BB-D23/§5.7: every malformed set is refused at the user file it was written at, and a bad entry
-// is skipped rather than repaired. A set with no `admit` keeps the source's default rules, which
-// is why it is accepted.
+// BB-D23/§5.7, BB-D76, BB-D79: every malformed or retired set field is refused at the user file
+// it was written at, and a bad entry is skipped rather than repaired.
 func TestEachMalformedBrokeredSetIsRefused(t *testing.T) {
 	h := newBrokeredHost(t)
 	for body, want := range map[string]string{
@@ -569,13 +567,11 @@ func TestEachMalformedBrokeredSetIsRefused(t *testing.T) {
 		`{"brokered": {"github": {"sets": [{"mode": "standing"}]}}}`:                                                 ".name: expected a set name",
 		`{"brokered": {"github": {"sets": [{"name": "Read", "mode": "standing"}]}}}`:                                 "is not a set name",
 		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "always"}]}}}`:                                      ".mode: expected",
-		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "standing", "window": "1h"}]}}}`:                    ".window: only a windowed set",
-		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "window": "soon"}]}}}`:                  ".window: expected a duration",
-		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "window": "session"}]}}}`:               ".window: expected a duration",
-		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "uses": 0}]}}}`:                         ".uses: expected a whole number",
-		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "uses": 1.5}]}}}`:                       ".uses: expected a whole number",
-		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "admit": "pr"}]}}}`:                     ".admit: expected a list",
-		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "admit": [""]}]}}}`:                     ".admit[0]: expected a non-empty",
+		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "standing", "window": "1h"}]}}}`:                    ".window: RETIRED",
+		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "window": "1h"}]}}}`:                    "[allow.<source>]",
+		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "max_window": "session"}]}}}`:           ".max_window: RETIRED",
+		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "uses": 5}]}}}`:                         ".uses: RETIRED",
+		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "admit": ["pr comment"]}]}}}`:           ".admit: RETIRED",
 		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "standing", "nope": 1}]}}}`:                         ".nope: unknown key",
 		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "standing"}, {"name": "a", "mode": "windowed"}]}}}`: "is named twice",
 	} {
@@ -587,17 +583,17 @@ func TestEachMalformedBrokeredSetIsRefused(t *testing.T) {
 	}
 	for _, ok := range []string{
 		`{"brokered": {"github": {"sets": [{"name": "read-only", "mode": "standing"}]}}}`,
-		`{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "max_window": "session"}]}}}`,
+		`{"brokered": {"github": {"sets": [{"name": "read-write", "mode": "windowed"}]}}}`,
 	} {
 		write(t, h.userCfg, ok)
 		if errs, _ := h.validate(t); brokeredLines(errs) != "" {
 			t.Errorf("%s refused though it is valid:\n%s", ok, errs)
 		}
 	}
-	// A rule a launch prints cannot carry a control character.
-	write(t, h.userCfg, `{"brokered": {"github": {"sets": [{"name": "a", "mode": "windowed", "admit": ["pr\ncomment"]}]}}}`)
-	if errs, _ := h.validate(t); !strings.Contains(errs, "carries a control character") {
-		t.Errorf("a rule with a newline was not refused:\n%s", errs)
+	// Retired keys are also refused under TOML allow.<source>.sets with [requests.<source>] guidance.
+	write(t, h.userCfg, `{"allow": {"github": {"sets": [{"name": "a", "mode": "windowed", "max_window": "1h"}]}}}`)
+	if errs, _ := h.validate(t); !strings.Contains(errs, "RETIRED") || !strings.Contains(errs, "[requests.<source>]") {
+		t.Errorf("allow.github.sets.max_window not refused with guidance:\n%s", errs)
 	}
 }
 

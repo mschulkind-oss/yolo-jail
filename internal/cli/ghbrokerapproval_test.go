@@ -994,7 +994,7 @@ func TestProductionUnusedGrantExpiryAndRevocation(t *testing.T) {
 		revoke     bool
 		wantReason string
 	}{
-		{name: "expired", config: `{"brokered":{"github":{"sets":[{"name":"read-write","mode":"windowed","window":"1ns","max_window":"1ns"}]}}}`, wantReason: brokerstore.EndExpired},
+		{name: "expired", wantReason: brokerstore.EndExpired},
 		{name: "revoked unused", wantReason: brokerstore.EndRevoked, revoke: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1048,6 +1048,9 @@ func TestProductionUnusedGrantExpiryAndRevocation(t *testing.T) {
 			}
 			finish(seedForward, ghbroker.ExitNoPerm)
 			seed.Argv[len(seed.Argv)-1] = "41"
+			if !tc.revoke {
+				seed.Policy = brokerstore.Policy{Window: time.Nanosecond, MaxWindow: time.Nanosecond, Uses: 1}
+			}
 			approved, err := fixture.store.File(seed)
 			if err != nil {
 				t.Fatal(err)

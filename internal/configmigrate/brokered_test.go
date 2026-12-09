@@ -230,7 +230,7 @@ func mustJSON(t *testing.T, text string) *jsonx.OrderedMap {
 func TestMigrateMovesABrokersSetsToItsAllowTable(t *testing.T) {
 	home := env(t)
 	dir := filepath.Join(home, ".config", "yolo-jail")
-	const sets = `[{"name": "review", "mode": "windowed", "window": "1h", "uses": 5, "admit": ["pr comment"]}, {"name": "read-only", "mode": "standing"}]`
+	const sets = `[{"name": "review", "mode": "windowed"}, {"name": "read-only", "mode": "standing"}]`
 	write(t, filepath.Join(dir, "config.jsonc"), `{"packs": ["github"], "brokered": {"github": {"sets": `+sets+`}}}`+"\n")
 	before, err := config.CurrentBrokeredSets("github")
 	if err != nil || len(before) != 2 {

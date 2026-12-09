@@ -91,6 +91,17 @@ func TestApproveOperatorPaths(t *testing.T) {
 		t.Fatalf("list %d %q %q", rc, out.String(), errs.String())
 	}
 	out.Reset()
+	if rc := approveMain(context.Background(), []string{r.ID, "--for", "session"}, false, s, &out, &errs); rc != approveExitUsage || !strings.Contains(errs.String(), "yolo approve "+r.ID+" --for 15m") {
+		t.Fatalf("--for session: rc %d %q", rc, errs.String())
+	}
+	errs.Reset()
+	if rc := approveMain(context.Background(), []string{r.ID, "--for", "0s"}, false, s, &out, &errs); rc != approveExitUsage || strings.Contains(errs.String(), "or session") || !strings.Contains(errs.String(), "positive duration") {
+		t.Fatalf("--for 0s: rc %d %q", rc, errs.String())
+	}
+	if strings.Contains(approveUsage, "duration|session") || strings.Contains(approveUsage, `"session" means`) {
+		t.Fatalf("approveUsage still advertises --for session")
+	}
+	errs.Reset()
 	if rc := approveMain(context.Background(), []string{r.ID, "--for", "2h"}, false, s, &out, &errs); rc == 0 {
 		t.Fatal("exceeded ceiling")
 	}

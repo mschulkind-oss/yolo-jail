@@ -12,7 +12,6 @@ func TestAllowOnceNarrowsToPolicyCeiling(t *testing.T) {
 			s, now, input := fixture(t)
 			input.Policy.Window = min(input.Policy.Window, ceiling)
 			input.Policy.MaxWindow = ceiling
-			input.Policy.Session = false
 			r, err := s.File(input)
 			if err != nil {
 				t.Fatal(err)
@@ -35,7 +34,7 @@ func TestAllowOnceNarrowsToPolicyCeiling(t *testing.T) {
 	}
 }
 func TestInvalidPolicyCannotFile(t *testing.T) {
-	for _, p := range []Policy{{}, {Window: -time.Minute, MaxWindow: time.Hour, Uses: 1}, {Window: time.Hour, MaxWindow: time.Minute, Uses: 1}, {Window: time.Minute, MaxWindow: time.Hour, Uses: 0}, {Window: time.Minute, MaxWindow: time.Hour, Session: true, Uses: 1}} {
+	for _, p := range []Policy{{}, {Window: -time.Minute, MaxWindow: time.Hour, Uses: 1}, {Window: time.Hour, MaxWindow: time.Minute, Uses: 1}, {Window: time.Minute, MaxWindow: time.Hour, Uses: 0}} {
 		s, _, r := fixture(t)
 		r.Policy = p
 		if _, err := s.File(r); err == nil {

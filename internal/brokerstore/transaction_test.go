@@ -181,7 +181,6 @@ func TestPolicyNarrowingWhileConsumerWaits(t *testing.T) {
 		p := q.Policy
 		p.MaxWindow = time.Minute
 		p.Window = time.Minute
-		p.Session = false
 		data, _ := json.Marshal(p)
 		return os.WriteFile(policyPath, data, 0600)
 	})

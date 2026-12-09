@@ -1005,8 +1005,8 @@ func TestTheLaunchDisclosesTheUserScopesBrokeredSets(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(userCfg, []byte(`{"brokered": {"gbsrc": {"sets": [
-	  {"name": "read-only", "mode": "standing", "admit": ["pr comment"]},
-	  {"name": "review", "mode": "windowed", "window": "1h"}]}}}`), 0o644); err != nil {
+	  {"name": "read-only", "mode": "standing"},
+	  {"name": "review", "mode": "windowed"}]}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	o.AcceptConfigChanges = true
@@ -1017,7 +1017,7 @@ func TestTheLaunchDisclosesTheUserScopesBrokeredSets(t *testing.T) {
 	t.Cleanup(func() {
 		o.stopLoopholes(handles, hostServiceSocketsDir("yolo-brokered-sets", false), "", "")
 	})
-	if want := "gb: sets from user config: read-only (+ pr comment), review 1h"; !strings.Contains(buf.String(), want) {
+	if want := "gb: sets from user config: read-only, review"; !strings.Contains(buf.String(), want) {
 		t.Errorf("the launch does not disclose %q:\n%s", want, buf.String())
 	}
 }

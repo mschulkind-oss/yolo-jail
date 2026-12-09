@@ -87,7 +87,7 @@ func TestApproveGitRequestAllowOnceAndRefusesFor(t *testing.T) {
 
 	for _, args := range [][]string{{"approve", q.ID, "--for", "session"}} {
 		rc, _, errs := captureStd(t, func() int { return registry["approve"](args) })
-		if rc != approveExitPolicy || !strings.Contains(errs, "not available for git pushes") || !strings.Contains(errs, "yolo approve "+q.ID) {
+		if rc != approveExitUsage || !strings.Contains(errs, "--for session was removed") || !strings.Contains(errs, "yolo approve "+q.ID+" --for 15m") {
 			t.Fatalf("%v: rc %d, %q", args, rc, errs)
 		}
 	}

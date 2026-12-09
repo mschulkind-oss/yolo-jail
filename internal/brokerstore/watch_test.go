@@ -149,7 +149,7 @@ func TestDiffSplitsAFilingDecidedBetweenReads(t *testing.T) {
 // The four refusals a front end gives its own exit code are distinguishable.
 func TestDecideRefusalKinds(t *testing.T) {
 	s, _, input := fixture(t)
-	input.Policy.MaxWindow, input.Policy.Session = time.Hour, false
+	input.Policy.MaxWindow = time.Hour
 	r, _ := s.File(input)
 	if _, err := s.Decide(r.ID, "pending", Decision{For: 2 * time.Hour}); !errors.Is(err, ErrRefusedByPolicy) {
 		t.Fatalf("ceiling: %v", err)

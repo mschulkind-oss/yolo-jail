@@ -41,11 +41,11 @@ func TestHostAuthorityCurrentPolicyScopeAndStart(t *testing.T) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(paths.UserConfigPath(), []byte(`{"brokered":{"github":{"sets":[{"name":"read-write","mode":"windowed","window":"1m","max_window":"2m","uses":2}]}}}`), 0600); err != nil {
+	if err := os.WriteFile(paths.UserConfigPath(), []byte(`{"brokered":{"github":{"sets":[{"name":"read-write","mode":"windowed"}]}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	p, err := a.Revalidate(q)
-	if err != nil || p.MaxWindow != 2*time.Minute || p.Uses != 2 {
+	if err != nil || p.MaxWindow != 12*time.Hour || p.Uses != 25 {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if err := os.WriteFile(paths.UserConfigPath(), []byte(`{"brokered":{"github":{"sets":[{"name":"read-write","mode":"windowed","typo":true}]}}}`), 0600); err != nil {

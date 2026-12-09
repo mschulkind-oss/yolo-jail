@@ -15,7 +15,7 @@ func fixture(t *testing.T) (*Store, *time.Time, Request) {
 	t.Helper()
 	now := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
 	s := &Store{Dir: filepath.Join(t.TempDir(), "github"), Now: func() time.Time { return now }, Revalidate: unchangedPolicy}
-	r := Request{Jail: "jail", Start: "start", Workspace: "/project", Argv: []string{"pr", "merge", "1"}, Repo: "o/r", StdinDigest: "digest", Set: "read-write", Policy: Policy{Window: 15 * time.Minute, MaxWindow: 12 * time.Hour, Session: true, Uses: 25}}
+	r := Request{Jail: "jail", Start: "start", Workspace: "/project", Argv: []string{"pr", "merge", "1"}, Repo: "o/r", StdinDigest: "digest", Set: "read-write", Policy: Policy{Window: 15 * time.Minute, MaxWindow: 12 * time.Hour, Uses: 25}}
 	return s, &now, r
 }
 func TestFirstDecisionWinsAndOnceIsSpent(t *testing.T) {
@@ -44,9 +44,8 @@ func TestFirstDecisionWinsAndOnceIsSpent(t *testing.T) {
 func TestPolicyExpiryIdentityAndRevocation(t *testing.T) {
 	s, now, input := fixture(t)
 	input.Policy.MaxWindow = time.Hour
-	input.Policy.Session = false
 	r, _ := s.File(input)
-	for _, d := range []Decision{{For: 2 * time.Hour}, {Session: true}, {For: time.Minute, Uses: 26}, {For: -time.Minute}} {
+	for _, d := range []Decision{{For: 2 * time.Hour}, {For: time.Minute, Uses: 26}, {For: -time.Minute}} {
 		if _, err := s.Decide(r.ID, "pending", d); err == nil {
 			t.Fatalf("accepted %+v", d)
 		}
@@ -165,7 +164,7 @@ func TestPendingExpiryAndEndLifetime(t *testing.T) {
 	// minutes (boundary-broker.md §9.2); refile past the quiet period.
 	*now = now.Add(11 * time.Minute)
 	r, _ = s.File(input)
-	_, err := s.Decide(r.ID, "pending", Decision{Session: true})
+	_, err := s.Decide(r.ID, "pending", Decision{For: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}

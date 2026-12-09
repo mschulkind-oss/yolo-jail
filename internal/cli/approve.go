@@ -30,7 +30,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
-const approveUsage = `Usage: yolo approve [request] [--for <duration|session> | --deny [--note <text>]]
+const approveUsage = `Usage: yolo approve [request] [--for <duration> | --deny [--note <text>]]
        yolo approve --revoke <grant|w-entry|c-entry|all> [--workspace <path>]
        yolo approve --json [--ended]
        yolo approve --watch [--json]
@@ -42,10 +42,9 @@ approval, such as pushing a branch or commenting on a PR, it files a request.
 This command lists those requests and answers them.
 
 With no flags, ` + "`yolo approve <id>`" + ` allows that exact command once, within 15
-minutes. --for <duration> allows it for that long instead, and "session" means 12
-hours. yolo never allows more than your policy permits. --for allows the whole
-request, within that policy and its limit on uses. --deny refuses the request.
---note adds a message for the agent, and it only works with --deny. The message
+minutes. --for <duration> allows it for that long instead. yolo never allows
+more than your policy permits. --for allows the whole request, within that
+policy and its limit on uses. --deny refuses the request. --note adds a message for the agent, and it only works with --deny. The message
 is limited to 500 characters. yolo shows it as feedback and never runs it or
 treats it as a grant. Use --note=<text> when the message starts with a dash, for
 example yolo approve r-<id> --deny --note=--json.
@@ -265,7 +264,7 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 	var request, revoke, workspace, pickJail, pickPane string
 	var d brokerstore.Decision
 	var removed string // the first removed answer flag given (GB-D28, OQ-GW2)
-	forSeen, noteSeen, asJSON, ended, watch, workspaceSeen, pick, jailSeen, paneSeen := false, false, false, false, false, false, false, false, false
+	forSeen, forSession, noteSeen, asJSON, ended, watch, workspaceSeen, pick, jailSeen, paneSeen := false, false, false, false, false, false, false, false, false, false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		name, value, eq := strings.Cut(a, "=")
@@ -309,7 +308,7 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 			}
 			forSeen = true
 			if value == "session" {
-				d.Session = true
+				forSession = true
 			} else {
 				duration, err := time.ParseDuration(value)
 				if err != nil || duration <= 0 {
@@ -397,6 +396,10 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 	}
 	if answers > 1 || (revoke != "" && (request != "" || answers > 0)) || (answers > 0 && request == "") {
 		return fail(fmt.Errorf("choose one request decision, or --revoke"))
+	}
+	if forSession {
+		fmt.Fprintf(errs, "yolo approve: --for session was removed: no grant is scoped to a session. Next: run `yolo approve %s --for 15m`.\n", termsafe.Visible(request))
+		return approveExitUsage
 	}
 	d.Via = approveVia(request, os.Getenv)
 	if request != "" && !d.Deny {
@@ -566,10 +569,6 @@ func approvePerRef(stores []*brokerstore.Store, source, id string, d brokerstore
 	if descriptor, _ := descriptorForSource(stores, source); descriptor.allowOnceOnly == "selected pack calls" {
 		return approvePackPerResource(perRefStore(stores, source), id, d, out, errs)
 	}
-	if d.Session {
-		fmt.Fprintf(errs, "yolo approve: --for session is not available for git pushes, which allow a duration of at most 24h. Next: run `yolo approve %s --for 15m`.\n", termsafe.Visible(id))
-		return approveExitPolicy
-	}
 	entries, err := perRefStore(stores, source).DecideWorking(id, d)
 	if err != nil {
 		return approveFailure(err, errs)
@@ -587,11 +586,6 @@ func approvePerRef(stores []*brokerstore.Store, source, id string, d brokerstore
 // among its cells (pack-brokers.md BX-D17), stored for every write or none (BX-D18). A pack
 // gets the answers yolo's own packs get, so no permanent Add (OQ-BX7).
 func approvePackPerResource(s *brokerstore.Store, id string, d brokerstore.Decision, out, errs io.Writer) int {
-	if d.Session {
-		fmt.Fprintf(errs, "yolo approve: --for session is not available for pack calls: no grant is scoped to a session. "+
-			"Next: run `yolo approve %s --for 15m`.\n", termsafe.Visible(id))
-		return approveExitPolicy
-	}
 	entries, err := s.DecideWorking(id, d)
 	if err != nil {
 		return approveFailure(err, errs)

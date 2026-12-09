@@ -24,8 +24,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 )
 
-const sessionLimit = 12 * time.Hour
-
 // MaxDenialNoteRunes bounds human feedback stored with a denied request.
 const MaxDenialNoteRunes = 500
 
@@ -42,7 +40,7 @@ var (
 	// launch is gone without having ended it (a broker killed outright), its scope file is
 	// missing, or its set or classification changed. No decision can allow it.
 	ErrNotConfirmed    = errors.New("not confirmed by the host")
-	ErrInvalidDuration = errors.New("give --for a positive duration or session")
+	ErrInvalidDuration = errors.New("give --for a positive duration")
 )
 
 // kindError carries its full message and one of the kinds above.
@@ -68,13 +66,11 @@ const (
 	EndStopped = "stopped"
 )
 
-// Policy is the resolved windowed set policy, supplied by the HOST broker after
+// Policy is the resolved policy, supplied by the HOST broker after
 // classification and scope checks, never decoded from a jail's request frame.
-// Session distinguishes a session ceiling from an ordinary duration ceiling.
 type Policy struct {
 	Window    time.Duration
 	MaxWindow time.Duration
-	Session   bool
 	Uses      int
 }
 type CallResource struct {
@@ -227,7 +223,6 @@ type Decision struct {
 	For  time.Duration
 	// InvalidDuration defers CLI parsing failure until the locked request state is checked.
 	InvalidDuration bool
-	Session         bool
 	Uses            int
 	// Add (DecideWorking only) puts the request's resources into the working set for good, as
 	// `yolo approve --add` did before GB-D28 removed it. No answer sets it now: it stays so the
@@ -745,8 +740,8 @@ func digest(q Request) string {
 	return hex.EncodeToString(sum[:])
 }
 func validatePolicy(p Policy) error {
-	if p.Window <= 0 || p.MaxWindow <= 0 || p.Window > p.MaxWindow || p.Uses <= 0 || (p.Session && p.MaxWindow != sessionLimit) {
-		return errors.New("invalid resolved windowed set policy")
+	if p.Window <= 0 || p.MaxWindow <= 0 || p.Window > p.MaxWindow || p.Uses <= 0 {
+		return errors.New("invalid resolved policy")
 	}
 	return nil
 }
@@ -1086,7 +1081,7 @@ func (s *Store) Decide(id, expected string, d Decision) (Grant, error) {
 			}
 			kind := "decision"
 			if d.Deny {
-				if d.For != 0 || d.Session || d.Uses != 0 {
+				if d.For != 0 || d.Uses != 0 {
 					return errors.New("deny cannot also grant")
 				}
 				if err := s.audit(context.Background(), kind, *q, Grant{}); err != nil {
@@ -1106,24 +1101,14 @@ func (s *Store) Decide(id, expected string, d Decision) (Grant, error) {
 			q.Policy.Window = min(q.Policy.Window, current.Window)
 			q.Policy.MaxWindow = min(q.Policy.MaxWindow, current.MaxWindow)
 			q.Policy.Uses = min(q.Policy.Uses, current.Uses)
-			q.Policy.Session = q.Policy.Session && current.Session
 			duration := min(15*time.Minute, q.Policy.MaxWindow)
 			uses := 1
 			command := q.Digest
-			if d.Session && d.For != 0 {
-				return errors.New("choose a duration or session, not both")
-			}
 			if d.For < 0 {
 				return errors.New("grant duration must be positive")
 			}
-			if d.For != 0 || d.Session {
+			if d.For != 0 {
 				duration = d.For
-				if d.Session {
-					if !q.Policy.Session {
-						return refusal(ErrRefusedByPolicy, "This request does not allow an answer that lasts for the whole session, so nothing changed. Answer it for a limited time with yolo approve %s --for <duration>.", id)
-					}
-					duration = sessionLimit
-				}
 				if duration <= 0 || duration > q.Policy.MaxWindow {
 					return refusal(ErrRefusedByPolicy, "That duration is longer than this request allows, so nothing changed. Use a shorter --for, or run yolo approve %s to allow it once.", id)
 				}
@@ -1222,7 +1207,7 @@ func (s *Store) DecideWorking(id string, d Decision) ([]WorkingEntry, error) {
 			if err := validatePolicy(q.Policy); err != nil {
 				return refusal(ErrNotConfirmed, "%v", err)
 			}
-			if d.Deny || d.Session || d.Uses != 0 || d.For < 0 || (d.Add && d.For != 0) {
+			if d.Deny || d.Uses != 0 || d.For < 0 || (d.Add && d.For != 0) {
 				return refusal(ErrRefusedByPolicy, "A per-resource answer takes only a positive --for duration, so nothing changed. Run yolo approve %s --for <duration>, run yolo approve %s to allow it once, or run yolo approve %s --deny.", id, id, id)
 			}
 			current, err := currentPolicy(revalidationRequest(*q, r, now), s.Revalidate)
@@ -1471,8 +1456,7 @@ func eligibleGrantIn(r *records, now time.Time, workspace, set, commandDigest st
 			if err != nil {
 				return Grant{}, Request{}, 0, 0, false, err
 			}
-			if current.MaxWindow < q.Policy.MaxWindow || current.Window < q.Policy.Window || current.Uses < q.Policy.Uses ||
-				(q.Policy.Session && !current.Session) {
+			if current.MaxWindow < q.Policy.MaxWindow || current.Window < q.Policy.Window || current.Uses < q.Policy.Uses {
 				return Grant{}, Request{}, 0, 0, false, errors.New("the host's rules for this command changed after it was filed, so nothing ran. Run the command again to file a new request")
 			}
 			return *g, q, grantAt, parentAt, true, nil

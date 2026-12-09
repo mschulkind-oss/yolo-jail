@@ -37,7 +37,7 @@ func TestApprovalAuthorityAcceptsTheLiveLaunchsPush(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p != pushPolicy || p.Uses != 1 || p.Session {
+	if p != pushPolicy || p.Uses != 1 {
 		t.Fatalf("policy %+v", p)
 	}
 }

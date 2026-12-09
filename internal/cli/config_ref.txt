@@ -725,25 +725,19 @@
     • NOT IN THE USER CONFIG.  A user `requests` table is an error: with no
       workspace to key it, it would widen every workspace.
     [bold]allow.<source>.sets[/bold] (USER SCOPE ONLY): the named permission sets this source's
-      grants hand over.  A standing set runs freely; a windowed set runs only under a
-      grant, for its window, up to the longest time your policy allows, and within its use limit.
+      grants cover.  A standing set runs freely; a windowed set requires a per-resource
+      grant (`yolo approve <id> --for <duration>`).
       Example (~/.config/yolo-jail/config.toml):
         [[allow.github.sets]]
         name = "review"
         mode = "windowed"
-        window = "1h"
-        max_window = "session"
-        uses = 50
-        admit = ["pr comment", "pr review"]
       • name (required): lowercase letters, digits and hyphens, unique in the list.
       • mode (required): "standing" or "windowed".
-      • window, max_window, uses: a windowed set only.  window is a duration such as "15m" or
-        "1h"; max_window is a duration or "session" (the jail's life); uses is a whole number
-        of 1 or more.  A field a set does not name keeps the source's default.
-      • admit: the command rules the set adds, in the broker's own vocabulary; a set named like
-        a default with no admit keeps that default's rules.
+      • window, max_window, uses, admit: retired; configure capabilities under
+        `[allow.<source>]` in your user config and `[requests.<source>]` in your
+        project config instead.
       Every set is definable, "read-only" included, and each launch names what it found, as in
-      "github-broker: sets from user config: read-only (+ pr comment), review 1h".  A workspace
+      "github-broker: sets from user config: read-only, review".  A workspace
       file may NOT name sets: that file is the agent's to edit, so `sets` there is a `yolo check`
       error.  A config that writes both spellings (a TOML user config including a legacy file)
       reads both lists, the TOML entries first; a name may appear once across the two.
@@ -4121,8 +4115,6 @@
       [[allow.github.sets]]
       name = "review"
       mode = "windowed"
-      window = "1h"
-      admit = ["pr comment", "pr review"]
     Example (~/.config/yolo-jail/config.jsonc):
       {
         "packs": ["git", "github"],
@@ -4134,8 +4126,7 @@
           "github": {
             "grants": [{"kind": "read", "repo": "*"}],
             "grant_kinds": ["create-pr", "runs"],
-            "sets": [{"name": "review", "mode": "windowed", "window": "1h",
-                      "admit": ["pr comment", "pr review"]}]
+            "sets": [{"name": "review", "mode": "windowed"}]
           }
         }
       }

@@ -647,7 +647,7 @@ func TestBrokerLifetimeIsFreshAndItsTeardownKeepsGrants(t *testing.T) {
 		q, err := store.File(brokerstore.Request{Jail: "jail-one", Start: b.startID,
 			Workspace: b.workspace, Argv: []string{"pr", "merge", pr}, Repo: "o/r",
 			StdinDigest: "none", Set: "read-write", Policy: brokerstore.Policy{
-				Window: 15 * time.Minute, MaxWindow: 12 * time.Hour, Session: true, Uses: 25,
+				Window: 15 * time.Minute, MaxWindow: 12 * time.Hour, Uses: 25,
 			}})
 		if err != nil {
 			t.Fatal(err)

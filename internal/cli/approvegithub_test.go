@@ -88,7 +88,7 @@ func TestApproveGitHubForCLI(t *testing.T) {
 	merge := file("pr", "merge", "12", "--squash")
 	var rc int
 	var out, errs string
-	if rc, _, errs = run(merge.ID, "--for", "session"); rc != approveExitPolicy || !strings.Contains(errs, "--for 15m") {
+	if rc, _, errs = run(merge.ID, "--for", "session"); rc != approveExitUsage || !strings.Contains(errs, "--for 15m") {
 		t.Fatalf("--for session: rc %d %q", rc, errs)
 	}
 	rc, out, errs = run(merge.ID, "--for", "15m")

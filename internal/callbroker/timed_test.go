@@ -42,9 +42,6 @@ func TestSelectedCLITimedAnswerIsCappedBySmallestMaxForAndCoversEveryWrite(t *te
 	if _, err := approve.DecideWorking(id, brokerstore.Decision{Add: true}); err == nil {
 		t.Fatal("a pack request took a permanent working-set answer")
 	}
-	if _, err := approve.DecideWorking(id, brokerstore.Decision{Session: true}); err == nil {
-		t.Fatal("a pack request took a session answer")
-	}
 	entries, err := approve.DecideWorking(id, brokerstore.Decision{For: time.Hour})
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("1h answer: %v %+v", err, entries)

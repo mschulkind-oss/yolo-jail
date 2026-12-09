@@ -109,7 +109,7 @@ func TestApproveGitForCLI(t *testing.T) {
 
 	// A tag takes --for, but not a session.
 	tag := file("refs/tags/v1", old+" "+updated+" refs/tags/v1")
-	if rc, _, errs = run(tag.ID, "--for", "session"); rc != approveExitPolicy || !strings.Contains(errs, "--for 15m") {
+	if rc, _, errs = run(tag.ID, "--for", "session"); rc != approveExitUsage || !strings.Contains(errs, "--for 15m") {
 		t.Fatalf("--for session: rc %d %q", rc, errs)
 	}
 	if rc, out, errs = run(tag.ID, "--for", "15m"); rc != 0 {

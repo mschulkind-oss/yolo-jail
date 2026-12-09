@@ -1,11 +1,9 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
-	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
 // approvegithub.go is `yolo approve <id> --for <duration>` for a GitHub write request
@@ -19,11 +17,6 @@ import (
 // whose Entries hook (ghbroker.RequestEntries) names the resource and refuses an answer that
 // does not fit the request's kind.
 func approveGitHubPerResource(s *brokerstore.Store, id string, d brokerstore.Decision, out, errs io.Writer) int {
-	if d.Session {
-		fmt.Fprintf(errs, "yolo approve: --for session is not available for GitHub writes: no grant is scoped to a session. "+
-			"Next: run `yolo approve %s --for 15m`.\n", termsafe.Visible(id))
-		return approveExitPolicy
-	}
 	entries, err := s.DecideWorking(id, d)
 	if err != nil {
 		return approveFailure(err, errs)

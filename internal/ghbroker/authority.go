@@ -104,7 +104,7 @@ func (a *Authority) Classify(argv []string, repo string) (Decision, brokerstore.
 				d.Outcome = OutcomeStanding
 				return d, brokerstore.Policy{}, nil
 			}
-			p := brokerstore.Policy{Window: 15 * time.Minute, MaxWindow: 12 * time.Hour, Session: true, Uses: 25}
+			p := brokerstore.Policy{Window: 15 * time.Minute, MaxWindow: 12 * time.Hour, Uses: 25}
 			if s.Window != "" {
 				p.Window, err = time.ParseDuration(s.Window)
 				if err != nil {
@@ -113,7 +113,6 @@ func (a *Authority) Classify(argv []string, repo string) (Decision, brokerstore.
 			}
 			if s.MaxWindow != "" && s.MaxWindow != "session" {
 				p.MaxWindow, err = time.ParseDuration(s.MaxWindow)
-				p.Session = false
 				if err != nil {
 					return d, p, err
 				}

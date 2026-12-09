@@ -8,7 +8,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/json5"
@@ -745,66 +744,11 @@ func brokeredSetEntry(path string, m *jsonx.OrderedMap, seen map[string]bool, pr
 			" or " + pyReprValue(brokeredSetModeWindowed) + " (got " + pyReprValue(mode) + ")")
 	}
 
-	if s.Mode == brokeredSetModeStanding {
-		for _, k := range []string{brokeredSetWindowKey, brokeredSetMaxWindowKey, brokeredSetUsesKey} {
-			if _, has := m.Get(k); has {
-				bad(path + "." + k + ": only a windowed set has a window, a ceiling or a use cap; a " +
-					"standing set runs until it is switched off")
-			}
-		}
-	}
-	if s.Mode == brokeredSetModeWindowed {
-		if wv, has := m.Get(brokeredSetWindowKey); has {
-			w, ok := wv.(string)
-			if !ok || !brokeredWindow(w, false) {
-				bad(path + "." + brokeredSetWindowKey + `: expected a duration such as "15m" or "1h" (got ` +
-					pyReprValue(wv) + ")")
-			} else {
-				s.Window = w
-			}
-		}
-		if mv, has := m.Get(brokeredSetMaxWindowKey); has {
-			mw, ok := mv.(string)
-			if !ok || !brokeredWindow(mw, true) {
-				bad(path + "." + brokeredSetMaxWindowKey + `: expected a duration such as "1h", or ` +
-					`"session" for the jail's life (got ` + pyReprValue(mv) + ")")
-			} else {
-				s.MaxWindow = mw
-			}
-		}
-		if uv, has := m.Get(brokeredSetUsesKey); has {
-			n, ok := jsonx.AsInt(uv)
-			if !ok || n < 1 {
-				bad(path + "." + brokeredSetUsesKey + ": expected a whole number of uses, at least 1 (got " +
-					pyReprValue(uv) + ")")
-			} else {
-				s.Uses = int(n)
-			}
-		}
-	}
-
-	if av, has := m.Get(brokeredSetAdmitKey); has {
-		s.Admit = []string{}
-		list, ok := av.([]any)
-		switch {
-		case !ok:
-			bad(path + "." + brokeredSetAdmitKey + ": expected a list of command-rule strings (got " +
-				pyReprValue(av) + ")")
-		default:
-			for i, r := range list {
-				rule, ok := r.(string)
-				if !ok || strings.TrimSpace(rule) == "" {
-					bad(path + "." + brokeredSetAdmitKey + "[" + itoa(i) + "]: expected a non-empty " +
-						"command rule (got " + pyReprValue(r) + ")")
-					continue
-				}
-				if termsafe.HasUnsafe(rule) {
-					bad(path + "." + brokeredSetAdmitKey + "[" + itoa(i) + "]: the rule " +
-						pyReprValue(termsafe.Visible(rule)) + " carries a control character; a rule is plain text")
-					continue
-				}
-				s.Admit = append(s.Admit, rule)
-			}
+	for _, k := range []string{brokeredSetWindowKey, brokeredSetMaxWindowKey, brokeredSetUsesKey, brokeredSetAdmitKey} {
+		if _, has := m.Get(k); has {
+			bad(path + "." + k + ": RETIRED — windowed-set bounds and rule overrides (`window`, `max_window`, `uses`, `admit`) are retired (BB-D76, BB-D79). " +
+				"Remove `" + k + "` and configure capabilities under `[allow.<source>]` in your user config and `[requests.<source>]` in your project config, " +
+				"or run `yolo config unset` on the sets key.")
 		}
 	}
 	return s, good
@@ -823,17 +767,6 @@ func validBrokeredSetName(s string) bool {
 		}
 	}
 	return true
-}
-
-// brokeredWindow reports whether s is a window: a positive Go duration, and for a ceiling also
-// `session`, the bound that names the jail's whole life (BB-D29). `session` written for a window
-// is refused, since the window is what the grant is for and the ceiling is what bounds it.
-func brokeredWindow(s string, ceiling bool) bool {
-	if s == "session" {
-		return ceiling
-	}
-	d, err := time.ParseDuration(s)
-	return err == nil && d > 0
 }
 
 // approvalConfigPart is the approval record's config part: the workspace config with `brokered`
