@@ -1,24 +1,22 @@
 ---
 title: "Generalized host-side service sign-in: register once at user scope, grant per jail"
 date: 2026-12-09
-status: draft
-stage: DESIGN
-next: "Rule OQ-GS1 (initial sign-in vs MS-R2) and OQ-GS2 (default-off per-jail grant vs OQ-MA5/MA-D11)"
+status: accepted
+stage: DECIDED
+next: "Cut ordered build items for user-scope [auth_services.*], host-only custody & yolo auth login, consumer bindings, and default-off per-workspace grants"
 depends-on: []
 tags: [design, auth, oauth, credentials, broker, mcp, http-proxy, grants]
-summary: "Generalizes host-side `sign_in = \"once\"` service authentication beyond agent-adopted public-client MCP servers: user-level `[auth_services.<name>]` registration, host-only OAuth `client_secret` and refresh-token custody, consumer bindings for remote MCP servers, declarative `[http_proxy]` loopholes, `pack-brokers-http`, and future API brokers, and default-off per-jail grants. Surfaces two standing-ruling collisions (`MS-R2` and `OQ-MA5`/`MA-D11`) as open questions."
+summary: "Generalizes host-side `sign_in = \"once\"` service authentication beyond agent-adopted public-client MCP servers: user-level `[auth_services.<name>]` registration (100% generic in core, zero vendor/service names), host-only OAuth `client_secret` and refresh-token custody with host-side `yolo auth login <service>` (narrowing `MS-R2`), consumer bindings for remote MCP servers, declarative `[http_proxy]` loopholes, and `pack-brokers-http`, and default-off per-workspace grants for all external service auth (superseding `OQ-MA5`/`MA-D11` machine-wide sharing)."
 vantage:
   status-chip: true
 design-audit:
   content-sha256: "6053758199ae7640339ac03ad4a0c47d4f3655b2410608ec386f4f68eb2b2148"
-  open-oqs:
-    - OQ-GS1
-    - OQ-GS2
+  open-oqs: []
 ---
 
 # Generalized host-side service sign-in: register once at user scope, grant per jail
 
-**Status:** 2026-12-09. Nothing built. Drafted from the saved idea ([`item-idea-77f57a6687.txt`](../intake/item-idea-77f57a6687.txt)), broadening `YOLO-JAIL-20`.
+**Status:** 2026-12-09. **DECIDED** (owner ruled [OQ-GS1](#OQ-GS1) = Option A and [OQ-GS2](#OQ-GS2) = Option B on 2026-12-09). Nothing built yet. Broadens `YOLO-JAIL-20` with zero vendor- or service-specific code in yolo core.
 
 > **In short.** Registering an OAuth service once at user scope should give yolo host-only custody
 > of its `client_secret` and refresh token across every brokered consumer — remote MCP servers,
@@ -37,14 +35,13 @@ credential and single-refresher custody layer, consumer bindings across `mcp_ser
 `[http_proxy]`, and `pack-brokers-http`, and default-off per-workspace grants via the existing
 `allow` / `requests` ceiling and config-change gate.
 
-**Cost.** One new user-scope config table, a generalized host custody store, and two standing
-rulings that must be reconciled before implementation ([OQ-GS1](#OQ-GS1), [OQ-GS2](#OQ-GS2)).
+**Cost.** One new user-scope config table, a generalized host custody store, a narrow host-side
+`yolo auth login <service>` command ([OQ-GS1](#OQ-GS1)), and migrating external service auth to
+default-off per-workspace grants ([OQ-GS2](#OQ-GS2)).
 
 **Start at [§3](#3-user-level-service-registration)** — the registration model and its custody
 boundary. [§6](#6-default-off-per-workspace-and-per-jail-grants) covers per-jail grants, and
-[§7](#7-open-questions) surfaces the two standing-ruling collisions.
-
-**Needs your ruling:** [OQ-GS1](#OQ-GS1), [OQ-GS2](#OQ-GS2).
+[§8](#8-decision-ledger) records the settled rulings.
 
 **Reads with:** [`mcp-auth-sharing.md`](mcp-auth-sharing.md) (remote MCP sharing, `OnceBroker`,
 `MA-D11`, `MA-D26`, [`OQ-MA5`](mcp-auth-sharing.md#decision-ledger)), [`managed-mcp-sign-in.md`](../reference/managed-mcp-sign-in.md)
@@ -113,15 +110,21 @@ A service is registered once in user-scope `~/.config/yolo-jail/config.toml` und
 `[auth_services.<name>]` (**`GS-D1`**, *designer decision; reversible by the owner*):
 
 ```toml
-[auth_services.google-drive]
+[auth_services.example-oauth]
 type = "oauth2"
-issuer = "https://accounts.google.com"           # or explicit authorization_endpoint + token_endpoint
-client_id = "1234567890-abc.apps.googleusercontent.com"
-client_secret_file = "~/.config/yolo-jail/secrets/google-drive.secret"
-# or: client_secret_command = ["pass", "show", "google-drive-oauth-secret"]
-scopes = ["https://www.googleapis.com/auth/drive.readonly"]
-callback_port = 8400                             # optional; host loopback only (if OQ-GS1 takes A)
+issuer = "https://auth.example.com"              # or explicit authorization_endpoint + token_endpoint
+client_id = "example-client-id"
+client_secret_file = "~/.config/yolo-jail/secrets/example-oauth.secret"
+# or: client_secret_command = ["pass", "show", "example-oauth-secret"]
+scopes = ["read", "write"]
+extra_auth_params = { access_type = "offline", prompt = "consent" } # optional generic authorize query params
+callback_port = 8400                             # optional; host loopback only (yolo auth login)
 ```
+
+Core carries **zero vendor- or service-specific names** (no provider-specific endpoints, scopes,
+or special cases in core). One `[auth_services.<name>]` identity can be referenced by multiple
+consumers (e.g., two remote MCP servers or an MCP server plus an HTTP proxy) so a single host
+sign-in serves all of them.
 
 **Schema and pure validation rules:**
 
@@ -133,8 +136,9 @@ callback_port = 8400                             # optional; host loopback only 
 | `client_id` | user only | yes | Non-empty string, no control characters. |
 | `client_secret_file` | user only | optional | Absolute or `~/` path; mutually exclusive with `client_secret_command`. Validated by the fenced-file path rules of `internal/httpauthproxy/fencedfile.go` (no `..`, no control characters). |
 | `client_secret_command` | user only | optional | Non-empty argv list (`string_list`), host-only, mutually exclusive with `client_secret_file` (extends `MA-D26`). |
-| `scopes` | user only | optional | List of non-empty scope strings; default `[]`. |
-| `callback_port` | user only | optional | Integer in `1024..65535`; ignored unless host interactive login is enabled ([OQ-GS1](#OQ-GS1)). |
+| `scopes` | user only | optional | List of non-empty scope strings; default `[]`. Owned by `yolo auth login` rather than relying on each agent's native OAuth flow. |
+| `extra_auth_params` | user only | optional | String-to-string map of generic query parameters appended to the authorization URL (e.g., `access_type = "offline"`, `prompt = "consent"`). |
+| `callback_port` | user only | optional | Integer in `1024..65535`; host loopback only for `yolo auth login <service>` ([OQ-GS1](#OQ-GS1)). |
 | `resource` / `audience` | user only | optional | String passed as RFC 8707 `resource` or `audience` parameter on token requests when set. |
 
 **Scope and degenerate inputs:**
@@ -267,59 +271,19 @@ auth_services = ["google-drive"]
 
 ## 7. Open Questions
 
-Both questions below arise from direct collisions with standing rulings in the tree. Neither is
-guessed here; both need the owner's ruling before this design is accepted and cut into build items.
-
-### Summary of the two standing-ruling collisions
-
-| Question | Standing ruling it collides with | Core tension |
-| :--- | :--- | :--- |
-| [OQ-GS1](#OQ-GS1) | [`MS-R2`](../reference/managed-mcp-sign-in.md#MS-R2) ("no separately installed host client and no third yolo login ceremony") | Confidential OAuth clients (`client_secret` on host only) and non-MCP API brokers have no in-jail agent sign-in flow that can complete OAuth without exposing `client_secret` to the jail. |
-| [OQ-GS2](#OQ-GS2) | [`OQ-MA5` / `MA-D11`](mcp-auth-sharing.md#decision-ledger) (`mcp_servers.<name>.sign_in = "once"` shares one sign-in across every jail on the machine) | Generalized service auth is default-off per jail; applying that rule to existing `sign_in = "once"` MCP servers would break existing machine-wide sharing configs unless migrated. |
-
-1. 💬 **OQ-GS1: How does a generalized `auth_service` obtain its initial sign-in token given [`MS-R2`](../reference/managed-mcp-sign-in.md#MS-R2)?**
-
-   - **Option A — Narrow host-side `yolo auth login <service>` exception to `MS-R2`:** Add a host-only
-     `yolo auth login <service>` (plus `status` / `logout`) that runs the OAuth authorization-code
-     flow with PKCE on the host browser and host loopback callback for registered `[auth_services.*]`.
-     Keep `MS-R2` intact for ordinary agent-native public-client MCP sign-ins.
-   - **Option B — Strictly preserve `MS-R2` (adopt-only):** Add no yolo login command. Users sign in
-     with an external host CLI or credential helper and point `[auth_services.<name>]` at its
-     host-side token file or command; yolo only adopts and refreshes tokens on the host.
-
-   <!-- vantage: question id=OQ-GS1 leaning="Option A — allow a narrow host-only `yolo auth login <service>` for registered `[auth_services.*]` while keeping MS-R2 intact for agent-native public-client MCP sign-ins." -->
-
-   _Leaning:_ Option A — allow a narrow host-only `yolo auth login <service>` for registered `[auth_services.*]` while keeping MS-R2 intact for agent-native public-client MCP sign-ins.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-GS2: Should default-off per-jail grants apply only to new `[auth_services.*]` registrations, or also migrate existing `mcp_servers.<name>.sign_in = "once"` under [`OQ-MA5` / `MA-D11`](mcp-auth-sharing.md#decision-ledger)?**
-
-   - **Option A — Default-off for `[auth_services.*]` only (back-compat):** Services registered in
-     `[auth_services.*]` are default-off per jail and require an explicit grant or ceiling + request.
-     Existing `mcp_servers.<name>.sign_in = "once"` and `mcp_sign_in = "once"` keep their
-     [`OQ-MA5`](mcp-auth-sharing.md#decision-ledger) machine-wide sharing behavior; users who want
-     per-jail gating bind the MCP server to an `auth_service`.
-   - **Option B — Migrate existing `sign_in = "once"` to default-off too:** Every one-sign-in MCP
-     server becomes default-off per jail; `yolo config migrate` writes `[allow.auth_services].always`
-     for existing configs to preserve current behavior on upgrade.
-
-   <!-- vantage: question id=OQ-GS2 leaning="Option A — apply default-off per-jail grants only to new `[auth_services.*]` registrations so existing `mcp_servers.<name>.sign_in = once` configs stay backward-compatible." -->
-
-   _Leaning:_ Option A — apply default-off per-jail grants only to new `[auth_services.*]` registrations so existing `mcp_servers.<name>.sign_in = once` configs stay backward-compatible.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Both standing-ruling collisions ([OQ-GS1](#OQ-GS1) and [OQ-GS2](#OQ-GS2)) were ruled by the
+owner on 2026-12-09 and compacted into [§8](#8-decision-ledger).
 
 ## 8. Decision Ledger
 
-`GS-D1`–`GS-D4` are designer decisions recorded in this draft (reversible by the owner). No owner
-ruling has been recorded here yet; [OQ-GS1](#OQ-GS1) and [OQ-GS2](#OQ-GS2) remain open.
+`GS-D1`–`GS-D4` are designer decisions (reversible by the owner); [`OQ-GS1`](#OQ-GS1) and
+[`OQ-GS2`](#OQ-GS2) are settled owner rulings (2026-12-09).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="GS-D1"></a>`GS-D1` | *Designer decision (reversible by the owner).* User-scope `[auth_services.<name>]` table in `~/.config/yolo-jail/config.toml` holds reusable OAuth service registrations; refused in workspace configs and pack manifests; inline `client_secret` strings are refused. | 2026-12-09 | [§3](#3-user-level-service-registration) | — |
+| <a id="OQ-GS1"></a>[`OQ-GS1`](#OQ-GS1) | **Option A — Explicitly narrow [`MS-R2`](../reference/managed-mcp-sign-in.md#MS-R2) for generic host-side `yolo auth login <service>`.** Add a host-only `yolo auth login <service>` (plus `status` / `logout`) that runs PKCE + host-only `client_secret` OAuth on the host loopback callback and owns `scopes` and generic `extra_auth_params` (avoiding container loopback issues and agent-specific OAuth drops). Keep `MS-R2` intact for ordinary agent-native public-client sign-ins. Zero vendor/service names in yolo core. | 2026-12-09 | Owner ruling | — |
+| <a id="OQ-GS2"></a>[`OQ-GS2`](#OQ-GS2) | **Option B — Default-off per-workspace grants for all external service auth (superseding [`OQ-MA5` / `MA-D11`](mcp-auth-sharing.md#decision-ledger) machine-wide sharing).** Distinguish inference-only provider auth (explicit via selected provider/profile) from external service auth via MCP/HTTP brokers (which accesses external data/services). Both `[auth_services.*]` and existing `mcp_servers.<name>.sign_in = "once"` are default-off per jail until explicitly approved per workspace, with fine-grained filtering where applicable. Filtering agent-bundled third-party connectors (e.g., Claude connectors) is a separate lower-priority follow-up. | 2026-12-09 | Owner ruling | — |
+| <a id="GS-D1"></a>`GS-D1` | *Designer decision (reversible by the owner).* User-scope `[auth_services.<name>]` table in `~/.config/yolo-jail/config.toml` holds reusable OAuth service registrations (zero vendor/service names in core; one registration may serve multiple consumers); refused in workspace configs and pack manifests; inline `client_secret` strings are refused. | 2026-12-09 | [§3](#3-user-level-service-registration) | — |
 | <a id="GS-D2"></a>`GS-D2` | *Designer decision (reversible by the owner).* Host-only `client_secret` custody via mutually exclusive `client_secret_file` (reusing `internal/httpauthproxy/fencedfile.go` `O_NOFOLLOW`/UID/`0600`/`<= 8 KiB` rules) or `client_secret_command` (host-only argv, 10s timeout, `<= 8 KiB`, `MA-D26`); neither `client_secret` nor `refresh_token` ever enters any jail config, store, env, log, or snapshot. | 2026-12-09 | [§4](#4-host-only-credential-custody-and-refresh) | — |
 | <a id="GS-D3"></a>`GS-D3` | *Designer decision (reversible by the owner).* One host-only canonical service custody store (`~/.local/share/yolo-jail/service-auth/records.json`, mode `0600`) with serialized single-refresher ownership reusing `internal/mcpauth`'s `OnceBroker` schedule, retry backoff, and definitive-failure quarantine. | 2026-12-09 | [§4.2](#42-canonical-service-store-and-single-refresher) | — |
 | <a id="GS-D4"></a>`GS-D4` | *Designer decision (reversible by the owner).* Consumers bind to a registered service via `auth_service = "<name>"` on `mcp_servers.<srv>`, `[allow.<pack>]` (mutually exclusive with `token_file` for `[http_proxy]`), or `http.credential` (`source = "auth_service"`) for `pack-brokers-http`, with core naming no provider. | 2026-12-09 | [§5](#5-consumer-bindings) | — |

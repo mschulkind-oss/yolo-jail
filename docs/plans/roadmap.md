@@ -30,7 +30,15 @@ dependency updates and startup caching predictable, clean up surface prose and v
 teammates on macOS and Linux a compelling shareable team pack with minutes-long onboarding, safe brokered
 approval gates for external tools, automatic disk maintenance, and optional non-Claude models in Claude Code.
 
-1. **v0.22 request rulings (Req #34 and Req #25)** —
+1. **Generalized host-side service sign-in ([`OQ-GS1`](../design/generalized-service-sign-in.md#OQ-GS1)–[`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2), `GS-D1`–`GS-D4`)** —
+   [`docs/design/generalized-service-sign-in.md`](../design/generalized-service-sign-in.md) — `DECIDED`
+   (2026-12-09): reusable user-scope `[auth_services.*]` registrations (100% generic in core), host-only
+   `client_secret`/refresh-token custody with host-side `yolo auth login <service>` (narrowing `MS-R2`),
+   consumer bindings across `mcp-auth`, `[http_proxy]`, and `pack-brokers-http`, and default-off
+   per-workspace grants for all external service auth (superseding [`OQ-MA5`](../design/mcp-auth-sharing.md#decision-ledger)/`MA-D11`). Highest priority
+   build slice for `v0.22`.
+
+2. **v0.22 request rulings (Req #34 and Req #25)** —
    settled, built, and graduated into their owning references (2026-12-04): diverged `patch/<name>`
    patch-equivalence fallback witness beside `wasRemoteTip` under `PF-D99`
    ([`OQ-R34`](../reference/patched-forks.md#OQ-R34), landed in `f997dc71d`/`571da496f` and folded into
@@ -412,13 +420,6 @@ builds second, cross-cutting architecture and wording third, and low-urgency bac
     [pack telemetry](../reference/pack-system.md#oq-acp4),
     [the pack-file conventions](../design/pack-conventions.md), and
     [the upstream mise issue](../design/jail-state-separation-design.md).)
-
-55. [Generalized host-side service sign-in](../design/generalized-service-sign-in.md)
-    ([OQ-GS1](../design/generalized-service-sign-in.md#OQ-GS1),
-    [OQ-GS2](../design/generalized-service-sign-in.md#OQ-GS2)) — broadens `YOLO-JAIL-20` to reusable
-    user-scope `[auth_services.*]` registrations with host-only `client_secret`/refresh-token custody
-    and default-off per-jail grants across `mcp-auth`, `[http_proxy]`, and `pack-brokers-http`;
-    waits on rulings reconciling [`MS-R2`](../reference/managed-mcp-sign-in.md#MS-R2) and [`OQ-MA5`](../design/mcp-auth-sharing.md#decision-ledger)/`MA-D11`.
 
 ## Waiting on a Mac, CI, a rootless host or an outside account
 
