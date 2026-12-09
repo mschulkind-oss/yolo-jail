@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/logstamp"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
@@ -141,7 +142,7 @@ func ServeFrontedUnix(socket string, policy Policy, stop <-chan struct{}) error 
 			_ = conn.Close()
 			return
 		}
-		handleConn(conn, policy)
+		handleConnWithStop(conn, policy, stop)
 	})
 }
 
@@ -182,20 +183,66 @@ func serveUnixConns(socket string, stop <-chan struct{}, onConn func(net.Conn)) 
 	ln.SetUnlinkOnClose(false)
 	_ = os.Chmod(socket, 0o777)
 
-	go func() { <-stop; ln.Close() }()
+	var mu sync.Mutex
+	shuttingDown := false
+	activeConns := make(map[net.Conn]struct{})
+	acceptDone := make(chan struct{})
+	defer close(acceptDone)
 
+	go func() {
+		select {
+		case <-stop:
+		case <-acceptDone:
+			return
+		}
+		_ = ln.Close()
+		mu.Lock()
+		shuttingDown = true
+		for c := range activeConns {
+			_ = c.Close()
+		}
+		activeConns = nil
+		mu.Unlock()
+	}()
+
+	var wg sync.WaitGroup
 	for {
 		conn, err := ln.AcceptUnix()
 		if err != nil {
 			break
 		}
-		go onConn(conn)
+		mu.Lock()
+		if shuttingDown {
+			mu.Unlock()
+			_ = conn.Close()
+			break
+		}
+		activeConns[conn] = struct{}{}
+		mu.Unlock()
+
+		wg.Add(1)
+		go func(c net.Conn) {
+			defer wg.Done()
+			defer func() {
+				mu.Lock()
+				if activeConns != nil {
+					delete(activeConns, c)
+				}
+				mu.Unlock()
+			}()
+			onConn(c)
+		}(conn)
 	}
 	os.Remove(socket)
+	wg.Wait()
 	return nil
 }
 
 func handleConn(conn net.Conn, policy Policy) {
+	handleConnWithStop(conn, policy, nil)
+}
+
+func handleConnWithStop(conn net.Conn, policy Policy, stop <-chan struct{}) {
 	defer conn.Close()
 
 	// Read the JSON request header up to the first newline, capped at the
@@ -229,8 +276,8 @@ func handleConn(conn net.Conn, policy Policy) {
 	// Per-request audit log (module map freezes this): "[journal] mode=.. args=..".
 	logf("[journal] mode=%s args=%s", mode, ArgsJSON(v.Args))
 
-	spawnAndStream(conn, "journalctl", v.Args, "yolo-journal: journalctl not found on host\n",
-		"yolo-journal: spawn failed: ", nil)
+	spawnAndStreamWithStop(conn, "journalctl", v.Args, "yolo-journal: journalctl not found on host\n",
+		"yolo-journal: spawn failed: ", nil, stop)
 }
 
 // lineFilter decides, per stdout line, whether it crosses to the client. nil means the
@@ -245,6 +292,16 @@ type lineFilter func(line []byte) bool
 // keep == nil pumps stdout raw. A non-nil keep reads stdout a LINE at a time and sends
 // only the lines it accepts, each with its newline; stderr is always raw.
 func spawnAndStream(conn net.Conn, name string, args []string, notFound, spawnFailed string, keep lineFilter) {
+	spawnAndStreamWithStop(conn, name, args, notFound, spawnFailed, keep, nil)
+}
+
+func spawnAndStreamWithStop(conn net.Conn, name string, args []string, notFound, spawnFailed string, keep lineFilter, stop <-chan struct{}) {
+	select {
+	case <-stop:
+		return
+	default:
+	}
+
 	cmd := exec.Command(name, args...)
 	cmd.Stdin = nil
 	// start_new_session=True (Python): isolate the child in its own session so a
@@ -322,12 +379,30 @@ func spawnAndStream(conn net.Conn, name string, args []string, notFound, spawnFa
 	// is closed after cmd.Wait.
 	exited := make(chan struct{})
 	defer close(exited)
+	connClosed := make(chan struct{})
 	go func() {
 		_, _ = io.Copy(io.Discard, conn)
+		close(connClosed)
+	}()
+	go func() {
 		select {
 		case <-exited:
+			return
+		case <-connClosed:
+		case <-stop:
+		}
+		select {
+		case <-exited:
+			return
 		default:
-			_ = cmd.Process.Signal(syscall.SIGTERM)
+		}
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		select {
+		case <-exited:
+		case <-time.After(200 * time.Millisecond):
+			_ = cmd.Process.Signal(syscall.SIGKILL)
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		}
 	}()
 

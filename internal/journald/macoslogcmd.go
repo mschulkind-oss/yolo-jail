@@ -85,7 +85,7 @@ func ServeMacosLogFrontedUnix(socket string, cfg MacosLogConfig, stop <-chan str
 			_ = conn.Close()
 			return
 		}
-		handleMacosLogConn(conn, cfg)
+		handleMacosLogConnWithStop(conn, cfg, stop)
 	})
 }
 
@@ -106,6 +106,10 @@ var lookupSandboxUID = func() (uint32, error) {
 
 // handleMacosLogConn serves one request: read the header, resolve it under mode, run `log`.
 func handleMacosLogConn(conn net.Conn, cfg MacosLogConfig) {
+	handleMacosLogConnWithStop(conn, cfg, nil)
+}
+
+func handleMacosLogConnWithStop(conn net.Conn, cfg MacosLogConfig, stop <-chan struct{}) {
 	defer conn.Close()
 	header, foundNL := readHeaderCapped(conn, MaxHeaderBytes)
 	if len(header) == 0 && !foundNL {
@@ -145,8 +149,8 @@ func handleMacosLogConn(conn net.Conn, cfg MacosLogConfig) {
 		keep = macosLogKeep(cfg.SandboxUID, plan.Live, cfg.Owner)
 	}
 	logf("[macos-log] mode=%s args=%s", mode, ArgsJSON(plan.Args))
-	spawnAndStream(conn, cfg.Bin, plan.Args,
+	spawnAndStreamWithStop(conn, cfg.Bin, plan.Args,
 		macosLogPrefix+": "+cfg.Bin+" not found on the host — this bridge reads the unified log "+
 			"of a Mac, and the loophole runs only there.\n",
-		macosLogPrefix+": spawn failed: ", keep)
+		macosLogPrefix+": spawn failed: ", keep, stop)
 }

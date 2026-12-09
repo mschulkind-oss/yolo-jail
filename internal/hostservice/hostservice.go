@@ -551,16 +551,32 @@ func serveListenerWithRequestLimit(handler Handler, ln net.Listener, stop <-chan
 	MarkStartupTraceReady()
 	Logger.Printf("serving frame protocol v%d", frameproto.ProtocolVersion)
 
+	var mu sync.Mutex
+	shuttingDown := false
+	idleConns := make(map[net.Conn]struct{})
+
 	// stop channel (explicit) OR signals (when run as a real daemon).
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
+	acceptDone := make(chan struct{})
+	defer close(acceptDone)
+	defer signal.Stop(sigCh)
 	go func() {
 		select {
 		case <-stop:
 		case <-sigCh:
 			Logger.Print("signal received, shutting down")
+		case <-acceptDone:
+			return
 		}
 		_ = ln.Close()
+		mu.Lock()
+		shuttingDown = true
+		for c := range idleConns {
+			_ = c.Close()
+		}
+		idleConns = nil
+		mu.Unlock()
 	}()
 
 	// EVERY HANDLER IS WAITED ON, and this loop returning therefore means "no request is
@@ -579,17 +595,45 @@ func serveListenerWithRequestLimit(handler Handler, ln net.Listener, stop <-chan
 	// returned while a handler still writes to a client is one that cannot be shut down
 	// deterministically by anyone, and the leak scales with in-flight requests rather than
 	// being bounded.
+	//
+	// Connections that have been accepted but have NOT yet delivered a request (idle
+	// pre-handler connections) are tracked in idleConns and closed on shutdown so
+	// inFlight.Wait() never hangs indefinitely on an idle or abandoned client socket.
 	var inFlight sync.WaitGroup
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			break
 		}
+		mu.Lock()
+		if shuttingDown {
+			mu.Unlock()
+			_ = conn.Close()
+			break
+		}
+		idleConns[conn] = struct{}{}
+		mu.Unlock()
+
 		inFlight.Add(1)
-		go func() {
+		go func(c net.Conn) {
 			defer inFlight.Done()
-			handleOneWithRequestLimit(handler, conn, readPreamble, requestLimit, validate...)
-		}()
+			defer func() {
+				mu.Lock()
+				if idleConns != nil {
+					delete(idleConns, c)
+				}
+				mu.Unlock()
+			}()
+			onRequestStart := func() bool {
+				mu.Lock()
+				defer mu.Unlock()
+				if idleConns != nil {
+					delete(idleConns, c)
+				}
+				return !shuttingDown
+			}
+			handleOneWithRequestLimitAndHook(handler, c, readPreamble, requestLimit, onRequestStart, validate...)
+		}(conn)
 	}
 	inFlight.Wait()
 	return nil
@@ -626,6 +670,10 @@ func handleOne(handler Handler, conn net.Conn, readPreamble bool) {
 }
 
 func handleOneWithRequestLimit(handler Handler, conn net.Conn, readPreamble bool, requestLimit uint32, validate ...func([]byte) error) {
+	handleOneWithRequestLimitAndHook(handler, conn, readPreamble, requestLimit, nil, validate...)
+}
+
+func handleOneWithRequestLimitAndHook(handler Handler, conn net.Conn, readPreamble bool, requestLimit uint32, onRequestStart func() bool, validate ...func([]byte) error) {
 	start := time.Now()
 	jailID := "unknown"
 	hostAsserted := false
@@ -655,7 +703,7 @@ func handleOneWithRequestLimit(handler Handler, conn net.Conn, readPreamble bool
 			// preamble is a versioned envelope meant to grow. Name the fault,
 			// never the bytes.
 			switch {
-			case errors.Is(perr, io.EOF), errors.Is(perr, io.ErrUnexpectedEOF):
+			case errors.Is(perr, io.EOF), errors.Is(perr, io.ErrUnexpectedEOF), errors.Is(perr, net.ErrClosed):
 				Logger.Printf("conn closed without a request")
 			case errors.Is(perr, svcendpoint.ErrPreambleVersion):
 				Logger.Printf("connection preamble rejected: unrecognized version")
@@ -731,6 +779,9 @@ func handleOneWithRequestLimit(handler Handler, conn net.Conn, readPreamble bool
 				jailID = s
 			}
 		}
+	}
+	if onRequestStart != nil && !onRequestStart() {
+		return
 	}
 	sess = &Session{Request: req, JailID: jailID, Fronted: readPreamble, conn: conn}
 	rc := 0

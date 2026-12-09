@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -167,5 +168,128 @@ func TestServeFrontedUnixSurvivesTheBareReadinessProbe(t *testing.T) {
 	}
 	if _, err := frameproto.ReadFrame(conn); err != nil {
 		t.Fatalf("no response after a bare probe: %v", err)
+	}
+}
+
+type acceptNotifyListener struct {
+	net.Listener
+	accepted chan struct{}
+}
+
+func (l *acceptNotifyListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err == nil {
+		select {
+		case l.accepted <- struct{}{}:
+		default:
+		}
+	}
+	return c, err
+}
+
+func TestServeListenerExitsOnSIGTERMWithIdleAcceptedConnections(t *testing.T) {
+	for _, readPreamble := range []bool{true, false} {
+		name := "without_preamble"
+		if readPreamble {
+			name = "with_preamble"
+		}
+		t.Run(name, func(t *testing.T) {
+			_ = captureLog(t)
+			raw, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			accepted := make(chan struct{}, 2)
+			ln := &acceptNotifyListener{Listener: raw, accepted: accepted}
+
+			stop := make(chan struct{})
+			done := make(chan error, 1)
+			go func() {
+				done <- serveListenerWithRequestLimit(func(s *Session) {
+					s.Stdout("pong\n")
+				}, ln, stop, readPreamble, 0)
+			}()
+
+			idle1, err := net.Dial("tcp", raw.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = idle1.Close() })
+
+			select {
+			case <-accepted:
+			case <-time.After(5 * time.Second):
+				t.Fatal("listener never accepted idle1")
+			}
+
+			if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("serveListenerWithRequestLimit returned error: %v", err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("serveListenerWithRequestLimit hung on idle accepted connection after SIGTERM")
+			}
+		})
+	}
+}
+
+func TestServeListenerWaitsForInFlightHandlerOnStop(t *testing.T) {
+	_ = captureLog(t)
+	raw, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inHandler := make(chan struct{})
+	releaseHandler := make(chan struct{})
+	stop := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- serveListenerWithRequestLimit(func(s *Session) {
+			close(inHandler)
+			<-releaseHandler
+			s.Stdout("pong\n")
+		}, raw, stop, false, 0)
+	}()
+
+	conn, err := net.Dial("tcp", raw.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := frameproto.WriteRequest(conn, []byte(`{"mode":"ping"}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-inHandler:
+	case <-time.After(5 * time.Second):
+		t.Fatal("handler never started")
+	}
+
+	close(stop)
+	close(releaseHandler)
+
+	f, err := frameproto.ReadFrame(conn)
+	if err != nil {
+		t.Fatalf("expected response from in-flight handler after stop: %v", err)
+	}
+	if f.StreamID != frameproto.StreamStdout || string(f.Payload) != "pong\n" {
+		t.Fatalf("got frame %d %q, want stdout pong", f.StreamID, f.Payload)
+	}
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("serveListenerWithRequestLimit returned error: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("serveListenerWithRequestLimit did not return after in-flight handler completed")
 	}
 }
