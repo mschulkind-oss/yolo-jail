@@ -385,6 +385,15 @@ func (o *Options) loopholeAllow(rt string, cfg *jsonx.OrderedMap) func(string) b
 			return base(name)
 		}
 	}
+	if len(o.unstartedDaemons) > 0 {
+		base := allow
+		allow = func(name string) bool {
+			if o.isUnstartedProfileDaemon(name) {
+				return false
+			}
+			return base(name)
+		}
+	}
 	return allow
 }
 
@@ -528,6 +537,15 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 	}
 	if o.runtime == "" && rt != "" {
 		o.runtime = rt
+	}
+	if len(o.unstartedDaemons) > 0 {
+		base := allow
+		allow = func(name string) bool {
+			if o.isUnstartedProfileDaemon(name) {
+				return false
+			}
+			return base(name)
+		}
 	}
 	o.startupOutcomes = nil
 	o.startupAttempt = 0

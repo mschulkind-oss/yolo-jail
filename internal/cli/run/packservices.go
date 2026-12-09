@@ -283,6 +283,26 @@ func (o *Options) withoutUnselectedProfileDaemons(cfg *jsonx.OrderedMap, packs [
 	return out
 }
 
+func (o *Options) isUnstartedProfileDaemon(name string) bool {
+	for _, d := range o.unstartedDaemons {
+		if d.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (o *Options) unstartedDaemonNames() []string {
+	if len(o.unstartedDaemons) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(o.unstartedDaemons))
+	for _, d := range o.unstartedDaemons {
+		names = append(names, d.Name)
+	}
+	return names
+}
+
 // daemonSelection is the gate's view of the effective selection for the jail-daemon payload,
 // which is composed BEFORE the channel, because the payload decides what the channel serves. A
 // `platform` gate needs each agent's provider and that provider's platform, so this composes the

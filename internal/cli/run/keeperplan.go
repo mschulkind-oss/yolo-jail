@@ -88,6 +88,11 @@ type keeperPlan struct {
 	// Services are the loopholes whose host daemons the launch disclosed the start of
 	// (plannedLoopholeNames). The keeper starts none it does not find here.
 	Services []string `json:"services"`
+	// UnstartedDaemons are the profile-served daemon names that no agent's selection this
+	// launch delivers a gate to (withoutUnselectedProfileDaemons). The keeper excludes them
+	// from plannedLoopholeNames and startLoopholesMatching so it stays in sync with the
+	// launch's jail-daemon payload and endpoint promises.
+	UnstartedDaemons []string `json:"unstarted_daemons,omitempty"`
 	// Settings are the exact frozen settings-check inputs resolved by the launching yolo. The
 	// keeper publishes these bytes after the launch's disclosure instead of rereading config.
 	Settings         map[string][]byte `json:"settings,omitempty"`

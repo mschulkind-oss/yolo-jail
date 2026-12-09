@@ -25,6 +25,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,6 +36,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // awsPayloadNames composes the jail-daemon payload a podman launch of packs would run, with
@@ -411,5 +414,163 @@ func TestAnAttachKeepsTheRunningAdaptersScopedToken(t *testing.T) {
 		if strings.Contains(body, running) {
 			t.Errorf("%s received the token although no agent selected bedrock:\n%s", agent, body)
 		}
+	}
+}
+
+// TestAWSHostDaemonAndEndpointFollowProfileSelection pins that host-daemon planning
+// (plannedLoopholeNames), endpoint promises (promisedEndpointsFor / hostServicesMountArgs),
+// spawn filtering (startLoopholesMatching), and the keeper's plan (keeperPlan / newKeeper /
+// checkPlan) stay in sync with withoutUnselectedProfileDaemons:
+//   - When aws-auth is selected as a pack but no agent's selected provider uses aws-bedrock,
+//     the launch and keeper do not plan or start the aws-auth host daemon and do not promise
+//     YOLO_SERVICE_AWS_AUTH_ENDPOINT.
+//   - When an agent's selected provider uses aws-bedrock, aws-auth continues to be planned,
+//     started, and promised its endpoint.
+func TestAWSHostDaemonAndEndpointFollowProfileSelection(t *testing.T) {
+	tree := t.TempDir()
+	materialized, problems := packload.MaterializeEmbedded(officialpacks.FS, tree)
+	if len(problems) != 0 {
+		t.Fatalf("materializing official packs: %v", problems)
+	}
+	byName := map[string]*packload.Pack{}
+	for _, p := range materialized {
+		byName[p.Name] = p
+	}
+	packNames := []string{"claude", "codex", "codex-auth", "aws-auth", "bedrock"}
+	packs := make([]*packload.Pack, 0, len(packNames))
+	for _, name := range packNames {
+		p := byName[name]
+		if p == nil {
+			t.Fatalf("missing official pack %q", name)
+		}
+		packs = append(packs, p)
+	}
+	if err := packload.WritePackTreeRecord(tree, packs); err != nil {
+		t.Fatal(err)
+	}
+
+	runCase := func(t *testing.T, useProfiles map[string]string, wantAWS bool) {
+		t.Helper()
+		o := goldenOptions(t.TempDir(), packHome(t))
+		var stderr bytes.Buffer
+		o.Stderr = &stderr
+		o.UseProfiles = useProfiles
+		cfg := awsAuthServedConfig(t, packs)
+
+		daemons := o.jailDaemonsFor(cfg, "podman", packs)
+		hasJailDaemon := slices.ContainsFunc(daemons, func(s loopholes.JailDaemonSpec) bool {
+			return s.Name == "aws-auth"
+		})
+		if hasJailDaemon != wantAWS {
+			t.Fatalf("jailDaemonsFor aws-auth = %v, want %v", hasJailDaemon, wantAWS)
+		}
+		o.noteUnstartedProfileDaemons()
+		if !wantAWS && !strings.Contains(stderr.String(), "did not start the aws-auth service") {
+			t.Fatalf("expected unstarted disclosure, got:\n%s", stderr.String())
+		}
+
+		planned := o.plannedLoopholeNames("podman", cfg)
+		if slices.Contains(planned, "aws-auth") != wantAWS {
+			t.Errorf("plannedLoopholeNames = %v, want aws-auth=%v", planned, wantAWS)
+		}
+
+		promised := o.promisedEndpointsFor("podman", cfg)
+		if slices.Contains(promised, "aws-auth") != wantAWS {
+			t.Errorf("promisedEndpointsFor = %v, want aws-auth=%v", promised, wantAWS)
+		}
+
+		mounts := strings.Join(o.hostServicesMountArgs("podman", "yolo-ws-abcd1234", cfg), " ")
+		hasEndpointEnv := strings.Contains(mounts, "YOLO_SERVICE_AWS_AUTH_ENDPOINT=")
+		if hasEndpointEnv != wantAWS {
+			t.Errorf("hostServicesMountArgs has YOLO_SERVICE_AWS_AUTH_ENDPOINT=%v, want %v (mounts=%q)",
+				hasEndpointEnv, wantAWS, mounts)
+		}
+
+		rawCfg, err := encodeConfig(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := &keeperPlan{
+			Build:            keeperBuildStamp(),
+			Workspace:        o.Workspace,
+			Cname:            "yolo-aws-plan-sync",
+			Runtime:          "podman",
+			Config:           rawCfg,
+			PackTree:         tree,
+			Packs:            packNames,
+			Services:         planned,
+			UnstartedDaemons: o.unstartedDaemonNames(),
+			RunCmd:           []string{"podman", "run"},
+		}
+		if wantAWS && len(plan.UnstartedDaemons) != 0 {
+			t.Errorf("keeperPlan.UnstartedDaemons = %v, want empty when bedrock is selected", plan.UnstartedDaemons)
+		}
+		if !wantAWS && !slices.Contains(plan.UnstartedDaemons, "aws-auth") {
+			t.Errorf("keeperPlan.UnstartedDaemons = %v, want aws-auth", plan.UnstartedDaemons)
+		}
+
+		k := newKeeper(plan, KeeperSeams{}, nil, nil, nil, nil)
+		checkedCfg, err := k.checkPlan()
+		if err != nil {
+			t.Fatalf("keeper.checkPlan refused the launch plan: %v", err)
+		}
+		kPlanned := k.o.plannedLoopholeNames("podman", checkedCfg)
+		if slices.Contains(kPlanned, "aws-auth") != wantAWS {
+			t.Errorf("keeper plannedLoopholeNames = %v, want aws-auth=%v", kPlanned, wantAWS)
+		}
+	}
+
+	t.Run("no bedrock selected", func(t *testing.T) {
+		runCase(t, nil, false)
+	})
+	t.Run("codex selects bedrock", func(t *testing.T) {
+		runCase(t, map[string]string{"codex": "bedrock"}, true)
+	})
+}
+
+// TestStartLoopholesMatchingSkipsUnstartedAWSAuth verifies that startLoopholesMatching
+// (and the keeper's Options built from keeperPlan) does not spawn the aws-auth host daemon
+// when aws-auth is unselected, and does spawn and publish its endpoint when bedrock is selected.
+func TestStartLoopholesMatchingSkipsUnstartedAWSAuth(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns a host process")
+	}
+	const name = "aws-auth"
+	socketDaemonFixture(t, name)
+
+	spawnWith := func(t *testing.T, unstarted []string, cname string) (bool, string) {
+		t.Helper()
+		var buf strings.Builder
+		o := &Options{}
+		fillDefaults(o)
+		o.Stdout, o.Stderr = &buf, &buf
+		for _, n := range unstarted {
+			o.unstartedDaemons = append(o.unstartedDaemons, packload.ProfileServedDaemon{Name: n})
+		}
+		cfg := newConfig("loopholes", newConfig(name, newConfig("enabled", true)))
+		set := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+		handles := o.startLoopholesMatching(set, cname, "podman", cfg, func(string) bool { return true })
+		socketsDir := hostServiceSocketsDir(cname, false)
+		t.Cleanup(func() {
+			o.stopLoopholes(handles, socketsDir, "", "")
+			_ = os.RemoveAll(socketsDir)
+		})
+		for _, h := range handles {
+			if h.name == name {
+				return true, h.hostPath
+			}
+		}
+		return false, ""
+	}
+
+	if started, _ := spawnWith(t, []string{name}, "yolo-aws-unselected"); started {
+		t.Fatal("startLoopholesMatching started aws-auth although it was in unstartedDaemons")
+	}
+	started, endpointPath := spawnWith(t, nil, "yolo-aws-selected")
+	if !started {
+		t.Fatal("control: startLoopholesMatching did not start aws-auth when selected")
+	}
+	if _, err := os.Stat(endpointPath); err != nil {
+		t.Errorf("started aws-auth did not publish its endpoint at %s: %v", endpointPath, err)
 	}
 }

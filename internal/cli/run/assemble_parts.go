@@ -587,18 +587,7 @@ func (o *Options) fwdSocketDir(cname string) string {
 // the directory also carries JAIL-scoped daemons' endpoint files, whose variables are
 // emitted elsewhere, so the mount is owed there even when this set is empty.
 func (o *Options) hostServicesMountArgs(rt, cname string, cfg *jsonx.OrderedMap) []string {
-	names := promisedEndpoints(rt, cfg)
-	// None for a loophole whose pointer this nested launch inherits (parentjailpointers.go): it
-	// starts no daemon, so nothing publishes the endpoint and the witness must not wait on one.
-	if inherited := o.inheritedLoopholes(rt, cfg); len(inherited) > 0 {
-		kept := names[:0:0]
-		for _, n := range names {
-			if _, ok := inherited[n]; !ok {
-				kept = append(kept, n)
-			}
-		}
-		names = kept
-	}
+	names := o.promisedEndpointsFor(rt, cfg)
 	if rt == "container" && len(names) == 0 {
 		return nil
 	}
@@ -612,6 +601,34 @@ func (o *Options) hostServicesMountArgs(rt, cname string, cfg *jsonx.OrderedMap)
 		args = append(args, "-e", hostServiceEnvVar(name)+"="+hostServiceEndpointPath(name))
 	}
 	return args
+}
+
+// promisedEndpointsFor is promisedEndpoints less the profile-served daemons that
+// withoutUnselectedProfileDaemons excluded (no agent's selection delivers a gate they serve)
+// and the loopholes whose pointer this nested launch inherits (parentjailpointers.go).
+// Neither starts a host daemon or publishes an endpoint file, so the reachability witness
+// must not wait on one.
+func (o *Options) promisedEndpointsFor(rt string, cfg *jsonx.OrderedMap) []string {
+	names := promisedEndpoints(rt, cfg)
+	if len(o.unstartedDaemons) > 0 {
+		kept := names[:0:0]
+		for _, n := range names {
+			if !o.isUnstartedProfileDaemon(n) {
+				kept = append(kept, n)
+			}
+		}
+		names = kept
+	}
+	if inherited := o.inheritedLoopholes(rt, cfg); len(inherited) > 0 {
+		kept := names[:0:0]
+		for _, n := range names {
+			if _, ok := inherited[n]; !ok {
+				kept = append(kept, n)
+			}
+		}
+		names = kept
+	}
+	return names
 }
 
 // promisedEndpoints names the loopholes whose endpoint variable this launch owes the

@@ -347,6 +347,9 @@ func newKeeper(plan *keeperPlan, seams KeeperSeams, progress, lifeline, lock *os
 	o.mcpCallbackLeases = append([]mcpsignin.CallbackLease(nil), plan.CallbackLeases...)
 	o.settingsPrepared = plan.SettingsPrepared
 	o.settingsFrozen = plan.Settings
+	for _, name := range plan.UnstartedDaemons {
+		o.unstartedDaemons = append(o.unstartedDaemons, packload.ProfileServedDaemon{Name: name})
+	}
 	o.packTree, o.packTreeHeld = plan.PackTree, plan.PackTree != ""
 	if len(plan.ScratchVolumes) > 0 {
 		o.scratchVolumes = plan.ScratchVolumes
