@@ -557,6 +557,26 @@ func TestReadableSchemaScopeAdapterIsNotWholeKeyAuthorization(t *testing.T) {
 	}
 }
 
+func TestReadableSchemaKeysTypeTopLevelStringKeys(t *testing.T) {
+	readable := schemaKeyMap(ReadableSchemaKeys())
+	for _, key := range []string{
+		"ephemeral_storage",
+		"agents_md_extra",
+		"on_request",
+		"promotion_target",
+		"shipped_skill_prefix",
+	} {
+		got, ok := readable[key]
+		if !ok {
+			t.Errorf("ReadableSchemaKeys() omits %q", key)
+			continue
+		}
+		if got.Type != SchemaTypeString {
+			t.Errorf("ReadableSchemaKeys()[%q].Type = %v, want SchemaTypeString (%v)", key, got.Type, SchemaTypeString)
+		}
+	}
+}
+
 func assertReflectedSchemaFields(t *testing.T, schema map[string]SchemaKey, path string, typ reflect.Type) {
 	t.Helper()
 	for typ.Kind() == reflect.Pointer {

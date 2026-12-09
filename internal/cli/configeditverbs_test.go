@@ -542,3 +542,61 @@ func TestRunConfigEditInvalidTOMLValueIncludesQuotingHint(t *testing.T) {
 		t.Fatalf("invalid TOML value edits changed project bytes: %q", afterProject)
 	}
 }
+
+func TestRunConfigEditSetBareAndQuotedStringKeysAndRefusesNonStringKeys(t *testing.T) {
+	project := testconfig.Workspace(t, "machine = {}\n")
+	user := testconfig.User(t, "packs = []\n")
+	t.Setenv("HOME", user.Root)
+	t.Setenv("YOLO_VERSION", "")
+
+	// Bare unquoted string/enum value on ephemeral_storage via `yolo config set`.
+	rc, out, errw := runConfigEditCapture(t, project.Root,
+		[]string{"set", "ephemeral_storage", "tmpfs", "--user"})
+	if rc != 0 || errw != "" || !strings.Contains(out, `ephemeral_storage = "tmpfs"`) {
+		t.Fatalf("bare ephemeral_storage set rc=%d stdout=%q stderr=%q", rc, out, errw)
+	}
+	if got, _ := os.ReadFile(user.Path); !bytes.Contains(got, []byte(`ephemeral_storage = "tmpfs"`)) {
+		t.Fatalf("user config missing bare ephemeral_storage value: %q", got)
+	}
+
+	// Explicit quoted TOML string continues to work on SchemaTypeString keys.
+	rc, out, errw = runConfigEditCapture(t, project.Root,
+		[]string{"set", "ephemeral_storage", `"volume"`, "--user"})
+	if rc != 0 || errw != "" || !strings.Contains(out, `"volume"`) {
+		t.Fatalf("quoted ephemeral_storage set rc=%d stdout=%q stderr=%q", rc, out, errw)
+	}
+	if got, _ := os.ReadFile(user.Path); !bytes.Contains(got, []byte(`ephemeral_storage = "volume"`)) {
+		t.Fatalf("user config missing quoted ephemeral_storage value: %q", got)
+	}
+
+	// Bare and quoted values on the other top-level SchemaTypeString keys.
+	for _, tc := range []struct {
+		key, raw, want string
+	}{
+		{"agents_md_extra", "hello", "hello"},
+		{"agents_md_extra", `"hello world"`, "hello world"},
+		{"on_request", "notify-send", "notify-send"},
+		{"promotion_target", "local", "local"},
+		{"shipped_skill_prefix", "yolo", "yolo"},
+	} {
+		got, err := parseConfigEditValue(tc.raw, []configdoc.Step{{Key: tc.key}})
+		if err != nil || got != tc.want {
+			t.Fatalf("parseConfigEditValue(%q, %q) = (%#v, %v), want (%q, nil)", tc.raw, tc.key, got, err, tc.want)
+		}
+	}
+
+	// Non-string keys continue to refuse non-TOML bare values and non-string types.
+	for _, tc := range []struct {
+		key, raw string
+	}{
+		{"machine.gpu.enabled", "yes"},
+		{"machine.resources.pids_limit", "many"},
+		{"machine.resources.pids_limit", `"10"`},
+	} {
+		rc, out, errw = runConfigEditCapture(t, project.Root,
+			[]string{"set", tc.key, tc.raw, "--project"})
+		if rc == 0 || out != "" || errw == "" {
+			t.Fatalf("non-string key %s=%s unexpectedly succeeded: rc=%d stdout=%q stderr=%q", tc.key, tc.raw, rc, out, errw)
+		}
+	}
+}
