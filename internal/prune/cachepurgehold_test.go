@@ -205,3 +205,29 @@ func TestManualPruneStopsTheCachePurgeAtItsBudget(t *testing.T) {
 		t.Errorf("a purge cut short must say it is partial and how to continue:\n%s", buf.String())
 	}
 }
+
+// TestCachePurgeDefaultSubdirsIncludesPnpmAndYarn pins that pnpm and yarn (both recognized
+// hostcas cache segments under ~/.cache) are covered by CachePurgeDefaultSubdirs and purged
+// by age while still holding lock/token files.
+func TestCachePurgeDefaultSubdirsIncludesPnpmAndYarn(t *testing.T) {
+	root := t.TempDir()
+	agedTree(t, root,
+		"pnpm/metadata-v1.3/pkg.json",
+		"pnpm/.lock",
+		"yarn/v6/pkg.tgz",
+		"yarn/auth-token",
+	)
+	fresh := filepath.Join(root, "yarn", "v6", "fresh.tgz")
+	must(t, os.WriteFile(fresh, []byte("new"), 0o644))
+
+	_, files := PurgeCacheByAge(root, CachePurgeDefaultSubdirs, nil, 30, true, time.Now())
+	if files != 2 {
+		t.Fatalf("purged %d files, want 2 (pnpm/metadata-v1.3/pkg.json and yarn/v6/pkg.tgz)", files)
+	}
+	if present(root, "pnpm/metadata-v1.3/pkg.json") || present(root, "yarn/v6/pkg.tgz") {
+		t.Error("expected old pnpm and yarn cache files to be purged")
+	}
+	if !present(root, "pnpm/.lock") || !present(root, "yarn/auth-token") || !present(root, "yarn/v6/fresh.tgz") {
+		t.Error("expected lock, token, and fresh files to be retained")
+	}
+}

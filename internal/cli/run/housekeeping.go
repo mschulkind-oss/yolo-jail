@@ -767,11 +767,8 @@ func (o *Options) reapSupersededStoreOutputs(rt string, guard prune.Guard) {
 // which is P3, and the reason they were never reclaimed is the same one that let
 // 404 GiB accrue — nothing ran the reaper.
 //
-// The captures class is deliberately NOT here: capture.PruneSupersededCaptures
-// needs the CaptureRecords reader `yolo prune` constructs, and wiring a second
-// copy of that into the launch path would be a second definition of what a
-// superseded capture is. It stays a `yolo prune` class until that reader has one
-// home.
+// The captures class runs through capturesAuthority() in runStorePass (and in
+// runMacosUserHousekeeping), sharing prune.DefaultCaptureRecords / o.CaptureRecords.
 func (o *Options) reapSmallAutomaticClasses(rt, launchingCname string, guard prune.Guard) {
 	if o.inJail() {
 		return

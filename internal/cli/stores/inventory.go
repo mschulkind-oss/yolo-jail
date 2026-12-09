@@ -336,7 +336,7 @@ func cachePurgeCovers(seg string) bool {
 // as unreclaimed until someone adds it here, where a store whose reclaimer was
 // deleted would otherwise keep claiming one forever.
 var stateReclaimers = map[string]Reclaimer{
-	"captures": {Func: "capture.PruneSupersededCaptures", Detail: "newest per program", Trigger: "yolo prune --apply"},
+	"captures": {Func: "capture.PruneSupersededCaptures", Detail: "newest per program", Trigger: "yolo prune --apply; post-launch slot, daily"},
 	"agents":   {Func: "PruneOrphanAgentStaging", Detail: "liveness-gated", Trigger: "yolo prune --apply"},
 	"build":    {Func: "PruneOrphanImageRoots", Detail: "+ legacy build roots, dangling out-links", Trigger: "yolo prune --apply"},
 	"home":     {Func: "PruneShadowedHome", Detail: "overlay-masked seeds", Trigger: "yolo prune --apply"},

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
@@ -743,4 +744,107 @@ func TestProducerEventsCoalesceIntoTheRegisteredPass(t *testing.T) {
 	if runs != 1 {
 		t.Fatalf("the coalesced request ran the registered pass %d times, want 1", runs)
 	}
+}
+
+// TestCapturesAuthorityReapsSupersededCapturesAndDebounces pins that the housekeeping slot's
+// capturesAuthority reaps superseded capture entries (retaining the newest per (bin, platform)),
+// debounces daily, and honors YOLO_NO_AUTO_IMAGE_REAP.
+func TestCapturesAuthorityReapsSupersededCapturesAndDebounces(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+
+	seedEntry := func(t *testing.T, store *capture.Store, content string) string {
+		t.Helper()
+		src, err := store.Stage(content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(src, "bin"), []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		res, err := store.Admit(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Key
+	}
+
+	t.Run("reaps superseded and debounces", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		t.Setenv(autoReapOptOutEnv, "")
+		store := &capture.Store{Dir: paths.CapturesDir()}
+		oldKey := seedEntry(t, store, "old-v1")
+		newKey := seedEntry(t, store, "new-v2")
+		supersededKey := seedEntry(t, store, "superseded-v0")
+
+		recs := map[string][]capture.Record{
+			oldKey:        {{Key: oldKey, Bin: "claude", Platform: "linux/amd64", Time: now.Add(-2 * time.Hour)}},
+			newKey:        {{Key: newKey, Bin: "claude", Platform: "linux/amd64", Time: now.Add(-1 * time.Hour)}},
+			supersededKey: {{Key: supersededKey, Bin: "claude", Platform: "linux/amd64", Time: now.Add(-3 * time.Hour)}},
+		}
+
+		o := &Options{
+			Workspace: t.TempDir(),
+			Now:       func() time.Time { return now },
+			Getenv:    func(string) string { return "" },
+			CaptureRecords: func(dir string) ([]capture.Record, error) {
+				return recs[filepath.Base(dir)], nil
+			},
+		}
+		fillDefaults(o)
+		rep := o.maintainStores(func(prune.Guard) []storegc.Authority {
+			return []storegc.Authority{o.capturesAuthority()}
+		})
+		if len(rep.Results) != 1 || rep.Results[0].Verdict != storegc.VerdictDone {
+			t.Fatalf("maintainStores = %+v, want VerdictDone", rep.Results)
+		}
+		if _, err := os.Stat(capture.TreeDir(store.AutoEntryDir(oldKey))); !os.IsNotExist(err) {
+			t.Errorf("expected oldKey tree to be reaped, stat err = %v", err)
+		}
+		if _, err := os.Stat(capture.TreeDir(store.AutoEntryDir(newKey))); err != nil {
+			t.Errorf("expected newest newKey tree to be kept, stat err = %v", err)
+		}
+
+		// A second pass within the debounce interval must not start new retirements.
+		evenNewerKey := seedEntry(t, store, "newest-v3")
+		recs[evenNewerKey] = []capture.Record{{Key: evenNewerKey, Bin: "claude", Platform: "linux/amd64", Time: now}}
+		o.Now = func() time.Time { return now.Add(time.Hour) }
+		o.maintainStores(func(prune.Guard) []storegc.Authority {
+			return []storegc.Authority{o.capturesAuthority()}
+		})
+		if _, err := os.Stat(capture.TreeDir(store.AutoEntryDir(newKey))); err != nil {
+			t.Errorf("debounced pass should not reap newKey yet, stat err = %v", err)
+		}
+	})
+
+	t.Run("honors opt-out", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		t.Setenv(autoReapOptOutEnv, "1")
+		store := &capture.Store{Dir: paths.CapturesDir()}
+		oldKey := seedEntry(t, store, "old-v1")
+		newKey := seedEntry(t, store, "new-v2")
+		recs := map[string][]capture.Record{
+			oldKey: {{Key: oldKey, Bin: "claude", Platform: "linux/amd64", Time: now.Add(-2 * time.Hour)}},
+			newKey: {{Key: newKey, Bin: "claude", Platform: "linux/amd64", Time: now.Add(-1 * time.Hour)}},
+		}
+		o := &Options{
+			Workspace: t.TempDir(),
+			Now:       func() time.Time { return now },
+			Getenv: func(k string) string {
+				if k == autoReapOptOutEnv {
+					return "1"
+				}
+				return ""
+			},
+			CaptureRecords: func(dir string) ([]capture.Record, error) {
+				return recs[filepath.Base(dir)], nil
+			},
+		}
+		fillDefaults(o)
+		o.maintainStores(func(prune.Guard) []storegc.Authority {
+			return []storegc.Authority{o.capturesAuthority()}
+		})
+		if _, err := os.Stat(capture.TreeDir(store.AutoEntryDir(oldKey))); err != nil {
+			t.Errorf("opted-out pass must not reap oldKey, stat err = %v", err)
+		}
+	})
 }

@@ -75,14 +75,43 @@ func plainFamily(fam storegc.Family, fn func()) storegc.Authority {
 	}}
 }
 
-// capturesAuthority resumes capture retirements already authorized and recorded durably,
-// protected by every key a jail was handed. It starts no new retirement: choosing victims is
-// the coordinator's policy snapshot, which a later task feeds. Host-only: in-jail the store
-// is a read-only bind.
+// capturesAuthority resumes any interrupted capture retirements and, once per day (debounced
+// via the "captures" stamp and honoring YOLO_NO_AUTO_IMAGE_REAP), reaps superseded capture
+// entries via capture.PruneSupersededCapturesWithOptions (the complement of capture.Select,
+// OQ-PD17), protected by every key a jail was handed (HandedForkKeys). Host-only: in-jail
+// the store is a read-only bind.
 func (o *Options) capturesAuthority() storegc.Authority {
 	return storegc.FuncAuthority{Of: storegc.FamilyCaptures, Fn: func(p *storegc.Pass) storegc.Result {
 		if o.inJail() {
 			return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "in-jail"}
+		}
+		if o.Getenv(autoReapOptOutEnv) == "" {
+			if due, done := o.classDebounce("captures"); due {
+				records := o.CaptureRecords
+				if records == nil {
+					records = prune.DefaultCaptureRecords
+				}
+				reap, err := capture.PruneSupersededCapturesWithOptions(
+					context.Background(),
+					paths.CapturesDir(),
+					records,
+					true,
+					capture.RetireOptions{ProtectedKeys: HandedForkKeys},
+				)
+				p.Spend(1, false)
+				if err != nil {
+					return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: err.Error()}
+				}
+				done()
+				if len(reap.Resumed) > 0 {
+					o.housekeepingNote("captures: continued %d interrupted retirement(s)", len(reap.Resumed))
+				}
+				if len(reap.Entries) > 0 {
+					o.housekeepingNote("captures: reclaimed %s across %d superseded entry(ies)",
+						prune.FmtBytes(reap.Bytes), len(reap.Entries))
+				}
+				return storegc.Result{Verdict: storegc.VerdictDone}
+			}
 		}
 		store := &capture.Store{Dir: paths.CapturesDir()}
 		keys, err := store.ResumeRetirements(context.Background(), capture.RetireOptions{

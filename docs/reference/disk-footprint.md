@@ -275,7 +275,7 @@ measure and (with consent) purge, the mise store's measure and (with consent) re
 agent-staging orphans with retired loophole state, the launching workspace's agent logs (every
 launch, no stamp), [orphaned per-jail
 state](#orphaned-per-jail-state), image tars, superseded flake-bundle generations, unused
-[development bundles](#development-bundles), and the start of the detached scratch-volume remover
+[development bundles](#development-bundles), superseded install captures (`captures/`), and the start of the detached scratch-volume remover
 ([`durable-scratch-space.md`](jail-home.md)). `runHousekeeping` is the
 list.
 
@@ -309,6 +309,7 @@ program, and none of the slot's stores grows at that notch.
 | Development bundles (`just dev`) | automatic, and after each new bundle is published | the runtime and the process table say what is in use; regeneration is a rebuild | the newest three, plus any in use |
 | [Orphaned per-jail state](#orphaned-per-jail-state) | automatic, in a jail too | tri-state gated; the next launch writes each file again, and an approval or pointer goes only once its workspace is gone | swept once untouched past its age floor |
 | yolo's own unrooted store outputs | automatic, host-only | every running jail's prefix is rooted ([OQ-BF4](#why-its-this-way)), and nix refuses a live path | deleted by name |
+| Superseded install captures (`captures/`) | automatic, host-only | complement of `capture.Select` ([OQ-PD17](program-delivery/rulings.md#OQ-PD17)); reflinked destinations survive source unlink | newest per `(bin, platform)` |
 | Shared cache, older than its age cutoff | **offered**, then automatic | regeneration is a re-download of unknown size | age purge, once consented |
 | Unused mise tool versions | **offered**, then automatic | regeneration is a re-download for a workspace that returns | versions no jail used within the window, once consented |
 | Untagged Podman rows | automatic for labelled rows; never for rows older than the label | a row without the label carries no evidence it is yolo's | listed by `yolo stores` |
@@ -1070,7 +1071,7 @@ only place the values themselves are stated.
 | Offer re-ask after "not now" | 7 days | `offerReAskAfter` (`internal/cli/run/offer.go`) |
 | Cache walk and purge budget | 60 s per pass | `prune.CachePurgeBudget` |
 | Cache age cutoff | 30 days | `yolo prune --cache-age` default |
-| Cache purge default subdirs | uv, pip, npm, go-build, mise, pex, pants, node-gyp, gopls, nce | `prune.CachePurgeDefaultSubdirs` |
+| Cache purge default subdirs | uv, pip, npm, pnpm, yarn, go-build, mise, pex, pants, node-gyp, gopls, nce | `prune.CachePurgeDefaultSubdirs` |
 | Cache purge place between passes | `build/cache-purge-progress.json` | `prune.CachePurgeProgressName` |
 | Copilot self-update versions kept | the newest 3 complete per platform; an older one goes once a newer complete one is 7 days old and no running jail predates it | `prune.CopilotPkgKeep`, `prune.CopilotPkgGrace` |
 | Image-tar keep | 0 on podman, 3 on Apple Container | `prune.ResolveImageCacheKeep`, `ImageCacheKeepAppleContainer` |

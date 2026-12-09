@@ -25,7 +25,7 @@ import (
 // go-build stays on the list because removing it is a behaviour change with no
 // bytes behind it, but it must never be cited as evidence that this purge works.
 var CachePurgeDefaultSubdirs = []string{
-	"uv", "pip", "npm", "go-build", "mise", "pex", "pants", "node-gyp", "gopls", "nce",
+	"uv", "pip", "npm", "pnpm", "yarn", "go-build", "mise", "pex", "pants", "node-gyp", "gopls", "nce",
 }
 
 // CachePurgeHeavySubdirs are opt-in age-purge subdirs with a meaningful re-fetch

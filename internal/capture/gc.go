@@ -92,7 +92,7 @@ import (
 //     nothing, because the reader's failure mode is a MISS with a vendor-installer fallback
 //     rather than a failed launch.
 //   - P7 (safe at an arbitrary moment): held by the two above plus the marker-first ordering.
-//     The trigger is still a human typing `yolo prune`; nothing on the launch path calls this.
+//     Called by `yolo prune --apply` and daily by the launch housekeeping slot (`capturesAuthority`).
 
 // Superseded names one program a reaped entry recorded, and the entry that won it.
 type Superseded struct {
