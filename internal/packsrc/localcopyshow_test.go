@@ -85,20 +85,37 @@ func TestEveryWorkingTreeLineCarriesTheFileCount(t *testing.T) {
 		want  string
 	}{
 		{name: "equal", want: "; 1 file)"},
-		{name: "equal dirty", dirty: true, want: "2 files uncommitted (1 untracked); 2 files)",
+		{name: "equal dirty (dirty = false)", want: "2 uncommitted files (1 untracked) ignored (dirty = false; set dirty = true to include); 1 file)",
+			setup: func(t *testing.T, f *localCopyFixture) {
+				write(t, filepath.Join(f.clone, "new.md"), "n")
+				write(t, filepath.Join(f.clone, "pack.json"), "{}")
+			}},
+		{name: "equal dirty", dirty: true, want: "2 uncommitted files (1 untracked) included (dirty = true); 2 files)",
 			setup: func(t *testing.T, f *localCopyFixture) {
 				write(t, filepath.Join(f.clone, "new.md"), "n")
 				write(t, filepath.Join(f.clone, "pack.json"), "{}")
 			}},
 		{name: "ahead", want: "1 unpushed commit; 2 files)",
 			setup: func(t *testing.T, f *localCopyFixture) { commitFile(t, f.clone, "mine.md", "m") }},
-		{name: "behind dirty", dirty: true, want: "(working tree, dirty = true; 2 files) is behind origin by 1 and has uncommitted changes",
+		{name: "behind dirty", dirty: true, want: "(working tree, dirty = true, 1 uncommitted file (1 untracked) included (dirty = true); 2 files) is behind origin by 1 and has uncommitted changes",
 			setup: func(t *testing.T, f *localCopyFixture) {
 				f.push(t, "t.md")
 				write(t, filepath.Join(f.clone, "w.md"), "w")
 			}},
 		{name: "diverged", want: "(committed branch tip main; 2 files) has diverged from origin",
 			setup: func(t *testing.T, f *localCopyFixture) { f.push(t, "t.md"); commitFile(t, f.clone, "mine.md", "m") }},
+		{name: "diverged dirty (dirty = false)", want: "(committed branch tip main, 1 uncommitted file (1 untracked) ignored (dirty = false; set dirty = true to include); 2 files) has diverged from origin",
+			setup: func(t *testing.T, f *localCopyFixture) {
+				f.push(t, "t.md")
+				commitFile(t, f.clone, "mine.md", "m")
+				write(t, filepath.Join(f.clone, "w.md"), "w")
+			}},
+		{name: "diverged dirty (dirty = true)", dirty: true, want: "(working tree, dirty = true, 1 uncommitted file (1 untracked) included (dirty = true); 3 files) has diverged from origin",
+			setup: func(t *testing.T, f *localCopyFixture) {
+				f.push(t, "t.md")
+				commitFile(t, f.clone, "mine.md", "m")
+				write(t, filepath.Join(f.clone, "w.md"), "w")
+			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newLocalCopyFixture(t)

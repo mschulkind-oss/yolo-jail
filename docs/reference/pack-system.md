@@ -4707,7 +4707,7 @@ runs, and writes the decision as the pack's launch record, `checks/local-<slug>.
 - **The line** is `<pack>  local ~/src/tillr (working tree, …; N files)` or `<pack>  origin main <short> (…)`. The path
   is written with `~` for the home directory (`packsrc.TildePath`), also inside the commands the line names. **Every
   working-tree line ends its parenthetical with `; N files`**, the pack's file set ([What is staged](local-pack-clones.md#what-is-staged)), and a dirty tree
-  adds `N files uncommitted` and, when any are new, `(M untracked)`. A launch, `yolo pack update` and `yolo pack
+  adds `N uncommitted file(s)`, with `(M untracked)` when any are new, followed by `ignored (dirty = false; set dirty = true to include)` or `included (dirty = true)`. A launch, `yolo pack update` and `yolo pack
   install` print it, a warning to stderr with the `Warning:` prefix.
 - **`yolo pack update` never writes to the clone**, never pulls, and claims no pin for a working-tree copy: the lockfile
   pins origin's copy only, and `yolo pack status` says `no pin` for a pack that has only run a clone. An update that

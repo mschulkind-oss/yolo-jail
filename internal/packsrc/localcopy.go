@@ -204,12 +204,14 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 	}
 	uncommitted := ""
 	if n := f.Changed + f.Untracked; n > 0 {
-		uncommitted = fmt.Sprintf("%d %s uncommitted", n, plural(n, "file", "files"))
+		uncommitted = fmt.Sprintf("%d uncommitted %s", n, plural(n, "file", "files"))
 		if f.Untracked > 0 {
 			uncommitted += fmt.Sprintf(" (%d untracked)", f.Untracked)
 		}
-		if !f.LocalDirty {
-			uncommitted += ", ignored unless dirty = true"
+		if f.LocalDirty {
+			uncommitted += " included (dirty = true)"
+		} else {
+			uncommitted += " ignored (dirty = false; set dirty = true to include)"
 		}
 	}
 	describe := func(parts ...string) string {
@@ -222,7 +224,7 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 		return "local " + f.shown() + " (" + strings.Join(out, ", ") + f.fileCount() + ")"
 	}
 	modeDesc := modeLabel
-	if !f.LocalDirty && uncommitted != "" {
+	if uncommitted != "" {
 		modeDesc += ", " + uncommitted
 	}
 	push := func(args ...string) string {
@@ -257,8 +259,8 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 			return working(relRewritten, true, describe("origin was rewritten, so the clone is stale: "+witness)+" — to move your changes onto origin: "+git("stash")+", "+reset+", "+git("stash", "pop"))
 		}
 		ignored := ""
-		if d.Dirty {
-			ignored = "; uncommitted changes ignored unless dirty = true"
+		if uncommitted != "" {
+			ignored = "; " + uncommitted
 		}
 		return origin(relRewritten, "clone "+f.shown()+" is stale: "+witness+ignored+" — "+reset, true)
 	case f.Ahead > 0 && f.Behind > 0 && f.Unrelated:
@@ -286,9 +288,9 @@ func decideLocalCopy(f localFacts) LocalCopyDecision {
 		return working(relAhead, false, describe(fmt.Sprintf("%d unpushed %s", f.Ahead, plural(f.Ahead, "commit", "commits"))))
 	case f.LocalDirty && d.Dirty:
 		return working(relBehind, true, fmt.Sprintf("local %s (%s%s) is behind origin by %d and has uncommitted changes — %s",
-			f.shown(), modeLabel, f.fileCount(), f.Behind, git("pull")))
+			f.shown(), modeDesc, f.fileCount(), f.Behind, git("pull")))
 	case d.Dirty:
-		return origin(relBehind, fmt.Sprintf("clone is %d behind origin (uncommitted changes ignored unless dirty = true) — %s", f.Behind, git("pull")), false)
+		return origin(relBehind, fmt.Sprintf("clone is %d behind origin (%s) — %s", f.Behind, uncommitted, git("pull")), false)
 	}
 	return origin(relBehind, fmt.Sprintf("clone is %d behind origin and clean — %s", f.Behind, git("pull")), false)
 }

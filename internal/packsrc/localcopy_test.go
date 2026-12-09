@@ -95,14 +95,14 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 				write(t, filepath.Join(f.clone, "new.md"), "new")
 				return f.source, f.clone
 			},
-			lines: []string{"committed branch tip main", "equal to origin", "2 files uncommitted (1 untracked), ignored unless dirty = true"}},
+			lines: []string{"committed branch tip main", "equal to origin", "2 uncommitted files (1 untracked) ignored (dirty = false; set dirty = true to include)"}},
 		{name: "equal and dirty (dirty = true)", dirty: true, copy: CopyWorkingTree, rel: "equal",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				write(t, filepath.Join(f.clone, "pack.json"), `{"name":"edited"}`)
 				write(t, filepath.Join(f.clone, "new.md"), "new")
 				return f.source, f.clone
 			},
-			lines: []string{"working tree, dirty = true", "equal to origin", "2 files uncommitted", "1 untracked"}},
+			lines: []string{"working tree, dirty = true", "equal to origin", "2 uncommitted files (1 untracked) included (dirty = true)"}},
 		{name: "ahead", copy: CopyWorkingTree, rel: "ahead",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				commitFile(t, f.clone, "mine.md", "mine")
@@ -128,14 +128,14 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 				write(t, filepath.Join(f.clone, "wip.md"), "wip")
 				return f.source, f.clone
 			},
-			lines: []string{"origin main %O (clone is 1 behind origin (uncommitted changes ignored unless dirty = true) — git -C %Q pull)"}},
+			lines: []string{"origin main %O (clone is 1 behind origin (1 uncommitted file (1 untracked) ignored (dirty = false; set dirty = true to include)) — git -C %Q pull)"}},
 		{name: "behind and dirty runs the working tree (dirty = true)", dirty: true, copy: CopyWorkingTree, warn: true, rel: "behind",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				f.push(t, "theirs.md")
 				write(t, filepath.Join(f.clone, "wip.md"), "wip")
 				return f.source, f.clone
 			},
-			lines: []string{"local %C (working tree, dirty = true; 2 files) is behind origin by 1 and has uncommitted changes — git -C %Q pull"}},
+			lines: []string{"local %C (working tree, dirty = true, 1 uncommitted file (1 untracked) included (dirty = true); 2 files) is behind origin by 1 and has uncommitted changes — git -C %Q pull"}},
 		{name: "diverged", copy: CopyWorkingTree, warn: true, rel: "diverged",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				f.push(t, "theirs.md")
@@ -144,6 +144,24 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 			},
 			lines: []string{"diverged from origin", "1 unpushed", "1 behind", "only in the clone: ",
 				"if origin is the newer side: git -C %Q reset --hard origin/main"}},
+		{name: "diverged and dirty (dirty = false)", copy: CopyWorkingTree, warn: true, rel: "diverged",
+			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
+				f.push(t, "theirs.md")
+				commitFile(t, f.clone, "mine.md", "mine")
+				write(t, filepath.Join(f.clone, "wip.md"), "wip")
+				return f.source, f.clone
+			},
+			lines: []string{"committed branch tip main, 1 uncommitted file (1 untracked) ignored (dirty = false; set dirty = true to include)",
+				"diverged from origin"}},
+		{name: "diverged and dirty (dirty = true)", dirty: true, copy: CopyWorkingTree, warn: true, rel: "diverged",
+			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
+				f.push(t, "theirs.md")
+				commitFile(t, f.clone, "mine.md", "mine")
+				write(t, filepath.Join(f.clone, "wip.md"), "wip")
+				return f.source, f.clone
+			},
+			lines: []string{"working tree, dirty = true, 1 uncommitted file (1 untracked) included (dirty = true)",
+				"diverged from origin"}},
 		{name: "origin rewritten, clone was once origin's tip", copy: CopyOrigin, warn: true, rel: "rewritten",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				f.push(t, "theirs.md")
@@ -168,7 +186,7 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 				return f.source, f.clone
 			},
 			lines: []string{"origin main %O (clone %C is stale: its tip was once origin's tip and origin was rewritten",
-				"uncommitted changes ignored unless dirty = true", "git -C %Q reset --hard origin/main)"}},
+				"1 uncommitted file (1 untracked) ignored (dirty = false; set dirty = true to include)", "git -C %Q reset --hard origin/main)"}},
 		{name: "origin rewritten, clone dirty runs the working tree (dirty = true)", dirty: true, copy: CopyWorkingTree, warn: true, rel: "rewritten",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
 				f.push(t, "theirs.md")
@@ -180,7 +198,7 @@ func TestTheCopyDecisionOverRealClones(t *testing.T) {
 				write(t, filepath.Join(f.clone, "wip.md"), "wip")
 				return f.source, f.clone
 			},
-			lines: []string{"working tree, dirty = true", "origin was rewritten", "1 file uncommitted",
+			lines: []string{"working tree, dirty = true", "origin was rewritten", "1 uncommitted file (1 untracked) included (dirty = true)",
 				"git -C %Q stash, git -C %Q reset --hard origin/main, git -C %Q stash pop"}},
 		{name: "clone absent", copy: CopyOrigin, rel: "absent",
 			setup: func(t *testing.T, f *localCopyFixture) (string, string) {
@@ -328,5 +346,170 @@ func write(t *testing.T, path, body string) {
 	}
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDecideLocalCopyUncommittedWording(t *testing.T) {
+	base := localFacts{
+		Name:         "tillr",
+		Ref:          "main",
+		Repo:         "https://example.com/tillr.git",
+		Path:         "/home/me/src/tillr",
+		Home:         "/home/me",
+		OriginCommit: "1111111111111111111111111111111111111111",
+		CloneCommit:  "1111111111111111111111111111111111111111",
+		Files:        41,
+		Verified:     true,
+		Now:          time.Unix(1_800_000_000, 0),
+	}
+	for _, tc := range []struct {
+		name  string
+		mod   func(*localFacts)
+		copy  LocalCopy
+		rel   string
+		wants []string
+	}{
+		{
+			name:  "equal singular dirty=false",
+			mod:   func(f *localFacts) { f.Changed = 1 },
+			copy:  CopyWorkingTree,
+			rel:   relEqual,
+			wants: []string{"committed branch tip main, equal to origin, 1 uncommitted file ignored (dirty = false; set dirty = true to include); 41 files"},
+		},
+		{
+			name:  "equal singular dirty=true",
+			mod:   func(f *localFacts) { f.Changed = 1; f.LocalDirty = true },
+			copy:  CopyWorkingTree,
+			rel:   relEqual,
+			wants: []string{"working tree, dirty = true, equal to origin, 1 uncommitted file included (dirty = true); 41 files"},
+		},
+		{
+			name:  "equal plural untracked dirty=false",
+			mod:   func(f *localFacts) { f.Changed = 1; f.Untracked = 1 },
+			copy:  CopyWorkingTree,
+			rel:   relEqual,
+			wants: []string{"committed branch tip main, equal to origin, 2 uncommitted files (1 untracked) ignored (dirty = false; set dirty = true to include); 41 files"},
+		},
+		{
+			name:  "equal plural untracked dirty=true",
+			mod:   func(f *localFacts) { f.Changed = 1; f.Untracked = 1; f.LocalDirty = true },
+			copy:  CopyWorkingTree,
+			rel:   relEqual,
+			wants: []string{"working tree, dirty = true, equal to origin, 2 uncommitted files (1 untracked) included (dirty = true); 41 files"},
+		},
+		{
+			name:  "equal clean dirty=false",
+			mod:   func(f *localFacts) {},
+			copy:  CopyWorkingTree,
+			rel:   relEqual,
+			wants: []string{"local ~/src/tillr (committed branch tip main, equal to origin; 41 files)"},
+		},
+		{
+			name:  "behind plural untracked dirty=false",
+			mod:   func(f *localFacts) { f.CloneCommit = "2222222"; f.Behind = 1; f.Changed = 1; f.Untracked = 1 },
+			copy:  CopyOrigin,
+			rel:   relBehind,
+			wants: []string{"origin main 11111111 (clone is 1 behind origin (2 uncommitted files (1 untracked) ignored (dirty = false; set dirty = true to include)) — git -C ~/src/tillr pull)"},
+		},
+		{
+			name:  "behind singular dirty=true",
+			mod:   func(f *localFacts) { f.CloneCommit = "2222222"; f.Behind = 1; f.Changed = 1; f.LocalDirty = true },
+			copy:  CopyWorkingTree,
+			rel:   relBehind,
+			wants: []string{"local ~/src/tillr (working tree, dirty = true, 1 uncommitted file included (dirty = true); 41 files) is behind origin by 1 and has uncommitted changes — git -C ~/src/tillr pull"},
+		},
+		{
+			name:  "behind clean",
+			mod:   func(f *localFacts) { f.CloneCommit = "2222222"; f.Behind = 1 },
+			copy:  CopyOrigin,
+			rel:   relBehind,
+			wants: []string{"origin main 11111111 (clone is 1 behind origin and clean — git -C ~/src/tillr pull)"},
+		},
+		{
+			name: "diverged plural untracked dirty=false",
+			mod: func(f *localFacts) {
+				f.CloneCommit = "2222222"
+				f.Ahead = 1
+				f.Behind = 1
+				f.Changed = 1
+				f.Untracked = 1
+			},
+			copy:  CopyWorkingTree,
+			rel:   relDiverged,
+			wants: []string{"local ~/src/tillr (committed branch tip main, 2 uncommitted files (1 untracked) ignored (dirty = false; set dirty = true to include); 41 files) has diverged from origin"},
+		},
+		{
+			name: "diverged plural untracked dirty=true",
+			mod: func(f *localFacts) {
+				f.CloneCommit = "2222222"
+				f.Ahead = 1
+				f.Behind = 1
+				f.Changed = 1
+				f.Untracked = 1
+				f.LocalDirty = true
+			},
+			copy:  CopyWorkingTree,
+			rel:   relDiverged,
+			wants: []string{"local ~/src/tillr (working tree, dirty = true, 2 uncommitted files (1 untracked) included (dirty = true); 41 files) has diverged from origin"},
+		},
+		{
+			name: "diverged pushsafe dirty=true",
+			mod: func(f *localFacts) {
+				f.CloneCommit = "2222222"
+				f.Ahead = 1
+				f.Behind = 1
+				f.PushSafe = true
+				f.Changed = 1
+				f.LocalDirty = true
+			},
+			copy:  CopyWorkingTree,
+			rel:   relDiverged,
+			wants: []string{"local ~/src/tillr (working tree, dirty = true, 1 uncommitted file included (dirty = true); 41 files) has diverged from origin"},
+		},
+		{
+			name: "rewritten dirty=false",
+			mod: func(f *localFacts) {
+				f.CloneCommit = "2222222"
+				f.Ahead = 1
+				f.Behind = 1
+				f.Rewritten = true
+				f.Changed = 1
+				f.Untracked = 1
+			},
+			copy:  CopyOrigin,
+			rel:   relRewritten,
+			wants: []string{"; 2 uncommitted files (1 untracked) ignored (dirty = false; set dirty = true to include) — git -C ~/src/tillr reset --hard origin/main"},
+		},
+		{
+			name: "rewritten dirty=true",
+			mod: func(f *localFacts) {
+				f.CloneCommit = "2222222"
+				f.Ahead = 1
+				f.Behind = 1
+				f.Rewritten = true
+				f.Changed = 1
+				f.LocalDirty = true
+			},
+			copy:  CopyWorkingTree,
+			rel:   relRewritten,
+			wants: []string{"working tree, dirty = true", "origin was rewritten", "1 uncommitted file included (dirty = true); 41 files)"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := base
+			tc.mod(&f)
+			d := decideLocalCopy(f)
+			if d.Copy != tc.copy || d.Relation != tc.rel {
+				t.Errorf("copy/rel = (%s, %s), want (%s, %s); line=%q", d.Copy, d.Relation, tc.copy, tc.rel, d.Line)
+			}
+			if strings.Contains(d.Line, "ignored unless dirty = true") {
+				t.Errorf("line %q still contains retired wording", d.Line)
+			}
+			for _, w := range tc.wants {
+				if !strings.Contains(d.Line, w) {
+					t.Errorf("line %q lacks %q", d.Line, w)
+				}
+			}
+		})
 	}
 }
