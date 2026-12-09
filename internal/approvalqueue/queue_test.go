@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"net/http"
@@ -528,7 +529,9 @@ func TestNoSecretResidueEndToEnd(t *testing.T) {
 				p := filepath.Join("/proc", strconv.Itoa(pid), name)
 				b, err := os.ReadFile(p)
 				if err != nil {
-					if !required && os.IsNotExist(err) {
+					// Short-lived non-watch children may already have exited or be in zombie/teardown
+					// state, where Linux returns ENOENT or EACCES on /proc/<pid>/environ.
+					if !required && (errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission)) {
 						continue
 					}
 					t.Fatalf("reading %s: %v", p, err)
