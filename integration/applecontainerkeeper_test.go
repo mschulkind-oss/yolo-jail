@@ -752,8 +752,8 @@ func keeperFirstSessionQuitsAlone(t *testing.T, rt, dir, cname string) {
 	rec.strict = true // HOLDS on Apple Container, run 37133569003 (2026-10-03, container 1.1.0)
 	first := keeperHolding(t, rt, "FIRST", dir, "release-first")
 	awaitLaunchLockReleased(t, dir, first)
-	rec.expect(strings.Contains(first.combined(), "keeper: yolo internal daemon jail-keeper will hold") &&
-		regexp.MustCompile(`keeper: started, pid \d+`).MatchString(first.combined()),
+	rec.expect(strings.Contains(first.combined(), "A background yolo process keeps ") &&
+		regexp.MustCompile(`Started the background yolo process \(pid \d+\)\.`).MatchString(first.combined()),
 		"the fresh launch discloses its keeper and names its pid (JL-D21)", first.combined())
 	keeper, why := findKeeperPID(dir, 30*time.Second)
 	rec.expect(keeper != 0, "the owner-PID file names a live keeper", why)
@@ -785,7 +785,7 @@ func keeperFirstSessionQuitsAlone(t *testing.T, rt, dir, cname string) {
 	rc = rec.awaitEnd(second)
 	rec.expect(rc == 0 && strings.Contains(second.combined(), "SECOND-OUT-42"),
 		fmt.Sprintf("the last session finishes its command and returns 0 (rc %d)", rc), second.combined())
-	rec.expect(strings.Contains(second.combined(), "keeper: the last session of "+cname+" left; ending the jail"),
+	rec.expect(strings.Contains(second.combined(), "The last session of "+cname+" quit. Ending the jail."),
 		"the last quit streams the keeper's teardown (JL-D11)", second.combined())
 	rec.expect(runningContainersOn(t, rt, cname) == 0, "no container of the name is left after the last quit", "")
 	if keeper != 0 {
@@ -877,7 +877,7 @@ func keeperKilledLeavesSessionsRunning(t *testing.T, rt, dir, cname string) {
 	rc := rec.awaitEnd(first)
 	rec.expect(rc == 0 && strings.Contains(first.combined(), "FIRST-OUT-42"),
 		fmt.Sprintf("the session finishes its command and returns 0 (rc %d)", rc), first.combined())
-	rec.expect(strings.Contains(first.combined(), "This jail's keeper is gone, and this was its last session"),
+	rec.expect(strings.Contains(first.combined(), "The yolo process that kept this jail running has exited, and this was its last session"),
 		"the last session says it reaps the unkept jail (JL-D30)", first.combined())
 	rec.expect(runningContainersOn(t, rt, cname) == 0, "no container of the name is left after the unkept jail's last quit", "")
 	again := runYolo(t, dir, "echo AGAIN-$((40+2))", keeperEnv(rt))
@@ -929,7 +929,7 @@ func keeperMainClientDeath(t *testing.T, rt, dir, cname string) {
 		writeRelease(t, dir, "release-first")
 		rc := rec.awaitEnd(first)
 		rec.expect(rc == 0, fmt.Sprintf("the session returns 0 (rc %d)", rc), first.combined())
-		rec.expect(strings.Contains(first.combined(), "keeper: the last session of "+cname+" left; ending the jail"),
+		rec.expect(strings.Contains(first.combined(), "The last session of "+cname+" quit. Ending the jail."),
 			"the last quit streams the keeper's teardown", first.combined())
 	} else {
 		stepSummary(t, fmt.Sprintf("%s MEASURE main-client-death (%s): the container ENDS with the keeper's `%s run` client",
