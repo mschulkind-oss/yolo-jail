@@ -2,9 +2,9 @@
 title: "Plan: CLI visual polish — color to guide the eye"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Build Task vp1 (color StepAnnounceMiseInstall and StepAnnounceBootstrap bold cyan under NO_COLOR and update both goldens)"
+next: "Tasks vp1 (669630fb3) and vp2 are built and verified; cli-visual-polish.md is at stage: BUILT"
 depends-on:
   - cli-visual-polish.md
 tags: [plan, cli, color, polish]
@@ -13,10 +13,7 @@ summary: "Tree-grounded implementation plan for the single remaining item in cli
 
 # Plan: CLI visual polish — color to guide the eye
 
-**Status:** 2026-12-08. Completed against the tree (with the owner's 2026-12-07 ruling on
-[`OQ-VP1`](cli-visual-polish.md#decision-ledger) Option A recorded in `355a81b9b`). Everything
-else in [`cli-visual-polish.md`](cli-visual-polish.md) is already built; only the `yolo run`
-provisioning progress sub-steps (`↳ mise install`, `↳ bootstrap`) remain.
+**Status:** 2026-12-09 — **BUILT**. Task `vp1` (`669630fb3`, `feat(provision): color provisioning progress sub-steps under NO_COLOR`) landed with the owner's 2026-12-07 ruling on [`OQ-VP1`](cli-visual-polish.md#decision-ledger) Option A (recorded in `355a81b9b`), and Task `vp2` verified the combined packages (`internal/provision`, `internal/cli/run`, `internal/macosuser`, `internal/entrypoint`, `internal/tty`, and `integration`) via `go test -exec true` and targeted `-short` tests (`TestStepAnnounceColorsAndDiffersOnlyByANSI`, `TestBothBackendsComposeParseableScripts`, `TestAnAwkwardWorkspacePathCannotBreakTheScript`, `TestTheConsoleLineHonorsColor`, `TestFirstSessionBytesAreTheGolden`, `TestFinalInternalCmdIsTheGoldenWhenColorIsOn`, `TestTheContainerScriptHonorsNoColor`, `TestProvisioningFailedBannerBindsItsThreeSites`, `TestAccountCrossingArgvsAreByteIdentical`, `TestStageAndAgentShareOneEnvironment`, `TestAFailedMiseInstallStillRunsThisBackendsBootstrap`, `TestTheProvisioningStageHonorsNoColor`, `ToolSkills` tests, `TestASessionWithChangedMiseToolsInstallsThemOnce`, `TestAFailedSessionMiseInstallIsRetriedByTheNextSession`, `TestSessionMiseInstallAnnounceHonorsNoColor`, `TestEveryColorEmitterIsInventoried`, `TestNoPrivateTerminalProbe`, and `TestMacosUserStage*`) and advanced [`cli-visual-polish.md`](cli-visual-polish.md) and this plan to `stage: BUILT`.
 
 **Design:** [`cli-visual-polish.md`](cli-visual-polish.md) (ruled
 [`OQ-VP1`](cli-visual-polish.md#decision-ledger) Option A: turn `↳ mise install` and
