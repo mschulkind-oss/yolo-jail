@@ -343,10 +343,42 @@ fuzz fuzztime="10s":
 #
 # Run linter (Go: vet + staticcheck), once per GOOS this tree targets.
 lint:
-    GOOS=linux python3 scripts/go_packages.py run go vet
-    GOOS=linux python3 scripts/go_packages.py run staticcheck
-    GOOS=darwin python3 scripts/go_packages.py run go vet
-    GOOS=darwin python3 scripts/go_packages.py run staticcheck -checks=inherit,-SA4023
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    GOOS=linux python3 scripts/go_packages.py run go vet >"$tmp/linux-vet.log" 2>&1 &
+    p_lv=$!
+    GOOS=linux python3 scripts/go_packages.py run staticcheck >"$tmp/linux-sc.log" 2>&1 &
+    p_ls=$!
+    GOOS=darwin python3 scripts/go_packages.py run go vet >"$tmp/darwin-vet.log" 2>&1 &
+    p_dv=$!
+    GOOS=darwin python3 scripts/go_packages.py run staticcheck -checks=inherit,-SA4023 >"$tmp/darwin-sc.log" 2>&1 &
+    p_ds=$!
+    set +e
+    wait "$p_lv"; rc_lv=$?
+    wait "$p_ls"; rc_ls=$?
+    wait "$p_dv"; rc_dv=$?
+    wait "$p_ds"; rc_ds=$?
+    set -e
+    rc=0
+    report() {
+        local label="$1" log="$2" code="$3"
+        if [ "$code" -ne 0 ]; then
+            echo "=== $label (exit $code) ===" >&2
+            [ -s "$log" ] && cat "$log" >&2
+            if [ "$rc" -eq 0 ]; then
+                rc="$code"
+            fi
+        elif [ -s "$log" ]; then
+            cat "$log"
+        fi
+    }
+    report "GOOS=linux go vet" "$tmp/linux-vet.log" "$rc_lv"
+    report "GOOS=linux staticcheck" "$tmp/linux-sc.log" "$rc_ls"
+    report "GOOS=darwin go vet" "$tmp/darwin-vet.log" "$rc_dv"
+    report "GOOS=darwin staticcheck" "$tmp/darwin-sc.log" "$rc_ds"
+    exit "$rc"
 
 # ONE COPY OF THE LINT COMMANDS, reached by dependency rather than restated: the
 # landing gate (`check-ci`) and the interactive recipe (`check`) have to run the same

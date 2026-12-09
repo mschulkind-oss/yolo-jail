@@ -320,6 +320,82 @@ class GoPackageSelection(unittest.TestCase):
         self.assertIn(["test", "-count=1", "-timeout", "0", "./integration"], tests)
         self.assertEqual((REPO / "Justfile").read_text().count("python3 scripts/go_packages.py run"), 7)
 
+    @unittest.skipIf(JUST is None, "just is not on PATH")
+    def test_production_just_lint_runs_concurrently_with_non_interleaved_exit_propagation(self):
+        shutil.copy(REPO / "Justfile", self.root / "Justfile")
+        bindir = self.tmp / "bin-concurrent"
+        bindir.mkdir()
+        started = self.tmp / "started.txt"
+        barrier_script = (
+            f"#!{sys.executable}\n"
+            "import fcntl, os, sys, time\n"
+            "tool = os.path.basename(sys.argv[0])\n"
+            "goos = os.environ.get('GOOS', '')\n"
+            "if tool == 'go' and (len(sys.argv) < 2 or sys.argv[1] != 'vet'):\n"
+            "    os.execv(os.environ['REAL_GO'], [os.environ['REAL_GO']] + sys.argv[1:])\n"
+            "key = f'{goos}/{tool}'\n"
+            "started = os.environ['STARTED_FILE']\n"
+            "with open(started, 'a') as f:\n"
+            "    fcntl.flock(f, fcntl.LOCK_EX)\n"
+            "    f.write(key + '\\n')\n"
+            "    f.flush()\n"
+            "deadline = time.monotonic() + 15.0\n"
+            "while time.monotonic() < deadline:\n"
+            "    if len(open(started).read().splitlines()) >= 4:\n"
+            "        break\n"
+            "    time.sleep(0.02)\n"
+            "else:\n"
+            "    sys.stderr.write(f'{key}: timed out waiting for all 4 lint passes to run concurrently\\n')\n"
+            "    sys.exit(99)\n"
+            "for i in range(1, 6):\n"
+            "    sys.stderr.write(f'{key}: line {i}\\n')\n"
+            "    sys.stderr.flush()\n"
+            "fail_map = dict(item.split('=') for item in os.environ.get('FAIL_MAP', '').split(',') if item)\n"
+            "sys.exit(int(fail_map.get(key, '0')))\n"
+        )
+        for name in ("go", "staticcheck"):
+            exe = bindir / name
+            exe.write_text(barrier_script)
+            exe.chmod(0o755)
+        env = dict(
+            self.env,
+            PATH=str(bindir) + os.pathsep + os.environ["PATH"],
+            REAL_GO=REAL_GO,
+            STARTED_FILE=str(started),
+            FAIL_MAP="linux/staticcheck=3,darwin/go=2",
+        )
+        result = subprocess.run(
+            [JUST, "--justfile", str(self.root / "Justfile"), "lint"],
+            cwd=self.root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        for key in ("linux/staticcheck", "darwin/go"):
+            block = "\n".join(f"{key}: line {i}" for i in range(1, 6))
+            self.assertIn(block, result.stderr, f"missing or interleaved block for {key}:\n{result.stderr}")
+        for key in ("linux/go", "darwin/staticcheck"):
+            block = "\n".join(f"{key}: line {i}" for i in range(1, 6))
+            self.assertIn(block, result.stdout, f"missing or interleaved block for {key}:\n{result.stdout}")
+        self.assertIn("=== GOOS=linux staticcheck (exit 3) ===", result.stderr)
+        self.assertIn("=== GOOS=darwin go vet (exit 2) ===", result.stderr)
+
+        # Verify single-target failure on darwin staticcheck propagates its exact exit code.
+        started.unlink()
+        env_darwin = dict(env, FAIL_MAP="darwin/staticcheck=7")
+        result_darwin = subprocess.run(
+            [JUST, "--justfile", str(self.root / "Justfile"), "lint"],
+            cwd=self.root,
+            env=env_darwin,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result_darwin.returncode, 7, result_darwin.stdout + result_darwin.stderr)
+        self.assertIn("=== GOOS=darwin staticcheck (exit 7) ===", result_darwin.stderr)
+
     def test_lint_ci_calls_this_test(self):
         text = (REPO / "Justfile").read_text()
         self.assertIn("python3 scripts/test-go-packages.py", text)
