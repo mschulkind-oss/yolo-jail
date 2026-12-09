@@ -31,7 +31,7 @@ func TestMacosUserGuestSessionsReachTheUnifiedHome(t *testing.T) {
 	if r.rc != 0 {
 		t.Fatalf("the second launch failed (rc %d):\n%s", r.rc, r.combined())
 	}
-	if !strings.Contains(r.combined(), "Merged 1 files") {
+	if !strings.Contains(r.combined(), "Merged 2 files") {
 		t.Errorf("the second launch did not say it merged the session:\n%s", r.combined())
 	}
 	unified := filepath.Join(ws, ".yolo", "unified-home", ".claude", "projects", "-g", "s.jsonl")

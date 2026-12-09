@@ -77,15 +77,16 @@ func TestThisLaunchsDoorwayMustRunAsTheHostUser(t *testing.T) {
 func TestLaunchOwnedPIDsReadsEveryStartLine(t *testing.T) {
 	out := "Opened the \"openai-auth-broker\" doorway (pack \"openai-auth\",\n  pid 101) on 127.0.0.1:1\n" +
 		"Started the \"wire-bridge\" service (pack \"wire-bridge\", pid 202) on 127.0.0.1:2 for this launch\n" +
+		"Started a local connection to the host's \"aws-auth\" service (pack \"aws-auth\", pid 252) on 127.0.0.1:3\n" +
 		"yolo: the \"wire-bridge\" service is back (pid 303) on 127.0.0.1:2 for claude.\n" +
 		"keeper: started, pid 404\n"
 	got := launchOwnedPIDs(out)
-	for _, pid := range []string{"101", "202", "303"} {
+	for _, pid := range []string{"101", "202", "252", "303"} {
 		if !got[pid] {
 			t.Errorf("pid %s is not read from %q (got %v)", pid, out, got)
 		}
 	}
-	if got["404"] || len(got) != 3 {
+	if got["404"] || len(got) != 4 {
 		t.Errorf("a pid on another line was read as a launch-owned process: %v", got)
 	}
 }

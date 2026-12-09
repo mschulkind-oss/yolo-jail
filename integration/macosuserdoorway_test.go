@@ -162,7 +162,7 @@ func doorwayProblems(argv string, saw doorwaySightings, output, me, uid string, 
 // started outside the sandbox: a doorway's start (startMacosUserDoorways), a launch-owned
 // service's (serviceStartedLine), or a supervised restart of either (launchservice's
 // restartAfter). Past the quoted name, any run of whitespace between words is accepted.
-var launchPIDLine = regexp.MustCompile(`(?:Opened the "[^"]+" doorway|Started the "[^"]+" service)\s+\(pack\s+"[^"]+",\s+pid\s+(\d+)\)|service is back\s+\(pid\s+(\d+)\)`)
+var launchPIDLine = regexp.MustCompile(`(?:Opened the "[^"]+" doorway|Started the "[^"]+" service|Started a local connection to the host's "[^"]+" service)\s+\(pack\s+"[^"]+",\s+pid\s+(\d+)\)|service is back\s+\(pid\s+(\d+)\)`)
 
 // launchOwnedPIDs is every pid output names on a launchPIDLine.
 func launchOwnedPIDs(output string) map[string]bool {
@@ -302,7 +302,7 @@ func TestMacosUserOpensTheAWSDoorwayOutsideTheSandbox(t *testing.T) {
 	door := section(r.stdout, "=== DOOR ===", "=== END ===")
 	diag := "\n--- probe:\n" + door + "\n--- launch stderr:\n" + r.stderr + awsAuthDaemonLog(t)
 
-	if !strings.Contains(r.combined(), `Opened the "aws-auth" doorway (pack "aws-auth"`) {
+	if !strings.Contains(r.combined(), `Started a local connection to the host's "aws-auth" service (pack "aws-auth"`) {
 		t.Errorf("the launch did not say it opened the AWS doorway%s", diag)
 	}
 	got := map[string]string{}

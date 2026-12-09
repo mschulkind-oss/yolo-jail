@@ -66,7 +66,7 @@ func TestMacosUserAutopruneRemovesAnOrphan(t *testing.T) {
 		`test -e ~/.npm-global/lib/node_modules/` + macosUserOrphan + ` && echo PRESENT || echo GONE`,
 		`echo "=== END ==="`,
 	}, "\n"))
-	if !strings.Contains(r.combined(), "boot autoprune: removing "+macosUserOrphan) {
+	if !strings.Contains(r.combined(), "Note: yolo is removing "+macosUserOrphan) {
 		t.Errorf("the second launch did not announce removing the orphan:\n%s", r.combined())
 	}
 	if got := section(r.stdout, "=== PRESENT ===", "=== END ==="); !strings.Contains(got, "GONE") {
