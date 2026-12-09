@@ -637,6 +637,13 @@ func filterInheritMap(effective *jsonx.OrderedMap, scope InheritScope, policy ma
 		if (scope == InheritPreflight && !d.preflight) || (scope == InheritNested && !d.nested) {
 			continue
 		}
+		if k == "resources" {
+			stripped, keep := stripCPUPriorityFromResources(v)
+			if !keep {
+				continue
+			}
+			v = stripped
+		}
 		out.Set(k, v)
 	}
 	if policy != nil {
@@ -671,6 +678,13 @@ func filterReadableInheritRoot(key string, value any, scope InheritScope) (any, 
 	case "machine":
 		if scope == InheritNested {
 			copyKeys(m, out, "resources", "ports", "forward")
+			if rv, present := out.Get("resources"); present {
+				if stripped, keep := stripCPUPriorityFromResources(rv); keep {
+					out.Set("resources", stripped)
+				} else {
+					out.Delete("resources")
+				}
+			}
 		}
 	case "env":
 		if scope == InheritNested {
@@ -693,6 +707,28 @@ func filterReadableInheritRoot(key string, value any, scope InheritScope) (any, 
 		return nil, true
 	}
 	return out, true
+}
+
+func stripCPUPriorityFromResources(v any) (any, bool) {
+	res, ok := v.(*jsonx.OrderedMap)
+	if !ok || res == nil {
+		return v, true
+	}
+	if _, has := res.Get(cpuPriorityKey); !has {
+		return v, true
+	}
+	stripped := jsonx.NewOrderedMap()
+	for _, rk := range res.Keys() {
+		if rk == cpuPriorityKey {
+			continue
+		}
+		rv, _ := res.Get(rk)
+		stripped.Set(rk, rv)
+	}
+	if stripped.Len() == 0 {
+		return nil, false
+	}
+	return stripped, true
 }
 
 // RenderFiltered renders an ALREADY-FILTERED map as a generated inner-scope file: the

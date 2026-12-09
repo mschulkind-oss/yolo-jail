@@ -195,7 +195,7 @@ var hostConfigKeys = map[string]keyCensusEntry{
 		"mise_store"},
 	"network": {KeyNotApplicable, "a container's network mode, published ports and forwarded host " +
 		"ports; a host process is already on your network"},
-	"resources": {KeyNotApplicable, "the memory, CPU and disk I/O limits a jail is run under; " +
+	"resources": {KeyNotApplicable, "the memory, CPU, CPU priority and disk I/O limits a jail is run under; " +
 		"yolo bounds no process it does not contain"},
 	"devices": {KeyNotApplicable, "passes host devices into a container; at the host they are " +
 		"already yours"},

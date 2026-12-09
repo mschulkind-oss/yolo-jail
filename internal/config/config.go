@@ -194,7 +194,7 @@ var (
 	knownDeviceKeys      = set("usb", "description", "cgroup_rule")
 	// `io` is the disk I/O priority, read by internal/ioprio's Parse in validation and by
 	// every reader after it (docs/reference/io-priority.md §4).
-	knownResourcesKeys      = set("memory", "cpus", "pids_limit", "io")
+	knownResourcesKeys      = set("memory", "cpus", "pids_limit", "io", "cpu_priority")
 	knownResourceGroupsKeys = set("default", "maintenance", "agent_percent", "workspaces", "projects")
 	// knownHostServiceKeys is the INLINE loophole entry's key census. It must
 	// cover every key the loader reads: `description` and `doctor_cmd` are read

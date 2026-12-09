@@ -656,6 +656,7 @@ var lockedCensus = map[string]string{
 	"required_capabilities":       "Honored Honored Honored Honored",
 	"resource_groups":             "Honored Refused Refused Refused",
 	"resources":                   "Honored Honored Honored HonoredBy",
+	"resources.cpu_priority":      "Honored Warned Warned Warned", // why: background CPU scheduling class applies to Linux podman containers; macOS setups warn
 	"resources.io":                "Honored Warned Warned HonoredBy",
 	"resources.pids_limit":        "Honored Honored Dropped Warned",
 	"security":                    "Honored Honored Honored Honored",

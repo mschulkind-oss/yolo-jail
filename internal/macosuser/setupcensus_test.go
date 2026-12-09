@@ -24,8 +24,9 @@ type orchestratorSample struct{ key, value string }
 
 // orchestratorNoticeSamples drive each macos-user notice this package prints, keyed by census path.
 var orchestratorNoticeSamples = map[string]orchestratorSample{
-	"per_side_paths":       {"per_side_paths", `["build"]`},
-	"resources.pids_limit": {"resources", `{"pids_limit": 100}`},
+	"per_side_paths":         {"per_side_paths", `["build"]`},
+	"resources.pids_limit":   {"resources", `{"pids_limit": 100}`},
+	"resources.cpu_priority": {"resources", `{"cpu_priority": "normal"}`},
 }
 
 // orchestratorAspectSamples drive each Warned aspect that leans on its parent's line: the line

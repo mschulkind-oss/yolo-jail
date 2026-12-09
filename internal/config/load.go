@@ -315,6 +315,9 @@ func loadWithIncludesMode(path, label string, strict bool, warn Warn, seen map[s
 			}
 			return nil, nil, configErr("%s: config.resource_groups: %s", termsafe.Visible(label), resourceGroupsWorkspaceRefusal(fileScope))
 		}
+		if hasWorkspaceCPUPriority(raw) {
+			return nil, nil, configErr("%s: config.resources.cpu_priority: %s", termsafe.Visible(label), cpuPriorityWorkspaceRefusal(cpuPriorityWorkspaceFileScope(label, at.via)))
+		}
 	}
 	if raw.Len() == 0 {
 		// An empty (falsy) map is returned directly WITHOUT consuming includes.

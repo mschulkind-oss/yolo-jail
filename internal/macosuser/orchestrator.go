@@ -503,7 +503,7 @@ func unenforcedResourceKeys(res *jsonx.OrderedMap) []string {
 	var keys []string
 	for _, k := range res.Keys() {
 		switch k {
-		case "io":
+		case "io", "cpu_priority":
 			continue
 		case "cpus":
 			if _, ok := CooperativeCPUs(res); ok {
@@ -972,6 +972,11 @@ func printResourceDispositions(out printer, res, env *jsonx.OrderedMap, host int
 	// key no mechanism here acts on (internal/setupcensus); the keys are this launch's.
 	if keys := unenforcedResourceKeys(res); len(keys) > 0 {
 		out.print(setupcensus.Warning(setupcensus.MacosUser, "resources.pids_limit").Line(strings.Join(keys, ", ")))
+	}
+	if res != nil {
+		if _, has := res.Get("cpu_priority"); has {
+			out.print(setupcensus.Warning(setupcensus.MacosUser, "resources.cpu_priority").Line(""))
+		}
 	}
 }
 

@@ -497,3 +497,93 @@ runs = ['ci.yml']
 		})
 	}
 }
+
+func TestFilterInheritStripsCPUPriority(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	cases := []struct {
+		name     string
+		raw      string
+		scope    InheritScope
+		wantHas  []string
+		wantGone []string
+		wantMem  bool
+	}{
+		{
+			name:     "legacy resources with siblings in nested",
+			raw:      `{"resources": {"memory": "8g", "cpu_priority": "normal"}}`,
+			scope:    InheritNested,
+			wantHas:  []string{"resources"},
+			wantMem:  true,
+			wantGone: []string{},
+		},
+		{
+			name:     "legacy resources only cpu_priority in nested drops table",
+			raw:      `{"resources": {"cpu_priority": "normal"}}`,
+			scope:    InheritNested,
+			wantGone: []string{"resources"},
+		},
+		{
+			name:     "legacy resources in preflight",
+			raw:      `{"resources": {"memory": "8g", "cpu_priority": "normal"}}`,
+			scope:    InheritPreflight,
+			wantGone: []string{"resources"},
+		},
+		{
+			name:     "readable machine.resources with siblings in nested",
+			raw:      `{"machine": {"resources": {"memory": "8g", "cpu_priority": "normal"}}}`,
+			scope:    InheritNested,
+			wantHas:  []string{"machine"},
+			wantMem:  true,
+			wantGone: []string{},
+		},
+		{
+			name:     "readable machine.resources only cpu_priority in nested drops table",
+			raw:      `{"machine": {"resources": {"cpu_priority": "normal"}}}`,
+			scope:    InheritNested,
+			wantGone: []string{"machine"},
+		},
+		{
+			name:     "readable machine.resources in preflight",
+			raw:      `{"machine": {"resources": {"memory": "8g", "cpu_priority": "normal"}}}`,
+			scope:    InheritPreflight,
+			wantGone: []string{"machine"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			effective := decode(t, tc.raw)
+			filtered, unknown := FilterInherit(effective, tc.scope)
+			if len(unknown) > 0 {
+				t.Fatalf("unknown keys: %v", unknown)
+			}
+			for _, k := range tc.wantHas {
+				if _, ok := filtered.Get(k); !ok {
+					t.Errorf("filtered missing %q: %v", k, filtered.Keys())
+				}
+			}
+			for _, k := range tc.wantGone {
+				if _, ok := filtered.Get(k); ok {
+					t.Errorf("filtered still has %q: %v", k, filtered.Keys())
+				}
+			}
+			if tc.wantMem {
+				res := nestedMap(filtered, "resources")
+				if res == nil {
+					res = nestedMap(filtered, "machine", "resources")
+				}
+				if res == nil {
+					t.Fatalf("expected resources map in filtered")
+				}
+				if _, has := res.Get("cpu_priority"); has {
+					t.Errorf("cpu_priority was not stripped from resources")
+				}
+				if mem, _ := res.Get("memory"); mem != "8g" {
+					t.Errorf("memory = %v, want 8g", mem)
+				}
+			}
+		})
+	}
+}

@@ -149,6 +149,15 @@ func readableUserOnlyAdvice(path []string, value any) ([]string, func(unsetFlag 
 	if len(path) == 3 && path[0] == "mcp_servers" && path[2] == "sign_in" {
 		return path, func(string) string { return mcpSignInProjectRefusal(path[1]) }
 	}
+	if len(path) == 3 && path[0] == "machine" && path[1] == "resources" && path[2] == cpuPriorityKey {
+		return path, func(flag string) string {
+			fileScope := "this project file"
+			if flag == "--local" {
+				fileScope = "this local file"
+			}
+			return cpuPriorityWorkspaceRefusal(fileScope)
+		}
+	}
 	if len(path) != 1 {
 		return nil, nil
 	}

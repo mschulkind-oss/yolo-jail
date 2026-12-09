@@ -222,6 +222,7 @@ func ReadableSchemaKeys() []SchemaKey {
 		{Path: "machine.gpu.seccomp_unconfined", Scope: both, Type: SchemaTypeBoolean},
 		{Path: "machine.gpu.vaapi", Scope: both, Type: SchemaTypeBoolean},
 		{Path: "machine.resources.cpus", Scope: both, Type: SchemaTypeMixed},
+		{Path: "machine.resources.cpu_priority", Scope: user, Type: SchemaTypeString},
 		{Path: "machine.resources.io", Scope: both, Type: SchemaTypeMixed},
 		{Path: "machine.resources.io.priority", Scope: both, Type: SchemaTypeString},
 		{Path: "machine.resources.io.*", Scope: both, Type: SchemaTypeAny},
@@ -592,6 +593,9 @@ func schemaKeys(paths map[string]struct{}, scope func(string) SchemaScope, typ f
 }
 
 func legacySchemaScope(path string) SchemaScope {
+	if path == "resources.cpu_priority" {
+		return SchemaScopeUserOnly
+	}
 	for _, root := range TopLevelConfigKeys() {
 		if WorkspaceUserScopeOnlyKey(root) && (path == root || strings.HasPrefix(path, root+".")) {
 			return SchemaScopeUserOnly
@@ -633,7 +637,7 @@ func legacySchemaType(path string) SchemaType {
 		"host_files.*.content", "host_files.*.codec", "host_files.*.mode",
 		"devices.*.usb", "devices.*.description", "devices.*.cgroup_rule",
 		"gpu.devices", "gpu.capabilities", "gpu.vendor", "gpu.mode", "gpu.hsa_override_gfx_version",
-		"network.mode", "resources.memory", "repo_instructions.mode", "repo_instructions.replace_with",
+		"network.mode", "resources.memory", "resources.cpu_priority", "repo_instructions.mode", "repo_instructions.replace_with",
 		"brokered.*.grants.*.kind", "brokered.*.grants.*.repo", "brokered.*.grants.*.branch", "brokered.*.grants.*.tag",
 		"brokered.*.sets.*.name", "brokered.*.sets.*.mode", "brokered.*.sets.*.window",
 		"brokered.*.sets.*.max_window":

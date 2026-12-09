@@ -1862,6 +1862,12 @@ func validateResources(config *jsonx.OrderedMap, errs *[]string) {
 			add(errs, p)
 		}
 	}
+	if cpuPrioV, _ := resources.Get(cpuPriorityKey); cpuPrioV != nil {
+		_, problems := ParseCPUPriority(cpuPrioV, "config.resources.cpu_priority")
+		for _, p := range problems {
+			add(errs, p)
+		}
+	}
 }
 
 func validateIncludeIfFound(config *jsonx.OrderedMap, errs *[]string) {

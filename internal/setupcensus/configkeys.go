@@ -312,6 +312,23 @@ var configKeys = map[string]Entry{
 					"disk priority; a set that fails is said at launch"),
 				Guide: []string{"`machine.resources.io`"},
 			},
+			"cpu_priority": {
+				PodmanLinux: honored("config.ResourcesCPUPriority (cpupriority.go) selects the Linux " +
+					"podman CPU weight and idle scheduling class for the container"),
+				PodmanMac: warned("config.ResourcesCPUPriority (cpupriority.go) is not forwarded across " +
+					"the macOS podman VM boundary; podman-mac runs at default CPU scheduling"),
+				AppleContainer: warned("config.ResourcesCPUPriority (cpupriority.go) is not supported by " +
+					"Apple Container; container run takes no CPU scheduling class"),
+				MacosUser: warnedSaying("printResourceDispositions (macosuser orchestrator.go) warns that "+
+					"resources.cpu_priority is not applied on macos-user", Notice{
+					Says: "`resources.cpu_priority` is not applied on macos-user",
+					Then: "A background CPU scheduling class applies to a Linux container's cgroup or " +
+						"sched policy, and this backend starts no container; the sandboxed session " +
+						"runs at normal macOS CPU scheduling.",
+					By: "macosuser.printResourceDispositions",
+				}),
+				Guide: []string{"`machine.resources.cpu_priority`"},
+			},
 		},
 	},
 	"devices": {

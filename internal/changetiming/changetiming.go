@@ -68,7 +68,7 @@ type Context struct {
 	SessionInputs bool
 	// LiveResources: the runtime can change this jail's cgroup limits in place (`podman update`;
 	// docs/reference/live-config-apply.md LA-S4c). Only `cpus`, `memory` and `pids_limit` move so;
-	// the planner keeps `resources.io` and a dropped limit at the restart.
+	// the planner keeps `resources.io`, `resources.cpu_priority`, and a dropped limit at the restart.
 	LiveResources bool
 }
 
@@ -99,7 +99,7 @@ var schemaRows = map[string]Outcome{
 	"mounts":   AtNextRestart, "workspace_readonly": AtNextRestart, "per_side_paths": AtNextRestart,
 	"network": AtNextRestart, "security": AtNextRestart, "mise_tools": AtNextRestart,
 	"lsp_servers": AtNextRestart, "mcp_servers": AtNextRestart, "devices": AtNextRestart,
-	"gpu": AtNextRestart, "resources": AtNextRestart, "env_sources": AtNextRestart,
+	"gpu": AtNextRestart, "resources": AtNextRestart, "resources.cpu_priority": AtNextRestart, "env_sources": AtNextRestart,
 	"loopholes": AtNextRestart, "brokered": AtNextRestart, "kvm": AtNextRestart,
 	"prune": AtNextRestart, "programs": AtNextRestart, "ephemeral_storage": AtNextRestart,
 	"include_if_found": AtNextRestart, "agents_md_extra": AtNextRestart, "repo_instructions": AtNextRestart,
