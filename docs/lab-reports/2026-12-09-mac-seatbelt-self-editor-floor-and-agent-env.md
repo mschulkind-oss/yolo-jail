@@ -1,0 +1,114 @@
+---
+title: "Mac at 6c327fe28: the neovim floor removal holds in seatbelt-self, but a seatbelt-self agent gets none of the env hygiene (EDITOR=cat, PAGER=cat), because only an interactive bash reads it, and SHELL is zsh"
+date: 2026-12-09
+tags: [lab-report, macos, seatbelt, macos-user, editor, env-hygiene]
+summary: "Live seatbelt-self witness for 506c32cee, from a dev bundle at 6c327fe28. The Mac floor (yolo-noncontainer-profile) has no nvim or vim. The launch printed no nvim notice and made no host nvim-config mount. The owner's own [install.mise] neovim reached PATH through the mise shims (done-condition 4). VISUAL=nvim and the vi/vim aliases are still in the generated .bashrc, which is the plan's later task. Separately: in seatbelt-self, EDITOR, PAGER and GIT_PAGER are unset in the agent's own environment, and the generated files set them only in .bashrc, so only `bash -i` gets them. SHELL is /bin/zsh, and zsh -i, zsh -l and bash -l get none, so in the agent's sandbox `git var GIT_EDITOR` is vi and GIT_PAGER is less. Also re-confirmed at this commit: all 15 fork builds are still unavailable (the capture read fence, 2026-12-08 report), and traces record again since the store was cleared."
+---
+
+# Mac at `6c327fe28`: the editor floor in `seatbelt-self`, and the agent's missing env hygiene
+
+**Checked 2026-12-09 on the owner's Mac** (macOS 26.5, darwin/arm64). It used:
+- the dev bundle `just build-dev-bundle` emitted at main `6c327fe28` (`launcher.txt`);
+- a fresh workspace, `/Users/Shared/yolo/evidence/2026-12-09a/ws-ed1`;
+- the owner's user config, whose default setup is now `seatbelt-self`;
+- stdin closed, and `YOLO_ALLOW_MISSING_PROGRAMS=1`.
+
+Nothing in yolo was changed.
+
+## Observed
+
+### 1. The neovim floor removal (`506c32cee`) holds on `macos-user`
+
+This is the live witness that
+[§6 item 4 of the design](../design/baked-editor-preference.md#6-what-done-looks-like) and
+[the plan](../design/baked-editor-preference-plan.md) leave to a Mac (`ed1.txt`):
+
+| Check | Result |
+| :--- | :--- |
+| `nvim` or `vim` in the Mac floor (`/nix/store/…-yolo-noncontainer-profile/bin`) | **none** |
+| the macos-user `~/.config/nvim` notice, or a `host-nvim-config` mount | **none** in the launch output |
+| a user-declared editor (the owner's `[install.mise] neovim = "nightly"`) | **delivered**: `command -v nvim` is `~/.local/share/yolo-jail/macos-user/.yolo/mise/shims/nvim` |
+| `vim` | `/usr/bin/vim`, macOS's own |
+
+**Not done yet, as the plan expects.** The generated `.bashrc` still has `export VISUAL=nvim`
+(line 32) and `alias vi='nvim'`/`alias vim='nvim'` (lines 114–115), from
+`internal/entrypoint/shell.go`. The no-editor disclosure is not built either. These are the
+`VISUAL` and alias tasks that have not landed. An empty-config run (done-condition 1) was not
+made, because the owner's config is the one in use.
+
+### 2. A `seatbelt-self` agent gets no env hygiene
+
+AGENTS.md's env hygiene ("agents can't handle interactive UI") sets `PAGER`/`GIT_PAGER=cat`
+and `EDITOR=cat`. On a container these are `-e` flags (`internal/cli/run/assemble.go`, lines
+1277–1282) **and** `.bashrc` exports. On `macos-user`, a search of `internal/` finds them only in the
+`.bashrc` template (`shell.go:238–247`). The generated `.zshrc` and `.bash_profile` hold only
+the `YOLO_DARWIN_LOGIN_PATH` re-prepend.
+
+Measured from inside the sandbox (`shell-env.txt`):
+
+| Where | `EDITOR` | `PAGER` |
+| :--- | :--- | :--- |
+| the agent's own environment | unset | unset (`GIT_PAGER` too) |
+| `bash -ic` | `cat` | `cat` |
+| `bash -lc` | unset | unset |
+| `zsh -ic` | unset | unset |
+| `zsh -lc` | unset | unset |
+
+`SHELL` is `/bin/zsh`. In a fresh repository in the sandbox, `git var GIT_EDITOR` is **`vi`**,
+and `git var GIT_PAGER` is **`less`**. The first launch's probe ran `git commit --allow-empty`
+with no `-m`, and git opened `vi`. Its stdin was closed, so it failed with `error: there was a
+problem with the editor 'vi'` rather than hanging (`ed1.txt`).
+
+**What that means for an agent (inferred, not run):**
+- Claude Code's Bash tool runs commands in a snapshot of the user's `$SHELL` configuration, which
+  here is zsh with none of these.
+- So a `git commit` without `-m`, a `git rebase --continue` or a `git log` from the agent
+  would open `vi` or `less` on a terminal the agent cannot drive.
+
+A search for `EDITOR=cat` and `PAGER` finds no note of this in `settings-per-setup.md`, `macos.md` or
+the macOS-user design docs.
+
+### 3. Re-confirmed at `6c327fe28`
+
+- **The capture read fence**
+  ([2026-12-08 §5](2026-12-08-mac-seatbelt-self-read-write-mounts-from-home.md#5-every-macos-user-launch-loses-its-fork-builds-and-saved-programs-the-capture-read-fence-needs-a-write))
+  is unchanged. The same `mkdir /Users/Shared/yolo-staged/captures/auto: operation not
+  permitted` appears, and `pi`, `pi-profiler`, `tillr` and its siblings, `statemap` and
+  `flapboard` are "not available" (30 such lines across the bootstrap and its summary).
+- **Traces** record again: neither launch printed a decline, since the store was cleared on
+  2026-12-08.
+- **Launch time:** `launch.macos_user` took `107.785s` the first time, with `codex`,
+  `copilot` and `claude` installed from the network, and `50.602s` the second.
+
+## Fixed and committed
+
+Nothing. This report only.
+
+## Open
+
+1. **Env hygiene for `macos-user`.** *Decision needed:*
+   - set `PAGER`, `GIT_PAGER`, `BAT_PAGER`, `EDITOR` (and later `VISUAL`) in the sandbox's
+     session environment, as the container's `-e` flags do;
+   - or emit them into the generated `.zshrc` and `.bash_profile` as well as `.bashrc`.
+
+   The session environment covers every shell and the agent process itself, so it is the
+   smaller surface. Pin it with a test that reads the macos-user session env, and fails when
+   the `EDITOR=cat` entry is deleted.
+2. **The editor plan's `macos-user` witness.** Done-conditions 2 and 3 (`VISUAL` unset, the
+   aliases gone, `EDITOR=cat`) cannot hold on `macos-user` until item 1 is settled, because
+   `EDITOR` is not `cat` there today. *Decision needed:* whether the plan's remaining tasks
+   take item 1 with them.
+3. Still open from 2026-12-08: the capture read fence, the read-write home mount rule, and the
+   trace store's device-pinned identities
+   ([that report](2026-12-08-mac-seatbelt-self-read-write-mounts-from-home.md#open)).
+
+## Evidence
+
+All of it is under `/Users/Shared/yolo/evidence/2026-12-09a/`:
+
+| File | Contents |
+| :--- | :--- |
+| `HEAD.txt`, `build-dev-bundle.txt`, `launcher.txt` | the commit, the dev bundle build, and the launcher used |
+| `ed1.txt` | the first launch: `nvim`/`vim`/`VISUAL`/`EDITOR`, the `.bashrc` lines, PATH, the `vi` failure, the capture misses |
+| `shell-env.txt` | the second launch: `SHELL`, and the env in each shell mode, plus `git var` |
+| `ws-ed1/` | the workspace, with its generated home under `.yolo/setups/seatbelt-self/home` |
