@@ -311,6 +311,12 @@ Flags:
                            durable GC root; it refuses inside a jail.
   --nix-gc-max <bytes>     Ceiling for that GC (default 50 GiB). A ceiling, not a
                            target: nix stops once it has freed this many bytes.
+  --go-cache               Trim the Go build cache (GOCACHE) by LRU down to 20 GiB.
+                           Opt-in: default ` + "`yolo prune`" + ` never deletes unowned host
+                           cache bytes.
+  --go-cache-max <size>    Ceiling for the Go build-cache LRU trim (e.g. 20G,
+                           20GiB, 20GB, or bytes; default 20 GiB). Implies
+                           --go-cache.
 ` + outputFormatUsage + `
   --help, -h               Show this help. Answered before the disk is scanned,
                            so asking what prune does costs nothing.
@@ -354,6 +360,9 @@ func runPrune(args []string) int {
 	if refuseUnknownFlags("prune", args, pruneKnownFlags, os.Stderr) {
 		return 2
 	}
+	if !validatePruneGoCacheFlag(args, os.Stderr) {
+		return 2
+	}
 	return prune.Run(pruneOptions(args))
 }
 
@@ -383,10 +392,38 @@ func refuseRemovedPruneFlags(args []string, out io.Writer) int {
 // pruneKnownFlags is prune's whole flag surface, read off pruneOptions' own scan plus the two the
 // front door parses (--format/--json). Kept beside the scan it mirrors so the two move together.
 var pruneKnownFlags = []string{
-	"--apply", "--cache-age", "--dedup-global", "--image-cache-keep", "--no-build-roots",
+	"--apply", "--cache-age", "--dedup-global", "--go-cache", "--go-cache-max",
+	"--image-cache-keep", "--nix-gc", "--nix-gc-max", "--no-build-roots",
 	"--no-containers", "--no-hardlink", "--no-image-cache", "--no-image-roots", "--no-images",
 	"--no-shadowed-home", "--no-embedded-packs", "--purge-heavy-caches",
 	"--format", "--json", "--help", "-h", "prune",
+}
+
+// validatePruneGoCacheFlag refuses a missing or malformed --go-cache-max value before
+// prune scans the disk.
+func validatePruneGoCacheFlag(args []string, errw io.Writer) bool {
+	for i := 1; i < len(args); i++ {
+		a := args[i]
+		var raw string
+		switch {
+		case a == "--go-cache-max":
+			if i+1 >= len(args) {
+				fmt.Fprintln(errw, "yolo prune: --go-cache-max needs a size (e.g. 20G, 20GiB, 20GB, or bytes). Run `yolo prune --help`.")
+				return false
+			}
+			i++
+			raw = args[i]
+		case strings.HasPrefix(a, "--go-cache-max="):
+			raw = strings.TrimPrefix(a, "--go-cache-max=")
+		default:
+			continue
+		}
+		if _, err := prune.ParseByteSize(raw); err != nil {
+			fmt.Fprintf(errw, "yolo prune: invalid --go-cache-max %q: %v. Use e.g. `--go-cache-max 20G`.\n", raw, err)
+			return false
+		}
+	}
+	return true
 }
 
 // pruneOptions turns `yolo prune`'s argv into the engine's Options — the flags plus the three
@@ -476,6 +513,21 @@ func pruneOptions(args []string) prune.Options {
 				if n, err := strconv.ParseInt(args[i], 10, 64); err == nil {
 					opts.NixGCMaxBytes = n
 				}
+			}
+		case a == "--go-cache":
+			opts.GoCache = true
+		case a == "--go-cache-max":
+			opts.GoCache = true
+			if i+1 < len(args) {
+				i++
+				if n, err := prune.ParseByteSize(args[i]); err == nil {
+					opts.GoCacheMaxBytes = n
+				}
+			}
+		case strings.HasPrefix(a, "--go-cache-max="):
+			opts.GoCache = true
+			if n, err := prune.ParseByteSize(strings.TrimPrefix(a, "--go-cache-max=")); err == nil {
+				opts.GoCacheMaxBytes = n
 			}
 		}
 	}

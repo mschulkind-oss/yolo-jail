@@ -321,6 +321,9 @@ func Check(opts Options) int {
 	// --- Nix auto-GC (store growth net; storage §2) — detect-and-warn only ---
 	o.sectionAutoGC(r)
 
+	// --- Go build cache (GOCACHE): detect-and-warn when oversized ---
+	o.sectionGoCache(r)
+
 	// --- Store maintenance: scheduler, protected overage, recovery failures (read-only) ---
 	o.sectionStoreMaintenance(r)
 

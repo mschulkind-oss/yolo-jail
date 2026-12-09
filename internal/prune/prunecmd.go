@@ -76,6 +76,12 @@ type Options struct {
 	// NixGCMaxBytes caps an --apply store GC (0 => nixGCDefaultMaxBytes). A
 	// ceiling, not a target: nix stops once it has freed this many bytes.
 	NixGCMaxBytes int64 // --nix-gc-max (bytes)
+	// GoCache enables the opt-in LRU trim of the Go build cache (GOCACHE,
+	// default OFF; OQ-BF11: default yolo prune never deletes unowned host bytes).
+	GoCache bool // --go-cache
+	// GoCacheMaxBytes caps the Go build-cache LRU trim (0 => GoCacheDefaultMaxBytes,
+	// 20 GiB). Setting --go-cache-max also implies GoCache=true at the CLI front door.
+	GoCacheMaxBytes int64 // --go-cache-max (bytes)
 	// Format is the output format: "" / "text" (the human report, unchanged) or
 	// outfmt.JSON. The CLI front door resolves the flag family; see jsonreport.go
 	// for what the document carries and what it deliberately leaves to the text.
@@ -187,6 +193,10 @@ type Options struct {
 	// RunNixStoreGC over the process's own exec. Injected so tests exercise the
 	// section without a real daemon.
 	NixStoreGC func(maxBytes int64, apply bool) StoreGCOutcome
+	// GoCacheDir resolves the Go build cache directory for --go-cache / --go-cache-max.
+	// nil => ResolveGoCacheDir(os.Getenv, runtime.GOOS). Injected so tests never touch
+	// the real host GOCACHE.
+	GoCacheDir func() (string, bool)
 	// EmbeddedPacksDir is the cache base holding one embedded-pack tree per build. nil =>
 	// the embedded-packs child of GlobalStorage() — DERIVED from that seam rather than read
 	// from paths on its own, so a caller that points prune at a temp storage root cannot
@@ -354,6 +364,11 @@ func fillDefaults(o *Options) {
 		// would. This path never runs in-jail (the section refuses there).
 		o.NixStoreGC = func(maxBytes int64, apply bool) StoreGCOutcome {
 			return RunNixStoreGC(realProbeExec, maxBytes, apply)
+		}
+	}
+	if o.GoCacheDir == nil {
+		o.GoCacheDir = func() (string, bool) {
+			return ResolveGoCacheDir(os.Getenv, "")
 		}
 	}
 }
@@ -1519,6 +1534,42 @@ func Run(opts Options) int {
 					p.line(fmt.Sprintf("  would delete up to %s store path(s)  [dim](every loaded image is rooted; "+
 						"--apply bounds the reclaim at %s)[/dim]", fmtComma(outcome.Paths), FmtBytes(maxBytes)))
 				}
+			}
+		}
+	}
+
+	// --- Opt-in Go build-cache LRU trim (OQ-BF11: unowned host cache, never runs by default) ---
+	// Like --nix-gc, GOCACHE is a host tool cache rather than yolo's own storage, so its
+	// trimmed bytes are reported in their own section and not folded into the yolo-storage
+	// reclaim total below.
+	if opts.GoCache {
+		p.line("")
+		p.line("[bold]Go build cache (LRU trim)[/bold]")
+		dir, ok := opts.GoCacheDir()
+		if !ok || dir == "" {
+			p.line("  [dim]skipped — GOCACHE is disabled or unset[/dim]")
+		} else if _, statErr := os.Stat(dir); os.IsNotExist(statErr) {
+			p.line(fmt.Sprintf("  [dim]none — %s does not exist[/dim]", dir))
+		} else {
+			maxBytes := opts.GoCacheMaxBytes
+			if maxBytes <= 0 {
+				maxBytes = GoCacheDefaultMaxBytes
+			}
+			rep, err := TrimGoCache(dir, maxBytes, !apply)
+			switch {
+			case err != nil:
+				p.line(fmt.Sprintf("  [yellow]skipped — %v[/yellow]", err))
+			case rep.FilesRemoved == 0:
+				p.line(fmt.Sprintf("  [dim]already within %s ceiling (%s across %s file(s) in %s)[/dim]",
+					FmtBytes(maxBytes), FmtBytes(rep.TotalBefore), fmtComma(rep.FilesKept), dir))
+			case apply:
+				p.line(fmt.Sprintf("  trimmed %s across %s file(s) in %s  [dim](%s → %s; ceiling %s; host GOCACHE, not counted in the reclaim total)[/dim]",
+					FmtBytes(rep.Reclaimed), fmtComma(rep.FilesRemoved), dir,
+					FmtBytes(rep.TotalBefore), FmtBytes(rep.TotalAfter), FmtBytes(maxBytes)))
+			default:
+				p.line(fmt.Sprintf("  would trim %s across %s file(s) in %s  [dim](%s → %s; ceiling %s; re-run with --apply to trim)[/dim]",
+					FmtBytes(rep.Reclaimed), fmtComma(rep.FilesRemoved), dir,
+					FmtBytes(rep.TotalBefore), FmtBytes(rep.TotalAfter), FmtBytes(maxBytes)))
 			}
 		}
 	}

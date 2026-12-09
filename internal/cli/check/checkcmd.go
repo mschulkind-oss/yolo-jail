@@ -91,6 +91,11 @@ type Options struct {
 	// is the health record's path; "" => paths.StoreMaintenanceHealthFile().
 	CaptureSnapshot func() (storegc.Snapshot, error)
 	StoreHealthPath string
+	// GoCacheWarnThreshold overrides the GOCACHE size warning threshold (0 => 50 GiB).
+	// MeasureGoCache overrides the directory walk (nil => prune.MeasureGoCache). Both are
+	// injectable so unit tests exercise the warning without writing 50 GiB to disk.
+	GoCacheWarnThreshold int64
+	MeasureGoCache       func(dir string) (bytes int64, files int, err error)
 	// LookPath resolves an executable on PATH. nil => real.
 	LookPath func(string) (string, bool)
 	// MiseNode returns the path to a mise-installed node binary (for the nix-ld
