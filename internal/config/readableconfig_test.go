@@ -1972,3 +1972,519 @@ func TestAllowSetsIsValidatedLikeTheLegacySets(t *testing.T) {
 		}
 	}
 }
+
+func configValueAtPath(m *jsonx.OrderedMap, keyPath string) (any, bool) {
+	parts := strings.Split(keyPath, ".")
+	cur := any(m)
+	for i, part := range parts {
+		obj, ok := asMap(cur)
+		if !ok {
+			return nil, false
+		}
+		val, exists := obj.Get(part)
+		if !exists {
+			return nil, false
+		}
+		if i == len(parts)-1 {
+			return val, true
+		}
+		cur = val
+	}
+	return nil, false
+}
+
+func TestWorkspaceEmptyListPreservesEveryAdditiveList(t *testing.T) {
+	cases := []struct {
+		keyPath     string
+		userTOML    string
+		projectTOML string
+		emptyTOML   string
+		refusedInWS bool
+	}{
+		{
+			keyPath:     "mounts",
+			userTOML:    "mounts = [{ host = '/tmp/user-mnt', at = '/mnt/user' }]\n",
+			projectTOML: "mounts = [{ host = '/tmp/proj-mnt', at = '/mnt/proj' }]\n",
+			emptyTOML:   "mounts = []\n",
+		},
+		{
+			keyPath:     "install.nix",
+			userTOML:    "[install]\nnix = ['ripgrep']\n",
+			projectTOML: "[install]\nnix = ['fd']\n",
+			emptyTOML:   "[install]\nnix = []\n",
+		},
+		{
+			keyPath:     "machine.ports",
+			userTOML:    "[[machine.ports]]\nhost = 8080\njail = 80\n",
+			projectTOML: "[[machine.ports]]\nhost = 9090\njail = 90\n",
+			emptyTOML:   "[machine]\nports = []\n",
+		},
+		{
+			keyPath:     "machine.forward",
+			userTOML:    "[[machine.forward]]\njail = 9000\nhost = 9000\n",
+			projectTOML: "[[machine.forward]]\njail = 9001\nhost = 9001\n",
+			emptyTOML:   "[machine]\nforward = []\n",
+		},
+		{
+			keyPath:     "env.sources",
+			userTOML:    "[env]\nsources = [{ set = { USER_VAR = 'u' } }]\n",
+			projectTOML: "[env]\nsources = [{ set = { PROJ_VAR = 'p' } }]\n",
+			emptyTOML:   "[env]\nsources = []\n",
+		},
+		{
+			keyPath:     "env.files",
+			userTOML:    "[env]\nfiles = ['~/user.env']\n",
+			projectTOML: "[env]\nfiles = ['proj.env']\n",
+			emptyTOML:   "[env]\nfiles = []\n",
+		},
+		{
+			keyPath:     "env.secrets.files",
+			userTOML:    "[env.secrets]\nfiles = ['~/user-secret.env']\n",
+			projectTOML: "[env.secrets]\nfiles = ['proj-secret.env']\n",
+			emptyTOML:   "[env.secrets]\nfiles = []\n",
+		},
+		{
+			keyPath:     "env.unset",
+			userTOML:    "[env]\nunset = ['USER_UNSET']\n",
+			projectTOML: "[env]\nunset = ['PROJ_UNSET']\n",
+			emptyTOML:   "[env]\nunset = []\n",
+		},
+		{
+			keyPath:     "devices",
+			userTOML:    "devices = ['/dev/kvm']\n",
+			projectTOML: "devices = ['/dev/dri']\n",
+			emptyTOML:   "devices = []\n",
+		},
+		{
+			keyPath:     "writable_home_dirs",
+			userTOML:    "writable_home_dirs = ['.cache/user']\n",
+			projectTOML: "writable_home_dirs = ['.cache/proj']\n",
+			emptyTOML:   "writable_home_dirs = []\n",
+		},
+		{
+			keyPath:     "host_files",
+			userTOML:    "host_files = ['~/.gitconfig']\n",
+			projectTOML: "host_files = ['~/.npmrc']\n",
+			emptyTOML:   "host_files = []\n",
+		},
+		{
+			keyPath:     "host_path",
+			userTOML:    "host_path = ['~/bin']\n",
+			projectTOML: "host_path = ['~/proj-bin']\n",
+			emptyTOML:   "host_path = []\n",
+			refusedInWS: true,
+		},
+		{
+			keyPath:     "packs",
+			userTOML:    "packs = ['claude']\n",
+			projectTOML: "packs = ['codex']\n",
+			emptyTOML:   "packs = []\n",
+		},
+		{
+			keyPath:     "required_capabilities",
+			userTOML:    "required_capabilities = ['NET_ADMIN']\n",
+			projectTOML: "required_capabilities = ['SYS_PTRACE']\n",
+			emptyTOML:   "required_capabilities = []\n",
+		},
+	}
+
+	variants := []struct {
+		name string
+		prep func(workspace, projectTOML, emptyTOML string)
+	}{
+		{
+			name: "yolo-jail.toml",
+			prep: func(workspace, _ string, emptyTOML string) {
+				write(t, filepath.Join(workspace, paths.WorkspaceConfigTOMLName), emptyTOML)
+			},
+		},
+		{
+			name: "yolo-jail.local.toml",
+			prep: func(workspace, _ string, emptyTOML string) {
+				write(t, filepath.Join(workspace, paths.WorkspaceLocalConfigTOMLName), emptyTOML)
+			},
+		},
+		{
+			name: "yolo-jail.local.toml_over_yolo-jail.toml",
+			prep: func(workspace, projectTOML, emptyTOML string) {
+				write(t, filepath.Join(workspace, paths.WorkspaceConfigTOMLName), projectTOML)
+				write(t, filepath.Join(workspace, paths.WorkspaceLocalConfigTOMLName), emptyTOML)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		for _, v := range variants {
+			t.Run(tc.keyPath+"/"+v.name, func(t *testing.T) {
+				home := t.TempDir()
+				t.Setenv("HOME", home)
+				t.Setenv("YOLO_VERSION", "")
+				t.Setenv(UserLayerEnv, "")
+				write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName), tc.userTOML)
+
+				userOnlyCfg, _, err := UserScopeConfigWithSources(true, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantVal, ok := configValueAtPath(userOnlyCfg, tc.keyPath)
+				if !ok {
+					t.Fatalf("user-only config missing %s", tc.keyPath)
+				}
+
+				workspace := t.TempDir()
+				v.prep(workspace, tc.projectTOML, tc.emptyTOML)
+
+				if tc.refusedInWS {
+					if _, _, err := LoadReadableConfigWithSources(workspace, true, nil); err == nil || !strings.Contains(err.Error(), "only your own config can set this key") {
+						t.Fatalf("LoadReadableConfigWithSources(%s) error = %v, want user-only refusal", tc.keyPath, err)
+					}
+					userCfg, userSrc, err := UserScopeConfigWithSources(true, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					wsCfg := orderedMapForTest(tc.keyPath, []any{})
+					wsSrc := &Sources{root: &srcNode{keys: map[string]*srcNode{tc.keyPath: {clearList: true}}}}
+					merged, mergedSources := MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
+					mergedVal, ok := configValueAtPath(merged, tc.keyPath)
+					if !ok || !reflect.DeepEqual(mergedVal, wantVal) {
+						t.Fatalf("MergeConfigWithSources(%s) = %#v, want %#v", tc.keyPath, mergedVal, wantVal)
+					}
+					if mergedSources.ClearsList("config." + tc.keyPath) {
+						t.Fatalf("MergeConfigWithSources propagated clearList on %s", tc.keyPath)
+					}
+					return
+				}
+
+				got, sources, err := LoadReadableConfigWithSources(workspace, true, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				gotVal, ok := configValueAtPath(got, tc.keyPath)
+				if !ok {
+					t.Fatalf("LoadReadableConfigWithSources missing %s", tc.keyPath)
+				}
+				if !reflect.DeepEqual(gotVal, wantVal) {
+					t.Fatalf("LoadReadableConfigWithSources(%s) = %#v, want %#v", tc.keyPath, gotVal, wantVal)
+				}
+				if sources.ClearsList("config." + tc.keyPath) {
+					t.Fatalf("LoadReadableConfigWithSources propagated clearList on %s", tc.keyPath)
+				}
+
+				userCfg, userSrc, err := UserScopeConfigWithSources(true, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wsCfg, wsSrc, err := LoadReadableWorkspaceConfigWithSources(workspace, true, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				merged, mergedSources := MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
+				mergedVal, ok := configValueAtPath(merged, tc.keyPath)
+				if !ok {
+					t.Fatalf("MergeConfigWithSources missing %s", tc.keyPath)
+				}
+				if !reflect.DeepEqual(mergedVal, gotVal) {
+					t.Fatalf("MergeConfigWithSources(%s) = %#v, want parity with LoadReadableConfigWithSources %#v", tc.keyPath, mergedVal, gotVal)
+				}
+				if mergedSources.ClearsList("config." + tc.keyPath) {
+					t.Fatalf("MergeConfigWithSources propagated clearList on %s", tc.keyPath)
+				}
+			})
+		}
+	}
+}
+
+func TestCrossKeyEnvSourcesAndFilesPreserveUserEntriesWithoutCanonicalReset(t *testing.T) {
+	cases := []struct {
+		name      string
+		userTOML  string
+		projTOML  string
+		localTOML string
+		wantKey   string
+		wantVal   []any
+	}{
+		{
+			name:     "user_files_ws_sources_empty",
+			userTOML: "[env]\nfiles = ['~/u.env']\n",
+			projTOML: "[env]\nsources = []\n",
+			wantKey:  "files",
+			wantVal:  []any{"~/u.env"},
+		},
+		{
+			name:     "user_sources_table_ws_files_empty",
+			userTOML: "[env]\nsources = [{ set = { U = '1' } }]\n",
+			projTOML: "[env]\nfiles = []\n",
+			wantKey:  "sources",
+			wantVal:  []any{orderedMapForTest("set", orderedMapForTest("U", "1"))},
+		},
+		{
+			name:     "user_sources_string_ws_files_empty",
+			userTOML: "[env]\nsources = ['~/u.env']\n",
+			projTOML: "[env]\nfiles = []\n",
+			wantKey:  "files",
+			wantVal:  []any{"~/u.env"},
+		},
+		{
+			name:      "user_files_proj_files_local_sources_empty",
+			userTOML:  "[env]\nfiles = ['~/u.env']\n",
+			projTOML:  "[env]\nfiles = ['p.env']\n",
+			localTOML: "[env]\nsources = []\n",
+			wantKey:   "files",
+			wantVal:   []any{"~/u.env"},
+		},
+		{
+			name:      "user_sources_proj_sources_local_files_empty",
+			userTOML:  "[env]\nsources = [{ set = { U = '1' } }]\n",
+			projTOML:  "[env]\nsources = [{ set = { P = '2' } }]\n",
+			localTOML: "[env]\nfiles = []\n",
+			wantKey:   "sources",
+			wantVal:   []any{orderedMapForTest("set", orderedMapForTest("U", "1"))},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("YOLO_VERSION", "")
+			t.Setenv(UserLayerEnv, "")
+			write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName), tc.userTOML)
+
+			workspace := t.TempDir()
+			if tc.projTOML != "" {
+				write(t, filepath.Join(workspace, paths.WorkspaceConfigTOMLName), tc.projTOML)
+			}
+			if tc.localTOML != "" {
+				write(t, filepath.Join(workspace, paths.WorkspaceLocalConfigTOMLName), tc.localTOML)
+			}
+
+			got, sources, err := LoadReadableConfigWithSources(workspace, true, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			envMap, ok := asMap(mustValue(t, got, "env"))
+			if !ok {
+				t.Fatalf("env is not a map: %#v", got)
+			}
+			gotVal, hasWant := envMap.Get(tc.wantKey)
+			if !hasWant {
+				t.Fatalf("env.%s missing in %#v", tc.wantKey, envMap)
+			}
+			if !reflect.DeepEqual(gotVal, tc.wantVal) {
+				t.Fatalf("env.%s = %#v, want %#v", tc.wantKey, gotVal, tc.wantVal)
+			}
+			otherKey := "files"
+			if tc.wantKey == "files" {
+				otherKey = "sources"
+			}
+			if _, hasOther := envMap.Get(otherKey); hasOther {
+				t.Fatalf("canonicalEnvReset unexpectedly rewrote or left env.%s: %#v", otherKey, envMap)
+			}
+			if sources.ClearsList("config.env." + tc.wantKey) {
+				t.Fatalf("sources.ClearsList(config.env.%s) = true, want false", tc.wantKey)
+			}
+
+			userCfg, userSrc, err := UserScopeConfigWithSources(true, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wsCfg, wsSrc, err := LoadReadableWorkspaceConfigWithSources(workspace, true, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			merged, mergedSources := MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
+			mEnv, _ := asMap(mustValue(t, merged, "env"))
+			mVal, _ := mEnv.Get(tc.wantKey)
+			if !reflect.DeepEqual(mVal, gotVal) {
+				t.Fatalf("MergeConfigWithSources env.%s = %#v, want %#v", tc.wantKey, mVal, gotVal)
+			}
+			if _, hasOther := mEnv.Get(otherKey); hasOther {
+				t.Fatalf("MergeConfigWithSources unexpectedly left env.%s: %#v", otherKey, mEnv)
+			}
+			if mergedSources.ClearsList("config.env." + tc.wantKey) {
+				t.Fatalf("MergeConfigWithSources propagated clearList on env.%s", tc.wantKey)
+			}
+		})
+	}
+
+	t.Run("direct_cross_key_user_files_ws_sources_empty_no_canonical_reset", func(t *testing.T) {
+		userCfg := orderedMapForTest("env", orderedMapForTest("files", []any{"~/u.env"}))
+		userSrc := &Sources{root: &srcNode{keys: map[string]*srcNode{"env": {keys: map[string]*srcNode{"files": {elems: []*srcNode{{}}}}}}}}
+		wsCfg := orderedMapForTest("env", orderedMapForTest("sources", []any{}))
+		wsSrc := &Sources{root: &srcNode{keys: map[string]*srcNode{"env": {keys: map[string]*srcNode{"sources": {clearList: true}}}}}}
+
+		merged, mergedSources := MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
+		mEnv, ok := asMap(mustValue(t, merged, "env"))
+		if !ok {
+			t.Fatalf("env is not a map: %#v", merged)
+		}
+		gotVal, hasSources := mEnv.Get("sources")
+		if !hasSources || !reflect.DeepEqual(gotVal, []any{"~/u.env"}) {
+			t.Fatalf("env.sources = %#v (has=%v), want ['~/u.env']", gotVal, hasSources)
+		}
+		if _, hasFiles := mEnv.Get("files"); hasFiles {
+			t.Fatalf("canonicalEnvReset unexpectedly left env.files: %#v", mEnv)
+		}
+		if mergedSources.ClearsList("config.env.sources") {
+			t.Fatal("MergeConfigWithSources propagated clearList on env.sources")
+		}
+	})
+}
+
+func orderedMapForTest(kv ...any) *jsonx.OrderedMap {
+	m := jsonx.NewOrderedMap()
+	for i := 0; i+1 < len(kv); i += 2 {
+		m.Set(kv[i].(string), kv[i+1])
+	}
+	return m
+}
+
+func TestScopeBoundaryResetsAndMergeParity(t *testing.T) {
+	t.Run("cross-scope security.blocked_tools = [] clears user list", func(t *testing.T) {
+		for _, wsFile := range []string{paths.WorkspaceConfigTOMLName, paths.WorkspaceLocalConfigTOMLName} {
+			t.Run(wsFile, func(t *testing.T) {
+				home := t.TempDir()
+				t.Setenv("HOME", home)
+				t.Setenv("YOLO_VERSION", "")
+				t.Setenv(UserLayerEnv, "")
+				write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName), "[security]\nblocked_tools = ['grep', 'find']\n")
+
+				workspace := t.TempDir()
+				write(t, filepath.Join(workspace, wsFile), "[security]\nblocked_tools = []\n")
+
+				got, sources, err := LoadReadableConfigWithSources(workspace, true, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				blocked, ok := configValueAtPath(got, "security.blocked_tools")
+				if !ok || !reflect.DeepEqual(blocked, []any{}) {
+					t.Fatalf("security.blocked_tools = %#v, want []", blocked)
+				}
+				if !sources.ClearsList("config.security.blocked_tools") {
+					t.Fatal("expected ClearsList(config.security.blocked_tools) = true")
+				}
+
+				userCfg, userSrc, err := UserScopeConfigWithSources(true, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wsCfg, wsSrc, err := LoadReadableWorkspaceConfigWithSources(workspace, true, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				merged, mergedSources := MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
+				mBlocked, _ := configValueAtPath(merged, "security.blocked_tools")
+				if !reflect.DeepEqual(mBlocked, []any{}) {
+					t.Fatalf("MergeConfigWithSources security.blocked_tools = %#v, want []", mBlocked)
+				}
+				if !mergedSources.ClearsList("config.security.blocked_tools") {
+					t.Fatal("MergeConfigWithSources expected ClearsList(config.security.blocked_tools) = true")
+				}
+			})
+		}
+	})
+
+	t.Run("intra-user [] in config.d and --user-layer clears config.toml", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("YOLO_VERSION", "")
+		t.Setenv(UserLayerEnv, "")
+		userDir := filepath.Join(home, ".config", "yolo-jail")
+		write(t, filepath.Join(userDir, paths.UserConfigTOMLName), "packs = ['claude']\nmounts = [{ host = '/tmp/a', at = '/mnt/a' }]\n[install]\nnix = ['ripgrep']\n")
+		write(t, filepath.Join(userDir, "config.d", "10-reset.toml"), "mounts = []\n[install]\nnix = []\n")
+
+		userCfg, err := LoadReadableUserScopeConfig(true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mounts, _ := configValueAtPath(userCfg, "mounts"); !reflect.DeepEqual(mounts, []any{}) {
+			t.Fatalf("config.d mounts = %#v, want []", mounts)
+		}
+		if nix, _ := configValueAtPath(userCfg, "install.nix"); !reflect.DeepEqual(nix, []any{}) {
+			t.Fatalf("config.d install.nix = %#v, want []", nix)
+		}
+		if packs, _ := configValueAtPath(userCfg, "packs"); !reflect.DeepEqual(packs, []any{"claude"}) {
+			t.Fatalf("config.d packs = %#v, want ['claude']", packs)
+		}
+
+		layer := filepath.Join(t.TempDir(), "user-layer.toml")
+		write(t, layer, "packs = []\n")
+		t.Setenv(UserLayerEnv, layer)
+
+		layeredCfg, err := UserScopeConfig(true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if packs, _ := configValueAtPath(layeredCfg, "packs"); !reflect.DeepEqual(packs, []any{}) {
+			t.Fatalf("--user-layer packs = %#v, want []", packs)
+		}
+	})
+
+	t.Run("intra-workspace [] in yolo-jail.local.toml clears earlier workspace layers", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("YOLO_VERSION", "")
+		t.Setenv(UserLayerEnv, "")
+
+		workspace := t.TempDir()
+		write(t, filepath.Join(workspace, paths.WorkspaceConfigTOMLName), `
+mounts = [{ host = '/tmp/proj', at = '/mnt/proj' }]
+[install]
+nix = ['fd']
+[call_roots]
+aws = ['s3']
+[requests.git]
+push = ['main']
+[requests.github]
+runs = ['ci']
+`)
+		write(t, filepath.Join(workspace, paths.WorkspaceLocalConfigTOMLName), `
+mounts = []
+[install]
+nix = []
+[call_roots]
+aws = []
+[requests.git]
+push = []
+[requests.github]
+runs = []
+`)
+
+		got, _, err := LoadReadableConfigWithSources(workspace, true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			path string
+			want []any
+		}{
+			{"mounts", []any{}},
+			{"install.nix", []any{}},
+			{"brokered.aws.roots", []any{}},
+			{"requests.git.push", []any{}},
+			{"requests.github.runs", []any{}},
+		} {
+			val, ok := configValueAtPath(got, tc.path)
+			if !ok || !reflect.DeepEqual(val, tc.want) {
+				t.Errorf("%s = %#v (ok=%v), want %#v", tc.path, val, ok, tc.want)
+			}
+		}
+
+		userCfg, userSrc, err := UserScopeConfigWithSources(true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wsCfg, wsSrc, err := LoadReadableWorkspaceConfigWithSources(workspace, true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		merged, _ := MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
+		for _, path := range []string{"mounts", "install.nix", "requests.git.push", "requests.github.runs"} {
+			gotVal, _ := configValueAtPath(got, path)
+			mergedVal, _ := configValueAtPath(merged, path)
+			if !reflect.DeepEqual(mergedVal, gotVal) {
+				t.Errorf("MergeConfigWithSources(%s) = %#v, want parity with LoadReadableConfigWithSources %#v", path, mergedVal, gotVal)
+			}
+		}
+	})
+}
