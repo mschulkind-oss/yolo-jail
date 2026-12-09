@@ -543,7 +543,7 @@ func TestGitBrokerAllowOncePush(t *testing.T) {
 			pushes = append(pushes, ev)
 		}
 	}
-	want := "request/push,call/refused,decision/push,grant-used/push,call/push,request/push,call/refused"
+	want := "request/push,call/refused,decision/push,grant-used/push,grant-ended/push,call/push,request/push,call/refused"
 	if got := strings.Join(pushes, ","); got != want {
 		t.Errorf("the pushes' audit is %v, want %s:\n%s", pushes, want, au.combined())
 	}
