@@ -174,9 +174,11 @@ recorded no longer matches, every entry is "unknown", and the store declines eve
 someone clears it. Because `inventory` returns early, the decline happens even before the room
 check. It will recur after any reboot that renumbers the volume.
 
-**Not done:** the store was not moved aside. Moving it (`mv ~/.local/share/yolo-jail/logs/traces
-…/traces.pre-2026-12-08-reboot`) would most likely restore recording. It is the owner's call,
-since it also discards the evidence.
+**Cleared afterwards, at the owner's word.** The owner had the store deleted at 22:39 EST
+("they're not useful yet"), after the evidence above was saved. The next launch printed no
+decline and recorded a trace with a launcher lane, a keeper lane and 8 host-service lanes
+(`launch-after-trace-reset.txt`). The bug itself stands: the next reboot that renumbers the
+volume brings it back.
 
 ### 7. Also seen
 
@@ -224,7 +226,8 @@ Nothing. This report only.
      decline the whole store;
    - whether the decline line should say which check failed, as `traceDeclinedAt` already does
      for the root walk;
-   - and whether the owner's store is moved aside now.
+   - The owner's store was cleared on 2026-12-08, so it is no longer a live reproduction.
+     The pairs in `trace-store-devices.txt` are what remains of it.
 
 ## Evidence
 
@@ -238,4 +241,5 @@ All of it is under `/Users/Shared/yolo/evidence/2026-12-08b/`:
 | `ws-rw/`, `ws-ro/` | the two workspaces |
 | `staged-captures.txt` | the staged capture store's layout and entry creation times |
 | `trace-store-devices.txt` | two trace entries' recorded `[dev, ino]` pairs against `stat` now, the root's, and `kern.boottime` |
+| `launch-after-trace-reset.txt` | the first launch after the store was cleared: no decline |
 | `trace-diag.txt`, `tracestore.go.orig` | the temporary diagnostic's output, and the unpatched file it was reverted to |
