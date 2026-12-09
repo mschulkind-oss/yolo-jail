@@ -411,7 +411,16 @@ func packIdentity(p *packload.Pack) string {
 	case p.Local:
 		origin = "local"
 	}
-	d, err := packContentDigest(p.Root)
+	if p.Projection != nil && p.Projection.Digest != "" {
+		return origin + " " + shortHex(p.Projection.Digest)
+	}
+	var d string
+	var err error
+	if p.Official {
+		d, err = memoizedPackContentDigest(p.Root)
+	} else {
+		d, err = stagedPackContentDigest(p.Root, packStageMeta{})
+	}
 	if err != nil {
 		return origin + " (content unreadable)"
 	}

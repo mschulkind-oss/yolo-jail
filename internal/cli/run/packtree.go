@@ -39,14 +39,17 @@ package run
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -56,6 +59,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/packstage"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -97,9 +101,10 @@ func discardPackTree(cname, dir string) {
 		return
 	}
 	_ = packsrc.RemoveSealedSkillTree(paths.PackTreeRoot(cname), dir)
-	// And its delivery record and its per-launch copies, which live and die with it (forkhanded.go,
-	// patchedtrees.go).
+	// And its delivery record, digest sidecar, and per-launch copies, which live and die with it
+	// (forkhanded.go, patchedtrees.go).
 	_ = os.Remove(handedForksPath(dir))
+	_ = os.Remove(packTreeDigestsPath(dir))
 	removeTreeCopies(dir)
 }
 
@@ -357,24 +362,297 @@ func (d packSetDiff) empty() bool {
 	return len(d.Added)+len(d.Removed)+len(d.Changed)+len(d.Unreadable) == 0
 }
 
+// packTreeDigestsSuffix is the sibling sidecar written beside a staged pack tree when a fresh
+// launch stages it, recording each staged pack's content digest and immutable source identity so
+// an attach can detect configured-vs-live drift without re-hashing every file in the running
+// jail's tree or staging a throwaway copy. Stored beside the tree (not inside it) so the staged
+// pack tree itself stays untouched.
+const packTreeDigestsSuffix = ".digests.json"
+
+func packTreeDigestsPath(root string) string {
+	return root + packTreeDigestsSuffix
+}
+
+type packStageMeta struct {
+	Commit         string
+	WorkingTree    bool
+	Only           []string
+	Exclude        []string
+	FollowSymlinks bool
+	Source         string
+	Local          bool
+	Official       bool
+}
+
+type packTreeDigestEntry struct {
+	ContentDigest  string   `json:"content_digest,omitempty"`
+	EmbeddedHash   string   `json:"embedded_hash,omitempty"`
+	GitCommit      string   `json:"git_commit,omitempty"`
+	Source         string   `json:"source,omitempty"`
+	Subdir         string   `json:"subdir,omitempty"`
+	Only           []string `json:"only,omitempty"`
+	Exclude        []string `json:"exclude,omitempty"`
+	FollowSymlinks bool     `json:"follow_symlinks,omitempty"`
+	Local          bool     `json:"local,omitempty"`
+}
+
+var embeddedDigestCache sync.Map // string (pack root) -> string (hex digest)
+
+func memoizedPackContentDigest(root string) (string, error) {
+	if v, ok := embeddedDigestCache.Load(root); ok {
+		return v.(string), nil
+	}
+	d, err := packContentDigest(root)
+	if err != nil {
+		return "", err
+	}
+	embeddedDigestCache.Store(root, d)
+	return d, nil
+}
+
+func packDiffKey(p *packload.Pack) string {
+	if p.Projection != nil {
+		return p.Projection.ImportIdentity
+	}
+	if p.ImportIdentity != "" {
+		return p.ImportIdentity
+	}
+	return p.Name
+}
+
+func writePackTreeDigests(root string, packs []*packload.Pack, meta map[string]packStageMeta) {
+	if root == "" {
+		return
+	}
+	embHash, hasEmbHash := packload.EmbeddedHash()
+	entries := make(map[string]packTreeDigestEntry, len(packs))
+	for _, p := range packs {
+		if p == nil {
+			continue
+		}
+		key := packDiffKey(p)
+		m := meta[key]
+		e := packTreeDigestEntry{
+			GitCommit:      m.Commit,
+			Source:         m.Source,
+			Only:           m.Only,
+			Exclude:        m.Exclude,
+			FollowSymlinks: m.FollowSymlinks,
+			Local:          m.Local || m.WorkingTree || p.Local,
+		}
+		if p.Official && hasEmbHash {
+			e.EmbeddedHash = embHash
+		}
+		if p.Projection != nil {
+			e.ContentDigest = p.Projection.Digest
+		} else if p.Official && len(m.Only) == 0 && len(m.Exclude) == 0 {
+			if d, err := memoizedPackContentDigest(p.Root); err == nil {
+				e.ContentDigest = d
+			}
+		} else {
+			if d, err := packContentDigest(p.Root); err == nil {
+				e.ContentDigest = d
+			}
+		}
+		entries[key] = e
+	}
+	data, err := json.Marshal(entries)
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(packTreeDigestsPath(root), data, 0o644)
+}
+
+func readPackTreeDigests(root string) map[string]packTreeDigestEntry {
+	if root == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(packTreeDigestsPath(root))
+	if err != nil {
+		return nil
+	}
+	var out map[string]packTreeDigestEntry
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil
+	}
+	return out
+}
+
+// stagedPackContentDigest computes the same digest as packContentDigest on a staged copy of
+// root, skipping .git and node_modules and applying only/exclude/followSymlinks so an unstaged
+// declaration-mode pack compares identically to a staged pack tree.
+func stagedPackContentDigest(root string, meta packStageMeta) (string, error) {
+	if len(meta.Only) == 0 && len(meta.Exclude) == 0 && !meta.FollowSymlinks {
+		// Fast check: if no .git or node_modules exist, packContentDigest is exact and avoids
+		// buffering paths. If .git or node_modules exist, fall through to the filtered walk.
+		hasIgnored := false
+		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			name := d.Name()
+			if (name == ".git" || name == "node_modules") && (d.IsDir() || d.Type()&fs.ModeSymlink != 0) {
+				hasIgnored = true
+				return filepath.SkipAll
+			}
+			return nil
+		})
+		if !hasIgnored {
+			return packContentDigest(root)
+		}
+	}
+	type fileEntry struct {
+		rel      string
+		execBit  bool
+		size     int64
+		readPath string
+	}
+	var files []fileEntry
+	dirs := map[string]bool{".": true}
+	var walkDir func(dir, prefix string) error
+	walkDir = func(dir, prefix string) error {
+		return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			sub, err := filepath.Rel(dir, p)
+			if err != nil {
+				return err
+			}
+			if sub == "." {
+				return nil
+			}
+			rel := filepath.ToSlash(sub)
+			if prefix != "" {
+				rel = prefix + "/" + rel
+			}
+			name := d.Name()
+			if d.IsDir() && name == ".git" {
+				return filepath.SkipDir
+			}
+			if name == "node_modules" && (d.IsDir() || d.Type()&fs.ModeSymlink != 0) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if d.IsDir() {
+				return nil
+			}
+			var info fs.FileInfo
+			if d.Type()&fs.ModeSymlink != 0 {
+				if meta.FollowSymlinks {
+					st, err := os.Stat(p)
+					if err != nil {
+						return err
+					}
+					if st.IsDir() {
+						return walkDir(p, rel)
+					}
+					info = st
+				} else {
+					st, err := os.Stat(p)
+					if err != nil {
+						return err
+					}
+					info = st
+				}
+			} else {
+				info, err = d.Info()
+				if err != nil {
+					return err
+				}
+			}
+			if !packstage.Matches(rel, meta.Only, meta.Exclude) {
+				return nil
+			}
+			files = append(files, fileEntry{
+				rel:      rel,
+				execBit:  info.Mode().Perm()&0o111 != 0,
+				size:     info.Size(),
+				readPath: p,
+			})
+			for cur := filepath.ToSlash(filepath.Dir(rel)); cur != "." && cur != ""; cur = filepath.ToSlash(filepath.Dir(cur)) {
+				dirs[cur] = true
+			}
+			return nil
+		})
+	}
+	if err := walkDir(root, ""); err != nil {
+		return "", err
+	}
+	type node struct {
+		rel   string
+		isDir bool
+		file  fileEntry
+	}
+	nodes := make([]node, 0, len(dirs)+len(files))
+	for d := range dirs {
+		nodes = append(nodes, node{rel: d, isDir: true})
+	}
+	for _, f := range files {
+		nodes = append(nodes, node{rel: f.rel, file: f})
+	}
+	sort.Slice(nodes, func(i, j int) bool {
+		return compareRelPaths(nodes[i].rel, nodes[j].rel)
+	})
+	h := sha256.New()
+	for _, n := range nodes {
+		if n.isDir {
+			fmt.Fprintf(h, "d %s\n", n.rel)
+			continue
+		}
+		fmt.Fprintf(h, "f %s %t %d\n", n.file.rel, n.file.execBit, n.file.size)
+		f, err := os.Open(n.file.readPath)
+		if err != nil {
+			return "", err
+		}
+		_, err = io.Copy(h, f)
+		_ = f.Close()
+		if err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func compareRelPaths(a, b string) bool {
+	if a == "." {
+		return b != "."
+	}
+	if b == "." {
+		return false
+	}
+	sa := strings.Split(a, "/")
+	sb := strings.Split(b, "/")
+	for i := 0; i < len(sa) && i < len(sb); i++ {
+		if sa[i] != sb[i] {
+			return sa[i] < sb[i]
+		}
+	}
+	return len(sa) < len(sb)
+}
+
 // diffPackSets compares the configured packs (this launch's own staging) with the ones the
 // running jail booted with.
 func diffPackSets(configured, booted []*packload.Pack) packSetDiff {
+	return diffPackSetsWithMeta(stagedPacks{packs: configured}, "", booted)
+}
+
+// diffPackSetsWithMeta compares configured packs (possibly unstaged in declaration mode) against
+// the running jail's booted packs, using recorded digests and immutable source identities in
+// bootedRoot/.pack-tree-digests.json when available to avoid redundant full-tree hashing.
+func diffPackSetsWithMeta(fresh stagedPacks, bootedRoot string, booted []*packload.Pack) packSetDiff {
 	byName := func(ps []*packload.Pack) map[string]*packload.Pack {
 		m := map[string]*packload.Pack{}
 		for _, p := range ps {
-			key := p.Name
-			if p.ImportIdentity != "" {
-				key = p.ImportIdentity
-			}
-			if p.Projection != nil {
-				key = p.Projection.ImportIdentity
-			}
-			m[key] = p
+			m[packDiffKey(p)] = p
 		}
 		return m
 	}
-	want, have := byName(configured), byName(booted)
+	want, have := byName(fresh.packs), byName(booted)
+	bootedDigests := readPackTreeDigests(bootedRoot)
+	embHash, hasEmbHash := packload.EmbeddedHash()
 	var d packSetDiff
 	for key, p := range want {
 		name := packDiffLabel(p)
@@ -389,8 +667,37 @@ func diffPackSets(configured, booted []*packload.Pack) packSetDiff {
 			}
 			continue
 		}
-		a, errA := packContentDigest(p.Root)
-		b, errB := packContentDigest(q.Root)
+		pMeta := fresh.meta[key]
+		be, hasBootedDigest := bootedDigests[key]
+		if hasBootedDigest && be.ContentDigest != "" {
+			if p.Official && hasEmbHash && be.EmbeddedHash == embHash &&
+				len(pMeta.Only) == 0 && len(pMeta.Exclude) == 0 &&
+				len(be.Only) == 0 && len(be.Exclude) == 0 {
+				continue
+			}
+			if !pMeta.Local && !pMeta.WorkingTree && pMeta.Commit != "" &&
+				!be.Local && be.GitCommit == pMeta.Commit && be.Source == pMeta.Source &&
+				slices.Equal(be.Only, pMeta.Only) && slices.Equal(be.Exclude, pMeta.Exclude) &&
+				be.FollowSymlinks == pMeta.FollowSymlinks {
+				continue
+			}
+		}
+		var a string
+		var errA error
+		if p.Official && len(pMeta.Only) == 0 && len(pMeta.Exclude) == 0 {
+			a, errA = memoizedPackContentDigest(p.Root)
+		} else if fresh.root == "" {
+			a, errA = stagedPackContentDigest(p.Root, pMeta)
+		} else {
+			a, errA = packContentDigest(p.Root)
+		}
+		var b string
+		var errB error
+		if hasBootedDigest && be.ContentDigest != "" {
+			b = be.ContentDigest
+		} else {
+			b, errB = packContentDigest(q.Root)
+		}
 		switch {
 		case errA != nil:
 			d.Unreadable = append(d.Unreadable, name+" ("+errA.Error()+")")
@@ -614,7 +921,7 @@ func (o *Options) runningJailPackView(cname, rt string, cfg *jsonx.OrderedMap, f
 		staged:    stagedPacks{root: dir, packs: booted, briefings: quietPackBriefings(booted)},
 		channel:   channel,
 		targetCmd: targetCmd,
-		diff:      diffPackSets(fresh.packs, booted),
+		diff:      diffPackSetsWithMeta(fresh, dir, booted),
 	}
 	if view.diff.empty() {
 		return view, nil

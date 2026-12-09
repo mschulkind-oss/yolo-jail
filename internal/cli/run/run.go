@@ -520,7 +520,11 @@ func Run(opts Options) (rc int) {
 		o.refreshPacks()
 		stagedOK := o.withPhase("launch.stage_packs", "Staging packs", func() bool {
 			var ok bool
-			staged, ok = o.stageRunPacks(cname)
+			if rt == "macos-user" || o.NeverAttach {
+				staged, ok = o.stageRunPacks(cname)
+			} else {
+				staged, ok = o.resolveRunPacks(cname)
+			}
 			return ok
 		})
 		if !stagedOK {
@@ -1627,6 +1631,8 @@ type stagedPacks struct {
 	packs                []*packload.Pack
 	briefings            []jailcontent.PackBriefing
 	hostImportExclusions map[string][]string
+	entries              []config.PackEntry
+	meta                 map[string]packStageMeta
 }
 
 func selectedHostImportExclusions(policy map[string][]string, packs []*packload.Pack) map[string][]string {
@@ -1678,7 +1684,7 @@ func selectedHostImportExclusions(policy map[string][]string, packs []*packload.
 // The tree is recorded as this launch's own (Options.packTree), so Run's deferred
 // discardUnheldPackTree removes it at any return that did not hand it to a started container.
 func (o *Options) stageRunPacks(cname string) (stagedPacks, bool) {
-	root, packs, briefings, err := o.stagePacks(cname)
+	root, packs, briefings, entries, meta, err := o.stagePacksWithMode(cname, true)
 	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
 		return stagedPacks{}, false
@@ -1690,7 +1696,45 @@ func (o *Options) stageRunPacks(cname string) (stagedPacks, bool) {
 	if o.OnlyPacks == nil {
 		o.recordAndRetirePackLoopholes(packs)
 	}
-	return stagedPacks{root: root, packs: packs, briefings: briefings}, true
+	return stagedPacks{root: root, packs: packs, briefings: briefings, entries: entries, meta: meta}, true
+}
+
+// resolveRunPacks resolves this run's packs in declaration mode (no per-launch pack tree
+// materialized on disk) so a container attach avoids staging a throwaway tree it will discard.
+// If the launch ends up on the fresh-container path, runContainer materializes the tree via
+// materializeRunPacks.
+func (o *Options) resolveRunPacks(cname string) (stagedPacks, bool) {
+	_, packs, briefings, entries, meta, err := o.stagePacksWithMode(cname, false)
+	if err != nil {
+		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
+		return stagedPacks{}, false
+	}
+	if o.OnlyPacks == nil {
+		o.recordAndRetirePackLoopholes(packs)
+	}
+	return stagedPacks{packs: packs, briefings: briefings, entries: entries, meta: meta}, true
+}
+
+// materializeRunPacks materializes a per-launch pack tree on disk for a fresh container launch
+// whose packs were initially resolved in declaration mode by resolveRunPacks.
+func (o *Options) materializeRunPacks(cname string, prev stagedPacks) (stagedPacks, bool) {
+	root, packs, briefings, meta, err := o.materializePacks(cname, prev.entries)
+	if err != nil {
+		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
+		return stagedPacks{}, false
+	}
+	o.packTree = root
+	if o.repoInstr != nil && !o.Sealed {
+		packload.ApplyInstructions(packs, o.repoInstr.Selection(jailWorkspace, "/home/agent", false))
+	}
+	return stagedPacks{
+		root:                 root,
+		packs:                packs,
+		briefings:            briefings,
+		hostImportExclusions: prev.hostImportExclusions,
+		entries:              prev.entries,
+		meta:                 meta,
+	}, true
 }
 
 // discardUnheldPackTree removes this launch's own pack tree unless a started container, or the
@@ -2282,6 +2326,14 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// before this launch prepares anything of its own (a dry run or a seal is no launch of its own).
 	if !o.DryRun && !o.Sealed {
 		o.InvocationScope.commitBranch("launch", cname)
+	}
+	if staged.root == "" {
+		var ok bool
+		staged, ok = o.materializeRunPacks(cname, staged)
+		if !ok {
+			return 1
+		}
+		packStaging, loadedPacks = staged.root, staged.packs
 	}
 	skillsSp := o.Perf.Span("launch.prepare_fresh_skills")
 	skillsOK := o.prepareFreshSkillPayloads(cname, rt, staged)

@@ -122,30 +122,66 @@ func touchAgentStagingDir(cname string) {
 // Sets jailcontent.SetPackSkillDirs as a side effect, which PrepareSkills consumes on the
 // next call. Ordering is therefore load-bearing: stagePacks runs first.
 func (o *Options) stagePacks(cname string) (string, []*packload.Pack, []jailcontent.PackBriefing, error) {
+	tree, loaded, briefings, _, _, err := o.stagePacksWithMode(cname, true)
+	return tree, loaded, briefings, err
+}
+
+func (o *Options) stagePacksWithMode(cname string, materialize bool) (string, []*packload.Pack, []jailcontent.PackBriefing, []config.PackEntry, map[string]packStageMeta, error) {
 	entries, wsRes, err := config.LoadEffectivePacksWithTrial(o.Workspace, o.TrialLayer, func(msg string) {
 		o.pr(o.Stderr).print("[yellow]Warning: packs: " + msg + "[/yellow]")
 	})
 	if err != nil {
-		return "", nil, nil, fmt.Errorf("packs: %w", err)
+		return "", nil, nil, nil, nil, fmt.Errorf("packs: %w", err)
 	}
 	o.noteWorkspacePacks(wsRes)
 	// A fork BUILD's narrowed selection (Options.OnlyPacks, seal.go): the fork and its configured
 	// base, and whatever those two join.
 	entries = o.narrowedPackEntries(entries)
+	var tree string
+	if materialize {
+		tree, err = newPackTree(cname)
+		if err != nil {
+			return "", nil, nil, nil, nil, err
+		}
+		touchAgentStagingDir(cname)
+	}
+	loaded, briefings, meta, err := o.stagePacksIntoWithMeta(tree, entries, false)
+	if err == nil && materialize {
+		err = writePackTreeRecord(tree, loaded, o.Workspace)
+		if err == nil {
+			writePackTreeDigests(tree, loaded, meta)
+		}
+	}
+	if err != nil {
+		if materialize {
+			discardPackTree(cname, tree)
+		}
+		return "", nil, nil, nil, nil, err
+	}
+	return tree, loaded, briefings, entries, meta, nil
+}
+
+// materializePacks stages already-resolved pack entries into a new per-launch pack tree on disk
+// for a fresh container launch that initially resolved packs in declaration mode. Disclosures
+// already printed by resolveRunPacks are suppressed so they are not emitted twice.
+func (o *Options) materializePacks(cname string, entries []config.PackEntry) (string, []*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
 	tree, err := newPackTree(cname)
 	if err != nil {
-		return "", nil, nil, err
+		return "", nil, nil, nil, err
 	}
 	touchAgentStagingDir(cname)
-	loaded, briefings, err := o.stagePacksInto(tree, entries)
+	loaded, briefings, meta, err := o.stagePacksIntoWithMeta(tree, entries, true)
 	if err == nil {
 		err = writePackTreeRecord(tree, loaded, o.Workspace)
+		if err == nil {
+			writePackTreeDigests(tree, loaded, meta)
+		}
 	}
 	if err != nil {
 		discardPackTree(cname, tree)
-		return "", nil, nil, err
+		return "", nil, nil, nil, err
 	}
-	return tree, loaded, briefings, nil
+	return tree, loaded, briefings, meta, nil
 }
 
 // noteWorkspacePacks prints one non-suppressible provenance line per workspace-selected pack
@@ -225,6 +261,11 @@ func (o *Options) configuredPacksForAttachDiff() ([]*packload.Pack, config.Works
 // stagePacksInto is stagePacks' body: it stages the selected packs into stagingRoot, a tree
 // nothing else has seen, and runs every pack pre-flight over the complete set.
 func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry) ([]*packload.Pack, []jailcontent.PackBriefing, error) {
+	loaded, briefings, _, err := o.stagePacksIntoWithMeta(stagingRoot, entries, false)
+	return loaded, briefings, err
+}
+
+func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.PackEntry, quiet bool) ([]*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
 	// The OFFICIAL packs, materialized out of the binary — but only the ones the config
 	// NAMED. A bare `packs: ["claude"]` entry selects one; nothing is on by default.
 	//
@@ -254,9 +295,12 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	// is asked FIRST, because on a problem Embedded() answers with an empty set, which would
 	// otherwise read as "no pack by that name".
 	if problems := packload.EmbeddedProblems(); len(problems) > 0 {
-		return nil, nil, fmt.Errorf("official packs: %s", problems[0])
+		return nil, nil, nil, fmt.Errorf("official packs: %s", problems[0])
 	}
-	officialRoot := filepath.Join(stagingRoot, officialStagingDir)
+	var officialRoot string
+	if stagingRoot != "" {
+		officialRoot = filepath.Join(stagingRoot, officialStagingDir)
+	}
 	// THE ENTRIES IN CONFIG ORDER, as LoadPacks returned them. The precedence order is the one
 	// selection function's (config.PackSelection.Packs, OQ-NC4 ruled A): config order, then the
 	// closure's additions, then the conventional local pack last, at every notch. This launch
@@ -322,14 +366,22 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	var warnMu sync.Mutex
 	entryWarns := make(map[string]stagedEntryWarnings, len(entries))
 	joinWarns := map[string]stagedEntryWarnings{}
+	meta := map[string]packStageMeta{}
 	entryKey := func(e config.PackEntry) string {
 		return e.Name + "\x00" + e.Source + "\x00" + e.Slug()
 	}
 	sel, err := config.SelectPacks(entries, config.PackSelectSpec{
 		Resolve: func(entry config.PackEntry) (*packload.Pack, error) {
-			p, warns, rerr := o.stagePackEntryCollect(entry, stageEntryDest(stagingRoot, officialRoot, entry))
+			dest := ""
+			if stagingRoot != "" {
+				dest = stageEntryDest(stagingRoot, officialRoot, entry)
+			}
+			p, m, warns, rerr := o.stagePackEntryCollectWithMeta(entry, dest)
 			warnMu.Lock()
 			entryWarns[entryKey(entry)] = stagedEntryWarnings{pack: p, warnings: warns, err: rerr}
+			if rerr == nil && p != nil {
+				meta[packDiffKey(p)] = m
+			}
 			warnMu.Unlock()
 			return p, rerr
 		},
@@ -337,53 +389,64 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 		Concurrent: true,
 		Selection:  o.launchSelection(),
 		Announce: func(cause string) {
-			o.routineLine("%s", cause)
+			if !quiet {
+				o.routineLine("%s", cause)
+			}
 		},
 		Join: func(p *packload.Pack) (*packload.Pack, error) {
-			p2, warns, jerr := o.stagePackEntryCollect(config.EmbeddedPackEntry(p.Name), filepath.Join(officialRoot, p.Name))
+			dest := ""
+			if stagingRoot != "" {
+				dest = filepath.Join(officialRoot, p.Name)
+			}
+			p2, m, warns, jerr := o.stagePackEntryCollectWithMeta(config.EmbeddedPackEntry(p.Name), dest)
 			warnMu.Lock()
 			joinWarns[p.Name] = stagedEntryWarnings{pack: p2, warnings: warns, err: jerr}
+			if jerr == nil && p2 != nil {
+				meta[packDiffKey(p2)] = m
+			}
 			warnMu.Unlock()
 			return p2, jerr
 		},
 	})
-	for _, entry := range entries {
-		rec, ok := entryWarns[entryKey(entry)]
-		if !ok {
-			continue
-		}
-		for _, w := range rec.warnings {
-			o.pr(o.Stderr).print(w)
-		}
-		if rec.err != nil {
-			break
-		}
-	}
-	for _, p := range sel.Added {
-		if p == nil {
-			continue
-		}
-		if rec, ok := joinWarns[p.Name]; ok {
+	if !quiet {
+		for _, entry := range entries {
+			rec, ok := entryWarns[entryKey(entry)]
+			if !ok {
+				continue
+			}
 			for _, w := range rec.warnings {
 				o.pr(o.Stderr).print(w)
 			}
-		}
-	}
-	if err != nil {
-		for _, rec := range joinWarns {
 			if rec.err != nil {
+				break
+			}
+		}
+		for _, p := range sel.Added {
+			if p == nil {
+				continue
+			}
+			if rec, ok := joinWarns[p.Name]; ok {
 				for _, w := range rec.warnings {
 					o.pr(o.Stderr).print(w)
 				}
-				break
+			}
+		}
+		if err != nil {
+			for _, rec := range joinWarns {
+				if rec.err != nil {
+					for _, w := range rec.warnings {
+						o.pr(o.Stderr).print(w)
+					}
+					break
+				}
 			}
 		}
 	}
 	if sel.ClosureErr != nil {
-		return nil, nil, fmt.Errorf("packs: %w", sel.ClosureErr)
+		return nil, nil, nil, fmt.Errorf("packs: %w", sel.ClosureErr)
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	loaded := sel.Packs()
 	packload.ResolveSelectedSkillPayloads(loaded, launchStore(), packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath())}, false)
@@ -411,8 +474,10 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 		}
 		wg.Wait()
 		for _, pc := range perPack {
-			for _, w := range pc.warnings {
-				o.pr(o.Stderr).print(w)
+			if !quiet {
+				for _, w := range pc.warnings {
+					o.pr(o.Stderr).print(w)
+				}
 			}
 			skillDirs = append(skillDirs, pc.skills...)
 			briefings = append(briefings, pc.briefings...)
@@ -420,7 +485,14 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	} else {
 		for _, p := range loaded {
 			skillDirs = append(skillDirs, o.packSkillSourceDirs(p)...)
-			briefings = append(briefings, o.packBriefingProses(p.Name, p)...)
+			if quiet {
+				sources, _ := p.GovernedSources(packdecl.KindBriefing)
+				for _, src := range sources {
+					briefings = append(briefings, jailcontent.PackBriefing{Name: p.Name, Text: src.Text, Agents: effectiveContributionAgents(src.By), Shipped: p.Official})
+				}
+			} else {
+				briefings = append(briefings, o.packBriefingProses(p.Name, p)...)
+			}
 		}
 	}
 	// THERE USED TO BE A CONSENT PRE-FLIGHT HERE, ahead of the mechanical ones below: every
@@ -440,14 +512,14 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	// other's. Silently mounting whichever podman happened to accept is not an option
 	// this file offers anywhere else.
 	if conflicts := packDestConflicts(loaded, packdecl.KindFiles); len(conflicts) > 0 {
-		return nil, nil, fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
+		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
 	}
 	// The OTHER files conflict, which podman cannot see: a `files` tree mounted :ro over a
 	// directory an agent's config surface must be written into. Not a duplicate destination
 	// (the paths differ), so the check above misses it; it surfaces as an A12 boot refusal
 	// naming the surface rather than the claim that shadowed it.
 	if shadowed := packFilesShadowedSurfaces(loaded); len(shadowed) > 0 {
-		return nil, nil, fmt.Errorf("packs: %s", strings.Join(shadowed, "\npacks: "))
+		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(shadowed, "\npacks: "))
 	}
 	// The same pre-flight for a config surface IDENTITY claimed twice — the one collision in
 	// this cluster that no runtime error would ever announce. `files` at least ends in a
@@ -466,7 +538,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 			msgs = append(msgs, fmt.Sprintf("two packs write the same settings file, %s (%s). %s",
 				c.Target, strings.Join(c.Packs, ", "), c.Reason))
 		}
-		return nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
+		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
 	}
 	// The FOURTH bespoke pre-flight: a loophole NAME claimed twice, or claimed against a
 	// name yolo reserves (docs/reference/loophole-system.md#the-loophole-contribution-kind).
@@ -494,7 +566,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	// channel, and internal/loopholes/resolver.go states the invariant every caller relies
 	// on ("Discovery never errors … so ok is always true"). The pre-flight is the home.
 	if conflicts := PackLoopholeNameConflicts(packLoopholeDecls(loaded)); len(conflicts) > 0 {
-		return nil, nil, fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
+		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
 	}
 
 	// THE FIFTH bespoke pre-flight: a profile selector keyed to a CLI name no pack
@@ -513,7 +585,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	// universe is knowable. FATAL, like the four above, for the same reason they are:
 	// a silently inert selector is indistinguishable from a working one.
 	if err := o.checkProfileTargets(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	// THE SIXTH bespoke pre-flight: a provider NAME shipped by two declarations
@@ -525,7 +597,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	// same collision through packload.Collisions' exclusive loop (the claim target is the
 	// bare name); the loop is not consulted at launch, which is why this is its own pass.
 	if conflicts := packProviderNameConflicts(loaded); len(conflicts) > 0 {
-		return nil, nil, fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
+		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
 	}
 
 	// THE SEVENTH bespoke pre-flight: an AGENT NAME claimed by two packs
@@ -552,40 +624,44 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 			msgs = append(msgs, fmt.Sprintf("program %s provided by %s — %s",
 				c.Target, strings.Join(c.Packs, ", "), c.Reason))
 		}
-		return nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
+		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
 	}
 	// And the satisfied needs, by name (OQ-PS5): a recipe-less `program` one selected pack
 	// declares and another provides. Said on every launch that has one, so where a program
 	// came from is never a guess — the pack that needs it is not the pack that installs it.
-	o.noteProvidedPrograms(loaded)
+	if !quiet {
+		o.noteProvidedPrograms(loaded)
+	}
 	if cols := packload.AgentNameCollisions(loaded); len(cols) > 0 {
 		var msgs []string
 		for _, c := range cols {
 			msgs = append(msgs, fmt.Sprintf("agent name %s claimed by %s — %s",
 				c.Target, strings.Join(c.Packs, ", "), c.Reason))
 		}
-		return nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
+		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
 	}
 	if mismatches := packload.CheckSlotTargets(loaded).AcceptsMismatches; len(mismatches) > 0 {
 		var msgs []string
 		for _, m := range mismatches {
 			msgs = append(msgs, m.Message())
 		}
-		return nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
+		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
 	}
 	// Two entries given one namespace or one landing (docs/reference/pack-system.md#pack-name-clashes).
 	if cols := packload.NameCollisions(loaded); len(cols) > 0 {
-		return nil, nil, fmt.Errorf("packs: %s", strings.Join(cols, "\npacks: "))
+		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(cols, "\npacks: "))
 	}
 	// A converted config whose entries now get a default namespace: say which skills it renames.
 	// A disclosure, so it is printed on every launch it applies to (OQ-RO3).
-	for _, w := range packload.DefaultNamespaceRenames(loaded,
-		packload.ConvertedConfigIn(filepath.Dir(paths.UserConfigPath()))) {
-		o.pr(o.Stderr).print("[yellow]packs: " + richtext.Escape(w) + "[/yellow]")
+	if !quiet {
+		for _, w := range packload.DefaultNamespaceRenames(loaded,
+			packload.ConvertedConfigIn(filepath.Dir(paths.UserConfigPath()))) {
+			o.pr(o.Stderr).print("[yellow]packs: " + richtext.Escape(w) + "[/yellow]")
+		}
 	}
 	// Beside it, a SKILL name two packs ship to one destination (OQ-NC11, jailskills.go).
 	if err := checkSkillCollisions(skillDirs, loaded); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	// An `agents` selector naming an agent this jail does not HAVE is SKIPPED, never refused
@@ -601,7 +677,9 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	// A name whose pack IS selected but which declares no destination of that kind is R1,
 	// reported by reportUnmatchedAudiences below, because the remedy is a line in the OWNING pack.
 	narrowed := o.selectionNarrowed()
-	o.discloseAudienceSkips(loaded, narrowed)
+	if !quiet {
+		o.discloseAudienceSkips(loaded, narrowed)
+	}
 	// NONE OF THE THREE BELOW RUNS FOR A BUILD JAIL'S NARROWED SELECTION (selectionNarrowed,
 	// PPX-D39): each asks whether another selected pack provides what one names, and the
 	// narrowing is what dropped that pack.
@@ -613,18 +691,20 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	// sentence to stderr, so a later refusal would print the finding twice.
 	if !narrowed {
 		if err := o.refuseUnmatchedSupersessions(loaded); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		// THE NINTH: a via profile its service will serve no route for (checkViaRoutes). After
 		// the closure, because the via's service pack is what makes the agent's via URL real.
 		if err := o.checkViaRoutes(loaded); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		// And R1 itself, the half that is REPORTED: every name here is now known to be owned by
 		// a selected pack, so an addressed contribution that still reaches no destination of
 		// its kind is the owning pack's missing `agent`, printed and never refused
 		// (unmatchedaudience.go).
-		o.reportUnmatchedAudiences(loaded)
+		if !quiet {
+			o.reportUnmatchedAudiences(loaded)
+		}
 	}
 
 	jailcontent.SetPackSkillDirs(skillDirs)
@@ -639,7 +719,7 @@ func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry)
 	// capability a selected pack says needs no doing is a fact about THIS launch, so it
 	// has to come from what actually staged rather than from what config named.
 	loopholes.SetPackSupersessions(packSupersessions(loaded))
-	return loaded, briefings, nil
+	return loaded, briefings, meta, nil
 }
 
 // checkProfileTargets refuses an EXPLICIT profile selector — `-p <cli>=<name>` — keyed to
@@ -1113,18 +1193,33 @@ func stageEntryDest(stagingRoot, officialRoot string, entry config.PackEntry) st
 // user would otherwise just see a pack that "does nothing". Say so, with the count that proves
 // the tree was not empty.
 func (o *Options) stagePackEntry(entry config.PackEntry, dest string) (*packload.Pack, error) {
-	p, warnings, err := o.stagePackEntryCollect(entry, dest)
+	p, _, warnings, err := o.stagePackEntryCollectWithMeta(entry, dest)
 	for _, line := range warnings {
 		o.pr(o.Stderr).print(line)
 	}
 	return p, err
 }
 
+func (o *Options) stagePackEntryWithMeta(entry config.PackEntry, dest string, quiet bool) (*packload.Pack, packStageMeta, error) {
+	p, m, warnings, err := o.stagePackEntryCollectWithMeta(entry, dest)
+	if !quiet {
+		for _, line := range warnings {
+			o.pr(o.Stderr).print(line)
+		}
+	}
+	return p, m, err
+}
+
 func (o *Options) stagePackEntryCollect(entry config.PackEntry, dest string) (*packload.Pack, []string, error) {
+	p, _, warnings, err := o.stagePackEntryCollectWithMeta(entry, dest)
+	return p, warnings, err
+}
+
+func (o *Options) stagePackEntryCollectWithMeta(entry config.PackEntry, dest string) (*packload.Pack, packStageMeta, []string, error) {
 	var warnings []string
 	res, err := config.ResolvePack(entry, config.ResolvePackSpec{Dest: dest, Getenv: o.Getenv, Tail: o.tailOpener()})
 	if err != nil {
-		return nil, warnings, err
+		return nil, packStageMeta{}, warnings, err
 	}
 	if res.WorkingTreeFallback != "" {
 		// A DISCLOSURE (§6.5): the clone was to run and could not be staged, so another copy runs.
@@ -1149,10 +1244,10 @@ func (o *Options) stagePackEntryCollect(entry config.PackEntry, dest string) (*p
 				warnings = append(warnings, "[yellow]Warning: "+note+"[/yellow]")
 			}
 		}
-		return nil, warnings, fmt.Errorf("packs: %s", res.Problems[0])
+		return nil, packStageMeta{}, warnings, fmt.Errorf("packs: %s", res.Problems[0])
 	}
 	if res.Pack == nil {
-		return nil, warnings, fmt.Errorf("packs: %s: could not be loaded", entry.Name)
+		return nil, packStageMeta{}, warnings, fmt.Errorf("packs: %s: could not be loaded", entry.Name)
 	}
 	res.Pack.WorkspaceFile = entry.WorkspaceFile
 	// A DISCLOSURE, so no quiet switch (OQ-RO3): the launch goes on without what the line names,
@@ -1161,7 +1256,17 @@ func (o *Options) stagePackEntryCollect(entry config.PackEntry, dest string) (*p
 	for _, note := range res.Pack.SkewNotes {
 		warnings = append(warnings, "[yellow]Warning: "+note+"[/yellow]")
 	}
-	return res.Pack, warnings, nil
+	meta := packStageMeta{
+		Commit:         res.Commit,
+		WorkingTree:    res.WorkingTree != nil,
+		Only:           entry.Only,
+		Exclude:        entry.Exclude,
+		FollowSymlinks: entry.IsLocal() && !entry.Embedded(),
+		Source:         entry.Source,
+		Local:          entry.IsLocal() || res.Pack.Local,
+		Official:       res.Pack.Official,
+	}
+	return res.Pack, meta, warnings, nil
 }
 
 // noteProvidedPrograms prints, to stderr, one line per `program` need another selected pack

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -704,5 +705,155 @@ func BenchmarkStagePacksLargePack(b *testing.B) {
 			b.Fatal(err)
 		}
 		discardPackTree("yolo-bench-large", tree)
+	}
+}
+
+// TestContainerAttachSkipsThrowawayPackTreeMaterializationAndPreservesDrift proves that
+// attaching to an already-running container jail never materializes a throwaway per-launch pack
+// tree under PackTreeRoot(cname), while preserving live-pack isolation (the running jail's tree
+// is read and never mutated) and configured-vs-live drift disclosure.
+func TestContainerAttachSkipsThrowawayPackTreeMaterializationAndPreservesDrift(t *testing.T) {
+	home := packHome(t)
+	emptyLoopholeDirs(t)
+	writeUserPacks(t, home, `["claude"]`)
+	ws := t.TempDir()
+	cname := yoloruntime.JailName(ws, "podman-self")
+
+	var out bytes.Buffer
+	fresh := dispatchOptions(t, ws, "podman", &out, &out, nil)
+	cfg, ok := fresh.loadAndValidateConfig()
+	if !ok {
+		t.Fatalf("config:\n%s", out.String())
+	}
+	fresh.stagingCfg = cfg
+	staged, ok := fresh.stageRunPacks(cname)
+	if !ok {
+		t.Fatalf("staging:\n%s", out.String())
+	}
+	if err := writeLivePackTree(cname, staged.root); err != nil {
+		t.Fatal(err)
+	}
+	liveBefore := snapshotTree(t, staged.root, nil)
+
+	// Change configured packs so attach has configured-vs-live drift to disclose.
+	writeUserPacks(t, home, `["claude", "guardrails"]`)
+
+	// Make PackTreeRoot read-only so any attempt by Run to materialize a throwaway pack tree
+	// on attach fails immediately rather than silently creating and discarding one.
+	packTreeRoot := paths.PackTreeRoot(cname)
+	if err := os.Chmod(packTreeRoot, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(packTreeRoot, 0o755) })
+
+	r := attachThroughRun(t, ws, nil)
+	if d := diffSnapshots(liveBefore, snapshotTree(t, staged.root, nil)); len(d) != 0 {
+		t.Errorf("attach mutated the running jail's live pack tree:\n  %s", strings.Join(d, "\n  "))
+	}
+	if !strings.Contains(r.stderr, "Notice: your configured packs differ from the ones this jail booted with (added guardrails)") {
+		t.Errorf("attach did not disclose configured-vs-live drift:\n%s", r.stderr)
+	}
+	if trees := packTreesUnder(t, cname); len(trees) != 1 || trees[0] != staged.root {
+		t.Errorf("pack-tree root holds %v, want only the running jail's %s", trees, staged.root)
+	}
+}
+
+// TestDiffPackSetsWithMetaAvoidsFullTreeRehashAndMatchesStagedDigest proves that
+// diffPackSetsWithMeta uses recorded digests and immutable source identities in
+// .digests.json without re-hashing booted files, while still detecting local edits and
+// producing identical digests for unstaged declaration-mode packs with .git, node_modules,
+// and only/exclude filters.
+func TestDiffPackSetsWithMetaAvoidsFullTreeRehashAndMatchesStagedDigest(t *testing.T) {
+	home := packHome(t)
+	writeUserPacks(t, home, `["claude"]`)
+	ws := t.TempDir()
+	cname := yoloruntime.JailName(ws, "podman-self")
+
+	var out bytes.Buffer
+	o := dispatchOptions(t, ws, "podman", &out, &out, nil)
+	cfg, ok := o.loadAndValidateConfig()
+	if !ok {
+		t.Fatalf("config:\n%s", out.String())
+	}
+	o.stagingCfg = cfg
+	bootedStaged, ok := o.stageRunPacks(cname)
+	if !ok {
+		t.Fatalf("stageRunPacks:\n%s", out.String())
+	}
+	if len(readPackTreeDigests(bootedStaged.root)) == 0 {
+		t.Fatal("stageRunPacks did not write sibling .digests.json")
+	}
+
+	// Resolve in declaration mode (no disk tree materialized).
+	resolved, ok := o.resolveRunPacks(cname)
+	if !ok {
+		t.Fatalf("resolveRunPacks:\n%s", out.String())
+	}
+	if resolved.root != "" {
+		t.Fatalf("resolveRunPacks materialized a tree at %q, want empty", resolved.root)
+	}
+
+	// Make a non-manifest payload file inside the booted tree unreadable; if diffPackSetsWithMeta
+	// re-hashed booted files, it would report Unreadable instead of empty().
+	payloadFile := filepath.Join(bootedStaged.root, officialStagingDir, "claude", "pack.toml")
+	if err := os.Chmod(payloadFile, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(payloadFile, 0o644) })
+
+	d := diffPackSetsWithMeta(resolved, bootedStaged.root, bootedStaged.packs)
+	if !d.empty() {
+		t.Errorf("diffPackSetsWithMeta = %+v, want empty without re-hashing booted files", d)
+	}
+
+	// Verify stagedPackContentDigest on an unstaged local pack with .git, node_modules, and
+	// only/exclude matches packContentDigest on a staged copy of the same pack.
+	srcDir := t.TempDir()
+	for rel, body := range map[string]string{
+		"pack.toml":                 "name = \"localtest\"\n",
+		".git/HEAD":                 "ref: refs/heads/main\n",
+		"node_modules/pkg/index.js": "module.exports = 1;\n",
+		"skills/keep/SKILL.md":      "# keep\n",
+		"skills/drop/SKILL.md":      "# drop\n",
+	} {
+		full := filepath.Join(srcDir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	meta := packStageMeta{
+		Only:    []string{"pack.toml", "skills/**"},
+		Exclude: []string{"skills/drop/**"},
+		Local:   true,
+	}
+	stagedDir := t.TempDir()
+	writeUserPacks(t, home, `[{"source":"file://`+srcDir+`","name":"localtest","only":["pack.toml","skills/**"],"exclude":["skills/drop/**"]}]`)
+	p, _, err := o.stagePackEntryWithMeta(mustLowerSinglePack(t, srcDir, meta), stagedDir, true)
+	if err != nil {
+		t.Fatalf("stagePackEntryWithMeta: %v", err)
+	}
+	wantDigest, err := packContentDigest(p.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotDigest, err := stagedPackContentDigest(srcDir, meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotDigest != wantDigest {
+		t.Errorf("stagedPackContentDigest = %s, want %s (matching staged packContentDigest)", gotDigest, wantDigest)
+	}
+}
+
+func mustLowerSinglePack(t *testing.T, srcDir string, meta packStageMeta) config.PackEntry {
+	t.Helper()
+	return config.PackEntry{
+		Name:    "localtest",
+		Source:  "file://" + srcDir,
+		Only:    meta.Only,
+		Exclude: meta.Exclude,
 	}
 }
