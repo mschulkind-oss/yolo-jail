@@ -16,6 +16,20 @@ design-audit:
 
 # Backlog — the one implementable list
 
+## First-adoption import of dropped `in_full` entries
+
+Per owner direction following [`OQ-CO16`](../reference/config-ownership.md#OQ-CO16) (2026-12-08):
+
+- When `host_management = "own"` runs first adoption on any `ctx.in_full` table
+  (`providers` / `model_providers`, `mcpServers`, `lspServers`; see
+  [in-full tables](../reference/config-ownership.md#in-full-tables)), yolo already knows the exact
+  user-added keys it is about to drop into the adoption archive (for example, a hand-edited local
+  Ollama provider in `models.json`, a custom MCP server, or a custom LSP server).
+- Add an explicit opt-in import step (at first adoption or via a follow-up verb reading the
+  adoption archive) that offers to declare those dropped entries into `~/.config/yolo-jail/local/`
+  (`config-overlay` or `mcp_servers`) so the next render restores them declaratively — avoiding
+  both silent data loss and implicit host read-modify-write.
+
 ## Several via routes per agent
 
 Deferred on 2026-12-03 when `active-provider-sets.md` graduated into
