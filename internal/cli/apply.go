@@ -705,7 +705,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	}
 	skillResults := packload.ResolveSelectedSkillPayloads(loaded, packsrc.LaunchStore(paths.PacksDir()),
 		packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath())}, write)
-	hostskills.PrintSourcedSkillProjection(pr, loaded)
+	hostskills.PrintSourcedSkillApply(pr, loaded, reportVerbose())
 	for _, result := range skillResults {
 		if result.Warning != "" {
 			pr.Printf("  [yellow]skills: %s[/yellow]", richtext.Escape(result.Warning))

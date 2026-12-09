@@ -18,6 +18,115 @@ func PrintSourcedSkillProjection(pr richtext.Printer, packs []*packload.Pack) {
 	printSkillProjection(pr, packs, false)
 }
 
+// PrintSourcedSkillApply reports scoped-pack and sourced-skill projections for
+// `yolo host apply`. By default it prints a single concise summary line per
+// pack; under verbose it prints the full projection details.
+func PrintSourcedSkillApply(pr richtext.Printer, packs []*packload.Pack, verbose bool) {
+	if verbose {
+		PrintSourcedSkillProjection(pr, packs)
+		return
+	}
+	printCompactSkillProjection(pr, packs)
+}
+
+func printCompactSkillProjection(pr richtext.Printer, packs []*packload.Pack) {
+	seen := map[string]bool{}
+	for _, p := range packs {
+		rows := p.SourcedSkillRows()
+		if len(rows) == 0 && p.Projection == nil {
+			continue
+		}
+		var names []string
+		var commit string
+		readable, carrier := false, false
+		executables, withheld, unready := 0, 0, 0
+		for _, row := range rows {
+			name := packname.Delivered(PackLayer(p).Namespace, row.By.SkillBaseName())
+			if row.Withheld != "" {
+				withheld++
+				continue
+			}
+			result := row.Outcome
+			if result.State != packsrc.SkillReady || row.Plan == nil {
+				unready++
+				continue
+			}
+			names = append(names, name)
+			if row.LocalCarrier {
+				carrier = true
+			} else {
+				readable = true
+				if commit == "" {
+					commit = result.Commit
+				}
+			}
+			id := packsrc.SkillPayloadIdentity(result.Repo, result.Commit)
+			if row.LocalCarrier {
+				id = result.Payload
+			}
+			if !seen[id] {
+				seen[id] = true
+				executables += result.Plan.Executables
+			}
+		}
+		total := len(names)
+		prefix := "skills from "
+		omitted := 0
+		if s := p.Projection; s != nil {
+			prefix = "scoped pack "
+			names = append([]string(nil), s.Selected...)
+			total = len(s.Candidates)
+			if len(names) > total {
+				total = len(names)
+			}
+			if commit == "" {
+				commit = s.Commit
+			}
+			for _, n := range s.Omitted {
+				omitted += n
+			}
+		}
+		at := ""
+		if commit != "" {
+			at = " @ " + shortCommit(commit)
+		}
+		var details []string
+		switch {
+		case readable:
+			details = append(details, "repository readable as data")
+		case carrier:
+			details = append(details, "selected folders copied")
+		case unready > 0:
+			details = append(details, fmt.Sprintf("%d not ready", unready))
+		case withheld > 0:
+			details = append(details, fmt.Sprintf("%d withheld", withheld))
+		case p.Projection != nil:
+			details = append(details, p.Projection.Mode)
+		}
+		if readable || carrier {
+			if executables == 1 {
+				details = append(details, "1 executable")
+			} else if executables > 1 {
+				details = append(details, fmt.Sprintf("%d executables", executables))
+			}
+			if withheld > 0 {
+				details = append(details, fmt.Sprintf("%d withheld", withheld))
+			}
+			if unready > 0 {
+				details = append(details, fmt.Sprintf("%d not ready", unready))
+			}
+		}
+		if omitted > 0 {
+			details = append(details, fmt.Sprintf("%d omitted", omitted))
+		}
+		tail := ""
+		if len(details) > 0 {
+			tail = "; " + strings.Join(details, "; ")
+		}
+		pr.Printf("  %s%s%s: %d of %d (%s)%s", prefix, richtext.Escape(p.Name), at, len(names), total, launchNames(names), tail)
+	}
+}
+
 // PrintSourcedSkillInspection reports read-only plans, not a materialized deployment.
 func PrintSourcedSkillInspection(pr richtext.Printer, packs []*packload.Pack) {
 	printSkillProjection(pr, packs, true)
