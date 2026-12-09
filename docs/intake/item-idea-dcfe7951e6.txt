@@ -1,0 +1,14 @@
+Make `yolo host -- <cmd>` under `host_management = "own"` behave as if `yolo host apply` doesn't exist (JIT host launches + independent GC/retirement).
+
+Owner principle (2026-12-09):
+- "I want all host launches to appear like `yolo host apply` was already run, JIT type of thing, and collection of old stuff shouldn't depend on it being run. Imagine `yolo host apply` doesn't exist."
+- Keep genuinely JIT behavior (do NOT do work that isn't needed for this launch — e.g., `yolo host -- pi` only installs/advances `pi`'s binary & extensions, not unrelated `host_floor` tools, and `yolo` jail launches still never mutate host `$HOME`).
+
+Concrete gaps to close (from `internal/cli/` sweep):
+1. **Stop skipping the entire host render on `BlockingDecisions()` (`internal/cli/hostapplygate.go:296`):**
+   - Today, a single pending `gateHostDeps` prompt, skills/briefing adoption prompt, or dropped-pack retire (`deferRetire: true` at `hostapplygate.go:552`) causes `yolo host -- <cmd>` to skip rendering *all* surfaces/files/wrappers and print "run `yolo host apply --assert`".
+   - Fix: when `yolo host -- <cmd>` runs on a TTY, handle interactive one-way doors inline (just like `confirmHostLosses` already does at `hostapplygate.go:309`) — or for non-TTY, apply every non-blocked surface/file/wrapper and isolate only the blocked item instead of skipping the whole render.
+   - Retire dropped-pack outputs (which non-destructively archive to `archive/retired`) directly on host launch (or inline prompt on TTY) so stale skills/files from removed packs don't linger forever waiting for `yolo host apply --assert`.
+2. **Decouple old-build GC and deselected `host_floor` pruning from `yolo host apply --assert`:**
+   - Move pruning of deselected `host_floor` entries (`floor.Reconcile`, currently gated on `floorStage: true` at `internal/cli/apply.go:400,1114`) and cleanup of old retained host builds (`kept N older patched-extension build(s)` / `kept M older version(s) of programs`) into automatic store GC / `yolo prune` (and safe housekeeping when no live host session holds them), rather than requiring `yolo host apply --assert` (or the broken `yolo host apply --revert --assert` hint).
+3. **Keep `yolo host apply` as an explicit optional/power-user verb (and `--revert` under `none`),** never a mandatory chore that host launches or garbage collection depend on.

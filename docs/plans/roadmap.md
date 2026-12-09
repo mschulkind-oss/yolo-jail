@@ -254,6 +254,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [Generic MCP form and URL elicitation (`GME-D1`–`GME-D10`)](../design/generic-mcp-elicitation.md) — extend `internal/brokerstore`, `yolo approve`, desktop notifications, and the browser approval queue with constrained typed-form and URL elicitation under strict trust-boundary framing, paired with a generic host-side MCP proxy for server-initiated `elicitation/create` and an opt-in in-jail client doorway (zero vendor/service names in core).
 
+20. [JIT host launches and independent host-build GC](../design/jit-host-launches.md) — make `yolo host -- <cmd>` under `host_management = "own"` converge non-blocked surfaces inline, retire dropped-pack outputs directly, and decouple deselected `host_floor` reconciliation and old host-build GC from `yolo host apply --assert`.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
