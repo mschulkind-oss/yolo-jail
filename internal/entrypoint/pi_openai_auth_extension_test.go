@@ -1126,3 +1126,120 @@ if (!/unavailable/i.test(err.message)) throw new Error("unexpected error message
 		})
 	}
 }
+
+func (f piExtensionFixture) runSessionStartHarness(t *testing.T, route piRoute, hasUI bool, extraEnv ...string) (notified [][2]string, warned []string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(f.dir, "harness.mjs"), []byte(piWarningHarness), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ui := "0"
+	if hasUI {
+		ui = "1"
+	}
+	env := append(environWithout("PI_CODING_AGENT_DIR"), "HOME="+f.home, "PI_HAS_UI="+ui)
+	env = append(env, route.env()...)
+	env = append(env, extraEnv...)
+	cmd := exec.Command(requireNode(t, "the pi openai-auth extension"), "harness.mjs")
+	cmd.Dir = f.dir
+	cmd.Env = env
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("executing the Pi OpenAI extension session_start harness: %v\n%s", err, out)
+	}
+	var seen struct {
+		Notified [][2]string `json:"notified"`
+		Warned   []string    `json:"warned"`
+	}
+	if err := json.Unmarshal(out, &seen); err != nil {
+		t.Fatalf("decoding the harness output %q: %v", out, err)
+	}
+	return seen.Notified, seen.Warned
+}
+
+func writeAuthFile(t *testing.T, agentDir, raw string) {
+	t.Helper()
+	if err := os.MkdirAll(agentDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agentDir, "auth.json"), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPiOpenAIAuthExtensionOwnLoginSessionStartNotice(t *testing.T) {
+	const ownAuth = `{"openai-codex":{"type":"oauth","access":"own-access","refresh":"rt-personal","expires":4102444800000}}`
+
+	t.Run("notifies once with UI when host socket is set and auth.json has personal oauth login", func(t *testing.T) {
+		f := newPiExtensionFixture(t)
+		writeAuthFile(t, filepath.Join(f.home, ".pi", "agent"), ownAuth)
+		notified, warned := f.runSessionStartHarness(t, piHostRoute, true)
+		if len(warned) != 0 {
+			t.Errorf("stderr warnings with a UI present: %q", warned)
+		}
+		if len(notified) != 1 {
+			t.Fatalf("notifications = %q, want exactly one across two session_start events", notified)
+		}
+		if notified[0][0] != "info" {
+			t.Errorf("notification level = %q, want info", notified[0][0])
+		}
+		msg := notified[0][1]
+		if !strings.Contains(msg, "own") || !strings.Contains(msg, "shared login") ||
+			!strings.Contains(msg, "/login") || !strings.Contains(msg, "OpenAI Codex (yolo shared login)") {
+			t.Errorf("notification = %q, want own-login disclosure naming /login and OpenAI Codex (yolo shared login)", msg)
+		}
+	})
+
+	t.Run("warns once on stderr without UI", func(t *testing.T) {
+		f := newPiExtensionFixture(t)
+		writeAuthFile(t, filepath.Join(f.home, ".pi", "agent"), ownAuth)
+		notified, warned := f.runSessionStartHarness(t, piHostRoute, false)
+		if len(notified) != 0 {
+			t.Errorf("UI notifications without UI: %q", notified)
+		}
+		if len(warned) != 1 {
+			t.Fatalf("stderr warnings = %q, want exactly one across two session_start events", warned)
+		}
+		if !strings.Contains(warned[0], "/login") || !strings.Contains(warned[0], "OpenAI Codex (yolo shared login)") {
+			t.Errorf("stderr warning = %q, want own-login disclosure naming /login and OpenAI Codex (yolo shared login)", warned[0])
+		}
+	})
+
+	t.Run("follows PI_CODING_AGENT_DIR", func(t *testing.T) {
+		f := newPiExtensionFixture(t)
+		customDir := filepath.Join(t.TempDir(), "custom-agent")
+		writeAuthFile(t, customDir, ownAuth)
+		notified, warned := f.runSessionStartHarness(t, piHostRoute, true, "PI_CODING_AGENT_DIR="+customDir)
+		if len(warned) != 0 || len(notified) != 1 || notified[0][0] != "info" {
+			t.Fatalf("PI_CODING_AGENT_DIR notice = notified:%q warned:%q, want 1 info notice", notified, warned)
+		}
+	})
+
+	t.Run("silent when host socket is unset", func(t *testing.T) {
+		f := newPiExtensionFixture(t)
+		writeAuthFile(t, filepath.Join(f.home, ".pi", "agent"), ownAuth)
+		notified, warned := f.runSessionStartHarness(t, piJailRoute, true)
+		if len(notified) != 0 || len(warned) != 0 {
+			t.Errorf("notice fired without host socket: notified=%q warned=%q", notified, warned)
+		}
+	})
+
+	for name, raw := range map[string]string{
+		"absent":        "",
+		"empty":         "   \n",
+		"malformed":     "{not-json",
+		"empty object":  "{}",
+		"broker-marked": `{"openai-codex":{"type":"oauth","access":"b","refresh":"yolo-broker:4","expires":4102444800000}}`,
+		"non-oauth":     `{"openai-codex":{"type":"api_key","key":"sk-test"}}`,
+	} {
+		t.Run("silent when auth.json is "+name, func(t *testing.T) {
+			f := newPiExtensionFixture(t)
+			if name != "absent" {
+				writeAuthFile(t, filepath.Join(f.home, ".pi", "agent"), raw)
+			}
+			notified, warned := f.runSessionStartHarness(t, piHostRoute, true)
+			if len(notified) != 0 || len(warned) != 0 {
+				t.Errorf("notice fired for %s auth.json: notified=%q warned=%q", name, notified, warned)
+			}
+		})
+	}
+}

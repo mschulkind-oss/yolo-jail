@@ -9,6 +9,7 @@ import { join } from "node:path";
 // fail, naming the jail's variable.
 const BROKER_ENDPOINT_ENV = "YOLO_SERVICE_OPENAI_AUTH_BROKER_ENDPOINT";
 const HOST_SOCKET_ENV = "YOLO_OPENAI_AUTH_HOST_SOCKET";
+const HOST_LAUNCH_WITNESS_ENV = "YOLO_USE_PROFILES";
 
 // inJail says whether this pi runs inside a yolo jail. It must never answer "no" in one, since
 // a "no" is what turns the failure into advice to launch through `yolo host`, so it asks two
@@ -33,6 +34,12 @@ function inJail() {
 // (docs/reference/host-agent-environment.md, item 3 of the measured host pi findings). The client's own words stay in parentheses.
 function brokerFailure(detail) {
 	if (!process.env[BROKER_ENDPOINT_ENV] && !process.env[HOST_SOCKET_ENV] && !inJail()) {
+		if (process.env[HOST_LAUNCH_WITNESS_ENV]) {
+			return new Error(
+				"OpenAI credential service: this `yolo host` launch did not expose yolo's shared OpenAI login. " +
+					`Launch with a profile that selects \`openai-codex\` (e.g. \`yolo host -p codex -- pi\`) (${detail}).`,
+			);
+		}
 		return new Error(
 			"OpenAI credential service: pi was not started through `yolo host`, so it has no " +
 				`route to yolo's shared OpenAI login. Launch it with \`yolo host -- pi\` (${detail}).`,
@@ -112,20 +119,35 @@ async function brokerLogin(signal) {
 // docs/design/per-session-profiles.md SP-D9), so the list file is read there too, resolved the
 // way pi resolves the variable: `~` and `~/...` against HOME, ~/.pi/agent when it is unset. The
 // idiom is subagentConfigPath's in yolo-durable-worktrees.js.
-function codexListFile(env = process.env) {
+function piAgentDir(env = process.env) {
 	const configured = env.PI_CODING_AGENT_DIR;
 	const home = env.HOME || env.USERPROFILE || homedir();
-	let agentDir;
 	if (configured === "~") {
-		agentDir = home;
+		return home;
 	} else if (configured?.startsWith("~/") || configured?.startsWith("~\\")) {
-		agentDir = join(home, configured.slice(2));
+		return join(home, configured.slice(2));
 	} else if (configured) {
-		agentDir = configured;
-	} else {
-		agentDir = join(home, ".pi", "agent");
+		return configured;
 	}
-	return join(agentDir, "yolo-openai-codex-models.json");
+	return join(home, ".pi", "agent");
+}
+
+function codexListFile(env = process.env) {
+	return join(piAgentDir(env), "yolo-openai-codex-models.json");
+}
+
+function storedOwnCodexLoginPath(env = process.env) {
+	const authPath = join(piAgentDir(env), "auth.json");
+	let parsed;
+	try {
+		parsed = JSON.parse(readFileSync(authPath, "utf8"));
+	} catch {
+		return undefined;
+	}
+	const entry = parsed?.["openai-codex"];
+	if (!entry || typeof entry !== "object" || entry.type !== "oauth") return undefined;
+	if (isBrokerRefreshCredential(entry)) return undefined;
+	return authPath;
 }
 
 // THE LAUNCH'S OWN LIST, READ FIRST. `yolo host -p <profile> -- pi` composes this file's content
@@ -562,14 +584,26 @@ export default async function registerYoloOpenAIAuth(pi) {
 				"there (pi's own stream for it was not found), so `pi --model` can still run an unlisted one.",
 		);
 	}
-	if (warnings.length > 0) {
+	const notices = [];
+	for (const warning of warnings) {
+		notices.push({ level: "warning", message: warning });
+	}
+	if (process.env[HOST_SOCKET_ENV] && storedOwnCodexLoginPath()) {
+		notices.push({
+			level: "info",
+			message:
+				`yolo: pi is using your own stored ChatGPT login for openai-codex rather than yolo's shared login. ` +
+				`Run /login and choose "${CODEX_LOGIN_NAME}" to switch to yolo's shared login.`,
+		});
+	}
+	if (notices.length > 0) {
 		let told = false;
 		pi.on?.("session_start", (_event, ctx) => {
 			if (told) return;
 			told = true;
-			for (const warning of warnings) {
-				if (ctx?.hasUI) ctx.ui.notify(warning, "warning");
-				else console.warn(warning);
+			for (const notice of notices) {
+				if (ctx?.hasUI) ctx.ui.notify(notice.message, notice.level);
+				else console.warn(notice.message);
 			}
 		});
 	}

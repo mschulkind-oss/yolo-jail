@@ -1,12 +1,16 @@
 package cli
 
 import (
+	"encoding/json"
 	"io"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostwrap"
+	"github.com/mschulkind-oss/yolo-jail/internal/openauthclient"
 )
 
 type fakeManagedHostLaunch struct {
@@ -103,5 +107,40 @@ func TestHostExecRunsTheManagedLaunchsArgvRewriteAndSaysSo(t *testing.T) {
 	}
 	if !strings.Contains(errw.String(), "yolo host: yolo CHANGED the command you asked for: (the managed launch's fake rewrite)") {
 		t.Errorf("the managed launch's rewrite was not disclosed:\n%s", errw.String())
+	}
+}
+
+func TestComposeHostVarsForPiOnNonCodexProfileSetsUseProfilesAndWithholdsHostSocket(t *testing.T) {
+	home := hostGateHome(t, `packs = ["pi", "zai", "codex-auth"]
+[env.secrets]
+set = { ZAI_API_KEY = "tok-zai" }
+`, nil)
+	cfg, err := config.UserScopeConfig(true, nil)
+	if err != nil {
+		t.Fatalf("UserScopeConfig: %v", err)
+	}
+	c := composeHostVars(cfg, home, "pi", "zai", nil)
+	if c.err != nil {
+		t.Fatalf("composeHostVars: %v", c.err)
+	}
+	var useProfiles string
+	var hasSocket bool
+	for _, v := range c.vars {
+		switch v.Key {
+		case entrypoint.UseProfilesWireEnv:
+			useProfiles = v.Value
+		case openauthclient.HostSocketEnv:
+			hasSocket = true
+		}
+	}
+	var decoded map[string]string
+	if err := json.Unmarshal([]byte(useProfiles), &decoded); err != nil || decoded["pi"] != "zai" {
+		t.Errorf("%s = %q, want pi mapped to zai (err=%v)", entrypoint.UseProfilesWireEnv, useProfiles, err)
+	}
+	if hasSocket {
+		t.Errorf("%s must not be in composed vars on -p zai", openauthclient.HostSocketEnv)
+	}
+	if pre := c.prelaunch(false); pre.Flag != "" || pre.Login {
+		t.Errorf("prelaunch = %+v, want empty Flag and Login=false on -p zai so no host socket is started", pre)
 	}
 }

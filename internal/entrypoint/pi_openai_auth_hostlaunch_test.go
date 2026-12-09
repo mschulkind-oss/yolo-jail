@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -183,17 +184,43 @@ func TestPiOpenAIAuthInsideAJailKeepsTheClientsMessage(t *testing.T) {
 	}
 }
 
-// THE EXTENSION NAMES THE CLIENT'S TWO ROUTE VARIABLES, spelled as the client spells them: it
-// is JavaScript, so it cannot import the constants, and a renamed variable would otherwise
-// leave it testing for a route that no launch sets any more.
+// A `yolo host --` LAUNCH WITHOUT THE SOCKET (e.g. `yolo host -p zai -- pi`): YOLO_USE_PROFILES
+// is set and no jail witness is present. brokerFailure must not claim pi was not started through
+// `yolo host`; it explains that this `yolo host` launch did not expose yolo's shared OpenAI login,
+// names launching with a profile that selects `openai-codex`, and keeps the client's detail in
+// parentheses.
+func TestPiOpenAIAuthYoloHostWithoutSocketAdvisesProfile(t *testing.T) {
+	got := runPiAuthFailure(t, hostLaunchCase{
+		env: []string{UseProfilesWireEnv + `={"pi":"zai"}`},
+	})
+	requireEach(t, got, func(msg string) string {
+		if strings.Contains(msg, "not started through") {
+			return "falsely claims pi was not started through `yolo host`"
+		}
+		if !strings.Contains(msg, "this `yolo host` launch") || !strings.Contains(msg, "openai-codex") {
+			return "does not state that this `yolo host` launch did not expose yolo's shared OpenAI login or name an `openai-codex` profile"
+		}
+		if !strings.Contains(msg, "("+openauthclient.EndpointEnv+" is not set)") && !strings.Contains(msg, openauthclient.EndpointEnv) {
+			return "lost the client's detail in parentheses"
+		}
+		return ""
+	})
+}
+
+// THE EXTENSION NAMES THE CLIENT'S TWO ROUTE VARIABLES AND THE HOST-LAUNCH WITNESS, spelled as
+// Go spells them: it is JavaScript, so it cannot import the constants, and a renamed variable
+// would otherwise leave it testing for a route or witness that no launch sets any more.
 func TestPiOpenAIAuthExtensionSpellsTheClientsRouteVariables(t *testing.T) {
 	source, err := os.ReadFile(movedShippedFile(t, shippedPiPack(t), ".pi/agent/extensions/yolo-openai-auth.js"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{openauthclient.EndpointEnv, openauthclient.HostSocketEnv} {
+	if !slices.Contains(WireTables(), UseProfilesWireEnv) {
+		t.Fatalf("WireTables() = %v, expected %s", WireTables(), UseProfilesWireEnv)
+	}
+	for _, name := range []string{openauthclient.EndpointEnv, openauthclient.HostSocketEnv, UseProfilesWireEnv} {
 		if !strings.Contains(string(source), `"`+name+`"`) {
-			t.Errorf("yolo-openai-auth.js does not spell %s, the variable the client reads", name)
+			t.Errorf("yolo-openai-auth.js does not spell %s, the variable Go sets", name)
 		}
 	}
 }
