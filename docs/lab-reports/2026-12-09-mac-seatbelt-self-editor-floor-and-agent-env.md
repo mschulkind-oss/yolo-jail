@@ -94,6 +94,21 @@ The same layer naming `~` itself was refused at config validation, before the sa
 (`launch-home.txt`): "the read-write source IS your home directory (/Users/matt)". The probe
 folder was removed afterwards.
 
+### 5. `930c79f69` (the capture read fence accepts `EPERM`), confirmed live
+
+Checked with a third dev bundle at `6a93f4e77`, which includes `930c79f69`, in a fresh
+workspace (`/Users/Shared/yolo/evidence/2026-12-09b/`, `launch.txt`):
+- no `not in the store` and no `is not available` line;
+- `codex`, `copilot` and `claude` were unpacked from their saved copies "by reflink";
+- `pi --version` printed `1.8.0`, and `flapboard --version` printed `flapboard dev`;
+- `launch.macos_user` took `84.760s`. That includes rebuilding `pi`'s fork and `flapboard`,
+  whose sources had moved since their last good builds.
+
+Also printed, and already known (the upstream issue it names): `yolo: ERROR: copilot 1.0.124
+is installed. Copilot CLI 1.0.93 and newer cannot make HTTPS requests under macos-user self's
+required SecurityServer deny`. So `copilot` is on PATH in `seatbelt-self`, but cannot reach
+its service.
+
 ## Fixed and committed
 
 Nothing. This report only.
@@ -112,8 +127,8 @@ Nothing. This report only.
    aliases gone, `EDITOR=cat`) cannot hold on `macos-user` until item 1 is settled, because
    `EDITOR` is not `cat` there today. *Decision needed:* whether the plan's remaining tasks
    take item 1 with them.
-3. Still open from 2026-12-08: the capture read fence and the trace store's device-pinned
-   identities. The read-write home mount rule is fixed ([section 4](#4-4cb920773-read-write-mounts-from-your-home-in-seatbelt-self-confirmed-live))
+3. Still open from 2026-12-08: the trace store's device-pinned identities. The capture read
+   fence is fixed ([section 5](#5-930c79f69-the-capture-read-fence-accepts-eperm-confirmed-live)). The read-write home mount rule is fixed ([section 4](#4-4cb920773-read-write-mounts-from-your-home-in-seatbelt-self-confirmed-live))
    ([that report](2026-12-08-mac-seatbelt-self-read-write-mounts-from-home.md#open)).
 
 ## Evidence
@@ -127,4 +142,5 @@ All of it is under `/Users/Shared/yolo/evidence/2026-12-09a/`:
 | `shell-env.txt` | the second launch: `SHELL`, and the env in each shell mode, plus `git var` |
 | `build-dev-bundle-2.txt`, `launcher-2.txt`, `HEAD-2.txt` | the second dev bundle, at `793cdf94c` |
 | `layer-rw.toml`, `launch-rw.txt`, `layer-home.toml`, `launch-home.txt` | `4cb920773`'s check: the read-write home mount, and the refused whole-home mount |
+| `../2026-12-09b/` (`HEAD.txt`, `launcher.txt`, `launch.txt`, `ws/`) | `930c79f69`'s check |
 | `ws-ed1/` | the workspace, with its generated home under `.yolo/setups/seatbelt-self/home` |
