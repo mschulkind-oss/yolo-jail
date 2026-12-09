@@ -71,15 +71,7 @@ func approvalPresentationLines(changes *config.ApprovalChangeSet, approved bool,
 			header += " (resolved host paths: see the mount block above)"
 		}
 		out = append(out, "  "+header)
-		for _, group := range area.groups {
-			leaf := relativeApprovalPath(group.PathParts, area.parts)
-			phrase := interpretedEffect(group)
-			if leaf == "" {
-				out = append(out, fmt.Sprintf("    [%d] %s", group.Number, phrase))
-			} else {
-				out = append(out, fmt.Sprintf("    [%d] %s: %s", group.Number, leaf, phrase))
-			}
-		}
+		out = append(out, interpretedAreaLines(area, width)...)
 	}
 	out = append(out, "", "Exact")
 	for _, group := range groups {
@@ -91,6 +83,152 @@ func approvalPresentationLines(changes *config.ApprovalChangeSet, approved bool,
 		}
 	}
 	return out
+}
+
+func interpretedAreaLines(area approvalArea, width int) []string {
+	if len(area.groups) <= 1 {
+		var out []string
+		for _, group := range area.groups {
+			out = append(out, interpretedSingleLine(group, area.parts))
+		}
+		return out
+	}
+	packWidth := width
+	if packWidth <= 0 {
+		packWidth = 78
+	}
+	type compactEntry struct {
+		kind string
+		text string
+		line string
+	}
+	entries := make([]compactEntry, len(area.groups))
+	for i, group := range area.groups {
+		kind, text := compactInterpretedItem(group, area.parts)
+		entries[i] = compactEntry{
+			kind: kind,
+			text: text,
+			line: interpretedSingleLine(group, area.parts),
+		}
+	}
+	var out []string
+	for i := 0; i < len(entries); {
+		kind := entries[i].kind
+		if kind == "" {
+			out = append(out, entries[i].line)
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(entries) && entries[j].kind == kind {
+			j++
+		}
+		if j-i < 2 {
+			out = append(out, entries[i].line)
+			i++
+			continue
+		}
+		items := make([]string, j-i)
+		for k := i; k < j; k++ {
+			items[k-i] = entries[k].text
+		}
+		switch kind {
+		case "sets":
+			out = append(out, packInterpretedItems("    sets: ", "      ", items, packWidth)...)
+		case "changes":
+			out = append(out, packInterpretedItems("    changes: ", "      ", items, packWidth)...)
+		case "removes":
+			out = append(out, "    stops setting (user config or built-in default applies, not part of this approval):")
+			out = append(out, packInterpretedItems("      ", "      ", items, packWidth)...)
+		}
+		i = j
+	}
+	return out
+}
+
+func interpretedSingleLine(group config.ApprovalChangeGroup, areaParts []config.ApprovalPathPart) string {
+	leaf := relativeApprovalPath(group.PathParts, areaParts)
+	phrase := interpretedEffect(group)
+	if leaf == "" {
+		return fmt.Sprintf("    [%d] %s", group.Number, phrase)
+	}
+	return fmt.Sprintf("    [%d] %s: %s", group.Number, leaf, phrase)
+}
+
+func compactInterpretedItem(group config.ApprovalChangeGroup, areaParts []config.ApprovalPathPart) (string, string) {
+	leaf := relativeApprovalPath(group.PathParts, areaParts)
+	if leaf == "" || group.ArrayTableItem || group.Reordered {
+		return "", ""
+	}
+	if len(group.AddedItems)+len(group.RemovedItems) > 0 {
+		return "", ""
+	}
+	switch group.Verb {
+	case "added":
+		if isCompositeApprovalValue(group.Current) {
+			return "", ""
+		}
+		lit := tomlLiteral(group.Current)
+		if len(lit) > 24 {
+			return "", ""
+		}
+		return "sets", fmt.Sprintf("[%d] %s = %s", group.Number, leaf, lit)
+	case "removed":
+		if isCompositeApprovalValue(group.Previous) {
+			return "", ""
+		}
+		lit := tomlLiteral(group.Previous)
+		if len(lit) > 24 {
+			return "", ""
+		}
+		return "removes", fmt.Sprintf("[%d] %s (was %s)", group.Number, leaf, lit)
+	case "changed":
+		if isCompositeApprovalValue(group.Previous) || isCompositeApprovalValue(group.Current) {
+			return "", ""
+		}
+		oldLit := tomlLiteral(group.Previous)
+		newLit := tomlLiteral(group.Current)
+		if len(oldLit) > 20 || len(newLit) > 20 {
+			return "", ""
+		}
+		return "changes", fmt.Sprintf("[%d] %s: %s -> %s", group.Number, leaf, oldLit, newLit)
+	}
+	return "", ""
+}
+
+func isCompositeApprovalValue(value any) bool {
+	switch value.(type) {
+	case *jsonx.OrderedMap, []any:
+		return true
+	default:
+		return false
+	}
+}
+
+func packInterpretedItems(firstPrefix, contPrefix string, items []string, maxWidth int) []string {
+	var lines []string
+	cur := firstPrefix
+	for idx, item := range items {
+		sep := ""
+		if cur != firstPrefix && cur != contPrefix {
+			sep = ", "
+		}
+		suffix := ""
+		if idx < len(items)-1 {
+			suffix = ","
+		}
+		candidate := cur + sep + item
+		if cur != firstPrefix && cur != contPrefix && len(candidate)+len(suffix) > maxWidth {
+			lines = append(lines, cur+",")
+			cur = contPrefix + item
+			continue
+		}
+		cur = candidate
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	return lines
 }
 
 func approvalAreas(changes *config.ApprovalChangeSet, groups []config.ApprovalChangeGroup) []approvalArea {
@@ -317,7 +455,13 @@ func exactGroupLines(group config.ApprovalChangeGroup) []string {
 		}
 		literal := tomlLiteral(value)
 		if group.Verb == "removed" {
+			if len(literal) <= 40 && len(path)+len(literal) <= 64 {
+				return []string{fmt.Sprintf("  [%d] removed  %s: was  %s", group.Number, path, literal)}
+			}
 			return []string{fmt.Sprintf("  [%d] %-8s %s", group.Number, group.Verb, path), "        was  " + literal}
+		}
+		if len(literal) <= 40 && len(path)+len(literal) <= 64 {
+			return []string{fmt.Sprintf("  [%d] added    %s = %s", group.Number, path, literal)}
 		}
 		return []string{fmt.Sprintf("  [%d] %-8s %s", group.Number, group.Verb, path), "        " + literal}
 	}
@@ -353,7 +497,12 @@ func exactGroupLines(group config.ApprovalChangeGroup) []string {
 		}
 		return lines
 	}
-	return []string{fmt.Sprintf("  [%d] changed   %s", group.Number, path), "        was  " + tomlLiteral(group.Previous), "        now  " + tomlLiteral(group.Current)}
+	oldLit := tomlLiteral(group.Previous)
+	newLit := tomlLiteral(group.Current)
+	if len(oldLit) <= 24 && len(newLit) <= 24 && len(path)+len(oldLit)+len(newLit) <= 64 {
+		return []string{fmt.Sprintf("  [%d] changed  %s: was %s, now %s", group.Number, path, oldLit, newLit)}
+	}
+	return []string{fmt.Sprintf("  [%d] changed   %s", group.Number, path), "        was  " + oldLit, "        now  " + newLit}
 }
 
 func tableValueLines(path string, value any) []string {

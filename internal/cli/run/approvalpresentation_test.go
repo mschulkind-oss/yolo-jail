@@ -115,6 +115,80 @@ func TestApprovalPresentationWidthSeam(t *testing.T) {
 	}
 }
 
+func TestApprovalPresentationCompactsMultiKeyRequestsAcrossBothViews(t *testing.T) {
+	previous := presentationTree(t, `{"requests":{"github":{"existing":true}}}`)
+	current := presentationTree(t, `{"requests":{"github":{"existing":true,"issue_read":true,"issue_write":true,"pr_read":true,"pr_write":true,"repo_read":true,"workflow_run":true}}}`)
+	changes := config.BuildApprovalChangeSet(previous, current, false)
+	if !changes.ReplayVerified {
+		t.Fatal("multi-key fixture does not replay")
+	}
+
+	rendered := approvalPresentationLines(&changes, false, 80)
+	text := strings.Join(rendered, "\n")
+
+	if !strings.Contains(text, "Workspace config: 6 changes in 1 area") {
+		t.Fatalf("missing count header:\n%s", text)
+	}
+	if !strings.Contains(text, "Interpreted") || !strings.Contains(text, "Exact") {
+		t.Fatalf("missing Interpreted or Exact heading:\n%s", text)
+	}
+	if !strings.Contains(text, "requests.github: Permission requests") {
+		t.Fatalf("missing area label:\n%s", text)
+	}
+
+	// Each group number [1]..[6] must appear once in Interpreted and once in Exact.
+	for i := 1; i <= 6; i++ {
+		marker := "[" + string(rune('0'+i)) + "]"
+		if got := strings.Count(text, marker); got != 2 {
+			t.Errorf("group marker %s appeared %d times, want 2:\n%s", marker, got, text)
+		}
+	}
+
+	// Interpreted packs the 6 keys rather than emitting 6 separate lines; Exact uses 1 line per scalar.
+	if len(rendered) > 16 {
+		t.Errorf("multi-key presentation too tall (%d lines, want <= 16):\n%s", len(rendered), text)
+	}
+	for _, capName := range []string{"issue_read", "issue_write", "pr_read", "pr_write", "repo_read", "workflow_run"} {
+		wantExact := "requests.github." + capName + " = true"
+		if !strings.Contains(text, wantExact) {
+			t.Errorf("Exact block missing %q:\n%s", wantExact, text)
+		}
+	}
+}
+
+func TestApprovalPresentationCompactsMultiKeyChangesAndRemovals(t *testing.T) {
+	// Multi-key changes
+	prevChange := presentationTree(t, `{"requests":{"github":{"a":false,"b":false,"c":false}}}`)
+	curChange := presentationTree(t, `{"requests":{"github":{"a":true,"b":true,"c":true}}}`)
+	changeSet := config.BuildApprovalChangeSet(prevChange, curChange, false)
+	changeText := strings.Join(approvalPresentationLines(&changeSet, false, 0), "\n")
+	for _, want := range []string{
+		"changes: [1] a: false -> true",
+		"[1] changed  requests.github.a: was false, now true",
+		"[3] changed  requests.github.c: was false, now true",
+	} {
+		if !strings.Contains(changeText, want) {
+			t.Errorf("multi-key change output missing %q:\n%s", want, changeText)
+		}
+	}
+
+	// Multi-key removals preserve the trust disclosure and complete Exact values.
+	prevRem := presentationTree(t, `{"requests":{"github":{"a":true,"b":true,"c":true,"keep":true}}}`)
+	curRem := presentationTree(t, `{"requests":{"github":{"keep":true}}}`)
+	remSet := config.BuildApprovalChangeSet(prevRem, curRem, false)
+	remText := strings.Join(approvalPresentationLines(&remSet, false, 0), "\n")
+	for _, want := range []string{
+		"stops setting (user config or built-in default applies, not part of this approval):",
+		"[1] a (was true)",
+		"[1] removed  requests.github.a: was  true",
+		"[3] removed  requests.github.c: was  true",
+	} {
+		if !strings.Contains(remText, want) {
+			t.Errorf("multi-key removal output missing %q:\n%s", want, remText)
+		}
+	}
+}
+
 func presentationTree(t *testing.T, text string) *jsonx.OrderedMap {
 	t.Helper()
 	value, err := jsonx.Decode([]byte(text))
