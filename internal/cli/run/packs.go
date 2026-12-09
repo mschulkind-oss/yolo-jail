@@ -258,13 +258,6 @@ func (o *Options) configuredPacksForAttachDiff() ([]*packload.Pack, config.Works
 	return sel.Packs(), wsRes, true
 }
 
-// stagePacksInto is stagePacks' body: it stages the selected packs into stagingRoot, a tree
-// nothing else has seen, and runs every pack pre-flight over the complete set.
-func (o *Options) stagePacksInto(stagingRoot string, entries []config.PackEntry) ([]*packload.Pack, []jailcontent.PackBriefing, error) {
-	loaded, briefings, _, err := o.stagePacksIntoWithMeta(stagingRoot, entries, false)
-	return loaded, briefings, err
-}
-
 func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.PackEntry, quiet bool) ([]*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
 	// The OFFICIAL packs, materialized out of the binary — but only the ones the config
 	// NAMED. A bare `packs: ["claude"]` entry selects one; nothing is on by default.
@@ -1208,11 +1201,6 @@ func (o *Options) stagePackEntryWithMeta(entry config.PackEntry, dest string, qu
 		}
 	}
 	return p, m, err
-}
-
-func (o *Options) stagePackEntryCollect(entry config.PackEntry, dest string) (*packload.Pack, []string, error) {
-	p, _, warnings, err := o.stagePackEntryCollectWithMeta(entry, dest)
-	return p, warnings, err
 }
 
 func (o *Options) stagePackEntryCollectWithMeta(entry config.PackEntry, dest string) (*packload.Pack, packStageMeta, []string, error) {

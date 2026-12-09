@@ -284,17 +284,13 @@ func handleConnWithStop(conn net.Conn, policy Policy, stop <-chan struct{}) {
 // raw pump: bytes cross as they are read, in whatever chunks the pipe hands back.
 type lineFilter func(line []byte) bool
 
-// spawnAndStream runs name with args and streams its stdout and stderr back as frames,
+// spawnAndStreamWithStop runs name with args and streams its stdout and stderr back as frames,
 // then the exit frame. It is the journal bridge's spawn, shared with the macos-log
 // bridge (macoslogcmd.go), which differs only in the program, the not-found text and the
 // stdout filter that is its user scope.
 //
 // keep == nil pumps stdout raw. A non-nil keep reads stdout a LINE at a time and sends
 // only the lines it accepts, each with its newline; stderr is always raw.
-func spawnAndStream(conn net.Conn, name string, args []string, notFound, spawnFailed string, keep lineFilter) {
-	spawnAndStreamWithStop(conn, name, args, notFound, spawnFailed, keep, nil)
-}
-
 func spawnAndStreamWithStop(conn net.Conn, name string, args []string, notFound, spawnFailed string, keep lineFilter, stop <-chan struct{}) {
 	select {
 	case <-stop:
