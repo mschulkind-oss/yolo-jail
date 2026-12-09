@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
@@ -96,6 +98,7 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 	for _, msg := range configWarnings {
 		out.printf("  [yellow]⚠ %s[/yellow]", configMessageText(msg))
 	}
+	o.warnWorkspaceEmptyListResets(out)
 	if len(configErrors) > 0 {
 		out.print("[bold red]Invalid jail config:[/bold red]")
 		for _, msg := range configErrors {
@@ -146,6 +149,82 @@ func (r *cachedLoopholeResolver) Known() (map[string]config.LoopholeInfo, bool) 
 // while the newlines yolo wrote stay (docs/reference/workspace-widening.md WW-D30).
 func configMessageText(msg string) string {
 	return richtext.Escape(termsafe.VisibleLines(msg))
+}
+
+func (o *Options) warnWorkspaceEmptyListResets(out printer) {
+	userCfg, _, uerr := config.UserScopeConfigForWorkspaceWithSources(o.Workspace, false, func(string) {})
+	if uerr != nil {
+		return
+	}
+	wsCfg, wsSrc, werr := config.LoadWorkspaceConfigWithSources(o.Workspace, false, func(string) {})
+	if werr != nil {
+		return
+	}
+	resets := config.WorkspaceEmptyListResets(userCfg, wsCfg, wsSrc)
+	for _, r := range resets {
+		cfgPath := "config." + r.Key
+		loc := ""
+		if locs := wsSrc.Locations(cfgPath); len(locs) > 0 {
+			loc = locs[0]
+		}
+		filePath := ""
+		if files := wsSrc.FilePaths(cfgPath); len(files) > 0 {
+			filePath = files[0]
+		}
+		if filePath == "" {
+			filePath, _ = config.ResolveReadableWorkspaceConfigPath(o.Workspace, config.WorkspaceConfigName)
+		}
+		if loc == "" {
+			loc = filePath
+		}
+		out.printf("  [bold yellow]⚠ %s: %s = [] wipes your user-scope %s (effective value is []):[/bold yellow]",
+			configMessageText(loc), configMessageText(cfgPath), configMessageText(r.Key))
+		for _, entry := range r.UserEntries {
+			out.printf("      [yellow]- %s[/yellow]", configMessageText(formatWipedListEntry(entry)))
+		}
+		scopeFlag := emptyListUnsetScope(filePath)
+		deleteHint := fmt.Sprintf("delete the `%s = []` line in %s", r.Key, filePath)
+		if strings.Contains(r.Key, ".") {
+			deleteHint = fmt.Sprintf("delete the empty `[]` reset for `%s` in %s", r.Key, filePath)
+		}
+		out.printf("    [yellow]Run `yolo config unset %s %s` or %s.[/yellow]",
+			configMessageText(r.Key), configMessageText(scopeFlag), configMessageText(deleteHint))
+	}
+}
+
+func emptyListUnsetScope(filePath string) string {
+	base := filepath.Base(filePath)
+	switch {
+	case strings.HasPrefix(base, "yolo-jail.local."):
+		return "--local"
+	case strings.HasPrefix(base, "yolo-jail."):
+		return "--project"
+	default:
+		return "--file " + shquote.Quote(filePath)
+	}
+}
+
+func formatWipedListEntry(v any) string {
+	if m, ok := v.(*jsonx.OrderedMap); ok {
+		host, hOK := m.Get("host")
+		at, aOK := m.Get("at")
+		if hs, ok1 := host.(string); hOK && ok1 {
+			if as, ok2 := at.(string); aOK && ok2 {
+				mode, mOK := m.Get("mode")
+				if ms, ok3 := mode.(string); mOK && ok3 && ms != "" {
+					return fmt.Sprintf("%s -> %s (%s)", hs, as, ms)
+				}
+				return fmt.Sprintf("%s -> %s", hs, as)
+			}
+		}
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	if d, err := jsonx.DumpsCompact(v); err == nil {
+		return d
+	}
+	return fmt.Sprintf("%v", v)
 }
 
 // AllowUnmetCapabilitiesEnv is the escape hatch out of the capability gate, in the style of

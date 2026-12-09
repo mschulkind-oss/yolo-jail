@@ -667,36 +667,14 @@ func (s *configSources) orNone() configSources {
 // non-empty user-scope list, so accidental leftover scaffolding (such as `mounts = []`) is
 // surfaced with the workspace file and key.
 func workspaceEmptyListResetWarnings(userConfig, workspaceConfig *jsonx.OrderedMap, wsSrc *config.Sources) []string {
-	if userConfig == nil || workspaceConfig == nil || wsSrc == nil {
+	resets := config.WorkspaceEmptyListResets(userConfig, workspaceConfig, wsSrc)
+	if len(resets) == 0 {
 		return nil
 	}
-	var out []string
-	var walk func(u, w *jsonx.OrderedMap, prefix string)
-	walk = func(u, w *jsonx.OrderedMap, prefix string) {
-		for _, k := range w.Keys() {
-			wv, _ := w.Get(k)
-			uv, ok := u.Get(k)
-			if !ok {
-				continue
-			}
-			keyPath := k
-			if prefix != "" {
-				keyPath = prefix + "." + k
-			}
-			if um, ok := uv.(*jsonx.OrderedMap); ok {
-				if wm, ok := wv.(*jsonx.OrderedMap); ok {
-					walk(um, wm, keyPath)
-					continue
-				}
-			}
-			wl, wOK := wv.([]any)
-			ul, uOK := uv.([]any)
-			if wOK && uOK && len(wl) == 0 && len(ul) > 0 && wsSrc.ClearsList("config."+keyPath) {
-				out = append(out, "config."+keyPath+": workspace [] resets a non-empty user-scope list (effective value is [])")
-			}
-		}
+	out := make([]string, 0, len(resets))
+	for _, r := range resets {
+		out = append(out, "config."+r.Key+": workspace [] resets a non-empty user-scope list (effective value is [])")
 	}
-	walk(userConfig, workspaceConfig, "")
 	return out
 }
 

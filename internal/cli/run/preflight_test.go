@@ -456,3 +456,89 @@ func TestAnUnselectedPacksCapabilitySatisfiesNothing(t *testing.T) {
 			"(rc=%d):\nstdout:\n%s\nstderr:\n%s", rc, stdout.String(), stderr.String())
 	}
 }
+
+// TestLaunchWarnsLoudlyWhenWorkspaceEmptyListResetsUserList pins the launch-time warning
+// in loadAndValidateConfig (Run): when a workspace config's explicit `[]` wipes a non-empty
+// user-scope list, the launch must surface the workspace file path, key, wiped user-scope
+// entries, and a Happy Path next step.
+func TestLaunchWarnsLoudlyWhenWorkspaceEmptyListResetsUserList(t *testing.T) {
+	runCase := func(t *testing.T, userTOML, wsName, wsBody string) (string, string) {
+		t.Helper()
+		home, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ws, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("HOME", home)
+		t.Setenv("YOLO_VERSION", "")
+		t.Setenv("YOLO_USER_LAYER", "")
+		cfgDir := filepath.Join(home, ".config", "yolo-jail")
+		if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte(userTOML), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, "token"), []byte("tok"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, "user.env"), []byte("A=1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(ws, wsName), []byte(wsBody), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		var stdout, stderr bytes.Buffer
+		o := capabilityGateOptions(t, ws, nil, &stdout, &stderr)
+		Run(*o)
+		return ws, stderr.String()
+	}
+
+	userMounts := "mounts = [{ host = \"~/token\", at = \"/ctx/token\", mode = \"ro\" }]\n"
+
+	t.Run("mounts = [] in yolo-jail.toml", func(t *testing.T) {
+		ws, got := runCase(t, userMounts, "yolo-jail.toml", "mounts = []\n")
+		wsFile := filepath.Join(ws, "yolo-jail.toml")
+		for _, want := range []string{
+			wsFile + ":1:10",
+			"config.mounts = [] wipes your user-scope mounts",
+			"~/token -> /ctx/token (ro)",
+			"yolo config unset mounts --project",
+			"delete the `mounts = []` line in " + wsFile,
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("expected %q in launch stderr:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("env.files = [] in yolo-jail.local.toml", func(t *testing.T) {
+		userEnv := "[env]\nfiles = [\"~/user.env\"]\n"
+		ws, got := runCase(t, userEnv, "yolo-jail.local.toml", "[env]\nfiles = []\n")
+		wsFile := filepath.Join(ws, "yolo-jail.local.toml")
+		for _, want := range []string{
+			wsFile + ":2:9",
+			"config.env.files = [] wipes your user-scope env.files",
+			"~/user.env",
+			"yolo config unset env.files --local",
+			"delete the empty `[]` reset for `env.files` in " + wsFile,
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("expected %q in launch stderr:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("no warning when user list is unset or empty", func(t *testing.T) {
+		for _, userBody := range []string{"", "mounts = []\n"} {
+			_, got := runCase(t, userBody, "yolo-jail.toml", "mounts = []\n")
+			if strings.Contains(got, "wipes your user-scope") {
+				t.Errorf("unexpected reset warning for user=%q:\n%s", userBody, got)
+			}
+		}
+	})
+}

@@ -424,6 +424,33 @@ func (s *Sources) Locations(path string) []string {
 	return s.root.follow(rest).locations()
 }
 
+// FilePaths returns the file labels for path (spelled "config.<key>"), highest precedence first,
+// without line/column suffixes.
+func (s *Sources) FilePaths(path string) []string {
+	rest, ok := strings.CutPrefix(path, "config.")
+	if !ok || s == nil {
+		return nil
+	}
+	origins := s.root.follow(rest).origins()
+	if len(origins) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(origins))
+	out := make([]string, 0, len(origins))
+	for _, o := range origins {
+		if o.file == nil {
+			continue
+		}
+		label := o.file.label()
+		if label == "" || seen[label] {
+			continue
+		}
+		seen[label] = true
+		out = append(out, label)
+	}
+	return out
+}
+
 // ClearsList reports whether the highest-precedence entry at path (spelled "config.<key>")
 // is an explicit list reset (such as TOML `[]`).
 func (s *Sources) ClearsList(path string) bool {
