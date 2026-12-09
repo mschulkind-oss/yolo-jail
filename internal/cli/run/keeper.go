@@ -1275,7 +1275,9 @@ func (k *keeper) finish(rc int, drained <-chan struct{}) int {
 			outcome = "ok"
 		}
 		if outcome == "" {
-			k.sink.logf("yolo could not confirm the final save of the selected MCP services. Check their host service log and repair the workspace store or lock before you launch again. If the jail remains, run %s to end it.", stopRemedy(p.Runtime, p.Cname))
+			if !k.selectedMCPNeverStarted() {
+				k.sink.logf("yolo could not confirm the final save of the selected MCP services. Check their host service log and repair the workspace store or lock before you launch again. If the jail remains, run %s to end it.", stopRemedy(p.Runtime, p.Cname))
+			}
 		} else if err := writeMCPTeardownOutcomeFor(k.stateKey(), p.MCPTeardownID, outcome, p.Workspace, p.Runtime); err != nil {
 			k.sink.logf("yolo could not confirm the shutdown of the selected MCP services (%v). Check the host service state, then launch again.", err)
 			if rc == 0 {
@@ -1289,6 +1291,26 @@ func (k *keeper) finish(rc int, drained <-chan struct{}) int {
 	k.sessions = nil
 	k.mu.Unlock()
 	return rc
+}
+
+// selectedMCPNeverStarted reports whether the selected MCP host service attempted
+// startup in this keeper and failed before reaching readiness, so no final save
+// could have occurred.
+func (k *keeper) selectedMCPNeverStarted() bool {
+	if k.o == nil {
+		return false
+	}
+	for _, h := range k.handles {
+		if h.name == selectedMCPHostService && h.startupOutcome.Kind == hostservice.StartupKindReady {
+			return false
+		}
+	}
+	for _, out := range k.o.startupOutcomes {
+		if out.Service == selectedMCPHostService && out.Kind != hostservice.StartupKindReady {
+			return true
+		}
+	}
+	return false
 }
 
 // unwindUnstarted is a keeper that ends before its container exists: it releases the launch lock,

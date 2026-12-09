@@ -14,3 +14,4 @@ cmd = ["yolo", "internal", "daemon", "mcp-auth-broker", "--socket", "{socket}", 
 publishes = "socket"
 detach = true
 launch_input = "mcp-auth-share"
+startup_reason = true

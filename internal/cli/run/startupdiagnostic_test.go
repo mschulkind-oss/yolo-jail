@@ -314,3 +314,63 @@ s.sendall(struct.pack(">I", len(data)) + data)
 		t.Fatalf("a historical shared log changed the current launch result:\n%s", got)
 	}
 }
+
+func TestNonConfigurationCooperativeStartupReasonSurfacedInLaunchOutput(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	emptyLoopholeDirs(t)
+	isolatePackModules(t)
+
+	script := `import json, os, socket, struct, sys
+record = {"version":1,"service":"mcp-auth-fixture","attempt":os.environ["YOLO_HOST_SERVICE_ATTEMPT"],"class":"internal","reason":"existing sign-in could not be adopted before readiness: symlink refused","remedy":"Repair the named workspace store or lock and retry."}
+data = json.dumps(record, separators=(",", ":")).encode()
+s = socket.socket(fileno=3)
+s.sendall(struct.pack(">I", len(data)) + data)
+sys.exit(1)
+`
+	manifest := `{
+		"name":"mcp-auth-fixture", "transport":"none",
+		"host_daemon":{"cmd":["python3","{loophole_dir}/daemon.py"],
+			"publishes":"socket","startup_reason":true,"detach":true}
+	}`
+	p := writeRealLoopholePack(t, "fixture", "mcp-auth-fixture", manifest)
+	program := filepath.Join(p.Root, "loopholes", "mcp-auth-fixture", "daemon.py")
+	if err := os.WriteFile(program, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	startingLoopholePacks(p)
+
+	cname := "yolo-nonconfig-diagnostic-" + t.Name()
+	t.Cleanup(func() { _ = os.RemoveAll(hostServiceSocketsDir(cname, false)) })
+	var output bytes.Buffer
+	o := &Options{}
+	fillDefaults(o)
+	o.Stderr, o.Stdout = &output, &output
+	o.PathExists = func(string) bool { return false }
+	o.ServiceReadyTimeout = 5 * time.Second
+	loopCfg := jsonx.NewOrderedMap()
+	entry := jsonx.NewOrderedMap()
+	entry.Set("enabled", true)
+	loopCfg.Set("mcp-auth-fixture", entry)
+	cfg := newConfig("loopholes", loopCfg)
+
+	handles, refused := o.startLoopholesDisclosed(cname, "podman", cfg, []*packload.Pack{p}, nil)
+	if refused != nil || len(handles) != 0 {
+		t.Fatalf("non-configuration refusal: refused=%+v handles=%d\n%s", refused, len(handles), output.String())
+	}
+	got := output.String()
+	for _, want := range []string{
+		"refused startup: existing sign-in could not be adopted before readiness: symlink refused",
+		"Fix: Repair the named workspace store or lock and retry.",
+		"cannot reach it",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("launch output lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Index(got, "refused startup:") > strings.Index(got, "cannot reach it") {
+		t.Errorf("startup refusal appeared after reachability warning:\n%s", got)
+	}
+}

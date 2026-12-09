@@ -281,3 +281,43 @@ func TestSelectedKeeperFailedServiceTeardownOverridesSignalStatus(t *testing.T) 
 		t.Errorf("failed service harvest outcome = %q, want failed", got)
 	}
 }
+
+func TestSelectedKeeperSuppressesFinalSaveMessageWhenServiceNeverStarted(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	id := strings.Repeat("f", 32)
+	cname := "yolo-mcp-never-started"
+	p := &keeperPlan{Cname: cname, Runtime: "podman", Workspace: t.TempDir(), MCPTeardownID: id,
+		SocketsDir: t.TempDir()}
+	if err := createMCPOutcomeGeneration(cname, id, p.Workspace, p.Runtime); err != nil {
+		t.Fatal(err)
+	}
+	jail := newFakeJail(t, cname)
+	var sinkBuf lockedBuffer
+	k := newKeeper(p, KeeperSeams{}, nil, nil, nil, nil)
+	k.sink.log = &sinkBuf
+	k.o.Exec = jail.exec
+	var startup lockedBuffer
+	k.o.Stderr = &startup
+	k.pid = os.Getpid()
+
+	spec := jsonx.NewOrderedMap()
+	spec.Set("command", []any{"python3", "-c", "import sys; sys.exit(1)"})
+	h, ok := k.o.startExternalService(selectedMCPHostService, spec, p.SocketsDir, "", "",
+		&loopholes.HostDaemon{Detach: true, LaunchInput: "mcp-auth-share"})
+	k.o.collectStartupOutcome(h.startupOutcome)
+	if ok {
+		t.Fatal("exiting service unexpectedly succeeded")
+	}
+	k.jm = &jailMain{exited: make(chan struct{})}
+	close(k.jm.exited)
+
+	k.endJail(keeperSignalledReason(k.pid), true)
+	k.finish(1, nil)
+
+	if strings.Contains(sinkBuf.String(), "yolo could not confirm the final save of the selected MCP services") {
+		t.Fatalf("misleading final-save teardown message was logged for a service that never started:\n%s", sinkBuf.String())
+	}
+	if got := readMCPTeardownOutcome(cname, id); got != "" {
+		t.Errorf("unstarted service wrote outcome %q, want empty", got)
+	}
+}

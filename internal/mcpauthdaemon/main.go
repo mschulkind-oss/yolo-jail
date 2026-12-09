@@ -48,6 +48,7 @@ type broker struct {
 }
 
 func Main(args []string) int {
+	hostservice.ProtectStartupReason()
 	flags := flag.NewFlagSet("mcp-auth-broker", flag.ContinueOnError)
 	socket := flags.String("socket", "", "fronted Unix socket")
 	state := flags.String("state-dir", "", "private broker state directory")
@@ -57,12 +58,14 @@ func Main(args []string) int {
 		return 2
 	}
 	if *state == "" || !filepath.IsAbs(*state) {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: --state-dir must be absolute; retry with a valid host state directory")
+		refuseStartup("internal", "--state-dir must be absolute", "Retry with a valid host state directory.",
+			"mcp-auth-broker: --state-dir must be absolute; retry with a valid host state directory")
 		return 2
 	}
 	canonical, err := mcpauth.NewCanonicalStore(*state)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: cannot open host state; repair its directory permissions and retry:", err)
+		refuseStartup("permission", fmt.Sprintf("cannot open host state: %v", err), "Repair the host state directory permissions and retry.",
+			"mcp-auth-broker: cannot open host state; repair its directory permissions and retry: "+err.Error())
 		return 1
 	}
 	if *check {
@@ -106,7 +109,8 @@ func Main(args []string) int {
 		return 0
 	}
 	if *socket == "" || *sharePath == "" || filepath.Clean(*sharePath) != filepath.Join(*state, "replicas", filepath.Base(*sharePath)) {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: --socket and a private --share inside state/replicas are required; retry the launch")
+		refuseStartup("internal", "--socket and a private --share inside state/replicas are required", "Retry the launch.",
+			"mcp-auth-broker: --socket and a private --share inside state/replicas are required; retry the launch")
 		return 2
 	}
 	signals := make(chan os.Signal, 1)
@@ -114,42 +118,49 @@ func Main(args []string) int {
 	defer signal.Stop(signals)
 	replicas, err := paths.OpenStateDirRoot(filepath.Join(*state, "replicas"))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: cannot open private launch directory; repair host state permissions and retry:", err)
+		refuseStartup("permission", fmt.Sprintf("cannot open private launch directory: %v", err), "Repair host state permissions and retry.",
+			"mcp-auth-broker: cannot open private launch directory; repair host state permissions and retry: "+err.Error())
 		return 1
 	}
 	data, err := paths.ReadRegularFileBeneath(replicas, filepath.Base(*sharePath))
 	replicas.Close()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: cannot read private launch input; retry the launch:", err)
+		refuseStartup("internal", fmt.Sprintf("cannot read private launch input: %v", err), "Retry the launch.",
+			"mcp-auth-broker: cannot read private launch input; retry the launch: "+err.Error())
 		return 1
 	}
 	share, err := mcpauth.DecodeShare(data)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: invalid private launch input; retry the launch:", err)
+		refuseStartup("internal", fmt.Sprintf("invalid private launch input: %v", err), "Retry the launch.",
+			"mcp-auth-broker: invalid private launch input; retry the launch: "+err.Error())
 		return 1
 	}
 	if share.Jail+".json" != filepath.Base(*sharePath) {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: launch identity differs from private share filename; retry the launch")
+		refuseStartup("internal", "launch identity differs from private share filename", "Retry the launch.",
+			"mcp-auth-broker: launch identity differs from private share filename; retry the launch")
 		return 1
 	}
 	// Keep this file's lock until the FINAL harvest and socket shutdown. The keeper
 	// removes the input only after the supervisor observes our real process exit.
 	lockRoot, err := paths.OpenStateDirRoot(filepath.Join(*state, "replicas"))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: cannot lock private launch input; retry:", err)
+		refuseStartup("permission", fmt.Sprintf("cannot lock private launch input: %v", err), "Retry the launch.",
+			"mcp-auth-broker: cannot lock private launch input; retry: "+err.Error())
 		return 1
 	}
 	lockName := share.Jail + ".lock"
 	lockFile, err := paths.OpenLockFileBeneath(lockRoot, lockName)
 	if err != nil {
 		lockRoot.Close()
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: cannot lock launch replica; repair host state permissions and retry:", err)
+		refuseStartup("permission", fmt.Sprintf("cannot lock launch replica: %v", err), "Repair host state permissions and retry.",
+			"mcp-auth-broker: cannot lock launch replica; repair host state permissions and retry: "+err.Error())
 		return 1
 	}
 	if err = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		lockFile.Close()
 		lockRoot.Close()
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: replica already has a live owner; retry after the existing jail exits")
+		refuseStartup("internal", "replica already has a live owner", "Retry after the existing jail exits.",
+			"mcp-auth-broker: replica already has a live owner; retry after the existing jail exits")
 		return 1
 	}
 	defer func() {
@@ -161,21 +172,26 @@ func Main(args []string) int {
 	b.session = BindShareSession(share, os.Getenv(helperpin.EnvJail), os.Getenv(hostservice.PublicationPathEnv))
 	b.startupDeadline = time.Now().Add(startupBudget)
 	if err := b.loadScripts(); err != nil {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: selected pack script is unavailable; retry with a readable staged pack:", err)
+		refuseStartup("internal", fmt.Sprintf("selected pack script is unavailable: %v", err), "Retry with a readable staged pack.",
+			"mcp-auth-broker: selected pack script is unavailable; retry with a readable staged pack: "+err.Error())
 		return 1
 	}
 	if err = b.adoptAtStart(); err != nil {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: existing sign-in could not be adopted before readiness; repair the named workspace store or lock and retry:", err)
+		refuseStartup("internal", fmt.Sprintf("existing sign-in could not be adopted before readiness: %v", err), "Repair the named workspace store or lock and retry.",
+			"mcp-auth-broker: existing sign-in could not be adopted before readiness; repair the named workspace store or lock and retry: "+err.Error())
 		return 1
 	}
 	if err = b.seed(); err != nil {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: seed failed before readiness; repair the named workspace store or lock and retry:", err)
+		refuseStartup("internal", fmt.Sprintf("seed failed before readiness: %v", err), "Repair the named workspace store or lock and retry.",
+			"mcp-auth-broker: seed failed before readiness; repair the named workspace store or lock and retry: "+err.Error())
 		return 1
 	}
 	if err := b.startupRemaining(); err != nil {
-		fmt.Fprintln(os.Stderr, "mcp-auth-broker: startup budget exhausted before readiness; inspect the workspace store and retry:", err)
+		refuseStartup("internal", fmt.Sprintf("startup budget exhausted before readiness: %v", err), "Inspect the workspace store and retry.",
+			"mcp-auth-broker: startup budget exhausted before readiness; inspect the workspace store and retry: "+err.Error())
 		return 1
 	}
+	hostservice.ReleaseStartupReason()
 	b.startupDeadline = time.Time{}
 	stop := make(chan struct{})
 	select {
@@ -208,6 +224,15 @@ func Main(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+func refuseStartup(class, reason, remedy, logMsg string) {
+	_ = hostservice.WriteStartupReasonFromEnv(hostservice.StartupReason{
+		Class:  class,
+		Reason: reason,
+		Remedy: remedy,
+	})
+	fmt.Fprintln(os.Stderr, logMsg)
 }
 
 // serve answers status on socket until stop closes, with the one-sign-in poll running beside

@@ -1,14 +1,17 @@
 package mcpauthdaemon
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
@@ -309,4 +312,88 @@ func TestMCPAuthBrokerHandlesUnifiedHomeCodexSymlinks(t *testing.T) {
 			t.Fatal("expected seed to refuse symlinked unified-home/.codex")
 		}
 	})
+}
+
+func TestMCPAuthMainReportsStartupReasonOnAdoptFailure(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+
+	workspace, state := t.TempDir(), t.TempDir()
+	outside := t.TempDir()
+	native := filepath.Join(workspace, ".yolo", "home", "codex")
+	if err := os.MkdirAll(native, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(native, "mcp-oauth-locks")); err != nil {
+		t.Fatal(err)
+	}
+	derive, err := filepath.Abs(filepath.Join("..", "..", "packs", "codex", "derive.lua"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	decl := packdecl.MCPAuth{
+		Format:     "json",
+		EmptyStore: "delete",
+		Lock:       &packdecl.MCPAuthLock{Protocol: "flock", Path: "mcp-oauth-locks/file-store.lock"},
+		Fields:     packdecl.MCPAuthFields{AccessToken: "access_token", RefreshToken: "refresh_token"},
+	}
+	id := strings.Repeat("a", 64)
+	jail := "test-jail-startup-reason"
+	share := mcpauth.Share{
+		Version:   1,
+		Jail:      jail,
+		Workspace: workspace,
+		WrittenAt: time.Now(),
+		Replicas: []mcpauth.Replica{{
+			Pack:       "codex",
+			DeriveFile: derive,
+			Root:       []string{"home", "codex"},
+			Store:      ".credentials.json",
+			Lock:       *decl.Lock,
+			Decl:       decl,
+			Shared:     []mcpauth.SharedEntry{{Name: "linear", Identity: id, URL: "https://mcp.example/linear", Key: "linear|1111111111111111"}},
+		}},
+	}
+	shareBytes, err := json.Marshal(share)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replicasDir := filepath.Join(state, "replicas")
+	if err := os.MkdirAll(replicasDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sharePath := filepath.Join(replicasDir, jail+".json")
+	if err := os.WriteFile(sharePath, shareBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	parent, child, attempt, err := hostservice.NewStartupReasonChannel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	t.Cleanup(func() { _ = child.Close() })
+	t.Setenv(hostservice.StartupReasonFDEnv, strconv.Itoa(int(child.Fd())))
+	t.Setenv(hostservice.StartupReasonAttemptEnv, attempt)
+	t.Setenv(hostservice.StartupReasonServiceEnv, "mcp-auth-broker")
+
+	socketPath := filepath.Join(t.TempDir(), "broker.sock")
+	rc := Main([]string{"--socket", socketPath, "--state-dir", state, "--share", sharePath})
+	if rc == 0 {
+		t.Fatal("Main unexpectedly succeeded when native lock parent was a symlink")
+	}
+	got := hostservice.ReadStartupReasonOutcome(context.Background(), parent, "mcp-auth-broker", attempt, time.Now().Add(2*time.Second))
+	if got.Kind != hostservice.StartupReasonReadRecord {
+		t.Fatalf("startup reason read = %+v, want StartupReasonReadRecord", got)
+	}
+	if got.ReasonClass != "internal" {
+		t.Errorf("ReasonClass = %q, want internal", got.ReasonClass)
+	}
+	if !strings.Contains(got.Reason, "existing sign-in could not be adopted before readiness") || !strings.Contains(got.Reason, "symbolic link") {
+		t.Errorf("Reason = %q, want adopt failure and symlink cause", got.Reason)
+	}
+	if got.Remedy == "" {
+		t.Error("Remedy is empty, want repair instructions")
+	}
 }
