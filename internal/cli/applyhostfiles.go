@@ -10,8 +10,10 @@ package cli
 // collide in it.
 
 import (
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -104,6 +106,7 @@ func applyHostFilesWithManifest(pr richtext.Printer, errw io.Writer, p *packload
 	}
 	batch.warnLoadError(pr)
 
+	archiveRoot := hostArchiveRoot(string(packdecl.KindFiles))
 	results, rerr := entrypoint.RenderHostFiles(p, home, entrypoint.HostFilesRequest{
 		Manifest: man,
 		// The kind's OWN bucket (V3). It shared `archive/skills` with every other host kind,
@@ -112,7 +115,7 @@ func applyHostFilesWithManifest(pr richtext.Printer, errw io.Writer, p *packload
 		// delivery (see the file header); the archive is not, because they answer different
 		// questions: one is keyed by path and must not fork, the other is a place a human
 		// browses and must say what it holds.
-		ArchiveRoot: hostArchiveRoot(string(packdecl.KindFiles)),
+		ArchiveRoot: archiveRoot,
 		Stamp:       stamp,
 	}, !write)
 	if rerr != nil {
@@ -121,6 +124,9 @@ func applyHostFilesWithManifest(pr richtext.Printer, errw io.Writer, p *packload
 		return 1
 	}
 	results = append(results, renderHostTrees(p, packs, home, man, !write)...)
+	verbose := reportVerbose()
+	var updated, removed int
+	var archived bool
 	for _, r := range results {
 		// tierRun: a `files` render only writes paths this kind's ownership record says are
 		// yolo's, and archives the previous copy of one before replacing it — so nothing of
@@ -150,8 +156,44 @@ func applyHostFilesWithManifest(pr richtext.Printer, errw io.Writer, p *packload
 			strings.HasPrefix(r.Action, "adopted") || strings.HasPrefix(r.Action, "would adopt") {
 			tier = tierLoss
 		}
-		reportDestination(pr, tier, r.WouldChange,
-			"  [cyan]%-20s[/cyan] %s  [dim]%s[/dim]", r.Surface, r.Action, r.Path)
+		if verbose || tier == tierLoss {
+			reportDestination(pr, tier, r.WouldChange,
+				"  [cyan]%-20s[/cyan] %s  [dim]%s[/dim]", r.Surface, r.Action, r.Path)
+			continue
+		}
+		if !r.WouldChange {
+			continue
+		}
+		if r.Retire || strings.HasPrefix(r.Action, "removed") || strings.HasPrefix(r.Action, "would remove") {
+			removed++
+		} else {
+			updated++
+		}
+		if write && strings.Contains(r.Action, "archived to ") {
+			archived = true
+		}
+	}
+	if !verbose && (updated > 0 || removed > 0) {
+		var parts []string
+		if updated > 0 {
+			if write {
+				parts = append(parts, fmt.Sprintf("%d updated", updated))
+			} else {
+				parts = append(parts, fmt.Sprintf("%d would update", updated))
+			}
+		}
+		if removed > 0 {
+			if write {
+				parts = append(parts, fmt.Sprintf("%d removed", removed))
+			} else {
+				parts = append(parts, fmt.Sprintf("%d would remove", removed))
+			}
+		}
+		summary := strings.Join(parts, ", ")
+		if archived {
+			summary += " (archived to " + filepath.Join(string(archiveRoot), stamp, p.Name) + ")"
+		}
+		pr.Printf("  [cyan]%-20s[/cyan] %s", p.Name+"/files", summary)
 	}
 	if write {
 		batch.dirty = true

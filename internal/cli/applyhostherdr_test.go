@@ -134,8 +134,8 @@ provenance = "provenance.json"
 
 		// 1. Pristine older -> archived and replaced.
 		out, dest := runApply(t, func(d string) { writeFile(t, d, older) })
-		if !strings.Contains(out, "replaced (archived to ") {
-			t.Errorf("pristine older: want replaced (archived to ...), got:\n%s", out)
+		if !strings.Contains(out, "1 updated (archived to ") {
+			t.Errorf("pristine older: want 1 updated (archived to ...), got:\n%s", out)
 		}
 		if got, _ := os.ReadFile(dest); string(got) != pin {
 			t.Errorf("pristine older: dest = %q, want pin", got)

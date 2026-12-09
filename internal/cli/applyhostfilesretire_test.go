@@ -62,6 +62,7 @@ func TestHostApplyRetiresFilesThePackStoppedShipping(t *testing.T) {
 		}
 	}
 
+	defaultReport(t)
 	report := apply()
 	present("a.ts", report)
 	present("old/client.ts", report)
@@ -73,8 +74,11 @@ func TestHostApplyRetiresFilesThePackStoppedShipping(t *testing.T) {
 	gone("old", report)
 	present("b.ts", report)
 	present("new/client.ts", report)
-	if !strings.Contains(report, filepath.Join(ext, "a.ts")) {
-		t.Errorf("the removal must be disclosed by path:\n%s", report)
+	if !strings.Contains(report, "2 updated, 2 removed") {
+		t.Errorf("the default output must summarize renders and removals per pack:\n%s", report)
+	}
+	if strings.Contains(report, filepath.Join(ext, "a.ts")) {
+		t.Errorf("the default output must not list individual removed paths:\n%s", report)
 	}
 
 	declare(``)

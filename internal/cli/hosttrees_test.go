@@ -103,8 +103,8 @@ func TestTheHostRenderLinksTheGoodBuildAndKeepsThePreviousVersion(t *testing.T) 
 	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	advanceHostTrees(io.Discard, false, "", nil)
-	if out := fx.renderTrees(t, false); !strings.Contains(out, "would render") {
-		t.Fatalf("an observe pass over a home with no link does not say it would render:\n%s", out)
+	if out := fx.renderTrees(t, false); !strings.Contains(out, "would update") {
+		t.Fatalf("an observe pass over a home with no link does not say it would update:\n%s", out)
 	}
 	if _, err := os.Lstat(fx.link()); err == nil {
 		t.Fatal("the observe pass wrote the link")
@@ -124,7 +124,7 @@ func TestTheHostRenderLinksTheGoodBuildAndKeepsThePreviousVersion(t *testing.T) 
 	if info, err := os.Stat(paths.HostTreesDir()); err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("the host trees directory is %v (%v), want 0700", info.Mode(), err)
 	}
-	if out := fx.renderTrees(t, false); !strings.Contains(out, "unchanged") && strings.Contains(out, "would render") {
+	if out := fx.renderTrees(t, false); !strings.Contains(out, "unchanged") && strings.Contains(out, "would update") {
 		t.Errorf("an observe pass after the render would change it:\n%s", out)
 	}
 	// A MOVE swaps the link and keeps the version it named.
