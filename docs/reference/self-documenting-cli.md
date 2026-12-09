@@ -143,7 +143,7 @@ refuses flags it *used to have* **by name**, pointing at the replacement.
 > real, and `yolo check --no-buld` ran a full image build and reported success. The operator asked
 > for one thing, the machine did another, and the exit code agreed with the machine.
 
-### 4. Top-level help lists every registered command
+### 4. Top-level help and `yolo docs` cover every registered command
 
 `commandHelp` is **exhaustive over the registry, minus `hiddenFromCommandHelp`**, and both directions
 are enforced: `TestUsageListedCommandsAreRegistered` (help → registry) and
@@ -151,6 +151,15 @@ are enforced: `TestUsageListedCommandsAreRegistered` (help → registry) and
 naming itself in the hidden set *with a reason string* — an unlisted command needs a stated one, and
 a hidden entry that is not a registry key also fails. The `internal` namespace is daemon plumbing
 rather than an operator surface, and is hidden on that basis.
+
+> [!NOTE]
+> **Two-tier Goldfish update ([`GF-D1`](../design/goldfish-compliance.md#GF-D1), designer decision):**
+> Under Goldfish Level 1–2, root `yolo --help` is narrowed to a curated 6-command front door
+> (`run`, `host`, `check`, `ps`, `stop`, `config`) with runnable examples and a pointer to
+> `yolo docs`, while `yolo docs` carries the exhaustive task-grouped registry index and becomes the
+> target of `TestEveryRegisteredCommandIsListedInHelp` and `TestEveryListedCommandHasOneSection`.
+> Until `yolo docs` lands, `TestEveryRegisteredCommandIsListedInHelp` continues to assert against
+> `usageText()`.
 
 > [!WARNING]
 > **A one-directional sync test is not a sync test.** This requirement was violated for months
@@ -238,7 +247,8 @@ than cobra, so nothing comes for free. These numbers are cited from code comment
    > the other failure mode: a regressed `check --help` would otherwise run a nix build inside
    > `just test-fast`.
 
-2. **Registry ↔ help are bidirectionally in sync.** Both directions, plus the requirement that a
+2. **Registry ↔ index are bidirectionally in sync.** Both directions (`yolo --help` today; moving to
+   `yolo docs` under [`GF-D1`](../design/goldfish-compliance.md#GF-D1)), plus the requirement that a
    hidden entry carries a reason and names a real registry key.
 3. **`config-ref` covers every config key.** `TestConfigRefDocumentsEveryLiveKey` reads the schema's
    own key set (`config.TopLevelConfigKeys`) rather than a list retyped in the test, and

@@ -1,11 +1,11 @@
 ---
 title: "Goldfish compliance audit and contract reconciliation"
 date: 2026-12-09
-status: in-review
-stage: DESIGN
-next: "Rule OQ-GF1, OQ-GF2, OQ-GF3, and OQ-GF4 before implementing Layer A, Layer B, and anti-rot checks"
+status: accepted
+stage: DECIDED
+next: "Implement yolo-cli-layer-a, companion-binaries-layer-a, briefings-layer-b, and mechanical-anti-rot"
 tags: [design, cli, goldfish, discoverability, json, exit-codes, briefings, anti-rot]
-summary: "Audits yolo, yolo-ps, yolo-cglimit, yolo-journalctl, yolo-serial, yolo-log, yolo-entrypoint, and yolo-jaild against Goldfish Levels 1-3, reconciles existing yolo-jail CLI contracts and tests, and surfaces genuine owner policy calls as Vantage OQs."
+summary: "Audits yolo, yolo-ps, yolo-cglimit, yolo-journalctl, yolo-serial, yolo-log, yolo-entrypoint, and yolo-jaild against Goldfish Levels 1-3, reconciles existing yolo-jail CLI contracts and tests, and records settled designer decisions GF-D1 through GF-D4."
 vantage:
   status-chip: true
 ---
@@ -20,8 +20,8 @@ vantage:
 > companion binaries, and missing `DecisionEnvelope` / `clitest` mechanical conformance gates.
 
 This document audits the bounded binary set against Goldfish Levels 1–3, reconciles every
-existing `yolo-jail` contract that interacts with Goldfish, and records the unresolved owner
-policy calls as [Vantage OQs](#5-open-questions). Implementation is split into downstream parts
+existing `yolo-jail` contract that interacts with Goldfish, and records the settled designer
+decisions in the [Decision Ledger](#5-decision-ledger). Implementation is split into downstream parts
 for `yolo` Layer A, companion binaries Layer A, Layer B briefings, and mechanical anti-rot tests.
 
 ---
@@ -67,9 +67,9 @@ structured refusals, and mechanical anti-rot verification:
 | `yolo` | Partial | Partial | Missing | `yolo --help` dumps all 48 commands across 4 sections instead of a curated 4–6 command front door; unknown command exits `1` instead of `2` (while `refuseUnknownFlags` and `refuseRenamedVerb` exit `2`); no `docs` / `docs --output json` / `docs --reference`; `config-ref` is hand-maintained prose rather than generated from the command tree; `--json` / `--format json` exists on state verbs (`ps`, `check`, `loopholes`, `host-daemon`, `prune`, `stores`, `nix-roots`, `access`, `features`, `describe`, `apply` dry-run) but not uniformly as `ActionResult` / `DecisionEnvelope`. |
 | `yolo-ps` | Fail | Fail | Missing | Uses `flag.NewFlagSet(..., flag.ExitOnError)` with no explicit `--help` handler: `--help` prints standard `flag` usage to `stderr` and exits `2` instead of `stdout` and exit `0`; no runnable examples; no `docs` or `--json` output mode (streams daemon stdout directly); exit `2` on missing endpoint/dial error, exit `64` on grant/inert refusal. |
 | `yolo-cglimit` | Partial | Fail | Missing | `--help` / `-h` exits `0` to `stdout` with 5 runnable examples, but missing `docs` pointer, usage/misuse errors exit `1` instead of `2` (`no command specified`, `unknown option`, bad `--cpu`/`--pids`/`--weight`/`--join`), and no `--json` output (e.g. for `--join`). |
-| `yolo-journalctl` | Partial | Fail (pass-through) | Missing | `--help` / `-h` as `args[0]` exits `0` to `stdout` with 3 examples (plus `YOLO_JOURNALCTL_PASSTHROUGH_HELP`), but missing `docs` pointer; missing endpoint and dial failures exit `1` instead of `4` / `1` distinction; pass-through args to host `journalctl` constrain bare `docs` subcommand ([OQ-GF2](#OQ-GF2)). |
+| `yolo-journalctl` | Partial | Fail (pass-through) | Missing | `--help` / `-h` as `args[0]` exits `0` to `stdout` with 3 examples (plus `YOLO_JOURNALCTL_PASSTHROUGH_HELP`), but missing `docs` pointer; missing endpoint and dial failures exit `1` instead of `4` / `1` distinction; pass-through args to host `journalctl` constrain bare `docs` subcommand ([GF-D2](#GF-D2)). |
 | `yolo-serial` | Partial | Partial | Missing | `--help` / `-h` / `help` exits `0` **but writes to `os.Stderr`** (`printUsage()` uses `fmt.Fprintf(os.Stderr, ...)`), and bare `yolo-serial` (no args) exits `2` to `stderr`; `list` supports `--json`, while `read`/`write`/`monitor`/`pty` have no `--json` / `ActionResult` mode and no `docs` command. |
-| `yolo-log` | Partial | Fail (pass-through) | Missing | `--help` / `-h` as `args[0]` exits `0` to `stdout` with 2 examples, but missing `docs` pointer; missing endpoint exits `1`; pass-through args to host Apple `log` constrain bare `docs` subcommand ([OQ-GF2](#OQ-GF2)). |
+| `yolo-log` | Partial | Fail (pass-through) | Missing | `--help` / `-h` as `args[0]` exits `0` to `stdout` with 2 examples, but missing `docs` pointer; missing endpoint exits `1`; pass-through args to host Apple `log` constrain bare `docs` subcommand ([GF-D2](#GF-D2)). |
 | `yolo-entrypoint` | Fail (hygiene) | N/A (PID 1) | N/A | `entrypoint.Main(os.Args[1:])` has no `--help` / `-h` handler; invoking `yolo-entrypoint --help` attempts container boot and fails or treats `--help` as a command. Needs `--help` / `-h` → `stdout`, exit `0` before `applyIOPriority`/side effects. |
 | `yolo-jaild` | Fail (hygiene) | N/A (daemon) | N/A | `run(args)` prints usage to `stderr` and exits `2` on empty args, `--help`, and `-h` alike (`default: return usage()`). Needs explicit `--help` / `-h` → `stdout`, exit `0` with subcommand summary, keeping unknown/missing subcommand → `stderr`, exit `2`. |
 
@@ -120,7 +120,7 @@ weakening `yolo-jail`'s security or trust invariants; each has a clean reconcili
   3. A new test asserts that every command listed in root `yolo --help` exists in `registry`,
      stays within the curated 4–6 command budget, and includes the `yolo docs` pointer.
   4. Update `self-documenting-cli.md` item 4 to reflect the two-tier `yolo --help` (front door)
-     → `yolo docs` (complete registry-synced index) chain. See [OQ-GF1](#OQ-GF1).
+     → `yolo docs` (complete registry-synced index) chain. Settled in [GF-D1](#GF-D1).
 
 ### 3.2 `TestTheLaunchHasNoQuietFlag` and `report-tiers.md` [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)
 
@@ -190,7 +190,7 @@ weakening `yolo-jail`'s security or trust invariants; each has a clean reconcili
   representation of a Happy Path Principle stop: its `agent_next` / `human_next` fields carry the
   exact runnable commands that `TestEveryHintedYoloCommandExists` and `clitest.AssertHintsResolve`
   validate, and its human renderer emits the existing Happy-Path prose while `--json` /
-  `--format json` emits the envelope verbatim. See [OQ-GF4](#OQ-GF4).
+  `--format json` emits the envelope verbatim. Settled in [GF-D4](#GF-D4).
 
 ### 3.6 Hermetic `vendor/` policy for `github.com/mschulkind-oss/goldfish`
 
@@ -203,9 +203,9 @@ weakening `yolo-jail`'s security or trust invariants; each has a clean reconcili
   in-test conformance assertions.
 - **Reconciliation:** Any direct import of `github.com/mschulkind-oss/goldfish` **must** be
   accompanied by `go.mod`, `go.sum`, and committed `vendor/` updates in the same commit, or the
-  hermetic nix build breaks while `go test` passes. If the module is not yet fetchable in the
-  offline build environment, an interim local mirror in `internal/` is needed until vendored. See
-  [OQ-GF3](#OQ-GF3).
+  hermetic nix build breaks while `go test` passes. `github.com/mschulkind-oss/goldfish`
+  (`v0.0.0-20261208160152-ef224a49f3b8`) is present in the Go module cache with both `pkg/decision`
+  and `pkg/clitest`. Settled in [GF-D3](#GF-D3).
 
 ---
 
@@ -227,71 +227,21 @@ weakening `yolo-jail`'s security or trust invariants; each has a clean reconcili
 
 ---
 
-## 5. Open questions
+## 5. Decision Ledger
 
-1. 💬 <a id="OQ-GF1"></a>**OQ-GF1: Curated front-door `yolo --help` vs exhaustive root help (`self-documenting-cli.md` item 4)**
+All four decisions below are **designer decisions** (the owner may overturn any of them) derived
+from the owner's request (*"now I want you to make all yolo-jail pieces goldfish compliant."*) and
+standing `yolo-jail` engineering constraints.
 
-   Should `yolo --help` be narrowed to a curated 4–6 command front door with a pointer to
-   `yolo docs` (moving `TestEveryRegisteredCommandIsListedInHelp` and
-   `TestEveryListedCommandHasOneSection` to `yolo docs`), or should `yolo --help` remain exhaustive
-   over all 48 commands?
-   - **Option A (Recommended):** Narrow `yolo --help` to 4–6 daily commands in task order + `>= 2`
-     runnable examples + `yolo docs` pointer; move the exhaustive registry sync test to `yolo docs`
-     and update [`docs/reference/self-documenting-cli.md`](../reference/self-documenting-cli.md)
-     item 4.
-   - **Option B:** Keep all 48 commands in `yolo --help` and add `yolo docs` as a duplicate view
-     (does not meet Goldfish Level 1's "never dump 30 subcommands at the root").
+| ID | Decision | Authority | Rationale |
+| :--- | :--- | :--- | :--- |
+| <a id="GF-D1"></a>**GF-D1** | Narrow root `yolo --help` to a curated 6-command front door in task order (`run`, `host`, `check`, `ps`, `stop`, `config`), `>= 2` concrete runnable examples, and a pointer to `yolo docs` (pulling descriptions from `commandHelp`). Add `yolo docs` (`docs [topic]`, `docs --output json`, `docs --reference`) rendering the complete task-grouped registry index from `commandSections` / `commandHelp`. Move `TestEveryRegisteredCommandIsListedInHelp` and `TestEveryListedCommandHasOneSection` to assert against `yolo docs`, and add a root-help test pinning the 4–6 command budget, registry membership, `>= 2` examples, and `yolo docs` pointer. Update [`docs/reference/self-documenting-cli.md`](../reference/self-documenting-cli.md) item 4 to the two-tier chain. *(Resolves former OQ-GF1.)* | Designer (owner may overturn; implements owner request) | Meets Goldfish Level 1 ("never dump 30 subcommands at the root") and Level 2 (`docs`) while keeping `self-documenting-cli.md` item 4's bidirectional registry-sync guarantee intact at `yolo docs`. |
+| <a id="GF-D2"></a>**GF-D2** | Require full Goldfish Level 2 (`docs`, `docs --output json`, `docs --reference`) on `yolo` and `yolo-serial` (with flag-based `--docs` / `--json` on `yolo-ps` and `yolo-cglimit`). Keep pass-through wrappers (`yolo-journalctl`, `yolo-log`, `yolo gh`) at `--help` / `-h` (first arg only) + exit-code hygiene so bare `docs` never shadows upstream `journalctl`/`log`/`gh` positional arguments. Keep infrastructure binaries (`yolo-entrypoint`, `yolo-jaild`) at `--help` / `-h` → `stdout` exit `0` (before side effects) + exit-code hygiene. *(Resolves former OQ-GF2.)* | Designer (owner may overturn) | Preserves pass-through CLI compatibility without argument shadowing while bringing every user-facing and infrastructure binary to clean `--help` and exit-code hygiene. |
+| <a id="GF-D3"></a>**GF-D3** | Import `github.com/mschulkind-oss/goldfish/pkg/decision` (`DecisionEnvelope`, `ActionResult`, `ActionPayload`, `DownstreamOutput`, `NewActionResult`) and `github.com/mschulkind-oss/goldfish/pkg/clitest` directly rather than maintaining a local mirror. In the `yolo-cli-layer-a` implementation commit, add `github.com/mschulkind-oss/goldfish` (`v0.0.0-20261208160152-ef224a49f3b8` in the Go module cache) to `go.mod` / `go.sum` and commit `go mod vendor` so `flake.nix`'s hermetic `-mod=vendor` build remains green. *(Resolves former OQ-GF3.)* | Designer (owner may overturn) | The module is already available in the Go module cache and `vendor/` is committed by standing repository rule; direct vendoring avoids schema drift against `goldfish`. |
+| <a id="GF-D4"></a>**GF-D4** | Use single-source refusal projection: construct structured refusals as `decision.DecisionEnvelope`, render Happy Path Principle prose on `stderr` in default mode, and emit the `DecisionEnvelope` JSON on `stdout` when `--json` / `--format json` is requested. Preserve documented broker/grant exit codes (`64` for `loopholegrant.RefusedExit` and `gh`, plus `gh`'s `69`/`75`/`77`) while standardizing all non-broker exits (`0` ok, `1` runtime fault, `2` usage/unknown-command/bad-flag, `4` policy/precondition refusal). *(Resolves former OQ-GF4.)* | Designer (owner may overturn) | Matches both Goldfish's single-source projection / clean-pipes contract and `self-documenting-cli.md` item 7's explicit `--json` / `--format json` opt-in without polluting non-TTY human logs on `stderr`. |
 
-   <!-- vantage: question id=OQ-GF1 leaning="A — adopt Goldfish's curated 4-6 command front-door on `yolo --help` and move the bidirectional exhaustiveness gate (`TestEveryRegisteredCommandIsListedInHelp`) to `yolo docs`, updating `self-documenting-cli.md` item 4." -->
+---
 
-   _Leaning:_ A — adopt Goldfish's curated 4–6 command front-door on `yolo --help` and move the
-   bidirectional exhaustiveness gate (`TestEveryRegisteredCommandIsListedInHelp`) to `yolo docs`,
-   updating `self-documenting-cli.md` item 4.
+## 6. Open questions
 
-2. 💬 <a id="OQ-GF2"></a>**OQ-GF2: `docs` / `__schema` scope on pass-through wrappers (`yolo-journalctl`, `yolo-log`, `yolo gh`)**
-
-   `yolo-journalctl`, `yolo-log`, and `yolo gh` forward positional arguments to host tools
-   (`journalctl`, Apple `log`, `gh`), where a bare `docs` subcommand could collide with upstream
-   invocations. How should Level 2 `docs` / `__schema` apply to them?
-   - **Option A (Recommended):** Require full Goldfish Level 2 (`docs`, `docs --output json`,
-     `docs --reference`) on `yolo` and `yolo-serial` (and flag-based `--docs` / `--json` on
-     `yolo-ps` and `yolo-cglimit`), while keeping pass-through wrappers (`yolo-journalctl`,
-     `yolo-log`, `yolo gh`) at `--help` / `-h` (first arg only) + exit-code hygiene, and
-     infrastructure binaries (`yolo-entrypoint`, `yolo-jaild`) at `--help` / exit-code hygiene.
-   - **Option B:** Add a flag-only `--yolo-docs` / `--yolo-schema` to pass-through wrappers too.
-
-   <!-- vantage: question id=OQ-GF2 leaning="A — exempt pass-through wrappers and internal infrastructure binaries from bare `docs` subcommands so upstream `journalctl`/`log`/`gh` arguments are never shadowed." -->
-
-   _Leaning:_ A — exempt pass-through wrappers and internal infrastructure binaries from bare
-   `docs` subcommands so upstream `journalctl`/`log`/`gh` arguments are never shadowed.
-
-3. 💬 <a id="OQ-GF3"></a>**OQ-GF3: Hermetic `vendor/` adoption of `github.com/mschulkind-oss/goldfish`**
-
-   [`flake.nix`](../../flake.nix) builds with `-mod=vendor` and `GOPROXY=off`. How should
-   `github.com/mschulkind-oss/goldfish` (`pkg/decision`, `pkg/clitest`) be integrated?
-   - **Option A (Recommended):** Add `github.com/mschulkind-oss/goldfish` to `go.mod` and commit
-     `go mod vendor` before `yolo-cli-layer-a` and `mechanical-anti-rot` land.
-   - **Option B:** Implement schema-compatible local `DecisionEnvelope` / `clitest` helpers in
-     `internal/` until `github.com/mschulkind-oss/goldfish` is tagged and vendored.
-
-   <!-- vantage: question id=OQ-GF3 leaning="A — add `github.com/mschulkind-oss/goldfish` to `go.mod` and commit `go mod vendor` so `pkg/decision` and `pkg/clitest` are used directly; fall back to B only if the module cannot be fetched in the build environment." -->
-
-   _Leaning:_ A — add `github.com/mschulkind-oss/goldfish` to `go.mod` and commit `go mod vendor`
-   so `pkg/decision` and `pkg/clitest` are used directly; fall back to B only if the module cannot
-   be fetched in the build environment.
-
-4. 💬 <a id="OQ-GF4"></a>**OQ-GF4: Structured `DecisionEnvelope` output channel alongside exit-64 broker refusals**
-
-   When a broker or loophole refuses a call (exit `64` for `loopholegrant.RefusedExit` and `gh`, or
-   exit `4` for new policy/precondition refusals), how should `DecisionEnvelope` be surfaced?
-   - **Option A (Recommended):** Construct the refusal once as a `DecisionEnvelope`; render Happy
-     Path Principle prose on `stderr` in default mode, and emit the `DecisionEnvelope` JSON on
-     `stdout` when `--json` / `--format json` is requested, preserving documented exit codes (`64`,
-     `69`, `75`, `77` for brokers; `4` for new policy refusals).
-   - **Option B:** Emit `DecisionEnvelope` JSON on `stderr` whenever `stderr` is not a TTY.
-
-   <!-- vantage: question id=OQ-GF4 leaning="A — single-source projection: build refusals from `DecisionEnvelope`, render Happy-Path prose on stderr by default, and emit `DecisionEnvelope` JSON on stdout when `--json` / `--format json` is passed, preserving exit 64." -->
-
-   _Leaning:_ A — single-source projection: build refusals from `DecisionEnvelope`, render
-   Happy-Path prose on `stderr` by default, and emit `DecisionEnvelope` JSON on `stdout` when
-   `--json` / `--format json` is passed, preserving exit 64.
+None.
