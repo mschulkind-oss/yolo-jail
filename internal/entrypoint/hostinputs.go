@@ -132,8 +132,8 @@ func (t hostAgentTables) gatedByName() map[string][]string {
 	return out
 }
 
-// skippedNotes are the per-surface lines for the servers agent's requires_env gate removed,
-// in the words the jail's boot notice uses.
+// skippedNotes are the lines for the servers an agent's requires_env gate removed, in the words
+// the jail's boot notice uses. Attached only to MCP-consuming surfaces by renderHostPlans.
 func (t hostAgentTables) skippedNotes() []string {
 	var out []string
 	for _, s := range t.skipped {

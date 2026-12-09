@@ -741,7 +741,9 @@ func TestTheHostMCPInputIsFilteredPerSurfaceAgent(t *testing.T) {
 		t.Fatalf("no pack %s", pack)
 		return nil
 	}
-	claude := resultFor(t, render1("claude"), "claude/config")
+	claudeResults := render1("claude")
+	claude := resultFor(t, claudeResults, "claude/config")
+	claudeSettings := resultFor(t, claudeResults, "claude/settings")
 	render1("pi")
 	claudeServers := jsonAt(t, home, ".claude.json", "mcpServers").(map[string]any)
 	piServers := jsonAt(t, home, ".pi/agent/mcp.json", "mcpServers").(map[string]any)
@@ -759,6 +761,9 @@ func TestTheHostMCPInputIsFilteredPerSurfaceAgent(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(claude.InputSkips, " "), `"keyed"`) {
 		t.Errorf("the skip for claude is not named: %v", claude.InputSkips)
+	}
+	if len(claudeSettings.InputSkips) != 0 {
+		t.Errorf("non-MCP surface claude/settings got MCP InputSkips: %v", claudeSettings.InputSkips)
 	}
 }
 

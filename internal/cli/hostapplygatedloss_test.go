@@ -82,3 +82,29 @@ func TestADeclinedApplyGivesAGatedLossItsOwnRemedy(t *testing.T) {
 		t.Errorf("the prompt must name `env_sources`, where the variable is set:\n%s", declined)
 	}
 }
+
+// Missing-env MCP server notices are emitted once per (server, missing env) across all packs
+// and surfaces in `yolo host apply`, rather than repeating on every non-MCP and MCP surface.
+func TestHostApplyDeduplicatesMissingEnvMCPNoticesAcrossSurfaces(t *testing.T) {
+	home := t.TempDir()
+	selectPacksWith(t, home, `"claude","pi","codex","copilot"`, `,"host_management":"own",`+
+		`"mcp_servers":{`+
+		`"acme":{"command":"echo","requires_env":["ACME_TOKEN"]},`+
+		`"beta":{"command":"echo","requires_env":["BETA_TOKEN"]}}`)
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("ACME_TOKEN", "")
+	os.Unsetenv("ACME_TOKEN")
+	t.Setenv("BETA_TOKEN", "")
+	os.Unsetenv("BETA_TOKEN")
+
+	_, report := surveyApply(t)
+	for _, want := range []string{
+		`MCP server "acme" not written — required env not set for this agent: ACME_TOKEN`,
+		`MCP server "beta" not written — required env not set for this agent: BETA_TOKEN`,
+	} {
+		if n := strings.Count(report, want); n != 1 {
+			t.Errorf("got %d occurrences of %q, want 1:\n%s", n, want, report)
+		}
+	}
+}

@@ -149,6 +149,9 @@ type hostApplySurvey struct {
 	// group for one of their own (gatedEntryGroup) and add no table to its remedy.
 	gatedEntries map[string]bool
 	gatedFrom    map[string]bool
+	// seenInputSkips deduplicates missing-env MCP server notices across surfaces in one apply,
+	// so each (server, missing env) notice is emitted once rather than repeated per surface.
+	seenInputSkips map[string]bool
 	// skills is every skill this run touches, keyed by NAME (see skillFate).
 	skills map[string]skillFate
 	// commentSurfaces are the surfaces whose comments a canonical re-emit would drop — the one the
@@ -394,6 +397,20 @@ func (s *hostApplySurvey) note(tier reportTier, kind, surface, path string, woul
 // loss the verdict counts. One call rather than five, because the losses and the predicate are
 // facts about the same render and separating them at the call site is how one of them comes to
 // be forgotten at a new one.
+func (s *hostApplySurvey) noteInputSkip(skip string) bool {
+	if s == nil {
+		return true
+	}
+	if s.seenInputSkips == nil {
+		s.seenInputSkips = map[string]bool{}
+	}
+	if s.seenInputSkips[skip] {
+		return false
+	}
+	s.seenInputSkips[skip] = true
+	return true
+}
+
 func (s *hostApplySurvey) noteConfig(r entrypoint.HostRenderResult) {
 	if s == nil {
 		return

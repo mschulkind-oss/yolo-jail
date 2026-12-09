@@ -1257,10 +1257,12 @@ func reportConfigResult(pr richtext.Printer, survey *hostApplySurvey, owner stri
 		pr.Printf("    [yellow]↳ %s[/yellow]", o)
 	}
 	// An input this surface's derive was not handed at the host — an MCP server whose
-	// requires_env this agent's composed environment lacks (HC-D6) — named on its own
-	// line, as a jail's boot names it, since the file shows no trace of it.
+	// requires_env this agent's composed environment lacks (HC-D6) — named once per
+	// (server, missing env) across the apply, since the file shows no trace of it.
 	for _, skip := range r.InputSkips {
-		pr.Printf("  [cyan]%-20s[/cyan] [yellow]%s[/yellow]", r.Surface, skip)
+		if survey.noteInputSkip(skip) {
+			pr.Printf("  [cyan]%-20s[/cyan] [yellow]%s[/yellow]", r.Surface, skip)
+		}
 	}
 	// Warn on every managed key that overwrites a DIFFERING existing value — the
 	// host-notch "always warn" (§4.2 / Phase 9). Shown in observe too, so the

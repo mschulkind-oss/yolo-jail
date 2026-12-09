@@ -51,6 +51,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -722,6 +723,10 @@ func renderHostPlans(e *Env, p *packload.Pack, plans []surfacePlan, observe bool
 		// from the file BEFORE the write like every probe above it, and in both postures for
 		// the same reason: the point of a dry run is to see it coming.
 		repaired := hostRepairedValues(e, s, path, observe)
+		var inputSkips []string
+		if len(agentSrc.skipped) > 0 && surfaceConsumesMCP(s, script) {
+			inputSkips = agentSrc.skippedNotes()
+		}
 		if observe {
 			// `in sync` rather than `would render` when nothing would change. The unconditional
 			// "would render" was the honest report of a render that could not tell the two apart;
@@ -740,7 +745,7 @@ func renderHostPlans(e *Env, p *packload.Pack, plans []surfacePlan, observe bool
 				Outranked: outranked, Pruned: pruned, EntryLosses: losses,
 				FirstApply: firstApply, Formatting: formatting, WouldChange: wouldChange,
 				Repaired: repaired, Content: content, Provenance: provenance,
-				InputSkips: agentSrc.skippedNotes(), capture: composed})
+				InputSkips: inputSkips, capture: composed})
 			continue
 		}
 		// INTO THE REAL HOME, through the mechanism the census named, with the layers decided
@@ -844,9 +849,28 @@ func renderHostPlans(e *Env, p *packload.Pack, plans []surfacePlan, observe bool
 			Lists:     contribs.listPacks(),
 			Outranked: outranked, Pruned: pruned, EntryLosses: losses,
 			FirstApply: firstApply, Formatting: formatting, WouldChange: wouldChange,
-			Archived: archived, Repaired: repaired, InputSkips: agentSrc.skippedNotes()})
+			Archived: archived, Repaired: repaired, InputSkips: inputSkips})
 	}
 	return out, nil
+}
+
+// surfaceConsumesMCP reports whether s's derive reads ctx.mcp_servers: probing with a
+// sentinel MCP server against an empty table set answers true only for MCP-consuming
+// surfaces (claude/config, pi/mcp, codex/config, copilot/mcp, ...), so non-MCP surfaces
+// (pi/settings, claude/settings, ...) do not repeat missing-env MCP server notices.
+func surfaceConsumesMCP(s manifest.Surface, script string) bool {
+	if script == "" {
+		return false
+	}
+	sentinel := map[string]any{"__yolo_mcp_probe__": map[string]any{"command": "probe"}}
+	withMCP, _, err1 := deriveComputedLayer(&Env{Vars: map[string]string{}}, s, script,
+		surfaceSelection{}, map[string]map[string]any{manifest.SourceMCPServers: sentinel})
+	withoutMCP, _, err2 := deriveComputedLayer(&Env{Vars: map[string]string{}}, s, script,
+		surfaceSelection{}, map[string]map[string]any{})
+	if err1 != nil || err2 != nil {
+		return true
+	}
+	return !reflect.DeepEqual(withMCP, withoutMCP)
 }
 
 // hostMechanismRefusal reports why this surface must not be written into this home through
