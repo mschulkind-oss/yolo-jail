@@ -30,9 +30,11 @@ covers:
   - internal/cli/check/section_durabledir.go
   - internal/basehome/
   - internal/cli/run/keeper.go
+  - internal/cli/run/keeperrescue.go
   - internal/cli/run/keeperspawn.go
   - internal/cli/run/keeperwatch.go
   - internal/cli/run/lifecycle.go
+  - internal/cli/run/mechanicsfactbacking.go
   - internal/cli/run/sessionlock.go
   - internal/entrypoint/jailmain.go
   - internal/entrypoint/sharedlink.go
@@ -88,6 +90,12 @@ Installs, generated files and databases stay in the setup's home.
 the per-workspace state describe the layout before that; the
 [design](../design/unified-workspace-home.md#4-what-goes-where) says what goes where.
 
+**Bind-source symlink resolution ([`OQ-SWB1`](#OQ-SWB1)):** reconciled 2026-12-09 against
+`47252659d` when `symlinked-workspace-binds.md` graduated here (`4c004d409` and `47252659d`).
+MEASURED: Linux unit tests (including under a symlinked `TMPDIR`) covering both `podman` and Apple
+`container` argvs, `mechanicsHostFileBackings`, and `planRescue`. UNMEASURED: a live macOS Podman
+VM launch from a symlinked workspace such as `/tmp/project`.
+
 `/home/agent` is not a directory that exists anywhere as a whole. It is composed at
 container create out of four ingredients: a **read-only home skeleton of this jail's own**
 (podman), **per-workspace writable overlays** bind-mounted *over* specific paths inside it, **staged read-only
@@ -109,6 +117,7 @@ workspace, or one per boot?**
 | Launch unified-home composition, peer exclusion and waiting-merge check | `internal/cli/run` (`unifyHome`, `sliceStateRel`, `laidForms`, `joinsUnifiedHome`, `refusePeer`, `UnifiedHomeWaiting`, `unifiedHomeJoinsYoloAccount`) |
 | Host operations in jail-writable state, beneath an `os.Root` | `internal/cli/run/wsstatebeneath.go` (`openStateRoot`, `linkedWorkspaceState`, `bindSourceDirBeneath`, `bindSourceFileBeneath`, `copyFileBeneath`, `writeFileBeneath`, `copyFileIfMissing`, `readRegularFileIn`) |
 | The mount table, per backend | `internal/cli/run` (`podmanBaseMounts`, `appleContainerBaseMounts`, `ScratchMountArgs`, `ROFileMountArg`, `jailPrefixMountArgs`) |
+| Host-path bind-source resolution | `internal/cli/run/mounts.go` (`resolveRunCmdBindSources`, `resolveBindSource`), `internal/cli/run/assemble.go` (`assembleRunCmd`), `internal/cli/run/mechanicsfactbacking.go` (`mechanicsHostFileBackings`), `internal/cli/run/keeperrescue.go` (`planRescue`) |
 | Config-declared extra mounts | `internal/cli/run` (`sortedWritableHomeDirs`, `sortedCacheRelocations`, `hostUserFileArgs`, `hostFileWritableDirArgs`, `hostMountArgs`), `internal/config` (`WritableHomeDirs`, `WritableHomeBackingSubdir`) |
 | Name reservation for those keys, over the selected packs | `internal/config` (`reservedHomeSegments`, `HostFileEntry.StagingFor`, `resolveSelectedPacks`) |
 | Boot-time generation, and its failure policy | `internal/entrypoint` (`Main`, `genStep`, `genFailuresError`) |
@@ -243,6 +252,42 @@ PATH, or a lazy installer would become reachable from a blocker's position.
 struct and returns argv; every emitter that iterates a set sorts it, so the argv is
 deterministic and golden-testable. Adjacency in the argv is cosmetic — podman sorts mounts
 by destination depth, so a nested bind works wherever it is emitted.
+
+### Resolving symlinked bind sources
+
+On Linux the kernel follows a symlink in a bind-mount source, so both `/tmp/project` and
+`/private/tmp/project` bind. Podman on a Mac runs containers inside a VM that cannot follow host
+symlinks such as `/tmp` → `/private/tmp`; a launch from `/tmp/jail_test` died on
+`Error: statfs /tmp/jail_test/.yolo/home/local: no such file or directory` even though
+`preparePodmanBindSources` had just created the directory, whereas `/private/tmp/jail_test` bound
+(measured on a Mac, 2026-10-19).
+
+Before `o.hostPathMapEnvArgs` reads the assembled mounts and before the argv is handed to the
+container runtime, `(*Options).assembleRunCmd` (`internal/cli/run/assemble.go`) calls
+`resolveRunCmdBindSources(runCmd)` (`internal/cli/run/mounts.go`) across every container backend
+(`podman` and Apple `container`, with no backend-specific branch; [backend parity](backend-parity.md)):
+
+- **What it resolves:** every absolute host-path source in `-v`, `--volume`, and
+  `--mount type=bind` arguments, rewritten in place. Named volumes (`yolo-mise-store`,
+  `yolo-scratch-*`), anonymous volumes, `tmpfs` mounts, and mount options stay untouched.
+- **Missing leaves under a symlinked parent:** `resolveBindSource` tries `filepath.EvalSymlinks`
+  first, and when the leaf does not yet exist walks up to the deepest existing ancestor so a path
+  such as `/tmp/project/.yolo/home/local` still resolves through `/tmp` → `/private/tmp`.
+- **User-facing spelling stays intact:** `o.Workspace` and printed or recorded messages keep the
+  workspace path the user typed, and the jail still sees `/workspace`. Resolving yolo's own
+  runtime arguments reads through the link and writes nothing, keeping the
+  [no-symlink-guessing principle](no-symlink-guessing-principle.md) intact.
+- **Downstream argv readers:** `o.hostPathMapEnvArgs` runs after `resolveRunCmdBindSources` so the
+  host path map records resolved host paths; `mechanicsHostFileBackings`
+  (`internal/cli/run/mechanicsfactbacking.go`) compares resolved paths so a symlinked host file is
+  still classified as a read-only bind from the original host source; and `planRescue`
+  (`internal/cli/run/keeperrescue.go`) resolves `home` with `resolveBindSource(filepath.Clean(home))`
+  before `filepath.Rel` so keeper state-move rescue still matches home binds when `p.Home` is
+  spelled through a symlink.
+
+Verified by Linux unit tests (`internal/cli/run/bindresolve_test.go`,
+`internal/cli/run/keeperrescue_test.go`, including under a symlinked `TMPDIR`); a live macOS Podman
+VM launch from a symlinked workspace remains an unmeasured Mac-host check.
 
 ### Extra mounts a config declares
 
@@ -1838,3 +1883,4 @@ Forward-facing rulings a maintainer would otherwise undo, with their original id
 | <a id="UHG-D14"></a>`UHG-D14` | `recordKeyedSession` releases the project lock with a `defer`; the gated account's launch line runs before any other `unifyHome` check; `sliceStateRel`'s runtime branch is tagged `parity: HonoredBy` | Ensures a failed record write still releases the lock and keeps the gated account's disclosure unconditional. |
 | <a id="UHG-D15"></a>`UHG-D15` | The guest arm's `o.unifyHome` call sits directly after `commitHome` in `run.go`, and the three `TestMacosUser...` integration cases skip off macOS | Pins the host-side write order and leaves Seatbelt execution to the macOS nightly. |
 | <a id="JH-D1"></a>`JH-D1` ([`OQ-JH1`](#OQ-JH1)) | *Designer decision (2026-12-04, reversible by the owner).* **Option (a) — keep the unconditional refusal of a symlink at `.yolo`, `.yolo/home`, or a per-setup home path, with no override, and document a Linux bind mount as the way to relocate `.yolo` itself.** | The jail can write `/workspace/.yolo`, so the host launcher cannot distinguish a user-created link from one a jail planted; following it redirects host writes and podman bind sources outside the workspace. A mountpoint `Lstat`s as a directory, so a Linux bind mount works with no yolo changes. The large-disk use cases are already served without root on Linux and macOS by `cache_relocations` and [`storage-tiers.md`](../design/storage-tiers.md). Rejected: **(b)** (host-side link registry) adds state and UX for an undocumented layout and leaves podman's pathname-based bind resolution open to a TOCTOU swap; **(c)** (`YOLO_ALLOW_*` hatch) would weaken yolo's own containment check rather than a user config error. |
+| <a id="OQ-SWB1"></a>[`OQ-SWB1`](#OQ-SWB1) | **Option A (ruled 2026-12-07) — resolve each host-path bind source before passing `-v`/`--volume`/`--mount` arguments to the container runtime, across every container backend (`podman` and Apple `container`), while keeping the user's typed workspace path in messages.** | On macOS, Podman runs inside a VM that cannot follow host symlinks such as `/tmp` → `/private/tmp`, so a launch from `/tmp/jail_test` died on `Error: statfs /tmp/jail_test/.yolo/home/local: no such file or directory` (measured 2026-10-19; `/private/tmp/jail_test` bound). The bind sources yolo passes to the runtime are yolo's own arguments, not user files being moved or written, so resolving them reads through the link without violating the [no-symlink-guessing principle](no-symlink-guessing-principle.md). A resolved spelling binds on Linux too, so no backend needs a branch ([backend parity](backend-parity.md)). Built in `4c004d409` and `47252659d` (`resolveRunCmdBindSources`, `resolveBindSource`, `mechanicsHostFileBackings`, `planRescue`); verified by Linux unit tests (including symlinked `TMPDIR`); live macOS Podman VM launch remains unmeasured until run on a Mac. |

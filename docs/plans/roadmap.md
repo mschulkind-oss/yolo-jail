@@ -401,10 +401,10 @@ builds second, cross-cutting architecture and wording third, and low-urgency bac
 48. **Live host defect (2026-11-26, ruled 2026-12-07):** [resource groups' binding `io.max` cap on the agent child](../design/resource-groups.md#OQ-RG5)
     stalled Btrfs commits across the owner's host; ruled Option B (`io.weight` under `io.cost.qos`, coordinated with `sysadmin` via Flapboard `SYSADMIN-2`, not yet built).
 
-49. **Launch defects measured 2026-10-19 (ruled 2026-12-07):** a `Ctrl-C` during provisioning is reported as an
-    unwritable log ([OQ-PLW1](../design/provisioning-interrupt.md#OQ-PLW1), ruled Option B, not yet built); a podman launch on a Mac cannot use a
-    workspace reached through a symlink ([OQ-SWB1](../design/symlinked-workspace-binds.md#OQ-SWB1), ruled Option A, not yet built), and its
-    verification needs podman on a Mac.
+49. **Launch defect measured 2026-10-19 (ruled 2026-12-07):** a `Ctrl-C` during provisioning is reported as an
+    unwritable log ([OQ-PLW1](../design/provisioning-interrupt.md#OQ-PLW1), ruled Option B, not yet built).
+    (Symlinked workspace bind sources, [OQ-SWB1](../reference/jail-home.md#OQ-SWB1), are built and graduated; their
+    live Mac Podman VM launch check is in item 55.)
 
 50. **Rulings holding a defect's fix:** [whose OpenAI login host pi uses](../design/pi-host-openai-auth.md#OQ-3), since its first
     refresh replaces yours. ([`--no-daemon` for in-jail `codex`](../research/codex-background-service.md#OQ-CDX3) is ruled Option B, 2026-12-07, not yet built.)
@@ -475,7 +475,8 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [pi extension store builds'](../reference/pi-extension-store-builds.md#unverified-and-outstanding) native Apple
     Container mount-inspect exemption ([OQ-XB2](../reference/pi-extension-store-builds.md#OQ-XB2)) and check-only
     scheduling;
-    [Mac fork build `node_floor` parity (`FP-D26`)](../reference/forked-programs-as-packs.md#FP-D26)'s sealed-profile `mise` install (reversible by the owner); and
+    [Mac fork build `node_floor` parity (`FP-D26`)](../reference/forked-programs-as-packs.md#FP-D26)'s sealed-profile `mise` install (reversible by the owner);
+    [symlinked workspace bind sources (`OQ-SWB1`)](../reference/jail-home.md#OQ-SWB1)'s live macOS Podman VM launch from a symlinked workspace such as `/tmp/project`; and
     [the patched fork's remaining verification](../reference/patched-forks.md#14-unbuilt-and-unmeasured), with the
     maintainer's test of the migration kit.
 
