@@ -7,6 +7,10 @@ checks_dir = "tools/gate/checks"
 [sync]
 roadmaps = ["docs/plans/roadmap.md"]
 
+[intake]
+dir = "docs/intake"
+paths = ["docs/design", "docs/plans"]
+
 [lanes]
 express = 2
 
