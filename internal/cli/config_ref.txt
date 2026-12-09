@@ -3739,7 +3739,7 @@
     The legacy JSONC key is `resources`.
     Sets hard cgroup constraints on the jail container via podman flags.
     memory, cpus and pids_limit are enforced by the kernel — the jail cannot exceed them.
-    io is not a limit, and is described on its own below.
+    io and cpu_priority are not limits, and are described on their own below.
     On macos-user, which has no cgroups: memory is checked by sampling every two
     seconds inside the sandbox, which stops the session's largest process when it is
     over (not kernel-enforced); cpus sets GOMAXPROCS, CARGO_BUILD_JOBS,
@@ -3778,6 +3778,17 @@
       Not applied on Apple Container or podman on macOS, where the workspace reaches
       the Mac over VirtioFS, which carries no priority; the launch says so on both.
       Frozen at the fresh launch, like every resources key.
+    • [bold]cpu_priority[/bold] (string, user-scope only): Host CPU scheduling class for
+      the container. Default: "idle" (sets CPUWeight=idle / cpu.idle=1 on Linux rootless
+      Podman via yolo-jails.slice, so jails yield CPU to interactive host tasks while
+      still saturating idle cores). Set to "normal" to opt out.
+      User-scope only: workspace configs setting it are refused before merge. To opt out
+      on the host, run `yolo config set machine.resources.cpu_priority normal --user`
+      (or `yolo config unset machine.resources.cpu_priority --user` to restore "idle").
+      Degrades to normal priority with a launch warning when user systemd or cpu.idle is
+      unavailable; on macOS setups, warns that Linux cgroup v2 CPU priority does not apply.
+      Mapped `resource_groups` launches are governed by their owner `<stem>.slice` instead
+      of yolo-jails.slice. Frozen at the fresh launch, like every resources key.
     Example (yolo-jail.toml):
       [machine.resources]
       memory = "8g"
