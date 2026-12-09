@@ -252,6 +252,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `/ctx/host-nvim-config` mountpoint, and `nvim_config` boot step, and reconcile embedded texts,
     goldens, and reference docs.
 
+20. [Generic MCP form and URL elicitation (`GME-D1`–`GME-D10`)](../design/generic-mcp-elicitation.md) — extend `internal/brokerstore`, `yolo approve`, desktop notifications, and the browser approval queue with constrained typed-form and URL elicitation under strict trust-boundary framing, paired with a generic host-side MCP proxy for server-initiated `elicitation/create` and an opt-in in-jail client doorway (zero vendor/service names in core).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
