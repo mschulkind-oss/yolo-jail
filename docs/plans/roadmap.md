@@ -215,6 +215,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     pinning the widened ceiling and existing fast crash-exit handling, and update the four `docs/reference/`
     current-values tables.
 
+20. [Explicit `dirty = false` / `dirty = true` local-pack uncommitted-files log line (`LPC-D20`)](../design/local-pack-uncommitted-log-line.md) — replace the hypothetical `ignored unless dirty = true` phrasing in `internal/packsrc/localcopy.go` with explicit current-state wording for both `dirty = false` and `dirty = true`, via [the companion build plan](../design/local-pack-uncommitted-log-line-plan.md).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
