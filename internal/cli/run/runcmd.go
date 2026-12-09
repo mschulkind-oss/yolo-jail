@@ -600,9 +600,9 @@ type Options struct {
 	// the real interval. Production always uses the default.
 	Sleep func(time.Duration)
 	// ServiceReadyTimeout bounds each spawned host service's readiness wait
-	// (endpoint publish / socket bind). 0 => serviceReadyTimeoutDefault (5s).
+	// (endpoint publish / socket bind). 0 => serviceReadyTimeoutDefault (30s).
 	// Injectable ONLY to shrink it in tests — the wait runs on the real wall
-	// clock, so the default would otherwise cost the unit suite five real seconds
+	// clock, so the default would otherwise cost the unit suite 30 real seconds
 	// per unreachable daemon; production always uses the default.
 	ServiceReadyTimeout time.Duration
 	// ServiceTermGrace bounds how long a spawned host service's teardown waits

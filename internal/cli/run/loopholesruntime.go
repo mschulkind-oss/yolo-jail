@@ -1230,7 +1230,7 @@ func (o *Options) serviceTermGrace() time.Duration {
 // serviceReadyTimeoutDefault is the production readiness deadline for a spawned
 // host service. Tests shrink it via Options.ServiceReadyTimeout to avoid real
 // multi-second sleeps.
-const serviceReadyTimeoutDefault = 5 * time.Second
+const serviceReadyTimeoutDefault = 30 * time.Second
 
 // serviceRecheckInitial is the first retry delay after a filesystem event
 // for a target path that was not yet reachable (for example, the window
@@ -1254,7 +1254,7 @@ func (o *Options) serviceReadyTimeout() time.Duration {
 
 // The selected MCP launch-input daemon has a single 40-second startup budget
 // across adoption and seed. Its readiness covers that budget without extending
-// the five-second default for other host services.
+// the 30s default for other host services.
 var mcpAuthReadinessBudget = 45 * time.Second
 
 // externalServiceReadyWaitHook, when non-nil (tests only), runs in startExternalService after

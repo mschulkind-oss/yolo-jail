@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -188,7 +189,7 @@ func TestExternalServiceWaitsForCompleteEndpoint(t *testing.T) {
 		t.Skip("spawns a host process")
 	}
 	socketsDir := t.TempDir()
-	// The deadline is short so this negative does not wait out the production 5s, and
+	// The deadline is short so this negative does not wait out the production 30s, and
 	// the marker is what keeps a short deadline honest: the daemon touches it right
 	// after publishing, so its mtime says WHEN the 2-field file appeared. Only a
 	// publication in the first half of the window — many 50ms polls before the kill —
@@ -1376,4 +1377,82 @@ func shippedPackLoopholeModule(t *testing.T, pack string) loopholes.PackModule {
 	}
 	t.Skip("no embedded packs registered in this test binary")
 	return loopholes.PackModule{}
+}
+
+func TestServiceReadyTimeoutDefaults(t *testing.T) {
+	if serviceReadyTimeoutDefault != 30*time.Second {
+		t.Fatalf("serviceReadyTimeoutDefault = %s, want 30s", serviceReadyTimeoutDefault)
+	}
+	if !(serviceReadyTimeoutDefault < mcpAuthReadinessBudget) {
+		t.Fatalf("serviceReadyTimeoutDefault (%s) must be strictly below mcpAuthReadinessBudget (%s)",
+			serviceReadyTimeoutDefault, mcpAuthReadinessBudget)
+	}
+
+	var o Options
+	if got := o.serviceReadyTimeout(); got != 30*time.Second {
+		t.Errorf("(*Options).serviceReadyTimeout() = %s, want 30s", got)
+	}
+
+	for _, tc := range []struct {
+		name string
+		hd   *loopholes.HostDaemon
+		want time.Duration
+	}{
+		{name: "nil daemon", hd: nil, want: 30 * time.Second},
+		{name: "ordinary daemon", hd: &loopholes.HostDaemon{}, want: 30 * time.Second},
+		{name: "non-detached mcp-auth-share", hd: &loopholes.HostDaemon{LaunchInput: "mcp-auth-share"}, want: 30 * time.Second},
+		{name: "detached other input", hd: &loopholes.HostDaemon{Detach: true, LaunchInput: "other"}, want: 30 * time.Second},
+		{name: "detached mcp-auth-share", hd: &loopholes.HostDaemon{Detach: true, LaunchInput: "mcp-auth-share"}, want: mcpAuthReadinessBudget},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := o.serviceReadyTimeoutFor(tc.hd); got != tc.want {
+				t.Errorf("serviceReadyTimeoutFor(%+v) = %s, want %s", tc.hd, got, tc.want)
+			}
+		})
+	}
+
+	o.ServiceReadyTimeout = 2 * time.Second
+	if got := o.serviceReadyTimeout(); got != 2*time.Second {
+		t.Errorf("(*Options).serviceReadyTimeout() with override = %s, want 2s", got)
+	}
+	if got := o.serviceReadyTimeoutFor(&loopholes.HostDaemon{}); got != 2*time.Second {
+		t.Errorf("(*Options).serviceReadyTimeoutFor(ordinary) with override = %s, want 2s", got)
+	}
+	if got := o.serviceReadyTimeoutFor(&loopholes.HostDaemon{Detach: true, LaunchInput: "mcp-auth-share"}); got != mcpAuthReadinessBudget {
+		t.Errorf("(*Options).serviceReadyTimeoutFor(detached mcp-auth-share) = %s, want %s", got, mcpAuthReadinessBudget)
+	}
+}
+
+func TestWaitServiceReadyReportsCrashBeforeDefaultTimeout(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns a host process")
+	}
+	cmd := exec.Command("sh", "-c", "exit 3")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(exited)
+	}()
+
+	var o Options
+	timeout := o.serviceReadyTimeout()
+	start := time.Now()
+	failure := o.waitServiceReadyUntilWithTimeout(
+		start.Add(timeout),
+		func() bool { return false },
+		exited,
+		nil,
+		cmd,
+		timeout,
+	)
+	elapsed := time.Since(start)
+	if !strings.Contains(failure, "exited at startup (exit status 3)") {
+		t.Fatalf("failure = %q, want exited at startup (exit status 3)", failure)
+	}
+	if elapsed >= timeout/2 {
+		t.Errorf("crash-exit wait took %s, expected well before %s", elapsed, timeout)
+	}
 }
