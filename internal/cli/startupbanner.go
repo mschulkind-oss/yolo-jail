@@ -26,6 +26,9 @@ package cli
 //   - `yolo --version` — it prints the version, on stdout, as its whole job.
 //   - `yolo --help` / `-h` / `help`.
 //
+// Inside dispatchNative, `yolo config set`, `add`, and `unset` also omit the
+// startup banner so quick config edits stay concise.
+//
 // # Why stderr, and why no isatty gate
 //
 // See internal/banner's package doc: several commands have machine-readable
@@ -43,6 +46,21 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
+
+// shouldEmitStartupBanner reports whether dispatchNative should write the
+// startup banner for sub/args. Quick config edit verbs (`yolo config set`,
+// `add`, and `unset`) omit it.
+func shouldEmitStartupBanner(sub string, args []string) bool {
+	if sub == "config" {
+		if idx := indexOf(args, "config"); idx >= 0 && idx+1 < len(args) {
+			switch args[idx+1] {
+			case "set", "add", "unset":
+				return false
+			}
+		}
+	}
+	return true
+}
 
 // emitStartupBanner writes the startup banner to w, unless banner.SuppressEnv is
 // set. getenv is injected so both the hatch and the host/in-jail side are

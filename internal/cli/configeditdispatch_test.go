@@ -129,9 +129,13 @@ func TestConfigRegistryDispatchesGenericEdit(t *testing.T) {
 	user := testconfig.User(t, "")
 	t.Setenv("HOME", user.Root)
 	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_NO_BANNER", "")
 	withConfigEditCWD(t, workspace.Root)
 	rc, out, errw := dispatchConfigCapture(t, []string{"set", "machine.resources.cpus", "6", "--project"})
 	assertPublicPostWriteCheck(t, rc, out, errw)
+	if strings.HasPrefix(errw, "yolo-jail ") {
+		t.Fatalf("registered public config set emitted startup banner on stderr: %q", errw)
+	}
 	if !strings.Contains(out, workspace.Path) || !strings.Contains(out, "@@") || !strings.Contains(out, "+6") ||
 		!strings.Contains(out, "yolo config apply") || strings.Contains(out, "`yolo apply`") {
 		t.Fatalf("registered public config dispatch stdout=%q stderr=%q", out, errw)

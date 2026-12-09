@@ -306,3 +306,82 @@ func TestRunDoesNotDoublePrintTheStartupFields(t *testing.T) {
 		}
 	}
 }
+
+// TestConfigEditVerbsOmitStartupBanner pins that `yolo config set`, `add`, and
+// `unset` omit the startup version banner on stderr, while other `config`
+// subcommands and other registered commands keep it.
+func TestConfigEditVerbsOmitStartupBanner(t *testing.T) {
+	cwd, _ := sandbox(t)
+	want := wantStartupBanner(t)
+	wantLine := strings.TrimSpace(want)
+
+	cfgPath := filepath.Join(cwd, "yolo-jail.toml")
+	if err := os.WriteFile(cfgPath, []byte("[machine.resources]\ncpus = 2\n\n[env]\nunset = [\"OLD\"]\n"), 0o600); err != nil {
+		t.Fatalf("write workspace config: %v", err)
+	}
+
+	oldUpdateHook := updateHook
+	updateHook = func(string, []string) (int, bool) { return 0, false }
+	t.Cleanup(func() { updateHook = oldUpdateHook })
+
+	for _, verb := range []string{"set", "add", "unset"} {
+		t.Run(verb+" --help", func(t *testing.T) {
+			var rc int
+			_, stderr := captureStdio(t, func() {
+				rc = dispatchNative("config", []string{"config", verb, "--help"})
+			})
+			if rc != 0 {
+				t.Fatalf("`yolo config %s --help` exit = %d, want 0", verb, rc)
+			}
+			if stderr != "" {
+				t.Errorf("`yolo config %s --help` stderr = %q, want empty (no startup banner)", verb, stderr)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		argv []string
+	}{
+		{name: "set", argv: []string{"yolo", "config", "set", "machine.resources.cpus", "4", "--project"}},
+		{name: "add", argv: []string{"yolo", "config", "add", "env.unset", `"NEW"`, "--project"}},
+		{name: "unset", argv: []string{"yolo", "config", "unset", "machine.resources.cpus", "--project"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var rc int
+			_, stderr := captureStdio(t, func() {
+				rc = Main(tc.argv)
+			})
+			if rc != 0 {
+				t.Fatalf("%v exit = %d, want 0 (stderr=%q)", tc.argv, rc, stderr)
+			}
+			if strings.Contains(stderr, wantLine) || strings.HasPrefix(stderr, "yolo-jail ") {
+				t.Errorf("%v stderr = %q, must not include startup banner %q", tc.argv, stderr, wantLine)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name   string
+		argv   []string
+		wantRC int
+	}{
+		{name: "config --help", argv: []string{"yolo", "config", "--help"}, wantRC: 0},
+		{name: "config dump", argv: []string{"yolo", "config", "dump"}, wantRC: 0},
+		{name: "config drift", argv: []string{"yolo", "config", "drift"}, wantRC: 4},
+		{name: "config-ref", argv: []string{"yolo", "config-ref"}, wantRC: 0},
+	} {
+		t.Run("retains/"+tc.name, func(t *testing.T) {
+			var rc int
+			_, stderr := captureStdio(t, func() {
+				rc = Main(tc.argv)
+			})
+			if rc != tc.wantRC {
+				t.Fatalf("%v exit = %d, want %d (stderr=%q)", tc.argv, rc, tc.wantRC, stderr)
+			}
+			if !strings.HasPrefix(stderr, want) {
+				t.Errorf("%v stderr = %q, want startup banner prefix %q", tc.argv, stderr, want)
+			}
+		})
+	}
+}

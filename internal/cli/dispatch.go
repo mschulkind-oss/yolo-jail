@@ -277,7 +277,9 @@ func IsNative(sub string) bool {
 // startupbanner.go for what is deliberately excluded and why the line is on
 // stderr.
 func dispatchNative(sub string, args []string) int {
-	emitStartupBanner(os.Stderr, os.Getenv)
+	if shouldEmitStartupBanner(sub, args) {
+		emitStartupBanner(os.Stderr, os.Getenv)
+	}
 	// Right under the banner, for the banner's reason: every registered command
 	// gets the update notice with no per-command edit (update.go).
 	if rc, stop := updateHook(sub, args); stop {
