@@ -754,10 +754,11 @@ the good build's commit instead ([PF-D34](#PF-D34)).
   ([PF-D93](#PF-D93)).
 - **The first clean entry is the newest fit, and the advance builds it**, replaying it again under
   its build lock to put the source in `src/` ([PF-D44](#PF-D44)).
-- **Bound:** the walk and the build's replay share one budget, apart from the check's fetch, so git
-  holds a launch at most twice that budget before a build. The series' base, built after a walk or a
-  build that came to nothing, gets a budget of its own. A walk that runs past its budget is an apply
-  error for the entries it did not reach ([PF-D45](#PF-D45)).
+- **Bound:** local replay and checkout have no default wall-clock cap; cancellation flows from
+  the caller's context (e.g. Ctrl-C). Callers that supply an explicit `WalkOptions.Timeout`
+  (such as `ScratchTimeout` for `yolo pack series check`) bound their own walk, and a walk that
+  runs past an explicit budget is an apply error for the entries it did not reach
+  ([PF-D45](#PF-D45)).
 - **Tags must contain the base**, so an older version cannot pass for an update: a branch whose
   newest version predates the base builds the base, nothing is pending afterwards, and later
   launches show no held suffix ([PF-D27](#PF-D27)).
@@ -1361,7 +1362,7 @@ keeps the plain-fork manifest where older users point and publishes the patched 
 | **Upstream code arrives unreviewed**, on the host floor too | The same exposure an agent's own npm delivery has, since agent dependencies are evergreen ([OQ-PD12](program-delivery/rulings.md#decision-ledger)); the build runs sealed, every move is disclosed, and the replay runs no user program |
 | **The store grows by a build per upstream version taken** (a pi build is over a hundred MB) | The move reaps every build no running jail was handed, so the store holds the good build and the builds running jails use; the mirror grows by git objects only |
 | **A new upstream build that cannot be relocated** leaves `yolo host` without the program while jails run it | Said at the host with the jail's home named; a hold keeps the fork at the last relocatable version |
-| **A launch waits on the network or a build** | The check's probe and fetch share a 5-second deadline at every launch, the walk has its own bound; a build wait is bounded by `forkBuildWaitBound` and a Ctrl-C ends it |
+| **A launch waits on the network or a build** | The check's probe and fetch share a 5-second deadline at every launch, local replay runs under the launch's interrupt context; a build wait is bounded by `forkBuildWaitBound` and a Ctrl-C ends it |
 
 ## 13. What this does not cover
 
@@ -1456,7 +1457,6 @@ each of these is for; this table is the only place the numbers themselves are st
 | A launch check's deadline | 5 s: lock wait, probe and fetch of a held mirror | `packsrc.PackCheckDeadline` |
 | A check's fetch bound with no held copy, and an explicit act's | 60 s per repository | `packsrc.LaunchFetchTimeout` |
 | Background retry delay after a failed refresh | 3600 s | `packsrc.BranchRefreshInterval` |
-| The walk's and the replay's bound | 60 s | `packsrc.ReplayTimeout` |
 | A build's wait bound | 20 minutes | `forkBuildWaitBound` (`internal/cli/forkbuild.go`) |
 | A cancelled build child's SIGINT grace, then SIGKILL | 5 s | `forkBuildChildGrace` (`internal/cli/forkbuildchild.go`) |
 | A cancelled child's output drain bound | 5 s | `forkBuildChildDrain` |

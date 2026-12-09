@@ -211,8 +211,7 @@ func TestACancelledApplicationCommandIsNotClassified(t *testing.T) {
 	addr := mustAddr(t, u.source("main"))
 	done := make(chan WalkResult, 1)
 	go func() {
-		// No Timeout: the bound is ReplayTimeout, far past the test, so nothing but the
-		// cancellation below can end the walk before merge-tree runs.
+		// No Timeout: nothing but the cancellation below can end the walk before merge-tree runs.
 		done <- u.store.WalkSeries(addr.Repo, addr.Path, series, list[:1], WalkOptions{})
 	}()
 	// Wait for the application command to start, an event rather than a wall clock: only then is
@@ -531,5 +530,65 @@ func TestReplayScratchDir(t *testing.T) {
 				t.Errorf("replay scratch dir %q was not removed: %v", dir, err)
 			}
 		})
+	}
+}
+
+func TestWalkSeriesWithoutTimeoutIgnoresSpentAndHonorsCallerContext(t *testing.T) {
+	u := newPatchedUpstream(t)
+	v11 := u.release(t, "v1.1.0", map[int]string{14: "fourteen"})
+	series, list := u.checked(t)
+	addr := mustAddr(t, u.source("main"))
+
+	// Without an explicit WalkOptions.Timeout, a large Spent does not abort the walk on any
+	// default 1m0s cap.
+	w := u.store.WalkSeries(addr.Repo, addr.Path, series, list[:1], WalkOptions{Spent: 2 * time.Minute})
+	if w.Err != nil || w.Fit != 0 || w.Results[0].Entry.Commit != v11 {
+		t.Fatalf("WalkSeries with Spent and no Timeout = %+v, want fit at %s", w, v11)
+	}
+
+	// An explicit caller-supplied context deadline on Store.Ctx still cancels the replay and
+	// surfaces context.DeadlineExceeded without formatting "0s".
+	marker := filepath.Join(t.TempDir(), "merge-started")
+	u.store.Git = wrappedGit(t, `case " $* " in *" merge-tree "*) echo started > `+shquote.Quote(marker)+`; exec sleep 30;; esac`)
+	parent := newExpiringCtx()
+	t.Cleanup(parent.expire)
+	u.store.Ctx = parent
+	done := make(chan WalkResult, 1)
+	go func() {
+		done <- u.store.WalkSeries(addr.Repo, addr.Path, series, list[:1], WalkOptions{})
+	}()
+	deadline := time.Now().Add(testsupport.ReadinessBudget(t))
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		select {
+		case walk := <-done:
+			t.Fatalf("walk returned before merge-tree started: %+v", walk)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("merge-tree did not start")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	parent.expire()
+	var walk WalkResult
+	select {
+	case walk = <-done:
+	case <-time.After(testsupport.ReadinessBudget(t)):
+		t.Fatal("the walk did not end after Store.Ctx deadline expired")
+	}
+	if walk.PatchFailure() != nil {
+		t.Fatalf("timed-out walk became patch failure: %+v", walk.PatchFailure())
+	}
+	if len(walk.Results) != 1 || walk.Results[0].Err == nil {
+		t.Fatalf("timed-out walk = %+v, want operational error on result", walk)
+	}
+	if !errors.Is(walk.Results[0].Err, context.DeadlineExceeded) {
+		t.Fatalf("timed-out walk err = %v, want context.DeadlineExceeded", walk.Results[0].Err)
+	}
+	if strings.Contains(walk.Results[0].Err.Error(), "0s") {
+		t.Fatalf("timed-out walk err %q should not mention 0s", walk.Results[0].Err.Error())
 	}
 }

@@ -338,31 +338,30 @@ func TestABaseBuiltForAnEmptyListHoldsNothing(t *testing.T) {
 	}
 }
 
-// THE BUILD'S REPLAY INTO src/ TAKES WHAT THE WALK LEFT OF THE REPLAY'S BOUND (PF-D44), so git holds a
-// launch at most a check and one replay bound before a build; the series' base, built after the fit
-// came to nothing, gets a bound of its own.
+// A SLOW WALK DOES NOT ABORT THE BUILD'S REPLAY INTO src/: without a default 1m0s ReplayTimeout,
+// a walk whose elapsed time exceeds 1m0s still lets the fit's replay into src/ finish and build.
 func TestTheBuildsReplayTakesWhatTheWalkLeft(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
 	fx := newPatchedAdvanceFixture(t, "")
-	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	prev := replayElapsed
 	calls := 0
 	replayElapsed = func(start time.Time) time.Duration {
 		calls++
 		if calls == 1 {
-			return packsrc.ReplayTimeout // the walk of the list took the whole bound
+			return 2 * time.Minute // the walk of the list took longer than the old 1m0s cap
 		}
 		return prev(start)
 	}
 	t.Cleanup(func() { replayElapsed = prev })
 	r, out, _ := fx.launch(t, "podman")
-	if !strings.Contains(out, "the series' replay ran out of its "+packsrc.ReplayTimeout.String()) {
-		t.Errorf("the fit's replay into src/ was given a bound of its own:\n%s", out)
+	if strings.Contains(out, "ran out of its") {
+		t.Errorf("the fit's replay into src/ was aborted on a wall-clock cap:\n%s", out)
 	}
-	if r.patchFailure != nil || r.delivery.PatchFailure != nil || r.delivery.Key == "" || len(fx.builds) != 1 || fx.record(t).Good.Commit != fx.base {
-		t.Errorf("handed %+v after builds %q, want the base built on a bound of its own\n%s", r.delivery, fx.builds, out)
+	if r.patchFailure != nil || r.delivery.PatchFailure != nil || r.delivery.Key == "" || len(fx.builds) != 1 || fx.record(t).Good.Commit != v11 {
+		t.Errorf("handed %+v after builds %q (good=%v), want v1.1.0 (%s) built cleanly\n%s", r.delivery, fx.builds, fx.record(t).Good, v11, out)
 	}
 }
 

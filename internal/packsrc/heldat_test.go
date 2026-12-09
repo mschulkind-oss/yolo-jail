@@ -5,7 +5,10 @@ package packsrc
 // that a conflict or a failed build of the series as it stands stops, the last check's problem, or
 // nothing when the first entry may still fit.
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestHeldAtNamesWhatHoldsTheNewestCandidate(t *testing.T) {
 	in := CheckInputs{Repo: "r", Ref: "main", Follow: "release", Base: "b"}
@@ -62,12 +65,13 @@ func TestHeldAtNamesAnApplyErrorOfTheLastCheck(t *testing.T) {
 	}
 }
 
-// A WALK WITH NONE OF ITS BOUND LEFT (WalkOptions.Spent, PF-D44) is an apply error at once, naming the
-// whole bound, and runs no git.
+// A WALK WITH NONE OF AN EXPLICIT BOUND LEFT (WalkOptions.Timeout + WalkOptions.Spent) is an apply
+// error at once, naming that bound, and runs no git.
 func TestAWalkWithNoneOfItsBoundLeftIsAnApplyError(t *testing.T) {
 	s := &Store{Dir: t.TempDir(), Git: "/nonexistent/git-must-not-run"}
-	w := s.WalkSeries("file:///r", "", &Series{}, []ListEntry{{Commit: "c"}}, WalkOptions{Spent: ReplayTimeout})
-	if w.Err == nil || w.Err.Error() != "the series' replay ran out of its "+ReplayTimeout.String() || len(w.Results) != 0 {
+	const bound = time.Minute
+	w := s.WalkSeries("file:///r", "", &Series{}, []ListEntry{{Commit: "c"}}, WalkOptions{Timeout: bound, Spent: bound})
+	if w.Err == nil || w.Err.Error() != "the series' replay ran out of its "+bound.String() || len(w.Results) != 0 {
 		t.Errorf("a walk with nothing left = %+v", w)
 	}
 }

@@ -64,11 +64,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// ReplayTimeout bounds one advance's replays before a build, their prefetches included: a budget
-// of its own, apart from the check's fetch (§6.4), so git holds a launch at most twice
-// LaunchFetchTimeout before a build (WalkOptions.Spent).
-const ReplayTimeout = 60 * time.Second
-
 // replayMinGit is the oldest git whose merge-tree takes --merge-base.
 var replayMinGit = [2]int{2, 40}
 
@@ -150,13 +145,11 @@ func (e *SeriesBaseError) Error() string {
 type WalkOptions struct {
 	// Snapshot binds this walk to the original check authority captured before replay.
 	Snapshot *ReplaySnapshot
-	// Timeout is the walk's bound; zero means ReplayTimeout.
+	// Timeout is the walk's bound; zero means no walk timeout (cancellation still flows from
+	// Store.Ctx).
 	Timeout time.Duration
-	// Spent is what earlier replays of the same act took of that bound: one advance's replays
-	// before a build — its walk, the base's walk when nothing on the list fits, and the build's own
-	// replay into src/ — share the one bound, so git holds a launch at most a check's fetch and one
-	// replay bound before a build (§6.4, PF-D44). A walk with nothing left is an apply error at
-	// once, naming the whole bound.
+	// Spent is what earlier replays of the same act took of Timeout, when Timeout > 0 (§6.4,
+	// PF-D44). A walk with nothing left is an apply error at once, naming Timeout.
 	Spent time.Duration
 	// Waiting is told when the walk is about to block on the mirror's lock.
 	Waiting func(string)
@@ -238,17 +231,19 @@ func (s *Store) WalkSeries(repo, subdir string, series *Series, list []ListEntry
 		res.Err = &PatchBranchUnresolvedError{Source: series.PatchBranch.Source}
 		return res
 	}
-	timeout := opts.Timeout
-	if timeout <= 0 {
-		timeout = ReplayTimeout
+	ctx := s.parentCtx()
+	var timeout time.Duration
+	if opts.Timeout > 0 {
+		timeout = opts.Timeout
+		left := timeout - opts.Spent
+		if left <= 0 {
+			res.Err = fmt.Errorf("the series' replay ran out of its %s", timeout)
+			return res
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, left)
+		defer cancel()
 	}
-	left := timeout - opts.Spent
-	if left <= 0 {
-		res.Err = fmt.Errorf("the series' replay ran out of its %s", timeout)
-		return res
-	}
-	ctx, cancel := context.WithTimeout(s.parentCtx(), left)
-	defer cancel()
 	gitVer, err := s.GitVersionContext(ctx)
 	res.Git = gitVer
 	if err != nil {
@@ -686,8 +681,14 @@ func (sc *scratch) gitRun(dir string, env []string, stdin io.Reader, args ...str
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
-	if sc.b.ctx.Err() != nil {
-		return "", -1, fmt.Errorf("the series' replay ran out of its %s", sc.b.d)
+	if ctxErr := sc.b.ctx.Err(); ctxErr != nil {
+		if errors.Is(ctxErr, context.Canceled) {
+			return "", -1, fmt.Errorf("the series' replay was cancelled: %w", ctxErr)
+		}
+		if sc.b.d > 0 {
+			return "", -1, fmt.Errorf("the series' replay ran out of its %s: %w", sc.b.d, ctxErr)
+		}
+		return "", -1, fmt.Errorf("the series' replay ran out of time: %w", ctxErr)
 	}
 	if err != nil {
 		code := -1
@@ -713,6 +714,9 @@ var amArgs = []string{"am", "-q", "--no-3way", "--whitespace=nowarn"}
 // failure names its member and says what it always said.
 func (sc *scratch) applyAtBase(series *Series) ([]string, *SeriesBaseError, error) {
 	if _, err := sc.git("", "checkout", "-q", "--detach", series.Base); err != nil {
+		if sc.b.ctx.Err() != nil {
+			return nil, nil, fmt.Errorf("checking the series' base %s out: %w", shortCommit(series.Base), err)
+		}
 		return nil, nil, fmt.Errorf("checking the series' base %s out: %s", shortCommit(series.Base), oneLine(err))
 	}
 	files := filepath.Join(sc.dir, "series")
@@ -726,6 +730,9 @@ func (sc *scratch) applyAtBase(series *Series) ([]string, *SeriesBaseError, erro
 		}
 		// The one run did not take the series: back to the base, and member by member.
 		if _, err := sc.git("", "checkout", "-q", "--detach", series.Base); err != nil {
+			if sc.b.ctx.Err() != nil {
+				return nil, nil, fmt.Errorf("checking the series' base %s out: %w", shortCommit(series.Base), err)
+			}
 			return nil, nil, fmt.Errorf("checking the series' base %s out: %s", shortCommit(series.Base), oneLine(err))
 		}
 	}
@@ -865,6 +872,10 @@ func (sc *scratch) pick(r *ReplayResult, series *Series, commits []string, subdi
 			r.Err = fmt.Errorf("applying %s onto %s: %w", member, shortCommit(r.Entry.Commit), err)
 			return
 		case err != nil:
+			if sc.b.ctx.Err() != nil {
+				r.Err = fmt.Errorf("picking %s onto %s: %w", member, shortCommit(r.Entry.Commit), err)
+				return
+			}
 			r.Err = fmt.Errorf("picking %s onto %s: %s", member, shortCommit(r.Entry.Commit), oneLine(err))
 			return
 		}
@@ -934,6 +945,10 @@ func (sc *scratch) mergePatchBranch(r *ReplayResult, patchBranch *SeriesPatchBra
 		r.Err = fmt.Errorf("merging %s into %s: %w", member, shortCommit(onto), err)
 		return
 	case err != nil:
+		if sc.b.ctx.Err() != nil {
+			r.Err = fmt.Errorf("merging %s into %s: %w", member, shortCommit(onto), err)
+			return
+		}
 		r.Err = fmt.Errorf("merging %s into %s: %s", member, shortCommit(onto), oneLine(err))
 		return
 	}
@@ -1169,6 +1184,9 @@ func (sc *scratch) export(commit, subdir string, fn func(string) error) error {
 	idx := filepath.Join(sc.dir, "export-index")
 	if _, _, err := sc.gitStatusEnv("", []string{"GIT_INDEX_FILE=" + idx}, "--work-tree="+dst,
 		"checkout", "--force", commit, "--", literalPathspec(subdir)); err != nil {
+		if sc.b.ctx.Err() != nil {
+			return fmt.Errorf("checking the patched tree out: %w", err)
+		}
 		return fmt.Errorf("checking the patched tree out: %s", oneLine(err))
 	}
 	tree := dst

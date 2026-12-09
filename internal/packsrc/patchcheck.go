@@ -1192,13 +1192,13 @@ func (s *Store) ReclassifyLegacyApplyError(snapshot ReplaySnapshot, series *Seri
 		result.State, result.Diagnostic = "unavailable", "the supplied target is not a selected pending entry or the current branch base"
 		return result
 	}
-	limit := opts.Timeout
-	if limit <= 0 || limit > ReplayTimeout {
-		limit = ReplayTimeout
-	}
 	parent := s.parentCtx()
-	ctx, cancel := context.WithTimeout(parent, limit)
-	defer cancel()
+	ctx := parent
+	if opts.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(parent, opts.Timeout)
+		defer cancel()
+	}
 	probeStore := *s
 	probeStore.Ctx, probeStore.NoWait = ctx, true
 	gitVersion, gitErr := probeStore.GitVersionContext(ctx)
@@ -1220,7 +1220,7 @@ func (s *Store) ReclassifyLegacyApplyError(snapshot ReplaySnapshot, series *Seri
 		return result
 	}
 	walk := probeStore.WalkSeries(snapshot.Inputs.Repo, snapshot.Inputs.Subdir, series,
-		[]ListEntry{target}, WalkOptions{Timeout: limit, Snapshot: &snapshot, LocalOnly: true, StopOnPatchFailure: true})
+		[]ListEntry{target}, WalkOptions{Timeout: opts.Timeout, Snapshot: &snapshot, LocalOnly: true, StopOnPatchFailure: true})
 	result.Attempted = true
 	if failure := walk.PatchFailure(); failure != nil {
 		failure.Owner, failure.Inputs, failure.Series, failure.Seq = snapshot.Owner, snapshot.Inputs, snapshot.Series, snapshot.Seq

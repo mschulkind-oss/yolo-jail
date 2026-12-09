@@ -582,8 +582,7 @@ fi`)
 	}
 	done := make(chan probeResult, 1)
 	go func() {
-		// No Timeout: the bound is ReplayTimeout, far past the test, so only the parent's
-		// expiry below can end the probe.
+		// No Timeout: only the parent's expiry below can end the probe.
 		result := u.store.ReclassifyLegacyApplyError(snap, series, target, "yolo-v1", LegacyReplayOptions{Now: u.now})
 		done <- probeResult{result: result, returned: time.Now()}
 	}()
@@ -741,7 +740,7 @@ func TestPatchFailureClassifierNegativeClasses(t *testing.T) {
 		{name: "old-git", walk: WalkResult{Err: &GitTooOldError{Have: "2.39.0"}}},
 		{name: "start-error", walk: WalkResult{Results: []ReplayResult{{Entry: ListEntry{Commit: "c"}, Err: errors.New("fork/exec git: no such file")}}}},
 		{name: "cancel", walk: WalkResult{Err: context.Canceled}},
-		{name: "budget", walk: WalkResult{Err: errors.New("series replay ran out of its 60s")}},
+		{name: "budget", walk: WalkResult{Err: errors.New("the series' replay ran out of time")}},
 		{name: "export", walk: WalkResult{Results: []ReplayResult{{Entry: ListEntry{Commit: "c"}, Err: errors.New("copying patched tree")}}}},
 		{name: "build-outcome", walk: WalkResult{Results: []ReplayResult{{Entry: ListEntry{Commit: "c"}, Clean: true}}}},
 		{name: "unmodified", walk: WalkResult{Fit: 0, Results: []ReplayResult{{Entry: ListEntry{Commit: "c"}, Clean: true}}}}}

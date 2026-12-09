@@ -540,8 +540,14 @@ func (s *Store) runWith(b budget, dir string, env []string, stdin string, args .
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, s.teeStderr(&stderr)
 	err := cmd.Run()
-	if b.ctx.Err() != nil {
-		return "", &gitError{text: fmt.Sprintf("git %s did not finish within %s, so yolo stopped it", gitLabel(args), b.d), err: b.ctx.Err()}
+	if ctxErr := b.ctx.Err(); ctxErr != nil {
+		if b.d <= 0 {
+			if errors.Is(ctxErr, context.Canceled) {
+				return "", &gitError{text: fmt.Sprintf("git %s was cancelled", gitLabel(args)), err: ctxErr}
+			}
+			return "", &gitError{text: fmt.Sprintf("git %s ran out of time, so yolo stopped it", gitLabel(args)), err: ctxErr}
+		}
+		return "", &gitError{text: fmt.Sprintf("git %s did not finish within %s, so yolo stopped it", gitLabel(args), b.d), err: ctxErr}
 	}
 	if err != nil {
 		said := strings.TrimSpace(strings.TrimSpace(lastFrames(stderr.String())) + "\n" + strings.TrimSpace(stdout.String()))
