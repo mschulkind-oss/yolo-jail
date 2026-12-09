@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/flakebundle"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
@@ -131,12 +132,52 @@ func resolveWith(executable, installedPath string, getenv func(string) string, i
 	root := canonicalRoot(installedPath)
 	stamp, err := validateBundle(root)
 	if err != nil {
+		if res, ok := resolveMatchingGeneration(installedPath, identity, buildKind, root); ok {
+			return res
+		}
 		return failed(fmt.Errorf("the installed jail files at %s are incomplete (%v). Reinstall yolo. From a yolo-jail checkout, run `just install`", root, err))
 	}
 	if err := validateLauncherIdentity(identity, buildKind, stamp, false); err != nil {
+		if res, ok := resolveMatchingGeneration(installedPath, identity, buildKind, root); ok {
+			return res
+		}
 		return failed(fmt.Errorf("the installed jail files at %s were built for a different yolo (%v). Reinstall yolo. From a yolo-jail checkout, run `just install`", root, err))
 	}
 	return Resolution{Root: root, Source: FromInstalledBundle, SnapshotIdentity: stamp.SnapshotIdentity, BuildKind: stamp.BuildKind}
+}
+
+// resolveMatchingGeneration scans flake-bundles/* for an installed generation
+// matching identity and buildKind when the active flake-bundle symlink has
+// moved to a newer install (or is incomplete/missing) while an older launcher
+// or its self-exec child is still running.
+func resolveMatchingGeneration(installedPath, identity, buildKind, skipRoot string) (Resolution, bool) {
+	if installedPath == "" {
+		return Resolution{}, false
+	}
+	gensDir := flakebundle.GenerationsDir(installedPath)
+	entries, err := os.ReadDir(gensDir)
+	if err != nil {
+		return Resolution{}, false
+	}
+	for i := len(entries) - 1; i >= 0; i-- {
+		candRoot := canonicalRoot(filepath.Join(gensDir, entries[i].Name()))
+		if candRoot == "" || candRoot == skipRoot {
+			continue
+		}
+		info, err := os.Stat(candRoot)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		stamp, err := validateBundle(candRoot)
+		if err != nil {
+			continue
+		}
+		if err := validateLauncherIdentity(identity, buildKind, stamp, false); err != nil {
+			continue
+		}
+		return Resolution{Root: candRoot, Source: FromInstalledBundle, SnapshotIdentity: stamp.SnapshotIdentity, BuildKind: stamp.BuildKind}, true
+	}
+	return Resolution{}, false
 }
 
 func failed(err error) Resolution { return Resolution{Error: err} }

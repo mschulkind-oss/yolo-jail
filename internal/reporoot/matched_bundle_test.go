@@ -2,12 +2,16 @@ package reporoot
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/flakebundle"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
@@ -344,5 +348,124 @@ func TestValidateBundleRequiresTheDarwinHostYolo(t *testing.T) {
 	_, err := validateBundle(root)
 	if err == nil || !strings.Contains(err.Error(), "bin/darwin-"+runtime.GOARCH+"/yolo") {
 		t.Fatalf("a darwin bundle with only the guest set was accepted or the error names no yolo: %v", err)
+	}
+}
+
+const childSelfExecHelperEnv = "YOLO_REPOROOT_CHILD_SELF_EXEC_HELPER"
+
+func TestResolveChildSelfExecHelper(t *testing.T) {
+	if os.Getenv(childSelfExecHelperEnv) != "1" {
+		return
+	}
+	exe := os.Getenv("YOLO_TEST_EXE")
+	oldExecutable, oldInstalled := resolveExecutable, resolveInstalledBundle
+	oldIdentity, oldKind := version.SnapshotIdentity, version.BuildKind
+	t.Cleanup(func() {
+		resolveExecutable, resolveInstalledBundle = oldExecutable, oldInstalled
+		version.SnapshotIdentity, version.BuildKind = oldIdentity, oldKind
+	})
+	resolveExecutable = func() (string, error) { return exe, nil }
+	resolveInstalledBundle = paths.FlakeBundleDir
+	version.SnapshotIdentity = os.Getenv("YOLO_TEST_IDENTITY")
+	version.BuildKind = os.Getenv("YOLO_TEST_BUILD_KIND")
+
+	got, ok := Resolve(func(string) string { return "" })
+	if !ok || got.Error != nil {
+		fmt.Fprintf(os.Stderr, "resolve failed: %v\n", got.Error)
+		os.Exit(1)
+	}
+	fmt.Printf("%s|%s|%s\n", got.Source, got.SnapshotIdentity, got.Root)
+}
+
+func TestResolveFallsBackToMatchingGenerationAfterConcurrentInstallSwap(t *testing.T) {
+	home := canonicalTempDir(t)
+	xdgData := filepath.Join(home, ".local", "share")
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", xdgData)
+
+	exe := filepath.Join(home, ".local", "bin", "yolo")
+	if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	active := paths.FlakeBundleDir()
+	t0 := time.Date(2026, 12, 8, 11, 33, 0, 0, time.UTC)
+	genA, err := flakebundle.StageDir(active, t0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeMatchedBundle(t, genA, snapshotA, "installed")
+	if _, err := flakebundle.Activate(active, genA); err != nil {
+		t.Fatal(err)
+	}
+
+	oldExecutable, oldInstalled := resolveExecutable, resolveInstalledBundle
+	oldIdentity, oldKind := version.SnapshotIdentity, version.BuildKind
+	t.Cleanup(func() {
+		resolveExecutable, resolveInstalledBundle = oldExecutable, oldInstalled
+		version.SnapshotIdentity, version.BuildKind = oldIdentity, oldKind
+	})
+	resolveExecutable = func() (string, error) { return exe, nil }
+	resolveInstalledBundle = paths.FlakeBundleDir
+	version.SnapshotIdentity, version.BuildKind = snapshotA, "installed"
+
+	parentRes, ok := Resolve(func(string) string { return "" })
+	if !ok || parentRes.Error != nil || parentRes.Root != mustAbs(t, genA) {
+		t.Fatalf("parent Resolve() = (%+v,%v), want %s", parentRes, ok, genA)
+	}
+
+	// Simulate concurrent `just install`: stage a newer generation with snapshotB,
+	// plus an incomplete generation and a development generation with snapshotA,
+	// and swap the active flake-bundle symlink to the newer generation.
+	genIncomplete, err := flakebundle.StageDir(active, t0.Add(time.Minute), 150)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(genIncomplete, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	genDev, err := flakebundle.StageDir(active, t0.Add(2*time.Minute), 160)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeMatchedBundle(t, genDev, snapshotA, "development")
+
+	genB, err := flakebundle.StageDir(active, t0.Add(4*time.Minute), 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeMatchedBundle(t, genB, snapshotB, "installed")
+	if _, err := flakebundle.Activate(active, genB); err != nil {
+		t.Fatal(err)
+	}
+
+	// Child self-exec with the old launcher identity must still resolve genA.
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(self, "-test.run=^TestResolveChildSelfExecHelper$")
+	cmd.Env = append(os.Environ(),
+		childSelfExecHelperEnv+"=1",
+		"YOLO_TEST_EXE="+exe,
+		"YOLO_TEST_IDENTITY="+snapshotA,
+		"YOLO_TEST_BUILD_KIND=installed",
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("child self-exec failed after symlink swap: %v\n%s", err, out)
+	}
+	wantLine := fmt.Sprintf("%s|%s|%s", FromInstalledBundle, snapshotA, mustAbs(t, genA))
+	if !strings.Contains(string(out), wantLine) {
+		t.Fatalf("child self-exec output = %q, want line %q", string(out), wantLine)
+	}
+
+	// Trust check remains enforced: once genA is gone, snapshotA must be refused.
+	if err := os.RemoveAll(genA); err != nil {
+		t.Fatal(err)
+	}
+	afterRemoval, ok := Resolve(func(string) string { return "" })
+	if ok || afterRemoval.Error == nil || !strings.Contains(afterRemoval.Error.Error(), "differs from launcher identity") {
+		t.Fatalf("Resolve() after removing matching generation = (%+v,%v), want identity mismatch error", afterRemoval, ok)
 	}
 }
