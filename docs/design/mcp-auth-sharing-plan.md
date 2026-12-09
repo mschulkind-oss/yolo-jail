@@ -3,10 +3,11 @@ title: "Plan: the remote mcp_servers form, then one MCP sign-in per user-level s
 date: 2026-11-04
 status: accepted
 stage: DECIDED
-next: "The Mac witnesses for ID-19 and ID-20; resolve the Codex native-origin proof gap; Tasks 13–15 and native runtime witnesses remain separate"
+planning-actions: none
+next: "Execute Tasks m1–m7; resolve the Codex native-origin proof gap and Mac witnesses as separate checks"
 depends-on: [mcp-auth-sharing.md]
 tags: [plan, mcp, oauth, credentials, broker, packs, loopholes, sharing]
-summary: "Phase A, the reviewed Task 12 launch-boundary foundations, and the first phase D slice (Claude adoption for sign_in = once) are built, with its Apple Container, podman-on-macOS and macos-user modes run by the launcher (ID-19, ID-20), and its header route for pi (yolo mcp-auth header, ID-22 to ID-24). Unknown Codex native origins remain unpromoted and unshared because native identity omits header provenance; Tasks 13–15 remain separate."
+summary: "Phase A (Tasks 1–6), Phase B foundations (Tasks 7–12, with the documented Codex native-origin proof boundary), and Phase D slice 1 (sign_in = once, Claude adoption, yolo mcp-auth header, yolo mcp-auth status for once rows, pi remote+header route, and graduated docs/reference/managed-mcp-sign-in.md withdrawing MA-D13/yolo mcp-auth login) are built on HEAD; Tasks m1–m7 remain."
 ---
 
 # Plan: the remote `mcp_servers` form, then one MCP sign-in per user-level server for Codex (slice 1)
@@ -80,7 +81,7 @@ report, do not commit,** when:
 
 | Path | Change |
 | :--- | :--- |
-| `internal/agentcfg/luahook/derive.go` | `DeriveCtx.RemoteMCPTransports`; the remote filter at the ctx boundary; `WithheldRemoteMCPServers`; `DeriveCtx.MCPSignInStore` (task 15) |
+| `internal/agentcfg/luahook/derive.go` | `DeriveCtx.RemoteMCPTransports`; the remote filter at the ctx boundary; `WithheldRemoteMCPServers`; `DeriveCtx.MCPSignInStore` (Task m3) |
 | `internal/agentcfg/luahook/mcpauth.go` | new: `yolo.sha256`, `yolo.canonical_json`, `yolo.mcp_auth`; `MCPAuthKeys`, `MCPAuthMatch` |
 | `internal/agentcfg/luahook/shippedpacks_test.go` | runs every shipped `mcp_auth` key function too |
 | `internal/packdecl/packdecl.go`, `toml.go`, `kinds.go`, `mcpauth.go` (new) | the `mcp_remote_transports` pack key; the `mcp-auth` kind; `mcpEntryKeys` grows the remote keys |
@@ -93,7 +94,7 @@ report, do not commit,** when:
 | `internal/packload/mcpcompose.go`, `mcpscope.go` (new) | `MCPServerSources` treats `off` as removal; `MCPServerScopes` |
 | `internal/cli/configwhy.go` | names a server's scope |
 | `internal/entrypoint/prism.go`, `surfaceloop.go`, `mcp.go` | collect and print the remote-form notice once per server |
-| `internal/entrypoint/packsurfaces.go`, `hostrender.go`, `packload` env composition | Phase A's `RemoteMCPTransports` wiring is built; task 15 later adds `MCPSignInStore` |
+| `internal/entrypoint/packsurfaces.go`, `hostrender.go`, `packload` env composition | Phase A's `RemoteMCPTransports` wiring is built; Task m3 later adds `MCPSignInStore` |
 | `packs/codex/derive.lua`, `packs/codex/pack.toml` | the remote form; `[[mcp_auth]]`; `needs` the `mcp-auth` pack; the file-store pin |
 | `packs/claude/derive.lua`, `packs/claude/pack.toml` | the remote form |
 | `packs/opencode/derive.lua`, `packs/opencode/pack.toml` | the remote form |
@@ -179,7 +180,7 @@ report, do not commit,** when:
   ([happy path](../reference/happy-path-principle.md)): every launch line, refusal and
   self-check `NOTE:`/`FAIL:` in this plan ends with the command or the person that fixes it.
   `internal/cli/hintcommands_test.go` fails any message string naming a `yolo …` command that
-  does not exist, so a line naming `yolo mcp-auth status` cannot land before that verb does.
+  does not exist; `yolo mcp-auth status` and `yolo mcp-auth header` are already registered on HEAD.
 - **Config errors are prefixed `config.mcp_servers.<name>`**, as `validateMCPServers` already
   writes them.
 - **A derive cannot load another file** (the Lua sandbox has no `require` and no `io`), so a
@@ -309,7 +310,7 @@ reverse it.
   canonical store and `replicas/` directly, under the canonical lock taken shared, with no daemon.
   In a jail it asks this jail's daemon with the request `{"op":"status"}` over
   `YOLO_SERVICE_MCP_AUTH_BROKER_ENDPOINT`. Both render one object, `yolo.mcp-auth.status/1`
-  ([task 14](#task-14)). That object is also the readout line
+  (Task m2 populates `"agents"`; `once` rows are already populated on HEAD). That object is also the readout line
   [`access-introspection.md`](access-introspection.md#61-what-it-holds) asks for.
 - <a id="id-9"></a>**ID-9. The mount fence covers every selected host-daemon loophole's state
   directory**, not only `brokered` ones. A `mounts` source that is, contains or lies inside
@@ -504,1026 +505,110 @@ reverse it.
 
   **Built (2026-11-12).** `TestPiMcpRendersARemoteServerInPisOwnForm`.
 
+## Completed (integrated on HEAD)
+
+- **Phase A (Tasks 1–6):** remote `mcp_servers` form (`url`, `transport`, `headers`, `oauth`), Codex/Claude/opencode/pi remote renders, scope attribution (`packload.MCPServerScopes`), and `yolo config why`.
+- **Phase B foundations (Tasks 7–12):** Lua helpers (`yolo.sha256`, `yolo.canonical_json`, `yolo.mcp_auth`), `[[mcp_auth]]`, broker mount fence (`ID-9`), audit events without argv (`ID-10`), canonical store & Codex adapter & pure planners, `packs/mcp-auth/`, `mcp-auth-broker` daemon with launch-input share producer, seed at start and harvest at stop (preserving the documented Codex native-origin proof boundary).
+- **Phase D slice 1 & graduated `docs/reference/managed-mcp-sign-in.md`:** `sign_in = "once"`, Claude adoption/refresh/write-back/sign-out (`ID-12`–`ID-18`), `yolo mcp-auth header` (`ID-22`), `yolo mcp-auth status` (`once` rows only; `"agents"` is still `[]`), pi remote+header route (`ID-23`–`ID-24`), and Apple Container / podman-on-macOS / macos-user / Linux `yolo host` modes for `once` (`ID-19`–`ID-21`).
+- **Withdrawn / out-of-scope / separate owner checks:** `yolo mcp-auth login` (`MA-D13`) is withdrawn by `MS-R2` in [`managed-mcp-sign-in.md`](../reference/managed-mcp-sign-in.md#MS-R2); `yolo mcp-auth logout` is not part of [§9.7](mcp-auth-sharing.md#97-refresh-sign-out-and-where-it-cannot-work); Mac witnesses (`ID-19`, `ID-20`) and native Codex runtime witnesses remain separate owner checks.
+
 ## Tasks
 
-Phase A is design [§16](mcp-auth-sharing.md#16-what-i-would-build-in-order) item 1, and phase B
-is item 2. Within each phase, a task marked *independent* can run in its own worktree beside the
-others; a task marked *after N* lands after task N.
-
-### Phase A: the remote form
-
-<a id="task-1"></a>**Task 1: withhold remote servers from a derive with no remote form.** *Independent.*
-
-- **Settled (do not re-open):** *"a derive that has no remote form yet leaves the server out and
-  the boot names it per agent (`linear: Muse has no remote MCP form in yolo yet; it is configured
-  for claude, codex, pi`)."* ([§4](mcp-auth-sharing.md#4-prerequisite-a-remote-mcp_servers-form))
-- **Preconditions:** `rg -n 'func withheldMCPServers|func WithheldMCPServers' internal/agentcfg/luahook/derive.go`
-  finds both functions. If not, stop and report.
-- **Tests first:** add to `internal/agentcfg/luahook/derive_test.go`:
-
-  ```go
-  // A remote server reaches a derive only when its pack declares that transport (ID-1);
-  // a stdio server is untouched; the reporter names exactly what was withheld, by transport.
-  func TestDerive_RemoteServersReachOnlyADeclaredTransport(t *testing.T) {
-  	script := `
-  yolo.derive("codex", "config", function(ctx)
-    local names = {}
-    for name in pairs(ctx.mcp_servers or {}) do names[name] = true end
-    return { seen = names }
-  end)`
-  	servers := map[string]any{
-  		"fs":     map[string]any{"command": "mcp-fs"},
-  		"linear": map[string]any{"url": "https://mcp.linear.app/mcp"},
-  		"legacy": map[string]any{"url": "https://sse.example.test/sse", "transport": "sse"},
-  	}
-  	for _, tc := range []struct {
-  		name       string
-  		transports []string
-  		seen       map[string]any
-  		withheld   map[string]string
-  	}{
-  		{"no remote form", nil, map[string]any{"fs": true},
-  			map[string]string{"linear": "http", "legacy": "sse"}},
-  		{"http only", []string{"http"}, map[string]any{"fs": true, "linear": true},
-  			map[string]string{"legacy": "sse"}},
-  		{"both", []string{"http", "sse"}, map[string]any{"fs": true, "linear": true, "legacy": true}, nil},
-  	} {
-  		t.Run(tc.name, func(t *testing.T) {
-  			ctx := &DeriveCtx{Agent: "codex", Surface: "config", RemoteMCPTransports: tc.transports,
-  				Tables: map[string]map[string]any{"mcp_servers": servers}}
-  			out, err := GopherLuaVM{}.Derive(script, ctx)
-  			if err != nil {
-  				t.Fatal(err)
-  			}
-  			if got := out["seen"]; !reflect.DeepEqual(got, tc.seen) {
-  				t.Errorf("derive saw %v, want %v", got, tc.seen)
-  			}
-  			if got := WithheldRemoteMCPServers(ctx); !reflect.DeepEqual(got, tc.withheld) {
-  				t.Errorf("WithheldRemoteMCPServers = %v, want %v", got, tc.withheld)
-  			}
-  		})
-  	}
-  }
-  ```
-
-  Then add the notice's pure rule to `internal/entrypoint/prism_siblings_test.go` (or a new
-  `remotemcpnotice_test.go`):
-
-  ```go
-  func TestRemoteMCPNoticeNamesEachAgentWithoutAForm(t *testing.T) {
-  	// agent -> server -> transport withheld; rendered: server -> agents it reached.
-  	withheld := map[string]map[string]string{
-  		"muse-code": {"linear": "http"}, "codex": {"legacy": "sse"},
-  		"copilot": {"linear": "http", "legacy": "sse"},
-  	}
-  	rendered := map[string][]string{"linear": {"claude", "codex", "pi"}, "legacy": {"claude"}}
-  	got := remoteMCPNotices(withheld, rendered)
-  	want := []string{
-  		`legacy: codex, copilot have no "sse" MCP form in yolo yet; it is configured for claude`,
-  		`linear: copilot, muse-code have no remote MCP form in yolo yet; it is configured for claude, codex, pi`,
-  	}
-  	if !reflect.DeepEqual(got, want) {
-  		t.Errorf("notices:\n got %q\nwant %q", got, want)
-  	}
-  	if got := remoteMCPNotices(map[string]map[string]string{"copilot": {"linear": "http"}}, nil); !reflect.DeepEqual(got,
-  		[]string{`linear: copilot has no remote MCP form in yolo yet, so no agent in this jail is configured for it`}) {
-  		t.Errorf("no-agent notice: %q", got)
-  	}
-  }
-  ```
-
-  Red: `go test ./internal/agentcfg/luahook ./internal/entrypoint -run 'RemoteServersReach|RemoteMCPNotice'`
-  fails to compile (`RemoteMCPTransports`, `WithheldRemoteMCPServers`, `remoteMCPNotices`).
-- **Change:**
-  - In `derive.go`, add the field `RemoteMCPTransports []string` to `DeriveCtx` and the pure rule
-    `withheldRemoteMCPServers`. A server is remote when it has a string `url`; its transport is
-    `transport`, defaulting to `"http"`. Apply the rule in `buildDeriveCtxTable` beside
-    `eligibleMCPServers` and export the reporter.
-  - Wording rules: the `"sse"` wording applies when a transport other than `http` is the one
-    missing. A line names the agents alphabetically; servers are sorted by name.
-  - In `internal/entrypoint`, the surface loop collects per agent what
-    `luahook.WithheldRemoteMCPServers` reports, and which servers each agent's rendered MCP
-    tables hold. After the loop it prints `remoteMCPNotices` once, through the same writer
-    `noteDroppedManagedEntries` uses. The withheld server is declared, so it must not also
-    trigger the "not in config" drop notice: extend the check that skips capability-withheld
-    names.
-  - Nothing sets `RemoteMCPTransports` yet. That is task 2, once the key exists.
-- **Gates:** `go test ./internal/agentcfg/luahook ./internal/entrypoint`; `just check-ci`.
-- **Fences:** no pack file, no `internal/config`.
-- **Commit:** `feat(mcp): withhold remote MCP servers from a derive with no remote form`
-- **Report:** the red compile failure, the green run, and where in the surface loop the notice
-  is printed.
-
-<a id="task-2"></a>**Task 2: the remote form in config, and the pack key that admits it.** *After 1.*
-
-- **Settled (do not re-open):** [§4](mcp-auth-sharing.md#4-prerequisite-a-remote-mcp_servers-form):
-  - *"Exactly one of `command` and `url`. Both, or neither, is refused naming the key to remove.
-    `args` and `env` with `url` are refused the same way; `requires_env` and `provides` apply to
-    both."*
-  - *"`headers` … written verbatim, `${VAR}` not interpolated."*
-  - *"A client secret is never rendered into an agent's config."*
-
-  `sign_in` and `oauth.client_secret_command` are not part of this task: they arrive with
-  phase D, user-scope only ([MA-D11](mcp-auth-sharing.md#decision-ledger),
-  [MA-D26](mcp-auth-sharing.md#decision-ledger)). Until then they are unknown keys.
-- **Preconditions:** `rg -n 'knownMCPServerKeys *=' internal/config/config.go` shows
-  `command, args, env, requires_env, provides`.
-- **Tests first:** a table test in `internal/config/validate_test.go` (keep the file's existing
-  test style), against `ValidateConfig` or the narrowest exported entry the file's MCP tests
-  already use. Each case is a `mcp_servers` table and the exact error it must produce:
-
-  ```go
-  var remoteMCPCases = []struct{ name, toml, wantErr string }{
-  	{"remote ok", `[mcp_servers.linear]
-  url = "https://mcp.linear.app/mcp"
-  headers = { X-Org = "acme" }
-  oauth = { client_id = "c1", scopes = ["read"], callback_port = 3118 }`, ""},
-  	{"loopback http ok", `[mcp_servers.dev]
-  url = "http://127.0.0.1:8808/mcp"`, ""},
-  	{"both", `[mcp_servers.linear]
-  url = "https://mcp.linear.app/mcp"
-  command = "npx"`, "config.mcp_servers.linear: has both command and url; a server is local (command) or remote (url), so remove one"},
-  	{"neither", `[mcp_servers.linear]
-  requires_env = ["X"]`, "config.mcp_servers.linear: needs command (a local server) or url (a remote one)"},
-  	{"args with url", `[mcp_servers.linear]
-  url = "https://mcp.linear.app/mcp"
-  args = ["-y"]`, "config.mcp_servers.linear.args: applies only to a local server (command); remove it, or replace url with command"},
-  	{"bad transport", `[mcp_servers.linear]
-  url = "https://mcp.linear.app/mcp"
-  transport = "ws"`, `config.mcp_servers.linear.transport: must be "http" or "sse", got "ws"`},
-  	{"plain http", `[mcp_servers.linear]
-  url = "http://mcp.linear.app/mcp"`, `config.mcp_servers.linear.url: must be an https:// URL (http:// only for localhost), got "http://mcp.linear.app/mcp"`},
-  	{"port range", `[mcp_servers.linear]
-  url = "https://mcp.linear.app/mcp"
-  oauth = { callback_port = 70000 }`, "config.mcp_servers.linear.oauth.callback_port: expected a port from 1 to 65535"},
-  	{"headers not strings", `[mcp_servers.linear]
-  url = "https://mcp.linear.app/mcp"
-  headers = { X-Org = 3 }`, "config.mcp_servers.linear.headers.X-Org: expected a string"},
-  }
-  ```
-
-  Add a pack-side case to `internal/packdecl/toml_test.go`: a `[[mcp]]` entry with `url` decodes,
-  and `mcp_remote_transports = ["http", "sse"]` decodes onto the manifest. A value outside the
-  pair is refused: `mcp_remote_transports: "ws" is not a transport yolo renders ("http", "sse")`.
-
-  Red: `go test ./internal/config ./internal/packdecl -run 'Remote|MCP'`.
-- **Change:**
-  - [`internal/config/config.go`](../../internal/config/config.go): `knownMCPServerKeys` gains
-    `url`, `transport`, `headers`, `oauth`. A `knownMCPOAuthKeys` set holds `client_id`,
-    `scopes`, `callback_port`.
-  - [`validate.go`](../../internal/config/validate.go) `validateMCPServers`: replace the
-    unconditional `command` check with the rules above.
-  - [`schema.go`](../../internal/config/schema.go) `ReadableSchemaKeys`: `url` (string),
-    `transport` (string), `headers` (table of strings), `oauth` (table) and its three members.
-    Follow how `env` is declared.
-  - `mcp_servers.*` already takes `off` as its removal spelling in the schema
-    (`RemovalOffString`, accepted by `readableTypeMatches` in `readablevalidate.go`). Add a case
-    proving a workspace `off` reaches `packload.ComposeMCPServers` and `MCPServerSources` as a
-    removal, exactly as `null` does. If it arrives as the string `"off"` instead, fix it there in
-    this task; the scope rule of task 6 depends on it.
-  - [`internal/packdecl/packdecl.go`](../../internal/packdecl/packdecl.go) `mcpEntryKeys` gains
-    the same keys.
-  - The pack-wide key `mcp_remote_transports` gets its own decode and validation, beside
-    `needs.go`, and joins `isGroupedKind`'s exclusion list and `parity_test.go`'s root-key list.
-  - Set `DeriveCtx.RemoteMCPTransports` from the agent pack's declaration everywhere a
-    `DeriveCtx` is built: `rg -n 'DeriveCtx\{' internal --glob '!*_test.go'` lists the sites.
-    Each one must set it, or that path renders nothing remote.
-  - Rewrite the `mcp_servers` section of
-    [`internal/cli/config_ref.txt`](../../internal/cli/config_ref.txt). It is stale today:
-    it still says `null` only, calls `command` a string, says pi is skipped, and omits agy.
-- **Integration:** add to `integration/mcp_test.go`:
-
-  ```go
-  // TestRemoteMcpServerIsWithheldFromAnAgentWithNoRemoteForm: a url server never lands in an
-  // agent config whose pack declares no remote form, and the boot says so by name (task 1).
-  func TestRemoteMcpServerIsWithheldFromAnAgentWithNoRemoteForm(t *testing.T) {
-  	requireJail(t)
-  	dir := writeProjectWithPacks(t, mcpConfigWithAgents(
-  		`"mcp_servers": {"linear": {"url": "https://mcp.linear.app/mcp"}}`), "copilot")
-  	r := runYolo(t, dir, `grep -c mcp.linear.app /home/agent/.copilot/mcp-config.json || true`)
-  	if r.rc != 0 {
-  		t.Fatalf("rc %d\n%s", r.rc, r.stderr)
-  	}
-  	if strings.TrimSpace(r.stdout) != "0" {
-  		t.Fatalf("copilot's config holds the remote server: %q", r.stdout)
-  	}
-  	want := "linear: copilot has no remote MCP form in yolo yet, so no agent in this jail is configured for it"
-  	if !strings.Contains(r.stderr+r.stdout, want) {
-  		t.Fatalf("missing the remote-form notice %q\n%s", want, r.stderr)
-  	}
-  }
-  ```
-
-  Copilot gets no remote form in this plan, so the test stays true through phase B.
-- **Gates:** `go test ./internal/config ./internal/packdecl ./internal/packload ./internal/entrypoint`;
-  `go test ./packs -run Release`; `just check-ci`;
-  `go test -count=1 -run 'TestRemoteMcpServerIsWithheld|TestCustomMcpServerConfigPropagates|TestWorkspaceMcpConfigsAreIsolated' ./integration`;
-  the nested-jail check.
-- **Fences:** no derive.lua.
-- **Commit:** `feat(config): a remote mcp_servers form (url, transport, headers, oauth)`
-- **Report:** the red and green runs, the `DeriveCtx` construction sites set, and whether the
-  release test asked for a `knownReleaseBreaks` row.
-
-<a id="task-3"></a>**Task 3: Codex renders the remote form.** *After 2.*
-
-- **Settled (do not re-open):** *"`oauth.client_id` and `callback_port` are rendered into every
-  agent that has a static-client setting (… Codex `oauth.client_id` …)"*; *"A client secret is
-  never rendered."* ([§4](mcp-auth-sharing.md#4-prerequisite-a-remote-mcp_servers-form)).
-- **Codex's dialect** (`codex-rs/config/src/mcp_types.rs`, `rust-v0.166.0`): a streamable-HTTP
-  server is `url`, plus optional `http_headers` (a string map), top-level `scopes`, and
-  `oauth = { client_id, callback_port }`. There is no SSE variant.
-- **Tests first:** in `internal/entrypoint/prism_codex_test.go`, a user table with
-  `linear = {url, headers = {X-Org = "acme"}, oauth = {client_id = "c1", scopes = ["read"],
-  callback_port = 3118}}` renders this TOML table, and `legacy` (sse) renders nothing:
-
-  ```toml
-  [mcp_servers.linear]
-  url = "https://mcp.linear.app/mcp"
-  http_headers = { X-Org = "acme" }
-  scopes = ["read"]
-  oauth = { client_id = "c1", callback_port = 3118 }
-  ```
-
-  Assert the parsed values, not the bytes, following the file's existing assertions. Red:
-  `go test ./internal/entrypoint -run Codex`.
-- **Change:** in [`packs/codex/pack.toml`](../../packs/codex/pack.toml), add
-  `mcp_remote_transports = ["http"]`. In the `config` derive in
-  [`packs/codex/derive.lua`](../../packs/codex/derive.lua), branch on `s.url` where it rebuilds
-  each entry, and render the table above. `TestEveryShippedPackDeriveStillRuns` must stay green.
-- **Integration:** extend task 2's test file with `TestRemoteMcpServerReachesCodex`: packs
-  `codex`, the same server; in the jail, `python -c` with `tomllib` prints
-  `mcp_servers.linear.url` from `~/.codex/config.toml`; assert it.
-- **Gates:** `go test ./internal/entrypoint ./internal/agentcfg/luahook`; `just check-ci`;
-  `go test -count=1 -run 'TestRemoteMcpServer|TestCustomMcpServerConfigPropagates' ./integration`.
-- **Fences:** only Codex's two pack files and its test.
-- **Commit:** `feat(codex): render remote MCP servers`
-- **Report:** red, green, integration output.
-
-<a id="task-4"></a>**Task 4: Claude renders the remote form.** *After 2; independent of 3 and 5.*
-
-- **Settled:** as task 3. Claude's dialect in `~/.claude.json`'s `mcpServers` is
-  `{ "type": "http" | "sse", "url", "headers", "oauth": { "clientId", "callbackPort" } }`
-  ([§9.1](mcp-auth-sharing.md#91-what-the-protocol-allows) table). There is no scopes key; scopes
-  are not rendered.
-- **Tests first:** `internal/entrypoint/prism_claude_test.go`: the same `linear` renders
-  `{"type":"http","url":"https://mcp.linear.app/mcp","headers":{"X-Org":"acme"},"oauth":{"clientId":"c1","callbackPort":3118}}`,
-  and `legacy` renders with `"type":"sse"`. There is no `transport` key and no `scopes` key in
-  the output. Red: `go test ./internal/entrypoint -run Claude`.
-- **Change:** in [`packs/claude/pack.toml`](../../packs/claude/pack.toml), set
-  `mcp_remote_transports = ["http", "sse"]`. The claude config derive copies entries verbatim
-  today. For a `url` entry it builds the dialect above; a stdio entry keeps the verbatim copy.
-- **Gates, fences, report:** as task 3, scoped to Claude's files. Integration: one case in the
-  same file reading `~/.claude.json`.
-- **Commit:** `feat(claude): render remote MCP servers`
-
-<a id="task-5"></a>**Task 5: opencode renders the remote form.** *After 2; independent of 3 and 4.*
-
-- **Settled:** as task 3. opencode's dialect is
-  `{ "type": "remote", "url", "headers", "oauth": { "clientId" } }`, and opencode connects to
-  SSE and streamable HTTP alike.
-- **Tests first:** `internal/entrypoint/prism_opencode_test.go`, asserting that dialect for
-  `linear` and for `legacy`. Red: `go test ./internal/entrypoint -run Opencode`.
-- **Change:** in [`packs/opencode/pack.toml`](../../packs/opencode/pack.toml), set
-  `mcp_remote_transports = ["http", "sse"]`; [`packs/opencode/derive.lua`](../../packs/opencode/derive.lua)
-  branches on `s.url`.
-- **Gates, fences, report:** as task 3, scoped to opencode.
-- **Commit:** `feat(opencode): render remote MCP servers`
-
-pi, Copilot and agy keep the withheld-with-notice behavior in this plan. Their remote dialects
-are not read yet ([Blockers](#blockers)).
-
-<a id="task-6"></a>**Task 6: scope attribution and `config why`.** *After 2.*
-
-- **Settled (do not re-open):** the scope table in
-  [§5](mcp-auth-sharing.md#5-which-servers-are-user-level), and
-  [MA-D25](mcp-auth-sharing.md#decision-ledger):
-  - a pack added with `-p` belongs to no config layer and gives workspace scope;
-  - a workspace `null` or `off` removes the server here ("absent here");
-  - `packs` is a user-only key today, so the row "from a pack only the workspace config selects"
-    cannot occur yet.
-
-  Scope is recomputed on every launch.
-- **Tests first:** `internal/packload/mcpscope_test.go`, a table test of
-  `MCPServerScopes(effective, userOnly *jsonx.OrderedMap) map[string]Scope`, where
-  `Scope{Level: "user"|"workspace", Reason string}`. Cases, one per [§5](mcp-auth-sharing.md#5-which-servers-are-user-level) row that can occur:
-  - user only → user;
-  - workspace only → workspace;
-  - both, workspace changes only `requires_env` → user;
-  - both, workspace changes `url` → workspace, reason `its url differs from your user-level server`;
-  - both, workspace changes `headers` → workspace;
-  - workspace `null` → absent from the result;
-  - workspace server with a user server's name and identity → user;
-  - a different name with the same URL → workspace;
-  - a stdio server → user or workspace by the same rule, with no identity comparison beyond equality of `command` and `args`.
-
-  And `internal/cli/configwhy_test.go`: `yolo config why mcp_servers.linear` for the
-  identity-differs case prints a line containing
-  `scope: workspace — yolo-jail.toml changes its url, so it signs in separately from your user-level linear`.
-  Red: `go test ./internal/packload ./internal/cli -run 'Scope|ConfigWhy'`.
-- **Change:**
-  - New `internal/packload/mcpscope.go`, pure, beside `ComposeMCPServers`.
-  - The user-only table is `ComposeMCPServers(UserScopeConfig, user-selected packs, home)`; the
-    pack list leaves out every pack a `-p` added.
-  - The launch keeps both tables; phase B's share-file producer reads the scopes from there.
-  - `configWhy` gains the scope line for an `mcp_servers.<name>` path. It calls the user-scope
-    loader the launch uses, and never writes.
-- **Gates:** `go test ./internal/packload ./internal/cli`; `just check-ci`.
-- **Fences:** no `internal/cli/run` beyond keeping the tables.
-- **Commit:** `feat(mcp): scope attribution for MCP servers, named by config why`
-- **Report:** red, green, the `config why` output for one case.
-
-### Phase B: slice 1, Codex on podman and Linux `yolo host`
-
-**Current work status:** reviewed Tasks 7, 8 and 10, including their bounded repair commits, are
-source-integrated. Task 7 contributes sandboxed-Lua helpers and shipped Codex key vectors; task 8
-adds strict `mcp-auth` declaration decoding, the pack-wide `bin` rejection and restored release
-compatibility rows; task 10 adds server/generation audit events and rendering. Codex's official
-`mcp_auth` manifest declaration is integrated as a Task 12 prerequisite; it is metadata, not a store
-consumer. Task 11 is now source-integrated: the canonical store, Codex JSON adapter, pure seed/adopt
-planners, and the no-follow leaf-open repair in `internal/paths`. Their focused tests, race test,
-shared-path caller package tests, and `just check-ci` passed at their integration. These
-previously integrated foundations alone supplied no runtime consumer and read no native credentials.
-Task 9's selected
-host-daemon state fence is already built at `c62ca3ce0`. The integrated source connects the selected `mcp-auth` pack, private producer and launch-boundary
-seed/retirement daemon to those prerequisites. Its synthetic jail tests do not start Codex or contact an MCP endpoint.
-Native B1 and B2 runtime measurements remain separate gates: neither running-process uptake nor
-another agent's dialect has been witnessed.
-
-**Implementation boundary:** the accepted design specifies one core-owned generic per-launch input,
-through `launch_input` and `{launch_input}`. The integrated source has its declaration, token, private atomic input publication, keeper delivery
-and exit-observed cleanup; it registers `mcp-auth-share` as its core-owned producer. The source is
-integrated, but combined-source acceptance and native runtime claims remain separate.
-The existing `{repository_scope}` token and `Options.approvedScopes` result remain specific to
-the legacy `brokered` path. Do not create another generic token or file mechanism, or rename the
-brokered token as the framework interface. Live sync, refresh and status CLI remain separate tasks.
-
-**Independent foundation tasks:** task 7 covers sandboxed-Lua registration and Codex key vectors;
-task 8 covers strict manifest declaration decoding; task 10 covers audit record and CLI rendering.
-Their reviewed repairs are integrated, but these foundations do not make an authentication or runtime
-flow ready. Codex's official `mcp_auth` manifest metadata is a Task 12 prerequisite only. Task 11's
-canonical store and planners are now integrated as a separate, pure storage/adapter/planner slice;
-the declaration metadata neither completes nor substitutes for Task 11. Task 12's producer and daemon consume it at launch and exit; native runtime proof and later phases
-remain distinct from that synthetic file-flow witness.
-
-<a id="task-7"></a>**Task 7: the Lua helpers and the `mcp_auth` registration.** *Independent.*
-
-- **Settled:** [§6](mcp-auth-sharing.md#6-what-an-agent-pack-declares): *"`mcp_auth_key(server)` →
-  the agent's key … `mcp_auth_match(key, entry)` → the server name and URL an existing entry
-  belongs to, or nil … Core hands Lua `sha256` and a canonical JSON serializer."*
-- **Tests first:** `internal/agentcfg/luahook/mcpauth_test.go`:
-
-  ```go
-  // The vectors were computed with Python's json.dumps(sort_keys=True, separators=(",", ":"),
-  // ensure_ascii=False) and hashlib.sha256, the bytes serde_json writes for Codex's BTreeMap.
-  func TestCodexStoreKeyVectors(t *testing.T) {
-  	script := `
-  yolo.mcp_auth("codex", {
-    key = function(s)
-      local j = yolo.canonical_json({ type = "http", url = s.url, headers = {} })
-      return s.name .. "|" .. string.sub(yolo.sha256(j), 1, 16)
-    end,
-    match = function(key, entry)
-      local name = string.match(key, "^(.*)|%x+$")
-      if name == nil or type(entry.server_url) ~= "string" then return nil end
-      return { name = name, url = entry.server_url }
-    end,
-  })`
-  	for _, tc := range []struct{ name, url, want string }{
-  		{"linear", "https://mcp.linear.app/mcp", "linear|9436f96375b1259b"},
-  		{"odd", "https://mcp.example.test/mcp?a=1&b=<2>", "odd|8ac55be545c4b620"},
-  	} {
-  		got, err := MCPAuthKeys(script, "codex", []MCPServerRef{{Name: tc.name, URL: tc.url}})
-  		if err != nil {
-  			t.Fatal(err)
-  		}
-  		if got[tc.name] != tc.want {
-  			t.Errorf("key(%s) = %q, want %q", tc.name, got[tc.name], tc.want)
-  		}
-  	}
-  	m, err := MCPAuthMatch(script, "codex", "linear|9436f96375b1259b",
-  		map[string]any{"server_url": "https://mcp.linear.app/mcp"})
-  	if err != nil || m == nil || m.Name != "linear" || m.URL != "https://mcp.linear.app/mcp" {
-  		t.Fatalf("match = %+v, %v", m, err)
-  	}
-  }
-  ```
-
-  An empty Lua table encodes as `{}` ([ID-2](#id-2)), which is what makes `headers = {}` hash
-  as Codex's empty map. The first vector is the real Codex key for Linear's URL; the second
-  catches HTML escaping. Add `yolo.sha256("")` →
-  `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`, and
-  `yolo.canonical_json({b=1,a={2,3}})` → `{"a":[2,3],"b":1}`.
-  Red: `go test ./internal/agentcfg/luahook -run 'CodexStoreKey'`.
-- **Change:**
-  - New `internal/agentcfg/luahook/mcpauth.go`: install the three functions before
-    `guardUnknownAPI` reads the known members, as `installModelFor` is.
-  - `MCPAuthKeys(script, agent string, servers []MCPServerRef) (map[string]string, error)` and
-    `MCPAuthMatch(script, agent, key string, entry map[string]any) (*MCPServerRef, error)` run a
-    pack's script in a fresh VM with no ctx sources, the same sandbox `Derive` uses.
-  - `MCPServerRef{Name, URL, Transport string; Headers map[string]string; ClientID string}`.
-  - Extend `TestEveryShippedPackDeriveStillRuns` so that, for every shipped pack registering
-    `mcp_auth`, it runs key and match on one fixture server and checks the round trip
-    `match(key(s), entry_for(s)).name == s.name`.
-  - `deriveapiskew_test.go` lists known `yolo.*` members: add the three.
-- **Gates:** `go test ./internal/agentcfg/luahook`; `just check-ci`.
-- **Fences:** `internal/agentcfg/luahook` only.
-- **Commit:** `feat(luahook): sha256, canonical_json and the mcp_auth registration`
-- **Report:** red, green, the empty-object rule chosen.
-
-<a id="task-8"></a>**Task 8: the `[[mcp_auth]]` declaration.** *Independent.*
-
-- **Settled:** [§6](mcp-auth-sharing.md#6-what-an-agent-pack-declares)'s block, verbatim:
-  - `store` (home-relative);
-  - `format`: `json` | `dir` | `unsupported`;
-  - `entries_at`, `companions`;
-  - `empty_store`: `delete` | `{}`;
-  - `lock = { protocol, path, stale_seconds }`, where `protocol` is `flock` |
-    `proper-lockfile` | `mkdir-heartbeat` | `none`;
-  - `fields`, with `expires_at = { path, unit }` and `unit` `ms` | `s`;
-  - `rereads_before_refresh`, `login_hint` (may contain `{name}`), `unsupported_reason`.
-
-  One declaration per pack ([MA-D4](mcp-auth-sharing.md#decision-ledger)).
-- **Tests first:** `internal/packdecl/mcpauth_test.go`:
-  - Codex's block decodes into `Manifest.MCPAuth`.
-  - Each of these is refused with a message naming the key:
-    - `store` absolute or holding `..`;
-    - `format = "sqlite"`;
-    - `lock.protocol = "fcntl"`;
-    - `format = "unsupported"` with no `unsupported_reason`;
-    - two `[[mcp_auth]]` blocks in one pack.
-  - Extend `TestGroupedKindNamesCoverAllLiveKinds`.
-
-  Red: `go test ./internal/packdecl -run 'MCPAuth|GroupedKind'`.
-- **Change:**
-  - New `internal/packdecl/mcpauth.go` (struct, decode, validation).
-  - `kinds.go`: `KindMCPAuth Kind = "mcp-auth"`, plus a `footprints` row with `CombineExclusive`,
-    claims `"where this agent keeps MCP sign-ins, for yolo's MCP sign-in broker"`, not
-    review-worthy.
-  - Setupcensus cells: `yes` on podman and on Linux `yolo host`; `planned (witness)` on Apple
-    Container and macos-user. Use the census's own vocabulary.
-  - The user-guide row.
-  - Run `go test ./packs -run Release`. The release test's header says an unknown kind is
-    tolerated, so expect no break. Add a `knownReleaseBreaks` row
-    (`guardNoRestageOnAttach`, `pinAttachLeavesAnOlderJailsTree`) only if it reports one.
-- **Gates:** `go test ./internal/packdecl ./internal/setupcensus ./packs`; `just check-ci`.
-- **Fences:** no pack file yet (task 12 declares Codex's).
-- **Commit:** `feat(packdecl): the mcp-auth kind, a pack's MCP sign-in store declaration`
-
-<a id="task-9"></a>**Task 9: fence every host-daemon loophole's state directory from `mounts`.** *Independent.*
-
-- **Settled:** [§12](mcp-auth-sharing.md#12-forbidden-behavior): *"Never mount the canonical store
-  into a jail."* That is [ID-9](#id-9) and [MA-D24](mcp-auth-sharing.md#decision-ledger), and
-  the framework fence of [`pack-brokers.md` §5.1](pack-brokers.md#51-the-host-broker-framework).
-- **Tests first:** extend `internal/config/brokerfence_test.go` (or the file holding
-  `validateBrokerMountFence`'s tests) with a fixture pack whose loophole has a `[host_daemon]`
-  and no `brokered` block:
-  - A workspace `mounts = ["~/.local/share/yolo-jail/state/fixture-daemon:/ctx/x"]` is refused,
-    naming `fixture-daemon` and `the state of the fixture-daemon host daemon, which holds
-    credentials the jail must not read`.
-  - The same entry in user config is disclosed, not refused.
-  - A mount of `~/.local/share/yolo-jail/state` (containing it) is refused.
-  - A loophole with no `[host_daemon]` arms nothing.
-
-  Red: `go test ./internal/config -run Fence`.
-- **Change:** `brokerMountFences` in
-  [`internal/config/mountsrequestbind.go`](../../internal/config/mountsrequestbind.go) adds one
-  fence per known loophole with a host daemon, at `loopholes.StateDirFor(name)`. It keeps the
-  `paths.BrokerDir()` fence, armed by a brokered loophole as today. Update `brokerfence.go`'s
-  header comment, which says the fence is armed by `brokered` alone.
-- **Gates:** `go test ./internal/config`; `just check-ci`;
-  `go test -count=1 -run 'Mount' ./integration`.
-- **Fences:** `internal/config` only.
-- **Commit:** `fix(config): fence every host daemon's state directory from mounts`
-- **Report:** red, green; and whether any existing test asserted that such a mount was allowed
-  (rewrite it to the new behavior; do not relax it).
-
-<a id="task-10"></a>**Task 10: audit events without an argv.** *Independent.*
-
-- **Settled:** [ID-10](#id-10), [MA-D22](mcp-auth-sharing.md#decision-ledger).
-- **Tests first:** `internal/brokeraudit/brokeraudit_test.go`: an `Event{Service: "mcp-auth",
-  Event: "refresh", Server: "linear", Generation: 4, Outcome: "ok"}` round-trips. And
-  `internal/cli/audit_test.go`: `yolo audit --service mcp-auth` renders it as one line containing
-  `mcp-auth refresh linear (generation 4) ok`, with no empty argv rendering.
-  Red: `go test ./internal/brokeraudit ./internal/cli -run Audit`.
-- **Change:** `Event.Server string \`json:"server,omitempty"\`` and
-  `Event.Generation int \`json:"generation,omitempty"\``. The audit renderer shows `server` and
-  `generation` when `Argv` is empty. `--service` help names `mcp-auth` beside `github`.
-- **Gates:** `go test ./internal/brokeraudit ./internal/cli`; `just check-ci`.
-- **Commit:** `feat(audit): events that name a server instead of an argv`
-
-<a id="task-11"></a>**Task 11: the canonical store, the Codex adapter, and the pure planners.** *After 8.*
-
-- **Settled (do not re-open):**
-  - [§7](mcp-auth-sharing.md#7-the-canonical-store): the store's path, mode `0600`, its key, its
-    record fields, its states, and *"one `flock` on `<pack>.lock` beside it for every
-    read-modify-write, and one refresh lock per record."*
-  - [§8.1](mcp-auth-sharing.md#81-seed): *"An entry already there with a lower generation, or
-    none, is replaced; every non-shared entry is left byte-for-byte."*
-  - [§8.2](mcp-auth-sharing.md#82-adopt): adopt a differing entry with generation + 1; a
-    disappeared entry in a cleanly parsed store signs out everywhere; an unparseable store is
-    never "every entry gone".
-  - [§8.4](mcp-auth-sharing.md#84-refresh-the-broker-is-the-single-refresher): *"A copy never
-    carries a refresh token."*
-  - [§15](mcp-auth-sharing.md#15-risks)'s last row (a missing file is an empty store).
-- **The record, as a contract.** The file is `<state>/codex.json`:
-
-  ```json
-  {
-    "version": 1,
-    "records": [
-      {
-        "server": "linear",
-        "identity": "<64-hex identity digest, ID-3>",
-        "url": "https://mcp.linear.app/mcp",
-        "generation": 2,
-        "state": "live",
-        "adopted_from": "/home/u/work/a",
-        "entry": { "server_name": "linear", "server_url": "https://mcp.linear.app/mcp",
-                   "client_id": "c1", "access_token": "…", "expires_at": 1767225600000,
-                   "refresh_token": "…", "scopes": [] },
-        "companions": {},
-        "access_token": "…", "refresh_token": "…", "expires_at_ms": 1767225600000, "client_id": "c1",
-        "token_endpoint": "",
-        "refreshed_at": ""
-      }
-    ]
-  }
-  ```
-
-  `entry` is the agent's native entry verbatim, refresh token included: only the canonical copy
-  holds it. The flat fields are what `fields` extracted.
-- **How a replica copy is identified.** A replica's copy is the record's entry with the
-  `fields.refresh_token` path deleted, and nothing else changed. The replica holds no generation
-  number, so the broker recognizes a replica entry as "its own write" when it equals that copy
-  byte for byte under canonical JSON. Anything else under a shared key is the agent's own write.
-- **Tests first:** `internal/mcpauth/plan_test.go`, pure, no files. The two planners are:
-  - `PlanSeed(records []Record, replica Store, shared []SharedServer) (Store, []Event)`;
-  - `PlanAdopt(records []Record, replica Store, parsedOK bool, shared []SharedServer, workspace string) (records []Record, replica Store, events []Event)`.
-
-  Cases:
-  1. **Seed into a missing store:** creates `{linear|9436f96375b1259b: <copy>}`; the copy has no
-     `refresh_token` key.
-  2. **Seed leaves an unshared entry** (`notion|aaaa…`) byte-for-byte, including key order.
-  3. **Seed over the broker's own older copy:** replaced by the newer copy.
-  4. **Adopt a new sign-in:**
-     - The replica entry differs from the copy: the record takes it with generation + 1 and
-       `adopted_from` set.
-     - The replica's entry loses its refresh token.
-     - Events: `adopt`.
-  5. **Adopt a first sign-in** (no record yet): generation 1.
-  6. **Sign-out:** a shared key absent from a store with `parsedOK` true removes the record and
-     emits `sign-out`.
-  7. **Unparseable store:** with `parsedOK` false, a missing key changes nothing and emits nothing.
-  8. **Workspace server:** an entry not in `shared` is never read past its key. Feed it an entry
-     whose value is not even an object; nothing fails.
-  9. **Empty after sign-out:** a store whose last entry the plan removes is planned as deleted
-     when `empty_store = "delete"`, and as `{}` when `"{}"`.
-  10. **Dead record:** a record in state `dead` seeds nothing and removes its copy.
-
-  And `internal/mcpauth/store_test.go`, which touches files:
-  - The canonical file is created `0600`; a second writer blocks on `codex.lock`.
-  - A replica write through a planted symlink at `.credentials.json` replaces the link and never
-    touches its target.
-  - A planted symlink at `mcp-oauth-locks` is refused, and nothing is written.
-  - With the lock held by another file descriptor, a write waits 10 s, gives up, and has written
-    nothing. Inject the wait duration; do not sleep 10 s in the test.
-
-  Red: `go test ./internal/mcpauth` (the package does not exist).
-- **Change:**
-  - `internal/mcpauth/{record,plan,store,lock,adapter}.go`.
-  - The `flock` protocol opens its lock file beneath the replica root. Add
-    `paths.OpenLockFileBeneath(r, name)` beside `OpenRegularFileBeneath`: `O_RDWR|O_CREATE`, no
-    truncate, the same link refusal.
-  - The JSON adapter reads `entries_at` and `fields` by path.
-  - `proper-lockfile` and `mkdir-heartbeat` are not implemented in this task. A store declaring
-    either refuses at load with `mcp-auth: lock protocol "proper-lockfile" arrives with slice 2`,
-    which nothing ships yet.
-- **Gates:** `go test ./internal/mcpauth ./internal/paths`;
-  `go test -race ./internal/mcpauth`; `just check-ci`.
-- **Fences:** no daemon, no launch code.
-- **Commit:** `feat(mcpauth): the canonical store, the json adapter, and the seed and adopt planners`
-- **Report:** red, green, the race run.
-
-<a id="task-12"></a>**Task 12: the `mcp-auth` pack, its daemon, seed at start and harvest at stop, for Codex on podman (source integrated; native-origin and acceptance gaps remain).** *After 6, 7, 9, 10, 11.*
-
-- **Settled (do not re-open):**
-  - [§8](mcp-auth-sharing.md#8-the-broker): *"Shipped as the `mcp-auth-broker` loophole of a new
-    pack, `mcp-auth`, which every agent pack that declares `[[mcp_auth]]` `needs` … one per
-    jail, started and stopped with the launch."*
-  - [§8.1](mcp-auth-sharing.md#81-seed): the seed runs *"before the agent starts"*.
-  - [§8.5](mcp-auth-sharing.md#85-launch-boundary-only): the adopt at stop.
-  - [§8.6](mcp-auth-sharing.md#86-what-the-launch-prints): the launch block, verbatim.
-  - [§10](mcp-auth-sharing.md#10-parity-every-backend-and-notch): *"Slice 1 ships podman and
-    Linux `yolo host`; the other columns wait on their witnesses."*
-  - The derive pins `mcp_oauth_credentials_store = "file"` in a container jail
-    ([§6](mcp-auth-sharing.md#6-what-an-agent-pack-declares) table).
-- **What the user sees on the other backends in this task:**
-  - Apple Container prints `MCP sign-ins for codex are not shared on Apple Container in this
-    yolo yet; each workspace signs in once (codex mcp login <name>)`.
-  - macos-user prints the same line with `macos-user`.
-  - The selected loophole declares `platforms = ["linux"]`: on Apple Container and
-    macos-user no broker or doctor starts and no private share file is published. The
-    producer's unsupported-backend result, if invoked, has `"replicas": []`; the selected
-    pack's launch notice explicitly says sign-ins are not shared. This keeps unmeasured
-    backends from failing a readiness check for a service they cannot use. The broker also
-    joins the existing owner off-switch set ([LC-D3](../reference/config/rulings.md#LC-D3)):
-    `[allow.mcp-auth] off = true` prevents its producer, daemon, endpoint and doctor from
-    running, even if the project requests it on. This is the settled ungated-login-service
-    mechanism, not a new grant or an environment switch.
-  - This is the parity exception, and the reason is the design's own: those columns wait on
-    their witnesses.
-- **The share file, as a contract** (`<state>/replicas/<container name>.json`, `0600`):
-
-  ```json
-  {
-    "version": 1,
-    "jail": "yolo-work-a-3f2c",
-    "workspace": "/home/u/work/a",
-    "written_at": "2026-11-04T12:00:00Z",
-    "replicas": [
-      {
-        "pack": "codex",
-        "root": { "workspace_state_subdirs": ["home", "codex"] },
-        "store": ".credentials.json",
-        "lock": { "protocol": "flock", "path": "mcp-oauth-locks/file-store.lock" },
-        "decl": { "format": "json", "entries_at": [], "companions": [], "empty_store": "delete",
-                  "fields": { "access_token": "access_token", "refresh_token": "refresh_token",
-                              "expires_at": { "path": "expires_at", "unit": "ms" }, "client_id": "client_id" },
-                  "login_hint": "codex mcp login {name}" },
-        "shared": [ { "name": "linear", "identity": "<hex>", "url": "https://mcp.linear.app/mcp",
-                      "key": "linear|9436f96375b1259b" } ]
-      }
-    ]
-  }
-  ```
-
-  - `root` is opened from the workspace through `paths.OpenWorkspaceStateSubdir` and
-    `OpenStateSubdirRoot`, one component at a time. At `yolo host` (task 15) it is `{ "dir": "<home>" }`.
-  - `store` and `lock` are relative to `root`, mapped through `wsStateHomeRel` from the
-    declaration's home-relative paths.
-  - `match` stays in the pack's script. The daemon loads it from the staged pack tree, the
-    path that `loopholes` resolution already hands a spawned loophole.
-- **Tests first:**
-  - Unit, `internal/cli/run/mcpauthshare_test.go`: the producer, on a fake launch with Codex
-    selected and the user-level `linear`, writes the file above. Cases:
-    - on Apple Container it writes `"replicas": []` and returns the not-shared line;
-    - a workspace-scope server is absent from `shared` and appears in the launch block's kept
-      lines.
-  - Unit, `internal/mcpauthdaemon/main_test.go`: `Main` with a share file and a forged canonical
-    record seeds the replica before the socket is connectable. On SIGTERM it harvests a changed
-    entry into canonical with generation + 1, and writes audit events `seed`, `adopt`.
-  - Integration, new `integration/mcpauth_test.go`:
-
-    ```go
-    // TestMcpAuthBrokerSeedsAndHarvestsCodex forges a canonical record for a user-level remote
-    // server in a private state dir, launches a codex jail, and checks in the jail, by hash,
-    // that the seeded entry carries the access token and no refresh token. The jail then
-    // writes a new sign-in under Codex's own flock; after the launch returns, the canonical
-    // record holds it as generation 2 and the workspace store has lost its refresh token.
-    func TestMcpAuthBrokerSeedsAndHarvestsCodex(t *testing.T) {
-    	requireJailExclusive(t, "TestMcpAuthBrokerSeedsAndHarvestsCodex reads its HOME's host daemons")
-    	if rt := detectRuntime(); rt != "podman" || goruntime.GOOS != "linux" {
-    		t.Skipf("slice 1 shares on podman on Linux; this is %q on %s", rt, goruntime.GOOS)
-    	}
-    	dir := writeProject(t, `{}`)
-    	packHome(t, `{"packs": ["codex", "codex-auth"],
-    	  "mcp_servers": {"linear": {"url": "https://mcp.linear.app/mcp"}}}`)
-    	macArchivePrivateState(t)
-    	state := loopholes.StateDirFor("mcp-auth-broker")
-    	forgeMCPRecord(t, filepath.Join(state, "codex.json"), "linear", "https://mcp.linear.app/mcp",
-    		"forged-access-1", "forged-refresh-1", 1)
-    	script := strings.Join([]string{
-    		`python3 - <<'PY'`,
-    		`import json, hashlib, fcntl, os`,
-    		`p = os.path.expanduser('~/.codex/.credentials.json')`,
-    		`e = json.load(open(p))['linear|9436f96375b1259b']`,
-    		`print('SEED_ACCESS=' + hashlib.sha256(e['access_token'].encode()).hexdigest())`,
-    		`print('SEED_HAS_REFRESH=' + str('refresh_token' in e and bool(e['refresh_token'])))`,
-    		`os.makedirs(os.path.expanduser('~/.codex/mcp-oauth-locks'), exist_ok=True)`,
-    		`with open(os.path.expanduser('~/.codex/mcp-oauth-locks/file-store.lock'), 'a') as l:`,
-    		`    fcntl.flock(l, fcntl.LOCK_EX)`,
-    		`    d = json.load(open(p))`,
-    		`    d['linear|9436f96375b1259b'].update(access_token='jail-access-2', refresh_token='jail-refresh-2')`,
-    		`    open(p, 'w').write(json.dumps(d))`,
-    		`PY`,
-    	}, "\n")
-    	r := runYolo(t, dir, script, withEnv("YOLO_NO_AUTO_IMAGE_REAP=1"))
-    	if r.rc != 0 {
-    		t.Fatalf("rc %d\n%s\n%s", r.rc, r.stdout, r.stderr)
-    	}
-    	if got, want := kvLine(r.stdout, "SEED_ACCESS"), sha256Hex("forged-access-1"); got != want {
-    		t.Fatalf("seeded access hash %s, want %s", got, want)
-    	}
-    	if kvLine(r.stdout, "SEED_HAS_REFRESH") != "False" {
-    		t.Fatalf("the seeded copy carries a refresh token")
-    	}
-    	if !strings.Contains(r.stderr, "MCP sign-ins (codex): linear shared from your user-level servers") {
-    		t.Fatalf("missing the launch block\n%s", r.stderr)
-    	}
-    	rec := readMCPRecord(t, filepath.Join(state, "codex.json"), "linear")
-    	if rec.Generation != 2 || rec.RefreshToken != "jail-refresh-2" || rec.AccessToken != "jail-access-2" {
-    		t.Fatalf("harvest: generation %d, access %s, refresh %s", rec.Generation,
-    			fingerprint(rec.AccessToken), fingerprint(rec.RefreshToken))
-    	}
-    	ws := readJSON(t, filepath.Join(dir, ".yolo/home/codex/.credentials.json"))
-    	if _, has := ws["linear|9436f96375b1259b"].(map[string]any)["refresh_token"]; has {
-    		t.Fatalf("the workspace store kept the jail's refresh token after harvest")
-    	}
-    	if left := awaitHomeHostDaemons(os.Getenv("HOME"), homeDaemonBound); len(left) > 0 {
-    		t.Fatalf("daemons outlived the launch: %s", strings.Join(left, ", "))
-    	}
-    }
-    ```
-
-    `forgeMCPRecord`, `readMCPRecord`, `sha256Hex`, `fingerprint` and `readJSON` are new helpers
-    in the same file, built on `internal/mcpauth`'s types. The forged record's `entry` has Codex's
-    field names.
-  - Red: `go test ./internal/cli/run ./internal/mcpauthdaemon -run 'MCPAuth|Share'` fails to
-    compile, and the integration test fails at the launch block.
-- **Change:**
-  - **The pack:** `packs/mcp-auth/pack.toml` (a description, and `[[loophole]] from =
-    "loopholes/mcp-auth-broker"`) and `loophole.toml`:
-
-    ```toml
-    name = "mcp-auth-broker"
-    version = 1
-    serves = ["status"]
-    transport = "loopback-tls"
-    lifecycle = "spawned"
-    doctor_cmd = ["yolo", "internal", "daemon", "mcp-auth-broker", "--self-check", "--state-dir", "{state}"]
-
-    [host_daemon]
-    cmd = ["yolo", "internal", "daemon", "mcp-auth-broker", "--socket", "{socket}",
-           "--state-dir", "{state}", "--share", "{launch_input}"]
-    publishes = "socket"
-    detach = true
-    launch_input = "mcp-auth-share"
-    ```
-
-    Match `serves` to whatever the Claude broker's manifest declares. Embed the pack if
-    `packs/embed.go` lists packs explicitly.
-  - **Codex:** [`packs/codex/pack.toml`](../../packs/codex/pack.toml) gets `needs = [{ pack =
-    "codex-auth" }, { pack = "mcp-auth" }]` and Codex's `[[mcp_auth]]` block from design [§6](mcp-auth-sharing.md#6-what-an-agent-pack-declares).
-    `derive.lua` gets the `yolo.mcp_auth("codex", …)` registration from task 7's test. The
-    config derive renders `mcp_oauth_credentials_store = "file"` in a container jail
-    ([task 15](#task-15) adds the host branch).
-  - **The per-launch input:** the integrated source provides generic `launch_input`/`{launch_input}` declaration, token and keeper delivery with the registered `mcp-auth-share` producer. The existing `TokenRepositoryScope`/`{repository_scope}` is only for loopholes declaring `brokered`; do not add a parallel token or file mechanism. The launch-time effective and user-only MCP tables, including unavailable provenance, come from the frozen launch composition, not `config why` text.
-  - **The producer:** `internal/cli/run/mcpauthshare.go`. It is registered at the generic per-launch-input production seam, and:
-    - computes the shared set from task 6's scopes;
-    - computes keys with `luahook.MCPAuthKeys` over the pack's `derive.lua`;
-    - writes the file;
-    - prints the launch block.
-
-    The spawn loop removes the file after the daemon exits, as it does a scope file.
-  - **The daemon:** `internal/mcpauthdaemon`, dispatched by `case "mcp-auth-broker"` in
-    `internaldaemon.Run`, with the name added to the usage line. Order:
-    1. take the liveness lock ([ID-5](#id-5));
-    2. seed every replica ([ID-7](#id-7));
-    3. bind and serve `{"op":"status"}` on the fronted socket;
-    4. on SIGTERM or the end of the jail, harvest (`PlanAdopt`) once, write audit, release, exit.
-
-    The self-check prints `OK:` with the record count, `NOTE:` for no records, and `FAIL:` for a
-    canonical file that does not parse, naming `yolo mcp-auth status`. That verb lands in
-    task 14, so until then the line names the file path instead. `hintcommands_test` enforces
-    this.
-  - **Environment:** add `YOLO_SERVICE_MCP_AUTH_BROKER_ENDPOINT` to `unknownlaunchenv.go`.
-- **Gates:** `go test ./internal/... ./packs`; `just check-ci`;
-  `go test -count=1 -run 'TestMcpAuthBroker|TestOpenAIAuthBroker|TestRemoteMcpServer|HostDaemon' ./integration`;
-  the nested-jail check, reporting `podman info --format '{{.Host.Security.Rootless}}'`.
-- **Fences:** no change to the Claude or OpenAI brokers. `HostServiceAdmittedOn` is unchanged.
-- **Commit:** `feat(mcp-auth): share Codex's user-level MCP sign-ins at launch and exit`
-- **Report:** red, green, the integration output (hashes only), and the nested-jail line.
-
-<a id="task-13"></a>**Task 13: live sync: watch, adopt, propagate.** *After 12.*
-
-- **Settled:** [§8.2](mcp-auth-sharing.md#82-adopt) (*"an `inotify`/FSEvents watch, with a 30 s
-  poll as the floor"*), and [§8.3](mcp-auth-sharing.md#83-propagate) (*"A replica whose lock
-  cannot be taken within 10 s is retried at 1, 2, 4 … 60 s and logged once; it is never written
-  without its lock."*). Two adoptions at once are serialized by the canonical lock, and the
-  later one wins.
-- **Tests first:** `internal/mcpauthdaemon/sync_test.go`. Two daemons on two share files over
-  one temporary state directory, with a fake clock for the poll and the backoff:
-  - A write in replica A reaches replica B within one poll. With inotify on Linux, assert it
-    arrives before the poll fires.
-  - B's lock held by a test descriptor: B is written after release, never before. The backoff
-    sequence is 1, 2, 4, 8, 16, 32, 60, 60 s, and it is logged once.
-  - A stale share file (lock free, `written_at` 11 minutes old) is skipped and removed.
-  - A share file whose lock is free and 1 minute old is skipped and kept.
-  - A sign-out in A removes the entry from B.
-  - Event order for one adoption: `adopt`, then `propagate` per replica.
-
-  Red: `go test ./internal/mcpauthdaemon -run Sync`.
-- **Change:** a watch per replica root directory (the root is opened beneath; watch its path),
-  and a poll ticker. Propagation reads `replicas/` under the canonical lock, filters by liveness
-  lock and pack, and writes through task 11's store code.
-- **Integration:** extend `integration/mcpauth_test.go` with
-  `TestMcpAuthBrokerPropagatesBetweenRunningJails`. Two workspaces with the same user config:
-  launch jail A detached, with a script that waits for a marker file; launch jail B, which
-  writes a new sign-in. Assert that A's store holds B's access hash within 10 s, and that A's
-  copy has no refresh token. Follow the harness's existing detached-launch pattern
-  (`rg -n 'detach' integration/harness_test.go`). If there is none, stop and report: the test
-  needs a harness change outside this fence.
-- **Gates:** `go test -race ./internal/mcpauthdaemon`; `just check-ci`;
-  `go test -count=1 -run TestMcpAuthBroker ./integration`.
-- **Commit:** `feat(mcp-auth): live sync between running Codex jails`
-
-<a id="task-14"></a>**Task 14: refresh, record states, and `yolo mcp-auth status`.** *After 13.*
-
-- **Settled:**
-  - [§8.4](mcp-auth-sharing.md#84-refresh-the-broker-is-the-single-refresher):
-    - refresh *"when a quarter of its lifetime or 10 minutes remain, whichever is later"*;
-    - discovery by *"RFC 9728 protected resource metadata, then RFC 8414"*;
-    - `invalid_grant` makes the record `dead` and removes it from every replica, with the line
-      naming `login_hint`;
-    - transient failures retry at 30 s, 1, 2, 5 min until expiry.
-  - [§8.6](mcp-auth-sharing.md#86-what-the-launch-prints): `yolo mcp-auth status` lists each
-    record's generation, expiry and last refresh, and never a token.
-  - [ID-6](#id-6), [ID-8](#id-8).
-- **The status object, as a contract** (`yolo.mcp-auth.status/1`; `--json` prints it, and the
-  plain form renders it):
-
-  ```json
-  {
-    "schema": "yolo.mcp-auth.status/1",
-    "agents": [
-      {
-        "pack": "codex",
-        "sharing": "live",
-        "servers": [
-          { "name": "linear", "scope": "user", "state": "live", "generation": 3,
-            "expires_at": "2026-11-04T13:00:00Z", "refreshed_at": "2026-11-04T12:00:00Z",
-            "refreshed_by": "yolo-work-a-3f2c", "next_step": "" },
-          { "name": "notion", "scope": "workspace", "state": "kept",
-            "next_step": "yolo config set mcp_servers.notion.url https://mcp.notion.com/mcp --user" }
-        ]
-      }
-    ]
-  }
-  ```
-
-  - `sharing` is `live`, `launch-boundary`, or `not-shared` with a `reason`.
-  - In a jail, `servers` lists only what this launch composed. On the host it lists every record
-    and every live replica.
-- **Discovery, in order:**
-  1. `GET <origin>/.well-known/oauth-protected-resource<path>`, then `<origin>/.well-known/oauth-protected-resource`;
-  2. from its `authorization_servers[0]`: `/.well-known/oauth-authorization-server<path>`, then
-     `/.well-known/openid-configuration`;
-  3. cache `token_endpoint` in the record.
-
-  The refresh is `POST token_endpoint` with `grant_type=refresh_token`, `refresh_token`,
-  `client_id` and `resource=<server url>`. A response with no new `refresh_token` keeps the old
-  one. A `token_type` of `DPoP` is not handled here; phase D handles it.
-- **Tests first:** `internal/mcpauthdaemon/refresh_test.go`, with an `httptest.NewTLSServer`
-  serving both metadata documents and the token endpoint, and the client injected (no environment
-  hatch):
-  - the schedule for a 1-hour token (refresh at 15 min left) and a 20-minute one (10 min left);
-  - two daemons, one refresh (count the token-endpoint hits);
-  - rotation keeps the new refresh token in canonical and none in any replica;
-  - `invalid_grant` makes the record `dead` and the replicas empty, writes the audit event `dead`,
-    and the launch line reads
-    `linear: its sign-in was revoked; sign in again inside any jail with codex mcp login linear`;
-  - a 503 retries at 30 s, then 1 min;
-  - discovery failure leaves the record unrefreshed, and status names it.
-
-  Then `internal/cli/mcpauth_test.go`: `yolo mcp-auth status` over a fixture state prints the
-  plain form; `--json` matches the object above; a token never appears in either (grep the
-  output for the fixture's token strings).
-  Red: `go test ./internal/mcpauthdaemon ./internal/cli -run 'Refresh|MCPAuth'`.
-- **Change:**
-  - A refresh scheduler in the daemon, under the per-record refresh lock
-    `<state>/codex.<identity>.refresh.lock`.
-  - The `status` handler.
-  - The verb `yolo mcp-auth` (`status`, with `--json`), added to `registry` in
-    [`dispatch.go`](../../internal/cli/dispatch.go), to `commandHelp` and to `subcommandUsage`.
-  - Route it early in `cli.Main` when in a jail, as `gh` and `git-remote` are, because it reads
-    a service endpoint.
-  - The tests that fail on a new verb (`TestEveryRegisteredCommandIsListedInHelp`,
-    `TestUsageListedCommandsAreRegistered`, `TestEveryRegisteredCommandAnswersHelp`,
-    `TestSubcommandUsageHasNoStaleEntries`, `TestUsageListsEveryParsedFlag`,
-    `TestEveryVerbDispatcherIsListed`) are its checklist.
-  - Task 12's self-check line now names `yolo mcp-auth status`.
-- **Gates:** `go test -race ./internal/mcpauthdaemon`; `go test ./internal/cli`; `just check-ci`;
-  `go test -count=1 -run TestMcpAuthBroker ./integration`.
-- **Commit:** `feat(mcp-auth): the broker refreshes shared sign-ins; yolo mcp-auth status`
-
-<a id="task-15"></a>**Task 15: Linux `yolo host`, and `mcp_sign_in_store`.** *After 12; independent of 13 and 14.*
-
-- **Settled:**
-  - [MA-D19](mcp-auth-sharing.md#decision-ledger): `mcp_sign_in_store` is user-scope, `"agent"`
-    (the default) or `"file"`, and is refused in project config naming the `--user` command.
-  - [MA-D20](mcp-auth-sharing.md#decision-ledger): at `yolo host`, on every OS, the default
-    leaves Codex on its own store, so its MCP sign-ins are not shared. The launch says so:
-    `codex keeps MCP sign-ins in its own credential store here, so they are not shared. To share
-    them: yolo config set mcp_sign_in_store file --user`.
-  - In a container jail the derive pins the file store whatever the key says
-    ([§10](mcp-auth-sharing.md#10-parity-every-backend-and-notch)).
-- **Tests first:**
-  - Config: `mcp_sign_in_store = "file"` in workspace config is refused with
-    `config.mcp_sign_in_store: is user config only; run yolo config set mcp_sign_in_store file --user`.
-  - Derive: `DeriveCtx.MCPSignInStore` `"file"` renders `mcp_oauth_credentials_store = "file"`;
-    `"agent"` renders no such key.
-  - The host producer writes a replica `{ "root": { "dir": <home> } }` only when the key is
-    `"file"`, and otherwise returns the line above.
-  - Integration is not possible for `yolo host` in this suite. Run the unit test of `yolo host
-    apply` in [`internal/entrypoint/hostrender.go`](../../internal/entrypoint/hostrender.go)'s
-    tests for the rendered key, and say in the commit what a human checks on a Linux host: two
-    `yolo host -- codex` sessions in two workspaces, one `codex mcp login linear`, and
-    `yolo mcp-auth status` showing one record.
-
-  Red: `go test ./internal/config ./internal/entrypoint ./internal/cli/run -run 'SignInStore|HostMCP'`.
-- **Change:**
-  - Add the key to `config.go`, `schema.go` and the user-only key list.
-  - `DeriveCtx.MCPSignInStore` is set to `"file"` by the container-jail callers and to the key's
-    value by host and macos-user callers.
-  - The Codex derive's branch.
-  - The host launch path writes a share file and spawns the daemon for the agent that
-    `yolo host --` runs ([§10](mcp-auth-sharing.md#10-parity-every-backend-and-notch) table,
-    *Daemon admitted*); `rg -n 'startLoopholes' internal/cli` shows whether `yolo host` already
-    spawns host daemons. If it does not, stop and report: that is a framework change outside
-    this plan.
-- **Gates:** `go test ./internal/...`; `just check-ci`.
-- **Commit:** `feat(mcp-auth): share Codex's sign-ins at yolo host when mcp_sign_in_store is file`
-
-### Phases C to E: outline, re-planned when phase B lands
-
-Each of these needs a planning pass at the commit phase B lands on. Their settled behavior is
-the design's; what is recorded here is what that pass must start from.
-
-- **Phase C, slice 2** ([§16](mcp-auth-sharing.md#16-what-i-would-build-in-order) item 3):
-  - the `proper-lockfile` and `mkdir-heartbeat` protocols;
-  - the opencode and Claude adapters (Claude in view mode,
-    [OQ-MA3](mcp-auth-sharing.md#decision-ledger));
-  - pi, after its lock fix ([§11](mcp-auth-sharing.md#11-existing-state-on-the-day-it-ships));
-  - the Apple Container launch-boundary mode and admission (`HostServiceAdmittedOn`), and the
-    macos-user columns, each behind its witness in a Mac design doc.
-
-  The pi lock fix is its own task first: `packs/pi/pack.toml`'s `session_homes` link to
-  `mcp-auth.json`, and pi's lock beside the link.
-- **Phase D, one sign-in** (item 4):
-  - `sign_in` and `mcp_sign_in` (user-scope only, refused in workspace config);
-  - `oauth.client_secret_command`, also user-scope only
-    ([MA-D26](mcp-auth-sharing.md#decision-ledger));
-  - the Claude adoption and write-back under `.storage-write.lock`;
-  - `yolo mcp-auth header`, which writes the `header` audit event and refuses a server this
-    launch did not compose;
-  - `yolo mcp-auth logout` and `login`;
-  - the header-route renders for Codex (`http_headers_helper`) and pi.
-
-  It is gated on the measurements in
-  [§9.3](mcp-auth-sharing.md#93-adopting-a-sign-in-an-agent-already-has) and item 4.
-
-  **Status (2026-11-06):** the first slice is built: `sign_in` (user scope only), the Claude
-  adapter (`[[mcp_auth]]` in `packs/claude/pack.toml`, `key` and `match` in its `derive.lua`),
-  adoption, refresh, write-back and sign-out ([ID-12](#id-12) to [ID-17](#id-17)), the launch
-  line, and the `once` rows of the broker's status. Not built, and still open: `mcp_sign_in`
-  (the user-wide half of [OQ-MA5](mcp-auth-sharing.md#decision-ledger)),
-  `oauth.client_secret_command`, `yolo mcp-auth header`, `login`, `logout` and `status`, and
-  the header-route renders for Codex and pi. Until that route ships, the source agent keeps a
-  second, plain Slack entry beside its plugin's; nothing withholds it, and the header route
-  replaces it ([OQ-MA9](mcp-auth-sharing.md#OQ-MA9), ruled B). The [§9.3](mcp-auth-sharing.md#93-adopting-a-sign-in-an-agent-already-has) measurements
-  (Claude keeps working with no `refreshToken`; Slack refreshes with the client id alone) are
-  the owner's end-to-end check of this slice. The first was observed on a real Linux host on
-  2026-11-13; a refresh by the client id alone has not been observed yet.
-
-  **Status (2026-11-12):** three more pieces are built:
-  - `yolo mcp-auth header` ([ID-22](#id-22));
-  - pi's header-route render ([ID-23](#id-23));
-  - pi's remote form ([ID-24](#id-24)).
-
-  So pi gets a Slack sign-in that Claude made, with no sign-in of its own. That holds in a podman
-  jail on Linux whose broker runs, and at `yolo host -- pi` on Linux. Still not built:
-  - `mcp_sign_in`;
-  - `oauth.client_secret_command`;
-  - `login`, `logout` and `status`;
-  - Codex's header-route render, since Codex 0.145.0 has no `http_headers_helper`.
-
-  The owner checked it on a real Linux host on 2026-11-13: in `yolo host -- pi`, Slack's MCP
-  server worked with the one sign-in. A podman jail's `yolo -- pi` has not been checked by hand.
-
-  **Parity follow-ups for this slice:**
-
-  - *Apple Container and podman on macOS:* built (2026-11-06), the launch-boundary mode
-    ([ID-19](#id-19)); the lock over the VM share and the end-to-end adoption are
-    [Mac witnesses](mcp-auth-sharing.md#mac-checks), not yet taken.
-  - *macos-user:* built (2026-11-06), the session-long poll ([ID-20](#id-20)) on the session's
-    bridge file; whether Claude uses that file and not the Keychain there is a
-    [Mac witness](mcp-auth-sharing.md#mac-checks), not yet taken.
-  - *`yolo host` on Linux:* built (2026-11-12), [ID-21](#id-21), on by default
-    ([OQ-MA10](mcp-auth-sharing.md#OQ-MA10)): the session-long poll on the real home's
-    `~/.claude/.credentials.json`. Owner-checked on a real Linux host 2026-11-13: with Slack's
-    Claude Code plugin signed in and `sign_in = "once"`, `yolo audit --service mcp-auth` recorded
-    `mcp-auth adopt slack (generation 1)`, jail field `host`.
-  - *`yolo host` on a Mac:* not built and not planned. Host Claude keeps its sign-ins in the
-    Keychain; the line stays, reworded to name the Keychain, until the Keychain design on the
-    [roadmap](../plans/roadmap.md) exists.
-  - *Credential-view mode:* each workspace has its own Claude store; slice 2's view adapter.
-- **Phase E, slice 3** (item 5): the store route, then Copilot, agy, Muse and omp as their
-  facts arrive.
-- **The brokercore and framework migration.** When
-  [`pack-brokers.md`](pack-brokers.md) lands its framework pieces (the readout request, a generic
-  per-launch input token, a framework credential fence), move this broker onto them. Do not
-  re-implement them in parallel. See
-  [Coherence with the pack-broker design](#coherence-with-the-pack-broker-design).
+### Task m1: Live sync between running Codex jails — watch, adopt, propagate
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/mcpauthdaemon/`, `integration/mcpauth_test.go`
+- **Creates:** `internal/mcpauthdaemon/sync_test.go`
+- **Criteria:**
+  - **c1:** Directory watch using Linux `unix.InotifyInit1` (plus 30 s poll floor on every platform) detects store writes in running replica directories.
+  - **c2:** Canonical lock adoption (`PlanAdopt`) and live sibling propagation check each target's liveness lock (`ID-5`), clean up stale share files (`lock` free and `written_at` > 10 minutes), retry locked replicas at 1..60 s backoff logged once, and never write without the replica lock.
+  - **c3:** The Codex native-origin boundary is preserved (unknown native entries are never promoted or shared); `internal/mcpauthdaemon/sync_test.go` and `TestMcpAuthBrokerPropagatesBetweenRunningJails` in `integration/mcpauth_test.go` pass.
+- **Tests first:** add `internal/mcpauthdaemon/sync_test.go` (two daemons on two share files over one temporary state directory with an injected clock for poll and 1, 2, 4, 8, 16, 32, 60, 60 s backoff logged once, stale >10 m share cleanup, fresh free-lock share skip, sign-out propagation, `adopt` then `propagate` event order) and `TestMcpAuthBrokerPropagatesBetweenRunningJails` in `integration/mcpauth_test.go`.
+- **Change:** watch each replica root directory (`unix.InotifyInit1` on Linux, 30 s poll floor everywhere) and propagate adopted updates across live replica share files in the broker's state directory under the canonical lock and per-replica liveness lock (`ID-5`, [§8.2](mcp-auth-sharing.md#82-adopt), [§8.3](mcp-auth-sharing.md#83-propagate)).
+- **Verify:** `go test -race -timeout 60s ./internal/mcpauthdaemon && go test -count=1 -timeout 300s -run '^TestMcpAuthBroker' ./integration`
+
+### Task m2: Per-agent refresh scheduler, dead record handling, and agents readout in yolo mcp-auth status
+
+- **Seat:** build
+- **After:** m1
+- **Waits on questions:** none
+- **Scope:** `internal/mcpauthdaemon/`, `internal/cli/mcpauthstatus.go`, `internal/cli/mcpauth_test.go`
+- **Creates:** `internal/mcpauthdaemon/refresh_test.go`
+- **Criteria:**
+  - **c1:** Per-agent refresh scheduler uses `CanonicalStore.LockRefresh` (`ID-6`) and `mcpauth.TokenClient` to refresh at a quarter of lifetime or 10 minutes remaining (whichever is later), with 30 s, 1, 2, 5 min transient retry and rotation keeping the new refresh token canonical-only.
+  - **c2:** `invalid_grant` transitions the record to `dead`, removes its replica entries, writes the `dead` audit event, and emits the `login_hint` line.
+  - **c3:** Both daemon `handleStatus` and host `readMCPStatusHost` populate `"agents"` in `yolo.mcp-auth.status/1` with token-free plain and `--json` output, and daemon `--self-check` `FAIL:` lines name `yolo mcp-auth status`.
+- **Tests first:** add `internal/mcpauthdaemon/refresh_test.go` (using `httptest.NewTLSServer` for RFC 9728/8414 discovery and token endpoint: 1 h vs 20 m schedule, two daemons/one refresh, rotation, `invalid_grant` -> `dead` + replica removal + audit `dead` + `login_hint`, 503 retry schedule, discovery failure) and extend `internal/cli/mcpauth_test.go` for `"agents"` plain/`--json` output and zero token leakage.
+- **Change:** implement the per-agent refresh scheduler under `<state>/<pack>.<identity>.refresh.lock` (`ID-6`, [§8.4](mcp-auth-sharing.md#84-refresh-the-broker-is-the-single-refresher)), populate `"agents"` in `yolo.mcp-auth.status/1` in both `handleStatus` and `readMCPStatusHost` (`ID-8`), and update `--self-check` `FAIL:` lines to name `yolo mcp-auth status`.
+- **Verify:** `go test -race -timeout 60s ./internal/mcpauthdaemon && go test -short -timeout 60s ./internal/cli`
+
+### Task m3: Linux yolo host Codex sharing and mcp_sign_in_store config key
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/config/`, `internal/agentcfg/luahook/`, `internal/entrypoint/`, `internal/cli/host.go`, `internal/cli/hostrun.go`, `internal/cli/hostmcponce.go`, `internal/cli/config_ref.txt`, `packs/codex/derive.lua`
+- **Criteria:**
+  - **c1:** User-only `mcp_sign_in_store` (`"agent"` default or `"file"`) is added to `config.go`, `schema.go`, and `config_ref.txt`, and refused in workspace config naming `yolo config set mcp_sign_in_store file --user` (`MA-D19`).
+  - **c2:** `DeriveCtx.MCPSignInStore` is set to `"file"` in container jails and to the config value on host/macos-user callers; `packs/codex/derive.lua` renders `mcp_oauth_credentials_store = "file"` only when `"file"`.
+  - **c3:** Linux `yolo host` writes a `{ "root": { "dir": <home> } }` replica share and spawns `mcp-auth-broker` when `mcp_sign_in_store = "file"`, and otherwise emits the `MA-D20` not-shared notice naming `yolo config set mcp_sign_in_store file --user`.
+- **Tests first:** add red-first tests in `internal/config/`, `internal/entrypoint/`, and `internal/cli/` covering workspace refusal of `mcp_sign_in_store`, `DeriveCtx.MCPSignInStore` `"file"` vs `"agent"` Codex rendering, and Linux `yolo host` replica share vs `MA-D20` notice.
+- **Change:** wire `mcp_sign_in_store` (`MA-D19`, `MA-D20`, [§10](mcp-auth-sharing.md#10-parity-every-backend-and-notch)) through config, `DeriveCtx`, `packs/codex/derive.lua`, and the Linux `yolo host` launch path.
+- **Verify:** `go test -short -timeout 60s ./internal/config ./internal/agentcfg/luahook ./internal/entrypoint ./internal/cli ./internal/cli/run`
+
+### Task m4: User-wide mcp_sign_in = "once" opt-in and oauth.client_secret_command
+
+- **Seat:** build
+- **After:** m3
+- **Waits on questions:** none
+- **Scope:** `internal/config/`, `internal/cli/config_ref.txt`, `internal/cli/run/mcpauthshare.go`, `internal/mcpauth/`, `internal/mcpauthdaemon/`
+- **Criteria:**
+  - **c1:** User-only `mcp_sign_in` (`"per_agent"` default or `"once"`) per [OQ-MA5](mcp-auth-sharing.md#decision-ledger) opts in all user-level servers while honoring per-server `sign_in = "per_agent"` opt-out and emitting a fallback notice when a server has no sign-in point.
+  - **c2:** User-only `oauth.client_secret_command` per [MA-D26](mcp-auth-sharing.md#decision-ledger) is refused in workspace config, never rendered into any agent config, and executed on the host during broker refresh.
+- **Tests first:** add red-first tests in `internal/config/`, `internal/cli/run/`, `internal/mcpauth/`, and `internal/mcpauthdaemon/` covering user-only `mcp_sign_in` + per-server opt-out + fallback notice, workspace refusal of `oauth.client_secret_command`, non-rendering into agent configs, and host-side command execution during refresh.
+- **Change:** implement user-only `mcp_sign_in` ([OQ-MA5](mcp-auth-sharing.md#decision-ledger)) and user-only `oauth.client_secret_command` (`MA-D26`) across config validation, `config_ref.txt`, share composition, and broker refresh.
+- **Verify:** `go test -short -timeout 60s ./internal/config ./internal/cli/run ./internal/mcpauth ./internal/mcpauthdaemon`
+
+### Task m5: Additional lock protocols (proper-lockfile, mkdir-heartbeat) and opencode + pi store adapters
+
+- **Seat:** build
+- **After:** m2
+- **Waits on questions:** none
+- **Scope:** `internal/mcpauth/`, `internal/packdecl/`, `packs/opencode/`, `packs/pi/`
+- **Criteria:**
+  - **c1:** `internal/mcpauth/` implements beneath-root, no-follow `proper-lockfile` and `mkdir-heartbeat` lock protocols (replacing the slice-1 load refusal).
+  - **c2:** `packs/opencode/` and `packs/pi/` declare `[[mcp_auth]]` and `yolo.mcp_auth` key/match adapters (including any remaining pi `mcp-auth.json` lock/session-home fix), while Claude remains whole-store per [OQ-MA3](mcp-auth-sharing.md#decision-ledger).
+- **Tests first:** add red-first tests in `internal/mcpauth/` for beneath-root no-follow `proper-lockfile` and `mkdir-heartbeat` lock acquisition/staleness/symlink-refusal, and in `internal/agentcfg/luahook/` / `internal/packdecl/` for `opencode` and `pi` `[[mcp_auth]]` + `yolo.mcp_auth` round-trips.
+- **Change:** implement `proper-lockfile` and `mkdir-heartbeat` in `internal/mcpauth/`, and add `[[mcp_auth]]` + `yolo.mcp_auth` declarations to `packs/opencode/` and `packs/pi/` ([§6](mcp-auth-sharing.md#6-what-an-agent-pack-declares), [§11](mcp-auth-sharing.md#11-existing-state-on-the-day-it-ships)).
+- **Verify:** `go test -race -timeout 60s ./internal/mcpauth && go test -short -timeout 60s ./internal/packdecl ./internal/agentcfg/luahook ./packs`
+
+### Task m6: Pack-delivered bundle scope composition ([OQ-MA2](mcp-auth-sharing.md#decision-ledger))
+
+- **Seat:** build
+- **After:** m4
+- **Waits on questions:** none
+- **Scope:** `internal/packload/`, `internal/cli/configwhy.go`, `internal/cli/run/mcpauthshare.go`
+- **Criteria:**
+  - **c1:** Remote MCP servers inside pack-delivered bundles inherit the selecting pack's scope in `MCPServerScopes`, `yolo config why`, and the broker share producer per [OQ-MA2](mcp-auth-sharing.md#decision-ledger).
+  - **c2:** Externally installed bundles remain unknown servers and are never promoted or shared.
+- **Tests first:** add red-first tests in `internal/packload/`, `internal/cli/`, and `internal/cli/run/` verifying pack-delivered bundle scope inheritance (user-selected pack -> user scope; `-p` pack -> workspace scope) and non-sharing of externally installed bundles.
+- **Change:** extend `MCPServerScopes`, `configwhy.go`, and `mcpauthshare.go` to attribute pack-delivered bundle servers to the selecting pack's scope ([OQ-MA2](mcp-auth-sharing.md#decision-ledger)).
+- **Verify:** `go test -short -timeout 60s ./internal/packload ./internal/cli ./internal/cli/run`
+
+### Task m7: Update reference and user docs for MCP auth sharing
+
+- **Seat:** docs
+- **After:** m5, m6
+- **Waits on questions:** none
+- **Scope:** `docs/reference/mcp-configuration.md`, `docs/reference/loophole-system.md`, `docs/reference/context-mounts.md`, `docs/reference/pack-system.md`, `userguide/reference/settings-per-setup.md`
+- **Criteria:**
+  - **c1:** Reference and user docs reflect the shipped remote `mcp_servers` form, scope attribution, `mcp-auth-broker` loophole and mount fence, `yolo mcp-auth status|header`, `[[mcp_auth]]`, `mcp_remote_transports`, `mcp_sign_in_store`, `mcp_sign_in`, and `oauth.client_secret_command`.
+  - **c2:** No doc claims `yolo mcp-auth login` (`MA-D13`, withdrawn by `MS-R2`) or `yolo mcp-auth logout`.
+- **Tests first:** `go test -short -timeout 60s ./internal/setupcensus ./internal/cli` (verify census/doc parity tests stay green).
+- **Change:** update the five documentation files in scope to match the implemented MCP auth sharing surface.
+- **Verify:** `go test -short -timeout 60s ./internal/setupcensus ./internal/cli`
 
 ## Ships with
 
@@ -1539,9 +624,9 @@ the design's; what is recorded here is what that pass must start from.
     - audit (task 10);
     - the planners and store (task 11);
     - the producer and daemon (task 12);
-    - sync (task 13);
-    - refresh and status (task 14);
-    - the host key (task 15).
+    - sync (Task m1);
+    - refresh and status (Task m2);
+    - the host key (Task m3).
   - Integration, in `integration/mcp_test.go`: `TestRemoteMcpServerIsWithheldFromAnAgentWithNoRemoteForm`
     and `TestRemoteMcpServerReachesCodex`.
   - Integration, in `integration/mcpauth_test.go`: `TestMcpAuthBrokerSeedsAndHarvestsCodex` and
@@ -1563,7 +648,7 @@ the design's; what is recorded here is what that pass must start from.
   - `config_ref.txt` (task 2).
 - **Surfaces:**
   - the launch block (task 12);
-  - `yolo mcp-auth status` (task 14);
+  - `yolo mcp-auth status` (`once` rows built; `"agents"` readout in Task m2) and `yolo mcp-auth header` (`ID-22`);
   - the self-check lines;
   - the audit events (`yolo audit --service mcp-auth`);
   - `YOLO_SERVICE_MCP_AUTH_BROKER_ENDPOINT`.
@@ -1594,8 +679,8 @@ the design's; what is recorded here is what that pass must start from.
 
 ## Blockers
 
-- **B1, separate live-use gate before task 13's running-client claim:** does **Codex 0.166.0** (the local `codex --version` result at `c62ca3ce0`) re-read `.credentials.json` when a broker writes it while that same Codex process is running, including at reconnect or after an expired access token? No such behavior has been measured. Synthetic store and static render tests do not answer it. A real sign-in witness is not authorized in this planning pass. If it reads only at start, the propagated file reaches the next process; restate the running-process promise before task 13 claims it. This gate does not block tasks 7, 8, 10, 11 or synthetic seed/harvest.
-- **B2, independent dialect gate before pi, Copilot or agy render a remote form:** this hand-off has no recorded version-matched remote-dialect witness for those agents. Capture matching source/public documentation and a synthetic render/parse witness before adding each declaration. A `--version` result alone is insufficient; no interactive CLI, login, endpoint request, or real credential read is authorized here. B2 does not block Codex Phase B or already-rendered Claude/opencode; unsupported agents remain withheld with the existing boot notice.
+- **B1, separate live-use gate before Task m1's running-client claim:** does **Codex 0.166.0** (the local `codex --version` result at `c62ca3ce0`) re-read `.credentials.json` when a broker writes it while that same Codex process is running, including at reconnect or after an expired access token? No such behavior has been measured. Synthetic store and static render tests do not answer it. A real sign-in witness is not authorized in this planning pass. If it reads only at start, the propagated file reaches the next process; restate the running-process promise before Task m1 claims it. This gate does not block synthetic seed/harvest or unit/integration sync tests.
+- **B2, independent dialect gate before Copilot or agy render a remote form:** this hand-off has no recorded version-matched remote-dialect witness for those agents (pi's HTTP remote form is built in `ID-24`). Capture matching source/public documentation and a synthetic render/parse witness before adding each declaration. A `--version` result alone is insufficient; no interactive CLI, login, endpoint request, or real credential read is authorized here. Unsupported agents remain withheld with the existing boot notice.
 - **No design question is open.** B1 and B2 are evidence gates, not owner approvals for the independent foundation tasks.
 
 ## Coherence with the pack-broker design
@@ -1608,8 +693,8 @@ where they land:
 
 | Its ask | Answer | Lands in |
 | :--- | :--- | :--- |
-| **Audit:** adopt, refresh, sign-out, dead, each header, `service = "mcp-auth"`, never a token | Adopted, plus `seed` and `harvest` when they write ([ID-10](#id-10), [MA-D22](mcp-auth-sharing.md#decision-ledger)) | Task 10 (the fields), tasks 12 to 14 (the events), phase D (`header`) |
-| **Readout:** the same answer as `yolo mcp-auth status`, over the broker's endpoint | Adopted: one object, `yolo.mcp-auth.status/1`, served for `{"op":"status"}` ([ID-8](#id-8), [MA-D23](mcp-auth-sharing.md#decision-ledger)) | Task 12 (the op), task 14 (the object) |
+| **Audit:** adopt, refresh, sign-out, dead, each header, `service = "mcp-auth"`, never a token | Adopted, plus `seed` and `harvest` when they write ([ID-10](#id-10), [MA-D22](mcp-auth-sharing.md#decision-ledger)) | Task 10 (the fields), Task 12 and Tasks m1–m2 (the events), `ID-22` (`header`) |
+| **Readout:** the same answer as `yolo mcp-auth status`, over the broker's endpoint | Adopted: one object, `yolo.mcp-auth.status/1`, served for `{"op":"status"}` ([ID-8](#id-8), [MA-D23](mcp-auth-sharing.md#decision-ledger)) | Task 12 (the op), `once` rows built, Task m2 (`"agents"` readout) |
 | **Fence:** the canonical store fenced from `mounts` | **Built:** selected host-daemon loophole state directories are fenced, read-only mounts included; see `internal/config/brokerfence_test.go` | Task 9 (already built) |
 | **Shared code:** the framework's lifecycle, supervision and declarations | Adopted for what exists: the spawned-loophole lifecycle (`startExternalService`, `daemonSupervisor`, `stopService`/`detachService`), the loopback-TLS front, `needs`, and the manifest. Not `brokercore`, which is the call layer ([Don't](#dont)) | Task 12 |
 
