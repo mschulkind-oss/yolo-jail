@@ -13,7 +13,7 @@ import (
 
 // doorwayLaunchOutput is a launch's output naming its AWS doorway, as a keeper at macos-user
 // prints it (startMacosUserDoorways), relayed to the launch's stderr.
-const doorwayLaunchOutput = `keeper: started, pid 81000
+const doorwayLaunchOutput = `Started the background yolo process (pid 81000).
 Opened the "aws-auth" doorway (pack "aws-auth", pid 81099) on 127.0.0.1:53111 for this launch, outside the sandbox: it serves every macos-user session of this workspace
 `
 
@@ -79,7 +79,7 @@ func TestLaunchOwnedPIDsReadsEveryStartLine(t *testing.T) {
 		"Started the \"wire-bridge\" service (pack \"wire-bridge\", pid 202) on 127.0.0.1:2 for this launch\n" +
 		"Started a local connection to the host's \"aws-auth\" service (pack \"aws-auth\", pid 252) on 127.0.0.1:3\n" +
 		"yolo: the \"wire-bridge\" service is back (pid 303) on 127.0.0.1:2 for claude.\n" +
-		"keeper: started, pid 404\n"
+		"Started the background yolo process (pid 404).\n"
 	got := launchOwnedPIDs(out)
 	for _, pid := range []string{"101", "202", "252", "303"} {
 		if !got[pid] {

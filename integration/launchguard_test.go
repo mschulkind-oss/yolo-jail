@@ -50,7 +50,7 @@ func TestASIGINTBeforeTheKeeperLeavesNoPackTree(t *testing.T) {
 	// The interrupt is meant to land before the keeper's spawn. Should a fast build have let the
 	// launch get that far first, the keeper owns the tree and unwinds it: wait for it, and the
 	// claim below holds all the same.
-	if m := regexp.MustCompile(`keeper: started, pid (\d+)`).FindStringSubmatch(run.combined()); m != nil {
+	if m := regexp.MustCompile(`Started the background yolo process \(pid (\d+)\)\.`).FindStringSubmatch(run.combined()); m != nil {
 		keeper, _ := strconv.Atoi(m[1])
 		t.Logf("the launch reached its keeper (pid %d) before the interrupt; waiting for its unwind", keeper)
 		if !awaitProcessGone(keeper, 2*time.Minute) {

@@ -253,23 +253,28 @@ func TestMacosUserTwoConcurrentLaunchesOfOneWorkspace(t *testing.T) {
 // "this workspace's Seatbelt host services".
 func hd10KeeperRole(out string) string {
 	switch {
-	case strings.Contains(out, "keeper: yolo internal daemon jail-keeper will hold this workspace's macos-user host services"),
-		strings.Contains(out, "keeper: yolo internal daemon jail-keeper will hold this workspace's Seatbelt host services"):
+	case strings.Contains(out, "A background yolo process keeps this workspace's macos-user host services"),
+		strings.Contains(out, "A background yolo process keeps this workspace's Seatbelt host services"):
 		return "spawned"
-	case strings.Contains(out, "keeper: joined yolo internal daemon jail-keeper (pid "):
+	case strings.Contains(out, "Joined the background yolo process (pid "):
 		return "joined"
 	}
 	return "none"
 }
 
-// hd10KeeperPID is the pid the spawning launch's "keeper: started, pid N" line names, 0 for none.
+// hd10KeeperPID is the pid the spawning launch's "Started the background yolo process (pid N)." line names, 0 for none.
 func hd10KeeperPID(out string) int {
-	const lead = "keeper: started, pid "
+	const lead = "Started the background yolo process (pid "
 	i := strings.Index(out, lead)
 	if i < 0 {
 		return 0
 	}
-	n, _ := strconv.Atoi(strings.Fields(out[i+len(lead):] + " ")[0])
+	rest := out[i+len(lead):]
+	end := 0
+	for end < len(rest) && rest[end] >= '0' && rest[end] <= '9' {
+		end++
+	}
+	n, _ := strconv.Atoi(rest[:end])
 	return n
 }
 
@@ -766,11 +771,11 @@ func TestMacosUserHD10VerdictsNameEachCase(t *testing.T) {
 	}
 
 	// The keeper assertion: one spawns and one joins, and the two are told one file and one token.
-	spawned := "keeper: yolo internal daemon jail-keeper will hold this workspace's macos-user host services (x)"
+	spawned := "A background yolo process keeps this workspace's macos-user host services (x) running until the last macos-user session quits. Its log: /l"
 	// A Seatbelt setup's keeper names its own key (run.macosUserKeyServices, JL-D37), and the
 	// 2026-11-05 macos-user run spawned one: a parser reading only the line above called it "none".
-	spawnedSeatbelt := "keeper: yolo internal daemon jail-keeper will hold this workspace's Seatbelt host services (x)"
-	joined := "keeper: joined yolo internal daemon jail-keeper (pid 7), which holds"
+	spawnedSeatbelt := "A background yolo process keeps this workspace's Seatbelt host services (x) running until the last Seatbelt session quits. Its log: /l"
+	joined := "Joined the background yolo process (pid 7), which keeps"
 	same := map[string]string{"A_DURING_VAR": "/tmp/s/x.endpoint", "A_DURING_TOKENHASH": "11"}
 	sameB := map[string]string{"B_DURING_VAR": "/tmp/s/x.endpoint", "B_DURING_TOKENHASH": "11"}
 	for _, tc := range []struct {
@@ -790,7 +795,7 @@ func TestMacosUserHD10VerdictsNameEachCase(t *testing.T) {
 			t.Errorf("%s: hd10KeeperFailure = %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	if pid := hd10KeeperPID("x\nkeeper: started, pid 4242\ny"); pid != 4242 {
+	if pid := hd10KeeperPID("x\nStarted the background yolo process (pid 4242).\ny"); pid != 4242 {
 		t.Errorf("hd10KeeperPID = %d, want 4242", pid)
 	}
 	if s := hd10Script("/s", "V", "A", "B", true); !strings.Contains(s, "_TOKENHASH=") {
