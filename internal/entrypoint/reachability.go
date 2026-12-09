@@ -438,6 +438,7 @@ func ProbeServiceReachability(e *Env) {
 	// missing endpoint file printed under a paragraph about pasta sends the reader to
 	// the wrong machine entirely.
 	var unreachable, unusable []string
+	var unpublished []*reachabilityResult
 	native, user := nativeSandbox(e), e.Getenv("USER")
 	for _, res := range results {
 		if res == nil {
@@ -448,7 +449,11 @@ func ProbeServiceReachability(e *Env) {
 			unreachable = append(unreachable, res.svc.name)
 		}
 		unusable = append(unusable, res.svc.name)
-		e.warn(reachabilityWarning(*res))
+		if res.fault == faultUnpublished {
+			unpublished = append(unpublished, res)
+		} else {
+			e.warn(reachabilityWarning(*res))
+		}
 		jailhistory.AppendBestEffort(e.WorkspaceDir(), jailhistory.Event{
 			Launch:  e.Getenv(paths.LaunchIDEnv),
 			By:      jailhistory.SideJail,
@@ -456,6 +461,11 @@ func ProbeServiceReachability(e *Env) {
 			Service: res.svc.name,
 			Reason:  res.err.Error(),
 		})
+	}
+	if len(unpublished) == 1 {
+		e.warn(reachabilityWarning(*unpublished[0]))
+	} else if len(unpublished) > 1 {
+		e.warn(unpublishedSummaryWarning(unpublished, native))
 	}
 
 	if len(unusable) == 0 {
@@ -1035,4 +1045,31 @@ func reachabilityWarning(res reachabilityResult) string {
 		return "Warning: the jail cannot connect to the host service '" + res.svc.name + "' at " +
 			target + ": " + res.err.Error()
 	}
+}
+
+// unpublishedSummaryWarning consolidates multiple faultUnpublished verdicts into
+// one concise warning naming every affected service, instead of repeating the
+// multi-line per-service block for each missing endpoint file.
+func unpublishedSummaryWarning(results []*reachabilityResult, native bool) string {
+	names := make([]string, len(results))
+	dir := filepath.Dir(results[0].svc.path)
+	sameDir := true
+	for i, res := range results {
+		names[i] = res.svc.name
+		if filepath.Dir(res.svc.path) != dir {
+			sameDir = false
+		}
+	}
+	location := "their endpoint files"
+	if sameDir && dir != "" && dir != "." {
+		location = "their endpoint files in " + dir
+	}
+	why := "  The host services never started for this jail, or this jail's services directory was\n" +
+		"  removed after the container mounted it. Restart the jail to get a new one."
+	if native {
+		why = "  The host services never started, or this session's services directory\n" +
+			"  was removed while the launch ran. Restart the jail to get a new one."
+	}
+	return fmt.Sprintf("Warning: %d host services (%s) have no usable connection details: %s are missing or incomplete.\n%s",
+		len(names), strings.Join(names, ", "), location, why)
 }

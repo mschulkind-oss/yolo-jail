@@ -1628,3 +1628,121 @@ func TestProbeServiceReachabilityOnAttachEmitsAttachRefusalWording(t *testing.T)
 		t.Error("expected attach ProbeServiceReachability to record a service refusal")
 	}
 }
+
+// TestReachabilityProbeConsolidatesMultipleUnpublishedEndpoints pins the
+// consolidated warning summary when multiple (or all) expected endpoint files
+// are missing, while TestReachabilityProbeAttributesAnUnpublishedEndpoint keeps
+// the single-endpoint warning behavior pinned.
+func TestReachabilityProbeConsolidatesMultipleUnpublishedEndpoints(t *testing.T) {
+	shrinkReachabilityBudget(t)
+
+	t.Run("multiple missing endpoints in one directory", func(t *testing.T) {
+		dir := servicesDir(t)
+		vars := map[string]string{
+			"JAIL_HOME": t.TempDir(),
+			paths.ServiceEnvVarPrefix + "WIRE_BRIDGE" + paths.ServiceEnvVarSuffix:         filepath.Join(dir, "wire-bridge"+paths.ServiceEndpointExt),
+			paths.ServiceEnvVarPrefix + "CLAUDE_OAUTH_BROKER" + paths.ServiceEnvVarSuffix: filepath.Join(dir, "claude-oauth-broker"+paths.ServiceEndpointExt),
+			paths.ServiceEnvVarPrefix + "HOST_PROCESSES" + paths.ServiceEnvVarSuffix:      filepath.Join(dir, "host-processes"+paths.ServiceEndpointExt),
+			paths.ServiceEnvVarPrefix + "JOURNAL" + paths.ServiceEnvVarSuffix:             filepath.Join(dir, "journal"+paths.ServiceEndpointExt),
+		}
+
+		got := probeWarnings(t, vars)
+		if n := strings.Count(got, "Warning:"); n != 1 {
+			t.Errorf("expected exactly 1 consolidated Warning block, got %d:\n%s", n, got)
+		}
+		if strings.Contains(got, "has no usable connection details") {
+			t.Errorf("must not repeat the per-service singular warning block:\n%s", got)
+		}
+		if !strings.Contains(got, "4 host services") {
+			t.Errorf("expected count of affected services in summary, got:\n%s", got)
+		}
+		if !strings.Contains(got, dir) {
+			t.Errorf("expected shared services directory %q in summary, got:\n%s", dir, got)
+		}
+
+		expectedOrder := []string{"claude-oauth-broker", "host-processes", "journal", "wire-bridge"}
+		prevIdx := -1
+		for _, svc := range expectedOrder {
+			idx := strings.Index(got, svc)
+			if idx < 0 {
+				t.Fatalf("consolidated warning must name service %q, got:\n%s", svc, got)
+			}
+			if idx <= prevIdx {
+				t.Errorf("services must appear in deterministic sorted order (%v), got:\n%s", expectedOrder, got)
+			}
+			prevIdx = idx
+		}
+
+		// With an escalating disposition, the consolidated warning still pairs with
+		// the launch refusal naming all affected services.
+		vars[paths.HostLoopbackEnvVar] = paths.HostLoopbackRequested
+		gotFatal, err := runProbe(t, vars)
+		if err == nil {
+			t.Fatal("expected refusal when disposition escalates and multiple endpoints are missing")
+		}
+		for _, svc := range expectedOrder {
+			if !strings.Contains(err.Error(), svc) {
+				t.Errorf("refusal error must name %q, got: %v", svc, err)
+			}
+		}
+		if n := strings.Count(gotFatal, "Warning:"); n != 1 {
+			t.Errorf("expected 1 consolidated Warning block even when escalating, got %d:\n%s", n, gotFatal)
+		}
+	})
+
+	t.Run("multiple missing endpoints across different directories", func(t *testing.T) {
+		dirA := servicesDir(t)
+		dirB := servicesDir(t)
+		got := probeWarnings(t, map[string]string{
+			"JAIL_HOME": t.TempDir(),
+			paths.ServiceEnvVarPrefix + "HOST_PROCESSES" + paths.ServiceEnvVarSuffix: filepath.Join(dirA, "host-processes"+paths.ServiceEndpointExt),
+			paths.ServiceEnvVarPrefix + "JOURNAL" + paths.ServiceEnvVarSuffix:        filepath.Join(dirB, "journal"+paths.ServiceEndpointExt),
+		})
+		if n := strings.Count(got, "Warning:"); n != 1 {
+			t.Errorf("expected 1 consolidated Warning block, got %d:\n%s", n, got)
+		}
+		if !strings.Contains(got, "2 host services (host-processes, journal)") {
+			t.Errorf("expected both services named in summary, got:\n%s", got)
+		}
+		if strings.Contains(got, dirA) || strings.Contains(got, dirB) {
+			t.Errorf("when missing endpoints live in different directories, summary should not claim one directory:\n%s", got)
+		}
+	})
+
+	t.Run("mixed unpublished and unreachable services", func(t *testing.T) {
+		dir := servicesDir(t)
+		dead := deadEndpoint(t, dir, "claude-oauth-broker")
+		got := probeWarnings(t, map[string]string{
+			"JAIL_HOME": t.TempDir(),
+			paths.ServiceEnvVarPrefix + "CLAUDE_OAUTH_BROKER" + paths.ServiceEnvVarSuffix: dead,
+			paths.ServiceEnvVarPrefix + "HOST_PROCESSES" + paths.ServiceEnvVarSuffix:      filepath.Join(dir, "host-processes"+paths.ServiceEndpointExt),
+			paths.ServiceEnvVarPrefix + "JOURNAL" + paths.ServiceEnvVarSuffix:             filepath.Join(dir, "journal"+paths.ServiceEndpointExt),
+		})
+		if n := strings.Count(got, "no usable connection details"); n != 1 {
+			t.Errorf("expected 1 consolidated unpublished warning, got %d:\n%s", n, got)
+		}
+		if !strings.Contains(got, "2 host services (host-processes, journal)") {
+			t.Errorf("expected unpublished summary for host-processes and journal, got:\n%s", got)
+		}
+		if !strings.Contains(got, "cannot connect to the host service 'claude-oauth-broker'") {
+			t.Errorf("expected unreachable warning for claude-oauth-broker, got:\n%s", got)
+		}
+	})
+
+	t.Run("native sandbox wording", func(t *testing.T) {
+		dir := servicesDir(t)
+		var out strings.Builder
+		e := NewEnv(map[string]string{
+			"JAIL_HOME": t.TempDir(),
+			paths.ServiceEnvVarPrefix + "HOST_PROCESSES" + paths.ServiceEnvVarSuffix: filepath.Join(dir, "host-processes"+paths.ServiceEndpointExt),
+			paths.ServiceEnvVarPrefix + "JOURNAL" + paths.ServiceEnvVarSuffix:        filepath.Join(dir, "journal"+paths.ServiceEndpointExt),
+		})
+		e.GNUStat = false
+		e.Stderr = &out
+		ProbeServiceReachability(e)
+		got := out.String()
+		if !strings.Contains(got, "this session's services directory") {
+			t.Errorf("expected native sandbox wording in consolidated warning, got:\n%s", got)
+		}
+	})
+}
