@@ -305,15 +305,19 @@ What you give up:
   project for every session in it, answer only requests that carry the session's token, which any
   program in its sandbox can read, and stop when the project's last session ends. The Claude login's in-jail half needs a container, and
   the launch names it on one `Declined:` line.
-- **`mounts` only from folders outside every home.** A `mounts` entry, or a pack's `mount`, works
-  when its folder is a read-only one under `/Users/Shared` or elsewhere on the startup disk (such as
-  `/opt`), or a read-write one under `/Users/Shared/yolo`. The agent finds it under
-  `$YOLO_CONTEXT_DIR`, not `/ctx`, as a link to the folder itself, so tools that resolve paths show
-  the real path, and a subfolder the yolo account may not read stays unreadable. Any other
-  folder, including one in your home, on another disk, in the project or under `/tmp`, stops the
-  launch and says why: move it, mark it optional, or use a container setup for that workspace.
+- **`mounts` depend on which Seatbelt setup you use.** In `seatbelt-self`, a `mounts` entry or a
+  pack's `mount` works for both read-only and read-write folders under `~/`, as well as elsewhere
+  on the startup disk (such as `/opt` or `/Users/Shared`), excluding `~/`, its ancestors, and
+  `~/.config/yolo-jail` or `~/.local/share/yolo-jail`. In `seatbelt-yolo-account`, a `mounts`
+  entry or a pack's `mount` works only from folders outside every home: a read-only folder under
+  `/Users/Shared` or elsewhere on the startup disk (such as `/opt`), or a read-write folder under
+  `/Users/Shared/yolo`. The agent finds it under `$YOLO_CONTEXT_DIR`, not `/ctx`, as a link to the
+  folder itself, so tools that resolve paths show the real path, and in `seatbelt-yolo-account` a
+  subfolder the yolo account may not read stays unreadable. Any other folder — including one on
+  another disk, in the project, under `/tmp`, or in your home under `seatbelt-yolo-account` — stops
+  the launch and says why: move it, mark it optional, or use a container setup for that workspace.
   An optional entry, such as
-  `{ host = "~/notes", mode = "ro", optional = true }`, is skipped here with one
+  `{ host = "~/notes", mode = "ro", optional = true }`, is skipped when undeliverable with one
   `skipped optional mount:` line and the launch goes on; the container setups still mount it.
   This has not yet been tried on a Mac. A pack's `mount` of a single file is copied in at each
   launch instead, and so is a folder in `host_files`, up to 32 MiB (64 MiB across a launch); a

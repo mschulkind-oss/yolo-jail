@@ -402,7 +402,7 @@ func (s ContextSiting) siteOne(workspace string, l ContextLink) siteVerdict {
 			"and privacy protections has not been measured, so this backend refuses one until it is",
 			brief: "on macOS, yolo cannot yet share a folder from another disk"}
 	}
-	if l.RW && (s.SharedRoot == "" || src == s.SharedRoot || !pathWithin(src, s.SharedRoot, false)) {
+	if l.RW && !s.RunsAsYou && (s.SharedRoot == "" || src == s.SharedRoot || !pathWithin(src, s.SharedRoot, false)) {
 		return siteVerdict{reason: "a read-write source must sit under " + s.SharedRoot + ", and " + src +
 			" does not: only there does a file the sandbox creates inherit the access that lets " +
 			"you change it afterwards", brief: "macos-user writes only under " + s.SharedRoot}

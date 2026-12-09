@@ -324,6 +324,69 @@ func TestSelfModeSitesAContextSourceInTheHome(t *testing.T) {
 	}
 }
 
+// THE SHARED-ROOT RULE FOR READ-WRITE MOUNTS IS GATED BY !RunsAsYou: seatbelt-self admits
+// ~/subdir (and other non-SharedRoot) read-write mounts while still refusing ~/, ancestors of ~/,
+// ~/.config/yolo-jail, and ~/.local/share/yolo-jail as unsafe; seatbelt-yolo-account still
+// enforces SharedRoot for read-write mounts.
+func TestSiteContextLinksModeGatedSharedRootAndSafetyBoundaries(t *testing.T) {
+	ws := "/Users/Shared/yolo/proj"
+	self := DarwinContextSitingFor(ModeSelf, "/Users/you")
+	acct := DarwinContextSitingFor(ModeAccount, "/Users/you")
+
+	for _, tc := range []struct {
+		name string
+		src  string
+	}{
+		{"~/subdir", "/Users/you/notes"},
+		{"nested ~/subdir", "/Users/you/work/datasets"},
+		{"outside SharedRoot on startup disk", "/opt/scratch"},
+	} {
+		t.Run("self admits RW "+tc.name, func(t *testing.T) {
+			link := []ContextLink{{Dest: "/ctx/rw", Source: tc.src, RW: true, Dir: true}}
+			if r := SiteContextLinks(self, ws, link, nil); len(r) != 0 {
+				t.Errorf("ModeSelf refused RW %s: %+v", tc.src, r)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		src  string
+	}{
+		{"~/", "/Users/you"},
+		{"ancestor /Users", "/Users"},
+		{"ancestor /", "/"},
+		{"~/.config/yolo-jail", "/Users/you/.config/yolo-jail"},
+		{"~/.local/share/yolo-jail", "/Users/you/.local/share/yolo-jail"},
+	} {
+		t.Run("self refuses RW "+tc.name, func(t *testing.T) {
+			link := []ContextLink{{Dest: "/ctx/rw", Source: tc.src, RW: true, Dir: true}}
+			r := SiteContextLinks(self, ws, link, nil)
+			if len(r) != 1 {
+				t.Fatalf("ModeSelf admitted or mis-refused RW %s: %+v", tc.src, r)
+			}
+			if !r[0].Unsafe {
+				t.Errorf("ModeSelf refusal for RW %s is not marked Unsafe: %+v", tc.src, r[0])
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		src  string
+	}{
+		{"/opt/scratch", "/opt/scratch"},
+		{"~/subdir", "/Users/you/notes"},
+	} {
+		t.Run("account refuses RW "+tc.name, func(t *testing.T) {
+			link := []ContextLink{{Dest: "/ctx/rw", Source: tc.src, RW: true, Dir: true}}
+			if r := SiteContextLinks(acct, ws, link, nil); len(r) != 1 {
+				t.Errorf("ModeAccount did not refuse RW %s: %+v", tc.src, r)
+			}
+		})
+	}
+}
+
 // selfModeDeps is mockDeps on a Mac where `yolo yolo-account create` never ran: no sandbox account, no
 // run-as rule. A run-as-you launch needs neither.
 func selfModeDeps(rec *[]string) Deps {
