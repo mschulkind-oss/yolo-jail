@@ -2,7 +2,7 @@
 title: "Mac at 6c327fe28: the neovim floor removal holds in seatbelt-self, but a seatbelt-self agent gets none of the env hygiene (EDITOR=cat, PAGER=cat), because only an interactive bash reads it, and SHELL is zsh"
 date: 2026-12-09
 tags: [lab-report, macos, seatbelt, macos-user, editor, env-hygiene]
-summary: "Live seatbelt-self witness for 506c32cee, from a dev bundle at 6c327fe28. The Mac floor (yolo-noncontainer-profile) has no nvim or vim. The launch printed no nvim notice and made no host nvim-config mount. The owner's own [install.mise] neovim reached PATH through the mise shims (done-condition 4). VISUAL=nvim and the vi/vim aliases are still in the generated .bashrc, which is the plan's later task. Separately: in seatbelt-self, EDITOR, PAGER and GIT_PAGER are unset in the agent's own environment, and the generated files set them only in .bashrc, so only `bash -i` gets them. SHELL is /bin/zsh, and zsh -i, zsh -l and bash -l get none, so in the agent's sandbox `git var GIT_EDITOR` is vi and GIT_PAGER is less. Also re-confirmed at this commit: all 15 fork builds are still unavailable (the capture read fence, 2026-12-08 report), and traces record again since the store was cleared."
+summary: "Live seatbelt-self witness for 506c32cee, from a dev bundle at 6c327fe28. The Mac floor (yolo-noncontainer-profile) has no nvim or vim. The launch printed no nvim notice and made no host nvim-config mount. The owner's own [install.mise] neovim reached PATH through the mise shims (done-condition 4). VISUAL=nvim and the vi/vim aliases are still in the generated .bashrc, which is the plan's later task. Separately: in seatbelt-self, EDITOR, PAGER and GIT_PAGER are unset in the agent's own environment, and the generated files set them only in .bashrc, so only `bash -i` gets them. SHELL is /bin/zsh, and zsh -i, zsh -l and bash -l get none, so in the agent's sandbox `git var GIT_EDITOR` is vi and GIT_PAGER is less. Also re-confirmed at this commit: all 15 fork builds are still unavailable (the capture read fence, 2026-12-08 report), and traces record again since the store was cleared. And 4cb920773 is confirmed live: a read-write mount from ~/ works both ways, and ~ itself is still refused."
 ---
 
 # Mac at `6c327fe28`: the editor floor in `seatbelt-self`, and the agent's missing env hygiene
@@ -80,6 +80,20 @@ the macOS-user design docs.
 - **Launch time:** `launch.macos_user` took `107.785s` the first time, with `codex`,
   `copilot` and `claude` installed from the network, and `50.602s` the second.
 
+### 4. `4cb920773` (read-write mounts from your home in `seatbelt-self`), confirmed live
+
+This was checked with a second dev bundle at `793cdf94c`, which includes `4cb920773`
+(`launcher-2.txt`, `HEAD-2.txt`). `mounts = [ { host = "~/yolo-mount-probe", at = "/ctx/probe",
+mode = "rw" } ]` launched with exit 0 (`launch-rw.txt`):
+- the agent read the seed file (`READ:hello`);
+- it wrote a file (`WROTE`), and made a directory and a file in it (`MKDIR-OK`);
+- on the host, all three are `matt:staff`, and appending to the agent's file as the owner
+  worked.
+
+The same layer naming `~` itself was refused at config validation, before the sandbox
+(`launch-home.txt`): "the read-write source IS your home directory (/Users/matt)". The probe
+folder was removed afterwards.
+
 ## Fixed and committed
 
 Nothing. This report only.
@@ -98,8 +112,8 @@ Nothing. This report only.
    aliases gone, `EDITOR=cat`) cannot hold on `macos-user` until item 1 is settled, because
    `EDITOR` is not `cat` there today. *Decision needed:* whether the plan's remaining tasks
    take item 1 with them.
-3. Still open from 2026-12-08: the capture read fence, the read-write home mount rule, and the
-   trace store's device-pinned identities
+3. Still open from 2026-12-08: the capture read fence and the trace store's device-pinned
+   identities. The read-write home mount rule is fixed ([section 4](#4-4cb920773-read-write-mounts-from-your-home-in-seatbelt-self-confirmed-live))
    ([that report](2026-12-08-mac-seatbelt-self-read-write-mounts-from-home.md#open)).
 
 ## Evidence
@@ -111,4 +125,6 @@ All of it is under `/Users/Shared/yolo/evidence/2026-12-09a/`:
 | `HEAD.txt`, `build-dev-bundle.txt`, `launcher.txt` | the commit, the dev bundle build, and the launcher used |
 | `ed1.txt` | the first launch: `nvim`/`vim`/`VISUAL`/`EDITOR`, the `.bashrc` lines, PATH, the `vi` failure, the capture misses |
 | `shell-env.txt` | the second launch: `SHELL`, and the env in each shell mode, plus `git var` |
+| `build-dev-bundle-2.txt`, `launcher-2.txt`, `HEAD-2.txt` | the second dev bundle, at `793cdf94c` |
+| `layer-rw.toml`, `launch-rw.txt`, `layer-home.toml`, `launch-home.txt` | `4cb920773`'s check: the read-write home mount, and the refused whole-home mount |
 | `ws-ed1/` | the workspace, with its generated home under `.yolo/setups/seatbelt-self/home` |
