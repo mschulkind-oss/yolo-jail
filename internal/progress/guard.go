@@ -2,7 +2,10 @@ package progress
 
 import (
 	"io"
+	"os"
 	"sync"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
 
 // guard.go lets a writer that is NOT the line share a terminal with a live line. A Line keeps
@@ -15,28 +18,71 @@ import (
 // A line-oriented rendering (no terminal) registers nothing, so Guard is then the writer itself,
 // byte for byte.
 
+type echoGuard struct {
+	refs    int
+	restore func()
+}
+
 // live is the lines whose status row is on a terminal now, in the order they were shown.
 var live struct {
 	mu    sync.Mutex
 	lines []*Line
+	echo  map[int]*echoGuard
 }
 
 func registerLive(l *Line) {
 	live.mu.Lock()
+	defer live.mu.Unlock()
 	live.lines = append(live.lines, l)
-	live.mu.Unlock()
+	f := tty.FileForTTY(l.w)
+	if !tty.IsTerminalFile(f) {
+		return
+	}
+	fd := int(f.Fd())
+	if live.echo == nil {
+		live.echo = map[int]*echoGuard{}
+	}
+	if g := live.echo[fd]; g != nil {
+		g.refs++
+		l.echoFD = fd
+		l.hasEchoFD = true
+		return
+	}
+	if restore, err := tty.SuppressEcho(f.Fd()); err == nil {
+		live.echo[fd] = &echoGuard{refs: 1, restore: restore}
+		l.echoFD = fd
+		l.hasEchoFD = true
+	}
 }
 
 func unregisterLive(l *Line) {
+	var restore func()
 	live.mu.Lock()
-	defer live.mu.Unlock()
 	for i, x := range live.lines {
 		if x == l {
 			live.lines = append(live.lines[:i:i], live.lines[i+1:]...)
-			return
+			break
 		}
 	}
+	if l.hasEchoFD {
+		l.hasEchoFD = false
+		if g := live.echo[l.echoFD]; g != nil {
+			g.refs--
+			if g.refs <= 0 {
+				delete(live.echo, l.echoFD)
+				restore = g.restore
+			}
+		}
+	}
+	live.mu.Unlock()
+	if restore != nil {
+		restore()
+	}
 }
+
+// RestoreEcho restores terminal ECHO/ECHONL for any live progress line whose
+// output is a TTY. Safe to call from signal handlers or before prompts.
+func RestoreEcho() { tty.RestoreEcho() }
 
 // Guard returns a writer to w, a terminal a live Line may be drawing on. Each Write clears the
 // live rows, writes p, and redraws them when p ended a line; after a partial line the rows stay
@@ -45,6 +91,8 @@ func unregisterLive(l *Line) {
 func Guard(w io.Writer) io.Writer { return guarded{w} }
 
 type guarded struct{ w io.Writer }
+
+func (g guarded) TerminalFile() *os.File { return tty.FileForTTY(g.w) }
 
 func (g guarded) Write(p []byte) (n int, err error) {
 	if len(p) == 0 {

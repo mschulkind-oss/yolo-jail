@@ -1676,6 +1676,7 @@ func RunWithProxy(argv []string) int {
 // reason: the seam is what a test can assert was REACHED, and a `if o.X != nil { o.X() }`
 // written inline at one call site is a line the next call site forgets.
 func (o *Options) restoreTerminal() {
+	progress.RestoreEcho()
 	if o.RestoreTerminal != nil {
 		o.RestoreTerminal()
 	}

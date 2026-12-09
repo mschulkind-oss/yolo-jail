@@ -12,6 +12,7 @@ package tty
 import (
 	"io"
 	"os"
+	"sync"
 
 	"golang.org/x/sys/unix"
 )
@@ -43,7 +44,58 @@ func FileForTTY(w io.Writer) *os.File {
 
 // MakeRaw puts fd into raw terminal mode (no echo, no canonical line buffering, no
 // signal-generating keystrokes) and returns a function that restores the prior state.
-func MakeRaw(fd uintptr) (func(), error) { return makeRawFD(int(fd)) }
+// Any active SuppressEcho is restored first so the raw snapshot captures the true
+// original terminal attributes.
+func MakeRaw(fd uintptr) (func(), error) {
+	RestoreEcho()
+	return makeRawFD(int(fd))
+}
+
+// SuppressEcho disables ECHO and ECHONL on fd while keeping ISIG and other
+// terminal flags intact, and returns an idempotent function that restores the
+// prior terminal state.
+func SuppressEcho(fd uintptr) (func(), error) { return suppressEchoFD(int(fd)) }
+
+var echoState struct {
+	mu       sync.Mutex
+	restores map[int]func()
+}
+
+func registerEchoRestore(fd int, restore func()) func() {
+	var once sync.Once
+	wrapped := func() {
+		once.Do(func() {
+			echoState.mu.Lock()
+			if echoState.restores != nil {
+				delete(echoState.restores, fd)
+			}
+			echoState.mu.Unlock()
+			restore()
+		})
+	}
+	echoState.mu.Lock()
+	if echoState.restores == nil {
+		echoState.restores = map[int]func(){}
+	}
+	echoState.restores[fd] = wrapped
+	echoState.mu.Unlock()
+	return wrapped
+}
+
+// RestoreEcho restores any terminal whose echo was suppressed by SuppressEcho.
+// It is idempotent and safe to call from any goroutine (including signal
+// handlers and before interactive prompts).
+func RestoreEcho() {
+	echoState.mu.Lock()
+	var fns []func()
+	for _, fn := range echoState.restores {
+		fns = append(fns, fn)
+	}
+	echoState.mu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
+}
 
 // Width reports the column count of the terminal on fd, or 0 when fd is not a
 // terminal or the size cannot be read. A live progress line truncates to it,

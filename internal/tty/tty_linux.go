@@ -31,3 +31,19 @@ func makeRawFD(fd int) (func(), error) {
 		_ = unix.IoctlSetTermios(fd, unix.TCSETS, &saved)
 	}, nil
 }
+
+func suppressEchoFD(fd int) (func(), error) {
+	orig, err := unix.IoctlGetTermios(fd, unix.TCGETS)
+	if err != nil {
+		return nil, err
+	}
+	noEcho := *orig
+	noEcho.Lflag &^= unix.ECHO | unix.ECHONL
+	if err := unix.IoctlSetTermios(fd, unix.TCSETS, &noEcho); err != nil {
+		return nil, err
+	}
+	saved := *orig
+	return registerEchoRestore(fd, func() {
+		_ = unix.IoctlSetTermios(fd, unix.TCSETS, &saved)
+	}), nil
+}

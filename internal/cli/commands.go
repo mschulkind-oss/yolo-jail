@@ -1648,7 +1648,12 @@ func wireAndLaunchRunPipeline(opts run.Options) int {
 		// just handed to the jail.
 		inner := restore
 		var once sync.Once
-		restoreOnce := func() { once.Do(inner) }
+		restoreOnce := func() {
+			once.Do(func() {
+				tty.RestoreEcho()
+				inner()
+			})
+		}
 		restore = restoreOnce
 		opts.RestoreTerminal = restoreOnce
 		// The collector is built INSIDE the pipeline, and Options crosses that

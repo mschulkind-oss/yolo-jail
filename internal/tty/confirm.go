@@ -22,6 +22,7 @@ func Confirm(out io.Writer, in io.Reader, prompt string, defaultYes bool) bool {
 	if in == nil {
 		return false
 	}
+	RestoreEcho()
 	_, _ = io.WriteString(out, prompt)
 	scanner := bufio.NewScanner(in)
 	if !scanner.Scan() {

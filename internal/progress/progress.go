@@ -125,6 +125,8 @@ type Line struct {
 	tails        []*Tail   // the open tail streams (tail.go), in the order they opened
 	rows         int       // the rows the region takes on the terminal right now, status row included
 	lastTailDraw time.Time // when new tail lines last caused a redraw
+	echoFD       int       // fd whose ECHO was suppressed for this live line
+	hasEchoFD    bool
 }
 
 // Start begins a step labelled label ("Copying the image into podman"), written to
@@ -288,7 +290,6 @@ func (l *Line) finish(result string, say bool) {
 	}
 	l.finished = true
 	l.midline = false
-	unregisterLive(l)
 	for _, t := range l.tails {
 		t.closed = true
 	}
@@ -301,21 +302,19 @@ func (l *Line) finish(result string, say bool) {
 	}
 	if l.shown {
 		l.erase()
-		if !say {
-			l.mu.Unlock()
-			<-l.stopped
-			return
+		if say {
+			if result == "" {
+				result = "done"
+			}
+			msg := l.label + ": " + result
+			if l.detail != "" {
+				msg += " — " + l.detail
+			}
+			msg += " (" + formatElapsed(l.cfg.Now().Sub(l.start), true) + ")"
+			fmt.Fprintln(l.w, msg)
 		}
-		if result == "" {
-			result = "done"
-		}
-		msg := l.label + ": " + result
-		if l.detail != "" {
-			msg += " — " + l.detail
-		}
-		msg += " (" + formatElapsed(l.cfg.Now().Sub(l.start), true) + ")"
-		fmt.Fprintln(l.w, msg)
 	}
+	unregisterLive(l)
 	l.mu.Unlock()
 	<-l.stopped
 }
