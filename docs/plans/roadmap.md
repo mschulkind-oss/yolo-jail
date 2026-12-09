@@ -384,6 +384,11 @@ or opportunistic filler when higher-milestone lanes are idle.
     the broker deselected, and a live non-logged-out selected-view post-retirement publication
     case.
 
+45. [Agent-bundled third-party connector filtering](../design/agent-bundled-connector-filtering.md) —
+    lower-priority follow-up to default-off or finely filter external service connectors (such as
+    claude.ai connectors) that piggyback on provider inference auth; waiting on owner rulings
+    [OQ-CF1](../design/agent-bundled-connector-filtering.md#OQ-CF1)–[OQ-CF3](../design/agent-bundled-connector-filtering.md#OQ-CF3).
+
 ## Waiting on an owner ruling
 
 Each entry names the open questions that hold it, ordered by priority: live defects first, active `v0.22`

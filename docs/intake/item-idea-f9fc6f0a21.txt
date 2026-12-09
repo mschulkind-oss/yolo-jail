@@ -1,0 +1,1 @@
+Lower-priority follow-up: filter agent-bundled third-party connectors (such as Claude connectors) that piggyback on inference-only provider auth, so workspaces can default-off or finely filter external service connectors even when inference auth is enabled.
