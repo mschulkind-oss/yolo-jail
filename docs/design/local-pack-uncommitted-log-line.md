@@ -72,8 +72,8 @@ Examples:
 | :--- | :--- | :--- |
 | Equal, Ahead, Unverified, Origin gone, Unrelated (`describe(...)`) | `local <path> (committed branch tip <ref>, <relation>, <uncommitted>; <N> files)` | `local <path> (working tree, dirty = true, <relation>, <uncommitted>; <N> files)` |
 | Diverged (`PushSafe` and genuine divergence, `modeDesc`) | `local <path> (committed branch tip <ref>, <uncommitted>; <N> files) has diverged from origin: …` | `local <path> (working tree, dirty = true, <uncommitted>; <N> files) has diverged from origin: …` |
-| Behind | `origin <ref> <sha> (clone is <B> behind origin; uncommitted changes ignored (dirty = false; set dirty = true to include) — git -C <path> pull)` | `local <path> (working tree, dirty = true; <N> files) is behind origin by <B> and has <uncommitted> — git -C <path> pull` |
-| Rewritten-diverged | `origin <ref> <sha> (clone <path> is stale: <witness>; uncommitted changes ignored (dirty = false; set dirty = true to include) — git -C <path> reset --hard <remote>/<ref>)` | `local <path> (working tree, dirty = true, origin was rewritten, so the clone is stale: <witness>, <uncommitted>; <N> files) — to move your changes onto origin: …` |
+| Behind | `origin <ref> <sha> (clone is <B> behind origin (<uncommitted>) — git -C <path> pull)` | `local <path> (working tree, dirty = true, <uncommitted>; <N> files) is behind origin by <B> and has uncommitted changes — git -C <path> pull` |
+| Rewritten-diverged | `origin <ref> <sha> (clone <path> is stale: <witness>; <uncommitted> — git -C <path> reset --hard <remote>/<ref>)` | `local <path> (working tree, dirty = true, origin was rewritten, so the clone is stale: <witness>, <uncommitted>; <N> files) — to move your changes onto origin: …` |
 
 ### 2.3 Invariants and non-changes
 
@@ -90,7 +90,7 @@ On a fresh launch or `yolo pack update` for a local pack with uncommitted edits:
   `mschulkind-oss/goldfish  local ~/code/goldfish (committed branch tip main, equal to origin, 1 uncommitted file ignored (dirty = false; set dirty = true to include); 40 files)`
 - With `dirty = true`, the launch line reads:
   `mschulkind-oss/goldfish  local ~/code/goldfish (working tree, dirty = true, equal to origin, 1 uncommitted file included (dirty = true); 40 files)`
-- Behind and rewritten-diverged dirty clones with `dirty = false` state `uncommitted changes ignored (dirty = false; set dirty = true to include)`, and behind/diverged dirty clones with `dirty = true` state `included (dirty = true)`.
+- Behind and rewritten-diverged dirty clones with `dirty = false` emit the same `<uncommitted>` clause (`<N> uncommitted file(s)[ (<M> untracked)] ignored (dirty = false; set dirty = true to include)`), and behind, diverged, and rewritten-diverged dirty clones with `dirty = true` emit `<N> uncommitted file(s)[ (<M> untracked)] included (dirty = true)` inside the working-tree parenthetical.
 
 ## Decision Ledger
 
