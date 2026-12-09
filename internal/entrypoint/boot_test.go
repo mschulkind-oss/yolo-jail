@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // hydrationCorpus is the writer->reader round-trip corpus for the
@@ -338,4 +339,70 @@ func TestBootRefusalDoesNotCallADaemonAConfigGenerator(t *testing.T) {
 			t.Errorf("the refusal does not say %q:\n%s", want, msg)
 		}
 	}
+}
+
+func TestGenFailuresErrorOnAttachRefusesWithoutColdBootWording(t *testing.T) {
+	t.Run("service_refusal", func(t *testing.T) {
+		e := testEnv(t)
+		e.attachSession = true
+		e.refuseService("host-processes unusable from inside the jail", true)
+
+		err := genFailuresError(e)
+		if err == nil {
+			t.Fatal("expected refusal error")
+		}
+		msg := err.Error()
+		for _, forbid := range []string{
+			"yolo did not start the jail",
+			"yolo removes this container now",
+			paths.HoldOnRefusalEnv,
+		} {
+			if strings.Contains(msg, forbid) {
+				t.Errorf("attach refusal printed cold-boot text %q:\n%s", forbid, msg)
+			}
+		}
+		for _, want := range []string{
+			"yolo did not attach to the running jail",
+			"host services are gone",
+			"yolo stop",
+			"relaunch",
+		} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("attach refusal missing %q:\n%s", want, msg)
+			}
+		}
+	})
+
+	t.Run("step_failure", func(t *testing.T) {
+		e := testEnv(t)
+		e.attachSession = true
+		runSteps(&bootRun{e: e, target: bootContainer}, []bootStep{{
+			name: "probe_service_reachability",
+			gen:  func(*Env) error { return errors.New("probe failed") },
+		}})
+
+		err := genFailuresError(e)
+		if err == nil {
+			t.Fatal("expected refusal error")
+		}
+		msg := err.Error()
+		for _, forbid := range []string{
+			"yolo did not start the jail",
+			"yolo removes this container now",
+			paths.HoldOnRefusalEnv,
+		} {
+			if strings.Contains(msg, forbid) {
+				t.Errorf("attach refusal printed cold-boot text %q:\n%s", forbid, msg)
+			}
+		}
+		for _, want := range []string{
+			"yolo did not attach to the running jail",
+			"yolo stop",
+			"relaunch",
+		} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("attach refusal missing %q:\n%s", want, msg)
+			}
+		}
+	})
 }

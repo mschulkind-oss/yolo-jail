@@ -900,6 +900,7 @@ func Main(args []string) error {
 	// once in execBash; TestBootPathIsTheOnlyPathAuthority refuses a second spelling.
 	if gate != nil {
 		delete(e.Vars, paths.LaunchUpdateEnv)
+		e.attachSession = mode == modeSession
 	}
 	pass := bootPassSpan(gate != nil)
 	e.trace.Start(pass)
@@ -1011,12 +1012,22 @@ func genFailuresError(e *Env) error {
 		}
 		sections = append(sections, head+"\n  - "+strings.Join(fails, "\n  - "))
 	}
-	msg := "yolo did not start the jail, because " + strings.Join(sections, "\nand ")
+	lead := "yolo did not start the jail, because "
+	if e.attachSession {
+		lead = "yolo did not attach to the running jail, because "
+	}
+	msg := lead + strings.Join(sections, "\nand ")
 	stopped := ""
 	if e.bootStopped != "" {
 		stopped = "\n" + e.bootStopped
 	}
-	if len(fails) > 0 {
+	if e.attachSession {
+		if len(svcs) > 0 && len(fails) == 0 {
+			msg += "\nThe running jail's host services are gone. Run `yolo stop` on the host, then relaunch."
+		} else if len(fails) > 0 {
+			msg += "\nRun `yolo stop` on the host, fix what each error names, then relaunch."
+		}
+	} else if len(fails) > 0 {
 		msg += "\nFix what each error names, then launch again. To look inside the failed jail first, launch with " +
 			paths.HoldOnRefusalEnv + "=1."
 	}

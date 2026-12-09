@@ -491,7 +491,7 @@ func reportUnusableServices(e *Env, d loopbackDisposition, names []string) {
 		e.warn(unusableOverrideNotice(names))
 		return
 	}
-	e.warn(unusableServicesMessage(d, names, reachabilityFatal, nativeSandbox(e)))
+	e.warn(unusableServicesMessage(d, names, reachabilityFatal, nativeSandbox(e), e.attachSession))
 	if reachabilityFatal {
 		// genFailuresError (boot.go) turns this into the error that aborts the boot
 		// before the agent is ever exec'd — Main runs this probe immediately above
@@ -517,11 +517,18 @@ func reportUnusableServices(e *Env, d loopbackDisposition, names []string) {
 // the only value that could reach it then and flatly false of a launch that never
 // needed any forwarding — and a verdict whose first sentence describes machinery the
 // reader's jail does not have is worse than no verdict.
-func unusableServicesMessage(d loopbackDisposition, names []string, fatal, native bool) string {
+func unusableServicesMessage(d loopbackDisposition, names []string, fatal, native, attach bool) string {
 	body := unusableServicesLead(d, names, native)
 	if !fatal {
 		return "Warning: " + body +
 			"  The jail starts anyway, and anything that uses the service will fail."
+	}
+	if attach {
+		return "Error: " + body +
+			"  The running jail's host services are gone.\n" +
+			"  Run `yolo stop` on the host, then relaunch.\n" +
+			"  If you only need a shell, or can do without the service, launch anyway:\n" +
+			"      " + paths.AllowUnreachableServicesEnv + "=1 <your yolo command>"
 	}
 	return "Error: " + body +
 		"  yolo did not start the jail.\n" +

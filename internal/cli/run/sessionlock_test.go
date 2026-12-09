@@ -309,3 +309,67 @@ func TestAnAttachIsCountedBeforeItsExec(t *testing.T) {
 		t.Error("the attach's quit left its session lock held")
 	}
 }
+
+// TestAttachRefusesMissingHostServices verifies that attaching to a running jail whose
+// expected /run/yolo-services/*.endpoint files are missing on the host refuses before
+// podman exec, states that the running jail's host services are gone, names 'yolo stop'
+// then relaunch, and never prints cold-boot container-removal wording.
+func TestAttachRefusesMissingHostServices(t *testing.T) {
+	cname := "yolo-ws-abcd1234"
+	t.Run("refuses_when_endpoints_missing", func(t *testing.T) {
+		s := newSkewAttach(t, false, false, "", map[string]string{AllowAttachSkewEnv: "1"})
+		s.rt.env += "YOLO_SERVICE_HOST_PROCESSES_ENDPOINT=/run/yolo-services/host-processes.endpoint\n" +
+			"YOLO_SERVICE_CLAUDE_OAUTH_BROKER_ENDPOINT=/run/yolo-services/claude-oauth-broker.endpoint\n"
+		s.o.Exec = func(argv []string, dir string, env []string, d time.Duration) ExecResult {
+			return s.rt.exec(argv, dir, env, d)
+		}
+		rc, restarted := s.o.attachExisting(cname, "podman", "true", s.cfg,
+			stagedPacks{root: "/ctx/packs", packs: s.packs}, s.channel, false, nil)
+		if rc != 1 || restarted {
+			t.Fatalf("attachExisting = (%d, %v), want (1, false)", rc, restarted)
+		}
+		if s.didExec() {
+			t.Fatal("attachExisting ran podman exec despite missing host service endpoints")
+		}
+		got := s.stderr.String()
+		for _, forbid := range []string{
+			"yolo removes this container now",
+			"yolo did not start the jail",
+		} {
+			if strings.Contains(got, forbid) {
+				t.Errorf("attach refusal printed cold-boot text %q:\n%s", forbid, got)
+			}
+		}
+		for _, want := range []string{
+			"Refusing to enter " + cname,
+			"the running jail's host services are gone",
+			"yolo stop",
+			"launch again",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("attach refusal missing %q:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("proceeds_when_endpoints_present", func(t *testing.T) {
+		s := newSkewAttach(t, false, false, "", map[string]string{AllowAttachSkewEnv: "1"})
+		s.rt.env += "YOLO_SERVICE_HOST_PROCESSES_ENDPOINT=/run/yolo-services/host-processes.endpoint\n"
+		socketsDir := hostServiceSocketsDir(cname, false)
+		if err := os.MkdirAll(socketsDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(socketsDir, "host-processes.endpoint"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s.o.Exec = func(argv []string, dir string, env []string, d time.Duration) ExecResult {
+			return s.rt.exec(argv, dir, env, d)
+		}
+		rc, restarted := s.o.attachExisting(cname, "podman", "true", s.cfg,
+			stagedPacks{root: "/ctx/packs", packs: s.packs}, s.channel, false, nil)
+		if rc != 0 || restarted || !s.didExec() {
+			t.Fatalf("attachExisting = (%d, %v, exec=%v), want (0, false, true):\n%s",
+				rc, restarted, s.didExec(), s.stderr.String())
+		}
+	})
+}

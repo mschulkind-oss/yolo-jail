@@ -1570,3 +1570,61 @@ func TestTheWitnessRunsUnderAProgressLine(t *testing.T) {
 			"(open=%d, probe=%d, close=%d)", open, probe, closeAt)
 	}
 }
+
+func TestUnusableServicesMessageOnAttachNamesYoloStopAndNotColdBoot(t *testing.T) {
+	for _, disp := range []loopbackDisposition{dispositionRequested, dispositionShared} {
+		msg := unusableServicesMessage(disp, []string{"host-processes"}, true, false, true)
+		for _, forbid := range []string{
+			"yolo did not start the jail",
+			"yolo removes this container now",
+		} {
+			if strings.Contains(msg, forbid) {
+				t.Errorf("attach message (%v) printed cold-boot text %q:\n%s", disp, forbid, msg)
+			}
+		}
+		for _, want := range []string{
+			"host services are gone",
+			"yolo stop",
+			"relaunch",
+		} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("attach message (%v) missing %q:\n%s", disp, want, msg)
+			}
+		}
+	}
+}
+
+func TestProbeServiceReachabilityOnAttachEmitsAttachRefusalWording(t *testing.T) {
+	shrinkReachabilityBudget(t)
+	var out strings.Builder
+	e := NewEnv(map[string]string{
+		paths.HostLoopbackEnvVar:               "requested",
+		"YOLO_SERVICE_HOST_PROCESSES_ENDPOINT": filepath.Join(t.TempDir(), "missing.endpoint"),
+	})
+	e.Stderr = &out
+	e.attachSession = true
+
+	ProbeServiceReachability(e)
+
+	got := out.String()
+	for _, forbid := range []string{
+		"yolo did not start the jail",
+		"yolo removes this container now",
+	} {
+		if strings.Contains(got, forbid) {
+			t.Errorf("ProbeServiceReachability on attach printed cold-boot text %q:\n%s", forbid, got)
+		}
+	}
+	for _, want := range []string{
+		"host services are gone",
+		"yolo stop",
+		"relaunch",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("ProbeServiceReachability on attach missing %q:\n%s", want, got)
+		}
+	}
+	if len(e.serviceRefusals) == 0 {
+		t.Error("expected attach ProbeServiceReachability to record a service refusal")
+	}
+}

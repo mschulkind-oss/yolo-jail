@@ -391,6 +391,58 @@ func (o *Options) refuseUnkeptJail(cname, rt string) bool {
 	return true
 }
 
+// refuseMissingHostServices is an attach-time check for a running jail whose host services
+// directory or expected /run/yolo-services/*.endpoint files are gone (for example, after the
+// host keeper died or its services dir was removed while the container stayed up). Refusing
+// here avoids entering podman exec only for yolo-entrypoint to fail inside the container.
+func (o *Options) refuseMissingHostServices(cname, rt string, envLines []string, envKnown bool) bool {
+	if !envKnown {
+		return false
+	}
+	missing := missingHostServiceEndpoints(cname, o.IsMacOS, envLines)
+	if len(missing) == 0 {
+		return false
+	}
+	summary := fmt.Sprintf("missing %d endpoint(s): %s", len(missing), strings.Join(missing, ", "))
+	if len(missing) > 3 {
+		summary = fmt.Sprintf("missing %d endpoints (%s, ...)", len(missing), strings.Join(missing[:3], ", "))
+	}
+	o.pr(o.Stderr).printf("[bold red]Refusing to enter %s: the running jail's host services are gone "+
+		"(%s).[/bold red]", cname, summary)
+	o.pr(o.Stderr).printf("[dim]Run %s, then launch again.[/dim]", stopRemedy(rt, cname))
+	return true
+}
+
+// missingHostServiceEndpoints returns the leaf names of any YOLO_SERVICE_*_ENDPOINT
+// variables in envLines pointing under /run/yolo-services/ whose host-side file in
+// hostServiceSocketsDir(cname, isMacOS) is missing.
+func missingHostServiceEndpoints(cname string, isMacOS bool, envLines []string) []string {
+	prefix := paths.JailHostServicesDir + "/"
+	socketsDir := hostServiceSocketsDir(cname, isMacOS)
+	var missing []string
+	for _, line := range envLines {
+		eq := strings.IndexByte(line, '=')
+		if eq <= 0 {
+			continue
+		}
+		k, v := line[:eq], line[eq+1:]
+		if !strings.HasPrefix(k, "YOLO_SERVICE_") || !strings.HasSuffix(k, "_ENDPOINT") {
+			continue
+		}
+		if !strings.HasPrefix(v, prefix) {
+			continue
+		}
+		leaf := strings.TrimPrefix(v, prefix)
+		if leaf == "" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(socketsDir, leaf)); os.IsNotExist(err) {
+			missing = append(missing, leaf)
+		}
+	}
+	return missing
+}
+
 // jailSessionsLeft words the sessions that still run in a jail, for display (jailSessionCount).
 func (o *Options) jailSessionsLeft(rt, cname string) string {
 	n, ok := o.jailSessionCount(rt, cname)

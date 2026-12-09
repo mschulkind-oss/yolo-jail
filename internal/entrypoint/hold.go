@@ -127,6 +127,9 @@ const holdOffer = "\nyolo-entrypoint: yolo removes this container now, along wit
 // the other half of that same MultiWriter). A lost write shows up as a refusal missing its
 // hold notice, which is visible to the only reader there is.
 func beginHold(e *Env) func() {
+	if e.attachSession {
+		return func() {}
+	}
 	if e.Getenv(paths.HoldOnRefusalEnv) == "" {
 		if e.Stderr != nil {
 			_, _ = io.WriteString(e.Stderr, holdOffer)

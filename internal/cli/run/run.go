@@ -2199,6 +2199,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 				o.refuseFreshAttach()
 				return 1
 			}
+			if o.refuseUnkeptJail(cname, rt) {
+				return 1
+			}
 			if rc, restarted := o.attachExisting(cname, rt, targetCmd, cfg, staged, channel, true, lock.Close); !restarted {
 				return rc
 			}
@@ -2242,6 +2245,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 				if o.Update {
 					out.printf("Refusing --update: this workspace already has a running jail, and preparation cannot change the environment it is using.")
 					out.printf("Stop it with `yolo stop`, then retry `yolo --update -- <command>` as a fresh launch.")
+					return 1
+				}
+				if o.refuseUnkeptJail(cname, rt) {
 					return 1
 				}
 				if rc, restarted := o.attachExisting(cname, rt, targetCmd, cfg, staged, channel, true, lock.Close); !restarted {
@@ -3720,6 +3726,10 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	if truthErr != nil {
 		sp.End()
 		o.refuseAttachSetupTruth(rt, cname, truthErr)
+		releaseLock()
+		return 1, false
+	}
+	if o.refuseMissingHostServices(cname, rt, envLines, envKnown) {
 		releaseLock()
 		return 1, false
 	}

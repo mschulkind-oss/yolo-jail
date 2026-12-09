@@ -100,6 +100,13 @@ type Env struct {
 	// outside should be reaching for RenderHostPack, not assembling a host Env by hand.
 	hostTarget bool
 
+	// attachSession is true when this entrypoint invocation is an attach (podman exec into an
+	// already-running container whose main process is a hold), as opposed to a cold boot or the
+	// initial launch's first session. Attach refusals must never print the cold-boot hold offer
+	// ("yolo removes this container now") or "yolo did not start the jail", because exec never
+	// removes the container; instead they direct the user to `yolo stop` then relaunch.
+	attachSession bool
+
 	// trace is this process's jail-half trace writer (internal/jailtrace), opened by Main from
 	// the YOLO_TRACEPARENT the launch handed it, or nil when it handed none. Nil writes nothing,
 	// so every caller writes unconditionally. The macos-user bootstrap leaves it nil until that

@@ -337,3 +337,37 @@ func callsFunc(n ast.Node, name string) bool {
 	})
 	return found
 }
+
+// TestBeginHoldOnAttachNeverOffersContainerRemovalOrBlocks: an attach (`podman exec`)
+// never removes the container, so beginHold must neither print the cold-boot container-removal
+// offer nor block even if YOLO_HOLD_ON_REFUSAL=1 is set.
+func TestBeginHoldOnAttachNeverOffersContainerRemovalOrBlocks(t *testing.T) {
+	relocateHold(t)
+	for _, holdVal := range []string{"", "1"} {
+		e, buf := holdEnv(t, map[string]string{paths.HoldOnRefusalEnv: holdVal})
+		e.attachSession = true
+
+		done := make(chan struct{})
+		go func() {
+			beginHold(e)()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("beginHold blocked on attach with %s=%q", paths.HoldOnRefusalEnv, holdVal)
+		}
+
+		got := buf.String()
+		for _, forbid := range []string{
+			"yolo removes this container now",
+			"HOLDING THE CONTAINER OPEN",
+			paths.HoldOnRefusalEnv,
+		} {
+			if strings.Contains(got, forbid) {
+				t.Errorf("beginHold on attach (%s=%q) printed cold-boot text %q:\n%s",
+					paths.HoldOnRefusalEnv, holdVal, forbid, got)
+			}
+		}
+	}
+}
