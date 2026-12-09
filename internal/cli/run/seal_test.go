@@ -427,12 +427,8 @@ func TestASealedLaunchHandsTheJailNoCrossing(t *testing.T) {
 			t.Errorf("a sealed launch's briefing describes %s (%q), which the seal withholds", what, text)
 		}
 	}
-	// Narrowed sealed build/capture jails skip briefing and skills composition altogether.
-	if matches, _ := filepath.Glob(filepath.Join(paths.AgentsDir(), cname, "briefing-*")); len(matches) != 0 {
-		t.Errorf("a narrowed sealed launch staged briefing files %v, want none", matches)
-	}
-	if skills, _ := filepath.Glob(filepath.Join(paths.AgentsDir(), cname, "skills-*")); len(skills) != 0 {
-		t.Errorf("a narrowed sealed launch staged skills dirs %v, want none", skills)
+	if !stagedBriefingsHold(t, cname, sealedNetworkLine) {
+		t.Errorf("a sealed launch's briefing does not say its network is the runtime's own bridge (%q)", sealedNetworkLine)
 	}
 	// ~/.cache and /mise are the build's own, so the briefing does not say every jail shares them.
 	if stagedBriefingsHold(t, cname, "- **Every workspace on this machine**") {
@@ -475,6 +471,20 @@ func TestASealedLaunchHandsTheJailNoCrossing(t *testing.T) {
 		if v := jail[name]; v != want {
 			t.Errorf("a sealed launch hands the jail %s=%s, want %s", name, v, want)
 		}
+	}
+}
+
+func TestANarrowedSealedLaunchSkipsBriefingAndSkills(t *testing.T) {
+	f := sealCrossingsFixture
+	f.only = []string{"claude"}
+	_, ws, _, _ := f.launch(t, true)
+	cname := yoloruntime.JailName(ws, "podman-self")
+
+	if matches, _ := filepath.Glob(filepath.Join(paths.AgentsDir(), cname, "briefing-*")); len(matches) != 0 {
+		t.Errorf("a narrowed sealed launch staged briefing files %v, want none", matches)
+	}
+	if skills, _ := filepath.Glob(filepath.Join(paths.AgentsDir(), cname, "skills-*")); len(skills) != 0 {
+		t.Errorf("a narrowed sealed launch staged skills dirs %v, want none", skills)
 	}
 }
 
