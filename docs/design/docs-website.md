@@ -3,7 +3,7 @@ title: "The user guide becomes a website — runtime messages"
 date: 2026-09-25
 status: accepted
 stage: DECIDED
-next: "Update the three remaining userguide/ runtime message strings to https://docs.yolo-jail.mschulkind.dev/#/<path> and add the unit test gate verifying page existence, hash-route shape, and no bare userguide/ runtime strings"
+next: "Graduate DW-D3 to docs/reference/docs-website.md once owner review completes"
 tags: [docs, website, userguide, vantage, cloudflare, deploy]
 summary: "Runtime messages that point users to the user guide print the page's published hash-route URL on https://docs.yolo-jail.mschulkind.dev rather than a userguide/ repository path, and a local unit test verifies every printed page exists under userguide/ and forbids bare userguide/ paths in runtime strings. The built site itself graduated on 2026-10-01 to docs/reference/docs-website.md."
 vantage:
@@ -182,4 +182,4 @@ site ([`OQ-DW1`](../reference/docs-website.md#oq-dw1), [`OQ-DW2`](../reference/d
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="OQ-DW3"></a><a id="DW-D3"></a>**DW-D3** *(settles [`OQ-DW3`](#OQ-DW3); designer decision — owner may overturn)* | Runtime messages print the published hash-route URL (`https://docs.yolo-jail.mschulkind.dev/#/<relpath>`) for specific guide pages and the bare site root for the guide as a whole, never a `userguide/` repository path. **Tier 1 (structural):** a local unit test enforces page existence under `userguide/`, forbids path-shaped deep links, and forbids bare `userguide/` paths in non-test runtime strings. | 2026-12-08 | [§2](#2-url-format-and-routing-contract), [§4](#4-structural-enforcement-the-test-gate) | — |
+| <a id="OQ-DW3"></a><a id="DW-D3"></a>**DW-D3** *(settles [`OQ-DW3`](#OQ-DW3); designer decision — owner may overturn)* | Runtime messages print the published hash-route URL (`https://docs.yolo-jail.mschulkind.dev/#/<relpath>`) for specific guide pages and the bare site root for the guide as a whole, never a `userguide/` repository path. **Tier 1 (structural):** a local unit test enforces page existence under `userguide/`, forbids path-shaped deep links, and forbids bare `userguide/` paths in non-test runtime strings. | 2026-12-08 | [§2](#2-url-format-and-routing-contract), [§4](#4-structural-enforcement-the-test-gate) | Yes (2026-12-09) |
