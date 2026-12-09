@@ -874,3 +874,60 @@ func TestProfileNameRefusesThePairSeparator(t *testing.T) {
 		t.Fatalf("problems = %v, want the = refusal", problems)
 	}
 }
+
+func TestHasProviderConsumerSurface(t *testing.T) {
+	cases := []struct {
+		name     string
+		manifest *Manifest
+		bin      string
+		want     bool
+	}{
+		{name: "nil manifest", manifest: nil, bin: "claude", want: false},
+		{name: "empty bin", manifest: &Manifest{}, bin: "", want: false},
+		{name: "non-LLM utility program", manifest: &Manifest{Contributes: []Contribution{
+			{Kind: KindProgram, Bin: "tillr", Via: "npm", Package: "tillr"},
+		}}, bin: "tillr", want: false},
+		{name: "missing bin", manifest: &Manifest{Contributes: []Contribution{
+			{Kind: KindProgram, Bin: "claude", Via: "npm", Package: "claude", Protocols: []string{"anthropic"}},
+		}}, bin: "other", want: false},
+		{name: "protocols", manifest: &Manifest{Contributes: []Contribution{
+			{Kind: KindProgram, Bin: "claude", Via: "npm", Package: "claude", Protocols: []string{"anthropic"}},
+		}}, bin: "claude", want: true},
+		{name: "built_in_providers", manifest: &Manifest{Contributes: []Contribution{
+			{Kind: KindProgram, Bin: "pi", Via: "npm", Package: "pi", BuiltInProviders: &BuiltInProviders{Names: []string{"openai"}}},
+		}}, bin: "pi", want: true},
+		{name: "platform_switches", manifest: &Manifest{Contributes: []Contribution{
+			{Kind: KindProgram, Bin: "claude", Via: "npm", Package: "claude", PlatformSwitches: []PlatformSwitch{{Platform: "aws-bedrock", Surface: "claude/settings", Pointer: "/env/CLAUDE_CODE_USE_BEDROCK"}}},
+		}}, bin: "claude", want: true},
+		{name: "provider_sets", manifest: &Manifest{Contributes: []Contribution{
+			{Kind: KindProgram, Bin: "pi", Via: "npm", Package: "pi", ProviderSets: true},
+		}}, bin: "pi", want: true},
+		{name: "needs_model_list", manifest: &Manifest{Contributes: []Contribution{
+			{Kind: KindProgram, Bin: "copilot", Via: "npm", Package: "copilot", NeedsModelList: []string{"aws-bedrock"}},
+		}}, bin: "copilot", want: true},
+		{name: "reads_shared_models", manifest: &Manifest{Contributes: []Contribution{
+			{Kind: KindProgram, Bin: "pi", Via: "npm", Package: "pi", ReadsSharedModels: true},
+		}}, bin: "pi", want: true},
+		{name: "launch_selection", manifest: &Manifest{Contributes: []Contribution{
+			{Kind: KindProgram, Bin: "codex", Via: "npm", Package: "codex", LaunchSelection: &LaunchSelection{Surface: ".codex/config.toml"}},
+		}}, bin: "codex", want: true},
+		{name: "model_menu", manifest: &Manifest{Contributes: []Contribution{
+			{Kind: KindProgram, Bin: "codex", Via: "npm", Package: "codex", ModelMenu: &ModelMenu{Into: ".codex/menu.json"}},
+		}}, bin: "codex", want: true},
+		{name: "provider_env", manifest: &Manifest{
+			Contributes:      []Contribution{{Kind: KindProgram, Bin: "claude", Via: "npm", Package: "claude"}},
+			ProviderEnvByBin: map[string]ProviderEnvSource{"claude": {Surface: "claude/settings", Pointer: "/env"}},
+		}, bin: "claude", want: true},
+		{name: "provider_keys", manifest: &Manifest{
+			Contributes:       []Contribution{{Kind: KindProgram, Bin: "claude", Via: "npm", Package: "claude"}},
+			ProviderKeysByBin: map[string][]ProviderKey{"claude": {{Surface: "claude/settings", Pointer: "/model"}}},
+		}, bin: "claude", want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.manifest.HasProviderConsumerSurface(tc.bin); got != tc.want {
+				t.Errorf("HasProviderConsumerSurface(%q) = %v, want %v", tc.bin, got, tc.want)
+			}
+		})
+	}
+}

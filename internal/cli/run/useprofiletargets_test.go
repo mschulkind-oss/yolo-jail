@@ -365,16 +365,18 @@ func TestNoteUseProfilesWarnsWhereTheSelectionReachesNothing(t *testing.T) {
 	}
 }
 
-// A BARE `-p X` NAMES EVERY AGENT IT DOES NOT REACH ON ONE LINE (OQ-PP3, answered by OQ-AP3's
-// ruling: "if you don't direct it at a specific agent, then we should print out a message
-// showing you … these will only get the first one and the others will be ignored"). copilot and
-// agy have no Bedrock client of their own and no bridge carries them here, so a bare
+// A BARE `-p X` NAMES EVERY PROVIDER-CONSUMING AGENT IT DOES NOT REACH ON ONE LINE (OQ-PP3,
+// answered by OQ-AP3's ruling: "if you don't direct it at a specific agent, then we should print
+// out a message showing you … these will only get the first one and the others will be ignored").
+// copilot and probe have no Bedrock client of their own and no bridge carries them here, so a bare
 // `-p bedrock` reaches nothing for either; the launch says so once, naming both, and gives the group one
-// next step (the `-p <agent>=` pairs). It used to print one warning line per agent.
+// next step (the `-p <agent>=` pairs). Non-LLM programs without a provider/model consumer surface
+// (such as agy) are excluded from bare `-p` targeting.
 // Driven through noteUseProfiles, so deleting the combining call fails this test too.
 func TestABareProfileNamesEveryAgentItDoesNotReachOnOneLine(t *testing.T) {
 	packs := []*packload.Pack{officialPack(t, "claude"), officialPack(t, "copilot"),
-		officialPack(t, "agy"), officialPack(t, "bedrock"), officialPack(t, "aws-auth")}
+		probeConsumerPack(t, "probe", "probe"), officialPack(t, "agy"),
+		officialPack(t, "bedrock"), officialPack(t, "aws-auth")}
 	got := profileLineChannelWith(t, packs, func(o *Options) { o.ProfileName = "bedrock" },
 		emptyEnv(), nil)
 	var unreached []string
@@ -389,8 +391,8 @@ func TestABareProfileNamesEveryAgentItDoesNotReachOnOneLine(t *testing.T) {
 	}
 	line := unreached[0]
 	for _, want := range []string{
-		`Warning: profile "bedrock" reaches nothing for agy and copilot`,
-		"`-p agy= -p copilot=`", "-p <program>=<name>",
+		`Warning: profile "bedrock" reaches nothing for copilot and probe`,
+		"`-p copilot= -p probe=`", "-p <program>=<name>",
 	} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the one line must say %q:\n%s", want, line)
@@ -398,6 +400,9 @@ func TestABareProfileNamesEveryAgentItDoesNotReachOnOneLine(t *testing.T) {
 	}
 	if strings.Contains(line, "claude") {
 		t.Errorf("claude, whose pack binds Bedrock, is named as unreached:\n%s", line)
+	}
+	if strings.Contains(got, "agy") {
+		t.Errorf("agy, which declares no provider/model consumer surface, must not be targeted by bare -p:\n%s", got)
 	}
 }
 
@@ -587,5 +592,68 @@ func TestNoteUseProfilesNamesTheDeclaringPack(t *testing.T) {
 	})
 	if len(d) != 1 || !strings.Contains(d[0].Line(), "Profile mine: declared by your config's `profiles`") {
 		t.Errorf("a name only the user declares must say so: %+v", d)
+	}
+}
+
+func TestBareProfileExcludesNonLLMToolsFromDisclosureAndSecrets(t *testing.T) {
+	nonLLMRoot := filepath.Join(t.TempDir(), "non-llm-tools")
+	if err := os.MkdirAll(nonLLMRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const nonLLMManifest = `{"name":"non-llm-tools","contributes":[
+	  {"kind":"program","bin":"tillr","via":"npm","package":"tillr"},
+	  {"kind":"program","bin":"tillr-run","via":"npm","package":"tillr-run"},
+	  {"kind":"program","bin":"flapboard","via":"npm","package":"flapboard"},
+	  {"kind":"program","bin":"goldfish","via":"npm","package":"goldfish"},
+	  {"kind":"program","bin":"statemap","via":"npm","package":"statemap"}]}`
+	if err := os.WriteFile(filepath.Join(nonLLMRoot, "pack.json"), []byte(nonLLMManifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	nonLLM, problems := packload.LoadDir(nonLLMRoot, "non-llm-tools")
+	if len(problems) != 0 {
+		t.Fatalf("LoadDir(non-llm-tools): %v", problems)
+	}
+
+	packs := []*packload.Pack{
+		officialPack(t, "claude"),
+		officialPack(t, "bedrock"),
+		officialPack(t, "aws-auth"),
+		officialPack(t, "chrome-devtools"),
+		nonLLM,
+	}
+	userEnv := jsonx.NewOrderedMap()
+	userEnv.Set("AWS_ACCESS_KEY_ID", "AKIA-TEST")
+	userEnv.Set("AWS_SECRET_ACCESS_KEY", "SECRET-TEST")
+
+	got := profileLineChannelWith(t, packs, func(o *Options) { o.ProfileName = "bedrock-key" }, userEnv, nil)
+	if !strings.Contains(got, `Profile bedrock-key: declared by bedrock; claude → `) {
+		t.Errorf("expected claude in profile disclosure:\n%s", got)
+	}
+	if strings.Contains(got, "reaches nothing for") {
+		t.Errorf("unexpected 'reaches nothing for' warning for non-LLM tools:\n%s", got)
+	}
+	for _, unwanted := range []string{"chrome-devtools-mcp", "tillr", "tillr-run", "flapboard", "goldfish", "statemap", "-p tillr=", "-p chrome-devtools-mcp="} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("non-LLM tool %q must not appear in disclosure or advice:\n%s", unwanted, got)
+		}
+	}
+
+	var out bytes.Buffer
+	o := retireOptions(t, &out)
+	o.ProfileName = "bedrock-key"
+	cfg := newConfig()
+	ch := channelFor(t, o, cfg, packs, userEnv)
+	if ch.scope == nil {
+		t.Fatal("expected non-nil scope")
+	}
+	for _, nonLLMTool := range []string{"chrome-devtools-mcp", "tillr", "tillr-run", "flapboard", "goldfish", "statemap"} {
+		if d := ch.scope.Agent(nonLLMTool); d != nil {
+			t.Errorf("%s must have no AgentDelivery, got %+v", nonLLMTool, d)
+		}
+		for _, secret := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} {
+			if _, ok := ch.scope.EnvSourcesFor(nonLLMTool).Get(secret); ok {
+				t.Errorf("%s must not receive %s", nonLLMTool, secret)
+			}
+		}
 	}
 }

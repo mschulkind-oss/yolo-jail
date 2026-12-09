@@ -513,3 +513,53 @@ func TestProfileDeselectionInAJailNamesTheHostConfig(t *testing.T) {
 		t.Errorf("a --user-layer selection in a jail = %q, want it to contain %q", got, want)
 	}
 }
+
+func TestReceiversOfExcludesNonLLMPrograms(t *testing.T) {
+	load := func(name, manifest, derive string) *packload.Pack {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "pack.json"), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if derive != "" {
+			if err := os.WriteFile(filepath.Join(dir, "derive.lua"), []byte(derive), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p, probs := packload.LoadDir(dir, name)
+		if len(probs) != 0 {
+			t.Fatalf("LoadDir(%s): %v", name, probs)
+		}
+		return p
+	}
+	consumer := load("agent", `{"name":"agent","contributes":[
+	  {"kind":"program","bin":"claude","via":"npm","package":"claude","protocols":["anthropic"]},
+	  {"kind":"program","bin":"pi","via":"npm","package":"pi","provider_sets":true}]}`, "")
+	nonLLM := load("tools", `{"name":"tools","contributes":[
+	  {"kind":"program","bin":"chrome-devtools-mcp","via":"npm","package":"chrome-devtools-mcp"},
+	  {"kind":"program","bin":"tillr","via":"npm","package":"tillr"},
+	  {"kind":"program","bin":"tillr-run","via":"npm","package":"tillr-run"},
+	  {"kind":"program","bin":"flapboard","via":"npm","package":"flapboard"},
+	  {"kind":"program","bin":"goldfish","via":"npm","package":"goldfish"},
+	  {"kind":"program","bin":"statemap","via":"npm","package":"statemap"}]}`, "")
+	derived := load("derived", `{"name":"derived","contributes":[
+	  {"kind":"program","bin":"probe","via":"npm","package":"probe"}]}`,
+		`yolo.env("probe", function(ctx) return {} end)`)
+
+	recv := ReceiversOf([]*packload.Pack{consumer, nonLLM, derived})
+	if strings.Join(recv.Bins, ",") != "claude,pi,probe" {
+		t.Fatalf("ReceiversOf().Bins = %v, want [claude pi probe]", recv.Bins)
+	}
+	if !recv.SetCapable["pi"] || recv.SetCapable["claude"] || recv.SetCapable["probe"] {
+		t.Errorf("ReceiversOf().SetCapable = %v, want only pi", recv.SetCapable)
+	}
+
+	var flag ProfileSelection
+	if err := flag.ApplyFlag("bedrock-key"); err != nil {
+		t.Fatal(err)
+	}
+	fold := FoldProfiles(recv, flag)
+	if got := strings.Join(fold.Table.Keys(), ","); got != "claude,pi,probe" {
+		t.Errorf("bare -p folded onto %s, want claude,pi,probe only", got)
+	}
+}

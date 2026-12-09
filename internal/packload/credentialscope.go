@@ -257,6 +257,8 @@ type AgentDelivery struct {
 // ScopeCredentials composes the gate's answer. A broken env derive is the one error, and
 // it refuses the launch for AgentEnv's reason: this composition IS the delivery.
 func ScopeCredentials(in ScopeInput) (*CredentialScope, error) {
+	in.Profiles = filterConsumerProfiles(in.Packs, in.Profiles)
+	in.Sets = filterConsumerSets(in.Packs, in.Sets)
 	s := &CredentialScope{
 		claims:           credentialClaims(in.Providers),
 		envSources:       in.EnvSources,
@@ -357,6 +359,50 @@ func ScopeCredentials(in ScopeInput) (*CredentialScope, error) {
 	// asked of its whole delivery (BR-DIR1).
 	s.fillRegions(in)
 	return s, nil
+}
+
+// isNonConsumerProgram reports whether agent is installed by a pack in packs that declares
+// no provider or model consumer surface for it. An agent not owned by any pack in packs
+// returns false so callers and tests that pass Packs: nil are unaffected.
+func isNonConsumerProgram(packs []*Pack, agent string) bool {
+	owner := binOwner(packs, agent)
+	return owner != nil && !owner.HasProviderConsumerSurface(agent)
+}
+
+func filterConsumerProfiles(packs []*Pack, profiles map[string]string) map[string]string {
+	if len(packs) == 0 || len(profiles) == 0 {
+		return profiles
+	}
+	for agent := range profiles {
+		if isNonConsumerProgram(packs, agent) {
+			out := make(map[string]string, len(profiles))
+			for k, v := range profiles {
+				if !isNonConsumerProgram(packs, k) {
+					out[k] = v
+				}
+			}
+			return out
+		}
+	}
+	return profiles
+}
+
+func filterConsumerSets(packs []*Pack, sets map[string][]string) map[string][]string {
+	if len(packs) == 0 || len(sets) == 0 {
+		return sets
+	}
+	for agent := range sets {
+		if isNonConsumerProgram(packs, agent) {
+			out := make(map[string][]string, len(sets))
+			for k, v := range sets {
+				if !isNonConsumerProgram(packs, k) {
+					out[k] = v
+				}
+			}
+			return out
+		}
+	}
+	return sets
 }
 
 // setFor is agent's active set as the gate reads it: its Sets entry when that is a set whose

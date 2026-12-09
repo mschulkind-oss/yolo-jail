@@ -2381,6 +2381,34 @@ func (m *Manifest) HoldsProviderSets(bin string) bool {
 	return false
 }
 
+// HasProviderConsumerSurface reports whether the program this pack installs at bin
+// declares any provider or model consumer surface: protocols, built_in_providers,
+// platform_switches, provider_sets, needs_model_list, reads_shared_models,
+// launch_selection, model_menu, provider_env, or provider_keys. Non-LLM utility
+// programs (such as MCP servers or CLI tools that declare none of these) return false.
+func (m *Manifest) HasProviderConsumerSurface(bin string) bool {
+	if m == nil || bin == "" {
+		return false
+	}
+	if _, hasProviderEnv := m.ProviderEnvByBin[bin]; hasProviderEnv || len(m.ProviderKeys(bin)) > 0 {
+		return true
+	}
+	for _, c := range m.Contributions() {
+		if !c.Provides() || c.Bin != bin {
+			continue
+		}
+		return len(c.Protocols) > 0 ||
+			c.BuiltInProviders != nil ||
+			len(c.PlatformSwitches) > 0 ||
+			c.ProviderSets ||
+			len(c.NeedsModelList) > 0 ||
+			c.ReadsSharedModels ||
+			c.LaunchSelection != nil ||
+			c.ModelMenu != nil
+	}
+	return false
+}
+
 // AdapterPair is the protocol pair an adapter converts: the wire it reads and the wire it
 // speaks. Both names are ENDPOINT KEYS — the same vocabulary `protocols` and a provider's
 // `endpoints` map use — because the whole point is that the three declarations compare.

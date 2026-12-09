@@ -452,3 +452,27 @@ end)`)
 		t.Error("an empty value relays nothing")
 	}
 }
+
+func TestConsumesProviderProfilesIncludesManifestAndYoloEnvDerive(t *testing.T) {
+	utility := scopePack(t, "tools", `{"name":"tools","contributes":[
+	  {"kind":"program","bin":"tillr","via":"npm","package":"tillr"},
+	  {"kind":"program","bin":"flapboard","via":"npm","package":"flapboard"}]}`, "")
+	envDerive := scopePack(t, "probe", `{"name":"probe","contributes":[
+	  {"kind":"program","bin":"probe","via":"npm","package":"@acme/probe"},
+	  {"kind":"program","bin":"helper","via":"npm","package":"@acme/helper"}]}`,
+		`yolo.env("probe", function(ctx) return {} end)`)
+	manifestConsumer := scopePack(t, "agent", `{"name":"agent","contributes":[
+	  {"kind":"program","bin":"agent","via":"npm","package":"@acme/agent","protocols":["openai"]}]}`, "")
+	packs := []*Pack{utility, envDerive, manifestConsumer}
+
+	for _, bin := range []string{"tillr", "flapboard", "helper", "absent"} {
+		if ConsumesProviderProfiles(packs, bin) {
+			t.Errorf("ConsumesProviderProfiles(%q) = true, want false", bin)
+		}
+	}
+	for _, bin := range []string{"probe", "agent"} {
+		if !ConsumesProviderProfiles(packs, bin) {
+			t.Errorf("ConsumesProviderProfiles(%q) = false, want true", bin)
+		}
+	}
+}

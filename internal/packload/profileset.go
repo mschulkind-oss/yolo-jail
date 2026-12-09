@@ -17,6 +17,7 @@ package packload
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -119,6 +120,32 @@ func SplitProfileList(v string) []string {
 func HoldsProviderSets(packs []*Pack, agent string) bool {
 	owner := binOwner(packs, agent)
 	return owner != nil && owner.Decl != nil && owner.Decl.HoldsProviderSets(agent)
+}
+
+// HasProviderConsumerSurface reports whether this pack declares a provider or model
+// consumer surface for bin — either in its manifest (Manifest.HasProviderConsumerSurface)
+// or by registering a `yolo.env(bin, ...)` producer in derive.lua.
+func (p *Pack) HasProviderConsumerSurface(bin string) bool {
+	if p == nil || p.Decl == nil || bin == "" {
+		return false
+	}
+	if p.Decl.HasProviderConsumerSurface(bin) {
+		return true
+	}
+	if script := DeriveScript(p); script != "" {
+		regs, err := (luahook.GopherLuaVM{}).EnvRegistrations(script)
+		if err == nil && slices.Contains(regs, bin) {
+			return true
+		}
+	}
+	return false
+}
+
+// ConsumesProviderProfiles reports whether the pack among packs that installs bin
+// declares a provider or model consumer surface for it.
+func ConsumesProviderProfiles(packs []*Pack, bin string) bool {
+	owner := binOwner(packs, bin)
+	return owner != nil && owner.HasProviderConsumerSurface(bin)
 }
 
 // BareListNote is the one launch line OQ-AP3 rules for a bare list: which agents took it whole

@@ -358,3 +358,59 @@ func TestCredentialScopeDisclosureComposedRewordsWithheldOnly(t *testing.T) {
 		t.Errorf("no name here is absent from the process:\n%s", joined)
 	}
 }
+
+func TestScopeCredentialsWithholdsProviderSecretsFromNonLLMPrograms(t *testing.T) {
+	claude := scopePack(t, "claude", `{"name":"claude","contributes":[
+	  {"kind":"program","bin":"claude","via":"npm","package":"@acme/claude","protocols":["openai"]}]}`, "")
+	tools := scopePack(t, "tools", `{"name":"tools","contributes":[
+	  {"kind":"program","bin":"tillr","via":"npm","package":"tillr"},
+	  {"kind":"program","bin":"flapboard","via":"npm","package":"flapboard"},
+	  {"kind":"program","bin":"goldfish","via":"npm","package":"goldfish"},
+	  {"kind":"program","bin":"statemap","via":"npm","package":"statemap"}]}`, "")
+	chrome := embeddedNamed(t, "chrome-devtools")[0]
+
+	scope, err := ScopeCredentials(ScopeInput{
+		Packs:     []*Pack{claude, tools, chrome},
+		Providers: twoProviders(t),
+		Profiles: map[string]string{
+			"claude":              "zai-profile",
+			"tillr":               "zai-profile",
+			"flapboard":           "zai-profile",
+			"goldfish":            "routes-profile",
+			"statemap":            "zai-profile",
+			"chrome-devtools-mcp": "zai-profile",
+		},
+		Sets: map[string][]string{
+			"claude": {"zai-profile"},
+			"tillr":  {"zai-profile"},
+		},
+		Resolved: map[string]ResolvedProfile{
+			"zai-profile":    {Provider: "zai"},
+			"routes-profile": {Provider: "routes"},
+		},
+		EnvSources: hydrated("ZAI_API_KEY", "z", "ROUTE_BEARER", "b", "GH_TOKEN", "g"),
+		Grants:     map[string][]string{"flapboard": {"routes"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(scope.EnvSourcesFor("claude").Keys(), ","); got != "ZAI_API_KEY,GH_TOKEN" {
+		t.Errorf("claude env_sources = %s, want ZAI_API_KEY,GH_TOKEN", got)
+	}
+	for _, nonLLM := range []string{"tillr", "goldfish", "statemap", "chrome-devtools-mcp"} {
+		if got := strings.Join(scope.EnvSourcesFor(nonLLM).Keys(), ","); got != "GH_TOKEN" {
+			t.Errorf("%s env_sources = %s, want shared GH_TOKEN only", nonLLM, got)
+		}
+		if d := scope.Agent(nonLLM); d != nil {
+			t.Errorf("%s must have no AgentDelivery, got %+v", nonLLM, d)
+		}
+	}
+	// Explicit --with-credentials grants remain unaffected for non-LLM programs.
+	if got := strings.Join(scope.EnvSourcesFor("flapboard").Keys(), ","); got != "ROUTE_BEARER,GH_TOKEN" {
+		t.Errorf("flapboard with explicit grant env_sources = %s, want ROUTE_BEARER,GH_TOKEN", got)
+	}
+	// SelectedProviders must not include routes from goldfish's suppressed profile.
+	if got := strings.Join(scope.SelectedProviders(), ","); got != "zai" {
+		t.Errorf("SelectedProviders = %s, want zai alone", got)
+	}
+}

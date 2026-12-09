@@ -255,21 +255,26 @@ func profileSetValue(v any) ([]string, bool) {
 	return nil, false
 }
 
-// ProfileReceivers is what a selection's Default reaches: every CLI the packs install, in pack
-// order, and which of them may hold a list of more than one profile — the CLIs whose program
-// declares `provider_sets` (packload.HoldsProviderSets, AP-D2). Every other receiver takes a
-// Default list's first entry alone (OQ-AP3).
+// ProfileReceivers is what a selection's Default reaches: every provider-consuming CLI the
+// packs install, in pack order, and which of them may hold a list of more than one profile — the
+// CLIs whose program declares `provider_sets` (packload.HoldsProviderSets, AP-D2). Every other
+// receiver takes a Default list's first entry alone (OQ-AP3).
 type ProfileReceivers struct {
 	Bins       []string
 	SetCapable map[string]bool
 }
 
-// ReceiversOf is the receivers packs make: every binary they install, in pack order, each marked
-// set-capable when the program installing it declares provider_sets.
+// ReceiversOf is the receivers packs make: every provider-consuming binary they install, in
+// pack order, each marked set-capable when the program installing it declares provider_sets.
+// Non-LLM [[program]] binaries whose pack declares no provider or model consumer surface are
+// excluded so bare `-p <profile>` and default profile selections never target them.
 func ReceiversOf(packs []*packload.Pack) ProfileReceivers {
 	var r ProfileReceivers
 	for _, p := range packs {
 		for _, bin := range p.InstallBins() {
+			if !p.HasProviderConsumerSurface(bin) {
+				continue
+			}
 			r.Bins = append(r.Bins, bin)
 			if packload.HoldsProviderSets(packs, bin) {
 				if r.SetCapable == nil {
