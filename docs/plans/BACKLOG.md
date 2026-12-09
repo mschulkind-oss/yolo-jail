@@ -717,15 +717,18 @@ table again. It failed on `/var/lib/containers/storage/overlay` (2026-10-18) and
 removing mounts (`internal/entrypoint/fsx_test.go`), passing alone each time. Comparing against a
 fixture mount table — or against the same table it read — would remove the race.
 
-### <a id="approvalnotify-decision-flake"></a>🔧 **`TestDecisionInterruptsAnInFlightCLIRatherThanKillingIt` fails once under load**
+### <a id="approvalnotify-decision-flake"></a>🔧 **`TestDecisionInterruptsAnInFlightCLIRatherThanKillingIt` fails deterministically when `SIGINT` is ignored on entry**
 
-It failed once in the full `just test-fast` on a Mac (`status=-1 out=""`: the CLI was killed after
-`decisionWaitDelay`, five seconds, rather than interrupted) and passed alone
-(`internal/approvalnotify/main_test.go`). The fixture waits on a FIFO event, so the cause is not
-in the wait. One unconfirmed hypothesis: a signal ignored on entry to a non-interactive `sh` (as when the suite itself
-runs from a background job) cannot be trapped, so the trap never prints and Go falls through to the
-kill. Next step: have the fixture print and exit from `trap` through `exec` of a child that resets
-SIGINT, or fail the test with the inherited disposition named; confirm by running it from `cmd &`.
+Confirmed deterministic on Mac at `e71c48e9c` (2026-11-25; retired report in git history), not a
+load flake (`internal/approvalnotify/main_test.go`): the test passes 5/5 in the foreground and 5/5
+under a job-controlled `&` (0.18–0.19 s), and fails 3/3 in 5.18–5.24 s with `status=-1 out=""`
+when `SIGINT` is ignored on entry (for example `bash -c '… & wait'` without job control, `just
+test-fast &` from a script, or `nohup`). Go's `os/exec` passes `SIG_IGN` to the child, and a
+non-interactive `sh` cannot `trap` a signal ignored on entry, so the trap never prints and
+`Decision` falls through to killing the CLI after `decisionWaitDelay` (five seconds). Production
+`Decision` inherits `SIG_IGN` to the approval CLI the same way. Next step: reset `SIGINT` to default
+before execing the fixture and/or inside `Decision` itself, plus a regression test with `SIGINT`
+set to `SIG_IGN` in the parent.
 
 ### <a id="callbroker-revoked-native-parent-flake"></a>🔧 **`TestSelectedHTTPWriteRevokedReadOrChangedNativeParentCannotSpend/pack_deselected` fails once under load**
 
@@ -1039,16 +1042,6 @@ rewrites views near expiry), so until then `status` lists the view as `no view f
 (`internal/oauthbroker/hostverbs.go`). Seen natively on 2026-10-29 at `d159a57f0`. **Next step:** have `status`
 check the view file's absence against the registration's `written` flag and say "signed out in its jail"; a
 Linux test can drive the broker store.
-
-### <a id="host-launch-invalid-context-recheck"></a>🔧 **Re-check `yolo host` on a Mac for the "invalid macos-user launch context" refusal**
-
-On 2026-10-29 at `d159a57f0`, `yolo host -- claude` printed `invalid macos-user launch context` and its Copilot
-capture failed (`YOLO_USE_INSTALLED=copilot` was the way around it). The capture path was repaired by
-`662d9103b` and a native `yolo capture copilot` then passed, but the unconfined `yolo host` launch was not
-re-run. The entrypoint treats `YOLO_DARWIN_WORKSPACE` as native
-(`internal/entrypoint/shims.go`), and a host launch that sets it without
-`YOLO_MACOS_USER_TMPDIR_CONTEXT` would hit the refusal. **Next step:** a Mac check, `yolo host -- true` with
-the Copilot pack selected, at main `662d9103b` or later; if it refuses, write the Linux test first.
 
 ### <a id="dns-under-vpn"></a>🔧 **Pants (a static musl binary) cannot resolve `github.com` in a podman jail on a coworker's Mac under the VPN**
 
