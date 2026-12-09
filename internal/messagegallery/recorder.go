@@ -13,21 +13,23 @@ import (
 // Recorder captures output segments and marks from production code under test.
 // It is safe for concurrent use by production goroutines.
 type Recorder struct {
-	repoRoot string
-	entry    string
-	evidence string
-	stage    int
-	clockNS  atomic.Int64
+	repoRoot    string
+	entry       string
+	evidence    string
+	stage       int
+	witnessMark string
+	clockNS     atomic.Int64
 
 	// allowTestProductionFrames is only for unit tests inside package messagegallery
 	// that cannot place fake production functions in another non-test package.
 	allowTestProductionFrames bool
 
-	mu       sync.Mutex
-	segments []Segment
-	marks    []Mark
-	errs     []error
-	writers  map[string]*StreamWriter
+	mu         sync.Mutex
+	segments   []Segment
+	segWriters []*StreamWriter
+	marks      []Mark
+	errs       []error
+	writers    map[string]*StreamWriter
 }
 
 // RecorderConfig configures a Recorder for one variant run.
@@ -36,6 +38,7 @@ type RecorderConfig struct {
 	Entry         string
 	EvidenceClass string
 	Stage         int
+	WitnessMark   string
 }
 
 // NewRecorder creates a Recorder for a single variant run.
@@ -45,11 +48,12 @@ func NewRecorder(cfg RecorderConfig) *Recorder {
 		stage = 1
 	}
 	return &Recorder{
-		repoRoot: cfg.RepoRoot,
-		entry:    cfg.Entry,
-		evidence: cfg.EvidenceClass,
-		stage:    stage,
-		writers:  make(map[string]*StreamWriter),
+		repoRoot:    cfg.RepoRoot,
+		entry:       cfg.Entry,
+		evidence:    cfg.EvidenceClass,
+		stage:       stage,
+		witnessMark: cfg.WitnessMark,
+		writers:     make(map[string]*StreamWriter),
 	}
 }
 
@@ -61,8 +65,16 @@ func (r *Recorder) Writer(stream string) *StreamWriter {
 	if w, ok := r.writers[stream]; ok {
 		return w
 	}
-	w := &StreamWriter{rec: r, stream: stream}
+	w := &StreamWriter{rec: r, stream: stream, exclusive: true}
 	r.writers[stream] = w
+	return w
+}
+
+// SharedWriter returns the StreamWriter for stream and marks it as shared
+// (not handed exclusively to the production entry).
+func (r *Recorder) SharedWriter(stream string) *StreamWriter {
+	w := r.Writer(stream)
+	w.MarkShared()
 	return w
 }
 
@@ -147,18 +159,34 @@ func (r *Recorder) Errors() []error {
 
 // StreamWriter wraps a Recorder stream as an io.Writer and progress.TransientWriter.
 type StreamWriter struct {
-	rec    *Recorder
-	stream string
+	rec       *Recorder
+	stream    string
+	mu        sync.Mutex
+	exclusive bool
 }
 
 var _ io.Writer = (*StreamWriter)(nil)
+
+// MarkShared marks this writer as shared with callers other than the production entry.
+func (w *StreamWriter) MarkShared() {
+	w.mu.Lock()
+	w.exclusive = false
+	w.mu.Unlock()
+}
+
+// IsExclusive reports whether this writer is still handed exclusively to the entry.
+func (w *StreamWriter) IsExclusive() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.exclusive
+}
 
 // Write records a persistent segment on the stream.
 func (w *StreamWriter) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	w.rec.record(w.stream, false, string(p))
+	w.rec.record(w, w.stream, false, string(p))
 	return len(p), nil
 }
 
@@ -167,11 +195,11 @@ func (w *StreamWriter) WriteTransient(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	w.rec.record(w.stream, true, string(p))
+	w.rec.record(w, w.stream, true, string(p))
 	return len(p), nil
 }
 
-func (r *Recorder) record(stream string, transient bool, text string) {
+func (r *Recorder) record(w *StreamWriter, stream string, transient bool, text string) {
 	frames := captureFrames(3)
 	seg, err := r.analyzeStack(stream, transient, text, frames)
 
@@ -179,8 +207,12 @@ func (r *Recorder) record(stream string, transient bool, text string) {
 	defer r.mu.Unlock()
 	if err != nil {
 		r.errs = append(r.errs, err)
+		if w != nil {
+			w.MarkShared()
+		}
 	}
 	r.segments = append(r.segments, seg)
+	r.segWriters = append(r.segWriters, w)
 }
 
 func captureFrames(skip int) []runtime.Frame {
@@ -211,18 +243,35 @@ func (r *Recorder) analyzeStack(stream string, transient bool, text string, fram
 
 	emitterIdx := -1
 	var emitterRel string
+	skipProgress := !strings.Contains(r.entry, "progress.") && !strings.HasPrefix(r.entry, "progress")
 	for i, f := range frames {
 		rel, _, ok := NormalizeFramePath(f.File, r.repoRoot)
 		if !ok {
 			// Outside repository (stdlib / external).
 			continue
 		}
-		if isRenderingPlumbing(rel, f.Function) {
+		if isRenderingPlumbing(rel, f.Function, skipProgress) {
 			continue
 		}
 		emitterIdx = i
 		emitterRel = rel
 		break
+	}
+	if emitterIdx < 0 && skipProgress {
+		// Background progress goroutine (e.g. progress.Line ticker) has no caller
+		// outside internal/progress; use its redraw frame as the emitter.
+		for i, f := range frames {
+			rel, _, ok := NormalizeFramePath(f.File, r.repoRoot)
+			if !ok {
+				continue
+			}
+			if isRenderingPlumbing(rel, f.Function, false) {
+				continue
+			}
+			emitterIdx = i
+			emitterRel = rel
+			break
+		}
 	}
 
 	if emitterIdx < 0 {
@@ -362,11 +411,14 @@ func isMessageGalleryRuntimeFile(rel string) bool {
 	return strings.HasPrefix(rel, "internal/messagegallery/") && !strings.HasSuffix(rel, "_test.go")
 }
 
-func isRenderingPlumbing(rel, fn string) bool {
+func isRenderingPlumbing(rel, fn string, skipProgress bool) bool {
 	if isMessageGalleryRuntimeFile(rel) {
 		return true
 	}
-	if strings.HasPrefix(rel, "internal/richtext/") || strings.HasPrefix(rel, "internal/progress/") {
+	if strings.HasPrefix(rel, "internal/richtext/") {
+		return true
+	}
+	if skipProgress && strings.HasPrefix(rel, "internal/progress/") {
 		return true
 	}
 	if filepath.ToSlash(rel) == "internal/cli/run/console.go" {

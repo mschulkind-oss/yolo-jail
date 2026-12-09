@@ -89,6 +89,7 @@ type Capture struct {
 	Support       string            `json:"support"`
 	Outcome       string            `json:"outcome"`
 	Status        string            `json:"status,omitempty"`
+	HelperLabel   string            `json:"helper_label,omitempty"`
 	Uncovered     *Uncovered        `json:"uncovered,omitempty"`
 	Declarations  []string          `json:"declarations,omitempty"`
 	ConfigOrigin  map[string]string `json:"config_origin,omitempty"`
@@ -187,6 +188,7 @@ type VariantSpec struct {
 	TTY            bool
 	Color          bool
 	Platform       string
+	WitnessMark    string
 	Declarations   []string
 	ConfigOrigin   map[string]string
 	Run            func(v *VariantContext) (outcome string, err error)
@@ -205,6 +207,7 @@ type Scenario struct {
 	Supplements   string
 	Support       string
 	Stage         int
+	WitnessMark   string
 	Uncovered     *Uncovered
 	Declarations  []string
 	RequiredFacts []RequiredFact

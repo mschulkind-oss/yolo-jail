@@ -81,6 +81,40 @@ func TestApprovalPresentationLabelsEveryWorkspaceSettableReadableRoot(t *testing
 	}
 }
 
+func TestApprovalPresentationWidthSeam(t *testing.T) {
+	// Non-TTY always returns 0, even when StderrWidth is injected.
+	for _, o := range []*Options{
+		{},
+		{IsTTYStderr: func() bool { return false }},
+		{IsTTYStderr: func() bool { return false }, StderrWidth: func() int { return 80 }},
+	} {
+		if got := approvalPresentationWidth(o); got != 0 {
+			t.Fatalf("non-TTY approvalPresentationWidth = %d, want 0", got)
+		}
+	}
+
+	// Injected StderrWidth values on a TTY preserve the 40-column floor.
+	for _, tc := range []struct {
+		injected int
+		want     int
+	}{
+		{0, 40},
+		{25, 40},
+		{40, 40},
+		{60, 60},
+		{80, 80},
+		{120, 120},
+	} {
+		o := &Options{
+			IsTTYStderr: func() bool { return true },
+			StderrWidth: func() int { return tc.injected },
+		}
+		if got := approvalPresentationWidth(o); got != tc.want {
+			t.Errorf("approvalPresentationWidth(injected=%d) = %d, want %d", tc.injected, got, tc.want)
+		}
+	}
+}
+
 func presentationTree(t *testing.T, text string) *jsonx.OrderedMap {
 	t.Helper()
 	value, err := jsonx.Decode([]byte(text))

@@ -543,7 +543,12 @@ func approvalPresentationWidth(o *Options) int {
 	if o.IsTTYStderr == nil || !o.IsTTYStderr() {
 		return 0
 	}
-	width := tty.Width(os.Stderr.Fd())
+	var width int
+	if o.StderrWidth != nil {
+		width = o.StderrWidth()
+	} else {
+		width = tty.Width(os.Stderr.Fd())
+	}
 	if width < 40 {
 		return 40
 	}

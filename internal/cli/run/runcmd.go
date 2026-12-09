@@ -808,6 +808,9 @@ type Options struct {
 	// launch prompt is visible, whether a long step redraws in place, and whether launch lines
 	// may be colored. nil => real isatty on os.Stderr.
 	IsTTYStderr func() bool
+	// StderrWidth, when non-nil, reports the terminal width in columns for stderr
+	// formatting (e.g. approval presentation wrapping). nil => tty.Width(os.Stderr.Fd()).
+	StderrWidth func() int
 	// streamTTY, when non-nil, answers streamColor's terminal question in place of IsTTYStderr:
 	// the keeper's, whose stderr is a pipe relayed to a launcher that decided color for it.
 	streamTTY func() bool

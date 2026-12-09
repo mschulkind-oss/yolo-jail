@@ -267,11 +267,16 @@ func ExecuteScenario(t *testing.T, repoRoot string, s Scenario) (Capture, error)
 			return cap, fmt.Errorf("variant %s: snapshot fixture tree: %w", vs.Name, err)
 		}
 
+		witnessMark := vs.WitnessMark
+		if witnessMark == "" {
+			witnessMark = s.WitnessMark
+		}
 		rec := NewRecorder(RecorderConfig{
 			RepoRoot:      repoRoot,
 			Entry:         s.Entry,
 			EvidenceClass: s.EvidenceClass,
 			Stage:         stage,
+			WitnessMark:   witnessMark,
 		})
 		execLog := &FakeExec{}
 
@@ -292,6 +297,9 @@ func ExecuteScenario(t *testing.T, repoRoot string, s Scenario) (Capture, error)
 		}
 		if errs := rec.Errors(); len(errs) > 0 {
 			return cap, fmt.Errorf("variant %s: recorder errors: %v", vs.Name, errs[0])
+		}
+		if err := rec.ValidateAndBindWitnesses(witnessMark); err != nil {
+			return cap, fmt.Errorf("variant %s: witness: %w", vs.Name, err)
 		}
 
 		afterTree, err := SnapshotTree(env.FixtureRoot)
@@ -325,6 +333,10 @@ func ExecuteScenario(t *testing.T, repoRoot string, s Scenario) (Capture, error)
 
 		cap.Variants = append(cap.Variants, v)
 		cap.Outcome = outcome
+	}
+
+	if label := HelperLabelForCapture(cap); label != "" {
+		cap.HelperLabel = label
 	}
 
 	return cap, nil
