@@ -491,3 +491,54 @@ func TestRunConfigEditUnsetRemovesEmptyListRemovalKeysInsteadOfWritingEmptyList(
 		}
 	})
 }
+
+func TestRunConfigEditInvalidTOMLValueIncludesQuotingHint(t *testing.T) {
+	project := testconfig.Workspace(t, "[machine.resources]\ncpus = 2\n")
+	user := testconfig.User(t, "packs = []\n")
+	t.Setenv("HOME", user.Root)
+	t.Setenv("YOLO_VERSION", "")
+	beforeProject, err := os.ReadFile(project.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		key  string
+		raw  string
+		path []configdoc.Step
+	}{
+		{
+			name: "number key with bare word",
+			key:  "machine.resources.pids_limit",
+			raw:  "four",
+			path: []configdoc.Step{{Key: "machine"}, {Key: "resources"}, {Key: "pids_limit"}},
+		},
+		{
+			name: "boolean key with bare word",
+			key:  "machine.gpu.enabled",
+			raw:  "yes",
+			path: []configdoc.Step{{Key: "machine"}, {Key: "gpu"}, {Key: "enabled"}},
+		},
+		{
+			name: "list key with unquoted item",
+			key:  "packs",
+			raw:  "[claude]",
+			path: []configdoc.Step{{Key: "packs"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, parseErr := parseConfigEditValue(tc.raw, tc.path); parseErr == nil || !strings.Contains(parseErr.Error(), `'"value"'`) {
+				t.Fatalf("parseConfigEditValue(%q, %q) err = %v; want error with '\"value\"' quoting hint", tc.raw, tc.key, parseErr)
+			}
+			rc, out, errw := runConfigEditCapture(t, project.Root, []string{"set", tc.key, tc.raw, "--project"})
+			if rc == 0 || out != "" || !strings.Contains(errw, "invalid value:") || !strings.Contains(errw, `'"value"'`) {
+				t.Fatalf("set %s %s rc=%d stdout=%q stderr=%q; want invalid value with '\"value\"' quoting hint", tc.key, tc.raw, rc, out, errw)
+			}
+		})
+	}
+
+	if afterProject, _ := os.ReadFile(project.Path); !bytes.Equal(afterProject, beforeProject) {
+		t.Fatalf("invalid TOML value edits changed project bytes: %q", afterProject)
+	}
+}

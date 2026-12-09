@@ -837,7 +837,7 @@ func looksLikeTOMLString(raw string) bool {
 func parseTOMLConfigValue(raw string) (any, error) {
 	doc, err := configdoc.Parse([]byte("value = "+raw+"\n"), configdoc.TOML)
 	if err != nil {
-		return nil, fmt.Errorf("expected a TOML value: %w", err)
+		return nil, fmt.Errorf("expected a TOML value: %w; quote strings in your shell as '\"value\"'", err)
 	}
 	keys := doc.Values.Keys()
 	if len(keys) != 1 || keys[0] != "value" {
