@@ -1,0 +1,9 @@
+Generalized host-side `sign_in = "once"` service auth configuration (host-only `client_secret`, user-level registration, default-off per-jail grant) — broadening `YOLO-JAIL-20`.
+
+Author a `status: draft` design doc in `docs/design/` (e.g. `docs/design/generalized-service-sign-in.md`) covering:
+1. Reusable user-level auth/service registration that works for `mcp-auth` remote MCP servers (`drivemcp`, `docsmcp`, Slack, etc.) and generalizes cleanly to other `sign_in = "once"` host-brokered services (`[http_proxy]` / `internal/httpauthproxy`, `pack-brokers-http`, future Google Drive/API brokers).
+2. Host-only OAuth `client_secret` and refresh-token custody (never rendered into any jail's `mcp.json`, agent config, env, or config snapshots).
+3. Register once at user scope, grant per workspace/jail (default-off per jail unless granted via workspace request + host allow or explicit per-workspace grant).
+4. Surface the two standing-ruling collisions explicitly as Vantage `Needs you` Open Questions (`OQ-*`) with options, trade-offs, and leanings in the design doc (do NOT raise `OBSTACLE: owner`):
+   - Initial sign-in vs `MS-R2` (`docs/reference/managed-mcp-sign-in.md#MS-R2`): host-side `yolo auth login <service>` exception vs adopting tokens from external host CLI/credential store only.
+   - Default-off per-jail grant vs `OQ-MA5`/`MA-D11` (`docs/design/mcp-auth-sharing.md`): apply default-off only to the new generalized registration (back-compat) vs migrate existing `mcp_servers.<name>.sign_in = "once"` too.

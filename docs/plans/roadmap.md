@@ -413,6 +413,13 @@ builds second, cross-cutting architecture and wording third, and low-urgency bac
     [the pack-file conventions](../design/pack-conventions.md), and
     [the upstream mise issue](../design/jail-state-separation-design.md).)
 
+55. [Generalized host-side service sign-in](../design/generalized-service-sign-in.md)
+    ([OQ-GS1](../design/generalized-service-sign-in.md#OQ-GS1),
+    [OQ-GS2](../design/generalized-service-sign-in.md#OQ-GS2)) — broadens `YOLO-JAIL-20` to reusable
+    user-scope `[auth_services.*]` registrations with host-only `client_secret`/refresh-token custody
+    and default-off per-jail grants across `mcp-auth`, `[http_proxy]`, and `pack-brokers-http`;
+    waits on rulings reconciling [`MS-R2`](../reference/managed-mcp-sign-in.md#MS-R2) and [`OQ-MA5`](../design/mcp-auth-sharing.md#decision-ledger)/`MA-D11`.
+
 ## Waiting on a Mac, CI, a rootless host or an outside account
 
 External hardware, runner, and real-account witnesses that cannot be run inside a nested Linux container.
