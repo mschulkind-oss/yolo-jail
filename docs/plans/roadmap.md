@@ -38,6 +38,20 @@ approval gates for external tools, automatic disk maintenance, and optional non-
    per-workspace grants for all external service auth (superseding [`OQ-MA5`](../design/mcp-auth-sharing.md#decision-ledger)/`MA-D11`). Highest priority
    build slice for `v0.22`.
 
+2. **Host-mediated external-tool approval, MCP elicitation, and connector filtering (coworker release)** —
+   generic host-side controls that make yolo compelling for teammates and internal org adoption without
+   hardcoding any vendor or service names in core:
+   - **Approval-broker form/URL elicitation & host MCP proxy mediation** (`item-idea-5223bdbc7c`): extend
+     `internal/approvalqueue`, the browser approval UI, desktop notifications, and `yolo approve` with
+     generic typed-form (`form_schema`) and URL-mode prompts (visibly separated from yolo capability
+     grants), plus host-side MCP proxy `elicitation/create` handling so write confirmations work across
+     every agent outside the jail trust boundary.
+   - **Fine-grained per-workspace external-tool filtering**: per-workspace allow/ask/deny rules for
+     external MCP tools and writes on top of [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off service grants.
+   - **Agent-bundled connector filtering** (`item-idea-f9fc6f0a21`): gate or filter third-party
+     connectors that ride on inference auth so workspaces cannot silently reach external services through
+     an agent's built-in connector plane.
+
 2. **v0.22 request rulings (Req #34 and Req #25)** —
    settled, built, and graduated into their owning references (2026-12-04): diverged `patch/<name>`
    patch-equivalence fallback witness beside `wasRemoteTip` under `PF-D99`
