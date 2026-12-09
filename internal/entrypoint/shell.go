@@ -235,15 +235,9 @@ export PS1="\n${JAIL_BANNER} ${HOST_INFO}\n${GREEN}jail${NC}:${BLUE}\w${NC}\$ "
 # Set terminal/tmux title (only when inside tmux to avoid literal "JAIL" output)
 export PROMPT_COMMAND='[ -n "$TMUX" ] && printf "\033]0;JAIL\033\\"'
 
-# Agent-friendly defaults (no pagers, no line numbers)
-export PAGER=cat
-export BAT_PAGER=""
+# Agent-friendly defaults (no line numbers; PAGER/GIT_PAGER/BAT_PAGER/EDITOR live in packs/guardrails)
 export BAT_STYLE="plain"
-export GIT_PAGER=cat
-# EDITOR=cat prevents agents from getting stuck in interactive editors (e.g. git commit).
 # VISUAL=nvim is used by interactive tools like Copilot's ctrl-g (edit prompt in editor).
-# Standard Unix convention: programs check VISUAL first for full-screen terminals, EDITOR as fallback.
-export EDITOR=cat
 export VISUAL=nvim
 
 # TLS trust — the image's public roots, the host's CAs and every loophole CA

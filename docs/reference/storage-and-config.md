@@ -539,7 +539,7 @@ the only place the values themselves are stated.
 | Jail env: the mise block | `MISE_DATA_DIR=/mise`, `MISE_TRUSTED_CONFIG_PATHS=/workspace`, `MISE_ENV=jail`, `RUSTUP_HOME=/mise/rustup`, `CARGO_HOME=/mise/cargo` | `internal/cli/run/assemble.go` |
 | Jail env: the loader path | `LD_LIBRARY_PATH` unset at launch, then `/usr/local/lib/yolo-ld` (and `/run/yolo/packages/lib`, the `packages:` libraries, when store-delivered); never `/lib` | `internal/cli/run/assemble.go` (`--unsetenv`), `internal/entrypoint/storepackages.go` |
 | Jail env: install prefixes | `NPM_CONFIG_PREFIX=/home/agent/.npm-global`, `GOPATH=/home/agent/go` | `internal/cli/run/assemble.go` |
-| Jail env: no interactive UI | `PAGER=cat`, `GIT_PAGER=cat`, `EDITOR=cat`, `VISUAL=nvim` | `internal/cli/run/assemble.go` |
+| Jail env: no interactive UI | `VISUAL=nvim` (core); `PAGER=cat`, `GIT_PAGER=cat`, `BAT_PAGER=""`, `EDITOR=cat` (via opt-in `guardrails` pack) | `internal/cli/run/assemble.go`, `packs/guardrails/pack.toml` |
 | Jail env: the full set | one `-e` block plus the per-entry channel file | `internal/cli/run/assemble.go`, `writeUserEnvFile` |
 | Writable git-config sibling | `~/.config/git/config.local`, pulled in by an `[include]` | `internal/cli/run/assemble_parts.go` (`gitLocalConfigInJail`) |
 

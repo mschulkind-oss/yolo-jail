@@ -355,8 +355,8 @@ The mechanics behind each of these are in
   jail**: a package both baked and staged silently runs the baked copy. It also selects the lean image, so
   `chromium` and `/etc/fonts` move
   ([store-delivered packages](docs/reference/image-staging-vs-baking.md#store-delivered-packages)).
-- **Env hygiene** (agents can't handle interactive UI): `PAGER`/`GIT_PAGER`=`cat`, `BAT_PAGER=""`,
-  `EDITOR=cat` but `VISUAL=nvim`, npm's update notifier and funding lines off, the host's `TERM` and
+- **Env hygiene** (agents can't handle interactive UI): `PAGER`/`GIT_PAGER`/`EDITOR`=`cat` and
+  `BAT_PAGER=""` live in the opt-in `guardrails` pack; core sets `VISUAL=nvim`, npm's update notifier and funding lines off, the host's `TERM` and
   `NO_COLOR` forwarded — every color decision goes through `tty.Color`
   ([`cli-color.md`](docs/reference/cli-color.md)) — the ATTACHING terminal's `TERM_PROGRAM`
   forwarded (pi enables OSC 8 links only for a terminal it identifies; `termprogram.go`), and `OVERMIND_SOCKET=/tmp/overmind.sock`.

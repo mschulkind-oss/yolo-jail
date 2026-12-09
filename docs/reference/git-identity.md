@@ -57,9 +57,10 @@ satisfies both requirements for free:
   a jail arrive through their own explicit channels (a workspace deploy key, a token in an env
   file), never by inheriting host git config.
 - **No UI or agent-confusing settings cross.** `core.pager`, `pager.*`, `core.editor`,
-  `color.ui`, pretty-print defaults — none are named. The jail runs its own env hygiene for
-  agents (`PAGER=cat`, `GIT_PAGER=cat`, `EDITOR=cat`), and inheriting host preferences would
-  fight it. An allowlist means yolo never has to *strip* these; they were never in scope.
+  `color.ui`, pretty-print defaults — none are named. When `guardrails` is selected, the jail
+  runs its own env hygiene for agents (`PAGER=cat`, `GIT_PAGER=cat`, `BAT_PAGER=""`, `EDITOR=cat`),
+  and inheriting host preferences would fight it. An allowlist means yolo never has to *strip*
+  these; they were never in scope.
 
 > [!CAUTION]
 > **Do not inherit `~/.gitconfig` wholesale** — not by bind-mounting it, not by pointing
@@ -77,7 +78,7 @@ satisfies both requirements for free:
 | `core.excludesFile` | composed, not forwarded | points at the **in-jail** global gitignore path, which the host also delivers (on `macos-user`, the staged copy's path, which the bootstrap sets) |
 | `user.signingkey`, `commit.gpgsign`, `tag.gpgsign` | no | credential-adjacent, useless without key material, and signing without a key breaks every commit |
 | `credential.helper`, `url.*.insteadOf` | no | credential leak; `insteadOf` can silently reroute a fetch through a host credential path |
-| pagers, editors, colors | no | fights the jail's deliberate `PAGER`/`EDITOR` hygiene |
+| pagers, editors, colors | no | fights the jail's deliberate `PAGER`/`EDITOR` hygiene (when `guardrails` is selected) |
 | `commit.template`, `core.hooksPath` | no | point at host paths that do not exist in the jail |
 
 Read the table downward: everything genuinely *useful* to forward is either a credential, UI, or

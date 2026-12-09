@@ -35,6 +35,13 @@ writing a refreshed index during `git status`; commands that need a lock to chan
 as `git add` and `git commit`, still use one. Set `GIT_OPTIONAL_LOCKS=1` in `env_sources` to opt
 back in; that explicit user value overrides the pack default.
 
+## Non-interactive pager and editor defaults
+
+The pack sets `EDITOR=cat`, `PAGER=cat`, `GIT_PAGER=cat`, and `BAT_PAGER=""` so agents do not get
+stuck in interactive pagers or editors (such as `git commit` or `git diff`). A bare jail without
+`guardrails` leaves these unset. Explicit user values in `[env]` or `env_sources` override the
+pack defaults.
+
 ## Why these two
 
 **`find` → `fd`.** `fd` is faster for the same work. That is the entire reason: not

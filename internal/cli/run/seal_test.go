@@ -37,13 +37,13 @@ import (
 // sealedEnvAllowlist is every -e NAME a sealed launch may hand its jail. Adding one is a decision
 // about what a fork's build may see; graphics is present only as an explicit disabled value.
 var sealedEnvAllowlist = map[string]bool{
-	"CARGO_HOME": true, "COPILOT_ALLOW_ALL": true, "EDITOR": true, "GIT_PAGER": true, "GOCACHE": true, "GOMODCACHE": true, "GOPATH": true,
+	"CARGO_HOME": true, "COPILOT_ALLOW_ALL": true, "GOCACHE": true, "GOMODCACHE": true, "GOPATH": true,
 	"HOME": true, "IS_SANDBOX": true, "JAIL_HOME": true, "LD_LIBRARY_PATH": true, "MISE_CACHE_DIR": true,
 	"MISE_DATA_DIR": true, "MISE_ENV": true,
 	"MISE_PYTHON_GITHUB_ATTESTATIONS": true, "MISE_PYTHON_PRECOMPILED_FLAVOR": true,
 	"MISE_TRUSTED_CONFIG_PATHS": true, "MISE_YES": true, "NPM_CONFIG_CACHE": true, "NPM_CONFIG_PREFIX": true, "YARN_CACHE_FOLDER": true,
 	"NPM_CONFIG_FUND": true, "NPM_CONFIG_UPDATE_NOTIFIER": true, "npm_config_cache": true,
-	"OVERMIND_SOCKET": true, "PAGER": true, "RUSTUP_HOME": true, "TZ": true,
+	"OVERMIND_SOCKET": true, "RUSTUP_HOME": true, "TZ": true,
 	"VISUAL": true, "YOLO_AGENT_UPDATES": true, "YOLO_CONTEXT_DIR": true,
 	"YOLO_CONTRACT_TAGS": true, "YOLO_DURABLE_DIR": true, "YOLO_HOST_CA_FILE": true, "YOLO_HOME_STATE": true, "YOLO_HOST_DIR": true, "YOLO_HOST_LAYERS": true,
 	"YOLO_HOST_LOOPBACK": true, "YOLO_JAIL_BACKEND": true, "YOLO_JAIL_MAIN": true, "YOLO_LAUNCH_ID": true,

@@ -191,3 +191,67 @@ func TestGuardrailsComposesGitOptionalLocksOnlyWhenSelected(t *testing.T) {
 		t.Errorf("env_sources winner = %+v, present=%v; want value 1 from env_sources", entry, ok)
 	}
 }
+
+func TestGuardrailsComposesShellEnvDefaultsOnlyWhenSelected(t *testing.T) {
+	loaded, problems := MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	if len(problems) != 0 {
+		t.Fatalf("materializing official packs: %v", problems)
+	}
+	var guardrails *Pack
+	for _, p := range loaded {
+		if p.Name == "guardrails" {
+			guardrails = p
+			break
+		}
+	}
+	if guardrails == nil {
+		t.Fatal("official guardrails pack not found")
+	}
+
+	wantDefaults := map[string]string{
+		"EDITOR":    "cat",
+		"PAGER":     "cat",
+		"GIT_PAGER": "cat",
+		"BAT_PAGER": "",
+	}
+	for _, tc := range []struct {
+		name  string
+		packs []*Pack
+		set   bool
+	}{
+		{name: "selected", packs: []*Pack{guardrails}, set: true},
+		{name: "unselected", set: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scope, err := ScopeCredentials(ScopeInput{Packs: tc.packs, Providers: jsonx.NewOrderedMap()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for k, want := range wantDefaults {
+				entry, ok := scope.SharedEnv().Lookup(k)
+				if ok != tc.set || (tc.set && (entry.Unset || entry.Value != want)) {
+					t.Fatalf("shared %s = %+v, present=%v; want %q, present=%v", k, entry, ok, want, tc.set)
+				}
+			}
+		})
+	}
+
+	sources := jsonx.NewOrderedMap()
+	sources.Set("EDITOR", "nvim")
+	sources.Set("PAGER", "less")
+	sources.Set("GIT_PAGER", "delta")
+	sources.Set("BAT_PAGER", "less -R")
+	scope, err := ScopeCredentials(ScopeInput{
+		Packs: []*Pack{guardrails}, Providers: jsonx.NewOrderedMap(), EnvSources: sources,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"EDITOR", "PAGER", "GIT_PAGER", "BAT_PAGER"} {
+		want, _ := sources.Get(k)
+		entry, ok := scope.SharedEnv().Lookup(k)
+		if !ok || entry.Value != want || entry.Origin != FromEnvSources {
+			t.Errorf("%s env_sources winner = %+v, present=%v; want value %q from env_sources", k, entry, ok, want)
+		}
+	}
+}

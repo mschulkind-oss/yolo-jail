@@ -1274,12 +1274,10 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 		"-e", "COPILOT_ALLOW_ALL=true",
 		"-e", "IS_SANDBOX=1",
 		"-e", "HOME=/home/agent",
-		"-e", "EDITOR=cat",
 		"-e", "VISUAL=nvim",
 		// No PI_TELEMETRY=0 here any more: it is pi's variable, so the pi pack's `env` sets
 		// it, and core names no agent (docs/reference/agent-directory-map.md, Survey defects).
-		"-e", "PAGER=cat",
-		"-e", "GIT_PAGER=cat",
+		// EDITOR=cat, PAGER=cat, GIT_PAGER=cat and BAT_PAGER="" live in packs/guardrails.
 	}
 	if in.sealed && in.sealedBuildCache != "" {
 		env = append(env,

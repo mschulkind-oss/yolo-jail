@@ -522,10 +522,7 @@ func podmanLinuxGolden(home string) []string {
 		"-e", "COPILOT_ALLOW_ALL=true",
 		"-e", "IS_SANDBOX=1",
 		"-e", "HOME=/home/agent",
-		"-e", "EDITOR=cat",
 		"-e", "VISUAL=nvim",
-		"-e", "PAGER=cat",
-		"-e", "GIT_PAGER=cat",
 		// no TZ (DetectHostTimezone off in fixture? env TZ unset, /etc probed by
 		// real fs — see note in the test body).
 		"-e", "YOLO_HOST_DIR="+ws,
@@ -941,8 +938,8 @@ func treeDiff(t *testing.T, want, got string) string {
 // THE JAIL'S npm SAYS NOTHING NOBODY ASKED FOR, as the host floor's does
 // (hostfloor.Floor.npmEnv): no "new version of npm available" box and no "packages are
 // looking for funding" line. An agent reads every line a command prints, and these two arrive
-// on installs that succeeded — env hygiene, beside PAGER=cat and EDITOR=cat. On the -e block,
-// so every process in the jail inherits it, the lazy agent installers included.
+// on installs that succeeded — env hygiene on the -e block, so every process in the jail
+// inherits it, the lazy agent installers included.
 func TestAssembleSilencesNpmNotices(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -964,6 +961,31 @@ func TestAssembleSilencesNpmNotices(t *testing.T) {
 	for _, name := range []string{"NPM_CONFIG_UPDATE_NOTIFIER", "NPM_CONFIG_FUND"} {
 		if v, ok := pairs[name]; !ok || v != "false" {
 			t.Errorf("%s = %q (set %v), want false on the jail's -e block", name, v, ok)
+		}
+	}
+}
+
+func TestAssembleOmitsGuardrailsShellEnvDefaults(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	emptyLoopholeDirs(t)
+	o := goldenOptions("/ws", home)
+	sec := jsonx.NewOrderedMap()
+	sec.Set("blocked_tools", []any{})
+	got := o.assembleRunCmd(&assembleInput{
+		cfg:          newConfig("security", sec),
+		rt:           "podman",
+		cname:        "yolo-ws-abcd1234",
+		agentsPath:   "/agents/yolo-ws-abcd1234",
+		wsState:      "/ws/.yolo/home",
+		miseStore:    "/mise-store",
+		yoloVersion:  "9.9.9-test",
+		mountTargets: map[string]struct{}{},
+	})
+	pairs := envPairs(got)
+	for _, name := range []string{"EDITOR", "PAGER", "GIT_PAGER", "BAT_PAGER"} {
+		if v, ok := pairs[name]; ok {
+			t.Errorf("%s = %q on core -e block, want omitted (belongs to packs/guardrails)", name, v)
 		}
 	}
 }

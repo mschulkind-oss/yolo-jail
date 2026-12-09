@@ -20,3 +20,12 @@ func TestBootstrapInstallsNoMCPPresetPackage(t *testing.T) {
 		}
 	}
 }
+
+func TestBashrcOmitsGuardrailsShellEnvDefaults(t *testing.T) {
+	rc := Bashrc(NewEnv(map[string]string{"JAIL_HOME": "/home/agent"}))
+	for _, gone := range []string{"export PAGER=", "export BAT_PAGER=", "export GIT_PAGER=", "export EDITOR="} {
+		if strings.Contains(rc, gone) {
+			t.Errorf("the generated .bashrc still sets %q, which belongs to packs/guardrails", gone)
+		}
+	}
+}

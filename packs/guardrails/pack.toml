@@ -74,4 +74,4 @@ install.nix = "fd"
 install.pacman = "fd"
 
 [[env]]
-vars = { GIT_OPTIONAL_LOCKS = "0" }
+vars = { GIT_OPTIONAL_LOCKS = "0", EDITOR = "cat", PAGER = "cat", GIT_PAGER = "cat", BAT_PAGER = "" }

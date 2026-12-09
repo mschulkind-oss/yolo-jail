@@ -102,6 +102,11 @@ func winnerChannel(t *testing.T) (*Options, *jsonx.OrderedMap, []*packload.Pack,
 // sourcedWinners sources files in bash over the environment pre and reports winnerKeys.
 func sourcedWinners(t *testing.T, pre map[string]string, files ...string) map[string]string {
 	t.Helper()
+	return sourcedWinnersFor(t, winnerKeys, pre, files...)
+}
+
+func sourcedWinnersFor(t *testing.T, keys []string, pre map[string]string, files ...string) map[string]string {
+	t.Helper()
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("bash not found")
 	}
@@ -109,7 +114,7 @@ func sourcedWinners(t *testing.T, pre map[string]string, files ...string) map[st
 	for _, f := range files {
 		script.WriteString(". '" + f + "'\n")
 	}
-	script.WriteString(`for k in ` + strings.Join(winnerKeys, " ") + `; do printf '%s=%s\n' "$k" "${!k-` + unsetMark + `}"; done`)
+	script.WriteString(`for k in ` + strings.Join(keys, " ") + `; do printf '%s=%s\n' "$k" "${!k-` + unsetMark + `}"; done`)
 	cmd := exec.Command("bash", "-c", script.String())
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	for k, v := range pre {
@@ -259,6 +264,70 @@ func TestGuardrailsGitOptionalLocksReachesJailVehicles(t *testing.T) {
 			}
 			if got := envMap(channel.launchEnv("bash"))["GIT_OPTIONAL_LOCKS"]; got != tc.want {
 				t.Errorf("macos-user launch environment has GIT_OPTIONAL_LOCKS=%q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGuardrailsShellEnvDefaultsReachJailVehicles(t *testing.T) {
+	defaults := map[string]string{
+		"EDITOR":    "cat",
+		"PAGER":     "cat",
+		"GIT_PAGER": "cat",
+		"BAT_PAGER": "",
+	}
+	overrides := map[string]string{
+		"EDITOR":    "nvim",
+		"PAGER":     "less",
+		"GIT_PAGER": "delta",
+		"BAT_PAGER": "less -R",
+	}
+	for _, tc := range []struct {
+		name      string
+		withPack  bool
+		overrides map[string]string
+		want      map[string]string
+	}{
+		{name: "pack default", withPack: true, want: defaults},
+		{name: "env_sources override", withPack: true, overrides: overrides, want: overrides},
+		{name: "unselected pack leaves unset", withPack: false, want: map[string]string{
+			"EDITOR": unsetMark, "PAGER": unsetMark, "GIT_PAGER": unsetMark, "BAT_PAGER": unsetMark,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := bareConfig()
+			if len(tc.overrides) > 0 {
+				es := jsonx.NewOrderedMap()
+				for k, v := range tc.overrides {
+					es.Set(k, v)
+				}
+				cfg.Set("env_sources", []any{es})
+			}
+			var packs []*packload.Pack
+			if tc.withPack {
+				packs = []*packload.Pack{officialPack(t, "guardrails")}
+			}
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			o := goldenOptions(t.TempDir(), home)
+			channel := channelFor(t, o, cfg, packs, nil)
+
+			ws := t.TempDir()
+			deliverChannel(ws, "podman", "", channel)
+			file := filepath.Join(ws, "yolo-user-env.sh")
+			containerWinners := sourcedWinnersFor(t, []string{"EDITOR", "PAGER", "GIT_PAGER", "BAT_PAGER"}, nil, file)
+			macosWinners := envMap(channel.launchEnv("bash"))
+			for k, want := range tc.want {
+				if got := containerWinners[k]; got != want {
+					t.Errorf("container shared environment has %s=%q, want %q", k, got, want)
+				}
+				if want == unsetMark {
+					if got, ok := macosWinners[k]; ok {
+						t.Errorf("macos-user launch environment has %s=%q, want unset", k, got)
+					}
+				} else if got, ok := macosWinners[k]; !ok || got != want {
+					t.Errorf("macos-user launch environment has %s=%q (present=%v), want %q", k, got, ok, want)
+				}
 			}
 		})
 	}
