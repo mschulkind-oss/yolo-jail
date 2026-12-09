@@ -743,8 +743,23 @@ process answers late, and wait on that helper's readiness line.
 `scripts/go_packages.py` recorded about 3 minutes for `internal/cli` on the 32-core Linux jail
 (2026-11-03). On 2026-11-24 it took about 15 minutes idle (`internal/cli/run` about 25) and passed
 45 under host load. The per-package timeout is now a 3-hour hang guard, so this no longer fails a
-landing, but it makes every gate slow. Next step: `go test -short -json` both packages once and rank
-tests by elapsed time; the patched-build replays (`git` process starts) were the long pole before.
+landing, but it makes every gate slow.
+
+Measured on a Mac at `033c405d1` (2026-11-25, macOS 26.5, darwin/arm64, 10 cores; 2026-11-25 Mac
+run, retired report in git history):
+
+- **No single long pole:** `internal/cli` (3,249 top-level tests, 0 parallel, 1,574 s) and
+  `internal/cli/run` (3,037 top-level tests, 0 parallel, 919 s) spend most of their time in
+  hundreds of 1–5 s tests (`internal/cli`: 440 tests ≥ 1 s account for 77% of the time; the 20
+  slowest account for 15%).
+- **Process-start floor:** `/bin/echo`, `/usr/bin/true`, and `/bin/ls` cost 8–10 ms each on this
+  Mac (CrowdStrike Falcon Sensor active); `/usr/bin/git --version` costs 24 ms.
+- **`yolo host` `bin/block/` on `PATH`:** inheriting the `guardrails` pack's `bin/block/`
+  directory first on `PATH` raised `git --version` from 24 ms to 44 ms and slowed `internal/cli`
+  from 956 s to 1,574 s (~1.65× upper bound across paired runs).
+- **Open:** whether the test suites should strip `bin/block/` entries from `PATH` (as `7fbcc8a32`
+  does for `YOLO_*`) or whether the gate should run from a shell without them, and whether to
+  reduce per-test process starts, parallelize tests, or accept the Mac-specific time.
 
 ### <a id="unset-env-set-one-verb"></a>🔧 **`yolo config unset env.set.<NAME>` has no single-edit removal**
 
@@ -1292,12 +1307,13 @@ topic now. They are listed by area, in no priority order; nothing here is ranked
   extra packages, such as chromium. Either add the extras with explicit darwin exclusions, or
   narrow the ruling's wording. From `macos-revival-and-distribution-plan.md`, deleted 2026-10-16.
   Owner: [the floor](../reference/macos-user-provisioning.md#the-floor).
-- **Reread the macos-user launch lines that changed on 2026-10-04, on a Mac.** Run a `--dry-run`
-  from a throwaway workspace that declares a `/dev/cu.*` device, a raw disk,
-  `ephemeral_storage: "tmpfs"` and a host nvim config. Check that each warning or disclosure reads
-  correctly, and that a config declaring none of them prints none. Then drop the user guide's "not
-  yet tried on a Mac" serial hedge, once the `declared_device_ioctl_allowed` case passes on
-  `macos-user.yml` and a real USB serial adapter accepts `stty -f` from the sandbox. From
+- **Check a real USB serial adapter with `stty -f` from the `macos-user` sandbox, then drop the
+  serial hedge.** The `--dry-run` reread of the 2026-10-04 `macos-user` launch lines is done
+  (`033c405d1`, 2026-11-25 Mac run, retired report in git history: `/dev/cu.debug-console`,
+  `/dev/disk0`, `ephemeral_storage = "tmpfs"`, and `~/.config/nvim` lines all read cleanly and
+  the control prints none), and `declared_device_ioctl_allowed` passed on `macos-user.yml`
+  (`45530262435` at `e562dcbcb`). Only the real USB serial adapter `stty -f` check remains before
+  dropping the user guide's "not yet tried on a Mac" serial hedge. From
   `handoff-mac-unmeasured-claims.md`, deleted 2026-10-16. Owner:
   [networking and devices](../reference/macos-user-nix-and-features.md#networking-devices-gpu).
 - **Push the darwin helpers a Mac builds for the stock image.** A Mac fetches every Linux path of

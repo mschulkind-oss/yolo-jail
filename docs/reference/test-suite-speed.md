@@ -295,6 +295,21 @@ Top package `Elapsed` values in the warm unit run: `internal/cli/run` (121.2 s),
   brokerhook startup, and `kern.procargs2`, all five targeted checks passed; `internal/cli` took
   1,574 s under load.
 
+### 2026-11-25: Mac `internal/cli` / `internal/cli/run` timing breakdown (`033c405d1`)
+
+Measured on the owner's Mac (macOS 26.5, darwin/arm64, Go 1.26.7, 10 cores) at `033c405d1`
+(2026-11-25 Mac run, retired report in git history):
+
+- **No single long pole:** `internal/cli` (3,249 top-level tests, 0 parallel, 1,574 s) and
+  `internal/cli/run` (3,037 top-level tests, 0 parallel, 919 s) spent most of their time in
+  hundreds of 1–5 s tests (`internal/cli`: 440 tests ≥ 1 s = 77%; 20 slowest = 15%).
+- **Exec floor and `bin/block/` on `PATH`:** `/bin/echo`, `/usr/bin/true`, and `/bin/ls` cost
+  8–10 ms each (CrowdStrike Falcon Sensor active) and `/usr/bin/git --version` cost 24 ms.
+  Inheriting a `yolo host` session's `guardrails` `bin/block/` directory first on `PATH` raised
+  `git --version` to 44 ms and slowed `internal/cli` from 956 s to 1,574 s (~1.65× upper bound
+  across paired runs). Whether test suites should strip `bin/block/` from `PATH` remains open in
+  [`#cli-short-suite-slowdown`](../plans/BACKLOG.md#cli-short-suite-slowdown).
+
 ### 2026-11-12 and 2026-12-07: event-driven wait cuts and local sharding
 
 - **2026-11-12:** Shortened `gitWaitDelay` to 300 ms in `TestRefreshCancellationIsBoundedWithoutDetach`
