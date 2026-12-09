@@ -1,6 +1,7 @@
 package run
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -789,5 +790,70 @@ sys.exit(2)
 	}
 	if len(handles) != 1 || handles[0].name != "ref-1" {
 		t.Fatalf("handles = %+v, want [ref-1] (the one concurrently started service)", handles)
+	}
+}
+
+// TestServiceTermGraceDefaultAndKillServiceGroupEscalation verifies that
+// serviceTermGraceDefault is <= 1s, Options.ServiceTermGrace remains
+// injectable, and killServiceGroup escalates to SIGKILL once the grace expires.
+func TestServiceTermGraceDefaultAndKillServiceGroupEscalation(t *testing.T) {
+	if serviceTermGraceDefault > time.Second {
+		t.Fatalf("serviceTermGraceDefault = %s, want <= 1s", serviceTermGraceDefault)
+	}
+	if got := (&Options{}).serviceTermGrace(); got != serviceTermGraceDefault {
+		t.Fatalf("default serviceTermGrace() = %s, want %s", got, serviceTermGraceDefault)
+	}
+
+	var stderr bytes.Buffer
+	o := &Options{
+		Stderr:           &stderr,
+		ServiceTermGrace: 25 * time.Millisecond,
+	}
+	fillDefaults(o)
+	if got := o.serviceTermGrace(); got != 25*time.Millisecond {
+		t.Fatalf("injected serviceTermGrace() = %s, want 25ms", got)
+	}
+
+	cmd := exec.Command("sh", "-c", `trap "" TERM; printf "ready\n"; sleep 60`)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	pr, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatalf("StdoutPipe: %v", err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		_ = cmd.Wait()
+	}()
+	t.Cleanup(func() {
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+		select {
+		case <-exited:
+		case <-time.After(5 * time.Second):
+		}
+	})
+
+	line, err := bufio.NewReader(pr).ReadString('\n')
+	if err != nil || !strings.Contains(line, "ready") {
+		t.Fatalf("child readiness: line=%q err=%v", line, err)
+	}
+
+	killServiceGroup(o.pr(&stderr), "stubborn-svc", o.serviceTermGrace(), cmd, exited)
+
+	select {
+	case <-exited:
+	case <-time.After(5 * time.Second):
+		t.Fatal("killServiceGroup did not SIGKILL the stubborn process group")
+	}
+	got := stderr.String()
+	for _, want := range []string{"Warning:", "stubborn-svc", "ignored SIGTERM", "killing its process group"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("killServiceGroup output %q missing %q", got, want)
+		}
 	}
 }

@@ -964,7 +964,7 @@ func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt 
 		go func(i int, h loopholeDaemon) {
 			defer wg.Done()
 			// One span PER FRONT, not one for the loop: a fronted daemon's stop
-			// is front-close (≤2s) plus a process-group SIGTERM→5s→SIGKILL, and
+			// is front-close (≤2s) plus a process-group SIGTERM→1s→SIGKILL, and
 			// the question this exists to answer is WHICH daemon lingered
 			// (design H3) — a single span around the loop answers only "one of
 			// them did".
@@ -1214,9 +1214,11 @@ func killServiceGroup(out printer, name string, grace time.Duration, cmd *exec.C
 	// below takes that branch immediately. A signal that failed for any other
 	// reason shows up as the grace expiring, which is reported.
 	_ = syscall.Kill(-pgid, syscall.SIGTERM)
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
 	select {
 	case <-exited:
-	case <-time.After(grace):
+	case <-timer.C:
 		out.printf("[yellow]Warning: host service '%s' ignored SIGTERM for %s; "+
 			"killing its process group.[/yellow]", name, grace)
 		// Discarded for the SIGTERM's reason, narrowed: SIGKILL cannot be blocked,
@@ -1236,7 +1238,7 @@ func (o *Options) serviceFinalExitWait() time.Duration { return serviceFinalExit
 // after SIGTERM before SIGKILLing its process group. Tests shrink it via
 // Options.ServiceTermGrace so the suite need not sleep for real; production
 // always uses this value.
-const serviceTermGraceDefault = 5 * time.Second
+const serviceTermGraceDefault = time.Second
 
 func (o *Options) serviceTermGrace() time.Duration {
 	if o.ServiceTermGrace > 0 {
