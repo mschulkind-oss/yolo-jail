@@ -1656,7 +1656,6 @@
           "nodejs_24"
           "python3"
           "go"            # baked so the default go is RPATH-self-contained like node/python — no LD_LIBRARY_PATH dependency, no mise download on first use
-          "neovim"        # baked for the same reason, and because the run env sets VISUAL=nvim unconditionally (human ctrl-g editing): nvim must exist without any mise_tools entry. Was `mise_tools: {neovim: stable}` by default; a tool yolo wants in EVERY jail belongs in the image, not a per-workspace mise store. Override with mise_tools for a nightly/pinned build.
           "gh"
           "gnused"
           "gnugrep"
@@ -1962,7 +1961,7 @@
                 # recording it is that a NEW /ctx consumer (pack staging at
                 # /ctx/packs/<slug>) needs no flake edit, which drops a constraint the
                 # pack design had assumed.
-                mkdir -p $out/ctx/host-claude $out/ctx/host-nvim-config
+                mkdir -p $out/ctx/host-claude
                 mkdir -p $out/nix/var/nix/daemon-socket
 
                 # Podman needs /etc/passwd and /etc/group

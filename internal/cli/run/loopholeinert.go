@@ -51,7 +51,6 @@ package run
 // sentence shape rather than about the answer.
 
 import (
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -420,9 +419,6 @@ func inertLineFor(pack string, note loopholes.InertNote) string {
 // one warning each, under the condition beside it. `devices` prints up to three kinds of line:
 // one disclosure naming every raw path the profile carves out, one warning per entry the
 // classifier refuses, and one warning for the USB and cgroup forms together.
-//
-// The ONE line not keyed on the config is the host nvim disclosure, which depends on the HOST:
-// it prints whenever ~/.config/nvim exists there, declared or not, because nothing declares it.
 func (o *Options) noteMacosUserPlatformGaps(cfg *jsonx.OrderedMap) {
 	out := o.pr(o.Stderr)
 
@@ -475,17 +471,6 @@ func (o *Options) noteMacosUserPlatformGaps(cfg *jsonx.OrderedMap) {
 			"backend starts none, so the sandbox writes this machine's own /tmp and " +
 			"/var/folders, on disk. Remove the key, or use Apple Container " +
 			"(`yolo --setup apple-container-self`), whose scratch is always RAM-backed.")
-	}
-
-	// THE HOST NVIM CONFIG, a disclosure and not a refusal: nothing declares it (the container
-	// arm binds ~/.config/nvim whenever it exists, assemble.go), so refusing it would refuse every
-	// launch on a Mac that has one (CX-D10), and silence would leave nvim coming up unconfigured
-	// with nothing said. Apple Container's "Skipping host nvim config" line is the precedent.
-	// Delivery waits on docs/design/baked-editor-preference.md OQ-ED2, which decides where this
-	// machinery lives at all.
-	if isDir(filepath.Join(homeDir(), ".config", "nvim")) {
-		out.print("[dim]The macOS sandbox does not use your nvim config (~/.config/nvim), so the " +
-			"sandbox's nvim starts with its default settings.[/dim]")
 	}
 }
 

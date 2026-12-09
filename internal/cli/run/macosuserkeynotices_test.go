@@ -239,9 +239,9 @@ func TestMacosUserNamesTheTmpfsScratchChoice(t *testing.T) {
 	}
 }
 
-// The host nvim config is delivered on every container launch and on none here; with one on
-// the host, the launch says so once (a disclosure: nothing declares it, so nothing refuses).
-func TestMacosUserDisclosesTheUndeliveredNvimConfig(t *testing.T) {
+// The host nvim config is no longer delivered on container launches, so macos-user
+// emits no nvim disclosure even when ~/.config/nvim exists on the host.
+func TestMacosUserDoesNotEmitRetiredNvimNotice(t *testing.T) {
 	ws := t.TempDir()
 	if err := os.WriteFile(filepath.Join(ws, "yolo-jail.jsonc"), []byte(`{}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -265,14 +265,9 @@ func TestMacosUserDisclosesTheUndeliveredNvimConfig(t *testing.T) {
 		}
 		return stderr.String()
 	}
-	got := run(true)
-	if n := strings.Count(got, "The macOS sandbox does not use your nvim config (~/.config/nvim)"); n != 1 {
-		t.Errorf("the nvim disclosure appears %d times, want once:\n%s", n, got)
-	}
-	if strings.Contains(got, "OQ-ED2") {
-		t.Errorf("the nvim line prints a design id:\n%s", got)
-	}
-	if got := run(false); strings.Contains(got, "nvim") {
-		t.Errorf("a host with no nvim config was told about one:\n%s", got)
+	for _, withNvim := range []bool{true, false} {
+		if got := run(withNvim); strings.Contains(got, "nvim") {
+			t.Errorf("withNvim=%v: retired nvim notice must not be emitted:\n%s", withNvim, got)
+		}
 	}
 }

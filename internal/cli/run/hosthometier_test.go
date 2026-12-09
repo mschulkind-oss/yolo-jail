@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -63,9 +64,10 @@ func hostHomeSourcedMounts(t *testing.T, rt string) map[string]string {
 	t.Setenv("HOME", home)
 	emptyLoopholeDirs(t)
 
-	// One grant that always exists, so the census is never empty: the host nvim
-	// config, which the boot copies into the jail home (entrypoint/boot.go).
-	if err := os.MkdirAll(filepath.Join(home, ".config", "nvim"), 0o755); err != nil {
+	// One grant that always exists, so the census is never empty: a host_files
+	// entry under HOME.
+	toolrc := filepath.Join(home, ".toolrc")
+	if err := os.WriteFile(toolrc, []byte("ok\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -81,10 +83,13 @@ func hostHomeSourcedMounts(t *testing.T, rt string) map[string]string {
 	sec.Set("blocked_tools", []any{})
 
 	argv := o.assembleRunCmd(&assembleInput{
-		cfg:          newConfig("security", sec),
-		rt:           rt,
-		cname:        "yolo-ws-abcd1234",
-		packs:        claudePackFixture(t),
+		cfg:   newConfig("security", sec),
+		rt:    rt,
+		cname: "yolo-ws-abcd1234",
+		packs: claudePackFixture(t),
+		hostFiles: []config.HostFileEntry{
+			{Path: ".toolrc", Source: toolrc, Mode: config.HostFileModeReadonly},
+		},
 		agentsPath:   filepath.Join(ws, "agents"),
 		wsState:      wsState,
 		miseStore:    "/mise-store",

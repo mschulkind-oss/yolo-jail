@@ -1310,3 +1310,47 @@ func TestAssembleNeverMountsTheHostFloor(t *testing.T) {
 		check(t, home, o.assembleRunCmd(in))
 	})
 }
+
+func TestAssembleRunCmdDoesNotMountHostNvimConfig(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	emptyLoopholeDirs(t)
+	if err := os.MkdirAll(filepath.Join(home, ".config", "nvim"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ws := t.TempDir()
+	wsState := filepath.Join(ws, ".yolo", "home")
+	if err := os.MkdirAll(wsState, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var stderr bytes.Buffer
+	o := goldenOptions(ws, home)
+	o.Stderr = &stderr
+	o.PathExists = func(p string) bool { _, err := os.Stat(p); return err == nil }
+	sec := jsonx.NewOrderedMap()
+	sec.Set("blocked_tools", []any{})
+
+	argv := o.assembleRunCmd(&assembleInput{
+		cfg:          newConfig("security", sec),
+		rt:           "podman",
+		cname:        "yolo-ws-abcd1234",
+		packs:        claudePackFixture(t),
+		agentsPath:   filepath.Join(ws, "agents"),
+		wsState:      wsState,
+		miseStore:    "/mise-store",
+		yoloVersion:  "9.9.9-test",
+		mountTargets: map[string]struct{}{},
+	})
+	for _, arg := range argv {
+		if strings.Contains(arg, "host-nvim-config") {
+			t.Errorf("argv unexpectedly mounts host-nvim-config: %q", arg)
+		}
+	}
+	if strings.Contains(stderr.String(), "nvim") {
+		t.Errorf("stderr unexpectedly mentions nvim: %q", stderr.String())
+	}
+}

@@ -29,7 +29,6 @@ var bootStepDoing = map[string]string{
 	"generate_venv_precreate_script":     "writing the Python environment setup script",
 	"generate_mise_config":               "writing the mise tool configuration",
 	"mise_uninstall_retired":             "removing retired mise tools",
-	"nvim_config":                        "setting up the editor configuration",
 	"generate_mcp_wrappers":              "writing the MCP server wrappers",
 	"skills_skipped":                     "checking which skills were skipped",
 	"configure_git":                      "setting up git",

@@ -107,7 +107,7 @@ func TestTheContainerBootRunsItsStepsInOrder(t *testing.T) {
 		"catalog_installed_orphans", "reconcile_installed_programs", "report_durable_dir",
 		"generate_ca_bundle", "generate_bashrc", "generate_bootstrap_script",
 		"generate_venv_precreate_script", "generate_mise_config", "mise_uninstall_retired",
-		"nvim_config", "generate_mcp_wrappers", "skills_skipped",
+		"generate_mcp_wrappers", "skills_skipped",
 		"prepare_session_homes", "configure_pack_surfaces", "configure_host_files",
 		"link_context_dir", "run_pack_boot_checks", "cgroup_delegation", "cleanup_stale_wrappers",
 		"published_port_localnet", "port_forwarding",
@@ -162,7 +162,7 @@ func TestTheContainerPerfLogKeepsItsLabels(t *testing.T) {
 		"deliver_launch_flags", "assert_required_bins", "catalog_installed_orphans",
 		"reconcile_installed_programs", "report_durable_dir", "generate_ca_bundle", "generate_bashrc",
 		"generate_bootstrap_script", "generate_venv_precreate_script", "generate_mise_config",
-		"nvim_config", "generate_mcp_wrappers", "skills_skipped", "prepare_session_homes", "configure_pack_surfaces",
+		"generate_mcp_wrappers", "skills_skipped", "prepare_session_homes", "configure_pack_surfaces",
 		"configure_host_files", "link_context_dir", "run_pack_boot_checks", "cgroup_delegation", "cleanup_stale_wrappers",
 		"published_port_localnet", "port_forwarding", "jail_daemon_supervisor",
 		"report_egress", "probe_service_reachability",
@@ -322,4 +322,15 @@ func bootLiteralHasTarget(lit *ast.CompositeLit, target string) bool {
 		}
 	}
 	return false
+}
+
+func TestNoNvimConfigBootStep(t *testing.T) {
+	for _, target := range []bootTarget{bootContainer, bootDarwin} {
+		if slices.Contains(bootStepNames(target), "nvim_config") {
+			t.Errorf("bootStepNames(%v) unexpectedly contains nvim_config", target)
+		}
+	}
+	if _, ok := bootStepDoing["nvim_config"]; ok {
+		t.Error("bootStepDoing unexpectedly contains nvim_config")
+	}
 }

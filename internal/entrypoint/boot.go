@@ -23,9 +23,6 @@ import (
 // socket. A package var so tests can redirect it.
 var cgdSocket = "/run/yolo-services/cgroup-delegate.sock"
 
-// jail's .config overlay. A package var so tests can redirect it.
-var hostNvimConfig = paths.ContextHostNvimDir
-
 // ---------------------------------------------------------------------------
 // Performance logging
 // ---------------------------------------------------------------------------
@@ -443,36 +440,6 @@ func setupCgroupDelegation(w io.Writer) {
 // (PR #30).
 
 // ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// nvim config copy)
-// ---------------------------------------------------------------------------
-// /ctx/host-nvim-config into HOME/.config/nvim (symlinks followed, dangling
-// skipped, existing dirs merged). Best-effort — the nested-jail same-inode case
-// (src and dst backed by the same overlay) is swallowed.
-func copyHostNvimConfig(e *Env) {
-	if fi, err := os.Stat(hostNvimConfig); err != nil || !fi.IsDir() {
-		return
-	}
-	jailNvim := filepath.Join(e.Home, ".config", "nvim")
-	// jail_nvim.parent.mkdir(parents=True, exist_ok=True)
-	if err := os.MkdirAll(filepath.Dir(jailNvim), 0o755); err != nil {
-		return
-	}
-	// copytree(dirs_exist_ok=True): merge into (or create) jailNvim.
-	//
-	// REPORTED at the top level: /ctx/host-nvim-config only exists because the launch
-	// mounted it, so the user asked for this config and a failure means they open nvim
-	// to a bare default. Still not fatal — an editor config is not a boot invariant —
-	// but "the mount is there and the copy did not happen" is not something the jail
-	// should keep to itself. The two silent returns above are the legitimately empty
-	// cases (no mount at all).
-	if err := copyTree(hostNvimConfig, jailNvim); err != nil {
-		e.warn("Warning: copy host nvim config from " + hostNvimConfig + " to " +
-			jailNvim + ": " + err.Error() + "; nvim starts with its defaults")
-	}
-}
-
 // copyTree copies src into dst, following symlinks (symlinks=False), skipping
 // dangling symlinks (ignore_dangling_symlinks=True), merging into existing dirs
 // (merging into existing dirs). Same-inode source/destination files

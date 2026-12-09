@@ -42,8 +42,6 @@ const (
 	ContextCapturesDir = ContainerContextDir + "/captures"
 	// ContextHostUserDir is the root the source-bearing `host_files` entries are bound under.
 	ContextHostUserDir = ContainerContextDir + "/host-user"
-	// ContextHostNvimDir is where the host's ~/.config/nvim is bound for the entrypoint.
-	ContextHostNvimDir = ContainerContextDir + "/host-nvim-config"
 	// ContextGlobalGitignore is where macos-user copies the host's global gitignore (git's
 	// core.excludesFile) for its bootstrap, which has no mount to read it through. It sits
 	// INSIDE ContextHostUserDir, so it needs no reservation of its own, and it cannot collide
@@ -70,6 +68,5 @@ func ReservedContextPaths() []ReservedContextPath {
 		{ContextPacksDir, "the staged pack trees"},
 		{ContextCapturesDir, "the vendor-installer capture store"},
 		{ContextHostUserDir, "your host_files sources"},
-		{ContextHostNvimDir, "your host nvim config"},
 	}
 }

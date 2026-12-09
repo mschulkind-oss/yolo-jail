@@ -45,7 +45,6 @@ var ImageCoreNames = []string{
 	"nodejs_24",
 	"python3",
 	"go",
-	"neovim",
 	"gh",
 	"gnused",
 	"gnugrep",

@@ -355,8 +355,8 @@ func writeWorkspaceConfig(t *testing.T, ws, body string) {
 
 // EVERY /ctx BIND YOLO MAKES ITSELF IS ON THE RESERVED LIST that the `mounts` duplicate check
 // refuses (paths.ReservedContextPaths, context-mounts.md#where-the-bytes-are-named). The argv below carries every
-// one of them — the staged pack tree, the capture store, a directory and a file `host_files`
-// source, and the host nvim config — and no user-declared context mount, so each /ctx
+// one of them — the staged pack tree, the capture store, and a directory and a file `host_files`
+// source — and no user-declared context mount, so each /ctx
 // destination in it is yolo's. A new bind added without a reservation fails here, instead of
 // surfacing as podman's "duplicate mount destination" on the launch of whoever mounts a
 // directory of the same name.

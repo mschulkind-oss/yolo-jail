@@ -457,12 +457,6 @@ func bootSteps() []bootStep {
 				"through mise (packload.RetiredMiseTools)",
 		},
 		{
-			// Copy host nvim config into the writable .config/ overlay.
-			name:      "nvim_config",
-			run:       func(b *bootRun) { copyHostNvimConfig(b.e) },
-			notDarwin: "it copies from the /ctx/host-nvim-config mount, which only a container launch provides",
-		},
-		{
 			name: "generate_mcp_wrappers",
 			gen:  GenerateMCPWrappers,
 			notDarwin: "the wrapper bodies are Linux-absolute (`exec /bin/node`, /etc/fonts) and this " +

@@ -402,7 +402,6 @@ func TestAMountOnYolosOwnContextPathIsRefused(t *testing.T) {
 		{"a bare element named packs", `"` + mountSourceDir(t, "packs") + `"`, "/ctx/packs"},
 		{"an explicit at of the captures store", `{"host": "` + mountSourceDir(t, "x") + `", "mode": "rw", "at": "/ctx/captures"}`, "/ctx/captures"},
 		{"host-user", `"` + mountSourceDir(t, "y") + `:/ctx/host-user"`, "/ctx/host-user"},
-		{"host-nvim-config", `"` + mountSourceDir(t, "z") + `:/ctx/host-nvim-config"`, "/ctx/host-nvim-config"},
 		{"inside the pack tree", `{"host": "` + mountSourceDir(t, "w") + `", "mode": "rw", "at": "/ctx/packs/extra"}`, "/ctx/packs"},
 		{"the context dir itself", `"` + mountSourceDir(t, "v") + `:/ctx"`, "/ctx/packs"},
 	} {

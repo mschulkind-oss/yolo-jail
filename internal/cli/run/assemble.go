@@ -813,21 +813,6 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	// one the briefing reads (appliedIOPriority).
 	runCmd = append(runCmd, ioPriorityEnvArgs(appliedIOPriority(rt, o.IsMacOS, config.Resources(cfg)))...)
 
-	// --- host nvim config ---
-	// Read once at boot (entrypoint copies /ctx/host-nvim-config into the jail's
-	// ~/.config/nvim) — but the mount stays for the whole session, so on a backend that
-	// ignores :ro (below acROBindsFloor) it is a live write channel into the user's real editor config. Refuse
-	// rather than downgrade, and say so: the visible symptom is nvim coming up
-	// unconfigured, which is otherwise an odd thing to have to explain to yourself.
-	hostNvim := filepath.Join(homeDir(), ".config", "nvim")
-	if isDir(hostNvim) && !in.sealed { // a fork build is handed no host config (seal.go)
-		if reason := o.roBindsUnsupported(rt); reason != "" {
-			out.print("[yellow]Skipping host nvim config (~/.config/nvim): " + reason + "[/yellow]")
-		} else {
-			runCmd = append(runCmd, "-v", hostNvim+":"+paths.ContextHostNvimDir+":ro")
-		}
-	}
-
 	// --- shadow .overmind.sock ---
 	// `<workspace>/.overmind.sock` is a host socket this jail cannot use (OVERMIND_SOCKET
 	// points at /tmp/overmind.sock instead). Binding /dev/null over it makes the path read as
