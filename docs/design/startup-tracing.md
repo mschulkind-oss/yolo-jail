@@ -1166,6 +1166,8 @@ owner-host baseline, and native-Mac proof items are tracked under
 | TR-D22 | Explicit invocation lifetime ownership covers frontend/keeper final events and once-release; actual waiting-span carrier and independent child claims; no status-frame acknowledgement or kill-flush promise | 2026-11-21 | [Caller ownership, propagation, and finalization](#caller-ownership-propagation-and-finalization) | Built (source): `449c16ab6`, `1c6d0dfc9`, `eae9da26e`, `b71d0cb31` |
 | TR-D23 | Symlinked ancestors above the trace store's own root are followed, because they are the user's layout (macOS `/var`, Silverblue `/home`); a link at the store root, or at a component yolo creates beneath it, is still refused by name (no-follow). The path is never resolved in production, and the decline names the path it judged and why | 2026-11-27 | [§5.3](#53-writers-files-and-trust) | Built: `openStoreRoot`, pinned by `TestOpenTraceStoreAcceptsSymlinkedAncestorsButNotARootLink` |
 
+Note (`TR-D23`): `00a884893` was confirmed natively on macOS at `e40bb4c10` (2026-12-02: `/var`-prefixed `HOME` records a launcher lane and all three trace tests pass).
+
 ## Appendix A: two measured launches
 
 Read on 2026-11-19 from `<workspace>/.yolo/logs/host-perf.log` and the jail's `yolo-perf.log` for
