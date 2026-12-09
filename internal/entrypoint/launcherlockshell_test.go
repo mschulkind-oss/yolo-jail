@@ -1,6 +1,9 @@
 package entrypoint
 
 import (
+	"bufio"
+	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,15 +16,32 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
 
+const lockHarnessTimeout = 30 * time.Second
+
 // lockHarness runs the shared lock functions in bash, as the launchers do.
 func lockHarness(t *testing.T, fake string, lock string, script string) *exec.Cmd {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), lockHarnessTimeout)
+	t.Cleanup(cancel)
+	return lockHarnessContext(ctx, t, fake, lock, script)
+}
+
+func lockHarnessContext(ctx context.Context, t *testing.T, fake string, lock string, script string) *exec.Cmd {
 	t.Helper()
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("bash not found")
 	}
 	body := "STALE_LOCK=600\n" + stampMtimeFn + lockShellFns + script
-	cmd := exec.Command("bash", "-c", body, "harness", lock)
+	cmd := exec.CommandContext(ctx, "bash", "-c", body, "harness", lock)
 	cmd.Env = []string{"HOME=" + filepath.Dir(lock), "PATH=" + fake + ":" + os.Getenv("PATH")}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return nil
+		}
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	cmd.WaitDelay = 2 * time.Second
 	return cmd
 }
 
@@ -40,40 +60,110 @@ func lockTry(t *testing.T, lock string) int {
 	return 0
 }
 
-// raceForLock starts n bash processes at once (a gate FIFO they all read), each trying the lock
-// and, on a win, appending to a log WITHOUT releasing it. It returns the number of winners.
+// raceForLock starts n bash processes at once (a per-child pipe barrier: each child signals
+// ready on stdout and waits on stdin), each trying the lock and, on a win, appending to a log
+// WITHOUT releasing it. It returns the number of winners.
 func raceForLock(t *testing.T, lock string, n int) int {
 	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), lockHarnessTimeout)
+	defer cancel()
+
 	fake := fakeSuccessfulMkdir(t)
 	dir := filepath.Dir(lock)
-	gate := filepath.Join(dir, "gate")
-	if err := syscall.Mkfifo(gate, 0o600); err != nil {
-		t.Skipf("no named pipes here: %v", err)
-	}
 	log := filepath.Join(dir, "winners")
-	var cmds []*exec.Cmd
+
+	type claimant struct {
+		cmd    *exec.Cmd
+		inW    *os.File
+		outR   *os.File
+		waited bool
+	}
+	claimants := make([]*claimant, 0, n)
+	defer func() {
+		cancel()
+		for _, cl := range claimants {
+			if cl.inW != nil {
+				_ = cl.inW.Close()
+			}
+			if !cl.waited && cl.cmd.Process != nil {
+				_ = cl.cmd.Wait()
+			}
+			if cl.outR != nil {
+				_ = cl.outR.Close()
+			}
+		}
+	}()
+
 	for i := 0; i < n; i++ {
-		c := lockHarness(t, fake, lock, `read -r _ < `+shellQuoteForTest(gate)+`
-if _lock_try "$1" "tok.$$.$RANDOM" "$STALE_LOCK"; then echo won >> `+shellQuoteForTest(log)+`; fi
-`)
-		if err := c.Start(); err != nil {
+		inR, inW, err := os.Pipe()
+		if err != nil {
 			t.Fatal(err)
 		}
-		cmds = append(cmds, c)
+		outR, outW, err := os.Pipe()
+		if err != nil {
+			_ = inR.Close()
+			_ = inW.Close()
+			t.Fatal(err)
+		}
+		c := lockHarnessContext(ctx, t, fake, lock, `printf 'ready\n'
+read -r _
+if _lock_try "$1" "tok.$$.$RANDOM" "$STALE_LOCK"; then echo won >> `+shellQuoteForTest(log)+`; fi
+`)
+		c.Stdin = inR
+		c.Stdout = outW
+		if err := c.Start(); err != nil {
+			_ = inR.Close()
+			_ = inW.Close()
+			_ = outR.Close()
+			_ = outW.Close()
+			t.Fatal(err)
+		}
+		_ = inR.Close()
+		_ = outW.Close()
+		claimants = append(claimants, &claimant{cmd: c, inW: inW, outR: outR})
 	}
-	w, err := os.OpenFile(gate, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
+
+	readyCh := make(chan error, n)
+	for _, cl := range claimants {
+		go func(r *os.File) {
+			line, err := bufio.NewReader(r).ReadString('\n')
+			if err != nil {
+				readyCh <- fmt.Errorf("read ready: %w", err)
+				return
+			}
+			if strings.TrimSpace(line) != "ready" {
+				readyCh <- fmt.Errorf("unexpected ready line %q", line)
+				return
+			}
+			readyCh <- nil
+		}(cl.outR)
 	}
-	for i := 0; i < n; i++ {
-		_, _ = w.WriteString("go\n")
+
+	for range claimants {
+		select {
+		case err := <-readyCh:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for %d lock claimants to reach gate: %v", n, ctx.Err())
+		}
 	}
-	// The writer stays open until every claimant is done, so a late reader still finds its line
-	// instead of blocking on a pipe nobody writes to.
-	for _, c := range cmds {
-		_ = c.Wait()
+
+	for _, cl := range claimants {
+		_, _ = cl.inW.WriteString("go\n")
+		_ = cl.inW.Close()
+		cl.inW = nil
 	}
-	w.Close()
+
+	for _, cl := range claimants {
+		err := cl.cmd.Wait()
+		cl.waited = true
+		if err != nil && ctx.Err() != nil {
+			t.Fatalf("lock claimant timed out: %v", ctx.Err())
+		}
+	}
+
 	data, _ := os.ReadFile(log)
 	return strings.Count(string(data), "won")
 }
