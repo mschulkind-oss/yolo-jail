@@ -61,6 +61,10 @@
   kind of value has its own way to say "none":
     a list (install.nix, security.blocked_tools, env.sources ...) takes an empty
                            list, e.g. [security] blocked_tools = []
+                           (a workspace [] on an additive list such as install.nix or
+                           env.sources adds nothing and keeps your user-scope list;
+                           security.blocked_tools and the per-entry lists of one
+                           mcp_servers, providers or model_facts entry still clear)
     one server or tool takes "off": mcp_servers.<name> = "off",
                            lsp_servers.<name> = "off", [install] mise.<tool> = "off"
     an agent's provider takes "native": active_provider.<agent> = "native"
@@ -72,7 +76,7 @@
       aws = ["s3://bkt/team/", "ce://host-login"]
     Each source takes an ordered list of safe root identifiers; the selected
     declaration must use declared roots, not remotes. Duplicates within a list
-    refuse. Lists merge like other readable lists; [] resets a lower list.
+    refuse. Lists merge like other readable lists; [] resets a lower list in the same scope.
     Roots are accepted only from contained workspace files. They do not grant
     read access or change what your user config allows. A root names where a scope's resources may
     live; it is applied at the broker's next call when live scope is proved.
@@ -399,7 +403,8 @@
     or may not exist on a given machine (an untracked *.local.toml, secrets,
     machine-specific tweaks). Present files are loaded and merged on top
     (later wins; lists concatenate-and-dedup; a removal spelling such as an
-    empty list drops what came before). Includes can declare their own
+    empty list drops what an earlier file of the SAME scope wrote; a workspace
+    [] never drops your user-scope list). Includes can declare their own
     `include_if_found`; cycles are detected and broken.  A TOML file may
     include a legacy JSONC file.
 
@@ -434,7 +439,7 @@
     TOML include does: tables merge key by key, a later scalar wins, lists
     from each file add up (duplicates dropped), and a removal spelling
     (an empty list, "off", "native" where a key has one) drops what earlier
-    files wrote.
+    files of the same scope wrote.
     Use one file per machine or role (a dotfiles manager can link in
     work.toml on one machine only).
 
@@ -1000,7 +1005,8 @@
     config); within a TOML file, sources and then files.  So a project
     may convert to TOML while your config stays legacy, or the other
     way round, and the variables come out the same.  An empty list
-    (sources = [] or files = []) drops every list a lower file wrote.
+    (sources = [] or files = []) drops every list a lower file of the same scope
+    wrote; in a workspace file it adds nothing and leaves your user-scope lists.
 
   [bold]mounts[/bold] (array of strings and tables): Extra host paths, read-only unless you ask.
     [bold]For paths OUTSIDE the workspace only.[/bold]  The workspace itself is
@@ -2184,7 +2190,7 @@
     Your own entries here are unaffected, and an entry naming the same
     tool as a pack's REPLACES it whole.
     Lists from several files merge.  An empty list (blocked_tools = []) drops
-    every entry a lower file wrote.  A long table entry reads better as its own
+    every entry a lower file wrote, across scopes too.  A long table entry reads better as its own
     [[security.blocked_tools]] table, as in the flag example below.
     Conditional on the ALTERNATIVE existing: add ``replacement`` (a bare
     binary name) and the tool is blocked only when that binary is on the

@@ -134,13 +134,23 @@ prints and what every refusal names.
 | :--- | :--- | :--- |
 | a table-valued thing a lower layer declared (an MCP or LSP server, a provider, a variant, a mise tool, everything a project requests of one pack) | the string `"off"` in the table's place | `mcp_servers.tavily = "off"` |
 | an environment variable another layer sets (your own `env.set` line is removed with `yolo config unset env.set.NAME`) | its name in `env.unset` | `unset = ["AWS_PROFILE"]` |
-| every item of certain lists | an empty list, which replaces rather than unions | `security.blocked_tools = []` |
+| every item of certain lists | an empty list, which replaces rather than unions (`security.blocked_tools = []` and the per-entry lists of one MCP server, provider or model fact clear across scopes; for the additive lists only within one scope, see below) | `security.blocked_tools = []` |
 | an agent's provider | `"native"`: the agent is left to its own login | `claude = "native"` |
 
 The paths that take each spelling are `config.ReadableRemovalPolicies`. A string in a table's
 place is refused unless it is exactly `"off"`, which is legal only because a server or a
 provider is never a string. A legacy file's `null` (one value did every removal) is read through
 the same policies.
+
+**A workspace `[]` adds zero project items and does not wipe your user-scope lists**
+([RC-D76](rulings.md#RC-D76)). Across the user to workspace boundary, an empty additive list
+(`mounts`, `install.nix`, `machine.ports`, `machine.forward`, `env.sources`, `env.files`,
+`env.secrets.files`, `env.unset`, `devices`, `writable_home_dirs`, `host_files`, `host_path`,
+`packs`, `required_capabilities`) in `yolo-jail.toml`, `yolo-jail.local.toml` or their includes
+contributes nothing and leaves the user's entries in place. Resets inside one scope still clear:
+a later `config.d/*.toml` fragment or `--user-layer` over `config.toml`, `yolo-jail.local.toml`
+over `yolo-jail.toml`, and `call_roots.*` and `requests.*`. `security.blocked_tools = []` clears
+the user's list from a workspace too, as do the per-entry nested lists (`mcp_servers.*.{command,args,oauth.scopes,requires_env}`, `providers.*.capabilities`, `providers.*.{every_model,models.*}.{thinking,accepts}`, `model_facts.*.{thinking,accepts}`): `config.RemovalClearsAcrossScopes` is the authority.
 
 ## Format
 
