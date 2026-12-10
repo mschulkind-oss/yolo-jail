@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/stores"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
@@ -28,6 +30,12 @@ func TestStoresOptionsWiring(t *testing.T) {
 	}
 	if opts.SelectedRuntime == nil {
 		t.Error("storesOptions did not inject the config-aware runtime resolver")
+	}
+	if opts.MacosUserMode == nil {
+		t.Error("storesOptions did not inject the macos-user mode resolver")
+	}
+	if opts.SelectedSetup == nil {
+		t.Error("storesOptions did not inject the selected setup resolver")
 	}
 	if len(opts.Sources) != 1 || opts.Sources[0].Confinement != "podman" ||
 		len(opts.Sources[0].Jails) != 1 || opts.Sources[0].Jails[0].Workspace != "/w" ||
@@ -77,6 +85,31 @@ func TestStoresSetupNarrowsTheDiscovery(t *testing.T) {
 	if _, rc := storesOptions([]string{"stores", "--setup", "fast"}, &errw); rc != 2 ||
 		!strings.Contains(errw.String(), "yolo stores: ") || !strings.Contains(errw.String(), `"fast"`) {
 		t.Errorf("an undefined setup: rc=%d err=%q", rc, errw.String())
+	}
+}
+
+// TestStoresOptionsSeatbeltSelfWiring verifies that under seatbelt-self on macOS,
+// storesOptions wires macos-user runtime, ModeSelf, and the seatbelt-self setup name.
+func TestStoresOptionsSeatbeltSelfWiring(t *testing.T) {
+	stubStoresDiscover(t)
+	prevMacOS := paths.IsMacOS
+	paths.IsMacOS = true
+	t.Cleanup(func() { paths.IsMacOS = prevMacOS })
+	t.Setenv("YOLO_SETUP", "seatbelt-self")
+	t.Setenv("YOLO_VERSION", "")
+
+	opts, rc := storesOptions([]string{"stores"}, io.Discard)
+	if rc != 0 {
+		t.Fatalf("rc=%d", rc)
+	}
+	if got := opts.SelectedRuntime(); got != "macos-user" {
+		t.Errorf("SelectedRuntime() = %q, want macos-user", got)
+	}
+	if got := opts.MacosUserMode(); got != macosuser.ModeSelf {
+		t.Errorf("MacosUserMode() = %v, want ModeSelf", got)
+	}
+	if got := opts.SelectedSetup(); got != "seatbelt-self" {
+		t.Errorf("SelectedSetup() = %q, want seatbelt-self", got)
 	}
 }
 

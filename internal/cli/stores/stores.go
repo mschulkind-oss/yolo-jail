@@ -191,6 +191,16 @@ type Options struct {
 	// CLI front door injects the config-aware resolver; nil => "". It chooses no section: those
 	// follow Sources.
 	SelectedRuntime func() string
+	// MacosUserMode returns the macos-user mode (account vs. self) a launch from here selects,
+	// so `hostcas.Plan` knows whether `seatbelt-self` (run-as-you) admits host-cache aliasing.
+	// nil => macosuser.ModeAccount.
+	MacosUserMode func() macosuser.Mode
+	// SelectedSetup returns the name of the setup a launch from here selects (e.g.
+	// "seatbelt-self"), used with Workspace to locate the per-setup home for host-cache alias
+	// reporting. nil => "seatbelt-self".
+	SelectedSetup func() string
+	// hostPlatform overrides hostcas.HostPlatform() in unit tests simulating macOS on Linux.
+	hostPlatform string
 	// Sources is every technology's answer as `yolo ps` discovered it (named-setups.md §12.5):
 	// each technology-bound section is collected once per container source that listed, and the
 	// running jails are their union. nil => no source, so no technology-bound section.
@@ -321,6 +331,12 @@ func fillDefaults(o *Options) {
 	if o.SelectedRuntime == nil {
 		o.SelectedRuntime = func() string { return "" }
 	}
+	if o.MacosUserMode == nil {
+		o.MacosUserMode = func() macosuser.Mode { return macosuser.ModeAccount }
+	}
+	if o.SelectedSetup == nil {
+		o.SelectedSetup = func() string { return "seatbelt-self" }
+	}
 	if o.Exec == nil {
 		o.Exec = realProbeExec
 	}
@@ -371,15 +387,40 @@ func fillDefaults(o *Options) {
 				}
 			}
 			rt := o.SelectedRuntime()
+			self := rt == "macos-user" && o.MacosUserMode() == macosuser.ModeSelf
+			jailPlatform := hostcas.JailPlatform()
+			ownership := podmanOwnership(o, rt)
+			var sandboxHome, machine string
+			if rt == "macos-user" {
+				jailPlatform = hostcas.DarwinJailPlatform()
+				if self {
+					ownership = hostcas.OwnershipYours
+					wsHome := ""
+					if o.Workspace != "" {
+						wsHome = paths.SetupHomeState(o.Workspace, o.SelectedSetup())
+					}
+					hostHome := os.Getenv("HOME")
+					if hostHome == "" {
+						hostHome = paths.Home()
+					}
+					homes := macosuser.LaunchHomes(macosuser.ModeSelf, wsHome, hostHome)
+					sandboxHome, machine = homes.Home, homes.Machine
+				}
+			}
+			hostPlatform := o.hostPlatform
+			if hostPlatform == "" {
+				hostPlatform = hostcas.HostPlatform()
+			}
 			return hostcas.Plan(hostcas.Facts{
-				Runtime:      rt,
-				IsMacOS:      paths.IsMacOS,
-				HostPlatform: hostcas.HostPlatform(),
-				JailPlatform: hostcas.JailPlatform(),
+				Runtime:       rt,
+				MacosUserSelf: self,
+				IsMacOS:       o.IsMacOS(),
+				HostPlatform:  hostPlatform,
+				JailPlatform:  jailPlatform,
 				// The same `podman info` answer the launch's readiness gate reads,
 				// asked here because this command has no gate. Only asked where it
 				// could matter (podman, not macOS).
-				Ownership:     podmanOwnership(o, rt),
+				Ownership:     ownership,
 				HostCacheRoot: hostcas.CacheRoot(os.Getenv),
 				HostGetenv:    os.Getenv,
 				// /mise's host side is machine-wide; ~/.local and ~/go are per
@@ -392,6 +433,8 @@ func fillDefaults(o *Options) {
 				// strand. That is the same expression the launcher passes, which is
 				// what makes the two answers comparable at all.
 				JailCacheHost:     o.GlobalCache(),
+				MacosUserHome:     sandboxHome,
+				MacosUserMachine:  machine,
 				RelocatedSegments: relocated,
 				ScopeBreach:       func(p string) bool { return paths.WritableSourceScopeBreach(p) != nil },
 			})
@@ -488,7 +531,11 @@ func (p printer) line(msg string) { p.Print(msg) }
 // OQ-BF11's ownership gate reads — through the Exec seam. Anything but a parsed
 // answer is unknown, which declines every path-keyed store.
 func podmanOwnership(o *Options, rt string) hostcas.Ownership {
-	if rt != "podman" || paths.IsMacOS || o.Exec == nil {
+	isMacOS := paths.IsMacOS
+	if o.IsMacOS != nil {
+		isMacOS = o.IsMacOS()
+	}
+	if rt != "podman" || isMacOS || o.Exec == nil {
 		return hostcas.OwnershipUnknown
 	}
 	res := o.Exec(image.PodmanInfoCmd(rt), probeTimeout)

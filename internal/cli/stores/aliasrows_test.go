@@ -2,6 +2,7 @@ package stores
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostcas"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 )
 
@@ -344,6 +347,99 @@ func TestDefaultHostCASReaderPassesTheOwnershipFact(t *testing.T) {
 		}
 	}
 	t.Fatal("no npm-cacache disposition")
+}
+
+// Under seatbelt-self (run-as-you mode), `yolo stores` passes run-as-you facts to hostcas.Plan,
+// so linked host caches report as ALIASED with macOS paths rather than declined as the separate
+// sandbox account or printed with Linux container paths (/home/agent/..., /mise/...).
+func TestMacosUserSelfHostCASReportsLinkedCachesAsAliasedWithMacOSPaths(t *testing.T) {
+	root := t.TempDir()
+	hostHome := filepath.Join(root, "you")
+	ws := filepath.Join(root, "ws")
+	wsHome := paths.SetupHomeState(ws, "seatbelt-self")
+	machineRoot := paths.MacosUserMachineRootUnder(hostHome)
+
+	t.Setenv("HOME", hostHome)
+	for _, k := range []string{
+		"XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME",
+		"GOCACHE", "GOMODCACHE", "GOPATH", "UV_CACHE_DIR", "CARGO_HOME",
+		"PIP_CACHE_DIR", "YARN_CACHE_FOLDER", "PNPM_HOME",
+		"npm_config_cache", "NPM_CONFIG_CACHE", "MISE_DATA_DIR",
+	} {
+		t.Setenv(k, "")
+	}
+
+	// Populate host caches and link them in the run-as-you home / machine root.
+	linked := []struct {
+		key     string
+		hostDir string
+		dest    string
+	}{
+		{"alias.go-build-cache", filepath.Join(hostHome, "Library", "Caches", "go-build"), filepath.Join(machineRoot, "Library", "Caches", "go-build")},
+		{"alias.go-mod-cache", filepath.Join(hostHome, "go", "pkg", "mod"), filepath.Join(wsHome, "go", "pkg", "mod")},
+		{"alias.uv-cache", filepath.Join(hostHome, ".cache", "uv"), filepath.Join(machineRoot, ".cache", "uv")},
+		{"alias.cargo-registry", filepath.Join(hostHome, ".cargo", "registry"), filepath.Join(wsHome, ".cargo", "registry")},
+	}
+	for _, l := range linked {
+		writeFile(t, filepath.Join(l.hostDir, "entry"), 64)
+		if err := os.MkdirAll(filepath.Dir(l.dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(l.hostDir, l.dest); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	state := filepath.Join(root, "state")
+	o := Options{
+		NoRecord:        true,
+		Workspace:       ws,
+		IsMacOS:         func() bool { return true },
+		SelectedRuntime: func() string { return "macos-user" },
+		MacosUserMode:   func() macosuser.Mode { return macosuser.ModeSelf },
+		SelectedSetup:   func() string { return "seatbelt-self" },
+		hostPlatform:    hostcas.DarwinJailPlatform(),
+		GlobalStorage:   func() string { return state },
+		GlobalCache:     func() string { return filepath.Join(state, "cache") },
+		SamplesDir:      func() string { return filepath.Join(state, "stores") },
+		MiseStore:       func() string { return filepath.Join(state, "mise") },
+		MacosUser:       func() MacosUserRoots { return MacosUserRoots{} },
+		NixStore:        filepath.Join(root, "nix-store"),
+	}
+	rep := Inventory(o)
+
+	for _, l := range linked {
+		row := storeByKey(t, rep, l.key)
+		if row.Section != SectionAlias {
+			t.Fatalf("%s: section = %q, want %q", l.key, row.Section, SectionAlias)
+		}
+		if !strings.HasPrefix(row.Note, "ALIASED (writable) at "+l.dest) {
+			t.Errorf("%s: note = %q, want prefix %q", l.key, row.Note, "ALIASED (writable) at "+l.dest)
+		}
+		if strings.Contains(row.Note, "separate sandbox account") {
+			t.Errorf("%s: note still claims separate sandbox account:\n%s", l.key, row.Note)
+		}
+	}
+
+	for _, s := range rep.Stores {
+		if s.Section != SectionAlias {
+			continue
+		}
+		if strings.Contains(s.Note, "/home/agent/") || strings.Contains(s.Note, " /mise/") || strings.HasPrefix(s.Note, "/mise/") {
+			t.Errorf("%s: alias note contains Linux container path:\n%s", s.Key, s.Note)
+		}
+		if strings.Contains(s.Path, "/home/agent/") || strings.HasPrefix(s.Path, "/mise/") {
+			t.Errorf("%s: alias path contains Linux container path: %q", s.Key, s.Path)
+		}
+	}
+
+	// Account mode still declines with the separate sandbox account reason.
+	o.MacosUserMode = func() macosuser.Mode { return macosuser.ModeAccount }
+	accRep := Inventory(o)
+	row := storeByKey(t, accRep, "alias.go-build-cache")
+	if !strings.Contains(row.Note, "separate sandbox account") {
+		t.Errorf("account mode note = %q, want separate sandbox account decline", row.Note)
+	}
 }
 
 // A per-workspace store's private copy is named through paths.HomeSurfaces: the

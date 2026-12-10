@@ -624,6 +624,8 @@ func storesOptions(args []string, errw io.Writer) (stores.Options, int) {
 		ws = "."
 	}
 	opts.SelectedRuntime = func() string { return detectListingRuntime(ws) }
+	opts.MacosUserMode = actMacosUserMode
+	opts.SelectedSetup = func() string { return workspaceSetup().Name }
 	opts.Sources = storesSources(storesDiscover(only))
 	// The workspace this was run in, whose rescues are listed even with no jail of it running.
 	opts.Workspace = ws
