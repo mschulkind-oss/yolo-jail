@@ -608,45 +608,53 @@ func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outco
 	held := false
 	if !force && mirrorExists(mirror) {
 		allHeld := true
-		allPinned := true
-		locals := make([]string, len(items))
-		for i, it := range items {
-			if it.addr.Ref == "" {
-				allHeld = false
+		allPinned := len(items) > 0
+		for _, it := range items {
+			if it.addr.Ref == "" || it.local != "" || !maybePinnedRef(mirror, it.addr.Ref) {
 				allPinned = false
 				break
-			}
-			kind, _, local, err := s.classifyRef(mirror, it.addr.Ref)
-			if err != nil || local == "" {
-				allHeld = false
-				allPinned = false
-				break
-			}
-			locals[i] = local
-			if it.local != "" || (kind != refTag && kind != refCommit) {
-				allPinned = false
-				if check == nil {
-					break
-				}
-				continue
-			}
-			if _, serr := os.Stat(filepath.Join(s.treeDir(it.addr, local), treeCompleteMarker)); serr != nil {
-				allPinned = false
-				if check == nil {
-					break
-				}
 			}
 		}
-		if allPinned && len(items) > 0 {
+		if allPinned || check != nil {
+			locals := make([]string, len(items))
 			for i, it := range items {
-				o := &outcomes[it.idx]
-				o.Prev = locals[i]
-				o.Commit = locals[i]
-				s.recordDecided(it.addr, locals[i])
+				if it.addr.Ref == "" {
+					allHeld = false
+					allPinned = false
+					break
+				}
+				kind, _, local, err := s.classifyRef(mirror, it.addr.Ref)
+				if err != nil || local == "" {
+					allHeld = false
+					allPinned = false
+					break
+				}
+				locals[i] = local
+				if it.local != "" || (kind != refTag && kind != refCommit) {
+					allPinned = false
+					if check == nil {
+						break
+					}
+					continue
+				}
+				if _, serr := os.Stat(filepath.Join(s.treeDir(it.addr, local), treeCompleteMarker)); serr != nil {
+					allPinned = false
+					if check == nil {
+						break
+					}
+				}
 			}
-			return
+			if allPinned {
+				for i, it := range items {
+					o := &outcomes[it.idx]
+					o.Prev = locals[i]
+					o.Commit = locals[i]
+					s.recordDecided(it.addr, locals[i])
+				}
+				return
+			}
+			held = check != nil && allHeld
 		}
-		held = check != nil && allHeld
 	}
 	lockStore := s
 	if held {
@@ -1051,6 +1059,37 @@ const (
 // EVERY LOOKUP IN ONE GIT START (revParseBatch), where one start per candidate made a bare
 // branch name two and an unresolved name three; a batch that does not answer is asked again
 // one lookup at a time, so a failure reads as it always did.
+// maybePinnedRef reports without starting git whether ref could resolve to a
+// full commit SHA or a tag in mirror. Skipping classifyRef before lockMirror
+// when this is false keeps branch refreshes to one git cat-file start.
+func maybePinnedRef(mirror, ref string) bool {
+	if isFullSHA(ref) {
+		return true
+	}
+	if strings.HasPrefix(ref, "refs/heads/") {
+		return false
+	}
+	tagRef := ref
+	if !strings.HasPrefix(tagRef, "refs/tags/") {
+		tagRef = "refs/tags/" + ref
+	}
+	if _, err := os.Stat(filepath.Join(mirror, filepath.FromSlash(tagRef))); err == nil {
+		return true
+	}
+	data, err := os.ReadFile(filepath.Join(mirror, "packed-refs"))
+	if err != nil {
+		return false
+	}
+	suffix := " " + tagRef
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.HasSuffix(line, suffix) && len(line) > len(suffix) && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "^") {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Store) classifyRef(mirror, ref string) (refKind, string, string, error) {
 	kind, name, sha, _, err := s.classifyRefAnd(mirror, ref)
 	return kind, name, sha, err
