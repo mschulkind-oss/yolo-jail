@@ -14,6 +14,9 @@ func TestPruneOptionsWireTheGuestPackTreeSweep(t *testing.T) {
 	if pruneOptions([]string{"prune"}).GuestPackTrees == nil {
 		t.Fatal("pruneOptions wires no guest-pack-tree sweep; `yolo prune` would never reap a kept tree")
 	}
+	if pruneOptions([]string{"prune"}).Workspace == "" {
+		t.Fatal("pruneOptions wires no Workspace; `yolo prune` would miss per-workspace seatbelt-self stores when no session is running")
+	}
 	got := guestPackTreeReap(macosuser.PackTreeReap{
 		Applicable: true,
 		Removed: []macosuser.PackTreeReapEntry{{Path: "/s/packs/a.1", Bytes: 10},

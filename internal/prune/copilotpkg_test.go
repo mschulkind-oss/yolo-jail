@@ -18,8 +18,12 @@ const day = 24 * time.Hour
 // copilotVersion writes cache/copilot/pkg/linux-x64/<v> with a file in it; extractedDaysAgo >= 0
 // also writes its .extraction-complete marker, dated then, and < 0 leaves the version incomplete.
 func copilotVersion(t *testing.T, cache, v string, extractedDaysAgo int) {
+	copilotVersionFor(t, cache, "linux-x64", v, extractedDaysAgo)
+}
+
+func copilotVersionFor(t *testing.T, cache, plat, v string, extractedDaysAgo int) {
 	t.Helper()
-	dir := filepath.Join(cache, "copilot", "pkg", "linux-x64", v)
+	dir := filepath.Join(cache, "copilot", "pkg", plat, v)
 	must(t, os.MkdirAll(dir, 0o755))
 	must(t, os.WriteFile(filepath.Join(dir, "index.js"), []byte("0123456789"), 0o644))
 	if extractedDaysAgo >= 0 {
@@ -42,7 +46,11 @@ func removedVersions(res CopilotPkgResult) []string {
 }
 
 func copilotPresent(cache, v string) bool {
-	return present(cache, "copilot/pkg/linux-x64/"+v+"/index.js")
+	return copilotPresentFor(cache, "linux-x64", v)
+}
+
+func copilotPresentFor(cache, plat, v string) bool {
+	return present(cache, "copilot/pkg/"+plat+"/"+v+"/index.js")
 }
 
 // TestCopilotPkgKeepsTheNewestAndRemovesTheLongSuperseded is the keep-newest rule: the newest
@@ -314,4 +322,128 @@ func TestManualPruneOnMacosUserJudgesItsOwnStore(t *testing.T) {
 	if !copilotPresent(shared, "1.0.1") {
 		t.Errorf("`yolo prune` on macos-user removed from the shared cache's store")
 	}
+}
+
+// TestManualPruneOnSeatbeltSelfPrunesWorkspaceLibraryCaches verifies that under seatbelt-self
+// (macos-user run-as-you), `yolo prune --apply` discovers and prunes the 4th-oldest Copilot
+// self-update version in per-workspace homes' Library/Caches/copilot/pkg/ (both via
+// opts.Workspace when no session is running and via a live session's workspace), as well as
+// macos-user/Library/Caches/copilot/pkg/ when Library/Caches is linked to the machine root,
+// while never following a symlink at any component of a workspace home (including `.yolo`,
+// `setups`, `Library`, or `Library/Caches`).
+func TestManualPruneOnSeatbeltSelfPrunesWorkspaceLibraryCaches(t *testing.T) {
+	t.Run("workspace_home_via_cwd_without_live_session", func(t *testing.T) {
+		redirectSessions(t)
+		o, _ := baseOpts(t)
+		ws := t.TempDir()
+		o.Apply = true
+		o.Now = time.Now
+		o.DetectRuntime = func() string { return macosUserRuntime }
+		o.Exec = noMacosUserExec(t)
+		o.Workspace = ws
+
+		libCaches := filepath.Join(paths.SetupHomeState(ws, "seatbelt-self"), "Library", "Caches")
+		for _, v := range []string{"1.0.4", "1.0.3", "1.0.2", "1.0.1"} {
+			copilotVersionFor(t, libCaches, "darwin-arm64", v, 60)
+		}
+
+		var buf strings.Builder
+		o.Out = &buf
+		if rc := Run(o); rc != 0 {
+			t.Fatalf("rc = %d\n%s", rc, buf.String())
+		}
+		if copilotPresentFor(libCaches, "darwin-arm64", "1.0.1") ||
+			!strings.Contains(buf.String(), "removed darwin-arm64/1.0.1") {
+			t.Errorf("`yolo prune --apply` did not prune 4th-oldest darwin-arm64/1.0.1:\n%s", buf.String())
+		}
+		for _, keep := range []string{"1.0.4", "1.0.3", "1.0.2"} {
+			if !copilotPresentFor(libCaches, "darwin-arm64", keep) {
+				t.Errorf("`yolo prune --apply` removed kept version %s", keep)
+			}
+		}
+	})
+
+	t.Run("workspace_home_via_live_session", func(t *testing.T) {
+		base := redirectSessions(t)
+		o, _ := baseOpts(t)
+		ws := t.TempDir()
+		plantSession(t, base, "yolo-ws-live", "live", ws)
+		o.Apply = true
+		o.Now = time.Now
+		o.DetectRuntime = func() string { return macosUserRuntime }
+		o.Exec = noMacosUserExec(t)
+
+		libCaches := filepath.Join(paths.SetupHomeState(ws, "seatbelt-self"), "Library", "Caches")
+		for _, v := range []string{"1.0.4", "1.0.3", "1.0.2", "1.0.1"} {
+			copilotVersionFor(t, libCaches, "darwin-arm64", v, 60)
+		}
+
+		var buf strings.Builder
+		o.Out = &buf
+		if rc := Run(o); rc != 0 {
+			t.Fatalf("rc = %d\n%s", rc, buf.String())
+		}
+		if copilotPresentFor(libCaches, "darwin-arm64", "1.0.1") ||
+			!strings.Contains(buf.String(), "removed darwin-arm64/1.0.1") {
+			t.Errorf("`yolo prune --apply` did not prune 4th-oldest darwin-arm64/1.0.1 via live session:\n%s", buf.String())
+		}
+	})
+
+	t.Run("machine_root_library_caches_deduplicated_and_external_symlinks_ignored", func(t *testing.T) {
+		redirectSessions(t)
+		o, gs := baseOpts(t)
+		ws := t.TempDir()
+		o.Apply = true
+		o.Now = time.Now
+		o.DetectRuntime = func() string { return macosUserRuntime }
+		o.Exec = noMacosUserExec(t)
+		o.Workspace = ws
+
+		machineLib := filepath.Join(gs, paths.MacosUserMachineLeaf, "Library", "Caches")
+		for _, v := range []string{"1.0.4", "1.0.3", "1.0.2", "1.0.1"} {
+			copilotVersionFor(t, machineLib, "darwin-arm64", v, 60)
+		}
+		// seatbelt-self home links Library/Caches -> machineLib (DeriveDarwinWorkspaceHome layout).
+		selfHome := paths.SetupHomeState(ws, "seatbelt-self")
+		must(t, os.MkdirAll(filepath.Join(selfHome, "Library"), 0o755))
+		must(t, os.Symlink(machineLib, filepath.Join(selfHome, "Library", "Caches")))
+
+		// A symlinked Library/Caches leaf pointing to an external host dir must never be pruned.
+		externalLib := t.TempDir()
+		for _, v := range []string{"1.0.4", "1.0.3", "1.0.2", "1.0.1"} {
+			copilotVersionFor(t, externalLib, "darwin-arm64", v, 60)
+		}
+		otherHome := paths.SetupHomeState(ws, "other")
+		must(t, os.MkdirAll(filepath.Join(otherHome, "Library"), 0o755))
+		must(t, os.Symlink(externalLib, filepath.Join(otherHome, "Library", "Caches")))
+
+		// An intermediate symlink at <home>/Library pointing to an external parent dir must
+		// also never be followed or pruned.
+		externalParent := t.TempDir()
+		externalParentCaches := filepath.Join(externalParent, "Caches")
+		for _, v := range []string{"1.0.4", "1.0.3", "1.0.2", "1.0.1"} {
+			copilotVersionFor(t, externalParentCaches, "darwin-arm64", v, 60)
+		}
+		symlinkedLibHome := paths.SetupHomeState(ws, "symlinked-lib")
+		must(t, os.MkdirAll(symlinkedLibHome, 0o755))
+		must(t, os.Symlink(externalParent, filepath.Join(symlinkedLibHome, "Library")))
+
+		var buf strings.Builder
+		o.Out = &buf
+		if rc := Run(o); rc != 0 {
+			t.Fatalf("rc = %d\n%s", rc, buf.String())
+		}
+		if copilotPresentFor(machineLib, "darwin-arm64", "1.0.1") {
+			t.Errorf("machine-root Library/Caches 1.0.1 was not pruned:\n%s", buf.String())
+		}
+		if n := strings.Count(buf.String(), "removed darwin-arm64/1.0.1"); n != 1 {
+			t.Errorf("removed darwin-arm64/1.0.1 printed %d times, want 1:\n%s", n, buf.String())
+		}
+		if !copilotPresentFor(externalLib, "darwin-arm64", "1.0.1") {
+			t.Errorf("external symlinked Library/Caches 1.0.1 was wrongly pruned")
+		}
+		if !copilotPresentFor(externalParentCaches, "darwin-arm64", "1.0.1") {
+			t.Errorf("external symlinked Library/ parent 1.0.1 was wrongly pruned")
+		}
+	})
 }

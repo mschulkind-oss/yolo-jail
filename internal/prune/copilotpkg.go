@@ -62,6 +62,20 @@ type JailStarts struct {
 	Starts []time.Time
 }
 
+// CopilotPkgStore is one copilot/pkg store root and its display label.
+type CopilotPkgStore struct {
+	CacheRoot string
+	Label     string
+	openRoot  func() (*os.Root, error)
+}
+
+func (s CopilotPkgStore) open() (*os.Root, error) {
+	if s.openRoot != nil {
+		return s.openRoot()
+	}
+	return os.OpenRoot(s.CacheRoot)
+}
+
 // CopilotPkgCacheMacosUser is the cache root of macos-user's own Copilot store: the run-as-you
 // mode's machine tier (paths.MacosUserMachineRootUnder), whose `.cache` every self-mode session's
 // HOME links into. NOT the shared cache: that holds the Linux releases container jails on the
@@ -72,6 +86,93 @@ type JailStarts struct {
 // (paths.GlobalStorageUnder of their home).
 func CopilotPkgCacheMacosUser(globalStorage string) string {
 	return filepath.Join(globalStorage, paths.MacosUserMachineLeaf, ".cache")
+}
+
+// openWorkspaceLibraryCaches opens <home>/Library/Caches beneath a workspace home, refusing a
+// symbolic link at `.yolo` or any component below it through Caches.
+func openWorkspaceLibraryCaches(ws, home string) (*os.Root, error) {
+	homeRoot, err := paths.OpenWorkspaceHomeRoot(ws, home)
+	if err != nil {
+		return nil, err
+	}
+	defer homeRoot.Close()
+	return homeRoot.OpenRoot(filepath.Join("Library", "Caches"))
+}
+
+func hasCopilotPkgDir(r *os.Root) bool {
+	st, err := r.Lstat(copilotPkgRel)
+	return err == nil && st.IsDir()
+}
+
+// CopilotPkgStoresMacosUser returns the Copilot self-update stores to judge on macos-user:
+// the machine-tier .cache and Library/Caches roots under globalStorage, plus each workspace
+// home's own Library/Caches directory when every component from `.yolo` through `Caches` is a
+// real directory (no symlinks at `.yolo`, `setups`, the setup dir, `home`, `Library`, or `Caches`).
+//
+// When neither .cache nor any Library/Caches store holds copilot/pkg, it returns the single
+// machine-tier .cache store so `yolo prune` still prints its section with `none`. When at least
+// one Library/Caches store holds copilot/pkg and the machine-tier .cache does not, the empty
+// .cache store is omitted.
+func CopilotPkgStoresMacosUser(globalStorage string, workspaces []string) []CopilotPkgStore {
+	dotCache := CopilotPkgStore{
+		CacheRoot: CopilotPkgCacheMacosUser(globalStorage),
+		Label:     paths.MacosUserMachineLeaf + "/.cache/copilot/pkg",
+	}
+	var libs []CopilotPkgStore
+	seen := map[string]struct{}{}
+	machineLib := filepath.Join(globalStorage, paths.MacosUserMachineLeaf, "Library", "Caches")
+	if r, err := os.OpenRoot(machineLib); err == nil {
+		ok := hasCopilotPkgDir(r)
+		r.Close()
+		if ok {
+			seen[resolvePath(machineLib)] = struct{}{}
+			libs = append(libs, CopilotPkgStore{
+				CacheRoot: machineLib,
+				Label:     paths.MacosUserMachineLeaf + "/Library/Caches/copilot/pkg",
+			})
+		}
+	}
+	for _, ws := range workspaces {
+		if ws == "" {
+			continue
+		}
+		for _, home := range paths.WorkspaceHomeStates(ws) {
+			r, err := openWorkspaceLibraryCaches(ws, home)
+			if err != nil {
+				continue
+			}
+			ok := hasCopilotPkgDir(r)
+			r.Close()
+			if !ok {
+				continue
+			}
+			lc := filepath.Join(home, "Library", "Caches")
+			resolved := resolvePath(lc)
+			if _, dup := seen[resolved]; dup {
+				continue
+			}
+			seen[resolved] = struct{}{}
+			wsCopy, homeCopy := ws, home
+			libs = append(libs, CopilotPkgStore{
+				CacheRoot: lc,
+				Label:     filepath.Join(lc, copilotPkgRel),
+				openRoot: func() (*os.Root, error) {
+					return openWorkspaceLibraryCaches(wsCopy, homeCopy)
+				},
+			})
+		}
+	}
+	if len(libs) == 0 {
+		return []CopilotPkgStore{dotCache}
+	}
+	if r, err := dotCache.open(); err == nil {
+		ok := hasCopilotPkgDir(r)
+		r.Close()
+		if ok {
+			return append([]CopilotPkgStore{dotCache}, libs...)
+		}
+	}
+	return libs
 }
 
 // MacosUserJailStarts is RunningJailStarts for macos-user, which runs no container: its running
@@ -173,13 +274,28 @@ type CopilotPkgResult struct {
 // Beneath a root on cacheRoot, like the age purge: a jail writes this tree. Each removal is
 // bracketed by guard, whose recheck reads the version again under the lock; the removal renames
 // the version to a tombstone first, so copilot never sees a half-removed release.
-func PruneCopilotPkgVersions(cacheRoot string, keep int, grace time.Duration, now time.Time, jails func() JailStarts, apply bool, guard Guard) CopilotPkgResult {
-	var res CopilotPkgResult
-	r, err := os.OpenRoot(cacheRoot)
+// PruneCopilotPkgStore is PruneCopilotPkgVersions for a discovered CopilotPkgStore, using its
+// symlink-safe opener when present.
+func PruneCopilotPkgStore(s CopilotPkgStore, keep int, grace time.Duration, now time.Time, jails func() JailStarts, apply bool, guard Guard) CopilotPkgResult {
+	r, err := s.open()
 	if err != nil {
-		return res
+		return CopilotPkgResult{}
 	}
 	defer r.Close()
+	return pruneCopilotPkgRoot(r, keep, grace, now, jails, apply, guard)
+}
+
+func PruneCopilotPkgVersions(cacheRoot string, keep int, grace time.Duration, now time.Time, jails func() JailStarts, apply bool, guard Guard) CopilotPkgResult {
+	r, err := os.OpenRoot(cacheRoot)
+	if err != nil {
+		return CopilotPkgResult{}
+	}
+	defer r.Close()
+	return pruneCopilotPkgRoot(r, keep, grace, now, jails, apply, guard)
+}
+
+func pruneCopilotPkgRoot(r *os.Root, keep int, grace time.Duration, now time.Time, jails func() JailStarts, apply bool, guard Guard) CopilotPkgResult {
+	var res CopilotPkgResult
 	plats, err := readDirBeneath(r, copilotPkgRel)
 	if err != nil {
 		return res

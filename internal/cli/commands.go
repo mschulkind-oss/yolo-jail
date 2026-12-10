@@ -539,6 +539,7 @@ func pruneOptions(args []string) prune.Options {
 	if err != nil {
 		ws = "."
 	}
+	opts.Workspace = ws
 	opts.DetectRuntime = listingDetect("prune", ws, os.Stderr)
 	// cache_relocations is user-scope only (config.LoadCacheRelocations owns the
 	// threat model), and internal/prune deliberately does not import

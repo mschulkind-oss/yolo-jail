@@ -222,6 +222,10 @@ type Options struct {
 	// executing out of a bundle. false means "could not ask": nothing is removed. nil =>
 	// DevBundleProcStarts (/proc on Linux, "could not ask" elsewhere — devbundles.go says why).
 	DevBundleProcs func() ([]ProcStart, bool)
+	// Workspace is the invoking working directory (or workspace root) when known, so
+	// per-workspace stores such as seatbelt-self's Library/Caches/copilot/pkg are still
+	// discovered when no session is currently running.
+	Workspace string
 }
 
 // ImageCacheKeepUnset marks "--image-cache-keep was not given", so Run can
@@ -1461,38 +1465,52 @@ func Run(opts Options) int {
 	// --- Copilot's self-update store (copilot/pkg; copilotpkg.go) ---
 	// The launch's slot reaps it automatically, once a day; this is the same rule on demand, with
 	// the same veto: the running jails' start times, asked of the runtime, or a decline. On
-	// macos-user it is that backend's own store, judged by its sessions, as its slot does; the
-	// shared cache's Linux store is a container runtime's to judge (`YOLO_SETUP=podman-self yolo prune`).
+	// macos-user it is that backend's own stores (.cache and Library/Caches, including
+	// per-workspace seatbelt-self homes), judged by its sessions; the shared cache's Linux
+	// store is a container runtime's to judge (`YOLO_SETUP=podman-self yolo prune`).
 	{
-		store, label := joinPath(gs, "cache"), "cache/copilot/pkg"
+		stores := []CopilotPkgStore{{CacheRoot: joinPath(gs, "cache"), Label: "cache/copilot/pkg"}}
 		jails := func() JailStarts { return RunningJailStarts(rt, opts.Exec) }
 		if macosUser {
-			store, label = CopilotPkgCacheMacosUser(gs), paths.MacosUserMachineLeaf+"/.cache/copilot/pkg"
-			jails = func() JailStarts { return MacosUserJailStarts(paths.HostServicesBase(paths.IsMacOS)) }
+			copilotWorkspaces := append([]string(nil), workspaces...)
+			if opts.Workspace != "" {
+				copilotWorkspaces = append(copilotWorkspaces, opts.Workspace)
+			}
+			stores = CopilotPkgStoresMacosUser(gs, copilotWorkspaces)
+			var cached *JailStarts
+			jails = func() JailStarts {
+				if cached == nil {
+					js := MacosUserJailStarts(paths.HostServicesBase(paths.IsMacOS))
+					cached = &js
+				}
+				return *cached
+			}
 		}
-		res := PruneCopilotPkgVersions(store, CopilotPkgKeep, CopilotPkgGrace, opts.Now(), jails, apply, nil)
-		p.line("")
-		p.line(fmt.Sprintf("[bold]Copilot self-update versions[/bold]  (%s; keep the newest %d "+
-			"complete per platform, and any a running jail may still use)", label, CopilotPkgKeep))
-		switch {
-		case res.Declined != "" && rt == "container":
-			p.line("  [yellow]not judged on Apple Container, which yolo reads no jail start time from yet — " +
-				"disk-footprint.md's open gap \"Parity gap: Apple Container's Copilot self-update class\" is " +
-				"the fix and names the Mac check that unblocks it[/yellow]")
-		case res.Declined != "":
-			p.line(fmt.Sprintf("  [yellow]declined: %s — nothing removed; run `yolo prune --apply` where the "+
-				"runtime that runs your jails can list them[/yellow]", res.Declined))
-		case len(res.Removed) == 0 && len(res.Failed) == 0:
-			p.line("  [dim]none[/dim]")
+		for _, s := range stores {
+			res := PruneCopilotPkgStore(s, CopilotPkgKeep, CopilotPkgGrace, opts.Now(), jails, apply, nil)
+			p.line("")
+			p.line(fmt.Sprintf("[bold]Copilot self-update versions[/bold]  (%s; keep the newest %d "+
+				"complete per platform, and any a running jail may still use)", s.Label, CopilotPkgKeep))
+			switch {
+			case res.Declined != "" && rt == "container":
+				p.line("  [yellow]not judged on Apple Container, which yolo reads no jail start time from yet — " +
+					"disk-footprint.md's open gap \"Parity gap: Apple Container's Copilot self-update class\" is " +
+					"the fix and names the Mac check that unblocks it[/yellow]")
+			case res.Declined != "":
+				p.line(fmt.Sprintf("  [yellow]declined: %s — nothing removed; run `yolo prune --apply` where the "+
+					"runtime that runs your jails can list them[/yellow]", res.Declined))
+			case len(res.Removed) == 0 && len(res.Failed) == 0:
+				p.line("  [dim]none[/dim]")
+			}
+			for _, v := range res.Removed {
+				p.line(fmt.Sprintf("  %s %s (%s)", verb(apply, "would remove", "removed"), v.Display(), FmtBytes(v.Bytes)))
+			}
+			for _, v := range res.Failed {
+				p.line(fmt.Sprintf("  [yellow]could not remove %s: %s — check its permissions and run "+
+					"`yolo prune --apply` again[/yellow]", v.Display(), v.Err))
+			}
+			totalSaved += res.Bytes
 		}
-		for _, v := range res.Removed {
-			p.line(fmt.Sprintf("  %s %s (%s)", verb(apply, "would remove", "removed"), v.Display(), FmtBytes(v.Bytes)))
-		}
-		for _, v := range res.Failed {
-			p.line(fmt.Sprintf("  [yellow]could not remove %s: %s — check its permissions and run "+
-				"`yolo prune --apply` again[/yellow]", v.Display(), v.Err))
-		}
-		totalSaved += res.Bytes
 	}
 
 	// --- Unused tool versions in the shared mise store (disk-footprint.md OQ-DF4) ---
