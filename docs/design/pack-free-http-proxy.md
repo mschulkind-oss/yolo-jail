@@ -139,7 +139,7 @@ workspaces = ["~/code/explainers"]
    _Leaning:_ Option B — direct `workspaces` targeting (shown once at that workspace's launch gate, no `yolo-jail.toml` edit required) plus optional `on_request = true` for workspaces that want to opt in or narrow routes/methods.
 
    **Answer:**
-   > _(empty — fill in when decided)_
+   > Option A (two-layer opt-in) as the baseline, **and** allow user config (`~/.config/yolo-jail/config.toml`) to directly opt in specific workspaces or all workspaces (e.g. `workspaces = [...]` or `workspaces = ["*"]`) when the user wants, with **no** workspace-level confirmation/launch-gate prompt (we trust explicit user-config workspace targeting).
 
 2. 💬 **OQ-PFHP2: Where should pack-free proxy definitions and workspace requests live in the TOML namespace?**
 
@@ -150,7 +150,7 @@ workspaces = ["~/code/explainers"]
    _Leaning:_ Option A — keep all user-scope fields in one `[http_proxy.<name>]` table and use `[requests.http_proxy.<name>]` for workspace opt-ins so `[allow.<pack>]` stays strictly pack-owned.
 
    **Answer:**
-   > _(empty — fill in when decided)_
+   > Option A — dedicated namespace: all user-scope fields live in `[http_proxy.<name>]` in `~/.config/yolo-jail/config.toml`, workspace opt-ins use `[requests.http_proxy.<name>]`, and `[allow.<pack>]` stays strictly pack-only.
 
 ## 6. Decision Ledger
 
