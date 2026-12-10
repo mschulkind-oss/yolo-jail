@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // Only the contended wait consults the context: an uncontended pack-store lock is
@@ -13,6 +15,7 @@ import (
 // record or clear the attempt's stamp (PF-D25). The wait itself stays interruptible,
 // because a pack-store flock wait is what PF-D25 interrupts (PF-D38).
 func TestFlockPathContextCancelledTakesUncontendedOnly(t *testing.T) {
+	t.Setenv(paths.VerboseEnv, "1")
 	cancelled := func() context.Context {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()

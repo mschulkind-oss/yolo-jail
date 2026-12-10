@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // The fork lock round-trips, sorted and whole, beside the user config.
@@ -42,6 +44,7 @@ func TestForkLockRoundTrip(t *testing.T) {
 }
 
 func TestWithForkLockContextCancelsWhileWaiting(t *testing.T) {
+	t.Setenv(paths.VerboseEnv, "1")
 	store, path := t.TempDir(), filepath.Join(t.TempDir(), ForkLockName)
 	entered, release := make(chan struct{}), make(chan struct{})
 	first := make(chan error, 1)

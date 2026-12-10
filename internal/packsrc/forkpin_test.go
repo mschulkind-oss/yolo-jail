@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // forkPinFixture is a remote repository, a store and a fork lock path.
@@ -95,6 +97,7 @@ func TestPinForksExplicitRepinMovesAtTheManualUpdateBoundary(t *testing.T) {
 
 // A pin made for another source is no pin: the fork is pinned again, for the source it declares now.
 func TestRepinForkPinWaitIsCancellableAndKeepsTheOldEntry(t *testing.T) {
+	t.Setenv(paths.VerboseEnv, "1")
 	repo, store, lockPath := forkPinFixture(t)
 	source := "git+file://" + repo + "?ref=main"
 	want := []ForkWant{{Key: "forkpack/tool", Source: source}}
