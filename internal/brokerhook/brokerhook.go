@@ -20,8 +20,9 @@
 // Timeout set shorter than its request's life has its exit and the last of its output
 // recorded on its request in the host store, which every listing of the request shows
 // (`yolo approve`, `--json`, `--watch --json`); a `yolo approve` the hook ran that refused
-// is part of that output. The broker's log gets one line naming
-// the request and the exit, never the output: that log is shared by every jail.
+// is part of that output. The broker's log gets one line naming the request, the exit, and
+// a bounded, secret-redacted summary of its stderr (falling back to output when stderr is
+// empty).
 //
 // WHEN IT IS STOPPED. A hook runs until its request leaves `pending`, whichever way (decided
 // with `yolo approve`, the hook's own call included, expired, or refused because its jail
@@ -44,6 +45,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -76,9 +78,9 @@ type Runner struct {
 	// expiry alone, so a hook that waits on a notification can be answered until then and is
 	// not failed for waiting.
 	Timeout time.Duration
-	// Log takes one line per hook that fails or is stopped. It names no workspace, repository or
-	// command, and carries none of the hook's output, because a broker's log is shared by
-	// every jail on the machine; the output goes on the request's record instead.
+	// Log takes one line per hook that fails or is stopped. On a non-zero exit it includes a
+	// bounded, secret-redacted summary of the hook's stderr (or output if stderr is empty) so
+	// live diagnosis from host-service-*-broker.log does not lose the failure reason.
 	Log io.Writer
 
 	wg       sync.WaitGroup
@@ -382,6 +384,7 @@ func (r *Runner) fire(ctx context.Context, q brokerstore.Request) {
 		cmd.Dir, _ = os.UserHomeDir()
 	}
 	// Its output is kept, the last OutputMax bytes, for the request's record should it fail.
+	// Keeping Stdout and Stderr on the same writer lets os/exec share one pipe, preserving order.
 	var out tailBuffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	// A child that outlives the shell can hold the output open; stop waiting after KillWait.
@@ -469,7 +472,7 @@ func (r *Runner) fire(ctx context.Context, q brokerstore.Request) {
 				what = "hook was killed: " + exit.String()
 			}
 		}
-		r.logf("the hook for %s failed (%s); `yolo approve` shows its output", q.ID, what)
+		r.logf("the hook for %s failed (%s); `yolo approve` shows its output", q.ID, logFailureDetail(what, out.String()))
 		r.noteFailure(q.ID, failureLine(what, out.String()), out.String())
 	}
 	// The shell is reaped. While anything it started still holds its group, keep that
@@ -524,22 +527,58 @@ func failureLine(what, output string) string {
 	if last != "" {
 		line += ": " + last
 	}
-	line = termsafe.Visible(line)
-	if len(line) > FailureLineMax {
-		cut := FailureLineMax - len("…")
-		for cut > 0 && !utf8.RuneStart(line[cut]) {
-			cut--
-		}
-		line = line[:cut] + "…"
-	}
+	line = truncateUTF8(termsafe.Visible(line), FailureLineMax)
 	return line
 }
 
+// logFailureDetail builds the bounded, terminal-safe, secret-redacted summary logged to
+// host-service-*-broker.log when an on_request hook exits non-zero.
+func logFailureDetail(what, outText string) string {
+	var lines []string
+	for _, l := range strings.Split(outText, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 {
+		return termsafe.Visible(what)
+	}
+	detail := what + ": " + redactHookLogText(strings.Join(lines, " | "))
+	return truncateUTF8(termsafe.Visible(detail), LogLineMax)
+}
+
+func truncateUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes - len("…")
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
+}
+
+var (
+	reBearerToken   = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{4,}`)
+	reAuthHeader    = regexp.MustCompile(`(?i)\b(Authorization\s*:\s*)[^\s,;]+(?:\s+[^\s,;]+)?`)
+	reURLCreds      = regexp.MustCompile(`(https?://)[^/\s:@]+:[^/\s@]+@`)
+	rePrefixedToken = regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr|github_pat|sk|xoxb|xoxp|AKIA|ASIA)[_-]?[A-Za-z0-9]{8,}\b`)
+)
+
+func redactHookLogText(s string) string {
+	s = reURLCreds.ReplaceAllString(s, "${1}<redacted>@")
+	s = reAuthHeader.ReplaceAllString(s, "${1}<redacted>")
+	s = reBearerToken.ReplaceAllString(s, "${1} <redacted>")
+	s = rePrefixedToken.ReplaceAllString(s, "<redacted>")
+	return s
+}
+
 // OutputMax bounds the hook output kept for a failed hook's record; FailureLineMax bounds
-// its one-line failure.
+// its one-line failure; LogLineMax bounds the failure summary written to the broker log.
 const (
 	OutputMax      = 4096
 	FailureLineMax = 240
+	LogLineMax     = 512
 )
 
 // tailBuffer keeps the last OutputMax bytes written to it.

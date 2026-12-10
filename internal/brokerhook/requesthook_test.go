@@ -445,8 +445,8 @@ func TestTheHookRunsPlainYolo(t *testing.T) {
 }
 
 // A failing hook's exit and the last of its output go on its request's record, where every
-// listing shows them; the broker's shared log names the request and the exit, never the
-// output. It still decides nothing.
+// listing shows them; the broker's shared log names the request, the exit, and a bounded
+// summary of its stderr. It still decides nothing.
 func TestAFailedHookIsRecordedOnItsRequest(t *testing.T) {
 	f := newFixture(t)
 	var log syncBuffer
@@ -464,9 +464,59 @@ func TestAFailedHookIsRecordedOnItsRequest(t *testing.T) {
 	if got.State != "pending" {
 		t.Fatalf("a failed hook left its request %s", got.State)
 	}
-	if l := log.String(); !strings.Contains(l, q.ID) || !strings.Contains(l, "exited 127") || strings.Contains(l, "notify-send") {
+	if l := log.String(); !strings.Contains(l, q.ID) || !strings.Contains(l, "exited 127") || !strings.Contains(l, "sh: notify-send: not found") {
 		t.Fatalf("the shared log: %q", l)
 	}
+}
+
+// A non-zero hook exit logs bounded, terminal-safe, secret-redacted stderr in the broker log,
+// falling back to stdout when stderr is empty.
+func TestAFailedHookLogsBoundedSanitizedStderrWithoutSecrets(t *testing.T) {
+	t.Run("redacts secrets and bounds stderr", func(t *testing.T) {
+		f := newFixture(t)
+		var log syncBuffer
+		hook := f.script(t, "hook",
+			"cat >/dev/null\n"+
+				"echo 'INCOMPLETE: pack mschulkind-oss/tillr: commit 36cfeaa4 is not checked out' >&2\n"+
+				"echo 'Authorization: Bearer super_secret_token_12345' >&2\n"+
+				"echo 'token ghp_FAKEFAKEFAKEFAKE0123456789' >&2\n"+
+				"echo 'https://alice:hunter2@example.invalid/repo.git' >&2\n"+
+				"printf '%s\\n' '"+strings.Repeat("x", 600)+"' >&2\n"+
+				"exit 6\n")
+		stop := f.run(t, hook, &log)
+		q, err := f.store.File(f.filing)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the failure to be recorded", func() bool { return f.request(t, q.ID).HookFailure != "" })
+		stop()
+		l := log.String()
+		for _, want := range []string{q.ID, "hook exited 6:", "commit 36cfeaa4 is not checked out", "<redacted>", "…"} {
+			if !strings.Contains(l, want) {
+				t.Fatalf("broker log missing %q:\n%s", want, l)
+			}
+		}
+		for _, secret := range []string{"super_secret_token_12345", "ghp_FAKEFAKEFAKEFAKE0123456789", "hunter2"} {
+			if strings.Contains(l, secret) {
+				t.Fatalf("broker log leaked secret %q:\n%s", secret, l)
+			}
+		}
+	})
+
+	t.Run("falls back to stdout when stderr is empty", func(t *testing.T) {
+		f := newFixture(t)
+		var log syncBuffer
+		stop := f.run(t, f.script(t, "hook", "cat >/dev/null\necho 'stdout failure reason'\nexit 6\n"), &log)
+		q, err := f.store.File(f.filing)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the failure to be recorded", func() bool { return f.request(t, q.ID).HookFailure != "" })
+		stop()
+		if l := log.String(); !strings.Contains(l, "hook exited 6: stdout failure reason") {
+			t.Fatalf("broker log missing stdout fallback:\n%s", l)
+		}
+	})
 }
 
 // The kept output is the last OutputMax bytes, and the one line is bounded.

@@ -1,7 +1,10 @@
 package gitbroker
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -9,8 +12,11 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/gitproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
 func writeReadableGitUserTOML(t *testing.T, allowTable, legacyKinds string) {
@@ -427,5 +433,69 @@ func TestReadableNewBranchWithdrawalDoesNotResurrectLegacyGrant(t *testing.T) {
 	}
 	if got := mustGit(t, f.bare, "for-each-ref", "--format=%(refname)", "refs/heads/agent/second"); got != "" {
 		t.Fatalf("withdrawn new branch reached upstream: %s", got)
+	}
+}
+
+// An unrelated fetched pack whose commit is in the mirror but not checked out in the pack
+// store (packsrc.ErrNotCheckedOut) must not break git-broker's working-set policy; the push
+// still covers declared branches and names `yolo pack install` in its note.
+func TestUncheckedOutFetchedPackDoesNotBreakGitBrokerPolicy(t *testing.T) {
+	home := t.TempDir()
+	remote := filepath.Join(home, "tillr-remote")
+	if err := os.MkdirAll(filepath.Join(remote, "tillr"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(remote, "tillr", "pack.json"), []byte(`{"name":"tillr"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = remote
+		cmd.Env = testsupport.HermeticGitEnv(packsrc.CleanGitEnv(os.Environ()))
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	runGit("init", "-q", "-b", "main")
+	runGit("add", "-A")
+	runGit("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "init")
+	commit := runGit("rev-parse", "HEAD")
+
+	f := readableGitRequestFixture(t, "push", "push = ['agent/x']")
+
+	configDir := filepath.Join(os.Getenv("HOME"), ".config", "yolo-jail")
+	if err := os.Remove(paths.UserConfigPath()); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	body := "packs = ['git', 'rem/tillr']\n\n[pack_sources.rem]\ngit = 'file://" + remote + "'\nref = '" + commit + "'\n\n[allow.git]\nalways = ['fetch']\non_request = ['push']\n"
+	if err := os.WriteFile(filepath.Join(configDir, paths.UserConfigTOMLName), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addr, err := packsrc.Parse("git+file://" + remote + "//tillr?ref=" + commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(addr.Repo))
+	mirrorDir := filepath.Join(paths.PacksDir(), "mirrors", "tillr-remote-"+hex.EncodeToString(sum[:6]))
+	if err := os.MkdirAll(filepath.Dir(mirrorDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runGit("clone", "--mirror", "--quiet", remote, mirrorDir)
+
+	var said []string
+	cover := f.broker.coverFor(brokerscope.File{
+		Grants: []brokerscope.Grant{{Kind: grantBranch, Repo: "github.com/o/r", Branch: "agent/x"}},
+	}, "github.com/o/r", func(msg string) { said = append(said, msg) }, &pushMenu{})
+
+	set, by, ok := cover(gitproto.Command{Ref: "refs/heads/agent/x"})
+	if !ok || set != setWorkingSet || by != "branch:agent/x" {
+		t.Fatalf("cover = (%q, %q, %t), want (%q, %q, true); said=%q", set, by, ok, setWorkingSet, "branch:agent/x", said)
+	}
+	joined := strings.Join(said, "\n")
+	if !strings.Contains(joined, "not checked out in the pack store") || !strings.Contains(joined, "yolo pack install") {
+		t.Fatalf("expected git-broker note naming ErrNotCheckedOut and yolo pack install, got:\n%s", joined)
 	}
 }

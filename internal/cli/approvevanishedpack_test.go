@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
@@ -86,5 +90,79 @@ func TestApprovalStoresFetchAMissingPackAndKeepGitSelected(t *testing.T) {
 	}
 	if !config.MissingPackFetchEnabled() {
 		t.Fatal("yolo approve did not enable the fetch of a missing pack")
+	}
+}
+
+// An unrelated fetched pack whose pinned commit is in the mirror but not checked out in the
+// pack store (packsrc.ErrNotCheckedOut) must not turn git into `selection unknown` (exit 6)
+// when the inline fetch cannot check it out; it is skipped with `yolo pack install` named.
+func TestApprovalStoresKeepGitSelectedWhenFetchedPackCommitNotCheckedOut(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("YOLO_USER_LAYER", "")
+	t.Setenv("YOLO_VERSION", "")
+	t.Cleanup(packload.ReleaseEmbedded)
+	t.Cleanup(func() { config.EnableMissingPackFetch(nil) })
+
+	remote := filepath.Join(home, "tillr-remote")
+	writeApprovePackFile(t, filepath.Join(remote, "tillr", "pack.json"), `{"name":"tillr"}`)
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = remote
+		cmd.Env = testsupport.HermeticGitEnv(packsrc.CleanGitEnv(os.Environ()))
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	runGit("init", "-q", "-b", "main")
+	runGit("add", "-A")
+	runGit("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "init")
+	commit := runGit("rev-parse", "HEAD")
+
+	addr, err := packsrc.Parse("git+file://" + remote + "//tillr?ref=" + commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(addr.Repo))
+	mirrorDir := filepath.Join(paths.PacksDir(), "mirrors", "tillr-remote-"+hex.EncodeToString(sum[:6]))
+	if err := os.MkdirAll(filepath.Dir(mirrorDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runGit("clone", "--mirror", "--quiet", remote, mirrorDir)
+	// Block trees/ creation so inline fetch fails to check out, exercising the skip path.
+	if err := os.WriteFile(filepath.Join(paths.PacksDir(), "trees"), []byte("block"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	writeApprovePackFile(t, filepath.Join(home, ".config", "yolo-jail", "config.toml"),
+		"packs = ['git', 'rem/tillr']\n[pack_sources.rem]\ngit = 'file://"+remote+"'\nref = '"+commit+"'\n")
+
+	oldStderr := os.Stderr
+	rPipe, wPipe, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = wPipe
+	defer func() { os.Stderr = oldStderr }()
+
+	stores, diagnostics, err := approvalStores()
+	_ = wPipe.Close()
+	var stderrBuf bytes.Buffer
+	_, _ = stderrBuf.ReadFrom(rPipe)
+	_ = rPipe.Close()
+
+	if err != nil || len(diagnostics) != 0 {
+		t.Fatalf("approvalStores: err=%v diagnostics=%q", err, diagnostics)
+	}
+	git := storeForSource(stores, "git")
+	if git == nil || git.ApprovalStatus != "selected" || git.Revalidate == nil {
+		t.Fatalf("unchecked-out fetched pack made git unselected or deny-only: %+v", git)
+	}
+	if !strings.Contains(stderrBuf.String(), "yolo pack install") || !strings.Contains(stderrBuf.String(), "not checked out in the pack store") {
+		t.Fatalf("expected stderr note naming ErrNotCheckedOut and yolo pack install, got:\n%s", stderrBuf.String())
 	}
 }

@@ -1,7 +1,10 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +14,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
 // remoteSource is a pack_sources body naming a remote git pack source that no store holds.
@@ -169,5 +173,70 @@ func TestASkippedPackMayHoldTheSelectedProfile(t *testing.T) {
 	}
 	if err := skippedProfileProblem(user, nil, nil, nil); err != nil {
 		t.Fatalf("with nothing skipped: err = %v", err)
+	}
+}
+
+// A fetched pack whose pinned commit is in the mirror but not checked out in the pack store
+// (packsrc.ErrNotCheckedOut) must not withdraw git's authority or make UserScopeSelectedPacksWithNotes
+// incomplete, and its note names `yolo pack install`.
+func TestAnUncheckedOutFetchedPackCommitDoesNotWithdrawAuthority(t *testing.T) {
+	home := t.TempDir()
+	remote := filepath.Join(home, "tillr-remote")
+	if err := os.MkdirAll(filepath.Join(remote, "tillr"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(remote, "tillr", "pack.json"), []byte(`{"name":"tillr"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = remote
+		cmd.Env = testsupport.HermeticGitEnv(packsrc.CleanGitEnv(os.Environ()))
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	runGit("init", "-q", "-b", "main")
+	runGit("add", "-A")
+	runGit("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "init")
+	commit := runGit("rev-parse", "HEAD")
+
+	writeGitUserConfigWithPacks(t, "['git', 'rem/tillr']", "[pack_sources.rem]\ngit = 'file://"+remote+"'\nref = '"+commit+"'\n\n")
+	store := packsrc.LaunchStore(paths.PacksDir())
+	addr, err := packsrc.Parse("git+file://" + remote + "//tillr?ref=" + commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(addr.Repo))
+	mirrorDir := filepath.Join(paths.PacksDir(), "mirrors", "tillr-remote-"+hex.EncodeToString(sum[:6]))
+	if err := os.MkdirAll(filepath.Dir(mirrorDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runGit("clone", "--mirror", "--quiet", remote, mirrorDir)
+	if _, err := store.ResolveExisting(addr, "rem/tillr"); err == nil || !strings.Contains(err.Error(), "not checked out in the pack store") {
+		t.Fatalf("expected ErrNotCheckedOut from ResolveExisting, got %v", err)
+	}
+
+	kinds, canonical, notes, err := BrokeredGrantKindsWithNotes("git")
+	if err != nil || !canonical || !slices.Contains(kinds, "branch") {
+		t.Fatalf("kinds = %v, canonical %t, err %v; want branch grant despite unchecked-out commit", kinds, canonical, err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "not checked out in the pack store") || !strings.Contains(notes[0], "yolo pack install") {
+		t.Fatalf("notes = %q; want ErrNotCheckedOut and yolo pack install", notes)
+	}
+
+	packs, notes, problems, complete := UserScopeSelectedPacksWithNotes()
+	if !complete || len(problems) != 0 || len(notes) != 1 || !strings.Contains(notes[0], "yolo pack install") {
+		t.Fatalf("UserScopeSelectedPacksWithNotes: complete=%t problems=%q notes=%q", complete, problems, notes)
+	}
+	var sawGit bool
+	for _, p := range packs {
+		sawGit = sawGit || p.Name == "git"
+	}
+	if !sawGit {
+		t.Fatalf("UserScopeSelectedPacksWithNotes lost git pack: %d packs", len(packs))
 	}
 }

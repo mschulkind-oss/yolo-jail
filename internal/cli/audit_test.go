@@ -258,3 +258,66 @@ func TestAuditRendersAndFiltersLifecycleEvents(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditSurfacesRefusalReasonRemoteAndRefs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "broker", "audit.jsonl")
+	l := brokeraudit.Open(path, nil)
+	seventySeven := 77
+	l.Append(brokeraudit.Event{
+		Time:      "2026-12-09T10:00:00Z",
+		Event:     "call",
+		Service:   "git",
+		Jail:      "yolo-j1",
+		Workspace: "/w/one",
+		Argv:      []string{"git-receive-pack"},
+		Remote:    "https://github.com/acme/app.git",
+		Refs:      []brokeraudit.RefUpdate{{Ref: "refs/heads/main"}},
+		Set:       "refused",
+		Outcome:   "refused",
+		Reason:    "not on any branch this workspace owns",
+		Exit:      &seventySeven,
+	})
+	l.Append(brokeraudit.Event{
+		Time:      "2026-12-09T10:01:00Z",
+		Event:     "call",
+		Service:   "github",
+		Jail:      "yolo-j1",
+		Workspace: "/w/one",
+		Argv:      []string{"pr", "merge", "12"},
+		Repo:      "acme/app",
+		Set:       "refused",
+		Outcome:   "refused",
+		Reason:    "all.merge_prs is not allowed",
+		Exit:      &seventySeven,
+	})
+
+	rc, out, errOut := runAuditCase(t, path, "--service", "git")
+	if rc != 0 || errOut != "" {
+		t.Fatalf("rc %d err %q", rc, errOut)
+	}
+	for _, want := range []string{
+		"git: git-receive-pack",
+		"remote=https://github.com/acme/app.git",
+		"refs=refs/heads/main",
+		"(not on any branch this workspace owns)",
+		"[/w/one]",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("git audit output missing %q:\n%s", want, out)
+		}
+	}
+
+	rc, out, errOut = runAuditCase(t, path, "--service", "github")
+	if rc != 0 || errOut != "" {
+		t.Fatalf("rc %d err %q", rc, errOut)
+	}
+	for _, want := range []string{
+		"github: pr merge 12",
+		"in acme/app",
+		"(all.merge_prs is not allowed)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("github audit output missing %q:\n%s", want, out)
+		}
+	}
+}

@@ -233,6 +233,25 @@ func auditLine(e brokeraudit.Event) string {
 		line = fmt.Sprintf("%s  %-12s  %-12s  %-11s  %4s  %s: %s", termsafe.Visible(e.Time),
 			termsafe.Visible(e.Jail), termsafe.Visible(e.Set), termsafe.Visible(e.Outcome), exit,
 			termsafe.Visible(e.Service), shquote.JoinDisplay(e.Argv))
+		if e.Remote != "" {
+			line += "  remote=" + termsafe.Visible(e.Remote)
+		} else if e.Repo != "" {
+			line += "  in " + termsafe.Visible(e.Repo)
+		}
+		if len(e.Refs) > 0 {
+			var refs []string
+			for _, r := range e.Refs {
+				if r.Ref != "" {
+					refs = append(refs, termsafe.Visible(r.Ref))
+				}
+			}
+			if len(refs) > 0 {
+				line += "  refs=" + strings.Join(refs, ",")
+			}
+		}
+		if e.Reason != "" {
+			line += fmt.Sprintf("  (%s)", termsafe.Visible(e.Reason))
+		}
 	}
 	if e.Event == "prediction-diverged" && (e.PredictedVerdict != "" || e.ActVerdict != "") {
 		line += fmt.Sprintf("  (predicted %s, act %s)", termsafe.Visible(e.PredictedVerdict), termsafe.Visible(e.ActVerdict))
