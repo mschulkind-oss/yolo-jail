@@ -3,6 +3,7 @@ package httpauthproxy
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"path"
 	"slices"
@@ -11,15 +12,27 @@ import (
 	"unicode"
 )
 
+var tailscaleCGNATPrefix = netip.MustParsePrefix("100.64.0.0/10")
+
 // IsLoopbackHost reports whether host is one of the allowed host loopback addresses for
 // plain http:// upstreams (OQ-HP1: 127.0.0.1, ::1, or localhost).
 func IsLoopbackHost(host string) bool {
 	return host == "127.0.0.1" || host == "::1" || strings.EqualFold(host, "localhost")
 }
 
+// IsTailscaleCGNATIP reports whether host is a literal IPv4 address in the
+// RFC 6598 / Tailscale CGNAT range 100.64.0.0/10.
+func IsTailscaleCGNATIP(host string) bool {
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	return addr.Is4() && tailscaleCGNATPrefix.Contains(addr)
+}
+
 // ValidateUpstreamURL validates an HTTP/SSE auth-proxy upstream URL according to OQ-HP1:
-// plain http:// is permitted only on host loopback (127.0.0.1, [::1], localhost), and
-// every non-loopback url requires https://.
+// plain http:// is permitted only on host loopback (127.0.0.1, [::1], localhost) or
+// RFC 6598 / Tailscale CGNAT (100.64.0.0/10); every other url requires https://.
 func ValidateUpstreamURL(raw string) (*url.URL, error) {
 	if raw == "" {
 		return nil, errors.New("url must be a non-empty http:// or https:// URL")
@@ -33,7 +46,7 @@ func ValidateUpstreamURL(raw string) (*url.URL, error) {
 	}
 	scheme := strings.ToLower(u.Scheme)
 	if scheme != "http" && scheme != "https" {
-		return nil, fmt.Errorf("url scheme %q is not allowed; use https:// (or http:// on 127.0.0.1, [::1], or localhost)", u.Scheme)
+		return nil, fmt.Errorf("url scheme %q is not allowed; use https:// (or http:// on 127.0.0.1, [::1], localhost, or 100.64.0.0/10)", u.Scheme)
 	}
 	if u.User != nil {
 		return nil, errors.New("url must not include embedded userinfo or credentials; use token_file instead")
@@ -51,8 +64,8 @@ func ValidateUpstreamURL(raw string) (*url.URL, error) {
 			return nil, fmt.Errorf("url port %q is not valid", p)
 		}
 	}
-	if scheme == "http" && !IsLoopbackHost(host) {
-		return nil, fmt.Errorf("plain http:// url is permitted only on host loopback (127.0.0.1, [::1], localhost); non-loopback target %q requires https://", host)
+	if scheme == "http" && !IsLoopbackHost(host) && !IsTailscaleCGNATIP(host) {
+		return nil, fmt.Errorf("plain http:// url is permitted only on host loopback (127.0.0.1, [::1], localhost) or RFC 6598 / Tailscale CGNAT (100.64.0.0/10); target %q requires https://", host)
 	}
 	return u, nil
 }

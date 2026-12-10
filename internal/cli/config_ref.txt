@@ -584,8 +584,9 @@
     custom `[host_daemon]`.  You configure its target and credentials in user
     scope under `[allow.<pack>]`:
       • `url` (string, required): upstream base URL.  Plain `http://` is
-        permitted ONLY for host loopback (`127.0.0.1`, `[::1]`, `localhost`);
-        every non-loopback target requires `https://`.
+        permitted ONLY for host loopback (`127.0.0.1`, `[::1]`, `localhost`)
+        or RFC 6598 / Tailscale CGNAT (`100.64.0.0/10`); every other target
+        requires `https://`.
       • `token_file` (string, required): path to a host-owned, non-symlink
         regular file, mode `0600`, at most 8 KiB, read strictly on the host.
         Its path and bytes never enter the jail.
