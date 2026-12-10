@@ -92,7 +92,7 @@ The operator report suggested *"or activate a default version cleanly"* as a fal
    _Leaning:_ A (Drop `$MISE_DATA_DIR/shims` from `HomePathDirs` and rely on `mise env` / `mise activate`) — containers already activate `mise` this way, `mise` has no `MISE_SHIMS_DIR` override, and direct `bin/` paths eliminate both broken inactive shims and per-invocation shim overhead.
 
    **Answer:**
-   > _(empty — fill in when decided)_
+   > Option A — drop `$MISE_DATA_DIR/shims` from `HomePathDirs` (`BootPath`, `Bashrc`, `BootstrapScript`, `SandboxPath`) and rely on `mise env` / `mise activate` so only active tool `bin/` directories appear on `PATH` (revising [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3)).
 
 2. 💬 **OQ-MS2: If [OQ-MS1](#OQ-MS1) chooses Option A, should `macos-user` move to `mise env` in the same change or keep `$MISE_DATA_DIR/shims` until measured on Mac hardware?**
 
@@ -106,4 +106,4 @@ The operator report suggested *"or activate a default version cleanly"* as a fal
    _Leaning:_ A (Move both containers and `macos-user` together) — keeps `HomePathDirs` as the single cross-backend `PATH` head ([`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27)) and fixes the identical inactive-shim exposure on `macos-user` in one pass.
 
    **Answer:**
-   > _(empty — fill in when decided)_
+   > Option A — move both containers and `macos-user` together (preserving [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27) parity), adding `mise env` activation to `macos-user`'s launch, provisioning, and login-rc paths alongside dropping `MiseShims()` from `HomePathDirs`.
