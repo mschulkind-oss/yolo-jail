@@ -226,6 +226,16 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `internal/capture` with event-driven regression tests (`BC-D1`–`BC-D6` are designer decisions,
     2026-12-08, reversible by the owner).
 
+20. [Parallel build progress UI — per-build sections, short names, and boot boilerplate filtering (`BUI-D1`–`BUI-D8`)](../design/parallel-build-progress-ui.md#4-decision-ledger) —
+    `DECIDED` (designer decisions from 2026-12-10 grounded in owner UX feedback, reversible by the owner):
+    execute Tasks `t1`–`t3` in [the companion build plan](../design/parallel-build-progress-ui-plan.md) to
+    replace the shared interleaved tail and giant wrapped status line during parallel fork/program/extension
+    builds with a fixed-order per-build `progress.Panel`, `Fork.ShortLabel()`, closed-vocabulary build
+    reasons, `jailReady`-gated inner-jail boot boilerplate filtering, dynamic terminal-height tail budgeting
+    (`tty.Height`) that expands as completed builds collapse to `✓`/`✗`/`!` summaries, additive `richtext`
+    color honoring `NO_COLOR`, concise non-TTY heartbeats, and full preservation of trust/recipe disclosures
+    and `.yolo/logs/build-*.log`.
+
 20. [Stop workspace empty lists from wiping user-scope config (`WE-D1`–`WE-D5`)](../design/workspace-empty-list-preservation.md) — execute Tasks t1–t4 in [the build hand-off](../design/workspace-empty-list-preservation-plan.md): preserve user-scope additive lists (`mounts`, `install.nix`, `env.files`, `env.sources`, `machine.ports`, `packs`, etc.) across the user → workspace boundary when a workspace config writes `[]` (2026-12-08 owner ruling `WE-D1`, superseding `RC-D52` for workspace-over-user additive lists), keep intra-scope resets (`config.d/`, `yolo-jail.local.toml`, `call_roots.*`, `requests.*`) and `security.blocked_tools = []` intact, unify `MergeConfigWithSources`, align `yolo check` and `yolo config why`, and record `RC-D76` in [`docs/reference/config/rulings.md`](../reference/config/rulings.md).
 
 20. [Sealed build-jail preflight (`SB-D1`–`SB-D4`)](../design/sealed-build-jail-preflight.md#5-decision-ledger) —
