@@ -1286,14 +1286,24 @@ func BrokeredGrantKindsWithNotes(source string) (kinds []string, canonical bool,
 		kinds, canonical, notes, err = brokeredGrantKindsWithNotesOnce(source)
 		return isTransientAuthorityReadErr(err)
 	})
+	if err != nil {
+		if user, sources, note, ok := fallbackLiveUserConfigSnapshot(paths.UserConfigPath(), err); ok {
+			kinds, canonical, notes, err = brokeredGrantKindsWithNotesFromUser(source, user, sources)
+			notes = append([]string{note}, notes...)
+		}
+	}
 	return kinds, canonical, notes, err
 }
 
 func brokeredGrantKindsWithNotesOnce(source string) (kinds []string, canonical bool, notes []string, err error) {
-	user, sources, err := UserScopeConfigWithSources(true, func(string) {})
+	user, sources, err := userScopeConfigWithSourcesDirect(true, func(string) {})
 	if err != nil {
 		return nil, true, nil, err
 	}
+	return brokeredGrantKindsWithNotesFromUser(source, user, sources)
+}
+
+func brokeredGrantKindsWithNotesFromUser(source string, user *jsonx.OrderedMap, sources *Sources) (kinds []string, canonical bool, notes []string, err error) {
 	allowValue, hasAllow := user.Get("allow")
 	if hasAllow {
 		allow, ok := asMap(allowValue)
@@ -1341,6 +1351,11 @@ func BrokeredGrantKindsForRepo(source, repo string) (kinds []string, canonical b
 		kinds, canonical, err = brokeredGrantKindsForRepoOnce(source, repo)
 		return isTransientAuthorityReadErr(err)
 	})
+	if err != nil {
+		if user, sources, _, ok := fallbackLiveUserConfigSnapshot(paths.UserConfigPath(), err); ok {
+			kinds, canonical, err = brokeredGrantKindsForRepoFromUser(source, repo, user, sources)
+		}
+	}
 	return kinds, canonical, err
 }
 
@@ -1349,11 +1364,19 @@ func brokeredGrantKindsForRepoOnce(source, repo string) (kinds []string, canonic
 	if !brokerscope.ValidRepo(owned) || host == "" {
 		return nil, true, fmt.Errorf("%q is not a concrete repository identity", repo)
 	}
-	broad, broadCanonical, _, err := brokeredGrantKindsWithNotesOnce(source)
+	user, sources, err := userScopeConfigWithSourcesDirect(true, func(string) {})
 	if err != nil {
 		return nil, true, err
 	}
-	user, sources, err := UserScopeConfigWithSources(true, func(string) {})
+	return brokeredGrantKindsForRepoFromUser(source, repo, user, sources)
+}
+
+func brokeredGrantKindsForRepoFromUser(source, repo string, user *jsonx.OrderedMap, sources *Sources) (kinds []string, canonical bool, err error) {
+	host, owned, _ := strings.Cut(repo, "/")
+	if !brokerscope.ValidRepo(owned) || host == "" {
+		return nil, true, fmt.Errorf("%q is not a concrete repository identity", repo)
+	}
+	broad, broadCanonical, _, err := brokeredGrantKindsWithNotesFromUser(source, user, sources)
 	if err != nil {
 		return nil, true, err
 	}

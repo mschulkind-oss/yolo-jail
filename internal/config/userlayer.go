@@ -158,6 +158,10 @@ func UserScopeConfig(strict bool, warn Warn) (*jsonx.OrderedMap, error) {
 // config.d fragments, inherited launch layer and explicit --user-layer.
 func LoadReadableUserScopeConfig(strict bool, warn Warn) (*jsonx.OrderedMap, error) {
 	p := paths.UserConfigPath()
+	if strict && liveUserConfigFallbackEnabled() {
+		m, _, err := loadReadableUserScopeWithLiveFallback(p, warn)
+		return m, err
+	}
 	m, _, err := loadReadableUserScope(p, strict, warn, false)
 	return m, err
 }
@@ -165,8 +169,42 @@ func LoadReadableUserScopeConfig(strict bool, warn Warn) (*jsonx.OrderedMap, err
 // LoadReadableUserScopeConfigWithSources adds source positions to the readable user graph.
 func LoadReadableUserScopeConfigWithSources(strict bool, warn Warn) (*jsonx.OrderedMap, *Sources, error) {
 	p := paths.UserConfigPath()
+	if strict && liveUserConfigFallbackEnabled() {
+		return loadReadableUserScopeWithLiveFallback(p, warn)
+	}
 	m, node, err := loadReadableUserScope(p, strict, warn, true)
 	return m, sourcesOf(node), err
+}
+
+func userScopeConfigDirect(strict bool, warn Warn) (*jsonx.OrderedMap, error) {
+	p := paths.UserConfigPath()
+	m, _, err := loadReadableUserScope(p, strict, warn, false)
+	return m, err
+}
+
+func userScopeConfigWithSourcesDirect(strict bool, warn Warn) (*jsonx.OrderedMap, *Sources, error) {
+	p := paths.UserConfigPath()
+	m, node, err := loadReadableUserScope(p, strict, warn, true)
+	return m, sourcesOf(node), err
+}
+
+func loadReadableUserScopeWithLiveFallback(p string, warn Warn) (*jsonx.OrderedMap, *Sources, error) {
+	var (
+		m    *jsonx.OrderedMap
+		node *srcNode
+		err  error
+	)
+	retryAuthorityRead(func() bool {
+		m, node, err = loadReadableUserScope(p, true, warn, true)
+		return isTransientAuthorityReadErr(err)
+	})
+	if err == nil {
+		return m, sourcesOf(node), nil
+	}
+	if snapUser, snapSources, _, ok := fallbackLiveUserConfigSnapshot(p, err); ok {
+		return snapUser, snapSources, nil
+	}
+	return nil, nil, err
 }
 
 // UserScopeConfigWithSources is UserScopeConfig plus where each value was written
@@ -222,7 +260,12 @@ func loadUserScope(path, label string, strict bool, warn Warn, record bool) (*js
 }
 
 func loadReadableUserScope(path string, strict bool, warn Warn, record bool) (*jsonx.OrderedMap, *srcNode, error) {
-	return loadReadableUserScopeWithReadInput(path, strict, warn, record, nil)
+	recordSnapshot := strict && liveUserConfigFallbackEnabled()
+	m, node, err := loadReadableUserScopeWithReadInput(path, strict, warn, record || recordSnapshot, nil)
+	if err == nil && recordSnapshot {
+		recordLiveUserConfigSnapshot(path, m, sourcesOf(node))
+	}
+	return m, node, err
 }
 
 func loadReadableUserScopeWithReadInput(path string, strict bool, warn Warn, record bool, input *ConfigReadInput) (*jsonx.OrderedMap, *srcNode, error) {

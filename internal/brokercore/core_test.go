@@ -98,16 +98,21 @@ func TestTheDaemonEnablesTheMissingPackFetchBeforeItsHandlerRuns(t *testing.T) {
 	if config.MissingPackFetchEnabled() {
 		t.Fatal("fetching is enabled before any daemon ran")
 	}
-	var enabled bool
+	if config.LiveUserConfigFallbackEnabled() {
+		t.Fatal("live user config fallback is enabled before any daemon ran")
+	}
+	var enabled, fallbackEnabled bool
 	code := Daemon{Name: "fake-broker", Source: "fake",
 		NewHandler: func(context.Context, string, brokerscope.File, string, io.Writer) (Launch, int) {
 			enabled = config.MissingPackFetchEnabled()
+			fallbackEnabled = config.LiveUserConfigFallbackEnabled()
 			return Launch{}, 7
 		}}.Main([]string{"--socket", filepath.Join(t.TempDir(), "s"), "--scope-file", path})
-	if code != 7 || !enabled {
-		t.Fatalf("code %d, enabled in the handler %t; want the handler's code and fetching on", code, enabled)
-	}
 	config.EnableMissingPackFetch(nil) // the process-wide switch goes back off for the other tests
+	config.EnableLiveUserConfigFallback(nil)
+	if code != 7 || !enabled || !fallbackEnabled {
+		t.Fatalf("code %d, enabled in the handler %t, fallback %t; want the handler's code, fetching on, and fallback on", code, enabled, fallbackEnabled)
+	}
 }
 
 func TestStoreAuditRecordsLifecycleEvents(t *testing.T) {

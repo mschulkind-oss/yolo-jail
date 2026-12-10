@@ -10,8 +10,10 @@ import (
 	"slices"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // vanishedPackNote is the disclosure for a selected pack vanishedLocalPack left out: which pack,
@@ -42,20 +44,60 @@ func UserScopeSelectedPacksWithNotesScoped() (packs []*packload.Pack, notes, pro
 }
 
 func userScopeSelectedPacksWithNotes(scoped bool) (packs []*packload.Pack, notes, problems []string, complete bool, cleanup func()) {
+	var errs []error
 	for attempt := 0; ; attempt++ {
 		var retry bool
-		packs, notes, problems, complete, cleanup, retry = userScopeSelectedPacksWithNotesOnce(scoped)
+		packs, notes, problems, complete, cleanup, errs, retry = userScopeSelectedPacksWithNotesOnce(scoped)
 		if !retry || brokerlock.Held() || attempt >= len(authorityRetryDelays) {
-			return packs, notes, problems, complete, cleanup
+			break
 		}
 		if cleanup != nil {
 			cleanup()
 		}
 		authorityRetrySleep(authorityRetryDelays[attempt])
 	}
+	if !complete && len(errs) > 0 {
+		if syntaxErr, ok := allFallbackEligibleUserConfigSyntaxErrs(errs); ok {
+			if user, sources, note, ok := fallbackLiveUserConfigSnapshot(paths.UserConfigPath(), syntaxErr); ok {
+				if cleanup != nil {
+					cleanup()
+				}
+				packs, notes, problems, complete, cleanup = userScopeSelectedPacksWithNotesFromUser(scoped, user, sources)
+				notes = append([]string{note}, notes...)
+			}
+		}
+	}
+	return packs, notes, problems, complete, cleanup
 }
 
-func userScopeSelectedPacksWithNotesOnce(scoped bool) (packs []*packload.Pack, notes, problems []string, complete bool, cleanup func(), retry bool) {
+func userScopeSelectedPacksWithNotesOnce(scoped bool) (packs []*packload.Pack, notes, problems []string, complete bool, cleanup func(), errs []error, retry bool) {
+	entries, err := loadPacksDirect(func(string) {})
+	if err != nil {
+		return nil, nil, []string{"yolo could not read your pack list: " + err.Error()}, false, func() {}, []error{err}, isTransientAuthorityReadErr(err)
+	}
+	selection := UserScopeSelection()
+	packs, notes, problems, complete, cleanup, errs = resolveUserScopeSelectedPacksWithNotes(scoped, entries, selection, func() (*jsonx.OrderedMap, error) {
+		return userScopeConfigDirect(true, func(string) {})
+	})
+	retry = !complete && len(errs) > 0 && allTransientAuthorityReadErrs(errs)
+	return packs, notes, problems, complete, cleanup, errs, retry
+}
+
+func userScopeSelectedPacksWithNotesFromUser(scoped bool, user *jsonx.OrderedMap, sources *Sources) (packs []*packload.Pack, notes, problems []string, complete bool, cleanup func()) {
+	_, _, readable, _ := resolveUserConfigPath(paths.UserConfigPath())
+	readable = readable || userLayerIsTOML()
+	entries, _ := packEntriesFromUserConfig(user, sources, readable)
+	selection := SelectionWithSelectableProfiles(
+		func() *jsonx.OrderedMap { return user },
+		func(set []*packload.Pack) map[string]string { return ConfigProfileTable(user, set) },
+	)
+	packs, notes, problems, complete, cleanup, _ = resolveUserScopeSelectedPacksWithNotes(scoped, entries, selection, func() (*jsonx.OrderedMap, error) {
+		return user, nil
+	})
+	return packs, notes, problems, complete, cleanup
+}
+
+func resolveUserScopeSelectedPacksWithNotes(scoped bool, entries []PackEntry, selection packload.Selection, getUser func() (*jsonx.OrderedMap, error)) (packs []*packload.Pack, notes, problems []string, complete bool, cleanup func(), errs []error) {
 	var temporaryRoots []string
 	cleanup = func() {
 		for _, root := range temporaryRoots {
@@ -74,11 +116,6 @@ func userScopeSelectedPacksWithNotesOnce(scoped bool) (packs []*packload.Pack, n
 			return filepath.Join(root, entry.Slug()), nil
 		}
 	}
-	entries, err := LoadPacks(func(string) {})
-	if err != nil {
-		return nil, nil, []string{"yolo could not read your pack list: " + err.Error()}, false, cleanup, isTransientAuthorityReadErr(err)
-	}
-	selection := UserScopeSelection()
 	resolved := selectedPackDeclarationsDetailedWithStore(entries, selection, nil, packload.EmbeddedFS(), "", "", workingTreeDir)
 	embeddedNames := packload.EmbeddedNames()
 	// A remote the store lacks is fetched, here, as a launch would; when any fetch lands the
@@ -100,7 +137,6 @@ func userScopeSelectedPacksWithNotesOnce(scoped bool) (packs []*packload.Pack, n
 		cleanup()
 		resolved = selectedPackDeclarationsDetailedWithStore(entries, selection, nil, packload.EmbeddedFS(), "", "", workingTreeDir)
 	}
-	var errs []error
 	complete = resolved.ClosureErr == nil
 	if resolved.ClosureErr != nil {
 		problems = append(problems, "pack selection: "+resolved.ClosureErr.Error())
@@ -121,7 +157,7 @@ func userScopeSelectedPacksWithNotesOnce(scoped bool) (packs []*packload.Pack, n
 	}
 	packs = resolved.Packs()
 	if len(skipped) != 0 {
-		if user, uerr := UserScopeConfig(true, func(string) {}); uerr != nil {
+		if user, uerr := getUser(); uerr != nil {
 			complete = false
 			problems = append(problems, "read the user config: "+uerr.Error())
 			errs = append(errs, uerr)
@@ -137,8 +173,7 @@ func userScopeSelectedPacksWithNotesOnce(scoped bool) (packs []*packload.Pack, n
 			}
 		}
 	}
-	retry = !complete && len(errs) > 0 && allTransientAuthorityReadErrs(errs)
-	return packs, notes, problems, complete, cleanup, retry
+	return packs, notes, problems, complete, cleanup, errs
 }
 
 // vanishedLocalPack reports a selected entry whose source is a local directory that does not

@@ -347,6 +347,48 @@ func loadPackEntries(warn Warn) ([]PackEntry, []string, error) {
 	return loadPackEntriesForContext("", nil, warn)
 }
 
+func loadPacksDirect(warn Warn) ([]PackEntry, error) {
+	if warn == nil {
+		warn = func(string) {}
+	}
+	userPath := paths.UserConfigPath()
+	_, _, readable, pathErr := resolveUserConfigPath(userPath)
+	if pathErr != nil {
+		return nil, pathErr
+	}
+	readable = readable || userLayerIsTOML()
+	var (
+		userCfg *jsonx.OrderedMap
+		sources *Sources
+		err     error
+	)
+	if readable {
+		userCfg, sources, err = userScopeConfigWithSourcesDirect(true, warn)
+	} else {
+		userCfg, err = loadUserScopeConfig(userPath, userPath, true, warn)
+	}
+	if err != nil {
+		return nil, err
+	}
+	entries, problems := packEntriesFromUserConfig(userCfg, sources, readable)
+	for _, p := range locateInUserScope(problems) {
+		warn(p + " — entry skipped")
+	}
+	return entries, nil
+}
+
+func packEntriesFromUserConfig(userCfg *jsonx.OrderedMap, sources *Sources, readable bool) ([]PackEntry, []string) {
+	var entries []PackEntry
+	var problems []string
+	if readable {
+		entries, problems = lowerReadablePackEntries(userCfg, sources)
+	} else if v, present := userCfg.Get(packsKey); present && v != nil {
+		entries, problems = checkPacksWithEmbeddedNames(v, packload.EmbeddedNames())
+	}
+	entries = appendImplicitPacks(entries)
+	return entries, problems
+}
+
 func loadPackEntriesForContext(workspace string, trial *TrialLayer, warn Warn) ([]PackEntry, []string, error) {
 	userPath := paths.UserConfigPath()
 	_, _, readable, pathErr := resolveUserConfigPath(userPath)
@@ -379,27 +421,7 @@ func loadPackEntriesForContext(workspace string, trial *TrialLayer, warn Warn) (
 	if err != nil {
 		return nil, nil, err
 	}
-	var entries []PackEntry
-	var problems []string
-	if readable {
-		entries, problems = lowerReadablePackEntries(userCfg, sources)
-	} else if v, present := userCfg.Get(packsKey); present && v != nil {
-		entries, problems = checkPacksWithEmbeddedNames(v, packload.EmbeddedNames())
-	}
-	// THE CONVENTIONAL LOCAL PACK, appended LAST. See localPackEntry for why it is here at
-	// all and why it composes last; it is appended after the configured entries — including
-	// after an unparseable/absent `packs` key, which is exactly the config a user who only
-	// ever wanted three personal skills has.
-	//
-	// A CONFIGURED pack already using the name wins the slot, because two entries with one
-	// name share a staging dir and the second silently overwrites the first (the collision
-	// checkPacks refuses among configured entries, which this one bypasses by being appended
-	// rather than lowered). Yielding to the explicit entry is the honest direction: a config
-	// line the user wrote outranks a convention yolo applied for them.
-	//
-	// THE DEFAULT-SELECTED SHIPPED PACKS go in just before it (appendImplicitPacks), so the local
-	// pack stays last.
-	entries = appendImplicitPacks(entries)
+	entries, problems := packEntriesFromUserConfig(userCfg, sources, readable)
 	return entries, problems, nil
 }
 

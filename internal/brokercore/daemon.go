@@ -100,6 +100,7 @@ func (d Daemon) Main(argv []string) int {
 	// selected pack the pack store lacks, in line, and skip it only when that fetch fails; the
 	// fetch logs to this process's stderr like the rest of the daemon.
 	config.EnableMissingPackFetch(os.Stderr)
+	config.EnableLiveUserConfigFallback(os.Stderr)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	l, code := d.NewHandler(ctx, *scopeFile, sf, spawnCwd, os.Stderr)

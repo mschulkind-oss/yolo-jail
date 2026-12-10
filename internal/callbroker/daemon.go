@@ -45,6 +45,7 @@ func Main(args []string) int {
 	// Its approval authority fetches a selected pack the pack store lacks, in line, and skips it
 	// only when that fetch fails (config.EnableMissingPackFetch).
 	config.EnableMissingPackFetch(os.Stderr)
+	config.EnableLiveUserConfigFallback(os.Stderr)
 	workspace, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "The pack's broker did not start because it cannot tell which workspace it serves. Start the jail again.")
