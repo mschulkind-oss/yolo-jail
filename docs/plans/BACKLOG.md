@@ -145,9 +145,13 @@ Spot-checked against the tree, re-checked 2026-09-24:
 - **Phase 2 shipped** — the `confinement` key in `internal/config/confinement.go`.
 - **G6 (Phase 4) shipped** — as `yolo host apply` (the `apply --host` spelling was removed
   2026-08-30); `--sealed` (Phase 5) is `applySealed` in `internal/cli/apply.go`.
-- **Phase 7 (the `guest` notch) is the one unbuilt phase**, and it is host/Mac-gated rather
-  than design-blocked: the `KindGuest` row in `internal/render/modes.go` still answers
-  `UndecidedModes(...)`, whose reason string names Phase 7 as the one to state the mode policy.
+- **Phase 7 (the `guest` notch) is superseded** ([environment-manager-plan.md](environment-manager-plan.md)):
+  Phase 7.1 (macOS) shipped 2026-10-04 and was replaced by named setups (`seatbelt-self`,
+  `seatbelt-yolo-account`, via `f678594a5` / `8b83df228`). Only Phase 7.2 (Linux guest, reserved
+  as `landlock-yolo-account` per [`MT-R2`](../reference/named-setups.md#MT-R2)) is unbuilt; the
+  `KindGuest` row in `internal/render/modes.go` is now for Linux guest alone and answers
+  `UndecidedModes("yolo has not decided how a guest launch on Linux writes config files. On macOS
+  a guest launch writes them the way a jail does")`.
 
 **So the one substantive open stage left in this file is Stage E**, which holds
 **six open questions** — the parked `host_files` follow-ups (`E1`, `E2`, `E5`) plus three questions
@@ -247,7 +251,7 @@ cross-type LSP→MCP derivation the docs called hardest **died with A1** (it was
 ## Stage D — the rip-out — ✅ COMPLETE (2026-07-27)
 
 **THE TRANSITION IS DONE.** Not just the mechanisms: the agent registry is deleted, all
-six agents ship as `packs/*/pack.json`, and core contains no switch on any tool name.
+six agents shipped as packs (now `packs/*/pack.toml`; originally `packs/*/pack.json`), and core contains no switch on any tool name.
 What landed beyond what the table below anticipated:
 
 - **`configureAgent`'s six-way switch is gone**, replaced by one loop over pack-declared
@@ -278,7 +282,7 @@ image-build inputs and host-file reads run host-side. There is no port. See
 |---|---|---|
 | ✅ D1 | ~~Decide where composition runs~~ → **replaced by: host-side *validation* of pack contributions** at `yolo check` + run assembly, so a bad pack is caught before the container starts. Precedent: `checkHostFileLayer`/`checkHostFileDest` | defense in depth, now that A12 makes failures fatal |
 | ✅ D2 | Three engine mechanisms: `stateful`, `computed`, `read_modify_write` | needs B2 |
-| ✅ D3 | Agent registry + surfaces + skills + briefings become official packs | **DONE.** The registry is deleted (`internal/agents` keeps only skills staging, briefing composition, loopholes, the source-tree probe). All six agents are `packs/*/pack.json`, generated from the Go literals and proved byte-equal before those were removed |
+| ✅ D3 | Agent registry + surfaces + skills + briefings become official packs | **DONE.** The registry is deleted (the residue — skills staging, briefing composition, loopholes, the source-tree probe — was later moved to `internal/jailcontent`). All six agents became packs (now `packs/*/pack.toml`, originally generated as `packs/*/pack.json` from the Go literals and proved byte-equal before those were removed) |
 | ✅ D4 | `AgentSpec.HostFiles` becomes pack data | **DONE.** `packdecl.HostFile` entries, gated by `PackEntry.MayGrantHostFiles()` on content ORIGIN — embedded and local may grant, fetched never. `packload.CtxPath` is the ONE definition of the `/ctx` destination, shared by the CLI that mounts it and the entrypoint that reads it; two copies would have silently composed the wrong user file |
 | ✅ D5 | No agent by default | already works — `agents: []` boots (verified) |
 | ✅ D6 | Make the MCP bootstrap a pack contribution | it currently installs 112 npm packages for zero agents |
@@ -361,7 +365,7 @@ restating them. **This section is their doc.**
 |---|---|---|---|
 | **[OQ-BK1](#OQ-BK1)** | `E5` | `managed`/`defaults` array-append pinning | **open** — surveyed 2026-10-01 (re-checked 2026-12-02): no surface needs the append, so the call is whether E5 closes |
 | **[OQ-BK2](#OQ-BK2)** | `E1`, `E2` | `host_files` modes 4→3 and `readonly` as a real `:ro` mount | **open** — one decision with `OQ-B` |
-| **[OQ-BK3](#OQ-BK3)** | `OQ-CO` | Two packs writing one `config-overlay` key | **open** — nothing blocked; no shipped pack declares a `config-overlay` |
+| **[OQ-BK3](#OQ-BK3)** | `OQ-CO` | Two packs writing one `config-overlay` key | **open** — nothing blocked; one shipped pack (`packs/herdr/pack.toml`, `host_only = true`) declares an `[[overlay]]` |
 | **[OQ-S4](#OQ-S4)** | — | Should the jail narrow its skills fan-out to match the host? | **open** — a product call about what `into` promises |
 | **[OQ-E4](#OQ-E4)** | — | Do `stateful` surfaces get comment preservation too? | **open** — `rmw` shipped, `computed`/`json` ruled out |
 | ✅ E3 | `E3` | Capture timing | **SHIPPED 2026-08-15** — both halves. See below |
@@ -400,7 +404,7 @@ restating them. **This section is their doc.**
 
 3. 💬 **OQ-BK3: Should two packs writing the same `config-overlay` key refuse loudly instead of silent last-one-wins (OQ-CO)?**
 
-   <a id="OQ-CO"></a>`config-overlay` lets pack B add keys to a surface pack A owns. Two packs writing the same surface is intended, but two packs writing the same key silently take last-one-wins, whereas same-identity `config` declarations refuse loudly. Zero shipped packs currently declare a `config-overlay` ([background](#bg-oq-co)).
+   <a id="OQ-CO"></a>`config-overlay` lets pack B add keys to a surface pack A owns. Two packs writing the same surface is intended, but two packs writing the same key silently take last-one-wins, whereas same-identity `config` declarations refuse loudly. One shipped pack (`packs/herdr/pack.toml`, `host_only = true` on `codex/config`) currently declares an `[[overlay]]`, so no two shipped packs collide today ([background](#bg-oq-co)).
 
    - **(A) Refuse same-key overlap and name both packs**, matching `config` exclusivity, while still allowing two packs to overlay different keys on one surface.
    - **(B) Keep silent last-one-wins** and rely on `yolo config diff` provenance.
@@ -561,8 +565,9 @@ Per-key provenance IS recorded: the winning layer is labelled `config-overlay:<p
 (`OverlayLayer`, `internal/agentcfg/compose.go`) and `yolo config diff` prints it. At the HOST
 notch the annotation is *inferred rather than measured*
 ([pack-config-collaboration.md §8](../reference/pack-system.md#config-surfaces-and-the-compose-engine)).
-As of 2026-12-02, zero shipped packs in `packs/*/pack.toml` declare a `config-overlay`, and
-`internal/packoverlay` still has no same-key collision logic. The `config-list` kind
+As of 2026-12-10, one shipped pack in `packs/*/pack.toml` (`packs/herdr/pack.toml`, `[[overlay]]`
+on `codex/config`, `host_only = true`) declares a `config-overlay`, so no two shipped packs overlap
+on a key today, and `internal/packoverlay` still has no same-key collision logic. The `config-list` kind
 ([`pack-system.md`](../reference/pack-system.md#config-list-equality)) handles list-shaped
 overlays intentionally without collision; this question covers scalar same-key overlaps.
 Provenance: born 2026-08-13 (`58ae8227`) as the generic residue of the retired auth-pack
@@ -573,7 +578,7 @@ Provenance: born 2026-08-13 (`58ae8227`) as the generic residue of the retired a
 Measured by the S4 audit ([`pack-system.md`](../reference/pack-system.md#skills-fanout-s4), which
 notes **"the gate holds; do not re-audit it"** — this is a fan-out question, not a security one):
 
-- **Jail:** `PrepareSkills` copies every entry of `packSkillDirs` into every `packSkillTarget`
+- **Jail:** `PrepareSkills` copies every entry of `packSkillDirs` into every `packSkillTargets` entry
   (`internal/jailcontent/skills.go`).
 - **Host:** `packload.ResolveDestinations` (called from `internal/cli/apply.go`) restricts a pack
   that declares `into` to its declared destinations. `internal/cli/run` calls `ResolveDestinations`
@@ -626,12 +631,6 @@ Since 2026-10-16 the github broker re-sends its kill to `gh`'s process group unt
 closes. A grandchild that leaves the group (`setsid`) and keeps that output open still hangs the
 call, and the kill then repeats every 50 ms until it ends. After a bounded wait, close the read
 ends instead, as Go's `exec.Cmd.WaitDelay` does.
-
-### <a id="darwin-prep-fence"></a>🔧 **The integration cleanup cannot stop preparation workers on macOS**
-
-The test cleanup that stops a test home's preparation workers finds them through `/proc`, so on a
-macOS host it stops nothing, and a test there can still fail its temp-directory cleanup the way
-`TestAnUnsatisfiableNodeFloorRefusesTheLaunch` did on Linux CI.
 
 ### <a id="aws-auth-gateway-readme"></a>🔧 **The aws-auth README does not mention the gateway route**
 
@@ -709,14 +708,6 @@ machine-wide copy" (`internal/cli/run/launchcheck_test.go`), then passed alone t
 the next full run. The fixture's stand-in copy is probably not answering yet under load. Found
 2026-10-18.
 
-### <a id="mount-table-test-race"></a><a id="mountinfo-reread-flake"></a>🔧 **`TestIsMountPointReadsTheProcessMountTable` races a changing mount table**
-
-It reads `/proc/self/mountinfo`, picks each mount point, then asks `IsMountPoint`, which reads the
-table again. It failed on `/var/lib/containers/storage/overlay` (2026-10-18) and again under
-`/var/lib/containers/storage` (2026-10-29) while podman runs in the same jail were adding and
-removing mounts (`internal/entrypoint/fsx_test.go`), passing alone each time. Comparing against a
-fixture mount table — or against the same table it read — would remove the race.
-
 ### <a id="approvalnotify-decision-flake"></a>🔧 **`TestDecisionInterruptsAnInFlightCLIRatherThanKillingIt` fails deterministically when `SIGINT` is ignored on entry**
 
 Confirmed deterministic on Mac at `e71c48e9c` (2026-11-25; retired report in git history), not a
@@ -761,15 +752,6 @@ run, retired report in git history):
   does for `YOLO_*`) or whether the gate should run from a shell without them, and whether to
   reduce per-test process starts, parallelize tests, or accept the Mac-specific time.
 
-### <a id="unset-env-set-one-verb"></a>🔧 **`yolo config unset env.set.<NAME>` has no single-edit removal**
-
-Its schema removal is `RemovalUnsetList`: the entry leaves `env.set` and its name joins `env.unset`,
-two edits in one file, and `configedit` plans one mutation. Since 2026-11-23 the refusal names the verb
-for the second half (`yolo config add env.unset '"NAME"'`) instead of telling the user to hand-edit.
-Still open: whether `unset` should itself do both edits (needs a multi-mutation plan in
-`internal/configedit`), or remove only this file's line (`RemovalUnspecified`), letting a lower file's
-value show through. Found by the Mac run of 2026-11-23.
-
 ### <a id="worker-sigterm-capture-jail"></a>🔧 **A stopped preparation worker leaves its capture jail's keeper running**
 
 A shared-demand worker that gets SIGTERM while a `program-capture-jail` runs exits without waiting
@@ -791,13 +773,6 @@ runs is right today and only the reported path is wrong. The cost is a mise look
 macos-user sandbox home has the same exposure; the order itself is by design on both backends
 ([OQ-DM3](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3)). A shims directory
 per workspace would end it.
-
-### <a id="boot-baseline-fifo"></a>🔧 **The host reads `.yolo/config-boot.json` with a plain read under the launch lock**
-
-`config.ReadWorkspaceBootBaseline` and `WorkspaceConfigDrift` open the agent-writable baseline with
-`os.ReadFile`, so a FIFO planted there would hang a launch, an attach or `yolo config apply` while
-it holds the workspace's launch lock. The workspace config file has the same exposure today. Found
-by the live config apply review, 2026-10-18.
 
 ### <a id="launch-two-reads"></a>🔧 **A fresh launch reads the workspace config twice: once to load, once at its gate**
 
@@ -903,12 +878,14 @@ own tree. Two run at once on 2026-10-23 failed with "volume already exists" and 
 error, neither naming the other run. The cross-run lock should cover the image load and the
 fixed-name volumes, or a run should refuse while another holds the machine.
 
-### <a id="timing-flakes-under-load"></a>🔧 **Two short deadlines fail `just check-ci` on a loaded machine**
+### <a id="timing-flakes-under-load"></a>🔧 **Short wall-clock deadline fails `just check-ci` on a loaded machine**
 
-`TestAHealthyMintPrintsNoLaunchCheckLine` (a 2-second mint deadline) and
-`TestLargePasteDeadlockPinsNonblockingMasterForwarding` (a wall-clock ttyproxy deadline) each failed
-once during a 2026-10-23 landing gate with other agents' builds running, and passed alone. Each
-deadline should measure what it pins without a wall-clock bound the machine's load can cross.
+`TestLargePasteDeadlockPinsNonblockingMasterForwarding` (a wall-clock ttyproxy deadline in
+`internal/ttyproxy/ttyproxy_test.go`) failed once during a 2026-10-23 landing gate with other
+agents' builds running, and passed alone. It should measure what it pins without a wall-clock bound
+the machine's load can cross. (`TestAHealthyMintPrintsNoLaunchCheckLine`, originally listed beside
+it, was fixed in `ce2a10ba5` via `generousLaunchCheckBudget` and an injectable
+`HandlerConfig.LaunchCheckBudgetElapsed`.)
 
 ### <a id="keeper-holder-flake"></a>🔧 **The keeper's keep line sometimes names no session-lock holder**
 
@@ -1140,28 +1117,20 @@ off-tag form `0.17.0+82`; the on-tag form needs a nightly on the tag commit. W6 
 has one reading: the longest integration step was 59 minutes (shard 5, inflated by that 20-minute hang;
 about 39 without it, the next longest 37), and it asks for a second scheduled run.
 
-### <a id="apple-container-parity-keeper-drift-and-macos-user-nightly"></a>🔧 **Apple Container parity keeper wording drift (`023708f2d`) and `macos-user.yml` nightly 22-failure triage**
+### <a id="apple-container-parity-keeper-drift-and-macos-user-nightly"></a>🔧 **Apple Container parity (`AC-PARITY #2`) and `macos-user.yml` nightly remaining-failure triage**
 
 Observed 2026-12-08 at `e8c275383` (retired lab report in git history at `7e38be113`):
 
-- **Apple Container parity (`apple-container.yml`):** red at every run since `023708f2d`
-  (*"rewrite launch and check messages in the plain-language style"*; last green at `24ddd79ea`,
-  first red at `4fbc1b080` through `48172751746` at `14db34c0a`).
-  `TestAppleContainerKeeperFirstSessionQuitsAlone` and `TestAppleContainerKeeperMainClientDeath`
-  in `integration/applecontainerkeeper_test.go` still match retired `keeper: …` strings, and
-  `hd10KeeperRole` in `integration/macosuserspawnlock_test.go:256-259` still matches `keeper:
-  yolo internal daemon jail-keeper will hold` / `keeper: joined yolo internal daemon jail-keeper
-  (pid ` so every launch classifies as `none`. The run also emits `AC-PARITY #2 VERDICT: DOES
-  NOT HOLD` (untraced). **Status:** queued for repair (update the tests to match a stable token
-  or event record, and investigate `AC-PARITY #2`).
-- **`macos-user.yml` nightly (hosted `macos-latest`):** red since 2026-11-28 (last green
-  2026-11-27 at `0abbfaec1`, failing from `b546619a5` through run `48006007221` at `1fbc1e48e`
-  with 22 failures). Sampled failures include wording drift
-  (`TestMacosUserAutopruneRemovesAnOrphan`, `TestMacosUserOpensTheAWSDoorwayOutsideTheSandbox`),
-  the guest merge count (`TestMacosUserGuestSessionsReachTheUnifiedHome` expecting `Merged 1
-  files` vs `Merged 2 files` with `jail-history/<hash>.jsonl`), and a missing capture manifest
-  (`TestMacosUserHostFloorBuildsAForkFixtureForTheMac`); the remaining 18 failures are untriaged.
-  **Status:** queued for repair and full triage.
+- **Apple Container parity (`apple-container.yml`):** keeper wording drift from `023708f2d` was
+  repaired in `56fef5672` (`integration/applecontainerkeeper_test.go`) and `7c23a7a1b`
+  (`hd10KeeperRole` in `integration/macosuserspawnlock_test.go`). Still open: the run also
+  emitted `AC-PARITY #2 VERDICT: DOES NOT HOLD` (untraced), which still needs investigation.
+- **`macos-user.yml` nightly (hosted `macos-latest`):** red since 2026-11-28 (failing through run
+  `48006007221` at `1fbc1e48e` with 22 failures). `b40ab584f` updated the sampled wording-drift
+  and unified-home merge-count expectations (`TestMacosUserAutopruneRemovesAnOrphan`,
+  `TestMacosUserOpensTheAWSDoorwayOutsideTheSandbox`, and
+  `TestMacosUserGuestSessionsReachTheUnifiedHome`). Still open: a missing capture manifest
+  (`TestMacosUserHostFloorBuildsAForkFixtureForTheMac`) and triage of the remaining 18 failures.
 
 ### Settled, kept for the record
 
@@ -1474,10 +1443,10 @@ fail silently at boot.
 - **Unidentified temporary-directory survivors on the Mac.** The 2026-10-21 prior-session
   inventory (row 53) records survivors with unknown owner and timing.
   `integration/detachedwriters_test.go` covers detached writers, and
-  `integration/preparationworkers_test.go` says a host without `/proc` cannot identify or
-  stop them. Smallest next step: on the Mac, capture a bounded failure-time manifest
-  (relative paths, types, owners, active-writer evidence) tied to the exact source, test and
-  cleanup error before any deletion. Do not sleep, kill by name, or remove unknown or live
+  `integration/preparationworkers_test.go` (with `integration/procinfo_darwin_test.go`) now covers
+  darwin preparation-worker cleanup. Smallest next step: on the Mac, capture a bounded failure-time
+  manifest (relative paths, types, owners, active-writer evidence) tied to the exact source, test
+  and cleanup error before any deletion. Do not sleep, kill by name, or remove unknown or live
   bytes.
 - **Two work-control defects in the owner's matt pack, unverified from this repository.** A
   2026-10-21 reading of the installed Pi extension `work-control.ts` (not part of this
@@ -1492,11 +1461,6 @@ fail silently at boot.
 
 ## Absorbed from Flapboard (2026-12-07)
 
-- **`YOLO-JAIL-1` — `via = "pack"` build capture fails on Go's read-only module cache (`~/go/pkg/mod`).**
-  `go build` inside the sealed build jail marks downloaded module files read-only; capture cleanup tries
-  to drop `~/go` without making files writable first (`unlinkat .../LICENSE: permission denied`). Fix by
-  either `chmod +w` before deleting `~/go` during capture cleanup or defaulting `GOMODCACHE` / `GOCACHE`
-  under the build's `TMPDIR`.
 - **`YOLO-JAIL-3` — Named execution environments ("virtualenvs") and generated shims.**
   Declare reusable execution environments in user config (e.g., `[envs.flapboard-triage]` with packs,
   setup/backend, grants, and scratch root) addressable via `yolo env run <name> -- <cmd...>` or a
