@@ -16,13 +16,9 @@ const claudeSecurityAdapterDir = ".yolo/bin/block/claude-security"
 // generateClaudeSecurityAdapter carries only an explicit, resolved account-view decision from the
 // native launch. It is not a host environment switch and is absent for self, view-off and other
 // backends.
-func generateClaudeSecurityAdapter(e *Env) error {
+func generateClaudeSecurityAdapter(e *Env, packs []*packload.Pack) error {
 	if e.Getenv(claudesecurity.EnvVar) != claudesecurity.AccountMode {
 		return nil
-	}
-	packs, err := LoadJailPacks(e)
-	if err != nil {
-		return err
 	}
 	agent := claudeCredentialViewAgent(e, packs)
 	if agent == "" {

@@ -29,9 +29,14 @@ import (
 // statement, and the boot says which one it kept.
 func GenerateIntercepts(e *Env) error {
 	packs, err := LoadJailPacks(e)
-	if err != nil || len(packs) == 0 {
-		// LoadJailPacks' failure is reported by the steps that render from the packs; a
-		// jail with no pack tree has nothing to intercept.
+	if err != nil {
+		return err
+	}
+	return generateInterceptsFromPacks(e, packs)
+}
+
+func generateInterceptsFromPacks(e *Env, packs []*packload.Pack) error {
+	if len(packs) == 0 {
 		return nil
 	}
 	// The PATH the agent will have, without the block dir itself: what `<bin>` resolved to

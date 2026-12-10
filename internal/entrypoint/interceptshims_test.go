@@ -165,3 +165,136 @@ func TestInterceptShimQuotesTheForwarder(t *testing.T) {
 		t.Fatalf("unquoted:\n%s", s)
 	}
 }
+
+// TestGenerateShimsPreservesInterceptsWhenLoadJailPacksFails guards against
+// GenerateShims wiping BlockDir before checking that LoadJailPacks succeeds.
+// Previously resetAnchorDir ran first and GenerateIntercepts swallowed LoadJailPacks
+// errors and returned nil, leaving BlockDir with only blockers and zero intercepts.
+func TestGenerateShimsPreservesInterceptsWhenLoadJailPacksFails(t *testing.T) {
+	home := t.TempDir()
+	packRoot := writePackWithIntercepts(t, "brokers",
+		`{"kind":"intercept","bin":"git-remote-yolo","forward":["yolo","git-remote","--"]}`,
+		`{"kind":"intercept","bin":"gh","forward":["yolo","gh","--"]}`,
+		`{"kind":"intercept","bin":"aws","forward":["yolo","aws","--"]}`,
+	)
+	e1 := NewEnv(map[string]string{
+		"JAIL_HOME":         home,
+		"YOLO_BLOCK_CONFIG": `[{"name":"curl"}]`,
+		"YOLO_PACK_ROOT":    packRoot,
+	})
+	if err := GenerateShims(e1); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"curl", "git-remote-yolo", "gh", "aws"} {
+		if _, err := os.Stat(filepath.Join(e1.BlockDir(), name)); err != nil {
+			t.Fatalf("initial GenerateShims missing %s: %v", name, err)
+		}
+	}
+
+	// Point YOLO_PACK_ROOT at a non-directory file so LoadJailPacks fails.
+	badRoot := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(badRoot, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e2 := NewEnv(map[string]string{
+		"JAIL_HOME":         home,
+		"YOLO_BLOCK_CONFIG": `[{"name":"curl"}]`,
+		"YOLO_PACK_ROOT":    badRoot,
+	})
+	if err := GenerateShims(e2); err == nil {
+		t.Fatal("GenerateShims succeeded with broken YOLO_PACK_ROOT; expected error")
+	}
+	if err := GenerateIntercepts(e2); err == nil {
+		t.Fatal("GenerateIntercepts swallowed LoadJailPacks error; expected error")
+	}
+	for _, name := range []string{"curl", "git-remote-yolo", "gh", "aws"} {
+		if _, err := os.Stat(filepath.Join(e2.BlockDir(), name)); err != nil {
+			t.Errorf("failed GenerateShims wiped %s from BlockDir: %v", name, err)
+		}
+	}
+}
+
+// TestBootStepsSessionPassRegeneratesInterceptsAndPreservesBlockers pins the
+// production bootsteps.go call site (hydrate_user_env -> generate_shims) on an
+// attach session pass: live security.blocked_tools updates via the per-entry
+// channel (LA-S4a) rewrite BlockDir while preserving the bind-mount anchor inode,
+// regenerating pack intercept shims (git-remote-yolo, gh, aws), and keeping
+// blockers ahead of intercepts on name collision (OQ-BB8).
+func TestBootStepsSessionPassRegeneratesInterceptsAndPreservesBlockers(t *testing.T) {
+	home := t.TempDir()
+	packRoot := writePackWithIntercepts(t, "brokers",
+		`{"kind":"intercept","bin":"git-remote-yolo","forward":["yolo","git-remote","--"]}`,
+		`{"kind":"intercept","bin":"gh","forward":["yolo","gh","--"]}`,
+		`{"kind":"intercept","bin":"aws","forward":["yolo","aws","--"]}`,
+	)
+
+	userEnvPath := filepath.Join(home, ".config", "yolo-user-env.sh")
+	if err := os.MkdirAll(filepath.Dir(userEnvPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeChannel := func(blockJSON string) {
+		body := EntryChannelSectionHeader + "\n" +
+			"export YOLO_BLOCK_CONFIG='" + blockJSON + "'\n"
+		if err := os.WriteFile(userEnvPath, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Initial boot pass.
+	writeChannel(`[{"name":"curl"}]`)
+	e1 := NewEnv(map[string]string{
+		"JAIL_HOME":      home,
+		"YOLO_PACK_ROOT": packRoot,
+	})
+	steps := bootStepsNamed(t, "hydrate_user_env", "generate_shims")
+	runSteps(&bootRun{e: e1, target: bootContainer, sessionPass: false}, steps)
+	if len(e1.GenFailures()) > 0 {
+		t.Fatalf("boot pass failures: %v", e1.GenFailures())
+	}
+	anchorBefore, err := os.Stat(e1.BlockDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Attach session pass: per-entry channel updates blocked_tools to add a
+	// blocker on `aws` (colliding with the pack intercept) and `wget`, dropping `curl`.
+	writeChannel(`[{"name":"wget"},{"name":"aws","message":"aws blocked"}]`)
+	e2 := NewEnv(map[string]string{
+		"JAIL_HOME":      home,
+		"YOLO_PACK_ROOT": packRoot,
+	})
+	runSteps(&bootRun{e: e2, target: bootContainer, sessionPass: true}, steps)
+	if len(e2.GenFailures()) > 0 {
+		t.Fatalf("session pass failures: %v", e2.GenFailures())
+	}
+
+	anchorAfter, err := os.Stat(e2.BlockDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(anchorBefore, anchorAfter) {
+		t.Error("session pass replaced BlockDir anchor inode")
+	}
+	if _, err := os.Stat(filepath.Join(e2.BlockDir(), "curl")); !os.IsNotExist(err) {
+		t.Errorf("stale blocker curl survived session pass (err=%v)", err)
+	}
+	if _, err := os.Stat(filepath.Join(e2.BlockDir(), "wget")); err != nil {
+		t.Errorf("new blocker wget missing after session pass: %v", err)
+	}
+	for _, bin := range []string{"git-remote-yolo", "gh"} {
+		body, err := os.ReadFile(filepath.Join(e2.BlockDir(), bin))
+		if err != nil {
+			t.Fatalf("intercept shim %s missing after session pass: %v", bin, err)
+		}
+		if !strings.Contains(string(body), "NOT A BLOCKER") {
+			t.Errorf("%s is not an intercept shim:\n%s", bin, body)
+		}
+	}
+	awsBody, err := os.ReadFile(filepath.Join(e2.BlockDir(), "aws"))
+	if err != nil {
+		t.Fatalf("colliding aws shim missing after session pass: %v", err)
+	}
+	if !strings.Contains(string(awsBody), "exit 127") || strings.Contains(string(awsBody), "NOT A BLOCKER") {
+		t.Errorf("blocker did not win over intercept for aws (OQ-BB8):\n%s", awsBody)
+	}
+}

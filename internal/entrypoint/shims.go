@@ -45,6 +45,12 @@ func resetAnchorDir(dir string) error {
 // the lazy installers in ~/.yolo/bin/launch, which are SECOND since B2. Interception must
 // outrank installation. See Env.LaunchDir.
 func GenerateShims(e *Env) error {
+	// Load packs BEFORE resetAnchorDir so a failed pack read never wipes existing
+	// intercept shims (or blockers) from BlockDir.
+	packs, err := LoadJailPacks(e)
+	if err != nil {
+		return err
+	}
 	if err := resetAnchorDir(e.BlockDir()); err != nil {
 		return err
 	}
@@ -53,10 +59,10 @@ func GenerateShims(e *Env) error {
 	}
 	// The block dir's second writer, AFTER the blockers so a refusal for the same name is
 	// already on disk and wins (interceptshims.go).
-	if err := GenerateIntercepts(e); err != nil {
+	if err := generateInterceptsFromPacks(e, packs); err != nil {
 		return err
 	}
-	return generateClaudeSecurityAdapter(e)
+	return generateClaudeSecurityAdapter(e, packs)
 }
 
 // generateBlockers writes one blocking/filtering shim per YOLO_BLOCK_CONFIG entry.
