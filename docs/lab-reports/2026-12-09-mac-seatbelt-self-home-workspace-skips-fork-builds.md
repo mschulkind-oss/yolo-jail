@@ -85,13 +85,36 @@ workspace under `/Users/Shared/yolo/evidence/`, which passes the account's locat
   `~/code/custom_flows/`). Each is skipped with a warning. Its comment says the file is for
   "the NVIDIA A10G ORCA dev box".
 
+### 4. `f43c2ae0a` (a mode-aware preflight), confirmed live on 2026-12-10
+
+Checked with a dev bundle at `0b73f4b65` (`/Users/Shared/yolo/evidence/2026-12-10a/`:
+`HEAD.txt`, `launcher.txt`), in the owner's `~/code/forms`, stdin closed, with no
+`YOLO_ALLOW_MISSING_PROGRAMS`:
+
+- **The first try stopped at pack staging**, on content outside yolo (`forms-launch.txt`):
+  `Packs yolo-packs/matt and mschulkind-oss/tillr both put a different file at
+  ~/.pi/agent/extensions/tillr-status.ts`. The owner's dotfiles already carried the fix
+  upstream (`18d246ea1d`, "drop duplicate tillr-status.ts contribution (TILLR-100)"), and the
+  local clone, which is the pack source, had not pulled it. After a pull (`dotfiles-HEAD.txt`),
+  it launched.
+- **The second launch exited 0** (`forms-launch-2.txt`):
+  - the build slot ran ("program builds 13 programs from a pack's own tree…", `build program
+    mschulkind-oss/flapboard/flapboard …`, `copied program mschulkind-oss/tillr/tillr …`);
+  - and `.yolo/logs/host-perf.log` now holds `launch.fork_builds` spans;
+  - no `is not available` line;
+  - `pi --version` printed `1.9.0`, and `flapboard --version` printed `flapboard dev`;
+  - `launch.macos_user` took `78.400s`.
+
+The Copilot refusal no longer stops this launch either, since the owner's work config now
+selects `copilot-auth` rather than `copilot` (dotfiles `4ecb893ded`).
+
 ## Fixed and committed
 
 Nothing in yolo. The owner's dotfiles change is above.
 
 ## Open
 
-1. **Make the macos-user build and capture gate mode-aware.** *Decision needed* on the shape:
+1. **Fixed by `f43c2ae0a`, confirmed live on 2026-12-10** ([section 4](#4-f43c2ae0a-a-mode-aware-preflight-confirmed-live-on-2026-12-10)). Was: **make the macos-user build and capture gate mode-aware.** *Decision needed* on the shape:
    - `macosUserPreflight` asks the launch's mode: `unmetSelfModePrecondition`'s list for
      run-as-you, and the full list only for the account;
    - or `PreflightLaunch` takes the mode.
