@@ -12,8 +12,7 @@ import (
 )
 
 // durableSizeMaxAge bounds how old a complete durable-size record may be to skip the
-// synchronous boot walk when the durable directory's top-level mtime has not advanced
-// (docs/design/dependency-update-lifecycle.md §3.3, DU-D3).
+// synchronous boot walk on warm fresh boots (docs/design/dependency-update-lifecycle.md §3.3, DU-D3).
 const durableSizeMaxAge = 24 * time.Hour
 
 // measureDurableFn runs the bounded size walk; a seam for tests.
@@ -94,24 +93,7 @@ func warmDurableSize(ws string, now time.Time) (durable.SizeRecord, bool) {
 	if age < 0 || age >= durableSizeMaxAge {
 		return durable.SizeRecord{}, false
 	}
-	mtime, ok := durableTopMtime(ws)
-	if !ok || mtime.After(rec.MeasuredAt) {
-		return durable.SizeRecord{}, false
-	}
 	return rec, true
-}
-
-func durableTopMtime(ws string) (time.Time, bool) {
-	r, err := durable.Open(ws)
-	if err != nil {
-		return time.Time{}, false
-	}
-	defer r.Close()
-	fi, err := r.Stat(".")
-	if err != nil {
-		return time.Time{}, false
-	}
-	return fi.ModTime(), true
 }
 
 // startDurableCountFn spawns `yolo-jaild durable-size` detached, its output appended to

@@ -118,7 +118,7 @@ func TestTheDurableReportShowsTheLastFullCountAndStartsTheNext(t *testing.T) {
 		t.Fatalf("a finished walk recorded %+v, %v; want its 1 B", rec, ok)
 	}
 
-	if err := durable.RecordSize(ws, durable.Size{Bytes: 410_000_000_000}, time.Now().Add(-3*time.Hour)); err != nil {
+	if err := durable.RecordSize(ws, durable.Size{Bytes: 410_000_000_000}, time.Now().Add(-25*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	var started []string
@@ -144,11 +144,11 @@ func TestTheDurableReportShowsTheLastFullCountAndStartsTheNext(t *testing.T) {
 	}
 }
 
-// On a warm fresh boot (a complete record younger than 24h whose durable dir top-level mtime
-// has not advanced past MeasuredAt), reportDurableDir skips the synchronous Measure walk,
-// still runs ScanDir synchronously, reports the recorded size, and starts the background
-// durable-size refresh. When the record is missing, >= 24h old, or the durable dir's mtime
-// advanced past MeasuredAt, it falls back to the synchronous Measure walk.
+// On a warm fresh boot (a complete record younger than 24h), reportDurableDir skips the
+// synchronous Measure walk, still runs ScanDir synchronously, reports the recorded size,
+// and starts the background durable-size refresh, even when the durable dir's top-level
+// mtime advanced past MeasuredAt. When the record is missing or >= 24h old, it falls back
+// to the synchronous Measure walk.
 func TestTheDurableReportWarmCacheAndFallbacks(t *testing.T) {
 	baseNow := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	fixedNow := func() time.Time { return baseNow }
@@ -245,7 +245,7 @@ func TestTheDurableReportWarmCacheAndFallbacks(t *testing.T) {
 		}
 	})
 
-	t.Run("mtime advanced past MeasuredAt falls back to synchronous Measure", func(t *testing.T) {
+	t.Run("mtime advanced past MeasuredAt still skips Measure and starts background refresh", func(t *testing.T) {
 		ws, dir, measureCalls, bgCalls := setup(t)
 		measuredAt := baseNow.Add(-2 * time.Hour)
 		if err := durable.RecordSize(ws, durable.Size{Bytes: 410_000_000_000}, measuredAt); err != nil {
@@ -261,14 +261,14 @@ func TestTheDurableReportWarmCacheAndFallbacks(t *testing.T) {
 		e.Stderr = &stderr
 		reportDurableDir(e, fixedNow)
 
-		if *measureCalls != 1 {
-			t.Errorf("measureDurableFn calls = %d, want 1 when durable dir mtime advanced", *measureCalls)
+		if *measureCalls != 0 {
+			t.Errorf("measureDurableFn calls = %d, want 0 when durable dir mtime advanced", *measureCalls)
 		}
-		if *bgCalls != 0 {
-			t.Errorf("background count starts = %d, want 0 when synchronous walk finishes", *bgCalls)
+		if *bgCalls != 1 {
+			t.Errorf("background count starts = %d, want 1 when durable dir mtime advanced", *bgCalls)
 		}
-		if !strings.Contains(stderr.String(), "Durable dir: 1 entry, 1 B — ") {
-			t.Errorf("unexpected output on mtime-advanced fallback:\n%s", stderr.String())
+		if !strings.Contains(stderr.String(), "Durable dir: 1 entry, 410.0 GB — ") {
+			t.Errorf("unexpected output on mtime-advanced warm hit:\n%s", stderr.String())
 		}
 	})
 }
