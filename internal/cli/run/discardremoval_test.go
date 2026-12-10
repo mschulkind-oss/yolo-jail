@@ -26,6 +26,9 @@ func goneJailFixture(t *testing.T, cname string) (o *Options, skeleton, tree, co
 	if err := writeLivePackTree(cname, tree); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(packTreeDigestsPath(tree), []byte(`{"entries":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	copies = patchedCopiesDir(tree)
 	inCopy = filepath.Join(copies, PatchedCopySlug("matt/pi-subagents"), "node_modules", "x", "index.js")
 	if err := os.MkdirAll(filepath.Dir(inCopy), 0o755); err != nil {
@@ -70,7 +73,7 @@ func TestATeardownHandsTheGoneJailsTreesToADetachedRemover(t *testing.T) {
 		t.Errorf("remover argv = %v, want <yolo> %v", started[0], want)
 	}
 	assertGone(t, "the teardown left a directory at its path", skeleton, tree, copies,
-		paths.LivePackTreeRecord(cname))
+		paths.LivePackTreeRecord(cname), packTreeDigestsPath(tree))
 	var moved []string
 	_ = filepath.WalkDir(paths.DiscardRoot(cname), func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && filepath.Base(p) == filepath.Base(inCopy) {
