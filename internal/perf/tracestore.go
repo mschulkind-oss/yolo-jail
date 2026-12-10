@@ -49,6 +49,16 @@ type TraceMetadata struct {
 	Commit    string `json:"commit"`
 }
 
+// TraceWorkspaceFile is the host-private file within a trace's private directory
+// recording the originating host workspace path for `yolo trace list` display.
+// It never enters public meta.json or trace exports (OQ-TR3, startup-tracing.md §5.3).
+const TraceWorkspaceFile = "workspace.json"
+
+// TraceWorkspaceRecord is the JSON payload of TraceWorkspaceFile.
+type TraceWorkspaceRecord struct {
+	Path string `json:"path"`
+}
+
 // TraceUsage exposes counts, not filesystem paths or private source payloads.
 type TraceUsage struct {
 	Traces int

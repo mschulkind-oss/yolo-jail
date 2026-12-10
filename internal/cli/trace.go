@@ -17,10 +17,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 	"github.com/mschulkind-oss/yolo-jail/internal/tracefile"
@@ -56,9 +58,9 @@ Examples:
   yolo trace export --format chrome -o startup-trace.json`
 
 type traceEnv struct {
-	root, workspaceCode string
-	inJail              bool
-	otlpDialContext     func(context.Context, string, string) (net.Conn, error)
+	root, sourcesRoot, workspaceCode string
+	inJail                           bool
+	otlpDialContext                  func(context.Context, string, string) (net.Conn, error)
 }
 
 type traceExportOptions struct {
@@ -607,8 +609,11 @@ func runTrace(args []string) int {
 		if origin := os.Getenv("YOLO_HOST_DIR"); filepath.IsAbs(origin) {
 			env.workspaceCode = paths.JailShortHash(runtime.FromResolved(origin))
 		}
-	} else if ws, ok := resolveWorkspaceRoot(); ok {
-		env.workspaceCode = paths.JailShortHash(runtime.FromWorkspace(ws))
+	} else {
+		env.sourcesRoot = paths.TraceSourcesDir()
+		if ws, ok := resolveWorkspaceRoot(); ok {
+			env.workspaceCode = paths.JailShortHash(runtime.FromWorkspace(ws))
+		}
 	}
 	return traceMain(args, env, os.Stdout, os.Stderr)
 }
@@ -679,13 +684,22 @@ func traceMain(args []string, env traceEnv, out, errw io.Writer, testEncoder ...
 		}
 	}
 	if sub == "list" {
+		sources := openTraceSourcesRoot(env.sourcesRoot)
+		if sources != nil {
+			defer sources.Close()
+		}
+		var home string
+		if sources != nil {
+			home, _ = os.UserHomeDir()
+		}
 		fmt.Fprintln(out, "Collected traces (oldest first):")
 		for _, tr := range traces {
 			workspace, jail := "unknown", "unknown"
 			if tr.Meta != nil {
 				workspace, jail = tr.Meta.Workspace, tr.Meta.Jail
 			}
-			fmt.Fprintf(out, "  %s  %s  workspace %s  jail %s  %s\n", tr.ID, traceText(tr.Kind()), traceText(workspace), traceText(jail), traceInstant(tr.Start))
+			wsDisplay := formatTraceWorkspace(workspace, readTraceWorkspacePath(sources, tr.ID), home)
+			fmt.Fprintf(out, "  %s  %s  workspace %s  jail %s  %s\n", tr.ID, traceText(tr.Kind()), wsDisplay, traceText(jail), traceInstant(tr.Start))
 			traceDiagnostics(errw, tr)
 		}
 		fmt.Fprintln(out, "Next: `yolo trace show <id>` summarizes a collected trace.")
@@ -776,6 +790,84 @@ func traceText(s string) string {
 		return "unknown"
 	}
 	return termsafe.Visible(s)
+}
+
+const maxTraceWorkspaceBytes = 8192
+
+func openTraceSourcesRoot(sourcesRoot string) *os.Root {
+	if sourcesRoot == "" || !filepath.IsAbs(sourcesRoot) || filepath.Clean(sourcesRoot) != sourcesRoot {
+		return nil
+	}
+	// Follow symlinked ancestors (e.g. macOS /var, Silverblue /home), but refuse a symlink at
+	// the trace-sources root itself (TR-D23).
+	i, err := os.Lstat(sourcesRoot)
+	if err != nil || !i.IsDir() {
+		return nil
+	}
+	r, err := os.OpenRoot(sourcesRoot)
+	if err != nil {
+		return nil
+	}
+	opened, err := r.Stat(".")
+	if err != nil || !os.SameFile(i, opened) {
+		r.Close()
+		return nil
+	}
+	return r
+}
+
+func readTraceWorkspacePath(sources *os.Root, id string) string {
+	if sources == nil || !tracefile.IsTraceID(id) {
+		return ""
+	}
+	// Refuse a symlinked <id> directory even when its target stays inside sources.
+	di, err := sources.Lstat(id)
+	if err != nil || !di.IsDir() {
+		return ""
+	}
+	idRoot, err := sources.OpenRoot(id)
+	if err != nil {
+		return ""
+	}
+	defer idRoot.Close()
+	opened, err := idRoot.Stat(".")
+	if err != nil || !os.SameFile(di, opened) {
+		return ""
+	}
+	// Refuse a symlinked workspace.json (relative or absolute) and avoid blocking on a FIFO.
+	wi, err := idRoot.Lstat(perf.TraceWorkspaceFile)
+	if err != nil || !wi.Mode().IsRegular() {
+		return ""
+	}
+	f, err := idRoot.OpenFile(perf.TraceWorkspaceFile, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || !os.SameFile(wi, fi) || fi.Size() > maxTraceWorkspaceBytes {
+		return ""
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxTraceWorkspaceBytes+1))
+	if err != nil || len(data) > maxTraceWorkspaceBytes {
+		return ""
+	}
+	var rec perf.TraceWorkspaceRecord
+	if err := json.Unmarshal(data, &rec); err != nil || rec.Path == "" {
+		return ""
+	}
+	return filepath.Clean(rec.Path)
+}
+
+func formatTraceWorkspace(workspaceCode, hostPath, home string) string {
+	if hostPath == "" {
+		return traceText(workspaceCode)
+	}
+	label := termsafe.Visible(psTildeOr(home, hostPath))
+	if workspaceCode == "" {
+		return label
+	}
+	return fmt.Sprintf("%s (%s)", label, traceText(workspaceCode))
 }
 
 func traceInstant(t int64) string {

@@ -18,10 +18,12 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 	"github.com/mschulkind-oss/yolo-jail/internal/tracefile"
@@ -1389,5 +1391,177 @@ func TestTraceOTLPResponseBodyDeadlineThroughTraceMain(t *testing.T) {
 		(!strings.Contains(result.errs, "timeout") && !strings.Contains(result.errs, "response")) {
 		t.Fatalf("stalled response result: rc=%d stdoutEmpty=%t boundedFailure=%t", result.rc,
 			result.out == "", strings.Contains(result.errs, "timeout") || strings.Contains(result.errs, "response"))
+	}
+}
+
+func TestTraceListWorkspaceDisplayAndFallback(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("YOLO_VERSION", "")
+
+	tracesDir := filepath.Join(paths.LogsDir(), "traces")
+	sourcesDir := paths.TraceSourcesDir()
+	if err := os.MkdirAll(tracesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(sourcesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	const (
+		withHomeID       = "11111111111111111111111111111111"
+		withOutsideID    = "22222222222222222222222222222222"
+		withoutPrivID    = "33333333333333333333333333333333"
+		malformedID      = "44444444444444444444444444444444"
+		symlinkedPriv    = "55555555555555555555555555555555"
+		symlinkedDirPriv = "66666666666666666666666666666666"
+		fifoPriv         = "77777777777777777777777777777777"
+		base             = int64(1795111105000000000)
+		homeCode         = "aaaa1111"
+		outsideCode      = "bbbb2222"
+		fallbackCode     = "cccc3333"
+		malformedCode    = "dddd4444"
+		symlinkedCode    = "eeee5555"
+		symlinkedDirCode = "ffff6666"
+		fifoCode         = "00007777"
+	)
+
+	wsUnderHome := filepath.Join(home, "src", "my-project")
+	wsOutsideHome := "/opt/workspaces/another-project"
+
+	traceOfflineFixture(t, tracesDir, withHomeID, "launch", homeCode, base, "")
+	traceOfflineFixture(t, tracesDir, withOutsideID, "launch", outsideCode, base+1000000000, "")
+	traceOfflineFixture(t, tracesDir, withoutPrivID, "launch", fallbackCode, base+2000000000, "")
+	traceOfflineFixture(t, tracesDir, malformedID, "launch", malformedCode, base+3000000000, "")
+	traceOfflineFixture(t, tracesDir, symlinkedPriv, "launch", symlinkedCode, base+4000000000, "")
+	traceOfflineFixture(t, tracesDir, symlinkedDirPriv, "launch", symlinkedDirCode, base+5000000000, "")
+	traceOfflineFixture(t, tracesDir, fifoPriv, "launch", fifoCode, base+6000000000, "")
+
+	writePriv := func(id string, payload []byte) {
+		dir := filepath.Join(sourcesDir, id)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, perf.TraceWorkspaceFile), payload, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b1, _ := json.Marshal(perf.TraceWorkspaceRecord{Path: wsUnderHome})
+	writePriv(withHomeID, b1)
+	b2, _ := json.Marshal(perf.TraceWorkspaceRecord{Path: wsOutsideHome})
+	writePriv(withOutsideID, b2)
+	writePriv(malformedID, []byte("{not-json"))
+
+	// A relative symlinked workspace.json inside trace-sources must not be followed.
+	symDir := filepath.Join(sourcesDir, symlinkedPriv)
+	if err := os.MkdirAll(symDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", withHomeID, perf.TraceWorkspaceFile), filepath.Join(symDir, perf.TraceWorkspaceFile)); err != nil {
+		t.Fatal(err)
+	}
+
+	// A relative symlinked <id> directory inside trace-sources must not be followed.
+	if err := os.Symlink(withHomeID, filepath.Join(sourcesDir, symlinkedDirPriv)); err != nil {
+		t.Fatal(err)
+	}
+
+	// A FIFO at workspace.json must not block and must fall back cleanly to the short code.
+	fifoDir := filepath.Join(sourcesDir, fifoPriv)
+	if err := os.MkdirAll(fifoDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(fifoDir, perf.TraceWorkspaceFile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// On the host, runTrace resolves TraceSourcesDir() and displays shortened paths alongside short codes,
+	// falling back cleanly to the short code when host-private workspace info is absent or invalid.
+	rc, out, errs := captureStd(t, func() int { return runTrace([]string{"trace", "list"}) })
+	if rc != 0 || errs != "" {
+		t.Fatalf("host trace list failed: rc=%d errs=%q", rc, errs)
+	}
+	if !strings.Contains(out, "workspace ~/src/my-project ("+homeCode+")") {
+		t.Fatalf("expected tilde-shortened workspace label with short code, got:\n%s", out)
+	}
+	if !strings.Contains(out, "workspace "+wsOutsideHome+" ("+outsideCode+")") {
+		t.Fatalf("expected non-home workspace label with short code, got:\n%s", out)
+	}
+	for _, code := range []string{fallbackCode, malformedCode, symlinkedCode, symlinkedDirCode, fifoCode} {
+		if !strings.Contains(out, "workspace "+code+" ") {
+			t.Fatalf("expected fallback to short code %s, got:\n%s", code, out)
+		}
+	}
+	if strings.Contains(out, home+"/src") {
+		t.Fatalf("expected home prefix to be shortened to ~, got:\n%s", out)
+	}
+
+	// Exports (chrome and otlp) must never include host workspace paths.
+	for _, format := range []string{"chrome", "otlp"} {
+		rc, expOut, expErrs := captureStd(t, func() int {
+			return runTrace([]string{"trace", "export", withHomeID, "--format", format})
+		})
+		if rc != 0 || expErrs != "" {
+			t.Fatalf("export %s failed: rc=%d errs=%q", format, rc, expErrs)
+		}
+		if strings.Contains(expOut, wsUnderHome) || strings.Contains(expOut, "my-project") {
+			t.Fatalf("export %s leaked host workspace path: %s", format, expOut)
+		}
+	}
+
+	// Inside a jail (YOLO_VERSION set), host-private trace-sources are not read and list falls back to short codes.
+	t.Setenv("YOLO_VERSION", "test-jail")
+	rc, jailOut, jailErrs := captureStd(t, func() int { return runTrace([]string{"trace", "list"}) })
+	if rc != 0 || jailErrs != "" {
+		t.Fatalf("in-jail trace list failed: rc=%d errs=%q", rc, jailErrs)
+	}
+	if strings.Contains(jailOut, "my-project") || strings.Contains(jailOut, wsOutsideHome) {
+		t.Fatalf("in-jail trace list must not display host workspace paths, got:\n%s", jailOut)
+	}
+	if !strings.Contains(jailOut, "workspace "+homeCode+" ") {
+		t.Fatalf("in-jail trace list should fall back to short code %s, got:\n%s", homeCode, jailOut)
+	}
+
+	// A symlinked trace-sources root itself must be refused (TR-D23), falling back to short codes.
+	t.Setenv("YOLO_VERSION", "")
+	movedSources := filepath.Join(home, "moved-trace-sources")
+	if err := os.Rename(sourcesDir, movedSources); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(movedSources, sourcesDir); err != nil {
+		t.Fatal(err)
+	}
+	rc, symRootOut, symRootErrs := captureStd(t, func() int { return runTrace([]string{"trace", "list"}) })
+	if rc != 0 || symRootErrs != "" {
+		t.Fatalf("symlinked trace-sources list failed: rc=%d errs=%q", rc, symRootErrs)
+	}
+	if strings.Contains(symRootOut, "my-project") || strings.Contains(symRootOut, wsOutsideHome) {
+		t.Fatalf("symlinked trace-sources root must not be followed, got:\n%s", symRootOut)
+	}
+	if !strings.Contains(symRootOut, "workspace "+homeCode+" ") {
+		t.Fatalf("expected fallback to short code %s when trace-sources is a symlink, got:\n%s", homeCode, symRootOut)
+	}
+
+	// A symlinked ancestor above trace-sources (like macOS /var or Silverblue /home) is followed (TR-D23).
+	if err := os.Remove(sourcesDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(movedSources, sourcesDir); err != nil {
+		t.Fatal(err)
+	}
+	linkedHome := filepath.Join(filepath.Dir(home), "linked-home")
+	if err := os.Symlink(home, linkedHome); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", linkedHome)
+	rc, ancOut, ancErrs := captureStd(t, func() int { return runTrace([]string{"trace", "list"}) })
+	if rc != 0 || ancErrs != "" {
+		t.Fatalf("symlinked-ancestor trace list failed: rc=%d errs=%q", rc, ancErrs)
+	}
+	if !strings.Contains(ancOut, "workspace "+wsUnderHome+" ("+homeCode+")") {
+		t.Fatalf("expected symlinked ancestor above trace-sources to work, got:\n%s", ancOut)
 	}
 }

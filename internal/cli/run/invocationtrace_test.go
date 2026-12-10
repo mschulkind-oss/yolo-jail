@@ -17,6 +17,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
@@ -428,5 +429,46 @@ func TestRunInvocationTraceAbandonLaunchFinalizes(t *testing.T) {
 	tt := readLaunchTrace(t)
 	if _, ends, _ := tt.rootEvents(); ends != 1 {
 		t.Errorf("abandonLaunch left the invocation with %d ends, want 1", ends)
+	}
+}
+
+// TestRunInvocationTraceRecordsPrivateWorkspace verifies that initLauncherTrace stores the host
+// workspace path in the host-private trace-sources root while keeping public meta.json limited to
+// its seven keys with workspace as the short code.
+func TestRunInvocationTraceRecordsPrivateWorkspace(t *testing.T) {
+	home := packHome(t)
+	writeUserPacks(t, home, `[]`)
+	ws := filepath.Join(home, "projects", "my-app")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	o := dispatchOptions(t, ws, "macos-user", &out, &errOut, nil)
+	recordingOn(o)
+	o.MacosUserRun = fakeMacosUserRun(func(macosUserCall) int { return 0 })
+	if rc := Run(*o); rc != 0 {
+		t.Fatalf("launch rc %d:\n%s", rc, errOut.String())
+	}
+
+	tt := readLaunchTrace(t)
+	wantCode := paths.JailShortHash(runtime.FromWorkspace(ws))
+	if len(tt.meta) != 7 {
+		t.Fatalf("meta.json has %d keys, want 7: %v", len(tt.meta), tt.meta)
+	}
+	if tt.meta["workspace"] != wantCode {
+		t.Fatalf("meta.json workspace = %v, want short code %q", tt.meta["workspace"], wantCode)
+	}
+
+	privPath := filepath.Join(paths.TraceSourcesDir(), filepath.Base(tt.dir), perf.TraceWorkspaceFile)
+	raw, err := os.ReadFile(privPath)
+	if err != nil {
+		t.Fatalf("read private workspace record %s: %v", privPath, err)
+	}
+	var rec perf.TraceWorkspaceRecord
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		t.Fatalf("decode private workspace record: %v", err)
+	}
+	if rec.Path != ws {
+		t.Fatalf("private workspace path = %q, want %q", rec.Path, ws)
 	}
 }

@@ -1,6 +1,7 @@
 package run
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -121,6 +122,14 @@ func (o *Options) initLauncherTrace() {
 		// Never rescue a nil root with a fabricated span: release now, the launch records on.
 		s.releaseLocked()
 		s.warnOnce("trace recording declined: the invocation root could not start; keep the legacy timing log")
+		return
+	}
+	if ws := filepath.Clean(o.Workspace); o.Workspace != "" && ws != "" && ws != "." {
+		if data, err := json.Marshal(perf.TraceWorkspaceRecord{Path: ws}); err == nil {
+			if err := claim.ReplacePrivate(perf.TraceWorkspaceFile, data); err != nil {
+				s.warnOnce(err.Error())
+			}
+		}
 	}
 }
 
