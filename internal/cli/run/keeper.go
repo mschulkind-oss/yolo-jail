@@ -1371,7 +1371,7 @@ func (o *Options) hostServiceNames(rt string, cfg *jsonx.OrderedMap) []string {
 	}
 	var discovered []*loopholes.Loophole
 	for _, lp := range set.Enabled() {
-		if allow(lp.Name) {
+		if allow(lp.Name) && !o.skippedForZeroGrants(lp, rt, cfg) {
 			discovered = append(discovered, lp)
 		}
 	}

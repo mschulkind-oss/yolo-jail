@@ -26,6 +26,18 @@ const dialTimeout = 30 * time.Second
 // (plan PD-8): the launch sets it, and the client says so before trying any endpoint.
 var inertEnv = paths.LoopholeInertEnv("serial")
 
+// noGrantEnv is set by the launch when the serial pack is selected and active on this setup
+// but holds zero granted kinds, so its host daemon was not spawned (LG-D2).
+var noGrantEnv = paths.LoopholeNoGrantEnv("serial")
+
+var defaultNoGrantRefusal = loopholegrant.Refusal{
+	Client:    "yolo-serial",
+	Pack:      "serial",
+	Access:    "open host serial devices",
+	Kind:      "devices",
+	ValueNoun: "device globs",
+}
+
 // refusedExit is a grant refusal's exit code (plan PD-7), the daemon's own for the same stop.
 const refusedExit = loopholegrant.RefusedExit
 
@@ -178,6 +190,18 @@ func noEndpointMsg(w io.Writer) {
 			"  4. Restart the jail.\n")
 }
 
+// noEndpointOrNoGrant handles a missing endpoint: when the launch skipped the host daemon for
+// zero granted kinds (LG-D2), it prints the §5 refusal and exits 64 (PD-7); otherwise the pack
+// is not selected and it prints noEndpointMsg and exits 2.
+func noEndpointOrNoGrant(w io.Writer) int {
+	if raw := os.Getenv(noGrantEnv); raw != "" {
+		fmt.Fprint(w, loopholegrant.ParseEnvRefusal(raw, defaultNoGrantRefusal).Text())
+		return refusedExit
+	}
+	noEndpointMsg(w)
+	return 2
+}
+
 func runList(args []string) int {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
 	jsonFormat := fs.Bool("json", false, "Output in JSON format")
@@ -188,8 +212,7 @@ func runList(args []string) int {
 
 	ep, err := resolveEndpoint(*endpoint)
 	if err != nil {
-		noEndpointMsg(os.Stderr)
-		return 2
+		return noEndpointOrNoGrant(os.Stderr)
 	}
 
 	req := map[string]any{"mode": "list"}
@@ -216,8 +239,7 @@ func runRead(args []string) int {
 
 	ep, err := resolveEndpoint(*endpoint)
 	if err != nil {
-		noEndpointMsg(os.Stderr)
-		return 2
+		return noEndpointOrNoGrant(os.Stderr)
 	}
 
 	req := map[string]any{
@@ -246,8 +268,7 @@ func runWrite(args []string) int {
 
 	ep, err := resolveEndpoint(*endpoint)
 	if err != nil {
-		noEndpointMsg(os.Stderr)
-		return 2
+		return noEndpointOrNoGrant(os.Stderr)
 	}
 
 	req := map[string]any{
@@ -275,8 +296,7 @@ func runMonitor(args []string) int {
 
 	ep, err := resolveEndpoint(*endpoint)
 	if err != nil {
-		noEndpointMsg(os.Stderr)
-		return 2
+		return noEndpointOrNoGrant(os.Stderr)
 	}
 
 	req := map[string]any{
@@ -304,8 +324,7 @@ func runPty(args []string) int {
 	device := remaining[0]
 	ep, err := resolveEndpoint(*endpoint)
 	if err != nil {
-		noEndpointMsg(os.Stderr)
-		return 2
+		return noEndpointOrNoGrant(os.Stderr)
 	}
 
 	masterFile, slavePath, err := openPty()

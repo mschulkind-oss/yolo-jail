@@ -993,6 +993,11 @@ func Run(opts Options) (rc int) {
 		for k, v := range o.loopholeInertEnv(rt, cfg) {
 			launchEnv.Set(k, v)
 		}
+		// A ZERO-GRANT-SKIPPED MEDIATED LOOPHOLE IS NAMED the same way (LG-D2), so its
+		// client prints the §5 refusal and exits 64 without a running host daemon.
+		for k, v := range o.loopholeNoGrantEnv(rt, cfg) {
+			launchEnv.Set(k, v)
+		}
 		// THE GUEST'S HALF OF THE PAYLOAD (OQ-DP8, OQ-DP9; macosuserguestdaemons.go): the
 		// daemons this sandbox runs, confined, and the ones it declines by name. The split
 		// is loopholes.JailDaemonsRunIn, the same one the served set composed the channel

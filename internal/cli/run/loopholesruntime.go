@@ -456,10 +456,16 @@ func (o *Options) prepareLoopholeSettingsForStart(set loopholes.Set, cfg *jsonx.
 	}
 	discovered := set.Enabled()
 	kept := discovered[:0]
+	var skippedGrants []*loopholes.Loophole
 	for _, lp := range discovered {
-		if allow(lp.Name) {
-			kept = append(kept, lp)
+		if !allow(lp.Name) {
+			continue
 		}
+		if o.skippedForZeroGrants(lp, o.runtime, cfg) {
+			skippedGrants = append(skippedGrants, lp)
+			continue
+		}
+		kept = append(kept, lp)
 	}
 	discovered = kept
 	placements := map[string]bool{}
@@ -522,6 +528,9 @@ func (o *Options) prepareLoopholeSettingsForStart(set loopholes.Set, cfg *jsonx.
 		o.settingsPlan = plan
 	} else {
 		o.settingsPlan = o.prepareLoopholeSettings(candidates, cfg)
+	}
+	if o.settingsPlan != nil {
+		o.settingsPlan.skippedGrants = skippedGrants
 	}
 	o.settingsPrepared = true
 	return o.startupRefusal == nil
@@ -604,7 +613,7 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 	discovered := set.Enabled()
 	kept := discovered[:0]
 	for _, lp := range discovered {
-		if allow(lp.Name) {
+		if allow(lp.Name) && !o.skippedForZeroGrants(lp, rt, cfg) {
 			kept = append(kept, lp)
 		}
 	}

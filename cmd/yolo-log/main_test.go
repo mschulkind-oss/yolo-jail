@@ -147,6 +147,37 @@ func TestYoloLogPrintsTheInertLine(t *testing.T) {
 	}
 }
 
+// TestYoloLogPrintsZeroGrantRefusalAndExits64: when the macos-log pack is selected and active
+// here but holds zero granted kinds, the launch skips spawning its host daemon, leaves
+// YOLO_SERVICE_MACOS_LOG_ENDPOINT unset, and sets YOLO_LOOPHOLE_NO_GRANT_MACOS_LOG so yolo-log
+// prints §5's refusal naming the next step and exits 64 (LG-D2, PD-7).
+func TestYoloLogPrintsZeroGrantRefusalAndExits64(t *testing.T) {
+	t.Setenv(inertEnv, "")
+	t.Setenv(endpointEnv, "")
+	encoded := loopholegrant.Refusal{
+		Pack:     "macos-log",
+		Access:   "read the Mac's unified log",
+		Kind:     "read",
+		Standing: loopholegrant.Requestable,
+	}.MarshalEnv()
+	t.Setenv(noGrantEnv, encoded)
+	var out, errOut bytes.Buffer
+	rc := run([]string{"show"}, &out, &errOut)
+	want := loopholegrant.Refusal{
+		Client:   "yolo-log",
+		Pack:     "macos-log",
+		Access:   "read the Mac's unified log",
+		Kind:     "read",
+		Standing: loopholegrant.Requestable,
+	}.Text()
+	if rc != 64 || errOut.String() != want || out.Len() != 0 {
+		t.Fatalf("rc %d stdout %q stderr %q, want rc 64 and\n%s", rc, out.String(), errOut.String(), want)
+	}
+	if noGrantEnv != "YOLO_LOOPHOLE_NO_GRANT_MACOS_LOG" {
+		t.Errorf("noGrantEnv = %q, want YOLO_LOOPHOLE_NO_GRANT_MACOS_LOG", noGrantEnv)
+	}
+}
+
 // The daemon is the source of a grant refusal: the client prints its text as it came and
 // exits with its code, 64.
 func TestTheDaemonsGrantRefusalPassesThrough(t *testing.T) {

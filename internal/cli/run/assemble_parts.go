@@ -904,6 +904,7 @@ func (o *Options) loopholesRuntimeArgs(cfg *jsonx.OrderedMap, rt string,
 	o.prepareMountSentinels(set, rt)
 	args := set.RuntimeArgsWithJailDaemons(set.Enabled(), rt, jailDaemons)
 	args = append(args, o.loopholeInertEnvArgs(rt, cfg)...)
+	args = append(args, o.loopholeNoGrantEnvArgs(rt, cfg)...)
 	return append(args, o.claudeCredentialViewEnvArgs(rt, cfg)...)
 }
 

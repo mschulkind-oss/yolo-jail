@@ -150,9 +150,12 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 			if slug := paths.ServiceEnvSlug(path.Base(from)); slug != "" {
 				add(paths.ServiceEnvVarPrefix + slug + paths.ServiceEnvVarSuffix)
 			}
-			// The launch also tells the jail when the loophole holds no grant there, and a
-			// nested launch inherits that variable the same way.
+			// The launch also tells the jail when the loophole is inert or skipped for zero
+			// grants there, and a nested launch inherits those variables the same way.
 			if name := paths.LoopholeInertEnv(path.Base(from)); name != "" {
+				add(name)
+			}
+			if name := paths.LoopholeNoGrantEnv(path.Base(from)); name != "" {
 				add(name)
 			}
 		}

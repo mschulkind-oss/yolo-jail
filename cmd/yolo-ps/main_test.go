@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
@@ -203,6 +204,44 @@ func TestYoloPsPrintsTheInertLine(t *testing.T) {
 		if rc != 64 {
 			t.Errorf("args %v: rc = %d, want 64, the grant refusal status (PD-7)", args, rc)
 		}
+	}
+}
+
+// TestYoloPsPrintsZeroGrantRefusalAndExits64: when the host-processes pack is selected and
+// active here but holds zero granted kinds, the launch skips spawning its host daemon, leaves
+// YOLO_SERVICE_HOST_PROCESSES_ENDPOINT unset, and sets YOLO_LOOPHOLE_NO_GRANT_HOST_PROCESSES
+// so yolo-ps prints §5's refusal naming the next step and exits 64 (LG-D2, PD-7).
+func TestYoloPsPrintsZeroGrantRefusalAndExits64(t *testing.T) {
+	t.Setenv("YOLO_LOOPHOLE_INERT_HOST_PROCESSES", "")
+	t.Setenv("YOLO_SERVICE_HOST_PROCESSES_ENDPOINT", "")
+	encoded := loopholegrant.Refusal{
+		Pack:      "host-processes",
+		Access:    "see host processes",
+		Kind:      "view",
+		ValueNoun: "process names",
+		Standing:  loopholegrant.NotAllowed,
+	}.MarshalEnv()
+	t.Setenv(noGrantEnv, encoded)
+	want := loopholegrant.Refusal{
+		Client:    "yolo-ps",
+		Pack:      "host-processes",
+		Access:    "see host processes",
+		Kind:      "view",
+		ValueNoun: "process names",
+		Standing:  loopholegrant.NotAllowed,
+	}.Text()
+	for _, args := range [][]string{nil, {"--tree"}, {"--pid", "1"}} {
+		var rc int
+		stderr := captureStderr(t, func() { rc = runArgs(args) })
+		if stderr != want {
+			t.Errorf("args %v: stderr = %q, want %q", args, stderr, want)
+		}
+		if rc != 64 {
+			t.Errorf("args %v: rc = %d, want 64, the grant refusal status (PD-7)", args, rc)
+		}
+	}
+	if noGrantEnv != "YOLO_LOOPHOLE_NO_GRANT_HOST_PROCESSES" {
+		t.Errorf("noGrantEnv = %q, want YOLO_LOOPHOLE_NO_GRANT_HOST_PROCESSES", noGrantEnv)
 	}
 }
 

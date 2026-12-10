@@ -1,6 +1,9 @@
 package loopholegrant
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // Refusal is what a mediated client prints when its daemon refuses for want of a grant
 // (docs/reference/loophole-grants.md §5). The daemon fills it from its grant file and
@@ -85,3 +88,44 @@ func (r Refusal) valueList() string {
 // in its client alike (docs/reference/loophole-grants.md, PD-7): a caller tells "no
 // grant here" from a usage error (2) or a failed read (1) by status alone.
 const RefusedExit = 64
+
+// MarshalEnv serializes the launch-side refusal fields (everything except Client, which each
+// in-jail binary supplies) as compact JSON for YOLO_LOOPHOLE_NO_GRANT_<SLUG>.
+func (r Refusal) MarshalEnv() string {
+	r.Client = ""
+	r.Inert = ""
+	b, err := json.Marshal(r)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// ParseEnvRefusal decodes a YOLO_LOOPHOLE_NO_GRANT_<SLUG> value into a Refusal for the client
+// described by defaults. Missing fields fall back to defaults; malformed input or a Granted
+// standing fails closed with NotAllowed.
+func ParseEnvRefusal(raw string, defaults Refusal) Refusal {
+	var r Refusal
+	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+		defaults.Standing = NotAllowed
+		return defaults
+	}
+	r.Client = defaults.Client
+	r.Inert = ""
+	if r.Pack == "" {
+		r.Pack = defaults.Pack
+	}
+	if r.Access == "" {
+		r.Access = defaults.Access
+	}
+	if r.Kind == "" {
+		r.Kind = defaults.Kind
+	}
+	if r.ValueNoun == "" {
+		r.ValueNoun = defaults.ValueNoun
+	}
+	if !r.Standing.Valid() || r.Standing == Granted {
+		r.Standing = NotAllowed
+	}
+	return r
+}

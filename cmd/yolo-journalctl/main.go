@@ -88,6 +88,17 @@ const endpointEnv = "YOLO_SERVICE_JOURNAL_ENDPOINT"
 // nothing on this setup (plan PD-8), named by the one derivation the launch uses too.
 var inertEnv = paths.LoopholeInertEnv("journal")
 
+// noGrantEnv is set by the launch when the journal pack is selected and active on this setup
+// but holds zero granted kinds, so its host daemon was not spawned (LG-D2).
+var noGrantEnv = paths.LoopholeNoGrantEnv("journal")
+
+var defaultNoGrantRefusal = loopholegrant.Refusal{
+	Client: "yolo-journalctl",
+	Pack:   "journal",
+	Access: "read the host's journal",
+	Kind:   "read",
+}
+
 // refusalExit is a refusal's exit code, the daemon's and the brokers' (plan PD-7).
 const refusalExit = loopholegrant.RefusedExit
 
@@ -130,12 +141,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if endpoint == "" {
-		// A loophole runs whenever its pack is selected, and access is a grant the daemon
-		// checks (docs/reference/loophole-grants.md §4.1, §5). So with no endpoint the
-		// pack is not selected: select it, then ask for the grant. When the bridge is
-		// running, the refusal comes from the daemon instead, naming the exact step. Never
-		// the retired spellings: the top-level `journal` key (a config refusal since
-		// 2026-08-19) or the `enabled` switch a grant replaced.
+		// When the journal pack is selected and active here but holds zero granted kinds, the
+		// launch skipped spawning its host daemon and set noGrantEnv with the §5 refusal fields
+		// (docs/reference/loophole-grants.md LG-D2, PD-7).
+		if raw := os.Getenv(noGrantEnv); raw != "" {
+			fmt.Fprint(stderr, loopholegrant.ParseEnvRefusal(raw, defaultNoGrantRefusal).Text())
+			return refusalExit
+		}
+		// Otherwise the pack is not selected: select it, then ask for the grant. Never the
+		// retired spellings: the top-level `journal` key (a config refusal since 2026-08-19)
+		// or the `enabled` switch a grant replaced.
 		fmt.Fprint(stderr, "yolo-journalctl: reading the host's journal is not turned on in this jail, so nothing ran.\n")
 		fmt.Fprint(stderr, "  On the host, the human adds it:      yolo pack add journal\n")
 		fmt.Fprint(stderr, "  then this project asks:              yolo request journal read\n")

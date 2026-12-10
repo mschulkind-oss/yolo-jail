@@ -115,12 +115,13 @@ var GuestBinaries = func() []string {
 	return out
 }()
 
-// GuestClientsIn returns the GuestClients whose endpoint variable one of envs carries with a
-// non-empty value, in GuestClients' order: the clients this launch's sandbox can use. A nil env
-// carries nothing.
+// GuestClientsIn returns the GuestClients whose endpoint or zero-grant refusal variable one of
+// envs carries with a non-empty value, in GuestClients' order: the clients this launch's sandbox
+// can use. A nil env carries nothing.
 func GuestClientsIn(envs ...*jsonx.OrderedMap) []GuestClient {
 	var out []GuestClient
 	for _, c := range GuestClients {
+		noGrantEnv := paths.LoopholeNoGrantEnv(c.Loophole)
 		for _, env := range envs {
 			if env == nil {
 				continue
@@ -128,6 +129,12 @@ func GuestClientsIn(envs ...*jsonx.OrderedMap) []GuestClient {
 			if v, ok := env.Get(c.EndpointEnv); ok && asStr(v) != "" {
 				out = append(out, c)
 				break
+			}
+			if noGrantEnv != "" {
+				if v, ok := env.Get(noGrantEnv); ok && asStr(v) != "" {
+					out = append(out, c)
+					break
+				}
 			}
 		}
 	}

@@ -19,10 +19,11 @@ import (
 // and here core resolves them once and writes the file the daemon is handed.
 
 type preparedLoopholeSettings struct {
-	candidates []*loopholes.Loophole
-	bytes      map[string][]byte
-	values     map[string]*jsonx.OrderedMap
-	checked    map[string]bool
+	candidates    []*loopholes.Loophole
+	skippedGrants []*loopholes.Loophole
+	bytes         map[string][]byte
+	values        map[string]*jsonx.OrderedMap
+	checked       map[string]bool
 }
 
 // prepareLoopholeSettings resolves and validates the exact settings this launch intends to use.
@@ -175,6 +176,22 @@ func (o *Options) publishLoopholeSettings(plan *preparedLoopholeSettings, cname 
 					": " + err.Error() + " — it will start with its declared defaults[/red]")
 			}
 		}
+		// Zero-grant-skipped mediated loopholes spawn no daemon and write no private grant file,
+		// so live apply sees no running daemon and reports next restart, while the in-jail
+		// access snapshot still carries their standing for `yolo access`.
+		for _, lp := range plan.skippedGrants {
+			block := o.loopholeGrantBlock(lp, cname)
+			pack := block.Pack
+			if pack == "" {
+				pack = lp.Name
+			}
+			snapshotItems = append(snapshotItems, loopholegrant.SnapshotLoophole{
+				Loophole: lp.Name,
+				Pack:     pack,
+				Access:   block.Access,
+				Kinds:    block.Kinds,
+			})
+		}
 	}
 	if o.Workspace != "" && paths.WorkspaceStateDirAllowed(o.Workspace) {
 		if launchID := o.ensureAccessLaunchID(); launchID != "" {
@@ -200,7 +217,7 @@ func (o *Options) discloseSettingsCheckHostExec(packs []*packload.Pack, set loop
 	discovered := set.Enabled()
 	kept := discovered[:0]
 	for _, lp := range discovered {
-		if allow(lp.Name) && len(lp.PlacementProblems(o.placementWorkspace())) == 0 && lp.HostDaemon != nil &&
+		if allow(lp.Name) && !o.skippedForZeroGrants(lp, o.runtime, cfg) && len(lp.PlacementProblems(o.placementWorkspace())) == 0 && lp.HostDaemon != nil &&
 			len(lp.HostDaemon.SettingsCheck) > 0 {
 			kept = append(kept, lp)
 		}

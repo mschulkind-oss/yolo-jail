@@ -37,6 +37,47 @@ func TestYoloSerialPrintsTheInertLine(t *testing.T) {
 	}
 }
 
+// TestYoloSerialPrintsZeroGrantRefusalAndExits64: when the serial pack is selected and active
+// here but holds zero granted kinds, the launch skips spawning its host daemon, leaves
+// YOLO_SERVICE_SERIAL_ENDPOINT unset, and sets YOLO_LOOPHOLE_NO_GRANT_SERIAL so every
+// subcommand prints §5's refusal naming the next step and exits 64 (LG-D2, PD-7).
+func TestYoloSerialPrintsZeroGrantRefusalAndExits64(t *testing.T) {
+	t.Setenv(inertEnv, "")
+	t.Setenv(paths.SerialEndpointEnv, "")
+	encoded := loopholegrant.Refusal{
+		Pack:      "serial",
+		Access:    "open host serial devices",
+		Kind:      "devices",
+		ValueNoun: "device globs",
+		Standing:  loopholegrant.NotAllowed,
+	}.MarshalEnv()
+	t.Setenv(noGrantEnv, encoded)
+	want := loopholegrant.Refusal{
+		Client:    "yolo-serial",
+		Pack:      "serial",
+		Access:    "open host serial devices",
+		Kind:      "devices",
+		ValueNoun: "device globs",
+		Standing:  loopholegrant.NotAllowed,
+	}.Text()
+	for _, args := range [][]string{
+		{"list"},
+		{"read", "/dev/ttyUSB0"},
+		{"write", "/dev/ttyUSB0", "x"},
+		{"monitor", "/dev/ttyUSB0"},
+		{"pty", "/dev/ttyUSB0"},
+	} {
+		var rc int
+		stdout, stderr := captureStdio(t, func() { rc = run(args) })
+		if rc != 64 || stderr != want || stdout != "" {
+			t.Errorf("%v: rc %d, stdout %q, stderr %q; want 64 and %q", args, rc, stdout, stderr, want)
+		}
+	}
+	if noGrantEnv != "YOLO_LOOPHOLE_NO_GRANT_SERIAL" {
+		t.Errorf("noGrantEnv = %q, want YOLO_LOOPHOLE_NO_GRANT_SERIAL", noGrantEnv)
+	}
+}
+
 // TestTheClientPrintsTheDaemonsGrantRefusal: the daemon is the source of the refusal when it is
 // reachable; the client prints its text and exits with its code.
 func TestTheClientPrintsTheDaemonsGrantRefusal(t *testing.T) {

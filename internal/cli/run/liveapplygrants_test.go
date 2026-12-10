@@ -288,6 +288,139 @@ func TestConfigApplyMediatedGrantWithNoDaemonWaits(t *testing.T) {
 	}
 }
 
+// TestConfigApplyRecordsZeroGrantSkippedLoopholeWhileLiveApplyingRunningBroker pins requirement 3:
+// a zero-grant-skipped mediated loophole (journal, no live daemon/grant file) has its newly
+// approved grant recorded and reported as taking effect at the next restart, while an
+// already-running call-broker daemon beside it continues to be live-applied.
+func TestConfigApplyRecordsZeroGrantSkippedLoopholeWhileLiveApplyingRunningBroker(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_USER_LAYER", "")
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	emptyLoopholeDirs(t)
+	redirectState(t)
+
+	const brokerManifest = `name = "aws-broker"
+description = "call-broker fixture"
+version = 1
+transport = "loopback-tls"
+access = "read aws"
+
+[[grants]]
+kind = "read"
+text = "read aws"
+requestable_by_default = true
+
+[call_broker]
+source = "aws"
+front = "cli"
+program = "aws"
+classifier = ["yolo", "internal", "call-broker-classify", "aws"]
+executor = "core"
+
+[call_broker.scope]
+roots = "declared"
+nesting = "segment"
+separator = "/"
+anchors = ["s3://"]
+
+[[call_broker.resource]]
+type = "location"
+
+[[call_broker.cell]]
+name = "list"
+kind = "read"
+`
+	var modules []loopholes.PackModule
+	for pack, spec := range map[string]struct{ name, manifest string }{
+		"journal": {"journal", journalShaped(filepath.Join(t.TempDir(), "unused.marker"))},
+		"aws":     {"aws-broker", brokerManifest},
+	} {
+		dir := filepath.Join(t.TempDir(), spec.name)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "loophole.toml"), []byte(spec.manifest), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		modules = append(modules, loopholes.PackModule{Dir: dir, Pack: pack, HostExecApproved: true})
+	}
+	loopholes.SetPackModules(modules)
+
+	userDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(userDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(userDir, paths.UserConfigTOMLName), []byte("packs = [\"journal\", \"aws\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cname := runtime.JailName(ws, "podman-self")
+
+	// Launch with zero grants: journal is zero-grant-skipped (no live grant file),
+	// while aws-broker (a call broker) stays running and has a live grant file.
+	if _, err := config.WriteWorkspaceBootBaseline(ws, "podman-self", jsonx.NewOrderedMap()); err != nil {
+		t.Fatal(err)
+	}
+	launch, launchOut := grantApplyOptions(t, ws)
+	launch.AcceptConfigChanges = true
+	if !launch.checkConfigChanges(jsonx.NewOrderedMap(), "podman") {
+		t.Fatalf("launch gate failed:\n%s", launchOut.String())
+	}
+	set := loopholes.NewHostSet(nil)
+	journalLP, ok := set.Lookup("journal")
+	if !ok || !launch.skippedForZeroGrants(journalLP, "podman", jsonx.NewOrderedMap()) {
+		t.Fatalf("expected journal to be zero-grant-skipped at launch")
+	}
+	brokerLP, ok := set.Lookup("aws-broker")
+	if !ok || launch.skippedForZeroGrants(brokerLP, "podman", jsonx.NewOrderedMap()) {
+		t.Fatalf("expected call-broker aws-broker NOT to be zero-grant-skipped at launch")
+	}
+	body, err := loopholegrant.Merge(nil, launch.loopholeGrantBlock(brokerLP, cname))
+	if err != nil {
+		t.Fatal(err)
+	}
+	brokerLive, _, err := loopholes.WritePrivateSettingsSnapshot(brokerLP, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Now request grants for both and run `yolo config apply`.
+	wsTOML := "[requests.journal]\nread = true\n\n[requests.aws]\nread = true\n"
+	if err := os.WriteFile(filepath.Join(ws, config.WorkspaceTOMLConfigName), []byte(wsTOML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o, buf := grantApplyOptions(t, ws)
+	answer(o, "y")
+	if rc := o.configApply(false); rc != 3 {
+		t.Fatalf("configApply rc = %d, want 3 (journal waits for restart)\n%s", rc, buf.String())
+	}
+
+	// 1. Journal's newly approved grant was recorded in the approval record and reported at next restart.
+	recorded := config.RecordedLoopholeGrants(ws)
+	if !slicesHave(recorded["journal"], "read") {
+		t.Errorf("recorded grants for journal = %v, want [read]", recorded["journal"])
+	}
+	if !strings.Contains(buf.String(), "journal grants (+read): at next restart") {
+		t.Errorf("expected journal next-restart line:\n%s", buf.String())
+	}
+
+	// 2. Running broker's grant file was rewritten live and reported applied now.
+	_, updatedBlock, err := loopholegrant.Read(brokerLive)
+	if err != nil || updatedBlock == nil || updatedBlock.Kinds["read"].Standing != loopholegrant.Granted {
+		t.Fatalf("running broker grant file not live-updated: block=%+v err=%v\n%s", updatedBlock, err, buf.String())
+	}
+	if !strings.Contains(buf.String(), "aws-broker grants (+read): applied now") {
+		t.Errorf("expected aws-broker applied-now line:\n%s", buf.String())
+	}
+}
+
 func slicesHave(l []string, s string) bool {
 	for _, x := range l {
 		if x == s {

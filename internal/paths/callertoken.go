@@ -84,3 +84,21 @@ func LoopholeInertEnv(loophole string) string {
 	}
 	return LoopholeInertEnvPrefix + slug
 }
+
+// LoopholeNoGrantEnvPrefix starts the variable a launch sets in a jail for a selected mediated
+// grant-declaring loophole whose host daemon was skipped because this launch holds zero granted
+// kinds for it (docs/reference/loophole-grants.md LG-D2): YOLO_LOOPHOLE_NO_GRANT_<SLUG>. Its
+// value carries the serialized standing for the client's §5 refusal, so the client prints the
+// exact refusal and exits 64 (PD-7) without dialing a daemon.
+const LoopholeNoGrantEnvPrefix = "YOLO_LOOPHOLE_NO_GRANT_"
+
+// LoopholeNoGrantEnv is loophole's zero-grant refusal variable, its name folded as
+// ServiceEnvSlug folds a service name: `host-processes` → YOLO_LOOPHOLE_NO_GRANT_HOST_PROCESSES.
+// "" for a name that folds to nothing.
+func LoopholeNoGrantEnv(loophole string) string {
+	slug := ServiceEnvSlug(loophole)
+	if slug == "" {
+		return ""
+	}
+	return LoopholeNoGrantEnvPrefix + slug
+}

@@ -63,6 +63,17 @@ const usage = "yolo-log — read the Mac's unified log through yolo-jail.\n" +
 // nothing on this setup (plan PD-8), named by the one derivation the launch uses too.
 var inertEnv = paths.LoopholeInertEnv("macos-log")
 
+// noGrantEnv is set by the launch when the macos-log pack is selected and active on this setup
+// but holds zero granted kinds, so its host daemon was not spawned (LG-D2).
+var noGrantEnv = paths.LoopholeNoGrantEnv("macos-log")
+
+var defaultNoGrantRefusal = loopholegrant.Refusal{
+	Client: "yolo-log",
+	Pack:   "macos-log",
+	Access: "read the Mac's unified log",
+	Kind:   "read",
+}
+
 // refusalExit is a refusal's exit code, the daemon's and the brokers' (plan PD-7).
 const refusalExit = loopholegrant.RefusedExit
 
@@ -93,9 +104,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return refusalExit
 	}
 	if endpoint == "" {
-		// Selected means running, and access is a grant the daemon checks
-		// (docs/reference/loophole-grants.md §4.1, §5): with no endpoint the pack is not
-		// selected. `yolo pack add` adds to the user's packs, never replaces the list.
+		// When the macos-log pack is selected and active here but holds zero granted kinds, the
+		// launch skipped spawning its host daemon and set noGrantEnv with the §5 refusal fields
+		// (docs/reference/loophole-grants.md LG-D2, PD-7).
+		if raw := os.Getenv(noGrantEnv); raw != "" {
+			fmt.Fprint(stderr, loopholegrant.ParseEnvRefusal(raw, defaultNoGrantRefusal).Text())
+			return refusalExit
+		}
+		// Otherwise the pack is not selected. `yolo pack add` adds to the user's packs, never
+		// replaces the list.
 		fmt.Fprint(stderr, "yolo-log: reading the Mac's log is not turned on in this jail, so nothing ran.\n")
 		fmt.Fprint(stderr, "  On the host, the human adds it:      yolo pack add macos-log\n")
 		fmt.Fprint(stderr, "  then this project asks:              yolo request macos-log read\n")

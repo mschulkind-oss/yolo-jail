@@ -48,6 +48,18 @@ const dialTimeout = 30 * time.Second
 // recognizes, so the client never spells the name itself.
 var inertEnv = paths.LoopholeInertEnv("host-processes")
 
+// noGrantEnv is set by the launch when the host-processes pack is selected and active on this
+// setup but holds zero granted kinds, so its host daemon was not spawned (LG-D2).
+var noGrantEnv = paths.LoopholeNoGrantEnv("host-processes")
+
+var defaultNoGrantRefusal = loopholegrant.Refusal{
+	Client:    "yolo-ps",
+	Pack:      "host-processes",
+	Access:    "see host processes",
+	Kind:      "view",
+	ValueNoun: "process names",
+}
+
 // noEndpointMsg is the client's fallback when no endpoint names the daemon (design §5's
 // shape, filled for a loophole whose pack is not selected).
 const noEndpointMsg = "yolo-ps: host process viewing is not turned on in this jail, so nothing ran.\n" +
@@ -92,10 +104,15 @@ func runArgs(args []string) int {
 		ep = os.Getenv("YOLO_SERVICE_HOST_PROCESSES_ENDPOINT")
 	}
 	if ep == "" {
-		// No endpoint is a loophole that is not running here, which means its pack is not
-		// selected: a selected loophole runs, and the daemon itself refuses an ungranted
-		// request with the step its grant file names. So this, the client's own fallback,
-		// names the request and the selection, never a switch.
+		// When the host-processes pack is selected and active here but holds zero granted kinds,
+		// the launch skipped spawning its host daemon and set noGrantEnv with the §5 refusal
+		// fields (docs/reference/loophole-grants.md LG-D2, PD-7).
+		if raw := os.Getenv(noGrantEnv); raw != "" {
+			fmt.Fprint(os.Stderr, loopholegrant.ParseEnvRefusal(raw, defaultNoGrantRefusal).Text())
+			return loopholegrant.RefusedExit
+		}
+		// Otherwise the pack is not selected: this, the client's own fallback, names the
+		// request and the selection, never a switch.
 		fmt.Fprint(os.Stderr, noEndpointMsg)
 		return 2
 	}

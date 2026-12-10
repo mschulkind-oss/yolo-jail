@@ -149,29 +149,144 @@ func (g grantLaunch) spawnAndReadGrantFile(t *testing.T, marker string) (*loopho
 	return block, settings, path, cname
 }
 
-func TestASelectedLoopholePackRunsItsServiceAndGrantsNothing(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), "daemon.marker")
-	g := newGrantLaunch(t, "journal", journalShaped(marker), "", "")
-	g.gate(t)
-	block, _, _, cname := g.spawnAndReadGrantFile(t, marker)
-	if block.Pack != "journal" || block.Workspace != g.ws || block.Container != cname ||
-		block.PID != os.Getpid() || block.LaunchID == "" {
-		t.Errorf("grant block identity %+v, want this launch's", block)
+// TestZeroGrantMediatedLoopholesSkipDaemonAndPublishNoEndpoint pins LG-D2's zero-grant
+// optimization across journal, serial, and host-processes: when a mediated grant-declaring
+// loophole has zero granted kinds for this launch, the launch does NOT plan or spawn its host
+// daemon, does NOT publish its YOLO_SERVICE_<NAME>_ENDPOINT / endpoint file, and DOES pass
+// YOLO_LOOPHOLE_NO_GRANT_<SLUG> so the in-jail client prints §5's refusal and exits 64 (PD-7).
+func TestZeroGrantMediatedLoopholesSkipDaemonAndPublishNoEndpoint(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns a host shell fixture and checks linux host services dir")
 	}
-	if block.Access != "read the host's journal" {
-		t.Errorf("grant block access %q, want the manifest's", block.Access)
+	cases := []struct {
+		name         string
+		access       string
+		kind         string
+		valueNoun    string
+		valued       bool
+		requestable  bool
+		wantStanding loopholegrant.Standing
+		wantEnv      string
+		endpointEnv  string
+	}{
+		{
+			name:         "journal",
+			access:       "read the host's journal",
+			kind:         "read",
+			requestable:  true,
+			wantStanding: loopholegrant.Requestable,
+			wantEnv:      "YOLO_LOOPHOLE_NO_GRANT_JOURNAL",
+			endpointEnv:  "YOLO_SERVICE_JOURNAL_ENDPOINT",
+		},
+		{
+			name:         "serial",
+			access:       "open host serial devices",
+			kind:         "devices",
+			valueNoun:    "device globs",
+			valued:       true,
+			wantStanding: loopholegrant.NotAllowed,
+			wantEnv:      "YOLO_LOOPHOLE_NO_GRANT_SERIAL",
+			endpointEnv:  "YOLO_SERVICE_SERIAL_ENDPOINT",
+		},
+		{
+			name:         "host-processes",
+			access:       "see host processes",
+			kind:         "view",
+			valueNoun:    "process names",
+			valued:       true,
+			wantStanding: loopholegrant.NotAllowed,
+			wantEnv:      "YOLO_LOOPHOLE_NO_GRANT_HOST_PROCESSES",
+			endpointEnv:  "YOLO_SERVICE_HOST_PROCESSES_ENDPOINT",
+		},
 	}
-	want := map[string]loopholegrant.Standing{"read": loopholegrant.Requestable, "read_all": loopholegrant.NotAllowed}
-	if len(block.Kinds) != len(want) {
-		t.Fatalf("grant kinds %+v, want %v", block.Kinds, want)
-	}
-	for kind, standing := range want {
-		if got := block.Kinds[kind]; got.Standing != standing {
-			t.Errorf("kind %s standing %q, want %q (nothing granted with no allow and no request)", kind, got.Standing, standing)
-		}
-	}
-	if block.Kinds["read"].Text != "read your user journal" {
-		t.Errorf("kind read text %q, want the manifest's line", block.Kinds["read"].Text)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			marker := filepath.Join(t.TempDir(), "daemon.marker")
+			var grantExtra string
+			if tc.valued {
+				grantExtra = fmt.Sprintf("valued = true\nvalue_noun = %q\n", tc.valueNoun)
+			}
+			if tc.requestable {
+				grantExtra += "requestable_by_default = true\n"
+			}
+			manifest := fmt.Sprintf(`name = %q
+description = "zero-grant fixture"
+version = 1
+transport = "loopback-tls"
+access = %q
+
+[host_daemon]
+cmd = ["/bin/sh", "-c", %q, "daemon", "{settings}", %q, "{socket}"]
+publishes = "socket"
+
+[[grants]]
+kind = %q
+text = "grant text"
+%s`, tc.name, tc.access, recordSettingsInput+"; exit 3", marker, tc.kind, grantExtra)
+
+			g := newGrantLaunch(t, tc.name, manifest, "", "")
+			g.o.armLaunchRecord()
+			g.gate(t)
+
+			cfg := jsonx.NewOrderedMap()
+			if planned := g.o.plannedLoopholeNames("podman", cfg); slicesHave(planned, tc.name) {
+				t.Errorf("plannedLoopholeNames = %v, must not include zero-grant %s", planned, tc.name)
+			}
+
+			cname := "yolo-zero-grant-" + tc.name + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+			socketsDir := hostServiceSocketsDir(cname, false)
+			t.Cleanup(func() { _ = os.RemoveAll(socketsDir) })
+
+			handles := g.o.startLoopholesMatching(loopholes.NewHostSet(nil), cname, "podman", cfg, g.o.loopholeAllow("podman", cfg))
+			if len(handles) != 0 {
+				t.Errorf("startLoopholesMatching returned %d handles, want 0 for zero-grant %s", len(handles), tc.name)
+			}
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Errorf("host daemon spawned despite zero grants (marker %s exists: %v)", marker, err)
+			}
+			epFile := filepath.Join(socketsDir, tc.name+paths.ServiceEndpointExt)
+			if _, err := os.Stat(epFile); !os.IsNotExist(err) {
+				t.Errorf("endpoint file %s published despite zero grants: %v", epFile, err)
+			}
+
+			// No private grant file written for a skipped daemon, so live apply sees no running daemon.
+			if live, err := loopholegrant.LiveFiles(t.Context(), loopholes.StateDirFor(tc.name), cname, g.ws); err != nil || len(live) != 0 {
+				t.Errorf("LiveFiles = %+v (err %v), want empty for zero-grant-skipped %s", live, err, tc.name)
+			}
+
+			// The in-jail access snapshot still carries the standing for `yolo access`.
+			snap, err := loopholegrant.ReadSnapshot(g.ws, g.o.launchID(), g.ws)
+			if err != nil {
+				t.Fatalf("ReadSnapshot: %v", err)
+			}
+			if len(snap.Loopholes) != 1 || snap.Loopholes[0].Loophole != tc.name ||
+				snap.Loopholes[0].Kinds[tc.kind].Standing != tc.wantStanding {
+				t.Errorf("access snapshot = %+v, want %s %s=%q", snap.Loopholes, tc.name, tc.kind, tc.wantStanding)
+			}
+
+			// Container argv omits YOLO_SERVICE_<NAME>_ENDPOINT and carries YOLO_LOOPHOLE_NO_GRANT_<SLUG>.
+			args := g.o.loopholesRuntimeArgs(cfg, "podman", nil)
+			var noGrantVal string
+			for i := 0; i+1 < len(args); i++ {
+				if args[i] != "-e" {
+					continue
+				}
+				if strings.HasPrefix(args[i+1], tc.endpointEnv+"=") {
+					t.Errorf("argv published %s despite zero grants: %v", tc.endpointEnv, args)
+				}
+				if strings.HasPrefix(args[i+1], tc.wantEnv+"=") {
+					noGrantVal = strings.TrimPrefix(args[i+1], tc.wantEnv+"=")
+				}
+			}
+			if noGrantVal == "" {
+				t.Fatalf("argv missing %s: %v", tc.wantEnv, args)
+			}
+			parsed := loopholegrant.ParseEnvRefusal(noGrantVal, loopholegrant.Refusal{Client: "test-client"})
+			if parsed.Standing != tc.wantStanding || parsed.Pack != tc.name || parsed.Kind != tc.kind || parsed.Access != tc.access {
+				t.Errorf("parsed %s = %+v, want standing=%q pack=%q kind=%q access=%q",
+					tc.wantEnv, parsed, tc.wantStanding, tc.name, tc.kind, tc.access)
+			}
+		})
 	}
 }
 

@@ -71,6 +71,31 @@ func grantDeclaring(set loopholes.Set) []*loopholes.Loophole {
 	return out
 }
 
+// zeroGrantSkippable reports whether lp is a mediated grant-declaring loophole whose host daemon
+// is skipped when this launch holds zero granted kinds for it (docs/reference/loophole-grants.md
+// LG-D2): a pack-shipped manifest host_daemon declaring [[grants]] that is neither a broker
+// (call_broker/brokered) nor an HTTP proxy. Brokers stay running even with zero granted kinds
+// so they can handle interactive doorbells and live-applied grants.
+func zeroGrantSkippable(lp *loopholes.Loophole) bool {
+	return lp != nil &&
+		lp.Source == loopholes.SourcePack &&
+		lp.HostDaemon != nil &&
+		len(lp.Grants) > 0 &&
+		lp.CallBroker == nil &&
+		lp.HTTPProxy == nil &&
+		lp.Brokered == nil
+}
+
+// skippedForZeroGrants reports whether lp's host daemon is omitted for this launch because lp is
+// zeroGrantSkippable and this launch holds zero granted kinds for it.
+func (o *Options) skippedForZeroGrants(lp *loopholes.Loophole, rt string, cfg *jsonx.OrderedMap) bool {
+	if !zeroGrantSkippable(lp) {
+		return false
+	}
+	granted := grantedKinds(o.loopholeGrantStandings(rt, cfg))
+	return len(granted[lp.Name]) == 0
+}
+
 // grantedKinds is the kinds standings hold granted, by loophole name, as loopholes.Set.WithGrants
 // takes them.
 func grantedKinds(standings grantStandings) map[string][]string {
@@ -272,6 +297,64 @@ func (o *Options) loopholeInertEnvArgs(rt string, cfg *jsonx.OrderedMap) []strin
 	return args
 }
 
+// loopholeNoGrantEnv is the jail-env variable (paths.LoopholeNoGrantEnv) of every selected
+// mediated grant-declaring loophole whose host daemon this launch skips because it holds zero
+// granted kinds (docs/reference/loophole-grants.md LG-D2). An inert loophole is left to
+// loopholeInertEnv (PD-8), which takes precedence. Each value encodes the §5 refusal fields so
+// the in-jail client prints the exact refusal and exits 64 (PD-7) without a running host daemon.
+func (o *Options) loopholeNoGrantEnv(rt string, cfg *jsonx.OrderedMap) map[string]string {
+	allow := o.loopholeAllow(rt, cfg)
+	standings := o.loopholeGrantStandings(rt, cfg)
+	out := map[string]string{}
+	for _, lp := range grantDeclaring(loopholes.NewHostSet(loopholes.LaunchBlock(cfg))) {
+		if !zeroGrantSkippable(lp) {
+			continue
+		}
+		if !allow(lp.Name) {
+			continue
+		}
+		if _, unsupported := lp.UnsupportedHereReason(); unsupported {
+			continue
+		}
+		s := summarizeGrants(lp, standings[lp.Name])
+		if len(s.granted) > 0 || s.standing == "" {
+			continue
+		}
+		name := paths.LoopholeNoGrantEnv(lp.Name)
+		if name == "" {
+			continue
+		}
+		st := standings[lp.Name][s.kind.Kind]
+		refusal := loopholegrant.Refusal{
+			Pack:      packOf(lp),
+			Access:    lp.Access,
+			Kind:      s.kind.Kind,
+			ValueNoun: s.kind.ValueNoun,
+			Values:    append([]string(nil), st.Values...),
+			Standing:  loopholegrant.Standing(s.standing),
+		}
+		if encoded := refusal.MarshalEnv(); encoded != "" {
+			out[name] = encoded
+		}
+	}
+	return out
+}
+
+// loopholeNoGrantEnvArgs is loopholeNoGrantEnv as container `-e` pairs, sorted by name.
+func (o *Options) loopholeNoGrantEnvArgs(rt string, cfg *jsonx.OrderedMap) []string {
+	env := o.loopholeNoGrantEnv(rt, cfg)
+	names := make([]string, 0, len(env))
+	for name := range env {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var args []string
+	for _, name := range names {
+		args = append(args, "-e", name+"="+env[name])
+	}
+	return args
+}
+
 // grantSummary is what one grant-declaring loophole holds, as the disclosure and the briefing
 // say it: the kinds granted (with any values), or else the one kind whose step is shown, chosen
 // pending over requestable over not_allowed, in declaration order.
@@ -349,7 +432,7 @@ func (s grantSummary) disclosureLines(lp *loopholes.Loophole) []string {
 		return nil
 	}
 	verb := "selected"
-	if lp.Mediated() {
+	if lp.Mediated() && !zeroGrantSkippable(lp) {
 		verb = "running"
 	}
 	pack := packOf(lp)

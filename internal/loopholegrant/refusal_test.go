@@ -90,3 +90,43 @@ func TestRefusalTextInert(t *testing.T) {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestMarshalAndParseEnvRefusalRoundTripAndFailClosed(t *testing.T) {
+	defaults := Refusal{
+		Client:    "yolo-serial",
+		Pack:      "serial",
+		Access:    "open host serial devices",
+		Kind:      "devices",
+		ValueNoun: "device globs",
+	}
+	orig := Refusal{
+		Pack:      "serial",
+		Access:    "open host serial devices",
+		Kind:      "devices",
+		ValueNoun: "device globs",
+		Values:    []string{"/dev/ttyUSB*"},
+		Standing:  Pending,
+	}
+	encoded := orig.MarshalEnv()
+	if encoded == "" {
+		t.Fatal("MarshalEnv returned empty string")
+	}
+	got := ParseEnvRefusal(encoded, defaults)
+	want := orig
+	want.Client = defaults.Client
+	if got.Text() != want.Text() {
+		t.Fatalf("round-trip text:\n%s\nwant:\n%s", got.Text(), want.Text())
+	}
+
+	// Malformed JSON fails closed to NotAllowed using defaults.
+	bad := ParseEnvRefusal("not-json", defaults)
+	if bad.Standing != NotAllowed || bad.Client != "yolo-serial" || bad.Pack != "serial" {
+		t.Errorf("malformed env parsed as %+v, want NotAllowed with defaults", bad)
+	}
+
+	// A spoofed Granted standing in a zero-grant env var fails closed to NotAllowed.
+	spoofed := Refusal{Pack: "serial", Kind: "devices", Standing: Granted}.MarshalEnv()
+	if parsed := ParseEnvRefusal(spoofed, defaults); parsed.Standing != NotAllowed {
+		t.Errorf("spoofed Granted parsed as %q, want %q", parsed.Standing, NotAllowed)
+	}
+}
