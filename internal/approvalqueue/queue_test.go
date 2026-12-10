@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"io/fs"
 	"net/http"
@@ -15,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -374,9 +374,24 @@ func TestNoSecretResidueEndToEnd(t *testing.T) {
 	t.Chdir(ws)
 
 	rec := filepath.Join(base, "rec.jsonl")
+	jsonRuns := []fakeyolo.Run{{Stdout: populated}}
+	var jsonPipe string
+	if runtime.GOOS == "linux" {
+		jsonPipe = filepath.Join(base, "json2.fifo")
+		if err := syscall.Mkfifo(jsonPipe, 0o600); err != nil {
+			t.Fatalf("mkfifo %s: %v", jsonPipe, err)
+		}
+		// Run 0 is the pre-server startup snapshot (must exit before "Open:" is printed).
+		// Run 1 is held open on jsonPipe so /proc/<pid>/environ is inspected deterministically.
+		jsonRuns = []fakeyolo.Run{
+			{Stdout: populated},
+			{Stdout: populated, WaitExitPipe: jsonPipe},
+			{Stdout: populated},
+		}
+	}
 	fake := fakeyolo.Install(t, fakeyolo.Script{
 		Record: rec,
-		JSON:   []fakeyolo.Run{{Stdout: populated}},
+		JSON:   jsonRuns,
 		Watch:  []fakeyolo.Run{{Stdout: watchFile, Block: true}},
 	})
 
@@ -489,8 +504,9 @@ func TestNoSecretResidueEndToEnd(t *testing.T) {
 	scanTreeForSecrets(t, roots, "", code, tok.Token)
 
 	// Wait for at least one watch child and two json children so all child paths are exercised.
+	var calls []fakeyolo.Call
 	for {
-		calls := fakeyolo.Calls(t, rec)
+		calls = fakeyolo.Calls(t, rec)
 		var watches, jsons int
 		for _, c := range calls {
 			switch c.Mode {
@@ -509,7 +525,6 @@ func TestNoSecretResidueEndToEnd(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	calls := fakeyolo.Calls(t, rec)
 	for _, c := range calls {
 		for _, a := range c.Args {
 			if strings.Contains(a, code) || strings.Contains(a, tok.Token) {
@@ -524,16 +539,11 @@ func TestNoSecretResidueEndToEnd(t *testing.T) {
 	}
 
 	if runtime.GOOS == "linux" {
-		checkProc := func(pid int, required bool) {
+		checkProc := func(pid int) {
 			for _, name := range []string{"cmdline", "environ"} {
 				p := filepath.Join("/proc", strconv.Itoa(pid), name)
 				b, err := os.ReadFile(p)
 				if err != nil {
-					// Short-lived non-watch children may already have exited or be in zombie/teardown
-					// state, where Linux returns ENOENT or EACCES on /proc/<pid>/environ.
-					if !required && (errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission)) {
-						continue
-					}
 					t.Fatalf("reading %s: %v", p, err)
 				}
 				for _, s := range []string{code, tok.Token} {
@@ -543,18 +553,35 @@ func TestNoSecretResidueEndToEnd(t *testing.T) {
 				}
 			}
 		}
-		checkProc(os.Getpid(), true)
+		checkProc(os.Getpid())
 		watchChecked := false
+		jsonCount := 0
+		secondJSONChecked := false
 		for _, c := range calls {
-			if c.Mode == "watch" {
-				checkProc(c.Pid, true)
+			switch c.Mode {
+			case "watch":
+				checkProc(c.Pid)
 				watchChecked = true
-			} else {
-				checkProc(c.Pid, false)
+			case "json":
+				jsonCount++
+				if jsonCount == 2 {
+					checkProc(c.Pid)
+					secondJSONChecked = true
+				}
 			}
+		}
+		f, err := os.OpenFile(jsonPipe, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatalf("opening release pipe %s: %v", jsonPipe, err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatalf("closing release pipe %s: %v", jsonPipe, err)
 		}
 		if !watchChecked {
 			t.Fatal("did not inspect any watch child in /proc")
+		}
+		if !secondJSONChecked {
+			t.Fatal("did not inspect second json child in /proc")
 		}
 	}
 

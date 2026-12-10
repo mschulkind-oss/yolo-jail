@@ -7,6 +7,7 @@ package fakeyolo
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,15 +43,16 @@ const EnvScript = "FAKE_YOLO_SCRIPT"
 
 // Run is one replayed invocation.
 type Run struct {
-	Stdout      string `json:"stdout,omitempty"`      // file whose bytes are printed
-	StdoutText  string `json:"stdout_text,omitempty"` // or literal text
-	Stderr      string `json:"stderr,omitempty"`
-	Exit        int    `json:"exit,omitempty"`
-	Hang        bool   `json:"hang,omitempty"`         // block before printing anything
-	Block       bool   `json:"block,omitempty"`        // after printing, block until killed (watch)
-	WaitFile    string `json:"wait_file,omitempty"`    // block until this file exists
-	StderrAfter string `json:"stderr_after,omitempty"` // printed after stdout
-	Grandchild  bool   `json:"grandchild,omitempty"`   // start a child of its own, in the same process group
+	Stdout       string `json:"stdout,omitempty"`      // file whose bytes are printed
+	StdoutText   string `json:"stdout_text,omitempty"` // or literal text
+	Stderr       string `json:"stderr,omitempty"`
+	Exit         int    `json:"exit,omitempty"`
+	Hang         bool   `json:"hang,omitempty"`           // block before printing anything
+	Block        bool   `json:"block,omitempty"`          // after printing, block until killed (watch)
+	WaitFile     string `json:"wait_file,omitempty"`      // block until this file exists
+	WaitExitPipe string `json:"wait_exit_pipe,omitempty"` // after printing, block until this FIFO is opened for writing and closed
+	StderrAfter  string `json:"stderr_after,omitempty"`   // printed after stdout
+	Grandchild   bool   `json:"grandchild,omitempty"`     // start a child of its own, in the same process group
 }
 
 // Script is what the fake does. The nth call of a mode uses entry n, the last entry repeating.
@@ -149,6 +151,15 @@ func play(s Script, args []string) int {
 	}
 	if r.Block {
 		blockForever()
+	}
+	if r.WaitExitPipe != "" {
+		f, err := os.Open(r.WaitExitPipe)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "fake yolo: wait_exit_pipe:", err)
+			return 99
+		}
+		_, _ = io.Copy(io.Discard, f)
+		_ = f.Close()
 	}
 	return r.Exit
 }
