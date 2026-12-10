@@ -21,20 +21,80 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
+// Package-level seams for manifest I/O so regression tests can pin single-load/single-save
+// behavior across the pack render loop through applyHostSurveyed.
+var (
+	loadHostFilesManifest = hostskills.LoadManifest
+	saveHostFilesManifest = func(m *hostskills.Manifest, path string) error { return m.Save(path) }
+)
+
+// hostFilesManifest shares one loaded hostskills.Manifest across all packs in a single
+// applyHostSurveyed pack render loop so the ownership record is read and written at most once
+// per apply instead of once per pack.
+type hostFilesManifest struct {
+	path    string
+	man     *hostskills.Manifest
+	loadErr error
+	loaded  bool
+	warned  bool
+	dirty   bool
+}
+
+func newHostFilesManifest(path string) *hostFilesManifest {
+	return &hostFilesManifest{path: path}
+}
+
+func (m *hostFilesManifest) load() (*hostskills.Manifest, error) {
+	if !m.loaded {
+		m.man, m.loadErr = loadHostFilesManifest(m.path)
+		m.loaded = true
+	}
+	return m.man, m.loadErr
+}
+
+func (m *hostFilesManifest) warnLoadError(pr richtext.Printer) {
+	if m.loadErr != nil && !m.warned {
+		m.warned = true
+		pr.Printf("  [yellow]⚠ files: %v — treating every existing path as yours[/yellow]", m.loadErr)
+	}
+}
+
+func (m *hostFilesManifest) save(pr richtext.Printer) {
+	if !m.dirty || !m.loaded || m.man == nil {
+		return
+	}
+	if err := saveHostFilesManifest(m.man, m.path); err != nil {
+		pr.Printf("  [yellow]⚠ files: could not save the ownership record: %v[/yellow]", err)
+		pr.Printf("  [dim]  (the files were written; the next apply will treat them as " +
+			"yours and leave them alone)[/dim]")
+	}
+}
+
 // applyHostFiles writes one pack's `files` contributions into the real home and prints one
 // line per file. write=false is the observe posture.
-//
-// The manifest is loaded and saved HERE rather than threaded from the caller because a
-// corrupt or missing record must fail closed independently: a files render that cannot prove
-// ownership refuses and touches nothing, which is the correct outcome whether or not skill
-// delivery in the same run had the same problem.
 //
 // packs is the whole selection, which a PATCHED EXTENSION's owning agent pack is read from: its arm
 // is renderHostTrees (hosttrees.go), since the plain render skips a contribution with no `from`.
 func applyHostFiles(pr richtext.Printer, errw io.Writer, p *packload.Pack, packs []*packload.Pack, home, stamp string,
 	write bool, survey *hostApplySurvey) int {
-	manPath := hostSkillsManifestPath()
-	man, err := hostskills.LoadManifest(manPath)
+	batch := newHostFilesManifest(hostSkillsManifestPath())
+	rc := applyHostFilesWithManifest(pr, errw, p, packs, home, stamp, write, survey, batch)
+	if write {
+		batch.save(pr)
+	}
+	return rc
+}
+
+// applyHostFilesWithManifest is applyHostFiles backed by a caller-owned hostFilesManifest so
+// applyHostSurveyed loads and saves the ownership record at most once across its pack loop.
+// A corrupt or missing record still fails closed independently of skill delivery: LoadManifest
+// returns an empty manifest alongside the error so every existing path is treated as the user's.
+func applyHostFilesWithManifest(pr richtext.Printer, errw io.Writer, p *packload.Pack, packs []*packload.Pack,
+	home, stamp string, write bool, survey *hostApplySurvey, batch *hostFilesManifest) int {
+	if batch == nil {
+		batch = newHostFilesManifest(hostSkillsManifestPath())
+	}
+	man, err := batch.load()
 	if !declaresKind(p, packdecl.KindFiles) && (err != nil || !ownsFilesEntry(man, p.Name)) {
 		// Nothing to render, and nothing an earlier render of this pack wrote that the retire
 		// (entrypoint.RenderHostFiles) could act on: a pack that STOPPED declaring `files`
@@ -42,9 +102,7 @@ func applyHostFiles(pr richtext.Printer, errw io.Writer, p *packload.Pack, packs
 		// check. Quiet on an unreadable record, which a pack that renders files reports.
 		return 0
 	}
-	if err != nil {
-		pr.Printf("  [yellow]⚠ files: %v — treating every existing path as yours[/yellow]", err)
-	}
+	batch.warnLoadError(pr)
 
 	results, rerr := entrypoint.RenderHostFiles(p, home, entrypoint.HostFilesRequest{
 		Manifest: man,
@@ -96,11 +154,7 @@ func applyHostFiles(pr richtext.Printer, errw io.Writer, p *packload.Pack, packs
 			"  [cyan]%-20s[/cyan] %s  [dim]%s[/dim]", r.Surface, r.Action, r.Path)
 	}
 	if write {
-		if err := man.Save(manPath); err != nil {
-			pr.Printf("  [yellow]⚠ files: could not save the ownership record: %v[/yellow]", err)
-			pr.Printf("  [dim]  (the files were written; the next apply will treat them as " +
-				"yours and leave them alone)[/dim]")
-		}
+		batch.dirty = true
 	}
 	return 0
 }

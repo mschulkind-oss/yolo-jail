@@ -441,6 +441,7 @@ func refuseJSONForActingApply(errw io.Writer) int {
 
 func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Reader,
 	survey *hostApplySurvey) int {
+	defer hostApplySpan("host_apply.render.survey").End()
 	pr := richtext.Printer{W: out, Color: color}
 	// The roll-up is always collected, even when the caller wants none: the observe posture
 	// ends with it, and a nil survey there would mean the dry run could not report the very
@@ -526,25 +527,33 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 		// Each stage's failure is noted for the verdict, as below the branch: an empty `packs`
 		// whose retire failed exited 1 under "No packs configured — nothing to apply, and nothing
 		// left to retire."
+		userFilesSp := hostApplySpan("host_apply.render.user_files")
 		rc := applyHostUserFiles(pr, survey, userFiles, home, write)
+		userFilesSp.End()
+		briefingsSp := hostApplySpan("host_apply.render.briefings")
 		if brc := applyHostBriefings(pr, out, stdin, nil, embeddedPacksForPrune(), empty, true,
 			home, stamp, write, nil, nil, survey); brc != 0 {
 			rc = brc
 			survey.noteStageFailure(stageBriefing)
 		}
+		briefingsSp.End()
 		// nil lsp_servers: with no pack there is no skills destination to deliver Claude's LSP
 		// plugin into, so every plugin a previous apply wrote is retired with the rest.
+		skillsSp := hostApplySpan("host_apply.render.skills")
 		if src := applyHostSkills(pr, out, stdin, nil, embeddedPacksForPrune(), empty, empty, true,
 			home, stamp, write, nil, nil, userCfg, nil, survey); src != 0 {
 			rc = src
 			survey.noteStageFailure(stageSkills)
 		}
+		skillsSp.End()
+		retireSp := hostApplySpan("host_apply.render.retire")
 		if prc := pruneDroppedPackOutput(pr, out, stdin, embeddedPacksForPrune(), empty,
 			home, stamp, write,
 			planOverlayKeyRetirement(pr, packload.Embedded(), empty, nil, home), survey); prc != 0 {
 			rc = prc
 			survey.noteStageFailure(stageRetire)
 		}
+		retireSp.End()
 		// Wrappers too, and for this branch's own stated reason: with no pack configured
 		// there is no program left to wrap, so every wrapper on the user's PATH is an
 		// orphan pointing at something nothing will reinstall. Leaving them behind is
@@ -640,6 +649,8 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// as a jail launch stages it. The fetch already happened at the command's entry
 	// (refreshHostPacks, before applyHostFormatted), not in this render, which the launch gate's
 	// observe pass also runs inside a one-second budget.
+	resolveSp := hostApplySpan("host_apply.render.resolve")
+	defer resolveSp.End()
 	sel := selectHostPacksFrom(entries, entryProblems, resolveConfiguredPack, config.UserScopeSelection())
 	for _, e := range entries {
 		configured[e.Name] = true
@@ -907,6 +918,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// that fails refuses the apply before anything is written, in both postures (HC-D7): it is
 	// an input every derived surface shares.
 	inputs, cerr := composeHostInputs(config.UserScopeConfigOrEmpty(), loaded, home)
+	resolveSp.End()
 	if cerr != nil {
 		pr.Printf("[bold red]host apply: refused — %v. Nothing was written.[/bold red]", cerr)
 		survey.noteStageFailure(stageInputs)
@@ -932,6 +944,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// It is also the ONE COLLECTOR: it records what it learned in the survey as it goes, so
 	// the gate below, the verdict's counts and the per-contribution lines are three renderings
 	// of one answer rather than three walks that could disagree about which binary is missing.
+	depsSp := hostApplySpan("host_apply.render.deps")
 	deps := probeHostDeps(loaded, hostFields, survey)
 
 	// THE DEPENDENCY GATE (the dependency rule), and it comes FIRST — before the one-way door, and
@@ -945,9 +958,11 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// names them in its verdict, exits 0 and never prompts (OQ-RO5): its output IS the finding.
 	if write {
 		if grc := gateHostDeps(pr, out, stdin, deps, survey); grc != 0 {
+			depsSp.End()
 			return grc
 		}
 	}
+	depsSp.End()
 
 	// THE ONE-WAY DOOR. Before writing anything, ask an observe pass what an --assert would
 	// destroy, and if the answer is "a value yolo has never asserted in this home", require a
@@ -955,8 +970,11 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// that things will be lost and wait for confirm" — warn-and-confirm, not warn-and-refuse.
 	// See confirmHostLosses for the three properties that make it not-noise.
 	if write {
-		if confirmed, keep := confirmHostLosses(pr, out, stdin, loaded, home, overlays,
-			inputs.inputs); !confirmed {
+		lossSp := hostApplySpan("host_apply.render.confirm_losses")
+		confirmed, keep := confirmHostLosses(pr, out, stdin, loaded, home, overlays,
+			inputs.inputs)
+		lossSp.End()
+		if !confirmed {
 			pr.Printf("[bold red]host apply: not confirmed — nothing was written.[/bold red]")
 			// ONE remedy string, read here and at the two other places this sentence used to
 			// be written out (the per-surface loss line and confirmHostLosses' own trailer).
@@ -1000,13 +1018,18 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// one file's prose.
 	// The lsp_servers table the composition above carries (jail-only paths already left out and
 	// named), for Claude's yolo-lsp plugin — written beside the composed skills (applyHostLSPPlugin).
+	skillsSp := hostApplySpan("host_apply.render.skills")
 	if src := applyHostSkills(pr, out, stdin, loaded, candidates, active, configured, resolvedAll,
 		home, stamp, write, reloadPacks, inputs.lsp, userCfg, delivery, survey); src != 0 {
 		rc = src
 		survey.noteStageFailure(stageSkills)
 	}
 	refreshHostMCPSignIn(inputs.inputs, userCfg, loaded, home)
+	skillsSp.End()
 
+	packsSp := hostApplySpan("host_apply.render.packs")
+	filesManifest := newHostFilesManifest(hostSkillsManifestPath())
+	var filesDur, configsDur time.Duration
 	for _, p := range loaded {
 		// Account for EVERY kind the pack declares. Three outcomes, and the invariant is that
 		// there is no fourth: named once above — as a kind `yolo host --` delivers at launch, or
@@ -1035,14 +1058,18 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 			// per-contribution rendering is the auditor's third copy.
 			detail(pr, "%s", packDeps.depLine(c))
 		}
-		if frc := applyHostFiles(pr, errw, p, loaded, home, stamp, write, survey); frc != 0 {
+		filesStart := time.Now()
+		if frc := applyHostFilesWithManifest(pr, errw, p, loaded, home, stamp, write, survey, filesManifest); frc != 0 {
 			rc = frc // attributed to p by applyHostFiles itself
 		}
+		filesDur += time.Since(filesStart)
 		// THE DECLARED CONTRACT, read once per invocation and passed down: it is what selects
 		// the mechanism each surface renders through (render.HostOwnership).
+		cfgStart := time.Now()
 		results, rerr := entrypoint.RenderHostPack(p, home, hostOwnership(), !write, overlays,
 			inputs.inputs)
 		if rerr != nil {
+			configsDur += time.Since(cfgStart)
 			// A tier-3 BLOCKER, and it has to reach the verdict: this pack's surfaces are
 			// absent from every count below, so a verdict built from those counts alone
 			// would claim a completed apply out of a traversal that lost a pack. Stated ONCE,
@@ -1064,19 +1091,32 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 		for _, r := range results {
 			reportConfigResult(pr, survey, p.Name, r, home, write)
 		}
+		configsDur += time.Since(cfgStart)
 	}
+	if write {
+		saveStart := time.Now()
+		filesManifest.save(pr)
+		filesDur += time.Since(saveStart)
+	}
+	hostApplyRecord("host_apply.render.files", filesDur)
+	hostApplyRecord("host_apply.render.configs", configsDur)
+	packsSp.End()
 	// THE USER'S OWN host_files ENTRIES, after the packs' surfaces and through the same loop and
 	// report (OQ-NC8): a config surface like theirs, owned by the user rather than a pack.
+	userFilesSp := hostApplySpan("host_apply.render.user_files")
 	if urc := applyHostUserFiles(pr, survey, userFiles, home, write); urc != 0 {
 		rc = urc
 	}
+	userFilesSp.End()
 
 	// Compose briefing after the pack-wide skill and config passes.
+	briefingsSp := hostApplySpan("host_apply.render.briefings")
 	if brc := applyHostBriefings(pr, out, stdin, loaded, candidates, active, resolvedAll,
 		home, stamp, write, reloadPacks, delivery, survey); brc != 0 {
 		rc = brc
 		survey.noteStageFailure(stageBriefing)
 	}
+	briefingsSp.End()
 
 	// Retire the SKILLS, FILES, and CONFIG-OVERLAY KEYS a dropped pack left in the home. After
 	// the briefing prune, not folded into it: a briefing block's removal restores the file's own
@@ -1088,6 +1128,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	// The key half is PLANNED first and committed inside the prune, so both halves appear in one
 	// prompt rather than each getting its own [y/N] for the same edit to `packs`. `configured`,
 	// not `active`, for the same offline-remote reason the path half uses it.
+	retireSp := hostApplySpan("host_apply.render.retire")
 	keys := planOverlayKeyRetirement(pr, candidates, configured, overlays, home)
 	if prc := pruneDroppedPackOutput(
 		pr, out, stdin, candidates, configured, home, stamp, write, keys, survey); prc != 0 {
@@ -1095,6 +1136,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 		survey.noteStageFailure(stageRetire)
 	}
 	noteRetainedHostTreeVersions(pr, write)
+	retireSp.End()
 	// Launch wrappers, last: they are the only stage that writes OUTSIDE the composed
 	// surfaces, and generating them after the surfaces means a wrapper never appears for
 	// a pack whose own apply just failed. Silent unless opted in (§5.5).

@@ -466,3 +466,88 @@ func TestApplyRefusesTimingAwayFromTheHost(t *testing.T) {
 		}
 	}
 }
+
+// host_apply.render records sub-stage spans for its major phases so slow applies localize to
+// advance_trees, patch_preflight, resolve, deps, confirm_losses, skills, packs/files/configs,
+// user_files, briefings, or retire rather than one opaque host_apply.render interval.
+func TestHostApplyTimingRecordsRenderSubStages(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cfg    string
+		argv   []string
+		stages []string
+	}{
+		{
+			name: "dry run with pack",
+			cfg:  `{"packs": ["pi"], "host_management": "own"}`,
+			argv: []string{"apply", "--timing"},
+			stages: []string{
+				"host_apply.render",
+				"host_apply.render.survey",
+				"host_apply.render.resolve",
+				"host_apply.render.deps",
+				"host_apply.render.skills",
+				"host_apply.render.packs",
+				"host_apply.render.files",
+				"host_apply.render.configs",
+				"host_apply.render.user_files",
+				"host_apply.render.briefings",
+				"host_apply.render.retire",
+			},
+		},
+		{
+			name: "assert with pack",
+			cfg:  `{"packs": ["pi"], "host_management": "own"}`,
+			argv: []string{"apply", "--assert", "--timing"},
+			stages: []string{
+				"host_apply.render",
+				"host_apply.render.advance_trees",
+				"host_apply.render.patch_preflight",
+				"host_apply.render.survey",
+				"host_apply.render.resolve",
+				"host_apply.render.deps",
+				"host_apply.render.confirm_losses",
+				"host_apply.render.skills",
+				"host_apply.render.packs",
+				"host_apply.render.files",
+				"host_apply.render.configs",
+				"host_apply.render.user_files",
+				"host_apply.render.briefings",
+				"host_apply.render.retire",
+			},
+		},
+		{
+			name: "no pack",
+			cfg:  `{"host_management": "own"}`,
+			argv: []string{"apply", "--timing"},
+			stages: []string{
+				"host_apply.render",
+				"host_apply.render.survey",
+				"host_apply.render.user_files",
+				"host_apply.render.briefings",
+				"host_apply.render.skills",
+				"host_apply.render.retire",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, cwd := timingHome(t, tc.cfg)
+			stubDeclaredBins(t)
+			var out, errw bytes.Buffer
+			if rc := hostMain(tc.argv, &out, &errw, false, strings.NewReader("y\n")); rc != 0 {
+				t.Fatalf("rc = %d\nstdout:\n%s\nstderr:\n%s", rc, out.String(), errw.String())
+			}
+			data, err := os.ReadFile(run.HostNotchPerfLogPath())
+			if err != nil {
+				t.Fatalf("read perf log: %v", err)
+			}
+			for _, name := range tc.stages {
+				if !strings.Contains(errw.String(), "  "+name+"\n") || !strings.Contains(string(data), "end    "+name) {
+					t.Errorf("%s is missing from the table or the file:\nstderr:\n%s\nfile:\n%s",
+						name, errw.String(), data)
+				}
+			}
+			assertNoWorkspaceState(t, cwd)
+		})
+	}
+}

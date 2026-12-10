@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -141,14 +142,24 @@ func hostApplyRefreshAndRender(out, errw io.Writer, color, write bool, stdin io.
 	// One act (PF-D57): a Ctrl-C that ends an extension's wait here ends the floor stage's patched
 	// forks' waits too.
 	act := &run.ActInterrupt{}
-	if write && deferred == "" && !advanceHostTrees(errw, color, "", act) {
-		return 1
+	if write && deferred == "" {
+		advSp := hostApplySpan("host_apply.render.advance_trees")
+		ok := advanceHostTrees(errw, color, "", act)
+		advSp.End()
+		if !ok {
+			return 1
+		}
 	}
 	// PF-D81 BEFORE THE FIRST WRITE: a patched fork's recorded patch failure stops the apply here, and
 	// so does a patched extension's in the apply `yolo pack update` runs, which advances none.
-	if write && !hostPatchPreflight(errw, selectConfiguredHostPacks().packs, "the host apply",
-		"yolo host apply --assert", "", deferred != "", act) {
-		return 1
+	if write {
+		preSp := hostApplySpan("host_apply.render.patch_preflight")
+		ok := hostPatchPreflight(errw, selectConfiguredHostPacks().packs, "the host apply",
+			"yolo host apply --assert", "", deferred != "", act)
+		preSp.End()
+		if !ok {
+			return 1
+		}
 	}
 	return applyHostFormattedDeferring(out, errw, color, write, stdin, format, deferred, act)
 }
@@ -163,6 +174,9 @@ var hostApplyPerf *perf.Log
 
 // hostApplySpan starts one of the running host apply's spans.
 func hostApplySpan(name string) *perf.Span { return hostApplyPerf.Span(name) }
+
+// hostApplyRecord records an accumulated duration under the running host apply's perf log.
+func hostApplyRecord(name string, dur time.Duration) { hostApplyPerf.Record(name, dur) }
 
 // startHostApplyTiming opens a host apply's timing surface (run.HostNotchTimingLog: the jail
 // launch's two gates, the machine-wide file) and returns the function that ends it with the

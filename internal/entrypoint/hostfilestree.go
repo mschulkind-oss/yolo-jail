@@ -24,7 +24,9 @@ package entrypoint
 // back rather than the user's work.
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -33,6 +35,30 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
+
+// Package-level seams for per-file source/dest disk reads so tests can pin that
+// renderOneHostFile reads each file at most once across provenance, unchanged, and write steps.
+var (
+	readHostFileSource = readSourceFile
+	readHostFileDest   = readRegularFileNoFollow
+)
+
+func readSourceFile(path string) ([]byte, os.FileInfo, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return nil, nil, err
+	}
+	return data, fi, nil
+}
 
 // HostFilesRequest carries what a host `files` render needs beyond the pack itself: the
 // ownership record and the archive, both of which belong to the caller (the CLI owns path
@@ -93,7 +119,8 @@ func RenderHostFiles(p *packload.Pack, homeDir string, req HostFilesRequest, obs
 			fp = loaded
 		}
 		src := filepath.Join(p.Root, filepath.FromSlash(c.From))
-		if _, err := os.Stat(src); err != nil {
+		srcInfo, err := os.Stat(src)
+		if err != nil {
 			// A missing source is a pack-authoring problem (an `only`/`exclude` filter that
 			// removed the tree, a typo'd `from`), not grounds to fail the whole apply. Warn
 			// by name — the jail path treats this the same way.
@@ -104,7 +131,7 @@ func RenderHostFiles(p *packload.Pack, homeDir string, req HostFilesRequest, obs
 			})
 			continue
 		}
-		files, err := relFilesUnder(src)
+		files, err := relFilesUnder(src, srcInfo)
 		if err != nil {
 			return out, err
 		}
@@ -176,6 +203,32 @@ func renderOneHostFile(pack, srcPath, dest, root string, prov *hostFileProvenanc
 		return res
 	}
 
+	// Cache source and destination reads across provenance, unchanged, and write steps so each
+	// file is read from disk at most once per renderOneHostFile call.
+	var (
+		srcLoaded  bool
+		srcData    []byte
+		srcInfo    os.FileInfo
+		srcErr     error
+		destLoaded bool
+		destData   []byte
+		destErr    error
+	)
+	readSrc := func() ([]byte, os.FileInfo, error) {
+		if !srcLoaded {
+			srcData, srcInfo, srcErr = readHostFileSource(srcPath)
+			srcLoaded = true
+		}
+		return srcData, srcInfo, srcErr
+	}
+	readDest := func() ([]byte, error) {
+		if !destLoaded {
+			destData, destErr = readHostFileDest(dest)
+			destLoaded = true
+		}
+		return destData, destErr
+	}
+
 	replacePristineOlder := false
 	if occupied && !owned {
 		if req.Manifest != nil {
@@ -188,8 +241,8 @@ func renderOneHostFile(pack, srcPath, dest, root string, prov *hostFileProvenanc
 			res.Action = "refused: exists and is not a regular file; to let yolo manage it: mv it aside, then run yolo host apply"
 			return res
 		}
-		srcBytes, sErr := os.ReadFile(srcPath)
-		existingBytes, eErr := readRegularFileNoFollow(dest)
+		srcBytes, _, sErr := readSrc()
+		existingBytes, eErr := readDest()
 		if sErr != nil || eErr != nil {
 			res.Action = "refused: exists and yolo has no record of writing it — left untouched; to let yolo manage it: mv it aside, then run yolo host apply"
 			return res
@@ -245,8 +298,8 @@ func renderOneHostFile(pack, srcPath, dest, root string, prov *hostFileProvenanc
 	// HAI-D3: even if yolo previously owned the path, never downgrade a file the upstream
 	// installer upgraded to a newer marker.
 	if occupied && owned && prov != nil && fi.Mode().IsRegular() {
-		if srcBytes, sErr := os.ReadFile(srcPath); sErr == nil {
-			if existingBytes, eErr := readRegularFileNoFollow(dest); eErr == nil {
+		if srcBytes, _, sErr := readSrc(); sErr == nil {
+			if existingBytes, eErr := readDest(); eErr == nil {
 				if disp, newerMarker := ClassifyExistingHostFile(srcBytes, existingBytes, &prov.File, prov.MarkerKey); disp == HostFileNewerMarker {
 					if !observe && req.Manifest != nil {
 						req.Manifest.Forget(dest)
@@ -269,25 +322,33 @@ func renderOneHostFile(pack, srcPath, dest, root string, prov *hostFileProvenanc
 	// it when nothing changed trains the reader to skip the one line that should stop them,
 	// and buries a REAL archive among the noise. Compared BEFORE the observe branch so a
 	// dry-run predicts the same no-op rather than promising a render it would not do.
-	if occupied && owned && !hostskills.Changed(srcPath, dest) {
-		res.Action = "unchanged"
-		if _, has := req.Manifest.Digest(dest); !has && !observe {
-			// A path an older yolo recorded without a digest: it matches the pack's source now,
-			// so its bytes are yolo's, and recording them is what lets a later retire prove it.
-			if d, err := fileDigest(dest); err == nil {
-				req.Manifest.RecordDigest(dest, d)
+	//
+	// Reuse the cached source and destination bytes rather than calling hostskills.Changed,
+	// preserving its exact regular-file + exec-bit + byte-equality semantics (and treating any
+	// read error or non-regular destination as changed).
+	if occupied && owned && fi.Mode().IsRegular() {
+		srcBytes, sInfo, sErr := readSrc()
+		existingBytes, eErr := readDest()
+		if sErr == nil && eErr == nil && sInfo.Mode().IsRegular() &&
+			(sInfo.Mode().Perm()&0o111 != 0) == (fi.Mode().Perm()&0o111 != 0) &&
+			bytes.Equal(srcBytes, existingBytes) {
+			res.Action = "unchanged"
+			if _, has := req.Manifest.Digest(dest); !has && !observe {
+				// A path an older yolo recorded without a digest: it matches the pack's source now,
+				// so its bytes are yolo's, and recording them is what lets a later retire prove it.
+				req.Manifest.RecordDigest(dest, bytesDigest(existingBytes))
 			}
+			if _, has := req.Manifest.Root(dest); !has && root != "" && !observe {
+				req.Manifest.RecordRoot(dest, root) // the same backfill, for the sweep's bound
+			}
+			return res
 		}
-		if _, has := req.Manifest.Root(dest); !has && root != "" && !observe {
-			req.Manifest.RecordRoot(dest, root) // the same backfill, for the sweep's bound
-		}
-		return res
 	}
 
 	// Past the two no-op branches above, the write is real: an absent path gets created, and an
 	// owned-but-differing (or pristine-older) one gets replaced. So the change predicate is
 	// simply "we got here" (HostRenderResult.WouldChange) — the content comparison that decides
-	// it is hostskills.Changed, three lines up, and it is the same digest the archive gate reads.
+	// it is above, matching hostskills.Changed's regular-file + exec-bit + byte-equality rule.
 	res.WouldChange = true
 
 	if observe {
@@ -323,20 +384,14 @@ func renderOneHostFile(pack, srcPath, dest, root string, prov *hostFileProvenanc
 		res.Action, res.WouldChange = "refused: "+err.Error(), false
 		return res
 	}
-	mode, err := hostFileTreeMode(srcPath)
+	data, sInfo, err := readSrc()
 	if err != nil {
 		// A refusal is not a pending change, whatever the predicate concluded before the
 		// write was attempted — see HostRenderResult.WouldChange's last paragraph.
 		res.Action, res.WouldChange = "refused: "+err.Error(), false
 		return res
 	}
-	data, err := os.ReadFile(srcPath)
-	if err != nil {
-		// A refusal is not a pending change, whatever the predicate concluded before the
-		// write was attempted — see HostRenderResult.WouldChange's last paragraph.
-		res.Action, res.WouldChange = "refused: "+err.Error(), false
-		return res
-	}
+	mode := hostFileTreeMode(sInfo)
 	// A prior render left the file read-only (see hostFileTreeMode), and a non-root user
 	// cannot reopen a 0o444 file for writing — restore a writable mode first, exactly as the
 	// host_files readonly path does.
@@ -396,15 +451,11 @@ func renderOneHostFile(pack, srcPath, dest, root string, prov *hostFileProvenanc
 // script ships it runnable, which is the fzf-script case and every skill that tells an
 // agent to run its own tool. What a pack may not do is put that file on PATH, which is
 // refused at the manifest (packdecl.appendJailPathProblems) rather than by mode bits.
-func hostFileTreeMode(srcPath string) (os.FileMode, error) {
-	fi, err := os.Stat(srcPath)
-	if err != nil {
-		return 0, err
-	}
+func hostFileTreeMode(fi os.FileInfo) os.FileMode {
 	if fi.Mode().Perm()&0o111 != 0 {
-		return 0o555, nil
+		return 0o555
 	}
-	return 0o444, nil
+	return 0o444
 }
 
 // relFilesUnder lists the regular files under root, as slash-separated relative paths,
@@ -412,16 +463,12 @@ func hostFileTreeMode(srcPath string) (os.FileMode, error) {
 //
 // A single-FILE source yields ONE EMPTY relative path, so the caller joins nothing and the
 // contribution's `into` names the file itself — the same meaning the jail gives it.
-func relFilesUnder(root string) ([]string, error) {
-	fi, err := os.Stat(root)
-	if err != nil {
-		return nil, err
-	}
+func relFilesUnder(root string, fi os.FileInfo) ([]string, error) {
 	if !fi.IsDir() {
 		return []string{""}, nil
 	}
 	var out []string
-	err = filepath.Walk(root, func(p string, info os.FileInfo, werr error) error {
+	err := filepath.Walk(root, func(p string, info os.FileInfo, werr error) error {
 		if werr != nil {
 			return werr
 		}

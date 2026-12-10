@@ -369,3 +369,165 @@ func TestHostFilesMissingSourceIsReported(t *testing.T) {
 		t.Fatalf("a missing source must be reported by name, got %+v", results)
 	}
 }
+
+// Regression test: RenderHostFiles / renderOneHostFile must read each source and destination
+// file from disk at most once across provenance classification, unchanged check, digest
+// backfill, and write steps.
+func TestRenderHostFilesAvoidsRedundantDiskReads(t *testing.T) {
+	origSrc := readHostFileSource
+	origDest := readHostFileDest
+	var srcReads, destReads int
+	readHostFileSource = func(path string) ([]byte, os.FileInfo, error) {
+		srcReads++
+		return origSrc(path)
+	}
+	readHostFileDest = func(path string) ([]byte, error) {
+		destReads++
+		return origDest(path)
+	}
+	t.Cleanup(func() {
+		readHostFileSource = origSrc
+		readHostFileDest = origDest
+	})
+
+	olderBytes := []byte("# marker: 1\nold\n")
+	v2Bytes := []byte("# marker: 2\ncurrent\n")
+	v3Bytes := []byte("# marker: 3\nupdated\n")
+
+	makeProvPack := func(t *testing.T, content []byte, marker int) *packload.Pack {
+		t.Helper()
+		p := filesPack(t, "prov-pack", "tree", ".claude/prov", map[string]string{
+			"hook.sh": string(content),
+		}, 0o755)
+		provJSON := `{"upstream":"upstream-tool","marker_key":"# marker:","files":{"tree/hook.sh":{"marker":` +
+			string(rune('0'+marker)) + `,"pristine_older":{"` + bytesDigest(olderBytes) + `":"v1"}}}}`
+		if err := os.WriteFile(filepath.Join(p.Root, "prov.json"), []byte(provJSON), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		p.Decl.Contributes[0].Provenance = "prov.json"
+		return p
+	}
+
+	t.Run("owned with provenance unchanged and digest backfill reads each side once", func(t *testing.T) {
+		home := t.TempDir()
+		p := makeProvPack(t, v2Bytes, 2)
+		req := filesReq(t)
+		dest := filepath.Join(home, ".claude", "prov", "hook.sh")
+		if _, err := RenderHostFiles(p, home, req, false); err != nil {
+			t.Fatal(err)
+		}
+		delete(req.Manifest.Digests, dest)
+
+		srcReads, destReads = 0, 0
+		results, err := RenderHostFiles(p, home, req, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(results) != 1 || results[0].Action != "unchanged" {
+			t.Fatalf("got %+v, want unchanged", results)
+		}
+		if _, has := req.Manifest.Digest(dest); !has {
+			t.Error("expected unchanged pass to backfill digest")
+		}
+		if srcReads != 1 || destReads != 1 {
+			t.Errorf("reads = (src %d, dest %d), want (1, 1)", srcReads, destReads)
+		}
+	})
+
+	t.Run("owned with provenance changed reads each side once", func(t *testing.T) {
+		home := t.TempDir()
+		p := makeProvPack(t, v2Bytes, 2)
+		req := filesReq(t)
+		dest := filepath.Join(home, ".claude", "prov", "hook.sh")
+		if _, err := RenderHostFiles(p, home, req, false); err != nil {
+			t.Fatal(err)
+		}
+		// Upgrade the pack to v3 while dest still holds v2.
+		p2 := makeProvPack(t, v3Bytes, 3)
+
+		srcReads, destReads = 0, 0
+		results, err := RenderHostFiles(p2, home, req, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(results) != 1 || !results[0].WouldChange {
+			t.Fatalf("got %+v, want changed render", results)
+		}
+		got, err := os.ReadFile(dest)
+		if err != nil || string(got) != string(v3Bytes) {
+			t.Fatalf("dest content = %q (err=%v), want %q", got, err, v3Bytes)
+		}
+		if srcReads != 1 || destReads != 1 {
+			t.Errorf("reads = (src %d, dest %d), want (1, 1)", srcReads, destReads)
+		}
+	})
+
+	t.Run("unowned pristine older with provenance reads each side once", func(t *testing.T) {
+		home := t.TempDir()
+		p := makeProvPack(t, v2Bytes, 2)
+		req := filesReq(t)
+		dest := filepath.Join(home, ".claude", "prov", "hook.sh")
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dest, olderBytes, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		srcReads, destReads = 0, 0
+		results, err := RenderHostFiles(p, home, req, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(results) != 1 || !strings.HasPrefix(results[0].Action, "replaced") {
+			t.Fatalf("got %+v, want replaced", results)
+		}
+		if srcReads != 1 || destReads != 1 {
+			t.Errorf("reads = (src %d, dest %d), want (1, 1)", srcReads, destReads)
+		}
+	})
+
+	t.Run("owned without provenance changed reads each side once", func(t *testing.T) {
+		home := t.TempDir()
+		p := filesPack(t, "plain-pack", "tree", ".claude/plain", map[string]string{
+			"a.txt": "v1",
+		}, 0o644)
+		req := filesReq(t)
+		if _, err := RenderHostFiles(p, home, req, false); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(p.Root, "tree", "a.txt"), []byte("v2"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		srcReads, destReads = 0, 0
+		results, err := RenderHostFiles(p, home, req, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(results) != 1 || !results[0].WouldChange {
+			t.Fatalf("got %+v, want changed render", results)
+		}
+		if srcReads != 1 || destReads != 1 {
+			t.Errorf("reads = (src %d, dest %d), want (1, 1)", srcReads, destReads)
+		}
+	})
+
+	t.Run("absent destination in observe reads neither side", func(t *testing.T) {
+		home := t.TempDir()
+		p := filesPack(t, "obs-pack", "tree", ".claude/obs", map[string]string{
+			"a.txt": "v1",
+		}, 0o644)
+		srcReads, destReads = 0, 0
+		results, err := RenderHostFiles(p, home, filesReq(t), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(results) != 1 || results[0].Action != "would render" {
+			t.Fatalf("got %+v, want would render", results)
+		}
+		if srcReads != 0 || destReads != 0 {
+			t.Errorf("reads = (src %d, dest %d), want (0, 0)", srcReads, destReads)
+		}
+	})
+}
