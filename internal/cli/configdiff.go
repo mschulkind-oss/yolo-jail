@@ -31,6 +31,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packoverlay"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
@@ -309,6 +310,7 @@ func configDiff(t configTarget, args []string, out, errw io.Writer, color bool) 
 		return 1
 	}
 
+	contribs := renderContributions(t, io.Discard)
 	found := false
 	for _, s := range surfaces {
 		overlay := readOverlayValue(t.overlayFile(s.Agent, s.Name))
@@ -324,7 +326,7 @@ func configDiff(t configTarget, args []string, out, errw io.Writer, color bool) 
 		found = true
 		pr.Printf("[bold]# %s/%s → %s[/bold]", s.Agent, s.Name, surfacePathOrSidecar(s))
 		if !overlayIsEmpty(overlay) {
-			baseline := readLastRenderKeys(t.lastRenderFile(s.Agent, s.Name), s)
+			baseline := readDeclaredRenderKeys(t, s, contribs)
 			for _, line := range overlayDiffLines(overlay, baseline) {
 				pr.Print(line)
 			}
@@ -445,7 +447,7 @@ func overlayDiffLines(overlay any, baseline map[string]string) []string {
 		case s.Deleted:
 			lines = append(lines, fmt.Sprintf("  [magenta]%s[/magenta]  [red]deleted in-jail[/red]", s.Key))
 		case s.Redundant:
-			lines = append(lines, fmt.Sprintf("  [magenta]%s[/magenta]  %s [dim](same as yolo's last render — redundant capture)[/dim]", s.Key, s.Value))
+			lines = append(lines, fmt.Sprintf("  [magenta]%s[/magenta]  %s [dim](same as yolo's declared render — redundant capture)[/dim]", s.Key, s.Value))
 		case s.Was != "":
 			lines = append(lines, fmt.Sprintf("  [magenta]%s[/magenta]  %s [dim](was %s)[/dim]", s.Key, s.Value, s.Was))
 		default:
@@ -501,6 +503,45 @@ func readLastRenderKeys(lastRender captureFile, s manifest.Surface) map[string]s
 	if !isObject {
 		return baseline
 	}
+	return keysFromObjectConfig(m)
+}
+
+// readDeclaredRenderKeys composes s from its declared layers (without the capture
+// overlay) and returns its top-level keys as one-line JSON strings. Unlike
+// last_render — which is written with the overlay applied and therefore echoes live
+// captured keys back as if yolo declared them — this measures captured keys against
+// what yolo's own layers produce.
+func readDeclaredRenderKeys(t configTarget, s manifest.Surface, contribs *packoverlay.OverlaySet) map[string]string {
+	if s.Kind() != codec.KindObject {
+		return map[string]string{}
+	}
+	hostBytes, _, herr := hostLayerFor(t, s)
+	if herr != nil {
+		hostBytes = nil
+	}
+	var overlays []agentcfg.Overlay
+	var lists []agentcfg.ListContribution
+	if contribs != nil {
+		overlays = contribs.For(s.Agent, s.Name)
+		lists = contribs.ListsFor(s.Agent, s.Name)
+	}
+	_, res, err := t.composeTarget().Compose(s, render.Layers{
+		HostBytes: hostBytes,
+		Overlays:  overlays,
+		Lists:     lists,
+	})
+	if err != nil {
+		return map[string]string{}
+	}
+	m, isObject := res.Config.(map[string]any)
+	if !isObject {
+		return map[string]string{}
+	}
+	return keysFromObjectConfig(m)
+}
+
+func keysFromObjectConfig(m map[string]any) map[string]string {
+	baseline := map[string]string{}
 	encoded, eerr := codec.JSON{}.Encode(m)
 	if eerr != nil {
 		return baseline
@@ -1399,6 +1440,9 @@ type captureLocation struct {
 	// whole array into the overlay, the defect per-entry capture exists to end. An empty
 	// name means the caller has none.
 	listCapture captureFile
+	// layers carries optional declared layers so captureSurfaceAt can retire keys
+	// that already converged with host/pack declarations.
+	layers render.Layers
 	// sidecarMode is the mode the written sidecars get: their store's
 	// (render.Target.SidecarFileMode), 0600 in a real home.
 	sidecarMode fs.FileMode
@@ -1687,11 +1731,20 @@ func captureSurfaceNoting(t configTarget, s manifest.Surface, note func(string))
 		return -1, nil // not resolvable at this notch: the same answer as "no baseline"
 	}
 	overlay, listCapture := t.overlayFile(s.Agent, s.Name), t.listCaptureFile(s.Agent, s.Name)
+	var layers render.Layers
+	if hostBytes, _, herr := hostLayerFor(t, s); herr == nil {
+		layers.HostBytes = hostBytes
+	}
+	if contribs := renderContributions(t, io.Discard); contribs != nil {
+		layers.Overlays = contribs.For(s.Agent, s.Name)
+		layers.Lists = contribs.ListsFor(s.Agent, s.Name)
+	}
 	captured, err := captureSurfaceAt(s, captureLocation{
 		surface:     surf,
 		lastRender:  t.lastRenderFile(s.Agent, s.Name),
 		overlay:     overlay,
 		listCapture: listCapture,
+		layers:      layers,
 		sidecarMode: t.sidecarFileMode(),
 		note:        note,
 	})
@@ -1731,7 +1784,7 @@ func captureSurfaceAt(s manifest.Surface, at captureLocation) (bool, error) {
 	// overwrite that. That's just the way precedence works… the profile should [win]"): a key
 	// the agent's provider selection decides is a managed key, so an in-jail edit at one is
 	// refused here, logged, and named, and the profile stays the only way to set it.
-	_, out, err := localTarget().ComposeStateful(s, render.Layers{}, render.State{
+	_, out, err := localTarget().ComposeStateful(s, at.layers, render.State{
 		CurrentBytes:      current,
 		LastRenderPresent: true,
 		LastRenderBytes:   lastRender,

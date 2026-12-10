@@ -156,15 +156,13 @@ var (
 
 // --- diff ---------------------------------------------------------------------------------
 
-// `yolo config diff` READS the overlay, the baseline and the list capture. Through a link at
-// any of them it printed the host file's content as captured edits.
+// `yolo config diff` READS the overlay and the list capture. Through a link at
+// either of them it printed the host file's content as captured edits.
 func TestConfigDiffNeverReadsThroughALink(t *testing.T) {
 	for _, tc := range []struct {
 		name, suffix, lastRender, overlay, host string
 	}{
 		{"the overlay", ".overlay.json", `{"model":"base"}`, "",
-			`{"hostOnlySecret":"leaked"}`},
-		{"the last_render baseline", ".last_render", "", `{"hostOnlySecret":"captured"}`,
 			`{"hostOnlySecret":"leaked"}`},
 		{"the list capture", render.ListCaptureSuffix, `{"model":"base"}`, "",
 			`{"/plugins":{"add":["leaked"],"remove":[]}}`},

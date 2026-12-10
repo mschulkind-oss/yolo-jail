@@ -226,10 +226,30 @@ func TestConfigLsEveryBuiltinSurfaceHasAMode(t *testing.T) {
 }
 
 // TestConfigDiffShowsCapturedKeys: diff must distinguish a REAL edit from a
-// redundant capture (same value yolo last wrote) and from a deletion, because the
-// audit found most captured keys are noise.
+// redundant capture (same value yolo's declared layers produce) and from a deletion,
+// because the audit found most captured keys are noise.
 func TestConfigDiffShowsCapturedKeys(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	tgt, dir := withSidecarDir(t)
+	t.Chdir(tgt.workspace)
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	packDir := filepath.Join(t.TempDir(), "custom")
+	if err := os.MkdirAll(packDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pack := `{"name":"custom","contributes":[{"kind":"config-overlay","surface":"claude/settings","config":{"managed":{"theme":"light","effortLevel":"xhigh"}}}]}`
+	if err := os.WriteFile(filepath.Join(packDir, "pack.json"), []byte(pack), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := `{"packs":["claude",{"source":"file://` + packDir + `","name":"custom"}]}`
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.jsonc"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	writeSidecar(t, dir, "claude", "settings",
 		`{"theme":"dark","effortLevel":"xhigh","model":null,"added":1}`,
 		`{"theme":"light","effortLevel":"xhigh"}`)
@@ -241,7 +261,7 @@ func TestConfigDiffShowsCapturedKeys(t *testing.T) {
 	got := out.String()
 	for _, want := range []string{
 		`theme  "dark" (was "light")`, // a real change, with the prior value
-		"redundant capture",           // effortLevel matches last_render
+		"redundant capture",           // effortLevel matches declared render
 		"model  deleted in-jail",      // a captured deletion
 		"added  1 (added in-jail)",    // a key yolo never wrote
 	} {

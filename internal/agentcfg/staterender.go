@@ -543,6 +543,7 @@ func ComposeStateful(in StatefulInputs) (*StatefulOutput, error) {
 	// both comparisons below so a self-sustaining literal null is not mistaken
 	// for a redundant sidecar tombstone.
 	base := in.Base
+	base.Overlay = nil
 	base.ListCapture = lc.records()
 	if kind == codec.KindObject && curOK {
 		if curMap, ok := current.(map[string]any); ok {
@@ -883,7 +884,7 @@ func retireConvergedOverlay(base Inputs, kind codec.Kind, overlay any) (any, err
 		if err != nil {
 			return nil, err
 		}
-		if reflect.DeepEqual(pure.Config, withOverlay.Config) {
+		if configsEqual(pure.Config, withOverlay.Config) {
 			return emptyOverlay(kind), nil
 		}
 		return overlay, nil
@@ -901,11 +902,23 @@ func retireConvergedOverlay(base Inputs, kind codec.Kind, overlay any) (any, err
 		if err != nil {
 			return nil, err
 		}
-		if !reflect.DeepEqual(pure.Config, withEntry.Config) {
+		if !configsEqual(pure.Config, withEntry.Config) {
 			kept[key] = value
 		}
 	}
 	return kept, nil
+}
+
+// configsEqual compares two decoded object configs for semantic equality,
+// normalizing numeric types (such as TOML int64 vs JSON float64) via JSON
+// encoding so converged integers in TOML surfaces retire cleanly.
+func configsEqual(a, b any) bool {
+	aj, aerr := json.Marshal(a)
+	bj, berr := json.Marshal(b)
+	if aerr == nil && berr == nil {
+		return bytes.Equal(aj, bj)
+	}
+	return reflect.DeepEqual(a, b)
 }
 
 // parseOverlayKind decodes the overlay sidecar JSON for a surface of kind,

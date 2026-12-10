@@ -1170,3 +1170,71 @@ func TestComposeStatefulSteadyStateKeylessComputedDoesNotCapture(t *testing.T) {
 		t.Errorf("Config = %q, want the computed whole-file value", out.Result.Config)
 	}
 }
+
+// TestComposeStatefulRetiresConvergedTOMLIntOverlay verifies that
+// retireConvergedOverlay normalizes numeric types (TOML int64 vs JSON float64)
+// so a converged integer key in a TOML surface retires cleanly.
+func TestComposeStatefulRetiresConvergedTOMLIntOverlay(t *testing.T) {
+	tomlSurface := manifest.Surface{
+		Agent: "codex",
+		Name:  "config",
+		Codec: "toml",
+		Mode:  manifest.ModeStateful,
+	}
+	out, err := ComposeStateful(StatefulInputs{
+		Base: Inputs{
+			Surface:   tomlSurface,
+			HostBytes: []byte("approval_timeout = 30\n"),
+		},
+		CurrentBytes:      []byte("approval_timeout = 30\n"),
+		LastRenderPresent: true,
+		LastRenderBytes:   []byte("approval_timeout = 30\n"),
+		OverlayJSON:       []byte(`{"approval_timeout":30}`),
+	})
+	if err != nil {
+		t.Fatalf("ComposeStateful error: %v", err)
+	}
+	got := jsonObj(t, string(out.OverlayJSON))
+	if len(got) != 0 {
+		t.Errorf("overlay = %v, want empty after TOML integer converged", got)
+	}
+}
+
+// TestComposeStatefulRetiresConvergedKeyAndKeepsLiveCapturedKeys verifies that
+// when a declared layer converges with a captured key, only that converged key
+// is retired while live captured keys remain in the overlay.
+func TestComposeStatefulRetiresConvergedKeyAndKeepsLiveCapturedKeys(t *testing.T) {
+	boot1, err := ComposeStateful(StatefulInputs{
+		Base: Inputs{
+			Surface:   piSurface(),
+			HostBytes: []byte(`{"theme":"light"}`),
+		},
+		CurrentBytes:      []byte(`{"defaultProjectTrust":"always","theme":"dark","extensionChangelogVersions":{"v1":"1.0"}}`),
+		LastRenderPresent: true,
+		LastRenderBytes:   []byte(`{"defaultProjectTrust":"always","theme":"light"}`),
+		OverlayJSON:       []byte(`{}`),
+	})
+	if err != nil {
+		t.Fatalf("boot 1 ComposeStateful error: %v", err)
+	}
+	boot2, err := ComposeStateful(StatefulInputs{
+		Base: Inputs{
+			Surface:   piSurface(),
+			HostBytes: []byte(`{"theme":"dark"}`),
+		},
+		CurrentBytes:      boot1.LastRenderBytes,
+		LastRenderPresent: true,
+		LastRenderBytes:   boot1.LastRenderBytes,
+		OverlayJSON:       boot1.OverlayJSON,
+	})
+	if err != nil {
+		t.Fatalf("boot 2 ComposeStateful error: %v", err)
+	}
+	got := jsonObj(t, string(boot2.OverlayJSON))
+	if _, ok := got["theme"]; ok {
+		t.Errorf("theme = %v, want retired from overlay after host layer converged", got["theme"])
+	}
+	if _, ok := got["extensionChangelogVersions"]; !ok {
+		t.Errorf("overlay = %v, want live captured key extensionChangelogVersions preserved", got)
+	}
+}

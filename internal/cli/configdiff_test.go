@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
 
 // A6: config-ref promised "`yolo config reset` re-seeds" a `once` host_files
@@ -218,46 +220,34 @@ func TestCaptureRefusesHostSideWithoutForce(t *testing.T) {
 	}
 }
 
-// diffFixture seeds a workspace-local sidecar pair for one surface and returns
-// `config diff <agent>`'s plain-text output.
-//
-// It drives configDiff rather than readLastRenderKeys directly, on purpose: the bug
-// these tests pin is a mismatch between the two sidecar readers the COMMAND pairs, so
-// a test that called the reader alone would still pass with the pairing broken.
-func diffFixture(t *testing.T, agent, name, lastRender, overlayJSON string) string {
+// lastRenderDiffFixture seeds a workspace-local sidecar pair for one surface and
+// returns overlayDiffLines against readLastRenderKeys (the comparison configPromote
+// uses for the last_render sidecar).
+func lastRenderDiffFixture(t *testing.T, agent, name, lastRender, overlayJSON string) string {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	tgt, _ := withSidecarDir(t)
-	if len(capturedSurfaces(tgt, agent, name)) == 0 {
+	surfs := capturedSurfaces(tgt, agent, name)
+	if len(surfs) == 0 {
 		t.Fatalf("%s/%s is not a capture surface, so the fixture proves nothing", agent, name)
 	}
 	if err := os.WriteFile(tgt.lastRenderPath(agent, name), []byte(lastRender), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(tgt.overlayPath(agent, name), []byte(overlayJSON), 0o644); err != nil {
+	overlay, err := jsonx.Decode([]byte(overlayJSON))
+	if err != nil {
 		t.Fatal(err)
 	}
-	var out bytes.Buffer
-	if rc := configDiff(tgt, []string{agent + "/" + name}, &out, io.Discard, false); rc != 0 {
-		t.Fatalf("config diff %s rc=%d\n%s", agent, rc, out.String())
-	}
-	return out.String()
+	baseline := readLastRenderKeys(tgt.lastRenderFile(agent, name), surfs[0])
+	return strings.Join(overlayDiffLines(overlay, baseline), "\n")
 }
 
-// A capture that is byte-for-byte yolo's own last render is REDUNDANT, and diff must
-// say so whatever format the surface is written in.
-//
-// It did not. readLastRenderKeys read every last_render sidecar as JSON, but the
-// sidecar holds the last render's exact bytes, so a TOML surface's baseline failed to
-// decode and came back empty — and an empty baseline reads as "(added in-jail)". Both
-// TOML surfaces (mise/config, codex/config) reported a fully redundant capture as a
-// new in-jail edit; measured on this repo's own jail before the fix.
-//
-// `config promote` consumes the same comparison to decide which captured keys are
-// redundant, so the wrong answer here would become a wrong promotion there.
+// A capture that is byte-for-byte the last_render baseline must decode in the
+// surface's own codec (TOML for mise/config, JSON for the rest) so readLastRenderKeys
+// does not fail to decode TOML and misreport it as "(added in-jail)".
 func TestDiffReadsTheLastRenderInTheSurfacesOwnCodec(t *testing.T) {
 	// mise/config is core's own TOML surface — no pack needed to reach it.
-	got := diffFixture(t, "mise", "config",
+	got := lastRenderDiffFixture(t, "mise", "config",
 		"[tools]\nneovim = \"nightly\"\n",
 		`{"tools":{"neovim":"nightly"}}`)
 	if strings.Contains(got, "added in-jail") {
@@ -271,7 +261,7 @@ func TestDiffReadsTheLastRenderInTheSurfacesOwnCodec(t *testing.T) {
 // A TOML surface whose capture genuinely differs from the last render must still read
 // as a real edit — the fix above must not make every TOML key look redundant.
 func TestDiffStillReportsARealTOMLEdit(t *testing.T) {
-	got := diffFixture(t, "mise", "config",
+	got := lastRenderDiffFixture(t, "mise", "config",
 		"[tools]\nneovim = \"nightly\"\n",
 		`{"tools":{"neovim":"stable"}}`)
 	if strings.Contains(got, "redundant capture") {
@@ -289,10 +279,153 @@ func TestDiffStillReportsARealTOMLEdit(t *testing.T) {
 // ("5") and as float64 on the codec side ("5.0"), and every integer-valued key in a
 // JSON surface starts misreporting as an edit.
 func TestDiffComparesIntegersAcrossTheTwoSidecarModels(t *testing.T) {
-	got := diffFixture(t, "claude", "settings",
+	got := lastRenderDiffFixture(t, "claude", "settings",
 		`{"cleanupPeriodDays":5}`,
 		`{"cleanupPeriodDays":5}`)
 	if !strings.Contains(got, "redundant capture") {
 		t.Errorf("an integer key identical to the last render did not report redundant:\n%s", got)
+	}
+}
+
+// TestDiffDoesNotMislabelLiveCapturedKeysAsRedundantAgainstLastRender pins the
+// fix: after one boot, last_render includes the captured overlay keys
+// (because ComposeStateful writes Result.Encoded to last_render). configDiff must
+// compare overlay against yolo's declared render, not last_render, so live captured
+// keys such as pi's extensionChangelogVersions and lastChangelogVersion are reported
+// as "(added in-jail)" rather than mislabeled as redundant captures.
+func TestDiffDoesNotMislabelLiveCapturedKeysAsRedundantAgainstLastRender(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	tgt, _ := withSidecarDir(t)
+	t.Chdir(tgt.workspace)
+	if err := os.WriteFile(filepath.Join(tgt.workspace, ".yolo-jail.toml"), []byte("packs = [\"pi\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate boot 2: last_render has both yolo's defaults/managed keys AND the
+	// previously captured pi changelog keys.
+	lastRender := `{"defaultProjectTrust":"always","extensionChangelogVersions":{"v1":"1.0"},"lastChangelogVersion":"1.0","theme":"light/dark"}`
+	overlay := `{"extensionChangelogVersions":{"v1":"1.0"},"lastChangelogVersion":"1.0"}`
+	if err := os.WriteFile(tgt.lastRenderPath("pi", "settings"), []byte(lastRender), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tgt.overlayPath("pi", "settings"), []byte(overlay), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if rc := configDiff(tgt, []string{"pi/settings"}, &out, io.Discard, false); rc != 0 {
+		t.Fatalf("configDiff rc=%d\n%s", rc, out.String())
+	}
+	got := out.String()
+	if strings.Contains(got, "redundant capture") {
+		t.Errorf("live captured keys were mislabeled redundant against last_render:\n%s", got)
+	}
+	for _, want := range []string{
+		"extensionChangelogVersions",
+		"lastChangelogVersion",
+		"(added in-jail)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("configDiff output missing %q:\n%s", want, got)
+		}
+	}
+}
+
+// TestDiffReportsRedundantAndChangedAgainstDeclaredRender verifies that configDiff
+// still flags a key identical to yolo's declared render (including integer values) as
+// redundant, and reports a changed key with its declared "(was ...)" value.
+func TestDiffReportsRedundantAndChangedAgainstDeclaredRender(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	tgt, _ := withSidecarDir(t)
+	t.Chdir(tgt.workspace)
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	packDir := filepath.Join(t.TempDir(), "custom")
+	if err := os.MkdirAll(packDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pack := `{"name":"custom","contributes":[{"kind":"config-overlay","surface":"claude/settings","config":{"managed":{"cleanupPeriodDays":5,"theme":"light"}}}]}`
+	if err := os.WriteFile(filepath.Join(packDir, "pack.json"), []byte(pack), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := `{"packs":["claude",{"source":"file://` + packDir + `","name":"custom"}]}`
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.jsonc"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tgt.overlayPath("claude", "settings"), []byte(`{"cleanupPeriodDays":5,"theme":"dark"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if rc := configDiff(tgt, []string{"claude/settings"}, &out, io.Discard, false); rc != 0 {
+		t.Fatalf("configDiff rc=%d\n%s", rc, out.String())
+	}
+	got := out.String()
+	if !strings.Contains(got, "cleanupPeriodDays  5 (same as yolo's declared render — redundant capture)") {
+		t.Errorf("declared integer key not reported redundant:\n%s", got)
+	}
+	if !strings.Contains(got, `theme  "dark" (was "light")`) {
+		t.Errorf("changed key did not report declared value:\n%s", got)
+	}
+}
+
+// TestCaptureRetiresKeysConvergedWithDeclaredLayers verifies that captureSurface
+// drops keys whose on-disk value already matches yolo's declared layers (e.g. a
+// pack's config-overlay), rather than persisting them into the overlay sidecar.
+func TestCaptureRetiresKeysConvergedWithDeclaredLayers(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	tgt, _ := withLocalSidecarDir(t)
+	t.Chdir(tgt.workspace)
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	packDir := filepath.Join(t.TempDir(), "custom")
+	if err := os.MkdirAll(packDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pack := `{"name":"custom","contributes":[{"kind":"config-overlay","surface":"claude/settings","config":{"managed":{"model":"declared-model"}}}]}`
+	if err := os.WriteFile(filepath.Join(packDir, "pack.json"), []byte(pack), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := `{"packs":["claude",{"source":"file://` + packDir + `","name":"custom"}]}`
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.jsonc"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s, ok := surfaceManifest().Lookup("claude", "settings")
+	if !ok {
+		t.Fatal("missing claude/settings")
+	}
+	path := expandHome(s.Path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tgt.lastRenderPath("claude", "settings"), []byte(`{"model":"old-model"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"model":"declared-model","myEdit":"kept"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := captureSurface(tgt, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("captureSurface recorded %d keys, want 1 (only myEdit)", n)
+	}
+	data, err := os.ReadFile(tgt.overlayPath("claude", "settings"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "declared-model") || strings.Contains(string(data), `"model"`) {
+		t.Errorf("converged key persisted into overlay:\n%s", data)
+	}
+	if !strings.Contains(string(data), "myEdit") {
+		t.Errorf("live edit myEdit missing from overlay:\n%s", data)
 	}
 }
