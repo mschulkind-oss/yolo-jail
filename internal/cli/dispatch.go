@@ -24,6 +24,7 @@ var registry = map[string]func(args []string) int{
 	"ps":               runPs,
 	"loopholes":        runLoopholes,
 	"config":           runConfig,
+	"docs":             runDocs,
 	"surface":          runSurface,
 	"describe":         runDescribe,
 	"apply":            runApply,

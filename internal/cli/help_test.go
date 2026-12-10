@@ -9,24 +9,51 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
-// TestUsageTextListsCommands guards that the usage text enumerates the
-// user-facing commands from the registry (so a new command shows up in help
-// automatically) and omits the hidden `internal` namespace.
+// TestUsageTextListsCommands guards that the root `yolo --help` renders the
+// curated front-door (4-6 daily commands in task order, >= 2 runnable
+// examples, pointer to `yolo docs`), omits the hidden `internal` namespace,
+// and does not dump the full registry.
 func TestUsageTextListsCommands(t *testing.T) {
 	// Assert on the STRIPPED form: usageText carries rich markup ([bold]/[cyan]),
 	// rendered on a TTY and stripped off a pipe. The command names/blurbs are
 	// unchanged text, so stripping is byte-stable.
 	got := richtext.Strip(usageText())
-	for _, want := range []string{"run", "check", "ps", "prune", "broker", "loopholes"} {
+	for _, want := range []string{"run", "host", "check", "ps", "stop", "config"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("usageText() missing command %q\n%s", want, got)
+			t.Errorf("usageText() missing curated command %q\n%s", want, got)
 		}
 	}
 	if strings.Contains(got, "internal") {
 		t.Errorf("usageText() must not advertise the hidden 'internal' namespace\n%s", got)
 	}
+	if !strings.Contains(got, "yolo docs") {
+		t.Errorf("usageText() must point to `yolo docs`\n%s", got)
+	}
 	if !strings.Contains(got, "yolo") {
 		t.Errorf("usageText() should mention the program name\n%s", got)
+	}
+}
+
+// TestRootHelpFrontDoorBudget pins GF-D1: root `yolo --help` renders 4-6 daily
+// commands in task order from live registry descriptions, >= 2 runnable
+// examples, and a pointer to `yolo docs`.
+func TestRootHelpFrontDoorBudget(t *testing.T) {
+	names := listedCommandNamesFrom(t, usageText())
+	if len(names) < 4 || len(names) > 6 {
+		t.Errorf("root `yolo --help` lists %d commands (%v), want 4-6", len(names), names)
+	}
+	for name := range names {
+		if _, ok := registry[name]; !ok {
+			t.Errorf("root `yolo --help` lists %q, which is not in the dispatch registry", name)
+		}
+	}
+	stripped := richtext.Strip(usageText())
+	examples, found := exampleBlock(stripped)
+	if !found || len(examples) < 2 {
+		t.Errorf("root `yolo --help` must include >= 2 runnable examples, got %d (found=%v)", len(examples), found)
+	}
+	if !strings.Contains(stripped, "yolo docs") {
+		t.Errorf("root `yolo --help` must point to `yolo docs`")
 	}
 }
 
@@ -53,19 +80,19 @@ func TestUsageListedCommandsAreRegistered(t *testing.T) {
 	}
 }
 
-// listedCommandNames returns the command names `yolo --help` actually RENDERS,
-// parsed out of usageText()'s own output.
+// listedCommandNamesFrom returns the command names rendered in text's
+// `Commands:` block.
 //
 // Parsing the render rather than reading commandHelp is the whole point. The
 // slice is data; the rendered text is the surface an operator sees, and the loop
-// in usageText that turns one into the other is a CALL SITE that can be deleted
-// or narrowed with a slice-reading test still green. Asserting on the output
-// pins both halves at once.
-func listedCommandNames(t *testing.T) map[string]bool {
+// that turns one into the other is a CALL SITE that can be deleted or narrowed
+// with a slice-reading test still green. Asserting on the output pins both
+// halves at once.
+func listedCommandNamesFrom(t *testing.T, text string) map[string]bool {
 	t.Helper()
 	names := map[string]bool{}
 	inCommands := false
-	for _, ln := range strings.Split(richtext.Strip(usageText()), "\n") {
+	for _, ln := range strings.Split(richtext.Strip(text), "\n") {
 		trimmed := strings.TrimSpace(ln)
 		if trimmed == "Commands:" {
 			inCommands = true
@@ -75,11 +102,11 @@ func listedCommandNames(t *testing.T) map[string]bool {
 			continue
 		}
 		// The block is sections of two-space-indented "name  blurb" lines under
-		// "Title:" headers, ending at "Global options:".
+		// "Title:" headers, ending at "Examples:", "Topics:", or "Global options:".
 		if trimmed == "" {
 			continue
 		}
-		if trimmed == "Global options:" {
+		if trimmed == "Examples:" || trimmed == "Topics:" || trimmed == "Global options:" {
 			break
 		}
 		if !strings.HasPrefix(ln, "  ") {
@@ -95,32 +122,19 @@ func listedCommandNames(t *testing.T) map[string]bool {
 	// the moment the render or this parse stops agreeing about the block's shape.
 	if len(names) == 0 {
 		t.Fatalf("parsed no command lines out of the rendered usage — the "+
-			"`Commands:` block moved or this scan is wrong:\n%s", richtext.Strip(usageText()))
+			"`Commands:` block moved or this scan is wrong:\n%s", richtext.Strip(text))
 	}
 	return names
 }
 
 // TestEveryRegisteredCommandIsListedInHelp is the REVERSE direction of
 // TestUsageListedCommandsAreRegistered, and the standard's enforcement item 2
-// (docs/reference/self-documenting-cli.md): registry → help, so a command that
-// exists and is not advertised fails the build.
-//
-// This direction is the one that was missing, and its absence is why four
-// registered commands sat unlisted — `yolo-account remove`, `yolo-account unshare`,
-// `doctor`, `host` — for as long as they did. The forward test could not see
-// them: it only ever asked whether each help line named something real, which is
-// true of a list that names nothing at all.
-//
-// The hidden-set escape is deliberately expensive to use. hiddenFromCommandHelp
-// lives in help.go (production, beside the surface it describes) rather than
-// here, and three clauses below make an entry cost something: it must still be
-// registered, it must carry a reason, and the command's name must appear
-// SOMEWHERE in the rendered help anyway. So adding a name here to quiet the test
-// does not quiet it — the third clause then demands the discoverability the
-// list line would have provided.
+// (docs/reference/self-documenting-cli.md) moved to `yolo docs` under GF-D1:
+// registry → `yolo docs`, so a command that exists and is not advertised fails
+// the build.
 func TestEveryRegisteredCommandIsListedInHelp(t *testing.T) {
-	listed := listedCommandNames(t)
-	rendered := richtext.Strip(usageText())
+	rendered := richtext.Strip(docsText())
+	listed := listedCommandNamesFrom(t, rendered)
 
 	for _, sub := range slices.Sorted(maps.Keys(registry)) {
 		if listed[sub] {
@@ -128,7 +142,7 @@ func TestEveryRegisteredCommandIsListedInHelp(t *testing.T) {
 		}
 		reason, hidden := hiddenFromCommandHelp[sub]
 		if !hidden {
-			t.Errorf("`yolo %s` is a dispatch registry key but `yolo --help` never lists "+
+			t.Errorf("`yolo %s` is a dispatch registry key but `yolo docs` never lists "+
 				"it — add it to commandHelp, or to hiddenFromCommandHelp with the reason "+
 				"it is deliberately unlisted", sub)
 			continue
@@ -140,7 +154,7 @@ func TestEveryRegisteredCommandIsListedInHelp(t *testing.T) {
 		// Hiding a command from the LIST must never hide it from the PAGE.
 		if !strings.Contains(rendered, sub) {
 			t.Errorf("%q is hidden from the command list, but its name appears nowhere in "+
-				"`yolo --help` at all — hiding may not cost discoverability (reason on "+
+				"`yolo docs` at all — hiding may not cost discoverability (reason on "+
 				"file: %s)", sub, reason)
 		}
 	}
@@ -151,17 +165,17 @@ func TestEveryRegisteredCommandIsListedInHelp(t *testing.T) {
 				"key — a rename left the exception behind", name)
 		}
 		if listed[name] {
-			t.Errorf("%q is BOTH listed in `yolo --help` and marked hidden; one of the two "+
+			t.Errorf("%q is BOTH listed in `yolo docs` and marked hidden; one of the two "+
 				"is stale", name)
 		}
 	}
 
 	// The forward direction again, but asserted on the RENDER rather than on the
-	// slice — so a hand-written line smuggled into usageText's own body (not via
+	// slice — so a hand-written line smuggled into docsText's own body (not via
 	// commandHelp) is caught too.
 	for _, name := range slices.Sorted(maps.Keys(listed)) {
 		if _, ok := registry[name]; !ok {
-			t.Errorf("`yolo --help` lists %q, which is not a dispatch registry key", name)
+			t.Errorf("`yolo docs` lists %q, which is not a dispatch registry key", name)
 		}
 	}
 }
@@ -185,10 +199,10 @@ func TestEveryListedCommandHasOneSection(t *testing.T) {
 	for n := range count {
 		t.Errorf("commandSections names %q, which has no commandHelp entry", n)
 	}
-	rendered := richtext.Strip(usageText())
+	rendered := richtext.Strip(docsText())
 	for _, title := range []string{"Launch:", "Setup & Check:", "Config & Packs:", "Approvals & Brokers:"} {
 		if !strings.Contains(rendered, "\n"+title+"\n") {
-			t.Errorf("rendered help has no %q section", title)
+			t.Errorf("rendered docs index has no %q section", title)
 		}
 	}
 }

@@ -248,8 +248,16 @@ func runAccessWithDeps(args []string, deps accessDeps, getenv func(string) strin
 			}
 		}
 		if getenv("YOLO_HOST_DIR") == "" && !hasAnyEndpoint {
-			fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
-			return ghbroker.ExitUnavailable
+			env := newDecisionEnvelope(
+				"deny",
+				"precondition",
+				"no broker serves this shell",
+				"human",
+				[]string{},
+				[]string{"yolo approve --json"},
+			)
+			env.Details = map[string]any{"command": "yolo access"}
+			return emitDecisionWithExit(env, ghbroker.ExitUnavailable, stdout, stderr, jsonMode)
 		}
 		return runAccessAggregate(sources, deps, getenv, stdin, stdout, stderr, jsonMode)
 	}
@@ -262,11 +270,27 @@ func runAccessWithDeps(args []string, deps accessDeps, getenv func(string) strin
 		endpoint := getenv(mcpAuthEndpointEnv)
 		if endpoint == "" {
 			if getenv("YOLO_HOST_DIR") == "" {
-				fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
-			} else {
-				fmt.Fprintln(stderr, "yolo access: no mcp-auth-broker endpoint serves this jail; run `yolo mcp-auth status` on the host, then relaunch")
+				env := newDecisionEnvelope(
+					"deny",
+					"precondition",
+					"no broker serves this shell",
+					"human",
+					[]string{},
+					[]string{"yolo approve --json"},
+				)
+				env.Details = map[string]any{"command": "yolo access"}
+				return emitDecisionWithExit(env, ghbroker.ExitUnavailable, stdout, stderr, jsonMode)
 			}
-			return ghbroker.ExitUnavailable
+			env := newDecisionEnvelope(
+				"deny",
+				"precondition",
+				"no mcp-auth-broker endpoint serves this jail",
+				"human",
+				[]string{},
+				[]string{"yolo mcp-auth status"},
+			)
+			env.Details = map[string]any{"command": "yolo access"}
+			return emitDecisionWithExit(env, ghbroker.ExitUnavailable, stdout, stderr, jsonMode)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), deps.sourceTimeout)
 		defer cancel()

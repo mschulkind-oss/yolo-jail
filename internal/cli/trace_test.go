@@ -313,7 +313,7 @@ func TestTraceOfflineInvalidIDsAndFlags(t *testing.T) {
 }
 
 func TestTraceOfflineHelpRegistries(t *testing.T) {
-	if Subcommand([]string{"trace", "show"}) != "trace" || !IsNative("trace") || !strings.Contains(usageText(), "trace") {
+	if Subcommand([]string{"trace", "show"}) != "trace" || !IsNative("trace") || !strings.Contains(docsText(), "trace") {
 		t.Fatal("actual dispatch/top help does not expose trace")
 	}
 	for _, flag := range []string{"--help", "-h", "help"} {

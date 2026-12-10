@@ -70,6 +70,7 @@ var subcommandUsage = map[string]subUsage{
 	// config's own handler answers help and owns this shared usage. Its readable
 	// set/add/unset verbs consume the next token after --file as a path.
 	"config":  {text: configUsage, valueFlags: []string{"--file"}},
+	"docs":    {text: docsUsage, valueFlags: []string{"--output", "--format"}},
 	"surface": {text: surfaceUsage},
 	"pack":    {text: packUsage},
 	"skills":  {text: skillsUsage},

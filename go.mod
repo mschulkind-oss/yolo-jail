@@ -15,3 +15,5 @@ require (
 	golang.org/x/text v0.44.0
 	gopkg.in/yaml.v3 v3.0.1
 )
+
+require github.com/mschulkind-oss/goldfish v0.0.0-20261208160152-ef224a49f3b8 // indirect

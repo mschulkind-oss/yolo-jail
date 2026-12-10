@@ -82,6 +82,7 @@ var commandHelp = []struct{ name, blurb string }{
 	{"init", "Scaffold yolo-jail.toml in the current workspace"},
 	{"init-user-config", "Write user-level defaults at ~/.config/yolo-jail/config.toml"},
 	{"config", "Edit and inspect yolo's own configuration: 'config apply', 'config drift', 'config dump'"},
+	{"docs", "Browse all commands by task, inspect topics, or emit the CLI reference / JSON schema"},
 	{"allow", "Allow a broker capability in your user config, then offer this workspace's approval"},
 	{"request", "Request a broker capability in this project's config, then check it"},
 	{"active-provider", "Choose which provider an agent uses, in your user config"},
@@ -127,7 +128,7 @@ var commandSections = []struct {
 	{"Launch", []string{"run", "host", "try", "stop", "ps"}},
 	{"Setup & Check", []string{"setup", "check", "update", "trace", "prune", "stores", "nix-roots",
 		"init", "init-user-config", "apply", "check-deps", "programs", "capture", "yolo-account", "host-daemon"}},
-	{"Config & Packs", []string{"config", "config-ref", "features", "describe", "surface", "pack",
+	{"Config & Packs", []string{"config", "config-ref", "docs", "features", "describe", "surface", "pack",
 		"skills", "active-provider", "import"}},
 	{"Approvals & Brokers", []string{"allow", "request", "approve", "wait", "host-run", "paste", "history",
 		"audit", "loopholes", "broker", "openai-auth", "claude-auth", "copilot-auth", "mcp-auth", "gh", "access",
@@ -155,13 +156,15 @@ var hiddenFromCommandHelp = map[string]string{
 	"doctor": "alias for `check`; named in check's blurb and in `yolo check --help`, so a second list line would be a duplicate",
 }
 
-// usageText renders the top-level `yolo` usage string. Pure (no I/O) so it is
-// unit-testable.
-// usageText renders the top-level `yolo` usage string with rich markup
-// ([bold] section headers, [cyan] command names). It is PURE (no I/O, no TTY
-// probe) so it stays unit-testable; the caller renders it to ANSI on a TTY or
-// strips the tags off a pipe (usageStripped mirrors the strip for tests). The
-// literal command names + blurbs are unchanged text, so stripping is byte-stable.
+// frontDoorCommands is the curated 6-command front door for `yolo --help`
+// in task order (GF-D1). Descriptions are pulled from commandHelp so there is
+// a single source of truth; the full task-grouped index lives in `yolo docs`.
+var frontDoorCommands = []string{"run", "host", "check", "ps", "stop", "config"}
+
+// usageText renders the curated top-level `yolo --help` front door with rich
+// markup ([bold] section headers, [cyan] command names). It is PURE (no I/O,
+// no TTY probe) so it stays unit-testable; the caller renders it to ANSI on a
+// TTY or strips the tags off a pipe.
 func usageText() string {
 	var b strings.Builder
 	b.WriteString("[bold]yolo[/bold] — describe your agentic development environment once — agents, config, skills, tools and credentials — and run it anywhere from inside a jail to your own shell.\n\n")
@@ -170,24 +173,22 @@ func usageText() string {
 	b.WriteString("  [cyan]yolo <subcommand>[/cyan] [args...]     Run a management subcommand\n")
 	b.WriteString("  [cyan]yolo --version[/cyan]                  Print the version (--full adds the commit and binary sha256)\n")
 	b.WriteString("  [cyan]yolo --help[/cyan]                     Show this help\n\n")
-	blurbs := map[string]string{}
+	blurbs := commandBlurbMap()
 	width := 0
-	for _, c := range commandHelp {
-		blurbs[c.name] = c.blurb
-		if len(c.name) > width {
-			width = len(c.name)
+	for _, name := range frontDoorCommands {
+		if len(name) > width {
+			width = len(name)
 		}
 	}
 	b.WriteString("[bold]Commands:[/bold]\n")
-	for i, sec := range commandSections {
-		if i > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString("[bold]" + sec.title + ":[/bold]\n")
-		for _, name := range sec.names {
-			b.WriteString("  [cyan]" + name + "[/cyan]" + strings.Repeat(" ", width-len(name)+2) + blurbs[name] + "\n")
-		}
+	for _, name := range frontDoorCommands {
+		b.WriteString("  [cyan]" + name + "[/cyan]" + strings.Repeat(" ", width-len(name)+2) + blurbs[name] + "\n")
 	}
+	b.WriteString("\n[bold]Examples:[/bold]\n")
+	b.WriteString("  [cyan]yolo -- claude[/cyan]                  Launch claude inside the workspace jail\n")
+	b.WriteString("  [cyan]yolo check[/cyan]                      Validate runtime, nix, config, image, and jails\n")
+	b.WriteString("  [cyan]yolo ps --format json[/cyan]           List running jails as JSON\n")
+	b.WriteString("  [cyan]yolo stop[/cyan]                       Stop this workspace's running jail\n")
 	// GLOBAL flags, listed after the commands because they apply to all of them. Only
 	// --user-layer is here: it is the one flag consumed before subcommand routing, so it is
 	// the one a reader cannot discover from any single subcommand's help.
@@ -210,12 +211,14 @@ func usageText() string {
 	b.WriteString("  Every subcommand writes `yolo-jail <version> | <platform> | host|in-jail` to\n")
 	b.WriteString("  stderr first, so a pasted bug report carries them. Never on stdout, and not\n")
 	b.WriteString("  gated on a terminal. Set [cyan]YOLO_NO_BANNER[/cyan] to any non-empty value to turn it off.\n")
-	// "where supported" is gone: EVERY registered subcommand now answers --help to
-	// stdout with exit 0 and no side effect (subhelp.go, and
-	// TestEveryRegisteredCommandAnswersHelp which walks the registry to keep it
-	// true). The hedge existed because the promise was false — following it landed
-	// you in a full check, a disk scan, or a scaffolded yolo-jail.jsonc — and a
-	// hedge in the footer is not a fix for a footer that lies.
-	b.WriteString("\nRun '[cyan]yolo <subcommand> --help[/cyan]' for any command's own help, or see '[cyan]yolo config-ref[/cyan]'.\n")
+	b.WriteString("\nRun '[cyan]yolo docs[/cyan]' for all commands, '[cyan]yolo <subcommand> --help[/cyan]' for a command's own help, or '[cyan]yolo config-ref[/cyan]' for config keys.\n")
 	return b.String()
+}
+
+func commandBlurbMap() map[string]string {
+	blurbs := make(map[string]string, len(commandHelp))
+	for _, c := range commandHelp {
+		blurbs[c.name] = c.blurb
+	}
+	return blurbs
 }

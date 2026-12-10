@@ -122,6 +122,10 @@ func Main(argv []string) int {
 		return 0
 	}
 
+	if len(args) >= 1 && args[0] == "__schema" {
+		return emitCLISchemaJSON(os.Stdout, os.Getenv)
+	}
+
 	// Top-level help ONLY for an explicit `yolo help` / `yolo --help` / `yolo -h`.
 	// A BARE `yolo` (no args) must NOT print help — it drops into an interactive
 	// jail shell (the run path defaults an empty command to bash; see
@@ -161,13 +165,13 @@ func Main(argv []string) int {
 		if refuseRenamedVerb(args, os.Stderr) {
 			return 2
 		}
-		fmt.Fprintf(os.Stderr, "yolo: unknown command %q. Run `yolo --help` to list the commands, or `yolo -- <command>` to run a command in the jail.\n", firstPositional(args))
-		return 1
+		fmt.Fprintf(os.Stderr, "yolo: unknown command %q. Run `yolo docs` to list all commands, or `yolo -- <command>` to run a command in the jail.\n", firstPositional(args))
+		return 2
 	}
 
 	if !IsNative(sub) {
-		fmt.Fprintf(os.Stderr, "yolo: unknown command %q. Run `yolo --help` to list the commands, or `yolo -- <command>` to run a command in the jail.\n", sub)
-		return 1
+		fmt.Fprintf(os.Stderr, "yolo: unknown command %q. Run `yolo docs` to list all commands, or `yolo -- <command>` to run a command in the jail.\n", sub)
+		return 2
 	}
 	return dispatchNative(sub, args)
 }
