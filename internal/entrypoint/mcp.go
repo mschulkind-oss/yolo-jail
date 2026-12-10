@@ -94,7 +94,8 @@ type mcpSkip struct {
 func (s mcpSkip) notice() string {
 	return "Warning: yolo left out the MCP server '" + s.name + "', because " +
 		strings.Join(s.missing, ", ") + " is not set. Put the variable in a dotenv file, " +
-		"add it with `yolo config add env.files <file> --user`, and launch again."
+		"add it with `yolo config add env.files <file> --user`, and launch again " +
+		"(or disable it with `yolo config set mcp_servers." + s.name + " off --user`)."
 }
 
 // mcpServersWith is LoadMCPServers with the requires_env gate asking lookup rather than the
