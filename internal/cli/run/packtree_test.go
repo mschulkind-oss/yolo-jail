@@ -22,6 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
@@ -858,5 +859,156 @@ func mustLowerSinglePack(t *testing.T, srcDir string, meta packStageMeta) config
 		Source:  "file://" + srcDir,
 		Only:    meta.Only,
 		Exclude: meta.Exclude,
+	}
+}
+
+func TestRunningJailPackViewEmitsSubSpans(t *testing.T) {
+	_, ws, _, _ := attachStagingFixture(t)
+	cname := yoloruntime.JailName(ws, "podman-self")
+
+	var out bytes.Buffer
+	o := dispatchOptions(t, ws, "podman", &out, &out, nil)
+	cfg, ok := o.loadAndValidateConfig()
+	if !ok {
+		t.Fatalf("config:\n%s", out.String())
+	}
+	o.stagingCfg = cfg
+	fresh, ok := o.stageRunPacks(cname)
+	if !ok {
+		t.Fatalf("stageRunPacks:\n%s", out.String())
+	}
+
+	recordSpans := func(fn func()) (starts, ends map[string]int) {
+		starts = map[string]int{}
+		ends = map[string]int{}
+		o.Perf = perf.New(nil, func(e perf.Event) {
+			switch e.Kind {
+			case perf.KindStart:
+				starts[e.Name]++
+			case perf.KindEnd:
+				ends[e.Name]++
+			}
+		})
+		fn()
+		return starts, ends
+	}
+
+	t.Run("empty diff skips compose_channel", func(t *testing.T) {
+		starts, ends := recordSpans(func() {
+			view, skew := o.runningJailPackView(cname, "podman", cfg, fresh, nil, "true")
+			if skew != nil {
+				t.Fatalf("unexpected skew: %+v", skew)
+			}
+			if !view.diff.empty() {
+				t.Fatalf("expected empty diff, got %+v", view.diff)
+			}
+		})
+		for _, name := range []string{
+			"attach.running_pack_view.locate_tree",
+			"attach.running_pack_view.load_tree",
+			"attach.running_pack_view.diff",
+		} {
+			if starts[name] != 1 || ends[name] != 1 {
+				t.Errorf("span %s: starts=%d ends=%d, want 1/1", name, starts[name], ends[name])
+			}
+		}
+		if starts["attach.running_pack_view.compose_channel"] != 0 || ends["attach.running_pack_view.compose_channel"] != 0 {
+			t.Errorf("compose_channel should not emit when diff is empty, got starts=%d ends=%d",
+				starts["attach.running_pack_view.compose_channel"], ends["attach.running_pack_view.compose_channel"])
+		}
+	})
+
+	t.Run("non-empty diff emits compose_channel", func(t *testing.T) {
+		drifted := fresh
+		drifted.packs = fresh.packs[:len(fresh.packs)-1]
+		starts, ends := recordSpans(func() {
+			view, skew := o.runningJailPackView(cname, "podman", cfg, drifted, nil, "true")
+			if skew != nil {
+				t.Fatalf("unexpected skew: %+v", skew)
+			}
+			if view.diff.empty() {
+				t.Fatalf("expected non-empty diff")
+			}
+		})
+		for _, name := range []string{
+			"attach.running_pack_view.locate_tree",
+			"attach.running_pack_view.load_tree",
+			"attach.running_pack_view.diff",
+			"attach.running_pack_view.compose_channel",
+		} {
+			if starts[name] != 1 || ends[name] != 1 {
+				t.Errorf("span %s: starts=%d ends=%d, want 1/1", name, starts[name], ends[name])
+			}
+		}
+	})
+}
+
+func TestDiffPackSetsSameRootShortCircuits(t *testing.T) {
+	missingRoot := filepath.Join(t.TempDir(), "nonexistent-pack")
+	uncleanRoot := filepath.Join(missingRoot, "sub", "..", ".")
+	a := &packload.Pack{Name: "same-missing", Root: missingRoot}
+	b := &packload.Pack{Name: "same-missing", Root: uncleanRoot}
+	d := diffPackSets([]*packload.Pack{a}, []*packload.Pack{b})
+	if !d.empty() {
+		t.Errorf("expected same-root short-circuit to skip packContentDigest and return empty diff, got %+v", d)
+	}
+}
+
+func TestDiffPackSetsConcurrentMultiPackDeterminism(t *testing.T) {
+	mk := func(name, body string, mode os.FileMode) *packload.Pack {
+		dir := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writePack(t, dir, `{"name":"`+name+`"}`)
+		if err := os.WriteFile(filepath.Join(dir, "x.txt"), []byte(body), mode); err != nil {
+			t.Fatal(err)
+		}
+		p, probs := packload.LoadDir(dir, name)
+		if len(probs) > 0 {
+			t.Fatal(probs)
+		}
+		return p
+	}
+
+	configured := []*packload.Pack{
+		mk("same-1", "v1", 0o644),
+		mk("same-2", "v2", 0o644),
+		mk("same-3", "v3", 0o644),
+		mk("changed-body", "new", 0o644),
+		mk("changed-mode", "same", 0o755),
+		mk("added-b", "b", 0o644),
+		mk("added-a", "a", 0o644),
+		{Name: "unreadable-cfg", Root: filepath.Join(t.TempDir(), "missing-cfg")},
+		mk("unreadable-boot", "ok", 0o644),
+	}
+	booted := []*packload.Pack{
+		mk("same-1", "v1", 0o644),
+		mk("same-2", "v2", 0o644),
+		mk("same-3", "v3", 0o644),
+		mk("changed-body", "old", 0o644),
+		mk("changed-mode", "same", 0o644),
+		mk("removed-b", "b", 0o644),
+		mk("removed-a", "a", 0o644),
+		mk("unreadable-cfg", "ok", 0o644),
+		{Name: "unreadable-boot", Root: filepath.Join(t.TempDir(), "missing-boot")},
+	}
+
+	for range 10 {
+		d := diffPackSets(configured, booted)
+		if !slices.Equal(d.Added, []string{"added-a", "added-b"}) {
+			t.Fatalf("Added = %v, want [added-a added-b]", d.Added)
+		}
+		if !slices.Equal(d.Removed, []string{"removed-a", "removed-b"}) {
+			t.Fatalf("Removed = %v, want [removed-a removed-b]", d.Removed)
+		}
+		if !slices.Equal(d.Changed, []string{"changed-body", "changed-mode"}) {
+			t.Fatalf("Changed = %v, want [changed-body changed-mode]", d.Changed)
+		}
+		if len(d.Unreadable) != 2 ||
+			!strings.HasPrefix(d.Unreadable[0], "unreadable-boot (") ||
+			!strings.HasPrefix(d.Unreadable[1], "unreadable-cfg (") {
+			t.Fatalf("Unreadable = %v, want sorted [unreadable-boot (...), unreadable-cfg (...)]", d.Unreadable)
+		}
 	}
 }

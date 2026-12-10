@@ -696,6 +696,15 @@ func diffPackSetsWithMeta(fresh stagedPacks, bootedRoot string, booted []*packlo
 	bootedDigests := readPackTreeDigests(bootedRoot)
 	embHash, hasEmbHash := packload.EmbeddedHash()
 	var d packSetDiff
+	type digestPair struct {
+		name            string
+		p               *packload.Pack
+		q               *packload.Pack
+		pMeta           packStageMeta
+		be              packTreeDigestEntry
+		hasBootedDigest bool
+	}
+	var pairs []digestPair
 	for key, p := range want {
 		name := packDiffLabel(p)
 		q, ok := have[key]
@@ -707,6 +716,9 @@ func diffPackSetsWithMeta(fresh stagedPacks, bootedRoot string, booted []*packlo
 			if p.Projection == nil || q.Projection == nil || p.Projection.Digest != q.Projection.Digest {
 				d.Changed = append(d.Changed, name)
 			}
+			continue
+		}
+		if filepath.Clean(p.Root) == filepath.Clean(q.Root) {
 			continue
 		}
 		pMeta := fresh.meta[key]
@@ -724,29 +736,56 @@ func diffPackSetsWithMeta(fresh stagedPacks, bootedRoot string, booted []*packlo
 				continue
 			}
 		}
-		var a string
-		var errA error
-		if p.Official && len(pMeta.Only) == 0 && len(pMeta.Exclude) == 0 {
-			a, errA = memoizedPackContentDigest(p.Root)
-		} else if fresh.root == "" {
-			a, errA = stagedPackContentDigest(p.Root, pMeta)
-		} else {
-			a, errA = packContentDigest(p.Root)
+		pairs = append(pairs, digestPair{
+			name:            name,
+			p:               p,
+			q:               q,
+			pMeta:           pMeta,
+			be:              be,
+			hasBootedDigest: hasBootedDigest,
+		})
+	}
+	if len(pairs) > 0 {
+		type digestResult struct {
+			name string
+			a, b string
+			errA error
+			errB error
 		}
-		var b string
-		var errB error
-		if hasBootedDigest && be.ContentDigest != "" {
-			b = be.ContentDigest
-		} else {
-			b, errB = packContentDigest(q.Root)
+		results := make([]digestResult, len(pairs))
+		var wg sync.WaitGroup
+		wg.Add(len(pairs) * 2)
+		for i, pair := range pairs {
+			results[i].name = pair.name
+			go func(i int, pair digestPair) {
+				defer wg.Done()
+				if pair.p.Official && len(pair.pMeta.Only) == 0 && len(pair.pMeta.Exclude) == 0 {
+					results[i].a, results[i].errA = memoizedPackContentDigest(pair.p.Root)
+				} else if fresh.root == "" {
+					results[i].a, results[i].errA = stagedPackContentDigest(pair.p.Root, pair.pMeta)
+				} else {
+					results[i].a, results[i].errA = packContentDigest(pair.p.Root)
+				}
+			}(i, pair)
+			go func(i int, pair digestPair) {
+				defer wg.Done()
+				if pair.hasBootedDigest && pair.be.ContentDigest != "" {
+					results[i].b = pair.be.ContentDigest
+				} else {
+					results[i].b, results[i].errB = packContentDigest(pair.q.Root)
+				}
+			}(i, pair)
 		}
-		switch {
-		case errA != nil:
-			d.Unreadable = append(d.Unreadable, name+" ("+errA.Error()+")")
-		case errB != nil:
-			d.Unreadable = append(d.Unreadable, name+" ("+errB.Error()+")")
-		case a != b:
-			d.Changed = append(d.Changed, name)
+		wg.Wait()
+		for _, r := range results {
+			switch {
+			case r.errA != nil:
+				d.Unreadable = append(d.Unreadable, r.name+" ("+r.errA.Error()+")")
+			case r.errB != nil:
+				d.Unreadable = append(d.Unreadable, r.name+" ("+r.errB.Error()+")")
+			case r.a != r.b:
+				d.Changed = append(d.Changed, r.name)
+			}
 		}
 	}
 	for key, p := range have {
@@ -925,7 +964,9 @@ func (o *Options) materializeFreshPacksAfterFastAttach(cfg *jsonx.OrderedMap, rt
 
 func (o *Options) runningJailPackView(cname, rt string, cfg *jsonx.OrderedMap, fresh stagedPacks,
 	channel *packChannel, targetCmd string) (attachPackView, *attachPackSkew) {
+	locateSp := o.Perf.Span("attach.running_pack_view.locate_tree")
 	dir, unfound := runningJailPackTree(cname, rt)
+	locateSp.End()
 	if o.fastAttached && dir != "" && dir == fresh.root {
 		return attachPackView{
 			staged:    fresh,
@@ -953,21 +994,29 @@ func (o *Options) runningJailPackView(cname, rt string, cfg *jsonx.OrderedMap, f
 		}
 		return attachPackView{staged: fresh, channel: channel, targetCmd: targetCmd, unfound: unfound}, nil
 	}
+	loadSp := o.Perf.Span("attach.running_pack_view.load_tree")
 	booted, err := loadPackTree(dir)
 	if err != nil {
+		loadSp.End()
 		return attachPackView{channel: channel, targetCmd: targetCmd, unreadable: true},
 			&attachPackSkew{dir: dir, unreadable: true, err: err}
 	}
 	packload.MapSkillPayloadTargets(booted, skillPayloadReadingRoot(cname, rt, dir))
+	loadSp.End()
+	diffSp := o.Perf.Span("attach.running_pack_view.diff")
+	diff := diffPackSetsWithMeta(fresh, dir, booted)
+	diffSp.End()
 	view := attachPackView{
 		staged:    stagedPacks{root: dir, packs: booted, briefings: quietPackBriefings(booted)},
 		channel:   channel,
 		targetCmd: targetCmd,
-		diff:      diffPackSetsWithMeta(fresh, dir, booted),
+		diff:      diff,
 	}
 	if view.diff.empty() {
 		return view, nil
 	}
+	composeSp := o.Perf.Span("attach.running_pack_view.compose_channel")
+	defer composeSp.End()
 	var userEnv *config.HydratedEnv
 	if channel != nil {
 		userEnv = channel.userEnv
