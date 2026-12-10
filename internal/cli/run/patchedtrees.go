@@ -307,7 +307,7 @@ func (o *Options) treeBuildPlan(rt string) (map[string]TreeDelivery, *TreeBuildR
 		return out, nil
 	}
 	copyRoot, reuse := patchedCopiesDir(o.packTree), false
-	if rt == "macos-user" || rt == "podman" {
+	if rt == "macos-user" || rt == "podman" { // parity: HonoredBy — podman enforces :ro bind mounts and macos-user protects its home overlay via Seatbelt so both reuse verified copies; Apple Container keeps per-launch copies
 		// podman enforces :ro on bind mounts and macos-user protects its home overlay via Seatbelt,
 		// so both can safely reuse verified copies across launches. Apple Container ("container")
 		// ignores :ro below its read-only floor and keeps per-launch copies.

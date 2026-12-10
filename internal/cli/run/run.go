@@ -3396,7 +3396,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			mountSources = append(mountSources, m.Source)
 		}
 	}
-	o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), rt == "podman" && !o.IsMacOS, sp, mountSources)
+	o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), rt == "podman" && !o.IsMacOS, sp, mountSources) // parity: HonoredBy — Linux podman shares the host kernel clock directly; VM-backed macOS runtimes use separate guest clocks
 	kp, err := o.startKeeper(plan)
 	if errors.Is(err, errLaunchEnded) {
 		select {} // the launch guard is ending this launch, with what it made; never race it
@@ -4405,7 +4405,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	o.herdrSessionKey = sessionID
 	o.registerHerdrAgent(view.staged.packs, o.Args)
 	sp = o.Perf.Span("attach.exec")
-	o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), rt == "podman" && !o.IsMacOS, sp, nil)
+	o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), rt == "podman" && !o.IsMacOS, sp, nil) // parity: HonoredBy — Linux podman shares the host kernel clock directly; VM-backed macOS runtimes use separate guest clocks
 	// THE ATTACH'S TRACE CARRIER: that actual span, or the explicit empty carrier (traceenv.go).
 	runCmd = o.withTraceEnv(runCmd, cname, o.keeperTraceContext(sp))
 	pasteSession := o.prepareImagePaste(out, jailWorkspace)
