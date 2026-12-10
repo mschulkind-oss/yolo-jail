@@ -539,6 +539,8 @@ type Options struct {
 	InvocationScope *InvocationScope
 	// ProcessStartTime overrides the OS process start-time probe for tests.
 	ProcessStartTime func() (time.Time, string)
+	// ProcessEntryTime overrides the process entry time probe for tests.
+	ProcessEntryTime func() time.Time
 	// PreCollectorRecords carries completed intervals timed before initPerf constructs the
 	// collector (e.g. front-door SetupJailIndicator and early Run guards). recordPreCollectorSpans
 	// flushes them into Perf as Record events once the collector exists.
