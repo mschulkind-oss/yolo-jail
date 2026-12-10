@@ -300,3 +300,88 @@ func TestConfigWhyReportsEmptyListResetOfLowerList(t *testing.T) {
 		t.Fatalf("non-empty merged list rc=%d stdout=%q stderr=%q", rc, out, errs)
 	}
 }
+
+func TestConfigWhyPreservesUserListsAcrossWorkspaceEmptyList(t *testing.T) {
+	fx := newNamedVerbFixture(t,
+		"mounts = []\n\n[install]\nnix = []\n\n[env]\nfiles = []\n",
+		"mounts = [{ host = \"~/.config/flapboard/token\", at = \"/ctx/flapboard-token\", mode = \"ro\" }]\n\n[install]\nnix = [\"ripgrep\"]\n\n[env]\nfiles = [\"~/user.env\"]\n",
+	)
+	const userFragmentShort = "~/.config/yolo-jail/config.d/work.toml"
+
+	t.Run("mounts", func(t *testing.T) {
+		rc, out, errs := captureStd(t, func() int {
+			return registry["config"]([]string{"config", "why", "mounts"})
+		})
+		if rc != 0 {
+			t.Fatalf("rc=%d stdout=%q stderr=%q", rc, out, errs)
+		}
+		for _, want := range []string{
+			`mounts = [{"host": "~/.config/flapboard/token", "at": "/ctx/flapboard-token", "mode": "ro"}]`,
+			"set in  " + fx.project + ":1:10",
+			"under it, also set in  " + userFragmentShort + ":1:10",
+			"these files merge: removing one file's part leaves the others'",
+		} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("config why mounts output lacks %q:\n%s", want, out)
+			}
+		}
+	})
+
+	t.Run("mounts[0]", func(t *testing.T) {
+		rc, out, errs := captureStd(t, func() int {
+			return registry["config"]([]string{"config", "why", "mounts[0]"})
+		})
+		if rc != 0 {
+			t.Fatalf("rc=%d stdout=%q stderr=%q", rc, out, errs)
+		}
+		for _, want := range []string{
+			`mounts[0] = {"host": "~/.config/flapboard/token", "at": "/ctx/flapboard-token", "mode": "ro"}`,
+			"set in  " + userFragmentShort + ":1:11",
+		} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("config why mounts[0] output lacks %q:\n%s", want, out)
+			}
+		}
+		if strings.Contains(out, fx.project) {
+			t.Fatalf("config why mounts[0] should attribute item only to user fragment, not %s:\n%s", fx.project, out)
+		}
+	})
+
+	t.Run("install.nix", func(t *testing.T) {
+		rc, out, errs := captureStd(t, func() int {
+			return registry["config"]([]string{"config", "why", "install.nix"})
+		})
+		if rc != 0 {
+			t.Fatalf("rc=%d stdout=%q stderr=%q", rc, out, errs)
+		}
+		for _, want := range []string{
+			`install.nix = ["ripgrep"]`,
+			"set in  " + fx.project + ":4:7",
+			"under it, also set in  " + userFragmentShort + ":4:7",
+			"these files merge: removing one file's part leaves the others'",
+		} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("config why install.nix output lacks %q:\n%s", want, out)
+			}
+		}
+	})
+
+	t.Run("env.files", func(t *testing.T) {
+		rc, out, errs := captureStd(t, func() int {
+			return registry["config"]([]string{"config", "why", "env.files"})
+		})
+		if rc != 0 {
+			t.Fatalf("rc=%d stdout=%q stderr=%q", rc, out, errs)
+		}
+		for _, want := range []string{
+			`env.files = ["~/user.env"]`,
+			"set in  " + fx.project + ":7:9",
+			"under it, also set in  " + userFragmentShort + ":7:9",
+			"these files merge: removing one file's part leaves the others'",
+		} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("config why env.files output lacks %q:\n%s", want, out)
+			}
+		}
+	})
+}

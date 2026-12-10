@@ -500,32 +500,31 @@ func TestLaunchWarnsLoudlyWhenWorkspaceEmptyListResetsUserList(t *testing.T) {
 
 	userMounts := "mounts = [{ host = \"~/token\", at = \"/ctx/token\", mode = \"ro\" }]\n"
 
-	t.Run("mounts = [] in yolo-jail.toml", func(t *testing.T) {
-		ws, got := runCase(t, userMounts, "yolo-jail.toml", "mounts = []\n")
-		wsFile := filepath.Join(ws, "yolo-jail.toml")
-		for _, want := range []string{
-			wsFile + ":1:10",
-			"config.mounts = [] wipes your user-scope mounts",
-			"~/token -> /ctx/token (ro)",
-			"yolo config unset mounts --project",
-			"delete the `mounts = []` line in " + wsFile,
-		} {
-			if !strings.Contains(got, want) {
-				t.Errorf("expected %q in launch stderr:\n%s", want, got)
-			}
+	t.Run("no warning on additive mounts = [] in yolo-jail.toml", func(t *testing.T) {
+		_, got := runCase(t, userMounts, "yolo-jail.toml", "mounts = []\n")
+		if strings.Contains(got, "wipes your user-scope") {
+			t.Errorf("unexpected reset warning for additive mounts = []:\n%s", got)
 		}
 	})
 
-	t.Run("env.files = [] in yolo-jail.local.toml", func(t *testing.T) {
+	t.Run("no warning on additive env.files = [] in yolo-jail.local.toml", func(t *testing.T) {
 		userEnv := "[env]\nfiles = [\"~/user.env\"]\n"
-		ws, got := runCase(t, userEnv, "yolo-jail.local.toml", "[env]\nfiles = []\n")
-		wsFile := filepath.Join(ws, "yolo-jail.local.toml")
+		_, got := runCase(t, userEnv, "yolo-jail.local.toml", "[env]\nfiles = []\n")
+		if strings.Contains(got, "wipes your user-scope") {
+			t.Errorf("unexpected reset warning for additive env.files = []:\n%s", got)
+		}
+	})
+
+	t.Run("security.blocked_tools = [] in yolo-jail.toml", func(t *testing.T) {
+		userSec := "[security]\nblocked_tools = [\"grep\"]\n"
+		ws, got := runCase(t, userSec, "yolo-jail.toml", "[security]\nblocked_tools = []\n")
+		wsFile := filepath.Join(ws, "yolo-jail.toml")
 		for _, want := range []string{
-			wsFile + ":2:9",
-			"config.env.files = [] wipes your user-scope env.files",
-			"~/user.env",
-			"yolo config unset env.files --local",
-			"delete the empty `[]` reset for `env.files` in " + wsFile,
+			wsFile + ":2:17",
+			"config.security.blocked_tools = [] wipes your user-scope security.blocked_tools",
+			"grep",
+			"yolo config unset security.blocked_tools --project",
+			"delete the empty `[]` reset for `security.blocked_tools` in " + wsFile,
 		} {
 			if !strings.Contains(got, want) {
 				t.Errorf("expected %q in launch stderr:\n%s", want, got)
