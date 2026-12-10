@@ -68,11 +68,11 @@ func TestTheCorePointsAtExactlyTheTopicsTheJailHas(t *testing.T) {
 // with no skills directory of its identity.
 func TestThePointerNamesTheDestinationsSkillPath(t *testing.T) {
 	with := BriefingContent(BriefingInput{Workspace: "/w", MechanicsSkillPath: "~/.claude/skills/jail-mechanics/SKILL.md"})
-	if !strings.Contains(with, "Read the **jail-mechanics** skill (`~/.claude/skills/jail-mechanics/SKILL.md`) before") {
+	if !strings.Contains(with, "Read the **jail-mechanics** skill (`~/.claude/skills/jail-mechanics/SKILL.md`) for") {
 		t.Errorf("the pointer does not name the skill's path:\n%s", with)
 	}
 	without := BriefingContent(BriefingInput{Workspace: "/w"})
-	if !strings.Contains(without, "Read the **jail-mechanics** skill before") {
+	if !strings.Contains(without, "Read the **jail-mechanics** skill for") {
 		t.Errorf("a destination with no skills dir must get the sentence without a path:\n%s", without)
 	}
 	prefixed := BriefingContent(BriefingInput{Workspace: "/w", ShippedSkillPrefix: "yolo"})

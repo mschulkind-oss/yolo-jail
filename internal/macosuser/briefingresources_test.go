@@ -15,7 +15,7 @@ func TestTheMacosUserBriefingNamesEveryCooperativeCPUVar(t *testing.T) {
 		Mechanism: "macos-user",
 		Home:      "/Users/" + SandboxUser,
 	})
-	if !strings.Contains(body, "Read the **jail-mechanics** skill before") {
+	if !strings.Contains(body, "Read the **jail-mechanics** skill for") {
 		t.Fatal("macos-user briefing omits the jail-mechanics pointer")
 	}
 	for _, name := range CooperativeCPUVars {

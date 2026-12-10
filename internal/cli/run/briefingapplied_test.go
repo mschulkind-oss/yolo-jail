@@ -135,7 +135,7 @@ func TestNativeCooperativeCPUResourceGuidanceComesFromProductionStaging(t *testi
 	cfg := appliedTestConfig("resources", resources)
 
 	briefing := appliedBriefing(t, o, "macos-user", cfg)
-	if !strings.Contains(briefing, "Read the **jail-mechanics** skill (`~/.claude/skills/jail-mechanics/SKILL.md`) before you edit config") {
+	if !strings.Contains(briefing, "Read the **jail-mechanics** skill (`~/.claude/skills/jail-mechanics/SKILL.md`) for config edits") {
 		t.Fatalf("production native briefing does not point at the claude destination's own jail-mechanics skill:\n%s", briefing)
 	}
 	recipe := appliedMechanicsRecipe(t, o, "macos-user", cfg, "workspace-config.md")

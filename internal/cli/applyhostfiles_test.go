@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -71,7 +72,12 @@ func TestHostApplyFilesSummarizesByDefaultAndItemizesVerbose(t *testing.T) {
 	writeFile(t, filepath.Join(home, ".scratch", "fp", "adopt.ts"), "export const adopt = 1\n")
 	writeFile(t, filepath.Join(home, ".scratch", "fp", "refuse.ts"), "user owned\n")
 	// Modify one.ts on disk so retiring it leaves it in place as an orphan.
+	// Delivered files are written read-only (0444), so make it writable before
+	// simulating a user edit on non-root platforms.
 	orphanPath := filepath.Join(home, ".scratch", "fp", "one.ts")
+	if err := os.Chmod(orphanPath, 0o644); err != nil {
+		t.Fatalf("chmod %s: %v", orphanPath, err)
+	}
 	writeFile(t, orphanPath, "user edited\n")
 
 	declare(`{"kind":"files","from":"files/keep.ts","into":".scratch/fp/keep.ts"},` +

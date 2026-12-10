@@ -163,6 +163,21 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 				}
 				want.Description = canonical
 			}
+			// Shipped loopholes that gained client_bin briefing metadata after the legacy JSON snapshot (LP-D4).
+			clientBins := map[string]string{
+				"aws-s3__aws-s3-broker":            "aws",
+				"cgroup-delegate__cgroup-delegate": "yolo-cglimit",
+				"circleci__circleci-broker":        "circleci",
+				"git__git-broker":                  "git",
+				"github__github-broker":            "gh",
+				"host-processes__host-processes":   "yolo-ps",
+				"journal__journal":                 "yolo-journalctl",
+				"macos-log__macos-log":             "yolo-log",
+				"serial__serial":                   "yolo-serial",
+			}
+			if bin, ok := clientBins[key]; ok {
+				want.ClientBin = bin
+			}
 			if !reflect.DeepEqual(want, got) {
 				wv, gv := reflect.ValueOf(*want), reflect.ValueOf(*got)
 				for i := 0; i < wv.NumField(); i++ {
