@@ -1750,6 +1750,7 @@
           imagePkgs.fuse-overlayfs             # storage driver for rootless podman
           imagePkgs.slirp4netns                # rootless networking for nested podman
           imagePkgs.shadow                     # newuidmap/newgidmap
+          imagePkgs.util-linux                 # ionice
         ];
 
         # ── The image's nixpkgs closure, as one cheap root ────────────────

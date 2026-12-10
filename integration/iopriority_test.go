@@ -234,3 +234,37 @@ func TestIOPriorityReachesEveryProcessOfTheJail(t *testing.T) {
 		t.Errorf("`yolo check` printed no I/O priority row for a declared priority:\n%s", check.combined())
 	}
 }
+
+// TestIoniceInFullImage pins that `ionice` (from util-linux, in flake.nix's fullPackages)
+// is installed in the full jail image and runs `ionice -c3`. Skips on macos-user (no
+// Linux container image) and on the minimal image variant (which drops fullPackages,
+// detected by `nix` being absent as in TestInJailNixHasTheNewCLIEnabledWithNoFlags).
+func TestIoniceInFullImage(t *testing.T) {
+	requireJail(t)
+	if detectRuntime() == "macos-user" {
+		t.Skip("macos-user runs no Linux container image")
+	}
+	dir := writeProject(t, `{}`)
+	r := runYolo(t, dir, `
+if ! command -v nix >/dev/null 2>&1; then
+  echo "MINIMAL=1"
+  exit 0
+fi
+echo "MINIMAL=0"
+echo "IONICE=$(command -v ionice || true)"
+ionice -c3 true
+echo "IONICE_RC=$?"
+`)
+	if r.rc != 0 {
+		t.Fatalf("jail run failed (rc %d):\nstdout:\n%s\nstderr:\n%s", r.rc, r.stdout, r.stderr)
+	}
+	if lineWithPrefix(r.stdout, "MINIMAL=") == "1" {
+		t.Skip("this image has no `nix` (the minimal variant drops fullPackages)")
+	}
+	if got := lineWithPrefix(r.stdout, "IONICE="); got == "" {
+		t.Fatalf("ionice not found in full jail image:\nstdout:\n%s\nstderr:\n%s", r.stdout, r.stderr)
+	}
+	if got := lineWithPrefix(r.stdout, "IONICE_RC="); got != "0" {
+		t.Fatalf("ionice -c3 true exited %q, want 0:\nstdout:\n%s\nstderr:\n%s", got, r.stdout, r.stderr)
+	}
+}
