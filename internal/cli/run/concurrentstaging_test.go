@@ -500,10 +500,23 @@ func TestAnAttachWritesNothingIntoTheRunningJailsPackTree(t *testing.T) {
 		t.Errorf("an attach wrote into the pack tree the running jail binds:\n  %s", strings.Join(d, "\n  "))
 	}
 	// Its own staging is discarded BEFORE the session starts, not when the session ends: an attach
-	// session can last all day, and nothing ever binds that tree.
-	if len(r.treesAtExec) != 1 || r.treesAtExec[0] != filepath.Base(tree) {
-		t.Errorf("when the attach exec'd, the pack-tree root held %v, want only the jail's %s",
-			r.treesAtExec, filepath.Base(tree))
+	// session can last all day, and nothing ever binds that tree. Only the running jail's tree
+	// (and its sibling .digests.json sidecar) may remain in the pack-tree root.
+	wantBase := filepath.Base(tree)
+	sawLive := false
+	for _, entry := range r.treesAtExec {
+		switch entry {
+		case wantBase:
+			sawLive = true
+		case wantBase + packTreeDigestsSuffix:
+		default:
+			t.Errorf("when the attach exec'd, the pack-tree root held %v, want only the jail's %s (and its %s sidecar)",
+				r.treesAtExec, wantBase, packTreeDigestsSuffix)
+		}
+	}
+	if !sawLive {
+		t.Errorf("when the attach exec'd, the pack-tree root held %v, missing the jail's %s",
+			r.treesAtExec, wantBase)
 	}
 	if trees := packTreesUnder(t, cname); len(trees) != 1 || trees[0] != tree {
 		t.Errorf("after the attach the pack-tree root holds %v, want only the jail's %s", trees, tree)
