@@ -2,13 +2,20 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/patchrecovery"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
@@ -497,4 +504,381 @@ func TestDescribeJSONAndConfigDumpNeverPrintAPrivateInlineValue(t *testing.T) {
 	if strings.Contains(dump, secret) || !strings.Contains(dump, "SENTRY_DSN") {
 		t.Errorf("internal config-dump:\n%s", dump)
 	}
+}
+
+type captureBuildStatusFixture struct {
+	home       string
+	repo       string
+	baseSHA    string
+	goodSHA    string
+	newerSHA   string
+	forkKey    string
+	extKey     string
+	unmodKey   string
+	forkObj    packload.Fork
+	extObj     packload.Fork
+	forkSeries *packsrc.Series
+	extSeries  *packsrc.Series
+	forkInputs packsrc.CheckInputs
+	extInputs  packsrc.CheckInputs
+	forkRecipe string
+	extRecipe  string
+	forkLog    string
+}
+
+func setupCaptureBuildStatusFixture(t *testing.T) captureBuildStatusFixture {
+	t.Helper()
+	home, repo := withHomeAndCwd(t)
+	for _, env := range patchrecovery.Scoped {
+		t.Setenv(env, "")
+	}
+	baseSHA := "1111111111111111111111111111111111111111"
+	goodSHA := "2222222222222222222222222222222222222222"
+	newerSHA := "3333333333333333333333333333333333333333"
+
+	baseDir := filepath.Join(home, "packs", "basepack")
+	writeFile(t, filepath.Join(baseDir, "pack.json"), `{"name":"basepack","contributes":[
+	  {"kind":"program","bin":"tool","via":"npm","package":"tool@1"}
+	]}`)
+
+	patchBody := "From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\nFrom: Test <t@example.com>\nSubject: [PATCH] fix\n\n---\ndiff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1,2 @@\n x\n+y\n--\n2.45.0\n\nbase-commit: " + baseSHA + "\n"
+	forkDir := filepath.Join(home, "packs", "forkpack")
+	writeFile(t, filepath.Join(forkDir, "pack.json"), `{"name":"forkpack","contributes":[
+	  {"kind":"program","fork_of":"basepack","bin":"tool","via":"source","source":"git+https://example.invalid/tool?ref=main","patches":"patches","build":"make install","produces":[".local/bin/tool"]}
+	]}`)
+	writeFile(t, filepath.Join(forkDir, "patches", "series"), "# base: "+baseSHA+"\n0001-fix.patch\n")
+	writeFile(t, filepath.Join(forkDir, "patches", "0001-fix.patch"), patchBody)
+
+	extDir := filepath.Join(home, "packs", "extpack")
+	writeFile(t, filepath.Join(extDir, "pack.json"), `{"name":"extpack","contributes":[
+	  {"kind":"files","into":".agent/ext/myext","source":"git+https://example.invalid/myext?ref=main","patches":"patches","build":"npm run build"}
+	]}`)
+	writeFile(t, filepath.Join(extDir, "patches", "series"), "# base: "+baseSHA+"\n0001-ext.patch\n")
+	writeFile(t, filepath.Join(extDir, "patches", "0001-ext.patch"), patchBody)
+
+	unmodDir := filepath.Join(home, "packs", "unmodpack")
+	writeFile(t, filepath.Join(unmodDir, "pack.json"), `{"name":"unmodpack","contributes":[
+	  {"kind":"files","into":".agent/ext/web","source":"git+https://example.invalid/web?ref=main","fallback":"npm:pi-web-access"}
+	]}`)
+
+	writeFile(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{
+	  "packs": [
+	    {"source": "file://`+baseDir+`", "name": "basepack"},
+	    {"source": "file://`+forkDir+`", "name": "forkpack"},
+	    {"source": "file://`+extDir+`", "name": "extpack"},
+	    {"source": "file://`+unmodDir+`", "name": "unmodpack"}
+	  ]
+	}`)
+
+	sel := selectConfiguredHostPacks()
+	var forkObj, extObj packload.Fork
+	for _, f := range packload.Forks(sel.packs) {
+		if f.Key() == "forkpack/tool" {
+			forkObj = f
+		}
+	}
+	for _, f := range packload.PatchedTrees(sel.packs) {
+		if f.Key() == "extpack/myext" {
+			extObj = f
+		}
+	}
+	if forkObj.Key() == "" || extObj.Key() == "" {
+		t.Fatalf("failed to load test fork/ext packs: fork=%q ext=%q problems=%+v", forkObj.Key(), extObj.Key(), sel.problems())
+	}
+	forkSeries, err := forkObj.ReadSeries()
+	if err != nil {
+		t.Fatalf("read fork series: %v", err)
+	}
+	extSeries, err := extObj.ReadSeries()
+	if err != nil {
+		t.Fatalf("read ext series: %v", err)
+	}
+	forkInputs, _, _, _ := forkObj.CheckWant(forkSeries).Inputs()
+	extInputs, _, _, _ := extObj.CheckWant(extSeries).Inputs()
+	forkRecipe := forkBuild{Fork: forkObj, Series: forkSeries}.recipe()
+	extRecipe := forkBuild{Fork: extObj, Series: extSeries}.recipe()
+
+	forkLog := filepath.Join(repo, ".yolo", "logs", buildLogName(forkObj.Key()))
+	writeFile(t, forkLog, "building forkpack/tool...\nmake: *** [install] Error 2\n")
+
+	return captureBuildStatusFixture{
+		home: home, repo: repo,
+		baseSHA: baseSHA, goodSHA: goodSHA, newerSHA: newerSHA,
+		forkKey: forkObj.Key(), extKey: extObj.Key(), unmodKey: "unmodpack/web",
+		forkObj: forkObj, extObj: extObj,
+		forkSeries: forkSeries, extSeries: extSeries,
+		forkInputs: forkInputs, extInputs: extInputs,
+		forkRecipe: forkRecipe, extRecipe: extRecipe,
+		forkLog: forkLog,
+	}
+}
+
+func writeFixtureCheckRecord(t *testing.T, owner string, edit func(*packsrc.CheckRecord)) {
+	t.Helper()
+	err := patchedForkStore().WithCheckRecord(owner, nil, func(r *packsrc.CheckRecord, _ error, _ func() error) (bool, error) {
+		edit(r)
+		return true, nil
+	})
+	if err != nil {
+		t.Fatalf("write check record %s: %v", owner, err)
+	}
+}
+
+func findBuildStatus(t *testing.T, list []captureBuildStatus, key string) captureBuildStatus {
+	t.Helper()
+	for _, b := range list {
+		if b.Key == key {
+			return b
+		}
+	}
+	t.Fatalf("capture build status %q not found in %+v", key, list)
+	return captureBuildStatus{}
+}
+
+func TestDescribeCaptureBuildStatusHumanAndJSON(t *testing.T) {
+	fx := setupCaptureBuildStatusFixture(t)
+	now := time.Now().Unix()
+
+	// 1. Current state for forkpack/tool, fallback for unmodified unmodpack/web.
+	writeFixtureCheckRecord(t, fx.forkKey, func(r *packsrc.CheckRecord) {
+		r.CheckedAt = now
+		r.Seq = 1
+		r.Read = fx.forkInputs
+		r.Check = &packsrc.CheckFound{
+			Seq: 1, At: now, RefKind: "branch", Tip: fx.goodSHA,
+			List: []packsrc.ListEntry{{Commit: fx.goodSHA, Tag: "v1.1.0"}},
+		}
+		r.Good = &packsrc.GoodBuild{
+			Commit: fx.goodSHA, Tag: "v1.1.0", Series: fx.forkSeries.Digest,
+			Recipe: fx.forkRecipe, Patches: fx.forkSeries.Len(), Seq: 1, At: now,
+		}
+	})
+	writeFixtureCheckRecord(t, fx.extKey, func(r *packsrc.CheckRecord) {
+		r.CheckedAt = now
+		r.Seq = 1
+		r.Read = fx.extInputs
+		r.Check = &packsrc.CheckFound{
+			Seq: 1, At: now, RefKind: "branch", Tip: fx.newerSHA,
+			List: []packsrc.ListEntry{{Commit: fx.newerSHA, Tag: "v2.0.0"}},
+		}
+	})
+
+	t.Run("current_and_fallback", func(t *testing.T) {
+		var out, errw bytes.Buffer
+		if rc := describeMain(nil, &out, &errw, false); rc != 0 {
+			t.Fatalf("describe rc=%d: %s", rc, errw.String())
+		}
+		human := out.String()
+		if !strings.Contains(human, "forkpack/tool") || !strings.Contains(human, "current") || !strings.Contains(human, fx.goodSHA[:8]) {
+			t.Errorf("describe human missing current fork status:\n%s", human)
+		}
+		if !strings.Contains(human, "unmodpack/web") || !strings.Contains(human, "fallback (npm:pi-web-access)") {
+			t.Errorf("describe human missing unmodified extension fallback status:\n%s", human)
+		}
+
+		out.Reset()
+		errw.Reset()
+		if rc := describeMain([]string{"--json"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("describe --json rc=%d: %s", rc, errw.String())
+		}
+		var doc struct {
+			CaptureBuilds []captureBuildStatus `json:"capture_builds"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatalf("describe --json unmarshal: %v\n%s", err, out.String())
+		}
+		fb := findBuildStatus(t, doc.CaptureBuilds, fx.forkKey)
+		if fb.Status != "current" || fb.ActiveSHA != fx.goodSHA || fb.RequestedSHA != fx.goodSHA {
+			t.Errorf("fork current JSON = %+v", fb)
+		}
+		ub := findBuildStatus(t, doc.CaptureBuilds, fx.unmodKey)
+		if ub.Status != "fallback" || ub.Fallback != "npm:pi-web-access" || ub.ActiveSHA != "" {
+			t.Errorf("unmodified fallback JSON = %+v", ub)
+		}
+	})
+
+	// 2. Failed newer build beside prior good build: fatal-by-default (OQ-PPX3/PF-D81/PD-NF1),
+	//    NO automatic fallback to prior cached build.
+	writeFixtureCheckRecord(t, fx.forkKey, func(r *packsrc.CheckRecord) {
+		r.CheckedAt = now
+		r.Seq = 2
+		r.Read = fx.forkInputs
+		r.Check = &packsrc.CheckFound{
+			Seq: 2, At: now, RefKind: "branch", Tip: fx.newerSHA,
+			List: []packsrc.ListEntry{
+				{Commit: fx.newerSHA, Tag: "v1.2.0"},
+				{Commit: fx.goodSHA, Tag: "v1.1.0"},
+			},
+		}
+		r.Good = &packsrc.GoodBuild{
+			Commit: fx.goodSHA, Tag: "v1.1.0", Series: fx.forkSeries.Digest,
+			Recipe: fx.forkRecipe, Patches: fx.forkSeries.Len(), Seq: 1, At: now - 60,
+		}
+		r.Outcomes = []packsrc.EntryOutcome{{
+			Commit: fx.newerSHA, Kind: packsrc.OutcomeBuildFailed,
+			Series: fx.forkSeries.Digest, Recipe: fx.forkRecipe,
+			Yolo: patchedYoloVersion(), Error: "make exited 2", Count: 1, At: now,
+		}}
+	})
+
+	t.Run("failed_build_fatal_by_default", func(t *testing.T) {
+		var out, errw bytes.Buffer
+		if rc := describeMain(nil, &out, &errw, false); rc != 0 {
+			t.Fatalf("describe rc=%d: %s", rc, errw.String())
+		}
+		human := out.String()
+		for _, want := range []string{"forkpack/tool", "failed", "active none", "v1.2.0", fx.newerSHA[:8], fx.forkLog, "make exited 2"} {
+			if !strings.Contains(human, want) {
+				t.Errorf("describe human failed output missing %q:\n%s", want, human)
+			}
+		}
+
+		out.Reset()
+		errw.Reset()
+		if rc := describeMain([]string{"--json"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("describe --json rc=%d: %s", rc, errw.String())
+		}
+		var doc struct {
+			CaptureBuilds []captureBuildStatus `json:"capture_builds"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatalf("describe --json unmarshal: %v", err)
+		}
+		fb := findBuildStatus(t, doc.CaptureBuilds, fx.forkKey)
+		if fb.Status != "failed" || fb.ActiveSHA != "" || fb.RequestedSHA != fx.newerSHA ||
+			fb.BuildLog != fx.forkLog || !strings.Contains(fb.BuildLogSummary, "make exited 2") {
+			t.Errorf("fork failed JSON = %+v", fb)
+		}
+	})
+
+	// 3. Explicit recovery hatch (YOLO_USE_CACHED_GOOD and YOLO_ALLOW_PATCH_FAILURES) activates cached-good.
+	for _, hatchEnv := range []string{patchrecovery.UseCachedGoodEnv, patchrecovery.AllowPatchFailuresEnv} {
+		t.Run("cached_good_"+hatchEnv, func(t *testing.T) {
+			t.Setenv(hatchEnv, fx.forkKey)
+			var out, errw bytes.Buffer
+			if rc := describeMain(nil, &out, &errw, false); rc != 0 {
+				t.Fatalf("describe rc=%d: %s", rc, errw.String())
+			}
+			human := out.String()
+			for _, want := range []string{"forkpack/tool", "cached-good (" + hatchEnv + ")", fx.goodSHA[:8], fx.newerSHA[:8], fx.forkLog} {
+				if !strings.Contains(human, want) {
+					t.Errorf("describe human cached-good (%s) missing %q:\n%s", hatchEnv, want, human)
+				}
+			}
+
+			out.Reset()
+			errw.Reset()
+			if rc := describeMain([]string{"--json"}, &out, &errw, false); rc != 0 {
+				t.Fatalf("describe --json rc=%d: %s", rc, errw.String())
+			}
+			var doc struct {
+				CaptureBuilds []captureBuildStatus `json:"capture_builds"`
+			}
+			if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+				t.Fatalf("describe --json unmarshal: %v", err)
+			}
+			fb := findBuildStatus(t, doc.CaptureBuilds, fx.forkKey)
+			if fb.Status != "cached-good" || fb.Hatch != hatchEnv || fb.ActiveSHA != fx.goodSHA ||
+				fb.RequestedSHA != fx.newerSHA || fb.BuildLog != fx.forkLog {
+				t.Errorf("fork cached-good (%s) JSON = %+v", hatchEnv, fb)
+			}
+		})
+	}
+
+	// 4. Skipped extension via YOLO_SKIP_EXTENSIONS.
+	t.Run("skipped_extension", func(t *testing.T) {
+		t.Setenv(patchrecovery.SkipExtensionsEnv, fx.extKey)
+		var out, errw bytes.Buffer
+		if rc := describeMain(nil, &out, &errw, false); rc != 0 {
+			t.Fatalf("describe rc=%d: %s", rc, errw.String())
+		}
+		human := out.String()
+		for _, want := range []string{"extpack/myext", "skipped (YOLO_SKIP_EXTENSIONS)", "active none", fx.newerSHA[:8]} {
+			if !strings.Contains(human, want) {
+				t.Errorf("describe human skipped extension missing %q:\n%s", want, human)
+			}
+		}
+
+		out.Reset()
+		errw.Reset()
+		if rc := describeMain([]string{"--json"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("describe --json rc=%d: %s", rc, errw.String())
+		}
+		var doc struct {
+			CaptureBuilds []captureBuildStatus `json:"capture_builds"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatalf("describe --json unmarshal: %v", err)
+		}
+		eb := findBuildStatus(t, doc.CaptureBuilds, fx.extKey)
+		if eb.Status != "skipped" || eb.Hatch != patchrecovery.SkipExtensionsEnv || eb.ActiveSHA != "" || eb.RequestedSHA != fx.newerSHA {
+			t.Errorf("ext skipped JSON = %+v", eb)
+		}
+	})
+
+	// 5. Held by agent_updates: prior good build runs as held, with no failure refusal.
+	t.Run("held_by_agent_updates", func(t *testing.T) {
+		cfgPath := filepath.Join(fx.home, ".config", "yolo-jail", "config.jsonc")
+		origCfg, err := os.ReadFile(cfgPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.WriteFile(cfgPath, origCfg, 0o644) })
+		heldCfg := strings.Replace(string(origCfg), `"packs":`, `"agent_updates": {"forkpack": false}, "packs":`, 1)
+		writeFile(t, cfgPath, heldCfg)
+
+		var out, errw bytes.Buffer
+		if rc := describeMain(nil, &out, &errw, false); rc != 0 {
+			t.Fatalf("describe rc=%d: %s", rc, errw.String())
+		}
+		human := out.String()
+		for _, want := range []string{"forkpack/tool", "held", fx.goodSHA[:8], "agent_updates"} {
+			if !strings.Contains(human, want) {
+				t.Errorf("describe human held output missing %q:\n%s", want, human)
+			}
+		}
+
+		out.Reset()
+		errw.Reset()
+		if rc := describeMain([]string{"--json"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("describe --json rc=%d: %s", rc, errw.String())
+		}
+		var doc struct {
+			CaptureBuilds []captureBuildStatus `json:"capture_builds"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatalf("describe --json unmarshal: %v", err)
+		}
+		fb := findBuildStatus(t, doc.CaptureBuilds, fx.forkKey)
+		if fb.Status != "held" || fb.ActiveSHA != fx.goodSHA || !strings.Contains(fb.BuildLogSummary, "agent_updates") {
+			t.Errorf("fork held JSON = %+v", fb)
+		}
+	})
+}
+
+func TestDescribeJSONOmitsCaptureBuildsWhenNoneConfigured(t *testing.T) {
+	_, repo := withHomeAndCwd(t)
+	writeFile(t, filepath.Join(repo, "yolo-jail.jsonc"), `{"resources":{"pids_limit":2048}}`)
+
+	cfg, err := config.LoadConfig("", false, func(string) {})
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	want, err := config.SnapshotJSON(config.RedactPrivateEnvValues(cfg))
+	if err != nil {
+		t.Fatalf("SnapshotJSON: %v", err)
+	}
+
+	var out, errw bytes.Buffer
+	if rc := describeMain([]string{"--json"}, &out, &errw, false); rc != 0 {
+		t.Fatalf("describe --json rc=%d: %s", rc, errw.String())
+	}
+	got := strings.TrimRight(out.String(), "\n")
+	if got != want {
+		t.Errorf("describe --json drifted from canonical snapshot when no capture builds exist:\ngot:\n%s\nwant:\n%s", got, want)
+	}
+	if strings.Contains(got, `"capture_builds"`) {
+		t.Errorf("describe --json must not include capture_builds when none are configured:\n%s", got)
+	}
+	_ = paths.UserConfigPath()
 }

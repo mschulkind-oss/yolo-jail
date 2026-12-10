@@ -2,14 +2,17 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/patchrecovery"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
@@ -1134,4 +1137,162 @@ func TestPackLintNamesARenamedFieldOnce(t *testing.T) {
 	if strings.Contains(got, "pack declares nothing") || strings.Contains(got, "nothing reads") {
 		t.Errorf("lint reported the undecodable manifest a second time:\n%s", got)
 	}
+}
+
+func TestPackLsCaptureBuildStatusHumanAndJSON(t *testing.T) {
+	fx := setupCaptureBuildStatusFixture(t)
+	now := time.Now().Unix()
+
+	// 1. Current state for forkpack/tool, fallback for unmodified unmodpack/web.
+	writeFixtureCheckRecord(t, fx.forkKey, func(r *packsrc.CheckRecord) {
+		r.CheckedAt = now
+		r.Seq = 1
+		r.Read = fx.forkInputs
+		r.Check = &packsrc.CheckFound{
+			Seq: 1, At: now, RefKind: "branch", Tip: fx.goodSHA,
+			List: []packsrc.ListEntry{{Commit: fx.goodSHA, Tag: "v1.1.0"}},
+		}
+		r.Good = &packsrc.GoodBuild{
+			Commit: fx.goodSHA, Tag: "v1.1.0", Series: fx.forkSeries.Digest,
+			Recipe: fx.forkRecipe, Patches: fx.forkSeries.Len(), Seq: 1, At: now,
+		}
+	})
+	writeFixtureCheckRecord(t, fx.extKey, func(r *packsrc.CheckRecord) {
+		r.CheckedAt = now
+		r.Seq = 1
+		r.Read = fx.extInputs
+		r.Check = &packsrc.CheckFound{
+			Seq: 1, At: now, RefKind: "branch", Tip: fx.newerSHA,
+			List: []packsrc.ListEntry{{Commit: fx.newerSHA, Tag: "v2.0.0"}},
+		}
+	})
+
+	t.Run("current_and_fallback", func(t *testing.T) {
+		var out, errw bytes.Buffer
+		if rc := packMain([]string{"ls"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("pack ls rc=%d: %s", rc, errw.String())
+		}
+		human := out.String()
+		for _, want := range []string{"forkpack/tool", "current", fx.goodSHA[:8], "unmodpack/web", "fallback (npm:pi-web-access)"} {
+			if !strings.Contains(human, want) {
+				t.Errorf("pack ls human missing %q:\n%s", want, human)
+			}
+		}
+
+		out.Reset()
+		errw.Reset()
+		if rc := packMain([]string{"ls", "--json"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("pack ls --json rc=%d: %s", rc, errw.String())
+		}
+		var doc packLsJSON
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatalf("pack ls --json unmarshal: %v\n%s", err, out.String())
+		}
+		fb := findBuildStatus(t, doc.CaptureBuilds, fx.forkKey)
+		if fb.Status != "current" || fb.ActiveSHA != fx.goodSHA || fb.RequestedSHA != fx.goodSHA {
+			t.Errorf("pack ls --json fork current = %+v", fb)
+		}
+		ub := findBuildStatus(t, doc.CaptureBuilds, fx.unmodKey)
+		if ub.Status != "fallback" || ub.Fallback != "npm:pi-web-access" || ub.ActiveSHA != "" {
+			t.Errorf("pack ls --json unmodified fallback = %+v", ub)
+		}
+		var foundPerPack bool
+		for _, p := range doc.Packs {
+			if p.Name == "forkpack" && len(p.CaptureBuilds) == 1 && p.CaptureBuilds[0].Key == fx.forkKey {
+				foundPerPack = true
+			}
+		}
+		if !foundPerPack {
+			t.Errorf("pack ls --json did not attach capture_builds to pack entry forkpack: %+v", doc.Packs)
+		}
+	})
+
+	// 2. Failed newer build beside prior good build: fatal-by-default (no automatic fallback).
+	writeFixtureCheckRecord(t, fx.forkKey, func(r *packsrc.CheckRecord) {
+		r.CheckedAt = now
+		r.Seq = 2
+		r.Read = fx.forkInputs
+		r.Check = &packsrc.CheckFound{
+			Seq: 2, At: now, RefKind: "branch", Tip: fx.newerSHA,
+			List: []packsrc.ListEntry{
+				{Commit: fx.newerSHA, Tag: "v1.2.0"},
+				{Commit: fx.goodSHA, Tag: "v1.1.0"},
+			},
+		}
+		r.Good = &packsrc.GoodBuild{
+			Commit: fx.goodSHA, Tag: "v1.1.0", Series: fx.forkSeries.Digest,
+			Recipe: fx.forkRecipe, Patches: fx.forkSeries.Len(), Seq: 1, At: now - 60,
+		}
+		r.Outcomes = []packsrc.EntryOutcome{{
+			Commit: fx.newerSHA, Kind: packsrc.OutcomeBuildFailed,
+			Series: fx.forkSeries.Digest, Recipe: fx.forkRecipe,
+			Yolo: patchedYoloVersion(), Error: "make exited 2", Count: 1, At: now,
+		}}
+	})
+
+	t.Run("failed_and_skipped", func(t *testing.T) {
+		t.Setenv(patchrecovery.SkipExtensionsEnv, fx.extKey)
+		var out, errw bytes.Buffer
+		if rc := packMain([]string{"ls"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("pack ls rc=%d: %s", rc, errw.String())
+		}
+		human := out.String()
+		for _, want := range []string{
+			"forkpack/tool", "failed", "active none", fx.newerSHA[:8], fx.forkLog, "make exited 2",
+			"extpack/myext", "skipped (YOLO_SKIP_EXTENSIONS)",
+		} {
+			if !strings.Contains(human, want) {
+				t.Errorf("pack ls human failed/skipped missing %q:\n%s", want, human)
+			}
+		}
+
+		out.Reset()
+		errw.Reset()
+		if rc := packMain([]string{"ls", "--json"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("pack ls --json rc=%d: %s", rc, errw.String())
+		}
+		var doc packLsJSON
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatalf("pack ls --json unmarshal: %v", err)
+		}
+		fb := findBuildStatus(t, doc.CaptureBuilds, fx.forkKey)
+		if fb.Status != "failed" || fb.ActiveSHA != "" || fb.RequestedSHA != fx.newerSHA ||
+			fb.BuildLog != fx.forkLog || !strings.Contains(fb.BuildLogSummary, "make exited 2") {
+			t.Errorf("pack ls --json failed fork = %+v", fb)
+		}
+		eb := findBuildStatus(t, doc.CaptureBuilds, fx.extKey)
+		if eb.Status != "skipped" || eb.Hatch != patchrecovery.SkipExtensionsEnv || eb.ActiveSHA != "" || eb.RequestedSHA != fx.newerSHA {
+			t.Errorf("pack ls --json skipped ext = %+v", eb)
+		}
+	})
+
+	// 3. Explicit recovery hatch (YOLO_USE_CACHED_GOOD) activates cached-good.
+	t.Run("recovery_hatch_cached_good", func(t *testing.T) {
+		t.Setenv(patchrecovery.UseCachedGoodEnv, fx.forkKey)
+		var out, errw bytes.Buffer
+		if rc := packMain([]string{"ls"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("pack ls rc=%d: %s", rc, errw.String())
+		}
+		human := out.String()
+		for _, want := range []string{"forkpack/tool", "cached-good (YOLO_USE_CACHED_GOOD)", fx.goodSHA[:8], fx.newerSHA[:8], fx.forkLog} {
+			if !strings.Contains(human, want) {
+				t.Errorf("pack ls human cached-good missing %q:\n%s", want, human)
+			}
+		}
+
+		out.Reset()
+		errw.Reset()
+		if rc := packMain([]string{"ls", "--json"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("pack ls --json rc=%d: %s", rc, errw.String())
+		}
+		var doc packLsJSON
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatalf("pack ls --json unmarshal: %v", err)
+		}
+		fb := findBuildStatus(t, doc.CaptureBuilds, fx.forkKey)
+		if fb.Status != "cached-good" || fb.Hatch != patchrecovery.UseCachedGoodEnv ||
+			fb.ActiveSHA != fx.goodSHA || fb.RequestedSHA != fx.newerSHA || fb.BuildLog != fx.forkLog {
+			t.Errorf("pack ls --json cached-good = %+v", fb)
+		}
+	})
 }

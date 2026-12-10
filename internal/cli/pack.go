@@ -240,7 +240,7 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
   yolo pack remove <handle> [--subdir PATH] [--skills-dir PATH] [--dry-run]
                               remove one authored tuple; an ambiguous handle names indexed
                               config edits or roots to choose, never removes all its tuples
-  yolo pack ls                list configured packs and what each stages
+  yolo pack ls [--json]       list configured packs and fork/extension capture build status
   yolo pack explain <name>    inspect every configured tuple for this handle in authored order;
                               whole body or selected rows, roots, index, origin and read basis.
                               Reads available local/shipped/cached content without writes or
@@ -342,7 +342,7 @@ func packMain(args []string, out, errw io.Writer, color bool) int {
 		return 0
 	}
 	switch args[0] {
-	case "ls", "install", "update":
+	case "install", "update":
 		if rc := packRefuseArguments(args[0], args[1:], errw); rc != 0 {
 			return rc
 		}
@@ -363,7 +363,7 @@ func packMain(args []string, out, errw io.Writer, color bool) int {
 	case "conformance":
 		return packConformance(context.Background(), args[1:], out, errw, color)
 	case "ls":
-		return packLs(out, errw, color)
+		return packLs(args[1:], out, errw, color)
 	case "explain":
 		return packExplain(args[1:], out, errw, color)
 	case "footprint":
@@ -1561,14 +1561,88 @@ func skillDirsMissingManifest(staged []string, root string) []string {
 	return out
 }
 
+type packLsEntryJSON struct {
+	Name          string               `json:"name"`
+	Kind          string               `json:"kind"`
+	Source        string               `json:"source"`
+	Namespace     string               `json:"namespace,omitempty"`
+	ByDefault     bool                 `json:"by_default,omitempty"`
+	Only          []string             `json:"only,omitempty"`
+	Exclude       []string             `json:"exclude,omitempty"`
+	CaptureBuilds []captureBuildStatus `json:"capture_builds,omitempty"`
+}
+
+type packLsJSON struct {
+	Packs         []packLsEntryJSON    `json:"packs"`
+	CaptureBuilds []captureBuildStatus `json:"capture_builds"`
+}
+
 // packLs lists the configured packs. Reads USER scope only, like LoadPacks.
-func packLs(out, errw io.Writer, color bool) int {
+func packLs(args []string, out, errw io.Writer, color bool) int {
+	var asJSON bool
+	for _, a := range args {
+		switch a {
+		case "--json":
+			asJSON = true
+		default:
+			fmt.Fprintf(errw, "yolo pack ls: unexpected argument %q — it takes no argument (only --json), and covers "+
+				"every configured pack (see `yolo pack --help`)\n", a)
+			return 2
+		}
+	}
 	entries, err := config.LoadPacks(func(msg string) {
 		fmt.Fprintf(errw, "Warning: %s\n", msg)
 	})
 	if err != nil {
 		fmt.Fprintf(errw, "yolo pack ls: %v\n", err)
 		return 1
+	}
+	builds := collectCaptureBuildStatuses()
+	buildsByPack := make(map[string][]captureBuildStatus, len(builds))
+	for _, b := range builds {
+		buildsByPack[b.Pack] = append(buildsByPack[b.Pack], b)
+	}
+	if asJSON {
+		payload := packLsJSON{
+			Packs:         make([]packLsEntryJSON, 0, len(entries)),
+			CaptureBuilds: builds,
+		}
+		if payload.CaptureBuilds == nil {
+			payload.CaptureBuilds = []captureBuildStatus{}
+		}
+		for _, e := range entries {
+			kind := "git"
+			switch {
+			case e.Embedded():
+				kind = "builtin"
+			case e.IsLocal():
+				kind = "local"
+			}
+			source := e.Source
+			if e.Embedded() {
+				source = "(ships with yolo)"
+			}
+			if e.ByDefault {
+				source = "(ships with yolo; selected by default)"
+			}
+			payload.Packs = append(payload.Packs, packLsEntryJSON{
+				Name:          e.Name,
+				Kind:          kind,
+				Source:        source,
+				Namespace:     e.Namespace,
+				ByDefault:     e.ByDefault,
+				Only:          e.Only,
+				Exclude:       e.Exclude,
+				CaptureBuilds: buildsByPack[e.Name],
+			})
+		}
+		data, err := json.MarshalIndent(payload, "", "  ")
+		if err != nil {
+			fmt.Fprintf(errw, "yolo pack ls: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(out, string(data))
+		return 0
 	}
 	pr := richtext.Printer{W: out, Color: color}
 	if len(config.WithoutSelectedByDefault(entries)) == 0 {
@@ -1606,6 +1680,12 @@ func packLs(out, errw io.Writer, color bool) int {
 		}
 		if len(e.Only) > 0 || len(e.Exclude) > 0 {
 			pr.Printf("  [dim]only: %v  exclude: %v[/dim]", e.Only, e.Exclude)
+		}
+		for _, b := range buildsByPack[e.Name] {
+			pr.Printf("  %s", formatCaptureBuildHuman(b))
+			if line := formatCaptureBuildLogLine(b); line != "" {
+				pr.Printf("    %s", line)
+			}
 		}
 	}
 	return 0
