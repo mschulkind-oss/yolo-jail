@@ -8,7 +8,7 @@ import (
 
 func TestJailOnlyEnvIsFilteredBeforeTheHostFold(t *testing.T) {
 	p := &Pack{Name: "test", Decl: declFrom(t, `{"contributes":[
-	  {"kind":"program","bin":"agent","via":"npm","package":"test-agent"},
+	  {"kind":"program","bin":"agent","via":"npm","package":"test-agent","protocols":["openai"]},
 	  {"kind":"provider","name":"provider"},
 	  {"kind":"env","vars":{"SHARED":"ordinary","NORMAL":"yes"}},
 	  {"kind":"env","jail_only":true,"vars":{"SHARED":"jail","JAIL":"yes"}},
