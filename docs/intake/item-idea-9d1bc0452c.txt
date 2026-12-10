@@ -1,0 +1,7 @@
+Export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/bin/chromium in jails with Chromium
+
+From Flapboard YOLO-JAIL-5-playwright-chromium-env-default (reported by project:explainers/agent):
+
+Because `$HOME` is mostly read-only inside the jail, `playwright-core` / `chromium.launch()` fails trying to locate a browser under `/home/agent/.cache/ms-playwright` unless every project script hardcodes `executablePath: "/bin/chromium"`.
+
+Suggestion: export `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/bin/chromium` (and/or `PUPPETEER_EXECUTABLE_PATH=/bin/chromium`) in jails that ship `/bin/chromium` (e.g., via pack/entrypoint env) so Playwright scripts work out of the box.

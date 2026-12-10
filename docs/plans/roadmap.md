@@ -291,6 +291,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `settings.fields`-narrowed JSON via bounded multi-query `ps` collection across GNU procps and
     BSD `ps` while preserving default output and BSD forged-row protection.
 
+20. [Export Chromium executable path defaults in container jails (`CE-D1`–`CE-D4`)](../design/chromium-executable-env.md#4-decision-ledger) —
+    `DECIDED` (`CE-D1`–`CE-D4`, designer decisions from consumer request YOLO-JAIL-5, 2026-12-10,
+    reversible by the owner): add container-only boot step `export_chromium_executable_env` in
+    `internal/entrypoint` to probe `/run/yolo/packages/bin/chromium`, `/bin/chromium`, and
+    `/usr/bin/chromium` and export `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and
+    `PUPPETEER_EXECUTABLE_PATH` when unset, without overwriting user overrides or touching minimal
+    images or non-container backends.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
