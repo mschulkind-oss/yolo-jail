@@ -64,6 +64,7 @@ func (o *Options) refreshLegacyJailBriefings(cname string, cfg *jsonx.OrderedMap
 
 func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, rt string, staged stagedPacks,
 	io ioprio.Priority, preserveLegacyMechanics bool, factSheets ...*jailcontent.FactSheet) (string, error) {
+	inputsSp := o.Perf.Span("launch.refresh_jail_briefings.inputs")
 	// Dry-run composition may use READY cached registrations only. Static name
 	// collisions were checked over all declarations before this delivery pass.
 	if o.DryRun {
@@ -113,9 +114,11 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	blocked := blockedToolRecords(config.NormalizeBlockedToolsWith(cfgMap(cfg, "security"),
 		packload.BlockedTools(staged.packs)))
 
-	persistence := persistenceMapForSources(rt, cfg, staged.packs, o.Workspace, o.Sealed, persistenceSources{home: o.homeDir()}, cname)
+	var persistence *jailcontent.PersistenceMap
 	if facts != nil && facts.Persistence != nil {
 		persistence = facts.Persistence
+	} else {
+		persistence = persistenceMapForSources(rt, cfg, staged.packs, o.Workspace, o.Sealed, persistenceSources{home: o.homeDir()}, cname)
 	}
 
 	// The context mounts this launch BINDS — config elements with their mode, and every pack
@@ -180,8 +183,11 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	// The user's `lsp_servers` table, for the one plugin yolo renders from it — option D of
 	// docs/reference/mcp-configuration.md#oq-lsp1. Injected rather than read inside jailcontent for the
 	// same reason the two setters above are: that package is called from here and does not read
-	// config itself. None under the seal (agentServerTables, seal.go): a build runs no agent.
-	lspServers, _ := agentServerTables(cfg, o.Sealed, nil)
+	// config itself. None under the seal (seal.go): a build runs no agent.
+	var lspServers *jsonx.OrderedMap
+	if !o.Sealed {
+		lspServers = cfgMap(cfg, "lsp_servers")
+	}
 	jailcontent.SetLSPServers(lspServers)
 
 	// Resource limits the backend actually IMPOSES (sorted-key rendering handled inside
@@ -198,6 +204,7 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	// it for good. A jail with no briefing destination (no packs — run.go's
 	// warnIfNoPacks) writes zero briefings, and an unconditional consume ate the pointer
 	// on exactly the launch that could not deliver it.
+	inputsSp.End()
 	handoffRead := o.Perf.Span("launch.handoff_read")
 	handoff := readHandoff(o.Workspace)
 	handoffRead.End()
@@ -413,13 +420,18 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 			facts.HostWorkspace = o.Workspace
 		}
 		var err error
-		if _, err = jailcontent.RenderBuiltinSkills(*facts); err != nil {
+		renderSp := o.Perf.Span("launch.refresh_jail_briefings.render_builtins")
+		_, err = jailcontent.RenderBuiltinSkills(*facts)
+		renderSp.End()
+		if err != nil {
 			// A guidance-template failure must not refuse a usable jail or partially replace
 			// its prior skill tree. The briefing still stages, and the warning names recovery.
 			o.pr(o.Stderr).printf("[yellow]Warning: generated guidance could not be rendered: %s; the prior skills remain in place. Fix the guidance source, then run `yolo` again.[/yellow]", err.Error())
 			staging = filepath.Join(paths.AgentsDir(), cname)
 		} else {
+			skillsSp := o.Perf.Span("launch.refresh_jail_briefings.prepare_skills")
 			staging, wsSkills, err = jailcontent.PrepareSkillsWithToolSkills(cname, workspaceSkills, facts, toolSkills)
+			skillsSp.End()
 			if err != nil {
 				return "", err
 			}
@@ -427,11 +439,13 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		}
 	} else {
 		var err error
+		skillsSp := o.Perf.Span("launch.refresh_jail_briefings.prepare_skills")
 		if preserveLegacyMechanics {
 			staging, wsSkills, err = jailcontent.PrepareSkillsWithLegacyMechanicsAndToolSkills(cname, toolSkills)
 		} else {
 			staging, wsSkills, err = jailcontent.PrepareSkillsWithToolSkills(cname, workspaceSkills, nil, toolSkills)
 		}
+		skillsSp.End()
 		if err != nil {
 			return "", err
 		}
@@ -453,10 +467,17 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 			mechanicsPaths[target.Agent] = jailcontent.MechanicsSkillPath(target.Dest, in.ShippedSkillPrefix)
 		}
 	}
+	briefingBodies := map[string]string{}
 	briefingBodyFor := func(agent string) string {
+		mechPath := mechanicsPaths[agent]
+		if body, ok := briefingBodies[mechPath]; ok {
+			return body
+		}
 		destIn := in
-		destIn.MechanicsSkillPath = mechanicsPaths[agent]
-		return jailcontent.BriefingContent(destIn)
+		destIn.MechanicsSkillPath = mechPath
+		body := jailcontent.BriefingContent(destIn)
+		briefingBodies[mechPath] = body
+		return body
 	}
 
 	// Write one briefing per PACK-DECLARED briefing DESTINATION. The pack says where its
@@ -477,6 +498,7 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	// mechanism — and it lifts the one-prose-per-pack limit packload.BriefingProse recorded
 	// for free, because the composition input is now a list of contributions rather than one
 	// text per pack.
+	briefingsSp := o.Perf.Span("launch.refresh_jail_briefings.write_briefings")
 	home := homeDir()
 	// The destinations `yolo host apply` composed itself, which must NOT be prepended: they
 	// already hold every pack's prose, and this loop is about to compose the same packs again.
@@ -485,6 +507,17 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	// And, in a jail, every destination: there each one is a read-only bind of the OUTER
 	// launch's staged briefing, which that record cannot know about (mayPrependHostBriefing).
 	dests := briefingDestinations(loadedPacks)
+	selSetup, _ := o.selectedSetup()
+	expectedStamp := jailcontent.BriefingStamp{
+		Setup:       selSetup.Name,
+		Confinement: render.KindForSetup(selSetup.Kind()).String(),
+		Workspace:   o.Workspace,
+	}
+	var stampPtr *jailcontent.BriefingStamp
+	if expectedStamp.Setup != "" {
+		stampPtr = &expectedStamp
+	}
+	provenance := config.BriefingProvenance(cfg)
 	briefingsWritten := 0
 	for _, d := range dests {
 		// `d.Agent` is the identity this destination declared for itself,
@@ -503,37 +536,31 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 				hostFile = o.readHostBriefing(src, hostOverlay, d.Into)
 			}
 		}
-		selSetup, _ := o.selectedSetup()
-		expectedStamp := jailcontent.BriefingStamp{
-			Setup:       selSetup.Name,
-			Confinement: render.KindForSetup(selSetup.Kind()).String(),
-			Workspace:   o.Workspace,
-		}
-		var stampPtr *jailcontent.BriefingStamp
-		if expectedStamp.Setup != "" {
-			stampPtr = &expectedStamp
-		}
 		content := jailcontent.ComposeBriefingFile(jailcontent.BriefingParts{
 			HostFile: hostFile, Extra: extra, Base: briefingBodyFor(d.Agent),
 			Sections:   jailcontent.PackBriefingSections(packBriefings, d.Agent),
-			Provenance: config.BriefingProvenance(cfg),
+			Provenance: provenance,
 			Stamp:      stampPtr,
 		})
 		o.noteBriefingSize(d, content, packBriefings)
 		stagingPath := filepath.Join(staging, briefingStagingName(d.Into))
 		if err := jailcontent.WriteBriefing(stagingPath, content); err != nil {
+			briefingsSp.End()
 			return "", err
 		}
 		// Verify the written briefing carries the expected stamp for this launch (US-D6).
 		if stampPtr != nil {
 			if written, rerr := os.ReadFile(stagingPath); rerr != nil {
+				briefingsSp.End()
 				return "", fmt.Errorf("verifying briefing %s: %w", stagingPath, rerr)
 			} else if verr := jailcontent.VerifyBriefingStamp(string(written), expectedStamp); verr != nil {
+				briefingsSp.End()
 				return "", fmt.Errorf("briefing %s: %w", stagingPath, verr)
 			}
 		}
 		briefingsWritten++
 	}
+	briefingsSp.End()
 
 	// Delivered, so consume: the handoff reached at least one briefing this launch and
 	// must not resurface as a stale task. With zero briefings written the pointer stays

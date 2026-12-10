@@ -330,9 +330,13 @@ func prepareSkillsWithPlan(cname string, ws *WorkspaceSkills, facts *FactSheet, 
 	toolLayer := stageToolSkillsLayer(tools)
 	defer toolLayer.close()
 
+	builtinSet, err := prepareBuiltinSkillSet(facts, preserveMechanics)
+	if err != nil {
+		return "", nil, err
+	}
 	var notices []PackSkillNotice
 	for i, target := range packSkillTargets {
-		said, err := prepareSkillTarget(plan[i], target, filepath.Join(staging, target.Staging), layer, toolLayer, facts, preserveMechanics)
+		said, err := prepareSkillTarget(plan[i], target, filepath.Join(staging, target.Staging), layer, toolLayer, builtinSet, preserveMechanics)
 		if err != nil {
 			return "", nil, err
 		}
@@ -387,7 +391,7 @@ func groupPackNotices(notices []PackSkillNotice) []PackSkillNotice {
 // same order as before, so precedence is untouched, and treesync then changes only what
 // differs. skillsDir itself is never removed (the bind captured it).
 func prepareSkillTarget(dest hostskills.Destination, target SkillTarget, skillsDir string,
-	layer *workspaceLayer, toolLayer *toolSkillsLayer, facts *FactSheet, preserveMechanics bool) ([]PackSkillNotice, error) {
+	layer *workspaceLayer, toolLayer *toolSkillsLayer, builtinSet *builtinSkillSet, preserveMechanics bool) ([]PackSkillNotice, error) {
 	if err := os.MkdirAll(skillsDir, 0o755); err != nil {
 		return nil, err
 	}
@@ -400,7 +404,7 @@ func prepareSkillTarget(dest hostskills.Destination, target SkillTarget, skillsD
 	if err := os.Mkdir(composed, 0o755); err != nil {
 		return nil, err
 	}
-	notices, err := composeSkillLayers(dest, target, composed, layer, toolLayer, facts, preserveMechanics)
+	notices, err := composeSkillLayers(dest, target, composed, layer, toolLayer, builtinSet, preserveMechanics)
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +437,7 @@ func prepareSkillTarget(dest hostskills.Destination, target SkillTarget, skillsD
 // never replace one (OQ-WS2). Written first and overwritten, it would give the same tree — but
 // the report could not say which names were lost or to whom, and a shadow is a disclosure.
 func composeSkillLayers(dest hostskills.Destination, target SkillTarget, skillsDir string,
-	layer *workspaceLayer, toolLayer *toolSkillsLayer, facts *FactSheet, preserveMechanics bool) ([]PackSkillNotice, error) {
+	layer *workspaceLayer, toolLayer *toolSkillsLayer, builtinSet *builtinSkillSet, preserveMechanics bool) ([]PackSkillNotice, error) {
 	// 1. PACK skills, in config order, each at its own tier, wrapped plugins included.
 	res, err := hostskills.ComposeInto(dest, skillsDir)
 	if err != nil {
@@ -463,14 +467,14 @@ func composeSkillLayers(dest hostskills.Destination, target SkillTarget, skillsD
 	}
 	// 2. The built-in skill suite, into every name the packs left (every skills-bearing agent
 	//    gets it). A pack may override a built-in, a legitimate reason to ship one.
-	overrides, err := writeBuiltinSkills(skillsDir, taken, facts, preserveMechanics)
+	overrides, err := writeBuiltinSkillsFromSet(skillsDir, taken, builtinSet, preserveMechanics)
 	if err != nil {
 		return nil, err
 	}
 	for _, name := range overrides {
 		notices = append(notices, PackSkillNotice{Name: name, Detail: "yolo's rendered built-in skill overrides the pack collision", In: []string{dest.Dir}})
 	}
-	for _, name := range builtinSkillNames(facts != nil, preserveMechanics) {
+	for _, name := range builtinSet.names {
 		if _, ok := taken[name]; !ok {
 			taken[name] = "yolo's built-in skill"
 		}
@@ -519,7 +523,10 @@ func preserveLegacyMechanics(sourceSkills, composedSkills string) error {
 // builtinSkillNames lists the top-level skill directories of the built-in suite, by the names
 // they are delivered under (BuiltinSkillName).
 func builtinSkillNames(includeMechanics, preserveMechanics bool) []string {
-	prefix := shippedSkillPrefix()
+	return builtinSkillNamesWithPrefix(shippedSkillPrefix(), includeMechanics, preserveMechanics)
+}
+
+func builtinSkillNamesWithPrefix(prefix string, includeMechanics, preserveMechanics bool) []string {
 	entries, err := fs.ReadDir(builtinskills.FS, ".")
 	var out []string
 	if includeMechanics || preserveMechanics {

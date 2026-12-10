@@ -202,3 +202,32 @@ func TestSyncReplacesAnEntryOfTheWrongTypeButNeverTheRoot(t *testing.T) {
 		t.Error("a destination root that is a file was accepted; rule 1 says it is never replaced, so it must be refused")
 	}
 }
+
+func TestSyncZeroByteAndSmallFiles(t *testing.T) {
+	src := t.TempDir()
+	dst := t.TempDir()
+
+	write(t, filepath.Join(src, "empty.txt"), "", 0o644)
+	write(t, filepath.Join(src, "small.txt"), "hello", 0o644)
+	if changed, err := Sync(src, dst); err != nil || !changed {
+		t.Fatalf("initial Sync(src, dst) = (%v, %v), want (true, nil)", changed, err)
+	}
+
+	emptyIno := inode(t, filepath.Join(dst, "empty.txt"))
+	smallIno := inode(t, filepath.Join(dst, "small.txt"))
+	if changed, err := Sync(src, dst); err != nil || changed {
+		t.Fatalf("idempotent Sync(src, dst) = (%v, %v), want (false, nil)", changed, err)
+	}
+	if inode(t, filepath.Join(dst, "empty.txt")) != emptyIno || inode(t, filepath.Join(dst, "small.txt")) != smallIno {
+		t.Error("unchanged zero-byte or small file inode was replaced")
+	}
+
+	write(t, filepath.Join(src, "small.txt"), "world", 0o644)
+	if changed, err := Sync(src, dst); err != nil || !changed {
+		t.Fatalf("modified same-size Sync(src, dst) = (%v, %v), want (true, nil)", changed, err)
+	}
+	got, err := os.ReadFile(filepath.Join(dst, "small.txt"))
+	if err != nil || string(got) != "world" {
+		t.Fatalf("modified small.txt = (%q, %v), want (%q, nil)", got, err, "world")
+	}
+}

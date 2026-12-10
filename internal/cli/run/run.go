@@ -1384,9 +1384,13 @@ func Run(opts Options) (rc int) {
 		// The resolved setup is the briefing's source of truth: its name and fields travel together,
 		// with the selected backend deciding only the enforcement profile.
 		sp = o.Perf.Span("launch.refresh_jail_briefings")
+		mechSp := o.Perf.Span("launch.refresh_jail_briefings.mechanics_facts")
 		facts := o.mechanicsFactSheet(cname, cfg, rt, staged, storePackagesPlan{}, ctxDelivery.ctx.HostFiles)
 		mechanicsNativeHostFileBackings(facts, ctxDelivery.ctx, cname)
+		mechSp.End()
+		importsSp := o.Perf.Span("launch.refresh_jail_briefings.skill_imports")
 		o.resolveFreshSkillImports(cfg)
+		importsSp.End()
 		staging, err = o.refreshJailBriefings(cname, cfg, rt, staged,
 			appliedIOPriority(rt, o.IsMacOS, config.Resources(cfg)), facts)
 		sp.End()
@@ -3074,6 +3078,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	var facts *jailcontent.FactSheet
 	if !(o.Sealed && o.selectionNarrowed()) {
 		o.withPhase("launch.refresh_jail_briefings", "Composing the jail briefings", func() bool {
+			mechSp := o.Perf.Span("launch.refresh_jail_briefings.mechanics_facts")
 			facts = o.mechanicsFactSheet(cname, cfg, rt, staged, storePkgs, hostFiles, sources)
 			facts.HostLoopback = hostLoopbackFromArgv(runCmd)
 			if rt != "macos-user" { // parity: NotApplicable — native macos-user shares the host nix paths without a bind
@@ -3081,7 +3086,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			}
 			mechanicsWorkspaceReadonlyFromArgv(o, facts, cfg, runCmd, rt)
 			mechanicsHostFileBackings(facts, hostFiles, runCmd, rt, wsState)
+			mechSp.End()
+			importsSp := o.Perf.Span("launch.refresh_jail_briefings.skill_imports")
 			o.resolveFreshSkillImports(cfg)
+			importsSp.End()
 			_, refreshErr = o.refreshJailBriefings(cname, cfg, rt, staged,
 				appliedIOPriority(rt, o.IsMacOS, config.Resources(cfg)), facts)
 			return refreshErr == nil
@@ -4211,14 +4219,17 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 		// An acknowledged skew is named in the briefing too (SK-D15): the session this attach
 		// starts reads it, where the stderr account above has scrolled away.
 		o.attachSkewNotice = o.attachSkewBriefing(acked, baked, rt, cname)
+		mechSp := o.Perf.Span("launch.refresh_jail_briefings.mechanics_facts")
 		facts, factsOK := readMechanicsApplied(cname, envLines)
 		if factsOK && applyLiveMountsToMechanics(facts, cname, envLines) {
 			facts.Packs = mechanicsPackNames(view.staged.packs)
+			mechSp.End()
 			// An attach runs no gate, so the briefing lists the writable requests the approval
 			// record holds (RC-D24), the ones this jail's launch bound.
 			o.workspaceMounts = config.ApprovedWorkspaceMounts(o.Workspace)
 			agentsPath, refreshErr = o.refreshJailBriefings(cname, cfg, rt, view.staged, o.launchedIOPriority(rt, envLines), facts)
 		} else {
+			mechSp.End()
 			if factsOK {
 				o.mechanicsRefreshWarning("the authenticated live-mount record is unavailable; the prior guidance was kept", mechanicsRestartRemedy(rt, cname))
 			} else {

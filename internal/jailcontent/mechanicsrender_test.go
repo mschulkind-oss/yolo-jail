@@ -635,3 +635,39 @@ func TestRenderBuiltinSkillsGoldenFixtures(t *testing.T) {
 		})
 	}
 }
+
+func TestPrepareSkillsRendersBuiltinsOnceAcrossTargets(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	prevTargets := PackSkillTargets()
+	SetPackSkillTargets([]SkillTarget{
+		{Staging: SkillStagingName("claude"), Dest: ".claude/skills", Agent: "claude"},
+		{Staging: SkillStagingName("codex"), Dest: ".codex/skills", Agent: "codex"},
+		{Staging: SkillStagingName("pi"), Dest: ".pi/agent/skills", Agent: "pi"},
+	})
+	t.Cleanup(func() { SetPackSkillTargets(prevTargets) })
+
+	var calls int
+	renderBuiltinSkillFiles = func(f FactSheet) (map[string][]byte, error) {
+		calls++
+		return RenderBuiltinSkills(f)
+	}
+	t.Cleanup(func() { renderBuiltinSkillFiles = RenderBuiltinSkills })
+
+	staging, _, err := PrepareSkillsWithFactSheet("single-render-multi-target", nil, &FactSheet{
+		WorkspacePath: "/workspace",
+		ConfigPath:    "/workspace/yolo-jail.toml",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("renderBuiltinSkillFiles called %d times across 3 targets, want 1", calls)
+	}
+	for _, pack := range []string{"claude", "codex", "pi"} {
+		p := filepath.Join(staging, SkillStagingName(pack), "jail-mechanics", "SKILL.md")
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("missing rendered mechanics skill for %s: %v", pack, err)
+		}
+	}
+}

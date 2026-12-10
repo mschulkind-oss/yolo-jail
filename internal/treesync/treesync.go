@@ -162,7 +162,7 @@ func syncFile(s, d string, sfi os.FileInfo) (bool, error) {
 	switch {
 	case err == nil && dfi.Mode().IsRegular():
 		if dfi.Mode().Perm() == mode && dfi.Size() == sfi.Size() {
-			same, err := sameBytes(s, d)
+			same, err := sameBytes(s, d, sfi.Size())
 			if err != nil {
 				return false, err
 			}
@@ -213,9 +213,13 @@ func replaceFile(s, d string, mode os.FileMode) (err error) {
 	return os.Rename(tmp.Name(), d)
 }
 
-// sameBytes reports whether two files hold identical bytes, streaming so a large staged
-// binary costs two buffers rather than two copies of itself.
-func sameBytes(a, b string) (bool, error) {
+// sameBytes reports whether two files of the same known size hold identical bytes,
+// streaming with a buffer capped at 64 KiB so small files do not over-allocate and large
+// binaries cost two bounded buffers rather than two copies of themselves.
+func sameBytes(a, b string, size int64) (bool, error) {
+	if size == 0 {
+		return true, nil
+	}
 	fa, err := os.Open(a)
 	if err != nil {
 		return false, err
@@ -226,7 +230,11 @@ func sameBytes(a, b string) (bool, error) {
 		return false, err
 	}
 	defer fb.Close()
-	bufA, bufB := make([]byte, 64*1024), make([]byte, 64*1024)
+	bufSize := 64 * 1024
+	if size > 0 && size < int64(bufSize) {
+		bufSize = int(size)
+	}
+	bufA, bufB := make([]byte, bufSize), make([]byte, bufSize)
 	for {
 		na, errA := io.ReadFull(fa, bufA)
 		nb, errB := io.ReadFull(fb, bufB)

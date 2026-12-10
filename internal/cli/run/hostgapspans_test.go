@@ -332,7 +332,11 @@ func TestAttachHostGapSpans(t *testing.T) {
 		"attach.check_contract",
 		"attach.hold_session_lock",
 		"attach.live_apply",
+		"launch.refresh_jail_briefings.mechanics_facts",
+		"launch.refresh_jail_briefings.inputs",
 		"launch.handoff_read",
+		"launch.refresh_jail_briefings.prepare_skills",
+		"launch.refresh_jail_briefings.write_briefings",
 	}
 	for _, name := range wantSpans {
 		if starts[name] != 1 || ends[name] != 1 {
@@ -426,6 +430,13 @@ func TestFreshLaunchHostGapSpans(t *testing.T) {
 		"launch.build_home_skeleton",
 		"launch.prepare_ctx_mounts",
 		"launch.assemble_argv",
+		"launch.refresh_jail_briefings.mechanics_facts",
+		"launch.refresh_jail_briefings.skill_imports",
+		"launch.refresh_jail_briefings.inputs",
+		"launch.handoff_read",
+		"launch.refresh_jail_briefings.render_builtins",
+		"launch.refresh_jail_briefings.prepare_skills",
+		"launch.refresh_jail_briefings.write_briefings",
 	}
 	for _, name := range wantSpans {
 		if starts[name] != 1 || ends[name] != 1 {

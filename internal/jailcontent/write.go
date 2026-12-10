@@ -14,11 +14,18 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/provision"
 )
 
-// writeBuiltinSkills copies the embedded built-in skill trees into dst, the private scratch
-// tree a destination's skills are composed in (prepareSkillTarget), which then syncs the result
-// into the bound staging dir — every one except those whose top-level name is in taken, which a
-// higher layer (a pack's skill of the same name, a reserved child) already holds.
-func writeBuiltinSkills(dst string, taken map[string]string, facts *FactSheet, preserveMechanics bool) ([]string, error) {
+// builtinSkillSet holds the rendered/loaded and prefixed built-in skill files once per
+// PrepareSkills pass so multi-target staging does not re-render templates or re-walk the
+// embedded FS for every destination.
+type builtinSkillSet struct {
+	files     map[string][]byte
+	prefix    string
+	mechanics string
+	bareOf    map[string]string
+	names     []string
+}
+
+func prepareBuiltinSkillSet(facts *FactSheet, preserveMechanics bool) (*builtinSkillSet, error) {
 	var files map[string][]byte
 	if facts != nil {
 		var err error
@@ -51,6 +58,31 @@ func writeBuiltinSkills(dst string, taken map[string]string, facts *FactSheet, p
 	for _, name := range builtinSkillBareNames {
 		bareOf[BuiltinSkillName(prefix, name)] = name
 	}
+	return &builtinSkillSet{
+		files:     files,
+		prefix:    prefix,
+		mechanics: mechanics,
+		bareOf:    bareOf,
+		names:     builtinSkillNamesWithPrefix(prefix, facts != nil, preserveMechanics),
+	}, nil
+}
+
+// writeBuiltinSkills copies the embedded built-in skill trees into dst, the private scratch
+// tree a destination's skills are composed in (prepareSkillTarget), which then syncs the result
+// into the bound staging dir — every one except those whose top-level name is in taken, which a
+// higher layer (a pack's skill of the same name, a reserved child) already holds.
+func writeBuiltinSkills(dst string, taken map[string]string, facts *FactSheet, preserveMechanics bool) ([]string, error) {
+	set, err := prepareBuiltinSkillSet(facts, preserveMechanics)
+	if err != nil {
+		return nil, err
+	}
+	return writeBuiltinSkillsFromSet(dst, taken, set, preserveMechanics)
+}
+
+func writeBuiltinSkillsFromSet(dst string, taken map[string]string, set *builtinSkillSet, preserveMechanics bool) ([]string, error) {
+	files := set.files
+	mechanics := set.mechanics
+	bareOf := set.bareOf
 	var overridden []string
 	removedMechanics := false
 	// yolo's mechanics wins at the name it is delivered under, so a pack's skill at its bare name
