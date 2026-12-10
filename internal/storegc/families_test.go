@@ -85,6 +85,23 @@ func TestASpentPassBudgetSkipsLaterFamilies(t *testing.T) {
 	}
 }
 
+func TestASpentRuntimeBudgetSkipsLaterFamilies(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	c := New(func() time.Time { return now })
+	c.Policy.Budget.Runtime = time.Second
+	var second bool
+	rep := c.Maintain(lockOf(true, new(bool)), []Authority{
+		FuncAuthority{Of: FamilyCaptures, Fn: func(p *Pass) Result {
+			now = now.Add(2 * time.Second)
+			return Result{}
+		}},
+		FuncAuthority{Of: FamilyEmbeddedTrees, Fn: func(*Pass) Result { second = true; return Result{} }},
+	})
+	if second || rep.Results[1].Verdict != VerdictSkipped {
+		t.Fatalf("second ran=%v results=%+v", second, rep.Results)
+	}
+}
+
 // scheduler captures what the Coalescer asks to run, so tests wait on the event, not a clock.
 type scheduler struct {
 	delays []time.Duration

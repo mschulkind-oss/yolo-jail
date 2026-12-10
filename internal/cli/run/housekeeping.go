@@ -205,6 +205,17 @@ func openLockFile(path string) (*os.File, bool) {
 // it goes and, outliving its test, writes its stamps under the next test's HOME.
 var housekeepingSlots sync.WaitGroup
 
+// HousekeepingSlotBudget bounds the post-launch housekeeping slot's wall-clock runtime.
+// When exhausted, remaining store classes and walks are deferred for a later launch.
+var HousekeepingSlotBudget = 3 * time.Second
+
+func (o *Options) housekeepingBudget() time.Duration {
+	if o.HousekeepingBudget != 0 {
+		return o.HousekeepingBudget
+	}
+	return HousekeepingSlotBudget
+}
+
 // runHousekeeping is the slot's body: every automatic class, in one place, as one
 // pass, after the container is up, each deletion under the shared lock.
 //
@@ -218,6 +229,9 @@ var housekeepingSlots sync.WaitGroup
 func (o *Options) runHousekeeping(rt string, reclaimConsent reclaimConsent, cname string) {
 	sp := o.Perf.Span("housekeeping.slot")
 	defer sp.End()
+	if o.HousekeepingSlotHook != nil {
+		o.HousekeepingSlotHook()
+	}
 	run := func() { o.runStorePass(rt, reclaimConsent, cname) }
 	registerStoreEventPass(run)
 	run()
@@ -234,20 +248,28 @@ func (o *Options) runStorePass(rt string, reclaimConsent reclaimConsent, cname s
 			// what keeps a superseded install prefix out of that class's reach.
 			o.runtimeFamily(rt, storegc.FamilyImageRoots, func() { o.reapBuildStateLinks(rt, guard) }),
 			plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
-			plainFamily(storegc.FamilyClasses, func() {
-				o.reapSupersededStoreOutputs(rt, guard)
-				o.measureAndPurgeCache(reclaimConsent, guard)
-				o.reapCopilotPkgVersions(rt, guard)
-				o.measureAndPurgeMiseVersions(rt, reclaimConsent, guard)
-				o.reapSmallAutomaticClasses(rt, cname, guard)
-				o.reapWorkspaceAgentLogs(guard)
-				o.reapWorkspacePastes(guard)
-				o.reapOrphanCnameState(rt, cname, guard)
-				o.reapImageTars(rt, guard)
+			passFamily(storegc.FamilyClasses, func(p *storegc.Pass) {
+				step := func(fn func()) {
+					if p.Done() {
+						return
+					}
+					fn()
+				}
+				step(func() { o.reapSupersededStoreOutputs(rt, guard) })
+				step(func() { o.measureAndPurgeCache(reclaimConsent, guard) })
+				step(func() { o.reapCopilotPkgVersions(rt, guard) })
+				step(func() { o.measureAndPurgeMiseVersions(rt, reclaimConsent, guard) })
+				step(func() { o.reapSmallAutomaticClasses(rt, cname, guard) })
+				step(func() { o.reapWorkspaceAgentLogs(guard) })
+				step(func() { o.reapWorkspacePastes(guard) })
+				step(func() { o.reapOrphanCnameState(rt, cname, guard) })
+				step(func() { o.reapImageTars(rt, guard) })
 			}),
-			o.runtimeFamily(rt, storegc.FamilyGenerations, func() {
+			o.runtimePassFamily(rt, storegc.FamilyGenerations, func(p *storegc.Pass) {
 				o.reapFlakeBundleGenerations(rt, guard)
-				o.reapDevBundles(rt, guard)
+				if !p.Done() {
+					o.reapDevBundles(rt, guard)
+				}
 			}),
 			o.capturesAuthority(),
 			// Deletes nothing in the slot: it starts the detached remover, which removes each
@@ -309,20 +331,34 @@ func (o *Options) startMacosUserHousekeeping(consent reclaimConsent) {
 func (o *Options) runMacosUserHousekeeping(consent reclaimConsent) {
 	sp := o.Perf.Span("housekeeping.slot")
 	defer sp.End()
+	if o.HousekeepingSlotHook != nil {
+		o.HousekeepingSlotHook()
+	}
 	run := func() {
 		o.maintainStores(func(guard prune.Guard) []storegc.Authority {
 			return []storegc.Authority{
-				plainFamily(storegc.FamilyClasses, func() {
-					o.measureAndPurgeCache(consent, guard)
-					o.reapRetiredLoopholeState(guard)
-					o.reapMacosUserCopilotPkgVersions(guard)
+				passFamily(storegc.FamilyClasses, func(p *storegc.Pass) {
+					step := func(fn func()) {
+						if p.Done() {
+							return
+						}
+						fn()
+					}
+					step(func() { o.measureAndPurgeCache(consent, guard) })
+					step(func() { o.reapRetiredLoopholeState(guard) })
+					step(func() { o.reapMacosUserCopilotPkgVersions(guard) })
 				}),
 				plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
-				plainFamily(storegc.FamilyClasses, func() {
-					o.reapWorkspacePastes(guard)
-					o.reapOrphanCnameStateMacosUser(guard)
+				passFamily(storegc.FamilyClasses, func(p *storegc.Pass) {
+					step := func(fn func()) {
+						if p.Done() {
+							return
+						}
+						fn()
+					}
+					step(func() { o.reapWorkspacePastes(guard) })
+					step(func() { o.reapOrphanCnameStateMacosUser(guard) })
 				}),
-				o.capturesAuthority(),
 			}
 		})
 	}

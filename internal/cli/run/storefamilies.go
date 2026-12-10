@@ -44,7 +44,9 @@ func (o *Options) maintainStores(build func(guard prune.Guard) []storegc.Authori
 		return storegc.Report{}
 	}
 	defer shared.Close()
-	rep := storegc.New(o.Now).Maintain(housekeepingPassLock(), build(deletionGuard(shared)))
+	coord := storegc.New(o.Now)
+	coord.Policy.Budget.Runtime = o.housekeepingBudget()
+	rep := coord.Maintain(housekeepingPassLock(), build(deletionGuard(shared)))
 	o.recordStoreHealth(rep)
 	for _, r := range rep.Results {
 		if r.Verdict == storegc.VerdictUnknown || r.Verdict == storegc.VerdictFailed {
@@ -54,25 +56,48 @@ func (o *Options) maintainStores(build func(guard prune.Guard) []storegc.Authori
 	return rep
 }
 
+// runtimePassFamily wraps a family that is judged by the container runtime's live set and
+// polls against the pass budget.
+func (o *Options) runtimePassFamily(rt string, fam storegc.Family, fn func(p *storegc.Pass)) storegc.Authority {
+	return storegc.FuncAuthority{Of: fam, Fn: func(p *storegc.Pass) storegc.Result {
+		if p.Done() {
+			return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "pass budget spent"}
+		}
+		if !prune.LiveYoloContainers(rt, o.pruneRunFunc()).Known {
+			return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: "container runtime could not be enumerated"}
+		}
+		fn(p)
+		if p.Done() {
+			return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "pass budget spent"}
+		}
+		return storegc.Result{Verdict: storegc.VerdictDone}
+	}}
+}
+
 // runtimeFamily wraps a family that is judged by the container runtime's live set. When the
 // runtime cannot be enumerated the family retains everything and reports Unknown; the
 // families that do not ask the runtime are untouched.
 func (o *Options) runtimeFamily(rt string, fam storegc.Family, fn func()) storegc.Authority {
-	return storegc.FuncAuthority{Of: fam, Fn: func(*storegc.Pass) storegc.Result {
-		if !prune.LiveYoloContainers(rt, o.pruneRunFunc()).Known {
-			return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: "container runtime could not be enumerated"}
+	return o.runtimePassFamily(rt, fam, func(*storegc.Pass) { fn() })
+}
+
+// passFamily wraps a family that receives the pass to spend or poll against its budget.
+func passFamily(fam storegc.Family, fn func(p *storegc.Pass)) storegc.Authority {
+	return storegc.FuncAuthority{Of: fam, Fn: func(p *storegc.Pass) storegc.Result {
+		if p.Done() {
+			return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "pass budget spent"}
 		}
-		fn()
+		fn(p)
+		if p.Done() {
+			return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "pass budget spent"}
+		}
 		return storegc.Result{Verdict: storegc.VerdictDone}
 	}}
 }
 
 // plainFamily wraps a family whose reaper does its own tri-state handling.
 func plainFamily(fam storegc.Family, fn func()) storegc.Authority {
-	return storegc.FuncAuthority{Of: fam, Fn: func(*storegc.Pass) storegc.Result {
-		fn()
-		return storegc.Result{Verdict: storegc.VerdictDone}
-	}}
+	return passFamily(fam, func(*storegc.Pass) { fn() })
 }
 
 // capturesAuthority resumes any interrupted capture retirements and, once per day (debounced
@@ -84,6 +109,9 @@ func (o *Options) capturesAuthority() storegc.Authority {
 	return storegc.FuncAuthority{Of: storegc.FamilyCaptures, Fn: func(p *storegc.Pass) storegc.Result {
 		if o.inJail() {
 			return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "in-jail"}
+		}
+		if p.Done() {
+			return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "pass budget spent"}
 		}
 		if o.Getenv(autoReapOptOutEnv) == "" {
 			if due, done := o.classDebounce("captures"); due {

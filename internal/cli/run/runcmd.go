@@ -591,6 +591,13 @@ type Options struct {
 	herdrSessionKey string        // per-session key (YOLO_SESSION_ID / launchID) for Option 3 resume (herdrresume.go)
 	herdrResumePoll time.Duration // test seam for watcher interval; 0 => herdrResumePollInterval
 
+	// HousekeepingBudget overrides the housekeeping slot's wall-clock runtime budget.
+	// A zero value defaults to HousekeepingSlotBudget.
+	HousekeepingBudget time.Duration
+	// HousekeepingSlotHook runs inside the housekeeping slot before store maintenance.
+	// A test seam for coordinating event-driven assertions against slot execution.
+	HousekeepingSlotHook func()
+
 	// Now is the clock seam. nil => time.Now.
 	Now func() time.Time
 	// Sleep is the wait seam for the poll loops' repeated cost. nil => time.Sleep.
