@@ -265,6 +265,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; waits on owner rulings for [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) (workspace scoping and gate model) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) (TOML namespace) before expanding [the companion plan seed](../design/pack-free-http-proxy-plan.md).
 
+20. [JIT pack resolution — eliminating every requirement for `yolo pack install` (`JPR-R1`, `JPR-D1`–`JPR-D7`)](../design/jit-pack-resolution.md) — eliminate every call site, broker refusal, and loophole-binary fetch gate that requires running `yolo pack install` (including local-clone commit resolution when a pin advances, hot-path broker isolation, and JIT loophole binary downloads) while keeping `yolo pack install` useful ad hoc; waits on owner ruling for [OQ-JPR1](../design/jit-pack-resolution.md#OQ-JPR1) (offline vs JIT fetch for diagnostic verbs when a remote pin is absent from disk) before expanding [the companion plan seed](../design/jit-pack-resolution-plan.md).
+
 20. [Remove baked neovim, `VISUAL=nvim`, `vi`/`vim` aliases, and host nvim-config mount (`OQ-ED1`–`OQ-ED3`, `ED-D1`)](../design/baked-editor-preference.md#8-decision-ledger) —
     `DECIDED` ([`OQ-ED1`](../design/baked-editor-preference.md#OQ-ED1) Option A,
     [`OQ-ED2`](../design/baked-editor-preference.md#OQ-ED2) Option C,

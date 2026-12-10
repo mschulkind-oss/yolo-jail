@@ -1,0 +1,18 @@
+Design & audit: eliminate every requirement for `yolo pack install` (JIT pack resolution, parallel to `jit-host-launches.md`)
+
+Owner ruling (2026-12-09):
+"`yolo pack install` should be just like `yolo host apply`: it should NEVER be needed, everything should work without it. We need an audit just like the `host apply` one (`docs/design/jit-host-launches.md`) to remove every place that requires `yolo pack install` — while keeping `yolo pack install` useful ad hoc to pre-fetch or check things."
+
+### Why it was needed today (live failure repro)
+When a user's `config.toml` updates a pinned fetched pack commit (e.g. `mschulkind-oss/tillr` pinned to `36cfeaa4`) before the next host launch:
+1. `yolo config check` skips the pack and tells the user to run `yolo pack install`.
+2. Non-launch host consumers (`git-broker`, `github-broker`, `yolo approve`, `yolo config apply`) call `UserScopeSelectedPacksWithNotes()` in read-only mode, hit `"commit 36cfeaa4 is not checked out in the pack store"`, and hard-fail (`exit 6` / `selection unknown` / `refused 77`) until the user manually runs `yolo pack install` or relaunches a jail.
+3. Even when a local clone (`~/code/tillr`) is configured and usable, the pack-store checkout check still blocks non-launch readers.
+
+### Required Audit & Design
+1. **Complete codebase audit** of every call site, error message, refusal, and doc/advice string that currently requires or tells the user to run `yolo pack install` (across `internal/config/`, `internal/packsrc/`, `internal/packload/`, `internal/cli/`, `internal/cli/check/`, `internal/cli/run/`, `internal/gitbroker/`, `internal/ghbroker/`, `internal/brokercore/`, `docs/`).
+2. **Design a clean JIT pack-resolution model** (matching `docs/design/jit-host-launches.md`):
+   - Host CLI verbs that need a pack's manifest/files fetch/check it out on demand (or use the configured local clone when active), with clear concurrency locking so parallel launches/verbs never race.
+   - Read-only/hot-path host brokers (`git-broker`, `github-broker`, `yolo approve`) NEVER fail on an unchecked-out unrelated pack (and degrade gracefully / never drop working-set or approval authority when a pin advances).
+   - Keep `yolo pack install` strictly as an optional ad-hoc pre-fetch/warm-up/verification command — never a required ceremony in any happy path or error message.
+3. **Preserve all security/trust invariants** (no silent trust-boundary widening, no unpinned/unapproved remote fetches without disclosure, `yolo config check` stays side-effect-free or clearly bounded).
