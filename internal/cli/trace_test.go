@@ -385,6 +385,59 @@ not-json
 	}
 }
 
+func TestTraceOfflineShowMissingJailHalfIsSetupAware(t *testing.T) {
+	root := t.TempDir()
+	const base int64 = 1795111105000000000
+	const macosID = "44444444444444444444444444444444"
+	const hostID = "55555555555555555555555555555555"
+	const containerID = "66666666666666666666666666666666"
+
+	macosEvents := fmt.Sprintf(`{"t":%d,"k":"start","name":"launch","span":"1111111111111111"}
+{"t":%d,"k":"start","name":"launch.macos_user","span":"2222222222222222"}
+{"t":%d,"k":"mark","name":"session.exec"}
+{"t":%d,"k":"end","name":"launch.macos_user","span":"2222222222222222","dur":100000000}
+{"t":%d,"k":"end","name":"launch","span":"1111111111111111","dur":200000000}
+`, base, base+50000000, base+150000000, base+150000000, base+200000000)
+	traceOfflineFixture(t, root, macosID, "launch", "abcd1234", base, macosEvents)
+
+	hostEvents := fmt.Sprintf(`{"t":%d,"k":"start","name":"host.pack_refresh","span":"1111111111111111"}
+{"t":%d,"k":"end","name":"host.pack_refresh","span":"1111111111111111","dur":50000000}
+{"t":%d,"k":"mark","name":"host.handover"}
+`, base, base+50000000, base+60000000)
+	traceOfflineFixture(t, root, hostID, "launch", "abcd1234", base, hostEvents)
+
+	containerEvents := fmt.Sprintf(`{"t":%d,"k":"start","name":"launch","span":"1111111111111111"}
+{"t":%d,"k":"start","name":"launch.probe.runtime","span":"2222222222222222"}
+{"t":%d,"k":"end","name":"launch.probe.runtime","span":"2222222222222222","dur":50000000}
+{"t":%d,"k":"end","name":"launch","span":"1111111111111111","dur":100000000}
+`, base, base+10000000, base+60000000, base+100000000)
+	traceOfflineFixture(t, root, containerID, "launch", "abcd1234", base, containerEvents)
+
+	for _, id := range []string{macosID, hostID} {
+		rc, out, errs := traceOfflineCall([]string{"trace", "show", id}, traceEnv{root: root})
+		if rc != 0 || errs != "" {
+			t.Fatalf("%s: rc=%d errs=%q", id, rc, errs)
+		}
+		if !strings.Contains(out, "Startup window:") {
+			t.Fatalf("%s: missing summary header: %s", id, out)
+		}
+		for _, unwanted := range []string{"Missing jail half", "no collected jail lane", "ask the host operator"} {
+			if strings.Contains(out, unwanted) {
+				t.Errorf("%s: unexpected %q in output:\n%s", id, unwanted, out)
+			}
+		}
+	}
+
+	rc, out, errs := traceOfflineCall([]string{"trace", "show", containerID}, traceEnv{root: root})
+	if rc != 0 || errs != "" {
+		t.Fatalf("%s: rc=%d errs=%q", containerID, rc, errs)
+	}
+	want := "Missing jail half: no collected jail lane; ask the host operator to check trace collection."
+	if !strings.Contains(out, want) {
+		t.Errorf("%s: expected %q in output:\n%s", containerID, want, out)
+	}
+}
+
 type traceExportFailWriter struct{}
 
 func (traceExportFailWriter) Write([]byte) (int, error) {

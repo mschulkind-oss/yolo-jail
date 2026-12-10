@@ -827,7 +827,7 @@ func traceSummary(out io.Writer, s *tracefile.Summary) {
 	for _, sp := range s.NotEnded {
 		fmt.Fprintf(out, "  %s  lane %s  since %s\n", traceText(sp.Name), traceText(sp.Lane.Name), traceInstant(sp.Start))
 	}
-	if s.JailMissing {
+	if s.JailMissing && traceExpectsJailLane(s.Trace) {
 		fmt.Fprintln(out, "Missing jail half: no collected jail lane; ask the host operator to check trace collection.")
 	}
 	fmt.Fprintf(out, "Overlapping traces: %d\n", len(s.Overlapping))
@@ -835,4 +835,30 @@ func traceSummary(out io.Writer, s *tracefile.Summary) {
 		fmt.Fprintf(out, "  %s (%s) %s to %s\n", overlap.Trace.ID, traceText(overlap.Trace.Kind()), traceInstant(overlap.Start), traceInstant(overlap.End))
 	}
 	fmt.Fprintln(out, "Offline snapshot only; run `yolo trace` to list other retained traces.")
+}
+
+func traceExpectsJailLane(tr *tracefile.Trace) bool {
+	if tr == nil || tr.Kind() == "host" {
+		return false
+	}
+	for _, lane := range tr.Lanes {
+		for _, sp := range lane.Spans {
+			if isHostOnlyTraceName(sp.Name) {
+				return false
+			}
+		}
+		for _, ev := range lane.Events {
+			if isHostOnlyTraceName(ev.Name) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isHostOnlyTraceName(name string) bool {
+	return name == "launch.macos_user" ||
+		strings.HasPrefix(name, "macos_user.") ||
+		strings.HasPrefix(name, "host.") ||
+		strings.HasPrefix(name, "host_apply.")
 }
