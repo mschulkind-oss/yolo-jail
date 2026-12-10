@@ -61,7 +61,8 @@ func runPackSkew(t *testing.T, ws, env string, tty bool, stdin string, getenv ma
 	var keeperOnce sync.Once
 	dropKeeper := func() { keeperOnce.Do(func() { releaseLock(keeper) }) }
 	t.Cleanup(dropKeeper)
-	r := packSkewRun{rt: &skewRuntime{env: env, execIDs: "1", legacy: yoloruntime.FromWorkspace(ws)}}
+	cname := yoloruntime.JailName(ws, "podman-self")
+	r := packSkewRun{rt: &skewRuntime{env: env, execIDs: "1", legacy: yoloruntime.FromWorkspace(ws), cname: cname}}
 	var stdout, stderr bytes.Buffer
 	o := dispatchOptions(t, ws, "podman", &stdout, &stderr, nil)
 	writeCurrentKeeperRecord(t, yoloruntime.JailName(ws, "podman-self"), keeperRecord{

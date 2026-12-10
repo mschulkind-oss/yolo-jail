@@ -306,6 +306,11 @@ func (o *Options) liveAndAllYoloContainers(rt string) (live, all map[string]stru
 	if !res.Ran || res.Timeout || res.RC != 0 {
 		return nil, nil, false, false
 	}
+	for _, line := range strings.Split(res.Stdout, "\n") {
+		if f := strings.Fields(line); len(f) == 1 {
+			return nil, nil, false, false
+		}
+	}
 	return runtime.ParsePodmanLive(res.Stdout), runtime.ParsePodmanAll(res.Stdout), true, true
 }
 

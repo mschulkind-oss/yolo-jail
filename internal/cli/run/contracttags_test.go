@@ -174,6 +174,9 @@ type skewRuntime struct {
 	// legacy is the workspace's legacy jail name, which runs no container (SUP-D10): the
 	// launch's probe for it is answered empty. "" answers every name alike.
 	legacy string
+	// cname is the running container name reported to `ps --format` when non-empty
+	// (defaults to "yolo-ws-abcd1234").
+	cname string
 }
 
 func (r *skewRuntime) exec(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
@@ -188,8 +191,12 @@ func (r *skewRuntime) exec(argv []string, _ string, _ []string, _ time.Duration)
 		r.stopped = !r.stuck
 		return ExecResult{Ran: true, RC: 0}
 	case len(argv) > 1 && argv[1] == "ps" && strings.Contains(joined, "--format"):
-		if !r.stopped && r.legacy == "" {
-			return ExecResult{Ran: true, RC: 0, Stdout: "yolo-ws-abcd1234 running\n"}
+		if !r.stopped {
+			name := r.cname
+			if name == "" {
+				name = "yolo-ws-abcd1234"
+			}
+			return ExecResult{Ran: true, RC: 0, Stdout: name + " running\n"}
 		}
 		return ExecResult{Ran: true, RC: 0}
 	case len(argv) > 1 && argv[1] == "ps":
