@@ -159,24 +159,33 @@ type egressProbe struct {
 // tidy: e.Vars is a plain map that later boot steps write (generate_ca_bundle's setEnvBoth), so
 // a goroutine reading it would race them.
 func startEgressProbe(e *Env, targets []string, dial egressDialer, budget time.Duration) *egressProbe {
+	return startEgressProbeAsync(e, func() []string { return targets }, dial, budget)
+}
+
+// startEgressProbeAsync is startEgressProbe where resolveTargets itself runs in the background
+// goroutine (e.g. waiting for async pack loading) so the caller never blocks on file or network
+// I/O. Every Env read still happens synchronously before the goroutine starts.
+func startEgressProbeAsync(e *Env, resolveTargets func() []string, dial egressDialer, budget time.Duration) *egressProbe {
+	pe := readEgressProxyEnv(e)
 	p := &egressProbe{
 		done:        make(chan struct{}),
-		results:     make([]egressResult, len(targets)),
 		backend:     e.Getenv(paths.JailBackendEnv),
 		budget:      budget,
 		disposition: launcherLoopbackDisposition(e),
 		native:      nativeSandbox(e),
 	}
-	proxies := make([]*egressProxy, len(targets))
-	for i, t := range targets {
-		host, _, _ := net.SplitHostPort(t)
-		proxies[i] = egressProxyFor(e, host)
-		if proxies[i] != nil {
-			p.proxySource = proxies[i].source
-		}
-	}
 	go func() {
 		defer close(p.done)
+		targets := resolveTargets()
+		p.results = make([]egressResult, len(targets))
+		proxies := make([]*egressProxy, len(targets))
+		for i, t := range targets {
+			host, _, _ := net.SplitHostPort(t)
+			proxies[i] = pe.forHost(host)
+			if proxies[i] != nil {
+				p.proxySource = proxies[i].source
+			}
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), budget)
 		defer cancel()
 		finished := make(chan struct{}, len(targets))
@@ -319,28 +328,43 @@ func shortNetErr(err error) string {
 	return msg
 }
 
+type egressProxyEnv struct {
+	raw     string
+	source  string
+	noProxy string
+}
+
+func readEgressProxyEnv(e *Env) egressProxyEnv {
+	var pe egressProxyEnv
+	for _, k := range []string{"HTTPS_PROXY", "https_proxy"} {
+		if v := strings.TrimSpace(e.Getenv(k)); v != "" {
+			pe.raw, pe.source = v, k
+			break
+		}
+	}
+	if pe.raw == "" {
+		return pe
+	}
+	pe.noProxy = e.Getenv("NO_PROXY")
+	if pe.noProxy == "" {
+		pe.noProxy = e.Getenv("no_proxy")
+	}
+	return pe
+}
+
 // egressProxyFor resolves the proxy for host the way Go's own net/http (golang.org/x/net's
 // httpproxy) does: HTTPS_PROXY before https_proxy, and NO_PROXY before no_proxy, a NO_PROXY
 // match dialling direct. The targets are all https endpoints, so HTTP_PROXY does not apply.
 // A value with no scheme is an http:// proxy, as both Go and curl read it. nil is "dial direct".
 func egressProxyFor(e *Env, host string) *egressProxy {
-	raw, source := "", ""
-	for _, k := range []string{"HTTPS_PROXY", "https_proxy"} {
-		if v := strings.TrimSpace(e.Getenv(k)); v != "" {
-			raw, source = v, k
-			break
-		}
-	}
-	if raw == "" {
+	return readEgressProxyEnv(e).forHost(host)
+}
+
+func (pe egressProxyEnv) forHost(host string) *egressProxy {
+	if pe.raw == "" || noProxyMatches(pe.noProxy, host) {
 		return nil
 	}
-	noProxy := e.Getenv("NO_PROXY")
-	if noProxy == "" {
-		noProxy = e.Getenv("no_proxy")
-	}
-	if noProxyMatches(noProxy, host) {
-		return nil
-	}
+	raw := pe.raw
 	if !strings.Contains(raw, "://") {
 		raw = "http://" + raw
 	}
@@ -358,7 +382,7 @@ func egressProxyFor(e *Env, host string) *egressProxy {
 		}
 		u.Host = net.JoinHostPort(u.Hostname(), port)
 	}
-	return &egressProxy{u: u, source: source}
+	return &egressProxy{u: u, source: pe.source}
 }
 
 // noProxyMatches is NO_PROXY's domain rule as Go and curl share it: `*` matches everything, and
@@ -635,14 +659,18 @@ func bootEgressDialer() (egressDialer, bool) {
 	return defaultEgressDialer, true
 }
 
-// startEgressProbeStep is the boot step's body: the packs' targets, the real dialer, the budget.
+// startEgressProbeStep is the boot step's body: starts pack loading and the probe in the
+// background so the step itself never blocks on file or network I/O.
 func startEgressProbeStep(b *bootRun) {
 	dial, ok := bootEgressDialer()
 	if !ok {
 		return
 	}
-	packs, _ := b.jailPacks() // a load failure is reported where it always was, at configure_pack_surfaces
-	b.egress = startEgressProbe(b.e, egressTargets(packs), dial, egressBudget)
+	packsReady := b.startJailPacks()
+	b.egress = startEgressProbeAsync(b.e, func() []string {
+		<-packsReady
+		return egressTargets(b.packs)
+	}, dial, egressBudget)
 }
 
 // reportEgressStep collects what startEgressProbeStep started.

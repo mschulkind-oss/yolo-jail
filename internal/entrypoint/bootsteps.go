@@ -18,11 +18,13 @@ package entrypoint
 
 import (
 	"strings"
+	"sync"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
+	"github.com/mschulkind-oss/yolo-jail/internal/repoinstr"
 )
 
 // bootTarget names which boot a step table run is: the container entrypoint or the
@@ -103,9 +105,13 @@ type bootRun struct {
 	// bootstrap's boot-perf.log for its launcher (writeBootPerf); nil marks nothing.
 	perf *perfLog
 
+	packsOnce   sync.Once
+	packsReady  chan struct{}
 	packsLoaded bool
 	packs       []*packload.Pack
 	packErr     error
+	packNotes   []string
+	packWarns   []string
 
 	// sealed is whether the launcher made this boot a sealed build jail's (sealedbuild.go),
 	// read by runSteps before any step runs: hydrate_user_env, the first, folds a channel a
@@ -118,14 +124,38 @@ type bootRun struct {
 	egress *egressProbe
 }
 
-// jailPacks loads the staged packs once per run, on first use. The macos-user bootstrap
-// first asks at darwin_home_layout (the pack-declared tier lists ARE the layout, and it runs
-// above every generator), the container boot at configure_pack_surfaces, which is where each
-// loaded them when the two boots were two lists.
+// startJailPacks starts loading the staged packs once per run in a background goroutine,
+// capturing every Env input synchronously so later boot steps never race it. Returns a channel
+// that closes once b.packs and b.packErr are populated.
+func (b *bootRun) startJailPacks() <-chan struct{} {
+	b.packsOnce.Do(func() {
+		b.packsReady = make(chan struct{})
+		if b.packsLoaded {
+			close(b.packsReady)
+			return
+		}
+		root := b.e.Getenv("YOLO_PACK_ROOT")
+		ws := b.e.WorkspaceDir()
+		repoInstr := repoinstr.FromWire(b.e.Getenv(repoinstr.EnvName), ws, b.e.Home)
+		packload.TolerateSkew()
+		go func() {
+			defer close(b.packsReady)
+			b.packs, b.packNotes, b.packWarns, b.packErr = loadJailPacksWithOverride(root, ws, repoInstr)
+		}()
+	})
+	return b.packsReady
+}
+
+// jailPacks loads the staged packs once per run, on first use (or waits for the background load
+// started by start_egress_probe). The macos-user bootstrap first asks at darwin_home_layout
+// (the pack-declared tier lists ARE the layout, and it runs above every generator), the container
+// boot at configure_pack_surfaces, which is where each loaded them when the two boots were two
+// lists.
 func (b *bootRun) jailPacks() ([]*packload.Pack, error) {
+	<-b.startJailPacks()
 	if !b.packsLoaded {
-		b.packs, b.packErr = LoadJailPacks(b.e)
 		b.packsLoaded = true
+		replayPackSkew(b.e, b.packNotes, b.packWarns)
 	}
 	return b.packs, b.packErr
 }
@@ -235,9 +265,10 @@ func bootSteps() []bootStep {
 			// THE OUTBOUND-NETWORK PROBE STARTS HERE and is collected at report_egress, at the
 			// bottom (egress.go), so its few seconds of worst case overlap the boot's own work
 			// instead of adding to it. After the env hydration on purpose: HTTPS_PROXY and
-			// NO_PROXY may come from env_sources, which those steps fold into e.Vars. It reads
-			// the packs (their declared hosts are its targets), which only moves their one load
-			// earlier; a load failure is still reported at configure_pack_surfaces.
+			// NO_PROXY may come from env_sources, which those steps fold into e.Vars. Both pack
+			// loading (their declared hosts are its targets) and the probe dials run in the
+			// background so this step returns immediately without blocking on file or network I/O;
+			// a pack load failure is still reported at configure_pack_surfaces.
 			name: "start_egress_probe",
 			run:  startEgressProbeStep,
 			notSessionPass: "the finding is the jail's, said once by its own boot on the launch " +

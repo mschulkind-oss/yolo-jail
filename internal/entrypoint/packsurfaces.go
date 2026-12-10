@@ -38,6 +38,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/luahook"
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packoverlay"
 	"github.com/mschulkind-oss/yolo-jail/internal/repoinstr"
@@ -74,7 +75,29 @@ func LoadJailPacks(e *Env) ([]*packload.Pack, error) {
 	// route around it. See packdecl.DecodeTolerant for the incident that established this.
 	packload.TolerateSkew()
 
-	root := e.Getenv("YOLO_PACK_ROOT")
+	ws := e.WorkspaceDir()
+	packs, notes, warns, err := loadJailPacksSnapshot(
+		e.Getenv("YOLO_PACK_ROOT"),
+		ws,
+		repoinstr.FromWire(e.Getenv(repoinstr.EnvName), ws, e.Home),
+	)
+	replayPackSkew(e, notes, warns)
+	return packs, err
+}
+
+// loadJailPacksOverride replaces loadJailPacksSnapshot in tests; production never sets it.
+var loadJailPacksOverride func(root, workspace string, repoInstr *packdecl.InstructionsSelection) ([]*packload.Pack, []string, []string, error)
+
+func loadJailPacksWithOverride(root, workspace string, repoInstr *packdecl.InstructionsSelection) ([]*packload.Pack, []string, []string, error) {
+	if loadJailPacksOverride != nil {
+		return loadJailPacksOverride(root, workspace, repoInstr)
+	}
+	return loadJailPacksSnapshot(root, workspace, repoInstr)
+}
+
+// loadJailPacksSnapshot reads the staged pack tree without touching Env, so a background
+// goroutine can load packs without racing later boot steps that write Env.Vars or Env logs.
+func loadJailPacksSnapshot(root, workspace string, repoInstr *packdecl.InstructionsSelection) ([]*packload.Pack, []string, []string, error) {
 	if root == "" {
 		// No packs mounted. Legitimate: an older host launcher, or a jail started with
 		// no packs at all. Renders nothing rather than failing.
@@ -82,19 +105,28 @@ func LoadJailPacks(e *Env) ([]*packload.Pack, error) {
 		// ⚠ macos-user was in that list and is not a reason any more: it sets
 		// YOLO_PACK_ROOT from its own staged tree (macosuser/runplan.go). An empty root
 		// on that backend means the same thing it means everywhere else — no packs.
-		return nil, nil
+		return nil, nil, nil, nil
 	}
-	packs, err := loadPackRoot(e, root)
+	packs, notes, warns, err := loadPackRootSnapshot(root, workspace)
 	if err != nil {
-		return nil, err
+		return nil, notes, warns, err
 	}
 	// THE LAUNCH'S repo_instructions MODE (YOLO_REPO_INSTRUCTIONS, a session input), handed to every
 	// pack so its `instructions` declaration renders this agent's own setting through the surface
 	// fold and its launch flags through the one launch-flag fold, at the jail's boot and macos-user's
 	// alike. Unset, which is the common case, leaves the declaration inert. Applied here and not in
 	// loadPackRoot, which host-side readers of a staged tree share.
-	packload.ApplyInstructions(packs, repoinstr.FromWire(e.Getenv(repoinstr.EnvName), e.WorkspaceDir(), e.Home))
-	return packs, nil
+	packload.ApplyInstructions(packs, repoInstr)
+	return packs, notes, warns, nil
+}
+
+func replayPackSkew(e *Env, notes, warns []string) {
+	for _, note := range notes {
+		e.noteOnce(note)
+	}
+	for _, warn := range warns {
+		e.warnOnce(warn)
+	}
 }
 
 // loadPackRoot reads the staged pack tree at root, in the launch's order. It is LoadJailPacks
@@ -102,9 +134,15 @@ func LoadJailPacks(e *Env) ([]*packload.Pack, error) {
 // binary staged (DeclaredNodeFloorsAt, macos-user's stage decision) reads it strictly, as the
 // staging did, and must not turn tolerance on for the rest of the host process.
 func loadPackRoot(e *Env, root string) ([]*packload.Pack, error) {
-	packs, err := loadPackRootAsStaged(e, root)
+	packs, notes, warns, err := loadPackRootSnapshot(root, e.WorkspaceDir())
+	replayPackSkew(e, notes, warns)
+	return packs, err
+}
+
+func loadPackRootSnapshot(root, workspace string) ([]*packload.Pack, []string, []string, error) {
+	packs, notes, warns, err := loadPackRootAsStagedSnapshot(root, workspace)
 	if err != nil {
-		return nil, err
+		return nil, notes, warns, err
 	}
 	// THE FORK REWRITE, the host's own (packload.ApplyForks; forked-programs-as-packs.md FP-D5).
 	// The staged tree holds the base pack's pack.json as its author wrote it, so every reader here
@@ -114,14 +152,20 @@ func loadPackRoot(e *Env, root string) ([]*packload.Pack, error) {
 	// host parsed and this side cannot is (A12).
 	packs, err = packload.ApplyForks(packs)
 	if err != nil {
-		return nil, fmt.Errorf("pack root %s: %w", root, err)
+		return nil, notes, warns, fmt.Errorf("pack root %s: %w", root, err)
 	}
-	return packs, nil
+	return packs, notes, warns, nil
 }
 
 // loadPackRootAsStaged is loadPackRoot without the fork rewrite: every pack exactly as its
 // manifest reads.
 func loadPackRootAsStaged(e *Env, root string) ([]*packload.Pack, error) {
+	packs, notes, warns, err := loadPackRootAsStagedSnapshot(root, e.WorkspaceDir())
+	replayPackSkew(e, notes, warns)
+	return packs, err
+}
+
+func loadPackRootAsStagedSnapshot(root, workspace string) ([]*packload.Pack, []string, []string, error) {
 	// THE ORDER IS THE LAUNCH'S, read from the tree's record (packload.ReadPackTreeRecord): the
 	// one precedence order every notch composes in (docs/plans/notch-convergence.md OQ-NC4, ruled
 	// A), config order, then the closure's additions, then the local pack last. Later wins for a
@@ -140,8 +184,9 @@ func loadPackRootAsStaged(e *Env, root string) ([]*packload.Pack, error) {
 	// names a pack by its directory, having nothing else.
 	rec, recorded, err := packload.ReadPackTreeRecord(root)
 	if err != nil {
-		return nil, fmt.Errorf("pack root %s: %w", root, err)
+		return nil, nil, nil, fmt.Errorf("pack root %s: %w", root, err)
 	}
+	var notes, warns []string
 	if recorded {
 		var packs []*packload.Pack
 		for _, entry := range rec {
@@ -150,32 +195,35 @@ func loadPackRootAsStaged(e *Env, root string) ([]*packload.Pack, error) {
 			if entry.Projection != nil {
 				p, err = entry.LoadRecordedScopedPack(root)
 				if err != nil {
-					return nil, err
+					return nil, notes, warns, err
 				}
 			} else {
 				if err := packload.RefuseUnrecordedScopedPack(dir); err != nil {
-					return nil, err
+					return nil, notes, warns, err
 				}
-				p, err = loadJailPack(e, dir, entry.Name, entry.Skipped)
+				var pNotes, pWarns []string
+				p, pNotes, pWarns, err = loadJailPackSnapshot(dir, entry.Name, entry.Skipped)
+				notes = append(notes, pNotes...)
+				warns = append(warns, pWarns...)
 				if err != nil {
-					return nil, err
+					return nil, notes, warns, err
 				}
 				entry.ApplyNaming(p)
 				if err := entry.HydrateSourcedSkills(root, p); err != nil {
-					return nil, err
+					return nil, notes, warns, err
 				}
 			}
 			p.LaunchName = entry.Name
 			p.PatchBranchMappings = map[string]packload.PatchBranchMapping{}
 			for owner, mapping := range entry.PatchBranches {
 				if mapping.Mapped {
-					mapping.Directory = filepath.Join(e.WorkspaceDir(), filepath.FromSlash(mapping.Directory))
+					mapping.Directory = filepath.Join(workspace, filepath.FromSlash(mapping.Directory))
 				}
 				p.PatchBranchMappings[owner] = mapping
 			}
 			packs = append(packs, p)
 		}
-		return packs, nil
+		return packs, notes, warns, nil
 	}
 	// NO RECORD: a tree a launcher before the record staged, or one a test built by hand. Two
 	// levels: <root>/_official/<name> for the embedded packs, <root>/<slug> for configured
@@ -194,36 +242,39 @@ func loadPackRootAsStaged(e *Env, root string) ([]*packload.Pack, error) {
 			if os.IsNotExist(err) {
 				continue
 			}
-			return nil, fmt.Errorf("pack root %s: %w", dir, err)
+			return nil, notes, warns, fmt.Errorf("pack root %s: %w", dir, err)
 		}
 		for _, ent := range entries {
 			if !ent.IsDir() || ent.Name() == "_official" || ent.Name() == packload.SkillPayloadTreeDir || ent.Name() == packload.ScopedCarrierDir {
 				continue
 			}
 			if err := packload.RefuseUnrecordedScopedPack(filepath.Join(dir, ent.Name())); err != nil {
-				return nil, err
+				return nil, notes, warns, err
 			}
-			p, err := loadJailPack(e, filepath.Join(dir, ent.Name()), ent.Name(), nil)
+			p, pNotes, pWarns, err := loadJailPackSnapshot(filepath.Join(dir, ent.Name()), ent.Name(), nil)
+			notes = append(notes, pNotes...)
+			warns = append(warns, pWarns...)
 			if err != nil {
-				return nil, err
+				return nil, notes, warns, err
 			}
 			packs = append(packs, p)
 		}
 	}
-	return packs, nil
+	return packs, notes, warns, nil
 }
 
-// loadJailPack loads one staged pack directory under name, refusing a manifest problem (A12).
-// disclosed are the skew notes the launch already printed for it (packload.PackTreeEntry.Skipped).
-func loadJailPack(e *Env, dir, name string, disclosed []string) (*packload.Pack, error) {
+// loadJailPackSnapshot loads one staged pack directory under name, refusing a manifest problem (A12),
+// returning any skew notes/warns for the caller to replay onto Env.
+func loadJailPackSnapshot(dir, name string, disclosed []string) (*packload.Pack, []string, []string, error) {
 	p, problems := packload.LoadDir(dir, name)
 	if len(problems) > 0 {
-		return nil, fmt.Errorf("pack %s: %s", name, problems[0])
+		return nil, nil, nil, fmt.Errorf("pack %s: %s", name, problems[0])
 	}
 	said := make(map[string]bool, len(disclosed))
 	for _, note := range disclosed {
 		said[note] = true
 	}
+	var notes, warns []string
 	// A contribution whose KIND this build does not know was skipped, not
 	// fatal (docs/reference/loophole-system.md#strict-and-tolerant-and-why-both):
 	// a jail must boot under version skew.
@@ -243,12 +294,12 @@ func loadJailPack(e *Env, dir, name string, disclosed []string) (*packload.Pack,
 	// this side by its directory.
 	for _, note := range p.SkewNotes {
 		if said[strings.TrimPrefix(note, "pack "+name+": ")] {
-			e.noteOnce(note)
+			notes = append(notes, note)
 			continue
 		}
-		e.warnOnce(note)
+		warns = append(warns, note)
 	}
-	return p, nil
+	return p, notes, warns, nil
 }
 
 // ConfigurePackSurfaces renders every surface every loaded pack declares.

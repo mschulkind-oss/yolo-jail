@@ -463,3 +463,112 @@ func TestTheBootNeverDialsFromATestBinary(t *testing.T) {
 		t.Error("with no override, a test binary's boot must not dial the internet")
 	}
 }
+
+// Regression: start_egress_probe must be strictly non-blocking — it must return immediately
+// without waiting on pack-loading file I/O or network/probe I/O, leaving only report_egress to
+// wait on the probe result.
+func TestStartEgressProbeStepIsStrictlyNonBlocking(t *testing.T) {
+	releasePacks := make(chan struct{})
+	releaseDial := make(chan struct{})
+	dialStarted := make(chan struct{})
+	var dialOnce sync.Once
+
+	pack := &packload.Pack{
+		Name: "vendor",
+		Decl: &packdecl.Manifest{Contributes: []packdecl.Contribution{{
+			Kind: packdecl.KindProvider,
+			Endpoints: map[string]packdecl.ProviderEndpoint{
+				"x": {BaseURL: "https://api.vendor.example/v1"},
+			},
+		}}},
+	}
+	loadJailPacksOverride = func(string, string, *packdecl.InstructionsSelection) ([]*packload.Pack, []string, []string, error) {
+		<-releasePacks
+		return []*packload.Pack{pack}, []string{"pack vendor: skipped test note"}, nil, nil
+	}
+	t.Cleanup(func() { loadJailPacksOverride = nil })
+
+	f := &fakeEgress{answer: func(ctx context.Context, addr string) (net.Conn, error) {
+		dialOnce.Do(func() { close(dialStarted) })
+		select {
+		case <-releaseDial:
+			return reachableConn(), nil
+		case <-ctx.Done():
+			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: ctx.Err()}
+		}
+	}}
+	egressDialOverride = f.dial
+	t.Cleanup(func() { egressDialOverride = nil })
+
+	var term, log strings.Builder
+	e := NewEnv(map[string]string{"JAIL_HOME": t.TempDir()})
+	e.Stderr, e.LogOnly = &term, &log
+	b := &bootRun{e: e, target: bootContainer}
+
+	// start_egress_probe must return before either releasePacks or releaseDial is closed.
+	runSteps(b, []bootStep{mustBootStep(t, "start_egress_probe")})
+	if b.egress == nil {
+		close(releasePacks)
+		close(releaseDial)
+		t.Fatal("start_egress_probe did not start the probe")
+	}
+
+	// Only report_egress waits on the probe result.
+	reportDone := make(chan struct{})
+	go func() {
+		defer close(reportDone)
+		runSteps(b, []bootStep{mustBootStep(t, "report_egress")})
+	}()
+
+	select {
+	case <-reportDone:
+		close(releasePacks)
+		close(releaseDial)
+		t.Fatal("report_egress finished before pack loading and probe dial were released")
+	default:
+	}
+
+	close(releasePacks)
+	select {
+	case <-dialStarted:
+	case <-time.After(10 * time.Second):
+		close(releaseDial)
+		t.Fatal("probe never started dialing after pack loading finished")
+	}
+
+	select {
+	case <-reportDone:
+		close(releaseDial)
+		t.Fatal("report_egress finished before probe dial was released")
+	default:
+	}
+
+	close(releaseDial)
+	select {
+	case <-reportDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("report_egress did not finish after probe dial was released")
+	}
+
+	if term.String() != "" {
+		t.Errorf("healthy probe must print nothing to terminal, got:\n%s", term.String())
+	}
+	if !strings.Contains(log.String(), "egress: reached ") {
+		t.Errorf("boot log missing reached record:\n%s", log.String())
+	}
+
+	f.mu.Lock()
+	dialed := strings.Join(f.dialed, " ")
+	f.mu.Unlock()
+	if !strings.Contains(dialed, "api.vendor.example:443") || !strings.Contains(dialed, "github.com:443") {
+		t.Errorf("probe did not dial both pack and neutral targets, got %q", dialed)
+	}
+
+	packs, err := b.jailPacks()
+	if err != nil || len(packs) != 1 || packs[0] != pack {
+		t.Fatalf("jailPacks = (%v, %v), want [%v]", packs, err, pack)
+	}
+	if !strings.Contains(log.String(), "pack vendor: skipped test note") {
+		t.Errorf("boot log missing replayed skew note:\n%s", log.String())
+	}
+}

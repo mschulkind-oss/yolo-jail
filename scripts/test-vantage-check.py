@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -20,7 +21,7 @@ JUSTFILE = HERE.parent / "Justfile"
 # A stand-in for uvx that does what vantage-check does to its descriptors: it sets O_NONBLOCK
 # on its stdin, stdout and stderr, prints, and exits with the status the test asks for. Stdin
 # is included so a wrapper that leaves the caller's stdin attached would be caught too.
-FAKE_UVX = """#!/usr/bin/env python3
+FAKE_UVX = f"""#!{sys.executable}
 import fcntl, os, sys
 for fd in (0, 1, 2):
     try:
@@ -28,11 +29,12 @@ for fd in (0, 1, 2):
     except OSError:
         pass
 print("fake vantage-check:", " ".join(sys.argv[1:]), flush=True)
+print("fake UV_CACHE_DIR=" + os.environ.get("UV_CACHE_DIR", "<unset>"), flush=True)
 sys.exit(int(os.environ.get("FAKE_UVX_STATUS", "0")))
 """
 
 
-def run_wrapper(status: int):
+def run_wrapper(status: int, extra_env: dict[str, str] | None = None):
     """Run the wrapper with a fake uvx, its output on a pipe this test owns, its stdin on a
     second pipe this test owns.
 
@@ -44,13 +46,15 @@ def run_wrapper(status: int):
         uvx.write_text(FAKE_UVX)
         uvx.chmod(0o755)
         env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"], FAKE_UVX_STATUS=str(status))
+        if extra_env:
+            env.update(extra_env)
         r, w = os.pipe()
         in_r, in_w = os.pipe()
         try:
             # The write end of the stdin pipe is never used; close it so only the wrapper holds
             # the read end.
             os.close(in_w)
-            proc = subprocess.Popen(["bash", str(WRAPPER), "CHANGELOG.md"],
+            proc = subprocess.Popen(["sh", str(WRAPPER), "CHANGELOG.md"],
                                     stdin=in_r, stdout=w, stderr=w, env=env)
             rc = proc.wait()
             nonblocking = bool(fcntl.fcntl(w, fcntl.F_GETFL) & os.O_NONBLOCK)
@@ -83,6 +87,37 @@ class WrapperTest(unittest.TestCase):
         bare = [line for line in justfile.splitlines()
                 if re.search(r"\buvx\b.*\bvantage-check\b", line) and not line.lstrip().startswith("#")]
         self.assertEqual(bare, [], "run vantage-check through scripts/vantage-check.sh")
+
+    def test_writable_uv_cache_dir_is_preserved(self):
+        with tempfile.TemporaryDirectory() as cache_dir:
+            rc, out, _, _ = run_wrapper(0, {"UV_CACHE_DIR": cache_dir})
+            self.assertEqual(rc, 0, out)
+            self.assertIn(f"fake UV_CACHE_DIR={cache_dir}", out)
+
+    def test_nonwritable_uv_cache_dir_falls_back_to_writable_user_cache(self):
+        with tempfile.TemporaryDirectory() as home_dir:
+            rc, out, _, _ = run_wrapper(0, {
+                "UV_CACHE_DIR": "/dev/null/uv",
+                "XDG_CACHE_HOME": str(Path(home_dir) / ".cache"),
+                "HOME": home_dir,
+            })
+            self.assertEqual(rc, 0, out)
+            self.assertIn("fake UV_CACHE_DIR=<unset>", out)
+
+    def test_nonwritable_uv_cache_and_home_uses_temp_dir_and_cleans_up(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            rc, out, _, _ = run_wrapper(0, {
+                "UV_CACHE_DIR": "/dev/null/uv",
+                "XDG_CACHE_HOME": "/dev/null/xdg",
+                "HOME": "/dev/null/home",
+                "TMPDIR": tmp_dir,
+            })
+            self.assertEqual(rc, 0, out)
+            m = re.search(r"fake UV_CACHE_DIR=(.+)", out)
+            self.assertIsNotNone(m, out)
+            used_cache = m.group(1).strip()
+            self.assertTrue(used_cache.startswith(tmp_dir), out)
+            self.assertEqual(list(Path(tmp_dir).iterdir()), [], "temp UV_CACHE_DIR leaked in TMPDIR")
 
 
 if __name__ == "__main__":
