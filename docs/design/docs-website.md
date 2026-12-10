@@ -2,7 +2,7 @@
 title: "The user guide becomes a website — runtime messages"
 date: 2026-09-25
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Graduate DW-D3 to docs/reference/docs-website.md once owner review completes"
 tags: [docs, website, userguide, vantage, cloudflare, deploy]
 summary: "Runtime messages that point users to the user guide print the page's published hash-route URL on https://docs.yolo-jail.mschulkind.dev rather than a userguide/ repository path, and a local unit test verifies every printed page exists under userguide/ and forbids bare userguide/ paths in runtime strings. The built site itself graduated on 2026-10-01 to docs/reference/docs-website.md."
@@ -12,7 +12,7 @@ vantage:
 
 # The user guide becomes a website — runtime messages
 
-**Status:** 2026-12-08. Evidence verified at `a1785e71`. The built site graduated on 2026-10-01 to
+**Status:** 2026-12-10. Verified against `7d099f859`; built in `4e4f1564e` and `7d099f859`. The built site graduated on 2026-10-01 to
 [`../reference/docs-website.md`](../reference/docs-website.md), which is the authority for how the
 guide is built, served and deployed, and where [`OQ-DW1`](../reference/docs-website.md#oq-dw1),
 [`OQ-DW2`](../reference/docs-website.md#oq-dw2), [`DW-D1`](../reference/docs-website.md#dw-d1) and
@@ -83,15 +83,16 @@ user guide.**
    `https://docs.yolo-jail.mschulkind.dev/#/guides/storage.md`).
 2. **Guide as a whole:** print the bare site root `https://docs.yolo-jail.mschulkind.dev` (no
    trailing slash or fragment) when pointing the user to the guide generally rather than to a
-   specific page (as `internal/cli/init.go:34` and `internal/storegc/scheduler.go:421` already do).
+   specific page (`internal/cli/init.go:34` and `internal/storegc/scheduler.go:430`, wired to
+   `paths.DocsBaseURL`).
 3. **Section names:** when a specific heading matters, name it in prose beside the page URL — e.g.
    `https://docs.yolo-jail.mschulkind.dev/#/guides/storage.md ("Storage & Persistence")`. Do not
    append a second `#section` fragment after `#/<relpath>`: Vantage's hash router parses the
    fragment as the document path.
-4. **Single base-URL definition in Go:** define the site root (`https://docs.yolo-jail.mschulkind.dev`)
-   and a small page-URL helper (returning `<root>/#/<relpath>`) in one shared location so Go
-   callers do not scatter unverified domain literals. Exact package placement and helper name are
-   delegated to the implementer. `internal/cli/config_ref.txt` is plain embedded text and spells
+4. **Single base-URL definition in Go:** the site root (`paths.DocsBaseURL = "https://docs.yolo-jail.mschulkind.dev"`)
+   and page-URL helper (`paths.DocsPageURL(relPath)` returning `<root>/#/<relpath>`) live in
+   [`internal/paths/docsurl.go`](../../internal/paths/docsurl.go) so Go callers do not scatter
+   unverified domain literals. `internal/cli/config_ref.txt` is plain embedded text and spells
    the full URL directly; the test gate in [§4](#4-structural-enforcement-the-test-gate) checks it
    alongside Go code.
 
@@ -108,30 +109,30 @@ open `userguide/<relpath>` directly from the URL.
 
 ## 3. Current state and remaining sites
 
-Verified against the tree at `a1785e71` (2026-12-08):
+Verified built against the tree at `7d099f859` (2026-12-10); runtime message updates landed in `4e4f1564e`, leaving zero remaining runtime `userguide/` sites:
 
-- **Three runtime message sites still print a `userguide/` repository path** and must be updated to
-  their hash-route URLs:
+- **Shared base-URL constant and helper:**
+  [`internal/paths/docsurl.go`](../../internal/paths/docsurl.go) defines `paths.DocsBaseURL` (line 4)
+  and `paths.DocsPageURL` (line 8).
+- **The three former `userguide/` runtime message sites now print hash-route URLs:**
   1. [`internal/loopholes/retired.go:128`](../../internal/loopholes/retired.go) —
-     `userguide/guides/loopholes.md` → `https://docs.yolo-jail.mschulkind.dev/#/guides/loopholes.md`
-  2. [`internal/runtime/machineshares.go:353`](../../internal/runtime/machineshares.go) —
-     `userguide/guides/macos.md` → `https://docs.yolo-jail.mschulkind.dev/#/guides/macos.md`
+     `paths.DocsPageURL("guides/loopholes.md")` (`https://docs.yolo-jail.mschulkind.dev/#/guides/loopholes.md`)
+  2. [`internal/runtime/machineshares.go:355`](../../internal/runtime/machineshares.go) —
+     `paths.DocsPageURL("guides/macos.md")` (`https://docs.yolo-jail.mschulkind.dev/#/guides/macos.md`)
   3. [`internal/cli/config_ref.txt:1188`](../../internal/cli/config_ref.txt) —
-     `userguide/guides/storage.md` → `https://docs.yolo-jail.mschulkind.dev/#/guides/storage.md`
-- **Three sites already print the site root while naming a specific guide page or section** and
-  may be tightened to direct hash-route page URLs in the same change:
-  - [`internal/cli/check/sections_macos_platform.go:223`](../../internal/cli/check/sections_macos_platform.go)
-    and `:272` (moved from `userguide/guides/macos.md` to `https://docs.yolo-jail.mschulkind.dev`
-    in `023708f2d` → `https://docs.yolo-jail.mschulkind.dev/#/guides/macos.md`).
-  - [`internal/reporoot/reporoot.go:73`](../../internal/reporoot/reporoot.go) (`"Other ways to install"`
-    at `https://docs.yolo-jail.mschulkind.dev` → `https://docs.yolo-jail.mschulkind.dev/#/getting-started.md`).
-- **Two sites point to the guide as a whole and stay on the bare site root:**
+     `https://docs.yolo-jail.mschulkind.dev/#/guides/storage.md ("Storage & Persistence")`
+- **The three page-specific sites previously on the bare root are tightened to hash-route URLs:**
+  - [`internal/cli/check/sections_macos_platform.go:224`](../../internal/cli/check/sections_macos_platform.go)
+    and `:273` — `paths.DocsPageURL("guides/macos.md")`
+  - [`internal/reporoot/reporoot.go:74`](../../internal/reporoot/reporoot.go) (`const ReinstallSteps`) —
+    `paths.DocsBaseURL + "/#/getting-started.md"`
+- **The two whole-guide sites stay on the bare site root via `paths.DocsBaseURL`:**
   [`internal/cli/init.go:34`](../../internal/cli/init.go) and
-  [`internal/storegc/scheduler.go:421`](../../internal/storegc/scheduler.go).
-- **Existing tests asserting the old substring** (such as
-  [`internal/runtime/machineshares_test.go:247`](../../internal/runtime/machineshares_test.go) and
-  [`internal/cli/check/golden_test.go:45`](../../internal/cli/check/golden_test.go) if `reporoot.go`
-  is tightened) update in the same commit.
+  [`internal/storegc/scheduler.go:430`](../../internal/storegc/scheduler.go).
+- **Unit tests pin the published URLs:**
+  [`internal/loopholes/retired_test.go:106`](../../internal/loopholes/retired_test.go),
+  [`internal/runtime/machineshares_test.go:247`](../../internal/runtime/machineshares_test.go), and
+  [`internal/cli/check/golden_test.go:45`](../../internal/cli/check/golden_test.go).
 
 ## 4. Structural enforcement (the test gate)
 
@@ -139,21 +140,24 @@ Verified against the tree at `a1785e71` (2026-12-08):
 reads Go strings or `config_ref.txt`. Without a mechanical check, renaming or deleting a guide page
 leaves a dead URL in a runtime message, and future code can reintroduce a bare `userguide/` path.
 
-Add a local, offline Go unit test (running under `just test-fast` and `just check-ci`, making zero
-network calls) that parses every non-test Go file under `cmd/` and `internal/` with `go/parser` +
-`go/ast` (skipping comments and `*_test.go`) and scans `internal/cli/config_ref.txt`:
+Implemented in [`internal/paths/docsurl_test.go`](../../internal/paths/docsurl_test.go)
+(`TestRuntimeGuideURLs` and `TestDocsURLScanner`, landed in `7d099f859`), running offline under
+`just test-fast` and `just check-ci` with zero network calls. It parses every non-test Go file under
+`cmd/` and `internal/` with `go/parser` + `go/ast` (skipping comments and `*_test.go`) and scans
+`internal/cli/config_ref.txt`:
 
-1. **Page existence:** Every `https://docs.yolo-jail.mschulkind.dev/#/<relpath>` literal — and
-   every call to the shared page-URL helper with a constant `<relpath>` — must resolve to an
-   existing regular file at `userguide/<relpath>`. Strip trailing prose punctuation (`.`, `,`,
-   `)`, `"`, `'`) when extracting URLs from text. Missing files fail the test naming `file:line`
-   and the missing `userguide/<relpath>`.
+1. **Page existence:** Every `https://docs.yolo-jail.mschulkind.dev/#/<relpath>` literal, every
+   call to `paths.DocsPageURL(...)` with a constant `<relpath>`, and every constant
+   `paths.DocsBaseURL + "<suffix>"` concatenation must resolve to an existing regular file at
+   `userguide/<relpath>`, with no second `#section` fragment. Trailing prose punctuation (`.`, `,`,
+   `)`, `"`, `'`) is stripped when extracting URLs from text. Missing files fail the test naming
+   `file:line` and the missing `userguide/<relpath>`.
 2. **No path-shaped deep links:** Any `https://docs.yolo-jail.mschulkind.dev/<path>` whose path is
    non-empty and does not start with `/#/` fails the test, preventing silent fallback to the index
    page. Bare `https://docs.yolo-jail.mschulkind.dev` passes.
 3. **No bare `userguide/` paths in runtime strings:** Any non-test Go string literal or
    `config_ref.txt` line containing `userguide/` fails the test. (No non-test Go file under `cmd/`
-   or `internal/` legitimately references a `userguide/` file path at runtime as of `a1785e71`;
+   or `internal/` legitimately references a `userguide/` file path at runtime as of `7d099f859`;
    test files that read `userguide/` directly are `*_test.go` and excluded.)
 
 **Failure and degenerate behavior:** If the test cannot locate the repository root (`userguide/`),
@@ -182,4 +186,4 @@ site ([`OQ-DW1`](../reference/docs-website.md#oq-dw1), [`OQ-DW2`](../reference/d
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="OQ-DW3"></a><a id="DW-D3"></a>**DW-D3** *(settles [`OQ-DW3`](#OQ-DW3); designer decision — owner may overturn)* | Runtime messages print the published hash-route URL (`https://docs.yolo-jail.mschulkind.dev/#/<relpath>`) for specific guide pages and the bare site root for the guide as a whole, never a `userguide/` repository path. **Tier 1 (structural):** a local unit test enforces page existence under `userguide/`, forbids path-shaped deep links, and forbids bare `userguide/` paths in non-test runtime strings. | 2026-12-08 | [§2](#2-url-format-and-routing-contract), [§4](#4-structural-enforcement-the-test-gate) | Yes (2026-12-09) |
+| <a id="OQ-DW3"></a><a id="DW-D3"></a>**DW-D3** *(settles [`OQ-DW3`](#OQ-DW3); designer decision — owner may overturn)* | Runtime messages print the published hash-route URL (`https://docs.yolo-jail.mschulkind.dev/#/<relpath>`) for specific guide pages and the bare site root for the guide as a whole, never a `userguide/` repository path. **Tier 1 (structural):** a local unit test enforces page existence under `userguide/`, forbids path-shaped deep links, and forbids bare `userguide/` paths in non-test runtime strings. | 2026-12-08 | [§2](#2-url-format-and-routing-contract), [§4](#4-structural-enforcement-the-test-gate) | Yes (`4e4f1564e`, `7d099f859`; verified 2026-12-10) |
