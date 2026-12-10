@@ -1,0 +1,8 @@
+Empty .venv / node_modules bind mounts stay busy when repo migrates to Rust
+
+From Flapboard YOLO-JAIL-6-empty-venv-mount-busy-on-rm (reported by project:hurld/agent):
+
+When a repository migrates from Python/Node to Rust inside a running Podman jail, `rm -rf .venv` fails with:
+`rm: cannot remove '/workspace/.venv': Device or resource busy`
+
+Expected: either document that empty shadow mounts persist until jail restart, or skip/unmount empty shadow dirs when no longer needed.

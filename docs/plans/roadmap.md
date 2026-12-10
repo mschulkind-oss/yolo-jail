@@ -309,6 +309,13 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `BuildRunPlanWithStages` in `internal/macosuser/seatbeltdeny_test.go`, and record `MMP-D38` and
     Mac witness `W-CH1` in [the macos-user plan](../design/macos-user-model-plan.md#mac-checks).
 
+21. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
+    document in-session `Device or resource busy` (`EBUSY`) on `rm -rf .venv` / `node_modules` inside running
+    container jails (no runtime unmount) and settle whether default `.venv` and `node_modules` shadow mounts
+    stay unconditional, gate on workspace manifests and non-empty directories at launch, or gain a config
+    opt-out; waits on owner ruling for [OQ-PSM1](../design/per-side-shadow-mounts.md#OQ-PSM1) before expanding
+    [the companion plan seed](../design/per-side-shadow-mounts-plan.md).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
