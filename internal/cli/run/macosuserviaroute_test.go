@@ -386,7 +386,7 @@ func TestTheMacosUserArmStartsNoBridgeForAViaThatRePointsNothing(t *testing.T) {
 	o, stderr, seen := overrideNativeLaunch(t, `{"packs": ["agy", "bedrock", "wire-bridge"]`+bedrockRegionMember+`}`,
 		shellWith(nil))
 	o.Args = []string{"agy"}
-	o.ProfileName = "bedrock-bridge"
+	o.UseProfiles = map[string]string{"agy": "bedrock-bridge"}
 	orig := startMacosUserService
 	startMacosUserService = func(p *launchservice.Plan, _ map[string]string) (launchedService, string, error) {
 		t.Errorf("the launch started %q for agy, whose config the via re-points nothing of", p.Service)

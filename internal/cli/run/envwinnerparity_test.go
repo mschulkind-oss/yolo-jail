@@ -542,8 +542,8 @@ func TestTheJailVehiclesKeepTheWireTablesOverEnvSources(t *testing.T) {
 func twoAgentWinnerChannel(t *testing.T) *packChannel {
 	t.Helper()
 	p := inlinePack(t, "fx2", `{"name":"fx2","contributes":[`+
-		`{"kind":"program","bin":"fxa","via":"npm","package":"@acme/fxa"},`+
-		`{"kind":"program","bin":"fxb","via":"npm","package":"@acme/fxb"},`+
+		`{"kind":"program","bin":"fxa","via":"npm","package":"@acme/fxa","protocols":["openai"]},`+
+		`{"kind":"program","bin":"fxb","via":"npm","package":"@acme/fxb","protocols":["openai"]},`+
 		`{"kind":"provider","name":"fxp","api_key_env_name":"FXP_KEY"},`+
 		`{"kind":"provider","name":"fyp","api_key_env_name":"FYP_KEY"},`+
 		`{"kind":"profile","name":"fxp","provider":"fxp"},`+

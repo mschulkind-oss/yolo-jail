@@ -37,7 +37,7 @@ func profileLaunchLocalPack(t *testing.T, home string) {
 		t.Fatal(err)
 	}
 	manifest := `{"name":"local","contributes":[` +
-		`{"kind":"program","bin":"acme","via":"npm","package":"@acme/acme"},` +
+		`{"kind":"program","bin":"acme","via":"npm","package":"@acme/acme","protocols":["anthropic"]},` +
 		`{"kind":"autonomy","autonomous":{"launch":[{"bin":"acme","flags":["--static"]}]}},` +
 		`{"kind":"profile","name":"bedrock","provider":"bedrock"}]}`
 	if err := os.WriteFile(filepath.Join(dir, "pack.json"), []byte(manifest), 0o644); err != nil {
