@@ -43,7 +43,7 @@ mcp_header_form = "bare"
 # link holds. No *.lock: pi locks <path>.lock by mkdir, per path (SP-D10). `agents/`:
 # pi-subagents reads <dir>/agents instead of ~/.agents once the variable is set, so the link
 # points at ~/.agents when that exists, which is stock behavior.
-session_homes = [{ dir = ".pi/agent", env = "PI_CODING_AGENT_DIR", shared = ["auth.json", "models-store.json", "mcp-auth.json", "trust.json", "run-history.jsonl", "sessions/", "bin/", "tools/", "npm/", "git/"], prefer = { "agents/" = "~/.agents" } }]
+session_homes = [{ dir = ".pi/agent", env = "PI_CODING_AGENT_DIR", shared = ["auth.json", "models-store.json", "mcp-auth.json", "trust.json", "run-history.jsonl", "crashes.json", "sessions/", "bin/", "tools/", "npm/", "git/"], prefer = { "agents/" = "~/.agents" } }]
 
 # WHAT EACH SETUP KEEPS IN ITS OWN HOME (docs/design/unified-workspace-home.md §6.3): every other
 # child of ~/.pi is shared across the workspace's setups (sessions among them). These are installs

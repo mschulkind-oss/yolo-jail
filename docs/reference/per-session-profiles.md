@@ -298,7 +298,7 @@ shared overlay ([OQ-SP2](#OQ-SP2)):
 
 - **`packs/pi/pack.toml`** (`dir = ".pi/agent"`, `env = "PI_CODING_AGENT_DIR"`, sibling layout):
   - `shared`: `auth.json`, `models-store.json`, `mcp-auth.json`, `trust.json`, `run-history.jsonl`,
-    `sessions/`, `bin/`, `tools/`, `npm/`, `git/`. Measured in stock pi 1.0.1 and pi-subagents
+    `crashes.json`, `sessions/`, `bin/`, `tools/`, `npm/`, `git/`. Measured in stock pi 1.0.1 and pi-subagents
     (2026-10-18, offline): each file is written in place or appended inside; no `*.lock` is linked
     ([SP-D10](#SP-D10)).
   - `prefer`: `"agents/" = "~/.agents"` (stock pi-subagents behavior when `PI_CODING_AGENT_DIR` is

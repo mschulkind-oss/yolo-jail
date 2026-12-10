@@ -289,3 +289,37 @@ func TestAHomeWhoseRenderNeverFinishedIsNotCaptured(t *testing.T) {
 		t.Errorf("session B selects session A's beta: A's profile reached the shared overlay")
 	}
 }
+
+func TestPiCrashesJSONIsLinkedAndProducesNoStrayWarning(t *testing.T) {
+	j := newSessionHomeJail(t)
+	j.cleanPass(t, "", "acme", false)
+	j.cleanPass(t, sessionA, "beta", true)
+
+	homeA := j.sessionHome(t, sessionA)
+	crashesPath := filepath.Join(homeA, "crashes.json")
+	target, err := os.Readlink(crashesPath)
+	if err != nil || target != j.shared("crashes.json") {
+		t.Fatalf("crashes.json -> %q (%v), want a link to %s", target, err, j.shared("crashes.json"))
+	}
+	if err := os.WriteFile(crashesPath, []byte(`[{"error":"boom"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(j.shared("crashes.json")); err != nil {
+		t.Fatalf("writing crashes.json in session home did not create the shared file: %v", err)
+	}
+
+	e, errw := j.pass(t, sessionB, "acme", true)
+	mustBootClean(t, e, errw)
+	if strings.Contains(errw.String(), "crashes.json") || strings.Contains(errw.String(), "session homes hold") {
+		t.Errorf("unexpected stray warning for crashes.json:\n%s", errw.String())
+	}
+
+	e, errw = j.pass(t, "", "acme", false, JailMainEnv, JailMainHold)
+	mustBootClean(t, e, errw)
+	if strings.Contains(errw.String(), "crashes.json") || strings.Contains(errw.String(), "session homes hold") {
+		t.Errorf("unexpected stray warning for crashes.json on boot:\n%s", errw.String())
+	}
+	if _, err := os.Lstat(homeA); !os.IsNotExist(err) {
+		t.Errorf("the boot kept session A's home after crashes.json was written: %v", err)
+	}
+}
