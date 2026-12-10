@@ -949,6 +949,88 @@ func ProfileCLINames() ([]string, map[string]bool, bool) {
 	return names, capable, true
 }
 
+type binCapable struct {
+	bin     string
+	capable bool
+}
+
+type embeddedProfileCLIsEntry struct {
+	gen  uint64
+	once sync.Once
+	bins []binCapable
+	ok   bool
+}
+
+var (
+	embeddedProfileCLIsMu    sync.Mutex
+	embeddedProfileCLIsCache *embeddedProfileCLIsEntry
+)
+
+func cachedEmbeddedProfileCLIs() ([]binCapable, bool) {
+	fsys, gen := packload.EmbeddedFSWithGen()
+
+	embeddedProfileCLIsMu.Lock()
+	entry := embeddedProfileCLIsCache
+	if entry == nil || entry.gen != gen {
+		entry = &embeddedProfileCLIsEntry{gen: gen}
+		embeddedProfileCLIsCache = entry
+	}
+	embeddedProfileCLIsMu.Unlock()
+
+	entry.once.Do(func() {
+		names, _ := packload.EmbeddedNamesFromFS(fsys)
+		// This namespace asks about every shipped program, read directly from the immutable embed.FS
+		// without materializing the persistent embedded-pack cache.
+		if len(names) > 0 && fsys == nil {
+			return
+		}
+		type itemResult struct {
+			bins []binCapable
+			ok   bool
+		}
+		embResults := make([]itemResult, len(names))
+		var wg sync.WaitGroup
+		for i, name := range names {
+			wg.Add(1)
+			go func(idx int, packName string) {
+				defer wg.Done()
+				info, err := fs.Stat(fsys, packName)
+				if err != nil || !info.IsDir() {
+					return
+				}
+				root := filepath.Join(string(filepath.Separator), "embedded", packName)
+				p, problems, err := packload.ReadSelectedPackFS(fsys, packName, root, packName, nil, nil)
+				if err != nil || len(problems) > 0 || p == nil || p.Decl == nil {
+					return
+				}
+				p.Official = true
+				installBins := p.InstallBins()
+				bins := make([]binCapable, 0, len(installBins))
+				for _, bin := range installBins {
+					bins = append(bins, binCapable{bin: bin, capable: p.Decl.HoldsProviderSets(bin)})
+				}
+				embResults[idx] = itemResult{bins: bins, ok: true}
+			}(i, name)
+		}
+		wg.Wait()
+
+		var allBins []binCapable
+		for _, r := range embResults {
+			if !r.ok {
+				return
+			}
+			allBins = append(allBins, r.bins...)
+		}
+		entry.bins = allBins
+		entry.ok = true
+	})
+
+	if !entry.ok {
+		return nil, false
+	}
+	return append([]binCapable(nil), entry.bins...), true
+}
+
 // useProfileCLIs is the one walk both namespaces above read: every CLI a resolvable pack
 // installs, mapped to whether its program declares `provider_sets`.
 func useProfileCLIs() (map[string]bool, bool) {
@@ -956,16 +1038,9 @@ func useProfileCLIs() (map[string]bool, bool) {
 	if err != nil {
 		return nil, false
 	}
-	fsys := packload.EmbeddedFS()
-	names := packload.EmbeddedNames()
-	// This namespace asks about every shipped program, read directly from the immutable embed.FS
-	// without materializing the persistent embedded-pack cache.
-	if len(names) > 0 && fsys == nil {
+	embBins, ok := cachedEmbeddedProfileCLIs()
+	if !ok {
 		return nil, false
-	}
-	type binCapable struct {
-		bin     string
-		capable bool
 	}
 	type itemResult struct {
 		bins []binCapable
@@ -977,31 +1052,8 @@ func useProfileCLIs() (map[string]bool, bool) {
 			nonEmbedded = append(nonEmbedded, entry)
 		}
 	}
-	embResults := make([]itemResult, len(names))
 	cfgResults := make([]itemResult, len(nonEmbedded))
 	var wg sync.WaitGroup
-	for i, name := range names {
-		wg.Add(1)
-		go func(idx int, packName string) {
-			defer wg.Done()
-			info, err := fs.Stat(fsys, packName)
-			if err != nil || !info.IsDir() {
-				return
-			}
-			root := filepath.Join(string(filepath.Separator), "embedded", packName)
-			p, problems, err := packload.ReadSelectedPackFS(fsys, packName, root, packName, nil, nil)
-			if err != nil || len(problems) > 0 || p == nil || p.Decl == nil {
-				return
-			}
-			p.Official = true
-			installBins := p.InstallBins()
-			bins := make([]binCapable, 0, len(installBins))
-			for _, bin := range installBins {
-				bins = append(bins, binCapable{bin: bin, capable: p.Decl.HoldsProviderSets(bin)})
-			}
-			embResults[idx] = itemResult{bins: bins, ok: true}
-		}(i, name)
-	}
 	for i, entry := range nonEmbedded {
 		wg.Add(1)
 		go func(idx int, e PackEntry) {
@@ -1026,14 +1078,9 @@ func useProfileCLIs() (map[string]bool, bool) {
 	}
 	wg.Wait()
 
-	seen := map[string]bool{}
-	for _, r := range embResults {
-		if !r.ok {
-			return nil, false
-		}
-		for _, bc := range r.bins {
-			seen[bc.bin] = bc.capable
-		}
+	seen := make(map[string]bool, len(embBins))
+	for _, bc := range embBins {
+		seen[bc.bin] = bc.capable
 	}
 	for _, r := range cfgResults {
 		if !r.ok {

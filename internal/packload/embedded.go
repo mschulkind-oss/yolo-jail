@@ -40,6 +40,7 @@ var (
 	embeddedPacks    []*Pack
 	embeddedProblems []string
 	embeddedFS       fs.FS
+	embeddedFSGen    uint64
 	embeddedExiting  bool
 
 	// embeddedByDefaultMemo is EmbeddedSelectedByDefault's answer for the registered FS;
@@ -72,6 +73,7 @@ func SetEmbeddedFS(f fs.FS) {
 	embeddedMu.Lock()
 	defer embeddedMu.Unlock()
 	embeddedFS = f
+	embeddedFSGen++
 	embeddedHashMemo = nil
 	embeddedByDefaultMemo, embeddedByDefaultRead = nil, false
 }
@@ -81,6 +83,14 @@ func EmbeddedFS() fs.FS {
 	embeddedMu.Lock()
 	defer embeddedMu.Unlock()
 	return embeddedFS
+}
+
+// EmbeddedFSWithGen returns the registered source filesystem and a generation counter that
+// increments on every SetEmbeddedFS call.
+func EmbeddedFSWithGen() (fs.FS, uint64) {
+	embeddedMu.Lock()
+	defer embeddedMu.Unlock()
+	return embeddedFS, embeddedFSGen
 }
 
 // Embedded returns the embedded packs, materialized on the FIRST CALL and shared by every

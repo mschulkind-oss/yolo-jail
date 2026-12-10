@@ -1,13 +1,19 @@
 package config
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/fstest"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // C1: `packs` is USER-SCOPE ONLY, and the guarantee is by CONSTRUCTION —
@@ -481,4 +487,117 @@ func listOf(items ...string) []any {
 		out[i] = s
 	}
 	return out
+}
+
+type countingPackFS struct {
+	inner         fstest.MapFS
+	manifestReads atomic.Int64
+}
+
+func (c *countingPackFS) Open(name string) (fs.File, error) {
+	if strings.HasSuffix(name, "pack.toml") || strings.HasSuffix(name, "pack.json") {
+		c.manifestReads.Add(1)
+	}
+	return c.inner.Open(name)
+}
+
+func (c *countingPackFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	return c.inner.ReadDir(name)
+}
+
+func (c *countingPackFS) Stat(name string) (fs.FileInfo, error) {
+	return c.inner.Stat(name)
+}
+
+func TestUseProfileCLIsCachesEmbeddedAndKeepsNonEmbeddedDynamic(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+
+	emb := &countingPackFS{
+		inner: fstest.MapFS{
+			"demo-pack/pack.toml": {
+				Data: []byte("name = \"demo-pack\"\n\n[[program]]\nbin = \"demo\"\nvia = \"npm\"\npackage = \"demo\"\n"),
+			},
+		},
+	}
+	packload.ReleaseEmbedded()
+	packload.SetEmbeddedFS(emb)
+	t.Cleanup(func() {
+		packload.ReleaseEmbedded()
+		packload.SetEmbeddedFS(packs.FS)
+	})
+
+	names1, ok := UseProfileCLINames()
+	if !ok || !slices.Equal(names1, []string{"demo"}) {
+		t.Fatalf("UseProfileCLINames() = %v, %v; want [demo], true", names1, ok)
+	}
+	readsAfterFirst := emb.manifestReads.Load()
+	if readsAfterFirst == 0 {
+		t.Fatal("expected initial call to read embedded manifest")
+	}
+
+	// Mutating returned slice/map must not affect subsequent calls.
+	names1[0] = "mutated"
+
+	capable1, ok := SetCapableCLINames()
+	if !ok || len(capable1) != 0 {
+		t.Fatalf("SetCapableCLINames() = %v, %v; want empty, true", capable1, ok)
+	}
+	capable1["demo"] = true
+
+	names2, capable2, ok := ProfileCLINames()
+	if !ok || !slices.Equal(names2, []string{"demo"}) || len(capable2) != 0 {
+		t.Fatalf("ProfileCLINames() = %v, %v, %v; want [demo], empty, true", names2, capable2, ok)
+	}
+	names2[0] = "mutated"
+	capable2["demo"] = true
+
+	names3, capable3, ok := ProfileCLINames()
+	if !ok || !slices.Equal(names3, []string{"demo"}) || len(capable3) != 0 {
+		t.Fatalf("ProfileCLINames() after mutation = %v, %v, %v; want [demo], empty, true", names3, capable3, ok)
+	}
+
+	if gotReads := emb.manifestReads.Load(); gotReads != readsAfterFirst {
+		t.Fatalf("embedded manifest reads increased from %d to %d across repeated calls", readsAfterFirst, gotReads)
+	}
+
+	// Add a non-embedded local pack that overrides `demo` with provider_sets and adds `extra`.
+	localPackDir := filepath.Join(t.TempDir(), "local-override")
+	write(t, filepath.Join(localPackDir, "pack.toml"), `name = "local-override"
+
+[[program]]
+bin = "demo"
+via = "npm"
+package = "demo"
+provider_sets = true
+
+[[program]]
+bin = "extra"
+via = "npm"
+package = "extra"
+`)
+	userCfg := filepath.Join(home, ".config", "yolo-jail", "config.jsonc")
+	write(t, userCfg, `{"packs": ["file://`+filepath.ToSlash(localPackDir)+`"]}`+"\n")
+
+	names4, capable4, ok := ProfileCLINames()
+	if !ok || !slices.Equal(names4, []string{"demo", "extra"}) || !capable4["demo"] || capable4["extra"] {
+		t.Fatalf("ProfileCLINames() with local override = %v, %v, %v; want [demo extra], {demo:true}, true", names4, capable4, ok)
+	}
+	if gotReads := emb.manifestReads.Load(); gotReads != readsAfterFirst {
+		t.Fatalf("embedded manifest reads increased from %d to %d after non-embedded override", readsAfterFirst, gotReads)
+	}
+
+	// Removing the non-embedded pack dynamically restores the embedded-only view.
+	if err := os.Remove(userCfg); err != nil {
+		t.Fatal(err)
+	}
+	names5, capable5, ok := ProfileCLINames()
+	if !ok || !slices.Equal(names5, []string{"demo"}) || len(capable5) != 0 {
+		t.Fatalf("ProfileCLINames() after removing override = %v, %v, %v; want [demo], empty, true", names5, capable5, ok)
+	}
+	if gotReads := emb.manifestReads.Load(); gotReads != readsAfterFirst {
+		t.Fatalf("embedded manifest reads increased from %d to %d after removing override", readsAfterFirst, gotReads)
+	}
 }
