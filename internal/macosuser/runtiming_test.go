@@ -6,11 +6,15 @@ package macosuser
 // steps after it. Deleting the collector's use, or a step's begin, fails these.
 
 import (
+	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/tracefile"
 )
 
 // spanEnds is the names of every span that ended among events, in order.
@@ -95,6 +99,85 @@ func TestAFailedMaterializeEndsItsSpanAndStartsNoLaterOne(t *testing.T) {
 	for _, e := range *events {
 		if e.Kind == perf.KindStart && !slices.Contains(want, e.Name) {
 			t.Errorf("a step after the refusal started: %s", e.Name)
+		}
+		if e.Kind == perf.KindMark && e.Name == sessionExecMark {
+			t.Errorf("a refused launch emitted %s", sessionExecMark)
+		}
+	}
+}
+
+// THE STARTUP WINDOW ENDS AT AGENT HANDOFF (TR-D10): RunMacosUser emits session.exec
+// immediately before RunWithProxy, so a multi-hour agent session closes the startup window
+// at handoff instead of extending it through macos_user.agent.
+func TestRunMacosUserMarksSessionExecAtAgentHandoff(t *testing.T) {
+	var rec []string
+	d := mockDeps(&rec)
+	ws := "/Users/Shared/yolo/proj"
+	fakeSupervisor(&d, &rec, ws, "", readyLine, "", false)
+	d.GuestBinaries = func(string) (string, error) { return "/opt/yolo/bin/darwin-arm64", nil }
+
+	now := time.Unix(1700000000, 0)
+	clock := func() time.Time {
+		now = now.Add(time.Millisecond)
+		return now
+	}
+	tr := perf.MintTrace()
+	traceRoot := t.TempDir()
+	var events []perf.Event
+	log := perf.NewTraced(clock, tr, perf.TraceSink(traceRoot, "launcher", tr, io.Discard), func(e perf.Event) {
+		events = append(events, e)
+	})
+	d.Perf = log
+
+	var atProxy []perf.Event
+	d.RunWithProxy = func([]string) int {
+		atProxy = append([]perf.Event(nil), events...)
+		now = now.Add(2 * time.Hour)
+		return 0
+	}
+
+	o := newOpts(ws)
+	o.Config = provisionCfg()
+	o.JailDaemons = openAIAdapterDaemons("")
+	if rc := RunMacosUser(d, o); rc != 0 {
+		t.Fatalf("rc = %d, want 0", rc)
+	}
+
+	var sawExec bool
+	var agentStarted bool
+	var probeEnded bool
+	for _, e := range atProxy {
+		if e.Kind == perf.KindEnd && e.Name == "macos_user.service_probe" {
+			probeEnded = true
+		}
+		if e.Kind == perf.KindStart && e.Name == "macos_user.agent" {
+			agentStarted = true
+		}
+		if e.Kind == perf.KindMark && e.Name == sessionExecMark {
+			sawExec = true
+			if !probeEnded || !agentStarted {
+				t.Errorf("session.exec emitted before agent handoff (probeEnded=%v agentStarted=%v)", probeEnded, agentStarted)
+			}
+		}
+	}
+	if !sawExec {
+		t.Fatalf("RunWithProxy entered without %s mark; events at handoff: %+v", sessionExecMark, atProxy)
+	}
+
+	parsed, err := tracefile.ReadDir(filepath.Join(traceRoot, tr.ID.String()))
+	if err != nil {
+		t.Fatalf("tracefile.ReadDir: %v", err)
+	}
+	sum := tracefile.Summarize(parsed, tracefile.Options{})
+	if !sum.WindowEnded {
+		t.Fatal("summary.WindowEnded = false, want true from session.exec")
+	}
+	if sum.Window() >= time.Minute {
+		t.Errorf("summary.Window() = %v, want < 1m (session.exec should close window before 2h agent run)", sum.Window())
+	}
+	for _, top := range sum.Top {
+		if top.Span.Name == "macos_user.agent" && top.Own >= time.Second {
+			t.Errorf("macos_user.agent own time in startup window = %v, want < 1s", top.Own)
 		}
 	}
 }

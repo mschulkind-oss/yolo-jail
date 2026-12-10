@@ -1570,6 +1570,9 @@ func RunMacosUser(deps Deps, opts Options) int {
 		opts.OnAgentStart()
 	}
 	steps.begin("agent")
+	// THE STARTUP WINDOW ENDS HERE (TR-D10): written immediately before handing off to the sandboxed
+	// agent command, so startup traces close at agent handoff rather than spanning the session.
+	deps.Perf.Mark(sessionExecMark)
 	rc := deps.RunWithProxy(plan.LaunchArgv)
 	// Ended here, not by the defer, so the teardown's own spans come after the session's.
 	steps.end()
@@ -1672,6 +1675,10 @@ func (d Deps) endingOr(rc int) int {
 	}
 	return rc
 }
+
+// sessionExecMark is the mark that ends a launch's startup window
+// (docs/design/startup-tracing.md, TR-D10).
+const sessionExecMark = "session.exec"
 
 // launchSteps spans RunMacosUser's steps one after another on the launch's collector, as
 // `macos_user.<step>`: begin ends the open step and starts the next, end ends the open one. nil-safe
