@@ -56,6 +56,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -1292,9 +1293,8 @@ func flockPathContextMode(ctx context.Context, path, what string, how int, waiti
 		f.Close()
 		return nil, fmt.Errorf("locking %s: %w", path, err)
 	}
-	if waiting != nil {
-		waiting(waitLine(path, what))
-	}
+	notice := newWaitNotice(path, what, waiting)
+	notice.start()
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -1303,6 +1303,7 @@ func flockPathContextMode(ctx context.Context, path, what string, how int, waiti
 			f.Close()
 			return nil, ctx.Err()
 		case <-ticker.C:
+			notice.tick()
 			if err := syscall.Flock(fd, how|syscall.LOCK_NB); err == nil {
 				if ctx.Err() != nil {
 					_ = syscall.Flock(fd, syscall.LOCK_UN)
@@ -1345,6 +1346,52 @@ func heldHere(path string, release func()) func() {
 			locksHeldHere.Unlock()
 		})
 	}
+}
+
+// sameProcessWaitNoticeAfter is how long a wait on a sibling in THIS process runs before it is
+// announced on a default view. Such waits are internal serialization, normally brief, and say nothing
+// the user can act on; --verbose (YOLO_VERBOSE) announces them at once. A wait on another yolo
+// process is always announced at once.
+var sameProcessWaitNoticeAfter = 2 * time.Second
+
+// waitNotice decides when a lock wait's line is passed to the caller's waiting func.
+type waitNotice struct {
+	line    string
+	waiting func(string)
+	quiet   bool // same-process holder, default view: announce only once slow
+	began   time.Time
+	said    bool
+}
+
+func newWaitNotice(path, what string, waiting func(string)) *waitNotice {
+	locksHeldHere.Lock()
+	here := locksHeldHere.n[path] > 0
+	locksHeldHere.Unlock()
+	n := &waitNotice{line: waitLine(path, what), waiting: waiting, began: time.Now()}
+	n.quiet = here && os.Getenv(paths.VerboseEnv) == "" && sameProcessWaitNoticeAfter > 0
+	return n
+}
+
+// start announces the wait now unless it is a quiet one.
+func (n *waitNotice) start() {
+	if !n.quiet {
+		n.say()
+	}
+}
+
+// tick announces a quiet wait once it has outlasted the threshold.
+func (n *waitNotice) tick() {
+	if n.quiet && time.Since(n.began) >= sameProcessWaitNoticeAfter {
+		n.say()
+	}
+}
+
+func (n *waitNotice) say() {
+	if n.said || n.waiting == nil {
+		return
+	}
+	n.said = true
+	n.waiting(n.line)
 }
 
 // waitLine is the line a wait for path's lock (what) says: who holds it, as far as this process can tell.
@@ -1425,12 +1472,27 @@ func flockPathMode(path, what string, how int, waiting func(string)) (func(), er
 			f.Close()
 			return nil, fmt.Errorf("locking %s: %w", path, err)
 		}
-		if waiting != nil {
-			waiting(waitLine(path, what))
-		}
-		if err := flockRetry(fd, how); err != nil {
-			f.Close()
-			return nil, fmt.Errorf("locking %s: %w", path, err)
+		notice := newWaitNotice(path, what, waiting)
+		if notice.quiet {
+			// A same-process wait is polled so its line can wait for the slow threshold.
+			for {
+				time.Sleep(20 * time.Millisecond)
+				notice.tick()
+				err := syscall.Flock(fd, how|syscall.LOCK_NB)
+				if err == nil {
+					break
+				}
+				if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
+					f.Close()
+					return nil, fmt.Errorf("locking %s: %w", path, err)
+				}
+			}
+		} else {
+			notice.start()
+			if err := flockRetry(fd, how); err != nil {
+				f.Close()
+				return nil, fmt.Errorf("locking %s: %w", path, err)
+			}
 		}
 	}
 	return heldHere(path, func() {

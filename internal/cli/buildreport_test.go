@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -621,6 +622,7 @@ func TestAPoolChecksLockWaitIsShownAndLogged(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	t.Setenv(paths.VerboseEnv, "1")
 	fx := newPatchedAdvanceFixture(t, "")
 	f := fx.fork(t)
 	held, release := make(chan struct{}), make(chan struct{})

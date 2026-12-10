@@ -10,6 +10,7 @@ package packsrc
 import (
 	"bufio"
 	"context"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,6 +131,7 @@ func TestAForkDoesNotWaitOnAnotherForksUpstreamProbeThroughASharedPatchRepositor
 // A WAIT SAYS WHO HOLDS THE LOCK: a sibling in this process is named as such, and a holder this process did not
 // take through the store's flocks (another process, as far as it can tell) as another yolo process.
 func TestALockWaitNamesWhetherTheHolderIsThisProcess(t *testing.T) {
+	t.Setenv(paths.VerboseEnv, "1")
 	s := &Store{Dir: t.TempDir()}
 	waitFor := func() string {
 		ctx, cancel := context.WithCancel(context.Background())
