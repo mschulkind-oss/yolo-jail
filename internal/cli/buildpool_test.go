@@ -356,8 +356,9 @@ func TestAPoolWithNoBoundNamedTakesTheMachines(t *testing.T) {
 // transientSink is a launch stream whose terminal half records every byte and whose log half only the
 // persistent ones (run's teeLog shape).
 type transientSink struct {
-	mu        sync.Mutex
-	term, log strings.Builder
+	mu          sync.Mutex
+	term, log   strings.Builder
+	onTransient func(term string)
 }
 
 func (s *transientSink) Write(p []byte) (int, error) {
@@ -369,8 +370,17 @@ func (s *transientSink) Write(p []byte) (int, error) {
 
 func (s *transientSink) WriteTransient(p []byte) (int, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.term.Write(p)
+	n, err := s.term.Write(p)
+	cb := s.onTransient
+	var snap string
+	if cb != nil {
+		snap = s.term.String()
+	}
+	s.mu.Unlock()
+	if cb != nil {
+		cb(snap)
+	}
+	return n, err
 }
 
 func (s *transientSink) halves() (term, log string) {
@@ -406,15 +416,30 @@ func TestABuildsOutputIsTheLatestLinesUnderThePoolsLine(t *testing.T) {
 }
 
 func TestBuildPoolFirstSIGINTUpdatesLiveProgressLine(t *testing.T) {
-	sink := &transientSink{}
+	sawCancelling := make(chan struct{})
+	var cancellingOnce sync.Once
+	sink := &transientSink{
+		onTransient: func(term string) {
+			if strings.Contains(term, "Cancelling in-flight builds…") {
+				cancellingOnce.Do(func() { close(sawCancelling) })
+			}
+		},
+	}
 	cfg := progress.Config{Live: true, Immediate: true, Plain: true, Width: func() int { return 80 }}
 	act := &run.ActInterrupt{}
 	pool := newBuildPool(sink, cfg, false, "", "podman", 0, 0, act)
 	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	var closeUnblock sync.Once
+	t.Cleanup(func() { closeUnblock.Do(func() { close(unblock) }) })
 	var cancelledTerm string
 	pool.add("fork a", func(it *poolItem) {
 		close(entered)
 		<-it.context().Done()
+		select {
+		case <-sawCancelling:
+		case <-unblock:
+		}
 		cancelledTerm, _ = sink.halves()
 	})
 	done := make(chan struct{})
@@ -429,6 +454,11 @@ func TestBuildPoolFirstSIGINTUpdatesLiveProgressLine(t *testing.T) {
 	}
 	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
 		t.Fatal(err)
+	}
+	select {
+	case <-sawCancelling:
+	case <-time.After(5 * time.Second):
+		t.Fatal("live progress line was not updated to cancelling message on first SIGINT")
 	}
 	select {
 	case <-done:
