@@ -55,11 +55,15 @@ type workflowJob struct {
 }
 
 type releaseWorkflow struct {
-	Name        string                 `yaml:"name"`
-	RunName     string                 `yaml:"run-name"`
-	Permissions map[string]string      `yaml:"permissions"`
-	On          map[string]yaml.Node   `yaml:"on"`
-	Jobs        map[string]workflowJob `yaml:"jobs"`
+	Name        string            `yaml:"name"`
+	RunName     string            `yaml:"run-name"`
+	Permissions map[string]string `yaml:"permissions"`
+	Concurrency struct {
+		Group            string `yaml:"group"`
+		CancelInProgress string `yaml:"cancel-in-progress"`
+	} `yaml:"concurrency"`
+	On   map[string]yaml.Node   `yaml:"on"`
+	Jobs map[string]workflowJob `yaml:"jobs"`
 }
 
 func readWorkflow(t *testing.T, relative string) releaseWorkflow {
@@ -140,14 +144,22 @@ func TestReleaseWorkflowsAreMainDispatchedAndKeepWritesOffTargetSource(t *testin
 		}
 	}
 	for jobName, job := range request.Jobs {
-		if jobName == "create-tag-and-dispatch" {
+		switch jobName {
+		case "create-tag-and-dispatch":
 			if job.Permissions["contents"] != "write" || job.Permissions["actions"] != "write" {
 				t.Errorf("release request mutation job permissions = %v", job.Permissions)
 			}
-			continue
-		}
-		if hasAnyWritePermission(job.Permissions) {
-			t.Errorf("release-request preflight/target job %s unexpectedly has write scope %v", jobName, job.Permissions)
+		case "eligibility":
+			if job.Permissions["contents"] != "read" || job.Permissions["actions"] != "write" || len(job.Permissions) != 2 {
+				t.Errorf("release-request eligibility permissions = %v; want only contents: read and actions: write", job.Permissions)
+			}
+			if job.Permissions["contents"] == "write" || job.Permissions["id-token"] == "write" {
+				t.Errorf("release-request eligibility unexpectedly has contents/id-token write: %v", job.Permissions)
+			}
+		default:
+			if hasAnyWritePermission(job.Permissions) {
+				t.Errorf("release-request preflight/target job %s unexpectedly has write scope %v", jobName, job.Permissions)
+			}
 		}
 	}
 	for jobName, job := range release.Jobs {
@@ -1899,5 +1911,106 @@ func TestHomebrewFormulaDependsOnTerminalNotifierOnlyOnAppleSiliconSonomaOrNewer
 	}, "\n")
 	if !strings.Contains(formula, wantBlock) {
 		t.Fatalf("formula missing nested terminal-notifier dependency block:\n%s", formula)
+	}
+}
+
+func TestCIWorkflowSupportsSHAScopedWorkflowDispatch(t *testing.T) {
+	ci := readWorkflow(t, ".github/workflows/ci.yml")
+
+	node, ok := ci.On["workflow_dispatch"]
+	if !ok {
+		t.Fatal("ci.yml is missing workflow_dispatch trigger")
+	}
+	var dispatch struct {
+		Inputs map[string]struct {
+			Type     string `yaml:"type"`
+			Required bool   `yaml:"required"`
+		} `yaml:"inputs"`
+	}
+	if err := node.Decode(&dispatch); err != nil || dispatch.Inputs["sha"].Type != "string" || !dispatch.Inputs["sha"].Required {
+		t.Fatalf("ci.yml workflow_dispatch inputs = %+v (%v), want required string sha", dispatch.Inputs, err)
+	}
+
+	prefix := regexp.MustCompile(`dispatchTitlePrefix\s*=\s*"([^"]+)"`).FindSubmatch(mustRead(t, "tools/release-gate/gate.go"))
+	if prefix == nil {
+		t.Fatal("cannot find dispatchTitlePrefix in tools/release-gate/gate.go")
+	}
+	wantRunNameFragment := fmt.Sprintf("format('%s{0}', inputs.sha)", string(prefix[1]))
+	if !strings.Contains(ci.RunName, "github.event_name == 'workflow_dispatch'") || !strings.Contains(ci.RunName, wantRunNameFragment) {
+		t.Fatalf("ci.yml run-name = %q, want workflow_dispatch title using %q", ci.RunName, wantRunNameFragment)
+	}
+
+	if !strings.Contains(ci.Concurrency.Group, "github.event_name == 'workflow_dispatch'") ||
+		!strings.Contains(ci.Concurrency.Group, "format('CI-release-{0}', inputs.sha)") ||
+		!strings.Contains(ci.Concurrency.Group, "format('{0}-{1}', github.workflow, github.ref)") {
+		t.Fatalf("ci.yml concurrency.group = %q, want SHA-scoped workflow_dispatch group and ref-scoped push/PR group", ci.Concurrency.Group)
+	}
+	if ci.Concurrency.CancelInProgress != "${{ github.event_name != 'workflow_dispatch' }}" {
+		t.Fatalf("ci.yml concurrency.cancel-in-progress = %q, want ${{ github.event_name != 'workflow_dispatch' }}", ci.Concurrency.CancelInProgress)
+	}
+
+	checkMacOS := ci.Jobs["check-macos"]
+	if !strings.Contains(checkMacOS.If, "github.event_name == 'workflow_dispatch'") || !strings.Contains(checkMacOS.If, "github.event_name == 'push'") {
+		t.Fatalf("ci.yml check-macos.if = %q, want both push and workflow_dispatch eligibility", checkMacOS.If)
+	}
+}
+
+func TestPreflightForwardsDispatchFlagOnlyWhenOptedIn(t *testing.T) {
+	request := readWorkflow(t, ".github/workflows/release-request.yml")
+	step := namedStep(t, request, "eligibility", "Validate trusted source, immutable input, main ancestry and exact regular CI")
+	if step.Env["RELEASE_DISPATCH_CI"] != "1" {
+		t.Fatalf("release-request eligibility RELEASE_DISPATCH_CI = %q, want \"1\"", step.Env["RELEASE_DISPATCH_CI"])
+	}
+	for _, rel := range []string{".github/workflows/release.yml", ".github/workflows/publish.yml"} {
+		if strings.Contains(string(mustRead(t, rel)), "RELEASE_DISPATCH_CI") {
+			t.Fatalf("%s unexpectedly mentions RELEASE_DISPATCH_CI", rel)
+		}
+	}
+	if strings.Contains(string(mustRead(t, "tools/release-wiring/request.sh")), "RELEASE_DISPATCH_CI") {
+		t.Fatal("tools/release-wiring/request.sh unexpectedly mentions RELEASE_DISPATCH_CI")
+	}
+
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "tools/release-wiring"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "tools/release-wiring/preflight.sh"), mustRead(t, "tools/release-wiring/preflight.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bin, trace := fakeCommands(t)
+
+	for _, tc := range []struct {
+		name         string
+		extraEnv     []string
+		wantDispatch bool
+	}{
+		{name: "unset", wantDispatch: false},
+		{name: "zero", extraEnv: []string{"RELEASE_DISPATCH_CI=0"}, wantDispatch: false},
+		{name: "true-string", extraEnv: []string{"RELEASE_DISPATCH_CI=true"}, wantDispatch: false},
+		{name: "one", extraEnv: []string{"RELEASE_DISPATCH_CI=1"}, wantDispatch: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_ = os.Remove(trace)
+			env := append([]string{
+				"RELEASE_VERSION=9.8.7",
+				"RELEASE_SHA=" + testSHA,
+				"RELEASE_PRETAG=1",
+				"RELEASE_ALLOW_RESUME=1",
+				"GH_TOKEN=readonly-fixture",
+			}, tc.extraEnv...)
+			out, err := runScript(t, root, "tools/release-wiring/preflight.sh", bin, trace, env...)
+			if err != nil {
+				t.Fatalf("preflight.sh failed: %v\n%s", err, out)
+			}
+			lines := readTrace(t, trace)
+			idx := traceIndex(lines, "tools/release-gate")
+			if idx < 0 {
+				t.Fatalf("preflight.sh did not invoke release-gate: %v", lines)
+			}
+			hasFlag := strings.Contains(lines[idx], "--dispatch-on-missing")
+			if hasFlag != tc.wantDispatch {
+				t.Fatalf("release-gate invocation %q has --dispatch-on-missing=%v, want %v", lines[idx], hasFlag, tc.wantDispatch)
+			}
+		})
 	}
 }

@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
-      actions: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +53,7 @@ jobs:
           RELEASE_PRETAG: "1"
           RELEASE_ORDER_CHECK: "1"
           RELEASE_ALLOW_RESUME: "1"
+          RELEASE_DISPATCH_CI: "1"
           GH_TOKEN: ${{ github.token }}
         run: tools/release-wiring/preflight.sh
 

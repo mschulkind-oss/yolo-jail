@@ -69,7 +69,12 @@ else
   fi
 fi
 
-if ! go run ./tools/release-gate --repo "$GITHUB_REPOSITORY" --sha "$RELEASE_SHA" --timeout 60m --poll-interval 15s; then
+gate_flags=()
+if [ "${RELEASE_DISPATCH_CI:-0}" = 1 ]; then
+  gate_flags=(--dispatch-on-missing)
+fi
+
+if ! go run ./tools/release-gate --repo "$GITHUB_REPOSITORY" --sha "$RELEASE_SHA" --timeout 60m --poll-interval 15s ${gate_flags[@]+"${gate_flags[@]}"}; then
   if [ "${RELEASE_PRETAG:-0}" = 1 ]; then
     fail "Required regular CI did not prove success for ${RELEASE_SHA}; fix the commit and retry ${RELEASE_VERSION} while the version remains unreserved."
   fi
