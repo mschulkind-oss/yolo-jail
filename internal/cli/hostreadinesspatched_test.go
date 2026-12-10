@@ -3,11 +3,15 @@ package cli
 import (
 	"context"
 	"io"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 )
 
 func TestHostPatchFatalReadinessMissingBypassDoesNotWaiveFailure(t *testing.T) {
@@ -92,4 +96,126 @@ func TestHostPatchFailureWithNothingToRunIsAMissingProgram(t *testing.T) {
 		!strings.Contains(waived.String(), "starts WITHOUT what a selected pack declares") {
 		t.Fatalf("the missing-program hatch did not waive a patch failure with nothing to run (rc %d):\n%s", rc, waived.String())
 	}
+}
+
+func countPatchedResolves(t *testing.T) func(bin string) int {
+	t.Helper()
+	var mu sync.Mutex
+	counts := map[string]int{}
+	orig := newHostFloor
+	newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
+		f := orig(out, progs)
+		origResolve := f.ResolvePatched
+		f.ResolvePatched = func(ctx context.Context, p hostfloor.Program, installed *hostfloor.Record, allowAdvance bool) hostfloor.PatchedState {
+			mu.Lock()
+			counts[p.Bin()]++
+			mu.Unlock()
+			return origResolve(ctx, p, installed, allowAdvance)
+		}
+		return f
+	}
+	t.Cleanup(func() { newHostFloor = orig })
+	return func(bin string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return counts[bin]
+	}
+}
+
+func TestHostReadinessActEnsuresSourceProgramAtMostOnce(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	t.Run("patched program succeeds and non-source todo program is ensured", func(t *testing.T) {
+		t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+		t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
+		fx := newPatchedAdvanceFixture(t, "")
+		fx.relocatable = true
+		real, err := filepath.EvalSymlinks(fx.home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fx.home = real
+		t.Setenv("HOME", real)
+		t.Setenv("XDG_CONFIG_HOME", filepath.Join(real, ".config"))
+		t.Chdir(floortest.ResolvedTemp(t))
+		dist := withForkFloor(t)
+		fx.platform = floorPatchedPlatform()
+		prev := prepareOpenAIAuthHost
+		prepareOpenAIAuthHost = func(hostPrelaunch, io.Writer) (managedOpenAIHostLaunch, error) { return nil, nil }
+		t.Cleanup(func() { prepareOpenAIAuthHost = prev })
+
+		writeFile(t, filepath.Join(fx.packs, "otherpack", "pack.json"),
+			`{"name":"otherpack","contributes":[{"kind":"program","bin":"othercli","via":"npm","package":"othercli-pkg"}]}`)
+		other := `{"source":"file://` + filepath.Join(fx.packs, "otherpack") + `","name":"otherpack"}`
+		base := `{"source":"file://` + filepath.Join(fx.packs, "basepack") + `","name":"basepack"}`
+		fork := `{"source":"file://` + fx.forkDir + `","name":"forkpack"}`
+		writeFile(t, filepath.Join(fx.home, ".config", "yolo-jail", "config.jsonc"),
+			`{"host_management":"own","packs":[`+base+`,`+fork+`,`+other+`]}`)
+		dist.Publish("othercli-pkg", "1.0.0", "bin=othercli")
+		fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+
+		sel := selectConfiguredHostPacks()
+		if sel.loadErr != nil {
+			t.Fatal(sel.loadErr)
+		}
+		calls := countPatchedResolves(t)
+		var errw strings.Builder
+		r, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{})
+		if rc != 0 {
+			t.Fatalf("hostReadinessAct failed (rc %d):\n%s", rc, errw.String())
+		}
+		if got := calls("tool"); got != 1 {
+			t.Errorf("ResolvePatched for tool called %d times, want 1", got)
+		}
+		if !r.settled["tool"] {
+			t.Errorf("tool was not marked settled")
+		}
+		if !r.settled["othercli"] || !floorHolds("othercli") {
+			t.Errorf("non-source todo program othercli was not ensured (settled=%v, floorHolds=%v):\n%s",
+				r.settled["othercli"], floorHolds("othercli"), errw.String())
+		}
+	})
+
+	t.Run("patched program fails without re-ensuring in todo", func(t *testing.T) {
+		_, sel := refuseEarlyFixture(t, false)
+		calls := countPatchedResolves(t)
+		var errw strings.Builder
+		r, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{})
+		if rc == 0 {
+			t.Fatalf("expected non-zero rc on patch failure:\n%s", errw.String())
+		}
+		if got := calls("tool"); got != 1 {
+			t.Errorf("ResolvePatched for tool called %d times, want 1", got)
+		}
+		if !r.settled["tool"] {
+			t.Errorf("tool was not marked settled")
+		}
+		if got := strings.Count(errw.String(), "program tool (pack basepack)"); got != 1 {
+			t.Errorf("expected tool failure once in output, got %d:\n%s", got, errw.String())
+		}
+	})
+
+	t.Run("patched program only without todo or brewTap", func(t *testing.T) {
+		t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+		t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
+		fx := patchedFloorFixture(t)
+		fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+		sel := selectConfiguredHostPacks()
+		if sel.loadErr != nil {
+			t.Fatal(sel.loadErr)
+		}
+		calls := countPatchedResolves(t)
+		var errw strings.Builder
+		r, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{})
+		if rc != 0 {
+			t.Fatalf("hostReadinessAct failed (rc %d):\n%s", rc, errw.String())
+		}
+		if got := calls("tool"); got != 1 {
+			t.Errorf("ResolvePatched for tool called %d times, want 1", got)
+		}
+		if !r.settled["tool"] {
+			t.Errorf("tool was not marked settled")
+		}
+	})
 }

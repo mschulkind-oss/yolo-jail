@@ -266,8 +266,7 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 		}
 		todo = append(todo, p)
 	}
-	todo = append(patched, todo...)
-	if len(todo) == 0 && len(brewTap) == 0 {
+	if len(patched) == 0 && len(todo) == 0 && len(brewTap) == 0 {
 		return r, 0
 	}
 	floor := newHostFloor(errw, progs)
