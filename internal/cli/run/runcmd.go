@@ -1462,6 +1462,12 @@ func fillDefaults(o *Options) {
 	if o.CaptureRecords == nil {
 		o.CaptureRecords = capturerecords.Read
 	}
+	if o.loopholeMu == nil {
+		o.loopholeMu = &sync.Mutex{}
+	}
+	if o.stderrMu == nil {
+		o.stderrMu = &sync.Mutex{}
+	}
 }
 
 // inJail reports whether YOLO_VERSION is set. The host always sets

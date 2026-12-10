@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -21,6 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 func TestStopLoopholesStopsHandlesConcurrently(t *testing.T) {
@@ -855,5 +857,191 @@ func TestServiceTermGraceDefaultAndKillServiceGroupEscalation(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("killServiceGroup output %q missing %q", got, want)
 		}
+	}
+}
+
+func collectPerfEvents(o *Options) func() []perf.Event {
+	var mu sync.Mutex
+	var events []perf.Event
+	o.Perf = perf.NewTraced(time.Now, perf.MintTrace(), func(e perf.Event) {
+		mu.Lock()
+		events = append(events, e)
+		mu.Unlock()
+	})
+	return func() []perf.Event {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]perf.Event(nil), events...)
+	}
+}
+
+func assertServiceSubSpans(t *testing.T, events []perf.Event, service string, wantSubs []string) {
+	t.Helper()
+	var parentID perf.SpanID
+	parentEnded := false
+	var startedSubs []string
+	endedSubs := map[string]bool{}
+	for _, e := range events {
+		if e.Name == "launch.start_loophole" {
+			if e.Kind == perf.KindStart {
+				parentID = e.Span
+			} else if e.Kind == perf.KindEnd {
+				parentEnded = true
+			}
+			continue
+		}
+		if !strings.HasPrefix(e.Name, "launch.start_loophole.") {
+			continue
+		}
+		if e.Kind == perf.KindStart {
+			if e.Parent != parentID {
+				t.Errorf("sub-span %s parent = %v, want %v", e.Name, e.Parent, parentID)
+			}
+			hasSvc := false
+			for _, a := range e.Attrs {
+				if a.Key == "service" && a.Value == service {
+					hasSvc = true
+				}
+			}
+			if !hasSvc {
+				t.Errorf("sub-span %s attrs = %+v, want service=%q", e.Name, e.Attrs, service)
+			}
+			startedSubs = append(startedSubs, e.Name)
+		} else if e.Kind == perf.KindEnd {
+			endedSubs[e.Name] = true
+		}
+	}
+	if parentID.IsZero() || !parentEnded {
+		t.Fatalf("parent launch.start_loophole span missing or unended (id=%v ended=%v)", parentID, parentEnded)
+	}
+	if len(startedSubs) != len(wantSubs) {
+		t.Fatalf("started sub-spans = %v, want %v", startedSubs, wantSubs)
+	}
+	for i, want := range wantSubs {
+		if startedSubs[i] != want {
+			t.Errorf("started sub-span[%d] = %q, want %q (all=%v)", i, startedSubs[i], want, startedSubs)
+		}
+		if !endedSubs[want] {
+			t.Errorf("sub-span %q started without matching End", want)
+		}
+	}
+}
+
+func TestStartExternalServiceSubSpansFronted(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns python3 unix socket daemon")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not available")
+	}
+	redirectState(t)
+	scriptDir := t.TempDir()
+	scriptPath := filepath.Join(scriptDir, "daemon.py")
+	if err := os.WriteFile(scriptPath, []byte(simpleSocketDaemonScript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	socketsDir := t.TempDir()
+	if err := os.Chmod(socketsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	o, output := lifecycleOptions(t, concurrentTestHangGuard)
+	getEvents := collectPerfEvents(o)
+
+	spec := jsonx.NewOrderedMap()
+	spec.Set("command", []any{"python3", scriptPath, "{socket}"})
+	hd := &loopholes.HostDaemon{Publishes: loopholes.PublishesSocket}
+
+	h, ok := o.startExternalService("fronted-svc", spec, socketsDir, loopholes.TransportLoopbackTLS, "127.0.0.1", hd)
+	if !ok {
+		t.Fatalf("startExternalService failed: %+v; output:\n%s", h.startupOutcome, output.String())
+	}
+	t.Cleanup(func() {
+		if h.stop != nil {
+			h.stop()
+		}
+	})
+
+	assertServiceSubSpans(t, getEvents(), "fronted-svc", []string{
+		"launch.start_loophole.resolve_argv",
+		"launch.start_loophole.spawn",
+		"launch.start_loophole.wait_ready",
+		"launch.start_loophole.front_publish",
+	})
+}
+
+func TestStartExternalServiceSubSpansNonFronted(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns shell daemon")
+	}
+	redirectState(t)
+	socketsDir := t.TempDir()
+
+	o, _ := lifecycleOptions(t, concurrentTestHangGuard)
+	getEvents := collectPerfEvents(o)
+
+	spec := jsonx.NewOrderedMap()
+	spec.Set("command", []any{"sh", "-c", `touch "$1"; sleep 30`, "_", "{socket}"})
+
+	h, ok := o.startExternalService("plain-svc", spec, socketsDir, "", "127.0.0.1", nil)
+	if !ok {
+		t.Fatalf("startExternalService failed: %+v", h.startupOutcome)
+	}
+	t.Cleanup(func() {
+		if h.stop != nil {
+			h.stop()
+		}
+	})
+
+	assertServiceSubSpans(t, getEvents(), "plain-svc", []string{
+		"launch.start_loophole.resolve_argv",
+		"launch.start_loophole.spawn",
+		"launch.start_loophole.wait_ready",
+	})
+}
+
+func TestStartExternalServiceSubSpansNoFabricatedPhasesOnEarlyFailure(t *testing.T) {
+	redirectState(t)
+
+	t.Run("resolve_argv_failure", func(t *testing.T) {
+		o, _ := lifecycleOptions(t, time.Second)
+		getEvents := collectPerfEvents(o)
+		spec := jsonx.NewOrderedMap()
+		spec.Set("command", []any{})
+
+		if _, ok := o.startExternalService("bad-argv", spec, t.TempDir(), loopholes.TransportLoopbackTLS, "127.0.0.1",
+			&loopholes.HostDaemon{Publishes: loopholes.PublishesSocket}); ok {
+			t.Fatal("expected startExternalService to fail on empty command")
+		}
+		assertServiceSubSpans(t, getEvents(), "bad-argv", []string{
+			"launch.start_loophole.resolve_argv",
+		})
+	})
+
+	t.Run("spawn_failure", func(t *testing.T) {
+		o, _ := lifecycleOptions(t, time.Second)
+		getEvents := collectPerfEvents(o)
+		spec := jsonx.NewOrderedMap()
+		spec.Set("command", []any{filepath.Join(t.TempDir(), "does-not-exist-binary"), "{socket}"})
+
+		if _, ok := o.startExternalService("bad-spawn", spec, t.TempDir(), loopholes.TransportLoopbackTLS, "127.0.0.1",
+			&loopholes.HostDaemon{Publishes: loopholes.PublishesSocket}); ok {
+			t.Fatal("expected startExternalService to fail on missing binary")
+		}
+		assertServiceSubSpans(t, getEvents(), "bad-spawn", []string{
+			"launch.start_loophole.resolve_argv",
+			"launch.start_loophole.spawn",
+		})
+	})
+}
+
+func TestStartLoopholesMatchingFillDefaultsInitializesMutexes(t *testing.T) {
+	o := &Options{Workspace: t.TempDir()}
+	fillDefaults(o)
+	if o.loopholeMu == nil {
+		t.Fatal("fillDefaults left Options.loopholeMu nil")
+	}
+	if o.stderrMu == nil {
+		t.Fatal("fillDefaults left Options.stderrMu nil")
 	}
 }

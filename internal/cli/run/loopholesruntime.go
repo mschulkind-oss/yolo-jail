@@ -1747,7 +1747,10 @@ func (o *Options) startExternalService(
 		// watching any more: it names that copy's pids, never this one's (hostdaemonsupervise.go).
 		hostservice.ClearStopMarker(daemonPath)
 	}
+	resolveSpan := serviceSpan.Child("launch.start_loophole.resolve_argv",
+		perf.Attr{Key: "service", Value: name})
 	cmdArgs, ok := o.resolveDaemonArgv(name, spec, daemonPath)
+	resolveSpan.End()
 	if !ok {
 		outcome := o.nextStartupAttempt(hostservice.StartupOwnerLaunch, name)
 		outcome.Kind = hostservice.StartupKindPreflightRefused
@@ -1850,6 +1853,8 @@ func (o *Options) startExternalService(
 		}
 		return cmd, lf, logErr
 	}
+	spawnSpan := serviceSpan.Child("launch.start_loophole.spawn",
+		perf.Attr{Key: "service", Value: name})
 	cmd, lf, logErr := newCmd()
 	var reasonConn net.Conn
 	var reasonChild *os.File
@@ -1858,6 +1863,7 @@ func (o *Options) startExternalService(
 		var channelErr error
 		reasonConn, reasonChild, reasonAttempt, channelErr = hostservice.NewStartupReasonChannel()
 		if channelErr != nil {
+			spawnSpan.End()
 			o.pr(o.Stderr).print("[red]" + richtext.Escape(startupDiagnosticsFailure(name, channelErr)) + "[/red]")
 			outcome.ReasonRead = hostservice.StartupReasonReadOutcome{Kind: hostservice.StartupReasonReadChannelFault,
 				Phase: hostservice.StartupReasonReadPhaseUnknown, Fault: hostservice.StartupReasonFaultUnavailable}
@@ -1890,14 +1896,16 @@ func (o *Options) startExternalService(
 		}
 		cmd.Env = firstEnv
 	}
-	if err := cmd.Start(); err != nil {
+	startErr := cmd.Start()
+	spawnSpan.End()
+	if startErr != nil {
 		if reasonChild != nil {
 			_ = reasonChild.Close()
 		}
 		if reasonConn != nil {
 			_ = reasonConn.Close()
 		}
-		o.pr(o.Stderr).print("[red]Failed to launch host service '" + name + "': " + err.Error() + "[/red]")
+		o.pr(o.Stderr).print("[red]Failed to launch host service '" + name + "': " + startErr.Error() + "[/red]")
 		return failed(hostservice.StartupKindDaemonStartFailed, hostservice.StartupPhaseSpawn)
 	}
 	outcome.Spawned = true
@@ -1920,6 +1928,8 @@ func (o *Options) startExternalService(
 
 	// Wait for the service to become reachable. Real wall clock inside,
 	// deliberately NOT o.Now() — see waitServiceReady.
+	waitSpan := serviceSpan.Child("launch.start_loophole.wait_ready",
+		perf.Attr{Key: "service", Value: name})
 	reachable := func() bool { return fileExists(hostPath) }
 	awaited := hostPath
 	// What a passing wait establishes: a bare file's existence is an observation, while a
@@ -2044,6 +2054,7 @@ func (o *Options) startExternalService(
 			timer.Stop()
 		}
 	}
+	waitSpan.End()
 	select {
 	case <-exited:
 		outcome.Process = hostservice.StartupProcessExited
@@ -2262,6 +2273,8 @@ func (o *Options) startExternalService(
 		// endpoint probe succeed while the daemon never came up, and every
 		// authenticated connection would then be silently dropped at the dial
 		// (docs/reference/loophole-transport.md#two-server-shapes-and-how-a-manifest-selects-one).
+		frontSpan := serviceSpan.Child("launch.start_loophole.front_publish",
+			perf.Attr{Key: "service", Value: name})
 		frontStop := make(chan struct{})
 		// frontDone closes when the front's listener is actually closed. Without it
 		// stop() only ASKS the front to stop, so "the endpoint file is gone once
@@ -2285,7 +2298,9 @@ func (o *Options) startExternalService(
 				NoPreamble: !hd.Preamble,
 				Label:      o.crossingLabel,
 			})
-		if failure := frontPublishFailure(hostPath, readyWait, frontFailed); failure != "" {
+		failure := frontPublishFailure(hostPath, readyWait, frontFailed)
+		frontSpan.End()
+		if failure != "" {
 			// The daemon's own socket accepted a connect above; it is the front that failed.
 			outcome.Kind = hostservice.StartupKindTransportFailed
 			outcome.Phase = hostservice.StartupPhaseFront
