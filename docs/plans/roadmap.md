@@ -282,6 +282,15 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [JIT host launches and independent host-build GC](../design/jit-host-launches.md) — make `yolo host -- <cmd>` under `host_management = "own"` converge non-blocked surfaces inline, retire dropped-pack outputs directly, and decouple deselected `host_floor` reconciliation and old host-build GC from `yolo host apply --assert`.
 
+20. [Untruncated command lines and JSON output for `yolo-ps` (`YP-D1`–`YP-D4`)](../design/yolo-ps-json-and-wide.md#4-decision-ledger) —
+    `DECIDED` (`YP-D1`–`YP-D4`, designer decisions from consumer request YOLO-JAIL-7, 2026-12-10,
+    reversible by the owner): execute Tasks `t1`–`t3` in
+    [the companion build plan](../design/yolo-ps-json-and-wide-plan.md) to add `--format <table|json>`
+    and `--wide` / `-w` to `cmd/yolo-ps` and optional `format`/`wide` keys on the v1 frame-protocol
+    request in `internal/hostprocesses`, delivering `-ww` + `args`-last wide tables and
+    `settings.fields`-narrowed JSON via bounded multi-query `ps` collection across GNU procps and
+    BSD `ps` while preserving default output and BSD forged-row protection.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
