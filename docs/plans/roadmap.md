@@ -209,6 +209,13 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [Release CI via SHA-scoped `workflow_dispatch` (`RCI-D1`–`RCI-D5`)](../design/release-ci-dispatch.md#7-decision-ledger) — `DECIDED` (designer decisions implementing operator request, reversible by the owner): add SHA-scoped `workflow_dispatch` (`CI-release-${{ inputs.sha }}`, `cancel-in-progress: false`) to `.github/workflows/ci.yml` while keeping `CI-${{ github.ref }}` burst cancellation for ordinary `push`/`pull_request` runs, and update `release-request.yml`, `tools/release-wiring/preflight.sh`, and `tools/release-gate/` to dispatch and accept exact-SHA `workflow_dispatch` CI proofs per [the companion plan](../design/release-ci-dispatch-plan.md).
 
+20. [Repository `.ignore` for `.tillr/` and `.yolo/` (`SIF-D1`–`SIF-D2`)](../design/search-ignore-file.md#4-decision-ledger) —
+    `DECIDED` (`SIF-D1`–`SIF-D2`, designer decisions from operator request, 2026-12-09, reversible by
+    the owner): add a root `.ignore` excluding `.tillr/` and `.yolo/` so `rg` and `fd` skip worker
+    logs, nested worktrees, and jail state even under `--no-ignore-vcs`, `--hidden`/`-H`, or non-git
+    trees, pinned by a structural and isolated `rg`/`fd` unit test in `internal/entrypoint` via
+    [the companion build plan](../design/search-ignore-file-plan.md).
+
 20. [Immediate Ctrl-C cancellation of launch program/extension builds and wait loops (`BC-D1`–`BC-D6`)](../design/launch-build-cancellation.md#decision-ledger) —
     build [the companion plan](../design/launch-build-cancellation-plan.md) (`t1`–`t4`): two-tier
     `InterruptScope` escalation so repeat Ctrl-C is never swallowed, exit `130` with a clear cancellation
