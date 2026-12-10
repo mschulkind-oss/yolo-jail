@@ -1252,13 +1252,22 @@ func TestOpenTraceStoreAcceptsSymlinkedAncestorsButNotARootLink(t *testing.T) {
 func TestTraceStoreConcurrentLaunchesRecordWithoutDecline(t *testing.T) {
 	prevTimeout := admissionLockTimeout
 	admissionLockTimeout = 2 * time.Minute
+	retained := MaxRetainedTraces
+	workers := 8
+	if testing.Short() {
+		admissionLockTimeout = 30 * time.Second
+		prevRetained := maxRetainedTraces
+		retained = 4
+		workers = 4
+		maxRetainedTraces = retained
+		t.Cleanup(func() { maxRetainedTraces = prevRetained })
+	}
 	t.Cleanup(func() { admissionLockTimeout = prevTimeout })
 	seed, root, private := traceStoreFixture(t)
-	for n := 1; n <= MaxRetainedTraces; n++ {
+	for n := 1; n <= retained; n++ {
 		storeMint(t, seed, n, int64(n)).Close()
 	}
 
-	const workers = 8
 	start := make(chan struct{})
 	errs := make(chan error, workers)
 	var wg sync.WaitGroup

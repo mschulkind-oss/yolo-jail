@@ -32,7 +32,10 @@ const (
 	identityLimit        = 512
 )
 
-var admissionLockTimeout = 15 * time.Second
+var (
+	admissionLockTimeout = 15 * time.Second
+	maxRetainedTraces    = MaxRetainedTraces
+)
 
 // TraceMetadata retains only the seven public metadata keys. Workspace is a short code,
 // never a locator; source registration belongs to the separate, host-private root.
@@ -906,7 +909,7 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 		}
 		inv.entries = append(inv.entries, e)
 	}
-	if len(inv.entries) > MaxRetainedTraces {
+	if len(inv.entries) > maxRetainedTraces {
 		return inv, traceDeclinedRoom("trace store exceeds the retained trace count cap")
 	}
 	return inv, nil
@@ -1079,7 +1082,7 @@ func (s *TraceStore) mint(meta TraceMetadata, pending bool) (*TraceClaim, error)
 		return a.meta.Start < b.meta.Start || (a.meta.Start == b.meta.Start && a.id < b.id)
 	})
 	for _, e := range inv.entries {
-		if len(inv.entries) < MaxRetainedTraces && inv.bytes <= MaxStoreContentBytes-need {
+		if len(inv.entries) < maxRetainedTraces && inv.bytes <= MaxStoreContentBytes-need {
 			break
 		}
 		if !e.known {
@@ -1096,7 +1099,7 @@ func (s *TraceStore) mint(meta TraceMetadata, pending bool) (*TraceClaim, error)
 			return nil, err
 		}
 	}
-	if len(inv.entries) >= MaxRetainedTraces || inv.bytes > MaxStoreContentBytes-need {
+	if len(inv.entries) >= maxRetainedTraces || inv.bytes > MaxStoreContentBytes-need {
 		return nil, traceDeclinedRoom("trace store is full of active traces and has no room to admit a new trace")
 	}
 	if s.root.Mkdir(meta.Trace, 0o700) != nil {
