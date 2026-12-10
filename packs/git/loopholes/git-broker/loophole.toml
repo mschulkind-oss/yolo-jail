@@ -17,6 +17,7 @@
 # other push asks the host user for an Allow once (GB-D16) and is refused per ref until
 # allowed, and every call is audited.
 name = "git-broker"
+client_bin = "git"
 description = "Run the jail's git fetch and push through the host's own credentials (its SSH keys or agent for SSH remotes, its git credential helper for HTTPS ones), only using those credentials against this workspace's approved git remotes and read grant (brokered.git.grants). A public HTTPS fetch is tried anonymously even without a grant or approved remote. A push lands only on a branch a create-branch grant lets it create or one in its working set (a branch it created that way, or one a branch grant in the workspace config declares, by name or pattern; yolo approve lists them), or on a tag a tag grant in the workspace config names; every other push of branches or tags files a request the host user answers with yolo approve <id> (Allow once, for that exact push run again within 15 minutes) and is refused per ref until then, and every call is audited on the host (yolo audit --service git)."
 version = 1
 # No switch, and no access by default (boundary-broker.md BB-D104 to BB-D106, git-broker.md

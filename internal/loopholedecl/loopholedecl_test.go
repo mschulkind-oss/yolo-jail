@@ -683,3 +683,96 @@ func TestHostDaemonPreambleTypoIsUnknown(t *testing.T) {
 		t.Error("a typo'd opt-out turned the preamble off; it must fall to the default")
 	}
 }
+
+func TestClientBinDecodeAndValidation(t *testing.T) {
+	m, err := decodeMap(t, "cli", map[string]any{
+		"name": "cli", "description": "fixture", "transport": "none", "client_bin": "yolo-journalctl",
+	})
+	if err != nil {
+		t.Fatalf("Decode valid client_bin: %v", err)
+	}
+	if m.ClientBin != "yolo-journalctl" {
+		t.Fatalf("ClientBin = %q, want yolo-journalctl", m.ClientBin)
+	}
+	for _, tc := range []struct {
+		name string
+		val  any
+		want string
+	}{
+		{"non-string", 42, "must be a string"},
+		{"empty", "", "must be non-empty"},
+		{"slash", "bin/yolo-ps", "without '/'"},
+		{"whitespace", "yolo ps", "without whitespace"},
+		{"control", "yolo\x00ps", "control character"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := decodeMap(t, "bad-cli", map[string]any{
+				"name": "bad-cli", "description": "fixture", "transport": "none", "client_bin": tc.val,
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Decode error = %v, want substring %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestShippedLoopholesDeclareExpectedClientBin(t *testing.T) {
+	want := map[string]string{
+		"journal":             "yolo-journalctl",
+		"host-processes":      "yolo-ps",
+		"serial":              "yolo-serial",
+		"macos-log":           "yolo-log",
+		"cgroup-delegate":     "yolo-cglimit",
+		"aws-broker":          "aws",
+		"circleci-broker":     "circleci",
+		"git-broker":          "git",
+		"github-broker":       "gh",
+		"audio":               "",
+		"aws-auth":            "",
+		"claude-oauth-broker": "",
+		"openai-auth-broker":  "",
+		"copilot-auth-broker": "",
+		"hello-daemon":        "",
+		"mcp-auth-broker":     "",
+	}
+	root := filepath.Join("..", "..", "packs")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, pe := range entries {
+		if !pe.IsDir() {
+			continue
+		}
+		lpRoot := filepath.Join(root, pe.Name(), "loopholes")
+		lps, err := os.ReadDir(lpRoot)
+		if err != nil {
+			continue
+		}
+		for _, le := range lps {
+			if !le.IsDir() {
+				continue
+			}
+			dir := filepath.Join(lpRoot, le.Name())
+			m, err := loopholedecl.LoadDir(dir)
+			if err != nil {
+				t.Fatalf("LoadDir(%s): %v", dir, err)
+			}
+			expected, ok := want[m.Name]
+			if !ok {
+				t.Errorf("shipped loophole %q not in expected client_bin table", m.Name)
+				continue
+			}
+			seen[m.Name] = true
+			if m.ClientBin != expected {
+				t.Errorf("shipped loophole %q ClientBin = %q, want %q", m.Name, m.ClientBin, expected)
+			}
+		}
+	}
+	for name := range want {
+		if !seen[name] {
+			t.Errorf("expected shipped loophole %q was not found under packs/", name)
+		}
+	}
+}

@@ -8,6 +8,7 @@
 # unified log even with no Seatbelt profile (macos-user CI run 37940733418), so the host user reads
 # it, here, and the old key is a refusal naming this loophole.
 name = "macos-log"
+client_bin = "yolo-log"
 description = "Read the Mac's unified log from inside the jail (yolo-log). The `read` grant narrows every request to the macos-user sandbox account's processes; `read_all` passes the request to `log` unchanged."
 version = 1
 # The one line every refusal and the launch's disclosure print for this loophole.

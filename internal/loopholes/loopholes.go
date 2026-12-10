@@ -77,6 +77,7 @@ var StateDirFor = func(name string) string {
 type Loophole struct {
 	Name          string
 	Description   string
+	ClientBin     string
 	Path          string
 	Enabled       bool
 	Transport     string

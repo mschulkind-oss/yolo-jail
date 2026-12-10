@@ -24,6 +24,7 @@ import (
 const (
 	keyName           = "name"
 	keyDescription    = "description"
+	keyClientBin      = "client_bin"
 	keyVersion        = "version"
 	keyTransport      = "transport"
 	keyLifecycle      = "lifecycle"
@@ -259,7 +260,7 @@ func retiredTopKeyRefusal(key string, legacy bool) string {
 // key in them is known by construction.
 var (
 	topKeys = []string{
-		keyName, keyDescription, keyVersion, keyTransport, keyLifecycle,
+		keyName, keyDescription, keyClientBin, keyVersion, keyTransport, keyLifecycle,
 		keyIntercepts, keyBrokerIP, keyCACert, keyJailEnv, keyDoctorCmd, keyHostDaemon,
 		keyJailDaemon, keyHostBindMounts, keyHostDevices, keyStateFiles, keyRequires, keyPlatforms, keyServes,
 		keySettings, keyCallBroker, keyHTTPProxy, keyBrokered, keyGrants, keyAccess, keyBinaries, keyInheritFromParentJail,

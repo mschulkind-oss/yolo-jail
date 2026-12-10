@@ -362,3 +362,36 @@ func TestTheJailBriefingTeachesHostRun(t *testing.T) {
 		t.Error("the briefing still carries config-edit instructions instead of the mechanics pointer")
 	}
 }
+
+func TestCoreLoopholesLine(t *testing.T) {
+	// Usable (Standing == "") loopholes with ClientBin appear on a single line;
+	// ungranted (Standing != "") and CLI-less (ClientBin == "") loopholes are omitted.
+	core := BriefingContent(BriefingInput{
+		Workspace: "/w",
+		Loopholes: []Loophole{
+			{Name: "journal", ClientBin: "yolo-journalctl"},
+			{Name: "host-processes", ClientBin: "yolo-ps"},
+			{Name: "serial", ClientBin: "yolo-serial", Standing: "It grants nothing in this project."},
+			{Name: "audio"},
+		},
+	})
+	want := "- **Loopholes**: `journal` (`yolo-journalctl`), `host-processes` (`yolo-ps`)."
+	if !strings.Contains(core, want) {
+		t.Errorf("core missing %q:\n%s", want, core)
+	}
+	if strings.Contains(core, "`serial`") || strings.Contains(core, "`audio`") {
+		t.Errorf("core should omit ungranted or CLI-less loopholes from the Loopholes line:\n%s", core)
+	}
+
+	// When no loophole is both usable and CLI-bearing, no Loopholes line is emitted.
+	noCLI := BriefingContent(BriefingInput{
+		Workspace: "/w",
+		Loopholes: []Loophole{
+			{Name: "serial", ClientBin: "yolo-serial", Standing: "It grants nothing in this project."},
+			{Name: "audio"},
+		},
+	})
+	if strings.Contains(noCLI, "- **Loopholes**:") {
+		t.Errorf("core should omit Loopholes line when none are usable+CLI-bearing:\n%s", noCLI)
+	}
+}

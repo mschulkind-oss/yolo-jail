@@ -43,7 +43,7 @@ func referenceFactSheets() map[string]BriefingInput {
 			Workspace: "/home/someone/code/project", Setup: s, SetupDescription: setup.Describe(s),
 			BlockedTools:       referenceGuardrails(),
 			ForwardHostPorts:   []any{8919},
-			Loopholes:          []Loophole{{Name: "git-broker", Desc: "Run the jail's git fetch and push through the host's own credentials."}},
+			Loopholes:          []Loophole{{Name: "git-broker", ClientBin: "git", Desc: "Run the jail's git fetch and push through the host's own credentials."}},
 			MechanicsSkillPath: "~/.claude/skills/jail-mechanics/SKILL.md",
 			ConfigName:         "yolo-jail.toml",
 		}
@@ -126,6 +126,27 @@ func TestTheCoreDoesNotGrowWithEveryPort(t *testing.T) {
 	}
 	if !strings.Contains(core, "20 host ports are forwarded") || strings.Contains(core, "9019") {
 		t.Errorf("past %d ports the core must give the count and name the topic:\n%s", corePortListMax, core)
+	}
+}
+
+// TestTheCoreDoesNotGrowWithEveryLoophole: past coreLoopholeListMax active CLI-bearing
+// loopholes, the core gives the count and names the loopholes topic instead of listing them.
+func TestTheCoreDoesNotGrowWithEveryLoophole(t *testing.T) {
+	in := referenceFactSheets()["podman-self"]
+	in.Loopholes = []Loophole{
+		{Name: "journal", ClientBin: "yolo-journalctl"},
+		{Name: "host-processes", ClientBin: "yolo-ps"},
+		{Name: "serial", ClientBin: "yolo-serial"},
+		{Name: "git-broker", ClientBin: "git"},
+		{Name: "github-broker", ClientBin: "gh"},
+		{Name: "aws-broker", ClientBin: "aws"},
+	}
+	core := BriefingContent(in)
+	if len(core) > coreBudget {
+		t.Error(overBudget("The podman-self core with six active loopholes", core, coreBudget))
+	}
+	if !strings.Contains(core, "6 active; the loopholes topic lists them.") || strings.Contains(core, "aws-broker") {
+		t.Errorf("past %d loopholes the core must give the count and name the topic:\n%s", coreLoopholeListMax, core)
 	}
 }
 

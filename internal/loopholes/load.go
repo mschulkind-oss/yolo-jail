@@ -137,6 +137,7 @@ func (l *Loophole) subsetManifest() *loopholedecl.Manifest {
 	return &loopholedecl.Manifest{
 		Name:             l.Name,
 		Description:      l.Description,
+		ClientBin:        l.ClientBin,
 		Transport:        l.Transport,
 		Lifecycle:        l.Lifecycle,
 		Intercepts:       l.Intercepts,
@@ -293,6 +294,7 @@ func resolve(m *loopholedecl.Manifest, modulePath string) *Loophole {
 	return &Loophole{
 		Name:        m.Name,
 		Description: m.Description,
+		ClientBin:   m.ClientBin,
 		Path:        modulePath,
 		// A manifest's loophole runs whenever its pack is selected, and grants nothing until
 		// a grant covers the project (docs/reference/loophole-grants.md §4.1). No key

@@ -57,6 +57,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/json5"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
@@ -269,6 +270,9 @@ type Manifest struct {
 	Name string
 	// Description is the one-line human summary (briefings, `loopholes list`).
 	Description string
+	// ClientBin is the optional in-jail CLI binary name (e.g. "yolo-journalctl"),
+	// validated as a plain command name with no whitespace, '/', or control chars.
+	ClientBin string
 	// Version is the declared schema version. Recognized so the strict decoder
 	// does not report it as a typo — all three bundled manifests declare
 	// `"version": 1` — and deliberately NOT enum-checked: a version only a newer
@@ -697,6 +701,11 @@ func walk(data *jsonx.OrderedMap, manifestPath, dirName string, legacy bool) (*M
 		description = s
 	}
 
+	clientBin, err := parseClientBin(manifestPath, data)
+	if err != nil {
+		return nil, err
+	}
+
 	// `version` is RECOGNIZED and not type-checked. Recognized so the strict
 	// decoder does not report the key all three bundled manifests declare as a
 	// typo; not type-checked because nothing reads the value, and a manifest must
@@ -933,6 +942,7 @@ func walk(data *jsonx.OrderedMap, manifestPath, dirName string, legacy bool) (*M
 	return &Manifest{
 		Name:                  name,
 		Description:           description,
+		ClientBin:             clientBin,
 		Version:               version,
 		VersionSet:            versionSet,
 		Transport:             transport,
@@ -964,6 +974,32 @@ func walk(data *jsonx.OrderedMap, manifestPath, dirName string, legacy bool) (*M
 		BinaryRefs:            binaryRefs,
 		InheritFromParentJail: inherit,
 	}, nil
+}
+
+func parseClientBin(manifestPath string, data *jsonx.OrderedMap) (string, error) {
+	v, ok := data.Get(keyClientBin)
+	if !ok {
+		return "", nil
+	}
+	s, isStr := v.(string)
+	if !isStr {
+		return "", Errorf("%s: '%s' must be a string", manifestPath, keyClientBin)
+	}
+	if s == "" {
+		return "", Errorf("%s: '%s' must be non-empty", manifestPath, keyClientBin)
+	}
+	if err := refuseControlChars(manifestPath, "'"+keyClientBin+"'", s); err != nil {
+		return "", err
+	}
+	if strings.ContainsRune(s, '/') {
+		return "", Errorf("%s: '%s' must be a plain command name without '/' (%q)", manifestPath, keyClientBin, s)
+	}
+	for _, r := range s {
+		if unicode.IsSpace(r) {
+			return "", Errorf("%s: '%s' must be a plain command name without whitespace (%q)", manifestPath, keyClientBin, s)
+		}
+	}
+	return s, nil
 }
 
 func parseIntercepts(manifestPath string, raw any) ([]Intercept, error) {

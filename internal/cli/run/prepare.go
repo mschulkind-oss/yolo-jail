@@ -677,7 +677,7 @@ func mechanicsLoopholeSwitches(cfg *jsonx.OrderedMap, packs []*packload.Pack) ma
 func briefingLoopholes(loopholesCfg *jsonx.OrderedMap, standings map[string]map[string]config.LoopholeGrantStanding) []jailcontent.Loophole {
 	var out []jailcontent.Loophole
 	for _, lo := range loopholes.NewHostSet(loopholesCfg).Honored() {
-		entry := jailcontent.Loophole{Name: lo.Name, Desc: lo.Description}
+		entry := jailcontent.Loophole{Name: lo.Name, Desc: lo.Description, ClientBin: lo.ClientBin}
 		if len(lo.Grants) > 0 {
 			entry.Standing = summarizeGrants(lo, standings[lo.Name]).briefingLine(lo)
 		}

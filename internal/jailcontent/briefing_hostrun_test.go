@@ -22,6 +22,7 @@ func TestTheJailBriefingFrontLoadsHostOnlyWork(t *testing.T) {
 			}
 			for _, want := range []string{
 				"Need host environment/capability? Request `yolo host-run`",
+				"check active loopholes first",
 				"no confinement bypass or human handoff",
 				"Relay full refusal menu; one command per code block",
 				"Background `yolo wait <id>`; retry once on exit 0",

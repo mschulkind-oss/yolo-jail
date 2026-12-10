@@ -1,4 +1,5 @@
 name = "circleci-broker"
+client_bin = "circleci"
 description = "Run scoped CircleCI CLI reads on the host with the host's CircleCI login; writes ask unless a working-set rule or grant covers them."
 version = 1
 access = "read CircleCI runs, workflows, jobs, test results, pipelines, environment variable and context names for this workspace's approved GitHub repositories; trigger, rerun, cancel, approve and change them only as approved"

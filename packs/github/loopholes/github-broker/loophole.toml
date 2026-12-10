@@ -13,6 +13,7 @@
 # working set (approvals and merges excepted);
 # any other write files a pending request the host answers with `yolo approve`.
 name = "github-broker"
+client_bin = "gh"
 description = "Run the host's gh login for the jail against this workspace's GitHub repositories, its remotes and any its config names in a [repos.<name>] table, as approved at launch, and only under a read grant in the user config (yolo allow github read; with none, every call is refused): reads run; PR and issue creation under a create-pr or create-issue grant, running or re-running a workflow on the default branch, and cancelling any run, under a runs grant, approving a held workflow run from the repository itself (never a fork) under an approve-run grant naming its triggering actor, and comments and edits on a PR or issue in the workspace's working set (what the agent created, or what a human added before that answer's removal), run unasked, an approval and a merge excepted; every other write files a request the host answers with yolo approve (once, or --for a time), and every call is audited on the host (yolo audit)."
 version = 1
 # No switch, and no access by default (boundary-broker.md BB-D104 to BB-D106). A `brokered`

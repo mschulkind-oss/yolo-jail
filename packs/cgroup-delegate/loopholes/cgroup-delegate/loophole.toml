@@ -13,6 +13,7 @@
 # it grants nothing a grant could gate, since it can only narrow the jail
 # (docs/reference/loophole-grants.md §4.3).
 name = "cgroup-delegate"
+client_bin = "yolo-cglimit"
 description = "Lets a jail set its own cgroup limits (yolo-cglimit). The delegate hands the jail control of ITS OWN cgroup; it reads no host state."
 version = 1
 # Linux only, declared rather than probed: cgroups are a Linux kernel feature. That the kernel runs

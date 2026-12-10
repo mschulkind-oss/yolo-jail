@@ -17,6 +17,7 @@
 #  3. The name is not reserved. A name yolo answers to itself and a name a pack ships cannot be the
 #     same name (`PackLoopholeNameConflicts` is fatal).
 name = "journal"
+client_bin = "yolo-journalctl"
 description = "Read the host's systemd journal from inside the jail (yolo-journalctl). The `read` grant forces --user onto every request; `read_all` passes the request through unchanged."
 version = 1
 # The one line every refusal and the launch's disclosure print for this loophole.

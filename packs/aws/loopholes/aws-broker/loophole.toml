@@ -4,6 +4,7 @@
 # It does NOT change aws-auth's credential route: an aws-auth credential with S3 or CE reach
 # bypasses this broker, which is the user's narrowing to control.
 name = "aws-broker"
+client_bin = "aws"
 description = "Run scoped S3 commands and read-only Cost Explorer queries with the host AWS login; financial data is sensitive and AWS requests may be billable. Declared host env values are redacted from output, which can alter returned data."
 version = 1
 access = "read S3 and sensitive Cost Explorer data under declared service roots; AWS requests may be billable; S3 writes ask first"

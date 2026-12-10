@@ -24,12 +24,19 @@ import (
 // core by one entry each). The network topic lists every one.
 const corePortListMax = 4
 
+// coreLoopholeListMax is how many active CLI-bearing loopholes the core lists before it gives
+// the count and names the loopholes topic instead (BD-D12).
+const coreLoopholeListMax = 4
+
 // coreLines are the core's bullets and its pointer, after the header and any alert.
 func coreLines(in BriefingInput, v briefingView, topics []BriefingTopic) []string {
 	lines := []string{coreWorkspaceLine(in, v), coreSurvivesLine(in, v), coreNetworkLine(in, v), coreNotInHereLine(in)}
+	if lh := coreLoopholesLine(in.Loopholes); lh != "" {
+		lines = append(lines, lh)
+	}
 	// The host-requests topic carries the procedure; this always-loaded line makes the host-only
 	// trigger visible before the refusal and approval reminders.
-	lines = append(lines, "- **Host-only work**: Need host environment/capability? Request `yolo host-run`; "+
+	lines = append(lines, "- **Host-only work**: Need host environment/capability? Request `yolo host-run` (check active loopholes first); "+
 		"no confinement bypass or human handoff. Relay full refusal menu; one command per code block. "+
 		"Background `yolo wait <id>`; retry once on exit 0. Human runs `yolo approve`, `yolo config apply`, `yolo allow`.")
 	if blocked := coreBlockedLine(in.BlockedTools); blocked != "" {
@@ -43,10 +50,9 @@ func coreLines(in BriefingInput, v briefingView, topics []BriefingTopic) []strin
 
 func coreWorkspaceLine(in BriefingInput, v briefingView) string {
 	if v.native {
-		return "- **Workspace**: `" + in.Workspace + "`, the host directory; no `/workspace` exists, " +
-			"and a doc naming it means this path."
+		return "- **Workspace**: `" + in.Workspace + "` (host dir; no `/workspace`; docs naming it mean this path)."
 	}
-	return "- **Workspace**: `/workspace` is the host directory `" + in.Workspace + "`, bind-mounted live: the same files, no sync step."
+	return "- **Workspace**: `/workspace` is the host dir `" + in.Workspace + "`, bind-mounted live (same files, no sync step)."
 }
 
 // coreSurvivesLine answers where work that must outlive a restart goes, from the same durable dir
@@ -74,7 +80,7 @@ func coreSurvivesLine(in BriefingInput, v briefingView) string {
 	}
 	switch {
 	case d != nil && d.Path != "":
-		s := "the workspace," + home + " and `$" + durable.EnvVar + "` (`" + dir + "`) for scratch, clones and worktrees."
+		s := "the workspace," + home + " and `$" + durable.EnvVar + "` (`" + dir + "`) for scratch/clones/worktrees."
 		if d.Caveat != "" {
 			s += " ⚠ " + d.Caveat
 		}
@@ -84,7 +90,7 @@ func coreSurvivesLine(in BriefingInput, v briefingView) string {
 		if reason == "" {
 			reason = "yolo could not make it"
 		}
-		parts = append(parts, kept+"; there is no durable directory this launch ("+reason+"), so tell the user.")
+		parts = append(parts, kept+"; no durable dir this launch ("+reason+"), so tell the user.")
 	default:
 		parts = append(parts, kept+".")
 	}
@@ -102,7 +108,7 @@ func coreSurvivesLine(in BriefingInput, v briefingView) string {
 	if v.native {
 		yolo = "`.yolo`"
 	}
-	parts = append(parts, "Never move or delete "+yolo+" or `git clean -x` the workspace.")
+	parts = append(parts, "Never remove "+yolo+" or `git clean -x`.")
 	return "- **What survives a restart**: " + strings.Join(parts, " ")
 }
 
@@ -146,7 +152,7 @@ func coreNetworkLine(in BriefingInput, v briefingView) string {
 }
 
 func coreNotInHereLine(in BriefingInput) string {
-	s := "- **Not in here**: the host's credentials, sudo, and the host's home."
+	s := "- **Not in here**: host credentials, sudo, host home."
 	if len(in.ContextMounts) > 0 {
 		// The variable where the context dir is not `/ctx`: on a native backend it is a long path
 		// under the home, and the mounts topic spells it out.
@@ -154,9 +160,26 @@ func coreNotInHereLine(in BriefingInput) string {
 		if in.ContextDir != "" && in.ContextDir != paths.ContainerContextDir {
 			where = "`$" + paths.ContextDirEnv + "`"
 		}
-		s += " Host directories shared with you are under " + where + "."
+		s += " Shared host dirs: " + where + "."
 	}
 	return s
+}
+
+func coreLoopholesLine(loopholes []Loophole) string {
+	var active []string
+	for _, lh := range loopholes {
+		if lh.Standing != "" || lh.ClientBin == "" {
+			continue
+		}
+		active = append(active, "`"+lh.Name+"` (`"+lh.ClientBin+"`)")
+	}
+	if len(active) == 0 {
+		return ""
+	}
+	if len(active) > coreLoopholeListMax {
+		return "- **Loopholes**: " + strconv.Itoa(len(active)) + " active; the loopholes topic lists them."
+	}
+	return "- **Loopholes**: " + strings.Join(active, ", ") + "."
 }
 
 // coreBlockedLine names each block's replacement and puts every guard of one kind in one clause,
@@ -233,7 +256,7 @@ func corePointer(in BriefingInput, topics []BriefingTopic) string {
 	if in.MechanicsSkillPath != "" && !in.InlineTopics {
 		s += " (`" + in.MechanicsSkillPath + "`)"
 	}
-	s += " before you edit config, ask for a restart, or diagnose a refusal."
+	s += " for config edits, restarts, or refusals."
 	if in.InlineTopics {
 		return s + " The sections below hold the rest of this jail's facts."
 	}

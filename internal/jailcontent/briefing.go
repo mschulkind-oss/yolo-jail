@@ -44,6 +44,7 @@ type BlockedTool struct {
 type Loophole struct {
 	Name            string
 	Desc            string
+	ClientBin       string
 	SwitchAvailable bool
 	// Standing is one line saying what this loophole holds in this project, for a grant-declaring
 	// loophole that holds nothing here, and the step that would grant it

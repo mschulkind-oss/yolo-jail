@@ -465,7 +465,7 @@ func TestSubsetManifestProjectsEveryField(t *testing.T) {
 	// A record with every field set to a DISTINGUISHABLE non-zero value, so a dropped
 	// field shows up as a zero on the projection.
 	rec := &Loophole{
-		Name: "acme", Description: "d", Path: "/mod", Enabled: true,
+		Name: "acme", Description: "d", ClientBin: "acme-cli", Path: "/mod", Enabled: true,
 		Transport: TransportNone, Lifecycle: "external",
 		Intercepts: []Intercept{{Host: "api.acme.test"}}, BrokerIP: "127.0.0.1",
 		CACert: "/ca.crt", CACertSet: true,

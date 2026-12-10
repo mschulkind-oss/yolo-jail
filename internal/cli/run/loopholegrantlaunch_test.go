@@ -516,3 +516,41 @@ func TestKeeperPlanCarriesLaunchIDToAccessSnapshotAndGrantFile(t *testing.T) {
 		t.Errorf("journal read standing = %q, want %q", got, loopholegrant.Granted)
 	}
 }
+
+func TestBriefingLoopholesPropagatesClientBinAndGatesCoreSummaryOnGrant(t *testing.T) {
+	const manifest = `name = "journal"
+description = "Read the host's systemd journal from inside the jail (yolo-journalctl)."
+client_bin = "yolo-journalctl"
+access = "read the host's journal"
+transport = "none"
+
+[[grants]]
+kind = "read"
+text = "read your user journal"
+requestable_by_default = true
+`
+	// Ungranted: ClientBin is still propagated for metadata, Standing is non-empty,
+	// so core omits the Loopholes line.
+	ungranted := newGrantLaunch(t, "journal", manifest, "", "")
+	ungranted.gate(t)
+	loopsOff := briefingLoopholes(nil, ungranted.o.loopholeGrantStandings("podman", nil))
+	if len(loopsOff) != 1 || loopsOff[0].ClientBin != "yolo-journalctl" || loopsOff[0].Standing == "" {
+		t.Fatalf("ungranted briefingLoopholes = %+v, want ClientBin=yolo-journalctl and non-empty Standing", loopsOff)
+	}
+	if core := jailcontent.BriefingContent(jailcontent.BriefingInput{Workspace: ungranted.ws, Loopholes: loopsOff}); strings.Contains(core, "- **Loopholes**:") {
+		t.Errorf("ungranted loophole should not appear in core Loopholes line:\n%s", core)
+	}
+
+	// Granted: Standing is empty, so core shows `journal` (`yolo-journalctl`).
+	granted := newGrantLaunch(t, "journal", manifest,
+		"[allow.journal]\nalways = [\"read\"]\n", "")
+	granted.gate(t)
+	loopsOn := briefingLoopholes(nil, granted.o.loopholeGrantStandings("podman", nil))
+	if len(loopsOn) != 1 || loopsOn[0].ClientBin != "yolo-journalctl" || loopsOn[0].Standing != "" {
+		t.Fatalf("granted briefingLoopholes = %+v, want ClientBin=yolo-journalctl and empty Standing", loopsOn)
+	}
+	want := "- **Loopholes**: `journal` (`yolo-journalctl`)."
+	if core := jailcontent.BriefingContent(jailcontent.BriefingInput{Workspace: granted.ws, Loopholes: loopsOn}); !strings.Contains(core, want) {
+		t.Errorf("granted loophole missing %q in core:\n%s", want, core)
+	}
+}
