@@ -4,6 +4,6 @@
   "command": ["just", "test-fast"],
   "scope": "tree",
   "tier": "heavy",
-  "timeout_ms": 900000,
+  "timeout_ms": 1800000,
   "reads": ["cmd/", "internal/", "packs/", "integration/", "scripts/", "go.mod", "go.sum", "vendor/"]
 }

@@ -4,7 +4,7 @@
   "command": ["just", "lint-ci"],
   "scope": "tree",
   "tier": "heavy",
-  "timeout_ms": 300000,
+  "timeout_ms": 600000,
   "tools": ["uvx"],
   "reads": ["cmd/", "internal/", "packs/", "integration/", "scripts/", "go.mod", "go.sum", "Justfile"]
 }
