@@ -137,7 +137,7 @@ does not cover, so the read fails instead of taking the no-op obligation. The in
 
 Both launches printed `yolo: trace recording declined: storage ownership, locking, accounting,
 or room is unavailable`. HOME was `/Users/matt`, which has no symlinked ancestor. So this is not
-the [2026-11-27 decline](2026-11-27-mac-trace-store-refuses-a-symlinked-ancestor.md).
+the 2026-11-27 symlinked-ancestor decline (retired into [startup-tracing's decision ledger](../design/startup-tracing.md), `TR-D23`).
 
 **The store is full, and none of it can be pruned.**
 - `~/.local/share/yolo-jail/logs/traces` holds 50 entries, which is `MaxRetainedTraces`.
@@ -180,6 +180,18 @@ decline and recorded a trace with a launcher lane, a keeper lane and 8 host-serv
 (`launch-after-trace-reset.txt`). The bug itself stands: the next reboot that renumbers the
 volume brings it back.
 
+**Fixed since, and checked 2026-12-09.** `4d788abc2` ("recognize trace store entries across
+volume dev changes") compares each recorded `[dev, ino]` by its inode, on the store root's
+current device (`matchesInodeOnDev`). No reboot was available, so the renumbering was
+simulated (`/Users/Shared/yolo/evidence/2026-12-09d/`):
+- the store's 10 traces were backed up (`traces-backup/`);
+- every `[16777229,` in their `.pending` and `.identity` was rewritten to `[16777230,`, which is
+  the condition section 6 measured: the old device, the same inodes (`simulate.txt`);
+- a launch with the installed `yolo` at `d7066a180`, which contains `4d788abc2`, printed no
+  decline and added an eleventh trace (`control-installed.txt`).
+
+Before the fix, the same condition declined at `recognizePending`'s seal check, as above.
+
 ### 7. Also seen
 
 - The object form `{ host, at, write = true }` passed validation and siting, and was read as
@@ -218,7 +230,8 @@ Nothing. This report only.
 
    Either way, write the Linux test first (a `0555` store). Pin the call site too: a
    materialize from a read-only store succeeds.
-4. **The trace store's device-pinned identities** ([section 6](#6-after-a-reboot-the-trace-store-records-nothing-again-its-identities-pin-the-device-number-which-macos-changed)).
+4. **The trace store's device-pinned identities** (fixed by `4d788abc2`, checked by simulation
+   on 2026-12-09; the first two questions below are answered) ([section 6](#6-after-a-reboot-the-trace-store-records-nothing-again-its-identities-pin-the-device-number-which-macos-changed)).
    *Decision needed:*
    - whether an identity should compare the inode alone, or the inode plus something that
      survives a reboot;
