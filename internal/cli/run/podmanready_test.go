@@ -504,7 +504,7 @@ func TestAnAttachDecisionThatCannotAskRefuses(t *testing.T) {
 	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 		joined := strings.Join(argv, " ")
 		switch {
-		case len(argv) >= 3 && argv[1] == "ps" && argv[2] == "-q" && strings.Contains(joined, "name=^/"+cname+"$"):
+		case len(argv) >= 2 && argv[1] == "ps" && (strings.Contains(joined, "--format") || (len(argv) >= 3 && argv[2] == "-q" && strings.Contains(joined, "name=^/"+cname+"$"))):
 			return ExecResult{Ran: true, RC: 125, Stderr: "Error: database is locked"}
 		case len(argv) >= 2 && argv[1] == "run":
 			started = true

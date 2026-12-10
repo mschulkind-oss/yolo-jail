@@ -40,8 +40,11 @@ func fakePodmanExecOnPath(t *testing.T) string {
 func mockRunningPodmanExec(cname string, execRec *[][]string) func([]string, string, []string, time.Duration) ExecResult {
 	return func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 		*execRec = append(*execRec, argv)
+		joined := strings.Join(argv, " ")
 		switch {
-		case len(argv) >= 2 && argv[1] == "ps" && strings.Contains(strings.Join(argv, " "), "name=^/"+cname+"$"):
+		case len(argv) >= 2 && argv[1] == "ps" && strings.Contains(joined, "--format"):
+			return ExecResult{Ran: true, RC: 0, Stdout: cname + " running\n"}
+		case len(argv) >= 2 && argv[1] == "ps" && strings.Contains(joined, "name=^/"+cname+"$"):
 			return ExecResult{Ran: true, RC: 0, Stdout: "abc123\n"}
 		case len(argv) >= 2 && argv[1] == "inspect":
 			return ExecResult{Ran: true, RC: 0, Stdout: podmanSetupNetworkEnv + "YOLO_VERSION=9.9.9-test\n" + entrypointContractTagsLine() + "\n"}

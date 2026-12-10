@@ -243,9 +243,17 @@ func TestUpdatePublicLaunchRefusesCreatedToRunningRaceBeforeEffects(t *testing.T
 		o.Update = true
 		// The race is this setup's jail's: a probe of any other name (the legacy jail's, SUP-D10)
 		// finds nothing.
-		mine := "name=^/" + o.jailName() + "$"
+		cname := o.jailName()
+		mine := "name=^/" + cname + "$"
 		o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 			joined := strings.Join(argv, " ")
+			if len(argv) > 1 && argv[1] == "ps" && strings.Contains(joined, "--format") {
+				probes++
+				if removed {
+					return ExecResult{Ran: true, RC: 0, Stdout: cname + " running\n"}
+				}
+				return ExecResult{Ran: true, RC: 0, Stdout: cname + " created\n"}
+			}
 			if len(argv) > 1 && argv[1] == "ps" && !strings.Contains(joined, mine) {
 				return ExecResult{Ran: true, RC: 0}
 			}
@@ -267,7 +275,7 @@ func TestUpdatePublicLaunchRefusesCreatedToRunningRaceBeforeEffects(t *testing.T
 		}
 		o.BuildForks = func(ForkBuildRequest) map[string]entrypoint.ForkDelivery { built = true; return nil }
 	})
-	if !removed || probes < 3 || argv != nil || built || !strings.Contains(out, "Refusing --update") {
+	if !removed || probes < 2 || argv != nil || built || !strings.Contains(out, "Refusing --update") {
 		t.Fatalf("created-running race failed: removed=%v probes=%d built=%v argv=%v\n%s", removed, probes, built, argv, out)
 	}
 	if pin, pinned := forkLockEntry(t); !pinned || pin.Commit != initial {

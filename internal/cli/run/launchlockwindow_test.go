@@ -134,14 +134,18 @@ func TestAnAttachReleasesTheLaunchLockBeforeItsSession(t *testing.T) {
 	o.Stderr = watched
 	inspected, decided := false, false
 	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+		joined := strings.Join(argv, " ")
 		switch {
-		case len(argv) >= 2 && argv[1] == "ps" && strings.Contains(strings.Join(argv, " "), "name=^/"+cname+"$"):
+		case len(argv) >= 2 && argv[1] == "ps" && (strings.Contains(joined, "--format") || strings.Contains(joined, "name=^/"+cname+"$")):
 			// THE ATTACH DECISION is made under the lock: with the pack tree per launch, the
 			// lock no longer opens at staging, and this is the first thing it must cover.
 			decided = true
 			if !launchLockHeld(t, lockPath) {
 				t.Error("the attach-or-create decision was made without the workspace launch lock: " +
 					"two launches could both decide to create the workspace's one container")
+			}
+			if strings.Contains(joined, "--format") {
+				return ExecResult{Ran: true, RC: 0, Stdout: cname + " running\n"}
 			}
 			return ExecResult{Ran: true, RC: 0, Stdout: "abc123\n"}
 		case len(argv) >= 2 && argv[1] == "inspect":

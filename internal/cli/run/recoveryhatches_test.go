@@ -171,6 +171,8 @@ func TestASetHatchSaysItDoesNothingOnAnAttach(t *testing.T) {
 		o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 			joined := strings.Join(argv, " ")
 			switch {
+			case len(argv) >= 2 && argv[1] == "ps" && strings.Contains(joined, "--format"):
+				return ExecResult{Ran: true, RC: 0, Stdout: cname + " running\n"}
 			case len(argv) >= 2 && argv[1] == "ps" && strings.Contains(joined, "name=^/"+cname+"$"):
 				return ExecResult{Ran: true, RC: 0, Stdout: "abc123\n"}
 			case len(argv) >= 2 && argv[1] == "inspect":
