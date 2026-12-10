@@ -120,6 +120,23 @@ func (o *Options) discardUnspawned(cname, rt string, left unspawned) {
 	}
 }
 
+// notePackTree records the pack tree materialized on disk after armLaunchGuard ran (when the
+// launch initially resolved packs in declaration mode). False once a signal's teardown has begun,
+// which took only what it already knew: the caller discards the tree itself and leaves the exit
+// to the teardown.
+func (g *launchGuard) notePackTree(tree string) bool {
+	if g == nil {
+		return true
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.ended {
+		return false
+	}
+	g.tree = tree
+	return true
+}
+
 // noteSkeleton records the home skeleton this launch built, for the guard to discard. False once a
 // signal's teardown has begun, which took only what it already knew: the caller discards the
 // skeleton itself and leaves the exit to the teardown.

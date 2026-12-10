@@ -1732,6 +1732,10 @@ func (o *Options) materializeRunPacks(cname string, prev stagedPacks) (stagedPac
 		return stagedPacks{}, false
 	}
 	o.packTree = root
+	if !o.launchGuard.notePackTree(root) {
+		discardPackTree(cname, root)
+		select {}
+	}
 	if o.repoInstr != nil && !o.Sealed {
 		packload.ApplyInstructions(packs, o.repoInstr.Selection(jailWorkspace, "/home/agent", false))
 	}
