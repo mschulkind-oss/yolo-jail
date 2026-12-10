@@ -601,7 +601,7 @@ func runTrace(args []string) int {
 	if traceAnswerHelp(args, os.Stdout) {
 		return 0
 	}
-	env := traceEnv{root: filepath.Join(paths.LogsDir(), "traces"), inJail: config.InJail()}
+	env := traceEnv{root: paths.TracesDir(), inJail: config.InJail()}
 	if env.inJail {
 		// The existing host-origin label is not a path to resolve in the guest.
 		if origin := os.Getenv("YOLO_HOST_DIR"); filepath.IsAbs(origin) {

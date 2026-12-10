@@ -164,6 +164,8 @@ func runSuite(m *testing.M) int {
 	// Before the warmup, which is the run's first launch: it seeds its home through
 	// seedPackHome like every test does, and so lands in the run's own store too.
 	setUpRunStore()
+	setUpTraceStore()
+	defer tearDownTraceStore()
 	logMachineLock()
 	releaseSetupLock := holdMachineLockForSetup()
 	ensureJailImage()
