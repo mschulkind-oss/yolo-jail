@@ -1,12 +1,19 @@
 package packsrc
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
 func TestCheckCoalescerSingleflightAndReuse(t *testing.T) {
@@ -326,5 +333,153 @@ func TestPatchBranchFetchBypassesProcessMapWhenCoalescerSet(t *testing.T) {
 	}
 	if n := fetches() - base; n != 2 {
 		t.Fatalf("second ref on same coalescer ran extra fetch: count = %d, want 2", n)
+	}
+}
+
+func TestCheckPatchedCoalescesSharedPatchBranchFetchAndAvoidsMirrorLockContention(t *testing.T) {
+	u1 := newPatchedUpstream(t)
+	u2 := newPatchedUpstream(t)
+	u3 := newPatchedUpstream(t)
+	u2.store = u1.store
+	u3.store = u1.store
+
+	// One shared bare patch repository carrying a distinct patch branch for each upstream.
+	patches := filepath.Join(t.TempDir(), "shared-patches.git")
+	gitIn(t, filepath.Dir(patches), "init", "-q", "--bare", patches)
+	work := filepath.Join(t.TempDir(), "work")
+	gitIn(t, filepath.Dir(work), "clone", "-q", u1.repo, work)
+	addBranch := func(branch, base, repo, remote string) {
+		if remote != "" {
+			gitIn(t, work, "remote", "add", remote, repo)
+			gitIn(t, work, "fetch", "-q", remote)
+		}
+		gitIn(t, work, "checkout", "-q", "-b", branch, base)
+		commitFile(t, work, "f.txt", thirtyLines(map[int]string{10: branch + " ten"}))
+		gitIn(t, work, "push", "-q", patches, branch+":"+branch)
+	}
+	addBranch("patch/a", u1.base, "", "")
+	addBranch("patch/b", u2.base, u2.repo, "u2")
+	addBranch("patch/c", u3.base, u3.repo, "u3")
+
+	wants := []PatchedWant{
+		{Owner: "ext/a", Source: u1.source("main"), PatchBranch: "git+file://" + patches + "?ref=patch/a"},
+		{Owner: "ext/b", Source: u2.source("main"), PatchBranch: "git+file://" + patches + "?ref=patch/b"},
+		{Owner: "ext/c", Source: u3.source("main"), PatchBranch: "git+file://" + patches + "?ref=patch/c"},
+	}
+
+	// Gate fetches of the shared patch repository via FIFOs so all 3 checks overlap deterministically.
+	shimDir := t.TempDir()
+	fifo := func(name string) (string, *os.File) {
+		p := filepath.Join(shimDir, name)
+		if err := syscall.Mkfifo(p, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(p, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.Close() })
+		return p, f
+	}
+	mirror := u1.store.mirrorPath("file://" + patches)
+	startedPath, startedF := fifo("started")
+	releasePath, releaseF := fifo("release")
+	fetchLog := filepath.Join(shimDir, "fetches.log")
+	script := "#!/bin/sh\nfetch=; hit=\nfor a in \"$@\"; do\n" +
+		"  [ \"$a\" = fetch ] && fetch=1\n" +
+		"  case \"$a\" in *" + shquote.Quote(patches) + "*|*" + shquote.Quote(mirror) + "*) hit=1;; esac\ndone\n" +
+		"if [ -n \"$fetch\" ] && [ -n \"$hit\" ]; then\n" +
+		"  echo fetch >> " + shquote.Quote(fetchLog) + "\n" +
+		"  echo started >> " + shquote.Quote(startedPath) + "\n" +
+		"  read _ < " + shquote.Quote(releasePath) + "\n" +
+		"fi\n" +
+		"exec " + shquote.Quote(storeGit()) + " \"$@\"\n"
+	gitShim := filepath.Join(shimDir, "git")
+	if err := os.WriteFile(gitShim, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	u1.store.Git = gitShim
+
+	waitAttached := make(chan struct{}, len(wants))
+	c := NewCheckCoalescer(context.Background())
+	c.onWait = func() { waitAttached <- struct{}{} }
+
+	var waitMu sync.Mutex
+	var lockWaits []string
+
+	results := make([]CheckResult, len(wants))
+	var wg sync.WaitGroup
+	for i, w := range wants {
+		wg.Add(1)
+		go func(idx int, want PatchedWant) {
+			defer wg.Done()
+			results[idx] = u1.store.CheckPatched(want, CheckOptions{
+				Force:     true,
+				Coalescer: c,
+				Now:       func() time.Time { return u1.now },
+				Begin: func() (func(string), func()) {
+					return func(line string) {
+						waitMu.Lock()
+						lockWaits = append(lockWaits, line)
+						waitMu.Unlock()
+					}, func() {}
+				},
+			})
+		}(i, w)
+	}
+
+	// Wait for the single leader fetch to start and both siblings to attach to the coalescer.
+	startedReader := bufio.NewReader(startedF)
+	readStarted := make(chan error, 1)
+	go func() {
+		_, err := startedReader.ReadString('\n')
+		readStarted <- err
+	}()
+	select {
+	case err := <-readStarted:
+		if err != nil {
+			t.Fatalf("reading started fifo: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for leader patch-branch fetch to start")
+	}
+	for i := range len(wants) - 1 {
+		select {
+		case <-waitAttached:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("timed out waiting for sibling %d to coalesce onto in-flight fetch", i+1)
+		}
+	}
+
+	if _, err := releaseF.WriteString("go\n"); err != nil {
+		t.Fatalf("releasing fetch fifo: %v", err)
+	}
+	wg.Wait()
+
+	for i, res := range results {
+		if res.Err != nil {
+			t.Fatalf("check %d (%s) err = %v", i, wants[i].Owner, res.Err)
+		}
+		if res.Record == nil || res.Record.Check == nil {
+			t.Fatalf("check %d (%s) missing record", i, wants[i].Owner)
+		}
+		if res.Record.Check.Problem != "" || res.Record.Check.FetchErr != "" {
+			t.Fatalf("check %d (%s) problem=%q fetchErr=%q", i, wants[i].Owner, res.Record.Check.Problem, res.Record.Check.FetchErr)
+		}
+		if res.Record.PatchBranch == nil || res.Record.PatchBranch.Commit == "" {
+			t.Fatalf("check %d (%s) missing resolved patch branch", i, wants[i].Owner)
+		}
+	}
+
+	data, err := os.ReadFile(fetchLog)
+	if err != nil {
+		t.Fatalf("reading fetch log: %v", err)
+	}
+	if lines := strings.Fields(string(data)); len(lines) != 1 {
+		t.Fatalf("shared patch-repo fetch count = %d, want 1 (log=%q)", len(lines), string(data))
+	}
+
+	if len(lockWaits) != 0 {
+		t.Fatalf("unexpected mirror lock waits across concurrent checks: %v", lockWaits)
 	}
 }

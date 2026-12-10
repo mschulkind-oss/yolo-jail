@@ -1106,19 +1106,34 @@ func (s *Store) lockMirror(repo string, waiting func(string)) (func(), error) {
 	return s.flock(filepath.Join(s.Dir, "locks", mirrorSlug(repo)+".lock"), "yolo's local copy of "+repo, waiting)
 }
 
+// rlockMirror takes a shared flock for one repository's mirror and returns its
+// release. Concurrent read-only mirror inspections in the same or separate
+// processes share it without blocking each other.
+func (s *Store) rlockMirror(repo string, waiting func(string)) (func(), error) {
+	return s.flockMode(filepath.Join(s.Dir, "locks", mirrorSlug(repo)+".lock"), "yolo's local copy of "+repo, syscall.LOCK_SH, waiting)
+}
+
 // flock is flockPath, or under NoWait its try (flockTry).
 func (s *Store) flock(path, what string, waiting func(string)) (func(), error) {
+	return s.flockMode(path, what, syscall.LOCK_EX, waiting)
+}
+
+func (s *Store) flockMode(path, what string, how int, waiting func(string)) (func(), error) {
 	if s.NoWait {
-		return flockTry(path, what)
+		return flockTryMode(path, what, how)
 	}
 	ctx := s.parentCtx()
 	if ctx != nil && ctx.Done() != nil {
-		return flockPathContext(ctx, path, what, waiting)
+		return flockPathContextMode(ctx, path, what, how, waiting)
 	}
-	return flockPath(path, what, waiting)
+	return flockPathMode(path, what, how, waiting)
 }
 
 func flockPathContext(ctx context.Context, path, what string, waiting func(string)) (func(), error) {
+	return flockPathContextMode(ctx, path, what, syscall.LOCK_EX, waiting)
+}
+
+func flockPathContextMode(ctx context.Context, path, what string, how int, waiting func(string)) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -1127,7 +1142,7 @@ func flockPathContext(ctx context.Context, path, what string, waiting func(strin
 		return nil, err
 	}
 	fd := int(f.Fd())
-	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+	if err := syscall.Flock(fd, how|syscall.LOCK_NB); err == nil {
 		return heldHere(path, func() {
 			_ = syscall.Flock(fd, syscall.LOCK_UN)
 			_ = f.Close()
@@ -1147,7 +1162,7 @@ func flockPathContext(ctx context.Context, path, what string, waiting func(strin
 			f.Close()
 			return nil, ctx.Err()
 		case <-ticker.C:
-			if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+			if err := syscall.Flock(fd, how|syscall.LOCK_NB); err == nil {
 				if ctx.Err() != nil {
 					_ = syscall.Flock(fd, syscall.LOCK_UN)
 					f.Close()
@@ -1227,6 +1242,10 @@ func WithLock(storeDir, lockPath string, waiting func(string), fn func(*Lock) (b
 // flockTry opens path and tries its exclusive flock once. Any held lock, including a sibling's
 // in this process, fails at once with ErrLockHeld; no process mutex may turn this into a wait.
 func flockTry(path, what string) (func(), error) {
+	return flockTryMode(path, what, syscall.LOCK_EX)
+}
+
+func flockTryMode(path, what string, how int) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -1235,7 +1254,7 @@ func flockTry(path, what string) (func(), error) {
 		return nil, err
 	}
 	fd := int(f.Fd())
-	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := syscall.Flock(fd, how|syscall.LOCK_NB); err != nil {
 		f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
 			return nil, fmt.Errorf("%s is %w", what, ErrLockHeld)
@@ -1251,6 +1270,10 @@ func flockTry(path, what string) (func(), error) {
 // flockPath opens path and takes an exclusive flock on it, NON-BLOCKING FIRST so a
 // caller can be told it is about to wait (what), then blocking.
 func flockPath(path, what string, waiting func(string)) (func(), error) {
+	return flockPathMode(path, what, syscall.LOCK_EX, waiting)
+}
+
+func flockPathMode(path, what string, how int, waiting func(string)) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -1259,7 +1282,7 @@ func flockPath(path, what string, waiting func(string)) (func(), error) {
 		return nil, err
 	}
 	fd := int(f.Fd())
-	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := syscall.Flock(fd, how|syscall.LOCK_NB); err != nil {
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
 			f.Close()
 			return nil, fmt.Errorf("locking %s: %w", path, err)
@@ -1267,7 +1290,7 @@ func flockPath(path, what string, waiting func(string)) (func(), error) {
 		if waiting != nil {
 			waiting(waitLine(path, what))
 		}
-		if err := flockRetry(fd, syscall.LOCK_EX); err != nil {
+		if err := flockRetry(fd, how); err != nil {
 			f.Close()
 			return nil, fmt.Errorf("locking %s: %w", path, err)
 		}

@@ -59,14 +59,15 @@ const buildPoolLabel = "Waiting for this launch's builds"
 
 // buildPool is one fork-build slot's pool.
 type buildPool struct {
-	w      io.Writer // the launch stream
-	cfg    progress.Config
-	color  bool
-	report *buildReport
-	checks *fifoSem
-	builds *fifoSem
-	act    *run.ActInterrupt
-	start  func(context.Context)
+	w         io.Writer // the launch stream
+	cfg       progress.Config
+	color     bool
+	report    *buildReport
+	checks    *fifoSem
+	builds    *fifoSem
+	act       *run.ActInterrupt
+	start     func(context.Context)
+	coalescer *packsrc.CheckCoalescer
 
 	mu         sync.Mutex
 	ctx        context.Context
@@ -172,6 +173,7 @@ func (p *buildPool) runUnder(ctx context.Context) {
 	}
 	p.mu.Lock()
 	p.ctx = ctx
+	p.coalescer = packsrc.NewCheckCoalescer(ctx)
 	p.line = p.cfg.Start(p.w, buildPoolLabel)
 	p.line.Set(p.renderLocked())
 	p.mu.Unlock()

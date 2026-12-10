@@ -159,8 +159,9 @@ type advanceOptions struct {
 	// this advance reads in place of opening a scope of its own (one per concurrent advance would catch
 	// a Ctrl-C in the innermost alone); and the line its build says at once. All nil outside a pool,
 	// and at a jail launch, whose pool is slot's.
-	pool *advancePool
-	ctx  context.Context
+	pool      *advancePool
+	ctx       context.Context
+	coalescer *packsrc.CheckCoalescer
 	// operationCtx carries ordinary host/Floor work cancellation and values without claiming an
 	// externally owned runner lane or suppressing the launch's interrupt scope.
 	operationCtx context.Context
@@ -408,6 +409,9 @@ func advancePatchedFork(f packload.Fork, o advanceOptions) advanceResult {
 	ctx := o.ctx
 	if o.slot != nil {
 		ctx = o.slot.context()
+		if o.coalescer == nil && o.slot.pool != nil {
+			o.coalescer = o.slot.pool.coalescer
+		}
 	}
 	if o.launch && (o.freshCheck || o.sharedAutomatic) && !o.sharedOwned && !o.sharedForegroundOnly {
 		a := &advance{f: f, o: o, pr: richtext.Printer{W: o.out, Color: o.color}, epr: richtext.Printer{W: o.errw, Color: o.color}}
@@ -1377,6 +1381,7 @@ func (a *advance) run() advanceResult {
 				}
 			}
 			res = a.packs.CheckPatched(f.CheckWant(a.series), packsrc.CheckOptions{Force: a.o.force, Check: deadline,
+				Coalescer:  a.o.coalescer,
 				FreshAfter: a.freshCheckBoundary(), InputIdentity: a.o.freshIdentity, StartGuard: a.o.admitGuard, Now: patchedNow,
 				Begin: func() (func(string), func()) {
 					if a.o.slot != nil {

@@ -7,6 +7,7 @@ package cli
 // one Ctrl-C ends every key's wait, each handed the good build it has.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -28,6 +29,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
 const (
@@ -629,5 +631,177 @@ func TestFreshTreeBuildFailureRefusesServingCopyAndFallback(t *testing.T) {
 		if got[key].FreshFailure == "" || got[key].Dir != "" {
 			t.Fatalf("fresh tree failure used old bytes: %s %+v\n%s", key, got[key], out.String())
 		}
+	}
+}
+
+func TestRunTreesInParallelPreparedCoalescesSharedPatchRepoFetches(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	pf := newPoolFixture(t)
+
+	// Create two additional distinct upstream repos alongside pf.repo, all sharing one bare patch repo.
+	makeUpstream := func(name string) (string, string) {
+		repo := filepath.Join(t.TempDir(), name+".git")
+		work := filepath.Join(t.TempDir(), name+"-work")
+		gitCmd(t, filepath.Dir(repo), "init", "-q", "--bare", repo)
+		gitCmd(t, filepath.Dir(work), "init", "-q", "-b", "main", work)
+		gitCmd(t, work, "config", "user.email", "test@example.com")
+		gitCmd(t, work, "config", "user.name", "Test")
+		writeFile(t, filepath.Join(work, "f.txt"), "base "+name+"\n")
+		gitCmd(t, work, "add", "f.txt")
+		gitCmd(t, work, "commit", "-qm", "base "+name)
+		base := strings.TrimSpace(gitCmd(t, work, "rev-parse", "HEAD"))
+		gitCmd(t, work, "remote", "add", "origin", repo)
+		gitCmd(t, work, "push", "-q", "origin", "main")
+		return repo, base
+	}
+	upA := pf.repo
+	baseA := strings.TrimSpace(gitCmd(t, pf.repo, "rev-parse", "HEAD"))
+	upB, baseB := makeUpstream("up-b")
+	upC, baseC := makeUpstream("up-c")
+
+	patches := filepath.Join(t.TempDir(), "shared-patches.git")
+	gitCmd(t, filepath.Dir(patches), "init", "-q", "--bare", patches)
+	patchWork := filepath.Join(t.TempDir(), "patch-work")
+	gitCmd(t, filepath.Dir(patchWork), "clone", "-q", upA, patchWork)
+	gitCmd(t, patchWork, "config", "user.email", "test@example.com")
+	gitCmd(t, patchWork, "config", "user.name", "Test")
+	addPatchBranch := func(branch, base, repo, remote string) {
+		if remote != "" {
+			gitCmd(t, patchWork, "remote", "add", remote, repo)
+			gitCmd(t, patchWork, "fetch", "-q", remote)
+		}
+		gitCmd(t, patchWork, "checkout", "-q", "-b", branch, base)
+		writeFile(t, filepath.Join(patchWork, "patch-"+strings.ReplaceAll(branch, "/", "-")+".txt"), branch+"\n")
+		gitCmd(t, patchWork, "add", ".")
+		gitCmd(t, patchWork, "commit", "-qm", "patch "+branch)
+		gitCmd(t, patchWork, "push", "-q", patches, branch+":"+branch)
+	}
+	addPatchBranch("patch/a", baseA, "", "")
+	addPatchBranch("patch/b", baseB, upB, "upB")
+	addPatchBranch("patch/c", baseC, upC, "upC")
+
+	dir := filepath.Join(pf.packs, "treepool")
+	writeFile(t, filepath.Join(dir, "pack.json"), `{"name":"treepool","contributes":[`+
+		`{"kind":"files","into":".tool/ext/ext-a","source":"git+file://`+upA+`?ref=main","patch_branch":"git+file://`+patches+`?ref=patch/a"},`+
+		`{"kind":"files","into":".tool/ext/ext-b","source":"git+file://`+upB+`?ref=main","patch_branch":"git+file://`+patches+`?ref=patch/b"},`+
+		`{"kind":"files","into":".tool/ext/ext-c","source":"git+file://`+upC+`?ref=main","patch_branch":"git+file://`+patches+`?ref=patch/c"}]}`)
+	writeFile(t, filepath.Join(pf.home, ".config", "yolo-jail", "config.jsonc"), `{"packs":[`+
+		`{"source":"file://`+dir+`","name":"treepool"}]}`)
+
+	shimDir := t.TempDir()
+	fifo := func(name string) (string, *os.File) {
+		p := filepath.Join(shimDir, name)
+		if err := syscall.Mkfifo(p, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(p, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.Close() })
+		return p, f
+	}
+	startedPath, startedF := fifo("started")
+	releasePath, releaseF := fifo("release")
+	fetchLog := filepath.Join(shimDir, "fetches.log")
+
+	realGit := "git"
+	script := "#!/bin/sh\n" +
+		"cmd=; cdir=; hit_patch=\n" +
+		"prev=\n" +
+		"for a in \"$@\"; do\n" +
+		"  [ \"$prev\" = -C ] && cdir=$a\n" +
+		"  prev=$a\n" +
+		"  case \"$a\" in fetch|clone) cmd=1;; esac\n" +
+		"  case \"$a\" in *" + shquote.Quote(patches) + "*) hit_patch=1;; esac\n" +
+		"done\n" +
+		"if [ -n \"$cmd\" ]; then\n" +
+		"  if [ -z \"$hit_patch\" ] && [ -n \"$cdir\" ] && [ -f \"$cdir/config\" ] && grep -qF " + shquote.Quote(patches) + " \"$cdir/config\"; then\n" +
+		"    hit_patch=1\n" +
+		"  fi\n" +
+		"  if [ -n \"$hit_patch\" ]; then\n" +
+		"    echo fetch >> " + shquote.Quote(fetchLog) + "\n" +
+		"    echo started >> " + shquote.Quote(startedPath) + "\n" +
+		"    read _ < " + shquote.Quote(releasePath) + "\n" +
+		"  fi\n" +
+		"fi\n" +
+		"exec " + shquote.Quote(realGit) + " \"$@\"\n"
+	gitShim := filepath.Join(shimDir, "git")
+	if err := os.WriteFile(gitShim, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	prevStore := patchedAdvanceStore
+	patchedAdvanceStore = func(launch bool) *packsrc.Store {
+		s := prevStore(launch)
+		s.Git = gitShim
+		return s
+	}
+	t.Cleanup(func() { patchedAdvanceStore = prevStore })
+
+	trees := packload.PatchedTrees(selectConfiguredHostPacks().packs)
+	if len(trees) != 3 {
+		t.Fatalf("got %d trees, want 3", len(trees))
+	}
+
+	var out syncBuffer
+	results := make([]advanceResult, len(trees))
+	done := make(chan error, 1)
+	go func() {
+		done <- runTreesInParallelPrepared(trees, "podman", &run.ActInterrupt{}, &out, &out, nil,
+			func(i int, f packload.Fork, lane treeLane) {
+				opts := lane.options(advanceOptions{
+					platform: patchedTestPlatform,
+					runtime:  "podman",
+					launch:   true,
+					host:     true,
+					force:    true,
+				})
+				results[i] = advancePatchedFork(f, opts)
+			})
+	}()
+
+	// Wait for the single leader fetch of the shared patch repo to start, then release it.
+	startedReader := bufio.NewReader(startedF)
+	startedDone := make(chan error, 1)
+	go func() {
+		_, err := startedReader.ReadString('\n')
+		startedDone <- err
+	}()
+	select {
+	case err := <-startedDone:
+		if err != nil {
+			t.Fatalf("reading started fifo: %v", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("timed out waiting for shared patch-repo fetch to start")
+	}
+
+	if _, err := releaseF.WriteString("go\n"); err != nil {
+		t.Fatalf("releasing fetch fifo: %v", err)
+	}
+
+	if err := <-done; err != nil {
+		t.Fatalf("runTreesInParallelPrepared: %v", err)
+	}
+
+	for i, r := range results {
+		if r.failed || r.delivery.Key == "" {
+			t.Fatalf("tree %d (%s) failed: %+v\noutput:\n%s", i, trees[i].Key(), r, out.String())
+		}
+	}
+
+	data, err := os.ReadFile(fetchLog)
+	if err != nil {
+		t.Fatalf("reading fetch log: %v", err)
+	}
+	if lines := strings.Fields(string(data)); len(lines) != 1 {
+		t.Fatalf("shared patch-repo fetch count = %d, want 1 (log=%q)", len(lines), string(data))
+	}
+
+	if strings.Contains(out.String(), "waiting for other work") {
+		t.Fatalf("unexpected mirror lock wait in output:\n%s", out.String())
 	}
 }

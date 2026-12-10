@@ -257,6 +257,16 @@ const localRetry = " — the next check asks again, or `yolo pack update` now"
 // two processes taking an upstream's and a patch branch's never wait on each other the other way round.
 // Its release drops them all.
 func (s *Store) lockMirrors(repos []string, waiting func(string)) (func(), error) {
+	return s.lockMirrorsWith(repos, s.lockMirror, waiting)
+}
+
+// rlockMirrors takes shared mirror locks on repos, each once, in sorted order, so concurrent
+// read-only inspections across goroutines or processes do not serialize on each other.
+func (s *Store) rlockMirrors(repos []string, waiting func(string)) (func(), error) {
+	return s.lockMirrorsWith(repos, s.rlockMirror, waiting)
+}
+
+func (s *Store) lockMirrorsWith(repos []string, lock func(string, func(string)) (func(), error), waiting func(string)) (func(), error) {
 	sorted := slices.Clone(repos)
 	slices.Sort(sorted)
 	sorted = slices.Compact(sorted)
@@ -267,7 +277,7 @@ func (s *Store) lockMirrors(repos []string, waiting func(string)) (func(), error
 		}
 	}
 	for _, r := range sorted {
-		unlock, err := s.lockMirror(r, waiting)
+		unlock, err := lock(r, waiting)
 		if err != nil {
 			release()
 			return nil, err
@@ -299,22 +309,20 @@ func mirrorsOf(upstream string, patchBranch *Addr, p *checkoutPlan) []string {
 // A LOCAL CHECKOUT (p non-nil, patchbranchcopy.go) has its remote fetched into yolo's own mirror of it too, in
 // the same budget, and the copy that answers is the two-copy rule's (pickCopy). That fetch failing is never the
 // check's failed fetch nor its problem: the resolution records it (Verified, FetchErr) and builds the best copy.
-func (s *Store) resolvePatchBranch(b budget, c Addr, p *checkoutPlan, upstream, tip string, now time.Time, once fetchOnce) (*PatchBranchResolved, string, string) {
+func (s *Store) resolvePatchBranch(b budget, c Addr, p *checkoutPlan, upstream, tip string, now time.Time, once fetchOnce, waiting func(string), coalescer *CheckCoalescer) (*PatchBranchResolved, string, string, error) {
 	fetchErr := ""
-	if err := s.patchBranchFetch(b, c, fetchMode{keepTags: true, remoteTracking: true}, now, once, false); err != nil {
+	if err := s.patchBranchFetchWait(b, c, fetchMode{keepTags: true, remoteTracking: true}, now, once, false, waiting, coalescer); err != nil {
+		if errors.Is(err, ErrLockHeld) {
+			return nil, "", "", err
+		}
 		fetchErr = "fetching the patch branch " + c.Raw + ": " + oneLine(err)
 	}
 	mirror := s.mirrorPath(c.Repo)
 	if !mirrorExists(mirror) {
-		return nil, "this machine has never fetched the patch branch " + c.Raw + ", and " + fetchFailed(fetchErr), fetchErr
+		return nil, "this machine has never fetched the patch branch " + c.Raw + ", and " + fetchFailed(fetchErr), fetchErr, nil
 	}
 	resolved := &PatchBranchResolved{Source: c.Raw, Upstream: upstream}
-	var kind refKind
-	var ref, commit string
-	var err error
-	if p == nil {
-		kind, ref, commit, err = s.resolvePatchBranchRef(mirror, c.Ref, nil)
-	} else {
+	if p != nil {
 		resolved.Checkout, resolved.Branch = p.dir, c.Ref
 		if p.clone != nil {
 			resolved.CloneVia, resolved.CloneOthers = p.clone.Clone.Via(), p.clone.Others
@@ -325,8 +333,11 @@ func (s *Store) resolvePatchBranch(b budget, c Addr, p *checkoutPlan, upstream, 
 			// THE REMOTE'S FETCH HAS A BUDGET OF ITS OWN, half of what is left, so a fetch that hangs times out
 			// as a failed fetch ("not verified") and the comparison and merge base after it keep theirs.
 			fb, cancel := b.share()
-			ferr := s.patchBranchFetch(fb, ra, fetchMode{keepTags: true}, now, once, true)
+			ferr := s.patchBranchFetchWait(fb, ra, fetchMode{keepTags: true}, now, once, true, waiting, coalescer)
 			cancel()
+			if errors.Is(ferr, ErrLockHeld) {
+				return nil, "", "", ferr
+			}
 			if ferr != nil {
 				resolved.FetchErr = oneLine(ferr)
 			} else {
@@ -334,6 +345,20 @@ func (s *Store) resolvePatchBranch(b budget, c Addr, p *checkoutPlan, upstream, 
 			}
 			resolved.FetchedAt = s.stampAt(ra)
 		}
+	}
+	runlock, err := s.rlockMirrors(mirrorsOf(upstream, &c, p), waiting)
+	if err != nil {
+		if errors.Is(err, ErrLockHeld) {
+			return nil, "", "", err
+		}
+		return nil, oneLine(err), fetchErr, nil
+	}
+	defer runlock()
+	var kind refKind
+	var ref, commit string
+	if p == nil {
+		kind, ref, commit, err = s.resolvePatchBranchRef(mirror, c.Ref, nil)
+	} else {
 		kind, ref, commit, err = s.pickCopy(b, c, p, mirror, resolved)
 		if p.clone != nil && resolved.MirrorRepo == "" {
 			// A REGISTERED CLONE stands in for the URL the manifest names, so a copy read from the clone's
@@ -343,16 +368,16 @@ func (s *Store) resolvePatchBranch(b budget, c Addr, p *checkoutPlan, upstream, 
 	}
 	switch {
 	case err != nil:
-		return nil, "could not read the patch branch " + c.Raw + ": " + oneLine(err) + localRetry, fetchErr
+		return nil, "could not read the patch branch " + c.Raw + ": " + oneLine(err) + localRetry, fetchErr, nil
 	case kind == refUnresolved && fetchErr != "":
 		return nil, "the patch branch's ?ref=" + c.Ref + " is not in this machine's copy of " + c.Repo + ", and " +
-			fetchFailed(fetchErr), fetchErr
+			fetchFailed(fetchErr), fetchErr, nil
 	case kind == refUnresolved:
 		return nil, "the patch branch's ?ref=" + c.Ref + " names no local branch, remote-tracking branch, tag or commit of " +
-			c.Repo + " — " + s.patchBranchDelivery(c), ""
+			c.Repo + " — " + s.patchBranchDelivery(c), "", nil
 	case kind == refOther:
 		return nil, "the patch branch's ?ref=" + c.Ref + " names neither a branch, a tag nor a full commit of " + c.Repo +
-			" — name the branch", ""
+			" — name the branch", "", nil
 	}
 	held := mirror
 	if resolved.MirrorRepo != "" {
@@ -360,7 +385,7 @@ func (s *Store) resolvePatchBranch(b budget, c Addr, p *checkoutPlan, upstream, 
 	}
 	sc, err := newScratchOf(s.git(), b, s.mirrorPath(upstream), held)
 	if err != nil {
-		return nil, "could not ask for the patch branch's merge base: " + oneLine(err) + localRetry, fetchErr
+		return nil, "could not ask for the patch branch's merge base: " + oneLine(err) + localRetry, fetchErr, nil
 	}
 	defer sc.remove()
 	out, code, err := sc.gitStatus("", "merge-base", commit, tip)
@@ -368,12 +393,12 @@ func (s *Store) resolvePatchBranch(b budget, c Addr, p *checkoutPlan, upstream, 
 	case code == 1:
 		return nil, "the patch branch " + c.Raw + " (" + shortCommit(commit) + ") shares no history with " + upstream +
 			" — git refuses to merge unrelated histories; a patch branch is a branch whose history includes the " +
-			"upstream's: start it from an upstream commit and merge the upstream into it", fetchErr
+			"upstream's: start it from an upstream commit and merge the upstream into it", fetchErr, nil
 	case err != nil:
-		return nil, "could not ask for the patch branch's merge base with " + upstream + ": " + oneLine(err) + localRetry, fetchErr
+		return nil, "could not ask for the patch branch's merge base with " + upstream + ": " + oneLine(err) + localRetry, fetchErr, nil
 	}
 	resolved.Ref, resolved.Commit, resolved.Base = ref, commit, strings.TrimSpace(out)
-	return resolved, "", fetchErr
+	return resolved, "", fetchErr, nil
 }
 
 // resolvePatchBranchRef is THE ONE RESOLUTION of a patch branch's ?ref=, read in the patch branch's mirror with no

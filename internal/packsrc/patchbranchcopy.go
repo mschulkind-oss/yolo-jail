@@ -142,11 +142,20 @@ func (s *Store) patchBranchFetch(b budget, a Addr, mode fetchMode, now time.Time
 }
 
 func (s *Store) patchBranchFetchWith(b budget, a Addr, mode fetchMode, now time.Time, once fetchOnce, acrossCalls bool, coalescer *CheckCoalescer) error {
+	return s.patchBranchFetchWait(b, a, mode, now, once, acrossCalls, nil, coalescer)
+}
+
+func (s *Store) patchBranchFetchWait(b budget, a Addr, mode fetchMode, now time.Time, once fetchOnce, acrossCalls bool, waiting func(string), coalescer *CheckCoalescer) error {
 	key := patchBranchFetchKey{storeDir: s.Dir, repo: a.Repo, remoteTracking: mode.remoteTracking}
 	if coalescer != nil && !s.NoWait {
 		_, err := coalesceDo(coalescer, s.parentCtx(), key, func(ctx context.Context) (struct{}, error) {
 			cs := *s
 			cs.Ctx = ctx
+			unlock, err := cs.lockMirror(a.Repo, waiting)
+			if err != nil {
+				return struct{}{}, err
+			}
+			defer unlock()
 			fb := b
 			fb.ctx = ctx
 			mode := mode
@@ -168,6 +177,11 @@ func (s *Store) patchBranchFetchWith(b budget, a Addr, mode fetchMode, now time.
 			return f.err
 		}
 	}
+	unlock, err := s.lockMirror(a.Repo, waiting)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	mode.always = true
 	step := s.fetchStep(b, a.Repo, []Addr{a}, mode, now)
 	if once != nil {

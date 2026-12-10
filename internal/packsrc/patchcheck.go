@@ -130,6 +130,9 @@ type CheckOptions struct {
 	// ref, and one that does not finish is a failed check (CheckFound.FetchErr), never an error. A mirror
 	// with no held copy keeps the store's own budget, since nothing can stand in for it.
 	Check *PackCheck
+	// Coalescer, when non-nil, singleflights patch-branch repository fetches across concurrent
+	// checks within one launch pool run.
+	Coalescer *CheckCoalescer
 }
 
 // CheckResult is what CheckPatched did.
@@ -239,7 +242,7 @@ func (s *Store) CheckPatched(w PatchedWant, opts CheckOptions) CheckResult {
 				c, _ := ParseFrom(w.PatchBranch, w.PatchBranchDir) // Inputs parsed it
 				patchBranch = &c
 			}
-			found = s.findCandidates(addr, follow, w.Base, patchBranch, clone, opts.Force || opts.FreshAfter != nil, now(), waiting, once, opts.Check)
+			found = s.findCandidates(addr, follow, w.Base, patchBranch, clone, opts.Force || opts.FreshAfter != nil, now(), waiting, once, opts.Check, opts.Coalescer)
 		}
 		if found.unchecked != "" {
 			// THE DEADLINE ENDED THE WAIT FOR THE MIRROR LOCK: nothing was fetched or listed, so the attempt's
@@ -323,7 +326,7 @@ func keepListedOutcomes(outcomes []EntryOutcome, list []ListEntry) []EntryOutcom
 // findCandidates is the check's fetch and ref rule, under the mirror's lock, with no checkout: the
 // fetch step, then the ref read afresh, the series' base made present, and the walk's list.
 func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBranch *Addr, clone cloneChoice, force bool, now time.Time,
-	waiting func(string), once fetchOnce, check *PackCheck) CheckFound {
+	waiting func(string), once fetchOnce, check *PackCheck, coalescer *CheckCoalescer) CheckFound {
 	var found CheckFound
 	var plan *checkoutPlan
 	if patchBranch != nil {
@@ -375,19 +378,8 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 	if err := errors.Join(step.fetchErr, step.probeErr); err != nil {
 		found.FetchErr = oneLine(err)
 	}
-	// THEN EVERY MIRROR THE REST READS, the upstream's again among them, taken together in lockMirrors' one
-	// order (holding the upstream's while asking for the others could deadlock with a walk that takes them
-	// sorted). The upstream's ref is read afresh below, so a fetch another process ran in between is simply
-	// seen. This wait is not the upstream's probe or fetch, so the store's own context bounds it, as the
-	// patch branch's fetch and a replay's locks are bounded (LPC-D3, docs/reference/local-pack-clones.md#parallelism-and-the-deadline).
-	if all := mirrorsOf(a.Repo, patchBranch, plan); len(all) > 1 {
-		unlock()
-		if unlock, err = s.lockMirrors(all, waiting); err != nil {
-			return lockFailed(err)
-		}
-	}
-	defer unlock()
 	if !mirrorExists(mirror) {
+		unlock()
 		found.Problem = "this machine has never fetched " + a.Repo + ", and " + fetchFailed(found.FetchErr)
 		return found
 	}
@@ -400,9 +392,11 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 	kind, name, tip, baseLookup, err := s.classifyRefAnd(mirror, a.Ref, also...)
 	switch {
 	case err != nil:
+		unlock()
 		found.Problem = oneLine(err)
 		return found
 	case kind == refUnresolved:
+		unlock()
 		if found.FetchErr != "" {
 			found.Problem = "?ref=" + a.Ref + " is not in this machine's copy of " + a.Repo + ", and " +
 				fetchFailed(found.FetchErr)
@@ -412,18 +406,24 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 		}
 		return found
 	case kind == refOther:
+		unlock()
 		found.Problem = "?ref=" + a.Ref + " names neither a branch, a tag nor a full commit of " + a.Repo +
 			" (HEAD moves with its branch and an abbreviated commit names nothing that holds) — name a " +
 			"branch to follow, or a tag or a full commit to hold at"
 		return found
 	}
 	found.Tip = tip
-	// A PATCH BRANCH (patchbranch.go): fetched from its own repository into this mirror, under this lock and
-	// budget, whenever a check runs, and resolved to a commit and its merge base with the tip, which
-	// is its base from here on. A fetch that fails is this check's failed fetch, and the copy the
-	// mirror holds answers meanwhile, as the upstream's does.
+	// A PATCH BRANCH (patchbranch.go): fetched from its own repository into this mirror (coalesced
+	// across concurrent checks when a CheckCoalescer is supplied), without holding the upstream
+	// mirror lock across the network fetch, then resolved under shared mirror locks. A fetch that
+	// fails is this check's failed fetch, and the copy the mirror holds answers meanwhile, as the
+	// upstream's does.
 	if patchBranch != nil {
-		resolved, why, fetchErr := s.resolvePatchBranch(b, *patchBranch, plan, a.Repo, tip, now, once)
+		unlock()
+		resolved, why, fetchErr, lockHeld := s.resolvePatchBranch(b, *patchBranch, plan, a.Repo, tip, now, once, waiting, coalescer)
+		if lockHeld != nil {
+			return lockFailed(lockHeld)
+		}
 		if fetchErr != "" {
 			if found.FetchErr != "" {
 				found.FetchErr += "; " + fetchErr
@@ -442,19 +442,22 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 			resolved.CloneSkipped = clone.skip
 		}
 		found.PatchBranch, base = resolved, resolved.Base
-	} else if base != "" {
-		// AN UNMODIFIED EXTENSION has no series, so no base to make present
-		// (docs/reference/pi-extension-store-builds.md §4.2): its walk's list is every entry the follow
-		// rule names.
-		why, fetchErr := s.ensureBase(b, mirror, a, base, found.FetchErr, baseLookup)
-		if fetchErr != "" {
-			// THE BASE'S OWN FETCH COULD NOT REACH THE UPSTREAM: a failed fetch, as the step's would be,
-			// never the verdict that the upstream lacks the commit.
-			found.FetchErr = fetchErr
-		}
-		if why != "" {
-			found.Problem = why
-			return found
+	} else {
+		defer unlock()
+		if base != "" {
+			// AN UNMODIFIED EXTENSION has no series, so no base to make present
+			// (docs/reference/pi-extension-store-builds.md §4.2): its walk's list is every entry the follow
+			// rule names.
+			why, fetchErr := s.ensureBase(b, mirror, a, base, found.FetchErr, baseLookup)
+			if fetchErr != "" {
+				// THE BASE'S OWN FETCH COULD NOT REACH THE UPSTREAM: a failed fetch, as the step's would be,
+				// never the verdict that the upstream lacks the commit.
+				found.FetchErr = fetchErr
+			}
+			if why != "" {
+				found.Problem = why
+				return found
+			}
 		}
 	}
 	switch kind {
@@ -471,6 +474,13 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 		found.RefKind = "commit"
 		found.List = []ListEntry{{Commit: tip}}
 		return found
+	}
+	if patchBranch != nil {
+		runlock, err := s.rlockMirrors([]string{a.Repo}, waiting)
+		if err != nil {
+			return lockFailed(err)
+		}
+		defer runlock()
 	}
 	found.RefKind = "branch"
 	var versions []taggedVersion
