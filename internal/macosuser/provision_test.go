@@ -1022,17 +1022,63 @@ func TestScriptOutcomesReachRunProvisionStage(t *testing.T) {
 		name, setup, loggerFailure string
 		wantContinue               bool
 		wantStatus                 int
+		wantOut, forbidOut         string
 	}{
-		{"refusal without marker", "exit 78", "marker", false, provision.StageRefusedStatus},
-		{"refusal", "exit 78", "", false, provision.StageRefusedStatus},
-		{"reset failure", "true", "reset", false, provision.StageLogFailedStatus},
-		{"tee failure", "true", "tee", false, provision.StageInterruptedStatus},
-		{"ordinary failure without marker", "exit 7", "marker", false, provision.StageLogFailedStatus},
-		{"accepted degraded setup", "exit 7", "", true, 0},
-		{"success", "true", "", true, 0},
+		{"refusal without marker", "exit 78", "marker", false, provision.StageRefusedStatus, "", ""},
+		{"refusal", "exit 78", "", false, provision.StageRefusedStatus, "", ""},
+		{"reset failure", "true", "reset", false, provision.StageLogFailedStatus, "permissions or free disk space", ""},
+		{"interrupted tee writer", "true", "tee", false, provision.StageInterruptedStatus, "interrupted", "permissions or free disk space"},
+		{"unwritable log during tee", "true", "unwritable", false, provision.StageLogFailedStatus, "permissions or free disk space", "interrupted"},
+		{"ordinary failure without marker", "exit 7", "marker", false, provision.StageLogFailedStatus, "permissions or free disk space", ""},
+		{"accepted degraded setup", "exit 7", "", true, 0, "", ""},
+		{"success", "true", "", true, 0, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assertScriptOutcome(t, tc.setup, tc.loggerFailure, nil, tc.wantContinue, tc.wantStatus)
+			out := assertScriptOutcome(t, tc.setup, tc.loggerFailure, nil, tc.wantContinue, tc.wantStatus)
+			if tc.wantOut != "" && !strings.Contains(out, tc.wantOut) {
+				t.Errorf("output missing %q:\n%s", tc.wantOut, out)
+			}
+			if tc.forbidOut != "" && strings.Contains(out, tc.forbidOut) {
+				t.Errorf("output unexpectedly contains %q:\n%s", tc.forbidOut, out)
+			}
+		})
+	}
+}
+
+func TestStageInterruptedStatusStopsWithoutFallingThroughAndRespectsEnding(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		ending bool
+	}{
+		{"not ending", false},
+		{"ending", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var console bytes.Buffer
+			d := Deps{
+				Run:        func([]string) int { return provision.StageInterruptedStatus },
+				RemoveFile: func(string) bool { return true },
+				ReadFile:   func(string) (string, bool) { return "", true },
+				Ending:     func() (int, bool) { return 0, tc.ending },
+			}
+			if runProvisionStage(d, printer{w: &console}, RunPlan{Workspace: t.TempDir()}) {
+				t.Fatalf("StageInterruptedStatus let the launch continue:\n%s", console.String())
+			}
+			got := console.String()
+			if tc.ending {
+				if got != "" {
+					t.Errorf("expected suppressed output when Deps.Ending is true, got:\n%s", got)
+				}
+				return
+			}
+			if !strings.Contains(got, "interrupted") {
+				t.Errorf("expected interrupted stop message, got:\n%s", got)
+			}
+			for _, forbid := range []string{"never ran", "permissions or free disk space"} {
+				if strings.Contains(got, forbid) {
+					t.Errorf("output unexpectedly contains %q:\n%s", forbid, got)
+				}
+			}
 		})
 	}
 }
@@ -1045,7 +1091,7 @@ func TestExecLayerRefusedStatusWithoutWrapperStillNeverRan(t *testing.T) {
 	}
 }
 
-func assertScriptOutcome(t *testing.T, setup, loggerFailure string, stdin *os.File, wantContinue bool, wantStatus int) {
+func assertScriptOutcome(t *testing.T, setup, loggerFailure string, stdin *os.File, wantContinue bool, wantStatus int) string {
 	t.Helper()
 	ws := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(ws, ".yolo", "logs"), 0755); err != nil {
@@ -1056,8 +1102,8 @@ func assertScriptOutcome(t *testing.T, setup, loggerFailure string, stdin *os.Fi
 body=$(cat)
 case "$5" in
 --reset) [ "$FAIL_LOG" = reset ] && exit 1; printf '%s\n' "$body" > "$3/.yolo/logs/startup.log";;
---tee) printf '%s\n' "$body"; [ "$FAIL_LOG" = tee ] && exit 1; printf '%s\n' "$body" >> "$3/.yolo/logs/startup.log";;
-*) [ "$FAIL_LOG" = marker ] && exit 1; printf '%s\n' "$body" >> "$3/.yolo/logs/startup.log";;
+--tee) printf '%s\n' "$body"; { [ "$FAIL_LOG" = tee ] || [ "$FAIL_LOG" = unwritable ]; } && exit 1; printf '%s\n' "$body" >> "$3/.yolo/logs/startup.log";;
+*) { [ "$FAIL_LOG" = marker ] || [ "$FAIL_LOG" = unwritable ]; } && exit 1; printf '%s\n' "$body" >> "$3/.yolo/logs/startup.log";;
 esac
 `
 	if err := os.WriteFile(filepath.Join(bin, "yolo"), []byte(logger), 0755); err != nil {
@@ -1093,4 +1139,5 @@ esac
 	if actualStatus != wantStatus {
 		t.Fatalf("wrapper status = %d, want %d; %s", actualStatus, wantStatus, console.String())
 	}
+	return console.String()
 }
