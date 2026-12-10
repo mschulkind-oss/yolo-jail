@@ -103,6 +103,7 @@ func TestLauncherToKeeperHandoffSpans(t *testing.T) {
 		"launch.keeper_write_plan",
 		"launch.keeper_spawn",
 		"launch.await_keeper_started",
+		"launch.await_container_spawned",
 	}
 	prevEnd := -1
 	for _, name := range wantOrdered {

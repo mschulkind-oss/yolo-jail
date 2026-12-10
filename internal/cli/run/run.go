@@ -3454,12 +3454,24 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			awaitKeeperStarted = nil
 		}
 	}
+	// launch.await_container_spawned covers the wait from the keeper's started to the container's
+	// spawned event (or the relay's end), so the launcher's critical path has no unspanned gap.
+	var awaitContainerSpawned interface{ End() }
+	endAwaitContainerSpawned := func() {
+		if awaitContainerSpawned != nil {
+			awaitContainerSpawned.End()
+			awaitContainerSpawned = nil
+		}
+	}
 	// The jail's own lines go to its writers (JailStdout, JailStderr): this process's, unless the
 	// caller's jail prints progress for another command — the host floor's capture and build jails —
 	// or keeps them apart from its own, as a build jail's act does (cli's jailTail).
 	ready := kp.relay(o.Stdout, o.Stderr, o.jailStdout(), o.jailStderr(), keeperEvents{
 		started: func(pid int) {
 			endAwaitKeeperStarted()
+			if sp := o.Perf.Span("launch.await_container_spawned"); sp != nil {
+				awaitContainerSpawned = sp
+			}
 			keeperStarted = true
 			// The keeper took the jail's liveness lock before it said started (keeper.run), so a
 			// launch that takes the project lock next sees it (UHP-D20). This launch's own relay
@@ -3468,6 +3480,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			o.pr(o.Stderr).printf("[dim]Started the background yolo process (pid %d).[/dim]", pid)
 		},
 		spawned: func() {
+			endAwaitContainerSpawned()
 			o.Perf.Mark("jail_main.spawned")
 			// The launch's fate is known: its runtime is spawned (launchrecord.go).
 			o.recordLaunchOutcome(launchStarted, -1)
@@ -3488,6 +3501,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		},
 	})
 	endAwaitKeeperStarted()
+	endAwaitContainerSpawned()
 	_ = kp.progress.Close()
 	if !ready {
 		// The keeper ended before the jail was ready: a boot that refused, a runtime that would
