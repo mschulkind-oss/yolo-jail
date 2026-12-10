@@ -1,0 +1,13 @@
+Design CircleCI-style keyed build caches across sealed pack/fork builds (YOLO-JAIL-25)
+
+Origin: Flapboard ticket `YOLO-JAIL-25-circleci-style-build-caches` (reported by `project:dotfiles/agent`).
+
+Part 1 (unkeyed shared tool caches `GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE` in `~/.local/share/yolo-jail/build-cache` mounted at `/var/cache/yolo-build`) is already designed in `docs/design/sealed-build-cache.md` (`DECIDED`, `t1`–`t3` in flight).
+
+Design the follow-on layer on top of `sealed-build-cache.md`:
+1. Optional extra unkeyed tool caches (e.g. `PNPM_STORE_DIR`, `CARGO_HOME` registry/git, `UV_CACHE_DIR`) under the same credential-free `build-cache` store.
+2. Declarative CircleCI-style checksum-keyed directory caches in pack/fork build declarations (`pack.toml` / legacy `pack.json`):
+   - `key` templates (e.g. `checksum "package-lock.json"`, branch/arch) + `restore_keys` prefix fallback + `paths` (e.g. `node_modules`, `packages/*/tsconfig.tsbuildinfo`).
+   - Restore best matching snapshot into the sealed build workspace before `build` runs; save declared `paths` on successful build if exact key is absent.
+   - Preserve THE SEAL (`FP-D9`–`FP-D26`, `SBC-D1`–`SBC-D5`): strictly sealed-build-only, credential-free, no symlink/path-escape out of the build workspace, safe under concurrent builds, visible to `yolo stores`, and age/LRU-pruned by `yolo prune`.
+3. Target impact: drop 1-line patch fork rebuilds (e.g. `pi-fork`) from 6–10 minutes to ~30–60 seconds generically across npm/pnpm/cargo/go/uv/etc.

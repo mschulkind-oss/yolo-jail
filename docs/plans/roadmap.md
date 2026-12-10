@@ -105,7 +105,12 @@ approval gates for external tools, automatic disk maintenance, and optional non-
    one dedicated, credential-free, yolo-owned persistent Go/npm cache store (`~/.local/share/yolo-jail/build-cache`
    mounted at `/var/cache/yolo-build` with `GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE`, and `npm_config_cache`),
    accounted for in the persistence map and seal contract and visible to `yolo stores` and `yolo prune` (Tasks
-   `t1`–`t3` in [the companion plan](../design/sealed-build-cache-plan.md)).
+   `t1`–`t3` in [the companion plan](../design/sealed-build-cache-plan.md)). Follow-on:
+   [CircleCI-style keyed build caches and extra tool caches for sealed builds (`CBC-D1`–`CBC-D7`)](../design/circleci-style-build-caches.md#6-decision-ledger) —
+   `DECIDED` (designer decisions from 2026-12-10, reversible by the owner): extend `build-cache/` with pnpm,
+   uv, and Cargo registry/git caches and add host-side, checksum-keyed directory snapshots in
+   `~/.local/share/yolo-jail/build-cache-keyed/` declared via `build_caches` in `pack.toml`/`pack.json`,
+   visible to `yolo stores` and LRU/age-pruned by `yolo prune`.
 
 8. [The approval and broker foundation](../design/boundary-broker.md#11-the-build-in-the-maintainers-five-steps) —
    close out remaining verification for
