@@ -79,16 +79,26 @@ func LoadLSPServers(e *Env) *jsonx.OrderedMap {
 // yolo writes the literal ${VAR} and the consuming agent resolves it.
 func (e *Env) LoadMCPServers() *jsonx.OrderedMap {
 	servers, skipped := e.mcpServersWith(e.Lookup)
+	platforms := activePlatforms(e)
 	for _, s := range skipped {
-		e.warn(s.notice())
+		e.reportMCPSkip(s, platforms)
 	}
 	return servers
 }
 
 // mcpSkip is one server the requires_env gate removed, and the variables it lacked.
 type mcpSkip struct {
-	name    string
-	missing []string
+	name     string
+	missing  []string
+	platform string
+}
+
+func (e *Env) reportMCPSkip(s mcpSkip, platforms map[string]bool) {
+	if s.platform != "" && !platforms[s.platform] {
+		e.note(s.notice())
+		return
+	}
+	e.warn(s.notice())
 }
 
 func (s mcpSkip) notice() string {
@@ -146,7 +156,13 @@ func (e *Env) mcpServersWith(lookup func(string) (string, bool)) (*jsonx.Ordered
 			}
 		}
 		if len(missing) > 0 {
-			skipped = append(skipped, mcpSkip{name: name, missing: missing})
+			var platform string
+			if p, hasPlat := cfg.Get("platform"); hasPlat {
+				if ps, ok := p.(string); ok {
+					platform = ps
+				}
+			}
+			skipped = append(skipped, mcpSkip{name: name, missing: missing, platform: platform})
 			servers.Delete(name)
 		} else {
 			// Strip requires_env, preserving other keys' order.
@@ -205,6 +221,7 @@ func loadMCPTables(e *Env) mcpTables {
 		e.recordMCPGated(agent, ownSkipped)
 	}
 	e.recordMCPGatedReach(t, agents)
+	platforms := activePlatforms(e)
 	for _, s := range skipped {
 		var got []string
 		for _, agent := range agents {
@@ -213,13 +230,56 @@ func loadMCPTables(e *Env) mcpTables {
 			}
 		}
 		if len(got) == 0 {
-			e.warn(s.notice())
+			e.reportMCPSkip(s, platforms)
 			continue
 		}
 		e.warn("Note: only " + strings.Join(got, ", ") + " gets the MCP server '" + s.name +
 			"', because only its provider sets " + strings.Join(s.missing, ", ") + ".")
 	}
 	return t
+}
+
+// activePlatforms returns the set of provider `platform` values used by any active agent
+// profile (primary or active set) in YOLO_USE_PROFILES / YOLO_PROFILES / YOLO_PROVIDERS.
+func activePlatforms(e *Env) map[string]bool {
+	out := map[string]bool{}
+	useProfiles := e.LoadUseProfiles()
+	if useProfiles.Len() == 0 {
+		return out
+	}
+	resolved := e.LoadProfiles()
+	providers := e.LoadProviders()
+	addProfile := func(profile string) {
+		if profile == "" {
+			return
+		}
+		provider := packload.ProviderFor(resolved, profile)
+		if provider == "" {
+			return
+		}
+		raw, ok := providers.Get(provider)
+		if !ok {
+			return
+		}
+		row, ok := raw.(*jsonx.OrderedMap)
+		if !ok {
+			return
+		}
+		if plat, has := row.Get("platform"); has {
+			if ps, ok := plat.(string); ok && ps != "" {
+				out[ps] = true
+			}
+		}
+	}
+	for _, profile := range packload.ProfileTable(useProfiles) {
+		addProfile(profile)
+	}
+	for _, set := range packload.ProfileSets(useProfiles) {
+		for _, profile := range set {
+			addProfile(profile)
+		}
+	}
+	return out
 }
 
 // recordMCPGated records the servers the requires_env gate removed from agent's table ("" for

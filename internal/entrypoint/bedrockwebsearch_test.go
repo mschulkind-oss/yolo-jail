@@ -269,3 +269,82 @@ func TestBedrockWebSearchPrecedenceOverTavilyAndOptOut(t *testing.T) {
 		}
 	})
 }
+
+func TestBedrockWebSearchMissingEnvWarningScopedToBedrockPlatform(t *testing.T) {
+	renderWithLogs := func(t *testing.T, packs []*packload.Pack, vars map[string]string) (stderr, logOnly string) {
+		t.Helper()
+		var errBuf, logBuf bytes.Buffer
+		e := &Env{
+			Home:      t.TempDir(),
+			Workspace: t.TempDir(),
+			Vars:      vars,
+			Stderr:    &errBuf,
+			LogOnly:   &logBuf,
+		}
+		ConfigurePackSurfaces(e, packs)
+		if failures := e.GenFailures(); len(failures) > 0 {
+			t.Fatalf("boot render failed: %v", failures)
+		}
+		return errBuf.String(), logBuf.String()
+	}
+
+	t.Run("quiet_on_terminal_when_no_agent_uses_bedrock_platform", func(t *testing.T) {
+		packs := capabilityPacks(t, "pi", "copilot-auth", "bedrock")
+		vars := bedrockSearchJailVars(t, packs, nil, map[string]string{"pi": "copilot"}, nil)
+		stderr, logOnly := renderWithLogs(t, packs, vars)
+		if strings.Contains(stderr, agentcoremcp.GatewayEnvVar) || strings.Contains(stderr, "agentcore-web-search") {
+			t.Errorf("stderr must not warn about agentcore-web-search when no active profile uses aws-bedrock:\n%s", stderr)
+		}
+		if !strings.Contains(logOnly, agentcoremcp.GatewayEnvVar) {
+			t.Errorf("boot.log (LogOnly) should record the informational note:\n%s", logOnly)
+		}
+	})
+
+	t.Run("quiet_on_terminal_when_no_profile_is_active", func(t *testing.T) {
+		packs := capabilityPacks(t, "claude", "bedrock")
+		vars := bedrockSearchJailVars(t, packs, nil, nil, nil)
+		stderr, logOnly := renderWithLogs(t, packs, vars)
+		if strings.Contains(stderr, agentcoremcp.GatewayEnvVar) {
+			t.Errorf("stderr must not warn when no profile uses aws-bedrock:\n%s", stderr)
+		}
+		if !strings.Contains(logOnly, agentcoremcp.GatewayEnvVar) {
+			t.Errorf("boot.log (LogOnly) should record the informational note:\n%s", logOnly)
+		}
+	})
+
+	t.Run("warns_on_terminal_when_active_profile_uses_bedrock_platform", func(t *testing.T) {
+		packs := capabilityPacks(t, "claude", "bedrock")
+		vars := bedrockSearchJailVars(t, packs, nil, map[string]string{"claude": "bedrock"}, nil)
+		stderr, _ := renderWithLogs(t, packs, vars)
+		if !strings.Contains(stderr, agentcoremcp.GatewayEnvVar) {
+			t.Errorf("stderr must warn when an active profile uses aws-bedrock:\n%s", stderr)
+		}
+	})
+
+	t.Run("warns_on_terminal_when_active_set_includes_bedrock_platform", func(t *testing.T) {
+		packs := capabilityPacks(t, "claude", "kilo", "bedrock")
+		vars := bedrockSearchJailVars(t, packs, nil, nil, nil)
+		use := jsonx.NewOrderedMap()
+		use.Set("claude", []any{"kilo", "bedrock"})
+		vars["YOLO_USE_PROFILES"] = dumpJSON(t, use)
+		stderr, _ := renderWithLogs(t, packs, vars)
+		if !strings.Contains(stderr, agentcoremcp.GatewayEnvVar) {
+			t.Errorf("stderr must warn when an active set includes aws-bedrock:\n%s", stderr)
+		}
+	})
+
+	t.Run("non_platform_mcp_server_still_warns_without_active_profile", func(t *testing.T) {
+		packs := capabilityPacks(t, "claude", "bedrock")
+		userMCP := jsonx.NewOrderedMap()
+		tav := jsonx.NewOrderedMap()
+		tav.Set("command", "npx")
+		tav.Set("args", []any{"-y", "tavily-mcp"})
+		tav.Set("requires_env", []any{"TAVILY_API_KEY"})
+		userMCP.Set("tavily", tav)
+		vars := bedrockSearchJailVars(t, packs, userMCP, nil, nil)
+		stderr, _ := renderWithLogs(t, packs, vars)
+		if !strings.Contains(stderr, "TAVILY_API_KEY") {
+			t.Errorf("stderr must still warn for non-platform-gated MCP server:\n%s", stderr)
+		}
+	})
+}
