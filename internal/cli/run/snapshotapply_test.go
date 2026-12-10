@@ -101,8 +101,8 @@ func TestApplyRefusesAnUnprovenSnapshotLaunchWithoutWriting(t *testing.T) {
 	}
 	delta := scopeDelta{label: "tasks", source: "tasks", files: []liveScopeFile{{Path: path, File: file, LiveScope: true}}}
 	err = o.applyStep(run, &applyChange{kind: changeScope, scope: delta}, time.Now().Add(30*time.Second))
-	if err == nil || !strings.Contains(err.Error(), "yolo stop") {
-		t.Fatalf("a forced step on an unproven launch must refuse naming the next step: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "started under an older yolo build; cannot update live") {
+		t.Fatalf("a forced step on an unproven launch must refuse with the older-build message: %v", err)
 	}
 	after, readErr := os.ReadFile(path)
 	if readErr != nil || !bytes.Equal(before, after) {

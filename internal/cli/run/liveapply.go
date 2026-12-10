@@ -319,7 +319,7 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 	rc := 0
 	restartOwed := false
 	for _, c := range result {
-		restartOwed = restartOwed || c.outcome == outcomeNextRestart
+		restartOwed = restartOwed || c.outcome == outcomeNextRestart || c.outcome == outcomeOlderAskPending
 		if c.outcome.pending() {
 			rc = 3
 		}
@@ -611,9 +611,8 @@ func (o *Options) applyStep(run *applyRun, c *applyChange, deadline time.Time) e
 				return &olderAskRefusal{err}
 			}
 			if len(files) == 0 {
-				live, err := unclassifiedSourceLifetime(source)
-				if err != nil || live {
-					return &olderAskRefusal{errors.New("old policy not replaced: live delivered scope became unknown; no grant write performed; run `yolo stop`, then `yolo`")}
+				if live, err := unclassifiedSourceLifetime(source); err != nil || live {
+					return &olderAskRefusal{errors.New("started under an older yolo build; cannot update live")}
 				}
 			}
 			if len(files) > 0 {
@@ -627,7 +626,7 @@ func (o *Options) applyStep(run *applyRun, c *applyChange, deadline time.Time) e
 							return &olderAskRefusal{err}
 						}
 						if err := o.checkOlderAsksLocked(c.grant.lp, sf); err != nil {
-							return &olderAskRefusal{fmt.Errorf("old policy not replaced: %w; no grant write performed; run `yolo stop`, then `yolo`", err)}
+							return &olderAskRefusal{errors.New("started under an older yolo build; cannot update live")}
 						}
 					}
 					return o.replaceGrantFiles(ctx, c)

@@ -119,7 +119,7 @@ func TestApplyStepReprovesDeliveredAsksUnderTheSourceLock(t *testing.T) {
 	delta := scopeDelta{label: "tasks", source: "tasks", desired: []string{"team:beta"}, files: []liveScopeFile{{Path: path, File: file, LiveScope: true}}}
 	run := &applyRun{cfg: cfg, rt: "podman", cname: "fixture-container", mode: applyMode{running: true}}
 	err = o.applyStep(run, &applyChange{kind: changeScope, scope: delta}, time.Now().Add(30*time.Second))
-	if err == nil || !strings.Contains(err.Error(), "old policy not replaced") {
+	if err == nil || !strings.Contains(err.Error(), "started under an older yolo build; cannot update live") {
 		t.Fatalf("err=%v, want the older-asks refusal", err)
 	}
 	after, readErr := os.ReadFile(path)
@@ -156,7 +156,7 @@ func TestApplyRefusesASourceWhoseRunningBrokerPredatesNever(t *testing.T) {
 			_, file := writeTasksScope(t, workspace, nil)
 			file.CallInput = input
 			err := brokerBlindToNever(file)
-			if tc.refused != (err != nil) || tc.refused && (!strings.Contains(err.Error(), "yolo stop") || !strings.Contains(err.Error(), "predates `never`")) {
+			if tc.refused != (err != nil) || tc.refused && !strings.Contains(err.Error(), "ignores allow.tasks.never; cannot update live") {
 				t.Fatalf("refused=%v want %v: %v", err != nil, tc.refused, err)
 			}
 			if tc.refused {
@@ -167,10 +167,45 @@ func TestApplyRefusesASourceWhoseRunningBrokerPredatesNever(t *testing.T) {
 				delta := scopeDelta{label: "tasks", source: "tasks", desired: []string{"team:beta"}, files: []liveScopeFile{{Path: path, File: written, LiveScope: true}}}
 				run := &applyRun{cfg: cfg, rt: "podman", cname: "fixture-container", mode: applyMode{running: true}}
 				err := o.applyStep(run, &applyChange{kind: changeScope, scope: delta}, time.Now().Add(30*time.Second))
-				if err == nil || !strings.Contains(err.Error(), "predates `never`") {
+				if err == nil || !strings.Contains(err.Error(), "ignores allow.tasks.never; cannot update live") {
 					t.Fatalf("the apply did not reach the fence: %v", err)
 				}
 			}
 		})
+	}
+}
+
+func TestOlderBrokerPolicyNoticeIsConciseAndJargonFree(t *testing.T) {
+	cfg := callBrokerApplyFixture(t)
+	workspace := t.TempDir()
+	path, file := writeTasksScope(t, workspace, nil)
+	swapSeam(t, &liveScopeFilesSeam, func(context.Context, string, string, string) ([]liveScopeFile, error) {
+		return []liveScopeFile{{Path: path, File: file, LiveScope: true}}, nil
+	})
+	o := &Options{Workspace: workspace}
+	run := &applyRun{cfg: cfg, rt: "podman", cname: "fixture-container", mode: applyMode{running: true}, current: cfg}
+	plan := o.applyPlan(run, nil)
+	var policyLine string
+	for _, line := range o.applyBlock(plan, "podman") {
+		if strings.Contains(line, "tasks policy:") {
+			policyLine = line
+		}
+	}
+	want := "~ tasks policy: kept old policy — started under an older yolo build; cannot update live"
+	if !strings.Contains(policyLine, want) {
+		t.Fatalf("applyBlock missing concise old-policy line %q:\n%s", want, strings.Join(o.applyBlock(plan, "podman"), "\n"))
+	}
+	for _, jargon := range []string{
+		"old policy not replaced",
+		"old policy has not been replaced",
+		"complete delivered asks",
+		"live source lease",
+		"no source authority",
+		"ancillary grant writes",
+		"yolo stop",
+	} {
+		if strings.Contains(policyLine, jargon) {
+			t.Errorf("policy line leaked jargon or repeated next step %q:\n%s", jargon, policyLine)
+		}
 	}
 }

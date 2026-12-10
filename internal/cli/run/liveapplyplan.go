@@ -60,7 +60,7 @@ func (a applyOutcome) String() string {
 	case outcomeSnapshotPending:
 		return "snapshot apply is not active; source authority unchanged"
 	case outcomeOlderAskPending:
-		return "old policy not replaced; stop this jail and relaunch with yolo"
+		return "kept old policy"
 	}
 	return "unknown"
 }

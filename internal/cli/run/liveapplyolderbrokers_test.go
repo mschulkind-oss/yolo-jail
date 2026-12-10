@@ -19,7 +19,7 @@ func wantBrokerSkewNote(t *testing.T, out, started, host string) {
 	t.Helper()
 	// The brokers are pinned to the yolo that started them (docs/reference/pinned-host-helpers.md
 	// section 6), so the note says plainly that they run it: no "may", no "still".
-	for _, want := range []string{"host brokers run yolo " + started + ", the build that started them", "this is yolo " + host, "yolo stop"} {
+	for _, want := range []string{"Host brokers are on yolo " + started + " (this is " + host + "); grants are checked by that older build.", "Next: run 'yolo stop' from this workspace when sessions finish, then relaunch with `yolo`."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the apply does not say %q:\n%s", want, out)
 		}
@@ -32,7 +32,7 @@ func wantBrokerSkewNote(t *testing.T, out, started, host string) {
 }
 
 // brokerSkewMarker is what the note always contains, and what a silent apply must not.
-const brokerSkewMarker = "host brokers run yolo"
+const brokerSkewMarker = "Host brokers are on yolo"
 
 // "Nothing to apply" under brokers an older yolo started names both yolos and the restart, and
 // never advises relaunching onto an older host yolo or the same one.

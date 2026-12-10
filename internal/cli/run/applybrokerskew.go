@@ -35,11 +35,11 @@ func (o *Options) noteBrokersStartedByAnOlderYolo(out printer, rt, cname string,
 	if started == "" || host == "" || host == "unknown" || !yoloVersionNewer(host, started) {
 		return
 	}
-	out.print("[dim]" + richtext.Escape(termsafe.Visible(fmt.Sprintf(
-		"This workspace's host brokers run yolo %s, the build that started them; this is yolo %s. "+
-			"A broker rereads your user config at every call as the yolo it runs reads it, so a grant "+
-			"in force here can still be refused there. To run them on this yolo, %s once its sessions "+
-			"are done, then launch again.", started, host, keyedStopRemedy(rt, cname)))) + "[/dim]")
+	out.print("[yellow]" + richtext.Escape(termsafe.Visible(fmt.Sprintf(
+		"Host brokers are on yolo %s (this is %s); grants are checked by that older build.",
+		started, host))) + "[/yellow]")
+	out.print("[dim]Next: run " + richtext.Escape(termsafe.Visible(keyedStopRemedy(rt, cname))) +
+		" when sessions finish, then relaunch with `yolo`.[/dim]")
 }
 
 // brokersStartedBy is the version of the yolo that started this workspace's host brokers, or "".

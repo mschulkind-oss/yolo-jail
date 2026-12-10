@@ -272,7 +272,7 @@ func workspaceAsksFromDelivered(d brokerscope.DeliveredAsks) (brokerscope.Worksp
 func (o *Options) applySnapshotScope(ctx context.Context, loophole string, f liveScopeFile) error {
 	return brokerscope.ReplacePolicyContext(ctx, f.Path, f.File, func(live brokerscope.File) (brokerscope.PolicySnapshot, error) {
 		if err := verifySnapshotConsumer(live); err != nil {
-			return brokerscope.PolicySnapshot{}, &olderAskRefusal{fmt.Errorf("old policy not replaced: %w; no source write performed; stop this jail with `yolo stop`, then relaunch with `yolo`", err)}
+			return brokerscope.PolicySnapshot{}, &olderAskRefusal{errors.New("started under an older yolo build; cannot update live")}
 		}
 		current, err := brokerscope.ReadPolicy(live, live.PolicySnapshot.DeclarationHash, live.PolicySnapshot.InputDigest)
 		if err != nil {

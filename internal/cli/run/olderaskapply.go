@@ -35,7 +35,7 @@ func (o *Options) olderSourcePrecheck(run *applyRun, source string) func(brokers
 					return &olderAskRefusal{err}
 				}
 				if err := o.checkOlderAsksLocked(lp, sf); err != nil {
-					return &olderAskRefusal{fmt.Errorf("old policy not replaced: %w; no source write performed; stop this jail with `yolo stop`, then relaunch with `yolo`", err)}
+					return &olderAskRefusal{errors.New("started under an older yolo build; cannot update live")}
 				}
 				return nil
 			}
@@ -55,7 +55,7 @@ func brokerBlindToNever(sf brokerscope.File) error {
 	if len(callbrokerinput.BrokersIgnoringNever([]brokerscope.LiveFile{{File: sf}})) == 0 {
 		return nil
 	}
-	return fmt.Errorf("the running %s broker was started by a yolo that predates `never`, so it ignores allow.%s.never; no write performed: stop this jail with `yolo stop`, then relaunch with `yolo`", sf.Source, sf.Source)
+	return fmt.Errorf("started under an older yolo build that ignores allow.%s.never; cannot update live", sf.Source)
 }
 
 func privateOlderInput(path string) ([]byte, error) {
@@ -186,7 +186,7 @@ func (o *Options) blockOlderAskApply(run *applyRun, plan []applyChange) []applyC
 		if err == nil {
 			continue
 		}
-		reason := "old policy has not been replaced; complete delivered asks are changed or unknown (" + err.Error() + "); no source authority or ancillary grant writes performed. Stop this jail with `yolo stop`, then relaunch with `yolo`"
+		reason := "started under an older yolo build; cannot update live"
 		for i := range plan {
 			c := &plan[i]
 			affected := c.scope.source == lp.CallBroker.Source || c.grant.lp != nil && c.grant.lp.Name == lp.Name || c.key == "requests" && (snapshotRequestLabel(c.label, lp.CallBroker.Source) || snapshotRequestLabel(c.label, lp.Pack))
@@ -194,7 +194,7 @@ func (o *Options) blockOlderAskApply(run *applyRun, plan []applyChange) []applyC
 				c.outcome, c.reason = outcomeOlderAskPending, reason
 			}
 		}
-		plan = append(plan, applyChange{kind: changeKey, sign: "~", label: lp.Name + " old policy", scope: scopeDelta{source: lp.CallBroker.Source}, outcome: outcomeOlderAskPending, reason: reason})
+		plan = append(plan, applyChange{kind: changeKey, sign: "~", label: lp.Name + " policy", scope: scopeDelta{source: lp.CallBroker.Source}, outcome: outcomeOlderAskPending, reason: reason})
 	}
 	return plan
 }
