@@ -93,11 +93,12 @@ var alwaysTmpfsDirs = []string{"/run", "/dev/shm"}
 // are private directories of its own workspace (sealedStores), and no pack's machine-scope
 // directory is bound, so the map says this workspace for the two and names none of the rest.
 type persistenceSources struct {
-	cacheSource      string
-	miseSource       string
-	cacheRelocations []config.CacheRelocation
-	hostCASAliases   []hostcas.Disposition
-	scratchID        string
+	cacheSource            string
+	miseSource             string
+	sealedBuildCacheSource string
+	cacheRelocations       []config.CacheRelocation
+	hostCASAliases         []hostcas.Disposition
+	scratchID              string
 	// home is the host directory the launch binds as its home (Options.homeDir), every caller's
 	// one spelling of it: there is no default, so no second spelling of the bound home can drift.
 	home string
@@ -163,6 +164,9 @@ func persistenceMapForSources(rt string, cfg *jsonx.OrderedMap, packs []*packloa
 	if sealed {
 		add(home(".cache"), jailcontent.PathWorkspaceDurable, cacheSource)
 		add("/mise", jailcontent.PathWorkspaceDurable, miseSource)
+		if sources.sealedBuildCacheSource != "" {
+			add(sealedBuildCacheContainerDir, jailcontent.PathInternal, sources.sealedBuildCacheSource)
+		}
 	} else {
 		add(home(".cache"), jailcontent.PathMachineDurable, cacheSource)
 		for _, dir := range packload.SharedDirs(packs) {

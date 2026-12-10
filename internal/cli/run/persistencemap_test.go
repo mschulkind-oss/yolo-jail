@@ -52,6 +52,7 @@ func TestThePersistenceMapIsTheMountPlan(t *testing.T) {
 		{"podman-tmpfs", "podman", "tmpfs", false},
 		{"apple-container", "container", "", false},
 		{"podman-sealed", "podman", "", true},
+		{"apple-container-sealed", "container", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := evalTempDir(t)
@@ -70,10 +71,12 @@ func TestThePersistenceMapIsTheMountPlan(t *testing.T) {
 			in.writableHomeDirs = persistenceWritableHomeDirs(cfg, packs)
 			in.durableDir = durable.ContainerJailPath
 			if tc.sealed {
-				// The two private stores Run hands a sealed launch (sealedStores), by their paths.
+				// The two private stores Run hands a sealed launch (sealedStores), by their paths,
+				// plus the dedicated persistent build cache (SBC-D1, SBC-D2).
 				in.sealed = true
 				in.cacheDir = filepath.Join(paths.WorkspaceStateDir("/ws"), sealedCacheLeaf)
 				in.miseStore = filepath.Join(paths.WorkspaceStateDir("/ws"), sealedMiseLeaf)
+				in.sealedBuildCache = paths.SealedBuildCacheDir()
 			}
 			argv := o.assembleRunCmd(in)
 			miseSource := in.miseSource("")
@@ -82,7 +85,8 @@ func TestThePersistenceMapIsTheMountPlan(t *testing.T) {
 			}
 			m := persistenceMapForSources(tc.rt, cfg, packs, "/ws", tc.sealed, persistenceSources{
 				cacheSource: in.cacheSource(), miseSource: miseSource,
-				cacheRelocations: in.cacheRelocations, hostCASAliases: in.hostCASAlias, scratchID: scratchID,
+				sealedBuildCacheSource: in.sealedBuildCache,
+				cacheRelocations:       in.cacheRelocations, hostCASAliases: in.hostCASAlias, scratchID: scratchID,
 				home: "/ws/.yolo/home",
 			}, in.cname)
 			if m == nil {
@@ -278,6 +282,52 @@ func TestMacosUserHasNoPersistenceMapYet(t *testing.T) {
 	}
 }
 
+func TestPersistenceMapSealedBuildCache(t *testing.T) {
+	cfg, packs := persistenceFixture(t, "")
+	for _, tc := range []struct {
+		name                   string
+		sealed                 bool
+		sealedBuildCacheSource string
+		wantPresent            bool
+	}{
+		{"sealed with source", true, "/host/build-cache", true},
+		{"sealed without source", true, "", false},
+		{"unsealed with source", false, "/host/build-cache", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := persistenceMapForSources("podman", cfg, packs, "/ws", tc.sealed, persistenceSources{
+				home:                   "/ws/.yolo/home",
+				sealedBuildCacheSource: tc.sealedBuildCacheSource,
+			})
+			var found *jailcontent.PersistentPath
+			for i := range m.Paths {
+				if m.Paths[i].Path == sealedBuildCacheContainerDir {
+					found = &m.Paths[i]
+					break
+				}
+			}
+			if !tc.wantPresent {
+				if found != nil {
+					t.Fatalf("got %+v for %s, want absent", *found, sealedBuildCacheContainerDir)
+				}
+				if got := m.HostSources[sealedBuildCacheContainerDir]; got != "" {
+					t.Fatalf("HostSources[%q] = %q, want empty", sealedBuildCacheContainerDir, got)
+				}
+				return
+			}
+			if found == nil {
+				t.Fatalf("missing %s in persistence map", sealedBuildCacheContainerDir)
+			}
+			if found.Class != jailcontent.PathInternal {
+				t.Errorf("class = %s, want %s", found.Class, jailcontent.PathInternal)
+			}
+			if got := m.HostSources[sealedBuildCacheContainerDir]; got != tc.sealedBuildCacheSource {
+				t.Errorf("HostSources[%q] = %q, want %q", sealedBuildCacheContainerDir, got, tc.sealedBuildCacheSource)
+			}
+		})
+	}
+}
+
 // persistenceFixture is the config and packs both tests use: the official claude pack (one
 // writable dir and one machine-scope shared dir) and a writable_home_dirs entry, so every
 // source of a writable home mount is represented.
@@ -343,6 +393,8 @@ func expectedClassBySource(mt writableMount, in *assembleInput, scratchID string
 		// The workspace's own state dir beyond its home overlay: a sealed build's private
 		// ~/.cache and /mise (sealedStores).
 		return jailcontent.PathWorkspaceDurable, true
+	case in.sealed && in.sealedBuildCache != "" && mt.src == in.sealedBuildCache:
+		return jailcontent.PathInternal, true
 	case strings.HasPrefix(mt.src, paths.GlobalStorage()+"/"), mt.src == in.miseStore, mt.src == miseStoreVolume:
 		return jailcontent.PathMachineDurable, true
 	}

@@ -83,6 +83,13 @@ func (f sealFixture) launch(t *testing.T, sealed bool) (argv []string, ws, home,
 func (f sealFixture) launchStreams(t *testing.T, sealed bool) (argv []string, ws, home, stdoutText, stderrText string) {
 	t.Helper()
 	home = packHome(t)
+	f.prepareHome(t, home)
+	argv, ws, stdoutText, stderrText = f.launchInHome(t, home, sealed)
+	return argv, ws, home, stdoutText, stderrText
+}
+
+func (f sealFixture) prepareHome(t *testing.T, home string) {
+	t.Helper()
 	previousModules := loopholes.SnapshotPackModules()
 	t.Cleanup(previousModules)
 	byName := make(map[string]*packload.Pack)
@@ -125,6 +132,10 @@ func (f sealFixture) launchStreams(t *testing.T, sealed bool) (argv []string, ws
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(f.config), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (f sealFixture) launchInHome(t *testing.T, home string, sealed bool) (argv []string, ws, stdoutText, stderrText string) {
+	t.Helper()
 	// Resolved like packHome's home and dispatchOptions' repo root: every -v source is compared
 	// against it, and on darwin t.TempDir() is under a /var symlink the launch may resolve.
 	ws = floortest.ResolvedTemp(t)
@@ -185,7 +196,7 @@ func (f sealFixture) launchStreams(t *testing.T, sealed bool) (argv []string, ws
 		t.Fatalf("the launch (sealed=%v) never ran its runtime (%v)\nstdout:\n%s\nstderr:\n%s",
 			sealed, err, stdout.String(), stderr.String())
 	}
-	return strings.Split(strings.TrimRight(string(raw), "\n"), "\n"), ws, home, stdout.String(), stderr.String()
+	return strings.Split(strings.TrimRight(string(raw), "\n"), "\n"), ws, stdout.String(), stderr.String()
 }
 
 // sealCrossingsFixture is the fixture declaring every crossing FP-D9 and FP-D11 name: env_sources,
@@ -348,8 +359,21 @@ func sealWithin(dir, p string) bool {
 }
 
 func TestASealedLaunchHandsTheJailNoCrossing(t *testing.T) {
-	argv, ws, _, printed := sealedLaunch(t, true)
+	argv, ws, home, printed := sealedLaunch(t, true)
 	cname := yoloruntime.JailName(ws, "podman-self")
+
+	// SBC-D3: SealedBuildCacheDir() is strictly separate from GlobalCache, GlobalHome, GlobalMise,
+	// and every user-home config/credential directory.
+	buildCache := paths.SealedBuildCacheDir()
+	for _, forbidden := range []string{
+		paths.GlobalCache(), paths.GlobalHome(), paths.GlobalMise(),
+		filepath.Join(home, ".config"), filepath.Join(home, ".claude"),
+		filepath.Join(home, ".ssh"), filepath.Join(home, ".gitconfig"), filepath.Join(home, ".npmrc"),
+	} {
+		if sealWithin(forbidden, buildCache) || sealWithin(buildCache, forbidden) {
+			t.Errorf("SealedBuildCacheDir %q overlaps forbidden host path %q", buildCache, forbidden)
+		}
+	}
 
 	// -e: THE ALLOWLIST.
 	for _, e := range argvValues(argv, "-e") {
@@ -750,5 +774,61 @@ func TestEnsureSealedBuildCacheFailsLoudly(t *testing.T) {
 	}
 	if _, err := ensureSealedBuildCache(); err == nil {
 		t.Fatal("ensureSealedBuildCache() succeeded when GlobalStorage() is a file, want error")
+	}
+}
+
+func TestSealedBuildCacheReusedAcrossInvocations(t *testing.T) {
+	home := packHome(t)
+	sealCrossingsFixture.prepareHome(t, home)
+
+	// First sealed build in ws1: mounts paths.SealedBuildCacheDir() at /var/cache/yolo-build
+	// and writes a build artifact into go-build.
+	argv1, ws1, _, _ := sealCrossingsFixture.launchInHome(t, home, true)
+	cacheRoot := paths.SealedBuildCacheDir()
+	if got := sealedBindSources(argv1)["/var/cache/yolo-build"]; got != cacheRoot {
+		t.Fatalf("invocation 1 /var/cache/yolo-build source = %q, want %q", got, cacheRoot)
+	}
+	artifact := filepath.Join(cacheRoot, "go-build", "warm-artifact.txt")
+	if err := os.WriteFile(artifact, []byte("compiled-by-build-1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Second sealed build in a distinct workspace ws2 under the same HOME: mounts the exact same
+	// persistent host cache directory with the first build's artifact still present, while
+	// exposing zero host credentials, GlobalCache(), or user-home config.
+	argv2, ws2, _, _ := sealCrossingsFixture.launchInHome(t, home, true)
+	if ws1 == ws2 {
+		t.Fatalf("expected distinct workspaces for the two invocations, both got %q", ws1)
+	}
+	if got := sealedBindSources(argv2)["/var/cache/yolo-build"]; got != cacheRoot {
+		t.Fatalf("invocation 2 /var/cache/yolo-build source = %q, want %q", got, cacheRoot)
+	}
+	gotBytes, err := os.ReadFile(artifact)
+	if err != nil {
+		t.Fatalf("artifact written by invocation 1 missing after invocation 2: %v", err)
+	}
+	if string(gotBytes) != "compiled-by-build-1\n" {
+		t.Errorf("artifact contents = %q, want %q", string(gotBytes), "compiled-by-build-1\n")
+	}
+
+	for i, argv := range [][]string{argv1, argv2} {
+		for dest, src := range sealedBindSources(argv) {
+			if src == paths.GlobalCache() || src == paths.GlobalHome() || src == paths.GlobalMise() {
+				t.Errorf("invocation %d unexpectedly binds machine store %q at %s", i+1, src, dest)
+			}
+			for _, secretDir := range []string{".config", ".claude", ".ssh", ".npmrc"} {
+				if sealWithin(filepath.Join(home, secretDir), src) {
+					t.Errorf("invocation %d unexpectedly binds user-home %s (%q) at %s", i+1, secretDir, src, dest)
+				}
+			}
+		}
+		for _, hit := range argvCarrying(argv, sealFixtureSecrets...) {
+			t.Errorf("invocation %d argv carries user secret: %s", i+1, hit)
+		}
+	}
+	for _, root := range append(sealedJailReadable(ws1), append(sealedJailReadable(ws2), cacheRoot)...) {
+		for _, hit := range grepTree(t, root, sealFixtureSecrets...) {
+			t.Errorf("sealed readable tree %q carries user secret: %s", root, hit)
+		}
 	}
 }

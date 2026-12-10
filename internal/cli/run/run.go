@@ -2975,7 +2975,8 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}
 	}
 	sources := persistenceSources{cacheSource: cacheDir, miseSource: miseMountSource,
-		cacheRelocations: relocations, hostCASAliases: hostCAS, scratchID: scratchID}
+		sealedBuildCacheSource: sealedBuildCache,
+		cacheRelocations:       relocations, hostCASAliases: hostCAS, scratchID: scratchID}
 	agentsPath = filepath.Join(paths.AgentsDir(), cname)
 	in := &assembleInput{
 		cfg:                  cfg,
