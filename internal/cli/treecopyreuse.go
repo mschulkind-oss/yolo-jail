@@ -3,8 +3,8 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -17,6 +17,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/treedigest"
 )
 
 // treecopyreuse.go is the macos-user tree arm's copy (run.TreeBuildRequest.ReuseCopies): a patched
@@ -46,6 +47,7 @@ import (
 const (
 	treeCopyTreeLeaf  = "tree"
 	treeCopyLeaseLeaf = "lease"
+	treeCopyStampLeaf = "stamp"
 	treeCopyTmpPrefix = ".tmp-"
 	treeCopyReapLeaf  = ".reap-"
 )
@@ -63,9 +65,20 @@ func holdTreeCopyLease(f *os.File) {
 	heldTreeCopiesMu.Unlock()
 }
 
-// treeCopyFormat is folded into every copy's name. Bump it whenever what a copy holds for the same
-// entry changes (capture.CopyTree's modes or link handling), so no copy an older yolo made is handed.
-const treeCopyFormat = "tree-copy/1"
+// treeCopyFormat is folded into every copy's name and stamp. Bump it whenever what a copy holds
+// for the same entry changes (capture.CopyTree's modes or link handling), so no copy an older yolo
+// made is handed.
+const treeCopyFormat = "tree-copy/2"
+
+// treeCopyStamp records the identity and integrity digest of a reusable tree copy.
+type treeCopyStamp struct {
+	Format      string `json:"format"`
+	Key         string `json:"key"`
+	Prefix      string `json:"prefix"`
+	Ext         string `json:"ext"`
+	PatchDigest string `json:"patch_digest,omitempty"`
+	TreeDigest  string `json:"tree_digest"`
+}
 
 // treeCopyName is the directory name of the copy of entry key's prefix.
 func treeCopyName(key, prefix string) string {
@@ -98,17 +111,30 @@ func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string
 		return "", treeCopyStats{mode: "error"}, err
 	}
 
-	// UNDER THE EXTENSION'S LOCK: take the existing copy's lease, or make the directory a new copy
-	// goes into with its lease held; then reap what no launch holds.
+	patchDigest := ""
+	if series, err := f.ReadSeries(); err == nil {
+		patchDigest = series.Digest
+	}
+	want := treeCopyStamp{
+		Format:      treeCopyFormat,
+		Key:         key,
+		Prefix:      prefix,
+		Ext:         f.Key(),
+		PatchDigest: patchDigest,
+	}
+
+	// UNDER THE EXTENSION'S LOCK: take the existing copy's lease (after verifying its stamp and
+	// destination tree digest), or make the directory a new copy goes into with its lease held;
+	// then reap what no launch holds.
 	var tmp string
 	var lease *os.File
 	var reaped []string
 	err = withTreeCopyLock(slugDir, func() error {
 		keep := name
-		if l, ok := leaseTreeCopy(final); ok {
+		if l, ok := leaseTreeCopy(final, want); ok {
 			lease = l
 		} else {
-			// Anything at the final name that is not a whole, leasable copy is reaped like a stray.
+			// Anything at the final name that is not a whole, leasable, verified copy is reaped like a stray.
 			keep = ""
 			d, err := os.MkdirTemp(slugDir, treeCopyTmpPrefix)
 			if err != nil {
@@ -155,6 +181,24 @@ func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string
 		_ = os.RemoveAll(tmp)
 		return "", treeCopyStats{mode: "error"}, cerr
 	}
+	treeDigest, err := treedigest.Of(filepath.Join(tmp, treeCopyTreeLeaf))
+	if err != nil {
+		_ = lease.Close()
+		_ = os.RemoveAll(tmp)
+		return "", treeCopyStats{mode: "error"}, err
+	}
+	want.TreeDigest = treeDigest
+	stampBytes, err := json.Marshal(want)
+	if err != nil {
+		_ = lease.Close()
+		_ = os.RemoveAll(tmp)
+		return "", treeCopyStats{mode: "error"}, err
+	}
+	if err := os.WriteFile(filepath.Join(tmp, treeCopyStampLeaf), stampBytes, 0o644); err != nil {
+		_ = lease.Close()
+		_ = os.RemoveAll(tmp)
+		return "", treeCopyStats{mode: "error"}, err
+	}
 	var dir string
 	reusedWinner := false
 	err = withTreeCopyLock(slugDir, func() error {
@@ -162,15 +206,18 @@ func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string
 			dir = final
 			return nil
 		}
-		// ANOTHER LAUNCH NAMED ITS COPY OF THIS ENTRY FIRST: hand that one, and drop this.
-		if l, ok := leaseTreeCopy(final); ok {
+		// ANOTHER LAUNCH NAMED ITS COPY OF THIS ENTRY FIRST: hand that one if valid, and drop this.
+		if l, ok := leaseTreeCopy(final, want); ok {
 			_ = lease.Close()
 			lease, dir = l, final
 			reusedWinner = true
 			_ = os.RemoveAll(tmp)
 			return nil
 		}
-		return fmt.Errorf("could not move the copy of %s into place at %s", key, final)
+		// final is still held by another launch but failed verification (e.g. tampered or
+		// different patch stamp); hand this launch's verified tmp copy without disturbing final.
+		dir = tmp
+		return nil
 	})
 	if err != nil {
 		_ = lease.Close()
@@ -213,8 +260,8 @@ func createTreeCopyLease(dir string) (*os.File, error) {
 }
 
 // leaseTreeCopy holds the lease of the copy at dir, shared, when dir is a real directory holding a
-// copy and a lease. Called under the extension's lock, so no reaper holds the lease exclusively.
-func leaseTreeCopy(dir string) (*os.File, bool) {
+// verified copy, stamp, and lease. Called under the extension's lock, so no reaper holds the lease exclusively.
+func leaseTreeCopy(dir string, want treeCopyStamp) (*os.File, bool) {
 	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 		return nil, false
 	}
@@ -229,7 +276,37 @@ func leaseTreeCopy(dir string) (*os.File, bool) {
 		_ = l.Close()
 		return nil, false
 	}
+	if !verifyTreeCopyStamp(dir, want) {
+		_ = l.Close()
+		return nil, false
+	}
 	return l, true
+}
+
+// verifyTreeCopyStamp checks that dir's stamp file matches want and that the copied tree's
+// canonical digest matches the stamp's TreeDigest.
+func verifyTreeCopyStamp(dir string, want treeCopyStamp) bool {
+	raw, err := os.ReadFile(filepath.Join(dir, treeCopyStampLeaf))
+	if err != nil {
+		return false
+	}
+	var got treeCopyStamp
+	if err := json.Unmarshal(raw, &got); err != nil {
+		return false
+	}
+	if got.Format != want.Format ||
+		got.Key != want.Key ||
+		got.Prefix != want.Prefix ||
+		got.Ext != want.Ext ||
+		got.PatchDigest != want.PatchDigest ||
+		got.TreeDigest == "" {
+		return false
+	}
+	actual, err := treedigest.Of(filepath.Join(dir, treeCopyTreeLeaf))
+	if err != nil {
+		return false
+	}
+	return actual == got.TreeDigest
 }
 
 // reapTreeCopies takes every directory under slugDir other than keep and tmp that no launch

@@ -1,17 +1,20 @@
 package cli
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // deliverReusing runs one macos-user launch's tree arm for the fixture's extension with root as
@@ -168,5 +171,156 @@ func TestAMacosUserLaunchReapsOnlyTheTreeCopiesNoLaunchHolds(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(first.Dir, "f.txt")); err != nil {
 		t.Errorf("the launch's own copy went: %v", err)
+	}
+}
+
+func TestAPodmanLaunchReusesUnchangedPatchedExtensionCopy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	fx := newTreeFixture(t, `"f.txt"`)
+	copies := countTreeCopies(t)
+	root := filepath.Join(t.TempDir(), "tree-copies")
+	deliver := func() (run.TreeDelivery, []perf.Event) {
+		var events []perf.Event
+		log := perf.NewTraced(nil, perf.MintTrace(), func(e perf.Event) { events = append(events, e) })
+		req := run.TreeBuildRequest{
+			Trees:       []packload.Fork{fx.tree(t)},
+			Platform:    patchedTestPlatform,
+			Runtime:     "podman",
+			Workspace:   "/ws",
+			Build:       true,
+			CopyRoot:    root,
+			ReuseCopies: true,
+		}
+		_, got := runBuildSlot(run.BuildSlotRequest{Trees: &req, Perf: log}, io.Discard, false)
+		return got[treeKeyCLI], events
+	}
+
+	first, _ := deliver()
+	if first.Dir == "" {
+		t.Fatal("first podman delivery returned empty dir")
+	}
+	second, events := deliver()
+	if second.Dir != first.Dir || second.Entry != first.Entry {
+		t.Fatalf("second delivery = %+v, want %+v", second, first)
+	}
+	if *copies != 1 {
+		t.Errorf("two podman launches of unchanged build made %d copies, want 1", *copies)
+	}
+	var startAttrs, endAttrs = map[string]string{}, map[string]string{}
+	for _, e := range events {
+		if e.Name != "preparation.copy_install" {
+			continue
+		}
+		for _, a := range e.Attrs {
+			if e.Kind == perf.KindStart {
+				startAttrs[a.Key] = a.Value
+			} else if e.Kind == perf.KindEnd {
+				endAttrs[a.Key] = a.Value
+			}
+		}
+	}
+	if startAttrs["reuse"] != "true" || endAttrs["mode"] != "reused" {
+		t.Errorf("preparation.copy_install attrs start=%+v end=%+v, want reuse=true mode=reused", startAttrs, endAttrs)
+	}
+}
+
+func TestReusableTreeCopyInvalidatesOnSourcePatchAndDestinationChanges(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	fx := newTreeFixture(t, `"f.txt"`)
+	copies := countTreeCopies(t)
+	root := filepath.Join(t.TempDir(), "tree-copies")
+
+	deliverPodman := func() run.TreeDelivery {
+		t.Helper()
+		req := run.TreeBuildRequest{
+			Trees:       []packload.Fork{fx.tree(t)},
+			Platform:    patchedTestPlatform,
+			Runtime:     "podman",
+			Workspace:   "/ws",
+			Build:       true,
+			CopyRoot:    root,
+			ReuseCopies: true,
+		}
+		_, got := runBuildSlot(run.BuildSlotRequest{Trees: &req}, io.Discard, false)
+		return got[treeKeyCLI]
+	}
+
+	releaseLeases := func() {
+		heldTreeCopiesMu.Lock()
+		for _, l := range heldTreeCopies {
+			_ = l.Close()
+		}
+		heldTreeCopies = nil
+		heldTreeCopiesMu.Unlock()
+	}
+
+	// 1. Initial copy.
+	first := deliverPodman()
+	if first.Dir == "" || *copies != 1 {
+		t.Fatalf("initial delivery = %+v, copies = %d", first, *copies)
+	}
+	copyRoot := filepath.Dir(first.Dir)
+	releaseLeases()
+
+	// 2. Tampering with destination tree forces invalidation and recopy.
+	if err := os.WriteFile(filepath.Join(first.Dir, "f.txt"), []byte("tampered\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	afterTamper := deliverPodman()
+	if afterTamper.Dir == "" || *copies != 2 {
+		t.Fatalf("after destination tamper: delivery = %+v, copies = %d (want 2)", afterTamper, *copies)
+	}
+	if got, err := os.ReadFile(filepath.Join(afterTamper.Dir, "f.txt")); err != nil ||
+		string(got) != lines30(map[int]string{10: "ten", 12: "twelve"}) {
+		t.Errorf("recopied f.txt = %q (%v)", got, err)
+	}
+	releaseLeases()
+
+	// 3. Corrupting or removing destination stamp forces invalidation and recopy.
+	if err := os.WriteFile(filepath.Join(copyRoot, treeCopyStampLeaf), []byte(`{"format":"bad"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	afterBadStamp := deliverPodman()
+	if afterBadStamp.Dir == "" || *copies != 3 {
+		t.Fatalf("after bad stamp: delivery = %+v, copies = %d (want 3)", afterBadStamp, *copies)
+	}
+	releaseLeases()
+	if err := os.Remove(filepath.Join(copyRoot, treeCopyStampLeaf)); err != nil {
+		t.Fatal(err)
+	}
+	afterMissingStamp := deliverPodman()
+	if afterMissingStamp.Dir == "" || *copies != 4 {
+		t.Fatalf("after missing stamp: delivery = %+v, copies = %d (want 4)", afterMissingStamp, *copies)
+	}
+	releaseLeases()
+
+	// 4. Patch change (even with the same store entry key) invalidates stamp and recopies.
+	f := fx.tree(t)
+	f.Root = t.TempDir()
+	f.Patches = "patches"
+	writeFile(t, filepath.Join(f.Root, f.Patches, "0001-alt.patch"),
+		"From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\nSubject: [PATCH] alt\n\n---\n")
+	_, stats, err := copyTreeForLaunchStats(f, afterMissingStamp.Entry, root, true, io.Discard)
+	if err != nil {
+		t.Fatalf("copyTreeForLaunchStats after patch change: %v", err)
+	}
+	if stats.mode == "reused" || *copies != 5 {
+		t.Fatalf("after patch change: stats=%+v copies=%d, want recopy (copies=5)", stats, *copies)
+	}
+
+	// 5. Source tree change (new upstream commit + tag -> new build) invalidates and recopies.
+	writeFile(t, filepath.Join(fx.repo, "f.txt"), lines30(map[int]string{10: "ten", 12: "twelve", 25: "twenty-five"}))
+	upstreamGit(t, fx.repo, "add", "f.txt")
+	upstreamGit(t, fx.repo, "commit", "-q", "-m", "upstream change")
+	upstreamGit(t, fx.repo, "tag", "v1.1.0")
+	fx.setNow(fx.now.Add(2 * time.Hour))
+	afterSource := deliverPodman()
+	if afterSource.Dir == "" || afterSource.Entry == afterMissingStamp.Entry || *copies != 6 {
+		t.Fatalf("after source change: delivery=%+v (prev entry %s) copies=%d, want new entry and copies=6",
+			afterSource, afterMissingStamp.Entry, *copies)
 	}
 }

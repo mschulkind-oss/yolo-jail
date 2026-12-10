@@ -118,12 +118,11 @@ func TestALaunchRunsTheTreeArmAndMountsItsCopy(t *testing.T) {
 	if len(req.Trees) != 1 || req.Trees[0].Key() != treeKey || !req.Build || req.Trees[0].Owner != "agentpack" {
 		t.Fatalf("the tree arm was handed %+v\n%s", req, printed)
 	}
-	if !strings.HasSuffix(req.CopyRoot, patchedCopiesSuffix) ||
-		filepath.Dir(req.CopyRoot) != paths.PackTreeRoot(yoloruntime.JailName(req.Workspace, "podman-self")) {
-		t.Errorf("the copy root %q is not beside the launch's pack tree", req.CopyRoot)
+	if want := paths.TreeCopyRoot(yoloruntime.JailName(req.Workspace, "podman-self")); req.CopyRoot != want {
+		t.Errorf("the copy root %q is not the workspace's stable tree-copies root %q", req.CopyRoot, want)
 	}
-	if req.ReuseCopies {
-		t.Error("a container launch's copy is marked reusable; it is mounted for the jail's life and is the launch's own")
+	if !req.ReuseCopies {
+		t.Error("a podman launch's copy should be marked reusable")
 	}
 	mounts := mountsAt(argv, treeInto)
 	if len(mounts) != 1 || mounts[0] != copyDir+":/home/agent/"+treeInto+":ro" {
@@ -220,6 +219,9 @@ func TestBelowTheAppleContainerFloorTheTreeArmBuildsNothingAndStopsNothing(t *te
 	o.treeDelivered = o.treeDeliveriesFor("container")
 	if req.Build || req.BuildFloor == "" {
 		t.Errorf("below the floor the arm was asked to build (%+v)", req)
+	}
+	if req.ReuseCopies {
+		t.Error("below Apple Container's read-only floor, copies must not be reused")
 	}
 	if d := o.patchedTreesWire("container")[treeKey]; d.Stop {
 		t.Error("below the floor a tree with nothing to serve stopped its owner")

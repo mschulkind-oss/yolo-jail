@@ -307,7 +307,10 @@ func (o *Options) treeBuildPlan(rt string) (map[string]TreeDelivery, *TreeBuildR
 		return out, nil
 	}
 	copyRoot, reuse := patchedCopiesDir(o.packTree), false
-	if rt == "macos-user" { // parity: Honored — only macos-user reads a copy once, into its home overlay, rather than mounting it for the jail's life
+	if rt == "macos-user" || rt == "podman" {
+		// podman enforces :ro on bind mounts and macos-user protects its home overlay via Seatbelt,
+		// so both can safely reuse verified copies across launches. Apple Container ("container")
+		// ignores :ro below its read-only floor and keeps per-launch copies.
 		copyRoot, reuse = macosUserTreeCopyRoot(o.packTree), true
 	}
 	return out, &TreeBuildRequest{FreshUpdate: o.Update && !o.DryRun, Trees: trees, Platform: jailPlatform(rt), Runtime: rt,
