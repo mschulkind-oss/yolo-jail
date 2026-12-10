@@ -10,6 +10,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -70,7 +72,7 @@ func holdTreeCopyLease(f *os.File) {
 // treeCopyFormat is folded into every copy's name and stamp. Bump it whenever what a copy holds
 // for the same entry changes (capture.CopyTree's modes or link handling), so no copy an older yolo
 // made is handed.
-const treeCopyFormat = "tree-copy/2"
+const treeCopyFormat = "tree-copy/3"
 
 // treeCopyStamp records the identity and integrity digest of a reusable tree copy.
 type treeCopyStamp struct {
@@ -313,57 +315,187 @@ func verifyTreeCopyStamp(dir string, want treeCopyStamp) bool {
 		got.TreeDigest == "" {
 		return false
 	}
+	treePath := filepath.Join(dir, treeCopyTreeLeaf)
 	if got.StatDigest != "" {
-		actualStat, err := statTreeDigest(filepath.Join(dir, treeCopyTreeLeaf))
+		actualStat, err := statTreeDigest(treePath)
 		return err == nil && actualStat == got.StatDigest
 	}
-	actual, err := treedigest.Of(filepath.Join(dir, treeCopyTreeLeaf))
-	if err != nil {
+	actual, err := treedigest.Of(treePath)
+	if err != nil || actual != got.TreeDigest {
 		return false
 	}
-	return actual == got.TreeDigest
+	if statDigest, err := statTreeDigest(treePath); err == nil {
+		got.StatDigest = statDigest
+		if updated, err := json.Marshal(got); err == nil {
+			_ = writeTreeCopyStampAtomic(filepath.Join(dir, treeCopyStampLeaf), updated)
+		}
+	}
+	return true
+}
+
+func writeTreeCopyStampAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".stamp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	return nil
 }
 
 // statTreeDigest hashes the tree's structure, symlink targets, and file stat metadata
 // (exec bit, size, nanosecond mtime) without reading file contents, so unchanged reuse
 // verification avoids full-tree byte hashing while still catching edits, chmods, additions,
 // deletions, and retargeted symlinks.
+//
+// Subdirectories are hashed concurrently via a bounded worker semaphore using a deterministic
+// Merkle hash per directory, avoiding single-threaded WalkDir and per-entry path/fmt overhead.
 func statTreeDigest(root string) (string, error) {
-	h := sha256.New()
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		rel, err := filepath.Rel(root, p)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		switch {
-		case d.Type()&fs.ModeSymlink != 0:
-			target, err := os.Readlink(p)
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(h, "l %s %s\n", rel, target)
-		case d.IsDir():
-			fmt.Fprintf(h, "d %s\n", rel)
-		default:
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if !info.Mode().IsRegular() {
-				return fmt.Errorf("%s: not a regular file, directory or symlink", rel)
-			}
-			fmt.Fprintf(h, "f %s %o %d %d\n", rel, info.Mode().Perm()&0o111, info.Size(), info.ModTime().UnixNano())
-		}
-		return nil
-	})
+	fi, err := os.Lstat(root)
 	if err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	if !fi.IsDir() {
+		return "", fmt.Errorf("%s: not a directory", root)
+	}
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 2 {
+		workers = 2
+	}
+	if workers > 8 {
+		workers = 8
+	}
+	sem := make(chan struct{}, workers)
+	sum, err := hashStatDir(root, sem)
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func hashStatDir(dir string, sem chan struct{}) ([32]byte, error) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	var (
+		wg      sync.WaitGroup
+		subSums = make([][32]byte, len(ents))
+		subErrs = make([]error, len(ents))
+		infos   = make([]fs.FileInfo, len(ents))
+		links   = make([]string, len(ents))
+		kinds   = make([]byte, len(ents)) // 'd', 'l', 'f'
+	)
+	for i, d := range ents {
+		name := d.Name()
+		p := filepath.Join(dir, name)
+		typ := d.Type()
+		if typ == 0 {
+			info, err := d.Info()
+			if err != nil {
+				wg.Wait()
+				return [32]byte{}, err
+			}
+			infos[i] = info
+			typ = info.Mode().Type()
+		}
+		switch {
+		case typ&fs.ModeSymlink != 0:
+			kinds[i] = 'l'
+			target, err := os.Readlink(p)
+			if err != nil {
+				wg.Wait()
+				return [32]byte{}, err
+			}
+			links[i] = target
+		case typ.IsDir():
+			kinds[i] = 'd'
+			select {
+			case sem <- struct{}{}:
+				wg.Add(1)
+				go func(idx int, subDir string) {
+					defer func() {
+						<-sem
+						wg.Done()
+					}()
+					subSums[idx], subErrs[idx] = hashStatDir(subDir, sem)
+				}(i, p)
+			default:
+				subSums[i], subErrs[i] = hashStatDir(p, sem)
+			}
+		default:
+			kinds[i] = 'f'
+			info := infos[i]
+			if info == nil {
+				info, err = d.Info()
+				if err != nil {
+					wg.Wait()
+					return [32]byte{}, err
+				}
+				infos[i] = info
+			}
+			if !info.Mode().IsRegular() {
+				wg.Wait()
+				return [32]byte{}, fmt.Errorf("%s: not a regular file, directory or symlink", p)
+			}
+		}
+	}
+	wg.Wait()
+
+	h := sha256.New()
+	var buf []byte
+	for i, d := range ents {
+		if subErrs[i] != nil {
+			return [32]byte{}, subErrs[i]
+		}
+		buf = buf[:0]
+		switch kinds[i] {
+		case 'l':
+			buf = append(buf, "l "...)
+			buf = append(buf, d.Name()...)
+			buf = append(buf, ' ')
+			buf = append(buf, links[i]...)
+			buf = append(buf, '\n')
+		case 'd':
+			buf = append(buf, "d "...)
+			buf = append(buf, d.Name()...)
+			buf = append(buf, ' ')
+			buf = append(buf, subSums[i][:]...)
+			buf = append(buf, '\n')
+		case 'f':
+			info := infos[i]
+			buf = append(buf, "f "...)
+			buf = append(buf, d.Name()...)
+			buf = append(buf, ' ')
+			buf = strconv.AppendUint(buf, uint64(info.Mode().Perm()&0o111), 8)
+			buf = append(buf, ' ')
+			buf = strconv.AppendInt(buf, info.Size(), 10)
+			buf = append(buf, ' ')
+			buf = strconv.AppendInt(buf, info.ModTime().UnixNano(), 10)
+			buf = append(buf, '\n')
+		}
+		_, _ = h.Write(buf)
+	}
+	var out [32]byte
+	copy(out[:], h.Sum(nil))
+	return out, nil
 }
 
 // reapTreeCopies takes every directory under slugDir other than keep and tmp that no launch

@@ -16,6 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/treedigest"
 )
 
 // deliverReusing runs one macos-user launch's tree arm for the fixture's extension with root as
@@ -377,5 +378,152 @@ func TestReusableTreeCopyWritesStatDigestAndFallsBackOnLegacyStamp(t *testing.T)
 	reused := deliver()
 	if reused.Dir != first.Dir || *copies != 1 {
 		t.Fatalf("legacy stamp reuse: delivery=%+v copies=%d, want %s and copies=1", reused, *copies, first.Dir)
+	}
+}
+
+func TestStatTreeDigestDetectsEditsChmodsAdditionsDeletionsAndSymlinks(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "node_modules", "pkg", "bin")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fileA := filepath.Join(sub, "cli.js")
+	if err := os.WriteFile(fileA, []byte("console.log('a');\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	linkA := filepath.Join(root, "node_modules", ".bin", "pkg")
+	if err := os.MkdirAll(filepath.Dir(linkA), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../pkg/bin/cli.js", linkA); err != nil {
+		t.Fatal(err)
+	}
+
+	base, err := statTreeDigest(root)
+	if err != nil {
+		t.Fatalf("statTreeDigest(base): %v", err)
+	}
+	again, err := statTreeDigest(root)
+	if err != nil || again != base {
+		t.Fatalf("statTreeDigest not deterministic: %q vs %q (%v)", again, base, err)
+	}
+
+	// 1. Exec bit change (chmod +x)
+	if err := os.Chmod(fileA, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	afterChmod, err := statTreeDigest(root)
+	if err != nil || afterChmod == base {
+		t.Fatalf("chmod +x did not change statTreeDigest: %q (%v)", afterChmod, err)
+	}
+
+	// 2. File content edit (with explicit mtime bump to avoid coarse FS timestamp ties)
+	if err := os.WriteFile(fileA, []byte("console.log('b');\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	future := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(fileA, future, future); err != nil {
+		t.Fatal(err)
+	}
+	afterEdit, err := statTreeDigest(root)
+	if err != nil || afterEdit == afterChmod {
+		t.Fatalf("content edit did not change statTreeDigest: %q (%v)", afterEdit, err)
+	}
+
+	// 3. Symlink retarget
+	if err := os.Remove(linkA); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../pkg/bin/other.js", linkA); err != nil {
+		t.Fatal(err)
+	}
+	afterLink, err := statTreeDigest(root)
+	if err != nil || afterLink == afterEdit {
+		t.Fatalf("symlink retarget did not change statTreeDigest: %q (%v)", afterLink, err)
+	}
+
+	// 4. Addition
+	extra := filepath.Join(sub, "extra.js")
+	if err := os.WriteFile(extra, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	afterAdd, err := statTreeDigest(root)
+	if err != nil || afterAdd == afterLink {
+		t.Fatalf("addition did not change statTreeDigest: %q (%v)", afterAdd, err)
+	}
+
+	// 5. Deletion
+	if err := os.Remove(extra); err != nil {
+		t.Fatal(err)
+	}
+	afterDel, err := statTreeDigest(root)
+	if err != nil || afterDel != afterLink {
+		t.Fatalf("deletion did not restore statTreeDigest: got %q, want %q (%v)", afterDel, afterLink, err)
+	}
+
+	// 6. Symlink root is rejected
+	symRoot := filepath.Join(t.TempDir(), "symroot")
+	if err := os.Symlink(root, symRoot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := statTreeDigest(symRoot); err == nil {
+		t.Fatal("expected error for symlink root")
+	}
+}
+
+func TestVerifyTreeCopyStampBackfillsStatDigestFromLegacyStamp(t *testing.T) {
+	dir := t.TempDir()
+	treeDir := filepath.Join(dir, treeCopyTreeLeaf)
+	if err := os.MkdirAll(filepath.Join(treeDir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(treeDir, "sub", "index.js")
+	if err := os.WriteFile(file, []byte("export const ok = true;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	td, err := treedigest.Of(treeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := treeCopyStamp{
+		Format:      treeCopyFormat,
+		Key:         "k1",
+		Prefix:      "ext",
+		Ext:         "pack/ext",
+		PatchDigest: "pd1",
+	}
+	legacy := want
+	legacy.TreeDigest = td
+	raw, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stampPath := filepath.Join(dir, treeCopyStampLeaf)
+	if err := os.WriteFile(stampPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if !verifyTreeCopyStamp(dir, want) {
+		t.Fatal("verifyTreeCopyStamp rejected valid legacy stamp")
+	}
+
+	updatedRaw, err := os.ReadFile(stampPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var updated treeCopyStamp
+	if err := json.Unmarshal(updatedRaw, &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.StatDigest == "" {
+		t.Fatalf("expected StatDigest to be backfilled after legacy verification, got %+v", updated)
+	}
+
+	// Tamper with the tree; StatDigest-based verification must now catch it without treedigest.Of.
+	if err := os.WriteFile(file, []byte("export const ok = false;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if verifyTreeCopyStamp(dir, want) {
+		t.Fatal("verifyTreeCopyStamp accepted tampered tree after StatDigest backfill")
 	}
 }
