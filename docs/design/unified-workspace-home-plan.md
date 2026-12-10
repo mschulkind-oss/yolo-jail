@@ -19,7 +19,7 @@ vantage:
 **Built:** 2026-11-27. U1 to U8 are done: U5 is `8bac7a046`, U6 `a5662a9fa`, U7 `08d8ef1a3`. Slice 1 ships; the guest
 slices of the design ([§14](unified-workspace-home.md#14-slices), slices 2 to 5) are unbuilt, and so is the Mac verification
 ([W-UH1, W-UH5, W-UH6](unified-workspace-home.md#mac-checks)).
-**Follow-ups:** 2026-12-04, written against `478b1fb21` from the [2026-12-02 Mac lab report](../lab-reports/2026-12-02-mac-unified-home-witnesses.md). U1 to U8 are landed and unchanged; U9 to U20 are open.
+**Follow-ups:** 2026-12-04, written against `478b1fb21` from the 2026-12-02 Mac run at `e40bb4c10` (retired report in git history). U1 to U15 are landed (U14 at `452bccd4b`, U15 at `5b037375a`); Mac re-runs for W-UH1, W-UH8, W-UH9 and W-UH10 are owed at `452bccd4b` or later.
 **Design:** [`unified-workspace-home.md`](unified-workspace-home.md), slice 1 of
 [its slices](unified-workspace-home.md#14-slices): the pure merge, the unified home, composition for Podman and Apple
 Container, the stranded-home migration, the project lock for every fresh container launch, the two-container refusal
@@ -456,7 +456,7 @@ U1 to U8 are landed and unchanged; they are kept for reference and are not open 
 
 ## Tasks
 
-Open follow-ups from the [2026-12-02 Mac lab report](../lab-reports/2026-12-02-mac-unified-home-witnesses.md) and slices 3 to 5. Each is one commit, tests first, and ends green. U9 to U14 and U17 are independent and touch mostly disjoint files; land them serially.
+Follow-ups from the 2026-12-02 Mac run at `e40bb4c10` (retired report in git history) and slices 3 to 5. Each is one commit, tests first, and ends green. U9 to U15 are landed (re-run W-UH1, W-UH8, W-UH9 and W-UH10 at `452bccd4b` or later); U16, U18 to U20 remain.
 
 ### Task u9: Session-home roots stay in the slice
 
@@ -645,7 +645,7 @@ forward. Their commands and expected outputs are in [the design's Mac checks](un
 - **W-UH5** (the pairing rule, including the stopped Podman machine): **owed.** Linux shadow: `TestExclusionRule`.
 - **W-UH6** (the stranded home): **owed** (not run on 2026-12-02). Linux shadow: `TestStrandedHomesMergeOnTheFirstQuiescedLaunch`.
 
-W-UH2 and W-UH3 are owed before U16 can be written. After their tasks land, re-runs are owed for W-UH1 and W-UH8 (U15's launch-twice text), W-UH9 (U11, U12) and W-UH10 (U14). W-UH4, W-UH5, W-UH7 passed on 2026-12-02, with W-UH4 in substance (UHP-D31).
+W-UH2 and W-UH3 are owed before U16 can be written. With U9 to U15 landed, re-runs are owed at `452bccd4b` or later for W-UH1 and W-UH8 (U15's launch-twice text), W-UH9 (U11, U12) and W-UH10 (U14). W-UH4, W-UH5, W-UH7 passed on 2026-12-02, with W-UH4 in substance (UHP-D31).
 
 ## Don't
 

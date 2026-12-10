@@ -1773,7 +1773,7 @@ Reconciled 2026-12-03 against `d6e0b8df6` (slice 2 of
   `internal/cli/run`; the three Seatbelt integration tests in `integration/unifiedhomeguest_test.go`
   (`TestMacosUserGuestSessionsReachTheUnifiedHome`, `TestMacosUserAWorkspaceMoveKeepsTheLinksWorking`,
   `TestMacosUserASecondGuestIsRefused`) skip off macOS and run in the macOS nightly. MEASURED on macOS at
-  `e40bb4c10` ([2026-12-02 Mac lab report](../lab-reports/2026-12-02-mac-unified-home-witnesses.md)):
+  `e40bb4c10` (2026-12-02 Mac run at `e40bb4c10`; retired report in git history):
   W-UH5, W-UH7 (reporting 2 files including `jail-history`), W-UH10, and W-UH4 (with adjusted commands)
   passed; W-UH9 failed on a moved guest workspace (`config.toml` overlay preflight refusal and a dangling
   absolute `history.jsonl` link) and W-UH8's concurrent writes hit the first-launch empty-directory

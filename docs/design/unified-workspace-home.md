@@ -536,7 +536,7 @@ Smallest finished first; each lands alone.
 1. **Merge and composition for container setups, with the exclusion rule:** the pure merge, the unified home,
    composition for Podman and Apple Container, the stranded-home migration, the project lock for every launch, the
    two-container refusal and the host guard test. It gives the owner's first want. Mac: W-UH1, W-UH5, W-UH6.
-2. **The guest joins:** links with relative targets, container plus guest allowed, the yolo-account gate. Mac: W-UH4, W-UH5, W-UH7 to W-UH10. Built 2026-11-27 (UG1 to UG6; plan graduated to [`jail-home.md`](../reference/jail-home.md#the-guest-joins-the-unified-workspace-home)); Mac witnesses ran at `e40bb4c10` ([2026-12-02 Mac lab report](../lab-reports/2026-12-02-mac-unified-home-witnesses.md)).
+2. **The guest joins:** links with relative targets, container plus guest allowed, the yolo-account gate. Mac: W-UH4, W-UH5, W-UH7 to W-UH10. Built 2026-11-27 (UG1 to UG6; plan graduated to [`jail-home.md`](../reference/jail-home.md#the-guest-joins-the-unified-workspace-home)); Mac witnesses ran at `e40bb4c10` (2026-12-02 Mac run at `e40bb4c10`; retired report in git history), U9–U15 landed, and W-UH1, W-UH8, W-UH9, W-UH10 re-runs are owed at `452bccd4b` or later.
 3. **The alias set** ([OQ-UH4](#OQ-UH4)), gated on W-UH2 and W-UH3.
 4. **Workspace sets** ([§11](#11-workspace-sets-a-later-slice)).
 5. **Retire the stale prose** of [§12](#12-rulings-this-amends); graduate this document to a reference.
@@ -549,7 +549,7 @@ Generated settings files stay per setup ([OQ-UH5](#OQ-UH5)); no slice moves them
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="UH-R1"></a>UH-R1 | **Switching setups keeps your sessions.** The owner: *"If you switch between container and podman. You should keep your sessions."* | 2026-11-23 | [§1](#1-what-the-owner-ruled-and-what-it-asks) | Built for container setups (slice 1) and the guest (slice 2); W-UH5 and W-UH7 passed on 2026-12-02 ([report](../lab-reports/2026-12-02-mac-unified-home-witnesses.md)); W-UH1, W-UH8, W-UH9 and W-UH10 re-runs are owed |
+| <a id="UH-R1"></a>UH-R1 | **Switching setups keeps your sessions.** The owner: *"If you switch between container and podman. You should keep your sessions."* | 2026-11-23 | [§1](#1-what-the-owner-ruled-and-what-it-asks) | Built for container setups (slice 1) and the guest (slice 2), with U9–U15 landed; W-UH5 and W-UH7 passed on 2026-12-02 (2026-12-02 Mac run at `e40bb4c10`; retired report in git history); W-UH1, W-UH8, W-UH9 and W-UH10 re-runs are owed at `452bccd4b` or later |
 | <a id="UH-R2"></a>UH-R2 | **As close to a single home as possible.** The owner: *"I want to get as close to a single home as possible."* | 2026-11-23 | [§3](#3-the-target-model) | Built for container setups (slice 1) |
 | <a id="UH-R3"></a>UH-R3 | **Sessions are never shared between the host and jails.** The owner: *"I don't think we'd ever want to share sessions between hosts and jails. That's going too far."* | 2026-11-23 | [§10](#10-host-and-jail-never-share) | Built (slice 1): `TestHostSetupNeverReachesTheUnifiedHome`, `TestHostRendererDoesNotImportTheComposition` |
 | <a id="UH-R4"></a>UH-R4 | **Not shared across workspaces by default; declared sets are a bonus.** The owner: *"we don't want to share them between workspaces, probably. Although, if as a bonus we could declare sets of workspaces… That would be purely a bonus."* | 2026-11-23 | [§11](#11-workspace-sets-a-later-slice) | — |
@@ -581,7 +581,7 @@ The owner's Mac agent runs these on main after a slice lands; none holds anythin
 forward. Setup for all: a fresh workspace under `/Users/Shared/yolo/uh`, the installed `yolo` or a dev bundle from main,
 `packs = ["claude"]`. Each reports its pasted output. Every commit is "main `<the slice's landing commit>` or later".
 
-- **W-UH1 (slice 1), sessions follow a switch.** Settles [UH-D2](#decision-ledger) and [UH-D3](#decision-ledger).
+- **W-UH1 (slice 1; re-run at `452bccd4b` or later), sessions follow a switch.** Settles [UH-D2](#decision-ledger) and [UH-D3](#decision-ledger).
   1. Lay a session file from Apple Container. Launch twice: the first launch composes no link for a directory the
      agent creates later, and the second adopts it ([UHP-D26](unified-workspace-home-plan.md#UHP-D26)):
 
@@ -699,7 +699,7 @@ forward. Setup for all: a fresh workspace under `/Users/Shared/yolo/uh`, the ins
 
   Expected: `s.jsonl` once under `unified-home`, and `projects` a link in the slice whose target reads
   `../../../../unified-home/.claude/projects`. Report all three outputs.
-- **W-UH8 (slice 2), a container and a guest write at once, and the second guest is refused.** Settles
+- **W-UH8 (slice 2; re-run at `452bccd4b` or later), a container and a guest write at once, and the second guest is refused.** Settles
   [UHG-D11](../reference/jail-home.md#UHG-D11) and [OQ-UH1](#OQ-UH1). First launch the container setup twice, so its
   `projects` link exists ([UHP-D26](unified-workspace-home-plan.md#UHP-D26)):
 
@@ -731,7 +731,7 @@ forward. Setup for all: a fresh workspace under `/Users/Shared/yolo/uh`, the ins
 
   Then `cat .yolo/unified-home/.claude/projects/c.jsonl .yolo/unified-home/.claude/projects/g.jsonl`. Report the three
   launches' output and the cat (five lines each, no interleaving across files).
-- **W-UH9 (slice 2), a moved workspace keeps its links.** Settles [UHG-D2](../reference/jail-home.md#UHG-D2). After W-UH7:
+- **W-UH9 (slice 2; re-run at `452bccd4b` or later), a moved workspace keeps its links.** Settles [UHG-D2](../reference/jail-home.md#UHG-D2). After W-UH7:
 
   ```text
   mv /Users/Shared/yolo/uh /Users/Shared/yolo/uh2
@@ -742,7 +742,7 @@ forward. Setup for all: a fresh workspace under `/Users/Shared/yolo/uh`, the ins
   ```
 
   Expected: `g`. Report the output and `ls -la .yolo/setups/seatbelt-self/home/.claude`.
-- **W-UH10 (slice 2), the gated account says so.** Settles [UHG-D8](../reference/jail-home.md#UHG-D8) and
+- **W-UH10 (slice 2; re-run at `452bccd4b` or later), the gated account says so.** Settles [UHG-D8](../reference/jail-home.md#UHG-D8) and
   [UHG-D12](../reference/jail-home.md#UHG-D12). In a fresh workspace:
 
   ```text

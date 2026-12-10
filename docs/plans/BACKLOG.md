@@ -1485,6 +1485,10 @@ fail silently at boot.
   `blockedBy:` lines, and that a frozen `source: title` criterion still classifies as
   "criterion is a topic" after a criterion is appended. Smallest next step: re-read the
   current extension in the pack's own repository; fix there if still present.
+- **macos-user keeper teardown prints `yolo: trace lane unavailable; continue with host-perf.log and inspect trace-store admission`.**
+  Observed during W-UH4 on macOS (2026-12-02 Mac run at `e40bb4c10`; retired report in git
+  history); not yet investigated whether expected at keeper teardown or a trace-store admission
+  defect.
 
 ## Absorbed from Flapboard (2026-12-07)
 
