@@ -352,14 +352,10 @@ func readEgressProxyEnv(e *Env) egressProxyEnv {
 	return pe
 }
 
-// egressProxyFor resolves the proxy for host the way Go's own net/http (golang.org/x/net's
+// forHost resolves the proxy for host the way Go's own net/http (golang.org/x/net's
 // httpproxy) does: HTTPS_PROXY before https_proxy, and NO_PROXY before no_proxy, a NO_PROXY
 // match dialling direct. The targets are all https endpoints, so HTTP_PROXY does not apply.
 // A value with no scheme is an http:// proxy, as both Go and curl read it. nil is "dial direct".
-func egressProxyFor(e *Env, host string) *egressProxy {
-	return readEgressProxyEnv(e).forHost(host)
-}
-
 func (pe egressProxyEnv) forHost(host string) *egressProxy {
 	if pe.raw == "" || noProxyMatches(pe.noProxy, host) {
 		return nil

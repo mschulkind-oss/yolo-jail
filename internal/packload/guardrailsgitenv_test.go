@@ -192,7 +192,7 @@ func TestGuardrailsComposesGitOptionalLocksOnlyWhenSelected(t *testing.T) {
 }
 
 func TestGuardrailsComposesShellEnvDefaultsOnlyWhenSelected(t *testing.T) {
-	loaded, problems := MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	loaded, problems := SharedEmbeddedPacks(t)
 	if len(problems) != 0 {
 		t.Fatalf("materializing official packs: %v", problems)
 	}
