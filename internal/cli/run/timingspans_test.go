@@ -1063,9 +1063,10 @@ func TestTeardownAfterExitRunsIndependentStepsInParallel(t *testing.T) {
 	}
 }
 
-// TestTeardownAfterExitOrdersForgetGoneAfterStopLoopholes verifies that forgetGoneContainer
-// never runs its existence probe before stopLoopholes has finished and released the
-// per-workspace flock, and that clearOwnerPIDIf still removes only matching PIDs.
+// TestTeardownAfterExitOrdersForgetGoneAfterStopLoopholes verifies that teardownAfterExit
+// runs its single existence probe only after stopLoopholes has finished stopping handles (reusing
+// that probe for forgetGoneContainer under the same workspace lock), and that clearOwnerPIDIf
+// still removes only matching PIDs.
 func TestTeardownAfterExitOrdersForgetGoneAfterStopLoopholes(t *testing.T) {
 	ws := t.TempDir()
 	home := t.TempDir()
@@ -1102,10 +1103,8 @@ func TestTeardownAfterExitOrdersForgetGoneAfterStopLoopholes(t *testing.T) {
 
 	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 		if len(argv) >= 2 && argv[1] == "ps" {
-			n := probeCount.Add(1)
-			// First probe is stopLoopholes' own; second is forgetGoneContainer's, which
-			// must only run after stopLoopholes' handles have finished stopping.
-			if n >= 2 && !stopFinished.Load() {
+			probeCount.Add(1)
+			if !stopFinished.Load() {
 				probeDuringStop.Store(true)
 			}
 		}
@@ -1115,10 +1114,10 @@ func TestTeardownAfterExitOrdersForgetGoneAfterStopLoopholes(t *testing.T) {
 	o.teardownAfterExit(nil, "", handles, t.TempDir(), cname, "podman", "", 0)
 
 	if probeDuringStop.Load() {
-		t.Error("forgetGoneContainer probed before stopLoopholes finished")
+		t.Error("existence probe ran before stopLoopholes finished stopping handles")
 	}
-	if probeCount.Load() < 2 {
-		t.Errorf("expected at least 2 existence probes (stopLoopholes + forgetGoneContainer), got %d", probeCount.Load())
+	if probeCount.Load() != 1 {
+		t.Errorf("expected 1 existence probe (shared across stopLoopholes and forgetGoneContainer), got %d", probeCount.Load())
 	}
 	if _, ok := readOwnerPID(cname); ok {
 		t.Error("clearOwnerPIDIf left matching owner PID file behind")

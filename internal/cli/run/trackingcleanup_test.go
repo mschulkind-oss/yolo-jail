@@ -267,8 +267,9 @@ func TestEveryEndOfTheLaunchForgetsTheContainer(t *testing.T) {
 		t.Error("the keeper's end must let the launch lock go after its stop and BEFORE the chain that forgets the container")
 	}
 	// The chain itself forgets the container (TestANormalExitForgetsAGoneContainersTracking drives it).
-	if !callsIn(funcDecl(t, "run.go", "teardownAfterExit"))["forgetGoneContainer"] {
-		t.Error("teardownAfterExit no longer calls forgetGoneContainer")
+	calls := callsIn(funcDecl(t, "run.go", "teardownAfterExit"))
+	if !calls["forgetGoneContainer"] && !calls["forgetGoneContainerWithProbe"] {
+		t.Error("teardownAfterExit no longer calls forgetGoneContainer or forgetGoneContainerWithProbe")
 	}
 	// And the keeper's readiness wait releases the launch lock before it tells the launch the
 	// container runs, as onStarted released it once the container was visible.

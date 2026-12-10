@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -131,21 +132,43 @@ func socatLogPath(cname string) string {
 	return filepath.Join(paths.GlobalStorage(), "logs", cname+"-socat.log")
 }
 
-// cleanupPortForwarding SIGTERMs each socat (SIGKILL on timeout) and removes the
+// cleanupPortForwarding SIGTERMs each socat concurrently (SIGKILL on timeout) and removes the
 // socket dir. Best-effort. Each socat is reaped in one place, the goroutine its start began, whose
 // close of exited is what this waits on.
 func cleanupPortForwarding(procs []*forwardProc, socketDir string) {
+	cleanupPortForwardingWith(procs, socketDir, 2*time.Second, time.After, func(fp *forwardProc, sig syscall.Signal) {
+		if sig == syscall.SIGKILL {
+			_ = fp.cmd.Process.Kill()
+			return
+		}
+		_ = fp.cmd.Process.Signal(sig)
+	})
+}
+
+func cleanupPortForwardingWith(
+	procs []*forwardProc,
+	socketDir string,
+	grace time.Duration,
+	after func(time.Duration) <-chan time.Time,
+	signalProc func(*forwardProc, syscall.Signal),
+) {
+	var wg sync.WaitGroup
 	for _, fp := range procs {
 		if fp == nil || fp.cmd == nil || fp.cmd.Process == nil {
 			continue
 		}
-		_ = fp.cmd.Process.Signal(syscall.SIGTERM) // terminate() == SIGTERM
-		select {
-		case <-fp.exited:
-		case <-time.After(2 * time.Second):
-			_ = fp.cmd.Process.Kill()
-		}
+		wg.Add(1)
+		go func(fp *forwardProc) {
+			defer wg.Done()
+			signalProc(fp, syscall.SIGTERM) // terminate() == SIGTERM
+			select {
+			case <-fp.exited:
+			case <-after(grace):
+				signalProc(fp, syscall.SIGKILL)
+			}
+		}(fp)
 	}
+	wg.Wait()
 	if socketDir != "" && fileExists(socketDir) {
 		_ = os.RemoveAll(socketDir)
 	}

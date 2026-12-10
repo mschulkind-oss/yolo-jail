@@ -56,9 +56,8 @@ func TestAForkDuringTheTeardownsLockHoldDoesNotKeepTheSkeleton(t *testing.T) {
 	if inherited < 0 {
 		t.Fatal("stopLoopholes never probed while holding the lock, so the fork was not simulated")
 	}
-	if *probes < 2 {
-		t.Fatalf("the runtime was asked %d time(s): forgetGoneContainer never got past the "+
-			"workspace lock, which a forked child's inherited descriptor still held", *probes)
+	if *probes != 1 {
+		t.Fatalf("the runtime was asked %d time(s), want 1 (shared across stopLoopholes and forgetGoneContainer)", *probes)
 	}
 	if _, err := os.Lstat(tracking); !os.IsNotExist(err) {
 		t.Errorf("the tracking file %s stayed (err %v)", tracking, err)

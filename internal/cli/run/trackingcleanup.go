@@ -62,29 +62,49 @@ const trackingProbeTimeout = 10 * time.Second
 // record goes with it only while it still names this tree, since a launch that restarted the
 // jail has written its own.
 func (o *Options) forgetGoneContainer(cname, rt, skeleton string) {
+	o.forgetGoneContainerWithProbe(cname, rt, skeleton, nil, containerProbeResult{})
+}
+
+func (o *Options) forgetGoneContainerWithProbe(cname, rt, skeleton string, heldLock *workspaceLock, probe containerProbeResult) {
 	tree := ""
 	if o.packTreeHeld {
 		tree = o.packTree
 	}
-	o.forgetGone(cname, rt, skeleton, tree)
+	o.forgetGoneWithProbe(cname, rt, skeleton, tree, heldLock, probe)
 }
 
 // forgetGone is forgetGoneContainer with the pack tree named, "" for none: the launch guard's
 // teardown runs it on the arm's goroutine, which must not read packTree or packTreeHeld, the
 // launch goroutine's own (launchguard.go).
 func (o *Options) forgetGone(cname, rt, skeleton, tree string) {
+	o.forgetGoneWithProbe(cname, rt, skeleton, tree, nil, containerProbeResult{})
+}
+
+func (o *Options) forgetGoneWithProbe(cname, rt, skeleton, tree string, heldLock *workspaceLock, probe containerProbeResult) {
 	if cname == "" {
+		if heldLock != nil {
+			heldLock.Close()
+		}
 		return
 	}
-	lock, ok := tryWorkspaceLock(cname)
-	if !ok {
-		return
+	lock := heldLock
+	if lock == nil {
+		var ok bool
+		lock, ok = tryWorkspaceLock(cname)
+		if !ok {
+			return
+		}
+		// Only reuse a probe taken under the same unbroken workspace lock.
+		probe = containerProbeResult{}
 	}
 	defer lock.Close()
 	// Each step below is its own sub-span of shutdown.clear_tracking, so a slow quit names the
 	// step that was slow (docs/reference/perf-logging.md#the-shutdown-path).
 	sp := o.Perf.Span("shutdown.clear_tracking.probe")
-	id, known := o.probeExistingContainer(cname, rt, trackingProbeTimeout)
+	id, known := probe.id, probe.known
+	if !probe.probed {
+		id, known = o.probeExistingContainer(cname, rt, trackingProbeTimeout)
+	}
 	sp.End()
 	if !known || id != "" {
 		return

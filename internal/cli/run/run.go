@@ -3463,15 +3463,17 @@ func (o *Options) teardownAfterExit(socatProcs []*forwardProc, portSocketDir str
 	go func() {
 		defer wg.Done()
 		sp := o.Perf.Span("shutdown.stop_loopholes")
-		harvestFailed = o.stopLoopholes(hostServices, socketsDir, cname, rt)
+		var probe containerProbeResult
+		var lock *workspaceLock
+		harvestFailed, probe, lock = o.stopLoopholesWithProbe(hostServices, socketsDir, cname, rt, true)
 		sp.End()
 		// The tracking file, once the runtime says the `--rm` container is gone. Before this a
 		// normal exit left it, so prune.PruneOrphanAgentStaging kept the jail's AGENTS_DIR entry,
 		// and every skeleton in it, for as long as the file lasted (trackingcleanup.go).
-		// Must run strictly after stopLoopholes so the two never race on the non-blocking
-		// per-workspace flock or container existence probe.
+		// Reuses stopLoopholes' workspace lock and container existence probe when socketsDir was
+		// non-empty so teardown does not run a duplicate `podman ps` / `container ls` probe.
 		sp = o.Perf.Span("shutdown.clear_tracking")
-		o.forgetGoneContainer(cname, rt, skeleton)
+		o.forgetGoneContainerWithProbe(cname, rt, skeleton, lock, probe)
 		sp.End()
 	}()
 

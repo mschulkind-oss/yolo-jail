@@ -948,7 +948,18 @@ func (s *syncWriter) Write(p []byte) (int, error) {
 	return s.w.Write(p)
 }
 
+type containerProbeResult struct {
+	probed bool
+	id     string
+	known  bool
+}
+
 func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt string) bool {
+	failed, _, _ := o.stopLoopholesWithProbe(handles, socketsDir, cname, rt, false)
+	return failed
+}
+
+func (o *Options) stopLoopholesWithProbe(handles []loopholeDaemon, socketsDir, cname, rt string, keepLock bool) (bool, containerProbeResult, *workspaceLock) {
 	if len(handles) > 0 && o.Stderr != nil {
 		if _, ok := o.Stderr.(*syncWriter); !ok {
 			origStderr := o.Stderr
@@ -1006,7 +1017,7 @@ func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt 
 		}
 	}
 	if socketsDir == "" {
-		return failed
+		return failed, containerProbeResult{}, nil
 	}
 
 	var lock *workspaceLock
@@ -1031,17 +1042,20 @@ func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt 
 				_ = f.Close()
 				out.printf("[dim]Another yolo invocation is launching %s; "+
 					"leaving its sockets dir alone.[/dim]", cname)
-				return failed
+				return failed, containerProbeResult{}, nil
 			}
 			lock = &workspaceLock{f: f}
 		}
 	}
-	defer func() {
-		if lock != nil {
-			lock.Close()
-		}
-	}()
+	if !keepLock {
+		defer func() {
+			if lock != nil {
+				lock.Close()
+			}
+		}()
+	}
 
+	var probe containerProbeResult
 	if cname != "" {
 		// A MARK, not a span: if the runtime hangs here this mark is the last line in the
 		// timing file — the dangling record that names where the prompt went to die (gap T2 in
@@ -1062,17 +1076,20 @@ func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt 
 		// upstream socket before its spawn (reportStaleRemoval) and removes both at
 		// its own teardown.
 		id, known := o.probeExistingContainer(cname, rt, trackingProbeTimeout)
+		if lock != nil {
+			probe = containerProbeResult{probed: true, id: id, known: known}
+		}
 		if id != "" {
 			out.printf("[dim]Container %s still exists; leaving its "+
 				"sockets dir alone.[/dim]", cname)
-			return failed
+			return failed, probe, lock
 		}
 		if !known {
 			out.printf("[yellow]Warning: could not ask %s whether container %s still "+
 				"exists; leaving its host-services dir %s in place. The next launch of "+
 				"this workspace reuses it and removes it when that launch ends.[/yellow]",
 				rt, cname, socketsDir)
-			return failed
+			return failed, probe, lock
 		}
 	}
 	// Fronted daemons' upstream sockets are host-only, so the rmtree below does
@@ -1097,7 +1114,7 @@ func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt 
 				socketsDir, err)
 		}
 	}
-	return failed
+	return failed, probe, lock
 }
 
 // startCgroupDelegate starts the builtin cgroup delegate as an IN-PROCESS
