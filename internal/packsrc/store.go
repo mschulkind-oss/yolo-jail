@@ -110,6 +110,9 @@ type Store struct {
 	// newBudgetHook, when non-nil, replaces newBudget's context.WithTimeout so a test can
 	// expire a shared budget deterministically without real-clock sleeps.
 	newBudgetHook func(parent context.Context, d time.Duration) (budget, context.CancelFunc)
+	// localBudgetHook, when non-nil, replaces localCopyBudget's context.WithTimeout so a test
+	// can control or observe the budget of local clone reads without real-clock sleeps.
+	localBudgetHook func(parent context.Context, d time.Duration) (budget, context.CancelFunc)
 }
 
 // ErrLockHeld is a lock a NoWait store found held by another process: nothing ran under it.

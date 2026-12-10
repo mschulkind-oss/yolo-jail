@@ -31,9 +31,21 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
-// LocalCopyDeadline bounds the clone's local git reads for one pack: cheap reads that a huge or wedged
+// LocalCopyDeadline bounds the clone's local git reads for one pack: reads that a huge or wedged
 // working tree could still stall, in which case the clone is not used and origin's copy runs.
-const LocalCopyDeadline = 5 * time.Second
+const LocalCopyDeadline = 30 * time.Second
+
+// localCopyBudget starts a budget for local clone inspection and working-tree staging.
+func (s *Store) localCopyBudget() (budget, context.CancelFunc) {
+	if s.localBudgetHook != nil {
+		return s.localBudgetHook(s.parentCtx(), LocalCopyDeadline)
+	}
+	if s.newBudgetHook != nil {
+		return s.newBudgetHook(s.parentCtx(), LocalCopyDeadline)
+	}
+	ctx, cancel := context.WithTimeout(s.parentCtx(), LocalCopyDeadline)
+	return budget{ctx: ctx, d: LocalCopyDeadline}, cancel
+}
 
 // LocalCopy names the copy of a `local` pack a launch runs.
 type LocalCopy string
@@ -321,9 +333,8 @@ func (o Outcome) LocalLine() (string, bool) {
 // the mirror's commit for the ref ("" when origin lacks the branch), and fetchErr why the check
 // could not reach origin (nil when it did).
 func (s *Store) localCopyFor(it refreshItem, originCommit string, fetchErr error, now time.Time) *LocalCopyDecision {
-	ctx, cancel := context.WithTimeout(s.parentCtx(), LocalCopyDeadline)
+	b, cancel := s.localCopyBudget()
 	defer cancel()
-	b := budget{ctx: ctx, d: LocalCopyDeadline}
 	f := localFacts{
 		Name: it.name, Ref: strings.TrimPrefix(it.addr.Ref, "refs/heads/"), Repo: it.addr.Repo, Path: it.local,
 		OriginCommit: originCommit, Verified: fetchErr == nil, Now: now, LocalDirty: it.localDirty,
@@ -561,9 +572,9 @@ type LocalCloneState struct {
 // the branch HEAD is on. It runs only read-only git against the clone, in LocalCopyDeadline, and writes
 // nothing: no record, no mirror, no clone state. It is what `yolo check` and `yolo config check` report.
 func (s *Store) InspectLocalClone(a Addr, local string) LocalCloneState {
-	ctx, cancel := context.WithTimeout(s.parentCtx(), LocalCopyDeadline)
+	b, cancel := s.localCopyBudget()
 	defer cancel()
 	f := localFacts{Ref: strings.TrimPrefix(a.Ref, "refs/heads/"), Repo: a.Repo, Path: local, Home: s.getenv("HOME")}
-	s.inspectClone(budget{ctx: ctx, d: LocalCopyDeadline}, a, &f)
+	s.inspectClone(b, a, &f)
 	return LocalCloneState{Absent: f.Absent, NotUsed: f.NotUsed, Remote: f.Remote}
 }

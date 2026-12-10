@@ -19,7 +19,6 @@ package packsrc
 
 import (
 	"bufio"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -97,9 +96,8 @@ func (s *Store) ResolveWorkingTree(spec WorkingTreeSpec) (*WorkingTree, string) 
 		return nil, "pack " + spec.Name + ": " + kind + spec.Clone + " was not staged (" + why + ") — " +
 			origin + " runs instead"
 	}
-	ctx, cancel := context.WithTimeout(s.parentCtx(), LocalCopyDeadline)
+	b, cancel := s.localCopyBudget()
 	defer cancel()
-	b := budget{ctx: ctx, d: LocalCopyDeadline}
 	if !spec.LocalDirty {
 		plan, err := s.planCommittedTree(b, spec.Clone, spec.Addr.Path, spec.Subdir, ref, true)
 		if err != nil {
