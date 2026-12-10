@@ -198,16 +198,30 @@ func runningJailPackTree(cname, rt string) (dir, unfound string) {
 // directory sorted), with a configured pack named by the config entry whose slug its directory
 // carries when there is one.
 func loadPackTree(root string) ([]*packload.Pack, error) {
+	out, err := loadPackTreeEntries(root, true)
+	if err != nil {
+		return nil, err
+	}
+	// The fork rewrite the jail's own loader runs over this tree (packload.ApplyForks), so a
+	// host-side reader of a running jail's packs sees the programs that jail was given.
+	return packload.ApplyForks(out)
+}
+
+// loadKeeperPackTree loads the staged pack tree for a keeper's JL-D35 checkPlan: it verifies the
+// pack-tree record, refuses unrecorded scoped packs, and loads every pack's manifest from the
+// staged tree, while skipping sourced-skill tree walks (HydrateSourcedSkills) and fork rewrites
+// (ApplyForks) that the keeper never consumes.
+func loadKeeperPackTree(root string) ([]*packload.Pack, error) {
+	return loadPackTreeEntries(root, false)
+}
+
+func loadPackTreeEntries(root string, hydrateSkills bool) ([]*packload.Pack, error) {
 	rec, recorded, err := packload.ReadPackTreeRecord(root)
 	if err != nil {
 		return nil, err
 	}
 	if !recorded {
-		out, err := loadUnrecordedPackTree(root)
-		if err != nil {
-			return nil, err
-		}
-		return packload.ApplyForks(out)
+		return loadUnrecordedPackTree(root)
 	}
 	var out []*packload.Pack
 	for _, e := range rec {
@@ -229,16 +243,16 @@ func loadPackTree(root string) ([]*packload.Pack, error) {
 				return nil, errors.New(problems[0])
 			}
 			e.ApplyNaming(p)
-			if err := e.HydrateSourcedSkills(root, p); err != nil {
-				return nil, err
+			if hydrateSkills {
+				if err := e.HydrateSourcedSkills(root, p); err != nil {
+					return nil, err
+				}
 			}
 		}
 		markOfficialFromLayout(p, e.Dir)
 		out = append(out, p)
 	}
-	// The fork rewrite the jail's own loader runs over this tree (packload.ApplyForks), so a
-	// host-side reader of a running jail's packs sees the programs that jail was given.
-	return packload.ApplyForks(out)
+	return out, nil
 }
 
 // loadUnrecordedPackTree reads a tree that carries no record: the shared staging a launch before
@@ -996,6 +1010,12 @@ func adoptPackRecords(packs []*packload.Pack) {
 		skills = append(skills, jailSkillSources(p, sources)...)
 	}
 	jailcontent.SetPackSkillDirs(skills)
+	adoptKeeperPackRecords(packs)
+}
+
+// adoptKeeperPackRecords points the process-wide loophole records at the staged pack tree's packs
+// for the keeper (JL-D35), without scanning pack skills directories that the keeper never renders.
+func adoptKeeperPackRecords(packs []*packload.Pack) {
 	loopholes.SetPackModules(packLoopholeModules(packs))
 	loopholes.SetPackSupersessions(packSupersessions(packs))
 }

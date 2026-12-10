@@ -2980,6 +2980,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	}
 	// Boundary adoption now sees the same placed facts as the keeper, still before
 	// runtime creation. Linux podman's resident poll remains the sole owner there.
+	sp = o.Perf.Span("launch.post_briefing.mcp_callbacks")
 	o.runOnceBoundary(rt, cname, onceAtStart, loadedPacks)
 	o.prepareMCPCallbacks(in)
 	runCmd = assembleMCPCallbackPublications(runCmd, in.imageRef, in.callbacks)
@@ -2989,9 +2990,12 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			runCmd = slices.Insert(runCmd, at, "-e", mcpsignin.WireEnv+"="+string(body))
 		}
 	}
+	sp.End()
+	sp = o.Perf.Span("launch.post_briefing.record_metadata")
 	if !(o.Sealed && o.selectionNarrowed()) {
 		if rt == "container" { // parity: HonoredBy — Apple Container copies into its home bind; Podman binds the staged file
 			if err := materializeAppleContainerBriefings(staged.packs, agentsPath, wsState); err != nil {
+				sp.End()
 				out.printf("[bold red]could not deliver the Apple Container briefing: %s — check that the workspace's .yolo/home is writable, then rerun `yolo`[/bold red]", richtext.Escape(err.Error()))
 				discardUnheldSkeleton(cname, in.homeSkeleton)
 				lock.Close()
@@ -3007,13 +3011,16 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			out.printf("[yellow]Warning: yolo could not save its notes about this jail (%s). The agent's notes will not be updated by a later attach or `yolo config apply`; `yolo stop`, then `yolo`, fixes it.[/yellow]", richtext.Escape(err.Error()))
 		}
 	}
+	sp.End()
 
 	// Every bind source against the macOS Podman Machine's share list, now that the argv
 	// names them all: a workspace on /Volumes, a `mounts` entry or a `host_files` folder
 	// the VM cannot see would otherwise fail inside it as `statfs …` at rc 125. The
 	// prefix sources were already checked in resolveJailPrefix, on the same memoized
 	// read; silent off macOS Podman and when the list cannot be read (machineshares.go).
+	sp = o.Perf.Span("launch.post_briefing.preflights")
 	if msg := o.unsharedBindSources(rt, bindSources(runCmd, in.imageRef)); msg != "" {
+		sp.End()
 		o.pr(o.Stderr).print(msg)
 		discardUnheldSkeleton(cname, in.homeSkeleton)
 		lock.Close()
@@ -3023,6 +3030,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// whose argv `container run` rejects: refused here, naming the key, rather than there,
 	// naming a socket the host-side socat below would already have made (hostports.go).
 	if msg := o.appleContainerForwardRefusal(rt, cfg); msg != "" {
+		sp.End()
 		o.pr(o.Stderr).print(msg)
 		discardUnheldSkeleton(cname, in.homeSkeleton)
 		lock.Close()
@@ -3048,23 +3056,27 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// pack's variable beside something that pack declares overrides it is a wrong answer
 	// rather than a missing one, so it is refused first. It has no escape hatch, which is
 	// why there is no verdict to weigh here.
-	if lines := o.checkEnvOverrides(cfg, rt, loadedPacks, channel, envPairs(runCmd)); len(lines) > 0 {
+	argvEnv := envPairs(runCmd)
+	if lines := o.checkEnvOverrides(cfg, rt, loadedPacks, channel, argvEnv); len(lines) > 0 {
+		sp.End()
 		o.printProviderRefusal(lines)
 		discardUnheldSkeleton(cname, in.homeSkeleton)
 		lock.Close()
 		return 1
 	}
 	o.notePlatformSwitchConflicts(loadedPacks, channel)
-	if lines, refuse := o.checkProviderCredentials(cfg, loadedPacks, channel, envPairs(runCmd)); len(lines) > 0 {
+	if lines, refuse := o.checkProviderCredentials(cfg, loadedPacks, channel, argvEnv); len(lines) > 0 {
 		o.printProviderRefusal(lines)
 		lock.Close()
 		// A set escape hatch turns the refusal into a loud continuation, so the verdict —
 		// not the presence of output — is what ends the launch.
 		if refuse {
+			sp.End()
 			discardUnheldSkeleton(cname, in.homeSkeleton)
 			return 1
 		}
 	}
+	sp.End()
 
 	// Determine the port-forward socket dir (Linux podman + AC only).
 	//
@@ -3072,6 +3084,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// re-derive the CONFIGURED one inline and was the last of the four port gates not
 	// reading the shared predicate (see the method's comment for both failures that
 	// caused).
+	sp = o.Perf.Span("launch.post_briefing.records")
 	forwardHostPorts := o.hostForwardPorts(cfg, rt)
 	if o.Sealed {
 		// A sealed build reaches no host service through a forward (seal.go).
@@ -3111,9 +3124,11 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}
 		writeLiveLaunchID(cname, o.launchID())
 	}) {
+		sp.End()
 		select {} // the launch guard is ending this launch, with what it made; never race it
 	}
 	o.packTreeHeld = true
+	sp.End()
 
 	// THE HOST-EXECUTION DISCLOSURE, in this terminal and BEFORE THE SPAWN (§4.3 G4; JL-D6). The
 	// keeper starts the host services, and runs exactly the plan this was printed from: it refuses
@@ -3129,6 +3144,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	//
 	// jailDaemons is the payload this launch's argv already carries (assembleInput.jailDaemons),
 	// so the jail daemons the disclosure names are the ones the jail's supervisor will run.
+	sp = o.Perf.Span("launch.post_briefing.disclosures")
+	hostSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+	o.pinnedLoopholeSet = &hostSet
 	if !o.Sealed {
 		o.discloseLoopholes(rt, cfg, loadedPacks, jailDaemons)
 		// The machine's shared Claude login, when its file does not parse (sharedclaudelogin.go).
@@ -3187,6 +3205,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// Beside it, for the same reason: each off-switch loophole the config keeps off (LC-D3), the
 	// answer to an agent that finds no login, credentials or cgroup delegate in the jail.
 	o.noteLoopholesOff(cfg)
+	o.pinnedLoopholeSet = nil
 
 	// Beside it, for the same reason: a declared disk I/O priority this backend cannot pass,
 	// or that the disk under the workspace ignores, is a declaration doing nothing, and this
@@ -3221,12 +3240,15 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// dim register, same reason — a selected profile is part of the effective
 	// environment, and the human reading the launch should see the name every pack's
 	// derive is about to receive rather than infer it from an env var.
-	o.noteUseProfiles(channel, loadedPacks, envPairs(runCmd))
+	o.noteUseProfiles(channel, loadedPacks, argvEnv)
+	sp.End()
 
 	// THE PLAN (keeperplan.go, JL-D20): everything above that the keeper runs, as one value.
+	sp = o.Perf.Span("launch.build_keeper_plan")
 	plan, err := o.keeperPlanFor(cfg, rt, cname, staged, services, jailDaemons, forwards,
 		portSocketDir, socketsDir, runCmd, in)
 	if err != nil {
+		sp.End()
 		out.printf("[bold red]Refusing to launch: %s[/bold red]", err.Error())
 		o.unwindUnspawned(cname, rt, packStaging, in.homeSkeleton)
 		return 1
@@ -3254,6 +3276,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// THE JAIL HALF'S BOOT TIMINGS (jailperf.go): its last block before the boot, so a block the
 	// boot never wrote is never recorded as this launch's.
 	jailPerf := o.snapshotJailPerf(rt)
+	sp.End()
 	sp = o.Perf.Span("launch.run_with_proxy")
 	plan.TraceContext = o.keeperTraceContext(sp)
 	var mountSources []string
@@ -3292,11 +3315,19 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	o.herdrSessionKey = sessionID
 	o.registerHerdrAgent(loadedPacks, injectedArgs)
 	keeperStarted := false
+	awaitKeeperStarted := o.Perf.Span("launch.await_keeper_started")
+	endAwaitKeeperStarted := func() {
+		if awaitKeeperStarted != nil {
+			awaitKeeperStarted.End()
+			awaitKeeperStarted = nil
+		}
+	}
 	// The jail's own lines go to its writers (JailStdout, JailStderr): this process's, unless the
 	// caller's jail prints progress for another command — the host floor's capture and build jails —
 	// or keeps them apart from its own, as a build jail's act does (cli's jailTail).
 	ready := kp.relay(o.Stdout, o.Stderr, o.jailStdout(), o.jailStderr(), keeperEvents{
 		started: func(pid int) {
+			endAwaitKeeperStarted()
 			keeperStarted = true
 			// The keeper took the jail's liveness lock before it said started (keeper.run), so a
 			// launch that takes the project lock next sees it (UHP-D20). This launch's own relay
@@ -3324,6 +3355,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			}
 		},
 	})
+	endAwaitKeeperStarted()
 	_ = kp.progress.Close()
 	if !ready {
 		// The keeper ended before the jail was ready: a boot that refused, a runtime that would

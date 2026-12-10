@@ -179,7 +179,9 @@ func (o *Options) startKeeper(plan *keeperPlan) (kp *keeperProcess, err error) {
 			return nil, fmt.Errorf("cannot register this launch's selected MCP teardown reader: %w; repair private owner state and relaunch", err)
 		}
 	}
+	spWrite := o.Perf.Span("launch.keeper_write_plan")
 	planPath, err := writeKeeperPlan(plan)
+	spWrite.End()
 	if err != nil {
 		return nil, fmt.Errorf("yolo could not write the plan for this jail's background yolo process: %w. Check that the disk has space, then launch again", err)
 	}
@@ -207,7 +209,9 @@ func (o *Options) startKeeper(plan *keeperPlan) (kp *keeperProcess, err error) {
 	// them, so it holds them until then. At macos-user they are the doorways' and launch-owned
 	// services' own, which the keeper hands each one at its start. This launch's own copies close
 	// once the keeper has its own, or once it could not be spawned.
+	spSpawn := o.Perf.Span("launch.keeper_spawn")
 	wait, err := defaultKeeperSpawner(o, planPath, progW, lifeR, lockFile, reserved)
+	spSpawn.End()
 	release()
 	_ = progW.Close()
 	_ = lifeR.Close()
@@ -1541,6 +1545,8 @@ func (o *Options) startMacosUserKeeper(arm *MacosUserArm, cfg *jsonx.OrderedMap,
 	// THE HOST-EXECUTION DISCLOSURE, in this terminal and BEFORE THE SPAWN (JL-D6): the keeper runs
 	// exactly the plan this was printed from, and refuses a daemon it does not name (checkPlan). A
 	// local pack's doorway or service is named here too, argv and all, for the keeper names none.
+	hostSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+	o.pinnedLoopholeSet = &hostSet
 	o.discloseLoopholes(rt, cfg, staged.packs, payload)
 	for _, d := range doorways {
 		o.noteMacosUserLocalHostCode(d, fmt.Sprintf("the local connection to the %q service (its host command)", d.Service))
@@ -1548,7 +1554,9 @@ func (o *Options) startMacosUserKeeper(arm *MacosUserArm, cfg *jsonx.OrderedMap,
 	for _, s := range o.launchServices {
 		o.noteMacosUserLocalHostCode(s, fmt.Sprintf("the %q service's host half", s.Service))
 	}
-	plan, err := o.macosUserKeeperPlanFor(cfg, rt, cname, staged, o.plannedLoopholeNames(rt, cfg),
+	planned := o.plannedLoopholeNames(rt, cfg)
+	o.pinnedLoopholeSet = nil
+	plan, err := o.macosUserKeeperPlanFor(cfg, rt, cname, staged, planned,
 		payload, doorways, channel)
 	if err != nil {
 		out.printf("[bold red]Refusing to launch: %s[/bold red]", err.Error())
@@ -1579,12 +1587,21 @@ func (o *Options) startMacosUserKeeper(arm *MacosUserArm, cfg *jsonx.OrderedMap,
 	// A SIGNAL BEFORE READY ends the keeper's start, through its lifeline (the arm's setup phase).
 	arm.onEnding(kp.closeLifeline)
 	started := false
+	awaitStarted := o.Perf.Span("launch.await_keeper_started")
+	endAwaitStarted := func() {
+		if awaitStarted != nil {
+			awaitStarted.End()
+			awaitStarted = nil
+		}
+	}
 	ready := kp.relay(o.Stdout, o.Stderr, os.Stdout, os.Stderr, keeperEvents{
 		started: func(pid int) {
+			endAwaitStarted()
 			started = true
 			out.printf("[dim]Started the background yolo process (pid %d).[/dim]", pid)
 		},
 	})
+	endAwaitStarted()
 	_ = kp.progress.Close()
 	kp.closeLifeline()
 	sp.End()

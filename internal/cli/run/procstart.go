@@ -126,3 +126,33 @@ func (o *Options) recordPreCollectorSpans() {
 		o.Perf.Record(r.Name, r.Dur)
 	}
 }
+
+// recordKeeperPreCollectorSpans enters keeper.pre_collector and any pre-collector keeper records
+// (such as keeper.read_plan) from actual OS process start evidence without reading the launcher's
+// YOLO_WRAPPER_START_NS.
+func (o *Options) recordKeeperPreCollectorSpans() {
+	if o.Perf == nil {
+		return
+	}
+	collectorStart := o.Perf.StartTime()
+	if collectorStart.IsZero() {
+		return
+	}
+	osStart, reason := o.procStartTime()
+	if osStart.IsZero() {
+		if reason == "" {
+			reason = "unavailable"
+		}
+		o.Perf.Note("keeper.pre_collector.unavailable", reason)
+	} else if collectorStart.Before(osStart) {
+		o.Perf.Note("keeper.pre_collector.unavailable", "process start after collector start")
+	} else {
+		o.Perf.Record("keeper.pre_collector", collectorStart.Sub(osStart))
+	}
+	for _, r := range o.PreCollectorRecords {
+		if r.Name == "" {
+			continue
+		}
+		o.Perf.Record(r.Name, r.Dur)
+	}
+}

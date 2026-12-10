@@ -168,14 +168,19 @@ func KeeperMain(args []string, seams KeeperSeams) int {
 	signals := make(chan os.Signal, 8)
 	signal.Notify(signals, syscall.SIGHUP, syscall.SIGPIPE, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(signals)
+	readPlanStart := time.Now()
 	plan, err := readKeeperPlan(planPath)
+	readPlanDur := time.Since(readPlanStart)
 	if err != nil {
 		if progress != nil {
 			_ = writeFrame(progress, frameStderr, []byte("yolo could not start this jail's background yolo process: "+err.Error()+". Launch again.\n"))
 		}
 		return 2
 	}
-	rc := runKeeper(plan, seams, progress, lifeline, lock, reserved, signals, nil)
+	k := newKeeper(plan, seams, progress, lifeline, lock, signals)
+	k.reserved = reserved
+	k.o.RecordPreCollector("keeper.read_plan", readPlanDur)
+	rc := k.run()
 	packload.ReleaseEmbedded()
 	return rc
 }
@@ -430,6 +435,7 @@ func (k *keeper) run() int {
 	defer o.InvocationScope.Finalize()
 	o.initPerf(p.Cname)
 	o.initKeeperTrace(p)
+	o.recordKeeperPreCollectorSpans()
 	sp := o.Perf.Span("keeper.move_into_scope")
 	scope, line := o.moveKeeperIntoScope(p.Cname, p.ResourceGroupSlice)
 	sp.End()
@@ -509,7 +515,7 @@ func (k *keeper) run() int {
 	k.sink.event(frameStarted, strconv.Itoa(k.pid))
 
 	sp = o.Perf.Span("keeper.check_plan")
-	cfg, err := k.checkPlan()
+	cfg, loopholeSet, _, err := k.checkPlanWithSet()
 	sp.End()
 	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]Refusing this launch's plan: %v.[/bold red]", err)
@@ -534,7 +540,9 @@ func (k *keeper) run() int {
 	var guard *workspaceLock
 	if p.Notch != "" && !p.Sealed {
 		project := yoloruntime.FromWorkspace(p.Workspace)
+		sp := o.Perf.Span("keeper.take_host_daemon_spawn_guard")
 		g, gerr := o.takeHostDaemonSpawnGuard(project)
+		sp.End()
 		if gerr != nil {
 			o.pr(o.Stderr).print(hostDaemonSpawnGuardRefusal(project, gerr))
 			return k.unwindUnstarted(1)
@@ -544,7 +552,9 @@ func (k *keeper) run() int {
 	var refused *servicesRefusal
 	if !p.Sealed { // the seal starts no loophole and registers no credential view (seal.go, FP-D15)
 		sp := o.Perf.Span("launch.start_loopholes")
+		o.pinnedLoopholeSet = &loopholeSet
 		k.handles, refused = o.startPlannedLoopholes(p.Cname, p.Runtime, cfg, p.Payload)
+		o.pinnedLoopholeSet = nil
 		sp.End()
 		o.registerClaudeCredentialView(p.Runtime, p.Cname, cfg)
 	}
@@ -880,56 +890,72 @@ func (k *keeper) awaitStartSettled() {
 	}
 }
 
-// checkPlan refuses a plan this keeper cannot run as the launch disclosed it (JL-D20, JL-D35): one of
-// another build, whose pack tree resolves to another pack set here, that would start a daemon the
-// launch did not name, or that names one this keeper would not start. It resolves the packs itself, from the launch's staged tree, and points the
-// process-wide pack records at them, which is where the loophole set the spawn walks reads.
+// checkPlan refuses a plan this keeper cannot run as the launch disclosed it (JL-D20, JL-D35,
+// JL-D68): one of another build, whose pack tree resolves to another pack set here, that would
+// start a daemon the launch did not name, or that names one this keeper would not start. It
+// resolves the packs itself, from the launch's staged tree, and points the process-wide loophole
+// records at them, which is where the loophole set the spawn walks reads.
 func (k *keeper) checkPlan() (*jsonx.OrderedMap, error) {
+	cfg, _, _, err := k.checkPlanWithSet()
+	return cfg, err
+}
+
+func (k *keeper) checkPlanWithSet() (*jsonx.OrderedMap, loopholes.Set, func(string) bool, error) {
 	o, p := k.o, k.plan
 	if p.Build != keeperBuildStamp() {
-		return nil, fmt.Errorf("the launch was made by yolo %s, and the background yolo process is yolo %s", p.Build, keeperBuildStamp())
+		return nil, loopholes.Set{}, nil, fmt.Errorf("the launch was made by yolo %s, and the background yolo process is yolo %s", p.Build, keeperBuildStamp())
 	}
+	spDecode := o.Perf.Span("keeper.check_plan.decode_config")
 	cfg, err := p.config()
+	spDecode.End()
 	if err != nil {
-		return nil, err
+		return nil, loopholes.Set{}, nil, err
 	}
 	if p.PackTree != "" {
-		packs, err := loadPackTree(p.PackTree)
+		spTree := o.Perf.Span("keeper.check_plan.load_pack_tree")
+		packs, err := loadKeeperPackTree(p.PackTree)
 		if err != nil {
-			return nil, fmt.Errorf("its pack tree %s does not load: %w", p.PackTree, err)
+			spTree.End()
+			return nil, loopholes.Set{}, nil, fmt.Errorf("its pack tree %s does not load: %w", p.PackTree, err)
 		}
 		names := make([]string, 0, len(packs))
 		for _, pk := range packs {
 			names = append(names, pk.Name)
 		}
 		if !slices.Equal(names, p.Packs) {
-			return nil, fmt.Errorf("its pack tree holds %s, and the launch disclosed %s",
+			spTree.End()
+			return nil, loopholes.Set{}, nil, fmt.Errorf("its pack tree holds %s, and the launch disclosed %s",
 				strings.Join(names, ", "), strings.Join(p.Packs, ", "))
 		}
-		adoptPackRecords(packs)
+		adoptKeeperPackRecords(packs)
+		spTree.End()
 	}
 	// A SEALED PLAN HOLDS THE CONTAINER AND NOTHING ELSE (FP-D15): the keeper plans no service for it
 	// (plannedLoopholeNames under the seal), and a forward is a host service's reach (FP-D11).
 	if p.Sealed && len(p.Forwards) > 0 {
-		return nil, fmt.Errorf("it is sealed, and forwards %d host %s into the jail", len(p.Forwards),
+		return nil, loopholes.Set{}, nil, fmt.Errorf("it is sealed, and forwards %d host %s into the jail", len(p.Forwards),
 			plural(len(p.Forwards), "port", "ports"))
 	}
-	planned := o.plannedLoopholeNames(p.Runtime, cfg)
+	spVerify := o.Perf.Span("keeper.check_plan.verify_services")
+	planned, set, allow := o.plannedLoopholeSet(p.Runtime, cfg)
 	for _, name := range planned {
 		if !slices.Contains(p.Services, name) {
-			return nil, fmt.Errorf("it would start the host service %q, which the launch did not disclose", name)
+			spVerify.End()
+			return nil, loopholes.Set{}, nil, fmt.Errorf("it would start the host service %q, which the launch did not disclose", name)
 		}
 	}
 	// EXACTLY THAT PLAN, the other way round too: a service the launch disclosed and this keeper
 	// would not start is a terminal told something runs that never does, and a keeper whose packs
-	// did not resolve as the launch's did (adoptPackRecords above) would otherwise start a jail
-	// short of every pack's services and say nothing.
+	// did not resolve as the launch's did (adoptKeeperPackRecords above) would otherwise start a
+	// jail short of every pack's services and say nothing.
 	for _, name := range p.Services {
 		if !slices.Contains(planned, name) {
-			return nil, fmt.Errorf("the launch disclosed the host service %q, which the background yolo process would not start", name)
+			spVerify.End()
+			return nil, loopholes.Set{}, nil, fmt.Errorf("the launch disclosed the host service %q, which the background yolo process would not start", name)
 		}
 	}
-	return cfg, nil
+	spVerify.End()
+	return cfg, set, allow, nil
 }
 
 // awaitRunning is the fresh path's onStarted, in the keeper: it waits (bounded) for the container to
@@ -1350,11 +1376,27 @@ func (k *keeper) unwindUnstarted(rc int) int {
 // NONE UNDER THE SEAL (seal.go, FP-D15), in the launch and in its keeper alike, since both carry the
 // launch's Options.Sealed: a fork's build starts no host service, and a sealed plan naming one is
 // refused rather than started or silently skipped.
+func (o *Options) hostLoopholeSet(cfg *jsonx.OrderedMap) loopholes.Set {
+	if o.pinnedLoopholeSet != nil {
+		return *o.pinnedLoopholeSet
+	}
+	return loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+}
+
 func (o *Options) plannedLoopholeNames(rt string, cfg *jsonx.OrderedMap) []string {
 	if o.Sealed {
 		return nil
 	}
 	return o.hostServiceNames(rt, cfg)
+}
+
+func (o *Options) plannedLoopholeSet(rt string, cfg *jsonx.OrderedMap) ([]string, loopholes.Set, func(string) bool) {
+	if o.Sealed {
+		return nil, loopholes.Set{}, nil
+	}
+	set := o.hostLoopholeSet(cfg)
+	allow := o.loopholeAllow(rt, cfg)
+	return o.hostServiceNamesFrom(set, allow, rt, cfg), set, allow
 }
 
 // hostServiceNames is plannedLoopholeNames less the seal: the spawn's own selection by name, over
@@ -1363,8 +1405,10 @@ func (o *Options) plannedLoopholeNames(rt string, cfg *jsonx.OrderedMap) []strin
 // so the disclosure leaves it out. Seal-blind on purpose, as startLoopholes is, so a disclosure
 // can never name less than that spawn starts.
 func (o *Options) hostServiceNames(rt string, cfg *jsonx.OrderedMap) []string {
-	set := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
-	allow := o.loopholeAllow(rt, cfg)
+	return o.hostServiceNamesFrom(o.hostLoopholeSet(cfg), o.loopholeAllow(rt, cfg), rt, cfg)
+}
+
+func (o *Options) hostServiceNamesFrom(set loopholes.Set, allow func(string) bool, rt string, cfg *jsonx.OrderedMap) []string {
 	var names []string
 	if allow(paths.BuiltinCgroupLoopholeName) && cgroupDelegateBackend(rt) && o.cgroupDelegateHonored(set) {
 		names = append(names, paths.BuiltinCgroupLoopholeName)

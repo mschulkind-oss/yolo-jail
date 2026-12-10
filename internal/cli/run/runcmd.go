@@ -33,6 +33,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
@@ -308,6 +309,10 @@ type Options struct {
 	// keeperCommand is, on a keeper at macos-user, the command of the launch that spawned it, which
 	// the supervision of a doorway or service it holds names (macosUserCommandName).
 	keeperCommand string
+	// pinnedLoopholeSet, when non-nil, is the converged host loophole set already discovered for
+	// the current read-only disclosure/plan window, so consecutive hostServiceNames and
+	// noteLoopholesOff calls reuse one discovery pass instead of re-reading manifests from disk.
+	pinnedLoopholeSet *loopholes.Set
 	// macosUserKey is a macos-user launch's place at its KEY (keeperspawn.go's arriveMacosUser;
 	// docs/reference/jail-keeper.md, The keeper at macos-user and yolo host): the arrival lock it holds, the roster it
 	// joined, its session record and the keeper it spawned. nil on every other backend, on a dry

@@ -32,9 +32,13 @@ type OffSwitchAt struct {
 // `yolo loopholes disable <name>`, the command that removes an older yolo's switch from it. The
 // per-workspace file is merged last, so when it holds the switch it alone decides.
 func LoopholesOff(cfg *jsonx.OrderedMap, workspace string) []LoopholeOff {
+	return loopholesOffFrom(loopholes.NewHostSet(loopholes.LaunchBlock(cfg)), cfg, workspace)
+}
+
+func loopholesOffFrom(set loopholes.Set, cfg *jsonx.OrderedMap, workspace string) []LoopholeOff {
 	allow, requests := cfgMap(cfg, "allow"), cfgMap(cfg, "requests")
 	var out []LoopholeOff
-	for _, lp := range loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).All() {
+	for _, lp := range set.All() {
 		if lp.Source != loopholes.SourcePack || lp.Enabled || !loopholedecl.HasOffSwitch(lp.Name) {
 			continue
 		}
@@ -92,7 +96,7 @@ func offSwitchesOf(name string, allow, requests *jsonx.OrderedMap, workspace str
 // starts no daemon and serves the jail nothing, so a user whose agent finds no login or no
 // credentials reads why here, with the commands that turn it back on.
 func (o *Options) noteLoopholesOff(cfg *jsonx.OrderedMap) {
-	for _, off := range LoopholesOff(cfg, o.Workspace) {
+	for _, off := range loopholesOffFrom(o.hostLoopholeSet(cfg), cfg, o.Workspace) {
 		var where, steps []string
 		for _, sw := range off.Switches {
 			where = append(where, sw.Where+" sets "+sw.Said)

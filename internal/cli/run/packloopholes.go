@@ -1097,6 +1097,14 @@ func (o *Options) discloseLoopholes(rt string, cfg *jsonx.OrderedMap, packs []*p
 // nothing (the coexistence decision, HD-D26): runLaunchChecks names it in one line.
 func (o *Options) startPlannedLoopholes(cname, rt string, cfg *jsonx.OrderedMap,
 	payload []loopholes.JailDaemonSpec) ([]loopholeDaemon, *servicesRefusal) {
+	return o.startPlannedLoopholesWith(o.hostLoopholeSet(cfg), o.loopholeAllow(rt, cfg), cname, rt, cfg, payload)
+}
+
+// startPlannedLoopholesWith runs startPlannedLoopholes over an already-discovered loophole set and
+// allow filter — used by the keeper so start_loopholes reuses the exact converged set verified by
+// checkPlan (JL-D68) without re-walking pack manifests on disk.
+func (o *Options) startPlannedLoopholesWith(set loopholes.Set, allow func(string) bool,
+	cname, rt string, cfg *jsonx.OrderedMap, payload []loopholes.JailDaemonSpec) ([]loopholeDaemon, *servicesRefusal) {
 	// Each daemon's readiness wait is bounded at seconds and they run one after
 	// another, so a slow host service can hold the launch for several of them: the
 	// start gets a progress line (silent when the services answer promptly, which
@@ -1104,7 +1112,7 @@ func (o *Options) startPlannedLoopholes(cname, rt string, cfg *jsonx.OrderedMap,
 	var started []loopholeDaemon
 	o.withProgressLineCfg(o.phaseProgressConfig("launch.start_loopholes"), "Starting host services",
 		func(*progress.Line) (bool, string) {
-			started = o.startLoopholes(cname, rt, cfg)
+			started = o.startLoopholesMatching(set, cname, rt, cfg, allow)
 			return true, "done"
 		})
 	if o.startupRefusal != nil {
