@@ -250,6 +250,7 @@ func TestYoloPsPrintsZeroGrantRefusalAndExits64(t *testing.T) {
 // `loopholes.<name>.enabled` recipe.
 func TestYoloPsWithNoEndpointNamesTheRequest(t *testing.T) {
 	t.Setenv("YOLO_LOOPHOLE_INERT_HOST_PROCESSES", "")
+	t.Setenv("YOLO_LOOPHOLE_NO_GRANT_HOST_PROCESSES", "")
 	t.Setenv("YOLO_SERVICE_HOST_PROCESSES_ENDPOINT", "")
 	var rc int
 	stderr := captureStderr(t, func() { rc = runArgs(nil) })

@@ -133,14 +133,10 @@ var patchBranchFetches sync.Map
 // check that follows a moved branch share them. Keyed as patchBranchFetches.
 type fetchOnce map[patchBranchFetchKey]error
 
-// patchBranchFetch is the per-mirror fetch step for one of a patch branch's repositories, always, unless this
+// patchBranchFetchWith is the per-mirror fetch step for one of a patch branch's repositories, always, unless this
 // check call already ran it — or, acrossCalls (a checkout's remote, the network fetch), unless this process ran
 // it within patchBranchFetchReuse. The checkout's own fetch, a local read, is asked again by every call, so a
 // branch moved since the last call is seen. The caller holds the mirror's lock.
-func (s *Store) patchBranchFetch(b budget, a Addr, mode fetchMode, now time.Time, once fetchOnce, acrossCalls bool) error {
-	return s.patchBranchFetchWith(b, a, mode, now, once, acrossCalls, nil)
-}
-
 func (s *Store) patchBranchFetchWith(b budget, a Addr, mode fetchMode, now time.Time, once fetchOnce, acrossCalls bool, coalescer *CheckCoalescer) error {
 	return s.patchBranchFetchWait(b, a, mode, now, once, acrossCalls, nil, coalescer)
 }

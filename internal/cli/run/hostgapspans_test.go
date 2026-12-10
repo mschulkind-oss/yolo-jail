@@ -434,9 +434,18 @@ func TestFreshLaunchHostGapSpans(t *testing.T) {
 	}
 }
 
+func evalGapTmpDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestFreshLaunchOverlapsAutoLoadImageAndMiseStore(t *testing.T) {
 	home := packHome(t)
-	ext := filepath.Join(evalTmpDir(t), "ext-mise-store")
+	ext := filepath.Join(evalGapTmpDir(t), "ext-mise-store")
 	if err := os.MkdirAll(ext, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +457,7 @@ func TestFreshLaunchOverlapsAutoLoadImageAndMiseStore(t *testing.T) {
 		[]byte("packs = []\nmise_store = \""+ext+"\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ws := evalTmpDir(t)
+	ws := evalGapTmpDir(t)
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("YOLO_VERSION", "")
 

@@ -12,8 +12,17 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/storage"
 )
+
+func (o *Options) resolveLaunchMiseStore(rt string, out printer) (storage.MiseStoreResolution, error) {
+	return o.resolveLaunchMiseStoreWithLive(rt, out, runtime.LiveSet{}, false)
+}
+
+func (o *Options) warnAttachMiseStoreMismatch(rt, cname string, out printer) {
+	o.warnAttachMiseStoreMismatchWithMounts(rt, cname, "", false, out)
+}
 
 func evalTmpDir(t *testing.T) string {
 	t.Helper()

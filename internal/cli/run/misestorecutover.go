@@ -59,13 +59,10 @@ func (o *Options) activeMiseStore() string {
 	return jailMiseStoreDir(o.inJail())
 }
 
-// resolveLaunchMiseStore resolves the single canonical host mise store for a
-// container launch, enforcing STR-D4 (Linux rootless Podman only for explicit
-// mise_store) and STR-D5 (refuse fresh launch on live-container /mise mismatch).
-func (o *Options) resolveLaunchMiseStore(rt string, out printer) (storage.MiseStoreResolution, error) {
-	return o.resolveLaunchMiseStoreWithLive(rt, out, runtime.LiveSet{}, false)
-}
-
+// resolveLaunchMiseStoreWithLive resolves the single canonical host mise store
+// for a container launch, enforcing STR-D4 (Linux rootless Podman only for
+// explicit mise_store) and STR-D5 (refuse fresh launch on live-container /mise
+// mismatch).
 func (o *Options) resolveLaunchMiseStoreWithLive(rt string, out printer, live runtime.LiveSet, hasLive bool) (storage.MiseStoreResolution, error) {
 	if o.inJail() {
 		return storage.MiseStoreResolution{
@@ -233,13 +230,9 @@ func formatLiveMiseStoreCutoverError(target string, mismatches []LiveMiseStoreMi
 		strings.Join(parts, ", "), target)
 }
 
-// warnAttachMiseStoreMismatch emits a disclosure warning on attach when the
-// running container's /mise source differs from the currently configured
-// mise_store, without switching mounts (STR-D5).
-func (o *Options) warnAttachMiseStoreMismatch(rt, cname string, out printer) {
-	o.warnAttachMiseStoreMismatchWithMounts(rt, cname, "", false, out)
-}
-
+// warnAttachMiseStoreMismatchWithMounts emits a disclosure warning on attach
+// when the running container's /mise source differs from the currently
+// configured mise_store, without switching mounts (STR-D5).
 func (o *Options) warnAttachMiseStoreMismatchWithMounts(rt, cname, mountsJSON string, mountsKnown bool, out printer) {
 	if o.inJail() || o.IsMacOS || rt != "podman" || out == (printer{}) { // parity: NotApplicable — live-container /mise attach mismatch warning applies only to Linux Podman (STR-D5)
 		return

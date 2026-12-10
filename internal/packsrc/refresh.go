@@ -1239,12 +1239,9 @@ func WithLock(storeDir, lockPath string, waiting func(string), fn func(*Lock) (b
 	return l.Save(lockPath)
 }
 
-// flockTry opens path and tries its exclusive flock once. Any held lock, including a sibling's
-// in this process, fails at once with ErrLockHeld; no process mutex may turn this into a wait.
-func flockTry(path, what string) (func(), error) {
-	return flockTryMode(path, what, syscall.LOCK_EX)
-}
-
+// flockTryMode opens path and tries its flock once with how (LOCK_EX or LOCK_SH). Any held
+// conflicting lock, including a sibling's in this process, fails at once with ErrLockHeld;
+// no process mutex may turn this into a wait.
 func flockTryMode(path, what string, how int) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
