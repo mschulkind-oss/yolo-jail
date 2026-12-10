@@ -1262,7 +1262,11 @@ func Run(opts Options) (rc int) {
 		// beside the container's banner: this is the block that answers "what will this
 		// launch do for you", and it is the only stderr this arm writes before the
 		// backend takes the terminal.
-		o.noteUseProfiles(channel, staged.packs, nil)
+		var macosArgvEnv map[string]string
+		if bridgeURL := o.copilotBridgeURL(); bridgeURL != "" {
+			macosArgvEnv = map[string]string{wirebridged.CopilotBridgeURLEnv: bridgeURL}
+		}
+		o.noteUseProfiles(channel, staged.packs, macosArgvEnv)
 		// THE SELECTED-PACK CREDENTIAL PRE-FLIGHT, on this arm too. It used to live only
 		// in runContainer, below the return above, so a native launch with a provider
 		// pack and no key started a sandbox that failed its first API call and said
@@ -1960,8 +1964,9 @@ func (o *Options) notePackHostAccess(loadedPacks []*packload.Pack, channel *pack
 // cannot describe a composition the jail did not get.
 //
 // "Reaches the agent" is what crosses for it: the channel's delivery to that agent
-// (CredentialScope.DeliveredTo), and on a container the argv's `-e` pairs (argvPairs, nil
-// elsewhere), never the environment yolo was launched from, which no backend forwards.
+// (CredentialScope.DeliveredTo), on a container the argv's `-e` pairs (argvPairs, nil
+// elsewhere), and on an attach the running container's frozen boot environment
+// (channel.bootEnv), never the environment yolo was launched from, which no backend forwards.
 //
 // The line is packload.ProfileDisclosures', which `yolo host` prints too (notch-convergence
 // item 13): what each half means, and why the verb is never "honored", is stated there. A
@@ -1990,6 +1995,9 @@ func (o *Options) noteUseProfiles(channel *packChannel, loadedPacks []*packload.
 		DeselectAll: channel.deselectAll,
 		Reaches: func(agent, name string) bool {
 			if v, found := argvPairs[name]; found && v != "" {
+				return true
+			}
+			if v, found := channel.bootEnv[name]; found && v != "" {
 				return true
 			}
 			_, ok := channel.scope.DeliveredTo(agent, name)
@@ -4517,7 +4525,7 @@ func (o *Options) deliverChannelOnAttach(cname, rt, sessionID string, cfg *jsonx
 	// WHERE THE SELECTIONS LANDED, on this arm too — the disclosure line the fresh
 	// path prints beside its banner. An attach that delivers a profile owes the same
 	// sentence; providers.md#pv-oq-10's rule (never "honored") travels with it.
-	o.noteUseProfiles(channel, staged.packs, nil)
+	o.noteUseProfiles(channel, staged.packs, channel.bootEnv)
 	return 0
 }
 

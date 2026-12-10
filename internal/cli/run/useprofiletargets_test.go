@@ -11,6 +11,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
 
@@ -655,5 +656,141 @@ func TestBareProfileExcludesNonLLMToolsFromDisclosureAndSecrets(t *testing.T) {
 				t.Errorf("%s must not receive %s", nonLLMTool, secret)
 			}
 		}
+	}
+}
+
+func TestNoteUseProfilesSuppressesCopilotNoCredentialNoticeWhenBridgeURLDelivered(t *testing.T) {
+	packs := []*packload.Pack{
+		officialPack(t, "pi"),
+		officialPack(t, "copilot-auth"),
+		officialPack(t, "wire-bridge"),
+	}
+	withBridge := profileLineChannelWith(t, packs,
+		func(o *Options) { o.ProfileName = "copilot" },
+		nil,
+		map[string]string{wirebridged.CopilotBridgeURLEnv: "http://127.0.0.1:8216/provider/github-copilot"},
+	)
+	if !strings.Contains(withBridge, `Profile copilot: declared by copilot-auth; pi → provider "github-copilot", through its own "github-copilot" client, with its own model list`) {
+		t.Errorf("expected copilot profile disclosure line:\n%s", withBridge)
+	}
+	if strings.Contains(withBridge, "nothing this launch configures delivers a credential to it") {
+		t.Errorf("unexpected false no-credential notice when %s is delivered:\n%s", wirebridged.CopilotBridgeURLEnv, withBridge)
+	}
+
+	withoutBridge := profileLineChannelWith(t, packs,
+		func(o *Options) { o.ProfileName = "copilot" },
+		nil,
+		nil,
+	)
+	if !strings.Contains(withoutBridge, "nothing this launch configures delivers a credential to it") {
+		t.Errorf("expected no-credential notice when %s is not delivered:\n%s", wirebridged.CopilotBridgeURLEnv, withoutBridge)
+	}
+}
+
+// On attach to a running container jail launched with copilot-auth, attachExisting populates
+// channel.bootEnv from the container's frozen environment (which carries YOLO_PI_COPILOT_BRIDGE_URL).
+// deliverChannelOnAttach must hand that environment to noteUseProfiles so attach does not print
+// the false no-credential notice.
+func TestDeliverChannelOnAttachSuppressesCopilotNoCredentialNoticeWhenBootEnvHasBridgeURL(t *testing.T) {
+	packs := []*packload.Pack{
+		officialPack(t, "pi"),
+		officialPack(t, "copilot-auth"),
+		officialPack(t, "wire-bridge"),
+	}
+	o, cfg, channel, stderr := attachFixture(t, currentJailEnv, packs, emptyEnv(), func(o *Options, _ *jsonx.OrderedMap) {
+		o.ProfileName = "copilot"
+	})
+	channel.bootEnv = map[string]string{
+		wirebridged.CopilotBridgeURLEnv: "http://127.0.0.1:8216/provider/github-copilot",
+	}
+	if rc := o.deliverChannelOnAttach("yolo-ws-abcd1234", "podman", "", cfg,
+		stagedPacks{root: "/ctx/packs", packs: packs}, channel); rc != 0 {
+		t.Fatalf("deliverChannelOnAttach failed: rc=%d\n%s", rc, stderr)
+	}
+	if got := stderr.String(); strings.Contains(got, "nothing this launch configures delivers a credential to it") {
+		t.Errorf("unexpected false no-credential notice on attach when bootEnv has %s:\n%s",
+			wirebridged.CopilotBridgeURLEnv, got)
+	}
+
+	o, cfg, channel, stderr = attachFixture(t, currentJailEnv, packs, emptyEnv(), func(o *Options, _ *jsonx.OrderedMap) {
+		o.ProfileName = "copilot"
+	})
+	if rc := o.deliverChannelOnAttach("yolo-ws-abcd1234", "podman", "", cfg,
+		stagedPacks{root: "/ctx/packs", packs: packs}, channel); rc != 0 {
+		t.Fatalf("deliverChannelOnAttach failed: rc=%d\n%s", rc, stderr)
+	}
+	if got := stderr.String(); !strings.Contains(got, "nothing this launch configures delivers a credential to it") {
+		t.Errorf("expected no-credential notice on attach when bootEnv lacks %s:\n%s",
+			wirebridged.CopilotBridgeURLEnv, got)
+	}
+}
+
+// THE CALL SITE FOR macos-user: Run's macos-user branch cannot be driven end-to-end in a Linux
+// unit test, so its noteUseProfiles call is pinned here: it must pass a non-nil env map populated
+// from o.copilotBridgeURL() under wirebridged.CopilotBridgeURLEnv rather than nil.
+func TestMacosUserRunHandsTheProfileLineCopilotBridgeURL(t *testing.T) {
+	fn := funcDecl(t, "run.go", "Run")
+	var callArg ast.Expr
+	ast.Inspect(fn, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "noteUseProfiles" {
+			return true
+		}
+		if len(call.Args) != 3 {
+			t.Errorf("Run's noteUseProfiles call has %d arguments, want 3", len(call.Args))
+			return true
+		}
+		callArg = call.Args[2]
+		return true
+	})
+	if callArg == nil {
+		t.Fatal("Run no longer calls noteUseProfiles")
+	}
+	if id, ok := callArg.(*ast.Ident); ok && id.Name == "nil" {
+		t.Fatalf("Run's noteUseProfiles call passes nil as argvPairs, dropping %s on macos-user",
+			wirebridged.CopilotBridgeURLEnv)
+	}
+	ident, ok := callArg.(*ast.Ident)
+	if !ok {
+		t.Fatalf("Run's noteUseProfiles argvPairs argument is %T, want identifier populated from copilotBridgeURL()", callArg)
+	}
+	var wiredFromBridge bool
+	ast.Inspect(fn, func(n ast.Node) bool {
+		ifStmt, ok := n.(*ast.IfStmt)
+		if !ok || ifStmt.Init == nil {
+			return true
+		}
+		var callsBridge, assignsIdent, usesBridgeConst bool
+		ast.Inspect(ifStmt.Init, func(sub ast.Node) bool {
+			if sel, ok := sub.(*ast.SelectorExpr); ok && sel.Sel.Name == "copilotBridgeURL" {
+				callsBridge = true
+			}
+			return true
+		})
+		ast.Inspect(ifStmt.Body, func(sub ast.Node) bool {
+			if asgn, ok := sub.(*ast.AssignStmt); ok {
+				for _, lhs := range asgn.Lhs {
+					if id, ok := lhs.(*ast.Ident); ok && id.Name == ident.Name {
+						assignsIdent = true
+					}
+				}
+			}
+			if sel, ok := sub.(*ast.SelectorExpr); ok && sel.Sel.Name == "CopilotBridgeURLEnv" {
+				usesBridgeConst = true
+			}
+			return true
+		})
+		if callsBridge && assignsIdent && usesBridgeConst {
+			wiredFromBridge = true
+		}
+		return true
+	})
+	if !wiredFromBridge {
+		t.Errorf("Run's %s passed to noteUseProfiles is not populated from copilotBridgeURL() + CopilotBridgeURLEnv",
+			ident.Name)
 	}
 }

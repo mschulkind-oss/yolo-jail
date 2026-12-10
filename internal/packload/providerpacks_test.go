@@ -441,3 +441,31 @@ func TestPiOnBedrockAndCopilotAllowsBothProviders(t *testing.T) {
 	}
 	t.Errorf("pi on a profile set got no provider policy")
 }
+
+// When YOLO_PI_COPILOT_BRIDGE_URL reaches pi, copilot-auth-broker + wire-bridge +
+// yolo-copilot-auth.js deliver credentials to pi's built-in github-copilot client, so the
+// OQ-PR4 no-credential notice is suppressed for pi (while other built-in clients such as
+// opencode/oh-omp, or pi without the bridge URL, still get it).
+func TestPiOnCopilotSuppressesNoCredentialNoticeWhenBridgeURLReachesPi(t *testing.T) {
+	names := []string{"pi", "opencode", "omp", "copilot-auth", "wire-bridge"}
+	table := map[string]string{"pi": "copilot", "opencode": "copilot", "oh-omp": "copilot"}
+
+	delivered := disclose(t, names, table, func(agent, name string) bool {
+		return agent == "pi" && name == copilotBridgeURLEnv
+	})
+	if r := reachOf(t, delivered, "pi"); len(r.Warnings) != 0 {
+		t.Errorf("pi with %s delivered: got warnings %v, want none", copilotBridgeURLEnv, r.Warnings)
+	}
+	for _, other := range []string{"opencode", "oh-omp"} {
+		if r := reachOf(t, delivered, other); len(r.Warnings) != 1 ||
+			!strings.Contains(r.Warnings[0], "nothing this launch configures delivers a credential to it") {
+			t.Errorf("%s without bridge route: warnings=%v, want OQ-PR4 no-credential notice", other, r.Warnings)
+		}
+	}
+
+	undelivered := disclose(t, names, table, func(string, string) bool { return false })
+	if r := reachOf(t, undelivered, "pi"); len(r.Warnings) != 1 ||
+		!strings.Contains(r.Warnings[0], "nothing this launch configures delivers a credential to it") {
+		t.Errorf("pi without %s: warnings=%v, want OQ-PR4 no-credential notice", copilotBridgeURLEnv, r.Warnings)
+	}
+}

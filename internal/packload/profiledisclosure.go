@@ -350,7 +350,7 @@ func profileReach(in ProfileDisclosureInput, agent, profile string) ProfileReach
 						r.Warnings = append(r.Warnings, w)
 					}
 				}
-			} else if len(r.Warnings) == 0 {
+			} else if len(r.Warnings) == 0 && !brokeredBuiltInDelivered(in, agent, own.ID) {
 				r.Warnings = append(r.Warnings, builtInNoCredentialNotice(agent, profile, own))
 			}
 		}
@@ -409,6 +409,16 @@ func profileReach(in ProfileDisclosureInput, agent, profile string) ProfileReach
 		}
 	}
 	return r
+}
+
+// copilotBridgeURLEnv mirrors wirebridged.CopilotBridgeURLEnv (wirebridged imports packload, so
+// packload cannot import it): when non-empty for pi, wire-bridge + copilot-auth-broker +
+// yolo-copilot-auth.js deliver credentials for pi's built-in "github-copilot" client (CWB-D2).
+const copilotBridgeURLEnv = "YOLO_PI_COPILOT_BRIDGE_URL"
+
+func brokeredBuiltInDelivered(in ProfileDisclosureInput, agent, builtInID string) bool {
+	return in.Reaches != nil && agent == "pi" && builtInID == "github-copilot" &&
+		in.Reaches(agent, copilotBridgeURLEnv)
 }
 
 // builtInNoCredentialNotice is the OQ-PR4 launch-line notice for an endpoint-less built-in
