@@ -109,7 +109,7 @@ func TestMacosUserServiceProbeRefusesAnEndpointTheSandboxCannotRead(t *testing.T
 		t.Fatalf("an ungranted endpoint: the probe exited %d, want the refusal status %d\nargv: %s\n%s",
 			rc, provision.RefusedStatus, strings.Join(argv, " "), out)
 	}
-	for _, want := range []string{"UNREADABLE", endpoint, "ls -le", paths.AllowUnreachableServicesEnv} {
+	for _, want := range []string{"cannot read the connection details for the host service", endpoint, "ls -le", paths.AllowUnreachableServicesEnv} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal does not carry %q:\n%s", want, out)
 		}
@@ -127,7 +127,7 @@ func TestMacosUserServiceProbeRefusesAnEndpointTheSandboxCannotRead(t *testing.T
 		return string(b)
 	}
 	if log := bootLog(); !strings.Contains(log, "=== boot complete, handing over ===") ||
-		!strings.Contains(log, "UNREADABLE") || !strings.HasSuffix(log, " ===\n") ||
+		!strings.Contains(log, "its endpoint file is unreadable to the sandbox account") || !strings.HasSuffix(log, " ===\n") ||
 		!strings.Contains(lastWitnessRecord(log), "=== WITNESS REFUSED: ") {
 		t.Errorf("the boot log does not keep the bootstrap's record followed by the witness's refusal:\n%s", log)
 	}

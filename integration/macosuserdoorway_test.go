@@ -54,7 +54,7 @@ func TestMacosUserOpensTheCodexDoorwayOutsideTheSandbox(t *testing.T) {
 	door := section(r.stdout, "=== DOOR ===", "=== END ===")
 	diag := "\n--- probe:\n" + door + "\n--- launch stderr:\n" + r.stderr
 
-	if !strings.Contains(r.combined(), `Opened the "openai-auth-broker" doorway (pack "codex-auth"`) {
+	if !strings.Contains(r.combined(), `Started a local connection to the host's "openai-auth-broker" service (pack "codex-auth"`) {
 		t.Errorf("the launch did not say it opened the doorway%s", diag)
 	}
 	if strings.Contains(r.combined(), "Started openai-auth-broker inside the sandbox") {

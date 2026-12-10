@@ -102,7 +102,7 @@ func TestMacosUserHostFloorBuildsAForkFixtureForTheMac(t *testing.T) {
 	if err := json.Unmarshal(raw, &rec); err != nil || rec.Via != "source" || rec.Capture == "" || rec.Revision == "" {
 		t.Fatalf("the floor's record %s is not a fork build's (%v)", raw, err)
 	}
-	entry := filepath.Join(store, "entries", rec.Capture)
+	entry := captureEntryDir(store, rec.Capture)
 	m, err := capture.ReadManifest(entry)
 	if err != nil {
 		t.Fatal(err)

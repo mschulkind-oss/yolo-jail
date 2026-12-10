@@ -266,7 +266,7 @@ func liveCaptureEntries(t *testing.T, store string, keys []string) []string {
 	t.Helper()
 	var live []string
 	for _, k := range keys {
-		if _, err := os.Stat(filepath.Join(store, "entries", k, ".yolo-capture-complete")); err == nil {
+		if _, err := os.Stat(filepath.Join(captureEntryDir(store, k), ".yolo-capture-complete")); err == nil {
 			live = append(live, k)
 		}
 	}

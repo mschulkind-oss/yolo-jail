@@ -64,7 +64,7 @@ func TestMacosUserHostFloorMaterializesAFixtureInstallerCapture(t *testing.T) {
 	if a.rc != 0 {
 		t.Fatalf("yolo host apply --assert: rc %d\nstdout:\n%s\nstderr:\n%s", a.rc, a.stdout, a.stderr)
 	}
-	if want := "materialized " + bin + " from capture"; !strings.Contains(a.stdout+a.stderr, want) {
+	if want := "Unpacked " + bin + " from saved copy"; !strings.Contains(a.stdout+a.stderr, want) {
 		t.Errorf("the apply does not say it materialized the capture (%q):\nstdout:\n%s\nstderr:\n%s", want,
 			a.stdout, a.stderr)
 	}
@@ -89,7 +89,7 @@ func TestMacosUserHostFloorMaterializesAFixtureInstallerCapture(t *testing.T) {
 	if err := json.Unmarshal(raw, &rec); err != nil || rec.Capture == "" {
 		t.Fatalf("the floor's record %s names no capture (%v)", raw, err)
 	}
-	entry := filepath.Join(paths.CapturesDirUnder(home), "entries", rec.Capture)
+	entry := captureEntryDir(paths.CapturesDirUnder(home), rec.Capture)
 	m, err := capture.ReadManifest(entry)
 	if err != nil {
 		t.Fatal(err)

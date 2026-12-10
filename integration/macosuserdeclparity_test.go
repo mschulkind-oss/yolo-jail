@@ -122,7 +122,7 @@ func TestMacosUserRefusesADeclaredContextMount(t *testing.T) {
 			"cannot deliver one, and DP-D15 makes a declared one a refusal rather than an "+
 			"absence the agent cannot see.\n%s", src, r.rc, out)
 	}
-	for _, want := range []string{"Refusing the macos-user launch", src} {
+	for _, want := range []string{"yolo cannot start the macOS sandbox, because it cannot give the sandbox this folder from `mounts`:", src} {
 		if !strings.Contains(out, want) {
 			t.Errorf("DP-B1: the refusal lacks %q, so it does not say which entry to remove:\n%s", want, out)
 		}

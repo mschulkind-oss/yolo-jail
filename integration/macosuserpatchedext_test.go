@@ -204,7 +204,7 @@ func (f *macExtFixture) assertDarwinEntry(t *testing.T, r result) string {
 		t.Fatalf("the launch added %d complete store entries of %s, want 1 (the darwin build of the extension): %v\nstderr:\n%s",
 			len(live), macExtName, live, r.stderr)
 	}
-	entry := filepath.Join(f.store, "entries", live[0])
+	entry := captureEntryDir(f.store, live[0])
 	want := "darwin/" + runtime.GOARCH
 	if m, err := capture.ReadManifest(entry); err != nil || m.Platform != want {
 		t.Errorf("the entry %s's manifest is %+v (%v), want platform %s", entry, m, err, want)

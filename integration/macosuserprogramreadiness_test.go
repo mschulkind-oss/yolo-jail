@@ -130,7 +130,7 @@ exit 1
 		t.Fatalf("an installer failure must refuse before the target (rc %d):\n%s\n%s",
 			refused.rc, refused.stdout, refused.stderr)
 	}
-	if !strings.Contains(refused.combined(), "REFUSING to start this jail") ||
+	if !strings.Contains(refused.combined(), "yolo did not start this jail, because it could not install a program") ||
 		!strings.Contains(refused.combined(), "program yolo-readiness-fixture (pack macos-user-readiness-fixture)") ||
 		!strings.Contains(refused.combined(), "fixture installer failed") ||
 		!strings.Contains(refused.combined(), "its install exited 1") ||
@@ -144,7 +144,7 @@ exit 1
 			bypassed.rc, bypassed.stdout, bypassed.stderr)
 	}
 	for _, want := range []string{
-		"YOLO_ALLOW_MISSING_PROGRAMS is set, so this jail starts WITHOUT what a selected pack declares",
+		"YOLO_ALLOW_MISSING_PROGRAMS is set, so this jail starts without these programs:",
 		"program yolo-readiness-fixture (pack macos-user-readiness-fixture)",
 		"fixture installer failed",
 		"its install exited 1",

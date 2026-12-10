@@ -165,7 +165,7 @@ func TestMacosUserLaunchBuildsAndRunsAPatchedFork(t *testing.T) {
 		t.Fatalf("the first launch added %d complete store entries of %s, want 1: %v\nstderr:\n%s",
 			len(live), patchFixtureBin, live, r.stderr)
 	}
-	entry := filepath.Join(f.store, "entries", live[0])
+	entry := captureEntryDir(f.store, live[0])
 	builds, err := entrypoint.ReadBuildReceipts(capture.ReceiptsPath(entry))
 	if err != nil || len(builds) != 1 {
 		t.Fatalf("the entry %s's build receipts are %+v (%v), want exactly one", entry, builds, err)

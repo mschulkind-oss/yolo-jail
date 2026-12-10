@@ -124,7 +124,7 @@ func (f captureFixture) probe() string {
 }
 
 // materializedRe is capture-materialize's line (internal/cli/capturematerialize.go).
-var materializedRe = regexp.MustCompile(`Materialized (\S+) from capture ([0-9a-f]+) by (reflink|hardlink|copy)`)
+var materializedRe = regexp.MustCompile(`Unpacked (\S+) from saved copy ([0-9a-f]+) by (reflink|hardlink|copy)`)
 
 // checkMaterialized reads one launch's output: the program ran from a materialized capture, by
 // which arm, and the sandbox can write no byte of the staged store — not a new file in it, not a
@@ -290,14 +290,16 @@ func removeStagedCapture(t *testing.T, key string) {
 // suite made, in a store the isolated home shares with the machine (packHomeSharedStores).
 func removeUserStoreEntries(t *testing.T, bin string) {
 	t.Helper()
-	entries := filepath.Join(paths.CapturesDirUnder(os.Getenv("HOME")), "entries")
-	dirs, _ := os.ReadDir(entries)
-	for _, d := range dirs {
-		b, err := os.ReadFile(filepath.Join(entries, d.Name(), "receipts.jsonl"))
-		if err != nil || !strings.Contains(string(b), `"bin":"`+bin+`"`) {
-			continue
+	store := paths.CapturesDirUnder(os.Getenv("HOME"))
+	for _, entries := range []string{filepath.Join(store, "auto", "entries"), filepath.Join(store, "entries")} {
+		dirs, _ := os.ReadDir(entries)
+		for _, d := range dirs {
+			b, err := os.ReadFile(filepath.Join(entries, d.Name(), "receipts.jsonl"))
+			if err != nil || !strings.Contains(string(b), `"bin":"`+bin+`"`) {
+				continue
+			}
+			removeAsSandboxOwned(t, filepath.Join(entries, d.Name()), entries+string(os.PathSeparator))
 		}
-		removeAsSandboxOwned(t, filepath.Join(entries, d.Name()), entries+string(os.PathSeparator))
 	}
 }
 

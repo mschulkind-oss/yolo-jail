@@ -131,8 +131,8 @@ func TestMacosUserReportsOnlyPlatformInertLoopholes(t *testing.T) {
 		"claude-oauth-broker: yolo-jaild oauth-terminator — ",
 		"wire-bridge: yolo-jaild wire-bridge — ",
 		"openai-auth-broker: yolo-jaild openai-auth-adapter --listen ",
-		"(its doorway runs for this launch, outside the sandbox)",
-		`Opened the "openai-auth-broker" doorway (pack "codex-auth"`,
+		"(its local connection to the host service runs for this launch, outside the sandbox)",
+		`Started a local connection to the host's "openai-auth-broker" service (pack "codex-auth"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the launch did not say %q (noteMacosUserJailDaemonDeclines, "+

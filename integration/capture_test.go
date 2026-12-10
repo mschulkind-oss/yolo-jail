@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 )
 
 // capture_test.go is the container-level cell for `yolo capture` (install-capture.md slice
@@ -249,14 +251,22 @@ func TestCaptureRecordsAnInstallerIntoTheStore(t *testing.T) {
 func captureEntryNames(t *testing.T, store string) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
-	ents, err := os.ReadDir(filepath.Join(store, "entries"))
-	if err != nil {
-		return out
-	}
-	for _, e := range ents {
-		out[e.Name()] = true
+	for _, dir := range []string{filepath.Join(store, "auto", "entries"), filepath.Join(store, "entries")} {
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			out[e.Name()] = true
+		}
 	}
 	return out
+}
+
+// captureEntryDir is where the store keeps the entry with this key: the automatic namespace, or
+// the legacy one that an older entry still lives in (capture.Store.EntryDir).
+func captureEntryDir(store, key string) string {
+	return (&capture.Store{Dir: store}).EntryDir(key)
 }
 
 // newCaptureEntries names, sorted, the keys that appeared since before and whose receipt names
@@ -283,7 +293,7 @@ func newCaptureEntries(t *testing.T, store string, before map[string]bool, bin s
 // captureEntryNamesBin reports whether any line of the entry's receipt log names bin. A line that
 // is not JSON names nothing.
 func captureEntryNamesBin(store, key, bin string) bool {
-	data, err := os.ReadFile(filepath.Join(store, "entries", key, "receipts.jsonl"))
+	data, err := os.ReadFile(filepath.Join(captureEntryDir(store, key), "receipts.jsonl"))
 	if err != nil {
 		return false
 	}

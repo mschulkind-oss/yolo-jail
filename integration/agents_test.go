@@ -95,7 +95,7 @@ var packMatrix = []packCase{
 	{pack: "pi", binary: "pi", versionArg: "--version",
 		configRel: "settings.json", configDirEnv: "PI_CODING_AGENT_DIR", marker: "defaultProjectTrust"},
 	{pack: "codex", binary: "codex", versionArg: "--version",
-		configRel: ".codex/config.toml", marker: "danger-full-access"},
+		configRel: "config.toml", configDirEnv: "CODEX_HOME", marker: "danger-full-access"},
 	{pack: "agy", binary: "agy", versionArg: "--version",
 		configRel: ".gemini/antigravity-cli/settings.json", marker: "permissionMode"},
 	{pack: "omp", binary: "oh-omp", versionArg: "--version",

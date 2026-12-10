@@ -61,13 +61,13 @@ var macosUserStagedSkillsWant = []string{"configuring-the-jail", "diagnosing-the
 const macosUserBriefingTitlePrefix = "# YOLO Environment — setup "
 
 // macosUserStagedContentProbe prints one `skill|<name>` line per skill directory that holds a
-// readable SKILL.md, and `title|<first line>` of the briefing (`title|NONE` when it cannot be
+// readable SKILL.md, and `title|<first line after the stamp comment>` of the briefing (`title|NONE` when it cannot be
 // read or is empty).
 func macosUserStagedContentProbe() string {
 	return strings.Join([]string{
 		`echo "=== STAGED ==="`,
 		`for f in "$HOME"/.claude/skills/*/SKILL.md; do if [ -r "$f" ]; then echo "skill|$(basename "$(dirname "$f")")"; fi; done`,
-		`t=$(head -n 1 "$HOME/.claude/CLAUDE.md" 2>/dev/null) || t=NONE`,
+		`t=$(sed -n '/^<!-- yolo-briefing: /!{p;q;}' "$HOME/.claude/CLAUDE.md" 2>/dev/null) || t=NONE`,
 		`echo "title|${t:-NONE}"`,
 		`echo "=== END STAGED ==="`,
 	}, "\n")
@@ -149,7 +149,7 @@ func TestMacosUserStagedContentProbeReadsAFixture(t *testing.T) {
 	}
 	briefing := filepath.Join(home, ".claude", "CLAUDE.md")
 	title := macosUserBriefingTitlePrefix + "seatbelt-yolo-account"
-	if err := os.WriteFile(briefing, []byte(title+"\n\nprose\n"), 0o644); err != nil {
+	if err := os.WriteFile(briefing, []byte("<!-- yolo-briefing: setup=x -->\n"+title+"\n\nprose\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
