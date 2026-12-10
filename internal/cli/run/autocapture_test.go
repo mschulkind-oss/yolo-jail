@@ -448,3 +448,48 @@ func TestAMacosUserLaunchWithNoProbeSeamAsksThisMachine(t *testing.T) {
 		}
 	}
 }
+
+// A seatbelt-self launch with a workspace inside $HOME runs auto-capture even without
+// account-mode setup (no sandbox user, no run-as rule, no workspace ACL, absent staging root),
+// while a seatbelt-yolo-account launch with the same home workspace still skips it.
+func TestASeatbeltSelfLaunchWithHomeWorkspaceAutoCaptures(t *testing.T) {
+	home := installerLaunchHome(t)
+	ws := filepath.Join(home, "code", "proj")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	selfModeProbes := func() macosuser.LaunchProbes {
+		p := setUpMacProbes()
+		p.SandboxUserExists = func() bool { return false }
+		p.RunAsGrant = func() bool { return false }
+		p.RunBash = func(string) int { return 1 }
+		p.StagingRoot = func(string) macosuser.StagingRootFacts { return macosuser.StagingRootFacts{} }
+		return p
+	}
+	t.Run("seatbelt-self", func(t *testing.T) {
+		var rec macosUserCaptureCalls
+		seams := macosUserCaptureSeams(&rec)
+		runMacosUserCapturingCtx(t, ws, func(o *Options) {
+			seams(o)
+			selectMacosUserMode(o, macosuser.ModeSelf)
+			o.MacosUserLaunchProbes = selfModeProbes
+		})
+		if len(rec.order) == 0 || rec.order[0] != "capture" {
+			t.Fatalf("seatbelt-self launch did not run auto-capture (order %v)", rec.order)
+		}
+	})
+	t.Run("seatbelt-yolo-account", func(t *testing.T) {
+		var rec macosUserCaptureCalls
+		seams := macosUserCaptureSeams(&rec)
+		runMacosUserCapturingCtx(t, ws, func(o *Options) {
+			seams(o)
+			selectMacosUserMode(o, macosuser.ModeAccount)
+			o.MacosUserLaunchProbes = selfModeProbes
+		})
+		for _, step := range rec.order {
+			if step == "capture" {
+				t.Fatalf("seatbelt-yolo-account launch ran auto-capture (%v), want skipped", rec.order)
+			}
+		}
+	})
+}

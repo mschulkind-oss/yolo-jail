@@ -2663,6 +2663,19 @@ func RealLaunchProbes() LaunchProbes {
 // under a home paid an installer download only for the launch to refuse. It says nothing: the
 // launch's own refusal, which names the next step, follows.
 func PreflightLaunch(p LaunchProbes, workspace string) bool {
-	_, unmet := unmetLaunchPrecondition(p, resolvePathAbs(workspace))
+	return PreflightLaunchFor(ModeAccount, p, workspace)
+}
+
+// PreflightLaunchFor is PreflightLaunch for a launch's mode. In the run-as-you mode (ModeSelf)
+// it checks selfModePreconditionIDs (treating an absent staging root as holding, matching
+// unmetSelfModePrecondition and CheckLaunchPreconditionsFor(ModeSelf, ...)); in account mode
+// (ModeAccount) it checks the full unmetLaunchPrecondition list.
+func PreflightLaunchFor(mode Mode, p LaunchProbes, workspace string) bool {
+	ws := resolvePathAbs(workspace)
+	if mode == ModeSelf {
+		_, unmet := unmetSelfModeLaunchPrecondition(p, ws)
+		return !unmet
+	}
+	_, unmet := unmetLaunchPrecondition(p, ws)
 	return !unmet
 }

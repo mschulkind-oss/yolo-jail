@@ -116,7 +116,7 @@ func (o *Options) autoCaptureMacosUser(packs []*packload.Pack, parent *perf.Span
 }
 
 // macosUserPreflight asks the macos-user backend's own first step for this launch
-// (macosuser.PreflightLaunch), and reports false when the backend is about to refuse it. The
+// (macosuser.PreflightLaunchFor), and reports false when the backend is about to refuse it. The
 // probes are Options.MacosUserLaunchProbes, nil meaning the launch's own
 // (macosuser.RealLaunchProbes). Its callers are the arm's acts that must not run for a launch
 // about to be refused: the auto-capture (autoCaptureMacosUser) and the fork-build slot.
@@ -125,7 +125,7 @@ func (o *Options) macosUserPreflight() bool {
 	if probes == nil {
 		probes = macosuser.RealLaunchProbes
 	}
-	return macosuser.PreflightLaunch(probes(), o.Workspace)
+	return macosuser.PreflightLaunchFor(o.MacosUserMode, probes(), o.Workspace)
 }
 
 // installerBins is every program the SELECTED packs install with `via: "installer"`,

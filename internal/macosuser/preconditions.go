@@ -417,6 +417,29 @@ func unmetLaunchPreconditionFor(p LaunchProbes, workspace string, unconfined boo
 	return Precondition{}, false
 }
 
+// unmetSelfModeLaunchPrecondition is the run-as-you launch's walk over selfModePreconditionIDs
+// using probes alone (without creating an absent staging root), matching unmetSelfModePrecondition
+// and CheckLaunchPreconditionsFor(ModeSelf, ...): an absent staging root is treated as holding.
+func unmetSelfModeLaunchPrecondition(p LaunchProbes, workspace string) (Precondition, bool) {
+	absentRoot := false
+	for _, c := range LaunchPreconditions() {
+		if !slices.Contains(selfModePreconditionIDs, c.ID) {
+			continue
+		}
+		if c.ID == PreconditionStagingRoot && p.stagingRootVerdict() == StagingRootAbsent {
+			absentRoot = true
+			continue
+		}
+		if absentRoot && (c.ID == PreconditionStagingRootOwner || c.ID == PreconditionStagingRootSafe) {
+			continue
+		}
+		if !c.Holds(p, workspace) {
+			return c, true
+		}
+	}
+	return Precondition{}, false
+}
+
 // selfModePreconditionIDs are the preconditions a run-as-you launch asks (slice 6 of
 // docs/design/macos-user-model-plan.md): the machine (macOS, not root, Seatbelt) and the staging
 // root it stages into. None of the account's: no sandbox user or home, no run-as rule, no

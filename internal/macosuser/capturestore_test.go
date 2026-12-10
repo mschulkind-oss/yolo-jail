@@ -729,3 +729,55 @@ func TestPreflightLaunchAsksWhatTheLaunchAsks(t *testing.T) {
 		t.Errorf("PreflightLaunch admitted a Mac with no sandbox account")
 	}
 }
+
+func TestPreflightLaunchForIsModeAware(t *testing.T) {
+	d := mockDeps(nil)
+	d.SandboxUserExists = func() bool { return false }
+	d.RunAsGrant = func() bool { return false }
+	d.RunBash = func(string) int { return 1 }
+	d.StagingRootFacts = func(string) StagingRootFacts { return StagingRootFacts{} }
+
+	if !PreflightLaunchFor(ModeSelf, d.launchProbes(), "/Users/matt/proj") {
+		t.Errorf("PreflightLaunchFor(ModeSelf) refused a home workspace with absent staging root")
+	}
+	if PreflightLaunchFor(ModeAccount, d.launchProbes(), "/Users/matt/proj") {
+		t.Errorf("PreflightLaunchFor(ModeAccount) admitted a home workspace without account setup")
+	}
+
+	// Account mode still refuses a home workspace even when account setup is present.
+	full := mockDeps(nil)
+	if !PreflightLaunchFor(ModeSelf, full.launchProbes(), "/Users/matt/proj") {
+		t.Errorf("PreflightLaunchFor(ModeSelf) refused a home workspace")
+	}
+	if PreflightLaunchFor(ModeAccount, full.launchProbes(), "/Users/matt/proj") {
+		t.Errorf("PreflightLaunchFor(ModeAccount) admitted a home workspace")
+	}
+
+	// Self mode still refuses machine and staging-root safety failures.
+	for _, tc := range []struct {
+		name string
+		fail func(*Deps)
+	}{
+		{"not macOS", func(d *Deps) { d.IsMacOS = func() bool { return false } }},
+		{"root", func(d *Deps) { d.Geteuid = func() int { return 0 } }},
+		{"no sandbox-exec", func(d *Deps) { d.Which = func(string) bool { return false } }},
+		{"foreign staging root", func(d *Deps) {
+			d.StagingRootFacts = func(string) StagingRootFacts {
+				return StagingRootFacts{Exists: true, IsDir: true, UID: 602, Mode: 0o755}
+			}
+		}},
+		{"unsafe staging root", func(d *Deps) {
+			d.StagingRootFacts = func(string) StagingRootFacts {
+				return StagingRootFacts{Exists: true, IsDir: true, UID: 501, Mode: 0o775}
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bad := mockDeps(nil)
+			tc.fail(&bad)
+			if PreflightLaunchFor(ModeSelf, bad.launchProbes(), "/Users/matt/proj") {
+				t.Errorf("PreflightLaunchFor(ModeSelf) admitted %s", tc.name)
+			}
+		})
+	}
+}

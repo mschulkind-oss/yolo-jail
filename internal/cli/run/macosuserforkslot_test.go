@@ -132,6 +132,50 @@ func TestAMacosUserLaunchTheBackendWillRefuseBuildsNoFork(t *testing.T) {
 	}
 }
 
+// A seatbelt-self launch with a workspace inside $HOME runs the fork-build slot even without
+// account-mode setup (no sandbox user, no run-as rule, no workspace ACL, absent staging root),
+// while a seatbelt-yolo-account launch with the same home workspace still skips it.
+func TestASeatbeltSelfLaunchWithHomeWorkspaceRunsForkBuildSlot(t *testing.T) {
+	home := patchedLaunchHome(t)
+	ws := filepath.Join(home, "code", "proj")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	selfModeProbes := func() macosuser.LaunchProbes {
+		p := setUpMacProbes()
+		p.SandboxUserExists = func() bool { return false }
+		p.RunAsGrant = func() bool { return false }
+		p.RunBash = func(string) int { return 1 }
+		p.StagingRoot = func(string) macosuser.StagingRootFacts { return macosuser.StagingRootFacts{} }
+		return p
+	}
+	t.Run("seatbelt-self", func(t *testing.T) {
+		r := runMacosUserSlot(t, func(o *Options) {
+			o.Workspace = ws
+			selectMacosUserMode(o, macosuser.ModeSelf)
+			o.MacosUserLaunchProbes = selfModeProbes
+		})
+		if r.rc != 0 || !r.ran {
+			t.Fatalf("Run() = %d (backend ran %v):\n%s", r.rc, r.ran, r.out)
+		}
+		if len(r.slot) != 1 || r.slot[0].Forks == nil {
+			t.Fatalf("seatbelt-self launch called BuildSlot %d times (%+v), want 1:\n%s",
+				len(r.slot), r.slot, r.out)
+		}
+	})
+	t.Run("seatbelt-yolo-account", func(t *testing.T) {
+		r := runMacosUserSlot(t, func(o *Options) {
+			o.Workspace = ws
+			selectMacosUserMode(o, macosuser.ModeAccount)
+			o.MacosUserLaunchProbes = selfModeProbes
+		})
+		if len(r.slot) != 0 {
+			t.Fatalf("seatbelt-yolo-account launch called BuildSlot %d times (%+v), want 0:\n%s",
+				len(r.slot), r.slot, r.out)
+		}
+	})
+}
+
 // A LAUNCH THAT CANNOT READ WHAT OTHER SESSIONS WERE HANDED PRUNES NO STAGED ENTRY: a reaper that
 // cannot ask declines (HandedForkKeys' error), so the host context says keep every staged entry,
 // and the plan's prune command names no keys to keep. With readable records it prunes as before.
