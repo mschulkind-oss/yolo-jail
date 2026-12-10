@@ -46,14 +46,14 @@ func writeFoldParityPacks(t *testing.T, home string) {
 	base := filepath.Join(home, "packs")
 	manifests := map[string]string{
 		"alpha": `{"name":"alpha","contributes":[` +
-			`{"kind":"program","bin":"claude","via":"npm","package":"@acme/claude"},` +
+			`{"kind":"program","bin":"claude","via":"npm","package":"@acme/claude","protocols":["anthropic"]},` +
 			`{"kind":"provider","name":"p"},` +
 			`{"kind":"profile","name":"p","provider":"p"},` +
 			`{"kind":"env","profile":"p","vars":{` +
 			`"CROSS":"alpha-gated",` +
 			`"ALPHA_ONLY":"yes"}}]}`,
 		"beta": `{"name":"beta","contributes":[` +
-			`{"kind":"program","bin":"pi","via":"npm","package":"@acme/pi"},` +
+			`{"kind":"program","bin":"pi","via":"npm","package":"@acme/pi","protocols":["openai"]},` +
 			`{"kind":"env","vars":{"CROSS":"beta-static","BETA_ONLY":"yes"}}]}`,
 	}
 	for name, manifest := range manifests {

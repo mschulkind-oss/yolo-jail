@@ -182,7 +182,7 @@ func TestPackUpdatePrintsWhichCopyRunsAndNeverTouchesTheClone(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			wantErr:  []string{"Warning: ", "local ~/src/tillr (working tree, dirty = true; 2 files) is behind origin by 1 and has uncommitted changes — git -C ~/src/tillr pull"},
+			wantErr:  []string{"Warning: ", "local ~/src/tillr (working tree, dirty = true, 1 uncommitted file (1 untracked) included (dirty = true); 2 files) is behind origin by 1 and has uncommitted changes — git -C ~/src/tillr pull"},
 			notInOut: []string{"→"}, wantBehindBy: 1},
 		{name: "clone absent",
 			setup:   func(t *testing.T, f *cloneVerbFixture) { f.config(t, "~/src/nowhere") },

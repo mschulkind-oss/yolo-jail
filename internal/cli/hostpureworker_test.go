@@ -313,7 +313,7 @@ func pointedWorkerPack(t *testing.T) string {
 	t.Helper()
 	pack := filepath.Join(t.TempDir(), "acme")
 	writeFile(t, filepath.Join(pack, "pack.json"), `{"name": "acme", "contributes": [
-		{"kind": "program", "bin": "claude", "via": "npm", "package": "@acme/claude"},
+		{"kind": "program", "bin": "claude", "via": "npm", "package": "@acme/claude", "protocols": ["anthropic"]},
 		{"kind": "provider", "name": "p"},
 		{"kind": "profile", "name": "p", "provider": "p"},
 		{"kind": "service", "name": "acme-worker", "host_daemon": {"cmd": ["yolo", "internal", "daemon", "acme-worker"]}},

@@ -429,7 +429,7 @@ func TestHostEnvCarriesTheGatedEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := `{"name":"claude","contributes":[` +
-		`{"kind":"program","bin":"claude","via":"npm","package":"@anthropic-ai/claude-code"},` +
+		`{"kind":"program","bin":"claude","via":"npm","package":"@anthropic-ai/claude-code","protocols":["anthropic"]},` +
 		`{"kind":"provider","name":"bedrock"},` +
 		`{"kind":"profile","name":"bedrock","provider":"bedrock"},` +
 		`{"kind":"env","vars":{"PACK_STATIC":"static","GATED_ONLY_KEY":"static"}},` +

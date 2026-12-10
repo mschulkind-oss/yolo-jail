@@ -96,7 +96,7 @@ func privateOverriddenPack(t *testing.T, agentBin, profile string) string {
 	manifest := `{
   "name": "private-widgetpack",
   "contributes": [
-    {"kind": "program", "bin": "` + agentBin + `", "via": "npm", "package": "@example/` + agentBin + `"},
+    {"kind": "program", "bin": "` + agentBin + `", "via": "npm", "package": "@example/` + agentBin + `", "protocols": ["openai"]},
     {"kind": "provider", "name": "` + profile + `", "api_key_env_name": "` + widgetToken + `",
      "endpoints": {"openai": {"base_url": "https://api.example.test/v1"}}},
     {"kind": "profile", "name": "` + profile + `", "provider": "` + profile + `"},
