@@ -1894,8 +1894,15 @@ func TestBackgroundRecoveryArtifactLockCancellationIsUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lock.Release()
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	previousHook := backgroundArtifactTestHook
+	backgroundArtifactTestHook = func(phase, key string) {
+		if phase == "recovery.read" && key == bg.fork.Key() {
+			cancel()
+		}
+	}
+	t.Cleanup(func() { backgroundArtifactTestHook = previousHook })
 	var output bytes.Buffer
 	result := treeAdvance(bg.fork, advanceOptions{platform: patchedTestPlatform, runtime: "podman", launch: true,
 		ctx: ctx, out: &output, errw: &output})
