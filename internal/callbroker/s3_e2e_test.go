@@ -246,6 +246,7 @@ func newS3E2EWithBuild(t *testing.T, build func(*exec.Cmd) ([]byte, error)) *s3E
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.classifier.deadline = fixtureClassifierDeadline
 	h.classifier.Argv = append([]string{"{program:classifier}"}, b.Classifier[1:]...)
 	h.classifier.Identities = map[string]loopholedecl.CallBrokerProgramIdentity{
 		"classifier": {Pack: "aws", Bin: "classifier", Path: resolved, SHA256: hex.EncodeToString(sum[:])}}
