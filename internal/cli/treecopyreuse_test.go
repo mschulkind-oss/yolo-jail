@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -322,5 +323,59 @@ func TestReusableTreeCopyInvalidatesOnSourcePatchAndDestinationChanges(t *testin
 	if afterSource.Dir == "" || afterSource.Entry == afterMissingStamp.Entry || *copies != 6 {
 		t.Fatalf("after source change: delivery=%+v (prev entry %s) copies=%d, want new entry and copies=6",
 			afterSource, afterMissingStamp.Entry, *copies)
+	}
+}
+
+func TestReusableTreeCopyWritesStatDigestAndFallsBackOnLegacyStamp(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	fx := newTreeFixture(t, `"f.txt"`)
+	copies := countTreeCopies(t)
+	root := filepath.Join(t.TempDir(), "tree-copies")
+	deliver := func() run.TreeDelivery {
+		t.Helper()
+		req := run.TreeBuildRequest{
+			Trees:       []packload.Fork{fx.tree(t)},
+			Platform:    patchedTestPlatform,
+			Runtime:     "podman",
+			Workspace:   "/ws",
+			Build:       true,
+			CopyRoot:    root,
+			ReuseCopies: true,
+		}
+		_, got := runBuildSlot(run.BuildSlotRequest{Trees: &req}, io.Discard, false)
+		return got[treeKeyCLI]
+	}
+
+	first := deliver()
+	if first.Dir == "" || *copies != 1 {
+		t.Fatalf("initial delivery = %+v, copies = %d", first, *copies)
+	}
+	stampPath := filepath.Join(filepath.Dir(first.Dir), treeCopyStampLeaf)
+	raw, err := os.ReadFile(stampPath)
+	if err != nil {
+		t.Fatalf("read stamp: %v", err)
+	}
+	var stamp treeCopyStamp
+	if err := json.Unmarshal(raw, &stamp); err != nil {
+		t.Fatalf("unmarshal stamp: %v", err)
+	}
+	if stamp.StatDigest == "" {
+		t.Fatalf("expected non-empty StatDigest in stamp: %+v", stamp)
+	}
+
+	// Legacy stamp (no StatDigest) still verifies via treedigest.Of and reuses without recopying.
+	stamp.StatDigest = ""
+	legacyBytes, err := json.Marshal(stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stampPath, legacyBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reused := deliver()
+	if reused.Dir != first.Dir || *copies != 1 {
+		t.Fatalf("legacy stamp reuse: delivery=%+v copies=%d, want %s and copies=1", reused, *copies, first.Dir)
 	}
 }

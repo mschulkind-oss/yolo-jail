@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"os/exec"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -242,7 +243,11 @@ func (s *Store) CheckPatched(w PatchedWant, opts CheckOptions) CheckResult {
 				c, _ := ParseFrom(w.PatchBranch, w.PatchBranchDir) // Inputs parsed it
 				patchBranch = &c
 			}
-			found = s.findCandidates(addr, follow, w.Base, patchBranch, clone, opts.Force || opts.FreshAfter != nil, now(), waiting, once, opts.Check, opts.Coalescer)
+			var prevCheck *CheckFound
+			if !opts.Force && recErr == nil && r.Read == in && r.Check != nil && r.Check.FetchErr == "" && r.Check.Problem == "" {
+				prevCheck = r.Check
+			}
+			found = s.findCandidates(addr, follow, w.Base, patchBranch, clone, opts.Force || opts.FreshAfter != nil, now(), waiting, once, opts.Check, opts.Coalescer, prevCheck)
 		}
 		if found.unchecked != "" {
 			// THE DEADLINE ENDED THE WAIT FOR THE MIRROR LOCK: nothing was fetched or listed, so the attempt's
@@ -326,7 +331,7 @@ func keepListedOutcomes(outcomes []EntryOutcome, list []ListEntry) []EntryOutcom
 // findCandidates is the check's fetch and ref rule, under the mirror's lock, with no checkout: the
 // fetch step, then the ref read afresh, the series' base made present, and the walk's list.
 func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBranch *Addr, clone cloneChoice, force bool, now time.Time,
-	waiting func(string), once fetchOnce, check *PackCheck, coalescer *CheckCoalescer) CheckFound {
+	waiting func(string), once fetchOnce, check *PackCheck, coalescer *CheckCoalescer, prev *CheckFound) CheckFound {
 	var found CheckFound
 	var plan *checkoutPlan
 	if patchBranch != nil {
@@ -385,11 +390,41 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 	}
 	// THE SERIES' BASE IS LOOKED UP WITH THE REF, in its git start, when ensureBase is what asks
 	// for it below: nothing between the two changes the mirror, which this check holds locked.
-	var also []string
-	if patchBranch == nil && base != "" {
-		also = []string{base}
+	// When fetchStep did not fetch and already classified a.Ref, reuse its result; if the
+	// upstream tip, tags, and inputs are unchanged from prev, reuse the candidate list directly.
+	var kind refKind
+	var name, tip string
+	var baseLookup []string
+	err = nil
+	unchangedMirror := !step.fetched && step.fetchErr == nil && step.probeErr == nil
+	if unchangedMirror && len(step.before) == 1 && step.before[0].err == nil &&
+		step.before[0].kind != refUnresolved && step.before[0].kind != refOther {
+		kind, name, tip = step.before[0].kind, step.before[0].name, step.before[0].local
+		if patchBranch == nil && prev != nil && prev.Tip == tip && tip != "" {
+			if (kind == refBranch && prev.RefKind == "branch") ||
+				(kind == refTag && prev.RefKind == "tag") ||
+				(kind == refCommit && prev.RefKind == "commit") {
+				unlock()
+				found.Tip = tip
+				found.RefKind = prev.RefKind
+				found.BaseOnBranch = prev.BaseOnBranch
+				found.NoVersion = prev.NoVersion
+				found.List = slices.Clone(prev.List)
+				return found
+			}
+		}
+		if patchBranch == nil && base != "" {
+			if sha, rerr := s.revParse(mirror, base); rerr == nil {
+				baseLookup = []string{sha}
+			}
+		}
+	} else {
+		var also []string
+		if patchBranch == nil && base != "" {
+			also = []string{base}
+		}
+		kind, name, tip, baseLookup, err = s.classifyRefAnd(mirror, a.Ref, also...)
 	}
-	kind, name, tip, baseLookup, err := s.classifyRefAnd(mirror, a.Ref, also...)
 	switch {
 	case err != nil:
 		unlock()
@@ -420,7 +455,11 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 	// upstream's does.
 	if patchBranch != nil {
 		unlock()
-		resolved, why, fetchErr, lockHeld := s.resolvePatchBranch(b, *patchBranch, plan, a.Repo, tip, now, once, waiting, coalescer)
+		var prevBranch *PatchBranchResolved
+		if prev != nil && prev.Tip == tip && tip != "" {
+			prevBranch = prev.PatchBranch
+		}
+		resolved, why, fetchErr, lockHeld := s.resolvePatchBranch(b, *patchBranch, plan, a.Repo, tip, now, once, waiting, coalescer, prevBranch)
 		if lockHeld != nil {
 			return lockFailed(lockHeld)
 		}
@@ -476,6 +515,14 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 		return found
 	}
 	if patchBranch != nil {
+		if unchangedMirror && prev != nil && prev.Tip == tip && tip != "" && prev.RefKind == "branch" &&
+			prev.PatchBranch != nil && prev.PatchBranch.Base == base && base != "" {
+			found.RefKind = "branch"
+			found.BaseOnBranch = prev.BaseOnBranch
+			found.NoVersion = prev.NoVersion
+			found.List = slices.Clone(prev.List)
+			return found
+		}
 		runlock, err := s.rlockMirrors([]string{a.Repo}, waiting)
 		if err != nil {
 			return lockFailed(err)

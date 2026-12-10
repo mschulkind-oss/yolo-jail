@@ -309,7 +309,7 @@ func mirrorsOf(upstream string, patchBranch *Addr, p *checkoutPlan) []string {
 // A LOCAL CHECKOUT (p non-nil, patchbranchcopy.go) has its remote fetched into yolo's own mirror of it too, in
 // the same budget, and the copy that answers is the two-copy rule's (pickCopy). That fetch failing is never the
 // check's failed fetch nor its problem: the resolution records it (Verified, FetchErr) and builds the best copy.
-func (s *Store) resolvePatchBranch(b budget, c Addr, p *checkoutPlan, upstream, tip string, now time.Time, once fetchOnce, waiting func(string), coalescer *CheckCoalescer) (*PatchBranchResolved, string, string, error) {
+func (s *Store) resolvePatchBranch(b budget, c Addr, p *checkoutPlan, upstream, tip string, now time.Time, once fetchOnce, waiting func(string), coalescer *CheckCoalescer, prev *PatchBranchResolved) (*PatchBranchResolved, string, string, error) {
 	fetchErr := ""
 	if err := s.patchBranchFetchWait(b, c, fetchMode{keepTags: true, remoteTracking: true}, now, once, false, waiting, coalescer); err != nil {
 		if errors.Is(err, ErrLockHeld) {
@@ -378,6 +378,10 @@ func (s *Store) resolvePatchBranch(b budget, c Addr, p *checkoutPlan, upstream, 
 	case kind == refOther:
 		return nil, "the patch branch's ?ref=" + c.Ref + " names neither a branch, a tag nor a full commit of " + c.Repo +
 			" — name the branch", "", nil
+	}
+	if prev != nil && prev.Commit == commit && prev.Ref == ref && prev.Checkout == resolved.Checkout && prev.Base != "" && commit != "" {
+		resolved.Ref, resolved.Commit, resolved.Base = ref, commit, prev.Base
+		return resolved, "", fetchErr, nil
 	}
 	held := mirror
 	if resolved.MirrorRepo != "" {

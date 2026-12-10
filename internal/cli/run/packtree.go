@@ -439,11 +439,12 @@ func writePackTreeDigests(root string, packs []*packload.Pack, meta map[string]p
 		return
 	}
 	embHash, hasEmbHash := packload.EmbeddedHash()
-	entries := make(map[string]packTreeDigestEntry, len(packs))
-	for _, p := range packs {
-		if p == nil {
-			continue
-		}
+	type digestItem struct {
+		key   string
+		entry packTreeDigestEntry
+	}
+	items := make([]digestItem, len(packs))
+	buildEntry := func(p *packload.Pack) digestItem {
 		key := packDiffKey(p)
 		m := meta[key]
 		e := packTreeDigestEntry{
@@ -468,7 +469,34 @@ func writePackTreeDigests(root string, packs []*packload.Pack, meta map[string]p
 				e.ContentDigest = d
 			}
 		}
-		entries[key] = e
+		return digestItem{key: key, entry: e}
+	}
+	if len(packs) > 1 {
+		var wg sync.WaitGroup
+		wg.Add(len(packs))
+		for i, p := range packs {
+			go func(idx int, pack *packload.Pack) {
+				defer wg.Done()
+				if pack == nil {
+					return
+				}
+				items[idx] = buildEntry(pack)
+			}(i, p)
+		}
+		wg.Wait()
+	} else {
+		for i, p := range packs {
+			if p == nil {
+				continue
+			}
+			items[i] = buildEntry(p)
+		}
+	}
+	entries := make(map[string]packTreeDigestEntry, len(packs))
+	for _, it := range items {
+		if it.key != "" {
+			entries[it.key] = it.entry
+		}
 	}
 	data, err := json.Marshal(entries)
 	if err != nil {

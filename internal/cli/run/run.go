@@ -1,6 +1,7 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1723,6 +1724,8 @@ func (o *Options) resolveRunPacks(cname string) (stagedPacks, bool) {
 // materializeRunPacks materializes a per-launch pack tree on disk for a fresh container launch
 // whose packs were initially resolved in declaration mode by resolveRunPacks.
 func (o *Options) materializeRunPacks(cname string, prev stagedPacks) (stagedPacks, bool) {
+	sp := o.Perf.Span("launch.materialize_packs")
+	defer sp.End()
 	root, packs, briefings, meta, err := o.materializePacks(cname, prev.entries)
 	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
@@ -2391,9 +2394,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}
 		packStaging, loadedPacks = staged.root, staged.packs
 	}
-	skillsSp := o.Perf.Span("launch.prepare_fresh_skills")
 	skillsOK := o.prepareFreshSkillPayloads(cname, rt, staged)
-	skillsSp.End()
 	if !skillsOK {
 		return 1
 	}
@@ -2572,10 +2573,45 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// here, mid-pipeline, and produced the single Total): the report's zero of
 	// time is now collector construction at the top of Run, so the Total covers
 	// the probes and staging this call used to exclude.
+	// Overlap independent read-only host prep (liveYoloContainers + resolveLaunchMiseStoreWithLive)
+	// with autoLoadImage when running on the host and unsealed. Warnings and errors from mise store
+	// resolution are buffered and emitted in their original pipeline order after autoLoadImage
+	// succeeds, preserving refusal and output ordering.
+	type misePrepResult struct {
+		liveContainers      map[string]struct{}
+		liveContainersKnown bool
+		res                 storage.MiseStoreResolution
+		err                 error
+		warns               string
+	}
+	var miseDone chan misePrepResult
+	if !o.inJail() && !o.Sealed {
+		miseDone = make(chan misePrepResult, 1)
+		go func() {
+			var r misePrepResult
+			probeSp := o.Perf.Span("launch.probe_store_prune")
+			r.liveContainers, r.liveContainersKnown = o.liveYoloContainers(rt)
+			probeSp.End()
+
+			var warnBuf bytes.Buffer
+			miseSp := o.Perf.Span("launch.resolve_mise_store")
+			r.res, r.err = o.resolveLaunchMiseStoreWithLive(rt, o.pr(&warnBuf), runtime.LiveSet{
+				Names: r.liveContainers,
+				Known: r.liveContainersKnown,
+			}, true)
+			miseSp.End()
+			r.warns = warnBuf.String()
+			miseDone <- r
+		}()
+	}
+
 	sp = o.Perf.Span("launch.auto_load_image")
 	loadedImage := o.autoLoadImage(cfg, rt, repoRoot, storePkgs)
 	sp.End()
 	if !loadedImage.OK {
+		if miseDone != nil {
+			<-miseDone
+		}
 		lock.Close()
 		return 1
 	}
@@ -2711,8 +2747,16 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	storePruneOK := false
 	var liveContainers map[string]struct{}
 	var liveContainersKnown bool
+	var misePrep *misePrepResult
 	// A sealed build prunes nothing: its /mise is its own, and it has no reason to (seal.go).
-	if !o.inJail() && !o.Sealed {
+	if miseDone != nil {
+		r := <-miseDone
+		misePrep = &r
+		liveContainers, liveContainersKnown = r.liveContainers, r.liveContainersKnown
+		if liveContainersKnown && len(liveContainers) == 0 {
+			storePruneOK = true
+		}
+	} else if !o.inJail() && !o.Sealed {
 		sp = o.Perf.Span("launch.probe_store_prune")
 		liveContainers, liveContainersKnown = o.liveYoloContainers(rt)
 		sp.End()
@@ -2769,12 +2813,21 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// Nested launches keep /mise and sealed builds keep their private per-workspace /mise.
 	cacheDir, miseStore := paths.GlobalCache(), jailMiseStoreDir(o.inJail())
 	if !o.Sealed {
-		sp = o.Perf.Span("launch.resolve_mise_store")
-		res, merr := o.resolveLaunchMiseStoreWithLive(rt, out, runtime.LiveSet{
-			Names: liveContainers,
-			Known: liveContainersKnown,
-		}, !o.inJail())
-		sp.End()
+		var res storage.MiseStoreResolution
+		var merr error
+		if misePrep != nil {
+			if misePrep.warns != "" {
+				_, _ = o.Stderr.Write([]byte(misePrep.warns))
+			}
+			res, merr = misePrep.res, misePrep.err
+		} else {
+			sp = o.Perf.Span("launch.resolve_mise_store")
+			res, merr = o.resolveLaunchMiseStoreWithLive(rt, out, runtime.LiveSet{
+				Names: liveContainers,
+				Known: liveContainersKnown,
+			}, !o.inJail())
+			sp.End()
+		}
 		if merr != nil {
 			out.printf("[bold red]%s[/bold red]", merr.Error())
 			lock.Close()

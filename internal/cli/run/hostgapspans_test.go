@@ -15,6 +15,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/storage"
 )
 
 func TestRunPreCollectorAndWrapperSpansUseActualStartEvidence(t *testing.T) {
@@ -403,6 +404,7 @@ func TestFreshLaunchHostGapSpans(t *testing.T) {
 		"launch.write_config_artifacts",
 		"launch.recheck_running_container",
 		"launch.find_stale_container",
+		"launch.materialize_packs",
 		"launch.prepare_fresh_skills",
 		"launch.retire_stale_state",
 		"launch.settings_preflight",
@@ -430,4 +432,97 @@ func TestFreshLaunchHostGapSpans(t *testing.T) {
 			t.Errorf("fresh launch span %s: starts=%d ends=%d, want 1/1", name, starts[name], ends[name])
 		}
 	}
+}
+
+func TestFreshLaunchOverlapsAutoLoadImageAndMiseStore(t *testing.T) {
+	home := packHome(t)
+	ext := filepath.Join(evalTmpDir(t), "ext-mise-store")
+	if err := os.MkdirAll(ext, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"),
+		[]byte("packs = []\nmise_store = \""+ext+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws := evalTmpDir(t)
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("YOLO_VERSION", "")
+
+	podmanExec := func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+		if len(argv) >= 2 && argv[0] == "podman" && argv[1] == "info" {
+			return ExecResult{Ran: true, RC: 0, Stdout: `{"Host":{"Security":{"Rootless":true}}}`}
+		}
+		return ExecResult{Ran: true, RC: 0}
+	}
+
+	t.Run("runs autoLoad and mise_store concurrently", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		o := dispatchOptions(t, ws, "podman", &out, &errOut, nil)
+		repo, _ := o.RepoRoot()
+		o.PathExists = func(p string) bool {
+			return p == filepath.Join(prebuiltBinDir(repo.Root), "yolo-entrypoint")
+		}
+		o.Exec = podmanExec
+		answeringPodman(o, `{"Host":{"Security":{"Rootless":true}}}`)
+
+		autoEntered := make(chan struct{})
+		miseEntered := make(chan struct{})
+		release := make(chan struct{})
+
+		o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
+			close(autoEntered)
+			select {
+			case <-miseEntered:
+			case <-time.After(5 * time.Second):
+				t.Error("timed out waiting for resolve_mise_store to overlap with auto_load_image")
+			}
+			<-release
+			return image.LoadResult{OK: true, Ref: "localhost/yolo-jail:test"}
+		}
+		o.MiseStoreMountProbe = func(p string) (storage.MiseStoreMountIdentity, error) {
+			close(miseEntered)
+			select {
+			case <-autoEntered:
+			case <-time.After(5 * time.Second):
+				t.Error("timed out waiting for auto_load_image to overlap with resolve_mise_store")
+			}
+			close(release)
+			return storage.MiseStoreMountIdentity{MountPoint: p, FSType: "ext4"}, nil
+		}
+
+		_ = Run(*o)
+		select {
+		case <-release:
+		default:
+			t.Fatalf("auto_load_image and resolve_mise_store did not overlap; stderr:\n%s", errOut.String())
+		}
+	})
+
+	t.Run("autoLoad failure suppresses buffered mise_store error", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		o := dispatchOptions(t, ws, "podman", &out, &errOut, nil)
+		repo, _ := o.RepoRoot()
+		o.PathExists = func(p string) bool {
+			return p == filepath.Join(prebuiltBinDir(repo.Root), "yolo-entrypoint")
+		}
+		o.Exec = podmanExec
+		answeringPodman(o, `{"Host":{"Security":{"Rootless":true}}}`)
+		o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
+			return image.LoadResult{OK: false}
+		}
+		o.MiseStoreMountProbe = func(string) (storage.MiseStoreMountIdentity, error) {
+			return storage.MiseStoreMountIdentity{}, errors.New("mise probe boom")
+		}
+
+		if rc := Run(*o); rc != 1 {
+			t.Fatalf("Run rc=%d, want 1", rc)
+		}
+		if strings.Contains(errOut.String(), "mise probe boom") {
+			t.Errorf("expected autoLoad failure to return before printing mise_store error, got stderr:\n%s", errOut.String())
+		}
+	})
 }

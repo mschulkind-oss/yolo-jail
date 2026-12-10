@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +80,7 @@ type treeCopyStamp struct {
 	Ext         string `json:"ext"`
 	PatchDigest string `json:"patch_digest,omitempty"`
 	TreeDigest  string `json:"tree_digest"`
+	StatDigest  string `json:"stat_digest,omitempty"`
 }
 
 // treeCopyName is the directory name of the copy of entry key's prefix.
@@ -181,13 +184,21 @@ func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string
 		_ = os.RemoveAll(tmp)
 		return "", treeCopyStats{mode: "error"}, cerr
 	}
-	treeDigest, err := treedigest.Of(filepath.Join(tmp, treeCopyTreeLeaf))
+	treePath := filepath.Join(tmp, treeCopyTreeLeaf)
+	treeDigest, err := treedigest.Of(treePath)
+	if err != nil {
+		_ = lease.Close()
+		_ = os.RemoveAll(tmp)
+		return "", treeCopyStats{mode: "error"}, err
+	}
+	statDigest, err := statTreeDigest(treePath)
 	if err != nil {
 		_ = lease.Close()
 		_ = os.RemoveAll(tmp)
 		return "", treeCopyStats{mode: "error"}, err
 	}
 	want.TreeDigest = treeDigest
+	want.StatDigest = statDigest
 	stampBytes, err := json.Marshal(want)
 	if err != nil {
 		_ = lease.Close()
@@ -302,11 +313,57 @@ func verifyTreeCopyStamp(dir string, want treeCopyStamp) bool {
 		got.TreeDigest == "" {
 		return false
 	}
+	if got.StatDigest != "" {
+		actualStat, err := statTreeDigest(filepath.Join(dir, treeCopyTreeLeaf))
+		return err == nil && actualStat == got.StatDigest
+	}
 	actual, err := treedigest.Of(filepath.Join(dir, treeCopyTreeLeaf))
 	if err != nil {
 		return false
 	}
 	return actual == got.TreeDigest
+}
+
+// statTreeDigest hashes the tree's structure, symlink targets, and file stat metadata
+// (exec bit, size, nanosecond mtime) without reading file contents, so unchanged reuse
+// verification avoids full-tree byte hashing while still catching edits, chmods, additions,
+// deletions, and retargeted symlinks.
+func statTreeDigest(root string) (string, error) {
+	h := sha256.New()
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		switch {
+		case d.Type()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(h, "l %s %s\n", rel, target)
+		case d.IsDir():
+			fmt.Fprintf(h, "d %s\n", rel)
+		default:
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("%s: not a regular file, directory or symlink", rel)
+			}
+			fmt.Fprintf(h, "f %s %o %d %d\n", rel, info.Mode().Perm()&0o111, info.Size(), info.ModTime().UnixNano())
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // reapTreeCopies takes every directory under slugDir other than keep and tmp that no launch
