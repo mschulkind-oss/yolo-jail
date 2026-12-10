@@ -447,7 +447,6 @@ builds second, cross-cutting architecture and wording third, and low-urgency bac
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16);
     [computed briefings](../design/computed-briefings-plan.md) ([OQ-CBP1](../design/computed-briefings.md#OQ-CBP1)
     and [OQ-CBP2](../design/computed-briefings.md#OQ-CBP2));
-    [whether messages name the guide's URL](../design/docs-website.md#OQ-DW3);
     [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2);
     and remaining reference calls:
     [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10),

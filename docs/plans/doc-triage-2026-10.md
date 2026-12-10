@@ -29,7 +29,7 @@ content moves into a reference doc under `docs/reference/`, and the design doc i
 - **My opinion:** A. You already read `-p` order as "this one first", and the change is one ordering rule plus a test.
 - **To graduate:** move the unbuilt section 8 step 5 (several providers reached through routes) to the backlog, then move the doc into [`providers.md`](../reference/providers.md).
 
-#### 2. Should yolo's messages print the user guide's web address instead of a `userguide/` repository path? ([OQ-DW3](../design/docs-website.md#OQ-DW3))
+#### 2. Should yolo's messages print the user guide's web address instead of a `userguide/` repository path? ([OQ-DW3](../reference/docs-website.md#OQ-DW3))
 - **Why:** six messages name a guide page by repository path. Homebrew and release-archive users have no checkout, so for them that path points at nothing.
 - **Options:** (a) print the site URL; (b) keep the path; (c) print both, URL first. A page's own address now loads in its `#/` form, for example `https://docs.yolo-jail.mschulkind.dev/#/guides/macos.md` (checked in headless Chromium on 2026-10-05). The catch: the site tracks `main`, so an old release can link to a page that describes newer behavior.
 - **My opinion:** (a), in the `#/` form, plus a test that each page a message names exists under `userguide/`. A path names nothing for most users.

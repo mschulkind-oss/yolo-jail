@@ -54,9 +54,11 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Constraint (deleted tests cite their replacement):** `AS-D2`. Each test deletion names, in the
   commit body, either the deleted production code or the surviving test that fails when the call site
   goes.
-- **Advice (sibling questions):** [`OQ-VP1`](../reference/cli-color.md#OQ-VP1) is ruled and built
-  (`669630fb3`). If [`OQ-DW3`](docs-website.md#OQ-DW3) is ruled while a sweep task runs, apply the
-  ruling in that task; otherwise keep `userguide/` paths.
+- **Advice (sibling questions):** Both former sibling questions are settled and built:
+  [`OQ-VP1`](../reference/cli-color.md#OQ-VP1) (`669630fb3`) and
+  [`OQ-DW3`](../reference/docs-website.md#OQ-DW3) / [`DW-D3`](../reference/docs-website.md#DW-D3)
+  (`4e4f1564e`, `7d099f859`; use `paths.DocsPageURL` / `paths.DocsBaseURL`, never bare `userguide/`
+  paths in runtime strings).
 - **Advice (durations source):** The macOS nightly already reads
   `.github/nightly-macos-durations.txt` through `scripts/nightly-shard.py select`; the Linux table is
   generated the same way (`nightly-shard.py durations`) from downloaded Linux shard logs.

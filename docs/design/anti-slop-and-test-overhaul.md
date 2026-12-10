@@ -25,10 +25,11 @@ vantage:
 **Needs your ruling:** None for this document. [AS-D1](#AS-D1)–[AS-D5](#AS-D5) are designer
 decisions (reversible by the owner) settling [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4) and the `v0.25`
 speedup recording scope.
-One already-filed question in a sibling doc — [`OQ-DW3`](docs-website.md#OQ-DW3) — stays owned
-there and does not block Layer 1. ([`OQ-VP1`](../reference/cli-color.md#OQ-VP1) was ruled Option A
-and built in `669630fb3`, and `cli-visual-polish.md` graduated into
-[`cli-color.md`](../reference/cli-color.md).)
+([`OQ-VP1`](../reference/cli-color.md#OQ-VP1) was ruled Option A and built in `669630fb3`, and
+`cli-visual-polish.md` graduated into [`cli-color.md`](../reference/cli-color.md);
+[`OQ-DW3`](../reference/docs-website.md#OQ-DW3) settled as [`DW-D3`](../reference/docs-website.md#DW-D3),
+built in `4e4f1564e` and `7d099f859`, and graduated into
+[`docs-website.md`](../reference/docs-website.md).)
 
 **Reads with:** [`plain-language-principle.md`](../reference/plain-language-principle.md),
 [`happy-path-principle.md`](../reference/happy-path-principle.md),
@@ -65,13 +66,12 @@ English, with no internal project jargon and no wall of startup chatter.
 1. **Finish the message sweep.** Apply [`message-rewrites/`](../research/message-rewrites/README.md)
    across `internal/cli`, `run`, `check`, `entrypoint`, `config`, `packload`, and brokers, following
    the rules `S1`–`S13` now in [`plain-language-principle.md`](../reference/plain-language-principle.md#message-shape).
-2. **Handle open sibling polish calls without blocking Layer 1.** Fix [`help.go`](../../internal/cli/help.go)
+2. **Handle sibling polish calls without blocking Layer 1.** Fix [`help.go`](../../internal/cli/help.go)
    jargon (`"HOST notch"`). ([`OQ-VP1`](../reference/cli-color.md#OQ-VP1) for coloring
-   `↳ mise install` / `↳ bootstrap` is already ruled and built in `669630fb3`.) If
-   [`OQ-DW3`](docs-website.md#OQ-DW3) (guide URLs vs repo paths in printed errors) is ruled before
-   Layer 1 finishes, apply it in the same sweep; if it is still open, keep `S8`-compatible
-   `userguide/` paths (per [`OQ-DW3`](docs-website.md#OQ-DW3)'s own fallback) rather than stalling
-   `v0.23`.
+   `↳ mise install` / `↳ bootstrap` is already ruled and built in `669630fb3`, and
+   [`OQ-DW3`](../reference/docs-website.md#OQ-DW3) / [`DW-D3`](../reference/docs-website.md#DW-D3)
+   for published hash-route guide URLs in runtime messages is already built in `4e4f1564e` and
+   `7d099f859`.)
 3. **Prune launch and boot stderr noise.** Audit every emitter on a cold and warm `yolo -- <agent>`
    launch (including fork/patch lines, pack staging, and entrypoint boot steps) under
    [AS-D1](#AS-D1) (strict stderr budget) and [AS-D3](#AS-D3) (narrative-only Go capture tests for
@@ -198,9 +198,9 @@ Agents executing Layers 1–3 follow four rules so the cleanup does not create a
 None. Every question filed in this document is settled in the [Decision Ledger](#7-decision-ledger)
 ([OQ-AS1](#OQ-AS1) / [AS-D1](#AS-D1), [OQ-AS2](#OQ-AS2) / [AS-D2](#AS-D2),
 [OQ-AS3](#OQ-AS3) / [AS-D3](#AS-D3), [OQ-AS4](#OQ-AS4) / [AS-D4](#AS-D4), and
-[AS-D5](#AS-D5) are designer decisions that the owner may overturn). The remaining external sibling
-question ([`OQ-DW3`](docs-website.md#OQ-DW3)) stays tracked in its own document and does not block
-Layer 1 ([`OQ-VP1`](../reference/cli-color.md#OQ-VP1) is ruled and built in `669630fb3`).
+[AS-D5](#AS-D5) are designer decisions that the owner may overturn). Both former external sibling
+questions are now settled and built ([`OQ-VP1`](../reference/cli-color.md#OQ-VP1) in `669630fb3`;
+[`OQ-DW3`](../reference/docs-website.md#OQ-DW3) in `4e4f1564e` and `7d099f859`).
 
 ---
 

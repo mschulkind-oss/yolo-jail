@@ -1,10 +1,12 @@
 ---
 status: current
 stage: CURRENT
-verified: 2026-10-01
-verified_commit: d4e435a3
+verified: 2026-12-10
+verified_commit: e29fd0cc
 covers:
   - userguide/
+  - internal/paths/docsurl.go
+  - internal/paths/docsurl_test.go
   - scripts/build-site.sh
   - scripts/check-userguide-closed-tree.py
   - scripts/check-site-output-dir.py
@@ -19,9 +21,12 @@ summary: "How the user guide is published: userguide/ is a closed tree of Markdo
 
 # The docs website — how the user guide is built, served and deployed
 
-**Status:** verified 2026-10-01 against `d4e435a3`. It graduated that day from the design
-`docs-website.md`, which keeps one open question about runtime messages
-([`OQ-DW3`](../design/docs-website.md#OQ-DW3)). MEASURED 2026-09-30, as the design recorded: the
+**Status:** verified 2026-12-10 against `e29fd0cc`. The site architecture graduated on 2026-10-01
+from `docs/design/docs-website.md`; its remaining runtime-message question
+([`OQ-DW3`](#OQ-DW3) / [`DW-D3`](#DW-D3)) settled as a designer decision on 2026-12-08, landed in
+`4e4f1564e` (runtime strings and helper) and `7d099f859` (offline unit test gate), and graduated
+here on 2026-12-10 (design doc and companion plan deleted). MEASURED 2026-09-30, as the design
+recorded: the
 site served at its address with HTTP 200, and its recent-commits list named a guide change pushed
 to `main` that morning, so a push reaches the live site with nobody running anything. MEASURED
 2026-10-01: the index still returns 200 and its recent-commits list names a guide change of that
@@ -52,13 +57,16 @@ and deploys it on every push to `main`. The one rule this repository adds is tha
 | The Worker that serves the export | `docs-wrangler.toml`, `docs-worker.js` |
 | The closed-tree check, and its tests | `scripts/check-userguide-closed-tree.py`, `scripts/test-check-userguide-closed-tree.py` |
 | The check that the build writes what the Worker serves and pins it to the root, and its tests, which also run the Worker | `scripts/check-site-output-dir.py`, `scripts/test-check-site-output-dir.py` |
-| The gate that runs them | `lint-ci` in the `Justfile`, run by `just check-ci` locally and in `ci.yml` |
+| The shared Go base URL and hash-route page helper for runtime messages | `internal/paths/docsurl.go` |
+| The offline unit test gate for runtime guide URLs | `internal/paths/docsurl_test.go` (`TestRuntimeGuideURLs`, `TestDocsURLScanner`) |
+| The gate that runs them | `lint-ci` and `test-fast` in the `Justfile`, run by `just check-ci` locally and in `ci.yml` |
 | The deploy | the Cloudflare dashboard, not this repository |
 
 **Reads with:** Vantage's
 [`static-sites.md`](https://github.com/mschulkind-oss/vantage/blob/main/userguide/guides/static-sites.md)
-(what `vantage build` emits, and its limits), and [`../design/docs-website.md`](../design/docs-website.md)
-(the open question on runtime messages).
+(what `vantage build` emits, and its limits), and
+[`happy-path-principle.md`](happy-path-principle.md) (the standing rule that every stop gives a
+usable next step).
 
 ---
 
@@ -169,8 +177,49 @@ missing, whether it gets HTML or a 404 back.
 
 **A path-shaped address shows the guide's index, not the page it names.** The viewer routes by the
 part of the address after `#`, so with the root base, `/guides/macos` loads and shows the index
-page, and the macOS page's own address is `/#/guides/macos.md`. Whether a path should name a page
-bears on [`OQ-DW3`](../design/docs-website.md#OQ-DW3).
+page, and the macOS page's own address is `/#/guides/macos.md`. Runtime messages therefore use
+hash-route URLs ([Runtime messages](#runtime-messages)).
+
+## Runtime messages
+
+User-facing runtime messages — CLI refusals, warnings, `yolo check` notes, `yolo config-ref`, and
+generated hints — point to the published site rather than a `userguide/` repository path
+([`DW-D3`](#DW-D3), landed in `4e4f1564e` and `7d099f859`):
+
+- **Specific guide pages** print `https://docs.yolo-jail.mschulkind.dev/#/<relpath>`, where
+  `<relpath>` is the file's path under `userguide/`. Go callers construct these via
+  `paths.DocsPageURL(relPath)` in `internal/paths/docsurl.go` (or `paths.DocsBaseURL + "/#/<relpath>"`
+  where a compile-time `const` is needed, as in `internal/reporoot/reporoot.go`);
+  `internal/cli/config_ref.txt` spells the full URL directly.
+- **Guide as a whole** prints the bare site root `paths.DocsBaseURL`
+  (`https://docs.yolo-jail.mschulkind.dev`, no trailing slash or fragment), as in
+  `internal/cli/init.go` and `internal/storegc/scheduler.go`.
+- **Section headings** are named in prose beside the page URL — e.g.
+  `https://docs.yolo-jail.mschulkind.dev/#/guides/storage.md ("Storage & Persistence")`. Never
+  append a second `#section` fragment after `#/<relpath>`: Vantage's hash router parses the
+  fragment as the document path.
+
+> [!WARNING]
+> **Do not print path-shaped deep links such as `https://docs.yolo-jail.mschulkind.dev/guides/macos`.**
+> With the root-base fix (`423fd9b94`), a path-shaped URL loads with HTTP 200 but displays the
+> guide's index page rather than the named page. The hash-route form `#/<relpath>` loads the
+> target page directly and embeds the exact `userguide/`-relative path for checkout readers too.
+
+**Structural gate (`internal/paths/docsurl_test.go`).** `TestRuntimeGuideURLs` (covered by
+`TestDocsURLScanner`) runs offline under `just test-fast` and `just check-ci`, parsing every
+non-test Go file under `cmd/` and `internal/` with `go/parser` + `go/ast` and scanning
+`internal/cli/config_ref.txt`:
+
+- every published hash-route URL, `paths.DocsPageURL(...)` call (requiring a constant argument),
+  and constant `paths.DocsBaseURL + "..."` concatenation must resolve to an existing regular file
+  under `userguide/`, with no second `#section` fragment;
+- any path-shaped deep link (`https://docs.yolo-jail.mschulkind.dev/<path>` not starting with
+  `/#/`) fails the test;
+- any non-test Go string literal or `config_ref.txt` line containing `userguide/` fails the test.
+
+**Out of scope:** `docs/reference/` paths (not published on the site; see
+[What this does not do](#what-this-does-not-do)), Go comments, `*_test.go` files, Markdown under
+`docs/`, and `packs/*/README.md`.
 
 ## Deploying
 
@@ -230,6 +279,7 @@ Each row is a ruling a maintainer could undo on purpose, kept under its original
 | <a id="oq-dw1"></a>[`OQ-DW1`](#oq-dw1): the address is `docs.yolo-jail.mschulkind.dev`, a `docs.` subdomain attached in the dashboard, with the `workers.dev` address kept (maintainer, 2026-09-25) | A subdomain leaves the apex for a landing page, as Vantage does, and attaching it is a dashboard action no repository file has to follow. |
 | <a id="oq-dw2"></a><a id="dw-d1"></a>[`OQ-DW2`](#oq-dw2), decided as [`DW-D1`](#dw-d1): **`settings-per-setup.md` crosses into the guide, and no other reference page does** (2026-09-30) | It is the one page the guide links that is written for a reader choosing a setup: the maintainer's review of it said *"this is for a user learning about yolo, not me as a developer"*. Moving nothing would send a learner to GitHub for the table of what works in their setup. Moving another page later is a `git mv` and its links, and the closed-tree check refuses any link left pointing out. |
 | <a id="dw-d2"></a>[`DW-D2`](#dw-d2): the move's "no file names the deleted guide directory" check prints only path-shaped words, drops URLs, and skips the files that record the move (2026-09-30) | A bare search over the same paths could never print nothing: it matched its own line, and text that names the deleted directory on purpose. |
+| <a id="OQ-DW3"></a><a id="oq-dw3"></a><a id="DW-D3"></a><a id="dw-d3"></a>[`OQ-DW3`](#OQ-DW3), decided as [`DW-D3`](#DW-D3): **runtime messages print published hash-route URLs (`https://docs.yolo-jail.mschulkind.dev/#/<relpath>`) for specific guide pages and the bare site root for the guide as a whole, never a `userguide/` repository path, enforced by an offline unit test** (designer decision, 2026-12-08; owner may overturn; built in `4e4f1564e` and `7d099f859`) | Homebrew and release-archive installs have no repository checkout, so a `userguide/` path is a dead end that breaks the [Happy Path Principle](happy-path-principle.md). Hash-route URLs load the target page directly and already embed the exact `userguide/`-relative path, making a printed dual URL + repo path redundant. `TestRuntimeGuideURLs` in `internal/paths/docsurl_test.go` keeps printed pages aligned with `userguide/` offline. |
 | **No deploy from GitHub Actions** | It is not Vantage's setup, it would be a second deployer, and it would put a deploy token in CI. |
 | **The latest `vantage-md` on every build, and the latest `vantage-check` in the gate**, never a pinned version (maintainer, 2026-10-01 for the site, 2026-10-02 for the gate) | The site and the gate pick up each Vantage release without a bump commit. The cost is that a Vantage release can change the published site, or fail `lint-ci` on a new rule, with no commit here. |
 
@@ -240,7 +290,7 @@ these is for; this table is the only place the values themselves are stated.
 
 | Value | Setting | Defined in |
 | :--- | :--- | :--- |
-| The address | `https://docs.yolo-jail.mschulkind.dev` | the Cloudflare dashboard ([`OQ-DW1`](#oq-dw1)) |
+| The address | `https://docs.yolo-jail.mschulkind.dev` | the Cloudflare dashboard ([`OQ-DW1`](#oq-dw1)); `DocsBaseURL` in `internal/paths/docsurl.go` ([`DW-D3`](#DW-D3)) |
 | The Worker's name, and so the check's | `yolo-jail-docs`, `Workers Builds: yolo-jail-docs` | the Cloudflare dashboard, which `docs-wrangler.toml`'s `name` matches. The dashboard's name wins: while the file still said `yolo-jail`, the push of `3e556c0ab` deployed to `yolo-jail-docs`, the only Worker of either name (seen in the dashboard 2026-10-02) |
 | The build command | `bash scripts/build-site.sh` | the Cloudflare dashboard |
 | The deploy command | `npx wrangler deploy --config docs-wrangler.toml` | the Cloudflare dashboard |
