@@ -231,7 +231,7 @@ Read the workspace event record before guessing or saying you cannot tell.
 
 When `yolo config apply` says *"Nothing to apply"* and `yolo history` shows a
 `config.request-skipped` event, the ceiling — not the project's ask — is missing. Hand the human
-the exact `yolo allow` command from the event, followed by `yolo config apply`.
+the exact `yolo allow` command from the event. Run interactively in a workspace, it already asks for the approval; `yolo config apply` is only needed if that prompt was skipped or declined.
 
 ## 3. A relaunch changes nothing in the ceiling
 
@@ -348,14 +348,13 @@ For a permanent tool, update its environment config, validate with `yolo check`,
 
 1. Edit `/Users/test/project/yolo-jail.jsonc`, with a verb where one covers the key: `yolo config set <key> <value>` (`yolo config add` for a list, `yolo request <source> <capability>` for a broker capability).
 2. Run `yolo check --no-build` and resolve every failure.
-3. Please run `yolo config apply` in `/Users/test/project` on the host.
+3. Apply it by timing class below: only live-capable changes (mounts, repos, grants, live resources) use `yolo config apply` on the host, to take effect in the running jail without a restart; a change that needs a restart needs only the restart, whose launch runs the approval gate.
 4. If `yolo config apply` reports something different from the steps below, trust its report.
 
 ## `mounts`: next session
 
 1. Validate the edit with `yolo check --no-build`.
-2. Please run `yolo config apply` in `/Users/test/project` on the host.
-3. End this session, then start a fresh `yolo` launch from `/Users/test/project` on the host. Expected: the change takes effect in the new session. takes effect in the next session
+2. End this session, then start a fresh `yolo` launch from `/Users/test/project` on the host. Expected: the change takes effect in the new session. takes effect in the next session
 
 
 ===== jail-mechanics/recipes/yolo-update.md =====

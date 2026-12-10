@@ -597,6 +597,14 @@ func TestRenderBuiltinSkillsGoldenFixtures(t *testing.T) {
 			if string(want) != renderedText {
 				t.Errorf("rendering differs from %s", golden)
 			}
+			// A restart-only change never tells the agent to run `yolo config apply` first.
+			for _, bad := range []string{"then ask the human to run `yolo config apply`", "Please run `yolo config apply` in"} {
+				for _, path := range names {
+					if strings.Contains(string(got[path]), bad) && !strings.Contains(path, "applied-now") && !strings.Contains(string(got[path]), "applied now") {
+						t.Errorf("%s tells the agent %q for a restart-only change", path, bad)
+					}
+				}
+			}
 			flat := strings.ToLower(rendered.String())
 			for _, forbidden := range []string{"if configured", "depending on", "on this backend only", "otherwise"} {
 				if strings.Contains(flat, forbidden) {

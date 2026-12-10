@@ -413,7 +413,7 @@ Read the workspace event record before guessing or saying you cannot tell.
 
 When `yolo config apply` says *"Nothing to apply"* and `yolo history` shows a
 `config.request-skipped` event, the ceiling — not the project's ask — is missing. Hand the human
-the exact `yolo allow` command from the event, followed by `yolo config apply`.
+the exact `yolo allow` command from the event. Run interactively in a workspace, it already asks for the approval; `yolo config apply` is only needed if that prompt was skipped or declined.
 
 ## 3. A relaunch changes nothing in the ceiling
 
@@ -526,22 +526,21 @@ To let gh or git reach another repository, run `yolo request repos <alias> <host
 # tools
 
 For a one-off tool, install it now; `host-map.md` says whether it survives a restart. This jail's permanent packages are delivered by: baked image.
-For a permanent image package, run `yolo config add install.nix <package> --project`, validate with `yolo check --no-build`, then ask the human to run `yolo config apply` on the host. Please run `yolo stop` in `/home/test/project` on the host, then `yolo`; this ends the jail's sessions. The image is rebuilt first.
+For a permanent image package, run `yolo config add install.nix <package> --project`, validate with `yolo check --no-build`, then ask the human to restart the jail. Please run `yolo stop` in `/home/test/project` on the host, then `yolo`; this ends the jail's sessions. The image is rebuilt first, and no `yolo config apply` is needed before the restart.
 
 ===== jail-mechanics/recipes/user-config.md =====
 # user config
 
 1. Give the human the exact edit for `/home/test/.config/yolo-jail/config.jsonc`.
 2. Ask them to run `yolo check` there.
-3. Please run `yolo config apply` in `/home/test/project` on the host.
-4. Restart the jail from `/home/test/project` so the new user-scope settings are loaded.
+3. Restart the jail from `/home/test/project` so the new user-scope settings are loaded; the restart runs the approval gate, so do not also run `yolo config apply`.
 
 ===== jail-mechanics/recipes/workspace-config.md =====
 # workspace config
 
 1. Edit `/workspace/yolo-jail.jsonc`, with a verb where one covers the key: `yolo config set <key> <value>` (`yolo config add` for a list, `yolo request <source> <capability>` for a broker capability).
 2. Run `yolo check --no-build` and resolve every failure.
-3. Please run `yolo config apply` in `/home/test/project` on the host.
+3. Apply it by timing class below: only live-capable changes (mounts, repos, grants, live resources) use `yolo config apply` on the host, to take effect in the running jail without a restart; a change that needs a restart needs only the restart, whose launch runs the approval gate.
 4. If `yolo config apply` reports something different from the steps below, trust its report.
 
 ## `mounts`: applied now

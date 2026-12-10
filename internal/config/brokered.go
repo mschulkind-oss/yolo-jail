@@ -1341,13 +1341,13 @@ func grantKindAllowAdvice(declaration loopholedecl.Brokered, source, kind string
 	}
 	if command == "" {
 		return "To allow it, add " + pyReprValue(kind) + " to `" + brokeredGrantKindsPath(source) + "` in " +
-			paths.UserConfigDisplayPath() + ", then run `yolo config apply` again"
+			paths.UserConfigDisplayPath() + ", then run `yolo config apply` on the host (no `yolo allow` ran, so nothing has asked for approval yet)"
 	}
 	if _, toml := UserConfigFile(); !toml {
 		return "Convert your user config to TOML with `yolo config migrate` on the host, then run `" + command +
-			"` there and `yolo config apply` again"
+			"` there; it already asks for approval in a workspace, so run `yolo config apply` again only if it did not"
 	}
-	return lead + "`" + command + "` on the host, then run `yolo config apply` again"
+	return lead + "`" + command + "` on the host; interactively in a workspace it already asks for approval, so run `yolo config apply` again only if it did not"
 }
 
 // remoteURLSourceReposProblems refuses `brokered.<source>.repos` for each source a known loophole

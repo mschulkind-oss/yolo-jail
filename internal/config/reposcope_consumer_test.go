@@ -63,7 +63,7 @@ func TestANamedRequestAboveTheCeilingNamesTheScopedAllow(t *testing.T) {
 		"  To allow it on this repository, run on the host:\n" +
 		"    yolo allow repos.infra.github on_request runs\n" +
 		"    yolo allow repos infra github.com/acme/infra\n" +
-		"  then approve it for this workspace, if that command did not already ask:\n" +
+		"  then approve it for this workspace, if that command did not already ask (an interactive `yolo allow` in a workspace already does):\n" +
 		"    yolo config apply"
 	var named []string
 	for _, w := range warns {
@@ -182,5 +182,8 @@ func TestAnAliasSkipNamesTheResolvedRepository(t *testing.T) {
 	}
 	if got := strings.Join(brokeredSkippedGateLines(check), "\n"); !strings.Contains(got, "yolo allow repos upstream github.com/elsewhere/app") {
 		t.Fatalf("the gate lines lack the declaration for the alias:\n%s", got)
+	}
+	if got := strings.Join(brokeredSkippedGateLines(check), "\n"); !strings.Contains(got, "an interactive `yolo allow` in a workspace already does") {
+		t.Fatalf("the gate lines do not note that an interactive `yolo allow` already asks for approval:\n%s", got)
 	}
 }

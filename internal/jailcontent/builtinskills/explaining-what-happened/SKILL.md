@@ -27,7 +27,7 @@ Read the workspace event record before guessing or saying you cannot tell.
 
 When `yolo config apply` says *"Nothing to apply"* and `yolo history` shows a
 `config.request-skipped` event, the ceiling — not the project's ask — is missing. Hand the human
-the exact `yolo allow` command from the event, followed by `yolo config apply`.
+the exact `yolo allow` command from the event. Run interactively in a workspace, it already asks for the approval; `yolo config apply` is only needed if that prompt was skipped or declined.
 
 ## 3. A relaunch changes nothing in the ceiling
 

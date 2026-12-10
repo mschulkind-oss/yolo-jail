@@ -23,9 +23,21 @@ no verb reaches, or in a workspace still on the legacy `yolo-jail.jsonc`.
 
 ## You already know the loop — here's what it leaves out
 
-The always-on briefing already states the rule: **edit → `yolo config check`
-→ fix any `[FAIL]` → then STOP and ask the human to run `yolo config apply` on
-the host, in this workspace.** This is a fast, config-only check with no
+**Which command, in one look:**
+
+- The change needs a restart (`install.nix` packages, settings read at next restart,
+  user-scope settings, pack changes): edit, `yolo config check`, then ask the human to
+  restart the jail. The restart's launch runs the approval gate; a `yolo config apply`
+  before it is redundant.
+- The change can go live (mounts, repositories, grants, live resources): ask the human to
+  run `yolo config apply` on the host in this workspace; it applies to the running jail
+  without a restart.
+- After an interactive `yolo allow` in a workspace: nothing more. It already runs the same
+  approval prompt as `yolo config apply`.
+
+The always-on briefing states the loop: **edit → `yolo config check`
+→ fix any `[FAIL]` → then STOP and ask the human for the next step from the list
+above** (a restart, or `yolo config apply` for a change that can go live). This is a fast, config-only check with no
 persistent writes; selected-pack validation may stage privately under a temporary
 directory. It is not a machine-readiness test. In a jail, host paths and mounts
 cannot be verified, and a skipped fetched pack is not validated. `yolo check`
@@ -41,8 +53,9 @@ If the project sets `workspace_readonly` at all, yolo also makes the workspace
 config file **read-only inside the jail**, so an agent cannot edit its own
 sandbox. Your briefing says so, and `yolo check` reports this broad readiness
 condition. Then write out the exact edit and ask the human to apply it on the host,
-run `yolo config check` there, and run `yolo config apply`; that command reports
-whether the change takes effect live or remains pending for a restart. Do not route the
+run `yolo config check` there, then either `yolo config apply` (a change that can go live) or a
+restart (one that cannot); `yolo config apply` reports whether the change takes effect live or
+remains pending for a restart. Do not route the
 change through the local config file, an included file, or a new config file
 beside the locked one: those are not locked, and using them to get round the
 lock undoes the protection the human chose, and the config diff at the next

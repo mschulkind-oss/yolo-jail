@@ -155,7 +155,7 @@ func brokeredSkippedRequestMessage(s BrokeredSkippedRequest) string {
 	for _, c := range s.remedies() {
 		b.WriteString("    " + termsafe.Visible(c) + "\n")
 	}
-	b.WriteString("  then approve it for this workspace, if that command did not already ask:\n    yolo config apply")
+	b.WriteString("  then approve it for this workspace, if that command did not already ask (an interactive `yolo allow` in a workspace already does):\n    yolo config apply")
 	return b.String()
 }
 
@@ -223,7 +223,7 @@ func brokeredSkippedGroupMessage(g brokeredSkippedGroup) string {
 	for _, c := range g.remedies() {
 		b.WriteString("    " + termsafe.Visible(c) + "\n")
 	}
-	b.WriteString("  then approve it for this workspace, if that command did not already ask:\n    yolo config apply")
+	b.WriteString("  then approve it for this workspace, if that command did not already ask (an interactive `yolo allow` in a workspace already does):\n    yolo config apply")
 	return b.String()
 }
 
@@ -301,7 +301,7 @@ func brokeredSkippedGateLines(scope *ScopeCheck) []string {
 		}
 	}
 	if hasRemedies {
-		out = append(out, "  then approve it for this workspace:", "      yolo config apply")
+		out = append(out, "  then approve it for this workspace, unless the command asked (an interactive `yolo allow` in a workspace already does):", "      yolo config apply")
 	}
 	return out
 }
