@@ -2,9 +2,9 @@
 title: "Implementation plan: boundary broker remaining slices (macOS notifier, BB-D113 Option B audit events, legacy windowed-set retirement)"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Build Task p1 (macOS terminal-notifier integration, Homebrew formula dependency, and yolo check row)"
+next: "None for p1–p3 (landed on main); BB-D114 (30-minute watch timeout) is tracked in boundary-broker.md"
 depends-on:
   - boundary-broker.md
 tags: [design, broker, notifications, audit, approvals, macos, plan]
@@ -13,7 +13,7 @@ summary: "Tree-grounded implementation plan for the three remaining unbuilt slic
 
 # Implementation plan: boundary broker remaining slices
 
-**Status:** 2026-12-08. Written against `355a81b9b3d1418de3a6058ab55545c37c150a79` (after the owner's [`OQ-BB23`](boundary-broker.md#OQ-BB23) Option B ruling landed and advanced the design to `stage: DECIDED`). Nothing in this plan is built yet. **Design:** [`boundary-broker.md`](boundary-broker.md).
+**Status:** 2026-12-10. Tasks `p1` (`169502fa8`), `p2` (`1f2835bae`), and `p3` (`f9137d4d5`) landed on `main`, and [`boundary-broker.md`](boundary-broker.md) has been updated to match `7ebac43d8`. Remaining unbuilt work in [`boundary-broker.md`](boundary-broker.md) includes [`BB-D114`](boundary-broker.md#BB-D114) (30-minute watch timeout for `gh run watch` and `gh pr checks --watch`), [`BB-D18`](boundary-broker.md#BB-D18), [`BB-D71`](boundary-broker.md#BB-D71) (per-user singleton toast-notifier daemon), [`BB-D84`](boundary-broker.md#BB-D84) (`approvals.buttons`), [`BB-D87`](boundary-broker.md#BB-D87), and the `yolo notify` ping channel tracked in [`agent-event-watchers.md`](agent-event-watchers.md). **Design:** [`boundary-broker.md`](boundary-broker.md).
 
 **Precedence:** The design wins on behavior, the tree wins on cosmetic facts, and this plan is advice and first to be wrong. Do not reopen any settled ruling in [`boundary-broker.md` §15](boundary-broker.md#15-decision-ledger), including [`OQ-BB4`](boundary-broker.md#15-decision-ledger), `BB-D35`, `BB-D36`, `BB-D76`–`BB-D83`, `BB-D113`, and [`OQ-BB23`](boundary-broker.md#OQ-BB23). Note that `yolo notify` ping delivery replacing background `wait` belongs to [`agent-event-watchers.md`](agent-event-watchers.md) and is out of scope here. Stop and report without committing if a named seam disappears, a proposed red test is not red for the stated reason, a sibling file is dirty, a fix crosses a task fence, or an out-of-scope gate fails.
 
