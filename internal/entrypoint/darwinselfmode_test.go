@@ -153,3 +153,21 @@ func TestAccountModeLaysNoCacheAlias(t *testing.T) {
 		t.Error("an account-mode bootstrap laid a cache alias")
 	}
 }
+
+// In a temporary run-as-you home, laying the npm host-cache alias places the symlink at
+// $HOME/.npm/_cacache (and not in the machine root's .cache/npm/_cacache).
+func TestSelfModeLaysNpmCacheAliasInWorkspaceHome(t *testing.T) {
+	hostNpm, _ := filepath.EvalSymlinks(t.TempDir())
+	e, home, machine := selfModeEnv(t, nil)
+	npmLink := filepath.Join(home, ".npm", "_cacache")
+	e.Vars[DarwinCacheAliasesEnv] = DarwinCacheAliasesWire(map[string]string{npmLink: hostNpm})
+	if err := InstallDarwinHomeLayout(e, nil); err != nil {
+		t.Fatalf("InstallDarwinHomeLayout() = %v", err)
+	}
+	if got, err := os.Readlink(npmLink); err != nil || got != hostNpm {
+		t.Errorf("os.Readlink(%q) = %q (%v), want %q", npmLink, got, err, hostNpm)
+	}
+	if _, err := os.Lstat(filepath.Join(machine, ".cache", "npm", "_cacache")); err == nil {
+		t.Errorf("unexpected npm cache link in machine root")
+	}
+}

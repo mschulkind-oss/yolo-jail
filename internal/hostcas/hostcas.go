@@ -409,11 +409,11 @@ var Stores = []Store{{
 	Root:    RootCache,
 	JailRel: "npm/_cacache",
 	// macOS: npm's `cache` config defaults to ~/.npm on every POSIX system (npm docs,
-	// config "cache"), so the Linux resolver is the macOS one. The sandbox exports
-	// NPM_CONFIG_CACHE=$HOME/.cache/npm (internal/entrypoint/shell.go), so its own
-	// copy is under ~/.cache/npm.
+	// config "cache"), so the Linux resolver is the macOS one. The macos-user
+	// sandbox does not export NPM_CONFIG_CACHE, so its own copy is under
+	// $HOME/.npm/_cacache in the per-workspace home (not the machine root's .cache/).
 	DarwinHost: npmCacache,
-	DarwinRel:  ".cache/npm/_cacache",
+	DarwinRel:  ".npm/_cacache",
 	Evidence:   "npm's package cache (content-v2 blobs, index-v5 URL index); _logs and _npx beside it are not aliased, and .npmrc lives elsewhere",
 }, {
 	// pnpm's content store: $PNPM_HOME/store, else $XDG_DATA_HOME/pnpm/store, else

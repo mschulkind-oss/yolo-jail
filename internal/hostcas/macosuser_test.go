@@ -64,8 +64,8 @@ func TestMacosUserSelfIsIgnoredOffMacosUser(t *testing.T) {
 
 // THE macOS ROWS, pinned. DarwinHost is each tool's documented macOS default, honoring the same
 // variables as on Linux; DarwinRel is where the SANDBOX's own copy writes relative to its HOME,
-// given that macos-user sets NPM_CONFIG_CACHE=$HOME/.cache/npm, GOPATH=$HOME/go and
-// MISE_DATA_DIR=$HOME/.yolo/mise and none of the other variables.
+// given that macos-user sets GOPATH=$HOME/go and MISE_DATA_DIR=$HOME/.yolo/mise and none of
+// the other variables (NPM_CONFIG_CACHE is unset, so npm uses ~/.npm/_cacache).
 func TestDarwinStorePaths(t *testing.T) {
 	defaults := HostEnv{CacheRoot: "/h/.cache", Getenv: envOf(map[string]string{"HOME": "/h"})}
 	overridden := HostEnv{CacheRoot: "/x/cache", Getenv: envOf(map[string]string{
@@ -81,7 +81,7 @@ func TestDarwinStorePaths(t *testing.T) {
 		name, host, hostOverridden, hostXDG, rel string
 	}{
 		{"pants-lmdb-store", "/h/.cache/pants/lmdb_store", "/x/cache/pants/lmdb_store", "/x/cache/pants/lmdb_store", ".cache/pants/lmdb_store"},
-		{"npm-cacache", "/h/.npm/_cacache", "/o/npm/_cacache", "/h/.npm/_cacache", ".cache/npm/_cacache"},
+		{"npm-cacache", "/h/.npm/_cacache", "/o/npm/_cacache", "/h/.npm/_cacache", ".npm/_cacache"},
 		{"pnpm-store", "/h/Library/pnpm/store", "/o/pnpm/store", "/x/data/pnpm/store", "Library/pnpm/store"},
 		{"pnpm-cache", "/h/Library/Caches/pnpm", "/x/cache/pnpm", "/x/cache/pnpm", "Library/Caches/pnpm"},
 		{"yarn-cache", "/h/Library/Caches/Yarn", "/o/yarn", "/x/cache/yarn", "Library/Caches/Yarn"},
@@ -302,6 +302,7 @@ func TestMacosUserSelfModeMachineTierRowsLandInTheMachineRoot(t *testing.T) {
 		"mise-downloads": machine,
 		"go-mod-cache":   sandboxHome,
 		"cargo-registry": sandboxHome,
+		"npm-cacache":    sandboxHome,
 	} {
 		s := storeNamed(t, name)
 		d := dispositionOf(t, Plan(f), name)

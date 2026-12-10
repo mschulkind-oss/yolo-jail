@@ -254,3 +254,39 @@ func TestTheMacosUserArmHandsCacheAliasesOnlyInSelfMode(t *testing.T) {
 		t.Errorf("self mode did not disclose the alias:\n%s", out)
 	}
 }
+
+// npm-cacache in run-as-you mode links at $HOME/.npm/_cacache in the per-workspace home,
+// not under the shared machine root's .cache/npm/_cacache.
+func TestMacosUserSelfModeAliasesNpmInWorkspaceHome(t *testing.T) {
+	o, home, _ := macosHostCASOptions(t)
+	npm := filepath.Join(home, ".npm", "_cacache")
+	if err := os.MkdirAll(npm, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(npm, "index"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ds := resolveMacosUserHostCAS(o.planMacosUserHostCAS(macosuser.ModeSelf, nil),
+		o.macosUserHostCASFacts(macosuser.ModeSelf, nil))
+	d := dispositionNamed(t, ds, "npm-cacache")
+	if !d.Aliased {
+		t.Fatalf("npm-cacache not aliased in self mode: %s (%s)", d.Code, d.Reason)
+	}
+	homes := macosuser.LaunchHomes(macosuser.ModeSelf, o.homeDir(), home)
+	wantLink := filepath.Join(homes.Home, ".npm", "_cacache")
+	if d.Source != npm || d.Dest != wantLink {
+		t.Errorf("npm-cacache: source %q dest %q, want %q and %q", d.Source, d.Dest, npm, wantLink)
+	}
+	var found bool
+	for _, a := range macosUserCacheAliases(ds) {
+		if a.Tool == "npm" {
+			found = true
+			if a.Link != wantLink || a.Target != npm {
+				t.Errorf("npm alias = %+v, want Link=%q Target=%q", a, wantLink, npm)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("macosUserCacheAliases omitted npm")
+	}
+}

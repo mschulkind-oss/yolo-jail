@@ -695,7 +695,7 @@ var lockedHostCAS = map[string]string{
 	"go-build-cache":   "host=/H/.cache/go-build jail=cache/go-build darwinHost=/H/Library/Caches/go-build darwinRel=Library/Caches/go-build",
 	"go-mod-cache":     "host=/H/go/pkg/mod jail=gopath/pkg/mod darwinHost=/H/go/pkg/mod darwinRel=go/pkg/mod",
 	"mise-downloads":   "host=/H/.local/share/mise/downloads jail=mise/downloads darwinHost=/H/.local/share/mise/downloads darwinRel=.yolo/mise/downloads",
-	"npm-cacache":      "host=/H/.npm/_cacache jail=cache/npm/_cacache darwinHost=/H/.npm/_cacache darwinRel=.cache/npm/_cacache",
+	"npm-cacache":      "host=/H/.npm/_cacache jail=cache/npm/_cacache darwinHost=/H/.npm/_cacache darwinRel=.npm/_cacache",
 	"pants-lmdb-store": "host=/H/.cache/pants/lmdb_store jail=cache/pants/lmdb_store darwinHost=/H/.cache/pants/lmdb_store darwinRel=.cache/pants/lmdb_store",
 	"pip-cache":        "host=/H/.cache/pip jail=cache/pip darwinHost=/H/Library/Caches/pip darwinRel=Library/Caches/pip",
 	"pnpm-cache":       "host=/H/.cache/pnpm jail=cache/pnpm darwinHost=/H/Library/Caches/pnpm darwinRel=Library/Caches/pnpm",
