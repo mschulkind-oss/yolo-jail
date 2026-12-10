@@ -544,9 +544,7 @@ func TestFreshLaunchChecksEnvOverridesFirst(t *testing.T) {
 			"fixed runtime would count a directory host_files grant the launch never binds",
 			overrides)
 	}
-	argv, ok := call.Args[4].(*ast.CallExpr)
-	if !ok || !isIdentNamed(argv.Fun, "envPairs") || len(argv.Args) != 1 ||
-		!isIdentNamed(argv.Args[0], "runCmd") {
+	if !isEnvPairsOf(fn, call.Args[4], "runCmd") {
 		t.Errorf("runContainer's %s is not handed envPairs(runCmd): the assembled argv is the "+
 			"only channel a pack-shipped loophole's jail_env reaches the jail by, so without it "+
 			"that override goes unchecked on this backend", overrides)
@@ -629,6 +627,44 @@ func refusingBranch(t *testing.T, fn *ast.FuncDecl, method string) (*ast.CallExp
 func isIdentNamed(e ast.Expr, name string) bool {
 	id, ok := e.(*ast.Ident)
 	return ok && id.Name == name
+}
+
+// isEnvPairsOf reports whether e is envPairs(wantArg) directly or a local variable
+// assigned exclusively from envPairs(wantArg) inside fn. When wantArg is "", any
+// single argument to envPairs is accepted.
+func isEnvPairsOf(fn *ast.FuncDecl, e ast.Expr, wantArg string) bool {
+	isCall := func(x ast.Expr) bool {
+		c, ok := x.(*ast.CallExpr)
+		return ok && isIdentNamed(c.Fun, "envPairs") && len(c.Args) == 1 &&
+			(wantArg == "" || isIdentNamed(c.Args[0], wantArg))
+	}
+	if isCall(e) {
+		return true
+	}
+	id, ok := e.(*ast.Ident)
+	if !ok || fn == nil || fn.Body == nil {
+		return false
+	}
+	matched := 0
+	other := false
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		for i, lhs := range as.Lhs {
+			if !isIdentNamed(lhs, id.Name) {
+				continue
+			}
+			if i < len(as.Rhs) && isCall(as.Rhs[i]) {
+				matched++
+			} else {
+				other = true
+			}
+		}
+		return true
+	})
+	return matched == 1 && !other
 }
 
 // endsInReturnOne reports whether body's last statement is `return 1`.

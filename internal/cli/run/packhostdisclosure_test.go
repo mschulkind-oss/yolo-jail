@@ -304,18 +304,20 @@ func TestEverySpawnEntryDisclosesHostExecFirst(t *testing.T) {
 	// silently guarding one fewer subject, which is the failure mode every census in this
 	// package is written against.
 	spawnEntries := map[string]bool{
-		"startLoopholes":         true,
-		"startLoopholesMatching": true,
-		"startPlannedLoopholes":  true,
+		"startLoopholes":            true,
+		"startLoopholesMatching":    true,
+		"startPlannedLoopholes":     true,
+		"startPlannedLoopholesWith": true,
 	}
 	const discloser = "notePackHostExec"
 	// THE KEEPER'S START IS THE ONE SPAWN THAT DOES NOT DISCLOSE ITSELF, by design: a container
 	// launch discloses in its terminal, before it spawns the keeper (JL-D6), and the keeper runs
 	// only the plan that disclosure was printed from. So a call in the keeper's run is sanctioned
-	// when, and only when, the keeper refused an undisclosed daemon first (checkPlan), and the
-	// launch's own disclosure is pinned before its spawn (TestTheFreshLaunchRunsTheJailAsAHoldAnd
+	// when, and only when, the keeper refused an undisclosed daemon first (checkPlan/checkPlanWithSet),
+	// and the launch's own disclosure is pinned before its spawn (TestTheFreshLaunchRunsTheJailAsAHoldAnd
 	// ItsFirstSessionByExec).
 	const planCheck = "checkPlan"
+	const planCheckWithSet = "checkPlanWithSet"
 
 	files, err := os.ReadDir(".")
 	if err != nil {
@@ -349,7 +351,7 @@ func TestEverySpawnEntryDisclosesHostExecFirst(t *testing.T) {
 				receiverName(fn.Recv.List[0].Type) == "keeper"
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				if (callsMethod(n, discloser) || callsMethod(n, "discloseLoopholes") ||
-					(isKeeperRun && callsMethod(n, planCheck))) &&
+					(isKeeperRun && (callsMethod(n, planCheck) || callsMethod(n, planCheckWithSet)))) &&
 					(disclosedAt == token.NoPos || n.Pos() < disclosedAt) {
 					disclosedAt = n.Pos()
 				}

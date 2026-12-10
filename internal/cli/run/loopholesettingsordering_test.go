@@ -68,7 +68,7 @@ func TestHostDoorwaySettingsPreflightPrecedesServiceStart(t *testing.T) {
 }
 
 func TestKeeperConsumesTheLaunchFrozenSettingsPlan(t *testing.T) {
-	spawn := sourceFunction(t, "keeperspawn.go", "keeperPlanFor")
+	spawn := strings.Join(strings.Fields(sourceFunction(t, "keeperspawn.go", "keeperPlanFor")), " ")
 	if !strings.Contains(spawn, "Settings: o.frozenLoopholeSettings()") ||
 		!strings.Contains(spawn, "SettingsPrepared: o.settingsPrepared") {
 		t.Fatal("keeper plan does not carry the prepared settings bytes and state")

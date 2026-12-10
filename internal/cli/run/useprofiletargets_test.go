@@ -446,7 +446,7 @@ func TestRunContainerHandsTheProfileLineItsArgvPairs(t *testing.T) {
 			t.Errorf("runContainer's noteUseProfiles call has %d arguments, want 3", len(call.Args))
 			return true
 		}
-		if arg, ok := call.Args[2].(*ast.CallExpr); !ok || !isIdentNamed(arg.Fun, "envPairs") {
+		if !isEnvPairsOf(fn, call.Args[2], "") {
 			t.Errorf("runContainer hands the profile line something other than envPairs(<argv>): %T",
 				call.Args[2])
 		}
@@ -527,7 +527,7 @@ func profilePackFixture(t *testing.T, name string) *packload.Pack {
 		t.Fatal(err)
 	}
 	manifest := `{"name":"` + name + `","contributes":[` +
-		`{"kind":"program","bin":"claude","via":"npm","package":"@acme/claude"},` +
+		`{"kind":"program","bin":"claude","via":"npm","package":"@acme/claude","protocols":["anthropic"]},` +
 		`{"kind":"provider","name":"bedrock"},` +
 		`{"kind":"profile","name":"bedrock","provider":"bedrock"},` +
 		`{"kind":"env","vars":{"SHARED":"static","BASE":"static"}},` +
