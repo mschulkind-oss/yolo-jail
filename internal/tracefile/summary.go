@@ -39,8 +39,7 @@ type Summary struct {
 	// Gaps are the stretches of unattributed time over the threshold inside a span that has
 	// children, or inside the window where no top-level span runs (Within nil).
 	Gaps []Gap
-	// Unattributed sums every such stretch, of any length. Stretches in concurrent lanes are each
-	// counted, so it can exceed the window on a launch that ran lanes side by side.
+	// Unattributed sums every such stretch, of any length, clamped to the startup window length.
 	Unattributed time.Duration
 	NotEnded     []*Span
 	// JailMissing is true when the trace has no jail lane.
@@ -52,7 +51,7 @@ type Summary struct {
 func (s *Summary) Window() time.Duration { return time.Duration(s.WindowEnd - s.WindowStart) }
 
 // LaneShare is one lane's part of the window: Busy is when any of its spans was open, Own the sum
-// of its spans' own time.
+// of its spans' own time, each clamped to the startup window length.
 type LaneShare struct {
 	Lane      *Lane
 	Busy, Own time.Duration
@@ -93,6 +92,7 @@ func Summarize(t *Trace, opt Options) *Summary {
 	s := &Summary{Trace: t, JailMissing: true}
 	s.window(t)
 	win := iv{s.WindowStart, s.WindowEnd}
+	winLen := s.Window()
 
 	var top []iv
 	var topLabels []labeled
@@ -121,10 +121,12 @@ func Summarize(t *Trace, opt Options) *Summary {
 				s.NotEnded = append(s.NotEnded, sp)
 			}
 		}
-		share.Busy = total(clip(union(busy), win))
+		share.Busy = clampToWindow(total(clip(union(busy), win)), winLen)
+		share.Own = clampToWindow(share.Own, winLen)
 		s.Lanes = append(s.Lanes, share)
 	}
 	s.addGaps(nil, subtract(win, union(top)), topLabels, opt.GapThreshold)
+	s.Unattributed = clampToWindow(s.Unattributed, winLen)
 
 	sort.SliceStable(s.Top, func(i, j int) bool {
 		if s.Top[i].Own != s.Top[j].Own {
@@ -294,4 +296,14 @@ func total(ivs []iv) time.Duration {
 		d += v.b - v.a
 	}
 	return time.Duration(d)
+}
+
+func clampToWindow(d, winLen time.Duration) time.Duration {
+	if winLen <= 0 || d <= 0 {
+		return 0
+	}
+	if d > winLen {
+		return winLen
+	}
+	return d
 }

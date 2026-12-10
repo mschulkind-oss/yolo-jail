@@ -819,3 +819,65 @@ func TestTopIsCappedAndRanked(t *testing.T) {
 		t.Errorf("top = %d, first %s", len(sum.Top), sum.Top[0].Span.Name)
 	}
 }
+
+func TestSummaryDurationsAreClampedToStartupWindow(t *testing.T) {
+	// Concurrent non-nested spans in one lane and concurrent lanes with unattributed gaps:
+	// raw lane Own (8s + 8s = 16s) and raw Unattributed (9s + 9s = 18s) both exceed the 10s window,
+	// and a span extending past session.exec (to 12s) must not push Busy past 10s.
+	tr := read(t, map[string]string{
+		"launcher-100.jsonl": lines(launcherHeader,
+			`{"t":1700000000000000000,"k":"start","name":"a","span":"`+spanA+`"}`,
+			`{"t":1700000002000000000,"k":"start","name":"b","span":"`+spanB+`"}`,
+			`{"t":1700000004000000000,"k":"record","name":"child_a","span":"`+spanC+`","parent":"`+spanA+`","dur":1000000000}`,
+			`{"t":1700000008000000000,"k":"end","span":"`+spanA+`"}`,
+			`{"t":1700000010000000000,"k":"mark","name":"session.exec"}`,
+			`{"t":1700000012000000000,"k":"end","span":"`+spanB+`"}`),
+		"keeper-200.jsonl": lines(
+			`{"k":"lane","name":"keeper","pid":200,"trace":"`+tid+`"}`,
+			`{"t":1700000000000000000,"k":"start","name":"k","span":"`+spanD+`"}`,
+			`{"t":1700000004000000000,"k":"record","name":"child_k","span":"`+spanE+`","parent":"`+spanD+`","dur":1000000000}`,
+			`{"t":1700000010000000000,"k":"end","span":"`+spanD+`"}`),
+	})
+	sum := Summarize(tr, Options{})
+	if sum.Window() != 10*time.Second {
+		t.Fatalf("Window = %v, want 10s", sum.Window())
+	}
+	if sum.Unattributed != 10*time.Second {
+		t.Errorf("Unattributed = %v, want clamped to 10s", sum.Unattributed)
+	}
+	shares := map[string]LaneShare{}
+	for _, ls := range sum.Lanes {
+		shares[ls.Lane.Name] = ls
+		if ls.Busy > sum.Window() {
+			t.Errorf("lane %s Busy = %v > Window %v", ls.Lane.Name, ls.Busy, sum.Window())
+		}
+		if ls.Own > sum.Window() {
+			t.Errorf("lane %s Own = %v > Window %v", ls.Lane.Name, ls.Own, sum.Window())
+		}
+	}
+	if shares["launcher"].Own != 10*time.Second || shares["launcher"].Busy != 10*time.Second {
+		t.Errorf("launcher share = %+v, want Busy=10s Own=10s", shares["launcher"])
+	}
+	if shares["keeper"].Own != 10*time.Second || shares["keeper"].Busy != 10*time.Second {
+		t.Errorf("keeper share = %+v, want Busy=10s Own=10s", shares["keeper"])
+	}
+
+	// Zero-length window (session.exec at WindowStart) clamps all computed durations to 0.
+	zero := read(t, map[string]string{
+		"launcher-100.jsonl": lines(launcherHeader,
+			`{"t":1700000000000000000,"k":"mark","name":"session.exec"}`,
+			`{"t":1700000005000000000,"k":"record","name":"after","span":"`+spanA+`","dur":5000000000}`),
+	})
+	zsum := Summarize(zero, Options{})
+	if zsum.Window() != 0 {
+		t.Fatalf("zero Window = %v, want 0", zsum.Window())
+	}
+	if zsum.Unattributed != 0 {
+		t.Errorf("zero Unattributed = %v, want 0", zsum.Unattributed)
+	}
+	for _, ls := range zsum.Lanes {
+		if ls.Busy != 0 || ls.Own != 0 {
+			t.Errorf("zero lane %s = %+v, want 0/0", ls.Lane.Name, ls)
+		}
+	}
+}
