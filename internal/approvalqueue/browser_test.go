@@ -94,6 +94,13 @@ func startHeadlessBrowser(t *testing.T) *cdpBrowser {
 		"--disable-dev-shm-usage",
 		"--no-first-run",
 		"--no-default-browser-check",
+		"--disable-background-networking",
+		"--disable-extensions",
+		"--disable-sync",
+		"--metrics-recording-only",
+		"--mute-audio",
+		"--no-pings",
+		"--disable-features=Translate",
 		"--remote-debugging-port=0",
 		"--user-data-dir="+userDataDir,
 		"about:blank",
@@ -165,13 +172,13 @@ func startHeadlessBrowser(t *testing.T) *cdpBrowser {
 
 	// Registered after userDataDir := t.TempDir() so cleanup kills and reaps Chromium first.
 	t.Cleanup(func() {
-		_, _ = b.call("", "Browser.close", nil)
+		_, _ = b.callTimeout("", "Browser.close", nil, 2*time.Second)
 		_ = b.ws.Close()
 		done := make(chan error, 1)
 		go func() { done <- b.cmd.Wait() }()
 		select {
 		case <-done:
-		case <-time.After(5 * time.Second):
+		case <-time.After(2 * time.Second):
 			_ = b.cmd.Process.Kill()
 			<-done
 		}
@@ -240,6 +247,10 @@ func (b *cdpBrowser) on(method string, fn func(sessionID string, params json.Raw
 }
 
 func (b *cdpBrowser) call(sessionID, method string, params any) (json.RawMessage, error) {
+	return b.callTimeout(sessionID, method, params, guard)
+}
+
+func (b *cdpBrowser) callTimeout(sessionID, method string, params any, timeout time.Duration) (json.RawMessage, error) {
 	b.mu.Lock()
 	b.nextID++
 	id := b.nextID
@@ -270,11 +281,16 @@ func (b *cdpBrowser) call(sessionID, method string, params any) (json.RawMessage
 	select {
 	case rep := <-ch:
 		return rep.Result, rep.Err
-	case <-time.After(guard):
+	case <-b.closed:
 		b.mu.Lock()
 		delete(b.calls, id)
 		b.mu.Unlock()
-		return nil, fmt.Errorf("CDP call %s timed out after %s", method, guard)
+		return nil, fmt.Errorf("CDP connection closed during %s", method)
+	case <-time.After(timeout):
+		b.mu.Lock()
+		delete(b.calls, id)
+		b.mu.Unlock()
+		return nil, fmt.Errorf("CDP call %s timed out after %s", method, timeout)
 	}
 }
 
@@ -435,6 +451,8 @@ func (p *cdpPage) navigate(url string) {
 	}
 	select {
 	case <-ch:
+	case <-p.browser.closed:
+		p.t.Fatalf("Page.navigate(%s): browser closed before loadEventFired", url)
 	case <-time.After(guard):
 		p.t.Fatalf("Page.navigate(%s) timed out waiting for loadEventFired", url)
 	}
@@ -452,6 +470,8 @@ func (p *cdpPage) reload() {
 	}
 	select {
 	case <-ch:
+	case <-p.browser.closed:
+		p.t.Fatalf("Page.reload: browser closed before loadEventFired")
 	case <-time.After(guard):
 		p.t.Fatalf("Page.reload timed out waiting for loadEventFired")
 	}
