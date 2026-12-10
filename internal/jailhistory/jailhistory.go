@@ -240,8 +240,11 @@ func Append(workspace string, ev Event) error {
 	if err != nil {
 		return err
 	}
+	if _, err := paths.EnsureWorkspaceStateDir(workspace); err != nil {
+		return err
+	}
 	open := func(name string, flag int, perm fs.FileMode) (*os.File, error) {
-		return paths.OpenWorkspaceStateFile(workspace, name, flag, perm)
+		return paths.OpenExistingWorkspaceStateFile(workspace, name, flag, perm)
 	}
 	return logcap.AppendBeneath(open, EventsFileName, append(line, '\n'))
 }

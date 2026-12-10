@@ -1753,4 +1753,15 @@ func TestTraceStoreDeclineCauses(t *testing.T) {
 		_, err := s.Usage()
 		assertSpecificDecline(t, err, "accounting", "remove unrecognized or corrupt entries", root, private, badID)
 	})
+
+	t.Run("ownership_private_trace_nondir", func(t *testing.T) {
+		s, root, private := traceStoreFixture(t)
+		c := storeMint(t, s, 77, 77)
+		defer c.Close()
+		if err := os.WriteFile(filepath.Join(private, c.ID()), []byte("not-a-dir"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := s.Usage()
+		assertSpecificDecline(t, err, "ownership", "ensure the host trace store directories and files are owned by you with 0700/0600 permissions", root, private, c.ID())
+	})
 }

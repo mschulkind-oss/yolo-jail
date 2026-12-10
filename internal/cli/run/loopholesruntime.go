@@ -84,7 +84,7 @@ type ownedSettingsSnapshot struct {
 	cleanup func()
 }
 
-const defaultLoopholeStartConcurrency = 4
+const defaultLoopholeStartConcurrency = 8
 
 func (o *Options) lockLoopholeState() func() {
 	if o.loopholeMu == nil {

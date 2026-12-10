@@ -589,6 +589,90 @@ func TestStartLoopholesMatchingBoundedConcurrency(t *testing.T) {
 	}
 }
 
+func TestStartLoopholesMatchingDefaultConcurrencySingleWave(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("spawns host processes and uses mkfifo")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not available")
+	}
+	redirectState(t)
+	coordDir := t.TempDir()
+	const total = defaultLoopholeStartConcurrency + 1
+	names := make([]string, total)
+	var packs []*packload.Pack
+	fifos := map[string]string{}
+	for i := range total {
+		name := fmt.Sprintf("wave-%d", i)
+		names[i] = name
+		fifo := makeTestFIFO(t, coordDir, name)
+		fifos[name] = fifo
+		startedMarker := filepath.Join(coordDir, name+".started")
+		script := fifoGatedDaemonScript(startedMarker, fifo)
+		manifest := fmt.Sprintf(`{
+  "name": %q,
+  "host_daemon": {
+    "cmd": ["python3", "{loophole_dir}/daemon.py", "{socket}"],
+    "publishes": "socket"
+  }
+}`, name)
+		packs = append(packs, writePyDaemonPack(t, "pack-"+name, name, manifest, script))
+	}
+	set := multiPackHostSet(t, names, packs)
+
+	o, output := lifecycleOptions(t, concurrentTestHangGuard)
+	// Leave o.loopholeStartConcurrency unset so defaultLoopholeStartConcurrency governs.
+	cname := "yolo-default-wave-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	socketsDir := hostServiceSocketsDir(cname, false)
+	t.Cleanup(func() { _ = os.RemoveAll(socketsDir) })
+
+	done := make(chan []loopholeDaemon, 1)
+	go func() {
+		done <- o.startLoopholesMatching(set, cname, "podman", newConfig(), func(string) bool { return true })
+	}()
+
+	// All defaultLoopholeStartConcurrency (8) services must enter startup in a single wave
+	// before any FIFO is released, while the (defaultLoopholeStartConcurrency+1)th waits.
+	started := waitForTestStartedCount(t, coordDir, names, defaultLoopholeStartConcurrency, concurrentTestHangGuard)
+	if len(started) != defaultLoopholeStartConcurrency {
+		t.Fatalf("started = %v, want %d active under default concurrency", started, defaultLoopholeStartConcurrency)
+	}
+	if defaultLoopholeStartConcurrency < 7 {
+		t.Fatalf("defaultLoopholeStartConcurrency = %d, want >= 7 so 7-loophole launches run in one wave", defaultLoopholeStartConcurrency)
+	}
+	last := names[total-1]
+	if _, err := os.Stat(filepath.Join(coordDir, last+".started")); !os.IsNotExist(err) {
+		t.Fatalf("%s started while %d default workers were still occupied", last, defaultLoopholeStartConcurrency)
+	}
+
+	// Releasing one worker admits the remaining service.
+	releaseFIFO(t, fifos[names[0]])
+	waitForTestFile(t, filepath.Join(coordDir, last+".started"), concurrentTestHangGuard)
+	for i := total - 1; i >= 1; i-- {
+		releaseFIFO(t, fifos[names[i]])
+	}
+
+	var handles []loopholeDaemon
+	select {
+	case handles = <-done:
+	case <-time.After(concurrentTestHangGuard):
+		t.Fatalf("startLoopholesMatching hung; output:\n%s", output.String())
+	}
+	t.Cleanup(func() { o.stopLoopholes(handles, socketsDir, cname, "podman") })
+
+	if len(handles) != len(names) {
+		t.Fatalf("handles len = %d, want %d; output:\n%s", len(handles), len(names), output.String())
+	}
+	for i, want := range names {
+		if handles[i].name != want {
+			t.Errorf("handles[%d].name = %q, want %q (deterministic order)", i, handles[i].name, want)
+		}
+		if o.startupOutcomes[i].Service != want {
+			t.Errorf("startupOutcomes[%d].Service = %q, want %q (deterministic order)", i, o.startupOutcomes[i].Service, want)
+		}
+	}
+}
+
 func TestStartLoopholesMatchingFailureCleanup(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("spawns host processes")

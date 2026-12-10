@@ -667,7 +667,7 @@ func (s *TraceStore) admission() (*os.File, error) {
 
 func flockExclusive(fd int) error {
 	deadline := time.Now().Add(admissionLockTimeout)
-	backoff := time.Millisecond
+	backoff := 200 * time.Microsecond
 	for {
 		err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
@@ -687,10 +687,10 @@ func flockExclusive(fd int) error {
 			backoff = remaining
 		}
 		time.Sleep(backoff)
-		if backoff < 20*time.Millisecond {
+		if backoff < 5*time.Millisecond {
 			backoff *= 2
-			if backoff > 20*time.Millisecond {
-				backoff = 20 * time.Millisecond
+			if backoff > 5*time.Millisecond {
+				backoff = 5 * time.Millisecond
 			}
 		}
 	}
@@ -720,36 +720,105 @@ func storeTreeBytes(r *os.Root) (int64, error) {
 	if err != nil {
 		return 0, traceDeclinedOwnership("trace store directory could not be inspected")
 	}
+	total, _, err := storeSubtreeBytes(r, rootInfo, 0, true)
+	return total, err
+}
+
+func storeSubtreeBytes(r *os.Root, devAnchor fs.FileInfo, entries int, countRoot bool) (int64, int, error) {
 	var total int64
-	entries := 0
-	err = fs.WalkDir(r.FS(), ".", func(name string, d fs.DirEntry, walkErr error) error {
+	err := fs.WalkDir(r.FS(), ".", func(name string, d fs.DirEntry, walkErr error) error {
+		if name == "." && !countRoot {
+			if walkErr != nil {
+				return traceDeclinedAccounting("trace store tree could not be walked or exceeded entry limit")
+			}
+			i, err := r.Lstat(name)
+			if err != nil || !owned(i, true) || !sameDev(i, devAnchor) {
+				return traceDeclinedOwnership("trace store entry is unowned, a symlink, on a different device, or has invalid permissions")
+			}
+			return nil
+		}
 		entries++
 		if walkErr != nil || entries > 100000 {
 			return traceDeclinedAccounting("trace store tree could not be walked or exceeded entry limit")
 		}
 		i, err := r.Lstat(name)
-		if err != nil || !owned(i, d.IsDir()) || !sameDev(i, rootInfo) {
+		if err != nil || !owned(i, d.IsDir()) || !sameDev(i, devAnchor) {
 			return traceDeclinedOwnership("trace store entry is unowned, a symlink, on a different device, or has invalid permissions")
 		}
 		if d.IsDir() {
 			return nil
 		}
-		f, err := safeStoreFile(r, name, os.O_RDONLY)
-		if err != nil {
-			return err
-		}
-		opened, err := f.Stat()
-		f.Close()
-		if err != nil || !sameDev(opened, rootInfo) {
-			return traceDeclinedOwnership("trace store file could not be inspected or is on a different device")
-		}
-		if opened.Size() < 0 || opened.Size() > MaxStoreContentBytes || total > MaxStoreContentBytes-opened.Size() {
+		if i.Size() < 0 || i.Size() > MaxStoreContentBytes || total > MaxStoreContentBytes-i.Size() {
 			return traceDeclinedRoom("trace store content exceeds the global byte cap")
 		}
-		total += opened.Size()
+		total += i.Size()
 		return nil
 	})
-	return total, err
+	return total, entries, err
+}
+
+// storeRootTreeBytes walks a store root once, validating ownership, permissions, device identity,
+// and byte/entry caps while returning total bytes, ordered top-level subdirectory names, per-subdir
+// byte totals, and top-level non-directory names. When onSubdir is non-nil, it is invoked with
+// each top-level subdirectory's already-open *os.Root before it is closed.
+func storeRootTreeBytes(r *os.Root, onSubdir func(name string, sub *os.Root, bytes int64) error) (int64, []string, map[string]int64, map[string]bool, error) {
+	rootInfo, err := r.Stat(".")
+	if err != nil || !owned(rootInfo, true) {
+		return 0, nil, nil, nil, traceDeclinedOwnership("trace store directory could not be inspected")
+	}
+	topEntries, err := fs.ReadDir(r.FS(), ".")
+	if err != nil {
+		return 0, nil, nil, nil, traceDeclinedAccounting("trace store directory could not be read")
+	}
+	var total int64
+	entries := 1 // "."
+	var subdirNames []string
+	subdirBytes := make(map[string]int64, len(topEntries))
+	nonDirs := map[string]bool{}
+	for _, d := range topEntries {
+		name := d.Name()
+		entries++
+		if entries > 100000 {
+			return 0, nil, nil, nil, traceDeclinedAccounting("trace store tree could not be walked or exceeded entry limit")
+		}
+		i, err := r.Lstat(name)
+		if err != nil || !owned(i, d.IsDir()) || !sameDev(i, rootInfo) {
+			return 0, nil, nil, nil, traceDeclinedOwnership("trace store entry is unowned, a symlink, on a different device, or has invalid permissions")
+		}
+		if !d.IsDir() {
+			nonDirs[name] = true
+			if i.Size() < 0 || i.Size() > MaxStoreContentBytes || total > MaxStoreContentBytes-i.Size() {
+				return 0, nil, nil, nil, traceDeclinedRoom("trace store content exceeds the global byte cap")
+			}
+			total += i.Size()
+			continue
+		}
+		sub, err := r.OpenRoot(name)
+		if err != nil {
+			return 0, nil, nil, nil, traceDeclinedOwnership("trace directory could not be opened")
+		}
+		subBytes, nextEntries, err := storeSubtreeBytes(sub, rootInfo, entries, false)
+		if err != nil {
+			sub.Close()
+			return 0, nil, nil, nil, err
+		}
+		entries = nextEntries
+		if total > MaxStoreContentBytes-subBytes {
+			sub.Close()
+			return 0, nil, nil, nil, traceDeclinedRoom("trace store content exceeds the global byte cap")
+		}
+		if onSubdir != nil {
+			if err := onSubdir(name, sub, subBytes); err != nil {
+				sub.Close()
+				return 0, nil, nil, nil, err
+			}
+		}
+		sub.Close()
+		total += subBytes
+		subdirNames = append(subdirNames, name)
+		subdirBytes[name] = subBytes
+	}
+	return total, subdirNames, subdirBytes, nonDirs, nil
 }
 
 func storeJSON(r *os.Root, name string, target any, limit int64) error {
@@ -779,56 +848,10 @@ func (s *TraceStore) matchesIdentity(id storeIdentity, di, li fs.FileInfo) bool 
 
 func (s *TraceStore) inventory() (storeInventory, error) {
 	var inv storeInventory
-	public, err := storeTreeBytes(s.root)
-	if err != nil {
-		return inv, err
-	}
-	private, err := storeTreeBytes(s.private)
-	if err != nil {
-		return inv, err
-	}
-	if public > MaxStoreContentBytes-private {
-		return inv, traceDeclinedRoom("trace store public and private content exceed the global byte cap")
-	}
-	inv.bytes = public + private
-	privateEntries, err := fs.ReadDir(s.private.FS(), ".")
-	if err != nil {
-		return inv, traceDeclinedAccounting("private trace store directory could not be read")
-	}
-	for _, d := range privateEntries {
-		if d.IsDir() && validStoreID(d.Name()) {
-			r, err := s.private.OpenRoot(d.Name())
-			if err != nil {
-				return inv, traceDeclinedOwnership("private trace directory could not be opened")
-			}
-			n, err := storeTreeBytes(r)
-			r.Close()
-			if err != nil {
-				return inv, err
-			}
-			if n > MaxTraceContentBytes {
-				return inv, traceDeclinedRoom("private trace directory exceeds the per-trace byte cap")
-			}
-		}
-	}
-	list, err := fs.ReadDir(s.root.FS(), ".")
-	if err != nil {
-		return inv, traceDeclinedAccounting("trace store directory could not be read")
-	}
-	for _, d := range list {
-		if !d.IsDir() {
-			continue
-		}
-		e := storeEntry{id: d.Name()}
-		r, err := s.root.OpenRoot(e.id)
-		if err != nil {
-			return inv, traceDeclinedOwnership("trace directory could not be opened")
-		}
-		e.bytes, err = storeTreeBytes(r)
-		if err != nil {
-			r.Close()
-			return inv, err
-		}
+	var entries []storeEntry
+	var corruptErr error
+	public, _, _, _, err := storeRootTreeBytes(s.root, func(id string, r *os.Root, subBytes int64) error {
+		e := storeEntry{id: id, bytes: subBytes}
 		if validStoreID(e.id) {
 			di, de := r.Stat(".")
 			li, le := r.Lstat("lock")
@@ -845,28 +868,38 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 					e.known = errors.Is(slotErr, fs.ErrNotExist) && errors.Is(sealErr, fs.ErrNotExist)
 				}
 			}
-			if !e.known {
-				r.Close()
-				return inv, traceDeclinedAccounting("trace store contains an unrecognized or corrupt trace entry")
+			if !e.known && corruptErr == nil {
+				corruptErr = traceDeclinedAccounting("trace store contains an unrecognized or corrupt trace entry")
 			}
 		}
-		r.Close()
-		if pi, err := s.private.Lstat(e.id); err == nil {
-			if !owned(pi, true) || !sameDev(pi, s.privateInfo) {
-				return inv, traceDeclinedOwnership("private trace directory is unowned, on a different device, or has invalid permissions")
-			}
-			p, err := s.private.OpenRoot(e.id)
-			if err != nil {
-				return inv, traceDeclinedOwnership("private trace directory could not be opened")
-			}
-			n, err := storeTreeBytes(p)
-			p.Close()
-			if err != nil {
-				return inv, err
-			}
+		entries = append(entries, e)
+		return nil
+	})
+	if err != nil {
+		return inv, err
+	}
+	private, privateDirs, privateByID, privateNonDirs, err := storeRootTreeBytes(s.private, nil)
+	if err != nil {
+		return inv, err
+	}
+	if public > MaxStoreContentBytes-private {
+		return inv, traceDeclinedRoom("trace store public and private content exceed the global byte cap")
+	}
+	inv.bytes = public + private
+	for _, id := range privateDirs {
+		if validStoreID(id) && privateByID[id] > MaxTraceContentBytes {
+			return inv, traceDeclinedRoom("private trace directory exceeds the per-trace byte cap")
+		}
+	}
+	if corruptErr != nil {
+		return inv, corruptErr
+	}
+	for _, e := range entries {
+		if privateNonDirs[e.id] {
+			return inv, traceDeclinedOwnership("private trace directory is unowned, on a different device, or has invalid permissions")
+		}
+		if n, ok := privateByID[e.id]; ok {
 			e.bytes += n
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return inv, traceDeclinedOwnership("private trace directory could not be inspected")
 		}
 		if e.bytes > MaxTraceContentBytes {
 			return inv, traceDeclinedRoom("trace exceeds the per-trace byte cap")
