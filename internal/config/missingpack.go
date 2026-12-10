@@ -46,15 +46,22 @@ func missingPackNote(entry PackEntry, err, fetchErr error) string {
 // of a broker-authority read, and the note that says so. fetchErr is why the in-line fetch of
 // it failed, nil when none was tried. fetchable is true for a remote a fetch can repair. entries is every selected entry, for the duplicate-name rule.
 //
-// It never skips: an embedded or clone-backed entry; an entry named like a shipped pack or like
+// It never skips: an embedded entry; a clone-backed entry unless ResolveWorkingTree fell back to
+// an uncached origin (workingTreeFallbackError); an entry named like a shipped pack or like
 // another entry (a present copy would shadow or collide); a failure that is not an absent
 // artifact. A vanished LOCAL source (vanishedLocalPack) is skipped whatever err says.
 func skippableMissingPack(entry PackEntry, err, fetchErr error, entries []PackEntry, embeddedNames []string) (note string, fetchable, ok bool) {
 	if missing, source := vanishedLocalPack(entry, embeddedNames); missing {
 		return vanishedPackNote(entry, source), false, true
 	}
-	if err == nil || entry.Embedded() || entry.Local != "" || entry.EmbeddedName != "" {
+	if err == nil || entry.Embedded() || entry.EmbeddedName != "" {
 		return "", false, false
+	}
+	if entry.Local != "" {
+		var fbErr *workingTreeFallbackError
+		if !errors.As(err, &fbErr) {
+			return "", false, false
+		}
 	}
 	absent := false
 	for _, kind := range missingArtifactKinds {

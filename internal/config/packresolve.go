@@ -126,6 +126,20 @@ type PackResolveError struct {
 func (e *PackResolveError) Error() string { return "packs: " + e.Name + ": " + e.Err.Error() }
 func (e *PackResolveError) Unwrap() error { return e.Err }
 
+// workingTreeFallbackError marks an origin-resolution failure that followed a local-clone
+// ResolveWorkingTree fallback (WorkingTreeFallback != ""), preserving both the fallback reason
+// and the underlying origin error for ID-14 broker-authority handling.
+type workingTreeFallbackError struct {
+	fallback string
+	err      error
+}
+
+func (e *workingTreeFallbackError) Error() string {
+	return e.fallback + "; and origin's copy is not held: " + e.err.Error()
+}
+
+func (e *workingTreeFallbackError) Unwrap() error { return e.err }
+
 // ResolvePack resolves one `packs` entry by the one rule every notch shares. See the file doc.
 func ResolvePack(entry PackEntry, spec ResolvePackSpec) (ResolvedPack, error) {
 	return resolvePack(entry, spec, false)
@@ -284,7 +298,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			res, err = store.Resolve(addr, entry.Slug())
 		}
 		if err != nil && out.WorkingTreeFallback != "" {
-			err = fmt.Errorf("%s; and origin's copy is not held: %w", out.WorkingTreeFallback, err)
+			err = &workingTreeFallbackError{fallback: out.WorkingTreeFallback, err: err}
 		}
 		if err != nil {
 			if inspection && addr.IsLocal() {

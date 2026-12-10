@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
@@ -239,4 +241,232 @@ func TestAnUncheckedOutFetchedPackCommitDoesNotWithdrawAuthority(t *testing.T) {
 	if !sawGit {
 		t.Fatalf("UserScopeSelectedPacksWithNotes lost git pack: %d packs", len(packs))
 	}
+}
+
+// setupLocalCloneWorkingTreeFallback configures a `local` clone pack whose launch record
+// selects CopyWorkingTree, but whose clone directory cannot be staged (so ResolveWorkingTree
+// returns WorkingTreeFallback) while origin is uncached in the pack store.
+func setupLocalCloneWorkingTreeFallback(t *testing.T, packSlug string, extraPacks ...string) (clone string, entryName string) {
+	t.Helper()
+	clone = filepath.Join(t.TempDir(), "missing-clone")
+	gitURL := "https://example.invalid/" + packSlug
+	entryName = packSlug
+	packs := []string{`"git"`, `{ git = "` + gitURL + `", ref = "main", local = "` + clone + `" }`}
+	packs = append(packs, extraPacks...)
+	writeGitUserConfigWithPacks(t, "["+strings.Join(packs, ", ")+"]", "")
+
+	store := &packsrc.Store{Dir: paths.PacksDir(), Getenv: noPackRoot}
+	if err := store.SaveLocalCopyRecord(packsrc.LocalCopyDecision{
+		Name:  entryName,
+		Ref:   "main",
+		Clone: clone,
+		Copy:  packsrc.CopyWorkingTree,
+	}); err != nil {
+		t.Fatalf("SaveLocalCopyRecord: %v", err)
+	}
+	return clone, entryName
+}
+
+// When a local-clone pack falls back from ResolveWorkingTree to an uncached origin, broker
+// authority reads allow in-line fetch (when MissingPackFetchEnabled and !brokerlock.Held) and
+// otherwise skip the pack under ID-14 with a loud note naming the pack, why the working tree
+// fell back, and the origin fetch/cache error.
+func TestLocalCloneWorkingTreeFallbackOriginMissAlignsWithID14(t *testing.T) {
+	t.Run("skips under ID-14 when fetch is not enabled", func(t *testing.T) {
+		clone, name := setupLocalCloneWorkingTreeFallback(t, "fixture/loc")
+
+		kinds, canonical, notes, err := BrokeredGrantKindsWithNotes("git")
+		if err != nil || !canonical || !slices.Contains(kinds, "branch") {
+			t.Fatalf("kinds=%v canonical=%t err=%v; want branch grant despite working-tree fallback to uncached origin", kinds, canonical, err)
+		}
+		if len(notes) != 1 {
+			t.Fatalf("notes=%q; want 1 note", notes)
+		}
+		for _, want := range []string{name, "was not staged", clone, "has not downloaded pack"} {
+			if !strings.Contains(notes[0], want) {
+				t.Fatalf("note %q lacks %q", notes[0], want)
+			}
+		}
+
+		packs, unotes, problems, complete := UserScopeSelectedPacksWithNotes()
+		if !complete || len(problems) != 0 || len(unotes) != 1 {
+			t.Fatalf("UserScopeSelectedPacksWithNotes: complete=%t problems=%q notes=%q", complete, problems, unotes)
+		}
+		for _, want := range []string{name, "was not staged", "has not downloaded pack"} {
+			if !strings.Contains(unotes[0], want) {
+				t.Fatalf("approval note %q lacks %q", unotes[0], want)
+			}
+		}
+		var sawGit bool
+		for _, p := range packs {
+			sawGit = sawGit || p.Name == "git"
+		}
+		if !sawGit {
+			t.Fatalf("UserScopeSelectedPacksWithNotes lost git pack")
+		}
+	})
+
+	t.Run("skips with both fallback and fetch errors when in-line fetch fails", func(t *testing.T) {
+		_, name := setupLocalCloneWorkingTreeFallback(t, "fixture/loc")
+		enableFetchForTest(t, func(PackEntry) error {
+			return errors.New("network unreachable")
+		})
+
+		kinds, canonical, notes, err := BrokeredGrantKindsWithNotes("git")
+		if err != nil || !canonical || !slices.Contains(kinds, "branch") {
+			t.Fatalf("kinds=%v canonical=%t err=%v; want branch grant", kinds, canonical, err)
+		}
+		if len(notes) != 1 {
+			t.Fatalf("notes=%q; want 1 note", notes)
+		}
+		for _, want := range []string{name, "was not staged", "has not downloaded pack", "Fetching it failed: network unreachable"} {
+			if !strings.Contains(notes[0], want) {
+				t.Fatalf("note %q lacks %q", notes[0], want)
+			}
+		}
+	})
+
+	t.Run("fetches in line when MissingPackFetchEnabled and !brokerlock.Held", func(t *testing.T) {
+		clone, name := setupLocalCloneWorkingTreeFallback(t, "fixture/loc")
+		// Prepare a real git repo in clone so when the mock fetch updates the local-copy record
+		// (or resolves origin), the pack becomes readable. Here the mock fetch repairs the clone
+		// and re-records CopyWorkingTree, simulating a successful in-line fetch/recovery.
+		fetches := 0
+		enableFetchForTest(t, func(entry PackEntry) error {
+			fetches++
+			if entry.Name != name {
+				return errors.New("unexpected entry: " + entry.Name)
+			}
+			if err := os.MkdirAll(clone, 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(clone, "pack.json"), []byte(`{"name":"loc"}`), 0o600); err != nil {
+				return err
+			}
+			runGit := func(args ...string) {
+				cmd := exec.Command("git", args...)
+				cmd.Dir = clone
+				cmd.Env = testsupport.HermeticGitEnv(packsrc.CleanGitEnv(os.Environ()))
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v\n%s", args, err, out)
+				}
+			}
+			runGit("init", "-q", "-b", "main")
+			runGit("add", "-A")
+			runGit("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "init")
+			return nil
+		})
+
+		kinds, canonical, notes, err := BrokeredGrantKindsWithNotes("git")
+		if err != nil || !canonical || !slices.Contains(kinds, "branch") || len(notes) != 0 {
+			t.Fatalf("kinds=%v canonical=%t notes=%q err=%v; want branch grant with 0 notes after in-line fetch", kinds, canonical, notes, err)
+		}
+		if fetches != 1 {
+			t.Fatalf("fetches = %d, want 1", fetches)
+		}
+	})
+
+	t.Run("does not fetch under brokerlock.Held and skips with lock note", func(t *testing.T) {
+		_, name := setupLocalCloneWorkingTreeFallback(t, "fixture/loc")
+		fetches := 0
+		enableFetchForTest(t, func(PackEntry) error {
+			fetches++
+			return nil
+		})
+
+		err := brokerlock.WithTransaction(t.TempDir(), func() error {
+			kinds, canonical, notes, err := BrokeredGrantKindsWithNotes("git")
+			if err != nil || !canonical || !slices.Contains(kinds, "branch") {
+				t.Fatalf("kinds=%v canonical=%t err=%v; want branch grant under brokerlock", kinds, canonical, err)
+			}
+			if len(notes) != 1 {
+				t.Fatalf("notes=%q; want 1 note", notes)
+			}
+			for _, want := range []string{name, "was not staged", "has not downloaded pack", "another broker step is running"} {
+				if !strings.Contains(notes[0], want) {
+					t.Fatalf("note %q lacks %q", notes[0], want)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fetches != 0 {
+			t.Fatalf("fetches = %d under brokerlock.Held, want 0", fetches)
+		}
+	})
+}
+
+// All ID-14 guards stay intact for local-clone WorkingTreeFallback origin misses: never skip
+// namedLikeAShippedPack, duplicate entries, profile-providing packs (skippedProfileProblem), or
+// local-clone packs that did not fall back from ResolveWorkingTree.
+func TestLocalCloneWorkingTreeFallbackGuardsFailClosed(t *testing.T) {
+	t.Run("namedLikeAShippedPack fails closed", func(t *testing.T) {
+		setupLocalCloneWorkingTreeFallback(t, "fixture/github")
+		kinds, canonical, err := BrokeredGrantKindsUsingReadablePolicy("git")
+		if err == nil || !canonical || len(kinds) != 0 {
+			t.Fatalf("kinds=%v canonical=%t err=%v; want fail-closed error", kinds, canonical, err)
+		}
+		if _, _, _, complete := UserScopeSelectedPacksWithNotes(); complete {
+			t.Fatalf("UserScopeSelectedPacksWithNotes reported complete for pack named like shipped pack")
+		}
+	})
+
+	t.Run("duplicate entry fails closed", func(t *testing.T) {
+		clone := filepath.Join(t.TempDir(), "missing-clone")
+		first := `{ name = "dup", git = "https://example.invalid/fixture/loc1", ref = "main", local = "` + clone + `" }`
+		second := `{ name = "dup", git = "https://example.invalid/fixture/loc2", ref = "main", local = "` + clone + `" }`
+		writeGitUserConfigWithPacks(t, `["git", `+first+`, `+second+`]`, "")
+		store := &packsrc.Store{Dir: paths.PacksDir(), Getenv: noPackRoot}
+		if err := store.SaveLocalCopyRecord(packsrc.LocalCopyDecision{
+			Name: "dup", Ref: "main", Clone: clone, Copy: packsrc.CopyWorkingTree,
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		kinds, canonical, err := BrokeredGrantKindsUsingReadablePolicy("git")
+		if err == nil || !canonical || len(kinds) != 0 {
+			t.Fatalf("kinds=%v canonical=%t err=%v; want fail-closed error for duplicate entry", kinds, canonical, err)
+		}
+		if _, _, _, complete := UserScopeSelectedPacksWithNotes(); complete {
+			t.Fatalf("UserScopeSelectedPacksWithNotes reported complete for duplicate entry")
+		}
+	})
+
+	t.Run("skippedProfileProblem fails closed", func(t *testing.T) {
+		clone := filepath.Join(t.TempDir(), "missing-clone")
+		name := "fixture/loc"
+		writeGitUserConfigWithPacks(t, `["git", { git = "https://example.invalid/fixture/loc", ref = "main", local = "`+clone+`" }]`, "[active_provider]\ndefault = 'ghost'\n\n")
+		store := &packsrc.Store{Dir: paths.PacksDir(), Getenv: noPackRoot}
+		if err := store.SaveLocalCopyRecord(packsrc.LocalCopyDecision{
+			Name: name, Ref: "main", Clone: clone, Copy: packsrc.CopyWorkingTree,
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		kinds, _, err := BrokeredGrantKindsUsingReadablePolicy("git")
+		if err == nil || !strings.Contains(err.Error(), "ghost") || len(kinds) != 0 {
+			t.Fatalf("kinds=%v err=%v; want refusal naming active_provider ghost", kinds, err)
+		}
+
+		user := jsonx.NewOrderedMap()
+		user.Set("profile", "ghost")
+		if perr := skippedProfileProblem(user, nil, nil, []string{name}); perr == nil || !strings.Contains(perr.Error(), "ghost") || !strings.Contains(perr.Error(), name) {
+			t.Fatalf("skippedProfileProblem err=%v; want refusal naming profile ghost and skipped pack %s", perr, name)
+		}
+	})
+
+	t.Run("local clone without WorkingTreeFallback is not skipped", func(t *testing.T) {
+		clone := filepath.Join(t.TempDir(), "missing-clone")
+		writeGitUserConfigWithPacks(t, `["git", { git = "https://example.invalid/fixture/loc", ref = "main", local = "`+clone+`" }]`, "")
+		// No LocalCopyRecord -> ResolveWorkingTree returns (nil, ""), so WorkingTreeFallback is "".
+		kinds, canonical, err := BrokeredGrantKindsUsingReadablePolicy("git")
+		if err == nil || !canonical || len(kinds) != 0 {
+			t.Fatalf("kinds=%v canonical=%t err=%v; want fail-closed error when WorkingTreeFallback is empty", kinds, canonical, err)
+		}
+		if _, _, _, complete := UserScopeSelectedPacksWithNotes(); complete {
+			t.Fatalf("UserScopeSelectedPacksWithNotes reported complete without WorkingTreeFallback")
+		}
+	})
 }
