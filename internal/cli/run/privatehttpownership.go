@@ -133,7 +133,7 @@ func (o *Options) retireStalePreparedHTTPOwnership(cname, rt string) {
 	if !present || err != nil || rec.Runtime != rt {
 		return
 	}
-	if id, known := o.probeExistingContainer(cname, rt, trackingProbeTimeout); !known || id != "" {
+	if id, known := o.probeExistingContainerForRetire(cname, rt); !known || id != "" {
 		return
 	}
 	o.preparedHTTPRetireUnverified = removePreparedHTTPOwnership(cname)

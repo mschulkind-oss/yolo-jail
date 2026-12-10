@@ -254,22 +254,67 @@ func (o *Options) forceRemoveStoppedContainerResult(cname, rt string) (ExecResul
 	return res, false
 }
 
+type yoloContainerSnapshot struct {
+	live     map[string]struct{}
+	all      map[string]struct{}
+	allKnown bool
+	known    bool
+	reaped   map[string]bool
+}
+
+type retireProbeState struct {
+	cname  string
+	rt     string
+	probed bool
+	id     string
+	known  bool
+}
+
+func (o *Options) beginRetireProbe(cname, rt string, knownGone bool) {
+	if knownGone {
+		o.retireProbe = &retireProbeState{cname: cname, rt: rt, probed: true, id: "", known: true}
+		return
+	}
+	o.retireProbe = &retireProbeState{cname: cname, rt: rt}
+}
+
+func (o *Options) endRetireProbe() {
+	o.retireProbe = nil
+}
+
+func (o *Options) probeExistingContainerForRetire(cname, rt string) (string, bool) {
+	if st := o.retireProbe; st != nil && st.cname == cname && st.rt == rt {
+		if st.probed {
+			return st.id, st.known
+		}
+		st.id, st.known = o.probeExistingContainer(cname, rt, trackingProbeTimeout)
+		st.probed = true
+		return st.id, st.known
+	}
+	return o.probeExistingContainer(cname, rt, trackingProbeTimeout)
+}
+
+func (o *Options) liveAndAllYoloContainers(rt string) (live, all map[string]struct{}, allKnown, known bool) {
+	if rt == "container" {
+		res := o.Exec([]string{"container", "ls"}, "", nil, 10*time.Second)
+		if !res.Ran || res.Timeout || res.RC != 0 {
+			return nil, nil, false, false
+		}
+		return runtime.ParseContainerLsLive(res.Stdout), nil, false, true
+	}
+	res := o.Exec([]string{rt, "ps", "-a", "--format", "{{.Names}} {{.State}}"}, "", nil, 10*time.Second)
+	if !res.Ran || res.Timeout || res.RC != 0 {
+		return nil, nil, false, false
+	}
+	return runtime.ParsePodmanLive(res.Stdout), runtime.ParsePodmanAll(res.Stdout), true, true
+}
+
 // liveYoloContainers returns the names of yolo-* containers
 // running/paused/restarting, or (nil, false) when the runtime can't be
 // enumerated ("liveness unknown" — never read as "nothing live").
 func (o *Options) liveYoloContainers(rt string) (map[string]struct{}, bool) {
-	if rt == "container" {
-		res := o.Exec([]string{"container", "ls"}, "", nil, 10*time.Second)
-		if !res.Ran || res.Timeout || res.RC != 0 {
-			return nil, false
-		}
-		return runtime.ParseContainerLsLive(res.Stdout), true
-	}
-	res := o.Exec([]string{rt, "ps", "-a", "--format", "{{.Names}} {{.State}}"}, "", nil, 10*time.Second)
-	if !res.Ran || res.Timeout || res.RC != 0 {
-		return nil, false
-	}
-	return runtime.ParsePodmanLive(res.Stdout), true
+	live, _, _, ok := o.liveAndAllYoloContainers(rt)
+	return live, ok
 }
 
 // stopJail does a best-effort stop (--rm removes it). Bounded timeout so teardown can't hang.
@@ -324,9 +369,19 @@ func (o *Options) stopJail(cname, rt, reason string) ExecResult {
 // jail it leaves alone and says nothing about: its sessions are the evidence it is not
 // orphaned, and "could not count" is never zero.
 func (o *Options) reapOrphanedJails(rt string) {
-	live, ok := o.liveYoloContainers(rt)
+	_ = o.reapOrphanedJailsSnapshot(rt)
+}
+
+func (o *Options) reapOrphanedJailsSnapshot(rt string) yoloContainerSnapshot {
+	live, all, allKnown, ok := o.liveAndAllYoloContainers(rt)
+	snap := yoloContainerSnapshot{
+		live:     live,
+		all:      all,
+		allKnown: allKnown,
+		known:    ok,
+	}
 	if !ok || len(live) == 0 {
-		return
+		return snap
 	}
 	out := o.pr(o.Stderr)
 	for name := range live {
@@ -352,6 +407,10 @@ func (o *Options) reapOrphanedJails(rt string) {
 			releaseLock(liveness)
 			continue // a session is still in it, or its count cannot be read
 		}
+		if snap.reaped == nil {
+			snap.reaped = map[string]bool{}
+		}
+		snap.reaped[name] = true
 		out.printf("[dim]Reaping orphaned jail %s (owner pid %d is gone)...[/dim]", name, pid)
 		o.stopJail(name, rt, orphanReapReason(o.Getpid(), pid))
 		o.stopLoopholes(nil, hostServiceSocketsDir(name, o.IsMacOS), name, rt)
@@ -360,6 +419,7 @@ func (o *Options) reapOrphanedJails(rt string) {
 		sessions.release()
 		releaseLock(liveness)
 	}
+	return snap
 }
 
 // refuseUnkeptJail is an arrival at a running jail whose keeper is dead (an UNKEPT jail): it is

@@ -2073,12 +2073,16 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// that lock non-blocking and would otherwise back off and leak what they clean, and the
 	// decision is then made again from the top, because another launch may have started a jail
 	// meanwhile.
+	var reapSnap yoloContainerSnapshot
+	var lockHeldAtProbe bool
+	var restartedFromAttach bool
 	for {
 		o.holdLaunchLock(cname)
+		lockHeldAtProbe = o.launchLock != nil && !o.launchLock.isClosed()
 
 		// Sweep jails orphaned by an uncatchable kill before the attach decision.
 		o.withPhase("launch.reap_orphaned_jails", "Checking for orphaned jails", func() bool {
-			o.reapOrphanedJails(rt)
+			reapSnap = o.reapOrphanedJailsSnapshot(rt)
 			return true
 		})
 
@@ -2088,8 +2092,23 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			// not say whether this workspace's jail is running refuses the launch, rather than
 			// starting a fresh one beside a jail that may be up.
 			probeSp := o.Perf.Span("launch.probe_running_container")
-			cid, known := o.probeRunningContainer(cname, rt, attachProbeTimeout)
-			probeSp.End()
+			var cid string
+			var known bool
+			probeCached := false
+			if reapSnap.known && !reapSnap.reaped[cname] && strings.HasPrefix(cname, "yolo-") {
+				known = true
+				probeCached = true
+				if _, ok := reapSnap.live[cname]; ok {
+					cid = cname
+				}
+			} else {
+				cid, known = o.probeRunningContainer(cname, rt, attachProbeTimeout)
+			}
+			if probeCached {
+				probeSp.EndWith(perf.Attr{Key: "cached", Value: "true"})
+			} else {
+				probeSp.End()
+			}
 			if !known {
 				out.printf("[bold red]Refusing to launch: could not ask %s whether this workspace's "+
 					"jail (%s) is already running.[/bold red]", rt, cname)
@@ -2134,6 +2153,8 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			// Restarted: the jail this entry could not use is stopped and gone, and this launch
 			// is now a fresh one — the path below, lock still held. Or its count found the jail's
 			// keeper ending it, which is waited for below.
+			reapSnap = yoloContainerSnapshot{}
+			restartedFromAttach = true
 		}
 		// EVERY FRESH LAUNCH WAITS FOR AN OLD KEEPER (JL-D28 (1)): one keeper per container name at
 		// every instant. The attach-skew restart has waited already, holding the lock (JL-D26).
@@ -2221,7 +2242,8 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// process, would wait on itself. The acquisition below is for a launch whose hold could not
 	// open the lock file.
 	lock := o.launchLock
-	if lock == nil || lock.isClosed() {
+	lockWasHeld := lock != nil && !lock.isClosed()
+	if !lockWasHeld {
 		lockDir := filepath.Join(paths.GlobalStorage(), "locks")
 		_ = os.MkdirAll(lockDir, 0o755)
 		lockSpan := o.Perf.Span("launch.acquire_workspace_lock")
@@ -2241,8 +2263,16 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// Re-check after acquiring the lock — another process may have won.
 	if !o.NeverAttach {
 		recheckSp := o.Perf.Span("launch.recheck_running_container")
-		raced := o.findRunningContainer(cname, rt)
-		recheckSp.End()
+		var raced string
+		recheckCached := lockHeldAtProbe && lockWasHeld && !restartedFromAttach
+		if !recheckCached {
+			raced = o.findRunningContainer(cname, rt)
+		}
+		if recheckCached {
+			recheckSp.EndWith(perf.Attr{Key: "cached", Value: "true"})
+		} else {
+			recheckSp.End()
+		}
 		if raced != "" {
 			if o.Update {
 				o.refuseFreshAttach()
@@ -2254,6 +2284,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			if rc, restarted := o.attachExisting(cname, rt, targetCmd, cfg, staged, channel, true, lock.Close); !restarted {
 				return rc
 			}
+			reapSnap = yoloContainerSnapshot{}
 		}
 	}
 
@@ -2279,13 +2310,32 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// So a failed removal is treated as what it is — evidence of a live container — and the
 	// launch waits for it to become attachable rather than racing it to a name collision.
 	findStaleSp := o.Perf.Span("launch.find_stale_container")
-	stale := o.findExistingContainer(cname, rt)
-	findStaleSp.End()
+	var stale string
+	var staleKnown bool
+	staleCached := false
+	if lockHeldAtProbe && lockWasHeld && reapSnap.known && reapSnap.allKnown && !reapSnap.reaped[cname] && strings.HasPrefix(cname, "yolo-") {
+		staleKnown = true
+		staleCached = true
+		if _, ok := reapSnap.all[cname]; ok {
+			stale = cname
+		}
+	} else {
+		stale, staleKnown = o.probeExistingContainer(cname, rt, 0)
+	}
+	if staleCached {
+		findStaleSp.EndWith(perf.Attr{Key: "cached", Value: "true"})
+	} else {
+		findStaleSp.End()
+	}
+	knownGone := staleKnown && stale == ""
 	if stale != "" {
 		o.pr(o.Stderr).printf("Removing stale container %s...", cname)
 		rmStaleSp := o.Perf.Span("launch.remove_stale_container")
 		removed := o.removeStaleContainer(cname, rt)
 		rmStaleSp.End()
+		if removed {
+			knownGone = true
+		}
 		if !removed && !o.NeverAttach {
 			waitSp := o.Perf.Span("launch.wait_running_container")
 			live := o.waitForRunningContainer(cname, rt)
@@ -2317,6 +2367,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			clearSp.End()
 			if cleared {
 				removed = true
+				knownGone = true
 			}
 		}
 		if !removed {
@@ -2351,11 +2402,13 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// shared staging tree a jail launched before per-launch pack trees bound can go, once the
 	// runtime answers that no container of the name exists (packtree.go).
 	retireSp := o.Perf.Span("launch.retire_stale_state")
+	o.beginRetireProbe(cname, rt, knownGone)
 	o.retireLegacyPackStaging(cname, rt)
 	// The same known-gone evidence retires the prepared-HTTP ownership record an earlier launch of
 	// this container left when it ended uncleanly, which would otherwise refuse this launch's HTTP
 	// front (privatehttpownership.go).
 	o.retireStalePreparedHTTPOwnership(cname, rt)
+	o.endRetireProbe()
 	retireSp.End()
 
 	// Settings checks are pure launch preflight. Run them after the attach decision, but before
@@ -2656,12 +2709,14 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// from a PRE-UPGRADE yolo is swept by `yolo prune --apply`, which keeps that
 	// sweep for exactly one release.
 	storePruneOK := false
+	var liveContainers map[string]struct{}
+	var liveContainersKnown bool
 	// A sealed build prunes nothing: its /mise is its own, and it has no reason to (seal.go).
 	if !o.inJail() && !o.Sealed {
 		sp = o.Perf.Span("launch.probe_store_prune")
-		live, known := o.liveYoloContainers(rt)
+		liveContainers, liveContainersKnown = o.liveYoloContainers(rt)
 		sp.End()
-		if known && len(live) == 0 {
+		if liveContainersKnown && len(liveContainers) == 0 {
 			storePruneOK = true
 		}
 	}
@@ -2715,7 +2770,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	cacheDir, miseStore := paths.GlobalCache(), jailMiseStoreDir(o.inJail())
 	if !o.Sealed {
 		sp = o.Perf.Span("launch.resolve_mise_store")
-		res, merr := o.resolveLaunchMiseStore(rt, out)
+		res, merr := o.resolveLaunchMiseStoreWithLive(rt, out, runtime.LiveSet{
+			Names: liveContainers,
+			Known: liveContainersKnown,
+		}, !o.inJail())
 		sp.End()
 		if merr != nil {
 			out.printf("[bold red]%s[/bold red]", merr.Error())
@@ -3801,14 +3859,14 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 			release()
 		}
 	}
-	// ONE inspect serves the banner's baked version and the contract gate's tags — the
-	// container's whole frozen env, read once.
+	// ONE inspect serves the banner's baked version, the contract gate's tags, and the
+	// live /mise mount source — the container's whole frozen env and mounts, read once.
 	sp := o.Perf.Span("attach.inspect_container_env")
-	envLines, envKnown := o.inspectContainerEnv(rt, cname)
+	envLines, mountsJSON, mountsKnown, envKnown := o.inspectContainerEnvAndMounts(rt, cname)
 	sp.End()
 
 	sp = o.Perf.Span("attach.check_grant_and_setup")
-	o.warnAttachMiseStoreMismatch(rt, cname, out)
+	o.warnAttachMiseStoreMismatchWithMounts(rt, cname, mountsJSON, mountsKnown, out)
 	// An attach enters the jail that is already running, not the setup this invocation
 	// would have started. Disclose only its immutable inspected setup/network facts; when
 	// that truth is unavailable or differs from this launch's resolved choice, stop rather
@@ -4654,21 +4712,42 @@ func (o *Options) refuseAttachSetupTruth(rt, cname string, cause error) {
 // measured payload (docs/plans/setup-support-gaps.md §5.1 row 5) into the same lines, and
 // reports its own inability to read them.
 func (o *Options) inspectContainerEnv(rt, cname string) ([]string, bool) {
+	envLines, _, _, ok := o.inspectContainerEnvAndMounts(rt, cname)
+	return envLines, ok
+}
+
+const attachInspectMountsMarker = "__YOLO_MOUNTS_JSON__="
+
+func (o *Options) inspectContainerEnvAndMounts(rt, cname string) (envLines []string, mountsJSON string, mountsKnown, envKnown bool) {
 	if o.Exec == nil {
-		return nil, false
+		return nil, "", false, false
 	}
 	if rt == "container" { // parity: Honored — AC's inspect answers JSON and takes no --format; the same env lines come back
 		res := o.Exec([]string{"container", "inspect", cname}, "", nil, 3*time.Second)
 		if !res.Ran || res.RC != 0 {
-			return nil, false
+			return nil, "", false, false
 		}
-		return runtime.EnvFromContainerInspectJSON(res.Stdout)
+		lines, ok := runtime.EnvFromContainerInspectJSON(res.Stdout)
+		return lines, "", false, ok
 	}
-	res := o.Exec([]string{rt, "inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", cname}, "", nil, 3*time.Second)
+	format := "{{range .Config.Env}}{{println .}}{{end}}"
+	if !o.inJail() && !o.IsMacOS && rt == "podman" {
+		format = "{{range .Config.Env}}{{println .}}{{end}}" + attachInspectMountsMarker + "{{json .Mounts}}"
+	}
+	res := o.Exec([]string{rt, "inspect", "--format", format, cname}, "", nil, 3*time.Second)
 	if !res.Ran || res.RC != 0 {
-		return nil, false
+		return nil, "", false, false
 	}
-	return strings.Split(res.Stdout, "\n"), true
+	lines := strings.Split(res.Stdout, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.HasPrefix(lines[i], attachInspectMountsMarker) {
+			mountsJSON = strings.TrimPrefix(lines[i], attachInspectMountsMarker)
+			mountsKnown = true
+			lines = append(lines[:i], lines[i+1:]...)
+			break
+		}
+	}
+	return lines, mountsJSON, mountsKnown, true
 }
 
 // resPartsFor reconstructs the banner's resource-limit parts (memory/cpus/pids)

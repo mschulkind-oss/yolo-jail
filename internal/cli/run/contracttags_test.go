@@ -188,7 +188,10 @@ func (r *skewRuntime) exec(argv []string, _ string, _ []string, _ time.Duration)
 		r.stopped = !r.stuck
 		return ExecResult{Ran: true, RC: 0}
 	case len(argv) > 1 && argv[1] == "ps" && strings.Contains(joined, "--format"):
-		return ExecResult{Ran: true, RC: 0} // liveYoloContainers: none owned here
+		if !r.stopped && r.legacy == "" {
+			return ExecResult{Ran: true, RC: 0, Stdout: "yolo-ws-abcd1234 running\n"}
+		}
+		return ExecResult{Ran: true, RC: 0}
 	case len(argv) > 1 && argv[1] == "ps":
 		if r.stopped || (r.legacy != "" && slices.Contains(argv, "name=^/"+r.legacy+"$")) {
 			return ExecResult{Ran: true, RC: 0}

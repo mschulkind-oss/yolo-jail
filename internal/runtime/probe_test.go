@@ -35,6 +35,22 @@ func TestParsePodmanLive(t *testing.T) {
 	}
 }
 
+func TestParsePodmanAll(t *testing.T) {
+	stdout := "yolo-app-1234abcd running\n" +
+		"yolo-old-5678efgh exited\n" +
+		"yolo-new-deadbeef created\n" +
+		"some-other running\n" +
+		"garbage\n"
+	got := keys(ParsePodmanAll(stdout))
+	want := []string{"yolo-app-1234abcd", "yolo-new-deadbeef", "yolo-old-5678efgh"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ParsePodmanAll = %v, want %v", got, want)
+	}
+	if len(ParsePodmanAll("")) != 0 {
+		t.Error("empty stdout should yield empty set")
+	}
+}
+
 func TestParseContainerLsLive(t *testing.T) {
 	stdout := "ID  IMAGE  STATE\n" +
 		"yolo-mac-aaaa1111 img running\n" +

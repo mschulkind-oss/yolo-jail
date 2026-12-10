@@ -1080,7 +1080,7 @@ func (o *Options) retireLegacyPackStaging(cname, rt string) {
 	if !isDir(legacyDir) {
 		return
 	}
-	if id, known := o.probeExistingContainer(cname, rt, trackingProbeTimeout); !known || id != "" {
+	if id, known := o.probeExistingContainerForRetire(cname, rt); !known || id != "" {
 		return
 	}
 	_ = os.RemoveAll(legacyDir)

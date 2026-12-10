@@ -1071,6 +1071,10 @@ type Options struct {
 	// patchedAct is this launch's act interrupt (actInterrupt, PF-D57), handed to the fork builds
 	// and the tree arm alike.
 	patchedAct *ActInterrupt
+	// retireProbeCache caches the container-existence probe across the two retire calls inside
+	// launch.retire_stale_state (retireLegacyPackStaging and retireStalePreparedHTTPOwnership),
+	// and avoids re-probing when find_stale_container / stale removal already proved cname gone.
+	retireProbe *retireProbeState
 }
 
 // jailStdout is where the jail's own standard output goes (JailStdout): the writer a caller named,

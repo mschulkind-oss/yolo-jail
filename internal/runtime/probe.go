@@ -99,6 +99,24 @@ func ParsePodmanLive(stdout string) map[string]struct{} {
 	return live
 }
 
+// ParsePodmanAll parses `podman ps -a --format "{{.Names}} {{.State}}"` stdout
+// into the set of all existing yolo-* container names regardless of state.
+func ParsePodmanAll(stdout string) map[string]struct{} {
+	all := map[string]struct{}{}
+	for _, line := range strings.Split(stdout, "\n") {
+		parts := strings.Fields(strings.TrimSpace(line))
+		if len(parts) < 2 {
+			continue
+		}
+		name := parts[0]
+		if !strings.HasPrefix(name, "yolo-") {
+			continue
+		}
+		all[name] = struct{}{}
+	}
+	return all
+}
+
 // ParseContainerLsLive parses Apple Container's `container ls` stdout (running
 // only, fixed table) into the set of live yolo-* names: skip the header row,
 // take the first whitespace field, keep yolo-*. Because `container ls` lists
