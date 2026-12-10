@@ -107,3 +107,14 @@ func Width(fd uintptr) int {
 	}
 	return int(ws.Col)
 }
+
+// Height reports the row count of the terminal on fd, or 0 when fd is not a
+// terminal or the size cannot be read. A live progress panel uses it to budget
+// per-build tail lines so the live region never scrolls past the viewport.
+func Height(fd uintptr) int {
+	ws, err := unix.IoctlGetWinsize(int(fd), unix.TIOCGWINSZ)
+	if err != nil || ws == nil {
+		return 0
+	}
+	return int(ws.Row)
+}

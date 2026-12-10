@@ -89,6 +89,9 @@ func TestTheImageLoadIsHandedTheLaunchRendering(t *testing.T) {
 	if seen.Progress.Width == nil {
 		t.Error("the image load got no terminal width, so a live line could wrap")
 	}
+	if seen.Progress.Height == nil {
+		t.Error("the image load got no terminal height, so a live panel cannot budget rows")
+	}
 }
 
 // Missing paired helpers are refused without launching a build or narrating build progress.

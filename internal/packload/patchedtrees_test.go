@@ -216,3 +216,77 @@ func TestAnUnmodifiedExtensionsFootprintClaimIsMarkedForReview(t *testing.T) {
 		}
 	}
 }
+
+func TestForkShortLabel(t *testing.T) {
+	cases := []struct {
+		name      string
+		fork      Fork
+		wantShort string
+		wantLabel string
+	}{
+		{
+			name:      "pack-tree program",
+			fork:      Fork{Pack: "mschulkind-oss/goldfish", Bin: "goldfish", Run: "goldfish"},
+			wantShort: "goldfish",
+			wantLabel: "program mschulkind-oss/goldfish/goldfish (built from its pack's tree)",
+		},
+		{
+			name:      "extension",
+			fork:      Fork{Pack: "matt", Bin: "pi-subagents", Into: ".pi/agent/yolo-patched/pi-subagents"},
+			wantShort: "pi-subagents",
+			wantLabel: "extension matt/pi-subagents",
+		},
+		{
+			name:      "extension upstream",
+			fork:      Fork{Pack: "matt", Bin: "pi-subagents", Into: ".pi/agent/yolo-patched/pi-subagents", Upstream: true},
+			wantShort: "pi-subagents (upstream)",
+			wantLabel: "extension matt/pi-subagents (upstream)",
+		},
+		{
+			name:      "fork with distinct pack and bin",
+			fork:      Fork{Pack: "pi-fork", Bin: "pi"},
+			wantShort: "pi-fork/pi",
+			wantLabel: "fork pi-fork/pi",
+		},
+		{
+			name:      "fork upstream",
+			fork:      Fork{Pack: "pi-fork", Bin: "pi", Upstream: true},
+			wantShort: "pi-fork/pi (upstream)",
+			wantLabel: "fork pi-fork/pi (upstream)",
+		},
+		{
+			name:      "fork with empty pack",
+			fork:      Fork{Pack: "", Bin: "pi"},
+			wantShort: "pi",
+			wantLabel: "fork /pi",
+		},
+		{
+			name:      "fork with pack equal to bin",
+			fork:      Fork{Pack: "codex", Bin: "codex"},
+			wantShort: "codex",
+			wantLabel: "fork codex/codex",
+		},
+		{
+			name:      "empty bin with pack falls back to series key",
+			fork:      Fork{Pack: "pi-fork", Bin: ""},
+			wantShort: "pi-fork/",
+			wantLabel: "fork pi-fork/",
+		},
+		{
+			name:      "empty bin and empty pack falls back safely to Label",
+			fork:      Fork{},
+			wantShort: "fork /",
+			wantLabel: "fork /",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.fork.ShortLabel(); got != tc.wantShort {
+				t.Errorf("ShortLabel() = %q, want %q", got, tc.wantShort)
+			}
+			if got := tc.fork.Label(); got != tc.wantLabel {
+				t.Errorf("Label() = %q, want %q (must remain unchanged)", got, tc.wantLabel)
+			}
+		})
+	}
+}

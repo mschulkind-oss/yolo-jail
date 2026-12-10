@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // # The tail
@@ -234,4 +235,78 @@ func moveUp(n int) string {
 		return ""
 	}
 	return fmt.Sprintf("\x1b[%dA", n)
+}
+
+// visibleWidth counts runes outside ANSI CSI sequences.
+func visibleWidth(s string) int {
+	n := 0
+	for i := 0; i < len(s); {
+		if i+1 < len(s) && s[i] == '\x1b' && s[i+1] == '[' {
+			i += 2
+			for i < len(s) && (s[i] < 0x40 || s[i] > 0x7e) {
+				i++
+			}
+			if i < len(s) {
+				i++
+			}
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(s[i:])
+		n++
+		i += size
+	}
+	return n
+}
+
+// truncateANSI cuts s to at most maxVisible visible runes (ignoring ANSI CSI
+// escapes), appending "…" and resetting SGR ("\x1b[0m") if cut inside a styled
+// span.
+func truncateANSI(s string, maxVisible int) string {
+	if maxVisible <= 0 {
+		return ""
+	}
+	if visibleWidth(s) <= maxVisible {
+		return s
+	}
+	if maxVisible == 1 {
+		return "…"
+	}
+	var b strings.Builder
+	visible := 0
+	inStyle := false
+	for i := 0; i < len(s); {
+		if i+1 < len(s) && s[i] == '\x1b' && s[i+1] == '[' {
+			start := i
+			i += 2
+			for i < len(s) && (s[i] < 0x40 || s[i] > 0x7e) {
+				i++
+			}
+			if i < len(s) {
+				term := s[i]
+				i++
+				seq := s[start:i]
+				b.WriteString(seq)
+				if seq == "\x1b[0m" {
+					inStyle = false
+				} else if term == 'm' {
+					inStyle = true
+				}
+			} else {
+				b.WriteString(s[start:])
+			}
+			continue
+		}
+		if visible >= maxVisible-1 {
+			break
+		}
+		_, size := utf8.DecodeRuneInString(s[i:])
+		b.WriteString(s[i : i+size])
+		visible++
+		i += size
+	}
+	b.WriteString("…")
+	if inStyle {
+		b.WriteString("\x1b[0m")
+	}
+	return b.String()
 }

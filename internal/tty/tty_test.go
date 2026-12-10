@@ -142,3 +142,26 @@ func TestSuppressEchoOnPipeFailsCleanly(t *testing.T) {
 		t.Error("SuppressEcho on pipe succeeded, want error")
 	}
 }
+
+func TestHeightOnNonTTY(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	defer r.Close()
+	defer w.Close()
+	if got := Height(r.Fd()); got != 0 {
+		t.Errorf("Height(pipe) = %d, want 0", got)
+	}
+	f, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatalf("open %s: %v", os.DevNull, err)
+	}
+	defer f.Close()
+	if got := Height(f.Fd()); got != 0 {
+		t.Errorf("Height(%s) = %d, want 0", os.DevNull, got)
+	}
+	if got := Height(^uintptr(0)); got != 0 {
+		t.Errorf("Height(invalid fd) = %d, want 0", got)
+	}
+}

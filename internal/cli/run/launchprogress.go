@@ -32,9 +32,10 @@ func (o *Options) progressConfig() progress.Config {
 	live := o.IsTTYStderr != nil && o.IsTTYStderr() &&
 		(o.Getenv == nil || o.Getenv("TERM") != "dumb")
 	return progress.Config{
-		Live:  live,
-		Plain: tty.NoColor(o.Getenv),
-		Width: func() int { return tty.Width(os.Stderr.Fd()) },
+		Live:   live,
+		Plain:  tty.NoColor(o.Getenv),
+		Width:  func() int { return tty.Width(os.Stderr.Fd()) },
+		Height: func() int { return tty.Height(os.Stderr.Fd()) },
 	}
 }
 

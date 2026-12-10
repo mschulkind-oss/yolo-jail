@@ -51,6 +51,34 @@ func (f Fork) Label() string {
 	return "fork " + f.SeriesKey() + suffix
 }
 
+// ShortLabel is a concise display name for f in live progress panels, heartbeats, and compact
+// summaries (BUI-D1). Unlike Label, it omits kind prefixes and long pack paths while keeping
+// Upstream visible; Label stays unchanged for trust disclosures and log headers.
+func (f Fork) ShortLabel() string {
+	suffix := ""
+	if f.Upstream {
+		suffix = " (upstream)"
+	}
+	var name string
+	switch {
+	case f.Bin == "":
+		if sk := f.SeriesKey(); sk != "" && sk != "/" {
+			name = sk
+		} else if k := f.Key(); k != "" && k != "/" {
+			name = k
+		} else {
+			return f.Label()
+		}
+	case f.IsPackTree() || f.IsTree():
+		name = f.Bin
+	case f.Pack == "" || f.Pack == f.Bin:
+		name = f.Bin
+	default:
+		name = f.SeriesKey()
+	}
+	return name + suffix
+}
+
 // Thing is what a jail goes without when f has nothing to serve: the program's bin for a fork,
 // "extension <key>" for a patched extension.
 func (f Fork) Thing() string {

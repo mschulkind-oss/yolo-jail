@@ -79,6 +79,9 @@ type Config struct {
 	// Width reports the terminal's width, so a live line never wraps (a wrapped
 	// line cannot be redrawn in place). nil or <= 0 => 100 columns.
 	Width func() int
+	// Height reports the terminal's row count, so a live panel budgets its tail
+	// lines without scrolling past the top of the viewport. nil or <= 0 => 24 rows.
+	Height func() int
 	// Grace overrides DefaultGrace (0 => DefaultGrace).
 	Grace time.Duration
 	// Immediate shows the step at Start instead of after the grace period, for a
@@ -368,10 +371,37 @@ func (l *Line) draw() {
 	}
 	l.lastFrame = f
 	l.drawn = true
+	drawLiveFrame(l.w, old > 0, old, rows)
 	l.rows = len(rows)
+}
+
+// erase clears the live region, if one is on the terminal, leaving the cursor at the start of
+// its first row. Callers hold mu.
+func (l *Line) erase() {
+	if !l.drawn {
+		return
+	}
+	rows := l.rows
+	l.drawn = false
+	l.lastFrame = ""
+	l.rows = 0
+	eraseLiveFrame(l.w, rows)
+}
+
+func drawLiveFrame(w io.Writer, drawn bool, oldRows int, rows []string) {
+	if len(rows) == 0 {
+		if drawn {
+			eraseLiveFrame(w, oldRows)
+		}
+		return
+	}
+	old := 0
+	if drawn {
+		old = oldRows
+	}
 	if len(rows) == 1 && old <= 1 {
 		// One row, as it always was: "\r" + erase-line.
-		l.transient("\r\x1b[K" + status)
+		writeTransient(w, "\r\x1b[K"+rows[0])
 		return
 	}
 	// A taller region: up to its first row, every row rewritten (CSI 2K), and the rows an earlier,
@@ -387,21 +417,12 @@ func (l *Line) draw() {
 	if extra := old - len(rows); extra > 0 {
 		b.WriteString(strings.Repeat("\r\n\x1b[2K", extra) + moveUp(extra))
 	}
-	l.transient(b.String())
+	writeTransient(w, b.String())
 }
 
-// erase clears the live region, if one is on the terminal, leaving the cursor at the start of
-// its first row. Callers hold mu.
-func (l *Line) erase() {
-	if !l.drawn {
-		return
-	}
-	rows := l.rows
-	l.drawn = false
-	l.lastFrame = ""
-	l.rows = 0
+func eraseLiveFrame(w io.Writer, rows int) {
 	if rows <= 1 {
-		l.transient("\r\x1b[K")
+		writeTransient(w, "\r\x1b[K")
 		return
 	}
 	var b strings.Builder
@@ -413,15 +434,15 @@ func (l *Line) erase() {
 		b.WriteString("\x1b[2K")
 	}
 	b.WriteString(moveUp(rows-1) + "\r")
-	l.transient(b.String())
+	writeTransient(w, b.String())
 }
 
-func (l *Line) transient(s string) {
-	if tw, ok := l.w.(TransientWriter); ok {
+func writeTransient(w io.Writer, s string) {
+	if tw, ok := w.(TransientWriter); ok {
 		_, _ = tw.WriteTransient([]byte(s))
 		return
 	}
-	_, _ = io.WriteString(l.w, s)
+	_, _ = io.WriteString(w, s)
 }
 
 func (l *Line) width() int {
