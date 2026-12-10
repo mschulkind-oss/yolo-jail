@@ -19,6 +19,7 @@ package cli
 //     credential-view mode (ID-16), and the launch says so.
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"runtime"
@@ -53,13 +54,6 @@ func hostOnceSignIn(launch *hostComposition, environ []string, log *run.HostLaun
 	if len(names) == 0 {
 		return nil
 	}
-	if hostOnceGOOS == "darwin" {
-		fmt.Fprintf(errw, "yolo host: MCP one sign-in is not kept at yolo host on macOS: %s signs in on its own here, "+
-			"because %s keeps its MCP sign-ins in the macOS Keychain, which yolo cannot read or write. "+
-			"To use the one sign-in every jail shares, run %s in a jail with `yolo -- %s`\n",
-			strings.Join(names, ", "), launch.agent, launch.agent, launch.agent)
-		return nil
-	}
 	if dir := hostEnvironValue(environ, claudeview.SecureStorageEnv); dir != "" {
 		fmt.Fprintf(errw, "yolo host: MCP one sign-in is not kept for this launch: %s keeps its MCP sign-ins in %s "+
 			"here (%s), not in your ~/.claude, so %s signs in on its own. Launch without %s=1, and with %s unset, to keep it\n",
@@ -67,13 +61,27 @@ func hostOnceSignIn(launch *hostComposition, environ []string, log *run.HostLaun
 			claudeview.SecureStorageEnv)
 		return nil
 	}
-	session, err := run.HostOnceSession(launch.cfg, launch.packs, pack, paths.Home(), launch.workspace,
+	if hostOnceGOOS == "darwin" && pack.Name != "claude" {
+		fmt.Fprintf(errw, "yolo host: MCP one sign-in is not kept at yolo host on macOS: %s signs in on its own here, "+
+			"because %s keeps its MCP sign-ins in the macOS Keychain, which yolo cannot read or write. "+
+			"To use the one sign-in every jail shares, run %s in a jail with `yolo -- %s`\n",
+			strings.Join(names, ", "), launch.agent, launch.agent, launch.agent)
+		return nil
+	}
+	session, err := run.HostOnceSession(launch.cfg, launch.packs, pack, paths.Home(), launch.workspace, environ,
 		func(line string) { log.Record("mcp-auth: " + line) },
 		func(err error) {
 			fmt.Fprintf(errw, "yolo host: MCP one sign-in: the pass at this session's end did not finish (%v); "+
 				"the next session tries again. `yolo audit --service mcp-auth` shows what was done\n", err)
 		})
 	if err != nil {
+		var unavail *run.HostKeychainUnavailableError
+		if errors.As(err, &unavail) {
+			fmt.Fprintf(errw, "yolo host: MCP one sign-in is off for this session: macOS did not unlock your login keychain (%s). "+
+				"%s signs in on its own until the next `yolo host -- %s`.\n",
+				unavail.Service, strings.Join(names, ", "), launch.agent)
+			return nil
+		}
 		fmt.Fprintf(errw, "yolo host: MCP one sign-in is not kept for this launch (%v), so %s signs in on its own; "+
 			"fix what it names and launch again\n", err, strings.Join(names, ", "))
 		return nil

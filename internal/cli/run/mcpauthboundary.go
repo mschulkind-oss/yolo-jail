@@ -21,13 +21,18 @@ package run
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/claudesecurity"
+	"github.com/mschulkind-oss/yolo-jail/internal/claudeview"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
@@ -46,6 +51,25 @@ const (
 
 // onceTierGOOS is the host OS the mode reads, a variable so a test can stand in for a Mac.
 var onceTierGOOS = runtime.GOOS
+
+// SetOnceTierGOOSForTest overrides onceTierGOOS for a test and returns a restore function.
+func SetOnceTierGOOSForTest(goos string) func() {
+	prev := onceTierGOOS
+	onceTierGOOS = goos
+	return func() { onceTierGOOS = prev }
+}
+
+// hostOnceKeychainRunSecurity overrides KeychainSourceStore.RunSecurity for HostOnceSession's
+// initial probe in tests.
+var hostOnceKeychainRunSecurity func(ctx context.Context, args []string, stdin io.Reader) ([]byte, int, error)
+
+// SetHostOnceKeychainRunnerForTest overrides the Keychain security command runner used by
+// HostOnceSession's initial probe and returns a restore function.
+func SetHostOnceKeychainRunnerForTest(fn func(ctx context.Context, args []string, stdin io.Reader) ([]byte, int, error)) func() {
+	prev := hostOnceKeychainRunSecurity
+	hostOnceKeychainRunSecurity = fn
+	return func() { hostOnceKeychainRunSecurity = prev }
+}
 
 // onceTierMode is how a jail launcher itself keeps a sign_in = "once" server on backend rt, or
 // "" where a broker does (Linux podman). `yolo host` is no backend here: on Linux it keeps the
@@ -209,11 +233,11 @@ type OnceSession struct {
 // Names is the session's one-sign-in servers, comma-separated, for its launch line.
 func (s *OnceSession) Names() string { return onceNames(s.share) }
 
-// Stores is the store files the session adopts from and writes back to, for its launch line.
+// Stores is the store locations the session adopts from and writes back to, for its launch line.
 func (s *OnceSession) Stores() []string {
 	out := make([]string, 0, len(s.share.Sources))
 	for _, src := range s.share.Sources {
-		out = append(out, filepath.Join(src.Dir, src.Store))
+		out = append(out, src.SourceStore(0).DisplayPath())
 	}
 	return out
 }
@@ -252,16 +276,76 @@ func (s *OnceSession) Start() (stop func()) {
 // no jail, and the name says so.
 const HostOnceJail = "host"
 
-// HostOnceSession is the tier for one `yolo host` session on Linux (ID-21, OQ-MA10): the user's
+// HostKeychainUnavailableError reports that the initial Keychain probe in HostOnceSession
+// failed with SourceUnavailable (locked Keychain, dialog denied, or headless session), so no
+// 30-second poll starts for this session.
+type HostKeychainUnavailableError struct {
+	Service string
+	Err     error
+}
+
+func (e *HostKeychainUnavailableError) Error() string {
+	if e.Err == nil {
+		return fmt.Sprintf("macOS did not unlock your login keychain (%s)", e.Service)
+	}
+	return fmt.Sprintf("macOS did not unlock your login keychain (%s): %v", e.Service, e.Err)
+}
+
+func (e *HostKeychainUnavailableError) Unwrap() error { return e.Err }
+
+var claudeKeychainAccountPattern = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
+
+func claudeKeychainIdentity(environ []string, home string) (storageDir, service, account string) {
+	defaultHome := environValue(environ, "HOME")
+	if defaultHome == "" {
+		defaultHome = home
+	}
+	switch {
+	case environValue(environ, claudeview.SecureStorageEnv) != "":
+		raw := environValue(environ, claudeview.SecureStorageEnv)
+		storageDir = filepath.Clean(raw)
+		service = claudesecurity.ViewService(raw)
+	case environValue(environ, "CLAUDE_CONFIG_DIR") != "":
+		raw := environValue(environ, "CLAUDE_CONFIG_DIR")
+		storageDir = filepath.Clean(raw)
+		service = claudesecurity.ViewService(raw)
+	default:
+		storageDir = filepath.Clean(filepath.Join(defaultHome, ".claude"))
+		service = "Claude Code-credentials"
+	}
+	user := environValue(environ, "USER")
+	if claudeKeychainAccountPattern.MatchString(user) {
+		account = user
+	} else {
+		account = "claude-code-user"
+	}
+	return storageDir, service, account
+}
+
+func environValue(environ []string, name string) string {
+	value := ""
+	for _, kv := range environ {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == name {
+			value = v
+		}
+	}
+	return value
+}
+
+// HostOnceSession is the tier for one `yolo host` session (ID-21, OQ-MA10): the user's
 // own sign_in = "once" servers, adopted from and written back to the real home's store of the
-// launched program's own pack (agent; ~/.claude/.credentials.json for Claude), so the record's
-// source_dir names that store (ID-18). cfg and packs are the host launch's user-scope config and
-// selection: at `yolo host` every server composed is the user's (mcp-auth-sharing.md §6). nil,
-// nil when there is nothing to keep: no such server, or a pack whose store is not a supported
-// JSON store under proper-lockfile. log and endFailed are OnceSession's.
+// launched program's own pack (agent; ~/.claude/.credentials.json on Linux, or Claude's login
+// Keychain item on macOS), so the record's source_dir names that store (ID-18). cfg and packs are
+// the host launch's user-scope config and selection: at `yolo host` every server composed is the
+// user's (mcp-auth-sharing.md §6). nil, nil when there is nothing to keep: no such server, or a
+// pack whose store is not a supported JSON store under proper-lockfile. log and endFailed are
+// OnceSession's.
 func HostOnceSession(cfg *jsonx.OrderedMap, packs []*packload.Pack, agent *packload.Pack, home, workspace string,
-	log func(string), endFailed func(error)) (*OnceSession, error) {
+	environ []string, log func(string), endFailed func(error)) (*OnceSession, error) {
 	if agent == nil || !hasOnceServer(cfg) {
+		return nil, nil
+	}
+	if onceTierGOOS == "darwin" && agent.Name != "claude" {
 		return nil, nil
 	}
 	servers := packload.ComposeMCPServers(cfgMap(cfg, "mcp_servers"), packs, home)
@@ -276,10 +360,35 @@ func HostOnceSession(cfg *jsonx.OrderedMap, packs []*packload.Pack, agent *packl
 	if err != nil || len(once) == 0 {
 		return nil, err
 	}
+	if onceTierGOOS == "darwin" && agent.Name == "claude" {
+		storageDir, service, account := claudeKeychainIdentity(environ, home)
+		for i := range sources {
+			if sources[i].Pack == agent.Name {
+				sources[i].Dir = storageDir
+				sources[i].Store = ""
+				sources[i].Keychain = &mcpauth.KeychainSource{Service: service, Account: account}
+			}
+		}
+	}
 	share := mcpauth.Share{Version: 1, Jail: HostOnceJail, Workspace: workspace, WrittenAt: time.Now().UTC(),
 		Replicas: []mcpauth.Replica{}, Once: once, Sources: sources, SignIn: hostDeliveredMCPSignIn(once, packs, home, sources)}
 	if err := share.Validate(); err != nil {
 		return nil, err
+	}
+	if onceTierGOOS == "darwin" && agent.Name == "claude" {
+		for _, src := range share.Sources {
+			if src.Keychain == nil {
+				continue
+			}
+			if ks, ok := src.SourceStore(0).(*mcpauth.KeychainSourceStore); ok {
+				if hostOnceKeychainRunSecurity != nil {
+					ks.RunSecurity = hostOnceKeychainRunSecurity
+				}
+				if snap := ks.Snapshot(); snap.State == mcpauth.SourceUnavailable {
+					return nil, &HostKeychainUnavailableError{Service: ks.Service, Err: snap.Err}
+				}
+			}
+		}
 	}
 	return &OnceSession{share: share, log: log, endFailed: endFailed}, nil
 }

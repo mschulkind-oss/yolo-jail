@@ -60,7 +60,7 @@ func TestHostOnceSessionAdoptsFromTheRealHomesClaudeStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	claude := shippedPack(t, "claude")
-	session, err := HostOnceSession(cfg.(*jsonx.OrderedMap), []*packload.Pack{claude}, claude, home, t.TempDir(), nil, nil)
+	session, err := HostOnceSession(cfg.(*jsonx.OrderedMap), []*packload.Pack{claude}, claude, home, t.TempDir(), nil, nil, nil)
 	if err != nil || session == nil {
 		t.Fatalf("HostOnceSession = %v, %v; want a session", session, err)
 	}
@@ -119,7 +119,7 @@ func TestHostOnceSessionKeepsNothingElse(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			session, err := HostOnceSession(cfg.(*jsonx.OrderedMap), []*packload.Pack{claude}, tc.agent, t.TempDir(), t.TempDir(), nil, nil)
+			session, err := HostOnceSession(cfg.(*jsonx.OrderedMap), []*packload.Pack{claude}, tc.agent, t.TempDir(), t.TempDir(), nil, nil, nil)
 			if err != nil || session != nil {
 				t.Fatalf("HostOnceSession = %v, %v; want none", session, err)
 			}
