@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
@@ -765,5 +766,273 @@ func TestRefreshRefusesMissingRemoteDefaultWithoutInventingMain(t *testing.T) {
 	}
 	if _, ok := lock.Get("tools"); ok {
 		t.Errorf("missing remote HEAD wrote a lock entry for fixture commit %s", commit)
+	}
+}
+
+func assertBalancedSpans(t *testing.T, events []perf.Event, names []string, wantPresent bool) {
+	t.Helper()
+	starts := map[string]int{}
+	ends := map[string]int{}
+	for _, e := range events {
+		switch e.Kind {
+		case perf.KindStart:
+			starts[e.Name]++
+		case perf.KindEnd:
+			ends[e.Name]++
+		}
+	}
+	for _, name := range names {
+		if wantPresent {
+			if starts[name] == 0 || starts[name] != ends[name] {
+				t.Errorf("span %q: starts=%d ends=%d, want balanced > 0", name, starts[name], ends[name])
+			}
+		} else {
+			if starts[name] != 0 || ends[name] != 0 {
+				t.Errorf("span %q: starts=%d ends=%d, want 0", name, starts[name], ends[name])
+			}
+		}
+	}
+}
+
+func TestRefreshEmitsSubSpans(t *testing.T) {
+	f := newRefreshFixture(t)
+	gitIn(t, f.repo, "tag", "v1.0.0")
+	pack := RefreshPack{Name: "p", Source: f.source("v1.0.0")}
+
+	// Nil Perf is safe.
+	if _, err := f.store.Refresh([]RefreshPack{pack}, RefreshOptions{}); err != nil {
+		t.Fatalf("Refresh(nil Perf): %v", err)
+	}
+
+	// Fresh refresh with LockPath emits all 5 sub-spans.
+	f2 := newRefreshFixture(t)
+	gitIn(t, f2.repo, "tag", "v1.0.0")
+	var events []perf.Event
+	perfLog := perf.New(nil, func(e perf.Event) { events = append(events, e) })
+	outs, err := f2.store.Refresh([]RefreshPack{{Name: "p", Source: f2.source("v1.0.0")}}, RefreshOptions{
+		LockPath: f2.lock,
+		Now:      func() time.Time { return f2.now },
+		Perf:     perfLog,
+	})
+	if err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+	if len(outs) != 1 || outs[0].Err != nil {
+		t.Fatalf("outcomes = %+v", outs)
+	}
+	assertBalancedSpans(t, events, []string{
+		"refresh.load_lock",
+		"refresh.mirror_lock",
+		"refresh.fetch_step",
+		"refresh.materialize",
+		"refresh.lockfile_write",
+	}, true)
+
+	// No-op refresh of a held pinned tag with complete tree emits only refresh.load_lock.
+	events = nil
+	outs, err = f2.store.Refresh([]RefreshPack{{Name: "p", Source: f2.source("v1.0.0")}}, RefreshOptions{
+		LockPath: f2.lock,
+		Now:      func() time.Time { return f2.now },
+		Perf:     perfLog,
+	})
+	if err != nil {
+		t.Fatalf("second Refresh: %v", err)
+	}
+	if len(outs) != 1 || outs[0].Err != nil {
+		t.Fatalf("second outcomes = %+v", outs)
+	}
+	assertBalancedSpans(t, events, []string{"refresh.load_lock"}, true)
+	assertBalancedSpans(t, events, []string{
+		"refresh.mirror_lock",
+		"refresh.fetch_step",
+		"refresh.materialize",
+		"refresh.lockfile_write",
+	}, false)
+}
+
+func TestRefreshSkipsWithLockWhenLockfileUnchanged(t *testing.T) {
+	f := newRefreshFixture(t)
+	head := f.head(t)
+	pack := RefreshPack{Name: "p", Source: f.source("main")}
+	outs := f.refresh(t, false, pack)
+	if outs[0].Commit != head {
+		t.Fatalf("initial Commit = %s, want %s", outs[0].Commit, head)
+	}
+
+	// Hold the lockfile flock concurrently.
+	lockfileFlock := filepath.Join(f.store.Dir, "locks", "lockfile-"+mirrorSlug(f.lock)+".lock")
+	unlock, err := flockPath(lockfileFlock, "test lockfile", nil)
+	if err != nil {
+		t.Fatalf("flockPath: %v", err)
+	}
+	defer unlock()
+
+	// Unchanged entry + EditLock == nil skips WithLock entirely, while populating Prev/Locked/First.
+	var events []perf.Event
+	perfLog := perf.New(nil, func(e perf.Event) { events = append(events, e) })
+	outs, err = f.store.Refresh([]RefreshPack{pack}, RefreshOptions{
+		LockPath: f.lock,
+		Now:      func() time.Time { return f.now },
+		Perf:     perfLog,
+	})
+	if err != nil {
+		t.Fatalf("no-op Refresh: %v", err)
+	}
+	if outs[0].Err != nil || outs[0].Commit != head || outs[0].Prev != head || !outs[0].Locked || outs[0].First {
+		t.Fatalf("no-op outcome = %+v, want Commit=%s Prev=%s Locked=true First=false", outs[0], head, head)
+	}
+	assertBalancedSpans(t, events, []string{"refresh.lockfile_write"}, false)
+
+	// When EditLock != nil, WithLock IS acquired (waits for the held flock until released).
+	waitingCh := make(chan struct{}, 1)
+	doneCh := make(chan error, 1)
+	events = nil
+	edited := false
+	go func() {
+		_, rerr := f.store.Refresh([]RefreshPack{pack}, RefreshOptions{
+			LockPath: f.lock,
+			Now:      func() time.Time { return f.now },
+			Perf:     perfLog,
+			EditLock: func(l *Lock) { edited = true },
+			Waiting: func(string) {
+				select {
+				case waitingCh <- struct{}{}:
+				default:
+				}
+			},
+		})
+		doneCh <- rerr
+	}()
+	<-waitingCh
+	unlock()
+	if rerr := <-doneCh; rerr != nil {
+		t.Fatalf("EditLock Refresh: %v", rerr)
+	}
+	if !edited {
+		t.Error("EditLock was not called")
+	}
+	assertBalancedSpans(t, events, []string{"refresh.lockfile_write"}, true)
+
+	// When an entry changes (new commit on branch), WithLock IS acquired.
+	newHead := commitFile(t, f.repo, "new.txt", "v2")
+	unlock2, err := flockPath(lockfileFlock, "test lockfile 2", nil)
+	if err != nil {
+		t.Fatalf("flockPath 2: %v", err)
+	}
+	waitingCh2 := make(chan struct{}, 1)
+	doneCh2 := make(chan error, 1)
+	events = nil
+	go func() {
+		_, rerr := f.store.Refresh([]RefreshPack{pack}, RefreshOptions{
+			LockPath: f.lock,
+			Now:      func() time.Time { return f.now },
+			Perf:     perfLog,
+			Waiting: func(string) {
+				select {
+				case waitingCh2 <- struct{}{}:
+				default:
+				}
+			},
+		})
+		doneCh2 <- rerr
+	}()
+	<-waitingCh2
+	unlock2()
+	if rerr := <-doneCh2; rerr != nil {
+		t.Fatalf("changed entry Refresh: %v", rerr)
+	}
+	assertBalancedSpans(t, events, []string{"refresh.lockfile_write"}, true)
+	l, err := LoadLock(f.lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := l.Get("p"); !ok || e.Commit != newHead {
+		t.Errorf("lockfile entry = %+v (ok=%v), want Commit=%s", e, ok, newHead)
+	}
+}
+
+func TestRefreshMirrorSkipsLockForHeldPinnedRefsWithCompleteTree(t *testing.T) {
+	f := newRefreshFixture(t)
+	head := f.head(t)
+	gitIn(t, f.repo, "tag", "v1.0.0")
+	tagPack := RefreshPack{Name: "ptag", Source: f.source("v1.0.0")}
+	shaPack := RefreshPack{Name: "psha", Source: f.source(head)}
+	outs := f.refresh(t, false, tagPack, shaPack)
+	for _, o := range outs {
+		if o.Err != nil || o.Commit != head {
+			t.Fatalf("initial refresh outcome = %+v, want Commit=%s", o, head)
+		}
+	}
+
+	// Hold the mirror flock concurrently.
+	repoURL := "file://" + f.repo
+	mirrorFlock := filepath.Join(f.store.Dir, "locks", mirrorSlug(repoURL)+".lock")
+	unlock, err := flockPath(mirrorFlock, "test mirror", nil)
+	if err != nil {
+		t.Fatalf("flockPath: %v", err)
+	}
+	defer unlock()
+
+	// Both pinned tag and full SHA with complete trees resolve without acquiring lockMirror.
+	var events []perf.Event
+	perfLog := perf.New(nil, func(e perf.Event) { events = append(events, e) })
+	outs, err = f.store.Refresh([]RefreshPack{tagPack, shaPack}, RefreshOptions{
+		LockPath: f.lock,
+		Now:      func() time.Time { return f.now },
+		Perf:     perfLog,
+	})
+	if err != nil {
+		t.Fatalf("pinned Refresh: %v", err)
+	}
+	for _, o := range outs {
+		if o.Err != nil || o.Commit != head || o.Prev != head || !o.Locked || o.First {
+			t.Errorf("pinned outcome = %+v, want Commit=%s Prev=%s Locked=true First=false", o, head, head)
+		}
+	}
+	assertBalancedSpans(t, events, []string{"refresh.mirror_lock"}, false)
+
+	// Force: true must still acquire lockMirror (fails immediately with ErrLockHeld under NoWait).
+	noWaitStore := *f.store
+	noWaitStore.NoWait = true
+	outs, err = noWaitStore.Refresh([]RefreshPack{tagPack}, RefreshOptions{
+		Force:    true,
+		LockPath: f.lock,
+		Now:      func() time.Time { return f.now },
+	})
+	if err != nil {
+		t.Fatalf("Force Refresh: %v", err)
+	}
+	if outs[0].Err == nil || !strings.Contains(outs[0].Err.Error(), ErrLockHeld.Error()) {
+		t.Errorf("Force Refresh under held mirror lock = %+v, want ErrLockHeld", outs[0])
+	}
+
+	// A branch pack on the same mirror must still acquire lockMirror.
+	branchPack := RefreshPack{Name: "pbranch", Source: f.source("main")}
+	outs, err = noWaitStore.Refresh([]RefreshPack{tagPack, branchPack}, RefreshOptions{
+		LockPath: f.lock,
+		Now:      func() time.Time { return f.now },
+	})
+	if err != nil {
+		t.Fatalf("branch Refresh: %v", err)
+	}
+	if outs[0].Err == nil || !strings.Contains(outs[0].Err.Error(), ErrLockHeld.Error()) {
+		t.Errorf("mixed branch+tag Refresh under held mirror lock = %+v, want ErrLockHeld", outs[0])
+	}
+
+	// Removing treeCompleteMarker must fall back to lockMirror.
+	addr, _ := Parse(tagPack.Source)
+	marker := filepath.Join(f.store.treeDir(addr, head), treeCompleteMarker)
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	outs, err = noWaitStore.Refresh([]RefreshPack{tagPack}, RefreshOptions{
+		LockPath: f.lock,
+		Now:      func() time.Time { return f.now },
+	})
+	if err != nil {
+		t.Fatalf("incomplete-tree Refresh: %v", err)
+	}
+	if outs[0].Err == nil || !strings.Contains(outs[0].Err.Error(), ErrLockHeld.Error()) {
+		t.Errorf("incomplete-tree Refresh under held mirror lock = %+v, want ErrLockHeld", outs[0])
 	}
 }

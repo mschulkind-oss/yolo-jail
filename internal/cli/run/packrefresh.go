@@ -13,6 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/configmigrate"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // RefreshConfiguredPacks runs the launch-time refresh for every configured git pack:
@@ -37,14 +38,14 @@ import (
 // fetch the way a launch fetches. Read-only surfaces — `yolo check`, the agent footer,
 // config validation — must never call it.
 func RefreshConfiguredPacks(say, warn func(string)) {
-	refreshConfiguredPacks(say, warn, nil)
+	refreshConfiguredPacks(say, warn, nil, nil)
 }
 
 // refreshConfiguredPacks is RefreshConfiguredPacks with the git step bracketed by
 // during: called just before the refresh runs (it can fetch over the network, for
 // up to LaunchFetchTimeout per mirror) with the refresh's lock-wait notice, it
 // returns the function that closes the bracket. nil brackets nothing.
-func refreshConfiguredPacks(say, warn func(string), during func() (waiting func(string), tail packsrc.TailOpener, end func())) {
+func refreshConfiguredPacks(say, warn func(string), perfLog *perf.Log, during func() (waiting func(string), tail packsrc.TailOpener, end func())) {
 	if config.InJail() {
 		return
 	}
@@ -86,6 +87,7 @@ func refreshConfiguredPacks(say, warn func(string), during func() (waiting func(
 		Waiting:  waiting,
 		Check:    check,
 		Tail:     tail,
+		Perf:     perfLog,
 	})
 	cancelCheck()
 	end()
@@ -144,6 +146,7 @@ func (o *Options) refreshPacks() {
 	refreshConfiguredPacks(
 		func(line string) { o.pr(o.Stderr).print(line) },
 		func(line string) { o.pr(o.Stderr).print("[yellow]Warning: " + line + "[/yellow]") },
+		o.Perf,
 		// A fetch (a probe per branch pack at every launch) is a
 		// network round trip bounded at a minute, so it gets a progress line. The
 		// lock-wait notice goes THROUGH the line, so it cannot tear it.

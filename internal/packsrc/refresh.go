@@ -65,6 +65,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // BranchRefreshInterval is the backoff the background retry delays wait after a failed refresh
@@ -174,6 +176,9 @@ type RefreshOptions struct {
 	// mirror's probe, clone, fetch and checkout write what git says there while they run, under
 	// the repository's short name. Nil shows nothing.
 	Tail TailOpener
+	// Perf is the optional timing collector for sub-spans inside Refresh and refreshMirror.
+	// Nil-safe: every span method on a nil *perf.Log is a no-op.
+	Perf *perf.Log
 }
 
 // Outcome is what Refresh did for one pack.
@@ -290,8 +295,10 @@ func (s *Store) Refresh(packs []RefreshPack, opts RefreshOptions) ([]Outcome, er
 	}
 	var previous *Lock
 	if opts.LockPath != "" && (!opts.Force || needDefaultPin) {
+		sp := opts.Perf.Span("refresh.load_lock")
 		var err error
 		previous, err = LoadLock(opts.LockPath)
+		sp.End()
 		if err != nil {
 			return nil, err
 		}
@@ -341,7 +348,7 @@ func (s *Store) Refresh(packs []RefreshPack, opts RefreshOptions) ([]Outcome, er
 		}
 		items = append(items, item)
 	}
-	s.refreshGrouped(items, outcomes, opts.Force, now(), opts.Waiting, opts.Check, opts.Tail)
+	s.refreshGrouped(items, outcomes, opts.Force, now(), opts.Waiting, opts.Check, opts.Tail, opts.Perf)
 	for i := range outcomes {
 		if outcomes[i].Local != nil {
 			s.recordLocalCopy(&outcomes[i])
@@ -355,6 +362,11 @@ func (s *Store) Refresh(packs []RefreshPack, opts RefreshOptions) ([]Outcome, er
 	if opts.LockPath == "" {
 		return outcomes, nil
 	}
+	if previous != nil && opts.EditLock == nil && lockUnchanged(previous, outcomes, packs, addrs) {
+		applyLockReadOnly(previous, outcomes, addrs)
+		return outcomes, nil
+	}
+	lwSp := opts.Perf.Span("refresh.lockfile_write")
 	err := WithLock(s.Dir, opts.LockPath, opts.Waiting, func(l *Lock) (bool, error) {
 		changed := false
 		for i := range outcomes {
@@ -390,7 +402,46 @@ func (s *Store) Refresh(packs []RefreshPack, opts RefreshOptions) ([]Outcome, er
 		}
 		return changed, nil
 	})
+	lwSp.End()
 	return outcomes, err
+}
+
+func lockUnchanged(l *Lock, outcomes []Outcome, packs []RefreshPack, addrs []Addr) bool {
+	for i := range outcomes {
+		o := &outcomes[i]
+		if o.Commit == "" || o.Err != nil {
+			continue
+		}
+		if o.Local != nil && o.Local.Copy == CopyWorkingTree {
+			continue
+		}
+		prev, had := l.Get(o.Name)
+		entry := LockEntry{Name: o.Name, Source: packs[i].Source, Commit: o.Commit, Ref: o.Ref}
+		if !had || prev != entry {
+			return false
+		}
+	}
+	return true
+}
+
+func applyLockReadOnly(l *Lock, outcomes []Outcome, addrs []Addr) {
+	for i := range outcomes {
+		o := &outcomes[i]
+		prev, had := l.Get(o.Name)
+		same := had && prev.Commit != "" && sameContent(prev.Source, addrs[i])
+		if same {
+			o.Prev, o.Locked = prev.Commit, true
+		}
+		if o.Commit == "" || o.Err != nil {
+			continue
+		}
+		if o.Local != nil && o.Local.Copy == CopyWorkingTree {
+			continue
+		}
+		if !same {
+			o.First = true
+		}
+	}
 }
 
 // sameContent reports whether a lockfile source names the same repository and subdirectory
@@ -423,7 +474,7 @@ type refreshItem struct {
 // items' outcomes, and waiting is serialized so a progress line is never torn. A nil check is no
 // deadline: the store's own budget per mirror, as an explicit act has.
 func (s *Store) refreshGrouped(items []refreshItem, outcomes []Outcome, force bool, now time.Time,
-	waiting func(string), check *PackCheck, tail TailOpener) {
+	waiting func(string), check *PackCheck, tail TailOpener, perfLog *perf.Log) {
 	var order []string
 	groups := map[string][]refreshItem{}
 	for _, it := range items {
@@ -446,7 +497,7 @@ func (s *Store) refreshGrouped(items []refreshItem, outcomes []Outcome, force bo
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s.refreshMirror(repo, groups[repo], outcomes, force, now, waiting, check, tail)
+			s.refreshMirror(repo, groups[repo], outcomes, force, now, waiting, check, tail, perfLog)
 		}()
 	}
 	wg.Wait()
@@ -542,22 +593,70 @@ func (s *Store) remoteDefaultBranch(b budget, repo string) (string, error) {
 // same ref rule and fetch and NO CHECKOUT: everything below the fetch step is resolution and
 // the materialize, which a check must not run (each would leave a tree no reaper reads).
 func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outcome, force bool,
-	now time.Time, waiting func(string), check *PackCheck, tail TailOpener) {
+	now time.Time, waiting func(string), check *PackCheck, tail TailOpener, perfLog *perf.Log) {
 	if t := tail.Open(RepoLabel(repo)); t != nil {
 		defer t.Close()
 		s = s.WithTail(t)
 		s.Say("checking " + repo)
 	}
-	// A mirror the launch can answer from what it holds is checked under the phase's deadline; one that
-	// cannot (a first fetch) keeps its own budget, since nothing can stand in for it.
-	held := check != nil && !force && s.heldCopy(repo, items)
+	mirror := s.mirrorPath(repo)
+	// When !force and every item on the mirror is a held pinned tag or full commit SHA
+	// whose local commit already has a complete materialized tree and no local clone,
+	// resolve directly without acquiring the mirror lock or re-running classifyRef.
+	// Otherwise, reuse the same classifyRef pass to decide whether the launch can answer
+	// from what it holds under the phase's deadline.
+	held := false
+	if !force && mirrorExists(mirror) {
+		allHeld := true
+		allPinned := true
+		locals := make([]string, len(items))
+		for i, it := range items {
+			if it.addr.Ref == "" {
+				allHeld = false
+				allPinned = false
+				break
+			}
+			kind, _, local, err := s.classifyRef(mirror, it.addr.Ref)
+			if err != nil || local == "" {
+				allHeld = false
+				allPinned = false
+				break
+			}
+			locals[i] = local
+			if it.local != "" || (kind != refTag && kind != refCommit) {
+				allPinned = false
+				if check == nil {
+					break
+				}
+				continue
+			}
+			if _, serr := os.Stat(filepath.Join(s.treeDir(it.addr, local), treeCompleteMarker)); serr != nil {
+				allPinned = false
+				if check == nil {
+					break
+				}
+			}
+		}
+		if allPinned && len(items) > 0 {
+			for i, it := range items {
+				o := &outcomes[it.idx]
+				o.Prev = locals[i]
+				o.Commit = locals[i]
+				s.recordDecided(it.addr, locals[i])
+			}
+			return
+		}
+		held = check != nil && allHeld
+	}
 	lockStore := s
 	if held {
 		c := *s
 		c.Ctx = check.Ctx
 		lockStore = &c
 	}
+	lockSp := perfLog.Span("refresh.mirror_lock")
 	unlock, err := lockStore.lockMirror(repo, waiting)
+	lockSp.End()
 	if err != nil && held {
 		if check.Ctx.Err() != nil {
 			err = LockWaitTimeout{Limit: check.Limit}
@@ -596,7 +695,6 @@ func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outco
 		return
 	}
 
-	mirror := s.mirrorPath(repo)
 	addrs := make([]Addr, len(items))
 	for i, it := range items {
 		addrs[i] = it.addr
@@ -607,7 +705,9 @@ func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outco
 	if held {
 		fb = budget{ctx: check.Ctx, d: check.Limit}
 	}
+	fetchSp := perfLog.Span("refresh.fetch_step")
 	step := s.fetchStep(fb, repo, addrs, fetchMode{always: force}, now)
+	fetchSp.End()
 	before := step.before
 	for i, it := range items {
 		o := &outcomes[it.idx]
@@ -618,6 +718,7 @@ func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outco
 	}
 	fetched, needFetch, fetchErr := step.fetched, step.needFetch, step.fetchErr
 
+	matSp := perfLog.Span("refresh.materialize")
 	for i, it := range items {
 		o := &outcomes[it.idx]
 		o.Fetched = fetched
@@ -682,6 +783,7 @@ func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outco
 		o.Commit = commit
 		s.recordDecided(it.addr, commit)
 	}
+	matSp.End()
 }
 
 // refPre is what the mirror said about one ref BEFORE any fetch.

@@ -429,3 +429,26 @@ func TestRefreshOutcomesSayWhichCopyOfALocalPackRuns(t *testing.T) {
 		t.Errorf("warned = %q, want the one warning line for loud", warned)
 	}
 }
+
+func TestRefreshPacksWiresPerfToPacksrc(t *testing.T) {
+	home := hostRefreshEnv(t)
+	repo := refreshGitRepo(t)
+	writeUserPacks(t, home, `[{"name": "gp", "source": "git+file://`+repo+`?ref=main"}]`)
+	var stdout, stderr bytes.Buffer
+	o := dispatchOptions(t, t.TempDir(), "macos-user", &stdout, &stderr, nil)
+	var events []perf.Event
+	o.Perf = perf.New(nil, func(e perf.Event) { events = append(events, e) })
+
+	o.refreshPacks()
+
+	for _, name := range []string{
+		"launch.refresh_configured_packs",
+		"refresh.load_lock",
+		"refresh.mirror_lock",
+		"refresh.fetch_step",
+		"refresh.materialize",
+		"refresh.lockfile_write",
+	} {
+		assertPhaseEvents(t, events, name, true)
+	}
+}
