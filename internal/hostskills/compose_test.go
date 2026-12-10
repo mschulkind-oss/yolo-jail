@@ -1345,3 +1345,158 @@ func TestReservedInLocalPackIsQuietOnACleanHome(t *testing.T) {
 		t.Errorf("no local pack must report nothing; got %+v", got)
 	}
 }
+
+func TestGroupCollisionsZeroOneAndManyDestinations(t *testing.T) {
+	if got := GroupCollisions(nil); got != nil {
+		t.Errorf("GroupCollisions(nil) = %+v, want nil", got)
+	}
+	if got := GroupCollisions([]Collision{}); got != nil {
+		t.Errorf("GroupCollisions(empty) = %+v, want nil", got)
+	}
+
+	claims := []Claim{
+		{Pack: "acme/a", Author: "prose-style", Source: "skills/prose-style", NamespaceStep: "`yolo config set packs[0].bare false --user`"},
+		{Pack: "acme/b", Author: "prose-style", Source: "skills/prose-style", NamespaceStep: "`yolo config set pack_sources.b.bare false --user`"},
+	}
+	single := GroupCollisions([]Collision{{Dir: "~/.claude/skills", Name: "prose-style", Claims: claims}})
+	if len(single) != 1 {
+		t.Fatalf("len(single) = %d, want 1", len(single))
+	}
+	if len(single[0].Dirs) != 1 || single[0].Dirs[0] != "~/.claude/skills" {
+		t.Errorf("single[0].Dirs = %v, want [~/.claude/skills]", single[0].Dirs)
+	}
+	if strings.Contains(single[0].Message(), ", ") && strings.Contains(strings.SplitN(single[0].Message(), ":", 2)[0], ",") {
+		t.Errorf("single destination header has comma: %s", single[0].Message())
+	}
+
+	manyCols := []Collision{
+		{Dir: "~/.pi/agent/skills", Name: "prose-style", Claims: claims},
+		{Dir: "~/.claude/skills", Name: "prose-style", Claims: claims},
+		{Dir: "~/.codex/skills", Name: "prose-style", Claims: claims},
+		{Dir: "~/.claude/skills", Name: "prose-style", Claims: claims},
+		{Dir: "~/.copilot/skills", Name: "prose-style", Claims: claims},
+	}
+	many := GroupCollisions(manyCols)
+	if len(many) != 1 {
+		t.Fatalf("len(many) = %d, want 1", len(many))
+	}
+	wantDirs := []string{"~/.claude/skills", "~/.codex/skills", "~/.copilot/skills", "~/.pi/agent/skills"}
+	if len(many[0].Dirs) != len(wantDirs) {
+		t.Fatalf("many[0].Dirs = %v, want %v", many[0].Dirs, wantDirs)
+	}
+	for i, w := range wantDirs {
+		if many[0].Dirs[i] != w {
+			t.Errorf("many[0].Dirs[%d] = %q, want %q", i, many[0].Dirs[i], w)
+		}
+	}
+	err := CollisionError(manyCols)
+	if err == nil {
+		t.Fatal("CollisionError returned nil")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "1 skill name is used by more than one pack:") {
+		t.Errorf("CollisionError header wrong:\n%s", msg)
+	}
+	if !strings.Contains(msg, "~/.claude/skills, ~/.codex/skills, ~/.copilot/skills, ~/.pi/agent/skills:") {
+		t.Errorf("CollisionError did not list all sorted destinations:\n%s", msg)
+	}
+}
+
+func TestGroupCollisionsKeepsDifferingClaimsOrStepsSeparate(t *testing.T) {
+	claimsA := []Claim{
+		{Pack: "acme/a", Author: "review", Source: "skills/review", NamespaceStep: "`yolo config set packs[0].bare false --user`"},
+		{Pack: "local", Author: "review", Source: "~/.config/yolo-jail/local/skills/review", Local: true},
+	}
+	claimsB := []Claim{
+		{Pack: "acme/a", Author: "review", Source: "skills/review", Inner: true},
+		{Pack: "local", Author: "review", Source: "~/.config/yolo-jail/local/skills/review", Local: true},
+	}
+	claimsC := []Claim{
+		{Pack: "acme/c", Author: "review", Source: "skills/review", NamespaceStep: "`yolo config set packs[1].bare false --user`"},
+		{Pack: "local", Author: "review", Source: "~/.config/yolo-jail/local/skills/review", Local: true},
+	}
+	groups := GroupCollisions([]Collision{
+		{Dir: "~/.claude/skills", Name: "review", Claims: claimsA},
+		{Dir: "~/.pi/agent/skills", Name: "review", Claims: claimsB},
+		{Dir: "~/.codex/skills", Name: "review", Claims: claimsC},
+	})
+	if len(groups) != 3 {
+		t.Fatalf("len(groups) = %d, want 3 (differing claims/steps must not merge)", len(groups))
+	}
+	err := CollisionError([]Collision{
+		{Dir: "~/.claude/skills", Name: "review", Claims: claimsA},
+		{Dir: "~/.pi/agent/skills", Name: "review", Claims: claimsB},
+	})
+	if !strings.Contains(err.Error(), "2 skill names are used by more than one pack:") {
+		t.Errorf("CollisionError plural header wrong:\n%s", err.Error())
+	}
+}
+
+func TestPackLayerUsesDisplaySourcePathAndForwardsNamespaceStepAndLocal(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	fetchedRoot := filepath.Join(home, ".local", "share", "yolo-jail", "packs", "trees", "0123456789abcdef0123456789abcdef01234567")
+	fetched := &packload.Pack{
+		Name:          "acme/tools",
+		Root:          t.TempDir(),
+		SourceRoot:    fetchedRoot,
+		NamespaceStep: "`yolo config set pack_sources.acme.bare false --user`",
+		Local:         false,
+	}
+	fl := PackLayer(fetched)
+	if fl.NamespaceStep != fetched.NamespaceStep {
+		t.Errorf("fetched NamespaceStep = %q, want %q", fl.NamespaceStep, fetched.NamespaceStep)
+	}
+	if fl.Local {
+		t.Errorf("fetched Local = true, want false")
+	}
+	if got := fl.source(filepath.Join(fetched.Root, "skills", "deploy")); got != "skills/deploy" {
+		t.Errorf("fetched source = %q, want %q", got, "skills/deploy")
+	}
+
+	localRoot := filepath.Join(home, ".config", "yolo-jail", "local")
+	localPack := &packload.Pack{
+		Name:       "local",
+		Root:       t.TempDir(),
+		SourceRoot: localRoot,
+		Local:      true,
+	}
+	ll := PackLayer(localPack)
+	if !ll.Local {
+		t.Errorf("local Local = false, want true")
+	}
+	if got := ll.source(filepath.Join(localPack.Root, "skills", "deploy")); got != "~/.config/yolo-jail/local/skills/deploy" {
+		t.Errorf("local source = %q, want %q", got, "~/.config/yolo-jail/local/skills/deploy")
+	}
+}
+
+func TestCollisionStepEmitsConcreteCLIVerbsWithoutRetiredRemedies(t *testing.T) {
+	c := Collision{
+		Dir:  "~/.claude/skills",
+		Name: "deploy",
+		Claims: []Claim{
+			{Pack: "acme/a", Author: "deploy", Source: "skills/deploy", NamespaceStep: "`yolo config set packs[0].bare false --user`"},
+			{Pack: "local", Author: "deploy", Source: "~/.config/yolo-jail/local/skills/deploy", Local: true},
+		},
+	}
+	msg := c.Message()
+	for _, want := range []string{
+		"`yolo config set packs[0].bare false --user`",
+		"`yolo pack remove acme/a`",
+		"rename your own skill in local",
+		"`yolo check`",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message missing %q:\n%s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "``") {
+		t.Errorf("message contains malformed double backticks:\n%s", msg)
+	}
+	for _, retired := range []string{"RENAME", "skills_tier", "/acme/a:deploy", "yolo pack remove local"} {
+		if strings.Contains(msg, retired) {
+			t.Errorf("message contains retired/invalid remedy %q:\n%s", retired, msg)
+		}
+	}
+}

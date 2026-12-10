@@ -91,6 +91,8 @@ type PackSkillSource struct {
 	BareStep string
 	// NamespaceStep is hostskills.Layer.NamespaceStep: the command that gives a bare pack a namespace.
 	NamespaceStep string
+	// Local is hostskills.Layer.Local: true for a local pack whose skills the user can rename directly.
+	Local bool
 	// Description goes into a namespaced subtree's plugin manifest.
 	Description string
 	// Plugins are the wrapped plugin trees this pack carries INSIDE Dir, or at the pack root when
@@ -206,7 +208,7 @@ func SkillPlan(sources []PackSkillSource, targets []SkillTarget) []hostskills.De
 				i = len(d.Layers)
 				index[src.Pack] = i
 				d.Layers = append(d.Layers, hostskills.Layer{Pack: src.Pack, Description: src.Description,
-					Tier: src.Tier, InferredTier: src.InferredTier, Namespace: src.Namespace, BareStep: src.BareStep, Shipped: src.Shipped,
+					Tier: src.Tier, InferredTier: src.InferredTier, Namespace: src.Namespace, BareStep: src.BareStep, NamespaceStep: src.NamespaceStep, Shipped: src.Shipped, Local: src.Local,
 					SourceOf: src.SourceOf, SignInFormats: src.SignInFormats})
 			}
 			// A record with no Dir carries plugins and nothing to copy: the host's writer delivers

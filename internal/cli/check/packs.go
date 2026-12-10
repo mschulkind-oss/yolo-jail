@@ -470,8 +470,8 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	skillPlan := hostskills.ComposeHostSkills(resolved, paths.Home())
 	collisions := hostskills.Collisions(skillPlan)
 	collisions = append(collisions, hostskills.SourcedBuiltinCollisions(skillPlan, jailcontent.BuiltinSkillClaimNames(config.ShippedSkillPrefix()))...)
-	for _, c := range collisions {
-		r.fail("pack skill name collision", c.Message())
+	for _, g := range hostskills.GroupCollisions(collisions) {
+		r.fail("pack skill name collision", g.Message())
 	}
 
 	// Pack destination exclusivity (KindFiles) — exact duplicate destinations and nested claims.

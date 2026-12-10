@@ -51,8 +51,10 @@ func assertSkillCollisionRefusal(t *testing.T, out string) {
 		`pack shared (bare) — "dup", from`,
 		`pack local (bare) — "dup", from`,
 		filepath.Join("shared", "skills", "dup"),
-		"Give one entry a namespace (`bare = false` on the entry or its source, and its skills " +
-			"become `<namespace>-<skill>`), or rename your own skill.",
+		"`yolo config set`",
+		"<namespace>-<skill>",
+		"`yolo pack remove shared`",
+		"rename your own skill",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal does not say %q:\n%s", want, out)

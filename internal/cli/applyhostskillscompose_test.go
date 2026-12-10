@@ -428,14 +428,15 @@ func TestApplyHostSkillsCollisionIsFatalAndNamesBothPacks(t *testing.T) {
 	// shipping `agent-standards`).
 	for _, want := range []string{
 		"sflat", "local", // both packs, by name
-		sharedSkill, // the shared pack's source path
-		filepath.Join(localPackSkills(home), "mine"), // and the local pack's
-		`2 packs deliver the name "mine"`,            // what collided, counted
-		"pack sflat (bare)",                          // each claim names its pack and that it is bare
+		sharedSkill,                             // the shared pack's source path
+		"~/.config/yolo-jail/local/skills/mine", // and the local pack's, ~-shortened
+		`2 packs deliver the name "mine"`,       // what collided, counted
+		"pack sflat (bare)",                     // each claim names its pack and that it is bare
 		"pack local (bare)",
-		"bare = false",              // remedy 1, by the exact key that namespaces an entry
-		"<namespace>-<skill>",       // and what the namespaced skills are then called
-		"or rename your own skill.", // remedy 2
+		"`yolo config set`",        // remedy 1: concrete CLI verb
+		"<namespace>-<skill>",      // and what the namespaced skills are then called
+		"`yolo pack remove sflat`", // remedy 2: remove the shared pack
+		"rename your own skill",    // remedy 3: rename local skill
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("the refusal does not mention %q, which the user needs in order to fix "+

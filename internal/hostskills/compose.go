@@ -53,6 +53,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packname"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/pluginpack"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
 	"github.com/mschulkind-oss/yolo-jail/internal/treedigest"
@@ -107,6 +108,9 @@ type Layer struct {
 	// Shipped marks a layer of a pack yolo ships, for the clash message: its names are bare and
 	// not the user's to change (pack-system.md#pack-name-clashes).
 	Shipped bool
+	// Local marks a layer of a local pack (file:// or the conventional ~/.config/yolo-jail/local
+	// pack), whose skills the user can rename directly.
+	Local bool
 	// Tier is the pack's `skills_tier`, and it now decides ONE thing: whether a WRAPPED PLUGIN is
 	// delivered whole at `<namespace>-<plugin>` (namespaced, the wrapper's opt-in) or as its skills
 	// alone, named like any other skill, with its hooks and MCP servers refused by name (flat, the
@@ -420,8 +424,19 @@ func PackLayer(p *packload.Pack) Layer {
 		return Layer{}
 	}
 	plugins, _ := p.HonoredPlugins()
-	l := Layer{Pack: p.Name, Namespace: p.Namespace, BareStep: p.BareStep, NamespaceStep: p.NamespaceStep, Shipped: p.Official, Plugins: plugins,
-		SourceOf: p.SourcePath}
+	home := paths.Home()
+	l := Layer{
+		Pack:          p.Name,
+		Namespace:     p.Namespace,
+		BareStep:      p.BareStep,
+		NamespaceStep: p.NamespaceStep,
+		Shipped:       p.Official,
+		Local:         p.Local && !p.Official,
+		Plugins:       plugins,
+		SourceOf: func(path string) string {
+			return p.DisplaySourcePath(path, home)
+		},
+	}
 	if p.Official && l.Namespace == "" {
 		// A shipped pack's skills take the user's shipped_skill_prefix, as yolo's built-in skills
 		// do (docs/reference/pack-system.md PN-D13); unset, they stay bare.
@@ -506,6 +521,8 @@ type Claim struct {
 	Namespace string
 	// Shipped and Generated say the bare name is yolo's, not the user's to change.
 	Shipped, Generated bool
+	// Local says the claiming layer is a local pack whose skill the user can rename directly.
+	Local bool
 	// Author is the name the pack's author gave the entry, before the namespace was added.
 	Author string
 	// Inner says the claim is a skill inside a whole wrapped plugin, which this destination's
@@ -513,26 +530,115 @@ type Claim struct {
 	Inner bool
 	// BareStep is the claiming layer's (Layer.BareStep).
 	BareStep string
+	// NamespaceStep is the claiming layer's (Layer.NamespaceStep).
+	NamespaceStep string
 }
 
-// Message is the refusal a user reads (docs/reference/pack-system.md#pack-name-clashes): every contending entry,
-// its source, and the one step that resolves this kind of clash. yolo never renames anything to
-// resolve one (PN-D3), so the step is always the user's or the pack author's.
-func (c Collision) Message() string {
+// CollisionGroup is one distinct skill name collision grouped across every destination where it
+// occurs with identical claims and resolution step (SCM-D1).
+type CollisionGroup struct {
+	// Dirs are the unique affected destinations in sorted lexicographic order.
+	Dirs []string
+	// Name is the colliding top-level entry name.
+	Name string
+	// Claims are the contending claims in composition order.
+	Claims []Claim
+	// Step is the resolution step (from Collision.step()).
+	Step string
+}
+
+// GroupCollisions collapses identical collisions across destinations into one CollisionGroup with
+// sorted unique Dirs, keeping collisions with differing claims or steps separate (SCM-D1).
+func GroupCollisions(cols []Collision) []CollisionGroup {
+	if len(cols) == 0 {
+		return nil
+	}
+	type bucket struct {
+		group CollisionGroup
+		key   string
+	}
+	index := map[string]int{}
+	var buckets []bucket
+	for _, c := range cols {
+		step := c.step()
+		key := collisionGroupKey(c.Name, c.Claims, step)
+		if idx, ok := index[key]; ok {
+			if !slices.Contains(buckets[idx].group.Dirs, c.Dir) {
+				buckets[idx].group.Dirs = append(buckets[idx].group.Dirs, c.Dir)
+			}
+			continue
+		}
+		index[key] = len(buckets)
+		buckets = append(buckets, bucket{
+			group: CollisionGroup{
+				Dirs:   []string{c.Dir},
+				Name:   c.Name,
+				Claims: slices.Clone(c.Claims),
+				Step:   step,
+			},
+			key: key,
+		})
+	}
+	for i := range buckets {
+		sort.Strings(buckets[i].group.Dirs)
+	}
+	sort.Slice(buckets, func(i, j int) bool {
+		a, b := buckets[i].group, buckets[j].group
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		aDir, bDir := "", ""
+		if len(a.Dirs) > 0 {
+			aDir = a.Dirs[0]
+		}
+		if len(b.Dirs) > 0 {
+			bDir = b.Dirs[0]
+		}
+		if aDir != bDir {
+			return aDir < bDir
+		}
+		if d := strings.Compare(strings.Join(a.Dirs, "\x00"), strings.Join(b.Dirs, "\x00")); d != 0 {
+			return d < 0
+		}
+		return buckets[i].key < buckets[j].key
+	})
+	out := make([]CollisionGroup, len(buckets))
+	for i := range buckets {
+		out[i] = buckets[i].group
+	}
+	return out
+}
+
+func collisionGroupKey(name string, claims []Claim, step string) string {
 	var b strings.Builder
-	for _, claim := range c.Claims {
+	fmt.Fprintf(&b, "%q|%q|", name, step)
+	for _, cl := range claims {
+		fmt.Fprintf(&b, "%t,%q,%q,%t,%q,%t,%t,%t,%q,%t,%q,%q;",
+			cl.Sourced, cl.Pack, cl.Source, cl.Namespaced, cl.Namespace,
+			cl.Shipped, cl.Generated, cl.Local, cl.Author, cl.Inner,
+			cl.BareStep, cl.NamespaceStep)
+	}
+	return b.String()
+}
+
+// Message is the refusal a user reads (docs/reference/pack-system.md#pack-name-clashes): every
+// contending entry, its source, all affected destinations, and the one step that resolves this
+// kind of clash.
+func (g CollisionGroup) Message() string {
+	var b strings.Builder
+	for _, claim := range g.Claims {
 		if claim.Sourced {
 			b.WriteString("pack skill name collision: ")
 			break
 		}
 	}
 	who := "packs"
-	if len(dedupePacks(c.Claims)) == 1 {
+	if len(dedupePacks(g.Claims)) == 1 {
 		who = "entries of one pack"
 	}
 	fmt.Fprintf(&b, "%s: %d %s deliver the name %q, and yolo will not choose one or rename "+
-		"either:", c.Dir, len(c.Claims), who, c.Name)
-	for _, cl := range c.Claims {
+		"either:", strings.Join(g.Dirs, ", "), len(g.Claims), who, g.Name)
+	for _, cl := range g.Claims {
 		who := "pack " + cl.Pack
 		switch {
 		case cl.Generated:
@@ -546,19 +652,47 @@ func (c Collision) Message() string {
 		}
 		switch {
 		case cl.Namespaced:
-			fmt.Fprintf(&b, "\n    %s — its subtree is called %q", who, c.Name)
+			fmt.Fprintf(&b, "\n    %s — its subtree is called %q", who, g.Name)
 		case cl.Source != "":
 			fmt.Fprintf(&b, "\n    %s — %q, from %s", who, cl.Author, cl.Source)
 		default:
 			fmt.Fprintf(&b, "\n    %s — %q", who, cl.Author)
 		}
 	}
-	b.WriteString("\n  " + c.step())
+	step := g.Step
+	if step == "" && len(g.Claims) > 0 {
+		step = (Collision{Name: g.Name, Claims: g.Claims}).step()
+	}
+	if step != "" {
+		b.WriteString("\n  " + step)
+	}
 	return b.String()
+}
+
+// Message is the refusal a user reads (docs/reference/pack-system.md#pack-name-clashes): every contending entry,
+// its source, and the one step that resolves this kind of clash. yolo never renames anything to
+// resolve one (PN-D3), so the step is always the user's or the pack author's.
+func (c Collision) Message() string {
+	return CollisionGroup{
+		Dirs:   []string{c.Dir},
+		Name:   c.Name,
+		Claims: c.Claims,
+		Step:   c.step(),
+	}.Message()
+}
+
+func capitalizeFirst(s string) string {
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // step is the §3.5 step for this clash's kind.
 func (c Collision) step() string {
+	if len(c.Claims) == 0 {
+		return ""
+	}
 	for _, claim := range c.Claims {
 		if claim.Sourced {
 			return "Set a different as name on the sourced skills row, change its selecting namespace, or remove the row; then run yolo check."
@@ -584,19 +718,32 @@ func (c Collision) step() string {
 	case inner:
 		// No namespace renames a skill inside a whole plugin here: this agent shows it by its own
 		// frontmatter name. What can help is the OTHER claimant's name, or one pack fewer.
-		var steps, removes []string
+		var steps, removes, localRenames []string
 		for _, cl := range c.Claims {
 			if !cl.Inner && cl.Namespace == "" && !cl.Shipped && !cl.Generated {
-				steps = append(steps, "give pack "+cl.Pack+" a namespace (`bare = false` on its entry or "+
-					"source, and its skill becomes `<namespace>-"+cl.Author+"`)")
+				if cl.NamespaceStep != "" {
+					steps = append(steps, "give pack "+cl.Pack+" a namespace with "+cl.NamespaceStep+" (its skill becomes `<namespace>-"+cl.Author+"`)")
+				} else if !cl.Local && cl.Pack != "local" {
+					steps = append(steps, "give pack "+cl.Pack+" a namespace with `yolo config set` (`bare = false` on its entry or source, so its skill becomes `<namespace>-"+cl.Author+"`)")
+				}
 			}
-			if !cl.Generated {
+			if !cl.Generated && cl.Pack != "local" {
 				if r := "`yolo pack remove " + cl.Pack + "`"; !slices.Contains(removes, r) {
 					removes = append(removes, r)
 				}
 			}
+			if !cl.Inner && (cl.Local || cl.Pack == "local") {
+				if !slices.Contains(localRenames, cl.Pack) {
+					localRenames = append(localRenames, cl.Pack)
+				}
+			}
 		}
-		steps = append(steps, "remove one of the packs ("+strings.Join(removes, " or ")+")")
+		if len(removes) > 0 {
+			steps = append(steps, "remove one of the packs ("+strings.Join(removes, " or ")+")")
+		}
+		if len(localRenames) > 0 {
+			steps = append(steps, "rename your own skill in "+strings.Join(localRenames, " or "))
+		}
 		return "This agent lists a whole plugin's inner skills by their own names, so no namespace on " +
 			"the plugin's pack changes this one: " + strings.Join(steps, ", or ") + "; then run `yolo check`."
 	case sameNamespace:
@@ -604,12 +751,63 @@ func (c Collision) step() string {
 			"both entries alike: select only one of them, then run `yolo check`, which reports this " +
 			"clash until it is gone. The defect is the source author's to fix."
 	case anyBare && !anyNamespaced:
-		return "Give one entry a namespace (`bare = false` on the entry or its source, and its " +
-			"skills become `<namespace>-<skill>`), or rename your own skill."
+		var nsSteps, removes, localRenames []string
+		for _, cl := range c.Claims {
+			if cl.NamespaceStep != "" && !slices.Contains(nsSteps, cl.NamespaceStep) {
+				nsSteps = append(nsSteps, cl.NamespaceStep)
+			}
+			if !cl.Generated && cl.Pack != "local" {
+				if r := "`yolo pack remove " + cl.Pack + "`"; !slices.Contains(removes, r) {
+					removes = append(removes, r)
+				}
+			}
+			if cl.Local || cl.Pack == "local" {
+				if !slices.Contains(localRenames, cl.Pack) {
+					localRenames = append(localRenames, cl.Pack)
+				}
+			}
+		}
+		var parts []string
+		if len(nsSteps) > 0 {
+			parts = append(parts, "give one pack a namespace with "+strings.Join(nsSteps, " or ")+
+				" (its skills become `<namespace>-<skill>`)")
+		} else {
+			parts = append(parts, "give one entry a namespace with `yolo config set` (`bare = false` on the entry or its source, so its skills become `<namespace>-<skill>`)")
+		}
+		if len(removes) > 0 {
+			parts = append(parts, "remove one pack with "+strings.Join(removes, " or "))
+		}
+		if len(localRenames) > 0 {
+			parts = append(parts, "rename your own skill in "+strings.Join(localRenames, " or "))
+		} else if len(nsSteps) == 0 {
+			parts = append(parts, "rename your own skill")
+		}
+		return capitalizeFirst(strings.Join(parts, ", ")) + "; then run `yolo check`."
 	default:
-		return "Choose a different namespace for either entry (`namespace = \"…\"` on a pack " +
-			"listed on its own; for a source, rename its [pack_sources] key and the handles that " +
-			"use it), or rename your own skill if one of them is yours; then run `yolo check`."
+		var removes, localRenames []string
+		for _, cl := range c.Claims {
+			if !cl.Generated && cl.Pack != "local" {
+				if r := "`yolo pack remove " + cl.Pack + "`"; !slices.Contains(removes, r) {
+					removes = append(removes, r)
+				}
+			}
+			if cl.Local || cl.Pack == "local" {
+				if !slices.Contains(localRenames, cl.Pack) {
+					localRenames = append(localRenames, cl.Pack)
+				}
+			}
+		}
+		var parts []string
+		parts = append(parts, "choose a different namespace for either entry with `yolo config set` (`namespace = \"…\"` on a pack listed on its own; for a source, rename its `[pack_sources]` key and the handles that use it)")
+		if len(removes) > 0 {
+			parts = append(parts, "remove one pack with "+strings.Join(removes, " or "))
+		}
+		if len(localRenames) > 0 {
+			parts = append(parts, "rename your own skill in "+strings.Join(localRenames, " or "))
+		} else {
+			parts = append(parts, "rename your own skill if one of them is yours")
+		}
+		return capitalizeFirst(strings.Join(parts, ", ")) + "; then run `yolo check`."
 	}
 }
 
@@ -707,8 +905,8 @@ func destinationClaims(d Destination) map[string][]Claim {
 			}
 			byName[name] = append(byName[name], Claim{Pack: l.Pack, Source: src,
 				Namespaced: c.subtree, Namespace: l.Namespace,
-				Shipped: l.Shipped, Generated: l.Generated, Author: c.author,
-				Inner: inner, BareStep: l.BareStep, Sourced: c.sourced})
+				Shipped: l.Shipped, Generated: l.Generated, Local: l.Local, Author: c.author,
+				Inner: inner, BareStep: l.BareStep, NamespaceStep: l.NamespaceStep, Sourced: c.sourced})
 		}
 		for _, name := range names {
 			for _, c := range claimed[name] {
@@ -1206,12 +1404,17 @@ func RenderHostSkills(dests []Destination, req ComposeRequest, observe bool) ([]
 // the write would do, and what this write would do is refuse. Reporting the collisions and then
 // previewing a composition that cannot happen would be the dry run disagreeing with the write.
 func CollisionError(cols []Collision) error {
-	msgs := make([]string, 0, len(cols))
-	for _, c := range cols {
-		msgs = append(msgs, c.Message())
+	groups := GroupCollisions(cols)
+	msgs := make([]string, 0, len(groups))
+	for _, g := range groups {
+		msgs = append(msgs, g.Message())
 	}
-	return fmt.Errorf("yolo did not install the skills: %d skill names are used by more than one pack:\n  %s",
-		len(cols), strings.Join(msgs, "\n  "))
+	noun := "skill names are"
+	if len(groups) == 1 {
+		noun = "skill name is"
+	}
+	return fmt.Errorf("yolo did not install the skills: %d %s used by more than one pack:\n  %s",
+		len(groups), noun, strings.Join(msgs, "\n  "))
 }
 
 func renderDestination(d Destination, req ComposeRequest, observe bool) ([]Result, error) {

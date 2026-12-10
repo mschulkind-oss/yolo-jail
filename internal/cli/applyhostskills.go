@@ -668,10 +668,15 @@ func reportSkillCollisions(pr richtext.Printer, dests []hostskills.Destination) 
 	if len(cols) == 0 {
 		return false
 	}
-	pr.Printf("  [red]skills     refused[/red] — %d name collision(s); nothing was composed",
-		len(cols))
-	for _, c := range cols {
-		pr.Printf("  [red]%s[/red]", c.Message())
+	groups := hostskills.GroupCollisions(cols)
+	noun := "name collisions"
+	if len(groups) == 1 {
+		noun = "name collision"
+	}
+	pr.Printf("  [red]skills     refused[/red] — %d %s; nothing was composed",
+		len(groups), noun)
+	for _, g := range groups {
+		pr.Printf("  [red]%s[/red]", g.Message())
 	}
 	return true
 }

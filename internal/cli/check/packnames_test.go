@@ -55,7 +55,8 @@ func TestSectionPacksFailsOnTwoBareEntriesShippingOneSkill(t *testing.T) {
 	writeNamingFixture(t, `["acme/x", { pack = "local/acme", bare = true }]`, true)
 	r, out := runSectionPacks()
 	if r.failed == 0 || !strings.Contains(out, "pack skill name collision") ||
-		!strings.Contains(out, `"review"`) || !strings.Contains(out, "bare = false") {
+		!strings.Contains(out, `"review"`) ||
+		!strings.Contains(out, "`yolo config set pack_sources.acme.bare false --user`") {
 		t.Errorf("check passed two bare packs delivering review:\n%s", out)
 	}
 }
