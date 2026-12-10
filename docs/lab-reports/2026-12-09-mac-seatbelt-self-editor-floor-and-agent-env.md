@@ -109,13 +109,33 @@ is installed. Copilot CLI 1.0.93 and newer cannot make HTTPS requests under maco
 required SecurityServer deny`. So `copilot` is on PATH in `seatbelt-self`, but cannot reach
 its service.
 
+### 6. `37b8a8ec2` (the pager and editor defaults move to `guardrails`), confirmed live on 2026-12-10
+
+`37b8a8ec2` moved `EDITOR`, `PAGER`, `GIT_PAGER` and `BAT_PAGER` out of the container's `-e`
+flags and the `.bashrc` template, into an `[[env]]` entry of the opt-in `guardrails` pack. The
+owner's user config selects `guardrails`.
+
+Checked with `yolo` installed at `6d08c168b`, in a fresh workspace under
+`/Users/Shared/yolo/evidence/2026-12-10b/` (`version.txt`, `env.txt`):
+
+| Where | `EDITOR` | `PAGER` |
+| :--- | :--- | :--- |
+| the agent's own environment | `cat` | `cat` (`GIT_PAGER=cat`, `BAT_PAGER` empty) |
+| `bash -ic`, `bash -lc`, `zsh -ic`, `zsh -lc` | `cat` | `cat` |
+
+In a fresh repository in the sandbox, `git var GIT_EDITOR` and `git var GIT_PAGER` are both
+`cat`. `VISUAL` is unset, which is the editor plan's done-condition 2.
+
+**This holds only with `guardrails` selected.** That is the ruling the move encodes: without
+the pack, a `seatbelt-self` agent is back to `vi` and `less`. Not measured here.
+
 ## Fixed and committed
 
 Nothing. This report only.
 
 ## Open
 
-1. **Env hygiene for `macos-user`.** *Decision needed:*
+1. **Settled by `37b8a8ec2`**, confirmed live on 2026-12-10 ([section 6](#6-37b8a8ec2-the-pager-and-editor-defaults-move-to-guardrails-confirmed-live-on-2026-12-10)): the variables are `guardrails`' `[[env]]`. Was: **env hygiene for `macos-user`.** *Decision needed:*
    - set `PAGER`, `GIT_PAGER`, `BAT_PAGER`, `EDITOR` (and later `VISUAL`) in the sandbox's
      session environment, as the container's `-e` flags do;
    - or emit them into the generated `.zshrc` and `.bash_profile` as well as `.bashrc`.
