@@ -15,8 +15,6 @@ package packload
 import (
 	"strings"
 	"testing"
-
-	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // surfacePack builds a pack declaring one config surface, with mode left to the caller
@@ -186,7 +184,7 @@ func TestDistinctSurfaceIdentitiesDoNotCollide(t *testing.T) {
 // packreg exists to break — see embeddrift_test.go, which reads packs.FS for the same
 // reason). Skipping instead would make this the one test that cannot fail.
 func TestShippedPacksHaveNoConfigSurfaceCollision(t *testing.T) {
-	shipped, problems := MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	shipped, problems := SharedEmbeddedPacks(t)
 	if len(problems) > 0 {
 		t.Fatalf("materializing the shipped packs: %v", problems)
 	}

@@ -7,15 +7,13 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
-	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // The six official packs must be EMBEDDED, materialize to real directories, and decode
 // cleanly. If this fails the binary ships without them, which is the whole point of
 // embedding — and the goSrc fileset trap makes that failure mode silent in the image.
 func TestEmbeddedOfficialPacksMaterialize(t *testing.T) {
-	dest := t.TempDir()
-	got, problems := MaterializeEmbedded(packs.FS, dest)
+	got, problems := SharedEmbeddedPacks(t)
 	if len(problems) != 0 {
 		t.Fatalf("problems: %v", problems)
 	}
@@ -36,8 +34,7 @@ func TestEmbeddedOfficialPacksMaterialize(t *testing.T) {
 // Every official pack's surfaces must decode through the SAME validator the Go literals
 // used. A pack surface being data must not make it less checked.
 func TestEmbeddedPackSurfacesDecode(t *testing.T) {
-	dest := t.TempDir()
-	got, _ := MaterializeEmbedded(packs.FS, dest)
+	got, _ := SharedEmbeddedPacks(t)
 	total := 0
 	for _, p := range got {
 		surfaces, problems := p.Surfaces()

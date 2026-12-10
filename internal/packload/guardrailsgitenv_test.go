@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
-	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 func TestGuardrailsRequiredGitWritesRespectIndexLock(t *testing.T) {
@@ -32,7 +31,7 @@ func runGuardrailsRequiredGitWritesRespectIndexLock(t *testing.T, root string) {
 		t.Fatalf("resolving Git fixture root: %v", err)
 	}
 
-	loaded, problems := MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	loaded, problems := SharedEmbeddedPacks(t)
 	if len(problems) != 0 {
 		t.Fatalf("materializing official packs: %v", problems)
 	}
@@ -142,7 +141,7 @@ func runGuardrailsRequiredGitWritesRespectIndexLock(t *testing.T, root string) {
 }
 
 func TestGuardrailsComposesGitOptionalLocksOnlyWhenSelected(t *testing.T) {
-	loaded, problems := MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	loaded, problems := SharedEmbeddedPacks(t)
 	if len(problems) != 0 {
 		t.Fatalf("materializing official packs: %v", problems)
 	}

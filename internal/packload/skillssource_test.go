@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
-	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // skillsPack writes a pack root with a manifest and returns a loaded Pack.
@@ -163,7 +162,7 @@ func TestSkillsSourceSilentOnAbsentConvention(t *testing.T) {
 // reason). Going through Embedded() here made the test SKIP silently, which a mutation run
 // caught: the noise regression it is meant to guard passed it.
 func TestShippedPacksProduceNoSkillsSourceProblems(t *testing.T) {
-	shipped, probs := MaterializeEmbedded(packs.FS, t.TempDir())
+	shipped, probs := SharedEmbeddedPacks(t)
 	if len(probs) > 0 {
 		t.Fatalf("materializing the shipped packs: %v", probs)
 	}

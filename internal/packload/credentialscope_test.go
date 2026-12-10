@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
-	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // scopePack loads a manifest (and an optional derive.lua) from a temp tree, the way a
@@ -182,7 +181,7 @@ func TestProvidersForDeriveProjectsTheOneKeyVariable(t *testing.T) {
 // static key pair, an SSO pointer), so the gate can scope each to the agent that selected
 // bedrock; a one-key pack keeps its single string.
 func TestTheShippedBedrockProviderClaimsItsCredentialRoutes(t *testing.T) {
-	loaded, problems := MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	loaded, problems := SharedEmbeddedPacks(t)
 	if len(problems) != 0 {
 		t.Fatal(problems)
 	}

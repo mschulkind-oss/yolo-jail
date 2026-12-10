@@ -12,7 +12,6 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
-	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // regionalPack declares a provider that requires a region, and no region of its own — the
@@ -188,7 +187,7 @@ func TestProviderRegionRefusalWordsTheVerdictAndTheHatch(t *testing.T) {
 // packs, so deleting `region_env_name` from packs/bedrock/pack.json fails here as well as at every
 // launch test that selects bedrock with no region.
 func TestTheShippedBedrockProviderRequiresARegion(t *testing.T) {
-	loaded, problems := MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	loaded, problems := SharedEmbeddedPacks(t)
 	if len(problems) != 0 {
 		t.Fatalf("materializing official packs: %v", problems)
 	}

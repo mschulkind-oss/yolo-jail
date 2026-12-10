@@ -235,7 +235,7 @@ func TestTheEmbeddedChannelDeliversAnExecutable(t *testing.T) {
 			info.Mode().Perm(), embeddedProgram)
 	}
 
-	loaded, problems := packload.MaterializeEmbedded(packs.FS, t.TempDir())
+	loaded, problems := packload.SharedEmbeddedPacks(t)
 	if len(problems) > 0 {
 		t.Fatalf("materializing embedded packs: %v", problems)
 	}

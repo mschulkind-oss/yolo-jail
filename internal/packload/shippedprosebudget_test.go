@@ -18,7 +18,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
-	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 const (
@@ -65,7 +64,7 @@ func longestLines(s string, n int) []string {
 
 func materializedShippedPacks(t *testing.T) []*Pack {
 	t.Helper()
-	shipped, probs := MaterializeEmbedded(packs.FS, t.TempDir())
+	shipped, probs := SharedEmbeddedPacks(t)
 	if len(probs) > 0 {
 		t.Fatalf("materializing the shipped packs: %v", probs)
 	}

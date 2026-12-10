@@ -5,11 +5,10 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
-	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 func TestCodexPackLoadPreservesMCPAuthDeclaration(t *testing.T) {
-	loaded, problems := packload.MaterializeEmbedded(packs.FS, t.TempDir())
+	loaded, problems := packload.SharedEmbeddedPacks(t)
 	if len(problems) != 0 {
 		t.Fatalf("strict PackLoad rejected a shipped manifest: %v", problems)
 	}

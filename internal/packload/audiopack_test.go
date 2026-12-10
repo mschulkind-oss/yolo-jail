@@ -32,7 +32,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
-	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // audioPackName is the pack's slug, which is also its directory name under packs/.
@@ -54,7 +53,7 @@ const audioLoopholeName = "audio"
 // That distinction is the one the goSrc/embed traps are about.
 func embeddedAudioPack(t *testing.T) *packload.Pack {
 	t.Helper()
-	loaded, problems := packload.MaterializeEmbedded(packs.FS, t.TempDir())
+	loaded, problems := packload.SharedEmbeddedPacks(t)
 	if len(problems) > 0 {
 		t.Fatalf("materializing embedded packs: %v", problems)
 	}

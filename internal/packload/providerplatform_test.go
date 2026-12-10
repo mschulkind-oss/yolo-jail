@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
-	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 func entryPlatform(t *testing.T, table *jsonx.OrderedMap, name string) string {
@@ -60,7 +59,7 @@ func launchSelection(t *testing.T, packs []*Pack, user *jsonx.OrderedMap, userPr
 // shippedPack is one embedded pack by name, as a launch loads it.
 func shippedPack(t *testing.T, name string) *Pack {
 	t.Helper()
-	loaded, problems := MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	loaded, problems := SharedEmbeddedPacks(t)
 	if len(problems) != 0 {
 		t.Fatalf("materializing official packs: %v", problems)
 	}

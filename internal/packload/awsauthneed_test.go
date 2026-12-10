@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
-	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // awsauthneed_test.go pins who brings Amazon Bedrock into a launch
@@ -22,7 +21,7 @@ import (
 // shippedByName materializes the embedded official set, keyed by pack name.
 func shippedByName(t *testing.T) map[string]*Pack {
 	t.Helper()
-	shipped, problems := MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	shipped, problems := SharedEmbeddedPacks(t)
 	if len(problems) > 0 {
 		t.Fatalf("materializing the shipped packs: %v", problems)
 	}

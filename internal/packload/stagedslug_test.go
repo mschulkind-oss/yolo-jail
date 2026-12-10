@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
-	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // stagedslug_test.go pins Pack.StagedSlug — the key both halves mount a `reads-host`
@@ -63,7 +62,7 @@ func TestStagedSlugIsTheDirectoryNotTheName(t *testing.T) {
 // because it is what makes this change safe, and because a future pack with a `_` in its
 // directory name would break the equality silently.
 func TestEveryEmbeddedPackStagedSlugEqualsItsName(t *testing.T) {
-	got, problems := MaterializeEmbedded(packs.FS, t.TempDir())
+	got, problems := SharedEmbeddedPacks(t)
 	if len(problems) != 0 {
 		t.Fatalf("materializing official packs: %v", problems)
 	}

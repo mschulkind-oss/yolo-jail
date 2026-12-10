@@ -49,6 +49,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -146,28 +147,72 @@ func TestTheDisclosureThatReplacedTheGateIsStillWired(t *testing.T) {
 	}
 }
 
-// walkProductionGo parses every non-test .go file under dir and hands each to fn.
+type parsedGoFile struct {
+	rel  string
+	file *ast.File
+}
+
+var (
+	productionGoCacheMu sync.Mutex
+	productionGoCache   = map[string][]parsedGoFile{}
+)
+
+// walkProductionGo parses every non-test .go file under dir once per directory and hands
+// each cached AST to fn.
 func walkProductionGo(t *testing.T, dir string, fn func(rel string, file *ast.File)) {
 	t.Helper()
-	fset := token.NewFileSet()
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+	productionGoCacheMu.Lock()
+	files, ok := productionGoCache[dir]
+	if !ok {
+		fset := token.NewFileSet()
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			// parser.SkipObjectResolution and no ParseComments: the scan is over identifiers,
+			// and comments recording the deletion must not read as the deletion being undone.
+			parsed, perr := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+			if perr != nil {
+				return perr
+			}
+			files = append(files, parsedGoFile{rel: path, file: parsed})
 			return nil
+		})
+		if err != nil {
+			productionGoCacheMu.Unlock()
+			t.Fatalf("walking/parsing %s: %v", dir, err)
 		}
-		// parser.SkipObjectResolution and no ParseComments: the scan is over identifiers,
-		// and comments recording the deletion must not read as the deletion being undone.
-		parsed, perr := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
-		if perr != nil {
-			t.Fatalf("parsing %s: %v", path, perr)
-		}
-		fn(path, parsed)
-		return nil
+		productionGoCache[dir] = files
+	}
+	productionGoCacheMu.Unlock()
+	for _, f := range files {
+		fn(f.rel, f.file)
+	}
+}
+
+func TestWalkProductionGoCachesParsedFilesAcrossCalls(t *testing.T) {
+	dir := filepath.Join(repoRootFor(t), "packs")
+	var first []*ast.File
+	walkProductionGo(t, dir, func(_ string, file *ast.File) {
+		first = append(first, file)
 	})
-	if err != nil {
-		t.Fatalf("walking %s: %v", dir, err)
+	if len(first) == 0 {
+		t.Fatal("walkProductionGo found no production Go files under packs")
+	}
+	var second []*ast.File
+	walkProductionGo(t, dir, func(_ string, file *ast.File) {
+		second = append(second, file)
+	})
+	if len(first) != len(second) {
+		t.Fatalf("cached file count changed: %d vs %d", len(first), len(second))
+	}
+	for i := range first {
+		if first[i] != second[i] {
+			t.Fatalf("file %d was re-parsed instead of reused from cache", i)
+		}
 	}
 }
 

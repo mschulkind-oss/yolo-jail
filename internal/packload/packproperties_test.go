@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
-	officialpacks "github.com/mschulkind-oss/yolo-jail/packs"
 )
 
 // This file ports the three properties that internal/agents/agents_test.go was really
@@ -20,7 +19,7 @@ import (
 
 func loadAll(t *testing.T) []*packload.Pack {
 	t.Helper()
-	packs, problems := packload.MaterializeEmbedded(officialpacks.FS, t.TempDir())
+	packs, problems := packload.SharedEmbeddedPacks(t)
 	if len(problems) > 0 {
 		t.Fatalf("materializing embedded packs: %v", problems)
 	}
