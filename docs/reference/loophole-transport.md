@@ -399,7 +399,7 @@ startup-reason channel's version, limits and classes are documented above.
 | Preamble frame cap | 4096 bytes | `internal/svcendpoint/preamble.go` |
 | Token frame cap | 4096 bytes | `internal/svcendpoint/token.go` |
 | Pre-request handshake deadline | 5s | `internal/svcendpoint/token.go` |
-| Daemon readiness wait before SIGKILL | 5s | `internal/cli/run` (`serviceReadyTimeoutDefault`) |
+| Daemon readiness wait before SIGKILL | 30s | `internal/cli/run` (`serviceReadyTimeoutDefault`) |
 | Per-jail upstream socket for a fronted daemon | `/tmp/yolo-front-<8hex>-<name>.sock` | `internal/cli/run` (`frontSocketFile`) |
 | Host-scoped rendezvous socket | derived from the loophole name | `paths.HostSingletonSocket` |
 | Per-jail published-endpoint directory | `/tmp/yolo-host-services-<8hex>` | `internal/paths/paths.go` |

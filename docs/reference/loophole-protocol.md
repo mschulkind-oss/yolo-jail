@@ -548,7 +548,7 @@ the values themselves are stated.
 | Token entropy / rendering | 32 CSPRNG bytes → 64 lowercase hex | `internal/svcendpoint/token.go` |
 | Token frame cap (checked before allocation) | 4096 bytes | `internal/svcendpoint/token.go` |
 | Pre-request handshake deadline | 5s | `internal/svcendpoint/token.go` |
-| Daemon readiness wait before SIGKILL | 5s | `internal/cli/run` (`serviceReadyTimeoutDefault`) |
+| Daemon readiness wait before SIGKILL | 30s | `internal/cli/run` (`serviceReadyTimeoutDefault`) |
 | Endpoint file mode / directory mode | owner-only file in an owner-only directory | `internal/svcendpoint/endpointfile.go` |
 | Endpoint file extension | `.endpoint` | `paths.ServiceEndpointExt` |
 | Endpoint env var | `YOLO_SERVICE_<NAME>_ENDPOINT` | `paths.ServiceEnvVarPrefix` / `ServiceEnvVarSuffix` |

@@ -361,6 +361,6 @@ place the numbers themselves are stated.
 | Attempt token | 24 random bytes, hex | `hostservice.NewStartupReasonChannel` |
 | Child fd | 3 | `startExternalService` |
 | Channel variables | `YOLO_HOST_SERVICE_REASON_FD`, `YOLO_HOST_SERVICE_ATTEMPT`, `YOLO_HOST_SERVICE_NAME` | `hostservice.StartupReason*Env` |
-| Per-jail readiness window | 5s | `run.serviceReadyTimeoutDefault` |
+| Per-jail readiness window | 30s | `run.serviceReadyTimeoutDefault` |
 | Per-jail refusing-child exit grace | 1s | `run.refusalExitGrace` |
 | Private snapshot location | `<loophole state dir>/settings-<settings file name>-*`, mode `0600` | `loopholes.WritePrivateSettingsSnapshot` |
