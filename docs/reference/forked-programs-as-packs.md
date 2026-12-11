@@ -29,8 +29,11 @@ covers:
   - internal/cli/run/forkbuild.go
   - internal/cli/run/imageload.go
   - internal/cli/run/keeper.go
+  - internal/cli/run/packrefresh.go
   - internal/cli/run/packs.go
+  - internal/cli/run/preflight.go
   - internal/cli/run/seal.go
+  - internal/config/validate.go
   - internal/entrypoint/buildreceipt.go
   - internal/entrypoint/forklauncher.go
   - internal/entrypoint/sealedbuild.go
@@ -62,6 +65,16 @@ GitHub-hosted Mac (`macos-user.yml`, 2026-11-11, for [FP-D25](#FP-D25)'s hermeti
 cells). UNMEASURED: [FP-D26](#FP-D26)'s sealed-profile `mise` `node_floor` install on a Mac, and
 rerunning the Linux [host-notch measurement](#host-notch-measurement) on the motivating fork and on
 a fork compiling a native addon in the jail.
+
+**Narrowed sealed-build preflight ([`SB-D1`](#SB-D1)–[`SB-D4`](#SB-D4)):** graduated here
+2026-12-11 (verified against `ca27ad030`, landed in `00299611d`, `38eecafaf`, and `ca27ad030`,
+with installer-capture narrowing and narrowed-seal briefing skip in `1f90b8810`;
+`sealed-build-jail-preflight.md` and its companion plan deleted). Event-driven unit tests pin the
+production call sites (`TestRefreshPacksSkipsNarrowedSealedBuildJails`,
+`TestValidateConfigSealedBuildSkipsPackProbingAndWithheldValidators`,
+`TestValidateConfigSealedBuildKeepsCoreConfigValidation`,
+`TestSealedBuildSkipsSealWithheldConfigValidation`,
+`TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing`).
 
 A **forked program** is a `program` contribution using `via: "source"` (`knownVias` in
 [`contributes.go`](../../internal/packdecl/contributes.go)): a pack declares a pinned git source
@@ -227,8 +240,41 @@ never receives host credentials ([FP-D9](#FP-D9), [FP-D11](#FP-D11), [FP-D13](#F
   per-build GC-root link, and (when `node_floor` exceeds the darwin floor's Node) installs that
   Node via `mise` into a sibling `<capture root>/fork-<id>/mise` directory outside `home/` before
   running the build command ([FP-D26](#FP-D26)).
-- **Installer capture parity:** since 2026-11-27 (`captureSeal.installer`), `yolo capture` of a
-  vendor installer program is sealed the same way (over the full pack selection).
+- **Installer capture parity:** `yolo capture` of a vendor installer program is sealed the same way
+  (`captureSeal{installer: true, only: []string{target.Pack}}` since `1f90b8810`, narrowed to the
+  target pack and its transitive needs; originally sealed over the full pack selection on
+  2026-11-27).
+- **Narrowed sealed-build preflight fast path ([`SB-D1`](#SB-D1)–[`SB-D4`](#SB-D4)):** whenever a
+  launch is both sealed and selection-narrowed (`Options.Sealed && Options.selectionNarrowed()`,
+  where `selectionNarrowed()` is `Options.OnlyPacks != nil` in [`seal.go`](../../internal/cli/run/seal.go))
+  — covering pack-tree program builds, plain and patched fork builds, patched extension builds,
+  narrowed installer captures, and ordinary npm capture producers (`OnlyPacks: []string{}`) — the
+  child launch skips host-wide work its parent act already performed while preserving strict core
+  validation and every isolation invariant:
+  - **No host-wide pack refresh (`internal/cli/run/packrefresh.go`):** `(o *Options) refreshPacks()`
+    returns early without calling `refreshConfiguredPacks`, touching the pack store or lockfile,
+    spawning `git`, or emitting `launch.refresh_configured_packs` (matching `o.DryRun`,
+    [`SB-D3`](#SB-D3)). Unsealed launches, `yolo check`, `yolo config check`, and any un-narrowed
+    sealed launch (`OnlyPacks == nil`) still refresh normally.
+  - **Narrowed config validation (`internal/cli/run/preflight.go`, `internal/config/validate.go`):**
+    `loadAndValidateConfig()` keeps strict TOML/JSONC loading (`LoadConfigWithSourcesAndTrial`) and
+    keeps emitting `launch.probe.config` ([`SB-D3`](#SB-D3)), passes a `nil` `LoopholeResolver`,
+    skips `config.AllowPackSwitchErrors()`, and calls `config.ValidateConfigWithOptions` with
+    `ValidationOptions{LaunchMode: true, SealedBuild: true}` ([`SB-D2`](#SB-D2)). Pure in-memory
+    core config checks (`reportUnknownKeys`, `validatePackages`, `validateSetups`,
+    `validateResources`, `ValidateResourceGroups`, `validateSecurity`, `validateNetwork`,
+    `validatePerfLogging`, etc.) stay active, while `newValidationMemo` and the pack-probing or
+    seal-withheld validators (`validateMountsWithMemo`, loophole/broker/HTTP-proxy/allowance
+    validators, `validatePackMCPServersWithMemo`, `validateProfileWithMemo`,
+    `validateWritableHomeDirs*`, `validateHostFilesWithMemo`, `validateLocalClones`,
+    `validateProvisionersWithMemo`, `validatePacks`) are skipped. `UnmetCapabilities` is already
+    skipped under `o.selectionNarrowed()` ([`PPX-D39`](pi-extensions.md#PPX-D39)), and
+    `runContainer` also skips briefing composition (`launch.refresh_jail_briefings`) when
+    `o.Sealed && o.selectionNarrowed()` (`1f90b8810`).
+  - **Fail-closed target staging and unchanged seal:** a missing, unresolvable, or broken pack named
+    in `OnlyPacks` still fails closed in `o.stagePacks(cname)`, and no `seal.go` crossing guard is
+    weakened. No quiet mode ([`OQ-RO3`](report-tiers.md#why-its-this-way)) and no new `YOLO_*`
+    environment dial exist for this path ([`SB-D3`](#SB-D3)).
 
 ### Build receipt identity and selection
 
@@ -386,8 +432,10 @@ checked before trusting it on a host:
 implementation decisions (reversible), with [FP-D18](#FP-D18) applying the owner's [`OQ-PF1`](pack-system.md#oq-pf1)
 ruling to forks (superseding [FP-D7](#FP-D7)), [FP-D19](#FP-D19) recording [OQ-FP10](#OQ-FP10) (superseding [FP-D9](#FP-D9)'s
 keeping of `mise_tools`), [FP-D24](#FP-D24) amending [FP-D16](#FP-D16) for macOS, [FP-D25](#FP-D25) recording the owner's
-2026-10-16 ruling for patched forks on `macos-user`, and [FP-D26](#FP-D26) settling [OQ-FP11](#OQ-FP11) as a designer
-decision (reversible by the owner).
+2026-10-16 ruling for patched forks on `macos-user`, [FP-D26](#FP-D26) settling [OQ-FP11](#OQ-FP11) as a designer
+decision (reversible by the owner), and [SB-D1](#SB-D1)–[SB-D4](#SB-D4) recording designer decisions
+from an operator request (2026-12-08, reversible by the owner) for the narrowed sealed-build preflight
+fast path.
 
 | ID | Ruling / Decision | Date | Where |
 | :--- | :--- | :--- | :--- |
@@ -427,3 +475,7 @@ decision (reversible by the owner).
 | <a id="FP-D24"></a>FP-D24 | *Implementation decision under the owner's 2026-10-04 delegation; reversible; amends [FP-D16](#FP-D16) for macOS.* **On macOS, plain fork builds run natively for darwin as the `macos-user` sandbox account under `SeatbeltSealedCaptureProfile`** (denying loopback and the nix daemon socket), in `<capture root>/fork-<id>`, with a per-build toolchain GC-root link (`darwinpkg.MaterializeFloorAt`, `macosuser.RunForkBuildAct`, `runSealedMacosUser`). Measured on developer Mac 2026-10-17 | 2026-10-05 | [The sealed build](#the-sealed-build), [Notch coverage](#notch-coverage) |
 | <a id="FP-D25"></a>FP-D25 | **Owner ruling (2026-10-16); amends [FP-D24](#FP-D24) and [FP-D3](#FP-D3).** *"Patched forks definitely need to work on macOS user. Sure, we can refuse until then, but let's fix it now ASAP."* **A `macos-user` launch runs the fork-build slot and stages darwin builds for both plain and patched forks** ([`patched-forks.md` `PF-D97`](patched-forks.md#PF-D97)). Missing builds still refuse under [`JR-D6`](program-readiness.md#JR-D6). Measured on developer Mac 2026-10-17 and GitHub-hosted Mac CI 2026-11-11 | 2026-10-16 | [Notch coverage](#notch-coverage) |
 | <a id="FP-D26"></a><a id="OQ-FP11"></a>FP-D26 ([OQ-FP11](#OQ-FP11)) | *Designer decision (reversible by the owner).* **On a Mac fork build, install the resolved program's `node_floor` before the build line whenever the darwin floor's Node does not already satisfy it, into a sibling `<capture root>/fork-<id>/mise` directory outside `home/`.** Mirrors container builds ([FP-D9](#FP-D9), [FP-D19](#FP-D19)): user `mise_tools` stay excluded, no `mise` run occurs when the darwin floor already satisfies `node_floor`, and a `mise` install failure fails the build before running the build line (`packload.Fork.NodeFloor`, `macosuser.ForkBuildOptions.NodeFloor`, `ForkBuildMiseDir`, `ForkBuildScriptWithNodeFloor`). Rejected: refusing before building, or running on the older Node. **UNMEASURED** on a Mac | 2026-12-02 | [The sealed build](#the-sealed-build), [Notch coverage](#notch-coverage) |
+| <a id="SB-D1"></a>SB-D1 | *Designer decision from operator request (reversible by the owner).* **Gate both the pack-refresh skip and the sealed-build config-validation fast path on `Options.Sealed && Options.selectionNarrowed()` (`Options.OnlyPacks != nil`).** Covers pack-tree program builds, plain/patched fork builds, patched extension builds, narrowed installer captures, and ordinary npm capture producers (`OnlyPacks: []string{}`). Unsealed launches, `yolo check`, `yolo config check`, and un-narrowed sealed launches (`OnlyPacks == nil`) keep full refresh and full validation. Rejected: gating on bare `Options.Sealed` (would skip refresh on any un-narrowed sealed launch). Landed in `00299611d` and `ca27ad030` | 2026-12-08 | [The sealed build](#the-sealed-build) |
+| <a id="SB-D2"></a>SB-D2 | *Designer decision from operator request (reversible by the owner).* **Under `ValidationOptions{LaunchMode: true, SealedBuild: true}`, keep strict config loading and pure in-memory core config validation (`packages`, unknown keys, `setup`/`setups`, `resources`, `security`, `perf_logging`, `network` shape, etc.), pass a `nil` `LoopholeResolver`, skip `AllowPackSwitchErrors()`, and skip `newValidationMemo` plus the pack-probing and seal-withheld validators.** Target pack(s) in `OnlyPacks` continue to be resolved and fail-closed validated by `stagePacks`. All `seal.go` isolation invariants stay untouched. Rejected: skipping `loadAndValidateConfig()` entirely (would drop strict syntax/schema checks on `packages` and core keys read by the build launch). Landed in `38eecafaf` and `ca27ad030` | 2026-12-08 | [The sealed build](#the-sealed-build) |
+| <a id="SB-D3"></a>SB-D3 | *Designer decision from operator request (reversible by the owner).* **Omit `launch.refresh_configured_packs` when `refreshPacks()` skips (matching `DryRun`), and keep emitting `launch.probe.config` so perf logs honestly report the reduced pre-container overhead.** No quiet flag ([`OQ-RO3`](report-tiers.md#why-its-this-way)) and no new `YOLO_*` dial. Landed in `00299611d` and `ca27ad030` | 2026-12-08 | [The sealed build](#the-sealed-build) |
+| <a id="SB-D4"></a>SB-D4 | *Designer decision from operator request (reversible by the owner).* **Pin production call sites with event-driven unit tests proving zero unrelated pack refreshes and zero unrelated pack probes under `Sealed && OnlyPacks != nil`, with no wall-clock timing pass conditions.** Pre-container overhead reduction (<2s vs. ~72s on a warm host with many configured git packs) is an observable operator outcome verified in perf logs rather than a fragile unit-test timeout. Landed in `00299611d`, `38eecafaf`, and `ca27ad030` | 2026-12-08 | [The sealed build](#the-sealed-build) |

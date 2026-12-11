@@ -260,7 +260,10 @@ two changes ([PPX-D5](#PPX-D5), [PPX-D20](#PPX-D20)):
   base ([FP-D9](forked-programs-as-packs.md#FP-D9)), and carries the base of every fork
   that pack declares, and in turn every base those bases fork ([PPX-D39](#PPX-D39)). The launch gates
   that ask whether another selected pack provides what one names do not run there, since the
-  narrowing is what dropped that pack, and its boot renders no pack-declared surface and runs no pack
+  narrowing is what dropped that pack; narrowed sealed build jails (`Options.Sealed && Options.selectionNarrowed()`)
+  also skip host-wide pack refresh and pack-probing config validation while keeping core config
+  validation and fail-closed target staging ([SB-D1](forked-programs-as-packs.md#SB-D1)–[SB-D4](forked-programs-as-packs.md#SB-D4));
+  and its boot renders no pack-declared surface and runs no pack
   hook, since it runs no agent ([PPX-D41](#PPX-D41)). The toolchain is the image's `/bin/node` and
   `/bin/npm`, recorded beside the build; a build that needs another says so in its own `build` line.
 - **One fixed final step.** After `build`, if any, the jail copies the checkout, links kept as links,
