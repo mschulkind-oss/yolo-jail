@@ -323,6 +323,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     opt-out; waits on owner ruling for [OQ-PSM1](../design/per-side-shadow-mounts.md#OQ-PSM1) before expanding
     [the companion plan seed](../design/per-side-shadow-mounts-plan.md).
 
+22. [GitHub broker read-only view for uncreated or public repositories (`GPR-D1`–`GPR-D3`)](../design/github-broker-public-repo-view.md) —
+    keep host GitHub credentials strictly inside the approved repository scope, document the boundary and
+    unauthenticated `https://api.github.com/repos/<owner>/<repo>` public-check path in `yolo-gh`, and settle
+    whether `github-broker` stays strictly scope-fenced with clearer refusal guidance or adds a
+    credential-free anonymous REST fallback; waits on owner ruling for
+    [OQ-GPR1](../design/github-broker-public-repo-view.md#OQ-GPR1) before expanding
+    [the companion plan seed](../design/github-broker-public-repo-view-plan.md).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
