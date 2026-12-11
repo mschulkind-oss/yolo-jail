@@ -324,6 +324,15 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     GitHub write cells, refuse `--local` and `--ask` on `yolo request github working-set`, and
     update `requestUsage`, `docs/reference/config/editing.md`, and `internal/cli` unit tests.
 
+20. [macos-user staged `home-overlay` and `ctx` reclaim and APFS-cloned staging (`MSO-D1`–`MSO-D3`)](../design/macos-staged-overlay-reclaim.md#4-decision-ledger) —
+    `DECIDED` (`MSO-D1`–`MSO-D3`, designer decisions from operator request YOLO-JAIL-45, 2026-12-11,
+    reversible by the owner): execute Tasks `t1`–`t3` in
+    [the companion build plan](../design/macos-staged-overlay-reclaim-plan.md) to add fail-closed,
+    liveness-gated `macosuser.PruneStagedHomeOverlays` and `macosuser.PruneStagedCtx` reclaimers,
+    wire them into `yolo prune` / `yolo prune --apply` and `yolo stores`, and stage `home-overlay`
+    via APFS `clonefile(2)` with regular-copy fallback while preserving
+    [`GC-D1`](../design/automatic-store-gc.md#GC-D1) automatic-maintenance follow-up.
+
 21. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
     document in-session `Device or resource busy` (`EBUSY`) on `rm -rf .venv` / `node_modules` inside running
     container jails (no runtime unmount) and settle whether default `.venv` and `node_modules` shadow mounts
