@@ -2,10 +2,13 @@ package image
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
 // The macOS nightly has been red on ONE cause since 2026-09-09, and these tests
@@ -469,5 +472,218 @@ func TestReportFallsBackToOutWhenUnset(t *testing.T) {
 	}
 	if got := out.String(); !strings.Contains(got, "Image build skipped") {
 		t.Errorf("with Report unset the disclosure must still reach Out; got:\n%s", got)
+	}
+}
+
+func TestImageIdentityCacheKeySensitivityAndInputs(t *testing.T) {
+	dir := t.TempDir()
+	writeFlakePair(t, dir, "{ outputs = _: {}; }\n", `{"version":7}`)
+
+	base := imageIdentityCacheKey(dir)
+	if len(base) != 64 || strings.TrimLeft(base, "0123456789abcdef") != "" {
+		t.Fatalf("imageIdentityCacheKey = %q, want 64-char lowercase hex", base)
+	}
+	if again := imageIdentityCacheKey(dir); again != base {
+		t.Fatalf("imageIdentityCacheKey is not deterministic: %q != %q", again, base)
+	}
+
+	otherNix := t.TempDir()
+	writeFlakePair(t, otherNix, "{ outputs = _: { a = 1; }; }\n", `{"version":7}`)
+	if k := imageIdentityCacheKey(otherNix); k == base {
+		t.Errorf("key did not change when flake.nix changed: %q", k)
+	}
+
+	otherLock := t.TempDir()
+	writeFlakePair(t, otherLock, "{ outputs = _: {}; }\n", `{"version":8}`)
+	if k := imageIdentityCacheKey(otherLock); k == base {
+		t.Errorf("key did not change when flake.lock changed: %q", k)
+	}
+
+	if got := imageIdentityCacheKey(""); got != "" {
+		t.Errorf("empty repoRoot key = %q, want empty", got)
+	}
+
+	noLock := t.TempDir()
+	if err := os.WriteFile(filepath.Join(noLock, "flake.nix"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := imageIdentityCacheKey(noLock); got != "" {
+		t.Errorf("missing flake.lock key = %q, want empty", got)
+	}
+
+	noNix := t.TempDir()
+	if err := os.WriteFile(filepath.Join(noNix, "flake.lock"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := imageIdentityCacheKey(noNix); got != "" {
+		t.Errorf("missing flake.nix key = %q, want empty", got)
+	}
+
+	unreadable := t.TempDir()
+	if err := os.Mkdir(filepath.Join(unreadable, "flake.nix"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(unreadable, "flake.lock"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := imageIdentityCacheKey(unreadable); got != "" {
+		t.Errorf("directory flake.nix key = %q, want empty", got)
+	}
+}
+
+func TestEvalImageIdentityCacheHitSkipsNixAndInvalidatesOnFlakeChange(t *testing.T) {
+	bd := withBuildDir(t)
+	repoRoot := t.TempDir()
+	writeFlakePair(t, repoRoot, "{ outputs = _: {}; }\n", `{"version":7}`)
+
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	writeScript(t, filepath.Join(bin, "nix"), "printf '%s\\n' "+shquote.Quote(testIdentity))
+
+	// Cold miss invokes nix and writes cache record.
+	got, ok := EvalImageIdentity(repoRoot)
+	if !ok || got != testIdentity {
+		t.Fatalf("cold EvalImageIdentity = (%q, %v), want (%q, true)", got, ok, testIdentity)
+	}
+	key := imageIdentityCacheKey(repoRoot)
+	if key == "" {
+		t.Fatal("expected non-empty image identity cache key")
+	}
+	cacheFile := filepath.Join(bd, "image-identities", key)
+	if data, err := os.ReadFile(cacheFile); err != nil || string(data) != testIdentity+"\n" {
+		t.Fatalf("cache file = (%q, %v), want %q", string(data), err, testIdentity+"\n")
+	}
+
+	// Replace nix with a tripwire that fails if invoked.
+	nixInvoked := filepath.Join(t.TempDir(), "nix-ran")
+	writeScript(t, filepath.Join(bin, "nix"), "touch "+shquote.Quote(nixInvoked)+"; exit 1")
+
+	got, ok = EvalImageIdentity(repoRoot)
+	if !ok || got != testIdentity {
+		t.Fatalf("warm EvalImageIdentity = (%q, %v), want (%q, true)", got, ok, testIdentity)
+	}
+	if _, err := os.Stat(nixInvoked); err == nil {
+		t.Fatal("cache hit invoked nix")
+	}
+
+	// Cancelled context does not return a cached hit.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got, ok := EvalImageIdentityContext(ctx, repoRoot); ok || got != "" {
+		t.Fatalf("cancelled EvalImageIdentityContext = (%q, %v), want (\"\", false)", got, ok)
+	}
+
+	// Changing flake.nix invalidates the cache key and invokes nix again.
+	writeFlakePair(t, repoRoot, "{ outputs = _: { changed = true; }; }\n", `{"version":7}`)
+	writeScript(t, filepath.Join(bin, "nix"), "printf '%s\\n' "+shquote.Quote(otherIdentity))
+	got, ok = EvalImageIdentity(repoRoot)
+	if !ok || got != otherIdentity {
+		t.Fatalf("changed flake EvalImageIdentity = (%q, %v), want (%q, true)", got, ok, otherIdentity)
+	}
+}
+
+func TestWarmPackagesLaunchSkipsNixEvalWhenFlakeUnchanged(t *testing.T) {
+	withBuildDir(t)
+	repoRoot := t.TempDir()
+	writeFlakePair(t, repoRoot, "{ outputs = _: {}; }\n", `{"version":7}`)
+
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	nixInvoked := filepath.Join(t.TempDir(), "nix-ran")
+	writeScript(t, filepath.Join(bin, "nix"), "touch "+shquote.Quote(nixInvoked)+"; printf '%s\\n' "+shquote.Quote(testIdentity))
+
+	var out bytes.Buffer
+	f := newFakeRuntime()
+	o := c2Opts("podman", storeManifest(t, "built-image"), f, &out)
+	o.RepoRoot = repoRoot
+	o.ExtraPackages = []any{"ripgrep"}
+	o.EvalIdentity = nil // exercise the default EvalImageIdentity wiring
+	o.LookupEnv = func(string) (string, bool) { return "", false }
+	o.StorePathValid = func(string) bool { return true }
+	builds := 0
+	build := o.BuildStorePath
+	o.BuildStorePath = func(r string, p []any, l string) (string, []string) { builds++; return build(r, p, l) }
+
+	// Cold launch evaluates identity via nix, builds, and caches both.
+	first := AutoLoadImage(o)
+	if !first.OK || builds != 1 {
+		t.Fatalf("cold AutoLoadImage = %+v builds=%d\n%s", first, builds, out.String())
+	}
+	if _, err := os.Stat(nixInvoked); err != nil {
+		t.Fatalf("expected cold launch to invoke nix: %v", err)
+	}
+	if err := os.Remove(nixInvoked); err != nil {
+		t.Fatal(err)
+	}
+
+	// Replace nix with a failing tripwire so any nix invocation fails the launch.
+	writeScript(t, filepath.Join(bin, "nix"), "touch "+shquote.Quote(nixInvoked)+"; exit 1")
+
+	// Warm launch with packages skips both nix eval .#imageIdentity and the image build.
+	second := AutoLoadImage(o)
+	if !second.OK || builds != 1 || second.StorePath != first.StorePath {
+		t.Fatalf("warm AutoLoadImage = %+v builds=%d\n%s", second, builds, out.String())
+	}
+	if _, err := os.Stat(nixInvoked); err == nil {
+		t.Fatal("warm packages launch spawned nix eval .#imageIdentity")
+	}
+}
+
+func TestEvalImageIdentityFallsBackToNixOnInvalidCache(t *testing.T) {
+	cases := []struct {
+		name  string
+		entry string
+	}{
+		{name: "empty", entry: ""},
+		{name: "invalid format", entry: "not-an-identity"},
+		{name: "short hex", entry: "sha256:abcd"},
+		{name: "wrong algo", entry: "md5:" + strings.Repeat("a", 32)},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			withBuildDir(t)
+			repoRoot := t.TempDir()
+			writeFlakePair(t, repoRoot, "{ outputs = _: {}; }\n", `{"version":7}`)
+			key := imageIdentityCacheKey(repoRoot)
+			writeImageIdentityCache(key, tc.entry)
+
+			bin := t.TempDir()
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			nixInvoked := filepath.Join(t.TempDir(), "nix-ran")
+			writeScript(t, filepath.Join(bin, "nix"), "touch "+shquote.Quote(nixInvoked)+"; printf '%s\\n' "+shquote.Quote(testIdentity))
+
+			got, ok := EvalImageIdentity(repoRoot)
+			if !ok || got != testIdentity {
+				t.Fatalf("EvalImageIdentity = (%q, %v), want (%q, true)", got, ok, testIdentity)
+			}
+			if _, err := os.Stat(nixInvoked); err != nil {
+				t.Fatalf("expected invalid cache entry %q to invoke nix: %v", tc.entry, err)
+			}
+			if data, err := os.ReadFile(imageIdentityCachePath(key)); err != nil || string(data) != testIdentity+"\n" {
+				t.Errorf("cache not overwritten with evaluated identity: (%q, %v)", string(data), err)
+			}
+		})
+	}
+}
+
+func TestEvalImageIdentitySurvivesUnwritableCacheDir(t *testing.T) {
+	bd := withBuildDir(t)
+	if err := os.MkdirAll(bd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bd, "image-identities"), []byte("blocker"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	repoRoot := t.TempDir()
+	writeFlakePair(t, repoRoot, "{ outputs = _: {}; }\n", `{"version":7}`)
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	writeScript(t, filepath.Join(bin, "nix"), "printf '%s\\n' "+shquote.Quote(testIdentity))
+
+	got, ok := EvalImageIdentity(repoRoot)
+	if !ok || got != testIdentity {
+		t.Fatalf("EvalImageIdentity = (%q, %v), want (%q, true)", got, ok, testIdentity)
 	}
 }

@@ -3,6 +3,9 @@ package image
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
@@ -264,12 +267,86 @@ func EvalImageIdentity(repoRoot string) (string, bool) {
 	return EvalImageIdentityContext(context.Background(), repoRoot)
 }
 
+// imageIdentityCacheKey computes the SHA-256 hex cache key from flake.nix and
+// flake.lock without spawning any subprocesses. Returns "" when repoRoot is
+// empty or either flake file is unreadable.
+func imageIdentityCacheKey(repoRoot string) string {
+	if repoRoot == "" {
+		return ""
+	}
+	flakeNix, err := os.ReadFile(filepath.Join(repoRoot, "flake.nix"))
+	if err != nil {
+		return ""
+	}
+	flakeLock, err := os.ReadFile(filepath.Join(repoRoot, "flake.lock"))
+	if err != nil {
+		return ""
+	}
+	nixSum := sha256.Sum256(flakeNix)
+	lockSum := sha256.Sum256(flakeLock)
+	input, err := json.Marshal([]string{
+		hex.EncodeToString(nixSum[:]),
+		hex.EncodeToString(lockSum[:]),
+	})
+	if err != nil {
+		return ""
+	}
+	digest := sha256.Sum256(input)
+	return hex.EncodeToString(digest[:])
+}
+
+func imageIdentityCachePath(key string) string {
+	return filepath.Join(paths.BuildDir(), "image-identities", key)
+}
+
+func cachedImageIdentity(key string) (string, bool) {
+	if key == "" {
+		return "", false
+	}
+	data, err := os.ReadFile(imageIdentityCachePath(key))
+	if err != nil {
+		return "", false
+	}
+	return ParseImageIdentity(string(data))
+}
+
+// writeImageIdentityCache atomically persists identity under key. Write
+// failures are ignored so an unwritable build dir never blocks image delivery.
+func writeImageIdentityCache(key, identity string) {
+	if key == "" || identity == "" {
+		return
+	}
+	path := imageIdentityCachePath(key)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	f, err := os.CreateTemp(dir, ".identity-*")
+	if err != nil {
+		return
+	}
+	defer os.Remove(f.Name())
+	_ = f.Chmod(0o644)
+	if _, err := f.WriteString(identity + "\n"); err != nil {
+		_ = f.Close()
+		return
+	}
+	if err := f.Close(); err != nil {
+		return
+	}
+	_ = os.Rename(f.Name(), path)
+}
+
 // EvalImageIdentityContext is EvalImageIdentity ending with ctx: a cancel interrupts the eval as a
 // Ctrl-C would (interruptOnCancel), and it answers ok=false. A launch's prewarm evaluates through
 // it, so the launch's return ends an eval nothing will read (internal/cli/run's imageprewarm.go).
 func EvalImageIdentityContext(ctx context.Context, repoRoot string) (string, bool) {
-	if repoRoot == "" {
+	if repoRoot == "" || ctx.Err() != nil {
 		return "", false
+	}
+	key := imageIdentityCacheKey(repoRoot)
+	if id, ok := cachedImageIdentity(key); ok {
+		return id, true
 	}
 	ctx, cancel := context.WithTimeout(ctx, imageIdentityEvalTimeout)
 	defer cancel()
@@ -288,7 +365,11 @@ func EvalImageIdentityContext(ctx context.Context, repoRoot string) (string, boo
 	if err := nixchildren.Run(cmd); err != nil {
 		return "", false
 	}
-	return ParseImageIdentity(out.String())
+	id, ok := ParseImageIdentity(out.String())
+	if ok {
+		writeImageIdentityCache(key, id)
+	}
+	return id, ok
 }
 
 // stockInputs reports whether THIS launch is asking for a stock image: the
