@@ -42,6 +42,10 @@ var colorEmitters = map[string]string{
 		"rows: emitted only when the caller set Live, and the dim SGR only when Plain is unset, " +
 		"which the run pipeline sets from tty.NoColor; Live already requires a terminal " +
 		"(run.progressConfig)",
+	"internal/cli/run/launchprogress.go": "the launch progress line's cursor control and " +
+		"erase-line (CR, CSI K, CSI nA): not color, emitted only when progressConfig set " +
+		"Live (a terminal stderr that is not TERM=dumb), and Plain comes from tty.NoColor " +
+		"over the launch environment",
 	"internal/cli/approvepick.go": "interactive approval picker terminal control sequences; " +
 		"runs only on an interactive TTY",
 	"internal/ttyproxy/pastekey.go": "bracketed-paste escape sequences written to the child PTY; " +
