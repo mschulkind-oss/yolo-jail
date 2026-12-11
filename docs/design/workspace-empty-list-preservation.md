@@ -2,7 +2,7 @@
 title: "Stop workspace empty lists from wiping user-scope config"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Execute Tasks t1–t4 in workspace-empty-list-preservation-plan.md (policy split, scope-boundary merge unification, yolo check and yolo config why alignment, regression tests, and docs/reference/config updates)"
 tags: [config, merge, scopes, toml, workspace, user-config]
 summary: "Owner ruling (2026-12-08) and settled design: across the user-to-workspace scope boundary, an explicit empty list ([]) in a workspace config (yolo-jail.toml, yolo-jail.local.toml, or their includes) never wipes user-scope additive lists (mounts, install.nix, env.files, env.sources, machine.ports, packs, etc.). Intra-user-scope resets, intra-workspace-scope resets (including call_roots.* and requests.*), and intentional cross-scope overrides (security.blocked_tools = [] and per-entry nested lists) stay intact."

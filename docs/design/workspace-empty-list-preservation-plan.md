@@ -2,7 +2,7 @@
 title: "Workspace empty-list preservation: build hand-off"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Tasks t1–t4 in order (removal policy split, scope-boundary merge unification, yolo check and yolo config why alignment, regression tests, and docs/reference/config updates)"
 depends-on:
