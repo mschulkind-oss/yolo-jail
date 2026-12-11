@@ -378,6 +378,24 @@ export PATH="$HOME/.local/bin:$NPM_CONFIG_PREFIX/bin:__YOLO_MISE_SHIMS__:$GOBIN:
 # Baked, never read from the environment: see receiptsFile.
 _YOLO_RECEIPTS=__YOLO_RECEIPTS_FILE__
 ` + receiptShellFns + `
+# _yolo_now_ms sets _NOW_MS: milliseconds from EPOCHREALTIME (bash 5), else whole seconds x 1000
+# from SECONDS (stock macOS bash 3.2), so a difference of two readings is a duration either way.
+# _yolo_provision_perf PHASE PROGRAM START_MS RC appends one <phase>\t<program>\t<ms>\t<rc> line to
+# the file YOLO_PROVISION_PERF_LOG names (provision.Script exports it) and never fails.
+_yolo_now_ms() {
+    if [ -n "${EPOCHREALTIME:-}" ]; then
+        local _us="${EPOCHREALTIME//[!0-9]/}"
+        _NOW_MS=$((10#$_us / 1000))
+    else
+        _NOW_MS=$((SECONDS * 1000))
+    fi
+}
+_yolo_provision_perf() {
+    [ -n "${YOLO_PROVISION_PERF_LOG:-}" ] || return 0
+    _yolo_now_ms
+    { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$((_NOW_MS - $3))" "$4"; } 2>/dev/null >> "$YOLO_PROVISION_PERF_LOG" || true
+    return 0
+}
 # Initialize the font cache (once per launch, not per shell session). NOT -f: forcing
 # a rebuild marks every cache dir changed, and fc-cache then sleeps 2 s so later mtimes
 # are distinguishable (fc-cache.c) -- 2.0 s of wall time and ~0 CPU on every launch,
@@ -523,36 +541,65 @@ _yolo_ready_error() {
     fi
     return 0
 }
-# _yolo_ready BIN WHO runs BIN's launcher in install-only mode, its output shown as it comes,
-# and records WHO and the install's error when it leaves nothing to run.
+# _yolo_ready BIN WHO MODE [SLOT] runs BIN's launcher in install-only mode, its output shown as it
+# comes, and records WHO and the install's error when it leaves nothing to run.
+#
+# With SLOT and a staging directory (_yolo_ready_dir, set by a parallel lane run), the call is
+# QUIET and writes only files: its output to $dir/SLOT.out and its failure summary to
+# $dir/SLOT.fail, which the parent replays in declaration order (_yolo_ready_replay).
 _yolo_ready() {
-    local _bin="$1" _who="$2" _update="${3:-0}" _out _rc=0 _err="" _line _phase_start=$SECONDS
+    local _bin="$1" _who="$2" _update="${3:-0}" _slot="${4:-}" _out _rc=0 _err="" _line _f="" _t0
+    _yolo_now_ms; _t0=$_NOW_MS
     _yolo_phase_perf readiness "$_bin" start foreground 0 pending
-    _out=$(mktemp "${TMPDIR:-/tmp}/yolo-ready.XXXXXX" 2>/dev/null) || _out=""
-    if [ -n "$_out" ]; then
-        YOLO_PACK_UPDATE="$_update" YOLO_INSTALL_ONLY=1 "$_YOLO_LAUNCH_DIR/$_bin" </dev/null 2>&1 | tee "$_out" >&2
-        _rc=${PIPESTATUS[0]}
+    if [ -n "$_slot" ] && [ -n "${_yolo_ready_dir:-}" ]; then
+        _out="$_yolo_ready_dir/$_slot.out"
+        YOLO_PACK_UPDATE="$_update" YOLO_INSTALL_ONLY=1 "$_YOLO_LAUNCH_DIR/$_bin" </dev/null >"$_out" 2>&1 || _rc=$?
     else
-        YOLO_PACK_UPDATE="$_update" YOLO_INSTALL_ONLY=1 "$_YOLO_LAUNCH_DIR/$_bin" </dev/null >&2 2>&1 || _rc=$?
+        _slot=""
+        _out=$(mktemp "${TMPDIR:-/tmp}/yolo-ready.XXXXXX" 2>/dev/null) || _out=""
+        if [ -n "$_out" ]; then
+            YOLO_PACK_UPDATE="$_update" YOLO_INSTALL_ONLY=1 "$_YOLO_LAUNCH_DIR/$_bin" </dev/null 2>&1 | tee "$_out" >&2
+            _rc=${PIPESTATUS[0]}
+        else
+            YOLO_PACK_UPDATE="$_update" YOLO_INSTALL_ONLY=1 "$_YOLO_LAUNCH_DIR/$_bin" </dev/null >&2 2>&1 || _rc=$?
+        fi
     fi
-    _yolo_phase_perf readiness "$_bin" end foreground "$((SECONDS - _phase_start))" "$_rc"
+    _yolo_now_ms
+    _yolo_phase_perf readiness "$_bin" end foreground "$(((_NOW_MS - _t0) / 1000))" "$_rc"
+    _yolo_provision_perf launcher_install "$_bin" "$_t0" "$_rc"
     if [ "$_rc" = 0 ]; then
-        if [ -n "$_out" ]; then rm -f "$_out"; fi
+        if [ -n "$_out" ] && [ -z "$_slot" ]; then rm -f "$_out"; fi
         return 0
     fi
     if [ -n "$_out" ]; then
         _err=$(_yolo_ready_error "$_out")
-        rm -f "$_out"
+        if [ -z "$_slot" ]; then rm -f "$_out"; fi
     fi
-    _yolo_ready_failed="${_yolo_ready_failed}      $_who: its install exited $_rc"$'\n'
+    _f="      $_who: its install exited $_rc"$'\n'
     if [ -n "$_err" ]; then
         while IFS= read -r _line; do
-            _yolo_ready_failed="${_yolo_ready_failed}          $_line"$'\n'
+            _f="${_f}          $_line"$'\n'
         done <<YOLO_READY_EOF
 $_err
 YOLO_READY_EOF
     fi
+    if [ -n "$_slot" ]; then
+        printf '%s' "$_f" > "$_yolo_ready_dir/$_slot.fail" 2>/dev/null || true
+    else
+        _yolo_ready_failed="${_yolo_ready_failed}${_f}"
+    fi
     return 0
+}
+# _yolo_ready_replay DIR N replays the quiet calls' output and failure summaries for slots 0..N-1
+# in DECLARATION order, whatever order the lanes finished in, and removes DIR.
+_yolo_ready_replay() {
+    local _d="$1" _i=0 _n="$2"
+    while [ "$_i" -lt "$_n" ]; do
+        if [ -f "$_d/$_i.out" ]; then cat "$_d/$_i.out" >&2; fi
+        if [ -f "$_d/$_i.fail" ]; then _yolo_ready_failed="${_yolo_ready_failed}$(cat "$_d/$_i.fail"; printf x)"; _yolo_ready_failed="${_yolo_ready_failed%x}"; fi
+        _i=$((_i + 1))
+    done
+    rm -rf "$_d"
 }
 __YOLO_PROGRAM_READINESS__
 if [ -n "$_yolo_ready_failed" ]; then

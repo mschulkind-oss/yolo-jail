@@ -11,18 +11,22 @@ package entrypoint
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/provision"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
@@ -397,7 +401,7 @@ func TestReadinessAsksForExactlyTheLaunchersTheBootWrote(t *testing.T) {
 	}
 	// And the generated bootstrap carries exactly those calls.
 	script, _ := os.ReadFile(h.scriptP)
-	if got := strings.Count(string(script), "\n_yolo_ready "); got != 2 {
+	if got := strings.Count(string(script), "\n    _yolo_ready "); got != 2 {
 		t.Errorf("the bootstrap carries %d readiness calls, want 2:\n%s", got, readinessChecks(h.e))
 	}
 }
@@ -593,5 +597,177 @@ func TestMacosUserReadinessAdmissionTreatsUnreadablePacksAsUnknown(t *testing.T)
 	}, t.TempDir(), t.TempDir(), t.TempDir())
 	if err == nil {
 		t.Fatalf("unreadable staged packs were treated as ready: missing=%v", missing)
+	}
+}
+
+// --- lanes ----------------------------------------------------------------------------------
+
+func laneKinds(kinds ...string) []readyProgram {
+	var out []readyProgram
+	for i, k := range kinds {
+		var inst packdecl.Install
+		inst.Kind, inst.Bin = k, string(rune('a'+i))
+		out = append(out, readyProgram{Bin: inst.Bin, inst: inst})
+	}
+	return out
+}
+
+// npm programs share one lane, native programs share one, and each source or brew program has
+// its own: no two lanes share an install prefix or an update lock.
+func TestReadyLanesPartitionByInstallPrefix(t *testing.T) {
+	got := readyLanes(laneKinds("npm", "native", "npm", packdecl.InstallKindSource, packdecl.InstallKindBrew, "native", packdecl.InstallKindSource))
+	want := [][]int{{0, 2}, {1, 5}, {3}, {4}, {6}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("lanes = %v, want %v", got, want)
+	}
+}
+
+// harness runs readinessChecks' output against the production _yolo_ready functions (sliced out
+// of the bootstrap template) and fake launchers, and returns the stage's stderr/stdout, the
+// failure summary the stage would have refused with, and the perf log.
+func (h readyHome) harness(t *testing.T, launchers map[string]string, extraEnv ...string) (out, failed, perf string) {
+	t.Helper()
+	cut := func(from, to string) string {
+		i := strings.Index(bootstrapTemplate, from)
+		j := strings.Index(bootstrapTemplate, to)
+		if i < 0 || j < i {
+			t.Fatalf("bootstrap template lost %q..%q", from, to)
+		}
+		return bootstrapTemplate[i:j]
+	}
+	marks := filepath.Join(h.e.Home, "marks")
+	if err := os.MkdirAll(marks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for bin, body := range launchers {
+		writeTestFile(t, filepath.Join(h.e.LaunchDir(), bin), "#!/bin/bash\n"+body)
+		if err := os.Chmod(filepath.Join(h.e.LaunchDir(), bin), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	perfPath := filepath.Join(h.e.Home, "provision-perf.log")
+	script := "_YOLO_LAUNCH_DIR=" + shquote.Quote(h.e.LaunchDir()) + "\n_yolo_phase_perf() { :; }\n" +
+		cut("_yolo_now_ms() {", "# Initialize the font cache") +
+		cut("_yolo_ready_failed=\"\"", "__YOLO_PROGRAM_READINESS__") +
+		readinessChecks(h.e) + "\nprintf 'FAILED<%s>' \"$_yolo_ready_failed\"\n"
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Env = append([]string{"HOME=" + h.e.Home, "PATH=/bin:/usr/bin", "TMPDIR=" + os.TempDir(),
+		"MARKS=" + marks, "YOLO_PROVISION_PERF_LOG=" + perfPath}, extraEnv...)
+	o, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("harness failed: %v\n%s\n--- script\n%s", err, o, script)
+	}
+	b, _ := os.ReadFile(perfPath)
+	s := string(o)
+	i := strings.LastIndex(s, "FAILED<")
+	return s[:i], strings.TrimSuffix(s[i+len("FAILED<"):], ">"), string(b)
+}
+
+const twoLaneManifest = `{"name": "lanes", "contributes": [
+	{"kind": "program", "bin": "alpha", "via": "npm", "package": "alpha"},
+	{"kind": "program", "bin": "beta", "via": "npm", "package": "beta"},
+	{"kind": "program", "bin": "gamma", "via": "installer", "url": "https://example.invalid/i.sh"}]}`
+
+// barrier is a launcher body: create my marker, then wait (to a generous hang guard, never as
+// the pass condition) for the other's.
+func barrier(me, other string) string {
+	return `touch "$MARKS/` + me + `"; n=0; while [ ! -e "$MARKS/` + other + `" ]; do
+  n=$((n+1)); [ "$n" -lt 6000 ] || { echo "no overlap with ` + other + `"; exit 3; }; sleep 0.005
+done; echo "` + me + ` saw ` + other + `"; exit 0
+`
+}
+
+// Distinct lanes run CONCURRENTLY: each launcher finishes only once the other has started, which
+// a serial run can never satisfy. Output replays in declaration order and each program has a
+// launcher_install perf line.
+func TestDistinctReadinessLanesRunConcurrently(t *testing.T) {
+	h := newReadyHome(t, map[string]string{"lanes": twoLaneManifest}, nil)
+	out, failed, perf := h.harness(t, map[string]string{
+		"alpha": barrier("alpha", "gamma"),
+		"beta":  "echo beta-ran\nexit 0\n",
+		"gamma": barrier("gamma", "alpha"),
+	})
+	if failed != "" {
+		t.Errorf("lanes failed (a serial run would hang on the barrier): %q\n%s", failed, out)
+	}
+	a, b, g := strings.Index(out, "alpha saw gamma"), strings.Index(out, "beta-ran"), strings.Index(out, "gamma saw alpha")
+	if a < 0 || b < 0 || g < 0 || !(a < b && b < g) {
+		t.Errorf("output is not replayed in declaration order (alpha, beta, gamma):\n%s", out)
+	}
+	for _, bin := range []string{"alpha", "beta", "gamma"} {
+		found := false
+		for _, l := range strings.Split(perf, "\n") {
+			f := strings.Split(l, "\t")
+			if len(f) == 4 && f[0] == "launcher_install" && f[1] == bin && f[3] == "0" {
+				if _, err := strconv.Atoi(f[2]); err != nil {
+					t.Errorf("%s duration %q", bin, f[2])
+				}
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("no launcher_install line for %s in:\n%s", bin, perf)
+		}
+	}
+}
+
+// Programs in one lane (a shared npm prefix) never overlap, and run in declaration order.
+func TestAProgramsLaneSerializesProgramsSharingAPrefix(t *testing.T) {
+	h := newReadyHome(t, map[string]string{"lanes": twoLaneManifest}, nil)
+	out, failed, _ := h.harness(t, map[string]string{
+		"alpha": `touch "$MARKS/alpha.running"; echo "alpha-start"; touch "$MARKS/alpha.done"; rm -f "$MARKS/alpha.running"; exit 0` + "\n",
+		"beta":  `if [ -e "$MARKS/alpha.running" ] || [ ! -e "$MARKS/alpha.done" ]; then echo "beta-overlapped"; exit 1; fi; echo beta-after-alpha; exit 0` + "\n",
+		"gamma": "exit 0\n",
+	})
+	if failed != "" || strings.Contains(out, "beta-overlapped") || !strings.Contains(out, "beta-after-alpha") {
+		t.Errorf("npm programs sharing a prefix overlapped or ran out of order: failed=%q\n%s", failed, out)
+	}
+}
+
+// Failure summaries aggregate in declaration order even when a later lane fails first.
+func TestParallelReadinessAggregatesFailuresInDeclarationOrder(t *testing.T) {
+	h := newReadyHome(t, map[string]string{"lanes": twoLaneManifest}, nil)
+	out, failed, perf := h.harness(t, map[string]string{
+		// alpha fails only after gamma has failed and finished, so gamma finishes FIRST.
+		"alpha": `n=0; while [ ! -e "$MARKS/gamma.done" ]; do n=$((n+1)); [ "$n" -lt 6000 ] || exit 3; sleep 0.005; done; echo "install failed: alpha-reason"; exit 1` + "\n",
+		"beta":  "exit 0\n",
+		"gamma": `echo "install failed: gamma-reason"; touch "$MARKS/gamma.done"; exit 2` + "\n",
+	})
+	ia, ig := strings.Index(failed, "program alpha"), strings.Index(failed, "program gamma")
+	if ia < 0 || ig < 0 || ia > ig {
+		t.Errorf("failure summary not in declaration order:\n%s", failed)
+	}
+	if !strings.Contains(failed, "its install exited 1") || !strings.Contains(failed, "its install exited 2") ||
+		!strings.Contains(failed, "alpha-reason") || !strings.Contains(failed, "gamma-reason") {
+		t.Errorf("failure summary lost a status or reason:\n%s", failed)
+	}
+	if strings.Index(out, "alpha-reason") > strings.Index(out, "gamma-reason") {
+		t.Errorf("failed output not replayed in declaration order:\n%s", out)
+	}
+	if !strings.Contains(perf, "launcher_install\talpha\t") || !strings.Contains(perf, "\t1\n") || !strings.Contains(perf, "\t2\n") {
+		t.Errorf("perf lines lost the failing statuses:\n%s", perf)
+	}
+}
+
+// YOLO_SERIAL_PROVISION=1 renders the plain sequential calls, and so does a single lane; more
+// than four lanes wait for the oldest before starting the next.
+func TestReadinessLanesHonorTheSerialSwitchAndTheCap(t *testing.T) {
+	serial := newReadyHome(t, map[string]string{"lanes": twoLaneManifest}, map[string]string{SerialProvisionEnv: "1"})
+	if got := readinessChecks(serial.e); strings.Contains(got, "_lane") || strings.Count(got, "\n_yolo_ready ")+1 != 3 {
+		t.Errorf("%s=1 did not render plain sequential calls:\n%s", SerialProvisionEnv, got)
+	}
+	one := newReadyHome(t, map[string]string{readyPack: readyManifest}, nil)
+	if got := readinessChecks(one.e); strings.Contains(got, "_lane") {
+		t.Errorf("a single lane must have no subshell overhead:\n%s", got)
+	}
+	got := parallelReadinessChecks(make([]string, 6), [][]int{{0}, {1}, {2}, {3}, {4}, {5}})
+	for _, want := range []string{
+		"_yolo_ready_lane3 & _yolo_ready_pid3=$!\n    wait \"$_yolo_ready_pid0\" || true\n    _yolo_ready_lane4 &",
+		"wait \"$_yolo_ready_pid1\" || true\n    _yolo_ready_lane5 &",
+		"wait \"$_yolo_ready_pid5\" || true\n    _yolo_ready_replay",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("cap of %d lanes not rendered (%q missing):\n%s", maxReadyLanes, want, got)
+		}
 	}
 }

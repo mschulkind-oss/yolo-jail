@@ -169,11 +169,11 @@ func TestSafePathsAreUnchanged(t *testing.T) {
 // StepRunBootstrapAt is how a backend with no bind names the script. A path with a quote
 // in it must not be able to close the command.
 func TestBootstrapStepQuotesItsPath(t *testing.T) {
-	if got := StepRunBootstrapAt("/ws/.yolo/home/yolo-bootstrap.sh"); got != "/ws/.yolo/home/yolo-bootstrap.sh >&2" {
+	if got := StepRunBootstrapAt("/ws/.yolo/home/yolo-bootstrap.sh"); !strings.Contains(got, "{ /ws/.yolo/home/yolo-bootstrap.sh >&2; }") {
 		t.Errorf("a safe path was quoted unnecessarily: %q", got)
 	}
 	got := StepRunBootstrapAt(`/ws/a'b/yolo-bootstrap.sh`)
-	if strings.HasPrefix(got, "/ws/a'b") {
+	if strings.Contains(got, "{ /ws/a'b") {
 		t.Errorf("an unquoted path with a single quote in it: %q", got)
 	}
 }
@@ -615,5 +615,72 @@ func TestRefusalWinsOverFailingWriterAndUnwritableLog(t *testing.T) {
 	}
 	if strings.Contains(stderr, "Provisioning log could not be written") {
 		t.Errorf("refusal must win over logFailure:\n%s", stderr)
+	}
+}
+
+// Every timed step appends `<phase>\t<program>\t<ms>\t<rc>` to the file Script exports, keeps the
+// step's own exit status (the refusal's included), and is inert when the log is unwritable.
+func TestTimedStepsAppendPerfLinesAndKeepTheirStatus(t *testing.T) {
+	dir := t.TempDir()
+	ws := filepath.Join(dir, "ws")
+	if err := os.MkdirAll(filepath.Dir(StartupLog(ws)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	perf := ProvisionPerfLog(ws)
+	run := func(body string, env ...string) int {
+		cmd := exec.Command("sh", "-c", body)
+		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, env...)
+		err := cmd.Run()
+		if ee, ok := err.(*exec.ExitError); ok {
+			return ee.ExitCode()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0
+	}
+	if rc := run(TimedStep("mise_install", "-", "true"), PerfLogEnv+"="+perf); rc != 0 {
+		t.Fatalf("rc = %d", rc)
+	}
+	if rc := run(TimedStep("bootstrap", "-", "(exit "+strconv.Itoa(RefusedStatus)+")"), PerfLogEnv+"="+perf); rc != RefusedStatus {
+		t.Fatalf("rc = %d, want the refusal status %d to survive the timing", rc, RefusedStatus)
+	}
+	if rc := run(StepToolSkills("/w", ""), PerfLogEnv+"="+perf); rc != 0 {
+		t.Fatalf("tool_skills rc = %d", rc)
+	}
+	got, err := os.ReadFile(perf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(got)), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("want 3 lines, got %q", got)
+	}
+	for i, want := range []struct{ phase, rc string }{{"mise_install", "0"}, {"bootstrap", "78"}, {"tool_skills", "0"}} {
+		f := strings.Split(lines[i], "\t")
+		if len(f) != 4 || f[0] != want.phase || f[1] != "-" || f[3] != want.rc {
+			t.Errorf("line %d = %q, want %s\t-\t<ms>\t%s", i, lines[i], want.phase, want.rc)
+		}
+		if _, err := strconv.Atoi(f[2]); err != nil {
+			t.Errorf("line %d duration %q is not integer ms", i, f[2])
+		}
+	}
+	// A log that cannot be written never fails the step; without the variable nothing is written.
+	if rc := run(TimedStep("mise_install", "-", "true"), PerfLogEnv+"="+filepath.Join(dir, "no", "such", "dir", "x")); rc != 0 {
+		t.Errorf("an unwritable perf log failed the step: rc=%d", rc)
+	}
+	before, _ := os.ReadFile(perf)
+	run(TimedStep("mise_install", "-", "true"))
+	if after, _ := os.ReadFile(perf); string(after) != string(before) {
+		t.Errorf("a step with no %s wrote anyway", PerfLogEnv)
+	}
+}
+
+// Script is what exports the file's path, beside startup.log, to the whole stage.
+func TestScriptExportsThePerfLogBesideTheStartupLog(t *testing.T) {
+	ws := "/ws"
+	got := Script(StartupLog(ws), Setup("true"), false)
+	if !strings.Contains(got, "(export "+PerfLogEnv+"="+ProvisionPerfLog(ws)+"; true)") {
+		t.Errorf("Script does not export %s for the stage:\n%s", PerfLogEnv, got)
 	}
 }

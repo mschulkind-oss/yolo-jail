@@ -29,6 +29,6 @@ func StepToolSkills(workspace, lock string) string {
 	if lock != "" {
 		cmd += " " + lock
 	}
-	return `if [ -n "${YOLO_MISE_SKILL_TOOLS:-}" ] && [ "$YOLO_MISE_SKILL_TOOLS" != "[]" ]; then ` +
-		cmd + " >&2 || true; fi"
+	return TimedStep("tool_skills", "-", `if [ -n "${YOLO_MISE_SKILL_TOOLS:-}" ] && [ "$YOLO_MISE_SKILL_TOOLS" != "[]" ]; then `+
+		cmd+" >&2 || true; fi")
 }

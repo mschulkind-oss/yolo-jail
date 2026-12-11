@@ -243,15 +243,85 @@ func readinessChecks(e *Env) string {
 			" is set, so nothing is installed ahead of the command; each of these installs the "+
 			"first time it is run: "+strings.Join(who, ", ")) + " >&2"
 	}
-	lines := make([]string, 0, len(progs))
-	for _, p := range progs {
+	calls := make([]string, len(progs))
+	for i, p := range progs {
 		mode := "0"
 		if e.Getenv(paths.LaunchUpdateEnv) == "1" && p.inst.Kind != packdecl.InstallKindSource && p.inst.Kind != packdecl.InstallKindBrew {
 			mode = "1"
 		}
-		lines = append(lines, "_yolo_ready "+shquote.Quote(p.Bin)+" "+shquote.Quote(p.Who)+" "+mode)
+		calls[i] = "_yolo_ready " + shquote.Quote(p.Bin) + " " + shquote.Quote(p.Who) + " " + mode
 	}
-	return strings.Join(lines, "\n")
+	lanes := readyLanes(progs)
+	if len(lanes) <= 1 || e.Getenv(SerialProvisionEnv) == "1" {
+		return strings.Join(calls, "\n")
+	}
+	return parallelReadinessChecks(calls, lanes)
+}
+
+// SerialProvisionEnv set to "1" in the launch's environment makes the readiness act run its
+// programs one after another, in declaration order, as it did before lanes. Baked at render time.
+const SerialProvisionEnv = "YOLO_SERIAL_PROVISION"
+
+// maxReadyLanes caps how many lanes run at once.
+const maxReadyLanes = 4
+
+// readyLanes partitions the programs, by index into progs, into lanes that share no install
+// prefix or update lock, each lane in declaration order. Lanes are ordered by their first
+// program, so the result is deterministic. npm programs share $NPM_CONFIG_PREFIX (and its
+// .yolo-update.lock) and so form ONE lane; native programs share $HOME/.local and form ONE lane;
+// every source and brew program is a lane of its own.
+func readyLanes(progs []readyProgram) [][]int {
+	var lanes [][]int
+	shared := map[string]int{}
+	for i, p := range progs {
+		switch p.inst.Kind {
+		case packdecl.InstallKindSource, packdecl.InstallKindBrew:
+			lanes = append(lanes, []int{i})
+		default: // npm, native: one lane per shared prefix
+			if at, ok := shared[p.inst.Kind]; ok {
+				lanes[at] = append(lanes[at], i)
+			} else {
+				shared[p.inst.Kind] = len(lanes)
+				lanes = append(lanes, []int{i})
+			}
+		}
+	}
+	return lanes
+}
+
+// parallelReadinessChecks renders each lane as a shell function and runs the functions as
+// background jobs, at most maxReadyLanes at a time, in bash 3.2 terms: no `wait -n`, no
+// associative arrays. A lane's calls are QUIET (slot argument): the parent replays their output
+// and failure summaries in declaration order after every lane has finished. When no staging
+// directory can be made the lanes run one after another, in the foreground, with live output.
+func parallelReadinessChecks(calls []string, lanes [][]int) string {
+	var b strings.Builder
+	b.WriteString("_yolo_ready_dir=$(mktemp -d \"${TMPDIR:-/tmp}/yolo-ready.XXXXXX\" 2>/dev/null) || _yolo_ready_dir=\"\"\n")
+	for li, lane := range lanes {
+		fmt.Fprintf(&b, "_yolo_ready_lane%d() {\n", li)
+		for _, i := range lane {
+			fmt.Fprintf(&b, "    %s %d\n", calls[i], i)
+		}
+		b.WriteString("}\n")
+	}
+	b.WriteString("if [ -n \"$_yolo_ready_dir\" ]; then\n")
+	for li := range lanes {
+		if li >= maxReadyLanes {
+			fmt.Fprintf(&b, "    wait \"$_yolo_ready_pid%d\" || true\n", li-maxReadyLanes)
+		}
+		fmt.Fprintf(&b, "    _yolo_ready_lane%d & _yolo_ready_pid%d=$!\n", li, li)
+	}
+	for li := range lanes {
+		if li >= len(lanes)-maxReadyLanes {
+			fmt.Fprintf(&b, "    wait \"$_yolo_ready_pid%d\" || true\n", li)
+		}
+	}
+	fmt.Fprintf(&b, "    _yolo_ready_replay \"$_yolo_ready_dir\" %d\nelse\n", len(calls))
+	for li := range lanes {
+		fmt.Fprintf(&b, "    _yolo_ready_lane%d\n", li)
+	}
+	b.WriteString("fi")
+	return b.String()
 }
 
 // allowMissingPrograms is the hatch's value as the bootstrap bakes it: "1" or "0". Baked, like

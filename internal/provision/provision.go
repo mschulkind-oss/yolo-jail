@@ -94,6 +94,32 @@ func StartupLog(workspace string) string {
 	return paths.WorkspaceLogPath(workspace, StartupLogName)
 }
 
+// ProvisionPerfLogName is the stage's timing file, beside StartupLog. Script exports its path as
+// PerfLogEnv for the steps and the bootstrap; each appends `<phase>\t<program>\t<duration_ms>\t<rc>`
+// lines (phase: mise_install, tool_skills, bootstrap, launcher_install; program: "-" for a
+// stage-wide step, the bin for a launcher_install). Best effort: a write error never fails a step.
+const ProvisionPerfLogName = "provision-perf.log"
+
+// PerfLogEnv names the variable carrying the timing file's path into the stage.
+const PerfLogEnv = "YOLO_PROVISION_PERF_LOG"
+
+// ProvisionPerfLog is the timing file for one workspace.
+func ProvisionPerfLog(workspace string) string {
+	return paths.WorkspaceLogPath(workspace, ProvisionPerfLogName)
+}
+
+// TimedStep wraps a stage step so it appends its timing line when PerfLogEnv is set, and is the
+// step unchanged otherwise: same commands, same exit status (RefusedStatus survives). Whole-second
+// resolution from date(1), because the container's stage is POSIX `sh` and macOS's is bash 3.2; no
+// single quote, so it still fits `sh -c '…'`. It is ONE brace group, so the `&&` joins of Setup
+// still bind to the whole step.
+func TimedStep(phase, program, step string) string {
+	return `{ _yt=0; [ -z "${` + PerfLogEnv + `:-}" ] || _yt=$(date +%s); { ` + step + `; }; _yrc=$?; ` +
+		`if [ -n "${` + PerfLogEnv + `:-}" ]; then { printf "` + phase + `\t` + program +
+		`\t%s\t%s\n" "$((($(date +%s) - _yt) * 1000))" "$_yrc"; } 2>/dev/null >> "$` + PerfLogEnv + `" || :; fi; ` +
+		`(exit "$_yrc"); }`
+}
+
 // startupLogWorkspace is the workspace StartupLog was given: the log is three levels below it
 // (.yolo/logs/startup.log). TestStartupLogWorkspaceInvertsStartupLog pins the two together.
 func startupLogWorkspace(logPath string) string {
@@ -140,17 +166,29 @@ const (
 	// the same in startup.log as on the terminal. The install's own status is the
 	// step's status on both branches; a `mise ls` that fails prints nothing and takes
 	// the quiet branch, which is the old step unchanged.
-	StepMiseInstall = "if mise ls --missing 2>/dev/null | read -r _; then " +
-		"mise install; else mise install --quiet; fi"
 	// StepRunBootstrap execs the generated bootstrap script at the path the container
 	// BINDS it to. macos-user has no bind and names the real file instead — see
 	// StepRunBootstrapAt.
-	StepRunBootstrap = "~/.yolo-bootstrap.sh >&2"
 	// StepRunVenvPrecreate is CONTAINER-ONLY, and not by omission: its body is
 	// Linux-absolute (it tests /workspace/mise.toml and shells out to /bin/python3,
 	// entrypoint.venvPrecreateScript), so on a Mac it would find neither and exit 0 on
 	// every launch — a step that reports success without ever having run.
 	StepRunVenvPrecreate = "~/.yolo-venv-precreate.sh >&2"
+)
+
+// StepMiseInstall and StepRunBootstrap are the timed steps (TimedStep): vars because they are
+// computed, constants to every reader. StepMiseInstall shows mise's own progress exactly when there
+// is something to install. `--quiet` silenced it unconditionally, so a first boot's toolchain
+// downloads — minutes — ran under nothing but the announce line; without `--quiet`, a warm launch
+// would print "mise all tools are installed" every time. So the step asks first (`mise ls
+// --missing`, ~16 ms measured warm) and installs verbosely only when a line comes back. The
+// install's own status is the step's status on both branches; a `mise ls` that fails prints
+// nothing and takes the quiet branch. StepRunBootstrap execs the generated bootstrap at the path
+// the container BINDS it to (macos-user names the real file: StepRunBootstrapAt).
+var (
+	StepMiseInstall = TimedStep("mise_install", "-",
+		"if mise ls --missing 2>/dev/null | read -r _; then mise install; else mise install --quiet; fi")
+	StepRunBootstrap = TimedStep("bootstrap", "-", "~/.yolo-bootstrap.sh >&2")
 )
 
 // StepAnnounceMiseInstall / StepAnnounceBootstrap are the progress lines. They are
@@ -178,7 +216,7 @@ func stepAnnounce(label string, color bool) string {
 // StepRunBootstrapAt is StepRunBootstrap for a backend that names the script by absolute
 // path instead of reaching it through a bind at ~/.yolo-bootstrap.sh.
 func StepRunBootstrapAt(path string) string {
-	return shquote.Quote(path) + " >&2"
+	return TimedStep("bootstrap", "-", shquote.Quote(path)+" >&2")
 }
 
 // Setup joins steps with `&&` — the stage body, without any shim bypass.
@@ -267,7 +305,8 @@ func Script(logPath, setup string, color bool) string {
 	return "" +
 		`printf "=== yolo provisioning %s ===\n" "$(date "+%Y-%m-%dT%H:%M:%S%z")" ` +
 		"| " + appendLog + " --reset || { " + logFailure(logPath) + "; }; " +
-		"(" + setup + ") 2>&1 | " + appendLog + " --tee >&2; " +
+		"(export " + PerfLogEnv + "=" + shquote.Quote(filepath.Join(filepath.Dir(logPath), ProvisionPerfLogName)) +
+		"; " + setup + ") 2>&1 | " + appendLog + " --tee >&2; " +
 		`_pstatus=("${PIPESTATUS[@]}"); _prc="${_pstatus[0]}"; _plog="${_pstatus[1]}"; ` +
 		`if [ "$_prc" -ne 0 ]; then ` +
 		`_pmark=0; printf "` + FailedMarker + ` (exit %s)\n" "$_prc" | ` + appendLog + ` || _pmark=1; ` +
