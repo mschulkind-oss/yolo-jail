@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
@@ -75,7 +76,7 @@ func TestMaterializeFailureNamesTheAppleContainerSetup(t *testing.T) {
 		d := mockDeps(nil)
 		var buf bytes.Buffer
 		d.Out = &buf
-		d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) { return nil, false, errFake("boom") }
+		d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) { return nil, false, errFake("boom") }
 		opts := pkgOpts("/Users/Shared/yolo/proj", []any{"ripgrep"})
 		RunMacosUser(d, opts)
 		return buf.String()
@@ -87,7 +88,7 @@ func TestSkippedPackagesRefusalNamesTheAppleContainerSetup(t *testing.T) {
 		d := mockDeps(nil)
 		var buf bytes.Buffer
 		d.Out = &buf
-		d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+		d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 			m := mockDarwin()
 			m.Skipped = []string{"strace"}
 			return m, true, nil

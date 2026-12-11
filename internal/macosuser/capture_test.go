@@ -11,6 +11,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
 // capture_test.go pins the macos-user install-capture plan and its executor.
@@ -881,7 +882,7 @@ func TestRunForkBuildActBuildsTheToolchainAndMovesTheResultAndTheRecord(t *testi
 	c := &captureDeps{}
 	d := c.deps()
 	var built []string
-	d.MaterializeDarwin = func(repoRoot string, _ []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(repoRoot string, _ []any, _ *progress.Line) (*Darwin, bool, error) {
 		built = append(built, repoRoot)
 		return &Darwin{PathPrefix: []string{"/nix/store/floor/bin"}, ProfilePath: "/nix/store/floor"}, true, nil
 	}
@@ -924,7 +925,7 @@ func TestRunForkBuildActRefusesBeforeItsToolchainAndOverAMissingPackage(t *testi
 	c := &captureDeps{}
 	d := c.deps()
 	d.SandboxUserExists = func() bool { return false }
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		t.Error("the darwin floor was built for a machine with no sandbox account")
 		return nil, false, nil
 	}
@@ -935,7 +936,7 @@ func TestRunForkBuildActRefusesBeforeItsToolchainAndOverAMissingPackage(t *testi
 
 	c = &captureDeps{}
 	d = c.deps()
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		return &Darwin{PathPrefix: []string{"/nix/store/floor/bin"}, Skipped: []string{"ripgrpe"}, System: "aarch64-darwin"}, true, nil
 	}
 	if rc := RunForkBuildAct(d, testForkBuildOptions(), "/nonexistent/out", "/nonexistent/toolchain", false); rc != 1 ||

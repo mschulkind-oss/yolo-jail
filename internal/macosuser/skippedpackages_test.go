@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
 // pkgOpts builds Options whose config declares `packages`.
@@ -29,7 +30,7 @@ func TestRunAbortsOnAPackageWithNoDarwinBuild(t *testing.T) {
 	var buf bytes.Buffer
 	d := mockDeps(&rec)
 	d.Out = &buf
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		d := mockDarwin()
 		d.Skipped = []string{"strace", "ripgrpe"}
 		return d, true, nil
@@ -76,7 +77,7 @@ func TestRunLaunchesWithALinuxOnlyPackage(t *testing.T) {
 	d := mockDeps(&rec)
 	d.Out = &buf
 	var sawPackages []any
-	d.MaterializeDarwin = func(_ string, pkgs []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(_ string, pkgs []any, _ *progress.Line) (*Darwin, bool, error) {
 		sawPackages = pkgs
 		d := mockDarwin()
 		d.System = "aarch64-darwin"

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/provision"
 )
 
@@ -94,7 +95,7 @@ func TestOnLaunchNeverRunsForARefusedLaunchOrADryRun(t *testing.T) {
 		{name: "a precondition (root)", wantRC: 1, said: "Don't run `yolo` under sudo",
 			setup: func(d *Deps, _ *Options, _ *[]string) { d.Geteuid = func() int { return 0 } }},
 		{name: "the nix build", wantRC: 1, said: "Could not materialize packages natively: boom", setup: func(d *Deps, _ *Options, _ *[]string) {
-			d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) { return nil, false, errFake("boom") }
+			d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) { return nil, false, errFake("boom") }
 		}},
 		{name: "the bootstrap", wantRC: 1, said: "entrypoint bootstrap failed", setup: func(d *Deps, _ *Options, rec *[]string) {
 			run := d.Run

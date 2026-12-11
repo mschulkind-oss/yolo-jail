@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
 // forkBuildActRun is a Deps.Run that records like captureDeps' and, for the build's driver, leaves
@@ -64,7 +65,7 @@ func TestAForkBuildActComposesTheLaunchsTrust(t *testing.T) {
 	}
 	d.ReadSystemKeychain = func() (string, error) { return f.export, nil }
 	d.VerifyCA = verifyOnly(f.trusted, f.anyPurpose)
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		return &Darwin{PathPrefix: []string{testProfile + "/bin"}, System: "aarch64-darwin", ProfilePath: testProfile}, true, nil
 	}
 	opts, tmp := forkBuildActOptions(t)
@@ -108,7 +109,7 @@ func TestAForkBuildActComposesTheLaunchsTrust(t *testing.T) {
 func TestAForkBuildActWithNoFlakeRefusesBeforeItsToolchain(t *testing.T) {
 	c := &captureDeps{}
 	d := c.deps()
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		t.Error("the darwin floor was built with no flake to build it from")
 		return nil, false, nil
 	}
@@ -128,7 +129,7 @@ func TestAForkBuildActWithNoFlakeRefusesBeforeItsToolchain(t *testing.T) {
 func TestAForkBuildActWhoseToolchainHasNoPathRefuses(t *testing.T) {
 	c := &captureDeps{}
 	d := c.deps()
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		return &Darwin{ProfilePath: "/nix/store/floor", System: "aarch64-darwin"}, true, nil
 	}
 	if rc := RunForkBuildAct(d, testForkBuildOptions(), "/nonexistent/out", "/nonexistent/toolchain", false); rc != 1 ||
@@ -152,7 +153,7 @@ func TestASignalWhileTheForkBuildsToolchainNixRunsStopsIt(t *testing.T) {
 	d := c.deps()
 	var buf bytes.Buffer
 	d.Out = &buf
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		return nil, false, trackedStandInNix(marks)
 	}
 	returned := make(chan int, 1)
@@ -196,7 +197,7 @@ func TestTheForkBuildsNixArmIsGoneBeforeTheBuildLine(t *testing.T) {
 	catchSignal(t, syscall.SIGTERM)
 	c := &captureDeps{}
 	d := c.deps()
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		return &Darwin{PathPrefix: []string{"/nix/store/floor/bin"}, ProfilePath: "/nix/store/floor"}, true, nil
 	}
 	opts, tmp := forkBuildActOptions(t)

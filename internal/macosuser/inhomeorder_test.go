@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
 // THE ORDERING TEST. A workspace under a user's home fails BOTH the in-home rule and the ACL
@@ -19,7 +21,7 @@ func TestAnInHomeWorkspaceIsRefusedBeforeTheACLProbeRuns(t *testing.T) {
 	var buf bytes.Buffer
 	d := grantDeps(&rec, &buf) // the ACL probe FAILS, as it does for every path under a home
 	materialized := false
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		materialized = true
 		return mockDarwin(), true, nil
 	}
@@ -62,7 +64,7 @@ func TestAnInHomeWorkspaceIsRefusedBeforeTheNixBuild(t *testing.T) {
 	d := mockDeps(&rec) // every probe passes
 	d.Out = &buf
 	materialized := false
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		materialized = true
 		return mockDarwin(), true, nil
 	}

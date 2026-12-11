@@ -29,6 +29,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
@@ -1744,34 +1745,7 @@ func macosUserRun(cfg *jsonx.OrderedMap, workspace string, agents, agentArgv []s
 	repoRoot, packRoot string, homeOverlay macosuser.HomeOverlay, hostCtx macosuser.HostContext, dryRun bool,
 	packEnv *jsonx.OrderedMap, blocked []packload.BlockedTool, jailDaemons macosuser.JailDaemons,
 	arm *run.MacosUserArm, log *perf.Log, who macosUserIdentity) int {
-	materialize := func(nixRoot string, packages []any) (*macosuser.Darwin, bool, error) {
-		// system "" → darwinpkg.NativeSystem(), the running platform. NOT a
-		// hardcoded aarch64-darwin: this backend is macOS-only but Macs are not
-		// all Apple Silicon (BACKLOG E8's bug class).
-		system := darwinpkg.NativeSystem()
-		pkgs, err := darwinpkg.Materialize(nixRoot, packages, system, os.Stderr, log)
-		if err != nil {
-			return nil, false, err
-		}
-		env := jsonx.NewOrderedMap()
-		// darwinpkg env is a small map (at most PKG_CONFIG_PATH); sort for a
-		// deterministic OrderedMap ordering.
-		keys := make([]string, 0, len(pkgs.Env))
-		for k := range pkgs.Env {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			env.Set(k, pkgs.Env[k])
-		}
-		return &macosuser.Darwin{
-			PathPrefix:  pkgs.PathPrefix,
-			Env:         env,
-			Skipped:     pkgs.Skipped,
-			System:      system,
-			ProfilePath: pkgs.ProfilePath,
-		}, true, nil
-	}
+	materialize := macosUserMaterialize(log)
 	return runMacosUserBackend(macosUserSessionDeps(arm, log, materialize),
 		macosuser.Options{
 			// Who the sandbox runs as (the setup's run_as), and the invoking user the run-as-you mode
@@ -1804,6 +1778,43 @@ func macosUserRun(cfg *jsonx.OrderedMap, workspace string, agents, agentArgv []s
 			JailDaemons:     jailDaemons,
 			DryRun:          dryRun,
 		})
+}
+
+// launchMaterialize is the macos-user launch's native build, behind a var so a test reads the
+// observer it is handed.
+var launchMaterialize = darwinpkg.MaterializeWithObserver
+
+// macosUserMaterialize is a launch's macosuser.Deps.MaterializeDarwin: the native darwin build of
+// `packages:` for this machine's system, reporting its progress on line.
+func macosUserMaterialize(log *perf.Log) func(string, []any, *progress.Line) (*macosuser.Darwin, bool, error) {
+	return func(nixRoot string, packages []any, line *progress.Line) (*macosuser.Darwin, bool, error) {
+		// system "" → darwinpkg.NativeSystem(), the running platform. NOT a
+		// hardcoded aarch64-darwin: this backend is macOS-only but Macs are not
+		// all Apple Silicon (BACKLOG E8's bug class).
+		system := darwinpkg.NativeSystem()
+		pkgs, err := launchMaterialize(nixRoot, packages, system, os.Stderr, log, materializeObserver(line))
+		if err != nil {
+			return nil, false, err
+		}
+		env := jsonx.NewOrderedMap()
+		// darwinpkg env is a small map (at most PKG_CONFIG_PATH); sort for a
+		// deterministic OrderedMap ordering.
+		keys := make([]string, 0, len(pkgs.Env))
+		for k := range pkgs.Env {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			env.Set(k, pkgs.Env[k])
+		}
+		return &macosuser.Darwin{
+			PathPrefix:  pkgs.PathPrefix,
+			Env:         env,
+			Skipped:     pkgs.Skipped,
+			System:      system,
+			ProfilePath: pkgs.ProfilePath,
+		}, true, nil
+	}
 }
 
 // workspaceLockSeam is the macos-user backend's per-workspace launch lock, wired only on
@@ -1848,7 +1859,7 @@ func workspaceLockSeam(ws, cname string) func() {
 // forces color OFF internally (byte-pinned goldens), so it only affects the live
 // setup/teardown chatter.
 func macosLaunchDeps(runProxy func(argv []string) int,
-	materialize func(repoRoot string, packages []any) (*macosuser.Darwin, bool, error)) macosuser.Deps {
+	materialize func(repoRoot string, packages []any, line *progress.Line) (*macosuser.Darwin, bool, error)) macosuser.Deps {
 	deps := macosuser.RealDeps(runProxy, materialize, colorForWriter(os.Stdout))
 	deps.LockWorkspace = workspaceLockSeam
 	deps.GuestBinaries = guestBinariesSeam
@@ -1864,7 +1875,7 @@ func macosLaunchDeps(runProxy func(argv []string) int,
 // (Ending), and its steps are spanned on the launch's collector. A function so the wiring can fail a
 // test, for macosLaunchDeps' reason (TestMacosUserSessionDepsAreTheArms).
 func macosUserSessionDeps(arm *run.MacosUserArm, log *perf.Log,
-	materialize func(repoRoot string, packages []any) (*macosuser.Darwin, bool, error)) macosuser.Deps {
+	materialize func(repoRoot string, packages []any, line *progress.Line) (*macosuser.Darwin, bool, error)) macosuser.Deps {
 	deps := macosLaunchDeps(arm.RunSession, materialize)
 	// THE GUEST yolo AND EVERY HELPER ARE THE LAUNCH'S PINNED yolo (PH-D3), read from the arm Run
 	// hands the pin to once it resolves it.

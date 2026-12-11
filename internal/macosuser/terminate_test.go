@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/provision"
 )
 
@@ -174,7 +175,7 @@ func TestABuildTheSignalStoppedIsNotReportedAsFailed(t *testing.T) {
 	var rec []string
 	d := mockDeps(&rec)
 	flip := endingAfter(&d)
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		flip()
 		return nil, false, nixchildren.ErrStopped
 	}
@@ -199,7 +200,7 @@ func TestTheNixStopIsNotArmedWhenTheLaunchHasAnArm(t *testing.T) {
 	var rec []string
 	d := mockDeps(&rec)
 	d.Ending = func() (int, bool) { return 0, false }
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
 			t.Error(err)
 		}

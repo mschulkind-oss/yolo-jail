@@ -28,6 +28,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
@@ -1076,7 +1077,7 @@ const forkToolchainRootLeaf = "toolchain-root"
 
 // forkToolchainMaterialize is the darwin floor build a macos-user fork build's toolchain comes from
 // (darwinpkg.MaterializeFloorAt), behind a package var so a test reads which link it is rooted at.
-var forkToolchainMaterialize = darwinpkg.MaterializeFloorAt
+var forkToolchainMaterialize = darwinpkg.MaterializeFloorAtWithObserver
 
 // materializeDarwinNativeAt is the macos-user fork build's macosuser.Deps.MaterializeDarwin: the
 // darwin floor and `packages` built with native nix for this machine's system
@@ -1085,17 +1086,17 @@ var forkToolchainMaterialize = darwinpkg.MaterializeFloorAt
 // build's package list is the sealed capture's, the user scope's alone, so building there would
 // unroot a running session's closure whenever its workspace declares `packages:` of its own, and
 // `describe`, `check` and `yolo host apply` would report the build's closure as the launch's.
-func materializeDarwinNativeAt(outLink string) func(string, []any) (*macosuser.Darwin, bool, error) {
-	return func(nixRoot string, packages []any) (*macosuser.Darwin, bool, error) {
-		return materializeDarwinWith(nixRoot, packages, outLink)
+func materializeDarwinNativeAt(outLink string) func(string, []any, *progress.Line) (*macosuser.Darwin, bool, error) {
+	return func(nixRoot string, packages []any, line *progress.Line) (*macosuser.Darwin, bool, error) {
+		return materializeDarwinWith(nixRoot, packages, outLink, line)
 	}
 }
 
 // materializeDarwinWith is materializeDarwinNativeAt's body: the build, then its result as the
 // backend's Darwin.
-func materializeDarwinWith(nixRoot string, packages []any, outLink string) (*macosuser.Darwin, bool, error) {
+func materializeDarwinWith(nixRoot string, packages []any, outLink string, line *progress.Line) (*macosuser.Darwin, bool, error) {
 	system := darwinpkg.NativeSystem()
-	pkgs, err := forkToolchainMaterialize(nixRoot, packages, system, outLink, os.Stderr)
+	pkgs, err := forkToolchainMaterialize(nixRoot, packages, system, outLink, os.Stderr, materializeObserver(line))
 	if err != nil {
 		return nil, false, err
 	}
@@ -1315,4 +1316,14 @@ func selectedCaptureRuntime() string {
 		return ""
 	}
 	return choice.Setup.Backend()
+}
+
+// materializeObserver routes a native build's status and notices onto the step's progress line, so
+// the nix build shows what it is doing beside the elapsed tick and the timeout disclosure lands
+// cleanly above it. nil when there is no line: the build then reports nothing of its own.
+func materializeObserver(line *progress.Line) *darwinpkg.MaterializeObserver {
+	if line == nil {
+		return nil
+	}
+	return &darwinpkg.MaterializeObserver{OnStatus: line.Set, OnNotice: line.Println}
 }

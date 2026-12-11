@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
@@ -72,7 +73,7 @@ func TestASignalWhileTheSandboxNixRunsStopsIt(t *testing.T) {
 			o := newOpts("/Users/Shared/yolo/proj")
 			o.JailDaemons = openAIAdapterDaemons("")
 			if step == "the tool build" {
-				d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+				d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 					return nil, false, trackedStandInNix(marks)
 				}
 				d.GuestBinaries = func(string) (string, error) { return "/opt/yolo/bin/darwin-arm64", nil }

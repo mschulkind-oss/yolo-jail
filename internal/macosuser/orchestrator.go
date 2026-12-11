@@ -90,7 +90,7 @@ type Deps struct {
 	// MaterializeDarwin realizes `packages:` natively (nix build). ok=false with
 	// a non-empty err aborts the run (DarwinPackagesError). A nil result with
 	// ok=true means "no packages" (materialize not called).
-	MaterializeDarwin func(repoRoot string, packages []any) (*Darwin, bool, error)
+	MaterializeDarwin func(repoRoot string, packages []any, line *progress.Line) (*Darwin, bool, error)
 	// HostNix resolves the host's nix client for the sandbox PATH (hostnix.go). Asked once
 	// per launch, after the floor build that proved that client works. nil delivers no nix.
 	HostNix func() HostNix
@@ -1162,8 +1162,9 @@ func RunMacosUser(deps Deps, opts Options) int {
 	// step has a progress line.
 	steps.begin("materialize")
 	build := deps.Progress.Start(deps.Out, "Building the sandbox's tools with nix")
-	d, ok, err := deps.MaterializeDarwin(opts.RepoRoot, pkgs)
+	d, ok, err := deps.MaterializeDarwin(opts.RepoRoot, pkgs, build)
 	if ok {
+		build.Set("")
 		build.Done("done")
 	} else {
 		build.Done("failed")
@@ -2662,7 +2663,7 @@ func noticePrinter(deps Deps) printer {
 // Out is NOT a parameter, deliberately: it is resolved from LaunchWriter, so a launch's
 // Deps take the run pipeline's teed stdout and every caller outside a launch keeps the
 // process's own.
-func RealDeps(runProxy func(argv []string) int, materialize func(repoRoot string, packages []any) (*Darwin, bool, error), color bool) Deps {
+func RealDeps(runProxy func(argv []string) int, materialize func(repoRoot string, packages []any, line *progress.Line) (*Darwin, bool, error), color bool) Deps {
 	return Deps{
 		IsMacOS:             func() bool { return isMacOSReal() },
 		Geteuid:             os.Geteuid,

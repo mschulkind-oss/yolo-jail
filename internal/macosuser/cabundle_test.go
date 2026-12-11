@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
 // testCAPEM makes one self-signed certificate as PEM.
@@ -98,7 +99,7 @@ const testRoots = "-----BEGIN CERTIFICATE-----\nMOZILLA\n-----END CERTIFICATE---
 func caDeps(t *testing.T, rec *[]string, f keychainFixture) Deps {
 	t.Helper()
 	d := mockDeps(rec)
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		return &Darwin{PathPrefix: []string{testProfile + "/bin"}, System: "aarch64-darwin", ProfilePath: testProfile}, true, nil
 	}
 	d.ReadFile = func(p string) (string, bool) {

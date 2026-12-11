@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
 // grantDeps returns mockDeps whose ACL probe FAILS — i.e. the workspace has not
@@ -40,7 +42,7 @@ func TestRunRefusesUnsharedWorkspace(t *testing.T) {
 	var buf bytes.Buffer
 	d := grantDeps(&rec, &buf)
 	materialized := false
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		materialized = true
 		return nil, true, nil
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
 // driverScriptArgv is the installer argv the capture driver runs, cut from a build's driver argv:
@@ -40,7 +41,7 @@ func TestTheBuildActRunsItsScriptUnderThePlatformsOwnBash(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c := &captureDeps{}
 			d := c.deps()
-			d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+			d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 				return &Darwin{PathPrefix: []string{testProfile + "/bin"}, ProfilePath: testProfile,
 					System: "aarch64-darwin"}, true, nil
 			}
@@ -89,7 +90,7 @@ func TestAFailedBuildLineKeepsItsToolchainRecord(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := &captureDeps{}
 			d := c.deps()
-			d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+			d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 				return &Darwin{PathPrefix: []string{testProfile + "/bin"}, ProfilePath: testProfile}, true, nil
 			}
 			opts, tmp := forkBuildActOptions(t)

@@ -2088,8 +2088,9 @@ func materializeForkToolchain(deps Deps, out printer, opts ForkBuildOptions) (*D
 	}
 	build := deps.Progress.Start(deps.Out, "Building the fork build's tools with nix (the floor a "+
 		"macos-user launch runs on)")
-	d, ok, err := deps.MaterializeDarwin(opts.RepoRoot, config.EffectivePackages(opts.Config, config.PlatformDarwin))
+	d, ok, err := deps.MaterializeDarwin(opts.RepoRoot, config.EffectivePackages(opts.Config, config.PlatformDarwin), build)
 	if ok {
+		build.Set("")
 		build.Done("done")
 	} else {
 		build.Done("failed")

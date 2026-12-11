@@ -13,6 +13,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
@@ -68,7 +69,7 @@ func mockDeps(rec *[]string) Deps {
 		// macos-user launch builds a closure and every closure contributes a bin
 		// dir; a mock returning nil describes a launch that cannot happen, and the
 		// orchestrator now refuses it.
-		MaterializeDarwin: func(string, []any) (*Darwin, bool, error) {
+		MaterializeDarwin: func(string, []any, *progress.Line) (*Darwin, bool, error) {
 			return mockDarwin(), true, nil
 		},
 		TakenIDs:          func() map[int]struct{} { return map[int]struct{}{} },
@@ -514,7 +515,7 @@ func TestRunHappyPathLaunches(t *testing.T) {
 func TestRunMaterializeFailureAborts(t *testing.T) {
 	var rec []string
 	d := mockDeps(&rec)
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		return nil, false, errFake("boom")
 	}
 	cfg := jsonx.NewOrderedMap()

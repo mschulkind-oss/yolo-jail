@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
 // homespelling_test.go pins the neutral-ground refusal against the OTHER SPELLINGS of a path
@@ -43,7 +44,7 @@ func TestTheLaunchRefusesEverySpellingOfAPathInAHome(t *testing.T) {
 			d := mockDeps(nil) // every probe passes, so only the location can refuse
 			d.Out = &buf
 			materialized := false
-			d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+			d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 				materialized = true
 				return mockDarwin(), true, nil
 			}

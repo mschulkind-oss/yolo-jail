@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/tracefile"
 )
 
@@ -87,7 +88,7 @@ func TestRunMacosUserSpansEveryStepInOrder(t *testing.T) {
 // A REFUSED BUILD ends its own span, and no later step's is ever started.
 func TestAFailedMaterializeEndsItsSpanAndStartsNoLaterOne(t *testing.T) {
 	d := mockDeps(nil)
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) { return nil, false, errFake("no build") }
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) { return nil, false, errFake("no build") }
 	log, events := recordingLog()
 	d.Perf = log
 	if rc := RunMacosUser(d, newOpts("/Users/Shared/yolo/proj")); rc != 1 {

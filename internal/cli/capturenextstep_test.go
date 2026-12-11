@@ -323,7 +323,7 @@ func TestASealedForkBuildOnMacosUserReachesTheForkBuildAct(t *testing.T) {
 	t.Cleanup(func() { macForkBuildAct = orig })
 	var links []string
 	origMat := forkToolchainMaterialize
-	forkToolchainMaterialize = func(repoRoot string, _ []any, system, outLink string, _ io.Writer) (*darwinpkg.DarwinPackages, error) {
+	forkToolchainMaterialize = func(repoRoot string, _ []any, system, outLink string, _ io.Writer, _ *darwinpkg.MaterializeObserver) (*darwinpkg.DarwinPackages, error) {
 		links = append(links, outLink)
 		return &darwinpkg.DarwinPackages{PathPrefix: []string{"/nix/store/floor/bin"}, ProfilePath: "/nix/store/floor"}, nil
 	}
@@ -360,7 +360,7 @@ func TestASealedForkBuildOnMacosUserReachesTheForkBuildAct(t *testing.T) {
 	if deps.MaterializeDarwin == nil {
 		t.Fatal("the act was handed no darwin floor build, so every real build stops before its line")
 	}
-	if d, ok, err := deps.MaterializeDarwin("/flake", nil); !ok || err != nil || d == nil ||
+	if d, ok, err := deps.MaterializeDarwin("/flake", nil, nil); !ok || err != nil || d == nil ||
 		d.ProfilePath != "/nix/store/floor" || len(d.PathPrefix) != 1 {
 		t.Errorf("the act's floor build returned %+v %v %v, want the native materializer's result", d, ok, err)
 	}

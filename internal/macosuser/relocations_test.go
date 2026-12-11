@@ -16,6 +16,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
@@ -317,9 +318,9 @@ func relocLaunch(t *testing.T, failing func(argv []string) bool) ([]string, stri
 		return got
 	}
 	materialize := d.MaterializeDarwin
-	d.MaterializeDarwin = func(root string, pkgs []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(root string, pkgs []any, line *progress.Line) (*Darwin, bool, error) {
 		rec = append(rec, "materialize:"+root)
-		return materialize(root, pkgs)
+		return materialize(root, pkgs, line)
 	}
 	o := newOpts(relocWS)
 	o.HostCtx = HostContext{Relocations: []CacheRelocation{sharedReloc}}

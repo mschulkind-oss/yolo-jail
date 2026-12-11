@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
@@ -126,7 +127,7 @@ func TestTheLaunchRefusesOnEachPreconditionWithItsOwnMessage(t *testing.T) {
 			d.Out = &buf
 			ws := failOne[c.ID](&d)
 			materialized := false
-			d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+			d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 				materialized = true
 				return mockDarwin(), true, nil
 			}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
 // The macos-user delivery of context mounts (docs/reference/context-mounts.md#tests-and-mac-probes),
@@ -347,7 +348,7 @@ func TestRunMacosUserRefusesBeforeTheBuildWhenTheSandboxCannotReachASource(t *te
 	var out strings.Builder
 	deps.Out = &out
 	built := false
-	deps.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	deps.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		built = true
 		return mockDarwin(), true, nil
 	}

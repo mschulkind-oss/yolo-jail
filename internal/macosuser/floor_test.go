@@ -29,7 +29,7 @@ func TestALaunchWithNoPackagesStillBuildsTheFloor(t *testing.T) {
 	d := mockDeps(&rec)
 	d.Out = &buf
 	called := false
-	d.MaterializeDarwin = func(_ string, pkgs []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(_ string, pkgs []any, _ *progress.Line) (*Darwin, bool, error) {
 		called = true
 		if len(pkgs) != 0 {
 			t.Errorf("materialize saw %v, want no declared packages", pkgs)
@@ -132,7 +132,7 @@ func TestARefusalWhenTheNativeBuildContributesNothing(t *testing.T) {
 			var buf bytes.Buffer
 			d := mockDeps(&rec)
 			d.Out = &buf
-			d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+			d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 				return tc.ret, true, nil
 			}
 			if rc := RunMacosUser(d, newOpts("/Users/Shared/yolo/proj")); rc != 1 {
@@ -172,7 +172,7 @@ func TestAPackageWithNoDarwinBuildRefusesNamingTheFormatNeutralStep(t *testing.T
 	var buf bytes.Buffer
 	d := mockDeps(&rec)
 	d.Out = &buf
-	d.MaterializeDarwin = func(string, []any) (*Darwin, bool, error) {
+	d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
 		return &Darwin{PathPrefix: []string{"/nix/store/floor/bin"}, Skipped: []string{"ripgrpe"}, System: "aarch64-darwin"}, true, nil
 	}
 	if rc := RunMacosUser(d, newOpts("/Users/Shared/yolo/proj")); rc != 1 {
