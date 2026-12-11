@@ -36,7 +36,7 @@ Part 1 ([`sealed-build-cache.md`](sealed-build-cache.md), `SBC-D1`–`SBC-D6`) i
 
 Two gaps keep real fork rebuilds slow:
 
-1. **Other ecosystems still start cold.** Sealed builds using `pnpm`, `uv`, or `cargo` still download every package/crate/wheel from scratch into the throwaway staging workspace (`CARGO_HOME` is pinned to `/mise/cargo` inside the build's ephemeral `build-mise` directory at `internal/cli/run/assemble.go:1287`).
+1. **Other ecosystems still start cold.** Sealed builds using `pnpm`, `uv`, or `cargo` still download every package/crate/wheel from scratch into the throwaway staging workspace (`CARGO_HOME` is pinned to `/mise/cargo` inside the build's ephemeral `build-mise` directory in `commonEnvBlock` of `internal/cli/run/assemble.go`).
 2. **Download caches alone do not cache workspace build artifacts.** Even when `NPM_CONFIG_CACHE` is warm, rebuilding a patched TypeScript/Node monorepo such as `pi-fork` after a 1-line patch still unpacks tens of thousands of files into `node_modules`, runs native addon builds, and recompiles every workspace package because `tsconfig.tsbuildinfo` and `node_modules` are discarded with `staging/src`.
 
 All sealed source builds — plain forks, patched forks, patched extensions (`[[files]]` with `source` + `patches`/`patch_branch`), and pack-tree programs (`via = "pack"` with `build`) — flow through `buildFork` in `internal/cli/forkbuild.go`, which prepares `staging/src` on the host, launches the sealed build jail, verifies `forkBuildWorkspaceReclaimable` (jail known gone), and admits the build output before cleaning up `staging`.
@@ -248,7 +248,7 @@ Part 1 of sealed build caching keeps Go and npm downloads warm across sealed con
   - Extend the sealed build cache pruner and store inventory descriptions to cover the four new tool cache directories under the existing cache-age window.
 - **Agent Details:**
   - **Ref:** [`docs/design/circleci-style-build-caches.md#21-extra-unkeyed-tool-caches-under-build-cache-cbc-d1`](circleci-style-build-caches.md#21-extra-unkeyed-tool-caches-under-build-cache-cbc-d1) (`CBC-D1`).
-  - **Where:** `internal/cli/run/seal.go`, `internal/cli/run/assemble.go`, `internal/cli/run/seal_test.go`, `internal/prune/cachepurge.go`, `internal/prune/sealedbuildcache_test.go`, `internal/cli/stores/inventory.go`.
+  - **Where:** `internal/cli/run/seal.go`, `internal/cli/run/assemble.go`, `internal/cli/run/seal_test.go`, `internal/prune/cachepurge.go`, `internal/prune/sealedbuildcache_test.go`, `internal/cli/stores/inventory.go`. This item is code-only and does not edit `docs/design/circleci-style-build-caches.md`; frontmatter `next:`, `**Status:**`, §1 current state, and the `CBC-D1` ledger `Built` row remain pre-landing (`No`) on the branch and update after landing on trunk.
   - **Verify:** `go test -short -timeout 120s ./internal/cli/run ./internal/prune ./internal/cli/stores`; assert sealed container argvs export `PNPM_STORE_DIR` and `UV_CACHE_DIR` under `/var/cache/yolo-build`, leave `CARGO_HOME=/mise/cargo`, create `build-mise/cargo/{registry,git,.package-cache}` symlinks into `/var/cache/yolo-build/`, keep unsealed launches unchanged, and include a `TCB-Audit:` trailer if any CODEOWNERS file is touched.
 
 <!-- tillr: item id="item-build-sealed-extra-tool-caches" seat="build" paths="internal/cli/run/seal.go,internal/cli/run/assemble.go,internal/cli/run/seal_test.go,internal/prune/cachepurge.go,internal/prune/sealedbuildcache_test.go,internal/cli/stores/inventory.go" from="item-idea-c9da6e3a03" prose="2" -->
