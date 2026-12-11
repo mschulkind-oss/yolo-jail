@@ -8,16 +8,36 @@ import (
 )
 
 func TestNoArgsPrintsUsage(t *testing.T) {
-	rc := run([]string{})
+	var rc int
+	stdout, stderr := captureStdio(t, func() { rc = run([]string{}) })
 	if rc != 2 {
 		t.Errorf("run([]) = %d, want 2", rc)
+	}
+	if stdout != "" {
+		t.Errorf("run([]) wrote to stdout: %q", stdout)
+	}
+	if !strings.Contains(stderr, "Usage:") {
+		t.Errorf("run([]) stderr missing Usage:\n%s", stderr)
 	}
 }
 
 func TestHelpFlag(t *testing.T) {
-	rc := run([]string{"--help"})
-	if rc != 0 {
-		t.Errorf("run([--help]) = %d, want 0", rc)
+	for _, arg := range []string{"--help", "-h", "help"} {
+		t.Run(arg, func(t *testing.T) {
+			var rc int
+			stdout, stderr := captureStdio(t, func() { rc = run([]string{arg}) })
+			if rc != 0 {
+				t.Errorf("run([%s]) = %d, want 0", arg, rc)
+			}
+			if stderr != "" {
+				t.Errorf("run([%s]) wrote to stderr: %q", arg, stderr)
+			}
+			for _, want := range []string{"Usage:", "Examples:", "yolo-serial list", "yolo-serial read "} {
+				if !strings.Contains(stdout, want) {
+					t.Errorf("stdout missing %q:\n%s", want, stdout)
+				}
+			}
+		})
 	}
 }
 

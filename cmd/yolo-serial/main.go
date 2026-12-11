@@ -47,7 +47,7 @@ func main() {
 
 func run(args []string) int {
 	if len(args) == 0 {
-		printUsage()
+		printUsage(os.Stderr)
 		return 2
 	}
 
@@ -74,7 +74,7 @@ func run(args []string) int {
 	case "pty", "bridge":
 		return runPty(subArgs)
 	case "-h", "--help", "help":
-		printUsage()
+		printUsage(os.Stdout)
 		return 0
 	default:
 		fmt.Fprintf(os.Stderr, "yolo-serial: unknown subcommand %q\nRun `yolo-serial --help` for usage.\n", cmd)
@@ -82,8 +82,8 @@ func run(args []string) int {
 	}
 }
 
-func printUsage() {
-	fmt.Fprintf(os.Stderr, `yolo-serial — Access and monitor host serial devices from inside YOLO Jail.
+func printUsage(w io.Writer) {
+	fmt.Fprint(w, `yolo-serial — Access and monitor host serial devices from inside YOLO Jail.
 
 Usage:
   yolo-serial list [--json] [--endpoint PATH]
@@ -108,6 +108,12 @@ Options:
   --max-bytes N      Most bytes a read returns (default: 65536)
   --no-newline       Send the data without a trailing newline
   --json             Format device list as JSON
+
+Examples:
+  yolo-serial list
+  yolo-serial read /dev/ttyUSB0 --baud 115200
+  yolo-serial write /dev/ttyUSB0 "AT"
+  yolo-serial monitor /dev/ttyUSB0
 
 Options go before or after the device and data. Put -- before data that starts
 with a dash: yolo-serial write /dev/ttyUSB0 -- -x

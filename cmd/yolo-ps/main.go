@@ -30,6 +30,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -77,15 +78,44 @@ func run() int {
 	return runArgs(os.Args[1:])
 }
 
+const usageText = `yolo-ps — View allowlisted host processes from inside YOLO Jail.
+
+Usage:
+  yolo-ps [--tree | -t] [--pid PID] [--endpoint PATH]
+
+Options:
+  -t, --tree         pstree-style output, filtered to allowlisted comms + their children
+  --pid PID          Details for a single PID (rejected if its comm isn't allowlisted)
+  --endpoint PATH    Override endpoint file (default: $YOLO_SERVICE_HOST_PROCESSES_ENDPOINT)
+  --socket PATH      Alias for --endpoint (accepted for compatibility)
+
+Examples:
+  yolo-ps
+  yolo-ps --tree
+  yolo-ps --pid 1234
+`
+
+func printUsage(w io.Writer) {
+	fmt.Fprint(w, usageText)
+}
+
 // runArgs is the client on its arguments, parsed by its own flag set so a test can run it.
 func runArgs(args []string) int {
-	fs := flag.NewFlagSet("yolo-ps", flag.ExitOnError)
+	fs := flag.NewFlagSet("yolo-ps", flag.ContinueOnError)
+	fs.Usage = func() {}
 	tree := fs.Bool("tree", false, "pstree-style output, filtered to allowlisted comms + their children")
 	fs.BoolVar(tree, "t", false, "pstree-style output (short)")
 	pid := fs.Int("pid", 0, "Details for a single PID (rejected if its comm isn't allowlisted)")
 	endpoint := fs.String("endpoint", "", "Override endpoint file (default: $YOLO_SERVICE_HOST_PROCESSES_ENDPOINT)")
 	socket := fs.String("socket", "", "Alias for --endpoint (accepted for compatibility)")
-	_ = fs.Parse(args)
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			printUsage(os.Stdout)
+			return 0
+		}
+		printUsage(os.Stderr)
+		return 2
+	}
 
 	// INERT FIRST, before any endpoint is looked for: on a setup where the loophole does
 	// nothing, the launch says why in this variable (plan PD-8), and that is the whole answer.

@@ -86,29 +86,47 @@ func TestRequestReadsNoIdentityFromTheEnvironment(t *testing.T) {
 	}
 }
 
-// captureStderr swaps os.Stderr for a pipe while fn runs and returns what was
-// written to it. The client writes its diagnostics to os.Stderr directly — that
-// is the contract a baked jail binary has with its user — so the only honest way
-// to assert on one is to read the real fd.
-func captureStderr(t *testing.T, fn func()) string {
+// captureStdio swaps os.Stdout and os.Stderr for pipes while fn runs and returns
+// what was written to each. The client writes directly to os.Stdout/os.Stderr —
+// that is the contract a baked jail binary has with its user — so the only
+// honest way to assert on output is to read the real fds.
+func captureStdio(t *testing.T, fn func()) (stdout, stderr string) {
 	t.Helper()
-	r, w, err := os.Pipe()
+	outR, outW, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	prev := os.Stderr
-	os.Stderr = w
-	done := make(chan string, 1)
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prevOut, prevErr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = outW, errW
+	outDone := make(chan string, 1)
+	errDone := make(chan string, 1)
 	go func() {
-		b, _ := io.ReadAll(r)
-		done <- string(b)
+		b, _ := io.ReadAll(outR)
+		outDone <- string(b)
+	}()
+	go func() {
+		b, _ := io.ReadAll(errR)
+		errDone <- string(b)
 	}()
 	fn()
-	os.Stderr = prev
-	_ = w.Close()
-	out := <-done
-	_ = r.Close()
-	return out
+	os.Stdout, os.Stderr = prevOut, prevErr
+	_ = outW.Close()
+	_ = errW.Close()
+	stdout = <-outDone
+	stderr = <-errDone
+	_ = outR.Close()
+	_ = errR.Close()
+	return stdout, stderr
+}
+
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	_, stderr := captureStdio(t, fn)
+	return stderr
 }
 
 // TestDeadDaemonBehindALiveFrontIsAttributed is the failure half of the
@@ -278,5 +296,39 @@ func TestYoloPsWithNoEndpointNamesTheRequest(t *testing.T) {
 		if strings.Contains(stderr, gone) {
 			t.Errorf("stderr still teaches the retired recipe (%q):\n%s", gone, stderr)
 		}
+	}
+}
+
+func TestHelpWritesUsageAndExamplesToStdout(t *testing.T) {
+	for _, arg := range []string{"--help", "-h"} {
+		t.Run(arg, func(t *testing.T) {
+			var rc int
+			stdout, stderr := captureStdio(t, func() { rc = runArgs([]string{arg}) })
+			if rc != 0 {
+				t.Errorf("runArgs([%s]) = %d, want 0", arg, rc)
+			}
+			if stderr != "" {
+				t.Errorf("runArgs([%s]) wrote to stderr: %q", arg, stderr)
+			}
+			for _, want := range []string{"Usage:", "Examples:", "yolo-ps --tree", "yolo-ps --pid"} {
+				if !strings.Contains(stdout, want) {
+					t.Errorf("stdout missing %q:\n%s", want, stdout)
+				}
+			}
+		})
+	}
+}
+
+func TestUnknownFlagExits2ToStderr(t *testing.T) {
+	var rc int
+	stdout, stderr := captureStdio(t, func() { rc = runArgs([]string{"--bogus-flag"}) })
+	if rc != 2 {
+		t.Errorf("runArgs([--bogus-flag]) = %d, want 2", rc)
+	}
+	if stdout != "" {
+		t.Errorf("unknown flag wrote to stdout: %q", stdout)
+	}
+	if !strings.Contains(stderr, "Usage:") {
+		t.Errorf("unknown flag stderr missing Usage:\n%s", stderr)
 	}
 }
