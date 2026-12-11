@@ -361,3 +361,8 @@ func readDirNames(r *os.Root) []string {
 	sort.Strings(names)
 	return names
 }
+
+// RetiredNpmCachePrefix names the sibling a launch moves a warm private `.npm/_cacache` to
+// (`.npm/_cacache.retired-<unix seconds>`) so the host npm cache alias can take its place.
+// `yolo prune` reclaims it by age (prune.PruneRetiredNpmCaches).
+const RetiredNpmCachePrefix = "_cacache.retired-"

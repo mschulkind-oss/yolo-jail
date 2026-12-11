@@ -27,6 +27,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1391,6 +1392,19 @@ func Run(opts Options) int {
 			p.line("  [dim]none[/dim]")
 		}
 		totalSaved += shadowedBytes
+	}
+
+	// --- Retired private npm caches ---
+	npmWorkspaces := workspaces
+	if opts.Workspace != "" && !slices.Contains(npmWorkspaces, opts.Workspace) {
+		npmWorkspaces = append(slices.Clone(npmWorkspaces), opts.Workspace)
+	}
+	retiredBytes, retiredDirs := PruneRetiredNpmCaches(npmWorkspaces, RetiredNpmCacheAge, apply, opts.Now())
+	if retiredDirs > 0 {
+		p.line("")
+		p.line("[bold]Retired npm caches[/bold]")
+		p.line(fmt.Sprintf("  %s: %s across %s dir(s)", verb(apply, "would remove", "removed"), FmtBytes(retiredBytes), fmtComma(retiredDirs)))
+		totalSaved += retiredBytes
 	}
 
 	// --- Cache purge (age-based) ---

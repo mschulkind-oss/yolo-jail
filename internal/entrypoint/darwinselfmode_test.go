@@ -1,6 +1,7 @@
 package entrypoint
 
 import (
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"os"
 	"path/filepath"
 	"strings"
@@ -169,5 +170,29 @@ func TestSelfModeLaysNpmCacheAliasInWorkspaceHome(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(machine, ".cache", "npm", "_cacache")); err == nil {
 		t.Errorf("unexpected npm cache link in machine root")
+	}
+}
+
+// A warm private .npm/_cacache is moved aside to a prune-reclaimable name and the host alias is laid.
+func TestSelfModeRetiresAWarmNpmCacheAndLaysTheAlias(t *testing.T) {
+	hostNpm, _ := filepath.EvalSymlinks(t.TempDir())
+	e, home, _ := selfModeEnv(t, nil)
+	link := filepath.Join(home, ".npm", "_cacache")
+	if err := os.MkdirAll(link, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(link, "entry"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.Vars[DarwinCacheAliasesEnv] = DarwinCacheAliasesWire(map[string]string{link: hostNpm})
+	if err := InstallDarwinHomeLayout(e, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.Readlink(link); err != nil || got != hostNpm {
+		t.Fatalf("alias not laid: %q, %v", got, err)
+	}
+	m, _ := filepath.Glob(filepath.Join(home, ".npm", paths.RetiredNpmCachePrefix+"*", "entry"))
+	if len(m) != 1 {
+		t.Errorf("the warm copy was not retired intact: %v", m)
 	}
 }

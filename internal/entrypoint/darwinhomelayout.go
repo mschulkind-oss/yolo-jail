@@ -9,8 +9,10 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -1118,7 +1120,10 @@ func layCacheAliasesUnder(root string, want map[string]string) []string {
 		if st, err := r.Lstat(rel); err == nil {
 			// An empty directory is the sandbox's own copy with nothing in it: the link replaces
 			// it. Anything else holds bytes yolo does not move (OQ-HT2).
-			if !st.IsDir() || r.Remove(rel) != nil {
+			if st.IsDir() && rel == npmCacheAliasRel && retireNpmCache(r, rel) {
+				// npm's _cacache is content-addressed, disposable cache data: it moved
+				// aside to a name prune reclaims by age, and the alias takes its place.
+			} else if !st.IsDir() || r.Remove(rel) != nil {
 				warns = append(warns, fmt.Sprintf("%s already holds the sandbox's own %s copy, so it was "+
 					"not replaced by a link to %s; move what you want to keep and remove it to share the host's", p,
 					filepath.Base(rel), target))
@@ -1138,6 +1143,20 @@ func layCacheAliasesUnder(root string, want map[string]string) []string {
 		warns = append(warns, fmt.Sprintf("recording the aliases laid in %s: %v", root, err))
 	}
 	return warns
+}
+
+// npmCacheAliasRel is the one alias whose warm private copy a launch retires instead of keeping.
+const npmCacheAliasRel = ".npm/_cacache"
+
+// retireNpmCache moves the non-empty directory rel aside to a sibling named
+// paths.RetiredNpmCachePrefix + unix seconds, which `yolo prune` reclaims by age. It reports
+// whether rel is now free for the link.
+func retireNpmCache(r *os.Root, rel string) bool {
+	retired := filepath.Join(filepath.Dir(rel), paths.RetiredNpmCachePrefix+strconv.FormatInt(time.Now().Unix(), 10))
+	if _, err := r.Lstat(retired); err == nil {
+		retired += "-" + strconv.Itoa(os.Getpid())
+	}
+	return r.Rename(rel, retired) == nil
 }
 
 // readAliasManifest reads the alias links an earlier launch laid under r, or none, the way
