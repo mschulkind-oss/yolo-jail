@@ -65,6 +65,17 @@ func fakePodmanExec(psOut string, psErr error, inspectOut map[string]string) fun
 			return ExecResult{Stdout: psOut, Ran: true}
 		}
 		if len(argv) >= 5 && argv[1] == "inspect" {
+			if argv[2] == "--format" && strings.Contains(argv[3], "{{.Name}}") {
+				var lines []string
+				for _, cname := range argv[4:] {
+					out, ok := inspectOut[cname]
+					if !ok {
+						return ExecResult{Stderr: "no such container: " + cname, RC: 1, Ran: true}
+					}
+					lines = append(lines, cname+"\t"+out)
+				}
+				return ExecResult{Stdout: strings.Join(lines, "\n") + "\n", Ran: true}
+			}
 			cname := argv[len(argv)-1]
 			if out, ok := inspectOut[cname]; ok {
 				return ExecResult{Stdout: out, Ran: true}
@@ -247,5 +258,155 @@ func TestCheckLiveMiseStoreCutoverIgnoresSealedBuildMise(t *testing.T) {
 	}
 	if len(mismatches) != 0 {
 		t.Fatalf("expected sealed build /mise to be ignored, got %+v", mismatches)
+	}
+}
+
+func TestCheckLiveMiseStoreCutoverBatchesInspectAcrossContainers(t *testing.T) {
+	ws := evalTmpDir(t)
+	target := evalTmpDir(t)
+	other := evalTmpDir(t)
+	sealedMise := filepath.Join(ws, ".yolo", "build-mise")
+
+	inspectOut := map[string]string{
+		"yolo-match-1":  `[{"Destination":"/mise","Source":"` + target + `","Type":"bind"}]`,
+		"yolo-sealed-2": `[{"Destination":"/mise","Source":"` + sealedMise + `","Type":"bind"}]`,
+		"yolo-other-3":  `[{"Destination":"/mise","Source":"` + other + `","Type":"bind"}]`,
+	}
+
+	var inspectCalls int
+	var psCalls int
+	o := NewDefaultOptions()
+	baseExec := fakePodmanExec(
+		"yolo-match-1 running\nyolo-sealed-2 running\nyolo-other-3 running\n",
+		nil,
+		inspectOut,
+	)
+	o.Exec = func(argv []string, dir string, env []string, timeout time.Duration) ExecResult {
+		if len(argv) > 1 && argv[1] == "ps" {
+			psCalls++
+		}
+		if len(argv) > 1 && argv[1] == "inspect" {
+			inspectCalls++
+		}
+		return baseExec(argv, dir, env, timeout)
+	}
+
+	// All matching + sealed build-mise -> 0 mismatches, 1 inspect call.
+	liveMatching := runtime.LiveSet{
+		Known: true,
+		Names: map[string]struct{}{
+			"yolo-match-1":  {},
+			"yolo-sealed-2": {},
+		},
+	}
+	mismatches, err := checkLiveMiseStoreCutoverWithLive("podman", target, true, o.pruneRunFunc(), liveMatching)
+	if err != nil {
+		t.Fatalf("checkLiveMiseStoreCutoverWithLive returned error: %v", err)
+	}
+	if len(mismatches) != 0 {
+		t.Fatalf("expected no mismatches, got %+v", mismatches)
+	}
+	if inspectCalls != 1 {
+		t.Fatalf("expected 1 batched podman inspect call, got %d", inspectCalls)
+	}
+	if psCalls != 0 {
+		t.Fatalf("expected 0 podman ps calls when live set is pre-supplied, got %d", psCalls)
+	}
+
+	// Mix of matching, sealed build-mise, and mismatched container via CheckLiveMiseStoreCutover -> 1 inspect call, 1 mismatch.
+	inspectCalls = 0
+	mismatches, err = CheckLiveMiseStoreCutover("podman", target, true, o.pruneRunFunc())
+	if err != nil {
+		t.Fatalf("CheckLiveMiseStoreCutover returned error: %v", err)
+	}
+	if inspectCalls != 1 {
+		t.Fatalf("expected 1 batched podman inspect call, got %d", inspectCalls)
+	}
+	if len(mismatches) != 1 || mismatches[0].Container != "yolo-other-3" || mismatches[0].LivePath != other {
+		t.Fatalf("expected single mismatch for yolo-other-3 (%s), got %+v", other, mismatches)
+	}
+}
+
+func TestCheckLiveMiseStoreCutoverBatchFallbackOnDisappearedContainer(t *testing.T) {
+	target := evalTmpDir(t)
+	other := evalTmpDir(t)
+
+	// yolo-gone-1 was listed in ps/live, but disappeared before inspect.
+	inspectOut := map[string]string{
+		"yolo-live-2": `[{"Destination":"/mise","Source":"` + other + `","Type":"bind"}]`,
+	}
+	o := NewDefaultOptions()
+	o.Exec = fakePodmanExec("", nil, inspectOut)
+
+	live := runtime.LiveSet{
+		Known: true,
+		Names: map[string]struct{}{
+			"yolo-gone-1": {},
+			"yolo-live-2": {},
+		},
+	}
+
+	// STR-D5: when externalOrPinned is true, a disappeared container fails closed.
+	if _, err := checkLiveMiseStoreCutoverWithLive("podman", target, true, o.pruneRunFunc(), live); err == nil ||
+		!strings.Contains(err.Error(), "cannot inspect /mise mount on running container yolo-gone-1") {
+		t.Fatalf("expected fail-closed error for disappeared container, got %v", err)
+	}
+
+	// When externalOrPinned is false, fallback still inspects remaining containers and catches mismatches.
+	mismatches, err := checkLiveMiseStoreCutoverWithLive("podman", target, false, o.pruneRunFunc(), live)
+	if err != nil {
+		t.Fatalf("expected no error when externalOrPinned=false, got %v", err)
+	}
+	if len(mismatches) != 1 || mismatches[0].Container != "yolo-live-2" {
+		t.Fatalf("expected mismatch for yolo-live-2, got %+v", mismatches)
+	}
+}
+
+func TestResolveLaunchMiseStoreWithLiveBatchesInspect(t *testing.T) {
+	ext := evalTmpDir(t)
+	setupRunMiseStoreHome(t, `mise_store = "`+ext+`"`+"\n")
+	ws := evalTmpDir(t)
+	probe := func(string) (storage.MiseStoreMountIdentity, error) {
+		return storage.MiseStoreMountIdentity{MountPoint: "/mnt/data", FSType: "ext4"}, nil
+	}
+
+	var inspectCalls, psCalls int
+	baseExec := fakePodmanExec("", nil, map[string]string{
+		"yolo-a-1": `[{"Destination":"/mise","Source":"` + ext + `","Type":"bind"}]`,
+		"yolo-b-2": `[{"Destination":"/mise","Source":"` + ext + `","Type":"bind"}]`,
+	})
+	o := NewDefaultOptions()
+	o.Workspace = ws
+	o.podmanFacts = podmanFactsForRootless(true)
+	o.MiseStoreMountProbe = probe
+	o.Getenv = func(string) string { return "" }
+	o.Exec = func(argv []string, dir string, env []string, timeout time.Duration) ExecResult {
+		if len(argv) > 1 && argv[1] == "ps" {
+			psCalls++
+		}
+		if len(argv) > 1 && argv[1] == "inspect" {
+			inspectCalls++
+		}
+		return baseExec(argv, dir, env, timeout)
+	}
+
+	res, err := o.resolveLaunchMiseStoreWithLive("podman", printer{}, runtime.LiveSet{
+		Known: true,
+		Names: map[string]struct{}{
+			"yolo-a-1": {},
+			"yolo-b-2": {},
+		},
+	}, true)
+	if err != nil {
+		t.Fatalf("resolveLaunchMiseStoreWithLive returned error: %v", err)
+	}
+	if res.Path != ext || !res.External {
+		t.Fatalf("got %+v, want External=true Path=%q", res, ext)
+	}
+	if psCalls != 0 {
+		t.Fatalf("expected 0 ps calls with hasLive=true, got %d", psCalls)
+	}
+	if inspectCalls != 1 {
+		t.Fatalf("expected 1 batched podman inspect call, got %d", inspectCalls)
 	}
 }

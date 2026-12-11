@@ -164,9 +164,21 @@ func checkLiveMiseStoreCutoverWithLive(rt, targetCanonical string, externalOrPin
 	}
 	sort.Strings(names)
 
+	var batched map[string]containerMiseInspectResult
+	if len(names) > 1 {
+		batched = inspectContainersMiseSourcesBatch(rt, names, runFn)
+	}
+
 	var mismatches []LiveMiseStoreMismatch
 	for _, name := range names {
-		src, ok, err := inspectContainerMiseSource(rt, name, runFn)
+		var src string
+		var ok bool
+		var err error
+		if r, found := batched[name]; found {
+			src, ok, err = r.src, r.ok, r.err
+		} else {
+			src, ok, err = inspectContainerMiseSource(rt, name, runFn)
+		}
 		if err != nil {
 			if externalOrPinned {
 				return nil, fmt.Errorf("mise_store: cannot inspect /mise mount on running container %s: %w — "+
@@ -190,6 +202,55 @@ func checkLiveMiseStoreCutoverWithLive(rt, targetCanonical string, externalOrPin
 		}
 	}
 	return mismatches, nil
+}
+
+type containerMiseInspectResult struct {
+	src string
+	ok  bool
+	err error
+}
+
+func inspectContainersMiseSourcesBatch(rt string, names []string, runFn prune.RunFunc) map[string]containerMiseInspectResult {
+	if runFn == nil || len(names) == 0 {
+		return nil
+	}
+	argv := make([]string, 0, 4+len(names))
+	argv = append(argv, rt, "inspect", "--format", "{{.Name}}\t{{json .Mounts}}")
+	argv = append(argv, names...)
+	res := runFn(argv, 10*time.Second)
+	if !res.Ran || res.RC != 0 {
+		return nil
+	}
+	parsed, ok := parseBatchedContainerMiseSources(res.Stdout)
+	if !ok {
+		return nil
+	}
+	return parsed
+}
+
+func parseBatchedContainerMiseSources(raw string) (map[string]containerMiseInspectResult, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, false
+	}
+	out := make(map[string]containerMiseInspectResult)
+	for _, line := range strings.Split(trimmed, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		namePart, mountsPart, ok := strings.Cut(line, "\t")
+		if !ok {
+			return nil, false
+		}
+		cname := strings.TrimPrefix(strings.TrimSpace(namePart), "/")
+		if cname == "" {
+			return nil, false
+		}
+		src, hasMise, err := parseContainerMiseSourceFromMountsJSON(mountsPart)
+		out[cname] = containerMiseInspectResult{src: src, ok: hasMise, err: err}
+	}
+	return out, len(out) > 0
 }
 
 func parseContainerMiseSourceFromMountsJSON(raw string) (string, bool, error) {
