@@ -49,3 +49,7 @@ func (p *Pass) Spend(ops int, retire bool) {
 func (p *Pass) Done() bool {
 	return !p.now().Before(p.deadline) || p.ops >= p.budget.FSOps || p.starts >= p.budget.RetirementStarts
 }
+
+// Deadline is the wall-clock instant the pass's runtime budget ends, for a step that runs its own
+// bounded walk and must not outlive the pass.
+func (p *Pass) Deadline() time.Time { return p.deadline }

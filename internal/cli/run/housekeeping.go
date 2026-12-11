@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -216,6 +217,66 @@ func (o *Options) housekeepingBudget() time.Duration {
 	return HousekeepingSlotBudget
 }
 
+// slotStep returns the runner for one step of a slot pass: it skips the step once the pass's
+// budget is spent and, while the step runs, records the pass deadline so the step's own bounded
+// walks (capToSlot, capBudgetToSlot) stop at it rather than at their larger standalone budget.
+func (o *Options) slotStep(p *storegc.Pass) func(fn func()) {
+	return func(fn func()) {
+		if p.Done() {
+			return
+		}
+		atomic.StoreInt64(&o.slotDeadlineNanos, p.Deadline().UnixNano())
+		defer atomic.StoreInt64(&o.slotDeadlineNanos, 0)
+		fn()
+	}
+}
+
+// capToSlot returns the earlier of d and the running slot step's pass deadline; outside a slot
+// step (yolo prune, tests of a single class) it is d.
+func (o *Options) capToSlot(d time.Time) time.Time {
+	if n := atomic.LoadInt64(&o.slotDeadlineNanos); n != 0 {
+		if sd := time.Unix(0, n); sd.Before(d) {
+			return sd
+		}
+	}
+	return d
+}
+
+// capBudgetToSlot is capToSlot for a walk that takes a duration. It never returns <= 0, which a
+// walk reads as "unbounded".
+func (o *Options) capBudgetToSlot(b time.Duration) time.Duration {
+	d := o.capToSlot(o.Now().Add(b))
+	if r := d.Sub(o.Now()); r < b {
+		b = r
+	}
+	if b <= 0 {
+		b = time.Nanosecond
+	}
+	return b
+}
+
+// miseMinSlotRemaining is the least slot time worth starting the mise-versions sweep in: the sweep
+// has no resume cursor, so a sliver of budget would size almost nothing and, stamped, stand for
+// the whole debounce window. Under it the step is deferred, unstamped, to a later launch.
+var miseMinSlotRemaining = 500 * time.Millisecond
+
+// slotRemaining is the time left in the running slot step's pass; ok is false outside one.
+func (o *Options) slotRemaining() (time.Duration, bool) {
+	n := atomic.LoadInt64(&o.slotDeadlineNanos)
+	if n == 0 {
+		return 0, false
+	}
+	return time.Unix(0, n).Sub(o.Now()), true
+}
+
+// WHAT BOUNDS THE SLOT. The pass deadline (HousekeepingSlotBudget) is polled between every step
+// and family (Pass.Done). The two walks that can run long inside one step, the cache measure and
+// removal walks and the mise-versions sweep, stop at that deadline too (capToSlot,
+// capBudgetToSlot). The remaining steps (embedded pack trees, superseded store outputs, bundle
+// generations and the small classes) are each a once-per-debounce-window reaper over a small,
+// bounded set of entries, and none has a cursor to resume from; they are left to finish whole,
+// so a pass can overrun the budget by one such step. The slot is still never waited on.
+
 // runHousekeeping is the slot's body: every automatic class, in one place, as one
 // pass, after the container is up, each deletion under the shared lock.
 //
@@ -249,12 +310,7 @@ func (o *Options) runStorePass(rt string, reclaimConsent reclaimConsent, cname s
 			o.runtimeFamily(rt, storegc.FamilyImageRoots, func() { o.reapBuildStateLinks(rt, guard) }),
 			plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
 			passFamily(storegc.FamilyClasses, func(p *storegc.Pass) {
-				step := func(fn func()) {
-					if p.Done() {
-						return
-					}
-					fn()
-				}
+				step := o.slotStep(p)
 				step(func() { o.reapSupersededStoreOutputs(rt, guard) })
 				step(func() { o.measureAndPurgeCache(reclaimConsent, guard) })
 				step(func() { o.reapCopilotPkgVersions(rt, guard) })
@@ -338,24 +394,14 @@ func (o *Options) runMacosUserHousekeeping(consent reclaimConsent) {
 		o.maintainStores(func(guard prune.Guard) []storegc.Authority {
 			return []storegc.Authority{
 				passFamily(storegc.FamilyClasses, func(p *storegc.Pass) {
-					step := func(fn func()) {
-						if p.Done() {
-							return
-						}
-						fn()
-					}
+					step := o.slotStep(p)
 					step(func() { o.measureAndPurgeCache(consent, guard) })
 					step(func() { o.reapRetiredLoopholeState(guard) })
 					step(func() { o.reapMacosUserCopilotPkgVersions(guard) })
 				}),
 				plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
 				passFamily(storegc.FamilyClasses, func(p *storegc.Pass) {
-					step := func(fn func()) {
-						if p.Done() {
-							return
-						}
-						fn()
-					}
+					step := o.slotStep(p)
 					step(func() { o.reapWorkspacePastes(guard) })
 					step(func() { o.reapOrphanCnameStateMacosUser(guard) })
 				}),
@@ -451,7 +497,7 @@ func (o *Options) measureAndPurgeCache(consent reclaimConsent, guard prune.Guard
 	progressPath := filepath.Join(paths.BuildDir(), prune.CachePurgeProgressName)
 	progress := prune.LoadCachePurgeProgress(progressPath)
 	measured := prune.PurgeCacheByAgeFrom(cacheRoot, subdirs, nil, cacheAgeDays, false, o.Now(), nil,
-		cacheWalkDeadline("measure"), progress.Measure)
+		o.capToSlot(cacheWalkDeadline("measure")), progress.Measure)
 	bytes, files, measuredAll := progress.AddMeasurement(measured)
 	RecordOfferMeasurement(cachePurgeClass, offerMeasurement{
 		Bytes:   bytes,
@@ -465,7 +511,7 @@ func (o *Options) measureAndPurgeCache(consent reclaimConsent, guard prune.Guard
 	complete := measuredAll
 	if consented && (bytes > 0 || !progress.Apply.IsStart()) {
 		applied := prune.PurgeCacheByAgeFrom(cacheRoot, subdirs, nil, cacheAgeDays, true, o.Now(), guard,
-			cacheWalkDeadline("apply"), progress.Apply)
+			o.capToSlot(cacheWalkDeadline("apply")), progress.Apply)
 		progress.Apply = applied.Next
 		// A removal that failed leaves the class due, so the note's "the next launch retries" is
 		// true; the cursor still moves on, and the next cycle reaches the leftover again.
@@ -479,8 +525,8 @@ func (o *Options) measureAndPurgeCache(consent reclaimConsent, guard prune.Guard
 				"launch retries, or run `yolo prune --apply`", f)
 		}
 		if applied.Partial {
-			o.housekeepingNote("cache: removal stopped at the %s budget: %s; the next launch continues, "+
-				"or run `yolo prune --apply`", cacheWalkBudget, applied.Describe())
+			o.housekeepingNote("cache: removal stopped at its time budget: %s; the next launch continues, "+
+				"or run `yolo prune --apply`", applied.Describe())
 		}
 	}
 	prune.SaveCachePurgeProgress(progressPath, progress)
@@ -559,11 +605,14 @@ func (o *Options) measureAndPurgeMiseVersions(rt string, consent reclaimConsent,
 		}
 		miseStorePath = res.Path
 	}
+	if left, inSlot := o.slotRemaining(); inSlot && left < miseMinSlotRemaining {
+		return // not stamped: a later launch measures with a usable budget
+	}
 	var live runtime.LiveSet
 	if rt != "" {
 		live = prune.LiveYoloContainers(rt, o.pruneRunFunc())
 	}
-	sweep := prune.FindUnusedMiseVersions(miseStorePath, live, o.Now(), cacheWalkBudget)
+	sweep := prune.FindUnusedMiseVersions(miseStorePath, live, o.Now(), o.capBudgetToSlot(cacheWalkBudget))
 	nothing := offerMeasurement{When: o.Now()}
 	switch {
 	case sweep.Declined != "":

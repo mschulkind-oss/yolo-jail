@@ -607,6 +607,9 @@ type Options struct {
 	// HousekeepingBudget overrides the housekeeping slot's wall-clock runtime budget.
 	// A zero value defaults to HousekeepingSlotBudget.
 	HousekeepingBudget time.Duration
+	// slotDeadlineNanos is the running slot step's pass deadline (UnixNano), 0 outside one;
+	// accessed atomically (housekeeping.go slotStep).
+	slotDeadlineNanos int64
 	// HousekeepingSlotHook runs inside the housekeeping slot before store maintenance.
 	// A test seam for coordinating event-driven assertions against slot execution.
 	HousekeepingSlotHook func()
