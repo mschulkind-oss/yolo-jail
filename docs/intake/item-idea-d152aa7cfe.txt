@@ -1,0 +1,6 @@
+Overlap independent host launch phases in a concurrent startup DAG
+
+From `/workspace/.yolo/logs/host-perf.log` (Sessions 13–28):
+`launch.probe.runtime` (`0.5–4.1s`), `launch.refresh_configured_packs` (`1.1–7.3s`), `launch.probe.config` (`0.24–7.4s`), `launch.fork_builds` (`1.2–26.9s`), `launch.auto_load_image` (`0.5–58s`), and `launch.resolve_mise_store` (`up to 8.8s`) currently execute serially.
+
+Idea: model host launch preparation as a concurrent DAG with explicit dependency edges so independent probes, pack refreshes, image checks, and mise-store resolution overlap, reducing startup wall time to the critical path.

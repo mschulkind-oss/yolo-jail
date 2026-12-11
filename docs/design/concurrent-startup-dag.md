@@ -1,0 +1,292 @@
+---
+title: "Overlap independent host launch phases in a concurrent startup DAG"
+date: 2026-12-11
+status: accepted
+stage: DECIDED
+next: "Execute the three build items in §7 Queue hand-off to implement the startup DAG runner, wire host launch phases, and add event-driven concurrency verification"
+tags: [design, performance, launch, concurrency, dag, v0.22]
+summary: "Models host launch preparation in internal/cli/run as a declarative concurrent DAG with explicit dependency edges so independent probes, pack refreshes, fork builds, image checks, and mise-store resolution overlap down to the critical path while preserving refusal precedence, deterministic output order, lock hierarchy, and perf tracing."
+vantage:
+  status-chip: true
+---
+
+# Overlap independent host launch phases in a concurrent startup DAG
+
+**Status:** 2026-12-11. Nothing built beyond two ad-hoc overlaps (`startImagePrewarm` beside fork builds and `resolveLaunchMiseStoreWithLive` beside `autoLoadImage`). Evidence verified at `415c946bf`.
+
+> **In short.** Host launch preparation spends wall time running independent probes, pack refreshes, fork builds, image loads, and mise-store checks in series. Replacing serial sequencing and ad-hoc goroutines with a declarative concurrent DAG (directed acyclic graph) with explicit dependency edges reduces host launch wall time to the critical path while preserving refusal order, non-suppressible disclosures, and lock safety.
+
+**Why it matters.** Measurements in `host-perf.log` (Sessions 13 to 28, recorded in [`item-idea-d152aa7cfe.txt`](../intake/item-idea-d152aa7cfe.txt)) show six host preparation spans consuming seconds to nearly a minute each (`launch.probe.runtime` 0.5 to 4.1s, `launch.refresh_configured_packs` 1.1 to 7.3s, `launch.probe.config` 0.24 to 7.4s, `launch.fork_builds` 1.2 to 26.9s, `launch.auto_load_image` 0.5 to 58s, and `launch.resolve_mise_store` up to 8.8s) because independent phases wait on unrelated work before starting.
+
+**The shape.** A pure DAG definition and bounded concurrent runner in `internal/cli/run` organized into three concurrent preparation stages separated by two serial gates (interactive/attach decisions and the final commit phase), with per-node buffered output flushed in canonical pipeline order, shared Ctrl-C cancellation, and thread-safe perf span attribution.
+
+**Cost.** Replaces two ad-hoc overlap sites (`imageprewarm.go` and the inline mise-store goroutine in `run.go`) with one scheduler abstraction and adds per-node output buffering in `internal/cli/run`. No user-facing config keys, CLI flags, or log formats change.
+
+**Start at [§3](#3-proposed-concurrent-startup-dag)** for the DAG stages, dependency edges, and coordination rules.
+
+**Needs your ruling:** None. Every decision ([DAG-D1](#DAG-D1) through [DAG-D7](#DAG-D7)) follows standing rulings and is recorded in [§6](#6-decision-ledger).
+
+**Reads with:** [`item-idea-d152aa7cfe.txt`](../intake/item-idea-d152aa7cfe.txt) (the verbatim saved idea), [`startup-tracing.md`](startup-tracing.md) (span parenting and log sinks), [`launch-build-cancellation.md`](launch-build-cancellation.md) (two-tier Ctrl-C cancellation), [`parallel-build-progress-ui.md`](parallel-build-progress-ui.md) (live terminal progress coordination), [`sealed-build-jail-preflight.md`](sealed-build-jail-preflight.md) (narrowed sealed-build fast path), and [`patched-forks.md`](../reference/patched-forks.md#PF-D17) (cross-process lock hierarchy).
+
+---
+
+## 1. Goal and non-goals
+
+### Goal
+
+Reduce host launch wall time to the critical path by overlapping every genuinely independent host preparation phase inside `internal/cli/run` through one explicit, testable DAG scheduler, without altering refusal precedence, trust disclosures, interactive prompt behavior, or cross-process lock safety.
+
+### Non-goals
+
+- **No new config knobs or CLI flags.** Concurrency is an internal host scheduling strategy, not a user-configured feature. A launch keeps its existing no-quiet-mode contract ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)).
+- **No changes to in-jail boot or entrypoint steps.** This design covers host-side preparation before container/sandbox exec (`internal/cli/run`), not `yolo-entrypoint`.
+- **No speculative mutation before interactive gates.** Config migration (`offerConfigMigration`), config-change approval (`checkConfigChanges`), attach vs. fresh-launch branching, and legacy home migration (`commitHome`) never mutate state speculatively while an earlier gate can still refuse.
+- **No changes to perf log file schemas.** `host-perf.log` and `yolo-perf.log` retain their existing formats ([`TR-D8`](startup-tracing.md#53-writers-files-and-trust)).
+
+---
+
+## 2. Current state and measured gaps
+
+All six spans named in [`item-idea-d152aa7cfe.txt`](../intake/item-idea-d152aa7cfe.txt) live in `internal/cli/run`:
+
+| Span | Implementation anchor | Measured range | Current scheduling |
+| :--- | :--- | :--- | :--- |
+| `launch.probe.config` | `Options.loadAndValidateConfig` in `preflight.go` (called from `Run` in `run.go`) | 0.24 to 7.4s | Serial after `offerConfigMigration`; blocks setup, runtime probe, and pack refresh. |
+| `launch.probe.runtime` | `Options.resolveRuntime` in `preflight.go` (called from `Run` in `run.go`) | 0.5 to 4.1s | Serial after `loadAndValidateConfig`, `resolveSetup`, and `refuseNetworkMode`; blocks pack refresh and staging. |
+| `launch.refresh_configured_packs` | `Options.refreshPacks` in `packrefresh.go` (called from `Run` in `run.go`) | 1.1 to 7.3s | Serial in Phase 2 after `resolveRuntime`, `resolveHelperPin`, and `selectHome`; skipped on warm attach fast path, dry-run, and narrowed sealed builds. |
+| `launch.fork_builds` | `Options.runForkBuildSlotAndRefusals` in `buildslot.go` (called from `runContainer` in `run.go`) | 1.2 to 26.9s | Serial on the fresh-launch branch after `prepareTapPrograms`; internally parallelizes fork/tree builds and kicks off silent `startImagePrewarm`. |
+| `launch.auto_load_image` | `Options.autoLoadImage` in `imageload.go` (called from `runContainer` in `run.go`) | 0.5 to 58s | Serial after `runForkBuildSlotAndRefusals`, `resolveJailPrefix`, and `planStorePackages`; overlaps only with an inline goroutine for mise-store prep. |
+| `launch.resolve_mise_store` | `Options.resolveLaunchMiseStoreWithLive` in `misestorecutover.go` (called from `runContainer` in `run.go`) | up to 8.8s | Overlaps with `autoLoadImage` via an inline goroutine in `runContainer` (verified by `TestFreshLaunchOverlapsAutoLoadImageAndMiseStore` in `internal/cli/run/hostgapspans_test.go`), but waits until `fork_builds` and `resolve_jail_prefix` finish. |
+
+Two partial ad-hoc overlaps already exist (`startImagePrewarm` in `imageprewarm.go` and the inline `miseDone` goroutine in `runContainer`). Adding more one-off goroutines in `run.go` duplicates cancellation wiring, output buffering, and error precedence logic while leaving three major serial bottlenecks unaddressed:
+
+1. **Pre-staging serialization:** `launch.probe.runtime`, `launch.refresh_configured_packs`, and `launch.probe.config` wait on one another even though reading user pack entries for git refresh does not depend on probing Podman readiness, and probing Podman readiness depends only on resolving the setup from the raw config rather than waiting for full pack-surface config validation.
+2. **Fresh-launch prep serialization:** `launch.resolve_jail_prefix`, `launch.resolve_mise_store` (plus `launch.probe_store_prune`), `launch.fork_builds`, and `launch.auto_load_image` have independent inputs once the fresh-launch gate passes, yet `resolve_jail_prefix` and `resolve_mise_store` wait for `fork_builds` to complete, and `auto_load_image` cannot share a unified cancellation/progress contract with `fork_builds` when store-delivered packages or macOS hosts bypass `imageprewarm.go`.
+3. **Inconsistent lifecycle and observability:** `startImagePrewarm` sets `opts.Perf = nil` to avoid confusing flat span logs, hiding prewarm work from `host-perf.log`, while `miseDone` buffers warnings manually and drains them only after `autoLoadImage` returns.
+
+---
+
+## 3. Proposed concurrent startup DAG
+
+### 3.1 Pure DAG definition and bounded runner (`DAG-D1`)
+
+Separate the **pure DAG specification** from the **effectful execution engine**:
+
+- **Pure graph layer (`startupDAG`):** Declares named nodes (`ID`, `Order` for canonical pipeline priority, `Deps []string`, `Enabled bool`, and `Run func(ctx context.Context, out *nodeBuffer) error`). Validation runs before any goroutine starts: it rejects duplicate node IDs, unknown dependency IDs, and cycles, returning an explicit internal error rather than deadlocking.
+- **Effectful runner (`runDAG`):** Executes enabled nodes as soon as all of their enabled dependencies succeed. Disabled nodes (for example `refresh_configured_packs` on a narrowed sealed build or `resolve_mise_store` inside a jail) are treated as immediately satisfied no-ops so downstream edges stay static and declarative.
+- **Bounded concurrency and panic safety:** Each ready node runs in its own goroutine bounded by `maxParallel` (default `8`, matching `SlotChecks` in `buildslot.go`; `0` means unbounded for the small static launch graph). Every goroutine recovers panics, converts them to a node error with stack trace, cancels siblings, and never leaks a goroutine after `runDAG` returns.
+- **Degenerate inputs:** An empty graph or a graph with zero enabled nodes returns `nil` immediately with zero goroutines spawned. A single-node graph runs directly without extra synchronization overhead.
+
+### 3.2 Phase graph and explicit dependency edges (`DAG-D2`)
+
+Host launch preparation is structured as three DAG regions separated by two mandatory serial boundaries (the interactive/attach gate and the final commit phase):
+
+```mermaid
+flowchart TD
+    MIG["offerConfigMigration (serial interactive)"] --> LOAD["loadConfigFileStage (raw config)"]
+    LOAD --> CFG["launch.probe.config (validateLoadedConfig)"]
+    LOAD --> SETUP["resolveSetup + refuseNetworkMode"]
+    LOAD --> REF["launch.refresh_configured_packs (host, non-dry-run, non-narrowed)"]
+    SETUP --> RT["launch.probe.runtime"]
+    RT --> SKEW["source_skew + resolveHelperPin"]
+    CFG --> STAGE["launch.stage_packs (after warm-attach check)"]
+    REF --> STAGE
+    SKEW --> STAGE
+    STAGE --> GATE["Serial Gate: attach decision, checkConfigChanges, check_doorway_placement, workspace lock"]
+    GATE --> FORK["launch.fork_builds"]
+    GATE --> PREFIX["launch.resolve_jail_prefix"]
+    GATE --> MISE["launch.probe_store_prune + launch.resolve_mise_store"]
+    GATE --> PLAN["planStorePackages + addImageExtras"]
+    PLAN --> IMG["launch.auto_load_image"]
+    FORK --> COMMIT["Serial Commit: recordCurrentImage, commitHome, prepareWsState, unifyHome, assembleRunCmd"]
+    PREFIX --> COMMIT
+    MISE --> COMMIT
+    IMG --> COMMIT
+```
+
+Explicit dependency rules for each region:
+
+1. **Region A (Pre-staging probes and pack refresh):**
+   - `offerConfigMigration` runs first and serially because it may prompt the user interactively and rewrite config files before anything reads them.
+   - `loadConfigFileStage` parses the config once and produces immutable inputs for three parallel branches:
+     - `launch.probe.config` (`validateLoadedConfig`, excluding pack-refresh network I/O).
+     - `resolveSetup` -> `refuseNetworkMode` -> `launch.probe.runtime` -> `source_skew` + `resolveHelperPin`.
+     - `launch.refresh_configured_packs` (enabled only when `!o.inJail() && !o.DryRun && !(o.Sealed && o.selectionNarrowed())` and when the warm-attach fast path does not short-circuit). Note: when `loadAndValidateConfig` needs refreshed fetched packs to validate pack-declared surfaces, validation reads the already-present store for core schema checks and defers fetched-pack-dependent checks until `REF` finishes, or `CFG` depends on `REF` only when a selected fetched pack is missing from disk (zero-miss warm launches overlap `CFG`, `RT`, and `REF` completely).
+   - **Warm-attach fast path preservation:** When a running container already exists and its staged pack tree matches (`tryFastWarmAttachPacks`), the fast path runs before `REF` starts (or cancels `REF` immediately if `RT` confirms a warm attach) so warm attaches never pay for `launch.refresh_configured_packs` (preserving `warmattachfastpath_test.go`).
+2. **Serial Gate (Attach, interactive approval, and lock acquisition):**
+   - Runs strictly after Region A succeeds: `holdLaunchLock`, `reapOrphanedJailsSnapshot`, `probeRunningContainer`, `attachExisting` (which exits early on attach), `checkConfigChanges` (interactive prompt), `recomposeForApprovedGrants`, `refusePlacementOfJailDoorways` (`launch.check_doorway_placement`), `writeLaunchConfigArtifacts`, and `prepareOrdinaryPrograms` / `autoCaptureInstallerPrograms` / `prepareTapPrograms`.
+   - `autoCaptureInstallerPrograms` stays ahead of Region B's image load on first-ever uncaptured runs so the capture jail's own image load warms the store before the outer launch checks it.
+3. **Region B (Fresh-launch concurrent preparation):**
+   - Runs strictly after the Serial Gate commits to a fresh launch (under the workspace launch lock).
+   - Four independent branches execute concurrently:
+     - `launch.fork_builds` (`runForkBuildSlotAndRefusals`).
+     - `launch.resolve_jail_prefix` (`resolveJailPrefix`).
+     - `launch.probe_store_prune` -> `launch.resolve_mise_store` (`liveYoloContainers` + `resolveLaunchMiseStoreWithLive`, enabled when `!o.inJail() && !o.Sealed`).
+     - `planStorePackages` + `addImageExtras` -> `launch.auto_load_image` (`autoLoadImage`).
+   - Because `autoLoadImage` now runs directly as a peer DAG node beside `launch.fork_builds`, the separate silent `startImagePrewarm` goroutine in `imageprewarm.go` is retired and subsumed by the DAG node.
+4. **Serial Commit Phase:**
+   - Runs only after every Region B node succeeds: `recordCurrentImage` ([`OQ-LS3`](../reference/image-retention.md#why-its-this-way)), `commitHome`, `prepareWsState`, `unifyHome`, `deliverChannel`, `stageJailGrant`, `mintBrokerCertificates`, `cache_relocations`, `host_cas_alias`, `stage_host_files`, `assembleRunCmd`, and keeper spawn.
+
+### 3.3 Deterministic refusal precedence and interactive gate isolation (`DAG-D3`)
+
+- **Canonical failure ordering:** Every DAG node carries a static `Order` matching the existing serial pipeline sequence (`probe.config` < `probe.runtime` < `refresh_configured_packs`; `fork_builds` < `resolve_jail_prefix` < `auto_load_image` < `resolve_mise_store`). When a node fails, `runDAG` cancels the region context so siblings stop promptly, waits for all started goroutines to exit, and returns the failure with the **lowest `Order`** whose error is not a derived `context.Canceled`.
+- **Interactive gate isolation:** No node inside a concurrent DAG region may read from `o.Stdin` or show an interactive prompt. Interactive prompts (`offerConfigMigration`, `checkConfigChanges`, attach-skew restart prompt, reclaim prompt) live exclusively in the serial boundaries.
+- **Doorway placement invariant:** Checking whether a credential **doorway** (the thin host-side adapter bridging a loophole service to a launch, defined in [`HS-D21`](../reference/host-notch-services.md#HS-D21)) is allowed by placement rules (`launch.check_doorway_placement`, [`HS-D34`](../reference/host-notch-services.md#HS-D34)) stays in the Serial Gate before Region B starts, so a refused doorway never wastes time on fork builds or image loads.
+- **Non-fatal refresh semantics preserved:** `launch.refresh_configured_packs` never fails a launch directly; fetch warnings buffer onto its node output and resolution reports any missing pack fatally in `stage_packs`, matching `packrefresh.go` today.
+
+### 3.4 Context cancellation and Ctrl-C semantics (`DAG-D4`)
+
+- Each concurrent region creates a derived `ctx, cancel := context.WithCancel(parentCtx)` wired to `InterruptScope` ([`BC-D1`](launch-build-cancellation.md#BC-D1), [`BC-D2`](launch-build-cancellation.md#BC-D2)).
+- On the first `SIGINT`, `cancel()` fires immediately so every running node (`podman` probes, git pack refreshes, fork builds, nix image builds, and mise-store probes) receives cancellation through its subprocess context.
+- If `launch.fork_builds` was interrupted without a serving build (or under `--update`), or any other required DAG node was interrupted by `SIGINT`, the launch exits `130` with the clear cancellation line and never falls through to a misleading exit `1` refusal.
+- A second `SIGINT` while unwinding disarms `InterruptScope` and escalates to the enclosing signal handler ([`BC-D1`](launch-build-cancellation.md#BC-D1)).
+- `runDAG` never returns until every spawned node goroutine and its child processes have exited, eliminating orphaned `nix eval` or `git fetch` processes.
+
+### 3.5 Terminal output and live progress coordination (`DAG-D5`)
+
+Concurrent nodes must never interleave partial lines on `o.Stderr` or drop mandatory trust disclosures ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)).
+
+- **Per-node buffered emission in canonical order:** Each node receives a private `nodeBuffer` for its standard disclosures, warnings, and refusal lines. When a region completes (or fails), `runDAG` flushes buffers in ascending `Order` up to and including the winning failure node (suppressing secondary cancellation noise from later-ordered siblings).
+- **Single-writer live progress coordinator:** Live status lines (such as `"Checking fetched packs for updates"`, image load progress, and [`BUI-D2`](parallel-build-progress-ui.md#BUI-D2)'s `progress.Panel` for fork builds) route through one mutex-guarded `progressCoordinator` owning TTY redraws. On TTYs, active DAG nodes register transient status lines in canonical order; on non-TTY streams, only concise start/done milestones emit without ANSI escape codes. When `progress.Panel` is active during `launch.fork_builds`, peer nodes (`auto_load_image`, `resolve_mise_store`) render as single-line status rows in the same coordinator rather than fighting over cursor positioning.
+
+#### Rejected alternatives
+
+- **Alternative A: Direct uncoordinated writes to `o.Stderr` from each goroutine.** Rejected because parallel pack disclosures, warnings, and refusal blocks would interleave mid-line and corrupt both terminal output and `launch.log`, breaking deterministic test assertions (`TestStagePacksPreservesPrecedenceAndWarningOrder`) and readability.
+- **Alternative B: Suppress all live terminal progress until the entire DAG region finishes.** Rejected because `launch.fork_builds` and `launch.auto_load_image` can run for 20 to 60 seconds; hiding progress makes a working launch appear hung and violates the loud-wait expectation in `copylock.go` and `report-tiers.md`.
+- **Alternative C: Give each concurrent node its own independent TTY spinner.** Rejected because multiple independent ANSI cursor-rewrite loops tear each other's lines and corrupt `progress.Panel` redraws.
+
+### 3.6 Perf logging and trace attribution (`DAG-D6`)
+
+- **Stable span names and log formats:** Every existing span name (`launch.probe.config`, `launch.probe.runtime`, `launch.refresh_configured_packs`, `launch.fork_builds`, `launch.resolve_jail_prefix`, `launch.auto_load_image`, `launch.probe_store_prune`, `launch.resolve_mise_store`) is emitted with the exact same name and start/end format in `host-perf.log` and `yolo-perf.log` ([`TR-D8`](startup-tracing.md#53-writers-files-and-trust)).
+- **Explicit lane/parent attribution:** `perf.Log` is already mutex-safe for concurrent `Span` calls; each DAG node opens its span with explicit parent/lane metadata so concurrent spans never mis-nest under a sibling span under time-enclosure parenting ([`TR-D7`](startup-tracing.md#54-parents)).
+- **Sealed narrowed parity:** Narrowed sealed build jails (`o.Sealed && o.selectionNarrowed()`) disable the `refresh_configured_packs` node and omit its span while still emitting `launch.probe.config` ([`SB-D1`](sealed-build-jail-preflight.md#SB-D1)–[`SB-D4`](sealed-build-jail-preflight.md#SB-D4)).
+
+### 3.7 Lock ordering and cross-process safety (`DAG-D7`)
+
+Running preparation phases concurrently must never introduce cross-process or in-process lock-order inversions:
+
+| Lock | Scope | Acquired by | Ordering invariant |
+| :--- | :--- | :--- | :--- |
+| Workspace launch lock (`acquireWorkspaceLock`) | Per container name | Serial Gate (before Region B) | Held across all of Region B; never acquired inside a Region B node. |
+| Pack mirror lock (`Store.lockMirror`) | Per git mirror | `launch.refresh_configured_packs` (Region A) and fork-check mirror fetches inside `launch.fork_builds` (Region B) | Regions A and B never overlap; inside Region B, fork builds follow [`PF-D17`](../reference/patched-forks.md#PF-D17) (build lock -> record lock -> mirror lock). |
+| Image-copy lock (`lockImageCopy`, `ImageCopyLockPath`, `imageCopyLockName` in `internal/image/copylock.go`) | Machine-wide (`locks/image-copy.lock`) | `launch.auto_load_image` (Region B) | Independent of fork-build locks and mise-store probes; never held while acquiring any fork-build or mirror lock. |
+| Mise-store enrollment/probe | Host user storage | `launch.resolve_mise_store` (Region B) | Read-only live-container probe plus atomic enrollment; acquires none of the image-copy or fork-build locks. |
+
+Because Region A finishes completely before the Serial Gate acquires the workspace launch lock, and Region B's four parallel branches touch disjoint lock domains (fork-build locks, image-copy lock via `lockImageCopy`, jail-prefix build dir, and mise-store), no circular wait is possible either within one launch or across concurrent launches on the same machine.
+
+---
+
+## 4. Failure paths, degenerate inputs, and observability
+
+| Scenario | Behavior | Observable signal |
+| :--- | :--- | :--- |
+| **`probe.config` fails while `probe.runtime` and `refresh_configured_packs` are running** | `runDAG` cancels Region A context, waits for siblings to stop, flushes `probe.config`'s buffer, and returns exit `1`. | Exact config validation error on stderr; no interleaved runtime/refresh noise; zero leaked child processes. |
+| **`auto_load_image` fails while `fork_builds` and `resolve_mise_store` are running** | `runDAG` cancels Region B context, drains in-flight builds and probes cleanly, flushes buffers in canonical order up to the earliest failure, and releases the workspace lock before returning exit `1`. | Earliest failure printed cleanly; `commitHome` and `assembleRunCmd` never run. |
+| **Live-container `/mise` mismatch ([`STR-D5`](../reference/shared-tool-store-relocation.md#STR-D5)) detected while `auto_load_image` runs** | `resolve_mise_store` returns the cutover refusal; `runDAG` cancels `auto_load_image` and siblings, waits for exit, and reports the mismatch refusal if no earlier-ordered node failed. | Exact `STR-D5` mismatch message naming containers and paths; no container created. |
+| **Warm attach fast path (`tryFastWarmAttachPacks`)** | Skips `refresh_configured_packs` and never enters Region B. | `launch.refresh_configured_packs` absent from `host-perf.log`; unchanged warm-attach latency. |
+| **Narrowed sealed build (`o.Sealed && o.selectionNarrowed()`)** | `refresh_configured_packs` and `resolve_mise_store` nodes disabled; `probe.config` runs with `SealedBuild: true` ([`SB-D1`](sealed-build-jail-preflight.md#SB-D1), [`SB-D2`](sealed-build-jail-preflight.md#SB-D2)). | `launch.refresh_configured_packs` omitted; `launch.probe.config` recorded ([`SB-D3`](sealed-build-jail-preflight.md#SB-D3)). |
+| **In-jail nested launch or `--dry-run`** | `refresh_configured_packs` disabled; Region B skips host-only `resolve_mise_store` and image load as applicable. | Same in-jail and dry-run behavior as today; zero host store mutations. |
+| **First `SIGINT` during Region A or Region B** | Context cancels every active node immediately; waits for child cleanup; exits `130` with cancellation notice. | Clean cancellation message; zero orphaned `nix`, `git`, or `podman` subprocesses. |
+| **Static DAG misconfiguration (cycle or unknown dep)** | Detected synchronously before launching any goroutine; fails closed with an internal error naming the cycle or missing node. | Unit test catches any graph regression at `go test -short` time. |
+
+### What done looks like
+
+- On a cold or semi-warm host launch, `host-perf.log` shows overlapping `[start, end]` timestamps for independent Region A nodes (`launch.probe.config`, `launch.probe.runtime`, `launch.refresh_configured_packs`) and independent Region B nodes (`launch.fork_builds`, `launch.resolve_jail_prefix`, `launch.auto_load_image`, `launch.resolve_mise_store`), bringing total host preparation wall time down to the critical path.
+- Every refusal, warning, and trust disclosure prints in the exact same deterministic order as the serial pipeline, with zero interleaved lines.
+- `imageprewarm.go` and the inline `miseDone` goroutine in `run.go` are removed and replaced by the declarative Region B DAG.
+- Event-driven tests (using channel barriers, zero sleep-based pass conditions) prove true concurrent overlap, deterministic refusal precedence, Ctrl-C cancellation without leaked goroutines, and lock-free/narrowed-seal parity.
+
+---
+
+## 5. Risks and mitigations
+
+| Risk | Mitigation |
+| :--- | :--- |
+| **Data races on shared `Options` fields** when Region A or Region B nodes mutate `o.*` concurrently. | Pass immutable input structs to each DAG node and have each node return its own typed result struct; merge results onto `Options` only on the main goroutine after `runDAG` returns. Verify with `go test -race`. |
+| **Silent lock-order inversion** between fork builds, pack refreshes, and image loads under parallel launches. | Enforce disjoint lock domains per region ([`DAG-D7`](#DAG-D7)): workspace lock is taken only in the Serial Gate; Region B's `auto_load_image` uses only `lockImageCopy` (`ImageCopyLockPath` / `imageCopyLockName` in `internal/image/copylock.go`), while `fork_builds` follows [`PF-D17`](../reference/patched-forks.md#PF-D17). |
+| **Terminal corruption** when `progress.Panel` and `auto_load_image` emit status updates simultaneously. | Route all live status lines through one mutex-guarded `progressCoordinator` and buffer non-transient disclosures per node ([`DAG-D5`](#DAG-D5)). |
+| **Warm-attach regression** if `refresh_configured_packs` starts eagerly before checking for a running container. | Keep the warm-attach fast path check ahead of `refresh_configured_packs` (or gated on `!fastAttached`) so warm attaches never touch git mirrors. |
+| **Subtle perf-trace mis-nesting** when concurrent spans overlap in wall time. | Record explicit parent/lane metadata on DAG spans so [`TR-D7`](startup-tracing.md#54-parents) time-enclosure placement never nests a sibling under another sibling. |
+
+---
+
+## 6. Decision Ledger
+
+All `DAG-D1` through `DAG-D7` rows below are **designer's decisions** grounded in standing rulings and reversible by the owner.
+
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="DAG-D1"></a>`DAG-D1` | Split a pure declarative `startupDAG` graph (with upfront cycle/missing-dep validation and canonical `Order`) from a bounded, panic-safe `runDAG` executor where disabled nodes act as satisfied no-ops. | 2026-12-11 | [§3.1](#31-pure-dag-definition-and-bounded-runner-dag-d1) | No |
+| <a id="DAG-D2"></a>`DAG-D2` | Partition host launch preparation into Region A (overlapping `probe.config`, `probe.runtime` + `source_skew`/`pin_helper`, and `refresh_configured_packs`), a Serial Gate (attach, interactive prompts, doorway placement per [`HS-D34`](../reference/host-notch-services.md#HS-D34), workspace lock), Region B (overlapping `fork_builds`, `resolve_jail_prefix`, `probe_store_prune` + `resolve_mise_store`, and `planStorePackages` + `auto_load_image`), and a Serial Commit phase (`recordCurrentImage`, `commitHome`, `prepareWsState`, `unifyHome`, `assembleRunCmd`), retiring `imageprewarm.go` and the inline `miseDone` goroutine. | 2026-12-11 | [§3.2](#32-phase-graph-and-explicit-dependency-edges-dag-d2) | No |
+| <a id="DAG-D3"></a>`DAG-D3` | Keep all interactive prompts strictly in serial boundaries; on parallel failure, cancel siblings, wait for exit, and report the lowest-`Order` non-cancellation error so refusal precedence stays deterministic. | 2026-12-11 | [§3.3](#33-deterministic-refusal-precedence-and-interactive-gate-isolation-dag-d3) | No |
+| <a id="DAG-D4"></a>`DAG-D4` | Wire every DAG region's context to `InterruptScope` ([`BC-D1`](launch-build-cancellation.md#BC-D1), [`BC-D2`](launch-build-cancellation.md#BC-D2)) so first `SIGINT` cancels all in-flight nodes, awaits subprocess cleanup, and exits `130` without orphaned children. | 2026-12-11 | [§3.4](#34-context-cancellation-and-ctrl-c-semantics-dag-d4) | No |
+| <a id="DAG-D5"></a>`DAG-D5` | Buffer each node's disclosures, warnings, and errors in a per-node buffer flushed in canonical `Order` (preserving [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)), and route live progress lines through one mutex-guarded `progressCoordinator` cooperating with [`BUI-D2`](parallel-build-progress-ui.md#BUI-D2). | 2026-12-11 | [§3.5](#35-terminal-output-and-live-progress-coordination-dag-d5) | No |
+| <a id="DAG-D6"></a>`DAG-D6` | Preserve all existing span names and `host-perf.log`/`yolo-perf.log` formats ([`TR-D8`](startup-tracing.md#53-writers-files-and-trust)), add explicit parent/lane metadata for [`TR-D7`](startup-tracing.md#54-parents) compatibility, and keep narrowed sealed-build span omission ([`SB-D1`](sealed-build-jail-preflight.md#SB-D1)–[`SB-D4`](sealed-build-jail-preflight.md#SB-D4)). | 2026-12-11 | [§3.6](#36-perf-logging-and-trace-attribution-dag-d6) | No |
+| <a id="DAG-D7"></a>`DAG-D7` | Keep Region A and Region B lock domains disjoint: acquire the workspace lock only in the Serial Gate, keep `auto_load_image` on `lockImageCopy` (`ImageCopyLockPath` / `imageCopyLockName` in `internal/image/copylock.go`), and keep `fork_builds` on [`PF-D17`](../reference/patched-forks.md#PF-D17). | 2026-12-11 | [§3.7](#37-lock-ordering-and-cross-process-safety-dag-d7) | No |
+
+---
+
+## 7. Queue hand-off
+
+### Add the concurrent startup DAG engine and output coordinator
+
+Host launch phases currently execute in series or rely on one-off goroutines that duplicate cancellation, output buffering, and error precedence logic. Introducing a dedicated, dependency-driven DAG scheduler with deterministic buffered output and single-writer progress coordination gives the launch pipeline one clean concurrency primitive that cannot deadlock, interleave terminal output, or leak goroutines on Ctrl-C.
+
+- **Outcomes:**
+  - Validate static dependency graphs upfront, rejecting cycles, duplicate IDs, and missing dependencies before any worker starts.
+  - Execute independent nodes concurrently under one cancellation context and return the earliest failure in canonical pipeline order.
+  - Flush per-node output buffers in canonical order and coordinate live progress lines through a single mutex-guarded writer.
+- **Agent Details:**
+  - **Ref:** [`docs/design/concurrent-startup-dag.md#31-pure-dag-definition-and-bounded-runner-dag-d1`](concurrent-startup-dag.md#31-pure-dag-definition-and-bounded-runner-dag-d1), [`#33-deterministic-refusal-precedence-and-interactive-gate-isolation-dag-d3`](concurrent-startup-dag.md#33-deterministic-refusal-precedence-and-interactive-gate-isolation-dag-d3), [`#34-context-cancellation-and-ctrl-c-semantics-dag-d4`](concurrent-startup-dag.md#34-context-cancellation-and-ctrl-c-semantics-dag-d4), [`#35-terminal-output-and-live-progress-coordination-dag-d5`](concurrent-startup-dag.md#35-terminal-output-and-live-progress-coordination-dag-d5) (`DAG-D1`, `DAG-D3`, `DAG-D4`, `DAG-D5`).
+  - **Where:** `internal/cli/run/startupdag.go`, `internal/cli/run/startupdag_test.go`, `internal/cli/run/launchprogress.go`.
+  - **Verify:** `go test -race -timeout 60s ./internal/cli/run -run TestStartupDAG` passes with event-driven channel barriers (zero sleep-based pass conditions).
+
+<!-- tillr: item id="item-build-startup-dag-engine" seat="build" paths="internal/cli/run/startupdag.go,internal/cli/run/startupdag_test.go,internal/cli/run/launchprogress.go" from="item-idea-d152aa7cfe" prose="2" -->
+
+- **c1:** Implement pure `startupDAG` validation rejecting duplicate node IDs, unknown dependency IDs, and cycles, while handling empty graphs, single-node graphs, and disabled no-op nodes cleanly (`DAG-D1`).
+- **c2:** Implement bounded concurrent `runDAG` execution with panic recovery, context cancellation on first failure or parent cancel, and wait-for-exit cleanup guaranteeing zero leaked goroutines (`DAG-D1`, `DAG-D4`).
+- **c3:** Enforce canonical `Order` refusal precedence so when multiple concurrent nodes fail, `runDAG` returns the lowest-`Order` non-cancellation error (`DAG-D3`).
+- **c4:** Provide per-node `nodeBuffer` output capture flushed in ascending `Order` up to the winning failure, plus a mutex-guarded `progressCoordinator` for live TTY/non-TTY status updates (`DAG-D5`).
+- **c5:** Add event-driven `go test -race` unit tests in `startupdag_test.go` covering cycle/unknown-dep rejection, true parallel overlap via channel barriers, deterministic failure precedence, output ordering, panic recovery, and context cancellation.
+
+### Route host pre-staging and fresh-launch phases through the startup DAG
+
+Even with a DAG engine in place, the host launch pipeline still runs its probes, pack refreshes, fork builds, jail-prefix resolution, image loads, and mise-store checks serially or via ad-hoc goroutines. Wiring Region A (pre-staging) and Region B (fresh-launch preparation) onto the startup DAG overlaps independent work down to the critical path, retires the duplicate ad-hoc concurrency code, and preserves every interactive gate, warm-attach fast path, and narrowed sealed-build optimization.
+
+- **Outcomes:**
+  - Overlap config validation, runtime probing, and configured pack refreshes in the pre-staging region while keeping interactive config migration and warm-attach checks intact.
+  - Overlap fork builds, jail-prefix resolution, image loading, and mise-store resolution in the fresh-launch region after the serial approval and workspace-lock gate.
+  - Retire the separate image-prewarm goroutine and inline mise-store goroutine so one scheduler owns cancellation, output ordering, and perf spans.
+- **Agent Details:**
+  - **Ref:** [`docs/design/concurrent-startup-dag.md#32-phase-graph-and-explicit-dependency-edges-dag-d2`](concurrent-startup-dag.md#32-phase-graph-and-explicit-dependency-edges-dag-d2), [`#36-perf-logging-and-trace-attribution-dag-d6`](concurrent-startup-dag.md#36-perf-logging-and-trace-attribution-dag-d6), [`#37-lock-ordering-and-cross-process-safety-dag-d7`](concurrent-startup-dag.md#37-lock-ordering-and-cross-process-safety-dag-d7) (`DAG-D2`, `DAG-D6`, `DAG-D7`).
+  - **Where:** `internal/cli/run/run.go`, `internal/cli/run/preflight.go`, `internal/cli/run/packrefresh.go`, `internal/cli/run/buildslot.go`, `internal/cli/run/imageload.go`, `internal/cli/run/imageprewarm.go`, `internal/cli/run/misestorecutover.go`.
+  - **Verify:** `go test -race -timeout 120s ./internal/cli/run -run 'TestRunPhase1AndPreLockSpansWithoutDuplicates|TestFreshLaunchOverlapsAutoLoadImageAndMiseStore|TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing|TestRunPreservesPerfSpansWithConcurrentPackPrep'` passes cleanly.
+
+<!-- tillr: item id="item-build-startup-dag-wiring" seat="build" paths="internal/cli/run/run.go,internal/cli/run/preflight.go,internal/cli/run/packrefresh.go,internal/cli/run/buildslot.go,internal/cli/run/imageload.go,internal/cli/run/imageprewarm.go,internal/cli/run/misestorecutover.go" from="item-idea-d152aa7cfe" prose="2" -->
+
+- **c1:** Wire Region A (`launch.probe.config`, `resolveSetup` -> `launch.probe.runtime` -> `source_skew`/`resolveHelperPin`, and `launch.refresh_configured_packs`) through `startupDAG` after serial `offerConfigMigration`, passing immutable inputs and merging results onto `Options` on the main goroutine after `runDAG` returns (`DAG-D2`, `DAG-D3`).
+- **c2:** Preserve the warm-attach fast path (`tryFastWarmAttachPacks`), narrowed sealed-build fast path (`SB-D1`–`SB-D4`), in-jail read-only mode, and `--dry-run` behavior without starting unnecessary pack refreshes or host probes (`DAG-D2`, `DAG-D6`).
+- **c3:** Wire Region B (`launch.fork_builds`, `launch.resolve_jail_prefix`, `launch.probe_store_prune` -> `launch.resolve_mise_store`, and `planStorePackages`/`addImageExtras` -> `launch.auto_load_image`) through `startupDAG` after the Serial Gate and ahead of the Serial Commit phase (`recordCurrentImage`, `commitHome`, `prepareWsState`, `unifyHome`, `assembleRunCmd`) (`DAG-D2`, `DAG-D7`).
+- **c4:** Retire `imageprewarm.go`'s separate prewarm goroutine and the inline `miseDone` goroutine in `run.go`, routing both through Region B's DAG nodes with `InterruptScope` cancellation (`DAG-D2`, `DAG-D4`).
+- **c5:** Emit all six existing perf span names with explicit parent/lane attribution compatible with `TR-D7` and `TR-D8`, with zero data races under `go test -race` (`DAG-D6`).
+
+### Test concurrent startup DAG overlap, refusal precedence, and cancellation
+
+Concurrent launch orchestration can silently regress to serial execution or leak subprocesses when later changes alter a dependency edge or context check. Adding event-driven call-site tests that pin real overlap across Regions A and B, refusal ordering, Ctrl-C unwinding, and lock safety guarantees the critical-path speedup stays enforced on every commit.
+
+- **Outcomes:**
+  - Verify true concurrent overlap across pre-staging probes/refreshes and fresh-launch fork builds, image loads, jail-prefix resolution, and mise-store probes using deterministic channel barriers.
+  - Pin canonical refusal ordering, deterministic warning/disclosure order, and `SIGINT` exit-130 cleanup with zero leaked goroutines or subprocesses.
+  - Confirm narrowed sealed builds, warm attaches, and in-jail launches still omit skipped phases and preserve perf span invariants.
+- **Agent Details:**
+  - **Ref:** [`docs/design/concurrent-startup-dag.md#4-failure-paths-degenerate-inputs-and-observability`](concurrent-startup-dag.md#4-failure-paths-degenerate-inputs-and-observability) (`DAG-D2`–`DAG-D7`).
+  - **Where:** `internal/cli/run/startupdag_launch_test.go`, `internal/cli/run/hostgapspans_test.go`, `internal/cli/run/sealnarrowing_test.go`, `internal/cli/run/warmattachfastpath_test.go`.
+  - **Verify:** `go test -race -timeout 120s ./internal/cli/run -run 'TestStartupDAG|TestFreshLaunchOverlapsAutoLoadImageAndMiseStore|TestRunPhase1AndPreLockSpansWithoutDuplicates|TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing'` passes with zero TMPDIR leaks.
+
+<!-- tillr: item id="item-test-startup-dag-concurrency" seat="test-write" paths="internal/cli/run/startupdag_launch_test.go,internal/cli/run/hostgapspans_test.go,internal/cli/run/sealnarrowing_test.go,internal/cli/run/warmattachfastpath_test.go" from="item-idea-d152aa7cfe" prose="2" -->
+
+- **c1:** Add event-driven channel-barrier tests proving Region A overlaps `launch.probe.config`, `launch.probe.runtime`, and `launch.refresh_configured_packs` on cold/semi-warm host launches with zero wall-clock sleeps (`DAG-D2`).
+- **c2:** Add event-driven channel-barrier tests proving Region B overlaps `launch.fork_builds`, `launch.resolve_jail_prefix`, `launch.auto_load_image`, and `launch.resolve_mise_store` and never runs `commitHome` or `assembleRunCmd` when any Region B node fails (`DAG-D2`, `DAG-D3`).
+- **c3:** Pin deterministic refusal precedence and canonical disclosure/warning order when multiple Region A or Region B nodes emit warnings or fail concurrently (`DAG-D3`, `DAG-D5`).
+- **c4:** Pin `SIGINT` cancellation during concurrent Region A/B execution, verifying exit `130`, sibling context cancellation, and zero leaked goroutines or child processes (`DAG-D4`).
+- **c5:** Verify `host-perf.log` emits every expected span cleanly with overlapping intervals and preserves `TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing` and warm-attach fast-path invariants under `go test -race` (`DAG-D6`).
