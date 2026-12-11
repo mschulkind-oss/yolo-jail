@@ -72,54 +72,172 @@ func tomlCommentLine(text string) string {
 	return "# " + text
 }
 
-// emitter writes a TOML document from new values, placing each old comment, in document order,
-// before the first written line whose old key came after it, and the rest at the end
+// rootObjectOpen returns the byte offset of the root `{` in a JSONC document, or -1 when none.
+func rootObjectOpen(doc *configdoc.Document) int {
+	if doc == nil {
+		return -1
+	}
+	comments := doc.Index.Comments()
+	ci := 0
+	for i := 0; i < len(doc.Bytes); {
+		for ci < len(comments) && comments[ci].End <= i {
+			ci++
+		}
+		if ci < len(comments) && comments[ci].Start <= i && i < comments[ci].End {
+			i = comments[ci].End
+			continue
+		}
+		if doc.Bytes[i] == '{' {
+			return i
+		}
+		i++
+	}
+	return -1
+}
+
+type slotKind uint8
+
+const (
+	slotHeader slotKind = iota
+	slotScalar
+	slotTableEnd
+	slotFileHeader
+	slotFileEnd
+)
+
+type slotKey struct {
+	kind slotKind
+	path string
+}
+
+type anchorItem struct {
+	key  slotKey
+	span configdoc.Span
+}
+
+type tableSpan struct {
+	endKey slotKey
+	span   configdoc.Span
+}
+
+// emitter writes a TOML document from new values, placing each old comment before the emitted item
+// that followed it in the old document, so section comments stay with their tables even when
+// top-level scalars and tables are reordered
 // (docs/design/config-migration.md#4-what-yolo-config-migrate-does, "Keeps comments, in order").
 type emitter struct {
 	out      strings.Builder
-	comments []comment
-	next     int
-	anchor   func(newPath []string) int
+	assigned map[slotKey][]comment
 }
 
-func (e *emitter) flushBefore(offset int) {
-	for e.next < len(e.comments) && offset >= 0 && e.comments[e.next].start < offset {
-		for _, line := range e.comments[e.next].lines {
+func (e *emitter) writeComments(key slotKey) {
+	for _, c := range e.assigned[key] {
+		for _, line := range c.lines {
 			e.out.WriteString(line)
 			e.out.WriteByte('\n')
 		}
-		e.next++
-	}
-}
-
-func (e *emitter) flushAll() {
-	for e.next < len(e.comments) {
-		for _, line := range e.comments[e.next].lines {
-			e.out.WriteString(line)
-			e.out.WriteByte('\n')
-		}
-		e.next++
 	}
 }
 
 // encodeTOML writes values as TOML with the comments of the old document. anchor gives the old
-// byte offset a new path came from, -1 when none.
-func encodeTOML(values *jsonx.OrderedMap, comments []comment, anchor func([]string) int) ([]byte, error) {
-	e := &emitter{comments: comments, anchor: anchor}
+// byte span a new path came from, false when none. rootOpen is the byte offset of the root `{`
+// in the old document (-1 when unknown), so file-header comments stay at the top of the file.
+func encodeTOML(values *jsonx.OrderedMap, comments []comment, rootOpen int, anchor func([]string) (configdoc.Span, bool)) ([]byte, error) {
+	var items []anchorItem
+	var tables []tableSpan
+	collectAnchors(values, nil, anchor, &items, &tables)
+	assigned := assignComments(comments, rootOpen, items, tables)
+	e := &emitter{assigned: assigned}
+	e.writeComments(slotKey{kind: slotFileHeader})
 	if err := e.table(values, nil); err != nil {
 		return nil, err
 	}
-	e.flushAll()
+	e.writeComments(slotKey{kind: slotFileEnd})
 	return []byte(e.out.String()), nil
 }
 
+func collectAnchors(t *jsonx.OrderedMap, path []string, anchor func([]string) (configdoc.Span, bool), items *[]anchorItem, tables *[]tableSpan) {
+	if len(path) > 0 {
+		pkey := strings.Join(path, "\x00")
+		own, hasOwn := anchor(path)
+		if hasOwn {
+			*tables = append(*tables, tableSpan{endKey: slotKey{kind: slotTableEnd, path: pkey}, span: own})
+		}
+		if hasScalar(t) {
+			if hasOwn {
+				*items = append(*items, anchorItem{key: slotKey{kind: slotHeader, path: pkey}, span: own})
+			} else if sp, ok := tableSpanAnchor(t, path, anchor); ok {
+				*items = append(*items, anchorItem{key: slotKey{kind: slotHeader, path: pkey}, span: sp})
+			}
+		}
+	}
+	for _, k := range t.Keys() {
+		v, _ := t.Get(k)
+		if _, isTable := v.(*jsonx.OrderedMap); isTable {
+			continue
+		}
+		child := append(append([]string(nil), path...), k)
+		if sp, ok := anchor(child); ok {
+			*items = append(*items, anchorItem{
+				key:  slotKey{kind: slotScalar, path: strings.Join(child, "\x00")},
+				span: sp,
+			})
+		}
+	}
+	for _, k := range t.Keys() {
+		v, _ := t.Get(k)
+		sub, isTable := v.(*jsonx.OrderedMap)
+		if !isTable {
+			continue
+		}
+		collectAnchors(sub, append(append([]string(nil), path...), k), anchor, items, tables)
+	}
+}
+
+func assignComments(comments []comment, rootOpen int, items []anchorItem, tables []tableSpan) map[slotKey][]comment {
+	assigned := make(map[slotKey][]comment)
+	for _, c := range comments {
+		if rootOpen >= 0 && c.start < rootOpen {
+			key := slotKey{kind: slotFileHeader}
+			assigned[key] = append(assigned[key], c)
+			continue
+		}
+		bestIdx := -1
+		for i, item := range items {
+			if item.span.Start > c.start && (bestIdx < 0 || item.span.Start < items[bestIdx].span.Start) {
+				bestIdx = i
+			}
+		}
+		// A comment inside an old table object after all of that table's emitted children
+		// stays at the end of the table rather than attaching to a later sibling.
+		containerIdx := -1
+		for i, tbl := range tables {
+			if tbl.span.Start <= c.start && c.start < tbl.span.End {
+				containerIdx = i
+			}
+		}
+		if containerIdx >= 0 && (bestIdx < 0 || items[bestIdx].span.Start >= tables[containerIdx].span.End) {
+			key := tables[containerIdx].endKey
+			assigned[key] = append(assigned[key], c)
+			continue
+		}
+		if bestIdx >= 0 {
+			key := items[bestIdx].key
+			assigned[key] = append(assigned[key], c)
+			continue
+		}
+		key := slotKey{kind: slotFileEnd}
+		assigned[key] = append(assigned[key], c)
+	}
+	return assigned
+}
+
 func (e *emitter) table(t *jsonx.OrderedMap, path []string) error {
+	pkey := strings.Join(path, "\x00")
 	if len(path) > 0 && hasScalar(t) {
-		at := e.tableAnchor(t, path)
 		if e.out.Len() > 0 {
 			e.out.WriteByte('\n')
 		}
-		e.flushBefore(at)
+		e.writeComments(slotKey{kind: slotHeader, path: pkey})
 		heading, err := keyPath(path)
 		if err != nil {
 			return err
@@ -132,7 +250,7 @@ func (e *emitter) table(t *jsonx.OrderedMap, path []string) error {
 			continue
 		}
 		child := append(append([]string(nil), path...), k)
-		e.flushBefore(e.anchor(child))
+		e.writeComments(slotKey{kind: slotScalar, path: strings.Join(child, "\x00")})
 		key, err := tomlKey(k)
 		if err != nil {
 			return err
@@ -153,6 +271,9 @@ func (e *emitter) table(t *jsonx.OrderedMap, path []string) error {
 			return err
 		}
 	}
+	if len(path) > 0 {
+		e.writeComments(slotKey{kind: slotTableEnd, path: pkey})
+	}
 	return nil
 }
 
@@ -171,24 +292,23 @@ func hasScalar(t *jsonx.OrderedMap) bool {
 	return false
 }
 
-// tableAnchor is a table's own old offset, or its earliest child's when the table is new.
-func (e *emitter) tableAnchor(t *jsonx.OrderedMap, path []string) int {
-	if at := e.anchor(path); at >= 0 {
-		return at
-	}
-	best := -1
+// tableSpanAnchor is a table's earliest child span when the table itself is new.
+func tableSpanAnchor(t *jsonx.OrderedMap, path []string, anchor func([]string) (configdoc.Span, bool)) (configdoc.Span, bool) {
+	var best configdoc.Span
+	found := false
 	for _, k := range t.Keys() {
 		v, _ := t.Get(k)
 		child := append(append([]string(nil), path...), k)
-		at := e.anchor(child)
-		if sub, ok := v.(*jsonx.OrderedMap); ok && at < 0 {
-			at = e.tableAnchor(sub, child)
+		sp, ok := anchor(child)
+		if sub, isTable := v.(*jsonx.OrderedMap); isTable && !ok {
+			sp, ok = tableSpanAnchor(sub, child, anchor)
 		}
-		if at >= 0 && (best < 0 || at < best) {
-			best = at
+		if ok && (!found || sp.Start < best.Start) {
+			best = sp
+			found = true
 		}
 	}
-	return best
+	return best, found
 }
 
 func keyPath(path []string) (string, error) {

@@ -532,7 +532,7 @@ func convertFile(f *File, remotes []string, view *userView, writers writerCounts
 		l.values.Set("include_if_found", out)
 	}
 	comments := oldComments(f.doc)
-	anchor := func(newPath []string) int {
+	anchor := func(newPath []string) (configdoc.Span, bool) {
 		for n := len(newPath); n > 0; n-- {
 			origin, ok := l.origins[strings.Join(newPath[:n], "\x00")]
 			if !ok {
@@ -546,16 +546,16 @@ func convertFile(f *File, remotes []string, view *userView, writers writerCounts
 				steps = append(steps, configdoc.Step{Key: k})
 			}
 			if span, found, err := f.doc.Index.Member(steps...); err == nil && found {
-				return span.Start
+				return span, true
 			}
 			if span, found, err := f.doc.Index.Member(steps[:len(origin)]...); err == nil && found {
-				return span.Start
+				return span, true
 			}
-			return -1
+			return configdoc.Span{}, false
 		}
-		return -1
+		return configdoc.Span{}, false
 	}
-	data, err := encodeTOML(l.values, comments, anchor)
+	data, err := encodeTOML(l.values, comments, rootObjectOpen(f.doc), anchor)
 	if err != nil {
 		return Target{}, nil, fmt.Errorf("%s: %w", f.Logical, err)
 	}

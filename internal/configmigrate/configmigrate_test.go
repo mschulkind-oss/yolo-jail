@@ -254,6 +254,102 @@ func TestPlanKeepsEveryCommentInOrder(t *testing.T) {
 	}
 }
 
+// Section comments stay with their TOML tables when top-level scalars and tables are reordered
+// during TOML emission, instead of being hoisted before earlier top-level keys.
+func TestPlanPreservesPerSectionCommentsWhenReordered(t *testing.T) {
+	env(t)
+	dir := filepath.Join(realDir(t), ".config", "yolo-jail")
+	write(t, filepath.Join(dir, "config.jsonc"), `/*
+ * File header comment.
+ */
+{
+  // resources section comment
+  "resources": {
+    // memory key comment
+    "memory": "8g"
+    // trailing inside resources
+  },
+  // packs section comment
+  "packs": ["claude"],
+  // network section comment
+  "network": {"mode": "host"}
+  // trailing file comment
+}
+`)
+	p := plan(t, Request{UserConfigDir: dir})
+	if !p.Equal {
+		t.Fatalf("unequal: %+v %+v", p.Differences, p.NotConverted)
+	}
+	tg := target(t, p, filepath.Join(dir, "config.jsonc"))
+	got := string(tg.Bytes)
+	if _, err := configdoc.Parse(tg.Bytes, configdoc.TOML); err != nil {
+		t.Fatalf("output is not TOML: %v\n%s", err, got)
+	}
+	want := []string{
+		"# File header comment.",
+		"# packs section comment",
+		`packs = ["claude"]`,
+		"# resources section comment",
+		"[machine.resources]",
+		"# memory key comment",
+		`memory = "8g"`,
+		"# trailing inside resources",
+		"# network section comment",
+		"[network]",
+		`mode = "host"`,
+		"# trailing file comment",
+	}
+	at := 0
+	for _, w := range want {
+		i := strings.Index(got[at:], w)
+		if i < 0 {
+			t.Fatalf("%q missing or out of order after offset %d in:\n%s", w, at, got)
+		}
+		at += i + len(w)
+	}
+	if tg.Comments != 7 {
+		t.Errorf("Comments = %d, want 7", tg.Comments)
+	}
+}
+
+// A top-level JSONC key that moves into a TOML table keeps its preceding comment with the
+// synthesized table rather than hoisting it before a later top-level scalar.
+func TestPlanPreservesSectionCommentsForMovedTopLevelKeys(t *testing.T) {
+	env(t)
+	dir := filepath.Join(realDir(t), ".config", "yolo-jail")
+	write(t, filepath.Join(dir, "config.jsonc"), `{
+  // tools to install
+  "packages": ["just"],
+  // selected packs
+  "packs": ["claude"]
+}
+`)
+	p := plan(t, Request{UserConfigDir: dir})
+	if !p.Equal {
+		t.Fatalf("unequal: %+v %+v", p.Differences, p.NotConverted)
+	}
+	tg := target(t, p, filepath.Join(dir, "config.jsonc"))
+	got := string(tg.Bytes)
+	if _, err := configdoc.Parse(tg.Bytes, configdoc.TOML); err != nil {
+		t.Fatalf("output is not TOML: %v\n%s", err, got)
+	}
+	want := []string{
+		"# selected packs",
+		`packs = ["claude"]`,
+		"# tools to install",
+		"[install]",
+		`nix = ["just"]`,
+	}
+	at := 0
+	for _, w := range want {
+		i := strings.Index(got[at:], w)
+		if i < 0 {
+			t.Fatalf("%q missing or out of order after offset %d in:\n%s", w, at, got)
+		}
+		at += i + len(w)
+	}
+}
+
 func TestApplyKeepsEachOriginalAsPreMigrate(t *testing.T) {
 	env(t)
 	ws := realDir(t)
