@@ -9,7 +9,7 @@ vantage:
 
 # Roadmap
 
-**Reconciled:** 2026-12-09.
+**Reconciled:** 2026-12-11.
 
 This page owns the order in which open work is taken up, and why. Document order is priority order — both for
 Vantage and for `tillr`. Each linked document owns its own state, next step, and gates; read it before starting,
@@ -112,8 +112,10 @@ approval gates for external tools, automatic disk maintenance, and optional non-
    `~/.local/share/yolo-jail/build-cache-keyed/` declared via `build_caches` in `pack.toml`/`pack.json`,
    visible to `yolo stores` and LRU/age-pruned by `yolo prune`.
 
-8. [The approval and broker foundation](../design/boundary-broker.md#11-the-build-in-the-maintainers-five-steps) —
-   close out remaining verification for
+8. [The approval and broker foundation](../design/boundary-broker.md) —
+   implement [`BB-D114`](../design/boundary-broker.md#BB-D114) (30-minute `WatchCallTimeout` for
+   `gh run watch` and `gh pr checks --watch`, ready to build Task `t1` in
+   [the companion plan](../design/boundary-broker-plan.md)), and close out remaining verification for
    [request history and privacy](../reference/request-history-and-privacy.md) (graduated to a reference,
    2026-12-03; real-host checks T1, T2, L4 and a headed-browser tab switch remain unverified),
    [access introspection](../design/access-introspection.md),
