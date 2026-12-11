@@ -1,0 +1,289 @@
+---
+title: "Container boot parallelism, unchanged boot artifact caching, and Podman teardown latency"
+date: 2026-12-11
+status: accepted
+stage: DECIDED
+next: "Implement CBT-D1 and CBT-D2 in internal/entrypoint, internal/perf, and internal/cli/run; CBT-D3 through CBT-D5 in internal/entrypoint; and CBT-D6 through CBT-D8 in internal/cli/run and internal/cli"
+tags: [startup-perf, container-boot, entrypoint, caching, teardown, podman, keeper]
+summary: "Consolidated design for container lifecycle performance: declarative parallel lanes for independent container.boot.* steps in yolo-entrypoint with honest per-step timing, single-load pack sharing plus convergent writes and fail-closed caching for unchanged boot artifacts (including generate_agent_launchers), and lower Podman jail teardown latency across keeper_teardown, yolo stop, and podman_teardown contention."
+vantage:
+  status-chip: true
+---
+
+# Container boot parallelism, unchanged boot artifact caching, and Podman teardown latency
+
+**Status:** 2026-12-11. Nothing built yet. Evidence verified against `5f3d601ee`.
+
+> **In short.** Container startup and shutdown spend avoidable wall time running independent `yolo-entrypoint` boot steps in series, re-parsing the staged pack tree ten times per boot while deleting and rewriting unchanged scripts on persistent storage, and running redundant sequential Podman probes during keeper teardown. Running independent boot lanes concurrently behind a frozen environment spine, converging and caching unchanged boot artifacts fail-closed, and eliminating redundant Podman teardown round-trips cut both ends of the container lifecycle down to their real critical paths without weakening isolation, disclosures, or refusal guarantees.
+
+**Why it matters.** Recent container lifecycle traces identified three overlapping bottlenecks: serialized `container.boot.*` steps inside `yolo-entrypoint`, `generate_agent_launchers` taking ~3.6s on warm starts despite unchanged inputs, and multi-second Podman teardown latency across `session.keeper_teardown`, `stop.keeper_teardown`, and `shutdown.window_a.podman_teardown`. Together they add several seconds to every container launch, attach, and quit.
+
+**The shape.** Three coordinated slices across the container boundary: a declarative parallel boot-lane runner with explicit per-step durations (`internal/entrypoint`, `internal/perf`, `internal/cli/run`), per-boot pack/node-floor memoization with convergent writes and a fail-closed boot-artifact digest cache (`internal/entrypoint`), and probe-sharing plus overlapped process shutdown in the container keeper and `yolo stop` (`internal/cli/run`, `internal/cli`).
+
+**Cost.** One small per-step buffering layer inside `internal/entrypoint/bootsteps.go`, one optional explicit-duration column read by `internal/cli/run/jailperf.go`, one fail-closed artifact digest record under persistent/runtime boot state, and a tightened 2-second hold-main stop grace. Zero `flake.nix`, image-layer, config-schema, or CLI-flag changes.
+
+**Start at [§2](#2-design-decisions)** — the eight decisions (`CBT-D1`–`CBT-D8`). Everything else follows from them.
+
+**Needs your ruling:** None. `CBT-D1`–`CBT-D8` are designer decisions grounded in the saved request ([`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt)) and standing repository invariants; the owner may overturn any of them.
+
+**Reads with:** [`container-boot-and-teardown-perf-plan.md`](container-boot-and-teardown-perf-plan.md) (companion implementation seed), [`concurrent-startup-dag.md`](concurrent-startup-dag.md) (sibling host-side startup DAG design), [`host-launch-coalescing.md`](host-launch-coalescing.md) (host-side pack/config caching), [`macos-user-provision-perf.md`](macos-user-provision-perf.md) (macOS non-VM provisioning fast path), [`jail-keeper.md`](../reference/jail-keeper.md) (keeper lifecycle, lock ordering, and hold signals), [`perf-logging.md`](../reference/perf-logging.md) (`container.boot.*`, Window A, and `keeper_teardown` spans), and [`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md) (`boot.log` and always-on refusal snapshots).
+
+---
+
+## 1. Current state and root-cause findings
+
+Inspection of the tree at `5f3d601ee` pinpoints the concrete causes behind all three areas in [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt):
+
+1. **Serial `container.boot.*` execution and non-thread-safe `Env` / `perfLog` (`internal/entrypoint`).**
+   - `bootSteps()` ([`bootsteps.go`](../../internal/entrypoint/bootsteps.go)) declares 49 steps (42 run on `bootContainer`, 25 on `bootDarwin`). `runSteps` executes them in a strictly serial `for` loop. Only `start_egress_probe` overlaps later work via background `b.startJailPacks()` and dial goroutines.
+   - Only seven container steps mutate `e.Vars` or `os.Setenv` (`hydrate_user_env`, `generate_store_packages`, `export_image_ld_lib`, `export_podman_required_conf`, `export_chromium_executable_env`, `generate_ca_bundle`, `prepare_session_homes`). After those finish, independent subsystems — `generate_ld_cache` (`ldconfig`), `report_durable_dir` (durable-dir walk), the bin/launcher chain (`generate_shims` → `reconcile_installed_programs`), shell/mise/MCP generation, pack surface rendering, and `port_forwarding` → `start_jail_daemon_supervisor` — still wait for one another serially.
+   - `Env` accumulation fields (`genFailures`, `genRecords`, `serviceRefusals`, `notReadyServices`, `warnedOnce`, `Stderr`, `LogOnly`) and `perfLog` ([`boot.go`](../../internal/entrypoint/boot.go)) have no synchronization, and `perf.StepsFromMarks` ([`foreign.go`](../../internal/perf/foreign.go)) computes step durations as monotonic cumulative deltas (`m.At - prev`), which drops backwards timestamps and misattributes overlapping parallel steps.
+2. **Why `generate_agent_launchers` and sibling artifact steps are slow on warm starts (`internal/entrypoint`).**
+   - **10x redundant pack-tree loading:** `bootRun.jailPacks()` caches loaded packs, yet `GenerateShims`, `GenerateAgentLaunchers`, `GeneratePackageManagerLaunchers`, `DeliverLaunchFlags`, `AssertRequiredBins`, `CatalogInstalledOrphans`, `GenerateBashrc`, `GenerateBootstrapScript`, `GenerateVenvPrecreateScript`, and `ConfigureHostFiles` each bypass it and call `LoadJailPacks(e)` ([`packsurfaces.go`](../../internal/entrypoint/packsurfaces.go)), re-reading `_pack-tree.json` (`packload.PackTreeRecordName` in [`packtreerecord.go`](../../internal/packload/packtreerecord.go)) and re-parsing every manifest in `/ctx/packs` ten times per boot pass.
+   - **Uncached `ResolveNodeForFloor` per program:** `GenerateAgentLaunchers` ([`shims.go`](../../internal/entrypoint/shims.go)) calls `nodeExecPrefix(inst.NodeFloor)` → `ResolveNodeForFloor` ([`nodefloor.go`](../../internal/entrypoint/nodefloor.go)) inside the per-program loop with no memoization; any fallback to `node --version` (2s bound) or `$MISE_DATA_DIR/installs/node` scans repeats per program.
+   - **Destructive delete-and-recreate on persistent bind mounts:** `~/.yolo/bin` is bind-mounted persistently from `<wsState>/yolo-bin` ([`persistencemap.go`](../../internal/cli/run/persistencemap.go)). Every boot and every hold-main session pass calls `resetAnchorDir` (`ClearContents`, deleting every child) followed by `writeExecutable` (`os.WriteFile` + `os.Chmod`) for every script, hitting host filesystem metadata locks even when zero bytes changed. Single-file binds (`~/.bashrc`, `~/.yolo-bootstrap.sh`, `~/.yolo-venv-precreate.sh`, `~/.local/bin/mcp-wrappers/*`) likewise truncate and rewrite unconditionally.
+   - **Duplicate execution on hold-main cold starts:** Because `generate_shims`, `generate_agent_launchers`, `generate_package_manager_launchers`, and `deliver_launch_flags` do not carry `notSessionPass`, a fresh hold-main launch runs them once in PID 1 and immediately again in the first session pass.
+3. **Why Podman jail teardown (`keeper_teardown` and `podman_teardown`) burns extra seconds (`internal/cli/run`, `internal/cli`).**
+   - **Redundant `podman ps` round-trips:** `keeper.confirmGone()` ([`keeper.go`](../../internal/cli/run/keeper.go)) runs `probeExistingContainer` (`podman ps -a -q`) and, if still present, a second `probeRunningContainer` (`podman ps -q`) on each 200ms poll tick. Immediately after `confirmGone()` confirms the container is gone, `teardownAfterExit` → `stopLoopholesWithProbe` ([`loopholesruntime.go`](../../internal/cli/run/loopholesruntime.go)) runs **another** `probeExistingContainer` (`podman ps -a -q`, contending with `recordWindowA`'s concurrent `podman events` for Podman's DB lock).
+   - **Serial host-service shutdown after `podman stop` + `confirmGone()`:** `cleanupPortForwarding` (`SIGTERM` → up to 2s grace) and `stopLoopholes` daemon stops (`SIGTERM` → 1s default grace) do not begin until both `keeper.stop_jail` (`podman stop -t 5`) and `confirmGone()` finish, even though `endJail` always tears down keeper-owned host processes whether or not `stopJail` succeeds.
+   - **Conservative hold-main stop grace and redundant `yolo stop` re-probe:** `TeardownStopTimeoutSeconds` is `5` ([`lifecycle.go`](../../internal/cli/run/lifecycle.go)) even though PID 1 (`catatonit` + `yolo-entrypoint --yolo-hold-main`) exits `143` immediately on `SIGTERM` ([`jailmain.go`](../../internal/entrypoint/jailmain.go)). On `yolo stop` ([`stop.go`](../../internal/cli/stop.go)), `stopContainerGone` runs an extra `podman container exists` even after `FinishStop` confirmed the keeper exited cleanly.
+   - **`shutdown.window_a.podman_teardown` scope:** `podman_teardown` measures strictly `died` → `remove` inside Podman/conmon (netavark teardown, unmounts, libpod DB removal). `yolo-jail` cannot rewrite Podman's internal teardown code, only eliminate self-inflicted Podman DB/storage lock contention during that window and keep `recordWindowA` from stalling non-reporting quits.
+
+---
+
+## 2. Design decisions
+
+All eight decisions below are **designer's decisions** grounded in [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt) and standing repository invariants, reversible by the owner.
+
+### 2.1 Declarative parallel container boot lanes behind a frozen env spine (`CBT-D1`)
+
+Partition `bootContainer` execution inside `runSteps` ([`bootsteps.go`](../../internal/entrypoint/bootsteps.go)) into three phases while preserving the single `bootSteps()` table and its canonical order:
+
+1. **Serial Spine A (freeze `e.Vars`, `os.Setenv`, and `/run/yolo/packages`):** Run all seven env-mutating steps and the non-blocking egress seed serially before any parallel lane starts:
+   - `hydrate_user_env` → `start_egress_probe` → `generate_store_packages` → `configure_graphics_drivers` → `export_image_ld_lib` → `export_podman_required_conf` → `export_chromium_executable_env` → `generate_ca_bundle` → `prepare_session_homes`.
+   - Wait for `b.jailPacks()` once at the end of Spine A (replaying pack skew warnings once) so every parallel lane receives an immutable, preloaded `[]*packload.Pack` with zero races.
+2. **Parallel Wave (five disjoint lanes, bounded goroutines, zero `e.Vars` mutation):**
+   - **Lane 1 (OS & Daemon Runtime):** `configure_timezone`, `scratch_permissions`, `write_jail_start`, `generate_ld_cache`, `cgroup_delegation`, `cleanup_stale_wrappers`, `published_port_localnet` → `port_forwarding`, `note_service_caller_auth` → `write_caller_token_files` → `start_jail_daemon_supervisor`, `start_nix_root_watcher`. (Inside Lane 1, independent sub-steps such as `generate_ld_cache` and `port_forwarding` → `start_jail_daemon_supervisor` may also run as sibling goroutines so `ldconfig` never delays `yolo-jaild` startup.)
+   - **Lane 2 (Bin & Program Chain):** `generate_shims` → `generate_agent_launchers` → `generate_package_manager_launchers` → `deliver_launch_flags` → `assert_required_bins` → `catalog_installed_orphans` → `reconcile_installed_programs`.
+   - **Lane 3 (Shell, Mise & MCP Wrappers):** `generate_bashrc`, `generate_bootstrap_script`, `generate_venv_precreate_script`, `generate_mise_config` → `mise_uninstall_retired`, `generate_mcp_wrappers`, `skills_skipped`.
+   - **Lane 4 (Pack Surfaces & Host Files):** `configure_pack_surfaces` → `configure_host_files` → `link_context_dir`.
+   - **Lane 5 (Durable Dir Walk):** `report_durable_dir` (`notSessionPass`).
+3. **Final Serial Barrier (deterministic flush, pack checks, network & refusal gate):**
+   - Join all parallel lanes, then flush each step's buffered `Stderr` warnings, `LogOnly` notes, `genFailures`, `genRecords`, `serviceRefusals`, `notReadyServices`, and `perfLog` records into the parent `*Env` and `*perfLog` in **canonical `bootSteps()` table order**. Deduplicate `warnOnce` / `noteOnce` lines at flush time in canonical order.
+   - Run `run_pack_boot_checks` (`notSessionPass`, after all generators, surfaces, and daemons are ready), `report_egress` (`notSessionPass`), and `probe_service_reachability` (always last, immediately above `genFailuresError`).
+4. **Concurrency safety and [`A12`](../reference/jail-home.md#why-its-this-way) preservation:**
+   - Each parallel step runs against a lightweight step-scoped `*Env` view (sharing read-only `Vars` and preloaded packs, with private buffers for `Stderr`, `LogOnly`, `genFailures`, `genRecords`, `serviceRefusals`, `notReadyServices`, and `warnOnce` entries). Every lane recovers panics into a fatal generator failure rather than crashing PID 1 silently.
+   - Every step still runs when a sibling fails (preserving [`A12`](../reference/jail-home.md#why-its-this-way), the report-every-problem boot refusal rule).
+   - `bootDarwin` remains strictly serial in `runSteps`, preserving `darwin_home_layout`'s [`FS-D10`](../reference/pack-system.md#FS-D10) early-stop invariant unchanged.
+   - `bootSteps()` itself retains its exact canonical slice order so `TestTheContainerBootRunsItsStepsInOrder`, `TestTheMacosUserBootRunsItsStepsInOrder`, and `TestTheContainerPerfLogKeepsItsLabels` stay intact.
+
+**Rejected alternatives:**
+
+- *Adding a mutex around every `e.Stderr` write and letting parallel lanes print as they finish.* Interleaves multi-line warnings and makes `boot.log` non-deterministic across runs.
+- *Running `run_pack_boot_checks` inside Lane 4.* A pack's `boot_check` script may inspect generated launchers, `~/.bashrc`, or running daemons; keeping it in the Final Serial Barrier guarantees complete state.
+- *Parallelizing `bootDarwin` in the same change.* `macos-user` has [`FS-D10`](../reference/pack-system.md#FS-D10) early-stop semantics and separate optimization coverage ([`macos-user-provision-perf.md`](macos-user-provision-perf.md)); keep it serial.
+
+### 2.2 Explicit per-step durations in `perfLog` and `container.boot.*` spans (`CBT-D2`)
+
+Keep `container.boot.<step>` honest when steps overlap in parallel:
+
+1. Record each step's own measured `dur time.Duration` alongside its wall-clock completion offset on `perfEntry` ([`boot.go`](../../internal/entrypoint/boot.go)).
+2. When flushing `perfLog` at the end of the Parallel Wave in canonical `bootSteps()` order, keep the `elapsed` column monotonically non-decreasing (using the wave's running high-water mark so legacy monotonic readers never drop entries) and write the step's actual duration in the `+%.3fs` column (for example `  0.412s   +0.185s  generate_agent_launchers`).
+3. Extend `perf.ForeignMark` ([`foreign.go`](../../internal/perf/foreign.go)) with an optional `Dur time.Duration` field (`HasDur bool`), populated by `parseJailPerfMark` ([`jailperf.go`](../../internal/cli/run/jailperf.go)) from the `+<delta>s` token when present (clamped to `[0, 24h]` as untrusted jail input). `perf.StepsFromMarks` uses `m.Dur` directly when `m.HasDur` is true and falls back to `m.At - prev` when absent, preserving full backwards compatibility with existing logs and `macos-user`'s `boot-perf.log`.
+4. Keep `e.trace.Start("boot." + s.name)` / `End` streaming immediately from each goroutine (`internal/jailtrace` is already mutex-protected), so a hung step in any lane still leaves an unclosed `start` line on disk.
+
+**Rejected alternatives:**
+
+- *Leaving `StepsFromMarks` on `m.At - prev`.* Either drops out-of-order marks silently (`m.At < prev`) or misattributes a 1.5s parallel step as `0.002s`.
+- *Changing the `~/.yolo-perf.log` line format to JSON.* Breaks human readability, `buildSessionCmd`'s tail print, and existing `jailperf_test.go` fixtures.
+
+### 2.3 Single-load pack caching on `*Env` and per-boot `ResolveNodeForFloor` memoization (`CBT-D3`)
+
+Eliminate redundant pack-tree parsing and Node-floor probing across every boot step and standalone `yolo check` run:
+
+1. **Pack cache on `*Env`:** Add a memoized pack-load cache on `*Env` keyed by `(YOLO_PACK_ROOT, WorkspaceDir, YOLO_REPO_INSTRUCTIONS)` (immutable once populated, safe for concurrent reads after Spine A). `bootRun.jailPacks()` populates it once from `startJailPacks()`, and `LoadJailPacks(e)` returns the cached slice on every subsequent call in the same boot pass — reducing 10+ disk/TOML parses per boot to **1** while keeping every `func(*Env) error` signature and `yolo check` dry-run caller working unchanged.
+   - Preserve `LoadJailPacks`'s skew-warning semantics: skew notes/warnings still emit once per `*Env` via `replayPackSkew` / `warnOnce`.
+   - If a test mutates `e.Vars["YOLO_PACK_ROOT"]` or `YOLO_REPO_INSTRUCTIONS` on the same `*Env`, the cache key changes and reloads cleanly.
+2. **Memoize `ResolveNodeForFloor` per boot pass:** Cache `(floor -> resolvedPath)` and the single `imageNodeVersion()` / `packageFloorNodes()` probe result for the lifetime of one `GenerateAgentLaunchers` run (or on `*Env`, bypassed when test hooks override `imageNodeVersion` / `miseNodeStore` or keyed on the current hook/env state so all `floorlaunchers_test.go` and `darwinfloor_test.go` cases remain deterministic).
+
+**Rejected alternatives:**
+
+- *Changing every generator signature to `func(*Env, []*packload.Pack) error`.* Breaks `yolo check`'s `preflightgenerators_test.go` contract and forces invasive churn across dozens of test call sites for no benefit over caching on `*Env`.
+
+### 2.4 Convergent anchor-directory sync and content-checked in-place writes (`CBT-D4`)
+
+Stop deleting and rewriting unchanged files on persistent bind-mounted storage:
+
+1. **Content-checked in-place writes (`WriteInPlaceIfChanged` / `writeExecutableIfChanged`):** Add `WriteInPlaceIfChanged(path string, data []byte, perm os.FileMode) (written bool, err error)` in [`fsx.go`](../../internal/entrypoint/fsx.go) (and `writeExecutableIfChanged` in [`helpers.go`](../../internal/entrypoint/helpers.go)):
+   - Inspect `path` with `os.Lstat` (**no symlink guessing** — a symlink is never treated as a matching regular file and is replaced cleanly or handled per existing rules).
+   - If `path` is a regular file whose size matches `len(data)`, whose permission bits match `perm` (e.g., `0o755` for executables), and whose bytes equal `data`, return `(false, nil)` with **zero** `O_TRUNC`, write, or `Chmod` syscalls.
+   - Otherwise write through the existing `WriteInPlace` + explicit `os.Chmod` path, preserving the bind-mount inode invariant (`fsx.go`).
+2. **Convergent anchor-directory sync (`syncAnchorDir`):** Replace `resetAnchorDir` (`ClearContents` deleting every file up front) + per-file `writeExecutable` in `GenerateShims` (`BlockDir`) and the `LaunchDir` / `FloorPendingDir` / `PrivateClientDir` generators with a convergent sync:
+   - Render the desired `map[string]string` of filenames → script bytes in memory first (preserving the invariant in `TestGenerateShimsPreservesInterceptsWhenLoadJailPacksFails` that a failed pack load never wipes existing files).
+   - Write each desired entry via `writeExecutableIfChanged` (or `WriteInPlaceIfChanged` for non-executable `FloorPendingDir` files).
+   - Remove only stale entries in the anchor directory that are **not** in the desired set (never unlinking the anchor directory itself, matching `fsx.go`).
+   - Coordinate the three `LaunchDir` writers (`generate_agent_launchers` → `generate_package_manager_launchers` → `deliver_launch_flags`) by tracking the cumulative claimed filenames for the pass (or pruning stale `LaunchDir` entries once at the end of `deliver_launch_flags` / inside `GenerateAgentLaunchers` without clobbering `pnpm` or flag wrappers before they run, while keeping standalone `GenerateAgentLaunchers(e)` callers removing stale launchers). Specifically: `GenerateAgentLaunchers` builds its desired map, writes changed files, and removes any stale entries not in its desired set (and when called standalone, behaves identically to `resetAnchorDir` + writes); `GeneratePackageManagerLaunchers` and `DeliverLaunchFlags` write their additional entries via `writeExecutableIfChanged`.
+3. Apply `WriteInPlaceIfChanged` / `writeExecutableIfChanged` to `GenerateBashrc`, `GenerateBootstrapScript`, `GenerateVenvPrecreateScript`, and `GenerateMCPWrappers` so unchanged single-file binds incur zero disk writes while preserving inodes on every change.
+
+**Rejected alternatives:**
+
+- *Skipping writes based solely on `mtime` without comparing bytes.* Persistent `<wsState>/yolo-bin` is agent-writable inside the jail; an agent or failed previous run could alter a script without changing its name. Comparing bytes + regular-file `Lstat` + mode is tamper-proof and takes microseconds in memory.
+
+### 2.5 Fail-closed boot-artifact digest cache for unchanged warm restarts and session passes (`CBT-D5`)
+
+Layer a fail-closed input-digest fast path (`internal/entrypoint/bootcache.go`) over the expensive artifact families (`launch_dir` covering `generate_shims` + `generate_agent_launchers` + `generate_package_manager_launchers` + `deliver_launch_flags`, and `ca_bundle` covering `generate_ca_bundle`) so unchanged warm starts and hold-main session passes skip template assembly, `node_floor` resolution, and PEM parsing altogether:
+
+1. **Canonical input fingerprint:** Compute a SHA-256 digest over all inputs that determine the artifact family's output and disclosures:
+   - For `launch_dir`: `_pack-tree.json` (`packload.PackTreeRecordName`) + staged pack manifest digests, `YOLO_BLOCK_CONFIG`, `YOLO_STORE_PACKAGES`, `YOLO_MISE_TOOLS`, `YOLO_FORK_BUILDS`, `YOLO_PATCHED_TREES`, `YOLO_PRIVATE_HTTP_CLIENTS`, `YOLO_MCP_SERVERS`, `YOLO_PROGRAM_CAPTURES`, `YOLO_CAPTURES_DIR`, `YOLO_AGENT_UPDATES`, `YOLO_USE_PROFILES`, `YOLO_NO_LAUNCH_FLAGS`, `YOLO_AGENT_ENV_FILES`, `YOLO_REPO_INSTRUCTIONS`, `YOLO_DARWIN_WORKSPACE`, `imageProbePath` bin listing, resolved Node interpreter path/version (from `/bin/node` readlink + `$MISE_DATA_DIR/installs/node` dir listing), and the entrypoint binary's own build/version stamp (`runtime/debug.ReadBuildInfo` or version constant).
+   - For `ca_bundle`: image root bundle `stat`, host CA mount file digests, and the user's CA env vars (`SSL_CERT_FILE`, etc.).
+2. **Cache record location and fail-closed verification:**
+   - Store the digest record as JSON in `~/.yolo/bin/.boot-cache.json` (persistent across container restarts) and mirror intra-container session-pass state in `/run/yolo/main/boot-cache.json` (container-private tmpfs, never persisted). Exclude `.boot-cache.json` from `syncAnchorDir` pruning and `LaunchDir`/`BlockDir` scans.
+   - A cache record stores: `input_digest`, the exact map of output paths → `(sha256, mode)`, any exported env vars (for `ca_bundle`, the 5 TLS/CA vars), and the exact ordered list of non-fatal warnings/disclosures emitted when the artifacts were generated (`launcherShadows` notes, `UnpublishedReason` warnings, `discloseLaunchFlagDelivery`, `discloseEnvCarriers`).
+   - **Fail-closed hit check:** A hit succeeds **only** if:
+     - `input_digest` matches,
+     - every listed output file passes `os.Lstat` as a regular file with matching permission bits and matching SHA-256 content hash, and
+     - no unexpected extra files exist in `BlockDir`, `LaunchDir`, `FloorPendingDir`, or `PrivateClientDir`.
+   - On a verified hit: replay every recorded warning/disclosure onto `e.warn` / `e.note` (preserving [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way) non-suppressible disclosures), export the recorded env vars (for `ca_bundle`), and skip generation.
+   - On **any** mismatch, missing/corrupt record, extra file, symlink, or tampered content: fall through cleanly to full generation (`CBT-D3` + `CBT-D4`) and overwrite the cache record best-effort. A cache read/write failure never fails the boot.
+   - Record `boot_cache_hit` (`true`/`false`) via `e.note` (and `jailtrace` span note) so `boot.log` makes hits and misses observable.
+
+**Rejected alternatives:**
+
+- *Trusting a digest file in agent-writable `<wsState>` without verifying output file hashes.* An agent inside the jail could tamper with `~/.yolo/bin/block/git` or `~/.yolo/bin/launch/claude` and survive across restarts. Verifying regular-file `Lstat` + SHA-256 on hit keeps the cache 100% fail-closed while still avoiding template rendering, `node --version` execs, PEM parsing, and all disk writes.
+- *Adding `notSessionPass` to `generate_agent_launchers` / `generate_shims`.* Unsafe because an attach (`sessionPass == true`) can carry an updated per-entry channel (`YOLO_USE_PROFILES`, `YOLO_NO_LAUNCH_FLAGS`, `YOLO_MCP_SERVERS`, etc.); the digest fast path skips identical session passes automatically while re-rendering whenever the channel actually changed.
+
+### 2.6 Single-call `confirmGone()` probe and probe reuse in keeper teardown (`CBT-D6`)
+
+Eliminate redundant `podman ps` subprocesses and DB-lock contention during keeper teardown:
+
+1. **Single-call container state probe in `confirmGone()`:** Replace the back-to-back `probeExistingContainer` (`podman ps -a -q`) + `probeRunningContainer` (`podman ps -q`) pair inside `keeper.confirmGone()` ([`keeper.go`](../../internal/cli/run/keeper.go)) with one tri-state `probeContainerState(cname, rt, timeout)` call (`podman ps -a --filter name=^/<cname>$ --format '{{.ID}} {{.State}}'` on Podman; `container ls` on Apple Container) that distinguishes `absent`, `running`, `stopped`, and `unknown` in a **single** subprocess.
+   - On `absent`: return `true` immediately.
+   - On `stopped` (first time): run `forceRemoveStoppedContainerResult` (`podman rm --force`) immediately, preserving [`JL-D82`](../reference/jail-keeper.md#JL-D82).
+   - On `running` or `unknown`: retry with short initial backoff (`50ms` → `100ms` → `200ms`, capped at `restartPollInterval = 200ms`, preserving the 15s total wall-clock bound) so a fast `--rm` cleanup does not pay a full 200ms sleep.
+2. **Reuse `confirmGone()`'s proven-absent result in `teardownAfterExit`:** When `k.confirmGone()` returns `true`, the keeper still holds its exclusive liveness lock (`locks/<cname>.keeper`) and exclusive session lock (`locks/<cname>.sessions`), preventing any new launch of `<cname>` ([`JL-D28`](../reference/jail-keeper.md#JL-D28)). Pass a `confirmedGone bool` (producing `containerProbeResult{probed: true, id: "", known: true}`) into `teardownAfterExit` → `stopLoopholesWithProbe` ([`loopholesruntime.go`](../../internal/cli/run/loopholesruntime.go)):
+   - `stopLoopholesWithProbe` still takes the non-blocking workspace relaunch lock (`locks/<cname>.lock`) as defense-in-depth (backing off if another launcher somehow holds it), then reuses the keeper's proven-absent `probe` instead of spawning a duplicate `podman ps -a -q` subprocess, and forwards that same `probe` to `forgetGoneContainerWithProbe`.
+   - Non-keeper callers (unkept-jail reapers, `orphan` sweeps, direct `stopLoopholes` calls) pass `confirmedGone = false` and retain the full tri-state `probeExistingContainer` check, preserving [`HSD-1`](../reference/jail-home.md#why-its-this-way) (the host-services directory rule: remove `socketsDir` only after the runtime confirms no container of that name exists), [`OQ-PK2`](../reference/pack-system.md#oq-pk2), and `TestReapingAnOrphanKeepsTheDirOfARelaunch`.
+
+**Rejected alternatives:**
+
+- *Skipping the workspace relaunch lock (`locks/<cname>.lock`) in `stopLoopholesWithProbe`.* Keeping the non-blocking flock costs microseconds and preserves defense-in-depth against any non-keeper race.
+
+### 2.7 Overlap host-service/port-forward shutdown with `keeper.stop_jail` and tighten hold-main stop grace (`CBT-D7`)
+
+Remove serial wait time from `session.keeper_teardown` while preserving every stop-order and unkept-jail invariant:
+
+1. **Overlap process teardown with `keeper.stop_jail` + `confirmGone()`:** In `keeper.endJail` ([`keeper.go`](../../internal/cli/run/keeper.go)), after `k.rescueIfMoved()` completes (so any moved-`.yolo` rescue still runs while the container is alive):
+   - Launch `cleanupPortForwarding(k.socat, p.ForwardDir)` and the process-stop half of `stopLoopholes` (`h.stop()` + `h.finalFailure()` for each host service handle) concurrently with `o.stopJail` → `k.confirmGone()`.
+   - Gate all container-gone-dependent filesystem cleanups (`socketsDir` removal + `retireFrontSockets`, `forgetGoneContainerWithProbe`, `runOnceBoundary`, `captureConfigOnTerminate`, `startScratchRemoval`, `recordWindowA`) strictly **after** `k.confirmGone()` completes, so [`HSD-1`](../reference/jail-home.md#why-its-this-way), [`OQ-PK2`](../reference/pack-system.md#oq-pk2), and [E3 config capture](../reference/jail-keeper.md#terms) (capturing in-jail edits to composed config files on termination so `yolo config diff` shows them) still run only once the container is confirmed gone.
+   - If `k.confirmGone()` returns `false` (unkept jail), host processes are already stopped, `socketsDir` and container-held state are left intact, and `o.writeOwnerPID(p.Cname)` + start record remain intact — identical to today's [`JL-D65`](../reference/jail-keeper.md#JL-D65) contract.
+2. **Tighten hold-main stop grace from 5s to 2s:** Set `TeardownStopTimeoutSeconds = 2` ([`lifecycle.go`](../../internal/cli/run/lifecycle.go)) for `podman stop -t 2` (exec timeout `TeardownStopTimeoutSeconds + 5 = 7s`). Because PID 1 in every kept jail is `catatonit` + `yolo-entrypoint --yolo-hold-main` — which exits `143` in milliseconds on `SIGTERM` (`holdUntil` and `holdExitStatus` in [`jailmain.go`](../../internal/entrypoint/jailmain.go)) after all user sessions have already exited — a 2-second grace still gives clean `SIGTERM` shutdowns >100x headroom while cutting worst-case stuck-child `SIGKILL` escalation latency by 3 seconds. Keep `yolo stop --force` at `-t 0`.
+
+**Rejected alternatives:**
+
+- *Using `podman kill` or `-t 0` for normal keeper drains.* Bypasses `SIGTERM` exit `143` handling in `holdJail` and prevents clean `SIGKILL`-free container stop events.
+- *Deleting `socketsDir` or running `captureConfigOnTerminate` before `confirmGone()`.* Violates [`HSD-1`](../reference/jail-home.md#why-its-this-way) and risks racing an in-jail process still writing config overlays.
+
+### 2.8 Trim redundant `yolo stop` re-probe, keep non-reporting `recordWindowA` off the terminal tail, and state the `podman_teardown` boundary (`CBT-D8`)
+
+1. **Avoid redundant `podman container exists` in `yolo stop`:** In `stopJailEndedHolding` ([`stop.go`](../../internal/cli/stop.go)), when `FinishStop` (`stop.keeper_teardown`) observed a live keeper drain cleanly to completion (liveness lock released and keeper start record removed, meaning `confirmGone()` returned `true`), skip the redundant trailing `stopContainerGone` `podman container exists` subprocess. Keep `stopContainerGone` whenever no keeper was running, the keeper timed out, `--force` was passed, or an unkept jail was reaped.
+2. **Bound and decouple quiet `recordWindowA`:** Inside the keeper's `teardownAfterExit`, `recordWindowA` (`podman events --stream=false`, 3s timeout) runs in parallel with `forgetGoneContainerWithProbe` and `captureConfigOnTerminate`. Because `CBT-D6` removes the duplicate `podman ps -a -q` from `stopLoopholesWithProbe`, `recordWindowA` no longer contends with a sibling `podman` subprocess for Podman's DB lock. Additionally, cap `attributeWindowA`'s timeout when running inside the keeper's background teardown at `1500ms` (still >75x the measured 19ms healthy query) so a sluggish Podman event log never stalls `session.keeper_teardown` for 3 full seconds on quiet quits.
+3. **Measured scope boundary for `shutdown.window_a.podman_teardown`:** `shutdown.window_a.podman_teardown` measures strictly `died` → `remove` inside Podman/conmon (netavark network teardown, overlayfs/bind unmounts, and libpod DB removal). Rewriting Podman's internal unmount or netavark teardown path is **deliberately out of scope for `yolo-jail`**. `yolo-jail`'s contribution to `podman_teardown` is eliminating self-inflicted Podman DB/storage lock contention during that window (`CBT-D6`, `CBT-D8`, plus the already-shipped detached `scratch-rm`, detached `discard-rm`, and post-ready `housekeeping.slot`).
+
+**Rejected alternatives:**
+
+- *Always running `stopContainerGone` after `FinishStop` even when the keeper confirmed a clean drain.* Adds an unconditional extra `podman container exists` subprocess that contends for Podman's DB lock even though the keeper's released liveness lock and removed start record already prove `confirmGone()` returned `true`.
+- *Skipping `stopContainerGone` unconditionally on all `yolo stop` paths.* Would miss an unkept, forced, or timed-out container that is still running when no live keeper confirmed its removal.
+- *Keeping the 3-second `attributeWindowA` timeout inside keeper teardown or dropping Window A attribution there.* Keeping 3 seconds stalls `session.keeper_teardown` for 3 full seconds on quiet quits whenever Podman's event log is slow, while dropping Window A attribution altogether would blind performance traces to `podman_teardown` regressions; capping keeper-side `attributeWindowA` at `1500ms` preserves >75x headroom over the measured 19ms healthy query while bounding the tail.
+
+---
+
+## 3. Non-goals and forbidden behavior
+
+- **Do not weaken [`A12`](../reference/jail-home.md#why-its-this-way) refusal collection or [`FS-D10`](../reference/pack-system.md#FS-D10) darwin early-stop.** Every container boot step still runs so one boot reports all problems; `bootDarwin` remains serial.
+- **Do not break inode preservation or mount-anchor safety (`fsx.go`).** Every write to a bind-mounted file uses `WriteInPlace` (never temp+rename); anchor directories are never unlinked.
+- **Do not guess through symlinks.** `WriteInPlaceIfChanged`, `syncAnchorDir`, and `bootcache.go` must use `os.Lstat` and treat symlinks as non-matching regular files.
+- **Do not trust agent-writable cache files without verifying outputs (`CBT-D5`).** Every boot-cache hit must verify regular-file `Lstat`, permissions, and content hashes on disk and replay all recorded disclosures ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)).
+- **Do not delete `socketsDir`, pack trees, or home skeletons before confirming container absence ([`HSD-1`](../reference/jail-home.md#why-its-this-way), [`OQ-PK2`](../reference/pack-system.md#oq-pk2), [`JL-D28`](../reference/jail-keeper.md#JL-D28)).**
+- **Do not add sleep-based or elapsed-time-bound tests.** Every concurrency, barrier, cache, and teardown test must use channels, barriers, and injected fakes/clocks per [AGENTS.md](../../AGENTS.md#testing).
+- **Do not change `flake.nix`, `imageIdentity`, CLI flags, or user config schemas.**
+
+---
+
+## 4. Decision Ledger
+
+All `CBT-D*` rows below are **designer's decisions** grounded in the saved request ([`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt)) and standing repository invariants; none is an owner ruling, and the owner may overturn any of them.
+
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="CBT-D1"></a>`CBT-D1` | **Designer's decision (reversible by owner):** Partition `bootContainer` in `runSteps` into Serial Spine A (all seven `e.Vars`/`os.Setenv` mutators + `b.jailPacks()`), a 5-lane Parallel Wave over step-scoped `*Env` views with panic recovery, and a Final Serial Barrier that flushes buffered logs/failures in canonical `bootSteps()` order before `run_pack_boot_checks`, `report_egress`, and `probe_service_reachability`; keep `bootDarwin` serial. | 2026-12-11 | [§2.1](#21-declarative-parallel-container-boot-lanes-behind-a-frozen-env-spine-cbt-d1) | No |
+| <a id="CBT-D2"></a>`CBT-D2` | **Designer's decision (reversible by owner):** Record explicit per-step durations on `perfEntry`, emit them in the `+%.3fs` column with monotonic `elapsed` in `~/.yolo-perf.log`, and teach `parseJailPerfMark` and `perf.StepsFromMarks` (`ForeignMark.Dur`/`HasDur`) to use explicit durations when present while falling back to `m.At - prev` for legacy logs. | 2026-12-11 | [§2.2](#22-explicit-per-step-durations-in-perflog-and-containerboot-spans-cbt-d2) | No |
+| <a id="CBT-D3"></a>`CBT-D3` | **Designer's decision (reversible by owner):** Memoize `LoadJailPacks(e)` on `*Env` (keyed by pack root, workspace, and repo instructions; populated once from `bootRun.jailPacks()`) and memoize `ResolveNodeForFloor` per boot pass so pack parsing runs once instead of 10+ times and Node-floor probes run once per distinct floor. | 2026-12-11 | [§2.3](#23-single-load-pack-caching-on-env-and-per-boot-resolvenodeforfloor-memoization-cbt-d3) | No |
+| <a id="CBT-D4"></a>`CBT-D4` | **Designer's decision (reversible by owner):** Add `WriteInPlaceIfChanged` / `writeExecutableIfChanged` (using `os.Lstat`, regular-file, mode, and byte checks) and convergent `syncAnchorDir` to replace destructive `resetAnchorDir` + unconditional rewrites across shims, launchers, bashrc, bootstrap, venv-precreate, and MCP wrappers while preserving inodes and mount anchors. | 2026-12-11 | [§2.4](#24-convergent-anchor-directory-sync-and-content-checked-in-place-writes-cbt-d4) | No |
+| <a id="CBT-D5"></a>`CBT-D5` | **Designer's decision (reversible by owner):** Add a fail-closed input-digest cache (`bootcache.go`) for the `launch_dir` and `ca_bundle` artifact families that verifies on-disk regular-file `Lstat`, mode, and SHA-256 hashes, ensures no unexpected extra files exist, replays recorded disclosures ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)), and falls back cleanly to full generation on any mismatch or error. | 2026-12-11 | [§2.5](#25-fail-closed-boot-artifact-digest-cache-for-unchanged-warm-restarts-and-session-passes-cbt-d5) | No |
+| <a id="CBT-D6"></a>`CBT-D6` | **Designer's decision (reversible by owner):** Unify `keeper.confirmGone()`'s two `podman ps` calls into one tri-state `probeContainerState` call with short initial backoff (`50ms` → `100ms` → `200ms`, 15s cap), and forward the keeper's proven-absent probe into `teardownAfterExit` → `stopLoopholesWithProbe` (keeping the non-blocking workspace relaunch lock) to eliminate the redundant post-`confirmGone` `podman ps`. | 2026-12-11 | [§2.6](#26-single-call-confirmgone-probe-and-probe-reuse-in-keeper-teardown-cbt-d6) | No |
+| <a id="CBT-D7"></a>`CBT-D7` | **Designer's decision (reversible by owner):** Overlap `cleanupPortForwarding` and host-service process stops with `keeper.stop_jail` + `confirmGone()` (after `rescueIfMoved()`, while gating `socketsDir` removal, `forgetGoneContainer`, [E3 config capture](../reference/jail-keeper.md#terms), and `recordWindowA` strictly after `confirmGone()`), and tighten `TeardownStopTimeoutSeconds` from `5` to `2` seconds for hold-main stops. | 2026-12-11 | [§2.7](#27-overlap-host-serviceport-forward-shutdown-with-keeperstop_jail-and-tighten-hold-main-stop-grace-cbt-d7) | No |
+| <a id="CBT-D8"></a>`CBT-D8` | **Designer's decision (reversible by owner):** Skip `yolo stop`'s trailing `stopContainerGone` probe when `FinishStop` confirmed a clean keeper drain, cap keeper-side `attributeWindowA` at `1500ms`, and record that Podman/conmon's internal `died` → `remove` teardown (`podman_teardown`) is out of `yolo-jail` scope beyond eliminating self-inflicted Podman DB-lock contention. | 2026-12-11 | [§2.8](#28-trim-redundant-yolo-stop-re-probe-keep-non-reporting-recordwindowa-off-the-terminal-tail-and-state-the-podman_teardown-boundary-cbt-d8) | No |
+
+---
+
+## 5. Queue hand-off
+
+### Add parallel container boot lanes and per-step timing
+
+Every container boot currently runs all forty-two entrypoint steps one after another, even though independent work such as building the shared library cache, walking the durable directory, generating launchers and shell scripts, rendering pack surfaces, and starting in-jail daemons have no dependency on one another once the environment and package farm are ready. Because the boot log and performance recorder also assume serial execution, simply spawning goroutines would scramble log output and distort step durations. Running independent container boot lanes in parallel behind a frozen environment spine while flushing logs in canonical order and recording explicit per-step durations cuts boot latency down to the critical path without changing observable boot behavior.
+
+- **Outcomes:**
+  - Execute independent container boot lanes concurrently after environment-mutating steps finish, while keeping the macOS non-VM bootstrap serial.
+  - Buffer per-step warnings, notes, and failures during parallel lanes and flush them in canonical boot order so logs and refusals stay deterministic.
+  - Record each step's own duration in the jail performance log and foreign-span parser so overlapping steps report accurate timings without breaking legacy logs.
+- **Agent Details:**
+  - **Ref:** [`docs/design/container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md) (`CBT-D1`, `CBT-D2`), [`docs/design/container-boot-and-teardown-perf-plan.md`](container-boot-and-teardown-perf-plan.md).
+  - **Where:** `internal/entrypoint/bootsteps.go`, `internal/entrypoint/bootsteps_test.go`, `internal/entrypoint/env.go`, `internal/entrypoint/boot.go`, `internal/entrypoint/bootparallel_test.go` (new), `internal/perf/foreign.go`, `internal/perf/foreign_test.go` (new), `internal/cli/run/jailperf.go`, `internal/cli/run/jailperf_test.go`. This item is code-only and does not edit `docs/design/container-boot-and-teardown-perf.md`; frontmatter `next:`, `**Status:**`, and the `CBT-D1`/`CBT-D2` Decision Ledger `Built` rows remain pre-landing (`No`) on the branch and update after landing on trunk.
+  - **Verify:** `go test -race -short -timeout 120s ./internal/entrypoint ./internal/perf ./internal/cli/run -run 'Test.*Boot|Test.*StepsFromMarks|Test.*JailPerf|Test.*Parallel'`; event-driven barrier tests (zero sleeps) asserting two parallel lanes overlap concurrently, outputs/warnings/failures flush in canonical `bootSteps()` order, [`A12`](../reference/jail-home.md#why-its-this-way) still runs every step on failure, `bootDarwin` remains serial, `TestTheContainerBootRunsItsStepsInOrder` and `TestTheContainerPerfLogKeepsItsLabels` pass unchanged, and `parseJailPerfMark` / `StepsFromMarks` honor explicit step durations while falling back to cumulative deltas on legacy logs.
+
+<!-- tillr: item id="item-build-container-boot-parallelism" seat="build" paths="internal/entrypoint/bootsteps.go,internal/entrypoint/bootsteps_test.go,internal/entrypoint/env.go,internal/entrypoint/boot.go,internal/entrypoint/bootparallel_test.go,internal/perf/foreign.go,internal/perf/foreign_test.go,internal/cli/run/jailperf.go,internal/cli/run/jailperf_test.go" from="item-idea-f33eac3c42" prose="2" -->
+
+- **c1:** `runSteps` in `internal/entrypoint/bootsteps.go` executes `bootContainer` in three phases — Serial Spine A (all seven `e.Vars`/`os.Setenv` mutators plus `b.jailPacks()`), a 5-lane Parallel Wave over isolated step-scoped `*Env` views with panic recovery, and a Final Serial Barrier flushing outputs/failures in canonical `bootSteps()` order before `run_pack_boot_checks`, `report_egress`, and `probe_service_reachability` — while keeping `bootDarwin` serial (`CBT-D1`).
+- **c2:** All existing boot-table and ordering tests (`TestTheContainerBootRunsItsStepsInOrder`, `TestTheMacosUserBootRunsItsStepsInOrder`, `TestTheContainerPerfLogKeepsItsLabels`, and pairwise ordering pins) pass unchanged, and `go test -race` reports zero data races across parallel container boot lanes (`CBT-D1`).
+- **c3:** `perfLog` in `internal/entrypoint/boot.go` records explicit per-step durations and emits monotonic `elapsed` with explicit `+%.3fs` step durations in canonical order; `parseJailPerfMark` in `internal/cli/run/jailperf.go` and `perf.StepsFromMarks` in `internal/perf/foreign.go` use `ForeignMark.Dur` when present and fall back to `m.At - prev` on legacy logs (`CBT-D2`).
+- **c4:** Event-driven tests in `internal/entrypoint/bootparallel_test.go`, `internal/perf/foreign_test.go`, and `internal/cli/run/jailperf_test.go` (using barriers/channels, zero sleeps) verify real lane overlap, deterministic canonical flush order, [`A12`](../reference/jail-home.md#why-its-this-way) failure collection across lanes, panic recovery, and explicit-duration vs. legacy foreign-step parsing (`CBT-D1`, `CBT-D2`).
+
+### Add boot pack sharing and convergent artifact caching
+
+On warm container starts and hold-main session passes, the entrypoint currently re-parses the entire staged pack tree ten separate times, re-probes Node runtime floors for every program, and deletes and rewrites every generated shim, launcher, shell script, and wrapper on persistent workspace storage even when nothing changed. Under concurrent launches or slow host filesystems, that redundant parsing and metadata churn turns launcher generation into a multi-second bottleneck. Sharing loaded packs and Node-floor resolutions across the boot, converging files in place without destructive directory clears, and adding a fail-closed digest cache for unchanged artifact families eliminates that waste while staying tamper-proof against agent-writable storage.
+
+- **Outcomes:**
+  - Load the staged pack tree once per boot pass and memoize Node-floor resolution so downstream generators stop repeating disk parses and interpreter probes.
+  - Replace destructive directory clears and unconditional file rewrites with content-checked in-place convergence that preserves bind-mount inodes and never follows symlinks.
+  - Skip regenerating unchanged launcher, shim, and CA bundle artifacts via a fail-closed digest cache that verifies on-disk file hashes and replays all non-suppressible disclosures.
+- **Agent Details:**
+  - **Ref:** [`docs/design/container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md) (`CBT-D3`, `CBT-D4`, `CBT-D5`), [`docs/design/container-boot-and-teardown-perf-plan.md`](container-boot-and-teardown-perf-plan.md).
+  - **Where:** `internal/entrypoint/env.go`, `internal/entrypoint/packsurfaces.go`, `internal/entrypoint/nodefloor.go`, `internal/entrypoint/fsx.go`, `internal/entrypoint/helpers.go`, `internal/entrypoint/shims.go`, `internal/entrypoint/launchwrapper.go`, `internal/entrypoint/shell.go`, `internal/entrypoint/mcp_wrappers.go`, `internal/entrypoint/catrust.go`, `internal/entrypoint/bootcache.go` (new), `internal/entrypoint/bootcache_test.go` (new), `internal/entrypoint/launcherdir_test.go`, `internal/entrypoint/floorlaunchers_test.go`. This item is code-only and does not edit `docs/design/container-boot-and-teardown-perf.md`; frontmatter `next:`, `**Status:**`, and the `CBT-D3`–`CBT-D5` Decision Ledger `Built` rows remain pre-landing (`No`) on the branch and update after landing on trunk.
+  - **Verify:** `go test -short -timeout 120s ./internal/entrypoint ./internal/cli/check`; tests asserting: `LoadJailPacks(e)` parses the pack tree once across all generators in one boot pass and reloads when `YOLO_PACK_ROOT` or `YOLO_REPO_INSTRUCTIONS` changes; `ResolveNodeForFloor` runs once per distinct floor per boot; `WriteInPlaceIfChanged` and `syncAnchorDir` skip writes/chmods on identical regular files (preserving inode and mtime), replace symlinks without mutating targets, and prune only stale files; `bootcache.go` hits when inputs and on-disk hashes match, replays recorded warnings/disclosures ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)), and fails closed to full regeneration on tampered content, extra files, symlinks, or corrupt cache JSON; and `TestThePreflightRunsEveryBootGenerator` in `internal/cli/check` remains green.
+
+<!-- tillr: item id="item-build-container-boot-artifact-cache" seat="build" paths="internal/entrypoint/env.go,internal/entrypoint/packsurfaces.go,internal/entrypoint/nodefloor.go,internal/entrypoint/fsx.go,internal/entrypoint/helpers.go,internal/entrypoint/shims.go,internal/entrypoint/launchwrapper.go,internal/entrypoint/shell.go,internal/entrypoint/mcp_wrappers.go,internal/entrypoint/catrust.go,internal/entrypoint/bootcache.go,internal/entrypoint/bootcache_test.go,internal/entrypoint/launcherdir_test.go,internal/entrypoint/floorlaunchers_test.go" from="item-idea-f33eac3c42" prose="2" -->
+
+- **c1:** `LoadJailPacks(e)` caches the loaded `[]*packload.Pack` on `*Env` keyed by `(YOLO_PACK_ROOT, WorkspaceDir, YOLO_REPO_INSTRUCTIONS)` (populated once by `bootRun.jailPacks()`), and `ResolveNodeForFloor` memoizes distinct floor lookups per boot pass without breaking standalone `yolo check` or test hooks (`CBT-D3`).
+- **c2:** `WriteInPlaceIfChanged` / `writeExecutableIfChanged` (using `os.Lstat`, regular-file, permission, and byte comparison) and convergent `syncAnchorDir` replace destructive `resetAnchorDir` and unconditional writes across shims, launchers, bashrc, bootstrap, venv-precreate, and MCP wrappers, preserving bind-mount inodes, mount anchors, and no-symlink-guessing invariants (`CBT-D4`).
+- **c3:** `internal/entrypoint/bootcache.go` implements a fail-closed input-digest cache for the `launch_dir` and `ca_bundle` artifact families that verifies every output file via `os.Lstat`, mode, and SHA-256 hash plus absence of unexpected files, replays recorded warnings/disclosures ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)), and falls back cleanly on any mismatch, tampering, or I/O error (`CBT-D5`).
+- **c4:** Unit tests in `internal/entrypoint/bootcache_test.go`, `internal/entrypoint/launcherdir_test.go`, `internal/entrypoint/floorlaunchers_test.go`, and `internal/cli/check` verify single-parse pack caching, floor memoization, zero-write convergence on unchanged artifacts, fail-closed cache invalidation on tampering/extra files/symlinks, disclosure replay, and `TestThePreflightRunsEveryBootGenerator` (`CBT-D3`, `CBT-D4`, `CBT-D5`).
+
+### Prevent redundant Podman probes and serial keeper teardown
+
+When the last session leaves a Podman container jail or the user runs `yolo stop`, the keeper currently waits for `podman stop` and a two-command `podman ps` confirmation loop to finish before sending shutdown signals to host services and port forwards, then runs another redundant `podman ps` check inside the teardown chain that competes with the Window A event query for Podman's database lock. On `yolo stop`, the CLI runs yet another container-existence check even after the keeper already confirmed the container gone. Unifying the container state probe, reusing the keeper's proven-absent result, overlapping host process shutdown with container stop, and tightening the hold-main stop grace removes those extra Podman round-trips and serial waits without weakening cleanup safety.
+
+- **Outcomes:**
+  - Replace the two-command container confirmation poll with a single tri-state runtime state probe using short initial backoff, and reuse that proven-absent result in keeper teardown instead of running a duplicate probe.
+  - Overlap host-service and port-forward process shutdown with container stop while keeping directory removal, tracking cleanup, and config capture gated strictly after confirmed absence.
+  - Tighten the hold-main container stop grace to two seconds, cap keeper-side Window A event queries at 1.5 seconds, and skip the redundant trailing existence probe in `yolo stop` after a clean keeper drain.
+- **Agent Details:**
+  - **Ref:** [`docs/design/container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md) (`CBT-D6`, `CBT-D7`, `CBT-D8`), [`docs/design/container-boot-and-teardown-perf-plan.md`](container-boot-and-teardown-perf-plan.md).
+  - **Where:** `internal/cli/run/keeper.go`, `internal/cli/run/lifecycle.go`, `internal/cli/run/run.go`, `internal/cli/run/loopholesruntime.go`, `internal/cli/run/keeperspawn.go`, `internal/cli/run/perfevents.go`, `internal/cli/run/keeperconfirm_test.go`, `internal/cli/run/timingspans_test.go`, `internal/cli/stop.go`, `internal/cli/stop_test.go`. This item is code-only and does not edit `docs/design/container-boot-and-teardown-perf.md`; frontmatter `next:`, `**Status:**`, and the `CBT-D6`–`CBT-D8` Decision Ledger `Built` rows remain pre-landing (`No`) on the branch and update after landing on trunk.
+  - **Verify:** `go test -short -timeout 120s ./internal/cli/run ./internal/cli -run 'Test.*Keeper|Test.*Teardown|Test.*ConfirmGone|Test.*Stop|Test.*ReapingAnOrphan|Test.*WindowA'`; event-driven tests (barriers/fakes, zero sleeps) asserting: `confirmGone()` issues one state probe per attempt (handling `absent`, `running`, `stopped` + `rm --force`, `unknown`), `endJail` reuses proven-absent state so `stopLoopholesWithProbe` issues zero duplicate `podman ps` while still taking the non-blocking relaunch lock (and non-keeper callers still probe), host-service and socat stops overlap `stopJail` while `socketsDir` removal and `captureConfigOnTerminate` wait for `confirmGone()`, `TeardownStopTimeoutSeconds == 2`, keeper-side `attributeWindowA` uses the `1500ms` timeout, and `yolo stop` skips `stopContainerGone` only after a confirmed clean keeper drain while keeping it for unkept/forced/timeout paths.
+
+<!-- tillr: item id="item-build-podman-teardown-latency" seat="build" paths="internal/cli/run/keeper.go,internal/cli/run/lifecycle.go,internal/cli/run/run.go,internal/cli/run/loopholesruntime.go,internal/cli/run/keeperspawn.go,internal/cli/run/perfevents.go,internal/cli/run/keeperconfirm_test.go,internal/cli/run/timingspans_test.go,internal/cli/stop.go,internal/cli/stop_test.go" from="item-idea-f33eac3c42" prose="2" -->
+
+- **c1:** `keeper.confirmGone()` in `internal/cli/run/keeper.go` uses a single tri-state `probeContainerState` call per attempt with short initial backoff (`50ms` → `100ms` → `200ms`, 15s cap), and `endJail` forwards the proven-absent probe into `teardownAfterExit` → `stopLoopholesWithProbe` (keeping the non-blocking workspace relaunch lock, and leaving non-keeper callers probing normally) (`CBT-D6`).
+- **c2:** `keeper.endJail` overlaps `cleanupPortForwarding` and host-service process shutdown (`h.stop()` / `h.finalFailure()`) with `o.stopJail` + `k.confirmGone()` after `k.rescueIfMoved()`, while gating `socketsDir` removal, `forgetGoneContainerWithProbe`, `runOnceBoundary`, `captureConfigOnTerminate`, `startScratchRemoval`, and `recordWindowA` strictly after `confirmGone()` returns (`CBT-D7`).
+- **c3:** `TeardownStopTimeoutSeconds` in `internal/cli/run/lifecycle.go` is `2` (keeping `yolo stop --force` at `0`), keeper-side `attributeWindowA` caps its timeout at `1500ms`, and `stopJailEndedHolding` in `internal/cli/stop.go` skips the redundant trailing `stopContainerGone` probe when `FinishStop` confirmed a clean keeper drain (`CBT-D7`, `CBT-D8`).
+- **c4:** Event-driven unit tests in `internal/cli/run/keeperconfirm_test.go`, `internal/cli/run/timingspans_test.go`, and `internal/cli/stop_test.go` verify single-call `confirmGone`, zero duplicate `podman ps` during keeper teardown, overlapped process stop with gated filesystem cleanup, [`HSD-1`](../reference/jail-home.md#why-its-this-way)/[`JL-D65`](../reference/jail-keeper.md#JL-D65) unkept-jail preservation, `TeardownStopTimeoutSeconds == 2`, and `yolo stop` clean-drain vs. unkept/forced probe behavior (`CBT-D6`, `CBT-D7`, `CBT-D8`).

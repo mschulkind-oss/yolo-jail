@@ -185,6 +185,13 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     pack names and refs by build content, cap concurrent `fork-build-jail` runs host-wide, surface active
     build phases and Linux CPU pressure contention hints on the progress line, and eliminate extra subshell
     forks in `packs/guardrails`'s `git` shim.
+    Follow-on container boot & teardown slice:
+    [container boot parallelism, unchanged boot artifact caching, and Podman teardown latency (`CBT-D1`–`CBT-D8`)](../design/container-boot-and-teardown-perf.md) —
+    `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): parallelize independent
+    `container.boot.*` steps across five lanes behind a frozen environment spine with explicit per-step
+    timings, share loaded packs and Node-floor lookups with convergent writes and a fail-closed digest cache
+    for unchanged boot artifacts (including `generate_agent_launchers`), and eliminate redundant Podman
+    probes and serial host-process waits in keeper and `yolo stop` teardown.
 
 13. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
     tighten 2-minute Mac and Linux onboarding, cut verbose unconsidered launch/boot logging, and eliminate

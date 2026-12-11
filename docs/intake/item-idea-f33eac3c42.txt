@@ -1,0 +1,5 @@
+Container boot parallelism, unchanged boot artifact caching, and Podman teardown latency
+Consolidate three overlapping container lifecycle optimizations from recent traces into one cohesive design:
+1. Parallelize independent `container.boot.*` steps in `yolo-entrypoint` (supersedes `item-idea-9170f805e5`).
+2. Cache unchanged `container.boot` artifacts (e.g., `generate_agent_launchers`, ~3.6s; supersedes `item-idea-babcfc9849`).
+3. Reduce Podman jail teardown latency (`podman_teardown` and `keeper_teardown`; supersedes `item-idea-c4f1fb8343`).
