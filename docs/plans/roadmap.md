@@ -148,6 +148,12 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [Claude's sign-ins in macOS Keychain at `yolo host`](../design/claude-keychain-at-host.md#3-the-design),
     [keychain from a jail](../design/keychain-from-a-jail.md), and
     [native TLS under macos-user](../reference/macos-native-tls.md).
+    Follow-on nix materialization UX slice:
+    [macos-user nix materialization: skip-eval timeout disclosure, generous guard, and live build progress (`MNP-D1`–`MNP-D4`)](../design/macos-user-nix-progress.md) —
+    designer decisions from YOLO-JAIL-42 (2026-12-11, reversible by the owner); ready to build Tasks
+    `t1`–`t2` from [the companion plan](../design/macos-user-nix-progress-plan.md): raise `skippedNames`'s
+    120s kill to a 10m failure guard with an explicit, actionable timeout disclosure line and surface
+    live summarized nix stderr progress alongside the elapsed tick on the `macos-user` progress line.
 
 12. [Dependency update lifecycle, startup budgets, and caching (`DU-D1`–`DU-D8`)](../design/dependency-update-lifecycle.md#7-decision-ledger) —
     establish one predictable update matrix across `yolo`, Nix/OCI image, `mise`, pack programs/`host_floor`,
