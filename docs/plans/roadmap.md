@@ -416,25 +416,29 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `[[env]]` also gains a container-only gate) before expanding
     [the companion plan seed](../design/flapboard-auth-loophole-and-setup-scoped-env-plan.md).
 
-26. **Zero-restart live operation audit (brokers, config, permissions, and mounts):**
+26. [Zero-restart live operation audit (`ZRL-D1`–`ZRL-D8`)](../design/zero-restart-live-operation.md) —
     audit every broker, config change, permission or grant update, and mount/loophole lifecycle across
     `yolo-jail` (building on [`live-config-apply.md`](../reference/live-config-apply.md) and
     [`boundary-broker.md`](../design/boundary-broker.md)) so enabling a broker, updating permissions or
-    config, or exposing new resources works live in-session without restarting the jail. Include starting
-    host brokers on demand (or keeping them cheap enough to stay ready) and honest capability reporting
-    whenever a setup cannot support a live operation.
+    config, or exposing new resources works live in-session without restarting the jail, including starting
+    host brokers on demand and honest per-setup capability reporting; waits on owner rulings for
+    [OQ-ZRL1](../design/zero-restart-live-operation.md#OQ-ZRL1) (pre-wired loopback doorway and on-demand
+    host brokers), [OQ-ZRL2](../design/zero-restart-live-operation.md#OQ-ZRL2) (in-jail live-apply
+    doorbell request), and [OQ-ZRL3](../design/zero-restart-live-operation.md#OQ-ZRL3) (full pack-tree swap
+    boundary) before expanding [the companion plan seed](../design/zero-restart-live-operation-plan.md).
 
-27. **Shared data artifacts (declarative cross-workspace data cache and catalogs):**
+27. [Shared data artifacts and catalogs (`SDA-D1`–`SDA-D9`)](../design/shared-data-artifacts.md) —
     add a declarative, content-addressed data package manager for jails, coordinated with
-    [good-citizen storage management](../design/good-citizen-storage-management.md). Workspaces declare
-    what data artifacts to pin (catalog reference + version/digest, or public URL + `sha256`) and where
-    to expose them in the jail; the host owns download, `sha256` verification, hardened archive
-    extraction (zero host code execution), deduplication, and storage-tier placement. Public artifacts
-    and dynamic HTTP(S) or pack catalogs require no approval prompt, while private artifacts reuse
-    `yolo request` / `yolo allow`. Agents get zero-restart live in-session discovery, storage-tier hints,
-    and read-only vs copy-on-write (`reflink`/`clonefile`) exposure with honest per-setup and
-    per-filesystem capability reporting. Cross-workspace agent-promoted derived assets are explicitly
-    out of scope for v1.
+    [good-citizen storage management](../design/good-citizen-storage-management.md): host-owned download,
+    `sha256` verification, hardened archive extraction (zero host code execution), deduplication, and
+    storage-tier placement; zero-approval public catalogs and public artifacts with `yolo request` /
+    `yolo allow` for private artifacts; zero-restart live in-session discovery and `ro` vs `cow`
+    (`reflink`/`clonefile`) exposure with honest per-setup and per-filesystem capability reporting
+    (excluding cross-workspace agent-promoted derived assets in v1); waits on owner rulings for
+    [OQ-SDA1](../design/shared-data-artifacts.md#OQ-SDA1) (cache placement and LRU eviction),
+    [OQ-SDA2](../design/shared-data-artifacts.md#OQ-SDA2) (zero-approval public catalogs and pins), and
+    [OQ-SDA3](../design/shared-data-artifacts.md#OQ-SDA3) (copy-on-write fallback when cloning is
+    unavailable) before expanding [the companion plan seed](../design/shared-data-artifacts-plan.md).
 
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
