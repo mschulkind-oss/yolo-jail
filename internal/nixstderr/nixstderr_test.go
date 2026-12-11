@@ -34,3 +34,22 @@ func TestReadLineCappedReadsEveryLineWhole(t *testing.T) {
 		}
 	}
 }
+
+// TestSummarize pins each recognized nix stderr shape and the precedence between them.
+func TestSummarize(t *testing.T) {
+	cases := map[string]string{
+		"copying path '/nix/store/abc123-hello-1.0' from 'https://cache'": "Fetching hello-1.0",
+		"building '/nix/store/def456-foo.drv'...":                         "Building foo",
+		"fetching git input 'git+file:///x'":                              "Fetching flake inputs...",
+		"warning: fetching 'github:NixOS/nixpkgs'":                        "Fetching flake inputs...",
+		"evaluating derivation 'x'":                                       "Evaluating flake...",
+		"  [3/5 built, 2 copied (10.2 MiB)]  ":                            "[3/5 built, 2 copied (10.2 MiB)]",
+		"[1/2 fetched]":                                                   "[1/2 fetched]",
+		"unrelated noise":                                                 "",
+	}
+	for in, want := range cases {
+		if got := Summarize(in); got != want {
+			t.Errorf("Summarize(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

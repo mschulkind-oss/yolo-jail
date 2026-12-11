@@ -12,9 +12,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/nixstderr"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -111,30 +111,10 @@ func JailImageRef(runtime, storePath string) string {
 	return JailImageRepository(runtime) + ":" + keyFor(storePath)
 }
 
-var (
-	reCopyingPath = regexp.MustCompile(`copying path '/nix/store/[a-z0-9]+-(.+?)'`)
-	reBuildingDrv = regexp.MustCompile(`building '/nix/store/[a-z0-9]+-(.+?)\.drv'`)
-	reProgress    = regexp.MustCompile(`^\[[\d/]+ (?:built|copied|fetched).*\]`)
-)
-
 // SummarizeNixLine extracts a short human-readable summary from a nix build
-// stderr line, or "" if none applies.
-// including precedence: copying → building → evaluating → progress-counter.
+// stderr line, or "" if none applies. It is nixstderr.Summarize, the one summarizer.
 func SummarizeNixLine(line string) string {
-	if m := reCopyingPath.FindStringSubmatch(line); m != nil {
-		return "Fetching " + m[1]
-	}
-	if m := reBuildingDrv.FindStringSubmatch(line); m != nil {
-		return "Building " + m[1]
-	}
-	if strings.Contains(strings.ToLower(line), "evaluating") {
-		return "Evaluating flake..."
-	}
-	// re.match anchors at the start of the STRIPPED line.
-	if reProgress.MatchString(strings.TrimSpace(line)) {
-		return strings.TrimSpace(line)
-	}
-	return ""
+	return nixstderr.Summarize(line)
 }
 
 // FormatImageSize formats a materialized-image byte count the way auto_load_image

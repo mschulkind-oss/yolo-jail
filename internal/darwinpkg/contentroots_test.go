@@ -18,7 +18,7 @@ func stubNix(t *testing.T) {
 	t.Helper()
 	old := materializeBuild
 	t.Cleanup(func() { materializeBuild = old })
-	materializeBuild = func(_ string, packages []any, _ string, argv []string, _ io.Writer, _ *perf.Log) (*DarwinPackages, error) {
+	materializeBuild = func(_ string, packages []any, _ string, argv []string, _ io.Writer, _ *perf.Log, _ *MaterializeObserver) (*DarwinPackages, error) {
 		var link string
 		for i, a := range argv {
 			if a == "--out-link" {

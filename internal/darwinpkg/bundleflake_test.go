@@ -23,7 +23,7 @@ done
 [ "$found" = 1 ] || exit 10
 `
 	standInNix(t, guard+`echo '["fixture-skipped"]'`, guard+`echo /nix/store/fixture-profile`)
-	if got := skippedNames(root, os.Environ(), "aarch64-darwin"); len(got) != 1 || got[0] != "fixture-skipped" {
+	if got, _ := skippedNames(root, os.Environ(), "aarch64-darwin"); len(got) != 1 || got[0] != "fixture-skipped" {
 		t.Fatalf("packaged skip eval=%v", got)
 	}
 	for _, floor := range []bool{false, true} {

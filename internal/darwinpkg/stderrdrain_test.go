@@ -18,7 +18,7 @@ import (
 // former unlocked concurrent access to the tail buffer.
 func TestStreamStderrTailCapturesFullTail(t *testing.T) {
 	cmd := exec.Command("sh", "-c", "for i in 1 2 3 4 5; do echo err-line-$i >&2; done; exit 7")
-	tail, code, err := streamStderrTail(cmd, io.Discard, 30)
+	tail, code, err := streamStderrTail(cmd, io.Discard, 30, nil)
 	if err != nil {
 		t.Fatalf("streamStderrTail: %v", err)
 	}
@@ -37,7 +37,7 @@ func TestStreamStderrTailCapturesFullTail(t *testing.T) {
 // TestStreamStderrTailBounded confirms the tail keeps only the last max lines.
 func TestStreamStderrTailBounded(t *testing.T) {
 	cmd := exec.Command("sh", "-c", "for i in $(seq 1 10); do echo L$i >&2; done")
-	tail, code, err := streamStderrTail(cmd, io.Discard, 3)
+	tail, code, err := streamStderrTail(cmd, io.Discard, 3, nil)
 	if err != nil {
 		t.Fatalf("streamStderrTail: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestStreamStderrTailReadsPastALongLine(t *testing.T) {
 	}
 	done := make(chan drained, 1)
 	go func() {
-		tail, code, err := streamStderrTail(cmd, io.Discard, 30)
+		tail, code, err := streamStderrTail(cmd, io.Discard, 30, nil)
 		done <- drained{tail, code, err}
 	}()
 	select {

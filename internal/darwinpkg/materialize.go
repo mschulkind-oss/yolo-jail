@@ -73,9 +73,34 @@ func Materialize(repoRoot string, packages []any, system string, errStderr io.Wr
 	return materializeHome(paths.Home(), repoRoot, packages, system, errStderr, log)
 }
 
+// MaterializeWithObserver is Materialize reporting progress to obs (nil behaves as Materialize).
+func MaterializeWithObserver(repoRoot string, packages []any, system string, errStderr io.Writer, log *perf.Log, obs *MaterializeObserver) (*DarwinPackages, error) {
+	if system == "" {
+		system = NativeSystem()
+	}
+	return materializeHomeObserved(paths.Home(), repoRoot, packages, system, errStderr, log, obs)
+}
+
 // materializeBuild is the nix-running body, a package variable so a test can stand in for nix
 // and still observe which out-link the build was handed.
 var materializeBuild = materializeWithArgv
+
+// DefaultSkipEvalTimeout bounds the best-effort skip-list eval. It is generous because a cold
+// flake eval on a fresh machine legitimately fetches inputs for minutes; a timeout is disclosed,
+// never silent (materializeWithArgv).
+const DefaultSkipEvalTimeout = 10 * time.Minute
+
+// skipEvalAfter is the skip-eval timer, a seam so a test fires the timeout by closing a channel
+// rather than waiting for it.
+var skipEvalAfter = time.After
+
+// MaterializeObserver receives a build's progress. Either field may be nil. OnStatus gets
+// transient one-line status (replacing the raw nix stderr passthrough), OnNotice a persistent
+// disclosure line.
+type MaterializeObserver struct {
+	OnStatus func(string)
+	OnNotice func(string)
+}
 
 // materializeHome is Materialize for an explicit home. The build is rooted at a CONTENT-KEYED
 // link (ContentRootLink), not the home's one fixed leaf: several seatbelt-self workspaces with
@@ -85,6 +110,10 @@ var materializeBuild = materializeWithArgv
 // keyed link does not, so retargeting it is harmless. Old keyed roots are reaped by age
 // (ReapContentRoots).
 func materializeHome(home, repoRoot string, packages []any, system string, errStderr io.Writer, log *perf.Log) (*DarwinPackages, error) {
+	return materializeHomeObserved(home, repoRoot, packages, system, errStderr, log, nil)
+}
+
+func materializeHomeObserved(home, repoRoot string, packages []any, system string, errStderr io.Writer, log *perf.Log, obs *MaterializeObserver) (*DarwinPackages, error) {
 	inputs, keyed := "", false
 	if repoRoot != "" {
 		inputs, keyed = floorKey(repoRoot, packages, system, BuildFloorProfileArgv(system, ""))
@@ -111,7 +140,7 @@ func materializeHome(home, repoRoot string, packages []any, system string, errSt
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 		return nil, &MaterializeError{msg: fmt.Sprintf("could not create the GC-root directory: %v", err)}
 	}
-	pkgs, err := materializeBuild(repoRoot, packages, system, argv, errStderr, log)
+	pkgs, err := materializeBuild(repoRoot, packages, system, argv, errStderr, log, obs)
 	if err != nil {
 		return pkgs, err
 	}
@@ -145,7 +174,7 @@ func MaterializeAt(repoRoot string, packages []any, system, outLink string, errS
 		system = NativeSystem()
 	}
 	return materializeWithArgv(repoRoot, packages, system,
-		BuildProfileArgv(system, outLink), errStderr, nil)
+		BuildProfileArgv(system, outLink), errStderr, nil, nil)
 }
 
 // MaterializeFloorAt is Materialize — the floor PLUS the declared `packages:` — with its GC-root
@@ -163,6 +192,12 @@ func MaterializeAt(repoRoot string, packages []any, system, outLink string, errS
 // outLink "" is REFUSED rather than turned into `--no-link`: the floor is what the build
 // executes from, and an unrooted closure under a running build is the N1 defect.
 func MaterializeFloorAt(repoRoot string, packages []any, system, outLink string, errStderr io.Writer) (*DarwinPackages, error) {
+	return MaterializeFloorAtWithObserver(repoRoot, packages, system, outLink, errStderr, nil)
+}
+
+// MaterializeFloorAtWithObserver is MaterializeFloorAt reporting progress to obs (nil behaves
+// as MaterializeFloorAt).
+func MaterializeFloorAtWithObserver(repoRoot string, packages []any, system, outLink string, errStderr io.Writer, obs *MaterializeObserver) (*DarwinPackages, error) {
 	if outLink == "" {
 		return nil, &MaterializeError{msg: "no GC-root link for the floor build: the closure a build " +
 			"runs from must be rooted while it runs"}
@@ -171,14 +206,14 @@ func MaterializeFloorAt(repoRoot string, packages []any, system, outLink string,
 		system = NativeSystem()
 	}
 	return materializeWithArgv(repoRoot, packages, system,
-		BuildFloorProfileArgv(system, outLink), errStderr, nil)
+		BuildFloorProfileArgv(system, outLink), errStderr, nil, obs)
 }
 
 // materializeWithArgv is the shared impure body: refuse an empty repoRoot, read the skip
 // list, run the given build argv while streaming its stderr, and derive the profile paths.
 // The argv is a parameter so the ROOTING decision belongs to the caller that has the
 // lifetime argument for it — see Materialize and MaterializeAt.
-func materializeWithArgv(repoRoot string, packages []any, system string, argv []string, errStderr io.Writer, log *perf.Log) (*DarwinPackages, error) {
+func materializeWithArgv(repoRoot string, packages []any, system string, argv []string, errStderr io.Writer, log *perf.Log, obs *MaterializeObserver) (*DarwinPackages, error) {
 	// AN EMPTY repoRoot IS REFUSED, not defaulted. Every nix invocation here sets
 	// cmd.Dir = repoRoot, and an empty Dir does not mean "no directory" — it means
 	// INHERIT THE CALLER'S, so nix would resolve `.#` against whatever the user
@@ -204,8 +239,22 @@ func materializeWithArgv(repoRoot string, packages []any, system string, argv []
 	}
 
 	evalSpan := log.Span("macos_user.materialize.skip_eval")
-	skipped := skippedNames(repoRoot, baseEnv, system)
+	if obs != nil && obs.OnStatus != nil {
+		obs.OnStatus("checking package availability")
+	}
+	skipped, timedOut := skippedNames(repoRoot, baseEnv, system)
 	evalSpan.End()
+	if timedOut {
+		// skipped stays nil, so the floor record is withheld; the lost list is disclosed here.
+		note := fmt.Sprintf("the package availability check timed out after %s, so packages with no %s build "+
+			"will not be skipped and a build may fail on them; re-run to retry the check, or remove "+
+			"any package with no %s build from `packages:`", DefaultSkipEvalTimeout, system, system)
+		if obs != nil && obs.OnNotice != nil {
+			obs.OnNotice(note)
+		} else {
+			fmt.Fprintln(errStderr, note)
+		}
+	}
 
 	// Stream stderr live while capturing stdout (the store out-path) and a
 	// bounded stderr tail for the error message.
@@ -217,7 +266,7 @@ func materializeWithArgv(repoRoot string, packages []any, system string, argv []
 	cmd.Stdout = &stdout
 
 	buildSpan := log.Span("macos_user.materialize.build")
-	tailLines, exitCode, err := streamStderrTail(cmd, errStderr, 30)
+	tailLines, exitCode, err := streamStderrTail(cmd, errStderr, 30, obs)
 	buildSpan.End()
 	if err != nil {
 		// FileNotFoundError → "nix command not found on PATH"; other start
@@ -282,8 +331,10 @@ func ProfilePathsFromStdout(stdout string, skipped []string, checkPkgConfig func
 }
 
 // skippedNames is the best-effort read of the no-build-for-this-system skip list
-// (a nix eval with a 120s timeout). Non-fatal on any failure.
-func skippedNames(repoRoot string, env []string, system string) []string {
+// (a nix eval bounded by DefaultSkipEvalTimeout). Non-fatal on any failure; timedOut is true only
+// when the bound fired, so the caller can disclose the lost list (a fast failure or a signal stop
+// is not a timeout).
+func skippedNames(repoRoot string, env []string, system string) (names []string, timedOut bool) {
 	argv := reporoot.FlakeArgv(repoRoot, UnavailableEvalArgv(system))
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = repoRoot
@@ -294,23 +345,23 @@ func skippedNames(repoRoot string, env []string, system string) []string {
 	// (internal/nixchildren). A stop also keeps the build after it from starting.
 	release, err := nixchildren.Start(cmd)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	select {
-	case <-time.After(120 * time.Second):
+	case <-skipEvalAfter(DefaultSkipEvalTimeout):
 		_ = cmd.Process.Kill()
 		<-done
 		release()
-		return nil
+		return nil, true
 	case err := <-done:
 		release()
 		if err != nil {
-			return nil
+			return nil, false
 		}
 	}
-	return ParseSkippedNames(stdout.String())
+	return ParseSkippedNames(stdout.String()), false
 }
 
 // streamStderrTail starts cmd, streams each non-blank line of its stderr live to
@@ -328,7 +379,7 @@ func skippedNames(repoRoot string, env []string, system string) []string {
 // process could not be started (exec.ErrNotFound / other start failure, or
 // nixchildren.ErrStopped once a signal is ending the launch). A non-zero exit is
 // reported via the returned code, not err.
-func streamStderrTail(cmd *exec.Cmd, errStderr io.Writer, max int) (tail []string, exitCode int, err error) {
+func streamStderrTail(cmd *exec.Cmd, errStderr io.Writer, max int, obs *MaterializeObserver) (tail []string, exitCode int, err error) {
 	stderrPipe, perr := cmd.StderrPipe()
 	if perr != nil {
 		return nil, 0, perr
@@ -340,7 +391,16 @@ func streamStderrTail(cmd *exec.Cmd, errStderr io.Writer, max int) (tail []strin
 		return nil, 0, serr
 	}
 	defer release()
-	tail = nixstderr.Read(stderrPipe, max, func(clean string) { fmt.Fprintln(errStderr, clean) })
+	tail = nixstderr.Read(stderrPipe, max, func(clean string) {
+		if obs != nil && obs.OnStatus != nil {
+			// Summarized status replaces the raw passthrough; the raw tail is still kept for errors.
+			if sum := nixstderr.Summarize(clean); sum != "" {
+				obs.OnStatus(sum)
+			}
+			return
+		}
+		fmt.Fprintln(errStderr, clean)
+	})
 	waitErr := cmd.Wait()
 	code := 0
 	if cmd.ProcessState != nil {

@@ -12,8 +12,38 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 )
+
+var (
+	reCopyingPath = regexp.MustCompile(`copying path '/nix/store/[a-z0-9]+-(.+?)'`)
+	reBuildingDrv = regexp.MustCompile(`building '/nix/store/[a-z0-9]+-(.+?)\.drv'`)
+	reFetching    = regexp.MustCompile(`^(?:warning: )?fetching `)
+	reProgress    = regexp.MustCompile(`^\[[\d/]+ (?:built|copied|fetched).*\]`)
+)
+
+// Summarize extracts a short human-readable summary from a nix stderr line, or "" if none
+// applies. Precedence: copying path, building drv, fetching, evaluating, progress counter.
+func Summarize(line string) string {
+	if m := reCopyingPath.FindStringSubmatch(line); m != nil {
+		return "Fetching " + m[1]
+	}
+	if m := reBuildingDrv.FindStringSubmatch(line); m != nil {
+		return "Building " + m[1]
+	}
+	trimmed := strings.TrimSpace(line)
+	if reFetching.MatchString(trimmed) {
+		return "Fetching flake inputs..."
+	}
+	if strings.Contains(strings.ToLower(line), "evaluating") {
+		return "Evaluating flake..."
+	}
+	if reProgress.MatchString(trimmed) {
+		return trimmed
+	}
+	return ""
+}
 
 // MaxLine is how much of one line Read keeps.
 const MaxLine = 1024 * 1024
