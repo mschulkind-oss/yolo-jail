@@ -1,0 +1,7 @@
+Cache image.copier_build path by flake hash and make housekeeping.slot non-blocking
+
+From `/workspace/.yolo/logs/host-perf.log` (Sessions 13–28):
+1. `image.copier_build` burns `2.2–5.4s` on every `auto_load_image` run (`3` runs, `9.82s` total).
+2. `housekeeping.slot` runs synchronously (`0.6–1.3s` normal, `11.9s` under contention in Session 16), competing with `container.create` for Podman's storage lock.
+
+Idea: cache the resolved `image.copier_build` store path by flake/image-copier hash, and run `housekeeping.slot` asynchronously or after `container.create` hands off.

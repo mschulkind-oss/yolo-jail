@@ -159,6 +159,11 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [`OQ-DU1`](../design/dependency-update-lifecycle.md#OQ-DU1)–[`OQ-DU4`](../design/dependency-update-lifecycle.md#OQ-DU4),
     reversible by the owner): ready to build `DU-D1`–`DU-D3`, `DU-D5`, and
     `userguide/guides/updates-and-performance.md` now, with `DU-D4`/`DU-D8` following `U7b`–`U9`.
+    Follow-on startup-perf slice:
+    [copier store-path cache and post-ready housekeeping handoff (`CH-D1`–`CH-D4`)](../design/copier-cache-and-housekeeping-handoff.md) —
+    `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): cache the resolved
+    `.#imageCopier` store path in pure Go by flake-and-system hash and move container housekeeping
+    past jail readiness so it stops contending with `container.create` for Podman's storage lock.
 
 13. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
     tighten 2-minute Mac and Linux onboarding, cut verbose unconsidered launch/boot logging, and eliminate
