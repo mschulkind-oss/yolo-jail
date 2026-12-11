@@ -316,6 +316,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `BuildRunPlanWithStages` in `internal/macosuser/seatbeltdeny_test.go`, and record `MMP-D38` and
     Mac witness `W-CH1` in [the macos-user plan](../design/macos-user-model-plan.md#mac-checks).
 
+20. [Support `--local` on every config-writing `yolo request` form (`RL-D1`–`RL-D3`)](../design/request-local-target.md#decision-ledger) —
+    `DECIDED` (`RL-D1`–`RL-D3`, designer decisions, 2026-12-11, reversible by the owner): execute
+    Task `t1` in [the companion build plan](../design/request-local-target-plan.md) to honor
+    `--local` via `config.EditTargetLocal` across unqualified broker capabilities, grant-declaring
+    loophole packs, and named-repository non-cell broker capabilities, keep `--ask` restricted to
+    GitHub write cells, refuse `--local` and `--ask` on `yolo request github working-set`, and
+    update `requestUsage`, `docs/reference/config/editing.md`, and `internal/cli` unit tests.
+
 21. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
     document in-session `Device or resource busy` (`EBUSY`) on `rm -rf .venv` / `node_modules` inside running
     container jails (no runtime unmount) and settle whether default `.venv` and `node_modules` shadow mounts
