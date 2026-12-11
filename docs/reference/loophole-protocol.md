@@ -138,6 +138,12 @@ Example (host-processes list):
 {"jail_id": "yolo-a1b2c3", "mode": "list"}
 ```
 
+The host-processes daemon also reads two optional keys, `format` (`"table"` or `"json"`) and
+`wide` (boolean, untruncated command lines in table output). `yolo-ps` omits each at its
+default, so a default request is unchanged and an older client works against a newer daemon;
+any other value is refused with exit `2`. The protocol version stays `1`
+([YP-D2](../design/yolo-ps-json-and-wide.md#22-wire-protocol-yp-d2)).
+
 Clients do not send a version with the request. If per-request versioning is ever needed
 it is an optional `_v` field in the request body.
 

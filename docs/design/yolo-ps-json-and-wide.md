@@ -12,7 +12,7 @@ vantage:
 
 # Untruncated command lines and JSON output for yolo-ps
 
-**Status:** 2026-12-10. Nothing built yet. Evidence verified against `7ebac43d8`.
+**Status:** 2026-12-11. Built; the reference and user guide document it. Evidence verified against `7ebac43d8`.
 
 > **In short.** `yolo-ps` truncates command lines because `DefaultFields` places `args` in the
 > middle of `ps -o` and never passes `-ww`. Adding optional `format` and `wide` keys to the v1
@@ -304,7 +304,7 @@ not found (stderr `pid <N> not found\n`, exit `1`).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| `YP-D1` | Add `--format <table\|json>` (default `table`) and `--wide` / `-w` (default `false`) to `yolo-ps`, composing with list, `--pid`, and `--tree` while leaving default output unchanged *(designer decision from consumer request, reversible by owner)*. | 2026-12-10 | [§2.1](#21-cli-surface-yp-d1) | No |
-| `YP-D2` | Extend the v1 frame-protocol JSON request with optional `"format"` and `"wide"` keys (omitted at defaults), keeping `ProtocolVersion = 1` and backward compatibility with older clients *(designer decision, reversible by owner)*. | 2026-12-10 | [§2.2](#22-wire-protocol-yp-d2) | No |
-| `YP-D3` | Emit a single JSON value (array for `list`/`tree`, object for `pid`) with canonical snake_case keys (`pid`, `ppid`, `comm`, `args`, `elapsed`, `cpu_pct`, `mem_pct`, `rss_kb`), narrowed by `settings.fields` in `list`/`pid` modes and encoded with `SetEscapeHTML(false)` *(designer decision from consumer request, reversible by owner)*. | 2026-12-10 | [§2.3](#23-json-schema-field-mapping-and-settingsfields-narrowing-yp-d3) | No |
-| `YP-D4` | Implement `--wide` by passing `-ww` and moving `args` last in `ps -o`; implement `--format json` via bounded multi-query `ps` collection across GNU procps and BSD `ps`, preserving BSD forged-row protection and 15-byte `listName` matching *(designer decision, reversible by owner)*. | 2026-12-10 | [§2.4](#24-multi-query-ps-collection-for---format-json-and---wide-yp-d4) | No |
+| `YP-D1` | Add `--format <table\|json>` (default `table`) and `--wide` / `-w` (default `false`) to `yolo-ps`, composing with list, `--pid`, and `--tree` while leaving default output unchanged *(designer decision from consumer request, reversible by owner)*. | 2026-12-10 | [§2.1](#21-cli-surface-yp-d1) | Yes |
+| `YP-D2` | Extend the v1 frame-protocol JSON request with optional `"format"` and `"wide"` keys (omitted at defaults), keeping `ProtocolVersion = 1` and backward compatibility with older clients *(designer decision, reversible by owner)*. | 2026-12-10 | [§2.2](#22-wire-protocol-yp-d2) | Yes |
+| `YP-D3` | Emit a single JSON value (array for `list`/`tree`, object for `pid`) with canonical snake_case keys (`pid`, `ppid`, `comm`, `args`, `elapsed`, `cpu_pct`, `mem_pct`, `rss_kb`), narrowed by `settings.fields` in `list`/`pid` modes and encoded with `SetEscapeHTML(false)` *(designer decision from consumer request, reversible by owner)*. | 2026-12-10 | [§2.3](#23-json-schema-field-mapping-and-settingsfields-narrowing-yp-d3) | Yes |
+| `YP-D4` | Implement `--wide` by passing `-ww` and moving `args` last in `ps -o`; implement `--format json` via bounded multi-query `ps` collection across GNU procps and BSD `ps`, preserving BSD forged-row protection and 15-byte `listName` matching *(designer decision, reversible by owner)*. | 2026-12-10 | [§2.4](#24-multi-query-ps-collection-for---format-json-and---wide-yp-d4) | Yes |

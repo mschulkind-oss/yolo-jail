@@ -54,6 +54,10 @@ command with the same `--name` joins the group, and a later `--weight` for that 
 earlier one. `yolo-cglimit --name NAME --join PID` moves a process that is already running into the
 group. The host refuses a process that is not inside your jail.
 
+`yolo-ps --format json` prints the matching processes as one JSON value, with the full command
+line in `args`. `yolo-ps --wide` (or `-w`) stops the table from truncating command lines, and is
+accepted but has no effect with `--format json`. Both work with `--pid` and `--tree`.
+
 ## Giving a project access
 
 Access takes two steps, and they are the same for every loophole that has grants.
