@@ -75,14 +75,34 @@ func LoadJailPacks(e *Env) ([]*packload.Pack, error) {
 	// route around it. See packdecl.DecodeTolerant for the incident that established this.
 	packload.TolerateSkew()
 
+	key := e.currentPackKey()
+	if e.packKey != nil && *e.packKey == key {
+		return e.packCache, nil
+	}
 	ws := e.WorkspaceDir()
-	packs, notes, warns, err := loadJailPacksSnapshot(
-		e.Getenv("YOLO_PACK_ROOT"),
+	packs, notes, warns, err := loadJailPacksWithOverride(
+		key.root,
 		ws,
 		repoinstr.FromWire(e.Getenv(repoinstr.EnvName), ws, e.Home),
 	)
 	replayPackSkew(e, notes, warns)
+	if err == nil {
+		e.storePackCache(key, packs)
+	}
 	return packs, err
+}
+
+// packCacheKey is what a loaded pack tree is a function of (CBT-D3): the delivered root, the
+// workspace and the launch's repo_instructions wire value. A test that changes one on the same
+// Env changes the key, so the next call reads again.
+type packCacheKey struct{ root, workspace, repoInstr string }
+
+func (e *Env) currentPackKey() packCacheKey {
+	return packCacheKey{e.Getenv("YOLO_PACK_ROOT"), e.WorkspaceDir(), e.Getenv(repoinstr.EnvName)}
+}
+
+func (e *Env) storePackCache(key packCacheKey, packs []*packload.Pack) {
+	e.packKey, e.packCache = &key, packs
 }
 
 // loadJailPacksOverride replaces loadJailPacksSnapshot in tests; production never sets it.

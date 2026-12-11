@@ -205,7 +205,8 @@ func Bashrc(e *Env) string {
 
 // GenerateBashrc writes the .bashrc (truncate-in-place for the bind mount).
 func GenerateBashrc(e *Env) error {
-	return writeInPlaceString(e.BashrcPath(), Bashrc(e))
+	_, err := WriteInPlaceIfChanged(e.BashrcPath(), []byte(Bashrc(e)), 0o644)
+	return err
 }
 
 // The bashrc template is split at the two interpolation points (host_dir and

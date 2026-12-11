@@ -73,7 +73,8 @@ func writeFloorPending(e *Env, bin, floor string, segments []string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return WriteStringInPlace(filepath.Join(dir, bin), string(raw), 0o644)
+	_, err = WriteInPlaceIfChanged(filepath.Join(dir, bin), raw, 0o644)
+	return err
 }
 
 // RegenerateFloorLaunchers is `yolo internal node-floor-launchers`: for each bin with a

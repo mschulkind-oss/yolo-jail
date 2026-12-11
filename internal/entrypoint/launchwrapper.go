@@ -97,7 +97,7 @@ func DeliverLaunchFlags(e *Env) error {
 		}
 		delivered = append(delivered, inj)
 		path := filepath.Join(launchDir, bin)
-		if pathExists(path) {
+		if claimedOrExists(path) {
 			// An installer (or the package-manager generator) already wrote a carrier for
 			// this name, and it carries the same flags from the same injector.
 			continue
@@ -121,6 +121,12 @@ func DeliverLaunchFlags(e *Env) error {
 		return err
 	}
 	discloseEnvCarriers(e, carried)
+	// The last writer of the launch dir: the generation is complete, so close its pass.
+	for _, dir := range []string{launchDir, e.FloorPendingDir(), e.PrivateClientDir()} {
+		if err := endAnchorSync(dir); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -145,7 +151,7 @@ func deliverEnvCarriers(e *Env, packs []*packload.Pack, launchDir, probePath str
 			path := filepath.Join(launchDir, bin)
 			// Its env file, or its provider-keys file (PP-D14): an unprofiled agent has only
 			// the second, and it is the one whose inherited provider switch must still go.
-			if pathExists(path) || (!pathExists(AgentEnvFile(e.Home, bin)) &&
+			if claimedOrExists(path) || (!pathExists(AgentEnvFile(e.Home, bin)) &&
 				!pathExists(ProviderKeysFile(e.Home, bin))) {
 				continue
 			}

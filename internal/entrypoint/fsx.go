@@ -24,9 +24,11 @@
 package entrypoint
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/ioprio"
 )
@@ -49,6 +51,34 @@ func WriteInPlace(path string, data []byte, perm os.FileMode) error {
 		_ = os.Chmod(path, 0o644)
 	}
 	return os.WriteFile(path, data, perm)
+}
+
+// WriteInPlaceIfChanged is WriteInPlace that touches nothing when path already is a REGULAR
+// file (os.Lstat: a symlink is never taken for a match) of exactly these bytes and exactly
+// these permission bits. It reports whether it wrote. A match costs one lstat and one read:
+// no O_TRUNC, no chmod, so a bind-mounted file keeps its inode and its mtime.
+func WriteInPlaceIfChanged(path string, data []byte, perm os.FileMode) (bool, error) {
+	inPass := claimAnchorEntry(path)
+	if info, err := os.Lstat(path); err == nil {
+		if info.Mode().IsRegular() && info.Mode().Perm() == perm.Perm() && info.Size() == int64(len(data)) {
+			if cur, err := os.ReadFile(path); err == nil && bytes.Equal(cur, data) {
+				return false, nil
+			}
+		}
+		// In a generated-script directory only, act on the NAME: a link planted there is
+		// replaced by a regular file, never written through to whatever it points at
+		// (no-symlink-guessing). Elsewhere a link is the user's layout (the home's .bashrc)
+		// and is written through, as WriteInPlace always did.
+		if inPass && info.Mode()&os.ModeSymlink != 0 {
+			if err := os.Remove(path); err != nil {
+				return true, err
+			}
+		}
+	}
+	if err := WriteInPlace(path, data, perm); err != nil {
+		return true, err
+	}
+	return true, os.Chmod(path, perm)
 }
 
 // WriteStringInPlace is the string convenience form of WriteInPlace.
@@ -136,4 +166,113 @@ func SameInode(a, b string) (bool, error) {
 		return false, err
 	}
 	return os.SameFile(sa, sb), nil
+}
+
+// anchorPasses holds the open convergent syncs of generated-script directories. A directory
+// under a bind-mount anchor is never emptied up front (resetAnchorDir did, and rewrote every
+// file); a pass records the names the generators write into it and removes only the rest.
+var anchorPasses = struct {
+	sync.Mutex
+	claimed map[string]map[string]bool
+}{claimed: map[string]map[string]bool{}}
+
+// beginAnchorSync opens a convergent pass over dir: it creates dir if absent and leaves its
+// contents alone. Every file a generator then writes into dir is claimed
+// (claimAnchorEntry); pruneAnchorDir removes the unclaimed.
+func beginAnchorSync(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	anchorPasses.Lock()
+	anchorPasses.claimed[filepath.Clean(dir)] = map[string]bool{}
+	anchorPasses.Unlock()
+	return nil
+}
+
+func claimAnchorEntry(path string) (inPass bool) {
+	path = filepath.Clean(path)
+	anchorPasses.Lock()
+	defer anchorPasses.Unlock()
+	// A file at any depth claims the top-level entry of every open pass it lies under, so a
+	// generated subdirectory (block/claude-security/...) is kept whole.
+	for dir := filepath.Dir(path); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if c, ok := anchorPasses.claimed[dir]; ok {
+			inPass = true
+			rel, err := filepath.Rel(dir, path)
+			if err == nil {
+				c[strings.SplitN(rel, string(filepath.Separator), 2)[0]] = true
+			}
+		}
+	}
+	return inPass
+}
+
+// claimedOrExists answers "does a carrier for this name exist in THIS generation": inside an
+// open pass only a claimed name counts (a leftover from the last boot is stale until written),
+// outside one the file's existence.
+func claimedOrExists(path string) bool {
+	path = filepath.Clean(path)
+	anchorPasses.Lock()
+	c, ok := anchorPasses.claimed[filepath.Dir(path)]
+	hit := ok && c[filepath.Base(path)]
+	anchorPasses.Unlock()
+	if ok {
+		return hit
+	}
+	return pathExists(path)
+}
+
+// pruneAnchorDir removes every entry of dir this pass did not claim, never dir itself, and
+// keeps the pass open so a later writer's claims still count. names in keep are exempt.
+func pruneAnchorDir(dir string, keep ...string) error {
+	dir = filepath.Clean(dir)
+	anchorPasses.Lock()
+	c, open := anchorPasses.claimed[dir]
+	anchorPasses.Unlock()
+	if !open {
+		return nil // no pass: nothing was claimed, so nothing may be called stale
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	exempt := map[string]bool{}
+	for _, k := range keep {
+		exempt[k] = true
+	}
+	for _, en := range entries {
+		if c[en.Name()] || exempt[en.Name()] {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dir, en.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// endAnchorSync prunes dir's unclaimed entries and closes its pass.
+func endAnchorSync(dir string) error {
+	err := pruneAnchorDir(dir)
+	anchorPasses.Lock()
+	delete(anchorPasses.claimed, filepath.Clean(dir))
+	anchorPasses.Unlock()
+	return err
+}
+
+// syncAnchorDir converges dir to exactly desired (name -> content, mode 0o755): changed files
+// are rewritten in place, unchanged ones are not touched, stale ones are removed.
+func syncAnchorDir(dir string, desired map[string]string) error {
+	if err := beginAnchorSync(dir); err != nil {
+		return err
+	}
+	for name, content := range desired {
+		if err := writeExecutableIfChanged(filepath.Join(dir, name), content); err != nil {
+			return err
+		}
+	}
+	return endAnchorSync(dir)
 }

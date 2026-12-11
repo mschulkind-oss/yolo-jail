@@ -17,24 +17,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
-// resetAnchorDir prepares a generated-script directory for a fresh boot: create it if
-// absent, then clear its CONTENTS — never the dir itself.
-//
-// Both generated dirs (~/.yolo/bin/block and ~/.yolo/bin/launch) live under ONE bind-mount
-// ANCHOR, mounted from <ws>/.yolo/home/yolo-bin while their parent /home/agent
-// is mounted read-only. os.RemoveAll(dir) tries to unlink the anchor top-down, fails EROFS
-// on the read-only parent, and leaves every stale child in place — so unblocking a tool
-// (dropping curl from blocked_tools) or dropping a pack never took effect on the next
-// fresh launch. ClearContents recurses into the children so stale entries ARE removed,
-// matching the mount-anchor invariant codified in fsx.go. MkdirAll first so a first-ever
-// run (no dir yet, e.g. macos-user) still gets an empty dir.
-func resetAnchorDir(dir string) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	return ClearContents(dir)
-}
-
 // GenerateShims clears the contents of SHIM_DIR and writes one
 // blocking/filtering shim per entry in YOLO_BLOCK_CONFIG.
 // An absent/empty/unparseable config leaves an empty SHIM_DIR.
@@ -45,13 +27,13 @@ func resetAnchorDir(dir string) error {
 // the lazy installers in ~/.yolo/bin/launch, which are SECOND since B2. Interception must
 // outrank installation. See Env.LaunchDir.
 func GenerateShims(e *Env) error {
-	// Load packs BEFORE resetAnchorDir so a failed pack read never wipes existing
+	// Load packs BEFORE the sync pass opens so a failed pack read never wipes existing
 	// intercept shims (or blockers) from BlockDir.
 	packs, err := LoadJailPacks(e)
 	if err != nil {
 		return err
 	}
-	if err := resetAnchorDir(e.BlockDir()); err != nil {
+	if err := beginAnchorSync(e.BlockDir()); err != nil {
 		return err
 	}
 	if err := generateBlockers(e); err != nil {
@@ -62,7 +44,11 @@ func GenerateShims(e *Env) error {
 	if err := generateInterceptsFromPacks(e, packs); err != nil {
 		return err
 	}
-	return generateClaudeSecurityAdapter(e, packs)
+	if err := generateClaudeSecurityAdapter(e, packs); err != nil {
+		return err
+	}
+	// Convergent, not a clear-then-rewrite: only what no writer claimed this pass goes.
+	return endAnchorSync(e.BlockDir())
 }
 
 // generateBlockers writes one blocking/filtering shim per YOLO_BLOCK_CONFIG entry.
@@ -511,17 +497,32 @@ func ShimContent(msg, sug, realBin string, hatch []string, blockFlags, allowFlag
 // contents-only reset (the same contract GenerateShims has for the shim dir); the
 // package-manager launchers below are additive and must run after it.
 func GenerateAgentLaunchers(e *Env) error {
+	defer beginFloorMemo()()
+	if err := generateAgentLaunchers(e); err != nil {
+		return err
+	}
+	// Convergent: whatever no writer of this generation claimed is stale. A later writer
+	// (pnpm, the flag wrappers) claims its own names as it writes them.
+	for _, dir := range []string{e.LaunchDir(), e.FloorPendingDir(), e.PrivateClientDir()} {
+		if err := pruneAnchorDir(dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func generateAgentLaunchers(e *Env) error {
 	launcherDir := e.LaunchDir()
-	if err := resetAnchorDir(launcherDir); err != nil {
+	if err := beginAnchorSync(launcherDir); err != nil {
 		return err
 	}
 	// The floor-pending records are this generation's and no other's (writeFloorPending), so
-	// they are cleared with the launchers they belong to.
-	if err := resetAnchorDir(e.FloorPendingDir()); err != nil {
+	// stale ones go with the launchers they belong to (pruned at the end of this function).
+	if err := beginAnchorSync(e.FloorPendingDir()); err != nil {
 		return err
 	}
 	// The bound launchers' own dir is this generation's too (PrivateClientDir).
-	if err := resetAnchorDir(e.PrivateClientDir()); err != nil {
+	if err := beginAnchorSync(e.PrivateClientDir()); err != nil {
 		return err
 	}
 	stampDir := filepath.Join(e.Home, ".cache", "yolo-agent-stamps")
@@ -600,7 +601,7 @@ func GenerateAgentLaunchers(e *Env) error {
 			// to a mise tool or image binary of the same name (the private route never falls back).
 			if binding, bound := privateClients[inst.Bin]; bound {
 				launcherPath := filepath.Join(launcherDir, inst.Bin)
-				if pathExists(launcherPath) {
+				if claimedOrExists(launcherPath) {
 					continue
 				}
 				// The bootstrap starts the verified entrypoint with the caller's arguments only: a
@@ -646,7 +647,7 @@ func GenerateAgentLaunchers(e *Env) error {
 				continue
 			}
 			launcherPath := filepath.Join(launcherDir, inst.Bin)
-			if pathExists(launcherPath) {
+			if claimedOrExists(launcherPath) {
 				// Two packs claiming one bin name. The footprint check refuses this on the
 				// host (`program` is CombineExclusive by bin); first-writer-wins keeps the
 				// jail deterministic if it ever gets here anyway. It also covers a pack
@@ -1010,7 +1011,7 @@ func GeneratePackageManagerLaunchers(e *Env) error {
 			continue
 		}
 		launcherPath := filepath.Join(launcherDir, pm.bin)
-		if pathExists(launcherPath) {
+		if claimedOrExists(launcherPath) {
 			continue // a pack already claimed this bin name
 		}
 		body := pkgManagerLauncher(pm.bin, pm.pkg, stampDir, receiptsFile(e),

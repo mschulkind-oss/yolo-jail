@@ -26,23 +26,17 @@ func sha256Hex(s string) string {
 // generators that emit executable scripts already chmod to 0o755 directly, so
 // every generated executable now agrees on one mode.
 func writeExecutable(path, content string) error {
+	return writeExecutableIfChanged(path, content)
+}
+
+// writeExecutableIfChanged is writeExecutable that leaves an already-correct file (regular,
+// 0o755, same bytes) untouched, so an unchanged boot performs zero writes.
+func writeExecutableIfChanged(path, content string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := WriteStringInPlace(path, content, 0o755); err != nil {
-		return err
-	}
-	// A4: chmod EXPLICITLY rather than OR-ing owner-execute onto whatever mode the
-	// file happens to have.
-	//
-	// The old comment claimed the post-write mode was "0o644 (umask-independent)".
-	// That is false: os.WriteFile's perm goes to open(2) and IS masked by the
-	// process umask — probed, `umask 077` + WriteFile(0o644) yields 0o600, so the
-	// OR produced 0o700 instead of the intended 0o744/0o755. It never bit us only
-	// because the jail's umask is 0022; a caller with a stricter umask (or a
-	// pre-existing file with a stale mode, which WriteFile leaves alone) got a
-	// script the wrong side of readable.
-	return os.Chmod(path, 0o755)
+	_, err := WriteInPlaceIfChanged(path, []byte(content), 0o755)
+	return err
 }
 
 // writeInPlaceString writes content with mode 0o644, truncate-in-place. For
@@ -81,10 +75,8 @@ func writeBytesMode(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := WriteInPlace(path, data, mode); err != nil {
-		return err
-	}
-	return os.Chmod(path, mode)
+	_, err := WriteInPlaceIfChanged(path, data, mode)
+	return err
 }
 
 func pathExists(path string) bool {

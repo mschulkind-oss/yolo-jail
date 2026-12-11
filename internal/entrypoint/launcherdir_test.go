@@ -1,6 +1,7 @@
 package entrypoint
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
@@ -631,5 +633,123 @@ func TestPackWithTraversalBinRefusesToBoot(t *testing.T) {
 	})
 	if len(escaped) > 0 {
 		t.Errorf("a traversal pack bin escaped the launch dir: %v", escaped)
+	}
+}
+
+// CBT-D4: an unchanged file is not written at all, so a bind-mounted file keeps its inode and
+// its mtime, and a symlink is never mistaken for a matching regular file.
+func TestWriteInPlaceIfChangedWritesNothingWhenNothingChanged(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "f")
+	if wrote, err := WriteInPlaceIfChanged(p, []byte("x"), 0o755); err != nil || !wrote {
+		t.Fatalf("first write: wrote=%v err=%v", wrote, err)
+	}
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(p, old, old); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(p)
+	if wrote, err := WriteInPlaceIfChanged(p, []byte("x"), 0o755); err != nil || wrote {
+		t.Fatalf("unchanged rewrite: wrote=%v err=%v", wrote, err)
+	}
+	after, _ := os.Stat(p)
+	if !after.ModTime().Equal(old) || !os.SameFile(before, after) {
+		t.Errorf("an unchanged file was touched")
+	}
+	// New bytes: written IN PLACE (same inode).
+	if wrote, _ := WriteInPlaceIfChanged(p, []byte("y"), 0o755); !wrote {
+		t.Fatal("changed bytes were not written")
+	}
+	again, _ := os.Stat(p)
+	if !os.SameFile(before, again) {
+		t.Errorf("a changed file was replaced, not rewritten in place: the bind-mount inode is lost")
+	}
+	// A wrong mode is repaired.
+	if err := os.Chmod(p, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if wrote, _ := WriteInPlaceIfChanged(p, []byte("y"), 0o755); !wrote {
+		t.Error("a wrong mode was left")
+	}
+	if info, _ := os.Stat(p); info.Mode().Perm() != 0o755 {
+		t.Errorf("mode = %v", info.Mode().Perm())
+	}
+	// A symlink with the right bytes behind it is not a match.
+	link := filepath.Join(filepath.Dir(p), "link")
+	if err := os.Symlink(p, link); err != nil {
+		t.Fatal(err)
+	}
+	if wrote, _ := WriteInPlaceIfChanged(link, []byte("y"), 0o755); !wrote {
+		t.Error("a symlink was taken for a matching regular file")
+	}
+}
+
+// syncAnchorDir converges: unchanged files keep their inode, stale ones go, the dir stays.
+func TestSyncAnchorDirConvergesWithoutRewritingUnchangedFiles(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "anchor")
+	if err := syncAnchorDir(dir, map[string]string{"a": "A", "b": "B"}); err != nil {
+		t.Fatal(err)
+	}
+	dirBefore, _ := os.Stat(dir)
+	aBefore, _ := os.Stat(filepath.Join(dir, "a"))
+	if err := syncAnchorDir(dir, map[string]string{"a": "A", "c": "C"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "b")); !os.IsNotExist(err) {
+		t.Errorf("a stale entry survived: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "c")); err != nil {
+		t.Errorf("a new entry is missing: %v", err)
+	}
+	aAfter, _ := os.Stat(filepath.Join(dir, "a"))
+	dirAfter, _ := os.Stat(dir)
+	if !os.SameFile(aBefore, aAfter) || !os.SameFile(dirBefore, dirAfter) {
+		t.Errorf("the unchanged file or the anchor dir itself was replaced")
+	}
+}
+
+// Regenerating the launchers over an existing generation rewrites nothing that is unchanged
+// and still removes a launcher no pack declares any more.
+func TestGenerateAgentLaunchersConvergesOverAnExistingGeneration(t *testing.T) {
+	home := t.TempDir()
+	e := NewEnv(map[string]string{"JAIL_HOME": home, "YOLO_WORKSPACE": filepath.Join(home, "ws"),
+		"YOLO_PACK_ROOT": forkPackTree(t), CapturesDirEnv: t.TempDir()})
+	e.Stderr = &bytes.Buffer{}
+	if err := GenerateAgentLaunchers(e); err != nil {
+		t.Fatal(err)
+	}
+	pi := filepath.Join(e.LaunchDir(), "pi")
+	before, err := os.Stat(pi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(e.LaunchDir(), "dropped-pack-tool")
+	writeFixtureFile(t, stale, "#!/bin/sh\n", 0o755)
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(pi, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateAgentLaunchers(e); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.Stat(pi)
+	if !os.SameFile(before, after) || !after.ModTime().Equal(old) {
+		t.Errorf("an unchanged launcher was rewritten")
+	}
+	if _, err := os.Lstat(stale); !os.IsNotExist(err) {
+		t.Errorf("a stale launcher survived: %v", err)
+	}
+}
+
+// writeFixtureFile writes path (creating parents) with content and exactly mode.
+func writeFixtureFile(t *testing.T, path, content string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
 	}
 }

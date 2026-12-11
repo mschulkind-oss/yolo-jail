@@ -14,6 +14,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
 )
@@ -167,6 +168,11 @@ type Env struct {
 	// reachability probes, and
 	// probeService takes a serviceEndpoint and a deadline, touching no Env at all.
 	warnedOnce map[string]struct{}
+
+	// packCache is the loaded pack tree LoadJailPacks last returned, valid while packKey still
+	// names the inputs it was read from (CBT-D3).
+	packCache []*packload.Pack
+	packKey   *packCacheKey
 	// listSkipped records each surface the render loop's `whenListed` gate left unwritten
 	// this render, so `yolo check`'s read-back (EmbeddedPackSurfaces) asks the loop what it
 	// did instead of deciding the condition a second way. Sequential, like warnedOnce.

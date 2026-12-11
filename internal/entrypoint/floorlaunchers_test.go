@@ -261,3 +261,33 @@ func TestPreparedFloorLauncherSharesValidationAndExecutionInterpreter(t *testing
 		})
 	}
 }
+
+// CBT-D3: within a boot pass one floor is probed once; outside a pass every call probes live,
+// which is what yolo check and the hook-swapping tests rely on.
+func TestResolveNodeForFloorProbesOncePerFloorPerPass(t *testing.T) {
+	probes := 0
+	old := imageNodeVersion
+	imageNodeVersion = func() string { probes++; return "24.1.0" }
+	t.Cleanup(func() { imageNodeVersion = old })
+
+	ResolveNodeForFloor("20")
+	ResolveNodeForFloor("20")
+	if probes != 2 {
+		t.Fatalf("outside a pass the answer was cached (%d probes, want 2)", probes)
+	}
+	probes = 0
+	release := beginFloorMemo()
+	for i := 0; i < 4; i++ {
+		ResolveNodeForFloor("20")
+	}
+	ResolveNodeForFloor("22")
+	release()
+	if probes != 2 {
+		t.Errorf("a pass probed %d times for two distinct floors, want 2", probes)
+	}
+	probes = 0
+	ResolveNodeForFloor("20")
+	if probes != 1 {
+		t.Errorf("the memo outlived its pass (%d probes)", probes)
+	}
+}

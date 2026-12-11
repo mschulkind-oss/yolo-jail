@@ -38,6 +38,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
@@ -168,6 +169,58 @@ func ResolveNodeForFloor(floor string) string {
 	if floor == "" {
 		return ""
 	}
+	if got, ok := floorMemoGet(floor); ok {
+		return got
+	}
+	got := resolveNodeForFloorUncached(floor)
+	floorMemoPut(floor, got)
+	return got
+}
+
+// floorMemo answers repeat lookups of one floor within a boot pass (CBT-D3). It exists only
+// between beginFloorMemo and its returned release, so a standalone caller (`yolo check`, a
+// test that swaps imageNodeVersion) always probes live.
+var floorMemo struct {
+	sync.Mutex
+	active bool
+	m      map[string]string
+	probes int
+}
+
+func beginFloorMemo() (release func()) {
+	floorMemo.Lock()
+	defer floorMemo.Unlock()
+	if floorMemo.active {
+		return func() {}
+	}
+	floorMemo.active, floorMemo.m, floorMemo.probes = true, map[string]string{}, 0
+	return func() {
+		floorMemo.Lock()
+		floorMemo.active, floorMemo.m = false, nil
+		floorMemo.Unlock()
+	}
+}
+
+func floorMemoGet(floor string) (string, bool) {
+	floorMemo.Lock()
+	defer floorMemo.Unlock()
+	if !floorMemo.active {
+		return "", false
+	}
+	v, ok := floorMemo.m[floor]
+	return v, ok
+}
+
+func floorMemoPut(floor, got string) {
+	floorMemo.Lock()
+	defer floorMemo.Unlock()
+	if floorMemo.active {
+		floorMemo.m[floor] = got
+		floorMemo.probes++
+	}
+}
+
+func resolveNodeForFloorUncached(floor string) string {
 	if v := imageNodeVersion(); v != "" && packdecl.SatisfiesNodeFloor(v, floor) {
 		return imageNodePath
 	}

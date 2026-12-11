@@ -57,7 +57,7 @@ func generateInterceptsFromPacks(e *Env, packs []*packload.Pack) error {
 		}
 		seen[ic.Name] = ic.Pack
 		shimPath := filepath.Join(e.BlockDir(), ic.Name)
-		if pathExists(shimPath) {
+		if claimedOrExists(shimPath) {
 			e.warn("pack " + ic.Pack + ": not intercepting " + ic.Name + " — a blocked-tool entry " +
 				"for it wins, since a refusal is the more specific statement")
 			continue

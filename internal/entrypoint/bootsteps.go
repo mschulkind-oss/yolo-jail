@@ -156,6 +156,9 @@ func (b *bootRun) jailPacks() ([]*packload.Pack, error) {
 	if !b.packsLoaded {
 		b.packsLoaded = true
 		replayPackSkew(b.e, b.packNotes, b.packWarns)
+		if b.packErr == nil {
+			b.e.storePackCache(b.e.currentPackKey(), b.packs)
+		}
 	}
 	return b.packs, b.packErr
 }
