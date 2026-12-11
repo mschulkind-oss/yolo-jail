@@ -32,6 +32,10 @@ no verb reaches, or in a workspace still on the legacy `yolo-jail.jsonc`.
 - The change can go live (mounts, repositories, grants, live resources): ask the human to
   run `yolo config apply` on the host in this workspace; it applies to the running jail
   without a restart.
+- `yolo host apply --assert`: only on the host, under `host_management = "own"`, for
+  `host_floor` sync/prune, an interactive adoption/retire, or an all-pack extension
+  advance. `yolo host -- <cmd>` already syncs everything else, and it is refused in a
+  jail: never run it there or tell the human to run it for an ordinary change.
 - After an interactive `yolo allow` in a workspace: nothing more. It already runs the same
   approval prompt as `yolo config apply`.
 
@@ -334,7 +338,8 @@ does **not** project those files into `/home/agent/` inside the jail.
      or `GEMINI.md` is refused. Each file has one governing entry, so declaring one file's target
      never stops the rest shipping.
      YOLO composes these into `/home/agent/.pi/agent/AGENTS.md` in the jail and
-     `~/.pi/agent/AGENTS.md` on the host via `yolo host apply`.
+     `~/.pi/agent/AGENTS.md` on the host, synced by `yolo host -- <cmd>` under
+     `host_management = "own"` (`yolo host apply --assert` only for the cases listed at the top).
   2. **Workspace Project Files** (Per-repository) — place instructions in `<workspace>/AGENTS.md`
      (or `<workspace>/.pi/`), committed directly into the project repository, or declare
      `[skill_imports.<handle>]` in `yolo-jail.toml` for workspace-scoped skill-only Git imports.

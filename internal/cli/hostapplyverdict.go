@@ -67,6 +67,13 @@ func printHostApplyVerdict(pr richtext.Printer, s *hostApplySurvey, write bool) 
 	// to be told the one word that produces them.
 	pr.Printf("[dim]dry run — nothing was written into %s. `--assert` applies; `--verbose` "+
 		"lists every destination.[/dim]", home)
+	// WHEN --assert IS NEEDED AT ALL: under host_management "own" a `yolo host -- <cmd>` launch
+	// already syncs the ordinary changes, so a run with nothing to do, or only that, needs no
+	// --assert. It is for what a launch will not do unasked: host_floor sync and prune, an
+	// interactive adoption or retire, and an all-pack extension advance. In a jail it refuses.
+	pr.Printf("[dim]%s[/dim]", "`--assert` is needed only for host_floor sync/prune, an interactive adoption or "+
+		"retire, or an all-pack extension advance; `yolo host -- <cmd>` already syncs the rest under "+
+		"host_management \"own\". Never run it in a jail.")
 }
 
 // hostApplyOutcome is the verdict as a STABLE TOKEN — the machine document's answer to

@@ -126,6 +126,12 @@ the agent starts on the render already in place. A configured pack that cannot b
 whose manifest has problems, or a malformed ` + "`packs`" + ` entry, refuses the launch, as it refuses a
 jail launch. See ` + "`yolo config-ref`" + `.
 
+When apply --assert is needed: only on the host, under host_management "own", for what a
+launch will not do unasked — host_floor sync and prune, an interactive adoption or retire of
+a pack, and an all-pack extension advance. Ordinary config changes are already synced by
+` + "`yolo host -- <cmd>`" + ` (host_apply_on_launch), so a no-op or up-to-date apply needs no
+--assert. In a jail it is refused; never run it there.
+
 apply flags:
   --assert        Write. Without it apply is a DRY RUN and writes nothing.
   --dry-run       Force the dry run, even alongside --assert.

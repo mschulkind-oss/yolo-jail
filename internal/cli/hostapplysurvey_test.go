@@ -332,6 +332,11 @@ func TestHostApplyVerdictPrintsOnAllFourPaths(t *testing.T) {
 				t.Errorf("footer present=%v under write=%v, want the dry run's footer on the dry "+
 					"run only\n%s", got, tc.write, report)
 			}
+			const when = "needed only for host_floor sync/prune"
+			if got := strings.Contains(report, when); got == tc.write {
+				t.Errorf("when-to-assert hint present=%v under write=%v, want it on the dry run only\n%s",
+					got, tc.write, report)
+			}
 			if tc.write && strings.Contains(report, "Without --assert it is a dry run") {
 				t.Errorf("an --assert explained the flag it was given:\n%s", report)
 			}
@@ -768,6 +773,14 @@ func TestHostApplyHeaderSaysTheApplyInPlainWords(t *testing.T) {
 // TestHostApplyHelpSaysDryRunNotObserve carries the report vocabulary into the HELP, which is
 // where a reader meets the vocabulary before they ever run the command. A report that says `dry
 // run` while `--help` says the command "OBSERVES" is still two words reaching one user.
+func TestHostApplyHelpSaysWhenAssertIsNeeded(t *testing.T) {
+	for _, want := range []string{"host_floor sync and prune", "adoption or retire", "all-pack extension advance", "never run it there"} {
+		if !strings.Contains(hostUsage, want) {
+			t.Errorf("yolo host --help never says when apply --assert is needed (%q):\n%s", want, hostUsage)
+		}
+	}
+}
+
 func TestHostApplyHelpSaysDryRunNotObserve(t *testing.T) {
 	for name, usage := range map[string]string{"yolo host": hostUsage, "yolo apply": applyUsage} {
 		if strings.Contains(usage, "OBSERVE") || strings.Contains(usage, "observe") {
