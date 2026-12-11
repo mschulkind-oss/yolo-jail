@@ -2,7 +2,7 @@
 title: "Plan: release CI via SHA-scoped workflow_dispatch"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Tasks t1-t4 in order: ci.yml SHA-scoped workflow_dispatch, release-gate dual-event matching and at-most-once dispatch, release-request/preflight wiring and contract tests, and reference docs"
 depends-on:

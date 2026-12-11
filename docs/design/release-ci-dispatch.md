@@ -1,7 +1,7 @@
 ---
 title: "Release CI via SHA-scoped workflow_dispatch"
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Implement the companion plan across .github/workflows/ci.yml, .github/workflows/release-request.yml, tools/release-wiring/preflight.sh, and tools/release-gate/"
 tags: [design, release, ci, gates, github-actions]
 summary: "Keep ordinary main pushes cancelling superseded CI runs while giving release-request an isolated, SHA-scoped workflow_dispatch CI proof that pushes to main cannot cancel."
