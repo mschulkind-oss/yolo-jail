@@ -170,6 +170,13 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): cache the resolved
     `.#imageCopier` store path in pure Go by flake-and-system hash and move container housekeeping
     past jail readiness so it stops contending with `container.create` for Podman's storage lock.
+    Next startup-perf slice:
+    [host-wide launch coalescing, image-load singleflight, and unchanged pack/config fast paths (`HLC-D1`–`HLC-D5`)](../design/host-launch-coalescing.md) —
+    `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): coalesce cross-process
+    `preparation.check` probes by `(repo, ref)` with a 15-second TTL, serialize `launch.auto_load_image`
+    misses by `imageIdentity` ahead of `image.nix_build`, and fast-path unchanged `launch.probe.config`,
+    `launch.stage_packs`, and `launch.materialize_packs` via in-process sharing and host-only read-only
+    pack snapshots.
 
 13. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
     tighten 2-minute Mac and Linux onboarding, cut verbose unconsidered launch/boot logging, and eliminate

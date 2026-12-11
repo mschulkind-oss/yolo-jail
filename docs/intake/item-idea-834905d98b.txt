@@ -1,0 +1,5 @@
+Host-wide launch coalescing, singleflight locks, and unchanged pack/config fast-path
+Consolidate four overlapping host-launch startup optimizations from recent host traces into one cohesive design:
+1. Host-wide singleflight and short TTL coalescing for `preparation.check` keyed by `(repo, ref)` (supersedes `item-idea-0565091df3` and `item-idea-feb88ada37`).
+2. Host-wide singleflight lock for `launch.auto_load_image` keyed by `imageIdentity` (supersedes `item-idea-b4fd0236a9`).
+3. Fast-pathing unchanged `launch.materialize_packs`, `stage_packs`, and `probe.config` (~3.8s on launch; supersedes `item-idea-d4e3ed2274`).
