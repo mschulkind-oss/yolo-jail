@@ -4,7 +4,7 @@ date: 2026-12-08
 tags: [plan, storage, cache, seal, build]
 summary: "Tree-grounded implementation hand-off for SBC-D1–SBC-D6: dedicated host build-cache store under GlobalStorage, sealed container mount and Go/npm env wiring, persistence map and seal contract updates, and yolo stores / yolo prune integration with read-only go-mod unit reclamation."
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Tasks t1–t3 in order (host path + sealed container mount/env, persistence map + seal contract tests, and yolo stores / yolo prune integration)"
 depends-on:

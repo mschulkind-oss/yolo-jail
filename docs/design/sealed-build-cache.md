@@ -2,7 +2,7 @@
 title: "Dedicated persistent build cache for sealed build jails"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
+stage: BUILT
 tags: [storage, cache, seal, forks, build, performance]
 summary: "Give container sealed build jails one dedicated, credential-free, yolo-owned persistent build cache at ~/.local/share/yolo-jail/build-cache (SBC-D1), mounted at /var/cache/yolo-build with GOCACHE, GOMODCACHE, NPM_CONFIG_CACHE, and npm_config_cache pointed at it (SBC-D2), accounted for in the persistence map and seal contract (SBC-D3), provisioned fail-loud with concurrency-safe tool caches (SBC-D4), and visible to yolo stores and reclaimed by yolo prune (SBC-D5), with native macos-user builds deferred to a follow-on (SBC-D6). Designer decisions SBC-D1–SBC-D6 (2026-12-08) are reversible by the owner."
 next: "Execute Tasks t1–t3 in docs/design/sealed-build-cache-plan.md (host path + sealed container mount/env, persistence map + seal contract tests, and yolo stores / yolo prune integration)"
