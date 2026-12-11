@@ -1062,8 +1062,17 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 - **Settled, do not re-open:** one call per admitted deduplicated destination; host has no
   broker; fresh launch starts no agent on failure; attach failure leaves existing jail running.
-- **Preconditions:** C2 keeper readiness/teardown handoff implemented; C4 batch API fixed;
-  the two caller controls above recorded red; running-tree and legacy-attach fixtures available.
+- **Preconditions:** **t2** landed (`luahook.BriefingCtx`, `luahook.BriefingSession`,
+  `luahook.BriefingAccess`, `packload.NewBriefingSession`, `packload.BriefingCtxFor`) and
+  **t3** landed on the base (`ApprovedAccessScope`, `ApprovedRemote`,
+  `BriefingBrokerDisposition`/`BriefingBrokerStartResult`/`briefingBrokerDispositions`,
+  `brokerstore.ReadAccessSnapshot`, `BriefingAccessSources` — if t3 is absent from the lane
+  base, stop as a staging/base-ordering fault rather than reimplementing Unit C inside t4).
+  C2's keeper handoff (`JailBriefingRequest` on `keeperPlan`, `keeper.run` composition and
+  `unwindUnstarted(1)` teardown) and D's half of C4 (`composeJailBriefingBatch`,
+  `publishJailBriefingBatch`, `ComposeHostBriefingBatch`, `RenderHostBriefingBatch`) are
+  **t4's own deliverables**, not preexisting preconditions; materialize and record the two
+  caller-red controls in t4 before wiring the callers.
 - **Tests first:** both full caller controls; late failure after another destination succeeded;
   unchanged prior bytes/inodes/ownership record/handoff; diagnostics name pack script and line
   plus `yolo pack lint`; host context/access false; guest/jail notch; static/computed order and
@@ -1072,10 +1081,14 @@ conditions. Commit messages are proposals to use exactly once the respective uni
   at `Run`, `keeper.run`, both attach refresh paths and `applyHost`; the request-transfer,
   marker-time publication and fatal-return controls are independent of evaluator-only tests.
   Record the specified production-call deletion failures in an authorized disposable tree.
-- **Change:** D's fence. All Lua completes before publication. Do not precompute producer text
-  in `stagePacks`; attach loads running pack sources through `runningJailPackView`/`loadPackTree`
-  and evaluates using live applied access, regardless of current cfg requests. Normal and
-  legacy attach paths both propagate fatal producer errors. Host report uses the same batch.
+- **Change:** D's fence. Implement C2's keeper handoff (`JailBriefingRequest` on `keeperPlan`,
+  parent preparation split, `keeper.run` final composition and `unwindUnstarted(1)` teardown)
+  and D's half of C4 (`composeJailBriefingBatch`, `publishJailBriefingBatch`,
+  `ComposeHostBriefingBatch`, `RenderHostBriefingBatch`). All Lua completes before publication.
+  Do not precompute producer text in `stagePacks`; attach loads running pack sources through
+  `runningJailPackView`/`loadPackTree` and evaluates using live applied access, regardless of
+  current cfg requests. Normal and legacy attach paths both propagate fatal producer errors.
+  Host report uses the same batch.
 - **Fence:** no E live-apply hunks, no changing skills failure policy, no host grant query.
 - **Commit:** `feat(briefing): compose producers before publishing destinations`.
 
