@@ -342,6 +342,16 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     fail-closed host-side `<workspace>/.yolo/provision-state.json` no-op fast path, and parallelize
     independent `_yolo_ready` installs across conflict-free install-prefix lanes.
 
+20. [Fast affected-packages Go test gate (`go-affected`, `GAT-D1`–`GAT-D4`)](../design/go-affected-test.md#4-decision-ledger) —
+    `DECIDED` (`GAT-D1`–`GAT-D4`, designer decisions from operator request, 2026-12-11, reversible by
+    the owner): execute Tasks `t1`–`t2` in
+    [the companion build plan](../design/go-affected-test-plan.md) to implement
+    `scripts/go-affected-test.py` (computing changed Go/package-owned files and in-module reverse
+    dependencies via `go list -json` over `go_packages.package_patterns()`, skipping fast on non-Go
+    diffs, and running `go test -short` under `scripts/tmp-leak-gate.py`), add unit tests in
+    `scripts/test-go-affected-test.py` wired into `Justfile`'s `lint-ci` recipe, and register the
+    fast-tier change-scoped gate check in `tools/gate/checks/go-affected.json`.
+
 21. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
     document in-session `Device or resource busy` (`EBUSY`) on `rm -rf .venv` / `node_modules` inside running
     container jails (no runtime unmount) and settle whether default `.venv` and `node_modules` shadow mounts
