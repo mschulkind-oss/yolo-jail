@@ -352,6 +352,9 @@ var (
 func waitForKeeper(cname string, offset int64, bound time.Duration, line func(string), stop <-chan struct{}) bool {
 	follow := &keeperLogFollower{path: keeperLogPath(cname), offset: offset}
 	deadline := time.Now().Add(bound)
+	// Armed before the first probe, so an exit between probe and sleep is not missed.
+	w := newKeeperWaiter(cname)
+	defer w.close()
 	for {
 		gone := probeKeeper(cname) == keeperGone
 		if line != nil {
@@ -365,10 +368,8 @@ func waitForKeeper(cname string, offset int64, bound time.Duration, line func(st
 		if !time.Now().Before(deadline) {
 			return false
 		}
-		select {
-		case <-stop:
+		if !w.pause(time.Until(deadline), stop) {
 			return false
-		case <-time.After(keeperPoll):
 		}
 	}
 }

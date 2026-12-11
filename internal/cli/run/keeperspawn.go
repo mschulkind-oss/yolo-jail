@@ -739,16 +739,7 @@ func (o *Options) forceKeeperEnd(cname string, out printer) {
 
 // waitForKeeperGone waits, within bound, for cname's keeper to be gone, and reports whether it is.
 func waitForKeeperGone(cname string, bound time.Duration) bool {
-	deadline := time.Now().Add(bound)
-	for {
-		if probeKeeper(cname) == keeperGone {
-			return true
-		}
-		if !time.Now().Before(deadline) {
-			return false
-		}
-		time.Sleep(keeperPoll)
-	}
+	return waitForKeeper(cname, 0, bound, nil, nil)
 }
 
 // reapUnkeptJail is JL-D30's reap, run by the last session of a jail whose keeper died, holding both
