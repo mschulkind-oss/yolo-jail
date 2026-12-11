@@ -1,6 +1,7 @@
 package prune
 
 import (
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -757,4 +758,166 @@ func PurgeSealedBuildCache(buildCacheRoot string, olderThanDays float64, apply b
 	res.Files += modWalk.files
 	res.Failed = append(res.Failed, modWalk.failed...)
 	return res
+}
+
+// keyedTmpOrphanAge is how old an orphaned .tmp.* file in build-cache-keyed/ must be
+// before PurgeSealedKeyedCache sweeps it (CBC-D6).
+const keyedTmpOrphanAge = time.Hour
+
+// PurgeSealedKeyedCache reclaims stale <hash>.tar.gz + <hash>.meta.json snapshot units
+// older than olderThanDays (keyed off .tar.gz mtime) under root, sweeps orphaned .tmp.*
+// files older than 1 hour, and removes empty scope directories when apply is true (CBC-D6).
+// Absent root is a quiet no-op.
+func PurgeSealedKeyedCache(root string, olderThanDays float64, apply bool, now time.Time, guard Guard, deadline time.Time) CachePurgeResult {
+	if root == "" {
+		return CachePurgeResult{}
+	}
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return CachePurgeResult{}
+	}
+	defer r.Close()
+
+	st, err := r.Lstat(".")
+	if err != nil || !st.IsDir() {
+		return CachePurgeResult{}
+	}
+
+	cutoff := now.Add(-time.Duration(olderThanDays * 86400 * float64(time.Second)))
+	tmpCutoff := now.Add(-keyedTmpOrphanAge)
+	w := purgeWalk{deadline: deadline}
+	var res CachePurgeResult
+
+	scopes, ok := w.readSorted(r, ".")
+	if !ok {
+		res.Partial = true
+		return res
+	}
+	for _, se := range scopes {
+		if w.expired() {
+			res.Partial = true
+			return res
+		}
+		if !se.IsDir() {
+			if strings.HasPrefix(se.Name(), ".tmp.") {
+				if !purgeKeyedTmpFile(r, se.Name(), tmpCutoff, apply, guard, &w, &res) {
+					return res
+				}
+			}
+			continue
+		}
+		scopeName := se.Name()
+		ents, ok := w.readSorted(r, scopeName)
+		if !ok {
+			res.Partial = true
+			return res
+		}
+		for _, e := range ents {
+			if w.expired() {
+				res.Partial = true
+				return res
+			}
+			name := e.Name()
+			relPath := filepath.Join(scopeName, name)
+			switch {
+			case strings.HasPrefix(name, ".tmp."):
+				if !purgeKeyedTmpFile(r, relPath, tmpCutoff, apply, guard, &w, &res) {
+					return res
+				}
+			case strings.HasSuffix(name, ".tar.gz"):
+				if !purgeKeyedSnapshotUnit(r, scopeName, name, cutoff, apply, guard, &w, &res) {
+					return res
+				}
+			}
+		}
+		if apply {
+			if f, err := r.Open(scopeName); err == nil {
+				rem, readErr := f.ReadDir(1)
+				f.Close()
+				if len(rem) == 0 && readErr == io.EOF {
+					_ = r.Remove(scopeName)
+				}
+			}
+		}
+	}
+	return res
+}
+
+func purgeKeyedTmpFile(r *os.Root, relPath string, tmpCutoff time.Time, apply bool, guard Guard, w *purgeWalk, res *CachePurgeResult) bool {
+	st, err := r.Lstat(relPath)
+	if err != nil || st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
+		return true
+	}
+	if !st.ModTime().Before(tmpCutoff) {
+		return true
+	}
+	size := st.Size()
+	if !apply {
+		res.Bytes += size
+		res.Files++
+		return true
+	}
+	if w.expired() {
+		res.Partial = true
+		return false
+	}
+	removed := false
+	guard.Do(func() bool {
+		again, err := r.Lstat(relPath)
+		return err == nil && again.Mode()&os.ModeSymlink == 0 && again.Mode().IsRegular() && again.ModTime().Before(tmpCutoff)
+	}, func() {
+		removed = r.Remove(relPath) == nil
+	})
+	if removed {
+		res.Bytes += size
+		res.Files++
+	}
+	return true
+}
+
+func purgeKeyedSnapshotUnit(r *os.Root, scopeName, tarName string, cutoff time.Time, apply bool, guard Guard, w *purgeWalk, res *CachePurgeResult) bool {
+	tarPath := filepath.Join(scopeName, tarName)
+	tarSt, err := r.Lstat(tarPath)
+	if err != nil || tarSt.Mode()&os.ModeSymlink != 0 || !tarSt.Mode().IsRegular() {
+		return true
+	}
+	if !tarSt.ModTime().Before(cutoff) {
+		return true
+	}
+	stem := strings.TrimSuffix(tarName, ".tar.gz")
+	metaPath := filepath.Join(scopeName, stem+".meta.json")
+	metaSt, metaErr := r.Lstat(metaPath)
+	hasMeta := metaErr == nil && metaSt.Mode()&os.ModeSymlink == 0 && metaSt.Mode().IsRegular()
+
+	if !apply {
+		res.Bytes += tarSt.Size()
+		res.Files++
+		if hasMeta {
+			res.Bytes += metaSt.Size()
+			res.Files++
+		}
+		return true
+	}
+	if w.expired() {
+		res.Partial = true
+		return false
+	}
+	var unitBytes int64
+	var unitFiles int
+	guard.Do(func() bool {
+		again, err := r.Lstat(tarPath)
+		return err == nil && again.Mode()&os.ModeSymlink == 0 && again.Mode().IsRegular() && again.ModTime().Before(cutoff)
+	}, func() {
+		if r.Remove(tarPath) == nil {
+			unitBytes += tarSt.Size()
+			unitFiles++
+			if hasMeta && r.Remove(metaPath) == nil {
+				unitBytes += metaSt.Size()
+				unitFiles++
+			}
+		}
+	})
+	res.Bytes += unitBytes
+	res.Files += unitFiles
+	return true
 }

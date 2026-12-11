@@ -530,3 +530,37 @@ func TestSealedBuildCacheRowIsYolosOwn(t *testing.T) {
 		t.Errorf("build-cache row Reclaimer.Detail = %q, want %q", row.Reclaimer.Detail, wantDetail)
 	}
 }
+
+// The keyed build cache ("build-cache-keyed") is YOLO'S OWN store: inventoried as
+// state.build-cache-keyed with VerdictYolo and reclaimer PurgeSealedKeyedCache (CBC-D6).
+func TestSealedKeyedCacheRowIsYolosOwn(t *testing.T) {
+	leaf := "build-cache-keyed"
+	r, ok := stateReclaimers[leaf]
+	if !ok || r.Func != "PurgeSealedKeyedCache" {
+		t.Fatalf("stateReclaimers[%q] = %+v, %v; want PurgeSealedKeyedCache", leaf, r, ok)
+	}
+	o, state := testOptions(t)
+	writeFile(t, filepath.Join(state, leaf, "scope-1234", "entry.tar.gz"), 84)
+	rows := stateStores(o, nil)
+	var row *Store
+	for i := range rows {
+		if rows[i].Key == "state."+leaf {
+			row = &rows[i]
+		}
+	}
+	if row == nil {
+		t.Fatalf("no state.%s row in %v", leaf, rows)
+	}
+	if row.Verdict != VerdictYolo || row.Reclaimer.Func != "PurgeSealedKeyedCache" || row.Bytes != 84 {
+		t.Errorf("build-cache-keyed row = verdict %q, reclaimer %q, %d bytes; want VerdictYolo, "+
+			"PurgeSealedKeyedCache, 84", row.Verdict, row.Reclaimer.Func, row.Bytes)
+	}
+	wantDetail := "keyed build cache snapshots older than --cache-age"
+	if row.Reclaimer.Detail != wantDetail {
+		t.Errorf("build-cache-keyed row Reclaimer.Detail = %q, want %q", row.Reclaimer.Detail, wantDetail)
+	}
+	wantTrigger := "yolo prune --apply"
+	if row.Reclaimer.Trigger != wantTrigger {
+		t.Errorf("build-cache-keyed row Reclaimer.Trigger = %q, want %q", row.Reclaimer.Trigger, wantTrigger)
+	}
+}

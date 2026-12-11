@@ -1491,6 +1491,29 @@ func Run(opts Options) int {
 		totalSaved += buildCacheBytes
 	}
 
+	// --- Sealed keyed build cache purge (age-based, CBC-D6) ---
+	var keyedCacheBytes int64
+	var keyedCacheFiles int
+	if opts.CacheAge > 0 {
+		keyedCacheRoot := joinPath(gs, "build-cache-keyed")
+		res := PurgeSealedKeyedCache(keyedCacheRoot, float64(opts.CacheAge), apply, opts.Now(), nil, purgeClock().Add(CachePurgeBudget))
+		keyedCacheBytes, keyedCacheFiles = res.Bytes, res.Files
+		if keyedCacheFiles > 0 || len(res.Failed) > 0 || res.Partial {
+			p.line("")
+			p.line(fmt.Sprintf("[bold]Sealed keyed build cache purge[/bold]  (age > %dd)", opts.CacheAge))
+			p.line(fmt.Sprintf("  %s: %s across %s file(s)", verb(apply, "would remove", "removed"), FmtBytes(keyedCacheBytes), fmtComma(keyedCacheFiles)))
+			for _, f := range res.Failed {
+				p.line(fmt.Sprintf("  [yellow]could not finish removing %s — check its permissions and run "+
+					"`yolo prune --apply` again[/yellow]", f))
+			}
+			if res.Partial {
+				p.line(fmt.Sprintf("  [yellow]partial: stopped at the %s budget, so this is a lower bound — run `yolo prune --apply` again to continue[/yellow]",
+					CachePurgeBudget))
+			}
+		}
+		totalSaved += keyedCacheBytes
+	}
+
 	// --- Copilot's self-update store (copilot/pkg; copilotpkg.go) ---
 	// The launch's slot reaps it automatically, once a day; this is the same rule on demand, with
 	// the same veto: the running jails' start times, asked of the runtime, or a decline. On
@@ -1752,6 +1775,7 @@ func Run(opts Options) int {
 				{Name: "shadowed_home", Bytes: shadowedBytes, Count: shadowedItems, Unit: "paths"},
 				{Name: "caches", Bytes: cacheBytes, Count: cacheFiles, Unit: "files"},
 				{Name: "sealed_build_cache", Bytes: buildCacheBytes, Count: buildCacheFiles, Unit: "files"},
+				{Name: "sealed_keyed_cache", Bytes: keyedCacheBytes, Count: keyedCacheFiles, Unit: "files"},
 				miseVersionsCategory(miseSweep, apply),
 				{Name: "agent_logs", Bytes: agentLogBytes, Count: agentLogFiles, Unit: "files"},
 			},

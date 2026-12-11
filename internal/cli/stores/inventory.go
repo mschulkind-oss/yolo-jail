@@ -459,6 +459,11 @@ var stateReclaimers = map[string]Reclaimer{
 		Detail:  "go-build, go-mod, npm, pnpm-store, uv, and cargo caches older than --cache-age",
 		Trigger: "yolo prune --apply",
 	},
+	"build-cache-keyed": {
+		Func:    "PurgeSealedKeyedCache",
+		Detail:  "keyed build cache snapshots older than --cache-age",
+		Trigger: "yolo prune --apply",
+	},
 }
 
 // macosUserContainerOnlyState names the state dir's children whose reclaimer is a pass
