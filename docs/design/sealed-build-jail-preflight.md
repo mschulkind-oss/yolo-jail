@@ -2,7 +2,7 @@
 title: "Sealed build-jail preflight: skip unrelated pack refresh and full-config pack probing"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Execute Tasks t1–t3 in sealed-build-jail-preflight-plan.md to skip refresh_configured_packs and unrelated-pack config probing in narrowed sealed build jails, then fold the settled behavior into docs/reference/forked-programs-as-packs.md and docs/reference/pi-extensions.md"
 tags: [performance, sealed-build, packs, config, startup]
 summary: "Skip launch.refresh_configured_packs and unrelated-pack config probing inside narrowed sealed build jails (pack-tree programs, plain/patched forks, patched extensions, and ordinary npm capture producers) while keeping strict core config validation, target-pack fail-closed staging, and every sealed-build isolation invariant intact. Cuts sealed build-jail pre-container overhead from ~72s to <2s. Decisions SB-D1–SB-D4 are designer decisions from an operator request (2026-12-08, reversible by the owner)."

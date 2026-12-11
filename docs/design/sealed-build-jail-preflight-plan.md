@@ -2,7 +2,7 @@
 title: "Sealed build-jail preflight: build hand-off"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Tasks t1–t3 in order (pack refresh skip, sealed-build config validation narrowing, and end-to-end sealed-build preflight verification)"
 depends-on:
