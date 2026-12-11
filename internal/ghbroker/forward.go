@@ -288,7 +288,10 @@ func gitOriginRepo() string {
 	if err != nil {
 		return ""
 	}
-	return brokerscope.RepoFromRemoteURL(strings.TrimSpace(string(out)), "github.com")
+	// Strip the git-broker transport prefix (`url.yolo::*.insteadOf` in packs/git)
+	// before parsing the underlying GitHub remote URL.
+	raw := strings.TrimPrefix(strings.TrimSpace(string(out)), "yolo::")
+	return brokerscope.RepoFromRemoteURL(raw, "github.com")
 }
 
 // ForwardWorkingSetRequest sends the hand-over request for item number of repo ("" for the

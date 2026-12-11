@@ -550,3 +550,100 @@ func TestHistoricalChildDiagnosticWriter(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+func initGitRepoWithOrigin(t *testing.T, remoteURL string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"remote", "add", "origin", remoteURL},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	return dir
+}
+
+func setGitBrokerInsteadOfEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("GIT_CONFIG_COUNT", "5")
+	t.Setenv("GIT_CONFIG_KEY_0", "url.yolo::ssh://.insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", "ssh://")
+	t.Setenv("GIT_CONFIG_KEY_1", "url.yolo::https://.insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_1", "https://")
+	t.Setenv("GIT_CONFIG_KEY_2", "url.yolo::git@.insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_2", "git@")
+	t.Setenv("GIT_CONFIG_KEY_3", "url.yolo::git+ssh://.insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_3", "git+ssh://")
+	t.Setenv("GIT_CONFIG_KEY_4", "url.yolo::ssh+git://.insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_4", "ssh+git://")
+}
+
+func TestGitOriginRepoStripsYoloTransportPrefix(t *testing.T) {
+	remotes := []struct {
+		name      string
+		remoteURL string
+	}{
+		{name: "https", remoteURL: "https://github.com/o/r.git"},
+		{name: "ssh", remoteURL: "ssh://git@github.com/o/r.git"},
+		{name: "scp", remoteURL: "git@github.com:o/r.git"},
+	}
+	for _, r := range remotes {
+		repoDir := initGitRepoWithOrigin(t, r.remoteURL)
+		for _, gitBroker := range []bool{false, true} {
+			mode := "plain"
+			if gitBroker {
+				mode = "git_broker"
+			}
+			t.Run(mode+"_"+r.name, func(t *testing.T) {
+				t.Chdir(repoDir)
+				if gitBroker {
+					setGitBrokerInsteadOfEnv(t)
+				} else {
+					t.Setenv("GIT_CONFIG_COUNT", "0")
+				}
+				if got := gitOriginRepo(); got != "o/r" {
+					t.Fatalf("gitOriginRepo() = %q, want %q", got, "o/r")
+				}
+			})
+		}
+	}
+}
+
+func TestForwardAccessInfersOriginRepoWithGitBrokerInsteadOf(t *testing.T) {
+	repoDir := initGitRepoWithOrigin(t, "git@github.com:o/r.git")
+	t.Chdir(repoDir)
+	setGitBrokerInsteadOfEnv(t)
+
+	b, _ := windowFixture(t)
+	env, _ := frontedEndpoint(t, b, productionEndpointDirs(authorityContainer)["container"])
+	env.OriginRepo = nil
+
+	for _, argv := range [][]string{
+		{"issue", "list", "--state", "open"},
+		{"pr", "list", "--state", "open"},
+	} {
+		req := map[string]any{}
+		if err := addCallContext(req, argv, env); err != nil {
+			t.Fatalf("addCallContext(%v): %v", argv, err)
+		}
+		if req["repo"] != "o/r" {
+			t.Fatalf("addCallContext(%v) repo = %#v, want %q", argv, req["repo"], "o/r")
+		}
+
+		response, code := ForwardAccess("evaluate", argv, env)
+		if code != 0 {
+			t.Fatalf("ForwardAccess(evaluate, %v) exit=%d response=%s", argv, code, response)
+		}
+		var got evaluation
+		if err := json.Unmarshal(response, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Verdict != "runs" {
+			t.Fatalf("ForwardAccess(evaluate, %v) verdict=%q rule=%q, want runs", argv, got.Verdict, got.Rule)
+		}
+	}
+}
