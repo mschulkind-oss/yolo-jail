@@ -201,6 +201,7 @@ func Inventory(o Options) Report {
 	cacheRows := cacheStores(o)
 	rep.Stores = append(rep.Stores, stateStores(o, cacheRows)...)
 	rep.Stores = append(rep.Stores, externalMiseStores(o)...)
+	rep.Stores = append(rep.Stores, runAsYouMiseStores(o)...)
 	rep.Stores = append(rep.Stores, cacheRows...)
 	rep.Stores = append(rep.Stores, aliasStores(o)...)
 	// The technology-bound sections, once per container source that listed (§12.5).
@@ -580,6 +581,32 @@ func externalMiseStores(o Options) []Store {
 	return []Store{s}
 }
 
+// runAsYouMiseStores is the user-owned mise tool store under `seatbelt-self`: unlike the sandbox
+// account's, this process can read it and the unused-versions reclaimer can prune it.
+func runAsYouMiseStores(o Options) []Store {
+	if o.InJail() {
+		return nil
+	}
+	p := o.RunAsYouMiseStore()
+	if p == "" {
+		return nil
+	}
+	if _, err := os.Lstat(p); err != nil {
+		return nil
+	}
+	s := Store{
+		Key:       "mise_store.run-as-you",
+		Section:   SectionMiseStore,
+		Name:      "mise (run-as-you)",
+		Path:      p,
+		Reclaimer: none(),
+		Verdict:   VerdictHuman,
+	}
+	sizeStore(&s, s.Path, o)
+	miseRowAt(&s, o, true)
+	return []Store{s}
+}
+
 // miseRow fills the shared mise tool store's row: its reclaimer, and what that reclaimer would
 // do now (docs/reference/disk-footprint.md OQ-DF4, ruled 2026-10-05). It asks the same
 // judgement `yolo prune` acts on — every jail's use record against the running jails — and
@@ -589,23 +616,32 @@ func externalMiseStores(o Options) []Store {
 // from /mise, the host's store (jailMiseStoreDir binds /mise for an in-jail launch), not from the
 // state dir's own mise/ in here, and the reclaimer is host-only besides, so promising it in-jail
 // would promise a sweep that never comes.
-func miseRow(s *Store, o Options) {
+func miseRow(s *Store, o Options) { miseRowAt(s, o, false) }
+
+// miseRowAt is miseRow; runAsYou is true for the user-owned store of a run-as-you launch, which
+// is reachable on a Mac, so the Mac decline does not apply to it.
+func miseRowAt(s *Store, o Options, runAsYou bool) {
 	if o.InJail() {
 		s.Reclaimer, s.Verdict = none(), VerdictHuman
 		s.Note = "this jail's tools, and those of every jail it launches, come from /mise, the " +
 			"host's store, which `yolo stores` on the host reports, not from this copy"
 		return
 	}
-	if o.IsMacOS() {
+	if o.IsMacOS() && !runAsYou {
 		s.Reclaimer, s.Verdict = none(), VerdictHuman
 		s.Note = "a Mac's jails keep their tools in a volume inside the container VM (or in the " +
 			"sandbox account, on macos-user), not here, and yolo does not reclaim that store yet"
 		return
 	}
+	trigger := "yolo prune --apply; post-launch slot once consented"
+	if runAsYou {
+		// The launch-time offer and post-launch slot skip a Mac and never sweep this store.
+		trigger = "yolo prune --apply"
+	}
 	s.Reclaimer = Reclaimer{
 		Func:    "PruneUnusedMiseVersions",
 		Detail:  fmt.Sprintf("versions no jail used for %d d", int(prune.MiseVersionsWindow.Hours()/24)),
-		Trigger: "yolo prune --apply; post-launch slot once consented",
+		Trigger: trigger,
 	}
 	s.Verdict = VerdictYolo
 	// The running jails are every source's (§12.5); with a container source unanswered, the
@@ -630,9 +666,12 @@ func miseRow(s *Store, o Options) {
 		if sw.Partial {
 			lower = "at least "
 		}
-		s.Note = fmt.Sprintf("%s%s is in %d tool version(s) no jail has used for %d days: a launch "+
-			"offers to remove them once they reach 1 GiB, and `yolo prune --apply` removes them now",
-			lower, prune.FmtBytes(sw.Bytes), len(sw.Candidates), int(prune.MiseVersionsWindow.Hours()/24))
+		how := "a launch offers to remove them once they reach 1 GiB, and `yolo prune --apply` removes them now"
+		if runAsYou {
+			how = "`yolo prune --apply` removes them now"
+		}
+		s.Note = fmt.Sprintf("%s%s is in %d tool version(s) no jail has used for %d days: %s",
+			lower, prune.FmtBytes(sw.Bytes), len(sw.Candidates), int(prune.MiseVersionsWindow.Hours()/24), how)
 	}
 	if n := sw.Leftovers(); n > 0 {
 		s.Note += fmt.Sprintf("; and %s is left by %d interrupted removal(s), which the next "+

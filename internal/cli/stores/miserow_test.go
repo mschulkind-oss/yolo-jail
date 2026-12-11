@@ -81,3 +81,50 @@ func TestTheMiseRowNamesItsReclaimerAndWhatItWouldDo(t *testing.T) {
 		t.Errorf("in a jail the row claims reclaimer %q (note %q); the store there is the host's", row.Reclaimer.Func, row.Note)
 	}
 }
+
+// TestRunAsYouMiseStoreIsInventoriedAndPrunable: under seatbelt-self the tool store
+// (<GlobalStorage>/macos-user/.yolo/mise) is the user's own, so on a Mac it gets a row whose
+// reclaimer is the unused-versions sweep, not the sandbox-account decline. Without a run-as-you
+// store (the account mode) there is no such row.
+func TestRunAsYouMiseStoreIsInventoriedAndPrunable(t *testing.T) {
+	o, state := testOptions(t)
+	now := time.Now().Add(2 * miseuse.Window)
+	o.Now = func() time.Time { return now }
+	o.IsMacOS = func() bool { return true }
+	o.Exec = func(argv []string, _ time.Duration) prune.ProbeResult {
+		return prune.ProbeResult{Ran: true}
+	}
+	store := filepath.Join(state, "macos-user", ".yolo", "mise")
+	writeFile(t, filepath.Join(store, "installs", "node", "20.1.0", "bin", "node"), 1000)
+	writeFile(t, filepath.Join(store, "installs", "node", "22.5.0", "bin", "node"), 1000)
+	if err := miseuse.Write(store, miseuse.NewName(), miseuse.Record{
+		Workspace: "/Users/u/code/a", Recorded: now.Add(-time.Hour), Installs: []string{"node/22.5.0"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	since := now.Add(-miseuse.Window - 24*time.Hour).UTC().Format(time.RFC3339)
+	if err := os.WriteFile(filepath.Join(store, miseuse.DirName, miseuse.SinceName), []byte(since), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, s := range Inventory(o).Stores {
+		if s.Key == "mise_store.run-as-you" {
+			t.Fatal("a row appeared with no run-as-you store selected")
+		}
+	}
+
+	o.RunAsYouMiseStore = func() string { return store }
+	row := storeByKey(t, Inventory(o), "mise_store.run-as-you")
+	if row.Reclaimer.Func != "PruneUnusedMiseVersions" || row.Verdict != VerdictYolo {
+		t.Fatalf("run-as-you mise row has reclaimer %q / verdict %q", row.Reclaimer.Func, row.Verdict)
+	}
+	if row.Reclaimer.Trigger != "yolo prune --apply" || strings.Contains(row.Note, "a launch offers") {
+		t.Errorf("the row promises a sweep that never reaches this store: %q / %q", row.Reclaimer.Trigger, row.Note)
+	}
+	if !strings.Contains(row.Note, "1000 B is in 1 tool version(s) no jail has used for 30 days") {
+		t.Errorf("the row does not inventory the unused version: %q", row.Note)
+	}
+	if _, err := os.Stat(filepath.Join(store, "installs", "node", "20.1.0")); err != nil {
+		t.Fatal("yolo stores removed a version")
+	}
+}

@@ -28,7 +28,8 @@ func renderMiseVersions(p *printer, opts Options, store string, live runtime.Liv
 	}
 	if store == "" {
 		p.line("  [dim]skipped — on a Mac the jails' tool store is a volume inside the container VM " +
-			"(or the sandbox account's, on macos-user), which yolo cannot reach from here[/dim]")
+			"(or the sandbox account's, on macos-user; `seatbelt-self` keeps its own, which yolo does reach), " +
+			"which yolo cannot reach from here[/dim]")
 		return MiseSweep{}
 	}
 	s := FindUnusedMiseVersions(store, live, opts.Now(), miseWalkBudget)

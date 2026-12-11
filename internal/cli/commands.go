@@ -581,6 +581,9 @@ func pruneOptions(args []string) prune.Options {
 			opts.MiseStoreExternal = res.External
 		}
 	}
+	if p := runAsYouMiseStore(); p != "" {
+		opts.MiseStore = func() string { return p }
+	}
 	return opts
 }
 
@@ -627,6 +630,7 @@ func storesOptions(args []string, errw io.Writer) (stores.Options, int) {
 	opts.SelectedRuntime = func() string { return detectListingRuntime(ws) }
 	opts.MacosUserMode = actMacosUserMode
 	opts.SelectedSetup = func() string { return workspaceSetup().Name }
+	opts.RunAsYouMiseStore = runAsYouMiseStore
 	opts.Sources = storesSources(storesDiscover(only))
 	// The workspace this was run in, whose rescues are listed even with no jail of it running.
 	opts.Workspace = ws
@@ -1980,3 +1984,19 @@ func guestPackTreeReap(r macosuser.PackTreeReap) prune.EmbeddedReap {
 // armTerminalRestore is run.ArmTerminalRestore behind a package var, so a test can see the front
 // door arm it with the restore it hands the pipeline.
 var armTerminalRestore = run.ArmTerminalRestore
+
+// runAsYouMiseStore is the user-owned mise tool store of a `seatbelt-self` launch, or "" when
+// the selected setup is not run-as-you on a Mac. A var so a test can stand in for the setup.
+var runAsYouMiseStore = func() string {
+	return runAsYouMiseStoreFor(paths.IsMacOS, workspaceSetup().Backend(), actMacosUserMode(), paths.Home())
+}
+
+// runAsYouMiseStoreFor is <GlobalStorage>/macos-user/.yolo/mise under home, or "" off a Mac or
+// when the setup is not run-as-you (the sandbox account's store is another user's and stays out
+// of reach).
+func runAsYouMiseStoreFor(isMac bool, backend string, mode macosuser.Mode, home string) string {
+	if !isMac || backend != "macos-user" || mode != macosuser.ModeSelf {
+		return ""
+	}
+	return macosuser.SandboxMiseData(paths.MacosUserMachineRootUnder(home))
+}

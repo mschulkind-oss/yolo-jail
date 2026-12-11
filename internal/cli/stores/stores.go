@@ -195,6 +195,10 @@ type Options struct {
 	// so `hostcas.Plan` knows whether `seatbelt-self` (run-as-you) admits host-cache aliasing.
 	// nil => macosuser.ModeAccount.
 	MacosUserMode func() macosuser.Mode
+	// RunAsYouMiseStore is the user-owned mise tool store of a `seatbelt-self` (run-as-you) launch
+	// from here, <GlobalStorage>/macos-user/.yolo/mise, or "" when the selected setup is not
+	// run-as-you. nil => "". It gets a row of its own and the unused-versions reclaimer.
+	RunAsYouMiseStore func() string
 	// SelectedSetup returns the name of the setup a launch from here selects (e.g.
 	// "seatbelt-self"), used with Workspace to locate the per-setup home for host-cache alias
 	// reporting. nil => "seatbelt-self".
@@ -333,6 +337,9 @@ func fillDefaults(o *Options) {
 	}
 	if o.MacosUserMode == nil {
 		o.MacosUserMode = func() macosuser.Mode { return macosuser.ModeAccount }
+	}
+	if o.RunAsYouMiseStore == nil {
+		o.RunAsYouMiseStore = func() string { return "" }
 	}
 	if o.SelectedSetup == nil {
 		o.SelectedSetup = func() string { return "seatbelt-self" }
