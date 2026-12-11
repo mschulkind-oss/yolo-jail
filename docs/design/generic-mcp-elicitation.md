@@ -288,7 +288,7 @@ Yolo's host approval store, command-line approval tool, and desktop notifier cur
 **Agent Details:**
 
 - **Ref:** [`docs/design/generic-mcp-elicitation.md`](generic-mcp-elicitation.md) ([§3.1](#31-constrained-form_schema-grammar-and-secret-prohibition)–[§3.4](#34-surface-rendering-and-trust-boundary-framing), [GME-D1](#GME-D1)–[GME-D3](#GME-D3), [GME-D10](#GME-D10)).
-- **Where:** `internal/brokerstore/`, `internal/cli/` (`approve.go`), `internal/approvalnotify/`.
+- **Where:** `internal/brokerstore/`, `internal/cli/` (`approve.go`), `internal/approvalnotify/`. This item is code-only and scoped strictly to those Go packages — it does not edit `docs/design/generic-mcp-elicitation.md`, so frontmatter `next:`, `**Status:**` ("Nothing built."), and the `GME-D1`, `GME-D2`, and `GME-D3` Decision Ledger `Built` rows (`—`) intentionally remain pre-landing on the code-only candidate branch (including when the item marker is retired during candidate preparation) and update in a post-landing doc commit once on trunk (not a `stale-built-status` defect on the build branch).
 - **Verify:** Unit tests covering valid/invalid `form_schema` (strings, numbers, integers, booleans, enums, nested objects, `$ref`, `format: "password"`, `writeOnly: true`, bounds), `https://`-only URL validation, backward-compatible decoding of legacy schema-1 `host_grant` requests, concurrent decision/cancellation races, interactive and `--accept-json`/`--decline`/`--cancel` CLI flows, desktop notification formatting, and a zero-vendor-names check.
 
 <!-- tillr: item id="item-gme-broker-schema" paths="internal/brokerstore/,internal/cli/,internal/approvalnotify/" from="item-idea-5223bdbc7c" prose="2" -->
