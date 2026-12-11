@@ -184,3 +184,36 @@ func TestPruneReportsAndFinishesAnInterruptedRemoval(t *testing.T) {
 		t.Fatal("a declined sweep removed a version")
 	}
 }
+
+// TestPruneReclaimsTheSeatbeltSelfMiseStore: under seatbelt-self the front door hands prune the
+// user-owned <GlobalStorage>/macos-user/.yolo/mise store, and prune reclaims its unused version
+// instead of printing the container-VM skip. The store-less case still says seatbelt-self keeps
+// a store yolo reaches.
+func TestPruneReclaimsTheSeatbeltSelfMiseStore(t *testing.T) {
+	o, f := misePruneOpts(t)
+	f.store = filepath.Join(filepath.Dir(f.store), "macos-user", ".yolo", "mise")
+	f.install("node/20.1.0")
+	f.install("node/22.5.0")
+	f.since(f.now.Add(-miseuse.Window - 24*time.Hour))
+	f.record("/home/u/code/a", f.now.Add(-time.Hour), "node/22.5.0")
+	o.MiseStore = func() string { return f.store }
+	var buf bytes.Buffer
+	o.Out, o.Apply = &buf, true
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("rc=%d:\n%s", rc, buf.String())
+	}
+	if strings.Contains(buf.String(), "skipped — on a Mac") {
+		t.Errorf("a reachable seatbelt-self store was skipped:\n%s", buf.String())
+	}
+	if f.present("node/20.1.0") || !f.present("node/22.5.0") {
+		t.Errorf("seatbelt-self store: unused version kept or used version removed:\n%s", buf.String())
+	}
+
+	o.MiseStore = func() string { return "" }
+	buf.Reset()
+	o.Out = &buf
+	_ = Run(o)
+	if !strings.Contains(buf.String(), "`seatbelt-self` keeps its own, which yolo does reach") {
+		t.Errorf("the skip does not name seatbelt-self as reachable:\n%s", buf.String())
+	}
+}
