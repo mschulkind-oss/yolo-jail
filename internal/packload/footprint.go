@@ -637,6 +637,14 @@ func FootprintOf(p *Pack) Footprint {
 			if review {
 				detail = "concat after " + c.After
 			}
+			if c.IsBriefingProducer() {
+				// A computed producer: said before launch, with its declared reads. Not review-worthy
+				// and no crossing of its own: the facts are core's, already granted (OQ-CB1).
+				detail = "computed by derive:" + c.Derive
+				if len(c.Reads.Access) > 0 {
+					detail += " (reads access: " + BriefingReadsSummary(c) + ")"
+				}
+			}
 			add(packdecl.KindBriefing, audienceTarget(c), audienceDetail(c, detail), review)
 		case packdecl.KindFiles:
 			// A PATCHED EXTENSION is review-worthy (PPX-D15): its tree is an upstream's code with a

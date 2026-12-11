@@ -897,6 +897,21 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 		}
 	}
 
+	// Producer pairing, both directions, from the registrations alone (no producer body runs):
+	// a registration no line declares fails lint; a declaration nothing registers warns.
+	var pairingWarnings []string
+	if len(manifestProblems) == 0 {
+		sess, err := packload.NewBriefingSession(pack)
+		if err != nil {
+			problems = append(problems, err.Error())
+		} else {
+			pairingWarnings = packload.BriefingPairingWarnings(pack, sess)
+			if sess != nil {
+				sess.Close()
+			}
+		}
+	}
+
 	if len(problems) > 0 {
 		for _, p := range problems {
 			pr.Printf("[red]✗[/red] %s", p)
@@ -915,6 +930,9 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 		pr.Printf("[dim]%s[/dim]", richtext.Escape(note))
 	}
 	printPackDeliveries(pr, pack, skillSources, briefingSources)
+	for _, w := range pairingWarnings {
+		pr.Printf("[yellow]⚠[/yellow] %s", richtext.Escape(w))
+	}
 	printUnshippedNotes(pr, notes)
 	printLegacyLoopholeNotes(pr, pack)
 	// A PATCHED EXTENSION NO LIST ENTRY NAMES (docs/reference/pi-extensions.md §8.2, PPX-D10): a
@@ -1344,7 +1362,7 @@ func printLegacyLoopholeNotes(pr richtext.Printer, p *packload.Pack) {
 // broadcast says "every agent", and the resolved list is `yolo host apply`'s and the launch
 // banner's to print.
 func printPackDeliveries(pr richtext.Printer, p *packload.Pack, skills, briefing []packload.GovernedSource) {
-	if len(skills)+len(briefing) == 0 {
+	if len(skills)+len(briefing) == 0 && len(packload.BriefingProducers(p)) == 0 {
 		return
 	}
 	// The declaration index of each governor, by SourceKey, so a declared delivery names the
@@ -1378,6 +1396,10 @@ func printPackDeliveries(pr richtext.Printer, p *packload.Pack, skills, briefing
 	}
 	for _, src := range briefing {
 		line(src)
+	}
+	// Computed producers, listed from the DECLARATION alone: lint never invokes a producer body.
+	for _, line := range briefingProducerLines(p) {
+		pr.Printf("  [cyan]%-14s[/cyan] %s", string(packdecl.KindBriefing), richtext.Escape(line))
 	}
 	for _, src := range skills {
 		line(src)
@@ -2397,4 +2419,18 @@ func agentPackDest(kind packdecl.Kind, dest, self string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// briefingProducerLines is one `derive:<name> → <agents> (reads access: ...)` line per declared
+// briefing producer, read from the manifest only.
+func briefingProducerLines(p *packload.Pack) []string {
+	var out []string
+	for _, c := range packload.BriefingProducers(p) {
+		line := "derive:" + c.Derive + " → " + deliveryAudience(c, false)
+		if len(c.Reads.Access) > 0 {
+			line += " (reads access: " + packload.BriefingReadsSummary(c) + ")"
+		}
+		out = append(out, line)
+	}
+	return out
 }

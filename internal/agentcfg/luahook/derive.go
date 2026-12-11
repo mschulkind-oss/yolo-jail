@@ -508,6 +508,14 @@ func newDeriveSession(vm GopherLuaVM, script string, ctx *DeriveCtx) (*deriveSes
 		s.envs[agent] = fn
 		return 0
 	}))
+	// yolo.briefing(name, fn) belongs to the briefing producer session (briefing.go). A
+	// reader that does not compose briefings accepts the registration and drops it, so one
+	// derive.lua serves every reader and strict env composition does not refuse it.
+	L.SetField(yolo, "briefing", L.NewFunction(func(L *lua.LState) int {
+		L.CheckString(1)
+		L.CheckFunction(2)
+		return 0
+	}))
 	// yolo.model_for(alias): the one HELPER beside the two registrations (modelfor.go,
 	// OQ-XM1). Installed before the guard, which reads the known members off the table.
 	installModelFor(L, yolo, ctx)
