@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 )
@@ -110,11 +111,23 @@ func deadEndpoint(t *testing.T, dir, name string) string {
 	return path
 }
 
+// newReachabilityEnv builds an Env whose Workspace is an isolated t.TempDir()
+// (unless the caller passed YOLO_WORKSPACE) so ProbeServiceReachability writes
+// jailhistory events there instead of /workspace/.yolo/events.jsonl.
+func newReachabilityEnv(t *testing.T, vars map[string]string) *Env {
+	t.Helper()
+	e := NewEnv(vars)
+	if vars["YOLO_WORKSPACE"] == "" {
+		e.Workspace = t.TempDir()
+	}
+	return e
+}
+
 // probeWarnings runs the probe over one env matrix and returns everything it said.
 func probeWarnings(t *testing.T, vars map[string]string) string {
 	t.Helper()
 	var out strings.Builder
-	e := NewEnv(vars)
+	e := newReachabilityEnv(t, vars)
 	e.Stderr = &out
 	ProbeServiceReachability(e)
 	return out.String()
@@ -444,7 +457,7 @@ func TestReachabilityProbeNeverAbortsAnUnattributedBoot(t *testing.T) {
 	unpublished := filepath.Join(dir, "host-processes"+paths.ServiceEndpointExt)
 
 	var out strings.Builder
-	e := NewEnv(map[string]string{
+	e := newReachabilityEnv(t, map[string]string{
 		"JAIL_HOME": t.TempDir(),
 		paths.ServiceEnvVarPrefix + "CLAUDE_OAUTH_BROKER" + paths.ServiceEnvVarSuffix: dead,
 		paths.ServiceEnvVarPrefix + "HOST_PROCESSES" + paths.ServiceEnvVarSuffix:      unpublished,
@@ -478,7 +491,7 @@ func TestReachabilityProbeSurvivesAnUnwritableStderr(t *testing.T) {
 	dir := servicesDir(t)
 	dead := deadEndpoint(t, dir, "journal")
 
-	e := NewEnv(map[string]string{
+	e := newReachabilityEnv(t, map[string]string{
 		"JAIL_HOME": t.TempDir(),
 		paths.ServiceEnvVarPrefix + "JOURNAL" + paths.ServiceEnvVarSuffix: dead,
 	})
@@ -836,7 +849,7 @@ func withReachabilityWarn(t *testing.T) {
 func runProbe(t *testing.T, vars map[string]string) (string, error) {
 	t.Helper()
 	var out strings.Builder
-	e := NewEnv(vars)
+	e := newReachabilityEnv(t, vars)
 	e.Stderr = &out
 	ProbeServiceReachability(e)
 	return out.String(), genFailuresError(e)
@@ -1356,7 +1369,7 @@ func TestBootRunsTheWitnessAboveTheGateThatAbortsTheBoot(t *testing.T) {
 func runProbeBothSinks(t *testing.T, vars map[string]string) (term, log string, err error) {
 	t.Helper()
 	var termBuf, logBuf strings.Builder
-	e := NewEnv(vars)
+	e := newReachabilityEnv(t, vars)
 	e.Stderr = &termBuf
 	e.LogOnly = &logBuf
 	ProbeServiceReachability(e)
@@ -1444,7 +1457,7 @@ func TestReachabilityRecordLandsAfterTheFindingsItSummarises(t *testing.T) {
 
 	// One buffer for both sinks: this IS the boot log's shape.
 	var both strings.Builder
-	e := NewEnv(brokenServiceVars(t, map[string]string{
+	e := newReachabilityEnv(t, brokenServiceVars(t, map[string]string{
 		paths.HostLoopbackEnvVar: paths.HostLoopbackRequested,
 	}))
 	e.Stderr = &both
@@ -1597,7 +1610,7 @@ func TestUnusableServicesMessageOnAttachNamesYoloStopAndNotColdBoot(t *testing.T
 func TestProbeServiceReachabilityOnAttachEmitsAttachRefusalWording(t *testing.T) {
 	shrinkReachabilityBudget(t)
 	var out strings.Builder
-	e := NewEnv(map[string]string{
+	e := newReachabilityEnv(t, map[string]string{
 		paths.HostLoopbackEnvVar:               "requested",
 		"YOLO_SERVICE_HOST_PROCESSES_ENDPOINT": filepath.Join(t.TempDir(), "missing.endpoint"),
 	})
@@ -1732,7 +1745,7 @@ func TestReachabilityProbeConsolidatesMultipleUnpublishedEndpoints(t *testing.T)
 	t.Run("native sandbox wording", func(t *testing.T) {
 		dir := servicesDir(t)
 		var out strings.Builder
-		e := NewEnv(map[string]string{
+		e := newReachabilityEnv(t, map[string]string{
 			"JAIL_HOME": t.TempDir(),
 			paths.ServiceEnvVarPrefix + "HOST_PROCESSES" + paths.ServiceEnvVarSuffix: filepath.Join(dir, "host-processes"+paths.ServiceEndpointExt),
 			paths.ServiceEnvVarPrefix + "JOURNAL" + paths.ServiceEnvVarSuffix:        filepath.Join(dir, "journal"+paths.ServiceEndpointExt),
@@ -1745,4 +1758,46 @@ func TestReachabilityProbeConsolidatesMultipleUnpublishedEndpoints(t *testing.T)
 			t.Errorf("expected native sandbox wording in consolidated warning, got:\n%s", got)
 		}
 	})
+}
+
+func TestReachabilityTestsIsolateWorkspaceEvents(t *testing.T) {
+	shrinkReachabilityBudget(t)
+
+	const liveEventsPath = "/workspace/.yolo/events.jsonl"
+	beforeInfo, beforeErr := os.Stat(liveEventsPath)
+
+	e := newReachabilityEnv(t, brokenServiceVars(t, nil))
+	if e.Workspace == "" || e.Workspace == "/workspace" {
+		t.Fatalf("newReachabilityEnv must isolate Workspace from /workspace, got %q", e.Workspace)
+	}
+	var out strings.Builder
+	e.Stderr = &out
+	ProbeServiceReachability(e)
+
+	res, err := jailhistory.Read(e.Workspace)
+	if err != nil {
+		t.Fatalf("jailhistory.Read(%q): %v", e.Workspace, err)
+	}
+	if len(res.Events) == 0 || res.Events[0].Kind != jailhistory.KindServiceUnreachable {
+		t.Fatalf("expected %q event in isolated workspace, got %+v", jailhistory.KindServiceUnreachable, res.Events)
+	}
+
+	_ = probeWarnings(t, brokenServiceVars(t, nil))
+	_, _ = runProbe(t, brokenServiceVars(t, nil))
+
+	afterInfo, afterErr := os.Stat(liveEventsPath)
+	switch {
+	case os.IsNotExist(beforeErr):
+		if !os.IsNotExist(afterErr) {
+			t.Fatalf("%s was created by reachability tests (afterErr=%v)", liveEventsPath, afterErr)
+		}
+	case beforeErr == nil:
+		if afterErr != nil {
+			t.Fatalf("stat %s after test: %v", liveEventsPath, afterErr)
+		}
+		if afterInfo.Size() != beforeInfo.Size() || !afterInfo.ModTime().Equal(beforeInfo.ModTime()) {
+			t.Fatalf("%s was modified by reachability tests: before(size=%d, mtime=%v) after(size=%d, mtime=%v)",
+				liveEventsPath, beforeInfo.Size(), beforeInfo.ModTime(), afterInfo.Size(), afterInfo.ModTime())
+		}
+	}
 }
