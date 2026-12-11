@@ -91,6 +91,10 @@ func TestTheLaunchRefusesAPluginsInnerSkillAtPiButNotAtClaude(t *testing.T) {
 				strings.Contains(msg, "~/.claude/skills:") {
 				t.Errorf("want the clash at pi's dir and none at Claude's:\n%s", msg)
 			}
+			if strings.Count(msg, `deliver the name "review"`) != 1 || strings.Contains(msg, "packs/trees") ||
+				!strings.Contains(msg, "`yolo pack remove ") {
+				t.Errorf("want one grouped entry, no store SHA path and a concrete `yolo pack remove`:\n%s", msg)
+			}
 		})
 	}
 }

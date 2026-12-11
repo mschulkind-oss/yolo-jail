@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,7 +23,9 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/ioprio"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
 // collidingSkillPacks configures the S5 measurement's shape: the claude pack, a shared pack
@@ -59,6 +62,9 @@ func assertSkillCollisionRefusal(t *testing.T, out string) {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal does not say %q:\n%s", want, out)
 		}
+	}
+	if strings.Count(out, `deliver the name "dup"`) != 1 || strings.Contains(out, "packs/trees") {
+		t.Errorf("want one grouped entry and no store SHA path:\n%s", out)
 	}
 	for _, gone := range []string{"RENAME", "skills_tier", "/<pack>:<skill>"} {
 		if strings.Contains(out, gone) {
@@ -440,4 +446,126 @@ func TestAJailDeliversAWrappedPluginAsTheHostDoes(t *testing.T) {
 			t.Errorf("the refused hook was not named at the launch:\n%s", said)
 		}
 	})
+}
+
+// fourAgentSkillsManifest delivers a pack's skills/ to four agents' skill directories, so one
+// colliding skill reaches every one of them.
+const fourAgentSkillsManifest = `{"name":"%s","contributes":[` +
+	`{"kind":"skills","from":"skills","agents":["claude","codex","copilot","pi"]}]}`
+
+// fetchedAndLocalCollidingPacks selects a git+file:// (fetched) pack `acme` and a file:// pack
+// `other`, both bare and both shipping skills/dup to the same four agent directories. It returns
+// the home.
+func fetchedAndLocalCollidingPacks(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	home := packHome(t)
+	repo := t.TempDir()
+	writePack(t, repo, strings.Replace(fourAgentSkillsManifest, "%s", "acme", 1))
+	writeSkillTree(t, filepath.Join(repo, "skills"), "dup")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		cmd.Env = append(testsupport.HermeticGitEnv(packsrc.CleanGitEnv(os.Environ())),
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@e", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@e")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	git("add", "-A")
+	git("commit", "-qm", "pack")
+	src := "git+file://" + repo + "?ref=main"
+
+	other := filepath.Join(t.TempDir(), "other")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writePack(t, other, strings.Replace(fourAgentSkillsManifest, "%s", "other", 1))
+	writeSkillTree(t, filepath.Join(other, "skills"), "dup")
+	writeUserPacks(t, home, `["claude","codex","copilot","pi",{"name":"acme","source":"`+src+`"},`+
+		`{"name":"other","source":"file://`+other+`"}]`)
+	syncPackStore(t, src)
+	return home
+}
+
+// ONE COLLIDING SKILL, FOUR AGENT DIRECTORIES: the launch refuses once, counts one name, lists
+// every directory on that one entry, names the fetched pack's skill by its pack-relative path
+// (never the store's `packs/trees/<sha>` cache), and hands over the concrete CLI verbs.
+func TestALaunchGroupsOneCollidingSkillAcrossAgentDirsAndHidesTheCacheSHA(t *testing.T) {
+	fetchedAndLocalCollidingPacks(t)
+	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: discardBuf()}
+	_, _, _, err := o.stagePacks("scm-group")
+	if err == nil {
+		t.Fatal("two packs shipping `dup` to four agent dirs must refuse the launch")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "1 skill name is used by more than one pack") {
+		t.Errorf("the four destinations must count as ONE collision:\n%s", msg)
+	}
+	if n := strings.Count(msg, `deliver the name "dup"`); n != 1 {
+		t.Errorf("the collision prints %d times, want once:\n%s", n, msg)
+	}
+	for _, dir := range []string{"~/.claude/skills", "~/.codex/skills", "~/.copilot/skills", "~/.pi/agent/skills"} {
+		if strings.Count(msg, dir) != 1 {
+			t.Errorf("%s must be named exactly once, on the one grouped entry:\n%s", dir, msg)
+		}
+	}
+	if strings.Contains(msg, "packs/trees") || strings.Contains(msg, "/trees/") {
+		t.Errorf("the refusal leaks the pack store's SHA cache path:\n%s", msg)
+	}
+	for _, want := range []string{
+		"skills/dup",        // the fetched pack's skill, pack-relative
+		"`yolo config set`", // neither entry is explicitly bare, so the generic remedy
+		"yolo pack remove acme",
+		"yolo pack remove other",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the refusal does not say %q:\n%s", want, msg)
+		}
+	}
+}
+
+// A pack that is bare by an explicit `bare = true` entry gets the CONCRETE `yolo config set`
+// command that undoes it, and the `yolo pack remove` for each pack; the clash of one skill across
+// four agent directories still counts and prints once.
+func TestALaunchNamesTheConcreteStepsForExplicitlyBarePacks(t *testing.T) {
+	home := packHome(t)
+	for _, name := range []string{"alpha", "beta"} {
+		dir := filepath.Join(home, ".config", "yolo-jail", "packs", name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writePack(t, dir, strings.Replace(fourAgentSkillsManifest, "%s", name, 1))
+		writeSkillTree(t, filepath.Join(dir, "skills"), "dup")
+	}
+	cfg := filepath.Join(home, ".config", "yolo-jail")
+	toml := `packs = ["claude", "codex", "copilot", "pi", { pack = "local/alpha", bare = true }, ` +
+		`{ pack = "local/beta", bare = true }]` + "\n"
+	if err := os.WriteFile(filepath.Join(cfg, "config.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o := &Options{Workspace: t.TempDir(), Stdout: discardBuf(), Stderr: discardBuf()}
+	_, _, _, err := o.stagePacks("scm-steps")
+	if err == nil {
+		t.Fatal("two bare packs shipping `dup` must refuse the launch")
+	}
+	msg := err.Error()
+	if n := strings.Count(msg, `deliver the name "dup"`); n != 1 {
+		t.Errorf("the collision prints %d times, want once:\n%s", n, msg)
+	}
+	for _, want := range []string{
+		"1 skill name is used by more than one pack",
+		"yolo config set 'packs[4].bare' false --user",
+		"yolo config set 'packs[5].bare' false --user",
+		"`yolo pack remove local/alpha`",
+		"`yolo pack remove local/beta`",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the refusal does not say %q:\n%s", want, msg)
+		}
+	}
 }

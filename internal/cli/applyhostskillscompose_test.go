@@ -483,3 +483,53 @@ func TestApplyHostSkillsRenameResolvesTheCollision(t *testing.T) {
 		}
 	}
 }
+
+// ONE COLLIDING SKILL, FOUR AGENT DIRECTORIES, ONE APPLY: two packs from a bare `[pack_sources]`
+// entry both ship `dup` to the claude, codex, copilot and pi skills directories. The apply refuses
+// with ONE line counting ONE collision, names each directory once on that entry, prints the
+// pack-relative source path, and hands over the concrete `yolo config set` / `yolo pack remove`
+// commands.
+func TestApplyHostSkillsGroupsOneCollisionAcrossAgentDirsWithConcreteSteps(t *testing.T) {
+	home := t.TempDir()
+	src := filepath.Join(t.TempDir(), "dots")
+	for _, name := range []string{"one", "two"} {
+		writeFile(t, filepath.Join(src, name, "pack.json"),
+			`{"name":"`+name+`","contributes":[{"kind":"skills","from":"skills",`+
+				`"agents":["claude","codex","copilot","pi"]}]}`)
+		writeFile(t, filepath.Join(src, name, "skills", "dup", "SKILL.md"),
+			"---\nname: dup\ndescription: d\n---\n"+name+"\n")
+	}
+	writeFile(t, filepath.Join(home, ".config", "yolo-jail", "config.toml"),
+		"packs = [\"claude\", \"codex\", \"copilot\", \"pi\", \"dots/one\", \"dots/two\"]\n"+
+			"[pack_sources.dots]\npath = \""+src+"\"\nbare = true\n")
+	stubDeclaredBins(t)
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+
+	rc, report := applyWith(t, true, nil)
+	if rc == 0 {
+		t.Fatalf("two bare packs shipping `dup` must FAIL the apply:\n%s", report)
+	}
+	if n := countLines(report, "skills     refused", "1 name collision;"); n != 1 {
+		t.Errorf("want one refusal line counting ONE collision, got %d:\n%s", n, report)
+	}
+	if n := strings.Count(report, `deliver the name "dup"`); n != 1 {
+		t.Errorf("the collision prints %d times, want once:\n%s", n, report)
+	}
+	for _, rel := range []string{".claude/skills", ".codex/skills", ".copilot/skills", ".pi/agent/skills"} {
+		dir := filepath.Join(home, rel)
+		if n := strings.Count(report, dir); n != 1 {
+			t.Errorf("%s appears %d times in the refusal, want once:\n%s", dir, n, report)
+		}
+	}
+	for _, want := range []string{
+		"skills/dup",
+		"yolo config set pack_sources.dots.bare false --user",
+		"`yolo pack remove dots/one`",
+		"`yolo pack remove dots/two`",
+	} {
+		if !strings.Contains(report, want) {
+			t.Errorf("the refusal does not say %q:\n%s", want, report)
+		}
+	}
+}
