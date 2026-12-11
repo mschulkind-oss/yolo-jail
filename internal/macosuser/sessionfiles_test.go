@@ -851,3 +851,28 @@ func TestRemoveEnvFileUsesInProcessRemovePathAndPreservesFailureRecord(t *testin
 		}
 	})
 }
+
+func TestTeardownRemoveAttemptsEveryPathAfterAnEarlierFailure(t *testing.T) {
+	var attempted []string
+	td := &sessionTeardown{deps: Deps{
+		RemovePath: func(p string, recursive bool) error {
+			attempted = append(attempted, p)
+			if p == "/a" {
+				return errors.New("simulated EIO")
+			}
+			return nil
+		},
+		Run: func(argv []string) int {
+			t.Errorf("unexpected subprocess: %v", argv)
+			return 0
+		},
+	}}
+	cmd := []string{rmBin, "-f", "/a", "/b", "/c"}
+	td.remove([][]string{cmd})
+	if want := []string{"/a", "/b", "/c"}; !slices.Equal(attempted, want) {
+		t.Fatalf("attempted = %v, want %v", attempted, want)
+	}
+	if len(td.failed) != 1 || !strings.Contains(td.failed[0], "/a") {
+		t.Fatalf("failed = %v, want the one rm -f command recorded", td.failed)
+	}
+}

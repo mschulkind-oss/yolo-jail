@@ -238,7 +238,6 @@ func (t *sessionTeardown) remove(cmds [][]string) {
 			for _, p := range cmd[2:] {
 				if err := t.deps.RemovePath(p, recursive); err != nil {
 					failed = true
-					break
 				}
 			}
 			if failed {
