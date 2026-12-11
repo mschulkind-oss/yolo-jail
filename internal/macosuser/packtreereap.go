@@ -81,6 +81,32 @@ func PackTreeReaperArgv(self, root string, anchor time.Time, mode Mode) []string
 	return argv
 }
 
+// canHandOffPackTree reports whether this launch can hand its tree and claim to a detached
+// pack-tree reaper instead of polling synchronously or removing in-process.
+func canHandOffPackTree(deps Deps, u *packTreeUse) bool {
+	return deps.StartPackTreeReaper != nil && deps.SelfExe != nil &&
+		u != nil && u.claim != nil && u.claim.lock != nil
+}
+
+// handOffPackTreeRemoval hands an unheld tree to the detached reaper for asynchronous unseal
+// and removal so shutdown does not block on recursive chmod/rm. Returns false if no reaper can
+// start, in which case the caller falls back to synchronous removeSealedTree.
+func handOffPackTreeRemoval(deps Deps, u *packTreeUse) bool {
+	if !canHandOffPackTree(deps, u) {
+		return false
+	}
+	self := deps.SelfExe()
+	if self == "" {
+		return false
+	}
+	argv := PackTreeReaperArgv(self, u.root, u.anchor, u.mode)
+	if err := deps.StartPackTreeReaper(argv, u.claim.lock); err != nil {
+		return false
+	}
+	u.claim.release()
+	return true
+}
+
 // handOffPackTree starts the reaper for u's tree with u's claim, and on success lets the launch's
 // own descriptor of the claim go without removing it, and says in one dim line where the tree
 // goes and where the log is. false with a nil error when this launch cannot hand off at all (no

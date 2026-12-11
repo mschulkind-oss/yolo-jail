@@ -265,7 +265,15 @@ func finishPackTree(deps Deps, out printer, u *packTreeUse) {
 	}
 	path := shquote.QuoteDisplay(u.root)
 	if u.consumerDispatched {
-		holders, err := awaitNoPackTreeHolders(deps, u)
+		var (
+			holders []GuestProc
+			err     error
+		)
+		if canHandOffPackTree(deps, u) {
+			holders, err = checkPackTreeHolders(deps, u)
+		} else {
+			holders, err = awaitNoPackTreeHolders(deps, u)
+		}
 		if err != nil {
 			out.printf("[yellow]yolo kept this session's copy of its packs (%s):[/yellow] it could not list the sandbox's "+
 				"processes (%v); `yolo prune --apply` removes it once none may read it.", path, err)
@@ -285,6 +293,9 @@ func finishPackTree(deps Deps, out printer, u *packTreeUse) {
 				map[bool]string{true: "it has", false: "they have"}[len(holders) == 1])
 			return
 		}
+		if handOffPackTreeRemoval(deps, u) {
+			return
+		}
 	}
 	if removeSealedTree(deps.Run, u.root) {
 		return
@@ -293,20 +304,40 @@ func finishPackTree(deps Deps, out printer, u *packTreeUse) {
 		path, chmodBin, path, rmBin, path)
 }
 
-// awaitNoPackTreeHolders reads the process table until no process may hold u's tree, for at most
-// packTreeSettleBound, and returns the holders of the last read.
-func awaitNoPackTreeHolders(deps Deps, u *packTreeUse) ([]GuestProc, error) {
+// checkPackTreeHolders reads the process table once and returns every sandbox-account process
+// that may hold u's tree.
+func checkPackTreeHolders(deps Deps, u *packTreeUse) ([]GuestProc, error) {
 	if deps.GuestProcesses == nil {
 		return nil, errors.New("this build has no process-table reader")
 	}
-	others := map[int]bool{}
+	others, self := packTreeOtherClaimPIDs(deps)
+	procs, err := deps.GuestProcesses(u.mode)
+	if err != nil {
+		return nil, err
+	}
+	return packTreeHolders(procs, self, others, u.anchor), nil
+}
+
+func packTreeOtherClaimPIDs(deps Deps) (others map[int]bool, self int) {
+	others = map[int]bool{}
 	if deps.PackTreeClaimDir != nil {
 		for pid := range readPackTreeClaims(deps.PackTreeClaimDir()).pids {
 			others[pid] = true
 		}
 	}
-	self := os.Getpid()
+	self = os.Getpid()
 	delete(others, self)
+	return others, self
+}
+
+// awaitNoPackTreeHolders reads the process table until no process may hold u's tree, for at most
+// packTreeSettleBound, and returns the holders of the last read. Used only when a background
+// reaper handoff is not available.
+func awaitNoPackTreeHolders(deps Deps, u *packTreeUse) ([]GuestProc, error) {
+	if deps.GuestProcesses == nil {
+		return nil, errors.New("this build has no process-table reader")
+	}
+	others, self := packTreeOtherClaimPIDs(deps)
 	deadline := time.Now().Add(packTreeSettleBound)
 	for {
 		procs, err := deps.GuestProcesses(u.mode)

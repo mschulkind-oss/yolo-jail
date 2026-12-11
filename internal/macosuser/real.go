@@ -398,6 +398,21 @@ func removeFileReal(p string) bool {
 	return err == nil || os.IsNotExist(err)
 }
 
+// removePathReal removes a file or (when recursive is true) a directory tree in-process,
+// treating an absent path as already gone.
+func removePathReal(p string, recursive bool) error {
+	var err error
+	if recursive {
+		err = os.RemoveAll(p)
+	} else {
+		err = os.Remove(p)
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 // --- small subprocess helpers ---------------------------------------------
 
 func runWithTimeout(cmd *exec.Cmd, d time.Duration) int {

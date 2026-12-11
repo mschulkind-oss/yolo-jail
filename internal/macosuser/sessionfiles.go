@@ -57,6 +57,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -215,16 +216,38 @@ func (r *sessionRecord) release() {
 // the command, where it would otherwise unlink it.
 type sessionTeardown struct {
 	deps Deps
+	mu   sync.Mutex
 	// failed are the removals that failed, as the user would type them.
 	failed []string
 }
 
-// remove runs each command as the host user, as it is (no sudo, so it never prompts, signaled or
-// not), remembering every one that fails.
+func (t *sessionTeardown) recordFailure(cmd []string) {
+	t.mu.Lock()
+	t.failed = append(t.failed, shquote.JoinDisplay(cmd))
+	t.mu.Unlock()
+}
+
+// remove runs each command as the host user, using in-process RemovePath for `rm -f` / `rm -rf`
+// when wired (avoiding subprocess fork/exec overhead) and falling back to Run otherwise,
+// remembering every one that fails.
 func (t *sessionTeardown) remove(cmds [][]string) {
 	for _, cmd := range cmds {
+		if t.deps.RemovePath != nil && len(cmd) >= 3 && cmd[0] == rmBin && (cmd[1] == "-f" || cmd[1] == "-rf") {
+			recursive := cmd[1] == "-rf"
+			failed := false
+			for _, p := range cmd[2:] {
+				if err := t.deps.RemovePath(p, recursive); err != nil {
+					failed = true
+					break
+				}
+			}
+			if failed {
+				t.recordFailure(cmd)
+			}
+			continue
+		}
 		if t.deps.Run(cmd) != 0 {
-			t.failed = append(t.failed, shquote.JoinDisplay(cmd))
+			t.recordFailure(cmd)
 		}
 	}
 }

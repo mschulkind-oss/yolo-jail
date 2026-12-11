@@ -11,12 +11,14 @@ package macosuser
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
@@ -740,4 +742,112 @@ func TestNativeSessionSelfModePlanPassesItsInvariants(t *testing.T) {
 	if problems := PlanInvariants(p); len(problems) > 0 {
 		t.Fatal(problems)
 	}
+}
+
+func TestRemoveEnvFileUsesInProcessRemovePathAndPreservesFailureRecord(t *testing.T) {
+	ws := "/Users/Shared/yolo/proj"
+	selfModeOpts := func(t *testing.T, state string) (Deps, Options, string, string) {
+		t.Helper()
+		recDir := t.TempDir()
+		hostHome := t.TempDir()
+		userTmp := t.TempDir()
+		d := fixtureStateDeps(t, state, nil, nil)
+		d.SessionRecordDir = func() string { return recDir }
+		d.DarwinUserTempDir = func() string { return userTmp }
+		d.SandboxUserExists = func() bool { return false }
+		d.RunAsGrant = func() bool { return false }
+		d.RemovePath = func(p string, recursive bool) error {
+			mapped := strings.ReplaceAll(p, stateDir, state)
+			return removePathReal(mapped, recursive)
+		}
+		o := newOpts(ws)
+		o.Mode = ModeSelf
+		o.HostHome = hostHome
+		o.HostUser = "matt"
+		return d, o, recDir, userTmp
+	}
+
+	t.Run("removes env and session tmp in-process and concurrently without rm subprocesses", func(t *testing.T) {
+		state := t.TempDir()
+		d, o, recDir, userTmp := selfModeOpts(t, state)
+		inTeardown := false
+		baseProxy := d.RunWithProxy
+		d.RunWithProxy = func(argv []string) int {
+			rc := baseProxy(argv)
+			inTeardown = true
+			return rc
+		}
+		baseRun := d.Run
+		d.Run = func(argv []string) int {
+			if inTeardown && len(argv) > 0 && argv[0] == rmBin {
+				t.Errorf("unexpected rm subprocess during teardown: %v", argv)
+			}
+			return baseRun(argv)
+		}
+		envEntered := make(chan struct{})
+		tmpEntered := make(chan struct{})
+		baseRemove := d.RemovePath
+		d.RemovePath = func(p string, recursive bool) error {
+			switch {
+			case !recursive && strings.HasSuffix(p, ".env"):
+				close(envEntered)
+				select {
+				case <-tmpEntered:
+				case <-time.After(5 * time.Second):
+					t.Errorf("SessionTmpRemoveCommands did not run concurrently with EnvFileRemoveCommands")
+				}
+			case recursive && strings.Contains(p, sessionTmpPrefix):
+				close(tmpEntered)
+				select {
+				case <-envEntered:
+				case <-time.After(5 * time.Second):
+					t.Errorf("EnvFileRemoveCommands did not run concurrently with SessionTmpRemoveCommands")
+				}
+			}
+			return baseRemove(p, recursive)
+		}
+		var out bytes.Buffer
+		d.Out = &out
+		if rc := RunMacosUser(d, o); rc != 42 {
+			t.Fatalf("rc = %d, want 42\n%s", rc, out.String())
+		}
+		if entries := dirNames(t, recDir); len(entries) != 0 {
+			t.Errorf("expected session record removed, left: %v", entries)
+		}
+		if entries := dirNames(t, userTmp); len(entries) != 0 {
+			t.Errorf("expected session tmp dir removed, left: %v", entries)
+		}
+	})
+
+	t.Run("RemovePath failure keeps session record and warns", func(t *testing.T) {
+		state := t.TempDir()
+		d, o, recDir, _ := selfModeOpts(t, state)
+		baseRemove := d.RemovePath
+		d.RemovePath = func(p string, recursive bool) error {
+			if !recursive && strings.HasSuffix(p, ".env") {
+				return errors.New("simulated EIO")
+			}
+			return baseRemove(p, recursive)
+		}
+		var out bytes.Buffer
+		d.Out = &out
+		if rc := RunMacosUser(d, o); rc != 42 {
+			t.Fatalf("rc = %d, want 42 (best-effort removal)\n%s", rc, out.String())
+		}
+		entries := dirNames(t, recDir)
+		if len(entries) != 1 || !strings.HasSuffix(entries[0], sessionRecordSuffix) {
+			t.Fatalf("expected 1 kept session record, got: %v\n%s", entries, out.String())
+		}
+		record := filepath.Join(recDir, entries[0])
+		f, st := claimGoneSessionRecord(record)
+		if f != nil {
+			_ = f.Close()
+		}
+		if st != sessionGone {
+			t.Fatalf("kept record state = %v, want sessionGone", st)
+		}
+		if !strings.Contains(out.String(), rmBin+" -f ") {
+			t.Errorf("expected warning naming rm -f command, got:\n%s", out.String())
+		}
+	})
 }

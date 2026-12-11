@@ -150,6 +150,9 @@ type Deps struct {
 	// or already absent). Used to clear the previous launch's startup log before
 	// the stage writes its own, so a stale marker cannot be read as this launch's.
 	RemoveFile func(string) bool
+	// RemovePath removes a file or (when recursive is true) a directory tree in-process without
+	// spawning a subprocess, ignoring ErrNotExist. Nil falls back to Run.
+	RemovePath func(path string, recursive bool) error
 	// GuestBinaries resolves the directory holding the darwin guest binaries
 	// (jaildaemon.go's GuestBinaries) for a flake source: the bundle's prebuilt
 	// bin/darwin-<arch>, else a `nix build .#guestPrefix`. Asked only when the launch has
@@ -1445,10 +1448,24 @@ func RunMacosUser(deps Deps, opts Options) int {
 	defer func() {
 		steps.end() // a refused step's span ends before the teardown's
 		sp := deps.Perf.Span("macos_user.remove_env_file")
-		teardown.remove(plan.EnvFileRemoveCommands)
-		// The session's own temp dir (MMP-D17) goes on the same terms: best-effort, every exit
-		// path, and one a killed session leaves is macOS's to sweep from the user's temp dir.
-		teardown.remove(plan.SessionTmpRemoveCommands)
+		if deps.RemovePath != nil && len(plan.EnvFileRemoveCommands) > 0 && len(plan.SessionTmpRemoveCommands) > 0 {
+			var wg sync.WaitGroup
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				teardown.remove(plan.EnvFileRemoveCommands)
+			}()
+			go func() {
+				defer wg.Done()
+				teardown.remove(plan.SessionTmpRemoveCommands)
+			}()
+			wg.Wait()
+		} else {
+			teardown.remove(plan.EnvFileRemoveCommands)
+			// The session's own temp dir (MMP-D17) goes on the same terms: best-effort, every exit
+			// path, and one a killed session leaves is macOS's to sweep from the user's temp dir.
+			teardown.remove(plan.SessionTmpRemoveCommands)
+		}
 		sp.End()
 	}()
 	steps.begin("env_file")
@@ -2643,6 +2660,7 @@ func RealDeps(runProxy func(argv []string) int, materialize func(repoRoot string
 		PathExists:          pathExistsReal,
 		ReadFile:            readFileReal,
 		RemoveFile:          removeFileReal,
+		RemovePath:          removePathReal,
 		StagingRootFacts:    stagingRootFactsReal,
 		RunAsGrant:          runAsGrantReal,
 		DarwinUserTempDir:   darwinUserTempDirReal,

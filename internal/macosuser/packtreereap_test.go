@@ -298,3 +298,99 @@ func TestAHandoffSkippedForWantOfAPinnedYoloSaysWhy(t *testing.T) {
 		t.Errorf("the Kept line is gone:\n%s", out)
 	}
 }
+
+func TestReaperAvailableSkipsSettlePollAndHandsOffImmediately(t *testing.T) {
+	bound, poll := packTreeSettleBound, packTreeSettlePoll
+	t.Cleanup(func() { packTreeSettleBound, packTreeSettlePoll = bound, poll })
+	var handed handedReaper
+	calls := 0
+	tree, claims, out, rc := runPackTreeLaunch(t, 0, func() ([]GuestProc, error) {
+		calls++
+		if calls > 1 {
+			t.Fatalf("GuestProcesses called %d times; release_pack_tree polled instead of handing off immediately", calls)
+		}
+		return append(hostTable(), GuestProc{PID: 9101, PPID: 1, Sandbox: true, Start: time.Now(), Name: "sleep"}), nil
+	}, func(d *Deps, _ *Options) {
+		// Override shortSettle's 30ms bound AFTER runPackTreeLaunch's shortSettle? No, configure runs
+		// inside runPackTreeLaunch after shortSettle, so setting a large bound here proves no poll runs.
+		packTreeSettleBound, packTreeSettlePoll = 10*time.Second, 100*time.Millisecond
+		d.StartPackTreeReaper = fakeReaperStart(t, &handed)
+	})
+	if rc != 0 {
+		t.Fatalf("RunMacosUser = %d\n%s", rc, out.String())
+	}
+	if calls != 1 {
+		t.Fatalf("GuestProcesses called %d times, want 1", calls)
+	}
+	if handed.claim == nil {
+		t.Fatal("expected reaper to be handed the claim")
+	}
+	if _, err := os.Stat(tree); err != nil {
+		t.Fatalf("tree removed while holder still running: %v", err)
+	}
+	claimPath := filepath.Join(claims, filepath.Base(tree)+sessionRecordSuffix)
+	if !claimHeldElsewhere(t, claimPath) {
+		t.Fatalf("claim %s is not held by reaper after launch returned", claimPath)
+	}
+	if !strings.Contains(out.String(), "removed in the background once sandbox process 9101 (sleep) has exited") {
+		t.Errorf("expected background handoff line, got:\n%s", out.String())
+	}
+}
+
+func TestReaperAvailableHandsOffUnheldTreeSilentlyWithoutSynchronousRm(t *testing.T) {
+	var handed handedReaper
+	inShutdown := false
+	tree, claims, out, rc := runPackTreeLaunch(t, 0, func() ([]GuestProc, error) {
+		return hostTable(), nil
+	}, func(d *Deps, _ *Options) {
+		d.StartPackTreeReaper = fakeReaperStart(t, &handed)
+		baseProxy := d.RunWithProxy
+		d.RunWithProxy = func(argv []string) int {
+			rc := baseProxy(argv)
+			inShutdown = true
+			return rc
+		}
+		baseRun := d.Run
+		d.Run = func(argv []string) int {
+			if inShutdown {
+				joined := strings.Join(argv, " ")
+				if strings.Contains(joined, unsealScriptName) || (len(argv) >= 2 && argv[0] == rmBin && argv[1] == "-rf") {
+					t.Fatalf("unexpected synchronous tree removal command during shutdown: %v", argv)
+				}
+			}
+			return baseRun(argv)
+		}
+	})
+	if rc != 0 {
+		t.Fatalf("RunMacosUser = %d\n%s", rc, out.String())
+	}
+	if strings.Contains(out.String(), "pack tree") {
+		t.Errorf("unheld async handoff should be silent, got:\n%s", out.String())
+	}
+	if handed.claim == nil {
+		t.Fatal("expected reaper to receive claim for async unheld removal")
+	}
+	claimPath := filepath.Join(claims, filepath.Base(tree)+sessionRecordSuffix)
+	if !claimHeldElsewhere(t, claimPath) {
+		t.Fatalf("claim %s not held by reaper after launch returned", claimPath)
+	}
+	_, anchor, mode, err := parsePackTreeReapArgs(handed.argv[3:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = mode
+	var log bytes.Buffer
+	reapRC := reapHandedPackTree(packTreeReaper{
+		root: tree, anchor: anchor, claim: handed.claim,
+		packsDir: filepath.Dir(tree), claimDir: claims,
+		procs: func() ([]GuestProc, error) { return hostTable(), nil },
+		run:   execRun, out: &log, now: time.Now, sleep: func(time.Duration) {},
+	})
+	if reapRC != 0 {
+		t.Fatalf("reapHandedPackTree = %d:\n%s", reapRC, log.String())
+	}
+	if _, err := os.Lstat(tree); !os.IsNotExist(err) {
+		t.Errorf("reaper left tree behind (%v):\n%s", err, log.String())
+	}
+	assertNoClaims(t, claims)
+}
