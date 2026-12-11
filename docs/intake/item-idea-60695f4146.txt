@@ -1,0 +1,4 @@
+Good-citizen storage tiering, per_side_paths shadow caps, .yolo/durable cleanup, and paths/info JSON
+Consolidate `YOLO-JAIL-9` / `YOLO-JAIL-11` storage management into one cohesive design:
+1. Goldfish GOOD-CITIZEN storage tiering, `paths`/`info` JSON introspection, and orphan cleanup (supersedes `item-idea-2dfd757e0b`).
+2. `per_side_paths` shadow storage management and `.yolo/durable` size caps (supersedes `item-idea-c10b017438`).

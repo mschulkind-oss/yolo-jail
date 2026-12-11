@@ -373,6 +373,15 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [OQ-GPR1](../design/github-broker-public-repo-view.md#OQ-GPR1) before expanding
     [the companion plan seed](../design/github-broker-public-repo-view-plan.md).
 
+23. [Good-citizen storage tiering, cache bounds, shadow visibility, and `.yolo/durable` cleanup (`GSM-D1`–`GSM-D9`)](../design/good-citizen-storage-management.md) —
+    consolidate `YOLO-JAIL-9` and `YOLO-JAIL-11` under a four-tier Goldfish Good-Citizen storage model with
+    zero-side-effect `yolo paths --json`, fast workspace and host/jail `per_side_paths` shadow visibility,
+    safe `yolo durable ls|prune`, and orphan shadow cleanup; waits on owner rulings for
+    [OQ-GSM1](../design/good-citizen-storage-management.md#OQ-GSM1) (declarative `[storage]` tiering),
+    [OQ-GSM2](../design/good-citizen-storage-management.md#OQ-GSM2) (`cache/` eviction polarity), and
+    [OQ-GSM3](../design/good-citizen-storage-management.md#OQ-GSM3) (`.yolo/durable/` auto-GC boundary)
+    before expanding [the companion plan seed](../design/good-citizen-storage-management-plan.md).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
