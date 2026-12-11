@@ -758,3 +758,91 @@ func TestTheDarwinBootstrapCatalogsAndReconciles(t *testing.T) {
 		}
 	}
 }
+
+// --- the warm skip -------------------------------------------------------------------
+
+func warmVars(home, ws, packRoot string) map[string]string {
+	return map[string]string{"JAIL_HOME": home, "YOLO_WORKSPACE": ws, "YOLO_PACK_ROOT": packRoot}
+}
+
+// TestReconcileWarmBootSkipsWhenNothingChanged: a clean comparison stamps its inputs, and a
+// boot whose fingerprint matches the stamp does not run the comparison. The skip is proved
+// by stamping a drifted state's fingerprint: a full run would report it, the warm boot is
+// silent.
+func TestReconcileWarmBootSkipsWhenNothingChanged(t *testing.T) {
+	home, ws, packRoot := reconcileHome(t)
+	seedNpmVersion(t, home, "@scope/tool", "2.0.0")
+	writeReceipts(t, ws, `{"schema":1,"kind":"npm","bin":"tool","declared":"@scope/tool@2.0.0",`+
+		`"spec":"@scope/tool@2.0.0","resolved":"2.0.0","path":"/x/tool","act":"install",`+
+		`"time":"2026-08-24T10:00:00Z"}`)
+	vars := warmVars(home, ws, packRoot)
+	runReconcile(t, vars)
+	e := NewEnv(vars)
+	fp, ok := reconcileFingerprint(e)
+	if !ok || readReconcileStamp(e) != fp {
+		t.Fatalf("a clean run must stamp the current fingerprint: ok=%v stamp=%q fp=%q", ok, readReconcileStamp(e), fp)
+	}
+	seedNpmVersion(t, home, "@scope/tool", "3.0.0")
+	e = NewEnv(vars)
+	fp2, _ := reconcileFingerprint(e)
+	writeReconcileStamp(e, fp2)
+	if term, _ := runReconcile(t, vars); term != "" {
+		t.Fatalf("a matching stamp must skip the comparison:\n%s", term)
+	}
+}
+
+// TestReconcileWarmStampInvalidatesOnChange: a changed on-disk version or pack set changes
+// the fingerprint, so the full comparison runs; a boot with findings is never stamped.
+func TestReconcileWarmStampInvalidatesOnChange(t *testing.T) {
+	home, ws, packRoot := reconcileHome(t)
+	seedNpmVersion(t, home, "@scope/tool", "2.0.0")
+	writeReceipts(t, ws, `{"schema":1,"kind":"npm","bin":"tool","declared":"@scope/tool@2.0.0",`+
+		`"spec":"@scope/tool@2.0.0","resolved":"2.0.0","path":"/x/tool","act":"install",`+
+		`"time":"2026-08-24T10:00:00Z"}`)
+	vars := warmVars(home, ws, packRoot)
+	if term, _ := runReconcile(t, vars); term != "" {
+		t.Fatalf("clean first run must be quiet:\n%s", term)
+	}
+	base, _ := reconcileFingerprint(NewEnv(vars))
+
+	seedNpmVersion(t, home, "@scope/tool", "3.0.0")
+	if fp, _ := reconcileFingerprint(NewEnv(vars)); fp == base {
+		t.Fatal("an on-disk change must change the fingerprint")
+	}
+	if term, _ := runReconcile(t, vars); !strings.Contains(term, "3.0.0") {
+		t.Fatalf("a changed state must run the full comparison:\n%s", term)
+	}
+	if again, _ := runReconcile(t, vars); !strings.Contains(again, "3.0.0") {
+		t.Fatalf("a boot with findings must report them again:\n%s", again)
+	}
+
+	seedNpmVersion(t, home, "@scope/tool", "2.0.0")
+	back, _ := reconcileFingerprint(NewEnv(vars))
+	m := filepath.Join(packRoot, "toolpack", "pack.json")
+	if err := os.WriteFile(m, []byte(`{"name":"toolpack","contributes":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if fp, _ := reconcileFingerprint(NewEnv(vars)); fp == back {
+		t.Fatal("a pack-set change must change the fingerprint")
+	}
+	delete(vars, "YOLO_PACK_ROOT")
+	if _, ok := reconcileFingerprint(NewEnv(vars)); ok {
+		t.Fatal("without a pack root the fingerprint must refuse")
+	}
+}
+
+// TestReconcileEmptyReceiptsLogIsNeverStamped: an empty log reports a boot-log note, so a
+// warm boot must not skip it; every boot repeats the note.
+func TestReconcileEmptyReceiptsLogIsNeverStamped(t *testing.T) {
+	home, ws, packRoot := reconcileHome(t)
+	writeReceipts(t, ws)
+	vars := warmVars(home, ws, packRoot)
+	for i := 0; i < 2; i++ {
+		if _, logOnly := runReconcile(t, vars); !strings.Contains(logOnly, "no usable entries") {
+			t.Fatalf("boot %d must note the empty log:\n%s", i, logOnly)
+		}
+	}
+	if s := readReconcileStamp(NewEnv(vars)); s != "" {
+		t.Fatalf("an empty receipts log must not be stamped, got %q", s)
+	}
+}

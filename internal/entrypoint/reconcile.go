@@ -40,9 +40,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // reconcilePrefix heads every line, the way catalogPrefix does and for the same reason: these
@@ -79,6 +81,14 @@ const reconcilePrefix = "Warning: "
 // catalogSize's comment warns about: a column of identical lines is what trains a reader to
 // skim the one that matters.
 func ReconcileInstalledPrograms(e *Env) {
+	// WARM SKIP, FAIL-CLOSED: when the fingerprint of everything the comparison reads equals
+	// the one a previous CLEAN comparison stamped, the answer is known to be "nothing to
+	// report" and the 1s installer re-hash is not repeated. Any doubt (no stamp, unreadable
+	// input, a changed pack set, receipts or on-disk file) runs the full comparison.
+	fp, ok := reconcileFingerprint(e)
+	if ok && readReconcileStamp(e) == fp {
+		return
+	}
 	r := ReconcileInstalled(e)
 	for _, m := range r.Malformed {
 		// warnOnce, not warn: the receipts log is read once today, but env.go:119 makes the
@@ -92,6 +102,106 @@ func ReconcileInstalledPrograms(e *Env) {
 	for _, f := range r.Findings {
 		e.warnOnce(reconcilePrefix + f)
 	}
+	// Only a clean comparison is stamped: a boot with findings must say them again.
+	// An empty receipts log also reports (the note above), so it is never stamped either.
+	emptyLog := r.ReceiptsPresent && r.Receipts == 0
+	if ok && len(r.Findings) == 0 && len(r.Malformed) == 0 && !emptyLog {
+		writeReconcileStamp(e, fp)
+	}
+}
+
+// reconcileStampVersion invalidates every stamp when the comparison itself changes.
+const reconcileStampVersion = "reconcile-stamp-v1"
+
+func reconcileStampPath(e *Env) string {
+	return filepath.Join(e.Home, ".yolo-reconcile-stamp")
+}
+
+func readReconcileStamp(e *Env) string {
+	b, err := os.ReadFile(reconcileStampPath(e))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func writeReconcileStamp(e *Env, fp string) {
+	// Best effort: a failed write only costs the next boot a full comparison.
+	_ = os.WriteFile(reconcileStampPath(e), []byte(fp+"\n"), 0o644)
+}
+
+// reconcileFingerprint hashes every input the comparison reads: the staged pack set's
+// manifests (YOLO_PACK_ROOT, whose content is the program manifest), the receipts log, and
+// the identity (presence, size, mtime) of each file a latest receipt is compared against.
+// It returns false, never a partial hash, when it cannot read an input.
+func reconcileFingerprint(e *Env) (string, bool) {
+	root := e.Getenv("YOLO_PACK_ROOT")
+	if root == "" {
+		return "", false
+	}
+	h := sha256.New()
+	io.WriteString(h, reconcileStampVersion+"\x00")
+	var files []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && (d.Name() == "pack.toml" || d.Name() == "pack.json") {
+			files = append(files, p)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", false
+	}
+	sort.Strings(files)
+	for _, p := range files {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return "", false
+		}
+		rel, _ := filepath.Rel(root, p)
+		sum := sha256.Sum256(b)
+		io.WriteString(h, rel+"\x00"+hex.EncodeToString(sum[:])+"\x00")
+	}
+	data, err := os.ReadFile(receiptsPathFor(e))
+	switch {
+	case err == nil:
+		sum := sha256.Sum256(data)
+		io.WriteString(h, "receipts\x00"+hex.EncodeToString(sum[:])+"\x00")
+	case os.IsNotExist(err):
+		io.WriteString(h, "no-receipts\x00")
+	default:
+		return "", false
+	}
+	recs, _, _ := readReceiptLog(e)
+	var stats []string
+	for _, r := range latestReceipts(recs) {
+		var path string
+		switch r.Kind {
+		case "npm", "mcp-npm":
+			name, _ := splitNpmSpec(receiptPackageName(r))
+			if name == "" {
+				continue
+			}
+			path = filepath.Join(e.NpmPrefix, "lib", "node_modules", name, "package.json")
+		case "installer":
+			path = r.Path
+		}
+		if path == "" {
+			continue
+		}
+		if fi, err := os.Stat(path); err != nil {
+			stats = append(stats, path+"\x00absent")
+		} else {
+			stats = append(stats, path+"\x00"+itoa(fi.Size())+"\x00"+itoa(fi.ModTime().UnixNano()))
+		}
+	}
+	sort.Strings(stats)
+	for _, s := range stats {
+		io.WriteString(h, s+"\x01")
+	}
+	return hex.EncodeToString(h.Sum(nil)), true
 }
 
 // ReconcileReport is one reconcile, as data. It exists because the comparison has a SECOND
