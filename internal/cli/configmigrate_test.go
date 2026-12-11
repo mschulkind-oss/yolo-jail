@@ -451,3 +451,52 @@ func TestConfigMigrateKeepsTheShapesTheLegacyReaderAccepts(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigMigrateInteractivePromptPrintsExactBackupPaths(t *testing.T) {
+	t.Run("user and project", func(t *testing.T) {
+		e := newMigrateEnv(t)
+		writeMigrateFile(t, filepath.Join(e.userDir, "config.jsonc"), "{\n  \"packs\": []\n}\n")
+		writeMigrateFile(t, filepath.Join(e.ws, "yolo-jail.jsonc"), "{\n  \"network\": {\"mode\": \"bridge\"}\n}\n")
+
+		var out, errw bytes.Buffer
+		rc := configMigrate(nil, strings.NewReader("y\n"), true, &out, &errw)
+		if rc != 0 {
+			t.Fatalf("rc=%d\nstdout:\n%s\nstderr:\n%s", rc, out.String(), errw.String())
+		}
+		prompt := errw.String()
+		if strings.Contains(prompt, "<name>.pre-migrate") {
+			t.Errorf("prompt uses generic placeholder:\n%s", prompt)
+		}
+		for _, want := range []string{
+			filepath.Join(e.userDir, "config.jsonc.pre-migrate"),
+			"yolo-jail.jsonc.pre-migrate",
+		} {
+			if !strings.Contains(prompt, want) {
+				t.Errorf("prompt lacks %q:\n%s", want, prompt)
+			}
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("stdout lacks %q:\n%s", want, out.String())
+			}
+		}
+	})
+
+	t.Run("layer file", func(t *testing.T) {
+		e, layer := layerMigrateEnv(t)
+		var out, errw bytes.Buffer
+		rc := configMigrate([]string{"layers/work.jsonc"}, strings.NewReader("y\n"), true, &out, &errw)
+		if rc != 0 {
+			t.Fatalf("rc=%d\nstdout:\n%s\nstderr:\n%s", rc, out.String(), errw.String())
+		}
+		prompt := errw.String()
+		if strings.Contains(prompt, "<name>.pre-migrate") {
+			t.Errorf("prompt uses generic placeholder:\n%s", prompt)
+		}
+		if !strings.Contains(prompt, "layers/work.jsonc.pre-migrate") {
+			t.Errorf("prompt lacks %q:\n%s", "layers/work.jsonc.pre-migrate", prompt)
+		}
+		if !strings.Contains(out.String(), layer+".pre-migrate") {
+			t.Errorf("stdout lacks %q:\n%s", layer+".pre-migrate", out.String())
+		}
+		_ = e
+	})
+}

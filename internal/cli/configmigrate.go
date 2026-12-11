@@ -166,8 +166,7 @@ func configMigrate(args []string, in io.Reader, interactive bool, out, errw io.W
 				"Read the plan above, then run `yolo config migrate --yes` to write it.")
 			return 1
 		}
-		question := fmt.Sprintf("Write %d %s, keeping each original as <name>.pre-migrate? [y/N] ",
-			len(plan.Targets), plural(len(plan.Targets), "file", "files"))
+		question := confirmMigratePrompt(workspace, plan)
 		if !tty.Confirm(errw, in, question, false) {
 			fmt.Fprintln(errw, "Nothing was written. `yolo config migrate` asks again whenever you are ready.")
 			return 1
@@ -271,7 +270,6 @@ func configMigrateLayerPaths(files []string, workspace string, errw io.Writer) (
 // shown, and only once every one proves equal does it ask, then convert each in turn.
 func configMigrateLayers(base configmigrate.Request, workspace string, layers []layerArg, dryRun, yes bool, in io.Reader, interactive bool, out, errw io.Writer) int {
 	plans := make([]*configmigrate.MigrationPlan, 0, len(layers))
-	targets := 0
 	for _, layer := range layers {
 		req := base
 		req.Layer = layer.abs
@@ -300,7 +298,6 @@ func configMigrateLayers(base configmigrate.Request, workspace string, layers []
 			return 1
 		}
 		plans = append(plans, plan)
-		targets += len(plan.Targets)
 	}
 	if dryRun {
 		fmt.Fprintln(out, "Dry run; nothing was written.")
@@ -312,8 +309,7 @@ func configMigrateLayers(base configmigrate.Request, workspace string, layers []
 				"Read the plan above, then run the same command with --yes to write it.")
 			return 1
 		}
-		question := fmt.Sprintf("Write %d %s, keeping each original as <name>.pre-migrate? [y/N] ",
-			targets, plural(targets, "file", "files"))
+		question := confirmMigratePrompt(workspace, plans...)
 		if !tty.Confirm(errw, in, question, false) {
 			fmt.Fprintln(errw, "Nothing was written. Run the same command again whenever you are ready.")
 			return 1
@@ -376,6 +372,29 @@ func printPackRecords(out io.Writer, moved []string) {
 	for _, m := range moved {
 		fmt.Fprintf(out, "  %s\n", m)
 	}
+}
+
+// confirmMigratePrompt asks before writing, naming the exact .pre-migrate backup path for each
+// target file.
+func confirmMigratePrompt(workspace string, plans ...*configmigrate.MigrationPlan) string {
+	var backups []string
+	n := 0
+	for _, p := range plans {
+		n += len(p.Targets)
+		for _, t := range p.Targets {
+			if t.Backup != "" {
+				backups = append(backups, t.Backup)
+			}
+		}
+	}
+	if len(backups) == 0 {
+		return fmt.Sprintf("Write %d %s? [y/N] ", n, plural(n, "file", "files"))
+	}
+	shown := shownPaths(workspace, backups)
+	return fmt.Sprintf("Write %d %s, keeping the %s as %s? [y/N] ",
+		n, plural(n, "file", "files"),
+		plural(len(shown), "original", "originals"),
+		strings.Join(shown, ", "))
 }
 
 // shownPaths names each path relative to the workspace when it lies inside it, else in full.
