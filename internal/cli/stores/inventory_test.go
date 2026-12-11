@@ -525,4 +525,8 @@ func TestSealedBuildCacheRowIsYolosOwn(t *testing.T) {
 		t.Errorf("build-cache row = verdict %q, reclaimer %q, %d bytes; want VerdictYolo, "+
 			"PurgeSealedBuildCache, 42", row.Verdict, row.Reclaimer.Func, row.Bytes)
 	}
+	wantDetail := "go-build, go-mod, npm, pnpm-store, uv, and cargo caches older than --cache-age"
+	if row.Reclaimer.Detail != wantDetail {
+		t.Errorf("build-cache row Reclaimer.Detail = %q, want %q", row.Reclaimer.Detail, wantDetail)
+	}
 }

@@ -1477,7 +1477,7 @@ func Run(opts Options) int {
 		buildCacheBytes, buildCacheFiles = res.Bytes, res.Files
 		if buildCacheFiles > 0 || len(res.Failed) > 0 || res.Partial {
 			p.line("")
-			p.line(fmt.Sprintf("[bold]Sealed build cache purge[/bold]  (subdirs=go-build,go-mod,npm, age > %dd)", opts.CacheAge))
+			p.line(fmt.Sprintf("[bold]Sealed build cache purge[/bold]  (subdirs=go-build,go-mod,npm,pnpm-store,uv,cargo-registry,cargo-git, age > %dd)", opts.CacheAge))
 			p.line(fmt.Sprintf("  %s: %s across %s file(s)", verb(apply, "would remove", "removed"), FmtBytes(buildCacheBytes), fmtComma(buildCacheFiles)))
 			for _, f := range res.Failed {
 				p.line(fmt.Sprintf("  [yellow]could not finish removing %s — check its permissions and run "+

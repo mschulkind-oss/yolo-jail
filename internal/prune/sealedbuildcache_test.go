@@ -334,7 +334,7 @@ func TestPruneRunPurgesSealedBuildCache(t *testing.T) {
 	if code := Run(dryOpts); code != 0 {
 		t.Fatalf("Run(dry-run) = %d", code)
 	}
-	if !hasLine(&dryBuf, "Sealed build cache purge  (subdirs=go-build,go-mod,npm, age > 30d)") {
+	if !hasLine(&dryBuf, "Sealed build cache purge  (subdirs=go-build,go-mod,npm,pnpm-store,uv,cargo-registry,cargo-git, age > 30d)") {
 		t.Errorf("missing Sealed build cache purge header in dry-run:\n%s", dryBuf.String())
 	}
 	if !hasLine(&dryBuf, "  would remove: 4.0 KiB across 3 file(s)") {
@@ -385,5 +385,55 @@ func TestPruneRunPurgesSealedBuildCache(t *testing.T) {
 	}
 	if _, err := os.Stat(freshGoBuild); err != nil {
 		t.Errorf("fresh file %s should be kept: %v", freshGoBuild, err)
+	}
+}
+
+func TestPurgeSealedBuildCacheExtraTools(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	oldTime := now.Add(-45 * 24 * time.Hour)
+	freshTime := now.Add(-5 * 24 * time.Hour)
+
+	root := t.TempDir()
+	oldPnpm := filepath.Join(root, "pnpm-store", "v3", "files", "00", "old-pkg")
+	freshPnpm := filepath.Join(root, "pnpm-store", "v3", "files", "01", "fresh-pkg")
+	oldUv := filepath.Join(root, "uv", "archive-v0", "old-wheel")
+	freshUv := filepath.Join(root, "uv", "archive-v0", "fresh-wheel")
+	oldCargoReg := filepath.Join(root, "cargo-registry", "cache", "index.crates.io-abc", "serde-1.0.crate")
+	freshCargoReg := filepath.Join(root, "cargo-registry", "cache", "index.crates.io-abc", "tokio-1.0.crate")
+	heldPkgCache := filepath.Join(root, "cargo-registry", ".package-cache")
+	oldCargoGit := filepath.Join(root, "cargo-git", "db", "my-repo-123", "pack.idx")
+	freshCargoGit := filepath.Join(root, "cargo-git", "db", "my-repo-456", "pack.idx")
+
+	seedAgedFile(t, oldPnpm, 100, 0o644, oldTime)
+	seedAgedFile(t, freshPnpm, 110, 0o644, freshTime)
+	seedAgedFile(t, oldUv, 200, 0o644, oldTime)
+	seedAgedFile(t, freshUv, 210, 0o644, freshTime)
+	seedAgedFile(t, oldCargoReg, 300, 0o644, oldTime)
+	seedAgedFile(t, freshCargoReg, 310, 0o644, freshTime)
+	seedAgedFile(t, heldPkgCache, 0, 0o644, oldTime)
+	seedAgedFile(t, oldCargoGit, 400, 0o644, oldTime)
+	seedAgedFile(t, freshCargoGit, 410, 0o644, freshTime)
+
+	wantBytes := int64(100 + 200 + 300 + 400)
+	wantFiles := 4
+
+	dry := PurgeSealedBuildCache(root, 30, false, now, nil, time.Time{})
+	if dry.Bytes != wantBytes || dry.Files != wantFiles {
+		t.Fatalf("dry-run = %d B / %d files, want %d B / %d files", dry.Bytes, dry.Files, wantBytes, wantFiles)
+	}
+
+	applied := PurgeSealedBuildCache(root, 30, true, now, nil, time.Time{})
+	if applied.Bytes != wantBytes || applied.Files != wantFiles {
+		t.Fatalf("apply = %d B / %d files, want %d B / %d files", applied.Bytes, applied.Files, wantBytes, wantFiles)
+	}
+	for _, gone := range []string{oldPnpm, oldUv, oldCargoReg, oldCargoGit} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Errorf("%s should be removed, stat err=%v", gone, err)
+		}
+	}
+	for _, kept := range []string{freshPnpm, freshUv, freshCargoReg, heldPkgCache, freshCargoGit} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Errorf("%s should be kept, stat err=%v", kept, err)
+		}
 	}
 }

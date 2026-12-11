@@ -456,7 +456,7 @@ var stateReclaimers = map[string]Reclaimer{
 	"host-trees": {Detail: "all admitted versions of each selected patched extension are retained because host-session liveness is untracked; a dropped extension's copies go at `yolo host apply --assert` under host_management \"own\", all versions go at `yolo host apply --revert`", Trigger: "yolo host apply --assert"},
 	paths.SealedBuildCacheLeaf: {
 		Func:    "PurgeSealedBuildCache",
-		Detail:  "go-build, go-mod, and npm caches older than --cache-age",
+		Detail:  "go-build, go-mod, npm, pnpm-store, uv, and cargo caches older than --cache-age",
 		Trigger: "yolo prune --apply",
 	},
 }

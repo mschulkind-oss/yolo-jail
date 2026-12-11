@@ -263,6 +263,8 @@ func cacheHeld(bucket, rel string) bool {
 		return true
 	case base == "cachedir.tag":
 		return true
+	case base == ".package-cache":
+		return true
 	case bucket == "uv" && rel == ".gitignore":
 		return true
 	}
@@ -657,10 +659,11 @@ func relaxWritableTree(r *os.Root, root string) {
 }
 
 // PurgeSealedBuildCache purges stale files older than olderThanDays in the dedicated
-// sealed build cache (go-build, go-mod, npm; SBC-D5). Absent buildCacheRoot is a quiet
-// no-op.
+// sealed build cache (go-build, go-mod, npm, pnpm-store, uv, cargo-registry, cargo-git;
+// SBC-D5, CBC-D1). Absent buildCacheRoot is a quiet no-op.
 //
-// go-build and npm are delegated to PurgeCacheByAgeFrom. go-mod is purged in two parts:
+// go-build, npm, pnpm-store, uv, cargo-registry, and cargo-git are delegated to
+// PurgeCacheByAgeFrom (holding .package-cache via cacheHeld). go-mod is purged in two parts:
 //   - cache/download: per-file age purge (holding lock files, not module names);
 //   - unpacked <module>@<version> dirs (outside cache): whole version units only, removed
 //     only when the dir and every regular file inside are older than the cutoff and pass guard.
@@ -671,7 +674,7 @@ func PurgeSealedBuildCache(buildCacheRoot string, olderThanDays float64, apply b
 	if buildCacheRoot == "" {
 		return CachePurgeResult{}
 	}
-	res := PurgeCacheByAgeFrom(buildCacheRoot, []string{"go-build", "npm"}, nil, olderThanDays, apply, now, guard, deadline, CachePurgeCursor{})
+	res := PurgeCacheByAgeFrom(buildCacheRoot, []string{"go-build", "npm", "pnpm-store", "uv", "cargo-registry", "cargo-git"}, nil, olderThanDays, apply, now, guard, deadline, CachePurgeCursor{})
 	if res.Partial {
 		return res
 	}

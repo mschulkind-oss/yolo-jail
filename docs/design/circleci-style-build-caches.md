@@ -251,13 +251,7 @@ Part 1 of sealed build caching keeps Go and npm downloads warm across sealed con
   - **Where:** `internal/cli/run/seal.go`, `internal/cli/run/assemble.go`, `internal/cli/run/seal_test.go`, `internal/prune/cachepurge.go`, `internal/prune/sealedbuildcache_test.go`, `internal/cli/stores/inventory.go`. This item is code-only and does not edit `docs/design/circleci-style-build-caches.md`; frontmatter `next:`, `**Status:**`, §1 current state, and the `CBC-D1` ledger `Built` row remain pre-landing (`No`) on the branch and update after landing on trunk.
   - **Verify:** `go test -short -timeout 120s ./internal/cli/run ./internal/prune ./internal/cli/stores`; assert sealed container argvs export `PNPM_STORE_DIR` and `UV_CACHE_DIR` under `/var/cache/yolo-build`, leave `CARGO_HOME=/mise/cargo`, create `build-mise/cargo/{registry,git,.package-cache}` symlinks into `/var/cache/yolo-build/`, keep unsealed launches unchanged, and include a `TCB-Audit:` trailer if any CODEOWNERS file is touched.
 
-<!-- tillr: item id="item-build-sealed-extra-tool-caches" seat="build" paths="internal/cli/run/seal.go,internal/cli/run/assemble.go,internal/cli/run/seal_test.go,internal/prune/cachepurge.go,internal/prune/sealedbuildcache_test.go,internal/cli/stores/inventory.go" from="item-idea-c9da6e3a03" prose="2" -->
 
-- **c1:** `ensureSealedBuildCache()` creates `pnpm-store`, `uv`, `cargo-registry`, and `cargo-git` (`0o755`) plus `cargo-registry/.package-cache` (`0o644`) under `paths.SealedBuildCacheDir()`, failing loud on error (`CBC-D1`).
-- **c2:** `commonEnvBlock` sets `PNPM_STORE_DIR=/var/cache/yolo-build/pnpm-store` and `UV_CACHE_DIR=/var/cache/yolo-build/uv` on sealed container launches only, leaving `CARGO_HOME=/mise/cargo` and unsealed launches unchanged (`CBC-D1`).
-- **c3:** `sealedStores` links `<build-mise>/cargo/{registry,git,.package-cache}` to `/var/cache/yolo-build/{cargo-registry,cargo-git,cargo-registry/.package-cache}` with no nested bind mounts (`CBC-D1`).
-- **c4:** `seal_test.go` allowlists `PNPM_STORE_DIR` and `UV_CACHE_DIR` and verifies sealed launches set them while keeping `CARGO_HOME` inside `/mise/cargo` and unsealed launches untouched (`CBC-D1`).
-- **c5:** `PurgeSealedBuildCache` purges stale entries in `pnpm-store`, `uv`, `cargo-registry`, and `cargo-git` under `--cache-age` while holding `.package-cache`, and `yolo stores` updates `state.build-cache` detail text (`CBC-D1`, `CBC-D6`).
 
 ### Add build cache declarations and fuzz-tested template parser
 

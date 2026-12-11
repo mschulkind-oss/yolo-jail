@@ -43,8 +43,8 @@ var sealedEnvAllowlist = map[string]bool{
 	"MISE_PYTHON_GITHUB_ATTESTATIONS": true, "MISE_PYTHON_PRECOMPILED_FLAVOR": true,
 	"MISE_TRUSTED_CONFIG_PATHS": true, "MISE_YES": true, "NPM_CONFIG_CACHE": true, "NPM_CONFIG_PREFIX": true, "YARN_CACHE_FOLDER": true,
 	"NPM_CONFIG_FUND": true, "NPM_CONFIG_UPDATE_NOTIFIER": true, "npm_config_cache": true,
-	"OVERMIND_SOCKET": true, "RUSTUP_HOME": true, "TZ": true,
-	"VISUAL": true, "YOLO_AGENT_UPDATES": true, "YOLO_CONTEXT_DIR": true,
+	"OVERMIND_SOCKET": true, "PNPM_STORE_DIR": true, "RUSTUP_HOME": true, "TZ": true,
+	"UV_CACHE_DIR": true, "VISUAL": true, "YOLO_AGENT_UPDATES": true, "YOLO_CONTEXT_DIR": true,
 	"YOLO_CONTRACT_TAGS": true, "YOLO_DURABLE_DIR": true, "YOLO_HOST_CA_FILE": true, "YOLO_HOME_STATE": true, "YOLO_HOST_DIR": true, "YOLO_HOST_LAYERS": true,
 	"YOLO_HOST_LOOPBACK": true, "YOLO_JAIL_BACKEND": true, "YOLO_JAIL_MAIN": true, "YOLO_LAUNCH_ID": true,
 	"YOLO_PACK_ROOT": true, "YOLO_GPU_ENABLED": true, "YOLO_SETUP": true,
@@ -690,13 +690,21 @@ func TestASealedBuildsNetworkDisclosureIsWhatItsLaunchApplies(t *testing.T) {
 
 func TestSealedBuildCacheMountAndEnv(t *testing.T) {
 	// Sealed end-to-end launch: mounts paths.SealedBuildCacheDir() at /var/cache/yolo-build,
-	// creates go-build/go-mod/npm subdirs (0o755), and sets all four Go/npm cache env vars.
-	sealedArgv, _, _, _ := sealedLaunch(t, true)
+	// creates tool cache subdirs (0o755) + cargo-registry/.package-cache (0o644), symlinks
+	// build-mise/cargo/{registry,git,.package-cache}, and sets Go/npm/pnpm/uv cache env vars
+	// while keeping CARGO_HOME=/mise/cargo.
+	sealedArgv, ws, _, _ := sealedLaunch(t, true)
 	cacheRoot := paths.SealedBuildCacheDir()
-	if got := sealedBindSources(sealedArgv)["/var/cache/yolo-build"]; got != cacheRoot {
+	binds := sealedBindSources(sealedArgv)
+	if got := binds["/var/cache/yolo-build"]; got != cacheRoot {
 		t.Errorf("sealed /var/cache/yolo-build source = %q, want %q", got, cacheRoot)
 	}
-	for _, sub := range []string{"go-build", "go-mod", "npm"} {
+	for dest := range binds {
+		if strings.HasPrefix(dest, "/mise/") {
+			t.Errorf("sealed launch has nested bind mount %q under /mise", dest)
+		}
+	}
+	for _, sub := range []string{"go-build", "go-mod", "npm", "pnpm-store", "uv", "cargo-registry", "cargo-git"} {
 		info, err := os.Stat(filepath.Join(cacheRoot, sub))
 		if err != nil {
 			t.Fatalf("sealed build cache subdir %s missing: %v", sub, err)
@@ -704,12 +712,45 @@ func TestSealedBuildCacheMountAndEnv(t *testing.T) {
 		if !info.IsDir() {
 			t.Errorf("sealed build cache subdir %s is not a directory", sub)
 		}
+		if perm := info.Mode().Perm(); perm != 0o755 {
+			t.Errorf("sealed build cache subdir %s mode = %o, want 0755", sub, perm)
+		}
 	}
+	lockInfo, err := os.Stat(filepath.Join(cacheRoot, "cargo-registry", ".package-cache"))
+	if err != nil {
+		t.Fatalf("cargo-registry/.package-cache missing: %v", err)
+	}
+	if !lockInfo.Mode().IsRegular() {
+		t.Errorf("cargo-registry/.package-cache is not a regular file")
+	}
+	if perm := lockInfo.Mode().Perm(); perm != 0o644 {
+		t.Errorf("cargo-registry/.package-cache mode = %o, want 0644", perm)
+	}
+
+	miseDir := filepath.Join(paths.WorkspaceStateDir(ws), sealedMiseLeaf)
+	wantCargoLinks := map[string]string{
+		"registry":       "/var/cache/yolo-build/cargo-registry",
+		"git":            "/var/cache/yolo-build/cargo-git",
+		".package-cache": "/var/cache/yolo-build/cargo-registry/.package-cache",
+	}
+	for name, wantTarget := range wantCargoLinks {
+		gotTarget, err := os.Readlink(filepath.Join(miseDir, "cargo", name))
+		if err != nil {
+			t.Fatalf("Readlink build-mise/cargo/%s: %v", name, err)
+		}
+		if gotTarget != wantTarget {
+			t.Errorf("build-mise/cargo/%s -> %q, want %q", name, gotTarget, wantTarget)
+		}
+	}
+
 	wantEnv := map[string]string{
+		"CARGO_HOME":       "/mise/cargo",
 		"GOCACHE":          "/var/cache/yolo-build/go-build",
 		"GOMODCACHE":       "/var/cache/yolo-build/go-mod",
 		"NPM_CONFIG_CACHE": "/var/cache/yolo-build/npm",
 		"npm_config_cache": "/var/cache/yolo-build/npm",
+		"PNPM_STORE_DIR":   "/var/cache/yolo-build/pnpm-store",
+		"UV_CACHE_DIR":     "/var/cache/yolo-build/uv",
 	}
 	for k, want := range wantEnv {
 		if got, ok := envValue(sealedArgv, k); !ok || got != want {
@@ -718,7 +759,8 @@ func TestSealedBuildCacheMountAndEnv(t *testing.T) {
 	}
 
 	// Unsealed end-to-end launch: binds neither /var/cache/yolo-build nor SealedBuildCacheDir,
-	// and leaves NPM_CONFIG_CACHE at /home/agent/.cache/npm without GOCACHE/GOMODCACHE/npm_config_cache.
+	// leaves CARGO_HOME at /mise/cargo and NPM_CONFIG_CACHE at /home/agent/.cache/npm without
+	// GOCACHE/GOMODCACHE/npm_config_cache/PNPM_STORE_DIR/UV_CACHE_DIR.
 	unsealedArgv, _, _, _ := sealedLaunch(t, false)
 	if src, ok := sealedBindSources(unsealedArgv)["/var/cache/yolo-build"]; ok {
 		t.Errorf("unsealed launch unexpectedly binds /var/cache/yolo-build from %q", src)
@@ -728,10 +770,13 @@ func TestSealedBuildCacheMountAndEnv(t *testing.T) {
 			t.Errorf("unsealed launch unexpectedly binds SealedBuildCacheDir at %s", dest)
 		}
 	}
+	if got, ok := envValue(unsealedArgv, "CARGO_HOME"); !ok || got != "/mise/cargo" {
+		t.Errorf("unsealed CARGO_HOME = %q (present=%v), want /mise/cargo", got, ok)
+	}
 	if got, ok := envValue(unsealedArgv, "NPM_CONFIG_CACHE"); !ok || got != "/home/agent/.cache/npm" {
 		t.Errorf("unsealed NPM_CONFIG_CACHE = %q (present=%v), want /home/agent/.cache/npm", got, ok)
 	}
-	for _, k := range []string{"GOCACHE", "GOMODCACHE", "npm_config_cache"} {
+	for _, k := range []string{"GOCACHE", "GOMODCACHE", "npm_config_cache", "PNPM_STORE_DIR", "UV_CACHE_DIR"} {
 		if got, ok := envValue(unsealedArgv, k); ok {
 			t.Errorf("unsealed launch unexpectedly sets %s=%q", k, got)
 		}
@@ -774,6 +819,16 @@ func TestEnsureSealedBuildCacheFailsLoudly(t *testing.T) {
 	}
 	if _, err := ensureSealedBuildCache(); err == nil {
 		t.Fatal("ensureSealedBuildCache() succeeded when GlobalStorage() is a file, want error")
+	}
+
+	// Block cargo-registry/.package-cache with a directory so OpenFile fails loudly.
+	home2 := t.TempDir()
+	t.Setenv("HOME", home2)
+	if err := os.MkdirAll(filepath.Join(paths.SealedBuildCacheDir(), "cargo-registry", ".package-cache"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureSealedBuildCache(); err == nil {
+		t.Fatal("ensureSealedBuildCache() succeeded when cargo-registry/.package-cache is a directory, want error")
 	}
 }
 

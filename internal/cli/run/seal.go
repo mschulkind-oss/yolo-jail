@@ -129,24 +129,34 @@ const (
 	sealedBuildCacheContainerDir = "/var/cache/yolo-build"
 )
 
-var sealedBuildCacheSubdirs = []string{"go-build", "go-mod", "npm"}
+var sealedBuildCacheSubdirs = []string{
+	"go-build", "go-mod", "npm", "pnpm-store", "uv", "cargo-registry", "cargo-git",
+}
 
 // ensureSealedBuildCache creates the dedicated, credential-free persistent build-cache root
-// (paths.SealedBuildCacheDir) and its go-build, go-mod, and npm subdirectories (0o755) for a
-// sealed container launch (docs/design/sealed-build-cache.md SBC-D1, SBC-D4).
+// (paths.SealedBuildCacheDir), its tool cache subdirectories (0o755), and the shared Cargo
+// package-cache lock file (cargo-registry/.package-cache, 0o644) for a sealed container launch
+// (docs/design/sealed-build-cache.md SBC-D1/SBC-D4, docs/design/circleci-style-build-caches.md CBC-D1).
 func ensureSealedBuildCache() (string, error) {
 	root := paths.SealedBuildCacheDir()
 	if root == "" {
 		return "", fmt.Errorf("could not resolve sealed build cache directory (HOME is unset or root)")
 	}
-	for _, d := range append([]string{root},
-		filepath.Join(root, sealedBuildCacheSubdirs[0]),
-		filepath.Join(root, sealedBuildCacheSubdirs[1]),
-		filepath.Join(root, sealedBuildCacheSubdirs[2]),
-	) {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return "", err
+	}
+	for _, sub := range sealedBuildCacheSubdirs {
+		if err := os.MkdirAll(filepath.Join(root, sub), 0o755); err != nil {
 			return "", err
 		}
+	}
+	lockPath := filepath.Join(root, "cargo-registry", ".package-cache")
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", err
 	}
 	return root, nil
 }
@@ -204,17 +214,45 @@ func (o *Options) launchChannel(cfg *jsonx.OrderedMap, packs []*packload.Pack) (
 
 // sealedStores makes and returns a sealed build's private ~/.cache and /mise sources, under the
 // workspace's state dir. Made before the argv names them, because podman refuses a container
-// whose bind source is missing.
+// whose bind source is missing. Also symlinks <build-mise>/cargo/{registry,git,.package-cache}
+// into /var/cache/yolo-build/ so Cargo shares the sealed build cache without sharing CARGO_HOME
+// or adding nested bind mounts (CBC-D1).
 func sealedStores(workspace string) (cacheDir, miseDir string, err error) {
 	state := paths.WorkspaceStateDir(workspace)
 	cacheDir = filepath.Join(state, sealedCacheLeaf)
 	miseDir = filepath.Join(state, sealedMiseLeaf)
-	for _, d := range []string{cacheDir, miseDir} {
+	cargoDir := filepath.Join(miseDir, "cargo")
+	for _, d := range []string{cacheDir, miseDir, cargoDir} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return "", "", err
 		}
 	}
+	cargoLinks := []struct {
+		name   string
+		target string
+	}{
+		{"registry", sealedBuildCacheContainerDir + "/cargo-registry"},
+		{"git", sealedBuildCacheContainerDir + "/cargo-git"},
+		{".package-cache", sealedBuildCacheContainerDir + "/cargo-registry/.package-cache"},
+	}
+	for _, l := range cargoLinks {
+		if err := ensureSymlink(filepath.Join(cargoDir, l.name), l.target); err != nil {
+			return "", "", err
+		}
+	}
 	return cacheDir, miseDir, nil
+}
+
+func ensureSymlink(linkPath, target string) error {
+	if cur, err := os.Readlink(linkPath); err == nil && cur == target {
+		return nil
+	}
+	if _, err := os.Lstat(linkPath); err == nil {
+		if err := os.RemoveAll(linkPath); err != nil {
+			return err
+		}
+	}
+	return os.Symlink(target, linkPath)
 }
 
 // selectionNarrowed reports whether this launch carries a NARROWED SELECTION (Options.OnlyPacks): a

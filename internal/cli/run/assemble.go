@@ -1284,6 +1284,8 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 			"-e", "GOCACHE="+sealedBuildCacheContainerDir+"/go-build",
 			"-e", "GOMODCACHE="+sealedBuildCacheContainerDir+"/go-mod",
 			"-e", "npm_config_cache="+sealedBuildCacheContainerDir+"/npm",
+			"-e", "PNPM_STORE_DIR="+sealedBuildCacheContainerDir+"/pnpm-store",
+			"-e", "UV_CACHE_DIR="+sealedBuildCacheContainerDir+"/uv",
 		)
 	}
 	if in.hostTZ != "" {
