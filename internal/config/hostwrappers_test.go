@@ -139,3 +139,104 @@ func TestHostWrappersIsAKnownKey(t *testing.T) {
 		t.Error("host_wrappers is not in knownTopLevelConfigKeys")
 	}
 }
+
+func TestHostWrappersMapEnabledAndAllows(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("YOLO_VERSION", "")
+	ws := t.TempDir()
+	t.Chdir(ws)
+
+	userCfgPath := filepath.Join(home, ".config", "yolo-jail", "config.jsonc")
+	if err := os.MkdirAll(filepath.Dir(userCfgPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Map values enable host_wrappers (and host_apply_on_launch derivation).
+	for _, cfgText := range []string{
+		`{"host_wrappers": {"*": true, "flapboard": false}}`,
+		`{"host_wrappers": {"flapboard": false}}`,
+		`{"host_wrappers": {"*": false}}`,
+	} {
+		write(t, userCfgPath, cfgText)
+		if !HostWrappersEnabled() {
+			t.Errorf("HostWrappersEnabled(%s) = false, want true", cfgText)
+		}
+		if !HostApplyOnLaunchEnabled() {
+			t.Errorf("HostApplyOnLaunchEnabled(%s) = false, want true", cfgText)
+		}
+	}
+
+	// Global false blocks everything regardless of packDefault.
+	write(t, userCfgPath, `{"host_wrappers": false}`)
+	if HostWrappersAllows("claude", "claude", true) {
+		t.Error("HostWrappersAllows with host_wrappers=false = true, want false")
+	}
+
+	// Pack opt-out, bin opt-out, packDefault=false vs explicit opt-in, and wildcard.
+	write(t, userCfgPath, `{"host_wrappers": {"*": true, "mschulkind-oss/flapboard": false, "mybin": false, "optedin": true}}`)
+	cases := []struct {
+		pack, bin   string
+		packDefault bool
+		want        bool
+	}{
+		{"claude", "claude", true, true},
+		{"mschulkind-oss/flapboard", "flapboard", true, false},
+		{"otherpack", "mybin", true, false},
+		{"silentpack", "silent", false, false}, // packDefault=false beats "*": true
+		{"optedin", "optedin", false, true},    // explicit pack true beats packDefault=false
+	}
+	for _, tc := range cases {
+		if got := HostWrappersAllows(tc.pack, tc.bin, tc.packDefault); got != tc.want {
+			t.Errorf("HostWrappersAllows(%q, %q, %v) = %v, want %v", tc.pack, tc.bin, tc.packDefault, got, tc.want)
+		}
+	}
+
+	// Wildcard false with explicit pack true.
+	write(t, userCfgPath, `{"host_wrappers": {"*": false, "claude": true}}`)
+	if !HostWrappersAllows("claude", "claude", true) {
+		t.Error("HostWrappersAllows(claude) with *:false, claude:true = false, want true")
+	}
+	if HostWrappersAllows("pi", "pi", true) {
+		t.Error("HostWrappersAllows(pi) with *:false, claude:true = true, want false")
+	}
+
+	// Workspace-scope map is ignored by HostWrappersEnabled and HostWrappersAllows.
+	write(t, userCfgPath, `{"host_wrappers": false}`)
+	write(t, filepath.Join(ws, WorkspaceConfigName), `{"host_wrappers": {"*": true}}`)
+	if HostWrappersEnabled() {
+		t.Error("workspace host_wrappers map enabled HostWrappersEnabled")
+	}
+	if HostWrappersAllows("claude", "claude", true) {
+		t.Error("workspace host_wrappers map enabled HostWrappersAllows")
+	}
+}
+
+func TestValidateHostWrappersMapAndScope(t *testing.T) {
+	ws := t.TempDir()
+	t.Setenv("YOLO_VERSION", "")
+
+	for _, okText := range []string{
+		`{"host_wrappers": {"*": true, "flapboard": false}}`,
+		`{"host_wrappers": {"*": false, "claude": true}}`,
+	} {
+		var errs []string
+		validateHostWrappers(decode(t, okText), ws, &errs)
+		if len(errs) != 0 {
+			t.Errorf("validateHostWrappers(%s) errors = %v, want none", okText, errs)
+		}
+	}
+
+	var badErrs []string
+	validateHostWrappers(decode(t, `{"host_wrappers": {"flapboard": "no"}}`), ws, &badErrs)
+	if len(badErrs) == 0 || !strings.Contains(badErrs[0], "every entry must be true or false") {
+		t.Errorf("validateHostWrappers(bad map) = %v, want entry bool error", badErrs)
+	}
+
+	write(t, filepath.Join(ws, WorkspaceConfigName), `{"host_wrappers": {"flapboard": false}}`)
+	var wsErrs []string
+	validateHostWrappers(decode(t, `{"host_wrappers": {"flapboard": false}}`), ws, &wsErrs)
+	if len(wsErrs) == 0 || !strings.Contains(strings.Join(wsErrs, "\n"), "only your own config can set this") {
+		t.Errorf("validateHostWrappers(workspace map) = %v, want user-only refusal", wsErrs)
+	}
+}

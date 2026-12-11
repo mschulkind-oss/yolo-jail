@@ -137,10 +137,11 @@ confinement dial). For the
 4. **P4 — One env-composition implementation, two front doors.** `yolo host -p <profile> --
    <agent>` is the mechanism. A generated wrapper is a three-line `exec` into it, never a second
    implementation to drift. That is what makes keeping wrappers affordable.
-5. **P5 — The PATH claim is opt-in; the wrapper set is not conditional on anything.** One
+5. **P5 — The PATH claim is opt-in; the wrapper set is not conditional on resolved env.** One
    user-level decision (`host_wrappers`) enables the directory. After that a wrapper exists for
-   **every host program a selected pack installs**, unconditionally — never per-agent opt-in,
-   and never gated on the resolved environment.
+   every host program a selected pack installs unless explicitly opted out via manifest
+   `host_wrapper = false` or user-scope `host_wrappers` map (`config.HostWrappersAllows`) — never
+   gated on the resolved environment.
 6. **P6 — Blocker, launcher, wrapper: three mechanisms, three words, and "shim" is retired.**
    They sit at different `PATH` positions for different reasons, and the directory names say
    which is which: `bin/block` and `bin/launch` in a jail, `bin/wrap` on the host, and on the
@@ -1178,7 +1179,7 @@ line, pasted by the user. yolo offers no writer for it ([HE-D1](#he-d1)).
 | <a id="oq-2"></a>[**OQ-2**](#oq-2) — `yolo host -- <cmd>`, with `yolo --at host -- <cmd>` as the alias | The exec half needs a spelling that reads as a launch, and the dial keeps every notch equal. |
 | <a id="oq-3"></a>[**OQ-3**](#oq-3) — `yolo host env` emits POSIX `export` by default, with JSON for tooling | Shell-specific emitters are not refused, just not built until asked for. |
 | <a id="oq-4"></a>[**OQ-4**](#oq-4) — `apply` reports actions, `check` reports state, and `--shell-init` writes on request | An observation `apply` cannot make reliably must not gate what it prints; the actions-vs-state split is what the two commands are for. The `--shell-init` half is withdrawn by [HE-D1](#he-d1). |
-| <a id="oq-5"></a>[**OQ-5**](#oq-5) — every host program a selected pack installs gets a wrapper, unconditionally | The wrap dir is an addressable launch surface; a path that exists on some machines and not others is not one. Overrules an earlier "only when the resolved env is non-empty" leaning. |
+| <a id="oq-5"></a>[**OQ-5**](#oq-5) — every host program a selected pack installs gets a wrapper unless explicitly opted out | The wrap dir is an addressable launch surface, never gated on resolved env. Revised 2026-12-11 (`YOLO-JAIL-21` / `host-wrappers-opt-out.md`): programs may opt out explicitly via manifest `host_wrapper = false` or user-scope `host_wrappers` map (`config.HostWrappersAllows`). |
 | <a id="oq-6"></a>[**OQ-6**](#oq-6) — the wrap dir is hardcoded under the existing host state root, not `XDG_DATA_HOME` | This repo follows the XDG *layout* and honors no XDG *variable* anywhere, so honoring one for a single new directory would make it the only path in the tree that moves when the variable is set. A cache dir would be worse: an evicted `PATH` entry is a silently broken `claude`. |
 | <a id="oq-7"></a>[**OQ-7**](#oq-7) — `yolo apply --host` is REMOVED, not deprecated | Three spellings for one operation was the problem, and a deprecation message keeps the third spelling alive. Sweep prose with an allowlist, never with a blind substitution: docs that record what shipped *at the time* must keep the old spelling. |
 | <a id="he-d2"></a>[**HE-D2**](#he-d2) — one cause, one row in `yolo check`'s host wrappers section (2026-09-27, maintainer ruling) | The ruling, verbatim, on a section printing two warnings for one wrapper directory missing from `PATH`: *"also why are ther emultiple wranings? this is very hard to read."* The second warning was the `host_apply_on_launch` row saying the sync cannot fire and pointing at "the rows below" for the fix. The key's state now rides on the row whose cause stops it, and that row still names everything the pair named: the cause, the fix line, the unwrapped bare command, the absolute-path fallback, and that the key is on. "One cause, one row" is the implementer's phrasing of the ruling and applies [report tiers' P1](report-tiers.md#principles), one fact once, to `yolo check`. The same audit applied it to two other `yolo check` findings that counted one cause twice: no container runtime answering, and a Claude OAuth broker missing both of the certificates `--init-ca` mints together. A stopped runtime used to be three rows: a `[WARN]` and a `[FAIL]` with the same start hint in the Container Runtime section, then a Merged Configuration `[FAIL]` saying no runtime was on `PATH`. A missing one was two, "No container runtime installed" and that same Merged Configuration `[FAIL]`. The Container Runtime section's `[FAIL]` is now the one finding, and Merged Configuration prints a dim line pointing back at it. A native runtime named on a host that cannot run it is a different cause and keeps its own `[FAIL]`. A review then found a third: a running jail whose host-services directory is gone printed a `[FAIL]` per loophole, with remedies that disagreed. It is one `[FAIL]` per jail now, naming the directory and the loopholes it takes down. |
@@ -1194,7 +1195,7 @@ explains what each of these is for; this table is the only place the values them
 
 | Value | Setting | Defined in |
 | :--- | :--- | :--- |
-| Opt-in key | `host_wrappers` (boolean, user scope) — **unset DERIVES from `host_management`: on at `"own"`, off otherwise.** An explicit `false` wins; the unset key (`"none"`) does not derive | `config.HostWrappersEnabled`, documented by `yolo config-ref` |
+| Opt-in key | `host_wrappers` (boolean or `{ "*" = true, "<pack>" = false }` map, user scope) — **unset DERIVES from `host_management`: on at `"own"`, off otherwise.** An explicit `false` wins; the unset key (`"none"`) does not derive | `config.HostWrappersEnabled`, `config.HostWrappersAllows`, documented by `yolo config-ref` |
 | Host wrapper dir | `<host state>/bin/wrap` | `paths.WrapDir`, `paths.WrapDirUnder` |
 | Generated-bin parent | `<host state>/bin` | `paths.GeneratedBinDir` |
 | Jail blocker dir (first on PATH) | `~/.yolo/bin/block` | `entrypoint.BootPath` |

@@ -479,7 +479,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 35. **Gate and `test-fast` performance hardening** (`item-request-dd0a810ebc`, `item-part-486e7869...`, `defect-625dc1693ab1`): build `cmd/yolo` once with `-trimpath` and parallelize independent `internal/callbroker` tests to stop 1800s `test-fast` timeouts, and resolve `go test -race` CPU-starvation timeouts in `internal/cli/run` under heavy parallel load.
 
-36. [Per-program opt-out from `host_wrappers`](../design/host-wrappers-opt-out.md) (`YOLO-JAIL-21`): allow users or packs (such as `flapboard`) to exclude specific non-agent programs from `~/.local/share/yolo-jail/bin/wrap` without disabling `host_wrappers` globally for coding agents; waits on owner rulings for [`OQ-HW1`](../design/host-wrappers-opt-out.md#OQ-HW1), [`OQ-HW2`](../design/host-wrappers-opt-out.md#OQ-HW2), and [`OQ-HW3`](../design/host-wrappers-opt-out.md#OQ-HW3) before amending [`host-agent-environment.md`](../reference/host-agent-environment.md) Principle P5 and [`OQ-5`](../reference/host-agent-environment.md#oq-5).
+36. [Per-program opt-out from `host_wrappers`](../design/host-wrappers-opt-out.md) (`YOLO-JAIL-21`): built under owner direction ([`OQ-HW1`](../design/host-wrappers-opt-out.md#OQ-HW1) = A, [`OQ-HW2`](../design/host-wrappers-opt-out.md#OQ-HW2) = C, [`OQ-HW3`](../design/host-wrappers-opt-out.md#OQ-HW3) = B + per-binary fallback) with `host_wrapper = false` on `[[program]]` / `kind: "program"` and user-scope boolean-or-map `host_wrappers` (`config.HostWrappersAllows`), pending graduation into [`host-agent-environment.md`](../reference/host-agent-environment.md).
 
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 

@@ -363,7 +363,7 @@ func (o *Options) observeWrappers(dir string) wrapperState {
 	st.names, st.dirErr = wrapperNames(dir)
 	if o.selectedPacksKnown {
 		st.binsKnown = true
-		st.bins = hostwrap.Bins(o.selectedPacks)
+		st.bins = hostwrap.BinsFiltered(o.selectedPacks, config.HostWrappersAllows)
 		// The yolo is this check's own, which decides only Rewritten; completeness reads Added.
 		if plan, err := hostwrap.PlanFor(dir, hostwrap.Running(o.Getenv("PATH")), st.bins); err == nil {
 			st.missing = plan.Added

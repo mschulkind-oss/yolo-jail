@@ -640,8 +640,10 @@ func validateHostWrappers(config *jsonx.OrderedMap, workspace string, errs *[]st
 		// the workspace config has none either — no re-read needed.
 		return
 	}
-	if v != nil && !isBool(v) {
-		add(errs, "config."+hostWrappersKey+": expected true or false (got "+pyReprValue(v)+")")
+	if v != nil {
+		if prob := packBoolPolicyProblem(v); prob != "" {
+			add(errs, "config."+hostWrappersKey+": "+prob)
+		}
 	}
 
 	// Scope: the key is READ from the user config directly (HostWrappersEnabled), so a

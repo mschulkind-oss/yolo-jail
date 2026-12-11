@@ -535,6 +535,15 @@ type Install struct {
 	// surface's derive composes, nil when it declares none. The LaunchSelection type carries the
 	// grammar; `yolo host --` is its one reader (docs/design/model-lists-and-pickers.md MM-D30).
 	LaunchSelection *LaunchSelection `json:"launch_selection,omitempty"`
+	// HostWrapper sets the pack-declared default for whether `yolo host apply` generates a host
+	// PATH wrapper shim for this program (true when nil or true; false to omit by default).
+	HostWrapper *bool `json:"host_wrapper,omitempty"`
+}
+
+// HostWrapperDefault reports whether this program is eligible for a host PATH wrapper by
+// default (true unless the manifest explicitly declares host_wrapper = false).
+func (in Install) HostWrapperDefault() bool {
+	return in.HostWrapper == nil || *in.HostWrapper
 }
 
 // Refresh declares a program's PRE-LAUNCH REFRESH — a term coined here (2026-09-25) for the

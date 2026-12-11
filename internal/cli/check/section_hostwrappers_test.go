@@ -11,6 +11,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostwrap"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
 // hostWrappersFixture sets up a temp HOME with a user config and (optionally) generated
@@ -1530,5 +1532,36 @@ func TestHostManagementNoneRemedyNamesATOMLUsersConfigToml(t *testing.T) {
 	}
 	if strings.Contains(out, "config.jsonc") {
 		t.Errorf("a TOML user's remedy names config.jsonc:\n%s", out)
+	}
+}
+
+func TestObserveWrappersSkipsExcludedPackAndProgram(t *testing.T) {
+	o, r, buf := hostManagementFixture(t, `{"host_management": "own", "host_wrappers": {"*": true, "flapboard": false}}`, []string{"claude"}, "<WRAP>")
+	f := false
+	o.selectedPacksKnown = true
+	o.selectedPacks = []*packload.Pack{
+		{
+			Name: "claude",
+			Decl: &packdecl.Manifest{Name: "claude", Contributes: []packdecl.Contribution{
+				{Kind: packdecl.KindProgram, Bin: "claude", Via: "npm", Package: "claude"},
+			}},
+		},
+		{
+			Name: "flapboard",
+			Decl: &packdecl.Manifest{Name: "flapboard", Contributes: []packdecl.Contribution{
+				{Kind: packdecl.KindProgram, Bin: "flapboard", Via: "npm", Package: "flapboard"},
+			}},
+		},
+		{
+			Name: "silent",
+			Decl: &packdecl.Manifest{Name: "silent", Contributes: []packdecl.Contribution{
+				{Kind: packdecl.KindProgram, Bin: "silent", Via: "npm", Package: "silent", HostWrapper: &f},
+			}},
+		},
+	}
+	o.sectionHostWrappers(r)
+	out := buf.String()
+	if strings.Contains(out, "flapboard") || strings.Contains(out, "silent") || strings.Contains(out, "missing") {
+		t.Errorf("sectionHostWrappers flagged excluded wrappers as missing:\n%s", out)
 	}
 }

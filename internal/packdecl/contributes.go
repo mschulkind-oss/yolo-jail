@@ -537,6 +537,9 @@ type Contribution struct {
 	// see the LaunchSelection type, in packdecl.go, which carries the grammar;
 	// docs/design/model-lists-and-pickers.md MM-D30). `program` only, any `via`.
 	LaunchSelection *LaunchSelection `json:"launch_selection,omitempty"`
+	// HostWrapper sets the pack-declared default for whether `yolo host apply` generates a host
+	// PATH wrapper shim for this program (`program` only).
+	HostWrapper *bool `json:"host_wrapper,omitempty"`
 	// After, as `"host:<path>"` on a `briefing`, prepends the user's own host file to the
 	// destination's composed briefing — in a jail (run.briefingHostOverlay →
 	// jailcontent.PrependHostBriefing) and at `yolo host apply` (entrypoint.hostBriefingOverlay,
@@ -1712,6 +1715,10 @@ func (m *Manifest) InstallContributions() []Install {
 		in.LaunchSelection = c.LaunchSelection.clone()
 		if in.LaunchSelection != nil && !c.IsFork() {
 			in.LaunchSelection.Computed = m.launchComputedFor(c.Bin)
+		}
+		if c.HostWrapper != nil {
+			hw := *c.HostWrapper
+			in.HostWrapper = &hw
 		}
 		switch c.Via {
 		case "npm":
@@ -4990,6 +4997,11 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	problems = append(problems, modelMenuProblems(label, c)...)
 	// `launch_selection` is a program's alone: it hands one launch of the program its selection.
 	problems = append(problems, launchSelectionProblems(label, c)...)
+	if c.HostWrapper != nil && c.Kind != KindProgram {
+		problems = append(problems, fmt.Sprintf(
+			"%s: kind %q does not take \"host_wrapper\" — only \"program\" installs a binary "+
+				"that yolo host apply can wrap", label, c.Kind))
+	}
 	// `exact_menu_refuses` is a program's alone: it says how that program's model menu narrows.
 	problems = append(problems, exactMenuProblems(label, c)...)
 	// `agent_files` is a program's alone: it names files that program's env derive composes.

@@ -61,11 +61,59 @@ func HostWrappersEnabled() bool {
 // rather than the coincidence, and it stays.
 func hostWrappersValue(cfg *jsonx.OrderedMap) bool {
 	if v, present := cfg.Get(hostWrappersKey); present && v != nil {
-		b, ok := v.(bool)
-		return ok && b
+		if b, ok := v.(bool); ok {
+			return b
+		}
+		if _, ok := asMap(v); ok {
+			return true
+		}
+		return false
 	}
 	mode, declared := hostManagementValue(cfg)
 	return declared && mode == HostManagementOwn
+}
+
+// HostWrappersAllows reports whether a program `bin` installed by `pack` should receive a host
+// PATH wrapper, given its manifest `packDefault` (`host_wrapper`, true by default).
+//
+// Reads ONLY from user scope (UserScopeConfigOrEmpty) for the security reason above: workspace
+// config can never add or remove executables on the user's host PATH.
+func HostWrappersAllows(pack, bin string, packDefault bool) bool {
+	return hostWrappersAllows(UserScopeConfigOrEmpty(), pack, bin, packDefault)
+}
+
+func hostWrappersAllows(cfg *jsonx.OrderedMap, pack, bin string, packDefault bool) bool {
+	if !hostWrappersValue(cfg) {
+		return false
+	}
+	if v, present := cfg.Get(hostWrappersKey); present && v != nil {
+		if m, ok := asMap(v); ok {
+			if pack != "" {
+				if pv, has := m.Get(pack); has {
+					if b, ok := pv.(bool); ok {
+						return b
+					}
+				}
+			}
+			if bin != "" && bin != pack {
+				if bv, has := m.Get(bin); has {
+					if b, ok := bv.(bool); ok {
+						return b
+					}
+				}
+			}
+			if !packDefault {
+				return false
+			}
+			if wv, has := m.Get("*"); has {
+				if b, ok := wv.(bool); ok {
+					return b
+				}
+			}
+			return true
+		}
+	}
+	return packDefault
 }
 
 // UserScopeConfig loads ONLY the machine-wide user config (plus its own

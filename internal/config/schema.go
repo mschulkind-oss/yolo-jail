@@ -658,7 +658,7 @@ func legacySchemaType(path string) SchemaType {
 		return SchemaTypeList
 	case "mounts.*.optional", "programs.autoprune", "programs.overrides.*.prebuilt", "profiles.*.enforce_models",
 		"gpu.enabled", "gpu.seccomp_unconfined", "gpu.vaapi", "providers.*.models_only", "providers.*.models.*.reasoning", "loopholes.*.enabled",
-		"host_floor.*", "workspace_packs.*":
+		"host_floor.*", "host_wrappers.*", "workspace_packs.*":
 		return SchemaTypeBoolean
 	case "providers.*.models.*.context_window", "providers.*.models.*.max_tokens",
 		"providers.*.models.*.cost.input", "providers.*.models.*.cost.output",

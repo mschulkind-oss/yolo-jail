@@ -1,9 +1,9 @@
 ---
 title: "Per-program opt-out from host_wrappers"
 date: 2026-12-10
-status: draft
-stage: DESIGN
-next: "Owner ruling on OQ-HW1, OQ-HW2, and OQ-HW3 before amending host-agent-environment.md (P5 / OQ-5) and implementing"
+status: accepted
+stage: BUILT
+next: "Graduate into docs/reference/host-agent-environment.md after exercising host_wrappers opt-out in a live host apply"
 tags: [host, wrappers, config, packs]
 summary: "Draft design for allowing a user or pack to exclude specific programs from ~/.local/share/yolo-jail/bin/wrap without disabling host_wrappers globally, surfacing the collision with host-agent-environment.md Principle P5 and OQ-5 for owner ruling."
 design-audit:
@@ -16,7 +16,7 @@ design-audit:
 
 # Per-program opt-out from `host_wrappers`
 
-**Status:** 2026-12-10. Draft for owner ruling; nothing built. Evidence verified at `7ebac43d8`.
+**Status:** 2026-12-11. Built under owner direction on `YOLO-JAIL-21` ([`OQ-HW1`](#OQ-HW1) = A, [`OQ-HW2`](#OQ-HW2) = C, [`OQ-HW3`](#OQ-HW3) = B with per-binary fallback).
 
 > **In short.** Under `host_management = "own"`, `host_wrappers` wraps every program declared by every selected pack unconditionally, which lets a pack's CLI shadow a locally deployed host binary in `~/.local/bin` while turning `host_wrappers = false` globally drops the `claude`/`pi` wrappers that deliver provider credentials. Adding a per-program opt-out requires revising [`host-agent-environment.md`](../reference/host-agent-environment.md) Principle P5 and [`OQ-5`](../reference/host-agent-environment.md#oq-5) and choosing the opt-out surface.
 
@@ -75,7 +75,7 @@ If [OQ-HW1](#OQ-HW1) is approved, the design keeps every existing security and b
 
 ## 4. Open Questions
 
-1. 💬 **OQ-HW1: Should `host_wrappers` allow excluding specific programs (or packs) from the wrapper directory, revising [`OQ-5`](../reference/host-agent-environment.md#oq-5) and Principle P5?**
+1. ✅ **OQ-HW1: Should `host_wrappers` allow excluding specific programs (or packs) from the wrapper directory, revising [`OQ-5`](../reference/host-agent-environment.md#oq-5) and Principle P5?**
 
    A user has `host_management = "own"` (which enables `host_wrappers` automatically) and selects a pack whose `[[program]]` installs a non-agent CLI (`flapboard`) that they already deploy locally into `~/.local/bin/flapboard` beside a host daemon. Today [`host-agent-environment.md`](../reference/host-agent-environment.md) Principle P5 and [`OQ-5`](../reference/host-agent-environment.md#oq-5) require a wrapper for every selected pack's program unconditionally, so `~/.local/share/yolo-jail/bin/wrap/flapboard` shadows `~/.local/bin/flapboard` and setting `host_wrappers = false` would drop the `claude`/`pi` wrappers that carry Bedrock credentials. Allowing an explicit opt-out relaxes [`OQ-5`](../reference/host-agent-environment.md#oq-5)'s unconditional rule, while keeping [`OQ-5`](../reference/host-agent-environment.md#oq-5) intact leaves no per-program escape hatch.
 
@@ -87,9 +87,9 @@ If [OQ-HW1](#OQ-HW1) is approved, the design keeps every existing security and b
    _Leaning:_ A (Allow explicit opt-out) — [`OQ-5`](../reference/host-agent-environment.md#oq-5) rejected implicit env-gated wrapper sets; an explicit opt-out resolves real host `PATH` shadowing without reintroducing env-dependent wrapper generation.
 
    **Answer:**
-   > _(empty — fill in when decided)_
+   > **Option A** (owner directed direct implementation of `YOLO-JAIL-21`, 2026-12-11): allow explicit per-pack/per-program opt-out from `bin/wrap/` while keeping wrapper generation independent of resolved environment variables.
 
-2. 💬 **OQ-HW2: Where should the wrapper opt-out be declared — user-scope config, pack manifest (`[[program]]`), or both?**
+2. ✅ **OQ-HW2: Where should the wrapper opt-out be declared — user-scope config, pack manifest (`[[program]]`), or both?**
 
    If [OQ-HW1](#OQ-HW1) permits excluding a program from `bin/wrap/`, the exclusion can be owned by the user on a specific machine, by the pack author in `pack.toml`, or by both. One user may deploy `flapboard` locally into `~/.local/bin` while another user of the same pack wants yolo's wrapper; conversely, a pack author may ship a jail-only helper CLI that no host user wants wrapped.
 
@@ -102,9 +102,9 @@ If [OQ-HW1](#OQ-HW1) is approved, the design keeps every existing security and b
    _Leaning:_ A (User-scope config only) — whether a host already has a locally deployed binary in `~/.local/bin` is a per-machine fact, and user-scope config already owns `host_wrappers`, `host_floor`, and `host_path`.
 
    **Answer:**
-   > _(empty — fill in when decided)_
+   > **Option C** (owner directed direct implementation of `YOLO-JAIL-21`, 2026-12-11): support both `host_wrapper = false` on `[[program]]` / `kind: "program"` in pack manifests and user-scope `host_wrappers` overrides (`config.HostWrappersAllows`).
 
-3. 💬 **OQ-HW3: What user-scope config shape and granularity should express the opt-out?**
+3. ✅ **OQ-HW3: What user-scope config shape and granularity should express the opt-out?**
 
    Today `host_wrappers` is a user-scope boolean (`true` or `false`, unset derived from `host_management = "own"`), whereas `host_floor` (`internal/config/hostfloor.go`) and `agent_updates` use a boolean-or-map shape keyed by pack name (`false` or `{ "*" = true, "<pack>" = false }`) read by `entrypoint.PackPolicyAllows` and edited via `yolo config set host_floor.<pack> false --user`. The operator's request instead sketched `host_wrappers = { except = ["flapboard"] }` keyed by binary name. Choosing the shape decides both config ergonomics and whether exclusion is per-pack or per-binary.
 
@@ -117,4 +117,4 @@ If [OQ-HW1](#OQ-HW1) is approved, the design keeps every existing security and b
    _Leaning:_ B (Boolean-or-map shape matching `host_floor`) — reuses the existing `PackPolicyAllows` reader and `yolo config set host_wrappers.<pack> false --user` idiom without inventing a second opt-out syntax.
 
    **Answer:**
-   > _(empty — fill in when decided)_
+   > **Option B with per-binary fallback** (owner directed direct implementation of `YOLO-JAIL-21`, 2026-12-11): `host_wrappers` accepts a boolean or a `host_floor`-style map (`{ "*" = true, "<pack-or-bin>" = false }`) checked by `config.HostWrappersAllows` (pack name first, then binary name, then manifest `host_wrapper` default, then `"*"`), enabling `yolo config set host_wrappers.<pack> false --user`.
