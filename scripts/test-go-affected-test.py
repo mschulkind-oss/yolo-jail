@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression checks for scripts/go-affected-test.py."""
 import importlib.util
+import json
 import os
 import stat
 import subprocess
@@ -11,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "go-affected-test.py"
+DECL = ROOT / "tools" / "gate" / "checks" / "go-affected.json"
 
 spec = importlib.util.spec_from_file_location("go_affected", SCRIPT)
 ga = importlib.util.module_from_spec(spec)
@@ -190,6 +192,51 @@ class Run(unittest.TestCase):
         write(self.repo, "internal/d/d.go", "package d\n\nvar V = 2\n")
         commit(self.repo)
         r = self.run_script("HEAD~1", "HEAD")
+        self.assertNotEqual(r.returncode, 0)
+
+
+class Declaration(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = make_repo(self.tmp.name)
+
+    def run_declared(self, *extra):
+        decl = json.loads(DECL.read_text())
+        cmd = [sys.executable if a == "python3" else (str(ROOT / a) if (ROOT / a).is_file() else a)
+               for a in decl["command"]]
+        env = {k: v for k, v in os.environ.items() if k != "GOROOT"}
+        return subprocess.run([*cmd, *extra], cwd=self.repo, text=True, capture_output=True, env=env)
+
+    def test_declaration_is_change_scoped_and_fast(self):
+        decl = json.loads(DECL.read_text())
+        self.assertEqual(decl["id"], "go-affected")
+        self.assertEqual(decl["scope"], "change")
+        self.assertEqual(decl["tier"], "fast")
+        self.assertEqual(decl["budget_ms"], 120000)
+        self.assertEqual(decl["command"], ["python3", "scripts/go-affected-test.py"])
+        for r in ("cmd/", "internal/", "packs/", "go.mod", "go.sum", "vendor/",
+                  "scripts/go-affected-test.py", "scripts/go_packages.py", "scripts/tmp-leak-gate.py"):
+            self.assertIn(r, decl["reads"])
+
+    def test_declared_command_skips_a_non_go_change(self):
+        write(self.repo, "docs/readme.md", "changed\n")
+        commit(self.repo)
+        r = self.run_declared()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("skipping", r.stdout)
+
+    def test_declared_command_tests_affected_packages(self):
+        write(self.repo, "internal/a/a.go", pkg("a") + "\nvar W = 2\n")
+        commit(self.repo)
+        r = self.run_declared()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("testing 4 package(s)", r.stdout)
+
+    def test_declared_command_fails_on_a_failing_test(self):
+        write(self.repo, "internal/d/d.go", "package d\n\nvar V = 2\n")
+        commit(self.repo)
+        r = self.run_declared("HEAD~1", "HEAD")
         self.assertNotEqual(r.returncode, 0)
 
 

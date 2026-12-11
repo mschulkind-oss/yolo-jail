@@ -1,0 +1,19 @@
+{
+  "id": "go-affected",
+  "label": "Short Go tests for the packages a change can affect",
+  "command": ["python3", "scripts/go-affected-test.py"],
+  "scope": "change",
+  "tier": "fast",
+  "budget_ms": 120000,
+  "reads": [
+    "cmd/",
+    "internal/",
+    "packs/",
+    "go.mod",
+    "go.sum",
+    "vendor/",
+    "scripts/go-affected-test.py",
+    "scripts/go_packages.py",
+    "scripts/tmp-leak-gate.py"
+  ]
+}
