@@ -451,6 +451,42 @@ func (s *Sources) FilePaths(path string) []string {
 	return out
 }
 
+// FileLabels returns the distinct file labels (e.g. "~/.config/yolo-jail/personal.toml")
+// recorded anywhere in s, in traversal order.
+func (s *Sources) FileLabels() []string {
+	if s == nil || s.root == nil {
+		return nil
+	}
+	seenNodes := make(map[*srcNode]bool)
+	seenLabels := make(map[string]bool)
+	var out []string
+	var walk func(n *srcNode)
+	walk = func(n *srcNode) {
+		if n == nil || seenNodes[n] {
+			return
+		}
+		seenNodes[n] = true
+		for _, w := range n.writers {
+			label := w.host
+			if label == "" && w.file != nil {
+				label = w.file.label()
+			}
+			if label != "" && !seenLabels[label] {
+				seenLabels[label] = true
+				out = append(out, label)
+			}
+		}
+		for _, child := range n.keys {
+			walk(child)
+		}
+		for _, child := range n.elems {
+			walk(child)
+		}
+	}
+	walk(s.root)
+	return out
+}
+
 // ClearsList reports whether the highest-precedence entry at path (spelled "config.<key>")
 // is an explicit list reset (such as TOML `[]`).
 func (s *Sources) ClearsList(path string) bool {

@@ -163,6 +163,9 @@ type Options struct {
 	SkipEnsureStorage bool
 	// IsMacOS overrides the compile-time platform (macOS-stubbed fixtures).
 	IsMacOS bool
+	// SummarizeUserWarnings suppresses individual user-level config warnings (e.g. from
+	// personal.toml) during `yolo request`'s post-write check, printing a one-line summary instead.
+	SummarizeUserWarnings bool
 	// Geteuid and PathIsDir are two of the macos-user launch's precondition probes
 	// (macosuser.LaunchProbes) that no other section needs. nil => os.Geteuid and an
 	// os.Stat that reports a directory.

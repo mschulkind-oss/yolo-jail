@@ -3,9 +3,11 @@ package cli
 import (
 	"fmt"
 	"io"
+	"path/filepath"
 	"regexp"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/configedit"
 )
 
@@ -14,7 +16,50 @@ import (
 // distinct explanation and fix once, with the model rows it applies to listed under it, so an
 // unrelated one-key edit over a config with many alike problems is not a wall of repeated text.
 func writeConfigEditPreexisting(errw io.Writer, result configedit.TargetedResult) {
-	problems := result.Preexisting
+	writeConfigEditPreexistingProblems(errw, result.Preexisting)
+}
+
+// writeConfigEditPreexistingForRequest prints workspace-relevant preexisting problems and summarizes
+// unrelated personal.toml problems into one note line.
+func writeConfigEditPreexistingForRequest(errw io.Writer, result configedit.TargetedResult) {
+	if len(result.Preexisting) == 0 {
+		return
+	}
+	var personalLabels []string
+	for _, label := range config.UserScopeSources().FileLabels() {
+		if filepath.Base(label) == "personal.toml" {
+			personalLabels = append(personalLabels, label)
+		}
+	}
+	var relevant []string
+	suppressed := 0
+	for _, p := range result.Preexisting {
+		if matchesAnyFileLabel(p, personalLabels) || strings.Contains(p, "personal.toml:") {
+			suppressed++
+			continue
+		}
+		relevant = append(relevant, p)
+	}
+	writeConfigEditPreexistingProblems(errw, relevant)
+	if suppressed > 0 {
+		noun := "warning"
+		if suppressed != 1 {
+			noun = "warnings"
+		}
+		fmt.Fprintf(errw, "note: %d unrelated personal.toml %s omitted (run `yolo config check` to inspect).\n", suppressed, noun)
+	}
+}
+
+func matchesAnyFileLabel(msg string, labels []string) bool {
+	for _, label := range labels {
+		if strings.HasPrefix(msg, label+":") || strings.Contains(msg, " "+label+":") || strings.Contains(msg, label+" on the host") {
+			return true
+		}
+	}
+	return false
+}
+
+func writeConfigEditPreexistingProblems(errw io.Writer, problems []string) {
 	switch len(problems) {
 	case 0:
 		return

@@ -472,3 +472,23 @@ func TestAPlainReadKeepsNoRecord(t *testing.T) {
 			"means the plain read is building the record it discards", plain, recorded, floor)
 	}
 }
+
+func TestSourcesFileLabels(t *testing.T) {
+	var nilSrc *Sources
+	if got := nilSrc.FileLabels(); got != nil {
+		t.Fatalf("(*Sources)(nil).FileLabels() = %v, want nil", got)
+	}
+	_, dir := sourcesHome(t)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	write(t, filepath.Join(dir, "config.toml"), "include_if_found = [\"personal.toml\"]\npacks = [\"git\"]\n")
+	write(t, filepath.Join(dir, "personal.toml"), "[allow.git]\nalways = [\"fetch\"]\n")
+	_, src, err := UserScopeConfigWithSources(false, func(string) {})
+	if err != nil {
+		t.Fatalf("UserScopeConfigWithSources: %v", err)
+	}
+	got := src.FileLabels()
+	want := []string{"~/.config/yolo-jail/config.toml", "~/.config/yolo-jail/personal.toml"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("FileLabels() = %v, want %v", got, want)
+	}
+}

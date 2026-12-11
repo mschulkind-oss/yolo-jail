@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
@@ -112,9 +113,23 @@ func ConfigCheck(opts Options) int {
 			return config.LoadSelectableProfiles(nil, merged, selected)
 		}, func() []*packload.Pack { return selection.Packs() })...)
 	collisionFindings := selectedPackCollisionFindings(selection.Packs())
+	suppressedUser := 0
+	if opts.SummarizeUserWarnings {
+		suppressedUser = len(src.orNone().userNotices)
+		var suppressedMerged int
+		warnings, suppressedMerged = filterUserConfigWarnings(warnings, src.orNone().user, src.orNone().workspace)
+		suppressedUser += suppressedMerged
+	}
 	r.sectionHeader("Merged Configuration")
 	for _, msg := range warnings {
 		r.warn(termsafe.VisibleLines(msg), configNote(msg, opts.Workspace, configRecheck(r.mode)))
+	}
+	if suppressedUser > 0 {
+		noun := "warnings"
+		if suppressedUser == 1 {
+			noun = "warning"
+		}
+		r.note(fmt.Sprintf("%d unrelated personal.toml %s suppressed (run `yolo config check` to inspect).", suppressedUser, noun))
 	}
 	for _, msg := range errors {
 		r.fail(termsafe.VisibleLines(msg), configNote(msg, opts.Workspace, configRecheck(r.mode)))
@@ -194,6 +209,36 @@ func finishConfigCheck(opts Options, r *reporter) int {
 		rc = 1
 	}
 	return finish(opts.Stdout, opts.Stderr, opts.Format, r, rc)
+}
+
+func filterUserConfigWarnings(warnings []string, userSrc, wsSrc *config.Sources) (kept []string, suppressed int) {
+	wsLabels := make(map[string]bool)
+	for _, label := range wsSrc.FileLabels() {
+		wsLabels[label] = true
+	}
+	var userLabels []string
+	for _, label := range userSrc.FileLabels() {
+		if !wsLabels[label] && filepath.Base(label) == "personal.toml" {
+			userLabels = append(userLabels, label)
+		}
+	}
+	for _, msg := range warnings {
+		if warningMatchesAnyLabel(msg, userLabels) || strings.Contains(msg, "personal.toml:") {
+			suppressed++
+			continue
+		}
+		kept = append(kept, msg)
+	}
+	return kept, suppressed
+}
+
+func warningMatchesAnyLabel(msg string, labels []string) bool {
+	for _, label := range labels {
+		if strings.HasPrefix(msg, label+":") || strings.Contains(msg, " "+label+":") || strings.Contains(msg, label+" on the host") {
+			return true
+		}
+	}
+	return false
 }
 
 // configPackCoverage reports only gaps that prevent reading selected fetched-pack declarations.

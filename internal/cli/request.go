@@ -281,13 +281,18 @@ func requestCapabilityEdit(decl config.ReadableBrokerDeclaration, subject, capab
 	}
 }
 
+func requestNamedVerbEditUnless(workspace, key string, action configedit.Action, value any, choice config.EditTargetChoice, dryRun bool, out, errw io.Writer) int {
+	return namedVerbEditSeededWithOptions(requestConvertFirst, workspace, key, action, value, nil, nil, choice, dryRun,
+		configEditOptions{postWriteCheck: !dryRun, summarizeUserWarnings: true, offerGitExclude: true}, out, errw)
+}
+
 // requestWriteEdit writes one request into the file choice selects: an append to the list at key,
 // or the yes/no set to true.
 func requestWriteEdit(workspace, key, verb, value string, choice config.EditTargetChoice, dryRun bool, out, errw io.Writer) int {
 	if verb == "add" {
-		return namedVerbEditUnless(requestConvertFirst, workspace, key, configedit.Append, value, choice, dryRun, !dryRun, out, errw)
+		return requestNamedVerbEditUnless(workspace, key, configedit.Append, value, choice, dryRun, out, errw)
 	}
-	return namedVerbEditUnless(requestConvertFirst, workspace, key, configedit.Set, true, choice, dryRun, !dryRun, out, errw)
+	return requestNamedVerbEditUnless(workspace, key, configedit.Set, true, choice, dryRun, out, errw)
 }
 
 // requestApprovalLine is the host step after a written request. Approving the project's change
@@ -351,8 +356,8 @@ func requestLoopholeKind(workspace string, decl config.LoopholeGrantDeclaration,
 	if g.Valued {
 		rc = requestAppendValues(workspace, key, values, dryRun, out, errw)
 	} else {
-		rc = namedVerbEditUnless(requestConvertFirst, workspace, key, configedit.Set, true,
-			config.EditTargetChoice{Kind: config.EditTargetProject}, dryRun, !dryRun, out, errw)
+		rc = requestNamedVerbEditUnless(workspace, key, configedit.Set, true,
+			config.EditTargetChoice{Kind: config.EditTargetProject}, dryRun, out, errw)
 	}
 	if dryRun {
 		return rc
@@ -408,7 +413,11 @@ func requestAppendValues(workspace, key string, values []string, dryRun bool, ou
 			fmt.Fprint(errw, configEditRefusal(err))
 			return 1
 		}
-		return applyConfigEdit(workspace, resolved, added, dryRun, out, errw, !dryRun)
+		return applyConfigEditWithOptions(workspace, resolved, added, dryRun, out, errw, configEditOptions{
+			postWriteCheck:        !dryRun,
+			summarizeUserWarnings: true,
+			offerGitExclude:       true,
+		})
 	}
 	for _, v := range values {
 		m := configedit.Mutation{Action: configedit.Append, Path: path, Value: v}
@@ -417,14 +426,17 @@ func requestAppendValues(workspace, key string, values []string, dryRun bool, ou
 			fmt.Fprint(errw, configEditRefusal(err))
 			return 1
 		}
-		if rc := applyConfigEdit(workspace, resolved, m, dryRun, out, errw, false); rc != 0 {
+		if rc := applyConfigEditWithOptions(workspace, resolved, m, dryRun, out, errw, configEditOptions{
+			summarizeUserWarnings: true,
+			offerGitExclude:       true,
+		}); rc != 0 {
 			return rc
 		}
 	}
 	if dryRun {
 		return 0
 	}
-	if rc := runConfigPostWriteCheck(workspace, out, errw); rc != 0 {
+	if rc := runRequestPostWriteCheck(workspace, out, errw); rc != 0 {
 		fmt.Fprintln(errw, "yolo wrote the config file, but `yolo check` found problems in it. Fix what the check reports above before you launch.")
 		return rc
 	}

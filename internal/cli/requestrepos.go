@@ -111,8 +111,8 @@ func requestReposDeclare(workspace string, args []string, local, dryRun bool, ou
 	if local {
 		choice.Kind = config.EditTargetLocal
 	}
-	rc := namedVerbEditUnless(requestConvertFirst, workspace, "repos."+configKeyComponent(alias)+".repo",
-		configedit.Set, line, choice, dryRun, !dryRun, out, errw)
+	rc := requestNamedVerbEditUnless(workspace, "repos."+configKeyComponent(alias)+".repo",
+		configedit.Set, line, choice, dryRun, out, errw)
 	if dryRun {
 		return rc
 	}

@@ -130,7 +130,7 @@ func requestCell(workspace, alias, source string, decl config.ReadableBrokerDecl
 	if local {
 		choice.Kind = config.EditTargetLocal
 	}
-	rc := namedVerbEditUnless(requestConvertFirst, workspace, key, configedit.Set, value, choice, dryRun, !dryRun, out, errw)
+	rc := requestNamedVerbEditUnless(workspace, key, configedit.Set, value, choice, dryRun, out, errw)
 	if dryRun {
 		return rc
 	}

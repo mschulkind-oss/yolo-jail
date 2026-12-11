@@ -418,6 +418,12 @@ func namedVerbEditUnless(refuse func(config.ResolvedEditTarget) string, workspac
 // with seed before value; seeded reports that it did. An existing list takes value alone.
 func namedVerbEditSeeded(refuse func(config.ResolvedEditTarget) string, workspace, key string, action configedit.Action,
 	value any, seed []string, seeded *bool, choice config.EditTargetChoice, dryRun, postWriteCheck bool, out, errw io.Writer) int {
+	return namedVerbEditSeededWithOptions(refuse, workspace, key, action, value, seed, seeded, choice, dryRun,
+		configEditOptions{postWriteCheck: postWriteCheck}, out, errw)
+}
+
+func namedVerbEditSeededWithOptions(refuse func(config.ResolvedEditTarget) string, workspace, key string, action configedit.Action,
+	value any, seed []string, seeded *bool, choice config.EditTargetChoice, dryRun bool, opts configEditOptions, out, errw io.Writer) int {
 	path, err := parseConfigEditKey(key)
 	if err != nil {
 		fmt.Fprintf(errw, "yolo config: invalid key: %v. Run `yolo config-ref` to list the keys.\n", err)
@@ -451,5 +457,5 @@ func namedVerbEditSeeded(refuse func(config.ResolvedEditTarget) string, workspac
 	if !ok {
 		return 1
 	}
-	return applyConfigEdit(workspace, target, mutation, dryRun, out, errw, postWriteCheck)
+	return applyConfigEditWithOptions(workspace, target, mutation, dryRun, out, errw, opts)
 }

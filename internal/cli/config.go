@@ -225,6 +225,16 @@ func runConfigCheckAt(args []string, workspace string, out, errw io.Writer) int 
 	return check.ConfigCheck(opts)
 }
 
+func runConfigCheckForRequest(workspace string, out, errw io.Writer) int {
+	opts := check.NewDefaultOptions()
+	opts.Workspace = workspace
+	opts.Stdout = out
+	opts.Stderr = errw
+	opts.Color = true
+	opts.SummarizeUserWarnings = true
+	return check.ConfigCheck(opts)
+}
+
 // configColorVerbs is every `yolo config` verb that prints in color, each handed the
 // target and color intent from configRunW. `dump` is not here because it prints JSON, which never colors.
 //

@@ -16,6 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/configdoc"
 	"github.com/mschulkind-oss/yolo-jail/internal/configedit"
+	"github.com/mschulkind-oss/yolo-jail/internal/gitexclude"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
@@ -238,7 +239,17 @@ func addMissingKey(workspace string, target config.ResolvedEditTarget, mutation 
 	return added, resolved, true
 }
 
+type configEditOptions struct {
+	postWriteCheck        bool
+	summarizeUserWarnings bool
+	offerGitExclude       bool
+}
+
 func applyConfigEdit(workspace string, target config.ResolvedEditTarget, mutation configedit.Mutation, dryRun bool, out, errw io.Writer, postWriteCheck bool) int {
+	return applyConfigEditWithOptions(workspace, target, mutation, dryRun, out, errw, configEditOptions{postWriteCheck: postWriteCheck})
+}
+
+func applyConfigEditWithOptions(workspace string, target config.ResolvedEditTarget, mutation configedit.Mutation, dryRun bool, out, errw io.Writer, opts configEditOptions) int {
 	// A pack the jail could not read went unchecked; say so once, however many times the edit
 	// validated (planned, then actual), so the edit never reads as a full check.
 	var unverified []string
@@ -255,7 +266,11 @@ func applyConfigEdit(workspace string, target config.ResolvedEditTarget, mutatio
 	for _, note := range unverified {
 		fmt.Fprintf(errw, "note: %s\n", note)
 	}
-	writeConfigEditPreexisting(errw, result)
+	if opts.summarizeUserWarnings {
+		writeConfigEditPreexistingForRequest(errw, result)
+	} else {
+		writeConfigEditPreexisting(errw, result)
+	}
 	if result.Plan.Noop {
 		fmt.Fprintf(out, "%s\nNo change. Nothing was written.\n", result.Path)
 		return 0
@@ -280,16 +295,40 @@ func applyConfigEdit(workspace string, target config.ResolvedEditTarget, mutatio
 	if target.Role == config.ExplicitEditUser {
 		fmt.Fprintln(out, "Written.")
 	} else {
-		fmt.Fprintln(out, projectWrittenLine(postWriteCheck))
+		fmt.Fprintln(out, projectWrittenLine(opts.postWriteCheck))
 	}
-	if postWriteCheck {
-		checkRC := runConfigPostWriteCheck(workspace, out, errw)
+	if opts.offerGitExclude && target.IsProspective() && target.Role == config.ExplicitEditProject && filepath.Base(result.Path) == config.WorkspaceTOMLConfigName {
+		path := target.PhysicalPath
+		if path == "" {
+			path = result.Path
+		}
+		offerGitExcludeForProjectConfig(out, path, result.Path)
+	}
+	if opts.postWriteCheck {
+		var checkRC int
+		if opts.summarizeUserWarnings {
+			checkRC = runRequestPostWriteCheck(workspace, out, errw)
+		} else {
+			checkRC = runConfigPostWriteCheck(workspace, out, errw)
+		}
 		if checkRC != 0 {
 			fmt.Fprintln(errw, "yolo wrote the config file, but `yolo check` found problems in it. Fix what the check reports above before you launch.")
 			return checkRC
 		}
 	}
 	return 0
+}
+
+func offerGitExcludeForProjectConfig(out io.Writer, physicalPath, logicalPath string) {
+	if gitexclude.Check(physicalPath) != gitexclude.NotIgnored {
+		return
+	}
+	line, ok := gitexclude.Line(physicalPath)
+	if !ok {
+		line = "/" + filepath.Base(logicalPath)
+	}
+	fmt.Fprintf(out, "Note: %s is not ignored by git. To keep it local to this clone, add `%s` to .git/info/exclude (or commit it if shared).\n",
+		filepath.Base(logicalPath), line)
 }
 
 // projectWrittenLine is the line after a project edit. When the check runs right after it,
@@ -303,6 +342,10 @@ func projectWrittenLine(postWriteCheck bool) string {
 
 func runConfigPostWriteCheck(workspace string, out, errw io.Writer) int {
 	return runConfigCheckAt(nil, workspace, out, errw)
+}
+
+func runRequestPostWriteCheck(workspace string, out, errw io.Writer) int {
+	return runConfigCheckForRequest(workspace, out, errw)
 }
 
 // redactConfigEditHunks suppresses only private-value spans intersecting the displayed hunks.

@@ -635,6 +635,7 @@ func (o *Options) checkMiseStore(r *reporter, detectedRuntime string) {
 // *configSources, or a nil member, locates nothing.
 type configSources struct {
 	user, workspace, merged *config.Sources
+	userNotices             []string
 }
 
 // mergeScopes is the config a launch composes from the user and workspace scopes, with its
@@ -699,9 +700,10 @@ func (o *Options) sectionConfigFilesWithStrictness(r *reporter, workspace string
 	src := &configSources{}
 	// The loader's notices (an include_if_found entry skipped as not found, RC-D67) are what a
 	// launch would say; the check says them too, after the line naming the file.
-	var loadNotices []string
-	notice := func(msg string) { loadNotices = append(loadNotices, msg) }
-	userConfig, userSrc, err := config.UserScopeConfigForWorkspaceWithSources(workspace, strict, notice)
+	var userNotices, wsNotices []string
+	userNotice := func(msg string) { userNotices = append(userNotices, msg) }
+	wsNotice := func(msg string) { wsNotices = append(wsNotices, msg) }
+	userConfig, userSrc, err := config.UserScopeConfigForWorkspaceWithSources(workspace, strict, userNotice)
 	src.user = userSrc
 	if err != nil {
 		userConfig = jsonx.NewOrderedMap()
@@ -733,7 +735,7 @@ func (o *Options) sectionConfigFilesWithStrictness(r *reporter, workspace string
 	// reported no workspace config at all.
 	wsPath, _ := config.ResolveReadableWorkspaceConfigPath(workspace, config.WorkspaceConfigName)
 	localPath, _ := config.ResolveReadableWorkspaceConfigPath(workspace, config.WorkspaceLocalConfigName)
-	workspaceConfig, wsSrc, err := config.LoadWorkspaceConfigWithSources(workspace, strict, notice)
+	workspaceConfig, wsSrc, err := config.LoadWorkspaceConfigWithSources(workspace, strict, wsNotice)
 	src.workspace = wsSrc
 	if err != nil {
 		// It names the file it could not read, an include's name being the agent's to choose (WW-D30).
@@ -754,6 +756,19 @@ func (o *Options) sectionConfigFilesWithStrictness(r *reporter, workspace string
 		r.ok("Parsed workspace config: " + strings.Join(parsed, " + "))
 	} else {
 		r.ok("No workspace config found (yolo-jail.toml; a project needs none, and `yolo init` writes one)")
+	}
+	var loadNotices []string
+	if o.SummarizeUserWarnings {
+		for _, msg := range userNotices {
+			if strings.Contains(msg, "personal.toml") {
+				src.userNotices = append(src.userNotices, msg)
+			} else {
+				loadNotices = append(loadNotices, msg)
+			}
+		}
+		loadNotices = append(loadNotices, wsNotices...)
+	} else {
+		loadNotices = append(userNotices, wsNotices...)
 	}
 	for _, msg := range loadNotices {
 		note := "Fix what it names, then run `yolo check` again."
