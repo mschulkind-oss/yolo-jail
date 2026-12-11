@@ -435,22 +435,32 @@ func TestS3ShippedPackThroughRealMediation(t *testing.T) {
 		t.Fatalf("different stdin filed no new request: %+v", f.pending())
 	}
 
-	// (f) refusals: rc 64 and not one request reaches the fixture.
+	// (f) refusals: rc 64, not one request reaches the fixture, and the refusal names the pack, rule, and next step.
 	for _, tc := range []struct {
-		name  string
-		stdin string
-		args  []string
+		name         string
+		stdin        string
+		args         []string
+		wantContains []string
 	}{
-		{"rm in another bucket", "", []string{"s3", "rm", "s3://other-bkt/x"}},
-		{"listing outside the root", "", []string{"s3", "ls", "s3://bkt/"}},
-		{"jail endpoint", "", []string{"--endpoint-url", "http://127.0.0.1:1", "s3", "ls", "s3://bkt/team/"}},
-		{"sync", "", []string{"s3", "sync", ".", "s3://bkt/team/"}},
-		{"other service", "", []string{"ec2", "describe-instances"}},
-		{"version", "", []string{"--version"}},
+		{"rm in another bucket", "", []string{"s3", "rm", "s3://other-bkt/x"}, []string{"pack aws", "no approved S3 root covers that bucket and key", "call_roots.aws"}},
+		{"listing outside the root", "", []string{"s3", "ls", "s3://bkt/"}, []string{"pack aws", "no approved S3 root covers that bucket and key", "call_roots.aws"}},
+		{"jail endpoint", "", []string{"--endpoint-url", "http://127.0.0.1:1", "s3", "ls", "s3://bkt/team/"}, []string{"pack aws", "--endpoint-url", "host's AWS configuration"}},
+		{"sync", "", []string{"s3", "sync", ".", "s3://bkt/team/"}, []string{"pack aws", "this s3 command is not enabled by the aws pack", "aws s3 ls s3://<bucket>"}},
+		{"other service", "", []string{"ec2", "describe-instances"}, []string{"pack aws", "this AWS service is not enabled by the aws pack", "supported s3, s3api or ce operation"}},
+		{"version", "", []string{"--version"}, []string{"pack aws", "aws --version is not run through the AWS broker", "on the host"}},
 	} {
 		n := f.requests()
-		if rc, out := f.aws(tc.stdin, tc.args...); rc != 64 {
+		rc, out := f.aws(tc.stdin, tc.args...)
+		if rc != 64 {
 			t.Errorf("%s: rc=%d out=%q", tc.name, rc, out)
+		}
+		for _, want := range tc.wantContains {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: out=%q missing %q", tc.name, out, want)
+			}
+		}
+		if strings.Contains(out, "the pack refused this command") {
+			t.Errorf("%s: out=%q still contains opaque placeholder", tc.name, out)
 		}
 		if f.requests() != n {
 			t.Errorf("%s: refused call reached the fixture: %+v", tc.name, f.server.RequestLog()[n:])

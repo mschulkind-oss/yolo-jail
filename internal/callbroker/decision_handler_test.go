@@ -659,3 +659,148 @@ func TestPackCoreDecisionHonorsFalseAndEveryWrite(t *testing.T) {
 		t.Fatalf("write set not complete: %+v", q.CallWrites)
 	}
 }
+
+func TestCLIHandlerPreservesClassifierRefusalReasonAndSurfacesPackInStderr(t *testing.T) {
+	h, _, marker, _ := testCallHandler(t)
+	h.input.Pack = "test-pack"
+	for _, op := range []string{"evaluate", "ask", "act"} {
+		v, _, err := h.serveCLI(context.Background(), op, "launch", []string{"unknown"}, nil)
+		if err != nil {
+			t.Fatalf("%s serveCLI error: %v", op, err)
+		}
+		if v.Verdict != "refused" || v.Rule != "unknown command" || v.Next != "Use a named task command" {
+			t.Fatalf("%s verdict = %+v, want Rule=%q Next=%q", op, v, "unknown command", "Use a named task command")
+		}
+	}
+
+	root := filepath.Dir(marker)
+	sock := filepath.Join(root, "refusal.sock")
+	endpointDir := filepath.Join(root, "refusal-launch")
+	if err := os.Mkdir(endpointDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := filepath.Join(endpointDir, "tasks.endpoint")
+	stop := make(chan struct{})
+	server := make(chan error, 1)
+	front := make(chan error, 1)
+	go func() { server <- hostservice.ServeFrontedUnix(h.Handle, sock, stop) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(sock); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("daemon socket unavailable")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	go func() { front <- svcendpoint.ServeFront(endpoint, "127.0.0.1", sock, stop) }()
+	t.Cleanup(func() { close(stop); <-server; <-front })
+	for !svcendpoint.Probe(endpoint) {
+		if time.Now().After(deadline) {
+			t.Fatal("front unavailable")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	conn, err := svcendpoint.DialLocal(endpoint, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(cliHandlerCallBudget + time.Second))
+	body, err := json.Marshal(map[string]any{"op": "act", "argv": []string{"unknown"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := frameproto.WriteRequest(conn, body); err != nil {
+		t.Fatal(err)
+	}
+	var resp struct {
+		Exit   int
+		Stderr strings.Builder
+	}
+	for {
+		frame, err := frameproto.ReadFrame(conn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if frame.StreamID == frameproto.StreamExit {
+			resp.Exit = int(binary.BigEndian.Uint32(frame.Payload))
+			break
+		}
+		if frame.StreamID == frameproto.StreamStderr {
+			resp.Stderr.Write(frame.Payload)
+		}
+	}
+	stderr := resp.Stderr.String()
+	if resp.Exit != 64 {
+		t.Fatalf("exit = %d, want 64 (stderr=%q)", resp.Exit, stderr)
+	}
+	for _, want := range []string{"pack test-pack, source local-tasks", "unknown command", "Use a named task command"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr %q missing %q", stderr, want)
+		}
+	}
+	if strings.Contains(stderr, "the pack refused this command") {
+		t.Errorf("stderr %q still contains opaque placeholder", stderr)
+	}
+}
+
+func TestFormatCLIVerdictMessage(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		pack    string
+		source  string
+		verdict Verdict
+		want    string
+	}{
+		{
+			name:    "same pack and source",
+			pack:    "aws",
+			source:  "aws",
+			verdict: Verdict{Verdict: "refused", Rule: "no approved S3 root covers that bucket and key", Next: "Add the root to `call_roots.aws`"},
+			want:    "Call broker refused (pack aws): no approved S3 root covers that bucket and key. Add the root to `call_roots.aws`",
+		},
+		{
+			name:    "distinct pack and source",
+			pack:    "aws",
+			source:  "aws-s3",
+			verdict: Verdict{Verdict: "refused", Rule: "unsupported", Next: "Use aws s3 ls"},
+			want:    "Call broker refused (pack aws, source aws-s3): unsupported. Use aws s3 ls",
+		},
+		{
+			name:    "source only",
+			source:  "local-tasks",
+			verdict: Verdict{Verdict: "refused", Rule: "unknown command", Next: "Use a named task command"},
+			want:    "Call broker refused (source local-tasks): unknown command. Use a named task command",
+		},
+		{
+			name:    "rule already ends with period",
+			pack:    "circleci",
+			source:  "circleci",
+			verdict: Verdict{Verdict: "refused", Rule: "This CircleCI project is not allowed.", Next: "Run yolo request"},
+			want:    "Call broker refused (pack circleci): This CircleCI project is not allowed. Run yolo request",
+		},
+		{
+			name:    "next already begins with rule",
+			pack:    "aws",
+			source:  "aws",
+			verdict: Verdict{Verdict: "asks", Rule: "this change needs the human's approval", Next: "This change needs the human's approval. Ask the human to do this on the host."},
+			want:    "Call broker asks (pack aws): This change needs the human's approval. Ask the human to do this on the host.",
+		},
+		{
+			name:    "empty rule",
+			pack:    "aws",
+			source:  "aws",
+			verdict: Verdict{Verdict: "refused", Next: "Restart the jail."},
+			want:    "Call broker refused (pack aws): Restart the jail.",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := formatCLIVerdictMessage(tc.pack, tc.source, tc.verdict); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

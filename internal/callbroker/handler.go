@@ -202,7 +202,7 @@ func (h *CLIHandler) serveCLI(ctx context.Context, op, jail string, argv []strin
 	}
 	if answer.Refused != nil {
 		auditReason = "classifier-refused"
-		return Verdict{Verdict: "refused", Rule: "the pack refused this command", Next: answer.Refused.NextStep}, CLIResult{}, nil
+		return Verdict{Verdict: "refused", Rule: answer.Refused.Reason, Next: answer.Refused.NextStep}, CLIResult{}, nil
 	}
 	if answer.Local || answer.Classification == nil {
 		auditReason = "local-command"
@@ -607,11 +607,46 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		return
 	}
 	if verdict.Verdict != "runs" {
-		s.Stderr("Call broker " + verdict.Verdict + ": " + verdict.Next + "\n")
+		s.Stderr(formatCLIVerdictMessage(h.input.Pack, h.input.Source, verdict) + "\n")
 		s.Exit(verdictExit(verdict.Verdict))
 		return
 	}
 	s.StdoutBytes(result.Stdout)
 	s.Stderr(string(result.Stderr))
 	s.Exit(result.ExitCode)
+}
+
+func formatCLIVerdictMessage(pack, source string, verdict Verdict) string {
+	var origin string
+	switch {
+	case pack != "" && source != "" && pack != source:
+		origin = " (pack " + pack + ", source " + source + ")"
+	case pack != "":
+		origin = " (pack " + pack + ")"
+	case source != "":
+		origin = " (source " + source + ")"
+	}
+	detail := joinVerdictDetail(verdict.Rule, verdict.Next)
+	if detail == "" {
+		return "Call broker " + verdict.Verdict + origin
+	}
+	return "Call broker " + verdict.Verdict + origin + ": " + detail
+}
+
+func joinVerdictDetail(rule, next string) string {
+	rule = strings.TrimSpace(rule)
+	next = strings.TrimSpace(next)
+	if rule == "" {
+		return next
+	}
+	if next == "" {
+		return rule
+	}
+	if strings.HasPrefix(strings.ToLower(next), strings.ToLower(rule)) {
+		return next
+	}
+	if strings.HasSuffix(rule, ".") || strings.HasSuffix(rule, "!") || strings.HasSuffix(rule, "?") {
+		return rule + " " + next
+	}
+	return rule + ". " + next
 }
