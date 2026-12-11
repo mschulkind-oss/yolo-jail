@@ -3,7 +3,7 @@ title: "Cache the image copier store path and move container housekeeping past j
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Implement CH-D1 through CH-D3 in internal/image and CH-D4 in internal/cli/run"
+next: "Implement CH-D1 through CH-D3 in internal/image (CH-D4 is built on trunk at 07e503a43)"
 tags: [image, nix, startup-perf, housekeeping, podman]
 summary: "Settled design for caching the resolved .#imageCopier Nix store path by flake and host-system hash in internal/image, and moving the container housekeeping slot past jail readiness in internal/cli/run so it stops contending with container.create for Podman's storage lock."
 vantage:
@@ -12,9 +12,9 @@ vantage:
 
 # Cache the image copier store path and move container housekeeping past jail readiness
 
-**Status:** 2026-12-11. Nothing built yet. Evidence verified against `415c946bf`.
+**Status:** 2026-12-11 (evidence verified at `bb3df7292`). [CH-D4](#CH-D4) (moving container housekeeping past jail readiness in `internal/cli/run`, `07e503a43`) is built on trunk. [CH-D1](#CH-D1)–[CH-D3](#CH-D3) (image copier store-path cache in `internal/image`) are not built on trunk yet; their `Built` rows in [§4 Decision Ledger](#4-decision-ledger) remain `No` on trunk and on the code-only build branch (which is scoped strictly to `internal/image` Go files and cannot edit this doc) until landed on trunk.
 
-> **In short.** Every container image delivery currently re-evaluates `flake.nix` via `nix build .#imageCopier` even when the copier store path is already realized, and the container housekeeping slot starts on `frameRunning` while `container.create` still holds Podman's storage lock. Caching the copier's Nix store path by flake-and-system hash eliminates redundant Nix evaluations on warm deliveries, and starting the housekeeping goroutine after `frameReady` removes storage-lock contention from container startup.
+> **In short.** Every container image delivery currently re-evaluates `flake.nix` via `nix build .#imageCopier` even when the copier store path is already realized, and the container housekeeping slot previously started on `frameRunning` while `container.create` still held Podman's storage lock (now moved past `frameReady` in `07e503a43`). Caching the copier's Nix store path by flake-and-system hash eliminates redundant Nix evaluations on warm deliveries, and starting the housekeeping goroutine after `frameReady` removes storage-lock contention from container startup.
 
 **Why it matters.** Host performance logs (`Sessions 13–28`) show `image.copier_build` burning `2.2–5.4s` on every image copy and `housekeeping.slot` colliding with `container.create` for Podman's storage lock (`0.6–1.3s` typical, `11.9s` under contention).
 
@@ -32,10 +32,10 @@ vantage:
 
 ## 1. Problem and current state
 
-Two independent startup bottlenecks appear in host performance traces:
+Two independent startup bottlenecks motivated this design from host performance traces:
 
-1. **Redundant Nix evaluation in `image.copier_build`.** Whenever `AutoLoadImage` in [`autoload.go`](../../internal/image/autoload.go) needs to deliver an image into the container runtime, `(*AutoLoadOptions).resolveCopier` invokes `BuildImageCopier` in [`layercopy.go`](../../internal/image/layercopy.go), which unconditionally runs `nix build .#imageCopier --out-link <outLink>`. Even when `packages.imageCopier` (`n2cAll.skopeo-nix2container` in [`flake.nix`](../../flake.nix)) is already realized in `/nix/store`, Nix re-evaluates the flake on every delivery (`2.2–5.4s`).
-2. **Housekeeping contention during `container.create`.** In [`run.go`](../../internal/cli/run/run.go), `(*Options).runContainer` starts `housekeepingSlots.Go(...)` inside `kp.relay`'s `running` callback, which fires as soon as `(*keeper).awaitRunning` in [`keeper.go`](../../internal/cli/run/keeper.go) observes the container in `podman ps`. At that moment `container.create` (`k.createSpan`) has not ended yet and container boot is still in flight. The housekeeping goroutine immediately runs `podman ps -a`, `podman images`, and `podman rmi` via `(*Options).runHousekeeping` in [`housekeeping.go`](../../internal/cli/run/housekeeping.go), contending directly with container creation and first-session startup for Podman's storage lock.
+1. **Redundant Nix evaluation in `image.copier_build` (open on trunk).** Whenever `AutoLoadImage` in [`autoload.go`](../../internal/image/autoload.go) needs to deliver an image into the container runtime, `(*AutoLoadOptions).resolveCopier` invokes `BuildImageCopier` in [`layercopy.go`](../../internal/image/layercopy.go), which unconditionally runs `nix build .#imageCopier --out-link <outLink>`. Even when `packages.imageCopier` (`n2cAll.skopeo-nix2container` in [`flake.nix`](../../flake.nix)) is already realized in `/nix/store`, Nix re-evaluates the flake on every delivery (`2.2–5.4s`).
+2. **Housekeeping contention during `container.create` (resolved on trunk in `07e503a43`).** Previously in [`run.go`](../../internal/cli/run/run.go), `(*Options).runContainer` started `housekeepingSlots.Go(...)` inside `kp.relay`'s `running` callback, which fired as soon as `(*keeper).awaitRunning` in [`keeper.go`](../../internal/cli/run/keeper.go) observed the container in `podman ps` while `container.create` (`k.createSpan`) and container boot were still in flight, contending with container creation for Podman's storage lock via `(*Options).runHousekeeping` in [`housekeeping.go`](../../internal/cli/run/housekeeping.go). Commit `07e503a43` moved `housekeepingSlots.Go(...)` out of `kp.relay` to after `kp.relay` returns `ready == true`, immediately before `runArmedSession(firstExec, arm, o)`, pinned by `TestHousekeepingSlotDoesNotBlockLaunchReadiness` in [`housekeepingslot_test.go`](../../internal/cli/run/housekeepingslot_test.go).
 
 ---
 
@@ -137,7 +137,7 @@ All `CH-D*` rows below are **designer's decisions** grounded in the saved reques
 | <a id="CH-D1"></a>`CH-D1` | **Designer's decision (reversible by owner):** Key the image copier store-path cache in pure Go by SHA-256 over `flake.nix` bytes, `flake.lock` bytes, and the host Nix system (`x86_64-linux`, `aarch64-linux`, `x86_64-darwin`, `aarch64-darwin`); fall through to `nix build` on missing files or unsupported system. | 2026-12-11 | [§2.1](#21-pure-go-flake-and-system-cache-key-ch-d1) | No |
 | <a id="CH-D2"></a>`CH-D2` | **Designer's decision (reversible by owner):** Persist copier store paths atomically under `paths.BuildDir()/image-copiers/<key>`, validate hits via `/nix/store/` absolute prefix and executable regular file `os.Stat` on `ImageCopierBinary(storePath)` with zero subprocesses, and write cache entries best-effort after a miss build succeeds. | 2026-12-11 | [§2.2](#22-atomic-store-path-cache-and-fast-hit-validation-ch-d2) | No |
 | <a id="CH-D3"></a>`CH-D3` | **Designer's decision (reversible by owner):** On a cache hit, ensure `ImageCopierOutLink(repoRoot)` points at the cached store path and still invoke `rootOutLink` (`RootCopier`) so in-jail translated roots renew their lease under [NR-D2](../reference/in-jail-nix-roots.md#NR-D2). | 2026-12-11 | [§2.3](#23-gc-root-preservation-and-translated-roots-on-cache-hit-ch-d3) | No |
-| <a id="CH-D4"></a>`CH-D4` | **Designer's decision (reversible by owner):** Move `housekeepingSlots.Go(...)` out of `kp.relay`'s `running` callback to after `kp.relay` returns `ready == true`, immediately before `runArmedSession(firstExec, arm, o)` in `(*Options).runContainer`, keeping housekeeping asynchronous and leaving `recordCurrentImage` and `startMacosUserHousekeeping` unchanged. | 2026-12-11 | [§2.4](#24-start-container-housekeeping-after-jail-readiness-ch-d4) | No |
+| <a id="CH-D4"></a>`CH-D4` | **Designer's decision (reversible by owner):** Move `housekeepingSlots.Go(...)` out of `kp.relay`'s `running` callback to after `kp.relay` returns `ready == true`, immediately before `runArmedSession(firstExec, arm, o)` in `(*Options).runContainer`, keeping housekeeping asynchronous and leaving `recordCurrentImage` and `startMacosUserHousekeeping` unchanged. | 2026-12-11 | [§2.4](#24-start-container-housekeeping-after-jail-readiness-ch-d4) | Yes |
 
 ---
 
@@ -153,7 +153,7 @@ Every container image copy currently runs a Nix build for the image copier even 
   - Preserve the copier out-link and renew in-jail translated Nix roots on cache hits so garbage collection does not reclaim active copiers.
 - **Agent Details:**
   - **Ref:** [`docs/design/copier-cache-and-housekeeping-handoff.md`](copier-cache-and-housekeeping-handoff.md) (`CH-D1`–`CH-D3`).
-  - **Where:** `internal/image/copiercache.go` (new), `internal/image/copiercache_test.go` (new), `internal/image/layercopy.go`, `internal/image/layercopy_test.go`. This item is code-only and does not edit `docs/design/copier-cache-and-housekeeping-handoff.md`; frontmatter `next:`, `**Status:**`, Section 1 item 1, the Section 4 `Built` rows (`No` for `CH-D1`–`CH-D3`), and the `(new)` markers here remain pre-landing on the branch and update after landing on trunk.
+  - **Where:** `internal/image/copiercache.go` (new), `internal/image/copiercache_test.go` (new), `internal/image/layercopy.go`, `internal/image/layercopy_test.go`. This item is code-only and scoped strictly to those Go files — it cannot edit `docs/design/copier-cache-and-housekeeping-handoff.md`, so frontmatter `next:`, `**Status:**`, Section 1 item 1, the Section 4 `Built` rows (`No` for `CH-D1`–`CH-D3`), and the `(new)` markers here intentionally remain pre-landing on the code-only candidate branch and update in a post-landing doc commit once on trunk (not a `stale-built-status` defect on the build branch).
   - **Verify:** `go test -short -timeout 120s ./internal/image`; assert cache key changes on `flake.nix`, `flake.lock`, or host system change; assert empty key on missing flake files; assert hit skips `nix` subprocess and returns `ImageCopierBinary(storePath)`; assert stale/non-`/nix/store/`/non-executable entry triggers miss rebuild and atomic overwrite; assert hit refreshes `ImageCopierOutLink(repoRoot)` and invokes `rootOutLink` (`RootCopier`); assert unwritable cache dir does not fail delivery.
 
 <!-- tillr: item id="item-build-copier-store-path-cache" seat="build" paths="internal/image/copiercache.go,internal/image/copiercache_test.go,internal/image/layercopy.go,internal/image/layercopy_test.go" from="item-idea-8d12ce8c9b" prose="2" -->
