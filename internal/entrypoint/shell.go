@@ -378,8 +378,9 @@ export PATH="$HOME/.local/bin:$NPM_CONFIG_PREFIX/bin:__YOLO_MISE_SHIMS__:$GOBIN:
 # Baked, never read from the environment: see receiptsFile.
 _YOLO_RECEIPTS=__YOLO_RECEIPTS_FILE__
 ` + receiptShellFns + `
-# _yolo_now_ms sets _NOW_MS: milliseconds from EPOCHREALTIME (bash 5), else whole seconds x 1000
-# from SECONDS (stock macOS bash 3.2), so a difference of two readings is a duration either way.
+# _yolo_now_ms sets _NOW_MS: milliseconds from EPOCHREALTIME (bash 5), else from perl's Time::HiRes
+# (stock macOS bash 3.2 has no EPOCHREALTIME; /usr/bin/perl ships with macOS), else whole seconds x 1000
+# from SECONDS, so a difference of two readings is a duration on every path.
 # _yolo_provision_perf PHASE PROGRAM START_MS RC appends one <phase>\t<program>\t<ms>\t<rc> line to
 # the file YOLO_PROVISION_PERF_LOG names (provision.Script exports it) and never fails.
 _yolo_now_ms() {
@@ -387,7 +388,12 @@ _yolo_now_ms() {
         local _us="${EPOCHREALTIME//[!0-9]/}"
         _NOW_MS=$((10#$_us / 1000))
     else
-        _NOW_MS=$((SECONDS * 1000))
+        local _ms=""
+        _ms=$(perl -MTime::HiRes=time -e 'printf "%.0f\n", time*1000' 2>/dev/null) || _ms=""
+        case "$_ms" in
+            ""|*[!0-9]*) _NOW_MS=$((SECONDS * 1000)) ;;
+            *) _NOW_MS=$_ms ;;
+        esac
     fi
 }
 _yolo_provision_perf() {
