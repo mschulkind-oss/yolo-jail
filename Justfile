@@ -406,6 +406,7 @@ lint-ci: lint
     # test-fast under check-ci's [parallel]; the script says why.
     python3 scripts/test-vantage-check.py
     python3 scripts/test-gofmt-check.py
+    python3 scripts/test-go-affected-test.py
     scripts/vantage-check.sh userguide/
     # The Git-aware Go package boundary and `just done`'s front door are regression-tested,
     # including their production call sites.
