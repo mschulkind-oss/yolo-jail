@@ -173,7 +173,7 @@ func selectedPackDeclarationsDetailedWithStore(entries []PackEntry, selection pa
 				return nil, err
 			}
 			if res.Pack == nil || len(res.Problems) > 0 {
-				return nil, fmt.Errorf("pack %s declaration problems: %s", entry.Name, strings.Join(res.Problems, "; "))
+				return nil, &packDeclarationError{Name: entry.Name, Problems: res.Problems}
 			}
 			return res.Pack, nil
 		},

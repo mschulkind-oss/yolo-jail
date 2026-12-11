@@ -25,9 +25,74 @@ import (
 )
 
 // missingArtifactKinds are the resolution failures that mean "the store does not hold it yet",
-// the ones a fetch repairs. Anything else (an unreadable manifest that IS present, a permission
-// error, git itself missing) is not an absent artifact and fails the read.
+// the ones a fetch repairs. Anything else (a permission error, git itself missing, or a
+// confinement refusal) is not an absent artifact.
 var missingArtifactKinds = []error{packsrc.ErrNotFetched, packsrc.ErrNotCheckedOut, packsrc.ErrRevisionMissing, packsrc.ErrDefaultRefUnavailable}
+
+// packDeclarationError records that a selected pack's manifest was present and passed source
+// checks, but failed to parse or validate its declarations. Broker-authority readers can skip an
+// unrelated pack with this error under skippableUnreadablePack (OQ-BSR1 / BSR-D4), while
+// non-broker readers (launches, `yolo check`, `yolo config check`) still fail closed with it.
+type packDeclarationError struct {
+	Name     string
+	Problems []string
+}
+
+func (e *packDeclarationError) Error() string {
+	return fmt.Sprintf("pack %s declaration problems: %s", e.Name, strings.Join(e.Problems, "; "))
+}
+
+func unreadablePackNote(entry PackEntry, addr packsrc.Addr, declErr *packDeclarationError) string {
+	loc := entry.Source
+	fix := "fix or update the pack"
+	if entry.Local != "" {
+		loc = entry.Local
+		fix = fmt.Sprintf("fix the manifest under %s", loc)
+	} else if addr.IsLocal() && addr.Path != "" {
+		loc = addr.Path
+		fix = fmt.Sprintf("fix the manifest under %s", loc)
+	}
+	detail := strings.Join(declErr.Problems, "; ")
+	if detail == "" {
+		detail = declErr.Error()
+	}
+	return fmt.Sprintf("yolo skipped the selected pack %s (%s) when checking broker approvals: %s. "+
+		"It adds nothing here and the broker's grants are unaffected. "+
+		"To repair this, %s, or run `yolo pack remove %s`.", entry.Name, loc, detail, fix, entry.Name)
+}
+
+// skippableUnreadablePack reports whether entry, which failed to resolve with err because its
+// present manifest failed to parse or validate, may be left out of a broker-authority read, and
+// the note that says so (OQ-BSR1 / BSR-D4).
+//
+// It never skips: an embedded/shipped pack, an entry named like a shipped pack, a duplicate entry
+// name, or any non-declaration error (escaping symlinks, confinement refusals, permission errors).
+func skippableUnreadablePack(entry PackEntry, err error, entries []PackEntry, embeddedNames []string) (note string, ok bool) {
+	if err == nil || entry.Embedded() || entry.EmbeddedName != "" {
+		return "", false
+	}
+	var declErr *packDeclarationError
+	if !errors.As(err, &declErr) {
+		return "", false
+	}
+	addr, perr := entry.PackAddress()
+	if perr != nil {
+		return "", false
+	}
+	if namedLikeAShippedPack(entry, addr, embeddedNames) {
+		return "", false
+	}
+	same := 0
+	for _, other := range entries {
+		if other.Name == entry.Name {
+			same++
+		}
+	}
+	if same > 1 {
+		return "", false
+	}
+	return unreadablePackNote(entry, addr, declErr), true
+}
 
 // missingPackNote is the disclosure for a remote pack skipped because the store lacks it: which
 // pack, the resolver's own error, the fetch's own error when one was tried and failed, why the

@@ -114,11 +114,18 @@ func TestAMissingPackStillFailsClosedWhereItCouldBearOnGit(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(broken, "pack.toml"), []byte("this is [not toml"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	shadow := filepath.Join(root, "github")
+	if err := os.MkdirAll(shadow, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(shadow, "pack.toml"), []byte("this is [not toml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	local := "[pack_sources]\nsrc = '" + root + "'\n\n"
 	for name, c := range map[string][2]string{
-		"an unfetched pack named like a shipped pack":  {"['git', 'rem/github']", unfetchedRemote},
-		"the declaring pack is an unfetched remote":    {"['rem/git']", unfetchedRemote},
-		"an invalid manifest beside an unfetched pack": {"['git', 'rem/tools', 'src/broken']", unfetchedRemote + local},
+		"an unfetched pack named like a shipped pack": {"['git', 'rem/github']", unfetchedRemote},
+		"the declaring pack is an unfetched remote":   {"['rem/git']", unfetchedRemote},
+		"an invalid pack shadowing a shipped":         {"['git', 'rem/tools', 'src/github']", unfetchedRemote + local},
 	} {
 		t.Run(name, func(t *testing.T) {
 			writeGitUserConfigWithPacks(t, c[0], c[1])

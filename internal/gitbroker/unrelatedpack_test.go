@@ -36,8 +36,8 @@ func TestAVanishedUnrelatedPackDoesNotWithdrawTheGitBranchGrant(t *testing.T) {
 		t.Fatalf("the push does not name the skipped pack, its source and the next step:\n%s", out)
 	}
 
-	// A manifest nobody can read could declare git itself: the grant is withdrawn again, the
-	// refusal names the cause, and nothing reaches upstream.
+	// An unrelated pack whose present manifest is unreadable is skipped under OQ-BSR1 / BSR-D4:
+	// the push stays covered and discloses the skipped pack and its error.
 	if err := os.MkdirAll(filepath.Join(root, "gone"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -45,15 +45,28 @@ func TestAVanishedUnrelatedPackDoesNotWithdrawTheGitBranchGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.commit("while the pack is unreadable")
+	out, err = f.git("push", "origin", "HEAD:main")
+	if err != nil {
+		t.Fatalf("an unreadable unrelated pack withdrew the git branch grant: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "src/gone") || !strings.Contains(out, "pack.toml") {
+		t.Fatalf("the push does not name the skipped unreadable pack and its manifest:\n%s", out)
+	}
+
+	// A duplicate entry with an unreadable manifest still fails closed, and nothing reaches upstream.
+	withDup := "['git', 'src/gone', 'src/gone']\n\n[pack_sources]\nsrc = '" + root + "'\n"
+	writeReadableGitUserTOMLWithPacks(t, withDup, gitAllow, "")
+	f.commit("while the duplicate pack is unreadable")
 	before := f.upstreamRef("refs/heads/main")
 	if out, err := f.git("push", "origin", "HEAD:main"); err == nil || !strings.Contains(out, reasonNeedsApproval) {
-		t.Fatalf("an unreadable unrelated pack still covered the push: err=%v\n%s", err, out)
+		t.Fatalf("a duplicate unreadable pack still covered the push: err=%v\n%s", err, out)
 	}
 	if f.upstreamRef("refs/heads/main") != before {
 		t.Fatal("a push under an unresolvable selection reached upstream")
 	}
 
 	// Repaired: the very next push, same broker, is covered again.
+	writeReadableGitUserTOMLWithPacks(t, withGone, gitAllow, "")
 	if err := os.Remove(filepath.Join(root, "gone", "pack.toml")); err != nil {
 		t.Fatal(err)
 	}
@@ -65,5 +78,47 @@ func TestAVanishedUnrelatedPackDoesNotWithdrawTheGitBranchGrant(t *testing.T) {
 	f.commit("after deselecting the pack")
 	if out, err := f.git("push", "origin", "HEAD:main"); err != nil || strings.Contains(out, "was skipped") {
 		t.Fatalf("deselecting the pack: err=%v\n%s", err, out)
+	}
+}
+
+// Regression test pinning the production call site (2026-12-10 outage): when an unrelated pack in
+// user config has pack.toml declaration errors in [[loophole]] and [[env]], git-broker must still
+// read allow.git grants and cover the push instead of rejecting with "yolo could not read
+// `allow.git` in your user config".
+func TestBrokenUnrelatedPackDeclarationErrorsDoNotPreventReadingAllowGit(t *testing.T) {
+	const gitAllow = "always = ['fetch']\non_request = ['push']\n"
+	root := t.TempDir()
+	flapboard := filepath.Join(root, "flapboard")
+	if err := os.MkdirAll(flapboard, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	brokenManifest := `name = "flapboard"
+
+[[loophole]]
+name = "flapboard"
+
+[[env]]
+bad_key = "nope"
+`
+	if err := os.WriteFile(filepath.Join(flapboard, "pack.toml"), []byte(brokenManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := readableGitRequestFixtureWithConfig(t, "push", "push = ['main']", func() {
+		writeReadableGitUserTOMLWithPacks(t, "['git']", gitAllow, "")
+	})
+	writeReadableGitUserTOMLWithPacks(t, "['git', 'src/flapboard']\n\n[pack_sources]\nsrc = '"+root+"'\n", gitAllow, "")
+	f.commit("push with broken unrelated pack")
+	out, err := f.git("push", "origin", "HEAD:main")
+	if err != nil {
+		t.Fatalf("broken unrelated pack prevented git-broker from reading allow.git: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "could not read `allow.git`") {
+		t.Fatalf("unexpected allow.git failure message:\n%s", out)
+	}
+	if p := lastPush(t); p.Set != setWorkingSet || len(p.Refs) != 1 || p.Refs[0].CoveredBy != "branch:main" {
+		t.Fatalf("the push was not covered by the declared branch grant: %+v", p)
+	}
+	if !strings.Contains(out, "src/flapboard") {
+		t.Fatalf("expected loud note naming src/flapboard, got:\n%s", out)
 	}
 }

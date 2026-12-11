@@ -48,11 +48,19 @@ func approvalStores() ([]*brokerstore.Store, []string, error) {
 	for _, pack := range packs {
 		modules, refusals, warnings, err := packload.ReadableLoopholeModules(pack)
 		if err != nil {
+			if !pack.Official {
+				fmt.Fprintln(os.Stderr, "NOTE: "+termsafe.Visible(fmt.Sprintf("yolo skipped loophole declarations for selected pack %s when checking broker approvals: %v. It adds nothing here and other brokers' grants are unaffected. To repair this, fix the pack or run `yolo pack remove %s`.", pack.Name, err, pack.Name)))
+				continue
+			}
 			diagnostics = append(diagnostics, fmt.Sprintf("INCOMPLETE: cannot read loophole declarations for selected pack %s: %v; run `yolo check`, repair the pack, then retry.", pack.Name, err))
 			continue
 		}
 		if len(refusals) != 0 || len(warnings) != 0 {
 			details := append(append([]string(nil), refusals...), warnings...)
+			if !pack.Official {
+				fmt.Fprintln(os.Stderr, "NOTE: "+termsafe.Visible(fmt.Sprintf("yolo skipped loophole declarations for selected pack %s when checking broker approvals: %s. It adds nothing here and other brokers' grants are unaffected. To repair this, fix the pack or run `yolo pack remove %s`.", pack.Name, strings.Join(details, "; "), pack.Name)))
+				continue
+			}
 			diagnostics = append(diagnostics, fmt.Sprintf("INCOMPLETE: selected pack %s has unreadable loophole declarations: %s; run `yolo check`, repair the pack, then retry.", pack.Name, strings.Join(details, "; ")))
 		}
 		for _, module := range modules {

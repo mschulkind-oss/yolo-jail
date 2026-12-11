@@ -56,6 +56,9 @@ func readableBrokerSelection(user *jsonx.OrderedMap, sources *Sources) ([]string
 	skip := func(entry PackEntry, err, fetchErr error) bool {
 		note, _, ok := skippableMissingPack(entry, err, fetchErr, entries, embeddedNames)
 		if !ok {
+			note, ok = skippableUnreadablePack(entry, err, entries, embeddedNames)
+		}
+		if !ok {
 			return false
 		}
 		if !slices.Contains(notes, note) {
@@ -92,7 +95,7 @@ func readableBrokerSelection(user *jsonx.OrderedMap, sources *Sources) ([]string
 			return nil, fmt.Errorf("yolo cannot find the files for pack %s on this machine. Run `yolo pack install` on the host, then run the command again", entry.Name)
 		}
 		if resolved.Pack == nil || len(resolved.Problems) != 0 {
-			return nil, fmt.Errorf("pack %s declaration problems: %v", entry.Name, resolved.Problems)
+			return nil, &packDeclarationError{Name: entry.Name, Problems: resolved.Problems}
 		}
 		return resolved.Pack, nil
 	}

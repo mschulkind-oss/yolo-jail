@@ -149,6 +149,11 @@ func resolveUserScopeSelectedPacksWithNotes(scoped bool, entries []PackEntry, se
 			skipped = append(skipped, u.Entry.Name)
 			continue
 		}
+		if note, ok := skippableUnreadablePack(u.Entry, u.Err, entries, embeddedNames); ok {
+			notes = append(notes, note)
+			skipped = append(skipped, u.Entry.Name)
+			continue
+		}
 		complete = false
 		problems = append(problems, fmt.Sprintf("pack %s: %v", u.Entry.Name, u.Err))
 		if u.Err != nil {
