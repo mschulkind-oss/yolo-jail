@@ -116,7 +116,7 @@ func TestCaptureRunSignalEndsTheBuildAndWritesNoManifest(t *testing.T) {
 				t.Fatal(err)
 			}
 			cmd := exec.Command(os.Args[0], testAsYoloArg, "internal", "capture-run", "--out="+out, "--home="+home, "--", "/bin/sh", script)
-			cmd.Env = append(os.Environ(), "HOME="+home)
+			cmd.Env = append(os.Environ(), "HOME="+home, "TMPDIR="+t.TempDir())
 			stdout, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatal(err)

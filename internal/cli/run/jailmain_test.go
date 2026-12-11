@@ -610,9 +610,9 @@ func TestTheFreshLaunchRunsTheJailAsAHoldAndItsFirstSessionByExec(t *testing.T) 
 			}
 		}
 		if name == "retarget" && len(call.Args) == 1 {
-			if c, ok := call.Args[0].(*ast.CallExpr); !ok || skelCallee(c) != "attachTeardown" {
-				t.Errorf("the arm is retargeted at ready to %v, want the session's own teardown "+
-					"(attachTeardown), which hangs that session up and never stops the jail", call.Args[0])
+			if c, ok := call.Args[0].(*ast.CallExpr); !ok || skelCallee(c) != "postReadyTeardown" {
+				t.Errorf("the arm is retargeted at ready to %v, want the post-ready teardown "+
+					"(postReadyTeardown), which falls through to the session's own (attachTeardown) and hangs that session up and never stops the jail", call.Args[0])
 			}
 		}
 		if name == "endSession" && len(call.Args) == 6 {
@@ -681,6 +681,9 @@ func TestNoSessionsArmStopsTheJail(t *testing.T) {
 				t.Errorf("%s calls %s: a session's arm ends only its own session (JL-D4)", tc.fn, forbidden)
 			}
 		}
+	}
+	if !callsIn(funcDecl(t, "sessionhangup.go", "postReadyTeardown"))["attachTeardown"] {
+		t.Error("postReadyTeardown no longer falls through to attachTeardown for an ordinary session")
 	}
 	if !callsIn(funcDecl(t, "sessionhangup.go", "attachTeardown"))["hangUpAttachSession"] {
 		t.Error("attachTeardown no longer hangs up its session's own processes (OQ-JL8)")

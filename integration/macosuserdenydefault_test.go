@@ -101,6 +101,7 @@ var denyDefaultRules = []seatbeltRule{
 	{id: "same-sandbox-pidinfo-allow"},
 	{id: "mach-lookup-allow"},
 	{id: "posix-sem-allow"},
+	{id: "chromium-mach-rendezvous-allow", unproven: "no runtime case yet: proving it needs a headless Chromium on a Mac, which is Mac witness W-CH1 (MMP-D38); the unit tests pin the exact rendered block"},
 	{id: "network-allow"},
 	{id: "loopback-allow"},
 	{id: "unix-socket-allow"},
