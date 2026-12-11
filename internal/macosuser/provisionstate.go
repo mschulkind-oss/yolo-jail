@@ -202,6 +202,11 @@ func provisionFastPathFor(in provisionInputs, update bool, floors FloorStage, pr
 	}
 	fp.Digest = digest
 	switch {
+	case programs.Unknown != "":
+		// Probing failed, so Probes is empty: a receipt written now would record no programs.
+		fp.Digest = ""
+		fp.Reason = "program_unknown"
+		return fp
 	case update:
 		fp.Reason = "launch_update"
 		return fp

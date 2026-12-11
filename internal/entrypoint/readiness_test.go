@@ -771,3 +771,45 @@ func TestReadinessLanesHonorTheSerialSwitchAndTheCap(t *testing.T) {
 		}
 	}
 }
+
+// In workspace-home mode (Home == Sidecar) the account home is the workspace, so a link in the
+// middle of a program path is followed and a link at the program's own path is left unresolved.
+// Anywhere else the account home's links still name the previous workspace and stay refused.
+func TestResolveIncomingLayoutPathLinksBelowHome(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(home, "real")
+	if err := os.MkdirAll(filepath.Join(real, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(real, "bin", "tool"), []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", filepath.Join(home, "mid")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../real/bin/tool", filepath.Join(real, "bin", "tool-link")); err != nil {
+		t.Fatal(err)
+	}
+	mid := filepath.Join(home, "mid", "bin", "tool")
+	final := filepath.Join(real, "bin", "tool-link")
+
+	ws := DarwinHomeLayout{Home: home, Sidecar: home}
+	got, err := resolveIncomingLayoutPath(home, mid, ws)
+	if err != nil || got != filepath.Join(real, "bin", "tool") {
+		t.Fatalf("workspace-home mid-path link: got %q, %v", got, err)
+	}
+	if got, err := resolveIncomingLayoutPath(home, final, ws); err != nil || got != final {
+		t.Fatalf("workspace-home final link: got %q, %v; want the path unresolved", got, err)
+	}
+
+	sidecar := DarwinHomeLayout{Home: home, Sidecar: filepath.Join(home, "elsewhere")}
+	if _, err := resolveIncomingLayoutPath(home, mid, sidecar); err == nil {
+		t.Fatal("a mid-path account-home link was accepted outside workspace-home mode")
+	}
+	if _, err := resolveIncomingLayoutPath(home, final, sidecar); err == nil {
+		t.Fatal("a final account-home link was accepted outside workspace-home mode")
+	}
+}

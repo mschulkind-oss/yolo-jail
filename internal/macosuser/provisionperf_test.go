@@ -508,3 +508,60 @@ func TestRunMacosUserStampsTheProgramsTheStageInstalled(t *testing.T) {
 		t.Fatalf("deleted binary: rc=%d ran=%d, want the stage run", rc, *ran3)
 	}
 }
+
+// A real npm install lays bin/<bin> as a symlink into lib/node_modules, and the workspace home is
+// the account home. The receipt must still record the program and the warm launch must hit.
+func TestBuildPlanFastPathRoundTripsASymlinkBackedProgram(t *testing.T) {
+	c := newProgramCallSite(t)
+	prefix := filepath.Dir(filepath.Dir(c.bin))
+	cli := filepath.Join(prefix, "lib", "node_modules", "readyfixture-pkg", "cli.js")
+	if err := os.MkdirAll(filepath.Dir(cli), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cli, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(cli), "package.json"), []byte(`{"version":"1.2.3"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cold := c.plan()
+	if cold.ProvisionPrograms.Unknown != "" {
+		t.Fatalf("probing a symlink-backed program was unknown: %s", cold.ProvisionPrograms.Unknown)
+	}
+	if err := os.MkdirAll(filepath.Dir(c.bin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../lib/node_modules/readyfixture-pkg/cli.js", c.bin); err != nil {
+		t.Fatal(err)
+	}
+	base := c.plan()
+	if base.ProvisionPrograms.Unknown != "" || len(base.ProvisionPrograms.Probes) != 1 {
+		t.Fatalf("probes = %+v unknown=%q", base.ProvisionPrograms.Probes, base.ProvisionPrograms.Unknown)
+	}
+	if !writeProvisionState(c.ws, base.ProvisionFast, base.ProvisionPrograms.Probes) {
+		t.Fatal("the receipt was not written")
+	}
+	b, err := os.ReadFile(ProvisionStatePath(c.ws))
+	if err != nil || !strings.Contains(string(b), "readyfixture-bin") {
+		t.Fatalf("the receipt does not record the program: %s (%v)", b, err)
+	}
+	if warm := c.plan(); !warm.ProvisionFast.Hit || len(warm.ProvisionArgv) != 0 || !warm.ProvisionSkipped {
+		t.Fatalf("a proven receipt did not skip the stage: %+v", warm.ProvisionFast)
+	}
+	if err := os.Remove(c.bin); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.plan(); got.ProvisionFast.Hit || got.ProvisionFast.Reason != "program_missing" || len(got.ProvisionArgv) == 0 {
+		t.Fatalf("a removed program did not fail closed: %+v", got.ProvisionFast)
+	}
+}
+
+func TestFastPathFailsClosedWhenProgramProbingFailed(t *testing.T) {
+	fp := provisionFastPathFor(provisionInputs{Workspace: t.TempDir()}, false, FloorStage{}, ProgramReadinessStage{Unknown: "boom"})
+	if fp.Hit || fp.Reason != "program_unknown" || fp.Digest != "" {
+		t.Fatalf("unknown probing: %+v", fp)
+	}
+	if writeProvisionState(t.TempDir(), fp, nil) {
+		t.Fatal("a receipt was written with no digest")
+	}
+}

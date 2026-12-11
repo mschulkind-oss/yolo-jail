@@ -444,6 +444,9 @@ func resolveIncomingLayoutPath(home, path string, layout DarwinHomeLayout) (stri
 		return "", fmt.Errorf("program path is not absolute: %s", path)
 	}
 	path = filepath.Clean(path)
+	// In workspace-home mode the account home IS the workspace, so its links are not stale
+	// evidence about a previous workspace; otherwise they are, and stay refused.
+	workspaceHome := layout.Sidecar != "" && filepath.Clean(layout.Home) == filepath.Clean(layout.Sidecar)
 	for traversals := 0; traversals < 40; traversals++ {
 		if mapped, ok := incomingLayoutPath(path, layout); ok && mapped != path {
 			path = mapped
@@ -474,7 +477,12 @@ func resolveIncomingLayoutPath(home, path string, layout DarwinHomeLayout) (stri
 			if info.Mode()&os.ModeSymlink == 0 {
 				continue
 			}
-			if pathIsWithin(home, current) {
+			if workspaceHome && i == len(parts)-1 {
+				// The program's own path is what the launcher installs and what the receipt
+				// snapshots; presence follows the link (isExecutableFile), the path does not.
+				return path, nil
+			}
+			if !workspaceHome && pathIsWithin(home, current) {
 				return "", fmt.Errorf("program path traverses an unselected account-home link: %s", current)
 			}
 			target, err := os.Readlink(current)
