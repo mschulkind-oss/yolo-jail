@@ -416,6 +416,26 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `[[env]]` also gains a container-only gate) before expanding
     [the companion plan seed](../design/flapboard-auth-loophole-and-setup-scoped-env-plan.md).
 
+26. **Zero-restart live operation audit (brokers, config, permissions, and mounts):**
+    audit every broker, config change, permission or grant update, and mount/loophole lifecycle across
+    `yolo-jail` (building on [`live-config-apply.md`](../reference/live-config-apply.md) and
+    [`boundary-broker.md`](../design/boundary-broker.md)) so enabling a broker, updating permissions or
+    config, or exposing new resources works live in-session without restarting the jail. Include starting
+    host brokers on demand (or keeping them cheap enough to stay ready) and honest capability reporting
+    whenever a setup cannot support a live operation.
+
+27. **Shared data artifacts (declarative cross-workspace data cache and catalogs):**
+    add a declarative, content-addressed data package manager for jails, coordinated with
+    [good-citizen storage management](../design/good-citizen-storage-management.md). Workspaces declare
+    what data artifacts to pin (catalog reference + version/digest, or public URL + `sha256`) and where
+    to expose them in the jail; the host owns download, `sha256` verification, hardened archive
+    extraction (zero host code execution), deduplication, and storage-tier placement. Public artifacts
+    and dynamic HTTP(S) or pack catalogs require no approval prompt, while private artifacts reuse
+    `yolo request` / `yolo allow`. Agents get zero-restart live in-session discovery, storage-tier hints,
+    and read-only vs copy-on-write (`reflink`/`clonefile`) exposure with honest per-setup and
+    per-filesystem capability reporting. Cross-workspace agent-promoted derived assets are explicitly
+    out of scope for v1.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
