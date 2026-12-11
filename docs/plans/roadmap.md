@@ -477,7 +477,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 34. **Launch, trace, credential, and sealed-build tactical fixes** (`item-request-ad36499798`, `item-part-9efe516c87...`, `item-request-60ddee1fac`, `item-request-55e4f627f1`, `item-request-04d707d44b`, `item-request-78e60ccedb`, `item-request-9061a47d32`): clear queued startup and reliability fixes from recent trace mining: quarantine corrupt or unrecognized host trace store entries instead of declining trace recording; preserve fresher local `shared_credentials` written via atomic rename; deduplicate `prepare_skills` across `prepare_fresh_skills` and `refresh_jail_briefings`; move `launch.probe_store_prune` off the synchronous launch path; eliminate cross-mount ext4 copy fallback on capture unpack; and skip interactive image-paste setup and disclosure in sealed build jails.
 
-35. **Gate and `test-fast` performance hardening** (`item-request-e80fa09609`, `item-request-dd0a810ebc`, `item-part-486e7869...`, `defect-625dc1693ab1`): add `-trimpath` to `tools/gate/checks/go-build.json`, build `cmd/yolo` once with `-trimpath` and parallelize independent `internal/callbroker` tests to stop 1800s `test-fast` timeouts, and resolve `go test -race` CPU-starvation timeouts in `internal/cli/run` under heavy parallel load.
+35. **Gate and `test-fast` performance hardening** (`item-request-dd0a810ebc`, `item-part-486e7869...`, `defect-625dc1693ab1`): build `cmd/yolo` once with `-trimpath` and parallelize independent `internal/callbroker` tests to stop 1800s `test-fast` timeouts, and resolve `go test -race` CPU-starvation timeouts in `internal/cli/run` under heavy parallel load.
 
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
