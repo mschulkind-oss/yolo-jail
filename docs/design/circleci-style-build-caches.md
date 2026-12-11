@@ -311,7 +311,7 @@ Keyed build cache snapshots can accumulate across abandoned forks or old platfor
   - Remove empty scope directories after pruning and treat an absent keyed cache store as a quiet no-op.
 - **Agent Details:**
   - **Ref:** [`docs/design/circleci-style-build-caches.md#26-visibility-and-reclamation-cbc-d6`](circleci-style-build-caches.md#26-visibility-and-reclamation-cbc-d6) (`CBC-D6`).
-  - **Where:** `internal/prune/cachepurge.go`, `internal/prune/prunecmd.go`, `internal/prune/sealedkeyedcache_test.go` (new), `internal/cli/stores/inventory.go`, `internal/cli/stores/inventory_test.go`.
+  - **Where:** `internal/prune/cachepurge.go`, `internal/prune/prunecmd.go`, `internal/prune/sealedkeyedcache_test.go` (new), `internal/cli/stores/inventory.go`, `internal/cli/stores/inventory_test.go`. This item is code-only and does not edit `docs/design/circleci-style-build-caches.md`; frontmatter `next:`, `**Status:**`, and the `CBC-D6` ledger `Built` row remain pre-landing (`No`) on the branch and update after landing on trunk.
   - **Verify:** `go test -short -timeout 120s ./internal/prune ./internal/cli/stores`; assert `TestEveryNamedReclaimerExists`, `state.build-cache-keyed` inventory row (`VerdictYolo`, `PurgeSealedKeyedCache`), dry-run vs `--apply` snapshot-pair removal, LRU-refreshed snapshots kept, `guard` veto, orphaned `.tmp.*` sweep (>1h only), empty scope dir cleanup, and absent-dir no-op.
 
 <!-- tillr: item id="item-build-keyed-cache-stores-and-prune" seat="build" paths="internal/prune/cachepurge.go,internal/prune/prunecmd.go,internal/prune/sealedkeyedcache_test.go,internal/cli/stores/inventory.go,internal/cli/stores/inventory_test.go" from="item-idea-c9da6e3a03" prose="2" -->
