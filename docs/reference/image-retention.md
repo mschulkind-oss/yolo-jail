@@ -339,7 +339,9 @@ A decline is not the same as "nothing to reclaim", and the volume follows from w
 is:
 
 - **Where the user asked for the work**, a declined sweep is an **error**: the command exits
-  non-zero naming the missing evidence and what supplies it.
+  non-zero naming the missing evidence and what supplies it. The one exception is a runtime the
+  user did not target: under `macos-user`, an installed container runtime that does not answer (a
+  stopped podman machine) is reported with its next step and the command still exits 0.
 - **Where nobody asked** — the automatic pass — a decline is **recorded**, and a debounced pass
   that simply is not due yet says nothing at all and carries no reason.
 
@@ -397,7 +399,7 @@ while building [OQ-LS4](#why-its-this-way) on 2026-09-28, not maintainer rulings
 | ID | Ruling | Why it holds |
 | :--- | :--- | :--- |
 | OQ-LS1 | **No liveness veto for the GC-root reaper — an age cutoff, and a size cap only after age.** Ruled *against* the leaning. *Amended by [OQ-LS4](#why-its-this-way)* for the root of an image a container is running on | The question is a prediction about future want, and liveness is a wrong predictor in both directions. The reaper loses its protected set and its liveness gate, and [P3](#principles) stopped applying to it (until [OQ-LS4](#why-its-this-way)) because an age policy consults no authority it could fail to reach |
-| OQ-LS2 | **A decline says so: an error where the user asked, and nothing where they did not** | The proposed "one dim line" was the wrong volume — the only routine case says nothing at all. Moving the candidate listing before the guards is what makes "declined" mean *prevented work* rather than *fresh machine* |
+| OQ-LS2 | **A decline says so: an error where the user asked, and nothing where they did not.** Narrowed by the owner, 2026-12-11: a decline from an installed-but-stopped runtime the user did not target (podman beside `macos-user`) is informational and exits 0; an explicit target or a real failure still exits non-zero | The proposed "one dim line" was the wrong volume — the only routine case says nothing at all. Moving the candidate listing before the guards is what makes "declined" mean *prevented work* rather than *fresh machine* |
 | OQ-LS3 | **A global keep-count is the wrong mechanism, not the wrong number, and there is no undo** | The window was global and had no notion of a workspace or a configuration. The unit is the configuration and the superseded-per-config count is zero, which leaves a count with no depth to bound. It was replaced by the per-workspace pointers, not tuned |
 | OQ-LS4 | **The root of an image a container is running on is held by liveness, like the install prefix's roots; the age cutoff keeps every other root.** Ruled 2026-09-28: *"yes, record that ruling"* | [OQ-LS1](#why-its-this-way)'s premise, that a lost root costs only a rebuild, is false for a running image on podman/Linux, where the jail executes from the host store. With the running roots held, a plain `nix-collect-garbage` on any schedule is safe for every jail yolo can map, and the store GC's refusal shrinks to what liveness cannot give (LS-D4). The reaper asks the runtime again, so [P3](#principles) applies to it again |
 | LS-D1 | *Implementation decision.* **A stock tag maps to its root through a stock record** written by the load that writes the tag: one file per identity under the build dir's `stock-images/`, holding the store path. It is written whenever a stock launch tags the image, including when the image was already present under its content ref, so a tag an older yolo wrote gains its record on the first launch that finds it unrecorded | The tag carries the flake's identity and the root is keyed by the store path's hash. Only the load knows both. Asking the runtime for the image's other tags would also work, but it costs a probe per ref and still has no answer for a stock-tagged archive this host never built |

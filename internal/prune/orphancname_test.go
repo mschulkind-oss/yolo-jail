@@ -443,7 +443,7 @@ func TestPruneOnMacosUserConsultsInstalledRuntimes(t *testing.T) {
 		}
 		f.assertAll(t, false)
 	})
-	t.Run("an installed runtime that cannot answer declines", func(t *testing.T) {
+	t.Run("an installed but unanswering runtime declines informationally and exits 0", func(t *testing.T) {
 		f, rc, out := run(t, podmanOnly, func(*orphanFixture) RunFunc {
 			return func(argv []string, _ time.Duration) ProbeResult {
 				if strings.Join(argv, "\x00") == listing {
@@ -452,8 +452,11 @@ func TestPruneOnMacosUserConsultsInstalledRuntimes(t *testing.T) {
 				return ProbeResult{Ran: true}
 			}
 		})
-		if rc == 0 {
-			t.Errorf("a declined sweep exited 0 (OQ-LS2):\n%s", out)
+		if rc != 0 {
+			t.Errorf("a stopped runtime beside macos-user exited %d (OQ-LS2):\n%s", rc, out)
+		}
+		if strings.Contains(out, "exited 1") {
+			t.Errorf("an informational decline named a failure:\n%s", out)
 		}
 		if !strings.Contains(out, "  skipped — could not list the runtime's containers (podman); declining to sweep") ||
 			!strings.Contains(out, "`podman ps -a` must answer for this sweep to run") {

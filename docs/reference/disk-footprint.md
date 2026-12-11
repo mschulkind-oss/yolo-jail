@@ -900,8 +900,10 @@ tracking files and the sessions as its known set, as `yolo prune` reads that bac
 that is on `PATH` but cannot be asked declines the pass. `YOLO_NO_AUTO_IMAGE_REAP` turns it off
 with the other automatic classes. `yolo prune` lists it on a dry run and removes it with
 `--apply`, under `--no-build-roots` like agent staging, and on `macos-user` builds the same known
-set through the same helper (`prune.InstalledContainerRuntimes`); a declined sweep there names its next step
-and makes the command exit non-zero, as every declined section does.
+set through the same helper (`prune.InstalledContainerRuntimes`). A runtime installed beside `macos-user`
+that does not answer (a stopped podman machine) declines the sweep, names its next step and leaves the
+command's exit status at 0 ([OQ-LS2](image-retention.md#declining-and-how-loud)); a declined host-services
+session listing still makes it exit non-zero, as every other declined section does.
 
 **Unverified on a Mac:** on Apple Container the any-state listing is `container ls --all`, read
 as a table whose first column is the container name (`runtime.ParseContainerLsLive`, the parser

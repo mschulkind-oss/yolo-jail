@@ -1381,7 +1381,14 @@ func Run(opts Options) int {
 		case !listedOK:
 			p.line(fmt.Sprintf("  [dim]skipped — could not list the runtime's containers (%s); declining to sweep[/dim]", failedRT))
 			p.line(runtimeDeclineNextStep(failedRT))
-			decline()
+			if !macosUser {
+				decline()
+			} else {
+				// OQ-LS2: a runtime installed beside macos-user is one the user did not
+				// target; one that is not answering (a stopped podman machine) is
+				// informational and does not fail the command.
+				p.line("  [dim]This runtime is installed beside macos-user but not in use, so this does not fail the command.[/dim]")
+			}
 		case !sessionsKnown:
 			p.line("  [dim]skipped — could not list the host-services sessions; declining to sweep[/dim]")
 			p.line(sessionsDeclineNextStep())
