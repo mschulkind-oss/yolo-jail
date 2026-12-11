@@ -2,7 +2,7 @@
 title: "Implementation plan: host-service readiness timeout ceiling"
 date: 2026-12-09
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Task t1 (widen serviceReadyTimeoutDefault to 30s and pin ceiling + fast crash exit in internal/cli/run) and Task t2 (update current-values tables in docs/reference/)"
 depends-on:

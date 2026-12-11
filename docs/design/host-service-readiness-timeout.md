@@ -2,7 +2,7 @@
 title: "Host-service readiness timeout ceiling"
 date: 2026-12-09
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Execute Task t1 (widen serviceReadyTimeoutDefault to 30s with unit tests in internal/cli/run) and Task t2 (update current-values tables in docs/reference/) in host-service-readiness-timeout-plan.md, then graduate into docs/reference/loophole-protocol.md"
 tags: [loopholes, host-services, startup, reliability, timeout]
 summary: "Widens the default spawned host-service readiness deadline (serviceReadyTimeoutDefault) from 5s to 30s so host daemons are not falsely SIGKILLed under host CPU/I/O contention, while preserving immediate failure on early non-zero daemon exit and adding zero happy-path latency."
