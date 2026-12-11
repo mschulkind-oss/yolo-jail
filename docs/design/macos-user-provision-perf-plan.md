@@ -4,7 +4,7 @@ date: 2026-12-11
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Execute tasks t1–t4 in order"
+next: "Execute task t4 (combined five-package verification); tasks t1–t3 landed"
 depends-on:
   - macos-user-provision-perf.md
 tags: [macos-user, provisioning, perf, tracing, readiness, plan]
@@ -13,7 +13,7 @@ summary: "Tree-grounded implementation plan for macos-user-provision-perf.md: ad
 
 # Implementation plan: macos-user provisioning performance (YOLO-JAIL-49)
 
-**Status:** 2026-12-11: ready for build (`stage: DECIDED`). **Design:** [`macos-user-provision-perf.md`](macos-user-provision-perf.md).
+**Status:** 2026-12-11: tasks `t1` (`78557f970`), `t2` (`1936e3346`), and `t3` (`e37ddd152`) have landed; `t4` (combined five-package verification) is pending. **Design:** [`macos-user-provision-perf.md`](macos-user-provision-perf.md).
 
 **Precedence:** The design wins on behavior, the tree wins on cosmetic facts, and this plan is
 advice. Do not reopen the settled decisions [`MPP-D1`](macos-user-provision-perf.md#MPP-D1)–[`MPP-D6`](macos-user-provision-perf.md#MPP-D6)
