@@ -24,6 +24,22 @@ no verb reaches, or in a workspace still on the legacy `yolo-jail.jsonc`.
 
 ## Change timing
 
+**Which command, in one look:**
+
+- The change needs a restart (`install.nix` packages, settings read at next restart,
+  user-scope settings, pack changes): edit, `yolo config check`, then ask the human to
+  restart the jail. The restart's launch runs the approval gate; a `yolo config apply`
+  before it is redundant.
+- The change can go live (mounts, repositories, grants, live resources): ask the human to
+  run `yolo config apply` on the host in this workspace; it applies to the running jail
+  without a restart.
+- `yolo host apply --assert`: only on the host, under `host_management = "own"`, for
+  `host_floor` sync/prune, an interactive adoption/retire, or an all-pack extension
+  advance. `yolo host -- <cmd>` already syncs everything else, and it is refused in a
+  jail: never run it there or tell the human to run it for an ordinary change.
+- After an interactive `yolo allow` in a workspace: nothing more. It already runs the same
+  approval prompt as `yolo config apply`.
+
 Before editing the config, read **jail-mechanics** for the applied facts and exact next steps.
 
 ### Which file — and how the layers merge

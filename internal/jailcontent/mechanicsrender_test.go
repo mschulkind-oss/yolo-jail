@@ -679,3 +679,25 @@ func TestPrepareSkillsRendersBuiltinsOnceAcrossTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderedJailConfiguringSkillKeepsHostApplyDecisionList(t *testing.T) {
+	for _, mech := range []string{"container", "macos-user"} {
+		facts := FactSheet{WorkspacePath: "/workspace", RestartCommand: "yolo stop", Briefing: BriefingInput{Workspace: "/workspace", Mechanism: mech}}
+		got, err := RenderBuiltinSkills(facts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(got["configuring-the-jail/SKILL.md"])
+		for _, want := range []string{"`yolo host apply --assert`", "host_floor", "`yolo host -- <cmd>` already syncs", "never run it there"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: rendered configuring-the-jail skill lacks %q", mech, want)
+			}
+		}
+		if strings.Contains(text, "listed at the top") && !strings.Contains(text, "`yolo host -- <cmd>` already syncs") {
+			t.Errorf("%s: reference to the list at the top dangles", mech)
+		}
+		if strings.Contains(text, "You already know the loop") || strings.Contains(text, "The always-on briefing states the loop") {
+			t.Errorf("%s: stripped section text leaked into the rendered skill", mech)
+		}
+	}
+}

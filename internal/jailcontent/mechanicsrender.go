@@ -75,8 +75,11 @@ func renderExistingBuiltin(name string, facts FactSheet) ([]byte, error) {
 		text = strings.ReplaceAll(text, "<workspace>", workspace)
 	}
 	if name == "configuring-the-jail" {
-		text = replaceSection(text, "## You already know the loop — here's what it leaves out", "### Which file — and how the layers merge",
-			"## Change timing\n\nBefore editing the config, read **jail-mechanics** for the applied facts and exact next steps.\n\n")
+		// Keep the one-look command decision list (including when
+		// `yolo host apply --assert` is needed); strip only the prose after it.
+		text = strings.Replace(text, "## You already know the loop — here's what it leaves out", "## Change timing", 1)
+		text = replaceSection(text, "The always-on briefing states the loop:", "### Which file — and how the layers merge",
+			"Before editing the config, read **jail-mechanics** for the applied facts and exact next steps.\n\n")
 		text = strings.ReplaceAll(text, "podman's `-p`", "the container runtime's port mapping")
 		text = strings.ReplaceAll(text, "podman is host-first", "the port order is host-first")
 		text = strings.ReplaceAll(text, ",\n  or `.yolo/setups/<setup>/home/.pi` on Apple Container", "")
