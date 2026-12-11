@@ -229,3 +229,82 @@ func TestGuardGitBypassAndUserOverrideKeepTheirSemantics(t *testing.T) {
 		})
 	}
 }
+
+// wrapGit replaces the fixture's real git with a recorder that logs each argv, one line
+// per exec, then runs the real git. It returns the log path.
+func (f *gitGuardFixture) wrapGit(t *testing.T) string {
+	t.Helper()
+	// f.git may itself be a PATH shim that hands off to whatever git comes next, which
+	// would be this recorder; record around the real binary instead.
+	realGit := f.git
+	for _, c := range []string{"/usr/bin/git", "/bin/git"} {
+		if _, err := os.Stat(c); err == nil {
+			realGit = c
+			break
+		}
+	}
+	log := filepath.Join(f.root, "git.log")
+	dir := filepath.Join(f.root, "wrapbin")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + log + "'\nexec '" + realGit + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e := NewEnv(map[string]string{"JAIL_HOME": filepath.Join(f.root, "home2"), "YOLO_BLOCK_CONFIG": `[{"name":"git","guard":"workspace-state","message":"m"}]`})
+	e.Workspace = f.ws
+	e.ShimBinDir = dir
+	if err := GenerateShims(e); err != nil {
+		t.Fatal(err)
+	}
+	f.block = e.BlockDir()
+	f.git = filepath.Join(dir, "git")
+	return log
+}
+
+func TestGuardGitNonCleanExecsRealGitOnceWithNoQueries(t *testing.T) {
+	f := newGitGuardFixture(t, "")
+	log := f.wrapGit(t)
+	for _, args := range [][]string{
+		{"status", "--short"}, {"-C", f.ws, "status"}, {"-c", "a.b=c", "--no-pager", "log", "-1"},
+		{"--git-dir=" + filepath.Join(f.ws, ".git"), "rev-parse", "HEAD"}, {"-C"},
+	} {
+		_ = os.Remove(log)
+		f.run(f.ws, nil, args...)
+		got, _ := os.ReadFile(log)
+		if lines := strings.Split(strings.TrimSpace(string(got)), "\n"); len(lines) != 1 || lines[0] != strings.Join(args, " ") {
+			t.Errorf("git %v ran %q, want exactly itself once", args, lines)
+		}
+	}
+}
+
+func TestGuardGitCleanQueriesOnceAtRootAndInSubdirectory(t *testing.T) {
+	for _, dir := range []string{"", "sub"} {
+		t.Run("dir="+dir, func(t *testing.T) {
+			f := newGitGuardFixture(t, "")
+			log := f.wrapGit(t)
+			if rc, out := f.run(filepath.Join(f.ws, dir), nil, "clean", "-fdx", "--", "junk"); rc != 0 {
+				t.Fatalf("rc=%d %s", rc, out)
+			}
+			got, _ := os.ReadFile(log)
+			var queries int
+			for _, l := range strings.Split(strings.TrimSpace(string(got)), "\n") {
+				if strings.Contains(l, "rev-parse") {
+					queries++
+					if l != "rev-parse --show-toplevel --show-prefix" {
+						t.Errorf("query %q", l)
+					}
+				}
+			}
+			if queries != 1 {
+				t.Errorf("rev-parse ran %d times, want 1: %s", queries, got)
+			}
+			if dir == "sub" {
+				f.exists("junk/file", true) // sub-relative "junk" is not the root's junk
+			} else {
+				f.exists("junk/file", false)
+			}
+		})
+	}
+}

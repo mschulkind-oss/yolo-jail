@@ -6,13 +6,13 @@ package entrypoint
 const guardGit = `# Query Git with exactly the original global options, replacing the subcommand.
 # Rotate the prefix to the end, then discard the original subcommand and its args.
 _yg_git_query() {
-  _yg_q=$1 _yg_rotate=$2 _yg_drop=$(($3 - $2)); shift 3
+  _yg_rotate=$1 _yg_drop=$(($2 - $1)); shift 2
   while [ "$_yg_rotate" -gt 0 ]; do
     _yg_first=$1; shift; set -- "$@" "$_yg_first"
     _yg_rotate=$((_yg_rotate - 1))
   done
   while [ "$_yg_drop" -gt 0 ]; do shift; _yg_drop=$((_yg_drop - 1)); done
-  "$_yg_git_real" "$@" rev-parse "$_yg_q" 2>/dev/null
+  "$_yg_git_real" "$@" rev-parse --show-toplevel --show-prefix 2>/dev/null
 }
 _yg_git_find() {
   _yg_gc=0 _yg_clean= _yg_complex=${GIT_ICASE_PATHSPECS:-}
@@ -119,8 +119,13 @@ _yg_git() {
   _yg_total=$#
   _yg_git_find "$@"
   [ -n "$_yg_clean" ] || return 0
-  _yg_root=$(_yg_git_query --show-toplevel "$_yg_gc" "$_yg_total" "$@") || return 0
-  _yg_prefix=$(_yg_git_query --show-prefix "$_yg_gc" "$_yg_total" "$@") || return 0
+  # One query, two lines: the toplevel, then the prefix. Command substitution drops
+  # trailing newlines, so an empty prefix (the repo root) leaves no newline at all.
+  _yg_out=$(_yg_git_query "$_yg_gc" "$_yg_total" "$@") || return 0
+  _yg_nl='
+'
+  _yg_root=${_yg_out%%"$_yg_nl"*}
+  case $_yg_out in *"$_yg_nl"*) _yg_prefix=${_yg_out#*"$_yg_nl"} ;; *) _yg_prefix= ;; esac
   _yg_root=$(_yg_dir "$_yg_root") || _yg_refuse "git clean" "cannot resolve the worktree; use git clean -n to inspect it."
   _yg_scope=$_yg_root/$_yg_prefix
   _yg_shift=$((_yg_gc + 1))
@@ -129,4 +134,23 @@ _yg_git() {
 }
 # Isolate the argument parser's working variables from the real invocation's argv.
 (_yg_git "$@") || exit $?
+`
+
+// guardGitFast is the zero-fork pre-check for the git shim (FBD-D4): a pure-shell scan of
+// "$@" that mirrors _yg_git_find's recognition of global options and runs the real git at
+// once unless the subcommand is clean. It must stay in step with _yg_git_find.
+// The %s is the shell-quoted real git.
+const guardGitFast = `_yg_skip= _yg_isclean=
+for _yg_a in "$@"; do
+  if [ -n "$_yg_skip" ]; then _yg_skip=; continue; fi
+  case $_yg_a in
+    -C|-c|--git-dir|--work-tree|--namespace|--config-env|--attr-source) _yg_skip=1 ;;
+    --icase-pathspecs) ;;
+    -C?*|-c?*|--git-dir=*|--work-tree=*|--namespace=*|--config-env=*|--exec-path=*|--super-prefix=*|--attr-source=*) ;;
+    --no-pager|--paginate|-p|-P|--bare|--no-replace-objects|--literal-pathspecs|--no-literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--no-optional-locks|--no-lazy-fetch|--no-advice) ;;
+    clean) _yg_isclean=1; break ;;
+    *) break ;;
+  esac
+done
+[ -n "$_yg_isclean" ] || exec %s "$@"
 `

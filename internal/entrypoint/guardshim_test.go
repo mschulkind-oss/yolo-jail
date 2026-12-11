@@ -332,3 +332,18 @@ func TestJailRealBinFindsMvOffTheShimBinDir(t *testing.T) {
 		t.Errorf("jailRealBin = %q, %v; want %q (never the block dir's own shim)", got, ok, filepath.Join(other, "mv"))
 	}
 }
+
+// The git shim decides "not clean" before the shared body's first subshell (FBD-D4).
+func TestGuardGitShimScansForCleanBeforeAnySubshell(t *testing.T) {
+	s := guardScript("git", "/real/git", "/ws")
+	fast := strings.Index(s, `[ -n "$_yg_isclean" ] || exec /real/git "$@"`)
+	if fast < 0 {
+		t.Fatal("no fast path")
+	}
+	if i := strings.Index(s, "$("); i >= 0 && i < fast {
+		t.Errorf("a command substitution precedes the fast path: %q", s[i:i+30])
+	}
+	if i := strings.Index(s, "_yg_wsr=$(_yg_dir"); i < fast {
+		t.Error("workspace resolution precedes the fast path")
+	}
+}

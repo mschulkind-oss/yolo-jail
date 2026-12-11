@@ -1,6 +1,7 @@
 package entrypoint
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -62,6 +63,9 @@ func guardScript(tool, realBin, workspace string) string {
 	w("# A guard: runs the real " + tool + " unless an argument names this workspace's .yolo.")
 	w(`if [ -z "$YOLO_BYPASS_SHIMS" ]; then`)
 	w("unset CDPATH")
+	if tool == "git" {
+		b.WriteString(fmt.Sprintf(guardGitFast, realBin))
+	}
 	w("_yg_tool=" + shquote.Quote(tool))
 	w("_yg_ws=" + shquote.Quote(workspace))
 	w("_yg_show=" + shquote.Quote(state))
