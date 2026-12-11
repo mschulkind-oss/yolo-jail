@@ -179,6 +179,12 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     misses by `imageIdentity` ahead of `image.nix_build`, and fast-path unchanged `launch.probe.config`,
     `launch.stage_packs`, and `launch.materialize_packs` via in-process sharing and host-only read-only
     pack snapshots.
+    Follow-on fork-build & guardrails slice:
+    [cross-workspace fork-build deduplication, host CPU contention hints, and guardrails git fast path (`FBD-D1`–`FBD-D5`)](../design/fork-build-dedup-and-git-churn.md) —
+    `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): deduplicate fork builds across
+    pack names and refs by build content, cap concurrent `fork-build-jail` runs host-wide, surface active
+    build phases and Linux CPU pressure contention hints on the progress line, and eliminate extra subshell
+    forks in `packs/guardrails`'s `git` shim.
 
 13. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
     tighten 2-minute Mac and Linux onboarding, cut verbose unconsidered launch/boot logging, and eliminate

@@ -1,0 +1,4 @@
+Cache/deduplicate fork-build-jail across workspaces and reduce 25.5/s git exec churn (YOLO-JAIL-12)
+From YOLO-JAIL-12:
+1. Cache or deduplicate identical `yolo internal fork-build-jail` (`npm ci && node scripts/fork-build.mjs`) builds across workspaces and surface progress/contention hints during host CPU saturation.
+2. Investigate and reduce the ~25.5 exec/s `git` churn inside `yolo-yolo-jail` podman-self containers.
