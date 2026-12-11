@@ -482,7 +482,7 @@ func TestPrinterColorGate(t *testing.T) {
 
 	t.Run("color renders ANSI", func(t *testing.T) {
 		var buf bytes.Buffer
-		p := &printer{richtext.Printer{W: &buf, Color: true}}
+		p := &printer{Printer: richtext.Printer{W: &buf, Color: true}}
 		p.line("[bold]hi[/bold] [green]ok[/green] keep [y/N]")
 		got := buf.String()
 		for _, want := range []string{bold, green, reset, "[y/N]"} {
@@ -497,7 +497,7 @@ func TestPrinterColorGate(t *testing.T) {
 
 	t.Run("no color strips to plain", func(t *testing.T) {
 		var buf bytes.Buffer
-		p := &printer{richtext.Printer{W: &buf, Color: false}}
+		p := &printer{Printer: richtext.Printer{W: &buf, Color: false}}
 		p.line("[bold]hi[/bold] [green]ok[/green] keep [y/N]")
 		got := buf.String()
 		if strings.Contains(got, esc) {
@@ -1193,5 +1193,25 @@ func TestPrefixSweepDistinguishesNothingRunningFromNothingToDo(t *testing.T) {
 	Run(o)
 	if !hasLine(&buf, "  none  (0 running jail(s) consulted, 0 executing from a prefix)") {
 		t.Fatalf("the empty prefix-root section should report what it consulted:\n%s", buf.String())
+	}
+}
+
+// TestNonZeroExitNamesTheDeclinedSteps: when a sweep declines and the command exits 1, the
+// output ends by naming each declined step, so the exit is never silent (OQ-LS2, Happy Path).
+func TestNonZeroExitNamesTheDeclinedSteps(t *testing.T) {
+	o, _ := baseOpts(t)
+	o.Exec = func([]string, time.Duration) ProbeResult { return ProbeResult{Ran: false} }
+	var buf bytes.Buffer
+	o.Out = &buf
+	if rc := Run(o); rc != 1 {
+		t.Fatalf("rc = %d, want 1\n%s", rc, buf.String())
+	}
+	out := buf.String()
+	i := strings.Index(out, "yolo prune exited 1: these steps failed or declined to sweep:")
+	if i < 0 {
+		t.Fatalf("exit 1 without a line naming the failing steps:\n%s", out)
+	}
+	if tail := out[i:]; !strings.Contains(tail, "  • Orphaned agent staging") {
+		t.Errorf("the summary does not name a declined step:\n%s", tail)
 	}
 }

@@ -415,7 +415,7 @@ func Run(opts Options) int {
 	// text form is the contract existing readers have, and the same single pass
 	// fills the report struct on the side. Color goes with it — there is no
 	// terminal to decorate.
-	p := &printer{richtext.Printer{W: outfmt.Sink(opts.Out, opts.Format),
+	p := &printer{Printer: richtext.Printer{W: outfmt.Sink(opts.Out, opts.Format),
 		Color: tty.Color(nil, opts.Color && !outfmt.IsJSON(opts.Format), opts.IsTTYStdout())}}
 	apply := opts.Apply
 
@@ -438,6 +438,11 @@ func Run(opts Options) int {
 	// fails the command. `yolo prune` was told to reclaim; silence about not
 	// having done so is the shape of the defect this whole effort began with.
 	declinedSweep := false
+	var declinedSteps []string
+	decline := func() {
+		declinedSweep = true
+		declinedSteps = append(declinedSteps, p.currentStep())
+	}
 
 	// The mode token is colored at the top so DRY-RUN and APPLY differ at a glance, not only in
 	// the far summary (docs/reference/cli-color.md#per-command-styling): yellow for a run that changes
@@ -731,7 +736,7 @@ func Run(opts Options) int {
 					"that has not launched since image retention became per-workspace has none " +
 					"yet. Launch each workspace whose image you want kept, then re-run.[/dim]")
 			}
-			declinedSweep = true
+			decline()
 		case len(removedImages) > 0:
 			p.line(fmt.Sprintf("  %s: %d", verb(apply, "would remove", "removed"), len(removedImages)))
 			for _, img := range removedImages {
@@ -872,7 +877,7 @@ func Run(opts Options) int {
 		}
 		if rerr != nil {
 			p.line(fmt.Sprintf("  [bold red]FAILED — %v[/bold red]", rerr))
-			declinedSweep = true
+			decline()
 		}
 		totalSaved += hostFloorRetainedBytes
 	}
@@ -902,7 +907,7 @@ func Run(opts Options) int {
 		}
 		if terr != nil {
 			p.line(fmt.Sprintf("  [bold red]FAILED — %v[/bold red]", terr))
-			declinedSweep = true
+			decline()
 		}
 		totalSaved += hostTreesBytes
 	}
@@ -916,7 +921,9 @@ func Run(opts Options) int {
 		p.line("[bold]Ended host launches' session homes[/bold]  [dim](state dir: " + HostSessionHomesLeaf + "/, one per launch)[/dim]")
 		homes := ReapHostSessionHomes(joinPath(gs, HostSessionHomesLeaf), apply, opts.Now(),
 			opts.CaptureHostSessionHome)
-		declinedSweep = renderHostSessionHomeReap(p, apply, homes) || declinedSweep
+		if renderHostSessionHomeReap(p, apply, homes) {
+			decline()
+		}
 		totalSaved += homes.Bytes
 	}
 
@@ -1043,7 +1050,9 @@ func Run(opts Options) int {
 			p.line("  [dim]this build's tree is unknown, so every tree is kept[/dim]")
 		}
 		trees := PruneEmbeddedPackTrees(base, current, hashKnown, apply, opts.Now())
-		declinedSweep = renderEmbeddedReap(p, apply, trees, "tree(s)") || declinedSweep
+		if renderEmbeddedReap(p, apply, trees, "tree(s)") {
+			decline()
+		}
 		embeddedTreeBytes, embeddedTreeCount = trees.Bytes, trees.RemovedCount()
 		totalSaved += embeddedTreeBytes
 
@@ -1055,7 +1064,9 @@ func Run(opts Options) int {
 			p.line("  [dim]the process table could not be read, so no legacy (unleased) dir is removed[/dim]")
 		}
 		leaked := PruneLegacyEmbeddedTemp(dirs, procs, procsKnown, apply, opts.Now())
-		declinedSweep = renderEmbeddedReap(p, apply, leaked, "dir(s)") || declinedSweep
+		if renderEmbeddedReap(p, apply, leaked, "dir(s)") {
+			decline()
+		}
 		legacyTempBytes, legacyTempCount = leaked.Bytes, leaked.RemovedCount()
 		totalSaved += legacyTempBytes
 	}
@@ -1070,7 +1081,9 @@ func Run(opts Options) int {
 		if trees, ok := opts.GuestPackTrees(apply); ok {
 			p.line("")
 			p.line("[bold]macos-user guest pack trees[/bold]  [dim](staging root: packs/, one per launch)[/dim]")
-			declinedSweep = renderEmbeddedReap(p, apply, trees, "tree(s)") || declinedSweep
+			if renderEmbeddedReap(p, apply, trees, "tree(s)") {
+				decline()
+			}
 			guestTreeBytes, guestTreeCount = trees.Bytes, trees.RemovedCount()
 			totalSaved += guestTreeBytes
 		}
@@ -1100,7 +1113,9 @@ func Run(opts Options) int {
 				"Re-run once that can be read, or remove a bundle you know is unused by hand: "+
 				"%s[/dim]", bundles.Unknown, DevBundleByHand))
 		default:
-			declinedSweep = renderEmbeddedReap(p, apply, bundles.EmbeddedReap, "bundle(s)") || declinedSweep
+			if renderEmbeddedReap(p, apply, bundles.EmbeddedReap, "bundle(s)") {
+				decline()
+			}
 		}
 		devBundleBytes, devBundleCount = bundles.Bytes, bundles.RemovedCount()
 		totalSaved += devBundleBytes
@@ -1269,11 +1284,11 @@ func Run(opts Options) int {
 		case !macosUser && !live.Known:
 			p.line(fmt.Sprintf("  [dim]skipped — could not enumerate running jails (%s); declining to sweep[/dim]", rt))
 			p.line(runtimeDeclineNextStep(rt))
-			declinedSweep = true
+			decline()
 		case !sessionsKnown:
 			p.line("  [dim]skipped — could not list the host-services sessions; declining to sweep[/dim]")
 			p.line(sessionsDeclineNextStep())
-			declinedSweep = true
+			decline()
 		default:
 			known := TrackedContainerNames(opts.ContainerDir())
 			for name := range live.Names {
@@ -1320,11 +1335,11 @@ func Run(opts Options) int {
 		case !listedOK:
 			p.line(fmt.Sprintf("  [dim]skipped — could not list the runtime's containers (%s); declining to sweep[/dim]", failedRT))
 			p.line(runtimeDeclineNextStep(failedRT))
-			declinedSweep = true
+			decline()
 		case !sessionsKnown:
 			p.line("  [dim]skipped — could not list the host-services sessions; declining to sweep[/dim]")
 			p.line(sessionsDeclineNextStep())
-			declinedSweep = true
+			decline()
 		default:
 			known := TrackedContainerNames(opts.ContainerDir())
 			for name := range listed {
@@ -1519,7 +1534,7 @@ func Run(opts Options) int {
 	// reclaimer, on demand and at any size.
 	miseSweep := renderMiseVersions(p, opts, opts.MiseStore(), live, apply)
 	if miseSweep.Declined != "" {
-		declinedSweep = true
+		decline()
 	}
 	totalSaved += miseSweep.RemovedBytes
 	if !apply {
@@ -1737,6 +1752,11 @@ func Run(opts Options) int {
 	// the reader needs it. The exit code is what carries "and one pass could not
 	// run" to anything that is not a human reading a scrollback.
 	if declinedSweep {
+		p.line("[bold red]yolo prune exited 1: these steps failed or declined to sweep:[/bold red]")
+		for _, step := range declinedSteps {
+			p.line("  • " + step)
+		}
+		p.line("  See the lines under each heading above for the cause and next step.")
 		return 1
 	}
 	return 0
@@ -1898,11 +1918,27 @@ func joinPath(a, b string) string {
 // terminal, and stays plain stripped text when piped (the output contract).
 type printer struct {
 	richtext.Printer
+	step string
+}
+
+// currentStep is the heading of the section most recently printed: the step a decline names.
+func (p *printer) currentStep() string {
+	if p.step == "" {
+		return "(unnamed step)"
+	}
+	return p.step
 }
 
 // line writes one console.print line, rendering known style tags to ANSI when
 // color is on and stripping them otherwise (literals like [y/N] survive both).
-func (p *printer) line(s string) { p.Print(s) }
+func (p *printer) line(s string) {
+	if strings.HasPrefix(s, "[bold]") {
+		if end := strings.Index(s, "[/bold]"); end > 0 {
+			p.step = s[len("[bold]"):end]
+		}
+	}
+	p.Print(s)
+}
 
 // --- real seams ---
 // ProbeExec is realProbeExec for a caller outside this package that asks the runtime the same
