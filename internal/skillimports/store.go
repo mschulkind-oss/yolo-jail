@@ -25,6 +25,28 @@ import (
 
 const resolutionVersion = 1
 
+// WorkspaceBreadcrumbFile is the per-partition breadcrumb recording which workspace
+// owns a skill-imports/<ws-hash> directory so fail-closed orphan GC can prove deletion (BGC-D4).
+const WorkspaceBreadcrumbFile = "workspace.json"
+
+// WorkspaceBreadcrumb records the resolved workspace path for a skill-imports partition.
+type WorkspaceBreadcrumb struct {
+	Workspace string `json:"workspace"`
+}
+
+// ReadWorkspaceBreadcrumb reads and parses workspace.json from partitionDir.
+func ReadWorkspaceBreadcrumb(partitionDir string) (WorkspaceBreadcrumb, error) {
+	data, err := os.ReadFile(filepath.Join(partitionDir, WorkspaceBreadcrumbFile))
+	if err != nil {
+		return WorkspaceBreadcrumb{}, err
+	}
+	var wb WorkspaceBreadcrumb
+	if err := json.Unmarshal(data, &wb); err != nil {
+		return WorkspaceBreadcrumb{}, err
+	}
+	return wb, nil
+}
+
 const (
 	AccessAuthenticated = "authenticated"
 	AccessAnonymous     = "anonymous"
@@ -120,6 +142,9 @@ func (s *Store) WriteResolution(record Resolution) error {
 	}
 	dir := filepath.Join(s.directory, "records")
 	if err := ensurePrivateDir(s.directory); err != nil {
+		return err
+	}
+	if err := s.writeWorkspaceBreadcrumb(); err != nil {
 		return err
 	}
 	if err := ensurePrivateDir(dir); err != nil {
@@ -232,6 +257,9 @@ func (s *Store) EnsureObjectStore() error {
 	if err := ensurePrivateDir(s.directory); err != nil {
 		return err
 	}
+	if err := s.writeWorkspaceBreadcrumb(); err != nil {
+		return err
+	}
 	objectDir := s.ObjectDirectory()
 	info, err := os.Lstat(objectDir)
 	if err == nil {
@@ -337,6 +365,68 @@ func syncDir(path string) error {
 	}
 	defer dir.Close()
 	return dir.Sync()
+}
+
+// TryLockForGC takes a non-blocking exclusive directory lock for skill-imports GC,
+// coordinating with Store.WithLock on filepath.Dir(workspacePath) when available and
+// falling back to partitionDir for legacy or deleted-parent partitions.
+func TryLockForGC(partitionDir, workspacePath string, fn func() error) (bool, error) {
+	if fn == nil {
+		return false, errors.New("lock callback is required")
+	}
+	lockTarget := partitionDir
+	if workspacePath != "" {
+		parent := filepath.Dir(workspacePath)
+		if info, err := os.Stat(parent); err == nil && info.IsDir() {
+			lockTarget = parent
+		}
+	}
+	return configedit.WithDirectoryLock(lockTarget, true, func(*configedit.DirectoryLock) error {
+		return fn()
+	})
+}
+
+// IsolatedGitEnv returns os.Environ stripped of GIT_* overrides with system/global git config
+// and terminal prompts disabled.
+func IsolatedGitEnv() []string {
+	return isolatedGitEnv()
+}
+
+func (s *Store) writeWorkspaceBreadcrumb() error {
+	if s.workspace == "" {
+		return nil
+	}
+	if existing, err := ReadWorkspaceBreadcrumb(s.directory); err == nil && existing.Workspace == s.workspace {
+		return nil
+	}
+	data, err := json.Marshal(WorkspaceBreadcrumb{Workspace: s.workspace})
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(s.directory, ".workspace-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), filepath.Join(s.directory, WorkspaceBreadcrumbFile)); err != nil {
+		return err
+	}
+	return syncDir(s.directory)
 }
 
 func isolatedGitEnv() []string {

@@ -399,3 +399,47 @@ func TestImportStateLockSerializesWriters(t *testing.T) {
 	<-firstDone
 	<-secondEntered
 }
+
+func TestSkillImportWorkspaceBreadcrumbWrittenOnStoreWrites(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ws := t.TempDir()
+	store, err := Open(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnsureObjectStore(); err != nil {
+		t.Fatalf("EnsureObjectStore: %v", err)
+	}
+	wb, err := ReadWorkspaceBreadcrumb(store.Directory())
+	if err != nil {
+		t.Fatalf("ReadWorkspaceBreadcrumb after EnsureObjectStore: %v", err)
+	}
+	if wb.Workspace != store.workspace {
+		t.Errorf("Workspace = %q, want %q", wb.Workspace, store.workspace)
+	}
+
+	// Remove breadcrumb and verify WriteResolution also recreates it atomically.
+	if err := os.Remove(filepath.Join(store.Directory(), WorkspaceBreadcrumbFile)); err != nil {
+		t.Fatal(err)
+	}
+	rec := Resolution{
+		Handle:      "acme",
+		Git:         "https://example.test/acme/skills.git",
+		Ref:         "main",
+		ResolvedRef: "refs/heads/main",
+		Repo:        "example.test/acme/skills",
+		Commit:      strings.Repeat("a", 40),
+		AccessClass: AccessAnonymous,
+		ResolvedAt:  time.Now().UTC(),
+	}
+	if err := store.WriteResolution(rec); err != nil {
+		t.Fatalf("WriteResolution: %v", err)
+	}
+	wb2, err := ReadWorkspaceBreadcrumb(store.Directory())
+	if err != nil {
+		t.Fatalf("ReadWorkspaceBreadcrumb after WriteResolution: %v", err)
+	}
+	if wb2.Workspace != store.workspace {
+		t.Errorf("Workspace after WriteResolution = %q, want %q", wb2.Workspace, store.workspace)
+	}
+}

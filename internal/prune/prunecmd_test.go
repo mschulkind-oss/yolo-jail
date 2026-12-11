@@ -12,6 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/skillimports"
 )
 
 // stubExec builds a RunFunc keyed by the joined argv, returning canned
@@ -1274,5 +1275,81 @@ func TestPrunePackTreesInRun(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(packsDir, "trees", "commit-4")); !os.IsNotExist(err) {
 		t.Errorf("commit-4 still exists after apply")
+	}
+}
+
+func TestPruneSkillImportsInRun(t *testing.T) {
+	o, d := baseOpts(t)
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	o.Now = func() time.Time { return now }
+	o.PackLockPath = func() string { return "" }
+
+	parent := t.TempDir()
+	deletedWS := filepath.Join(parent, "gone-ws")
+	partDir := filepath.Join(d, "skill-imports", "yolo-gone-12345678")
+	if err := os.MkdirAll(filepath.Join(partDir, "records"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(partDir, "blob.dat"), []byte("skill-import-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wbData, _ := json.Marshal(skillimports.WorkspaceBreadcrumb{Workspace: deletedWS})
+	if err := os.WriteFile(filepath.Join(partDir, skillimports.WorkspaceBreadcrumbFile), wbData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := now.Add(-20 * 24 * time.Hour)
+	for _, p := range []string{
+		filepath.Join(partDir, "blob.dat"),
+		filepath.Join(partDir, skillimports.WorkspaceBreadcrumbFile),
+		filepath.Join(partDir, "records"),
+		partDir,
+	} {
+		_ = os.Chtimes(p, oldTime, oldTime)
+	}
+
+	// Dry-run text.
+	var textDry bytes.Buffer
+	o.Out = &textDry
+	o.Apply = false
+	o.Format = ""
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("dry-run text rc = %d:\n%s", rc, textDry.String())
+	}
+	if !strings.Contains(textDry.String(), "Skill import stores") || !strings.Contains(textDry.String(), "yolo-gone-12345678") {
+		t.Errorf("dry-run text missing Skill import stores / yolo-gone-12345678:\n%s", textDry.String())
+	}
+
+	// Dry-run JSON.
+	var jsonDry bytes.Buffer
+	o.Out = &jsonDry
+	o.Format = outfmt.JSON
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("dry-run json rc = %d:\n%s", rc, jsonDry.String())
+	}
+	var rep Report
+	if err := json.Unmarshal(jsonDry.Bytes(), &rep); err != nil {
+		t.Fatalf("json.Unmarshal: %v\n%s", err, jsonDry.String())
+	}
+	var foundSkill *ReportCategory
+	for i := range rep.Categories {
+		if rep.Categories[i].Name == "skill_imports" {
+			foundSkill = &rep.Categories[i]
+			break
+		}
+	}
+	if foundSkill == nil || foundSkill.Count != 1 || foundSkill.Bytes == 0 {
+		t.Errorf("skill_imports category = %+v, want count=1 bytes>0", foundSkill)
+	}
+
+	// Apply.
+	var applyBuf bytes.Buffer
+	o.Out = &applyBuf
+	o.Apply = true
+	o.Format = ""
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("apply rc = %d:\n%s", rc, applyBuf.String())
+	}
+	if _, err := os.Stat(partDir); !os.IsNotExist(err) {
+		t.Errorf("yolo-gone-12345678 still exists after apply")
 	}
 }

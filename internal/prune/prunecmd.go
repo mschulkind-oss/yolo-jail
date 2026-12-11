@@ -230,6 +230,9 @@ type Options struct {
 	// PackLockPath is the user-scope packs.lock.json path for pinned commit protection.
 	// nil => packsrc.LockPath(paths.UserConfigPath()). "" skips reading a lockfile.
 	PackLockPath func() string
+	// SkillImportsDir is the global skill-imports root. nil => joinPath(GlobalStorage(), "skill-imports").
+	// "" skips the skill-imports sweep.
+	SkillImportsDir func() string
 	// Workspace is the invoking working directory (or workspace root) when known, so
 	// per-workspace stores such as seatbelt-self's Library/Caches/copilot/pkg are still
 	// discovered when no session is currently running.
@@ -376,6 +379,10 @@ func fillDefaults(o *Options) {
 	}
 	if o.PackLockPath == nil {
 		o.PackLockPath = func() string { return packsrc.LockPath(paths.UserConfigPath()) }
+	}
+	if o.SkillImportsDir == nil {
+		storage := o.GlobalStorage
+		o.SkillImportsDir = func() string { return joinPath(storage(), "skill-imports") }
 	}
 	if o.NixStoreGC == nil {
 		// realProbeExec inherits the process env (cmd.Env nil => os.Environ), so
@@ -1651,6 +1658,52 @@ func Run(opts Options) int {
 		totalSaved += agentLogBytes
 	}
 
+	// --- Skill import stores (skill-imports/; BGC-D4) ---
+	var skillImportBytes int64
+	var skillImportCount int
+	if dir := opts.SkillImportsDir(); dir != "" {
+		p.line("")
+		p.line(fmt.Sprintf("[bold]Skill import stores[/bold]  [dim](lossless objects.git compaction; orphan partitions > %dd)[/dim]",
+			int(SkillImportOrphanGrace.Hours()/24)))
+		sessionNames, sessionsKnown := SessionStagingNames(opts.AgentsDir(), paths.HostServicesBase(paths.IsMacOS))
+		skillLiveKnown := (macosUser || live.Known) && sessionsKnown
+		known := TrackedContainerNames(opts.ContainerDir())
+		for name := range live.Names {
+			known[name] = struct{}{}
+		}
+		for name := range sessionNames {
+			known[name] = struct{}{}
+		}
+		res := PruneSkillImports(dir, known, skillLiveKnown, opts.ContainerDir(), opts.Now(), apply, nil)
+		if res.Declined != "" {
+			p.line(fmt.Sprintf("  [yellow]declined: %s[/yellow]", res.Declined))
+			decline()
+		}
+		switch {
+		case len(res.Removed) == 0 && res.Compacted == 0:
+			if res.Declined == "" {
+				p.line("  [dim]none[/dim]")
+			}
+		default:
+			if n := res.RemovedCount(); n > 0 {
+				p.line(fmt.Sprintf("  %s: %s across %s partition(s)", verb(apply, "would remove", "removed"), FmtBytes(res.Bytes), fmtComma(n)))
+			}
+			for _, e := range res.Removed {
+				if e.Err != nil {
+					p.line(fmt.Sprintf("  [yellow]could not remove %s: %v[/yellow]", e.Name, e.Err))
+					decline()
+					continue
+				}
+				p.line(fmt.Sprintf("    • %s (%s; %s)", e.Name, FmtBytes(e.Bytes), e.Why))
+			}
+			if res.Compacted > 0 {
+				p.line(fmt.Sprintf("  compacted %s objects.git store(s)", fmtComma(res.Compacted)))
+			}
+		}
+		skillImportBytes, skillImportCount = res.Bytes, res.RemovedCount()
+		totalSaved += skillImportBytes
+	}
+
 	// --- Pasted image store retention (docs/reference/image-paste.md#the-paste-store) ---
 	var pasteBytes int64
 	var pasteFiles int
@@ -1831,6 +1884,7 @@ func Run(opts Options) int {
 				{Name: "sealed_keyed_cache", Bytes: keyedCacheBytes, Count: keyedCacheFiles, Unit: "files"},
 				miseVersionsCategory(miseSweep, apply),
 				{Name: "agent_logs", Bytes: agentLogBytes, Count: agentLogFiles, Unit: "files"},
+				{Name: "skill_imports", Bytes: skillImportBytes, Count: skillImportCount, Unit: "partitions"},
 			},
 			RemovedContainers:     nonNil(removedContainers),
 			RemovedImages:         nonNil(removedImages),

@@ -475,6 +475,12 @@ var stateReclaimers = map[string]Reclaimer{
 			prune.PackTreeKeep, int(prune.PackTreeMaxAge.Hours()/24), prune.PackTreeGroupCeiling),
 		Trigger: "yolo prune --apply",
 	},
+	"skill-imports": {
+		Func: "PruneSkillImports",
+		Detail: fmt.Sprintf("lossless objects.git compaction; orphan partitions removed after %dd when workspace confirmed deleted",
+			int(prune.SkillImportOrphanGrace.Hours()/24)),
+		Trigger: "yolo prune --apply",
+	},
 }
 
 // macosUserContainerOnlyState names the state dir's children whose reclaimer is a pass
