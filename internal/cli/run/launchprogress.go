@@ -1,8 +1,10 @@
 package run
 
 import (
+	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 
@@ -192,4 +194,272 @@ func lineTailOpener(line *progress.Line) packsrc.TailOpener {
 		return nil
 	}
 	return func(name string) io.WriteCloser { return line.Tail(name) }
+}
+
+type progressRow struct {
+	id     string
+	order  int
+	seq    int
+	label  string
+	detail string
+	active bool
+}
+
+// progressCoordinator is a mutex-guarded single-writer coordinator for live
+// status updates from concurrent startup DAG nodes. On TTYs (cfg.Live), active
+// rows redraw in place in canonical order via TransientWriter; on non-TTY
+// streams, concise start/done milestones emit as plain lines without ANSI
+// escape sequences.
+type progressCoordinator struct {
+	mu          sync.Mutex
+	w           io.Writer
+	cfg         progress.Config
+	rows        map[string]*progressRow
+	nextSeq     int
+	drawnRows   int
+	panelActive bool
+}
+
+func newProgressCoordinator(w io.Writer, cfg progress.Config) *progressCoordinator {
+	return &progressCoordinator{
+		w:    w,
+		cfg:  cfg,
+		rows: make(map[string]*progressRow),
+	}
+}
+
+// Start registers or activates a node's progress row in canonical order.
+func (c *progressCoordinator) Start(id string, order int, label string) {
+	if c == nil || c.w == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	row, ok := c.rows[id]
+	if !ok {
+		c.nextSeq++
+		row = &progressRow{
+			id:     id,
+			order:  order,
+			seq:    c.nextSeq,
+			label:  label,
+			active: true,
+		}
+		c.rows[id] = row
+	} else {
+		row.order = order
+		row.label = label
+		row.active = true
+	}
+	if c.cfg.Live {
+		if !c.panelActive {
+			c.redrawLocked()
+		}
+		return
+	}
+	_, _ = fmt.Fprintf(c.w, "%s…\n", label)
+}
+
+// Update changes the transient detail text for an active node row.
+func (c *progressCoordinator) Update(id string, detail string) {
+	if c == nil || c.w == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	row, ok := c.rows[id]
+	if !ok || !row.active {
+		return
+	}
+	row.detail = detail
+	if c.cfg.Live && !c.panelActive {
+		c.redrawLocked()
+	}
+}
+
+// Done marks a node row finished and emits its persistent result line.
+func (c *progressCoordinator) Done(id string, result string) {
+	if c == nil || c.w == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	row, ok := c.rows[id]
+	if !ok {
+		return
+	}
+	row.active = false
+	if c.cfg.Live && !c.panelActive {
+		c.clearLocked()
+	}
+	if result != abandonLine {
+		if result == "" {
+			result = "done"
+		}
+		_, _ = fmt.Fprintf(c.w, "%s: %s\n", row.label, result)
+	}
+	if c.cfg.Live && !c.panelActive {
+		c.redrawLocked()
+	}
+}
+
+// Fail marks a node row failed and optionally emits a persistent failure line.
+func (c *progressCoordinator) Fail(id string, reason string) {
+	if c == nil || c.w == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	row, ok := c.rows[id]
+	if !ok {
+		return
+	}
+	row.active = false
+	if c.cfg.Live && !c.panelActive {
+		c.clearLocked()
+	}
+	if reason != abandonLine {
+		if reason == "" {
+			_, _ = fmt.Fprintf(c.w, "%s: failed\n", row.label)
+		} else {
+			_, _ = fmt.Fprintf(c.w, "%s: failed (%s)\n", row.label, reason)
+		}
+	}
+	if c.cfg.Live && !c.panelActive {
+		c.redrawLocked()
+	}
+}
+
+// WritePersistent writes persistent output through the coordinator's mutex,
+// clearing any live transient rows first and redrawing remaining active rows.
+func (c *progressCoordinator) WritePersistent(p []byte) (int, error) {
+	if c == nil || c.w == nil {
+		return len(p), nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cfg.Live && !c.panelActive {
+		c.clearLocked()
+	}
+	n, err := c.w.Write(p)
+	if c.cfg.Live && !c.panelActive {
+		c.redrawLocked()
+	}
+	return n, err
+}
+
+// Writer returns an io.Writer synchronized by the coordinator.
+func (c *progressCoordinator) Writer() io.Writer {
+	return coordinatorWriter{c: c}
+}
+
+type coordinatorWriter struct {
+	c *progressCoordinator
+}
+
+func (w coordinatorWriter) Write(p []byte) (int, error) {
+	return w.c.WritePersistent(p)
+}
+
+// SetPanelActive pauses or resumes the coordinator's live multi-line redraws
+// while a progress.Panel owns the terminal viewport.
+func (c *progressCoordinator) SetPanelActive(active bool) {
+	if c == nil || c.w == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.panelActive == active {
+		return
+	}
+	c.panelActive = active
+	if !c.cfg.Live {
+		return
+	}
+	if active {
+		c.clearLocked()
+	} else {
+		c.redrawLocked()
+	}
+}
+
+// Close clears any remaining transient rows from a live terminal.
+func (c *progressCoordinator) Close() {
+	if c == nil || c.w == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cfg.Live {
+		c.clearLocked()
+	}
+}
+
+func (c *progressCoordinator) clearLocked() {
+	if !c.cfg.Live || c.drawnRows == 0 || c.w == nil {
+		return
+	}
+	var b strings.Builder
+	b.WriteString("\r\x1b[K")
+	for i := 1; i < c.drawnRows; i++ {
+		b.WriteString("\x1b[1A\r\x1b[K")
+	}
+	c.writeTransientLocked(b.String())
+	c.drawnRows = 0
+}
+
+func (c *progressCoordinator) redrawLocked() {
+	if !c.cfg.Live || c.w == nil {
+		return
+	}
+	c.clearLocked()
+	active := make([]*progressRow, 0, len(c.rows))
+	for _, r := range c.rows {
+		if r.active {
+			active = append(active, r)
+		}
+	}
+	if len(active) == 0 {
+		return
+	}
+	sort.Slice(active, func(i, j int) bool {
+		if active[i].order != active[j].order {
+			return active[i].order < active[j].order
+		}
+		return active[i].seq < active[j].seq
+	})
+	maxWidth := 0
+	if c.cfg.Width != nil {
+		maxWidth = c.cfg.Width()
+	}
+	var b strings.Builder
+	for i, r := range active {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		line := r.label + "…"
+		if r.detail != "" {
+			line = r.label + "… " + r.detail
+		}
+		if maxWidth > 0 {
+			if runes := []rune(line); len(runes) > maxWidth {
+				if maxWidth > 1 {
+					line = string(runes[:maxWidth-1]) + "…"
+				} else {
+					line = string(runes[:maxWidth])
+				}
+			}
+		}
+		b.WriteString(line)
+	}
+	c.writeTransientLocked(b.String())
+	c.drawnRows = len(active)
+}
+
+func (c *progressCoordinator) writeTransientLocked(s string) {
+	if tw, ok := c.w.(progress.TransientWriter); ok {
+		_, _ = tw.WriteTransient([]byte(s))
+		return
+	}
+	_, _ = io.WriteString(c.w, s)
 }
