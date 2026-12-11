@@ -153,7 +153,7 @@ Every container image copy currently runs a Nix build for the image copier even 
   - Preserve the copier out-link and renew in-jail translated Nix roots on cache hits so garbage collection does not reclaim active copiers.
 - **Agent Details:**
   - **Ref:** [`docs/design/copier-cache-and-housekeeping-handoff.md`](copier-cache-and-housekeeping-handoff.md) (`CH-D1`–`CH-D3`).
-  - **Where:** `internal/image/copiercache.go` (new), `internal/image/copiercache_test.go` (new), `internal/image/layercopy.go`, `internal/image/layercopy_test.go`.
+  - **Where:** `internal/image/copiercache.go` (new), `internal/image/copiercache_test.go` (new), `internal/image/layercopy.go`, `internal/image/layercopy_test.go`. This item is code-only and does not edit `docs/design/copier-cache-and-housekeeping-handoff.md`; frontmatter `next:`, `**Status:**`, Section 1 item 1, the Section 4 `Built` rows (`No` for `CH-D1`–`CH-D3`), and the `(new)` markers here remain pre-landing on the branch and update after landing on trunk.
   - **Verify:** `go test -short -timeout 120s ./internal/image`; assert cache key changes on `flake.nix`, `flake.lock`, or host system change; assert empty key on missing flake files; assert hit skips `nix` subprocess and returns `ImageCopierBinary(storePath)`; assert stale/non-`/nix/store/`/non-executable entry triggers miss rebuild and atomic overwrite; assert hit refreshes `ImageCopierOutLink(repoRoot)` and invokes `rootOutLink` (`RootCopier`); assert unwritable cache dir does not fail delivery.
 
 <!-- tillr: item id="item-build-copier-store-path-cache" seat="build" paths="internal/image/copiercache.go,internal/image/copiercache_test.go,internal/image/layercopy.go,internal/image/layercopy_test.go" from="item-idea-8d12ce8c9b" prose="2" -->
