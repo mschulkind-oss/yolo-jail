@@ -186,8 +186,8 @@ func requestReposNamed(workspace string, positionals []string, local, ask, dryRu
 		}
 		return requestCell(workspace, alias, source, decl, capability, ask, local, dryRun, out, errw)
 	}
-	if local || ask {
-		fmt.Fprintf(errw, "yolo request: --local and --ask apply to a GitHub cell only, such as %s all.comment_issues.\n\n%s\n", subject, requestUsage)
+	if ask {
+		fmt.Fprintf(errw, "yolo request: --ask applies to a GitHub cell only, such as %s all.comment_issues.\n\n%s\n", subject, requestUsage)
 		return 2
 	}
 	verb, value, refusal := requestCapabilityEdit(decl, subject, capability, resource)
@@ -199,8 +199,7 @@ func requestReposNamed(workspace string, positionals []string, local, ask, dryRu
 		workspace = configEditWorkspace()
 	}
 	key := "repos." + configKeyComponent(alias) + ".requests." + configKeyComponent(source) + "." + configKeyComponent(capability)
-	project := config.EditTargetChoice{Kind: config.EditTargetProject}
-	rc = requestWriteEdit(workspace, key, verb, value, project, dryRun, out, errw)
+	rc = requestWriteEdit(workspace, key, verb, value, localChoice(local), dryRun, out, errw)
 	if dryRun {
 		return rc
 	}

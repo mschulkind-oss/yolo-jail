@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -303,7 +304,8 @@ func TestRequestGitHubCellRefusals(t *testing.T) {
 		{[]string{"yolo", "request", "github", "everything.merge_prs"}, 1, []string{"declares no capability"}},
 		{[]string{"yolo", "request", "github", "all.merge_prs", "x"}, 2, []string{"usage: yolo request"}},
 		{[]string{"yolo", "request", "github", "create_pr", "--ask"}, 2, []string{"--ask applies to a GitHub cell only"}},
-		{[]string{"yolo", "request", "github", "create_pr", "--local"}, 2, []string{"--local applies to"}},
+		{[]string{"yolo", "request", "git", "push", "main", "--ask"}, 2, []string{"--ask applies to a GitHub cell only"}},
+		{[]string{"yolo", "request", "journal", "read", "--ask"}, 2, []string{"--ask applies to a GitHub cell only"}},
 	} {
 		before := readFile(t, fx.project)
 		rc, out, errs := captureStd(t, func() int { return Main(tc.args) })
@@ -365,5 +367,62 @@ func TestRequestSaysAlreadyRequestedWhenTheConfigHoldsItButTheBrokerDoesNot(t *t
 	}
 	if got := readFile(t, fx.project); strings.Count(got, `"main"`) != 1 {
 		t.Fatalf("the request was written twice:\n%s", got)
+	}
+}
+
+// --local writes every config-writing request form into the workspace's local file and leaves the
+// project file alone; a dry run previews the local hunk and creates nothing.
+func TestRequestLocalWritesTheLocalFileOnNonCellForms(t *testing.T) {
+	fx := newNamedVerbFixture(t, "", "[allow.git]\nalways = [\"fetch\"]\non_request = [\"push\", \"new_branches\"]\n\n[allow.github]\nalways = [\"read\"]\non_request = [\"create_pr\"]\n")
+	local := filepath.Join(fx.workspace, config.WorkspaceLocalTOMLConfigName)
+	projectBefore := readFile(t, fx.project)
+
+	rc, out, errs := captureStd(t, func() int {
+		return registry["request"]([]string{"request", "git", "push", "main", "--local", "--dry-run"})
+	})
+	if rc != 0 || !strings.Contains(out, "yolo-jail.local.toml") {
+		t.Fatalf("dry run rc=%d stdout=%q stderr=%q", rc, out, errs)
+	}
+	if _, err := os.Stat(local); err == nil {
+		t.Fatal("--local --dry-run created the local file")
+	}
+
+	for _, args := range [][]string{
+		{"request", "git", "push", "main", "--local"},
+		{"request", "git", "new_branches", "--local"},
+		{"request", "github", "create_pr", "--local"},
+	} {
+		rc, out, errs = captureStd(t, func() int { return registry["request"](args) })
+		assertPublicPostWriteCheck(t, rc, out, errs)
+	}
+	got := readFile(t, local)
+	for _, want := range []string{"[requests.git]", `push = ["main"]`, "new_branches = true", "[requests.github]", "create_pr = true"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("local file lacks %q:\n%s", want, got)
+		}
+	}
+	if readFile(t, fx.project) != projectBefore {
+		t.Fatal("--local wrote the project file")
+	}
+}
+
+func TestRequestLocalWritesLoopholeKinds(t *testing.T) {
+	fx := newLoopholeGrantVerbFixture(t, "", "\n[allow.host-processes]\non_request = [\"view\"]\n")
+	projectBefore := readFile(t, fx.project)
+	for _, args := range [][]string{
+		{"request", "host-processes", "view", "postgres", "--local"},
+		{"request", "journal", "read", "--local"},
+	} {
+		rc, out, errs := captureStd(t, func() int { return registry["request"](args) })
+		assertPublicPostWriteCheck(t, rc, out, errs)
+	}
+	got := readFile(t, filepath.Join(fx.workspace, config.WorkspaceLocalTOMLConfigName))
+	for _, want := range []string{"[requests.host-processes]", `view = ["postgres"]`, "[requests.journal]", "read = true"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("local file lacks %q:\n%s", want, got)
+		}
+	}
+	if readFile(t, fx.project) != projectBefore {
+		t.Fatal("--local wrote the project file")
 	}
 }

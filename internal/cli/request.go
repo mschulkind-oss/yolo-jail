@@ -24,9 +24,9 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 )
 
-const requestUsage = `usage: yolo request <source> <capability> [resource] [--dry-run]
+const requestUsage = `usage: yolo request <source> <capability> [resource] [--local] [--dry-run]
        yolo request github <table>.<cell> [--ask] [--local]
-       yolo request <pack> <kind> [value...] [--dry-run]
+       yolo request <pack> <kind> [value...] [--local] [--dry-run]
 
 Ask, in this project's config, for a host feature this project needs, such as pushing a
 branch or opening PRs. yolo then runs ` + "`yolo check`" + `. The human approves the request on the
@@ -34,7 +34,8 @@ host with ` + "`yolo config apply`" + `. If your user config does not let projec
 feature, yolo says so and the project runs without it.
 
 Examples:
-  yolo request git push main            a branch the jail may push
+  yolo request git push main            a branch the jail may push (--local: this workspace's local
+                                       file, not the project file; every form but working-set takes it)
   yolo request git new_branches         the jail may create branches
   yolo request github create_pr
   yolo request github working_set.merge_prs   a GitHub write cell: it runs unasked here (--ask: it asks;
@@ -93,6 +94,15 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 	}
 	// The hand-over request files a broker request; it writes no config (GW-D82).
 	if positionals[0] == "github" && positionals[1] == "working-set" {
+		if local || ask {
+			flag := "--local"
+			if ask {
+				flag = "--ask"
+			}
+			fmt.Fprintf(errw, "yolo request: github working-set writes no config file, so %s does not apply.\n"+
+				"  Run it without --local or --ask:  yolo request github working-set <item>\n", flag)
+			return 2
+		}
 		return requestWorkingSet(positionals[2:], dryRun, out, errw)
 	}
 	// `repos` is the repository form, read ahead of every source and pack (GW-D77).
@@ -122,16 +132,12 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 			break
 		}
 	}
-	if local {
-		fmt.Fprintf(errw, "yolo request: --local applies to `yolo request repos` and a GitHub cell only.\n\n%s\n", requestUsage)
-		return 2
-	}
 	if ask {
 		fmt.Fprintf(errw, "yolo request: --ask applies to a GitHub cell only, such as working_set.merge_prs.\n\n%s\n", requestUsage)
 		return 2
 	}
 	if grants, ok := findGrantDeclaringPack(source, packSettings); ok {
-		return requestLoopholeKind(workspace, grants, capability, positionals[2:], dryRun, out, errw)
+		return requestLoopholeKind(workspace, grants, capability, positionals[2:], local, dryRun, out, errw)
 	}
 	if len(positionals) > 3 {
 		fmt.Fprintln(errw, requestUsage)
@@ -178,8 +184,7 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 			return code
 		}
 	}
-	project := config.EditTargetChoice{Kind: config.EditTargetProject}
-	rc = requestWriteEdit(workspace, key, verb, value, project, dryRun, out, errw)
+	rc = requestWriteEdit(workspace, key, verb, value, localChoice(local), dryRun, out, errw)
 	if dryRun {
 		return rc
 	}
@@ -324,7 +329,7 @@ func reportRequestSkipped(out io.Writer, source, capability, description string)
 // values appended to `<kind> = [...]` for a valued one. Then, as for a broker, it reports a request
 // outside the ceiling and names the host step.
 func requestLoopholeKind(workspace string, decl config.LoopholeGrantDeclaration, kind string, values []string,
-	dryRun bool, out, errw io.Writer) int {
+	local, dryRun bool, out, errw io.Writer) int {
 	g, ok := loopholeGrantKind(decl, kind)
 	if !ok {
 		example := decl.Grants[0]
@@ -354,10 +359,10 @@ func requestLoopholeKind(workspace string, decl config.LoopholeGrantDeclaration,
 	key := "requests." + configKeyComponent(decl.Pack) + "." + configKeyComponent(kind)
 	var rc int
 	if g.Valued {
-		rc = requestAppendValues(workspace, key, values, dryRun, out, errw)
+		rc = requestAppendValues(workspace, key, values, localChoice(local), dryRun, out, errw)
 	} else {
 		rc = requestNamedVerbEditUnless(workspace, key, configedit.Set, true,
-			config.EditTargetChoice{Kind: config.EditTargetProject}, dryRun, out, errw)
+			localChoice(local), dryRun, out, errw)
 	}
 	if dryRun {
 		return rc
@@ -380,16 +385,24 @@ func requestLoopholeKind(workspace string, decl config.LoopholeGrantDeclaration,
 	return rc
 }
 
+// localChoice is the edit target of a request: the workspace's local file with --local, else the
+// project file.
+func localChoice(local bool) config.EditTargetChoice {
+	if local {
+		return config.EditTargetChoice{Kind: config.EditTargetLocal}
+	}
+	return config.EditTargetChoice{Kind: config.EditTargetProject}
+}
+
 // requestAppendValues adds values to the project's list at key: the whole list in one edit when the
 // file has none yet, each value appended (a value already listed is no change) when it has, then
 // one post-write check.
-func requestAppendValues(workspace, key string, values []string, dryRun bool, out, errw io.Writer) int {
+func requestAppendValues(workspace, key string, values []string, project config.EditTargetChoice, dryRun bool, out, errw io.Writer) int {
 	path, err := parseConfigEditKey(key)
 	if err != nil {
 		fmt.Fprintf(errw, "yolo request: invalid key: %v. Run `yolo config-ref` to list the keys.\n", err)
 		return 2
 	}
-	project := config.EditTargetChoice{Kind: config.EditTargetProject}
 	first := configedit.Mutation{Action: configedit.Append, Path: path, Value: values[0]}
 	target, err := configedit.ResolveTarget(workspace, first, project)
 	if err != nil {

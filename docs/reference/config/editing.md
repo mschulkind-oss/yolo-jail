@@ -49,8 +49,8 @@ fix when a line is wrong ([validation.md](validation.md)).
 | `yolo skills remove <handle>` | project `[skill_imports]` | removes only the config entry; the host object store and resolution record remain |
 | `yolo allow <source> [always\|on_request] <capability>` | user `[allow.<source>]` | then offers this workspace's approval through the gate `yolo config apply` runs |
 | `yolo allow repos <alias> <host>/<path>`, `yolo allow repos.<alias>.<source> …` | user `[repos.<alias>]` and its ceiling | |
-| `yolo request <source> <capability> [resource]` | project `[requests.<source>]` | runs `yolo check` and names the host step that approves it |
-| `yolo request repos <alias> <host>/<path> [--local]`, `yolo request repos.<alias>.<source> …` | project `[repos.<alias>]` | |
+| `yolo request <source> <capability> [resource] [--local]`, `yolo request <pack> <kind> [value...] [--local]` | project `[requests.<source>]`; `--local` writes `yolo-jail.local.toml` | runs `yolo check` and names the host step that approves it; `--ask` stays GitHub-cell only; `yolo request github working-set <item>` writes no config and refuses `--local` and `--ask` |
+| `yolo request repos <alias> <host>/<path> [--local]`, `yolo request repos.<alias>.<source> … [--local]` | project `[repos.<alias>]`; `--local` writes `yolo-jail.local.toml` | |
 | `yolo active-provider <agent\|default> <name\|provider/variant\|native>` | user `[active_provider]` | validates the name against what the selected packs and the file declare |
 | `yolo config set\|add\|unset <key> [value]` | any key | schema-typed; `unset` writes the key's removal spelling |
 | `yolo config secret\|unsecret <NAME>` | `[env]` and `[env.secrets]` | moves a name between the two without printing its value |

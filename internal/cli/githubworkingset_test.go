@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -175,5 +177,29 @@ func TestGithubWorkingSetListsAndRemoves(t *testing.T) {
 	}
 	if rc := githubWorkingSetRun([]string{"working-set", "remove", "41"}, s, "/elsewhere", &out, &errs); rc == 0 {
 		t.Fatal("removed another workspace's item")
+	}
+}
+
+func TestRequestWorkingSetRefusesLocalAndAsk(t *testing.T) {
+	called := false
+	oldFwd, oldJail := workingSetRequestFwd, requestInJail
+	t.Cleanup(func() { workingSetRequestFwd, requestInJail = oldFwd, oldJail })
+	workingSetRequestFwd = func(string, int, ghbroker.ForwardEnv) int { called = true; return 0 }
+	requestInJail = func() bool { return true }
+	for _, flag := range []string{"--local", "--ask"} {
+		ws := t.TempDir()
+		var out, errs bytes.Buffer
+		rc := requestRunIn(ws, []string{"github", "working-set", "70", flag}, &out, &errs)
+		if rc != 2 || called {
+			t.Fatalf("%s: rc %d called %v", flag, rc, called)
+		}
+		for _, want := range []string{"writes no config file", "yolo request github working-set <item>"} {
+			if !strings.Contains(errs.String(), want) {
+				t.Fatalf("%s: refusal lacks %q: %q", flag, want, errs.String())
+			}
+		}
+		if _, err := os.Stat(filepath.Join(ws, "yolo-jail.local.toml")); err == nil {
+			t.Fatalf("%s wrote a config file", flag)
+		}
 	}
 }

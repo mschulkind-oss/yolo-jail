@@ -317,3 +317,52 @@ func TestRequestReposOriginWritesAGitLine(t *testing.T) {
 		t.Fatalf("origin's Git line was refused or misplaced:\n%s", got)
 	}
 }
+
+// A named repository's non-cell GitHub capabilities take --local; --ask stays refused.
+func TestRequestReposNamedNonCellLocal(t *testing.T) {
+	fx := newNamedVerbFixture(t, "[repos.infra]\nrepo = \"github.com/acme/infra\"\n",
+		"[allow.github]\nalways = [\"read\"]\non_request = [\"runs\", \"create_pr\"]\n")
+	projectBefore := readFile(t, fx.project)
+	for _, args := range [][]string{
+		{"yolo", "request", "repos.infra.github", "runs", "deploy.yml", "--local"},
+		{"yolo", "request", "repos.infra.github", "create_pr", "--local"},
+	} {
+		rc, out, errs := captureStd(t, func() int { return Main(args) })
+		assertPublicPostWriteCheck(t, rc, out, errs)
+	}
+	got := readFile(t, filepath.Join(fx.workspace, config.WorkspaceLocalTOMLConfigName))
+	for _, want := range []string{"[repos.infra.requests.github]", `runs = ["deploy.yml"]`, "create_pr = true"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("local file lacks %q:\n%s", want, got)
+		}
+	}
+	if readFile(t, fx.project) != projectBefore {
+		t.Fatal("--local wrote the project file")
+	}
+	rc, _, errs := captureStd(t, func() int {
+		return Main([]string{"yolo", "request", "repos.infra.github", "create_pr", "--ask"})
+	})
+	if rc != 2 || !strings.Contains(errs, "--ask applies to a GitHub cell only") {
+		t.Fatalf("--ask rc=%d: %q", rc, errs)
+	}
+}
+
+// --ask is refused with exit 2 on the repository declaration and on a named repository's Git line.
+func TestRequestReposAskRefusedOnDeclarationAndGitLine(t *testing.T) {
+	fx := newNamedVerbFixture(t, "[repos.infra]\nrepo = \"github.com/acme/infra\"\n",
+		"[allow.git]\nalways = [\"fetch\"]\non_request = [\"push\", \"push_tags\"]\n")
+	before := readFile(t, fx.project)
+	for _, args := range [][]string{
+		{"yolo", "request", "repos", "infra2", "github.com/acme/infra2", "--ask"},
+		{"yolo", "request", "repos.infra", "push_tags", "v1", "--ask"},
+		{"yolo", "request", "repos.infra", "push", "main", "--ask"},
+	} {
+		rc, _, errs := captureStd(t, func() int { return Main(args) })
+		if rc != 2 || !strings.Contains(errs, "--ask applies to a GitHub cell only") {
+			t.Fatalf("%v: rc=%d stderr=%q", args, rc, errs)
+		}
+	}
+	if readFile(t, fx.project) != before {
+		t.Fatal("a refused --ask wrote the project file")
+	}
+}
