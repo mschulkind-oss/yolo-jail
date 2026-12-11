@@ -7,10 +7,15 @@ package run
 // probe's instant on the liveness lock is not another keeper.
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -357,15 +362,15 @@ func TestAKeeperThatGivesUpOnAJailNamesWhatItSaw(t *testing.T) {
 	f.wait()
 	log := f.keeperLog()
 	for _, want := range []string{
-		"What yolo saw of " + f.cname + " over 3 probes: 3x [running=abc123(known=true) existing=abc123(known=true)]",
+		"What yolo saw of " + f.cname + " over 3 probes: 3x [running]",
 		"The commands yolo ran were: stop: rc=0, and rm --force: not run",
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("the keeper's log lacks %q:\n%s", want, log)
 		}
 	}
-	if n := strings.Count(log, "abc123"); n != 2 {
-		t.Errorf("the summary names the probe answer %d times, want once per field (repeats collapse):\n%s", n, log)
+	if n := strings.Count(log, "running]"); n != 1 {
+		t.Errorf("the summary names the probe answer %d times, want once (repeats collapse):\n%s", n, log)
 	}
 }
 
@@ -384,5 +389,277 @@ func TestGoneObservationsCollapseRepeatsAndBoundTheirRuns(t *testing.T) {
 	}
 	if got := h.String(); !strings.Contains(got, "... and 34 more changes") || strings.Count(got, "1x") != goneObservationRuns {
 		t.Errorf("40 distinct probes read %q", got)
+	}
+}
+
+// confirmGoneKeeper is a keeper with just what confirmGone reads: its plan, its log and a runtime
+// answering through exec.
+func confirmGoneKeeper(exec func([]string, string, []string, time.Duration) ExecResult) *keeper {
+	return &keeper{
+		o:    &Options{Exec: exec},
+		plan: &keeperPlan{Cname: "yolo-confirm", Runtime: "podman"},
+		sink: &keeperSink{log: &bytes.Buffer{}},
+	}
+}
+
+// TestConfirmGoneAsksTheRuntimeOnceAnAttemptAndBacksOffFromFiftyMillis (CBT-D6): each look is ONE
+// tri-state listing, never the `ps -a -q` plus `ps -q` pair that contended for podman's database
+// lock, and the waits between looks start at 50 ms and double up to restartPollInterval, so a fast
+// `--rm` removal does not cost a whole poll interval. The proven-absent answer is kept for the
+// teardown chain.
+func TestConfirmGoneAsksTheRuntimeOnceAnAttemptAndBacksOffFromFiftyMillis(t *testing.T) {
+	savedInterval, savedSleep := restartPollInterval, keeperGoneSleep
+	restartPollInterval = 200 * time.Millisecond
+	var slept []time.Duration
+	keeperGoneSleep = func(d time.Duration) { slept = append(slept, d) }
+	t.Cleanup(func() { restartPollInterval, keeperGoneSleep = savedInterval, savedSleep })
+	var calls []string
+	k := confirmGoneKeeper(func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+		calls = append(calls, strings.Join(argv, " "))
+		if len(calls) <= 4 {
+			return ExecResult{Ran: true, Stdout: "abc123 running\n"}
+		}
+		return ExecResult{Ran: true}
+	})
+	if !k.confirmGone() {
+		t.Fatal("confirmGone did not report a container the runtime no longer lists as gone")
+	}
+	if len(calls) != 5 {
+		t.Fatalf("the runtime was asked %d times for 5 looks: %q", len(calls), calls)
+	}
+	for _, c := range calls {
+		if !strings.Contains(c, "ps -a --filter name=^/yolo-confirm$ --format {{.ID}} {{.State}}") {
+			t.Errorf("a look was not the one tri-state listing: %q", c)
+		}
+	}
+	want := []time.Duration{50 * time.Millisecond, 100 * time.Millisecond, 200 * time.Millisecond, 200 * time.Millisecond}
+	if !slices.Equal(slept, want) {
+		t.Errorf("the waits between looks were %v, want %v", slept, want)
+	}
+	if got := k.goneProbe; !got.probed || !got.known || got.id != "" {
+		t.Errorf("the proven-absent answer kept for the teardown is %+v", got)
+	}
+}
+
+// TestConfirmGoneRemovesAStoppedLeftoverOnceAndNeverARunningOne: a stopped listing is force-removed
+// at once (JL-D82), a running or unanswered one never is (JL-P3).
+func TestConfirmGoneRemovesAStoppedLeftoverOnceAndNeverARunningOne(t *testing.T) {
+	savedSleep := keeperGoneSleep
+	keeperGoneSleep = func(time.Duration) {}
+	t.Cleanup(func() { keeperGoneSleep = savedSleep })
+	for _, tc := range []struct {
+		name, listing string
+		rc            int
+		wantRemovals  int
+	}{
+		{"stopped", "abc123 exited\n", 0, 1},
+		{"running", "abc123 running\n", 0, 0},
+		{"could not ask", "", 125, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			saved := keeperGoneAttempts
+			keeperGoneAttempts = 3
+			t.Cleanup(func() { keeperGoneAttempts = saved })
+			removed, removals := false, 0
+			k := confirmGoneKeeper(func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+				if len(argv) > 1 && argv[1] == "rm" {
+					removals++
+					removed = true
+					return ExecResult{Ran: true}
+				}
+				if removed {
+					return ExecResult{Ran: true}
+				}
+				return ExecResult{Ran: true, RC: tc.rc, Stdout: tc.listing}
+			})
+			gone := k.confirmGone()
+			if gone != (tc.wantRemovals == 1) || removals != tc.wantRemovals {
+				t.Errorf("gone=%t after %d removals, want %d removals", gone, removals, tc.wantRemovals)
+			}
+		})
+	}
+}
+
+// TestAKeeperTeardownAsksTheRuntimeOnceAboutTheContainer (CBT-D6): from the stop on, a keeper that
+// ends its jail runs ONE `ps` (confirmGone's), not that one plus the teardown chain's own existence
+// probe. The jail it cannot end keeps asking only the tri-state listing, and keeps its sockets dir
+// and its two records (HSD-1, JL-D65).
+func TestAKeeperTeardownAsksTheRuntimeOnceAboutTheContainer(t *testing.T) {
+	psAfterStop := func(f *keeperFixture) []string {
+		f.jail.mu.Lock()
+		defer f.jail.mu.Unlock()
+		var ps []string
+		stopped := false
+		for _, c := range f.jail.calls {
+			if strings.Contains(c, " stop ") {
+				stopped = true
+			}
+			if stopped && strings.Contains(c, " ps ") {
+				ps = append(ps, c)
+			}
+		}
+		return ps
+	}
+	endWith := func(t *testing.T, stuck bool) *keeperFixture {
+		var session *sessionLock
+		f := startKeeperFixture(t, true, func(p *keeperPlan) {
+			lock, _, err := takeSessionLock(p.Cname)
+			if err != nil {
+				t.Fatal(err)
+			}
+			session = lock
+		})
+		if !f.relay() {
+			t.Fatalf("the relay ended before ready:\n%s", f.errOut.String())
+		}
+		f.jail.mu.Lock()
+		f.jail.stuck = stuck
+		f.jail.mu.Unlock()
+		session.release()
+		if rc := f.wait(); rc != 0 {
+			t.Errorf("the keeper ended %d", rc)
+		}
+		return f
+	}
+	t.Run("ended", func(t *testing.T) {
+		f := endWith(t, false)
+		if ps := psAfterStop(f); len(ps) != 1 {
+			t.Errorf("the keeper's teardown ran %d `ps` after the stop, want confirmGone's one: %q", len(ps), ps)
+		}
+		if _, err := os.Stat(f.plan.SocketsDir); !os.IsNotExist(err) {
+			t.Errorf("the host services dir of a jail confirmed gone is still there (%v)", err)
+		}
+	})
+	t.Run("unkept", func(t *testing.T) {
+		saved := keeperGoneAttempts
+		keeperGoneAttempts = 3
+		t.Cleanup(func() { keeperGoneAttempts = saved })
+		f := endWith(t, true)
+		// Three confirmGone looks, each the one tri-state listing, then the chain's OWN existence
+		// probe: with no proven-absent answer to reuse it must ask before it touches the sockets
+		// dir (HSD-1).
+		ps := psAfterStop(f)
+		if len(ps) != 4 {
+			t.Fatalf("the keeper asked %d times (3 looks and the chain's probe): %q", len(ps), ps)
+		}
+		for _, c := range ps[:3] {
+			if !strings.Contains(c, "{{.ID}} {{.State}}") {
+				t.Errorf("a look was not the one tri-state listing: %q", c)
+			}
+		}
+		if !strings.Contains(ps[3], "ps -a -q") {
+			t.Errorf("the chain's probe of a jail it could not prove gone was %q", ps[3])
+		}
+		if _, err := os.Stat(f.plan.SocketsDir); err != nil {
+			t.Errorf("the host services dir of a jail still running was removed (%v)", err)
+		}
+		if _, ok := readKeeperRecord(f.cname); !ok {
+			t.Error("the start record of a jail still running was removed")
+		}
+	})
+}
+
+// endJailKeeper is a keeper ready to endJail with a stop, a live host service whose stop func is
+// stopFn, and a runtime answering through exec.
+func endJailKeeper(t *testing.T, socketsDir string, stopFn func(), exec func([]string, string, []string, time.Duration) ExecResult) (*keeper, *Options) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	emptyLoopholeDirs(t)
+	o := goldenOptions(t.TempDir(), t.TempDir())
+	o.Exec = exec
+	o.initPerf("yolo-end-jail")
+	closed := make(chan struct{})
+	close(closed)
+	k := &keeper{
+		o:       o,
+		plan:    &keeperPlan{Cname: "yolo-end-jail", Runtime: "podman", SocketsDir: socketsDir},
+		sink:    &keeperSink{log: &bytes.Buffer{}},
+		jm:      &jailMain{exited: closed},
+		handles: []loopholeDaemon{{name: "test-service", stop: stopFn}},
+	}
+	return k, o
+}
+
+// TestEndJailStopsProcessesBesideTheContainerStopAndGatesTheRestOnItsEnd (CBT-D7): the host
+// services' processes go down while the runtime's stop and the existence looks are still in flight
+// (the stop below does not return until a service's stop() is running), and nothing that needs the
+// container gone (sockets dir, config capture) happens until confirmGone has answered. A jail
+// confirmGone cannot end keeps its sockets dir and keeps its dir, with its processes down and its owner-PID file back (JL-D65).
+func TestEndJailStopsProcessesBesideTheContainerStopAndGatesTheRestOnItsEnd(t *testing.T) {
+	savedAttempts, savedSleep := keeperGoneAttempts, keeperGoneSleep
+	keeperGoneAttempts = 2
+	keeperGoneSleep = func(time.Duration) {}
+	t.Cleanup(func() { keeperGoneAttempts, keeperGoneSleep = savedAttempts, savedSleep })
+	for _, gone := range []bool{true, false} {
+		t.Run(fmt.Sprintf("gone=%t", gone), func(t *testing.T) {
+			socketsDir := t.TempDir()
+			entered, release := make(chan struct{}), make(chan struct{})
+			var enteredOnce sync.Once
+			var stopArgv string
+			var psCalls int
+			var psBeforeGone atomic.Bool
+			var captured atomic.Bool
+			var socketsAtFirstPS, capturedAtFirstPS atomic.Bool
+			var k *keeper
+			k, o := endJailKeeper(t, socketsDir,
+				func() {
+					enteredOnce.Do(func() { close(entered) })
+					<-release
+				},
+				func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+					switch {
+					case len(argv) > 1 && argv[1] == "stop":
+						stopArgv = strings.Join(argv, " ")
+						select {
+						case <-entered: // the service's stop() is already running beside this stop
+						case <-time.After(10 * time.Second):
+							t.Error("the container stop ran before the host services' processes began stopping")
+						}
+					case len(argv) > 1 && argv[1] == "ps":
+						psCalls++
+						if psCalls == 1 {
+							_, err := os.Stat(socketsDir)
+							socketsAtFirstPS.Store(err == nil)
+							capturedAtFirstPS.Store(captured.Load())
+							close(release) // the service finishes its stop while the looks go on
+						}
+						if gone && psCalls >= 2 {
+							return ExecResult{Ran: true}
+						}
+						psBeforeGone.Store(true)
+						return ExecResult{Ran: true, Stdout: "abc123 running\n"}
+					}
+					return ExecResult{Ran: true}
+				})
+			o.CaptureOnTerminate = func(_, _, _ string) { captured.Store(true) }
+			k.endJail("test", true)
+			if !strings.Contains(stopArgv, "stop -t 2 yolo-end-jail") {
+				t.Errorf("the container stop was %q, want podman's 2 s grace", stopArgv)
+			}
+			if !socketsAtFirstPS.Load() || capturedAtFirstPS.Load() {
+				t.Errorf("before confirmGone answered: sockets dir present=%t, capture ran=%t; want present and not run",
+					socketsAtFirstPS.Load(), capturedAtFirstPS.Load())
+			}
+			_, statErr := os.Stat(socketsDir)
+			if gone {
+				if !os.IsNotExist(statErr) || !captured.Load() || k.jailLeft {
+					t.Errorf("a jail confirmed gone: sockets dir err=%v, captured=%t, jailLeft=%t", statErr, captured.Load(), k.jailLeft)
+				}
+				if psCalls != 2 {
+					t.Errorf("the runtime was asked %d times about the container, want only confirmGone's 2 looks", psCalls)
+				}
+				if o.windowAEventsBound != keeperWindowAEventsTimeout {
+					t.Errorf("the keeper's Window A bound is %s, want %s", o.windowAEventsBound, keeperWindowAEventsTimeout)
+				}
+				return
+			}
+			if statErr != nil || !k.jailLeft {
+				t.Errorf("a jail still running: sockets dir err=%v, jailLeft=%t; want the dir kept and the jail unkept",
+					statErr, k.jailLeft)
+			}
+			if _, ok := readOwnerPID("yolo-end-jail"); !ok {
+				t.Error("the unkept jail has no owner-PID file")
+			}
+		})
 	}
 }

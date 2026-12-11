@@ -200,10 +200,13 @@ func runKeeper(plan *keeperPlan, seams KeeperSeams, progress, lifeline, lock *os
 
 // keeper is one keeper's state.
 type keeper struct {
-	o                  *Options
-	plan               *keeperPlan
-	sink               *keeperSink
-	stopResult         string // what endJail's stop answered, for confirmGone's give-up summary
+	o          *Options
+	plan       *keeperPlan
+	sink       *keeperSink
+	stopResult string // what endJail's stop answered, for confirmGone's give-up summary
+	// goneProbe is the runtime's proven-absent answer confirmGone ends on, handed to the teardown
+	// chain so it does not ask again (CBT-D6). The zero value is "not probed".
+	goneProbe          containerProbeResult
 	harvestFailed      bool
 	teardownComplete   bool
 	selectedMCPStopped bool
@@ -1147,10 +1150,19 @@ func (k *keeper) endJail(reason string, stop bool) {
 	o, p := k.o, k.plan
 	// From here every service's end is this keeper's own act (keeperwatch.go).
 	k.beginStopping()
-	if stop && k.jm != nil && !k.callbackPreserveRuntime {
+	stopping := stop && k.jm != nil && !k.callbackPreserveRuntime
+	if stopping {
 		// THE RESCUE, while the container still holds the homes' binds: a `.yolo` moved under the
 		// running jail leaves them reachable only through it (keeperrescue.go, SD-D13).
 		k.rescueIfMoved()
+	}
+	// THE PROCESS STOP RUNS BESIDE THE CONTAINER'S (CBT-D7): the port forwards and the host services'
+	// processes hold no file the container does, so they go down while the runtime stops the jail and
+	// confirmGone waits. Everything that needs the container GONE (the sockets dir, tracking, the once
+	// pass, the config capture, the scratch removal, Window A) waits for confirmGone below. A jail
+	// confirmGone leaves unkept has its processes down already and keeps all the rest (JL-D65).
+	early := o.startEarlyProcessStop(k.socat, p.ForwardDir, k.handles)
+	if stopping {
 		sp := o.Perf.Span("keeper.stop_jail")
 		k.stopResult = describeExec("stop", o.stopJail(p.Cname, p.Runtime, reason))
 		sp.End()
@@ -1181,7 +1193,11 @@ func (k *keeper) endJail(reason string, stop bool) {
 		default:
 		}
 	}
-	k.harvestFailed = o.teardownAfterExit(k.socat, p.ForwardDir, k.handles, p.SocketsDir, p.Cname, p.Runtime, p.Skeleton, rc)
+	kx := teardownKeeperExtras{early: early, windowABound: keeperWindowAEventsTimeout}
+	if !k.jailLeft {
+		kx.gone = k.goneProbe
+	}
+	k.harvestFailed = o.teardownChain(k.socat, p.ForwardDir, k.handles, p.SocketsDir, p.Cname, p.Runtime, p.Skeleton, rc, kx)
 	k.teardownComplete = true
 	// Only a ready handle returned by the actual spawn, whose final stop and
 	// status check both ran, has a final harvest to observe. A planned ID alone
@@ -1200,6 +1216,14 @@ func (k *keeper) endJail(reason string, stop bool) {
 // keeperGoneAttempts bounds confirmGone's wait for the container to be gone, restartPollInterval
 // apart. A var so a test need not wait it out.
 var keeperGoneAttempts = restartPollAttempts
+
+// keeperGoneFirstDelay is the wait after confirmGone's first look; each next one doubles, up to
+// restartPollInterval.
+const keeperGoneFirstDelay = 50 * time.Millisecond
+
+// keeperGoneSleep is confirmGone's wait between looks; a var so a test records the backoff instead
+// of waiting it out.
+var keeperGoneSleep = time.Sleep
 
 // confirmGone waits, bounded, for the tri-state existence probe to answer that no container of the
 // name exists, and removes a stopped leftover it finds: a `--rm` removal fails while a headless exec
@@ -1221,23 +1245,31 @@ func (k *keeper) confirmGone() bool {
 	forced := false
 	var seen goneObservations
 	rmResult := ""
+	// A fast `--rm` cleanup finishes within tens of milliseconds, so the first looks come quickly
+	// (50 ms, 100 ms) and settle at restartPollInterval (CBT-D6). The attempt count still bounds the
+	// wait at about keeperGoneAttempts * restartPollInterval.
+	delay := keeperGoneFirstDelay
 	for i := 0; i < keeperGoneAttempts; i++ {
-		existID, existKnown := o.probeExistingContainer(p.Cname, p.Runtime, trackingProbeTimeout)
-		if existKnown && existID == "" {
+		// ONE listing answers absent, running, stopped and unknown (CBT-D6): the two `ps` runs this
+		// used to make back to back contended for podman's database lock.
+		state := o.probeContainerState(p.Cname, p.Runtime, trackingProbeTimeout)
+		if state == containerStateAbsent {
+			k.goneProbe = containerProbeResult{probed: true, id: "", known: true}
 			return true
 		}
-		runID, runKnown := o.probeRunningContainer(p.Cname, p.Runtime, trackingProbeTimeout)
-		seen.add(fmt.Sprintf("running=%s(known=%t) existing=%s(known=%t)", idOrNone(runID), runKnown, idOrNone(existID), existKnown))
-		if !forced && runKnown && runID == "" {
+		seen.add(state.String())
+		if !forced && state == containerStateStopped {
 			forced = true
 			res, gone := o.forceRemoveStoppedContainerResult(p.Cname, p.Runtime)
 			rmResult = describeExec("rm --force", res)
 			if gone {
 				k.sink.logf("Removed the stopped container %s that --rm left behind.", p.Cname)
+				k.goneProbe = containerProbeResult{probed: true, id: "", known: true}
 				return true
 			}
 		}
-		time.Sleep(restartPollInterval)
+		keeperGoneSleep(min(delay, restartPollInterval))
+		delay = min(delay*2, restartPollInterval)
 	}
 	k.sink.logf("What yolo saw of %s over %d probes: %s", p.Cname, keeperGoneAttempts, seen.String())
 	stopSeen, rmSeen := k.stopResult, rmResult

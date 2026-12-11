@@ -7,6 +7,7 @@ package cli
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -200,5 +201,74 @@ func TestStopReportsTimingOnlyWhenAskedOnThisInvocation(t *testing.T) {
 				t.Errorf("stop recorded no %s: %v", run.HostPerfLogName, err)
 			}
 		})
+	}
+}
+
+// TestStopSkipsTheTrailingExistenceProbeOnlyAfterALiveKeepersCleanDrain (CBT-D8): a keeper that was
+// alive before the stop and ended with no start record has proven the container gone (its
+// confirmGone asked), so `yolo stop` does not ask the runtime again. A jail with no keeper, a
+// keeper that left its record (an unkept jail), and a forced stop all keep the trailing probe.
+func TestStopSkipsTheTrailingExistenceProbeOnlyAfterALiveKeepersCleanDrain(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	savedFinish, savedAlive, savedDrained := finishStop, keeperAlive, keeperDrainedClean
+	t.Cleanup(func() { finishStop, keeperAlive, keeperDrainedClean = savedFinish, savedAlive, savedDrained })
+	finishStop = func(_, _ io.Writer, _, _, _ string, _ int64, _ func(string, string, string), _ bool) int { return 0 }
+	cname := runtime.FromWorkspace("/ws")
+	for _, tc := range []struct {
+		name           string
+		alive, clean   bool
+		force          bool
+		wantRuntimeOps int // runtime commands: inspect, stop, and the trailing probe when it runs
+	}{
+		{"clean drain of a live keeper", true, true, false, 2},
+		{"unkept jail: the keeper left its record", true, false, false, 3},
+		{"no keeper held the jail", false, true, false, 3},
+		{"forced stop", true, true, true, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			keeperAlive = func(string) bool { return tc.alive }
+			keeperDrainedClean = func(string) bool { return tc.clean }
+			s := &stopRun{stats: []string{"true\n", "", "!Error: no such container"}}
+			var out, errb bytes.Buffer
+			if rc := stopJail(&out, &errb, "/ws", cname, "podman", s.run, nil, tc.force); rc != 0 {
+				t.Fatalf("rc=%d, err=%s", rc, errb.String())
+			}
+			if len(s.calls) != tc.wantRuntimeOps {
+				t.Errorf("the stop ran %d runtime commands %q, want %d", len(s.calls), s.calls, tc.wantRuntimeOps)
+			}
+			if !strings.Contains(out.String(), "Stopped "+cname) {
+				t.Errorf("the stop did not say it stopped:\n%s", out.String())
+			}
+		})
+	}
+}
+
+// TestStopGraceIsTwoSecondsAndForceIsZero (CBT-D7): the runtime's stop gets the shared 2 s grace, and
+// --force none.
+func TestStopGraceIsTwoSecondsAndForceIsZero(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if stopRuntimeStopTimeoutSeconds != 2 || run.TeardownStopTimeoutSeconds != 2 {
+		t.Fatalf("the stop grace is %d/%d, want 2", stopRuntimeStopTimeoutSeconds, run.TeardownStopTimeoutSeconds)
+	}
+	savedFinish := finishStop
+	t.Cleanup(func() { finishStop = savedFinish })
+	finishStop = func(_, _ io.Writer, _, _, _ string, _ int64, _ func(string, string, string), _ bool) int { return 0 }
+	for _, force := range []bool{false, true} {
+		s := &stopRun{stats: []string{"true\n", "", "!Error: no such container"}}
+		var out, errb bytes.Buffer
+		stopJail(&out, &errb, "/ws", runtime.FromWorkspace("/ws"), "podman", s.run, nil, force)
+		want := "2"
+		if force {
+			want = "0"
+		}
+		var stop []string
+		for _, c := range s.calls {
+			if len(c) > 1 && c[1] == "stop" {
+				stop = c
+			}
+		}
+		if i := slices.Index(stop, "-t"); i < 0 || stop[i+1] != want {
+			t.Errorf("force=%t: the runtime stop was %q, want -t %s", force, stop, want)
+		}
 	}
 }

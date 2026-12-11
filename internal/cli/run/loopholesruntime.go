@@ -969,6 +969,15 @@ func (o *Options) stopLoopholes(handles []loopholeDaemon, socketsDir, cname, rt 
 }
 
 func (o *Options) stopLoopholesWithProbe(handles []loopholeDaemon, socketsDir, cname, rt string, keepLock bool) (bool, containerProbeResult, *workspaceLock) {
+	failed := o.stopLoopholeProcesses(handles)
+	return o.retireSocketsDir(failed, socketsDir, cname, rt, keepLock, containerProbeResult{})
+}
+
+// stopLoopholeProcesses is the process half of stopping the host services: every handle's stop()
+// and final-failure check, concurrently. It touches no file the container may still hold, which is
+// why the keeper runs it while its own stop and confirmGone are still in flight (CBT-D7). It reports
+// whether any handle's final save failed.
+func (o *Options) stopLoopholeProcesses(handles []loopholeDaemon) bool {
 	if len(handles) > 0 && o.Stderr != nil {
 		if _, ok := o.Stderr.(*syncWriter); !ok {
 			origStderr := o.Stderr
@@ -1025,6 +1034,17 @@ func (o *Options) stopLoopholesWithProbe(handles []loopholeDaemon, socketsDir, c
 			break
 		}
 	}
+	return failed
+}
+
+// retireSocketsDir is the filesystem half of stopLoopholesWithProbe, once the handles' processes
+// are down: it takes the non-blocking workspace relaunch lock, asks the runtime whether a container
+// of the name still exists, and only then retires the fronts' sockets and removes socketsDir
+// (HSD-1). A non-zero proven is the keeper's own proven-absent answer from confirmGone, held under
+// its exclusive keeper and session locks, so no second `ps` is run for it (CBT-D6); every other
+// caller passes the zero value and is probed.
+func (o *Options) retireSocketsDir(failed bool, socketsDir, cname, rt string, keepLock bool, proven containerProbeResult) (bool, containerProbeResult, *workspaceLock) {
+	out := o.pr(o.Stderr)
 	if socketsDir == "" {
 		return failed, containerProbeResult{}, nil
 	}
@@ -1084,7 +1104,10 @@ func (o *Options) stopLoopholesWithProbe(handles []loopholeDaemon, socketsDir, c
 		// in /tmp: the next launch of this workspace unlinks each stale endpoint and
 		// upstream socket before its spawn (reportStaleRemoval) and removes both at
 		// its own teardown.
-		id, known := o.probeExistingContainer(cname, rt, trackingProbeTimeout)
+		id, known := proven.id, proven.known
+		if !proven.probed {
+			id, known = o.probeExistingContainer(cname, rt, trackingProbeTimeout)
+		}
 		if lock != nil {
 			probe = containerProbeResult{probed: true, id: id, known: known}
 		}

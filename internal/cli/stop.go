@@ -463,6 +463,10 @@ func stopJailEndedHolding(stdout, stderr io.Writer, ws, cname, rt string,
 			if frc := finishStop(stdout, stderr, ws, cname, rt, logFrom, stopCapture(stderr), force); frc != 0 {
 				return frc, false
 			}
+			// A keeper that drained cleanly has proven the container gone (CBT-D8).
+			if !force && keeperDrainedClean(cname) {
+				return 0, true
+			}
 			// The keeper's teardown is done; the container may still be there (see stopContainerGone).
 			grc := stopContainerGone(stdout, stderr, rt, cname, run, p, force)
 			return grc, grc == 0
@@ -544,6 +548,10 @@ func stopJailEndedHolding(stdout, stderr io.Writer, ws, cname, rt string,
 	// (JL-D30). Returning at the runtime's stop would let the next launch, or a `yolo config diff`,
 	// meet a teardown still running.
 	sp = p.Span("stop.keeper_teardown")
+	// Whether a live keeper holds this jail BEFORE finishStop: only that keeper's clean drain proves
+	// the container gone (CBT-D8). A forced stop, an unkept jail and a jail with no keeper keep the
+	// trailing probe.
+	keeperHeld := !force && keeperAlive(cname)
 	frc := finishStop(stdout, stderr, ws, cname, rt, logFrom, stopCapture(stderr), force)
 	sp.End()
 	if frc != 0 {
@@ -551,7 +559,12 @@ func stopJailEndedHolding(stdout, stderr io.Writer, ws, cname, rt string,
 	}
 	// The runtime's stop and the keeper's teardown can each return cleanly while a container of the
 	// name is still there, so neither is proof the jail ended. Judge the stop by the container's
-	// EXISTENCE before saying so (stopContainerGone).
+	// EXISTENCE before saying so (stopContainerGone), except after a live keeper's clean drain: its
+	// confirmGone already asked, and a keeper that could not prove it leaves its start record (CBT-D8).
+	if keeperHeld && keeperDrainedClean(cname) {
+		fmt.Fprintf(stdout, "Stopped %s. The next yolo launch starts fresh.\n", cname)
+		return 0, true
+	}
 	if rc := stopContainerGone(stdout, stderr, rt, cname, run, p, force); rc != 0 {
 		return rc, false
 	}
@@ -851,4 +864,8 @@ func recordYoloStop(cname string) {
 // recordYoloStop's reason.
 func keeperLogOffset(cname string) int64 { return run.KeeperLogOffset(cname) }
 
-func keeperAlive(cname string) bool { return run.KeeperAlive(cname) }
+var keeperAlive = run.KeeperAlive
+
+// keeperDrainedClean is run.KeeperDrainedClean behind a var, so a test can pin that a clean drain
+// skips the trailing existence probe and nothing else does.
+var keeperDrainedClean = run.KeeperDrainedClean

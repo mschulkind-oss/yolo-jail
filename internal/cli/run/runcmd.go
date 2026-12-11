@@ -578,6 +578,9 @@ type Options struct {
 	//
 	// Pointer, and nil for a timing-off launch, for the reasons above it.
 	perfWindowAOnce *sync.Once
+	// windowAEventsBound, when set, replaces windowAEventsTimeout for attributeWindowA's podman
+	// events query: the keeper's teardown sets keeperWindowAEventsTimeout (CBT-D8).
+	windowAEventsBound time.Duration
 	// windowA is what that one query found — stashed so the report renders the
 	// recorded answer rather than asking podman a second time. Written inside
 	// perfWindowAOnce.Do and read only after a Do returns, which is what makes

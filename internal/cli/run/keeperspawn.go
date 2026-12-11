@@ -813,6 +813,19 @@ func KeeperAlive(cname string) bool {
 	return probeKeeper(cname) != keeperGone
 }
 
+// KeeperDrainedClean reports whether cname's keeper has ended and left no start record. The keeper
+// removes its record only when its confirmGone proved the container absent, so a caller that SAW a
+// live keeper before the stop and finds this afterwards has the keeper's word that the container is
+// gone, and need not ask the runtime again (CBT-D8). A jail left unkept keeps its record, and a jail
+// with no keeper at all never proves anything here: the caller checks KeeperAlive first.
+func KeeperDrainedClean(cname string) bool {
+	if probeKeeper(cname) != keeperGone {
+		return false
+	}
+	_, hasRecord := readKeeperRecord(cname)
+	return !hasRecord
+}
+
 // JailKnown reports whether anything of a jail named cname is left to stop: a keeper record (a
 // live keeper's, or one a dead keeper left), a keeper that cannot be told gone, a live session
 // record under its key or its macos-user and guest keys, or a tracking file. `yolo stop` asks it

@@ -37,13 +37,6 @@ func (g *goneObservations) String() string {
 	return strings.Join(parts, ", then ")
 }
 
-func idOrNone(id string) string {
-	if id == "" {
-		return "none"
-	}
-	return id
-}
-
 // describeExec renders one runtime command's answer compactly: its exit code, or why it has none.
 func describeExec(what string, r ExecResult) string {
 	switch {

@@ -236,6 +236,17 @@ func (f *fakeJail) exec(argv []string, _ string, _ []string, _ time.Duration) Ex
 		}
 		return ExecResult{Ran: true, RC: 125, Stderr: "Error: removing exec sessions: getting the PID handle: " +
 			"openByHandleAt failed: operation not permitted"}
+	case strings.Contains(joined, "ps -a --filter") && strings.Contains(joined, "{{.ID}} {{.State}}"):
+		// confirmGone's ONE tri-state listing (CBT-D6).
+		switch {
+		case f.runningUnknown:
+			return ExecResult{Ran: true, RC: 125, Stderr: "Error: the runtime could not list its containers"}
+		case f.stopped && !f.pinned:
+			return ExecResult{Ran: true}
+		case f.stopped:
+			return ExecResult{Ran: true, Stdout: "abc123 exited\n"}
+		}
+		return ExecResult{Ran: true, Stdout: "abc123 running\n"}
 	case strings.Contains(joined, "ps -a -q"):
 		if f.stopped && !f.pinned {
 			return ExecResult{Ran: true}

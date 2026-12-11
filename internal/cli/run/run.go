@@ -3611,6 +3611,72 @@ func reportRuntimeStartError(out printer, rt string, err error) {
 
 func (o *Options) teardownAfterExit(socatProcs []*forwardProc, portSocketDir string,
 	hostServices []loopholeDaemon, socketsDir, cname, rt, skeleton string, rc int) bool {
+	return o.teardownChain(socatProcs, portSocketDir, hostServices, socketsDir, cname, rt, skeleton, rc, teardownKeeperExtras{})
+}
+
+// teardownKeeperExtras is what only the keeper's chain has (CBT-D6, CBT-D7, CBT-D8); the zero value
+// is every other caller's chain, unchanged.
+type teardownKeeperExtras struct {
+	// early is the process stop the keeper started alongside its container stop: the chain waits for
+	// it instead of stopping the port forwards and host services itself.
+	early *earlyProcessStop
+	// gone is confirmGone's proven-absent answer, handed on so the chain runs no second `ps`.
+	gone containerProbeResult
+	// windowABound caps the Window A events query (keeperWindowAEventsTimeout).
+	windowABound time.Duration
+}
+
+// earlyProcessStop is the part of a keeper's teardown that touches no file the container holds:
+// stopping the port-forward processes and the host services' processes. The keeper starts it right
+// after its rescue and runs it beside its container stop and confirmGone (CBT-D7); every cleanup
+// that needs the container gone waits for it AND for confirmGone.
+type earlyProcessStop struct {
+	done   chan struct{}
+	failed bool // a host service did not confirm its final save; read only after done closes
+}
+
+// startEarlyProcessStop starts stopping socatProcs and hostServices in the background. It emits the
+// same spans the chain does when it stops them itself.
+func (o *Options) startEarlyProcessStop(socatProcs []*forwardProc, portSocketDir string, hostServices []loopholeDaemon) *earlyProcessStop {
+	e := &earlyProcessStop{done: make(chan struct{})}
+	if o.Stderr != nil {
+		if _, ok := o.Stderr.(*syncWriter); !ok {
+			// Wrapped once here, before any goroutine reads it, so the two halves and the keeper's
+			// own concurrent reports share one lock. The keeper's Options lives for this teardown only.
+			o.Stderr = &syncWriter{w: o.Stderr}
+		}
+	}
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		sp := o.Perf.Span("shutdown.cleanup_port_forwarding")
+		cleanupPortForwarding(socatProcs, portSocketDir)
+		sp.End()
+	}()
+	go func() {
+		defer wg.Done()
+		sp := o.Perf.Span("shutdown.stop_loopholes")
+		e.failed = o.stopLoopholeProcesses(hostServices)
+		sp.End()
+	}()
+	go func() {
+		wg.Wait()
+		close(e.done)
+	}()
+	return e
+}
+
+func (e *earlyProcessStop) wait() bool {
+	<-e.done
+	return e.failed
+}
+
+func (o *Options) teardownChain(socatProcs []*forwardProc, portSocketDir string,
+	hostServices []loopholeDaemon, socketsDir, cname, rt, skeleton string, rc int, kx teardownKeeperExtras) bool {
+	if kx.windowABound > 0 {
+		o.windowAEventsBound = kx.windowABound
+	}
 	if o.Stderr != nil {
 		if _, ok := o.Stderr.(*syncWriter); !ok {
 			origStderr := o.Stderr
@@ -3629,28 +3695,39 @@ func (o *Options) teardownAfterExit(socatProcs []*forwardProc, portSocketDir str
 		harvestFailed bool
 	)
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		sp := o.Perf.Span("shutdown.cleanup_port_forwarding")
-		cleanupPortForwarding(socatProcs, portSocketDir)
-		sp.End()
-	}()
+	if kx.early == nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sp := o.Perf.Span("shutdown.cleanup_port_forwarding")
+			cleanupPortForwarding(socatProcs, portSocketDir)
+			sp.End()
+		}()
+	}
 
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		sp := o.Perf.Span("shutdown.stop_loopholes")
 		var probe containerProbeResult
 		var lock *workspaceLock
-		harvestFailed, probe, lock = o.stopLoopholesWithProbe(hostServices, socketsDir, cname, rt, true)
-		sp.End()
+		if kx.early != nil {
+			// The processes are already down (or going down beside the keeper's stop): wait for
+			// them, then the socketsDir half, which is gated on the container being gone (HSD-1).
+			sp := o.Perf.Span("shutdown.stop_loopholes_wait")
+			failed := kx.early.wait()
+			sp.End()
+			harvestFailed, probe, lock = o.retireSocketsDir(failed, socketsDir, cname, rt, true, kx.gone)
+		} else {
+			sp := o.Perf.Span("shutdown.stop_loopholes")
+			harvestFailed, probe, lock = o.stopLoopholesWithProbe(hostServices, socketsDir, cname, rt, true)
+			sp.End()
+		}
 		// The tracking file, once the runtime says the `--rm` container is gone. Before this a
 		// normal exit left it, so prune.PruneOrphanAgentStaging kept the jail's AGENTS_DIR entry,
 		// and every skeleton in it, for as long as the file lasted (trackingcleanup.go).
 		// Reuses stopLoopholes' workspace lock and container existence probe when socketsDir was
 		// non-empty so teardown does not run a duplicate `podman ps` / `container ls` probe.
-		sp = o.Perf.Span("shutdown.clear_tracking")
+		sp := o.Perf.Span("shutdown.clear_tracking")
 		o.forgetGoneContainerWithProbe(cname, rt, skeleton, lock, probe)
 		sp.End()
 	}()

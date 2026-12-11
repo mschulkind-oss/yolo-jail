@@ -1185,3 +1185,32 @@ func TestTeardownAfterExitOrdersForgetGoneAfterStopLoopholes(t *testing.T) {
 		t.Error("clearOwnerPIDIf left matching owner PID file behind")
 	}
 }
+
+// TestTeardownStopGraceIsTwoSecondsAndKeeperWindowAIsCapped (CBT-D7, CBT-D8): a hold-main jail exits
+// on SIGTERM in milliseconds, so the runtime's grace is 2 s; the keeper's Window A query is bounded
+// at 1.5 s while every other caller keeps the 3 s default.
+func TestTeardownStopGraceIsTwoSecondsAndKeeperWindowAIsCapped(t *testing.T) {
+	if TeardownStopTimeoutSeconds != 2 {
+		t.Errorf("TeardownStopTimeoutSeconds = %d, want 2", TeardownStopTimeoutSeconds)
+	}
+	if keeperWindowAEventsTimeout != 1500*time.Millisecond {
+		t.Errorf("keeperWindowAEventsTimeout = %s, want 1.5s", keeperWindowAEventsTimeout)
+	}
+	var bound time.Duration
+	o := goldenOptions(t.TempDir(), t.TempDir())
+	o.Timing = true
+	o.initPerf("yolo-ws-test0000")
+	o.Exec = func(_ []string, _ string, _ []string, timeout time.Duration) ExecResult {
+		bound = timeout
+		return ExecResult{Ran: true}
+	}
+	o.attributeWindowA("yolo-ws-test0000", "podman", time.Now(), time.Now())
+	if bound != windowAEventsTimeout {
+		t.Errorf("the default Window A query bound is %s, want %s", bound, windowAEventsTimeout)
+	}
+	o.windowAEventsBound = keeperWindowAEventsTimeout
+	o.attributeWindowA("yolo-ws-test0000", "podman", time.Now(), time.Now())
+	if bound != keeperWindowAEventsTimeout {
+		t.Errorf("the keeper's Window A query bound is %s, want %s", bound, keeperWindowAEventsTimeout)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +23,7 @@ const (
 	// (internal/cli/stop.go) so a container is stopped the same way whoever ends it. It is
 	// podman's `-t`; Apple Container's `container stop` takes no grace, so both callers pass it
 	// only on podman.
-	TeardownStopTimeoutSeconds     = 5
+	TeardownStopTimeoutSeconds     = 2
 	lockReleasePollAttempts        = 20
 	lockReleasePollIntervalSeconds = 0.25
 )
@@ -113,6 +114,85 @@ func (o *Options) probeRunningContainer(cname, rt string, timeout time.Duration)
 		return "", false
 	}
 	return strings.TrimSpace(res.Stdout), true
+}
+
+// containerState is probeContainerState's tri-state-plus answer: what ONE runtime listing says of
+// a container of a name.
+type containerState int
+
+const (
+	// containerStateUnknown: the runtime could not be asked (it did not run, timed out, or failed).
+	// Never "gone" (JL-P3).
+	containerStateUnknown containerState = iota
+	// containerStateAbsent: the runtime answered and no container of the name exists, running or not.
+	containerStateAbsent
+	// containerStateRunning: a container of the name exists and is not known to have stopped. A state
+	// yolo does not recognize is read as this, so it is never force-removed.
+	containerStateRunning
+	// containerStateStopped: a container of the name exists and the runtime says it is not running.
+	containerStateStopped
+)
+
+func (c containerState) String() string {
+	switch c {
+	case containerStateAbsent:
+		return "absent"
+	case containerStateRunning:
+		return "running"
+	case containerStateStopped:
+		return "stopped"
+	}
+	return "unknown"
+}
+
+// probeContainerState answers absent, running, stopped or unknown in ONE runtime subprocess
+// (CBT-D6), where probeExistingContainer plus probeRunningContainer took two `ps` runs that
+// contended for podman's database lock. The answer is probeExistingContainer's tri-state widened
+// by the container's state: known is true only when the runtime answered, within timeout, exiting 0.
+func (o *Options) probeContainerState(cname, rt string, timeout time.Duration) containerState {
+	if rt == "container" { // parity: HonoredBy — `container ls --all` lists stopped containers too; the running ones are `container ls`'s rows, which one --all listing cannot tell apart, so the state is read from its STATE column
+		res := o.Exec([]string{"container", "ls", "--all"}, "", nil, timeout)
+		if !res.Ran || res.Timeout || res.RC != 0 {
+			return containerStateUnknown
+		}
+		for _, line := range tableBody(res.Stdout) {
+			parts := strings.Fields(line)
+			if len(parts) == 0 || parts[0] != cname {
+				continue
+			}
+			if slices.Contains(parts[1:], "stopped") {
+				return containerStateStopped
+			}
+			return containerStateRunning
+		}
+		return containerStateAbsent
+	}
+	res := o.Exec([]string{rt, "ps", "-a", "--filter", "name=^/" + cname + "$", "--format", "{{.ID}} {{.State}}"}, "", nil, timeout)
+	if !res.Ran || res.Timeout || res.RC != 0 {
+		return containerStateUnknown
+	}
+	for _, line := range strings.Split(res.Stdout, "\n") {
+		f := strings.Fields(line)
+		switch {
+		case len(f) == 0:
+			continue
+		case len(f) >= 2 && isStoppedContainerState(f[1]):
+			return containerStateStopped
+		default:
+			return containerStateRunning
+		}
+	}
+	return containerStateAbsent
+}
+
+// isStoppedContainerState reports whether a podman state word means the container is not running
+// and not on its way to being: the states a forced removal may take.
+func isStoppedContainerState(state string) bool {
+	switch strings.ToLower(state) {
+	case "exited", "stopped", "created", "configured", "dead":
+		return true
+	}
+	return false
 }
 
 // existingContainerListCommand is the command that lists every container of cname on rt, running

@@ -39,6 +39,13 @@ func freshLaunch(t *testing.T, path, started, psAnswer string) (ws, cname, stdou
 	}
 	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 		switch {
+		case len(argv) >= 2 && argv[1] == "ps" && strings.Contains(strings.Join(argv, " "), "{{.ID}} {{.State}}"):
+			// confirmGone's single tri-state listing (CBT-D6): the same answer psAnswer gives the
+			// id-only listings, as a running container.
+			if _, err := os.Stat(started); started != "" && err == nil && strings.TrimSpace(psAnswer) != "" {
+				return ExecResult{Ran: true, RC: 0, Stdout: strings.TrimSpace(psAnswer) + " running\n"}
+			}
+			return ExecResult{Ran: true, RC: 0}
 		case len(argv) >= 2 && argv[1] == "ps" && strings.Contains(strings.Join(argv, " "), "--format"):
 			return ExecResult{Ran: true, RC: 0}
 		case started == "" && len(argv) >= 3 && argv[1] == "ps" && argv[2] == "-q":

@@ -27,6 +27,20 @@ import (
 // busy event log, short against a human watching a prompt.
 const windowAEventsTimeout = 3 * time.Second
 
+// keeperWindowAEventsTimeout is the bound inside the keeper's background teardown (CBT-D8): more
+// than 75x the measured 19 ms healthy query, and half the default, so a sluggish event log never
+// holds the teardown, which `yolo stop` waits on, for 3 s on a quiet quit.
+const keeperWindowAEventsTimeout = 1500 * time.Millisecond
+
+// windowABound is the timeout of this Options' podman events query: windowAEventsTimeout, or the
+// shorter one the keeper's teardown sets.
+func (o *Options) windowABound() time.Duration {
+	if o.windowAEventsBound > 0 {
+		return o.windowAEventsBound
+	}
+	return windowAEventsTimeout
+}
+
 // windowAResult is one attribution attempt's whole answer, in the four forms
 // its two consumers need: the measured gap (recorded in the timing log), the
 // line the report prints, the long reason a reader sees when there is no gap,
@@ -126,12 +140,13 @@ func (o *Options) attributeWindowA(cname, rt string, since, podmanExited time.Ti
 		"--format", "{{.TimeNano}} {{.Status}}",
 	}
 	sp := o.Perf.Span("shutdown.window_a_podman_events")
-	res := o.Exec(argv, "", nil, windowAEventsTimeout)
+	bound := o.windowABound()
+	res := o.Exec(argv, "", nil, bound)
 	sp.End()
 	switch {
 	case res.Timeout:
 		return windowAResult{token: "timeout", reason: fmt.Sprintf(
-			"Window A unattributed: `podman events` did not answer within %s", windowAEventsTimeout)}
+			"Window A unattributed: `podman events` did not answer within %s", bound)}
 	case !res.Ran:
 		return windowAResult{token: "not_run",
 			reason: "Window A unattributed: `podman events` could not be run"}
