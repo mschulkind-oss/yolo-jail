@@ -1,5 +1,5 @@
 ---
-title: "GitHub broker read-only view for uncreated or public repositories — boundary and refusal guidance"
+title: "GitHub broker read-only view for uncreated or public repositories: boundary and refusal guidance"
 date: 2026-12-11
 status: draft
 stage: DESIGN
@@ -14,7 +14,7 @@ design-audit:
     - OQ-GPR1
 ---
 
-# GitHub broker read-only view for uncreated or public repositories — boundary and refusal guidance
+# GitHub broker read-only view for uncreated or public repositories: boundary and refusal guidance
 
 **Status:** 2026-12-11. Nothing built. Evidence verified at `f89e176`.
 
@@ -26,11 +26,11 @@ design-audit:
 
 **Cost.** Option A adds no new host network path and touches only refusal wording and skill guidance. Option B adds an unauthenticated host HTTP/CLI path that reverses [`scoped-broker-policy.md` §9.1](scoped-broker-policy.md#91-git-fetch-paths) for `gh` and still cannot run `gh repo view` anonymously because GitHub's GraphQL endpoint requires authentication.
 
-**Start at [§2](#2-what-happens-today)** — the two refusal paths an agent hits today. The owner decision is in [§4](#4-open-questions).
+**Start at [§2](#2-what-happens-today)** for the two refusal paths an agent hits today. The owner decision is in [§4](#4-open-questions).
 
 **Needs your ruling:** [OQ-GPR1](#OQ-GPR1).
 
-**Reads with:** [`github-broker-public-repo-view-plan.md`](github-broker-public-repo-view-plan.md) (the implementation plan's seed — incomplete while [OQ-GPR1](#OQ-GPR1) is open), [`boundary-broker.md`](boundary-broker.md#56-the-repository-scope) (the hard repository-scope fence, [`BB-D32`](boundary-broker.md#BB-D32) and [`BB-D108`](boundary-broker.md#BB-D108)), [`scoped-broker-policy.md`](scoped-broker-policy.md#91-git-fetch-paths) ([`OQ-SBP1`](scoped-broker-policy.md#OQ-SBP1) git anonymous fetch precedent and explicit non-extension to `gh`), [`happy-path-principle.md`](../reference/happy-path-principle.md) (every refusal names the easiest next step), and [`item-idea-1effc1201c.txt`](../intake/item-idea-1effc1201c.txt) (original Flapboard report `YOLO-JAIL-7`).
+**Reads with:** [`github-broker-public-repo-view-plan.md`](github-broker-public-repo-view-plan.md) (the implementation plan's seed, incomplete while [OQ-GPR1](#OQ-GPR1) is open), [`boundary-broker.md`](boundary-broker.md#56-the-repository-scope) (the hard repository-scope fence, [`BB-D32`](boundary-broker.md#BB-D32) and [`BB-D108`](boundary-broker.md#BB-D108)), [`scoped-broker-policy.md`](scoped-broker-policy.md#91-git-fetch-paths) ([`OQ-SBP1`](scoped-broker-policy.md#OQ-SBP1) git anonymous fetch precedent and explicit non-extension to `gh`), [`happy-path-principle.md`](../reference/happy-path-principle.md) (every refusal names the easiest next step), and [`item-idea-1effc1201c.txt`](../intake/item-idea-1effc1201c.txt) (original Flapboard report `YOLO-JAIL-7`).
 
 ---
 
@@ -69,16 +69,19 @@ Neither refusal explains why `github-broker` refuses a seemingly public lookup, 
 
 ## 4. Open Questions
 
-1. 💬 **OQ-GPR1: Should `github-broker` stay strictly scope-fenced with clearer refusal guidance, or add a credential-free anonymous REST fallback for out-of-scope public repo checks?**
+1. 💬 **OQ-GPR1: Should `gh` keep refusing out-of-scope public repository checks, or run read-only REST calls anonymously?**
 
-   During pre-OSS work on a remote-less repository, `gh repo view mschulkind-oss/hurld --json isPrivate,description` is refused by `github-broker` because the host login cannot safely probe out-of-scope repos ([`GPR-D1`](#GPR-D1)). Under **Option A**, `github-broker` keeps refusing all out-of-scope `gh` calls (preserving [`scoped-broker-policy.md` §9.1](scoped-broker-policy.md#91-git-fetch-paths)), clarifies the refusal message to mention unauthenticated `https://api.github.com/repos/<owner>/<repo>` alongside `yolo request repos`, and documents the boundary in `yolo-gh`. Under **Option B**, `github-broker` runs out-of-scope read-only `gh api repos/<owner>/<repo>` without host credentials (noting that `gh repo view` uses GraphQL and still cannot run anonymously). See [§3.2](#32-options-for-out-of-scope-read-only-repository-checks).
+   Suppose you are starting a new local repository with no GitHub remote yet, and want to check whether a public repo name is already taken on GitHub. You run `gh repo view mschulkind-oss/hurld --json isPrivate,description`. Because the jail's `gh` wrapper goes through the host's authenticated login and no repository is in scope, `github-broker` refuses with exit 64 (`github-broker: out of scope`), even though `https://api.github.com/repos/mschulkind-oss/hurld` is reachable directly over the network without credentials. This affects any pre-OSS or cross-repo public lookup where an agent reaches for `gh` first instead of `curl`.
 
-   <!-- vantage: question id=OQ-GPR1 leaning="Option A — keep github-broker strictly authenticated and scope-fenced (preserving scoped-broker-policy.md §9.1), update out-of-scope read-only refusals to point to unauthenticated https://api.github.com/repos/<owner>/<repo> alongside yolo request repos, and document the boundary in yolo-gh." -->
+   - **Option A: Keep `github-broker` strictly scope-fenced and improve refusal guidance.** Every out-of-scope `gh` call continues to exit 64, but the refusal message and `yolo-gh` skill explicitly point to unauthenticated `https://api.github.com/repos/<owner>/<repo>` for public-only checks alongside `yolo request repos` for authenticated access. Adds zero new host network surface and avoids sharing the host's unauthenticated rate limit, though agents must switch to `curl` for public lookups.
+   - **Option B: Run out-of-scope read-only `gh api repos/<owner>/<repo>` without host credentials.** The broker strips all host credentials and executes `GET`/`HEAD` REST calls unauthenticated (note that `gh repo view` uses GitHub GraphQL, which requires auth, so `gh repo view` still stays refused or requires translation to REST). Lets `gh api` work seamlessly, at the cost of a wider host broker path and shared unauthenticated IP rate limits.
 
-   _Leaning:_ Option A — keep `github-broker` strictly authenticated and scope-fenced (preserving [`scoped-broker-policy.md` §9.1](scoped-broker-policy.md#91-git-fetch-paths)), update out-of-scope read-only refusals to point to unauthenticated `https://api.github.com/repos/<owner>/<repo>` alongside `yolo request repos`, and document the boundary in `yolo-gh`.
+   <!-- vantage: question id=OQ-GPR1 leaning="Option A: keep github-broker strictly authenticated and scope-fenced, update out-of-scope read-only refusals to point to unauthenticated https://api.github.com/repos/<owner>/<repo> alongside yolo request repos, and document the boundary in yolo-gh." -->
+
+   _Leaning:_ Option A: keep `github-broker` strictly authenticated and scope-fenced, update out-of-scope read-only refusals to point to unauthenticated `https://api.github.com/repos/<owner>/<repo>` alongside `yolo request repos`, and document the boundary in `yolo-gh`.
 
    **Answer:**
-   > _(empty — fill in when decided)_
+   > _(empty: fill in when decided)_
 
 ---
 

@@ -1,5 +1,5 @@
 ---
-title: "Empty per-side shadow mounts on repo migration — busy on rm, and when to mount them"
+title: "Empty per-side shadow mounts on repo migration: busy on rm, and when to mount them"
 date: 2026-12-10
 status: draft
 stage: DESIGN
@@ -10,7 +10,7 @@ vantage:
   status-chip: true
 ---
 
-# Empty per-side shadow mounts on repo migration — busy on rm, and when to mount them
+# Empty per-side shadow mounts on repo migration: busy on rm, and when to mount them
 
 **Status:** 2026-12-10. Nothing built. Evidence verified at `415c946`.
 
@@ -20,11 +20,11 @@ vantage:
 
 **The shape.** Keep shadow-mount changes at container launch only ([`PSM-D1`](#PSM-D1)), document in-session `EBUSY` in the in-jail briefing and user/reference docs ([`PSM-D2`](#PSM-D2)), and settle whether default shadow mounts remain unconditional, gate on workspace activity at launch, or gain a config opt-out ([OQ-PSM1](#OQ-PSM1)).
 
-**Start at [§2](#2-why-rm--rf-fails-and-what-happens-on-restart)** — the mechanics. The owner decision is in [§4](#4-open-questions).
+**Start at [§2](#2-why-rm--rf-fails-and-what-happens-on-restart)** for the mechanics. The owner decision is in [§4](#4-open-questions).
 
 **Needs your ruling:** [OQ-PSM1](#OQ-PSM1).
 
-**Reads with:** [`per-side-shadow-mounts-plan.md`](per-side-shadow-mounts-plan.md) (the implementation plan's seed — incomplete while [OQ-PSM1](#OQ-PSM1) is open), [`docs/reference/jail-state-separation-design.md`](../reference/jail-state-separation-design.md) (the shipped per-side shadow model), [`item-idea-93b34d90be.txt`](../intake/item-idea-93b34d90be.txt) (original Flapboard report `YOLO-JAIL-6`).
+**Reads with:** [`per-side-shadow-mounts-plan.md`](per-side-shadow-mounts-plan.md) (the implementation plan's seed, incomplete while [OQ-PSM1](#OQ-PSM1) is open), [`docs/reference/jail-state-separation-design.md`](../reference/jail-state-separation-design.md) (the shipped per-side shadow model), and [`item-idea-93b34d90be.txt`](../intake/item-idea-93b34d90be.txt) (original Flapboard report `YOLO-JAIL-6`).
 
 ---
 
@@ -67,16 +67,20 @@ Note on Option B's non-empty check: because Podman creates an empty `<workspace>
 
 ## 4. Open Questions
 
-1. 💬 **OQ-PSM1: How should container launches handle the default `.venv` and `node_modules` shadow mounts for repos that do not use Python or Node?**
+1. 💬 **OQ-PSM1: Should container launches stop mounting `.venv` and `node_modules` in repos that do not use Python or Node?**
 
-   When a repo migrates from Python or Node to Rust inside a running Podman jail, `rm -rf .venv` empties the directory and fails with `Device or resource busy` because the bind mount is active. Runtime unmounting is rejected ([`PSM-D1`](#PSM-D1)), and in-session `EBUSY` will be documented ([`PSM-D2`](#PSM-D2)). Should container launches keep mounting `.venv` and `node_modules` unconditionally (**Option A: document only**), mount each default only when a manifest or non-empty directory exists at launch (**Option B: conditional launch-time mounting**), or keep unconditional defaults with a config opt-out (**Option C**)? See [§3.2](#32-options-for-default-venv-and-node_modules-mounts) for the full trade-off table.
+   Suppose you migrate a repository from Python or Node to Rust inside a running Podman jail. You run `rm -rf .venv` to clean up the old virtualenv, and `rm` empties the files inside `.venv` but fails with `rm: cannot remove '.venv': Device or resource busy` because Podman has an active bind mount on that directory. Even after you stop and restart the jail, an empty `.venv` mountpoint comes right back on every launch because default `.venv` and `node_modules` shadow mounts are attached unconditionally. This hits every Rust, Go, or migrated repository with permanent empty mountpoints and `EBUSY` errors whenever you try to remove them.
 
-   <!-- vantage: question id=OQ-PSM1 leaning="Option B — gate default .venv and node_modules shadow mounts at launch on a language manifest or non-empty host/shadow directory (reusing macos-user's perSideManifests), so migrated and non-Python/Node repos drop empty shadow mounts cleanly on restart while documenting in-session EBUSY." -->
+   - **Option A: Keep mounting `.venv` and `node_modules` unconditionally and document the error.** Zero new heuristics or config keys, and greenfield Python/Node repos get isolation on their first session, but non-Python/Node repos keep empty mountpoints forever.
+   - **Option B: Mount `.venv` or `node_modules` only when the repo looks active.** Attach each default shadow mount only when a language manifest exists (`pyproject.toml`/`requirements.txt`/`Pipfile` for `.venv`, `package.json` for `node_modules`) or when the host or shadow directory already has files. Migrated or non-Python/Node repos drop empty mountpoints cleanly on the next restart; initializing Python or Node inside a fresh non-Python/Node jail writes into the workspace until the next restart.
+   - **Option C: Keep unconditional defaults and add a workspace config opt-out.** Preserves first-session isolation by default, but adds a new config key for a narrow problem and still leaves unconfigured non-Python/Node repos with empty mountpoints.
 
-   _Leaning:_ Option B — gate default `.venv` and `node_modules` shadow mounts at launch on a language manifest or non-empty host/shadow directory (reusing `macos-user`'s `perSideManifests`), so migrated and non-Python/Node repos drop empty shadow mounts cleanly on restart while documenting in-session `EBUSY`.
+   <!-- vantage: question id=OQ-PSM1 leaning="Option B: mount .venv and node_modules at launch only when a language manifest or non-empty host/shadow directory exists, so migrated and non-Python/Node repos drop empty shadow mounts cleanly on restart while documenting in-session EBUSY." -->
+
+   _Leaning:_ Option B: mount `.venv` and `node_modules` at launch only when a language manifest or non-empty host/shadow directory exists, so migrated and non-Python/Node repos drop empty shadow mounts cleanly on restart while documenting in-session `EBUSY`.
 
    **Answer:**
-   > _(empty — fill in when decided)_
+   > _(empty: fill in when decided)_
 
 ---
 
