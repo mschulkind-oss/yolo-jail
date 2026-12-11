@@ -1,9 +1,16 @@
 package cli
 
 import (
+	"bufio"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 )
@@ -92,4 +99,76 @@ func TestInternalCaptureRunRequiresOutAndACommand(t *testing.T) {
 			t.Errorf("runInternal(%v) = %d, want 2", args, code)
 		}
 	}
+}
+
+// SIGINT OR SIGTERM TO `yolo internal capture-run` ENDS THE BUILD. The driver is started as a real
+// process (this test binary standing in for yolo, testAsYoloArg), its build line spawns a
+// descendant and reports its pid on stdout, and the signal is sent on that line: the driver exits
+// non-zero, the descendant is dead, and no manifest is written. Red with the signal context deleted
+// from runCaptureRun, where the default disposition kills the driver and orphans the build's group.
+func TestCaptureRunSignalEndsTheBuildAndWritesNoManifest(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		t.Run(sig.String(), func(t *testing.T) {
+			home := t.TempDir()
+			out := filepath.Join(t.TempDir(), "out")
+			script := filepath.Join(t.TempDir(), "build.sh")
+			if err := os.WriteFile(script, []byte("sleep 300 &\necho ready $!\nwait\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], testAsYoloArg, "internal", "capture-run", "--out="+out, "--home="+home, "--", "/bin/sh", script)
+			cmd.Env = append(os.Environ(), "HOME="+home)
+			stdout, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- cmd.Wait() }()
+			t.Cleanup(func() { _ = cmd.Process.Kill() })
+			line, err := bufio.NewReader(stdout).ReadString('\n')
+			if err != nil {
+				t.Fatalf("no readiness line from the build: %v", err)
+			}
+			pid, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "ready ")))
+			if err != nil {
+				t.Fatalf("readiness line %q: %v", line, err)
+			}
+			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+			if err := cmd.Process.Signal(sig); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-done:
+				var ee *exec.ExitError
+				if !errors.As(err, &ee) || ee.ExitCode() <= 0 {
+					t.Fatalf("capture-run after %v: %v, want a non-zero exit", sig, err)
+				}
+			case <-time.After(30 * time.Second):
+				t.Fatalf("capture-run ignored %v", sig)
+			}
+			for deadline := time.Now().Add(10 * time.Second); !cliProcessGone(pid); {
+				if time.Now().After(deadline) {
+					t.Fatalf("the build's descendant %d survived %v", pid, sig)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if _, err := os.Stat(capture.ManifestPath(out)); !os.IsNotExist(err) {
+				t.Fatalf("a signalled capture-run wrote a manifest: %v", err)
+			}
+		})
+	}
+}
+
+func cliProcessGone(pid int) bool {
+	if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		return true
+	}
+	st, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return true
+	}
+	i := strings.LastIndexByte(string(st), ')')
+	return i >= 0 && i+2 < len(st) && st[i+2] == 'Z'
 }

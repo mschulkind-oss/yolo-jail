@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -95,7 +98,13 @@ func runCaptureRun(args []string) int {
 		fmt.Fprintln(os.Stderr, "capture-run: this only runs inside a jail that yolo started for a build. Install the program the normal way instead.")
 		return 1
 	}
+	// A signal cancels the build instead of killing this driver and orphaning the build's group:
+	// the capture's own cancellation ends the installer's group (or the supervisor's escaped
+	// descendants), writes no manifest, and returns the context's error, so the exit is non-zero.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
 	res, err := capture.Run(capture.Options{
+		Context:         ctx,
 		Artifacts:       artifacts,
 		Home:            home,
 		Out:             out,
