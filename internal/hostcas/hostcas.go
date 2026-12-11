@@ -300,6 +300,18 @@ func (s Store) Label() string {
 	return s.Dest()
 }
 
+// DarwinLabel is Label for a macos-user run-as-you row: the darwin home-relative
+// path the sandbox's own copy of the tool uses. A ~/.cache store keeps its short
+// cache-relative name (npm/_cacache, uv, go-build), as Label does; every other
+// store is spelled from the sandbox HOME (~/go/pkg/mod), never with the Linux
+// container paths (/home/agent/go/pkg/mod, /mise/cargo/registry) Label returns.
+func (s Store) DarwinLabel() string {
+	if s.Root == RootCache {
+		return s.Label()
+	}
+	return "~/" + s.DarwinRel
+}
+
 // CacheSegment is the store's top-level ~/.cache subdir — the granularity
 // `cache_relocations` works at — or "" for a store outside ~/.cache, which no
 // relocation can move.
@@ -703,7 +715,11 @@ type Disposition struct {
 	Source   string
 	Dest     string
 	Stranded string
-	Code     Code
+	// Darwin is true for a macos-user run-as-you decision: Dest is a link in the
+	// sandbox's HOME on the host's own disk (not a container path), and Stranded
+	// equals Dest, because the link replaces the directory in place.
+	Darwin bool
+	Code   Code
 	// Reason is the sentence a human reads. Empty when Aliased.
 	Reason string
 }
@@ -852,6 +868,7 @@ func decide(s Store, f Facts, probe func(string) Presence) Disposition {
 		if s.DarwinHost != nil {
 			d.Source = s.DarwinHost(env)
 		}
+		d.Darwin = true
 		d.Dest, d.Stranded = "~/"+s.DarwinRel, ""
 		if rootHost != "" {
 			d.Dest = filepath.Join(rootHost, s.DarwinRel)

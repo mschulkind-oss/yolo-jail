@@ -244,7 +244,7 @@ func aliasStores(o Options) []Store {
 		s := Store{
 			Key:        "alias." + d.Store.Name,
 			Section:    SectionAlias,
-			Name:       d.Store.Label(),
+			Name:       aliasLabel(d),
 			Path:       d.Source,
 			Reclaimer:  Reclaimer{Detail: "the host user's own store; yolo never reclaims it"},
 			Verdict:    VerdictNotOurs,
@@ -260,6 +260,11 @@ func aliasStores(o Options) []Store {
 			continue
 		}
 		sizeStore(&s, d.Source, o)
+		if d.Darwin && d.Aliased {
+			s.Note = darwinAliasNote(o, d)
+			out = append(out, s)
+			continue
+		}
 		stranded := d.Stranded
 		if stranded == "" {
 			// A per-workspace root (~/.local, ~/go): this command is machine-wide, so
@@ -281,6 +286,59 @@ func aliasStores(o Options) []Store {
 		out = append(out, s)
 	}
 	return out
+}
+
+// aliasLabel names a row: the darwin home-relative label under macos-user's
+// run-as-you mode, the container-side label everywhere else.
+func aliasLabel(d hostcas.Disposition) string {
+	if d.Darwin {
+		return d.Store.DarwinLabel()
+	}
+	return d.Store.Label()
+}
+
+// darwinAliasNote reports a run-as-you alias from what is ON DISK at its
+// destination (lstat), not only from what a launch would decide. The alias is a
+// link at d.Dest, and Disposition.Stranded equals Dest in this mode (the link
+// replaces the directory in place), so there is never a distinct "former private
+// copy" to name unless a real directory sits at Dest, and then it IS Dest.
+func darwinAliasNote(o Options, d hostcas.Disposition) string {
+	scope := ""
+	if d.Store.DarwinMachineTier() {
+		scope = " This alias is MACHINE-WIDE, not per workspace: the per-workspace directory is itself a " +
+			"link to the shared " + paths.MacosUserMachineLeaf + "/ directory, so every workspace shares " +
+			"this one link."
+	}
+	tail := " THIS row's bytes are the host's and are counted only here. " + d.Store.Evidence
+	if strings.HasPrefix(d.Dest, "~/") {
+		return "not launched here: no sandbox home is resolved for this directory, so the link would be at " +
+			d.Dest + " once a launch runs here." + scope + tail
+	}
+	fi, err := os.Lstat(d.Dest)
+	switch {
+	case err == nil && fi.Mode()&os.ModeSymlink != 0:
+		return "ALIASED (writable) at " + d.Dest + " — a link to this host store, so the sandbox shares these " +
+			"host bytes. No private copy is stranded: the link replaced the directory in place." + scope + tail
+	case err == nil && fi.IsDir():
+		if ents, rerr := os.ReadDir(d.Dest); rerr == nil && len(ents) == 0 {
+			return "will be aliased at the next launch: " + d.Dest + " is an empty directory, which the launch " +
+				"replaces with a link to this host store." + scope + tail
+		}
+		return "will be aliased at the next launch ONLY IF " + d.Dest + " is empty: it is a real directory " +
+			"holding the sandbox's own private copy, and a launch leaves a non-empty one in place (it is " +
+			"neither moved aside nor deleted) and warns. Move it away yourself to share the host's." + scope + tail
+	case err == nil:
+		return "will not be aliased: " + d.Dest + " is neither a link nor a directory, and a launch leaves it alone." + tail
+	case os.IsNotExist(err):
+		if o.Workspace != "" {
+			if _, serr := os.Stat(paths.SetupHomeState(o.Workspace, o.SelectedSetup())); serr != nil {
+				return "not launched here: this workspace has no sandbox home yet (no launch has run in it), " +
+					"so " + d.Dest + " does not exist." + scope + tail
+			}
+		}
+		return "will be aliased at the next launch: " + d.Dest + " does not exist yet, and a launch lays the link there." + scope + tail
+	}
+	return "alias state unknown: could not read " + d.Dest + ": " + err.Error() + tail
 }
 
 // perWorkspaceStranded names a per-workspace store's private copy by its overlay

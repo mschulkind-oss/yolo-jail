@@ -454,3 +454,93 @@ func TestPerWorkspaceStrandedUsesTheOverlayMapping(t *testing.T) {
 		}
 	}
 }
+
+// darwinAliasFixture is one seatbelt-self run-as-you disposition whose Dest is a
+// real host path, with Stranded == Dest as hostcas sets it in this mode.
+func darwinAliasFixture(t *testing.T, store, dest string) (Options, hostcas.Disposition) {
+	t.Helper()
+	root := t.TempDir()
+	var st hostcas.Store
+	for _, s := range hostcas.Stores {
+		if s.Name == store {
+			st = s
+		}
+	}
+	src := filepath.Join(root, "host", store)
+	writeFile(t, filepath.Join(src, "entry"), 64)
+	d := hostcas.Disposition{Store: st, Aliased: true, Darwin: true, Source: src,
+		Dest: filepath.Join(root, dest), Stranded: filepath.Join(root, dest), Code: hostcas.CodeAliased}
+	o, _ := testOptions(t)
+	o.Workspace = filepath.Join(root, "ws")
+	o.SelectedSetup = func() string { return "seatbelt-self" }
+	o.HostCAS = func() []hostcas.Disposition { return []hostcas.Disposition{d} }
+	return o, d
+}
+
+// Fix 1 and 2: the row reports what lstat finds, and never calls Dest its own
+// "former private copy".
+func TestDarwinAliasRowReportsOnDiskState(t *testing.T) {
+	o, d := darwinAliasFixture(t, "uv-cache", "machine/.cache/uv")
+	key := "alias.uv-cache"
+	if err := os.MkdirAll(paths.SetupHomeState(o.Workspace, "seatbelt-self"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Missing destination: a launch would lay it.
+	if n := storeByKey(t, Inventory(o), key).Note; !strings.Contains(n, "will be aliased at the next launch") {
+		t.Errorf("missing dest: %s", n)
+	}
+	// Real non-empty directory: not aliased yet, and named as the private copy.
+	writeFile(t, filepath.Join(d.Dest, "warm"), 10)
+	n := storeByKey(t, Inventory(o), key).Note
+	if strings.HasPrefix(n, "ALIASED") || !strings.Contains(n, "ONLY IF") || !strings.Contains(n, "neither moved aside nor deleted") {
+		t.Errorf("real dir: %s", n)
+	}
+	// A link: ALIASED, and no stranded claim.
+	if err := os.RemoveAll(d.Dest); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(d.Source, d.Dest); err != nil {
+		t.Fatal(err)
+	}
+	n = storeByKey(t, Inventory(o), key).Note
+	if !strings.HasPrefix(n, "ALIASED (writable) at "+d.Dest) {
+		t.Errorf("link: %s", n)
+	}
+	if strings.Contains(n, "former private copy") || strings.Contains(n, "now stranded") {
+		t.Errorf("Stranded == Dest reported as a former private copy: %s", n)
+	}
+	// Fix 4: the machine tier is machine-wide.
+	if !strings.Contains(n, "MACHINE-WIDE") {
+		t.Errorf("machine-tier alias not marked machine-wide: %s", n)
+	}
+}
+
+func TestDarwinAliasRowNotLaunchedHere(t *testing.T) {
+	o, d := darwinAliasFixture(t, "go-mod-cache", "ws-home/go/pkg/mod")
+	// No sandbox home exists for the workspace.
+	n := storeByKey(t, Inventory(o), "alias.go-mod-cache").Note
+	if !strings.Contains(n, "not launched here") || strings.Contains(n, "MACHINE-WIDE") {
+		t.Errorf("no sandbox home: %s", n)
+	}
+	// No workspace at all: a "~/" destination.
+	d.Dest, d.Stranded = "~/go/pkg/mod", ""
+	o.HostCAS = func() []hostcas.Disposition { return []hostcas.Disposition{d} }
+	if n := storeByKey(t, Inventory(o), "alias.go-mod-cache").Note; !strings.Contains(n, "not launched here") {
+		t.Errorf("~ dest: %s", n)
+	}
+}
+
+// Fix 3: the row's name is a darwin path under seatbelt-self.
+func TestDarwinAliasRowLabelUsesDarwinPaths(t *testing.T) {
+	for store, want := range map[string]string{
+		"pnpm-store": "~/Library/pnpm/store", "go-mod-cache": "~/go/pkg/mod",
+		"cargo-registry": "~/.cargo/registry", "mise-downloads": "~/.yolo/mise/downloads",
+		"npm-cacache": "npm/_cacache", "uv-cache": "uv", "go-build-cache": "go-build",
+	} {
+		o, _ := darwinAliasFixture(t, store, "x/"+store)
+		if got := storeByKey(t, Inventory(o), "alias."+store).Name; got != want {
+			t.Errorf("%s: name = %q, want %q", store, got, want)
+		}
+	}
+}

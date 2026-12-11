@@ -319,3 +319,31 @@ func TestMacosUserSelfModeMachineTierRowsLandInTheMachineRoot(t *testing.T) {
 		t.Errorf("no machine root: dest = %q", d.Dest)
 	}
 }
+
+// The darwin decision is marked, and its label is darwin home-relative, never a
+// Linux container path.
+func TestMacosUserSelfDispositionIsDarwinAndLabeledWithDarwinPaths(t *testing.T) {
+	f, _, _ := selfFacts(t)
+	for _, d := range Plan(f) {
+		if !d.Darwin {
+			t.Errorf("%s: Darwin not set", d.Store.Name)
+		}
+		if l := d.Store.DarwinLabel(); strings.HasPrefix(l, "/") {
+			t.Errorf("%s: DarwinLabel %q is a container path", d.Store.Name, l)
+		}
+	}
+	f.Runtime = "podman"
+	f.MacosUserSelf = false
+	for _, d := range Plan(f) {
+		if d.Darwin {
+			t.Errorf("%s: Darwin set on a container launch", d.Store.Name)
+		}
+	}
+	for name, want := range map[string]string{"go-mod-cache": "~/go/pkg/mod", "cargo-registry": "~/.cargo/registry", "uv-cache": "uv"} {
+		for _, s := range Stores {
+			if s.Name == name && s.DarwinLabel() != want {
+				t.Errorf("%s: DarwinLabel = %q, want %q", name, s.DarwinLabel(), want)
+			}
+		}
+	}
+}
