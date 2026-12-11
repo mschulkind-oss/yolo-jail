@@ -174,7 +174,7 @@ The container launcher currently starts its background housekeeping pass as soon
   - Preserve current-image retention pointer ordering and macOS non-VM housekeeping behavior unchanged.
 - **Agent Details:**
   - **Ref:** [`docs/design/copier-cache-and-housekeeping-handoff.md`](copier-cache-and-housekeeping-handoff.md) (`CH-D4`).
-  - **Where:** `internal/cli/run/run.go`, `internal/cli/run/housekeepingslot_test.go`.
+  - **Where:** `internal/cli/run/run.go`, `internal/cli/run/housekeepingslot_test.go`. This item is code-only and does not edit `docs/design/copier-cache-and-housekeeping-handoff.md`; frontmatter `next:`, `**Status:**`, and the `CH-D4` Decision Ledger `Built` row remain pre-landing (`No`) on the branch and update after landing on trunk.
   - **Verify:** `go test -short -timeout 120s ./internal/cli/run -run 'TestHousekeepingSlotDoesNotBlockLaunchReadiness|TestNoLaunchTestOutlivesItsHousekeepingSlot|TestRunContainerReapsImagesAfterTheLoad|TestReapRunsInTheSlotNotBeforeTheContainer|TestRunContainerRecordsTheCurrentImageBetweenTheLoadAndTheReap|TestRecordCurrentImageMakesThisLaunchsImageTheRetentionEvidence|TestRecordCurrentImageRecordsNothingForADegradedLaunch|TestRecordCurrentImageSurvivesAnUnwritablePointerDir|TestRecordCurrentImageTakesTheHousekeepingLock|TestRecordCurrentImageNeedsNoLockInJail'`.
 
 <!-- tillr: item id="item-build-housekeeping-post-ready-handoff" seat="build" paths="internal/cli/run/run.go,internal/cli/run/housekeepingslot_test.go" from="item-idea-8d12ce8c9b" prose="2" -->
