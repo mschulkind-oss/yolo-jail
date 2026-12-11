@@ -5,14 +5,14 @@ status: accepted
 stage: DECIDED
 tags: [storage, cache, seal, forks, build, performance]
 summary: "Extend sealed container build caching beyond Go/npm with unkeyed pnpm, uv, and Cargo registry/git caches under build-cache/ (CBC-D1) and host-side, CircleCI-style checksum-keyed directory snapshots declared in pack manifests (CBC-D2–CBC-D5), stored in a separate host-only build-cache-keyed/ store visible to yolo stores and LRU/age-pruned by yolo prune (CBC-D6), with native macos-user builds deferred to a follow-on (CBC-D7). Designer decisions CBC-D1–CBC-D7 (2026-12-10) are reversible by the owner."
-next: "Execute the remaining two build items in §7 Queue hand-off (host-side keyed cache store and forkbuild wiring, and yolo stores / yolo prune integration); extra unkeyed tool caches (CBC-D1) and manifest schema/template parser (CBC-D2, CBC-D3) are landed on trunk"
+next: "Execute the remaining build item in §7 Queue hand-off (host-side keyed cache store and forkbuild wiring: CBC-D4, CBC-D5, CBC-D7); extra unkeyed tool caches (CBC-D1), manifest schema/template parser (CBC-D2, CBC-D3), and yolo stores / yolo prune integration (CBC-D6) are landed on trunk"
 vantage:
   status-chip: true
 ---
 
 # CircleCI-style keyed build caches and extra tool caches for sealed builds
 
-**Status:** 2026-12-11 (evidence verified at `4ba03ac1a`; Part 1 `t1` and `t3` `yolo stores`/`yolo prune` wiring are in the tree). [CBC-D1](#CBC-D1) (extra unkeyed `pnpm`, `uv`, and Cargo caches under `build-cache/`, `4157bb9d3`) and [CBC-D2](#CBC-D2)/[CBC-D3](#CBC-D3) (manifest `build_caches` schema and pure, fuzz-tested key template parser, `881dc24e9`) are built on trunk. [CBC-D4](#CBC-D4), [CBC-D5](#CBC-D5), [CBC-D6](#CBC-D6), and [CBC-D7](#CBC-D7) are not built on trunk yet; their `Built` rows in [§6 Decision Ledger](#6-decision-ledger) remain `No` on trunk and on their code-only build branches (which are scoped to Go packages and cannot edit this doc) until each item lands on trunk. All decisions ([CBC-D1](#CBC-D1)–[CBC-D7](#CBC-D7)) are designer decisions from 2026-12-10, reversible by the owner.
+**Status:** 2026-12-11 (evidence verified at `d171ac9a6`; Part 1 `t1` and `t3` `yolo stores`/`yolo prune` wiring are in the tree). [CBC-D1](#CBC-D1) (extra unkeyed `pnpm`, `uv`, and Cargo caches under `build-cache/`, `4157bb9d3`), [CBC-D2](#CBC-D2)/[CBC-D3](#CBC-D3) (manifest `build_caches` schema and pure, fuzz-tested key template parser, `881dc24e9`), and [CBC-D6](#CBC-D6) (`yolo stores` inventory and `yolo prune` reclamation for `build-cache-keyed/`, `52c173a9b`) are built on trunk. [CBC-D4](#CBC-D4), [CBC-D5](#CBC-D5), and [CBC-D7](#CBC-D7) are not built on trunk yet; their `Built` rows in [§6 Decision Ledger](#6-decision-ledger) remain `No` on trunk and on their code-only build branch (which is scoped to Go packages and cannot edit this doc) until that item lands on trunk. All decisions ([CBC-D1](#CBC-D1)–[CBC-D7](#CBC-D7)) are designer decisions from 2026-12-10, reversible by the owner.
 
 > **In short.** Unkeyed download caches (`GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE`, plus pnpm, uv, and Cargo) eliminate network refetches, while host-side, checksum-keyed directory snapshots (`node_modules`, `tsconfig.tsbuildinfo`, build outputs) eliminate full dependency extraction and incremental recompilation across 1-line patch rebuilds — without ever exposing the snapshot store to the untrusted build jail.
 
@@ -37,13 +37,13 @@ Part 1 ([`sealed-build-cache.md`](sealed-build-cache.md), `SBC-D1`–`SBC-D6`) i
 Two gaps motivated this follow-on to keep real fork rebuilds fast:
 
 1. **Other ecosystems starting cold (built on trunk at `4157bb9d3`, `CBC-D1`).** Sealed builds using `pnpm`, `uv`, or `cargo` previously downloaded every package/crate/wheel from scratch into the throwaway staging workspace (`CARGO_HOME` remains pinned to `/mise/cargo` inside the build's ephemeral `build-mise` directory in `commonEnvBlock` of `internal/cli/run/assemble.go`); `CBC-D1` now provisions `pnpm-store`, `uv`, `cargo-registry`, and `cargo-git` under `build-cache/` and wires them into `PurgeSealedBuildCache` and `state.build-cache`.
-2. **Download caches alone do not cache workspace build artifacts (open, `CBC-D4`–`CBC-D6`).** Even when `NPM_CONFIG_CACHE` is warm, rebuilding a patched TypeScript/Node monorepo such as `pi-fork` after a 1-line patch still unpacks tens of thousands of files into `node_modules`, runs native addon builds, and recompiles every workspace package because `tsconfig.tsbuildinfo` and `node_modules` are discarded with `staging/src`.
+2. **Download caches alone do not cache workspace build artifacts (open, `CBC-D4`–`CBC-D5`; `CBC-D6` inventory/pruning built on trunk at `52c173a9b`).** Even when `NPM_CONFIG_CACHE` is warm, rebuilding a patched TypeScript/Node monorepo such as `pi-fork` after a 1-line patch still unpacks tens of thousands of files into `node_modules`, runs native addon builds, and recompiles every workspace package because `tsconfig.tsbuildinfo` and `node_modules` are discarded with `staging/src`.
 
 All sealed source builds — plain forks, patched forks, patched extensions (`[[files]]` with `source` + `patches`/`patch_branch`), and pack-tree programs (`via = "pack"` with `build`) — flow through `buildFork` in `internal/cli/forkbuild.go`, which prepares `staging/src` on the host, launches the sealed build jail, verifies `forkBuildWorkspaceReclaimable` (jail known gone), and admits the build output before cleaning up `staging`.
 
 ## 2. Design decisions
 
-Every decision below is a **designer decision (2026-12-10, reversible by the owner)** applying standing rulings ([`FP-D9`](../reference/forked-programs-as-packs.md#FP-D9)–[`FP-D26`](../reference/forked-programs-as-packs.md#FP-D26), [`SBC-D1`](sealed-build-cache.md#SBC-D1)–[`SBC-D6`](sealed-build-cache.md#SBC-D6), [`disk-footprint.md`](../reference/disk-footprint.md), TCB Principles 1–5, convention over configuration, and no silent fallbacks).
+Every decision below is a **designer decision (2026-12-10, reversible by the owner)** applying standing rulings ([`FP-D9`](../reference/forked-programs-as-packs.md#FP-D9)–[`FP-D26`](../reference/forked-programs-as-packs.md#FP-D26), [`SBC-D1`](sealed-build-cache.md#SBC-D1)–[`SBC-D6`](sealed-build-cache.md#SBC-D6), [`disk-footprint.md`](../reference/disk-footprint.md), [TCB Principles 1–5](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles) — the five development operating principles for yolo-jail's Trusted Computing Base, convention over configuration, and no silent fallbacks).
 
 ### 2.1 Extra unkeyed tool caches under `build-cache/` (`CBC-D1`)
 
@@ -101,7 +101,7 @@ produces = [".npm-global/bin/pi", "..."]
 
 *Designer decision (2026-12-10, reversible by the owner).*
 
-Because `pack.toml` manifests can come from untrusted or workspace-selected packs (TCB Principle 3), `key` and `restore_keys` are parsed by a dedicated, linear-time, **pure template parser** in `internal/buildcache` — **never** Go's `text/template` and **never** reading host environment variables or executing commands.
+Because `pack.toml` manifests can come from untrusted or workspace-selected packs ([TCB Principle 3](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)), `key` and `restore_keys` are parsed by a dedicated, linear-time, **pure template parser** in `internal/buildcache` — **never** Go's `text/template` and **never** reading host environment variables or executing commands.
 
 Supported placeholders:
 
@@ -118,7 +118,7 @@ Supported placeholders:
 
 - Unknown placeholders, unclosed `{{`, nested `{{`, or invalid `<relpath>` (absolute, `..`, NUL, backslash) are hard errors at manifest validation time (`packdecl`).
 - Rendered keys are capped at `512` bytes; literal characters outside `[A-Za-z0-9._:@/-]` are refused at validation time.
-- The template parser and glob/path validator carry a Go `testing.F` fuzz target with checked-in `testdata/fuzz/` seeds replayed under `just check-ci` (TCB Principle 3).
+- The template parser and glob/path validator carry a Go `testing.F` fuzz target with checked-in `testdata/fuzz/` seeds replayed under `just check-ci` ([TCB Principle 3](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)).
 
 ### 2.4 Host-only keyed snapshot store (`CBC-D4`)
 
@@ -200,7 +200,7 @@ All keyed cache operations run **on the host** inside `buildFork` (`internal/cli
 
 - **Host↔build boundary preserved ([`FP-D9`](../reference/forked-programs-as-packs.md#FP-D9)):** Zero host credentials, zero host tool config, and zero `GlobalCache()`/`GlobalHome()`/`GlobalMise()` paths enter either `build-cache/` or `build-cache-keyed/`. `build-cache-keyed/` is never mounted into any jail.
 - **No host file disclosure via templates or symlinks:** `{{ checksum "..." }}` and snapshot save/restore use `os.Root` + `O_NOFOLLOW` confinement strictly inside `staging/src`. A malicious pack cannot read host files via `{{ checksum "../../.ssh/id_rsa" }}` or exfiltrate host files via symlinks planted during a build.
-- **Honest non-claim (TCB Principle 5):**
+- **Honest non-claim ([TCB Principle 5](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)):**
   - Unkeyed tool caches (`build-cache/`) are shared across sealed builds on the same machine (same trade-off documented in [`sealed-build-cache.md` §3](sealed-build-cache.md#3-threat-model-invariants-and-honest-non-claims)).
   - Keyed caches (`build-cache-keyed/`) are isolated per `(pack, contribution, platform)`, so one pack cannot poison another pack's keyed snapshots. Within a *single* pack's fork, a malicious earlier build of that same fork could leave crafted files in a declared cached path that a later build of the same fork restores (without overwriting checked-out source files). Operators wanting a completely cold rebuild can run `yolo prune --apply --cache-age 0` or remove `~/.local/share/yolo-jail/build-cache-keyed/`.
 - **Forbidden behavior:**
@@ -220,7 +220,7 @@ All keyed cache operations run **on the host** inside `buildFork` (`internal/cli
 
 ## 5. Open Questions
 
-None. All decisions follow from standing rulings ([`FP-D9`](../reference/forked-programs-as-packs.md#FP-D9)–[`FP-D26`](../reference/forked-programs-as-packs.md#FP-D26), [`SBC-D1`](sealed-build-cache.md#SBC-D1)–[`SBC-D6`](sealed-build-cache.md#SBC-D6), [`disk-footprint.md`](../reference/disk-footprint.md), and TCB Principles 1–5) and are recorded below as reversible designer decisions.
+None. All decisions follow from standing rulings ([`FP-D9`](../reference/forked-programs-as-packs.md#FP-D9)–[`FP-D26`](../reference/forked-programs-as-packs.md#FP-D26), [`SBC-D1`](sealed-build-cache.md#SBC-D1)–[`SBC-D6`](sealed-build-cache.md#SBC-D6), [`disk-footprint.md`](../reference/disk-footprint.md), and [TCB Principles 1–5](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)) and are recorded below as reversible designer decisions.
 
 ## 6. Decision Ledger
 
@@ -233,7 +233,7 @@ All `CBC-D*` rows below are **designer's decisions (2026-12-10, reversible by th
 | <a id="CBC-D3"></a>`CBC-D3` | **Designer's decision (reversible by owner):** Parse `key` and `restore_keys` with a pure, linear-time, fuzz-tested template parser (`{{ checksum "<relpath>" }}` with `O_NOFOLLOW` confinement, `{{ .Platform }}`, `{{ .OS }}`, `{{ .Arch }}`, `{{ .Branch }}`, `{{ .Toolchain }}`) — never `text/template`, never host env access, with checked-in `testdata/fuzz/` seeds. | 2026-12-10 | [§2.3](#23-pure-fuzz-tested-key-template-grammar-cbc-d3) | Yes |
 | <a id="CBC-D4"></a>`CBC-D4` | **Designer's decision (reversible by owner):** Store keyed snapshots in a separate, host-only store at `paths.SealedKeyedCacheDir()` (`~/.local/share/yolo-jail/build-cache-keyed/`), scoped by `(pack, contribution, platform)` hash, as `.tar.gz` (`gzip.BestSpeed`) + `.meta.json` pairs, and never mount it into any jail. | 2026-12-10 | [§2.4](#24-host-only-keyed-snapshot-store-cbc-d4) | No |
 | <a id="CBC-D5"></a>`CBC-D5` | **Designer's decision (reversible by owner):** Run keyed cache restore and save strictly on the host in `buildFork` — restore after checkout/patch replay without overwriting existing checkout files, and save only after `rc == 0`, `forkBuildWorkspaceReclaimable`, and capture admission, with immutable exact keys (first-writer-wins atomic commit), `O_NOFOLLOW`/no-escape enforcement, corrupt-archive quarantine, and a per-scope LRU cap of 5 snapshots. | 2026-12-10 | [§2.5](#25-host-side-restore-save-safety-and-concurrency-lifecycle-cbc-d5) | No |
-| <a id="CBC-D6"></a>`CBC-D6` | **Designer's decision (reversible by owner):** Inventory `build-cache-keyed/` in `yolo stores` (`state.build-cache-keyed`, `VerdictYolo`, `PurgeSealedKeyedCache`) and reclaim stale snapshot units (plus orphaned `.tmp.*` files older than 1 hour) in `yolo prune` under `--cache-age` (default 30d), `prune.Guard`, and `CachePurgeBudget`. | 2026-12-10 | [§2.6](#26-visibility-and-reclamation-cbc-d6) | No |
+| <a id="CBC-D6"></a>`CBC-D6` | **Designer's decision (reversible by owner):** Inventory `build-cache-keyed/` in `yolo stores` (`state.build-cache-keyed`, `VerdictYolo`, `PurgeSealedKeyedCache`) and reclaim stale snapshot units (plus orphaned `.tmp.*` files older than 1 hour) in `yolo prune` under `--cache-age` (default 30d), `prune.Guard`, and `CachePurgeBudget`. | 2026-12-10 | [§2.6](#26-visibility-and-reclamation-cbc-d6) | Yes |
 | <a id="CBC-D7"></a>`CBC-D7` | **Designer's decision (reversible by owner):** Phase 1 covers container sealed builds (`podman` and Apple `container`); native darwin `macos-user` sealed builds defer unkeyed tool caches and keyed-cache save to the macOS follow-on slice alongside `SBC-D6`. | 2026-12-10 | [§2.7](#27-backend-scope-cbc-d7) | No |
 
 ## 7. Queue hand-off
@@ -248,7 +248,7 @@ Part 1 of sealed build caching keeps Go and npm downloads warm across sealed con
   - Extend the sealed build cache pruner and store inventory descriptions to cover the four new tool cache directories under the existing cache-age window.
 - **Agent Details:**
   - **Ref:** [`docs/design/circleci-style-build-caches.md#21-extra-unkeyed-tool-caches-under-build-cache-cbc-d1`](circleci-style-build-caches.md#21-extra-unkeyed-tool-caches-under-build-cache-cbc-d1) (`CBC-D1`).
-  - **Where:** `internal/cli/run/seal.go`, `internal/cli/run/assemble.go`, `internal/cli/run/seal_test.go`, `internal/prune/cachepurge.go`, `internal/prune/sealedbuildcache_test.go`, `internal/cli/stores/inventory.go`. This item is code-only and does not edit `docs/design/circleci-style-build-caches.md`; frontmatter `next:`, `**Status:**`, §1 current state, and the `CBC-D1` ledger `Built` row remain pre-landing (`No`) on the branch and update after landing on trunk.
+  - **Where:** `internal/cli/run/seal.go`, `internal/cli/run/assemble.go`, `internal/cli/run/seal_test.go`, `internal/prune/cachepurge.go`, `internal/prune/sealedbuildcache_test.go`, `internal/cli/stores/inventory.go`. This item is code-only and does not edit `docs/design/circleci-style-build-caches.md`; frontmatter `next:`, `**Status:**`, [§1](#1-problem-and-current-state) current state, and the `CBC-D1` ledger `Built` row remain pre-landing (`No`) on the branch and update after landing on trunk.
   - **Verify:** `go test -short -timeout 120s ./internal/cli/run ./internal/prune ./internal/cli/stores`; assert sealed container argvs export `PNPM_STORE_DIR` and `UV_CACHE_DIR` under `/var/cache/yolo-build`, leave `CARGO_HOME=/mise/cargo`, create `build-mise/cargo/{registry,git,.package-cache}` symlinks into `/var/cache/yolo-build/`, keep unsealed launches unchanged, and include a `TCB-Audit:` trailer if any CODEOWNERS file is touched.
 
 
