@@ -469,6 +469,12 @@ var stateReclaimers = map[string]Reclaimer{
 		Detail:  "keyed build cache snapshots older than --cache-age",
 		Trigger: "yolo prune --apply",
 	},
+	"packs": {
+		Func: "PrunePackTrees",
+		Detail: fmt.Sprintf("trees/: keep newest %d per (repo, subdir) + pinned + 1h grace; evict unused > %dd or > %d per group (mirrors/ retained)",
+			prune.PackTreeKeep, int(prune.PackTreeMaxAge.Hours()/24), prune.PackTreeGroupCeiling),
+		Trigger: "yolo prune --apply",
+	},
 }
 
 // macosUserContainerOnlyState names the state dir's children whose reclaimer is a pass

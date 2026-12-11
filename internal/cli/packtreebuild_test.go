@@ -24,6 +24,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
@@ -595,14 +596,15 @@ func TestPackTreeUnchangedInputsReuseCaptureAcrossMtimeGitYoloAndToolchain(t *te
 	const build = `printf '#!/bin/sh\necho x-%s\n' "$(cat VERSION)" > x`
 	f, digest := packTreeBuildFixture(t, build)
 
-	// Populate .yolo workspace state and .yolo-pack-complete alongside .git in the source dir.
+	// Populate .yolo workspace state, .yolo-pack-complete, and .yolo-tree-meta.json alongside .git in the source dir.
 	srcDir := f.SourceDir()
 	writeFile(t, filepath.Join(srcDir, ".yolo", "logs", "launch.log"), "launch 1\n")
-	writeFile(t, filepath.Join(srcDir, ".yolo-pack-complete"), "")
+	writeFile(t, filepath.Join(srcDir, packsrc.TreeCompleteMarker), "")
+	writeFile(t, filepath.Join(srcDir, packsrc.TreeMetaFile), `{"repo_slug":"r","last_used":"2026-12-11T00:00:00Z"}`)
 
 	gotDigest, err := f.Digest()
 	if err != nil || gotDigest != digest {
-		t.Fatalf("Digest with .yolo and .yolo-pack-complete = %q (%v), want %q", gotDigest, err, digest)
+		t.Fatalf("Digest with .yolo, .yolo-pack-complete, and .yolo-tree-meta.json = %q (%v), want %q", gotDigest, err, digest)
 	}
 
 	// stagePackTreeSource and PackTreeDigest must agree on the skipped set.
@@ -610,7 +612,7 @@ func TestPackTreeUnchangedInputsReuseCaptureAcrossMtimeGitYoloAndToolchain(t *te
 	if err := stagePackTreeSource(context.Background(), f, digest, stagedDir); err != nil {
 		t.Fatalf("stagePackTreeSource = %v", err)
 	}
-	for _, skipped := range []string{".git", ".yolo", ".yolo-pack-complete"} {
+	for _, skipped := range []string{".git", ".yolo", packsrc.TreeCompleteMarker, packsrc.TreeMetaFile} {
 		if _, err := os.Lstat(filepath.Join(stagedDir, skipped)); !os.IsNotExist(err) {
 			t.Errorf("staged tree contains skipped entry %s: err=%v", skipped, err)
 		}

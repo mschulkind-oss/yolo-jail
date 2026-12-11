@@ -29,8 +29,8 @@ func refreshOne(t *testing.T, s *Store, source string, now time.Time) Outcome {
 }
 
 // treeFiles lists every path under the tree a resolution came from, slash-separated and
-// relative to the tree, with a symlink shown as "path -> target". The completion marker is
-// left out: it is the store's, not the pack's.
+// relative to the tree, with a symlink shown as "path -> target". The completion marker and
+// usage metadata sidecar are left out: they are the store's, not the pack's.
 func treeFiles(t *testing.T, tree string) []string {
 	t.Helper()
 	var got []string
@@ -39,7 +39,7 @@ func treeFiles(t *testing.T, tree string) []string {
 			return err
 		}
 		rel, _ := filepath.Rel(tree, p)
-		if rel == "." || rel == treeCompleteMarker || fi.IsDir() {
+		if rel == "." || rel == treeCompleteMarker || rel == TreeMetaFile || fi.IsDir() {
 			return nil
 		}
 		rel = filepath.ToSlash(rel)

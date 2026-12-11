@@ -2,6 +2,7 @@ package prune
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
+	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
@@ -1213,5 +1215,64 @@ func TestNonZeroExitNamesTheDeclinedSteps(t *testing.T) {
 	}
 	if tail := out[i:]; !strings.Contains(tail, "  • Orphaned agent staging") {
 		t.Errorf("the summary does not name a declined step:\n%s", tail)
+	}
+}
+
+func TestPrunePackTreesInRun(t *testing.T) {
+	o, d := baseOpts(t)
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	o.Now = func() time.Time { return now }
+	o.PackLockPath = func() string { return "" }
+
+	packsDir := filepath.Join(d, "packs")
+	for i := 1; i <= 4; i++ {
+		age := time.Duration(15+i) * 24 * time.Hour
+		makePackTreeFixture(t, packsDir, "commit-"+string(rune('0'+i)), "repo-run", "", now.Add(-age), now.Add(-age), true, true)
+	}
+
+	// Dry-run text.
+	var textDry bytes.Buffer
+	o.Out = &textDry
+	o.Apply = false
+	o.Format = ""
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("dry-run text rc = %d:\n%s", rc, textDry.String())
+	}
+	if !strings.Contains(textDry.String(), "Pack commit trees") || !strings.Contains(textDry.String(), "commit-4") {
+		t.Errorf("dry-run text missing Pack commit trees / commit-4:\n%s", textDry.String())
+	}
+
+	// Dry-run JSON.
+	var jsonDry bytes.Buffer
+	o.Out = &jsonDry
+	o.Format = outfmt.JSON
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("dry-run json rc = %d:\n%s", rc, jsonDry.String())
+	}
+	var rep Report
+	if err := json.Unmarshal(jsonDry.Bytes(), &rep); err != nil {
+		t.Fatalf("json.Unmarshal: %v\n%s", err, jsonDry.String())
+	}
+	var foundPack *ReportCategory
+	for i := range rep.Categories {
+		if rep.Categories[i].Name == "pack_trees" {
+			foundPack = &rep.Categories[i]
+			break
+		}
+	}
+	if foundPack == nil || foundPack.Count != 1 || foundPack.Bytes == 0 {
+		t.Errorf("pack_trees category = %+v, want count=1 bytes>0", foundPack)
+	}
+
+	// Apply.
+	var applyBuf bytes.Buffer
+	o.Out = &applyBuf
+	o.Apply = true
+	o.Format = ""
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("apply rc = %d:\n%s", rc, applyBuf.String())
+	}
+	if _, err := os.Stat(filepath.Join(packsDir, "trees", "commit-4")); !os.IsNotExist(err) {
+		t.Errorf("commit-4 still exists after apply")
 	}
 }

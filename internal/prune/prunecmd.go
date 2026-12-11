@@ -39,6 +39,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	// Registers the embedded pack FS, so packload.EmbeddedHash names THIS build's tree and
 	// the embedded-tree sweep can tell it from another build's. Without it the hash is
 	// unknown and the sweep keeps every tree — safe, but it never reclaims one.
@@ -223,6 +224,12 @@ type Options struct {
 	// executing out of a bundle. false means "could not ask": nothing is removed. nil =>
 	// DevBundleProcStarts (/proc on Linux, "could not ask" elsewhere — devbundles.go says why).
 	DevBundleProcs func() ([]ProcStart, bool)
+	// PacksDir is the global pack store root (packs/). nil => joinPath(GlobalStorage(), "packs").
+	// "" skips the pack commit trees sweep.
+	PacksDir func() string
+	// PackLockPath is the user-scope packs.lock.json path for pinned commit protection.
+	// nil => packsrc.LockPath(paths.UserConfigPath()). "" skips reading a lockfile.
+	PackLockPath func() string
 	// Workspace is the invoking working directory (or workspace root) when known, so
 	// per-workspace stores such as seatbelt-self's Library/Caches/copilot/pkg are still
 	// discovered when no session is currently running.
@@ -362,6 +369,13 @@ func fillDefaults(o *Options) {
 	}
 	if o.DevBundleProcs == nil {
 		o.DevBundleProcs = DevBundleProcStarts
+	}
+	if o.PacksDir == nil {
+		storage := o.GlobalStorage
+		o.PacksDir = func() string { return joinPath(storage(), "packs") }
+	}
+	if o.PackLockPath == nil {
+		o.PackLockPath = func() string { return packsrc.LockPath(paths.UserConfigPath()) }
 	}
 	if o.NixStoreGC == nil {
 		// realProbeExec inherits the process env (cmd.Env nil => os.Environ), so
@@ -1122,6 +1136,37 @@ func Run(opts Options) int {
 		totalSaved += devBundleBytes
 	}
 
+	// --- Pack commit trees (packs/trees; BGC-D1) ---
+	var packTreeBytes int64
+	var packTreeCount int
+	if dir := opts.PacksDir(); dir != "" {
+		p.line("")
+		p.line(fmt.Sprintf("[bold]Pack commit trees[/bold]  [dim](keep %d newest per repo/subdir + pinned; evict unused > %dd or > %d per group)[/dim]",
+			PackTreeKeep, int(PackTreeMaxAge.Hours()/24), PackTreeGroupCeiling))
+		res := PrunePackTrees(dir, opts.PackLockPath(), opts.Now(), apply, nil)
+		switch {
+		case res.Declined != "":
+			p.line(fmt.Sprintf("  [yellow]declined: %s — nothing removed[/yellow]", res.Declined))
+			decline()
+		case len(res.Removed) == 0:
+			p.line("  [dim]none[/dim]")
+		default:
+			if n := res.RemovedCount(); n > 0 {
+				p.line(fmt.Sprintf("  %s: %s across %s tree(s)", verb(apply, "would remove", "removed"), FmtBytes(res.Bytes), fmtComma(n)))
+			}
+			for _, e := range res.Removed {
+				if e.Err != nil {
+					p.line(fmt.Sprintf("  [yellow]could not remove %s: %v[/yellow]", e.Name, e.Err))
+					decline()
+					continue
+				}
+				p.line(fmt.Sprintf("    • %s (%s; %s)", e.Name, FmtBytes(e.Bytes), e.Why))
+			}
+		}
+		packTreeBytes, packTreeCount = res.Bytes, res.RemovedCount()
+		totalSaved += packTreeBytes
+	}
+
 	// --- Orphaned image GC roots ---
 	// The durable per-image roots (build/roots/<sha16>, image-retention.md "A GC is safe at any moment") that
 	// keep a `nix-collect-garbage` from deleting a jail's closure. Reap the ones
@@ -1771,6 +1816,7 @@ func Run(opts Options) int {
 				{Name: "leaked_embedded_temp", Bytes: legacyTempBytes, Count: legacyTempCount, Unit: "dirs"},
 				{Name: "macos_guest_pack_trees", Bytes: guestTreeBytes, Count: guestTreeCount, Unit: "trees"},
 				{Name: "dev_bundles", Bytes: devBundleBytes, Count: devBundleCount, Unit: "bundles"},
+				{Name: "pack_trees", Bytes: packTreeBytes, Count: packTreeCount, Unit: "trees"},
 				{Name: "agent_staging", Bytes: agentStagingBytes, Count: agentStagingDirs, Unit: "dirs"},
 				{Name: "shadowed_home", Bytes: shadowedBytes, Count: shadowedItems, Unit: "paths"},
 				{Name: "caches", Bytes: cacheBytes, Count: cacheFiles, Unit: "files"},

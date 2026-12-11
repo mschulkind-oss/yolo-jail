@@ -93,11 +93,15 @@ func TestPackTreeDigestIsTheSourceDirectorysContent(t *testing.T) {
 	if got, _ := PackTreeDigest(dir); got != base {
 		t.Errorf("a .git directory moved the digest: %s → %s", base, got)
 	}
-	// A fetched pack's store marker, which a `from: "."` source holds at its root, is the store's,
-	// not the program's: the build's copy leaves it out, so the digest must too.
-	writeTree(t, dir, map[string]string{".yolo-pack-complete": ""})
+	// A fetched pack's store marker and usage metadata, which a `from: "."` source holds at its
+	// root, are the store's, not the program's: the build's copy leaves them out, so the digest
+	// must too.
+	writeTree(t, dir, map[string]string{
+		packsrc.TreeCompleteMarker: "",
+		packsrc.TreeMetaFile:       `{"repo_slug":"r","last_used":"2026-12-11T00:00:00Z"}`,
+	})
 	if got, _ := PackTreeDigest(dir); got != base {
-		t.Errorf("the pack store's completion marker moved the digest: %s → %s", base, got)
+		t.Errorf("the pack store's completion marker/meta moved the digest: %s → %s", base, got)
 	}
 
 	writeTree(t, dir, map[string]string{"VERSION": "2\n"})
@@ -137,7 +141,7 @@ func TestPackTreeDigestIsTheSourceDirectorysContent(t *testing.T) {
 // and that PackTreeDigestSkip exposes the exact skipped set as a defensive copy.
 func TestPackTreeDigestSkipsYoloGitMarkerAndIgnoresMtime(t *testing.T) {
 	skip := PackTreeDigestSkip()
-	for _, name := range []string{".git", ".yolo", packsrc.TreeCompleteMarker} {
+	for _, name := range []string{".git", ".yolo", packsrc.TreeCompleteMarker, packsrc.TreeMetaFile} {
 		if !skip[name] {
 			t.Errorf("PackTreeDigestSkip() missing %q: %v", name, skip)
 		}

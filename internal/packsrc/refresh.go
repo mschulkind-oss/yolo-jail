@@ -1248,6 +1248,12 @@ func (s *Store) lockMirror(repo string, waiting func(string)) (func(), error) {
 	return s.flock(filepath.Join(s.Dir, "locks", mirrorSlug(repo)+".lock"), "yolo's local copy of "+repo, waiting)
 }
 
+// TryLockMirrorBySlug attempts a non-blocking exclusive flock on the mirror lock
+// for repoSlug under packsDir. Returns ErrLockHeld if another holder owns it.
+func TryLockMirrorBySlug(packsDir, repoSlug string) (func(), error) {
+	return flockTryMode(filepath.Join(packsDir, "locks", repoSlug+".lock"), "mirror "+repoSlug, syscall.LOCK_EX)
+}
+
 // rlockMirror takes a shared flock for one repository's mirror and returns its
 // release. Concurrent read-only mirror inspections in the same or separate
 // processes share it without blocking each other.

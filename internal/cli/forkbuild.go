@@ -1689,13 +1689,17 @@ var forkCheckout = func(store *packsrc.Store, a packsrc.Addr, commit string) (st
 }
 
 // copySourceTree copies src to dst: directories, regular files with their permission bits, and
-// symlinks as links. The pack store's completion marker at the tree's root is not the fork's.
+// symlinks as links. The pack store's completion marker and usage metadata sidecar at the tree's
+// root are not the fork's.
 func copySourceTree(ctx context.Context, src, dst string) error {
 	abs, err := filepath.Abs(src)
 	if err != nil {
 		return err
 	}
-	return copySourceTreeSkipping(ctx, src, dst, map[string]bool{".yolo-pack-complete": true}, filepath.Dir(abs))
+	return copySourceTreeSkipping(ctx, src, dst, map[string]bool{
+		packsrc.TreeCompleteMarker: true,
+		packsrc.TreeMetaFile:       true,
+	}, filepath.Dir(abs))
 }
 
 // copySourceTreeSkipping copies src to dst leaving out skip, a set of slash-separated paths relative

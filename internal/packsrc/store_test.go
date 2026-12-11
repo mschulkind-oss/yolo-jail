@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
@@ -323,5 +324,72 @@ func TestMaterializeRedoesIncompleteTree(t *testing.T) {
 	}
 	if strings.Contains(string(data), "CORRUPT") {
 		t.Error("an incomplete tree was reused instead of re-checked-out")
+	}
+}
+
+func TestPackTreeMetaWriteAndCoalesce(t *testing.T) {
+	repo := gitRepo(t, map[string]string{
+		"AGENTS.md":     "root\n",
+		"sub/AGENTS.md": "sub\n",
+	})
+	now := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	store := &Store{
+		Dir: t.TempDir(),
+		Now: func() time.Time { return now },
+	}
+	a, err := Parse("git+file://" + repo + "//sub?ref=main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit, err := store.Sync(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := store.Materialize(a, commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	treeDir := filepath.Dir(res.Root)
+	meta, err := ReadTreeMeta(treeDir)
+	if err != nil {
+		t.Fatalf("ReadTreeMeta: %v", err)
+	}
+	if meta.RepoSlug != mirrorSlug(a.Repo) {
+		t.Errorf("RepoSlug = %q, want %q", meta.RepoSlug, mirrorSlug(a.Repo))
+	}
+	if meta.SubdirKey != subdirKey("sub") || meta.SubdirKey == "" {
+		t.Errorf("SubdirKey = %q, want %q", meta.SubdirKey, subdirKey("sub"))
+	}
+	if !meta.LastUsed.Equal(now) {
+		t.Errorf("LastUsed = %v, want %v", meta.LastUsed, now)
+	}
+
+	// Hit within 1h via ResolveExisting and Resolve: last_used must coalesce.
+	now = now.Add(30 * time.Minute)
+	if _, err := store.ResolveExisting(a, "p"); err != nil {
+		t.Fatalf("ResolveExisting: %v", err)
+	}
+	if _, err := store.Resolve(a, "p"); err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	metaCoalesced, err := ReadTreeMeta(treeDir)
+	if err != nil {
+		t.Fatalf("ReadTreeMeta after coalesced hit: %v", err)
+	}
+	if !metaCoalesced.LastUsed.Equal(meta.LastUsed) {
+		t.Errorf("LastUsed updated within 1h coalesce window: got %v, want %v", metaCoalesced.LastUsed, meta.LastUsed)
+	}
+
+	// Hit past 1h via ResolveExisting: last_used must advance.
+	now = now.Add(31 * time.Minute)
+	if _, err := store.ResolveExisting(a, "p"); err != nil {
+		t.Fatalf("ResolveExisting after window: %v", err)
+	}
+	metaRefreshed, err := ReadTreeMeta(treeDir)
+	if err != nil {
+		t.Fatalf("ReadTreeMeta after window: %v", err)
+	}
+	if !metaRefreshed.LastUsed.Equal(now) {
+		t.Errorf("LastUsed after 1h window = %v, want %v", metaRefreshed.LastUsed, now)
 	}
 }

@@ -40,6 +40,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -104,6 +105,8 @@ type Store struct {
 	// holder never waits. Its compare-and-swap of a record waits all the same (rule 1), through a
 	// copy of the store with NoWait unset.
 	NoWait bool
+	// Now overrides the clock for testing tree metadata coalescing. Nil means time.Now.
+	Now func() time.Time
 	// checkStartWaiting, when non-nil, is called once a check-start transaction finds its lock
 	// held and is about to wait: a test's seam for cancelling a request that is really waiting.
 	checkStartWaiting func()
@@ -892,7 +895,11 @@ func (s *Store) Materialize(a Addr, commit string) (*Resolved, error) {
 	}
 	tree := s.treeDir(a, commit)
 	if _, err := os.Stat(filepath.Join(tree, treeCompleteMarker)); err == nil {
-		return treeResolved(a, tree, commit)
+		res, err := treeResolved(a, tree, commit)
+		if err == nil {
+			s.touchTreeMeta(tree, a)
+		}
+		return res, err
 	}
 	b, cancel := s.newBudget()
 	defer cancel()
@@ -943,7 +950,19 @@ func (s *Store) materialize(b budget, a Addr, commit string) (*Resolved, error) 
 			return nil, err
 		}
 	}
-	return treeResolved(a, tree, commit)
+	res, err := treeResolved(a, tree, commit)
+	if err == nil {
+		s.touchTreeMeta(tree, a)
+	}
+	return res, err
+}
+
+func subdirKey(sub string) string {
+	if sub == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(sub))
+	return hex.EncodeToString(sum[:6])
 }
 
 // treeDir is where the checkout of commit for a lives. A pack at the repository root keeps
@@ -957,8 +976,7 @@ func (s *Store) treeDir(a Addr, commit string) string {
 	if a.Path == "" {
 		return s.wholeCommitTree(commit)
 	}
-	sum := sha256.Sum256([]byte(a.Path))
-	return filepath.Join(s.Dir, "trees", commit+"-"+hex.EncodeToString(sum[:6]))
+	return filepath.Join(s.Dir, "trees", commit+"-"+subdirKey(a.Path))
 }
 
 // wholeCommitTree is where a checkout of the whole of commit lives: a repository-root pack's
@@ -1187,6 +1205,90 @@ const treeCompleteMarker = TreeCompleteMarker
 // pack's root whole, marker included.
 const TreeCompleteMarker = ".yolo-pack-complete"
 
+// TreeMetaFile is the usage-tracking sidecar written inside materialized pack trees
+// for bounded keep-N and age-based GC (BGC-D1).
+const TreeMetaFile = ".yolo-tree-meta.json"
+
+// TreeMetaCoalesceWindow bounds how often .yolo-tree-meta.json is rewritten on hits.
+const TreeMetaCoalesceWindow = time.Hour
+
+// TreeMeta records the mirror group, optional subdirectory key, and last access time
+// of a materialized pack commit tree.
+type TreeMeta struct {
+	RepoSlug  string    `json:"repo_slug"`
+	SubdirKey string    `json:"subdir_key"`
+	LastUsed  time.Time `json:"last_used"`
+}
+
+// ReadTreeMeta reads and parses .yolo-tree-meta.json from treeDir.
+func ReadTreeMeta(treeDir string) (TreeMeta, error) {
+	data, err := os.ReadFile(filepath.Join(treeDir, TreeMetaFile))
+	if err != nil {
+		return TreeMeta{}, err
+	}
+	var meta TreeMeta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return TreeMeta{}, err
+	}
+	return meta, nil
+}
+
+func (s *Store) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// touchTreeMeta records or refreshes .yolo-tree-meta.json on materialize/resolve hits,
+// coalesced to TreeMetaCoalesceWindow. Best-effort: failures never abort a launch.
+func (s *Store) touchTreeMeta(tree string, a Addr) {
+	if tree == "" || a.Repo == "" {
+		return
+	}
+	now := s.now().UTC()
+	repoSlug := mirrorSlug(a.Repo)
+	subKey := subdirKey(a.Path)
+	if existing, err := ReadTreeMeta(tree); err == nil &&
+		existing.RepoSlug == repoSlug &&
+		existing.SubdirKey == subKey &&
+		!existing.LastUsed.IsZero() &&
+		now.Sub(existing.LastUsed) >= 0 &&
+		now.Sub(existing.LastUsed) < TreeMetaCoalesceWindow {
+		return
+	}
+	data, err := json.MarshalIndent(TreeMeta{
+		RepoSlug:  repoSlug,
+		SubdirKey: subKey,
+		LastUsed:  now,
+	}, "", "  ")
+	if err != nil {
+		return
+	}
+	tmp, err := os.CreateTemp(tree, "."+TreeMetaFile+".*")
+	if err != nil {
+		return
+	}
+	tmpPath := tmp.Name()
+	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		tmp.Close()
+		_ = os.Remove(tmpPath)
+		return
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		_ = os.Remove(tmpPath)
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return
+	}
+	if err := os.Rename(tmpPath, filepath.Join(tree, TreeMetaFile)); err != nil {
+		_ = os.Remove(tmpPath)
+	}
+}
+
 // treeResolved is the pack root inside a complete tree: the tree itself, or the address's
 // subdirectory of it. It only reads.
 //
@@ -1350,14 +1452,22 @@ func (s *Store) existingFromStore(a Addr) (*Resolved, error) {
 		if a.Path != "" {
 			whole := s.wholeCommitTree(commit)
 			if _, err := os.Stat(filepath.Join(whole, treeCompleteMarker)); err == nil {
-				return treeResolved(a, whole, commit)
+				res, err := treeResolved(a, whole, commit)
+				if err == nil {
+					s.touchTreeMeta(whole, Addr{Repo: a.Repo})
+				}
+				return res, err
 			}
 		}
 		return nil, &storeMiss{kind: ErrNotCheckedOut, msg: fmt.Sprintf("pack %s: commit %s is "+
 			"not checked out in the pack store; the next host launch or `yolo pack install` "+
 			"checks it out", a.Repo, commit[:min(8, len(commit))])}
 	}
-	return treeResolved(a, tree, commit)
+	res, err := treeResolved(a, tree, commit)
+	if err == nil {
+		s.touchTreeMeta(tree, a)
+	}
+	return res, err
 }
 
 // neverFetched is the error for a git pack with no mirror at all. It names the fetch

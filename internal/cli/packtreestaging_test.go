@@ -122,8 +122,8 @@ func TestAFromRootPackTreeProgramBuildsFromALaunchsStagedTree(t *testing.T) {
 			}
 			got := manifestPaths(t, entry.Root)
 			for _, p := range got {
-				if strings.HasSuffix(p, packsrc.TreeCompleteMarker) {
-					t.Errorf("the copy carries the pack store's marker: %s", p)
+				if strings.HasSuffix(p, packsrc.TreeCompleteMarker) || strings.HasSuffix(p, packsrc.TreeMetaFile) {
+					t.Errorf("the copy carries the pack store's marker/meta: %s", p)
 				}
 			}
 			if !containsString(got, ".local/lib/yolo-programs/x/pack.json") {
