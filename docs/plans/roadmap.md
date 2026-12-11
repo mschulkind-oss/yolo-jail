@@ -481,6 +481,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 36. [Per-program opt-out from `host_wrappers`](../design/host-wrappers-opt-out.md) (`YOLO-JAIL-21`): built under owner direction ([`OQ-HW1`](../design/host-wrappers-opt-out.md#OQ-HW1) = A, [`OQ-HW2`](../design/host-wrappers-opt-out.md#OQ-HW2) = C, [`OQ-HW3`](../design/host-wrappers-opt-out.md#OQ-HW3) = B + per-binary fallback) with `host_wrapper = false` on `[[program]]` / `kind: "program"` and user-scope boolean-or-map `host_wrappers` (`config.HostWrappersAllows`), pending graduation into [`host-agent-environment.md`](../reference/host-agent-environment.md).
 
+37. **Suggest `https://` or `ssh://` rewrite when `yolo pack add --git` rejects SCP `git@` URLs** (`YOLO-JAIL-23`): print a concrete Happy Path rewrite suggestion (or accept SCP syntax safely) instead of stopping on the bare URL-scheme error. First stop: locate the URL validator in `internal/cli` / `internal/packsrc` and emit the rewritten `https://` / `ssh://` suggestion.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
