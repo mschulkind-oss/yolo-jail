@@ -104,6 +104,35 @@ func (o *Options) attachTeardown(rt, cname, sessionID string) func() {
 	}
 }
 
+// sealedBuildTeardownBound bounds a sealed build jail's active container removal on a signal.
+const sealedBuildTeardownBound = 3 * time.Second
+
+// sealedBuildTeardown is the post-ready signal arm of a sealed single-session build jail
+// (Sealed && NeverAttach): no other session shares the jail, so after the hangup it force-removes
+// the build container itself, within sealedBuildTeardownBound, instead of leaving it to the
+// keeper's asynchronous drain. The arm kills the exec client when this returns.
+func (o *Options) sealedBuildTeardown(rt, cname, sessionID string) func() {
+	return func() {
+		o.Perf.Mark("terminate.signal")
+		start := time.Now()
+		o.hangUpAttachSession(rt, cname, sessionID)
+		o.releaseHerdrAgent()
+		if left := sealedBuildTeardownBound - time.Since(start); left > 0 {
+			o.Exec([]string{rt, "rm", "--force", cname}, "", nil, left)
+		}
+		o.restoreTerminal()
+	}
+}
+
+// postReadyTeardown picks the post-ready signal arm's teardown: the sealed build jail's own, or
+// the ordinary attach teardown, which a multi-session user jail keeps unchanged.
+func (o *Options) postReadyTeardown(rt, cname, sessionID string) func() {
+	if o.Sealed && o.NeverAttach {
+		return o.sealedBuildTeardown(rt, cname, sessionID)
+	}
+	return o.attachTeardown(rt, cname, sessionID)
+}
+
 // noteJailStaysUpOnSignal is a session's quit's line for a session a signal ended (JL-D76): when
 // other sessions keep its jail up, the one line endSession prints then (noteJailStaysUp), so a
 // user who ends one of two sessions with a `kill`, or a Ctrl-C that reaches the launcher rather

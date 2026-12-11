@@ -485,6 +485,9 @@ func TestCancelledForkBuildKeepsWorkspaceUntilItsDetachedKeeperStops(t *testing.
 		return keeperPresent, keeperKnown
 	}
 	t.Cleanup(func() { probeForkBuildContainer = prevProbe })
+	prevStop := stopForkBuildContainer
+	stopForkBuildContainer = func(string, string, time.Duration) bool { return false } // the live keeper's container stays
+	t.Cleanup(func() { stopForkBuildContainer = prevStop })
 	prevCommand := forkBuildChildCommand
 	forkBuildChildCommand = func(argv []string) (*exec.Cmd, error) {
 		workspace := ""
@@ -720,4 +723,71 @@ func waitForFixtureFile(t *testing.T, path string, timeout time.Duration) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("fixture did not create %s", path)
+}
+
+// TestRunCaptureChildStopsTheRecordedBuildContainerOnCancellation cancels a child that ignores
+// SIGINT and expects the parent's fallback stop of the recorded jail, and, when the container is
+// not confirmed gone, a retained workspace.
+func TestRunCaptureChildStopsTheRecordedBuildContainerOnCancellation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		gone bool
+	}{{"confirmed gone", true}, {"not confirmed gone", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := writeForkBuildRuntime(dir, "podman", runtime.FromWorkspace(dir)); err != nil {
+				t.Fatal(err)
+			}
+			body := "#!/bin/sh\ntrap '' INT TERM\nprintf R >&5\ntouch \"$1/ready\"\nwhile :; do sleep 1; done\n"
+			if err := os.WriteFile(filepath.Join(dir, "child.sh"), []byte(body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			prevCmd := forkBuildChildCommand
+			forkBuildChildCommand = func([]string) (*exec.Cmd, error) {
+				return exec.Command("sh", filepath.Join(dir, "child.sh"), dir), nil
+			}
+			t.Cleanup(func() { forkBuildChildCommand = prevCmd })
+			prevGrace := forkBuildChildGrace
+			forkBuildChildGrace = 200 * time.Millisecond
+			t.Cleanup(func() { forkBuildChildGrace = prevGrace })
+			type call struct{ name, rt string }
+			calls := make(chan call, 1)
+			prevStop := stopForkBuildContainer
+			stopForkBuildContainer = func(name, rt string, _ time.Duration) bool {
+				calls <- call{name, rt}
+				return tc.gone
+			}
+			t.Cleanup(func() { stopForkBuildContainer = prevStop })
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var retained bool
+			s := discardStreams
+			s.cleanupUnconfirmed = &retained
+			done := make(chan struct{})
+			go func() {
+				runCaptureChild(ctx, time.Hour, dir, "pi/x", []string{"x"}, s)
+				close(done)
+			}()
+			waitForFixtureFile(t, filepath.Join(dir, "ready"), 5*time.Second)
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(eventGuard):
+				t.Fatal("runCaptureChild did not return")
+			}
+			select {
+			case c := <-calls:
+				if c.rt != "podman" || c.name != stagingJailName(dir) {
+					t.Fatalf("stop called with %+v, want podman %s", c, stagingJailName(dir))
+				}
+			default:
+				t.Fatal("the parent never stopped the recorded build container")
+			}
+			// A recorded runtime keeps the workspace retained either way (retainUnlessNothingDispatched).
+			if !retained {
+				t.Error("workspace with a recorded runtime was not retained")
+			}
+		})
+	}
 }

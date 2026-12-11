@@ -256,8 +256,39 @@ func runCaptureChild(ctx context.Context, bound time.Duration, staging, key stri
 	// done includes bounded pipe drainage. Even if an output-drain bound expired, no member of
 	// this owned process group may keep compiling after the launch has stopped waiting.
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	retainUnlessNothingDispatched(s, staging, waitForkBuildChildGroup(cmd.Process.Pid, time.Second))
+	groupGone := waitForkBuildChildGroup(cmd.Process.Pid, time.Second)
+	if !stopRecordedBuildContainer(staging) {
+		groupGone = false // container not confirmed absent: keep the workspace retained
+	}
+	retainUnlessNothingDispatched(s, staging, groupGone)
 	return status(result), timedOut
+}
+
+// forkBuildContainerStopBound bounds the parent's fallback stop of a build container.
+const forkBuildContainerStopBound = 5 * time.Second
+
+// stopForkBuildContainer stops and removes the named build container on rt within bound, and
+// reports whether it is confirmed gone. A var so a test can see it.
+var stopForkBuildContainer = func(name, rt string, bound time.Duration) bool {
+	done := make(chan bool, 1)
+	go func() { done <- run.ForceRemoveContainer(name, rt) }()
+	select {
+	case gone := <-done:
+		return gone
+	case <-time.After(bound):
+		return false
+	}
+}
+
+// stopRecordedBuildContainer is the parent's fallback after a forced stop: a SIGKILLed child ran
+// no teardown, so its container, if the build recorded a container runtime, is removed here. It
+// reports false only when a container runtime was recorded and the container is not confirmed gone.
+func stopRecordedBuildContainer(staging string) bool {
+	rt, err := readForkBuildRuntime(staging)
+	if err != nil || (rt != "podman" && rt != "container") {
+		return true
+	}
+	return stopForkBuildContainer(stagingJailName(staging), rt, forkBuildContainerStopBound)
 }
 
 // retainUnlessNothingDispatched marks a stopped build's workspace retained unless its whole process

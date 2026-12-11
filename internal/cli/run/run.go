@@ -3538,7 +3538,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// The jail binds its home and its keeper answers for it, so the project lock a legacy home's
 	// decision took goes (holdHomeLock).
 	o.releaseHomeLock()
-	if !arm.retarget(o.attachTeardown(rt, cname, sessionID)) {
+	if !arm.retarget(o.postReadyTeardown(rt, cname, sessionID)) {
 		select {} // the signal arm is ending this launch; never race it
 	}
 	kp.closeLifeline()
