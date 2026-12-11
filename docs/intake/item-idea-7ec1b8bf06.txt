@@ -1,0 +1,4 @@
+Flapboard forwarding/auth-injecting loophole and setup-scoped env vars (YOLO-JAIL-16)
+From YOLO-JAIL-16 (sibling FLAPBOARD-16):
+1. Provide a forwarding/auth-injecting loophole (building on `[http_proxy]` / `YOLO-JAIL-1` or a pack loophole) so the host injects the Flapboard bearer token on the host side and `/ctx/flapboard-token` never enters the jail.
+2. Scope container-only transport env (`host.containers.internal`, `/ctx/...`) to container setups so it does not leak into `host-self`.

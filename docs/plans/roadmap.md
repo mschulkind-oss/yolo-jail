@@ -398,6 +398,16 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `build-cache`, and all bounded families into `yolo prune`, quiet post-launch housekeeping, and
     `cli.storeGCPass`, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md).
 
+25. [Flapboard auth-injecting loophole and setup-scoped environment variables (`SSE-D1`–`SSE-D5`)](../design/flapboard-auth-loophole-and-setup-scoped-env.md) —
+    record why core's shipped declarative `[http_proxy]` loophole and [pack-free `[http_proxy]`](../design/pack-free-http-proxy.md)
+    already cover Flapboard bearer-token injection without adding Flapboard to core, and add setup-scoped
+    `[env]` blocks (obeying [`SE-D16`](../reference/providers.md#SE-D16) on nested inheritance) so container-only
+    transport env (`host.containers.internal`, `/ctx/...`) never leaks into `host-self`; waits on owner rulings
+    for [OQ-SSE1](../design/flapboard-auth-loophole-and-setup-scoped-env.md#OQ-SSE1) (TOML shape and target
+    granularity) and [OQ-SSE2](../design/flapboard-auth-loophole-and-setup-scoped-env.md#OQ-SSE2) (whether pack
+    `[[env]]` also gains a container-only gate) before expanding
+    [the companion plan seed](../design/flapboard-auth-loophole-and-setup-scoped-env-plan.md).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
