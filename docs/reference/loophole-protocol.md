@@ -11,6 +11,7 @@ covers:
   - internal/svcendpoint/endpointfile.go
   - internal/cli/run/loopholesruntime.go
   - cmd/yolo-ps/
+  - internal/hostprocesses/
 tags: [loopholes, protocol, wire-format, audit, security]
 summary: "The frame protocol v1 spoken between a jail-side client and a host-side loophole daemon: a length-prefixed JSON request, stream-tagged response frames, an exit frame, and the four transport-owned steps that precede the first request byte. Also the two-tier boundary audit — one line per connection from the transport, one line per request from the daemon — and the from-scratch client and server specs."
 ---
@@ -143,7 +144,8 @@ The host-processes daemon also reads two optional keys, `format` (`"table"` or `
 `wide` (boolean, untruncated command lines in table output). `yolo-ps` omits each at its
 default, so a default request is unchanged and an older client works against a newer daemon;
 any other value is refused with exit `2`. The protocol version stays `1`
-([YP-D2](../design/yolo-ps-json-and-wide.md#22-wire-protocol-yp-d2)).
+([`YP-D2`](#YP-D2); see
+[The host-processes client and daemon](#the-host-processes-client-and-daemon)).
 
 Clients do not send a version with the request. If per-request versioning is ever needed
 it is an optional `_v` field in the request body.
@@ -569,6 +571,89 @@ that copy's stop.
 The first daemon to declare it is `aws-auth`
 ([`agent-credentials.md`](agent-credentials.md#when-the-sso-session-lapses)).
 
+## The host-processes client and daemon
+
+**Graduated 2026-12-11** (built in `d801e3b73` and `e0d047ec0`; `cmd/yolo-ps/main.go` and
+`internal/hostprocesses/{hostprocesses,tree,json}.go`; `yolo-ps-json-and-wide.md` and its
+companion plan retired). `yolo-ps` is the reference client for this protocol and speaks to
+`internal/hostprocesses` over the v1 request/response framing above.
+
+### CLI surface and wire keys (`YP-D1`, `YP-D2`)
+
+`cmd/yolo-ps/main.go` (`runArgs`, `buildRequest`) exposes three selection modes — default list,
+`--pid <N>`, and `-t`/`--tree` — composed orthogonally with two presentation flags:
+
+- `--format <table|json>` (default `"table"`): selects output encoding. Any value other than
+  `"table"` or `"json"` fails locally before dialing the daemon, prints an error naming the
+  accepted values and next step to stderr, and exits `2`.
+- `--wide` / `-w` (default `false`): disables command-line truncation in table output. With
+  `--format json`, `--wide` / `-w` is accepted as a harmless no-op because JSON always emits the
+  full untruncated `args`.
+
+On the wire, `buildRequest` adds optional `"format"` and `"wide"` keys beside `"mode"` (and
+`"pid"` in PID mode) **only when non-default**, keeping default requests byte-identical
+(`{"mode":"list"}`, `{"mode":"tree"}`, `{"mode":"pid","pid":N}`) and `ProtocolVersion = 1`.
+`internal/hostprocesses.BuildHandler` (`requestOptions`) treats an absent, `null`, or empty
+`"format"` as `"table"` and an absent or `null` `"wide"` as `false`, rejecting any other value
+or type with stderr naming the valid values and exit `2`.
+
+### JSON schema and `settings.fields` narrowing (`YP-D3`)
+
+Under `--format json`, `internal/hostprocesses/json.go` (`jsonKeyOf`) maps canonical `ps -o`
+keywords (after stripping any `=header` suffix) to stable snake_case JSON keys:
+
+| `ps -o` keyword | JSON key | JSON type | Notes |
+| :--- | :--- | :--- | :--- |
+| `pid` | `pid` | integer | Process ID |
+| `ppid` | `ppid` | integer | Parent PID (always emitted in `tree`; emitted in `list`/`pid` when configured) |
+| `comm`, `ucomm` | `comm` | string | Kernel process name (`/proc/<pid>/comm` on Linux, `ucomm` on macOS) |
+| `args`, `command` | `args` | string | Full, untruncated command line |
+| `etime` | `elapsed` | string | Elapsed time as reported by `ps` |
+| `%cpu`, `pcpu` | `cpu_pct` | number (`float64`) | CPU percentage |
+| `%mem`, `pmem` | `mem_pct` | number (`float64`) | Memory percentage |
+| `rss` | `rss_kb` | integer (`int64`) | Resident set size in KiB |
+
+- **Output shapes and exit codes:**
+  - `list`: JSON array sorted by `pid` ascending (`[...]\n`); when no allowlisted processes match,
+    stdout is `[]\n` and exit is `1`.
+  - `pid`: single JSON object (`{...}\n`, exit `0`); an absent PID writes nothing to stdout,
+    `pid <N> not found\n` to stderr, and exits `1`; an ungranted PID writes nothing to stdout,
+    writes the standard grant refusal to stderr, and exits `64` (`loopholegrant.RefusedExit`).
+  - `tree`: flat JSON array sorted by `pid` ascending covering the allowlisted roots plus
+    descendants, with fixed keys `pid`, `ppid`, `comm`, and `args` (`[]\n` and exit `0` on no
+    match).
+- **`settings.fields` narrowing:** in `list` and `pid` modes, only JSON keys whose `ps -o`
+  keyword appears in `settings.fields` (`DefaultFields` = `pid,comm,args,etime,%cpu,%mem,rss`)
+  are emitted; unrecognized custom `ps -o` keywords are omitted in JSON mode. Output is encoded
+  with `encoding/json`'s `Encoder` and `SetEscapeHTML(false)` so `<`, `>`, and `&` in command
+  lines stay verbatim.
+
+### Wide tables and multi-query `ps` collection (`YP-D4`)
+
+Both GNU procps (Linux) and BSD `ps` (macOS) truncate any variable-width `ps -o` column before
+the final position and wrap at 80 columns over a pipe unless `-ww` is passed.
+
+- **Table `--wide`:** in `list` and `pid` modes (both dialects), the daemon passes `-ww`
+  (allowlisted in `Session.ExecAllowlisted`) and `wideFields` moves any `args` / `args=...` /
+  `command` entry to the end of `ps -o`. In `tree` mode, the daemon passes `-ww` to GNU `ps`
+  (building a fresh slice so frozen `gnuTreeArgv` stays unmodified) and to BSD's second query
+  (`ps -ww -o pid=,args= -p <pids>`).
+- **JSON multi-query collection:** because both `comm`/`ucomm` and `args` may contain spaces,
+  `handleJSON` runs up to three bounded queries sharing one per-request deadline
+  (`psDeadlineSeconds` = 30s for `list`/`pid`, `treeDeadlineSeconds` = 15s for `tree`):
+  1. **Identity (`pid`, `ppid`, `comm`)** — GNU `list` uses `ps -o pid= -C <comm>...` plus
+     `/proc/<pid>/comm` (falling back to `ps -ww -o pid=,comm= -p <pids>` when `/proc` is
+     unavailable); BSD `list` and `tree` use `bsdSnapshot` (`bsdListSnapshotArgv` /
+     `bsdTreeSnapshotArgv` cross-checked against name-free `bsdPidListArgv`, preserving
+     forged-row protection and 15-byte `listName` matching); GNU `tree` uses `ps -eo pid=,ppid=`
+     plus `/proc/<pid>/comm` and `keptPids`; `pid` verifies `commOf` against the granted set.
+  2. **Untruncated `args`** (only when `args` is emitted and PIDs are non-empty) —
+     `ps -ww -o pid=,args= -p <pids>`.
+  3. **Whitespace-free scalars** (only when any of `ppid`, `etime`, `%cpu`, `%mem`, `rss` is
+     emitted and PIDs are non-empty) — `ps -ww -o pid=,<requested>= -p <pids>`.
+  A PID that exits between Step 1 and Step 2/3 is omitted from `list`/`tree` output (never
+  emitted half-filled) and reported as `pid <N> not found\n` (exit `1`) in `pid` mode.
+
 ## Current values
 
 Verified at `158e269e`, except for the launch-check row (added 2026-09-29) and the
@@ -605,6 +690,10 @@ sibling docs and code comments.
 | <a id="oq-t7"></a>[`OQ-T7`](#oq-t7) | The token is delivered in the published endpoint file, and there is no env-var fallback | An env var is inherited by every child a daemon spawns; a file is read at the moment of use. A fallback would keep that inheritance alive for whatever reads it first. It also gives rotation for free, since the file is already re-read on every dial. |
 | <a id="oq-t5"></a>[`OQ-T5`](#oq-t5) | A jail may rewrite its own endpoint file, and this is not a defect | It already holds its own token, and redirecting its own endpoint only breaks its own connection. A sibling cannot reach it — separate per-jail mounts. |
 | <a id="SR-D1"></a>[`SR-D1`](#SR-D1) | *Designer decision from an operator request (2026-12-09, reversible by the owner).* **Widen `serviceReadyTimeoutDefault` from `5 * time.Second` to `30 * time.Second` with no new config knob, keeping existing early non-zero exit handling intact.** | Under host CPU/I/O contention (observed 2026-12-08 on `goldfish`, trace `8e0fab768e485babe7239095e19473e5`), `mcp-auth-broker` took 6.51s to start while nine other host daemons were `SIGKILL`ed at the old 5s ceiling. 30s gives a 4.6x margin over that contended startup, stays below `mcpAuthReadinessBudget` (45s), and adds zero happy-path latency because readiness returns immediately when `reachable()` succeeds and crashes fail immediately on non-zero exit. Rejected: keeping 5s (fails under contended starts); 20s (narrower margin at identical zero happy-path cost); adding a user config/env knob (unnecessary config surface for an internal startup ceiling); re-implementing early-exit handling (already live and pinned by `TestExternalServiceReportsCrashImmediately`). Built in `871d7b0f3` and `415c946bf`. |
+| <a id="YP-D1"></a>[`YP-D1`](#YP-D1) | `yolo-ps` adds `--format <table\|json>` (default `table`, locally validated) and `--wide` / `-w` (default `false`, no-op with JSON), composing with list, `--pid`, and `--tree` while leaving default output unchanged *(designer decision from consumer request YOLO-JAIL-7, 2026-12-10, reversible by owner)* | Keeps `--format` extensible without mutually exclusive boolean flags, matches `ps -w` / `kubectl -o wide` muscle memory, and avoids breaking scripts or goldens that rely on `DefaultFields` column order. |
+| <a id="YP-D2"></a>[`YP-D2`](#YP-D2) | Extend the v1 request with optional `"format"` and `"wide"` keys omitted at defaults, keeping `ProtocolVersion = 1` *(designer decision, 2026-12-10, reversible by owner)* | The v1 contract already reserves daemon-specific keys beside `mode`; omitting defaults keeps wire bodies byte-identical and preserves compatibility with older clients without a v2 negotiation path. |
+| <a id="YP-D3"></a>[`YP-D3`](#YP-D3) | Emit a single JSON value (array for `list`/`tree`, object for `pid`) with canonical snake_case keys narrowed by `settings.fields` in `list`/`pid` and encoded with `SetEscapeHTML(false)` *(designer decision from consumer request YOLO-JAIL-7, 2026-12-10, reversible by owner)* | A single JSON value works directly with `jq`/`json.Unmarshal`, avoids `%`-quoted keys, prevents `--format json` from bypassing a narrowed `settings.fields` ceiling, and keeps `tree` safe against racy parent cycles. |
+| <a id="YP-D4"></a>[`YP-D4`](#YP-D4) | Implement `--wide` with `-ww` + `args` moved last in `ps -o`, and `--format json` via bounded multi-query `ps` collection across GNU procps and BSD `ps` *(designer decision, 2026-12-10, reversible by owner)* | Both `comm`/`ucomm` and `args` can contain spaces, so a single whitespace-delimited `ps -o` row is ambiguous; staying on `ps` works on both Linux and macOS and preserves BSD `bsdSnapshot` forged-row protection and 15-byte `listName` matching. |
 
 Two further constraints have no id and are worth stating in the same register.
 **The ack byte was added to the wire deliberately**: without it a token mismatch is a

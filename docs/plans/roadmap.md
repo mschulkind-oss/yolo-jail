@@ -301,14 +301,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 20. [JIT host launches and independent host-build GC](../design/jit-host-launches.md) — make `yolo host -- <cmd>` under `host_management = "own"` converge non-blocked surfaces inline, retire dropped-pack outputs directly, and decouple deselected `host_floor` reconciliation and old host-build GC from `yolo host apply --assert`.
 
-20. [Untruncated command lines and JSON output for `yolo-ps` (`YP-D1`–`YP-D4`)](../design/yolo-ps-json-and-wide.md#4-decision-ledger) —
-    `DECIDED` (`YP-D1`–`YP-D4`, designer decisions from consumer request YOLO-JAIL-7, 2026-12-10,
-    reversible by the owner): execute Tasks `t1`–`t3` in
-    [the companion build plan](../design/yolo-ps-json-and-wide-plan.md) to add `--format <table|json>`
-    and `--wide` / `-w` to `cmd/yolo-ps` and optional `format`/`wide` keys on the v1 frame-protocol
-    request in `internal/hostprocesses`, delivering `-ww` + `args`-last wide tables and
-    `settings.fields`-narrowed JSON via bounded multi-query `ps` collection across GNU procps and
-    BSD `ps` while preserving default output and BSD forged-row protection.
+20. [Untruncated command lines and JSON output for `yolo-ps`](../reference/loophole-protocol.md#the-host-processes-client-and-daemon) ([`YP-D1`](../reference/loophole-protocol.md#YP-D1)–[`YP-D4`](../reference/loophole-protocol.md#YP-D4)) —
+    built (`d801e3b73`, `e0d047ec0`) and graduated into
+    [`loophole-protocol.md`](../reference/loophole-protocol.md#the-host-processes-client-and-daemon)
+    (2026-12-11): `--format <table|json>` and `--wide` / `-w` in `cmd/yolo-ps`, optional
+    `format`/`wide` keys on the v1 frame-protocol request in `internal/hostprocesses`, `-ww` +
+    `args`-last wide tables, and `settings.fields`-narrowed JSON via bounded multi-query `ps`
+    collection across GNU procps and BSD `ps` while preserving default output and BSD forged-row
+    protection.
 
 20. [Export Chromium executable path defaults in container jails (`CE-D1`–`CE-D4`)](../design/chromium-executable-env.md#4-decision-ledger) —
     `DECIDED` (`CE-D1`–`CE-D4`, designer decisions from consumer request YOLO-JAIL-5, 2026-12-10,
