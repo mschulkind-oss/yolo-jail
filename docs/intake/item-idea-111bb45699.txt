@@ -1,0 +1,7 @@
+Bounded keep-N / age GC for ~/.local/share/yolo-jail packs/trees, host-floor/programs, and snapshots (YOLO-JAIL-17)
+From YOLO-JAIL-17 (terrapin `/forge/yolo-jail` = 118 GiB total):
+- `packs/trees`: 45 GiB across 540 unpruned commit trees
+- `host-floor/programs`: 18 GiB across 61 historical snapshots (`muse` 4.9G, `pi` 4.7G, `agy` 3.9G, `codex` 3.8G)
+- Other unbounded state: `captures` (3.5G), `agents` (2.9G), `host-trees` (1.9G), `build-cache` (1.1G), `flake-bundles` (939M), `archive` (772M), `skill-imports` (746M), `dev-bundles` (488M).
+
+Design default keep-N / age-based GC on `yolo apply` / startup / `yolo prune` (keep active + last 2–3 revisions; never reap if runtime liveness cannot be verified), coordinated with `item-idea-60695f4146` (good-citizen storage management).

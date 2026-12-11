@@ -389,6 +389,15 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [OQ-GSM3](../design/good-citizen-storage-management.md#OQ-GSM3) (`.yolo/durable/` auto-GC boundary)
     before expanding [the companion plan seed](../design/good-citizen-storage-management-plan.md).
 
+24. [Bounded keep-N and age-based GC for pack trees, host snapshots, and global store state (`BGC-D1`–`BGC-D7`)](../design/bounded-pack-and-snapshot-gc.md#6-decision-ledger) —
+    `DECIDED` (designer decisions from `YOLO-JAIL-17`, 2026-12-11, reversible by the owner): execute Tasks
+    `t1`–`t3` in [the companion plan](../design/bounded-pack-and-snapshot-gc-plan.md) to add fail-closed
+    keep-3 and 14-day age GC for `packs/trees`, lease-gated keep-3 GC for `host-floor/programs` and
+    `host-trees`, intra-`<cname>` stale staging sweeps under `agents/`, lossless `objects.git` compaction
+    and fail-closed orphan cleanup for `skill-imports/`, and unified wiring of `flake-bundles`, `archive`,
+    `build-cache`, and all bounded families into `yolo prune`, quiet post-launch housekeeping, and
+    `cli.storeGCPass`, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
