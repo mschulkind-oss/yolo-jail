@@ -299,6 +299,16 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `PUPPETEER_EXECUTABLE_PATH` when unset, without overwriting user overrides or touching minimal
     images or non-container backends.
 
+20. [Seatbelt `MachPortRendezvousServer` grant for Playwright headless Chromium (`CMR-D1`–`CMR-D3`)](../design/seatbelt-chromium-mach-rendezvous.md#4-decision-ledger) —
+    `DECIDED` (`CMR-D1`–`CMR-D3`, designer decisions from operator request YOLO-JAIL-47, 2026-12-11,
+    reversible by the owner): execute Task `t1` in
+    [the companion build plan](../design/seatbelt-chromium-mach-rendezvous-plan.md) to emit a
+    bounded `(allow mach-register mach-lookup ...)` rule for the three Chromium/Chrome
+    `MachPortRendezvousServer.` `global-name-prefix` entries unconditionally in
+    `internal/macosuser/seatbeltdeny.go` before `closingDenies`, pin both `DenyDefaultProfile` and
+    `BuildRunPlanWithStages` in `internal/macosuser/seatbeltdeny_test.go`, and record `MMP-D38` and
+    Mac witness `W-CH1` in [the macos-user plan](../design/macos-user-model-plan.md#mac-checks).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain

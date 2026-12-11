@@ -2,7 +2,7 @@
 title: "Seatbelt MachPortRendezvousServer grant for Playwright headless Chromium"
 status: accepted
 stage: DECIDED
-next: "Build seat implements ChromiumMachRendezvousAllowID in internal/macosuser/seatbeltdeny.go, pins it in internal/macosuser/seatbeltdeny_test.go, and records Mac check witness W-CH1 in docs/design/macos-user-model-plan.md"
+next: "Execute Task t1 in seatbelt-chromium-mach-rendezvous-plan.md to implement ChromiumMachRendezvousAllowID in internal/macosuser/seatbeltdeny.go, pin it in internal/macosuser/seatbeltdeny_test.go, and record MMP-D38 and Mac check witness W-CH1 in docs/design/macos-user-model-plan.md"
 depends-on:
   - macos-user-model-plan.md
 tags: [macos-user, seatbelt, chromium, playwright, tcb]
@@ -13,9 +13,10 @@ vantage:
 # Seatbelt `MachPortRendezvousServer` grant for Playwright headless Chromium
 
 **Status:** 2026-12-11. Design settled by designer decision (from an operator request; the owner may
-overturn any row in [§4](#4-decision-ledger)). Not yet built: the Go implementation, unit tests, and
-Mac check witness `W-CH1` in [macos-user-model-plan.md](macos-user-model-plan.md#mac-checks) are
-pending implementation on the build seat.
+overturn any row in [§4](#4-decision-ledger)). Not yet built: execute Task `t1` in
+[the companion build plan](seatbelt-chromium-mach-rendezvous-plan.md) to land the Go
+implementation, unit tests, `MMP-D38`, and Mac check witness `W-CH1` in
+[macos-user-model-plan.md](macos-user-model-plan.md#mac-checks).
 
 ## 1. Problem
 
