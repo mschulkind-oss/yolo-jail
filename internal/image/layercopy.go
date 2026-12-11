@@ -272,6 +272,14 @@ func BuildImageCopier(repoRoot string, out io.Writer, rootOutLink func(link, sto
 		out = io.Discard
 	}
 	outLink := ImageCopierOutLink(repoRoot)
+	key := copierCacheKey(repoRoot)
+	if storePath := cachedImageCopier(key); storePath != "" {
+		ensureCopierOutLink(outLink, storePath)
+		if rootOutLink != nil {
+			rootOutLink(outLink, storePath)
+		}
+		return ImageCopierBinary(storePath), nil
+	}
 	if err := os.MkdirAll(filepath.Dir(outLink), 0o755); err != nil {
 		return "", []string{"could not create build dir: " + err.Error()}
 	}
@@ -281,6 +289,7 @@ func BuildImageCopier(repoRoot string, out io.Writer, rootOutLink func(link, sto
 	if storePath == "" {
 		return "", tail
 	}
+	writeCopierCache(key, storePath)
 	if rootOutLink != nil {
 		rootOutLink(outLink, storePath)
 	}

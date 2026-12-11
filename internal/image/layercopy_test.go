@@ -741,3 +741,174 @@ func TestTailWriterKeepsTheLastLines(t *testing.T) {
 		t.Errorf("tail = %q, want the flushed remainder", got)
 	}
 }
+
+func withFakeCopierStore(t *testing.T) string {
+	t.Helper()
+	store := t.TempDir()
+	prev := copierStorePrefix
+	copierStorePrefix = store + string(filepath.Separator)
+	t.Cleanup(func() { copierStorePrefix = prev })
+	return store
+}
+
+func createFakeCopierBinary(t *testing.T, store, name string, mode os.FileMode) string {
+	t.Helper()
+	sp := filepath.Join(store, name)
+	binDir := filepath.Join(sp, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	skopeo := filepath.Join(binDir, "skopeo")
+	if err := os.WriteFile(skopeo, []byte("#!/bin/sh\nexit 0\n"), mode); err != nil {
+		t.Fatal(err)
+	}
+	return sp
+}
+
+func TestBuildImageCopierCacheHitSkipsNixAndRefreshesOutLinkAndRootCopier(t *testing.T) {
+	bd := withBuildDir(t)
+	store := withFakeCopierStore(t)
+	sp := createFakeCopierBinary(t, store, "abc-skopeo-1.24.0", 0o755)
+	staleSP := filepath.Join(store, "old-skopeo")
+
+	repoRoot := t.TempDir()
+	writeFlakePair(t, repoRoot, "{ outputs = _: {}; }\n", `{"version":7}`)
+
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	writeScript(t, filepath.Join(bin, "nix"), `while [ $# -gt 0 ]; do
+  if [ "$1" = --out-link ]; then ln -sfn '`+sp+`' "$2"; fi
+  shift
+done`)
+
+	var rooted [][2]string
+	o := &AutoLoadOptions{RepoRoot: repoRoot, RootCopier: func(link, storePath string) {
+		rooted = append(rooted, [2]string{link, storePath})
+	}}
+	o.fill()
+
+	// Cold miss invokes nix, writes cache record, and calls RootCopier.
+	got, _ := o.BuildCopier(repoRoot)
+	if got != ImageCopierBinary(sp) {
+		t.Fatalf("cold BuildCopier = %q, want %q", got, ImageCopierBinary(sp))
+	}
+	key := copierCacheKey(repoRoot)
+	if key == "" {
+		t.Fatal("expected non-empty copier cache key")
+	}
+	cacheFile := filepath.Join(bd, "image-copiers", key)
+	if data, err := os.ReadFile(cacheFile); err != nil || string(data) != sp+"\n" {
+		t.Fatalf("cache file = (%q, %v), want %q", string(data), err, sp+"\n")
+	}
+	if len(rooted) != 1 || rooted[0] != [2]string{ImageCopierOutLink(repoRoot), sp} {
+		t.Fatalf("cold RootCopier = %v, want one call for %q", rooted, sp)
+	}
+
+	// Point the out-link at a stale target and replace nix with a tripwire that fails if invoked.
+	outLink := ImageCopierOutLink(repoRoot)
+	if err := os.Symlink(staleSP, outLink+".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(outLink+".tmp", outLink); err != nil {
+		t.Fatal(err)
+	}
+	nixInvoked := filepath.Join(t.TempDir(), "nix-ran")
+	writeScript(t, filepath.Join(bin, "nix"), "touch "+shquote.Quote(nixInvoked)+"; exit 1")
+
+	rooted = nil
+	got, tail := o.BuildCopier(repoRoot)
+	if got != ImageCopierBinary(sp) || len(tail) != 0 {
+		t.Fatalf("warm BuildCopier = (%q, %v), want (%q, nil)", got, tail, ImageCopierBinary(sp))
+	}
+	if _, err := os.Stat(nixInvoked); err == nil {
+		t.Fatal("cache hit invoked nix")
+	}
+	if target, err := os.Readlink(outLink); err != nil || target != sp {
+		t.Errorf("outLink target = (%q, %v), want %q", target, err, sp)
+	}
+	if len(rooted) != 1 || rooted[0] != [2]string{outLink, sp} {
+		t.Errorf("warm RootCopier = %v, want one call for (%q, %q)", rooted, outLink, sp)
+	}
+}
+
+func TestBuildImageCopierFallsBackToNixOnInvalidOrStaleCache(t *testing.T) {
+	store := withFakeCopierStore(t)
+	rebuiltSP := createFakeCopierBinary(t, store, "rebuilt-skopeo", 0o755)
+	nonExecSP := createFakeCopierBinary(t, store, "nonexec-skopeo", 0o644)
+	dirBinSP := filepath.Join(store, "dirbin-skopeo")
+	if err := os.MkdirAll(ImageCopierBinary(dirBinSP), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name  string
+		entry string
+	}{
+		{name: "non-store path", entry: "/usr/local/skopeo"},
+		{name: "relative path", entry: "relative/skopeo"},
+		{name: "stale missing store path", entry: filepath.Join(store, "gone-skopeo")},
+		{name: "non-executable binary", entry: nonExecSP},
+		{name: "directory instead of regular binary", entry: dirBinSP},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			withBuildDir(t)
+			repoRoot := t.TempDir()
+			writeFlakePair(t, repoRoot, "{ outputs = _: {}; }\n", `{"version":7}`)
+			key := copierCacheKey(repoRoot)
+			writeCopierCache(key, tc.entry)
+
+			bin := t.TempDir()
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			nixInvoked := filepath.Join(t.TempDir(), "nix-ran")
+			writeScript(t, filepath.Join(bin, "nix"), "touch "+shquote.Quote(nixInvoked)+"\n"+
+				`while [ $# -gt 0 ]; do
+  if [ "$1" = --out-link ]; then ln -sfn '`+rebuiltSP+`' "$2"; fi
+  shift
+done`)
+
+			got, _ := BuildImageCopier(repoRoot, nil, nil)
+			if got != ImageCopierBinary(rebuiltSP) {
+				t.Fatalf("BuildImageCopier = %q, want %q", got, ImageCopierBinary(rebuiltSP))
+			}
+			if _, err := os.Stat(nixInvoked); err != nil {
+				t.Fatalf("expected invalid cache entry %q to invoke nix: %v", tc.entry, err)
+			}
+			if data, err := os.ReadFile(copierCachePath(key)); err != nil || string(data) != rebuiltSP+"\n" {
+				t.Errorf("cache not overwritten with rebuilt store path: (%q, %v)", string(data), err)
+			}
+		})
+	}
+}
+
+func TestBuildImageCopierSurvivesUnwritableCacheDirOnMiss(t *testing.T) {
+	bd := withBuildDir(t)
+	if err := os.MkdirAll(bd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bd, "image-copiers"), []byte("blocker"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	store := withFakeCopierStore(t)
+	sp := createFakeCopierBinary(t, store, "unwritable-cache-skopeo", 0o755)
+	repoRoot := t.TempDir()
+	writeFlakePair(t, repoRoot, "{ outputs = _: {}; }\n", `{"version":7}`)
+
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	writeScript(t, filepath.Join(bin, "nix"), `while [ $# -gt 0 ]; do
+  if [ "$1" = --out-link ]; then ln -sfn '`+sp+`' "$2"; fi
+  shift
+done`)
+
+	var rooted int
+	got, _ := BuildImageCopier(repoRoot, nil, func(string, string) { rooted++ })
+	if got != ImageCopierBinary(sp) {
+		t.Fatalf("BuildImageCopier = %q, want %q", got, ImageCopierBinary(sp))
+	}
+	if rooted != 1 {
+		t.Errorf("rootOutLink calls = %d, want 1", rooted)
+	}
+}
