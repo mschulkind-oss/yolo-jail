@@ -50,9 +50,9 @@ func TestProfilePathsFromStdout(t *testing.T) {
 // test stayed green. BuildProfileArgv's own test proves --out-link works when asked for; only
 // this one proves Materialize asks.
 func TestMaterializeArgvIsRooted(t *testing.T) {
-	argv := materializeArgv("aarch64-darwin", "/homes/alice")
+	want := ContentRootLink("/homes/alice", "", nil, "aarch64-darwin")
+	argv := materializeArgv("aarch64-darwin", want)
 	joined := strings.Join(argv, " ")
-	want := ProfileRootLink("/homes/alice")
 	if !strings.Contains(joined, "--out-link "+want) {
 		t.Errorf("Materialize must root its build at %q (an unrooted profile is the N1 "+
 			"defect — a nix GC can collect the agent's toolset mid-session):\n%s", want, joined)
@@ -62,8 +62,8 @@ func TestMaterializeArgvIsRooted(t *testing.T) {
 	}
 	// The root path must be under the PASSED home, not the process $HOME.
 	t.Setenv("HOME", "/homes/bob")
-	if again := strings.Join(materializeArgv("aarch64-darwin", "/homes/alice"), " "); again != joined {
-		t.Errorf("materializeArgv must key on its home argument, not $HOME:\n%s", again)
+	if again := ContentRootLink("/homes/alice", "", nil, "aarch64-darwin"); again != want {
+		t.Errorf("ContentRootLink must key on its home argument, not $HOME: %s", again)
 	}
 }
 

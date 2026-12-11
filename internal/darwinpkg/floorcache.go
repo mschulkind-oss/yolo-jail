@@ -49,7 +49,10 @@ type floorRecord struct {
 
 // floorRecordPath is the record for the profile rooted at link.
 func floorRecordPath(link string) string {
-	return filepath.Join(filepath.Dir(link), floorRecordLeaf)
+	if filepath.Base(link) == profileRootLeaf {
+		return filepath.Join(filepath.Dir(link), floorRecordLeaf)
+	}
+	return link + ".floor.json"
 }
 
 // floorKey hashes every input that decides what Materialize's build produces; ok is false when one

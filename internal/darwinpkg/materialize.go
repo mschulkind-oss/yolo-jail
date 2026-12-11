@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -69,11 +70,30 @@ func Materialize(repoRoot string, packages []any, system string, errStderr io.Wr
 	if system == "" {
 		system = NativeSystem()
 	}
-	home := paths.Home()
-	link := ProfileRootLink(home)
-	argv := materializeArgv(system, home)
-	key, keyed := "", false
+	return materializeHome(paths.Home(), repoRoot, packages, system, errStderr, log)
+}
+
+// materializeBuild is the nix-running body, a package variable so a test can stand in for nix
+// and still observe which out-link the build was handed.
+var materializeBuild = materializeWithArgv
+
+// materializeHome is Materialize for an explicit home. The build is rooted at a CONTENT-KEYED
+// link (ContentRootLink), not the home's one fixed leaf: several seatbelt-self workspaces with
+// different `packages:` lists are live at once, and a shared leaf let one launch unroot the
+// profile another session executes from (lab report 2026-12-10). The fixed ProfileRootLink is
+// kept as the CURRENT pointer that describe, check and host apply read; it roots nothing the
+// keyed link does not, so retargeting it is harmless. Old keyed roots are reaped by age
+// (ReapContentRoots).
+func materializeHome(home, repoRoot string, packages []any, system string, errStderr io.Writer, log *perf.Log) (*DarwinPackages, error) {
+	inputs, keyed := "", false
 	if repoRoot != "" {
+		inputs, keyed = floorKey(repoRoot, packages, system, BuildFloorProfileArgv(system, ""))
+	}
+	link := ContentRootLink(home, inputs, packages, system)
+	argv := materializeArgv(system, link)
+	key := ""
+	if keyed {
+		// The recorded key hashes the real argv, so a record never answers for another link.
 		key, keyed = floorKey(repoRoot, packages, system, argv)
 	}
 	if keyed {
@@ -81,16 +101,29 @@ func Materialize(repoRoot string, packages []any, system string, errStderr io.Wr
 		pkgs, ok := cachedFloor(link, key)
 		sp.End()
 		if ok {
+			touchFloor(link)
+			holdRoot(link)
+			pointCurrent(home, pkgs.ProfilePath)
+			ReapContentRoots(home, link, time.Now(), ContentRootMaxAge)
 			return pkgs, nil
 		}
 	}
-	pkgs, err := materializeWithArgv(repoRoot, packages, system, argv, errStderr, log)
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		return nil, &MaterializeError{msg: fmt.Sprintf("could not create the GC-root directory: %v", err)}
+	}
+	pkgs, err := materializeBuild(repoRoot, packages, system, argv, errStderr, log)
+	if err != nil {
+		return pkgs, err
+	}
 	// A nil skip list is an eval that failed (ParseSkippedNames answers [] with an empty list):
 	// recording it would freeze a best-effort miss into every later launch's answer.
-	if err == nil && keyed && pkgs.Skipped != nil {
+	if keyed && pkgs.Skipped != nil {
 		recordFloor(link, key, pkgs)
 	}
-	return pkgs, err
+	holdRoot(link)
+	pointCurrent(home, pkgs.ProfilePath)
+	ReapContentRoots(home, link, time.Now(), ContentRootMaxAge)
+	return pkgs, nil
 }
 
 // MaterializeAt is Materialize with the GC-root out-link named by the CALLER, and it exists
@@ -211,15 +244,15 @@ func materializeWithArgv(repoRoot string, packages []any, system string, argv []
 }
 
 // materializeArgv is the exact argv Materialize runs: the profile build ROOTED at this
-// home's ProfileRootLink. Extracted as a pure function purely so the rooting is TESTABLE —
+// content-keyed link. Extracted as a pure function purely so the rooting is TESTABLE —
 // a mutation replacing the out-link with "" (the unrooted `--no-link` build, i.e. the N1
 // defect restored) survived every test while this was an inline expression, because
 // Materialize itself cannot be unit-tested without running nix.
 //
 // That is the whole value here: the argv is the contract, and one line of indirection makes
 // the contract assertable instead of merely written down.
-func materializeArgv(system, home string) []string {
-	return BuildFloorProfileArgv(system, ProfileRootLink(home))
+func materializeArgv(system, link string) []string {
+	return BuildFloorProfileArgv(system, link)
 }
 
 // ProfilePathsFromStdout is the PURE tail of materialize: pick the last
