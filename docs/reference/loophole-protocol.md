@@ -9,6 +9,7 @@ covers:
   - internal/svcendpoint/crossing.go
   - internal/svcendpoint/token.go
   - internal/svcendpoint/endpointfile.go
+  - internal/cli/run/loopholesruntime.go
   - cmd/yolo-ps/
 tags: [loopholes, protocol, wire-format, audit, security]
 summary: "The frame protocol v1 spoken between a jail-side client and a host-side loophole daemon: a length-prefixed JSON request, stream-tagged response frames, an exit frame, and the four transport-owned steps that precede the first request byte. Also the two-tier boundary audit — one line per connection from the transport, one line per request from the daemon — and the from-scratch client and server specs."
@@ -488,6 +489,34 @@ Get one wrong and a conforming-looking daemon dies with a misleading symptom.
   of what it advertised — which step 2 gives you for free, and any deviation from step 2
   takes away.
 
+### Spawn readiness ceiling
+
+Reconciled 2026-12-11 against `0fbd15d3b` (widened in `871d7b0f3`, reference current-values
+tables updated in `415c946bf`).
+
+- **Default ceiling (`SR-D1`):** `serviceReadyTimeoutDefault = 30 * time.Second`
+  (`internal/cli/run/loopholesruntime.go`), returned by `(*Options).serviceReadyTimeout()` unless
+  overridden by the test-only seam `Options.ServiceReadyTimeout` (`internal/cli/run/runcmd.go`).
+  It is a code constant with no user-facing config key or environment variable.
+- **MCP auth exception:** detached `mcp-auth-share` daemons receive
+  `mcpAuthReadinessBudget` (`45 * time.Second`) via `(*Options).serviceReadyTimeoutFor`.
+- **Per-daemon real-wall-clock deadline:** each spawned daemon gets its own absolute
+  `readyDeadline` from `time.Now().Add(readyWait)` — deliberately the real wall clock, not the
+  injectable logical clock `Options.Now` (which unit tests freeze).
+- **Zero happy-path cost and fast failure:** `waitServiceReadyUntilWithEvents` returns
+  immediately as soon as `reachable()` succeeds. A non-zero early daemon exit returns immediately
+  with `"exited at startup (<status>)"` without waiting out the 30-second ceiling, and an
+  accepted startup-reason refusal (`refused` channel) ends the wait immediately as well
+  ([`host-service-startup-diagnostics.md`](host-service-startup-diagnostics.md#what-the-parent-accepts)).
+  A clean exit (status 0) without reachability continues waiting until the deadline so a daemon
+  that hands off can publish its endpoint. An unresponsive daemon is `SIGKILL`ed by process group
+  at the deadline with `"did not become reachable within <timeout>"` and a non-suppressible
+  warning naming the loophole, awaited path, and log file.
+
+Verified by Linux unit tests (`TestServiceReadyTimeoutDefaults`,
+`TestWaitServiceReadyReportsCrashBeforeDefaultTimeout`, and
+`TestExternalServiceReportsCrashImmediately` in `internal/cli/run/hostservices_test.go`).
+
 ## The launch check
 
 **Built 2026-09-29**, after the rest of this document was last verified. The **launch check** is
@@ -542,9 +571,10 @@ The first daemon to declare it is `aws-auth`
 
 ## Current values
 
-Verified at `158e269e`, but for the launch-check row, added with the launch check on
-2026-09-29. The prose above explains what each of these is for; this table is the only place
-the values themselves are stated.
+Verified at `158e269e`, except for the launch-check row (added 2026-09-29) and the
+`Daemon readiness wait before SIGKILL` row (`30s`, [`SR-D1`](#SR-D1), updated 2026-12-10 in
+`871d7b0f3` and `415c946bf`). The prose above explains what each of these is for; this table is
+the only place the values themselves are stated.
 
 | Value | Setting | Defined in |
 | :--- | :--- | :--- |
@@ -574,6 +604,7 @@ sibling docs and code comments.
 | <a id="oq-t1"></a>[`OQ-T1`](#oq-t1) | A bearer token, not mTLS | There is one listener per (jail, service), so a matching token identifies the caller structurally — no map, no lookup, no subject field. mTLS would add a second certificate lifecycle and, conventionally, a second CA, in exchange for nothing. What would reopen it: a single **shared** listener serving many jails. |
 | <a id="oq-t7"></a>[`OQ-T7`](#oq-t7) | The token is delivered in the published endpoint file, and there is no env-var fallback | An env var is inherited by every child a daemon spawns; a file is read at the moment of use. A fallback would keep that inheritance alive for whatever reads it first. It also gives rotation for free, since the file is already re-read on every dial. |
 | <a id="oq-t5"></a>[`OQ-T5`](#oq-t5) | A jail may rewrite its own endpoint file, and this is not a defect | It already holds its own token, and redirecting its own endpoint only breaks its own connection. A sibling cannot reach it — separate per-jail mounts. |
+| <a id="SR-D1"></a>[`SR-D1`](#SR-D1) | *Designer decision from an operator request (2026-12-09, reversible by the owner).* **Widen `serviceReadyTimeoutDefault` from `5 * time.Second` to `30 * time.Second` with no new config knob, keeping existing early non-zero exit handling intact.** | Under host CPU/I/O contention (observed 2026-12-08 on `goldfish`, trace `8e0fab768e485babe7239095e19473e5`), `mcp-auth-broker` took 6.51s to start while nine other host daemons were `SIGKILL`ed at the old 5s ceiling. 30s gives a 4.6x margin over that contended startup, stays below `mcpAuthReadinessBudget` (45s), and adds zero happy-path latency because readiness returns immediately when `reachable()` succeeds and crashes fail immediately on non-zero exit. Rejected: keeping 5s (fails under contended starts); 20s (narrower margin at identical zero happy-path cost); adding a user config/env knob (unnecessary config surface for an internal startup ceiling); re-implementing early-exit handling (already live and pinned by `TestExternalServiceReportsCrashImmediately`). Built in `871d7b0f3` and `415c946bf`. |
 
 Two further constraints have no id and are worth stating in the same register.
 **The ack byte was added to the wire deliberately**: without it a token mismatch is a
