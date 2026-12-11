@@ -380,6 +380,15 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `scripts/test-go-affected-test.py` wired into `Justfile`'s `lint-ci` recipe, and register the
     fast-tier change-scoped gate check in `tools/gate/checks/go-affected.json`.
 
+20. [Share Go build cache across worktrees in `go-build` with `-trimpath` (`GBT-D1`–`GBT-D2`)](../design/go-build-trimpath.md) —
+    `DECIDED` (`GBT-D1`–`GBT-D2`, designer decisions from operator request, 2026-12-11, reversible by
+    the owner): execute Task `t1` in
+    [the companion build plan](../design/go-build-trimpath-plan.md) to pass `-trimpath` in
+    `tools/gate/checks/go-build.json` (`["go", "build", "-trimpath", "./cmd/..."]`), matching
+    `test-fast` and `scripts/go-affected-test.py` so `slot-*` worktrees share `GOCACHE`, and pin
+    the declaration and cross-worktree cache reuse in `scripts/test-go-build-check.py` wired into
+    `Justfile`'s `lint-ci` recipe.
+
 21. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
     document in-session `Device or resource busy` (`EBUSY`) on `rm -rf .venv` / `node_modules` inside running
     container jails (no runtime unmount) and settle whether default `.venv` and `node_modules` shadow mounts
