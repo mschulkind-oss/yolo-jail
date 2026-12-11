@@ -241,15 +241,27 @@ func TestApproveIncompleteSelectionIsUnknownButRetiredRecordsRemainManageable(t 
 	}
 }
 
-func TestApprovalDeclarationRefusalsAndWarningsMarkSourceDiscoveryIncomplete(t *testing.T) {
+// Under BSR-D4 / OQ-BSR1, an unrelated non-official pack whose loophole declarations produce
+// a refusal or warning is skipped with a loud NOTE on stderr rather than marking source
+// discovery incomplete in `yolo approve --json`.
+func TestApprovalDeclarationRefusalsAndWarningsSkipUnrelatedPackWithNote(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
+		wantDetail  string
 		makeProblem func(*testing.T, string)
 	}{
-		{name: "refusal", makeProblem: func(t *testing.T, pack string) {}},
-		{name: "warning", makeProblem: func(t *testing.T, pack string) {
-			writeApprovePackFile(t, filepath.Join(pack, "loopholes", "bad", "loophole.toml"), "name = [\n")
-		}},
+		{
+			name:        "refusal",
+			wantDetail:  "is not a directory",
+			makeProblem: func(t *testing.T, pack string) {},
+		},
+		{
+			name:       "warning",
+			wantDetail: "loophole.toml",
+			makeProblem: func(t *testing.T, pack string) {
+				writeApprovePackFile(t, filepath.Join(pack, "loopholes", "bad", "loophole.toml"), "name = [\n")
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -274,8 +286,11 @@ from = "loopholes/bad"
 				t.Fatal(err)
 			}
 			rc, out, errs := captureStd(t, func() int { return runApprove([]string{"approve", "--json"}) })
-			if rc != 0 || !strings.Contains(out, `"status":"unknown"`) || !strings.Contains(out, `"diagnostics":["INCOMPLETE:`) || !strings.Contains(out, "run `yolo check`") {
-				t.Fatalf("%s declaration problem was not an actionable incomplete state: rc=%d stdout=%s stderr=%s", tc.name, rc, out, errs)
+			if rc != 0 || !strings.Contains(out, `"status":"removed"`) || strings.Contains(out, `"status":"unknown"`) || strings.Contains(out, `"INCOMPLETE:`) {
+				t.Fatalf("%s declaration problem unexpectedly marked selection incomplete: rc=%d stdout=%s stderr=%s", tc.name, rc, out, errs)
+			}
+			if !strings.Contains(errs, "NOTE:") || !strings.Contains(errs, "fixture") || !strings.Contains(errs, tc.wantDetail) || !strings.Contains(errs, "yolo pack remove fixture") {
+				t.Fatalf("%s declaration problem did not emit expected NOTE on stderr: rc=%d stdout=%s stderr=%s", tc.name, rc, out, errs)
 			}
 		})
 	}
