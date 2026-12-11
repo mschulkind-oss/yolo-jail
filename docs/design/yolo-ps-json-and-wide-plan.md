@@ -2,7 +2,7 @@
 title: "Implementation plan: untruncated command lines and JSON output for yolo-ps"
 date: 2026-12-10
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Tasks t1–t3 in order (daemon wire/wide/json support in internal/hostprocesses, CLI flags in cmd/yolo-ps, and design-ledger/doc updates)"
 depends-on:

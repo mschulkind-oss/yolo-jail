@@ -2,7 +2,7 @@
 title: "Untruncated command lines and JSON output for yolo-ps"
 date: 2026-12-10
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Implement YP-D1 through YP-D4 in cmd/yolo-ps and internal/hostprocesses with unit and black-box tests"
 tags: [loopholes, host-processes, yolo-ps, cli, json, protocol]
 summary: "Settled design for adding --format json and --wide / -w to yolo-ps and internal/hostprocesses: backward-compatible optional fields on the v1 frame-protocol request, a stable JSON schema narrowed by settings.fields, -ww with args moved last for --wide table output, and unambiguous multi-query ps collection across GNU procps and BSD ps."
