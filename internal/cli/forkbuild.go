@@ -460,7 +460,16 @@ func patchedBuildID(fork, source, commit, recipe, platform string) string {
 }
 
 // lockPath is the build's lock, beside the capture locks.
-func (b forkBuild) lockPath() string { return forkBuildLockPath(b.id()) }
+func (b forkBuild) lockPath() string {
+	return forkBuildLockPath(contentBuildID(b.Fork.Bin, b.buildSource(), b.Commit, b.recipe(), b.Platform))
+}
+
+// contentBuildID names a build by its content alone: bin, source with no ref, revision, recipe and
+// platform, and no fork key, so two packs (or two ?ref= spellings) building one artifact share one
+// lock (FBD-D1). It keys locks only; staging stays keyed on id.
+func contentBuildID(bin, source, commit, recipe, platform string) string {
+	return buildID(bin+"\x00"+packsrc.BuildSource(source), commit, recipe, platform)
+}
 
 // forkBuildLockPath is the lock of the build whose id is id.
 func forkBuildLockPath(id string) string {

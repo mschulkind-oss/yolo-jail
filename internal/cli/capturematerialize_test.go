@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -332,5 +333,63 @@ func TestInternalCaptureMaterializeSucceedsAgainstReadOnly0555Store(t *testing.T
 	}
 	if _, err := os.Stat(receipts); err != nil {
 		t.Fatalf("materialize against 0555 store wrote no receipt: %v", err)
+	}
+}
+
+// fbdAdmit admits one build entry whose receipt carries the given content, for the FBD-D1 tests.
+func fbdAdmit(t *testing.T, s *capture.Store, name, fork, source, revision, recipe, platform string, at time.Time) *capture.Entry {
+	t.Helper()
+	staged, err := s.Stage(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(capture.TreeDir(staged), ".local", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(capture.TreeDir(staged), ".local", "bin", "tool"), []byte(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e, err := s.AdmitEntry(staged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := entrypoint.BuildReceipt{Bin: "tool", Source: source, Key: e.Key, Digest: capture.DigestHash(e.Digest),
+		Path: e.Root, Platform: platform, Revision: revision, Recipe: recipe, Fork: fork,
+		Act: entrypoint.ReceiptActRecord, Time: at}.Line()
+	if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(e.Root), line); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// FBD-D1: a plain fork's lookup is an exact scan: another ref's spelling hits, the newest of
+// several revisions' entries is not the only one considered, and a differing recipe or platform
+// never hits.
+func TestResolveForkBuildMatchesExactContentAcrossRefsAndRevisions(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	store := &capture.Store{Dir: t.TempDir()}
+	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	older := fbdAdmit(t, store, "older", "", "git+https://example.invalid/r?ref=main", "c1", "rcp", "linux/amd64", t0)
+	newer := fbdAdmit(t, store, "newer", "", "git+https://example.invalid/r?ref=main", "c2", "rcp", "linux/amd64", t0.Add(time.Minute))
+
+	// Multi-revision: the older revision still hits though a newer one exists.
+	e, _, err := resolveForkBuild(store, "tool", "linux/amd64", "git+https://example.invalid/r?ref=main", "c1", "rcp")
+	if err != nil || e.Key != older.Key {
+		t.Fatalf("older revision: %v %v", e, err)
+	}
+	// Ref-independent: another spelling of the ref names the same build.
+	e, _, err = resolveForkBuild(store, "tool", "linux/amd64", "git+https://example.invalid/r?ref=v2", "c2", "rcp")
+	if err != nil || e.Key != newer.Key {
+		t.Fatalf("other ref: %v %v", e, err)
+	}
+	if _, _, err = resolveForkBuild(store, "tool", "linux/amd64", "git+https://example.invalid/r?ref=main", "c2", "other"); err == nil {
+		t.Error("a differing recipe hit")
+	}
+	if _, _, err = resolveForkBuild(store, "tool", "linux/arm64", "git+https://example.invalid/r?ref=main", "c2", "rcp"); err == nil {
+		t.Error("a differing platform hit")
+	}
+	var miss *forkBuildMissError
+	if _, _, err = resolveForkBuild(store, "tool", "linux/amd64", "git+https://example.invalid/r?ref=main", "c3", "rcp"); !errors.As(err, &miss) || miss.kind != forkBuildMissRevision {
+		t.Errorf("an unknown revision is not the revision miss: %v", err)
 	}
 }

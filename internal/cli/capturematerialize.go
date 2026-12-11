@@ -18,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
@@ -625,41 +626,45 @@ func resolveForkBuildGuarded(store *capture.Store, bin, platform, source, revisi
 		// never a wildcard over a receipt that recorded none.
 		return nil, nil, nil, fmt.Errorf("no build of %s from %s is asked for by a recipe this yolo reads", bin, source)
 	}
-	selected, err := capture.Select(store, capturerecords.Read)
+	scan, err := capture.Scan(store, capturerecords.Read)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	best, ok := selected[capture.Program{Bin: bin, Platform: platform, Source: source}]
-	if !ok {
-		return nil, nil, nil, &forkBuildMissError{
-			kind:     forkBuildMissNoPrior,
-			storeDir: store.Dir,
-			bin:      bin,
-			platform: platform,
-			source:   source,
+	// FBD-D1: the newest exact match on content, ref-stripped, wherever it was built from.
+	var exact *capture.Record
+	exactKey := ""
+	for _, e := range scan {
+		for i := range e.Records {
+			r := &e.Records[i]
+			if r.Bin != bin || r.Platform != platform || r.Revision != revision || r.Recipe != recipe ||
+				packsrc.BuildSource(r.Source) != packsrc.BuildSource(source) {
+				continue
+			}
+			if exact == nil || r.Time.After(exact.Time) || (r.Time.Equal(exact.Time) && e.Key > exactKey) {
+				exact, exactKey = r, e.Key
+			}
 		}
 	}
-	if best.Record.Revision != revision {
-		return nil, nil, nil, &forkBuildMissError{
-			kind:        forkBuildMissRevision,
-			bin:         bin,
-			platform:    platform,
-			source:      source,
-			oldRevision: best.Record.Revision,
-			newRevision: revision,
+	if exact == nil {
+		selected, err := capture.Select(store, capturerecords.Read)
+		if err != nil {
+			return nil, nil, nil, err
 		}
-	}
-	if best.Record.Recipe != recipe {
-		return nil, nil, nil, &forkBuildMissError{
-			kind:        forkBuildMissRecipe,
-			bin:         bin,
-			platform:    platform,
-			source:      source,
-			newRevision: revision,
-			oldRecipe:   best.Record.Recipe,
-			newRecipe:   recipe,
+		best, ok := selected[capture.Program{Bin: bin, Platform: platform, Source: source}]
+		if !ok {
+			return nil, nil, nil, &forkBuildMissError{kind: forkBuildMissNoPrior, storeDir: store.Dir, bin: bin, platform: platform, source: source}
 		}
+		if best.Record.Revision != revision {
+			return nil, nil, nil, &forkBuildMissError{kind: forkBuildMissRevision, bin: bin, platform: platform, source: source,
+				oldRevision: best.Record.Revision, newRevision: revision}
+		}
+		return nil, nil, nil, &forkBuildMissError{kind: forkBuildMissRecipe, bin: bin, platform: platform, source: source,
+			newRevision: revision, oldRecipe: best.Record.Recipe, newRecipe: recipe}
 	}
+	best := struct {
+		Key    string
+		Record capture.Record
+	}{exactKey, *exact}
 	ob, err := store.BeginRead(context.Background(), best.Key, "resolve-fork-build")
 	if err != nil {
 		return nil, nil, nil, err

@@ -3581,7 +3581,7 @@ func (a *advance) handedKeys() (map[string]bool, error) {
 // own build lock is not another's.
 func (a *advance) building(recs []capture.Record) bool {
 	for _, r := range recs {
-		lock := forkBuildLockPath(patchedBuildID(r.Fork, r.Source, r.Revision, r.Recipe, r.Platform))
+		lock := forkBuildLockPath(contentBuildID(r.Bin, r.Source, r.Revision, r.Recipe, r.Platform))
 		if lock != a.ownLock && pidlock.Held(lock) {
 			return true
 		}
@@ -3782,11 +3782,19 @@ func resolvePatchedBuildGuarded(store *capture.Store, fork, bin, platform, sourc
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	var best *capture.Record
-	bestKey := ""
+	var best, shared *capture.Record
+	bestKey, sharedKey := "", ""
 	for _, e := range scan {
 		for i := range e.Records {
 			r := &e.Records[i]
+			if r.Fork != fork && r.Source != "" && r.Recipe != "" && r.Bin == bin && r.Platform == platform &&
+				r.Source == source && r.Revision == commit && r.Recipe == recipe {
+				// Content-identical, built under another fork: adoptable when no exact match exists.
+				if shared == nil || r.Time.After(shared.Time) || (r.Time.Equal(shared.Time) && e.Key > sharedKey) {
+					shared, sharedKey = r, e.Key
+				}
+				continue
+			}
 			if r.Fork != fork || r.Bin != bin || r.Platform != platform || r.Source != source ||
 				r.Revision != commit || r.Recipe != recipe {
 				continue
@@ -3795,6 +3803,10 @@ func resolvePatchedBuildGuarded(store *capture.Store, fork, bin, platform, sourc
 				best, bestKey = r, e.Key
 			}
 		}
+	}
+	adopted := false
+	if best == nil && shared != nil {
+		best, bestKey, adopted = shared, sharedKey, true
 	}
 	if best == nil {
 		return nil, nil, nil, fmt.Errorf("nothing in %s records a build of fork %s at %s", store.Dir, fork, shortSHA(commit))
@@ -3807,6 +3819,23 @@ func resolvePatchedBuildGuarded(store *capture.Store, fork, bin, platform, sourc
 	if err != nil {
 		_ = ob.Release()
 		return nil, nil, nil, err
+	}
+	if adopted {
+		// Record the adopting fork's receipt on the shared entry, so onlyThisFork sees both forks
+		// and a move of either keeps the entry (FBD-D1), and the next launch takes the exact path.
+		receipt := entrypoint.BuildReceipt{
+			Bin: best.Bin, Source: best.Source, Key: entry.Key, Digest: best.Digest, Path: entry.Root,
+			Platform: best.Platform, Revision: best.Revision, Recipe: best.Recipe,
+			Fork: fork, Series: best.Series, PatchBranch: best.PatchBranch, Tree: best.Tree,
+			Tag: best.Tag, Version: best.Version, Act: entrypoint.ReceiptActRecord, Time: time.Now(),
+		}
+		if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), receipt.Line()); err != nil {
+			_ = ob.Release()
+			return nil, nil, nil, fmt.Errorf("recording fork %s's use of build %s: %w", fork, entry.Key, err)
+		}
+		rec := *best
+		rec.Fork, rec.Time = fork, receipt.Time
+		best = &rec
 	}
 	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 	return entry, best, ob, nil

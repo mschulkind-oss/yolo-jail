@@ -984,3 +984,25 @@ func TestSourceCopyAndReplayObserveContextCancel(t *testing.T) {
 		t.Fatalf("replayIntoSource(cancelled) = %v, want context.Canceled", err)
 	}
 }
+
+// FBD-D1: two packs' forks of one source, however its ref is spelled, share one build lock; a
+// differing recipe or platform does not.
+func TestForkBuildLockIsKeyedByContentNotForkOrRef(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	mk := func(pack, source, build string) forkBuild {
+		return forkBuild{Fork: packload.Fork{Pack: pack, Bin: "tool", Source: source, Build: build}, Commit: forkTestCommit, Platform: "linux/amd64"}
+	}
+	a := mk("packa", "git+https://example.invalid/r?ref=main", "make")
+	b := mk("packb", "git+https://example.invalid/r?ref=v2", "make")
+	if a.lockPath() != b.lockPath() {
+		t.Errorf("cross-pack, cross-ref builds do not share a lock:\n%s\n%s", a.lockPath(), b.lockPath())
+	}
+	if c := mk("packb", "git+https://example.invalid/r?ref=v2", "make -j2"); c.lockPath() == a.lockPath() {
+		t.Error("a differing recipe shares a lock")
+	}
+	d := a
+	d.Platform = "linux/arm64"
+	if d.lockPath() == a.lockPath() {
+		t.Error("a differing platform shares a lock")
+	}
+}

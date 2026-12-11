@@ -30,12 +30,14 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/patchrecovery"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
@@ -1193,4 +1195,63 @@ func TestPatchedRebuildReasonNamesExactChangedField(t *testing.T) {
 			t.Fatalf("patch branch output = %q\nwant %q", out2, wantLine)
 		}
 	})
+}
+
+// FBD-D1: a patched fork adopts a content-identical build made under another fork, records its own
+// receipt on it so onlyThisFork protects it, and adopts nothing across a recipe or platform.
+func TestResolvePatchedBuildAdoptsContentIdenticalBuildAndRecordsReceipt(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	store := &capture.Store{Dir: t.TempDir()}
+	src := "git+https://example.invalid/r"
+	e := fbdAdmit(t, store, "shared", "p1/tool", src, "c1", "rcp", "linux/amd64", time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
+
+	got, rec, err := resolvePatchedBuild(store, "p2/tool", "tool", "linux/amd64", src, "c1", "rcp")
+	if err != nil || got.Key != e.Key || rec.Fork != "p2/tool" {
+		t.Fatalf("adoption: %v %+v %v", got, rec, err)
+	}
+	scan, err := capture.Scan(store, capturerecords.Read)
+	if err != nil || len(scan) != 1 {
+		t.Fatalf("scan: %v %v", scan, err)
+	}
+	forks := map[string]bool{}
+	for _, r := range scan[0].Records {
+		forks[r.Fork] = true
+	}
+	if !forks["p1/tool"] || !forks["p2/tool"] {
+		t.Fatalf("receipts name %v, want both forks", forks)
+	}
+	// Retirement protection: neither fork may retire the shared entry on its own.
+	for _, fk := range []packload.Fork{{Pack: "p1", Bin: "tool"}, {Pack: "p2", Bin: "tool"}} {
+		a := &advance{f: fk, o: advanceOptions{platform: "linux/amd64"}, store: store}
+		a.reapOthers("someotherkey")
+		if _, err := store.Resolve(e.Key); err != nil {
+			t.Fatalf("%s retired a shared entry: %v", fk.Key(), err)
+		}
+	}
+	if _, _, err := resolvePatchedBuild(store, "p3/tool", "tool", "linux/amd64", src, "c1", "different"); err == nil {
+		t.Error("adopted across a differing recipe")
+	}
+	if _, _, err := resolvePatchedBuild(store, "p3/tool", "tool", "linux/arm64", src, "c1", "rcp"); err == nil {
+		t.Error("adopted across a differing platform")
+	}
+}
+
+// FBD-D1: building() asks the content-keyed lock, whichever fork's receipt names the build.
+func TestAdvanceBuildingChecksTheContentKeyedLock(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	rec := capture.Record{Fork: "p1/tool", Bin: "tool", Source: "git+https://example.invalid/r", Revision: "c1", Recipe: "rcp", Platform: "linux/amd64"}
+	lock := forkBuildLockPath(contentBuildID(rec.Bin, rec.Source, rec.Revision, rec.Recipe, rec.Platform))
+	lk, err := pidlock.Acquire(lock, pidlock.NoWait, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lk.Release()
+	a := &advance{}
+	if !a.building([]capture.Record{rec}) {
+		t.Error("a held content-keyed lock was not seen")
+	}
+	a.ownLock = lock
+	if a.building([]capture.Record{rec}) {
+		t.Error("the advance's own lock counted as another's")
+	}
 }
