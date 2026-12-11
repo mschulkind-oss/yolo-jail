@@ -55,8 +55,14 @@ type TraceMetadata struct {
 const TraceWorkspaceFile = "workspace.json"
 
 // TraceWorkspaceRecord is the JSON payload of TraceWorkspaceFile.
+//
+// Setup is the launch's setup name and SetupKind its notch ("jail", "guest" or "host"), recorded
+// as soon as the launch resolves them so a trace that stops early still knows them. Both stay
+// out of the public meta.json, which keeps its seven keys.
 type TraceWorkspaceRecord struct {
-	Path string `json:"path"`
+	Path      string `json:"path,omitempty"`
+	Setup     string `json:"setup,omitempty"`
+	SetupKind string `json:"setup_kind,omitempty"`
 }
 
 // TraceUsage exposes counts, not filesystem paths or private source payloads.

@@ -1565,3 +1565,35 @@ func TestTraceListWorkspaceDisplayAndFallback(t *testing.T) {
 		t.Fatalf("expected symlinked ancestor above trace-sources to work, got:\n%s", ancOut)
 	}
 }
+
+func TestTraceOfflineShowUsesTheRecordedSetupForAnEarlyStop(t *testing.T) {
+	root, sources := t.TempDir(), t.TempDir()
+	const base int64 = 1795111105000000000
+	const id = "77777777777777777777777777777777"
+	// The launch stopped during fork-build: no span names macos_user, so only the record knows.
+	events := fmt.Sprintf(`{"t":%d,"k":"start","name":"launch","span":"1111111111111111"}
+{"t":%d,"k":"start","name":"launch.fork-build","span":"2222222222222222"}
+`, base, base+10000000)
+	traceOfflineFixture(t, root, id, "launch", "abcd1234", base, events)
+	call := func() string {
+		rc, out, errs := traceOfflineCall([]string{"trace", "show", id}, traceEnv{root: root, sourcesRoot: sources})
+		if rc != 0 {
+			t.Fatalf("rc=%d errs=%q", rc, errs)
+		}
+		return out
+	}
+	if out := call(); !strings.Contains(out, "Missing jail half") {
+		t.Fatalf("without a record the missing jail half is expected:\n%s", out)
+	}
+	dir := filepath.Join(sources, id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := json.Marshal(perf.TraceWorkspaceRecord{Setup: "seatbelt-yolo-account", SetupKind: "guest"})
+	if err := os.WriteFile(filepath.Join(dir, perf.TraceWorkspaceFile), rec, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := call(); strings.Contains(out, "Missing jail half") || strings.Contains(out, "ask the host operator") {
+		t.Fatalf("a recorded guest setup must not expect a jail lane:\n%s", out)
+	}
+}

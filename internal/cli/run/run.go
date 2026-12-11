@@ -298,6 +298,7 @@ func Run(opts Options) (rc int) {
 	// The launch line names the jail this launch keys its state by, now that the setup is known.
 	o.keyLaunchRecord(o.jailName())
 	o.InvocationScope.recordResolvedJail(o.jailName())
+	o.InvocationScope.recordSetup(o.Setup.Name, o.Setup.Kind().String())
 	// THE NETWORK REFUSAL (networkrefusal.go): a network mode this setup's technology cannot
 	// hold, from the setup alone, before its runtime is asked anything.
 	netSp := o.Perf.Span("launch.probe.network_refusal")

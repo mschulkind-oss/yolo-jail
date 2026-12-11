@@ -471,4 +471,7 @@ func TestRunInvocationTraceRecordsPrivateWorkspace(t *testing.T) {
 	if rec.Path != ws {
 		t.Fatalf("private workspace path = %q, want %q", rec.Path, ws)
 	}
+	if rec.Setup == "" || rec.SetupKind != "guest" {
+		t.Fatalf("private record setup = %q kind %q, want the resolved macos-user setup with kind guest", rec.Setup, rec.SetupKind)
+	}
 }

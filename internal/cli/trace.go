@@ -772,7 +772,12 @@ func traceMain(args []string, env traceEnv, out, errw io.Writer, testEncoder ...
 		}
 		return 0
 	}
-	traceSummary(out, tracefile.Summarize(selected, tracefile.Options{Others: traces}))
+	var rec perf.TraceWorkspaceRecord
+	if sources := openTraceSourcesRoot(env.sourcesRoot); sources != nil {
+		rec, _ = readTraceWorkspaceRecord(sources, selected.ID)
+		_ = sources.Close()
+	}
+	traceSummary(out, tracefile.Summarize(selected, tracefile.Options{Others: traces}), rec)
 	return 0
 }
 
@@ -817,46 +822,55 @@ func openTraceSourcesRoot(sourcesRoot string) *os.Root {
 }
 
 func readTraceWorkspacePath(sources *os.Root, id string) string {
-	if sources == nil || !tracefile.IsTraceID(id) {
+	rec, ok := readTraceWorkspaceRecord(sources, id)
+	if !ok || rec.Path == "" {
 		return ""
+	}
+	return filepath.Clean(rec.Path)
+}
+
+func readTraceWorkspaceRecord(sources *os.Root, id string) (perf.TraceWorkspaceRecord, bool) {
+	var none perf.TraceWorkspaceRecord
+	if sources == nil || !tracefile.IsTraceID(id) {
+		return none, false
 	}
 	// Refuse a symlinked <id> directory even when its target stays inside sources.
 	di, err := sources.Lstat(id)
 	if err != nil || !di.IsDir() {
-		return ""
+		return none, false
 	}
 	idRoot, err := sources.OpenRoot(id)
 	if err != nil {
-		return ""
+		return none, false
 	}
 	defer idRoot.Close()
 	opened, err := idRoot.Stat(".")
 	if err != nil || !os.SameFile(di, opened) {
-		return ""
+		return none, false
 	}
 	// Refuse a symlinked workspace.json (relative or absolute) and avoid blocking on a FIFO.
 	wi, err := idRoot.Lstat(perf.TraceWorkspaceFile)
 	if err != nil || !wi.Mode().IsRegular() {
-		return ""
+		return none, false
 	}
 	f, err := idRoot.OpenFile(perf.TraceWorkspaceFile, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return ""
+		return none, false
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil || !fi.Mode().IsRegular() || !os.SameFile(wi, fi) || fi.Size() > maxTraceWorkspaceBytes {
-		return ""
+		return none, false
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxTraceWorkspaceBytes+1))
 	if err != nil || len(data) > maxTraceWorkspaceBytes {
-		return ""
+		return none, false
 	}
 	var rec perf.TraceWorkspaceRecord
-	if err := json.Unmarshal(data, &rec); err != nil || rec.Path == "" {
-		return ""
+	if err := json.Unmarshal(data, &rec); err != nil {
+		return none, false
 	}
-	return filepath.Clean(rec.Path)
+	return rec, true
 }
 
 func formatTraceWorkspace(workspaceCode, hostPath, home string) string {
@@ -892,7 +906,7 @@ func traceDiagnostics(errw io.Writer, tr *tracefile.Trace) {
 	}
 }
 
-func traceSummary(out io.Writer, s *tracefile.Summary) {
+func traceSummary(out io.Writer, s *tracefile.Summary, rec perf.TraceWorkspaceRecord) {
 	fmt.Fprintf(out, "Trace %s (%s)\n", s.Trace.ID, traceText(s.Trace.Kind()))
 	state := "complete (session.exec)"
 	if !s.WindowEnded {
@@ -919,7 +933,7 @@ func traceSummary(out io.Writer, s *tracefile.Summary) {
 	for _, sp := range s.NotEnded {
 		fmt.Fprintf(out, "  %s  lane %s  since %s\n", traceText(sp.Name), traceText(sp.Lane.Name), traceInstant(sp.Start))
 	}
-	if s.JailMissing && traceExpectsJailLane(s.Trace) {
+	if s.JailMissing && traceExpectsJailLane(s.Trace, rec) {
 		fmt.Fprintln(out, "Missing jail half: no collected jail lane; ask the host operator to check trace collection.")
 	}
 	fmt.Fprintf(out, "Overlapping traces: %d\n", len(s.Overlapping))
@@ -929,8 +943,12 @@ func traceSummary(out io.Writer, s *tracefile.Summary) {
 	fmt.Fprintln(out, "Offline snapshot only; run `yolo trace` to list other retained traces.")
 }
 
-func traceExpectsJailLane(tr *tracefile.Trace) bool {
+func traceExpectsJailLane(tr *tracefile.Trace, rec perf.TraceWorkspaceRecord) bool {
 	if tr == nil || tr.Kind() == "host" {
+		return false
+	}
+	// A recorded setup notch settles it even when the trace stopped before any span names the setup.
+	if rec.SetupKind == "guest" || rec.SetupKind == "host" {
 		return false
 	}
 	for _, lane := range tr.Lanes {

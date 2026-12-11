@@ -55,6 +55,9 @@ type InvocationScope struct {
 	root   *perf.Span
 
 	workspace string // the metadata's workspace code
+	wsPath    string // the cleaned host workspace path, for the private record
+	setupName string // the resolved setup's name, for the private record
+	setupKind string // the resolved setup's notch: jail, guest or host
 	jail      string // the actual setup-qualified jail name, once resolved
 
 	// committed is the branch kind a launch reached; frozen says publication is over, by success
@@ -125,12 +128,38 @@ func (o *Options) initLauncherTrace() {
 		return
 	}
 	if ws := filepath.Clean(o.Workspace); o.Workspace != "" && ws != "" && ws != "." {
-		if data, err := json.Marshal(perf.TraceWorkspaceRecord{Path: ws}); err == nil {
-			if err := claim.ReplacePrivate(perf.TraceWorkspaceFile, data); err != nil {
-				s.warnOnce(err.Error())
-			}
+		s.wsPath = ws
+		s.writeWorkspaceRecordLocked()
+	}
+}
+
+// writeWorkspaceRecordLocked rewrites the host-private workspace record from what the scope has
+// learned so far. The caller holds s.mu.
+func (s *InvocationScope) writeWorkspaceRecordLocked() {
+	if s.claim == nil || (s.wsPath == "" && s.setupName == "") {
+		return
+	}
+	rec := perf.TraceWorkspaceRecord{Path: s.wsPath, Setup: s.setupName, SetupKind: s.setupKind}
+	if data, err := json.Marshal(rec); err == nil {
+		if err := s.claim.ReplacePrivate(perf.TraceWorkspaceFile, data); err != nil {
+			s.warnOnce(err.Error())
 		}
 	}
+}
+
+// recordSetup notes the resolved setup in the private record, so `yolo trace show` knows it even
+// for a trace that stops before any setup-specific span. It never publishes metadata.
+func (s *InvocationScope) recordSetup(name, kind string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.keeper || s.claim == nil || name == "" {
+		return
+	}
+	s.setupName, s.setupKind = name, kind
+	s.writeWorkspaceRecordLocked()
 }
 
 // warnOnce reports a trace failure once per scope. It takes no lock, so the admitted sink may

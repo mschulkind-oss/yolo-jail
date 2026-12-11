@@ -822,7 +822,7 @@ func TestTopIsCappedAndRanked(t *testing.T) {
 
 func TestSummaryDurationsAreClampedToStartupWindow(t *testing.T) {
 	// Concurrent non-nested spans in one lane and concurrent lanes with unattributed gaps:
-	// raw lane Own (8s + 8s = 16s) and raw Unattributed (9s + 9s = 18s) both exceed the 10s window,
+	// raw lane Own (8s + 8s = 16s) and raw per-lane gap sums (9s + 9s = 18s) both exceed the 10s window,
 	// and a span extending past session.exec (to 12s) must not push Busy past 10s.
 	tr := read(t, map[string]string{
 		"launcher-100.jsonl": lines(launcherHeader,
@@ -842,8 +842,9 @@ func TestSummaryDurationsAreClampedToStartupWindow(t *testing.T) {
 	if sum.Window() != 10*time.Second {
 		t.Fatalf("Window = %v, want 10s", sum.Window())
 	}
-	if sum.Unattributed != 10*time.Second {
-		t.Errorf("Unattributed = %v, want clamped to 10s", sum.Unattributed)
+	// Leaf b covers [2s,10s] of the window, so only [0,2s] is unattributed.
+	if sum.Unattributed != 2*time.Second {
+		t.Errorf("Unattributed = %v, want 2s", sum.Unattributed)
 	}
 	shares := map[string]LaneShare{}
 	for _, ls := range sum.Lanes {
@@ -879,5 +880,26 @@ func TestSummaryDurationsAreClampedToStartupWindow(t *testing.T) {
 		if ls.Busy != 0 || ls.Own != 0 {
 			t.Errorf("zero lane %s = %+v, want 0/0", ls.Lane.Name, ls)
 		}
+	}
+}
+
+func TestUnattributedTimeIsTheUnionAcrossOverlappingLanes(t *testing.T) {
+	// Window [0,10s]. The launcher has a leaf covering [0,6s]; the keeper's root span spans the
+	// whole window with one leaf child at [4s,8s]. The keeper's own gaps sum to 6s,
+	// more than the 2s no lane covers: only [8s,10s] has no leaf open in any lane.
+	tr := read(t, map[string]string{
+		"launcher-100.jsonl": lines(launcherHeader,
+			`{"t":1700000000000000000,"k":"start","name":"a","span":"`+spanA+`"}`,
+			`{"t":1700000006000000000,"k":"end","span":"`+spanA+`"}`,
+			`{"t":1700000010000000000,"k":"mark","name":"session.exec"}`),
+		"keeper-200.jsonl": lines(
+			`{"k":"lane","name":"keeper","pid":200,"trace":"`+tid+`"}`,
+			`{"t":1700000000000000000,"k":"start","name":"k","span":"`+spanD+`"}`,
+			`{"t":1700000008000000000,"k":"record","name":"child_k","span":"`+spanE+`","parent":"`+spanD+`","dur":4000000000}`,
+			`{"t":1700000010000000000,"k":"end","span":"`+spanD+`"}`),
+	})
+	sum := Summarize(tr, Options{})
+	if sum.Unattributed != 2*time.Second {
+		t.Errorf("Unattributed = %v, want 2s (the union, not the per-lane sum)", sum.Unattributed)
 	}
 }

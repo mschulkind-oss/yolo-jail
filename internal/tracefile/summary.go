@@ -39,7 +39,8 @@ type Summary struct {
 	// Gaps are the stretches of unattributed time over the threshold inside a span that has
 	// children, or inside the window where no top-level span runs (Within nil).
 	Gaps []Gap
-	// Unattributed sums every such stretch, of any length, clamped to the startup window length.
+	// Unattributed is the time inside the startup window when no lane has a leaf span (one with
+	// no children) open: the union across lanes, so overlapping lanes are not counted twice.
 	Unattributed time.Duration
 	NotEnded     []*Span
 	// JailMissing is true when the trace has no jail lane.
@@ -94,7 +95,7 @@ func Summarize(t *Trace, opt Options) *Summary {
 	win := iv{s.WindowStart, s.WindowEnd}
 	winLen := s.Window()
 
-	var top []iv
+	var top, leaves []iv
 	var topLabels []labeled
 	for _, lane := range t.Lanes {
 		if lane.Jail {
@@ -113,6 +114,9 @@ func Summarize(t *Trace, opt Options) *Summary {
 			if len(children) > 0 {
 				s.addGaps(sp, own, children, opt.GapThreshold)
 			}
+			if len(sp.Children) == 0 && len(sp.ChildLanes) == 0 {
+				leaves = append(leaves, iv{sp.Start, sp.End})
+			}
 			if parentOf(sp) == nil {
 				top = append(top, iv{sp.Start, sp.End})
 				topLabels = append(topLabels, labeled{iv{sp.Start, sp.End}, sp.Name})
@@ -126,7 +130,7 @@ func Summarize(t *Trace, opt Options) *Summary {
 		s.Lanes = append(s.Lanes, share)
 	}
 	s.addGaps(nil, subtract(win, union(top)), topLabels, opt.GapThreshold)
-	s.Unattributed = clampToWindow(s.Unattributed, winLen)
+	s.Unattributed = total(subtract(win, union(clip(union(leaves), win))))
 
 	sort.SliceStable(s.Top, func(i, j int) bool {
 		if s.Top[i].Own != s.Top[j].Own {
@@ -187,7 +191,6 @@ func (s *Summary) window(t *Trace) {
 func (s *Summary) addGaps(within *Span, own []iv, children []labeled, threshold time.Duration) {
 	for _, g := range own {
 		d := time.Duration(g.b - g.a)
-		s.Unattributed += d
 		if d <= threshold {
 			continue
 		}
