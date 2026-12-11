@@ -889,7 +889,7 @@ func (b *Broker) ServeContext(ctx context.Context, req Request, jail string, std
 			stdin = []byte{}
 		}
 	}
-	res := b.runner.Run(d.Argv, stdin, stdout, stderr)
+	res := b.runner.RunWithTimeout(b.runner.TimeoutFor(d), d.Argv, stdin, stdout, stderr)
 	ev.Outcome = "ran"
 	ev.BytesOut, ev.Redactions = res.BytesOut, res.Redactions
 	if res.Redactions > 0 {

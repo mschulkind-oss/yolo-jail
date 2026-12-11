@@ -2,9 +2,9 @@
 title: "Implementation plan: boundary broker BB-D114 (30-minute watch timeout)"
 date: 2026-12-11
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Execute Task t1: implement BB-D114 30-minute WatchCallTimeout for gh run watch and gh pr checks --watch in internal/ghbroker with unit tests and update BB-D114 status in docs/design/boundary-broker.md"
+next: "none — Task t1 built (BB-D114)"
 depends-on:
   - boundary-broker.md
 tags: [design, broker, github, gh, timeout, plan]

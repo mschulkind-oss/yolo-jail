@@ -417,3 +417,48 @@ func TestRunnerContextCancellationKillsFakeGHBeforeDispatchDeadline(t *testing.T
 		t.Fatal("child not reaped", remaining)
 	}
 }
+
+func TestRunnerWatchTimeoutAndDiagnostics(t *testing.T) {
+	if CallTimeout != 300*time.Second {
+		t.Fatalf("CallTimeout = %s, want 300s", CallTimeout)
+	}
+	if WatchCallTimeout != 30*time.Minute {
+		t.Fatalf("WatchCallTimeout = %s, want 30m", WatchCallTimeout)
+	}
+	f := newRunnerFixture(t, "2.101.0", nil)
+	if got := f.r.TimeoutFor(Decision{Watch: true}); got != WatchCallTimeout {
+		t.Fatalf("TimeoutFor(watch) = %s, want %s", got, WatchCallTimeout)
+	}
+	if got := f.r.TimeoutFor(Decision{Watch: false}); got != CallTimeout {
+		t.Fatalf("TimeoutFor(non-watch) = %s, want %s", got, CallTimeout)
+	}
+
+	var gotDurations []time.Duration
+	f.r.afterFunc = func(d time.Duration, fn func()) func() bool {
+		gotDurations = append(gotDurations, d)
+		go fn()
+		return func() bool { return false }
+	}
+
+	var watchSinks sinks
+	watchRes := f.r.RunWithTimeout(WatchCallTimeout, []string{"sleep", "60"}, nil, watchSinks.stdout, watchSinks.stderr)
+	if watchRes.Exit != ExitTimeout || !watchRes.TimedOut {
+		t.Fatalf("watch timeout result: %+v", watchRes)
+	}
+	if want := "github-broker: gh ran past 30m0s and was stopped\n"; watchSinks.errOut.String() != want {
+		t.Fatalf("watch stderr = %q, want %q", watchSinks.errOut.String(), want)
+	}
+
+	var stdSinks sinks
+	stdRes := f.r.Run([]string{"sleep", "60"}, nil, stdSinks.stdout, stdSinks.stderr)
+	if stdRes.Exit != ExitTimeout || !stdRes.TimedOut {
+		t.Fatalf("standard timeout result: %+v", stdRes)
+	}
+	if want := "github-broker: gh ran past 5m0s and was stopped\n"; stdSinks.errOut.String() != want {
+		t.Fatalf("standard stderr = %q, want %q", stdSinks.errOut.String(), want)
+	}
+
+	if len(gotDurations) != 2 || gotDurations[0] != WatchCallTimeout || gotDurations[1] != CallTimeout {
+		t.Fatalf("recorded timer durations = %v, want [%s %s]", gotDurations, WatchCallTimeout, CallTimeout)
+	}
+}

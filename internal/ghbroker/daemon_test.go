@@ -839,3 +839,59 @@ func TestPredictionDivergenceOnlyForEqualInputs(t *testing.T) {
 		t.Fatalf("expired prediction should not emit prediction-diverged, got %d", len(got))
 	}
 }
+
+func TestServeAppliesWatchTimeoutAndAudits(t *testing.T) {
+	f := newBrokerFixture(t, "2.101.0")
+	var gotDurations []time.Duration
+	f.b.runner.afterFunc = func(d time.Duration, fn func()) func() bool {
+		gotDurations = append(gotDurations, d)
+		go fn()
+		return func() bool { return false }
+	}
+	if err := os.WriteFile(f.b.runner.GhPath, []byte("#!/bin/sh\nexec sleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name        string
+		argv        []string
+		wantTimeout time.Duration
+		wantErr     string
+	}{
+		{
+			name:        "run watch",
+			argv:        []string{"run", "watch", "123", "-R", "o/r"},
+			wantTimeout: WatchCallTimeout,
+			wantErr:     "github-broker: gh ran past 30m0s and was stopped\n",
+		},
+		{
+			name:        "pr checks --watch",
+			argv:        []string{"pr", "checks", "42", "--watch", "-R", "o/r"},
+			wantTimeout: WatchCallTimeout,
+			wantErr:     "github-broker: gh ran past 30m0s and was stopped\n",
+		},
+		{
+			name:        "pr checks without --watch",
+			argv:        []string{"pr", "checks", "42", "-R", "o/r"},
+			wantTimeout: CallTimeout,
+			wantErr:     "github-broker: gh ran past 5m0s and was stopped\n",
+		},
+	}
+
+	for i, tc := range cases {
+		code, _, errOut := f.serve(t, Request{Argv: tc.argv})
+		if code != ExitTimeout {
+			t.Fatalf("%s: exit = %d, want %d (stderr=%q)", tc.name, code, ExitTimeout, errOut)
+		}
+		if errOut != tc.wantErr {
+			t.Fatalf("%s: stderr = %q, want %q", tc.name, errOut, tc.wantErr)
+		}
+		if len(gotDurations) != i+1 || gotDurations[i] != tc.wantTimeout {
+			t.Fatalf("%s: applied timeout = %v, want %s", tc.name, gotDurations, tc.wantTimeout)
+		}
+		ev := lastAudit(t)
+		if ev.Outcome != "ran" || ev.Exit == nil || *ev.Exit != ExitTimeout {
+			t.Fatalf("%s: audit = %+v, want outcome=ran exit=%d", tc.name, ev, ExitTimeout)
+		}
+	}
+}

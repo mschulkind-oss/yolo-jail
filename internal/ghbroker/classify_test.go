@@ -610,3 +610,29 @@ func TestServeGivesAURLArgumentAnExplicitRepository(t *testing.T) {
 		t.Fatalf("code %d out %q err %q", code, out, errOut)
 	}
 }
+
+func TestClassifyWatchForms(t *testing.T) {
+	cases := []struct {
+		name    string
+		argv    string
+		outcome Outcome
+		watch   bool
+	}{
+		{name: "run watch with id", argv: "run watch 123 -R o/r", outcome: OutcomeStanding, watch: true},
+		{name: "run watch bare", argv: "run watch -R o/r", outcome: OutcomeStanding, watch: true},
+		{name: "pr checks --watch", argv: "pr checks 42 --watch -R o/r", outcome: OutcomeStanding, watch: true},
+		{name: "pr checks without --watch", argv: "pr checks 42 -R o/r", outcome: OutcomeStanding, watch: false},
+		{name: "run watch --help", argv: "run watch --help", outcome: OutcomeStanding, watch: false},
+		{name: "pr checks --watch --help", argv: "pr checks --watch --help", outcome: OutcomeStanding, watch: false},
+		{name: "other standing read", argv: "pr view 42 -R o/r", outcome: OutcomeStanding, watch: false},
+		{name: "write command", argv: "pr comment 42 --body hi -R o/r", outcome: OutcomeWindowed, watch: false},
+		{name: "write command with --watch in body", argv: "pr comment 42 --body --watch -R o/r", outcome: OutcomeWindowed, watch: false},
+	}
+	for _, c := range cases {
+		d := Classify(splitArgv(c.argv), "", testScope)
+		if d.Outcome != c.outcome || d.Watch != c.watch {
+			t.Errorf("%s (%q): got outcome=%q watch=%v, want outcome=%q watch=%v (reason=%q)",
+				c.name, c.argv, d.Outcome, d.Watch, c.outcome, c.watch, d.Reason)
+		}
+	}
+}

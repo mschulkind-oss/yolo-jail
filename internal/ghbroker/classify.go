@@ -52,6 +52,9 @@ type Decision struct {
 	Repos []string
 	// ReadsStdin says the canonical argv reads the forwarder's standard input.
 	ReadsStdin bool
+	// Watch says the call is one of the two standing read-only watch forms (`run watch`
+	// or `pr checks --watch`), excluding `--help` (BB-D114).
+	Watch bool
 	// AccountWide says an out-of-scope command names no repository the broker can check.
 	AccountWide bool
 }
@@ -192,10 +195,20 @@ func Classify(argv []string, fieldRepo string, scope Scope) Decision {
 	// 3. A standing set, then 4. a windowed one.
 	if isStandingRead(p, sr) {
 		d.Outcome, d.Set = OutcomeStanding, SetReadOnly
+		d.Watch = isWatchCall(p)
 		return d
 	}
 	d.Outcome, d.Set = OutcomeWindowed, SetReadWrite
 	return d
+}
+
+// isWatchCall reports whether a standing read-only parse is one of the two watch forms
+// (`run watch` or `pr checks --watch`), excluding `--help` (BB-D114).
+func isWatchCall(p *parsed) bool {
+	if p.has("help") {
+		return false
+	}
+	return p.cmd.path == "run watch" || (p.cmd.path == "pr checks" && p.has("watch"))
 }
 
 // isWorkflowRunCommand reports whether path is a command a runs grant can cover: a dispatch, a

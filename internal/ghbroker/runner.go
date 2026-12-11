@@ -36,9 +36,10 @@ import (
 
 // Limits from the design (§3.5, §4.1).
 const (
-	CallTimeout = 300 * time.Second
-	OutputCap   = 16 << 20
-	StdinCap    = 1 << 20
+	CallTimeout      = 300 * time.Second
+	WatchCallTimeout = 30 * time.Minute
+	OutputCap        = 16 << 20
+	StdinCap         = 1 << 20
 )
 
 // Exit codes the broker adds to gh's own, from sysexits.h (§3.2): none collides with gh's
@@ -68,11 +69,12 @@ type Runner struct {
 	// TokenRead says the broker holds the host token for redaction.
 	TokenRead bool
 
-	runDir  string
-	token   string
-	env     []string
-	timeout time.Duration
-	outCap  int64
+	runDir       string
+	token        string
+	env          []string
+	timeout      time.Duration
+	watchTimeout time.Duration
+	outCap       int64
 
 	// running holds the kill of every gh a Run has started and not yet reaped, keyed by its
 	// process group, so Shutdown can end them; closed says Shutdown ran, and no Run starts
@@ -84,6 +86,8 @@ type Runner struct {
 	// signalGroup sends SIGKILL to a process group; nil is syscall.Kill. A test replaces it
 	// to drop a signal the way a fork racing it drops one on macOS.
 	signalGroup func(pgid int) error
+	// afterFunc schedules a timeout callback and returns a stop function; nil uses time.AfterFunc.
+	afterFunc func(time.Duration, func()) func() bool
 }
 
 // killRetry is how often a kill re-signals gh's process group until nothing holds gh's
@@ -128,9 +132,10 @@ type RunnerOptions struct {
 	// Refuse is asked about the resolved gh, once as found and once with its symlinks
 	// resolved; a non-empty answer is why the broker will not run it, and NewRunner fails
 	// with a *RefusedGHError carrying it. nil asks nothing.
-	Refuse  func(gh string) string
-	Timeout time.Duration
-	OutCap  int64
+	Refuse       func(gh string) string
+	Timeout      time.Duration
+	WatchTimeout time.Duration
+	OutCap       int64
 }
 
 // RefusedGHError is a host gh the broker found and will not run.
@@ -148,6 +153,9 @@ func NewRunner(o RunnerOptions) (*Runner, error) {
 	}
 	if o.Timeout == 0 {
 		o.Timeout = CallTimeout
+	}
+	if o.WatchTimeout == 0 {
+		o.WatchTimeout = WatchCallTimeout
 	}
 	if o.OutCap == 0 {
 		o.OutCap = OutputCap
@@ -174,7 +182,7 @@ func NewRunner(o RunnerOptions) (*Runner, error) {
 			}
 		}
 	}
-	r := &Runner{GhPath: gh, runDir: o.RunDir, timeout: o.Timeout, outCap: o.OutCap}
+	r := &Runner{GhPath: gh, runDir: o.RunDir, timeout: o.Timeout, watchTimeout: o.WatchTimeout, outCap: o.OutCap}
 	for _, d := range []string{"config", "xdg-config", "data", "cache", "state", "cwd", "tmp"} {
 		if err := os.MkdirAll(filepath.Join(r.runDir, d), 0o700); err != nil {
 			return nil, err
@@ -321,6 +329,21 @@ type RunResult struct {
 	Truncated  bool
 }
 
+// TimeoutFor returns the call timeout for d: WatchCallTimeout (or RunnerOptions.WatchTimeout)
+// when d.Watch is true, and CallTimeout (or RunnerOptions.Timeout) otherwise (BB-D114).
+func (r *Runner) TimeoutFor(d Decision) time.Duration {
+	if d.Watch {
+		if r.watchTimeout > 0 {
+			return r.watchTimeout
+		}
+		return WatchCallTimeout
+	}
+	if r.timeout > 0 {
+		return r.timeout
+	}
+	return CallTimeout
+}
+
 // Run runs gh with the canonical argv, feeding stdin, and streams its stdout and stderr to
 // the two sinks through the redactor. Output past the cap is cut, with a last stderr line
 // saying so; a call past the timeout is killed with exit 124.
@@ -328,8 +351,25 @@ func (r *Runner) Run(argv []string, stdin []byte, stdout, stderr func([]byte)) R
 	return r.RunContext(context.Background(), argv, stdin, stdout, stderr)
 }
 
+// RunWithTimeout runs gh like Run, bounding the call by timeout instead of the runner's
+// default CallTimeout (when timeout <= 0, the runner's default timeout is used).
+func (r *Runner) RunWithTimeout(timeout time.Duration, argv []string, stdin []byte, stdout, stderr func([]byte)) RunResult {
+	return r.RunContextWithTimeout(context.Background(), timeout, argv, stdin, stdout, stderr)
+}
+
 // RunContext bounds a serialized write dispatch by its authorization deadline.
 func (r *Runner) RunContext(ctx context.Context, argv []string, stdin []byte, stdout, stderr func([]byte)) RunResult {
+	return r.RunContextWithTimeout(ctx, r.timeout, argv, stdin, stdout, stderr)
+}
+
+// RunContextWithTimeout runs gh under ctx with an explicit call timeout.
+func (r *Runner) RunContextWithTimeout(ctx context.Context, timeout time.Duration, argv []string, stdin []byte, stdout, stderr func([]byte)) RunResult {
+	if timeout <= 0 {
+		timeout = r.timeout
+		if timeout <= 0 {
+			timeout = CallTimeout
+		}
+	}
 	if ctx.Err() != nil {
 		return RunResult{Exit: ExitTempFail}
 	}
@@ -454,8 +494,14 @@ func (r *Runner) RunContext(ctx context.Context, argv []string, stdin []byte, st
 	go pump(outPipe, outRed)
 	go pump(errPipe, errRed)
 
+	after := r.afterFunc
+	if after == nil {
+		after = func(d time.Duration, fn func()) func() bool {
+			return time.AfterFunc(d, fn).Stop
+		}
+	}
 	timedOut := false
-	timer := time.AfterFunc(r.timeout, func() {
+	stopTimer := after(timeout, func() {
 		mu.Lock()
 		timedOut = true
 		mu.Unlock()
@@ -464,7 +510,7 @@ func (r *Runner) RunContext(ctx context.Context, argv []string, stdin []byte, st
 	cancelKill := context.AfterFunc(ctx, kill)
 	wg.Wait()
 	cancelKill()
-	timer.Stop()
+	stopTimer()
 	kmu.Lock()
 	stopKilling = true
 	kmu.Unlock()
@@ -480,7 +526,7 @@ func (r *Runner) RunContext(ctx context.Context, argv []string, stdin []byte, st
 	}
 	if res.TimedOut {
 		res.Exit = ExitTimeout
-		stderr([]byte(fmt.Sprintf("github-broker: gh ran past %s and was stopped\n", r.timeout)))
+		stderr([]byte(fmt.Sprintf("github-broker: gh ran past %s and was stopped\n", timeout)))
 	}
 	return res
 }
