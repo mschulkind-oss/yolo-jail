@@ -362,13 +362,42 @@ func (l *Log) Note(name, detail string) {
 // package's one structural reading of a lone start — "this is where it hung" —
 // has to keep meaning exactly that, so a lone END is the honest asymmetry.
 func (l *Log) Record(name string, dur time.Duration) {
+	l.record(name, dur, SpanID{}, nil, false)
+}
+
+// RecordWith is Record with attributes, bounded by MaxAttrs and MaxAttrValueBytes, which ride
+// on the recorded end event (the trace's record line).
+func (l *Log) RecordWith(name string, dur time.Duration, attrs ...Attr) {
+	l.record(name, dur, SpanID{}, attrs, false)
+}
+
+// RecordChild is RecordWith for a completed interval that belongs inside s: the event's Parent is
+// s's id. No-op on a nil Span (and with a nil Log's Span, which is nil).
+func (s *Span) RecordChild(name string, dur time.Duration, attrs ...Attr) {
+	if s == nil {
+		return
+	}
+	s.l.record(name, dur, s.id, attrs, s.traceOnly)
+}
+
+func (l *Log) record(name string, dur time.Duration, parent SpanID, attrs []Attr, traceOnly bool) {
 	if !l.enabled() {
 		return
 	}
 	l.mu.Lock()
-	e := Event{Kind: KindEnd, Name: name, At: l.now(), Dur: dur, Recorded: true}
+	e := Event{Kind: KindEnd, Name: name, At: l.now(), Dur: dur, Recorded: true, Parent: parent, Attrs: boundAttrs(attrs)}
 	if !l.trace.IsZero() {
 		e.Span = newSpanID()
+	}
+	if traceOnly {
+		independent := append([]Sink(nil), l.traceSinks...)
+		l.mu.Unlock()
+		for _, sink := range independent {
+			if sink != nil {
+				sink(e)
+			}
+		}
+		return
 	}
 	l.events = append(l.events, e)
 	legacy, independent := l.sinks, l.traceSinks

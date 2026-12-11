@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -394,5 +395,53 @@ func TestTraceContextReachesAChildProcessThroughItsEnvironment(t *testing.T) {
 	}
 	if len(got) != 3 || got[1].Name != "helper.work" || got[2].K != "end" {
 		t.Errorf("the child recorded its span into its own file:\n%s", strings.Join(raw, "\n"))
+	}
+}
+
+func TestRecordWithAndRecordChildCarryParentDurAndBoundedAttrs(t *testing.T) {
+	root := t.TempDir()
+	c := newFakeClock()
+	tr := MintTrace()
+	l := NewTraced(c.Now, tr, TraceSink(root, "launcher", tr, &bytes.Buffer{}))
+
+	sp := l.Span("parent")
+	attrs := []Attr{{Key: "a", Value: "1"}, {Key: "big", Value: strings.Repeat("x", MaxAttrValueBytes+50)}, {Key: "", Value: "dropped"}}
+	for i := 0; i < MaxAttrs+3; i++ {
+		attrs = append(attrs, Attr{Key: fmt.Sprintf("k%d", i), Value: "v"})
+	}
+	sp.RecordChild("child", 40*time.Millisecond, attrs...)
+	l.RecordWith("top", 7*time.Millisecond, Attr{Key: "n", Value: "v"})
+	sp.End()
+
+	got, raw := readLines(t, laneFile(root, tr, "launcher"))
+	if len(got) != 5 {
+		t.Fatalf("want lane + 4 events, got:\n%s", strings.Join(raw, "\n"))
+	}
+	start, child, top := got[1], got[2], got[3]
+	if child.K != "record" || child.Parent != start.Span || child.Dur == nil || *child.Dur != int64(40*time.Millisecond) {
+		t.Errorf("RecordChild line wrong: %s", raw[2])
+	}
+	if len(child.Attrs) > MaxAttrs || len(child.Attrs["big"]) > MaxAttrValueBytes || child.Attrs["a"] != "1" {
+		t.Errorf("attrs not bounded: %s", raw[2])
+	}
+	if _, ok := child.Attrs[""]; ok {
+		t.Errorf("keyless attr kept: %s", raw[2])
+	}
+	if top.K != "record" || top.Parent != "" || top.Attrs["n"] != "v" || *top.Dur != int64(7*time.Millisecond) {
+		t.Errorf("RecordWith line wrong: %s", raw[3])
+	}
+}
+
+func TestRecordWithAndRecordChildAreNilSafeAndNoopWhenDisabled(t *testing.T) {
+	var nl *Log
+	nl.RecordWith("x", time.Second, Attr{Key: "a", Value: "b"})
+	nl.Span("s").RecordChild("x", time.Second)
+	var ns *Span
+	ns.RecordChild("x", time.Second)
+	off := Disabled()
+	off.RecordWith("x", time.Second)
+	off.Span("s").RecordChild("x", time.Second)
+	if _, ok := off.LastEvent("x"); ok {
+		t.Errorf("a disabled Log recorded an event")
 	}
 }
