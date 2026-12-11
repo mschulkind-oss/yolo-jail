@@ -783,6 +783,21 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 	floors := floorStageFor(opts.HostPackRoot, met)
 	programs := programReadinessStageFor(opts.HostPackRoot, home, opts.Workspace,
 		homes.Home, loginPath, config.MergeMiseTools(opts.Config), env)
+	// THE NO-OP FAST PATH (provisionstate.go, MPP-D4): a stage the receipt proves has nothing to do
+	// is skipped. Asked here, host-side, beside the other stage-admission checks the pure plan
+	// builder cannot make; it fails closed on every doubt and on YOLO_LAUNCH_UPDATE=1.
+	update := deps.Getenv != nil && deps.Getenv(paths.LaunchUpdateEnv) == "1"
+	if v, ok := env.Get(paths.LaunchUpdateEnv); ok && asStr(v) == "1" {
+		update = true
+	}
+	npmPrefix := ""
+	if v, ok := env.Get("NPM_CONFIG_PREFIX"); ok {
+		npmPrefix = asStr(v)
+	}
+	fastPath := provisionFastPathFor(provisionInputs{
+		Workspace: opts.Workspace, PackRoot: opts.HostPackRoot, MiseTools: config.MergeMiseTools(opts.Config),
+		NpmPrefix: npmPrefix, MiseDataDir: SandboxMiseData(homes.Machine), Home: home, PathIsDir: deps.PathIsDir,
+	}, update, floors, programs)
 	// THE STAGED OVERLAY'S CURRENCY, asked here for floorStageFor's reason: it reads the staging
 	// root, and the plan builder below is pure. The plan keys the staged copy on the same
 	// spelling (cnameFor of the resolved workspace).
@@ -791,7 +806,7 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 	return BuildRunPlanWithStages(opts.Workspace, opts.Config, opts.Agents, opts.AgentArgv,
 		selfExe, opts.HostPackRoot, overlay, opts.HostCtx, env, darwin,
 		opts.BlockedTools, opts.JailDaemons, floors, programs,
-		PlanSession{ID: opts.SessionID, LaunchID: opts.LaunchID, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
+		PlanSession{ID: opts.SessionID, FastPath: fastPath, LaunchID: opts.LaunchID, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
 			Fonts: opts.Fonts, Mode: opts.Mode, Unconfined: opts.Unconfined, HostHome: opts.HostHome, HostUser: opts.HostUser,
 			DarwinUserTempDir: deps.darwinUserTempDir(opts.Mode), SharedTmp: opts.SharedTmp})
 }
@@ -818,11 +833,17 @@ func programReadinessStageFor(packRoot, home, workspace, workspaceHome, loginPat
 	if value, ok := sandboxEnv.Get("NPM_CONFIG_PREFIX"); ok {
 		vars["NPM_CONFIG_PREFIX"] = asStr(value)
 	}
-	missing, err := entrypoint.MissingProgramReadiness(vars, home, workspace, workspaceHome)
+	probes, err := entrypoint.ProgramReadinessProbes(vars, home, workspace, workspaceHome)
 	if err != nil {
 		return ProgramReadinessStage{Unknown: err.Error()}
 	}
-	return ProgramReadinessStage{Missing: missing}
+	var missing []string
+	for _, p := range probes {
+		if !p.Present {
+			missing = append(missing, p.Who)
+		}
+	}
+	return ProgramReadinessStage{Missing: missing, Probes: probes}
 }
 
 // printCacheRelocations is the cache relocations' disclosure: one line per relocation, the link
@@ -1521,7 +1542,13 @@ func RunMacosUser(deps Deps, opts Options) int {
 	// the agent (docs/reference/macos-user-provisioning.md, "The stage"). Confined under the same
 	// Seatbelt profile the agent gets, which step 2 already installed; empty when the
 	// config declares no tools, and then this costs nothing at all.
-	steps.begin("provision")
+	if plan.ProvisionSkipped {
+		steps.beginWith("provision", perf.Attr{Key: "skipped", Value: "true"}, perf.Attr{Key: "reason", Value: "noop_fast_path"})
+	} else {
+		steps.begin("provision")
+	}
+	plan.provisionSpan = steps.open
+	recordProvisionProbes(plan.provisionSpan, plan.ProvisionFast)
 	provisioned := len(plan.ProvisionArgv) == 0 || runProvisionStage(deps, out, plan)
 	// A SIGNAL DURING THE STAGE ENDS THE LAUNCH whatever the stage reported: a stage it cut short
 	// may have written no marker, which runProvisionStage reads as "never ran" and launches
@@ -1706,8 +1733,13 @@ type launchSteps struct {
 }
 
 func (s *launchSteps) begin(step string) {
+	s.beginWith(step)
+}
+
+// beginWith is begin with attributes on the step's start line.
+func (s *launchSteps) beginWith(step string, attrs ...perf.Attr) {
 	s.open.End()
-	s.open = s.log.Span("macos_user." + step)
+	s.open = s.log.SpanWith("macos_user."+step, attrs...)
 }
 
 func (s *launchSteps) end() {
@@ -2052,8 +2084,18 @@ func runCacheRelocationProbes(deps Deps, out printer, probes []CacheRelocationPr
 func runProvisionStage(deps Deps, out printer, plan RunPlan) bool {
 	log := provision.StartupLog(plan.Workspace)
 	cleared := deps.RemoveFile != nil && deps.RemoveFile(log)
+	perfLog := clearProvisionPerf(deps, plan.Workspace)
 	rc := deps.Run(plan.ProvisionArgv)
+	recordProvisionPerf(deps, plan.provisionSpan, perfLog)
 	if rc == 0 {
+		// The stage's status is 0 on every failure it survives, so the receipt is written only when
+		// this launch's log is readable and carries no failure marker; anything else leaves the
+		// next launch to run the stage (provisionstate.go).
+		if cleared && deps.ReadFile != nil {
+			if body, ok := deps.ReadFile(log); ok && !strings.Contains(body, provision.FailedMarker) {
+				writeProvisionState(plan.Workspace, plan.ProvisionFast, plan.ProvisionPrograms.Probes)
+			}
+		}
 		return true
 	}
 	if rc == provision.StageYoloMissingStatus {

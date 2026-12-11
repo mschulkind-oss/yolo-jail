@@ -250,6 +250,9 @@ type ProgramReadinessStage struct {
 	Missing  []string
 	Unknown  string
 	Disabled bool
+	// Probes is each selected program as the host found it (entrypoint.ProgramReadinessProbes), for
+	// the no-op fast path's receipt (provisionstate.go). Empty when the host made no probe.
+	Probes []entrypoint.ProgramProbe
 }
 
 // Needed reports whether the host needs the stage to establish program readiness.

@@ -17,6 +17,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/nativehome"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/provision"
 	"github.com/mschulkind-oss/yolo-jail/internal/repoinstr"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -134,7 +135,14 @@ type RunPlan struct {
 	// (FloorStage, AR-L3), carried so the dry run can say why the stage runs or is skipped.
 	ProvisionFloors   FloorStage
 	ProvisionPrograms ProgramReadinessStage
-	LaunchArgv        []string
+	// ProvisionFast is the no-op fast path's answer. ProvisionSkipped is true when the stage was
+	// needed on its face and the fast path proved it current, so ProvisionArgv is empty.
+	ProvisionFast    ProvisionFastPath
+	ProvisionSkipped bool
+	// provisionSpan is the macos_user.provision span the stage's child spans hang under, set by
+	// RunMacosUser at the step; nil records nothing.
+	provisionSpan *perf.Span
+	LaunchArgv    []string
 	// JailDaemonArgv is the CONFINED supervisor (jaildaemon.go): `yolo-jaild supervise`
 	// under the session's Seatbelt profile, reading DaemonEnvFile. nil when the launch
 	// handed this backend no daemon to run, which is the common case and costs nothing.
@@ -475,6 +483,9 @@ func BuildRunPlan(workspace string, cfg *jsonx.OrderedMap, agents, agentArgv []s
 // (cabundle.go; the zero value composes none).
 type PlanSession struct {
 	ID string
+	// FastPath is the host's no-op fast-path answer (provisionstate.go): a Hit skips the confined
+	// provisioning stage, and its Digest is what the receipt is written from after a clean stage.
+	FastPath ProvisionFastPath
 	// LaunchID is the unified launch id (L-<UTC>-<hash>, JH-D5/JH-D6) minted by the launcher,
 	// exported as YOLO_LAUNCH_ID into the guest environment.
 	LaunchID string
@@ -1043,7 +1054,9 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	// crossing decided at the top of this function.
 	var provisionArgv []string
 	provisionScriptPath := ""
-	if ProvisionNeeded(cfg, floors) || programs.Needed() {
+	provisionWanted := ProvisionNeeded(cfg, floors) || programs.Needed()
+	provisionSkipped := provisionWanted && session.FastPath.Hit
+	if provisionWanted && !provisionSkipped {
 		provisionScriptPath = ProvisionBootstrapScript(homes.Home)
 		// The console line's color is the NO_COLOR half of the one gate (tty.NoColor), read
 		// from the env this stage will run in — the forwarded host value (MacosSandboxEnv), or
@@ -1276,6 +1289,8 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 		ProvisionScriptPath:      provisionScriptPath,
 		ProvisionFloors:          floors,
 		ProvisionPrograms:        programs,
+		ProvisionFast:            session.FastPath,
+		ProvisionSkipped:         provisionSkipped,
 		LaunchArgv:               launchArgv,
 		IOPriority:               ioPriority,
 		SessionGuard:             guard,

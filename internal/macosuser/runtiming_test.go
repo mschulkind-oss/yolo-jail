@@ -69,6 +69,9 @@ func TestRunMacosUserSpansEveryStepInOrder(t *testing.T) {
 	// Every span that started ended: a dangling start is a hang in the host perf log.
 	starts, ends := 0, 0
 	for _, e := range *events {
+		if e.Recorded {
+			continue // a completed interval is recorded as one end line with no start
+		}
 		switch e.Kind {
 		case perf.KindStart:
 			starts++

@@ -338,6 +338,34 @@ func allowMissingPrograms(e *Env) string {
 // may still point into a different workspace until the bootstrap runs). An error is an unknown
 // answer, so the caller starts the stage rather than silently treating it as ready.
 func MissingProgramReadiness(vars map[string]string, home, workspace, workspaceHome string) ([]string, error) {
+	probes, err := ProgramReadinessProbes(vars, home, workspace, workspaceHome)
+	if err != nil {
+		return nil, err
+	}
+	var missing []string
+	for _, p := range probes {
+		if !p.Present {
+			missing = append(missing, p.Who)
+		}
+	}
+	return missing, nil
+}
+
+// ProgramProbe is one selected launcher-backed program as the host sees it: the declaration, the
+// real binary path its install-only launcher looks for (programRealBin) and whether that path is
+// an executable file now.
+type ProgramProbe struct {
+	Bin     string
+	Who     string
+	Pack    string
+	Install packdecl.Install
+	Path    string
+	Present bool
+}
+
+// ProgramReadinessProbes is MissingProgramReadiness's per-program answer, in pack-load order. An
+// error is an unknown answer, and the caller starts the stage.
+func ProgramReadinessProbes(vars map[string]string, home, workspace, workspaceHome string) ([]ProgramProbe, error) {
 	probeVars := make(map[string]string, len(vars)+1)
 	for key, value := range vars {
 		probeVars[key] = value
@@ -363,17 +391,15 @@ func MissingProgramReadiness(vars map[string]string, home, workspace, workspaceH
 		return nil, err
 	}
 	layout, _ := darwinHomeLayoutFor(e, packs)
-	var missing []string
+	var out []ProgramProbe
 	for _, p := range readyProgramsOf(e, packs) {
 		path, err := programRealBin(e, p.inst, workspace, layout)
 		if err != nil {
 			return nil, err
 		}
-		if !isExecutableFile(path) {
-			missing = append(missing, p.Who)
-		}
+		out = append(out, ProgramProbe{Bin: p.Bin, Who: p.Who, Pack: p.Pack, Install: p.inst, Path: path, Present: isExecutableFile(path)})
 	}
-	return missing, nil
+	return out, nil
 }
 
 // programRealBin is where the install-only launcher looks for its program. npm uses the
