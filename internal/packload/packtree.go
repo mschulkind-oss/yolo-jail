@@ -218,9 +218,10 @@ func PackTreePrograms(packs []*Pack) []Fork {
 			}
 			out = append(out, Fork{
 				Pack: p.Name, Bin: c.Bin, Build: c.Build,
-				Produces:  packdecl.PackTreeProduces(c.Bin),
-				Platforms: append([]string(nil), c.Platforms...),
-				Root:      p.Root, From: c.From, Run: c.Run,
+				Produces:    packdecl.PackTreeProduces(c.Bin),
+				BuildCaches: packdecl.CloneBuildCaches(c.BuildCaches),
+				Platforms:   append([]string(nil), c.Platforms...),
+				Root:        p.Root, From: c.From, Run: c.Run,
 				NodeFloor: c.NodeFloor,
 				Prebuilts: clonePrebuilts(c.Prebuilt),
 			})

@@ -105,6 +105,9 @@ type Contribution struct {
 	// (`.local/bin/<bin>`, `.npm-global/bin/<bin>` or `go/bin/<bin>`). A build whose result
 	// misses one stores nothing: an exit status of 0 with no program is a failed build (§9).
 	Produces []string `json:"produces,omitempty"`
+	// BuildCaches declares host-side CircleCI-style keyed directory snapshots for buildable
+	// `program` and `files` contributions (`CBC-D2`). Excluded from SourceRecipe and PackTreeRecipe.
+	BuildCaches []BuildCache `json:"build_caches,omitempty"`
 	// ON `files`, `source`, `patches`, `follow`, `build` and `produces` make a PATCHED EXTENSION
 	// (docs/reference/pi-extensions.md, PPX-D1; patchedext.go): `source` and `patches` in place of
 	// `from`, `build` optional, and `produces` paths relative to the built tree rather than the
@@ -1739,6 +1742,7 @@ func (m *Manifest) InstallContributions() []Install {
 			in.ForkPatchBranchDir = c.ForkPatchBranchDir
 			in.ForkPatchBranchRepoIdentity = c.ForkPatchBranchRepoIdentity
 			in.Produces = append([]string(nil), c.Produces...)
+			in.BuildCaches = CloneBuildCaches(c.BuildCaches)
 			// A patched fork's series directory and follow rule ride along, so every reader of
 			// the program can tell a patched fork from a plain one (Install.IsPatchedFork).
 			in.Patches, in.Follow, in.PatchBranch = c.Patches, c.Follow, c.PatchBranch
@@ -1749,6 +1753,7 @@ func (m *Manifest) InstallContributions() []Install {
 			// for Refresh's reason.
 			in.PackFrom, in.PackRun, in.Build = c.From, c.Run, c.Build
 			in.Produces = PackTreeProduces(c.Bin)
+			in.BuildCaches = CloneBuildCaches(c.BuildCaches)
 			if len(c.Prebuilt) > 0 {
 				in.Prebuilt = make(map[string]PrebuiltBuild, len(c.Prebuilt))
 				for k, v := range c.Prebuilt {
@@ -5035,6 +5040,7 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 	// fork_of, source, build and produces are a fork's alone (fork.go): refused on every other
 	// kind and every other via, in `update`'s position and for its reason.
 	problems = append(problems, forkFieldPlacementProblems(label, c)...)
+	problems = append(problems, buildCachesProblems(label, c)...)
 	problems = append(problems, sourcedSkillProblems(label, c)...)
 	problems = append(problems, packTreeFieldPlacementProblems(label, c)...)
 	problems = append(problems, brewFieldPlacementProblems(label, c)...)

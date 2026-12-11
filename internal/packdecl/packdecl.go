@@ -468,9 +468,10 @@ type Install struct {
 	// An Install of this kind exists only on a BASE pack's program that the selection's fork
 	// rewrite replaced the delivery of (packload.ApplyForks); a fork pack's own contribution
 	// projects to none. The Contribution fields of the same names carry the grammar.
-	Source   string   `json:"source,omitempty"`
-	Build    string   `json:"build,omitempty"`
-	Produces []string `json:"produces,omitempty"`
+	Source      string       `json:"source,omitempty"`
+	Build       string       `json:"build,omitempty"`
+	Produces    []string     `json:"produces,omitempty"`
+	BuildCaches []BuildCache `json:"build_caches,omitempty"`
 	// Patches and Follow are a PATCHED FORK's (docs/reference/patched-forks.md): the pack-relative
 	// series directory, relative to the FORK pack's root (ForkedBy's), and the follow rule as
 	// written ("" meaning the default, "release"). Both empty for a plain fork. The Contribution

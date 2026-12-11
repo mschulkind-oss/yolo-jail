@@ -139,8 +139,9 @@ func PatchedTrees(packs []*Pack) []Fork {
 			}
 			f := Fork{
 				Pack: p.Name, Bin: c.ExtensionName(), Source: c.Source, Build: c.TreeBuild(),
-				Produces: append([]string(nil), c.Produces...),
-				Root:     p.Root, Patches: c.Patches, PatchBranch: c.PatchBranch,
+				Produces:    append([]string(nil), c.Produces...),
+				BuildCaches: packdecl.CloneBuildCaches(c.BuildCaches),
+				Root:        p.Root, Patches: c.Patches, PatchBranch: c.PatchBranch,
 				PatchBranchDir:          patchBranchDirOf(p, c.ExtensionName()),
 				PatchBranchRepoIdentity: patchBranchRepositoryOf(p, c.ExtensionName()), Follow: follow,
 				Into: c.Into, Fallback: c.Fallback,
