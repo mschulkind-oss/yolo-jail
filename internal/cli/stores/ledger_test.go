@@ -124,3 +124,31 @@ func TestGrowthNeedsTwoDatedSamples(t *testing.T) {
 			"manufactures a catastrophe", 2*time.Minute, g)
 	}
 }
+
+// TestGrowthNeedsAFullDayOfSamples pins the 24h floor: a span under a day yields
+// no rate and renders "—"; a span of a day or more yields and renders a rate.
+func TestGrowthNeedsAFullDayOfSamples(t *testing.T) {
+	now := time.Date(2026, 3, 11, 12, 0, 0, 0, time.UTC)
+	cur := Store{Sizing: SizingMeasured, Bytes: 20 << 30}
+	for _, ago := range []time.Duration{2 * time.Hour, 23 * time.Hour, 24*time.Hour - time.Second} {
+		s := Sample{At: now.Add(-ago), Sizing: SizingMeasured, Bytes: 10 << 30}
+		g := growthFrom([]Sample{s}, cur, now)
+		if g != nil {
+			t.Errorf("span %v produced a rate (%+v); want none under 24h", ago, g)
+		}
+		if got := growthCell(Store{Growth: g}); got != "—" {
+			t.Errorf("span %v rendered %q, want —", ago, got)
+		}
+	}
+	s := Sample{At: now.Add(-24 * time.Hour), Sizing: SizingMeasured, Bytes: 10 << 30}
+	g := growthFrom([]Sample{s}, cur, now)
+	if g == nil {
+		t.Fatal("a 24h span produced no rate")
+	}
+	if want := int64(10 << 30); g.BytesPerDay != want {
+		t.Errorf("rate = %d, want %d", g.BytesPerDay, want)
+	}
+	if got := growthCell(Store{Growth: g}); got != "+10.0 GiB/d (1d)" {
+		t.Errorf("rendered %q, want +10.0 GiB/d (1d)", got)
+	}
+}

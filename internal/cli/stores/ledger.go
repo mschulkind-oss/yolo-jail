@@ -178,8 +178,10 @@ func attachGrowth(rep *Report, o Options) {
 
 // minGrowthWindow is the shortest span two samples may straddle and still yield
 // a rate. Two runs a minute apart differ by noise, and dividing that noise by
-// 1/1440 of a day manufactures a number with the magnitude of a catastrophe.
-const minGrowthWindow = time.Hour
+// 1/1440 of a day manufactures a number with the magnitude of a catastrophe. A
+// sub-day span is too short for a per-day rate for the same reason, so a full
+// day of samples is required before one is shown.
+const minGrowthWindow = 24 * time.Hour
 
 // growthFrom computes a bytes-per-day rate between the OLDEST usable recorded
 // sample and this run's measurement.
