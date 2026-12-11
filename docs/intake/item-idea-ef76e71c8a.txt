@@ -1,0 +1,3 @@
+Shared /home/agent/.cache across separate container PID namespaces (YOLO-JAIL-13)
+From YOLO-JAIL-13:
+Multiple Podman jails share `/home/agent/.cache` while running in separate PID namespaces, breaking PID-liveness (`kill -0 <pid>`) temp/lock cleanup. Decide whether to isolate `/home/agent/.cache` per jail or document/enforce namespace-safe lock/temp conventions.

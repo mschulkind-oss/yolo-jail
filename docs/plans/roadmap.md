@@ -447,6 +447,15 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [OQ-SDA3](../design/shared-data-artifacts.md#OQ-SDA3) (copy-on-write fallback when cloning is
     unavailable) before expanding [the companion plan seed](../design/shared-data-artifacts-plan.md).
 
+28. [Shared `/home/agent/.cache` across separate container PID namespaces (`CPN-D1`–`CPN-D3`)](../design/cache-pid-namespace.md) —
+    document the cross-PID-namespace `kill -0 <pid>` lock/temp cleanup hazard in the in-jail persistence
+    briefing and reference/user docs (needed even under workspace isolation because `hostcas` and
+    `cache_relocations` still span PID namespaces), and settle whether Podman jails isolate
+    `/home/agent/.cache` per workspace via [`cache-isolation.md`](../design/cache-isolation.md), keep it
+    shared with documented conventions only, or isolate per launch; waits on owner ruling for
+    [OQ-CPN1](../design/cache-pid-namespace.md#OQ-CPN1) before expanding
+    [the companion plan seed](../design/cache-pid-namespace-plan.md).
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
