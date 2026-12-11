@@ -62,15 +62,18 @@ func PruneShadowedHome(globalHome string, apply bool) (bytesRemoved int64, items
 			itemsRemoved++
 
 		case lst.IsDir():
+			children, err := os.ReadDir(target)
+			if err != nil {
+				// iterdir failure: skip this entry, counting nothing.
+				continue
+			}
+			if len(children) == 0 {
+				// An already-emptied preserved anchor has nothing to reclaim.
+				continue
+			}
 			size := dirSizeBytes(target)
 			if apply {
 				failed := false
-				children, err := os.ReadDir(target)
-				if err != nil {
-					// iterdir failure
-					// this entry; treat as failed and skip counting.
-					continue
-				}
 				for _, c := range children {
 					child := filepath.Join(target, c.Name())
 					ci, cerr := os.Lstat(child)
