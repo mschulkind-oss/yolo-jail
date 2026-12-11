@@ -393,3 +393,55 @@ func TestTreeFailedNamesTheNextStepButNotOnTheDeadline(t *testing.T) {
 		t.Errorf("deadline = %q, want the frozen %q", got, want)
 	}
 }
+
+func TestWideFieldsMovesTheCommandColumnLast(t *testing.T) {
+	for _, tc := range []struct{ in, want []string }{
+		{[]string{"pid", "comm", "args", "etime", "%cpu", "%mem", "rss"}, []string{"pid", "comm", "etime", "%cpu", "%mem", "rss", "args"}},
+		{[]string{"args=CMD", "pid"}, []string{"pid", "args=CMD"}},
+		{[]string{"command", "pid", "comm"}, []string{"pid", "comm", "command"}},
+		{[]string{"pid", "comm"}, []string{"pid", "comm"}},
+		{[]string{"pid", "args"}, []string{"pid", "args"}},
+	} {
+		if got := wideFields(tc.in); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("wideFields(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	in := []string{"args", "pid"}
+	wideFields(in)
+	if in[0] != "args" {
+		t.Errorf("wideFields mutated its input: %q", in)
+	}
+}
+
+func TestJSONKeysMapAndNarrow(t *testing.T) {
+	got := jsonKeys([]string{"pid", "ucomm", "args=CMD", "etime", "%cpu", "pmem", "rss", "vsz", "comm=NAME"})
+	want := map[string]bool{"pid": true, "comm": true, "args": true, "elapsed": true, "cpu_pct": true, "mem_pct": true, "rss_kb": true}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("jsonKeys = %v, want %v", got, want)
+	}
+	if got := jsonKeys([]string{"vsz", "tty"}); len(got) != 0 {
+		t.Errorf("unknown keywords were kept: %v", got)
+	}
+	if k := jsonKeyOf("command"); k != "args" {
+		t.Errorf("command maps to %q, want args", k)
+	}
+}
+
+// A command line holding <, > or & is emitted verbatim, not as <.
+func TestEncodeJSONDoesNotEscapeHTML(t *testing.T) {
+	a := "a <b> & c"
+	out, err := encodeJSON([]jsonProc{{Args: &a}})
+	if err != nil || out != `[{"args":"a <b> & c"}]`+"\n" {
+		t.Errorf("encodeJSON = %q, %v", out, err)
+	}
+}
+
+func TestScalarKeywordsAsksPpidOnlyWhenTheIdentityDidNot(t *testing.T) {
+	keys := map[string]bool{"ppid": true, "elapsed": true, "rss_kb": true, "args": true}
+	if kws, _ := scalarKeywords(keys, true); !reflect.DeepEqual(kws, []string{"ppid", "etime", "rss"}) {
+		t.Errorf("kws = %q", kws)
+	}
+	if kws, _ := scalarKeywords(keys, false); !reflect.DeepEqual(kws, []string{"etime", "rss"}) {
+		t.Errorf("tree kws = %q", kws)
+	}
+}

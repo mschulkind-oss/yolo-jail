@@ -288,18 +288,79 @@ func BuildHandler(cfg Config) hostservice.Handler {
 			return
 		}
 
+		format, wide, bad := requestOptions(s)
+		if bad != "" {
+			s.Stderr(bad)
+			s.Exit(2)
+			return
+		}
+		if format == formatJSON {
+			switch mode {
+			case "list", "tree", "pid":
+				handleJSON(s, mode, visible, fields, d, treeSecs, notCovered)
+				return
+			}
+		}
+
 		switch mode {
 		case "list":
-			handleList(s, visible, fields, d)
+			handleList(s, visible, fields, d, wide)
 		case "tree":
-			handleTree(s, visible, d, treeSecs)
+			handleTree(s, visible, d, treeSecs, wide)
 		case "pid":
-			handlePid(s, visible, fields, d, notCovered)
+			handlePid(s, visible, fields, d, notCovered, wide)
 		default:
 			s.Stderr("unknown mode: " + pytext.Repr(mode) + "\n")
 			s.Exit(2)
 		}
 	}
+}
+
+// The two optional request keys beside "mode" (YP-D2): "format" and "wide".
+const (
+	formatTable = "table"
+	formatJSON  = "json"
+)
+
+// requestOptions reads the optional "format" (absent, null or "" is table; "table" or
+// "json") and "wide" (absent or null is false; a boolean). bad is the stderr text for a
+// value of any other type or spelling, naming the valid ones; the caller exits 2.
+func requestOptions(s *hostservice.Session) (format string, wide bool, bad string) {
+	format = formatTable
+	if v, ok := s.Get("format"); ok && v != nil {
+		str, isStr := v.(string)
+		switch {
+		case isStr && (str == "" || str == formatTable):
+		case isStr && str == formatJSON:
+			format = formatJSON
+		default:
+			return "", false, "unknown format: " + pytext.Repr(pyStr(v)) + " (expected \"table\" or \"json\")\n"
+		}
+	}
+	if v, ok := s.Get("wide"); ok && v != nil {
+		b, isBool := v.(bool)
+		if !isBool {
+			return "", false, "invalid wide: " + pytext.Repr(pyStr(v)) + " (expected true or false)\n"
+		}
+		wide = b
+	}
+	return format, wide, ""
+}
+
+// wideFields is the field list for a wide table: the same columns with every command
+// column (args, command, with or without a `=header`) moved to the END, the only
+// position in which ps lets it grow past its fixed width (YP-D4).
+func wideFields(fields []string) []string {
+	out := make([]string, 0, len(fields))
+	var last []string
+	for _, f := range fields {
+		if k, _, _ := strings.Cut(f, "="); k == "args" || k == "command" {
+			last = append(last, f)
+			continue
+		}
+		out = append(out, f)
+	}
+	return append(out, last...)
 }
 
 // pyStrOrList implements str(mode or "list"): if the value is falsy (absent,
@@ -361,13 +422,20 @@ func pyStr(v any) string {
 // handleList runs `ps -o <fields> -C <comm>...` with an allowlist.
 // list branch: argv = ["ps","-o",joined] + ["-C",comm] for each sorted comm;
 // allowlist = visible ∪ {"ps","-o","-C",joined}. BSD ps has no -C: handleListBSD.
-func handleList(s *hostservice.Session, visible map[string]struct{}, fields []string, d dialect) {
+func handleList(s *hostservice.Session, visible map[string]struct{}, fields []string, d dialect, wide bool) {
+	if wide {
+		fields = wideFields(fields)
+	}
 	if d == bsdPS {
-		handleListBSD(s, visible, fields)
+		handleListBSD(s, visible, fields, wide)
 		return
 	}
 	joined := strings.Join(fields, ",")
-	argv := []string{"ps", "-o", joined}
+	argv := []string{"ps"}
+	if wide {
+		argv = append(argv, "-ww")
+	}
+	argv = append(argv, "-o", joined)
 	comms := sortedKeys(visible)
 	for _, comm := range comms {
 		argv = append(argv, "-C", comm)
@@ -376,7 +444,7 @@ func handleList(s *hostservice.Session, visible map[string]struct{}, fields []st
 	for c := range visible {
 		allow[c] = struct{}{}
 	}
-	for _, k := range []string{"ps", "-o", "-C", joined} {
+	for _, k := range []string{"ps", "-o", "-C", joined, "-ww"} {
 		allow[k] = struct{}{}
 	}
 	s.ExecAllowlisted(func(*jsonx.OrderedMap) []string { return argv }, allow, nil, 30_000_000_000)
@@ -397,7 +465,7 @@ func handleList(s *hostservice.Session, visible map[string]struct{}, fields []st
 //
 // No match keeps GNU's answer, the column header and exit 1, which is what
 // `ps -o … -C <comm>` prints when nothing has that name (bsdHeaderOnly).
-func handleListBSD(s *hostservice.Session, visible map[string]struct{}, fields []string) {
+func handleListBSD(s *hostservice.Session, visible map[string]struct{}, fields []string, wide bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), psDeadlineSeconds*time.Second)
 	defer cancel()
 	procs, notListed, err := bsdSnapshot(ctx, psDeadlineSeconds, bsdListSnapshotArgv, false)
@@ -450,6 +518,10 @@ func handleListBSD(s *hostservice.Session, visible map[string]struct{}, fields [
 	pidList := strings.Join(pids, ",")
 	argv := []string{"ps", "-o", joined, "-p", pidList}
 	allow := map[string]struct{}{"ps": {}, "-o": {}, joined: {}, "-p": {}, pidList: {}}
+	if wide {
+		argv = append([]string{"ps", "-ww"}, argv[1:]...)
+		allow["-ww"] = struct{}{}
+	}
 	s.ExecAllowlisted(func(*jsonx.OrderedMap) []string { return argv }, allow, nil, psDeadlineSeconds*time.Second)
 }
 
@@ -502,7 +574,7 @@ func bsdFields(fields []string) []string {
 //
 // A pid whose name the grant does not cover is refused with notCovered (grants.go),
 // exit 64, and its name is not said, since an ungranted name is invisible.
-func handlePid(s *hostservice.Session, visible map[string]struct{}, fields []string, d dialect, notCovered string) {
+func handlePid(s *hostservice.Session, visible map[string]struct{}, fields []string, d dialect, notCovered string, wide bool) {
 	pidV, ok := s.Get("pid")
 	pid, isInt := asIntStrict(pidV)
 	if !ok || !isInt {
@@ -529,11 +601,18 @@ func handlePid(s *hostservice.Session, visible map[string]struct{}, fields []str
 	if d == bsdPS {
 		fields = bsdFields(fields)
 	}
+	if wide {
+		fields = wideFields(fields)
+	}
 	joined := strings.Join(fields, ",")
 	pidStr := strconv.Itoa(pid)
 	argv := []string{"ps", "-o", joined, "-p", pidStr}
 	allow := map[string]struct{}{
 		"ps": {}, "-o": {}, joined: {}, "-p": {}, pidStr: {}, comm: {},
+	}
+	if wide {
+		argv = []string{"ps", "-ww", "-o", joined, "-p", pidStr}
+		allow["-ww"] = struct{}{}
 	}
 	// argv_positions = all positions.
 	positions := map[int]struct{}{}

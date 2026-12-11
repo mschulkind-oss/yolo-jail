@@ -1179,3 +1179,407 @@ func TestBlackboxBSDListModeMatchesLongNamesAsGNUDoes(t *testing.T) {
 		})
 	}
 }
+
+// ── --wide and --format json (YP-D2, YP-D3, YP-D4) ─────────────────────────────────
+
+// answerPS is a fake ps that answers each query whose argv ("$*") is a key of answers with
+// that text, and records the rest as "ARGS: …" so an unexpected query shows in the output.
+func answerPS(t *testing.T, answers map[string]string) string {
+	t.Helper()
+	var b strings.Builder
+	b.WriteString("case \"$*\" in\n")
+	for args, out := range answers {
+		b.WriteString("  " + shquote.Quote(args) + ") printf '%s' " + shquote.Quote(out) + " ;;\n")
+	}
+	b.WriteString("  *) echo \"UNEXPECTED: $*\" ;;\nesac\n")
+	return fakePS(t, b.String())
+}
+
+// runningProc starts a process of the named program and returns its pid, so a GNU arm
+// that names a pid through /proc/<pid>/comm sees a real one.
+func runningProc(t *testing.T, name string, args ...string) int {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("GNU arm names a pid through /proc/<pid>/comm; procfs is Linux-only")
+	}
+	c := exec.Command(name, args...)
+	if name == "cat" {
+		c.Stdin = nil
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Stdin = r
+		t.Cleanup(func() { w.Close(); r.Close() })
+	}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Process.Kill(); _, _ = c.Process.Wait() })
+	return c.Process.Pid
+}
+
+func TestBlackboxInvalidFormatOrWideExits2(t *testing.T) {
+	withHostOS(t, "linux")
+	ps := fakePS(t, "echo \"ARGS: $*\"\n")
+	ep, stop := startDaemon(t, settings(t, `{"view":["sway"],"fields":["pid"]}`), ps)
+	defer stop()
+	for _, tc := range []struct {
+		name string
+		req  map[string]any
+		want string
+	}{
+		{"unknown format", map[string]any{"mode": "list", "format": "yaml"}, "unknown format: 'yaml' (expected \"table\" or \"json\")\n"},
+		{"numeric format", map[string]any{"mode": "list", "format": 5}, "unknown format: '5' (expected \"table\" or \"json\")\n"},
+		{"boolean format", map[string]any{"mode": "tree", "format": true}, "unknown format: 'True' (expected \"table\" or \"json\")\n"},
+		{"string wide", map[string]any{"mode": "list", "wide": "yes"}, "invalid wide: 'yes' (expected true or false)\n"},
+		{"numeric wide", map[string]any{"mode": "pid", "pid": 1, "wide": 1}, "invalid wide: '1' (expected true or false)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, errOut, rc := query(t, ep, tc.req)
+			if rc != 2 || len(out) != 0 || string(errOut) != tc.want {
+				t.Errorf("rc %d out %q err %q, want rc 2, no stdout, err %q", rc, out, errOut, tc.want)
+			}
+		})
+	}
+	if calls := psCalls(ps); len(calls) != 0 {
+		t.Errorf("a rejected request ran ps: %q", calls)
+	}
+}
+
+// TestBlackboxDefaultFormatSpellingsAreTheDefaultTable: absent, null, "" and "table" are
+// one request, and so are absent, null and false for "wide".
+func TestBlackboxDefaultFormatSpellingsAreTheDefaultTable(t *testing.T) {
+	withHostOS(t, "linux")
+	ps := fakePS(t, "echo \"ARGS: $*\"\n")
+	ep, stop := startDaemon(t, settings(t, `{"view":["sway"],"fields":["pid","args","comm"]}`), ps)
+	defer stop()
+	for _, extra := range []map[string]any{
+		{}, {"format": nil}, {"format": ""}, {"format": "table"}, {"wide": nil}, {"wide": false},
+	} {
+		req := map[string]any{"mode": "list"}
+		for k, v := range extra {
+			req[k] = v
+		}
+		out, _, rc := query(t, ep, req)
+		if want := "ARGS: -o pid,args,comm -C sway\n"; rc != 0 || string(out) != want {
+			t.Errorf("%v = rc %d out %q, want the unchanged table %q", extra, rc, out, want)
+		}
+	}
+}
+
+func TestBlackboxWideTableGNU(t *testing.T) {
+	withHostOS(t, "linux")
+	ps := fakePS(t, "echo \"ARGS: $*\"\n")
+	ep, stop := startDaemon(t, settings(t, `{"view":["sleep"],"fields":["pid","args=CMD","comm","etime"]}`), ps)
+	defer stop()
+
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "list", "wide": true})
+	if want := "ARGS: -ww -o pid,comm,etime,args=CMD -C sleep\n"; rc != 0 || string(out) != want {
+		t.Errorf("wide list = rc %d out %q (stderr=%q), want %q", rc, out, errOut, want)
+	}
+
+	out, errOut, rc = query(t, ep, map[string]any{"mode": "tree", "wide": true})
+	if rc != 0 {
+		t.Errorf("wide tree = rc %d out %q (stderr=%q)", rc, out, errOut)
+	}
+	out, errOut, rc = query(t, ep, map[string]any{"mode": "tree"})
+	if rc != 0 {
+		t.Errorf("tree = rc %d out %q (stderr=%q)", rc, out, errOut)
+	}
+	calls := psCalls(ps)
+	if got := calls[len(calls)-2]; got != "-ww -eo pid,ppid,comm,args --forest" {
+		t.Errorf("wide tree ran %q, want -ww added", got)
+	}
+	if got := calls[len(calls)-1]; got != "-eo pid,ppid,comm,args --forest" {
+		t.Errorf("default tree ran %q, want the frozen argv", got)
+	}
+	if !reflect.DeepEqual(gnuTreeArgv, []string{"ps", "-eo", "pid,ppid,comm,args", "--forest"}) {
+		t.Errorf("gnuTreeArgv was mutated: %q", gnuTreeArgv)
+	}
+}
+
+func TestBlackboxWideTablePidGNU(t *testing.T) {
+	withHostOS(t, "linux")
+	pid := runningProc(t, "sleep", "60")
+	ps := fakePS(t, "echo \"ARGS: $*\"\n")
+	ep, stop := startDaemon(t, settings(t, `{"view":["sleep"],"fields":["pid","command","comm"]}`), ps)
+	defer stop()
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "pid", "pid": pid, "wide": true})
+	if want := fmt.Sprintf("ARGS: -ww -o pid,comm,command -p %d\n", pid); rc != 0 || string(out) != want {
+		t.Errorf("wide pid = rc %d out %q (stderr=%q), want %q", rc, out, errOut, want)
+	}
+}
+
+func TestBlackboxWideTableBSD(t *testing.T) {
+	withHostOS(t, "darwin")
+	ps := bsdFake(t, "-ax -o pid=,ucomm=", "  101 sway\n", `echo "ARGS: $*"`)
+	ep, stop := startDaemon(t, settings(t, `{"view":["sway"],"fields":["pid","args","comm"]}`), ps)
+	defer stop()
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "list", "wide": true})
+	if want := "ARGS: -ww -o pid,ucomm,args -p 101\n"; rc != 0 || string(out) != want {
+		t.Errorf("BSD wide list = rc %d out %q (stderr=%q), want %q", rc, out, errOut, want)
+	}
+
+	tree := bsdFake(t, "-ax -o pid=,ppid=,ucomm=", "    1     0 launchd\n  101     1 sway\n",
+		"printf '  101 sway --config /a/very/long/path\\n'")
+	ep2, stop2 := startDaemon(t, settings(t, `{"view":["sway"]}`), tree)
+	defer stop2()
+	out, errOut, rc = query(t, ep2, map[string]any{"mode": "tree", "wide": true})
+	if rc != 0 || !strings.Contains(string(out), "sway --config /a/very/long/path") {
+		t.Errorf("BSD wide tree = rc %d out %q (stderr=%q)", rc, out, errOut)
+	}
+	calls := psCalls(tree)
+	if got := calls[len(calls)-1]; got != "-ww -o pid=,args= -p 101" {
+		t.Errorf("BSD wide tree args query = %q, want -ww added", got)
+	}
+}
+
+// The GNU JSON list: names from the fallback ps (the pids here are not in /proc), args
+// and scalars from their own queries. A pid the args query no longer knows is left out.
+func TestBlackboxJSONListGNU(t *testing.T) {
+	withHostOS(t, "linux")
+	ps := answerPS(t, map[string]string{
+		"-o pid= -C sway -C sway-bar":                                          " 999999991\n 999999992\n 999999993\n",
+		"-ww -o pid=,comm= -p 999999991,999999992,999999993":                   "999999991 sway\n999999992 sway bar\n999999993 sway\n",
+		"-ww -o pid=,args= -p 999999991,999999992,999999993":                   "999999991 sway --config \"a b\" <x> & y\n999999992 sway bar -c  two  spaces\n",
+		"-ww -o pid=,etime=,%cpu=,%mem=,rss= -p 999999991,999999992,999999993": " 999999991 01:26 0.5 1.25 2048\n 999999992 2-02:05:46 10.0 0.0 12\n 999999993 00:01 0.0 0.0 1\n",
+	})
+	ep, stop := startDaemon(t, settings(t, `{"view":["sway","sway-bar"]}`), ps)
+	defer stop()
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "list", "format": "json"})
+	want := `[{"pid":999999991,"comm":"sway","args":"sway --config \"a b\" <x> & y","elapsed":"01:26","cpu_pct":0.5,"mem_pct":1.25,"rss_kb":2048},` +
+		`{"pid":999999992,"comm":"sway bar","args":"sway bar -c  two  spaces","elapsed":"2-02:05:46","cpu_pct":10,"mem_pct":0,"rss_kb":12}]` + "\n"
+	if rc != 0 || string(out) != want {
+		t.Errorf("JSON list = rc %d\n%s\nwant\n%s\nstderr=%q\nps: %s", rc, out, want, errOut, psInvocations(ps))
+	}
+	if !json.Valid(out) {
+		t.Errorf("output is not valid JSON: %q", out)
+	}
+}
+
+// settings.fields narrows the keys, header suffixes are stripped, an unknown keyword is
+// omitted, and a query for a dropped column is never run.
+func TestBlackboxJSONListNarrowedByFields(t *testing.T) {
+	withHostOS(t, "linux")
+	ps := answerPS(t, map[string]string{
+		"-o pid= -C sway":                      "999999991\n",
+		"-ww -o pid=,comm= -p 999999991":       "999999991 sway\n",
+		"-ww -o pid=,ppid=,%cpu= -p 999999991": "999999991 7 3.5\n",
+	})
+	ep, stop := startDaemon(t, settings(t, `{"view":["sway"],"fields":["pid","comm=NAME","pcpu","ppid","vsz"]}`), ps)
+	defer stop()
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "list", "format": "json", "wide": true})
+	want := `[{"pid":999999991,"ppid":7,"comm":"sway","cpu_pct":3.5}]` + "\n"
+	if rc != 0 || string(out) != want {
+		t.Errorf("narrowed JSON list = rc %d out %q, want %q\nstderr=%q\nps: %s", rc, out, want, errOut, psInvocations(ps))
+	}
+}
+
+func TestBlackboxJSONListNoMatchIsEmptyArrayExit1(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin"} {
+		t.Run(goos, func(t *testing.T) {
+			withHostOS(t, goos)
+			ps := bsdFake(t, "-ax -o pid=,ucomm=", "  1 launchd\n", "exit 1")
+			ep, stop := startDaemon(t, settings(t, `{"view":["sway"]}`), ps)
+			defer stop()
+			out, errOut, rc := query(t, ep, map[string]any{"mode": "list", "format": "json"})
+			if rc != 1 || string(out) != "[]\n" {
+				t.Errorf("no match = rc %d out %q (stderr=%q), want rc 1 out \"[]\\n\"", rc, out, errOut)
+			}
+		})
+	}
+}
+
+// A pid listed by the identity query that has exited by the args query leaves the list.
+func TestBlackboxJSONListVanishedPidIsOmitted(t *testing.T) {
+	withHostOS(t, "linux")
+	ps := answerPS(t, map[string]string{
+		"-o pid= -C sway":                          "999999991\n999999992\n",
+		"-ww -o pid=,comm= -p 999999991,999999992": "999999991 sway\n999999992 sway\n",
+		"-ww -o pid=,args= -p 999999991,999999992": "999999992 sway -x\n",
+	})
+	ep, stop := startDaemon(t, settings(t, `{"view":["sway"],"fields":["pid","comm","args"]}`), ps)
+	defer stop()
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "list", "format": "json"})
+	if want := `[{"pid":999999992,"comm":"sway","args":"sway -x"}]` + "\n"; rc != 0 || string(out) != want {
+		t.Errorf("vanished = rc %d out %q (stderr=%q), want %q", rc, out, errOut, want)
+	}
+}
+
+func TestBlackboxJSONPidGNU(t *testing.T) {
+	withHostOS(t, "linux")
+	pid := runningProc(t, "sleep", "60")
+	p := strconv.Itoa(pid)
+	ps := answerPS(t, map[string]string{
+		"-ww -o pid=,args= -p " + p:                   p + " sleep 60 <&>\n",
+		"-ww -o pid=,etime=,%cpu=,%mem=,rss= -p " + p: p + " 00:05 0.0 0.1 900\n",
+	})
+	ep, stop := startDaemon(t, settings(t, `{"view":["sleep"]}`), ps)
+	defer stop()
+
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "pid", "pid": pid, "format": "json"})
+	want := fmt.Sprintf(`{"pid":%d,"comm":"sleep","args":"sleep 60 <&>","elapsed":"00:05","cpu_pct":0,"mem_pct":0.1,"rss_kb":900}`+"\n", pid)
+	if rc != 0 || string(out) != want {
+		t.Errorf("JSON pid = rc %d out %q (stderr=%q), want %q", rc, out, errOut, want)
+	}
+
+	// Absent.
+	out, errOut, rc = query(t, ep, map[string]any{"mode": "pid", "pid": 999999999, "format": "json"})
+	if rc != 1 || len(out) != 0 || string(errOut) != "pid 999999999 not found\n" {
+		t.Errorf("absent pid = rc %d out %q err %q", rc, out, errOut)
+	}
+}
+
+func TestBlackboxJSONPidVanishedAndUngranted(t *testing.T) {
+	withHostOS(t, "linux")
+	pid := runningProc(t, "sleep", "60")
+	p := strconv.Itoa(pid)
+	// The args query no longer knows the pid.
+	ps := answerPS(t, map[string]string{"-ww -o pid=,args= -p " + p: ""})
+	ep, stop := startDaemon(t, settings(t, `{"view":["sleep"],"fields":["pid","args"]}`), ps)
+	defer stop()
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "pid", "pid": pid, "format": "json"})
+	if rc != 1 || len(out) != 0 || string(errOut) != "pid "+p+" not found\n" {
+		t.Errorf("vanished pid = rc %d out %q err %q", rc, out, errOut)
+	}
+
+	ep2, stop2 := startDaemon(t, settings(t, `{"view":["bash-not-sleep"]}`), ps)
+	defer stop2()
+	out, errOut, rc = query(t, ep2, map[string]any{"mode": "pid", "pid": pid, "format": "json"})
+	if rc != 64 || len(out) != 0 || strings.Contains(string(errOut), "sleep") {
+		t.Errorf("ungranted pid = rc %d out %q err %q, want rc 64, nothing on stdout, the name unsaid", rc, out, errOut)
+	}
+}
+
+func TestBlackboxJSONTreeGNU(t *testing.T) {
+	withHostOS(t, "linux")
+	root := runningProc(t, "sleep", "60")
+	child := runningProc(t, "cat")
+	r, c := strconv.Itoa(root), strconv.Itoa(child)
+	pids := r + "," + c
+	ps := answerPS(t, map[string]string{
+		"-eo pid=,ppid=":               fmt.Sprintf("1 0\n%s 1\n%s %s\n99999999 1\n", r, c, r),
+		"-ww -o pid=,args= -p " + pids: r + " sleep 60\n" + c + " cat -n <file>\n",
+	})
+	ep, stop := startDaemon(t, settings(t, `{"view":["sleep"],"fields":["pid"]}`), ps)
+	defer stop()
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "tree", "format": "json"})
+	// fields does not narrow tree mode: pid, ppid, comm, args.
+	want := fmt.Sprintf(`[{"pid":%d,"ppid":1,"comm":"sleep","args":"sleep 60"},{"pid":%d,"ppid":%d,"comm":"cat","args":"cat -n <file>"}]`+"\n", root, child, root)
+	if root > child {
+		want = fmt.Sprintf(`[{"pid":%d,"ppid":%d,"comm":"cat","args":"cat -n <file>"},{"pid":%d,"ppid":1,"comm":"sleep","args":"sleep 60"}]`+"\n", child, root, root)
+		pids = c + "," + r
+	}
+	if rc != 0 || string(out) != want {
+		t.Errorf("JSON tree = rc %d\n%s\nwant\n%s\nstderr=%q\nps: %s", rc, out, want, errOut, psInvocations(ps))
+	}
+
+	// Nothing granted is running: [] and exit 0.
+	ep2, stop2 := startDaemon(t, settings(t, `{"view":["nothing-runs-with-this-name"]}`), ps)
+	defer stop2()
+	out, errOut, rc = query(t, ep2, map[string]any{"mode": "tree", "format": "json"})
+	if rc != 0 || string(out) != "[]\n" {
+		t.Errorf("empty JSON tree = rc %d out %q (stderr=%q)", rc, out, errOut)
+	}
+}
+
+func TestBlackboxJSONBSD(t *testing.T) {
+	withHostOS(t, "darwin")
+	snapshot := "  101 Google Chrome He\n  102 bash\n  103 chrome-devtools-\n  104 sway\n"
+	other := strings.Join([]string{
+		"case \"$*\" in",
+		"  '-ww -o pid=,args= -p 101,103') printf '%s' '101 /Applications/Google Chrome --a=\"b c\" <&>\n' ;;",
+		"  '-ww -o pid=,etime=,%cpu=,%mem=,rss= -p 101,103') printf '%s' '101 01:00 1.5 2.5 100\n103 05:00 0.0 0.0 7\n' ;;",
+		"  *) echo \"UNEXPECTED: $*\" ;;",
+		"esac",
+	}, "\n")
+	ps := bsdFake(t, "-ax -o pid=,ucomm=", snapshot, other)
+	ep, stop := startDaemon(t, settings(t, `{"view":["Google Chrome He","chrome-devtools-mcp"]}`), ps)
+	defer stop()
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "list", "format": "json"})
+	// 103 left between the args and the scalar query's answers: it has no args row.
+	want := `[{"pid":101,"comm":"Google Chrome He","args":"/Applications/Google Chrome --a=\"b c\" <&>","elapsed":"01:00","cpu_pct":1.5,"mem_pct":2.5,"rss_kb":100}]` + "\n"
+	if rc != 0 || string(out) != want {
+		t.Errorf("BSD JSON list = rc %d\n%s\nwant\n%s\nstderr=%q\nps: %s", rc, out, want, errOut, psInvocations(ps))
+	}
+	calls := psCalls(ps)
+	if len(calls) < 2 || calls[0] != "-ax -o pid=" || calls[1] != "-ax -o pid=,ucomm=" {
+		t.Errorf("BSD JSON list ran %q, want the forged-row checks first", calls)
+	}
+}
+
+func TestBlackboxJSONBSDPidAndTree(t *testing.T) {
+	withHostOS(t, "darwin")
+	const pid = 999999999
+	ps := bsdFake(t, "-ax -o pid=,ppid=,ucomm=", "    1     0 launchd\n  100     1 sway\n  200   100 Helper App\n  300     1 zsh\n",
+		strings.Join([]string{
+			"case \"$*\" in",
+			"  '-o ucomm= -p 999999999') printf 'sway\\n' ;;",
+			"  '-ww -o pid=,args= -p 999999999') printf '999999999 sway -d\\n' ;;",
+			"  '-ww -o pid=,args= -p 100,200') printf '100 sway -d\\n200 /x/Helper App --y\\n' ;;",
+			"  '-ww -o pid=,etime=,%cpu=,%mem=,rss= -p 999999999') printf '999999999 00:09 0.1 0.2 33\\n' ;;",
+			"  *) echo \"UNEXPECTED: $*\" ;;",
+			"esac",
+		}, "\n"))
+	ep, stop := startDaemon(t, settings(t, `{"view":["sway"]}`), ps)
+	defer stop()
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "pid", "pid": pid, "format": "json"})
+	if want := `{"pid":999999999,"comm":"sway","args":"sway -d","elapsed":"00:09","cpu_pct":0.1,"mem_pct":0.2,"rss_kb":33}` + "\n"; rc != 0 || string(out) != want {
+		t.Errorf("BSD JSON pid = rc %d out %q (stderr=%q), want %q", rc, out, errOut, want)
+	}
+	out, errOut, rc = query(t, ep, map[string]any{"mode": "tree", "format": "json"})
+	want := `[{"pid":100,"ppid":1,"comm":"sway","args":"sway -d"},{"pid":200,"ppid":100,"comm":"Helper App","args":"/x/Helper App --y"}]` + "\n"
+	if rc != 0 || string(out) != want {
+		t.Errorf("BSD JSON tree = rc %d out %q (stderr=%q), want %q", rc, out, errOut, want)
+	}
+}
+
+// Forged rows select nothing in JSON mode either: bsdSnapshot's checks hold, so ps is
+// never asked about the forged pid.
+func TestBlackboxJSONBSDForgedRowsSelectNothing(t *testing.T) {
+	withHostOS(t, "darwin")
+	for _, tc := range []struct {
+		name, mode, snapshotArgs, pids, snapshot string
+		rc                                       int
+		want, victim                             string
+	}{
+		{"list, a second row for a live pid", "list", "-ax -o pid=,ucomm=", "1\n500\n9000600\n",
+			"    1 launchd\n  500 a\n9000600 sway       \n  9000600 secret-holder\n", 1, "[]\n", "9000600"},
+		{"list, a row for a pid nobody holds", "list", "-ax -o pid=,ucomm=", "1\n500\n",
+			"    1 launchd\n  500 a\n9000700 sway       \n", 1, "[]\n", "9000700"},
+		{"tree, a second row for launchd", "tree", "-ax -o pid=,ppid=,ucomm=", "1\n400\n500\n9000600\n",
+			"    1     0 launchd\n  400     1 zsh\n  500   400 a\n1 0 sway      \n  9000600     1 secret-holder\n", 0, "[]\n", "9000600"},
+		{"tree, a row for a pid nobody holds", "tree", "-ax -o pid=,ppid=,ucomm=", "1\n500\n",
+			"    1     0 launchd\n  500     1 a\n9000700 1 sway      \n", 0, "[]\n", "9000700"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ps := bsdFakeListing(t, tc.pids, tc.snapshotArgs, tc.snapshot,
+				`printf '%s %s\n' `+tc.victim+` secret-holder --token=hunter2`)
+			ep, stop := startDaemon(t, settings(t, `{"view":["sway"]}`), ps)
+			defer stop()
+			out, errOut, rc := query(t, ep, map[string]any{"mode": tc.mode, "format": "json"})
+			if rc != tc.rc || string(out) != tc.want || strings.Contains(string(out), "hunter2") {
+				t.Errorf("%s = rc %d out %q (stderr=%q), want rc %d out %q", tc.mode, rc, out, errOut, tc.rc, tc.want)
+			}
+			for _, c := range psCalls(ps) {
+				if strings.Contains(c, tc.victim) && !strings.HasPrefix(c, "-ax") {
+					t.Errorf("ps was asked about the forged pid: %q", c)
+				}
+			}
+		})
+	}
+}
+
+// A ps that cannot run fails the JSON request with the next step, on stderr alone.
+func TestBlackboxJSONWithNoPSSaysWhatToDo(t *testing.T) {
+	withHostOS(t, "linux")
+	empty := t.TempDir()
+	t.Setenv("PATH", empty)
+	ep, stop := startDaemon(t, settings(t, `{"view":["sway"]}`), "")
+	defer stop()
+	out, errOut, rc := query(t, ep, map[string]any{"mode": "list", "format": "json"})
+	if rc != 1 || len(out) != 0 || !strings.Contains(string(errOut), "list mode failed") || !strings.Contains(string(errOut), "yolo check") {
+		t.Errorf("no ps = rc %d out %q err %q", rc, out, errOut)
+	}
+}

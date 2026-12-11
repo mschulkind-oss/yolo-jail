@@ -43,14 +43,19 @@ var treeDeadlineSeconds = 15
 // whatever stdout we captured.
 //
 // BSD ps has no --forest: handleTreeBSD builds the forest itself.
-func handleTree(s *hostservice.Session, visible map[string]struct{}, d dialect, secs int) {
+func handleTree(s *hostservice.Session, visible map[string]struct{}, d dialect, secs int, wide bool) {
 	if d == bsdPS {
-		handleTreeBSD(s, visible, secs)
+		handleTreeBSD(s, visible, secs, wide)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(secs)*time.Second)
 	defer cancel()
-	run, err := runPS(ctx, secs, gnuTreeArgv)
+	argv := gnuTreeArgv
+	if wide {
+		// A fresh slice: gnuTreeArgv is frozen (TestTreeTimeoutStderrGolden).
+		argv = append([]string{"ps", "-ww"}, gnuTreeArgv[1:]...)
+	}
+	run, err := runPS(ctx, secs, argv)
 	if err != nil {
 		// Frozen contract (must not drift — the wire message is
 		// "Command '<argv list repr>' timed out after 15 seconds"; a hardcoded
@@ -155,7 +160,7 @@ var bsdTreeSnapshotArgv = []string{"ps", "-ax", "-o", "pid=,ppid=,ucomm="}
 // mode) names the argv that was running when it passed, a ps that could not run is
 // exit 1 naming the next step (treeFailed), and a snapshot with no rows is exit 0 with
 // no output, as GNU's non-zero-and-empty ps is.
-func handleTreeBSD(s *hostservice.Session, visible map[string]struct{}, secs int) {
+func handleTreeBSD(s *hostservice.Session, visible map[string]struct{}, secs int, wide bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(secs)*time.Second)
 	defer cancel()
 	// A ps that listed nothing (unanswered) is GNU's non-zero-and-empty ps: exit 0, below.
@@ -178,7 +183,11 @@ func handleTreeBSD(s *hostservice.Session, visible map[string]struct{}, secs int
 				pids = append(pids, strconv.Itoa(p.pid))
 			}
 		}
-		run, err := runPS(ctx, secs, []string{"ps", "-o", "pid=,args=", "-p", strings.Join(pids, ",")})
+		argsArgv := []string{"ps", "-o", "pid=,args=", "-p", strings.Join(pids, ",")}
+		if wide {
+			argsArgv = append([]string{"ps", "-ww"}, argsArgv[1:]...)
+		}
+		run, err := runPS(ctx, secs, argsArgv)
 		if err != nil {
 			s.Stderr(treeFailed(err))
 			s.Exit(1)
