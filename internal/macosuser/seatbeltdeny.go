@@ -392,6 +392,7 @@ func DenyDefaultProfile(p ProfileParams) string {
 	b.WriteString(processBlocks())
 	b.WriteString(serviceBlocks())
 	b.WriteString(posixSemAllow())
+	b.WriteString(chromiumMachRendezvousAllow())
 	b.WriteString(networkBlocks(absCleanAll(ws, home, sandboxTmp)))
 	b.WriteString(nixDaemonBlocks())
 	b.WriteString(closingDenies(hostHome))
@@ -779,6 +780,34 @@ func posixSemAllow() string {
 		";; (codex-rs/sandboxing/src/seatbelt_base_policy.sbpl).\n" +
 		";; #seatbelt-test-id:" + PosixSemAllowID + "#\n" +
 		"(allow ipc-posix-sem)                                                 ;; sem_open, sem_wait, sem_post, sem_unlink.\n"
+}
+
+// ChromiumMachRendezvousAllowID is the test id of the profile's Chromium Mach rendezvous allow
+// (CMR-D1, CMR-D2).
+const ChromiumMachRendezvousAllowID = "chromium-mach-rendezvous-allow"
+
+// chromiumMachRendezvousAllow lets Chromium's browser process register, and its children look up,
+// the Mach service it names `<bundle id>.MachPortRendezvousServer.<pid>`. Under `(deny default)`
+// the registration fails and a headless Chromium dies at start with SIGTRAP. Exactly three
+// prefixes, never a bare mach-register: Chromium, Chrome and Chrome for Testing. Any other
+// browser channel needs a verified need first (MMP-D19). Rendered in every mode (CMR-D1).
+//
+// HONEST NON-CLAIM. Mach bootstrap names are one namespace shared with the whole login session:
+// a process outside the sandbox that registers a name under these prefixes can be looked up
+// here, and the reverse. The grant is bounded by name prefix, not by owner.
+func chromiumMachRendezvousAllow() string {
+	// ASCII only, like the rest of the rendered profile.
+	return "\n;; [yolo] Chromium's Mach port rendezvous (CMR-D1, CMR-D2). A headless Chromium\n" +
+		";; registers org.chromium.Chromium.MachPortRendezvousServer.<pid> and its children\n" +
+		";; look it up; refused, it dies at start. Exactly three name prefixes (Chromium,\n" +
+		";; Chrome, Chrome for Testing), never a bare mach-register. Honest non-claim: the\n" +
+		";; Mach bootstrap namespace is shared with the whole login session, so a process\n" +
+		";; outside the sandbox can register or look up a name under these prefixes too.\n" +
+		";; #seatbelt-test-id:" + ChromiumMachRendezvousAllowID + "#\n" +
+		"(allow mach-register mach-lookup\n" +
+		"    (global-name-prefix \"org.chromium.Chromium.MachPortRendezvousServer.\")\n" +
+		"    (global-name-prefix \"com.google.Chrome.MachPortRendezvousServer.\")\n" +
+		"    (global-name-prefix \"com.google.Chrome.for.Testing.MachPortRendezvousServer.\"))\n"
 }
 
 // LoopbackAllowID is the test id of the profile's loopback allow (OQ-MM7, ruled 2026-10-23).

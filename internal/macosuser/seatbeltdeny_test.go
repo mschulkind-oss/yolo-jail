@@ -713,3 +713,52 @@ func stripComments(p string) string {
 	}
 	return b.String()
 }
+
+const chromiumMachRendezvousRule = "(allow mach-register mach-lookup\n" +
+	"    (global-name-prefix \"org.chromium.Chromium.MachPortRendezvousServer.\")\n" +
+	"    (global-name-prefix \"com.google.Chrome.MachPortRendezvousServer.\")\n" +
+	"    (global-name-prefix \"com.google.Chrome.for.Testing.MachPortRendezvousServer.\"))\n"
+
+// assertChromiumMachRendezvousAllow checks the rendered profile carries the one bounded Chromium
+// rendezvous grant (CMR-D1, CMR-D2), before the closing denies, and no other mach-register allow.
+func assertChromiumMachRendezvousAllow(t *testing.T, name, p string) {
+	t.Helper()
+	marker := ";; #seatbelt-test-id:" + ChromiumMachRendezvousAllowID + "#\n"
+	if strings.Count(p, marker) != 1 {
+		t.Fatalf("%s: the profile renders %d chromium rendezvous markers, want 1", name, strings.Count(p, marker))
+	}
+	if !strings.Contains(p, marker+chromiumMachRendezvousRule) {
+		t.Errorf("%s: the rule under %s is not the exact three-prefix block", name, ChromiumMachRendezvousAllowID)
+	}
+	if strings.Contains(p, "(allow mach-register)") {
+		t.Errorf("%s: a bare (allow mach-register)", name)
+	}
+	if n := strings.Count(p, "(allow mach-register"); n != 1 {
+		t.Errorf("%s: %d mach-register allows, want exactly the one rendezvous block", name, n)
+	}
+	for _, later := range []string{"#seatbelt-test-id:service-deny#", "#seatbelt-test-id:library-keychains-deny#"} {
+		mustPrecede(t, p, "#seatbelt-test-id:"+ChromiumMachRendezvousAllowID+"#", later,
+			"the closing denies stay last-match-wins terminal")
+	}
+	mustPrecede(t, p, "#seatbelt-test-id:"+PosixSemAllowID+"#", "#seatbelt-test-id:"+ChromiumMachRendezvousAllowID+"#",
+		"the rendezvous grant follows the semaphore allow")
+}
+
+// CMR-D1, CMR-D2: every rendering carries the bounded Chromium MachPortRendezvousServer grant.
+func TestDenyDefaultProfileAllowsChromiumMachRendezvousPrefixesOnly(t *testing.T) {
+	for name, pp := range map[string]ProfileParams{"minimal": testProfileParams(), "full": fullProfileParams(),
+		"empty": {}} {
+		assertChromiumMachRendezvousAllow(t, name, DenyDefaultProfile(pp))
+	}
+}
+
+// CMR-D3: the production call site, BuildRunPlanWithStages, installs the grant in the profile it
+// hands the sandbox; fails if the plan's profile stops going through DenyDefaultProfile.
+func TestBuildRunPlanWithStagesRendersTheChromiumMachRendezvousAllow(t *testing.T) {
+	plan := buildTestAccountPlan(t, false)
+	if plan.Seatbelt == "" {
+		t.Fatal("the confined plan renders no Seatbelt profile")
+	}
+	assertChromiumMachRendezvousAllow(t, "account plan", plan.Seatbelt)
+	assertChromiumMachRendezvousAllow(t, "self plan", selfRunPlan(t, "/Users/you/code/alpha").Seatbelt)
+}
