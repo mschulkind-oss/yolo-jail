@@ -12,7 +12,7 @@ vantage:
 
 # CircleCI-style keyed build caches and extra tool caches for sealed builds
 
-**Status:** 2026-12-10 (evidence verified at `8cf41bb4a`; Part 1 `t1` is in the tree while `t3` `yolo stores`/`yolo prune` wiring is pending). Nothing from this design is built. All decisions ([CBC-D1](#CBC-D1)–[CBC-D7](#CBC-D7)) are designer decisions from 2026-12-10, reversible by the owner.
+**Status:** 2026-12-11 (evidence verified at `7c7f2923e`; Part 1 `t1` and `t3` `yolo stores`/`yolo prune` wiring are in the tree). Nothing from this design (`CBC-D1`–`CBC-D7`) is built on trunk yet; `Built` rows in [§6 Decision Ledger](#6-decision-ledger) remain `No` until each build item lands on trunk. All decisions ([CBC-D1](#CBC-D1)–[CBC-D7](#CBC-D7)) are designer decisions from 2026-12-10, reversible by the owner.
 
 > **In short.** Unkeyed download caches (`GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE`, plus pnpm, uv, and Cargo) eliminate network refetches, while host-side, checksum-keyed directory snapshots (`node_modules`, `tsconfig.tsbuildinfo`, build outputs) eliminate full dependency extraction and incremental recompilation across 1-line patch rebuilds — without ever exposing the snapshot store to the untrusted build jail.
 
@@ -32,7 +32,7 @@ vantage:
 
 ## 1. Problem and current state
 
-Part 1 ([`sealed-build-cache.md`](sealed-build-cache.md), `SBC-D1`–`SBC-D6`) introduced a dedicated, credential-free persistent cache store at `~/.local/share/yolo-jail/build-cache/` (`paths.SealedBuildCacheDir()`), mounted into sealed container builds at `/var/cache/yolo-build` with `GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE`, and `npm_config_cache` pointed at it (Task `t1` is landed at `8cf41bb4a`; `internal/cli/run/seal.go`, `internal/cli/run/assemble.go`).
+Part 1 ([`sealed-build-cache.md`](sealed-build-cache.md), `SBC-D1`–`SBC-D6`) introduced a dedicated, credential-free persistent cache store at `~/.local/share/yolo-jail/build-cache/` (`paths.SealedBuildCacheDir()`), mounted into sealed container builds at `/var/cache/yolo-build` with `GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE`, and `npm_config_cache` pointed at it, along with `yolo stores` inventory and `yolo prune` age reclamation (Tasks `t1` and `t3` are landed at `7c7f2923e`; `internal/cli/run/seal.go`, `internal/cli/run/assemble.go`, `internal/prune/cachepurge.go`, `internal/prune/prunecmd.go`, `internal/cli/stores/inventory.go`).
 
 Two gaps keep real fork rebuilds slow:
 
@@ -269,7 +269,7 @@ Pack authors need a declarative way to name the lockfile-keyed directories that 
   - Provide a pure, linear-time template parser and checksum evaluator with symlink confinement and checked-in fuzz corpora.
 - **Agent Details:**
   - **Ref:** [`docs/design/circleci-style-build-caches.md#22-declarative-manifest-schema-cbc-d2`](circleci-style-build-caches.md#22-declarative-manifest-schema-cbc-d2), [`#23-pure-fuzz-tested-key-template-grammar-cbc-d3`](circleci-style-build-caches.md#23-pure-fuzz-tested-key-template-grammar-cbc-d3) (`CBC-D2`, `CBC-D3`).
-  - **Where:** `internal/packdecl/` (schema, TOML/JSON decode/encode, validation, recipe projection), `internal/packload/` (`Fork.BuildCaches`), `internal/buildcache/` (new package: template parser, checksum/placeholder evaluator, path/glob validator, `fuzz_test.go`, `testdata/fuzz/`).
+  - **Where:** `internal/packdecl/` (schema, TOML/JSON decode/encode, validation, recipe projection), `internal/packload/` (`Fork.BuildCaches`), `internal/buildcache/` (new package: template parser, checksum/placeholder evaluator, path/glob validator, `fuzz_test.go`, `testdata/fuzz/`). This item is code-only and does not edit `docs/design/circleci-style-build-caches.md`; `CBC-D2` and `CBC-D3` ledger `Built` rows remain `No` on the branch and flip to `Yes` after landing on trunk.
   - **Verify:** `go test -short -timeout 120s ./internal/packdecl ./internal/packload ./internal/buildcache`; assert valid TOML/JSON parity, load-time refusal of non-build contributions, absolute/`..`/`.git` paths, unknown placeholders, escaping checksum symlinks, `SourceRecipe()`/`PackTreeRecipe()` invariance, and clean replay of `testdata/fuzz/` seeds.
 
 <!-- tillr: item id="item-build-keyed-cache-manifest-and-template" seat="build" paths="internal/packdecl/,internal/packload/,internal/buildcache/" from="item-idea-c9da6e3a03" prose="2" -->
