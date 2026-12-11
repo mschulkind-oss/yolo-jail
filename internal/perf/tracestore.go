@@ -888,7 +888,7 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 				}
 			}
 			if !e.known && corruptErr == nil {
-				corruptErr = traceDeclinedAccounting("trace store contains an unrecognized or corrupt trace entry")
+				corruptErr = traceDeclinedAccounting(fmt.Sprintf("trace store contains an unrecognized or corrupt trace entry at %s", filepath.Join(s.root.Name(), e.id)))
 			}
 		}
 		entries = append(entries, e)

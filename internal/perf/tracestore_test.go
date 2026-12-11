@@ -1756,11 +1756,15 @@ func TestTraceStoreDeclineCauses(t *testing.T) {
 	t.Run("accounting_unrecognized_entry", func(t *testing.T) {
 		s, root, private := traceStoreFixture(t)
 		badID := storeMeta(42, 42).Trace
-		if err := os.Mkdir(filepath.Join(root, badID), 0o700); err != nil {
+		badPath := filepath.Join(root, badID)
+		if err := os.Mkdir(badPath, 0o700); err != nil {
 			t.Fatal(err)
 		}
 		_, err := s.Usage()
-		assertSpecificDecline(t, err, "accounting", "remove unrecognized or corrupt entries", root, private, badID)
+		assertSpecificDecline(t, err, "accounting", "remove unrecognized or corrupt entries", private)
+		if !strings.Contains(err.Error(), badPath) {
+			t.Fatalf("decline omitted offending entry path %q: %q", badPath, err.Error())
+		}
 	})
 
 	t.Run("ownership_private_trace_nondir", func(t *testing.T) {
