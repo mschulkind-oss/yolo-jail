@@ -348,6 +348,7 @@ type Options struct {
 	startupRefusal *hostStartupRefusal
 	// startupOutcomes holds this launch's owner-local evidence and is never serialized to a keeper.
 	startupOutcomes          []hostservice.StartupOutcome
+	rosterEndpoints          map[string]string
 	startupAttempt           uint64
 	settingsSnapshots        map[string]*ownedSettingsSnapshot
 	loopholeMu               *sync.Mutex

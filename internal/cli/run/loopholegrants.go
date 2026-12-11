@@ -8,6 +8,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
@@ -421,10 +422,32 @@ func packOf(lp *loopholes.Loophole) string {
 	return lp.Name
 }
 
+// hostServiceReady reports whether lp's host service has passed readiness in this launch:
+// true only when startLoopholesMatching recorded StartupKindReady for lp, or when a
+// macos-user keeper's roster published an endpoint for it. Before the keeper starts host
+// services (the container launch path), on a dry run, or when startup failed/exited 1, it
+// returns false so the disclosure never claims "running" prematurely.
+func (o *Options) hostServiceReady(lp *loopholes.Loophole) bool {
+	if lp == nil {
+		return false
+	}
+	for _, out := range o.startupOutcomes {
+		if out.Service == lp.Name {
+			return out.Kind == hostservice.StartupKindReady
+		}
+	}
+	if len(o.rosterEndpoints) > 0 {
+		return o.rosterEndpoints[hostServiceEnvVar(lp.Name)] != "" ||
+			o.rosterEndpoints[hostServiceSocketEnvVar(lp.Name)] != ""
+	}
+	return false
+}
+
 // disclosureLines is the pack disclosure's lines for lp (§5): one dim line naming the grants in
 // force, or, holding none, the standing and the step that grants it. Nothing for no grants
-// declared.
-func (s grantSummary) disclosureLines(lp *loopholes.Loophole) []string {
+// declared. ready reports whether a mediated host service has passed readiness; before readiness
+// is confirmed (or when startup fails/exits 1), the verb stays "selected" rather than "running".
+func (s grantSummary) disclosureLines(lp *loopholes.Loophole, ready bool) []string {
 	if len(s.granted) > 0 {
 		return []string{"[dim]  " + richtext.Escape(lp.Name+": grants for this workspace: "+strings.Join(s.granted, ", ")) + "[/dim]"}
 	}
@@ -432,7 +455,7 @@ func (s grantSummary) disclosureLines(lp *loopholes.Loophole) []string {
 		return nil
 	}
 	verb := "selected"
-	if lp.Mediated() && !zeroGrantSkippable(lp) {
+	if ready && lp.Mediated() && !zeroGrantSkippable(lp) {
 		verb = "running"
 	}
 	pack := packOf(lp)
@@ -505,7 +528,7 @@ func (o *Options) noteLoopholeGrants(rt string, cfg *jsonx.OrderedMap) {
 		if _, isInert := inert[paths.LoopholeInertEnv(lp.Name)]; isInert {
 			continue
 		}
-		lines = append(lines, summarizeGrants(lp, standings[lp.Name]).disclosureLines(lp)...)
+		lines = append(lines, summarizeGrants(lp, standings[lp.Name]).disclosureLines(lp, o.hostServiceReady(lp))...)
 	}
 	if len(lines) == 0 {
 		return

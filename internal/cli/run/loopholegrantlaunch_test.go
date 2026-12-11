@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
@@ -552,5 +553,99 @@ requestable_by_default = true
 	want := "- **Loopholes**: `journal` (`yolo-journalctl`)."
 	if core := jailcontent.BriefingContent(jailcontent.BriefingInput{Workspace: granted.ws, Loopholes: loopsOn}); !strings.Contains(core, want) {
 		t.Errorf("granted loophole missing %q in core:\n%s", want, core)
+	}
+}
+
+// A mediated grant-declaring host service (including an [http_proxy] loophole with zero grants)
+// is never disclosed as "running" before it has passed readiness or when startup fails / exits 1.
+func TestMediatedHostServiceDisclosureRespectsReadiness(t *testing.T) {
+	const flapboardManifest = `name = "flapboard"
+description = "Flapboard HTTP auth proxy"
+access = "reach flapboard"
+transport = "loopback-tls"
+
+[settings.url]
+type = "string"
+scope = "user"
+
+[settings.token_file]
+type = "string"
+scope = "user"
+
+[http_proxy]
+listen = "127.0.0.1:8311"
+caller_token = true
+strip_headers = ["X-Actor"]
+
+[http_proxy.inject_headers]
+"X-Actor" = "{actor}"
+
+[[grants]]
+kind = "use"
+text = "use flapboard"
+requestable_by_default = true
+`
+	const wantSelected = "  flapboard: selected, grants nothing here (not requested by this project).\n" +
+		"    To ask for this project:  yolo request flapboard use\n"
+	const wantRunning = "  flapboard: running, grants nothing here (not requested by this project).\n" +
+		"    To ask for this project:  yolo request flapboard use\n"
+
+	// 1. Pre-readiness (container launch path runs notePackHostAccess before keeper starts services).
+	g := newGrantLaunch(t, "flapboard", flapboardManifest, "", "")
+	g.gate(t)
+	g.out.Reset()
+	g.o.notePackHostAccess(nil, nil, nil)
+	if !strings.Contains(g.out.String(), wantSelected) || strings.Contains(g.out.String(), "flapboard: running") {
+		t.Fatalf("pre-readiness disclosure claimed running or missed selected:\n%s", g.out.String())
+	}
+
+	// 2. Startup exited 1 through real startLoopholesDisclosed (unconfigured [http_proxy] exits 1).
+	g.o.helperPin = testPin()
+	g.out.Reset()
+	handles, _ := g.o.startLoopholesDisclosed("flapboard-exit1-test", "podman", jsonx.NewOrderedMap(), nil, nil)
+	defer g.o.endServicesSession(handles)
+	if !strings.Contains(g.out.String(), "exited at startup (exit status 1)") {
+		t.Fatalf("expected startup exit 1 warning, got:\n%s", g.out.String())
+	}
+	g.out.Reset()
+	g.o.notePackHostAccess(nil, nil, nil)
+	if !strings.Contains(g.out.String(), wantSelected) || strings.Contains(g.out.String(), "flapboard: running") {
+		t.Fatalf("post-exit-1 disclosure claimed running or missed selected:\n%s", g.out.String())
+	}
+
+	// 3. Readiness timed out / cooperative refusal also keeps the verb non-running.
+	for _, kind := range []hostservice.StartupKind{
+		hostservice.StartupKindReadinessTimedOut,
+		hostservice.StartupKindCooperativeRefusal,
+	} {
+		g.o.startupOutcomes = []hostservice.StartupOutcome{{Service: "flapboard", Kind: kind}}
+		g.out.Reset()
+		g.o.notePackHostAccess(nil, nil, nil)
+		if !strings.Contains(g.out.String(), wantSelected) || strings.Contains(g.out.String(), "flapboard: running") {
+			t.Fatalf("kind %s disclosure claimed running or missed selected:\n%s", kind, g.out.String())
+		}
+	}
+
+	// 4. Readiness passed: StartupKindReady discloses "running".
+	g.o.startupOutcomes = []hostservice.StartupOutcome{{Service: "flapboard", Kind: hostservice.StartupKindReady}}
+	g.out.Reset()
+	g.o.notePackHostAccess(nil, nil, nil)
+	if !strings.Contains(g.out.String(), wantRunning) {
+		t.Fatalf("ready disclosure did not say running:\n%s", g.out.String())
+	}
+
+	// 5. Keeper roster path (macos-user): endpoint present discloses "running", absent discloses "selected".
+	g.o.startupOutcomes = nil
+	g.o.rosterEndpoints = map[string]string{hostServiceEnvVar("flapboard"): filepath.Join(g.ws, "flapboard.endpoint")}
+	g.out.Reset()
+	g.o.notePackHostAccess(nil, nil, nil)
+	if !strings.Contains(g.out.String(), wantRunning) {
+		t.Fatalf("roster-ready disclosure did not say running:\n%s", g.out.String())
+	}
+	g.o.rosterEndpoints = map[string]string{}
+	g.out.Reset()
+	g.o.notePackHostAccess(nil, nil, nil)
+	if !strings.Contains(g.out.String(), wantSelected) || strings.Contains(g.out.String(), "flapboard: running") {
+		t.Fatalf("roster-missing disclosure claimed running or missed selected:\n%s", g.out.String())
 	}
 }

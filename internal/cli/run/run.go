@@ -1082,6 +1082,7 @@ func Run(opts Options) (rc int) {
 				}
 			}
 			setRosterEndpoints(launchEnv, rec)
+			o.rosterEndpoints = rec.Endpoints
 			if o.claudeCredentialView(rt, cfg) {
 				launchEnv.Set(claudeview.SwitchEnv, claudeview.ResolvedValue(true))
 				setClaudeSecurityCompatEnv(launchEnv, o.claudeSecurityCompatMode(rt, cfg))
