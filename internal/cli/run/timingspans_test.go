@@ -3,6 +3,7 @@ package run
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -251,6 +252,67 @@ func TestSlowSpanNoticeIsSilentWhileTheBootIsRelayed(t *testing.T) {
 	slowSpanEnd(o.Perf, "shutdown.stop_loopholes")
 	if !strings.Contains(errb.String(), "shutdown.stop_loopholes took") {
 		t.Errorf("no slow-span notice once the main process's client was gone:\n%s", errb.String())
+	}
+}
+
+// TestFreshLaunchFrameSpawnedHoldsSlowSpanNoticeWithoutDuplicateMark: when the keeper reports
+// frameSpawned, the launcher holds slow-span terminal notices during boot relay without emitting a
+// duplicate jail_main.spawned mark to host-perf.log or the launcher's trace lane (the keeper owns
+// the single jail_main.spawned mark).
+func TestFreshLaunchFrameSpawnedHoldsSlowSpanNoticeWithoutDuplicateMark(t *testing.T) {
+	packHome(t)
+	ws := t.TempDir()
+	o := goldenOptions(ws, t.TempDir())
+	o.Timing = true
+	var out, errb bytes.Buffer
+	o.Stdout, o.Stderr = &out, &errb
+	scope := NewInvocationScope()
+	t.Cleanup(scope.Finalize)
+	o.InvocationScope = scope
+	o.initPerf("yolo-ws-test0001")
+	o.initLauncherTrace()
+	requireWallClockSpans(t, o.Perf)
+
+	pr, pw := io.Pipe()
+	go func() {
+		_ = writeFrame(pw, frameSpawned, nil)
+		_ = writeFrame(pw, frameReady, nil)
+		_ = pw.Close()
+	}()
+
+	ready := relayKeeper(pr, &out, &errb, &out, &errb, keeperEvents{
+		spawned: func() {
+			o.freshLaunchSpawned(nil)
+			slowSpanEnd(o.Perf, "housekeeping.slot")
+		},
+	})
+	if !ready {
+		t.Fatal("relayKeeper did not report ready")
+	}
+	if strings.Contains(errb.String(), "housekeeping.slot took") {
+		t.Errorf("a slow-span notice reached the terminal while the boot was being relayed:\n%s", errb.String())
+	}
+
+	o.Perf.Mark("jail_main.exited")
+	slowSpanEnd(o.Perf, "shutdown.stop_loopholes")
+	if !strings.Contains(errb.String(), "shutdown.stop_loopholes took") {
+		t.Errorf("no slow-span notice once the main process's client was gone:\n%s", errb.String())
+	}
+
+	got, err := os.ReadFile(paths.WorkspaceLogPath(ws, HostPerfLogName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), "jail_main.spawned") {
+		t.Errorf("launcher host-perf.log unexpectedly recorded jail_main.spawned:\n%s", got)
+	}
+
+	scope.Finalize()
+	tt := readLaunchTrace(t)
+	for _, m := range tt.lane {
+		if m["k"] == "mark" && m["name"] == "jail_main.spawned" {
+			t.Errorf("launcher trace lane unexpectedly recorded jail_main.spawned: %v", m)
+		}
 	}
 }
 

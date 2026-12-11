@@ -3480,12 +3480,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			o.releaseHomeLock()
 			o.pr(o.Stderr).printf("[dim]Started the background yolo process (pid %d).[/dim]", pid)
 		},
-		spawned: func() {
-			endAwaitContainerSpawned()
-			o.Perf.Mark("jail_main.spawned")
-			// The launch's fate is known: its runtime is spawned (launchrecord.go).
-			o.recordLaunchOutcome(launchStarted, -1)
-		},
+		spawned: func() { o.freshLaunchSpawned(endAwaitContainerSpawned) },
 		// THE HOUSEKEEPING SLOT (OQ-BF5), which stays in this launch (JL-D10): after the launch
 		// lock is released and the container is visible, so a reap can never be looking at this
 		// launch's image before its container exists, and on its own goroutine, so nothing here
@@ -4895,4 +4890,18 @@ func packSurfacePaths(packs []*packload.Pack) []string {
 		}
 	}
 	return out
+}
+
+// freshLaunchSpawned handles the keeper's frameSpawned event on the launcher side: it ends the
+// await-spawn span, holds slow-span terminal notices while boot is relayed (without emitting a
+// duplicate jail_main.spawned mark alongside the keeper's), and records the launch outcome.
+func (o *Options) freshLaunchSpawned(endAwait func()) {
+	if endAwait != nil {
+		endAwait()
+	}
+	if o.holdSlowSpanNotice != nil {
+		o.holdSlowSpanNotice()
+	}
+	// The launch's fate is known: its runtime is spawned (launchrecord.go).
+	o.recordLaunchOutcome(launchStarted, -1)
 }

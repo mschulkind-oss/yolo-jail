@@ -230,7 +230,7 @@ func TestKeeperContainerCreateSpanEndsOnFirstOutput(t *testing.T) {
 		if len(lanes) != 1 {
 			t.Fatalf("want 1 keeper lane, got %v", lanes)
 		}
-		var starts, ends int
+		var starts, ends, spawnedCount int
 		var startIdx, endIdx, spawnedIdx int = -1, -1, -1
 		for i, m := range laneLines(t, lanes[0]) {
 			if m["name"] == "container.create" {
@@ -244,11 +244,12 @@ func TestKeeperContainerCreateSpanEndsOnFirstOutput(t *testing.T) {
 				}
 			}
 			if m["k"] == "mark" && m["name"] == "jail_main.spawned" {
+				spawnedCount++
 				spawnedIdx = i
 			}
 		}
-		if starts != 1 || ends != 1 {
-			t.Fatalf("container.create starts=%d ends=%d, want 1/1", starts, ends)
+		if starts != 1 || ends != 1 || spawnedCount != 1 {
+			t.Fatalf("container.create starts=%d ends=%d jail_main.spawned=%d, want 1/1/1", starts, ends, spawnedCount)
 		}
 		if startIdx < 0 || spawnedIdx < 0 || endIdx < 0 || !(startIdx < spawnedIdx && startIdx < endIdx) {
 			t.Errorf("unexpected event order: start=%d spawned=%d end=%d", startIdx, spawnedIdx, endIdx)

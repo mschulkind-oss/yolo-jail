@@ -586,6 +586,11 @@ type Options struct {
 	// with the collector, so a launch that records nothing arms nothing. A
 	// pointer for perfWindowAOnce's reason — Options crosses seams by value.
 	linger *lingerSlot
+	// holdSlowSpanNotice sets the launcher's slowSpanNoticeSink into its boot-relay
+	// silent window without emitting a perf.Event (such as a duplicate
+	// jail_main.spawned mark alongside the keeper's). nil when timing recording is
+	// off or slow-span notices are suppressed.
+	holdSlowSpanNotice func()
 
 	// runtimeClientEnv is added to the environment of each session's runtime client
 	// (runArmedSession) and nothing else. A launch in a herdr pane sets HERDR_AGENT here
@@ -1188,7 +1193,7 @@ func (o *Options) initPerf(cname string) {
 		// still records every span.
 		slow = nil
 	}
-	o.Perf = newTimingLogWith(o.timingRecording(), o.Workspace, cname, o.Stderr, notice, slow)
+	o.Perf, o.holdSlowSpanNotice = newTimingLogWithHold(o.timingRecording(), o.Workspace, cname, o.Stderr, notice, slow)
 	if o.Perf != nil {
 		o.perfReportOnce = &sync.Once{}
 		o.perfWindowAOnce = &sync.Once{}
@@ -1230,14 +1235,22 @@ func newTimingLog(enabled bool, ws, cname string, stderr io.Writer, notice func(
 // newTimingLogWith is newTimingLog with the slow-span notice apart from the file sink's: slow nil
 // wires no slow-span sink, which a sub-launch's collector has none of (initPerf, subLaunch).
 func newTimingLogWith(enabled bool, ws, cname string, stderr io.Writer, notice, slow func(string)) *perf.Log {
+	log, _ := newTimingLogWithHold(enabled, ws, cname, stderr, notice, slow)
+	return log
+}
+
+func newTimingLogWithHold(enabled bool, ws, cname string, stderr io.Writer, notice, slow func(string)) (*perf.Log, func()) {
 	if !enabled {
-		return nil
+		return nil, nil
 	}
 	sinks := []perf.Sink{hostPerfFileSink(ws, cname, stderr, notice)}
+	var hold func()
 	if slow != nil {
-		sinks = append(sinks, slowSpanNoticeSink(slow))
+		sink, setHold := newSlowSpanNoticeSink(slow)
+		sinks = append(sinks, sink)
+		hold = func() { setHold(true) }
 	}
-	return perf.New(time.Now, sinks...)
+	return perf.New(time.Now, sinks...), hold
 }
 
 // subLaunch reports whether this launch is one another launch runs — a capture jail's or a fork
@@ -1275,8 +1288,13 @@ func (o *Options) subLaunch() bool { return o.CapturesDir != nil && o.CapturesDi
 // jail_main.spawned: the main process's boot is relayed to the terminal from then
 // (jailmain.go), and jail_main.exited closes it like child.exited.
 func slowSpanNoticeSink(notice func(string)) perf.Sink {
+	sink, _ := newSlowSpanNoticeSink(notice)
+	return sink
+}
+
+func newSlowSpanNoticeSink(notice func(string)) (perf.Sink, func(bool)) {
 	var childHoldsTerminal atomic.Bool
-	return func(e perf.Event) {
+	sink := func(e perf.Event) {
 		if e.Kind == perf.KindMark {
 			switch e.Name {
 			// jail_main.spawned: the main process's boot is relayed to the terminal from its
@@ -1305,6 +1323,7 @@ func slowSpanNoticeSink(notice func(string)) perf.Sink {
 		}
 		notice(fmt.Sprintf("%s took %.3fs", e.Name, e.Dur.Seconds()))
 	}
+	return sink, childHoldsTerminal.Store
 }
 
 // hostPerfFileSink is the <workspace>/.yolo/logs/host-perf.log sink, or a no-op sink when that
