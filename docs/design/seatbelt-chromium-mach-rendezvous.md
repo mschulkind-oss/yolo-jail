@@ -1,7 +1,7 @@
 ---
 title: "Seatbelt MachPortRendezvousServer grant for Playwright headless Chromium"
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Execute Task t1 in seatbelt-chromium-mach-rendezvous-plan.md to implement ChromiumMachRendezvousAllowID in internal/macosuser/seatbeltdeny.go, pin it in internal/macosuser/seatbeltdeny_test.go, and record MMP-D38 and Mac check witness W-CH1 in docs/design/macos-user-model-plan.md"
 depends-on:
   - macos-user-model-plan.md

@@ -4,7 +4,7 @@ date: 2026-12-11
 tags: [plan, macos-user, seatbelt, chromium, playwright, tcb]
 summary: "Single-task implementation hand-off to add ChromiumMachRendezvousAllowID in internal/macosuser/seatbeltdeny.go, pin DenyDefaultProfile and BuildRunPlanWithStages in internal/macosuser/seatbeltdeny_test.go, and record MMP-D38 and Mac witness W-CH1 in docs/design/macos-user-model-plan.md."
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Task t1 to add ChromiumMachRendezvousAllowID in internal/macosuser/seatbeltdeny.go, pin it in internal/macosuser/seatbeltdeny_test.go, and record MMP-D38 and Mac witness W-CH1 in docs/design/macos-user-model-plan.md"
 depends-on:
