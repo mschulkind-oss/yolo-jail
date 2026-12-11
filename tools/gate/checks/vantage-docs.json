@@ -1,10 +1,18 @@
 {
   "id": "vantage-docs",
   "label": "Vantage documentation checks pass",
-  "command": ["sh", "scripts/vantage-check.sh"],
-  "scope": "tree",
+  "command": ["python3", "scripts/vantage-docs-check.py"],
+  "scope": "change",
   "tier": "fast",
   "budget_ms": 3000,
   "tools": ["uvx"],
-  "reads": ["docs/", ".vantage.toml"]
+  "reads": [
+    "docs/",
+    "userguide/",
+    "README.md",
+    "CHANGELOG.md",
+    ".vantage.toml",
+    "scripts/vantage-check.sh",
+    "scripts/vantage-docs-check.py"
+  ]
 }
