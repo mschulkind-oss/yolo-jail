@@ -3,5 +3,13 @@
   "auto_revert": true,
   "lane_base": "tip",
   "red_cap": { "enabled": false, "landings": 5, "minutes": 30 },
-  "heavy_cadence": { "interval_minutes": 120, "commit_threshold": 30 }
+  "heavy_cadence": { "interval_minutes": 120, "commit_threshold": 30 },
+  "test_budgets": {
+    "pre_gate_budget_ms": 60000,
+    "top_slowest_tests": 10,
+    "post_merge_packages": [
+      "github.com/mschulkind-oss/yolo-jail/integration"
+    ],
+    "post_merge_tests": {}
+  }
 }

@@ -12,11 +12,11 @@ dir = "docs/intake"
 paths = ["docs/design", "docs/plans"]
 
 [lanes]
-express = 2
+express = 3
 
 [drain]
 profile = "claude-mix"
-lanes = 5
+lanes = 15
 gate = "tillr-loop gate"
 land = "tillr-loop land"
 verdict = "tillr-loop verdict"
