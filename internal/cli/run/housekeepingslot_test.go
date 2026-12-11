@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -91,9 +92,10 @@ func TestHousekeepingSlotBudgetDeferralDoesNotStampDeferredClasses(t *testing.T)
 	}
 }
 
-// TestHousekeepingSlotDoesNotBlockLaunchReadiness verifies that the housekeeping slot
-// runs asynchronously on its own goroutine and does not block interactive attach/launch readiness.
-func TestHousekeepingSlotDoesNotBlockLaunchReadiness(t *testing.T) {
+// readyPodmanLaunch runs a podman launch whose keeper reports started, running, and ready,
+// so tests can exercise post-ready housekeeping without starting a real container.
+func readyPodmanLaunch(t *testing.T, mutate func(*Options)) {
+	t.Helper()
 	home := packHome(t)
 	t.Setenv("YOLO_VERSION", "")
 	t.Setenv("YOLO_PACK_ROOT", "")
@@ -107,11 +109,6 @@ func TestHousekeepingSlotDoesNotBlockLaunchReadiness(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(hostServiceSocketsDir(yoloruntime.FromWorkspace(ws), false)) })
 	saved := defaultKeeperSpawner
 	t.Cleanup(func() { defaultKeeperSpawner = saved })
-
-	slotEntered := make(chan struct{})
-	slotRelease := make(chan struct{})
-	var readyFired atomic.Bool
-
 	defaultKeeperSpawner = func(_ *Options, planPath string, progress, lifeline, _ *os.File, _ []*os.File) (func() int, error) {
 		removeKeeperPlan(planPath)
 		prog, err := dupCloseOnExec(progress)
@@ -152,38 +149,74 @@ func TestHousekeepingSlotDoesNotBlockLaunchReadiness(t *testing.T) {
 	o.Exec = func([]string, string, []string, time.Duration) ExecResult { return ExecResult{Ran: true, RC: 0} }
 	o.autoLoad = func(image.AutoLoadOptions) image.LoadResult { return image.LoadResult{OK: true, Ref: goldenImageRef} }
 	o.RestoreTerminal = func() {}
-	o.HousekeepingSlotHook = func() {
-		close(slotEntered)
-		<-slotRelease
+	if mutate != nil {
+		mutate(o)
 	}
-	o.OnJailReady = func() {
-		// Wait for the slot to enter its hook: confirms the slot is actively running and paused.
-		<-slotEntered
-		readyFired.Store(true)
-		close(slotRelease)
-	}
+	Run(*o)
+}
+
+// TestHousekeepingSlotDoesNotBlockLaunchReadiness verifies that the housekeeping slot
+// does not start before OnJailReady fires and that a paused slot after ready does not block
+// runArmedSession or launch return.
+func TestHousekeepingSlotDoesNotBlockLaunchReadiness(t *testing.T) {
+	slotEntered := make(chan struct{})
+	slotRelease := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseSlot := func() { releaseOnce.Do(func() { close(slotRelease) }) }
+	var readyFired, slotStartedBeforeReady atomic.Bool
 
 	done := make(chan struct{})
-	go func() { defer close(done); Run(*o) }()
-	<-done
+	go func() {
+		defer close(done)
+		defer releaseSlot()
+		readyPodmanLaunch(t, func(o *Options) {
+			o.HousekeepingSlotHook = func() {
+				close(slotEntered)
+				<-slotRelease
+			}
+			o.OnJailReady = func() {
+				select {
+				case <-slotEntered:
+					slotStartedBeforeReady.Store(true)
+				default:
+				}
+				readyFired.Store(true)
+			}
+		})
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		releaseSlot()
+		t.Fatal("launch did not return while housekeeping slot was paused")
+	}
+	select {
+	case <-slotEntered:
+	case <-time.After(10 * time.Second):
+		releaseSlot()
+		t.Fatal("housekeeping slot did not start after jail readiness")
+	}
+	releaseSlot()
 
+	if slotStartedBeforeReady.Load() {
+		t.Fatal("housekeeping slot started before OnJailReady fired")
+	}
 	if !readyFired.Load() {
-		t.Fatal("launch readiness did not fire while housekeeping slot was suspended")
+		t.Fatal("OnJailReady did not fire")
 	}
 }
 
 // TestNoLaunchTestOutlivesItsHousekeepingSlot: the housekeeping slot runs on its own goroutine
-// (run.go's `running` hook) and reads HOME as it goes, so a test whose launch reaches the jail's
-// start and returns while the slot still runs leaves it writing its debounce stamps under the NEXT
-// test's HOME. That surfaced as "TempDir RemoveAll cleanup: directory not empty" in
+// (started after run.go's `ready` handoff) and reads HOME as it goes, so a test whose launch reaches
+// the jail's start and returns while the slot still runs leaves it writing its debounce stamps under
+// the NEXT test's HOME. That surfaced as "TempDir RemoveAll cleanup: directory not empty" in
 // TestAssembleRunCmdForwardsTheHoldOptIn, which launches nothing: a `last-cache-reap` stamp landed
 // in its HOME while its TempDir was being removed. dispatchOptions waits for the slot at cleanup,
 // so a slot slowed past its launch's return has ended by the time its test has.
 func TestNoLaunchTestOutlivesItsHousekeepingSlot(t *testing.T) {
 	var reached, ended atomic.Bool
 	t.Run("launch", func(t *testing.T) {
-		writeUserPacks(t, packHome(t), `[]`)
-		fakePodmanLaunch(t, func(o *Options) {
+		readyPodmanLaunch(t, func(o *Options) {
 			exec := o.Exec
 			o.Exec = func(argv []string, dir string, env []string, timeout time.Duration) ExecResult {
 				if inHousekeepingSlot() && !reached.Swap(true) {

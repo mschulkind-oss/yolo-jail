@@ -3482,13 +3482,6 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			o.pr(o.Stderr).printf("[dim]Started the background yolo process (pid %d).[/dim]", pid)
 		},
 		spawned: func() { o.freshLaunchSpawned(endAwaitContainerSpawned) },
-		// THE HOUSEKEEPING SLOT (OQ-BF5), which stays in this launch (JL-D10): after the launch
-		// lock is released and the container is visible, so a reap can never be looking at this
-		// launch's image before its container exists, and on its own goroutine, so nothing here
-		// delays the jail. It dies at this launch's exit, restartable by design.
-		running: func() {
-			housekeepingSlots.Go(func() { safeRun(func() { o.runHousekeeping(rt, reclaimConsent, cname) }) })
-		},
 		ready: func(int64, bool) {
 			jailPerf.recordBoot(o.Perf)
 			o.InvocationScope.refreshJailSources(o.Now().UnixNano())
@@ -3554,6 +3547,11 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// reconstruction above, or the explicit empty carrier (traceenv.go).
 	firstExec = o.withTraceEnv(firstExec, cname, o.keeperTraceContext(sp))
 	pasteSession := o.prepareImagePaste(out, jailWorkspace)
+	// THE HOUSEKEEPING SLOT (OQ-BF5, CH-D4), which stays in this launch (JL-D10): started only
+	// after jail readiness (ready == true) so it never competes with container.create or container
+	// boot for Podman's storage lock, and on its own goroutine so nothing here delays the session.
+	// It dies at this launch's exit, restartable by design.
+	housekeepingSlots.Go(func() { safeRun(func() { o.runHousekeeping(rt, reclaimConsent, cname) }) })
 	rc, execErr := runArmedSession(firstExec, arm, o)
 	o.onImagePaste = nil
 	if !arm.detach() {
