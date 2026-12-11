@@ -358,6 +358,15 @@ func bootSteps() []bootStep {
 			notDarwin: "macos-user runs no image, so there is no baked podman requirement to keep in force",
 		},
 		{
+			// Export default PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH and PUPPETEER_EXECUTABLE_PATH
+			// when Chromium is present in the store-delivered farm or baked image, in a
+			// session's pass too: an exec's env is the container's, not the boot's.
+			name:      "export_chromium_executable_env",
+			run:       exportChromiumExecutableEnvStep,
+			noMark:    true,
+			notDarwin: "macos-user runs no container image and keeps a writable browser cache",
+		},
+		{
 			// Populate /run/ld.so.cache from the /lib farm, plus both store-package lib dirs above.
 			name:      "generate_ld_cache",
 			run:       func(b *bootRun) { generateLdCache(b.e, StorePackagesLib(), StorePackagesFHSLib()) },
