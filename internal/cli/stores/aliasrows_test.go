@@ -477,6 +477,21 @@ func darwinAliasFixture(t *testing.T, store, dest string) (Options, hostcas.Disp
 	return o, d
 }
 
+// A warm private npm cache is retired aside on launch, so the row must not say a launch leaves it.
+func TestDarwinNpmAliasRowDescribesRetirement(t *testing.T) {
+	o, d := darwinAliasFixture(t, "npm-cacache", "machine/.npm/_cacache")
+	if err := os.MkdirAll(paths.SetupHomeState(o.Workspace, "seatbelt-self"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(d.Dest, "warm"), 10)
+	n := storeByKey(t, Inventory(o), "alias.npm-cacache").Note
+	if strings.Contains(n, "ONLY IF") || strings.Contains(n, "leaves a non-empty") ||
+		!strings.Contains(n, "will be aliased at the next launch") || !strings.Contains(n, paths.RetiredNpmCachePrefix) ||
+		!strings.Contains(n, "yolo prune") {
+		t.Errorf("npm warm dir: %s", n)
+	}
+}
+
 // Fix 1 and 2: the row reports what lstat finds, and never calls Dest its own
 // "former private copy".
 func TestDarwinAliasRowReportsOnDiskState(t *testing.T) {

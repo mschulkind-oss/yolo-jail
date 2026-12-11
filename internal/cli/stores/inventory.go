@@ -324,6 +324,11 @@ func darwinAliasNote(o Options, d hostcas.Disposition) string {
 			return "will be aliased at the next launch: " + d.Dest + " is an empty directory, which the launch " +
 				"replaces with a link to this host store." + scope + tail
 		}
+		if d.Store.Name == "npm-cacache" {
+			return "will be aliased at the next launch: " + d.Dest + " holds the sandbox's own warm private npm " +
+				"cache, which a launch retires aside (to a sibling named " + paths.RetiredNpmCachePrefix +
+				"<unix seconds>, reclaimed by age with `yolo prune`) and replaces with a link to this host store." + scope + tail
+		}
 		return "will be aliased at the next launch ONLY IF " + d.Dest + " is empty: it is a real directory " +
 			"holding the sandbox's own private copy, and a launch leaves a non-empty one in place (it is " +
 			"neither moved aside nor deleted) and warns. Move it away yourself to share the host's." + scope + tail
