@@ -3,7 +3,7 @@ title: "Cross-workspace fork-build deduplication, host CPU contention hints, and
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Implement FBD-D1 in internal/cli (forkbuild/patchedadvance/capturematerialize), FBD-D2 and FBD-D3 in internal/cli (host build slot pool and CPU PSI progress hints), and FBD-D4 in internal/entrypoint (zero-fork guardrails git shim)"
+next: "Implement FBD-D2 and FBD-D3 in internal/cli (host build slot pool and CPU PSI progress hints)"
 tags: [startup-perf, fork-build, concurrency, progress, guardrails, git]
 summary: "Settled design addressing YOLO-JAIL-12: content-addressed cross-workspace deduplication for fork builds, a host-wide build-jail concurrency cap, live build phase and Linux CPU PSI contention hints, a zero-fork fast path for the guardrails git shim, and the measured scope boundary for in-jail git exec churn."
 vantage:
@@ -12,7 +12,7 @@ vantage:
 
 # Cross-workspace fork-build deduplication, host CPU contention hints, and guardrails git fast path
 
-**Status:** 2026-12-11. Nothing built yet. Evidence verified against `1ef5f01f3`.
+**Status:** 2026-12-11. `FBD-D1` (`1201f44f8`) and `FBD-D4` (`d543dd53a`) built on trunk; `FBD-D2` and `FBD-D3` pending. Initial evidence verified against `1ef5f01f3`.
 
 > **In short.** `yolo-jail` already stores fork builds and locks globally under `~/.local/share/yolo-jail/`. Cross-workspace reuse still misses when packs name one fork differently or pin the same commit through different refs. Concurrent launches also stack unbounded `fork-build-jail` processes and hide host CPU saturation behind silent progress lines. This design keys build locks and lookups by build content and caps parallel build jails host-wide. It surfaces build phases and Linux CPU pressure on the progress line. It also gives `packs/guardrails`'s `git` shim a zero-fork fast path to eliminate `yolo-jail`'s per-`git` fork overhead.
 
@@ -134,10 +134,10 @@ All `FBD-D*` rows below are **designer's decisions** grounded in the saved reque
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="FBD-D1"></a>`FBD-D1` | **Designer's decision (reversible by owner):** Key cross-process fork-build locks by content `(Bin, BuildSource, Commit, Recipe, Platform)` (ref-stripped, pack-name-independent); allow patched forks/extensions to adopt content-identical entries while appending their own `r.Fork` receipt so `onlyThisFork` protects shared entries; and switch plain-fork lookup from newest-wins `capture.Select` to exact-match `capture.Scan` with ref-stripped source matching. | 2026-12-11 | [§2.1](#21-content-addressed-cross-workspace-fork-build-deduplication-fbd-d1) | No |
+| <a id="FBD-D1"></a>`FBD-D1` | **Designer's decision (reversible by owner):** Key cross-process fork-build locks by content `(Bin, BuildSource, Commit, Recipe, Platform)` (ref-stripped, pack-name-independent); allow patched forks/extensions to adopt content-identical entries while appending their own `r.Fork` receipt so `onlyThisFork` protects shared entries; and switch plain-fork lookup from newest-wins `capture.Select` to exact-match `capture.Scan` with ref-stripped source matching. | 2026-12-11 | [§2.1](#21-content-addressed-cross-workspace-fork-build-deduplication-fbd-d1) | Yes (`1201f44f8`) |
 | <a id="FBD-D2"></a>`FBD-D2` | **Designer's decision (reversible by owner):** Enforce `run.SlotBuildJails(rt)` across all `yolo` processes on the host via `paths.GlobalStorage()/locks/build-slot-<0..K-1>.lock`, surfacing `waiting for a host build slot` on the progress line and `preparation.host_build_slot_wait` in perf traces, and failing open to the in-process semaphore on lock-dir error. | 2026-12-11 | [§2.2](#22-host-wide-build-jail-concurrency-cap-fbd-d2) | No |
 | <a id="FBD-D3"></a>`FBD-D3` | **Designer's decision (reversible by owner):** Surface active build phases on the pool progress line, read Linux `/proc/pressure/cpu` (`some avg10`) at most every 5s to append `host CPU busy (PSI <N>%)` after 10s when `avg10 >= 25.0` (silent no-op when unavailable), and record `host_cpu_psi_avg10` on `preparation.build` spans. | 2026-12-11 | [§2.3](#23-live-build-phases-and-host-cpu-saturation-hints-fbd-d3) | No |
-| <a id="FBD-D4"></a>`FBD-D4` | **Designer's decision (reversible by owner):** Give `packs/guardrails`'s `git` shim a zero-fork POSIX shell fast path that detects `clean` before running `_yg_dir` / `cd -P` or spawning any subshell, and collapse `git clean`'s two `git rev-parse` queries into one `git rev-parse --show-toplevel --show-prefix` call. | 2026-12-11 | [§2.4](#24-zero-fork-fast-path-for-the-guardrails-git-shim-fbd-d4) | No |
+| <a id="FBD-D4"></a>`FBD-D4` | **Designer's decision (reversible by owner):** Give `packs/guardrails`'s `git` shim a zero-fork POSIX shell fast path that detects `clean` before running `_yg_dir` / `cd -P` or spawning any subshell, and collapse `git clean`'s two `git rev-parse` queries into one `git rev-parse --show-toplevel --show-prefix` call. | 2026-12-11 | [§2.4](#24-zero-fork-fast-path-for-the-guardrails-git-shim-fbd-d4) | Yes (`d543dd53a`) |
 | <a id="FBD-D5"></a>`FBD-D5` | **Designer's decision (reversible by owner):** Confirm `yolo-jail` originates 0/s periodic `git` execs in `podman-self` containers; keep reducing the originating workload's ~25.5/s `git` rate out of `yolo-jail` scope while eliminating `yolo-jail`'s own `guardrails` fork amplification (`FBD-D4`). | 2026-12-11 | [§2.5](#25-measured-scope-boundary-for-originating-255s-git-churn-fbd-d5) | N/A (scope boundary) |
 
 ---
