@@ -125,7 +125,9 @@ Four Linux levers exist; they differ on whether they reach **writeback** (most o
 | `io.prio.class` | the same | yes | mq-deadline; BFQ ignores it | no |
 
 Kyber and `none` honor no process priority at all. The only lever that reaches them is `io.weight`
-on a disk where root switched iocost on.
+on a disk where root switched iocost on — and on encrypted Btrfs, live measurement (`SYSADMIN-2`
+`c7`, see [below](#why-no-cgroup-half-ships-in-v1)) showed that even `io.weight` + `io.cost.qos`
+cannot isolate desktop responsiveness from shared Btrfs log/transaction commits.
 
 ### Process priority
 
@@ -164,7 +166,20 @@ on a disk where root switched iocost on.
 - `io.bfq.weight` (`--blkio-weight`) is relative to siblings under rootless podman's `user.slice`
   parent, so it does nothing against desktop apps in `app.slice` when one container is running.
 - `io.weight` requires root-enabled iocost (`io.cost.qos`, off by default and unreadable from a
-  jail).
+  jail), and on encrypted Btrfs it still cannot isolate desktop responsiveness. In the second live
+  `iocost` A/B run on `matt-desktop` by `project:sysadmin/agent` after enabling dm-crypt
+  `no-read-workqueue no-write-workqueue` (Flapboard `SYSADMIN-2-iocost-for-jail-io-weight`,
+  comment `c7`, sysadmin commit `73fec07`):
+  - **No inversion:** zero desktop or stall-capture stacks waited in `ioc_rqos_throttle` (the
+    dm-crypt prerequisite worked).
+  - **No responsiveness benefit on Btrfs:** even at `IOWeight=10` (vs desktop `1000`), jails still
+    wrote up to 350 MB/s, and every desktop wait >1s was in Btrfs `wait_log_commit` under
+    `fdatasync` (up to 10.7s during `iocost`, up to 7.5s after `iocost` off) — filesystem-wide
+    Btrfs log/transaction commits shared by every writer regardless of cgroup.
+  - **Honest non-claim:** `yolo-jail` does not claim I/O isolation or desktop responsiveness from
+    `io.weight` + `io.cost.qos` on Btrfs hosts; point users instead to fewer fsyncs on the shared
+    filesystem (`ephemeral_storage = "tmpfs"`) or a separate filesystem for jail work (see
+    [`OQ-RG5`](../design/resource-groups.md#OQ-RG5)).
 - `io.prio.class=idle` reaches writeback (including through dm-crypt via `dm_submit_bio_remap`)
   and resists agent undo, but helps only mq-deadline disks on hosts where root delegated `io`
   (unmeasured).
@@ -182,7 +197,10 @@ ceilings are addressed separately by [`../design/resource-groups.md`](../design/
 | mq-deadline | acts on reads and sync writes | **no effect** | `io.prio.class` acts, writeback included |
 | Kyber or `none` | **no effect** | **no effect** | only `io.weight`, with iocost on |
 
-LUKS changes nothing on mq-deadline, which reads each request's own priority.
+LUKS changes nothing on mq-deadline, which reads each request's own priority. On encrypted Btrfs,
+`io.weight` with `io.cost.qos` does not deliver desktop responsiveness (`SYSADMIN-2` `c7`: shared
+Btrfs `wait_log_commit` under `fdatasync`); do not claim I/O isolation from `io.weight` on Btrfs
+hosts, and point users to `ephemeral_storage = "tmpfs"` or a separate filesystem for jail work.
 
 ---
 
@@ -388,7 +406,7 @@ or revisits `io.prio.class=idle` after measuring a delegated `mq-deadline` host,
 | `runtime.LockOSThread` without re-exec | **Rejected.** Covers one thread only (0 of 16 children from other goroutines inherited it, measured). |
 | `nice 19` or `SCHED_IDLE` | **Rejected.** Also throttles/starves CPU; `mq-deadline` ignores nice for I/O; ineffective once an I/O class is set. |
 | OCI `process.ioPriority` | **Unavailable.** Podman exposes no CLI flag for it. |
-| `--cgroup-conf io.weight=<n>` / `io.bfq.weight=<n>` | **Not shipped in v1 ([`IO-D17`](#IO-D17)).** `io.weight` needs root iocost; `io.bfq.weight` is sibling-relative under `user.slice`. |
+| `--cgroup-conf io.weight=<n>` / `io.bfq.weight=<n>` | **Not shipped in v1 ([`IO-D17`](#IO-D17)).** `io.weight` needs root iocost and, on encrypted Btrfs (`SYSADMIN-2` `c7`), delivered no desktop responsiveness benefit (shared Btrfs `wait_log_commit` under `fdatasync`); `io.bfq.weight` is sibling-relative under `user.slice`. Do not claim I/O isolation from `io.weight` on Btrfs hosts. |
 | `--io-priority` on `yolo-cglimit` | **Rejected ([`IO-D15`](#IO-D15)).** Keeps `yolo-cglimit` scoped to cgroup delegation; `util-linux` (`ionice`) is available via `packages`. |
 | `"idle"` starvation under sustained desktop I/O | **Known limit.** BFQ bounds `IDLE` at ~200 ms/request, `mq-deadline` at 10 s; recommend `"low"` for normal builds. |
 | Agent raising its own class back | **Accepted ([Non-Goal 3](#non-goals)).** Process priority is advisory; only a cgroup controller is enforceable. |
@@ -418,4 +436,4 @@ or revisits `io.prio.class=idle` after measuring a delegated `mq-deadline` host,
 | <a id="IO-D14"></a><a id="OQ-IO3"></a>**IO-D14 ([OQ-IO3](#OQ-IO3))** | *Designer decision (2026-12-03, reversible by the owner).* **Keep `resources.io.priority` opt-in; unset means `"normal"`.** Matches the standing posture that nothing is active by default and avoids imposing unasked contention slowdowns on BFQ disks while doing nothing on `mq-deadline`, Kyber, or `none`. | 2026-12-03 | [Configuration surface](#configuration-surface) | ✅ |
 | <a id="IO-D15"></a><a id="OQ-IO4"></a>**IO-D15 ([OQ-IO4](#OQ-IO4))** | *Designer decision (2026-12-03, reversible by the owner).* **No `--io-priority` flag on `yolo-cglimit`.** Keeps `yolo-cglimit` scoped to cgroup delegation; users wanting a per-command lever can add `util-linux` (`ionice`) via `packages`. | 2026-12-03 | [Rejected alternatives and known limits](#rejected-alternatives-and-known-limits) | — |
 | <a id="IO-D16"></a><a id="OQ-IO6"></a>**IO-D16 ([OQ-IO6](#OQ-IO6))** | *Designer decision (2026-12-03, reversible by the owner).* **Out of scope for `yolo host -- <cmd>`.** The host notch confines nothing (`resources` is `KeyNotApplicable` in `render.HostFields()`), and `P4` restricts `yolo host` to user-scope config; users demoting a host command run `ionice` directly on the host. | 2026-12-03 | [Launcher and briefings](#launcher-and-briefings) | — |
-| <a id="IO-D17"></a><a id="OQ-IO7"></a>**IO-D17 ([OQ-IO7](#OQ-IO7))** | *Designer decision (2026-12-03, reversible by the owner).* **Option (c) — neither cgroup half in v1; ship process I/O priority alone.** No `resources.io.weight` key and no container cgroup `io.*` flag ship in v1. Revisit `io.prio.class=idle` first after a measurement on a delegated `mq-deadline` host; aggregate host cgroup v2 ceilings are addressed separately by [`../design/resource-groups.md`](../design/resource-groups.md). | 2026-12-03 | [Configuration surface](#configuration-surface), [Retained cgroup-half contract](#retained-cgroup-half-contract-not-shipped-in-v1) | — |
+| <a id="IO-D17"></a><a id="OQ-IO7"></a>**IO-D17 ([OQ-IO7](#OQ-IO7))** | *Designer decision (2026-12-03, reversible by the owner).* **Option (c) — neither cgroup half in v1; ship process I/O priority alone.** No `resources.io.weight` key and no container cgroup `io.*` flag ship in v1. Revisit `io.prio.class=idle` first after a measurement on a delegated `mq-deadline` host; aggregate host cgroup v2 ceilings are addressed separately by [`../design/resource-groups.md`](../design/resource-groups.md). Empirical follow-up (`SYSADMIN-2-iocost-for-jail-io-weight` `c7`, sysadmin commit `73fec07`): on encrypted Btrfs with dm-crypt `no-read-workqueue no-write-workqueue`, `io.weight` + `io.cost.qos` eliminated `ioc_rqos_throttle` inversion but gave no desktop responsiveness benefit (every desktop wait >1s was in shared Btrfs `wait_log_commit` under `fdatasync`); `yolo-jail` states this honest non-claim and directs Btrfs users to `ephemeral_storage = "tmpfs"` or a separate filesystem for jail work ([`OQ-RG5`](../design/resource-groups.md#OQ-RG5)). | 2026-12-03 | [Configuration surface](#configuration-surface), [Retained cgroup-half contract](#retained-cgroup-half-contract-not-shipped-in-v1) | — |
