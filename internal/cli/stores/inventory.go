@@ -391,7 +391,7 @@ var stateReclaimers = map[string]Reclaimer{
 	// backend's own Copilot self-update store, judged by the live macos-user sessions. The rest of
 	// the tier (its mise store, Library/Caches) has no reclaimer, which the detail says.
 	paths.MacosUserMachineLeaf: {Func: "PruneCopilotPkgVersions",
-		Detail: fmt.Sprintf(".cache/copilot/pkg only: keep the newest %d complete versions per platform; older "+
+		Detail: fmt.Sprintf("Library/Caches/copilot/pkg (and .cache/copilot/pkg): keep the newest %d complete versions per platform; older "+
 			"ones once superseded %dd and no live macos-user session predates that; nothing else here is reclaimed",
 			prune.CopilotPkgKeep, int(prune.CopilotPkgGrace.Hours()/24)),
 		Trigger: "macos-user's `yolo prune --apply`; post-launch slot of a macos-user launch, daily"},

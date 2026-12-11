@@ -148,6 +148,9 @@ func TestTheCopilotRowsNameTheirOwnReclaimers(t *testing.T) {
 		if podmanTrigger := strings.Contains(shared.Reclaimer.Trigger, "YOLO_SETUP=podman-self"); podmanTrigger != (rt == "macos-user") {
 			t.Errorf("%s: the shared copilot row's trigger is %q", rt, shared.Reclaimer.Trigger)
 		}
+		if !strings.Contains(own.Reclaimer.Detail, "Library/Caches/copilot/pkg") || strings.Contains(own.Reclaimer.Detail, ".cache/copilot/pkg only") {
+			t.Errorf("%s: macos-user's row detail is %q, want it to name Library/Caches/copilot/pkg", rt, own.Reclaimer.Detail)
+		}
 		if !strings.Contains(own.Reclaimer.Trigger, "macos-user") {
 			t.Errorf("%s: macos-user's store names the trigger %q", rt, own.Reclaimer.Trigger)
 		}
