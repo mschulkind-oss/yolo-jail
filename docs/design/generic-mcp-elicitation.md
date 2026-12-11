@@ -210,7 +210,7 @@ A new generic package `internal/mcpproxy` mediates remote **MCP Streamable HTTP*
 **Forbidden behaviors:**
 - Never forward an intercepted `elicitation/create` frame to the in-jail agent.
 - Never allow an in-jail agent to inject or spoof a JSON-RPC response matching a host-intercepted elicitation `id` (the proxy tracks intercepted IDs in a host-side map and rejects any jail-originated JSON-RPC response carrying one).
-- Never accept `mcp_proxy` server names or workspace identities from jail HTTP headers; always derive them from host config and `svcendpoint.ConnectionIdentity`.
+- Never accept `mcp_proxy` server names or workspace identities from jail HTTP headers; always derive them from host config and `httpauthproxy.ConnectionIdentity` (populated from `svcendpoint.Preamble`).
 
 ---
 
