@@ -292,6 +292,141 @@ func TestVerifyMaterializedDoesNotReadExternalSymlinkTargets(t *testing.T) {
 	}
 }
 
+func TestVerifyMaterializedWarmFastPath(t *testing.T) {
+	outputs := []string{".local/share/vendor/1.0", ".local/bin/vendor"}
+
+	t.Run("non-captures temp dir still runs full verification even with warm key stamp", func(t *testing.T) {
+		home := t.TempDir()
+		_, entry := entryFixture(t, home, Platform(), nil)
+		if _, err := Materialize(MaterializeOptions{Entry: entry, Home: home}); err != nil {
+			t.Fatal(err)
+		}
+		dataPath := filepath.Join(home, ".local/share/vendor/1.0/data.txt")
+		if err := os.Remove(dataPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dataPath, []byte("PAYLOAD\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		err := VerifyMaterializedWithOptions(VerifyOptions{
+			Entry:             entry,
+			Home:              home,
+			ProgramPath:       ".local/bin/vendor",
+			Produces:          outputs,
+			WarmKeyStampMatch: true,
+		})
+		if err == nil {
+			t.Fatal("expected non-/ctx/captures store to run full verification and reject same-length tampered data.txt")
+		}
+	})
+
+	t.Run("read-only captures store verifies metadata plus entrypoint hash without hashing non-entrypoint files", func(t *testing.T) {
+		orig := isReadOnlyCapturesStore
+		isReadOnlyCapturesStore = func(root string) bool { return true }
+		t.Cleanup(func() { isReadOnlyCapturesStore = orig })
+
+		home := t.TempDir()
+		_, entry := entryFixture(t, home, Platform(), nil)
+		if _, err := Materialize(MaterializeOptions{Entry: entry, Home: home}); err != nil {
+			t.Fatal(err)
+		}
+
+		// Valid warm hit succeeds.
+		opts := VerifyOptions{
+			Entry:             entry,
+			Home:              home,
+			ProgramPath:       ".local/bin/vendor",
+			Produces:          outputs,
+			WarmKeyStampMatch: true,
+		}
+		if err := VerifyMaterializedWithOptions(opts); err != nil {
+			t.Fatalf("valid warm fast path failed: %v", err)
+		}
+
+		// Same-length, same-mode byte change in non-entrypoint data.txt is not hashed on warm hit,
+		// proving full-tree hashing is skipped; cold check (WarmKeyStampMatch: false) still catches it.
+		dataPath := filepath.Join(home, ".local/share/vendor/1.0/data.txt")
+		if err := os.Remove(dataPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dataPath, []byte("PAYLOAD\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyMaterializedWithOptions(opts); err != nil {
+			t.Fatalf("warm fast path hashed non-entrypoint file unexpectedly: %v", err)
+		}
+		coldOpts := opts
+		coldOpts.WarmKeyStampMatch = false
+		if err := VerifyMaterializedWithOptions(coldOpts); err == nil {
+			t.Fatal("cold check failed to catch same-length tampered non-entrypoint file")
+		}
+
+		// Size change in non-entrypoint file is caught by lstat metadata.
+		if err := os.WriteFile(dataPath, []byte("longer payload\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyMaterializedWithOptions(opts); err == nil {
+			t.Fatal("warm fast path failed to catch size change in non-entrypoint file")
+		}
+
+		// Exec mode change in non-entrypoint file is caught by lstat metadata.
+		if err := os.WriteFile(dataPath, []byte("payload\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dataPath, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyMaterializedWithOptions(opts); err == nil {
+			t.Fatal("warm fast path failed to catch exec mode change in non-entrypoint file")
+		}
+		if err := os.Chmod(dataPath, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		// Same-length, same-mode byte change in the resolved entrypoint binary IS caught by hash.
+		binPath := filepath.Join(home, ".local/share/vendor/1.0/vendor")
+		if err := os.Remove(binPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(binPath, []byte("#!/bin/sh\necho VENDOR\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyMaterializedWithOptions(opts); err == nil {
+			t.Fatal("warm fast path failed to catch same-length tampered entrypoint binary")
+		}
+		if err := os.WriteFile(binPath, []byte("#!/bin/sh\necho vendor\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyMaterializedWithOptions(opts); err != nil {
+			t.Fatalf("restored tree failed warm fast path: %v", err)
+		}
+
+		// Wrong symlink target is caught.
+		linkPath := filepath.Join(home, ".local/bin/vendor")
+		if err := os.Remove(linkPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("wrong-target", linkPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyMaterializedWithOptions(opts); err == nil {
+			t.Fatal("warm fast path failed to catch wrong symlink target")
+		}
+	})
+
+	t.Run("isReadOnlyCapturesEntry rejects non-captures paths", func(t *testing.T) {
+		if isReadOnlyCapturesEntry("") {
+			t.Error("empty path should not be a read-only captures entry")
+		}
+		if isReadOnlyCapturesEntry(t.TempDir()) {
+			t.Error("temp dir should not be a read-only captures entry")
+		}
+		if isReadOnlyCapturesEntry("/ctx/captures-other/entries/k1") {
+			t.Error("sibling prefix should not match /ctx/captures")
+		}
+	})
+}
+
 // the modes the INSTALLER made rather than the read-only modes admit froze the entry to.
 //
 // The mode assertion is the one that would not survive a walk-the-tree implementation:

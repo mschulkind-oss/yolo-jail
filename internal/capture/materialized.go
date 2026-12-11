@@ -12,11 +12,50 @@ import (
 	"strings"
 )
 
+// VerifyOptions configures VerifyMaterializedWithOptions.
+type VerifyOptions struct {
+	Entry       *Entry
+	Home        string
+	ProgramPath string
+	Produces    []string
+	// WarmKeyStampMatch is true when the caller has confirmed the home's key stamp
+	// matches Entry.Key. Combined with a read-only /ctx/captures store entry, this
+	// verifies manifest metadata (lstat size, exec mode, symlink target) plus the
+	// entrypoint binary hash instead of re-hashing every file in the tree.
+	WarmKeyStampMatch bool
+}
+
+var isReadOnlyCapturesStore = isReadOnlyCapturesEntry
+
+func isReadOnlyCapturesEntry(root string) bool {
+	if root == "" {
+		return false
+	}
+	clean := filepath.Clean(root)
+	if clean != "/ctx/captures" && !strings.HasPrefix(clean, "/ctx/captures/") {
+		return false
+	}
+	return isReadOnlyMount(clean)
+}
+
 // VerifyMaterialized checks that the declared outputs in home still match the admitted entry.
 // The content-addressed key authenticates the immutable source tree; the capture manifest names
 // the installed paths, and the file comparisons ensure a home's key stamp cannot vouch for stale
 // or missing bytes.
 func VerifyMaterialized(entry *Entry, home, programPath string, produces []string) error {
+	return VerifyMaterializedWithOptions(VerifyOptions{
+		Entry:       entry,
+		Home:        home,
+		ProgramPath: programPath,
+		Produces:    produces,
+	})
+}
+
+// VerifyMaterializedWithOptions checks that the declared outputs in home still match the admitted
+// entry, using metadata plus entrypoint binary hashing on warm hits against a read-only
+// /ctx/captures store.
+func VerifyMaterializedWithOptions(opts VerifyOptions) error {
+	entry, home, programPath, produces := opts.Entry, opts.Home, opts.ProgramPath, opts.Produces
 	if entry == nil || home == "" || !filepath.IsAbs(home) {
 		return fmt.Errorf("capture verify: entry and absolute home are required")
 	}
@@ -26,21 +65,26 @@ func VerifyMaterialized(entry *Entry, home, programPath string, produces []strin
 	if err := checkEntryPath(programPath); err != nil {
 		return fmt.Errorf("capture verify: invalid program path %q: %w", programPath, err)
 	}
-	key, err := KeyForTree(entry.Tree)
-	if err != nil {
-		return fmt.Errorf("capture verify: digesting admitted tree: %w", err)
-	}
-	if key != entry.Key {
-		return fmt.Errorf("capture verify: admitted tree digest does not match key %s", entry.Key)
+	warmFastPath := opts.WarmKeyStampMatch && isReadOnlyCapturesStore(entry.Root)
+	if !warmFastPath {
+		key, err := KeyForTree(entry.Tree)
+		if err != nil {
+			return fmt.Errorf("capture verify: digesting admitted tree: %w", err)
+		}
+		if key != entry.Key {
+			return fmt.Errorf("capture verify: admitted tree digest does not match key %s", entry.Key)
+		}
 	}
 	m, err := ReadManifest(entry.Root)
 	if err != nil {
 		return fmt.Errorf("capture verify: reading admitted manifest: %w", err)
 	}
-	if got, _, err := describeTree(entry.Tree, m.Home); err != nil {
-		return fmt.Errorf("capture verify: describing admitted tree: %w", err)
-	} else if !sameManifestEntries(got, m.Entries) {
-		return fmt.Errorf("capture verify: admitted manifest does not describe key %s", entry.Key)
+	if !warmFastPath {
+		if got, _, err := describeTree(entry.Tree, m.Home); err != nil {
+			return fmt.Errorf("capture verify: describing admitted tree: %w", err)
+		} else if !sameManifestEntries(got, m.Entries) {
+			return fmt.Errorf("capture verify: admitted manifest does not describe key %s", entry.Key)
+		}
 	}
 	var relocation *relocation
 	if m.Home != "" && filepath.Clean(m.Home) != filepath.Clean(home) {
@@ -103,11 +147,17 @@ func VerifyMaterialized(entry *Entry, home, programPath string, produces []strin
 	if !programDeclared {
 		return fmt.Errorf("capture verify: program path %q is outside the admitted output inventory", programPath)
 	}
+	var entrypointBinary string
 	if direct, exists := entries[programPath]; exists {
 		if direct.Kind == KindDir {
 			return fmt.Errorf("capture verify: program path %q is a directory", programPath)
 		}
 		selected[programPath] = true
+		if direct.Kind == KindFile {
+			entrypointBinary = programPath
+		} else if resolvedProgram, _, ok := resolveManifestPath(programPath, entries, m.Home, map[string]bool{}); ok && entries[resolvedProgram].Kind == KindFile {
+			entrypointBinary = resolvedProgram
+		}
 	} else {
 		resolvedProgram, programChain, ok := resolveManifestPath(programPath, entries, m.Home, map[string]bool{})
 		if !ok || entries[resolvedProgram].Kind == KindDir {
@@ -116,10 +166,13 @@ func VerifyMaterialized(entry *Entry, home, programPath string, produces []strin
 		for _, path := range programChain {
 			selected[path] = true
 		}
+		if entries[resolvedProgram].Kind == KindFile {
+			entrypointBinary = resolvedProgram
+		}
 	}
 	closure, dirTargets := admittedTargetClosure(entries, selected, m.Home)
 	for path := range closure {
-		if err := verifyMaterializedEntry(entry, m, entries[path], filepath.Join(home, filepath.FromSlash(path)), relocation); err != nil {
+		if err := verifyMaterializedEntry(entry, entries[path], filepath.Join(home, filepath.FromSlash(path)), relocation, warmFastPath, path == entrypointBinary); err != nil {
 			return fmt.Errorf("capture verify: %s: %w", path, err)
 		}
 	}
@@ -248,31 +301,38 @@ func resolveManifestPath(path string, entries map[string]ManifestEntry, home str
 	return path, chain, true
 }
 
-func verifyMaterializedEntry(entry *Entry, m *Manifest, expected ManifestEntry, installed string, relocation *relocation) error {
+func verifyMaterializedEntry(entry *Entry, expected ManifestEntry, installed string, relocation *relocation, warmFastPath, isEntrypoint bool) error {
 	source := filepath.Join(entry.Tree, filepath.FromSlash(expected.Path))
-	sourceInfo, err := os.Lstat(source)
-	if err != nil {
-		return err
-	}
 	installedInfo, err := os.Lstat(installed)
 	if err != nil {
 		return err
+	}
+	var sourceInfo fs.FileInfo
+	if !warmFastPath {
+		sourceInfo, err = os.Lstat(source)
+		if err != nil {
+			return err
+		}
 	}
 	switch expected.Kind {
 	case KindDir:
 		// Materialize leaves existing directory bindings (including macos-user's
 		// home-to-sidecar links) intact. Verify the directory they bind, not the
 		// binding's inode; files and captured symlinks remain Lstat-strict below.
-		if !sourceInfo.IsDir() || !dirExists(installed) {
+		if (!warmFastPath && !sourceInfo.IsDir()) || !dirExists(installed) {
 			return fmt.Errorf("expected a directory")
 		}
 	case KindSymlink:
-		if sourceInfo.Mode()&fs.ModeSymlink == 0 || installedInfo.Mode()&fs.ModeSymlink == 0 {
+		if (!warmFastPath && sourceInfo.Mode()&fs.ModeSymlink == 0) || installedInfo.Mode()&fs.ModeSymlink == 0 {
 			return fmt.Errorf("expected a symlink")
 		}
-		want, err := os.Readlink(source)
-		if err != nil {
-			return err
+		want := expected.Target
+		if !warmFastPath {
+			var err error
+			want, err = os.Readlink(source)
+			if err != nil {
+				return err
+			}
 		}
 		if relocation != nil {
 			if rewritten, ok := relocation.links[expected.Path]; ok {
@@ -287,7 +347,7 @@ func verifyMaterializedEntry(entry *Entry, m *Manifest, expected ManifestEntry, 
 			return fmt.Errorf("symlink target differs from admitted manifest")
 		}
 	case KindFile:
-		if !sourceInfo.Mode().IsRegular() || !installedInfo.Mode().IsRegular() {
+		if (!warmFastPath && !sourceInfo.Mode().IsRegular()) || !installedInfo.Mode().IsRegular() {
 			return fmt.Errorf("expected a regular file")
 		}
 		mode, err := strconv.ParseUint(expected.Mode, 8, 32)
@@ -296,6 +356,14 @@ func verifyMaterializedEntry(entry *Entry, m *Manifest, expected ManifestEntry, 
 		}
 		if installedInfo.Mode().Perm()&0o111 != fs.FileMode(mode)&0o111 {
 			return fmt.Errorf("executable mode differs from admitted manifest")
+		}
+		if warmFastPath && (relocation == nil || !relocation.content[expected.Path]) {
+			if installedInfo.Size() != expected.Size {
+				return fmt.Errorf("file size differs from admitted manifest")
+			}
+			if !isEntrypoint {
+				return nil
+			}
 		}
 		if err := sameMaterializedFile(source, installed, expected.Path, relocation); err != nil {
 			return err

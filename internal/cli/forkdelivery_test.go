@@ -149,6 +149,12 @@ func TestCaptureMaterializeKeyChecksTheEntrysBuildRecord(t *testing.T) {
 	if gotStamp, err := os.ReadFile(piStamp); err != nil || string(gotStamp) != entry.Key+"\n" {
 		t.Errorf("successful capture-materialize fork key stamp = %q (err=%v), want %q", gotStamp, err, entry.Key+"\n")
 	}
+	if got := readForkKeyStamp(home, "pi"); got != entry.Key {
+		t.Errorf("readForkKeyStamp(pi) = %q, want %q", got, entry.Key)
+	}
+	if got := readForkKeyStamp(home, "missing"); got != "" {
+		t.Errorf("readForkKeyStamp(missing) = %q, want empty", got)
+	}
 	errw.Reset()
 	verifyArgs := []string{"capture-materialize", "--verify-installed", "--store=" + store.Dir,
 		"--home=" + home, "--bin=pi", "--program=.local/bin/pi", "--key=" + entry.Key, "--produces=.local/bin/pi"}

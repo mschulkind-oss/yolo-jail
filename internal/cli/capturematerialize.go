@@ -307,9 +307,16 @@ func verifyForkBuild(store *capture.Store, a materializeArgs, platform string) i
 	if err != nil {
 		return 1
 	}
+	warmKeyStamp := readForkKeyStamp(a.home, a.bin) == a.key
 	for _, rec := range recs {
 		if rec.Source != "" && rec.Bin == a.bin && rec.Platform == platform {
-			if capture.VerifyMaterialized(entry, a.home, a.programPath, a.produces) == nil {
+			if capture.VerifyMaterializedWithOptions(capture.VerifyOptions{
+				Entry:             entry,
+				Home:              a.home,
+				ProgramPath:       a.programPath,
+				Produces:          a.produces,
+				WarmKeyStampMatch: warmKeyStamp,
+			}) == nil {
 				_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 				return 0
 			}
@@ -387,6 +394,14 @@ func writeForkKeyStamp(home, bin, key string) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, bin), []byte(key+"\n"), 0o644)
+}
+
+func readForkKeyStamp(home, bin string) string {
+	b, err := os.ReadFile(filepath.Join(entrypoint.ForkKeyDir(home), bin))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 // forkBuildPlatformStep is the next step when the store holds no build of bin this platform may
