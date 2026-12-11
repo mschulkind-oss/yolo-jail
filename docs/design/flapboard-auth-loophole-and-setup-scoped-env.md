@@ -27,15 +27,15 @@ design-audit:
 
 **Cost.** Adds setup-scoped tables to `[env]` schema validation, hydration, nested-config projection, private-env redaction, and `yolo config why` / `yolo check` diagnostics.
 
-**Start at [§3](#3-proposed-shape-for-setup-scoped-env)** — the resolution rules and TOML options. The owner decisions are in [§5](#5-open-questions).
+**Start at [§3](#3-proposed-shape-for-setup-scoped-env)** for the resolution rules and TOML options. The owner decisions are in [§5](#5-open-questions).
 
 **Needs your ruling:** [OQ-SSE1](#OQ-SSE1), [OQ-SSE2](#OQ-SSE2).
 
-**Reads with:** [`flapboard-auth-loophole-and-setup-scoped-env-plan.md`](flapboard-auth-loophole-and-setup-scoped-env-plan.md) (the implementation plan's seed — incomplete while [OQ-SSE1](#OQ-SSE1) and [OQ-SSE2](#OQ-SSE2) are open), [`loophole-system.md`](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) (shipped declarative `[http_proxy]` contract), [`pack-free-http-proxy.md`](pack-free-http-proxy.md) (pack-free `[http_proxy.<name>]` user-config design), [`named-setups.md`](../reference/named-setups.md) (setup model and `confinement` values), [`providers.md`](../reference/providers.md#the-two-env-sets-public-and-private) (public/private `[env]` sets and [`SE-D1`](../reference/providers.md#SE-D1)–[`SE-D16`](../reference/providers.md#SE-D16)), and [`item-idea-7ec1b8bf06.txt`](../intake/item-idea-7ec1b8bf06.txt) (verbatim saved idea).
+**Reads with:** [`flapboard-auth-loophole-and-setup-scoped-env-plan.md`](flapboard-auth-loophole-and-setup-scoped-env-plan.md) (the implementation plan's seed, incomplete while [OQ-SSE1](#OQ-SSE1) and [OQ-SSE2](#OQ-SSE2) are open), [`loophole-system.md`](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) (shipped declarative `[http_proxy]` contract), [`pack-free-http-proxy.md`](pack-free-http-proxy.md) (pack-free `[http_proxy.<name>]` user-config design), [`named-setups.md`](../reference/named-setups.md) (setup model and `confinement` values), [`providers.md`](../reference/providers.md#the-two-env-sets-public-and-private) (public/private `[env]` sets and [`SE-D1`](../reference/providers.md#SE-D1)–[`SE-D16`](../reference/providers.md#SE-D16)), and [`item-idea-7ec1b8bf06.txt`](../intake/item-idea-7ec1b8bf06.txt) (verbatim saved idea).
 
 ---
 
-## 1. Part 1 — Flapboard auth-injecting loophole (deliberately not duplicated)
+## 1. Part 1: Flapboard auth-injecting loophole (deliberately not duplicated)
 
 Part 1 of the saved idea (`YOLO-JAIL-16`, sibling `FLAPBOARD-16`) asks for a forwarding/auth-injecting loophole so the host injects the Flapboard bearer token on the host side and `/ctx/flapboard-token` never enters the jail.
 
@@ -45,13 +45,13 @@ Part 1 of the saved idea (`YOLO-JAIL-16`, sibling `FLAPBOARD-16`) asks for a for
 2. **Pack-based and pack-free adoption paths already exist.** Any external or user-maintained Flapboard pack can declare `[http_proxy]` in its `loophole.toml` today (indeed, [`loophole-system.md`](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) already uses `[allow.flapboard]` as its canonical example). For users who do not want to author a pack, [`pack-free-http-proxy.md`](pack-free-http-proxy.md) already covers workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml`.
 3. **Core stays service-agnostic.** Flapboard is a user-level external tool, not a yolo-jail core dependency. Hardcoding Flapboard or shipping `packs/flapboard` inside yolo-jail would violate core's generic loophole boundary. Wiring Flapboard's CLI to talk to the local `[http_proxy]` loopback listener instead of `/ctx/flapboard-token` belongs in the Flapboard pack or user config (`FLAPBOARD-16`).
 
-## 2. Part 2 — Problem and current state for setup-scoped env
+## 2. Part 2: Problem and current state for setup-scoped env
 
 Part 2 of the saved idea asks to scope container-only transport environment variables (`host.containers.internal`, `/ctx/...`) to container setups so they do not leak into `host-self`.
 
 Today, yolo-jail has two environment channels, and neither solves user- or workspace-level container-only variables:
 
-- **Config `[env]` and `[env.secrets]` have no setup scoping.** User config (`~/.config/yolo-jail/config.toml`) and workspace config (`yolo-jail.toml`) declare flat `[env]` (`files`, `set`, `unset`, `sources`) and `[env.secrets]` (`files`, `set`) tables ([`providers.md`](../reference/providers.md#the-two-env-sets-public-and-private)). Both [`composeHostVarsWith`](../../internal/cli/host.go) in `internal/cli/host.go` and container/guest launch hydration in [`profilechannel.go`](../../internal/cli/run/profilechannel.go) call [`config.ResolveEnv`](../../internal/config/envsets.go) without passing the active setup. Any container-only variable placed in `[env]` — such as `FLAPBOARD_URL = "http://host.containers.internal:8080"` or `FLAPBOARD_TOKEN_FILE = "/ctx/flapboard-token"` — therefore leaks into `host-self` (`yolo host`) and into non-container setups (`seatbelt-self`, `seatbelt-yolo-account`).
+- **Config `[env]` and `[env.secrets]` have no setup scoping.** User config (`~/.config/yolo-jail/config.toml`) and workspace config (`yolo-jail.toml`) declare flat `[env]` (`files`, `set`, `unset`, `sources`) and `[env.secrets]` (`files`, `set`) tables ([`providers.md`](../reference/providers.md#the-two-env-sets-public-and-private)). Both [`composeHostVarsWith`](../../internal/cli/host.go) in `internal/cli/host.go` and container/guest launch hydration in [`profilechannel.go`](../../internal/cli/run/profilechannel.go) call [`config.ResolveEnv`](../../internal/config/envsets.go) without passing the active setup. Any container-only variable placed in `[env]`, such as `FLAPBOARD_URL = "http://host.containers.internal:8080"` or `FLAPBOARD_TOKEN_FILE = "/ctx/flapboard-token"`, therefore leaks into `host-self` (`yolo host`) and into non-container setups (`seatbelt-self`, `seatbelt-yolo-account`).
 - **Pack `[[env]]` only distinguishes host vs non-host.** [`envFold`](../../internal/packload/packload.go) in `internal/packload/packload.go` honors `jail_only = true` by skipping those entries when `atHost` is `true` (unconfined `yolo host` launches). However, `jail_only = true` still fires on `seatbelt-self` and `seatbelt-yolo-account` (`setup.KindGuest`), where container-only hostnames (`host.containers.internal`) and container bind mounts (`/ctx/...`) do not exist.
 
 ## 3. Proposed shape for setup-scoped `[env]`
@@ -71,8 +71,8 @@ The exact TOML syntax and target granularity are an owner decision ([OQ-SSE1](#O
 
 | Option | Example syntax | Works in workspace config? | Respects `[setups.*]` boundary? | Nested inheritance ([`SE-D16`](../reference/providers.md#SE-D16)) |
 | :--- | :--- | :--- | :--- | :--- |
-| **A. Scoped subtables under `[env]`** | `[env.container]` (and optionally `[env.host]`, `[env.guest]`, or `[env.for.<target>]`) with `files`, `set`, `unset`, `sources`, and `.secrets` | Yes — both user and workspace configs own `[env]` | Yes — `[setups.<name>]` stays strictly `confinement` + `run_as` ([`named-setups.md`](../reference/named-setups.md#the-fields)) | Cleanly projected inside `filterReadableInheritRoot("env", ...)` per [`SSE-D4`](#SSE-D4) |
-| **B. `[setups.<name>.env]` inside setup tables** | `[setups.podman-self.env]` | No — `[setups.*]` is user-scope only (`validateSetups`) | No — turns a setup from `confinement` + `run_as` into a general preset and collides with refusing redefinition of built-in setups | Requires new inheritance rules outside `env` |
+| **A. Scoped subtables under `[env]`** | `[env.container]` (and optionally `[env.host]`, `[env.guest]`, or `[env.for.<target>]`) with `files`, `set`, `unset`, `sources`, and `.secrets` | Yes: both user and workspace configs own `[env]` | Yes: `[setups.<name>]` stays strictly `confinement` + `run_as` ([`named-setups.md`](../reference/named-setups.md#the-fields)) | Cleanly projected inside `filterReadableInheritRoot("env", ...)` per [`SSE-D4`](#SSE-D4) |
+| **B. `[setups.<name>.env]` inside setup tables** | `[setups.podman-self.env]` | No: `[setups.*]` is user-scope only (`validateSetups`) | No: turns a setup from `confinement` + `run_as` into a general preset and collides with refusing redefinition of built-in setups | Requires new inheritance rules outside `env` |
 | **C. Predicate array `[[env.scoped]]`** | `[[env.scoped]]` with `when_confinement = ["podman", "apple-container"]` or `when_setup = [...]` | Yes | Yes | Projected inside `env`, but harder to edit with `yolo config set` / `unset` than named subtables |
 
 ### 3.3 Inherited config and private env redaction (`SSE-D4`)
@@ -103,27 +103,34 @@ Setup-scoped `[env]` blocks must strictly obey settled owner ruling [`SE-D16`](.
 
 ## 5. Open Questions
 
-1. 💬 **OQ-SSE1: Where should setup-scoped environment variables live in TOML config, and what targets should they accept?**
+1. 💬 **OQ-SSE1: How do you write a container-only environment variable in config so it does not break `yolo host`?**
 
-   Suppose a user puts `FLAPBOARD_URL = "http://host.containers.internal:8080"` in `~/.config/yolo-jail/config.toml` so Podman and Apple Container jails receive it while `host-self` and `seatbelt-self` do not. Under **Option A (scoped subtables under `[env]`)**, config uses subtables such as `[env.container]` (matching `podman` and `apple-container`) and optionally `[env.host]` / `[env.guest]` or `[env.for.<setup-or-confinement>]`, working in both user and workspace configs while obeying [`SE-D16`](../reference/providers.md#SE-D16) in `InheritNested`. Under **Option B (`[setups.<name>.env]`)**, env lives inside user-only setup definitions. Under **Option C (`[[env.scoped]]`)**, a list of predicate tables matches `when_confinement` or `when_setup`. See [§3.2](#32-candidate-toml-shapes-pending-oq-sse1).
+   Suppose you use Flapboard from both container jails and `yolo host`. To let Podman jails reach the host Flapboard server, you add `FLAPBOARD_URL = "http://host.containers.internal:8080"` and `FLAPBOARD_TOKEN_FILE = "/ctx/flapboard-token"` under `[env.set]` in `~/.config/yolo-jail/config.toml`. Next, you open a workspace with `yolo host` and run `flapboard list`. Because `yolo host` exports the same `[env]` table it gives to containers, `flapboard` fails with `open /ctx/flapboard-token: no such file or directory` (and `host.containers.internal` does not resolve on the host); macOS Seatbelt guests hit the same failure. Anyone sharing one config across containers and `yolo host` or Seatbelt hits this on every container-only variable, so config needs a way to scope variables to containers or to a specific setup.
 
-   <!-- vantage: question id=OQ-SSE1 leaning="Option A — scoped subtables under [env] (starting with confinement classes [env.container], [env.guest], [env.host], plus optional [env.for.<name>] for exact confinement/setup targeting) so both user and workspace configs work and [setups.*] stays strictly confinement + run_as." -->
+   - **Option A: Scoped subtables under `[env]`** (`[env.container]`, `[env.guest]`, `[env.host]`, and `[env.for.<name>]`). Works in both user and workspace configs, keeps `[setups.*]` strictly about confinement and user account, and maps cleanly to `yolo config set` and `yolo config why`.
+   - **Option B: Put `env` inside `[setups.<name>.env]`** (such as `[setups.podman-self.env]`). User config only (workspaces cannot define or override `[setups.*]`), mixes environment variables into setup definitions, and forces repeating container variables across `podman-self` and `apple-container-self`.
+   - **Option C: A list of rule blocks `[[env.scoped]]`** (`when_confinement = [...]` or `when_setup = [...]`). Works in both user and workspace configs and matches arbitrary combinations, but is harder to edit or unset with `yolo config set` and `yolo config unset`.
 
-   _Leaning:_ Option A — scoped subtables under `[env]` (starting with confinement classes `[env.container]`, `[env.guest]`, `[env.host]`, plus optional `[env.for.<name>]` for exact confinement/setup targeting) so both user and workspace configs work and `[setups.*]` stays strictly `confinement` + `run_as`.
+   <!-- vantage: question id=OQ-SSE1 leaning="Option A: scoped subtables under [env] ([env.container], [env.guest], [env.host], plus [env.for.<name>]) so both user and workspace configs work and [setups.*] stays strictly confinement and run_as." -->
 
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-SSE2: Should pack `[[env]]` contributions also gain a container-only gate alongside `jail_only = true`?**
-
-   Today, pack `[[env]]` supports `jail_only = true` ([`envFold`](../../internal/packload/packload.go)), which withholds variables from `yolo host` (`host-self`) but still delivers them to `seatbelt-self` and `seatbelt-yolo-account` where container-only paths (`/ctx/...`) and hostnames (`host.containers.internal`) do not exist. Under **Option A (user/workspace `[env]` only)**, pack `[[env]]` stays at `jail_only = true` because packs exposing host services should use `[http_proxy]` or `svcendpoint` loopback addresses rather than container-only transport env. Under **Option B (add `container_only = true` on pack `[[env]]`)**, packs can also gate container-specific env cleanly away from `seatbelt-self` and `seatbelt-yolo-account`.
-
-   <!-- vantage: question id=OQ-SSE2 leaning="Option A — keep pack [[env]] at jail_only = true for now and solve setup-scoped env in user/workspace [env], since packs should use [http_proxy] or svcendpoint loopback addresses rather than container-only transport env." -->
-
-   _Leaning:_ Option A — keep pack `[[env]]` at `jail_only = true` for now and solve setup-scoped env in user/workspace `[env]`, since packs should use `[http_proxy]` or `svcendpoint` loopback addresses rather than container-only transport env.
+   _Leaning:_ Option A: scoped subtables under `[env]` (`[env.container]`, `[env.guest]`, `[env.host]`, plus `[env.for.<name>]`) so both user and workspace configs work and `[setups.*]` stays strictly `confinement` and `run_as`.
 
    **Answer:**
-   > _(empty — fill in when decided)_
+   > _(empty: fill in when decided)_
+
+2. 💬 **OQ-SSE2: Should packs also be able to mark an environment variable as container-only?**
+
+   Suppose a pack author ships a pack that sets a container-only path or hostname (`/ctx/...` or `host.containers.internal`) in `pack.toml` with `jail_only = true`. A macOS user then runs that pack under `seatbelt-self` or `seatbelt-yolo-account`. Because `jail_only = true` hides the variable from `yolo host` but still sets it in Seatbelt guests where container paths and hostnames do not exist, the tool fails trying to open a missing path or resolve an unknown host. This affects any pack relying on container-only transport paths instead of an HTTP proxy loophole or loopback proxy.
+
+   - **Option A: Keep packs at `jail_only = true` and solve container-only variables only in user and workspace `[env]`.** Packs reaching host services should use an `[http_proxy]` loophole or loopback proxy, which works in both containers and Seatbelt guests.
+   - **Option B: Add `container_only = true` to pack `[[env]]` entries.** Lets pack authors keep container-only variables out of Seatbelt guests as well as `yolo host`.
+
+   <!-- vantage: question id=OQ-SSE2 leaning="Option A: keep pack [[env]] at jail_only = true for now and solve setup-scoped env in user and workspace [env], since packs should use [http_proxy] or loopback proxies rather than container-only transport env." -->
+
+   _Leaning:_ Option A: keep pack `[[env]]` at `jail_only = true` for now and solve setup-scoped env in user and workspace `[env]`, since packs should use `[http_proxy]` or loopback proxies rather than container-only transport env.
+
+   **Answer:**
+   > _(empty: fill in when decided)_
 
 ---
 
@@ -133,7 +140,7 @@ All `SSE-D*` rows below are **designer's decisions** grounded in standing ruling
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="SSE-D1"></a>`SSE-D1` | **Designer's decision (reversible by owner):** Do not add a Flapboard-specific loophole or `packs/flapboard` pack to yolo-jail core. Core's shipped declarative `[http_proxy]` loophole ([`loophole-system.md`](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack)) and the pack-free `[http_proxy.<name>]` design ([`pack-free-http-proxy.md`](pack-free-http-proxy.md)) already keep Flapboard's bearer token strictly on the host so `/ctx/flapboard-token` never enters the jail. | 2026-12-11 | [§1](#1-part-1--flapboard-auth-injecting-loophole-deliberately-not-duplicated) | N/A (already shipped) |
+| <a id="SSE-D1"></a>`SSE-D1` | **Designer's decision (reversible by owner):** Do not add a Flapboard-specific loophole or `packs/flapboard` pack to yolo-jail core. Core's shipped declarative `[http_proxy]` loophole ([`loophole-system.md`](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack)) and the pack-free `[http_proxy.<name>]` design ([`pack-free-http-proxy.md`](pack-free-http-proxy.md)) already keep Flapboard's bearer token strictly on the host so `/ctx/flapboard-token` never enters the jail. | 2026-12-11 | [§1](#1-part-1-flapboard-auth-injecting-loophole-deliberately-not-duplicated) | N/A (already shipped) |
 | <a id="SSE-D2"></a>`SSE-D2` | **Designer's decision (reversible by owner):** Setup-scoped `[env]` blocks follow the existing two-set public/private split ([`SE-D1`](../reference/providers.md#SE-D1)–[`SE-D15`](../reference/providers.md#SE-D15)) and per-layer walk order ([`RC-D50`](../reference/config/rulings.md#RC-D50)): within each layer (user, then workspace), unscoped `[env]` runs before matching scoped blocks in broadest-to-narrowest specificity order, `unset` removes from both sets ([`SE-D4`](../reference/providers.md#SE-D4)), and inactive scoped blocks remain validated but dormant. | 2026-12-11 | [§3.1](#31-setup-aware-resolution-and-merge-order-sse-d2-sse-d3) | No |
 | <a id="SSE-D3"></a>`SSE-D3` | **Designer's decision (reversible by owner):** Evaluate setup-scoped `[env]` against `internal/setup` (`setup.Setup`, `setup.Confinement`, `setup.Kind`) through one shared setup-aware resolver called by [`composeHostVarsWith`](../../internal/cli/host.go), [`profilechannel.go`](../../internal/cli/run/profilechannel.go), and `yolo check`; container scope matches `podman` and `apple-container` (`setup.KindJail`) and never `host` or non-container setups. Obeys [`SE-D16`](../reference/providers.md#SE-D16) on nested inheritance via [`SSE-D4`](#SSE-D4). | 2026-12-11 | [§3.1](#31-setup-aware-resolution-and-merge-order-sse-d2-sse-d3) | No |
 | <a id="SSE-D4"></a>`SSE-D4` | **Designer's decision (reversible by owner):** Obey settled owner ruling [`SE-D16`](../reference/providers.md#SE-D16) in [`internal/config/inherit.go`](../../internal/config/inherit.go): `InheritPreflight` continues to exclude `env` whole (`readableInheritCensus["env"]` stays `nested: true` only), `InheritNested` preserves only public fields (`sources`, `files`, `set`, `unset`) of unscoped and scoped `[env]` blocks while dropping every `.secrets` subtable whole, and [`envprivateredact.go`](../../internal/config/envprivateredact.go) redacts scoped `.secrets.set` identically to `env.secrets.set`. | 2026-12-11 | [§3.3](#33-inherited-config-and-private-env-redaction-sse-d4) | No |
