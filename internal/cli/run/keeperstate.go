@@ -368,7 +368,7 @@ func waitForKeeper(cname string, offset int64, bound time.Duration, line func(st
 		if !time.Now().Before(deadline) {
 			return false
 		}
-		if !w.pause(time.Until(deadline), stop) {
+		if !w.pause(time.Until(deadline), stop, line != nil) {
 			return false
 		}
 	}

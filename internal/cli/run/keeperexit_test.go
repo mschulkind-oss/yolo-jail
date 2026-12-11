@@ -108,6 +108,38 @@ func TestWaitForKeeperStopEndsAWatchedWait(t *testing.T) {
 	}
 }
 
+// TestWaitForKeeperStreamsLinesWhileTheExitWatchIsArmed: with a line callback, an armed and unfired
+// watch does not hold appended log lines back for keeperRecheck (an hour here); the exit event still
+// ends the wait at once.
+func TestWaitForKeeperStreamsLinesWhileTheExitWatchIsArmed(t *testing.T) {
+	const cname = "yolo-exit-streams"
+	live := keeperWithRecord(t, cname)
+	fire, _ := fakeKeeperExit(t)
+	keeperPoll = time.Millisecond
+	logF, err := openKeeperLog(cname)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logF.Close()
+	from := keeperLogSize(cname)
+	lines := make(chan string, 8)
+	done := make(chan bool, 1)
+	go func() {
+		done <- waitForKeeper(cname, from, time.Hour, func(l string) { lines <- l }, nil)
+	}()
+	if _, err := logF.WriteString("12:00:00.000 progress\n"); err != nil {
+		t.Fatal(err)
+	}
+	if l := <-lines; !strings.Contains(l, "progress") {
+		t.Errorf("streamed line = %q", l)
+	}
+	releaseLock(live)
+	fire()
+	if !<-done {
+		t.Error("the wait did not report the keeper gone at the exit event")
+	}
+}
+
 // TestAnExitEventWithTheLockStillHeldDoesNotSpin: an event the probe does not confirm falls back to
 // the poll interval and the bound still ends the wait.
 func TestAnExitEventWithTheLockStillHeldDoesNotSpin(t *testing.T) {

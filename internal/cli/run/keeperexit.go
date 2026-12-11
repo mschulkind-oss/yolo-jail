@@ -37,10 +37,12 @@ func newKeeperWaiter(cname string) *keeperWaiter {
 
 // pause is one wait's sleep between probes, ended early by stop (returns false) or by the exit
 // event (returns true once, with the event spent: a probe that still finds the lock held falls
-// back to polling instead of spinning on a closed channel).
-func (w *keeperWaiter) pause(remaining time.Duration, stop <-chan struct{}) (cont bool) {
+// back to polling instead of spinning on a closed channel). A streaming wait (streaming true) keeps
+// the keeperPoll cadence even while the watch is armed, so appended log lines are handed over as
+// they land; the event still wakes it at once.
+func (w *keeperWaiter) pause(remaining time.Duration, stop <-chan struct{}, streaming bool) (cont bool) {
 	d := keeperPoll
-	if w.exited != nil {
+	if w.exited != nil && !streaming {
 		d = keeperRecheck
 	}
 	if d > remaining {
