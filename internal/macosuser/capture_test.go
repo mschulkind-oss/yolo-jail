@@ -477,7 +477,7 @@ func TestCaptureActsKeepGuestPackTreesWithoutAProof(t *testing.T) {
 func TestCapturePackTreeWriterFailureRetainsAndReservationCollisionIsUntouched(t *testing.T) {
 	plan := BuildCapturePlan(testCaptureOptions())
 	t.Run("failed copy removes the owned tree", func(t *testing.T) {
-		c := &captureDeps{failOn: cpBin + " -R " + testCaptureOptions().HostPackRoot}
+		c := &captureDeps{failOn: cpBin + " " + cpCloneTree + " " + testCaptureOptions().HostPackRoot}
 		if rc := RunCapturePlan(c.deps(), plan); rc == 0 {
 			t.Fatal("a failed pack copy returned success")
 		}

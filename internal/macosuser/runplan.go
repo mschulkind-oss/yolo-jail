@@ -2776,7 +2776,7 @@ func stagesPackTreeAt(cmds [][]string, dest string) bool {
 		if isPackTreeReservationCommand(cmd, dest) {
 			reserveAt = i
 		}
-		if len(cmd) == 4 && cmd[0] == cpBin && cmd[1] == "-R" && cmd[2] != "" && cmd[3] == dest {
+		if len(cmd) == 4 && cmd[0] == cpBin && cmd[1] == cpCloneTree && cmd[2] != "" && cmd[3] == dest {
 			copyAt = i
 		}
 		if len(cmd) == 4 && cmd[0] == chmodBin && cmd[1] == "-R" &&

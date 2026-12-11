@@ -37,7 +37,7 @@ func TestRunPlanStagesAndNamesTheHomeOverlay(t *testing.T) {
 	want := StagedHomeOverlay(cnameFor("/Users/Shared/yolo/proj", ""), "")
 	var staged bool
 	for _, cmd := range plan.StageCommands {
-		if strings.Join(cmd, " ") == cpBin+" -R "+hostOverlayTree+" "+want+".new" {
+		if strings.Join(cmd, " ") == cpBin+" "+cpCloneTree+" "+hostOverlayTree+" "+want+".new" {
 			staged = true
 		}
 	}

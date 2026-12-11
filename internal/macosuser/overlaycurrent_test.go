@@ -51,7 +51,7 @@ func execArgvs(t *testing.T, cmds [][]string) int {
 		if _, err := os.Stat(argv[0]); err != nil {
 			t.Skipf("%s is not here: %v", argv[0], err)
 		}
-		out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput()
+		out, err := exec.Command(unclonedForHost(argv)[0], unclonedForHost(argv)[1:]...).CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v: %v\n%s", argv, err, out)
 		}
@@ -157,7 +157,7 @@ func TestALaunchStagesTheOverlayOnlyWhenItsStagedCopyIsStale(t *testing.T) {
 			}
 			copied := false
 			for _, r := range rec {
-				if strings.HasPrefix(r, "run:"+cpBin+" -R "+o.HostHomeOverlay.Tree+" ") {
+				if strings.HasPrefix(r, "run:"+cpBin+" "+cpCloneTree+" "+o.HostHomeOverlay.Tree+" ") {
 					copied = true
 				}
 			}

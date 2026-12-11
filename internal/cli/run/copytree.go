@@ -98,6 +98,9 @@ func copyRegularBeneath(p string, root *os.Root, target string, mode func(fs.Fil
 		return err
 	}
 	m := mode(fi.Mode().Perm())
+	if cloneRegularBeneath(p, root, target, m) {
+		return nil
+	}
 	out, err := root.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, m)
 	if err != nil {
 		return err

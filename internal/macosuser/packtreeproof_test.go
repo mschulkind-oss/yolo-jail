@@ -287,7 +287,7 @@ func TestAFailedPackCopyRemovesTheReservedTree(t *testing.T) {
 		}
 	}
 	d := fixtureStateDeps(t, state, nil, func(argv []string) bool {
-		return len(argv) == 4 && argv[0] == cpBin && argv[1] == "-R" && strings.Contains(argv[2], host)
+		return len(argv) == 4 && argv[0] == cpBin && argv[1] == cpCloneTree && strings.Contains(argv[2], host)
 	})
 	var out bytes.Buffer
 	d.Out = &out
@@ -369,7 +369,7 @@ func makeSealedTree(t *testing.T, sd, leaf string, mtime time.Time) string {
 
 func hostRun(t *testing.T) func([]string) int {
 	return func(argv []string) int {
-		if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
+		if out, err := exec.Command(unclonedForHost(argv)[0], unclonedForHost(argv)[1:]...).CombinedOutput(); err != nil {
 			t.Logf("%v: %v\n%s", argv, err, out)
 			return 1
 		}

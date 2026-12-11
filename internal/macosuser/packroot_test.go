@@ -68,7 +68,7 @@ func TestRunPlanStagesAndNamesThePackRoot(t *testing.T) {
 	var sawCopy, sawChmod, sawReserve bool
 	for _, c := range plan.StageCommands {
 		switch {
-		case len(c) == 4 && c[0] == cpBin && c[1] == "-R" && strings.TrimSuffix(c[2], string(os.PathSeparator)+".") == hostStaged && c[3] == plan.PackRoot:
+		case len(c) == 4 && c[0] == cpBin && c[1] == cpCloneTree && strings.TrimSuffix(c[2], string(os.PathSeparator)+".") == hostStaged && c[3] == plan.PackRoot:
 			sawCopy = true
 		case len(c) == 4 && c[0] == chmodBin && c[1] == "-R" && c[2] == sealTreeMode && c[3] == plan.PackRoot:
 			sawChmod = true
@@ -154,7 +154,7 @@ func TestPlanInvariantCatchesAnUnstagedPackRoot(t *testing.T) {
 	// Drop the pack content copy while leaving reservation and permissions in place.
 	var kept [][]string
 	for _, c := range plan.StageCommands {
-		if len(c) == 4 && c[0] == cpBin && c[1] == "-R" && c[3] == plan.PackRoot {
+		if len(c) == 4 && c[0] == cpBin && c[1] == cpCloneTree && c[3] == plan.PackRoot {
 			continue
 		}
 		kept = append(kept, c)

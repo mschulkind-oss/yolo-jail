@@ -144,6 +144,7 @@ func fixtureStateDeps(t *testing.T, state string, rec *[]string, fail func([]str
 		for i, arg := range argv {
 			mapped[i] = strings.ReplaceAll(arg, stateDir, state)
 		}
+		mapped = unclonedForHost(mapped)
 		cmd := exec.Command(mapped[0], mapped[1:]...)
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("fixture command %v failed: %v\n%s", mapped, err, output)

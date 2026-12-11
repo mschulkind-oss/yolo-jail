@@ -127,8 +127,22 @@ func RefuseOverlayLinksForTest(error) (restore func()) {
 }
 
 // copyFileAt creates name in the directory dirfd, which must not exist there, as a copy of the
-// regular file from at perm.
+// regular file from at perm. It tries a copy-on-write clone first (cloneFileAt) and copies the
+// bytes where a clone is unavailable; either way the result is an independent inode (MMP-D35).
 func copyFileAt(from string, perm os.FileMode, dirfd int, name, display string) error {
+	err := cloneFileAt(from, dirfd, name)
+	if err == nil {
+		// A clone carries the staged file's mode; the umask never touched it, but the delivered
+		// mode is the one the caller asked for, so set it.
+		if err := unix.Fchmodat(dirfd, name, uint32(perm), 0); err != nil {
+			_ = unix.Unlinkat(dirfd, name, 0)
+			return &os.PathError{Op: "chmod", Path: display, Err: err}
+		}
+		return nil
+	}
+	if !cloneUnavailable(err) {
+		return &os.PathError{Op: "clone", Path: display, Err: err}
+	}
 	in, err := os.OpenFile(from, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return err

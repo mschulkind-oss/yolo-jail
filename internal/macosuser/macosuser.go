@@ -45,9 +45,14 @@ const (
 	teeBin   = "/usr/bin/tee"
 	chmodBin = "/bin/chmod"
 	cpBin    = "/bin/cp"
-	mvBin    = "/bin/mv"
-	rmBin    = "/bin/rm"
-	shBin    = "/bin/sh"
+	// cpCloneTree is the recursive-copy flag of the three macos-user staging copies (pack tree, home
+	// overlay, capture entry): Apple cp -c clones each file with clonefile(2), copy-on-write on APFS,
+	// and copies ordinarily where a clone is not possible (another volume, a filesystem without it),
+	// so the staged bytes and modes are the same either way. A clone is an independent inode (MMP-D35).
+	cpCloneTree = "-cR"
+	mvBin       = "/bin/mv"
+	rmBin       = "/bin/rm"
+	shBin       = "/bin/sh"
 
 	// The account tools setup runs as root, by absolute path for the same reason (point 4 of
 	// the 2026-10-15 walkthrough in docs/reference/macos-user-privilege-lifecycle.md#points-settled-in-the-walkthrough-2026-10-15).
@@ -341,7 +346,7 @@ func StagePackCommands(hostPackRoot, cname, sd string) [][]string {
 	sourceContents := filepath.Clean(hostPackRoot) + string(os.PathSeparator) + "."
 	return append(categoryDirCommands(filepath.Join(sd, packsLeaf)),
 		[]string{mkdirBin, dst},
-		[]string{cpBin, "-R", sourceContents, dst},
+		[]string{cpBin, cpCloneTree, sourceContents, dst},
 		[]string{chmodBin, "-R", sealTreeMode, dst},
 	)
 }
@@ -398,7 +403,7 @@ func StageHomeOverlayCommands(hostOverlay, cname, sd string) [][]string {
 	cmds := categoryDirCommands(filepath.Join(sd, homeOverlayLeaf))
 	cmds = append(cmds, removeSealedCommands(tmp)...)
 	cmds = append(cmds,
-		[]string{cpBin, "-R", hostOverlay, tmp},
+		[]string{cpBin, cpCloneTree, hostOverlay, tmp},
 		[]string{chmodBin, "-R", sealTreeMode, tmp},
 	)
 	// THE OLD COPY'S DESTINATION LIST GOES BEFORE THE REST OF IT: the list carries the digest

@@ -112,7 +112,7 @@ func TestAFailedStageCommandEndsItsGroupsSpan(t *testing.T) {
 	o := stageTimingOpts(t, ws)
 	o.JailDaemons = JailDaemons{}
 	d.Run = func(argv []string) int {
-		if len(argv) > 1 && argv[0] == cpBin && argv[1] == "-R" && strings.HasPrefix(argv[2], o.HostHomeOverlay.Tree) {
+		if len(argv) > 1 && argv[0] == cpBin && argv[1] == cpCloneTree && strings.HasPrefix(argv[2], o.HostHomeOverlay.Tree) {
 			return 1
 		}
 		return 0
