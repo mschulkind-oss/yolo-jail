@@ -38,6 +38,9 @@ import (
 // shared this process's host-singleton dir and killed its daemons.
 // TestNoShippedDaemonSelfExecRunsTheSuite says what that cost and pins the fix.
 func TestMain(m *testing.M) {
+	// Read-only pack snapshots (0555 directories) cannot be removed by a non-root t.TempDir
+	// cleanup, so a test gets them only by naming a snapshotDir it removes itself.
+	snapshotsOffByDefault = true
 	if len(os.Args) >= 2 && os.Args[1] == "-aws-auth-refusal-child" {
 		os.Exit(awsauthdaemon.Main(os.Args[2:]))
 	}

@@ -458,7 +458,10 @@ func writePackTreeDigests(root string, packs []*packload.Pack, meta map[string]p
 		if p.Official && hasEmbHash {
 			e.EmbeddedHash = embHash
 		}
-		if p.Projection != nil {
+		if cached, ok := snapshotDigests.Load(p.Root); ok && p.Projection == nil {
+			// Populated from a verified snapshot: its recorded digest stands, no re-hash.
+			e.ContentDigest = cached.(packTreeDigestEntry).ContentDigest
+		} else if p.Projection != nil {
 			e.ContentDigest = p.Projection.Digest
 		} else if p.Official && len(m.Only) == 0 && len(m.Exclude) == 0 {
 			if d, err := memoizedPackContentDigest(p.Root); err == nil {

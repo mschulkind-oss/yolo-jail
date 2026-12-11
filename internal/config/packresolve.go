@@ -86,6 +86,22 @@ type ResolvePackSpec struct {
 	// directory removed before ResolvePack returns, and DECLARATION mode falls back to
 	// packload.ProcessPackDir.
 	WorkingTreeDir func() (string, error)
+	// Stage, when non-nil, replaces packstage.Stage in STAGE mode so a launch can populate Dest
+	// from a cached immutable snapshot (docs/design/host-launch-coalescing.md HLC-D4). Nil stages
+	// directly. It must honor packstage.Stage's contract: Dest's contents cleared, the same Result.
+	Stage func(StageRequest) (*packstage.Result, error)
+}
+
+// StageRequest is one STAGE-mode copy handed to ResolvePackSpec.Stage.
+type StageRequest struct {
+	Spec  packstage.Spec
+	Entry PackEntry
+	// Commit is the fetched commit staged from, "" for an embedded pack.
+	Commit string
+	// Cacheable is true only when the source is immutable: an embedded pack, or a fetched pack at
+	// a resolved commit. A local file:// pack and a `local` clone's working tree are never
+	// cacheable, because the user edits them in place.
+	Cacheable bool
 }
 
 // ResolvedPack is one entry the resolver loaded.
@@ -167,6 +183,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	var out ResolvedPack
 	var root string
 	var commit string
+	cacheable := entry.Embedded()
 	var tail io.WriteCloser // this pack's stream of the progress tail; nil is none
 	defer func() {
 		if tail != nil {
@@ -310,6 +327,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		}
 		root, out.StagedFrom, commit = res.Root, res.StagedFrom, res.Commit
 		out.Commit = commit
+		cacheable = wt == nil && !entry.IsLocal() && entry.Local == "" && commit != "" && out.StagedFrom == ""
 	}
 	// Store provenance distinguishes source roots from launcher-delivered copies,
 	// whose import root was already selected before staging.
@@ -361,7 +379,11 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		if tail != nil {
 			fmt.Fprintf(tail, "staging %s\n", root)
 		}
-		out.Staged, err = packstage.Stage(stage)
+		if spec.Stage != nil {
+			out.Staged, err = spec.Stage(StageRequest{Spec: stage, Entry: entry, Commit: commit, Cacheable: cacheable})
+		} else {
+			out.Staged, err = packstage.Stage(stage)
+		}
 		if tail != nil && err == nil && out.Staged != nil {
 			fmt.Fprintf(tail, "staged %d files\n", len(out.Staged.Staged))
 		}

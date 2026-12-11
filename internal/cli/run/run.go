@@ -261,7 +261,7 @@ func Run(opts Options) (rc int) {
 	}()
 	cfgSp := o.Perf.Span("launch.probe.config")
 	cfg, ok := o.loadAndValidateConfig()
-	cfgSp.End()
+	cfgSp.EndWith(fastpathAttr(o.configFastPathOutcome()))
 	if !ok {
 		return 1
 	}
@@ -520,7 +520,9 @@ func Run(opts Options) (rc int) {
 		o.fastAttachDiff = diff
 	} else {
 		o.refreshPacks()
-		stagedOK := o.withPhase("launch.stage_packs", "Staging packs", func() bool {
+		stagedOK := o.withPhaseSpan("launch.stage_packs", "Staging packs", func(sp *perf.Span) bool {
+			o.fastPath.reset()
+			defer func() { sp.EndWith(fastpathAttr(o.stageFastPathOutcome())) }()
 			var ok bool
 			if rt == "macos-user" || o.NeverAttach {
 				staged, ok = o.stageRunPacks(cname)
@@ -1735,7 +1737,8 @@ func (o *Options) resolveRunPacks(cname string) (stagedPacks, bool) {
 // whose packs were initially resolved in declaration mode by resolveRunPacks.
 func (o *Options) materializeRunPacks(cname string, prev stagedPacks) (stagedPacks, bool) {
 	sp := o.Perf.Span("launch.materialize_packs")
-	defer sp.End()
+	o.fastPath.reset()
+	defer func() { sp.EndWith(fastpathAttr(o.fastPath.outcome())) }()
 	root, packs, briefings, meta, err := o.materializePacks(cname, prev.entries)
 	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())

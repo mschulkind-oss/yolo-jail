@@ -86,7 +86,19 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 		}()
 	}
 	var configErrors, configWarnings []string
-	if sealedNarrowed {
+	cacheMode := fmt.Sprint(sealedNarrowed, o.DryRun, o.inContainer())
+	cacheKey, cacheable := o.configCacheKey(cfg, cacheMode)
+	cached := false
+	if cacheable {
+		if w, ok := o.readConfigCache(cacheKey); ok {
+			// A clean validation of exactly these inputs: replay its warnings verbatim.
+			configWarnings, cached = w, true
+			o.configFastPath = "hit"
+		}
+	}
+	if cached {
+		// nothing: pure schema and cross-field validation is skipped.
+	} else if sealedNarrowed {
 		configErrors, configWarnings = config.ValidateConfigWithOptions(cfg, o.Workspace, nil,
 			config.ValidationOptions{
 				LaunchMode:  true,
@@ -102,7 +114,12 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 		configErrors, configWarnings = config.ValidateConfigForLaunch(cfg, o.Workspace, resolver)
 	}
 	configErrors = src.Annotate(configErrors)
-	configWarnings = src.Annotate(configWarnings)
+	if !cached {
+		configWarnings = src.Annotate(configWarnings)
+		if cacheable && len(configErrors) == 0 {
+			o.writeConfigCache(cacheKey, configWarnings)
+		}
+	}
 	if !sealedNarrowed {
 		// The pack switch: an `allow.<pack>` table naming a pack `packs` does not list selects
 		// nothing, so it is refused here exactly as `yolo check` refuses it (docs/reference/config/user-config.md#one-switch-packs).

@@ -127,9 +127,22 @@ func (o *Options) stagePacks(cname string) (string, []*packload.Pack, []jailcont
 }
 
 func (o *Options) stagePacksWithMode(cname string, materialize bool) (string, []*packload.Pack, []jailcontent.PackBriefing, []config.PackEntry, map[string]packStageMeta, error) {
-	entries, wsRes, err := config.LoadEffectivePacksWithTrial(o.Workspace, o.TrialLayer, func(msg string) {
-		o.pr(o.Stderr).print("[yellow]Warning: packs: " + msg + "[/yellow]")
-	})
+	var entries []config.PackEntry
+	var wsRes config.WorkspacePacksResult
+	var err error
+	if sp := o.shared; sp != nil && o.TrialLayer == nil && o.OnlyPacks == nil {
+		// The config gate already resolved these entries and nothing since has changed config
+		// (HLC-D3 step 1); its warnings are replayed so none is lost.
+		entries, wsRes = append([]config.PackEntry(nil), sp.entries...), sp.wsRes
+		for _, msg := range sp.warnings {
+			o.pr(o.Stderr).print("[yellow]Warning: packs: " + msg + "[/yellow]")
+		}
+		o.sharedUsed = true
+	} else {
+		entries, wsRes, err = config.LoadEffectivePacksWithTrial(o.Workspace, o.TrialLayer, func(msg string) {
+			o.pr(o.Stderr).print("[yellow]Warning: packs: " + msg + "[/yellow]")
+		})
+	}
 	if err != nil {
 		return "", nil, nil, nil, nil, fmt.Errorf("packs: %w", err)
 	}
@@ -1205,7 +1218,7 @@ func (o *Options) stagePackEntryWithMeta(entry config.PackEntry, dest string, qu
 
 func (o *Options) stagePackEntryCollectWithMeta(entry config.PackEntry, dest string) (*packload.Pack, packStageMeta, []string, error) {
 	var warnings []string
-	res, err := config.ResolvePack(entry, config.ResolvePackSpec{Dest: dest, Getenv: o.Getenv, Tail: o.tailOpener()})
+	res, err := config.ResolvePack(entry, config.ResolvePackSpec{Dest: dest, Getenv: o.Getenv, Tail: o.tailOpener(), Stage: o.snapshotStage})
 	if err != nil {
 		return nil, packStageMeta{}, warnings, err
 	}

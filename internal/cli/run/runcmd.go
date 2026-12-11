@@ -330,6 +330,16 @@ type Options struct {
 	fastAttached        bool
 	fastAttachDiff      packSetDiff
 	workspacePacksNoted bool
+
+	// Unchanged-input fast paths (packfastpath.go, HLC-D3, HLC-D4). The two dirs are test seams;
+	// empty means the real host-only directories under the state dir.
+	snapshotDir    string
+	launchCacheDir string
+	fastPath       fastPathCounts
+	shared         *sharedPacks
+	sharedUsed     bool
+	// configFastPath is "hit" or "miss" once the config gate has run.
+	configFastPath string
 	// launchGuard is a container launch's signal arm from its pack staging until an arm of its own
 	// takes over, and what it would discard on a signal before then (launchguard.go). nil on
 	// macos-user and in a caller that never stages.

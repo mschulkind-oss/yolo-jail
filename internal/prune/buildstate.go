@@ -393,3 +393,48 @@ func PrunePackageRoots(rootsDir string, liveProfiles map[string]bool, liveKnown 
 	sort.Strings(removed)
 	return removed
 }
+
+// LaunchFastPathRetention is how long a pack snapshot or launch-cache entry is kept after it was
+// last touched (docs/design/host-launch-coalescing.md HLC-D5). Losing one costs a re-copy.
+const LaunchFastPathRetention = 7 * 24 * time.Hour
+
+// PruneAgedEntries removes the direct children of dir last modified more than retention before
+// now: the pack-snapshots/ and launch-cache/ directories under the state dir. A snapshot is
+// read-only (0555 directories), so its tree is made writable before removal. Unlinking a
+// snapshot is safe for a live pack tree that hardlinked its files, because the inode lives until
+// its last link goes. Returns the entries removed (or that would be), sorted. A missing or
+// unreadable dir yields none.
+func PruneAgedEntries(dir string, retention time.Duration, apply bool, now time.Time, guard Guard) []string {
+	removed := []string{}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return removed
+	}
+	old := func(p string) bool {
+		st, err := os.Lstat(p)
+		return err == nil && now.Sub(st.ModTime()) > retention
+	}
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		if !old(p) {
+			continue
+		}
+		if !apply {
+			removed = append(removed, p)
+			continue
+		}
+		if guard.Do(func() bool { return old(p) }, func() {
+			_ = filepath.WalkDir(p, func(q string, d os.DirEntry, err error) error {
+				if err == nil && d.IsDir() {
+					_ = os.Chmod(q, 0o755)
+				}
+				return nil
+			})
+			_ = os.RemoveAll(p)
+		}) {
+			removed = append(removed, p)
+		}
+	}
+	sort.Strings(removed)
+	return removed
+}

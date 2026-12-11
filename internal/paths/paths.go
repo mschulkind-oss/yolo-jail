@@ -993,6 +993,16 @@ const MacosUserMachineLeaf = "macos-user"
 // GlobalCache returns the shared cache dir.
 func GlobalCache() string { return filepath.Join(GlobalStorage(), "cache") }
 
+// PackSnapshotsDir is the host-only home of the read-only pack snapshots a launch hardlinks into
+// its own pack tree (docs/design/host-launch-coalescing.md HLC-D4). It sits beside, never under,
+// GlobalCache(): that directory is bind-mounted read-write into every jail, and a snapshot is a
+// host-trusted tree a jail must not be able to rewrite.
+func PackSnapshotsDir() string { return filepath.Join(GlobalStorage(), "pack-snapshots") }
+
+// LaunchCacheDir is the host-only home of the launch's clean config-validation results
+// (docs/design/host-launch-coalescing.md HLC-D3). Outside GlobalCache() for PackSnapshotsDir's reason.
+func LaunchCacheDir() string { return filepath.Join(GlobalStorage(), "launch-cache") }
+
 // SealedBuildCacheLeaf is the state-dir child holding the dedicated,
 // credential-free persistent build cache for sealed container build jails
 // (docs/design/sealed-build-cache.md SBC-D1).

@@ -2,7 +2,9 @@ package prune
 
 import (
 	"fmt"
+	"path/filepath"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
@@ -23,6 +25,12 @@ func renderBuildStateLinks(p *printer, rt string, live runtime.LiveSet, buildDir
 	copiers := PruneImageCopierLinks(buildDir, BuildLinkRetention, apply, opts.Now(), nil)
 	report("link(s) to image copy tools, unused for "+retentionDays(), copiers)
 	removed += len(copiers)
+
+	for _, d := range []string{paths.PackSnapshotsDir(), paths.LaunchCacheDir()} {
+		aged := PruneAgedEntries(d, LaunchFastPathRetention, apply, opts.Now(), nil)
+		report("cached launch entr(ies) under "+filepath.Base(d)+", unused for "+retentionDays(), aged)
+		removed += len(aged)
+	}
 
 	sources, srcKnown, why := LivePrefixSources(rt, live, prefixBinMountDest, opts.Exec)
 	if srcKnown {
