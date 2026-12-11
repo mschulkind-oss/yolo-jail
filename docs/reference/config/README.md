@@ -12,6 +12,8 @@ covers:
   - internal/config/confignamestate.go
   - internal/config/readablemerge.go
   - internal/config/removals.go
+  - internal/config/emptylistreset.go
+  - internal/config/sources.go
   - internal/config/renames.go
   - internal/config/schema.go
   - internal/config/readablevalidate.go
@@ -143,14 +145,36 @@ provider is never a string. A legacy file's `null` (one value did every removal)
 the same policies.
 
 **A workspace `[]` adds zero project items and does not wipe your user-scope lists**
-([RC-D76](rulings.md#RC-D76)). Across the user to workspace boundary, an empty additive list
-(`mounts`, `install.nix`, `machine.ports`, `machine.forward`, `env.sources`, `env.files`,
-`env.secrets.files`, `env.unset`, `devices`, `writable_home_dirs`, `host_files`, `host_path`,
-`packs`, `required_capabilities`) in `yolo-jail.toml`, `yolo-jail.local.toml` or their includes
-contributes nothing and leaves the user's entries in place. Resets inside one scope still clear:
-a later `config.d/*.toml` fragment or `--user-layer` over `config.toml`, `yolo-jail.local.toml`
-over `yolo-jail.toml`, and `call_roots.*` and `requests.*`. `security.blocked_tools = []` clears
-the user's list from a workspace too, as do the per-entry nested lists (`mcp_servers.*.{command,args,oauth.scopes,requires_env}`, `providers.*.capabilities`, `providers.*.{every_model,models.*}.{thinking,accepts}`, `model_facts.*.{thinking,accepts}`): `config.RemovalClearsAcrossScopes` is the authority.
+([RC-D76](rulings.md#RC-D76)). Composition happens in three stages: user scope composes first
+(`config.toml`, its `include_if_found`, `config.d/*.toml`, `--user-layer` / `.imported.toml` /
+trial layer), workspace scope composes second (`yolo-jail.toml`, its includes,
+`yolo-jail.local.toml`, and its includes), and then the composed workspace merges onto the
+composed user scope across the scope boundary (`mergeReadableConfigCrossScope`).
+
+- **Intra-scope `[]` still clears:** a later `config.d/*.toml` fragment or `--user-layer` clears
+  `config.toml`; `yolo-jail.local.toml` clears `yolo-jail.toml` (including `call_roots.*` and
+  `requests.*`).
+- **Cross-scope additive lists preserve user entries:** across the user to workspace boundary,
+  every `RemovalEmptyList` rule in `config.ReadableRemovalPolicies` defaults to within-scope only
+  (`CrossScopeClearable: false`). An empty additive list (`mounts`, `install.nix`, `machine.ports`,
+  `machine.forward`, `env.sources`, `env.files`, `env.secrets.files`, `env.unset`, `devices`,
+  `writable_home_dirs`, `host_files`, `host_path`, `packs`, `required_capabilities`) in a workspace
+  file contributes nothing, suppresses `clearList`, and leaves the user's entries in place.
+  Cross-key `env.sources` / `env.files` merges (`alignEnvForMerge`) preserve user entries too;
+  `canonicalEnvReset` runs only when the merged list is actually empty. Nested launches
+  (`LoadConfigWithoutWorkspaceFile`) cross the same boundary, so an inner workspace's `[]` cannot
+  wipe the inherited user scope.
+- **Explicit cross-scope allowlist:** `security.blocked_tools = []` clears the user's list from a
+  workspace, as do the per-entry nested lists (`mcp_servers.*.{command,args,oauth.scopes,requires_env}`,
+  `providers.*.capabilities`, `providers.*.{every_model,models.*}.{thinking,accepts}`,
+  `model_facts.*.{thinking,accepts}`); `config.RemovalClearsAcrossScopes` is the single authority.
+- **Single merge seam and diagnostics:** `config.MergeConfigWithSources` (used by `yolo check`)
+  routes through the same cross-scope merge seam as `LoadReadableConfig`, so `yolo check`,
+  `yolo config why`, `yolo config dump`, and jail launches agree. `yolo check`
+  (`config.WorkspaceEmptyListResets`) warns about an empty-list reset only when a workspace `[]`
+  actually clears a non-empty user-scope list on a cross-scope-clearable path, never for additive
+  lists. `yolo config why <list>` prints the preserved user-scope entries as the effective value,
+  lists both writers, and attributes surviving items to the user file.
 
 ## Format
 

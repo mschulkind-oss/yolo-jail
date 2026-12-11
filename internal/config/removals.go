@@ -129,7 +129,7 @@ func IsEmptyListRemovalPath(path []string) bool {
 }
 
 // RemovalClearsAcrossScopes reports whether an explicit empty list at path clears
-// user-scope entries across the user -> workspace scope boundary (WE-D3).
+// user-scope entries across the user -> workspace scope boundary (RC-D76).
 func RemovalClearsAcrossScopes(path []string) bool {
 	return readableMergeCrossScopeClearable(path)
 }

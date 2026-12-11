@@ -10,7 +10,7 @@ type WorkspaceEmptyListReset struct {
 }
 
 // WorkspaceEmptyListResets returns every key where a workspace config's explicit `[]`
-// resets a non-empty user-scope list across the user -> workspace boundary (WE-D5).
+// resets a non-empty user-scope list across the user -> workspace boundary (RC-D76).
 func WorkspaceEmptyListResets(userConfig, workspaceConfig *jsonx.OrderedMap, wsSrc *Sources) []WorkspaceEmptyListReset {
 	if userConfig == nil || workspaceConfig == nil || wsSrc == nil {
 		return nil
