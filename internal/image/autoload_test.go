@@ -4,8 +4,14 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // withBuildDir points GLOBAL_STORAGE at a temp HOME so BuildDir()/GlobalCache()
@@ -580,5 +586,258 @@ func TestAutoLoadSkipBuildNoImageFails(t *testing.T) {
 	// diagnosis is the whole truth here.
 	if strings.Contains(out.String(), BuildFailedMarker) {
 		t.Errorf("SkipBuild reported a build failure though no build ran: %q", out.String())
+	}
+}
+
+// ---- host-wide image-load singleflight (HLC-D2) ----
+
+// lockedRun serialises a fakeRuntime's Run for tests that drive two launches.
+func lockedRun(f *fakeRuntime) func([]string) (int, bool) {
+	var mu sync.Mutex
+	return func(argv []string) (int, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		return f.run(argv)
+	}
+}
+
+func TestWarmLaunchTakesNoImageLoadLock(t *testing.T) {
+	withBuildDir(t)
+	var out bytes.Buffer
+	f := newFakeRuntime(StockImageRef("podman", testIdentity))
+	o := stockOpts(t, f, &out, testIdentity)
+	o.LockImageLoad = func(string) func() {
+		t.Error("a warm launch took the image-load lock")
+		return func() {}
+	}
+	if !AutoLoadImage(o).OK {
+		t.Fatalf("warm launch failed:\n%s", out.String())
+	}
+}
+
+func TestMissTakesLoadLockBeforeBuildUnderASpan(t *testing.T) {
+	withBuildDir(t)
+	var out bytes.Buffer
+	f := newFakeRuntime()
+	o := stockOpts(t, f, &out, testIdentity)
+	manifest := storeManifest(t, "leader")
+	held, released := false, false
+	var key string
+	o.LockImageLoad = func(k string) func() {
+		key, held = k, true
+		return func() { held, released = false, true }
+	}
+	o.BuildStorePath = func(string, []any, string) (string, []string) {
+		if !held {
+			t.Error("image.nix_build ran without the image-load lock")
+		}
+		return manifest, nil
+	}
+	var events []perf.Event
+	o.Perf = perf.New(time.Now, func(e perf.Event) { events = append(events, e) })
+	if !AutoLoadImage(o).OK {
+		t.Fatalf("load failed:\n%s", out.String())
+	}
+	if key != testIdentity {
+		t.Errorf("lock key = %q, want the stock identity", key)
+	}
+	if !released {
+		t.Error("the image-load lock was not released on return")
+	}
+	var order []string
+	for _, e := range events {
+		if e.Kind == perf.KindEnd {
+			order = append(order, e.Name)
+		}
+	}
+	li, bi := slices.Index(order, "image.load_lock"), slices.Index(order, "image.nix_build")
+	if li < 0 || bi < 0 || li > bi {
+		t.Errorf("span order = %v, want image.load_lock before image.nix_build", order)
+	}
+}
+
+func TestSkipBuildNeverTakesTheLoadLock(t *testing.T) {
+	withBuildDir(t)
+	var out bytes.Buffer
+	f := newFakeRuntime(JailImage("podman"))
+	o := stockOpts(t, f, &out, testIdentity)
+	o.SkipBuild = true
+	o.LockImageLoad = func(string) func() {
+		t.Error("a SkipBuild launch took the image-load lock")
+		return func() {}
+	}
+	AutoLoadImage(o)
+}
+
+func TestWaiterReusesAPeersDeliveryWithoutBuilding(t *testing.T) {
+	bd := withBuildDir(t)
+	var out bytes.Buffer
+	stockRef := StockImageRef("podman", testIdentity)
+	f := newFakeRuntime()
+	o := stockOpts(t, f, &out, testIdentity)
+	const peerPath = "/nix/store/peer-image"
+	var roots []string
+	var sentinelSeen bool
+	o.RegisterRoot = func(p string) { roots = append(roots, p) }
+	o.LockImageLoad = func(string) func() {
+		// The peer finishes while this launch waits.
+		f.present[stockRef] = "img-peer"
+		if err := RecordStockStorePath(bd, testIdentity, peerPath); err != nil {
+			t.Fatal(err)
+		}
+		return func() {}
+	}
+	o.BuildStorePath = func(string, []any, string) (string, []string) {
+		t.Error("the waiter built an image its peer already delivered")
+		return "", nil
+	}
+	o.BuildCopier = func(string) (string, []string) {
+		t.Error("the waiter built a copier")
+		return "", nil
+	}
+	o.LockImageCopy = func() func() {
+		t.Error("the waiter took the image-copy lock")
+		return func() {}
+	}
+	res := AutoLoadImage(o)
+	if !res.OK || res.Ref != stockRef || res.StorePath != peerPath {
+		t.Fatalf("res = %+v, want the peer's stock image", res)
+	}
+	if len(roots) != 1 || roots[0] != peerPath {
+		t.Errorf("GC roots registered = %v, want [%s]", roots, peerPath)
+	}
+	if data, err := os.ReadFile(LoadSentinelPath(bd, "podman")); err == nil {
+		sentinelSeen = strings.Contains(string(data), peerPath)
+	}
+	if !sentinelSeen {
+		t.Error("the load sentinel was not updated for the peer's image")
+	}
+}
+
+// TestSameIdentityLaunchesCoalesceIntoOneBuild drives a leader and a follower of one identity through the REAL flock.
+// The leader's build parks until the follower has announced its wait.
+func TestSameIdentityLaunchesCoalesceIntoOneBuild(t *testing.T) {
+	withBuildDir(t)
+	f := newFakeRuntime()
+	run := lockedRun(f)
+	manifest := storeManifest(t, "coalesced")
+	building, release, waiting := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var builds atomic.Int32
+
+	mk := func(pid int, out *bytes.Buffer) AutoLoadOptions {
+		o := stockOpts(t, f, out, testIdentity)
+		o.Run = run
+		o.Getpid = func() int { return pid }
+		o.BuildStorePath = func(string, []any, string) (string, []string) {
+			if builds.Add(1) == 1 {
+				close(building)
+				<-release
+			}
+			return manifest, nil
+		}
+		return o
+	}
+	var outA, outB bytes.Buffer
+	var resA, resB LoadResult
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); resA = AutoLoadImage(mk(8001, &outA)) }()
+	<-building
+
+	ob := mk(8002, &outB)
+	ob.LockImageLoad = func(k string) func() {
+		return lockImageLoad(ImageLoadLockPath(k), copyLockNotices{waiting: func(string) { close(waiting) }})
+	}
+	wg.Add(1)
+	go func() { defer wg.Done(); resB = AutoLoadImage(ob) }()
+	<-waiting
+	close(release)
+	wg.Wait()
+
+	if got := builds.Load(); got != 1 {
+		t.Errorf("%d builds for one identity, want 1", got)
+	}
+	if !resA.OK || !resB.OK || resA.Ref == "" || resB.Ref == "" {
+		t.Errorf("results A=%+v B=%+v\nA:%s\nB:%s", resA, resB, outA.String(), outB.String())
+	}
+}
+
+func TestDistinctIdentitiesDoNotQueueBehindEachOther(t *testing.T) {
+	withBuildDir(t)
+	building, release := make(chan struct{}), make(chan struct{})
+	var outA, outB bytes.Buffer
+	fa, fb := newFakeRuntime(), newFakeRuntime()
+	a := stockOpts(t, fa, &outA, testIdentity)
+	a.Getpid = func() int { return 8101 }
+	a.BuildStorePath = func(string, []any, string) (string, []string) {
+		close(building)
+		<-release
+		return storeManifest(t, "slow"), nil
+	}
+	done := make(chan LoadResult)
+	go func() { done <- AutoLoadImage(a) }()
+	<-building
+
+	b := stockOpts(t, fb, &outB, otherIdentity)
+	b.Getpid = func() int { return 8102 }
+	b.BuildStorePath = func(string, []any, string) (string, []string) { return storeManifest(t, "fast"), nil }
+	b.LockImageLoad = func(k string) func() {
+		return lockImageLoad(ImageLoadLockPath(k), copyLockNotices{
+			waiting: func(string) { t.Error("a different identity queued behind the first") },
+		})
+	}
+	if !AutoLoadImage(b).OK {
+		t.Errorf("second identity failed:\n%s", outB.String())
+	}
+	close(release)
+	if !(<-done).OK {
+		t.Errorf("first identity failed:\n%s", outA.String())
+	}
+}
+
+func TestFailedLeaderBuildLetsTheWaiterRetry(t *testing.T) {
+	withBuildDir(t)
+	t.Setenv("YOLO_ALLOW_STALE_IMAGE", "")
+	f := newFakeRuntime()
+	run := lockedRun(f)
+	manifest := storeManifest(t, "retry")
+	building, release, waiting := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var outA, outB bytes.Buffer
+
+	a := stockOpts(t, f, &outA, testIdentity)
+	a.Run, a.Getpid = run, func() int { return 8201 }
+	a.BuildStorePath = func(string, []any, string) (string, []string) {
+		close(building)
+		<-release
+		return "", []string{"boom"}
+	}
+	var resA, resB LoadResult
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); resA = AutoLoadImage(a) }()
+	<-building
+
+	var retried atomic.Bool
+	b := stockOpts(t, f, &outB, testIdentity)
+	b.Run, b.Getpid = run, func() int { return 8202 }
+	b.LockImageLoad = func(k string) func() {
+		return lockImageLoad(ImageLoadLockPath(k), copyLockNotices{waiting: func(string) { close(waiting) }})
+	}
+	b.BuildStorePath = func(string, []any, string) (string, []string) {
+		retried.Store(true)
+		return manifest, nil
+	}
+	wg.Add(1)
+	go func() { defer wg.Done(); resB = AutoLoadImage(b) }()
+	<-waiting
+	close(release)
+	wg.Wait()
+
+	if resA.OK {
+		t.Errorf("the failed leader reported OK:\n%s", outA.String())
+	}
+	if !retried.Load() || !resB.OK {
+		t.Errorf("the waiter did not retry after the leader failed: retried=%v res=%+v\n%s",
+			retried.Load(), resB, outB.String())
 	}
 }

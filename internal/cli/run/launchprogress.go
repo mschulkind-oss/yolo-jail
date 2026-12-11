@@ -58,7 +58,7 @@ var forkSlotSpans = []string{"launch.fork_builds", "preparation.check", "prepara
 
 // imageSpans are the spans the image half's own lines (the nix build, the copier build, the
 // copy lock wait, the layer copy) report.
-var imageSpans = []string{"launch.auto_load_image", "image.nix_build", "image.copier_build",
+var imageSpans = []string{"launch.auto_load_image", "image.load_lock", "image.nix_build", "image.copier_build",
 	"image.copy_lock", "image.layer_copy"}
 
 // ProgressCovering is cfg with a hook that records spans as reported the moment its line is

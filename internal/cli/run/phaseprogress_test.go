@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,5 +132,13 @@ func TestEverySlowPhaseIsWiredToAProgressLine(t *testing.T) {
 				t.Errorf("%s no longer contains %s: that phase is silent again", file, want)
 			}
 		}
+	}
+}
+
+// TestImageSpansCoverTheImageLoadLock pins that a wait on the per-identity
+// image-load lock (HLC-D2) is reported as image-half progress.
+func TestImageSpansCoverTheImageLoadLock(t *testing.T) {
+	if !slices.Contains(imageSpans, "image.load_lock") {
+		t.Fatalf("imageSpans = %v, want image.load_lock", imageSpans)
 	}
 }

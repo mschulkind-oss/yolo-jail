@@ -242,6 +242,10 @@ type AutoLoadOptions struct {
 	// every launch out of that jail exactly as a host's is — so a caller with
 	// nothing to decide here should get the lock, not silence.
 	LockImageCopy func() func()
+	// LockImageLoad takes the machine-wide per-identity IMAGE-LOAD lock for key
+	// and returns the release (loadlock.go, HLC-D2). Taken only on a fast-path
+	// miss, before the nix build. nil => the real flock.
+	LockImageLoad func(key string) func()
 	// EvalIdentity evaluates (never builds) the image identity the flake at
 	// repoRoot describes — the oracle behind the pre-build stock-image check
 	// (stockimage.go). nil => the real `nix eval --raw .#imageIdentity`.
@@ -393,6 +397,20 @@ func (o *AutoLoadOptions) fill() {
 			return unlock
 		}
 	}
+	if o.LockImageLoad == nil {
+		o.LockImageLoad = func(key string) func() {
+			var wait *progress.Line
+			unlock := lockImageLoad(ImageLoadLockPath(key), copyLockNotices{
+				waiting: func(s string) {
+					fmt.Fprintln(o.reportWriter(o.Out), s)
+					wait = o.startProgress("Waiting for the image-load lock")
+				},
+				warn: func(s string) { fmt.Fprintln(o.reportWriter(o.Out), "Warning: "+s) },
+			})
+			wait.Done("acquired")
+			return unlock
+		}
+	}
 	if o.LookupEnv == nil {
 		o.LookupEnv = os.LookupEnv
 	}
@@ -442,6 +460,66 @@ type LoadResult struct {
 	// StorePath is the nix store path the image was built from, or "" on the
 	// degraded fallbacks, where it is genuinely unknown.
 	StorePath string
+}
+
+// warmRecorded answers the pre-build question for a launch whose image inputs
+// were recorded (launchKey). It runs once unlocked and again under the
+// image-load lock (HLC-D2), so a peer's delivery is found.
+func (o *AutoLoadOptions) warmRecorded(launchKey, outLink string) (LoadResult, bool) {
+	out := o.Out
+	if ref, storePath := o.recordedPackagesImage(launchKey); ref != "" {
+		fmt.Fprintln(o.reportWriter(out), "Image build skipped: "+ref+" matches this launch's image inputs.")
+		o.RegisterRoot(storePath)
+		_ = os.Remove(outLink)
+		return LoadResult{OK: true, Ref: ref, StorePath: storePath}, true
+	}
+	return LoadResult{}, false
+}
+
+// warmStock is warmRecorded's counterpart for the stock image `identity` names.
+func (o *AutoLoadOptions) warmStock(identity, sentinel, outLink string) (LoadResult, bool) {
+	out := o.Out
+	if ref := o.stockImageLoaded(identity); ref != "" {
+		// THE MATCH ROOTS WHAT IT RUNS (stockimage.go, "what a match does not
+		// prove"). Until 2026-09-28 this returned with no store path, so a
+		// normally-launched jail registered no GC root and `yolo prune --nix-gc`
+		// could not map its `stock-<hex>` ref to one.
+		storePath, why := o.stockStorePath(identity)
+		// Every line here is a DISCLOSURE, not progress: the launch saying which
+		// image it is about to run and on what evidence, and the launch stream
+		// has no quiet mode (docs/reference/report-tiers.md, OQ-RO3).
+		switch {
+		case storePath != "":
+			fmt.Fprintln(o.reportWriter(out), "Image build skipped: "+ref+" already carries "+
+				"this source tree's identity ("+identity+").")
+			// The same two records every built launch leaves, for the same
+			// reasons (see the tail of this function): the sentinel is
+			// "recently used", and the root is what keeps a store GC off the
+			// closure this jail is about to execute from.
+			_ = AddLoadedPath(sentinel, storePath)
+			o.RegisterRoot(storePath)
+			_ = os.Remove(outLink)
+			return LoadResult{OK: true, Ref: ref, StorePath: storePath}, true
+		case o.JailReadsHostStore:
+			// A jail started now would resolve its /bin/* through a host store
+			// that cannot be shown to hold them. Building puts the closure back
+			// and roots it, and the tail of this function records the store path
+			// so the next match can root it without building.
+			fmt.Fprintln(o.reportWriter(out), "Image build not skipped: "+ref+" carries this "+
+				"source tree's identity, but "+why+". This jail reads its tools from the "+
+				"host's /nix/store, so the image is built to restore and root its closure.")
+		default:
+			fmt.Fprintln(o.reportWriter(out), "Image build skipped: "+ref+" already carries "+
+				"this source tree's identity ("+identity+").")
+			fmt.Fprintln(o.reportWriter(out), "  No GC root registered for it: "+why+
+				". This jail runs on the image's own copy of its store, so it is unaffected; "+
+				"`yolo prune` declines to reap image roots while it runs.")
+			_ = os.Remove(outLink)
+			return LoadResult{OK: true, Ref: ref}, true
+		}
+	}
+
+	return LoadResult{}, false
 }
 
 // AutoLoadImage ports auto_load_image: ensure the nix jail image is built +
@@ -509,50 +587,27 @@ func AutoLoadImage(opts AutoLoadOptions) LoadResult {
 		}
 	}
 	launchKey := o.packagesLaunchKey(packagesIdentity)
-	if ref, storePath := o.recordedPackagesImage(launchKey); ref != "" {
-		fmt.Fprintln(o.reportWriter(out), "Image build skipped: "+ref+" matches this launch's image inputs.")
-		o.RegisterRoot(storePath)
-		_ = os.Remove(outLink)
-		return LoadResult{OK: true, Ref: ref, StorePath: storePath}
+	if res, ok := o.warmRecorded(launchKey, outLink); ok {
+		return res
 	}
 	identity := o.stockIdentity()
-	if ref := o.stockImageLoaded(identity); ref != "" {
-		// THE MATCH ROOTS WHAT IT RUNS (stockimage.go, "what a match does not
-		// prove"). Until 2026-09-28 this returned with no store path, so a
-		// normally-launched jail registered no GC root and `yolo prune --nix-gc`
-		// could not map its `stock-<hex>` ref to one.
-		storePath, why := o.stockStorePath(identity)
-		// Every line here is a DISCLOSURE, not progress: the launch saying which
-		// image it is about to run and on what evidence, and the launch stream
-		// has no quiet mode (docs/reference/report-tiers.md, OQ-RO3).
-		switch {
-		case storePath != "":
-			fmt.Fprintln(o.reportWriter(out), "Image build skipped: "+ref+" already carries "+
-				"this source tree's identity ("+identity+").")
-			// The same two records every built launch leaves, for the same
-			// reasons (see the tail of this function): the sentinel is
-			// "recently used", and the root is what keeps a store GC off the
-			// closure this jail is about to execute from.
-			_ = AddLoadedPath(sentinel, storePath)
-			o.RegisterRoot(storePath)
-			_ = os.Remove(outLink)
-			return LoadResult{OK: true, Ref: ref, StorePath: storePath}
-		case o.JailReadsHostStore:
-			// A jail started now would resolve its /bin/* through a host store
-			// that cannot be shown to hold them. Building puts the closure back
-			// and roots it, and the tail of this function records the store path
-			// so the next match can root it without building.
-			fmt.Fprintln(o.reportWriter(out), "Image build not skipped: "+ref+" carries this "+
-				"source tree's identity, but "+why+". This jail reads its tools from the "+
-				"host's /nix/store, so the image is built to restore and root its closure.")
-		default:
-			fmt.Fprintln(o.reportWriter(out), "Image build skipped: "+ref+" already carries "+
-				"this source tree's identity ("+identity+").")
-			fmt.Fprintln(o.reportWriter(out), "  No GC root registered for it: "+why+
-				". This jail runs on the image's own copy of its store, so it is unaffected; "+
-				"`yolo prune` declines to reap image roots while it runs.")
-			_ = os.Remove(outLink)
-			return LoadResult{OK: true, Ref: ref}
+	if res, ok := o.warmStock(identity, sentinel, outLink); ok {
+		return res
+	}
+
+	// HLC-D2: coalesce concurrent loads of ONE identity. The unlocked check above
+	// keeps warm launches lock-free; a miss queues behind a peer building the same
+	// identity, then re-checks before paying for a build of its own.
+	if lockKey := lockKey(launchKey, identity); lockKey != "" && !o.SkipBuild {
+		lsp := o.Perf.Span("image.load_lock")
+		loadUnlock := o.LockImageLoad(lockKey)
+		lsp.End()
+		defer loadUnlock()
+		if res, ok := o.warmRecorded(launchKey, outLink); ok {
+			return res
+		}
+		if res, ok := o.warmStock(identity, sentinel, outLink); ok {
+			return res
 		}
 	}
 
@@ -1605,4 +1660,13 @@ func ConfirmLoaded(runtime, ref, storePath string, lock func() func(), run func(
 		_ = AddLoadedPath(LoadSentinelPath(paths.BuildDir(), runtime), storePath)
 	}
 	return true
+}
+
+// lockKey is the identity the image-load lock is keyed by: the launch key when
+// the launch declares packages or an attr, else the stock identity.
+func lockKey(launchKey, identity string) string {
+	if launchKey != "" {
+		return launchKey
+	}
+	return identity
 }
