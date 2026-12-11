@@ -81,7 +81,7 @@ func TestMacosUserAccountRelaunchKeepsDeliveredInheritedJSONC(t *testing.T) {
 			}
 			if !macosuser.HomeOverlayStagedCurrent(c.overlay.Tree, session, stageRoot) {
 				for _, argv := range macosuser.StageHomeOverlayCommands(c.overlay.Tree, session, stageRoot) {
-					if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
+					if out, err := runStagingArgvForHost(argv).CombinedOutput(); err != nil {
 						t.Fatalf("synthetic overlay staging %v: %v\n%s", argv, err, out)
 					}
 				}
@@ -359,7 +359,7 @@ func TestMacosUserAccountRelaunchRefusesOwnerReplacementAtBothBoundaries(t *test
 			}
 			if !macosuser.HomeOverlayStagedCurrent(c.overlay.Tree, session, stageRoot) {
 				for _, argv := range macosuser.StageHomeOverlayCommands(c.overlay.Tree, session, stageRoot) {
-					if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
+					if out, err := runStagingArgvForHost(argv).CombinedOutput(); err != nil {
 						t.Fatalf("synthetic overlay staging %v: %v\n%s", argv, err, out)
 					}
 				}

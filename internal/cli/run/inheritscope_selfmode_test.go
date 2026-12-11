@@ -95,7 +95,7 @@ func newInheritedRelaunchFixture(t *testing.T, mode macosuser.Mode) *inheritedRe
 			}
 			if !macosuser.HomeOverlayStagedCurrent(c.overlay.Tree, session, stageRoot) {
 				for _, argv := range macosuser.StageHomeOverlayCommands(c.overlay.Tree, session, stageRoot) {
-					if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
+					if out, err := runStagingArgvForHost(argv).CombinedOutput(); err != nil {
 						t.Fatalf("synthetic overlay staging %v: %v\n%s", argv, err, out)
 					}
 				}
@@ -229,4 +229,16 @@ func TestMacosUserSelfStaleCleanupRemovesOnlyItsOwnDestination(t *testing.T) {
 	if _, err := os.Lstat(account); err != nil {
 		t.Errorf("self-mode cleanup removed %s, which it never delivered: %v", account, err)
 	}
+}
+
+// runStagingArgvForHost builds the command for a macos-user staging argv a fixture runs on this
+// host: Apple cp's clone flag (-cR) is rewritten to plain -R, which GNU cp accepts.
+func runStagingArgvForHost(argv []string) *exec.Cmd {
+	args := append([]string(nil), argv[1:]...)
+	for i, a := range args {
+		if i == 0 && a == "-cR" {
+			args[i] = "-R"
+		}
+	}
+	return exec.Command(argv[0], args...)
 }

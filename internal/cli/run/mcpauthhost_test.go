@@ -22,6 +22,7 @@ import (
 // jail's bridge file that never held the entry is not a sign-out. Deleting the host's source
 // resolver in HostOnceSession (the real home's store) adopts nothing and fails here.
 func TestHostOnceSessionAdoptsFromTheRealHomesClaudeStore(t *testing.T) {
+	t.Cleanup(SetOnceTierGOOSForTest("linux"))
 	t.Setenv("HOME", t.TempDir())
 	home := t.TempDir()
 	refreshes := make(chan string, 4)

@@ -70,6 +70,8 @@ var unanalyzedFiles = map[string]string{
 		"the storegc scheduler platform constraint set, not a shipped target.",
 	"internal/packstage/clone_other.go": "`!linux && !darwin` is the completeness arm of " +
 		"the packstage CoW reflink platform constraint set, not a shipped target.",
+	"internal/cli/run/keeperexit_other.go": "`!linux && !darwin` is the completeness arm of the " +
+		"keeper exit watcher platform constraint set, not a shipped target.",
 	"internal/cli/run/readywatch_other.go": "`!linux && !darwin` is the completeness arm of " +
 		"the readiness watcher platform constraint set, not a shipped target.",
 }
