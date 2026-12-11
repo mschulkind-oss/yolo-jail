@@ -36,7 +36,10 @@ import (
 	"syscall"
 	"time"
 
+	"os/exec"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -110,8 +113,13 @@ func ContentRootLink(home, key string, packages []any, system string) string {
 // pointCurrent retargets the fixed ProfileRootLink at the profile just resolved. It is a
 // readers' pointer, not the root (the keyed link is), and best-effort: a failure leaves the
 // previous pointer.
+//
+// Before retargeting it ADOPTS the profile it currently names (adoptLegacyTarget): a session
+// started by code that rooted only this fixed link has no keyed root, and retargeting would
+// leave its tools collectable mid-session.
 func pointCurrent(home, profile string) {
 	link := ProfileRootLink(home)
+	adoptLegacyTarget(link, profile)
 	tmp := link + ".tmp"
 	_ = os.Remove(tmp)
 	if os.Symlink(profile, tmp) != nil {
@@ -222,4 +230,37 @@ func ReapContentRoots(home, keep string, now time.Time, maxAge time.Duration) []
 		}
 	}
 	return reaped
+}
+
+// addRoot makes link an indirect nix GC root for storePath (nix-store --add-root, as the image
+// roots do). A variable so tests stand in for nix.
+var addRoot = func(link, storePath string) error {
+	return nixchildren.Run(exec.Command("nix-store", "--add-root", link, "--realise", storePath))
+}
+
+// adoptLegacyTarget roots, under a keyed floor-<hash-of-store-path> link, the store path the
+// fixed link currently names when that path exists, differs from next and no floor-* root
+// already names it. Only a pre-keyed-root launch leaves such a path unrooted; the adopted root
+// then ages out under ReapContentRoots like any other. Best-effort: a failure changes nothing.
+func adoptLegacyTarget(link, next string) {
+	cur, err := os.Readlink(link)
+	if err != nil || cur == next {
+		return
+	}
+	if _, err := os.Stat(cur); err != nil {
+		return
+	}
+	dir := filepath.Dir(link)
+	roots, _ := filepath.Glob(filepath.Join(dir, contentRootPrefix+"*"))
+	for _, r := range roots {
+		if tgt, err := os.Readlink(r); err == nil && tgt == cur {
+			return
+		}
+	}
+	sum := sha256.Sum256([]byte(cur))
+	root := filepath.Join(dir, contentRootPrefix+hex.EncodeToString(sum[:])[:16])
+	if addRoot(root, cur) != nil {
+		return
+	}
+	touchFloor(root)
 }

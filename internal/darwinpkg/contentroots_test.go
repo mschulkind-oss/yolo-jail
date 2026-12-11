@@ -184,3 +184,46 @@ func TestMaterializeRootsAtAKeyedLinkUnderHome(t *testing.T) {
 		t.Fatalf("keyed root %s = %q (err %v), want %q", keyed, tgt, err, pkgs.ProfilePath)
 	}
 }
+
+// A fixed `packages` link left by pre-keyed-root code is the ONLY root of that session's
+// profile; a new-version launch with different packages must adopt it under a floor-* root
+// before retargeting. Fails if pointCurrent stops calling adoptLegacyTarget.
+func TestPointCurrentAdoptsLegacyFixedLinkTarget(t *testing.T) {
+	old := addRoot
+	t.Cleanup(func() { addRoot = old })
+	addRoot = func(link, store string) error { return os.Symlink(store, link) }
+
+	home := t.TempDir()
+	legacy := t.TempDir()
+	next := t.TempDir()
+	fixed := ProfileRootLink(home)
+	if err := os.MkdirAll(filepath.Dir(fixed), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(legacy, fixed); err != nil {
+		t.Fatal(err)
+	}
+	pointCurrent(home, next)
+	count := func() int {
+		n := 0
+		roots, _ := filepath.Glob(filepath.Join(filepath.Dir(fixed), contentRootPrefix+"*"))
+		for _, r := range roots {
+			if tgt, _ := os.Readlink(r); tgt == legacy {
+				n++
+			}
+		}
+		return n
+	}
+	if count() != 1 {
+		t.Fatalf("legacy target %q must be adopted by exactly one floor-* root", legacy)
+	}
+	if tgt, _ := os.Readlink(fixed); tgt != next {
+		t.Errorf("fixed link = %q, want %q", tgt, next)
+	}
+	// Already rooted: a further retarget adds no second root.
+	pointCurrent(home, legacy)
+	pointCurrent(home, next)
+	if count() != 1 {
+		t.Errorf("an already-rooted target must not gain another root")
+	}
+}
