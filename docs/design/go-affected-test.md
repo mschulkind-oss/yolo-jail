@@ -1,0 +1,153 @@
+---
+title: "Fast affected-packages Go test gate (go-affected)"
+date: 2026-12-11
+status: accepted
+stage: DECIDED
+next: "Execute Task t1 in go-affected-test-plan.md to implement scripts/go-affected-test.py and scripts/test-go-affected-test.py (wired into Justfile lint-ci), then Task t2 to register tools/gate/checks/go-affected.json"
+tags: [gate, tillr, testing, performance, go]
+summary: "Add fast-tier change-scoped gate check tools/gate/checks/go-affected.json and helper scripts/go-affected-test.py running go test -short under tmp-leak-gate on changed Go packages and their module reverse dependencies."
+vantage:
+  status-chip: true
+---
+
+# Fast affected-packages Go test gate (go-affected)
+
+**Status:** 2026-12-11. Nothing built yet. Evidence verified at `ebd8d93e6`.
+
+> **In short.** Add a fast-tier change-scoped pre-merge gate check `tools/gate/checks/go-affected.json` backed by `scripts/go-affected-test.py` that computes changed Go packages against the merge base or `HEAD~1`, resolves in-module reverse dependencies via `go list -json`, and runs `go test -short` under `scripts/tmp-leak-gate.py` on only those affected packages, exiting immediately when no Go sources or package-owned files changed.
+
+**Why it matters.** Under `config/tillr/gate-policy.json`'s heavy-cadence landing policy, `test-fast` (`python3 scripts/go_packages.py | wc -l` returned `221` packages on 2026-12-11 at `ebd8d93e6`) and `lint-ci` run on a 120-minute / 30-commit post-merge heavy cadence. Pre-merge gates for each **candidate** (a proposed branch commit submitted to the pre-merge gate before landing on trunk) currently execute only `go-build`, `gofmt`, and `vantage-docs`, leaving Go unit test coverage out of candidate gating entirely. Running full `test-fast` on every candidate would add minutes per **lane** (an isolated worktree executing one queued item), whereas an affected-packages check catches unit regressions in seconds while adding zero Go toolchain time to docs-only or non-Go changes.
+
+**The shape.** One change-scoped gate check definition (`tools/gate/checks/go-affected.json`), one package-selection and test-runner helper (`scripts/go-affected-test.py`), companion unit tests (`scripts/test-go-affected-test.py`) wired into `Justfile`'s `lint-ci` recipe.
+
+**Cost.** Zero impact on runtime binaries, dependencies, or container images (`flake.nix`'s `goSrc` fileset is untouched). One helper script and unit test under `scripts/`, one `lint-ci` line in `Justfile`, and one gate check definition under `tools/gate/checks/`.
+
+**Start at [§2](#2-normative-contract)** — the check definition and package-resolution contract.
+
+**Needs your ruling:** None. Decisions [`GAT-D1`](#GAT-D1)–[`GAT-D4`](#GAT-D4) are designer decisions from an operator request (reversible by the owner).
+
+**Reads with:** [`go-affected-test-plan.md`](go-affected-test-plan.md) (the build hand-off), [`config/tillr/gate-policy.json`](../../config/tillr/gate-policy.json) (heavy cadence policy), [`tools/gate/checks/test-fast.json`](../../tools/gate/checks/test-fast.json) (post-merge heavy test check), [`tools/gate/checks/gofmt.json`](../../tools/gate/checks/gofmt.json) (existing change-scoped fast check), [`scripts/completion-check.py`](../../scripts/completion-check.py) (reverse-dependency and package-owner reference).
+
+---
+
+## 1. Problem and context
+
+In commit `720072da2`, the repository adopted an `after-merge` landing strategy with tip-based lane bases and a heavy cadence (`config/tillr/gate-policy.json`):
+
+```json
+{
+  "landing_strategy": "after-merge",
+  "auto_revert": true,
+  "lane_base": "tip",
+  "red_cap": { "enabled": false, "landings": 5, "minutes": 30 },
+  "heavy_cadence": { "interval_minutes": 120, "commit_threshold": 30 }
+}
+```
+
+Under this configuration, gate checks registered in `tools/gate/checks/` are split by tier:
+
+- **`tier: "heavy"` checks** (`test-fast`, `lint-ci`): run asynchronously on trunk tip after merge on the heavy cadence (every 120 minutes or 30 commits), protected by automatic bisection and revert (`auto_revert: true`).
+- **`tier: "fast"` checks** (`go-build`, `gofmt`, `vantage-docs`): run synchronously on every candidate branch before landing.
+
+Currently, zero Go unit tests run in the fast tier. A candidate with a broken unit test in a modified package lands immediately, and the regression is caught only later when the heavy runner fires or another lane hits it.
+
+Running the full short test suite (`just test-fast`, covering 221 Go packages as measured by `python3 scripts/go_packages.py | wc -l` on 2026-12-11 at `ebd8d93e6`) on every candidate is too slow for rapid lane merging. A change-scoped gate check that tests only the packages touched by the change plus their in-module reverse dependencies provides pre-merge unit test protection in seconds.
+
+## 2. Normative contract
+
+### 2.1 Gate check registration ([`GAT-D1`](#GAT-D1))
+
+Register `tools/gate/checks/go-affected.json` with change scope and fast tier:
+
+```json
+{
+  "id": "go-affected",
+  "label": "affected Go packages pass go test -short under tmp-leak-gate",
+  "command": ["python3", "scripts/go-affected-test.py"],
+  "scope": "change",
+  "tier": "fast",
+  "budget_ms": 120000,
+  "reads": [
+    "cmd/",
+    "internal/",
+    "packs/",
+    "go.mod",
+    "go.sum",
+    "vendor/",
+    "scripts/go-affected-test.py",
+    "scripts/go_packages.py",
+    "scripts/tmp-leak-gate.py"
+  ]
+}
+```
+
+- **Scope:** `"change"` tells `tillr-gate` to append `$1` (`base`) and `$2` (`head`) to `command`, matching `tools/gate/checks/gofmt.json` and `scripts/gofmt-check.sh`. We rejected `"scope": "tree"` because a tree-scoped check omits the diff boundary and would re-run Go tests even on non-Go changes.
+- **Tier:** `"fast"` ensures the check runs on pre-merge candidate verification. We rejected promoting full `test-fast` into `"fast"` (minutes per candidate) and rejected leaving all Go unit tests in `"heavy"` (regressions land before detection).
+- **Budget:** `budget_ms: 120000` (2 minutes), matching the fast-tier budget convention in `go-build.json` (`80000`), `gofmt.json` (`2000`), and `vantage-docs.json` (`3000`). We rejected a tighter `2000`–`3000` ms budget (too small when a widely imported package fans out to many reverse dependencies) and rejected heavy-tier timeouts (`1800000` ms in `test-fast.json`).
+- **Reads:** Covers Go source trees (`cmd/`, `internal/`, `packs/`), module/dependency files (`go.mod`, `go.sum`, `vendor/`), and the helper and shared test-runner scripts (`scripts/go-affected-test.py`, `scripts/go_packages.py`, `scripts/tmp-leak-gate.py`).
+
+### 2.2 Diff resolution and non-Go fast path ([`GAT-D2`](#GAT-D2))
+
+`scripts/go-affected-test.py` accepts optional positional arguments `[base] [head]`:
+
+1. **Base and head determination:**
+   - If both `base` and `head` are provided, list changed paths via `git diff --name-only --no-renames "$base" "$head"`. Keeping deletions (`D`) and splitting renames via `--no-renames` ensures deleting or moving a `.go` file still tests the affected package and its reverse dependencies (rejecting `--diff-filter=ACMR`, which would drop deletions).
+   - If positional arguments are omitted (standalone invocation), determine the diff range gracefully:
+     - Try `git merge-base HEAD origin/main`, then `git merge-base HEAD main`; if a merge base exists and differs from `HEAD`, diff `<merge-base>` against `HEAD`.
+     - Otherwise, if `HEAD~1` exists, diff `HEAD~1` against `HEAD`.
+     - Otherwise, diff the working tree against `HEAD` (or if the repository has a single commit and no diffable parent, treat as empty or all-packages fallback only when Go files exist).
+2. **Fast-path exit:**
+   - Global Go build inputs are `go.mod`, `go.sum`, `vendor/`, `scripts/go_packages.py`, `scripts/tmp-leak-gate.py`, and `scripts/go-affected-test.py`.
+   - Before invoking `go list`, check whether any changed path is a global Go build input, ends in `.go`, or sits under a directory containing a `.go` file (the `_under_go_dir` walk from `scripts/completion-check.py`, which catches `//go:embed` assets such as `packs/*/pack.toml`, `internal/cli/config_ref.txt`, `internal/approvalqueue/web/*`, and `testdata/` fixtures without shelling out to `go`).
+   - If none match, print `go-affected: no Go files changed; skipping` and exit `0` immediately without invoking `go list` or `go test`. This keeps Markdown-only, JSON-only, or workflow-only changes sub-100ms with zero Go toolchain invocation (rejecting unconditional `go list` on non-Go diffs and rejecting a shell script that could not directly import `scripts/go_packages.py`).
+
+### 2.3 Package selection and reverse-dependency resolution ([`GAT-D3`](#GAT-D3))
+
+When Go files, package-owned assets, or global Go build inputs changed:
+
+1. **Global input invalidation:**
+   - If any global Go build input (`go.mod`, `go.sum`, `vendor/`, `scripts/go_packages.py`, `scripts/tmp-leak-gate.py`, `scripts/go-affected-test.py`) changed, select all active local packages returned by `go_packages.package_patterns()`.
+2. **Module package graph:**
+   - Reuse `go_packages.package_patterns()` so ignored files and nested modules are excluded consistently with `just test-fast` and `just done` (rejecting raw `./...`, which walks ignored files and nested modules).
+   - Query package metadata via `go list -e -json=ImportPath,Dir,Deps,TestImports,XTestImports,Error,DepsErrors <patterns...>` (resolving `root` with `Path(root).resolve()` so macOS `/var` → `/private/var` symlinks match `go list`'s resolved `Dir`).
+   - If `go list` fails or reports non-constraint package/dependency errors, fall back to running `go test` on all `package_patterns()` (or fail loudly if `go list` itself cannot run) rather than silently skipping tests.
+3. **Directly changed packages:**
+   - Map each changed path to its owning package directory by walking up ancestor directories until matching a package `rel` dir in the graph (matching `owner()` in `scripts/completion-check.py`). This covers `.go` files (including deleted files whose sibling `.go` files remain), `//go:embed` inputs under `packs/` and `internal/`, and `testdata/` fixtures (rejecting `.go`-only path filtering, which would miss embedded and fixture edits).
+4. **Reverse dependency closure:**
+   - Reuse the `affected()` relation from `scripts/completion-check.py` (rejecting direct-package-only testing, which misses broken callers in importers): a package `P` in the module graph is affected if:
+     - `P` is in `changed_pkgs`;
+     - Any package in `P.Deps` is in `changed_pkgs` (runtime dependency);
+     - Any package in `P.TestImports` or `P.XTestImports`, or any of their transitive `Deps` in the graph, is in `changed_pkgs` (test dependency).
+5. **Deterministic output:**
+   - Convert affected import paths to sorted relative package patterns (`./...` form, e.g. `./internal/paths`) for deterministic execution.
+   - If the affected set is empty (for example, a deleted package with no remaining files or importers), print `go-affected: no local packages affected; skipping` and exit `0`.
+
+### 2.4 TMPDIR leak gating and test execution ([`GAT-D4`](#GAT-D4))
+
+Run the selected packages through `scripts/tmp-leak-gate.py`:
+
+```bash
+python3 scripts/tmp-leak-gate.py go test -short -trimpath -timeout=<SHORT_TEST_TIMEOUT> <affected_packages...>
+```
+
+- **Leak prevention:** Repository invariant ([Testing in `AGENTS.md`](../../AGENTS.md#testing)) states that a test run leaves nothing in `TMPDIR`. Running `go test` through `scripts/tmp-leak-gate.py` enforces this invariant on every pre-merge candidate (rejecting bare `go test`, which would bypass the leak gate).
+- **Timeout parity:** Import `SHORT_TEST_TIMEOUT` (`"3h"`) from `scripts/go_packages.py` rather than hardcoding `-timeout=10m`. As `scripts/go_packages.py` documents, `internal/cli` can exceed 10 minutes on a loaded host; `go test -timeout` is a hang guard, not a short budget ([Testing in `AGENTS.md`](../../AGENTS.md#testing)).
+- **Exit code propagation:** Propagate `scripts/tmp-leak-gate.py`'s exit code directly to `tillr-gate`.
+- **Call-site and declaration testing:** `scripts/test-go-affected-test.py` pins `tools/gate/checks/go-affected.json`'s schema and executes the declared `command` against synthetic Git repositories (mirroring `scripts/test-gofmt-check.py`), and is registered in `Justfile`'s `lint-ci` recipe so it runs in `just check-ci` and CI (rejecting helper-only tests that leave the JSON declaration unpinned).
+
+## 3. What done looks like
+
+1. `tools/gate/checks/go-affected.json` is registered, valid JSON, and pinned by `scripts/test-go-affected-test.py`.
+2. `scripts/go-affected-test.py` is executable and runnable both via `tillr-gate` (`[base] [head]`) and standalone.
+3. On a change touching only Markdown or non-Go files outside package directories, `python3 scripts/go-affected-test.py <base> <head>` exits `0` immediately without invoking `go list` or `go test`.
+4. On a change touching a Go package (or an embedded/testdata asset under a package directory), `python3 scripts/go-affected-test.py <base> <head>` computes the changed package plus its in-module reverse dependencies and runs `go test -short -trimpath -timeout=<SHORT_TEST_TIMEOUT>` under `scripts/tmp-leak-gate.py` on just those packages.
+5. `python3 scripts/test-go-affected-test.py` passes and is wired into `Justfile`'s `lint-ci` recipe.
+
+## 4. Decision Ledger
+
+| ID | Decision | Origin | Date |
+| :--- | :--- | :--- | :--- |
+| <a id="GAT-D1"></a>GAT-D1 | Register `tools/gate/checks/go-affected.json` with `"scope": "change"`, `"tier": "fast"`, `"budget_ms": 120000`, `"command": ["python3", "scripts/go-affected-test.py"]`, and `reads` covering `cmd/`, `internal/`, `packs/`, `go.mod`, `go.sum`, `vendor/`, `scripts/go-affected-test.py`, `scripts/go_packages.py`, and `scripts/tmp-leak-gate.py`; rejected running full `test-fast` in `"fast"` (too slow per candidate), leaving all Go unit tests in `"heavy"` (regressions land before detection), `"scope": "tree"` (lacks diff bounds and re-runs on non-Go diffs), and tighter `2000`–`3000` ms or heavy `1800000` ms budgets. | Designer decision from operator request (reversible by the owner). | 2026-12-11 |
+| <a id="GAT-D2"></a>GAT-D2 | Implement `scripts/go-affected-test.py` in Python accepting optional `[base] [head]` arguments from `tillr-gate` (using `--no-renames` so deletions and renames are preserved) with graceful merge-base / `HEAD~1` fallback, and exit `0` immediately without invoking `go list` when no `.go` file, package-owned asset, or global Go build input changed; rejected a shell script (cannot directly reuse `scripts/go_packages.py`), `--diff-filter=ACMR` (drops deleted `.go` files), and unconditional `go list` on non-Go diffs. | Designer decision from operator request (reversible by the owner). | 2026-12-11 |
+| <a id="GAT-D3"></a>GAT-D3 | Compute affected packages as directly changed packages (including embedded assets and `testdata/` mapped via ancestor package-directory lookup) plus all in-module packages whose `Deps`, `TestImports`, or `XTestImports` reach a changed package via `go list -json` over `go_packages.package_patterns()`, falling back to all local packages when global Go build inputs (`go.mod`, `go.sum`, `vendor/`, or the runner scripts) change; rejected direct-package-only testing (misses broken importers), `.go`-only path filtering (misses embedded/testdata edits), and raw `./...` (walks ignored files and nested modules). | Designer decision aligning with `scripts/completion-check.py` and `scripts/go_packages.py` (reversible by the owner). | 2026-12-11 |
+| <a id="GAT-D4"></a>GAT-D4 | Execute affected package tests through `scripts/tmp-leak-gate.py` with `go test -short -trimpath -timeout=<go_packages.SHORT_TEST_TIMEOUT>`, pin both the helper and `tools/gate/checks/go-affected.json` in `scripts/test-go-affected-test.py`, and wire `scripts/test-go-affected-test.py` into `Justfile`'s `lint-ci` recipe; rejected bare `go test` without `tmp-leak-gate.py` (violates `TMPDIR` hygiene), hardcoded `-timeout=10m` (breaks `internal/cli` on loaded hosts), and unpinned JSON check declarations. | Designer decision enforcing repository TMPDIR hygiene, hang-guard timeout, and call-site testing invariants (reversible by the owner). | 2026-12-11 |
