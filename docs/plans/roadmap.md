@@ -333,6 +333,15 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     via APFS `clonefile(2)` with regular-copy fallback while preserving
     [`GC-D1`](../design/automatic-store-gc.md#GC-D1) automatic-maintenance follow-up.
 
+20. [macos-user provisioning performance — per-program spans, no-op fast path, and parallel installs (`MPP-D1`–`MPP-D6`)](../design/macos-user-provision-perf.md#6-decision-ledger) —
+    `DECIDED` (`MPP-D1`–`MPP-D6`, designer decisions from operator request YOLO-JAIL-49, 2026-12-11,
+    reversible by the owner): execute Tasks `t1`–`t4` in
+    [the companion build plan](../design/macos-user-provision-perf-plan.md) to add attribute-bearing
+    recorded child spans in `internal/perf`, emit per-program and per-phase `macos_user.provision`
+    timings via `<workspace>/.yolo/logs/provision-perf.log` and host readiness probes, add a
+    fail-closed host-side `<workspace>/.yolo/provision-state.json` no-op fast path, and parallelize
+    independent `_yolo_ready` installs across conflict-free install-prefix lanes.
+
 21. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
     document in-session `Device or resource busy` (`EBUSY`) on `rm -rf .venv` / `node_modules` inside running
     container jails (no runtime unmount) and settle whether default `.venv` and `node_modules` shadow mounts
