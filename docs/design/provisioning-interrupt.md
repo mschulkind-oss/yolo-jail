@@ -2,18 +2,20 @@
 title: "A Ctrl-C during provisioning is reported as an unwritable log"
 date: 2026-11-06
 status: accepted
-stage: DECIDED
-next: "Implement OQ-PLW1 Option B (check log writability before reporting failure) in internal/provision and internal/macosuser"
+stage: BUILT
+next: "None: OQ-PLW1 Option B is built and verified; graduate to a system doc when convenient"
 tags: [provisioning, diagnostics, happy-path, interrupts, logging]
 summary: "When the provisioning stage is interrupted, the log writer is signalled with it, and the stage reports that the log could not be written and names permissions and disk space, neither of which was true when measured. Ruled (OQ-PLW1, Option B): check log writability with an append before blaming the log."
 ---
 
 # A Ctrl-C during provisioning is reported as an unwritable log
 
-**Status:** 2026-12-07 ([OQ-PLW1](#OQ-PLW1) ruled Option B; code audited against `9b0d46ea8`): accepted, nothing
-built (`logFailure` in `internal/provision/provision.go` still names both causes). Measured on a Mac
-on 2026-10-19: the log was 6637 bytes, owned by the user, with 67 GiB free, and its last line was
-`PROVISIONING FAILED (exit 141)`.
+**Status:** 2026-12-10: built. [OQ-PLW1](#OQ-PLW1) Option B shipped in `aa02abeed` (`internal/provision`:
+`StageInterruptedStatus = 83` and the log-writability append probe) and `ce33246a8`
+(`internal/macosuser`: `runProvisionStage` handles the interrupt without blaming permissions or disk
+space), verified combined at `720072da2` (see [Appendix A](#appendix-a-evidence)). Originally
+measured on a Mac on 2026-10-19: the log was 6637 bytes, owned by the user, with 67 GiB free, and
+its last line was `PROVISIONING FAILED (exit 141)`.
 
 > **In short.** A log writer that stopped because the user interrupted the launch has not shown that
 > the log is unwritable, so the stage should not say it is, and should not send the user to fix
@@ -127,9 +129,17 @@ signal numbers are special-cased, so the check covers every way the writer can s
 
 | ID | Ruling | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| OQ-PLW1 | **Option B — check the log before blaming it.** When the log writer exits non-zero, append a line to the log before blaming it; a successful append proves writability and reports an interrupt (`StageInterruptedStatus = 83`), while only a failed append reports an unwritable log (`StageLogFailedStatus = 81`). Tests the claim the message makes for every way the writer can stop, and a failed setup already makes such an append today. | 2026-12-07 | [§3 Behavior contract](#3-behavior-contract) | Not built |
+| OQ-PLW1 | **Option B — check the log before blaming it.** When the log writer exits non-zero, append a line to the log before blaming it; a successful append proves writability and reports an interrupt (`StageInterruptedStatus = 83`), while only a failed append reports an unwritable log (`StageLogFailedStatus = 81`). Tests the claim the message makes for every way the writer can stop, and a failed setup already makes such an append today. | 2026-12-07 | [§3 Behavior contract](#3-behavior-contract) | Built (`aa02abeed`, `ce33246a8`; verified at `720072da2`, 2026-12-10) |
 
 ## Appendix A: Evidence
+
+**Build verification (2026-12-10, at `720072da2`).** With both pieces combined, `go test -short`
+passed for `./internal/provision` (every test), and for the provisioning-related tests of
+`./internal/macosuser` (including `TestScriptOutcomesReachRunProvisionStage`,
+`TestStageInterruptedStatusStopsWithoutFallingThroughAndRespectsEnding`, the guest-binary and
+run-as golden tests), `./internal/cli/run` (the `final_cmd_bash.txt` golden and provisioning-banner
+tests) and `./internal/entrypoint` (the tests that call `provision.Script`). The whole-package runs
+are left to the landing gate, which refuses an unnarrowed run inside a lane.
 
 Audited at `9b0d46ea8` (2026-12-02) in the source; nothing was run.
 

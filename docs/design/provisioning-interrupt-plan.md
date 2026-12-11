@@ -2,9 +2,9 @@
 title: "Implementation plan: provisioning interrupt reporting (OQ-PLW1 Option B)"
 date: 2026-12-07
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Build Task p1 (add StageInterruptedStatus and Option B log-writability probe to internal/provision)"
+next: "None: all tasks built and verified"
 depends-on:
   - provisioning-interrupt.md
 tags: [provisioning, diagnostics, happy-path, interrupts, logging, plan]
@@ -13,7 +13,7 @@ summary: "Tree-grounded implementation plan for OQ-PLW1 Option B in provisioning
 
 # Implementation plan: provisioning interrupt reporting (OQ-PLW1 Option B)
 
-**Status:** 2026-12-07. Written against `fbc32399f8ad0702ffbb54dabdfe899262b97280` (with the owner's `OQ-PLW1` Option B ruling recorded on `main` in `2194e0a31`). Nothing built yet. **Design:** [`provisioning-interrupt.md`](provisioning-interrupt.md).
+**Status:** 2026-12-07. Written against `fbc32399f8ad0702ffbb54dabdfe899262b97280` (with the owner's `OQ-PLW1` Option B ruling recorded on `main` in `2194e0a31`). Built 2026-12-10: `p1` in `aa02abeed`, `p2` in `ce33246a8`, and `p3` verified the combined packages at `720072da2` (evidence in the design doc's [Appendix A](provisioning-interrupt.md#appendix-a-evidence)). **Design:** [`provisioning-interrupt.md`](provisioning-interrupt.md).
 
 **Precedence:** The design wins on behavior, the tree wins on cosmetic facts, and this plan is advice and first to be wrong. Do not reopen the owner's [`OQ-PLW1`](provisioning-interrupt.md#decision-ledger) Option B ruling or the bounded exit-status contract in [`provisioning-interrupt.md` §3](provisioning-interrupt.md#3-behavior-contract). Stop and report without committing if a named seam disappears, a proposed red test is not red for the stated reason, a sibling file is dirty, a fix crosses a task fence, or an out-of-scope gate fails.
 
