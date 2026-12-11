@@ -552,7 +552,7 @@ func miseUninstallTools(e *Env, tools []string) {
 // miseInstalledTools inspects $MISE_DATA_DIR/installs without spawning a mise
 // subprocess. It returns:
 //   - installed: tool short/full names from .mise-installs.toml whose directory exists
-//   - dirs: directory names present under $MISE_DATA_DIR/installs
+//   - dirs: non-empty directory names present under $MISE_DATA_DIR/installs
 //   - known: false when $MISE_DATA_DIR is unknown or unreadable (other than ENOENT),
 //     in which case callers should fall back to invoking mise directly.
 func miseInstalledTools(e *Env) (installed, dirs map[string]bool, known bool) {
@@ -580,13 +580,20 @@ func miseInstalledTools(e *Env) (installed, dirs map[string]bool, known bool) {
 		if strings.HasPrefix(name, ".") {
 			continue
 		}
-		if entry.IsDir() {
-			dirs[name] = true
+		isDir := entry.IsDir()
+		if !isDir {
+			if info, statErr := os.Stat(filepath.Join(installsDir, name)); statErr == nil && info.IsDir() {
+				isDir = true
+			}
+		}
+		if !isDir {
 			continue
 		}
-		if info, statErr := os.Stat(filepath.Join(installsDir, name)); statErr == nil && info.IsDir() {
-			dirs[name] = true
+		// An empty leftover directory with no version subdirs or files is not an installed tool.
+		if subEntries, readErr := os.ReadDir(filepath.Join(installsDir, name)); readErr == nil && len(subEntries) == 0 {
+			continue
 		}
+		dirs[name] = true
 	}
 	installed = map[string]bool{}
 	if len(dirs) == 0 {

@@ -273,6 +273,68 @@ func TestRetiredMiseToolRemovalUninstallsWhenPresent(t *testing.T) {
 	)
 }
 
+// TestRetiredMiseToolRemovalIgnoresEmptyDirs verifies that an empty leftover directory under
+// $MISE_DATA_DIR/installs/<tool> with no .mise-installs.toml entry does not trigger `mise uninstall`.
+func TestRetiredMiseToolRemovalIgnoresEmptyDirs(t *testing.T) {
+	e, stderr, logOnly := loudEnv(t)
+	if err := os.MkdirAll(filepath.Join(e.MiseData, "installs", "npm-github-copilot"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	invocations := filepath.Join(t.TempDir(), "mise-calls.log")
+	fakeBin(t, "mise", "printf '%s\\n' \"$*\" >> "+invocations+"\nexit 0")
+
+	miseUninstallRetired(e)
+
+	if _, err := os.Stat(invocations); !os.IsNotExist(err) {
+		data, _ := os.ReadFile(invocations)
+		t.Fatalf("miseUninstallRetired spawned mise for an empty leftover directory:\n%s", string(data))
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("skipping empty leftover dir wrote to terminal: %q", stderr.String())
+	}
+	mustContain(t, "the boot log", logOnly,
+		"mise uninstall --all npm:@github/copilot (retired tool): skipped (not installed)",
+	)
+}
+
+// TestMiseUninstallRetiredRunsAtMostOncePerContainerBoot verifies that mise_uninstall_retired
+// runs on the container's main-process boot and is skipped on a session's pass (notSessionPass).
+func TestMiseUninstallRetiredRunsAtMostOncePerContainerBoot(t *testing.T) {
+	step := mustBootStep(t, "mise_uninstall_retired")
+	if len(strings.Fields(step.notSessionPass)) < 4 {
+		t.Errorf("mise_uninstall_retired must declare a descriptive notSessionPass reason, got %q", step.notSessionPass)
+	}
+	for _, c := range []struct {
+		name        string
+		sessionPass bool
+		wantRun     bool
+	}{
+		{"container main-process boot", false, true},
+		{"session pass in hold-main jail", true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e, stderr, logOnly := loudEnv(t)
+			if err := os.MkdirAll(filepath.Join(e.MiseData, "installs", "npm-anthropic-ai-claude-code", "1.0.0"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			invocations := filepath.Join(t.TempDir(), "mise-calls.log")
+			fakeBin(t, "mise", "printf '%s\\n' \"$*\" >> "+invocations+"\nexit 0")
+
+			runSteps(&bootRun{e: e, target: bootContainer, sessionPass: c.sessionPass}, []bootStep{step})
+
+			_, err := os.Stat(invocations)
+			ran := err == nil
+			if ran != c.wantRun {
+				t.Errorf("mise invoked = %v, want %v", ran, c.wantRun)
+			}
+			if !c.wantRun && (stderr.Len() != 0 || logOnly.Len() != 0) {
+				t.Errorf("session pass wrote output for mise_uninstall_retired: stderr %q, log %q",
+					stderr.String(), logOnly.String())
+			}
+		})
+	}
+}
+
 // TestRetiredMiseToolRemovalManifestFallbackAndUnreadableStore verifies both:
 //  1. A retired tool recorded under a custom directory name in .mise-installs.toml is detected.
 //  2. When $MISE_DATA_DIR/installs is unreadable (ENOTDIR), miseUninstallRetired falls back

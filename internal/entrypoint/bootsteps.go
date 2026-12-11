@@ -495,6 +495,8 @@ func bootSteps() []bootStep {
 			perf: "generate_mise_config",
 			notDarwin: "not ported: a one-shot cleanup of installs the container boot once made " +
 				"through mise (packload.RetiredMiseTools)",
+			notSessionPass: "the jail's own boot already retired old mise tools; a session's pass " +
+				"need not repeat it",
 		},
 		{
 			name: "generate_mcp_wrappers",
