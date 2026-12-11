@@ -41,6 +41,9 @@ type Env struct {
 	// After schedules f after d and returns its cancel; nil means time.AfterFunc. Tests inject a
 	// clock they fire by hand.
 	After func(d time.Duration, f func()) (stop func())
+	// Now returns the current time; nil means time.Now. Tests inject a clock so freshness checks
+	// do not depend on wall-clock speed under CPU load.
+	Now func() time.Time
 	// LaunchRoot is where the launcher directory is made; empty picks the runtime directory.
 	LaunchRoot       string
 	Args             []string
@@ -129,9 +132,14 @@ func run(ctx context.Context, env Env) error {
 		pageFS = os.DirFS(*assets)
 	}
 	logger := log.New(env.Stderr, "queue: ", log.Ltime)
-	h := hub.New(model.Options{Reconcile: *reconcile, Loc: time.Local}, time.Now)
+	now := env.Now
+	if now == nil {
+		now = time.Now
+	}
+	h := hub.New(model.Options{Reconcile: *reconcile, Loc: time.Local}, now)
 	sup := supervisor.New(supervisor.Config{
 		Yolo: yoloPath, Reconcile: *reconcile, NoInitialSnapshot: true, Ended: *ended,
+		Now:  now,
 		Logf: func(f string, a ...any) { logger.Printf(f, a...) },
 	}, h.Apply)
 

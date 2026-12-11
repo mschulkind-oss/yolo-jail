@@ -1,6 +1,7 @@
 package approvalqueue
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -400,12 +401,14 @@ func TestNoSecretResidueEndToEnd(t *testing.T) {
 	stdinR, _ := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
+	fixedNow := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 	go func() {
 		done <- run(ctx, Env{
 			Yolo:             fake,
 			Args:             []string{"--reconcile", "50ms"},
 			LaunchRoot:       launchRoot,
 			Open:             func(path string) error { opened <- path; return nil },
+			Now:              func() time.Time { return fixedNow },
 			Stdin:            stdinR,
 			Stdout:           out,
 			Stderr:           errb,
@@ -475,25 +478,48 @@ func TestNoSecretResidueEndToEnd(t *testing.T) {
 		t.Fatalf("bad session response: %v %q", err, body)
 	}
 
-	// Wait until the queue is Live (watch child has emitted its opening state), and also
-	// send a request carrying secrets in query/header to verify the server log omits them.
-	deadline := time.Now().Add(guard)
+	// Wait until the queue is Live (watch child has emitted its opening state) via SSE rather
+	// than polling, and also carry secrets in query/header to verify the server log omits them.
+	streamCtx, streamCancel := context.WithTimeout(ctx, guard)
+	defer streamCancel()
+	sreq, err := http.NewRequestWithContext(streamCtx, "GET", origin+"/api/stream?token="+tok.Token+"&code="+code, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sreq.Header.Set("Authorization", "Bearer "+tok.Token)
+	sresp, err := (&http.Client{}).Do(sreq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sresp.StatusCode != 200 {
+		sresp.Body.Close()
+		t.Fatalf("stream: %d", sresp.StatusCode)
+	}
+	br := bufio.NewReader(sresp.Body)
 	for {
-		st, body := do("GET", "/api/state?token="+tok.Token+"&code="+code, map[string]string{"Authorization": "Bearer " + tok.Token}, "")
-		if st != 200 {
-			t.Fatalf("state: %d", st)
+		line, err := br.ReadString('\n')
+		if err != nil {
+			sresp.Body.Close()
+			t.Fatalf("reading stream before live: %v", err)
+		}
+		if !strings.HasPrefix(line, "data: ") {
+			continue
 		}
 		var pub model.Published
-		if err := json.Unmarshal([]byte(body), &pub); err != nil {
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &pub); err != nil {
+			sresp.Body.Close()
 			t.Fatal(err)
 		}
 		if pub.Freshness.State == model.FreshLive {
 			break
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("never live: %+v", pub.Freshness)
-		}
-		time.Sleep(10 * time.Millisecond)
+	}
+	sresp.Body.Close()
+	streamCancel()
+
+	// Also exercise /api/state with secrets in query and header to verify the server log omits them.
+	if st, _ := do("GET", "/api/state?token="+tok.Token+"&code="+code, map[string]string{"Authorization": "Bearer " + tok.Token}, ""); st != 200 {
+		t.Fatalf("state: %d", st)
 	}
 
 	// After exchange: the launcher file must be gone and neither code nor token may appear
@@ -504,6 +530,7 @@ func TestNoSecretResidueEndToEnd(t *testing.T) {
 	scanTreeForSecrets(t, roots, "", code, tok.Token)
 
 	// Wait for at least one watch child and two json children so all child paths are exercised.
+	deadline := time.Now().Add(guard)
 	var calls []fakeyolo.Call
 	for {
 		calls = fakeyolo.Calls(t, rec)

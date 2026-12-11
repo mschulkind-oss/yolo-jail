@@ -21,6 +21,8 @@ JUST = shutil.which("just")
 FAKE_GO = r'''#!{python}
 import json, os, sys
 if sys.argv[1:2] == ["list"]:
+    with open(os.environ["GO_CALL_LOG"], "a") as f:
+        f.write(json.dumps({{"tool": "go_list", "argv": sys.argv[1:], "GOOS": os.environ.get("GOOS")}}) + "\n")
     os.execv({real_go!r}, [{real_go!r}] + sys.argv[1:])
 with open(os.environ["GO_CALL_LOG"], "a") as f:
     f.write(json.dumps({{"tool": "go", "argv": sys.argv[1:], "GOOS": os.environ.get("GOOS")}}) + "\n")
@@ -307,6 +309,9 @@ class GoPackageSelection(unittest.TestCase):
                            cwd=self.root, env=env, check=True, capture_output=True, text=True,
                            timeout=120)
         calls = [json.loads(line) for line in log.read_text().splitlines()]
+        go_list_calls = [call for call in calls if call["tool"] == "go_list"]
+        # One go list per go_packages.py call (1 in lint, 1 in test-fast, 2 in test) — lint must not re-enumerate 4 times.
+        self.assertEqual(len(go_list_calls), 4)
         go_calls = [call for call in calls if call["tool"] == "go"]
         vet = [c for c in go_calls if c["argv"][:1] == ["vet"]]
         self.assertEqual({c["GOOS"] for c in vet}, {"linux", "darwin"})
@@ -318,7 +323,8 @@ class GoPackageSelection(unittest.TestCase):
         self.assertIn(["test", "-short", "-trimpath", f"-timeout={SHORT_TEST_TIMEOUT}", "./integration", "./pkg"], tests)
         self.assertIn(["test", "-short", "-trimpath", "./integration", "./pkg"], tests)
         self.assertIn(["test", "-count=1", "-timeout", "0", "./integration"], tests)
-        self.assertEqual((REPO / "Justfile").read_text().count("python3 scripts/go_packages.py run"), 7)
+        self.assertEqual((REPO / "Justfile").read_text().count("python3 scripts/go_packages.py run"), 3)
+        self.assertEqual((REPO / "Justfile").read_text().count("python3 scripts/go_packages.py"), 4)
 
     @unittest.skipIf(JUST is None, "just is not on PATH")
     def test_production_just_lint_runs_concurrently_with_non_interleaved_exit_propagation(self):

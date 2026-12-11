@@ -347,13 +347,22 @@ lint:
     set -euo pipefail
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
-    GOOS=linux python3 scripts/go_packages.py run go vet >"$tmp/linux-vet.log" 2>&1 &
+    pkg_list="$(python3 scripts/go_packages.py)"
+    pkgs=()
+    while IFS= read -r pkg; do
+        [ -n "$pkg" ] && pkgs+=("$pkg")
+    done <<< "$pkg_list"
+    if [ "${#pkgs[@]}" -eq 0 ]; then
+        echo "go package selection: no Go packages selected" >&2
+        exit 1
+    fi
+    GOOS=linux go vet "${pkgs[@]}" >"$tmp/linux-vet.log" 2>&1 &
     p_lv=$!
-    GOOS=linux python3 scripts/go_packages.py run staticcheck >"$tmp/linux-sc.log" 2>&1 &
+    GOOS=linux staticcheck "${pkgs[@]}" >"$tmp/linux-sc.log" 2>&1 &
     p_ls=$!
-    GOOS=darwin python3 scripts/go_packages.py run go vet >"$tmp/darwin-vet.log" 2>&1 &
+    GOOS=darwin go vet "${pkgs[@]}" >"$tmp/darwin-vet.log" 2>&1 &
     p_dv=$!
-    GOOS=darwin python3 scripts/go_packages.py run staticcheck -checks=inherit,-SA4023 >"$tmp/darwin-sc.log" 2>&1 &
+    GOOS=darwin staticcheck -checks=inherit,-SA4023 "${pkgs[@]}" >"$tmp/darwin-sc.log" 2>&1 &
     p_ds=$!
     set +e
     wait "$p_lv"; rc_lv=$?
