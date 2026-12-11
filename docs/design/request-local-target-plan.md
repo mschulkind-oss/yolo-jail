@@ -4,7 +4,7 @@ date: 2026-12-11
 tags: [plan, cli, config, request, local, toml]
 summary: "Tree-grounded build hand-off to honor --local via config.EditTargetLocal on every config-writing yolo request form, refuse --local and --ask on github working-set, update requestUsage and docs/reference/config/editing.md, and pin the behavior with unit tests in internal/cli (RL-D1–RL-D3)."
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Task t1 in internal/cli and docs/reference/config/editing.md"
 depends-on:

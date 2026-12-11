@@ -2,7 +2,7 @@
 title: "Support --local on every config-writing yolo request form"
 date: 2026-12-11
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Build --local support across all config-writing yolo request forms, refuse --local/--ask on working-set, and update requestUsage and editing.md"
 depends-on:
   - github-write-scopes.md
