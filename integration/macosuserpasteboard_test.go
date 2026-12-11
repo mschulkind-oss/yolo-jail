@@ -310,6 +310,9 @@ func clip(s string) string {
 // fails on stderr, and the PNG read hangs past a one-second bound so the watchdog must end it. Not behind requireMacosUser's skip, so it runs
 // under -short on Linux.
 func TestMacosUserPasteboardProbeShellRunsAgainstAStandIn(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow stand-in shell probe (-short)")
+	}
 	bash, err := exec.LookPath("bash")
 	if err != nil {
 		t.Skip("no bash on PATH")

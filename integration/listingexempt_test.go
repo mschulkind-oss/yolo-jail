@@ -26,6 +26,9 @@ import (
 // renamed out from under this filter, or ./integration does not compile" — neither of which
 // was true.
 func TestListingDoesNotRequireAFreshImage(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping subprocess go test -list (-short)")
+	}
 	root, err := moduleRoot()
 	if err != nil {
 		t.Fatalf("locating module root: %v", err)

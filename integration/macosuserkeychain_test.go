@@ -196,6 +196,9 @@ echo "=== END ==="
 // keychainTwinAnsweringBound; every other call answers as an account with a working keychain
 // would, and the item it reads back ends with no newline, as `security -i`'s prompt does.
 func TestMacosUserKeychainProbeShellRunsAgainstAStandIn(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow stand-in shell probe (-short)")
+	}
 	run := runKeychainProbeAgainstAStandInWithScript(t,
 		keychainProbeScript(keychainTwinAnsweringBound), "lock-keychain")
 	probe := section(run.out, "=== KEYCHAIN ===", "=== END ===")
@@ -244,6 +247,9 @@ func TestMacosUserKeychainProbeShellRunsAgainstAStandIn(t *testing.T) {
 // dir. An unbounded retry is a probe that hangs the launch until macosUserTimeout and turns a
 // measurement into a timeout.
 func TestMacosUserKeychainProbeShellBoundsItsCleanup(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow stand-in shell probe (-short)")
+	}
 	run := runKeychainProbeAgainstAStandIn(t, "delete-keychain")
 	probe := section(run.out, "=== KEYCHAIN ===", "=== END ===")
 	if !strings.Contains(probe, "STEP done rc=0") {
@@ -265,6 +271,9 @@ func TestMacosUserKeychainProbeShellBoundsItsCleanup(t *testing.T) {
 // parent's EXIT handler in that child to exercise this boundary without depending on which
 // process the scheduler runs first. Only the probe's owning shell may remove its scratch dir.
 func TestKeychainWatchdogCannotInheritTheProbesCleanup(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow stand-in shell probe (-short)")
+	}
 	script := keychainProbeScript(1)
 	spawn := `    ( sleep "$secs";`
 	if strings.Count(script, spawn) != 1 {

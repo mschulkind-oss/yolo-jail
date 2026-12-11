@@ -1084,6 +1084,9 @@ func TestMacosUserGateNameRuleIsWhatTheCIFilterSelects(t *testing.T) {
 // The child runs `-run '^$'`, which selects NO tests: TestMain still runs, the ledger
 // is empty by construction, and there is no way for this test to recurse into itself.
 func TestMacosUserGateFailsARunThatExecutedNothing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping subprocess go test (-short)")
+	}
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("no `go` on PATH, so the guard's call site in TestMain cannot be exercised")
 	}

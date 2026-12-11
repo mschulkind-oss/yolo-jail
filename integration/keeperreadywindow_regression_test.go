@@ -31,6 +31,9 @@ func TestKeeperReadyWindowDoesNotStopALaunchRecordWriter(t *testing.T) {
 		readyWindowRecordProcess(t)
 		return
 	}
+	if testing.Short() {
+		t.Skip("skipping slow subprocess lock stand-in (-short)")
+	}
 	if goruntime.GOOS != "linux" {
 		t.Skip("observes the stand-in launch's SIGSTOP through /proc")
 	}

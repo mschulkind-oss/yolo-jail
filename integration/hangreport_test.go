@@ -154,6 +154,9 @@ type procRow struct {
 // timeout's message must carry the last lines the launch printed and name the processes it left
 // running, and that child must not outlive the launch. No container: it runs under -short.
 func TestATimedOutLaunchSaysWhereItStood(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow subprocess timeout stand-in (-short)")
+	}
 	dir := resolvedTempDir(t)
 	pidFile := filepath.Join(dir, "child.pid")
 	fake := filepath.Join(dir, "fake-yolo")
@@ -231,6 +234,9 @@ func readPid(path string) int {
 // (nixEvalDrvPath), over a `nix` on PATH that never answers. Its timeout must name the stuck
 // process rather than hand back nix's empty stderr.
 func TestANixEvalThatOverrunsSaysWhatItWaitedOn(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow subprocess timeout stand-in (-short)")
+	}
 	bin := resolvedTempDir(t)
 	if err := os.WriteFile(filepath.Join(bin, "nix"), []byte("#!/bin/sh\nexec sleep 7353\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -270,6 +276,9 @@ var launchWaitDelay = 30 * time.Second
 // have passed, not wait for the orphan; and a launcher that EXITS while such an orphan holds its
 // output must be reported too, rather than read as a launch that failed to start.
 func TestALaunchWhoseOutputOutlivesItStillEnds(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow subprocess timeout stand-in (-short)")
+	}
 	for _, tc := range []struct {
 		name, tail, want string
 		timeout          time.Duration
