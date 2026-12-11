@@ -46,7 +46,7 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		"YOLO_ALLOW_LIVE_WORKSPACE", paths.AllowUnreachableServicesEnv,
 		paths.AllowMissingProvidersEnv, paths.AllowMissingProgramsEnv,
 		config.AllowUnmetCapabilitiesEnv,
-		paths.NoProgramReadinessEnv, AllowAttachSkewEnv, patchrecovery.AllowPatchFailuresEnv,
+		paths.NoProgramReadinessEnv, entrypoint.SerialProvisionEnv, AllowAttachSkewEnv, patchrecovery.AllowPatchFailuresEnv,
 		patchrecovery.AllowOlderUpstreamEnv, patchrecovery.UseCachedGoodEnv,
 		patchrecovery.SkipPatchesEnv, patchrecovery.SkipExtensionsEnv,
 		"YOLO_NO_AUTO_CAPTURE", "YOLO_NO_AUTO_IMAGE_REAP", "YOLO_NO_BANNER",

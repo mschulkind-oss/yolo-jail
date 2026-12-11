@@ -34,6 +34,7 @@ var notLaunchSettings = func() map[string]string {
 		macosUser         = "macos-user sandbox/bootstrap contract; a macos-user sandbox cannot launch a jail (canNest)"
 		launcher          = "read by a generated in-jail program launcher for one invocation, not by `yolo`"
 		internal          = "handoff between yolo's own processes, consumed before any launch reads the environment"
+		stageLocal        = "exported by the provisioning stage's own shell for its timed steps (provision.PerfLogEnv), never part of a container's or launch's environment"
 		hook              = "environment yolo gives a user's broker hook program"
 		testOnly          = "test-only override of a host daemon, never read by a launch"
 		daemonHalf        = "a host or in-jail daemon's own environment, never a launch's"
@@ -54,6 +55,7 @@ var notLaunchSettings = func() map[string]string {
 
 		"YOLO_IO_PRIORITY_REEXEC": internal, "YOLO_UPDATE_REEXEC": internal,
 		"YOLO_INVOCATION_CWD": internal, "YOLO_JAIL_DAEMON_READY_FD": internal,
+		"YOLO_PROVISION_PERF_LOG":   stageLocal,
 		"YOLO_HOST_SERVICE_ATTEMPT": daemonHalf, "YOLO_HOST_SERVICE_HALF": daemonHalf,
 		"YOLO_HOST_SERVICE_INPUT": daemonHalf, "YOLO_HOST_SERVICE_LIFELINE_FD": daemonHalf,
 		"YOLO_HOST_SERVICE_LISTEN_FDS": daemonHalf, "YOLO_HOST_SERVICE_NAME": daemonHalf,

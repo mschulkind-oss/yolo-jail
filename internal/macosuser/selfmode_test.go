@@ -613,7 +613,7 @@ func TestSelfModeBootstrapAloneMayDeliverHomeContent(t *testing.T) {
 	v := reflect.ValueOf(plan)
 	for i := 0; i < v.NumField(); i++ {
 		name := v.Type().Field(i).Name
-		if name == "BootstrapArgv" {
+		if name == "BootstrapArgv" || !v.Type().Field(i).IsExported() {
 			continue
 		}
 		var argvs [][]string
