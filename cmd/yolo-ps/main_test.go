@@ -41,7 +41,7 @@ func TestRequestBodyCarriesTheModeAndNothingElse(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := string(requestBody(buildRequest(tc.pidSet, tc.pid, tc.tree)))
+			got := string(requestBody(buildRequest(tc.pidSet, tc.pid, tc.tree, "table", false)))
 			if got != tc.want {
 				t.Errorf("request body = %s, want %s", got, tc.want)
 			}
@@ -58,7 +58,7 @@ func TestRequestBodyCarriesTheModeAndNothingElse(t *testing.T) {
 // TestPidBeatsTree pins the priority order, which is only observable when both
 // selectors are set at once.
 func TestPidBeatsTree(t *testing.T) {
-	got := string(requestBody(buildRequest(true, 7, true)))
+	got := string(requestBody(buildRequest(true, 7, true, "table", false)))
 	if got != `{"mode":"pid","pid":7}` {
 		t.Errorf("--pid --tree together = %s, want the pid query", got)
 	}
@@ -75,9 +75,9 @@ func TestRequestReadsNoIdentityFromTheEnvironment(t *testing.T) {
 	t.Setenv("HOSTNAME", "hostname-from-the-environment")
 
 	for _, req := range []map[string]any{
-		buildRequest(false, 0, false),
-		buildRequest(false, 0, true),
-		buildRequest(true, 1, false),
+		buildRequest(false, 0, false, "table", false),
+		buildRequest(false, 0, true, "table", false),
+		buildRequest(true, 1, false, "table", false),
 	} {
 		got := string(requestBody(req))
 		if strings.Contains(got, "from-the-environment") {
@@ -173,7 +173,7 @@ func TestDeadDaemonBehindALiveFrontIsAttributed(t *testing.T) {
 
 	var rc int
 	stderr := captureStderr(t, func() {
-		rc = call(endpoint, buildRequest(false, 0, false))
+		rc = call(endpoint, buildRequest(false, 0, false, "table", false))
 	})
 	if rc == 0 {
 		t.Fatalf("rc = 0 with no daemon behind the front; stderr = %q", stderr)
@@ -330,5 +330,55 @@ func TestUnknownFlagExits2ToStderr(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "Usage:") {
 		t.Errorf("unknown flag stderr missing Usage:\n%s", stderr)
+	}
+}
+
+func TestRequestCarriesFormatAndWideOnlyWhenNonDefault(t *testing.T) {
+	cases := []struct {
+		name   string
+		pidSet bool
+		pid    int
+		tree   bool
+		format string
+		wide   bool
+		want   string
+	}{
+		{"json", false, 0, false, "json", false, `{"format":"json","mode":"list"}`},
+		{"wide", false, 0, false, "table", true, `{"mode":"list","wide":true}`},
+		{"json and wide", false, 0, false, "json", true, `{"format":"json","mode":"list","wide":true}`},
+		{"tree wide", false, 0, true, "table", true, `{"mode":"tree","wide":true}`},
+		{"pid json", true, 9, false, "json", false, `{"format":"json","mode":"pid","pid":9}`},
+	}
+	for _, tc := range cases {
+		got := string(requestBody(buildRequest(tc.pidSet, tc.pid, tc.tree, tc.format, tc.wide)))
+		if got != tc.want {
+			t.Errorf("%s: body = %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestInvalidFormatFailsLocallyWithExit2(t *testing.T) {
+	t.Setenv("YOLO_SERVICE_HOST_PROCESSES_ENDPOINT", filepath.Join(t.TempDir(), "never-dialed"))
+	var rc int
+	_, stderr := captureStdio(t, func() { rc = runArgs([]string{"--format", "yaml"}) })
+	if rc != 2 {
+		t.Errorf("exit = %d, want 2", rc)
+	}
+	if !strings.Contains(stderr, `"table"`) || !strings.Contains(stderr, `"json"`) {
+		t.Errorf("stderr does not name the accepted values: %q", stderr)
+	}
+	if strings.Contains(stderr, "cannot connect") || strings.Contains(stderr, "never started") {
+		t.Errorf("client dialed despite invalid --format: %q", stderr)
+	}
+}
+
+func TestWideAndFormatFlagsParse(t *testing.T) {
+	for _, args := range [][]string{{"--wide"}, {"-w"}, {"--format", "json", "-w", "-t"}, {"--format=table", "--pid", "3"}} {
+		t.Setenv("YOLO_SERVICE_HOST_PROCESSES_ENDPOINT", "")
+		var rc int
+		_, stderr := captureStdio(t, func() { rc = runArgs(args) })
+		if strings.Contains(stderr, "invalid --format") || strings.Contains(stderr, "Usage:") {
+			t.Errorf("%v rejected: %q (rc %d)", args, stderr, rc)
+		}
 	}
 }

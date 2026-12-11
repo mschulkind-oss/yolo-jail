@@ -81,10 +81,12 @@ func run() int {
 const usageText = `yolo-ps — View allowlisted host processes from inside YOLO Jail.
 
 Usage:
-  yolo-ps [--tree | -t] [--pid PID] [--endpoint PATH]
+  yolo-ps [--tree | -t] [--format table|json] [--wide | -w] [--pid PID] [--endpoint PATH]
 
 Options:
   -t, --tree         pstree-style output, filtered to allowlisted comms + their children
+  --format FORMAT    Output format: table (default) or json
+  -w, --wide         Do not truncate the command column
   --pid PID          Details for a single PID (rejected if its comm isn't allowlisted)
   --endpoint PATH    Override endpoint file (default: $YOLO_SERVICE_HOST_PROCESSES_ENDPOINT)
   --socket PATH      Alias for --endpoint (accepted for compatibility)
@@ -108,12 +110,21 @@ func runArgs(args []string) int {
 	pid := fs.Int("pid", 0, "Details for a single PID (rejected if its comm isn't allowlisted)")
 	endpoint := fs.String("endpoint", "", "Override endpoint file (default: $YOLO_SERVICE_HOST_PROCESSES_ENDPOINT)")
 	socket := fs.String("socket", "", "Alias for --endpoint (accepted for compatibility)")
+	format := fs.String("format", "table", "Output format: table or json")
+	wide := fs.Bool("wide", false, "Do not truncate the command column")
+	fs.BoolVar(wide, "w", false, "Do not truncate the command column (short)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			printUsage(os.Stdout)
 			return 0
 		}
 		printUsage(os.Stderr)
+		return 2
+	}
+
+	// Validate --format locally, before anything is dialed (YP-D1).
+	if *format != "table" && *format != "json" {
+		fmt.Fprintf(os.Stderr, "yolo-ps: invalid --format %q: use \"table\" or \"json\" (for example: yolo-ps --format json).\n", *format)
 		return 2
 	}
 
@@ -156,7 +167,7 @@ func runArgs(args []string) int {
 		}
 	})
 
-	return call(ep, buildRequest(pidSet, *pid, *tree))
+	return call(ep, buildRequest(pidSet, *pid, *tree, *format, *wide))
 }
 
 // buildRequest maps the selector flags to the daemon's request object: --pid
@@ -166,15 +177,26 @@ func runArgs(args []string) int {
 //
 // Split out of run so a test can pin the request WITHOUT a daemon, because the
 // property worth pinning is an absence — see requestBody.
-func buildRequest(pidSet bool, pid int, tree bool) map[string]any {
+//
+// "format" and "wide" ride along only when non-default, so a default request is
+// byte-identical to what it always was (YP-D2).
+func buildRequest(pidSet bool, pid int, tree bool, format string, wide bool) map[string]any {
+	var req map[string]any
 	switch {
 	case pidSet:
-		return map[string]any{"mode": "pid", "pid": pid}
+		req = map[string]any{"mode": "pid", "pid": pid}
 	case tree:
-		return map[string]any{"mode": "tree"}
+		req = map[string]any{"mode": "tree"}
 	default:
-		return map[string]any{"mode": "list"}
+		req = map[string]any{"mode": "list"}
 	}
+	if format != "" && format != "table" {
+		req["format"] = format
+	}
+	if wide {
+		req["wide"] = true
+	}
+	return req
 }
 
 // requestBody renders the request exactly as it goes on the wire: the object
