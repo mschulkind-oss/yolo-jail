@@ -85,9 +85,6 @@ func TestApproveElicitationDeclineCancelAndBadJSON(t *testing.T) {
 	if rc, _, _ := runApproveWith(t, s, "", q.ID, "--accept-json", `[1]`); rc != approveExitUsage {
 		t.Errorf("array json rc %d", rc)
 	}
-	for _, args := range [][]string{{q.ID, "--deny"}, {q.ID, "--for", "15m"}, {q.ID}} {
-		_ = args
-	}
 	if rc, _, errs := runApproveWith(t, s, "", q.ID, "--deny"); rc != approveExitUsage || !strings.Contains(errs, "--decline") {
 		t.Errorf("--deny rc %d %q", rc, errs)
 	}
@@ -240,6 +237,28 @@ func TestApproveListSeparatesPromptsAndJSONCarriesTheFields(t *testing.T) {
 	}
 	if _, has := h["form_schema"]; has || h["provenance"] != nil {
 		t.Errorf("host grant json grew elicitation fields: %v", h)
+	}
+}
+
+func TestApproveJSONCarriesURLElicitationFields(t *testing.T) {
+	s, q := elicitStore(t, urlPrompt())
+	rc, out, _ := runApproveWith(t, s, "", "--json")
+	var v struct {
+		Requests []map[string]any `json:"requests"`
+	}
+	if rc != 0 || json.Unmarshal([]byte(out), &v) != nil || len(v.Requests) != 1 {
+		t.Fatalf("json rc %d: %s", rc, out)
+	}
+	r := v.Requests[0]
+	if r["id"] != q.ID || r["kind"] != "elicitation_url" || r["provenance"] != "jail_client" || r["origin_label"] != "in-jail client" ||
+		r["elicit_url"] != "https://example.com/login" || r["elicit_message"] != "Sign in" {
+		t.Errorf("url elicitation json %v", r)
+	}
+	if a, has := r["answers"]; has && len(a.([]any)) != 0 {
+		t.Errorf("answers %v", a)
+	}
+	if _, has := r["form_schema"]; has {
+		t.Errorf("url elicitation carries form_schema: %v", r)
 	}
 }
 
