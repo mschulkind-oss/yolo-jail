@@ -261,7 +261,7 @@ _yolo_update_refused() {
         echo "  ⚠ $head — running the installed version${ver:+ $ver}, as ` + patchrecovery.UseInstalledEnv + ` asks." >&2
         return 0
     fi
-    if [ -n "$stamp" ]; then rm -f "$stamp" 2>/dev/null || true; fi
+    if [ -n "$stamp" ]; then YOLO_BYPASS_SHIMS=1 rm -f "$stamp" 2>/dev/null || true; fi
     if [ -n "$ver" ]; then s="${s//the installed version/the installed $ver}"; fi
     {
         echo "yolo: ERROR: $head"

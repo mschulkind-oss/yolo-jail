@@ -264,7 +264,7 @@ _refresh_record_seen() {
     [ "$HAS_REFRESH_DUE" = "1" ] && [ -n "$REFRESH_KEY" ] || return 0
     _refresh_state_dir && mkdir -p "$REFRESH_SEEN_DIR" 2>/dev/null &&
         : > "$REFRESH_SEEN_DIR/$REFRESH_KEY" 2>/dev/null
-    rm -f "$REFRESH_SEEN_DIR/$REFRESH_KEY".failed* 2>/dev/null || true
+    YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_SEEN_DIR/$REFRESH_KEY".failed* 2>/dev/null || true
 }
 
 # _refresh_record_failed records that a refresh of the watched content FAILED (XB-D26), beside the
@@ -341,7 +341,7 @@ _refresh_touch() {
     local f
     for f in "$REFRESH_STAMP".*; do
         { [ "$f" != "$REFRESH_STAMP_NOW" ] && [ -f "$f" ]; } || continue
-        if [ "$(( $(date +%s) - $(_stamp_mtime "$f") ))" -gt 604800 ]; then rm -f "$f" 2>/dev/null || true; fi
+        if [ "$(( $(date +%s) - $(_stamp_mtime "$f") ))" -gt 604800 ]; then YOLO_BYPASS_SHIMS=1 rm -f "$f" 2>/dev/null || true; fi
     done
     return 0
 }
@@ -371,7 +371,7 @@ _refresh_lock_owner() {
 # launcher broke as stale and re-took must survive the first holder finishing.
 _drop_refresh_lock() {
     [ "$(_refresh_lock_owner)" = "$REFRESH_TOKEN" ] || return 0
-    rm -f "$REFRESH_LOCK" 2>/dev/null || true
+    YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_LOCK" 2>/dev/null || true
 }
 
 # _start_refresh_heartbeat keeps the HELD lock younger than STALE_LOCK for as long as this
@@ -426,7 +426,7 @@ _refresh_act() {
     if [ "$rc" = 0 ]; then
         _refresh_record_seen || true
         # A refresh that succeeded clears a failed background refresh's report (_refresh_report_last).
-        rm -f "$REFRESH_RESULT" 2>/dev/null || true
+        YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
     else
         _refresh_record_failed || true
     fi
@@ -445,7 +445,7 @@ _refresh_note_result() {
         printf '  ⚠ %s: the background refresh (%s) %s — its log is %s. %s\n' \
             "$BIN" "${REFRESH_ARGV[*]}" "$1" "$REFRESH_LOG" "$2"
     } > "$REFRESH_RESULT.tmp" 2>/dev/null &&
-        mv -f "$REFRESH_RESULT.tmp" "$REFRESH_RESULT" 2>/dev/null || true
+        YOLO_BYPASS_SHIMS=1 mv -f "$REFRESH_RESULT.tmp" "$REFRESH_RESULT" 2>/dev/null || true
 }
 
 # _refresh_note_failed WHAT leaves a FAILED result (PD-NF1): the job's act failed and its upstream
@@ -456,7 +456,7 @@ _refresh_note_failed() {
         printf '  ⚠ %s: the background refresh (%s) %s — its log is %s.\n' \
             "$BIN" "${REFRESH_ARGV[*]}" "$1" "$REFRESH_LOG"
     } > "$REFRESH_RESULT.tmp" 2>/dev/null &&
-        mv -f "$REFRESH_RESULT.tmp" "$REFRESH_RESULT" 2>/dev/null || true
+        YOLO_BYPASS_SHIMS=1 mv -f "$REFRESH_RESULT.tmp" "$REFRESH_RESULT" 2>/dev/null || true
 }
 
 # _REFRESH_RETRY is 1 once _refresh_report_last found a FAILED background refresh: this launch runs
@@ -496,13 +496,13 @@ _refresh_report_last() {
         # runs what is installed, as it does for every update act: no retry, so no refusal.
         if [ "$UPDATES_ENABLED" != "1" ]; then
             echo "  $BIN: agent_updates holds its updates, so it is not retried — running what is installed." >&2
-            rm -f "$REFRESH_RESULT" 2>/dev/null || true
+            YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
             return 0
         fi
         if _yolo_use_installed; then
             echo "  $BIN: running what is installed, as ` + patchrecovery.UseInstalledEnv + ` asks." >&2
             _REFRESH_USE_INSTALLED=1
-            rm -f "$REFRESH_RESULT" 2>/dev/null || true
+            YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
             return 0
         fi
         echo "  $BIN: retrying it before $BIN starts." >&2
@@ -521,7 +521,7 @@ _refresh_report_last() {
         esac
     fi
     [ -z "$said" ] || printf '%s\n' "$said" >&2
-    rm -f "$REFRESH_RESULT" 2>/dev/null || true
+    YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
 }
 
 # _refresh_job is the background refresh itself: this launcher, re-entered by
@@ -574,12 +574,12 @@ _refresh_job_act() {
     local rc=0
     _refresh_act detached || rc=$?
     if [ "$rc" = 0 ]; then
-        rm -f "$REFRESH_RESULT" 2>/dev/null || true
+        YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
     elif ! _yolo_registry_reachable; then
         # COULD NOT CHECK (PD-NF3): its upstream did not answer, so nothing says a newer version
         # exists. Nothing for the next launch to act on; the log says what happened.
         echo "--- the refresh did not succeed, and the npm registry could not be reached to check for a newer version."
-        rm -f "$REFRESH_RESULT" 2>/dev/null || true
+        YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
     elif [ "$rc" = 124 ]; then
         _refresh_note_failed "timed out after ${UPDATE_TIMEOUT}s"
     else
@@ -637,7 +637,7 @@ _prelaunch_refresh() {
     [ "$_REFRESH_USE_INSTALLED" = 1 ] && return 0
     if ! _refresh_worth; then
         # Nothing here is worth refreshing any more, so a failed result has nothing to retry.
-        if [ "$_REFRESH_RETRY" = 1 ]; then rm -f "$REFRESH_RESULT" 2>/dev/null || true; fi
+        if [ "$_REFRESH_RETRY" = 1 ]; then YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true; fi
         return 0
     fi
     [ "$_REFRESH_RETRY" = 1 ] || _refresh_due || return 0
@@ -710,7 +710,7 @@ _prelaunch_refresh() {
         # hatch covers clears the background result too.
         _yolo_failed_act "$rc" "the pre-launch refresh (${REFRESH_ARGV[*]})" _yolo_registry_reachable
         if [ -z "$_YOLO_FAIL_HEAD" ] || _yolo_use_installed; then
-            rm -f "$REFRESH_RESULT" 2>/dev/null || true
+            YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
         fi
         _yolo_refuse_failed "$REFRESH_STAMP_NOW"
     fi

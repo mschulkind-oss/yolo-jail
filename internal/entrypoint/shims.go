@@ -1156,7 +1156,7 @@ _lock_try() {
     age=$(( $(date +%s) - mt ))
     [ "$age" -gt "$stale" ] || return 1
     if [ -d "$lock" ]; then
-        rm -f "$lock/.yolo-lock-owner" 2>/dev/null || true
+        YOLO_BYPASS_SHIMS=1 rm -f "$lock/.yolo-lock-owner" 2>/dev/null || true
         rmdir "$lock" 2>/dev/null || return 1
         _lock_claim "$lock" "$token" && return 0
         return 1
@@ -1164,15 +1164,15 @@ _lock_try() {
     seen=$(_lock_owner "$lock")
     reap="$lock.reap.${seen:-none}.$mt"
     if ! _lock_claim "$reap" "$token"; then
-        if [ -f "$reap" ] && [ "$(( $(date +%s) - $(_stamp_mtime "$reap") ))" -gt "$stale" ]; then rm -f "$reap" 2>/dev/null || true; fi
+        if [ -f "$reap" ] && [ "$(( $(date +%s) - $(_stamp_mtime "$reap") ))" -gt "$stale" ]; then YOLO_BYPASS_SHIMS=1 rm -f "$reap" 2>/dev/null || true; fi
         return 1
     fi
     if [ "$(_lock_owner "$lock")" = "$seen" ] &&
         [ "$(( $(date +%s) - $(_stamp_mtime "$lock") ))" -gt "$stale" ]; then
-        rm -f "$lock" 2>/dev/null || true
+        YOLO_BYPASS_SHIMS=1 rm -f "$lock" 2>/dev/null || true
         if _lock_claim "$lock" "$token"; then rc=0; fi
     fi
-    rm -f "$reap" 2>/dev/null || true
+    YOLO_BYPASS_SHIMS=1 rm -f "$reap" 2>/dev/null || true
     return "$rc"
 }
 `
@@ -1185,14 +1185,14 @@ _collect_check_garbage() {
     local f
     for f in "$CHECK_DIR/$BIN".*; do
         { [ "$f" != "$1" ] && [ -f "$f" ]; } || continue
-        if [ "$(( $(date +%s) - $(_stamp_mtime "$f") ))" -gt "$CHECK_GARBAGE" ]; then rm -f "$f" 2>/dev/null || true; fi
+        if [ "$(( $(date +%s) - $(_stamp_mtime "$f") ))" -gt "$CHECK_GARBAGE" ]; then YOLO_BYPASS_SHIMS=1 rm -f "$f" 2>/dev/null || true; fi
     done
 }
 
 # _release_check gives the claimed marker back, so the next invocation of this start can check:
 # a launch that ended without a verdict (a held lock, a SIGTERM or SIGHUP mid-act).
 _release_check() {
-    if [ -n "$CHECK_MARKER" ]; then rm -f "$CHECK_MARKER" 2>/dev/null || true; fi
+    if [ -n "$CHECK_MARKER" ]; then YOLO_BYPASS_SHIMS=1 rm -f "$CHECK_MARKER" 2>/dev/null || true; fi
 }
 
 # _record_cold_install_check: a cold install that left the program installed installed the LATEST,
@@ -1661,7 +1661,7 @@ _do_install() {
     local rc=0
     echo "  Installing $SPEC..." >&2
     # Clean stale npm temp dirs that cause ENOTEMPTY
-    rm -rf "$NPM_CONFIG_PREFIX"/lib/node_modules/${PKG%%/*}/.${PKG##*/}-* 2>/dev/null
+    YOLO_BYPASS_SHIMS=1 rm -rf "$NPM_CONFIG_PREFIX"/lib/node_modules/${PKG%%/*}/.${PKG##*/}-* 2>/dev/null
     # npm's whole log to STDERR, its own stdout included: this runs in front of the exec, so a
     # piped launch ("$BIN -p … | consumer") must receive the program's output and nothing else.
     if YOLO_BYPASS_SHIMS=1 npm install -g __YOLO_EXTRA__--prefer-online "$SPEC" >&2; then
@@ -1719,7 +1719,7 @@ _take_lock() {
 _LOCK_TOKEN=""
 _drop_lock() {
     [ -n "$_LOCK_TOKEN" ] || return 0
-    if [ "$(_lock_owner "$LOCK_DIR")" = "$_LOCK_TOKEN" ]; then rm -f "$LOCK_DIR" 2>/dev/null || true; fi
+    if [ "$(_lock_owner "$LOCK_DIR")" = "$_LOCK_TOKEN" ]; then YOLO_BYPASS_SHIMS=1 rm -f "$LOCK_DIR" 2>/dev/null || true; fi
     _LOCK_TOKEN=""
 }
 
@@ -2196,7 +2196,7 @@ _take_lock() {
 _LOCK_TOKEN=""
 _drop_lock() {
     [ -n "$_LOCK_TOKEN" ] || return 0
-    if [ "$(_lock_owner "$LOCK_DIR")" = "$_LOCK_TOKEN" ]; then rm -f "$LOCK_DIR" 2>/dev/null || true; fi
+    if [ "$(_lock_owner "$LOCK_DIR")" = "$_LOCK_TOKEN" ]; then YOLO_BYPASS_SHIMS=1 rm -f "$LOCK_DIR" 2>/dev/null || true; fi
     _LOCK_TOKEN=""
 }
 
@@ -2276,7 +2276,7 @@ _prune_versions() {
     # the next invocation's prune will try it again.
     while IFS= read -r entry; do
         if [ -n "$entry" ] && [ "$entry" != "$live_entry" ]; then
-            if rm -rf -- "$entry"; then
+            if YOLO_BYPASS_SHIMS=1 rm -rf -- "$entry"; then
                 echo "  $BIN: removed superseded version ${entry##*/}" >&2
             else
                 echo "  ⚠ $BIN: could not remove superseded version ${entry##*/}" >&2
@@ -2867,7 +2867,7 @@ if [ ! -x "$REAL_BIN" ]; then
             # true whenever it prints. It was touched after a success too, so a pnpm removed
             # after its install was not installed again, and the run said its install had
             # failed. A success removes every start's marker.
-            rm -f "$STAMP_DIR/$BIN".failed.* 2>/dev/null || true
+            YOLO_BYPASS_SHIMS=1 rm -f "$STAMP_DIR/$BIN".failed.* 2>/dev/null || true
         elif [ -n "$FAILED_MARKER" ]; then
             : >> "$FAILED_MARKER" 2>/dev/null || true
         fi

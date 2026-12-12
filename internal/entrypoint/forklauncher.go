@@ -330,7 +330,10 @@ if [ "$_NEEDS_MATERIALIZE" = "1" ]; then
         exit 1
     fi
     for p in "${PRODUCES[@]}"; do
-        rm -rf -- "$HOME/$p"
+        if ! YOLO_BYPASS_SHIMS=1 rm -rf -- "$HOME/$p"; then
+            echo "  ⚠ $BIN launcher: failed to clear $HOME/$p before materializing $BUILT_BY ($KEY)" >&2
+            exit 1
+        fi
     done
     if ! YOLO_BYPASS_SHIMS=1 yolo internal capture-materialize --store="$CAPTURES_DIR" --home="$HOME" \
         --bin="$BIN" --key="$KEY" --declared="$SOURCE" --receipts="$_YOLO_RECEIPTS"; then
