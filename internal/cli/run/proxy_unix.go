@@ -3,12 +3,14 @@
 package run
 
 import (
+	"io"
 	"os"
 	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/sigyield"
+	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 	"github.com/mschulkind-oss/yolo-jail/internal/ttyproxy"
 )
 
@@ -94,7 +96,35 @@ func runMacosUserProxy(argv []string, log *perf.Log, onImagePaste func() (string
 		Arm:          func(h ttyproxy.Handle) { onProcess(h.Process()) },
 		OnImagePaste: onImagePaste,
 	}
+	in, out, errw := macosUserStdio()
+	relayInheritedStreams(&obs, in, out, errw)
 	return ttyproxy.RunWithProxyObserved(argv, nil, nil, obs)
+}
+
+// macosUserStdio names the streams the session inherits. A variable only so a test can hand
+// runMacosUserProxy redirected files and prove the relay is wired into it.
+var macosUserStdio = func() (in, out, errw *os.File) { return os.Stdin, os.Stdout, os.Stderr }
+
+// hostWriter hides the *os.File under w, so os/exec gives the child a pipe and this process
+// copies the bytes, instead of handing the child the file descriptor itself.
+type hostWriter struct{ io.Writer }
+
+// relayInheritedStreams makes the host yolo process, not the sandboxed child, write a redirected
+// stdout/stderr. Under Seatbelt a write to an inherited fd backed by a file outside the workspace is
+// a file-write-data check against the sandbox's profile and fails with EPERM, so the child gets a
+// pipe and the host (unsandboxed) copies it to the file. It acts only where the proxy would pass the
+// fds through, which is stdin not a terminal: on a terminal the pty already relays through the host.
+// A stream that is a terminal is left alone, and nothing here touches the Seatbelt profile.
+func relayInheritedStreams(obs *ttyproxy.Observer, in, out, errw *os.File) {
+	if tty.IsTerminalFile(in) {
+		return
+	}
+	if !tty.IsTerminalFile(out) {
+		obs.Stdout = hostWriter{out}
+	}
+	if !tty.IsTerminalFile(errw) {
+		obs.Stderr = hostWriter{errw}
+	}
 }
 
 // terminateRelease is what the signal arm calls last. A variable only so the control half of
