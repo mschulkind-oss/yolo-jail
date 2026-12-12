@@ -146,7 +146,13 @@ func Runnable(path string) error {
 }
 
 // Bins returns the sorted, de-duplicated set of programs that should have a wrapper,
-// given the selected packs.
+// given the selected packs, respecting each program's manifest `host_wrapper` default.
+func Bins(packs []*packload.Pack) []string {
+	return BinsFiltered(packs, func(_, _ string, packDefault bool) bool { return packDefault })
+}
+
+// BinsFiltered returns the sorted, de-duplicated set of programs that should have a wrapper,
+// given the selected packs and an optional allow predicate (nil means allow all).
 //
 // HonoredInstalls applies the per-contribution origin gate: a FETCHED pack cannot
 // introduce a curl-piped installer, and a program yolo would refuse to install is one it
@@ -156,7 +162,7 @@ func Runnable(path string) error {
 // A bin that is not a bare program name (packdecl.ValidBinName) is skipped for the same
 // reason: a wrapper is FILED at filepath.Join(dir, bin), and the schema's refusal is only
 // as good as the loader the pack came through.
-func Bins(packs []*packload.Pack) []string {
+func BinsFiltered(packs []*packload.Pack, allow func(pack, bin string, packDefault bool) bool) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, p := range packs {
@@ -166,6 +172,9 @@ func Bins(packs []*packload.Pack) []string {
 		installs, _ := p.HonoredInstalls()
 		for _, in := range installs {
 			if !packdecl.ValidBinName(in.Bin) || seen[in.Bin] {
+				continue
+			}
+			if allow != nil && !allow(p.Name, in.Bin, in.HostWrapperDefault()) {
 				continue
 			}
 			seen[in.Bin] = true

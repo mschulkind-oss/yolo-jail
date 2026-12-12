@@ -267,7 +267,7 @@ func applyHostWrappers(pr richtext.Printer, errw io.Writer, home string, packs [
 		return 0
 	}
 
-	bins := hostwrap.Bins(packs)
+	bins := hostwrap.BinsFiltered(packs, config.HostWrappersAllows)
 	yolo := hostWrapperYolo()
 	if !write {
 		plan, err := hostwrap.PlanFor(dir, yolo, bins)

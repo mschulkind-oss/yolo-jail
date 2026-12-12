@@ -9,7 +9,10 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostwrap"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
 // wrappersTestHome points every path the wrappers verb resolves through at a temp home:
@@ -200,5 +203,61 @@ func TestWrappersStatusSurvives(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "host_wrappers") {
 		t.Errorf("status must report the key's effective value; got: %s", out.String())
+	}
+}
+
+func TestApplyHostWrappersExcludesOptedOutPackAndRemovesStaleWrapper(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("YOLO_VERSION", "")
+	t.Chdir(t.TempDir())
+
+	userCfg(t, home, `{"host_management": "own", "host_wrappers": {"*": true, "flapboard": false}}`)
+
+	wrapDir := paths.WrapDirUnder(home)
+	if err := os.MkdirAll(wrapDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Pre-existing stale wrapper for flapboard on disk should be removed on apply.
+	if err := os.WriteFile(filepath.Join(wrapDir, "flapboard"), []byte("#!/usr/bin/env bash\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	f := false
+	packs := []*packload.Pack{
+		{
+			Name: "claude",
+			Decl: &packdecl.Manifest{Name: "claude", Contributes: []packdecl.Contribution{
+				{Kind: packdecl.KindProgram, Bin: "claude", Via: "npm", Package: "claude"},
+			}},
+		},
+		{
+			Name: "flapboard",
+			Decl: &packdecl.Manifest{Name: "flapboard", Contributes: []packdecl.Contribution{
+				{Kind: packdecl.KindProgram, Bin: "flapboard", Via: "npm", Package: "flapboard"},
+			}},
+		},
+		{
+			Name: "silent",
+			Decl: &packdecl.Manifest{Name: "silent", Contributes: []packdecl.Contribution{
+				{Kind: packdecl.KindProgram, Bin: "silent", Via: "npm", Package: "silent", HostWrapper: &f},
+			}},
+		},
+	}
+
+	var out, errw bytes.Buffer
+	pr := richtext.Printer{W: &out, Color: false}
+	if rc := applyHostWrappers(pr, &errw, home, packs, true, nil); rc != 0 {
+		t.Fatalf("applyHostWrappers rc = %d, err = %s", rc, errw.String())
+	}
+
+	if _, err := os.Stat(filepath.Join(wrapDir, "claude")); err != nil {
+		t.Errorf("expected claude wrapper to exist: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(wrapDir, "flapboard")); !os.IsNotExist(err) {
+		t.Errorf("expected stale flapboard wrapper to be removed, stat err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(wrapDir, "silent")); !os.IsNotExist(err) {
+		t.Errorf("expected silent wrapper (host_wrapper=false) not to exist, stat err = %v", err)
 	}
 }

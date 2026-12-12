@@ -365,6 +365,48 @@ func TestBinsIncludesAnInstallerDeclaredProgram(t *testing.T) {
 	}
 }
 
+func TestBinsRespectsHostWrapperDefaultAndBinsFiltered(t *testing.T) {
+	f := false
+	tr := true
+	packs := []*packload.Pack{
+		{
+			Name: "claude",
+			Decl: &packdecl.Manifest{Name: "claude", Contributes: []packdecl.Contribution{
+				{Kind: packdecl.KindProgram, Bin: "claude", Via: "npm", Package: "claude"},
+			}},
+		},
+		{
+			Name: "flapboard",
+			Decl: &packdecl.Manifest{Name: "flapboard", Contributes: []packdecl.Contribution{
+				{Kind: packdecl.KindProgram, Bin: "flapboard", Via: "npm", Package: "flapboard", HostWrapper: &f},
+			}},
+		},
+		{
+			Name: "helper",
+			Decl: &packdecl.Manifest{Name: "helper", Contributes: []packdecl.Contribution{
+				{Kind: packdecl.KindProgram, Bin: "helper", Via: "npm", Package: "helper", HostWrapper: &tr},
+			}},
+		},
+	}
+
+	if got := Bins(packs); !reflect.DeepEqual(got, []string{"claude", "helper"}) {
+		t.Errorf("Bins = %q, want [claude helper]", got)
+	}
+
+	gotFiltered := BinsFiltered(packs, func(pack, bin string, packDefault bool) bool {
+		if pack == "claude" {
+			return false
+		}
+		if pack == "flapboard" {
+			return true
+		}
+		return packDefault
+	})
+	if !reflect.DeepEqual(gotFiltered, []string{"flapboard", "helper"}) {
+		t.Errorf("BinsFiltered = %q, want [flapboard helper]", gotFiltered)
+	}
+}
+
 func TestGenerateCreatesWrappersAndReportsAdded(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "wrap")
 	yolo := stubYolo(t)

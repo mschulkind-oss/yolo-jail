@@ -1,0 +1,11 @@
+Fonts in the sandbox: FONTCONFIG_FILE names /Users/Shared/yolo-staged/env/yolo-ws-16fd714f-seatbelt-self.5511890447ceb773.fonts.conf, listing this Mac's font folders, /Users/matt/Library/Fonts and the tool profile's share/fonts.
+loopback: the sandbox reaches every port of your loopback, as a jail on the host network would
+yolo: macos_user.build_plan took 1.404s
+Setting up the sandbox (Seatbelt profile + bootstrap).
+sandbox: Seatbelt profile /Users/Shared/yolo-staged/profile-yolo-ws-16fd714f-seatbelt-self.5511890447ceb773.sb (deny-default, 737 lines) follows:
+(version 1)
+
+;; ===========================================================================
+;; yolo-jail macos-user profile: deny by default, allow a list.
+;;
+;; Generated per session by yolo (internal/macosuser/seatbeltdeny.go) from the

@@ -1,0 +1,192 @@
+yolo-jail 0.21.0+800.g0d981ae14411 | darwin/arm64 | host
+yolo: launch.refresh_configured_packs took 1.943s
+mschulkind-oss/tillr  origin main 05238d34 (no local clone at ~/code/tillr — git clone https://github.com/mschulkind-oss/tillr ~/code/tillr)
+mschulkind-oss/flapboard  origin main 8a6aa746 (clone is 73 behind origin and clean — git -C ~/code/flapboard pull)
+mschulkind-oss/goldfish  origin main bfc2de26 (no local clone at ~/code/goldfish — git clone https://github.com/mschulkind-oss/goldfish ~/code/goldfish)
+Staging packs…
+Staging packs: done (2.5s)
+Forks this launch:
+  fork yolo-packs/pi-fork: pi (in place of pack pi's) is a patched fork of git+https://github.com/earendil-works/pi?ref=main + patch branch patch/pi@4b7ba807 (origin) of ssh://git@github.com/mschulkind/dotfiles, at v1.10.0 (23b38e60)
+This launch uses these patched extensions:
+  extension yolo-packs/matt/pi-subagents: ~/.pi/agent/yolo-patched/pi-subagents, a patched extension of git+https://github.com/nicobailon/pi-subagents?ref=main + patch branch patch/pi-subagents@1d7715c2 (origin) of ssh://git@github.com/mschulkind/dotfiles, at v0.90.0 (f8248a7d)
+  extension yolo-packs/matt/pi-background-tasks: ~/.pi/agent/yolo-patched/pi-background-tasks, a patched extension of git+https://github.com/Jawfish/pi-background-tasks?ref=main + patch branch patch/pi-background-tasks@71ebd1bc (origin) of ssh://git@github.com/mschulkind/dotfiles, at 89997e2f
+  extension yolo-packs/matt/pi-manage-todo-list: ~/.pi/agent/yolo-patched/pi-manage-todo-list, a patched extension of git+https://github.com/tintinweb/pi-manage-todo-list?ref=master + patch branch patch/pi-manage-todo-list@fc8a5b7d (origin) of ssh://git@github.com/mschulkind/dotfiles, at 2eb22d3b
+  extension yolo-packs/matt/pi-automode: ~/.pi/agent/yolo-patched/pi-automode, a patched extension of git+https://github.com/czottmann/pi-automode?ref=main + patch branch patch/pi-automode@0d1c3a64 (origin) of ssh://git@github.com/mschulkind/dotfiles — not built or mounted in a jail: the list entry that loads it is in a guarded posture list, which reaches the host alone — `yolo host apply --assert` installs it there
+  extension yolo-packs/matt/pi-extensions: ~/.pi/agent/yolo-patched/pi-extensions, a patched extension of git+https://github.com/yofriadi/pi-extensions?ref=master + patch branch patch/pi-extensions@19795d49 (origin) of ssh://git@github.com/mschulkind/dotfiles, at 4e076141
+  extension yolo-packs/matt/pi-session-search: ~/.pi/agent/yolo-patched/pi-session-search, a patched extension of git+https://github.com/samfoy/pi-session-search?ref=main + patch branch patch/pi-session-search@c8965439 (origin) of ssh://git@github.com/mschulkind/dotfiles, at v1.6.1 (727d18d2)
+dotenv file not found, skipping: ~/.config/yolo-jail/secrets.env (resolved to /Users/matt/.config/yolo-jail/secrets.env)
+copilot-auth: not logged in on the host; pi will keep using auth.json until you run `yolo copilot-auth import` (or `yolo copilot-auth login`).
+This jail shares the host's network, so the host's loopback services are reachable from it; agent autonomy stays on, because what confines the agent is the filesystem boundary, which a shared network does not remove.
+yolo: launch.prepare_fresh_skills.stage took 1.063s
+  skills from bmad-code-org/BMAD-METHOD @ 6f79ae3: 1 of 12 (bmad-advanced-elicitation); repository readable as data; 1 executable files in it
+  skills from obra/superpowers @ 22f0b46: 1 of 15 (brainstorming); repository readable as data; 60 executable files in it
+yolo: launch.prepare_fresh_skills took 1.573s
+Waiting for this launch's builds… checking 6; 0 of 6 done
+fork yolo-packs/pi-fork/pi: patch branch patch/pi  origin 4b7ba807  no local branch  fetched just now  local clone /Users/matt/.dotfiles (the path of pack yolo-packs/pi-fork)
+extension yolo-packs/matt/pi-subagents: patch branch patch/pi-subagents  origin 1d7715c2  no local branch  fetched 7 hours ago  local clone /Users/matt/.dotfiles (the path of pack yolo-packs/pi-fork)
+extension yolo-packs/matt/pi-background-tasks: patch branch patch/pi-background-tasks  origin 71ebd1bc  no local branch  fetched 6 hours ago  local clone /Users/matt/.dotfiles (the path of pack yolo-packs/pi-fork)
+extension yolo-packs/matt/pi-manage-todo-list: patch branch patch/pi-manage-todo-list  origin fc8a5b7d  no local branch  fetched just now  local clone /Users/matt/.dotfiles (the path of pack yolo-packs/pi-fork)
+extension yolo-packs/matt/pi-extensions: patch branch patch/pi-extensions  origin 19795d49  no local branch  fetched 11 hours ago  local clone /Users/matt/.dotfiles (the path of pack yolo-packs/pi-fork)
+extension yolo-packs/matt/pi-session-search: patch branch patch/pi-session-search  origin c8965439  no local branch  fetched 30 hours ago  local clone /Users/matt/.dotfiles (the path of pack yolo-packs/pi-fork)
+Waiting for this launch's builds: done (5.8s)
+yolo did not set these in this launch, because nothing running here can answer them:
+  profile "bedrock-bridge": its pack service does not run here, so its agents connect directly instead of through that service
+  profile "bedrock-key-bridge": its pack service does not run here, so its agents connect directly instead of through that service
+Shadowed FLAPBOARD_URL: your env_sources value wins over the mschulkind-oss/flapboard pack's value
+Credentials: each provider's key goes only to the agents whose profile uses that provider.
+  AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (provider bedrock, bedrock-key): withheld from every process — no agent in this launch selected it
+This launch runs pack code on your machine:
+  git: git-broker: RUNS yolo internal daemon git-broker --socket '{socket}' --scope-file '{repository_scope}' and yolo internal daemon git-broker --self-check on your machine  [loophole]
+  github: github-broker: RUNS yolo internal daemon github-broker --socket '{socket}' --scope-file '{repository_scope}' and yolo internal daemon github-broker --self-check on your machine  [loophole]
+  copilot-auth: copilot-auth-broker: RUNS yolo internal daemon copilot-auth-broker --socket '{socket}' --state-file '/Users/matt/.local/share/yolo-jail/state/copilot-auth-broker/credentials.json' and yolo internal daemon copilot-auth-broker --self-check --state-file '/Users/matt/.local/share/yolo-jail/state/copilot-auth-broker/credentials.json' on your machine  [loophole]
+  codex-auth: openai-auth-broker: RUNS yolo internal daemon openai-auth-broker --socket '{socket}' --state-file '/Users/matt/.local/share/yolo-jail/state/openai-auth-broker/credentials.json' and yolo internal daemon openai-auth-broker --self-check --state-file '/Users/matt/.local/share/yolo-jail/state/openai-auth-broker/credentials.json' and yolo internal daemon openai-auth-adapter --listen '{listen}' on your machine  [loophole]
+  claude-auth: claude-oauth-broker: RUNS yolo internal daemon claude-oauth-broker --socket '{socket}' and yolo internal daemon claude-oauth-broker --self-check on your machine  [loophole]
+This launch delivers pack code that runs inside the jail (`yolo pack footprint` names each plugin):
+  mschulkind-oss/flapboard: 1 jail daemon runs in the jail — flapboard
+  claude: 1 wrapped plugin runs code in the jail — hooks (1); the hooks include a hooks module, JavaScript or TypeScript that Claude Code runs inside its own process — `claude plugin validate /Users/matt/.local/share/yolo-jail/embedded-packs/5c6053f359d63337e7faa2d08c30cf60/claude/skills/yolo` lists what it calls
+MCP sign-ins for claude live in one machine-wide file on macos-user; no broker runs here, so yolo itself takes over and refreshes a sign_in = "once" server's sign-in while each session runs, and once more when it ends.
+MCP sign-ins for codex are not shared on macos-user in this yolo yet; each workspace signs in once (codex mcp login {name}). To share them, use a Linux podman jail.
+journal: loophole journal is unsupported on darwin/arm64 — it declares support for linux. Nothing is missing on this machine and nothing can be installed to fix it
+mcp-auth: loophole mcp-auth-broker is unsupported on darwin/arm64 — it declares support for linux. Nothing is missing on this machine and nothing can be installed to fix it
+A background yolo process keeps this workspace's Seatbelt host services (the aws-broker service, the claude-oauth-broker service, the copilot-auth-broker service, the flapboard service, the git-broker service, the github-broker service, the openai-auth-broker service, the local connection to the openai-auth-broker service) running until the last Seatbelt session quits. Its log: /Users/matt/.local/share/yolo-jail/logs/jail-keeper-yolo-ws-16fd714f-seatbelt-self.guest.log
+yolo: keeper.pre_collector took 1.425s
+yolo: launch.await_keeper_started took 1.815s
+Started the background yolo process (pid 20597).
+git-broker: your read grant applies, but this workspace has no remote, so the broker has no repository to serve and every call through it is refused; add one with `git remote add`, and the next launch asks about it
+github-broker: your read grant applies, but this workspace has no remote on github.com and no `[repos.<name>]` entry, so the broker has no repository to serve and every call through it is refused; add a remote with `git remote add` (or name the repository with `yolo request repos <alias> github.com/<path>`), and the next launch asks about it
+aws-broker will not start, because you have not approved what it may reach. Launch again and approve the config change when yolo asks.
+Starting host services…
+yolo: launch.start_loophole.wait_ready took 1.055s
+Warning: host service 'flapboard' exited at startup (exit status 1) — the jail cannot reach it. Expected /tmp/yolo-front-1b5ba09c-flapboard.sock; see /Users/matt/.local/share/yolo-jail/logs/host-service-flapboard.log
+yolo: launch.start_loophole took 2.078s
+yolo: launch.start_loophole took 2.246s
+yolo: launch.start_loophole took 2.271s
+yolo: launch.start_loophole took 2.294s
+yolo: launch.start_loophole took 2.316s
+yolo: launch.start_loophole took 2.342s
+Starting host services: done (2.5s)
+Started a local connection to the host's "openai-auth-broker" service (pack "codex-auth", pid 20831) on 127.0.0.1:57378. It runs outside the sandbox and serves every macOS sandbox session of this workspace. It accepts only their tokens. It stops when the last of them quits. Its log: /Users/matt/.local/share/yolo-jail/logs/launch-service-openai-auth-broker.log
+yolo: launch.start_keeper took 5.078s
+Declined: these jail daemons do not run in the macos-user sandbox — the ones a selected pack declared that this backend cannot run as declared:
+  openai-auth-broker: yolo-jaild openai-auth-adapter --listen 127.0.0.1:57378 — its connection opens outside the sandbox on this backend instead, as a listener the launch owns on the Mac's loopback, which the agent shares (its local connection to the host service runs for this launch, outside the sandbox)
+  claude-oauth-broker: yolo-jaild oauth-terminator — it terminates TLS for an intercepted hostname, which needs a container's --add-host and a bind to port 443; the sandbox has neither
+  wire-bridge: yolo-jaild wire-bridge — a pack service runs its host half on this backend instead, when a profiled agent's pairing needs it
+yolo did not start the aws-auth service, because no agent's selected provider is on platform "aws-bedrock" and claims a variable its pointer sets. To start it, select a profile it serves (`-p <agent>=bedrock`).
+Warning: `ephemeral_storage: "tmpfs"` is not read on macos-user — RAM-backed scratch is a tmpfs mount inside a CONTAINER, and this backend starts none, so the sandbox writes this machine's own /tmp and /var/folders, on disk. Remove the key, or use Apple Container (`yolo --setup apple-container-self`), whose scratch is always RAM-backed.
+yolo: launch.build_home_overlay took 16.882s
+Your packs set up the following for this launch:
+  pi: READS a file from YOUR HOME on this machine into the jail's briefing at .pi/agent/AGENTS.md: ~/.pi/agent/AGENTS.md — exposes slot pi/briefing (accepts briefing)  [briefing]
+  pi: SETS an environment variable inside the jail: PI_CLIPBOARD_OSC52=1  [env]
+  pi: SETS an environment variable inside the jail: PI_TELEMETRY=0  [env]
+  pi: READS a file from YOUR HOME on this machine (read-only): ~/.pi/agent/settings.json  [reads-host]
+  yolo-packs/pi-fork: RUNS a program built from source, INSIDE THE JAIL (not on your machine), as pi (fork of pi): git+https://github.com/earendil-works/pi?ref=main + the patch branch git+ssh://git@github.com/mschulkind/dotfiles?ref=patch/pi, following release, built by recipe 6060223ff814 (`yolo pack status yolo-packs/pi-fork/pi` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is used only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, as an npm agent's release does.  [program]
+  codex: READS a file from YOUR HOME on this machine into the jail's briefing at .codex/AGENTS.md: ~/.codex/AGENTS.md — exposes slot codex/briefing (accepts briefing)  [briefing]
+  codex: SETS an environment variable inside the jail: CODEX_NON_INTERACTIVE=1  [env]
+  codex: SETS an environment variable inside the jail: YOLO_AUTH_PRELAUNCH_CODEX_FLAG=--codex-auth  [env]
+  codex: SETS an environment variable inside the jail: YOLO_AUTH_PRELAUNCH_CODEX_PATH=.codex/auth.json  [env]
+  codex: RUNS an installer downloaded from the internet, INSIDE THE JAIL (not on your machine), the first time codex is used: https://chatgpt.com/codex/install.sh — NOT PINNED: whatever that URL serves at that moment is what runs  [program]
+  guardrails: SETS an environment variable inside the jail: BAT_PAGER=  [env]
+  guardrails: SETS an environment variable inside the jail: EDITOR=cat  [env]
+  guardrails: SETS an environment variable inside the jail: GIT_OPTIONAL_LOCKS=0  [env]
+  guardrails: SETS an environment variable inside the jail: GIT_PAGER=cat  [env]
+  guardrails: SETS an environment variable inside the jail: PAGER=cat  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_COUNT=5  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_KEY_0=url.yolo::ssh://.insteadOf  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_KEY_1=url.yolo::https://.insteadOf  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_KEY_2=url.yolo::git@.insteadOf  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_KEY_3=url.yolo::git+ssh://.insteadOf  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_KEY_4=url.yolo::ssh+git://.insteadOf  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_VALUE_0=ssh://  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_VALUE_1=https://  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_VALUE_2=git@  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_VALUE_3=git+ssh://  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_VALUE_4=ssh+git://  [env]
+  yolo-packs/matt: SETS an environment variable inside the jail: CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1  [env]
+  yolo-packs/matt: SETS an environment variable inside the jail: PIFY_TRUST_PROJECT=1  [env]
+  yolo-packs/matt: SETS an environment variable inside the jail: PI_CACHE_RETENTION=long  [env]
+  yolo-packs/matt: SETS an environment variable inside the jail: PI_SUBAGENTS_WORKTREE_DIR=/tmp/pi-subagents-worktrees  [env]
+  yolo-packs/matt: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-automode: git+https://github.com/czottmann/pi-automode?ref=main + the patch branch git+ssh://git@github.com/mschulkind/dotfiles?ref=patch/pi-automode, following release, built by recipe 4f15acfc9f90 (`yolo pack status yolo-packs/matt/pi-automode` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  yolo-packs/matt: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-background-tasks: git+https://github.com/Jawfish/pi-background-tasks?ref=main + the patch branch git+ssh://git@github.com/mschulkind/dotfiles?ref=patch/pi-background-tasks, following head, built by recipe b5bea41b6c62 (`yolo pack status yolo-packs/matt/pi-background-tasks` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  yolo-packs/matt: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-extensions: git+https://github.com/yofriadi/pi-extensions?ref=master + the patch branch git+ssh://git@github.com/mschulkind/dotfiles?ref=patch/pi-extensions, following head, built by recipe b5bea41b6c62 (`yolo pack status yolo-packs/matt/pi-extensions` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  yolo-packs/matt: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-manage-todo-list: git+https://github.com/tintinweb/pi-manage-todo-list?ref=master + the patch branch git+ssh://git@github.com/mschulkind/dotfiles?ref=patch/pi-manage-todo-list, following release, built by recipe b5bea41b6c62 (`yolo pack status yolo-packs/matt/pi-manage-todo-list` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  yolo-packs/matt: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-session-search: git+https://github.com/samfoy/pi-session-search?ref=main + the patch branch git+ssh://git@github.com/mschulkind/dotfiles?ref=patch/pi-session-search, following release, built by recipe 95bb13ab1266 (`yolo pack status yolo-packs/matt/pi-session-search` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  yolo-packs/matt: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-subagents: git+https://github.com/nicobailon/pi-subagents?ref=main + the patch branch git+ssh://git@github.com/mschulkind/dotfiles?ref=patch/pi-subagents, following release, built by recipe 76912781d4b5 (`yolo pack status yolo-packs/matt/pi-subagents` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  yolo-packs/matt: READS a file from YOUR HOME on this machine (read-only): ~/.pi/agent/extensions/pi-automode/config.json  [reads-host]
+  yolo-packs/pi-profiler: program pi-profiler pack tree: src, built by recipe c757751c4955 (`yolo pack status yolo-packs/pi-profiler/pi-profiler` prints its build line)  [program]
+  mschulkind-oss/flapboard: SETS an environment variable inside the jail: FLAPBOARD_URL=http://127.0.0.1:57379  [env]
+  mschulkind-oss/flapboard: program flapboard pack tree: ., built by recipe b775d5b2d09e (`yolo pack status mschulkind-oss/flapboard/flapboard` prints its build line)  [program]
+  mschulkind-oss/goldfish: program goldfish pack tree: ., built by recipe 5148a06498c1 (`yolo pack status mschulkind-oss/goldfish/goldfish` prints its build line)  [program]
+  bedrock: READS a file from YOUR HOME on this machine: ~/.aws/config — yolo reads the "region" of one profile's section when an agent on platform "aws-bedrock" has no region (or the file AWS_CONFIG_FILE names where yolo is launched); only that value reaches the agent  [reads-host]
+  aws-auth: SETS an environment variable inside the jail: AWS_CONTAINER_CREDENTIALS_FULL_URI=http://{listen}/credentials when the selected provider's platform is "aws-bedrock"  [env]
+  claude: READS a file from YOUR HOME on this machine into the jail's briefing at .claude/CLAUDE.md: ~/.claude/CLAUDE.md — exposes slot claude/briefing (accepts briefing)  [briefing]
+  claude: RUNS an installer downloaded from the internet, INSIDE THE JAIL (not on your machine), the first time claude is used: https://claude.ai/install.sh — NOT PINNED: whatever that URL serves at that moment is what runs  [program]
+  claude: READS a file from YOUR HOME on this machine (read-only): ~/.claude/settings.json  [reads-host]
+  claude-auth: claude-oauth-broker:ca:{state}/ca.crt: TRUSTS the CA in {state}/ca.crt — mounted from your host and trusted by every node client in the jail  [loophole]
+  claude-auth: claude-oauth-broker:intercept:platform.claude.com: INTERCEPTS platform.claude.com -> 127.0.0.1 — installs a CA trusted by every TLS client in the jail  [loophole]
+Loophole grants this launch:
+  host-processes: selected, grants nothing here (not requested by this project).
+    To ask for this project:  yolo request host-processes view <process names>
+  serial: selected, grants nothing here (not allowed on request by your config).
+    To let this project ask:  yolo allow serial on_request devices   then  yolo request serial devices <device globs>
+  flapboard: selected, grants nothing here (not requested by this project).
+    To ask for this project:  yolo request mschulkind-oss/flapboard read
+  aws-broker: selected, grants nothing here (not requested by this project).
+    To ask for this project:  yolo request aws read
+Host caches aliased (writable) — this jail shares these host stores instead of keeping second copies:
+  npm: /Users/matt/.npm/_cacache → /Users/Shared/yolo/evidence/2026-12-10d/ws/.yolo/setups/seatbelt-self/home/.npm/_cacache
+  uv: /Users/matt/.cache/uv → /Users/matt/.local/share/yolo-jail/macos-user/.cache/uv
+  go: /Users/matt/Library/Caches/go-build → /Users/matt/.local/share/yolo-jail/macos-user/Library/Caches/go-build
+  go: /Users/matt/.local/share/go/pkg/mod → /Users/Shared/yolo/evidence/2026-12-10d/ws/.yolo/setups/seatbelt-self/home/go/pkg/mod
+  cargo: /Users/matt/.cargo/registry → /Users/Shared/yolo/evidence/2026-12-10d/ws/.yolo/setups/seatbelt-self/home/.cargo/registry
+  mise: /Users/matt/.local/share/mise/downloads → /Users/matt/.local/share/yolo-jail/macos-user/.yolo/mise/downloads
+MCP sign-in: slack: no agent here can sign in. Select a pack that delivers a sign-in bundle for https://mcp.slack.com/mcp, or set your own client: yolo config set mcp_servers.slack.oauth.client_id <id> --user
+MCP one sign-in: slack signs in once for every session on this machine. yolo refreshes its sign-in itself while each session runs, and once more when it ends. Follow it with yolo audit --service mcp-auth.
+image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+yolo: setup seatbelt-self (Seatbelt, deny-by-default, as you; shares the Mac's network) - from user config
+macos-user runs the agent as you (the seatbelt-self setup, experimental), with no second account, under the deny-by-default Seatbelt profile: it opens this workspace, the agent's own home in .yolo/setups/<setup>/home and the tools, and denies the rest of your files, your keychain and your other processes.
+Checking that _yolojail can reach 1 context mount source(s).
+nix: the host's client (/nix/store/d8i6acpk5zs4a0jfyj1m9mh6nqj8sim3-nix-2.34.7/bin) is on the sandbox PATH, as a daemon client.
+Trusting 1 certificate authority from this Mac's System keychain: Hyperscience JSS Built-in Certificate Authority. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /Users/Shared/yolo-staged/env/yolo-ws-16fd714f-seatbelt-self.412148462178e77e.ca-bundle.crt, the tool profile's public roots plus it. NODE_EXTRA_CA_CERTS names /Users/Shared/yolo-staged/env/yolo-ws-16fd714f-seatbelt-self.412148462178e77e.extra-ca.pem, which holds only these. 5 more certificate authorities in this Mac's System keychain and your login keychain were left out: expired, not for TLS servers, or not trusted by macOS for TLS.
+Fonts in the sandbox: FONTCONFIG_FILE names /Users/Shared/yolo-staged/env/yolo-ws-16fd714f-seatbelt-self.412148462178e77e.fonts.conf, listing this Mac's font folders, /Users/matt/Library/Fonts and the tool profile's share/fonts.
+loopback: the sandbox reaches every port of your loopback, as a jail on the host network would
+yolo: macos_user.build_plan took 1.348s
+Setting up the sandbox (Seatbelt profile + bootstrap).
+sandbox: Seatbelt profile /Users/Shared/yolo-staged/profile-yolo-ws-16fd714f-seatbelt-self.412148462178e77e.sb (deny-default, 737 lines) (--verbose prints it in full)
+yolo: housekeeping.slot took 5.033s
+yolo: macos_user.stage.pack_tree took 4.141s
+yolo: macos_user.stage.home_overlay took 10.831s
+yolo: macos_user.stage.captures took 19.143s
+yolo: macos_user.stage took 36.013s
+no lazy installer for pnpm — the image provides /Users/matt/.local/share/yolo-jail/macos-user/.yolo/mise/shims/pnpm, and an agent-class launcher must not shadow a project dependency
+Note: in this jail, yolo adds your packs' flags every time chrome-devtools-mcp, claude or codex runs, whether you, a script or an agent runs it. To run it without them, set YOLO_NO_LAUNCH_FLAGS=1.
+claude/config: config-overlay keys from yolo-packs/matt (yolo config diff claude)
+claude/settings: config-overlay keys from yolo-packs/matt, yolo-packs/matt, yolo-packs/matt-fzf, yolo-packs/matt-mods (yolo config diff claude)
+codex/config: config-overlay keys from yolo-packs/matt (yolo config diff codex)
+pi/settings: config-overlay keys from yolo-packs/matt (yolo config diff pi)
+pi/settings: config-list entries from yolo-packs/matt (yolo config ls pi)
+pack derive for pi: slack: native plain MCP configuration (broker unreachable); run yolo mcp-auth status slack for the next step
+pack derive for codex: slack: native plain MCP configuration (header route unsupported); run yolo mcp-auth status slack for the next step
+pack derive for claude: slack: native plain MCP configuration (broker unreachable); run yolo mcp-auth status slack for the next step
+shared_credentials[pi]: .pi/agent/auth.json -> .pi-shared-credentials: already symlinked to shared
+shared_credentials[claude]: .claude/.credentials.json -> .claude-shared-credentials: already symlinked to shared
+Boot step install home overlay…
+Boot step install home overlay: done (14.0s)
+yolo-jail macos-user bootstrap ok
+yolo: macos_user.bootstrap.install_home_overlay took 14.009s
+yolo: macos_user.bootstrap took 17.909s
+[1;36m  ↳ mise install[0m
+[1;36m  ↳ bootstrap[0m
+  Unpacked pi from fork build c98ef46d91660a8f (commit 23b38e60d3506a7fefc2b31db65e680f4d7a8350) by reflink (17952 files, 162.4 MB).
+  Unpacked flapboard from fork build 3e4a1dcf9590e1a3 (commit 00ce8716acdbec80cddd7f51924201be65cddcc4c252feed5211698deef32e86) by reflink (138 files, 27.1 MB).
+  Unpacked goldfish from fork build c47ec64e418442ec (commit bcb077447c8ee5fd5872c9ace43d91accf18dbef4bccede7c77334568a62d766) by reflink (64 files, 5.0 MB).
+yolo: macos_user.provision.mise_install took 1.000s
+yolo: macos_user.provision.launcher_install took 15.919s
+yolo: macos_user.provision.bootstrap took 19.000s
+yolo: macos_user.provision took 20.517s
+Started flapboard inside the sandbox (confined by its Seatbelt profile, as _yolojail) under yolo-jaild supervise, until the command exits. Logs: /Users/Shared/yolo/evidence/2026-12-10d/ws/.yolo/setups/seatbelt-self/home/.local/state/yolo-jail-daemons (~/.local/state/yolo-jail-daemons in the sandbox).
+Guest pack tree /Users/Shared/yolo-staged/packs/yolo-ws-16fd714f-seatbelt-self.20261212T031539Z-3782186950 is removed in the background once sandbox processes 20597 (yolo), 20727 (yolo), 20729 (yolo) and 19 more have exited (log: /Users/matt/.local/share/yolo-jail/logs/macos-user-pack-tree-reap.log).
+yolo: launch.macos_user took 78.315s
+  22:17:33.624 The last macOS sandbox session of this workspace quit. Ending its host services.
+  22:17:35.029 The background yolo process is done.
+yolo: session.keeper_teardown took 1.353s
+yolo: timings recorded in /Users/Shared/yolo/evidence/2026-12-10d/ws/.yolo/logs/host-perf.log (--timing prints them)
