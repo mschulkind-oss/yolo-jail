@@ -25,6 +25,15 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
+func sharedDemandGuard(t *testing.T) time.Duration {
+	t.Helper()
+	guard := eventGuard
+	if b := testsupport.ReadinessBudget(t); b < guard {
+		guard = b
+	}
+	return guard
+}
+
 func sharedDemandTestProcess(t *testing.T, mode string, extra ...string) *exec.Cmd {
 	t.Helper()
 	exe, err := os.Executable()
@@ -236,7 +245,16 @@ func newSharedDemandProcessFixture(t *testing.T) *sharedDemandProcessFixture {
 	t.Cleanup(func() { awaitSharedDemandHelpers(t, alive, 30*time.Second) })
 	return &sharedDemandProcessFixture{fx, listener, gate, cleaned, alive}
 }
-func (f *sharedDemandProcessFixture) requester(t *testing.T) (*exec.Cmd, string, *syncBuffer) {
+
+type sharedRequester struct {
+	cmd     *exec.Cmd
+	result  string
+	out     *syncBuffer
+	exited  chan struct{}
+	waitErr error
+}
+
+func (f *sharedDemandProcessFixture) requester(t *testing.T) *sharedRequester {
 	t.Helper()
 	result := filepath.Join(t.TempDir(), "result.json")
 	cmd := sharedDemandTestProcess(t, "requester", "YOLO_TEST_DEMAND_RC="+result)
@@ -246,21 +264,74 @@ func (f *sharedDemandProcessFixture) requester(t *testing.T) (*exec.Cmd, string,
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	r := &sharedRequester{
+		cmd:    cmd,
+		result: result,
+		out:    out,
+		exited: make(chan struct{}),
+	}
+	go func() {
+		r.waitErr = cmd.Wait()
+		close(r.exited)
+	}()
 	t.Cleanup(func() {
-		if cmd.ProcessState == nil {
+		select {
+		case <-r.exited:
+		default:
 			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
+			<-r.exited
 		}
 	})
-	return cmd, result, out
+	return r
 }
-func (f *sharedDemandProcessFixture) child(t *testing.T) (net.Conn, int) {
+func (f *sharedDemandProcessFixture) child(t *testing.T, earlyExit ...<-chan struct{}) (net.Conn, int) {
 	t.Helper()
-	_ = f.listener.SetDeadline(time.Now().Add(testsupport.ReadinessBudget(t)))
-	conn, err := f.listener.Accept()
-	if err != nil {
-		t.Fatalf("no synthetic child: %v; worker log: %s", err, mustRead(t, backgroundAdvanceLog()))
+	guard := sharedDemandGuard(t)
+	type acceptResult struct {
+		conn net.Conn
+		err  error
 	}
+	accepted := make(chan acceptResult, 1)
+	_ = f.listener.SetDeadline(time.Now().Add(guard))
+	go func() {
+		conn, err := f.listener.Accept()
+		accepted <- acceptResult{conn, err}
+	}()
+	done := make(chan struct{})
+	defer close(done)
+	early := make(chan struct{}, len(earlyExit))
+	for _, ch := range earlyExit {
+		if ch == nil {
+			continue
+		}
+		go func(c <-chan struct{}) {
+			select {
+			case <-c:
+				early <- struct{}{}
+			case <-done:
+			}
+		}(ch)
+	}
+	var conn net.Conn
+	select {
+	case res := <-accepted:
+		if res.err != nil {
+			t.Fatalf("no synthetic child: %v; worker log: %s", res.err, mustRead(t, backgroundAdvanceLog()))
+		}
+		conn = res.conn
+	case <-early:
+		_ = f.listener.SetDeadline(time.Now())
+		if res := <-accepted; res.err == nil {
+			conn = res.conn
+		} else {
+			t.Fatalf("process exited before synthetic child connected (%v); worker log: %s", res.err, mustRead(t, backgroundAdvanceLog()))
+		}
+	case <-time.After(guard):
+		_ = f.listener.SetDeadline(time.Now())
+		<-accepted
+		t.Fatalf("no synthetic child within %s; worker log: %s", guard, mustRead(t, backgroundAdvanceLog()))
+	}
+	_ = f.listener.SetDeadline(time.Time{})
 	line, err := bufio.NewReader(conn).ReadString('\n')
 	if err != nil {
 		t.Fatal(err)
@@ -271,24 +342,30 @@ func (f *sharedDemandProcessFixture) child(t *testing.T) (net.Conn, int) {
 	}
 	return conn, pid
 }
-func readSharedRequester(t *testing.T, cmd *exec.Cmd, path string, out *syncBuffer, want int) {
+func readSharedRequester(t *testing.T, r *sharedRequester, want int) {
 	t.Helper()
-	if err := cmd.Wait(); err != nil {
-		t.Fatalf("requester process: %v\n%s", err, out.String())
+	guard := sharedDemandGuard(t)
+	select {
+	case <-r.exited:
+	case <-time.After(guard):
+		t.Fatalf("requester process did not exit within %s\n%s", guard, r.out.String())
+	}
+	if r.waitErr != nil {
+		t.Fatalf("requester process: %v\n%s", r.waitErr, r.out.String())
 	}
 	var result struct {
 		Code   int
 		Target string
 	}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(r.result)
 	if err != nil {
-		t.Fatalf("requester result: %v\n%s", err, out.String())
+		t.Fatalf("requester result: %v\n%s", err, r.out.String())
 	}
 	if err = json.Unmarshal(b, &result); err != nil {
 		t.Fatal(err)
 	}
 	if result.Code != want || want != 0 && result.Target != "" || want == 0 && result.Target == "" {
-		t.Fatalf("requester result=%+v want code=%d\n%s", result, want, out.String())
+		t.Fatalf("requester result=%+v want code=%d\n%s", result, want, r.out.String())
 	}
 }
 
@@ -314,7 +391,8 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlockWithProcessChil
 	previousSpawn := sharedPreparationSpawn
 	var spawnOnce sync.Once
 	var worker *exec.Cmd
-	workerDone := make(chan error, 1)
+	workerExited := make(chan struct{})
+	var workerErr error
 	workerFinished := false
 	var spawnErr error
 	sharedPreparationSpawn = func(_ context.Context, d preparationDemand) error {
@@ -324,16 +402,21 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlockWithProcessChil
 			log, err := os.OpenFile(backgroundAdvanceLog(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 			if err != nil {
 				spawnErr = err
+				close(workerExited)
 				return
 			}
 			worker.Stdout, worker.Stderr = log, log
 			if err = worker.Start(); err != nil {
 				spawnErr = err
 				_ = log.Close()
+				close(workerExited)
 				return
 			}
 			_ = log.Close()
-			go func() { workerDone <- worker.Wait() }()
+			go func() {
+				workerErr = worker.Wait()
+				close(workerExited)
+			}()
 		})
 		return spawnErr
 	}
@@ -346,10 +429,10 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlockWithProcessChil
 		}
 		if worker != nil && !workerFinished {
 			select {
-			case <-workerDone:
+			case <-workerExited:
 			default:
 				_ = worker.Process.Kill()
-				<-workerDone
+				<-workerExited
 			}
 		}
 	})
@@ -358,23 +441,24 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlockWithProcessChil
 	defer stop()
 	ticks := make(chan time.Time, 1)
 	schedulerDone := make(chan error, 1)
+	schedulerExited := make(chan struct{})
 	ownerTicks := make(chan time.Time, 1)
 	// The owner's own ready event, not a probe of worker.lock: a probe takes that lock to read it
 	// free, and the owner's no-wait acquire then loses to its own observer on a loaded machine.
 	ownerReady := make(chan struct{})
 	go func() {
-		defer close(schedulerDone)
+		defer close(schedulerExited)
 		schedulerDone <- runPreparationWorkerReady(ctx, preparationRoot(), run.SelfExecPath(), ownerTicks,
 			func(ownerCtx context.Context) error { return runPreparationScheduler(ownerCtx, ticks, io.Discard) },
 			func(preparationWorker) { close(ownerReady) })
 	}()
 	// Every bound below is a hang guard that turns a stuck event into a red test, never a budget
 	// the code has to beat.
-	hangGuard := testsupport.ReadinessBudget(t)
+	hangGuard := sharedDemandGuard(t)
 	t.Cleanup(func() {
 		stop()
 		select {
-		case <-schedulerDone:
+		case <-schedulerExited:
 		case <-time.After(hangGuard):
 			t.Error("preparation owner did not exit after cancellation")
 		}
@@ -388,7 +472,7 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlockWithProcessChil
 	}
 	ownerTicks <- time.Now()
 	ticks <- f.fx.now
-	childConn, pid := f.child(t)
+	childConn, pid := f.child(t, workerExited, schedulerExited)
 	freshAfter, err := patchedAdvanceStore(true).CheckBoundary(fork.Key())
 	if err != nil {
 		t.Fatal(err)
@@ -451,10 +535,10 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlockWithProcessChil
 		t.Fatal("fresh requester did not settle after the valid demand became readable")
 	}
 	select {
-	case err := <-workerDone:
+	case <-workerExited:
 		workerFinished = true
-		if err != nil {
-			t.Fatalf("shared worker exited: %v\n%s", err, mustRead(t, backgroundAdvanceLog()))
+		if workerErr != nil {
+			t.Fatalf("shared worker exited: %v\n%s", workerErr, mustRead(t, backgroundAdvanceLog()))
 		}
 	case <-time.After(hangGuard):
 		t.Fatal("shared worker did not finish after its child was released")
@@ -466,25 +550,25 @@ func TestSharedDemandPublicHostProcessesProducerInterruptSecondRemains(t *testin
 		return
 	}
 	f := newSharedDemandProcessFixture(t)
-	first, firstRC, firstOut := f.requester(t)
-	conn, pid := f.child(t)
+	first := f.requester(t)
+	conn, pid := f.child(t, first.exited)
 	defer conn.Close()
-	second, secondRC, secondOut := f.requester(t)
+	second := f.requester(t)
 	waitFor(t, "second public host attached", func() bool {
 		dir := sharedDemandDir("forkpack/tool", "podman", floorPatchedPlatform())
 		var live []livePreparationDemand
 		err := withDemandState(context.Background(), dir, false, func() error { var e error; live, e = livePreparationDemands(dir); return e })
 		return err == nil && len(live) == 2
 	})
-	if err := first.Process.Signal(syscall.SIGINT); err != nil {
+	if err := first.cmd.Process.Signal(syscall.SIGINT); err != nil {
 		t.Fatal(err)
 	}
-	readSharedRequester(t, first, firstRC, firstOut, 130)
+	readSharedRequester(t, first, 130)
 	if err := syscall.Kill(pid, 0); err != nil {
-		t.Fatalf("second requester lost the original child: %v\nfirst=%s\nsecond=%s\nworker=%s", err, firstOut.String(), secondOut.String(), mustRead(t, backgroundAdvanceLog()))
+		t.Fatalf("second requester lost the original child: %v\nfirst=%s\nsecond=%s\nworker=%s", err, first.out.String(), second.out.String(), mustRead(t, backgroundAdvanceLog()))
 	}
 	_, _ = conn.Write([]byte{1})
-	readSharedRequester(t, second, secondRC, secondOut, 0)
+	readSharedRequester(t, second, 0)
 	// STARTED by a later requester may require a follow-up check, never a second identical build.
 	if got := f.fx.record(t).Good; got == nil || got.Entry == "" {
 		t.Fatal("no guarded admission")
@@ -510,13 +594,17 @@ func TestSharedDemandPublicHostProcessExitZeroDemandCleansOwnedChild(t *testing.
 	}
 	f := newSharedDemandProcessFixture(t)
 	before := f.fx.record(t).Good.Entry
-	first, _, _ := f.requester(t)
-	conn, pid := f.child(t)
+	first := f.requester(t)
+	conn, pid := f.child(t, first.exited)
 	defer conn.Close()
-	if err := first.Process.Kill(); err != nil {
+	if err := first.cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	_ = first.Wait()
+	select {
+	case <-first.exited:
+	case <-time.After(sharedDemandGuard(t)):
+		t.Fatal("killed requester did not exit")
+	}
 	waitFor(t, "requester exit tears down owned runtime", func() bool { _, err := os.Stat(f.cleaned); return err == nil })
 	dir := sharedDemandDir("forkpack/tool", "podman", floorPatchedPlatform())
 	waitFor(t, "zero-demand worker ends", func() bool { return !pidlock.Held(filepath.Join(dir, "worker.lock")) })
@@ -533,25 +621,29 @@ func TestSharedDemandPublicHostProcessesRequesterExitSecondRemains(t *testing.T)
 		return
 	}
 	f := newSharedDemandProcessFixture(t)
-	first, _, _ := f.requester(t)
-	conn, pid := f.child(t)
+	first := f.requester(t)
+	conn, pid := f.child(t, first.exited)
 	defer conn.Close()
-	second, secondRC, secondOut := f.requester(t)
+	second := f.requester(t)
 	waitFor(t, "second public host attached", func() bool {
 		dir := sharedDemandDir("forkpack/tool", "podman", floorPatchedPlatform())
 		var live []livePreparationDemand
 		err := withDemandState(context.Background(), dir, false, func() error { var e error; live, e = livePreparationDemands(dir); return e })
 		return err == nil && len(live) == 2
 	})
-	if err := first.Process.Kill(); err != nil {
+	if err := first.cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	_ = first.Wait()
+	select {
+	case <-first.exited:
+	case <-time.After(sharedDemandGuard(t)):
+		t.Fatal("killed requester did not exit")
+	}
 	if err := syscall.Kill(pid, 0); err != nil {
 		t.Fatalf("exiting first requester killed shared child: %v", err)
 	}
 	_, _ = conn.Write([]byte{1})
-	readSharedRequester(t, second, secondRC, secondOut, 0)
+	readSharedRequester(t, second, 0)
 }
 
 func TestSharedDemandPublicHostRejectsLateSourceRecipeAndSelectionChanges(t *testing.T) {
@@ -562,8 +654,8 @@ func TestSharedDemandPublicHostRejectsLateSourceRecipeAndSelectionChanges(t *tes
 		t.Run(change, func(t *testing.T) {
 			f := newSharedDemandProcessFixture(t)
 			before := f.fx.record(t).Good.Entry
-			requester, result, out := f.requester(t)
-			conn, _ := f.child(t)
+			requester := f.requester(t)
+			conn, _ := f.child(t, requester.exited)
 			defer conn.Close()
 			switch change {
 			case "recipe":
@@ -580,7 +672,7 @@ func TestSharedDemandPublicHostRejectsLateSourceRecipeAndSelectionChanges(t *tes
 			// Releasing the child races the watcher intentionally: the late admission guard must still
 			// reject the output if the watcher has not yet observed revocation.
 			_, _ = conn.Write([]byte{1})
-			readSharedRequester(t, requester, result, out, 1)
+			readSharedRequester(t, requester, 1)
 			if got := f.fx.record(t).Good.Entry; got != before {
 				t.Fatalf("late %s change admitted stale output: %s", change, got)
 			}
