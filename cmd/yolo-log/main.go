@@ -57,7 +57,11 @@ const usage = "yolo-log — read the Mac's unified log through yolo-jail.\n" +
 	"\n" +
 	"Examples:\n" +
 	"  yolo-log show --last 10m --predicate 'process == \"myapp\"'\n" +
-	"  yolo-log stream --level debug\n"
+	"  yolo-log stream --level debug\n" +
+	"\n" +
+	"Exit codes: Apple log's own, plus 4 when reading the log is not turned on, 64 when a\n" +
+	"grant refuses the request, and 1 when the bridge itself fails.\n" +
+	"More: yolo docs   (on the host; this binary forwards every argument, so it has no docs verb)\n"
 
 // inertEnv is set by the launch, to the inert note's reason, when the macos-log loophole does
 // nothing on this setup (plan PD-8), named by the one derivation the launch uses too.
@@ -78,6 +82,10 @@ var defaultNoGrantRefusal = loopholegrant.Refusal{
 const refusalExit = loopholegrant.RefusedExit
 
 const sigintExit = 130
+
+// exitPrecondition is the Goldfish exit for a refused precondition: the loophole is not
+// turned on, so nothing ran.
+const exitPrecondition = 4
 
 func main() {
 	sigCh := make(chan os.Signal, 1)
@@ -118,7 +126,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, "  then this project asks:              yolo request macos-log read\n")
 		fmt.Fprint(stderr, "  then the human runs `yolo config apply` on the host, in this workspace, answers y,\n")
 		fmt.Fprint(stderr, "  and relaunches the jail.\n")
-		return 1
+		return exitPrecondition
 	}
 	conn, err := svcendpoint.Dial(endpoint, dialTimeout)
 	if err != nil {

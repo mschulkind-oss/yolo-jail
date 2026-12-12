@@ -272,8 +272,8 @@ func TestYoloPsWithNoEndpointNamesTheRequest(t *testing.T) {
 	t.Setenv("YOLO_SERVICE_HOST_PROCESSES_ENDPOINT", "")
 	var rc int
 	stderr := captureStderr(t, func() { rc = runArgs(nil) })
-	if rc != 2 {
-		t.Errorf("rc = %d, want 2", rc)
+	if rc != 4 {
+		t.Errorf("rc = %d, want 4", rc)
 	}
 	for _, want := range []string{
 		"yolo request host-processes view <process names>",
@@ -380,5 +380,38 @@ func TestWideAndFormatFlagsParse(t *testing.T) {
 		if strings.Contains(stderr, "invalid --format") || strings.Contains(stderr, "Usage:") {
 			t.Errorf("%v rejected: %q (rc %d)", args, stderr, rc)
 		}
+	}
+}
+
+func TestDocsFlagIsReadOnlyAndHelpPointsAtIt(t *testing.T) {
+	t.Setenv("YOLO_SERVICE_HOST_PROCESSES_ENDPOINT", "")
+	var rc int
+	out, errOut := captureStdio(t, func() { rc = runArgs([]string{"--docs", "--json"}) })
+	if rc != 0 || errOut != "" || !strings.Contains(out, `"exit_codes"`) {
+		t.Fatalf("docs json: rc=%d stdout=%q stderr=%q", rc, out, errOut)
+	}
+	out, errOut = captureStdio(t, func() { rc = runArgs([]string{"--help"}) })
+	if rc != 0 || errOut != "" || !strings.Contains(out, "yolo-ps --docs") || !strings.Contains(out, "Exit codes:") {
+		t.Fatalf("help: rc=%d stdout=%q stderr=%q", rc, out, errOut)
+	}
+}
+
+func TestDocsHintsUseTheFlagForm(t *testing.T) {
+	if doc.DocsCmd != "yolo-ps --docs" {
+		t.Fatalf("DocsCmd = %q: the hints would name a docs verb this binary lacks", doc.DocsCmd)
+	}
+}
+
+// TestFailedDialIsARuntimeFaultAndReferenceFlagWorks pins the GF-D4 exit for a transport
+// fault (1, never the usage code 2) and GF-D2's `--docs --reference`.
+func TestFailedDialIsARuntimeFaultAndReferenceFlagWorks(t *testing.T) {
+	absent := filepath.Join(t.TempDir(), "absent.endpoint")
+	var rc int
+	captureStderr(t, func() { rc = runArgs([]string{"--endpoint", absent}) })
+	if rc != 1 {
+		t.Errorf("a failed dial exited %d, want 1", rc)
+	}
+	if rc := runArgs([]string{"--docs", "--reference"}); rc != 0 {
+		t.Errorf("--docs --reference = %d, want 0", rc)
 	}
 }

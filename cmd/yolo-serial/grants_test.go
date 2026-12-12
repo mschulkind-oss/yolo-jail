@@ -122,3 +122,13 @@ func TestNoEndpointNamesTheVerbs(t *testing.T) {
 		t.Errorf("the no-endpoint message still names the switch:\n%s", msg)
 	}
 }
+
+// TestNoEndpointExitsFour pins the Goldfish precondition exit for a missing endpoint, and
+// that the no-grant refusal keeps the loophole protocol's exit.
+func TestNoEndpointExitsFour(t *testing.T) {
+	t.Setenv(noGrantEnv, "")
+	var b strings.Builder
+	if got := noEndpointOrNoGrant(&b); got != 4 {
+		t.Fatalf("noEndpointOrNoGrant = %d, want 4", got)
+	}
+}

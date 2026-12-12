@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -73,5 +74,37 @@ func TestOpenPty(t *testing.T) {
 	// is refused on a file Go does not poll.
 	if err := master.SetDeadline(time.Now().Add(time.Minute)); err != nil {
 		t.Errorf("the master is not pollable, so closing it cannot unblock runPty: %v", err)
+	}
+}
+
+func TestDocsSubcommandNeedsNoEndpoint(t *testing.T) {
+	t.Setenv("YOLO_SERVICE_SERIAL_ENDPOINT", "")
+	if rc := run([]string{"docs", "reference"}); rc != 0 {
+		t.Errorf("docs reference = %d, want 0", rc)
+	}
+	if rc := run([]string{"docs", "--output", "json"}); rc != 0 {
+		t.Errorf("docs --output json = %d, want 0", rc)
+	}
+	if rc := run([]string{"docs", "bogus"}); rc != 2 {
+		t.Errorf("docs bogus = %d, want 2", rc)
+	}
+}
+
+// TestDocsReferenceFlagAndFailedDialExit pins GF-D2's `docs --reference` and the GF-D4 exit
+// for a transport fault: a dial that fails is a runtime fault (1), never a usage error (2).
+func TestDocsReferenceFlagAndFailedDialExit(t *testing.T) {
+	t.Setenv("YOLO_SERVICE_SERIAL_ENDPOINT", "")
+	var rc int
+	out, _ := captureStdio(t, func() { rc = run([]string{"docs", "--reference"}) })
+	if rc != 0 {
+		t.Errorf("docs --reference = %d, want 0", rc)
+	}
+	if !strings.Contains(out, "## Exit codes") {
+		t.Errorf("docs --reference did not print the reference:\n%s", out)
+	}
+	absent := filepath.Join(t.TempDir(), "absent.endpoint")
+	captureStdio(t, func() { rc = call(absent, map[string]any{"op": "list"}) })
+	if rc != 1 {
+		t.Errorf("call with an unreachable endpoint = %d, want 1", rc)
 	}
 }

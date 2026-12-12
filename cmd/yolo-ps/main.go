@@ -34,6 +34,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/companiondocs"
 	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -95,7 +96,43 @@ Examples:
   yolo-ps
   yolo-ps --tree
   yolo-ps --pid 1234
+  yolo-ps --format json
+
+Exit codes: 0 ok, 1 runtime fault, 2 usage error, 4 host process viewing not turned on,
+64 a grant refused the request.
+More: yolo-ps --docs   (also --docs reference, --docs --json)
 `
+
+// doc is the self-description behind --docs.
+var doc = companiondocs.Doc{
+	DocsCmd: "yolo-ps --docs",
+	Name:    "yolo-ps",
+	Summary: "view allowlisted host processes from inside the jail",
+	Usage: []string{
+		"yolo-ps [--tree | -t] [--format table|json] [--wide | -w] [--pid PID] [--endpoint PATH]",
+		"yolo-ps --docs [overview|exit-codes|reference] [--reference] [--json]",
+	},
+	Flags: []companiondocs.Flag{
+		{Name: "-t, --tree", Description: "pstree-style output, filtered to allowlisted comms and their children"},
+		{Name: "--format FORMAT", Description: "table (default) or json"},
+		{Name: "-w, --wide", Description: "do not truncate the command column"},
+		{Name: "--pid PID", Description: "details for one PID (rejected if its comm is not allowlisted)"},
+		{Name: "--endpoint PATH", Description: "override the endpoint file (default $YOLO_SERVICE_HOST_PROCESSES_ENDPOINT)"},
+	},
+	Examples: []string{
+		"yolo-ps --format json",
+		"yolo-ps --tree",
+		"yolo-ps --pid 1234",
+	},
+	ExitCodes: append(companiondocs.StandardExits(), companiondocs.ExitCode{Code: loopholegrant.RefusedExit, Meaning: "a grant refused the request (loophole protocol; the message names the next step)"}),
+}
+
+// exitPrecondition is the Goldfish exit for a refused precondition: host process viewing is
+// not turned on, so nothing ran.
+const exitPrecondition = 4
+
+// exitRuntime is the Goldfish exit for a runtime or transport fault, such as a failed dial.
+const exitRuntime = 1
 
 func printUsage(w io.Writer) {
 	fmt.Fprint(w, usageText)
@@ -103,6 +140,13 @@ func printUsage(w io.Writer) {
 
 // runArgs is the client on its arguments, parsed by its own flag set so a test can run it.
 func runArgs(args []string) int {
+	if len(args) > 0 && args[0] == "--docs" {
+		if err := companiondocs.Render(os.Stdout, doc, companiondocs.Topic(args[1:]), companiondocs.WantsJSON(args)); err != nil {
+			fmt.Fprintln(os.Stderr, "yolo-ps:", err)
+			return 2
+		}
+		return 0
+	}
 	fs := flag.NewFlagSet("yolo-ps", flag.ContinueOnError)
 	fs.Usage = func() {}
 	tree := fs.Bool("tree", false, "pstree-style output, filtered to allowlisted comms + their children")
@@ -155,7 +199,7 @@ func runArgs(args []string) int {
 		// Otherwise the pack is not selected: this, the client's own fallback, names the
 		// request and the selection, never a switch.
 		fmt.Fprint(os.Stderr, noEndpointMsg)
-		return 2
+		return exitPrecondition
 	}
 
 	// --pid is detected by PRESENCE, not by value: `--pid 0` is a query about
@@ -273,7 +317,7 @@ func call(endpointPath string, request map[string]any) int {
 					"If that does not help, run `yolo loopholes list` on the host to see whether the service is running.\n",
 				err)
 		}
-		return 2
+		return exitRuntime
 	}
 	defer conn.Close()
 

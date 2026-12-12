@@ -155,7 +155,7 @@ func TestJoinNeedsANameAndTakesNoCommand(t *testing.T) {
 	} {
 		var out, errOut bytes.Buffer
 		code, command := run(want, &out, &errOut)
-		if code != 1 || command != nil || !strings.Contains(errOut.String(), args) {
+		if code != 2 || command != nil || !strings.Contains(errOut.String(), args) {
 			t.Errorf("run(%v) = %d/%v stderr %q, want a refusal naming %s", want, code, command, errOut.String(), args)
 		}
 	}

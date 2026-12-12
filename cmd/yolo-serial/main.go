@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/companiondocs"
 	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -54,6 +55,10 @@ func run(args []string) int {
 	cmd := args[0]
 	subArgs := args[1:]
 
+	if cmd == "docs" {
+		return runDocs(subArgs)
+	}
+
 	switch cmd {
 	case "list", "read", "write", "monitor", "stream", "pty", "bridge":
 		if reason := os.Getenv(inertEnv); reason != "" {
@@ -80,6 +85,44 @@ func run(args []string) int {
 		fmt.Fprintf(os.Stderr, "yolo-serial: unknown subcommand %q\nRun `yolo-serial --help` for usage.\n", cmd)
 		return 2
 	}
+}
+
+// doc is the self-description behind `yolo-serial docs`.
+var doc = companiondocs.Doc{
+	Name:    "yolo-serial",
+	Summary: "access and monitor host serial devices from inside the jail",
+	Usage: []string{
+		"yolo-serial list [--json] [--endpoint PATH]",
+		"yolo-serial read <device> [--baud RATE] [--timeout DURATION] [--max-bytes N]",
+		"yolo-serial write <device> <data> [--baud RATE] [--no-newline]",
+		"yolo-serial monitor <device> [--baud RATE]",
+		"yolo-serial pty <device> [--link PATH] [--baud RATE]",
+		"yolo-serial docs [overview|exit-codes|reference] [--reference] [--output json]",
+	},
+	Flags: []companiondocs.Flag{
+		{Name: "--endpoint PATH", Description: "override the endpoint file (default $YOLO_SERVICE_SERIAL_ENDPOINT)"},
+		{Name: "--baud RATE", Description: "baud rate (default 115200)"},
+		{Name: "--timeout DURATION", Description: "read timeout (default 2s)"},
+		{Name: "--max-bytes N", Description: "most bytes a read returns (default 65536)"},
+		{Name: "--no-newline", Description: "send data without a trailing newline"},
+		{Name: "--link PATH", Description: "symlink to the virtual PTY"},
+		{Name: "--json", Description: "list: format devices as JSON"},
+	},
+	Examples: []string{
+		"yolo-serial list --json",
+		"yolo-serial read /dev/ttyUSB0 --baud 115200",
+		"yolo-serial write /dev/ttyUSB0 AT",
+	},
+	ExitCodes: append(companiondocs.StandardExits(), companiondocs.ExitCode{Code: refusedExit, Meaning: "a grant refused the request (loophole protocol; the message names the next step)"}),
+}
+
+// runDocs answers `yolo-serial docs`: read-only, no endpoint needed.
+func runDocs(args []string) int {
+	if err := companiondocs.Render(os.Stdout, doc, companiondocs.Topic(args), companiondocs.WantsJSON(args)); err != nil {
+		fmt.Fprintln(os.Stderr, "yolo-serial:", err)
+		return 2
+	}
+	return 0
 }
 
 func printUsage(w io.Writer) {
@@ -114,6 +157,9 @@ Examples:
   yolo-serial read /dev/ttyUSB0 --baud 115200
   yolo-serial write /dev/ttyUSB0 "AT"
   yolo-serial monitor /dev/ttyUSB0
+
+Exit codes: 0 ok, 1 runtime fault, 2 usage error, 4 serial access not turned on, 64 a grant refused.
+More: yolo-serial docs   (also docs reference, docs --output json)
 
 Options go before or after the device and data. Put -- before data that starts
 with a dash: yolo-serial write /dev/ttyUSB0 -- -x
@@ -198,15 +244,22 @@ func noEndpointMsg(w io.Writer) {
 
 // noEndpointOrNoGrant handles a missing endpoint: when the launch skipped the host daemon for
 // zero granted kinds (LG-D2), it prints the §5 refusal and exits 64 (PD-7); otherwise the pack
-// is not selected and it prints noEndpointMsg and exits 2.
+// is not selected and it prints noEndpointMsg and exits 4.
 func noEndpointOrNoGrant(w io.Writer) int {
 	if raw := os.Getenv(noGrantEnv); raw != "" {
 		fmt.Fprint(w, loopholegrant.ParseEnvRefusal(raw, defaultNoGrantRefusal).Text())
 		return refusedExit
 	}
 	noEndpointMsg(w)
-	return 2
+	return exitPrecondition
 }
+
+// exitPrecondition is the Goldfish exit for a refused precondition: serial access is not
+// turned on, so nothing ran.
+const exitPrecondition = 4
+
+// exitRuntime is the Goldfish exit for a runtime or transport fault, such as a failed dial.
+const exitRuntime = 1
 
 func runList(args []string) int {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
@@ -363,7 +416,7 @@ func runPty(args []string) int {
 	conn, err := svcendpoint.Dial(ep, dialTimeout)
 	if err != nil {
 		fmt.Fprint(os.Stderr, dialFailureMsg(ep, err))
-		return 2
+		return exitRuntime
 	}
 	defer conn.Close()
 
@@ -486,7 +539,7 @@ func call(endpointPath string, request map[string]any) int {
 	conn, err := svcendpoint.Dial(endpointPath, dialTimeout)
 	if err != nil {
 		fmt.Fprint(os.Stderr, dialFailureMsg(endpointPath, err))
-		return 2
+		return exitRuntime
 	}
 	defer conn.Close()
 

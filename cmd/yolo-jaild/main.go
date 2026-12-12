@@ -37,7 +37,38 @@ func main() {
 	os.Exit(run(os.Args[1:]))
 }
 
+// helpText is the answer to --help / -h, written to stdout with exit 0 before any side effect.
+const helpText = `yolo-jaild runs yolo's background services inside the jail; yolo starts it for you.
+
+Usage:
+  yolo-jaild <subcommand> [args...]
+
+Subcommands:
+  supervise                 read YOLO_JAIL_DAEMONS and supervise each entry
+  oauth-terminator          in-jail TLS terminator for Claude OAuth
+  openai-auth-adapter       in-jail Codex refresh adapter
+  aws-credential-adapter    in-jail AWS container-credentials endpoint
+  call-broker-http-front    HTTP front for a selected host broker
+  http-auth-proxy           loopback HTTP/SSE adapter for [http_proxy] loopholes
+  wire-bridge               anthropic to openai wire bridge
+  nix-roots                 the in-jail nix root watcher
+  reap-worktrees            reap stale worktrees
+  durable-size              count the durable directory
+
+Examples:
+  yolo-jaild supervise
+  yolo-jaild nix-roots
+
+Exit codes: 0 ok, 2 unknown or missing subcommand. Run "yolo --help" for the user-facing CLI.
+`
+
+func isHelpArg(a string) bool { return a == "--help" || a == "-h" }
+
 func run(args []string) int {
+	if len(args) > 0 && isHelpArg(args[0]) {
+		fmt.Fprint(os.Stdout, helpText)
+		return 0
+	}
 	// yolo-jaild links internal/packload (wirebridged -> entrypoint -> config), and until
 	// 2026-09-23 that meant every jaild process wrote an embedded pack tree at init and,
 	// having no release anywhere, leaked it for the life of the jail. Nothing materializes

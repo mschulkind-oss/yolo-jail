@@ -219,8 +219,8 @@ func TestUnsetEndpointExplainsHowToEnableIt(t *testing.T) {
 	t.Setenv(inertEnv, "")
 
 	var out, errOut bytes.Buffer
-	if rc := run([]string{"-n", "5"}, &out, &errOut); rc != 1 {
-		t.Fatalf("rc = %d, want 1", rc)
+	if rc := run([]string{"-n", "5"}, &out, &errOut); rc != 4 {
+		t.Fatalf("rc = %d, want 4", rc)
 	}
 	for _, want := range []string{
 		"reading the host's journal is not turned on in this jail",
@@ -511,5 +511,17 @@ func TestTheDaemonParsesThisClientsRequest(t *testing.T) {
 	}
 	if want := "--user -u nginx -n 50"; strings.Join(v.Args, " ") != want {
 		t.Fatalf("daemon parsed args %q, want %q", v.Args, want)
+	}
+}
+
+func TestHelpNamesExitCodesAndDocsPointer(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if rc := run([]string{"--help"}, &out, &errOut); rc != 0 || errOut.Len() != 0 {
+		t.Fatalf("rc = %d stderr %q", rc, errOut.String())
+	}
+	for _, want := range []string{"Exit codes:", "yolo docs", "Examples:"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("help lacks %q", want)
+		}
 	}
 }

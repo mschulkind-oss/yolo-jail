@@ -173,3 +173,27 @@ func TestRunJudgesGuestScopeAgainstTheRealHome(t *testing.T) {
 		t.Error("with no real home named, a workspace containing HOME was admitted; this pin's contrast is gone")
 	}
 }
+
+func TestHelpGoesToStdoutExit0(t *testing.T) {
+	for _, flag := range []string{"--help", "-h"} {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := os.Stdout
+		os.Stdout = w
+		rc := run([]string{flag})
+		os.Stdout = old
+		w.Close()
+		buf := make([]byte, 8192)
+		n, _ := r.Read(buf)
+		r.Close()
+		if rc != 0 {
+			t.Errorf("run(%s) = %d, want 0", flag, rc)
+		}
+		out := string(buf[:n])
+		if !strings.Contains(out, "Usage:") || !strings.Contains(out, "Examples:") || strings.Contains(out, "\x1b[") {
+			t.Errorf("run(%s) stdout missing usage/examples or has ANSI: %q", flag, out)
+		}
+	}
+}

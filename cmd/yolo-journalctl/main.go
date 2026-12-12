@@ -72,7 +72,11 @@ const usage = "yolo-journalctl — Run journalctl on the host from inside the ja
 	"Examples:\n" +
 	"  yolo-journalctl -u nginx -n 50\n" +
 	"  yolo-journalctl --user -f\n" +
-	"  yolo-journalctl -p err --since \"1 hour ago\"\n"
+	"  yolo-journalctl -p err --since \"1 hour ago\"\n" +
+	"\n" +
+	"Exit codes: the host journalctl's own, plus 4 when reading the journal is not turned on,\n" +
+	"64 when a grant refuses the request, and 1 when the bridge itself fails.\n" +
+	"More: yolo docs   (on the host; this binary forwards every argument, so it has no docs verb)\n"
 
 // endpointEnv names the variable the run pipeline emits for a loopback-TLS
 // service. Its value is always a PATH to the endpoint file, never an address.
@@ -101,6 +105,10 @@ var defaultNoGrantRefusal = loopholegrant.Refusal{
 
 // refusalExit is a refusal's exit code, the daemon's and the brokers' (plan PD-7).
 const refusalExit = loopholegrant.RefusedExit
+
+// exitPrecondition is the Goldfish exit for a refused precondition: the loophole is not
+// turned on, so nothing ran.
+const exitPrecondition = 4
 
 // passthroughHelpEnv, when set, forwards -h/--help to the host journalctl
 // instead of printing ours.
@@ -156,7 +164,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, "  then this project asks:              yolo request journal read\n")
 		fmt.Fprint(stderr, "  then the human runs `yolo config apply` on the host, in this workspace, answers y,\n")
 		fmt.Fprint(stderr, "  and restarts the jail.\n")
-		return 1
+		return exitPrecondition
 	}
 
 	conn, err := svcendpoint.Dial(endpoint, dialTimeout)

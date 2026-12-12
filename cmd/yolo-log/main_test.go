@@ -109,8 +109,8 @@ func TestUnsetEndpointNamesHowToEnableIt(t *testing.T) {
 	t.Setenv(endpointEnv, "")
 	t.Setenv(inertEnv, "")
 	var out, errOut bytes.Buffer
-	if rc := run([]string{"show"}, &out, &errOut); rc != 1 {
-		t.Fatalf("rc = %d", rc)
+	if rc := run([]string{"show"}, &out, &errOut); rc != 4 {
+		t.Fatalf("rc = %d, want 4", rc)
 	}
 	for _, want := range []string{"reading the Mac's log is not turned on in this jail",
 		"yolo pack add macos-log", "yolo request macos-log read", "yolo config apply"} {
@@ -263,5 +263,17 @@ func TestEndToEndOverLoopbackTLS(t *testing.T) {
 	}
 	if errOut.String() != "stream --style ndjson\n" {
 		t.Errorf("the bridge ran log with %q", errOut.String())
+	}
+}
+
+func TestHelpNamesExitCodesAndDocsPointer(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if rc := run([]string{"--help"}, &out, &errOut); rc != 0 || errOut.Len() != 0 {
+		t.Fatalf("rc = %d stderr %q", rc, errOut.String())
+	}
+	for _, want := range []string{"Exit codes:", "yolo docs", "Examples:"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("help lacks %q", want)
+		}
 	}
 }

@@ -111,25 +111,25 @@ func TestParseArgs(t *testing.T) {
 		{
 			name:     "missing value falls through to unknown option",
 			args:     []string{"--cpu"},
-			wantCode: 1,
+			wantCode: 2,
 			wantDone: true,
 		},
 		{
 			name:     "unknown option",
 			args:     []string{"--bogus", "--", "echo"},
-			wantCode: 1,
+			wantCode: 2,
 			wantDone: true,
 		},
 		{
 			name:     "non-integer cpu",
 			args:     []string{"--cpu", "lots", "--", "echo"},
-			wantCode: 1,
+			wantCode: 2,
 			wantDone: true,
 		},
 		{
 			name:     "non-integer pids",
 			args:     []string{"--pids", "many", "--", "echo"},
-			wantCode: 1,
+			wantCode: 2,
 			wantDone: true,
 		},
 		{
@@ -219,8 +219,8 @@ func TestNoCommandIsReportedBeforeSocketAvailability(t *testing.T) {
 	useSocket(t, filepath.Join(shortSocketDir(t), "does-not-exist.sock"))
 	var out, errOut bytes.Buffer
 	code, command := run([]string{"--cpu", "50"}, &out, &errOut)
-	if code != 1 || command != nil {
-		t.Fatalf("run = %d/%v, want 1/nil", code, command)
+	if code != 2 || command != nil {
+		t.Fatalf("run = %d/%v, want 2/nil", code, command)
 	}
 	if !strings.Contains(errOut.String(), "no command specified") {
 		t.Fatalf("stderr = %q, want the usage error", errOut.String())
@@ -244,8 +244,8 @@ func TestMissingSocketFailsClosed(t *testing.T) {
 	useSocket(t, filepath.Join(shortSocketDir(t), "does-not-exist.sock"))
 	var out, errOut bytes.Buffer
 	code, command := run([]string{"--cpu", "50", "--", "echo", "hi"}, &out, &errOut)
-	if code != 1 || command != nil {
-		t.Fatalf("run = %d/%v, want 1/nil — the command must NOT run without limits", code, command)
+	if code != 4 || command != nil {
+		t.Fatalf("run = %d/%v, want 4/nil — the command must NOT run without limits", code, command)
 	}
 	got := errOut.String()
 	for _, want := range []string{
@@ -490,5 +490,43 @@ func TestTheDaemonParsesThisClientsRequest(t *testing.T) {
 	}
 	if op := cgd.RequestOp(line); op != "create_and_join" {
 		t.Fatalf("the daemon read op %q, want create_and_join", op)
+	}
+}
+
+func TestHelpPointsAtDocsAndDocsWorks(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code, _ := run([]string{"--help"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "--docs") || errOut.Len() != 0 {
+		t.Fatalf("help = %d, stdout %q stderr %q", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	if code, _ := run([]string{"--docs", "--json"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), `"exit_codes"`) {
+		t.Fatalf("docs json = %d %q", code, out.String())
+	}
+	out.Reset()
+	if code, _ := run([]string{"--docs", "reference"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "## Exit codes") {
+		t.Fatalf("docs reference = %d %q", code, out.String())
+	}
+	if code, _ := run([]string{"--docs", "bogus"}, &out, &errOut); code != 2 {
+		t.Fatalf("bad topic = %d, want 2", code)
+	}
+}
+
+func TestDocsHintsUseTheFlagForm(t *testing.T) {
+	if doc.DocsCmd != "yolo-cglimit --docs" {
+		t.Fatalf("DocsCmd = %q: the hints would name a docs verb this binary lacks", doc.DocsCmd)
+	}
+}
+
+// TestJoinMissingSocketIsAPreconditionRefusal pins the --join path's exit 4 (Goldfish) when
+// the delegate is not turned on.
+func TestJoinMissingSocketIsAPreconditionRefusal(t *testing.T) {
+	useSocket(t, filepath.Join(shortSocketDir(t), "does-not-exist.sock"))
+	var out, errOut bytes.Buffer
+	code, command := run([]string{"--name", "g", "--join", "4321"}, &out, &errOut)
+	if code != 4 || command != nil {
+		t.Fatalf("run --join = %d/%v, want 4/nil: %s", code, command, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "resource limits are not turned on") {
+		t.Errorf("stderr lacks the refusal:\n%s", errOut.String())
 	}
 }

@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"syscall"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/companiondocs"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -64,6 +65,9 @@ Examples:
   yolo-cglimit --weight 800 --name gates --join 4321     # move a running process
 
 The kernel enforces these limits, so the command cannot go over them.
+
+Exit codes: 0 ok, 1 runtime fault, 2 usage error, 4 resource limits not turned on.
+More: yolo-cglimit --docs   (also --docs reference, --docs --json)
 `
 
 // cgdSocket is the delegate's in-jail socket path. The retired script hardcoded
@@ -87,6 +91,38 @@ const noDelegateMsg = "Error: resource limits are not turned on in this jail.\n"
 	"  yolo pack add " + paths.BuiltinCgroupLoopholeName + "\n" +
 	"Then restart the jail. This works only on a Linux host with cgroup v2.\n" +
 	"If the pack is already added, the jail's launch output says why it did not start.\n"
+
+// exitPrecondition is the Goldfish exit for a refused precondition: the delegate loophole is
+// not turned on, so nothing ran.
+const exitPrecondition = 4
+
+// doc is the self-description behind --docs.
+var doc = companiondocs.Doc{
+	DocsCmd: "yolo-cglimit --docs",
+	Name:    "yolo-cglimit",
+	Summary: "run a command, or a running process, under cgroup v2 resource limits",
+	Usage: []string{
+		"yolo-cglimit [OPTIONS] -- COMMAND [ARGS...]",
+		"yolo-cglimit --name NAME --join PID [OPTIONS]",
+		"yolo-cglimit --docs [overview|exit-codes|reference] [--reference] [--json]",
+	},
+	Flags: []companiondocs.Flag{
+		{Name: "--cpu PCT", Description: "CPU limit as a percentage of all CPUs"},
+		{Name: "--memory LIMIT", Description: "memory limit (512m, 2g, bytes)"},
+		{Name: "--pids LIMIT", Description: "maximum number of processes"},
+		{Name: "--weight N", Description: "relative CPU share, 1-10000"},
+		{Name: "--name NAME", Description: "cgroup name; a second command with the same NAME joins it"},
+		{Name: "--join PID", Description: "move a running process into group NAME instead of running a command"},
+		{Name: "--docs [TOPIC]", Description: "print this reference; with --json, as JSON"},
+	},
+	Examples: []string{
+		"yolo-cglimit --cpu 75 -- python train.py",
+		"yolo-cglimit --cpu 50 --memory 2g -- make -j8",
+		"yolo-cglimit --weight 800 --name gates --join 4321",
+	},
+	ExitCodes: companiondocs.StandardExits(),
+	Notes:     []string{"Without the cgroup-delegate pack nothing runs and the exit is 4; the message names the command that turns it on."},
+}
 
 // minWeight and maxWeight are the kernel's cpu.weight range. The daemon checks
 // them again: this copy only gives the answer before a socket is opened.
@@ -150,11 +186,11 @@ func run(args []string, stdout, stderr io.Writer) (int, []string) {
 	// delegate reports the usage error, not the unavailability one.
 	if len(opts.command) == 0 {
 		fmt.Fprintln(stderr, "Error: no command specified. Usage: yolo-cglimit [OPTIONS] -- COMMAND")
-		return 1, nil
+		return 2, nil
 	}
 	if _, err := os.Stat(cgdSocket); err != nil {
 		fmt.Fprint(stderr, noDelegateMsg)
-		return 1, nil
+		return exitPrecondition, nil
 	}
 
 	name := opts.name
@@ -193,15 +229,15 @@ func run(args []string, stdout, stderr io.Writer) (int, []string) {
 func runJoin(opts options, stdout, stderr io.Writer) (int, []string) {
 	if opts.name == "" {
 		fmt.Fprintln(stderr, "Error: --join needs --name NAME, the group to move the process into.")
-		return 1, nil
+		return 2, nil
 	}
 	if len(opts.command) != 0 {
 		fmt.Fprintln(stderr, "Error: --join moves a running process and takes no COMMAND.")
-		return 1, nil
+		return 2, nil
 	}
 	if _, err := os.Stat(cgdSocket); err != nil {
 		fmt.Fprint(stderr, noDelegateMsg)
-		return 1, nil
+		return exitPrecondition, nil
 	}
 	fd, err := openPidfd(*opts.join)
 	if err != nil {
@@ -243,7 +279,7 @@ func parseArgs(args []string, stdout, stderr io.Writer) (options, int, bool) {
 			n, err := strconv.Atoi(args[i+1])
 			if err != nil {
 				fmt.Fprintf(stderr, "Error: --cpu expects an integer, got %q\n", args[i+1])
-				return o, 1, true
+				return o, 2, true
 			}
 			o.cpuPct = &n
 			i += 2
@@ -255,7 +291,7 @@ func parseArgs(args []string, stdout, stderr io.Writer) (options, int, bool) {
 			n, err := strconv.Atoi(args[i+1])
 			if err != nil {
 				fmt.Fprintf(stderr, "Error: --pids expects an integer, got %q\n", args[i+1])
-				return o, 1, true
+				return o, 2, true
 			}
 			o.pids = &n
 			i += 2
@@ -264,7 +300,7 @@ func parseArgs(args []string, stdout, stderr io.Writer) (options, int, bool) {
 			if err != nil || n < minWeight || n > maxWeight {
 				fmt.Fprintf(stderr, "Error: --weight expects an integer from %d to %d (the kernel's cpu.weight range), got %q\n",
 					minWeight, maxWeight, args[i+1])
-				return o, 1, true
+				return o, 2, true
 			}
 			o.weight = &n
 			i += 2
@@ -272,7 +308,7 @@ func parseArgs(args []string, stdout, stderr io.Writer) (options, int, bool) {
 			n, err := strconv.Atoi(args[i+1])
 			if err != nil || n < 2 {
 				fmt.Fprintf(stderr, "Error: --join expects a process id, got %q\n", args[i+1])
-				return o, 1, true
+				return o, 2, true
 			}
 			o.join = &n
 			i += 2
@@ -282,12 +318,18 @@ func parseArgs(args []string, stdout, stderr io.Writer) (options, int, bool) {
 		case args[i] == "--":
 			o.command = args[i+1:]
 			return o, 0, false
+		case args[i] == "--docs":
+			if err := companiondocs.Render(stdout, doc, companiondocs.Topic(args[i+1:]), companiondocs.WantsJSON(args)); err != nil {
+				fmt.Fprintln(stderr, "Error:", err)
+				return o, 2, true
+			}
+			return o, 0, true
 		case args[i] == "-h", args[i] == "--help":
 			fmt.Fprint(stdout, usage+"\n")
 			return o, 0, true
 		default:
 			fmt.Fprintf(stderr, "Error: unknown option %s. Run `yolo-cglimit --help` for the options.\n", args[i])
-			return o, 1, true
+			return o, 2, true
 		}
 	}
 	return o, 0, false
