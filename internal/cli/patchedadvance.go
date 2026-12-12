@@ -561,6 +561,11 @@ func mergeAdvanceOperationContext(parent, scope context.Context) (context.Contex
 // next fresh launch builds it.
 func (a *advance) interruptedLine() {
 	f := a.f
+	if a.o.slot.refused() {
+		a.warn("%s: not built — another program's patch series does not apply, so this launch started no "+
+			"further builds; %s builds it, or `yolo capture %s` now", f.Label(), a.next(), f.CaptureArg())
+		return
+	}
 	if a.serves() {
 		a.pr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("%s: the update was interrupted — %s "+
 			"%s; %s tries again", f.Label(), a.startsOn(), a.servingName(), a.next())))
@@ -1106,7 +1111,32 @@ func (a *advance) launchSaysPatchFailure() bool {
 	return a.o.slot != nil && !a.o.host && !a.o.background
 }
 
+// launchRefusesForFailure reports whether the jail launch refuses for this advance's patch failure
+// (run's patchfailures.go): a fork always does (a build to run, or a missing build). A patched
+// extension does not when it has a fallback (XB-D7) or when no selected agent pack loads it.
+func (a *advance) launchRefusesForFailure() bool {
+	if !a.f.IsTree() {
+		return true
+	}
+	return a.f.Fallback == "" && a.f.Owner != "" && a.f.ListedInJail
+}
+
+// failFastOnRecordedPatchFailure stops the pool's unstarted builds before this key takes a slot when
+// its check record already holds a patch failure for the current inputs and the launch refuses for it:
+// the failure is known without a walk, so no unrelated key waiting ahead of the walk builds first.
+func (a *advance) failFastOnRecordedPatchFailure() {
+	if a.rec == nil || a.series == nil || !a.launchSaysPatchFailure() || !a.launchRefusesForFailure() {
+		return
+	}
+	if a.rec.CurrentPatchFailure(a.in, a.series.Digest) != nil {
+		a.o.slot.pool.failFast()
+	}
+}
+
 func (a *advance) reportPatchFailure(pf *packsrc.PatchFailure, text string) {
+	if pf != nil && a.launchSaysPatchFailure() && a.launchRefusesForFailure() {
+		a.o.slot.pool.failFast() // the launch refuses: start no unrelated build
+	}
 	if pf == nil || a.failureReported || a.launchSaysPatchFailure() {
 		return
 	}
@@ -1655,9 +1685,10 @@ func (a *advance) run() advanceResult {
 	}
 	// A BUILD SLOT OF THE POOL (XB-D10), for the walk, the replay and the build, which are CPU's: taken
 	// as soon as this key's own check named something to walk, never after another key's check.
+	a.failFastOnRecordedPatchFailure()
 	release, ok := a.o.slot.build()
 	if !ok {
-		return a.finish(nil, forkBuild{}, 0, nil, "") // a Ctrl-C ended the wait for one: interruptedLine says it
+		return a.finish(nil, forkBuild{}, 0, nil, "") // a Ctrl-C or a patch refusal ended the wait for one: interruptedLine says which
 	}
 	defer release()
 	a.slotHeld = true

@@ -23,7 +23,9 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
+	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
 // treesFixture is the patched-fork fixture's upstream and series contributed by one pack as n
@@ -524,5 +526,163 @@ func TestRunBuildSlotSkipsPostPoolRegistrationWhenActInterrupted(t *testing.T) {
 	}
 	if snap, err := readPreparationSnapshot(tree.Key()); err == nil && (snap.Key != "" || snap.Phase != "") {
 		t.Errorf("registerTreePreparation ran despite interrupted act: %+v", snap)
+	}
+}
+
+// A PATCH FAILURE FAILS THE LAUNCH FAST: once a key met a series that does not apply and the launch
+// will refuse, a key waiting for a build slot is not given one and no later key starts a build, while
+// a build already running ends as it would. Red with failFast's call deleted, or build() not honoring it.
+func TestAPatchRefusalStartsNoUnrelatedBuild(t *testing.T) {
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
+	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 1, &run.ActInterrupt{})
+	holding, refused := make(chan struct{}), make(chan struct{})
+	var started, unrelatedStarted int32
+	var mu sync.Mutex
+	pool.add("fork a", func(it *poolItem) { // holds the one build slot
+		release, ok := it.build()
+		if !ok {
+			t.Error("the first build was refused a slot")
+			return
+		}
+		defer release()
+		close(holding)
+		<-refused
+		mu.Lock()
+		started++
+		mu.Unlock()
+	})
+	pool.add("fork b", func(it *poolItem) { // meets the failure
+		<-holding
+		pool.failFast()
+		close(refused)
+	})
+	pool.add("fork c", func(it *poolItem) { // unrelated, waiting for the slot
+		<-holding
+		if release, ok := it.build(); ok {
+			release()
+			mu.Lock()
+			unrelatedStarted++
+			mu.Unlock()
+		}
+	})
+	pool.run()
+	if started != 1 {
+		t.Errorf("the running build ended %d times, want it to finish once", started)
+	}
+	if unrelatedStarted != 0 {
+		t.Error("an unrelated build started after a patch refusal")
+	}
+	late := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 0, &run.ActInterrupt{})
+	late.failFast()
+	late.add("fork d", func(it *poolItem) {
+		if _, ok := it.build(); ok {
+			t.Error("a build started on a pool already refusing")
+		}
+	})
+	late.run()
+}
+
+// With a hatch set the launch goes on past the failure, so the pool keeps building.
+func TestAPatchRefusalHatchKeepsTheBuildsGoing(t *testing.T) {
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
+	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 0, &run.ActInterrupt{})
+	pool.failFast()
+	built := false
+	pool.add("fork a", func(it *poolItem) {
+		if release, ok := it.build(); ok {
+			release()
+			built = true
+		}
+	})
+	pool.run()
+	if !built {
+		t.Error("a hatch was set and the pool still refused to build")
+	}
+}
+
+// The advance is the call site: a launch's patch failure (reported by the launch, not the advance)
+// still makes its pool refuse. Red with the failFast call in reportPatchFailure deleted.
+func TestAnAdvancesPatchFailureMakesItsPoolRefuse(t *testing.T) {
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
+	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 0, &run.ActInterrupt{})
+	it := &poolItem{pool: pool}
+	a := &advance{o: advanceOptions{slot: it}}
+	a.reportPatchFailure(&packsrc.PatchFailure{}, "text")
+	if !pool.isRefusing() {
+		t.Error("a patch failure at a launch did not stop the pool's unstarted builds")
+	}
+}
+
+// A patched extension the launch does not refuse for leaves the pool building: one with a fallback
+// gets it (XB-D7) and one no selected agent pack loads stops nothing; one a pack loads, with no
+// fallback, refuses.
+func TestAnExtensionPatchFailureTheLaunchSurvivesDoesNotStopBuilds(t *testing.T) {
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
+	cases := []struct {
+		name   string
+		f      packload.Fork
+		refuse bool
+	}{
+		{"fallback", packload.Fork{Into: "x", Fallback: "fb", Owner: "p", ListedInJail: true}, false},
+		{"unneeded", packload.Fork{Into: "x", ListedInJail: false}, false},
+		{"needed", packload.Fork{Into: "x", Owner: "p", ListedInJail: true}, true},
+	}
+	for _, c := range cases {
+		pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 0, &run.ActInterrupt{})
+		a := &advance{f: c.f, o: advanceOptions{slot: &poolItem{pool: pool}}}
+		a.reportPatchFailure(&packsrc.PatchFailure{}, "text")
+		if got := pool.isRefusing(); got != c.refuse {
+			t.Errorf("%s: pool refusing = %v, want %v", c.name, got, c.refuse)
+		}
+	}
+}
+
+// A key kept from building by a patch refusal is told so, not that a Ctrl-C happened: refused is true
+// only for a refusing pool with no Ctrl-C, and the plain fork's delivery names the refusal.
+func TestAPatchRefusalIsNotReportedAsACtrlC(t *testing.T) {
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
+	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 1, &run.ActInterrupt{})
+	it := &poolItem{pool: pool}
+	if it.refused() {
+		t.Fatal("a pool not refusing reported a refusal")
+	}
+	pool.failFast()
+	if !it.refused() {
+		t.Fatal("a refusing pool with no Ctrl-C did not report a refusal")
+	}
+	var out strings.Builder
+	a := &advance{f: packload.Fork{Into: "x"}, o: advanceOptions{slot: it}}
+	a.epr = richtext.Printer{W: &out}
+	a.interruptedLine()
+	if strings.Contains(out.String(), "Ctrl-C") {
+		t.Errorf("a patch refusal was said as a Ctrl-C: %q", out.String())
+	}
+}
+
+// A patch failure the check record already holds stops the pool's unstarted builds BEFORE the key takes
+// a slot, so an unrelated key ahead of its walk (one slot, FIFO) never builds first. Red with the
+// failFastOnRecordedPatchFailure call before slot.build() deleted.
+func TestARecordedPatchFailureStopsUnrelatedBuildsBeforeTheSlot(t *testing.T) {
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
+	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 1, &run.ActInterrupt{})
+	in := packsrc.CheckInputs{Base: "b1"}
+	rec := &packsrc.CheckRecord{Owner: "o", PatchFailure: &packsrc.PatchFailure{
+		Owner: "o", Inputs: in, Series: "s", Kind: "base", Target: packsrc.ListEntry{Commit: "b1"}}}
+	a := &advance{f: packload.Fork{Into: ""}, rec: rec, in: in, series: &packsrc.Series{Digest: "s"},
+		o: advanceOptions{slot: &poolItem{pool: pool}}}
+	a.failFastOnRecordedPatchFailure()
+	if !pool.isRefusing() {
+		t.Error("a recorded patch failure did not stop the pool's unstarted builds")
+	}
+	other := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 1, &run.ActInterrupt{})
+	b := &advance{f: packload.Fork{Into: ""}, o: advanceOptions{slot: &poolItem{pool: other}}}
+	b.failFastOnRecordedPatchFailure() // no record: nothing known, nothing stops
+	if other.isRefusing() {
+		t.Error("a key with no recorded failure stopped the pool")
 	}
 }

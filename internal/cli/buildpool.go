@@ -39,6 +39,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -68,6 +69,11 @@ type buildPool struct {
 	act       *run.ActInterrupt
 	start     func(context.Context)
 	coalescer *packsrc.CheckCoalescer
+
+	// refusing is closed once a key meets a patch series that does not apply and this launch would
+	// refuse for it (failFast): no build jail that has not started starts after it.
+	refusing     chan struct{}
+	refusingOnce sync.Once
 
 	mu         sync.Mutex
 	ctx        context.Context
@@ -105,7 +111,7 @@ func newBuildPool(w io.Writer, cfg progress.Config, color bool, workspace, rt st
 		maxBuilds = buildSlots(rt)
 	}
 	p := &buildPool{w: w, cfg: cfg, color: color, checks: newFIFOSem(maxChecks), builds: newFIFOSem(maxBuilds),
-		act: act, ctx: context.Background()}
+		act: act, ctx: context.Background(), refusing: make(chan struct{})}
 	p.report = newBuildReport(workspace, rt, w, color)
 	return p
 }
@@ -114,6 +120,32 @@ func newBuildPool(w io.Writer, cfg progress.Config, color bool, workspace, rt st
 func (p *buildPool) add(label string, work func(it *poolItem)) {
 	p.report.order[label] = len(p.items)
 	p.items = append(p.items, &poolItem{pool: p, index: len(p.items), label: label, work: work})
+}
+
+// patchRefusalBypassed reports whether a hatch is set that lets a launch go on past a patch series
+// that does not apply, so the pool may not assume the launch will refuse.
+func patchRefusalBypassed() bool {
+	return os.Getenv(paths.AllowPatchFailuresEnv) != "" || os.Getenv(paths.AllowMissingProgramsEnv) != ""
+}
+
+// failFast is called by a key that met a patch series that does not apply: the launch will refuse
+// (patchfailures.go) unless a hatch is set, so no build that has not started starts, where it would
+// have run for tens of seconds to be thrown away. Builds already running end as they would. Safe on
+// a nil pool and called any number of times.
+func (p *buildPool) failFast() {
+	if p == nil || patchRefusalBypassed() {
+		return
+	}
+	p.refusingOnce.Do(func() { close(p.refusing) })
+}
+
+func (p *buildPool) isRefusing() bool {
+	select {
+	case <-p.refusing:
+		return true
+	default:
+		return false
+	}
 }
 
 // say prints a line on the launch stream above the pool's line, before or while it runs.
@@ -298,6 +330,12 @@ func (it *poolItem) stopped() bool {
 	return it.context().Err() != nil || it.pool.act.Interrupted()
 }
 
+// refused reports whether this key was kept from building by failFast, not by a Ctrl-C: another key's
+// patch series does not apply and the launch will refuse, so the caller must not say a Ctrl-C happened.
+func (it *poolItem) refused() bool {
+	return it != nil && it.pool.isRefusing() && !it.stopped()
+}
+
 // stream is where the key's lines go: its buffer, printed in declaration order.
 func (it *poolItem) stream() io.Writer { return &it.buf }
 
@@ -349,12 +387,31 @@ func (it *poolItem) currentBuildSpan() *perf.Span {
 }
 
 // build takes a build slot for the key's walk, replay and build, waiting for one, and returns its
-// release; ok is false when a Ctrl-C ended the wait first. Outside a pool it takes nothing.
+// release; ok is false when a Ctrl-C ended the wait first, or when the pool is refusing (failFast: see
+// refused), so no build starts. Outside a pool it takes nothing.
 func (it *poolItem) build() (release func(), ok bool) {
 	if it == nil {
 		return func() {}, true
 	}
-	if !it.pool.builds.acquire(it.context(), it.index) {
+	if it.pool.isRefusing() {
+		return func() {}, false
+	}
+	// The wait for a slot also ends when the pool starts refusing (failFast), which cancels nothing
+	// that already runs.
+	ctx, cancel := context.WithCancel(it.context())
+	defer cancel()
+	go func() {
+		select {
+		case <-it.pool.refusing:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	if !it.pool.builds.acquire(ctx, it.index) {
+		return func() {}, false
+	}
+	if it.pool.isRefusing() {
+		it.pool.builds.release()
 		return func() {}, false
 	}
 	it.setPhase("building")
