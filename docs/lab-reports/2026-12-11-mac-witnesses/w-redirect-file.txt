@@ -1,0 +1,11 @@
+yolo: setup seatbelt-self (Seatbelt, deny-by-default, as you; shares the Mac's network) - from user config
+macos-user runs the agent as you (the seatbelt-self setup, experimental), with no second account, under the deny-by-default Seatbelt profile: it opens this workspace, the agent's own home in .yolo/setups/<setup>/home and the tools, and denies the rest of your files, your keychain and your other processes.
+Checking that _yolojail can reach 1 context mount source(s).
+nix: the host's client (/nix/store/d8i6acpk5zs4a0jfyj1m9mh6nqj8sim3-nix-2.34.7/bin) is on the sandbox PATH, as a daemon client.
+Fonts in the sandbox: FONTCONFIG_FILE names /Users/Shared/yolo-staged/env/yolo-ws-16fd714f-seatbelt-self.039b255416541342.fonts.conf, listing this Mac's font folders, /Users/matt/Library/Fonts and the tool profile's share/fonts.
+loopback: the sandbox reaches every port of your loopback, as a jail on the host network would
+Setting up the sandbox (Seatbelt profile + bootstrap).
+sandbox: Seatbelt profile /Users/Shared/yolo-staged/profile-yolo-ws-16fd714f-seatbelt-self.039b255416541342.sb (deny-default, 737 lines) (--verbose prints it in full)
+yolo-jail macos-user bootstrap ok
+Started flapboard inside the sandbox (confined by its Seatbelt profile, as _yolojail) under yolo-jaild supervise, until the command exits. Logs: /Users/Shared/yolo/evidence/2026-12-10d/ws/.yolo/setups/seatbelt-self/home/.local/state/yolo-jail-daemons (~/.local/state/yolo-jail-daemons in the sandbox).
+Guest pack tree /Users/Shared/yolo-staged/packs/yolo-ws-16fd714f-seatbelt-self.20261212T032051Z-1974668640 is removed in the background once sandbox processes 39375 (yolo), 39436 (yolo), 39437 (yolo) and 22 more have exited (log: /Users/matt/.local/share/yolo-jail/logs/macos-user-pack-tree-reap.log).
