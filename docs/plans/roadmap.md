@@ -272,12 +272,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     opt-out; waits on owner ruling for [OQ-PSM1](../design/per-side-shadow-mounts.md#OQ-PSM1) before expanding
     [the companion plan seed](../design/per-side-shadow-mounts-plan.md).
 
-35. [Repository `.ignore` for `.tillr/` and `.yolo/` (`SIF-D1`–`SIF-D2`)](../design/search-ignore-file.md#4-decision-ledger) —
-    `DECIDED` (`SIF-D1`–`SIF-D2`, designer decisions from operator request, 2026-12-09, reversible by
-    the owner): add a root `.ignore` excluding `.tillr/` and `.yolo/` so `rg` and `fd` skip worker
-    logs, nested worktrees, and jail state even under `--no-ignore-vcs`, `--hidden`/`-H`, or non-git
-    trees, pinned by a structural and isolated `rg`/`fd` unit test in `internal/entrypoint` via
-    [the companion build plan](../design/search-ignore-file-plan.md).
+35. [Repository `.ignore` for `.tillr/` and `.yolo/`](../reference/open-source-hygiene.md#root-ignore-for-search-tools) ([`SIF-D1`](../reference/open-source-hygiene.md#SIF-D1)–[`SIF-D2`](../reference/open-source-hygiene.md#SIF-D2)) —
+    built (`c5c2cc86b`) and graduated into
+    [`open-source-hygiene.md`](../reference/open-source-hygiene.md#root-ignore-for-search-tools)
+    (2026-12-12): root `.ignore` excluding `.tillr/` and `.yolo/` for `rg` and `fd` even under
+    `--no-ignore-vcs`, `--hidden`/`-H`, or non-git trees, pinned by
+    `TestRootSearchIgnoreExcludesTillrAndYolo` in `internal/entrypoint/rootsearchignore_test.go`
+    with `scripts/completion-readers.json` updated (`SIF-D1`–`SIF-D2`, designer decisions from
+    operator request, 2026-12-09, reversible by the owner).
 
 36. [Explicit `dirty = false` / `dirty = true` local-pack uncommitted-files log line (`LPC-D20`)](../design/local-pack-uncommitted-log-line.md) — replace the hypothetical `ignored unless dirty = true` phrasing in `internal/packsrc/localcopy.go` with explicit current-state wording for both `dirty = false` and `dirty = true`, via [the companion build plan](../design/local-pack-uncommitted-log-line-plan.md).
 
