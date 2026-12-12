@@ -574,3 +574,17 @@ func TestAHookThatRanIsRecordedOnItsRequest(t *testing.T) {
 		t.Fatalf("a hook that exited 0 left %+v", got)
 	}
 }
+
+// The cause `yolo approve` embeds before its advice survives the FailureLineMax cut, while the
+// same words placed after a long advice would not (BSR-D3).
+func TestFailureLineKeepsTheCauseEmbeddedBeforeAdvice(t *testing.T) {
+	advice := " so yolo cannot allow it. " + strings.Repeat("You can deny it with `yolo approve r-1 --deny`. ", 6)
+	head := "yolo approve: this request came from git, which is selection unknown"
+	cause := " (cause: user-scope pack selection: parse error at line 1)"
+	if l := failureLine("hook exited 3", head+cause+","+advice); !strings.Contains(l, cause) || len(l) > FailureLineMax {
+		t.Fatalf("cause lost from %q", l)
+	}
+	if l := failureLine("hook exited 3", head+","+advice+cause); strings.Contains(l, cause) {
+		t.Fatalf("control: a cause after the advice should be cut: %q", l)
+	}
+}

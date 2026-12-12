@@ -72,8 +72,19 @@ func createGrantKind(t writeTarget) string {
 // (BB-D96). Every failure to read either covers nothing. A dispatch's ref and a run's head are
 // not read here: coveredWrite checks them (runsCovered, approveRunCovered).
 func (b *Broker) repoAllowsKind(repo, kind string) bool {
-	kinds, _, err := config.BrokeredGrantKindsForRepo(Source, SourceHost+"/"+repo)
-	return err == nil && slices.Contains(kinds, kind)
+	kinds, _, notes, err := config.BrokeredGrantKindsForRepoWithNotes(Source, SourceHost+"/"+repo)
+	reason := ""
+	switch {
+	case err != nil:
+		reason = "could not read `allow.gh` in user config for " + repo + ": " + err.Error()
+	case len(notes) != 0:
+		reason = strings.Join(notes, "; ")
+	}
+	brokerstore.RecordAuthorityNote(b.workspace, b.jailLaunchID(), Source, reason, "run `yolo check` on the host, then retry")
+	if err != nil {
+		return false
+	}
+	return slices.Contains(kinds, kind)
 }
 
 func (b *Broker) userGrantCovers(t writeTarget, argv []string, named string) (string, bool) {

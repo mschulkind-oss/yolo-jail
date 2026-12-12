@@ -246,7 +246,10 @@ type Store struct {
 	ApprovalStatus string
 	// ApprovalDiagnostic explains an incomplete source-discovery result to the CLI listing.
 	ApprovalDiagnostic string
-	Now                func() time.Time
+	// ApprovalCause is the compact "<pack or config>: <error>" behind ApprovalDiagnostic, short
+	// enough to ride a hook's failure line.
+	ApprovalCause string
+	Now           func() time.Time
 	// Revalidate is mandatory for approving decisions; it reads current host authority
 	// under the transaction lock. Nil fails closed. Deny/revoke need no authority.
 	Revalidate Revalidate

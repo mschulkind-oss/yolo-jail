@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 )
 
 // An unrelated selected pack whose local source is gone must not withdraw the git broker's
@@ -63,6 +65,21 @@ func TestAVanishedUnrelatedPackDoesNotWithdrawTheGitBranchGrant(t *testing.T) {
 	}
 	if f.upstreamRef("refs/heads/main") != before {
 		t.Fatal("a push under an unresolvable selection reached upstream")
+	}
+	// The exact cause is in the workspace's history, so it can be read after the transient clears
+	// (BSR-D3); the recording is at the push's cover, so it fails if that call is removed.
+	hist, herr := jailhistory.Read(f.ws)
+	if herr != nil {
+		t.Fatal(herr)
+	}
+	var recorded bool
+	for _, ev := range hist.Events {
+		if ev.Kind == jailhistory.KindCallRefused && ev.Source == Source && strings.Contains(ev.Reason, "allow.git") && ev.Next != "" {
+			recorded = true
+		}
+	}
+	if !recorded {
+		t.Fatalf("withheld git authority was not recorded in yolo history: %+v", hist.Events)
 	}
 
 	// Repaired: the very next push, same broker, is covered again.

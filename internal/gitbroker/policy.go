@@ -162,6 +162,7 @@ func (b *Broker) coverForSnapshot(f brokerscope.File, repo string, say func(stri
 	for _, note := range skipped {
 		say(termsafe.Visible(note))
 	}
+	b.recordAuthority(authorityErr, skipped)
 	granted := grantCovers(f.Grants, repo)
 	canCreate := authorityErr == nil && granted && slices.Contains(kinds, grantCreateBranch)
 	branchAllowed := authorityErr == nil && slices.Contains(kinds, grantBranch)
@@ -403,4 +404,17 @@ func (b *Broker) record(repo string, p pushRead, refs []brokeraudit.RefUpdate, r
 				"The next push to it needs the human's approval.")
 		}
 	}
+}
+
+// recordAuthority writes the exact cause of a withheld standing authority, or of a skipped pack
+// (a fallback), to the workspace's `yolo history`, so it can be read after the transient clears.
+func (b *Broker) recordAuthority(authorityErr error, skipped []string) {
+	reason := ""
+	switch {
+	case authorityErr != nil:
+		reason = "could not read `allow.git` in user config: " + authorityErr.Error()
+	case len(skipped) != 0:
+		reason = strings.Join(skipped, "; ")
+	}
+	brokerstore.RecordAuthorityNote(b.bound.Workspace, b.bound.JailLaunchID, Source, reason, "run `yolo check` on the host, then push again")
 }

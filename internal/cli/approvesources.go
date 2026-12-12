@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -28,6 +29,9 @@ func approvalStores() ([]*brokerstore.Store, []string, error) {
 	selected := map[string]*brokerstore.Store{}
 	owners := map[string]string{}
 	var diagnostics []string
+	// causes are the compact "<pack or config>: <error>" forms of each diagnostic, for the one
+	// stderr line a hook's failure record keeps (approveCauseMax).
+	var causes []string
 	// A selected pack the pack store lacks is fetched here, as a launch fetches it, so approvals
 	// keep working without a manual fetch; only a failed fetch leaves it skipped, with its error.
 	config.EnableMissingPackFetch(os.Stderr)
@@ -43,6 +47,7 @@ func approvalStores() ([]*brokerstore.Store, []string, error) {
 		if len(problems) != 0 {
 			why = termsafe.Visible(strings.Join(problems, "; "))
 		}
+		causes = append(causes, "user-scope pack selection: "+why)
 		diagnostics = append(diagnostics, "INCOMPLETE: the user-scope pack selection could not be fully resolved ("+why+"); run `yolo check`, repair or fetch the named packs, then retry. Sources with unknown selection are listed but cannot grant approvals.")
 	}
 	for _, pack := range packs {
@@ -52,6 +57,7 @@ func approvalStores() ([]*brokerstore.Store, []string, error) {
 				fmt.Fprintln(os.Stderr, "NOTE: "+termsafe.Visible(fmt.Sprintf("yolo skipped loophole declarations for selected pack %s when checking broker approvals: %v. It adds nothing here and other brokers' grants are unaffected. To repair this, fix the pack or run `yolo pack remove %s`.", pack.Name, err, pack.Name)))
 				continue
 			}
+			causes = append(causes, fmt.Sprintf("%s: %v", pack.Name, err))
 			diagnostics = append(diagnostics, fmt.Sprintf("INCOMPLETE: cannot read loophole declarations for selected pack %s: %v; run `yolo check`, repair the pack, then retry.", pack.Name, err))
 			continue
 		}
@@ -61,6 +67,7 @@ func approvalStores() ([]*brokerstore.Store, []string, error) {
 				fmt.Fprintln(os.Stderr, "NOTE: "+termsafe.Visible(fmt.Sprintf("yolo skipped loophole declarations for selected pack %s when checking broker approvals: %s. It adds nothing here and other brokers' grants are unaffected. To repair this, fix the pack or run `yolo pack remove %s`.", pack.Name, strings.Join(details, "; "), pack.Name)))
 				continue
 			}
+			causes = append(causes, fmt.Sprintf("%s: %s", pack.Name, strings.Join(details, "; ")))
 			diagnostics = append(diagnostics, fmt.Sprintf("INCOMPLETE: selected pack %s has unreadable loophole declarations: %s; run `yolo check`, repair the pack, then retry.", pack.Name, strings.Join(details, "; ")))
 		}
 		for _, module := range modules {
@@ -74,8 +81,11 @@ func approvalStores() ([]*brokerstore.Store, []string, error) {
 				source = module.Decl.Brokered.Source
 			}
 			if owner, exists := owners[source]; exists {
-				if len(diagnostics) == 0 || !strings.HasPrefix(diagnostics[len(diagnostics)-1], "INCOMPLETE:") {
-					diagnostics = append(diagnostics, fmt.Sprintf("INCOMPLETE: source %s is declared by both selected packs %s and %s; repair the duplicate ownership, then retry.", source, owner, pack.Name))
+				// Always recorded: an earlier diagnostic about another cause must not hide this one.
+				dup := fmt.Sprintf("INCOMPLETE: source %s is declared by both selected packs %s and %s; repair the duplicate ownership, then retry.", source, owner, pack.Name)
+				if !slices.Contains(diagnostics, dup) {
+					causes = append(causes, fmt.Sprintf("source %s: declared by both %s and %s", source, owner, pack.Name))
+					diagnostics = append(diagnostics, dup)
 				}
 				continue
 			}
@@ -117,6 +127,7 @@ func approvalStores() ([]*brokerstore.Store, []string, error) {
 		if status == "unknown" {
 			store.Revalidate, store.Entries, store.TimedLimit = nil, nil, nil
 			store.ApprovalDiagnostic = strings.Join(diagnostics, " ")
+			store.ApprovalCause = compactCause(causes)
 		}
 		bySource[source] = store
 	}
@@ -133,6 +144,7 @@ func approvalStores() ([]*brokerstore.Store, []string, error) {
 		if !complete || len(diagnostics) != 0 {
 			store.ApprovalStatus = "unknown"
 			store.ApprovalDiagnostic = strings.Join(diagnostics, " ")
+			store.ApprovalCause = compactCause(causes)
 		}
 		bySource[name] = store
 	}
@@ -198,4 +210,19 @@ func callChainText(chain []brokerstore.CallResource) string {
 		parts[i] = c.Type + ":" + c.ID
 	}
 	return strings.Join(parts, " > ")
+}
+
+// approveCauseMax bounds the compact cause `yolo approve` puts on its final stderr line: the
+// line reaches a request's HookFailure through brokerhook.failureLine, which keeps
+// FailureLineMax (240) bytes, so the cause sits early and short enough to survive.
+const approveCauseMax = 120
+
+// compactCause joins the failing pack or config and its error, cut to approveCauseMax bytes.
+func compactCause(causes []string) string {
+	c := strings.Join(causes, "; ")
+	c = strings.Join(strings.Fields(termsafe.Visible(c)), " ")
+	if len(c) > approveCauseMax {
+		c = strings.ToValidUTF8(c[:approveCauseMax-3], "") + "..."
+	}
+	return c
 }

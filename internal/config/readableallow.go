@@ -1347,49 +1347,57 @@ func brokeredGrantKindsWithNotesFromUser(source string, user *jsonx.OrderedMap, 
 // scoped table with no broad `allow.<source>` makes the source canonical, so the legacy grant_kinds
 // fallback is not read beside it.
 func BrokeredGrantKindsForRepo(source, repo string) (kinds []string, canonical bool, err error) {
-	retryAuthorityRead(func() bool {
-		kinds, canonical, err = brokeredGrantKindsForRepoOnce(source, repo)
-		return isTransientAuthorityReadErr(err)
-	})
-	if err != nil {
-		if user, sources, _, ok := fallbackLiveUserConfigSnapshot(paths.UserConfigPath(), err); ok {
-			kinds, canonical, err = brokeredGrantKindsForRepoFromUser(source, repo, user, sources)
-		}
-	}
+	kinds, canonical, _, err = BrokeredGrantKindsForRepoWithNotes(source, repo)
 	return kinds, canonical, err
 }
 
-func brokeredGrantKindsForRepoOnce(source, repo string) (kinds []string, canonical bool, err error) {
+// BrokeredGrantKindsForRepoWithNotes is BrokeredGrantKindsForRepo plus the notes a caller should
+// surface: a fallback to the last readable user config, and each pack skipped from the selection.
+func BrokeredGrantKindsForRepoWithNotes(source, repo string) (kinds []string, canonical bool, notes []string, err error) {
+	retryAuthorityRead(func() bool {
+		kinds, canonical, notes, err = brokeredGrantKindsForRepoOnce(source, repo)
+		return isTransientAuthorityReadErr(err)
+	})
+	if err != nil {
+		if user, sources, note, ok := fallbackLiveUserConfigSnapshot(paths.UserConfigPath(), err); ok {
+			kinds, canonical, notes, err = brokeredGrantKindsForRepoFromUser(source, repo, user, sources)
+			notes = append([]string{note}, notes...)
+		}
+	}
+	return kinds, canonical, notes, err
+}
+
+func brokeredGrantKindsForRepoOnce(source, repo string) (kinds []string, canonical bool, notes []string, err error) {
 	host, owned, _ := strings.Cut(repo, "/")
 	if !brokerscope.ValidRepo(owned) || host == "" {
-		return nil, true, fmt.Errorf("%q is not a concrete repository identity", repo)
+		return nil, true, nil, fmt.Errorf("%q is not a concrete repository identity", repo)
 	}
 	user, sources, err := userScopeConfigWithSourcesDirect(true, func(string) {})
 	if err != nil {
-		return nil, true, err
+		return nil, true, nil, err
 	}
 	return brokeredGrantKindsForRepoFromUser(source, repo, user, sources)
 }
 
-func brokeredGrantKindsForRepoFromUser(source, repo string, user *jsonx.OrderedMap, sources *Sources) (kinds []string, canonical bool, err error) {
+func brokeredGrantKindsForRepoFromUser(source, repo string, user *jsonx.OrderedMap, sources *Sources) (kinds []string, canonical bool, notes []string, err error) {
 	host, owned, _ := strings.Cut(repo, "/")
 	if !brokerscope.ValidRepo(owned) || host == "" {
-		return nil, true, fmt.Errorf("%q is not a concrete repository identity", repo)
+		return nil, true, nil, fmt.Errorf("%q is not a concrete repository identity", repo)
 	}
-	broad, broadCanonical, _, err := brokeredGrantKindsWithNotesFromUser(source, user, sources)
+	broad, broadCanonical, notes, err := brokeredGrantKindsWithNotesFromUser(source, user, sources)
 	if err != nil {
-		return nil, true, err
+		return nil, true, nil, err
 	}
 	tables, err := scopedCeilingTables(user, source)
 	if err != nil {
-		return nil, true, err
+		return nil, true, nil, err
 	}
 	if len(tables) == 0 {
-		return broad, broadCanonical, nil
+		return broad, broadCanonical, notes, nil
 	}
 	selected, declarations, settings, _, err := readableBrokerSelection(user, sources)
 	if err != nil {
-		return nil, true, err
+		return nil, true, nil, err
 	}
 	if broadCanonical {
 		kinds = append(kinds, broad...)
@@ -1402,7 +1410,7 @@ func brokeredGrantKindsForRepoFromUser(source, repo string, user *jsonx.OrderedM
 		plan, err := ResolveReadableAllowance(ReadableAllowanceInput{User: scopedAllowOnly(source, t.table),
 			SelectedPacks: selected, Declarations: declarations, PackSettings: settings})
 		if err != nil {
-			return nil, true, fmt.Errorf("repos.%s.allow.%s: %w", t.name, source, err)
+			return nil, true, nil, fmt.Errorf("repos.%s.allow.%s: %w", t.name, source, err)
 		}
 		i := readableBrokerIndex(plan.Sources, source)
 		if i < 0 {
@@ -1410,7 +1418,7 @@ func brokeredGrantKindsForRepoFromUser(source, repo string, user *jsonx.OrderedM
 		}
 		scopedKinds, err := readablePolicyGrantKinds(plan.Sources[i], declarations)
 		if err != nil {
-			return nil, true, err
+			return nil, true, nil, err
 		}
 		policy = plan.Sources[i]
 		lineHost := namedRepoHost(t.line)
@@ -1427,7 +1435,7 @@ func brokeredGrantKindsForRepoFromUser(source, repo string, user *jsonx.OrderedM
 			kept = append(kept, kind)
 		}
 	}
-	return kept, true, nil
+	return kept, true, notes, nil
 }
 
 // scopedCeiling is one user `[repos.<name>]` table's `allow.<source>`, with its repo line.

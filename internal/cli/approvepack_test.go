@@ -410,3 +410,90 @@ func TestApproveWiresTimedPackAnswersForASelectedCallBroker(t *testing.T) {
 		t.Error("the pack store does not cap a timed answer by the smallest max_for")
 	}
 }
+
+// An approval that cannot be confirmed names the failing pack or config and its error in the
+// FINAL stderr line, ahead of the trailing advice, so the first FailureLineMax bytes a hook's
+// failure record keeps (brokerhook.failureLine) still carry the root cause (BSR-D3).
+func TestApproveUnconfirmedRequestEmbedsCauseBeforeAdviceWithinFailureLine(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_USER_LAYER", "")
+	writeApprovePackFile(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{"packs":[`)
+
+	workspace := filepath.Join(t.TempDir(), "workspace")
+	if err := os.MkdirAll(workspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store := &brokerstore.Store{Dir: paths.BrokerSourceDir("unknown-source"), Source: "unknown-source"}
+	request, err := store.File(brokerstore.Request{Jail: "jail", Start: "start", Workspace: workspace, Argv: []string{"write"}, StdinDigest: "empty",
+		Repo: "host/project", Set: "write", Policy: brokerstore.Policy{Window: time.Minute, MaxWindow: time.Hour, Uses: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, _, errs := captureStd(t, func() int { return runApprove([]string{"approve", request.ID}) })
+	if rc != approveExitNotConfirmed {
+		t.Fatalf("rc=%d stderr=%s", rc, errs)
+	}
+	lines := strings.Split(strings.TrimSpace(errs), "\n")
+	last := lines[len(lines)-1]
+	cause := strings.Index(last, "(cause: user-scope pack selection:")
+	advice := strings.Index(last, "You can deny it")
+	if cause < 0 || advice < 0 || cause > advice || !strings.HasSuffix(last, "pack working again.") {
+		t.Fatalf("final line lacks the cause before its advice: %q", last)
+	}
+	// What a hook failure record keeps: "hook exited 127: " plus the line, cut at 240 bytes.
+	if end := strings.Index(last[cause:], ")") + cause; len("hook exited 127: ")+end+1 > 240 {
+		t.Fatalf("cause ends at byte %d of the final line, past what failureLine keeps: %q", end, last)
+	}
+}
+
+// A duplicate broker-source owner is reported even when an earlier INCOMPLETE diagnostic is
+// already present, and each diagnostic names its pack and error (BSR-D3).
+func TestApprovalStoresReportDuplicateOwnershipAfterAnEarlierIncompleteDiagnostic(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_USER_LAYER", "")
+	t.Cleanup(packload.ReleaseEmbedded)
+	t.Cleanup(func() { config.EnableMissingPackFetch(nil) })
+
+	var entries []any
+	for _, name := range []string{"dupa", "dupb", "dupc"} {
+		pack := filepath.Join(t.TempDir(), name)
+		writeApprovePackFile(t, filepath.Join(pack, "pack.toml"), "name = \""+name+"\"\n[[loophole]]\nfrom = \"loopholes/broker\"\n")
+		writeApprovePackFile(t, filepath.Join(pack, "loopholes", "broker", "loophole.toml"), `name = "broker"
+description = "A custom broker"
+version = 1
+transport = "loopback-tls"
+lifecycle = "spawned"
+[brokered]
+source = "shared-src"
+remote_host = "*"
+[host_daemon]
+cmd = ["fixture-broker", "{repository_scope}"]
+publishes = "socket"
+`)
+		entries = append(entries, map[string]any{"source": "file://" + filepath.ToSlash(pack), "name": name})
+	}
+	selection, err := json.Marshal(map[string]any{"packs": entries})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeApprovePackFile(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), string(selection))
+
+	_, diagnostics, err := approvalStores()
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(diagnostics, "\n")
+	if !strings.Contains(joined, "INCOMPLETE: source shared-src is declared by both selected packs dupa and dupb") {
+		t.Fatalf("duplicate ownership diagnostic missing: %q", diagnostics)
+	}
+	// The third owner's duplicate follows the second's INCOMPLETE diagnostic and must not be swallowed.
+	if !strings.Contains(joined, "declared by both selected packs dupa and dupc") || len(diagnostics) != 2 {
+		t.Fatalf("second duplicate swallowed by the earlier INCOMPLETE diagnostic: %q", diagnostics)
+	}
+}

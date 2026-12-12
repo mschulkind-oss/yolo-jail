@@ -412,7 +412,7 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 				if s.ApprovalDiagnostic != "" {
 					fmt.Fprintf(errs, "yolo approve: %s\n", termsafe.Visible(s.ApprovalDiagnostic))
 				}
-				fmt.Fprintf(errs, "yolo approve: this request came from %s, which is %s, so yolo cannot allow it. You can deny it with `yolo approve %s --deny`, or leave it waiting until `yolo check` shows the pack working again.\n", termsafe.Visible(source), sourceStatusLabel(s), termsafe.Visible(request))
+				fmt.Fprintf(errs, "yolo approve:%s this request came from %s, which is %s, so yolo cannot allow it. You can deny it with `yolo approve %s --deny`, or leave it waiting until `yolo check` shows the pack working again.\n", approveCauseClause(s), termsafe.Visible(source), sourceStatusLabel(s), termsafe.Visible(request))
 				return approveExitNotConfirmed
 			}
 		}
@@ -1152,4 +1152,14 @@ func approveWatchWithDiagnostics(ctx context.Context, stores []*brokerstore.Stor
 	}
 	wg.Wait()
 	return code
+}
+
+// approveCauseClause is " (cause: <pack or config>: <error>)" for a store whose selection could
+// not be confirmed, placed at the head of the line, ahead of its source label and trailing advice, so brokerhook.failureLine, which
+// keeps the first FailureLineMax bytes, preserves the root cause in Request.HookFailure.
+func approveCauseClause(s *brokerstore.Store) string {
+	if s.ApprovalCause == "" {
+		return ""
+	}
+	return " (cause: " + termsafe.Visible(s.ApprovalCause) + ")"
 }

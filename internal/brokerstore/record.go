@@ -3,6 +3,7 @@ package brokerstore
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/approvalwait"
@@ -137,4 +138,36 @@ func (s *Store) lapsedIn(r *records, input Request, now time.Time) (Request, boo
 		return *q, true, nil
 	}
 	return Request{}, false, nil
+}
+
+// authorityNoted keeps the last reason recorded per workspace and source, so a broker that
+// re-reads config on every call writes one history line per distinct cause, not one per call.
+var authorityNoted sync.Map
+
+// RecordAuthorityNote records in the workspace's `yolo history` that a broker withheld standing
+// authority, or fell back to older config, and why: the exact error, so an operator can
+// diagnose a past approval prompt after the transient clears. A repeat of the last reason for
+// the same workspace and source is not written again; a recovery (empty reason) re-arms it.
+func RecordAuthorityNote(workspace, launch, source, reason, next string) {
+	if workspace == "" {
+		return
+	}
+	key := workspace + "\x00" + source
+	if reason == "" {
+		authorityNoted.Delete(key)
+		return
+	}
+	if prev, ok := authorityNoted.Load(key); ok && prev == reason {
+		return
+	}
+	authorityNoted.Store(key, reason)
+	jailhistory.AppendBestEffort(workspace, jailhistory.Event{
+		Launch:  launch,
+		By:      jailhistory.SideHost,
+		Kind:    jailhistory.KindCallRefused,
+		Source:  source,
+		Command: "standing authority",
+		Reason:  termsafe.Visible(reason),
+		Next:    next,
+	})
 }
