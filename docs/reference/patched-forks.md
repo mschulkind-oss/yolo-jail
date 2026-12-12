@@ -23,10 +23,14 @@ covers:
   - internal/packload/forks.go
   - internal/packload/forkpin.go
   - internal/capture/select.go
+  - internal/capture/inner.go
+  - internal/capture/supervisor_linux.go
+  - internal/cli/capture.go
   - internal/cli/patchedadvance.go
   - internal/cli/patchedfork.go
   - internal/cli/patchedseriescheck.go
   - internal/cli/packlintseries.go
+  - internal/cli/packtreebuild.go
   - internal/cli/forkbuild.go
   - internal/cli/forkbuildchild.go
   - internal/cli/buildpool.go
@@ -40,6 +44,7 @@ covers:
   - internal/cli/run/patchedrekey.go
   - internal/cli/run/forkhanded.go
   - internal/cli/run/interruptscope.go
+  - internal/cli/run/sessionhangup.go
   - internal/cli/run/missingbuilds.go
   - internal/cli/run/patchfailures.go
   - internal/cli/run/cachedgood.go
@@ -69,7 +74,11 @@ migration against the maintainer's own series ([§14](#14-unbuilt-and-unmeasured
 cells passed on a GitHub-hosted Mac on 2026-11-11 ([§14](#14-unbuilt-and-unmeasured)). The recovery
 hatches ([§8.5](#85-recovery-hatches) to [§8.7](#87-the-refusal-and-the-hatches-it-lists)) and the
 rules they amend were verified 2026-10-16 against `15c739590`, and `YOLO_SKIP_PATCHES` against
-`4a02ccfc5`, from the code and its unit tests.
+`4a02ccfc5`, from the code and its unit tests. Immediate Ctrl-C cancellation of launch
+program/extension builds and wait loops ([§7.1](#71-cancelling-a-launchs-builds),
+[`BC-D1`](#BC-D1)–[`BC-D6`](#BC-D6), built in `6a9ded90b`, `baea7451c`, `899850893`, `05a0cacec`,
+`2435585d3`, and `f99897f1f`) graduated in on 2026-12-12 from
+`docs/design/launch-build-cancellation.md` and its companion plan.
 
 A **patched fork** is a forked program (the fork route of
 [`forked-programs-as-packs.md`](forked-programs-as-packs.md)) whose pack names the
@@ -881,11 +890,15 @@ handed what serves, with nothing handed when nothing serves.
 
 **A jail launch builds its keys at once** ([PF-D80](#PF-D80)), every patched fork and patched
 extension in one pool under the act's interrupt scope (an **interrupt scope**, *coined in
-[PF-D38](#PF-D38)*, is an arm of the launch-arm stack that cancels the advance's context on a signal
-and never ends the process). A key with a good build is handed it when a Ctrl-C ends the pool; one
-with none goes without, its line naming the next fresh launch and `yolo capture`, and the launch goes
-on to [PF-D77](#PF-D77)'s refusal when what it left out is needed. `yolo host` and `yolo capture` are
-unchanged: a Ctrl-C in a first advance there ends the act.
+[PF-D38](#PF-D38)* and widened by [BC-D1](#BC-D1), is an arm of the launch-arm stack whose first
+`SIGINT` cancels the pool's context and updates the live progress line immediately, and whose second
+`SIGINT` while unwinding disarms the scope and reraises to the enclosing arm). When every
+interrupted key already has a serving good build (and `--update` is not set), the launch proceeds on
+those serving builds ([PF-D25](#PF-D25)); when `--update` is set or any planned key lacks a serving
+good build, the launch stops any in-flight image prewarm, prints a clear cancellation line naming
+the interrupted build(s) and retry command, and exits `130` ([BC-D2](#BC-D2)) instead of falling
+through to [PF-D77](#PF-D77)'s exit-`1` refusal. `yolo host` and `yolo capture` are unchanged: a
+Ctrl-C in a first advance there ends the act.
 
 **Each build is shown as a start line, a progress line and a result line** ([PF-D79](#PF-D79)). The
 start line, printed before the build line runs, names what is built and why, the wait, the build's
@@ -931,8 +944,54 @@ signal arms and keeper-managed jail. The launch's act interrupt is the single ow
 whole wait; the TTY proxy, which wraps the container command later, and pi's own pre-launch refresh
 ([`pi-extensions.md` §17.2](pi-extensions.md#172-the-execution-tier)) are separate signal paths.
 
-- **Each child leads its own process group.** The act forwards SIGINT to the whole group, waits a
-  grace, then SIGKILLs the group, so a compiler descendant cannot outlive the cancel.
+- **Two-tier `InterruptScope` escalation ([`BC-D1`](#BC-D1)).** `buildPool.run()` runs under
+  `InterruptScopeWithFeedback` / `ActInterrupt.ScopeWithFeedback`
+  (`internal/cli/run/interruptscope.go`). On the first `SIGINT`, the scope cancels its `ctx`
+  immediately and runs `onFirstInterrupt` synchronously so the pool's live progress line updates at
+  once to `"Cancelling in-flight builds…"` (`buildPool.onFirstInterrupt`). A second `SIGINT`
+  arriving while `fn(ctx)` is still unwinding immediately disarms the scope and reraises `SIGINT` to
+  the enclosing arm (`launchGuard` on containers, `ArmTerminalRestore` on `macos-user`), so repeat
+  Ctrl-C is never swallowed. `SIGHUP` and `SIGTERM` cancel `ctx` on arrival and reraise to the
+  enclosing arm once the scope disarms.
+- **Required-build exit `130` vs. optional advance skip ([`BC-D2`](#BC-D2)).** When
+  `act.Interrupted()` is true, `runBuildSlot` (`internal/cli/buildpool.go`) skips post-pool
+  background scheduler registration (`registerForkPreparation`, `registerTreePreparation`), and
+  unstarted queued items short-circuit when `ctx.Err() != nil`. In `runForkBuildSlotAndRefusals`
+  (`internal/cli/run/buildslot.go`, wired on both container and `macos-user` arms in `run.go`), if
+  `--update` is set or any planned fork or tree key lacks a serving delivery (`Key == ""` or
+  `Dir == ""`), the launch calls `stopImagePrewarm()`, prints
+  `Cancelled: build interrupted for <labels>. Run \`yolo\` to retry.` (or `yolo --update`), and
+  returns exit status `130` — never printing `refuseMissingBuilds` (exit `1`) and never continuing
+  to image load or jail boot. Builds that completed and were admitted before Ctrl-C remain valid in
+  the capture store and are reused on the next run. Only when every interrupted key already has a
+  serving good build (and `--update` is not set) does the launch proceed on those serving builds
+  ([PF-D25](#PF-D25)).
+- **Context-aware build wait loops ([`BC-D3`](#BC-D3)).** Every blocking wait reachable from
+  `buildPool` observes `ctx.Done()`: `buildPlainForkForLaunch` sets `mode.sourceCheckoutCtx = ctx`
+  so `git fetch`, `git checkout`, and mirror-lock waits cancel promptly; `forkReplayIntoSource`
+  binds `mode.packs.Ctx` to `ctx`; `forkBuildWorkspaceReclaimable`, `awaitForkBuildContainerGone`,
+  and `probeForkBuildContainer` (`runtimeForkBuildContainerProbe`) bound container-absence polling
+  with `ctx`; and `stagePackTreeSource` / `copySourceTreeSkipping` (`internal/cli/packtreebuild.go`,
+  `internal/cli/forkbuild.go`) check `ctx.Err()` per entry across directory walks.
+- **Each child leads its own process group.** The act forwards `SIGINT` to the whole group, waits a
+  grace (`forkBuildChildGrace`, `5s`), then `SIGKILL`s the group, so a compiler descendant cannot
+  outlive the cancel.
+- **Sealed build-jail and parent fallback container teardown ([`BC-D4`](#BC-D4)).** Because a
+  `fork-build-jail` child always runs with `Sealed && NeverAttach` (a single-session throwaway
+  container no other session can attach to), `run.go` retargets its post-ready signal arm via
+  `postReadyTeardown` to `sealedBuildTeardown` (`internal/cli/run/sessionhangup.go`), which hangs up
+  the build session and actively force-removes the container (`<rt> rm --force <cname>`) within
+  `sealedBuildTeardownBound` (`3s`) instead of waiting for asynchronous keeper drain. On the parent
+  side (`runCaptureChild` in `internal/cli/forkbuildchild.go`), after a forced `SIGKILL` to
+  `-cmd.Process.Pid`, `stopRecordedBuildContainer` calls `stopForkBuildContainer`
+  (`run.ForceRemoveContainer` bounded by `forkBuildContainerStopBound = 5s`) whenever
+  `readForkBuildRuntime(staging)` names `podman` or `container`; if the container is not confirmed
+  absent, `retainUnlessNothingDispatched` still retains the staging workspace conservatively.
+- **Signal-aware `yolo internal capture-run` ([`BC-D5`](#BC-D5)).** Inside the build container,
+  `runCaptureRun` (`internal/cli/capture.go`) binds `SIGINT`, `SIGTERM`, and `SIGHUP` via
+  `signal.NotifyContext` to `capture.Options.Context` so `internal/capture/inner.go` kills the
+  installer's `Setpgid` process group immediately and `internal/capture/supervisor_linux.go` closes
+  `lifetimeW` to reap escaped descendants, writing no partial manifest.
 - **Output drains under a bound.** The child has explicit stdout and stderr pipes, drained
   concurrently under a bound; incomplete output is a failed build, never a truncated success.
 - **A cancelled child always reports an interrupt** (status 130) whatever its own exit status, so a
@@ -1627,3 +1686,20 @@ says it is an implementation decision. **Built** was read in the code at `15c739
 | <a id="PBR-D3"></a>PBR-D3 | *Implementation decision (lead, reversible):* a name covers a build by key, pack or program or extension name; an unmatched name warns and never refuses | ✅ |
 | <a id="PBR-D4"></a>PBR-D4 | *Implementation decision (lead, reversible):* with a build serving, the walk-back tries only entries newer than it, so it never moves a serving build backwards | ✅ |
 | <a id="PBR-D5"></a>PBR-D5 | *Implementation decision (lead, reversible):* the advance is the one authority for a refusal's hatch list and hands it on the delivery | ✅ |
+
+### Launch build cancellation rulings
+
+Graduated from `docs/design/launch-build-cancellation.md` and its companion plan
+`docs/design/launch-build-cancellation-plan.md` (both deleted once built, 2026-12-12). Every row is
+a **designer decision** (2026-12-08, reversible by the owner) grounded in standing rulings
+[`PF-D25`](#PF-D25), [`PF-D57`](#PF-D57), [`PF-D80`](#PF-D80), and
+[`JL-D75`](jail-keeper.md#JL-D75).
+
+| ID | Ruling / Decision | Built |
+| :--- | :--- | :--- |
+| <a id="BC-D1"></a>BC-D1 | *Designer decision (2026-12-08, reversible by the owner):* **Two-tier `InterruptScope` escalation** ([§7.1](#71-cancelling-a-launchs-builds)) — first `SIGINT` cancels `ctx` and invokes `onFirstInterrupt` to update the live progress line (`"Cancelling in-flight builds…"`); a second `SIGINT` while unwinding immediately disarms the scope and reraises to the enclosing arm (`launchGuard` / `ArmTerminalRestore`) so repeat Ctrl-C is never swallowed. | ✅ (`6a9ded90b`, `2435585d3`) |
+| <a id="BC-D2"></a>BC-D2 | *Designer decision (2026-12-08, reversible by the owner; preserves [`PF-D25`](#PF-D25) where applicable):* **Cancel the launch (`130`) when any interrupted build lacks a serving good build (or `--update` is set)** ([§7.1](#71-cancelling-a-launchs-builds)) — skip post-pool scheduler registration on interrupt, stop `imageprewarm`, print an actionable cancellation line naming the interrupted build(s) and retry command, and exit `130` instead of falling through to `refuseMissingBuilds` (`1`) or continuing without the program; proceed on serving good builds only when every interrupted key has one and `--update` is not set. | ✅ (`6a9ded90b`) |
+| <a id="BC-D3"></a>BC-D3 | *Designer decision (2026-12-08, reversible by the owner):* **End-to-end `context.Context` plumbing through every build wait loop** ([§7.1](#71-cancelling-a-launchs-builds)) — `buildPlainForkForLaunch` sets `mode.sourceCheckoutCtx = ctx`; `forkBuildWorkspaceReclaimable`, `awaitForkBuildContainerGone`, `probeForkBuildContainer`, `stagePackTreeSource`, `copySourceTreeSkipping`, and `forkReplayIntoSource` observe `ctx.Done()` immediately. | ✅ (`baea7451c`, `f99897f1f`) |
+| <a id="BC-D4"></a>BC-D4 | *Designer decision (2026-12-08, reversible by the owner):* **Clean, bounded sealed build-container teardown on both sides** ([§7.1](#71-cancelling-a-launchs-builds)) — inside `fork-build-jail` (`Sealed && NeverAttach`), post-ready signal teardown (`sealedBuildTeardown`, `3s` bound) actively force-removes the single-session container; in parent `runCaptureChild`, forced `SIGKILL` fallback runs `stopRecordedBuildContainer` (`5s` bound) while preserving `retainUnlessNothingDispatched` safety. | ✅ (`899850893`) |
+| <a id="BC-D5"></a>BC-D5 | *Designer decision (2026-12-08, reversible by the owner):* **Signal-aware context in `yolo internal capture-run`** ([§7.1](#71-cancelling-a-launchs-builds)) — bind `SIGINT`/`SIGTERM`/`SIGHUP` via `signal.NotifyContext` to `capture.Options.Context` so `internal/capture/inner.go` and `supervisor_linux.go` kill compiler descendants immediately and write no partial manifest. | ✅ (`05a0cacec`) |
+| <a id="BC-D6"></a>BC-D6 | *Designer decision (2026-12-08, reversible by the owner):* **Event-driven call-site regression tests** — pin `InterruptScope` escalation, `runForkBuildSlotAndRefusals` `130` vs `PF-D25` routing, context-cancelled wait loops, build-container stop fallback, and `capture-run` signal cancellation with zero sleep-based pass conditions. | ✅ (`6a9ded90b`, `baea7451c`, `899850893`, `05a0cacec`, `2435585d3`, `f99897f1f`) |

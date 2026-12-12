@@ -12,7 +12,7 @@ vantage:
 
 # Overlap independent host launch phases in a concurrent startup DAG
 
-**Status:** 2026-12-11. Nothing built beyond two ad-hoc overlaps (`startImagePrewarm` beside fork builds and `resolveLaunchMiseStoreWithLive` beside `autoLoadImage`). Evidence verified at `415c946bf`.
+**Status:** 2026-12-12. The `DAG-D1` engine (`startupDAG`, `runDAG`, `nodeBuffer` in `internal/cli/run/startupdag.go`, `startupdag_test.go`) and `progressCoordinator` (`internal/cli/run/launchprogress.go`) landed in `58dd42b79`; wiring host launch phases in `run.go` (`DAG-D2`–`DAG-D7`) remains unbuilt beyond the two existing ad-hoc overlaps (`startImagePrewarm` beside fork builds and `resolveLaunchMiseStoreWithLive` beside `autoLoadImage`). Evidence verified at `415c946bf` (engine landed in `58dd42b79`).
 
 > **In short.** Host launch preparation spends wall time running independent probes, pack refreshes, fork builds, image loads, and mise-store checks in series. Replacing serial sequencing and ad-hoc goroutines with a declarative concurrent DAG (directed acyclic graph) with explicit dependency edges reduces host launch wall time to the critical path while preserving refusal order, non-suppressible disclosures, and lock safety.
 
@@ -26,7 +26,7 @@ vantage:
 
 **Needs your ruling:** None. Every decision ([DAG-D1](#DAG-D1) through [DAG-D7](#DAG-D7)) follows standing rulings and is recorded in [§6](#6-decision-ledger).
 
-**Reads with:** [`item-idea-d152aa7cfe.txt`](../intake/item-idea-d152aa7cfe.txt) (the verbatim saved idea), [`startup-tracing.md`](startup-tracing.md) (span parenting and log sinks), [`launch-build-cancellation.md`](launch-build-cancellation.md) (two-tier Ctrl-C cancellation), [`parallel-build-progress-ui.md`](parallel-build-progress-ui.md) (live terminal progress coordination), [`forked-programs-as-packs.md`](../reference/forked-programs-as-packs.md#the-sealed-build) (narrowed sealed-build fast path, [`SB-D1`](../reference/forked-programs-as-packs.md#SB-D1)–[`SB-D4`](../reference/forked-programs-as-packs.md#SB-D4)), and [`patched-forks.md`](../reference/patched-forks.md#PF-D17) (cross-process lock hierarchy).
+**Reads with:** [`item-idea-d152aa7cfe.txt`](../intake/item-idea-d152aa7cfe.txt) (the verbatim saved idea), [`startup-tracing.md`](startup-tracing.md) (span parenting and log sinks), [`patched-forks.md`](../reference/patched-forks.md#71-cancelling-a-launchs-builds) (two-tier Ctrl-C cancellation, [`BC-D1`](../reference/patched-forks.md#BC-D1)–[`BC-D6`](../reference/patched-forks.md#BC-D6), and cross-process lock hierarchy [`PF-D17`](../reference/patched-forks.md#PF-D17)), [`parallel-build-progress-ui.md`](parallel-build-progress-ui.md) (live terminal progress coordination), and [`forked-programs-as-packs.md`](../reference/forked-programs-as-packs.md#the-sealed-build) (narrowed sealed-build fast path, [`SB-D1`](../reference/forked-programs-as-packs.md#SB-D1)–[`SB-D4`](../reference/forked-programs-as-packs.md#SB-D4)).
 
 ---
 
@@ -136,10 +136,10 @@ Explicit dependency rules for each region:
 
 ### 3.4 Context cancellation and Ctrl-C semantics (`DAG-D4`)
 
-- Each concurrent region creates a derived `ctx, cancel := context.WithCancel(parentCtx)` wired to `InterruptScope` ([`BC-D1`](launch-build-cancellation.md#BC-D1), [`BC-D2`](launch-build-cancellation.md#BC-D2)).
+- Each concurrent region creates a derived `ctx, cancel := context.WithCancel(parentCtx)` wired to `InterruptScope` ([`BC-D1`](../reference/patched-forks.md#BC-D1), [`BC-D2`](../reference/patched-forks.md#BC-D2)).
 - On the first `SIGINT`, `cancel()` fires immediately so every running node (`podman` probes, git pack refreshes, fork builds, nix image builds, and mise-store probes) receives cancellation through its subprocess context.
 - If `launch.fork_builds` was interrupted without a serving build (or under `--update`), or any other required DAG node was interrupted by `SIGINT`, the launch exits `130` with the clear cancellation line and never falls through to a misleading exit `1` refusal.
-- A second `SIGINT` while unwinding disarms `InterruptScope` and escalates to the enclosing signal handler ([`BC-D1`](launch-build-cancellation.md#BC-D1)).
+- A second `SIGINT` while unwinding disarms `InterruptScope` and escalates to the enclosing signal handler ([`BC-D1`](../reference/patched-forks.md#BC-D1)).
 - `runDAG` never returns until every spawned node goroutine and its child processes have exited, eliminating orphaned `nix eval` or `git fetch` processes.
 
 ### 3.5 Terminal output and live progress coordination (`DAG-D5`)
@@ -216,10 +216,10 @@ All `DAG-D1` through `DAG-D7` rows below are **designer's decisions** grounded i
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="DAG-D1"></a>`DAG-D1` | Split a pure declarative `startupDAG` graph (with upfront cycle/missing-dep validation and canonical `Order`) from a bounded, panic-safe `runDAG` executor where disabled nodes act as satisfied no-ops. | 2026-12-11 | [§3.1](#31-pure-dag-definition-and-bounded-runner-dag-d1) | No |
+| <a id="DAG-D1"></a>`DAG-D1` | Split a pure declarative `startupDAG` graph (with upfront cycle/missing-dep validation and canonical `Order`) from a bounded, panic-safe `runDAG` executor where disabled nodes act as satisfied no-ops. | 2026-12-11 | [§3.1](#31-pure-dag-definition-and-bounded-runner-dag-d1) | Yes (`58dd42b79`: `startupdag.go`, `launchprogress.go`; `run.go` wiring unbuilt) |
 | <a id="DAG-D2"></a>`DAG-D2` | Partition host launch preparation into Region A (overlapping `probe.config`, `probe.runtime` + `source_skew`/`pin_helper`, and `refresh_configured_packs`), a Serial Gate (attach, interactive prompts, doorway placement per [`HS-D34`](../reference/host-notch-services.md#HS-D34), workspace lock), Region B (overlapping `fork_builds`, `resolve_jail_prefix`, `probe_store_prune` + `resolve_mise_store`, and `planStorePackages` + `auto_load_image`), and a Serial Commit phase (`recordCurrentImage`, `commitHome`, `prepareWsState`, `unifyHome`, `assembleRunCmd`), retiring `imageprewarm.go` and the inline `miseDone` goroutine. | 2026-12-11 | [§3.2](#32-phase-graph-and-explicit-dependency-edges-dag-d2) | No |
 | <a id="DAG-D3"></a>`DAG-D3` | Keep all interactive prompts strictly in serial boundaries; on parallel failure, cancel siblings, wait for exit, and report the lowest-`Order` non-cancellation error so refusal precedence stays deterministic. | 2026-12-11 | [§3.3](#33-deterministic-refusal-precedence-and-interactive-gate-isolation-dag-d3) | No |
-| <a id="DAG-D4"></a>`DAG-D4` | Wire every DAG region's context to `InterruptScope` ([`BC-D1`](launch-build-cancellation.md#BC-D1), [`BC-D2`](launch-build-cancellation.md#BC-D2)) so first `SIGINT` cancels all in-flight nodes, awaits subprocess cleanup, and exits `130` without orphaned children. | 2026-12-11 | [§3.4](#34-context-cancellation-and-ctrl-c-semantics-dag-d4) | No |
+| <a id="DAG-D4"></a>`DAG-D4` | Wire every DAG region's context to `InterruptScope` ([`BC-D1`](../reference/patched-forks.md#BC-D1), [`BC-D2`](../reference/patched-forks.md#BC-D2)) so first `SIGINT` cancels all in-flight nodes, awaits subprocess cleanup, and exits `130` without orphaned children. | 2026-12-11 | [§3.4](#34-context-cancellation-and-ctrl-c-semantics-dag-d4) | No |
 | <a id="DAG-D5"></a>`DAG-D5` | Buffer each node's disclosures, warnings, and errors in a per-node buffer flushed in canonical `Order` (preserving [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)), and route live progress lines through one mutex-guarded `progressCoordinator` cooperating with [`BUI-D2`](parallel-build-progress-ui.md#BUI-D2). | 2026-12-11 | [§3.5](#35-terminal-output-and-live-progress-coordination-dag-d5) | No |
 | <a id="DAG-D6"></a>`DAG-D6` | Preserve all existing span names and `host-perf.log`/`yolo-perf.log` formats ([`TR-D8`](startup-tracing.md#53-writers-files-and-trust)), add explicit parent/lane metadata for [`TR-D7`](startup-tracing.md#54-parents) compatibility, and keep narrowed sealed-build span omission ([`SB-D1`](../reference/forked-programs-as-packs.md#SB-D1)–[`SB-D4`](../reference/forked-programs-as-packs.md#SB-D4)). | 2026-12-11 | [§3.6](#36-perf-logging-and-trace-attribution-dag-d6) | No |
 | <a id="DAG-D7"></a>`DAG-D7` | Keep Region A and Region B lock domains disjoint: acquire the workspace lock only in the Serial Gate, keep `auto_load_image` on `lockImageCopy` (`ImageCopyLockPath` / `imageCopyLockName` in `internal/image/copylock.go`), and keep `fork_builds` on [`PF-D17`](../reference/patched-forks.md#PF-D17). | 2026-12-11 | [§3.7](#37-lock-ordering-and-cross-process-safety-dag-d7) | No |

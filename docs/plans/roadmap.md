@@ -257,15 +257,16 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     color honoring `NO_COLOR`, concise non-TTY heartbeats, and full preservation of trust/recipe disclosures
     and `.yolo/logs/build-*.log`.
 
-33. [Immediate Ctrl-C cancellation of launch program/extension builds and wait loops (`BC-D1`–`BC-D6`)](../design/launch-build-cancellation.md#decision-ledger) —
-    build [the companion plan](../design/launch-build-cancellation-plan.md) (`t1`–`t4`): two-tier
-    `InterruptScope` escalation so repeat Ctrl-C is never swallowed, exit `130` with a clear cancellation
-    message when any required launch build is interrupted (preserving
-    [`PF-D25`](../reference/patched-forks.md#PF-D25) when every interrupted key has a serving good build),
-    context-aware cancellation across all `buildFork`/`buildPool` wait loops, clean sealed build-container
-    teardown on child and parent sides, and signal-aware `yolo internal capture-run` context in
-    `internal/capture` with event-driven regression tests (`BC-D1`–`BC-D6` are designer decisions,
-    2026-12-08, reversible by the owner).
+33. [Immediate Ctrl-C cancellation of launch program/extension builds and wait loops](../reference/patched-forks.md#71-cancelling-a-launchs-builds) ([`BC-D1`](../reference/patched-forks.md#BC-D1)–[`BC-D6`](../reference/patched-forks.md#BC-D6)) —
+    built (`6a9ded90b`, `baea7451c`, `899850893`, `05a0cacec`, `2435585d3`, `f99897f1f`) and
+    graduated into [`patched-forks.md`](../reference/patched-forks.md#71-cancelling-a-launchs-builds)
+    (2026-12-12): two-tier `InterruptScope` escalation so repeat Ctrl-C is never swallowed, exit
+    `130` with a clear cancellation message when any required launch build is interrupted
+    (preserving [`PF-D25`](../reference/patched-forks.md#PF-D25) when every interrupted key has a
+    serving good build), context-aware cancellation across all `buildFork`/`buildPool` wait loops,
+    clean sealed build-container teardown on child and parent sides, and signal-aware
+    `yolo internal capture-run` context in `internal/capture` with event-driven regression tests
+    (`BC-D1`–`BC-D6`, designer decisions, 2026-12-08, reversible by the owner).
 
 34. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
     document in-session `Device or resource busy` (`EBUSY`) on `rm -rf .venv` / `node_modules` inside running
