@@ -160,8 +160,10 @@ func TestHostReadinessActEnsuresSourceProgramAtMostOnce(t *testing.T) {
 		if !r.settled["tool"] {
 			t.Errorf("tool was not marked settled")
 		}
-		if got := strings.Count(errw.String(), "fork forkpack/tool:"); got != 1 {
-			t.Errorf("expected tool's warning once in output, got %d:\n%s", got, errw.String())
+		// YOLO-JAIL-58: a launch that does not run the fork does not advance it, so a series failure
+		// only the advance would find is the fork's own launch's to report, never a wait here.
+		if strings.Contains(errw.String(), "refusing to launch") {
+			t.Errorf("an unrelated launch was refused:\n%s", errw.String())
 		}
 	})
 
@@ -354,5 +356,56 @@ func TestHostPatchFailureWithNothingToRunIsAMissingProgramForTheForksOwnLaunch(t
 	if _, rc := hostReadinessAct(selection.packs, []string{"tool2"}, &waived, &run.ActInterrupt{}); rc != 0 ||
 		!strings.Contains(waived.String(), "starts WITHOUT what a selected pack declares") {
 		t.Fatalf("the missing-program hatch did not waive a patch failure with nothing to run (rc %d):\n%s", rc, waived.String())
+	}
+}
+
+// YOLO-JAIL-58: a launch of a program another fork does not provide never waits on that fork's
+// rebuild: the readiness act asks for its state without an advance.
+func TestHostUnrelatedLaunchDoesNotAdvanceAnotherForksFloor(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
+	fx := patchedFloorFixture(t)
+	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	sel := selectConfiguredHostPacks()
+	if sel.loadErr != nil {
+		t.Fatal(sel.loadErr)
+	}
+	var mu sync.Mutex
+	advances := 0
+	orig := newHostFloor
+	newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
+		f := orig(out, progs)
+		if inner := f.ResolvePatched; inner != nil {
+			f.ResolvePatched = func(ctx context.Context, p hostfloor.Program, installed *hostfloor.Record, allowAdvance bool) hostfloor.PatchedState {
+				if allowAdvance {
+					mu.Lock()
+					advances++
+					mu.Unlock()
+				}
+				return inner(ctx, p, installed, allowAdvance)
+			}
+		}
+		if inner := f.Advance; inner != nil {
+			f.Advance = func(ctx context.Context, p hostfloor.Program, installed *hostfloor.Record) hostfloor.PatchedState {
+				mu.Lock()
+				advances++
+				mu.Unlock()
+				return inner(ctx, p, installed)
+			}
+		}
+		return f
+	}
+	t.Cleanup(func() { newHostFloor = orig })
+	var errw strings.Builder
+	if _, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{}); rc != 0 {
+		t.Fatalf("unrelated launch refused (rc %d):\n%s", rc, errw.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if advances != 0 {
+		t.Fatalf("an unrelated launch advanced another fork's floor %d time(s); it must not wait on a rebuild", advances)
 	}
 }
