@@ -361,3 +361,21 @@ func settingKeyList(settings []Setting) string {
 	}
 	return out
 }
+
+// UnsetRequiredSettings names the settings lp cannot start without that this launch's supplied
+// values leave empty, in declaration order. Today that is an `[http_proxy]` loophole's `url` and
+// `token_file` (loopholedecl.validateHTTPProxySettings makes both user-scope with no default), so
+// an unset one resolves to "" and the proxy daemon exits at startup naming nothing.
+func UnsetRequiredSettings(lp *Loophole, supplied *jsonx.OrderedMap) []string {
+	if lp == nil || lp.HTTPProxy == nil {
+		return nil
+	}
+	values, _ := ResolveSettings(lp, supplied)
+	var missing []string
+	for _, key := range []string{loopholedecl.SettingKeyHTTPProxyURL, loopholedecl.SettingKeyHTTPProxyTokenFile} {
+		if v, _ := values.Get(key); v == nil || v == "" {
+			missing = append(missing, key)
+		}
+	}
+	return missing
+}

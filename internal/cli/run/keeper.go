@@ -1447,7 +1447,7 @@ func (o *Options) hostServiceNamesFrom(set loopholes.Set, allow func(string) boo
 	}
 	var discovered []*loopholes.Loophole
 	for _, lp := range set.Enabled() {
-		if allow(lp.Name) && !o.skippedForZeroGrants(lp, rt, cfg) {
+		if allow(lp.Name) && !o.skippedForZeroGrants(lp, rt, cfg) && !skippedForUnsetSettings(lp, cfg) {
 			discovered = append(discovered, lp)
 		}
 	}

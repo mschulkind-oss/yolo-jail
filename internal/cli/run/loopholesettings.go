@@ -112,6 +112,34 @@ func LoopholeSettingsFixStep(lp *loopholes.Loophole) string {
 	return "Correct `loopholes." + lp.Name + ".settings` in " + where + ", then run `yolo check --no-build`."
 }
 
+// unsetRequiredSettings is the required settings of lp that this launch's config leaves unset,
+// read the way prepareLoopholeSettings reads them.
+func unsetRequiredSettings(lp *loopholes.Loophole, cfg *jsonx.OrderedMap) []string {
+	supplied := loopholes.WithProjectRequestSettings(cfg, lp, loopholes.SuppliedSettings(loopholes.ConfigBlock(cfg), lp))
+	return loopholes.UnsetRequiredSettings(lp, supplied)
+}
+
+// skippedForUnsetSettings reports whether lp's host daemon is omitted for this launch because a
+// setting it cannot start without is unset: starting it would only spawn a daemon that exits.
+func skippedForUnsetSettings(lp *loopholes.Loophole, cfg *jsonx.OrderedMap) bool {
+	return len(unsetRequiredSettings(lp, cfg)) > 0
+}
+
+// UnsetSettingsMessage is the launch line for a loophole skipped over unset required settings:
+// each exact setting, then the command that sets it.
+func UnsetSettingsMessage(lp *loopholes.Loophole, missing []string) string {
+	var set []string
+	for _, key := range missing {
+		if lp.Pack != "" {
+			set = append(set, "`yolo config set allow."+lp.Pack+"."+key+" <value> --user`")
+		} else {
+			set = append(set, "`loopholes."+lp.Name+".settings."+key+"`")
+		}
+	}
+	return "Not starting loophole " + lp.Name + ": required setting " + strings.Join(missing, ", ") +
+		" is unset. Set it with " + strings.Join(set, " and ") + ", then relaunch."
+}
+
 // needsSettingsFile is whether the launch resolves a settings file for lp: one that declares
 // settings, or one that declares grants, whose grant file is that file with the block merged in.
 func needsSettingsFile(lp *loopholes.Loophole) bool {
@@ -217,7 +245,7 @@ func (o *Options) discloseSettingsCheckHostExec(packs []*packload.Pack, set loop
 	discovered := set.Enabled()
 	kept := discovered[:0]
 	for _, lp := range discovered {
-		if allow(lp.Name) && !o.skippedForZeroGrants(lp, o.runtime, cfg) && len(lp.PlacementProblems(o.placementWorkspace())) == 0 && lp.HostDaemon != nil &&
+		if allow(lp.Name) && !o.skippedForZeroGrants(lp, o.runtime, cfg) && !skippedForUnsetSettings(lp, cfg) && len(lp.PlacementProblems(o.placementWorkspace())) == 0 && lp.HostDaemon != nil &&
 			len(lp.HostDaemon.SettingsCheck) > 0 {
 			kept = append(kept, lp)
 		}

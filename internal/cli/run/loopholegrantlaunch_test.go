@@ -599,13 +599,16 @@ requestable_by_default = true
 		t.Fatalf("pre-readiness disclosure claimed running or missed selected:\n%s", g.out.String())
 	}
 
-	// 2. Startup exited 1 through real startLoopholesDisclosed (unconfigured [http_proxy] exits 1).
+	// 2. An unconfigured [http_proxy] is not started at all: the launch names the unset settings
+	// and the command that sets them, rather than spawning a daemon that exits 1.
 	g.o.helperPin = testPin()
 	g.out.Reset()
 	handles, _ := g.o.startLoopholesDisclosed("flapboard-exit1-test", "podman", jsonx.NewOrderedMap(), nil, nil)
 	defer g.o.endServicesSession(handles)
-	if !strings.Contains(g.out.String(), "exited at startup (exit status 1)") {
-		t.Fatalf("expected startup exit 1 warning, got:\n%s", g.out.String())
+	if strings.Contains(g.out.String(), "exited at startup") ||
+		!strings.Contains(g.out.String(), "required setting url, token_file is unset") ||
+		!strings.Contains(g.out.String(), "yolo config set allow.flapboard.url <value> --user") {
+		t.Fatalf("expected the unset-settings skip line, got:\n%s", g.out.String())
 	}
 	g.out.Reset()
 	g.o.notePackHostAccess(nil, nil, nil)
