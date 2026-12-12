@@ -2,7 +2,7 @@
 title: "Repository .ignore for .tillr/ and .yolo/"
 date: 2026-12-09
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Execute Task t1 in search-ignore-file-plan.md to add root .ignore and its regression test"
 tags: [tooling, search, hygiene, performance]
 summary: "Add a root .ignore file excluding .tillr/ and .yolo/ so rg and fd skip worker logs, nested worktrees, and jail state even under --no-ignore-vcs, --hidden, or non-git trees."

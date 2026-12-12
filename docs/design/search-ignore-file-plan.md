@@ -4,7 +4,7 @@ date: 2026-12-09
 tags: [plan, tooling, search, hygiene, performance]
 summary: "Single-task implementation hand-off to add root .ignore excluding .tillr/ and .yolo/, pin it with a structural and rg/fd behavioral unit test in internal/entrypoint, and update scripts/completion-readers.json."
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Task t1 to add .ignore, internal/entrypoint/rootsearchignore_test.go, and the completion-census update"
 depends-on:
