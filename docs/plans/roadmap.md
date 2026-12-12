@@ -382,7 +382,12 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 52. **Deliver pack files and docs from a Git repository or branch at render time** (`item-idea-0b72990fca`): extend pack rendering so a pack can fetch and render files or docs from a Git repo/branch at host launch/render time without committing stale derived snapshots into pack directories. First stop: design the manifest surface and host fetch/render lifecycle alongside direct Git-branch program builds.
 
-53. [Per-program opt-out from `host_wrappers`](../design/host-wrappers-opt-out.md): built under owner direction ([`OQ-HW1`](../design/host-wrappers-opt-out.md#OQ-HW1) = A, [`OQ-HW2`](../design/host-wrappers-opt-out.md#OQ-HW2) = C, [`OQ-HW3`](../design/host-wrappers-opt-out.md#OQ-HW3) = B + per-binary fallback) with `host_wrapper = false` on `[[program]]` / `kind: "program"` and user-scope boolean-or-map `host_wrappers` (`config.HostWrappersAllows`), pending graduation into [`host-agent-environment.md`](../reference/host-agent-environment.md).
+53. [Per-program opt-out from `host_wrappers`](../reference/host-agent-environment.md#explicit-opt-out-manifest-default-and-user-scope-map) ([`OQ-HW1`](../reference/host-agent-environment.md#OQ-HW1)–[`OQ-HW3`](../reference/host-agent-environment.md#OQ-HW3)) —
+    built (`d777d4721`) under owner direction and graduated into
+    [`host-agent-environment.md`](../reference/host-agent-environment.md#explicit-opt-out-manifest-default-and-user-scope-map)
+    (2026-12-12): `host_wrapper = false` on `[[program]]` / `kind: "program"` and user-scope
+    boolean-or-map `host_wrappers` (`config.HostWrappersAllows`, pack name → binary name →
+    manifest default → `"*"`).
 
 54. [Untruncated command lines and JSON output for `yolo-ps`](../reference/loophole-protocol.md#the-host-processes-client-and-daemon) ([`YP-D1`](../reference/loophole-protocol.md#YP-D1)–[`YP-D4`](../reference/loophole-protocol.md#YP-D4)) —
     built (`d801e3b73`, `e0d047ec0`) and graduated into

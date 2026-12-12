@@ -27,6 +27,7 @@ covers:
   - internal/capture/landlock_linux.go
   - internal/capture/confine.go
   - internal/config/hostfloor.go
+  - internal/config/hostwrappers.go
   - internal/cli/check/section_hostfloor.go
 tags: [host, env, packs, profiles, wrappers]
 summary: "The two channels that deliver a pack's environment to an agent running on the HOST — configuration into the agent's native config surface, environment into the process via `yolo host` — plus the opt-in wrapper directory that makes both reachable from a bare command or an absolute path."
@@ -65,6 +66,12 @@ moved here on 2026-10-16 with the one item still open,
 were written against `8e65f3444` on 2026-10-16, when the host-tool-provisioning and host notch
 readiness designs graduated into them, with both ledgers moved here; what only a real host can
 still confirm is [listed](#host-floor-unmeasured), UNMEASURED.
+[Explicit opt-out from `host_wrappers`](#explicit-opt-out-manifest-default-and-user-scope-map)
+and rulings [`OQ-HW1`](#OQ-HW1)–[`OQ-HW3`](#OQ-HW3) were folded in on 2026-12-12 from the
+graduated `host-wrappers-opt-out` design (built in `d777d4721`, pinned by unit tests in
+`internal/config/hostwrappers_test.go`, `internal/hostwrap/hostwrap_test.go`,
+`internal/packdecl/hostwrapper_test.go`, `internal/cli/hostwrappers_verb_test.go`, and
+`internal/cli/check/section_hostwrappers_test.go`; live host-apply confirmation unmeasured).
 **Stale since 2026-11-04:** `--at` is refused on every parser since `f678594a5`
 (`internal/cli/atremoved.go`), and the `confinement` key since `8b83df228`, both replaced by
 [named setups](named-setups.md). [The command surface](#the-command-surface) and the
@@ -192,9 +199,11 @@ that placement:
 2. **It is an rc edit, and P3 says yolo does not make it.** `apply` prints the line, `yolo check`
    repeats it until it takes effect, and the user adds it. `yolo host apply --shell-init`, which
    used to append it, is removed and refuses, printing the line ([HE-D1](#he-d1)).
-3. **It is one decision, not one per agent** — the `host_wrappers` config key, top level beside
-   `host_files`. Not opted in means no directory, no wrappers, and no messages at all;
-   `yolo host --` still works.
+3. **It is one user-scope decision, with optional per-pack/per-program opt-out** — the
+   `host_wrappers` config key, top level beside `host_files` (a boolean, or a `host_floor`-style
+   map `{ "*" = true, "<pack-or-bin>" = false }`; see
+   [explicit opt-out](#explicit-opt-out-manifest-default-and-user-scope-map)). Not opted in means
+   no directory, no wrappers, and no messages at all; `yolo host --` still works.
 
    ⚠ **And since 2026-09-22 that decision is usually DERIVED rather than made.** An unset
    `host_wrappers` is **ON** when `host_management` is `"own"`, because `own` means yolo composes the
@@ -231,12 +240,14 @@ than a mystery, and `<wrap dir>/claude` is the same answer in file form.
 ## Why every program gets a wrapper
 
 The wrap directory is an **addressable launch surface**, the way a mise or asdf shim directory
-is: the shim for every installed tool exists unconditionally, so a script or an IDE can point at
+is: the shim for every installed tool exists by default unless explicitly opted out
+([`OQ-5`](#oq-5), [`OQ-HW1`](#OQ-HW1)), so a script or an IDE can point at
 `<wrap dir>/<program>` and rely on getting a correct environment regardless of shell config.
 
-There is **no trigger and nothing computes one**. The only gate is structural: a pack that
-installs no program gets no wrapper. What varies by config is not *whether* the wrapper exists
-but what its launch composes, and that is resolved at launch time from live state.
+There is **no env-based trigger and nothing computes one**. The only automatic gate is
+structural: a pack that installs no program gets no wrapper. What varies by config is not
+*whether* the wrapper exists (except where explicitly excluded below) but what its launch
+composes, and that is resolved at launch time from live state.
 
 > [!WARNING]
 > **Do not gate generation on the resolved environment.** "Generate only where the composed env
@@ -256,10 +267,64 @@ anything a manifest states: a pack's static `env` (or its active profile's `env`
 an `unset`, which has no config-surface equivalent at all).
 
 > [!NOTE]
-> **The honest cost of unconditional generation:** with wrappers enabled, yolo becomes a hard
+> **The honest cost of default-on generation:** with wrappers enabled, yolo becomes a hard
 > runtime dependency of every wrapped launch — a broken `yolo` or an unparseable config takes
 > down an agent that needed nothing from yolo. It is bounded by the bypass table above: the real
-> binary still sits behind the wrap dir on `PATH`, and invoking it by absolute path still works.
+> binary still sits behind the wrap dir on `PATH`, invoking it by absolute path still works, and
+> any individual pack or binary can opt out below.
+
+### Explicit opt-out: manifest default and user-scope map
+
+Built in `d777d4721` under owner direction on `YOLO-JAIL-21` ([`OQ-HW1`](#OQ-HW1)–[`OQ-HW3`](#OQ-HW3)).
+When a selected pack installs a helper CLI that is independently deployed on the host (for
+example, a locally built binary in `~/.local/bin` beside a host daemon), wrapping it in
+`bin/wrap/` shadows the host copy while setting `host_wrappers = false` globally would drop the
+wrappers that deliver credentials to coding agents. Two explicit opt-out surfaces solve this
+without reintroducing env-gated wrapper generation:
+
+- **Pack manifest default (`host_wrapper = false`).** A `[[program]]` / `kind: "program"`
+  contribution may declare `host_wrapper = false` (`Install.HostWrapper` /
+  `Install.HostWrapperDefault()` in `internal/packdecl/packdecl.go`; true when omitted). Any
+  non-`program` contribution declaring `host_wrapper` is rejected during pack validation
+  (`internal/packdecl/contributes.go`).
+- **User-scope `host_wrappers` map.** In user-scope config, `host_wrappers` accepts either a
+  boolean (`true` / `false`) or a `host_floor`-style boolean map
+  (`{ "*" = true, "<pack-or-bin>" = false }`), validated by `validateHostWrappers` via
+  `packBoolPolicyProblem` (`internal/config/validate.go`) and editable via
+  `yolo config set host_wrappers.<pack> false --user` (`internal/config/schema.go`). A map value
+  counts as `host_wrappers` enabled (`config.HostWrappersEnabled() == true`), so an unset
+  `host_apply_on_launch` continues to derive `true`.
+
+**Precedence (`config.HostWrappersAllows` in `internal/config/hostwrappers.go`):**
+
+1. If `host_wrappers` is globally off (`!hostWrappersValue(cfg)`), no program is wrapped.
+2. When `host_wrappers` is a map, `HostWrappersAllows(pack, bin, packDefault)` checks in order:
+   1. exact `pack` name entry in the map (if present and boolean);
+   2. exact `bin` name entry in the map (when `bin != ""` and `bin != pack`, if present and boolean);
+   3. manifest default: if `packDefault` (`host_wrapper`) is `false`, returns `false` (so a user
+      map must explicitly name the pack or binary as `true` to re-enable a manifest-excluded
+      program, rather than `"*" = true` overriding it);
+   4. wildcard `"*"` entry in the map (if present and boolean);
+   5. default `true`.
+3. When `host_wrappers` is boolean `true` (or derived from `host_management = "own"`), the
+   manifest's `packDefault` decides.
+
+**Invariants:**
+
+- **User-scope security boundary.** `HostWrappersEnabled` and `HostWrappersAllows` read only from
+  `config.UserScopeConfigOrEmpty()`; workspace config can neither add nor remove executables on
+  the user's host `PATH`, and a workspace-scope `host_wrappers` key remains a validation refusal.
+- **Consistent readers and removal on apply.** `applyHostWrappers` (`internal/cli/hostapply.go`)
+  and `yolo check` (`internal/cli/check/section_hostwrappers.go`) both compute the expected set
+  through `hostwrap.BinsFiltered(packs, config.HostWrappersAllows)`. Running
+  `yolo host apply --assert` removes existing wrappers for newly excluded programs via
+  `hostwrap.PlanFor` / `hostwrap.Generate`, and `yolo check` does not warn about intentionally
+  excluded wrappers being absent.
+- **`yolo host -- <bin>` unchanged.** Omitting a wrapper only removes the `PATH` shim in
+  `bin/wrap/`; invoking `yolo host -- <bin>` directly still works.
+- **Degenerate inputs.** Naming a pack or binary that no selected pack installs is a no-op;
+  excluding every installed program leaves `bin/wrap/` empty without disabling `host_wrappers`
+  globally.
 
 ## The command surface
 
@@ -1179,7 +1244,10 @@ line, pasted by the user. yolo offers no writer for it ([HE-D1](#he-d1)).
 | <a id="oq-2"></a>[**OQ-2**](#oq-2) — `yolo host -- <cmd>`, with `yolo --at host -- <cmd>` as the alias | The exec half needs a spelling that reads as a launch, and the dial keeps every notch equal. |
 | <a id="oq-3"></a>[**OQ-3**](#oq-3) — `yolo host env` emits POSIX `export` by default, with JSON for tooling | Shell-specific emitters are not refused, just not built until asked for. |
 | <a id="oq-4"></a>[**OQ-4**](#oq-4) — `apply` reports actions, `check` reports state, and `--shell-init` writes on request | An observation `apply` cannot make reliably must not gate what it prints; the actions-vs-state split is what the two commands are for. The `--shell-init` half is withdrawn by [HE-D1](#he-d1). |
-| <a id="oq-5"></a>[**OQ-5**](#oq-5) — every host program a selected pack installs gets a wrapper unless explicitly opted out | The wrap dir is an addressable launch surface, never gated on resolved env. Revised 2026-12-11 (`YOLO-JAIL-21` / `host-wrappers-opt-out.md`): programs may opt out explicitly via manifest `host_wrapper = false` or user-scope `host_wrappers` map (`config.HostWrappersAllows`). |
+| <a id="oq-5"></a>[**OQ-5**](#oq-5) — every host program a selected pack installs gets a wrapper unless explicitly opted out | The wrap dir is an addressable launch surface, never gated on resolved env. Revised 2026-12-11 (`YOLO-JAIL-21`, [`OQ-HW1`](#OQ-HW1)–[`OQ-HW3`](#OQ-HW3)): programs may opt out explicitly via manifest `host_wrapper = false` or user-scope `host_wrappers` map (`config.HostWrappersAllows`). |
+| <a id="OQ-HW1"></a>[**OQ-HW1**](#OQ-HW1) — allow explicit per-pack/per-program opt-out from `bin/wrap/`, revising P5 and [`OQ-5`](#oq-5) (2026-12-11, owner-directed `YOLO-JAIL-21`) | [`OQ-5`](#oq-5) rejected implicit env-gated wrapper sets; an explicit opt-out resolves real host `PATH` shadowing (such as a locally deployed `flapboard` in `~/.local/bin` beside its host daemon) without disabling `host_wrappers` globally or making the wrapper set depend on resolved environment variables. Built in `d777d4721`. |
+| <a id="OQ-HW2"></a>[**OQ-HW2**](#OQ-HW2) — support both pack manifest `host_wrapper = false` and user-scope `host_wrappers` overrides (2026-12-11, owner-directed `YOLO-JAIL-21`) | Pack authors can mark jail-oriented helper CLIs with `host_wrapper = false` on `[[program]]` / `kind: "program"`, while users on a specific machine can exclude any pack or binary — or explicitly re-include a manifest-excluded one — from user-scope config. Built in `d777d4721`. |
+| <a id="OQ-HW3"></a>[**OQ-HW3**](#OQ-HW3) — boolean-or-map `host_wrappers` shape matching `host_floor`, with per-binary fallback (2026-12-11, owner-directed `YOLO-JAIL-21`) | Reuses `packBoolPolicyProblem` and the `yolo config set host_wrappers.<pack> false --user` idiom of `host_floor` and `agent_updates`, while `config.HostWrappersAllows` checks pack name first, then binary name, then manifest `host_wrapper` default, then `"*"`, so single binaries inside multi-program packs can also be targeted without adding a sibling top-level key. Built in `d777d4721`. |
 | <a id="oq-6"></a>[**OQ-6**](#oq-6) — the wrap dir is hardcoded under the existing host state root, not `XDG_DATA_HOME` | This repo follows the XDG *layout* and honors no XDG *variable* anywhere, so honoring one for a single new directory would make it the only path in the tree that moves when the variable is set. A cache dir would be worse: an evicted `PATH` entry is a silently broken `claude`. |
 | <a id="oq-7"></a>[**OQ-7**](#oq-7) — `yolo apply --host` is REMOVED, not deprecated | Three spellings for one operation was the problem, and a deprecation message keeps the third spelling alive. Sweep prose with an allowlist, never with a blind substitution: docs that record what shipped *at the time* must keep the old spelling. |
 | <a id="he-d2"></a>[**HE-D2**](#he-d2) — one cause, one row in `yolo check`'s host wrappers section (2026-09-27, maintainer ruling) | The ruling, verbatim, on a section printing two warnings for one wrapper directory missing from `PATH`: *"also why are ther emultiple wranings? this is very hard to read."* The second warning was the `host_apply_on_launch` row saying the sync cannot fire and pointing at "the rows below" for the fix. The key's state now rides on the row whose cause stops it, and that row still names everything the pair named: the cause, the fix line, the unwrapped bare command, the absolute-path fallback, and that the key is on. "One cause, one row" is the implementer's phrasing of the ruling and applies [report tiers' P1](report-tiers.md#principles), one fact once, to `yolo check`. The same audit applied it to two other `yolo check` findings that counted one cause twice: no container runtime answering, and a Claude OAuth broker missing both of the certificates `--init-ca` mints together. A stopped runtime used to be three rows: a `[WARN]` and a `[FAIL]` with the same start hint in the Container Runtime section, then a Merged Configuration `[FAIL]` saying no runtime was on `PATH`. A missing one was two, "No container runtime installed" and that same Merged Configuration `[FAIL]`. The Container Runtime section's `[FAIL]` is now the one finding, and Merged Configuration prints a dim line pointing back at it. A native runtime named on a host that cannot run it is a different cause and keeps its own `[FAIL]`. A review then found a third: a running jail whose host-services directory is gone printed a `[FAIL]` per loophole, with remedies that disagreed. It is one `[FAIL]` per jail now, naming the directory and the loopholes it takes down. |
@@ -1195,14 +1263,14 @@ explains what each of these is for; this table is the only place the values them
 
 | Value | Setting | Defined in |
 | :--- | :--- | :--- |
-| Opt-in key | `host_wrappers` (boolean or `{ "*" = true, "<pack>" = false }` map, user scope) — **unset DERIVES from `host_management`: on at `"own"`, off otherwise.** An explicit `false` wins; the unset key (`"none"`) does not derive | `config.HostWrappersEnabled`, `config.HostWrappersAllows`, documented by `yolo config-ref` |
+| Opt-in key | `host_wrappers` (boolean or `{ "*" = true, "<pack-or-bin>" = false }` map, user scope) — **unset DERIVES from `host_management`: on at `"own"`, off otherwise.** An explicit `false` wins; the unset key (`"none"`) does not derive | `config.HostWrappersEnabled`, `config.HostWrappersAllows`, documented by `yolo config-ref` |
 | Host wrapper dir | `<host state>/bin/wrap` | `paths.WrapDir`, `paths.WrapDirUnder` |
 | Generated-bin parent | `<host state>/bin` | `paths.GeneratedBinDir` |
 | Jail blocker dir (first on PATH) | `~/.yolo/bin/block` | `entrypoint.BootPath` |
 | Jail launcher dir (second on PATH, ahead of every install prefix) | `~/.yolo/bin/launch` | `entrypoint.BootPath` |
 | Host blocker dir (first on a `yolo host --` child's PATH, when anything is blocked) | `<host state>/bin/block/<digest of the scripts>`, written once and reused | `paths.HostBlockDir`; `cli.composeHostBlockers` |
 | Wrapper body | `exec <yolo> host -- <bin> "$@"`, with a generated-by header; `<yolo>` is the applying yolo's absolute path, spelled as [HE-D14](#he-d14) rules | `hostwrap.BodyFor`, `hostwrap.Spelling`, `cli.hostWrapperYolo` |
-| Wrapper set | every valid bin name a selected pack's `program` contributions install | `hostwrap.Bins` over `Pack.HonoredInstalls` |
+| Wrapper set | every valid bin name a selected pack's `program` contributions install, filtered by manifest `host_wrapper` default and user-scope `host_wrappers` policy | `hostwrap.BinsFiltered` over `Pack.HonoredInstalls`, `Install.HostWrapperDefault`, `config.HostWrappersAllows` |
 | `yolo host` verbs | `apply`, `env`, `wrappers` (**`status` only** — `enable`/`disable` were deleted 2026-09-22 and now refuse), and the `--` exec half | `internal/cli` (`hostMain`) |
 | `yolo host env` formats | `export` (default), `json` | `internal/cli` (`hostEnv`) |
 | Profile flag | `--profile <name>` / `-p <name>`, keying the launched command by its basename, agent or not | `internal/cli` (`parseHostExecFlags`, `effectiveHostProfiles`) |
