@@ -1469,7 +1469,6 @@ func TestBlackboxJSONTreeGNU(t *testing.T) {
 	want := fmt.Sprintf(`[{"pid":%d,"ppid":1,"comm":"sleep","args":"sleep 60"},{"pid":%d,"ppid":%d,"comm":"cat","args":"cat -n <file>"}]`+"\n", root, child, root)
 	if root > child {
 		want = fmt.Sprintf(`[{"pid":%d,"ppid":%d,"comm":"cat","args":"cat -n <file>"},{"pid":%d,"ppid":1,"comm":"sleep","args":"sleep 60"}]`+"\n", child, root, root)
-		pids = c + "," + r
 	}
 	if rc != 0 || string(out) != want {
 		t.Errorf("JSON tree = rc %d\n%s\nwant\n%s\nstderr=%q\nps: %s", rc, out, want, errOut, psInvocations(ps))

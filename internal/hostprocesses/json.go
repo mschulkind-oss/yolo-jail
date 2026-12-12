@@ -329,7 +329,7 @@ func identifyTree(ctx context.Context, secs int, visible map[string]struct{}, d 
 	var ids []jsonID
 	for _, p := range procs {
 		if kept[p.pid] {
-			ids = append(ids, jsonID{pid: p.pid, ppid: p.ppid, comm: p.comm})
+			ids = append(ids, jsonID(p))
 		}
 	}
 	return ids, nil
