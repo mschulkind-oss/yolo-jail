@@ -333,6 +333,26 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 		if floor.OutsideTheFloor(p) {
 			continue
 		}
+		if !hostProvidedByLaunchedFork(progs, cmd0, p) {
+			// A fork this launch does not run: its patch failure must not refuse an unrelated tool
+			// (YOLO-JAIL-58). Its error block is held, and one warning line says it instead.
+			var held strings.Builder
+			quiet := newHostFloor(&held, progs)
+			quiet.PatchBypassCommand = floor.PatchBypassCommand
+			quiet.HoldRefresh = holdRefresh.Load
+			_, _, err := quiet.Ensure(ctx, p)
+			r.settled[p.Bin()] = true
+			var pf *packsrc.PatchFailure
+			if err != nil && errors.As(err, &pf) {
+				fmt.Fprintf(errw, "yolo host: ⚠ %s\n", hostUnrelatedPatchWarning(p, pf))
+				continue
+			}
+			_, _ = io.WriteString(errw, held.String())
+			if err != nil {
+				recordErr(p, err)
+			}
+			continue
+		}
 		_, _, err := floor.Ensure(ctx, p)
 		r.settled[p.Bin()] = true
 		if err != nil {
@@ -454,6 +474,25 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 		"          %s=1 yolo host -- %s\n", list.String(), ways,
 		paths.AllowMissingProgramsEnv, shquote.Join(cmd))
 	return r, 1
+}
+
+// hostProvidedByLaunchedFork reports whether p comes from the same fork as the program cmd0 names,
+// the one a patch failure of p may refuse the launch of. A launch of anything else is not p's to stop.
+func hostProvidedByLaunchedFork(progs []hostfloor.Program, cmd0 string, p hostfloor.Program) bool {
+	run, ok := floorProgram(progs, cmd0)
+	return ok && p.Install.ForkedBy != "" && run.Install.ForkedBy == p.Install.ForkedBy
+}
+
+// hostUnrelatedPatchWarning is the one line a patch failure of a fork the launch does not run
+// leaves: the broken fork, what failed, and the repair.
+func hostUnrelatedPatchWarning(p hostfloor.Program, pf *packsrc.PatchFailure) string {
+	what := "patch series does not apply to upstream"
+	if pf.Kind == packsrc.PatchFailureBuild {
+		what = "patched build failed"
+	}
+	return fmt.Sprintf("fork %s/%s: %s; this launch goes on, only %s's own programs are refused. "+
+		"Repair: run `yolo pack update` to re-fetch the patch branch, then `yolo host -- %s` for the error block",
+		p.Install.ForkedBy, p.Bin(), what, p.Install.ForkedBy, shquote.Quote(p.Bin()))
 }
 
 // formatHostReadinessError strips the redundant "no floor entry [for <bin>]: " prefix when the

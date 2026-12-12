@@ -64,6 +64,9 @@ func hostPatchPreflight(errw io.Writer, packs []*packload.Pack, verb, command, t
 		if !p.Install.IsPatchedFork() || floor.OutsideTheFloor(p) {
 			continue
 		}
+		if target != "" && !hostProvidedByLaunchedFork(progs, target, p) {
+			continue // a launch of a tool this fork does not provide is not the fork's to refuse (YOLO-JAIL-58)
+		}
 		_, err := floor.PreparePatched(ctx, p, false)
 		var failure *packsrc.PatchFailure
 		if !errors.As(err, &failure) {

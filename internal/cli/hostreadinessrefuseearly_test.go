@@ -21,7 +21,7 @@ import (
 // The fixture is a patched fork whose series stops applying, plus a second pack's npm program
 // whose installed copy is due its poll. othercli's poll is counted at the fake registry (an
 // event, not a time), and the registry offers a newer version so the poll would act.
-func refuseEarlyFixture(t *testing.T, otherFirst bool) (*floortest.Dist, hostPackSet) {
+func refuseEarlyFixture(t *testing.T, otherFirst, sibling bool) (*floortest.Dist, hostPackSet) {
 	t.Helper()
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
@@ -41,6 +41,9 @@ func refuseEarlyFixture(t *testing.T, otherFirst bool) (*floortest.Dist, hostPac
 	prepareOpenAIAuthHost = func(hostPrelaunch, io.Writer) (managedOpenAIHostLaunch, error) { return nil, nil }
 	t.Cleanup(func() { prepareOpenAIAuthHost = prev })
 
+	if sibling {
+		addSiblingForkProgram(t, fx)
+	}
 	writeFile(t, filepath.Join(fx.packs, "otherpack", "pack.json"),
 		`{"name":"otherpack","contributes":[{"kind":"program","bin":"othercli","via":"npm","package":"othercli-pkg"}]}`)
 	other := `{"source":"file://` + filepath.Join(fx.packs, "otherpack") + `","name":"otherpack"}`
@@ -62,6 +65,9 @@ func refuseEarlyFixture(t *testing.T, otherFirst bool) (*floortest.Dist, hostPac
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	floor := newHostFloor(io.Discard, floorPrograms(sel.packs))
 	for _, p := range floorPrograms(sel.packs) {
+		if p.Bin() == "tool2" {
+			continue // the sibling's build script makes no tool2: it only stands for a launch of the fork's own
+		}
 		if _, _, err := floor.Ensure(context.Background(), p); err != nil {
 			t.Fatalf("install %s: %v", p.Bin(), err)
 		}
@@ -81,7 +87,7 @@ func refuseEarlyFixture(t *testing.T, otherFirst bool) (*floortest.Dist, hostPac
 	return dist, sel
 }
 
-func TestAKnownPatchRefusalStartsNoOptionalRefreshOfAnotherProgram(t *testing.T) {
+func TestAnotherForksPatchFailureDoesNotHoldAnUnrelatedLaunchsRefresh(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
@@ -93,10 +99,43 @@ func TestAKnownPatchRefusalStartsNoOptionalRefreshOfAnotherProgram(t *testing.T)
 		{"the other program is declared before the failing one", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dist, sel := refuseEarlyFixture(t, tc.otherFirst)
+			dist, sel := refuseEarlyFixture(t, tc.otherFirst, false)
 			polls := len(dist.NpmCalls("view"))
 			var errw strings.Builder
 			_, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{})
+			// YOLO-JAIL-58: the launch is unrelated to the broken fork, so it is warned, not refused,
+			// and the other program's refresh is not held back by it.
+			if rc != 0 {
+				t.Fatalf("an unrelated launch was refused (rc %d):\n%s", rc, errw.String())
+			}
+			if got := len(dist.NpmCalls("view")) - polls; got == 0 {
+				t.Errorf("the unrelated launch did not refresh othercli:\n%s", errw.String())
+			}
+			if !strings.Contains(errw.String(), "yolo host: ⚠ fork forkpack/tool: patch series does not apply") {
+				t.Errorf("the one-line warning is missing:\n%s", errw.String())
+			}
+		})
+	}
+}
+
+// The REFUSE-EARLY call site: a launch of a program the broken fork itself provides (tool2, a sibling
+// of tool) is refused, and the refusal starts no optional registry poll of another program.
+func TestAKnownPatchRefusalOfTheForksOwnLaunchStartsNoOptionalRefreshOfAnotherProgram(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	for _, tc := range []struct {
+		name       string
+		otherFirst bool
+	}{
+		{"the other program is declared after the failing one", false},
+		{"the other program is declared before the failing one", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dist, sel := refuseEarlyFixture(t, tc.otherFirst, true)
+			polls := len(dist.NpmCalls("view"))
+			var errw strings.Builder
+			_, rc := hostReadinessAct(sel.packs, []string{"tool2"}, &errw, &run.ActInterrupt{})
 			if rc == 0 {
 				t.Fatalf("the launch was not refused:\n%s", errw.String())
 			}
