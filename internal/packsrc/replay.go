@@ -352,6 +352,7 @@ func (s *Store) WalkSeries(repo, subdir string, series *Series, list []ListEntry
 		}
 	}
 
+	patchBranch, refetched := series.PatchBranch, false
 	for i, e := range list {
 		r := ReplayResult{Entry: e}
 		probe := ""
@@ -389,8 +390,21 @@ func (s *Store) WalkSeries(repo, subdir string, series *Series, list []ListEntry
 			res.Results = append(res.Results, r)
 			return res
 		}
-		if series.PatchBranch != nil {
-			sc.mergePatchBranch(&r, series.PatchBranch, subdir)
+		if patchBranch != nil {
+			sc.mergePatchBranch(&r, patchBranch, subdir)
+			if r.Conflict != nil && !refetched && !opts.LocalOnly && patchBranch.mirrorRepo() == patchBranch.Repo {
+				// A CONFLICT AGAINST A CACHED PATCH BRANCH may be the cache's, not the branch's: the check
+				// that resolved its commit can be hours old (a settled record is never checked again).
+				// The branch is fetched once per walk before the conflict stands.
+				refetched = true
+				// The walk's identity (series.Digest, the recorded commit) names the cached commit and stays
+				// so: a moved branch is never merged silently under it. The conflict stands, now naming the
+				// newer commit, whose fetch the next resolve picks up.
+				if commit := s.refetchPatchBranch(b, patchBranch); commit != "" && commit != patchBranch.Commit {
+					r.Conflict.Member += " (the branch has moved to " + shortCommit(commit) + " since this check cached " +
+						shortCommit(patchBranch.Commit) + "; run yolo pack update to re-check it)"
+				}
+			}
 		} else {
 			sc.pick(&r, series, commits, subdir, entryTree)
 		}
@@ -914,6 +928,24 @@ func (sc *scratch) pick(r *ReplayResult, series *Series, commits []string, subdi
 		onto, ontoTree = strings.TrimSpace(next), tree
 	}
 	sc.settle(r, onto, ontoTree, subdir)
+}
+
+// refetchPatchBranch fetches the patch branch's own repository into its mirror again and returns the commit
+// its ref now names there, "" when the fetch or the read failed (the cached commit then stands). The caller
+// holds the patch branch's mirror lock, as the walk does.
+func (s *Store) refetchPatchBranch(b budget, pb *SeriesPatchBranch) string {
+	a, err := ParseFrom(pb.Source, "")
+	if err != nil {
+		a = Addr{Raw: pb.Source, Repo: pb.Repo, Ref: pb.Ref}
+	}
+	if step := s.fetchStep(b, pb.Repo, []Addr{a}, fetchMode{always: true, keepTags: true, remoteTracking: true}, time.Now()); step.fetchErr != nil {
+		return ""
+	}
+	_, _, commit, err := s.resolvePatchBranchRef(s.mirrorPath(pb.Repo), pb.Ref, nil)
+	if err != nil {
+		return ""
+	}
+	return commit
 }
 
 // mergePatchBranch merges the patch branch's commit into r.Entry's commit with no work tree — `git merge-tree

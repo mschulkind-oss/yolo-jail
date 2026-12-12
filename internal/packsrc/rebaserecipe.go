@@ -118,6 +118,7 @@ func (r RebaseRecipe) Lines(target ListEntry) []string {
 			"  git fetch " + q(r.Repo) + " " + target.Commit + " && git merge " + target.Commit,
 			"resolve each conflict (edit, git add, git commit), then push the branch:",
 			"  git push origin " + q(r.PatchBranchRef),
+			"if the patch branch was already repaired and pushed, fetch it now: yolo pack update",
 		}
 	}
 	base := r.Base

@@ -225,3 +225,41 @@ func TestAnOldGitRefusesThePatchBranchByName(t *testing.T) {
 		t.Fatalf("under git 2.37.1 the walk = %+v (err %v), want the patch branch refused by name", w, w.Err)
 	}
 }
+
+func TestAWalkRefetchesAStaleCachedPatchBranchBeforeAConflictStands(t *testing.T) {
+	f := newPatchBranchFixture(t)
+	f.release(t, "v1.1.0", map[int]string{11: "eleven"})
+	series, res := f.checkedPatchBranch(t)
+	old := series.PatchBranch.Commit
+	// The patch branch is repaired after the check cached its old commit.
+	commitFile(t, f.patchBranchRepo, "f.txt", thirtyLines(map[int]string{11: "eleven"}))
+	fixed := gitIn(t, f.patchBranchRepo, "rev-parse", "mine")
+	if old == fixed {
+		t.Fatal("fixture did not move the patch branch")
+	}
+	w := f.store.WalkSeries(res.Inputs.Repo, "", series, res.Record.Check.List, WalkOptions{StopOnPatchFailure: true})
+	pf := w.PatchFailure()
+	if pf == nil || pf.Kind != "conflict" || !strings.Contains(pf.Member, shortCommit(fixed)) || !strings.Contains(pf.Member, "yolo pack update") {
+		t.Fatalf("walk failure = %+v, want the conflict to name the re-fetched commit and yolo pack update", pf)
+	}
+	if series.PatchBranch.Commit != old || series.Digest != PatchBranchDigest(old) {
+		t.Fatal("the walk rebound the series identity to a commit it did not record")
+	}
+}
+
+func TestAConflictThatSurvivesTheRefetchStillStands(t *testing.T) {
+	f := newPatchBranchFixture(t)
+	f.release(t, "v1.1.0", map[int]string{11: "eleven"})
+	series, res := f.checkedPatchBranch(t)
+	w := f.store.WalkSeries(res.Inputs.Repo, "", series, res.Record.Check.List, WalkOptions{StopOnPatchFailure: true})
+	if pf := w.PatchFailure(); pf == nil || pf.Kind != "conflict" {
+		t.Fatalf("walk failure = %+v, want the conflict to stand when the branch did not move", pf)
+	}
+}
+
+func TestThePatchBranchRepairHintNamesYoloPackUpdate(t *testing.T) {
+	r := RebaseRecipe{Repo: "https://example.test/up.git", PatchBranchRepo: "https://example.test/pb.git", PatchBranchRef: "mine", Dir: "pb"}
+	if got := strings.Join(r.Lines(ListEntry{Commit: "abc"}), "\n"); !strings.Contains(got, "yolo pack update") {
+		t.Fatalf("patch branch repair lines = %q, want yolo pack update named", got)
+	}
+}
