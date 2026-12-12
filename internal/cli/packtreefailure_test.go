@@ -12,6 +12,7 @@ import (
 	"io"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -79,9 +80,66 @@ func TestAFailedPackTreeBuildIsRefusedWithItsLogAndRetry(t *testing.T) {
 	if !strings.Contains(out, "Retry: `yolo pack build fx`") {
 		t.Errorf("the launch's warning does not name the retry:\n%s", out)
 	}
-	// A launch that STARTS after the failure builds again, with no back-off (BG-D13).
+	// A launch that starts within the back-off TTL does not build again (BG-D13), and says how to.
+	reason, _ = slot()
+	if runs != 1 {
+		t.Errorf("the next launch ran %d build jails in all, want it backed off", runs)
+	}
+	for _, want := range []string{"`yolo pack build fx`", "next commit"} {
+		if !strings.Contains(reason, want) {
+			t.Errorf("the back-off reason does not name %q:\n%s", want, reason)
+		}
+	}
+	// Past the TTL (injected clock), it builds again.
+	now := time.Now().Add(packTreeBackoffTTL + time.Second)
+	prevNow := packTreeNow
+	packTreeNow = func() time.Time { return now }
+	t.Cleanup(func() { packTreeNow = prevNow })
 	if _, _ = slot(); runs != 2 {
-		t.Errorf("the next launch ran %d build jails in all, want a second build", runs)
+		t.Errorf("after the TTL the launch ran %d build jails in all, want a second build", runs)
+	}
+}
+
+// BG-D13: the back-off is per (source, tree digest, recipe, platform) and the explicit build and a
+// new digest bypass it. The clock is injected; nothing sleeps.
+func TestAPackTreeBackoffIsPerIdentityAndBypassed(t *testing.T) {
+	f, digest := packTreeBuildFixture(t, "exit 3")
+	runs := 0
+	withFakeCaptureJail(t, failingPackTreeJail(t, &runs))
+	base := time.Now()
+	now := base
+	prevNow := packTreeNow
+	packTreeNow = func() time.Time { return now }
+	t.Cleanup(func() { packTreeNow = prevNow })
+	jail := func(staging string, b forkBuild, s captureStreams) int { return forkBuildRunJail(staging, b, s, false) }
+	launch := buildMode{lock: pidlock.Mode{Wait: true, Bound: time.Minute}, runJail: jail}
+	b := forkBuild{Fork: f, Commit: digest, Platform: "linux/amd64"}
+
+	if _, err := buildFork(b, launch, io.Discard, io.Discard, false); err == nil || runs != 1 {
+		t.Fatalf("first launch: %v, %d runs", err, runs)
+	}
+	now = base.Add(packTreeBackoffTTL - time.Second)
+	_, err := buildFork(b, launch, io.Discard, io.Discard, false)
+	var bo packTreeBackoff
+	if !errors.As(err, &bo) || runs != 1 {
+		t.Fatalf("launch inside the TTL: %v, %d runs, want a back-off and no build", err, runs)
+	}
+	// A refused launch does not extend the window: the record keeps its time.
+	if rec := backedOffPackTreeFailure(b, base); rec == nil || !rec.Time.Equal(base) {
+		t.Errorf("the back-off rewrote the failure record: %+v", rec)
+	}
+	// Another tree digest is another identity: it builds.
+	other := b
+	other.Commit = strings.Repeat("d", len(digest))
+	if _, err := buildFork(other, launch, io.Discard, io.Discard, false); errors.As(err, &bo) {
+		t.Errorf("a new tree digest was backed off: %v", err)
+	}
+	// The explicit build (its own afterLock, as `yolo pack build` sets) bypasses the record.
+	explicit := launch
+	explicit.afterLock = func() (*capture.Entry, error, bool) { return nil, nil, false }
+	before := runs
+	if _, err := buildFork(b, explicit, io.Discard, io.Discard, false); errors.As(err, &bo) || runs != before+1 {
+		t.Errorf("the explicit build: %v, %d runs, want it to build", err, runs-before)
 	}
 }
 
@@ -129,7 +187,12 @@ func TestAPackTreeWaiterTakesTheWinnersFailure(t *testing.T) {
 		t.Errorf("the waiter ran %d build jails, want none: it takes the winner's result", runs)
 	}
 
-	// A launch that STARTS after the failure takes the lock at once, and builds again.
+	// A launch that STARTS after the failure takes the lock at once, and builds again once the
+	// back-off TTL has passed (injected clock).
+	later := time.Now().Add(packTreeBackoffTTL + time.Second)
+	prevNow := packTreeNow
+	packTreeNow = func() time.Time { return later }
+	t.Cleanup(func() { packTreeNow = prevNow })
 	if _, err := buildFork(b, mode, io.Discard, io.Discard, false); err == nil || errors.As(err, &adopted) || runs != 1 {
 		t.Errorf("a launch after the failure: %v, %d jail runs, want its own build", err, runs)
 	}
@@ -228,5 +291,56 @@ func TestAPackTreeBuildSkippedForARefusedSealNamesThePrebuiltOptIn(t *testing.T)
 	}
 	if !strings.Contains(skipped, ".prebuilt true --user`") || !strings.Contains(skipped, "linux/amd64") {
 		t.Errorf("the skipped build's refusal does not name the prebuilt opt-in:\n%s", skipped)
+	}
+}
+
+// BG-D13 / the store path: consecutive and concurrent launches of ONE (source, tree digest, recipe,
+// platform) admit once. The first builds; every later launch, serial or waiting on the lock at the
+// same moment, finds the admitted entry under the lock and runs no build jail. Red if a launch stops
+// re-reading the store once it holds the lock, or the admitted key differs from the looked-up one.
+func TestIdenticalPackTreeLaunchesAdmitOnce(t *testing.T) {
+	f, digest := packTreeBuildFixture(t, "true")
+	var mu sync.Mutex
+	runs := 0
+	inner := fakePackBuildJail(t, &runs, 0)
+	withFakeCaptureJail(t, func(o run.Options) int { mu.Lock(); defer mu.Unlock(); return inner(o) })
+	b := forkBuild{Fork: f, Commit: digest, Platform: "linux/amd64"}
+	mode := buildMode{lock: pidlock.Mode{Wait: true, Bound: time.Minute}, runJail: func(staging string, b forkBuild,
+		s captureStreams) int {
+		return forkBuildRunJail(staging, b, s, false)
+	}}
+	const launches = 6
+	keys := make([]string, launches)
+	errs := make([]error, launches)
+	var wg sync.WaitGroup
+	for i := 0; i < launches; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			e, err := buildFork(b, mode, io.Discard, io.Discard, false)
+			if err == nil {
+				keys[i] = e.Key
+			}
+			errs[i] = err
+		}()
+	}
+	wg.Wait()
+	for i := range errs {
+		if errs[i] != nil || keys[i] == "" || keys[i] != keys[0] {
+			t.Fatalf("launch %d: key %q, err %v (first key %q)", i, keys[i], errs[i], keys[0])
+		}
+	}
+	if runs != 1 {
+		t.Fatalf("%d concurrent identical launches ran %d build jails, want 1", launches, runs)
+	}
+	// Consecutive launches afterwards hit the store.
+	for i := 0; i < 2; i++ {
+		e, err := buildFork(b, mode, io.Discard, io.Discard, false)
+		if err != nil || e.Key != keys[0] {
+			t.Fatalf("later launch %d: %v, key %v", i, err, e)
+		}
+	}
+	if runs != 1 {
+		t.Errorf("later launches ran build jails: %d runs in all, want 1", runs)
 	}
 }

@@ -452,8 +452,11 @@ func packTreeRetry(f packload.Fork) string { return "`yolo pack build " + f.Pack
 
 // packTreeFailure is the record a pack-tree build that failed leaves beside its build lock, read by a
 // launch that WAITED on that lock: BG-D13, the waiter takes the winner's result, a failure included,
-// rather than repeating a failing build. A launch that took the lock without waiting reads no record,
-// so one starting after a failure builds again, with no back-off. A success removes it.
+// rather than repeating a failing build. A success removes it.
+//
+// A launch that took the lock without waiting also reads it: one starting within packTreeBackoffTTL
+// of the record takes it, without building (the back-off of BG-D13), and one after the TTL builds again. The record is per build identity, so a new tree digest or recipe is another
+// record; `yolo pack build` reads none (its own afterLock) and so always builds.
 type packTreeFailure struct {
 	PID   int       `json:"pid"`
 	Time  time.Time `json:"time"`
@@ -461,6 +464,13 @@ type packTreeFailure struct {
 	// Log is the failed build's own log, "" when it had none (a build no launch reported).
 	Log string `json:"log,omitempty"`
 }
+
+// packTreeBackoffTTL is how long after a failed pack-tree build a launch refuses the same build
+// identity without building it (BG-D13).
+const packTreeBackoffTTL = 5 * time.Minute
+
+// packTreeNow is the clock the back-off reads, a variable so a test injects it.
+var packTreeNow = time.Now
 
 // packTreeFailurePath is where b's failure record lives: beside its build lock, so it is per build
 // identity (source, digest, recipe and platform), as the lock is.
@@ -489,7 +499,11 @@ func recordPackTreeOutcome(b forkBuild, mode buildMode, err error) {
 			log = l
 		}
 	}
-	rec := packTreeFailure{PID: os.Getpid(), Time: time.Now(), Error: err.Error(), Log: log}
+	var backedOff packTreeBackoff
+	if errors.As(err, &backedOff) {
+		return // the earlier record stands; this launch only honored it
+	}
+	rec := packTreeFailure{PID: os.Getpid(), Time: packTreeNow(), Error: err.Error(), Log: log}
 	data, merr := json.Marshal(rec)
 	if merr != nil {
 		return
@@ -524,6 +538,34 @@ func (e packTreeWaitedFailure) Error() string {
 	return fmt.Sprintf("the build it waited for (pid %d's, another launch) failed: %s", e.rec.PID, e.rec.Error)
 }
 
+// packTreeBackoff is a launch's refusal to repeat a build that failed within packTreeBackoffTTL
+// (BG-D13). It names the bypasses: the explicit build and a changed source.
+type packTreeBackoff struct {
+	rec   packTreeFailure
+	pack  string
+	until time.Time
+}
+
+func (e packTreeBackoff) Error() string {
+	return fmt.Sprintf("the same build failed at %s (%s); not retried until %s — retry now with `yolo pack build %s`, "+
+		"or change the pack's source (the next commit builds at once)",
+		e.rec.Time.Format(time.RFC3339), e.rec.Error, e.until.Format(time.RFC3339), e.pack)
+}
+
+// backedOffPackTreeFailure is b's failure record when it is younger than the back-off TTL at now,
+// else nil.
+func backedOffPackTreeFailure(b forkBuild, now time.Time) *packTreeFailure {
+	data, err := os.ReadFile(packTreeFailurePath(b))
+	if err != nil {
+		return nil
+	}
+	var rec packTreeFailure
+	if json.Unmarshal(data, &rec) != nil || now.Sub(rec.Time) >= packTreeBackoffTTL || rec.Time.After(now.Add(time.Minute)) {
+		return nil
+	}
+	return &rec
+}
+
 // packTreeAfterLock is a pack-tree build's re-read once its lock is held, in place of the plain hit
 // check: the entry the build it waited for admitted, or that build's failure when it waited and the
 // winner failed. With neither, the act builds.
@@ -535,6 +577,9 @@ func packTreeAfterLock(b forkBuild, store *capture.Store, waited bool, since tim
 		if rec := waitedPackTreeFailure(b, since); rec != nil {
 			return nil, packTreeWaitedFailure{rec: *rec}, true
 		}
+	}
+	if rec := backedOffPackTreeFailure(b, packTreeNow()); rec != nil {
+		return nil, packTreeBackoff{rec: *rec, pack: b.Fork.Pack, until: rec.Time.Add(packTreeBackoffTTL)}, true
 	}
 	return nil, nil, false
 }
@@ -553,6 +598,10 @@ func failureLog(err error, own string) string {
 	var adopted packTreeWaitedFailure
 	if errors.As(err, &adopted) {
 		return adopted.rec.Log
+	}
+	var backedOff packTreeBackoff
+	if errors.As(err, &backedOff) {
+		return backedOff.rec.Log
 	}
 	return own
 }
