@@ -31,6 +31,7 @@ import (
 )
 
 const approveUsage = `Usage: yolo approve [request] [--for <duration> | --deny [--note <text>]]
+       yolo approve <prompt> [--accept-json <json> | --decline | --cancel]
        yolo approve --revoke <grant|w-entry|c-entry|all> [--workspace <path>]
        yolo approve --json [--ended]
        yolo approve --watch [--json]
@@ -130,6 +131,10 @@ development. --ended also lists requests, grants and working-set entries that
 ended within the store's 7 days, as --json --ended does. That history stays in
 memory only.
 
+A prompt from outside yolo is listed apart, tagged EXTERNAL PROMPT or IN-JAIL PROMPT. Answering
+one grants no host capability, and passwords or secrets do not belong in one. Answer it in a
+terminal, or with --accept-json <object> ({} for a URL), --decline or --cancel.
+
 Exit codes: 0 done. 1 the store could not be read or written. 2 usage.
 3 the request is already decided. 4 no request, grant or entry has that id
 (or, with --workspace, that workspace path).
@@ -145,6 +150,7 @@ Examples:
   yolo approve r-<id> --deny
   yolo approve r-<id> --deny --note "use the release branch"
   yolo approve r-<id> --deny --note=--json
+  yolo approve r-<id> --accept-json '{"name":"x"}'
   yolo approve --revoke w-<id>
   yolo approve --revoke c-<id>       # names the config file to edit instead
   yolo approve --revoke all
@@ -262,6 +268,8 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 		return approveExitUsage
 	}
 	var request, revoke, workspace, pickJail, pickPane string
+	var acceptJSON string
+	acceptSeen, declineSeen, cancelSeen := false, false, false
 	var d brokerstore.Decision
 	var removed string // the first removed answer flag given (GB-D28, OQ-GW2)
 	forSeen, forSession, noteSeen, asJSON, ended, watch, workspaceSeen, pick, jailSeen, paneSeen := false, false, false, false, false, false, false, false, false, false
@@ -269,7 +277,7 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 		a := args[i]
 		name, value, eq := strings.Cut(a, "=")
 		switch name {
-		case "--for", "--revoke", "--workspace", "--jail", "--pane":
+		case "--for", "--revoke", "--workspace", "--jail", "--pane", "--accept-json":
 			if !eq {
 				i++
 				if i >= len(args) {
@@ -278,6 +286,12 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 				value = args[i]
 			}
 			switch name {
+			case "--accept-json":
+				if acceptSeen {
+					return fail(fmt.Errorf("specify --accept-json only once"))
+				}
+				acceptSeen, acceptJSON = true, value
+				continue
 			case "--revoke":
 				if revoke != "" || value == "" {
 					return fail(fmt.Errorf("name one grant, one working-set entry, or all for --revoke"))
@@ -342,6 +356,15 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 				return fail(fmt.Errorf("the note must be at most %d characters; shorten the feedback and try again", brokerstore.MaxDenialNoteRunes))
 			}
 			noteSeen, d.DenialNote = true, value
+		case "--decline", "--cancel":
+			if eq {
+				return fail(fmt.Errorf("%s takes no value", name))
+			}
+			if name == "--decline" {
+				declineSeen = true
+			} else {
+				cancelSeen = true
+			}
 		case "--deny":
 			if eq || d.Deny {
 				return fail(fmt.Errorf("specify --deny once, without a value"))
@@ -389,7 +412,7 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 	}
 	// The answers to one request exclude each other: Deny, Allow for a time.
 	answers := 0
-	for _, seen := range []bool{d.Deny, forSeen} {
+	for _, seen := range []bool{d.Deny, forSeen, acceptSeen, declineSeen, cancelSeen} {
 		if seen {
 			answers++
 		}
@@ -402,6 +425,25 @@ func approveAllWithDiagnostics(ctx context.Context, args []string, inJail bool, 
 		return approveExitUsage
 	}
 	d.Via = approveVia(request, os.Getenv)
+	if request != "" && revoke == "" && !watch && !asJSON {
+		q, s, found, err := findRequestAny(stores, request)
+		if err != nil {
+			return approveFailure(err, errs)
+		}
+		if found && q.IsElicitation() {
+			a := elicitAnswer{acceptJSON: acceptJSON, hasJSON: acceptSeen, deny: d.Deny, forSeen: forSeen, note: noteSeen, via: d.Via}
+			switch {
+			case declineSeen:
+				a.action = brokerstore.ActionDecline
+			case cancelSeen:
+				a.action = brokerstore.ActionCancel
+			}
+			return approveElicitation(s, q, a, out, errs)
+		}
+	}
+	if acceptSeen || declineSeen || cancelSeen {
+		return fail(fmt.Errorf("--accept-json, --decline and --cancel answer a prompt from outside yolo, and %q is not one", request))
+	}
 	if request != "" && !d.Deny {
 		source, found, err := pendingRequestSource(stores, request)
 		if err != nil {
@@ -921,6 +963,9 @@ func printTimedOffers(out io.Writer, store *brokerstore.Store, snap brokerstore.
 
 func printApproveList(out io.Writer, snap brokerstore.Snapshot) {
 	for _, r := range snap.Requests {
+		if r.IsElicitation() {
+			continue
+		}
 		fmt.Fprintf(out, "%s  %s  jail %s  set %s  [%s]  repo %s: %s\n", termsafe.Visible(r.ID), termsafe.Visible(r.State), termsafe.Visible(r.Jail), termsafe.Visible(r.Set), termsafe.Visible(r.Workspace), termsafe.Visible(r.Repo), shquote.JoinDisplay(r.Argv))
 		if r.Digest != "" || r.StdinDigest != "" {
 			fmt.Fprintf(out, "    action identity: command %s; stdin SHA-256 %s\n", termsafe.Visible(r.Digest), termsafe.Visible(r.StdinDigest))
@@ -934,6 +979,7 @@ func printApproveList(out io.Writer, snap brokerstore.Snapshot) {
 			fmt.Fprintf(out, "    your on_request failed, so you may not have been notified: %s (its output: `yolo approve --json`)\n", termsafe.Visible(r.HookFailure))
 		}
 	}
+	printElicitations(out, snap.Requests)
 	for _, g := range snap.Grants {
 		state := "live"
 		if !g.Ended.IsZero() {
@@ -1034,7 +1080,7 @@ func mergedStateWithEnded(stores []*brokerstore.Store, snaps []brokerstore.Snaps
 			sv = s.StateView(snaps[i])
 		}
 		for j := range sv.Requests {
-			sv.Requests[j].Answers = requestAnswersForStore(s, sv.Requests[j].State)
+			sv.Requests[j].Answers = requestAnswersForStore(s, sv.Requests[j].State, sv.Requests[j].Kind)
 		}
 		v.Requests = append(v.Requests, sv.Requests...)
 		v.Grants = append(v.Grants, sv.Grants...)
@@ -1046,8 +1092,12 @@ func mergedStateWithEnded(stores []*brokerstore.Store, snaps []brokerstore.Snaps
 // requestAnswersForStore returns the live answer keys yolo approve accepts for a request in s
 // (HA-D5): "once", "for", "deny". Non-pending requests carry no answers; deny-only sources
 // carry only "deny"; allow-once-only sources without per-resource entries omit "for".
-func requestAnswersForStore(s *brokerstore.Store, state string) []string {
-	if state != "pending" {
+//
+// A pending elicitation prompt carries none: it grants nothing, so "once", "for" and "deny" do
+// not apply, and it is answered by `yolo approve <id>` with --accept-json, --decline or
+// --cancel, never from a front end's host-grant keys.
+func requestAnswersForStore(s *brokerstore.Store, state, kind string) []string {
+	if state != "pending" || kind == brokerstore.KindElicitationForm || kind == brokerstore.KindElicitationURL {
 		return nil
 	}
 	if s == nil || s.Revalidate == nil || (s.ApprovalStatus != "" && s.ApprovalStatus != "selected") {
@@ -1137,7 +1187,7 @@ func approveWatchWithDiagnostics(ctx context.Context, stores []*brokerstore.Stor
 				now := time.Now().UTC()
 				evView := s.EventView(ev, now)
 				if evView.Request != nil {
-					evView.Request.Answers = requestAnswersForStore(s, evView.Request.State)
+					evView.Request.Answers = requestAnswersForStore(s, evView.Request.State, evView.Request.Kind)
 				}
 				emit(evView, now.Format(time.RFC3339)+" "+s.Summary(ev))
 			}, func(err error) {

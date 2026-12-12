@@ -371,6 +371,9 @@ func writePickScreen(w io.Writer, banner, jailFilter string, reqs []brokerstore.
 		if slices.Contains(cur.Answers, "deny") {
 			keys = append(keys, "[d] deny")
 		}
+		if cur.Kind != "" && cur.Kind != brokerstore.KindHostGrant {
+			keys = append(keys, "answer in a terminal: yolo approve "+termsafe.Visible(cur.ID))
+		}
 		keys = append(keys, "[g] jump to pane", "[q/Esc] close")
 		b.WriteString(strings.Join(keys, "  ") + "\r\n")
 	}
