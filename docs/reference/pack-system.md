@@ -26,6 +26,9 @@ covers:
   - internal/entrypoint/hostoverlayprune.go
   - internal/cli/applyhostprune.go
   - internal/cli/applyhostoverlaykeys.go
+  - internal/cli/applyhostskills.go
+  - internal/cli/check/packs.go
+  - internal/hostskills/compose.go
   - internal/entrypoint/hostrevert.go
   - internal/agentcfg/
   - internal/render/fieldset.go
@@ -67,7 +70,10 @@ graduated in on 2026-12-03, leaving a stub at
 its one open question (`OQ-B`). The settled body of `pack-files-for-agent-state.md`
 (`packs/agy`'s `agents` tree slot, `FS-D6` skip-by-default addressing, the foreign-parent
 warning across `pack lint`/`check`/launch/`host apply`, `bootDarwin`'s stop-on-layout-failure
-ruling, and `FS-D1`–`FS-D11`, verified against `79103c6d4`) graduated in on 2026-12-05. UNMEASURED:
+ruling, and `FS-D1`–`FS-D11`, verified against `79103c6d4`) graduated in on 2026-12-05. Grouped,
+actionable skill name collision refusals (`SCM-D1`–`SCM-D3`, built in `a6d8e0797`, `02aa54e0c`,
+and `ec2644713`) graduated in on 2026-12-12 from `docs/design/skill-collision-message.md` and its
+companion plan. UNMEASURED:
 no apply over a non-empty `synced/` bucket on a real host is recorded; the fence and the notice
 are pinned by tests that drive a real apply over fixtures.
 MEASURED in CI at `7ad8358c`
@@ -1783,11 +1789,17 @@ The user-config sub-question of the fence's ruling is settled:
 
 > [!WARNING]
 > **A delivered-name collision between two packs is FATAL at `yolo check`, at `yolo host apply`
-> and at a jail launch**, naming both entries, both source paths, and the step for its kind
-> ([pack-name clashes](#pack-name-clashes)): two bare entries delivering one name
-> → give one a namespace (`bare = false`) or rename your own skill; two names that hyphenate alike
-> → choose a different namespace; two packs of one namespace delivering one name → select only
-> one, the source author's defect. Two entries given one namespace word, or one `files` landing,
+> and at a jail launch**, naming every affected destination, every contending entry, its display
+> source path, and the concrete `yolo` CLI step for its kind
+> ([pack-name clashes](#pack-name-clashes)): identical collisions across destinations collapse
+> into one grouped refusal entry (`hostskills.GroupCollisions`, [`SCM-D1`](#SCM-D1)); two bare
+> entries delivering one name → give one a namespace with the exact `yolo config set ...` command
+> (`NamespaceStep`), remove one pack with `yolo pack remove <pack>`, or rename your own local
+> skill ([`SCM-D2`](#SCM-D2)); two names that hyphenate alike → choose a different namespace; two
+> packs of one namespace delivering one name → select only one, the source author's defect. Source
+> paths show pack-relative slash paths (`skills/<name>`) for non-local packs instead of internal
+> SHA cache paths, and `~`-shortened editable paths for local packs (`Pack.DisplaySourcePath`,
+> [`SCM-D3`](#SCM-D3)). Two entries given one namespace word, or one `files` landing,
 > are refused the same way. **yolo never renames anything to resolve a clash**, because no name
 > may depend on what else is selected ([PN-D3](#PN-D3)). An intentional
 > override and an accidental clash are the same declaration, so yolo cannot tell them apart and
@@ -4526,10 +4538,10 @@ anything to resolve a clash** ([P3 (pack naming)](#pn-p3)); the skills half is
 | :--- | :--- | :--- |
 | two entries with one namespace word, or one `files` landing | two repositories named `tools`; `local/acme` beside source `acme` | `namespace = "…"` on either entry |
 | two delivered names that hyphenate alike | namespace `a-b` with skill `c`, namespace `a` with skill `b-c` | a different namespace for either |
-| two bare entries ship one skill, or a bare entry ships a shipped skill's name | a bare `review` beside another bare `review`; a yolo release that starts shipping a name a bare entry uses | give one entry a namespace (`bare = false`), or rename the user's own skill |
+| two bare entries ship one skill, or a bare entry ships a shipped skill's name | a bare `review` beside another bare `review`; a yolo release that starts shipping a name a bare entry uses | exact `yolo config set ...` (`NamespaceStep`) to give one entry a namespace, `yolo pack remove <pack>` for a removable pack, or rename your own skill in a local pack, then `yolo check` ([`SCM-D2`](#SCM-D2)) |
 | two packs in one namespace ship one skill | `acme/tools` and `acme/lint` both ship `review` | select only one; the defect is the source author's ([PN-D6](#PN-D6)) |
 | one pack ships two names its namespace delivers alike | `Review_It` and `review-it`, both `acme-review-it` | rename all but one in the pack, or list it bare with the exact `yolo config set` line |
-| a whole wrapped plugin's inner skill meets another pack's skill at an agent that lists plugin skills bare | pi or Copilot sees the plugin's inner `review` beside another `review` | give the other pack a namespace if it is bare, or remove one of the two |
+| a whole wrapped plugin's inner skill meets another pack's skill at an agent that lists plugin skills bare | pi or Copilot sees the plugin's inner `review` beside another `review` | exact `yolo config set ...` (`NamespaceStep`) on the other bare pack, `yolo pack remove <pack>`, or rename your own local skill, then `yolo check` ([`SCM-D2`](#SCM-D2)) |
 
 These refusals are between selected packs. A pack skill named like one of yolo's built-in skills
 is not one of them: layer priority holds, the workspace below the built-in skills below shared
@@ -4537,6 +4549,44 @@ packs below the local pack, so the pack's copy wins in a jail
 ([the workspace layer](agent-briefings.md#the-workspace-layer)). Identical skill content under one
 name is not a clash. A third party's names are namespaced by a word the user chose or accepted, so
 two third-party packs cannot clash unless the user marked one bare.
+
+<a id="grouped-skill-collision-refusals"></a>
+
+**Grouped, actionable skill collision refusals (`SCM-D1`–`SCM-D3`).** Three pure stages keep
+skill collision refusals concise, uniform, and free of internal storage paths across launch,
+`yolo host apply`, and `yolo check`:
+
+- **Grouping across destinations ([`SCM-D1`](#SCM-D1)):** `hostskills.Collisions(dests)` remains
+  the pure per-destination detector, while `hostskills.GroupCollisions(cols)` collapses collisions
+  that share the same colliding `Name`, canonical ordered `Claims` sequence, and computed
+  resolution `Step` into one `CollisionGroup` holding sorted unique `Dirs`, ordered by `Name` then
+  first `Dir`. Collisions with differing claims or steps across destinations stay separate (for
+  example a wrapped plugin's inner skill colliding at `pi` and `copilot` while Claude Code
+  namespaces it away). All three refusal surfaces — `hostskills.CollisionError` (launch, attach,
+  `RenderHostSkills`, `ComposeInto`), `reportSkillCollisions` (`internal/cli/applyhostskills.go`),
+  and `yolo check` (`internal/cli/check/packs.go`) — count `len(groups)` with singular/plural
+  grammar and print each `CollisionGroup.Message()` once.
+- **Concrete CLI-verb next steps ([`SCM-D2`](#SCM-D2)):** `internal/packsrc/naming.go` computes
+  `NamespaceStep` when a non-shipped pack is resolved bare: `scope.source.AcceptNamesStep()`
+  (`yolo config set pack_sources.<key>.bare false --user`) when `[pack_sources.<key>]` sets
+  `bare = true`, and `entryBareStep(origin, ref.Name, table, false)`
+  (`yolo config set packs[<i>].bare false --user`) when the entry sets `bare = true` (empty for
+  shipped packs, which take `shipped_skill_prefix`, and for the conventional `local` pack).
+  `NamespaceStep` flows beside `BareStep` through `packsrc.PackReference` → `config.PackEntry` →
+  `packload.Pack` (and `packload.PackTreeRecord` so an attach reading `pack-trees/.live` preserves
+  the exact command) → `jailcontent.PackSkillSource` / `hostskills.Layer` → `hostskills.Claim`,
+  together with `Local bool`. `Collision.step()` emits concrete `yolo` commands (`NamespaceStep` /
+  `yolo config set ...`, `yolo pack remove <pack>`) plus local-skill rename guidance where
+  applicable, ending with `then run \`yolo check\``, and never offers retired remedies (`RENAME`,
+  `skills_tier`, `/<pack>:<skill>`).
+- **Pack-relative display paths ([`SCM-D3`](#SCM-D3)):** `Pack.DisplaySourcePath(path, home)`
+  formats source paths for `PackLayer` (`Layer.SourceOf`): non-local packs (`!p.Local || p.Official`
+  — fetched git packs and embedded/shipped packs) return pack-relative slash paths
+  (`skills/<name>`, trying `p.Root` then `p.SourceRoot`) so internal storage paths
+  (`packs/trees/<sha>`, `embedded-packs/<hash>`, `pack-trees/<id>`) never leak into user-facing
+  refusals; local non-official packs (`file://` packs and `~/.config/yolo-jail/local`) return
+  `packsrc.TildePath(p.SourcePath(path), home)`. `Pack.SourcePath` stays unchanged for non-display
+  callers.
 
 <a id="renaming-a-source"></a>
 
@@ -5449,6 +5499,9 @@ in the config-overlay comments (R2, R3) it means the R1–R5 table below, never
 | <a id="FS-D11"></a><a id="OQ-FS5"></a>[**FS-D11**](#FS-D11) ([`OQ-FS5`](#OQ-FS5), *designer decision*, 2026-12-03, reversible by the owner) — **retired: no `/Users/_yolojail` dangling-link housekeeping in `yolo check` or `yolo prune`** | Neither macOS-user mode lays workspace links in `/Users/_yolojail` after slice 12a (`MMP-D25`), and owner ruling [`OQ-MM4`](../design/macos-user-model.md#OQ-MM4) forbids migrating, cleaning up, or announcing the old account once launches move. |
 | <a id="n6-copilot-bundle-lesson"></a>**N6** (pack-host-management plan, 2026-08-02) — inspect the installed agent bundle and issue tracker rather than trusting vendor docs alone | A docs-only pass got three facts wrong about GitHub Copilot CLI (v1.0.48): whether it reads `.claude/skills`, whether plugin skills are namespaced, and whether `github/copilot-cli#1766` was closed. Grepping the installed bundle (`app.js`) showed `.claude-plugin/plugin.json` discovery, `pluginName:name` invocation namespacing, and bare-name collision deduplication. |
 | <a id="OQ-R25"></a>[**OQ-R25**](#OQ-R25) (owner ruling, 2026-12-03) — **convergent `files` render pruning is already implemented across host (`26f4706b8`), container (`8c85066b2`), and macOS-user notches; close Req #25 with no further change** ([the host copy converges](#host-files-converge)) | Host apply and the `yolo host --` apply gate retire unchanged orphans from the ownership record and name changed ones (`hostfilesretire.go`), while jail launches bind only the current set and retire and disclose dropped mountpoints via `preparePackFiles`. |
+| <a id="SCM-D1"></a>[**SCM-D1**](#SCM-D1) (*designer decision from operator request*, 2026-12-08, reversible by the owner) — **group identical `hostskills.Collision` entries across destinations via pure `GroupCollisions` and route `CollisionError`, `yolo host apply`, and `yolo check` through it** ([grouped skill collision refusals](#grouped-skill-collision-refusals)) | One colliding skill delivered to N agent directories is one conflict between packs, not N repeated errors; keying by `(Name, Claims, Step)` collapses identical collisions with sorted unique `Dirs` while keeping differing claims or steps separate (`02aa54e0c`, `ec2644713`). |
+| <a id="SCM-D2"></a>[**SCM-D2**](#SCM-D2) (*designer decision from operator request*, 2026-12-08, reversible by the owner) — **compute `NamespaceStep` in `internal/packsrc`, thread it through `config`/`packload`/`packtreerecord`/`jailcontent`/`hostskills`, and emit concrete `yolo` CLI verbs in collision steps** ([grouped skill collision refusals](#grouped-skill-collision-refusals)) | Replaces hand-edit `bare = false` advice with exact `yolo config set ...` commands (distinguishing source-level vs entry-level `bare = true`), `yolo pack remove <pack>`, and local-skill rename guidance, preserving `NamespaceStep` across attach via `PackTreeRecord` (`a6d8e0797`, `02aa54e0c`, `ec2644713`). |
+| <a id="SCM-D3"></a>[**SCM-D3**](#SCM-D3) (*designer decision from operator request*, 2026-12-08, reversible by the owner) — **add `Pack.DisplaySourcePath` for `PackLayer` so non-local packs show pack-relative slash paths and local packs show `~`-shortened editable paths** ([grouped skill collision refusals](#grouped-skill-collision-refusals)) | Keeps internal cache and staging paths (`packs/trees/<sha>`, `embedded-packs/<hash>`, `pack-trees/<id>`) out of user-facing skill collision refusals while leaving `Pack.SourcePath` unchanged for non-display callers (`a6d8e0797`, `02aa54e0c`, `ec2644713`). |
 
 ## Current values
 

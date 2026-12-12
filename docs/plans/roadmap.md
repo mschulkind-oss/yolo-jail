@@ -238,12 +238,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `PUPPETEER_EXECUTABLE_PATH` when unset, without overwriting user overrides or touching minimal
     images or non-container backends.
 
-31. [Concise, grouped, and actionable skill name collision refusals (`SCM-D1`–`SCM-D3`)](../design/skill-collision-message.md#decision-ledger) —
-    build [the companion plan](../design/skill-collision-message-plan.md) (`t1`–`t3`): group identical
-    skill name collisions across agent skill directories into one refusal entry across launch,
-    `yolo host apply`, and `yolo check`, replace hand-edit `bare = false` advice with concrete `yolo` CLI
-    verbs (`NamespaceStep`, `yolo pack remove`), and show pack-relative paths for non-local packs instead
-    of internal SHA cache paths.
+31. [Concise, grouped, and actionable skill name collision refusals](../reference/pack-system.md#grouped-skill-collision-refusals) ([`SCM-D1`](../reference/pack-system.md#SCM-D1)–[`SCM-D3`](../reference/pack-system.md#SCM-D3)) —
+    built (`a6d8e0797`, `02aa54e0c`, `ec2644713`) and graduated into
+    [`pack-system.md`](../reference/pack-system.md#grouped-skill-collision-refusals) (2026-12-12):
+    group identical skill name collisions across agent skill directories into one refusal entry
+    across launch, `yolo host apply`, and `yolo check`, replace hand-edit `bare = false` advice
+    with concrete `yolo` CLI verbs (`NamespaceStep`, `yolo pack remove`), and show pack-relative
+    paths for non-local packs instead of internal SHA cache paths (`SCM-D1`–`SCM-D3`, designer
+    decisions from operator request, 2026-12-08, reversible by the owner).
 
 32. [Parallel build progress UI — per-build sections, short names, and boot boilerplate filtering (`BUI-D1`–`BUI-D8`)](../design/parallel-build-progress-ui.md#4-decision-ledger) —
     `DECIDED` (designer decisions from 2026-12-10 grounded in owner UX feedback, reversible by the owner):
