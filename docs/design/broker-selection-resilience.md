@@ -2,8 +2,8 @@
 title: "Keep transient pack and config blips from flipping core brokers to selection unknown"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
-next: "Build Tasks bsr1..bsr6 in docs/design/broker-selection-resilience-plan.md (BSR-D1–BSR-D5 plus OQ-BSR1)"
+stage: BUILT
+next: "None: built; graduate to a system reference when convenient"
 tags: [broker, git-broker, github-broker, approvals, packs, reliability, security, v0.22]
 summary: "Diagnoses why transient unrelated-pack or config-edit blips strip standing authority from shipped git/github brokers and hide the failing pack in yolo approve / yolo history. Settles bounded retry outside broker store locks and atomic config/lockfile writes (BSR-D1), local-clone fallback alignment with ID-14 (BSR-D2), exact-cause surfacing on the final line of yolo approve and in yolo history (BSR-D3), and OQ-BSR1 (apply every syntactically valid manifest, isolate running brokers from unrelated unreadable manifests, and fall back to the last known-good pre-edit user config on live-broker hot-reload syntax errors)."
 vantage:
@@ -12,7 +12,7 @@ vantage:
 
 # Keep transient pack and config blips from flipping core brokers to selection unknown
 
-**Status:** 2026-12-09 (audited at `d4170e8d1853a`; verified against `a75881de4`). Decided; nothing built yet. [BSR-D1](#BSR-D1)–[BSR-D5](#BSR-D5) are settled as designer decisions (reversible by the owner) and [OQ-BSR1](#OQ-BSR1) is ruled by the owner (2026-12-08), extending [ID-14](../reference/git-broker.md#ID-14).
+**Status:** 2026-12-09 (symbols re-verified against `e7cc5b490`). Built: `ErrUserConfigSyntax`, `isTransientAuthorityReadErr`, `skippableUnreadablePack`, `EnableLiveUserConfigFallback` and `FailureLineMax` exist at HEAD. The file:line anchors below describe the pre-build diagnosis at `a75881de4` and may have moved. [BSR-D1](#BSR-D1)–[BSR-D5](#BSR-D5) are settled as designer decisions (reversible by the owner) and [OQ-BSR1](#OQ-BSR1) is ruled by the owner (2026-12-08), extending [ID-14](../reference/git-broker.md#ID-14).
 
 > **In short.** Broker authority reads re-evaluate user config and every selected pack on every request, so a transient read, lock, or local-clone blip in an unrelated pack currently strips standing authority from shipped `git`/`github` brokers — and `yolo approve`'s two-line stderr layout drops the failing pack's name and error before `yolo history` records the hook failure.
 
