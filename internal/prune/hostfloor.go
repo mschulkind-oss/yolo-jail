@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostlease"
 )
 
 // PruneHostFloor reclaims what an interrupted install left in the HOST AGENT FLOOR
@@ -35,7 +36,12 @@ func PruneHostFloor(dir string, apply bool) (bytesRemoved int64, itemsRemoved in
 // reading it can break that session.
 func PruneHostFloorRetained(dir string, apply bool) (bytesRemoved int64, itemsRemoved int, names []string, err error) {
 	f := &hostfloor.Floor{Dir: dir}
-	retained := f.RetainedVersions()
+	var retained []hostfloor.RetainedVersion
+	for _, v := range f.RetainedVersions() {
+		if busy, _ := hostlease.Busy(v.Path); !busy { // a leased version is in use: never listed
+			retained = append(retained, v)
+		}
+	}
 	if len(retained) == 0 {
 		return 0, 0, nil, nil
 	}
@@ -56,4 +62,31 @@ func PruneHostFloorRetained(dir string, apply bool) (bytesRemoved int64, itemsRe
 		names = append(names, v.Bin+"/"+filepath.Base(v.Path))
 	}
 	return bytesRemoved, len(removed), names, rerr
+}
+
+// PruneHostFloorLeased is the AUTOMATIC, lease-gated reclaim of superseded host-floor program
+// versions (BGC-D2), the sibling of PruneHostFloorRetained (the explicit cleanup that removes
+// legacy pre-lease versions too). It keeps the served version, the HostSnapshotKeep-1 newest
+// superseded ones, any version a host session holds a lease on, and every pre-lease directory
+// (hostfloor.Floor.ReclaimSuperseded). An unreadable record declines with its error and removes
+// nothing. apply=false reports without touching disk.
+func PruneHostFloorLeased(dir string, apply bool) (bytesRemoved int64, itemsRemoved int, names []string, err error) {
+	f := &hostfloor.Floor{Dir: dir}
+	cands, err := f.ReclaimSuperseded(HostSnapshotKeep-1, false)
+	if err != nil || len(cands) == 0 {
+		return 0, 0, nil, err
+	}
+	sizes := make(map[string]int64, len(cands))
+	for _, v := range cands {
+		sizes[v.Path] = dirSizeBytes(v.Path)
+	}
+	removed := cands
+	if apply {
+		removed, err = f.ReclaimSuperseded(HostSnapshotKeep-1, true)
+	}
+	for _, v := range removed {
+		bytesRemoved += sizes[v.Path]
+		names = append(names, v.Bin+"/"+filepath.Base(v.Path))
+	}
+	return bytesRemoved, len(removed), names, err
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
@@ -158,4 +159,174 @@ func SessionStagingNames(agentsDir, sessionsBase string) (names map[string]struc
 		}
 	}
 	return names, true
+}
+
+// StaleAgentSubdirGrace is the floor under which PruneStaleAgentSubdirsGuarded keeps an entry: a
+// launch staging into its <cname>/ dir restamps what it writes, and one hour covers a launch whose
+// container has not started yet (BGC-D3).
+const StaleAgentSubdirGrace = time.Hour
+
+// LiveMountSourceSet returns every host path a live container binds into itself, and whether that
+// could be determined. known is false when the runtime was not enumerable (live.Known false) or one
+// live container could not be inspected: a caller then sweeps nothing, because the mount it cannot
+// see might be the one that would be removed (P1).
+func LiveMountSourceSet(rt string, live runtime.LiveSet, run RunFunc) (map[string]bool, bool) {
+	if !live.Known {
+		return nil, false
+	}
+	names := make([]string, 0, len(live.Names))
+	for name := range live.Names {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	sources := map[string]bool{}
+	for _, name := range names {
+		if rt == "container" {
+			res := run([]string{"container", "inspect", name}, inspectTimeout)
+			if !res.Ran || res.RC != 0 {
+				return nil, false
+			}
+			mounts, ok := runtime.MountsFromContainerInspectJSON(res.Stdout)
+			if !ok {
+				return nil, false
+			}
+			for _, m := range mounts {
+				if m.Source != "" {
+					sources[m.Source] = true
+				}
+			}
+			continue
+		}
+		res := run([]string{rt, "inspect", "--format", "{{json .Mounts}}", name}, inspectTimeout)
+		if !res.Ran || res.RC != 0 {
+			return nil, false
+		}
+		mounts, ok := mountsArrayFrom(res.Stdout)
+		if !ok {
+			return nil, false
+		}
+		for _, m := range mounts {
+			if src, _ := m["Source"].(string); src != "" {
+				sources[src] = true
+			}
+		}
+	}
+	return sources, true
+}
+
+// PruneStaleAgentSubdirsGuarded sweeps the crashed-launch leftovers INSIDE each active
+// <agentsDir>/<cname>/ (BGC-D3): the whole-dir sweep (PruneOrphanAgentStagingGuarded) spares a
+// <cname>/ whose container is live or tracked, so a jail killed hard and restarted under the same
+// name strands its old staging there. Three places, the dir name being `known` (live, tracked or a
+// session's) — an unknown name is the orphan sweep's whole-dir case:
+//
+//   - pack-trees/<old> and its `<old>.forks.json` / `<old>.digests.json` sidecars: kept when the
+//     tree is the one `.live` names, when a live container mounts the tree (or anything inside it),
+//     or when modified within grace. `.live` and `.live-launch` are never removed. A `.live` that
+//     exists and cannot be read declines the whole <cname>/ pack-trees.
+//   - home/<old>: kept when a live container mounts it (or inside it) or within grace.
+//   - .discard/<old>: removed once past grace (a crashed `yolo internal discard-rm`'s batch).
+//
+// FAIL-CLOSED (P1): liveKnown or sessionsKnown false, or mountsKnown false, removes nothing.
+// mountSources is LiveMountSourceSet's answer. Each removal runs under guard, which rechecks the
+// entry is still past grace and, for a pack tree, still not named by `.live`.
+// Returns (bytesRemoved, entriesRemoved, removed as "<cname>/<subdir>/<entry>").
+func PruneStaleAgentSubdirsGuarded(agentsDir string, known map[string]struct{}, mountSources map[string]bool,
+	liveKnown, sessionsKnown, mountsKnown bool, grace time.Duration, apply bool, now time.Time, guard Guard,
+) (bytesRemoved int64, removed int, removedNames []string) {
+	removedNames = []string{}
+	if !liveKnown || !sessionsKnown || !mountsKnown {
+		return 0, 0, removedNames
+	}
+	cnames, err := os.ReadDir(agentsDir)
+	if err != nil {
+		return 0, 0, removedNames
+	}
+	for _, c := range cnames {
+		if _, active := known[c.Name()]; !active {
+			continue
+		}
+		cdir := filepath.Join(agentsDir, c.Name())
+		if st, err := os.Lstat(cdir); err != nil || !st.IsDir() {
+			continue
+		}
+		for _, sub := range []string{"pack-trees", "home", ".discard"} {
+			subDir := filepath.Join(cdir, sub)
+			if st, err := os.Lstat(subDir); err != nil || !st.IsDir() {
+				continue
+			}
+			liveTree := ""
+			if sub == "pack-trees" {
+				raw, rerr := os.ReadFile(filepath.Join(subDir, ".live"))
+				if rerr != nil && !os.IsNotExist(rerr) {
+					continue // a .live that cannot be read proves nothing is unused
+				}
+				liveTree = strings.TrimSpace(string(raw))
+			}
+			entries, err := os.ReadDir(subDir)
+			if err != nil {
+				continue
+			}
+			for _, e := range entries {
+				name := e.Name()
+				if sub == "pack-trees" && strings.HasPrefix(name, ".live") {
+					continue
+				}
+				entry := filepath.Join(subDir, name)
+				treeName := strings.TrimSuffix(strings.TrimSuffix(name, ".forks.json"), ".digests.json")
+				stale := func() bool {
+					st, err := os.Lstat(entry)
+					if err != nil || now.Sub(st.ModTime()) < grace {
+						return false
+					}
+					if sub == "pack-trees" {
+						cur := liveTree
+						if raw, rerr := os.ReadFile(filepath.Join(subDir, ".live")); rerr == nil {
+							cur = strings.TrimSpace(string(raw))
+						} else if !os.IsNotExist(rerr) {
+							return false
+						}
+						if cur != "" && cur == treeName {
+							return false
+						}
+					}
+					return true
+				}
+				if !stale() || (sub != ".discard" && mountedUnder(entry, mountSources)) {
+					continue
+				}
+				size := dirSizeBytes(entry)
+				if apply {
+					gone := false
+					guard.Do(stale, func() { gone = packsrc.RemoveSealedSkillTree(agentsDir, entry) == nil })
+					if !gone {
+						continue
+					}
+				}
+				bytesRemoved += size
+				removed++
+				removedNames = append(removedNames, filepath.Join(c.Name(), sub, name))
+			}
+		}
+	}
+	sort.Strings(removedNames)
+	return bytesRemoved, removed, removedNames
+}
+
+// mountedUnder reports whether a live container mounts path or anything inside it. Both the path
+// and its symlink-resolved spelling are compared.
+func mountedUnder(path string, sources map[string]bool) bool {
+	spellings := []string{filepath.Clean(path)}
+	if r, err := filepath.EvalSymlinks(path); err == nil && r != spellings[0] {
+		spellings = append(spellings, r)
+	}
+	for src := range sources {
+		src = filepath.Clean(src)
+		for _, p := range spellings {
+			if src == p || strings.HasPrefix(src, p+string(filepath.Separator)) {
+				return true
+			}
+		}
+	}
+	return false
 }

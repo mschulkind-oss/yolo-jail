@@ -20,7 +20,10 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostlease"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostpath"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostwrap"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
@@ -1196,6 +1199,12 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 			defer hostSession.End()
 		}
 	}
+	// THE VERSION LEASES (BGC-D2): a shared lock on the floor version this launch runs and on every
+	// linked patched-extension version, held for the program's life, so the lease-gated reclaim
+	// keeps what a session reads. Taken after the links this launch wrote; the exec path hands
+	// them to the program below, every other path releases them when it returns.
+	leases := acquireHostLeases(target)
+	defer leases.Close()
 	// THE LAUNCH-OWNED SERVICES (docs/reference/host-notch-services.md §4.4): started after the
 	// agent resolved on PATH and after the prelaunch, so a missing agent starts nothing and the
 	// OpenAI login exists before the bridge asks for a view; the agent starts only once each
@@ -1354,6 +1363,10 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	if err := hostSession.KeepAcrossExec(); err != nil {
 		fmt.Fprintf(errw, "yolo host: could not hand this launch's session lock to %s (%v), so `yolo ps` "+
 			"will not list it once it starts.\n", cmd[0], err)
+	}
+	if err := leases.KeepAcrossExec(); err != nil {
+		fmt.Fprintf(errw, "yolo host: could not hand this launch's version leases to %s (%v), so a "+
+			"background cleanup may remove the versions it runs on.\n", cmd[0], err)
 	}
 	trace.log.HandedOver("exec")
 	if err := hostSyscallExec(target, argv, environ); err != nil {
@@ -4737,4 +4750,33 @@ func noteHostOmittedWorkspacePacks(errw io.Writer) {
 		fmt.Fprintf(errw, "yolo host: pack %s (from %s) is omitted at the host — run `yolo pack add %s` to add it to your user config\n",
 			ref.Name, ref.File, ref.Name)
 	}
+}
+
+// acquireHostLeases takes the shared version leases (hostlease) of a host launch of target: the
+// host-floor install directory its launcher serves and each patched-extension version the files
+// ownership record links. A lease that cannot be taken is skipped: the version then stays
+// unprotected only against a reclaim that never touches a pre-lease directory, so a launch is never
+// refused for it.
+func acquireHostLeases(target string) hostlease.Leases {
+	var out hostlease.Leases
+	take := func(dir string) {
+		if l, err := hostlease.Acquire(dir); err == nil {
+			out = append(out, l)
+		}
+	}
+	if dir, ok := (&hostfloor.Floor{Dir: paths.HostFloorDir()}).ServedLauncherVersionDir(target); ok {
+		take(dir)
+	}
+	if man, err := hostskills.LoadManifest(hostSkillsManifestPath()); err == nil {
+		seen := map[string]bool{}
+		for dest := range man.Entries {
+			link, lerr := os.Readlink(dest)
+			if lerr != nil || hostTreeLinkSlug(dest) == "" || seen[link] || !isDir(link) {
+				continue
+			}
+			seen[link] = true
+			take(link)
+		}
+	}
+	return out
 }

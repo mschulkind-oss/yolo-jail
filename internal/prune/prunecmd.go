@@ -1365,6 +1365,57 @@ func Run(opts Options) int {
 		}
 	}
 
+	// --- Stale staging inside active agent staging dirs ---
+	// The pack-trees, home skeletons and discard batches a crashed launch left inside an
+	// AGENTS_DIR/<cname> whose container is still live or tracked (BGC-D3). Same known set and
+	// tri-state as the orphan sweep above, plus the live containers' mount sources: a tree or
+	// skeleton a live jail mounts is never stale.
+	if !opts.NoBuildRoots {
+		p.line("")
+		p.line("[bold]Stale staging inside active agent dirs[/bold]  [dim](pack-trees, home, .discard past 1h)[/dim]")
+		sessionNames, sessionsKnown := SessionStagingNames(opts.AgentsDir(), paths.HostServicesBase(paths.IsMacOS))
+		var mountSources map[string]bool
+		mountsKnown := false
+		if macosUser {
+			mountsKnown = true // no container runtime: the sessions are the whole live set
+		} else if live.Known {
+			mountSources, mountsKnown = LiveMountSourceSet(rt, live, opts.Exec)
+		}
+		switch {
+		case !macosUser && !live.Known:
+			p.line(fmt.Sprintf("  [dim]skipped — could not enumerate running jails (%s); declining to sweep[/dim]", rt))
+			p.line(runtimeDeclineNextStep(rt))
+			decline()
+		case !sessionsKnown:
+			p.line("  [dim]skipped — could not list the host-services sessions; declining to sweep[/dim]")
+			p.line(sessionsDeclineNextStep())
+			decline()
+		case !mountsKnown:
+			p.line(fmt.Sprintf("  [dim]skipped — could not read a running jail's mounts from %s; declining to sweep[/dim]", rt))
+			p.line(runtimeDeclineNextStep(rt))
+			decline()
+		default:
+			known := TrackedContainerNames(opts.ContainerDir())
+			for name := range live.Names {
+				known[name] = struct{}{}
+			}
+			for name := range sessionNames {
+				known[name] = struct{}{}
+			}
+			b, n, names := PruneStaleAgentSubdirsGuarded(opts.AgentsDir(), known, mountSources, true, true, true,
+				StaleAgentSubdirGrace, apply, opts.Now(), nil)
+			if n > 0 {
+				p.line(fmt.Sprintf("  %s: %s across %s entr(ies)", verb(apply, "would remove", "removed"), FmtBytes(b), fmtComma(n)))
+				for _, name := range names {
+					p.line("    • " + name)
+				}
+			} else {
+				p.line("  [dim]none[/dim]")
+			}
+			totalSaved += b
+		}
+	}
+
 	// --- Orphaned per-jail state ---
 	// The lock files, logs, owner files, current-image pointers and approval records one
 	// container name leaves under global storage (orphancname.go has the rules). Same

@@ -401,7 +401,7 @@ func cachePurgeCovers(seg string) bool {
 // deleted would otherwise keep claiming one forever.
 var stateReclaimers = map[string]Reclaimer{
 	"captures": {Func: "capture.PruneSupersededCaptures", Detail: "newest per program", Trigger: "yolo prune --apply; post-launch slot, daily"},
-	"agents":   {Func: "PruneOrphanAgentStaging", Detail: "liveness-gated", Trigger: "yolo prune --apply"},
+	"agents":   {Func: "PruneOrphanAgentStaging", Detail: "liveness-gated; stale pack-trees/home/.discard entries inside an active <cname>/ go past a 1h floor (PruneStaleAgentSubdirsGuarded)", Trigger: "yolo prune --apply"},
 	"build":    {Func: "PruneOrphanImageRoots", Detail: "+ legacy build roots, dangling out-links", Trigger: "yolo prune --apply"},
 	"home":     {Func: "PruneShadowedHome", Detail: "overlay-masked seeds", Trigger: "yolo prune --apply"},
 	// ⚠ "keep 3 generations" is true of the STAMPED buckets — the skills/files/briefing/
@@ -430,7 +430,7 @@ var stateReclaimers = map[string]Reclaimer{
 	// program's current and previous version, and `yolo host apply --assert` removes an entry no
 	// selected pack delivers (hostfloor.Floor.Reconcile) — so prune's reach is only what a killed
 	// install left, lock-gated.
-	"host-floor": {Func: "PruneHostFloor", Detail: "interrupted installs, lock-gated; each program keeps current + previous, deselected ones go at `yolo host apply --assert` under host_management \"own\", and by hand under \"none\" (`yolo check` names the command)", Trigger: "yolo prune --apply"},
+	"host-floor": {Func: "PruneHostFloorLeased", Detail: "automatic reclaim (not yet scheduled): superseded versions beyond the newest 2, lease-gated (a version a host session holds is kept; pre-lease directories are kept); `yolo prune --apply` also removes pre-lease and retained versions and interrupted installs (PruneHostFloorRetained, PruneHostFloor); deselected programs go at `yolo host apply --assert` under host_management \"own\"", Trigger: "yolo prune --apply"},
 	// The Homebrew tap programs store (paths.TapProgramsDir; docs/reference/private-tap-programs.md PT-D3, PT-D6):
 	// content-addressed binaries fetched host-side via the user's brew. Keeps current + previous per
 	// (formula, platform) plus every digest recorded beside a live jail's `.live` marker.
@@ -458,7 +458,7 @@ var stateReclaimers = map[string]Reclaimer{
 			"ones once superseded %dd and no live macos-user session predates that; nothing else here is reclaimed",
 			prune.CopilotPkgKeep, int(prune.CopilotPkgGrace.Hours()/24)),
 		Trigger: "macos-user's `yolo prune --apply`; post-launch slot of a macos-user launch, daily"},
-	"host-trees": {Detail: "all admitted versions of each selected patched extension are retained because host-session liveness is untracked; a dropped extension's copies go at `yolo host apply --assert` under host_management \"own\", all versions go at `yolo host apply --revert`", Trigger: "yolo host apply --assert"},
+	"host-trees": {Func: "PruneHostTreesLeased", Detail: "automatic reclaim (not yet scheduled): unlinked versions beyond the newest 2, lease-gated (a version a host session holds is kept; pre-lease directories are kept); `yolo prune --apply` also removes pre-lease unlinked versions (PruneHostTrees); a dropped extension's copies go at `yolo host apply --assert` under host_management \"own\", all versions at `yolo host apply --revert`", Trigger: "yolo prune --apply"},
 	paths.SealedBuildCacheLeaf: {
 		Func:    "PurgeSealedBuildCache",
 		Detail:  "go-build, go-mod, npm, pnpm-store, uv, and cargo caches older than --cache-age",

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/hostlease"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
 
@@ -1227,5 +1228,27 @@ func TestAPreparedSelectionOnAWarmFloorIsBoundedByTheInstallTimeout(t *testing.T
 	}
 	if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
 		t.Fatalf("a prepared check longer than the poll bound failed the launch: %v", err)
+	}
+}
+
+// TestAnInstallLeavesALeaseFileAndServedLauncherVersionDirNamesIt pins BGC-D2's creation site: a
+// new install directory carries the lease file a host session later holds, and the launcher's
+// served version (the directory a launch leases) is that directory.
+func TestAnInstallLeavesALeaseFileAndServedLauncherVersionDirNamesIt(t *testing.T) {
+	w := newWorld(t)
+	w.publish("opencode-ai", "1.2.3", "bin=opencode")
+	st, _, err := w.floor.Ensure(context.Background(), npmProgram("opencode", "opencode", "opencode-ai"))
+	if err != nil || st.Record == nil {
+		t.Fatalf("Ensure = %v, %v", st.Record, err)
+	}
+	if !hostlease.Has(st.Record.Dir) {
+		t.Errorf("install dir %s has no %s", st.Record.Dir, hostlease.FileName)
+	}
+	dir, ok := w.floor.ServedLauncherVersionDir(w.floor.Launcher("opencode"))
+	if !ok || dir != filepath.Clean(st.Record.Dir) {
+		t.Errorf("ServedLauncherVersionDir = %q, %v; want %q", dir, ok, st.Record.Dir)
+	}
+	if _, ok := w.floor.ServedLauncherVersionDir("/usr/bin/opencode"); ok {
+		t.Error("a target outside the floor's bin dir must lease nothing")
 	}
 }

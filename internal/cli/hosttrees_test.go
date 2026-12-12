@@ -20,6 +20,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -28,10 +29,12 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostlease"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"golang.org/x/sys/unix"
 )
 
 // listTreeForAgent adds an agent pack declaring `tool` and its `tool/settings` surface to the
@@ -1010,4 +1013,66 @@ func TestNoteRetainedHostTreeVersionsPointsToYoloPrune(t *testing.T) {
 		strings.Contains(got, "host apply --revert") {
 		t.Errorf("unexpected retained host-tree notice:\n%s", got)
 	}
+}
+
+// BGC-D2's call site: at the exec a host launch holds a shared lease on the patched-extension
+// version it linked and has made that lease inheritable, and the version was materialized with a
+// lease file. Red if hostExec stops calling acquireHostLeases or KeepAcrossExec.
+func TestAHostLaunchHoldsALeaseOnTheLinkedTreeVersionAcrossTheExec(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	fx := newTreeFixture(t, `"f.txt"`)
+	fx.listTreeForAgent(t)
+	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true`)
+	stubBins(t, "tool")
+	got := captureHostExec(t)
+	var busyAtExec, inheritable bool
+	var version string
+	orig := hostSyscallExec
+	hostSyscallExec = func(target string, argv, env []string) error {
+		link, _ := os.Readlink(fx.link())
+		version = link
+		busyAtExec, _ = hostlease.Busy(link)
+		inheritable = leaseDescriptorSurvivesExec(t)
+		return orig(target, argv, env)
+	}
+	blockGateSurvey(t)
+	var errw bytes.Buffer
+	if rc := hostExec(nil, []string{"tool"}, io.Discard, &errw, nil); rc != 0 || !got.execed {
+		t.Fatalf("`yolo host -- tool`: rc=%d execed=%v\n%s", rc, got.execed, errw.String())
+	}
+	if !hostlease.Has(version) {
+		t.Errorf("version %s was materialized without a lease file", version)
+	}
+	if !busyAtExec {
+		t.Errorf("no shared lease was held on %s at the exec", version)
+	}
+	if !inheritable {
+		t.Error("the lease descriptor is still close-on-exec at the exec: the program would drop it")
+	}
+	if busy, _ := hostlease.Busy(version); busy {
+		t.Error("the lease outlived a launch that did not exec (it must be closed on return)")
+	}
+}
+
+// leaseDescriptorSurvivesExec reports whether any open descriptor of this process names a
+// `.lease` file and is not close-on-exec.
+func leaseDescriptorSurvivesExec(t *testing.T) bool {
+	t.Helper()
+	fds, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Skipf("no /proc/self/fd: %v", err)
+	}
+	for _, fd := range fds {
+		target, err := os.Readlink(filepath.Join("/proc/self/fd", fd.Name()))
+		if err != nil || filepath.Base(target) != hostlease.FileName {
+			continue
+		}
+		n, _ := strconv.Atoi(fd.Name())
+		if flags, err := unix.FcntlInt(uintptr(n), unix.F_GETFD, 0); err == nil && flags&unix.FD_CLOEXEC == 0 {
+			return true
+		}
+	}
+	return false
 }

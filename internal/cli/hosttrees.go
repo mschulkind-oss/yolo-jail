@@ -54,6 +54,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostlease"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -753,6 +754,9 @@ func materializeHostTree(f packload.Fork, entry *capture.Entry, version string) 
 		_ = os.RemoveAll(tmp)
 		return fmt.Errorf("copying %s's build: %w", f.Label(), err)
 	}
+	// THE VERSION'S LEASE (BGC-D2), made before the rename so a published version always has one;
+	// without it the version stays legacy, which no automatic reclaim touches.
+	_ = hostlease.Create(tmp)
 	if err := os.Rename(tmp, version); err != nil {
 		_ = os.RemoveAll(tmp)
 		return err

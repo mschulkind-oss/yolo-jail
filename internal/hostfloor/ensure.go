@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostlease"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
@@ -734,6 +735,10 @@ func (f *Floor) installSelected(ctx context.Context, p Program, patched *Patched
 	rec.Bin, rec.Pack, rec.Via, rec.Declared, rec.Dir = bin, p.Pack, activeVia, activeDeclared, dir
 	rec.Installed = f.now().UTC()
 	rec.Checked = rec.Installed
+	// THE VERSION'S LEASE (BGC-D2), before the marker so a complete directory always has one: a
+	// host session holds it shared, and the lease-gated reclaim keeps a version it is held on. A
+	// failure to create it leaves the directory legacy, which no automatic reclaim touches.
+	_ = hostlease.Create(dir)
 	if err := os.WriteFile(filepath.Join(dir, completeMarker), nil, 0o600); err != nil {
 		_ = os.RemoveAll(dir)
 		return nil, err

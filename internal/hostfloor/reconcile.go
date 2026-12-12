@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/hostlease"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
@@ -241,6 +243,10 @@ func (f *Floor) RemoveRetainedVersions() ([]RetainedVersion, error) {
 			continue
 		}
 		for _, v := range f.retainedOf(bin) {
+			// A version a host session holds a lease on is in use whatever the caller confirmed.
+			if busy, _ := hostlease.Busy(v.Path); busy {
+				continue
+			}
 			if err := os.RemoveAll(v.Path); err != nil {
 				lk.release()
 				return removed, err
@@ -325,4 +331,94 @@ func treeBytes(root string) int64 {
 		return nil
 	})
 	return total
+}
+
+// ServedLauncherVersionDir is the install directory the record behind target serves, when target is
+// this floor's launcher for a program: the version a host launch of target runs on, which that
+// launch leases (hostlease). ok is false for any other target or an unreadable record.
+func (f *Floor) ServedLauncherVersionDir(target string) (dir string, ok bool) {
+	if filepath.Dir(target) != filepath.Clean(f.BinDir()) {
+		return "", false
+	}
+	rec, err := f.readRecord(filepath.Base(target))
+	if err != nil || rec == nil || rec.Dir == "" {
+		return "", false
+	}
+	return filepath.Clean(rec.Dir), true
+}
+
+// ReclaimSuperseded is the AUTOMATIC reclaim of superseded install directories (BGC-D2): per
+// program it keeps the served version (never listed), the newest keepSuperseded retained versions
+// by completion-marker time, and any version a host session holds a lease on (hostlease.Busy). A
+// version with no lease file predates the lease and is kept: nothing proves no session reads it.
+// That is the difference from RemoveRetainedVersions, the explicit cleanup, which removes them.
+//
+// FAIL-CLOSED: when any program's record exists but cannot be read, the whole reclaim declines and
+// returns that error with nothing removed. A program whose install lock is held is skipped.
+// apply=false lists what it would remove.
+func (f *Floor) ReclaimSuperseded(keepSuperseded int, apply bool) ([]RetainedVersion, error) {
+	bins := f.binsIn("programs")
+	for _, bin := range bins {
+		if _, err := f.readRecord(bin); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	var removed []RetainedVersion
+	for _, bin := range bins {
+		lk, err := acquire(f.lockPath(bin), false, nil)
+		if err != nil {
+			continue
+		}
+		cands, err := f.supersededCandidates(bin, keepSuperseded)
+		if err == nil {
+			for _, v := range cands {
+				if apply {
+					if rerr := os.RemoveAll(v.Path); rerr != nil {
+						err = rerr
+						break
+					}
+				}
+				removed = append(removed, v)
+			}
+		}
+		lk.release()
+		if err != nil {
+			return removed, err
+		}
+	}
+	return removed, nil
+}
+
+func (f *Floor) supersededCandidates(bin string, keep int) ([]RetainedVersion, error) {
+	rec, err := f.readRecord(bin)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	type ranked struct {
+		v RetainedVersion
+		t time.Time
+	}
+	var all []ranked
+	for _, v := range f.retainedOf(bin) {
+		if rec != nil && filepath.Clean(rec.Dir) == v.Path {
+			continue
+		}
+		var t time.Time
+		if st, serr := os.Stat(filepath.Join(v.Path, completeMarker)); serr == nil {
+			t = st.ModTime()
+		}
+		all = append(all, ranked{v, t})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].t.After(all[j].t) })
+	var out []RetainedVersion
+	for i, r := range all {
+		if i < keep || !hostlease.Has(r.v.Path) {
+			continue
+		}
+		if busy, known := hostlease.Busy(r.v.Path); busy || !known {
+			continue
+		}
+		out = append(out, r.v)
+	}
+	return out, nil
 }
