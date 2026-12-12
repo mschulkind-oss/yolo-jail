@@ -4,7 +4,7 @@ date: 2026-12-08
 tags: [plan, skills, packs, cli, ux, errors]
 summary: "Tree-grounded implementation hand-off for concise, grouped, and actionable skill name collision refusals (SCM-D1–SCM-D3)."
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Tasks t1–t3 in order: packsrc/packload NamespaceStep and display source paths, hostskills grouping and concrete CLI-verb step formatting, and caller/test updates"
 depends-on:

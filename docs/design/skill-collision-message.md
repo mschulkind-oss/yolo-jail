@@ -2,7 +2,7 @@
 title: "Concise, grouped, and actionable skill name collision refusals"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Implement SCM-D1–SCM-D3 per skill-collision-message-plan.md across internal/packsrc, internal/config, internal/packload, internal/hostskills, internal/jailcontent, and internal/cli"
 tags: [skills, packs, cli, ux, errors]
 summary: "Group identical skill name collisions across agent skill directories into one refusal entry, replace hand-edit config advice with concrete yolo CLI verbs derived from pack resolution, and show pack-relative paths for non-local packs instead of internal SHA cache paths."
