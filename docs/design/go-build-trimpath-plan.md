@@ -4,7 +4,7 @@ date: 2026-12-11
 tags: [plan, gate, tillr, performance, go, caching]
 summary: "Single-task implementation hand-off to add -trimpath to tools/gate/checks/go-build.json, add scripts/test-go-build-check.py, and wire it into Justfile lint-ci."
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Task t1 to add scripts/test-go-build-check.py (red first), update tools/gate/checks/go-build.json to pass -trimpath, and wire the test into Justfile lint-ci"
 depends-on:

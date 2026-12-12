@@ -2,7 +2,7 @@
 title: "Share Go build cache across worktrees in go-build with -trimpath"
 date: 2026-12-11
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Execute Task t1 in go-build-trimpath-plan.md to add -trimpath to tools/gate/checks/go-build.json, add scripts/test-go-build-check.py, and wire it into Justfile lint-ci"
 tags: [gate, tillr, performance, go, caching]
 summary: "Pass -trimpath in tools/gate/checks/go-build.json so isolated lane worktrees share Go build cache entries, matching test-fast and go-affected-test.py, and pin the check with a regression test in Justfile lint-ci."
