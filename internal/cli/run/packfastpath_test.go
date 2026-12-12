@@ -175,8 +175,9 @@ func TestSnapshotDegradesWhenLinkOrStoreFails(t *testing.T) {
 	}
 
 	// A corrupt sidecar is a miss, restaged in full.
-	o = &Options{snapshotDir: filepath.Join(t.TempDir(), "snaps")}
-	t.Cleanup(func() { removeReadOnlyTree(o.snapshotDir) })
+	corruptSnaps := filepath.Join(t.TempDir(), "snaps")
+	o = &Options{snapshotDir: corruptSnaps}
+	t.Cleanup(func() { removeReadOnlyTree(corruptSnaps) })
 	if _, err := o.snapshotStage(gitStageRequest(t, src, filepath.Join(t.TempDir(), "a"))); err != nil {
 		t.Fatal(err)
 	}
@@ -201,8 +202,9 @@ func TestSnapshotDegradesWhenLinkOrStoreFails(t *testing.T) {
 	}
 
 	// A failing hardlink falls back to a copy.
-	o = &Options{snapshotDir: filepath.Join(t.TempDir(), "snaps")}
-	t.Cleanup(func() { removeReadOnlyTree(o.snapshotDir) })
+	linkSnaps := filepath.Join(t.TempDir(), "snaps")
+	o = &Options{snapshotDir: linkSnaps}
+	t.Cleanup(func() { removeReadOnlyTree(linkSnaps) })
 	if _, err := o.snapshotStage(gitStageRequest(t, src, filepath.Join(t.TempDir(), "a"))); err != nil {
 		t.Fatal(err)
 	}

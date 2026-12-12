@@ -115,7 +115,7 @@ func TestBootStepSpansAreNotNamedByTheHost(t *testing.T) {
 // maintainer's slow launches measured.
 func TestEverySlowPhaseIsWiredToAProgressLine(t *testing.T) {
 	for file, wants := range map[string][]string{
-		"run.go": {`o.withPhase("launch.stage_packs"`, `o.withPhaseSpan("launch.auto_capture"`,
+		"run.go": {`o.withPhaseSpan("launch.stage_packs"`, `o.withPhaseSpan("launch.auto_capture"`,
 			`o.withPhase("launch.reap_orphaned_jails"`, `o.withPhase("launch.refresh_jail_briefings"`},
 		"packloopholes.go": {`o.phaseProgressConfig("launch.start_loopholes")`},
 		"imageload.go":     {`o.progressConfigCovering(imageSpans...)`},

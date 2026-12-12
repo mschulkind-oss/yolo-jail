@@ -162,8 +162,19 @@ func TestAMatchNeverRootsAPathTheStoreNoLongerHolds(t *testing.T) {
 			if !res.OK {
 				t.Fatalf("launch refused:\n%s", out.String())
 			}
-			if len(asked) != 1 || asked[0] != manifest {
-				t.Errorf("validity asked of %v, want [%s]", asked, manifest)
+			// HLC-D2 checks warmStock once unlocked and again under the image-load
+			// lock before building, so hostStore asks validity twice for manifest.
+			wantAsked := 1
+			if hostStore {
+				wantAsked = 2
+			}
+			if len(asked) != wantAsked {
+				t.Errorf("validity asked %d times (%v), want %d for [%s]", len(asked), asked, wantAsked, manifest)
+			}
+			for _, p := range asked {
+				if p != manifest {
+					t.Errorf("validity asked of %q, want %q", p, manifest)
+				}
 			}
 			for _, p := range rooted {
 				if p == manifest {

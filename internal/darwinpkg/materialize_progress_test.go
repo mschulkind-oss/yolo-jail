@@ -43,7 +43,7 @@ func TestSkipEvalTimeoutDisclosedAndFloorWithheld(t *testing.T) {
 	if err := mkfifo(fifo); err != nil {
 		t.Skipf("no mkfifo: %v", err)
 	}
-	repo := progressFakeNix(t, "cat '"+fifo+"' >/dev/null", "echo /nix/store/aaa-profile")
+	repo := progressFakeNix(t, "exec cat '"+fifo+"' >/dev/null", "echo /nix/store/aaa-profile")
 	old := skipEvalAfter
 	t.Cleanup(func() { skipEvalAfter = old })
 	fired := make(chan time.Time)
@@ -81,7 +81,7 @@ func TestSkipEvalTimeoutFallsBackToErrStderr(t *testing.T) {
 	if err := mkfifo(fifo); err != nil {
 		t.Skipf("no mkfifo: %v", err)
 	}
-	repo := progressFakeNix(t, "cat '"+fifo+"' >/dev/null", "echo /nix/store/aaa-profile")
+	repo := progressFakeNix(t, "exec cat '"+fifo+"' >/dev/null", "echo /nix/store/aaa-profile")
 	old := skipEvalAfter
 	t.Cleanup(func() { skipEvalAfter = old })
 	fired := make(chan time.Time)

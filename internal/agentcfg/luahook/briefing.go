@@ -176,7 +176,7 @@ func (s *briefingSession) buildCtx(c BriefingCtx) *lua.LTable {
 	sort.Strings(declared)
 	mt := L.NewTable()
 	mt.RawSetString("__index", L.NewFunction(func(L *lua.LState) int {
-		L.RaiseError("ctx.access.%s was not declared: add {\"access\": %q} to this producer's `reads` "+
+		L.RaiseError("ctx.access.%s was not declared: add `access = %q` to this producer's `reads` in pack.toml "+
 			"(declared: %s)", L.Get(2).String(), L.Get(2).String(), declaredList(declared))
 		return 0
 	}))

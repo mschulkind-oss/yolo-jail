@@ -87,8 +87,8 @@ func NewBriefingSession(p *Pack) (luahook.BriefingSession, error) {
 	}
 	if len(surplus) > 0 {
 		sess.Close()
-		return nil, fmt.Errorf("pack %s: derive.lua registers yolo.briefing(%s) but no `briefing` line declares "+
-			"`derive` for it — add {\"kind\": \"briefing\", \"derive\": %q} to the manifest, or remove the registration",
+		return nil, fmt.Errorf("pack %s: derive.lua registers yolo.briefing(%s) but no `briefing` entry declares "+
+			"`derive` for it — add a `[[briefing]]` entry with `derive = %q` to pack.toml, or remove the registration",
 			p.Name, strings.Join(quoteAll(surplus), ", "), surplus[0])
 	}
 	return sess, nil

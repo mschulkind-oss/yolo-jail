@@ -257,19 +257,19 @@ func TestEveryEndOfTheLaunchForgetsTheContainer(t *testing.T) {
 	}
 	// The keeper's end: its stop, then the chain, which forgets the container. The launch lock a
 	// keeper ending its jail before ready kept through the stop goes between the two (JL-D73).
-	pos := order("keeper.go", "endJail", "stopJail", "confirmGone", "releaseLaunchLock", "teardownAfterExit")
-	if pos["stopJail"] == token.NoPos || pos["teardownAfterExit"] == token.NoPos ||
-		!(pos["stopJail"] < pos["confirmGone"] && pos["confirmGone"] < pos["teardownAfterExit"]) {
+	pos := order("keeper.go", "endJail", "stopJail", "confirmGone", "releaseLaunchLock", "teardownChain")
+	if pos["stopJail"] == token.NoPos || pos["teardownChain"] == token.NoPos ||
+		!(pos["stopJail"] < pos["confirmGone"] && pos["confirmGone"] < pos["teardownChain"]) {
 		t.Error("the keeper's end must stop the jail, confirm it gone, THEN run the chain that forgets it")
 	}
 	if pos["releaseLaunchLock"] == token.NoPos ||
-		!(pos["confirmGone"] < pos["releaseLaunchLock"] && pos["releaseLaunchLock"] < pos["teardownAfterExit"]) {
+		!(pos["confirmGone"] < pos["releaseLaunchLock"] && pos["releaseLaunchLock"] < pos["teardownChain"]) {
 		t.Error("the keeper's end must let the launch lock go after its stop and BEFORE the chain that forgets the container")
 	}
 	// The chain itself forgets the container (TestANormalExitForgetsAGoneContainersTracking drives it).
-	calls := callsIn(funcDecl(t, "run.go", "teardownAfterExit"))
+	calls := callsIn(funcDecl(t, "run.go", "teardownChain"))
 	if !calls["forgetGoneContainer"] && !calls["forgetGoneContainerWithProbe"] {
-		t.Error("teardownAfterExit no longer calls forgetGoneContainer or forgetGoneContainerWithProbe")
+		t.Error("teardownChain no longer calls forgetGoneContainer or forgetGoneContainerWithProbe")
 	}
 	// And the keeper's readiness wait releases the launch lock before it tells the launch the
 	// container runs, as onStarted released it once the container was visible.
@@ -372,7 +372,7 @@ func TestEveryEndHandsTheSkeletonOn(t *testing.T) {
 	}
 	for _, tc := range []struct{ fn, callee string }{
 		{"unwindUnstarted", "forgetGoneContainer"},
-		{"endJail", "teardownAfterExit"},
+		{"endJail", "teardownChain"},
 	} {
 		handed := false
 		ast.Inspect(funcDecl(t, "keeper.go", tc.fn), func(n ast.Node) bool {
