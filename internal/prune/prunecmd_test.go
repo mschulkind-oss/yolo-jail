@@ -1353,3 +1353,69 @@ func TestPruneSkillImportsInRun(t *testing.T) {
 		t.Errorf("yolo-gone-12345678 still exists after apply")
 	}
 }
+
+// TestRunSummaryTotalEqualsTheSumOfNamedSources pins, through Run itself, that the
+// summary total is exactly the sum of the sources the output names: in the printed
+// "Total by source" lines and in the JSON categories. A byte source added to the
+// total without going through the ledger fails here.
+func TestRunSummaryTotalEqualsTheSumOfNamedSources(t *testing.T) {
+	o, d := baseOpts(t)
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	o.Now = func() time.Time { return now }
+	o.PackLockPath = func() string { return "" }
+	packsDir := filepath.Join(d, "packs")
+	for i := 1; i <= 4; i++ {
+		age := time.Duration(15+i) * 24 * time.Hour
+		makePackTreeFixture(t, packsDir, "commit-"+string(rune('0'+i)), "repo-sum", "", now.Add(-age), now.Add(-age), true, true)
+	}
+
+	var jbuf bytes.Buffer
+	o.Out = &jbuf
+	o.Format = outfmt.JSON
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("json rc = %d:\n%s", rc, jbuf.String())
+	}
+	var rep Report
+	if err := json.Unmarshal(jbuf.Bytes(), &rep); err != nil {
+		t.Fatalf("json.Unmarshal: %v\n%s", err, jbuf.String())
+	}
+	var sum int64
+	for _, c := range rep.Categories {
+		sum += c.Bytes
+	}
+	if rep.TotalBytes == 0 || sum != rep.TotalBytes {
+		t.Errorf("json total_bytes = %d, categories sum = %d: %+v", rep.TotalBytes, sum, rep.Categories)
+	}
+
+	var tbuf bytes.Buffer
+	o.Out = &tbuf
+	o.Format = ""
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("text rc = %d:\n%s", rc, tbuf.String())
+	}
+	out := tbuf.String()
+	i := strings.Index(out, "Total by source")
+	if i < 0 {
+		t.Fatalf("summary names no sources:\n%s", out)
+	}
+	if !strings.Contains(out[i:], "pack trees: ") {
+		t.Errorf("breakdown does not name pack trees:\n%s", out[i:])
+	}
+	if !strings.Contains(out[i:], "would reclaim "+FmtBytes(rep.TotalBytes)) {
+		t.Errorf("text summary total != json total %s:\n%s", FmtBytes(rep.TotalBytes), out[i:])
+	}
+}
+
+func TestReclaimLedgerCompleteCategoriesAddsUnnamedSources(t *testing.T) {
+	var l reclaimLedger
+	l.add("a", "A", 5)
+	l.add("hidden", "Hidden", 7)
+	cats := l.completeCategories([]ReportCategory{{Name: "a", Bytes: 5}})
+	var sum int64
+	for _, c := range cats {
+		sum += c.Bytes
+	}
+	if sum != l.total() {
+		t.Errorf("categories sum %d != ledger total %d: %+v", sum, l.total(), cats)
+	}
+}

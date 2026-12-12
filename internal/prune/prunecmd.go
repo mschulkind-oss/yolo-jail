@@ -553,7 +553,7 @@ func Run(opts Options) int {
 			"closure kept alive by its §1 GC root, not on this tar — two separate ledgers.)[/dim]")
 	}
 
-	var totalSaved int64
+	var ledger reclaimLedger
 	var totalLinks int
 	var removedContainers []string
 	var removedImages []string
@@ -587,7 +587,7 @@ func Run(opts Options) int {
 		}
 		saved, links := HardlinkDuplicateFiles(entries, apply)
 		p.line(fmt.Sprintf("  %s: %s across %s hardlinks", verb(apply, "would save", "saved"), FmtBytes(saved), fmtComma(links)))
-		totalSaved += saved
+		ledger.add("hardlink_dedup", "hardlink dedup", saved)
 		totalLinks += links
 	}
 
@@ -796,7 +796,7 @@ func Run(opts Options) int {
 		}
 		imageCacheBytes += deliveryBytes
 		imageCacheFiles += deliveryDirs
-		totalSaved += imageCacheBytes
+		ledger.add("image_cache", "image tarballs", imageCacheBytes)
 	}
 
 	// --- Legacy build-root staging dirs ---
@@ -814,7 +814,7 @@ func Run(opts Options) int {
 		} else {
 			p.line("  [dim]none[/dim]")
 		}
-		totalSaved += buildRootBytes
+		ledger.add("legacy_build_roots", "legacy build roots", buildRootBytes)
 	}
 
 	// --- Host-render archive generations ---
@@ -851,7 +851,7 @@ func Run(opts Options) int {
 		} else {
 			p.line("  [dim]none[/dim]")
 		}
-		totalSaved += hostArchiveBytes
+		ledger.add("host_render_archive", "host render archive", hostArchiveBytes)
 	}
 
 	// --- Interrupted host agent floor installs ---
@@ -871,7 +871,7 @@ func Run(opts Options) int {
 		} else {
 			p.line("  [dim]none[/dim]")
 		}
-		totalSaved += hostFloorBytes
+		ledger.add("host_floor_interrupted", "interrupted host installs", hostFloorBytes)
 	}
 
 	// --- Retained host agent floor versions ---
@@ -901,7 +901,7 @@ func Run(opts Options) int {
 			p.line(fmt.Sprintf("  [bold red]FAILED — %v[/bold red]", rerr))
 			decline()
 		}
-		totalSaved += hostFloorRetainedBytes
+		ledger.add("host_floor_retained", "retained host floor versions", hostFloorRetainedBytes)
 	}
 
 	// --- Retained patched-extension host builds ---
@@ -931,7 +931,7 @@ func Run(opts Options) int {
 			p.line(fmt.Sprintf("  [bold red]FAILED — %v[/bold red]", terr))
 			decline()
 		}
-		totalSaved += hostTreesBytes
+		ledger.add("host_trees_retained", "retained host trees", hostTreesBytes)
 	}
 
 	// --- Ended host launches' session homes ---
@@ -946,7 +946,7 @@ func Run(opts Options) int {
 		if renderHostSessionHomeReap(p, apply, homes) {
 			decline()
 		}
-		totalSaved += homes.Bytes
+		ledger.add("host_session_homes", "ended host session homes", homes.Bytes)
 	}
 
 	// --- Retired loophole state generations ---
@@ -984,7 +984,7 @@ func Run(opts Options) int {
 		} else {
 			p.line("  [dim]none[/dim]")
 		}
-		totalSaved += loopholeStateBytes
+		ledger.add("retired_loophole_state", "retired loophole state", loopholeStateBytes)
 	}
 
 	// --- Superseded install captures ---
@@ -1047,7 +1047,7 @@ func Run(opts Options) int {
 				}
 				p.line("  [dim]the capture manifest survives each reap — drift comparison keeps working, for kilobytes[/dim]")
 			}
-			totalSaved += captureBytes
+			ledger.add("superseded_captures", "superseded captures", captureBytes)
 		}
 	}
 
@@ -1076,7 +1076,7 @@ func Run(opts Options) int {
 			decline()
 		}
 		embeddedTreeBytes, embeddedTreeCount = trees.Bytes, trees.RemovedCount()
-		totalSaved += embeddedTreeBytes
+		ledger.add("embedded_pack_trees", "embedded pack trees", embeddedTreeBytes)
 
 		p.line("")
 		dirs := opts.TempDirs()
@@ -1090,7 +1090,7 @@ func Run(opts Options) int {
 			decline()
 		}
 		legacyTempBytes, legacyTempCount = leaked.Bytes, leaked.RemovedCount()
-		totalSaved += legacyTempBytes
+		ledger.add("leaked_embedded_temp", "leaked embedded temp dirs", legacyTempBytes)
 	}
 
 	// --- macos-user guest pack trees ---
@@ -1107,7 +1107,7 @@ func Run(opts Options) int {
 				decline()
 			}
 			guestTreeBytes, guestTreeCount = trees.Bytes, trees.RemovedCount()
-			totalSaved += guestTreeBytes
+			ledger.add("macos_guest_pack_trees", "macOS guest pack trees", guestTreeBytes)
 		}
 	}
 
@@ -1140,7 +1140,7 @@ func Run(opts Options) int {
 			}
 		}
 		devBundleBytes, devBundleCount = bundles.Bytes, bundles.RemovedCount()
-		totalSaved += devBundleBytes
+		ledger.add("dev_bundles", "dev bundles", devBundleBytes)
 	}
 
 	// --- Pack commit trees (packs/trees; BGC-D1) ---
@@ -1171,7 +1171,7 @@ func Run(opts Options) int {
 			}
 		}
 		packTreeBytes, packTreeCount = res.Bytes, res.RemovedCount()
-		totalSaved += packTreeBytes
+		ledger.add("pack_trees", "pack trees", packTreeBytes)
 	}
 
 	// --- Orphaned image GC roots ---
@@ -1361,7 +1361,7 @@ func Run(opts Options) int {
 			} else {
 				p.line("  [dim]none[/dim]")
 			}
-			totalSaved += agentStagingBytes
+			ledger.add("agent_staging", "agent staging", agentStagingBytes)
 		}
 	}
 
@@ -1412,7 +1412,7 @@ func Run(opts Options) int {
 			} else {
 				p.line("  [dim]none[/dim]")
 			}
-			totalSaved += b
+			ledger.add("stale_agent_subdirs", "stale staging in active agent dirs", b)
 		}
 	}
 
@@ -1484,7 +1484,7 @@ func Run(opts Options) int {
 				p.line(fmt.Sprintf("  [dim]kept %s lock file(s) another process holds; the next run retries them[/dim]",
 					fmtComma(rep.Busy)))
 			}
-			totalSaved += rep.Bytes
+			ledger.add("orphaned_jail_state", "orphaned per-jail state", rep.Bytes)
 		}
 	}
 
@@ -1501,7 +1501,7 @@ func Run(opts Options) int {
 		} else {
 			p.line("  [dim]none[/dim]")
 		}
-		totalSaved += shadowedBytes
+		ledger.add("shadowed_home", "shadowed seed paths", shadowedBytes)
 	}
 
 	// --- Retired private npm caches ---
@@ -1514,7 +1514,7 @@ func Run(opts Options) int {
 		p.line("")
 		p.line("[bold]Retired npm caches[/bold]")
 		p.line(fmt.Sprintf("  %s: %s across %s dir(s)", verb(apply, "would remove", "removed"), FmtBytes(retiredBytes), fmtComma(retiredDirs)))
-		totalSaved += retiredBytes
+		ledger.add("retired_npm_caches", "retired npm caches", retiredBytes)
 	}
 
 	// --- Cache purge (age-based) ---
@@ -1575,7 +1575,7 @@ func Run(opts Options) int {
 		} else if !from.IsStart() {
 			p.line(fmt.Sprintf("  [dim]resumed at %s/%s, where the last removal stopped; %s[/dim]", from.Sub, from.Path, res.Describe()))
 		}
-		totalSaved += cacheBytes
+		ledger.add("caches", "cache files", cacheBytes)
 	}
 
 	// --- Sealed build cache purge (age-based, SBC-D5) ---
@@ -1598,7 +1598,7 @@ func Run(opts Options) int {
 					CachePurgeBudget))
 			}
 		}
-		totalSaved += buildCacheBytes
+		ledger.add("sealed_build_cache", "build cache", buildCacheBytes)
 	}
 
 	// --- Sealed keyed build cache purge (age-based, CBC-D6) ---
@@ -1621,7 +1621,7 @@ func Run(opts Options) int {
 					CachePurgeBudget))
 			}
 		}
-		totalSaved += keyedCacheBytes
+		ledger.add("sealed_keyed_cache", "keyed caches", keyedCacheBytes)
 	}
 
 	// --- Copilot's self-update store (copilot/pkg; copilotpkg.go) ---
@@ -1671,7 +1671,7 @@ func Run(opts Options) int {
 				p.line(fmt.Sprintf("  [yellow]could not remove %s: %s — check its permissions and run "+
 					"`yolo prune --apply` again[/yellow]", v.Display(), v.Err))
 			}
-			totalSaved += res.Bytes
+			ledger.add("copilot_self_update", "Copilot self-update versions", res.Bytes)
 		}
 	}
 
@@ -1683,9 +1683,9 @@ func Run(opts Options) int {
 	if miseSweep.Declined != "" {
 		decline()
 	}
-	totalSaved += miseSweep.RemovedBytes
+	ledger.add("mise_versions", "mise tool versions (removed)", miseSweep.RemovedBytes)
 	if !apply {
-		totalSaved += miseSweep.Bytes + miseSweep.LeftoverBytes
+		ledger.add("mise_versions", "mise tool versions", miseSweep.Bytes+miseSweep.LeftoverBytes)
 	}
 
 	// --- Agent log purge (age-based) ---
@@ -1706,7 +1706,7 @@ func Run(opts Options) int {
 		} else {
 			p.line("  [dim]none[/dim]")
 		}
-		totalSaved += agentLogBytes
+		ledger.add("agent_logs", "agent logs", agentLogBytes)
 	}
 
 	// --- Skill import stores (skill-imports/; BGC-D4) ---
@@ -1752,7 +1752,7 @@ func Run(opts Options) int {
 			}
 		}
 		skillImportBytes, skillImportCount = res.Bytes, res.RemovedCount()
-		totalSaved += skillImportBytes
+		ledger.add("skill_imports", "skill import stores", skillImportBytes)
 	}
 
 	// --- Pasted image store retention (docs/reference/image-paste.md#the-paste-store) ---
@@ -1769,7 +1769,7 @@ func Run(opts Options) int {
 		p.line("")
 		p.line(fmt.Sprintf("[bold]Pasted image store[/bold]  (.yolo/paste; age > 7d or > %d files)", clipimage.MaxFiles))
 		p.line(fmt.Sprintf("  %s: %s across %s file(s)", verb(apply, "would remove", "removed"), FmtBytes(pasteBytes), fmtComma(pasteFiles)))
-		totalSaved += pasteBytes
+		ledger.add("pasted_images", "pasted images", pasteBytes)
 	}
 
 	// --- Bounded, rooting-aware nix store GC (storage §3, opt-in, HOST-ONLY) ---
@@ -1884,6 +1884,8 @@ func Run(opts Options) int {
 	}
 
 	// --- Summary ---
+	totalSaved := ledger.total()
+	ledger.render(p)
 	p.line("")
 	if apply {
 		p.line(fmt.Sprintf("[bold green]Reclaimed %s[/bold green] via %s hardlinks, %d container(s), "+
@@ -1914,7 +1916,7 @@ func Run(opts Options) int {
 			Hardlinks:  totalLinks,
 			// In the order the human summary names them, so the two forms can be
 			// read side by side.
-			Categories: []ReportCategory{
+			Categories: ledger.completeCategories([]ReportCategory{
 				{Name: "image_cache", Bytes: imageCacheBytes, Count: imageCacheFiles, Unit: "tarballs"},
 				{Name: "legacy_build_roots", Bytes: buildRootBytes, Count: buildRootDirs, Unit: "dirs"},
 				{Name: "host_render_archive", Bytes: hostArchiveBytes, Count: hostArchiveGens, Unit: "generations"},
@@ -1936,7 +1938,7 @@ func Run(opts Options) int {
 				miseVersionsCategory(miseSweep, apply),
 				{Name: "agent_logs", Bytes: agentLogBytes, Count: agentLogFiles, Unit: "files"},
 				{Name: "skill_imports", Bytes: skillImportBytes, Count: skillImportCount, Unit: "partitions"},
-			},
+			}),
 			RemovedContainers:     nonNil(removedContainers),
 			RemovedImages:         nonNil(removedImages),
 			RemovedScratchVolumes: nonNil(removedScratch),
@@ -2230,4 +2232,89 @@ func runtimeDeclineNextStep(rt string) string {
 func sessionsDeclineNextStep() string {
 	return fmt.Sprintf("  [dim]The session directories under %s could not be listed; check that it is readable (`ls -ld %s`), then re-run `yolo prune`.[/dim]",
 		paths.HostServicesBase(paths.IsMacOS), paths.HostServicesBase(paths.IsMacOS))
+}
+
+// reclaimLedger is the one place a reclaimable byte count joins the summary
+// total. Every addition carries the source it came from, so the total can never
+// include bytes no output names (the summary once showed 6.3 MiB while every
+// listed count was 0).
+type reclaimLedger struct {
+	items []reclaimItem
+}
+
+type reclaimItem struct {
+	key   string // the --format json category name
+	label string // the human "Total by source" label
+	bytes int64
+}
+
+// add records one source's bytes; a source with nothing to reclaim is not kept.
+func (l *reclaimLedger) add(key, label string, bytes int64) {
+	if bytes == 0 {
+		return
+	}
+	l.items = append(l.items, reclaimItem{key: key, label: label, bytes: bytes})
+}
+
+// total is the sum of every named source, and the only way the summary total is formed.
+func (l *reclaimLedger) total() int64 {
+	var t int64
+	for _, it := range l.items {
+		t += it.bytes
+	}
+	return t
+}
+
+// lines names each source behind the total, one per line, merging repeats.
+func (l *reclaimLedger) lines() []string {
+	var order []string
+	sums := map[string]int64{}
+	for _, it := range l.items {
+		if _, ok := sums[it.label]; !ok {
+			order = append(order, it.label)
+		}
+		sums[it.label] += it.bytes
+	}
+	out := make([]string, 0, len(order))
+	for _, n := range order {
+		out = append(out, fmt.Sprintf("  %s: %s", n, FmtBytes(sums[n])))
+	}
+	return out
+}
+
+// render prints the breakdown that accounts for the summary total.
+func (l *reclaimLedger) render(p *printer) {
+	ls := l.lines()
+	if len(ls) == 0 {
+		return
+	}
+	p.line("")
+	p.line("[bold]Total by source[/bold]")
+	for _, line := range ls {
+		p.line(line)
+	}
+}
+
+// completeCategories returns cats plus one category for every ledger source cats
+// does not name, so the JSON TotalBytes is always the sum of its categories.
+func (l *reclaimLedger) completeCategories(cats []ReportCategory) []ReportCategory {
+	named := map[string]bool{}
+	for _, c := range cats {
+		named[c.Name] = true
+	}
+	extra := map[string]int64{}
+	var order []string
+	for _, it := range l.items {
+		if named[it.key] {
+			continue
+		}
+		if _, ok := extra[it.key]; !ok {
+			order = append(order, it.key)
+		}
+		extra[it.key] += it.bytes
+	}
+	for _, k := range order {
+		cats = append(cats, ReportCategory{Name: k, Bytes: extra[k], Unit: "bytes"})
+	}
+	return cats
 }
