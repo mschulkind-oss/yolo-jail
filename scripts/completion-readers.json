@@ -11200,6 +11200,12 @@
 "userguide/getting-started.md"
 ],
 "listed": []
+},
+{
+"read": [
+".ignore"
+],
+"listed": []
 }
 ],
 "readers": {
@@ -11949,6 +11955,7 @@
 "TestNoGeneratedPythonClientsRemain": 3,
 "TestOnlyCopilotsDeriveReadsTheFetchedList": 83,
 "TestRootIgnoreNamesNoRetiredBinary": 85,
+"TestRootSearchIgnoreExcludesTillrAndYolo": 149,
 "TestShipSetsAgreeAcrossFlakeAndBundle": 59,
 "TestStorePackagesGenStepRunsBeforeItsTwoConsumers": 3,
 "TestTheWitnessRunsUnderAProgressLine": 3
