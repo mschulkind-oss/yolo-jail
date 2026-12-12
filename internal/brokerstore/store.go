@@ -146,6 +146,17 @@ type Request struct {
 	Launch string `json:",omitempty"`
 	// DenialNote is optional human feedback, present only when denied; it never changes authority.
 	DenialNote string `json:"denial_note,omitempty"`
+	// Elicitation fields (elicit.go). Kind "" is a host_grant, so every record written before
+	// they existed reads as one. They are set only by FileElicitation, from the host side.
+	Kind          string          `json:"kind,omitempty"`
+	Provenance    string          `json:"provenance,omitempty"`
+	OriginLabel   string          `json:"origin_label,omitempty"`
+	ElicitMessage string          `json:"elicit_message,omitempty"`
+	FormSchema    json.RawMessage `json:"form_schema,omitempty"`
+	ElicitURL     string          `json:"elicit_url,omitempty"`
+	ElicitID      string          `json:"elicit_id,omitempty"`
+	ElicitTTL     time.Duration   `json:"elicit_ttl,omitempty"`
+	ElicitResult  *ElicitResult   `json:"elicit_result,omitempty"`
 	// Store-private authority committed with the answer in one request-record rename.
 	workingEntries   []WorkingEntry
 	currentWorking   []WorkingEntry
@@ -175,7 +186,12 @@ const (
 const ReasonBrokerStopped = approvalwait.ReasonBrokerStopped
 
 // Expires is when the request stops waiting for an answer, whatever its state now.
-func (q Request) Expires() time.Time { return q.Filed.Add(PendingLife) }
+func (q Request) Expires() time.Time {
+	if q.IsElicitation() && q.ElicitTTL > 0 {
+		return q.Filed.Add(min(q.ElicitTTL, PendingLife))
+	}
+	return q.Filed.Add(PendingLife)
+}
 
 // Grant is one decision's authority. Its holder is Workspace: every jail of that workspace,
 // through broker restarts, jail restarts and relaunches, until it expires, is used up or is
@@ -451,6 +467,9 @@ func (s *Store) transactionContext(ctx context.Context, fn func(*records, time.T
 			if q.State == "pending" && !now.Before(q.Expires()) {
 				q.State = "expired"
 				q.Decided = q.Expires()
+				if q.IsElicitation() {
+					q.ElicitResult = &ElicitResult{Action: ActionCancel}
+				}
 				if err = s.write("requests", q.ID, q); err != nil {
 					return err
 				}
@@ -1075,6 +1094,9 @@ func (s *Store) Decide(id, expected string, d Decision) (Grant, error) {
 			}
 			if q.State != expected || q.State != "pending" {
 				return refusal(ErrAlreadyDecided, "request %s is already %s", id, q.State)
+			}
+			if q.IsElicitation() {
+				return refusal(ErrRefusedByPolicy, "request %s is a prompt from outside yolo, not a host permission, so no allow or deny applies. Answer it with `yolo approve %s --accept-json '<json>'`, `--decline` or `--cancel`.", id, id)
 			}
 			if d.InvalidDuration {
 				return ErrInvalidDuration

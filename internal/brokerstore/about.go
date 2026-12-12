@@ -92,6 +92,9 @@ func isAction(s string) bool {
 // Headline is the request's short headline, safe in any renderer: the filing broker's, or,
 // for a request filed without one, "a <source> request".
 func (s *Store) Headline(q Request) string {
+	if q.IsElicitation() {
+		return q.elicitHeadline()
+	}
 	if h := q.About.safe().Headline; h != "" {
 		return h
 	}
@@ -105,6 +108,9 @@ func (s *Store) Headline(q Request) string {
 // its own line and made terminal-safe, so an agent's text cannot add a line: `title: ...`,
 // then one `ref: ...` per ref. It needs no assembly, but its free text is the agent's words.
 func (s *Store) Description(q Request) string {
+	if q.IsElicitation() {
+		return q.elicitHeadline() + "\nmessage: " + termsafe.Visible(q.ElicitMessage)
+	}
 	lines := []string{s.Headline(q)}
 	if t := q.About.Title; t != "" {
 		lines = append(lines, "title: "+termsafe.Visible(t))

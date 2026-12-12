@@ -27,7 +27,7 @@ func (e *DenialCooldownError) Error() string {
 func filingLimit(r *records, input Request, now time.Time) error {
 	var pending []string
 	for _, q := range r.requests {
-		if q.Jail != input.Jail {
+		if q.Jail != input.Jail || q.IsElicitation() {
 			continue
 		}
 		if q.Digest == input.Digest && (q.State == "denied" || q.State == "expired") && now.Before(q.Decided.Add(10*time.Minute)) {

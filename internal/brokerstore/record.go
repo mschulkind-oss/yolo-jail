@@ -21,8 +21,8 @@ import (
 // failure never fails the transaction: the record is a wake-up hint, and the store stays the
 // authority. It is reported through PublishFailed when set.
 func (s *Store) publish(q Request) {
-	if !s.PublishRecords {
-		return
+	if !s.PublishRecords || q.IsElicitation() {
+		return // an elicitation answer goes to its caller, never to a jail-readable file
 	}
 	rec := approvalwait.Record{ID: q.ID, Source: s.SourceName(), State: q.State,
 		Command: termsafe.Visible(shquote.JoinDisplay(summaryArgv(q.Argv))), Filed: q.Filed,
@@ -38,7 +38,7 @@ func (s *Store) publish(q Request) {
 // (docs/reference/jail-history.md, Event catalogue; JH-D1/JH-D4/JH-D18). Redacted display argv only, never
 // full argv or secrets. Only fires when PublishRecords is enabled (matching publish).
 func (s *Store) emitRequestEvent(q Request, kind, outcome, reason, next string) {
-	if !s.PublishRecords || q.Workspace == "" {
+	if !s.PublishRecords || q.Workspace == "" || q.IsElicitation() {
 		return
 	}
 	jailhistory.AppendBestEffort(q.Workspace, jailhistory.Event{

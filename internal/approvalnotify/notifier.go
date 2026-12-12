@@ -107,6 +107,41 @@ func requestBody(q *brokerstore.RequestView) string {
 	return ident + "\n" + markup(desc)
 }
 
+// elicitationBody is the toast body of a prompt from outside yolo. It ties the toast to
+// `yolo approve`, says whose words follow and that nothing is granted, and carries the
+// caller's message last, where a clipped toast loses the least.
+func elicitationBody(q *brokerstore.RequestView) string {
+	ident := "Request " + q.ID + "\nexpires " + q.Expires.UTC().Format("15:04 UTC")
+	if q.Workspace != "" {
+		ident += " · workspace " + plain(q.Workspace)
+	}
+	what := "form"
+	if q.Kind == brokerstore.KindElicitationURL {
+		what = "link"
+	}
+	ident += "\nNot a yolo permission: it grants nothing. Open the " + what + " in `yolo approve " + q.ID + "` to answer it."
+	return brokerstore.MarkupEscape(ident) + "\nTheir message: " + markup(q.ElicitMessage)
+}
+
+// elicitationSummary names the author, never "Approval request": External prompt (<origin>)
+// or In-jail prompt (<workspace>).
+func elicitationSummary(q *brokerstore.RequestView) string {
+	if q.Provenance == brokerstore.ProvenanceJailClient {
+		return plain("yolo: In-jail prompt (" + q.Workspace + ")")
+	}
+	return plain("yolo: External prompt (" + q.OriginLabel + ")")
+}
+
+// elicitationActions offers Open and Decline only. There is no Accept: a person must read the
+// fields or the link before answering, so no button answers for them.
+func elicitationActions() []string {
+	return []string{"open", "Open in approval UI", "decline", "Decline"}
+}
+
+func isElicitation(q *brokerstore.RequestView) bool {
+	return q.Kind == brokerstore.KindElicitationForm || q.Kind == brokerstore.KindElicitationURL
+}
+
 // requestActions labels each button with its reach: Allow once covers this request, and the
 // timed button hands over the request's whole set (yolo approve --for).
 func requestActions(q *brokerstore.RequestView) []string {
@@ -159,7 +194,11 @@ func Run(ctx context.Context, e brokerstore.EventView, d Dependencies) (result e
 	// A stop during the post must still learn the id, or the deferred withdraw cannot close it.
 	// The round trip is bounded, so a stalled bus cannot hold the hook.
 	post, cancelPost := context.WithTimeout(context.WithoutCancel(ctx), postRoundTrip)
-	id, err := b.Notify(post, owner, Notification{Summary: plain("yolo: " + q.Headline), Body: requestBody(q), Actions: requestActions(q)})
+	note := Notification{Summary: plain("yolo: " + q.Headline), Body: requestBody(q), Actions: requestActions(q)}
+	if isElicitation(q) {
+		note = Notification{Summary: elicitationSummary(q), Body: elicitationBody(q), Actions: elicitationActions()}
+	}
+	id, err := b.Notify(post, owner, note)
 	cancelPost()
 	if err != nil {
 		return failure(fmt.Errorf("Notify: %w", err))
@@ -249,13 +288,20 @@ func Run(ctx context.Context, e brokerstore.EventView, d Dependencies) (result e
 			switch s.Name {
 			case notificationInterface + ".ActionInvoked":
 				key, ok = s.Body[1].(string)
-				if !ok || !slices.Contains([]string{"once", "15m", "deny"}, key) {
+				allowed := []string{"once", "15m", "deny"}
+				if isElicitation(q) {
+					allowed = []string{"open", "decline"}
+				}
+				if !ok || !slices.Contains(allowed, key) {
 					continue
 				}
 			case notificationInterface + ".NotificationClosed":
 				reason, ok := s.Body[1].(uint32)
 				if !ok || reason != 2 {
 					continue
+				}
+				if isElicitation(q) {
+					continue // dismissing a prompt answers nothing
 				}
 				key = "deny"
 			default:
@@ -268,7 +314,14 @@ func Run(ctx context.Context, e brokerstore.EventView, d Dependencies) (result e
 			if err != nil || current != owner {
 				return failure(errors.New("notification server owner changed before answer"))
 			}
+			if key == "open" {
+				// Nothing to run: the toast only points at `yolo approve <id>`, which a person runs.
+				return nil
+			}
 			args := []string{"approve", q.ID}
+			if key == "decline" {
+				args = append(args, "--decline")
+			}
 			if key == "15m" {
 				args = append(args, "--for", "15m")
 			}

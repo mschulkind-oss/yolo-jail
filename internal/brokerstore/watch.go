@@ -3,6 +3,7 @@ package brokerstore
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -227,6 +228,17 @@ type RequestView struct {
 	// Answers lists the live answer verbs yolo approve accepts for this request ("once", "for",
 	// "deny"; HA-D5). Front ends such as `yolo approve --pick` offer only the keys present here.
 	Answers []string `json:"answers,omitempty"`
+	// The elicitation fields (elicit.go). Kind is always present: "host_grant" for a request
+	// that grants a host capability. The rest are present only for an elicitation, whose
+	// prompt text is the caller's words (terminal-safe here) and which never grants anything.
+	Kind          string          `json:"kind"`
+	Provenance    string          `json:"provenance,omitempty"`
+	OriginLabel   string          `json:"origin_label,omitempty"`
+	ElicitMessage string          `json:"elicit_message,omitempty"`
+	FormSchema    json.RawMessage `json:"form_schema,omitempty"`
+	ElicitURL     string          `json:"elicit_url,omitempty"`
+	ElicitID      string          `json:"elicit_id,omitempty"`
+	ElicitResult  *ElicitResult   `json:"elicit_result,omitempty"`
 }
 
 // GrantView is a grant as the surface shows it.
@@ -360,6 +372,12 @@ func (s *Store) RequestView(q Request) RequestView {
 	if !q.SpentAt.IsZero() {
 		sa := q.SpentAt
 		v.SpentAt = &sa
+	}
+	v.Kind = q.EffectiveKind()
+	if q.IsElicitation() {
+		v.Provenance, v.OriginLabel = q.EffectiveProvenance(), termsafe.Visible(q.OriginLabel)
+		v.ElicitMessage, v.FormSchema, v.ElicitURL = termsafe.Visible(q.ElicitMessage), q.FormSchema, termsafe.Visible(q.ElicitURL)
+		v.ElicitID, v.ElicitResult = q.ElicitID, q.ElicitResult
 	}
 	return v
 }

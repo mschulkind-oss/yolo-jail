@@ -124,6 +124,20 @@ func darwinRequestBody(q *brokerstore.RequestView, showAlertsHint bool) string {
 	return body
 }
 
+func darwinElicitationBody(q *brokerstore.RequestView) string {
+	return plain(strings.TrimSuffix(strings.ReplaceAll(elicitationBodyPlain(q), "\n\n", "\n"), "\n"))
+}
+
+// elicitationBodyPlain is elicitationBody without Pango escaping, for a notifier that takes text.
+func elicitationBodyPlain(q *brokerstore.RequestView) string {
+	ident := "Request " + q.ID + "\nexpires " + q.Expires.UTC().Format("15:04 UTC")
+	if q.Workspace != "" {
+		ident += " · workspace " + plain(q.Workspace)
+	}
+	ident += "\nNot a yolo permission: it grants nothing. Answer it with `yolo approve " + q.ID + "`."
+	return ident + "\nTheir message: " + plain(q.ElicitMessage)
+}
+
 func requestActionLabels(q *brokerstore.RequestView) (once, timed, deny string) {
 	timed = "Allow 15 min: whole set"
 	if q.Set != "" {
@@ -176,6 +190,11 @@ func RunDarwin(ctx context.Context, e brokerstore.EventView, d DarwinDependencie
 
 	onceLabel, timedLabel, denyLabel := requestActionLabels(q)
 	title := plain("yolo: " + q.Headline)
+	elicit := isElicitation(q)
+	openLabel, declineLabel := "Open in approval UI", "Decline"
+	if elicit {
+		title = elicitationSummary(q)
+	}
 
 	for attempt := 0; attempt < 2; attempt++ {
 		if ctx.Err() != nil || !q.Expires.After(now()) {
@@ -189,6 +208,13 @@ func RunDarwin(ctx context.Context, e brokerstore.EventView, d DarwinDependencie
 			"-action", onceLabel,
 			"-action", timedLabel,
 			"-action", denyLabel,
+		}
+		if elicit {
+			body = darwinElicitationBody(q)
+			if showAlertsHint && attempt == 0 {
+				body += "\n" + alertsHintLine
+			}
+			args = []string{"-title", title, "-message", body, "-group", q.ID, "-action", openLabel, "-action", declineLabel}
 		}
 		childCtx, cancelChild := context.WithCancel(ctx)
 		cmd := exec.CommandContext(childCtx, notifierPath, args...)
@@ -246,12 +272,25 @@ func RunDarwin(ctx context.Context, e brokerstore.EventView, d DarwinDependencie
 
 		choice := strings.TrimSpace(string(out.data))
 		var approveArgs []string
-		switch choice {
-		case onceLabel:
+		if elicit {
+			// Only Decline answers; Open points at the CLI, and closing the toast answers nothing.
+			if choice == declineLabel {
+				approveArgs = []string{"approve", q.ID, "--decline"}
+			} else if choice == openLabel || choice == "@CLOSED" {
+				return nil
+			} else if attempt == 0 {
+				continue
+			} else {
+				return nil
+			}
+		}
+		switch {
+		case approveArgs != nil: // a prompt's decline, chosen above
+		case choice == onceLabel:
 			approveArgs = []string{"approve", q.ID}
-		case timedLabel:
+		case choice == timedLabel:
 			approveArgs = []string{"approve", q.ID, "--for", "15m"}
-		case denyLabel, "@CLOSED":
+		case choice == denyLabel || choice == "@CLOSED":
 			approveArgs = []string{"approve", q.ID, "--deny"}
 		default:
 			// @TIMEOUT, unexpected output, or non-3/4 empty exit: never Allow; re-show once, then fallback.
