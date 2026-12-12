@@ -345,7 +345,7 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 			quiet.NoAdvance = "this launch does not run " + p.Bin() + ", so it does not rebuild it"
 			_, _, err := quiet.Ensure(ctx, p)
 			r.settled[p.Bin()] = true
-			if err != nil && errors.Is(err, hostfloor.ErrNoEntry) {
+			if err != nil && errors.Is(err, hostfloor.ErrNoEntry) && strings.Contains(err.Error(), quiet.NoAdvance) {
 				// No copy of p yet, and this launch builds none: it is p's own launch that builds it.
 				continue
 			}

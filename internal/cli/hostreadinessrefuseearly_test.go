@@ -100,6 +100,14 @@ func TestAnotherForksPatchFailureDoesNotHoldAnUnrelatedLaunchsRefresh(t *testing
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dist, sel := refuseEarlyFixture(t, tc.otherFirst, false)
+			// Record the fork's standing patch failure first: an unrelated launch does not advance
+			// another fork's floor (YOLO-JAIL-58), so it warns on a standing failure already known.
+			floor := newHostFloor(io.Discard, floorPrograms(sel.packs))
+			for _, p := range floorPrograms(sel.packs) {
+				if p.Bin() == "tool" {
+					_, _, _ = floor.Ensure(context.Background(), p)
+				}
+			}
 			polls := len(dist.NpmCalls("view"))
 			var errw strings.Builder
 			_, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{})

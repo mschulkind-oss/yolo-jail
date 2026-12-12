@@ -39,7 +39,8 @@
     "refs": [
       "refs/heads/main"
     ],
-    "description": "push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)\nref: refs/heads/main"
+    "description": "push 1 ref to example.test/example-org/app (1 update that may be a force push, 1 other ref needs no approval and goes with it)\nref: refs/heads/main",
+    "kind": "host_grant"
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "push",

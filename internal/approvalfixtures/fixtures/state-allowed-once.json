@@ -38,7 +38,8 @@
     "target": "PR example-org/app#42",
     "headline": "write to PR example-org/app#42",
     "title": "Looks good to me.",
-    "description": "write to PR example-org/app#42\ntitle: Looks good to me."
+    "description": "write to PR example-org/app#42\ntitle: Looks good to me.",
+    "kind": "host_grant"
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "pr-write",

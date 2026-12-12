@@ -42,7 +42,8 @@
       "once",
       "for",
       "deny"
-    ]
+    ],
+    "kind": "host_grant"
   },
   "hook_env": {
     "YOLO_REQUEST_ACTION": "push",
