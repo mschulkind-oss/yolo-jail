@@ -11,12 +11,11 @@ roadmaps = ["docs/plans/roadmap.md"]
 dir = "docs/intake"
 paths = ["docs/design", "docs/plans"]
 
-[lanes]
-express = 2
+# Machine-local lane counts (ordinary/express) are stored in .tillr/state.db via
+# `tillr-drain scale --lanes N --express M` rather than committed here.
 
 [drain]
 profile = "claude-mix"
-lanes = 5
 gate = "tillr-loop gate"
 land = "tillr-loop land"
 verdict = "tillr-loop verdict"
