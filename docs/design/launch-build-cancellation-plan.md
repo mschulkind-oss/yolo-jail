@@ -4,7 +4,7 @@ date: 2026-12-08
 tags: [plan, signals, interrupts, builds, launch, capture]
 summary: "Tree-grounded implementation hand-off for immediate Ctrl-C cancellation of launch program/extension builds and wait loops across internal/cli/run, internal/cli, and internal/capture."
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
 next: "Execute Tasks t1–t4 in order (InterruptScope escalation & build-slot exit 130, context-aware build wait loops, sealed build-container teardown, and capture-run signal context + event-driven regression tests)"
 depends-on:

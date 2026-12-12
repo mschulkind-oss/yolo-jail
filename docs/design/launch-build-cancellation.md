@@ -4,7 +4,7 @@ date: 2026-12-08
 tags: [signals, interrupts, builds, launch, capture, design]
 summary: "Ensure SIGINT/SIGTERM during launch program/extension builds cancels every wait loop immediately, stops in-flight build containers cleanly, supports second-Ctrl-C escalation instead of swallowing interrupts, and exits promptly with status 130 and a clear cancellation message when any required build is interrupted."
 status: accepted
-stage: DECIDED
+stage: BUILT
 next: "Execute Tasks t1–t4 in docs/design/launch-build-cancellation-plan.md (InterruptScope escalation & required-build exit 130, context-aware build wait loops, sealed build-container teardown, and capture-run signal context with event-driven regression tests)"
 ---
 
