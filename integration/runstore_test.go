@@ -42,21 +42,19 @@ import (
 // can depend on the machine's contents. Every child of the machine's store is private to the
 // run EXCEPT runStoreShared, each of which is linked back because sharing it is load-bearing:
 //
-//   - build — the nix GC roots, the image-load sentinel, and the per-workspace current-image
-//     pointers the post-launch image reaper keeps (internal/prune, autoreap.go). A private copy
-//     would show the reaper only this run's workspaces, and it would reap every image the
-//     machine's other jails run (the reason macArchiveEnv sets YOLO_NO_AUTO_IMAGE_REAP).
-//   - locks — the image-copy lock is machine-wide ON PURPOSE (internal/image/copylock.go), and
-//     TestImageCopyLockSerializesConcurrentLaunches is its test; and the capture-<program> and
-//     fork-build-<id> locks there guard the SHARED `stores` below, so a private locks/ would let
-//     two runs build into one store entry at once. Per-workspace locks are keyed by container
-//     name, which a temp workspace makes unique, so they never contend across runs. The ones a
-//     run leaves in the machine's locks/ (and the current-image pointers it leaves in the shared
-//     build/) are NOT reclaimed by the suite: TestMain turns the automatic reapers off. The
-//     orphaned per-jail state sweep (internal/prune/orphancname.go) reclaims them once they are
-//     untouched for its age floor, at the next ordinary launch's housekeeping on that machine
-//     (in a jail too, where the store and the nested runtime are the jail's own) or at
-//     `yolo prune --apply`.
+//   - build — a directory of the run's own linking the machine's roots/, image-load sentinel and
+//     other build state, so GC roots and the sentinel stay shared; build/current-images/<cname>,
+//     the per-workspace pointers the post-launch image reaper keeps (internal/prune,
+//     autoreap.go), is the run's own and goes with it. The reaper never runs here (TestMain turns
+//     it off, the reason macArchiveEnv sets YOLO_NO_AUTO_IMAGE_REAP), so a shared pointer
+//     directory was never reclaimed and filled the developer's store.
+//   - locks — likewise a directory of the run's own: the machine-wide locks are linked
+//     (image-copy.lock is machine-wide ON PURPOSE, internal/image/copylock.go, and
+//     TestImageCopyLockSerializesConcurrentLaunches is its test; the capture-<program> and
+//     fork-build-<id> locks guard the SHARED `stores` below), while the per-jail locks
+//     (locks/yolo-<name>-<hash>.*, internal/cli/run) are keyed by container name, which a temp
+//     workspace makes unique, so they never contend across runs and are deleted with the run
+//     store instead of leaking into the developer's locks/ (macOS CI had ~72k of them).
 //   - cache — the npm and mise download caches: warm across runs, never a correctness input.
 //   - embedded-packs — one immutable tree per build, adopted under a shared lease
 //     (internal/packload/embeddedcache.go): built for many processes, and a copy per run is
@@ -86,7 +84,80 @@ import (
 
 // runStoreShared are the machine-store children every run store links back. See the file
 // header for why each one.
-var runStoreShared = []string{"build", "locks", "cache", "embedded-packs", "stores"}
+var runStoreShared = []string{"cache", "embedded-packs", "stores"}
+
+// runStoreSplit are the two children the run store holds as a PRIVATE directory of its own,
+// filled with links back to the machine's entries that are shared. The per-jail entries —
+// locks/<cname>.* and build/current-images/<cname>, keyed by a container name a temp workspace
+// makes unique — stay in the run store: they never help another run and, left in the machine's
+// store, were never reclaimed (the suite turns the reapers off). Teardown deletes them.
+var runStoreSplit = []string{"build", "locks"}
+
+// Machine-wide entries that must be shared even when the machine store has never seen one
+// (CI's first run): made in the machine's store before linking, so the link does not dangle
+// and a write through it lands there. A name not listed and not yet present
+// (fork-build-<id>.lock, capture-<program>.lock, image-load-<hash>.lock, last-load-<runtime>)
+// is the run's own until a later run starts with it present: a first-run cost, since two runs
+// that both begin on an empty machine store are not serialized on those.
+var (
+	runStoreSharedBuildDirs = []string{"roots", "image-identities", "prefix-roots", "launch-images",
+		"image-copiers"}
+	runStoreSharedLockFiles = []string{"image-copy.lock", "housekeeping.lock",
+		"housekeeping-pass.lock", "keeper-liveness.gate"}
+)
+
+// perJailEntry reports whether a child of the split directory dir is one jail's own: a lock
+// named for a container (runtime.FromWorkspace: "yolo-<name>-<hash>"), or the pointer directory.
+func perJailEntry(dir, name string) bool {
+	switch dir {
+	case "locks":
+		return strings.HasPrefix(name, "yolo-")
+	case "build":
+		return name == "current-images"
+	}
+	return false
+}
+
+// linkSplitDir makes dir under runDir and links into it every shared entry of the machine's
+// dir, creating the always-shared ones first.
+func linkSplitDir(machine, runDir, dir string) error {
+	target := filepath.Join(machine, dir)
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		return fmt.Errorf("creating the machine store's %s: %w", dir, err)
+	}
+	if err := os.Mkdir(filepath.Join(runDir, dir), 0o755); err != nil {
+		return err
+	}
+	switch dir {
+	case "build":
+		for _, n := range runStoreSharedBuildDirs {
+			if err := os.MkdirAll(filepath.Join(target, n), 0o755); err != nil {
+				return err
+			}
+		}
+	case "locks":
+		for _, n := range runStoreSharedLockFiles {
+			f, err := os.OpenFile(filepath.Join(target, n), os.O_CREATE|os.O_RDWR, 0o644)
+			if err != nil {
+				return err
+			}
+			_ = f.Close()
+		}
+	}
+	entries, err := os.ReadDir(target)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if perJailEntry(dir, e.Name()) {
+			continue
+		}
+		if err := userSymlink(filepath.Join(target, e.Name()), filepath.Join(runDir, dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // runStore is this process's store and the machine home it stands in for. Both are empty
 // under -short and until runSuite makes it.
@@ -125,6 +196,12 @@ func makeRunStore(machineHome string) (string, error) {
 			return "", err
 		}
 	}
+	for _, name := range runStoreSplit {
+		if err := linkSplitDir(machine, dir, name); err != nil {
+			_ = os.RemoveAll(parent)
+			return "", err
+		}
+	}
 	return dir, nil
 }
 
@@ -145,8 +222,9 @@ func setUpRunStore() {
 		return
 	}
 	runStore.machineHome, runStore.dir = home, dir
-	log.Printf("[integration] this run's yolo state dir: %s (shares %s with %s)", dir,
-		strings.Join(runStoreShared, ", "), paths.GlobalStorageUnder(home))
+	log.Printf("[integration] this run's yolo state dir: %s (shares %s, and the machine-wide "+
+		"entries of %s, with %s)", dir, strings.Join(runStoreShared, ", "),
+		strings.Join(runStoreSplit, ", "), paths.GlobalStorageUnder(home))
 }
 
 // tearDownRunStore removes the run store. Its shared children are links, which RemoveAll
@@ -275,5 +353,68 @@ func TestIsolatedHomeUsesTheRunStore(t *testing.T) {
 	}
 	if got, want := paths.GlobalStorage(), link; got != want {
 		t.Errorf("paths.GlobalStorage() = %s under the isolated home, want %s", got, want)
+	}
+}
+
+// TestRunStoreKeepsPerJailLocksAndPointersPrivate pins the split of build/ and locks/ under
+// -short: a per-jail lock and current-image pointer a launch writes through the run store never
+// reach the machine's store, while the machine-wide entries (present or not yet created) are
+// the machine's own.
+func TestRunStoreKeepsPerJailLocksAndPointersPrivate(t *testing.T) {
+	machineHome := resolvedTempDir(t)
+	machine := paths.GlobalStorageUnder(machineHome)
+	if err := os.MkdirAll(filepath.Join(machine, "locks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"fork-build-abc.lock", "capture-uv.lock"} {
+		if err := os.WriteFile(filepath.Join(machine, "locks", n), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, err := makeRunStore(machineHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := runStore
+	runStore.machineHome, runStore.dir = machineHome, dir
+	t.Cleanup(func() {
+		tearDownRunStore()
+		runStore = saved
+	})
+
+	// A launch's per-jail writes, through the run store.
+	if err := os.WriteFile(filepath.Join(dir, "locks", "yolo-ws-0123abcd.lock"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "build", "current-images"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "build", "current-images", "yolo-ws-0123abcd"),
+		[]byte("/nix/store/x\n/ws\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Machine-wide ones: write through the link, and a deterministic one the machine never had.
+	for _, n := range append([]string{"fork-build-abc.lock", "capture-uv.lock"}, runStoreSharedLockFiles...) {
+		if err := os.WriteFile(filepath.Join(dir, "locks", n), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(filepath.Join(machine, "locks", n)); err != nil || string(b) != "x" {
+			t.Errorf("machine-wide lock %s is not the machine's own (%q, %v)", n, b, err)
+		}
+	}
+	for _, n := range runStoreSharedBuildDirs {
+		if err := os.WriteFile(filepath.Join(dir, "build", n, "f"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(machine, "build", n, "f")); err != nil {
+			t.Errorf("build/%s is not shared with the machine: %v", n, err)
+		}
+	}
+
+	tearDownRunStore()
+	for _, leak := range []string{"locks/yolo-ws-0123abcd.lock", "build/current-images"} {
+		if _, err := os.Lstat(filepath.Join(machine, filepath.FromSlash(leak))); !os.IsNotExist(err) {
+			t.Errorf("per-jail %s reached the machine's store (%v)", leak, err)
+		}
 	}
 }
