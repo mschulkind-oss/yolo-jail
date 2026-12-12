@@ -166,6 +166,14 @@ with a dash: yolo-serial write /dev/ttyUSB0 -- -x
 `)
 }
 
+// parseExit is the exit code for a flag-parse error: 0 when the user asked for help, else usage (2).
+func parseExit(err error) int {
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	return 2
+}
+
 // parseArgs is fs.Parse with the flags read wherever they are written, and returns the arguments
 // that are not flags, in order. The usage text puts each subcommand's flags after its device and
 // data (`read <device> [--baud RATE]`), and flag.Parse alone stops at the first argument that is
@@ -183,6 +191,11 @@ func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 		switch {
 		case a == "--":
 			return append(positional, args[1:]...), nil
+		case a == "-h" || a == "-help" || a == "--help":
+			// Asked-for help is data: usage goes to stdout and the run succeeds.
+			fs.SetOutput(os.Stdout)
+			fs.Usage()
+			return nil, flag.ErrHelp
 		case len(a) < 2 || a[0] != '-':
 			positional = append(positional, a)
 			args = args[1:]
@@ -266,7 +279,7 @@ func runList(args []string) int {
 	jsonFormat := fs.Bool("json", false, "Output in JSON format")
 	endpoint := fs.String("endpoint", "", "Override endpoint file")
 	if _, err := parseArgs(fs, args); err != nil {
-		return 2
+		return parseExit(err)
 	}
 
 	ep, err := resolveEndpoint(*endpoint)
@@ -289,7 +302,7 @@ func runRead(args []string) int {
 	endpoint := fs.String("endpoint", "", "Override endpoint file")
 	remaining, err := parseArgs(fs, args)
 	if err != nil {
-		return 2
+		return parseExit(err)
 	}
 	if len(remaining) < 1 {
 		fmt.Fprintln(os.Stderr, "yolo-serial read needs a device, such as /dev/ttyUSB0. Usage: yolo-serial read <device> [options]. Run `yolo-serial --help` for the options.")
@@ -318,7 +331,7 @@ func runWrite(args []string) int {
 	endpoint := fs.String("endpoint", "", "Override endpoint file")
 	remaining, err := parseArgs(fs, args)
 	if err != nil {
-		return 2
+		return parseExit(err)
 	}
 	if len(remaining) < 2 {
 		fmt.Fprintln(os.Stderr, "yolo-serial write needs a device, such as /dev/ttyUSB0, and the data to send. Usage: yolo-serial write <device> <data> [options]. Run `yolo-serial --help` for the options.")
@@ -346,7 +359,7 @@ func runMonitor(args []string) int {
 	endpoint := fs.String("endpoint", "", "Override endpoint file")
 	remaining, err := parseArgs(fs, args)
 	if err != nil {
-		return 2
+		return parseExit(err)
 	}
 	if len(remaining) < 1 {
 		fmt.Fprintln(os.Stderr, "yolo-serial monitor needs a device, such as /dev/ttyUSB0. Usage: yolo-serial monitor <device> [options]. Run `yolo-serial --help` for the options.")
@@ -373,7 +386,7 @@ func runPty(args []string) int {
 	endpoint := fs.String("endpoint", "", "Override endpoint file")
 	remaining, err := parseArgs(fs, args)
 	if err != nil {
-		return 2
+		return parseExit(err)
 	}
 	if len(remaining) < 1 {
 		fmt.Fprintln(os.Stderr, "yolo-serial pty needs a device, such as /dev/ttyUSB0. Usage: yolo-serial pty <device> [--link PATH] [--baud RATE]. Run `yolo-serial --help` for the options.")

@@ -3,12 +3,11 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/mschulkind-oss/goldfish/pkg/clitest"
+	"github.com/mschulkind-oss/yolo-jail/internal/cliconform"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
@@ -143,39 +142,24 @@ func TestDocsUsageErrorsExitTwo(t *testing.T) {
 }
 
 func TestYoloGoldfishLevel2Conformance(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "yolo")
-	build := exec.Command("go", "build", "-o", bin, "../../cmd/yolo")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("go build cmd/yolo: %v\n%s", err, out)
-	}
-
-	clitest.AssertConformance(t, clitest.ConformanceOptions{
-		Binary: bin,
-		Level:  2,
-		Probes: &clitest.ProbeConfig{
-			DiscoveryArgs: []string{"docs", "--output", "json"},
+	spec := cliconform.Spec{
+		Package:      "../../cmd/yolo",
+		Name:         "yolo",
+		GoldfishJSON: "../../goldfish.json",
+		Level:        2,
+		// Read-only verbs: no files written, no ANSI under non-TTY + NO_COLOR=1.
+		ReadOnly: [][]string{
+			{"--version"},
+			{"docs"},
+			{"docs", "--reference"},
+			{"__schema"},
+			{"config", "check"},
 		},
-	})
-
-	// Also verify default __schema, --version, docs, docs --reference, and config check
-	// produce zero side effects and zero ANSI under non-TTY + NO_COLOR=1.
-	for _, args := range [][]string{
-		{"--help"},
-		{"--version"},
-		{"docs"},
-		{"docs", "--reference"},
-		{"__schema"},
-		{"config", "check"},
-	} {
-		stdout, stderr, code := clitest.AssertZeroSideEffects(t, bin, args...)
-		if code != 0 {
-			t.Errorf("yolo %v exited %d (stderr=%q)", args, code, stderr)
-		}
-		clitest.AssertNoANSI(t, stdout)
-		clitest.AssertNoANSI(t, stderr)
 	}
+	cliconform.Check(t, spec)
 
 	// Unknown command must exit 2 with zero side effects.
+	bin := cliconform.Build(t, spec)
 	_, _, unkCode := clitest.AssertZeroSideEffects(t, bin, "__nonexistent_cmd_xyz")
 	if unkCode != 2 {
 		t.Errorf("unknown command exited %d, want 2", unkCode)
