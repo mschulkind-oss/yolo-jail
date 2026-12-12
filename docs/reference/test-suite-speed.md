@@ -14,11 +14,13 @@ covers:
   - scripts/nightly-shard.py
   - scripts/run-integration-shards.py
   - scripts/test_run_integration_shards.py
+  - scripts/test-go-build-check.py
+  - tools/gate/checks/go-build.json
   - integration/machinelock_test.go
   - internal/packsrc/gitbin.go
   - internal/packsrc/scratchread.go
 tags: [testing, ci, performance, reference]
-summary: "As-built reference for yolo-jail's test-suite speed architecture: landing-gate parallelism and GOOS=darwin lint retention (TS-D2), CI concurrency cancellation (OQ-TS2), cross-run integration locking (OQ-TS1), opt-in local integration sharding via scripts/run-integration-shards.py and scripts/nightly-shard.py (TS-D3), SHORT_TEST_TIMEOUT, darwin git-spawn reductions, measurement recipes, orchestration rules, recorded baselines/retakes, and the TS-D1–TS-D3 decision ledger."
+summary: "As-built reference for yolo-jail's test-suite speed architecture: landing-gate parallelism and GOOS=darwin lint retention (TS-D2), fast-tier go-build cross-worktree -trimpath caching (GBT-D1–GBT-D2), CI concurrency cancellation (OQ-TS2), cross-run integration locking (OQ-TS1), opt-in local integration sharding via scripts/run-integration-shards.py and scripts/nightly-shard.py (TS-D3), SHORT_TEST_TIMEOUT, darwin git-spawn reductions, measurement recipes, orchestration rules, recorded baselines/retakes, and the TS-D1–TS-D3 / GBT-D1–GBT-D2 decision ledger."
 ---
 
 # Test suite speed — budgets, sharding, measurement recipes, and settled rulings
@@ -38,6 +40,11 @@ checks per [`AS-D5`](../design/anti-slop-and-test-overhaul.md#AS-D5).
 Decisions [TS-D2](#TS-D2) and [TS-D3](#TS-D3) are **designer decisions (2026-12-03, reversible by
 the owner)**; [TS-D1](#TS-D1), [OQ-TS2](#OQ-TS2), and the 2026-11-03 `internal/cli` lever priority
 are **owner/maintainer rulings**.
+[Fast-tier `go-build` cross-worktree `-trimpath` caching](#fast-tier-go-build-gate-check--trimpath)
+and decisions [`GBT-D1`](#GBT-D1)–[`GBT-D2`](#GBT-D2) (designer decisions from an operator request,
+2026-12-11, reversible by the owner) were folded in on 2026-12-12 from the graduated
+`go-build-trimpath` design (built in `796665556`, pinned by `scripts/test-go-build-check.py` in
+`Justfile` `lint-ci`).
 
 **Reads with:** [`change-aware-completion.md`](change-aware-completion.md) (change-aware `just done`
 selection), [`macos-user-suite-on-a-developer-mac.md`](macos-user-suite-on-a-developer-mac.md)
@@ -52,9 +59,11 @@ once-per-landing rule and event-driven test discipline).
 - **Landing gate (`just check-ci`).** `Justfile` marks `check-ci` with `[parallel]` over `lint-ci`
   and `test-fast`. `just lint` keeps all four passes (`GOOS=linux` and `GOOS=darwin`, each running
   `go vet` and `staticcheck`) so the local landing gate never misses darwin-only build-tag files
-  ([TS-D2](#TS-D2)). `-trimpath` is intentionally not used on `vet`/`staticcheck` because a cached
-  finding can replay a sibling worktree's file path, and 42 tests fail under `-trimpath` in
-  `go test`.
+  ([TS-D2](#TS-D2)). `just test-fast` (`f5f0da1dd`), `scripts/go-affected-test.py`, and
+  `tools/gate/checks/go-build.json` (`796665556`, [`GBT-D1`](#GBT-D1)) pass `-trimpath` so
+  isolated lane worktrees share `GOCACHE`; `just lint` intentionally omits `-trimpath` on
+  `go vet`/`staticcheck` (`21eb4dbba`) because a cached analyzer finding can otherwise replay a
+  sibling worktree's file path.
 - **Short-suite timeout (`SHORT_TEST_TIMEOUT`).** [`scripts/go_packages.py`](../../scripts/go_packages.py)
   defines `SHORT_TEST_TIMEOUT = "3h"` (raised from `45m` on 2026-11-24 after `internal/cli` reached
   15 min idle on Linux and >45 min under host load). Both `just test-fast` and `just done`'s
@@ -83,6 +92,26 @@ once-per-landing rule and event-driven test discipline).
   - [`internal/packsrc/gitbin.go`](../../internal/packsrc/gitbin.go) resolves Apple's `/usr/bin/git`
     xcrun shim to `xcrun --find git` once per process and developer directory, saving ~10 ms per
     start on macOS.
+
+### Fast-tier `go-build` gate check (`-trimpath`)
+
+Built in `796665556` ([`GBT-D1`](#GBT-D1)–[`GBT-D2`](#GBT-D2)).
+
+- **Declaration (`tools/gate/checks/go-build.json`).** Runs
+  `["go", "build", "-trimpath", "./cmd/..."]` (`id: "go-build"`, `scope: "tree"`, `tier: "fast"`,
+  `budget_ms: 80000`, `reads: ["cmd/", "internal/", "packs/", "go.mod", "go.sum", "vendor/"]`).
+  Without `-trimpath`, Go embeds the absolute checkout path in compile action keys, causing each
+  pooled `slot-*` worktree to miss `GOCACHE` entries compiled in sibling worktrees (Dec 11
+  `gate.timing.jsonl` sample, `n=27` code-touching runs: `p50=85.8s`, `p90=236.5s`, `max=278.5s`
+  versus `8.6s` warm). Keeping `scope: "tree"` guarantees every binary under `./cmd/...` compiles
+  without wrapper indirection; `just lint` (`go vet` / `staticcheck`) deliberately stays without
+  `-trimpath` (`21eb4dbba`).
+- **Regression pin (`scripts/test-go-build-check.py`).** Wired into `Justfile`'s `lint-ci` recipe
+  beside `scripts/test-gofmt-check.py` and `scripts/test-go-affected-test.py`. It asserts the full
+  `tools/gate/checks/go-build.json` schema and `command`, then builds an identical minimal module
+  (`go.mod` + `cmd/app/main.go`) in two distinct temporary worktrees (`slot-a`, `slot-b`) sharing an
+  isolated temporary `GOCACHE`, verifying via `go build -x` that `slot-b` does not re-invoke the Go
+  compiler on `main.go` and leaves zero `TMPDIR` leftovers.
 
 ---
 
@@ -362,3 +391,5 @@ ruling" or "Maintainer ruling" record the owner's own calls.*
 | <a id="OQ-TS2"></a>**[OQ-TS2](#OQ-TS2)** | **Owner ruling (2026-11-03), not as leaned.** `ci.yml` sets `concurrency: cancel-in-progress: true` keyed on `${{ github.workflow }}-${{ github.ref }}` for every ref, `main` included, so a newer push cancels an older queued or running workflow. Built in `101f766b8`; the comment above `ci.yml`'s `concurrency` block records the ruling. | 2026-11-03 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | yes |
 | <a id="TS-D2"></a><a id="OQ-TS4"></a>**TS-D2 ([OQ-TS4](#OQ-TS4))** | *Designer decision (2026-12-03, reversible by the owner).* **Keep the `GOOS=darwin` lint pass (`go vet` + `staticcheck`) in local `just lint` / `just check-ci`.** `just check-ci` is the single landing gate shared by local contributors and CI's `check-go` job; dropping darwin lint locally would reopen the CI-vs-local drift that caused issue #42 (darwin-only build-tag files going unchecked until push). On a warm cache the darwin pass is near-free, and `just check-ci` already runs `lint-ci` in parallel with `test-fast`; parallelizing the four `lint` passes themselves remains the clean optimization lever if cold lint ever becomes the long pole ([TS-D1](#TS-D1)). Rejected alternative: running darwin lint in CI only (saves cold local lint time only by blinding the local landing gate). | 2026-12-03 | [Architecture and gates](#architecture-and-gates), [`Justfile`](../../Justfile) | yes |
 | <a id="TS-D3"></a><a id="OQ-TS5"></a>**TS-D3 ([OQ-TS5](#OQ-TS5))** | *Designer decision (2026-12-03, reversible by the owner).* **Add an opt-in local integration-sharding `Justfile` recipe** (`just test-integration-sharded shards="4" *args:`) that runs separate `go test` shard processes partitioned by [`scripts/nightly-shard.py`](../../scripts/nightly-shard.py) `select` against [`.github/linux-integration-durations.txt`](../../.github/linux-integration-durations.txt) on Linux or [`.github/nightly-macos-durations.txt`](../../.github/nightly-macos-durations.txt) on darwin, keeping `integration/` strictly serial (`no t.Parallel()`) and keeping `just test` serial as the conservative default. Separate shard processes already overlap safely via [`integration/machinelock_test.go`](../../integration/machinelock_test.go) and halved Linux wall time (498.0 s → 240.0 s on 2026-10-01), aligning with [TS-D1](#TS-D1); reusing `nightly-shard.py` avoids round-robin imbalance without a second partitioner and still runs every test in `go test -list` regardless of table staleness. Built in `d488b1501`. Rejected alternatives: no local sharding recipe (leaves a proven 2× speedup ad-hoc), in-process bounded `t.Parallel()` (requires dismantling `t.Setenv` in `isolateHome`, surgical sentinel/build-root isolation, and rewriting `heldMachineLock` for no gain over separate processes), and sharding `just test` by default (risks memory pressure on macOS Apple Container VMs or shared hosts). | 2026-12-03 | [Integration sharding](#integration-sharding-separate-processes-not-tparallel) | yes |
+| <a id="GBT-D1"></a>**GBT-D1** | *Designer decision from operator request (2026-12-11, reversible by the owner).* **Pass `-trimpath` in [`tools/gate/checks/go-build.json`](../../tools/gate/checks/go-build.json)** (`["go", "build", "-trimpath", "./cmd/..."]`), keeping `id`, `label`, `scope` (`"tree"`), `tier` (`"fast"`), `budget_ms` (`80000`), and `reads` unchanged so isolated lane worktrees share `GOCACHE` entries, matching `Justfile` `test-fast` and `scripts/go-affected-test.py` while leaving `just lint` untouched. Built in `796665556`. Rejected alternatives: keeping un-trimmed `go-build` (cross-worktree cache misses exceeded the 80 s budget), adding a wrapper script or `"scope": "change"` (unnecessary indirection), and adding `-trimpath` to `just lint` (cached analyzer diagnostics would replay sibling worktree paths). | 2026-12-11 | [Fast-tier `go-build` gate check (`-trimpath`)](#fast-tier-go-build-gate-check--trimpath) | yes (`796665556`) |
+| <a id="GBT-D2"></a>**GBT-D2** | *Designer decision (2026-12-11, reversible by the owner).* **Pin [`tools/gate/checks/go-build.json`](../../tools/gate/checks/go-build.json) with [`scripts/test-go-build-check.py`](../../scripts/test-go-build-check.py) wired into `Justfile`'s `lint-ci` recipe** beside `scripts/test-gofmt-check.py` and `scripts/test-go-affected-test.py`, asserting both the JSON declaration and cross-worktree `GOCACHE` reuse across two isolated temporary worktrees (`slot-a`, `slot-b`) with zero `TMPDIR` leaks. Built in `796665556`. | 2026-12-11 | [Fast-tier `go-build` gate check (`-trimpath`)](#fast-tier-go-build-gate-check--trimpath) | yes (`796665556`) |

@@ -416,14 +416,13 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `scripts/test-go-affected-test.py` wired into `Justfile`'s `lint-ci` recipe, and register the
     fast-tier change-scoped gate check in `tools/gate/checks/go-affected.json`.
 
-57. [Share Go build cache across worktrees in `go-build` with `-trimpath` (`GBT-D1`–`GBT-D2`)](../design/go-build-trimpath.md) —
-    `DECIDED` (`GBT-D1`–`GBT-D2`, designer decisions from operator request, 2026-12-11, reversible by
-    the owner): execute Task `t1` in
-    [the companion build plan](../design/go-build-trimpath-plan.md) to pass `-trimpath` in
-    `tools/gate/checks/go-build.json` (`["go", "build", "-trimpath", "./cmd/..."]`), matching
-    `test-fast` and `scripts/go-affected-test.py` so `slot-*` worktrees share `GOCACHE`, and pin
-    the declaration and cross-worktree cache reuse in `scripts/test-go-build-check.py` wired into
-    `Justfile`'s `lint-ci` recipe.
+57. [Share Go build cache across worktrees in `go-build` with `-trimpath`](../reference/test-suite-speed.md#fast-tier-go-build-gate-check--trimpath) ([`GBT-D1`](../reference/test-suite-speed.md#GBT-D1)–[`GBT-D2`](../reference/test-suite-speed.md#GBT-D2)) —
+    built (`796665556`) and graduated into
+    [`test-suite-speed.md`](../reference/test-suite-speed.md#fast-tier-go-build-gate-check--trimpath)
+    (2026-12-12): `tools/gate/checks/go-build.json` runs `["go", "build", "-trimpath", "./cmd/..."]`
+    so isolated `slot-*` worktrees share `GOCACHE` (matching `test-fast` and
+    `scripts/go-affected-test.py` while leaving `just lint` without `-trimpath`), pinned by
+    `scripts/test-go-build-check.py` in `Justfile`'s `lint-ci` recipe.
 
 58. **v0.22 request rulings (Req #34 and Req #25)** —
    settled, built, and graduated into their owning references (2026-12-04): diverged `patch/<name>`
