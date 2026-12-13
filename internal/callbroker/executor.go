@@ -318,7 +318,65 @@ func (p pinnedCLI) run(ctx context.Context, canonical Classification, originalSt
 		return result, nil
 	}
 	result.ExitCode = exit.ExitCode()
+	if hint := awsNoCredentialsHint(p.bin, rc, canonical, result.Stderr); len(hint) > 0 && len(result.Stderr)+len(hint) <= cliResponseLimit {
+		result.Stderr = append(result.Stderr, hint...)
+	}
 	return result, nil
+}
+
+// awsNoCredentialsHint appends a plain-English Happy Path hint when the host `aws` CLI fails
+// with NoCredentials / "Unable to locate credentials". Inside the jail, AWS CLI's own advice
+// (`run "aws login"`) is a dead end because host credentials are routed on the host.
+func awsNoCredentialsHint(bin string, rc *routedContext, canonical Classification, stderr []byte) []byte {
+	if bin != "aws" {
+		return nil
+	}
+	if !bytes.Contains(stderr, []byte("Unable to locate credentials")) && !bytes.Contains(stderr, []byte("NoCredentials")) {
+		return nil
+	}
+	prefix := ""
+	if len(stderr) > 0 && stderr[len(stderr)-1] != '\n' {
+		prefix = "\n"
+	}
+	if rc != nil && rc.Name != "" {
+		return []byte(fmt.Sprintf(
+			"%syolo: host AWS context %q had no active credentials (running `aws login` inside the jail cannot reach the host login).\n"+
+				"Ask the human to refresh or check that AWS profile on the host.\n",
+			prefix, rc.Name,
+		))
+	}
+	target := awsBucketHintTarget(canonical)
+	return []byte(fmt.Sprintf(
+		"%syolo: the host's default AWS login had no credentials (no AWS_PROFILE was routed for this call, and running `aws login` inside the jail cannot reach the host login).\n"+
+			"Ask the human to route a named host AWS profile on the host, for example:\n"+
+			"  yolo allow aws read %s --profile <name>\n",
+		prefix, target,
+	))
+}
+
+func awsBucketHintTarget(canonical Classification) string {
+	extract := func(chain []Resource) string {
+		for _, r := range chain {
+			if rest, ok := strings.CutPrefix(r.ID, "s3://"); ok && rest != "" {
+				bucket, _, _ := strings.Cut(rest, "/")
+				if bucket != "" {
+					return "s3://" + bucket + "/"
+				}
+			}
+		}
+		return ""
+	}
+	for _, chain := range canonical.Reads {
+		if target := extract(chain); target != "" {
+			return target
+		}
+	}
+	for _, w := range canonical.Writes {
+		if target := extract(w.Chain); target != "" {
+			return target
+		}
+	}
+	return "s3://<bucket>/"
 }
 
 type boundedResponse struct {
