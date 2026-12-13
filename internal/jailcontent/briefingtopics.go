@@ -323,7 +323,11 @@ func mountsTopic(in BriefingInput) []string {
 // loopholesTopic lists each active loophole's first sentence, and what it holds in this project.
 func loopholesTopic(in BriefingInput) []string {
 	var lines []string
+	hasAWSBroker := false
 	for _, lh := range in.Loopholes {
+		if lh.Name == "aws-broker" || lh.ClientBin == "aws" {
+			hasAWSBroker = true
+		}
 		first := loopholeFirst(lh.Desc)
 		if first != "" {
 			lines = append(lines, "- **"+lh.Name+"**: "+first)
@@ -335,6 +339,11 @@ func loopholesTopic(in BriefingInput) []string {
 		if lh.Standing != "" {
 			lines = append(lines, "  - "+lh.Standing)
 		}
+	}
+	if hasAWSBroker {
+		lines = append(lines, "",
+			"AWS profiles are routed on the host, never inside the jail (do not run `aws login` here). "+
+				"To add a bucket to this workspace, run `yolo request aws read s3://<bucket>/`; if it needs a named host AWS profile, ask the human to run `yolo allow aws read s3://<bucket>/ --profile <name>` on the host.")
 	}
 	return append(lines, "", "Details: `yolo loopholes list`.", "")
 }

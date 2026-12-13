@@ -360,6 +360,24 @@ func readScopedBrokerPolicy(plan *ReadableAllowancePlan, input ReadableAllowance
 		}
 		plan.Contexts = append(plan.Contexts, c)
 	}
+	for _, source := range plan.Sources {
+		if source.DefaultContext == "" {
+			continue
+		}
+		if source.CallBroker == nil || source.CallBroker.Context == nil {
+			return fmt.Errorf("allow.%s.context: source has no context declaration; remove it with yolo config unset allow.%s.context --user", source.Source, source.Source)
+		}
+		matched := false
+		for _, c := range plan.Contexts {
+			if c.Name == source.DefaultContext && c.Source == source.Source && c.Selected {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return fmt.Errorf("allow.%s.context: missing matching declared context; use yolo config set contexts.%s.source %s --user", source.Source, source.DefaultContext, source.Source)
+		}
+	}
 	for _, layer := range []struct {
 		name    string
 		values  *jsonx.OrderedMap
@@ -383,34 +401,61 @@ func readScopedBrokerPolicy(plan *ReadableAllowancePlan, input ReadableAllowance
 			if !ok || !loopholedecl.ValidBrokerSourceName(source) {
 				return fmt.Errorf("%s.source: expected a broker source; use yolo config set", path)
 			}
-			resource, ok := readableValue(table, "resource").(string)
-			if !ok {
-				return fmt.Errorf("%s.resource: expected a string; use yolo config set", path)
+			_, hasSingle := table.Get("resource")
+			_, hasMulti := table.Get("resources")
+			if hasSingle && hasMulti {
+				return fmt.Errorf("%s: set either resource or resources, not both; remove one with yolo config unset", path)
 			}
-			identity := source + "\x00" + resource
-			if old := identities[identity]; old != "" {
-				return &scopedBrokerConflict{paths: []string{old, path}, message: "name the same source/resource; remove one alias with yolo config unset", origins: layer.origins}
+			var resources []string
+			if hasMulti {
+				var listErr error
+				resources, listErr = readableStringList(readableValue(table, "resources"), path+".resources")
+				if listErr != nil {
+					return listErr
+				}
+				if len(resources) == 0 {
+					return fmt.Errorf("%s.resources: expected at least one resource; use yolo config set", path)
+				}
+			} else {
+				resource, ok := readableValue(table, "resource").(string)
+				if !ok {
+					return fmt.Errorf("%s.resource: expected a string; use yolo config set", path)
+				}
+				resources = []string{resource}
 			}
-			identities[identity] = path
+			for _, resource := range resources {
+				identity := source + "\x00" + resource
+				if old := identities[identity]; old != "" {
+					return &scopedBrokerConflict{paths: []string{old, path}, message: "name the same source/resource; remove one alias with yolo config unset", origins: layer.origins}
+				}
+				identities[identity] = path
+			}
 			policy, known := brokers[source]
-			scope := ScopedBrokerScope{Alias: alias, Source: source, Resource: resource, Layer: layer.name, Selected: known && selected[policy.Pack], Reads: map[string]string{}, Tables: map[string]map[string]string{}, Origins: map[string][]string{}}
+			baseScope := ScopedBrokerScope{Alias: alias, Source: source, Resource: resources[0], Layer: layer.name, Selected: known && selected[policy.Pack], Reads: map[string]string{}, Tables: map[string]map[string]string{}, Origins: map[string][]string{}}
 			for _, field := range table.Keys() {
-				scope.Origins[field] = cloneOrigins(layer.origins[path+"."+field])
+				baseScope.Origins[field] = cloneOrigins(layer.origins[path+"."+field])
 			}
 			if known && policy.CallBroker == nil {
 				return fmt.Errorf("%s: native source %s uses [repos.%s], not scopes; use yolo config set repos.%s.repo", path, source, alias, alias)
 			}
-			if scope.Selected {
-				scope.Matcher, err = brokerpolicy.NewScopeMatcher(policy.CallBroker.Scope.Nesting, policy.CallBroker.Scope.Separator, policy.CallBroker.Scope.Anchors)
+			if baseScope.Selected {
+				baseScope.Matcher, err = brokerpolicy.NewScopeMatcher(policy.CallBroker.Scope.Nesting, policy.CallBroker.Scope.Separator, policy.CallBroker.Scope.Anchors)
 				if err != nil {
 					return err
 				}
-				if err := scope.Matcher.ValidateScope(resource); err != nil {
-					return fmt.Errorf("%s.resource: %w", path, err)
+				resField := "resource"
+				if hasMulti {
+					resField = "resources"
+				}
+				for _, resource := range resources {
+					if err := baseScope.Matcher.ValidateScope(resource); err != nil {
+						return fmt.Errorf("%s.%s: %w", path, resField, err)
+					}
 				}
 			} else {
 				plan.Diagnostics = append(plan.Diagnostics, path+" does nothing, because its source is not selected. Select the source's pack to use it.")
 			}
+			scope := baseScope
 			if context, has := table.Get("context"); has {
 				if layer.name != "ceiling" {
 					return fmt.Errorf("%s.context: only your own config can set this. Move it to your user config", path)
@@ -434,14 +479,16 @@ func readScopedBrokerPolicy(plan *ReadableAllowancePlan, input ReadableAllowance
 						return fmt.Errorf("%s.context: source has no context declaration; remove route with yolo config unset", path)
 					}
 					if policy.CallBroker.Scope.Nesting == "segment" {
-						routable := false
-						for _, anchor := range metadata.RouteAnchors {
-							if strings.HasPrefix(resource, anchor) {
-								routable = true
+						for _, resource := range resources {
+							routable := false
+							for _, anchor := range metadata.RouteAnchors {
+								if strings.HasPrefix(resource, anchor) {
+									routable = true
+								}
 							}
-						}
-						if !routable {
-							return fmt.Errorf("%s.context: scope is outside declared route_anchors; remove route with yolo config unset", path)
+							if !routable {
+								return fmt.Errorf("%s.context: scope is outside declared route_anchors; remove route with yolo config unset", path)
+							}
 						}
 					}
 				}
@@ -542,7 +589,11 @@ func readScopedBrokerPolicy(plan *ReadableAllowancePlan, input ReadableAllowance
 					}
 				}
 			}
-			plan.Scopes = append(plan.Scopes, scope)
+			for _, resource := range resources {
+				expanded := scope
+				expanded.Resource = resource
+				plan.Scopes = append(plan.Scopes, expanded)
+			}
 		}
 	}
 	if err := validateScopedTableOrder(plan, input, brokers); err != nil {

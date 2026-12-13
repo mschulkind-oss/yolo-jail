@@ -47,7 +47,7 @@ func selectRoutedContext(source, declarationHash string, declared *loopholedecl.
 	var routes []brokerpolicy.Route
 	for _, op := range operations {
 		route, routed := routing.Policy.RouteFor(op)
-		if !routed {
+		if !routed || (route.Scope == "" && !operationMatchesRouteAnchors(op, declared.RouteAnchors)) {
 			route = brokerpolicy.Route{}
 		}
 		routes = append(routes, route)
@@ -108,6 +108,20 @@ func selectRoutedContext(source, declarationHash string, declared *loopholedecl.
 	}
 	rc.Digest = digest
 	return rc, nil
+}
+
+func operationMatchesRouteAnchors(op brokerpolicy.Operation, anchors []string) bool {
+	if len(anchors) == 0 {
+		return true
+	}
+	for _, r := range op.Chain {
+		for _, anchor := range anchors {
+			if strings.HasPrefix(r.ID, anchor) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func sortedKeys(set map[string]bool) []string {

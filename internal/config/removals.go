@@ -79,6 +79,7 @@ func ReadableRemovalPolicies() []RemovalRule {
 		{Path: "allow.*.always", Policy: RemovalEmptyList},
 		{Path: "allow.*.on_request", Policy: RemovalEmptyList},
 		{Path: "allow.*.never", Policy: RemovalEmptyList},
+		{Path: "scopes.*.resources", Policy: RemovalEmptyList},
 		{Path: "scopes.*.allow.always", Policy: RemovalEmptyList},
 		{Path: "scopes.*.allow.on_request", Policy: RemovalEmptyList},
 		{Path: "scopes.*.allow.never", Policy: RemovalEmptyList},

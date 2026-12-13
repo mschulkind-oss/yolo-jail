@@ -51,6 +51,7 @@ Examples:
   yolo request repos.infra.github runs deploy.yml  the same request, on the repository named infra
   yolo request repos infra github.com/acme/other  a repository beyond this one's own remotes
   yolo request journal read             the jail may read your user journal
+  yolo request aws read s3://my-bucket/  add an S3 bucket to this workspace's call_roots.aws
   yolo request host-processes view postgres redis-server  the host processes the jail may see`
 
 func runRequest(args []string) int {
@@ -135,6 +136,11 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 	if ask {
 		fmt.Fprintf(errw, "yolo request: --ask applies to a GitHub cell only, such as working_set.merge_prs.\n\n%s\n", requestUsage)
 		return 2
+	}
+	if len(positionals) == 3 {
+		if cbDecl, ok := findSelectedCallBroker(source, packSettings); ok {
+			return requestCallBrokerRoot(workspace, cbDecl, source, capability, positionals[2], local, dryRun, out, errw)
+		}
 	}
 	if grants, ok := findGrantDeclaringPack(source, packSettings); ok {
 		return requestLoopholeKind(workspace, grants, capability, positionals[2:], local, dryRun, out, errw)

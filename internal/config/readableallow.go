@@ -144,17 +144,19 @@ type ReadableBrokerPolicy struct {
 	PendingCapabilities []string
 	// UnqualifiedRequests is the declared `unqualified_requests` (loopholedecl.Brokered): origin
 	// when this source's unqualified request lines are for the clone's origin remote alone.
-	UnqualifiedRequests string
-	Always              []string
-	OnRequest           []string
-	Repos               []ReadableRepoRequest
-	AlwaysOrigins       []string
-	OnRequestOrigins    []string
-	Never               []string
-	NeverOrigins        []string
-	ReadAvailable       bool
-	ReadMaxFor          string
-	ReadRequests        map[string]string
+	UnqualifiedRequests   string
+	Always                []string
+	OnRequest             []string
+	Repos                 []ReadableRepoRequest
+	AlwaysOrigins         []string
+	OnRequestOrigins      []string
+	Never                 []string
+	NeverOrigins          []string
+	DefaultContext        string
+	DefaultContextOrigins []string
+	ReadAvailable         bool
+	ReadMaxFor            string
+	ReadRequests          map[string]string
 }
 
 // ReadableRepoRequest is a requested concrete OWNER/REPO in the declared source's namespace.
@@ -346,6 +348,16 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 					} else {
 						policy.OnRequest, policy.OnRequestOrigins = validated, cloneOrigins(input.UserOrigins["allow."+name+".on_request"])
 					}
+				case "context":
+					if policy.CallBroker == nil {
+						return plan, fmt.Errorf("allow.%s.context is only supported for call brokers that declare a context block; remove it with yolo config unset allow.%s.context --user", name, name)
+					}
+					ctxName, ok := value.(string)
+					if !ok || ctxName == "" {
+						return plan, fmt.Errorf("allow.%s.context: expected a nonempty context name", name)
+					}
+					policy.DefaultContext = ctxName
+					policy.DefaultContextOrigins = cloneOrigins(input.UserOrigins["allow."+name+".context"])
 				case AllowSetsKey:
 					if policy.CallBroker != nil {
 						return plan, fmt.Errorf("allow.%s.%s is not declared for this call-broker source", name, key)

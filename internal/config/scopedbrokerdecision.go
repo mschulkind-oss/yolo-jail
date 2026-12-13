@@ -104,6 +104,14 @@ func scopedOperationPolicies(plan *ReadableAllowancePlan, input ReadableAllowanc
 			}
 		}
 		var routes []brokerpolicy.Route
+		if source.DefaultContext != "" {
+			routes = append(routes, brokerpolicy.Route{
+				Source:  source.Source,
+				Scope:   "",
+				Context: source.DefaultContext,
+				Origin:  origin("allow."+source.Source+".context", input.UserOrigins),
+			})
+		}
 		for _, scope := range plan.Scopes {
 			if !scope.Selected || scope.Source != source.Source {
 				continue

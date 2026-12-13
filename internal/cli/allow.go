@@ -29,6 +29,7 @@ import (
 )
 
 const allowUsage = `usage: yolo allow <source> [always|on_request] <capability> [--dry-run]
+       yolo allow <source> [always|on_request] <capability> [resource] --<field> <value> [--dry-run]
 
 Let jails use a host feature, such as git fetch or GitHub reads, by adding it to your
 user config. If you run this inside a workspace, yolo then asks you to approve the change
@@ -39,6 +40,7 @@ for that workspace, as ` + "`yolo config apply`" + ` does.
 
 Examples:
   yolo allow git fetch
+  yolo allow aws read s3://my-bucket/ --profile work   route an S3 bucket through a host AWS profile
   yolo allow github on_request all.merge_prs   a GitHub write cell, or a table alone (all, working_set)
   yolo allow repos infra github.com/acme/infra   name a repository in your config (the user's own name)
   yolo allow repos.infra.github on_request runs   allow github runs on that repository only
@@ -93,19 +95,42 @@ func runAllow(args []string) int {
 func allowRunW(args []string, out, errw io.Writer) int {
 	dryRun := false
 	var positionals []string
-	for _, a := range args {
+	var extraFlags []allowContextFlag
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
 		case isHelpToken(a):
 			fmt.Fprintln(out, allowUsage)
 			return 0
 		case a == "--dry-run":
 			dryRun = true
+		case a == "--profile", strings.HasPrefix(a, "--profile="):
+			if _, val, hasEq := strings.Cut(a[2:], "="); hasEq {
+				extraFlags = append(extraFlags, allowContextFlag{name: "profile", value: val, hasValue: true})
+			} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i++
+				extraFlags = append(extraFlags, allowContextFlag{name: "profile", value: args[i], hasValue: true})
+			} else {
+				extraFlags = append(extraFlags, allowContextFlag{name: "profile"})
+			}
+		case strings.HasPrefix(a, "--") && len(a) > 2:
+			if name, val, hasEq := strings.Cut(a[2:], "="); hasEq {
+				extraFlags = append(extraFlags, allowContextFlag{name: name, value: val, hasValue: true})
+			} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i++
+				extraFlags = append(extraFlags, allowContextFlag{name: a[2:], value: args[i], hasValue: true})
+			} else {
+				extraFlags = append(extraFlags, allowContextFlag{name: a[2:]})
+			}
 		case strings.HasPrefix(a, "-"):
 			fmt.Fprintf(errw, "yolo allow: unknown flag %q\n\n%s\n", a, allowUsage)
 			return 2
 		default:
 			positionals = append(positionals, a)
 		}
+	}
+	if len(extraFlags) > 0 {
+		return allowCallBrokerContextRun(positionals, extraFlags, dryRun, out, errw)
 	}
 	// `repos` is the repository form, read ahead of every source and pack (GW-D77).
 	if len(positionals) > 0 && isReposWord(positionals[0]) {

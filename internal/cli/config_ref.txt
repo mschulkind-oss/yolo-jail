@@ -82,15 +82,16 @@
     live; it is applied at the broker's next call when live scope is proved.
     requests.<pack>.roots remains a
     valued grant when the pack declares one, never scope context.
-    Use `yolo config add call_roots.<source> <root> --project`, then
-    `yolo config check` and host `yolo config apply`.
+    Use `yolo request <source> read <root>` (or `yolo config add call_roots.<source> <root> --project`),
+    then `yolo config check` and host `yolo config apply`.
     Legacy JSONC brokered.<source>.roots remains readable; raw brokered TOML
     and mixing the two spellings for one source refuse. Format migration
     safely refuses declared roots before touching originals because approval
     binds declaring filenames too; it never drops roots silently.
 
   [bold]scopes[/bold] — (table, [bold]TOML ONLY[/bold]): live broker policy for a selected call
-    broker, keyed by a local bare alias. Each scope names source and resource;
+    broker, keyed by a local bare alias. Each scope names source and either a
+    single `resource = "..."` or a list `resources = ["...", "..."]` (never both);
     duplicate source/resource identities in the same layer refuse. A selected
     declaration validates resource bytes with its exact or segment matcher, and
     the scope then governs calls on that resource at the broker's next call.
@@ -115,13 +116,37 @@
     source and exactly the fields declared by that source's CLI-front context
     block. Names and fields may be quoted TOML identities; values are kept exactly
     as written, nonempty valid UTF-8 of at most 1024 bytes with no control characters.
-    A user scope names a context to select it for the calls that scope wins; the
-    broker binds the context's name and values into the request it asks about,
-    but approval prompts and inspection show only its name, never a field value.
+    A user scope names a context to select it for the calls that scope wins;
+    `allow.<source>.context = "<name>"` sets a source-wide default context for
+    routable calls that no narrower scope overrides. The broker binds the
+    context's name and values into the request it asks about, but approval
+    prompts and inspection show only its name, never a field value.
     Fields and host routes are not inherited into either jail user scope. A
     context whose source is not selected is inert. Use `yolo config set` with the
     exact quoted context field path, then `yolo config check`; never store a
     credential in a field. `yolo config why contexts.<name>` lists the fields set.
+
+    Worked example — use a named AWS profile (`work`) for S3 buckets:
+      Host one-liner (creates the context, scope and allow in one command):
+        yolo allow aws read s3://my-bucket/ --profile work
+      Equivalent user config (`~/.config/yolo-jail/config.toml`), sharing one
+      scope across multiple buckets (or set `context = "work"` under `[allow.aws]`
+      as the default profile for all routable S3 calls):
+        [contexts.work]
+        source = "aws"
+        profile = "work"
+
+        [allow.aws]
+        always = ["read"]
+        # context = "work"   # optional default profile for all S3 calls
+
+        [scopes.work]
+        source = "aws"
+        resources = ["s3://bucket-a/", "s3://bucket-b/"]
+        context = "work"
+        allow.always = ["read"]
+      In the workspace (or from inside the jail), request a bucket with:
+        yolo request aws read s3://bucket-a/
 
   [bold]allow[/bold] — (table, [bold]USER SCOPE ONLY[/bold]): what a project's jail may do with your
     logins and your host's loopholes.  `[allow.<pack>]` takes `always = [...]`

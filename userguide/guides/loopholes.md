@@ -117,6 +117,51 @@ yolo config set allow.aws-auth.profile my-sso-profile
 Settings never give a project anything by themselves. Each pack's README in the repository lists
 its settings, and `yolo check` reports one that is missing or misspelled.
 
+## Use a named AWS profile with the `aws` broker
+
+The `aws` pack mediates S3 and Cost Explorer calls through your host `aws` CLI so credentials never
+enter the jail. When your host uses a named `AWS_PROFILE` instead of `[default]`, route it on the
+host in one command:
+
+```bash
+yolo pack add aws
+yolo allow aws read s3://my-bucket/ --profile work
+```
+
+Running `yolo allow aws read <bucket> --profile work` for additional buckets appends to the same
+`[scopes.work]` `resources = [...]` list in `~/.config/yolo-jail/config.toml`, instead of creating
+separate tables per bucket. To use `work` as the default profile for all routable S3 calls:
+
+```bash
+yolo allow aws read --profile work
+```
+
+In a workspace (including from inside a jail), add a bucket to `call_roots.aws` with:
+
+```bash
+yolo request aws read s3://my-bucket/
+```
+
+Then approve the workspace change on the host with `yolo config apply`.
+
+The equivalent user config in `~/.config/yolo-jail/config.toml` is:
+
+```toml
+[contexts.work]
+source = "aws"
+profile = "work"
+
+[allow.aws]
+always = ["read"]
+# context = "work"   # optional default profile for all routable S3 calls
+
+[scopes.work]
+source = "aws"
+resources = ["s3://bucket-a/", "s3://bucket-b/"]
+context = "work"
+allow.always = ["read"]
+```
+
 `yolo loopholes enable` refuses and names the `yolo request` and `yolo allow` lines to use instead.
 
 ## Loopholes on each setup
