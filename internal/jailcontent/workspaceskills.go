@@ -83,6 +83,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
 // WorkspaceSkills is the workspace's half of one launch's skills composition.
@@ -246,8 +248,9 @@ var workspaceCaps = workspaceSkillCaps{bytes: maxWorkspaceSkillBytes, entries: m
 type workspaceLayer struct {
 	tree   *confinedTree
 	trees  []*confinedTree
-	dir    string // the scratch tree; "" when nothing was staged
-	staged int    // skills copied into it so far, each into a directory named by its number
+	dir    string   // the scratch tree; "" when nothing was staged
+	lease  *os.File // shared flock on dir/.lease: proves the owner alive to a later launch's sweep
+	staged int      // skills copied into it so far, each into a directory named by its number
 	// caps is this launch's cap, and spent what the layer has written into scratch against it:
 	// every file's bytes and every file and directory made, kept or discarded. It only grows:
 	// a skill refused for crossing the cap keeps what it had copied charged, so a clone of many
@@ -358,11 +361,12 @@ func stageWorkspaceLayer(ws *WorkspaceSkills) (l *workspaceLayer, err error) {
 			l = nil
 		}
 	}()
-	dir, err := os.MkdirTemp(scratchBase, "yolo-workspace-skills-")
+	dir, lease, err := packload.MkdirLeasedTemp(scratchBase, packload.WorkspaceSkillsScratchPrefix)
 	if err != nil {
 		return nil, err
 	}
 	l.dir = dir
+	l.lease = lease
 
 	bySource := map[string]*wsSource{}
 	winners := map[string]*wsSkill{}
@@ -589,6 +593,10 @@ func (l *workspaceLayer) close() {
 	if l.dir != "" {
 		_ = os.RemoveAll(l.dir)
 		l.dir = ""
+	}
+	if l.lease != nil {
+		_ = l.lease.Close()
+		l.lease = nil
 	}
 }
 

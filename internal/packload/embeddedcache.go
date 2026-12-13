@@ -736,7 +736,7 @@ func loadFallbackLocked() {
 	sweepDeadFallbacks(os.TempDir(), time.Now())
 	dir, err := os.MkdirTemp("", EmbeddedFallbackPrefix)
 	if err != nil {
-		embeddedProblems = []string{"embedded packs: " + err.Error()}
+		embeddedProblems = []string{"embedded packs: " + TempSpaceError("", err).Error()}
 		return
 	}
 	lease, err := createLease(filepath.Join(dir, EmbeddedLeaseName))
