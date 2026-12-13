@@ -433,17 +433,22 @@ console.log(JSON.stringify({ disabled: off.disableAmbientExtensions, args: off.e
 
 // A pi-subagents CHILD WITH ITS EXTENSIONS OFF STILL LOADS THE BLOCK, and one whose ceiling denies
 // every extension is refused rather than run without it: measured with pi-subagents' own launch
-// planner, from YOLO_TEST_PI_SUBAGENTS or pi's git checkout of it. Skips where neither exists.
+// planner, from YOLO_TEST_PI_SUBAGENTS or an installed checkout under ~/.pi/agent. Skips where none exists.
 func TestPiSubagentsChildrenLoadTheProviderPolicy(t *testing.T) {
 	src := os.Getenv("YOLO_TEST_PI_SUBAGENTS")
 	if src == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			src = filepath.Join(home, ".pi", "agent", "git", "github.com", "mschulkind", "pi-subagents")
+		src = runnablePiSubagentsCheckout()
+		if src == "" {
+			t.Skip("no pi-subagents checkout with src/shared/required-child-extensions.ts AND node_modules/yaml " +
+				"was found under ~/.pi/agent (yolo-patched/pi-subagents, git/github.com/mschulkind/pi-subagents), " +
+				"so its launch planner was not asked; set YOLO_TEST_PI_SUBAGENTS to an installed checkout to run this")
 		}
-	}
-	if _, err := os.Stat(filepath.Join(src, "src", "shared", "required-child-extensions.ts")); err != nil {
-		t.Skipf("pi-subagents' source with its required child extension registry is not at %q, so its "+
-			"launch planner was not asked; set YOLO_TEST_PI_SUBAGENTS to a checkout to run this", src)
+	} else {
+		for _, need := range []string{filepath.Join("src", "shared", "required-child-extensions.ts"), filepath.Join("node_modules", "yaml")} {
+			if _, err := os.Stat(filepath.Join(src, need)); err != nil {
+				t.Fatalf("YOLO_TEST_PI_SUBAGENTS=%q lacks %s: %v", src, need, err)
+			}
+		}
 	}
 	p := shippedPiPack(t)
 	source, err := os.ReadFile(movedShippedFile(t, p, ".pi/agent/extensions/yolo-provider-policy.js"))
@@ -639,4 +644,25 @@ func TestPiProviderPolicyUnderPisOwnRuntime(t *testing.T) {
 		t.Errorf("the session requires %v of pi-subagents' children, want this extension at its own path %s",
 			run.Required, self)
 	}
+}
+
+// runnablePiSubagentsCheckout returns the first pi-subagents checkout under ~/.pi/agent that has both
+// the required child extension registry and its installed dependencies, or "".
+func runnablePiSubagentsCheckout() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	base := filepath.Join(home, ".pi", "agent")
+	for _, c := range []string{
+		filepath.Join(base, "yolo-patched", "pi-subagents"),
+		filepath.Join(base, "git", "github.com", "mschulkind", "pi-subagents"),
+	} {
+		_, e1 := os.Stat(filepath.Join(c, "src", "shared", "required-child-extensions.ts"))
+		_, e2 := os.Stat(filepath.Join(c, "node_modules", "yaml"))
+		if e1 == nil && e2 == nil {
+			return c
+		}
+	}
+	return ""
 }
