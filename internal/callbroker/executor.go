@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
@@ -181,6 +182,27 @@ type completedExecutionError struct{ err error }
 
 type completedWriteResponseError struct{ err error }
 
+// hostLimitError is a refusal caused by a limit the broker itself enforces. Its message
+// names only the limit, never host output, so it is safe to show the jail.
+type hostLimitError struct {
+	msg string
+	err error
+}
+
+func (e hostLimitError) Error() string { return e.err.Error() }
+func (e hostLimitError) Unwrap() error { return e.err }
+
+const oversizedResponseMessage = "the host program's output was larger than the 32 MiB response limit, so nothing was returned. Ask for less output (for example a smaller object or a range), then run the command again"
+
+// hostLimitMessage returns the plain refusal for a size-cap or timeout failure.
+func hostLimitMessage(err error) (string, bool) {
+	var limit hostLimitError
+	if errors.As(err, &limit) {
+		return limit.msg, true
+	}
+	return "", false
+}
+
 func (e completedExecutionError) Error() string { return e.err.Error() }
 func (e completedExecutionError) Unwrap() error { return e.err }
 
@@ -252,16 +274,20 @@ func (p pinnedCLI) run(ctx context.Context, canonical Classification, originalSt
 		return CLIResult{}, fmt.Errorf("the host program failed (%w), so the command did not finish. Check that the program works on the host, then run the command again", err)
 	}
 	if ctx.Err() != nil {
-		return CLIResult{}, fmt.Errorf("the host program timed out or was stopped (%w). Check the host, then run the command again", ctx.Err())
+		stopped := fmt.Errorf("the host program timed out or was stopped (%w). Check the host, then run the command again", ctx.Err())
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return CLIResult{}, hostLimitError{msg: fmt.Sprintf("the host program did not finish within the %d-second command limit, so it was stopped and nothing was returned. Try a smaller request, then run the command again", int(cliHandlerCallBudget/time.Second)), err: stopped}
+		}
+		return CLIResult{}, stopped
 	}
 	if stdout.tooLarge || stderr.tooLarge {
-		return CLIResult{}, completedExecutionError{errors.New("the host program's output was larger than 32 MiB. Ask for less output, then run the command again")}
+		return CLIResult{}, completedExecutionError{hostLimitError{msg: oversizedResponseMessage, err: errors.New("the host program's output was larger than 32 MiB. Ask for less output, then run the command again")}}
 	}
 	secrets := rc.redactions(p.secrets)
 	redactedOut, errOut := redactBounded(stdout.Bytes(), secrets)
 	redactedErr, errErr := redactBounded(stderr.Bytes(), secrets)
 	if errOut != nil || errErr != nil {
-		return CLIResult{}, completedExecutionError{errors.New("the host program's output was larger than 32 MiB. Ask for less output, then run the command again")}
+		return CLIResult{}, completedExecutionError{hostLimitError{msg: oversizedResponseMessage, err: errors.New("the host program's output was larger than 32 MiB. Ask for less output, then run the command again")}}
 	}
 	result := CLIResult{Stdout: redactedOut, Stderr: redactedErr}
 	if err == nil {

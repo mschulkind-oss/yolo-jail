@@ -285,3 +285,47 @@ func awaitFIFO(path string) <-chan struct{} {
 	}()
 	return done
 }
+
+func TestHostLimitRefusalsNameTheLimitWithoutHostBytes(t *testing.T) {
+	binary := filepath.Join(canonicalTempDir(t), "fixture")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\nhead -c 33554433 /dev/zero | tr '\\000' x\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p, err := pinCLI(binary, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := p.run(context.Background(), Classification{Argv: []string{"read"}, StdinSHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}, nil)
+	got := cliRefusalNext(Verdict{Verdict: "runs"}, err)
+	if !strings.Contains(got, "32 MiB") || strings.Contains(got, "Check the host broker") || strings.Contains(got, "xxxx") || len(result.Stdout) != 0 {
+		t.Fatalf("oversized refusal=%q stdout=%d", got, len(result.Stdout))
+	}
+}
+
+func TestHostTimeoutRefusalNamesTheCommandLimit(t *testing.T) {
+	hold := fixtureFIFO(t, "hold")
+	binary := filepath.Join(canonicalTempDir(t), "fixture")
+	if err := os.WriteFile(binary, []byte(fmt.Sprintf("#!/bin/sh\nread x < %q\n", hold)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p, err := pinCLI(binary, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	result, err := p.run(ctx, Classification{Argv: []string{"read"}, StdinSHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}, nil)
+	got := cliRefusalNext(Verdict{Verdict: "runs"}, err)
+	if !strings.Contains(got, "30-second command limit") || strings.Contains(got, "Check the host broker") || len(result.Stdout) != 0 {
+		t.Fatalf("timeout refusal=%q stdout=%d err=%v", got, len(result.Stdout), err)
+	}
+}
+
+func TestCLIRefusalNextKeepsVerdictAndGenericFallback(t *testing.T) {
+	if got := cliRefusalNext(Verdict{Next: "Restart the jail."}, errors.New("x")); got != "Restart the jail." {
+		t.Fatalf("got %q", got)
+	}
+	if got := cliRefusalNext(Verdict{}, errors.New("secret detail")); got != "Check the host broker and retry" {
+		t.Fatalf("got %q", got)
+	}
+}

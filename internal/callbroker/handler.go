@@ -587,11 +587,7 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 			s.Exit(64)
 			return
 		}
-		next := verdict.Next
-		if next == "" {
-			next = "Check the host broker and retry"
-		}
-		s.Stderr("Call broker refused: " + next + "\n")
+		s.Stderr("Call broker refused: " + cliRefusalNext(verdict, err) + "\n")
 		s.Exit(64)
 		return
 	}
@@ -649,4 +645,16 @@ func joinVerdictDetail(rule, next string) string {
 		return rule + " " + next
 	}
 	return rule + ". " + next
+}
+
+// cliRefusalNext is the next step shown for a failed CLI call: the verdict's own, else the
+// plain statement of a size cap or timeout the broker enforced, else the generic one.
+func cliRefusalNext(verdict Verdict, err error) string {
+	if verdict.Next != "" {
+		return verdict.Next
+	}
+	if limit, ok := hostLimitMessage(err); ok {
+		return limit
+	}
+	return "Check the host broker and retry"
 }
