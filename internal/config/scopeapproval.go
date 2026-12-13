@@ -549,6 +549,10 @@ type scopeOutcome struct {
 	labels []string
 	// packs are the packs that ship those loopholes, by index into labels.
 	packs []string
+	// nonRepo is true when every changed source's scope is non-repository resources (a
+	// call-broker root), so a heading names it a broker scope and not a repository scope.
+	nonRepo  bool
+	repoSeen bool
 	// entryEdits are the entries whose rows changed, for the decline's and the refusal's step.
 	entryEdits []EntryEdit
 	// approved is each in-play loophole's scope as read, which is what a passing gate
@@ -682,6 +686,10 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 		out.changed = true
 		out.labels = append(out.labels, s.Label)
 		out.packs = append(out.packs, s.Pack)
+		if s.ScopeKind == "" {
+			out.repoSeen = true
+		}
+		out.nonRepo = !out.repoSeen
 		out.block = append(out.block, block...)
 		if count != "" {
 			out.counts = append(out.counts, count)
@@ -933,7 +941,7 @@ func ScopeChanges(workspace string, scope *ScopeCheck) (ChangeReport, error) {
 			sc = compareScope(policyApprovalCheck(scope), old, oldSources)
 		}
 		rep = ChangeReport{ScopeChanged: sc.changed, ScopeBlock: sc.block, ScopeCounts: sc.counts,
-			ScopeLabels: sc.labels, ScopePacks: sc.packs, EntryEdits: sc.entryEdits, Workspace: workspaceOrCwd(workspace)}
+			ScopeLabels: sc.labels, ScopePacks: sc.packs, NonRepoScope: sc.nonRepo, EntryEdits: sc.entryEdits, Workspace: workspaceOrCwd(workspace)}
 	}
 	if scope.grantsInPlay() {
 		g, err := readLoopholeGrantsGate(workspace, scope)

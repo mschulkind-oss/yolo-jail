@@ -865,15 +865,16 @@ func (p *changePrompter) Prompt(diffLines []string) bool {
 func (p *changePrompter) PromptReport(r config.ChangeReport) bool {
 	p.shown = true
 	out := p.o.pr(p.o.Stderr)
+	noun := config.ScopeNoun(r.NonRepoScope)
 	header, question := "Workspace config changed since last run:",
 		"Accept these workspace config changes? [y/N] "
 	switch {
 	case r.ScopeChanged && r.ConfigChanged:
-		header, question = "Workspace config and repository scope changed since last run:",
-			"Accept these workspace config and repository scope changes? [y/N] "
+		header, question = "Workspace config and "+noun+" changed since last run:",
+			"Accept these workspace config and "+noun+" changes? [y/N] "
 	case r.ScopeChanged:
-		header, question = "Repository scope changed since last run:",
-			"Accept these repository scope changes? [y/N] "
+		header, question = strings.ToUpper(noun[:1])+noun[1:]+" changed since last run:",
+			"Accept these "+noun+" changes? [y/N] "
 	}
 	if r.GrantsChanged {
 		what := config.ChangedParts(r.ConfigChanged, r.ScopeChanged, true)
@@ -922,14 +923,15 @@ func (p *changePrompter) PromptReport(r config.ChangeReport) bool {
 func (p *changePrompter) ReportAccepted(r config.ChangeReport) {
 	p.shown = true
 	out := p.o.pr(p.o.Stderr)
-	what := "Repository scope changed since last run"
+	noun := config.ScopeNoun(r.NonRepoScope)
+	what := strings.ToUpper(noun[:1]) + noun[1:] + " changed since last run"
 	mounts := "mounts"
 	if len(r.WritableMounts) > 0 {
 		mounts = "writable host mounts"
 	}
 	switch {
 	case r.ScopeChanged && len(r.WritableMounts)+len(r.MountSources) > 0:
-		what = "Repository scope and a config with " + mounts + " changed since last run"
+		what = strings.ToUpper(noun[:1]) + noun[1:] + " and a config with " + mounts + " changed since last run"
 	case !r.ScopeChanged:
 		what = "Workspace config with " + mounts + " changed since last run"
 	}
@@ -942,7 +944,7 @@ func (p *changePrompter) ReportAccepted(r config.ChangeReport) {
 			what = "Workspace config with " + mounts + " changed since last run"
 		}
 	} else if r.ConfigChanged && len(r.WritableMounts)+len(r.MountSources) > 0 {
-		what = "Repository scope and a config with " + mounts + " changed since last run"
+		what = strings.ToUpper(noun[:1]) + noun[1:] + " and a config with " + mounts + " changed since last run"
 	}
 	out.print("\n[bold yellow]⚠  " + what + "; " + config.AcceptConfigChangesFlag +
 		" records it as approved:[/bold yellow]\n")

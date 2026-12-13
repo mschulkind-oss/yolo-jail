@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -617,5 +618,49 @@ func TestMechanicsApplyIgnoresUnsuccessfulOrNonMountOutcomes(t *testing.T) {
 		if got := mechanicsApplyChanged([]applyChange{tc.change}, tc.folded); got != tc.want {
 			t.Errorf("mechanicsApplyChanged(%+v, %+v) = %t, want %t", tc.change, tc.folded, got, tc.want)
 		}
+	}
+}
+
+func TestUpdateMechanicsAfterApplyIsSilentOnMacosUser(t *testing.T) {
+	scope := []applyChange{{kind: changeScope, key: "brokered", outcome: outcomeAppliedNow}}
+	var sbuf bytes.Buffer
+	(&Options{Stderr: &sbuf}).updateMechanicsAfterApply(&applyRun{rt: "macos-user", cname: "no-such-jail", envLines: []string{ctxMountsTokenEnv + "=x"}, mode: applyMode{running: true}}, scope, nil)
+	if sbuf.Len() != 0 {
+		t.Errorf("macos-user broker scope change warned: %s", sbuf.String())
+	}
+	// A mount change on macos-user has no snapshot to refresh and says nothing.
+	var buf bytes.Buffer
+	o := &Options{Stderr: &buf}
+	mount := []applyChange{{kind: changeMountAdd, key: "mounts", outcome: outcomeAppliedNow}}
+	o.updateMechanicsAfterApply(&applyRun{rt: "macos-user", cname: "no-such-jail", mode: applyMode{running: true}}, mount, nil)
+	if buf.Len() != 0 {
+		t.Errorf("macos-user warned: %s", buf.String())
+	}
+	// A podman jail whose snapshot is missing still warns for a mechanics change.
+	buf.Reset()
+	o.updateMechanicsAfterApply(&applyRun{rt: "podman", cname: "no-such-jail", envLines: []string{ctxMountsTokenEnv + "=x"}, mode: applyMode{running: true}}, mount, nil)
+	if !strings.Contains(buf.String(), "jail-mechanics") {
+		t.Errorf("podman mount change with no snapshot did not warn: %q", buf.String())
+	}
+}
+
+func TestBrokerScopeWordingForNonRepositoryResources(t *testing.T) {
+	if config.ScopeNoun(true) != "broker scope" || config.ScopeNoun(false) != "repository scope" {
+		t.Fatal("ScopeNoun wording changed")
+	}
+	plan := buildApplyPlan(applyPlanInput{rt: "podman", scopes: []scopeDelta{{label: "aws-broker", source: "aws", nonRepo: true, desired: []string{"s3://b"}, recordChanged: true}}})
+	var got []string
+	for _, c := range plan {
+		got = append(got, c.label)
+	}
+	joined := strings.Join(got, "|")
+	if !strings.Contains(joined, "aws-broker broker scope") || strings.Contains(joined, "repository scope") {
+		t.Errorf("plan labels = %q", joined)
+	}
+	var buf bytes.Buffer
+	p := &changePrompter{o: &Options{Stderr: &buf, Stdin: strings.NewReader("y\n")}}
+	p.PromptReport(config.ChangeReport{ScopeChanged: true, NonRepoScope: true})
+	if !strings.Contains(buf.String(), "Broker scope changed since last run:") || strings.Contains(buf.String(), "epository") {
+		t.Errorf("prompt = %q", buf.String())
 	}
 }

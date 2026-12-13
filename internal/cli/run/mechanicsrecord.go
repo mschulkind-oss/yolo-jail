@@ -106,6 +106,11 @@ func (o *Options) updateMechanicsAfterApply(run *applyRun, changes []applyChange
 		return
 	}
 	prior, ok := readMechanicsApplied(run.cname, run.envLines)
+	if !ok && run.rt == "macos-user" {
+		// A native macos-user session has no authenticated applied snapshot (no jail token, no
+		// mount record): nothing describes a prior applied state to go stale.
+		return
+	}
 	if !ok {
 		o.mechanicsRefreshWarning("the applied mechanics snapshot is missing or does not match this jail", "restart the jail, then run `yolo` again")
 		return

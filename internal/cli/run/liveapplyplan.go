@@ -231,7 +231,10 @@ func (c applyChange) line() string {
 // (desired), and the live broker files of this jail holding what they hold now.
 type scopeDelta struct {
 	label, source string
-	desired       []string
+	// nonRepo says the scope is non-repository resources (a call-broker root), which the plan
+	// calls a broker scope.
+	nonRepo bool
+	desired []string
 	// desiredGrants are the user grants the gate approves (docs/reference/git-broker.md ID-10),
 	// compared with each live file's own.
 	desiredGrants []brokerscope.Grant
@@ -456,7 +459,7 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 			if d.discoveryErr != "" {
 				why = "could not verify the running broker's scope: " + d.discoveryErr
 			}
-			plan = append(plan, applyChange{kind: changeKey, sign: "~", label: d.label + " repository scope",
+			plan = append(plan, applyChange{kind: changeKey, sign: "~", label: d.label + " " + config.ScopeNoun(d.nonRepo),
 				key: "brokered", outcome: o, reason: why})
 			scopeLines++
 			continue
@@ -480,7 +483,7 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 			parts = append(parts, "-grant "+g.String())
 		}
 		c := applyChange{kind: changeScope, sign: "~",
-			label: d.label + " repository scope (" + strings.Join(parts, ", ") + ")",
+			label: d.label + " " + config.ScopeNoun(d.nonRepo) + " (" + strings.Join(parts, ", ") + ")",
 			key:   "brokered", outcome: o, reason: why, scope: d}
 		if len(removed) > 0 {
 			c.note = "a removed repository is refused at its next request"

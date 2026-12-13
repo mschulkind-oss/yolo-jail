@@ -376,7 +376,7 @@ func (o *Options) applyPlan(run *applyRun, scope *config.ScopeCheck) []applyChan
 		defer cancelDiscovery()
 		for _, s := range scope.ExecutableSources() {
 			d := scopeDelta{label: s.Label, source: s.Source, desired: s.Repos(),
-				desiredGrants: s.Grants, recordChanged: changedLabels[s.Label]}
+				desiredGrants: s.Grants, recordChanged: changedLabels[s.Label], nonRepo: s.ScopeKind != ""}
 			if run.mode.running && run.rt != "container" { // parity: Warned — Apple Container starts no broker; the scope line says so
 				files, discoveryErr := liveScopeFilesSeam(discoveryCtx, s.Source, run.cname, o.Workspace)
 				d.files = files

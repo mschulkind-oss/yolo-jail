@@ -135,6 +135,9 @@ type ChangedNonInteractiveError struct {
 	// ScopeLabels are the brokered loopholes whose scope changed: the advice names the
 	// command that launches this project without each one.
 	ScopeLabels []string
+	// NonRepoScope is true when every changed scope is non-repository resources (a call-broker
+	// root such as S3 buckets), which headings call a broker scope, not a repository scope.
+	NonRepoScope bool
 	// ScopePacks are the packs that ship those loopholes, by index into ScopeLabels.
 	ScopePacks []string
 	// Workspace is the launch's workspace, which that command names, so it works from
@@ -188,12 +191,12 @@ func (e *ChangedNonInteractiveError) launchHeadline() string {
 	}
 	switch {
 	case e.ScopeChanged && e.ConfigChanged:
-		return "Workspace config and repository scope changed since the last approved launch, and " +
+		return "Workspace config and " + ScopeNoun(e.NonRepoScope) + " changed since the last approved launch, and " +
 			"this launch has no terminal to approve them on."
 	case e.ScopeChanged:
 		// It names the scope without claiming the remotes alone made it: an entry in the
 		// workspace config is the other input (WW-D13).
-		return "The repository scope changed since the last approved launch, and this launch has " +
+		return "The " + ScopeNoun(e.NonRepoScope) + " changed since the last approved launch, and this launch has " +
 			"no terminal to approve it on."
 	}
 	return "Workspace config changed since the last approved launch, and this launch has no " +
@@ -227,7 +230,7 @@ func (e *ChangedNonInteractiveError) Advice() string {
 	}
 	what, recorded := "workspace config", "the new config"
 	if e.ScopeChanged {
-		what, recorded = "workspace config or repository scope", "the new config and repository scope"
+		what, recorded = "workspace config or "+ScopeNoun(e.NonRepoScope), "the new config and "+ScopeNoun(e.NonRepoScope)
 	}
 	if e.GrantsChanged {
 		what = "workspace config, repository scope or loophole grant"
@@ -360,6 +363,9 @@ type ChangeReport struct {
 	// ScopeLabels are the brokered loopholes whose scope changed, for the next step a declined
 	// scope names (`yolo loopholes disable <label> --workspace <Workspace>`).
 	ScopeLabels []string
+	// NonRepoScope is true when every changed scope is non-repository resources, so headings
+	// call it a broker scope.
+	NonRepoScope bool
 	// ScopePacks are the packs that ship those loopholes, by index into ScopeLabels.
 	ScopePacks []string
 	// Workspace is the launch's workspace, for that step.
@@ -386,6 +392,15 @@ type ChangeReport struct {
 	// WorkspacePacksBlock is the labeled footprint disclosure block for admitted workspace
 	// packs added or removed in this workspace config change (docs/reference/workspace-packs.md WP-D2).
 	WorkspacePacksBlock []string
+}
+
+// ScopeNoun is what a heading calls the changed scope: "repository scope", or "broker scope"
+// when every changed source is non-repository resources.
+func ScopeNoun(nonRepo bool) string {
+	if nonRepo {
+		return "broker scope"
+	}
+	return "repository scope"
 }
 
 // ChangedParts names the parts of the approval record a gate is asking about, for a heading:
@@ -599,7 +614,7 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 	scopeBlock := append(append([]string(nil), sc.block...), brokeredSkippedGateLines(scope)...)
 	report := ChangeReport{ConfigChanged: configChanged, DiffLines: diffLines,
 		ScopeChanged: sc.changed, ScopeBlock: scopeBlock, ScopeCounts: sc.counts, EntryEdits: sc.entryEdits,
-		ConfigFiles: configFiles, ScopeLabels: sc.labels, ScopePacks: sc.packs, Workspace: workspaceOrCwd(workspace),
+		ConfigFiles: configFiles, ScopeLabels: sc.labels, ScopePacks: sc.packs, NonRepoScope: sc.nonRepo, Workspace: workspaceOrCwd(workspace),
 		GrantsChanged: grants.out.changed, GrantBlock: grants.out.shownBlock(), GrantCounts: grants.out.counts}
 	report.EntryEdits = append(report.EntryEdits, grants.out.requestEdits...)
 	if configChanged {
@@ -633,6 +648,7 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 				GitConfigs:           sc.gitConfigs,
 				EntryEdits:           sc.entryEdits,
 				ScopeLabels:          sc.labels,
+				NonRepoScope:         sc.nonRepo,
 				ScopePacks:           sc.packs,
 				Workspace:            workspaceOrCwd(workspace),
 				WritableMounts:       report.WritableMounts,
