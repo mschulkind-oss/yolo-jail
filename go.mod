@@ -6,7 +6,7 @@ require github.com/BurntSushi/toml v1.6.0
 
 require (
 	github.com/yuin/gopher-lua v1.1.2
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
@@ -16,4 +16,4 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 )
 
-require github.com/mschulkind-oss/goldfish v0.0.0-20261208160152-ef224a49f3b8 // indirect
+require github.com/mschulkind-oss/goldfish v0.0.0-20261208160152-ef224a49f3b8
