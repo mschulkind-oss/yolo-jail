@@ -37,6 +37,30 @@ type pinnedCLI struct {
 
 var hostEnvName = regexp.MustCompile(`\A[A-Z_][A-Z0-9_]*\z`)
 
+// isSecretEnvName reports whether a declared host environment variable name
+// carries a credential or secret value that must be redacted from CLI output.
+// Non-secret config, routing, path, and endpoint variables (such as
+// AWS_PROFILE, AWS_REGION, AWS_CONFIG_FILE, AWS_SHARED_CREDENTIALS_FILE,
+// AWS_ENDPOINT_URL_S3, or XDG_CONFIG_HOME) are excluded so short selector
+// values (for example AWS_PROFILE="qa") cannot corrupt binary stdout streams.
+func isSecretEnvName(name string) bool {
+	parts := strings.Split(strings.ToUpper(name), "_")
+	if len(parts) == 0 {
+		return false
+	}
+	switch parts[len(parts)-1] {
+	case "FILE", "PATH", "DIR", "HOME", "SOCK", "SOCKET", "URL", "URI", "ENDPOINT", "ADDRESS", "HOST", "PORT":
+		return false
+	}
+	for _, part := range parts {
+		switch part {
+		case "SECRET", "SECRETS", "TOKEN", "TOKENS", "KEY", "KEYS", "PASSWORD", "PASSWD", "PASS", "CREDENTIAL", "CREDENTIALS", "AUTH", "COOKIE", "PRIVATE", "APIKEY":
+			return true
+		}
+	}
+	return false
+}
+
 func captureHostEnv(envFromHost []string) ([]string, [][]byte, error) {
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
 	var secrets [][]byte
@@ -51,7 +75,7 @@ func captureHostEnv(envFromHost []string) ([]string, [][]byte, error) {
 		seen[name] = true
 		if value, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+value)
-			if value != "" {
+			if value != "" && isSecretEnvName(name) {
 				secrets = append(secrets, []byte(value))
 			}
 		}

@@ -129,8 +129,8 @@ func routedHandlerRuns(t *testing.T) {
 	if routed["SYNTHETIC_PROFILE_HOST"] != "host-profile" || routed["SYNTHETIC_HOST_TOKEN"] != "synthetic-only-host-value" {
 		t.Fatalf("other captured names must pass through: %v", routed)
 	}
-	if strings.Contains(string(result.Stdout), "finance-ro") {
-		t.Fatalf("context value reached the jail unredacted: %q", result.Stdout)
+	if !strings.Contains(string(result.Stdout), "profile=finance-ro") {
+		t.Fatalf("nonsecret context selector was unexpectedly altered: %q", result.Stdout)
 	}
 
 	// F3: a read under no route runs in the captured environment, static name present.
@@ -168,8 +168,8 @@ func routedWriteBound(t *testing.T) {
 	if env := f.env(t, "update-pr"); env["SYNTHETIC_PROFILE"] != "finance-ro" || env["SYNTHETIC_STATIC_KEY"] != "" {
 		t.Fatalf("the write did not run in its context: %v", env)
 	}
-	if strings.Contains(string(result.Stdout), "finance-ro") {
-		t.Fatalf("value in output: %q", result.Stdout)
+	if !strings.Contains(string(result.Stdout), "profile=finance-ro") {
+		t.Fatalf("nonsecret context selector was unexpectedly altered: %q", result.Stdout)
 	}
 	entries, err := os.ReadDir(f.store.Dir)
 	if err != nil {

@@ -23,17 +23,18 @@ func TestCircleCIFakeHostCLIUsesRealClassifier(t *testing.T) {
 		t.Fatal(err)
 	}
 	packHome(t, `{"packs":["circleci","git"],"allow":{"circleci":{"always":["read"]}}}`)
-	// XDG_CONFIG_HOME is declared host environment, so it must be set to show it is
-	// redacted. It names the isolated HOME's .config, where packHome links
-	// .config/containers: podman reads its machine connections from
-	// $XDG_CONFIG_HOME/containers, and on macOS a bare temp dir there leaves it
+	// XDG_CONFIG_HOME is declared non-secret host environment, so it reaches the host
+	// CLI verbatim without corrupting output. It names the isolated HOME's .config,
+	// where packHome links .config/containers: podman reads its machine connections
+	// from $XDG_CONFIG_HOME/containers, and on macOS a bare temp dir there leaves it
 	// unable to reach its VM (TestNoJailTestPointsXDGConfigHomeAtABareTempDir).
+	xdgConfigHome := filepath.Join(os.Getenv("HOME"), ".config")
 	env := []string{
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"CIRCLE_TOKEN=synthetic-circleci-host-token",
 		"CIRCLE_CLI_TOKEN=",
 		"DBUS_SESSION_BUS_ADDRESS=",
-		"XDG_CONFIG_HOME=" + filepath.Join(os.Getenv("HOME"), ".config"),
+		"XDG_CONFIG_HOME=" + xdgConfigHome,
 		"YOLO_NO_AUTO_IMAGE_REAP=1",
 	}
 	workspace := writeProject(t, `{}`)
@@ -44,11 +45,12 @@ func TestCircleCIFakeHostCLIUsesRealClassifier(t *testing.T) {
 	if checked.rc != 0 {
 		t.Fatalf("yolo check did not approve CircleCI's repository scope (rc=%d):\n%s", checked.rc, checked.combined())
 	}
+	wantLine := "token=[redacted] xdg=" + xdgConfigHome + " jail="
 	result := runCommand(t, workspace, []string{"run", config.AcceptConfigChangesFlag, "--", "circleci", "run", "list", "--project", "gh/acme/app", "--json"}, withEnv(env...))
 	if result.rc != 0 {
 		t.Fatalf("selected CircleCI run list failed (rc=%d):\n%s", result.rc, result.combined())
 	}
-	if strings.Contains(result.combined(), "synthetic-circleci-host-token") || !strings.Contains(result.combined(), "token=[redacted] xdg=[redacted] jail=") || strings.Contains(result.combined(), "jail-injected-token") {
+	if strings.Contains(result.combined(), "synthetic-circleci-host-token") || !strings.Contains(result.combined(), wantLine) || strings.Contains(result.combined(), "jail-injected-token") {
 		t.Fatalf("host-only declared environment or output redaction failed: %s", result.combined())
 	}
 	got, err := os.ReadFile(callLog)
@@ -60,7 +62,7 @@ func TestCircleCIFakeHostCLIUsesRealClassifier(t *testing.T) {
 	}
 	// A variable supplied inside the jail must not become a host CLI variable.
 	injected := runCommand(t, workspace, []string{"run", config.AcceptConfigChangesFlag, "--", "bash", "-c", "JAIL_ONLY_TOKEN=jail-injected-token circleci run list --project gh/acme/app --json"}, withEnv(env...))
-	if injected.rc != 0 || !strings.Contains(injected.combined(), "token=[redacted] xdg=[redacted] jail=") || strings.Contains(injected.combined(), "jail=jail-injected-token") {
+	if injected.rc != 0 || !strings.Contains(injected.combined(), wantLine) || strings.Contains(injected.combined(), "jail=jail-injected-token") {
 		t.Fatalf("jail environment crossed host boundary (rc=%d): %s", injected.rc, injected.combined())
 	}
 	got, err = os.ReadFile(callLog)

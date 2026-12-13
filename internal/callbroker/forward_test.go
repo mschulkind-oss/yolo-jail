@@ -174,3 +174,100 @@ func TestSelectedCLIForwarderReachesAuthenticatedCoreHandlerWithoutWriteAuthorit
 		t.Fatalf("inert pack mutated store: %v %v %v", requests, grants, err)
 	}
 }
+
+// End-to-end YOLO-JAIL-68 regression test through CLIHandler + ForwardCLI:
+// binary stdout containing repeated occurrences of a 2-byte routed profile ("qa")
+// plus NUL and high bytes survives byte-for-byte, while a real secret token is
+// still redacted across the wire.
+func TestForwardCLIBinaryStdoutPreservedWithShortRoutedProfile(t *testing.T) {
+	var payload bytes.Buffer
+	payload.Write([]byte("PK\x03\x04\x14\x00\x00\x00\x08\x00"))
+	for i := 0; i < 166; i++ {
+		payload.Write([]byte{0x00, byte(0x80 + (i % 0x80)), 'q', 'a', 0xff, 0x0a})
+	}
+	payloadFile := filepath.Join(shortCallBrokerTempDir(t), "fixture.zip")
+	if err := os.WriteFile(payloadFile, payload.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("SYNTHETIC_STATIC_KEY", "static-key-value")
+	t.Setenv("SYNTHETIC_PROFILE_HOST", "qa")
+	onceFixtureTOML = routedFixtureTOML
+	onceFixtureProgram = func(home, marker string) string {
+		return "#!/bin/sh\ncase \"$1\" in\n" +
+			" read) cat '" + payloadFile + "' ;;\n" +
+			" read-beta) printf 'token=%s profile=%s' \"$SYNTHETIC_HOST_TOKEN\" \"$SYNTHETIC_PROFILE_HOST\" ;;\n" +
+			" *) exit 13 ;;\nesac\n"
+	}
+	t.Cleanup(func() { onceFixtureTOML, onceFixtureProgram = "", nil })
+	f := selectedOnceFixture(t)
+	routeAlpha(t, f, "qa")
+
+	shortSocketDir := shortCallBrokerTempDir(t)
+	socket := filepath.Join(shortSocketDir, "upstream.sock")
+	endpointDir := filepath.Join(shortSocketDir, f.h.input.FrontJailID)
+	if err := os.Mkdir(endpointDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := filepath.Join(endpointDir, "tasks.endpoint")
+	stop := make(chan struct{})
+	server := make(chan error, 1)
+	front := make(chan error, 1)
+	go func() { server <- hostservice.ServeFrontedUnix(f.h.Handle, socket, stop) }()
+	t.Cleanup(func() {
+		close(stop)
+		select {
+		case <-server:
+		case <-time.After(5 * time.Second):
+			t.Error("upstream server did not stop")
+		}
+		select {
+		case <-front:
+		case <-time.After(5 * time.Second):
+			t.Error("front server did not stop")
+		}
+	})
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(socket); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("upstream socket not ready")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	go func() { front <- svcendpoint.ServeFront(endpoint, "127.0.0.1", socket, stop) }()
+	for !svcendpoint.Probe(endpoint) {
+		if time.Now().After(deadline) {
+			t.Fatal("front not ready")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	key := paths.ServiceEnvVarPrefix + paths.ServiceEnvSlug("tasks") + paths.ServiceEnvVarSuffix
+	getenv := func(k string) string {
+		if k == key {
+			return endpoint
+		}
+		return ""
+	}
+
+	var out, errOut bytes.Buffer
+	rc := ForwardCLI("tasks", "act", []string{"read"}, nil, &out, &errOut, getenv)
+	if rc != 0 || errOut.Len() != 0 {
+		t.Fatalf("ForwardCLI binary read failed: rc=%d stderr=%q", rc, errOut.String())
+	}
+	if !bytes.Equal(out.Bytes(), payload.Bytes()) {
+		t.Fatalf("ForwardCLI corrupted binary stdout: got %d bytes, want %d bytes (delta=%+d)",
+			out.Len(), payload.Len(), out.Len()-payload.Len())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	rc = ForwardCLI("tasks", "act", []string{"read-beta"}, nil, &out, &errOut, getenv)
+	if rc != 0 || out.String() != "token=[redacted] profile=qa" {
+		t.Fatalf("ForwardCLI secret redaction / nonsecret preservation failed: rc=%d stdout=%q stderr=%q",
+			rc, out.String(), errOut.String())
+	}
+}

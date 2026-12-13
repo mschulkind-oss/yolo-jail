@@ -164,9 +164,12 @@ func routedValuesVerbatim(t *testing.T) {
 	}
 }
 
-// The context's field values are redacted from output, like every other declared value.
+// Non-secret context field values are not redacted from output (so short selectors
+// like AWS_PROFILE="qa" cannot corrupt binary stdout), while captured secret env vars
+// still are.
 func routedValuesRedacted(t *testing.T) {
-	program, _ := fakeHostProgram(t)
+	t.Setenv("FIXTURE_SECRET_TOKEN", "top-secret-token")
+	program, _ := fakeHostProgram(t, "FIXTURE_SECRET_TOKEN")
 	rc, err := selectRoutedContext("fixture", "decl-hash", fixtureDeclaredContext(),
 		fixtureRouting(t, []brokerpolicy.Route{fixtureRoute("x://", "ctx")}, fixtureContext("ctx", "private selector")),
 		[]brokerpolicy.Operation{fixtureOp("x://a")})
@@ -174,11 +177,11 @@ func routedValuesRedacted(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := string(runFixture(t, program, rc).Stdout)
-	if strings.Contains(out, "private selector") || !strings.Contains(out, "[redacted]") {
-		t.Fatalf("context value not redacted: %q", out)
+	if !strings.Contains(out, "account=private selector") {
+		t.Fatalf("nonsecret context value was unexpectedly altered: %q", out)
 	}
-	if len(program.secrets) != 0 {
-		t.Fatal("redaction must not add a context value to the pinned program's own list")
+	if len(program.secrets) != 1 || string(program.secrets[0]) != "top-secret-token" {
+		t.Fatalf("pinned secrets should contain only secret env vars: %q", program.secrets)
 	}
 }
 

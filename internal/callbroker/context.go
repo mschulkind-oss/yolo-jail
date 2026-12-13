@@ -21,9 +21,8 @@ import (
 // source: the edit is exactly what the source's own declaration named (design 7.1).
 //
 // The field values are the user's nonsecret selectors. They live here, in the host
-// daemon's memory, for the executor and for redaction. They are never placed in a request,
-// a store record, an audit event or anything the classifier is given; only Name and
-// Digest are.
+// daemon's memory, for the executor. They are never placed in a request, a store record,
+// an audit event or anything the classifier is given; only Name and Digest are.
 type routedContext struct {
 	// Name is the user's context name, which the approver sees beside the request.
 	Name string
@@ -148,17 +147,24 @@ func (rc *routedContext) environment(captured []string) []string {
 }
 
 // redactions are the values output is scrubbed of: the pinned program's captured
-// secrets plus this context's field values, longest first like pinCLI's own list.
+// secrets plus any routed field whose declared variable name is a secret,
+// longest first like pinCLI's own list. Non-secret selectors (such as
+// AWS_PROFILE="qa") are never added so they cannot corrupt binary output.
 func (rc *routedContext) redactions(secrets [][]byte) [][]byte {
 	if rc == nil {
 		return secrets
 	}
-	out := append([][]byte(nil), secrets...)
+	var extra [][]byte
 	for _, pair := range rc.set {
-		if pair.value != "" {
-			out = append(out, []byte(pair.value))
+		if pair.value != "" && isSecretEnvName(pair.name) {
+			extra = append(extra, []byte(pair.value))
 		}
 	}
+	if len(extra) == 0 {
+		return secrets
+	}
+	out := append([][]byte(nil), secrets...)
+	out = append(out, extra...)
 	sort.SliceStable(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
 	return out
 }

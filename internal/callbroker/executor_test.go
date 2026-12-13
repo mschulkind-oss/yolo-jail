@@ -144,8 +144,8 @@ func TestCanonicalCLIExecutorBoundsRedactedResponseWithoutReturningPartialSecret
 	if err := os.WriteFile(binary, []byte("#!/bin/sh\nhead -c 33554432 /dev/zero | tr '\\000' x\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("SYNTHETIC_HOST_VALUE", "x")
-	p, err := pinCLI(binary, []string{"SYNTHETIC_HOST_VALUE"})
+	t.Setenv("SYNTHETIC_HOST_TOKEN", "x")
+	p, err := pinCLI(binary, []string{"SYNTHETIC_HOST_TOKEN"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,9 +155,9 @@ func TestCanonicalCLIExecutorBoundsRedactedResponseWithoutReturningPartialSecret
 	}
 	// Longest value first avoids exposing the suffix of a declared value when
 	// declared values share a prefix.
-	t.Setenv("SYNTHETIC_HOST_VALUE", "ab")
-	t.Setenv("SYNTHETIC_LONGER_VALUE", "abc")
-	p, err = pinCLI(binary, []string{"SYNTHETIC_HOST_VALUE", "SYNTHETIC_LONGER_VALUE"})
+	t.Setenv("SYNTHETIC_HOST_TOKEN", "ab")
+	t.Setenv("SYNTHETIC_LONGER_TOKEN", "abc")
+	p, err = pinCLI(binary, []string{"SYNTHETIC_HOST_TOKEN", "SYNTHETIC_LONGER_TOKEN"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,5 +327,117 @@ func TestCLIRefusalNextKeepsVerdictAndGenericFallback(t *testing.T) {
 	}
 	if got := cliRefusalNext(Verdict{}, errors.New("secret detail")); got != "Check the host broker and retry" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestIsSecretEnvName(t *testing.T) {
+	cases := []struct {
+		name string
+		want bool
+	}{
+		{"AWS_PROFILE", false},
+		{"AWS_REGION", false},
+		{"AWS_DEFAULT_REGION", false},
+		{"AWS_CONFIG_FILE", false},
+		{"AWS_SHARED_CREDENTIALS_FILE", false},
+		{"AWS_ENDPOINT_URL", false},
+		{"AWS_ENDPOINT_URL_S3", false},
+		{"XDG_CONFIG_HOME", false},
+		{"DBUS_SESSION_BUS_ADDRESS", false},
+		{"SSH_AUTH_SOCK", false},
+		{"SYNTHETIC_PROFILE", false},
+		{"FIXTURE_ACCOUNT", false},
+		{"AWS_ACCESS_KEY_ID", true},
+		{"AWS_SECRET_ACCESS_KEY", true},
+		{"AWS_SESSION_TOKEN", true},
+		{"CIRCLE_TOKEN", true},
+		{"CIRCLE_CLI_TOKEN", true},
+		{"HOST_TOKEN", true},
+		{"DB_PASSWORD", true},
+		{"API_KEY", true},
+		{"AUTH_HEADER", true},
+		{"CLIENT_CREDENTIALS", true},
+	}
+	for _, tc := range cases {
+		if got := isSecretEnvName(tc.name); got != tc.want {
+			t.Errorf("isSecretEnvName(%q) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Regression test for YOLO-JAIL-68: a short non-secret routed AWS_PROFILE ("qa")
+// or non-secret env_from_host config vars must never be redacted from binary stdout,
+// while real credential env vars like AWS_SECRET_ACCESS_KEY must still be redacted.
+func TestBinaryStdoutPreservesNonSecretRoutedProfileAndRedactsSecrets(t *testing.T) {
+	dir := canonicalTempDir(t)
+	var zipPayload bytes.Buffer
+	zipPayload.Write([]byte("PK\x03\x04\x14\x00\x00\x00\x08\x00"))
+	for i := 0; i < 166; i++ {
+		zipPayload.Write([]byte{0x00, byte(0x80 + (i % 0x80)), 'q', 'a', 0xff, 0xfe})
+	}
+	zipPayload.WriteString("us-east-1/tmp/creds")
+	payloadPath := filepath.Join(dir, "payload.zip")
+	if err := os.WriteFile(payloadPath, zipPayload.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	binary := filepath.Join(dir, "aws-fixture")
+	script := fmt.Sprintf(`#!/bin/sh
+case "$1" in
+  zip) cat %q ;;
+  leak) printf 'out:%%s' "$AWS_SECRET_ACCESS_KEY"; printf 'err:%%s' "$AWS_SECRET_ACCESS_KEY" >&2 ;;
+  *) exit 1 ;;
+esac
+`, payloadPath)
+	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	const secretKey = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+	t.Setenv("AWS_PROFILE", "qa")
+	t.Setenv("AWS_REGION", "us-east-1")
+	t.Setenv("AWS_DEFAULT_REGION", "us-east-1")
+	t.Setenv("AWS_CONFIG_FILE", "/tmp/config")
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", "/tmp/creds")
+	t.Setenv("AWS_ENDPOINT_URL", "https://s3.example")
+	t.Setenv("AWS_ENDPOINT_URL_S3", "https://s3.example")
+	t.Setenv("AWS_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", secretKey)
+	t.Setenv("AWS_SESSION_TOKEN", "synthetic-session-token-value")
+
+	envFromHost := []string{
+		"AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_CONFIG_FILE",
+		"AWS_SHARED_CREDENTIALS_FILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
+		"AWS_SESSION_TOKEN", "AWS_ENDPOINT_URL", "AWS_ENDPOINT_URL_S3",
+	}
+	p, err := pinCLI(binary, envFromHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rc := &routedContext{
+		Name:   "qa",
+		Digest: "test-digest",
+		set:    []envPair{{name: "AWS_PROFILE", value: "qa"}},
+	}
+	ctx := withRoutedContext(context.Background(), rc)
+
+	zipCall := Classification{Argv: []string{"zip"}, StdinSHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}
+	res, err := p.run(ctx, zipCall, nil)
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("binary zip call failed: res=%+v err=%v", res, err)
+	}
+	if !bytes.Equal(res.Stdout, zipPayload.Bytes()) {
+		t.Fatalf("binary stdout corrupted: got %d bytes, want %d bytes (delta=%+d)",
+			len(res.Stdout), zipPayload.Len(), len(res.Stdout)-zipPayload.Len())
+	}
+
+	leakCall := Classification{Argv: []string{"leak"}, StdinSHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}
+	res, err = p.run(ctx, leakCall, nil)
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("secret leak call failed: res=%+v err=%v", res, err)
+	}
+	if string(res.Stdout) != "out:[redacted]" || string(res.Stderr) != "err:[redacted]" {
+		t.Fatalf("real secret was not redacted: stdout=%q stderr=%q", res.Stdout, res.Stderr)
 	}
 }
