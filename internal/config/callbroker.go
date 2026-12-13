@@ -11,6 +11,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
 const callBrokerScopeRecordSuffix = ".call-broker-declaration"
@@ -35,8 +37,9 @@ type ApprovedCallBrokerHTTP struct {
 
 // SelectedCallBrokerScope is one call-broker declaration from a selected staged pack tree.
 type SelectedCallBrokerScope struct {
-	Source, Label, Pack string
-	Declaration         *loopholedecl.CallBroker
+	Source, Label, Pack, Access string
+	Shipped                     bool
+	Declaration                 *loopholedecl.CallBroker
 }
 
 // WithCallBrokerDeclarations adds selected declaration disclosures and the corresponding declared
@@ -54,9 +57,11 @@ func WithCallBrokerDeclarations(check *ScopeCheck, workspace string, selected []
 		if b == nil {
 			continue
 		}
+		shipped := selected.Shipped || (selected.Pack != "" && slices.Contains(packload.EmbeddedNames(), selected.Pack))
 		s := ScopeSource{Source: selected.Source, Label: selected.Label, Pack: selected.Pack, RemoteHost: b.Scope.RemoteHost,
 			Form: brokerscope.FormCallRoot, Disclosure: CallBrokerDisclosure(b), ScopeKind: "call-broker root",
-			EntryKey: brokeredRootsPath(selected.Source)}
+			EntryKey: brokeredRootsPath(selected.Source), ShippedCallBroker: shipped,
+			CallBrokerAccess: selected.Access, CallBrokerDeclaration: b}
 		s.Disclosure = append(s.Disclosure, "declaration_sha256="+loopholedecl.CallBrokerDeclarationHash(b))
 		if b.HTTP != nil {
 			s.Disclosure = append(s.Disclosure, "http selected pack="+selected.Pack, "http declaration_sha256="+loopholedecl.CallBrokerDeclarationHash(b))
@@ -91,6 +96,64 @@ func WithCallBrokerDeclarations(check *ScopeCheck, workspace string, selected []
 func callBrokerArgvJSON(argv []string) string {
 	encoded, _ := json.Marshal(argv)
 	return string(encoded)
+}
+
+// shippedCallBrokerSummaryLines formats the default calm plain-English approval summary for a
+// shipped call broker instead of dumping raw internal manifest plumbing. The full canonical
+// disclosure is still recorded in the approval record and compared identically; raw inspection
+// stays available via `yolo pack footprint <pack>`.
+func shippedCallBrokerSummaryLines(s ScopeSource, previous []string) []string {
+	b := s.CallBrokerDeclaration
+	packName := s.Pack
+	if packName == "" {
+		packName = s.Source
+	}
+	heading := "What the " + termsafe.Visible(s.Source) + " broker will be allowed to do (shipped pack " + termsafe.Visible(packName) + "):"
+	if len(previous) > 0 {
+		heading = "What the " + termsafe.Visible(s.Source) + " broker will be allowed to do (changed in shipped pack " + termsafe.Visible(packName) + " since you last approved it):"
+	}
+	lines := []string{heading}
+	if access := strings.TrimSpace(s.CallBrokerAccess); access != "" {
+		lines = append(lines, "  "+termsafe.Visible(access))
+	}
+	if b.HTTP != nil {
+		lines = append(lines, "  Host target: "+termsafe.Visible(b.HTTP.Origin)+" (credentials stay on the host).")
+	} else if b.Program != "" {
+		lines = append(lines, "  Host program: "+termsafe.Visible(b.Program)+" (uses your host login; credentials stay on the host).")
+	}
+	var hasReads bool
+	var writeCells []string
+	allWritesAsk := true
+	for _, c := range b.Cells {
+		if c.IsRead() {
+			hasReads = true
+			continue
+		}
+		writeCells = append(writeCells, c.Name)
+		for _, table := range c.Tables {
+			if v, ok := c.Default[table]; ok && v {
+				allWritesAsk = false
+			}
+		}
+	}
+	var postureParts []string
+	if hasReads {
+		postureParts = append(postureParts, "reads run on the approved resources above")
+	}
+	if len(writeCells) > 0 {
+		writeDesc := "writes ask first"
+		if !allWritesAsk {
+			writeDesc = "writes follow approved policy"
+		}
+		postureParts = append(postureParts, writeDesc+" ("+termsafe.Visible(strings.Join(writeCells, ", "))+")")
+	} else if hasReads {
+		postureParts = append(postureParts, "read-only (no write operations declared)")
+	}
+	if len(postureParts) > 0 {
+		lines = append(lines, "  Effective posture: "+strings.Join(postureParts, "; ")+".")
+	}
+	lines = append(lines, "  Full broker declaration: yolo pack footprint "+termsafe.Visible(packName))
+	return lines
 }
 
 // CallBrokerDisclosure is the exact selected call-broker policy shown at the config-change gate.

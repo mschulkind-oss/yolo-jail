@@ -12,6 +12,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
@@ -66,6 +67,12 @@ type ScopeSource struct {
 	// Disclosure is selected call-broker declaration metadata recorded and shown with this gate.
 	// It carries no runtime authority.
 	Disclosure []string
+	// ShippedCallBroker marks a call broker from a shipped pack so the default approval block
+	// renders a calm plain-English summary instead of raw internal manifest plumbing. The full
+	// canonical Disclosure is still recorded and compared unchanged.
+	ShippedCallBroker     bool
+	CallBrokerAccess      string
+	CallBrokerDeclaration *loopholedecl.CallBroker
 	// NativeDeclaration uses the same selected-source declaration gate; a legacy
 	// record without native metadata is seeded only by an explicit approval.
 	NativeDeclaration           bool
@@ -657,28 +664,32 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 			block, count, edit = nil, "", EntryEdit{}
 		}
 		if declarationChanged {
-			block = append(block, "What the "+termsafe.Visible(s.Source)+" broker will be allowed to do (changed since you last approved it):")
-			var diffLines []string
-			for _, line := range old[declarationKey] {
-				if isDeclarationHashLine(line) {
-					continue
+			if s.ShippedCallBroker && s.CallBrokerDeclaration != nil {
+				block = append(block, shippedCallBrokerSummaryLines(s, old[declarationKey])...)
+			} else {
+				block = append(block, "What the "+termsafe.Visible(s.Source)+" broker will be allowed to do (changed since you last approved it):")
+				var diffLines []string
+				for _, line := range old[declarationKey] {
+					if isDeclarationHashLine(line) {
+						continue
+					}
+					if !inList(s.Disclosure, line) {
+						diffLines = append(diffLines, "  - "+termsafe.Visible(line)+"  removed")
+					}
 				}
-				if !inList(s.Disclosure, line) {
-					diffLines = append(diffLines, "  - "+termsafe.Visible(line)+"  removed")
+				for _, line := range s.Disclosure {
+					if isDeclarationHashLine(line) {
+						continue
+					}
+					if !inList(old[declarationKey], line) {
+						diffLines = append(diffLines, "  + "+termsafe.Visible(line)+"  added")
+					}
 				}
+				if len(diffLines) == 0 {
+					diffLines = append(diffLines, "  ~ the installed pack describes this broker differently, and your existing workspace grants are unchanged")
+				}
+				block = append(block, diffLines...)
 			}
-			for _, line := range s.Disclosure {
-				if isDeclarationHashLine(line) {
-					continue
-				}
-				if !inList(old[declarationKey], line) {
-					diffLines = append(diffLines, "  + "+termsafe.Visible(line)+"  added")
-				}
-			}
-			if len(diffLines) == 0 {
-				diffLines = append(diffLines, "  ~ the installed pack describes this broker differently, and your existing workspace grants are unchanged")
-			}
-			block = append(block, diffLines...)
 		}
 		if !changed || len(block) == 0 {
 			continue
