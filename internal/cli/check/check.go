@@ -889,6 +889,7 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 	// who selects no such pack (docs/reference/workspace-widening.md WW-D22).
 	warnings = append(warnings, config.UnbrokeredSourceWarnings(merged, resolver)...)
 	warnings = append(warnings, workspaceEmptyListResetWarnings(userConfig, workspaceConfig, located.workspace)...)
+	warnings = append(warnings, config.RedundantCallRootWarnings(workspaceConfig, located.workspace, resolver)...)
 	// A selected pack's broker that the user config grants nothing: a legitimate choice, so a
 	// plain note naming the grant to add, never a warning (docs/design/boundary-broker.md BB-D109,
 	// BB-D110).

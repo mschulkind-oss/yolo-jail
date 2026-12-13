@@ -67,7 +67,7 @@ percent escapes and non-ASCII refuse. Keys have no leading/trailing slash, empty
 segment, `.` or `..` segment. Listing prefixes may be empty or end in one slash,
 otherwise retain those segment rules. Bounds are in [Current values](#current-values).
 
-A bucket root is `s3://B`, not `s3://B/`. A prefix root has a nonempty valid
+A bucket root is `s3://B` or `s3://B/`. A prefix root has a nonempty valid
 listing prefix ending `/`. Coverage is same bucket plus prefix matching; no root
 normalization or repair widens it.
 

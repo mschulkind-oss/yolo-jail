@@ -330,3 +330,83 @@ func TestCallRootsMixedSpellingsAndReadableListMerge(t *testing.T) {
 		t.Fatalf("mixed spellings error=%v", err)
 	}
 }
+
+func TestRedundantCallRootWarnings(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("YOLO_VERSION", "")
+	dir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("packs = [\"aws\"]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	selection, _, err := UserScopeSelectedPackResolution()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := SelectedPackLoopholeResolver(selection.Packs())
+
+	t.Run("parent with trailing slash in local file covers project subpath", func(t *testing.T) {
+		ws, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(ws, WorkspaceTOMLConfigName), []byte("[call_roots]\naws = [\"s3://hs-qa-resources/AutomationTestFiles/\"]\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(ws, WorkspaceLocalTOMLConfigName), []byte("[call_roots]\naws = [\"s3://hs-qa-resources/\"]\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		wsCfg, wsSrc, err := LoadReadableWorkspaceConfigWithSources(ws, true, func(string) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := wsSrc.Annotate(RedundantCallRootWarnings(wsCfg, wsSrc, resolver))
+		if len(got) != 1 {
+			t.Fatalf("warnings = %q, want 1", got)
+		}
+		for _, want := range []string{WorkspaceTOMLConfigName, "config.call_roots.aws[0]", "s3://hs-qa-resources/AutomationTestFiles/", "s3://hs-qa-resources/", WorkspaceLocalTOMLConfigName} {
+			if !strings.Contains(got[0], want) {
+				t.Fatalf("warning %q missing %q", got[0], want)
+			}
+		}
+	})
+
+	t.Run("mutually equivalent bucket spellings emit one warning", func(t *testing.T) {
+		ws, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(ws, WorkspaceTOMLConfigName), []byte("[call_roots]\naws = [\"s3://bkt\", \"s3://bkt/\"]\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		wsCfg, wsSrc, err := LoadReadableWorkspaceConfigWithSources(ws, true, func(string) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := RedundantCallRootWarnings(wsCfg, wsSrc, resolver)
+		if len(got) != 1 {
+			t.Fatalf("warnings = %q, want 1", got)
+		}
+	})
+
+	t.Run("sibling prefixes emit no warning", func(t *testing.T) {
+		ws, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(ws, WorkspaceTOMLConfigName), []byte("[call_roots]\naws = [\"s3://bkt/team/\", \"s3://bkt/team-mate/\"]\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		wsCfg, wsSrc, err := LoadReadableWorkspaceConfigWithSources(ws, true, func(string) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := RedundantCallRootWarnings(wsCfg, wsSrc, resolver); len(got) != 0 {
+			t.Fatalf("unexpected warnings: %q", got)
+		}
+	})
+}

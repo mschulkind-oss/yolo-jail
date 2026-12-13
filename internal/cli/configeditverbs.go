@@ -20,6 +20,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
 func configEditWorkspace() string {
@@ -151,6 +152,26 @@ func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string,
 			return 1
 		}
 		mutation.Value = value
+		if action == configedit.Append {
+			if source, ok := callRootsSourceFromKey(key); ok {
+				if candidate, ok := value.(string); ok {
+					if covering, covered := config.FindCoveringCallRoot(workspace, source, candidate); covered {
+						where := ""
+						if len(covering.Files) > 0 {
+							escaped := make([]string, len(covering.Files))
+							for i, f := range covering.Files {
+								escaped[i] = termsafe.Visible(f)
+							}
+							where = " (" + strings.Join(escaped, ", ") + ")"
+						}
+						fmt.Fprintf(errw, "yolo config add: nothing was written. %q is already covered by parent root %q in call_roots.%s%s.\n"+
+							"You do not need to add the subpath; run `yolo config why call_roots.%s` to inspect the effective roots.\n",
+							termsafe.Visible(candidate), termsafe.Visible(covering.Root), source, where, source)
+						return 1
+					}
+				}
+			}
+		}
 		// OQ-RC10: the generic verbs work for ANY key, so a key the selected file does not hold
 		// yet is added, with its missing parent tables, as the named verbs already do.
 		mutation, target, ok := addMissingKey(workspace, target, mutation, value, choice, errw)
@@ -215,6 +236,16 @@ func runConfigEditWithMode(args []string, out, errw io.Writer, workspace string,
 		return 1
 	}
 	return applyConfigEdit(workspace, resolved, mutation, dryRun, out, errw, postWriteCheck)
+}
+
+func callRootsSourceFromKey(key []configdoc.Step) (string, bool) {
+	if len(key) == 2 && !key[0].IsIndex && key[0].Key == "call_roots" && !key[1].IsIndex && key[1].Key != "" {
+		return key[1].Key, true
+	}
+	if len(key) == 3 && !key[0].IsIndex && key[0].Key == "brokered" && !key[1].IsIndex && key[1].Key != "" && !key[2].IsIndex && key[2].Key == "roots" {
+		return key[1].Key, true
+	}
+	return "", false
 }
 
 // addMissingKey turns a set or an add (append) on a key the selected file does not hold into an

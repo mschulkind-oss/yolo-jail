@@ -31,6 +31,9 @@ func TestAWSRunAndShippedScopeMatcherAgreeWithoutWideningAdmission(t *testing.T)
 		{"bucket-empty-key", "s3://bkt", "s3://bkt", "s3://bkt/", true},
 		{"bucket-root-slash", "s3://bkt", "s3://bkt/", "s3://bkt/", true},
 		{"bucket-nested-key", "s3://bkt", "s3://bkt/team/report/", "s3://bkt/team/report/", true},
+		{"bucket-slash-root-empty-key", "s3://bkt/", "s3://bkt", "s3://bkt/", true},
+		{"bucket-slash-root-slash", "s3://bkt/", "s3://bkt/", "s3://bkt/", true},
+		{"bucket-slash-root-nested-key", "s3://bkt/", "s3://bkt/team/report/", "s3://bkt/team/report/", true},
 		{"exact-prefix", "s3://bkt/team/", "s3://bkt/team/", "s3://bkt/team/", true},
 		{"nested-prefix", "s3://bkt/team/", "s3://bkt/team/report/", "s3://bkt/team/report/", true},
 		{"prefix-without-separator", "s3://bkt/team/", "s3://bkt/team", "s3://bkt/team", false},
@@ -63,7 +66,7 @@ func TestAWSRunAndShippedScopeMatcherAgreeWithoutWideningAdmission(t *testing.T)
 		})
 	}
 	// Scope-only spellings must not become new parseRoots/admission grammar.
-	for _, root := range []string{"s3://", "s3://bkt/", "s3://bkt/team", "ce://"} {
+	for _, root := range []string{"s3://", "s3://bkt/team", "ce://"} {
 		if err := matcher.ValidateScope(root); err != nil {
 			t.Fatalf("scope-only bytes rejected: %q %v", root, err)
 		}

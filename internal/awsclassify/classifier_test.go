@@ -88,10 +88,18 @@ func allowedRows() []allowed {
 			argv:  []string{"s3", "ls", "s3://bkt/team/"},
 			canon: []string{"s3", "ls", "s3://bkt/team/"},
 			reads: [][]callbroker.Resource{{res("prefix", "s3://bkt/team/"), res("location", "s3://bkt/team/")}}},
-		{name: "malformed roots are ignored", roots: []string{"s3://B_ad", "http://b", "s3://bkt/noslash", "", "s3://bkt/", "s3://bkt"},
+		{name: "malformed roots are ignored", roots: []string{"s3://B_ad", "http://b", "s3://bkt/noslash", "", "s3://bkt//", "s3://bkt"},
 			argv:  []string{"s3", "ls", "s3://bkt/x"},
 			canon: []string{"s3", "ls", "s3://bkt/x"},
 			reads: [][]callbroker.Resource{{res("prefix", "s3://bkt/x"), res("location", "s3://bkt")}}},
+		{name: "bucket root with trailing slash covers nested subpath", roots: []string{"s3://hs-qa-resources/"},
+			argv:  []string{"s3", "ls", "s3://hs-qa-resources/AutomationTestFiles/workflows/ccb_script.py"},
+			canon: []string{"s3", "ls", "s3://hs-qa-resources/AutomationTestFiles/workflows/ccb_script.py"},
+			reads: [][]callbroker.Resource{{res("prefix", "s3://hs-qa-resources/AutomationTestFiles/workflows/ccb_script.py"), res("location", "s3://hs-qa-resources/")}}},
+		{name: "bucket root with trailing slash covers bucket listing without slash", roots: []string{"s3://bkt/"},
+			argv:  []string{"s3", "ls", "s3://bkt"},
+			canon: []string{"s3", "ls", "s3://bkt/"},
+			reads: [][]callbroker.Resource{{res("prefix", "s3://bkt/"), res("location", "s3://bkt/")}}},
 		{name: "write under a prefix root", roots: []string{"s3://bkt/team/"},
 			argv:  []string{"s3", "rm", "s3://bkt/team/old"},
 			canon: []string{"s3", "rm", "s3://bkt/team/old"},
@@ -144,10 +152,35 @@ func TestS3ClassifierVersionIsRefusedAndNothingIsLocal(t *testing.T) {
 	}
 }
 
-func TestS3ClassifierRootWithTrailingSlashOnBucketIsIgnored(t *testing.T) {
-	a := Classify(input([]string{"s3://bkt/"}, "s3", "ls", "s3://bkt/x"))
-	if a.Refused == nil || a.Refused.Class != "scope" {
-		t.Fatalf("s3://bkt/ root must be ignored: %+v", a)
+func TestS3ClassifierRootWithTrailingSlashOnBucketCoversBucketAndSubpaths(t *testing.T) {
+	roots := []string{"s3://hs-qa-resources/"}
+	for _, argv := range [][]string{
+		{"s3", "ls", "s3://hs-qa-resources"},
+		{"s3", "ls", "s3://hs-qa-resources/"},
+		{"s3", "ls", "s3://hs-qa-resources/AutomationTestFiles/workflows/ccb_script.py"},
+		{"s3", "cp", "s3://hs-qa-resources/AutomationTestFiles/workflows/ccb_script.py", "-"},
+		{"s3api", "head-object", "--bucket", "hs-qa-resources", "--key", "AutomationTestFiles/workflows/ccb_script.py"},
+	} {
+		a := Classify(input(roots, argv...))
+		if a.Refused != nil || a.Classification == nil {
+			t.Fatalf("s3://hs-qa-resources/ root must cover %v: %+v", argv, a)
+		}
+		chain := a.Classification.Reads[0]
+		if got := chain[len(chain)-1]; got.Type != "location" || got.ID != "s3://hs-qa-resources/" {
+			t.Fatalf("argv %v location = %+v, want s3://hs-qa-resources/", argv, got)
+		}
+	}
+	for _, argv := range [][]string{
+		{"s3", "ls", "s3://hs-qa-resources-other/x"},
+		{"s3", "ls", "s3://other/x"},
+	} {
+		a := Classify(input(roots, argv...))
+		if a.Refused == nil || a.Refused.Class != "scope" {
+			t.Fatalf("s3://hs-qa-resources/ must not widen to %v: %+v", argv, a)
+		}
+	}
+	if a := Classify(input([]string{"s3://bkt//"}, "s3", "ls", "s3://bkt/x")); a.Refused == nil || a.Refused.Class != "scope" {
+		t.Fatalf("s3://bkt// root must still be ignored: %+v", a)
 	}
 }
 

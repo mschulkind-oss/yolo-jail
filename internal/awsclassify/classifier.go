@@ -309,8 +309,8 @@ type root struct {
 	prefix string
 }
 
-// parseRoots keeps only well-formed roots (`s3://<bucket>` or `s3://<bucket>/<prefix>/`).
-// A root that does not parse is dropped, never widened.
+// parseRoots keeps only well-formed roots (`s3://<bucket>`, `s3://<bucket>/`, or
+// `s3://<bucket>/<prefix>/`). A root that does not parse is dropped, never widened.
 func parseRoots(raw []string) []root {
 	var out []root
 	for _, r := range raw {
@@ -322,8 +322,8 @@ func parseRoots(raw []string) []root {
 		if checkBucket(bucket) != nil {
 			continue
 		}
-		if hasSlash {
-			if prefix == "" || !strings.HasSuffix(prefix, "/") || checkKey(prefix, true) != nil {
+		if hasSlash && prefix != "" {
+			if !strings.HasSuffix(prefix, "/") || checkKey(prefix, true) != nil {
 				continue
 			}
 		}
