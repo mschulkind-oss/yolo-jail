@@ -3,6 +3,7 @@ package callbroker
 import (
 	"bytes"
 	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -383,4 +384,133 @@ type hashCountWriter struct {
 func (w hashCountWriter) Write(p []byte) (int, error) {
 	*w.n += int64(len(p))
 	return w.h.Write(p)
+}
+
+// Generic pack-declared local output sink test (zero vendor logic in core):
+// a classifier sets Classification.OutputFile and rewrites the host command to
+// stream to stdout. ForwardCLI streams the multi-MB binary payload directly into
+// the local file atomically without writing a single byte to stdout, and aborts
+// cleanly without leaving a partial file when the host command exits non-zero.
+func TestForwardCLIGenericOutputFileStreamsMultiMBToLocalFile(t *testing.T) {
+	const totalBytes = 4 << 20 // 4 MiB
+	tmpDir := shortCallBrokerTempDir(t)
+	payloadFile := filepath.Join(tmpDir, "source.bin")
+	payload := make([]byte, totalBytes)
+	for i := range payload {
+		payload[i] = byte((i*37 + i>>8) & 0xff)
+	}
+	if err := os.WriteFile(payloadFile, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	outDir := filepath.Join(tmpDir, "out")
+	if err := os.Mkdir(outDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	destOK := filepath.Join(outDir, "artifact.bin")
+	destFail := filepath.Join(outDir, "failed.bin")
+
+	onceFixtureProgram = func(home, marker string) string {
+		return "#!/bin/sh\ncase \"$1\" in\n" +
+			" stream-ok) cat '" + payloadFile + "' ;;\n" +
+			" stream-fail) printf 'partial-bytes'; printf 'boom\\n' >&2; exit 13 ;;\n" +
+			" *) exit 1 ;;\nesac\n"
+	}
+	t.Cleanup(func() { onceFixtureProgram = nil })
+	f := selectedOnceFixture(t)
+
+	emptySHA := fmt.Sprintf("%x", sha256.Sum256(nil))
+	classifierScript := fmt.Sprintf(`
+body=$(cat)
+case "$body" in
+  *'"fetch-fail"'*)
+    printf '%%s' '{"version":"yolo.call-broker-classifier/1","classification":{"argv":["stream-fail"],"stdin_sha256":%q,"output_file":%q,"reads":[[{"type":"task","id":"a1"},{"type":"project","id":"team:alpha"}]]}}'
+    ;;
+  *)
+    printf '%%s' '{"version":"yolo.call-broker-classifier/1","classification":{"argv":["stream-ok"],"stdin_sha256":%q,"output_file":%q,"reads":[[{"type":"task","id":"a1"},{"type":"project","id":"team:alpha"}]]}}'
+    ;;
+esac
+`, emptySHA, destFail, emptySHA, destOK)
+	f.h.classifier.Identities = fixtureClassifier(t, classifierScript).Identities
+
+	socket := filepath.Join(tmpDir, "upstream.sock")
+	endpointDir := filepath.Join(tmpDir, f.h.input.FrontJailID)
+	if err := os.Mkdir(endpointDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := filepath.Join(endpointDir, "tasks.endpoint")
+	stop := make(chan struct{})
+	server := make(chan error, 1)
+	front := make(chan error, 1)
+	go func() { server <- hostservice.ServeFrontedUnix(f.h.Handle, socket, stop) }()
+	t.Cleanup(func() {
+		close(stop)
+		select {
+		case <-server:
+		case <-time.After(5 * time.Second):
+			t.Error("upstream server did not stop")
+		}
+		select {
+		case <-front:
+		case <-time.After(5 * time.Second):
+			t.Error("front server did not stop")
+		}
+	})
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(socket); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("upstream socket not ready")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	go func() { front <- svcendpoint.ServeFront(endpoint, "127.0.0.1", socket, stop) }()
+	for !svcendpoint.Probe(endpoint) {
+		if time.Now().After(deadline) {
+			t.Fatal("front not ready")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	key := paths.ServiceEnvVarPrefix + paths.ServiceEnvSlug("tasks") + paths.ServiceEnvVarSuffix
+	getenv := func(k string) string {
+		if k == key {
+			return endpoint
+		}
+		return ""
+	}
+
+	// 1. Successful multi-MB stream writes exact bytes to destOK and nothing to stdout.
+	var out, errOut bytes.Buffer
+	rc := ForwardCLI("tasks", "act", []string{"fetch", destOK}, nil, &out, &errOut, getenv)
+	if rc != 0 || out.Len() != 0 || errOut.Len() != 0 {
+		t.Fatalf("ForwardCLI OutputFile success failed: rc=%d stdout=%d stderr=%q", rc, out.Len(), errOut.String())
+	}
+	got, err := os.ReadFile(destOK)
+	if err != nil {
+		t.Fatalf("read output file: %v", err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatalf("output file mismatch: got %d bytes, want %d bytes", len(got), len(payload))
+	}
+
+	// 2. Non-zero exit aborts atomic sink: destFail is not created and no temp file leaks.
+	out.Reset()
+	errOut.Reset()
+	rc = ForwardCLI("tasks", "act", []string{"fetch-fail", destFail}, nil, &out, &errOut, getenv)
+	if rc != 13 || out.Len() != 0 || !strings.Contains(errOut.String(), "boom") {
+		t.Fatalf("ForwardCLI OutputFile failure path: rc=%d stdout=%d stderr=%q", rc, out.Len(), errOut.String())
+	}
+	if _, err := os.Stat(destFail); !os.IsNotExist(err) {
+		t.Fatalf("failed transfer left destination file behind: %v", err)
+	}
+	entries, err := os.ReadDir(outDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "artifact.bin" {
+		t.Fatalf("unexpected files left in output dir: %v", entries)
+	}
 }

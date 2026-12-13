@@ -50,13 +50,19 @@ unchanged. Published-source boundary evidence is in the
 | :--- | :--- | :--- |
 | `s3 ls s3://B[/P]`, optional `--recursive` before/after URL | `s3 ls s3://B/P`, then optional `--recursive` | read / `prefix s3://B/P` |
 | `s3 cp s3://B/K -` | same | read / `object s3://B/K` |
+| `s3 cp s3://B/K <local-path>` | `s3 cp s3://B/K -` with `output_file: <local-path>` | read / `object s3://B/K` |
 | `s3api head-object --bucket B --key K`, either order, separate/equals flags once | fixed bucket then key flags | read / `object s3://B/K` |
 | `s3 cp - s3://B/K` | same, stdin digest bound | write `put_objects` / `object s3://B/K` |
 | `s3 rm s3://B/K` | same | write `delete_objects` / `object s3://B/K` |
 
-Bucket-only listing canonicalizes to a trailing slash. Put describes creating or
-replacing an object from standard input; delete describes deleting that object.
-All S3 approval/body/timed behavior remains the generic broker's contract.
+For `s3 cp s3://B/K <local-path>`, `<local-path>` must be a non-empty file path
+without NUL/CR/LF, must not start with `-`, and must not be a URI scheme
+(refusing `s3://` → `s3://` and `file://` copies). The host runs `s3 cp s3://B/K -`
+and streams stdout frames to the jail-side forwarder, which writes `<local-path>`
+inside the jail atomically. Bucket-only listing canonicalizes to a trailing slash.
+Put describes creating or replacing an object from standard input; delete
+describes deleting that object. All S3 approval/body/timed behavior remains the
+generic broker's contract.
 
 ### S3 names
 

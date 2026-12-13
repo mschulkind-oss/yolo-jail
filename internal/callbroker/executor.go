@@ -311,6 +311,15 @@ func (p pinnedCLI) runStreaming(se *streamExecution, rc *routedContext, canonica
 	stderrW := &teeStreamWriter{sink: se.stderr, onErr: cancelRun, limit: streamCaptureLimit}
 	cmd.Stdout, cmd.Stderr = stdoutW, stderrW
 	se.streamed.Store(true)
+	if canonical.OutputFile != "" && se.control != nil {
+		ctrl, err := json.Marshal(cliControlFrame{OutputFile: canonical.OutputFile})
+		if err != nil {
+			return CLIResult{}, fmt.Errorf("cannot encode output sink control frame: %w", err)
+		}
+		if err := se.control(ctrl); err != nil {
+			return CLIResult{}, fmt.Errorf("the host program output stream closed (%w)", err)
+		}
+	}
 	err := runOwnedGroup(runCtx, cmd)
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
@@ -392,12 +401,17 @@ func awsBucketHintTarget(canonical Classification) string {
 	return "s3://<bucket>/"
 }
 
+type cliControlFrame struct {
+	OutputFile string `json:"output_file,omitempty"`
+}
+
 type streamExecution struct {
 	execCtx    context.Context
 	cancelExec context.CancelFunc
 	conn       net.Conn
 	stdout     func([]byte) error
 	stderr     func([]byte) error
+	control    func([]byte) error
 	streamed   atomic.Bool
 }
 
@@ -411,6 +425,7 @@ func newStreamExecution(shutdown context.Context, s *hostservice.Session) *strea
 		conn:       s.Conn(),
 		stdout:     s.WriteStdout,
 		stderr:     s.WriteStderr,
+		control:    s.WriteControl,
 	}
 }
 

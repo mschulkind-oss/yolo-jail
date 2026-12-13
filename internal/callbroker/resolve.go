@@ -32,7 +32,7 @@ func (h *CLIHandler) resolveAndRun(ctx context.Context, q brokerstore.Request, b
 		return CLIResult{}, nil, err
 	}
 	resolved := answer.Classification
-	if resolved == nil || len(resolved.Withheld) != 0 || len(resolved.Writes) != len(bound.Writes) || !reflect.DeepEqual(resolved.Argv, bound.Argv) {
+	if resolved == nil || len(resolved.Withheld) != 0 || len(resolved.Writes) != len(bound.Writes) || !reflect.DeepEqual(resolved.Argv, bound.Argv) || resolved.OutputFile != bound.OutputFile {
 		return CLIResult{}, nil, errors.New("the command that would run is different from the one the human answered, so nothing ran. Run the command again to file a new request")
 	}
 	for i, write := range resolved.Writes {

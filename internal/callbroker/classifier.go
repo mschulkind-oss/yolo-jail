@@ -105,10 +105,15 @@ type Write struct {
 }
 
 type Classification struct {
-	Argv            []string                 `json:"argv"`
-	StdinSHA256     string                   `json:"stdin_sha256"`
-	Reads           [][]Resource             `json:"reads,omitempty"`
-	Writes          []Write                  `json:"writes,omitempty"`
+	Argv        []string     `json:"argv"`
+	StdinSHA256 string       `json:"stdin_sha256"`
+	Reads       [][]Resource `json:"reads,omitempty"`
+	Writes      []Write      `json:"writes,omitempty"`
+	// OutputFile is an optional jail-local destination path declared by a pack's
+	// classifier when the host command streams its payload to stdout. Core streams
+	// stdout frames to the jail-side forwarder, which writes them directly to
+	// OutputFile inside the jail without buffering in memory or touching host paths.
+	OutputFile      string                   `json:"output_file,omitempty"`
 	ReadDescriptors []Read                   `json:"-"`
 	Operations      []brokerpolicy.Operation `json:"-"`
 	// Withheld are the lookups core did not send because read policy withheld them, in the
@@ -425,6 +430,11 @@ func (c Classifier) validateMode(a Answer, input CLIInput, provisional bool) err
 	for _, word := range call.Argv {
 		if strings.ContainsRune(word, 0) {
 			return errors.New("canonical argv contains NUL")
+		}
+	}
+	if call.OutputFile != "" {
+		if call.OutputFile == "-" || len(call.OutputFile) > 4096 || strings.ContainsAny(call.OutputFile, "\x00\r\n") {
+			return errors.New("canonical output_file is invalid")
 		}
 	}
 	withheldFact := slices.ContainsFunc(input.Facts, func(f LookupFact) bool { return f.Status == withheldFactStatus })

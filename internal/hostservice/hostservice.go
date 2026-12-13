@@ -212,6 +212,12 @@ func (s *Session) WriteStderr(data []byte) error {
 	return s.writeChunked(frameproto.StreamStderr, data)
 }
 
+// WriteControl writes one control frame (UTF-8 JSON directive) under the session mutex,
+// returning any underlying transport write error.
+func (s *Session) WriteControl(payload []byte) error {
+	return s.writeFrame(frameproto.StreamControl, payload)
+}
+
 // JSON emits obj as one newline-terminated JSON line on stdout (compact
 // separators, matching Session.json's json.dumps default).
 //

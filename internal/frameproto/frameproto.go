@@ -11,7 +11,7 @@
 //
 //	request:  <4-byte BE length><length bytes of UTF-8 JSON>   (client-first)
 //	response: repeated frames, each <1-byte stream_id><4-byte BE length><payload>
-//	          stream_id 0=stdout, 1=stderr, 2=exit
+//	          stream_id 0=stdout, 1=stderr, 2=exit, 3=control (optional JSON directive)
 //	          the exit frame payload is a single BE SIGNED int32 return code
 //
 // Note the header is ">BI" (unsigned byte, unsigned 32-bit length) but the
@@ -31,9 +31,10 @@ import (
 const (
 	ProtocolVersion = 1
 
-	StreamStdout = 0
-	StreamStderr = 1
-	StreamExit   = 2
+	StreamStdout  = 0
+	StreamStderr  = 1
+	StreamExit    = 2
+	StreamControl = 3
 )
 
 // ErrClosedBeforeRequest is returned by ReadRequest on a clean EOF before any

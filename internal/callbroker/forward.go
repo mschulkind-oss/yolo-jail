@@ -1,10 +1,14 @@
 package callbroker
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
@@ -103,6 +107,13 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 	if err := frameproto.WriteRequest(conn, payload); err != nil {
 		return refuse()
 	}
+	var sink *localOutputSink
+	defer func() {
+		if sink != nil {
+			sink.abort()
+		}
+	}()
+	sawStdout := false
 	for {
 		f, err := frameproto.ReadFrame(conn)
 		if err != nil {
@@ -110,8 +121,32 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 		}
 		_ = conn.SetDeadline(connectionDeadline(forwardNow()))
 		switch f.StreamID {
+		case frameproto.StreamControl:
+			if op != "act" || sink != nil || sawStdout {
+				return refuse()
+			}
+			var ctrl cliControlFrame
+			dec := json.NewDecoder(bytes.NewReader(f.Payload))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&ctrl); err != nil || ctrl.OutputFile == "" || ctrl.OutputFile == "-" || strings.ContainsAny(ctrl.OutputFile, "\x00\r\n") {
+				return refuse()
+			}
+			opened, err := openLocalOutputSink(ctrl.OutputFile)
+			if err != nil {
+				fmt.Fprintf(stderr, "Could not open output file %q: %v. Check that the parent directory exists and is writable, then run the command again.\n", ctrl.OutputFile, err)
+				return 1
+			}
+			sink = opened
 		case frameproto.StreamStdout:
-			_, _ = stdout.Write(f.Payload)
+			sawStdout = true
+			if sink != nil {
+				if _, err := sink.Write(f.Payload); err != nil {
+					fmt.Fprintf(stderr, "Failed writing output file %q: %v. Check free disk space and permissions, then run the command again.\n", sink.dest, err)
+					return 1
+				}
+			} else {
+				_, _ = stdout.Write(f.Payload)
+			}
 		case frameproto.StreamStderr:
 			_, _ = stderr.Write(f.Payload)
 		case frameproto.StreamExit:
@@ -119,7 +154,84 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 			if err != nil {
 				return refuse()
 			}
+			if sink != nil {
+				if rc == 0 {
+					if err := sink.commit(); err != nil {
+						fmt.Fprintf(stderr, "Failed finishing output file %q: %v. Check free disk space and permissions, then run the command again.\n", sink.dest, err)
+						return 1
+					}
+					sink = nil
+				} else {
+					sink.abort()
+					sink = nil
+				}
+			}
 			return rc
 		}
+	}
+}
+
+// localOutputSink streams stdout frames directly to a jail-local file path with
+// O(1) memory. Regular file destinations use an atomic temp-file + rename so a
+// failed or interrupted transfer never leaves a truncated file behind.
+type localOutputSink struct {
+	dest    string
+	tmpPath string
+	file    *os.File
+}
+
+func openLocalOutputSink(dest string) (*localOutputSink, error) {
+	if info, err := os.Stat(dest); err == nil {
+		if info.IsDir() {
+			return nil, fmt.Errorf("destination is a directory; pass a file path")
+		}
+		if !info.Mode().IsRegular() {
+			f, err := os.OpenFile(dest, os.O_WRONLY, 0)
+			if err != nil {
+				return nil, err
+			}
+			return &localOutputSink{dest: dest, file: f}, nil
+		}
+	}
+	dir := filepath.Dir(dest)
+	tmp, err := os.CreateTemp(dir, ".yolo-sink-*")
+	if err != nil {
+		return nil, err
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+		return nil, err
+	}
+	return &localOutputSink{dest: dest, tmpPath: tmp.Name(), file: tmp}, nil
+}
+
+func (s *localOutputSink) Write(p []byte) (int, error) {
+	return s.file.Write(p)
+}
+
+func (s *localOutputSink) commit() error {
+	closeErr := s.file.Close()
+	if closeErr != nil {
+		if s.tmpPath != "" {
+			_ = os.Remove(s.tmpPath)
+		}
+		return closeErr
+	}
+	if s.tmpPath != "" {
+		if err := os.Rename(s.tmpPath, s.dest); err != nil {
+			_ = os.Remove(s.tmpPath)
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *localOutputSink) abort() {
+	if s.file != nil {
+		_ = s.file.Close()
+	}
+	if s.tmpPath != "" {
+		_ = os.Remove(s.tmpPath)
 	}
 }

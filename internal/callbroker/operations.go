@@ -109,14 +109,15 @@ func (c Classification) MarshalJSON() ([]byte, error) {
 		StdinSHA256 string   `json:"stdin_sha256"`
 		Reads       any      `json:"reads,omitempty"`
 		Writes      []Write  `json:"writes,omitempty"`
-	}{c.Argv, c.StdinSHA256, reads, c.Writes})
+		OutputFile  string   `json:"output_file,omitempty"`
+	}{c.Argv, c.StdinSHA256, reads, c.Writes, c.OutputFile})
 }
 
 func (c *Classification) UnmarshalJSON(raw []byte) error {
 	if err := rejectDuplicateJSONFields(raw); err != nil {
 		return err
 	}
-	fields, err := exactHTTPObject(raw, []string{"argv", "stdin_sha256"}, "reads", "writes")
+	fields, err := exactHTTPObject(raw, []string{"argv", "stdin_sha256"}, "reads", "writes", "output_file")
 	if err != nil {
 		return err
 	}
@@ -125,13 +126,14 @@ func (c *Classification) UnmarshalJSON(raw []byte) error {
 		StdinSHA256 string          `json:"stdin_sha256"`
 		Reads       json.RawMessage `json:"reads"`
 		Writes      []Write         `json:"writes"`
+		OutputFile  string          `json:"output_file"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&wire); err != nil {
 		return err
 	}
-	*c = Classification{Argv: wire.Argv, StdinSHA256: wire.StdinSHA256, Writes: wire.Writes}
+	*c = Classification{Argv: wire.Argv, StdinSHA256: wire.StdinSHA256, Writes: wire.Writes, OutputFile: wire.OutputFile}
 	if _, has := fields["reads"]; has {
 		c.Reads, c.ReadDescriptors, err = decodeReadDescriptors(wire.Reads)
 	}

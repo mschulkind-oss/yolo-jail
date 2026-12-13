@@ -142,16 +142,26 @@ func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []roo
 	case "cp":
 		args := argv[2:]
 		switch {
-		case len(args) == 2 && args[1] == "-" && args[0] != "-":
+		case len(args) == 2 && strings.HasPrefix(args[0], "s3://"):
 			bucket, key, err := parseURL(args[0], false)
 			if err != nil {
 				return unsupported(answer, err.Error())
+			}
+			dest := args[1]
+			if dest != "-" {
+				if err := checkLocalOutputPath(dest); err != nil {
+					return unsupported(answer, err.Error())
+				}
 			}
 			loc, ok := cover(roots, bucket, key)
 			if !ok {
 				return outOfScope(answer)
 			}
-			return read(answer, input, []string{"s3", "cp", args[0], "-"}, "object", "s3://"+bucket+"/"+key, loc)
+			out := read(answer, input, []string{"s3", "cp", "s3://" + bucket + "/" + key, "-"}, "object", "s3://"+bucket+"/"+key, loc)
+			if dest != "-" {
+				out.Classification.OutputFile = dest
+			}
+			return out
 		case len(args) == 2 && args[0] == "-" && args[1] != "-":
 			bucket, key, err := parseURL(args[1], false)
 			if err != nil {
@@ -165,7 +175,7 @@ func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []roo
 			return write(answer, input, []string{"s3", "cp", "-", id}, "put_objects", id,
 				"create or replace object "+id+" from standard input", loc)
 		}
-		return unsupported(answer, "s3 cp is supported only between one s3:// object and standard input or output (`-`)")
+		return unsupported(answer, "s3 cp is supported only for downloading one s3:// object to `-` or a local file path, or uploading from `-` to one s3:// object")
 	case "rm":
 		args := argv[2:]
 		if len(args) != 1 {
@@ -389,9 +399,22 @@ func outOfScope(answer callbroker.Answer) callbroker.Answer {
 		"Add the root to `call_roots.aws` (TOML) or `brokered.aws.roots` (JSONC) in this workspace's config, then run `yolo config apply` on the host")
 }
 
+func checkLocalOutputPath(path string) error {
+	if path == "" || len(path) > 4096 || strings.ContainsAny(path, "\x00\r\n") {
+		return errors.New("s3 cp local output path must be a non-empty file path without control characters")
+	}
+	if strings.HasPrefix(path, "-") {
+		return errors.New("s3 cp local output path must not start with - (use `-` for stdout)")
+	}
+	if ceScheme.MatchString(path) {
+		return errors.New("s3 cp supports only downloading one s3:// object to `-` or a local file path, not copying to another URI")
+	}
+	return nil
+}
+
 func unsupported(answer callbroker.Answer, reason string) callbroker.Answer {
 	return refused(answer, "unsupported", reason,
-		"Use `aws s3 ls s3://<bucket>[/<prefix>] [--recursive]`, `aws s3 cp s3://<bucket>/<key> -`, `aws s3 cp - s3://<bucket>/<key>`, `aws s3 rm s3://<bucket>/<key>` or `aws s3api head-object --bucket <bucket> --key <key>`, or run the command on the host")
+		"Use `aws s3 ls s3://<bucket>[/<prefix>] [--recursive]`, `aws s3 cp s3://<bucket>/<key> (-|<local-path>)`, `aws s3 cp - s3://<bucket>/<key>`, `aws s3 rm s3://<bucket>/<key>` or `aws s3api head-object --bucket <bucket> --key <key>`, or run the command on the host")
 }
 
 func refused(answer callbroker.Answer, class, reason, next string) callbroker.Answer {

@@ -300,6 +300,43 @@ func TestS3ClassifierRefusesEveryGlobalOptionAsCredential(t *testing.T) {
 	}
 }
 
+func TestS3ClassifierCopyToLocalOutputFile(t *testing.T) {
+	roots := []string{"s3://bkt/team/"}
+	for _, dest := range []string{"./out.zip", "/tmp/out.zip", "nested/dir/file.bin"} {
+		a := Classify(input(roots, "s3", "cp", "s3://bkt/team/archive.zip", dest))
+		if a.Refused != nil || a.Classification == nil {
+			t.Fatalf("dest %q not classified: %+v", dest, a)
+		}
+		got := a.Classification
+		wantArgv := []string{"s3", "cp", "s3://bkt/team/archive.zip", "-"}
+		if !reflect.DeepEqual(got.Argv, wantArgv) {
+			t.Fatalf("dest %q canonical argv = %q, want %q", dest, got.Argv, wantArgv)
+		}
+		if got.OutputFile != dest {
+			t.Fatalf("dest %q OutputFile = %q, want %q", dest, got.OutputFile, dest)
+		}
+		wantReads := [][]callbroker.Resource{{res("object", "s3://bkt/team/archive.zip"), res("location", "s3://bkt/team/")}}
+		if !reflect.DeepEqual(got.Reads, wantReads) || len(got.Writes) != 0 {
+			t.Fatalf("dest %q reads/writes = %+v / %+v", dest, got.Reads, got.Writes)
+		}
+	}
+	// Stdout `-` leaves OutputFile empty.
+	stdoutAns := Classify(input(roots, "s3", "cp", "s3://bkt/team/archive.zip", "-"))
+	if stdoutAns.Classification == nil || stdoutAns.Classification.OutputFile != "" {
+		t.Fatalf("stdout cp should have empty OutputFile: %+v", stdoutAns)
+	}
+	// Out-of-scope bucket is still refused as scope.
+	oos := Classify(input(roots, "s3", "cp", "s3://other/archive.zip", "./out.zip"))
+	if oos.Refused == nil || oos.Refused.Class != "scope" || oos.Classification != nil {
+		t.Fatalf("out-of-scope local cp not refused as scope: %+v", oos)
+	}
+	// s3:// -> s3:// copy is still refused as unsupported.
+	s3ToS3 := Classify(input(roots, "s3", "cp", "s3://bkt/team/a", "s3://bkt/team/b"))
+	if s3ToS3.Refused == nil || s3ToS3.Refused.Class != "unsupported" || s3ToS3.Classification != nil {
+		t.Fatalf("s3-to-s3 cp not refused as unsupported: %+v", s3ToS3)
+	}
+}
+
 func TestS3ClassifierRefusesUnsupportedShapes(t *testing.T) {
 	roots := []string{"s3://bkt"}
 	long := strings.Repeat("k", 1025)
@@ -318,7 +355,10 @@ func TestS3ClassifierRefusesUnsupportedShapes(t *testing.T) {
 		{"s3", "mv", "s3://bkt/a", "s3://bkt/c"},
 		{"s3", "cp", "s3://bkt/a", "s3://bkt/c"},
 		{"s3", "cp", "./local", "s3://bkt/c"},
-		{"s3", "cp", "s3://bkt/a", "./local"},
+		{"s3", "cp", "s3://bkt/a", "-bad"},
+		{"s3", "cp", "s3://bkt/a", "file://out"},
+		{"s3", "cp", "s3://bkt/a", ""},
+		{"s3", "cp", "s3://bkt/a", "bad\x00path"},
 		{"s3", "cp", "-", "-"},
 		{"s3", "cp", "s3://bkt/a"},
 		{"s3", "cp", "-", "s3://bkt/"},
