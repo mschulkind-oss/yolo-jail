@@ -484,6 +484,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 68. [Release CI via SHA-scoped `workflow_dispatch`](../reference/release-process.md#sha-scoped-ci-dispatch) ([`RCI-D1`](../reference/release-process.md#RCI-D1)–[`RCI-D5`](../reference/release-process.md#RCI-D5)) — built (`d947b200a`, `880193bc1`, `584c51418`, `ec772fd3d`) and graduated into [`release-process.md`](../reference/release-process.md#sha-scoped-ci-dispatch) (2026-12-11): SHA-scoped `workflow_dispatch` (`CI-release-${{ inputs.sha }}`, `cancel-in-progress: false`) in `.github/workflows/ci.yml` while keeping `CI-${{ github.ref }}` burst cancellation for ordinary `push`/`pull_request` runs, dual-event matching and at-most-once dispatch in `tools/release-gate/`, and `RELEASE_DISPATCH_CI=1` wiring in `release-request.yml` / `tools/release-wiring/preflight.sh`.
 
+69. **Pilot headless, event-driven roadmap-sync mode with `tillr`**: co-design and pilot a generic, zero-polling background roadmap-sync runner (inbound external-ticket events -> `docs/plans/roadmap.md` triage/sync + `vantage-check` + `origin/main` push; outbound `git.push` events -> `git pull --ff-only origin main` + commit-to-item reconciliation), running alongside `tillr-drain`/`tillr-view` without a foreground whale session. First stop: align with `tillr` on the `git.push` event source and serialized `docs/plans/roadmap.md` rebase/push contract.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
