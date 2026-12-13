@@ -181,17 +181,19 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 17. **Stop `yolo-embedded-lease-*` from exhausting `/tmp` tmpfs inodes**: investigate why `loadFallbackLocked()` in `internal/packload/embeddedcache.go` unpacks per-process `yolo-embedded-lease-*` trees into `/tmp` across ~33 processes (~43.6k inodes per lease on `terrapin`, exhausting the 1M tmpfs inode cap), and replace per-process `/tmp` duplication with a shared/read-only cache or non-tmpfs fallback. First stop: inspect callers triggering `loadFallbackLocked()` and measure the materialized `yolo-embedded-lease-*` tree contents.
 
-18. **Launch, trace, credential, and sealed-build tactical fixes** (`item-request-ad36499798`, `item-part-9efe516c87...`, `item-request-60ddee1fac`, `item-request-55e4f627f1`, `item-request-04d707d44b`, `item-request-78e60ccedb`, `item-request-9061a47d32`): clear queued startup and reliability fixes from recent trace mining: quarantine corrupt or unrecognized host trace store entries instead of declining trace recording; preserve fresher local `shared_credentials` written via atomic rename; deduplicate `prepare_skills` across `prepare_fresh_skills` and `refresh_jail_briefings`; move `launch.probe_store_prune` off the synchronous launch path; eliminate cross-mount ext4 copy fallback on capture unpack; and skip interactive image-paste setup and disclosure in sealed build jails.
+18. **Prevent `yolo-jail-keeper` shutdown from spawning `catatonit` and hanging 90s on `TimeoutStopSec`**: set a tight `TimeoutStopSec` on `yolo-jail-keeper-*.scope` units, prevent rootless `podman` teardown from spawning a `catatonit` pause process inside the keeper `.scope` when `podman-pause` is already stopping during systemd session shutdown, and avoid N-keeper concurrent `podman` DB contention when systemd is tearing down `libcontainer-*.scope`. First stop: inspect `internal/cli/run/keeper_linux.go` and `keeper.go` scope properties and `SIGTERM` teardown path.
 
-19. **Gate and `test-fast` performance hardening** (`item-request-dd0a810ebc`, `item-part-486e7869...`, `defect-625dc1693ab1`): build `cmd/yolo` once with `-trimpath` and parallelize independent `internal/callbroker` tests to stop 1800s `test-fast` timeouts, and resolve `go test -race` CPU-starvation timeouts in `internal/cli/run` under heavy parallel load.
+19. **Launch, trace, credential, and sealed-build tactical fixes** (`item-request-ad36499798`, `item-part-9efe516c87...`, `item-request-60ddee1fac`, `item-request-55e4f627f1`, `item-request-04d707d44b`, `item-request-78e60ccedb`, `item-request-9061a47d32`): clear queued startup and reliability fixes from recent trace mining: quarantine corrupt or unrecognized host trace store entries instead of declining trace recording; preserve fresher local `shared_credentials` written via atomic rename; deduplicate `prepare_skills` across `prepare_fresh_skills` and `refresh_jail_briefings`; move `launch.probe_store_prune` off the synchronous launch path; eliminate cross-mount ext4 copy fallback on capture unpack; and skip interactive image-paste setup and disclosure in sealed build jails.
 
-20. **Suggest `https://` or `ssh://` rewrite when `yolo pack add --git` rejects SCP `git@` URLs**: print a concrete Happy Path rewrite suggestion (or accept SCP syntax safely) instead of stopping on the bare URL-scheme error. First stop: locate the URL validator in `internal/cli` / `internal/packsrc` and emit the rewritten `https://` / `ssh://` suggestion.
+20. **Gate and `test-fast` performance hardening** (`item-request-dd0a810ebc`, `item-part-486e7869...`, `defect-625dc1693ab1`): build `cmd/yolo` once with `-trimpath` and parallelize independent `internal/callbroker` tests to stop 1800s `test-fast` timeouts, and resolve `go test -race` CPU-starvation timeouts in `internal/cli/run` under heavy parallel load.
 
-21. **Briefing diet: trim repo root `AGENTS.md`**: shrink `/workspace/AGENTS.md` (currently 44,581 B / 519 lines, loaded into every worker turn and `tillr` lane) using `managing-briefings` discipline by moving subsystem-specific traps and reference tables into on-demand `docs/` files while keeping always-needed invariants and pointers compact. First stop: audit `/workspace/AGENTS.md` sections by turn-frequency and split out cold subsystem details.
+21. **Suggest `https://` or `ssh://` rewrite when `yolo pack add --git` rejects SCP `git@` URLs**: print a concrete Happy Path rewrite suggestion (or accept SCP syntax safely) instead of stopping on the bare URL-scheme error. First stop: locate the URL validator in `internal/cli` / `internal/packsrc` and emit the rewritten `https://` / `ssh://` suggestion.
 
-22. [GitHub broker: clear stderr when interactive approval succeeds (`GBA-D1`–`GBA-D3`)](../design/github-broker-approval-stderr.md#5-decision-ledger): `DECIDED` (zero open questions; designer decisions, reversible by the owner); ready to build from [the companion plan](../design/github-broker-approval-stderr-plan.md): defer `assessment.message` in `windowWithScope` to non-running returns, emit a one-line `stderr` confirmation on approved exit-0 completion, and keep all non-approved refusal/timeout UX and exit codes unchanged.
+22. **Briefing diet: trim repo root `AGENTS.md`**: shrink `/workspace/AGENTS.md` (currently 44,581 B / 519 lines, loaded into every worker turn and `tillr` lane) using `managing-briefings` discipline by moving subsystem-specific traps and reference tables into on-demand `docs/` files while keeping always-needed invariants and pointers compact. First stop: audit `/workspace/AGENTS.md` sections by turn-frequency and split out cold subsystem details.
 
-23. [GitHub broker read-only view for uncreated or public repositories (`GPR-D1`–`GPR-D3`)](../design/github-broker-public-repo-view.md) —
+23. [GitHub broker: clear stderr when interactive approval succeeds (`GBA-D1`–`GBA-D3`)](../design/github-broker-approval-stderr.md#5-decision-ledger): `DECIDED` (zero open questions; designer decisions, reversible by the owner); ready to build from [the companion plan](../design/github-broker-approval-stderr-plan.md): defer `assessment.message` in `windowWithScope` to non-running returns, emit a one-line `stderr` confirmation on approved exit-0 completion, and keep all non-approved refusal/timeout UX and exit codes unchanged.
+
+24. [GitHub broker read-only view for uncreated or public repositories (`GPR-D1`–`GPR-D3`)](../design/github-broker-public-repo-view.md) —
     keep host GitHub credentials strictly inside the approved repository scope, document the boundary and
     unauthenticated `https://api.github.com/repos/<owner>/<repo>` public-check path in `yolo-gh`, and settle
     whether `github-broker` stays strictly scope-fenced with clearer refusal guidance or adds a
@@ -199,9 +201,9 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [OQ-GPR1](../design/github-broker-public-repo-view.md#OQ-GPR1) before expanding
     [the companion plan seed](../design/github-broker-public-repo-view-plan.md).
 
-24. [Isolating inactive mise shims from jail PATH](../design/mise-shim-isolation.md) (`item-request-9618fbd938`): stop exposing inactive sibling-workspace `mise` shims such as `/mise/shims/ffmpeg` on `PATH` so `command -v` and runtime probes never resolve to broken shims (revising [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3) / [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27) per [`OQ-MS1`](../design/mise-shim-isolation.md#OQ-MS1) and [`OQ-MS2`](../design/mise-shim-isolation.md#OQ-MS2)).
+25. [Isolating inactive mise shims from jail PATH](../design/mise-shim-isolation.md) (`item-request-9618fbd938`): stop exposing inactive sibling-workspace `mise` shims such as `/mise/shims/ffmpeg` on `PATH` so `command -v` and runtime probes never resolve to broken shims (revising [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3) / [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27) per [`OQ-MS1`](../design/mise-shim-isolation.md#OQ-MS1) and [`OQ-MS2`](../design/mise-shim-isolation.md#OQ-MS2)).
 
-25. [Flapboard auth-injecting loophole and setup-scoped environment variables (`SSE-D1`–`SSE-D5`)](../design/flapboard-auth-loophole-and-setup-scoped-env.md) —
+26. [Flapboard auth-injecting loophole and setup-scoped environment variables (`SSE-D1`–`SSE-D5`)](../design/flapboard-auth-loophole-and-setup-scoped-env.md) —
     record why core's shipped declarative `[http_proxy]` loophole and [pack-free `[http_proxy]`](../design/pack-free-http-proxy.md)
     already cover Flapboard bearer-token injection without adding Flapboard to core, and add setup-scoped
     `[env]` blocks (obeying [`SE-D16`](../reference/providers.md#SE-D16) on nested inheritance) so container-only
@@ -211,20 +213,20 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `[[env]]` also gains a container-only gate) before expanding
     [the companion plan seed](../design/flapboard-auth-loophole-and-setup-scoped-env-plan.md).
 
-26. [Overlap independent host launch phases in a concurrent startup DAG (`DAG-D1`–`DAG-D7`)](../design/concurrent-startup-dag.md) — `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): replace serial host launch preparation and ad-hoc goroutines (`imageprewarm.go`, inline `miseDone`) in `internal/cli/run` with a declarative concurrent DAG overlapping pre-staging probes/pack refreshes (Region A) and fresh-launch fork builds, jail-prefix resolution, image loading, and mise-store resolution (Region B) while preserving refusal precedence, deterministic output order, `InterruptScope` Ctrl-C cancellation, lock hierarchy, and `host-perf.log` spans. Ready to build the three queue hand-off items in [§7 Queue hand-off](../design/concurrent-startup-dag.md#7-queue-hand-off).
+27. [Overlap independent host launch phases in a concurrent startup DAG (`DAG-D1`–`DAG-D7`)](../design/concurrent-startup-dag.md) — `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): replace serial host launch preparation and ad-hoc goroutines (`imageprewarm.go`, inline `miseDone`) in `internal/cli/run` with a declarative concurrent DAG overlapping pre-staging probes/pack refreshes (Region A) and fresh-launch fork builds, jail-prefix resolution, image loading, and mise-store resolution (Region B) while preserving refusal precedence, deterministic output order, `InterruptScope` Ctrl-C cancellation, lock hierarchy, and `host-perf.log` spans. Ready to build the three queue hand-off items in [§7 Queue hand-off](../design/concurrent-startup-dag.md#7-queue-hand-off).
 
-27. [Unserializing concurrent fork preparation checks within a launch (`FCC-D1`–`FCC-D5`)](../design/fork-check-concurrency.md#5-decision-ledger) — build [the companion plan](../design/fork-check-concurrency-plan.md) (`t1`–`t3`): launch-scoped `CheckCoalescer`, repo-keyed `patchBranchFetches`, single-mirror fetch decoupling in `findCandidates`/`resolvePatchBranch`, and `buildPool`/`advancePool` wiring with event-driven concurrency and call-count tests, while preserving every fresh-launch upstream probe ([`LPC-D6`](../reference/local-pack-clones.md#LPC-D6)) and lock order ([`PF-D17`](../reference/patched-forks.md#66-locks-and-their-order)). `fork-check-concurrency.md` is `DECIDED` (`FCC-D1`–`FCC-D5` are designer decisions reversible by the owner).
+28. [Unserializing concurrent fork preparation checks within a launch (`FCC-D1`–`FCC-D5`)](../design/fork-check-concurrency.md#5-decision-ledger) — build [the companion plan](../design/fork-check-concurrency-plan.md) (`t1`–`t3`): launch-scoped `CheckCoalescer`, repo-keyed `patchBranchFetches`, single-mirror fetch decoupling in `findCandidates`/`resolvePatchBranch`, and `buildPool`/`advancePool` wiring with event-driven concurrency and call-count tests, while preserving every fresh-launch upstream probe ([`LPC-D6`](../reference/local-pack-clones.md#LPC-D6)) and lock order ([`PF-D17`](../reference/patched-forks.md#66-locks-and-their-order)). `fork-check-concurrency.md` is `DECIDED` (`FCC-D1`–`FCC-D5` are designer decisions reversible by the owner).
 
-28. [Broker selection resilience (`BSR-D1`–`BSR-D5`)](../design/broker-selection-resilience.md#4-decision-ledger) — prevent transient unrelated-pack or config-edit blips from flipping shipped `git`/`github` brokers to `selection unknown`, surface the exact failing pack/config and error on `yolo approve`'s final line and in `yolo history`, skip unrelated unreadable present manifests with a loud note, and fall back to the in-memory last known-good pre-edit user config on live-broker hot-reload syntax errors ([build hand-off](../design/broker-selection-resilience-plan.md)). `broker-selection-resilience.md` is `DECIDED` ([`OQ-BSR1`](../design/broker-selection-resilience.md#OQ-BSR1) ruled by the owner, `BSR-D1`–`BSR-D5` settled as designer decisions reversible by the owner); Tasks `bsr1`–`bsr6` ready to build.
+29. [Broker selection resilience (`BSR-D1`–`BSR-D5`)](../design/broker-selection-resilience.md#4-decision-ledger) — prevent transient unrelated-pack or config-edit blips from flipping shipped `git`/`github` brokers to `selection unknown`, surface the exact failing pack/config and error on `yolo approve`'s final line and in `yolo history`, skip unrelated unreadable present manifests with a loud note, and fall back to the in-memory last known-good pre-edit user config on live-broker hot-reload syntax errors ([build hand-off](../design/broker-selection-resilience-plan.md)). `broker-selection-resilience.md` is `DECIDED` ([`OQ-BSR1`](../design/broker-selection-resilience.md#OQ-BSR1) ruled by the owner, `BSR-D1`–`BSR-D5` settled as designer decisions reversible by the owner); Tasks `bsr1`–`bsr6` ready to build.
 
-29. [JIT host launches and independent host-build GC](../design/jit-host-launches.md) — make `yolo host -- <cmd>` under `host_management = "own"` converge non-blocked surfaces inline, retire dropped-pack outputs directly, and decouple deselected `host_floor` reconciliation and old host-build GC from `yolo host apply --assert`.
+30. [JIT host launches and independent host-build GC](../design/jit-host-launches.md) — make `yolo host -- <cmd>` under `host_management = "own"` converge non-blocked surfaces inline, retire dropped-pack outputs directly, and decouple deselected `host_floor` reconciliation and old host-build GC from `yolo host apply --assert`.
 
-30. [Automatic store maintenance (`GC-D1`–`GC-D4`)](../design/automatic-store-gc.md#decision-ledger) — build
+31. [Automatic store maintenance (`GC-D1`–`GC-D4`)](../design/automatic-store-gc.md#decision-ledger) — build
     [the companion plan](../design/automatic-store-gc-plan.md) (`t2`–`t7`, preserving
     [the independent advice](../research/automatic-store-gc-advisory-20261028.md)) so new users never
     silently fill their disks.
 
-31. [Seatbelt `MachPortRendezvousServer` grant for Playwright headless Chromium (`CMR-D1`–`CMR-D3`)](../design/seatbelt-chromium-mach-rendezvous.md#4-decision-ledger) —
+32. [Seatbelt `MachPortRendezvousServer` grant for Playwright headless Chromium (`CMR-D1`–`CMR-D3`)](../design/seatbelt-chromium-mach-rendezvous.md#4-decision-ledger) —
     `DECIDED` (`CMR-D1`–`CMR-D3`, designer decisions from operator request, 2026-12-11,
     reversible by the owner): execute Task `t1` in
     [the companion build plan](../design/seatbelt-chromium-mach-rendezvous-plan.md) to emit a
@@ -234,7 +236,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `BuildRunPlanWithStages` in `internal/macosuser/seatbeltdeny_test.go`, and record `MMP-D38` and
     Mac witness `W-CH1` in [the macos-user plan](../design/macos-user-model-plan.md#mac-checks).
 
-32. [Export Chromium executable path defaults in container jails (`CE-D1`–`CE-D4`)](../design/chromium-executable-env.md#4-decision-ledger) —
+33. [Export Chromium executable path defaults in container jails (`CE-D1`–`CE-D4`)](../design/chromium-executable-env.md#4-decision-ledger) —
     `DECIDED` (`CE-D1`–`CE-D4`, designer decisions from consumer request, 2026-12-10,
     reversible by the owner): add container-only boot step `export_chromium_executable_env` in
     `internal/entrypoint` to probe `/run/yolo/packages/bin/chromium`, `/bin/chromium`, and
@@ -242,7 +244,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `PUPPETEER_EXECUTABLE_PATH` when unset, without overwriting user overrides or touching minimal
     images or non-container backends.
 
-33. [Concise, grouped, and actionable skill name collision refusals](../reference/pack-system.md#grouped-skill-collision-refusals) ([`SCM-D1`](../reference/pack-system.md#SCM-D1)–[`SCM-D3`](../reference/pack-system.md#SCM-D3)) —
+34. [Concise, grouped, and actionable skill name collision refusals](../reference/pack-system.md#grouped-skill-collision-refusals) ([`SCM-D1`](../reference/pack-system.md#SCM-D1)–[`SCM-D3`](../reference/pack-system.md#SCM-D3)) —
     built (`a6d8e0797`, `02aa54e0c`, `ec2644713`) and graduated into
     [`pack-system.md`](../reference/pack-system.md#grouped-skill-collision-refusals) (2026-12-12):
     group identical skill name collisions across agent skill directories into one refusal entry
@@ -251,7 +253,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     paths for non-local packs instead of internal SHA cache paths (`SCM-D1`–`SCM-D3`, designer
     decisions from operator request, 2026-12-08, reversible by the owner).
 
-34. [Parallel build progress UI — per-build sections, short names, and boot boilerplate filtering (`BUI-D1`–`BUI-D8`)](../design/parallel-build-progress-ui.md#4-decision-ledger) —
+35. [Parallel build progress UI — per-build sections, short names, and boot boilerplate filtering (`BUI-D1`–`BUI-D8`)](../design/parallel-build-progress-ui.md#4-decision-ledger) —
     `DECIDED` (designer decisions from 2026-12-10 grounded in owner UX feedback, reversible by the owner):
     execute Tasks `t1`–`t3` in [the companion build plan](../design/parallel-build-progress-ui-plan.md) to
     replace the shared interleaved tail and giant wrapped status line during parallel fork/program/extension
@@ -261,7 +263,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     color honoring `NO_COLOR`, concise non-TTY heartbeats, and full preservation of trust/recipe disclosures
     and `.yolo/logs/build-*.log`.
 
-35. [Immediate Ctrl-C cancellation of launch program/extension builds and wait loops](../reference/patched-forks.md#71-cancelling-a-launchs-builds) ([`BC-D1`](../reference/patched-forks.md#BC-D1)–[`BC-D6`](../reference/patched-forks.md#BC-D6)) —
+36. [Immediate Ctrl-C cancellation of launch program/extension builds and wait loops](../reference/patched-forks.md#71-cancelling-a-launchs-builds) ([`BC-D1`](../reference/patched-forks.md#BC-D1)–[`BC-D6`](../reference/patched-forks.md#BC-D6)) —
     built (`6a9ded90b`, `baea7451c`, `899850893`, `05a0cacec`, `2435585d3`, `f99897f1f`) and
     graduated into [`patched-forks.md`](../reference/patched-forks.md#71-cancelling-a-launchs-builds)
     (2026-12-12): two-tier `InterruptScope` escalation so repeat Ctrl-C is never swallowed, exit
@@ -272,14 +274,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `yolo internal capture-run` context in `internal/capture` with event-driven regression tests
     (`BC-D1`–`BC-D6`, designer decisions, 2026-12-08, reversible by the owner).
 
-36. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
+37. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
     document in-session `Device or resource busy` (`EBUSY`) on `rm -rf .venv` / `node_modules` inside running
     container jails (no runtime unmount) and settle whether default `.venv` and `node_modules` shadow mounts
     stay unconditional, gate on workspace manifests and non-empty directories at launch, or gain a config
     opt-out; waits on owner ruling for [OQ-PSM1](../design/per-side-shadow-mounts.md#OQ-PSM1) before expanding
     [the companion plan seed](../design/per-side-shadow-mounts-plan.md).
 
-37. [Repository `.ignore` for `.tillr/` and `.yolo/`](../reference/open-source-hygiene.md#root-ignore-for-search-tools) ([`SIF-D1`](../reference/open-source-hygiene.md#SIF-D1)–[`SIF-D2`](../reference/open-source-hygiene.md#SIF-D2)) —
+38. [Repository `.ignore` for `.tillr/` and `.yolo/`](../reference/open-source-hygiene.md#root-ignore-for-search-tools) ([`SIF-D1`](../reference/open-source-hygiene.md#SIF-D1)–[`SIF-D2`](../reference/open-source-hygiene.md#SIF-D2)) —
     built (`c5c2cc86b`) and graduated into
     [`open-source-hygiene.md`](../reference/open-source-hygiene.md#root-ignore-for-search-tools)
     (2026-12-12): root `.ignore` excluding `.tillr/` and `.yolo/` for `rg` and `fd` even under
@@ -288,13 +290,13 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     with `scripts/completion-readers.json` updated (`SIF-D1`–`SIF-D2`, designer decisions from
     operator request, 2026-12-09, reversible by the owner).
 
-38. [Explicit `dirty = false` / `dirty = true` local-pack uncommitted-files log line (`LPC-D20`)](../design/local-pack-uncommitted-log-line.md) — replace the hypothetical `ignored unless dirty = true` phrasing in `internal/packsrc/localcopy.go` with explicit current-state wording for both `dirty = false` and `dirty = true`, via [the companion build plan](../design/local-pack-uncommitted-log-line-plan.md).
+39. [Explicit `dirty = false` / `dirty = true` local-pack uncommitted-files log line (`LPC-D20`)](../design/local-pack-uncommitted-log-line.md) — replace the hypothetical `ignored unless dirty = true` phrasing in `internal/packsrc/localcopy.go` with explicit current-state wording for both `dirty = false` and `dirty = true`, via [the companion build plan](../design/local-pack-uncommitted-log-line-plan.md).
 
-39. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; waits on owner rulings for [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) (workspace scoping and gate model) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) (TOML namespace) before expanding [the companion plan seed](../design/pack-free-http-proxy-plan.md).
+40. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; waits on owner rulings for [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) (workspace scoping and gate model) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) (TOML namespace) before expanding [the companion plan seed](../design/pack-free-http-proxy-plan.md).
 
-40. [JIT pack resolution — eliminating every requirement for `yolo pack install` (`JPR-R1`, `JPR-D1`–`JPR-D7`)](../design/jit-pack-resolution.md) — eliminate every call site, broker refusal, and loophole-binary fetch gate that requires running `yolo pack install` (including local-clone commit resolution when a pin advances, hot-path broker isolation, and JIT loophole binary downloads) while keeping `yolo pack install` useful ad hoc; waits on owner ruling for [OQ-JPR1](../design/jit-pack-resolution.md#OQ-JPR1) (offline vs JIT fetch for diagnostic verbs when a remote pin is absent from disk) before expanding [the companion plan seed](../design/jit-pack-resolution-plan.md).
+41. [JIT pack resolution — eliminating every requirement for `yolo pack install` (`JPR-R1`, `JPR-D1`–`JPR-D7`)](../design/jit-pack-resolution.md) — eliminate every call site, broker refusal, and loophole-binary fetch gate that requires running `yolo pack install` (including local-clone commit resolution when a pin advances, hot-path broker isolation, and JIT loophole binary downloads) while keeping `yolo pack install` useful ad hoc; waits on owner ruling for [OQ-JPR1](../design/jit-pack-resolution.md#OQ-JPR1) (offline vs JIT fetch for diagnostic verbs when a remote pin is absent from disk) before expanding [the companion plan seed](../design/jit-pack-resolution-plan.md).
 
-41. [Remove baked neovim, `VISUAL=nvim`, `vi`/`vim` aliases, and host nvim-config mount (`OQ-ED1`–`OQ-ED3`, `ED-D1`)](../design/baked-editor-preference.md#8-decision-ledger) —
+42. [Remove baked neovim, `VISUAL=nvim`, `vi`/`vim` aliases, and host nvim-config mount (`OQ-ED1`–`OQ-ED3`, `ED-D1`)](../design/baked-editor-preference.md#8-decision-ledger) —
     `DECIDED` ([`OQ-ED1`](../design/baked-editor-preference.md#OQ-ED1) Option A,
     [`OQ-ED2`](../design/baked-editor-preference.md#OQ-ED2) Option C,
     [`OQ-ED3`](../design/baked-editor-preference.md#OQ-ED3) Option B ruled 2026-12-08): execute
@@ -305,22 +307,22 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `/ctx/host-nvim-config` mountpoint, and `nvim_config` boot step, and reconcile embedded texts,
     goldens, and reference docs.
 
-42. [Scoped broker policy](../design/scoped-broker-policy.md) — finish final slice U12 in
+43. [Scoped broker policy](../design/scoped-broker-policy.md) — finish final slice U12 in
    [the build hand-off](../design/scoped-broker-policy-plan.md): common conformance, remaining scope rows,
    inspection, integrations, and docs.
 
-43. [GitHub write scopes](../design/github-write-scopes.md) — finish Tasks 3–7 in
+44. [GitHub write scopes](../design/github-write-scopes.md) — finish Tasks 3–7 in
    [the plan](../design/github-write-scopes-plan.md): cell resolution in the broker, request/allow verbs,
    timed grants, working-set verbs, and gate/launch disclosure.
 
-44. [Pack brokers](../design/pack-brokers.md) — finish remaining slices in
+45. [Pack brokers](../design/pack-brokers.md) — finish remaining slices in
    [the HTTP plan](../design/pack-brokers-http-plan.md) (working-set extraction, CircleCI CLI classifier
    surface, nested-jail CLI/HTTP fixture proofs), which provide the substrate for gating third-party tools.
    The bounded [service conformance kit and `yolo pack conformance`](../reference/service-conformance.md)
    are built and graduated to a reference; remaining exclusions (no second real non-AWS service, no HTTP-front
    end-to-end mediation proof, and native macOS / live AWS limits) stay documented there.
 
-45. [The approval and broker foundation](../design/boundary-broker.md) —
+46. [The approval and broker foundation](../design/boundary-broker.md) —
    implement [`BB-D114`](../design/boundary-broker.md#BB-D114) (30-minute `WatchCallTimeout` for
    `gh run watch` and `gh pr checks --watch`, ready to build Task `t1` in
    [the companion plan](../design/boundary-broker-plan.md)), and close out remaining verification for
@@ -335,26 +337,26 @@ approval gates for external tools, automatic disk maintenance, and optional non-
    [synthetic coverage](../reference/managed-mcp-sign-in-coverage.md); independent review and native/rootless/Mac/provider witnesses remain owed).
    [Workspace repository-scope widening (`WW-D1`–`WW-D32`)](../reference/workspace-widening.md) is built and graduated to a reference (2026-12-03).
 
-46. [Confinement mode strategies — explicit boundaries and posture-change control](../design/confinement-mode-strategies.md) —
+47. [Confinement mode strategies — explicit boundaries and posture-change control](../design/confinement-mode-strategies.md) —
    define one conscious, documented strategy per setup (`podman-self`, `apple-container-self`, `seatbelt-self`,
    `seatbelt-yolo-account`, `yolo host`) with explicit non-goals and posture-change control so modes never
    drift organically.
 
-47. [One home per workspace](../design/unified-workspace-home.md) — finish remaining slices and Mac witnesses
+48. [One home per workspace](../design/unified-workspace-home.md) — finish remaining slices and Mac witnesses
     in [the plan](../design/unified-workspace-home-plan.md) and
     [`jail-home.md`](../reference/jail-home.md#the-guest-joins-the-unified-workspace-home) so switching between
     container and macOS non-VM setups keeps sessions intact.
 
-48. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
+49. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
     tighten 2-minute Mac and Linux onboarding, cut verbose unconsidered launch/boot logging, and eliminate
     weird or over-clever prose.
 
-49. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) — cherry-pick
+50. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) — cherry-pick
     skills and tools from a shared team pack without wrapper packs, per
     [the behavioral design](../design/toml-scoped-pack-imports.md) and
     [implemented reference](../reference/toml-scoped-pack-imports/README.md).
 
-50. [Workspace MCP files (`WM-D1`)](../design/workspace-mcp-sources.md#decision-ledger) and
+51. [Workspace MCP files (`WM-D1`)](../design/workspace-mcp-sources.md#decision-ledger) and
     [workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../reference/workspace-packs.md#decision-ledger) —
     make repo `.mcp.json` and workspace packs work smoothly out of the box (keeping
     [workspace Git skill imports](../reference/workspace-git-skills/README.md) separate), pairing team-pack
@@ -366,10 +368,10 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `internal/packdecl`, `internal/packload`, `internal/cli/run`, and `packs/{claude,copilot,pi}/pack.toml`,
     then fold into [`../reference/mcp-configuration.md`](../reference/mcp-configuration.md).
 
-51. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
+52. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
     Claude Code alongside [model lists and pickers](../design/model-lists-and-pickers.md).
 
-52. [Zero-restart live operation audit (`ZRL-D1`–`ZRL-D8`)](../design/zero-restart-live-operation.md) —
+53. [Zero-restart live operation audit (`ZRL-D1`–`ZRL-D8`)](../design/zero-restart-live-operation.md) —
     audit every broker, config change, permission or grant update, and mount/loophole lifecycle across
     `yolo-jail` (building on [`live-config-apply.md`](../reference/live-config-apply.md) and
     [`boundary-broker.md`](../design/boundary-broker.md)) so enabling a broker, updating permissions or
@@ -380,7 +382,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     doorbell request), and [OQ-ZRL3](../design/zero-restart-live-operation.md#OQ-ZRL3) (full pack-tree swap
     boundary) before expanding [the companion plan seed](../design/zero-restart-live-operation-plan.md).
 
-53. [Shared `/home/agent/.cache` across separate container PID namespaces (`CPN-D1`–`CPN-D3`)](../design/cache-pid-namespace.md) —
+54. [Shared `/home/agent/.cache` across separate container PID namespaces (`CPN-D1`–`CPN-D3`)](../design/cache-pid-namespace.md) —
     document the cross-PID-namespace `kill -0 <pid>` lock/temp cleanup hazard in the in-jail persistence
     briefing and reference/user docs (needed even under workspace isolation because `hostcas` and
     `cache_relocations` still span PID namespaces), and settle whether Podman jails isolate
@@ -389,16 +391,16 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [OQ-CPN1](../design/cache-pid-namespace.md#OQ-CPN1) before expanding
     [the companion plan seed](../design/cache-pid-namespace-plan.md).
 
-54. **Deliver pack files and docs from a Git repository or branch at render time** (`item-idea-0b72990fca`): extend pack rendering so a pack can fetch and render files or docs from a Git repo/branch at host launch/render time without committing stale derived snapshots into pack directories. First stop: design the manifest surface and host fetch/render lifecycle alongside direct Git-branch program builds.
+55. **Deliver pack files and docs from a Git repository or branch at render time** (`item-idea-0b72990fca`): extend pack rendering so a pack can fetch and render files or docs from a Git repo/branch at host launch/render time without committing stale derived snapshots into pack directories. First stop: design the manifest surface and host fetch/render lifecycle alongside direct Git-branch program builds.
 
-55. [Per-program opt-out from `host_wrappers`](../reference/host-agent-environment.md#explicit-opt-out-manifest-default-and-user-scope-map) ([`OQ-HW1`](../reference/host-agent-environment.md#OQ-HW1)–[`OQ-HW3`](../reference/host-agent-environment.md#OQ-HW3)) —
+56. [Per-program opt-out from `host_wrappers`](../reference/host-agent-environment.md#explicit-opt-out-manifest-default-and-user-scope-map) ([`OQ-HW1`](../reference/host-agent-environment.md#OQ-HW1)–[`OQ-HW3`](../reference/host-agent-environment.md#OQ-HW3)) —
     built (`d777d4721`) under owner direction and graduated into
     [`host-agent-environment.md`](../reference/host-agent-environment.md#explicit-opt-out-manifest-default-and-user-scope-map)
     (2026-12-12): `host_wrapper = false` on `[[program]]` / `kind: "program"` and user-scope
     boolean-or-map `host_wrappers` (`config.HostWrappersAllows`, pack name → binary name →
     manifest default → `"*"`).
 
-56. [Untruncated command lines and JSON output for `yolo-ps`](../reference/loophole-protocol.md#the-host-processes-client-and-daemon) ([`YP-D1`](../reference/loophole-protocol.md#YP-D1)–[`YP-D4`](../reference/loophole-protocol.md#YP-D4)) —
+57. [Untruncated command lines and JSON output for `yolo-ps`](../reference/loophole-protocol.md#the-host-processes-client-and-daemon) ([`YP-D1`](../reference/loophole-protocol.md#YP-D1)–[`YP-D4`](../reference/loophole-protocol.md#YP-D4)) —
     built (`d801e3b73`, `e0d047ec0`) and graduated into
     [`loophole-protocol.md`](../reference/loophole-protocol.md#the-host-processes-client-and-daemon)
     (2026-12-11): `--format <table|json>` and `--wide` / `-w` in `cmd/yolo-ps`, optional
@@ -407,7 +409,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     collection across GNU procps and BSD `ps` while preserving default output and BSD forged-row
     protection.
 
-57. [Support `--local` on every config-writing `yolo request` form (`RL-D1`–`RL-D3`)](../design/request-local-target.md#decision-ledger) —
+58. [Support `--local` on every config-writing `yolo request` form (`RL-D1`–`RL-D3`)](../design/request-local-target.md#decision-ledger) —
     `DECIDED` (`RL-D1`–`RL-D3`, designer decisions, 2026-12-11, reversible by the owner): execute
     Task `t1` in [the companion build plan](../design/request-local-target-plan.md) to honor
     `--local` via `config.EditTargetLocal` across unqualified broker capabilities, grant-declaring
@@ -415,7 +417,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     GitHub write cells, refuse `--local` and `--ask` on `yolo request github working-set`, and
     update `requestUsage`, `docs/reference/config/editing.md`, and `internal/cli` unit tests.
 
-58. [Fast affected-packages Go test gate (`go-affected`, `GAT-D1`–`GAT-D4`)](../design/go-affected-test.md#4-decision-ledger) —
+59. [Fast affected-packages Go test gate (`go-affected`, `GAT-D1`–`GAT-D4`)](../design/go-affected-test.md#4-decision-ledger) —
     `DECIDED` (`GAT-D1`–`GAT-D4`, designer decisions from operator request, 2026-12-11, reversible by
     the owner): execute Tasks `t1`–`t2` in
     [the companion build plan](../design/go-affected-test-plan.md) to implement
@@ -425,7 +427,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `scripts/test-go-affected-test.py` wired into `Justfile`'s `lint-ci` recipe, and register the
     fast-tier change-scoped gate check in `tools/gate/checks/go-affected.json`.
 
-59. [Share Go build cache across worktrees in `go-build` with `-trimpath`](../reference/test-suite-speed.md#fast-tier-go-build-gate-check--trimpath) ([`GBT-D1`](../reference/test-suite-speed.md#GBT-D1)–[`GBT-D2`](../reference/test-suite-speed.md#GBT-D2)) —
+60. [Share Go build cache across worktrees in `go-build` with `-trimpath`](../reference/test-suite-speed.md#fast-tier-go-build-gate-check--trimpath) ([`GBT-D1`](../reference/test-suite-speed.md#GBT-D1)–[`GBT-D2`](../reference/test-suite-speed.md#GBT-D2)) —
     built (`796665556`) and graduated into
     [`test-suite-speed.md`](../reference/test-suite-speed.md#fast-tier-go-build-gate-check--trimpath)
     (2026-12-12): `tools/gate/checks/go-build.json` runs `["go", "build", "-trimpath", "./cmd/..."]`
@@ -433,7 +435,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     `scripts/go-affected-test.py` while leaving `just lint` without `-trimpath`), pinned by
     `scripts/test-go-build-check.py` in `Justfile`'s `lint-ci` recipe.
 
-60. **v0.22 request rulings (Req #34 and Req #25)** —
+61. **v0.22 request rulings (Req #34 and Req #25)** —
    settled, built, and graduated into their owning references (2026-12-04): diverged `patch/<name>`
    patch-equivalence fallback witness beside `wasRemoteTip` under `PF-D99`
    ([`OQ-R34`](../reference/patched-forks.md#OQ-R34), landed in `f997dc71d`/`571da496f` and folded into
@@ -442,14 +444,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
    ([`OQ-R25`](../reference/pack-system.md#OQ-R25), folded into
    [`pack-system.md`](../reference/pack-system.md#host-files-converge)).
 
-61. [TCB fuzzing — property-based testing of untrusted inputs and security classifiers (`FZ-D1`–`FZ-D3`)](../reference/tcb-fuzzing.md) —
+62. [TCB fuzzing — property-based testing of untrusted inputs and security classifiers (`FZ-D1`–`FZ-D3`)](../reference/tcb-fuzzing.md) —
    built and graduated to a reference (2026-12-04): all Phase 1 and Phase 2 `testing.F` harnesses across
    brokers, confinement/shell quoting, untrusted TOML/pack/loophole parsers, loopback HTTP/wire-bridge/approval
    parsers, and platform confinement (`cgd`, `macosuser`) carry checked-in `testdata/fuzz/` corpora replayed by
    `just test-fast`, with `scripts/run-fuzz.py`, `just fuzz`, and `.github/workflows/fuzz-nightly.yml` in the
    tree and leak-free; watching `fuzz-nightly.yml` run in CI once remains [unverified](../reference/tcb-fuzzing.md#unverified).
 
-62. [Slots and contributions (`OQ-D1`–`OQ-D5`, `SC-D1`–`SC-D7`)](../reference/pack-system.md#slots-and-contributions) —
+63. [Slots and contributions (`OQ-D1`–`OQ-D5`, `SC-D1`–`SC-D7`)](../reference/pack-system.md#slots-and-contributions) —
    built and graduated into [the pack-system reference](../reference/pack-system.md#slots-and-contributions)
    (2026-12-03): pack-scope `agent`, `[[exposes]]` slots, `to` addressing, shipped agent pack migrations,
    `yolo pack migrate`, and skew tests are in the tree. Unblocks
@@ -459,14 +461,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
    The grouped `pack.toml` manifest format, manifest-less directories (`home/`, `overlays/`), and
    `yolo pack migrate` are graduated into [the pack-system reference](../reference/pack-system.md#grouped-pack-toml).
 
-63. [Per-session profiles (`SP-D1`–`SP-D41`, `SP-R1`, `OQ-SP1`–`OQ-SP6`)](../reference/per-session-profiles.md#decision-ledger) —
+64. [Per-session profiles (`SP-D1`–`SP-D41`, `SP-R1`, `OQ-SP1`–`OQ-SP6`)](../reference/per-session-profiles.md#decision-ledger) —
    built and graduated to a reference (2026-12-03): entry snapshots, per-session homes, capture,
    host `own` boundary, `YOLO_SESSION_HOMES` bindings, model-menu session-home resolution, nested
    `.yolo-sessions` state-root layout (`SP-D40`), and `pi`, `omp`, and `codex` declarations are in
    the tree; `claude`, `copilot`, and `opencode` wait on their
    [per-agent unlocks](../reference/per-session-profiles.md#undeclared-agents-and-limits).
 
-64. [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../reference/plain-language-principle.md#message-shape) —
+65. [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../reference/plain-language-principle.md#message-shape) —
     applied rules `S1`–`S13` from [`plain-language-principle.md`](../reference/plain-language-principle.md)
     across all six partitions of [the message audit](../research/message-rewrites/README.md)
     (graduated 2026-12-08; wrong-today fixes and `S1`–`S13` sweep commits recorded in
@@ -476,11 +478,11 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [`cli-color.md`](../reference/cli-color.md); all items built, including
     [`OQ-VP1`](../reference/cli-color.md#OQ-VP1) in `669630fb3`).
 
-65. [Generic HTTP/SSE auth-proxy loophole](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) ([`OQ-HP1`](../reference/loophole-system.md#oq-hp1)–[`OQ-HP4`](../reference/loophole-system.md#oq-hp4)) — built and graduated into [`loophole-system.md`](../reference/loophole-system.md#custom-host-daemons-and-declarative-httpsse-auth-proxies) and [`loophole-protocol.md`](../reference/loophole-protocol.md#the-publishes--socket-lifecycle-and-settings-contract) (2026-12-07): declarative `[http_proxy]` loophole daemon (`internal/httpauthproxy/`), user-scope `[allow.<pack>]` URL/fenced-token/ceiling enforcement, SSE streaming + disconnect cancellation, non-suppressible launch disclosure, and custom host-daemon contract docs in `yolo config-ref` and `docs/reference/`.
+66. [Generic HTTP/SSE auth-proxy loophole](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) ([`OQ-HP1`](../reference/loophole-system.md#oq-hp1)–[`OQ-HP4`](../reference/loophole-system.md#oq-hp4)) — built and graduated into [`loophole-system.md`](../reference/loophole-system.md#custom-host-daemons-and-declarative-httpsse-auth-proxies) and [`loophole-protocol.md`](../reference/loophole-protocol.md#the-publishes--socket-lifecycle-and-settings-contract) (2026-12-07): declarative `[http_proxy]` loophole daemon (`internal/httpauthproxy/`), user-scope `[allow.<pack>]` URL/fenced-token/ceiling enforcement, SSE streaming + disconnect cancellation, non-suppressible launch disclosure, and custom host-daemon contract docs in `yolo config-ref` and `docs/reference/`.
 
-66. [Brokered GitHub Copilot auth via `wire-bridge`](../reference/agent-credentials.md#the-github-copilot-credential-service) ([`CWB-D1`](../reference/agent-credentials.md#CWB-D1)–[`CWB-D6`](../reference/agent-credentials.md#CWB-D6)) — built and graduated into [`agent-credentials.md`](../reference/agent-credentials.md#the-github-copilot-credential-service), [`wire-bridge.md`](../reference/wire-bridge.md#the-github-copilot-provider-route-providergithub-copilotsubpath), and [`providers.md`](../reference/providers.md) (2026-12-07): host-only `copilot-auth-broker` loophole daemon (`internal/copilotauth/`), `yolo copilot-auth <login|import|status|logout>`, provider-scoped `/provider/github-copilot/<subpath>` route in `wire-bridge`, and env-driven `yolo-copilot-auth.js` extension in `packs/pi` across jails, `macos-user`, and `yolo host -- pi`.
+67. [Brokered GitHub Copilot auth via `wire-bridge`](../reference/agent-credentials.md#the-github-copilot-credential-service) ([`CWB-D1`](../reference/agent-credentials.md#CWB-D1)–[`CWB-D6`](../reference/agent-credentials.md#CWB-D6)) — built and graduated into [`agent-credentials.md`](../reference/agent-credentials.md#the-github-copilot-credential-service), [`wire-bridge.md`](../reference/wire-bridge.md#the-github-copilot-provider-route-providergithub-copilotsubpath), and [`providers.md`](../reference/providers.md) (2026-12-07): host-only `copilot-auth-broker` loophole daemon (`internal/copilotauth/`), `yolo copilot-auth <login|import|status|logout>`, provider-scoped `/provider/github-copilot/<subpath>` route in `wire-bridge`, and env-driven `yolo-copilot-auth.js` extension in `packs/pi` across jails, `macos-user`, and `yolo host -- pi`.
 
-67. [Release CI via SHA-scoped `workflow_dispatch`](../reference/release-process.md#sha-scoped-ci-dispatch) ([`RCI-D1`](../reference/release-process.md#RCI-D1)–[`RCI-D5`](../reference/release-process.md#RCI-D5)) — built (`d947b200a`, `880193bc1`, `584c51418`, `ec772fd3d`) and graduated into [`release-process.md`](../reference/release-process.md#sha-scoped-ci-dispatch) (2026-12-11): SHA-scoped `workflow_dispatch` (`CI-release-${{ inputs.sha }}`, `cancel-in-progress: false`) in `.github/workflows/ci.yml` while keeping `CI-${{ github.ref }}` burst cancellation for ordinary `push`/`pull_request` runs, dual-event matching and at-most-once dispatch in `tools/release-gate/`, and `RELEASE_DISPATCH_CI=1` wiring in `release-request.yml` / `tools/release-wiring/preflight.sh`.
+68. [Release CI via SHA-scoped `workflow_dispatch`](../reference/release-process.md#sha-scoped-ci-dispatch) ([`RCI-D1`](../reference/release-process.md#RCI-D1)–[`RCI-D5`](../reference/release-process.md#RCI-D5)) — built (`d947b200a`, `880193bc1`, `584c51418`, `ec772fd3d`) and graduated into [`release-process.md`](../reference/release-process.md#sha-scoped-ci-dispatch) (2026-12-11): SHA-scoped `workflow_dispatch` (`CI-release-${{ inputs.sha }}`, `cancel-in-progress: false`) in `.github/workflows/ci.yml` while keeping `CI-${{ github.ref }}` burst cancellation for ordinary `push`/`pull_request` runs, dual-event matching and at-most-once dispatch in `tools/release-gate/`, and `RELEASE_DISPATCH_CI=1` wiring in `release-request.yml` / `tools/release-wiring/preflight.sh`.
 
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
