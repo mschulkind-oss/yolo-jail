@@ -298,13 +298,15 @@ func TestAPackTreeBuildSkippedForARefusedSealNamesThePrebuiltOptIn(t *testing.T)
 // platform) admit once. The first builds; every later launch, serial or waiting on the lock at the
 // same moment, finds the admitted entry under the lock and runs no build jail. Red if a launch stops
 // re-reading the store once it holds the lock, or the admitted key differs from the looked-up one.
+// The platform is the fake jail's own (linux/<GOARCH>): the manifest it writes carries that, so a
+// hardcoded linux/amd64 is admitted under a key the later lookup never asks for on arm64.
 func TestIdenticalPackTreeLaunchesAdmitOnce(t *testing.T) {
 	f, digest := packTreeBuildFixture(t, "true")
 	var mu sync.Mutex
 	runs := 0
 	inner := fakePackBuildJail(t, &runs, 0)
 	withFakeCaptureJail(t, func(o run.Options) int { mu.Lock(); defer mu.Unlock(); return inner(o) })
-	b := forkBuild{Fork: f, Commit: digest, Platform: "linux/amd64"}
+	b := forkBuild{Fork: f, Commit: digest, Platform: captureJailPlatform()}
 	mode := buildMode{lock: pidlock.Mode{Wait: true, Bound: time.Minute}, runJail: func(staging string, b forkBuild,
 		s captureStreams) int {
 		return forkBuildRunJail(staging, b, s, false)
