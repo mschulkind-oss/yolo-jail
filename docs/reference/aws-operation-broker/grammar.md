@@ -61,7 +61,8 @@ All S3 approval/body/timed behavior remains the generic broker's contract.
 ### S3 names
 
 Bucket names match `^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`, excluding `..`, dotted
-quads and ARNs. Key/prefix alphabets are ASCII `[A-Za-z0-9._=/-]`: spaces, `+`,
+quads and ARNs. Key/prefix alphabets are ASCII `[A-Za-z0-9._=/ -]` (a space, 0x20, is allowed; the
+broker passes argv to exec directly, never through a shell): `+`,
 percent escapes and non-ASCII refuse. Keys have no leading/trailing slash, empty
 segment, `.` or `..` segment. Listing prefixes may be empty or end in one slash,
 otherwise retain those segment rules. Bounds are in [Current values](#current-values).

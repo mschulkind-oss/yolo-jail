@@ -23,12 +23,12 @@ const typedProtocolVersion = "yolo.call-broker-classifier/2"
 
 const maxKeyBytes = 1024
 
-const keyAlphabet = "A-Za-z0-9._=/-"
+const keyAlphabet = "A-Za-z0-9._=/- or space"
 
 var (
 	bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 	dottedQuad = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$`)
-	keyChars   = regexp.MustCompile(`^[A-Za-z0-9._=/-]*$`)
+	keyChars   = regexp.MustCompile(`^[A-Za-z0-9._=/ -]*$`)
 )
 
 // commandFlags are `--` words that belong to some aws s3/s3api command rather than to

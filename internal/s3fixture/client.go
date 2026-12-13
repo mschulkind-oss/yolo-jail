@@ -25,7 +25,7 @@ const (
 
 var (
 	bucketRE = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
-	keyRE    = regexp.MustCompile(`^[A-Za-z0-9._=/-]+$`)
+	keyRE    = regexp.MustCompile(`^[A-Za-z0-9._=/ -]+$`)
 )
 
 type command struct {
@@ -279,7 +279,9 @@ func (c *client) do(method, path, rawQuery, op string, body []byte) (*http.Respo
 	return resp, data, 0
 }
 
-func objPath(bucket, key string) string { return "/" + bucket + "/" + key }
+func objPath(bucket, key string) string {
+	return "/" + bucket + "/" + strings.ReplaceAll(key, " ", "%20")
+}
 
 func (c *client) ls(cmd command) int {
 	q := url.Values{"list-type": {"2"}}

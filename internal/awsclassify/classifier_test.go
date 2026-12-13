@@ -312,7 +312,7 @@ func TestS3ClassifierRefusesUnsupportedShapes(t *testing.T) {
 		{"help"},
 		{"s3", "ls", "s3://bkt/" + long},
 		{"s3", "cp", "s3://bkt/" + long, "-"},
-		{"s3", "cp", "s3://bkt/a b", "-"},
+		{"s3", "cp", "s3://bkt/a+b", "-"},
 		{"s3", "cp", "s3://bkt/a?x", "-"},
 		{"s3", "cp", "s3://bkt/a%20b", "-"},
 		{"s3", "cp", "s3://bkt/../k", "-"},
@@ -347,7 +347,7 @@ func TestS3ClassifierRefusesUnsupportedShapes(t *testing.T) {
 }
 
 func TestS3ClassifierBadNamesNameTheAlphabet(t *testing.T) {
-	a := Classify(input([]string{"s3://bkt"}, "s3", "cp", "s3://bkt/a b", "-"))
+	a := Classify(input([]string{"s3://bkt"}, "s3", "cp", "s3://bkt/a+b", "-"))
 	if a.Refused == nil || !strings.Contains(a.Refused.NextStep+a.Refused.Reason, "A-Za-z0-9._=/-") {
 		t.Fatalf("key refusal does not name the alphabet: %+v", a.Refused)
 	}
@@ -465,5 +465,35 @@ func TestS3ClassifierEchoesOnlyPlainOptionNames(t *testing.T) {
 	a = Classify(input(roots, "--a\u202eb", "s3", "ls", "s3://bkt"))
 	if a.Refused == nil || a.Refused.Class != "credential" || strings.Contains(a.Refused.Reason, "\u202e") {
 		t.Fatalf("crafted option: %+v", a.Refused)
+	}
+}
+
+func TestS3ClassifierKeysWithSpaces(t *testing.T) {
+	key := "submissions/Address Parser/Semi-Structured Images/International Shipping Form.png"
+	a := Classify(input([]string{"s3://bkt"}, "s3", "cp", "s3://bkt/"+key, "-"))
+	if a.Refused != nil || a.Classification == nil {
+		t.Fatalf("a key with spaces was refused: %+v", a.Refused)
+	}
+	// The key reaches the executed argv as ONE element, never split on the space.
+	found := false
+	for _, w := range a.Classification.Argv {
+		if w == "s3://bkt/"+key {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("argv does not carry the key as one word: %q", a.Classification.Argv)
+	}
+}
+
+func TestS3ClassifierStillRefusesUnsafeKeys(t *testing.T) {
+	for _, k := range []string{
+		"a\x00b", "a\tb", "a\nb", "a\rb", "a\x7fb", "a\x1fb",
+		"a/../b", "a/./b", "../a", "/a", "a/", "a//b", "a b/..", "a+b", "a%20b", "café x",
+	} {
+		a := Classify(input([]string{"s3://bkt"}, "s3", "cp", "s3://bkt/"+k, "-"))
+		if a.Refused == nil {
+			t.Errorf("key %q was accepted", k)
+		}
 	}
 }

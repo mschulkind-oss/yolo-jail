@@ -263,3 +263,20 @@ func TestGenericEndpointAndRegionFallbacks(t *testing.T) {
 		t.Fatalf("%d %q %q", code, out.String(), errb.String())
 	}
 }
+
+func TestKeyWithSpacesRoundTrips(t *testing.T) {
+	s := newTestServer(t)
+	const url = "s3://bkt/Address Parser/Form 1.png"
+	if code, _, errOut := aws(t, s, "img", "s3", "cp", "-", url); code != 0 {
+		t.Fatalf("put: %d %q", code, errOut)
+	}
+	if got, ok := s.Object("bkt", "Address Parser/Form 1.png"); !ok || string(got) != "img" {
+		t.Fatalf("object after put: %q %v", got, ok)
+	}
+	if code, out, errOut := aws(t, s, "", "s3", "cp", url, "-"); code != 0 || out != "img" {
+		t.Fatalf("get: %d %q %q", code, out, errOut)
+	}
+	if code, _, _ := aws(t, s, "", "s3", "cp", "s3://bkt/a\tb", "-"); code == 0 {
+		t.Fatal("a tab in a key was accepted")
+	}
+}
