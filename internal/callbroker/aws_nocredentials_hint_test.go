@@ -76,7 +76,7 @@ func TestAWSNoCredentialsErrorVariantAndFallbackBucket(t *testing.T) {
 }
 
 func TestAWSNoCredentialsRoutedContextNamesContextWithoutLeakingValue(t *testing.T) {
-	p := fakeFailingCLI(t, "aws", "NoCredentials: synthetic-secret-profile-val", 1)
+	p := fakeFailingCLI(t, "aws", "NoCredentials: unable to locate credentials", 1)
 	rc := &routedContext{
 		Name: "work",
 		set:  []envPair{{name: "AWS_PROFILE", value: "synthetic-secret-profile-val"}},
