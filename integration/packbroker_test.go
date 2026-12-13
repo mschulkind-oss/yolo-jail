@@ -585,8 +585,8 @@ func TestPackBrokerCLIEndToEnd(t *testing.T) {
 		t.Fatalf("reads and refusals changed fixture state: %v writes=%d", items, writes)
 	}
 
-	// Redaction: the host credential the program prints never reaches the jail.
-	if rc, out := r.call("act", "", "whoami"); rc != 0 || strings.Contains(out, fx.token) || !strings.Contains(out, "credential=[redacted]") {
+	// Raw output: host CLI stdout is relayed verbatim without hidden redaction.
+	if rc, out := r.call("act", "", "whoami"); rc != 0 || !strings.Contains(out, "credential="+fx.token) {
 		t.Fatalf("whoami: rc=%d out=%q", rc, out)
 	}
 

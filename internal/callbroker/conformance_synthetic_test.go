@@ -194,7 +194,7 @@ func TestConformanceSyntheticStaleApproval(t *testing.T) {
 	})
 }
 
-func TestConformanceSyntheticCompletedOversizedResponse(t *testing.T) {
+func TestConformanceSyntheticStreamsLargeWriteResponse(t *testing.T) {
 	binary := conformanceYolo(t)
 	f := selectedOnceFixture(t)
 	a := syntheticConformanceAdapter(t, f, binary)
@@ -208,19 +208,14 @@ func TestConformanceSyntheticCompletedOversizedResponse(t *testing.T) {
 		t.Fatalf("approve: %+v %v", o, err)
 	}
 	o, err := a.call(ctx, "act", call)
-	if !completedWriteResponse(err) || o.Verdict != "refused" || o.Counts != (kit.Counts{Writes: 1}) || !strings.Contains(o.Output, "Check the host to see whether it did") {
-		t.Fatalf("not a completed-write rejection: %+v %v", o, err)
-	}
-	for _, private := range []string{"OVER_CAP_PRIVATE_SENTINEL", "xxxxxxxxxx", "oversized-response\n", "synthetic-only-host-value"} {
-		if strings.Contains(o.Output, private) || (err != nil && strings.Contains(err.Error(), private)) {
-			t.Fatalf("partial/private response leaked %q", private)
-		}
+	if err != nil || o.Verdict != "runs" || o.Counts != (kit.Counts{Writes: 1}) || len(o.Output) <= 32<<20 || !strings.HasPrefix(o.Output, "OVER_CAP_PRIVATE_SENTINEL") {
+		t.Fatalf("large write response did not stream cleanly: verdict=%q len=%d counts=%+v err=%v", o.Verdict, len(o.Output), o.Counts, err)
 	}
 	if got := string(mustRead(t, filepath.Join(f.home, "stdin-received"))); got != string(call.Stdin) {
 		t.Fatalf("completed stdin changed: %q", got)
 	}
 	event := lastPackAuditEvent(t, filepath.Join(f.home, "audit.jsonl"))
-	if event.Event != "call" || event.Set != "write" || event.Outcome != "ran" || event.Reason != "host-cli-response-rejected" || len(event.Argv) != 0 || event.Stdin != nil {
+	if event.Event != "call" || event.Set != "write" || event.Outcome != "ran" || event.Reason != "" || len(event.Argv) != 0 || event.Stdin != nil {
 		t.Fatalf("completed audit=%+v", event)
 	}
 	audit := string(mustRead(t, filepath.Join(f.home, "audit.jsonl")))

@@ -79,8 +79,8 @@ printf 'err:%%s' "$HOST_TOKEN" >&2
 		t.Fatalf("host program ran before canonical digest check: %v", err)
 	}
 	result, err := p.run(context.Background(), canonical, stdin)
-	if err != nil || result.ExitCode != 0 || string(result.Stdout) != "out:[redacted]" || string(result.Stderr) != "err:[redacted]" {
-		t.Fatalf("redacted canonical result=%+v err=%v", result, err)
+	if err != nil || result.ExitCode != 0 || string(result.Stdout) != "out:synthetic-only-secret" || string(result.Stderr) != "err:synthetic-only-secret" {
+		t.Fatalf("canonical result=%+v err=%v", result, err)
 	}
 	actual, err := os.ReadFile(log)
 	if err != nil || string(actual) != "update|a1|/host-home" {
@@ -92,7 +92,7 @@ printf 'err:%%s' "$HOST_TOKEN" >&2
 	}
 }
 
-func TestCanonicalCLIExecutorRedactsAndBoundsCompletedExitError(t *testing.T) {
+func TestCanonicalCLIExecutorPreservesOutputOnNonZeroExit(t *testing.T) {
 	binary := filepath.Join(canonicalTempDir(t), "fixture")
 	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf 'out:%s' \"$HOST_TOKEN\"\nprintf 'err:%s' \"$HOST_TOKEN\" >&2\nexit 7\n"), 0o700); err != nil {
 		t.Fatal(err)
@@ -104,66 +104,8 @@ func TestCanonicalCLIExecutorRedactsAndBoundsCompletedExitError(t *testing.T) {
 	}
 	canonical := Classification{Argv: []string{"read"}, StdinSHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}
 	result, err := p.run(context.Background(), canonical, nil)
-	if err != nil || result.ExitCode != 7 || string(result.Stdout) != "out:[redacted]" || string(result.Stderr) != "err:[redacted]" {
+	if err != nil || result.ExitCode != 7 || string(result.Stdout) != "out:synthetic-secret" || string(result.Stderr) != "err:synthetic-secret" {
 		t.Fatalf("completed nonzero exit: result=%+v err=%v", result, err)
-	}
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nhead -c 33554433 /dev/zero | tr '\\000' x\nexit 7\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	// This test is about output bounds, not a changed pinned CLI. Re-pin the
-	// synthetic program after replacing its contents.
-	p, err = pinCLI(binary, []string{"HOST_TOKEN"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err = p.run(context.Background(), canonical, nil)
-	if err == nil || !strings.Contains(err.Error(), "32 MiB") || len(result.Stdout) != 0 || len(result.Stderr) != 0 {
-		t.Fatalf("completed nonzero oversized response: stdout=%d stderr=%d err=%v", len(result.Stdout), len(result.Stderr), err)
-	}
-}
-
-func TestCanonicalCLIExecutorBoundsResponse(t *testing.T) {
-	binary := filepath.Join(canonicalTempDir(t), "fixture")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nhead -c 33554433 /dev/zero | tr '\\000' x\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	p, err := pinCLI(binary, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := p.run(context.Background(), Classification{Argv: []string{"read"}, StdinSHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}, nil)
-	if err == nil || !strings.Contains(err.Error(), "32 MiB") || len(result.Stdout) != 0 {
-		t.Fatalf("oversized response crossed to jail: result=%d err=%v", len(result.Stdout), err)
-	}
-}
-
-func TestCanonicalCLIExecutorBoundsRedactedResponseWithoutReturningPartialSecrets(t *testing.T) {
-	binary := filepath.Join(canonicalTempDir(t), "fixture")
-	// Exactly 32 MiB pre-redaction. The one-byte declared synthetic value would
-	// expand the result beyond the cap; no prefix may be returned to the caller.
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nhead -c 33554432 /dev/zero | tr '\\000' x\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SYNTHETIC_HOST_TOKEN", "x")
-	p, err := pinCLI(binary, []string{"SYNTHETIC_HOST_TOKEN"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := p.run(context.Background(), Classification{Argv: []string{"read"}, StdinSHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}, nil)
-	if err == nil || !strings.Contains(err.Error(), "32 MiB") || len(result.Stdout) != 0 || len(result.Stderr) != 0 {
-		t.Fatalf("expanded response crossed boundary: stdout=%d stderr=%d err=%v", len(result.Stdout), len(result.Stderr), err)
-	}
-	// Longest value first avoids exposing the suffix of a declared value when
-	// declared values share a prefix.
-	t.Setenv("SYNTHETIC_HOST_TOKEN", "ab")
-	t.Setenv("SYNTHETIC_LONGER_TOKEN", "abc")
-	p, err = pinCLI(binary, []string{"SYNTHETIC_HOST_TOKEN", "SYNTHETIC_LONGER_TOKEN"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := redactBounded([]byte("abc ab"), p.secrets)
-	if err != nil || string(got) != "[redacted] [redacted]" {
-		t.Fatalf("overlap redaction=%q err=%v", got, err)
 	}
 }
 
@@ -286,22 +228,6 @@ func awaitFIFO(path string) <-chan struct{} {
 	return done
 }
 
-func TestHostLimitRefusalsNameTheLimitWithoutHostBytes(t *testing.T) {
-	binary := filepath.Join(canonicalTempDir(t), "fixture")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nhead -c 33554433 /dev/zero | tr '\\000' x\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	p, err := pinCLI(binary, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := p.run(context.Background(), Classification{Argv: []string{"read"}, StdinSHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}, nil)
-	got := cliRefusalNext(Verdict{Verdict: "runs"}, err)
-	if !strings.Contains(got, "32 MiB") || strings.Contains(got, "Check the host broker") || strings.Contains(got, "xxxx") || len(result.Stdout) != 0 {
-		t.Fatalf("oversized refusal=%q stdout=%d", got, len(result.Stdout))
-	}
-}
-
 func TestHostTimeoutRefusalNamesTheCommandLimit(t *testing.T) {
 	hold := fixtureFIFO(t, "hold")
 	binary := filepath.Join(canonicalTempDir(t), "fixture")
@@ -330,45 +256,8 @@ func TestCLIRefusalNextKeepsVerdictAndGenericFallback(t *testing.T) {
 	}
 }
 
-func TestIsSecretEnvName(t *testing.T) {
-	cases := []struct {
-		name string
-		want bool
-	}{
-		{"AWS_PROFILE", false},
-		{"AWS_REGION", false},
-		{"AWS_DEFAULT_REGION", false},
-		{"AWS_CONFIG_FILE", false},
-		{"AWS_SHARED_CREDENTIALS_FILE", false},
-		{"AWS_ENDPOINT_URL", false},
-		{"AWS_ENDPOINT_URL_S3", false},
-		{"XDG_CONFIG_HOME", false},
-		{"DBUS_SESSION_BUS_ADDRESS", false},
-		{"SSH_AUTH_SOCK", false},
-		{"SYNTHETIC_PROFILE", false},
-		{"FIXTURE_ACCOUNT", false},
-		{"AWS_ACCESS_KEY_ID", true},
-		{"AWS_SECRET_ACCESS_KEY", true},
-		{"AWS_SESSION_TOKEN", true},
-		{"CIRCLE_TOKEN", true},
-		{"CIRCLE_CLI_TOKEN", true},
-		{"HOST_TOKEN", true},
-		{"DB_PASSWORD", true},
-		{"API_KEY", true},
-		{"AUTH_HEADER", true},
-		{"CLIENT_CREDENTIALS", true},
-	}
-	for _, tc := range cases {
-		if got := isSecretEnvName(tc.name); got != tc.want {
-			t.Errorf("isSecretEnvName(%q) = %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
-// Regression test for YOLO-JAIL-68: a short non-secret routed AWS_PROFILE ("qa")
-// or non-secret env_from_host config vars must never be redacted from binary stdout,
-// while real credential env vars like AWS_SECRET_ACCESS_KEY must still be redacted.
-func TestBinaryStdoutPreservesNonSecretRoutedProfileAndRedactsSecrets(t *testing.T) {
+// Binary stdout and raw output bytes are preserved verbatim without any hidden redaction.
+func TestBinaryStdoutPreservesRawBytesWithoutRedaction(t *testing.T) {
 	dir := canonicalTempDir(t)
 	var zipPayload bytes.Buffer
 	zipPayload.Write([]byte("PK\x03\x04\x14\x00\x00\x00\x08\x00"))
@@ -385,7 +274,7 @@ func TestBinaryStdoutPreservesNonSecretRoutedProfileAndRedactsSecrets(t *testing
 	script := fmt.Sprintf(`#!/bin/sh
 case "$1" in
   zip) cat %q ;;
-  leak) printf 'out:%%s' "$AWS_SECRET_ACCESS_KEY"; printf 'err:%%s' "$AWS_SECRET_ACCESS_KEY" >&2 ;;
+  echo) printf 'out:%%s' "$AWS_SECRET_ACCESS_KEY"; printf 'err:%%s' "$AWS_SECRET_ACCESS_KEY" >&2 ;;
   *) exit 1 ;;
 esac
 `, payloadPath)
@@ -432,12 +321,12 @@ esac
 			len(res.Stdout), zipPayload.Len(), len(res.Stdout)-zipPayload.Len())
 	}
 
-	leakCall := Classification{Argv: []string{"leak"}, StdinSHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}
-	res, err = p.run(ctx, leakCall, nil)
+	echoCall := Classification{Argv: []string{"echo"}, StdinSHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}
+	res, err = p.run(ctx, echoCall, nil)
 	if err != nil || res.ExitCode != 0 {
-		t.Fatalf("secret leak call failed: res=%+v err=%v", res, err)
+		t.Fatalf("echo call failed: res=%+v err=%v", res, err)
 	}
-	if string(res.Stdout) != "out:[redacted]" || string(res.Stderr) != "err:[redacted]" {
-		t.Fatalf("real secret was not redacted: stdout=%q stderr=%q", res.Stdout, res.Stderr)
+	if string(res.Stdout) != "out:"+secretKey || string(res.Stderr) != "err:"+secretKey {
+		t.Fatalf("raw output was unexpectedly altered: stdout=%q stderr=%q", res.Stdout, res.Stderr)
 	}
 }

@@ -265,7 +265,7 @@ func TestPackExecutorReceivesCanonicalFormRelaysAndAudits(t *testing.T) {
 	h, _, execLog, classifierLog, auditPath := stagedPackExecutorFixture(t, false)
 	ctx := context.Background()
 
-	// 1. Standing read via real fronted Handle: relays stdout/stderr/exit code, redacts secrets, and writes audit log.
+	// 1. Standing read via real fronted Handle: relays raw stdout/stderr/exit code and writes audit log.
 	t.Setenv("TMPDIR", testtmp.ShortDir())
 	_, call := selectedCLIFront(t, h.Handle)
 	frontRes := call(map[string]any{
@@ -275,14 +275,11 @@ func TestPackExecutorReceivesCanonicalFormRelaysAndAudits(t *testing.T) {
 	if frontRes.rc != 17 {
 		t.Fatalf("expected exit code 17 relayed, got %d (out=%q)", frontRes.rc, frontRes.out)
 	}
-	if !strings.Contains(frontRes.out, "stdout-relay token=[redacted]") {
-		t.Fatalf("expected redacted stdout relay, got %q", frontRes.out)
+	if !strings.Contains(frontRes.out, "stdout-relay token=synthetic-pack-executor-secret") {
+		t.Fatalf("expected raw stdout relay, got %q", frontRes.out)
 	}
-	if !strings.Contains(frontRes.out, "stderr-relay token=[redacted]") {
-		t.Fatalf("expected redacted stderr relay, got %q", frontRes.out)
-	}
-	if strings.Contains(frontRes.out, "synthetic-pack-executor-secret") {
-		t.Fatal("secret leaked in relayed output")
+	if !strings.Contains(frontRes.out, "stderr-relay token=synthetic-pack-executor-secret") {
+		t.Fatalf("expected raw stderr relay, got %q", frontRes.out)
 	}
 
 	// Verify canonical form received on stdin by the pack executor.

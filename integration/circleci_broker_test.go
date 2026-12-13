@@ -45,13 +45,13 @@ func TestCircleCIFakeHostCLIUsesRealClassifier(t *testing.T) {
 	if checked.rc != 0 {
 		t.Fatalf("yolo check did not approve CircleCI's repository scope (rc=%d):\n%s", checked.rc, checked.combined())
 	}
-	wantLine := "token=[redacted] xdg=" + xdgConfigHome + " jail="
+	wantLine := "token=synthetic-circleci-host-token xdg=" + xdgConfigHome + " jail="
 	result := runCommand(t, workspace, []string{"run", config.AcceptConfigChangesFlag, "--", "circleci", "run", "list", "--project", "gh/acme/app", "--json"}, withEnv(env...))
 	if result.rc != 0 {
 		t.Fatalf("selected CircleCI run list failed (rc=%d):\n%s", result.rc, result.combined())
 	}
-	if strings.Contains(result.combined(), "synthetic-circleci-host-token") || !strings.Contains(result.combined(), wantLine) || strings.Contains(result.combined(), "jail-injected-token") {
-		t.Fatalf("host-only declared environment or output redaction failed: %s", result.combined())
+	if !strings.Contains(result.combined(), wantLine) || strings.Contains(result.combined(), "jail-injected-token") {
+		t.Fatalf("host-only declared environment failed: %s", result.combined())
 	}
 	got, err := os.ReadFile(callLog)
 	if err != nil {

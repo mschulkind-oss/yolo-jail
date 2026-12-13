@@ -17,7 +17,11 @@ func (h *CLIHandler) boundWrite(ctx context.Context, op string, q brokerstore.Re
 	// Extraction runs after the store transaction that spent the answer has returned: it
 	// records a working-set entry through the store, which would wait on that same lock.
 	if op == "act" && err == nil && verdict.Verdict == "runs" {
-		h.joinCreated(ctx, q, call, result)
+		joinCtx := ctx
+		if se := streamExecutionOf(ctx); se != nil {
+			joinCtx = se.execCtx
+		}
+		h.joinCreated(joinCtx, q, call, result)
 	}
 	return verdict, result, err
 }

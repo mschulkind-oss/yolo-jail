@@ -756,17 +756,17 @@ func TestSelectedPackHTTPFrontBindsHostIdentity(t *testing.T) {
 	}
 }
 
-func TestHTTPFrontReframesRedactedHostBody(t *testing.T) {
+func TestHTTPFrontPreservesRawHostBodyFraming(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		token string
 	}{
-		{name: "shrinks", token: "synthetic-only-host-value"},
-		{name: "expands", token: "x"},
+		{name: "long", token: "synthetic-only-host-value"},
+		{name: "short", token: "x"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const prefix, suffix = "before-", "-after"
-			want := []byte(prefix + "[redacted]" + suffix)
+			want := []byte(prefix + tc.token + suffix)
 			_, executor, origin := fixturePinnedHTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.WriteString(w, prefix+tc.token+suffix)
 			}))
@@ -781,15 +781,15 @@ func TestHTTPFrontReframesRedactedHostBody(t *testing.T) {
 			req.Header.Set("Authorization", front.Bearer())
 			resp, err := front.Client().Do(req)
 			if err != nil {
-				t.Fatalf("front response failed framing after host redaction: %v", err)
+				t.Fatalf("front response failed framing: %v", err)
 			}
 			defer resp.Body.Close()
 			body, err := io.ReadAll(resp.Body)
 			if err != nil || resp.StatusCode != http.StatusOK || !bytes.Equal(body, want) {
-				t.Fatalf("redacted response framing: status=%d body=%q want=%q readErr=%v content-length=%q", resp.StatusCode, body, want, err, resp.Header.Get("Content-Length"))
+				t.Fatalf("raw response framing: status=%d body=%q want=%q readErr=%v content-length=%q", resp.StatusCode, body, want, err, resp.Header.Get("Content-Length"))
 			}
 			if got := resp.Header.Get("Content-Length"); got != strconv.Itoa(len(want)) {
-				t.Fatalf("local Content-Length=%q, want actual redacted body length %d", got, len(want))
+				t.Fatalf("local Content-Length=%q, want actual body length %d", got, len(want))
 			}
 		})
 	}

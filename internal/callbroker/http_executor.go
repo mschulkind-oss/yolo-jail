@@ -178,14 +178,14 @@ func (p *preparedHTTPRequest) send() (HTTPExecution, error) {
 			if strings.EqualFold(key, "Location") && strings.Contains(value, p.credential) {
 				return outcome, errors.New("the server's redirect contains the host's credential, so yolo did not follow it. The original request may have taken effect, so check whether the change happened before you send it again")
 			}
-			outcome.Headers.Add(key, strings.ReplaceAll(value, p.credential, "[redacted]"))
+			outcome.Headers.Add(key, value)
 		}
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, httpResponseLimit+1))
 	if err != nil || len(data) > httpResponseLimit {
 		return outcome, errors.New("the server's response could not be read or is larger than 32 MiB. The request may have taken effect, so check whether the change happened before you send it again")
 	}
-	outcome.Body = bytes.ReplaceAll(data, []byte(p.credential), []byte("[redacted]"))
+	outcome.Body = data
 	return outcome, nil
 }
 

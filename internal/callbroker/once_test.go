@@ -282,8 +282,7 @@ func selectedOnceFixtureForApply(t *testing.T, standing, initialRead, timed, liv
 
 func TestSelectedCLIHostEnvironmentIsDeclarationBoundAndPrivate(t *testing.T) {
 	f := selectedOnceFixture(t)
-	if !strings.Contains(strings.Join(f.h.program.env, "\n"), "SYNTHETIC_HOST_TOKEN=synthetic-only-host-value") ||
-		len(f.h.program.secrets) != 1 || string(f.h.program.secrets[0]) != "synthetic-only-host-value" {
+	if !strings.Contains(strings.Join(f.h.program.env, "\n"), "SYNTHETIC_HOST_TOKEN=synthetic-only-host-value") {
 		t.Fatalf("selected host-only environment was not captured by the executor")
 	}
 	if strings.Contains(string(mustRead(t, f.inputPath)), "synthetic-only-host-value") ||
@@ -620,9 +619,8 @@ func TestSelectedCLIForwarderHostApproveOnceReportsCompletedOversizedWrite(t *te
 		t.Fatalf("repeated ACT rc=%d effects=%d", rc, f.effects(t))
 	}
 
-	// This distinct, human-approved write changes host state and then produces a
-	// response above the executor cap. The client must not describe it as safely
-	// retryable or expose any partial host output.
+	// This distinct, human-approved write changes host state and streams a
+	// response larger than 32 MiB without capping or failing.
 	oversizedStdin := "oversized-response\n"
 	if rc, out := invoke(oversizedStdin); rc != 75 || !strings.Contains(out, "yolo approve r-") || f.effects(t) != 1 {
 		t.Fatalf("oversized ACT request rc=%d output=%q effects=%d", rc, out, f.effects(t))
@@ -641,16 +639,14 @@ func TestSelectedCLIForwarderHostApproveOnceReportsCompletedOversizedWrite(t *te
 	if output, err := approveOversized.CombinedOutput(); err != nil || !strings.Contains(string(output), "this broker stops") {
 		t.Fatalf("host approve for oversized ACT failed: %v %s", err, output)
 	}
-	if rc, out := invoke(oversizedStdin); rc != 64 || len(out) > 512 ||
-		!strings.Contains(out, "may already have happened on the host") || !strings.Contains(out, "Check the host") ||
-		strings.Contains(out, "Call broker refused: Run yolo check") || strings.Contains(out, "OVER_CAP_PRIVATE_SENTINEL") ||
-		strings.Contains(out, "xxxxxxxxxx") || f.effects(t) != 2 {
-		t.Fatalf("completed oversized ACT rc=%d output=%q effects=%d", rc, out, f.effects(t))
+	if rc, out := invoke(oversizedStdin); rc != 0 || len(out) <= 32<<20 ||
+		!strings.HasPrefix(out, "OVER_CAP_PRIVATE_SENTINEL") || f.effects(t) != 2 {
+		t.Fatalf("completed large ACT rc=%d len=%d effects=%d", rc, len(out), f.effects(t))
 	}
 	event := lastPackAuditEvent(t, filepath.Join(f.home, "audit.jsonl"))
-	if event.Event != "call" || event.Set != "write" || event.Outcome != "ran" || event.Reason != "host-cli-response-rejected" || event.CommandDigest != oversizedRequest.Digest ||
+	if event.Event != "call" || event.Set != "write" || event.Outcome != "ran" || event.Reason != "" || event.CommandDigest != oversizedRequest.Digest ||
 		len(event.Argv) != 0 || event.Stdin != nil {
-		t.Fatalf("completed oversized write audit = %+v", event)
+		t.Fatalf("completed large write audit = %+v", event)
 	}
 	auditLog := string(mustRead(t, filepath.Join(f.home, "audit.jsonl")))
 	for _, private := range []string{oversizedStdin, "OVER_CAP_PRIVATE_SENTINEL", f.home} {

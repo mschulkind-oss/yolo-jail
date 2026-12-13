@@ -155,16 +155,37 @@ func (s *Session) Conn() net.Conn { return s.conn }
 // frame from a handler that had output — but a matching shape is a lead, not a diagnosis, and
 // that flake's cause is still open. Dropping a client's output is the one thing this path
 // must never do quietly, whether or not it has done so yet.
-func (s *Session) sendFrame(streamID byte, payload []byte) {
+const streamChunkSize = 64 << 10
+
+func (s *Session) writeFrame(streamID byte, payload []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.exited {
-		return
+		return io.ErrClosedPipe
 	}
 	n, err := frameproto.WriteFrame(s.conn, streamID, payload)
 	if err == nil {
 		s.bytesOut += n
 	}
+	return err
+}
+
+func (s *Session) writeChunked(streamID byte, data []byte) error {
+	for len(data) > 0 {
+		chunk := data
+		if len(chunk) > streamChunkSize {
+			chunk = data[:streamChunkSize]
+		}
+		if err := s.writeFrame(streamID, chunk); err != nil {
+			return err
+		}
+		data = data[len(chunk):]
+	}
+	return nil
+}
+
+func (s *Session) sendFrame(streamID byte, payload []byte) {
+	_ = s.writeFrame(streamID, payload)
 }
 
 // Stdout frame-writes to the client's stdout stream.
@@ -175,6 +196,21 @@ func (s *Session) StdoutBytes(data []byte) { s.sendFrame(frameproto.StreamStdout
 
 // Stderr frame-writes to the client's stderr stream.
 func (s *Session) Stderr(data string) { s.sendFrame(frameproto.StreamStderr, []byte(data)) }
+
+// StderrBytes frame-writes raw bytes to stderr.
+func (s *Session) StderrBytes(data []byte) { s.sendFrame(frameproto.StreamStderr, data) }
+
+// WriteStdout streams raw bytes to stdout in bounded chunks under the session mutex,
+// returning any underlying transport write error.
+func (s *Session) WriteStdout(data []byte) error {
+	return s.writeChunked(frameproto.StreamStdout, data)
+}
+
+// WriteStderr streams raw bytes to stderr in bounded chunks under the session mutex,
+// returning any underlying transport write error.
+func (s *Session) WriteStderr(data []byte) error {
+	return s.writeChunked(frameproto.StreamStderr, data)
+}
 
 // JSON emits obj as one newline-terminated JSON line on stdout (compact
 // separators, matching Session.json's json.dumps default).

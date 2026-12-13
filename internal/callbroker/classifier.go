@@ -45,13 +45,13 @@ type CLIInput struct {
 	Roots       []string     `json:"roots"`
 	Facts       []LookupFact `json:"facts,omitempty"`
 	// Execution is present only on the one extraction round after an allowed write ran
-	// (ExtractCLIJoined): the redacted output of the host CLI the classifier may read the
+	// (ExtractCLIJoined): the bounded output of the host CLI the classifier may read the
 	// created resource from. Never present on a classification round.
 	Execution *ExecutionOutput `json:"execution,omitempty"`
 }
 
-// ExecutionOutput is what an allowed call printed, redacted and bounded, handed to the
-// classifier so it can name the resource the call created.
+// ExecutionOutput is what an allowed call printed, bounded to the classifier limit, handed to
+// the classifier so it can name the resource the call created.
 type ExecutionOutput struct {
 	ExitCode  int    `json:"exit_code"`
 	Stdout    string `json:"stdout"`

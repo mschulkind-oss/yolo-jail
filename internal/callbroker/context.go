@@ -160,29 +160,6 @@ func (rc *routedContext) environment(captured []string) []string {
 	return env
 }
 
-// redactions are the values output is scrubbed of: the pinned program's captured
-// secrets plus any routed field whose declared variable name is a secret,
-// longest first like pinCLI's own list. Non-secret selectors (such as
-// AWS_PROFILE="qa") are never added so they cannot corrupt binary output.
-func (rc *routedContext) redactions(secrets [][]byte) [][]byte {
-	if rc == nil {
-		return secrets
-	}
-	var extra [][]byte
-	for _, pair := range rc.set {
-		if pair.value != "" && isSecretEnvName(pair.name) {
-			extra = append(extra, []byte(pair.value))
-		}
-	}
-	if len(extra) == 0 {
-		return secrets
-	}
-	out := append([][]byte(nil), secrets...)
-	out = append(out, extra...)
-	sort.SliceStable(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
-	return out
-}
-
 type routedContextKey struct{}
 
 // withRoutedContext hands the selected context to the executor on the call's own Go

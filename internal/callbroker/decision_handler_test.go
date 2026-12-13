@@ -400,11 +400,8 @@ func TestPackCLIHandlerAuditsReadLookupsAndKeepsMultiwriteInert(t *testing.T) {
 	if rc, _ := request("act", "classifier-error"); rc != 64 {
 		t.Fatalf("classifier error rc=%d", rc)
 	}
-	h.program.secrets = [][]byte{[]byte("x")}
-	for _, arg := range []string{"overflow", "expand"} {
-		if rc, out := request("act", "read", arg); rc == 0 || len(out) > 1024 {
-			t.Fatalf("unsafe/incomplete %s result: rc=%d output length=%d", arg, rc, len(out))
-		}
+	if rc, out := request("act", "read", "overflow"); rc != 0 || len(out) <= 32<<20 {
+		t.Fatalf("streaming response over 32 MiB should succeed: rc=%d output length=%d", rc, len(out))
 	}
 	if err := os.Remove(h.program.path); err != nil {
 		t.Fatal(err)
@@ -451,8 +448,7 @@ func TestPackCLIHandlerAuditsReadLookupsAndKeepsMultiwriteInert(t *testing.T) {
 		{"write", "refused", "approval-inactive"},
 		{"read", "ran", ""},
 		{"refused", "refused", "classifier-failed"},
-		{"read", "ran", "host-cli-response-rejected"},
-		{"read", "ran", "host-cli-response-rejected"},
+		{"read", "ran", ""},
 		{"read", "refused", "host-cli-failed"},
 		{"refused", "refused", "selected-input-unavailable"},
 		{"refused", "refused", "selected-input-changed"},

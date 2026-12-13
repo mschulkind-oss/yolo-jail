@@ -104,5 +104,5 @@ func TestDeclaredExecutionContexts(t *testing.T) {
 	t.Run("F13", routedEditsACopy)
 	t.Run("F14", routedValuesVerbatim)
 	t.Run("F15", routedRefusals)
-	t.Run("redaction", routedValuesRedacted)
+	t.Run("unredacted", routedValuesUnredacted)
 }

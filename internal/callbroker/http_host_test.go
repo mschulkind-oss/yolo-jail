@@ -522,8 +522,8 @@ func TestSelectedHTTPHostResponseCapAndKnownTokenRedaction(t *testing.T) {
 		Headers http.Header `json:"headers"`
 		Body    []byte      `json:"body_base64"`
 	}
-	if err := json.Unmarshal([]byte(encoded), &reply); err != nil || strings.Contains(string(reply.Body), secret) || !strings.Contains(string(reply.Body), "[redacted]") || strings.Contains(fmt.Sprint(reply.Headers), secret) || reply.Headers.Get("Set-Cookie") != "" {
-		t.Fatalf("known token escaped host response: body=%q headers=%v err=%v", reply.Body, reply.Headers, err)
+	if err := json.Unmarshal([]byte(encoded), &reply); err != nil || string(reply.Body) != "prefix-"+secret+"-suffix" || reply.Headers.Get("X-Echo") != "before-"+secret+"-after" || reply.Headers.Get("Set-Cookie") != "" {
+		t.Fatalf("host response altered or cookie leaked: body=%q headers=%v err=%v", reply.Body, reply.Headers, err)
 	}
 	mode.Store(1)
 	if rc, message := forward("act", call); rc == 0 || first.Load() != 2 || second.Load() != 0 || strings.Contains(message, secret) {

@@ -10,18 +10,22 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
 
-const cliResponseLimit = 32 << 20
+// streamCaptureLimit bounds the in-memory prefix captured during live streaming
+// for post-execution classifier extraction (joins_working_set) and error hints.
+const streamCaptureLimit = classifierLimit / 4
 
 // pinnedCLI is a host-only executor identity; the jail cannot set its path,
 // working directory, environment or credential destination. The handler invokes
@@ -31,43 +35,17 @@ type pinnedCLI struct {
 	path         string
 	sha256       string
 	env          []string
-	secrets      [][]byte
 	packExecutor bool
 }
 
 var hostEnvName = regexp.MustCompile(`\A[A-Z_][A-Z0-9_]*\z`)
 
-// isSecretEnvName reports whether a declared host environment variable name
-// carries a credential or secret value that must be redacted from CLI output.
-// Non-secret config, routing, path, and endpoint variables (such as
-// AWS_PROFILE, AWS_REGION, AWS_CONFIG_FILE, AWS_SHARED_CREDENTIALS_FILE,
-// AWS_ENDPOINT_URL_S3, or XDG_CONFIG_HOME) are excluded so short selector
-// values (for example AWS_PROFILE="qa") cannot corrupt binary stdout streams.
-func isSecretEnvName(name string) bool {
-	parts := strings.Split(strings.ToUpper(name), "_")
-	if len(parts) == 0 {
-		return false
-	}
-	switch parts[len(parts)-1] {
-	case "FILE", "PATH", "DIR", "HOME", "SOCK", "SOCKET", "URL", "URI", "ENDPOINT", "ADDRESS", "HOST", "PORT":
-		return false
-	}
-	for _, part := range parts {
-		switch part {
-		case "SECRET", "SECRETS", "TOKEN", "TOKENS", "KEY", "KEYS", "PASSWORD", "PASSWD", "PASS", "CREDENTIAL", "CREDENTIALS", "AUTH", "COOKIE", "PRIVATE", "APIKEY":
-			return true
-		}
-	}
-	return false
-}
-
-func captureHostEnv(envFromHost []string) ([]string, [][]byte, error) {
+func captureHostEnv(envFromHost []string) ([]string, error) {
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
-	var secrets [][]byte
 	seen := map[string]bool{"PATH": true, "HOME": true}
 	for _, name := range envFromHost {
 		if !hostEnvName.MatchString(name) {
-			return nil, nil, errors.New("the pack declares host environment names that are not valid, so nothing ran. This is a bug in the pack: report it to the pack's author")
+			return nil, errors.New("the pack declares host environment names that are not valid, so nothing ran. This is a bug in the pack: report it to the pack's author")
 		}
 		if seen[name] {
 			continue
@@ -75,13 +53,9 @@ func captureHostEnv(envFromHost []string) ([]string, [][]byte, error) {
 		seen[name] = true
 		if value, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+value)
-			if value != "" && isSecretEnvName(name) {
-				secrets = append(secrets, []byte(value))
-			}
 		}
 	}
-	sort.SliceStable(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
-	return env, secrets, nil
+	return env, nil
 }
 
 func resolvePinnedProgramIdentity(role, token, expectedPack string, identities map[string]loopholedecl.CallBrokerProgramIdentity) (loopholedecl.CallBrokerProgramIdentity, error) {
@@ -123,7 +97,7 @@ func pinPackExecutor(executor, expectedPack string, identities map[string]loopho
 	if err != nil {
 		return pinnedCLI{}, fmt.Errorf("%w. Restart the jail with the pack selected", err)
 	}
-	env, secrets, err := captureHostEnv(envFromHost)
+	env, err := captureHostEnv(envFromHost)
 	if err != nil {
 		return pinnedCLI{}, err
 	}
@@ -132,7 +106,6 @@ func pinPackExecutor(executor, expectedPack string, identities map[string]loopho
 		path:         identity.Path,
 		sha256:       identity.SHA256,
 		env:          env,
-		secrets:      secrets,
 		packExecutor: true,
 	}, nil
 }
@@ -157,11 +130,11 @@ func pinCLI(program string, envFromHost []string) (pinnedCLI, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 		return pinnedCLI{}, errors.New("the host program this pack runs is not a regular executable file, so nothing ran. Reinstall it on the host, then run the command again")
 	}
-	env, secrets, err := captureHostEnv(envFromHost)
+	env, err := captureHostEnv(envFromHost)
 	if err != nil {
 		return pinnedCLI{}, err
 	}
-	p := pinnedCLI{bin: program, path: path, env: env, secrets: secrets}
+	p := pinnedCLI{bin: program, path: path, env: env}
 	if p.sha256, err = p.checksum(); err != nil {
 		return pinnedCLI{}, err
 	}
@@ -216,9 +189,7 @@ type hostLimitError struct {
 func (e hostLimitError) Error() string { return e.err.Error() }
 func (e hostLimitError) Unwrap() error { return e.err }
 
-const oversizedResponseMessage = "the host program's output was larger than the 32 MiB response limit, so nothing was returned. Ask for less output (for example a smaller object or a range), then run the command again"
-
-// hostLimitMessage returns the plain refusal for a size-cap or timeout failure.
+// hostLimitMessage returns the plain refusal for a timeout failure.
 func hostLimitMessage(err error) (string, bool) {
 	var limit hostLimitError
 	if errors.As(err, &limit) {
@@ -290,7 +261,10 @@ func (p pinnedCLI) run(ctx context.Context, canonical Classification, originalSt
 	// applied; the pinned environment itself is never mutated (design 7.1).
 	rc := routedContextOf(ctx)
 	cmd.Env = rc.environment(p.env)
-	var stdout, stderr boundedResponse
+	if se := streamExecutionOf(ctx); se != nil {
+		return p.runStreaming(se, rc, canonical, cmd)
+	}
+	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := runOwnedGroup(ctx, cmd)
 	var exit *exec.ExitError
@@ -304,21 +278,60 @@ func (p pinnedCLI) run(ctx context.Context, canonical Classification, originalSt
 		}
 		return CLIResult{}, stopped
 	}
-	if stdout.tooLarge || stderr.tooLarge {
-		return CLIResult{}, completedExecutionError{hostLimitError{msg: oversizedResponseMessage, err: errors.New("the host program's output was larger than 32 MiB. Ask for less output, then run the command again")}}
-	}
-	secrets := rc.redactions(p.secrets)
-	redactedOut, errOut := redactBounded(stdout.Bytes(), secrets)
-	redactedErr, errErr := redactBounded(stderr.Bytes(), secrets)
-	if errOut != nil || errErr != nil {
-		return CLIResult{}, completedExecutionError{hostLimitError{msg: oversizedResponseMessage, err: errors.New("the host program's output was larger than 32 MiB. Ask for less output, then run the command again")}}
-	}
-	result := CLIResult{Stdout: redactedOut, Stderr: redactedErr}
+	result := CLIResult{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()}
 	if err == nil {
 		return result, nil
 	}
 	result.ExitCode = exit.ExitCode()
-	if hint := awsNoCredentialsHint(p.bin, rc, canonical, result.Stderr); len(hint) > 0 && len(result.Stderr)+len(hint) <= cliResponseLimit {
+	var lastByte byte
+	if len(result.Stderr) > 0 {
+		lastByte = result.Stderr[len(result.Stderr)-1]
+	}
+	if hint := awsNoCredentialsHint(p.bin, rc, canonical, result.Stderr, lastByte, int64(len(result.Stderr))); len(hint) > 0 {
+		result.Stderr = append(result.Stderr, hint...)
+	}
+	return result, nil
+}
+
+func (p pinnedCLI) runStreaming(se *streamExecution, rc *routedContext, canonical Classification, cmd *exec.Cmd) (CLIResult, error) {
+	runCtx, cancelRun := context.WithCancel(se.execCtx)
+	defer cancelRun()
+	gone, stopWatch := watchDisconnect(se.conn)
+	defer stopWatch()
+	watchDone := make(chan struct{})
+	defer close(watchDone)
+	go func() {
+		select {
+		case <-gone:
+			cancelRun()
+		case <-watchDone:
+		}
+	}()
+	stdoutW := &teeStreamWriter{sink: se.stdout, onErr: cancelRun, limit: streamCaptureLimit}
+	stderrW := &teeStreamWriter{sink: se.stderr, onErr: cancelRun, limit: streamCaptureLimit}
+	cmd.Stdout, cmd.Stderr = stdoutW, stderrW
+	se.streamed.Store(true)
+	err := runOwnedGroup(runCtx, cmd)
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		return CLIResult{}, fmt.Errorf("the host program failed (%w), so the command did not finish. Check that the program works on the host, then run the command again", err)
+	}
+	if runCtx.Err() != nil {
+		return CLIResult{}, fmt.Errorf("the host program was stopped (%w). Check the host, then run the command again", runCtx.Err())
+	}
+	if stdoutW.writeErr != nil {
+		return CLIResult{}, fmt.Errorf("the host program output stream closed (%w)", stdoutW.writeErr)
+	}
+	if stderrW.writeErr != nil {
+		return CLIResult{}, fmt.Errorf("the host program error stream closed (%w)", stderrW.writeErr)
+	}
+	result := CLIResult{Stdout: stdoutW.capture.Bytes(), Stderr: stderrW.capture.Bytes()}
+	if err == nil {
+		return result, nil
+	}
+	result.ExitCode = exit.ExitCode()
+	if hint := awsNoCredentialsHint(p.bin, rc, canonical, result.Stderr, stderrW.lastByte, stderrW.total); len(hint) > 0 {
+		_ = se.stderr(hint)
 		result.Stderr = append(result.Stderr, hint...)
 	}
 	return result, nil
@@ -327,7 +340,7 @@ func (p pinnedCLI) run(ctx context.Context, canonical Classification, originalSt
 // awsNoCredentialsHint appends a plain-English Happy Path hint when the host `aws` CLI fails
 // with NoCredentials / "Unable to locate credentials". Inside the jail, AWS CLI's own advice
 // (`run "aws login"`) is a dead end because host credentials are routed on the host.
-func awsNoCredentialsHint(bin string, rc *routedContext, canonical Classification, stderr []byte) []byte {
+func awsNoCredentialsHint(bin string, rc *routedContext, canonical Classification, stderr []byte, lastByte byte, total int64) []byte {
 	if bin != "aws" {
 		return nil
 	}
@@ -335,7 +348,7 @@ func awsNoCredentialsHint(bin string, rc *routedContext, canonical Classificatio
 		return nil
 	}
 	prefix := ""
-	if len(stderr) > 0 && stderr[len(stderr)-1] != '\n' {
+	if total > 0 && lastByte != '\n' {
 		prefix = "\n"
 	}
 	if rc != nil && rc.Name != "" {
@@ -379,33 +392,79 @@ func awsBucketHintTarget(canonical Classification) string {
 	return "s3://<bucket>/"
 }
 
-type boundedResponse struct {
-	buffer   bytes.Buffer
-	tooLarge bool
+type streamExecution struct {
+	execCtx    context.Context
+	cancelExec context.CancelFunc
+	conn       net.Conn
+	stdout     func([]byte) error
+	stderr     func([]byte) error
+	streamed   atomic.Bool
 }
 
-func (b *boundedResponse) Bytes() []byte { return b.buffer.Bytes() }
+type streamExecutionKey struct{}
 
-func (b *boundedResponse) Write(p []byte) (int, error) {
-	if b.buffer.Len()+len(p) > cliResponseLimit {
-		b.tooLarge = true
-		return len(p), nil
+func newStreamExecution(shutdown context.Context, s *hostservice.Session) *streamExecution {
+	execCtx, cancel := context.WithCancel(shutdown)
+	return &streamExecution{
+		execCtx:    execCtx,
+		cancelExec: cancel,
+		conn:       s.Conn(),
+		stdout:     s.WriteStdout,
+		stderr:     s.WriteStderr,
 	}
-	return b.buffer.Write(p)
 }
 
-// redactBounded checks expansion before allocating each replacement. No partial
-// response crosses the call boundary if even one final stream is oversized.
-func redactBounded(output []byte, secrets [][]byte) ([]byte, error) {
-	for _, secret := range secrets {
-		if len(secret) == 0 {
-			continue
-		}
-		if growth := len("[redacted]") - len(secret); growth > 0 &&
-			bytes.Count(output, secret) > (cliResponseLimit-len(output))/growth {
-			return nil, errors.New("redacted response exceeds 32 MiB")
-		}
-		output = bytes.ReplaceAll(output, secret, []byte("[redacted]"))
+func (se *streamExecution) close() {
+	if se != nil && se.cancelExec != nil {
+		se.cancelExec()
 	}
-	return output, nil
+}
+
+func withStreamExecution(ctx context.Context, se *streamExecution) context.Context {
+	if se == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, streamExecutionKey{}, se)
+}
+
+func withoutStreamExecution(ctx context.Context) context.Context {
+	return context.WithValue(ctx, streamExecutionKey{}, (*streamExecution)(nil))
+}
+
+func streamExecutionOf(ctx context.Context) *streamExecution {
+	se, _ := ctx.Value(streamExecutionKey{}).(*streamExecution)
+	return se
+}
+
+type teeStreamWriter struct {
+	sink     func([]byte) error
+	onErr    func()
+	capture  bytes.Buffer
+	limit    int
+	lastByte byte
+	total    int64
+	writeErr error
+}
+
+func (w *teeStreamWriter) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	w.lastByte = p[len(p)-1]
+	w.total += int64(len(p))
+	if rem := w.limit - w.capture.Len(); rem > 0 {
+		n := len(p)
+		if n > rem {
+			n = rem
+		}
+		_, _ = w.capture.Write(p[:n])
+	}
+	if err := w.sink(p); err != nil {
+		w.writeErr = err
+		if w.onErr != nil {
+			w.onErr()
+		}
+		return 0, err
+	}
+	return len(p), nil
 }

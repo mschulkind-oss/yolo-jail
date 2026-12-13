@@ -441,7 +441,7 @@ func (h *CLIHandler) lookupReader(jail string, classifier Classifier, force bool
 			reason = "host-cli-failed"
 			return nil, errors.New("the host program failed to look this up, so nothing ran. Check that the program works on the host, then run the command again")
 		}
-		result, err := h.lookupProgram.run(ctx, *answer.Classification, nil)
+		result, err := h.lookupProgram.run(withoutStreamExecution(ctx), *answer.Classification, nil)
 		if err != nil {
 			if executionCompleted(err) {
 				outcome, reason = "ran", "host-cli-response-rejected"
@@ -566,9 +566,14 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		}
 	}
 	h.lifetimes.Track(s.JailID)
+	var se *streamExecution
+	if mode == "act" {
+		se = newStreamExecution(h.shutdown, s)
+		defer se.close()
+	}
 	ctx, cancel := h.budget(h.shutdown, decideBudget)
 	defer cancel()
-	verdict, result, err := h.serveCLI(ctx, mode, s.JailID, argv, stdin)
+	verdict, result, err := h.serveCLI(withStreamExecution(ctx, se), mode, s.JailID, argv, stdin)
 	if err == nil && mode == "act" && verdict.Verdict == "asks" && verdict.RequestID != "" {
 		// An asking act holds in place for its answer; the source lock is not held meanwhile.
 		gone, stopWatch := watchDisconnect(s.Conn())
@@ -577,7 +582,7 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		verdict = held.Verdict
 		if held.Run {
 			exec, cancelExec := h.budget(withResume(h.shutdown, held.Resume), executeBudget)
-			verdict, result, err = h.serveCLI(exec, mode, s.JailID, argv, stdin)
+			verdict, result, err = h.serveCLI(withStreamExecution(exec, se), mode, s.JailID, argv, stdin)
 			cancelExec()
 		}
 	}
@@ -607,8 +612,10 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		s.Exit(verdictExit(verdict.Verdict))
 		return
 	}
-	s.StdoutBytes(result.Stdout)
-	s.Stderr(string(result.Stderr))
+	if se == nil || !se.streamed.Load() {
+		s.StdoutBytes(result.Stdout)
+		s.StderrBytes(result.Stderr)
+	}
 	s.Exit(result.ExitCode)
 }
 

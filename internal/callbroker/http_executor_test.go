@@ -338,8 +338,8 @@ func TestPinnedHTTPExecutorCapsResponseAndRedactsExactKnownToken(t *testing.T) {
 	binding := loopholedecl.CallBrokerHTTP{Origin: origin, Credential: loopholedecl.CallBrokerHTTPCredential{Source: "host_env", Key: "SYNTHETIC", Header: "Authorization"}}
 	call := HTTPCall{Method: "GET", Path: "/items/a1"}
 	out, err := executor.run(context.Background(), binding, call, secret)
-	if err != nil || !out.PossibleTransmission || strings.Contains(string(out.Body), secret) || !strings.Contains(string(out.Body), "[redacted]") || strings.Contains(out.Headers.Get("X-Echo"), secret) {
-		t.Fatalf("exact secret leaked: response=%+v err=%v", out, err)
+	if err != nil || !out.PossibleTransmission || string(out.Body) != "before-"+secret+"-after" || out.Headers.Get("X-Echo") != "before-"+secret+"-after" {
+		t.Fatalf("raw response altered: response=%+v err=%v", out, err)
 	}
 	mode.Store(1)
 	out, err = executor.run(context.Background(), binding, call, secret)
@@ -399,8 +399,8 @@ func TestPinnedHTTPExecutorNeverForwardsCallerAuthorityOrRedirect(t *testing.T) 
 	if err != nil || out.Status != http.StatusFound || !out.PossibleTransmission || first.Load() != 1 || second.Load() != 0 {
 		t.Fatalf("redirect request/response: first=%d second=%d out=%+v err=%v", first.Load(), second.Load(), out, err)
 	}
-	if out.Headers.Get("Set-Cookie") != "" || !strings.Contains(string(out.Body), "[redacted]") || strings.Contains(string(out.Body), secret) || strings.Contains(fmt.Sprint(out.Headers), secret) {
-		t.Fatalf("secret or cookie reached the caller: headers=%v body=%q", out.Headers, out.Body)
+	if out.Headers.Get("Set-Cookie") != "" || string(out.Body) != "before-"+secret+"-after" || out.Headers.Get("X-Token-Echo") != "prefix-"+secret+"-suffix" {
+		t.Fatalf("cookie leaked or raw response altered: headers=%v body=%q", out.Headers, out.Body)
 	}
 	call.Query = "token=" + secret
 	_, err = executor.run(context.Background(), binding, call, secret)

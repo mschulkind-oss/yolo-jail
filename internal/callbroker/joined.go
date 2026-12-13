@@ -15,7 +15,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-// executionForClassifier is the redacted output of an allowed call, bounded to the
+// executionForClassifier is the output of an allowed call, bounded to the
 // classifier's 64 KiB limit per stream, as valid UTF-8.
 func executionForClassifier(result CLIResult) *ExecutionOutput {
 	clip := func(b []byte) (string, bool) {
@@ -35,7 +35,7 @@ func executionForClassifier(result CLIResult) *ExecutionOutput {
 // resource is checked against the declaration: its cell was executed and has a
 // joins_working_set rule, its chain is declared, leaf first, linked by declared parents and
 // rooted in an approved scope root, and a rule that pins a resource type names the leaf.
-// The classifier sees the redacted output and never a credential. Any failure is an error and
+// The classifier sees the bounded output and never a credential. Any failure is an error and
 // joins nothing.
 func (c Classifier) ExtractCLIJoined(ctx context.Context, canonical Classification, lookupFacts []LookupFact, result CLIResult, joins []loopholedecl.CallBrokerJoin) ([]JoinedResource, error) {
 	if c.Source == "" || len(c.Argv) == 0 || len(canonical.Argv) == 0 || len(canonical.Writes) == 0 {

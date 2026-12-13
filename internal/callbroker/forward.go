@@ -108,6 +108,7 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 		if err != nil {
 			return refuse()
 		}
+		_ = conn.SetDeadline(connectionDeadline(forwardNow()))
 		switch f.StreamID {
 		case frameproto.StreamStdout:
 			_, _ = stdout.Write(f.Payload)

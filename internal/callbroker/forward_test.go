@@ -2,6 +2,7 @@ package callbroker
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -266,8 +267,120 @@ func TestForwardCLIBinaryStdoutPreservedWithShortRoutedProfile(t *testing.T) {
 	out.Reset()
 	errOut.Reset()
 	rc = ForwardCLI("tasks", "act", []string{"read-beta"}, nil, &out, &errOut, getenv)
-	if rc != 0 || out.String() != "token=[redacted] profile=qa" {
-		t.Fatalf("ForwardCLI secret redaction / nonsecret preservation failed: rc=%d stdout=%q stderr=%q",
+	if rc != 0 || out.String() != "token=synthetic-only-host-value profile=qa" {
+		t.Fatalf("ForwardCLI raw output preservation failed: rc=%d stdout=%q stderr=%q",
 			rc, out.String(), errOut.String())
 	}
+}
+
+// End-to-end YOLO-JAIL-69 streaming test through CLIHandler + ForwardCLI:
+// a >36 MiB binary payload (exceeding the removed 32 MiB cap) containing NULs,
+// high bytes, and the host token streams live with exact byte-for-byte identity
+// and zero redaction.
+func TestForwardCLIStreamsOver36MiBBinaryPayloadWithoutCapOrRedaction(t *testing.T) {
+	const totalBytes = 37 << 20 // 37 MiB > 32 MiB old cap
+	payloadFile := filepath.Join(shortCallBrokerTempDir(t), "large.bin")
+	fOut, err := os.OpenFile(payloadFile, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantHash := sha256.New()
+	block := make([]byte, 1<<20)
+	for i := range block {
+		block[i] = byte(i * 31)
+	}
+	// Embed the host token inside the binary stream to verify zero redaction.
+	copy(block[4096:], "synthetic-only-host-value")
+	for written := 0; written < totalBytes; written += len(block) {
+		block[0] = byte(written >> 20)
+		if _, err := fOut.Write(block); err != nil {
+			_ = fOut.Close()
+			t.Fatal(err)
+		}
+		_, _ = wantHash.Write(block)
+	}
+	if err := fOut.Close(); err != nil {
+		t.Fatal(err)
+	}
+	wantSum := wantHash.Sum(nil)
+
+	onceFixtureProgram = func(home, marker string) string {
+		return "#!/bin/sh\ncase \"$1\" in\n read) cat '" + payloadFile + "' ;;\n *) exit 13 ;;\nesac\n"
+	}
+	t.Cleanup(func() { onceFixtureProgram = nil })
+	f := selectedOnceFixture(t)
+
+	shortSocketDir := shortCallBrokerTempDir(t)
+	socket := filepath.Join(shortSocketDir, "upstream.sock")
+	endpointDir := filepath.Join(shortSocketDir, f.h.input.FrontJailID)
+	if err := os.Mkdir(endpointDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := filepath.Join(endpointDir, "tasks.endpoint")
+	stop := make(chan struct{})
+	server := make(chan error, 1)
+	front := make(chan error, 1)
+	go func() { server <- hostservice.ServeFrontedUnix(f.h.Handle, socket, stop) }()
+	t.Cleanup(func() {
+		close(stop)
+		select {
+		case <-server:
+		case <-time.After(5 * time.Second):
+			t.Error("upstream server did not stop")
+		}
+		select {
+		case <-front:
+		case <-time.After(5 * time.Second):
+			t.Error("front server did not stop")
+		}
+	})
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(socket); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("upstream socket not ready")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	go func() { front <- svcendpoint.ServeFront(endpoint, "127.0.0.1", socket, stop) }()
+	for !svcendpoint.Probe(endpoint) {
+		if time.Now().After(deadline) {
+			t.Fatal("front not ready")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	key := paths.ServiceEnvVarPrefix + paths.ServiceEnvSlug("tasks") + paths.ServiceEnvVarSuffix
+	getenv := func(k string) string {
+		if k == key {
+			return endpoint
+		}
+		return ""
+	}
+
+	gotHash := sha256.New()
+	var gotBytes int64
+	var errOut bytes.Buffer
+	rc := ForwardCLI("tasks", "act", []string{"read"}, nil, hashCountWriter{h: gotHash, n: &gotBytes}, &errOut, getenv)
+	if rc != 0 || errOut.Len() != 0 {
+		t.Fatalf("ForwardCLI 37 MiB stream failed: rc=%d stderr=%q", rc, errOut.String())
+	}
+	if gotBytes != totalBytes {
+		t.Fatalf("streamed byte count = %d, want %d", gotBytes, totalBytes)
+	}
+	if !bytes.Equal(gotHash.Sum(nil), wantSum) {
+		t.Fatalf("streamed 37 MiB payload SHA-256 mismatch")
+	}
+}
+
+type hashCountWriter struct {
+	h interface{ Write([]byte) (int, error) }
+	n *int64
+}
+
+func (w hashCountWriter) Write(p []byte) (int, error) {
+	*w.n += int64(len(p))
+	return w.h.Write(p)
 }
