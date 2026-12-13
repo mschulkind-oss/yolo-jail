@@ -488,6 +488,8 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 70. **Pilot headless, event-driven roadmap-sync mode with `tillr`**: co-design and pilot a generic, zero-polling background roadmap-sync runner (inbound external-ticket events -> `docs/plans/roadmap.md` triage/sync + `vantage-check` + `origin/main` push; outbound `git.push` events -> `git pull --ff-only origin main` + commit-to-item reconciliation), running alongside `tillr-drain`/`tillr-view` without a foreground whale session. First stop: align with `tillr` on the `git.push` event source and serialized `docs/plans/roadmap.md` rebase/push contract.
 
+71. **Published asset catalogs, immutable generations, and stability-isolated live delivery**: add a host-brokered publish flow and RO parent-catalog mount model (`generations/<id>/` + atomic `current` symlink flip) for cross-jail skills, docs, and project binaries (`trust`/`sensitivity` policy in `yolo-jail.toml`, pinned foreground operator sessions vs. live-switched worker/subagent spawns, and `yolo prune` generation GC), coordinated with [shared data artifacts](../design/shared-data-artifacts.md) and [zero-restart live operation](../design/zero-restart-live-operation.md). First stop: co-design the host-broker publish manifest (`publisher`, `trust`, `sensitivity`, `commit_sha`, `generation_id`) and foreground-pinning contract across producer tools.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
