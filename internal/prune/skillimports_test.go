@@ -3,10 +3,12 @@ package prune
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,14 +34,23 @@ func ageAllLooseObjects(t *testing.T, objDir string, mtime time.Time) {
 	objectsDir := filepath.Join(objDir, "objects")
 	err := filepath.WalkDir(objectsDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
 			return err
 		}
 		if d.IsDir() {
 			return nil
 		}
+		if strings.HasSuffix(d.Name(), ".lock") {
+			return nil
+		}
 		// Chmod writable briefly if git wrote 0444 loose objects, then chtimes.
 		_ = os.Chmod(path, 0o644)
-		return os.Chtimes(path, mtime, mtime)
+		if err := os.Chtimes(path, mtime, mtime); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +59,9 @@ func ageAllLooseObjects(t *testing.T, objDir string, mtime time.Time) {
 
 func TestPruneSkillImportsLosslessCompaction(t *testing.T) {
 	base := t.TempDir()
+	if realBase, err := filepath.EvalSymlinks(base); err == nil {
+		base = realBase
+	}
 	skillImportsDir := filepath.Join(base, "skill-imports")
 	partDir := filepath.Join(skillImportsDir, "yolo-ws-11111111")
 	objDir := filepath.Join(partDir, "objects.git")

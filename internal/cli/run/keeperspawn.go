@@ -366,18 +366,6 @@ func (o *Options) awaitKeeperUnwind(kp *keeperProcess, cname, rt string) {
 	ready := kp.ready
 	var poll <-chan time.Time
 	if !kp.uncounted {
-		if othersInJail(cname) {
-			// Best-effort, idempotent (JL-D90): if the keeper already crossed ready before
-			// closeLifeline reached it, the keeper's beforeReady abandon hook never ran; tell
-			// the jail directly so the waiting tab takes over provisioning at once.
-			if o.Exec != nil && rt != "" {
-				_ = o.Exec(abandonProvisioningCmd(rt, cname), "", nil, abandonProvisioningTimeout)
-			}
-			if !endingOnAHangup() {
-				o.noteJailStaysUpForWaiting(cname, rt)
-			}
-			return
-		}
 		poll = time.After(keeperUnwindPoll)
 	}
 	for {

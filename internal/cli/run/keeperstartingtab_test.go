@@ -440,7 +440,10 @@ func TestKeeperPreReadyTeardownReleasesSessionLockBeforeLifelineAndReturnsPrompt
 			codes := make(chan int, 1)
 			isolateNixSet(t)
 			arm := armLaunchSignalsWith(o.keeperPreReadyTeardown(kp, cname, "podman"), func(code int) { codes <- code })
-			t.Cleanup(func() { popLaunchArm(arm) })
+			t.Cleanup(func() {
+				popLaunchArm(arm)
+				<-arm.exited
+			})
 
 			if err := syscall.Kill(os.Getpid(), tc.sig); err != nil {
 				t.Fatal(err)
