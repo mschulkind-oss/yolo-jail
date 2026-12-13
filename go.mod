@@ -12,8 +12,8 @@ require (
 require (
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/pelletier/go-toml/v2 v2.4.3
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
-require github.com/mschulkind-oss/goldfish v0.0.0-20261208160152-ef224a49f3b8 // indirect
+require github.com/mschulkind-oss/goldfish v0.0.0-20261208160152-ef224a49f3b8
