@@ -161,7 +161,8 @@ func TestSharedFreshDemandRetriesStateLockAtInitialAndFinalAdmissions(t *testing
 			newCommit := fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty", 22: "twenty-two"})
 			fx.later(2 * time.Hour)
 			baseChildren := sharedDemandChildCount(fx)
-			stubSharedPreparationWorker(t)
+			stopWorker := stubSharedPreparationWorker(t)
+			defer stopWorker()
 
 			var calls atomic.Int32
 			key := fx.fork(t).Key()
@@ -170,16 +171,20 @@ func TestSharedFreshDemandRetriesStateLockAtInitialAndFinalAdmissions(t *testing
 				t.Fatal(err)
 			}
 			lockReady := make(chan *pidlock.Lock, 1)
+			admissionProceed := make(chan struct{})
+			var proceedOnce sync.Once
+			proceed := func() { proceedOnce.Do(func() { close(admissionProceed) }) }
+			defer proceed()
 			lockErr := make(chan error, 1)
 			lockContended := make(chan struct{}, 1)
-			previousHeldHook := sharedDemandLockHeldHook
-			sharedDemandLockHeldHook = func() {
+			previousHeldHook := sharedDemandAdmissionRetryHook
+			sharedDemandAdmissionRetryHook = func() {
 				select {
 				case lockContended <- struct{}{}:
 				default:
 				}
 			}
-			t.Cleanup(func() { sharedDemandLockHeldHook = previousHeldHook })
+			t.Cleanup(func() { sharedDemandAdmissionRetryHook = previousHeldHook })
 			previousHook := sharedDemandAdmissionHook
 			sharedDemandAdmissionHook = func(d preparationDemand) {
 				if d.Key != key || d.Identity != identity || !d.Fresh || calls.Add(1) != tc.guardCall {
@@ -192,6 +197,7 @@ func TestSharedFreshDemandRetriesStateLockAtInitialAndFinalAdmissions(t *testing
 					return
 				}
 				lockReady <- lock
+				<-admissionProceed
 			}
 			t.Cleanup(func() { sharedDemandAdmissionHook = previousHook })
 
@@ -219,10 +225,23 @@ func TestSharedFreshDemandRetriesStateLockAtInitialAndFinalAdmissions(t *testing
 				t.Fatalf("production fresh demand did not reach requested authorization site; output so far:\n%s", output.String())
 			}
 			defer held.Release()
+			// Force an unrelated reader to observe contention while the admission is still
+			// paused. That observation must not release the lock before admission tries it.
+			dir := sharedDemandDir(key, "podman", patchedTestPlatform)
+			err = withDemandState(context.Background(), dir, false, func() error { return nil })
+			if !isSharedDemandStateLockHeld(err) {
+				t.Fatalf("unrelated reader did not observe the held lock: %v", err)
+			}
+			select {
+			case <-lockContended:
+				t.Fatal("an unrelated reader was mistaken for an admission retry")
+			default:
+			}
+			proceed()
 			select {
 			case <-lockContended:
 			case <-time.After(testsupport.ReadinessBudget(t)):
-				t.Fatal("fresh demand did not observe held demand state.lock")
+				t.Fatal("fresh admission did not observe held demand state.lock")
 			}
 			select {
 			case result := <-done:

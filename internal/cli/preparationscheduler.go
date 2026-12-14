@@ -646,7 +646,7 @@ func runPreparationScheduler(ctx context.Context, ticks <-chan time.Time, w io.W
 					done <- preparationTaskResult{key: r.Key, runtime: r.Runtime, platform: r.Platform, generation: r.Generation, baseline: baseline, err: taskErr, program: program}
 				}(r, f, baseline)
 			}
-
+			preparationTickProcessed()
 		}
 	}
 }
@@ -710,6 +710,9 @@ var (
 	preparationOrdinaryDue     = ordinaryPreparationDue
 	preparationRunOrdinary     = runOrdinaryScheduledPreparation
 )
+
+// preparationTickProcessed observes a completed dispatch pass, including one that starts no task.
+var preparationTickProcessed = func() {}
 
 // preparationTaskSettled observes a finished task once its result is recorded in the
 // subscription state, before the next dispatch pass; the default has no side effects.

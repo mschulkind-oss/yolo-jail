@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -63,6 +64,23 @@ func TestPreparationProgramTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
 
 func runProgramPreparationTick(t *testing.T, complete func() bool) {
 	t.Helper()
+	generousPreparationControl(t)
+	tickProcessed := make(chan struct{})
+	settled := make(chan struct{}, 1)
+	var tickOnce sync.Once
+	previousTick, previousSettled := preparationTickProcessed, preparationTaskSettled
+	preparationTickProcessed = func() {
+		previousTick()
+		tickOnce.Do(func() { close(tickProcessed) })
+	}
+	preparationTaskSettled = func(key string) {
+		previousSettled(key)
+		select {
+		case settled <- struct{}{}:
+		default:
+		}
+	}
+	defer func() { preparationTickProcessed, preparationTaskSettled = previousTick, previousSettled }()
 	previousNow := preparationNow
 	preparationNow = func() time.Time { return patchedNow() }
 	defer func() { preparationNow = previousNow }()
@@ -96,8 +114,16 @@ func runProgramPreparationTick(t *testing.T, complete func() bool) {
 		t.Fatal(err)
 	}
 	ticks <- time.Now()
-	deadline := time.Now().Add(eventGuard)
-	for time.Now().Before(deadline) {
+	guard := time.NewTimer(preparationTestGuard)
+	defer guard.Stop()
+	// In particular, a backoff assertion must wait until the scheduler actually
+	// considered the tick, not just until the owner published its new identity.
+	select {
+	case <-tickProcessed:
+	case <-guard.C:
+		t.Fatal("scheduler did not process the program tick")
+	}
+	for {
 		published := len(subs) > 0
 		for id, sub := range subs {
 			snap, err := readPreparationSnapshotFor(preparationRoot(), sub)
@@ -106,10 +132,13 @@ func runProgramPreparationTick(t *testing.T, complete func() bool) {
 		if published && complete() {
 			return
 		}
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case <-settled:
+		case <-guard.C:
+			state, err := loadPreparationState()
+			t.Fatalf("timer did not publish expected program outcome: state=%+v err=%v", state, err)
+		}
 	}
-	state, err := loadPreparationState()
-	t.Fatalf("timer did not publish expected program outcome: state=%+v err=%v", state, err)
 }
 
 func TestPreparationProgramRegistrationExcludesUnauthorizedAndUnsupportedInputs(t *testing.T) {
@@ -309,4 +338,20 @@ func TestPreparationProgramPatchFailureDoesNotBuild(t *testing.T) {
 	if d, g := admittedProgramServing(fx.fork(t), "podman", patchedTestPlatform); d.PatchFailure == nil || g != nil {
 		t.Fatalf("patch failure qualified: %+v %+v", d, g)
 	}
+}
+
+// The timer fixture asserts worker answers, not the production RPC latency policy.
+func TestPreparationProgramTickUsesControlFailureGuard(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	fx := newPatchedAdvanceFixture(t, "")
+	fx.launch(t, "podman")
+	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	stubSpawn(t)
+	programPreparationSlot(t, fx)
+	saved := preparationControlTimeout
+	preparationControlTimeout = -time.Second // An already expired production budget must not govern the fixture.
+	t.Cleanup(func() { preparationControlTimeout = saved })
+	runProgramPreparationTick(t, func() bool { return true })
 }

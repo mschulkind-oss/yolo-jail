@@ -47,8 +47,9 @@ var sharedDemandAdmissionHook func(preparationDemand)
 // pause seam for the worker contending with its own admission.
 var sharedDemandMonitorHook func()
 
-// sharedDemandLockHeldHook runs when withDemandState observes state.lock held by another holder.
-var sharedDemandLockHeldHook func()
+// sharedDemandAdmissionRetryHook observes an admission refused by state.lock contention,
+// before the worker waits to retry. A monitor or requester read is not an admission attempt.
+var sharedDemandAdmissionRetryHook func()
 
 // sharedDemandAfterMonitorReadHook pauses after the first demand snapshot, outside
 // state.lock, to exercise withdrawal before the authorization reread.
@@ -146,9 +147,6 @@ func withDemandState(ctx context.Context, dir string, wait bool, fn func() error
 	lock, err := pidlock.Acquire(filepath.Join(dir, "state.lock"), mode, nil)
 	if err != nil {
 		if errors.Is(err, pidlock.ErrHeld) {
-			if sharedDemandLockHeldHook != nil {
-				sharedDemandLockHeldHook()
-			}
 			return &sharedDemandStateLockHeld{cause: err}
 		}
 		return err
@@ -849,6 +847,9 @@ func sharedFreshAdmissionRetry(ctx context.Context, dir string, d preparationDem
 		if !isSharedDemandStateLockHeld(result.admissionErr) {
 			return result
 		}
+		if sharedDemandAdmissionRetryHook != nil {
+			sharedDemandAdmissionRetryHook()
+		}
 		if err := waitSharedDemandRetry(ctx, dir, d); err != nil {
 			a := &advance{f: f, o: opts, pr: richtext.Printer{W: opts.out, Color: opts.color}, epr: richtext.Printer{W: opts.errw, Color: opts.color}}
 			return a.freshRefusal("another yolo changed the shared build before the retry", err)
@@ -876,6 +877,9 @@ func sharedFreshPlainAdmissionRetry(ctx context.Context, dir string, d preparati
 		res, err := runFreshPlainPreparation(ctx, f, d, guard, w)
 		if !isSharedDemandStateLockHeld(err) {
 			return res, err
+		}
+		if sharedDemandAdmissionRetryHook != nil {
+			sharedDemandAdmissionRetryHook()
 		}
 		if err = waitSharedDemandRetry(ctx, dir, d); err != nil {
 			return advanceResult{}, fmt.Errorf("%s could not be prepared freshly (another yolo changed the shared build before the retry: %s). Retry with %s",
