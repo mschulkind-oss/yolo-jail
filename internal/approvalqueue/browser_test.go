@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -81,7 +82,16 @@ func startHeadlessBrowser(t *testing.T) *cdpBrowser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(userDataDir) })
+	profileReleased := true
+	t.Cleanup(func() {
+		if !profileReleased {
+			t.Errorf("browser processes did not finish; retained profile %s", userDataDir)
+			return
+		}
+		if err := os.RemoveAll(userDataDir); err != nil {
+			t.Errorf("remove browser profile %s: %v", userDataDir, err)
+		}
+	})
 	browserTmp := filepath.Join(userDataDir, "t")
 	if err := os.MkdirAll(browserTmp, 0o700); err != nil {
 		t.Fatal(err)
@@ -105,21 +115,67 @@ func startHeadlessBrowser(t *testing.T) *cdpBrowser {
 		"--user-data-dir="+userDataDir,
 		"about:blank",
 	)
-	// Keep Chromium's temporary files inside t.TempDir() so TMPDIR stays clean.
+	// Keep Chromium's temporary files inside its owned profile so TMPDIR stays clean.
 	cmd.Env = replaceEnv(os.Environ(), "TMPDIR", browserTmp)
 
-	stderr, err := cmd.StderrPipe()
+	// Only this browser and its descendants join this group. Keep the leader
+	// unreaped until stderr drains, so a failure-guard kill cannot hit a reused PGID.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stderr, stderrWriter, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
+	cmd.Stderr = stderrWriter
 	if err := cmd.Start(); err != nil {
+		stderr.Close()
+		stderrWriter.Close()
 		t.Fatalf("start %s: %v", bin, err)
 	}
+	stderrWriter.Close() // EOF must mean all child writers closed, not Cmd.Wait closing our reader.
+	profileReleased = false
+	var browser *cdpBrowser
+	stderrDone := make(chan struct{})
+	var stderrErr error
+	var stderrBuf syncBuf
+	t.Cleanup(func() {
+		requestClose := func() error {
+			if browser == nil {
+				err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+				if errors.Is(err, syscall.ESRCH) {
+					return nil
+				}
+				return err
+			}
+			// Browser.close may close CDP without replying. Process exit and stderr
+			// EOF, rather than a protocol reply, establish successful shutdown.
+			_, err := browser.callTimeout("", "Browser.close", nil, guard)
+			if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || (err != nil && err.Error() == "CDP connection closed during Browser.close") {
+				return nil
+			}
+			return err
+		}
+		var err error
+		profileReleased, err = stopHeadlessBrowserProcess(cmd, requestClose, func() (bool, error) {
+			return drainHeadlessBrowserStderr(cmd, stderrDone, func() error { return stderrErr }, time.After(guard))
+		})
+		if browser != nil {
+			_ = browser.ws.Close()
+			select {
+			case <-browser.closed:
+			case <-time.After(guard):
+				t.Error("browser CDP reader did not exit")
+			}
+		}
+		if err != nil {
+			t.Errorf("stop browser before releasing %s: %v\n%s", userDataDir, err, stderrBuf.String())
+		}
+	})
 
 	wsURLCh := make(chan string, 1)
 	errCh := make(chan error, 1)
-	var stderrBuf syncBuf
 	go func() {
+		defer close(stderrDone)
+		defer stderr.Close()
 		sc := bufio.NewScanner(io.TeeReader(stderr, &stderrBuf))
 		re := regexp.MustCompile(`DevTools listening on (ws://\S+)`)
 		for sc.Scan() {
@@ -130,7 +186,11 @@ func startHeadlessBrowser(t *testing.T) *cdpBrowser {
 				}
 			}
 		}
-		err := sc.Err()
+		stderrErr = sc.Err()
+		if stderrErr != nil {
+			_, _ = io.Copy(io.Discard, stderr)
+		}
+		err := stderrErr
 		if err == nil {
 			err = io.EOF
 		}
@@ -144,19 +204,13 @@ func startHeadlessBrowser(t *testing.T) *cdpBrowser {
 	select {
 	case wsURL = <-wsURLCh:
 	case err := <-errCh:
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
 		t.Fatalf("reading chromium stderr: %v\n%s", err, stderrBuf.String())
 	case <-time.After(guard):
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
 		t.Fatalf("chromium did not report DevTools URL within %s:\n%s", guard, stderrBuf.String())
 	}
 
 	ws, err := dialWebSocket(wsURL)
 	if err != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
 		t.Fatalf("dial CDP %s: %v", wsURL, err)
 	}
 
@@ -170,21 +224,71 @@ func startHeadlessBrowser(t *testing.T) *cdpBrowser {
 	}
 	go b.readLoop()
 
-	// Registered after userDataDir := t.TempDir() so cleanup kills and reaps Chromium first.
-	t.Cleanup(func() {
-		_, _ = b.callTimeout("", "Browser.close", nil, 2*time.Second)
-		_ = b.ws.Close()
-		done := make(chan error, 1)
-		go func() { done <- b.cmd.Wait() }()
-		select {
-		case <-done:
-		case <-time.After(2 * time.Second):
-			_ = b.cmd.Process.Kill()
-			<-done
-		}
-	})
+	browser = b
 
 	return b
+}
+
+// drainHeadlessBrowserStderr observes the descendants' inherited pipe before Wait
+// can release the leader. StderrPipe is unsuitable here: Wait closes its reader
+// even when a descendant is still shutting down and writing the profile.
+func drainHeadlessBrowserStderr(cmd *exec.Cmd, done <-chan struct{}, readErr func() error, expired <-chan time.Time) (bool, error) {
+	select {
+	case <-done:
+		return true, readErr()
+	case <-expired:
+	}
+	timeout := errors.New("browser stderr did not drain after graceful shutdown")
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return false, errors.Join(timeout, err)
+	}
+	select {
+	case <-done:
+		return true, errors.Join(timeout, readErr())
+	case <-time.After(guard):
+		return false, errors.Join(timeout, errors.New("browser stderr remained open after killing its owned group"))
+	}
+}
+
+// browserGroupExitWatching marks an armed exit-event wait for deterministic fixture tests.
+var browserGroupExitWatching = func() {}
+
+// stopHeadlessBrowserProcess reaps the launched leader only after its inherited
+// stderr writers finish. The drain callback also lets lifecycle tests release a
+// deliberately late descendant at this exact shutdown boundary.
+func stopHeadlessBrowserProcess(cmd *exec.Cmd, requestClose func() error, drain func() (bool, error)) (bool, error) {
+	closeErr := requestClose()
+	drained, drainErr := drain()
+	if drained {
+		// Pipe EOF alone is not process-exit authority: a descendant may
+		// close stderr and still have profile writes to finish.
+		if err := waitBrowserGroupExit(cmd.Process.Pid); err != nil {
+			drainErr = errors.Join(drainErr, err)
+			if killErr := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); killErr != nil && !errors.Is(killErr, syscall.ESRCH) {
+				return false, errors.Join(closeErr, drainErr, killErr)
+			}
+			if err := waitBrowserGroupExit(cmd.Process.Pid); err != nil {
+				return false, errors.Join(closeErr, drainErr, err)
+			}
+		}
+	}
+	if !drained {
+		return false, errors.Join(closeErr, drainErr)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		return true, errors.Join(closeErr, drainErr, err)
+	case <-time.After(guard):
+		killErr := cmd.Process.Kill()
+		select {
+		case err := <-done:
+			return true, errors.Join(closeErr, drainErr, errors.New("browser leader did not exit after stderr drained"), killErr, err)
+		case <-time.After(guard):
+			return false, errors.Join(closeErr, drainErr, killErr, errors.New("browser leader was not reaped after kill"))
+		}
+	}
 }
 
 func replaceEnv(env []string, key, val string) []string {
