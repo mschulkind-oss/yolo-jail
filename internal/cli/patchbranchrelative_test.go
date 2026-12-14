@@ -124,13 +124,36 @@ func TestARelativePatchBranchOfAPackInNoRepositoryIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	rc, out := lintPack(t, fx.forkDir)
-	for _, want := range []string{"climbs to", "above the git repository the pack lives in", "bounded by " + top, "git+file:///"} {
+	for _, want := range []string{"climbs to", "above the git repository the pack lives in", "can reach only the pack's own repository (" + top + ")", "git+file:///"} {
 		if rc == 0 || !strings.Contains(out, want) {
 			t.Errorf("lint must enforce its actual marker bound: rc=%d want %q\n%s", rc, want, out)
 		}
 	}
 	t.Log("public lint marker-bound climb executed; public lint no-repository branch not executed in this checkout-contained fixture")
 
+}
+
+// An invalid .git marker is still a source boundary even when git cannot resolve it.
+// Force this case independently of TMPDIR so ordinary runs cover the durable-fixture arm.
+func TestARelativePatchBranchUsesInvalidMarkerAsBound(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	fx := newPatchBranchAdvanceFixture(t)
+	fx.writePatchBranchManifest(t, "../..?ref=mine")
+	if err := os.WriteFile(filepath.Join(fx.forkDir, ".git"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	top, err := filepath.EvalSymlinks(fx.forkDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, out := lintPack(t, fx.forkDir)
+	for _, want := range []string{"climbs to", "above the git repository the pack lives in", "can reach only the pack's own repository (" + top + ")", "git+file:///"} {
+		if rc == 0 || !strings.Contains(out, want) {
+			t.Errorf("invalid marker must bound the public lint: rc=%d want %q\n%s", rc, want, out)
+		}
+	}
 }
 
 // A FILTERED pack entry is read from a copy (config.ResolvePack), so the launch resolves a relative patch
