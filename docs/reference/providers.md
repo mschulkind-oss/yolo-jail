@@ -1153,6 +1153,11 @@ set   = { OPENROUTER_API_KEY = "sk-or-…" }
 | scope | user and workspace | the same; a workspace file must lie inside the workspace ([SE-D5](#SE-D5)) |
 | order | later wins within a set, with user layers before workspace layers; [setup selectors](setup-scoped-env.md#order-and-membership) run broadest to narrowest within each layer | the same, within the set |
 
+The setup-selector extension described in this section is implemented in the candidate
+branch; combined gates and landing on main remain. The
+[setup-scoped env reference](setup-scoped-env.md) separates its verification from external
+proxy/client integration.
+
 Hydration keeps which set declared each value ([SE-D1](#SE-D1)), and the gate's table above
 applies it. Three refusals stop a launch, an attach, `yolo check`, `yolo host --` and
 `yolo host env` before anything is written, at every notch ([SE-D7](#SE-D7)); they are collected

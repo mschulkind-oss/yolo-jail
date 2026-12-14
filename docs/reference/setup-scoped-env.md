@@ -25,7 +25,8 @@ summary: "How config env selects setup-specific operations while preserving laye
 
 # Setup-scoped environment variables
 
-**Status:** Verified 2026-12-14 against `f5e27c266`. MEASURED with loader, projection,
+**Status:** Implemented candidate, not yet landed on main. Combined gates and landing remain.
+Verified 2026-12-14 against `f5e27c266`. MEASURED with loader, projection,
 validation and command regressions, plus a rootful Podman nested-to-nested launch.
 This observation does not establish rootless networking or macOS execution.
 
@@ -189,8 +190,9 @@ checks selectors, and `FilterInherit` enforces the nested/preflight boundaries.
 `RedactPrivateEnvValues` covers ordinary and indexed private inline tables. Host composition,
 Run's profile channel and check use the selected setup rather than separate env rules.
 
-The generic authenticated HTTP auth proxy remains a separate transport mechanism. Real
-Flapboard client adoption still depends on support for its distinct launch-local caller
-capability. No operator config migration is claimed, and caller authentication remains
-required. The [active two-part design](../design/flapboard-auth-loophole-and-setup-scoped-env.md#authenticated-client-compatibility-remains-a-deployment-dependency)
-retains that external dependency; this reference describes the implemented env system only.
+The HTTP auth proxy is a separate transport mechanism. Ordinary `FLAPBOARD_URL` and
+`FLAPBOARD_TOKEN` discovery should work transparently with the proxy; `FLAPBOARD_AUTH=proxy`
+suppresses client authentication and is the wrong mode for that path. This env implementation
+does not establish real-client integration or claim an operator config migration. The
+[active two-part design](../design/flapboard-auth-loophole-and-setup-scoped-env.md)
+owns proxy authentication and integration; this reference describes the implemented env system only.
