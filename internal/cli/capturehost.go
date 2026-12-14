@@ -999,6 +999,15 @@ func runCaptureJail(workspace, bin string, argv []string, seal *captureSeal, s c
 			// checks and its receipt are the same for both.
 			// Its toolchain rooted at a link of the build's own, in this staging workspace and removed
 			// with it, never at the home's profile root a running macos-user session hangs from.
+			var buildCacheDir string
+			if who.Mode == macosuser.ModeSelf {
+				if dir, cerr := run.EnsureSealedBuildCache(); cerr == nil && dir != "" {
+					if realDir, rerr := filepath.EvalSymlinks(dir); rerr == nil {
+						dir = realDir
+					}
+					buildCacheDir = dir
+				}
+			}
 			deps.MaterializeDarwin = materializeDarwinNativeAt(filepath.Join(workspace, forkToolchainRootLeaf))
 			return macForkBuildAct(deps, macosuser.ForkBuildOptions{
 				CaptureOptions: macosuser.CaptureOptions{Bin: bin, Config: cfg, HostPackRoot: packRoot,
@@ -1007,6 +1016,7 @@ func runCaptureJail(workspace, bin string, argv []string, seal *captureSeal, s c
 				BuildID: seal.id, Build: seal.build, Source: filepath.Join(workspace, forkSourceLeaf),
 				RepoRoot: repoRoot, Toolchain: forkBuildToolchainHead(), TreeDir: sealTreeDir(seal),
 				NodeFloor:      seal.nodeFloor,
+				BuildCacheDir:  buildCacheDir,
 				LineStatusDest: filepath.Join(workspace, capture.InstallerStatusLeaf),
 			}, filepath.Join(workspace, captureOutLeaf), filepath.Join(workspace, forkToolchainLeaf), dryRun)
 		}

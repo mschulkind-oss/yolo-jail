@@ -654,6 +654,11 @@ func TestPackBrokerCLIEndToEnd(t *testing.T) {
 		t.Fatalf("audit log empty, unattributed or leaking (%d bytes)", len(audit))
 	}
 	for i, out := range r.outputs {
+		// The explicit whoami subcommand above prints the credential to verify verbatim stdout passthrough;
+		// no other broker output (refusals, evaluate, ask, approve) may contain the host credential.
+		if out == "credential="+fx.token+"\n" {
+			continue
+		}
 		if strings.Contains(out, fx.token) {
 			t.Errorf("jail-visible output %d contains the host credential: %q", i, out)
 		}

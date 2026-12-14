@@ -6,11 +6,13 @@ package entrypoint
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -72,12 +74,26 @@ func exitCode(err error) int {
 	return -1
 }
 
-// silentHost is the URL of an installer host that is gone: a server started and closed, so a
-// connection is refused at once, the way an offline jail's is.
+// silentHost is the URL of an installer host that is gone: a TCP socket bound on loopback
+// without calling listen(), so the kernel holds the port exclusively for the life of the test
+// (no concurrent test can grab it) and every connect() receives immediate ECONNREFUSED.
 func silentHost(t *testing.T) string {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	url := srv.URL + "/install.sh"
-	srv.Close()
-	return url
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatalf("silentHost socket: %v", err)
+	}
+	t.Cleanup(func() { _ = syscall.Close(fd) })
+	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
+		t.Fatalf("silentHost bind: %v", err)
+	}
+	sa, err := syscall.Getsockname(fd)
+	if err != nil {
+		t.Fatalf("silentHost getsockname: %v", err)
+	}
+	in4, ok := sa.(*syscall.SockaddrInet4)
+	if !ok {
+		t.Fatalf("silentHost getsockname = %T, want *syscall.SockaddrInet4", sa)
+	}
+	return fmt.Sprintf("http://127.0.0.1:%d/install.sh", in4.Port)
 }

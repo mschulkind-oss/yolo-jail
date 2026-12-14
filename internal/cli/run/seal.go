@@ -133,10 +133,14 @@ var sealedBuildCacheSubdirs = []string{
 	"go-build", "go-mod", "npm", "pnpm-store", "uv", "cargo-registry", "cargo-git",
 }
 
-// ensureSealedBuildCache creates the dedicated, credential-free persistent build-cache root
+// EnsureSealedBuildCache creates the dedicated, credential-free persistent build-cache root
 // (paths.SealedBuildCacheDir), its tool cache subdirectories (0o755), and the shared Cargo
-// package-cache lock file (cargo-registry/.package-cache, 0o644) for a sealed container launch
+// package-cache lock file (cargo-registry/.package-cache, 0o644) for a sealed build
 // (docs/design/sealed-build-cache.md SBC-D1/SBC-D4, docs/design/circleci-style-build-caches.md CBC-D1).
+func EnsureSealedBuildCache() (string, error) {
+	return ensureSealedBuildCache()
+}
+
 func ensureSealedBuildCache() (string, error) {
 	root := paths.SealedBuildCacheDir()
 	if root == "" {

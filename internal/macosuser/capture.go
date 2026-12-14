@@ -599,10 +599,13 @@ func isCaptureScratchClear(cmd []string, stagingRoot string) bool {
 }
 
 // removeCaptureScratch removes a staging tree per PL-7: as the host; on failure, the guest pass
-// through the rule, then as the host again. The guest pass's own status is not asked: it cannot
-// remove the host-owned root, so it fails whenever it does its job, and the host's second try is
-// the answer.
+// through the rule, then as the host again. Before the host pass, makeTreeWritable adds owner
+// write permission in-process so read-only trees (such as Go's 0555 module cache) do not fail rm
+// with thousands of "Permission denied" lines into build and launch logs. The guest pass's own
+// status is not asked: it cannot remove the host-owned root, so it fails whenever it does its job,
+// and the host's second try is the answer.
 func removeCaptureScratch(deps Deps, plan CapturePlan) bool {
+	makeTreeWritable(plan.StagingRoot)
 	clear := []string{rmBin, "-rf", plan.StagingRoot}
 	if deps.Run(clear) == 0 {
 		return true
@@ -611,6 +614,38 @@ func removeCaptureScratch(deps Deps, plan CapturePlan) bool {
 		_ = deps.Run(cmd)
 	}
 	return deps.Run(clear) == 0
+}
+
+// makeTreeWritable walks root without following symlinks and adds owner write permission (0o200)
+// to any directory or regular file lacking it. Errors are ignored (best-effort pre-pass before
+// rm -rf; a non-existent root is a silent no-op).
+func makeTreeWritable(root string) {
+	if root == "" {
+		return
+	}
+	info, err := os.Lstat(root)
+	if err != nil {
+		return
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return
+	}
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		if perm := fi.Mode().Perm(); perm&0o200 == 0 {
+			_ = os.Chmod(p, perm|0o200)
+		}
+		return nil
+	})
 }
 
 // staleCaptureFileCommands remove, as the host, the files this capture is about to write: its
@@ -1594,6 +1629,11 @@ type ForkBuildOptions struct {
 	// darwin floor's Node, the build script installs node@<NodeFloor> via mise into MiseDir and
 	// prepends its bin ahead of the darwin floor on PATH.
 	NodeFloor string
+	// BuildCacheDir is the optional persistent, credential-free host build-cache root
+	// (paths.SealedBuildCacheDir, physical path) shared across sealed run-as-you builds so
+	// repeated Go/npm/pnpm/uv builds stay warm instead of re-downloading and cold-compiling.
+	// Ignored in account mode (where _yolojail cannot write the invoking user's cache dir).
+	BuildCacheDir string
 }
 
 // ForkBuildPlan is a CapturePlan for a fork's build, with the checkout and the record beside it.
@@ -1607,6 +1647,9 @@ type ForkBuildPlan struct {
 	// NodeFloor is the resolved program's declared Node floor (FP-D26), "" when none is declared.
 	// MiseDir is the sibling mise root (<stagingRoot>/mise) used when NodeFloor is set, "" otherwise.
 	NodeFloor, MiseDir string
+	// BuildCacheDir is the active persistent build-cache root granted to this build (non-empty
+	// only in run-as-you mode when ForkBuildOptions.BuildCacheDir is set).
+	BuildCacheDir string
 	// SrcDir is the staging tree's checkout and ToolchainFile the record the build's script writes.
 	SrcDir, ToolchainFile string
 	// LineStatusFile is where the capture driver records the build line's own exit status
@@ -1628,11 +1671,16 @@ func BuildForkBuildPlan(opts ForkBuildOptions) ForkBuildPlan {
 	plan := buildCapturePlanAt(inner, stagingRoot)
 	plan.Seatbelt = SeatbeltSealedCaptureProfile(stagingRoot)
 	plan.PrepareCommands = ForkBuildStagingCommands(stagingRoot, inner.HostUser)
+	var buildCacheDir string
 	if plan.RunAs.Mode == ModeSelf {
+		buildCacheDir = filepath.Clean(opts.BuildCacheDir)
+		if opts.BuildCacheDir == "" {
+			buildCacheDir = ""
+		}
 		// The run-as-you build (slice 9 of docs/design/macos-user-model-plan.md): the sealed
 		// deny-by-default capture profile, and a staging tree that is yours alone.
-		plan.Seatbelt = SeatbeltSealedSelfCaptureProfile(stagingRoot, plan.RunAs.Homes, inner.HostUser,
-			inner.DarwinUserTempDir, inner.SharedTmp)
+		plan.Seatbelt = SeatbeltSealedSelfCaptureProfileWithBuildCache(stagingRoot, plan.RunAs.Homes, inner.HostUser,
+			inner.DarwinUserTempDir, inner.SharedTmp, buildCacheDir)
 		plan.PrepareCommands = append(SelfCaptureStagingCommands(stagingRoot),
 			selfCaptureLeafCommands(ForkBuildSourceDir(stagingRoot))...)
 	}
@@ -1643,24 +1691,28 @@ func BuildForkBuildPlan(opts ForkBuildOptions) ForkBuildPlan {
 	toolchain := filepath.Join(stagingRoot, forkToolchainLeaf)
 	var miseDir, nodeFloor string
 	if opts.TreeDir != "" {
-		plan.DriverArgv = TreeBuildDriverArgv(plan.RunAs, plan.StagedYolo, plan.StagingHome, plan.OutDir, src, toolchain,
-			forkToolchainHead(opts), opts.Build, opts.TreeDir, plan.ProfilePath, plan.EnvFile,
-			plan.DarwinPathPrefix)
+		plan.DriverArgv = buildDriverArgv(plan.RunAs, plan.StagedYolo, plan.StagingHome, plan.OutDir,
+			lineStatusFile(toolchain),
+			treeBuildScriptWithBuildCache(src, toolchain, forkToolchainHead(opts), opts.Build, opts.TreeDir, buildCacheDir),
+			plan.ProfilePath, plan.EnvFile, plan.DarwinPathPrefix)
 	} else {
 		nodeFloor = opts.NodeFloor
 		if nodeFloor != "" {
 			miseDir = ForkBuildMiseDir(stagingRoot)
 		}
-		plan.DriverArgv = ForkBuildDriverArgvWithNodeFloor(plan.RunAs, plan.StagedYolo, plan.StagingHome, plan.OutDir,
-			src, toolchain, forkToolchainHead(opts), opts.Build, miseDir, nodeFloor, plan.ProfilePath, plan.EnvFile,
-			plan.DarwinPathPrefix)
+		plan.DriverArgv = buildDriverArgv(plan.RunAs, plan.StagedYolo, plan.StagingHome, plan.OutDir,
+			lineStatusFile(toolchain),
+			forkBuildScriptWithNodeFloorAndCache(src, toolchain, forkToolchainHead(opts), opts.Build,
+				plan.StagedYolo, miseDir, nodeFloor, buildCacheDir),
+			plan.ProfilePath, plan.EnvFile, plan.DarwinPathPrefix)
 	}
 	var copySource [][]string
 	if opts.Source != "" {
 		copySource = [][]string{{cpBin, "-R", opts.Source + "/.", src}}
 	}
 	return ForkBuildPlan{CapturePlan: plan, BuildID: opts.BuildID, Build: opts.Build, Source: opts.Source,
-		TreeDir: opts.TreeDir, NodeFloor: nodeFloor, MiseDir: miseDir, SrcDir: src, ToolchainFile: toolchain,
+		TreeDir: opts.TreeDir, NodeFloor: nodeFloor, MiseDir: miseDir, BuildCacheDir: buildCacheDir,
+		SrcDir: src, ToolchainFile: toolchain,
 		LineStatusFile: lineStatusFile(toolchain), SourceCommands: copySource}
 }
 
@@ -1777,10 +1829,32 @@ func ForkBuildScript(srcDir, toolchainFile, head, build string) string {
 // capture) and prepend its bin ahead of the darwin floor on PATH. When nodeFloor is "", this is
 // byte-for-byte identical to ForkBuildScript.
 func ForkBuildScriptWithNodeFloor(srcDir, toolchainFile, head, build, stagedYolo, miseDir, nodeFloor string) string {
+	return forkBuildScriptWithNodeFloorAndCache(srcDir, toolchainFile, head, build, stagedYolo, miseDir, nodeFloor, "")
+}
+
+func forkBuildScriptWithNodeFloorAndCache(srcDir, toolchainFile, head, build, stagedYolo, miseDir, nodeFloor, buildCacheDir string) string {
 	return "{ printf '%s' " + shQuote(head) + "; printf ' macOS %s' \"$(/usr/bin/sw_vers -productVersion 2>/dev/null)\"; } > " +
 		shQuote(toolchainFile) + " 2>/dev/null || true\n" + buildScriptEnv +
+		buildCacheEnv(buildCacheDir) +
 		forkNodeFloorStep(stagedYolo, miseDir, nodeFloor) +
 		"cd " + shQuote(srcDir) + " && " + build
+}
+
+// buildCacheEnv exports the persistent, credential-free build-cache tool variables (matching
+// sealed container builds in internal/cli/run/assemble.go) and -modcacherw when buildCacheDir is
+// non-empty so repeated Go/npm/pnpm/uv builds stay warm and leave writable module cache dirs.
+func buildCacheEnv(buildCacheDir string) string {
+	if buildCacheDir == "" {
+		return ""
+	}
+	c := filepath.Clean(buildCacheDir)
+	return "export GOCACHE=" + shQuote(filepath.Join(c, "go-build")) +
+		" GOMODCACHE=" + shQuote(filepath.Join(c, "go-mod")) +
+		" NPM_CONFIG_CACHE=" + shQuote(filepath.Join(c, "npm")) +
+		" npm_config_cache=" + shQuote(filepath.Join(c, "npm")) +
+		" PNPM_STORE_DIR=" + shQuote(filepath.Join(c, "pnpm-store")) +
+		" UV_CACHE_DIR=" + shQuote(filepath.Join(c, "uv")) +
+		" GOFLAGS=\"${GOFLAGS:+$GOFLAGS }-modcacherw\"\n"
 }
 
 // forkNodeFloorStep renders FP-D26's shell guard: check stagedYolo's node-floor-satisfied against
@@ -1822,9 +1896,14 @@ func forkNodeFloorStep(stagedYolo, miseDir, nodeFloor string) string {
 // eat the step after it. Last, the FIXED final step: the checkout copied, links kept as links
 // (BSD cp's -P), modes and times kept (-p), to ~/<treeDir>, a directory under a capture surface.
 func TreeBuildScript(srcDir, toolchainFile, head, build, treeDir string) string {
+	return treeBuildScriptWithBuildCache(srcDir, toolchainFile, head, build, treeDir, "")
+}
+
+func treeBuildScriptWithBuildCache(srcDir, toolchainFile, head, build, treeDir, buildCacheDir string) string {
 	script := "{ printf '%s' " + shQuote(head) + "; printf ' macOS %s' \"$(/usr/bin/sw_vers -productVersion 2>/dev/null)\"; " +
 		"printf ' node %s npm %s' \"$(node --version 2>/dev/null)\" \"$(npm --version 2>/dev/null)\"; } > " +
 		shQuote(toolchainFile) + " 2>/dev/null || true\n" + buildScriptEnv +
+		buildCacheEnv(buildCacheDir) +
 		"cd " + shQuote(srcDir)
 	if strings.TrimSpace(build) != "" {
 		script += " && (\n" + build + "\n)"
@@ -1858,6 +1937,16 @@ func ForkBuildPlanInvariants(plan ForkBuildPlan) []string {
 		}
 		siblings = append(siblings, [2]string{"mise directory", plan.MiseDir})
 	}
+	if plan.BuildCacheDir != "" {
+		if !filepath.IsAbs(plan.BuildCacheDir) {
+			problems = append(problems, "the build's persistent cache dir "+plan.BuildCacheDir+" is not absolute")
+		} else {
+			cleanCache := filepath.Clean(plan.BuildCacheDir)
+			if !strings.Contains(plan.Seatbelt, "(subpath "+sbplStr(cleanCache)+")") {
+				problems = append(problems, "the build's Seatbelt profile does not grant its persistent cache dir "+cleanCache)
+			}
+		}
+	}
 	for _, pair := range siblings {
 		inHome := pair[1] == plan.StagingHome || strings.HasPrefix(pair[1], plan.StagingHome+"/")
 		inOut := pair[1] == plan.OutDir || strings.HasPrefix(pair[1], plan.OutDir+"/")
@@ -1885,7 +1974,8 @@ func ForkBuildPlanInvariants(plan ForkBuildPlan) []string {
 				"would meet the refusal meant for an agent")
 	}
 	if plan.TreeDir == "" {
-		script := ForkBuildScriptWithNodeFloor(plan.SrcDir, plan.ToolchainFile, "", plan.Build, plan.StagedYolo, plan.MiseDir, plan.NodeFloor)
+		script := forkBuildScriptWithNodeFloorAndCache(plan.SrcDir, plan.ToolchainFile, "", plan.Build,
+			plan.StagedYolo, plan.MiseDir, plan.NodeFloor, plan.BuildCacheDir)
 		script = script[strings.Index(script, "\n")+1:]
 		if !argvMentions(plan.DriverArgv, script) {
 			problems = append(problems,
@@ -1934,7 +2024,7 @@ func treePlanProblems(plan ForkBuildPlan) []string {
 			"the build driver argv never copies the checkout to ~/"+plan.TreeDir+
 				"; the admit would find no tree")
 	}
-	script := TreeBuildScript(plan.SrcDir, plan.ToolchainFile, "", plan.Build, plan.TreeDir)
+	script := treeBuildScriptWithBuildCache(plan.SrcDir, plan.ToolchainFile, "", plan.Build, plan.TreeDir, plan.BuildCacheDir)
 	script = script[strings.Index(script, "\n")+1:]
 	if !argvMentions(plan.DriverArgv, script) {
 		problems = append(problems,
