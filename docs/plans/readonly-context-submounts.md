@@ -9,9 +9,8 @@ next: "Lead runs the final combined landing gates and completion census, then re
 
 ## Defect and scope
 
-The sysadmin report `YOLO-JAIL-122-readonly-context-writable-submounts` describes a
-successful, cleaned-up marker write through an inherited writable host bind beneath
-an otherwise read-only context. Top-level Podman inspect metadata is not proof that
+The sysadmin report describes a successful, cleaned-up marker write through an
+inherited writable host bind beneath an otherwise read-only context. Top-level Podman inspect metadata is not proof that
 its descendants are read-only. This repair covers container context mounts; it does
 not change the writable workspace or make host filesystems read-only.
 
