@@ -13,7 +13,7 @@ summary: "Three-task build hand-off implementing liveness-gated PruneStagedHomeO
 
 # Implementation plan: macos-user staged home-overlay and ctx reclaim and APFS-cloned staging
 
-**Written against:** `a49bfae298f9ccd04f4c054b186d8f93df1bedf8`, 2026-12-11. Planning only; no runtime code changed by this document. **Design:** [`macos-staged-overlay-reclaim.md`](macos-staged-overlay-reclaim.md) (`MSO-D1`–`MSO-D3`, designer decisions from operator request YOLO-JAIL-45, reversible by the owner).
+**Written against:** `a49bfae298f9ccd04f4c054b186d8f93df1bedf8`, 2026-12-11. Planning only; no runtime code changed by this document. **Design:** [`macos-staged-overlay-reclaim.md`](macos-staged-overlay-reclaim.md) (`MSO-D1`–`MSO-D3`, designer decisions from the operator's request, reversible by the owner).
 
 Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is the first thing to be wrong. Stop and report without committing if a test does not fail as predicted, a named file is dirty with someone else's work, a named symbol is gone, a fix needs a file outside the task fence, or a gate fails outside scope.
 

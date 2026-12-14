@@ -30,7 +30,7 @@ design-audit:
 
 **Needs your ruling:** [OQ-CPN1](#OQ-CPN1).
 
-**Reads with:** [`cache-pid-namespace-plan.md`](cache-pid-namespace-plan.md) (the implementation plan's seed, incomplete while [OQ-CPN1](#OQ-CPN1) is open), [`cache-isolation.md`](cache-isolation.md) (decided-but-unbuilt workspace-private ordinary cache design, [`CI-D9`](cache-isolation.md#CI-D9)), [`jail-home.md`](../reference/jail-home.md#sharing-semantics) (shipped sharing scopes), [`disk-footprint.md`](../reference/disk-footprint.md#the-shared-mise-tool-store) (`hostcas` PID-namespace note), and [`item-idea-ef76e71c8a.txt`](../intake/item-idea-ef76e71c8a.txt) (original Flapboard report `YOLO-JAIL-13`).
+**Reads with:** [`cache-pid-namespace-plan.md`](cache-pid-namespace-plan.md) (the implementation plan's seed, incomplete while [OQ-CPN1](#OQ-CPN1) is open), [`cache-isolation.md`](cache-isolation.md) (decided-but-unbuilt workspace-private ordinary cache design, [`CI-D9`](cache-isolation.md#CI-D9)), [`jail-home.md`](../reference/jail-home.md#sharing-semantics) (shipped sharing scopes), [`disk-footprint.md`](../reference/disk-footprint.md#the-shared-mise-tool-store) (`hostcas` PID-namespace note), and [`item-idea-ef76e71c8a.txt`](../intake/item-idea-ef76e71c8a.txt) (original shared-cache report).
 
 ---
 
@@ -72,7 +72,7 @@ Neither the in-jail persistence briefing ([`persistencesection.go`](../../intern
 
 ### 3.2 Options for `/home/agent/.cache` isolation and conventions
 
-| Option | Behavior for `/home/agent/.cache` | Impact on `YOLO-JAIL-13` | Trade-off / cost |
+| Option | Behavior for `/home/agent/.cache` | Impact on shared-cache failures | Trade-off / cost |
 | :--- | :--- | :--- | :--- |
 | **A. Document conventions now; isolate per workspace via [`cache-isolation.md`](cache-isolation.md)** | Ship the briefing and doc guidance immediately, and promote/build [`cache-isolation.md`](cache-isolation.md) slices S1–S5 (`CI-D9` workspace-private persistent backing). | Eliminates cross-workspace PID collisions on ordinary caches; documents the remaining `hostcas` / `cache_relocations` boundary. | Cold first launch per workspace and duplicated unaliased downloads; requires completing the S1–S5 build slices ([`cache-isolation-plan.md`](cache-isolation-plan.md)). |
 | **B. Document conventions only (keep shared `~/.cache` for now)** | Ship only the briefing and reference/user doc guidance; leave `paths.GlobalCache()` shared across ordinary Podman jails (keeping [`cache-isolation.md`](cache-isolation.md) parked). | Agents and custom scripts know to put PID-checked locks in `/tmp` or `/run` or use `flock`, but third-party tools using PID files under `~/.cache` remain exposed across concurrent jails. | Smallest change, zero cold-cache or disk-duplication cost, but leaves third-party PID-liveness corruption unfixed for concurrent workspaces. |

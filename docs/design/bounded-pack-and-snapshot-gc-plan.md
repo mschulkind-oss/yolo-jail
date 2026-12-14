@@ -15,7 +15,7 @@ vantage:
 
 # Implementation plan: bounded keep-N and age-based GC for pack trees, host snapshots, and global store state
 
-**Written against:** `4ba03ac1a91ae9dd595351141a3bf07b1a9a34a7`, 2026-12-11. Planning only; no runtime code changed by this document. **Design:** [`bounded-pack-and-snapshot-gc.md`](bounded-pack-and-snapshot-gc.md) (`BGC-D1`–`BGC-D7`, designer decisions from `YOLO-JAIL-17`, reversible by the owner).
+**Written against:** `4ba03ac1a91ae9dd595351141a3bf07b1a9a34a7`, 2026-12-11. Planning only; no runtime code changed by this document. **Design:** [`bounded-pack-and-snapshot-gc.md`](bounded-pack-and-snapshot-gc.md) (`BGC-D1`–`BGC-D7`, designer decisions from the storage-retention request, reversible by the owner).
 
 Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is the first thing to be wrong. Stop and report without committing if a test does not fail as predicted, a named file is dirty with someone else's work, a named symbol is gone, a fix needs a file outside the task fence, or a gate fails outside scope.
 

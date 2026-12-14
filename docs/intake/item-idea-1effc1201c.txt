@@ -1,6 +1,6 @@
 github-broker: allow or explain read-only gh repo view for uncreated/public OSS repos
 
-From Flapboard YOLO-JAIL-7-github-broker-refuses-new-repo-view (reported by project:hurld/agent):
+Reported behavior:
 
 During pre-OSS convergence (`/open-source-project`) on a repo with no remote yet, running `gh repo view mschulkind-oss/hurld --json isPrivate,description` is refused by `github-broker` because the workspace holds no read grant on `github.com/mschulkind-oss/hurld`, even though unauthenticated `https://api.github.com/repos/mschulkind-oss/hurld` is reachable from the jail.
 

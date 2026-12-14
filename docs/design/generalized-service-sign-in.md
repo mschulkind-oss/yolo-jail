@@ -16,7 +16,7 @@ design-audit:
 
 # Generalized host-side service sign-in: register once at user scope, grant per jail
 
-**Status:** 2026-12-09. **DECIDED** (owner ruled [OQ-GS1](#OQ-GS1) = Option A and [OQ-GS2](#OQ-GS2) = Option B on 2026-12-09). Nothing built yet. Broadens `YOLO-JAIL-20` with zero vendor- or service-specific code in yolo core.
+**Status:** 2026-12-09. **DECIDED** (owner ruled [OQ-GS1](#OQ-GS1) = Option A and [OQ-GS2](#OQ-GS2) = Option B on 2026-12-09). Nothing built yet. Generalizes host-service sign-in with zero vendor- or service-specific code in yolo core.
 
 > **In short.** Registering an OAuth service once at user scope should give yolo host-only custody
 > of its `client_secret` and refresh token across every brokered consumer — remote MCP servers,
@@ -55,7 +55,7 @@ boundary. [§6](#6-default-off-per-workspace-and-per-jail-grants) covers per-jai
 
 ## 1. Problem and scope
 
-`YOLO-JAIL-20` surfaced a gap in yolo's credential architecture: confidential OAuth services such
+The host-service sign-in request surfaced a gap in yolo's credential architecture: confidential OAuth services such
 as Google Drive and Docs remote MCP servers (`drivemcp`, `docsmcp`) require an OAuth
 `client_secret` and a refresh token to mint short-lived access tokens, yet neither secret belongs
 inside any jail. The same gap repeats for every other host-brokered OAuth service:

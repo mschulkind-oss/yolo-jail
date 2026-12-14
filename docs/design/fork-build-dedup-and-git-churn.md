@@ -5,7 +5,7 @@ status: accepted
 stage: DECIDED
 next: "Implement FBD-D2 and FBD-D3 in internal/cli (host build slot pool and CPU PSI progress hints)"
 tags: [startup-perf, fork-build, concurrency, progress, guardrails, git]
-summary: "Settled design addressing YOLO-JAIL-12: content-addressed cross-workspace deduplication for fork builds, a host-wide build-jail concurrency cap, live build phase and Linux CPU PSI contention hints, a zero-fork fast path for the guardrails git shim, and the measured scope boundary for in-jail git exec churn."
+summary: "Settled design for fork-build reuse and Git process churn: content-addressed cross-workspace deduplication for fork builds, a host-wide build-jail concurrency cap, live build phase and Linux CPU PSI contention hints, a zero-fork fast path for the guardrails git shim, and the measured scope boundary for in-jail git exec churn."
 vantage:
   status-chip: true
 ---
@@ -32,7 +32,7 @@ vantage:
 
 ## 1. Current state and root-cause findings
 
-Inspection of the tree at `1ef5f01f3` separates what already works from the concrete gaps behind `YOLO-JAIL-12`:
+Inspection of the tree at `1ef5f01f3` separates what already works from the reported fork-build reuse and Git process gaps:
 
 1. **Fork build storage and same-ID locking are already global, but four gaps remain.**
    - `paths.CapturesDir()` ([`paths.go`](../../internal/paths/paths.go)) and `forkBuildLockPath` (`~/.local/share/yolo-jail/locks/fork-build-<id>.lock`, [`forkbuild.go`](../../internal/cli/forkbuild.go)) are machine-wide, and `buildFork` already waits on the lock and re-checks the store after acquiring it.

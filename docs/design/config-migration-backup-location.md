@@ -15,7 +15,7 @@ design-audit:
 
 # Where `yolo config migrate` keeps workspace backups: beside the file or under `.yolo/`
 
-**Status:** 2026-12-10. Draft proposal prompted by Flapboard ticket `YOLO-JAIL-35` (operator request); nothing built. Standing rulings verified against `7ebac43d8`.
+**Status:** 2026-12-10. Draft proposal prompted by the operator's request; nothing built. Standing rulings verified against `7ebac43d8`.
 
 > **In short.** Keeping `yolo-jail.jsonc.pre-migrate` beside `yolo-jail.toml` leaves an untracked backup file in the repository root until the user deletes it, whereas moving workspace backups into `.yolo/` reverses four standing owner rulings (`RC-D35`, `RC-D41`, `RC-D71`, `RC-D75`) that mandate one uniform beside-the-file rule across all scopes.
 
@@ -40,7 +40,7 @@ $ git status --short
 ?? yolo-jail.toml
 ```
 
-Ticket `YOLO-JAIL-35` asks yolo to store migration backup files under `.yolo/` (which is already gitignored in initialized workspaces) rather than in the tracked repository root.
+The operator asks yolo to store migration backup files under `.yolo/` (which is already gitignored in initialized workspaces) rather than in the tracked repository root.
 
 That request directly collides with four standing owner rulings in [`config/rulings.md`](../reference/config/rulings.md):
 
@@ -71,7 +71,7 @@ If the owner approves moving workspace backups under `.yolo/` ([OQ-MB1](#OQ-MB1)
    A tracked `yolo-jail.jsonc` migrated to `yolo-jail.toml` currently leaves an untracked `yolo-jail.jsonc.pre-migrate` in the repository root, matching [RC-D35](../reference/config/rulings.md#RC-D35), [RC-D41](../reference/config/rulings.md#RC-D41), [RC-D71](../reference/config/rulings.md#RC-D71), and [RC-D75](../reference/config/rulings.md#RC-D75).
 
    - **Option A — Move workspace-scope backups under `.yolo/`:** Keeps `git status` clean of untracked `.pre-migrate` files in the repo root; user-scope files stay beside their originals. Amends [RC-D35](../reference/config/rulings.md#RC-D35), [RC-D41](../reference/config/rulings.md#RC-D41), [RC-D71](../reference/config/rulings.md#RC-D71), and [RC-D75](../reference/config/rulings.md#RC-D75) for workspace-scope files.
-   - **Option B — Keep backups beside each original file (decline `YOLO-JAIL-35`):** Preserves one uniform rule across all scopes and one-`mv` rollback; users delete `yolo-jail.jsonc.pre-migrate` after verifying `yolo-jail.toml`.
+   - **Option B — Keep backups beside each original file (decline the requested relocation):** Preserves one uniform rule across all scopes and one-`mv` rollback; users delete `yolo-jail.jsonc.pre-migrate` after verifying `yolo-jail.toml`.
 
    <!-- vantage: question id=OQ-MB1 leaning="Option A — move workspace-scope backups under .yolo/ so tracked repositories stay clean without editing git ignore files." -->
 

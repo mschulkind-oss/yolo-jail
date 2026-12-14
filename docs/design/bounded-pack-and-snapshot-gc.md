@@ -5,24 +5,24 @@ status: accepted
 stage: DECIDED
 next: "Execute Tasks t1, t2, and t3 in docs/design/bounded-pack-and-snapshot-gc-plan.md"
 tags: [design, storage, gc, prune, packs, host-floor, host-trees, skill-imports, disk-footprint]
-summary: "Closes YOLO-JAIL-17 by adding bounded keep-N and age-based garbage collection for ~/.local/share/yolo-jail/packs/trees, lease-gated keep-3 retention for host-floor/programs and host-trees, intra-container stale staging sweeps under agents/, lossless compaction and fail-closed orphan cleanup for skill-imports/, and unified wiring of flake-bundles, archive, and build-cache into yolo prune and the automatic store-GC coordinator."
+summary: "Adds bounded keep-N and age-based garbage collection for ~/.local/share/yolo-jail/packs/trees, lease-gated keep-3 retention for host-floor/programs and host-trees, intra-container stale staging sweeps under agents/, lossless compaction and fail-closed orphan cleanup for skill-imports/, and unified wiring of flake-bundles, archive, and build-cache into yolo prune and the automatic store-GC coordinator."
 vantage:
   status-chip: true
 ---
 
 # Bounded keep-N and age-based GC for pack trees, host snapshots, and global store state
 
-**Status:** 2026-12-11. Nothing built. Evidence verified at `4ba03ac1a`. All decisions (`BGC-D1`–`BGC-D7`) are designer decisions grounded in `YOLO-JAIL-17` and standing repository rulings, reversible by the owner.
+**Status:** 2026-12-11. Nothing built. Evidence verified at `4ba03ac1a`. All decisions (`BGC-D1`–`BGC-D7`) are designer decisions grounded in the storage-retention request and standing repository rulings, reversible by the owner.
 
 > **In short.** On a busy host, `~/.local/share/yolo-jail` grows past 100 GiB because `packs/trees` and `skill-imports` have no garbage collection at all, `host-floor/programs` and `host-trees` lack host-session liveness leases for automatic reclamation, active `agents/<cname>` directories accumulate crashed-launch leftovers, and several existing reclaimers run only on manual `yolo prune` while the background `store-gc` coordinator remains a no-op stub. Adding fail-closed keep-active-plus-2 (`keep = 3`) and age-based reclaimers across these families and wiring every bounded family into `yolo prune`, quiet post-launch housekeeping, and the unified `store-gc` coordinator bounds global state automatically without breaking live jails or host sessions.
 
-**Why it matters.** A real multi-workspace host (`terrapin`, measured in `YOLO-JAIL-17`) accumulated **118 GiB** under `/forge/yolo-jail`: **45 GiB** in `packs/trees` across 540 unpruned commit checkouts, **18 GiB** in `host-floor/programs` across 61 historical snapshots (`muse` 4.9 GiB, `pi` 4.7 GiB, `agy` 3.9 GiB, `codex` 3.8 GiB), and **14.7 GiB** across `captures` (3.5 GiB), `agents` (2.9 GiB), `host-trees` (1.9 GiB), `build-cache` (1.1 GiB), `flake-bundles` (939 MiB), `archive` (772 MiB), `skill-imports` (746 MiB), and `dev-bundles` (488 MiB).
+**Why it matters.** A real multi-workspace host (`terrapin`, in the reported host measurements) accumulated **118 GiB** under `/forge/yolo-jail`: **45 GiB** in `packs/trees` across 540 unpruned commit checkouts, **18 GiB** in `host-floor/programs` across 61 historical snapshots (`muse` 4.9 GiB, `pi` 4.7 GiB, `agy` 3.9 GiB, `codex` 3.8 GiB), and **14.7 GiB** across `captures` (3.5 GiB), `agents` (2.9 GiB), `host-trees` (1.9 GiB), `build-cache` (1.1 GiB), `flake-bundles` (939 MiB), `archive` (772 MiB), `skill-imports` (746 MiB), and `dev-bundles` (488 MiB).
 
 **The shape.** Per-family, fail-closed reclaimers (`BGC-D1`–`BGC-D5`) preserving active state plus a 2-revision rollback cushion (`keep = 3` total) and a 1-hour in-flight staging grace, all routed through the single deletion protocol and `storegc` coordinator (`BGC-D7`) rather than adding a new daemon or coupling cleanup to `yolo host apply`.
 
 **Cost.** Lightweight sidecar metadata in `packs/trees/` (`.yolo-tree-meta.json`) and `skill-imports/` (`workspace.json`), per-version `.lease` `flock` files in `host-floor/programs/` and `host-trees/` (shared with [`jit-host-launches.md`](jit-host-launches.md)), and occasional local re-checkouts from `packs/mirrors/` when an old pinned commit is requested after eviction.
 
-**Start at [§2](#2-current-state-of-every-directory-in-yolo-jail-17)** — the audited 10-directory map. Design decisions are in [§3](#3-design-decisions) and queue items in [§7](#7-queue-hand-off).
+**Start at [§2](#2-current-state-of-every-directory-in-the-storage-retention-request)** — the audited 10-directory map. Design decisions are in [§3](#3-design-decisions) and queue items in [§7](#7-queue-hand-off).
 
 **Needs your ruling:** None. Every decision is settled in [§6](#6-decision-ledger) as a designer decision grounded in owner rulings [`GC-D1`](automatic-store-gc.md#GC-D1) and the 2026-12-09 host-launch principle ([`jit-host-launches.md`](jit-host-launches.md#1-principle-and-boundaries)); the owner may overturn any of them.
 
@@ -47,11 +47,11 @@ Four standing constraints shape this design before any family-level choice:
 
 ---
 
-## 2. Current state of every directory in `YOLO-JAIL-17`
+## 2. Current state of every directory in the storage-retention request
 
 Audited against `4ba03ac1a` across `internal/packsrc`, `internal/hostfloor`, `internal/skillimports`, `internal/flakebundle`, `internal/prune`, `internal/storegc`, `internal/cli/run`, and `internal/cli/stores`:
 
-| Directory | Measured (`YOLO-JAIL-17`) | Current state in tree | Disposition here |
+| Directory | Measured | Current state in tree | Disposition here |
 | :--- | :--- | :--- | :--- |
 | `packs/trees` | 45 GiB (540 trees) | **No GC anywhere.** `Store.Materialize` ([`store.go`](../../internal/packsrc/store.go)) creates `<commit>` and `<commit>-<subdir-key>` checkouts and never deletes old ones. Absent from `yolo prune` and `stateReclaimers` ([`inventory.go`](../../internal/cli/stores/inventory.go)). | New keep-3 + 14-day age reclaimer ([`BGC-D1`](#BGC-D1)). |
 | `host-floor/programs` | 18 GiB (61 snapshots) | `PruneHostFloor` sweeps interrupted installs; `PruneHostFloorRetained` ([`hostfloor.go`](../../internal/prune/hostfloor.go)) deletes all unreferenced versions only on manual `yolo prune --apply` with a running-session warning. No `.lease` tracking yet. | Lease-gated keep-3 automatic GC ([`BGC-D2`](#BGC-D2)), coordinating with `JHL-D4`. |
@@ -68,7 +68,7 @@ Audited against `4ba03ac1a` across `internal/packsrc`, `internal/hostfloor`, `in
 
 ## 3. Design decisions
 
-All seven decisions (`BGC-D1`–`BGC-D7`) are **designer decisions** grounded in `YOLO-JAIL-17` and standing rulings, reversible by the owner.
+All seven decisions (`BGC-D1`–`BGC-D7`) are **designer decisions** grounded in the storage-retention request and standing rulings, reversible by the owner.
 
 ### 3.1 Bounded keep-N and age GC for `packs/trees` (`BGC-D1`)
 
@@ -93,7 +93,7 @@ To bound `packs/trees/` without breaking in-flight launches or evicting active p
 
 [`jit-host-launches.md`](jit-host-launches.md#4-independent-gc-for-deselected-host_floor-entries-and-old-host-builds) (`JHL-D4`) establishes the exact liveness mechanism required to make host-side GC fail-closed: a `.lease` file inside each version directory (`host-floor/programs/<bin>/<version>/.lease` and `host-trees/<slug>/<version>/.lease`) on which `yolo host -- <cmd>` holds a shared `flock` (`LOCK_SH`, inherited across `exec`, never `O_CLOEXEC`).
 
-This design refines `JHL-D4` with `YOLO-JAIL-17`'s rollback cushion and makes it independently shippable without waiting on [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1):
+This design refines `JHL-D4` with the requested rollback cushion and makes it independently shippable without waiting on [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1):
 
 1. **Keep-3 rollback cushion (`HostSnapshotKeep = 3`).** For each binary under `host-floor/programs/<bin>/` and each slug under `host-trees/<slug>/`, automatic GC and quiet housekeeping always keep:
    - the active version (referenced by `records/<bin>.json` for `host-floor`, or linked by `host-skills-manifest.json` for `host-trees`),
@@ -105,7 +105,7 @@ This design refines `JHL-D4` with `YOLO-JAIL-17`'s rollback cushion and makes it
 
 **Rejected alternatives:**
 
-- *Deleting all unleased non-current versions immediately (`keep = 1`).* Rejected because `YOLO-JAIL-17` asks for active + 2–3 revisions and keeping 2 prior snapshots caps `host-floor/programs` to ~1–2 GiB while preserving fast rollback after a broken agent upgrade.
+- *Deleting all unleased non-current versions immediately (`keep = 1`).* Rejected because the storage-retention request asks for active + 2–3 revisions and keeping 2 prior snapshots caps `host-floor/programs` to ~1–2 GiB while preserving fast rollback after a broken agent upgrade.
 - *Guessing host-session liveness from `ps` or age alone for legacy unleased dirs in automatic GC.* Rejected because `P1` forbids age-based guessing when a long-lived `tmux` agent session can outlive any age window.
 
 ### 3.3 Intra-`<cname>` stale staging sweep under `agents/` (`BGC-D3`)
@@ -155,7 +155,7 @@ Three families already have working reclaimers that are only half-wired:
 
 ### 3.6 Deliberately unchanged families (`BGC-D6`)
 
-Two directories named in `YOLO-JAIL-17` are intentionally not re-designed here:
+Two directories named in the storage-retention request are intentionally not re-designed here:
 
 - **`captures` (3.5 GiB):** Already fully designed in [`automatic-store-gc.md`](automatic-store-gc.md) (`GC-D1`–`GC-D4`: 24 GiB / 18 GiB byte budget, 1,000 / 750 key cap, 30d/7d age windows, cooperative retirement fence, durable pins). Its remaining operational gap — the no-op `cli.storeGCPass` stub — is closed by [`BGC-D7`](#BGC-D7).
 - **`dev-bundles` (488 MiB):** Already bounded on Linux by `PruneDevBundles` (`DevBundleKeep = 3`, `DevBundleGrace = 1h`, liveness-gated across `just dev`, container housekeeping, and `yolo prune`). It joins `storeGCPass` in [`BGC-D7`](#BGC-D7) without changing its retention rules. (macOS process-start liveness remains an explicit OS decline via `DevBundleOSCanAnswer`.)
@@ -198,13 +198,13 @@ Replace the no-op `cli.storeGCPass` stub in [`internal/cli/storegc.go`](../../in
 
 ## 5. Open Questions
 
-None. Every decision is settled in [§6](#6-decision-ledger) as a designer decision grounded in `YOLO-JAIL-17`, [`GC-D1`](automatic-store-gc.md#GC-D1), [`P1`–`P6`](automatic-store-gc.md#safety-before-recurrence), and the 2026-12-09 host-launch principle ([`jit-host-launches.md`](jit-host-launches.md#1-principle-and-boundaries)); the owner may overturn any of them.
+None. Every decision is settled in [§6](#6-decision-ledger) as a designer decision grounded in the storage-retention request, [`GC-D1`](automatic-store-gc.md#GC-D1), [`P1`–`P6`](automatic-store-gc.md#safety-before-recurrence), and the 2026-12-09 host-launch principle ([`jit-host-launches.md`](jit-host-launches.md#1-principle-and-boundaries)); the owner may overturn any of them.
 
 ---
 
 ## 6. Decision Ledger
 
-All `BGC-D*` rows below are **designer's decisions** (from operator request `YOLO-JAIL-17`, 2026-12-11); none is an owner ruling, and the owner may overturn any of them.
+All `BGC-D*` rows below are **designer's decisions** (from the operator's storage-retention request, 2026-12-11); none is an owner ruling, and the owner may overturn any of them.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -250,7 +250,7 @@ Historical host-floor agent snapshots and patched-extension builds accumulate te
   - Report the real reclaimers for host-floor and host-trees in store inventory output.
 - **Agent Details:**
   - **Ref:** [`docs/design/bounded-pack-and-snapshot-gc.md#32-lease-gated-keep-3-retention-for-host-floorprograms-and-host-trees-bgc-d2`](bounded-pack-and-snapshot-gc.md#32-lease-gated-keep-3-retention-for-host-floorprograms-and-host-trees-bgc-d2), [`#33-intra-cname-stale-staging-sweep-under-agents-bgc-d3`](bounded-pack-and-snapshot-gc.md#33-intra-cname-stale-staging-sweep-under-agents-bgc-d3), [`bounded-pack-and-snapshot-gc-plan.md`](bounded-pack-and-snapshot-gc-plan.md) (Task `t2`).
-  - **Where:** `internal/hostfloor/ensure.go`, `internal/hostfloor/reconcile.go`, `internal/cli/hosttrees.go`, `internal/cli/host.go`, `internal/prune/hostfloor.go`, `internal/prune/hosttrees.go`, `internal/prune/agentstaging.go`, `internal/prune/prunecmd.go`, `internal/cli/stores/inventory.go`. This item is code-only and scoped strictly to those Go packages — it does not edit `docs/design/bounded-pack-and-snapshot-gc.md`, so frontmatter `next:`, `**Status:**`, the [§2](#2-current-state-of-every-directory-in-yolo-jail-17) pre-landing directory-state table (`host-floor/programs` and `host-trees` rows), and the `BGC-D2` and `BGC-D3` Decision Ledger `Built` rows (`No`) intentionally remain pre-landing on the code-only candidate branch (including when the item marker is retired during candidate preparation) and update in a post-landing doc commit once on trunk (not a `stale-built-status` defect on the build branch).
+  - **Where:** `internal/hostfloor/ensure.go`, `internal/hostfloor/reconcile.go`, `internal/cli/hosttrees.go`, `internal/cli/host.go`, `internal/prune/hostfloor.go`, `internal/prune/hosttrees.go`, `internal/prune/agentstaging.go`, `internal/prune/prunecmd.go`, `internal/cli/stores/inventory.go`. This item is code-only and scoped strictly to those Go packages — it does not edit `docs/design/bounded-pack-and-snapshot-gc.md`, so frontmatter `next:`, `**Status:**`, the [§2](#2-current-state-of-every-directory-in-the-storage-retention-request) pre-landing directory-state table (`host-floor/programs` and `host-trees` rows), and the `BGC-D2` and `BGC-D3` Decision Ledger `Built` rows (`No`) intentionally remain pre-landing on the code-only candidate branch (including when the item marker is retired during candidate preparation) and update in a post-landing doc commit once on trunk (not a `stale-built-status` defect on the build branch).
   - **Verify:** `umask 022 && python3 scripts/tmp-leak-gate.py go test -short -timeout 120s ./internal/hostfloor ./internal/prune ./internal/cli ./internal/cli/stores -run 'TestHostFloor|TestPruneHostFloor|TestPruneHostTrees|TestPruneStaleAgentSubdirs|TestEveryNamedReclaimerExists'`
 
 

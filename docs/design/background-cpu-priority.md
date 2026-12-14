@@ -15,7 +15,7 @@ design-audit:
 
 # Yielding the CPU — default-on idle CPU priority for Linux Podman jails
 
-**Status:** 2026-12-08. Decided ([OQ-BCP1](#OQ-BCP1) ruled); nothing built. Codebase citations verified against `d4170e8d1`; desktop wakeup-latency evidence is from Flapboard ticket `YOLO-JAIL-18` (2026-12-08 measurement on `matt-desktop`).
+**Status:** 2026-12-08. Decided ([OQ-BCP1](#OQ-BCP1) ruled); nothing built. Codebase citations verified against `d4170e8d1`; desktop wakeup-latency evidence is from the operator's report (2026-12-08 measurement on `matt-desktop`).
 
 > **In short.** Placing Linux rootless Podman jails in a dedicated runtime user slice (`yolo-jails.slice`) with `CPUWeight=idle` (`cpu.idle=1`) lets interactive desktop wakeups preempt heavy jail builds without imposing any CPU throughput cap, and works on stock systemd desktops with zero root setup. It should be on by default with an explicit user-scope opt-out (`machine.resources.cpu_priority = "normal"`).
 
@@ -27,7 +27,7 @@ design-audit:
 
 **Start at [§2](#2-slice-ownership-and-placement)** — the slice model, fast path, and failure degradation.
 
-**Reads with:** [`resource-groups.md`](resource-groups.md) (opt-in owner-managed slices that also pass `--cgroup-parent`), [`io-priority.md`](io-priority.md) (sibling responsiveness design for disk I/O), [`backend-parity.md`](../reference/backend-parity.md) (the six setup dispositions), [`declaration-parity.md`](../reference/declaration-parity.md) (P1 disclosure rule), [`Linux cgroup v2`](https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu-interface-files), and [`systemd.resource-control(5)`](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html).
+**Reads with:** [`resource-groups.md`](resource-groups.md) (opt-in owner-managed slices that also pass `--cgroup-parent`), [`io-priority.md`](../reference/io-priority.md) (sibling responsiveness design for disk I/O), [`backend-parity.md`](../reference/backend-parity.md) (the six setup dispositions), [`declaration-parity.md`](../reference/declaration-parity.md) (P1 disclosure rule), [`Linux cgroup v2`](https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu-interface-files), and [`systemd.resource-control(5)`](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html).
 
 ---
 
@@ -41,9 +41,9 @@ design-audit:
 
 ## 1. Evidence and kernel mechanism
 
-### 1.1 Measured desktop impact (`YOLO-JAIL-18`)
+### 1.1 Measured desktop impact
 
-On 2026-12-08, Flapboard ticket `YOLO-JAIL-18` (`project:sysadmin/agent`) measured interactive wakeup latency on `matt-desktop` (Linux, 32 CPUs, 12 active Podman jails):
+On 2026-12-08, the host administrator measured interactive wakeup latency on `matt-desktop` (Linux, 32 CPUs, 12 active Podman jails):
 
 | Condition | Host load / runnable tasks | Brave avg wakeup wait (10 s window) | Sway avg wakeup wait |
 | :--- | :--- | :--- | :--- |
@@ -53,7 +53,7 @@ On 2026-12-08, Flapboard ticket `YOLO-JAIL-18` (`project:sysadmin/agent`) measur
 Two findings from that measurement drive this design:
 
 1. **Idle preemption crosses cgroup subtrees.** Brave renderers remained in `session-1.scope` while `cpu.idle=1` was set on `user@1000.service/user.slice`. Because an idle cgroup contributes negligible scheduling weight (`SCHED_IDLE`) to its parent, non-idle tasks anywhere in the hierarchy preempt idle cgroups on wakeup. Moving desktop GUI applications into `app.slice` is unnecessary.
-2. **Stock rootless Linux desktops already delegate `cpu`.** Unlike the `io` controller required by [`resource-groups.md`](resource-groups.md#1-boundary-and-evidence) and [`io-priority.md`](io-priority.md#32-the-cgroup-io-controller), systemd's default `user@.service` ships with `Delegate=pids memory cpu`. Setting `CPUWeight=idle` on a user slice requires no root privileges, no `/etc/systemd` drop-in, and no kernel boot parameters on Linux ≥ 5.15 with systemd ≥ 252.
+2. **Stock rootless Linux desktops already delegate `cpu`.** Unlike the `io` controller required by [`resource-groups.md`](resource-groups.md#1-boundary-and-evidence) and [`io-priority.md`](../reference/io-priority.md#why-no-cgroup-half-ships-in-v1), systemd's default `user@.service` ships with `Delegate=pids memory cpu`. Setting `CPUWeight=idle` on a user slice requires no root privileges, no `/etc/systemd` drop-in, and no kernel boot parameters on Linux ≥ 5.15 with systemd ≥ 252.
 
 ### 1.2 Why `cpu.idle=1` on a host slice rather than in-jail knobs
 
@@ -63,8 +63,8 @@ Two findings from that measurement drive this design:
 
 ### 1.3 Non-goals
 
-- **No host reconfiguration or `sudo`.** Yolo never edits `/etc/systemd`, never writes persistent unit files to `~/.config/systemd/user/`, and never touches `user.slice`, `app.slice`, or `session-*.scope` (matching [`io-priority.md`](io-priority.md#2-non-goals) Non-Goal 2).
-- **No `yolo host` placement.** `yolo host -- <agent>` runs directly in the user's host terminal session and stays out of scope (matching [`io-priority.md`](io-priority.md#11-decision-ledger) `IO-D16`).
+- **No host reconfiguration or `sudo`.** Yolo never edits `/etc/systemd`, never writes persistent unit files to `~/.config/systemd/user/`, and never touches `user.slice`, `app.slice`, or `session-*.scope` (matching [`io-priority.md`](../reference/io-priority.md#non-goals) Non-Goal 2).
+- **No `yolo host` placement.** `yolo host -- <agent>` runs directly in the user's host terminal session and stays out of scope (matching [`io-priority.md`](../reference/io-priority.md#IO-D16) `IO-D16`).
 - **No host `nix-daemon` or keeper throttling.** Host Nix builders run under the shared `nix-daemon` outside the jail's cgroup tree; yolo never reconfigures `nix-daemon`. Likewise, yolo does not move the host launcher or the lightweight jail keeper scope ([`keeper_linux.go`](../../internal/cli/run/keeper_linux.go)) into `yolo-jails.slice`, so launch, attach, teardown, and broker replies stay responsive even when jails saturate every core.
 - **No macOS CPU QoS mechanism in v1.** macOS setups (`podman` on macOS, Apple Container, `seatbelt-self`, `seatbelt-yolo-account`) have no Linux cgroup v2 hierarchy on the host; see [§4](#4-backend-and-platform-parity).
 
@@ -99,7 +99,7 @@ flowchart TD
 The pure planner (choosing whether idle CPU priority is requested, disabled, or superseded by a mapped resource group) is separated from the effectful shell (probing cgroupfs / calling `systemctl --user` and printing any disclosure).
 
 - **Trigger:** Once per fresh Linux Podman container launch, **after** `resolveRuntime` (reusing the already-captured `o.podmanFacts` from `podman info --format json` with zero extra `podman` calls) and **after** `placeOrRefuseResourceGroup` ([`run.go`](../../internal/cli/run/run.go#L263)), and **before** `assembleRunCmd` emits container flags ([`assemble.go`](../../internal/cli/run/assemble.go#L796)).
-- **Attach (`podman exec`):** An attach joins the running container's existing cgroup. It never creates or modifies `yolo-jails.slice` and never migrates a running container. Changing `machine.resources.cpu_priority` applies to **future fresh launches only** (matching [`OQ-RG4`](resource-groups.md#decision-ledger) and [`io-priority.md`](io-priority.md#52-the-launcher-one-decision-per-backend-and-the-disk-it-lands-on)).
+- **Attach (`podman exec`):** An attach joins the running container's existing cgroup. It never creates or modifies `yolo-jails.slice` and never migrates a running container. Changing `machine.resources.cpu_priority` applies to **future fresh launches only** (matching [`OQ-RG4`](resource-groups.md#decision-ledger) and [`io-priority.md`](../reference/io-priority.md#launcher-and-briefings)).
 - **Subprocess bound:** Each `systemctl --user` call uses a 10 s timeout (matching [`keeperspawn.go`](../../internal/cli/run/keeperspawn.go#L786)) and is never retried in a loop on the same launch.
 
 ### 2.3 Failure modes, rootful Podman, and nested jails
@@ -123,7 +123,7 @@ Because background CPU priority is **default-on** and is an advisory responsiven
 
 ### 3.1 Key spelling, default, and scope
 
-Designer choice (reversible by the owner): add **`machine.resources.cpu_priority`** (legacy JSONC canonical path: `resources.cpu_priority`) under `[machine.resources]`, symmetric with `machine.resources.io.priority` ([`io-priority.md`](io-priority.md#4-the-configuration-surface)):
+Designer choice (reversible by the owner): add **`machine.resources.cpu_priority`** (legacy JSONC canonical path: `resources.cpu_priority`) under `[machine.resources]`, symmetric with `machine.resources.io.priority` ([`io-priority.md`](../reference/io-priority.md#configuration-surface)):
 
 ```toml
 # ~/.config/yolo-jail/config.toml (user scope only)
@@ -171,7 +171,7 @@ Because a nested Podman-in-Podman jail forces `--cgroups=disabled` and has no ho
 4. **Graceful degradation:** On a host without user systemd, on rootful Podman, or with `cgroup_manager = "cgroupfs"`, the launch succeeds without `--cgroup-parent=yolo-jails.slice` and prints one non-suppressible disclosure naming the cause and opt-out.
 5. **Resource-group precedence:** A mapped launch leaves CPU priority to the owner's `<stem>.slice` ([OQ-BCP1](#OQ-BCP1)), without rewriting `<stem>.slice`, overriding child `CPUWeight`, or emitting duplicate `--cgroup-parent` flags, and discloses how to set `CPUWeight=idle` on `<stem>.slice`.
 6. **Observability:** `yolo check` reports the read-only CPU priority status on the host and makes zero host probes inside a jail.
-7. **Desktop responsiveness:** Under multi-jail CPU saturation, interactive desktop wakeups preempt jail threads with latency comparable to the 2026-12-08 `YOLO-JAIL-18` measurement while jails still saturate idle cores when the desktop is quiet.
+7. **Desktop responsiveness:** Under multi-jail CPU saturation, interactive desktop wakeups preempt jail threads with latency comparable to the 2026-12-08 desktop measurement while jails still saturate idle cores when the desktop is quiet.
 
 ## Decision Ledger
 

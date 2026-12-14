@@ -94,7 +94,7 @@ Checked with a dev bundle at `0b73f4b65` (`/Users/Shared/yolo/evidence/2026-12-1
 - **The first try stopped at pack staging**, on content outside yolo (`forms-launch.txt`):
   `Packs yolo-packs/matt and mschulkind-oss/tillr both put a different file at
   ~/.pi/agent/extensions/tillr-status.ts`. The owner's dotfiles already carried the fix
-  upstream (`18d246ea1d`, "drop duplicate tillr-status.ts contribution (TILLR-100)"), and the
+  upstream (`18d246ea1d`, "drop duplicate tillr-status.ts contribution …"), and the
   local clone, which is the pack source, had not pulled it. After a pull (`dotfiles-HEAD.txt`),
   it launched.
 - **The second launch exited 0** (`forms-launch-2.txt`):

@@ -5,7 +5,7 @@ status: draft
 stage: DESIGN
 next: "Rule OQ-GSM1, OQ-GSM2, and OQ-GSM3 on declarative storage tiering, cache eviction polarity, and .yolo/durable retention policy"
 tags: [design, storage, goldfish, prune, per-side-paths, durable, disk-footprint]
-summary: "Consolidates YOLO-JAIL-9 and YOLO-JAIL-11 into one good-citizen storage design: user-scope storage tiering to retire manual bind-mount services, zero-side-effect paths/info JSON introspection, host/jail per_side_paths shadow visibility and orphan cleanup, safe yolo durable verbs, and bounded eviction for shared caches and .yolo/durable."
+summary: "Defines a shared good-citizen storage design: user-scope storage tiering to retire manual bind-mount services, zero-side-effect paths/info JSON introspection, host/jail per_side_paths shadow visibility and orphan cleanup, safe yolo durable verbs, and bounded eviction for shared caches and .yolo/durable."
 vantage:
   status-chip: true
 design-audit:
@@ -20,7 +20,7 @@ design-audit:
 
 **Status:** 2026-12-11. Nothing built. Evidence verified at `9f01b7b8e`.
 
-> **In short.** `yolo-jail` currently mixes canonical session history with tens of gigabytes of rebuildable toolchains, shared caches, `per_side_paths` shadows, and `.yolo/durable/` scratch trees under two flat roots, forcing operators onto manual bind-mount services while leaving retired caches and abandoned worktrees unbounded. Separating storage into four Goldfish Good-Citizen tiers, adding zero-side-effect `yolo paths --json` and fast workspace/shadow introspection, and bounding shared caches, orphan shadows, and `.yolo/durable/` closes both `YOLO-JAIL-9` and `YOLO-JAIL-11` under one storage architecture.
+> **In short.** `yolo-jail` currently mixes canonical session history with tens of gigabytes of rebuildable toolchains, shared caches, `per_side_paths` shadows, and `.yolo/durable/` scratch trees under two flat roots, forcing operators onto manual bind-mount services while leaving retired caches and abandoned worktrees unbounded. Separating storage into four Goldfish Good-Citizen tiers, adding zero-side-effect `yolo paths --json` and fast workspace/shadow introspection, and bounding shared caches, orphan shadows, and `.yolo/durable/` addresses these gaps under one storage architecture.
 
 **Why it matters.** On a real multi-workspace host (`terrapin`, measured 2026-12-10 and 2026-12-11), `/forge` hit 90% utilization with 279 GiB under `/forge/workspaces` (including 48 GiB in one workspace's `.yolo/durable/worktrees/`), 25 GiB in `cache/` (including 2.1 GiB from retired `board/bin`), 38.9 GiB of invisible host-side `per_side_paths` build trees on NVMe, and 57 manual OS bind mounts in `/etc/forge-binds.conf` just to keep `.yolo/` off the root drive.
 
@@ -44,17 +44,17 @@ Five constraints bound this design before any owner policy choice:
 
 - **Tier roots are user-scope only ([`GSM-D1`](#GSM-D1)).** Storage-tier paths live exclusively in `~/.config/yolo-jail/config.toml`, read directly from the host user file just like `cache_relocations` ([`relocations.go`](../../internal/config/relocations.go)) and `mise_store`. Workspace configs are jail-editable and must never redirect host bind-mount sources.
 - **No silent cross-filesystem migration ([`GSM-D3`](#GSM-D3)).** Unset tier roots resolve to today's exact paths (`~/.local/share/yolo-jail/` and `<workspace>/.yolo/`). Setting a new tier root affects new launches and does not move existing gigabytes automatically; `yolo check` and launch disclose leftover bytes at the previous path, matching [`CR-D9`](../reference/cache-relocation.md#CR-D9).
-- **No duplicate auto-shadowing design ([`GSM-D8`](#GSM-D8)).** `YOLO-JAIL-11` also raised unconditional `node_modules` auto-shadowing. That decision already lives in [`per-side-shadow-mounts.md`](per-side-shadow-mounts.md) ([OQ-PSM1](per-side-shadow-mounts.md#OQ-PSM1)) and is deliberately not reopened here.
+- **No duplicate auto-shadowing design ([`GSM-D8`](#GSM-D8)).** The operator also raised unconditional `node_modules` auto-shadowing. That decision already lives in [`per-side-shadow-mounts.md`](per-side-shadow-mounts.md) ([OQ-PSM1](per-side-shadow-mounts.md#OQ-PSM1)) and is deliberately not reopened here.
 - **One automatic GC coordinator ([`GSM-D9`](#GSM-D9)).** Any automatic sweep selected by [OQ-GSM2](#OQ-GSM2) or [OQ-GSM3](#OQ-GSM3) joins the single coordinator, retirement fence, and [`P1`–`P6` safety invariants](automatic-store-gc.md#safety-before-recurrence) in [`automatic-store-gc.md`](automatic-store-gc.md) (unknown means retain; no privilege expansion; no second daemon or timer).
-- **Out of scope: `hurld` threshold tuning.** `YOLO-JAIL-9` asked for suggested `~/code/hurld/rules.toml` alert thresholds; that is host telemetry guidance outside the `yolo-jail` repository and belongs in a Flapboard reply rather than this design.
+- **Out of scope: `hurld` threshold tuning.** The operator asked for suggested `~/code/hurld/rules.toml` alert thresholds; that is host telemetry guidance outside the `yolo-jail` repository and belongs with the host administrator rather than this design.
 
 ## 2. What exists today and where it breaks
 
-Four concrete storage and visibility gaps were measured across `terrapin` (`YOLO-JAIL-9`) and `potato-music-lab` (`YOLO-JAIL-11`):
+Four concrete storage and visibility gaps were measured across `terrapin` and `potato-music-lab`:
 
 1. **Flat storage roots force manual OS bind mounts.** Everything machine-wide lives under `paths.GlobalStorage()` (`~/.local/share/yolo-jail/`) in [`paths.go`](../../internal/paths/paths.go), and everything per-workspace lives under `paths.WorkspaceStateDir(ws)` (`<workspace>/.yolo/`). `cache_relocations` ([`cache-relocation.md`](../reference/cache-relocation.md)) only relocates named subdirectories of `cache/`, and `mise_store` only relocates `mise/`. Putting `.yolo/` on `/forge` via OS bind mounts mixes canonical session history (`unified-home/`, `archive/`) with multi-gigabyte rebuildable state (`durable/`, `setups/`, `venv-shadows/`, `logs/`, `nix-roots/`).
 2. **Hardcoded cache allowlist leaks new and retired tool caches.** `PurgeCacheByAge` in [`cachepurge.go`](../../internal/prune/cachepurge.go) only sweeps the 12 names in `CachePurgeDefaultSubdirs` plus opt-in heavy dirs (`ms-playwright`, `huggingface`). On `terrapin`, `/forge/yolo-jail/cache` reached 25 GiB with subdirs outside that list (`stt/models` 3.7 GiB, `tillr/bin` 3.1 GiB, retired `board/bin` 2.1 GiB, `ccache` 1.3 GiB, `comgr` 1.1 GiB, `cargo/registry` 980 MiB).
-3. **No zero-side-effect path introspection, and blind spots in `yolo stores`.** `yolo` has no `yolo paths --json` or `yolo info --json` verb (Goldfish `GOOD-CITIZEN.md`, storage tiering and path reporting). Meanwhile, `yolo stores` ([`inventory.go`](../../internal/cli/stores/inventory.go)) writes a sample ledger by default, walks stores for up to 60s each (taking `2m3s` inside a jail in `YOLO-JAIL-11`), and discovers workspaces only via running runtime containers (`FindYoloWorkspaces`). Stopped workspaces disappear, in-jail `yolo stores` omits `.yolo/durable/`, `.yolo/setups/`, and `venv-shadows/`, and host-side directories hidden behind `per_side_paths` mounts (38.9 GiB across `build*` in `potato-music-lab`) are completely invisible inside the jail.
+3. **No zero-side-effect path introspection, and blind spots in `yolo stores`.** `yolo` has no `yolo paths --json` or `yolo info --json` verb (Goldfish `GOOD-CITIZEN.md`, storage tiering and path reporting). Meanwhile, `yolo stores` ([`inventory.go`](../../internal/cli/stores/inventory.go)) writes a sample ledger by default, walks stores for up to 60s each (taking `2m3s` inside a jail during the host storage measurements), and discovers workspaces only via running runtime containers (`FindYoloWorkspaces`). Stopped workspaces disappear, in-jail `yolo stores` omits `.yolo/durable/`, `.yolo/setups/`, and `venv-shadows/`, and host-side directories hidden behind `per_side_paths` mounts (38.9 GiB across `build*` in `potato-music-lab`) are completely invisible inside the jail.
 4. **Unbounded `venv-shadows/` and `.yolo/durable/` with no agent cleanup verb.** `venvShadowMountArgs` ([`mounts.go`](../../internal/cli/run/mounts.go)) creates backing directories under `<wsState>/venv-shadows/` with no orphan detection when an entry leaves `per_side_paths` and no `yolo prune` section. `.yolo/durable/` has inspection code in [`internal/durable/`](../../internal/durable/report.go) and is exempted beneath its root in [`guardshim.go`](../../internal/entrypoint/guardshim.go), but has no `yolo durable ls` or `yolo durable prune` verb and no retention policy, letting `earwell/.yolo/durable/worktrees/` reach 48 GiB.
 
 ## 3. Baseline architecture (independent of open rulings)
@@ -146,7 +146,7 @@ Ephemeral per-run files remain in `$TMPDIR` (`ephemeral` tier) and are never per
 
 ## 5. Decision Ledger
 
-All `GSM-D*` rows below are **designer's decisions** grounded in `YOLO-JAIL-9`, `YOLO-JAIL-11`, Goldfish `GOOD-CITIZEN.md`, and standing repository invariants; none is an owner ruling, and the owner may overturn any of them.
+All `GSM-D*` rows below are **designer's decisions** grounded in the operator's storage reports, Goldfish `GOOD-CITIZEN.md`, and standing repository invariants; none is an owner ruling, and the owner may overturn any of them.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |

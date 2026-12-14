@@ -635,7 +635,7 @@ Each entry names the open questions that hold it, ordered by priority: live defe
 builds second, cross-cutting architecture and wording third, and low-urgency backlog last.
 
 48. **Live host defect (2026-11-26, ruled 2026-12-07):** [resource groups' binding `io.max` cap on the agent child](../design/resource-groups.md#OQ-RG5)
-    stalled Btrfs commits across the owner's host; ruled Option B (`io.weight` under `io.cost.qos`, coordinated with `sysadmin` via Flapboard `SYSADMIN-2`, not yet built).
+    stalled Btrfs commits across the owner's host; ruled Option B (`io.weight` under `io.cost.qos`, coordinated with the host administrator, not yet built).
 
 49. **Launch defect measured 2026-10-19 (ruled 2026-12-07):** a `Ctrl-C` during provisioning is reported as an
     unwritable log ([OQ-PLW1](../design/provisioning-interrupt.md#OQ-PLW1), ruled Option B, not yet built).

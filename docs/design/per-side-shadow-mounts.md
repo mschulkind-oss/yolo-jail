@@ -24,7 +24,7 @@ vantage:
 
 **Needs your ruling:** [OQ-PSM1](#OQ-PSM1).
 
-**Reads with:** [`per-side-shadow-mounts-plan.md`](per-side-shadow-mounts-plan.md) (the implementation plan's seed, incomplete while [OQ-PSM1](#OQ-PSM1) is open), [`docs/reference/jail-state-separation-design.md`](../reference/jail-state-separation-design.md) (the shipped per-side shadow model), and [`item-idea-93b34d90be.txt`](../intake/item-idea-93b34d90be.txt) (original Flapboard report `YOLO-JAIL-6`).
+**Reads with:** [`per-side-shadow-mounts-plan.md`](per-side-shadow-mounts-plan.md) (the implementation plan's seed, incomplete while [OQ-PSM1](#OQ-PSM1) is open), [`docs/reference/jail-state-separation-design.md`](../reference/jail-state-separation-design.md) (the shipped per-side shadow model), and [`item-idea-93b34d90be.txt`](../intake/item-idea-93b34d90be.txt) (original bind-mount cleanup report).
 
 ---
 

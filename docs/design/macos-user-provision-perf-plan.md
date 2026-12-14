@@ -1,5 +1,5 @@
 ---
-title: "Implementation plan: macos-user provisioning performance (YOLO-JAIL-49)"
+title: "Implementation plan: macos-user provisioning performance"
 date: 2026-12-11
 status: accepted
 stage: DECIDED
@@ -11,7 +11,7 @@ tags: [macos-user, provisioning, perf, tracing, readiness, plan]
 summary: "Tree-grounded implementation plan for macos-user-provision-perf.md: add attribute-bearing foreign child spans in internal/perf, instrument provision steps and parallelize conflict-free _yolo_ready lanes in internal/provision and internal/entrypoint (keeping golden fixtures green), wire guest/host provision perf handoff and fail-closed no-op fast path in internal/macosuser, and run combined targeted package verification."
 ---
 
-# Implementation plan: macos-user provisioning performance (YOLO-JAIL-49)
+# Implementation plan: macos-user provisioning performance
 
 **Status:** 2026-12-11: tasks `t1` (`78557f970`), `t2` (`1936e3346`), and `t3` (`e37ddd152`) have landed; `t4` (combined five-package verification) is pending. **Design:** [`macos-user-provision-perf.md`](macos-user-provision-perf.md).
 

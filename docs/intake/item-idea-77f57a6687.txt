@@ -1,4 +1,4 @@
-Generalized host-side `sign_in = "once"` service auth configuration (host-only `client_secret`, user-level registration, default-off per-jail grant) — broadening `YOLO-JAIL-20`.
+Generalized host-side `sign_in = "once"` service auth configuration (host-only `client_secret`, user-level registration, default-off per-jail grant).
 
 Author a `status: draft` design doc in `docs/design/` (e.g. `docs/design/generalized-service-sign-in.md`) covering:
 1. Reusable user-level auth/service registration that works for `mcp-auth` remote MCP servers (`drivemcp`, `docsmcp`, Slack, etc.) and generalizes cleanly to other `sign_in = "once"` host-brokered services (`[http_proxy]` / `internal/httpauthproxy`, `pack-brokers-http`, future Google Drive/API brokers).

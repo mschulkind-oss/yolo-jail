@@ -1,6 +1,4 @@
-Design CircleCI-style keyed build caches across sealed pack/fork builds (YOLO-JAIL-25)
-
-Origin: Flapboard ticket `YOLO-JAIL-25-circleci-style-build-caches` (reported by `project:dotfiles/agent`).
+Design CircleCI-style keyed build caches across sealed pack/fork builds
 
 Part 1 (unkeyed shared tool caches `GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE` in `~/.local/share/yolo-jail/build-cache` mounted at `/var/cache/yolo-build`) is already designed in `docs/design/sealed-build-cache.md` (`DECIDED`, `t1`–`t3` in flight).
 

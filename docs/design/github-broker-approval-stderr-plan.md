@@ -16,7 +16,7 @@ depends-on:
 **Written against:** `d4170e8d1853a797c598607c68adf503154836ab`, 2026-12-08. Planning only; no
 runtime changed by this document. **Design:**
 [github-broker-approval-stderr.md](github-broker-approval-stderr.md) (`GBA-D1`–`GBA-D3` settled
-as designer decisions from operator request YOLO-JAIL-15 part 3, reversible by the owner).
+as designer decisions from the operator's request, reversible by the owner).
 Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and
 is first to be wrong. Never twist code to match an overtaken plan.
 

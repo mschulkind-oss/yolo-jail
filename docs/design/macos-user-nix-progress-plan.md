@@ -16,7 +16,7 @@ depends-on:
 **Written against:** `0d7eeeff02dd2661be4568c7b88bd5cc06e2b8e9`, 2026-12-11. Planning only; no
 runtime changed by this document. **Design:**
 [macos-user-nix-progress.md](macos-user-nix-progress.md) (`MNP-D1`–`MNP-D4` settled as designer
-decisions from operator request YOLO-JAIL-42, reversible by the owner). Precedence: the design
+decisions from the operator's request, reversible by the owner). Precedence: the design
 wins on behavior; the tree wins on cosmetic facts; this plan is advice and is first to be wrong.
 Never twist code to match an overtaken plan.
 
