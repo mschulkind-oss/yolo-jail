@@ -108,9 +108,20 @@ func brokeredFixtureBlock(t *testing.T, hostExecApproved bool, block string) (o 
 	o.IsTTYStdout = func() bool { return false }
 	o.IsTTYStderr = func() bool { return o.IsTTYStdin() }
 	o.IsMacOS = false
-	// The fixture's daemon (/bin/cp) exits 0 without serving, so readiness polls out its whole
-	// deadline; without this each test waits out the 5 s production default (loopholesruntime.go).
-	o.ServiceReadyTimeout = 300 * time.Millisecond
+	// This daemon is a receipt writer, not a server. Observe its exit before starting
+	// the readiness clock: otherwise the timeout can kill cp before it writes marker.
+	// The guard only fails a hung fixture; receipt completion is the success event.
+	swapSeam(t, &externalServiceReadyWaitHook, func(name string, exited <-chan struct{}) {
+		timer := time.NewTimer(15 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-exited:
+		case <-timer.C:
+			t.Errorf("brokered fixture receipt writer %s did not exit; inspect host-service-%s.log", name, name)
+		}
+	})
+	// No service will become reachable, and the receipt writer has already exited.
+	o.ServiceReadyTimeout = time.Nanosecond
 	return o, buf, marker
 }
 
@@ -488,6 +499,23 @@ func TestATOMLWorkspaceScopeFileNamesTheTOMLFiles(t *testing.T) {
 		t.Skip("the fixture daemon is /bin/cp")
 	}
 	o, buf, marker := brokeredFixture(t)
+	// The receipt must precede readiness, not win a race against its budget. Pin the
+	// fixture's exit handshake at the real spawn call site, with no startup time budget.
+	o.ServiceReadyTimeout = time.Nanosecond
+	waitForReceipt := externalServiceReadyWaitHook
+	waitedForReceipt := false
+	swapSeam(t, &externalServiceReadyWaitHook, func(name string, exited <-chan struct{}) {
+		if waitForReceipt == nil {
+			t.Fatal("brokered fixture has no receipt handshake before readiness")
+		}
+		waitForReceipt(name, exited)
+		select {
+		case <-exited:
+			waitedForReceipt = true
+		default:
+			t.Fatal("brokered fixture returned before its receipt writer exited")
+		}
+	})
 	if err := os.WriteFile(filepath.Join(o.Workspace, paths.WorkspaceConfigTOMLName),
 		[]byte("[install]\nnix = []\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -496,8 +524,14 @@ func TestATOMLWorkspaceScopeFileNamesTheTOMLFiles(t *testing.T) {
 	if !o.checkConfigChanges(gbOn(), "podman") {
 		t.Fatalf("an accepted gate refused:\n%s", buf.String())
 	}
+	if got := config.ApprovedScope(o.Workspace, "gbsrc"); !reflect.DeepEqual(got, []string{"o/r"}) {
+		t.Fatalf("approved scope %v, want the workspace remote", got)
+	}
 	handles := o.startLoopholes("yolo-brokered-toml", "podman", gbOn())
 	t.Cleanup(func() { o.stopLoopholes(handles, hostServiceSocketsDir("yolo-brokered-toml", false), "", "") })
+	if !waitedForReceipt {
+		t.Fatal("spawn skipped the fixture's receipt handshake")
+	}
 	f := readHandedScope(t, marker, buf)
 	if f.ConfigFile != paths.WorkspaceConfigTOMLName || f.LocalFile != paths.WorkspaceLocalConfigTOMLName {
 		t.Fatalf("scope file names %q and %q, want the TOML files", f.ConfigFile, f.LocalFile)
