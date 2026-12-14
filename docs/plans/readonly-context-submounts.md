@@ -70,7 +70,9 @@ retrofit an old frozen entrypoint or its mount namespace.
 
 MEASURED: the nested Linux Podman inherited-bind regression passed, refusing the
 writable child before the agent command. The adjacent read-write context regression
-passed. Targeted parser, session, assembler, canceled-session, and command-snapshot
+passed. Both were rerun successfully against a freshly rebuilt matched bundle of
+the repair including the old-entrypoint attach guard. The runtime reported
+`Host.Security.Rootless=false`, and the launcher ran with euid 0. Targeted parser, session, assembler, canceled-session, and command-snapshot
 tests passed. The first package sweep exposed stale command snapshots and the
 canceled-session ordering issue; both were repaired and their targeted tests passed.
 The initial unshort package sweep also hit an unrelated legacy-config message
