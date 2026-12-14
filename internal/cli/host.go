@@ -110,11 +110,10 @@ Exec flags (yolo host -- ...):
                                 only the granted provider credentials, runs all credential
                                 safety and disclosure checks on stderr, and execs the
                                 command directly. Incompatible with -p / --profile and
-                                --update / -u. Explicit --with-credentials openai-codex
-                                also grants renewable subscription access via
-                                ` + "`yolo openai-auth token`" + ` (JSON token, expiry, account).
+                                --update / -u. As with ordinary host execution, ` + "`all`" + ` or
+                                an explicit openai-codex grant includes renewable access
+                                via ` + "`yolo openai-auth token`" + ` (JSON token, expiry, account).
                                 Requires codex-auth selected; no Codex login/files.
-                                ` + "`all`" + ` does not grant this subscription capability.
   --timing                      Time this launch: record its stages' spans in
                                 the host timing log in ~/.local/share/yolo-jail/logs and
                                 print the table before the command starts, as a jail
@@ -210,8 +209,8 @@ Examples:
   yolo host -p codex -- claude        # claude on your ChatGPT subscription, bridged
   yolo -p bedrock host -- claude      # the same launch, with -p before host
   yolo host --with-credentials zai -- curl ...   # any command, handed zai's key
-  yolo host --with-credentials all -- usage-bar   # every provider's key, keys only
-  yolo host --credentials-only --with-credentials all -- tokenbadger   # host daemon, keys only (skips surfaces, forks, floor)
+  yolo host --with-credentials all -- usage-bar   # all configured credentials, including renewable OpenAI access
+  yolo host --credentials-only --with-credentials all -- tokenbadger   # same grants, skips surfaces, forks, floor
   yolo host -p bedrock --with-credentials zai -- claude   # bedrock, plus zai's key
   eval "$(yolo host env)"             # the same environment, in this shell
   eval "$(yolo host env --with-credentials zai)"   # zai's key, in this shell
@@ -783,7 +782,7 @@ func validateCredentialsOnlyFlags(flags hostExecFlags, cmd []string, errw io.Wri
 		return 2
 	}
 	if flags.profile != "" {
-		fmt.Fprintf(errw, "yolo host: %s cannot be combined with -p / --profile (%q): %s injects provider keys only and selects no agent profile.\n"+
+		fmt.Fprintf(errw, "yolo host: %s cannot be combined with -p / --profile (%q): %s makes provider credentials available and selects no agent profile.\n"+
 			"  Drop -p / --profile, or drop %s to launch with a profile.\n",
 			credentialsOnlyFlag, flags.profile, credentialsOnlyFlag, credentialsOnlyFlag)
 		return 2
@@ -2441,7 +2440,8 @@ func (c *hostComposition) processHolds() (inherited, composed func(string) bool)
 // `--agent` with a -p: an agent's slice on that profile carries its whole provider shape
 // (claude's ANTHROPIC_BASE_URL, and the key again under ANTHROPIC_AUTH_TOKEN), which an
 // eval'ing shell would then hand, undisclosed, to every process it starts (CN-D13). The grant
-// is keys only, and with no -p its script is the ad-hoc slice (hostEnvDefaultAgent). Any one
+// selects no profile; its env script exports keys only, and with no -p uses the ad-hoc slice
+// (hostEnvDefaultAgent). Any one
 // claimant delivers every name of the group, so the first is named.
 func (c *hostComposition) credentialRemedy(claimants []string) string {
 	if c.grant != nil {
@@ -2525,7 +2525,7 @@ func (c *hostComposition) shellGrantAction(claimant string) string {
 
 // grantRemedy is the remedy on a run given --with-credentials (ES-D23): this same run with a
 // claimant added to its grant, `yolo host [-p <typed>] --with-credentials <as typed>,<claimant>
-// -- <cmd>`. A grant is keys only and runs no derive, so the widened run composes whenever this
+// -- <cmd>`. A grant selects no profile and runs no derive, so the widened run composes whenever this
 // one did, and it keeps what the grant already delivered. That is why it is named over a -p,
 // which would replace the typed profile and silently drop the grant. Any one claimant delivers
 // every name of the group, so the first is named.

@@ -115,6 +115,10 @@ func TestCredentialsOnlyRefusesIncompatibleFlags(t *testing.T) {
 			if !strings.Contains(errs, tc.want) {
 				t.Errorf("refusal must name %q:\n%s", tc.want, errs)
 			}
+			if tc.name == "profile" && (strings.Contains(errs, "keys only") ||
+				!strings.Contains(errs, "makes provider credentials available and selects no agent profile")) {
+				t.Errorf("profile refusal must describe credentials without excluding native subscription access:\n%s", errs)
+			}
 		})
 	}
 }

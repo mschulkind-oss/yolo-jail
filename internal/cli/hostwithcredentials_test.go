@@ -311,6 +311,29 @@ func TestHostHelpDocumentsWithCredentials(t *testing.T) {
 	if strings.Contains(out.String(), "HOST ONLY") {
 		t.Errorf("yolo host --help still calls the grant host-only:\n%s", out.String())
 	}
+	// Fold wrapping so these assertions pin meaning rather than indentation.
+	help := strings.Join(strings.Fields(out.String()), " ")
+	for _, stale := range []string{
+		"`all` does not grant this subscription capability",
+		"`all` retains its existing static-provider-key meaning",
+		"every provider's key, keys only",
+		"host daemon, keys only",
+	} {
+		if strings.Contains(help, stale) {
+			t.Errorf("yolo host --help contradicts broad credential grants with %q", stale)
+		}
+	}
+	for _, want := range []string{
+		"`all` includes every configured API key and renewable OpenAI subscription access when openai-codex is configured",
+		"Sources configured later are included on the next launch",
+		"yolo host --with-credentials all -- usage-bar # all configured credentials, including renewable OpenAI access",
+		"yolo host --credentials-only --with-credentials all -- tokenbadger # same grants, skips surfaces, forks, floor",
+		"`host env` only prints static values, not a renewable broker capability",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("yolo host --help must say %q", want)
+		}
+	}
 	for _, want := range []string{"--with-credentials <provider[,provider...]|all>", "renewable OpenAI subscription",
 		"A jail launch\n                                takes the same flag",
 		`eval "$(yolo host env --with-credentials all)"`,
