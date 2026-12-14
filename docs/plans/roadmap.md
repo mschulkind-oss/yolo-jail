@@ -9,7 +9,7 @@ vantage:
 
 # Roadmap
 
-**Reconciled:** 2026-12-13.
+**Reconciled:** 2026-12-14.
 
 This page owns the order in which open work is taken up, and why. Document order is priority order — both for
 Vantage and for `tillr`. Each linked document owns its own state, next step, and gates; read it before starting,
@@ -189,7 +189,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [OQ-SDA3](../design/shared-data-artifacts.md#OQ-SDA3) (copy-on-write fallback when cloning is
     unavailable) before expanding [the companion plan seed](../design/shared-data-artifacts-plan.md).
 
-19. **In-jail Tier 2 cold-storage control for workspace durable artifacts**: give workspace agents direct, safe control to move cold multi-GiB artifacts (such as Android SDKs or emulator images) between Tier 1 (`$YOLO_DURABLE_DIR`) and Tier 2 cold storage without manual host relocation, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and [shared data artifacts](../design/shared-data-artifacts.md). First stop: specify the workspace cold-tier mount or `yolo durable` tiering verb and host-side tier mapping.
+19. **In-jail Tier 2 cold-storage control and non-btrfs local scratch (`ionice`) for workspace artifacts**: give workspace agents direct, safe control to move cold multi-GiB artifacts (such as Android SDKs or emulator images) between Tier 1 (`$YOLO_DURABLE_DIR`) and Tier 2 cold storage without manual host relocation, and support a dedicated non-btrfs Tier-2 local scratch mount plus `ionice` inside the jail, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and [shared data artifacts](../design/shared-data-artifacts.md). First stop: specify the workspace cold-tier/scratch mount or `yolo durable` tiering verb and host-side tier mapping.
 
 20. **Isolate agent session histories from regeneratable `.yolo/` state and tier large durable blobs**: establish an authoritative taxonomy separating irreplaceable agent session histories from regeneratable binaries, caches, and setup state inside `.yolo/`, move session histories into a dedicated backup-friendly root, auto-tag regeneratable subdirs with `CACHEDIR.TAG` / `.nobackup`, and route multi-GiB `.yolo/durable/` blobs (such as VM disk images) to Tier 2 storage, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and in-jail Tier 2 cold-storage control. First stop: inventory every agent pack's session-history vs. regeneratable paths across `.yolo/setups/`, `.yolo/unified-home/`, and `.yolo/home/`.
 
@@ -492,6 +492,20 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 73. **Pilot headless, event-driven roadmap-sync mode with `tillr`**: co-design and pilot a generic, zero-polling background roadmap-sync runner (inbound external-ticket events -> `docs/plans/roadmap.md` triage/sync + `vantage-check` + `origin/main` push; outbound `git.push` events -> `git pull --ff-only origin main` + commit-to-item reconciliation), running alongside `tillr-drain`/`tillr-view` without a foreground whale session. First stop: align with `tillr` on the `git.push` event source and serialized `docs/plans/roadmap.md` rebase/push contract.
 
+74. **`macos-user` warm-relaunch budget (`home-overlay` copy elimination, lock-before-prep, and background fork rebuilds)**: drive warm `seatbelt-self` relaunches down from ~88 s by eliminating the per-launch `home-overlay` build/stage/install triple copy (digest-keyed reuse), acquiring the workspace launch lock before spending ~22 s on redundant preparation when a second launch collides, and delivering the last-good fork/extension build immediately while rebuilding updates in the background.
+
+75. **Portable mounted-file paths in `[env.set]` across Podman and Seatbelt**: expand `$YOLO_CONTEXT_DIR` (or a setup-neutral context-mount variable) in `[env.set]` values so env vars referencing mounted host files work portably on both Linux Podman (`/ctx/...`) and macOS Seatbelt (where `/ctx` does not exist).
+
+76. **Keep config-migration backups out of tracked repository roots**: store `yolo config migrate`'s `.pre-migrate` backup under `.yolo/` (or host state) instead of writing `yolo-jail.jsonc.pre-migrate` into the workspace root and leaving `git status` dirty.
+
+77. **`git-broker` pack-store push resilience**: handle pushes when the pack store does not yet hold the remote commit (fetch/refresh or return a concrete recovery step instead of failing with `'not checked out in the pack store'`).
+
+78. **Surface running fork/capture commit and build status inside the jail**: expose the active fork/capture revision and any skipped or failed background build status in the jail environment/diagnostics so agents can tell which build they are running.
+
+79. **Update stale `yolo config diff`/`reset` hints to `yolo surface` and auto-prune redundant captures**: replace remaining `yolo config diff`/`reset` advice strings with `yolo surface` and automatically prune superseded redundant capture entries.
+
+80. **Broker-backed inference tokens for host daemons (`--credentials-only`)**: extend `yolo host` (or `<broker>-auth` token helpers) so host-side daemons can obtain short-lived broker-backed Claude/Codex/Copilot access tokens without direct credential files.
+
 ## v0.23: Security audit, test overhaul, and anti-slop Layer 2
 
 Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
@@ -591,6 +605,10 @@ or opportunistic filler when higher-milestone lanes are idle.
 
 40. [One login per machine (`ULS-D1`–`ULS-D3`)](../reference/agent-credentials.md#managed-host-credential-views-host_shared_credentials) —
     built and graduated; live login/refresh turns remain unmeasured.
+
+41. **Named execution environments (virtualenvs) and generated shims**: declare reusable named environments (`[envs.<name>]` with packs, tools, and scopes) in user config and generate host/jail shims for them.
+
+42. **macOS `seatbelt-self` `ps %mem`/`rss` entitlement investigation**: explore whether a safe entitlement or host-side read-only view can restore per-process `%mem`/`rss` visibility under `seatbelt-self` for in-jail memory monitoring.
 
 41. [Image paste (`PA-D1`–`PA-D16`)](../reference/image-paste.md#decision-ledger) (built and graduated;
     macOS and real-terminal measurements M1–M6 remain in item 73) and herdr integrations —
