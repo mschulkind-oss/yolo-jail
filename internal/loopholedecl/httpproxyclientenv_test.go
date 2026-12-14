@@ -35,6 +35,8 @@ func TestHTTPProxyClientEnvDeclaration(t *testing.T) {
 		{"wrong value type", `token = "FIXTURE_TOKEN"`, `token = 7`},
 		{"invalid name", `url = "FIXTURE_URL"`, `url = "BAD-NAME"`},
 		{"reserved name", `token = "FIXTURE_TOKEN"`, `token = "YOLO_SERVICE_OTHER_TOKEN"`},
+		{"shell path collision", `token = "FIXTURE_TOKEN"`, `token = "PATH"`},
+		{"shell startup collision", `url = "FIXTURE_URL"`, `url = "BASH_ENV"`},
 		{"duplicate name", `token = "FIXTURE_TOKEN"`, `token = "FIXTURE_URL"`},
 		{"unknown field", `token = "FIXTURE_TOKEN"`, "token = \"FIXTURE_TOKEN\"\nother = \"X\""},
 		{"requires grant", "[[grants]]\nkind = \"use\"\ntext = \"use fixture\"\n", ""},

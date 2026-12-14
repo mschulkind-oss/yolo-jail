@@ -1006,7 +1006,8 @@ token = "EXAMPLE_TOKEN"
 ```
 
 This optional table requires `caller_token = true`, a nonempty `listen` and a declared
-grant. Both variable names must be valid, distinct and outside `YOLO_`. The selected
+grant. Both variable names must be valid, distinct and outside `YOLO_`; shell startup, path
+and identity variables such as `PATH`, `BASH_ENV` and `HOME` are reserved. The selected
 service must be granted and actually served; otherwise neither variable is published.
 The URL uses the actual allocated address, and the token is the running adapter's local
 capability, including on attach. No upstream credential or host token-file path is

@@ -105,7 +105,8 @@ token = "FLAPBOARD_TOKEN"
 ```
 
 Both names must be valid, distinct environment variable names outside the reserved
-`YOLO_` namespace. A listener, caller authentication and at least one declared grant are
+`YOLO_` namespace; shell startup/path/identity names such as `PATH`, `BASH_ENV` and
+`HOME` are reserved. A listener, caller authentication and at least one declared grant are
 required. The launch publishes the pair only when the selected service holds a grant
 and actually serves an adapter in a confined runtime. An unselected, ungranted, unserved
 or inherited service publishes neither variable. Ordinary direct `yolo host` discovery

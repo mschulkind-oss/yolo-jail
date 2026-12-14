@@ -62,7 +62,7 @@ func checkDecoded(t *testing.T, who string, data []byte, m *Manifest) {
 			t.Fatalf("%s accepted http_proxy with transport %q", who, m.Transport)
 		}
 		if env := m.HTTPProxy.ClientEnv; env != nil {
-			if !m.HTTPProxy.CallerToken || m.HTTPProxy.Listen == "" || len(m.Grants) == 0 || env.URL == env.Token || !envVarNameRE.MatchString(env.URL) || !envVarNameRE.MatchString(env.Token) || strings.HasPrefix(env.URL, "YOLO_") || strings.HasPrefix(env.Token, "YOLO_") {
+			if !m.HTTPProxy.CallerToken || m.HTTPProxy.Listen == "" || len(m.Grants) == 0 || env.URL == env.Token || !validHTTPProxyClientEnvName(env.URL) || !validHTTPProxyClientEnvName(env.Token) {
 				t.Fatalf("%s accepted invalid client_env", who)
 			}
 		}

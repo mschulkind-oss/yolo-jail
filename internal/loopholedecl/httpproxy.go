@@ -161,8 +161,8 @@ func parseHTTPProxy(manifestPath string, raw any) (*HTTPProxy, error) {
 		readName := func(key string) (string, error) {
 			raw, _ := env.Get(key)
 			name, ok := raw.(string)
-			if !ok || !envVarNameRE.MatchString(name) || strings.HasPrefix(name, "YOLO_") {
-				return "", Errorf("%s: http_proxy.client_env.%s must name a valid non-YOLO_ environment variable; change the declaration", manifestPath, key)
+			if !ok || !validHTTPProxyClientEnvName(name) {
+				return "", Errorf("%s: http_proxy.client_env.%s must name a valid client environment variable, not YOLO_ or a shell identity/path variable; change the declaration", manifestPath, key)
 			}
 			return name, nil
 		}
@@ -252,4 +252,16 @@ func validateHTTPProxySettings(manifestPath string, hp *HTTPProxy, settings []Se
 		}
 	}
 	return nil
+}
+
+// A client-discovery projection must not replace shell startup or identity state.
+func validHTTPProxyClientEnvName(name string) bool {
+	if !envVarNameRE.MatchString(name) || strings.HasPrefix(name, "YOLO_") {
+		return false
+	}
+	switch name {
+	case "HOME", "PATH", "SHELL", "ENV", "BASH_ENV", "PWD", "OLDPWD", "UID", "EUID", "USER", "LOGNAME", "SHLVL":
+		return false
+	}
+	return true
 }
