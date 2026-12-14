@@ -253,6 +253,9 @@ func drainHeadlessBrowserStderr(cmd *exec.Cmd, done <-chan struct{}, readErr fun
 // browserGroupExitWatching marks an armed exit-event wait for deterministic fixture tests.
 var browserGroupExitWatching = func() {}
 
+// browserGroupCensusRead pauses after a process census, before inspecting its members.
+var browserGroupCensusRead = func(pgid int) {}
+
 // stopHeadlessBrowserProcess reaps the launched leader only after its inherited
 // stderr writers finish. The drain callback also lets lifecycle tests release a
 // deliberately late descendant at this exact shutdown boundary.

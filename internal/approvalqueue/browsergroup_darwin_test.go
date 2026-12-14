@@ -15,24 +15,44 @@ import (
 // adopting any other test's children.
 func waitBrowserGroupExit(pgid int) error {
 	deadline := time.Now().Add(guard)
+	knownDead := make(map[int]unix.Timeval)
 	for {
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("browser group %d did not exit within %s", pgid, guard)
+		}
 		rows, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", pgid)
 		if err != nil {
 			return err
 		}
+		browserGroupCensusRead(pgid)
 		kq, err := unix.Kqueue()
 		if err != nil {
 			return err
 		}
+		transition := false
 		var changes []unix.Kevent_t
 		for _, row := range rows {
-			if int(row.Eproc.Pgid) == pgid && row.Proc.P_stat != 5 && row.Proc.P_stat != 6 {
+			if int(row.Eproc.Pgid) != pgid {
+				continue
+			}
+			if row.Proc.P_stat == 5 || row.Proc.P_stat == 6 {
+				pid := int(row.Proc.P_pid)
+				if birth, known := knownDead[pid]; !known || birth != row.Proc.P_starttime {
+					transition = true
+					knownDead[pid] = row.Proc.P_starttime
+				}
+			} else {
 				changes = append(changes, unix.Kevent_t{Ident: uint64(row.Proc.P_pid), Filter: unix.EVFILT_PROC,
 					Flags: unix.EV_ADD | unix.EV_ONESHOT, Fflags: unix.NOTE_EXIT})
 			}
 		}
 		if len(changes) == 0 {
 			unix.Close(kq)
+			if transition {
+				// First-observed dead members cannot prove that their last
+				// children were included in this census.
+				continue
+			}
 			return nil
 		}
 		if _, err := unix.Kevent(kq, changes, nil, nil); err != nil {

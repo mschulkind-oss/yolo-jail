@@ -3,6 +3,7 @@ package approvalqueue
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -19,6 +20,25 @@ const browserFixtureProcessEnv = "APPROVALQUEUE_BROWSER_FIXTURE_PROCESS"
 // releases it. No sleep or shutdown-speed assumption arranges this ordering.
 func TestBrowserFixtureProcess(t *testing.T) {
 	switch os.Getenv(browserFixtureProcessEnv) {
+	case "fork-after-census":
+		var b [1]byte
+		if _, err := os.NewFile(3, "release").Read(b[:]); err != nil {
+			os.Exit(7)
+		}
+		cmd := exec.Command(os.Args[0], "-test.run=^TestBrowserFixtureProcess$")
+		cmd.Env = replaceEnv(os.Environ(), browserFixtureProcessEnv, "forked-writer")
+		cmd.ExtraFiles = []*os.File{os.NewFile(3, "release"), os.NewFile(4, "ready")}
+		if err := cmd.Start(); err != nil {
+			os.Exit(8)
+		}
+		os.Exit(0)
+	case "forked-writer":
+		if _, err := fmt.Fprintln(os.NewFile(4, "ready"), os.Getpid()); err != nil {
+			os.Exit(9)
+		}
+		fallthrough
+	case "writer":
+		browserFixtureWriteProfile()
 	case "leader":
 		cmd := exec.Command(os.Args[0], "-test.run=^TestBrowserFixtureProcess$")
 		cmd.Env = replaceEnv(os.Environ(), browserFixtureProcessEnv, "writer")
@@ -28,27 +48,29 @@ func TestBrowserFixtureProcess(t *testing.T) {
 			os.Exit(2)
 		}
 		os.Exit(0) // Deliberately does not wait for its descendant.
-	case "writer":
-		release := os.NewFile(3, "release")
-		_, _ = io.WriteString(os.Stderr, "writer ready\n")
-		var b [1]byte
-		if _, err := release.Read(b[:]); err != nil {
-			os.Exit(3)
-		}
-		if os.Getenv("BROWSER_FIXTURE_SILENT") == "1" {
-			os.Stderr.Close()
-			if _, err := release.Read(b[:]); err != nil {
-				os.Exit(6)
-			}
-		}
-		if err := os.MkdirAll(filepath.Join(os.Getenv("BROWSER_FIXTURE_PROFILE"), "Default"), 0700); err != nil {
-			os.Exit(4)
-		}
-		if err := os.WriteFile(os.Getenv("BROWSER_FIXTURE_WRITTEN"), b[:], 0600); err != nil {
-			os.Exit(5)
-		}
-		os.Exit(0)
 	}
+}
+
+func browserFixtureWriteProfile() {
+	release := os.NewFile(3, "release")
+	_, _ = io.WriteString(os.Stderr, "writer ready\n")
+	var b [1]byte
+	if _, err := release.Read(b[:]); err != nil {
+		os.Exit(3)
+	}
+	if os.Getenv("BROWSER_FIXTURE_SILENT") == "1" {
+		os.Stderr.Close()
+		if _, err := release.Read(b[:]); err != nil {
+			os.Exit(6)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(os.Getenv("BROWSER_FIXTURE_PROFILE"), "Default"), 0700); err != nil {
+		os.Exit(4)
+	}
+	if err := os.WriteFile(os.Getenv("BROWSER_FIXTURE_WRITTEN"), b[:], 0600); err != nil {
+		os.Exit(5)
+	}
+	os.Exit(0)
 }
 
 func TestBrowserCleanupDrainsLateDescendantBeforeReapingLeader(t *testing.T) {
