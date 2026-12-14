@@ -82,13 +82,19 @@ Exec flags (yolo host -- ...):
                                 --profile=<name>; a value flag with no value is refused
                                 (exit 2), as in a jail.
   --with-credentials <provider[,provider...]|all>
-                                GRANT the wrapped command the named providers' claimed
-                                env_sources credentials, this launch only. KEYS ONLY: no
-                                profile is selected and nothing is re-pointed (no base
-                                URL, no model). ` + "`all`" + ` is every composed provider that claims
-                                a value in env_sources. Repeatable; also
+                                GRANT the wrapped command the named providers'
+                                credentials through supported native mechanisms, this
+                                launch only. No profile is selected and nothing is
+                                re-pointed (no base URL, no model). ` + "`all`" + ` includes every
+                                configured API key and renewable OpenAI subscription
+                                access when openai-codex is configured. Sources configured
+                                later are included on the next launch. Use explicit names
+                                for narrower access. Repeatable; also
                                 --with-credentials=<list>. It combines with -p: an agent
-                                keeps its profile and also receives the granted keys.
+                                keeps its profile and receives the granted credentials.
+                                OpenAI access uses ` + "`yolo openai-auth token`" + ` in the child;
+                                no refresh/ID tokens are exported. ` + "`host env`" + ` only prints
+                                static values, not a renewable broker capability.
                                 Every run names what it granted, by name, never by value,
                                 and everything the command starts inherits it. An
                                 unknown provider refuses, naming the known ones; a named
@@ -999,6 +1005,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 		}, hostServicesStart, flags.resolved)
 		return true
 	})
+	launch.enableAccessTokenGrant()
 	trace.recordComposition(launch, flags.profile)
 	// THE repo_instructions MODE at this notch (hostrepoinstructions.go), before the argv rewrite below.
 	applyHostRepoInstructions(launch, cmd[0], errw)
@@ -1149,7 +1156,12 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	}
 	// NO WORKSPACE SKILLS LAYER AT THE HOST (docs/reference/agent-briefings.md WS-D24, the owner's
 	// ruling of 2026-11-07): a host launch writes nothing into the workspace for skills.
-	environ := launch.childEnviron(childPath)
+	environ, stopAccess, err := hostAccessTokenEnvironment(launch, launch.childEnviron(childPath), errw)
+	if err != nil {
+		fmt.Fprintf(errw, "yolo host: cannot start renewable OpenAI access-token broker; run `yolo openai-auth status` on the host and retry: %v\n", err)
+		return 1
+	}
+	defer stopAccess()
 	// THE CLAUDE CREDENTIAL VIEW AT THE HOST (CL-D27, hostclaudeview.go), behind the jails' own
 	// switch and off by default: set in environ here, so the exec and the resident path below
 	// both carry it.
@@ -1400,9 +1412,7 @@ func hostLaunchCredentialsOnly(flags hostExecFlags, cmd []string, errw io.Writer
 		return true
 	})
 	trace.recordComposition(launch, "")
-	if launch.grant != nil {
-		launch.grant.openAIAccess = slices.Contains(strings.Split(launch.grant.spelled, ","), "openai-codex")
-	}
+	launch.enableAccessTokenGrant()
 
 	sp := trace.span("host.preflight")
 	if rc := hostPreflightCredentialsOnly(launch, errw); rc != 0 {
@@ -2226,23 +2236,33 @@ type hostGrant struct {
 	// spelled is the request as typed, comma-joined, for the disclosure to quote back.
 	spelled string
 	// providers is every provider the grant hands the command, sorted: the named ones, plus
-	// every one claiming an env_sources value when `all` was among the names.
+	// every supported configured source when `all` was among the names.
 	providers []string
-	// openAIAccess is set only by the credentials-only launch for an explicit
-	// openai-codex grant; `all` never widens into subscription-token authority.
+	// openAIAccess is set by host execution for a resolved OpenAI grant.
+	// Environment serialization never starts a launch-owned broker.
 	openAIAccess bool
 }
 
 // resolveHostGrant resolves a --with-credentials request over the launch's composed provider
 // table and its hydrated env_sources, through packload.ResolveGrant, the resolver a jail launch
-// reads the same flag with (so one request means one thing at every notch). A name the table does
+// reads the same flag with. Host execution adds its supported native doorway. A name the table does
 // not hold REFUSES, naming the known ones, because a typo that silently granted nothing would read
-// as "the provider has no key". `all` is every provider that claims a name env_sources holds
-// (packload.ClaimingProviders, the gate's own claim model), and it may stand beside names.
+// as "the provider has no key". `all` includes claimed env values and the supported
+// OpenAI doorway when its provider is configured, and it may stand beside names.
 func resolveHostGrant(req *hostGrantRequest, providers, envSources *jsonx.OrderedMap) (*hostGrant, error) {
 	granted, err := packload.ResolveGrant(req.names, providers, envSources)
 	if err != nil {
 		return nil, err
+	}
+	// The shared resolver handles claimed env values. Host execution also has a
+	// supported native OpenAI access doorway; select it from the composed table,
+	// never from an ambient credential file or an unselected pack.
+	if slices.Contains(req.names, packload.GrantAll) && providers != nil {
+		if _, configured := providers.Get("openai-codex"); configured {
+			granted = append(granted, "openai-codex")
+			slices.Sort(granted)
+			granted = slices.Compact(granted)
+		}
 	}
 	return &hostGrant{spelled: strings.Join(req.names, ","), providers: granted}, nil
 }
@@ -2260,11 +2280,11 @@ func (c *hostComposition) grantLines() []string {
 		cmd := shquote.Quote(c.command)
 		subject, heirs, owner = cmd+" receives", "every process "+cmd+" starts", cmd
 	}
-	header := fmt.Sprintf("Credential grant (%s %s): %s the granted providers' claimed "+
-		"env_sources values, keys only — the grant selects no profile and re-points nothing, "+
+	header := fmt.Sprintf("Credential grant (%s %s): %s the granted providers' credentials "+
+		"through supported native mechanisms — the grant selects no profile and re-points nothing, "+
 		"and %s inherits them", withCredentialsFlag, c.grant.spelled, subject, heirs)
 	if c.profile != "" {
-		header += fmt.Sprintf("; %s keeps its %s profile, and the grant only adds keys beside it",
+		header += fmt.Sprintf("; %s keeps its %s profile, and the grant only adds credentials beside it",
 			owner, c.profile)
 	}
 	lines := []string{header}
@@ -2272,11 +2292,12 @@ func (c *hostComposition) grantLines() []string {
 		return append(lines, packload.GrantProviderLines(nil)...)
 	}
 	providerLines := packload.GrantProviderLines(c.scope.GrantedTo(c.agent))
-	if c.grant.openAIAccess {
-		for i, line := range providerLines {
-			if strings.HasPrefix(line, "  openai-codex:") {
-				providerLines[i] = strings.Replace(line, "nothing granted", "no static credentials", 1)
-				providerLines[i] += "; renewable access-token capability (no refresh/ID tokens)"
+	for i, line := range providerLines {
+		if strings.HasPrefix(line, "  openai-codex:") {
+			if c.grant.openAIAccess {
+				providerLines[i] = "  openai-codex: renewable access-token capability (no refresh/ID tokens)"
+			} else {
+				providerLines[i] = "  openai-codex: renewable access requires a child launch; use `yolo host --with-credentials openai-codex -- <command>` instead of `host env`"
 			}
 		}
 	}
@@ -4388,7 +4409,7 @@ func hostEnv(args []string, out, errw io.Writer) int {
 		// profile the caller does want.
 		//
 		// A TYPED -p KEEPS THE VERB'S DEFAULT (ES-D21): `yolo host env -p zai` is claude's zai
-		// slice, and the grant only adds keys beside it. Flipping to bash there would drop the
+		// slice, and the grant only adds credentials beside it. Flipping to bash there would drop the
 		// shape the -p asked for, which is not additive.
 		agent = hostEnvDefaultAgent(grant != nil, profile)
 	}

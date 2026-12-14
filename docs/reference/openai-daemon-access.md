@@ -22,9 +22,16 @@ yolo host --credentials-only --with-credentials openai-codex -- tokenbadger
 
 `codex-auth` installs no agent. Its provider identity is `openai-codex`; `codex` is
 the profile alias, not the spelling of this grant. The grant does not select a
-profile or start an agent. `all` retains its existing static-provider-key meaning;
-name `openai-codex` explicitly to grant subscription access-token acquisition.
-Other static-key grants can be combined in the same comma-separated list.
+profile or start an agent. `--with-credentials all` grants all configured authentication
+sources through their supported native mechanisms: configured API keys still reach the
+child as environment values, and configured `openai-codex` supplies renewable access-token
+acquisition. This applies to ordinary `yolo host --with-credentials all -- <command>`
+execution too; `--credentials-only` only skips environment preparation. Sources configured
+later are included on the next launch. Use explicit source names for narrower access.
+The historical `all,openai-codex` spelling is accepted and deduplicated, but is redundant.
+
+`yolo host env` only serializes environment values. It starts no broker and cannot provide
+a renewable capability to an eval'ing shell. Launch the consumer with `yolo host` instead.
 
 Inside that process or its children, run:
 
@@ -89,7 +96,10 @@ This is an unconfined host path: mode-0600 Unix sockets exclude other users, not
 host processes already running as the same user. The explicit grant is a launch
 contract, not a sandbox against that user, who already owns the credential store.
 The supported consumer API does not require or authorize credential-file reads.
-Claude and Copilot token-export interfaces are not part of this feature.
+Claude and Copilot have declared brokers for their native agent routes, but no supported
+access-token-only interface for arbitrary host daemons. This grant does not export their
+credential stores or add such an interface. Jail grants still use their declared in-jail
+service routes; this host daemon capability is not published by a jail grant.
 
 ## Implementation and verification
 

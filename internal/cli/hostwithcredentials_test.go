@@ -104,7 +104,7 @@ func TestWithCredentialsAllIsEveryProviderClaimingAValue(t *testing.T) {
 func TestWithCredentialsIsDisclosedByNameNeverByValue(t *testing.T) {
 	_, errs := hostGateLaunchWith(t, wcConfig, wcShell(nil), []string{"--with-credentials", "zai"}, "bash")
 	for _, want := range []string{"yolo host: Credential grant (--with-credentials zai): bash receives",
-		"keys only", "re-points nothing", "every process bash starts inherits them", "  zai: ZAI_API_KEY"} {
+		"supported native mechanisms", "re-points nothing", "every process bash starts inherits them", "  zai: ZAI_API_KEY"} {
 		if !strings.Contains(errs, want) {
 			t.Errorf("the grant's disclosure must say %q:\n%s", want, errs)
 		}
@@ -311,7 +311,7 @@ func TestHostHelpDocumentsWithCredentials(t *testing.T) {
 	if strings.Contains(out.String(), "HOST ONLY") {
 		t.Errorf("yolo host --help still calls the grant host-only:\n%s", out.String())
 	}
-	for _, want := range []string{"--with-credentials <provider[,provider...]|all>", "KEYS ONLY",
+	for _, want := range []string{"--with-credentials <provider[,provider...]|all>", "renewable OpenAI subscription",
 		"A jail launch\n                                takes the same flag",
 		`eval "$(yolo host env --with-credentials all)"`,
 		// -p's own help names the grant as the one route to an ad-hoc command (OQ-NC5).

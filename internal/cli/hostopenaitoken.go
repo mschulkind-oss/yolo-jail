@@ -12,8 +12,15 @@ import (
 
 var startHostOpenAIAccess = openaiauthhost.StartAccess
 
-// hostAccessTokenEnvironment adds a restricted, launch-owned broker only for an
-// explicit subscription-provider grant. `all` retains its static-key meaning.
+// enableAccessTokenGrant is execution-only: an env dump owns no child lifetime.
+func (c *hostComposition) enableAccessTokenGrant() {
+	if c.grant != nil {
+		c.grant.openAIAccess = slices.Contains(c.grant.providers, "openai-codex")
+	}
+}
+
+// hostAccessTokenEnvironment adds the restricted launch-owned native doorway for
+// a granted subscription, whether selected by name or by all.
 func hostAccessTokenEnvironment(c *hostComposition, env []string, errw io.Writer) ([]string, func(), error) {
 	// Credentials-only does not inherit a parent launch's operator socket.
 	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, openauthclient.HostSocketEnv+"=") })
