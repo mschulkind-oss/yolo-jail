@@ -20,7 +20,7 @@ func RunToken(args []string, getenv func(string) string, stdout, stderr io.Write
 	}
 	socket := getenv(AccessSocketEnv)
 	if socket == "" {
-		fmt.Fprintln(stderr, "yolo openai-auth token: no renewable OpenAI capability. Launch the consumer with `yolo host --credentials-only --with-credentials openai-codex -- <command>` (select `codex-auth` with `yolo pack add codex-auth --user` first).")
+		fmt.Fprintln(stderr, "yolo openai-auth token: no renewable OpenAI capability. Launch the consumer with `yolo host --credentials-only --with-credentials openai-codex -- <command>` (select `codex-auth` with `yolo pack add codex-auth` first).")
 		return 1
 	}
 	view, err := RequestAccessTokenUnix(socket, io.Discard)

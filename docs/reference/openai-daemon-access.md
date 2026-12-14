@@ -7,10 +7,10 @@ new login store. It uses the same canonical OpenAI broker state and refresh lock
 
 ## Supported consumer interface
 
-Select the subscription pack once, if it is not already selected:
+On the host, select the subscription pack once in your user config, if it is not already selected:
 
 ```sh
-yolo pack add codex-auth --user
+yolo pack add codex-auth
 yolo config check
 ```
 

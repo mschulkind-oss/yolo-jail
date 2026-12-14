@@ -24,6 +24,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauthdaemon"
+	"github.com/mschulkind-oss/yolo-jail/internal/openauthclient"
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
@@ -134,7 +135,7 @@ func TestOperatorImportsThenLogsOutTheMachineWideGrant(t *testing.T) {
 	}
 }
 
-// The verb refuses what it cannot do, and answers with the three subcommands that exist rather
+// The verb refuses what it cannot do, and answers with the subcommands that exist rather
 // than with a client-level "unknown command".
 func TestOperatorRefusalsNameTheVerbsThatExist(t *testing.T) {
 	ensure, _ := operatorDaemon(t)
@@ -144,7 +145,7 @@ func TestOperatorRefusalsNameTheVerbsThatExist(t *testing.T) {
 	}{
 		{"no args", nil},
 		{"unknown", []string{"replace"}},
-		{"a jail verb", []string{"token"}},
+		{"interactive jail login", []string{"login"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -162,6 +163,21 @@ func TestOperatorRefusalsNameTheVerbsThatExist(t *testing.T) {
 	if rc := runOperator([]string{"import"}, ensure, &stdout, &stderr); rc != 2 ||
 		!strings.Contains(stderr.String(), "--from") {
 		t.Errorf("import with no --from: rc = %d, stderr = %q", rc, stderr.String())
+	}
+}
+
+func TestOperatorTokenUsesRestrictedCapabilityWithoutStartingPrivateDaemon(t *testing.T) {
+	t.Setenv(openauthclient.AccessSocketEnv, "")
+	ensure := func(io.Writer) (string, func(), error) {
+		t.Fatal("token must not start an operator daemon")
+		return "", nil, nil
+	}
+	var stdout, stderr bytes.Buffer
+	if rc := runOperator([]string{"token"}, ensure, &stdout, &stderr); rc != 1 || stdout.Len() != 0 {
+		t.Fatalf("missing capability: rc=%d stdout=%q stderr=%q", rc, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "--credentials-only --with-credentials openai-codex") {
+		t.Fatalf("missing supported grant remedy: %s", stderr.String())
 	}
 }
 

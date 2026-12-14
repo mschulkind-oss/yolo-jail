@@ -49,6 +49,19 @@ func TestCredentialsOnlyGrantsRenewableOpenAITokenSocket(t *testing.T) {
 	}
 }
 
+func TestOpenAIAuthTokenIsDiscoverableInPublicCatalog(t *testing.T) {
+	rc, out, errs := captureDispatchRC(t, []string{"docs"})
+	if rc != 0 {
+		t.Fatalf("docs rc=%d: %s", rc, errs)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "openai-auth") && strings.Contains(line, "token") {
+			return
+		}
+	}
+	t.Fatalf("public command catalog does not advertise OpenAI token acquisition:\n%s", out)
+}
+
 func TestOpenAIAuthTokenRefusesWithoutLaunchGrant(t *testing.T) {
 	t.Setenv(openauthclient.AccessSocketEnv, "")
 	rc, out, errs := captureDispatchRC(t, []string{"openai-auth", "token"})

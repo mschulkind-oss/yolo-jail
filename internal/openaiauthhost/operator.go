@@ -99,9 +99,6 @@ host's PRIVATE credential socket and are unavailable from inside a jail.`
 // every other client call. Composing the request here instead would be a second client, and
 // the first thing it would drift on is which door it dials.
 func RunOperator(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "token" {
-		return openauthclient.RunToken(args[1:], os.Getenv, stdout, stderr)
-	}
 	return runOperator(args, func(w io.Writer) (string, func(), error) { return startPrivate(w, invokedExec, "") },
 		stdout, stderr)
 }
@@ -116,6 +113,8 @@ func runOperator(args []string, ensure func(io.Writer) (string, func(), error), 
 		return 2
 	}
 	switch args[0] {
+	case "token":
+		return openauthclient.RunToken(args[1:], os.Getenv, stdout, stderr)
 	case "status", "import", "logout":
 	case "-h", "--help", "help":
 		fmt.Fprintln(stdout, OperatorUsage)

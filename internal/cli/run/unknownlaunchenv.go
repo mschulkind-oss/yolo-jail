@@ -13,6 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/ioprio"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
+	"github.com/mschulkind-oss/yolo-jail/internal/openauthclient"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/patchrecovery"
@@ -56,6 +57,9 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		// Host settings a launch obeys, read outside this package's literal Getenv calls.
 		claudeview.SwitchEnv, paths.HoldOnRefusalEnv, selfupdate.DisableEnv,
 		patchrecovery.UseInstalledEnv, paths.TapProgramDirEnv,
+		// A granted host daemon's children can launch yolo too. Recognition does not
+		// grant access: a fresh host launch clears this inherited socket capability.
+		openauthclient.AccessSocketEnv,
 		// The setup selection (named-setups-plan.md SUP-D4); slice 4a reads it at launch.
 		setup.EnvVar,
 		// The home the launch bound, told to the session (named-setups-plan.md SUP-D35).
