@@ -1,6 +1,7 @@
 package run
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -69,9 +70,22 @@ func FuzzContextFreeLegacyMounts(f *testing.F) {
 	f.Add(`[{"Type":"bind","Destination":"/ctx/code","RW":false}]`)
 	f.Add(`[{"Type":"bind","Destination":"/workspace","RW":true}]`)
 	f.Fuzz(func(t *testing.T, raw string) {
-		// Malformed runtime evidence must never panic or become an empty proof.
-		if contextFreeLegacyMounts(raw) && strings.TrimSpace(raw) == "null" {
-			t.Fatal("missing mount evidence was accepted")
+		if !contextFreeLegacyMounts(raw) {
+			return
+		}
+		var mounts []map[string]any
+		if err := json.Unmarshal([]byte(raw), &mounts); err != nil || mounts == nil {
+			t.Fatal("missing or malformed mount evidence was accepted")
+		}
+		// A safe proof must become unsafe when a read-only host bind is added,
+		// even at a custom destination outside /ctx.
+		mounts = append(mounts, map[string]any{"Type": "bind", "Destination": "/other-context", "RW": false})
+		unsafe, err := json.Marshal(mounts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if contextFreeLegacyMounts(string(unsafe)) {
+			t.Fatal("read-only host bind did not invalidate the proof")
 		}
 	})
 }
