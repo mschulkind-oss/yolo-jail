@@ -282,6 +282,13 @@ const captureStoreDenyID = "capture-store-deny"
 // An empty stagingRoot renders no writable root but the temp dirs: the fail-closed direction, as
 // for SeatbeltCaptureProfile.
 func SeatbeltSelfCaptureProfile(stagingRoot string, homes Homes, user, userTmp string, sharedTmp bool) string {
+	return SeatbeltSelfCaptureProfileWithBuildCache(stagingRoot, homes, user, userTmp, sharedTmp, "")
+}
+
+// SeatbeltSelfCaptureProfileWithBuildCache is SeatbeltSelfCaptureProfile with an optional
+// persistent, credential-free build-cache root (paths.SealedBuildCacheDir, physical path) opened
+// read-write via CacheAliases so repeated sealed builds reuse Go/npm/pnpm/uv caches.
+func SeatbeltSelfCaptureProfileWithBuildCache(stagingRoot string, homes Homes, user, userTmp string, sharedTmp bool, buildCacheDir string) string {
 	p := ProfileParams{
 		Workspace:         stagingRoot,
 		HostHome:          homes.Real,
@@ -290,6 +297,9 @@ func SeatbeltSelfCaptureProfile(stagingRoot string, homes Homes, user, userTmp s
 		StagingRoot:       stateDir,
 		RunAsUser:         user,
 	}.WithProductionRulings()
+	if buildCacheDir != "" && filepath.IsAbs(buildCacheDir) {
+		p.CacheAliases = []CacheAlias{{Tool: "yolo-build-cache", Target: filepath.Clean(buildCacheDir)}}
+	}
 	if sharedTmp {
 		p.Tmp = TmpShared // the user's hatch (OQ-MM8, MMP-D18)
 	}
@@ -315,7 +325,14 @@ func captureStoreDeny(homes Homes) string {
 // run-as-you capture profile, then the seal's denies. The production ruling denies the loopback
 // already; the seal repeats it and closes the nix daemon, which the deny-default profile opens.
 func SeatbeltSealedSelfCaptureProfile(stagingRoot string, homes Homes, user, userTmp string, sharedTmp bool) string {
-	return SeatbeltSelfCaptureProfile(stagingRoot, homes, user, userTmp, sharedTmp) + sealDenies()
+	return SeatbeltSealedSelfCaptureProfileWithBuildCache(stagingRoot, homes, user, userTmp, sharedTmp, "")
+}
+
+// SeatbeltSealedSelfCaptureProfileWithBuildCache is SeatbeltSealedSelfCaptureProfile with an
+// optional persistent, credential-free build-cache root opened read-write before the closing
+// store and seal denies.
+func SeatbeltSealedSelfCaptureProfileWithBuildCache(stagingRoot string, homes Homes, user, userTmp string, sharedTmp bool, buildCacheDir string) string {
+	return SeatbeltSelfCaptureProfileWithBuildCache(stagingRoot, homes, user, userTmp, sharedTmp, buildCacheDir) + sealDenies()
 }
 
 // selfCaptureProfileProblems checks a run-as-you capture profile: deny-by-default, never `(allow
