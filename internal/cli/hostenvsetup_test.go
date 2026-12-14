@@ -49,7 +49,7 @@ func TestHostEnvUsesHostSetupSelection(t *testing.T) {
 				t.Fatalf("rc=%d want %d: %s", rc, tc.wantRC, errw.String())
 			}
 			if rc == 0 {
-				v, err := jsonx.Decode([]byte(out.String()))
+				v, err := jsonx.Decode(out.Bytes())
 				if err != nil {
 					t.Fatal(err)
 				}

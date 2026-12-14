@@ -18,15 +18,14 @@ const piShapedLegacy = `{
 }`
 
 // TestProofReportsAnInventedInstallHint is the proof's own regression: a grouped manifest that
-// leaves the unnamed managers to the reader's default reads back with `apt install pi` and four
-// more recipes the legacy manifest never had. The equality proof must call that a difference,
-// not normalize it away.
+// adds a default package invents recipes for managers that the legacy manifest never named.
+// The equality proof must report the extra recipes.
 func TestProofReportsAnInventedInstallHint(t *testing.T) {
 	old, problems := packdecl.Decode([]byte(piShapedLegacy))
 	if len(problems) != 0 {
 		t.Fatal(problems)
 	}
-	inflated, problems := packdecl.DecodeTOML([]byte("name = \"fixture-pi\"\n\n[[program]]\nbin = \"pi\"\ninstall = { brew = \"pi-coding-agent\" }\n"))
+	inflated, problems := packdecl.DecodeTOML([]byte("name = \"fixture-pi\"\n\n[[program]]\nbin = \"pi\"\ninstall = { default = \"pi\", brew = \"pi-coding-agent\" }\n"))
 	if len(problems) != 0 {
 		t.Fatal(problems)
 	}
@@ -40,15 +39,14 @@ func TestProofReportsAnInventedInstallHint(t *testing.T) {
 }
 
 // TestMigrateWritesNoHintForUnnamedManagers pins the migrator's half: the written pack.toml
-// says `default = false` for the managers the legacy hints do not name, reads back with the
-// one legacy hint and no other, and a program with no hints at all becomes `install = false`.
+// preserves exactly the declared recipes in both explicit and compact encodings.
 func TestMigrateWritesNoHintForUnnamedManagers(t *testing.T) {
 	for _, tc := range []struct {
-		name, manifest, want string
-		hints                map[string]string
+		name, manifest, explicit, compact string
+		hints                             map[string]string
 	}{
-		{"some managers", piShapedLegacy, "install = { default = false, brew = \"pi-coding-agent\" }", map[string]string{"brew": "pi-coding-agent"}},
-		{"no manager", `{"name": "fixture-none", "contributes": [{"kind": "program", "bin": "tool"}]}`, "install = false", nil},
+		{"some managers", piShapedLegacy, "install = { default = false, brew = \"pi-coding-agent\" }", `install = { brew = "pi-coding-agent" }`, map[string]string{"brew": "pi-coding-agent"}},
+		{"no manager", `{"name": "fixture-none", "contributes": [{"kind": "program", "bin": "tool"}]}`, "install = false", "", nil},
 	} {
 		for _, keep := range []bool{true, false} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -57,8 +55,16 @@ func TestMigrateWritesNoHintForUnnamedManagers(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Plan: %v", err)
 				}
-				if !strings.Contains(string(m.Manifest), tc.want+"\n") {
-					t.Fatalf("keep=%t: want %q in:\n%s", keep, tc.want, m.Manifest)
+				want := tc.compact
+				if keep {
+					want = tc.explicit
+				}
+				if want == "" {
+					if strings.Contains(string(m.Manifest), "install") {
+						t.Fatalf("compact form should omit empty install hints:\n%s", m.Manifest)
+					}
+				} else if !strings.Contains(string(m.Manifest), want+"\n") {
+					t.Fatalf("keep=%t: want %q in:\n%s", keep, want, m.Manifest)
 				}
 				got, problems := packdecl.DecodeTOML(m.Manifest)
 				if len(problems) != 0 {
