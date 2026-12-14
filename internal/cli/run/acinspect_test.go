@@ -89,7 +89,8 @@ func acAttach(t *testing.T, env string) (rc int, execed bool, stderr string, env
 	o, cfg, channel, errBuf := attachFixture(t, env, packs, hydratedKey(),
 		func(o *Options, _ *jsonx.OrderedMap) { o.ProfileName = "zai" })
 	o.Setup = setup.MustBuiltIn("apple-container-self")
-	o.Exec = acRuntime(t, env)
+	// Vary provider-delivery capabilities independently of the context guard.
+	o.Exec = acRuntime(t, env+paths.ReadOnlyContextMountsEnv+"=[]\n")
 	o.Stdout = &bytes.Buffer{}
 	o.IsTTYStdin = func() bool { return false }
 	o.IsTTYStdout = func() bool { return false }
@@ -148,7 +149,7 @@ func TestTheContractGatePassesACurrentAppleContainerJail(t *testing.T) {
 func TestAnAppleContainerAttachDoesNotTakeTheSharedTreeForTheBootedOne(t *testing.T) {
 	packs := zaiSelected(t)
 	o, cfg, channel, errBuf := attachFixture(t, "", packs, hydratedKey(), nil)
-	current := "YOLO_VERSION=9.9.9-test\n" + setup.EnvVar + "=apple-container-self\n" + entrypointContractTagsLine() + "\n"
+	current := "YOLO_VERSION=9.9.9-test\n" + setup.EnvVar + "=apple-container-self\n" + entrypointContractTagsLine() + "\n" + paths.ReadOnlyContextMountsEnv + "=[]\n"
 	o.Setup = setup.MustBuiltIn("apple-container-self")
 	o.Exec = acRuntime(t, current)
 	o.Stdout = &bytes.Buffer{}

@@ -1149,6 +1149,10 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	// and before handing the argv to podman or Apple container (no backend-specific branch).
 	resolveRunCmdBindSources(runCmd)
 
+	// Freeze the read-only context contract after every bind and every other env
+	// contribution. The entrypoint checks actual inherited mounts before boot effects.
+	runCmd = append(runCmd, readOnlyContextMountEnv(runCmd, in.ctxMountsBound)...)
+
 	// --- the host path map (docs/reference/in-jail-nix-roots.md "Translated roots and the host path map") ---
 	// LAST BEFORE THE IMAGE, because it is read off every mount above: which host directory
 	// each one is, so an in-jail `yolo` can register its GC roots under the host's spelling

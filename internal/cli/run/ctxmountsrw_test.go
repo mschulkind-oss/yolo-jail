@@ -85,6 +85,45 @@ func mergedMounts(t *testing.T, mountsJSON string) *jsonx.OrderedMap {
 	return newConfig("agents", []any{"claude"}, "security", sec, "mounts", v)
 }
 
+func TestAssemblerCarriesReadOnlyContextContract(t *testing.T) {
+	var elems string
+	rwMountHome(t, func(src string) string {
+		elems = `["` + src + `:/ctx/ro", "` + src + `:/custom-context", {"host":"` + src + `", "at":"/ctx/rw", "mode":"rw"}]`
+		return elems
+	})
+	o := goldenOptions("/ws", os.Getenv("HOME"))
+	o.acVersion = &acVersionProbe{v: "1.1.0", ok: true}
+	for _, rt := range []string{"podman", "container"} {
+		t.Run(rt, func(t *testing.T) {
+			argv, _ := assembleUserMounts(t, o, rt, mergedMounts(t, elems))
+			prefix := paths.ReadOnlyContextMountsEnv + "="
+			var roots []string
+			found := false
+			for _, arg := range argv {
+				if strings.HasPrefix(arg, prefix) {
+					found = true
+					if err := json.Unmarshal([]byte(strings.TrimPrefix(arg, prefix)), &roots); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if !found {
+				t.Fatal("assembler omitted the read-only context contract")
+			}
+			for _, root := range []string{"/ctx/ro", "/custom-context"} {
+				if !slices.Contains(roots, root) {
+					t.Errorf("contract %q lacks %s", roots, root)
+				}
+			}
+			for _, root := range []string{"/ctx/rw", "/workspace", "/ctx"} {
+				if slices.Contains(roots, root) {
+					t.Errorf("contract incorrectly locks %s", root)
+				}
+			}
+		})
+	}
+}
+
 // STEP 1'S ARGV PIN: a read-write element binds `src:dest` with NO mode, every read-only one
 // keeps `:ro`, and the read-write one comes from the user scope — delete the LoadRWMounts
 // read from configCtxMounts, or its call from the assembler, and the rw bind disappears.

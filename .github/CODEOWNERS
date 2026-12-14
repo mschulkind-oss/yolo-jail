@@ -62,3 +62,8 @@
 /internal/cli/run/network.go @mschulkind
 /internal/broker/ @mschulkind
 /internal/httpauthproxy/ @mschulkind
+
+# 11 read-only context mount boundary
+/internal/cli/run/contextreadonly.go @mschulkind
+/internal/entrypoint/contextreadonly.go @mschulkind
+/internal/paths/contextreadonly.go @mschulkind

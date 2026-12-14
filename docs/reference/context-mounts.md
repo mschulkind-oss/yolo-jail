@@ -9,6 +9,8 @@ covers:
   - internal/paths/contextdir.go
   - internal/paths/workspacescope.go
   - internal/cli/run/ctxmounts.go
+  - internal/cli/run/contextreadonly.go
+  - internal/entrypoint/contextreadonly.go
   - internal/cli/run/macosctxtree.go
   - internal/cli/run/backendcaps.go
   - internal/cli/run/packhostgrants.go
@@ -58,6 +60,48 @@ element ([its background](config/rulings.md#a-writable-mount-from-a-workspace)),
 (DP-D15, DP-L1) this builds on. `yolo config-ref` is the authority for the key's syntax.
 
 ---
+
+## Read-only container descendants
+
+A read-only bind is not necessarily a read-only tree: Podman's plain `:ro` can
+inherit a writable host mount beneath it. A **mounted descendant** here means a
+separate kernel mount strictly beneath the context destination, not an ordinary
+directory named `.yolo`.
+
+The container entrypoint checks its actual kernel mount table before environment
+hydration, provisioning, pack hooks, or services run. The launcher supplies the
+read-only destinations from the assembled binds, including config mounts at custom
+paths outside `/ctx` and pack mounts under `/ctx`. Every root and every mounted
+descendant must be read-only. Missing contract data, missing mounts, unreadable
+mount tables, and writable descendants refuse the boot; there is no bypass.
+The check reads per-mount flags, not the backing filesystem's flags or Podman's
+top-level inspect metadata, and makes no write probe.
+
+The refusal names the read-only root and writable child. Remove or narrow the
+context with `yolo config set mounts`, then relaunch. It does not make the host
+filesystem read-only, hide mounted content by switching to nonrecursive binds, or
+restrict the deliberately writable `/workspace` and read-write sibling contexts.
+Existing context-bearing jails must be recreated with the updated host launcher
+and jail binaries; changing the source cannot retrofit their frozen entrypoints.
+Before attaching, the host requires a valid frozen `YOLO_READONLY_CONTEXT_MOUNTS`
+contract, or a complete inspected mount listing proving that a legacy jail has no
+potentially read-only host context binds (including custom destinations outside
+`/ctx`). Missing or invalid evidence refuses the attach with `yolo stop` followed
+by relaunch. `YOLO_ALLOW_ATTACH_SKEW` cannot bypass this security check. An
+unmarked jail with any read-only host bind is conservatively refused, even when
+that bind might be infrastructure rather than user context.
+
+Each session checks again. Live config apply may legitimately remove or replace
+`/ctx` mounts, so sessions check the current read-only roots there rather than a
+stale launch-time list. The live injector already sets read-only additions
+recursively read-only. Custom destinations outside `/ctx` are restart-only and
+retain their launch-time contract.
+
+**Measurement:** the disposable Linux Podman regression
+`TestReadOnlyContextCannotInheritWritableHostSubmount` refused the inherited
+writable child before the command ran. The adjacent read-write context regression
+also passed. These runs were nested and do not establish rootless-host or
+Apple Container behavior.
 
 ## Defined terms
 
@@ -700,6 +744,7 @@ changes.
 
 | Piece | Pinned by |
 | :--- | :--- |
+| Inherited writable host submounts beneath a read-only container context, frozen-entrypoint attach refusal | `internal/entrypoint/contextreadonly_test.go`, `internal/cli/run/contextreadonly_test.go`, `internal/cli/run/ctxmountsrw_test.go`, `internal/paths/contextreadonly_test.go`, `integration/contextreadonly_linux_test.go` |
 | The rw form, the trust predicate, the refusal set, the disclosure, the briefing labels (podman, Apple Container) | `internal/config/mounts_test.go`, `internal/cli/run/ctxmountsrw_test.go`; end to end with `YOLO_CONTEXT_DIR` by `integration/contextmounts_test.go` |
 | `YOLO_CONTEXT_DIR` on every backend | the podman golden argv, `internal/cli/run/contextdir_test.go`, `internal/macosuser/contextdir_test.go` |
 | The macos-user refusal and delivery from `Run` | `internal/cli/run/macosctxtree_test.go`, `briefingapplied_test.go` |

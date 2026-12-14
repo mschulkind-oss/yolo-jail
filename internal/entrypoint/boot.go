@@ -821,6 +821,13 @@ func Main(args []string) error {
 		}
 	}
 
+	// Before environment hydration, pack hooks, services, or provisioning: a
+	// top-level :ro bind can inherit writable host submounts. Session hangup
+	// bookkeeping above may terminate an entry without starting a boot at all.
+	if err := checkReadOnlyContextMounts(mode != modeHold && os.Getenv(JailMainEnv) == JailMainHold); err != nil {
+		return err
+	}
+
 	// Covers the REFUSAL path (genFailuresError below returns before the exec). The
 	// successful path releases explicitly just above execBash, since a deferred call never
 	// runs once this process has been replaced. ReleaseEmbedded is idempotent, so both. What

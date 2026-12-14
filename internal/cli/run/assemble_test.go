@@ -622,6 +622,7 @@ func podmanLinuxGolden(home string) []string {
 	// assembler that re-derived a name here — the pre-C2 jailImageRef(rt) — would
 	// put a stale :latest on the argv while the load pipeline had prepared a
 	// different image. That is the drift this element exists to catch.
+	add("-e", "YOLO_READONLY_CONTEXT_MOUNTS=[]")
 	add(goldenImageRef, JailEntrypointPath)
 	return a
 }

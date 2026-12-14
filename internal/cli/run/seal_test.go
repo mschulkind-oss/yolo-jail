@@ -49,6 +49,8 @@ var sealedEnvAllowlist = map[string]bool{
 	"YOLO_HOST_LOOPBACK": true, "YOLO_JAIL_BACKEND": true, "YOLO_JAIL_MAIN": true, "YOLO_LAUNCH_ID": true,
 	"YOLO_PACK_ROOT": true, "YOLO_GPU_ENABLED": true, "YOLO_SETUP": true,
 	"YOLO_SEALED_BUILD": true, "YOLO_VERSION": true,
+	// The boot's read-only boundary assertion carries destinations, never host bytes.
+	"YOLO_READONLY_CONTEXT_MOUNTS": true,
 }
 
 // sealFixture is one launch of the seal's end-to-end fixture: a host home holding files, a user

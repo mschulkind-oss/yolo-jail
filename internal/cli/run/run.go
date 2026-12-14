@@ -4041,6 +4041,11 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 		releaseLock()
 		return 1, false
 	}
+	if o.refuseUnsafeContextAttach(rt, cname, envLines, mountsJSON, mountsKnown, envKnown) {
+		sp.End()
+		releaseLock()
+		return 1, false
+	}
 	if o.refuseMissingHostServices(cname, rt, envLines, envKnown) {
 		releaseLock()
 		return 1, false

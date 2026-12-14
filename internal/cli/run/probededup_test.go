@@ -13,7 +13,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
-	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // TestFreshLaunchDeduplicatesRuntimeProbes verifies that a fresh podman launch
@@ -170,8 +169,7 @@ func TestAttachDeduplicatesRuntimeProbesAndInspectsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	inspectOut := "YOLO_VERSION=9.9.9-test\n" +
-		setup.EnvVar + "=podman-self\n" +
-		paths.HostLoopbackEnvVar + "=" + paths.HostLoopbackRequested + "\n" +
+		podmanSetupNetworkEnv +
 		entrypointContractTagsLine() + "\n" +
 		attachInspectMountsMarker + string(mountsJSON) + "\n"
 

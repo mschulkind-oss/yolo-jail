@@ -62,6 +62,10 @@ func attachFixtureWithFrozenFacts(t *testing.T, frozenEnv string, packs []*packl
 	selectRuntimeSetup(o, "podman")
 	o.Setup = setup.MustBuiltIn("podman-self")
 	if includeSetupFacts {
+		// These fixtures vary older profile/channel contracts, not context safety.
+		if !strings.Contains(frozenEnv, paths.ReadOnlyContextMountsEnv+"=") {
+			frozenEnv += paths.ReadOnlyContextMountsEnv + "=[]\n"
+		}
 		if !strings.Contains(frozenEnv, setup.EnvVar+"=") {
 			frozenEnv += setup.EnvVar + "=" + o.Setup.Name + "\n"
 		}
@@ -239,7 +243,8 @@ func TestAttachDisclosesAnInheritedParentJailPointer(t *testing.T) {
 // cross in the file), and the contract tags every current launch freezes in
 // (entrypoint.ContractTagsEnv), which tell an attach what the jail can receive — the
 // per-agent env files among them.
-const podmanSetupNetworkEnv = setup.EnvVar + "=podman-self\n" + paths.HostLoopbackEnvVar + "=" + paths.HostLoopbackRequested + "\n"
+const podmanSetupNetworkEnv = setup.EnvVar + "=podman-self\n" + paths.HostLoopbackEnvVar + "=" + paths.HostLoopbackRequested + "\n" +
+	paths.ReadOnlyContextMountsEnv + "=[]\n"
 
 var currentJailEnv = "YOLO_VERSION=9.9.9-test\n" + podmanSetupNetworkEnv + entrypoint.ContractTagsEnv + "=" + launchContractTagsValue() + "\n"
 

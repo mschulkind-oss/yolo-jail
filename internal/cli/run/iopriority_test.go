@@ -309,6 +309,7 @@ func ioAttach(t *testing.T, rt string, macOS bool, cfg *jsonx.OrderedMap, frozen
 	o.IsMacOS, o.IsLinux = macOS, !macOS
 	selectRuntimeSetup(o, rt)
 	o.Setup = setup.MustBuiltIn(testSetupForRuntime(rt))
+	frozenEnv += paths.ReadOnlyContextMountsEnv + "=[]\n"
 	if !strings.Contains(frozenEnv, setup.EnvVar+"=") {
 		frozenEnv += setup.EnvVar + "=" + o.Setup.Name + "\n"
 	}
