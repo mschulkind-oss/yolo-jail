@@ -48,6 +48,21 @@ func BuildHostHandler(config HandlerConfig) hostservice.Handler {
 	return buildHandler(config, hostActionAllowed)
 }
 
+// BuildAccessHandler grants only renewable access tokens. Unlike either agent door,
+// it cannot log in, mutate the grant, or return an ID token or refresh marker.
+func BuildAccessHandler(config HandlerConfig) hostservice.Handler {
+	handler := buildHandler(config, func(action string) bool { return action == "ping" || action == "token" })
+	return func(session *hostservice.Session) {
+		action, view := field(session, "action"), field(session, "view")
+		if (action != "ping" && action != "token") || (view != "" && view != "access") {
+			session.Stderr("OpenAI access-only capability refuses this operation; use token with view access.\n")
+			session.Exit(2)
+			return
+		}
+		handler(session)
+	}
+}
+
 func buildHandler(config HandlerConfig, allowed func(string) bool) hostservice.Handler {
 	return func(session *hostservice.Session) {
 		action := field(session, "action")

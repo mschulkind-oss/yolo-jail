@@ -26,6 +26,7 @@ package openaiauthhost
 import (
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/openauthclient"
 )
@@ -44,12 +45,20 @@ import (
 // single grant per machine, so every subcommand here acts on every workspace and
 // every jail at once.
 const OperatorUsage = `Usage: yolo openai-auth <status|import|logout>
+       yolo openai-auth token
 
 Manage this machine's OpenAI subscription login: the ONE Codex/ChatGPT grant the
 host holds and that every workspace and every jail on it borrows. There is no
 per-jail copy, so each subcommand below acts on all of them at once.
 
 Subcommands:
+  token               Print one sensitive JSON object: access_token, token_type
+                      (Bearer), expires_at (Unix milliseconds), account_id.
+                      Only inside an explicitly granted host credentials-only
+                      launch; never reads credential files or starts login.
+                      Invoke again before expiry to renew through the same
+                      subscription broker Pi uses. No refresh or ID token.
+                      Exit 0: JSON; 1: unavailable/login needed; 2: usage error.
   status              What the grant is — the account it belongs to, its expiry,
                       generation, last refresh and last error code, plus
                       FINGERPRINTS of the tokens. Never the tokens themselves.
@@ -72,8 +81,12 @@ Examples:
   yolo openai-auth import --from /abs/auth.json    # install a codex login as THE grant
   yolo openai-auth logout                          # drop it, machine-wide
 
-Every one of these runs against the host's PRIVATE credential socket, which is why
-they are unavailable from inside a jail (the jail-facing door refuses them).`
+Grant the renewable token capability (requires the codex-auth pack):
+  yolo host --credentials-only --with-credentials openai-codex -- tokenbadger
+The child invokes ` + "`yolo openai-auth token`" + ` repeatedly and keeps tokens only in memory.
+` + "`all`" + ` grants static provider keys only; name openai-codex explicitly for this capability.
+Only token uses this launch's restricted socket. The operator commands use the
+host's PRIVATE credential socket and are unavailable from inside a jail.`
 
 // RunOperator starts the verb's own OpenAI credential daemon (startPrivate: HD-R1 gives a launch
 // with no jail a daemon of its own, which ends with it), states what a mutation is about to do,
@@ -86,6 +99,9 @@ they are unavailable from inside a jail (the jail-facing door refuses them).`
 // every other client call. Composing the request here instead would be a second client, and
 // the first thing it would drift on is which door it dials.
 func RunOperator(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "token" {
+		return openauthclient.RunToken(args[1:], os.Getenv, stdout, stderr)
+	}
 	return runOperator(args, func(w io.Writer) (string, func(), error) { return startPrivate(w, invokedExec, "") },
 		stdout, stderr)
 }

@@ -48,6 +48,7 @@ func Main(argv []string) int {
 	tokenURL := fs.String("token-url", DefaultTokenURL, "OpenAI OAuth token endpoint")
 	authorizeURL := fs.String("authorize-url", DefaultAuthorizeURL, "OpenAI OAuth authorization endpoint")
 	noBackground := fs.Bool("no-background-refresh", false, "Disable proactive refresh")
+	accessOnly := fs.Bool("access-only", false, "Serve only renewable access tokens; no login or operator authority")
 	refreshInterval := fs.Duration("refresh-interval", time.Minute, "Proactive refresh check interval")
 	loginTimeout := fs.Duration("login-timeout", 15*time.Minute, "Browser callback timeout")
 	selfCheckFlag := fs.Bool("self-check", false, "Validate and report canonical state without refreshing")
@@ -133,7 +134,11 @@ func Main(argv []string) int {
 		Broker: broker, Upstream: upstream, AuthorizeURL: *authorizeURL,
 		LoginTimeout: *loginTimeout,
 	}
-	if err := serveSockets(BuildHandler(handlerConfig), BuildHostHandler(handlerConfig),
+	jailHandler, hostHandler := BuildHandler(handlerConfig), BuildHostHandler(handlerConfig)
+	if *accessOnly {
+		jailHandler, hostHandler = BuildAccessHandler(handlerConfig), BuildAccessHandler(handlerConfig)
+	}
+	if err := serveSockets(jailHandler, hostHandler,
 		*socket, HostSocketPath(*socket), stop, shutdown); err != nil {
 		fmt.Fprintln(os.Stderr, "yolo-openai-auth-host:", err)
 		return 1

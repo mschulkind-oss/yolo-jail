@@ -104,7 +104,17 @@ func invokedExec() (string, error) { return execx.SelfExecArgv([]string{"yolo"})
 // does not wait: the daemon finishes a refresh in flight and exits on its own.
 //
 // exe names the program it runs and jail the jail or workspace it serves, for the daemon's start line.
-func startPrivate(_ io.Writer, exe execFunc, jail string) (string, func(), error) {
+func startPrivate(w io.Writer, exe execFunc, jail string) (string, func(), error) {
+	return startPrivateMode(w, exe, jail, false)
+}
+
+// StartAccess starts a launch-owned daemon exposing only access-token acquisition.
+// Its socket is not the operator's socket and grants no login/import/logout authority.
+func StartAccess(w io.Writer, pin HelperPin, jail string) (string, func(), error) {
+	return startPrivateMode(w, pinnedExec(pin), jail, true)
+}
+
+func startPrivateMode(_ io.Writer, exe execFunc, jail string, accessOnly bool) (string, func(), error) {
 	yolo, err := exe()
 	if err != nil {
 		return "", nil, err
@@ -117,6 +127,9 @@ func startPrivate(_ io.Writer, exe execFunc, jail string) (string, func(), error
 	state := filepath.Join(loopholes.StateDirFor(BrokerName), "credentials.json")
 	argv := []string{yolo, "internal", "daemon", BrokerName,
 		"--socket", fronted, "--state-file", state, "--end-with-pid", strconv.Itoa(os.Getpid())}
+	if accessOnly {
+		argv = append(argv, "--access-only", "--no-background-refresh")
+	}
 	logPath := PrivateLogPath()
 	_ = os.MkdirAll(filepath.Dir(logPath), 0o755)
 	cmd := exec.Command(argv[0], argv[1:]...)

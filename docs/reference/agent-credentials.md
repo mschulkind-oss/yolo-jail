@@ -721,6 +721,13 @@ retain a redacted reproduction and return to the owner before changing mechanism
 
 ### The OpenAI subscription credential service
 
+Host daemons can also borrow this sign-in through an explicit credentials-only
+`openai-codex` grant and the renewable public `yolo openai-auth token` JSON helper.
+It returns access token, expiry, and account metadata only; no credential-file reads,
+standalone Codex login, refresh tokens, or operator authority are required.
+See [Renewable OpenAI subscription access for host daemons](openai-daemon-access.md)
+for the supported launch command, renewal contract, and authority limits.
+
 Codex, Pi and opencode use one machine-wide OpenAI subscription grant without sharing any agent's
 whole home. The `codex-auth` pack owns a host service named `openai-auth-broker`, one copy per
 jail sharing one credentials file and the lock beside it, and every

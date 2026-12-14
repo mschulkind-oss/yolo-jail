@@ -60,6 +60,24 @@ func TestThePrivateDaemonRunsFromThePin(t *testing.T) {
 	}
 }
 
+func TestAccessDaemonIsStartedWithRestrictedAuthority(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	pin, record := recordingYolo(t)
+	_, _, err := StartAccess(io.Discard, func() (*helperpin.Pin, error) { return pin, nil }, "")
+	if err == nil {
+		t.Fatal("recording yolo must exit")
+	}
+	data, err := os.ReadFile(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range []string{"--access-only", "--no-background-refresh", "--end-with-pid"} {
+		if !strings.Contains(string(data), flag) {
+			t.Fatalf("missing %s in %s", flag, data)
+		}
+	}
+}
+
 // A pin whose file was replaced starts nothing, and the refusal names the file and the next step.
 func TestThePrivateDaemonIsNotStartedFromAReplacedPin(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

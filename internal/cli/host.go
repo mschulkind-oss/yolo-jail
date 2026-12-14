@@ -104,7 +104,11 @@ Exec flags (yolo host -- ...):
                                 only the granted provider credentials, runs all credential
                                 safety and disclosure checks on stderr, and execs the
                                 command directly. Incompatible with -p / --profile and
-                                --update / -u.
+                                --update / -u. Explicit --with-credentials openai-codex
+                                also grants renewable subscription access via
+                                ` + "`yolo openai-auth token`" + ` (JSON token, expiry, account).
+                                Requires codex-auth selected; no Codex login/files.
+                                ` + "`all`" + ` does not grant this subscription capability.
   --timing                      Time this launch: record its stages' spans in
                                 the host timing log in ~/.local/share/yolo-jail/logs and
                                 print the table before the command starts, as a jail
@@ -1394,6 +1398,9 @@ func hostLaunchCredentialsOnly(flags hostExecFlags, cmd []string, errw io.Writer
 		return true
 	})
 	trace.recordComposition(launch, "")
+	if launch.grant != nil {
+		launch.grant.openAIAccess = slices.Contains(strings.Split(launch.grant.spelled, ","), "openai-codex")
+	}
 
 	sp := trace.span("host.preflight")
 	if rc := hostPreflightCredentialsOnly(launch, errw); rc != 0 {
@@ -1419,7 +1426,12 @@ func hostLaunchCredentialsOnly(flags hostExecFlags, cmd []string, errw io.Writer
 		fmt.Fprintf(errw, "yolo host: %s\n", line)
 	}
 
-	environ := launch.childEnviron(childPath)
+	environ, stopAccess, err := hostAccessTokenEnvironment(launch, launch.childEnviron(childPath), errw)
+	if err != nil {
+		fmt.Fprintf(errw, "yolo host: cannot start renewable OpenAI access-token broker; run `yolo openai-auth status` on the host and retry: %v\n", err)
+		return 1
+	}
+	defer stopAccess()
 	hostSession, err := run.OpenHostSession(launch.workspace, flags.resolved, paths.IsMacOS, errw)
 	if err != nil {
 		fmt.Fprintf(errw, "yolo host: could not record this launch for `yolo ps` (%v), so it does not list %s. "+
@@ -2214,6 +2226,9 @@ type hostGrant struct {
 	// providers is every provider the grant hands the command, sorted: the named ones, plus
 	// every one claiming an env_sources value when `all` was among the names.
 	providers []string
+	// openAIAccess is set only by the credentials-only launch for an explicit
+	// openai-codex grant; `all` never widens into subscription-token authority.
+	openAIAccess bool
 }
 
 // resolveHostGrant resolves a --with-credentials request over the launch's composed provider
@@ -2254,7 +2269,16 @@ func (c *hostComposition) grantLines() []string {
 	if len(c.grant.providers) == 0 {
 		return append(lines, packload.GrantProviderLines(nil)...)
 	}
-	return append(lines, packload.GrantProviderLines(c.scope.GrantedTo(c.agent))...)
+	providerLines := packload.GrantProviderLines(c.scope.GrantedTo(c.agent))
+	if c.grant.openAIAccess {
+		for i, line := range providerLines {
+			if strings.HasPrefix(line, "  openai-codex:") {
+				providerLines[i] = strings.Replace(line, "nothing granted", "no static credentials", 1)
+				providerLines[i] += "; renewable access-token capability (no refresh/ID tokens)"
+			}
+		}
+	}
+	return append(lines, providerLines...)
 }
 
 // credentialScopeLines is the gate's disclosure for this launch, nil when nothing the user
@@ -2673,7 +2697,8 @@ func remedyProfiles(resolved map[string]packload.ResolvedProfile, claimants []st
 // Every other inherited variable is kept, as before.
 func (c *hostComposition) environ() []string {
 	env, _ := c.providerEnvCleared(agentenv.Apply(os.Environ(), c.vars))
-	return env
+	// A fresh host launch needs its own explicit grant, not its parent's socket.
+	return clearHostAccessTokenCapability(env)
 }
 
 // providerEnvCleared is env without the agent's provider variables the composition does not
