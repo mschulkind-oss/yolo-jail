@@ -770,11 +770,11 @@ func validateBuiltInProviderPlansTOML(fields map[string]any) error {
 // executable default into the legacy Contribution shape; it never supplies a delivery via.
 //
 // `install` is a package name, `false`, or a table of managers. A manager the table does not
-// name takes the table's `default`, and the default is the bin unless written. `false` — as the
+// name takes the table's explicit `default`; without one it has no hint. `false` — as the
 // whole value, as `default`, or for one manager — is "no hint": the manager gets no
 // install_hints entry, exactly as a legacy install_hints that does not name it. A program with
-// no hint at all is `install = false`; one with hints for some managers only is
-// `install = { default = false, brew = "…" }`. `false` and not a reserved string, because a
+// no hint at all may omit `install`; one with hints for some managers only is
+// `install = { brew = "…" }`. `false` and not a reserved string, because a
 // package name is a string (docs/reference/config/rulings.md#RC-D23).
 func normalizeProgramDefaults(fields map[string]any) error {
 	bin, _ := fields["bin"].(string)
@@ -795,7 +795,7 @@ func normalizeProgramDefaults(fields map[string]any) error {
 
 	// A manager mapped to "" gets no hint (installHintPackage reads false as "").
 	packages := make(map[string]string, len(installManagers)+1)
-	defaultPackage := bin
+	defaultPackage := ""
 	if hasInstall {
 		switch value := install.(type) {
 		case string:

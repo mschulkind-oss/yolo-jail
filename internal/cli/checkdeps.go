@@ -152,6 +152,9 @@ func checkDepsMain(args []string, out, errw io.Writer, color bool) int {
 		// on this PATH". A program with no build for this host too: it is not missing (nothing
 		// could install it), but `yolo host -- <it>` runs the copy this PATH holds, if any.
 		if !r.Present {
+			if r.Remedy == "" && r.Unpublished == "" {
+				pr.Printf("  No supported install command is known; ask the pack author for a supported install recipe or verified package mapping for this host.")
+			}
 			if line := lp.MissLine(declarers[r.Bin].miss(r.Bin, false)); line != "" {
 				pr.Printf("  %s", richtext.Escape(line))
 			}

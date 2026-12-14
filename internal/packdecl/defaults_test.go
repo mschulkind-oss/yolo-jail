@@ -26,11 +26,11 @@ install = "rg-package"
 	if len(got) != 3 {
 		t.Fatalf("DepRequirements = %#v", got)
 	}
-	wantFD := map[string]string{"brew": "fd", "apt": "fd-find", "dnf": "fd-find", "pacman": "fd", "nix": "fd"}
+	wantFD := map[string]string{"apt": "fd-find", "dnf": "fd-find"}
 	if !reflect.DeepEqual(got[0].Hints, wantFD) {
 		t.Errorf("fd install hints = %#v, want %#v", got[0].Hints, wantFD)
 	}
-	wantFZF := map[string]string{"brew": "fzf", "apt": "fzf", "dnf": "fzf", "pacman": "fzf", "nix": "fzf"}
+	var wantFZF map[string]string
 	if !reflect.DeepEqual(got[1].Hints, wantFZF) {
 		t.Errorf("fzf install hints = %#v, want %#v", got[1].Hints, wantFZF)
 	}
@@ -50,7 +50,7 @@ func TestDecodeTOMLProgramInstallDefaultsMatchLegacyNeedProjection(t *testing.T)
 	}
 	grouped, problems := DecodeTOML([]byte(`[[program]]
 bin = "fd"
-install = { apt = "fd-find", dnf = "fd-find" }
+install = { default = "fd", apt = "fd-find", dnf = "fd-find" }
 `))
 	if len(problems) != 0 {
 		t.Fatalf("DecodeTOML: %v", problems)
@@ -157,7 +157,7 @@ func TestDecodeTOMLProgramInstallRejectsInvalidFormsAndLegacySpelling(t *testing
 
 // TestDecodeTOMLInstallFalseMeansNoHint pins the grouped spelling for "no hint for this manager":
 // false leaves the manager out of install_hints, exactly as a legacy manifest that does not name
-// it, where an unwritten manager would get the bin.
+// it. Unwritten managers also have no hint.
 func TestDecodeTOMLInstallFalseMeansNoHint(t *testing.T) {
 	for _, tc := range []struct {
 		name, field string
@@ -165,7 +165,7 @@ func TestDecodeTOMLInstallFalseMeansNoHint(t *testing.T) {
 	}{
 		{"whole key", `install = false`, nil},
 		{"default", `install = { default = false, brew = "pi-coding-agent" }`, map[string]string{"brew": "pi-coding-agent"}},
-		{"one manager", `install = { apt = false }`, map[string]string{"brew": "tool", "dnf": "tool", "pacman": "tool", "nix": "tool"}},
+		{"one manager", `install = { apt = false }`, nil},
 		{"cask only", `install = { default = false, brew-cask = "tool-app" }`, map[string]string{"brew-cask": "tool-app"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

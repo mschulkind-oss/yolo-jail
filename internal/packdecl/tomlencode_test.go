@@ -34,9 +34,9 @@ func TestEncodeTOMLWritesGroupedDefaultsUnwritten(t *testing.T) {
 	text := string(encoded)
 	for _, want := range []string{
 		"[[program]]\nbin = \"rg\"\ninstall = \"ripgrep\"\n",
-		"[[program]]\nbin = \"fd\"\ninstall = { default = false, apt = \"fd-find\", dnf = \"fd-find\" }\n",
-		"build = \"make\"\nfrom = \"src\"\ninstall = false\n",
-		"[[program]]\nbin = \"jq\"\n\n",
+		"[[program]]\nbin = \"fd\"\ninstall = { apt = \"fd-find\", dnf = \"fd-find\" }\n",
+		"build = \"make\"\nfrom = \"src\"\n",
+		"[[program]]\nbin = \"jq\"\ninstall = \"jq\"\n",
 		"install = { default = \"tool-pkg\", nix = \"tool\", brew-cask = \"tool-app\" }",
 		"unserved = [\"none\"]",
 	} {

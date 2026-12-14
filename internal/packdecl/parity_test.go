@@ -175,7 +175,7 @@ context = 32000
 	}
 }
 
-func TestGroupedProgramDefaultsIncludePackTreeHostHintsAndRunBin(t *testing.T) {
+func TestGroupedProgramDefaultsKeepPackTreeRunWithoutHostHints(t *testing.T) {
 	const grouped = `[[program]]
 bin = "fixture-tool"
 via = "pack"
@@ -198,10 +198,10 @@ build = "make fixture-tool"
 		if len(contributions) != 1 || contributions[0].Run != "fixture-tool" {
 			t.Errorf("%s run default = %#v, want bin", readerName, contributions)
 		}
-		wantHints := map[string]string{"brew": "fixture-tool", "apt": "fixture-tool", "dnf": "fixture-tool", "pacman": "fixture-tool", "nix": "fixture-tool"}
+		var wantHints map[string]string
 		install := manifest.InstallContributions()
 		if len(install) != 1 || !reflect.DeepEqual(install[0].InstallHints, wantHints) {
-			t.Errorf("%s install hints = %#v, want accepted manager defaults including via=pack", readerName, install)
+			t.Errorf("%s install hints = %#v, want no undeclared manager hints including via=pack", readerName, install)
 		}
 	}
 	legacy, problems := Decode([]byte(`{"contributes":[{"kind":"program","bin":"fixture-tool","via":"pack","from":"tools/fixture-tool","run":"fixture-tool","build":"make fixture-tool"}]}`))
@@ -214,7 +214,7 @@ build = "make fixture-tool"
 	}
 }
 
-func TestLegacySparseInstallHintsRemainDistinctFromGroupedManagerDefaults(t *testing.T) {
+func TestLegacySparseInstallHintsKeepOnlyDeclaredManagers(t *testing.T) {
 	legacy, problems := Decode([]byte(`{"contributes":[{"kind":"program","bin":"fixture-tool","via":"npm","package":"fixture-tool","install_hints":{"custom":"vendor-tool","brew":"brew-tool"}}]}`))
 	if len(problems) != 0 {
 		t.Fatalf("legacy public install_hints control rejected: %v", problems)
@@ -236,8 +236,8 @@ install = { brew = "brew-tool" }
 	if len(groupedInstall) != 1 || reflect.DeepEqual(legacyInstall[0].InstallHints, groupedInstall[0].InstallHints) {
 		t.Fatalf("fixture no longer exposes representability boundary: legacy=%#v grouped=%#v", legacyInstall, groupedInstall)
 	}
-	if _, ok := groupedInstall[0].InstallHints["apt"]; !ok {
-		t.Errorf("grouped known-manager defaults no longer fill missing apt hint: %#v", groupedInstall[0].InstallHints)
+	if _, ok := groupedInstall[0].InstallHints["apt"]; ok {
+		t.Errorf("grouped reader invented an apt hint: %#v", groupedInstall[0].InstallHints)
 	}
 }
 
@@ -478,19 +478,6 @@ func TestGroupedManifestParityPreservesNamespacedSkillsTier(t *testing.T) {
 
 func assertContributionParity(t *testing.T, reader string, old, got *Manifest) {
 	t.Helper()
-	// The fixture-built row has no legacy install hints. Its grouped declaration omits
-	// install, so this comparison expects the accepted grouped bin-name default rather
-	// than pretending the legacy public reader synthesized that fact. The raw legacy
-	// absence remains asserted by TestGroupedProgramDefaultsIncludePackTreeHostHintsAndRunBin.
-	legacyWithGroupedDefaults := *old
-	legacyWithGroupedDefaults.Contributes = append([]Contribution(nil), old.Contributes...)
-	for i := range legacyWithGroupedDefaults.Contributes {
-		c := &legacyWithGroupedDefaults.Contributes[i]
-		if c.Kind == KindProgram && c.Bin == "fixture-built" {
-			c.InstallHints = map[string]string{"brew": c.Bin, "apt": c.Bin, "dnf": c.Bin, "pacman": c.Bin, "nix": c.Bin}
-		}
-	}
-	old = &legacyWithGroupedDefaults
 	if old.Name != got.Name || old.Description != got.Description || old.SkillsTier != got.SkillsTier {
 		t.Errorf("%s manifest header metadata differs: legacy name/description/skills_tier=%q/%q/%q grouped=%q/%q/%q", reader,
 			old.Name, old.Description, old.SkillsTier, got.Name, got.Description, got.SkillsTier)

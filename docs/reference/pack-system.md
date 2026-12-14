@@ -514,7 +514,7 @@ description = "Example pack with a program, an overlay, and a provider."
 
 [[program]]
 bin = "fd"
-install = { apt = "fd-find", dnf = "fd-find" }   # package defaults to bin name unless a manager differs
+install = { apt = "fd-find", dnf = "fd-find" }   # only these managers have a declared package mapping
 
 [[overlay]]
 surface = "claude/settings"
@@ -549,9 +549,10 @@ and built by 2026-10-30 (`internal/packdecl/toml.go`, `tomlencode.go`, `internal
   replaces the earlier list or value instead.
 - **Unwritten defaults and `false` / `unset`** ([OQ-RC19](config/rulings.md#OQ-RC19),
   [RC-D25](config/rulings.md#RC-D25)):
-  - `install` on `[[program]]`: omitted defaults to the `bin` name for every package manager;
-    `install = "ripgrep"` sets one package name for every manager; a table names only managers
-    that differ, with `default` for the rest. `install = false`, `install = { default = false, … }`,
+  - `install` on `[[program]]`: omitted means no host package-manager hint;
+    `install = "ripgrep"` sets one package name for every manager; a table names supported managers
+    explicitly, with an optional `default` for the rest. Unlisted managers have no hint unless
+    `default` is declared. Binary names alone are not evidence of a package mapping. `install = false`, `install = { default = false, … }`,
     or `install.<manager> = false` declares no install hint for that manager. Shipped packs keep
     the per-manager form so every hint cites its source (`installhintsources_test.go`).
   - `codec` defaults from the surface path's extension; `scope` defaults to `"workspace"`; `run`

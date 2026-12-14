@@ -406,41 +406,23 @@ func (h *hostDeps) depLine(c packdecl.Contribution) string {
 	return fmt.Sprintf("  [yellow]%-10s[/yellow] [red]✗[/red] %-16s MISSING", label, c.Bin)
 }
 
-// noRemedyReason explains WHY a missing bin has no install line, which is two different
-// situations the user acts on differently. Worth distinguishing because "no remedy to offer"
-// alone reads as a yolo limitation in the one case where it is the pack's omission:
-//
-//   - hints exist but none for this host's manager → the pack author can add one
-//   - no hints at all → nothing to add a manager to
-//
-// A `via` used to be mentioned here as "the pack DOES know how to install this into a jail,
-// but yolo will not run it against a real host" — the common case, since every shipped pack
-// declared a via and no matching hint. It is GONE from this path because it no longer
-// reaches it: a well-formed `program` now derives its remedy FROM that very via (the tool's
-// own installer, preferred over a package-manager hint — see depcheck's selfInstallFlavor),
-// so having a via means having a remedy. What is left here is a need (a `program` with no
-// recipe, which installs nothing by definition) or a program whose via/package is malformed, and `pack lint` is the
-// verb for the second.
-//
-// mgr is "" when the launch PATH holds no package manager depcheck knows. Then no hint can be the
-// remedy, whatever the pack declares, and no sentence names a manager the host does not have.
+// noRemedyReason explains the missing evidence, not a guessed package name. Only the
+// declaring pack can supply a supported recipe or mapping. A manager on PATH alone
+// cannot establish that its repositories contain this binary.
 func noRemedyReason(c packdecl.Contribution, mgr string) string {
+	next := "; ask the pack author for a supported install recipe or verified package mapping for this host"
 	if len(c.InstallHints) > 0 {
 		covered := strings.Join(sortedHintManagers(c.InstallHints), "/")
 		if mgr == "" {
-			return fmt.Sprintf("install_hints cover %s, but %s", covered, depcheck.NoManager)
+			return fmt.Sprintf("install_hints cover %s, but %s", covered, depcheck.NoManager) + next
 		}
-		return fmt.Sprintf("install_hints cover %s but not %s (this host's manager)", covered, mgr)
-	}
-	forMgr := ""
-	if mgr != "" {
-		forMgr = " for " + mgr
+		return fmt.Sprintf("install_hints cover %s but not %s (this host's manager)", covered, mgr) + next
 	}
 	if c.IsNeed() {
 		return "the pack declares no install_hints for it, and it is a `program` with no " +
-			"recipe, which yolo never installs — install it yourself" + forMgr
+			"recipe, which yolo never installs — no supported install command is known" + next
 	}
-	return "the pack declares no install_hints, so there is nothing to run" + forMgr
+	return "the pack declares no install_hints, so there is nothing to run" + next
 }
 
 // sortedHintManagers keeps the hint list deterministic — this line is compared in tests and

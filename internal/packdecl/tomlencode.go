@@ -57,7 +57,7 @@ type TOMLLine struct {
 // EncodeOptions are the encoder's choices a caller may make.
 type EncodeOptions struct {
 	// KeepInstallHints writes every manager a legacy install_hints names as its own `install`
-	// entry instead of folding the ones equal to the bin or a shared `default`. Shipped packs
+	// entry instead of folding them into a shared `default`. Shipped packs
 	// keep the per-manager form (docs/reference/pack-system.md#manifest-principles-m1-m5), because each hint's source
 	// citation sits on its own manager's line.
 	KeepInstallHints bool
@@ -516,7 +516,7 @@ func encodeProgramFields(label string, fields *jsonx.OrderedMap, sources map[str
 			declared = append(declared, manager)
 		}
 	}
-	install := foldInstall(bin, hints, declared, opts.KeepInstallHints)
+	install := foldInstall(hints, declared, opts.KeepInstallHints)
 	if install == nil {
 		if hasHints {
 			fields.Delete("install_hints")
@@ -532,12 +532,10 @@ func encodeProgramFields(label string, fields *jsonx.OrderedMap, sources map[str
 	return nil
 }
 
-// foldInstall returns the grouped `install` value for one program's hints, or nil when every
-// manager's package is the bin (the reader's default, docs/reference/pack-system.md#grouped-pack-toml, "default to the bin
-// name"). A manager the legacy hints do not name has NO hint, and the grouped reader would give
-// it the bin, so it is written `false` — per manager, or as `default = false` when that is what
-// most managers share, or as `install = false` when no manager has one.
-func foldInstall(bin string, hints map[string]string, declared []string, keep bool) any {
+// foldInstall returns the grouped `install` value for declared package mappings. An
+// omitted manager has no recipe; a shared package name must remain explicit, even when
+// it happens to equal the binary name.
+func foldInstall(hints map[string]string, declared []string, keep bool) any {
 	// noHint marks a manager without a hint; written as false.
 	const noHint = ""
 	hintValue := func(value string) any {
@@ -572,9 +570,8 @@ func foldInstall(bin string, hints map[string]string, declared []string, keep bo
 		}
 		return table
 	}
-	// The shared default is the value most managers take; a tie keeps the bin, which needs no
-	// `default` line.
-	shared := bin
+	// The shared default is the value most managers take; a tie keeps no hint.
+	shared := noHint
 	for _, manager := range installManagers {
 		value := effective[manager]
 		if counts[value] > counts[shared] {
@@ -591,12 +588,12 @@ func foldInstall(bin string, hints map[string]string, declared []string, keep bo
 		exceptions.Set("brew-cask", cask)
 	}
 	switch {
-	case exceptions.Len() == 0 && shared == bin:
+	case exceptions.Len() == 0 && shared == noHint:
 		return nil
 	case exceptions.Len() == 0:
 		return hintValue(shared)
 	}
-	if shared != bin {
+	if shared != noHint {
 		table := jsonx.NewOrderedMap()
 		table.Set("default", hintValue(shared))
 		for _, manager := range exceptions.Keys() {
