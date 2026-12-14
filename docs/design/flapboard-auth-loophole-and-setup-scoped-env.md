@@ -3,7 +3,7 @@ title: "Flapboard auth-injecting loophole and setup-scoped environment variables
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Combined landing gates; verify authenticated Flapboard client compatibility"
+next: "Combined landing gates; finish shell capability delivery and upstream identity adoption"
 tags: [design, loopholes, http-proxy, env, setups, config]
 summary: "Record why core's shipped declarative [http_proxy] loophole and pack-free [http_proxy] design already cover Flapboard bearer-token injection without a core Flapboard pack, and design setup-scoped [env] blocks so container-only transport variables never leak into host-self."
 vantage:
@@ -13,7 +13,7 @@ vantage:
 
 # Flapboard auth-injecting loophole and setup-scoped environment variables
 
-**Status:** Env implementation independently reviewed in the repair branch; combined landing gates remain. Authenticated real Flapboard CLI adoption remains unverified.
+**Status:** Env implementation independently reviewed in the repair branch; combined landing gates remain. Ordinary authenticated Flapboard CLI behavior is verified offline; automatic shell delivery and upstream trusted identity remain unfinished.
 
 **Decision attribution:** The repair supervisor selected both Option A choices under the owner’s direct implementation request. These are delegated implementation decisions, not historical explicit owner rulings.
 
@@ -34,7 +34,7 @@ vantage:
 ---
 
 The implemented env behavior is documented in the [shipped setup-scoped env reference](../reference/setup-scoped-env.md).
-This two-part document remains active for the external authenticated-client adoption dependency
+This two-part document remains active for automatic shell delivery and external identity adoption
 and remaining combined verification; it is not replaced by the env reference.
 
 ## 1. Part 1: Flapboard auth-injecting loophole (deliberately not duplicated)
@@ -47,16 +47,22 @@ Part 1 of the saved request asks for a forwarding/auth-injecting loophole so the
 2. **Pack-based and pack-free adoption paths already exist.** Any external or user-maintained Flapboard pack can declare `[http_proxy]` in its `loophole.toml` today (indeed, [`loophole-system.md`](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) already uses `[allow.flapboard]` as its canonical example). For users who do not want to author a pack, [`pack-free-http-proxy.md`](pack-free-http-proxy.md) already covers workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml`.
 3. **Core stays service-agnostic.** Flapboard is a user-level external tool, not a yolo-jail core dependency. Hardcoding Flapboard or shipping `packs/flapboard` inside yolo-jail would violate core's generic loophole boundary. Wiring Flapboard's CLI to talk to the local `[http_proxy]` loopback listener instead of `/ctx/flapboard-token` belongs in the Flapboard pack or user config.
 
-### Authenticated client compatibility remains a deployment dependency
+### Ordinary client compatibility is verified; automatic adoption remains unfinished
 
-The adapter's `caller_token = true` authenticates a **local, per-launch capability**, not the
-upstream hub bearer. Keep that gate on: containers may share a network namespace and native
-guests share host loopback. The current Flapboard client contract reports `FLAPBOARD_AUTH=proxy` omits
-Authorization entirely; that mode alone cannot pass the authenticated adapter. Compatibility
-was requested from the Flapboard maintainers. Real CLI adoption remains unverified until Flapboard can
-send the local caller capability without looking up the hub bearer. Do not disable caller
-authentication to bypass this dependency. The proxy boundary can be tested independently
-with authenticated synthetic clients.
+The adapter's `caller_token = true` authenticates a local Yolo capability, not the
+upstream hub bearer. Keep that gate on. The installed Flapboard CLI already sends
+`FLAPBOARD_TOKEN` as an ordinary bearer in default/`token` mode. Offline tests through
+the real adapter, authenticated `svcendpoint` front and host proxy succeed with that
+local capability; wrong/missing capabilities fail 401. `FLAPBOARD_AUTH=proxy` omits
+Authorization and is therefore the wrong mode, not evidence of a missing client feature.
+
+The remaining Yolo-local gap is automatic ordinary-shell URL/capability projection;
+existing gated pack env supports selected-agent child processes only. External pack
+adoption and the hub's designated authority for trusted jail metadata also remain.
+See the [measured support and upstream handoff](flapboard-transparent-proxy-handoff.md)
+for evidence, exact configuration hooks, the proposed metadata contract and the
+bounded generic shell-delivery follow-up. No new proxy-aware client mode or per-jail
+upstream credential lifecycle is required.
 
 ## 2. Part 2: Problem and current state for setup-scoped env
 
@@ -95,7 +101,7 @@ EXAMPLE_MODE = "podman"
 ```
 
 This does **not** make a mounted bearer file safe. Flapboard should use the proxy's local
-listener with `FLAPBOARD_AUTH=proxy`, not a token-file mount (see [§1](#1-part-1-flapboard-auth-injecting-loophole-deliberately-not-duplicated)).
+listener with its local caller capability in ordinary `FLAPBOARD_TOKEN`, not a hub token-file mount (see [§1](#1-part-1-flapboard-auth-injecting-loophole-deliberately-not-duplicated)).
 
 Packs retain `jail_only`; no `container_only` field is added. Service access belongs in the
 existing generic proxy transport, which also works in native guests.
@@ -195,5 +201,5 @@ Launch, host and diagnostic call sites now share setup-aware hydration; nested i
 strips every scoped secret. Unit tests cover merge/serialization counterexamples, raw layers,
 custom-target omission at the nested boundary and inactive path fences. A matched nested Podman launch verified class and
 cross-layer precedence. This does not verify macOS or real rootless networking. Real client
-adoption still requires the [authenticated client compatibility](#authenticated-client-compatibility-remains-a-deployment-dependency); no operator config
+adoption still requires [automatic shell delivery and external identity adoption](#ordinary-client-compatibility-is-verified-automatic-adoption-remains-unfinished); no operator config
 was migrated.
