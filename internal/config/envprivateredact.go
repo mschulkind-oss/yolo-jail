@@ -14,38 +14,43 @@ import (
 // RedactedEnvValue stands in for a private inline value.
 const RedactedEnvValue = "<redacted>"
 
-// RedactPrivateEnvValues is cfg with every value under env.secrets.set replaced by
-// RedactedEnvValue. cfg is not changed; with no such table it is returned as is.
+// RedactPrivateEnvValues replaces every private inline value in unscoped and scoped
+// env blocks. The input is unchanged; inactive scoped secrets are private too.
 func RedactPrivateEnvValues(cfg *jsonx.OrderedMap) *jsonx.OrderedMap {
-	if cfg == nil {
-		return nil
-	}
-	set := privateSetOf(cfg)
-	if set == nil || set.Len() == 0 {
+	if cfg == nil || len(privateEnvSets(cfg)) == 0 {
 		return cfg
 	}
 	out := jsonx.DeepCopyMap(cfg)
-	redacted := privateSetOf(out)
-	for _, k := range redacted.Keys() {
-		redacted.Set(k, RedactedEnvValue)
+	for _, set := range privateEnvSets(out) {
+		for _, k := range set.Keys() {
+			set.Set(k, RedactedEnvValue)
+		}
 	}
 	return out
 }
 
-func privateSetOf(cfg *jsonx.OrderedMap) *jsonx.OrderedMap {
-	env, _ := cfg.Get("env")
-	envMap, _ := env.(*jsonx.OrderedMap)
-	if envMap == nil {
+func privateEnvSets(cfg *jsonx.OrderedMap) []*jsonx.OrderedMap {
+	env, _ := envTable(cfg)
+	if env == nil {
 		return nil
 	}
-	secrets, _ := envMap.Get("secrets")
-	secretsMap, _ := secrets.(*jsonx.OrderedMap)
-	if secretsMap == nil {
-		return nil
+	var sets []*jsonx.OrderedMap
+	collect := func(block *jsonx.OrderedMap) {
+		if block == nil {
+			return
+		}
+		secrets, _ := asMap(getOr(block, "secrets", nil))
+		if secrets == nil {
+			return
+		}
+		if set, ok := asMap(getOr(secrets, "set", nil)); ok && set.Len() > 0 {
+			sets = append(sets, set)
+		}
 	}
-	set, _ := secretsMap.Get("set")
-	setMap, _ := set.(*jsonx.OrderedMap)
-	return setMap
+	for _, block := range envBlocks(env, "env", nil) {
+		collect(block.table)
+	}
+	return sets
 }
 
 // RedactPrivateEnvSnapshot is the canonical snapshot text of a config with its private inline
@@ -56,7 +61,7 @@ func RedactPrivateEnvSnapshot(text string) string {
 	if err != nil || !ok {
 		return text
 	}
-	if privateSetOf(m) == nil {
+	if len(privateEnvSets(m)) == 0 {
 		return text
 	}
 	out, err := SnapshotJSON(RedactPrivateEnvValues(m))
@@ -67,50 +72,72 @@ func RedactPrivateEnvSnapshot(text string) string {
 }
 
 // RedactPrivateEnvAt is value, found at the config path steps, with anything under
-// env.secrets.set replaced by RedactedEnvValue: a value at or below a name of the table, or a
-// table above it (env, env.secrets, env.secrets.set) holding one.
+// a private env set replaced by RedactedEnvValue, whether scoped or unscoped. A table
+// above a private set is redacted recursively.
 func RedactPrivateEnvAt(steps []configdoc.Step, value any) any {
-	var keys []string
-	for _, s := range steps {
-		if s.IsIndex {
+	// Identify only the bounded env grammar, not arbitrary public keys called secrets.
+	i := 0
+	if len(steps) > 0 && steps[0].Key == "env" {
+		i = 1
+		if len(steps) > i && steps[i].Key == "layers" {
+			if len(steps) > i+1 && steps[i+1].IsIndex {
+				i += 2
+			} else {
+				i = -1
+			}
+		}
+		if i >= 0 && len(steps) > i {
+			switch steps[i].Key {
+			case "container", "guest", "host":
+				i++
+			case "for":
+				i += 2
+			}
+		}
+		if i >= 0 && len(steps) > i+2 && steps[i].Key == "secrets" && steps[i+1].Key == "set" {
+			return RedactedEnvValue
+		}
+	}
+	var wrap func(int) any
+	wrap = func(i int) any {
+		if i == len(steps) {
 			return value
 		}
-		keys = append(keys, s.Key)
+		step := steps[i]
+		if step.IsIndex {
+			list := make([]any, step.Index+1)
+			list[step.Index] = wrap(i + 1)
+			return list
+		}
+		m := jsonx.NewOrderedMap()
+		m.Set(step.Key, wrap(i+1))
+		return m
 	}
-	private := []string{"env", "secrets", "set"}
-	if len(keys) > len(private) {
-		if keys[0] == "env" && keys[1] == "secrets" && keys[2] == "set" {
-			return RedactedEnvValue
+	if len(steps) == 0 {
+		if m, ok := asMap(value); ok {
+			return RedactPrivateEnvValues(m)
 		}
 		return value
 	}
-	// Wrap value in the path's tables, redact the whole, and unwrap.
-	root := jsonx.NewOrderedMap()
-	cur := root
-	for i, k := range keys {
-		if i == len(keys)-1 {
-			cur.Set(k, value)
-			break
-		}
-		next := jsonx.NewOrderedMap()
-		cur.Set(k, next)
-		cur = next
+	root, ok := asMap(wrap(0))
+	if !ok {
+		return value
 	}
-	if len(keys) == 0 {
-		m, ok := value.(*jsonx.OrderedMap)
-		if !ok {
-			return value
+	var got any = RedactPrivateEnvValues(root)
+	for _, step := range steps {
+		if step.IsIndex {
+			list, ok := asList(got)
+			if !ok || step.Index >= len(list) {
+				return value
+			}
+			got = list[step.Index]
+		} else {
+			m, ok := asMap(got)
+			if !ok {
+				return value
+			}
+			got, _ = m.Get(step.Key)
 		}
-		return RedactPrivateEnvValues(m)
-	}
-	redacted := RedactPrivateEnvValues(root)
-	var got any = redacted
-	for _, k := range keys {
-		m, _ := got.(*jsonx.OrderedMap)
-		if m == nil {
-			return value
-		}
-		got, _ = m.Get(k)
 	}
 	return got
 }

@@ -76,6 +76,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // overrideGapFinding is one tripped override as a report line: the verdict is the line's
@@ -113,11 +114,11 @@ type overrideGapFinding struct {
 // not deliver there has nothing to be overridden, as at launch.
 func envOverrideGap(packs []*packload.Pack, merged *jsonx.OrderedMap, served packload.ServedDaemons,
 	workspace string, dirsDeliver bool, configWarn func(string),
-	userProfiles func() (map[string]packload.UserProfile, error)) (errs, warns []overrideGapFinding, scope *packload.CredentialScope) {
+	userProfiles func() (map[string]packload.UserProfile, error), selected ...setup.Setup) (errs, warns []overrideGapFinding, scope *packload.CredentialScope) {
 	// A login service with no profile serves nothing, as at launch (ServedDaemons.WithoutUnconfiguredLogins).
 	served = served.WithoutUnconfiguredLogins(packs, loopholes.ConfiguredSetting(merged))
 	var hydrated *config.HydratedEnv
-	scope, hydrated = overrideScope(packs, merged, served, workspace, configWarn, userProfiles)
+	scope, hydrated = overrideScope(packs, merged, served, workspace, configWarn, userProfiles, selected...)
 	findings := packload.EnvOverrideFindings(packs, scope.Selection(), func(name string) (string, bool) {
 		// THE LAUNCH'S OWN ANSWER (run/profilechannel.go's deliverySource, read through
 		// jailOriginLookup), minus the two channels named above: the winner of the one ordered
@@ -158,14 +159,18 @@ func envOverrideGap(packs []*packload.Pack, merged *jsonx.OrderedMap, served pac
 // this composition's winner came from, which is the winner the line names.
 func overrideScope(packs []*packload.Pack, merged *jsonx.OrderedMap, served packload.ServedDaemons,
 	workspace string, configWarn func(string),
-	userProfiles func() (map[string]packload.UserProfile, error)) (*packload.CredentialScope, *config.HydratedEnv) {
+	userProfiles func() (map[string]packload.UserProfile, error), selected ...setup.Setup) (*packload.CredentialScope, *config.HydratedEnv) {
 	// The hydrated secret channel. A dotenv file that cannot be read degrades to "delivered
 	// nothing" with a warning on configWarn, which is the loader's own contract; it never
 	// changes the verdict, because an unreadable source delivers no variable at launch either.
 	// Its removals too (an inline null), which the composition below ranks with env_sources, as
 	// the launch does: a null takes a pack env value of its name out of every process.
 	// Both sets (docs/reference/providers.md#the-two-env-sets-public-and-private), with the set bit the gate reads.
-	hydrated := config.ResolveEnv(workspace, merged, configWarn)
+	target := setup.Setup{}
+	if len(selected) > 0 {
+		target = selected[0]
+	}
+	hydrated := config.ResolveEnvForSetup(workspace, merged, target, configWarn)
 	// The CONFIG's profile table — the `profile` selection, which is the only one a
 	// launch-less command has. See the `-p` note above.
 	profiles := config.ConfigProfileTable(merged, packs)

@@ -199,7 +199,7 @@ func (m secretMove) moveName(files, all []config.EnvScopeFile, workspace string,
 	var holding []held
 	var anyDest []config.EnvSite
 	for _, f := range all {
-		for _, s := range f.Sites(m.name) {
+		for _, s := range f.MoveSites(m.name) {
 			if s.Place.Private == m.private {
 				anyDest = append(anyDest, s)
 			}
@@ -207,7 +207,7 @@ func (m secretMove) moveName(files, all []config.EnvScopeFile, workspace string,
 	}
 	for _, f := range files {
 		h := held{file: f}
-		for _, s := range f.Sites(m.name) {
+		for _, s := range f.MoveSites(m.name) {
 			if s.Place.Private == m.private {
 				h.dst = append(h.dst, s)
 			} else {
@@ -297,13 +297,26 @@ func (m secretMove) moveName(files, all []config.EnvScopeFile, workspace string,
 			fmt.Fprintf(errw, "%s in %s is not a string; edit it by hand, then run yolo check\n", m.name, h.file.ConfigFile)
 			return 1
 		}
-		destKey := "env.set"
-		if m.private {
-			destKey = "env.secrets.set"
+		block := src.Place.Key
+		for _, suffix := range []string{".secrets.set", ".set", ".sources"} {
+			if strings.HasSuffix(block, suffix) {
+				block = strings.TrimSuffix(block, suffix)
+				break
+			}
 		}
-		if rc := m.edit(h.file, workspace, configedit.Set, append(stepsOf(destKey), configdoc.Step{Key: m.name}), value, errw); rc != 0 {
+		destKey := block + ".set"
+		if m.private {
+			destKey = block + ".secrets.set"
+		}
+		path, err := parseConfigEditKey(destKey)
+		if err != nil {
+			fmt.Fprintf(errw, "cannot address %s: %v; use yolo config why env to inspect the declaration\n", destKey, err)
+			return 1
+		}
+		if rc := m.edit(h.file, workspace, configedit.Set, append(path, configdoc.Step{Key: m.name}), value, errw); rc != 0 {
 			return rc
 		}
+
 		dest = config.EnvPlace{Private: m.private, Key: destKey}
 	} else {
 		entries := h.file.FileEntries(m.private)
@@ -343,8 +356,12 @@ func (m secretMove) moveName(files, all []config.EnvScopeFile, workspace string,
 // removeSite removes one site: a `set` table's key, or every line of a dotenv file that sets name.
 func (m secretMove) removeSite(f config.EnvScopeFile, s config.EnvSite, workspace string, errw io.Writer) int {
 	if s.Inline() {
-		path := stepsOf(s.Place.Key)
-		if s.Place.Key == "env.sources" {
+		path, err := parseConfigEditKey(s.Place.Key)
+		if err != nil {
+			fmt.Fprintf(errw, "cannot address %s: %v; use yolo config why env to inspect the declaration\n", s.Place.Key, err)
+			return 1
+		}
+		if strings.HasSuffix(s.Place.Key, ".sources") {
 			// SEP-D13: one name of an inline sources table, env.sources[i].set.NAME.
 			path = append(path, configdoc.Step{Index: s.Index, IsIndex: true}, configdoc.Step{Key: "set"})
 		}

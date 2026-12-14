@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // EnvPlace is where one hydrated value was set: which set declared it, the config key that
@@ -186,119 +187,58 @@ func (h *HydratedEnv) BothSets() []string {
 	return out
 }
 
-// ResolveEnv hydrates cfg's environment: both sets, from files and inline tables, in envEntries'
-// one order, later wins per name within each set (docs/reference/providers.md#the-two-env-sets-public-and-private). It is
-// the one env reader: the public walk keeps its later-wins rule
-// across assignments and removals, the private walk assigns only (the private set has no removal
-// spelling), and every name the public walk ends up removing is taken out of the private set too
-// — one `[env] unset` removes a name from both (SE-D4, SEP-D2).
-//
-// Missing or unreadable files warn (via warn) and are skipped.
-//
-// Why a removal exists at all: a jail starts from an empty environment, so "removed" is already
-// the default there, but `yolo host -- claude` starts from the invoking shell's os.Environ(),
-// which may carry an AWS_PROFILE that has to go (docs/reference/host-agent-environment.md §2.2).
-// A removal is not an empty assignment: `AWS_PROFILE=` and no AWS_PROFILE behave differently in
-// every AWS SDK. Assignments and removals come from ONE walk so they cannot disagree about
-// order: a dotenv file listed after an inline null cancels that null.
+// ResolveEnv is the compatibility reader for unscoped operations. Production
+// launch consumers pass their resolved setup to ResolveEnvForSetup.
 func ResolveEnv(workspace string, cfg *jsonx.OrderedMap, warn Warn) *HydratedEnv {
+	return ResolveEnvForSetup(workspace, cfg, setup.Setup{}, warn)
+}
+
+// ResolveEnvForSetup hydrates active blocks in layer order, then unscoped, class,
+// confinement and exact-setup order within each layer. Removals affect both sets;
+// later assignments cancel removals. Inactive files are never opened.
+func ResolveEnvForSetup(workspace string, cfg *jsonx.OrderedMap, selected setup.Setup, warn Warn) *HydratedEnv {
 	if warn == nil {
 		warn = func(string) {}
 	}
-	type assignment struct {
-		name, value string
-		place       EnvPlace
-	}
-	// The public walk: later wins across assignments
-	// and removals, and a removal is remembered only while no later entry re-assigns the name.
-	pub := jsonx.NewOrderedMap()
-	pubPlace := map[string]EnvPlace{}
-	removed := map[string]bool{}
-	var removalOrder []string
-	var private []assignment
-
-	readFile := func(s string) (*jsonx.OrderedMap, bool) {
-		p := ResolveEnvSourcePath(s, workspace)
-		data, err := os.ReadFile(p)
-		if err != nil {
-			if os.IsNotExist(err) {
-				warn("dotenv file not found, skipping: " + s + " (resolved to " + p + ")")
-			} else {
-				warn("dotenv file unreadable, skipping: " + s + ": " + err.Error())
-			}
-			return nil, false
-		}
-		return ParseDotenv(string(data)), true
-	}
-
-	for _, e := range envEntries(cfg) {
-		if em, ok := asMap(e.value); ok {
-			place := EnvPlace{Private: e.private, Key: e.key}
-			for _, k := range em.Keys() {
-				v, _ := em.Get(k)
-				if v == nil {
-					if e.private {
-						continue // the private set spells no removal
-					}
-					if !removed[k] {
-						removalOrder = append(removalOrder, k)
-					}
-					removed[k] = true
-					pub.Delete(k)
-					delete(pubPlace, k)
-					continue
-				}
-				vs, vok := asStr(v)
-				if !vok {
-					continue
-				}
-				if e.private {
-					private = append(private, assignment{k, vs, place})
-					continue
-				}
-				removed[k] = false
-				pub.Set(k, vs)
-				pubPlace[k] = place
-			}
-			continue
-		}
-		s, ok := asStr(e.value)
-		if !ok {
-			continue
-		}
-		parsed, ok := readFile(s)
-		if !ok {
-			continue
-		}
-		place := EnvPlace{Private: e.private, Key: e.key, Entry: s}
-		for _, k := range parsed.Keys() {
-			v, _ := parsed.Get(k)
-			vs, _ := v.(string)
-			if e.private {
-				private = append(private, assignment{k, vs, place})
+	h := NewHydratedEnv()
+	for _, e := range selectedEnvEntries(cfg, selected) {
+		place := EnvPlace{Private: e.private, Key: e.key}
+		values, inline := asMap(e.value)
+		if !inline {
+			path, ok := asStr(e.value)
+			if !ok {
 				continue
 			}
-			removed[k] = false
-			pub.Set(k, vs)
-			pubPlace[k] = place
+			place.Entry = path
+			resolved := ResolveEnvSourcePath(path, workspace)
+			data, err := os.ReadFile(resolved)
+			if err != nil {
+				if os.IsNotExist(err) {
+					warn("dotenv file not found, skipping: " + path + " (resolved to " + resolved + ")")
+				} else {
+					warn("dotenv file unreadable, skipping: " + path + ": " + err.Error())
+				}
+				continue
+			}
+			values = ParseDotenv(string(data))
 		}
-	}
-
-	h := NewHydratedEnv()
-	for _, k := range pub.Keys() {
-		v, _ := pub.Get(k)
-		vs, _ := v.(string)
-		h.SetPublic(k, vs, pubPlace[k])
-	}
-	for _, a := range private {
-		if removed[a.name] {
-			continue // SEP-D2: the public walk's removal takes the private value out too
-		}
-		h.SetPrivate(a.name, a.value, a.place)
-	}
-	for _, k := range removalOrder {
-		if removed[k] {
-			h.removals = append(h.removals, k)
+		for _, name := range values.Keys() {
+			value, _ := values.Get(name)
+			if value == nil {
+				if !e.private {
+					h.Remove(name)
+				}
+				continue
+			}
+			v, ok := asStr(value)
+			if !ok {
+				continue
+			}
+			if e.private {
+				h.SetPrivate(name, v, place)
+			} else {
+				h.SetPublic(name, v, place)
+			}
 		}
 	}
 	return h

@@ -17,17 +17,18 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // secretEnvGap is one FAIL per refusal the launch would stop on and one WARN per env-set line it
 // would print. hydrated is the env the gate read. Each verb names the scope whose config sets
 // the name, as the launch's does (docs/reference/providers.md#SEP-D6).
-func secretEnvGap(scope *packload.CredentialScope, hydrated *config.HydratedEnv, workspace string) (fails, warns []overrideGapFinding) {
-	for _, refusal := range config.SecretEnvRefusals(hydrated, scope.PublicClaims(), config.EnvSiteOf(workspace, false)) {
+func secretEnvGap(scope *packload.CredentialScope, hydrated *config.HydratedEnv, workspace string, selected ...setup.Setup) (fails, warns []overrideGapFinding) {
+	for _, refusal := range config.SecretEnvRefusals(hydrated, scope.PublicClaims(), config.EnvSiteOf(workspace, false, selected...)) {
 		msg, note, _ := strings.Cut(refusal, "\n")
 		fails = append(fails, overrideGapFinding{msg: msg, note: note})
 	}
-	for _, line := range scope.EnvSetLines(packload.DisclosureNotes{Scope: config.EnvNameScope(workspace)}) {
+	for _, line := range scope.EnvSetLines(packload.DisclosureNotes{Scope: config.EnvNameScope(workspace, selected...)}) {
 		warns = append(warns, overrideGapFinding{msg: strings.TrimSpace(line)})
 	}
 	return fails, warns

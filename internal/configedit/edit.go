@@ -129,7 +129,7 @@ func PlanEdit(data []byte, format configdoc.Format, m Mutation) (*Plan, error) {
 		if last.IsIndex {
 			return nil, fmt.Errorf("add path must end in a key")
 		}
-		if !parentOK && format == configdoc.TOML {
+		if !parentOK && format == configdoc.TOML && !pathHasIndex(path) {
 			start, end, replacement, err = addTOMLTable(doc, root, path, m.Value)
 			if err != nil {
 				return nil, err
@@ -137,7 +137,9 @@ func PlanEdit(data []byte, format configdoc.Format, m Mutation) (*Plan, error) {
 			break
 		}
 		if !parentOK {
-			// JSONC has no implicit tables: create each missing parent object, as TOML does.
+			// JSONC and indexed TOML additions create missing objects inside the
+			// existing ancestor. In TOML this keeps the insertion in the selected
+			// array-table instance instead of appending to the last instance.
 			k, anc, ok := missingJSONCParents(root, path)
 			if !ok {
 				return nil, fmt.Errorf("yolo cannot add this key, because a key above it holds a value, not a table. Fix that value in the file by hand, then run the command again")

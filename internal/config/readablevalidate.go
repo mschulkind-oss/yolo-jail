@@ -89,6 +89,11 @@ func firstReadableTOMLViolation(values *jsonx.OrderedMap, scope SchemaScope) *re
 			// (named-setups-plan.md SUP-D17).
 			return nil
 		}
+		if len(path) == 1 && path[0] == "env" {
+			if env, ok := asMap(value); ok && invalidEnvLayerGrammar(env) {
+				return refuse(path, locationPath, "env must be native fields or a one-level layers array, never mixed or recursive; correct the block with `yolo config set env`.")
+			}
+		}
 		if len(path) > 0 {
 			rule, ok := readableSchemaRule(path)
 			if !ok {
@@ -204,7 +209,7 @@ func readableLegacyShapeAccepted(path []string, value any) bool {
 	case len(path) == 3 && path[0] == "mcp_servers" && path[2] == "command":
 		_, ok := asStr(value)
 		return ok
-	case len(path) == 3 && path[0] == "env" && path[1] == "sources" && path[2] == "*":
+	case len(path) >= 3 && path[0] == "env" && path[len(path)-2] == "sources" && path[len(path)-1] == "*":
 		// An env.sources entry is a dotenv path or a { set, unset } table (RC-D50).
 		_, ok := asMap(value)
 		return ok

@@ -160,7 +160,7 @@ type packChannel struct {
 func (o *Options) composePackChannel(cfg *jsonx.OrderedMap, packs []*packload.Pack,
 	userEnv *config.HydratedEnv) (*packChannel, error) {
 	if userEnv == nil {
-		userEnv = config.ResolveEnv(o.Workspace, cfg, func(msg string) {
+		userEnv = config.ResolveEnvForSetup(o.Workspace, cfg, o.Setup, func(msg string) {
 			o.pr(o.Stderr).print(msg)
 		})
 	}
@@ -405,7 +405,7 @@ func (o *Options) composePackChannelWith(cfg *jsonx.OrderedMap, packs []*packloa
 	// THE ENV-SET REFUSALS (docs/reference/providers.md#the-two-env-sets-public-and-private): a selected provider's
 	// key in the public set, or a name in both sets, refuses here, before any vehicle is written
 	// (SE-D7); every caller of composePackChannel prints its error as the refusal. No hatch (SE-D10).
-	if refusals := config.SecretEnvRefusals(userEnv, scope.PublicClaims(), config.EnvSiteOf(o.Workspace, false)); len(refusals) > 0 {
+	if refusals := config.SecretEnvRefusals(userEnv, scope.PublicClaims(), config.EnvSiteOf(o.Workspace, false, o.Setup)); len(refusals) > 0 {
 		return nil, errors.New(strings.Join(refusals, "\n"))
 	}
 	// THE FETCHED LIST (bedrockmodels.go, OQ-MM6): a provider no pack or config gives a model list

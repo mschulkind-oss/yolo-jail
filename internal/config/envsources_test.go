@@ -199,8 +199,8 @@ func TestEnvSourcesAnchorBesideTheDeclaringFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Read as one list under env.sources (RC-D50: an inline table puts the layers' lists there).
-	envMap, _ := envTable(cfg)
-	entries := getListOrNilFalsy(envMap, "sources")
+	rawEntries, _ := envDeclaredListForTest(cfg, "env.sources")
+	entries, _ := asList(rawEntries)
 	if len(entries) != 4 {
 		t.Fatalf("env_sources = %#v, want 4 entries in merge order", entries)
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/configdoc"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // Env scope flags, as the generic edit verbs spell them.
@@ -213,23 +214,27 @@ func (f EnvScopeFile) envValue(key string) any {
 // the site holds none.
 func (f EnvScopeFile) InlineValue(site EnvSite, name string) (string, bool) {
 	var set *jsonx.OrderedMap
-	switch site.Place.Key {
-	case "env.set":
-		set, _ = asMap(f.envValue("set"))
-	case "env.secrets.set":
-		secrets, _ := asMap(f.envValue("secrets"))
-		if secrets != nil {
-			v, _ := secrets.Get("set")
-			set, _ = asMap(v)
-		}
-	case "env.sources":
-		if sources, ok := asList(f.envValue("sources")); ok && site.Index >= 0 && site.Index < len(sources) {
-			if table, ok := asMap(sources[site.Index]); ok {
-				v, _ := table.Get("set")
-				set, _ = asMap(v)
+	env, _ := envTable(f.values)
+	for _, block := range envBlocks(env, "env", nil) {
+		switch site.Place.Key {
+		case block.key + ".set":
+			set, _ = asMap(getOr(block.table, "set", nil))
+		case block.key + ".secrets.set":
+			if secrets, ok := asMap(getOr(block.table, "secrets", nil)); ok {
+				set, _ = asMap(getOr(secrets, "set", nil))
+			}
+		case block.key + ".sources":
+			if list, ok := asList(getOr(block.table, "sources", nil)); ok && site.Index >= 0 && site.Index < len(list) {
+				if table, ok := asMap(list[site.Index]); ok {
+					set, _ = asMap(getOr(table, "set", nil))
+				}
 			}
 		}
+		if set != nil {
+			break
+		}
 	}
+
 	if set == nil {
 		return "", false
 	}
@@ -242,7 +247,7 @@ func (f EnvScopeFile) InlineValue(site EnvSite, name string) (string, bool) {
 
 // Sites is every place this file sets name, public places first. A dotenv entry is a site
 // when the file it names (read now; a missing one is skipped) assigns name.
-func (f EnvScopeFile) Sites(name string) []EnvSite {
+func (f EnvScopeFile) unscopedSites(name string) []EnvSite {
 	var out []EnvSite
 	for i, entry := range getListOrNilFalsy(f.values, "env_sources") {
 		if m, ok := asMap(entry); ok {
@@ -285,15 +290,88 @@ func (f EnvScopeFile) Sites(name string) []EnvSite {
 	return out
 }
 
+// Sites reads only the selected blocks. Inactive dotenv files remain dormant even
+// when a diagnostic looks up the scope of an active private name.
+func (f EnvScopeFile) Sites(name string, selected ...setup.Setup) []EnvSite {
+	target := setup.Setup{}
+	if len(selected) > 0 {
+		target = selected[0]
+	}
+	legacy := f
+	legacy.values = shallowCopyMap(f.values)
+	legacy.values.Delete("env")
+	out := legacy.unscopedSites(name)
+	for _, block := range selectedEnvBlocks(f.values, target) {
+		part := f
+		part.values = jsonx.NewOrderedMap()
+		part.values.Set("env", block.table)
+		for _, site := range part.unscopedSites(name) {
+			site.Place.Key = block.key + strings.TrimPrefix(site.Place.Key, "env")
+			out = append(out, site)
+		}
+	}
+	return out
+}
+
+// MoveSites is the declaration lookup for explicit secret/unsecret edits. Every
+// inline scope is addressable without hydrating inactive files. Unscoped dotenv
+// sites retain the existing move behavior; scoped dotenv files are never opened
+// merely to search for an inline name.
+func (f EnvScopeFile) MoveSites(name string) []EnvSite {
+	var out []EnvSite
+	for _, site := range f.Sites(name) {
+		if !site.Inline() {
+			out = append(out, site)
+		}
+	}
+	env, _ := envTable(f.values)
+	for _, block := range envBlocks(env, "env", nil) {
+		for _, private := range []bool{false, true} {
+			table := block.table
+			key := block.key + ".set"
+			if private {
+				table, _ = asMap(getOr(table, "secrets", nil))
+				key = block.key + ".secrets.set"
+			}
+			if table == nil {
+				continue
+			}
+			if set, ok := asMap(getOr(table, "set", nil)); ok {
+				if value, present := set.Get(name); present && value != nil {
+					out = append(out, f.inlineSite(key, -1, private))
+				}
+			}
+		}
+		for i, raw := range getListOrNilFalsy(block.table, "sources") {
+			if table, ok := asMap(raw); ok {
+				if inline, ok := envSourcesInline(table); ok {
+					if value, present := inline.Get(name); present && value != nil {
+						out = append(out, f.inlineSite(block.key+".sources", i, false))
+					}
+				}
+			}
+		}
+	}
+	// Legacy inline entries stay discoverable so the verb can name migration.
+	for i, raw := range getListOrNilFalsy(f.values, "env_sources") {
+		if table, ok := asMap(raw); ok {
+			if value, present := table.Get(name); present && value != nil {
+				out = append(out, f.inlineSite("env_sources", i, false))
+			}
+		}
+	}
+	return out
+}
+
 // LocateEnvName is every site that sets name across the scopes ReadEnvScopeFiles reads.
-func LocateEnvName(workspace, name string, userOnly bool) ([]EnvSite, error) {
+func LocateEnvName(workspace, name string, userOnly bool, selected ...setup.Setup) ([]EnvSite, error) {
 	files, err := ReadEnvScopeFiles(workspace, userOnly)
 	if err != nil {
 		return nil, err
 	}
 	var out []EnvSite
 	for _, f := range files {
-		out = append(out, f.Sites(name)...)
+		out = append(out, f.Sites(name, selected...)...)
 	}
 	return out, nil
 }
@@ -302,9 +380,9 @@ func LocateEnvName(workspace, name string, userOnly bool) ([]EnvSite, error) {
 // scopes ReadEnvScopeFiles reads (userOnly for `yolo host`, which has no workspace config). With
 // none, or configs it cannot read, the site has no scope flag and the remedy names none.
 // Read on the cold path only, when a refusal prints.
-func EnvSiteOf(workspace string, userOnly bool) func(name string, private bool) EnvSite {
+func EnvSiteOf(workspace string, userOnly bool, selected ...setup.Setup) func(name string, private bool) EnvSite {
 	return func(name string, private bool) EnvSite {
-		sites, err := LocateEnvName(workspace, name, userOnly)
+		sites, err := LocateEnvName(workspace, name, userOnly, selected...)
 		if err != nil {
 			return EnvSite{}
 		}
@@ -320,9 +398,9 @@ func EnvSiteOf(workspace string, userOnly bool) func(name string, private bool) 
 // EnvNameScope is DisclosureNotes.Scope's answer (docs/reference/providers.md#SEP-D6): " " plus
 // the scope flag of the one scope whose config sets name, "" when none or several do, or the
 // configs cannot be read. Read on the cold path only, when a line is printed.
-func EnvNameScope(workspace string) func(name string) string {
+func EnvNameScope(workspace string, selected ...setup.Setup) func(name string) string {
 	return func(name string) string {
-		sites, err := LocateEnvName(workspace, name, false)
+		sites, err := LocateEnvName(workspace, name, false, selected...)
 		if err != nil {
 			return ""
 		}

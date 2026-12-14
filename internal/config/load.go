@@ -193,6 +193,9 @@ func MergeConfig(base, override *jsonx.OrderedMap) *jsonx.OrderedMap {
 // the merge about which file's value won: every branch below decides the value and its
 // record together. With neither recorded the node is nil and no record is built.
 func mergeConfig(base, override *jsonx.OrderedMap, bsrc, osrc *srcNode) (*jsonx.OrderedMap, *srcNode) {
+	if hasEnvBlock(base) && hasEnvBlock(override) {
+		return mergeEnvironmentLayers(base, override, bsrc, osrc, false, false, mergeConfigTables)
+	}
 	// Two configs' env lists meet in layer order under one key (alignEnvForMerge, RC-D50).
 	base, override, bsrc, osrc = alignEnvForMerge(base, override, bsrc, osrc)
 	return canonicalEnvReset(mergeConfigTables(base, override, bsrc, osrc))

@@ -559,6 +559,30 @@ func ReadableSchemaKeys() []SchemaKey {
 	for _, key := range entries {
 		add(key.Path, key.Scope, key.Type)
 	}
+	// One bounded env layer grammar, repeated for the three classes and target map.
+	var envFields []SchemaKey
+	for path, key := range paths {
+		if strings.HasPrefix(path, "env.") {
+			envFields = append(envFields, key)
+		}
+	}
+	prefixes := []string{"env", "env.layers.*"}
+	add("env.layers", both, SchemaTypeList)
+	add("env.layers.*", both, SchemaTypeObject)
+	for _, prefix := range prefixes {
+		if prefix != "env" {
+			for _, field := range envFields {
+				add(prefix+strings.TrimPrefix(field.Path, "env"), both, field.Type)
+			}
+		}
+		add(prefix+".for", both, SchemaTypeObject)
+		for _, scope := range []string{"container", "guest", "host", "for.*"} {
+			add(prefix+"."+scope, both, SchemaTypeObject)
+			for _, field := range envFields {
+				add(prefix+"."+scope+strings.TrimPrefix(field.Path, "env"), both, field.Type)
+			}
+		}
+	}
 	out := make([]SchemaKey, 0, len(paths))
 	for path, key := range paths {
 		key.Removal = readableRemovalPolicy(path)
@@ -694,6 +718,26 @@ func legacySchemaType(path string) SchemaType {
 }
 
 func readableRemovalPolicy(path string) RemovalPolicy {
+	if path == "env.layers" {
+		return RemovalEmptyList
+	}
+	if strings.HasPrefix(path, "env.") {
+		parts := strings.Split(strings.TrimPrefix(path, "env."), ".")
+		if len(parts) >= 2 && parts[0] == "layers" && parts[1] == "*" {
+			parts = parts[2:]
+		}
+		if len(parts) > 0 {
+			switch parts[0] {
+			case "container", "guest", "host":
+				parts = parts[1:]
+			case "for":
+				if len(parts) >= 2 {
+					parts = parts[2:]
+				}
+			}
+		}
+		path = "env." + strings.Join(parts, ".")
+	}
 	for _, rule := range ReadableRemovalPolicies() {
 		if rule.Path == path {
 			return rule.Policy

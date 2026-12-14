@@ -548,7 +548,8 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	// `needs` delivers here exactly as it does at launch. envoverrides.go states why this
 	// calls the launch's own rule instead of restating it, which two delivery channels it
 	// cannot see, and why a directory grant counts only off macOS (!o.IsMacOS below).
-	overrideErrs, overrideWarns, scope := envOverrideGap(loaded, merged, served, o.Workspace, !o.IsMacOS, r.configWarn, userProfiles)
+	choice, _ := o.checkSetup(merged)
+	overrideErrs, overrideWarns, scope := envOverrideGap(loaded, merged, served, o.Workspace, !o.IsMacOS, r.configWarn, userProfiles, choice.Setup)
 	for _, e := range overrideErrs {
 		r.fail(e.msg, e.note)
 	}
@@ -558,8 +559,8 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	// The env-set refusals and lines the launch prints, over the same gate (docs/reference/providers.md#the-two-env-sets-public-and-private
 	// §3.5-§3.7). The hydration is read again on r.configWarn, which prints a message once, so a
 	// file overrideScope already reported unreadable is not reported twice.
-	hydratedEnv := config.ResolveEnv(o.Workspace, merged, r.configWarn)
-	secretFails, secretWarns := secretEnvGap(scope, hydratedEnv, o.Workspace)
+	hydratedEnv := config.ResolveEnvForSetup(o.Workspace, merged, choice.Setup, r.configWarn)
+	secretFails, secretWarns := secretEnvGap(scope, hydratedEnv, o.Workspace, choice.Setup)
 	for _, f := range secretFails {
 		r.fail(f.msg, f.note)
 	}

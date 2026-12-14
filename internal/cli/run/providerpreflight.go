@@ -55,7 +55,7 @@ import (
 // to keep in step with this one.
 func (o *Options) checkProviderCredentials(cfg *jsonx.OrderedMap, packs []*packload.Pack,
 	channel *packChannel, argvPairs map[string]string) (lines []string, refuse bool) {
-	consulted := config.DescribeEnvSources(o.Workspace, cfg)
+	consulted := config.DescribeEnvSources(o.Workspace, cfg, o.Setup)
 	consulted = append(consulted, packload.FromLaunchEnv)
 	// NARROWED WITH THE GATE (OQ-CN3): the providers some agent selected are the only ones
 	// whose key this launch delivers to anybody, so they are the only ones it may demand.
@@ -148,7 +148,7 @@ func (o *Options) checkProviderRegions(cfg *jsonx.OrderedMap, packs []*packload.
 		channels = append(channels, packload.FromContainerArgv)
 	}
 	facts := packload.ProviderRegionGaps(packs, channel.providers, asks, stranded,
-		packload.RegionConsulted(config.DescribeEnvSources(o.Workspace, cfg), channels...))
+		packload.RegionConsulted(config.DescribeEnvSources(o.Workspace, cfg, o.Setup), channels...))
 	return packload.ProviderRegionRefusal(facts, held)
 }
 

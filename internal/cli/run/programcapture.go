@@ -252,11 +252,9 @@ func OrdinaryRuntimeUnsupported(cfg *jsonx.OrderedMap, storePackages bool) strin
 			return "file-backed env_sources or env.files has no sealed runtime identity; retain its authorized installation route"
 		}
 		// Both sets: a private value still reaches an agent's runtime (docs/reference/providers.md#the-two-env-sets-public-and-private).
-		if env := config.ResolveEnv("", cfg, nil).Values(); env != nil {
-			for _, key := range env.Keys() {
-				if ordinaryRuntimeEnvKey(key) {
-					return "configured " + key + " can change the installation/runtime loader environment"
-				}
+		for _, key := range config.DeclaredEnvNames(cfg) {
+			if ordinaryRuntimeEnvKey(key) {
+				return "configured " + key + " can change the installation/runtime loader environment"
 			}
 		}
 	}

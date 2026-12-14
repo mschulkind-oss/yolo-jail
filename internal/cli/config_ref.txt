@@ -928,7 +928,8 @@
     restarted daemon is picked up without relaunching the jail.  The file also
     carries this jail's bearer token, which is why it is 0600.
 
-  [bold]env[/bold] (table): Environment variables set inside the jail.
+  [bold]env[/bold] (table): Public/private environment for the selected setup,
+    in a jail, a guest or an unconfined host command.
     The legacy JSONC key is `env_sources`.
     Example (~/.config/yolo-jail/config.toml):
       [env]
@@ -937,7 +938,7 @@
                  "secrets/claude.env"]
       set = { EDITOR_THEME = "dark" }
       unset = ["HTTP_PROXY"]
-    [env] has four keys:
+    An ordinary env block has these public fields:
       • sources — an ordered list; each entry is either:
         • a string — path to a KEY=VALUE dotenv file (# comments allowed,
           quoted values OK, `export` prefix tolerated)
@@ -946,9 +947,70 @@
           `yolo host -- <cmd>` uses to drop e.g. AWS_PROFILE from the
           invoking shell (a later entry assigning the key cancels it).
       • files — a list of dotenv paths only.
-      • set and unset — one table of values and one list of names, which
-        apply after every list.
+      • set — public assignments after the public sources/files lists.
+      • unset — names removed at the end of this block, from both sets.
     `yolo config add env.files '"secrets.env"' --project` adds a file entry.
+
+    Setup selectors (the same fields and a secrets table in each block):
+      • env.container, env.guest and env.host select the setup class.
+      • env.for.<target> selects a confinement identifier, such as podman,
+        or an exact built-in/custom setup name, such as podman-self.
+        Custom setups must be defined in the user's [setups.<name>]; a
+        workspace may reference one but cannot define it.
+    Example (~/.config/yolo-jail/config.toml):
+      [env.container.set]
+      TOOLS_MODE = "container"
+      [env.for.podman.set]
+      TOOLS_MODE = "podman"
+      [env.for.podman-self.set]
+      TOOLS_MODE = "podman-self"
+    Within EACH config layer: unscoped env, class, confinement, exact
+    setup. A coincident confinement/setup name runs its for block once.
+    Later config layers win within a set regardless of specificity:
+    a workspace env.set beats a user's env.for.podman-self.set.
+    Within a block: sources, files, set, secrets.files, secrets.set,
+    then unset. Later assignments replace earlier ones within a set;
+    assigning in the other set does not remove the first membership.
+    An unset removes BOTH memberships; a later assignment can restore one.
+
+    env.layers is a supported public array of env blocks. Each element
+    may contain the same public/private fields and selectors above.
+    It preserves ownership across merge and serialization: sequences
+    concatenate without union-deduplicating A, B, A operations. Dotenv
+    entries remain symbolic; merge and serialization do not read them.
+    Example (~/.config/yolo-jail/config.toml):
+      [[env.layers]]
+      [env.layers.container.set]
+      TOOLS_MODE = "first-layer-specific"
+      [[env.layers]]
+      [env.layers.set]
+      TOOLS_MODE = "later-layer-broad"
+    The second example resolves to later-layer-broad in a container.
+    Do not mix env.layers with native fields/selectors in the same env
+    table. Elements cannot contain layers recursively. Invalid types,
+    unknown keys/targets and invalid variable names are refused, even
+    in inactive blocks. Inactive dotenv paths are anchored and checked
+    against workspace boundaries, but their files are NOT opened.
+
+    Empty lists are config-composition resets, not variable unsets.
+    In a same-scope readable merge, empty files/sources reset earlier
+    public lists at that selector; empty secrets.files and unset reset
+    their own earlier lists. Empty env.layers resets the earlier sequence.
+    Workspace empty lists do not erase user lists. Other selectors and
+    unrelated inline set fields remain. Legacy null-list resets retain
+    their lowered meaning. Use unset to remove a variable by name.
+
+    Nested inheritance strips every secrets subtree at every selector
+    and layer, including private names and file entries. It also drops
+    custom setup selectors alongside non-inherited setup definitions;
+    class, confinement and built-in selectors remain. Preflight excludes
+    ALL env. Private inline values are redacted in get/why output,
+    including indexed env.layers paths; origins retain their declarations.
+    `yolo host env --setup <host-setup>` uses the host launch selector,
+    including a host-valued YOLO_SETUP. `yolo check` uses its selected setup.
+    After an edit, run `yolo config check`. Mechanism and examples:
+    docs/reference/setup-scoped-env.md (public/private delivery:
+    docs/reference/providers.md, "The two env sets: public and private").
     [env.secrets] is the PRIVATE set, beside the public one above:
       [env.secrets]
       files = ["~/.config/yolo-jail/keys.env"]
@@ -962,12 +1024,16 @@
     WORKSPACE config obeys the same inside-the-workspace rule as
     env.files.
     `yolo config secret NAME` moves NAME from the public set to the
-    private one in the scope that holds it (an inline value to
-    [env.secrets] set, a dotenv line to the first [env.secrets] file);
+    private one in the scope that holds it (an inline value stays in
+    its env block/layer, a dotenv line moves to the first supported
+    [env.secrets] file);
     `yolo config unsecret NAME` moves it back.  `--drop` deletes the
     other set's copy instead of moving one, and `--dotenv PATH` moves a
     whole dotenv file's entry between the two files lists.  Neither
-    prints a value.
+    prints a value. Scoped/indexed inline moves and --drop preserve
+    their declaration paths without opening inactive scoped dotenv files
+    merely to locate an inline name. This does not add per-name lookup
+    inside scoped dotenv files.
     A selected provider's key in [env] refuses the launch (and `yolo
     host`, `yolo check`), naming `yolo config secret NAME`; a name in
     both sets refuses too, naming the `--drop` that keeps one copy.
@@ -977,9 +1043,8 @@
     tables a launch sets.
     Later entries override earlier ones.  A value here beats a
     pack's `env` of the same name and loses to the selected
-    provider's.  User-config list loads first,
-    then workspace-config list.  File paths support ~ expansion and
-    absolute paths.  A RELATIVE path resolves beside the file that
+    provider's. User config layers load before workspace config layers.
+    File paths support ~ expansion and absolute paths.  A RELATIVE path resolves beside the file that
     declared it — for the user config that is
     ~/.config/yolo-jail/, for each include the include's own directory,
     and for the workspace config the workspace root (so
@@ -992,7 +1057,7 @@
     config, where any path is fine.  `yolo
     host` additionally refuses any relative entry that reaches it
     unanchored, which in practice never happens for configs yolo loaded.
-    Missing files warn
+    Active missing files warn
     and skip rather than failing the run — keep secrets in an unsynced
     file outside your dotfiles tree.
     A value no provider claims is written to ~/.config/yolo-user-env.sh

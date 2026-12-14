@@ -66,7 +66,7 @@ func TestReadableEnvResolvesForTheLaunch(t *testing.T) {
 	}
 
 	described := strings.Join(DescribeEnvSources(f.ws, merged), "\n")
-	for _, part := range []string{filepath.Join(userDir, "user.env"), filepath.Join(f.ws, "ws.env"), "env.set (keys:", "env.unset (keys: KEEP)"} {
+	for _, part := range []string{filepath.Join(userDir, "user.env"), filepath.Join(f.ws, "ws.env"), "env.layers[0].set (keys:", "env.layers[1].unset (keys: KEEP)"} {
 		if !strings.Contains(described, part) {
 			t.Fatalf("the credential pre-flight's consulted list misses %q:\n%s", part, described)
 		}

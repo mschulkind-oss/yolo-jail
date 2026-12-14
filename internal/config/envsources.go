@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // ParseDotenv parses KEY=VALUE dotenv content into an ordered map.
@@ -75,20 +76,15 @@ func anchorReadableEnvSources(cfg *jsonx.OrderedMap, dir string) {
 	if absolute, err := filepath.Abs(dir); err == nil {
 		dir = absolute
 	}
-	if envValue, ok := cfg.Get("env"); ok {
-		if env, ok := asMap(envValue); ok {
-			anchorEnvSourceList(env, "sources", dir)
-			anchorEnvSourceList(env, "files", dir)
-			// The private set's files anchor per declaring file too, beside the public ones: this
-			// is where SE-D1's set bit is "assigned where the entry is read" — the entry keeps its
-			// key, env.secrets.files, through the merge (docs/reference/providers.md#SE-D1).
-			if secretsValue, ok := env.Get("secrets"); ok {
-				if secrets, ok := asMap(secretsValue); ok {
-					anchorEnvSourceList(secrets, "files", dir)
-				}
-			}
+	env, _ := envTable(cfg)
+	for _, block := range envBlocks(env, "env", nil) {
+		anchorEnvSourceList(block.table, "sources", dir)
+		anchorEnvSourceList(block.table, "files", dir)
+		if secrets, ok := asMap(getOr(block.table, "secrets", nil)); ok {
+			anchorEnvSourceList(secrets, "files", dir)
 		}
 	}
+
 }
 
 func anchorEnvSourceList(cfg *jsonx.OrderedMap, key, dir string) {
@@ -136,23 +132,9 @@ func (e envEntry) describeInline(m *jsonx.OrderedMap) string {
 	return label + " (keys: " + strings.Join(m.Keys(), ", ") + ")"
 }
 
-// envEntries is the ONE ordered entry list every env reader walks, whichever spelling the
-// config used, so the legacy and readable forms cannot drift apart:
-//
-//  1. every `env_sources` entry, in order (the legacy JSONC spelling), then every `env.sources`
-//     entry (its readable spelling, LowerEnvSources), all layers' in layer order;
-//  2. every `env.files` path, in order (the readable spelling of its file entries);
-//  3. `env.set` as one inline table, applied after every file — the reading the migrator
-//     converts by (configmigrate.lowerEnvSources) and docs/reference/config/project-config.md#the-sections shows;
-//  4. the private set (docs/reference/providers.md#the-two-env-sets-public-and-private): every `env.secrets.files` path,
-//     then `env.secrets.set` as one inline table, each entry carrying the set bit;
-//  5. `env.unset` as one inline table of removals, applied last, so an unset wins over a
-//     set of the same name from any layer (docs/reference/config/rulings.md#RC-D23), in either set (SE-D4).
-//
-// The merge has already joined the layers: `env.files` is the user's entries then the
-// workspace's, `env.set` is later-wins per name, and `env.unset` is their union; the same
-// holds for `env.secrets.files` and `env.secrets.set`.
-func envEntries(cfg *jsonx.OrderedMap) []envEntry {
+// plainEnvEntries reads one env block: sources, files, public set, private files
+// and set, then unset. selectedEnvEntries supplies layer and scope ordering.
+func plainEnvEntries(cfg *jsonx.OrderedMap) []envEntry {
 	var out []envEntry
 	for _, entry := range getListOrNilFalsy(cfg, "env_sources") {
 		out = append(out, envEntry{key: "env_sources", value: entry})
@@ -246,7 +228,7 @@ func EnvEntries(cfg *jsonx.OrderedMap) []any {
 
 // HasEnvFileEntry reports whether cfg names any dotenv file, in either spelling.
 func HasEnvFileEntry(cfg *jsonx.OrderedMap) bool {
-	for _, e := range envEntries(cfg) {
+	for _, e := range declaredEnvEntries(cfg) {
 		if _, ok := asStr(e.value); ok {
 			return true
 		}
@@ -256,7 +238,7 @@ func HasEnvFileEntry(cfg *jsonx.OrderedMap) bool {
 
 // HasEnvEntries reports whether cfg configures any environment, in either spelling.
 func HasEnvEntries(cfg *jsonx.OrderedMap) bool {
-	return len(envEntries(cfg)) > 0
+	return len(declaredEnvEntries(cfg)) > 0
 }
 
 // ResolveEnvSourcePath expands ~, passes absolute paths through, and resolves
@@ -295,9 +277,13 @@ func EnvSourcePathByName(entry, anchor string) string {
 // deliver it, which is the debugging nightmare providers.md#the-credential-preflight records. Naming the entries consulted
 // is the same message discipline as the reachability witness's — say what was checked,
 // not only what failed.
-func DescribeEnvSources(workspace string, cfg *jsonx.OrderedMap) []string {
+func DescribeEnvSources(workspace string, cfg *jsonx.OrderedMap, selected ...setup.Setup) []string {
+	target := setup.Setup{}
+	if len(selected) > 0 {
+		target = selected[0]
+	}
 	var out []string
-	for _, e := range envEntries(cfg) {
+	for _, e := range selectedEnvEntries(cfg, target) {
 		entry := e.value
 		if em, ok := asMap(entry); ok {
 			out = append(out, e.describeInline(em))
@@ -348,3 +334,6 @@ func homeForExpand() string {
 	}
 	return ""
 }
+
+// envEntries is the unscoped projection used by compatibility readers.
+func envEntries(cfg *jsonx.OrderedMap) []envEntry { return selectedEnvEntries(cfg, setup.Setup{}) }

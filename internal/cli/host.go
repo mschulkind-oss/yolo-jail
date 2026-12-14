@@ -183,6 +183,8 @@ pack declares and offers to run it, and a NO refuses the run with nothing writte
 some of it does not apply on the host.
 
 env flags:
+  --setup <name>  As above: resolve the same host setup as a host launch, including
+                  YOLO_SETUP, and compose only its active config env blocks.
   --format <fmt>  export (default) or json.
   --profile <name>, -p <name>   As above, for the --agent it composes.
   --with-credentials <provider[,provider...]|all>
@@ -994,7 +996,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	trace.phase(errw, "host.compose", "Composing the launch", func(w io.Writer) bool {
 		launch = composeHostLaunchWith(cmd[0], flags.profile, flags.grant, func(msg string) {
 			fmt.Fprintf(w, "Warning: %s\n", msg)
-		}, hostServicesStart)
+		}, hostServicesStart, flags.resolved)
 		return true
 	})
 	trace.recordComposition(launch, flags.profile)
@@ -1394,7 +1396,7 @@ func hostLaunchCredentialsOnly(flags hostExecFlags, cmd []string, errw io.Writer
 	trace.phase(errw, "host.compose", "Composing credentials", func(w io.Writer) bool {
 		launch = composeHostLaunchWith(cmd[0], hostNoProfile(filepath.Base(cmd[0])), flags.grant, func(msg string) {
 			fmt.Fprintf(w, "Warning: %s\n", msg)
-		}, hostServicesRefuse)
+		}, hostServicesRefuse, flags.resolved)
 		return true
 	})
 	trace.recordComposition(launch, "")
@@ -2856,7 +2858,7 @@ func composeHostLaunch(bin, profile string, grant *hostGrantRequest, warn func(s
 // composeHostLaunchWith is composeHostLaunch with the launch's answer to a profile that needs a
 // pack service (hostServicesMode): `yolo host --` starts it, every other caller refuses.
 func composeHostLaunchWith(bin, profile string, grant *hostGrantRequest, warn func(string),
-	services hostServicesMode) *hostComposition {
+	services hostServicesMode, selected ...setup.Setup) *hostComposition {
 	agent := filepath.Base(bin)
 	cfg := config.UserScopeConfigOrEmpty()
 	workspace, err := os.Getwd()
@@ -2864,7 +2866,7 @@ func composeHostLaunchWith(bin, profile string, grant *hostGrantRequest, warn fu
 		workspace = "."
 	}
 
-	return composeHostVarsWith(cfg, workspace, agent, bin, profile, grant, warn, services)
+	return composeHostVarsWith(cfg, workspace, agent, bin, profile, grant, warn, services, selected...)
 }
 
 // hostEnvVars is the composition itself, without the inherited environment — the
@@ -2939,7 +2941,11 @@ const (
 )
 
 func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profile string,
-	grant *hostGrantRequest, warn func(string), services hostServicesMode) *hostComposition {
+	grant *hostGrantRequest, warn func(string), services hostServicesMode, selected ...setup.Setup) *hostComposition {
+	target := setup.MustBuiltIn("host-self")
+	if len(selected) > 0 && selected[0].Name != "" {
+		target = selected[0]
+	}
 	var vars []agentenv.Var
 	c := &hostComposition{agent: agent, command: command, cfg: cfg, workspace: workspace,
 		served: packload.NothingServed().AtHost()}
@@ -3232,7 +3238,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 	// composition ranks the removals with env_sources (envcompose.go).
 	// Both sets (docs/reference/providers.md#the-two-env-sets-public-and-private): the gate reads the set bit, so a private
 	// value reaches this process only when its selection claims the name.
-	hydrated := config.ResolveEnv(workspace, scoped, warn)
+	hydrated := config.ResolveEnvForSetup(workspace, scoped, target, warn)
 	userEnv, removals := hydrated.Values(), hydrated.Removals()
 	// What this launch consulted for credentials, recorded as it is consulted: the
 	// env_sources entries that survived the scope filter, plus the shell this process
@@ -3240,7 +3246,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 	// looked and not only that the key never arrived. The inherited environment is named in
 	// the jail's words (packload.FromLaunchEnv), so one refusal reads the same at both notches
 	// (notch-convergence.md item 14).
-	c.envSources = config.DescribeEnvSources(workspace, scoped)
+	c.envSources = config.DescribeEnvSources(workspace, scoped, target)
 	c.consulted = append(append([]string(nil), c.envSources...), packload.FromLaunchEnv)
 
 	// THE GRANT (docs/reference/providers.md OQ-ES5, ruled for the host
@@ -3419,7 +3425,7 @@ func composeHostVarsWith(cfg *jsonx.OrderedMap, workspace, agent, command, profi
 	// function: a selected provider's key in the public set, or a name in both sets, refuses
 	// `yolo host --` and `yolo host env` before anything is exec'd or printed (SE-D7). The host
 	// reads only the user config's env, so the remedy's scope is the user's.
-	if refusals := config.SecretEnvRefusals(hydrated, scope.PublicClaims(), config.EnvSiteOf("", true)); len(refusals) > 0 {
+	if refusals := config.SecretEnvRefusals(hydrated, scope.PublicClaims(), config.EnvSiteOf("", true, target)); len(refusals) > 0 {
 		c.err = errors.New(strings.Join(refusals, "\n"))
 		return c
 	}
@@ -4151,106 +4157,15 @@ func hostUserMCPServers(cfg *jsonx.OrderedMap) *jsonx.OrderedMap {
 }
 
 func hostScopedEnvSources(cfg *jsonx.OrderedMap, warn func(string)) *jsonx.OrderedMap {
-	// Every spelling of a file entry: the legacy `env_sources` list and the readable
-	// `env.sources` and `env.files` lists, which config's one env resolver walks alike.
-	filter := func(label string, list []any) ([]any, bool) {
-		var kept []any
-		dropped := false
-		for _, e := range list {
-			if s, isStr := e.(string); isStr && !strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "~") {
-				dropped = true
-				if warn != nil {
-					warn(label + ": \"" + s + "\" is relative and ignored by `yolo host` — it would " +
-						"resolve against the current directory, which a workspace controls. " +
-						"Use an absolute path or ~/…")
-				}
-				continue
-			}
-			kept = append(kept, e)
+	return config.FilterEnvSourceFiles(cfg, func(label, path string) bool {
+		if strings.HasPrefix(path, "/") || strings.HasPrefix(path, "~") {
+			return true
 		}
-		return kept, dropped
-	}
-	var out *jsonx.OrderedMap
-	copied := func() *jsonx.OrderedMap {
-		if out == nil {
-			out = jsonx.NewOrderedMap()
-			for _, k := range cfg.Keys() {
-				v, _ := cfg.Get(k)
-				out.Set(k, v)
-			}
+		if warn != nil {
+			warn(label + ": " + strconv.Quote(path) + " is relative and ignored by `yolo host` — it would resolve against the current directory, which a workspace controls. Use an absolute path or ~/…")
 		}
-		return out
-	}
-	if entries, present := cfg.Get("env_sources"); present {
-		if list, ok := entries.([]any); ok && len(list) > 0 {
-			if kept, dropped := filter("env_sources", list); dropped {
-				if len(kept) > 0 {
-					copied().Set("env_sources", kept)
-				} else {
-					copied().Delete("env_sources")
-				}
-			}
-		}
-	}
-	if envValue, present := cfg.Get("env"); present {
-		if env, ok := envValue.(*jsonx.OrderedMap); ok {
-			var narrowed *jsonx.OrderedMap
-			for _, key := range []string{"sources", "files"} {
-				list, ok := getList(env, key)
-				if !ok || len(list) == 0 {
-					continue
-				}
-				kept, dropped := filter("env."+key, list)
-				if !dropped {
-					continue
-				}
-				if narrowed == nil {
-					narrowed = jsonx.NewOrderedMap()
-					for _, k := range env.Keys() {
-						v, _ := env.Get(k)
-						narrowed.Set(k, v)
-					}
-				}
-				if len(kept) > 0 {
-					narrowed.Set(key, kept)
-				} else {
-					narrowed.Delete(key)
-				}
-			}
-			// The private set's files (docs/reference/providers.md#the-two-env-sets-public-and-private), by the same rule.
-			if secrets, ok := getMapValue(env, "secrets"); ok {
-				if list, ok := getList(secrets, "files"); ok && len(list) > 0 {
-					if kept, dropped := filter("env.secrets.files", list); dropped {
-						narrowedSecrets := jsonx.NewOrderedMap()
-						for _, k := range secrets.Keys() {
-							v, _ := secrets.Get(k)
-							narrowedSecrets.Set(k, v)
-						}
-						if len(kept) > 0 {
-							narrowedSecrets.Set("files", kept)
-						} else {
-							narrowedSecrets.Delete("files")
-						}
-						if narrowed == nil {
-							narrowed = jsonx.NewOrderedMap()
-							for _, k := range env.Keys() {
-								v, _ := env.Get(k)
-								narrowed.Set(k, v)
-							}
-						}
-						narrowed.Set("secrets", narrowedSecrets)
-					}
-				}
-			}
-			if narrowed != nil {
-				copied().Set("env", narrowed)
-			}
-		}
-	}
-	if out == nil {
-		return cfg
-	}
-	return out
+		return false
+	})
 }
 
 // loadedHostPacks is the selection for one host launch of agent: the one selection function
@@ -4371,6 +4286,7 @@ func hostEnv(args []string, out, errw io.Writer) int {
 	format := "export"
 	profile := ""
 	agent := ""
+	setupFlag := ""
 	var grant *hostGrantRequest
 	addGrant := func(v string) bool {
 		if grant == nil {
@@ -4383,6 +4299,16 @@ func hostEnv(args []string, out, errw io.Writer) int {
 		return true
 	}
 	for i := 0; i < len(args); i++ {
+		if fl, ok := readValueFlag(args, i, "--setup"); ok {
+			i = fl.last
+			if fl.err != nil {
+				fmt.Fprintf(errw, "yolo host env: %v\n", fl.err)
+				return 2
+			}
+			setupFlag = fl.value
+			continue
+		}
+
 		// The launch value flags through the one reader both notches' launches use
 		// (readValueFlag), so `-p=zai` and `--profile=` read here as they do at `yolo host --`
 		// and in a jail.
@@ -4441,6 +4367,10 @@ func hostEnv(args []string, out, errw io.Writer) int {
 		fmt.Fprintf(errw, "yolo host env: unknown --format %q (want export or json)\n", format)
 		return 2
 	}
+	selected, rc := resolveHostSetup(setupFlag, os.Getenv, runtime.GOOS, errw)
+	if rc != 0 {
+		return rc
+	}
 	if agent == "" {
 		// A default rather than "every configured agent": the composition is per-agent by
 		// construction (`profile` selects ONE profile per agent), so there is no single
@@ -4482,7 +4412,7 @@ func hostEnv(args []string, out, errw io.Writer) int {
 	// both enormous and a way to leak an unrelated secret into a log.
 	added, disclosure, err := hostEnvDelta(agent, profile, grant, func(msg string) {
 		fmt.Fprintf(errw, "Warning: %s\n", msg)
-	})
+	}, selected)
 	if err != nil {
 		fmt.Fprintf(errw, "yolo host env: %v\n", err)
 		return 1
@@ -4538,12 +4468,12 @@ func hostEnv(args []string, out, errw io.Writer) int {
 //
 // The disclosure is the gate's lines, then the grant's when a --with-credentials request was
 // given, which are printed on every run that carries one (OQ-ES5).
-func hostEnvDelta(agent, profile string, grant *hostGrantRequest, warn func(string)) ([]agentenv.Var, []string, error) {
+func hostEnvDelta(agent, profile string, grant *hostGrantRequest, warn func(string), selected ...setup.Setup) ([]agentenv.Var, []string, error) {
 	workspace, err := os.Getwd()
 	if err != nil {
 		workspace = "."
 	}
-	c := composeHostVarsGranting(config.UserScopeConfigOrEmpty(), workspace, agent, profile, grant, warn)
+	c := composeHostVarsWith(config.UserScopeConfigOrEmpty(), workspace, agent, "", profile, grant, warn, hostServicesRefuse, selected...)
 	if c.err != nil {
 		return nil, nil, c.err
 	}

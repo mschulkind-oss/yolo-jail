@@ -42,7 +42,7 @@ func (o *Options) noteCredentialScope(channel *packChannel) {
 	// An env-set line's verb names the scope whose config sets the name, read only when a line
 	// prints (docs/reference/providers.md#SEP-D6).
 	notes := o.grantDisclosureNotes()
-	notes.Scope = config.EnvNameScope(o.Workspace)
+	notes.Scope = config.EnvNameScope(o.Workspace, o.Setup)
 	lines := channel.scope.DisclosureWith(notes)
 	if len(lines) == 0 {
 		return

@@ -51,6 +51,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/configdoc"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // InheritScope names a generated inner-scope file. The two are separate CONSUMERS, not two
@@ -688,18 +689,36 @@ func filterReadableInheritRoot(key string, value any, scope InheritScope) (any, 
 		}
 	case "env":
 		if scope == InheritNested {
-			// NOT "secrets": the private set, values and file entries alike, never crosses into a nested
-			// jail, which gets no privilege its outer jail lacks (SE-D16, superseding SEP-D16).
-			copyKeys(m, out, "sources", "files", "set", "unset")
-			// A null list is a legacy env_sources null that replaced the lists beneath it
-			// (lowerLegacyEnvSources). The handed-in scope is the jail's bottom user layer,
-			// with nothing beneath to replace, so the null means what absence does.
-			for _, key := range []string{"sources", "files"} {
-				if v, present := out.Get(key); present && v == nil {
-					out.Delete(key)
+			clean := jsonx.DeepCopyMap(m)
+			for _, block := range envBlocks(clean, "env", nil) {
+				// Custom setup definitions do not cross this boundary. Their env
+				// selectors must not survive without the capability they name.
+				if targets, ok := asMap(getOr(block.table, "for", nil)); ok {
+					for _, name := range targets.Keys() {
+						keep := setup.IsBuiltIn(name)
+						for _, confinement := range setup.Confinements() {
+							if name == string(confinement) {
+								keep = true
+							}
+						}
+						if !keep {
+							targets.Delete(name)
+						}
+					}
+					if targets.Len() == 0 {
+						block.table.Delete("for")
+					}
+				}
+				block.table.Delete("secrets")
+				for _, key := range []string{"sources", "files"} {
+					if v, present := block.table.Get(key); present && v == nil {
+						block.table.Delete(key)
+					}
 				}
 			}
+			return clean, true
 		}
+
 	default:
 		return nil, false
 	}

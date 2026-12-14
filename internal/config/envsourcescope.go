@@ -78,13 +78,12 @@ func validateEnvSourceScope(config *jsonx.OrderedMap, workspace string, errs *[]
 	}
 	check("env_sources", getListOrNilFalsy(wsCfg, "env_sources"), wsNode.key("env_sources"))
 	if env, ok := envTable(wsCfg); ok {
-		check("env.sources", getListOrNilFalsy(env, "sources"), wsNode.key("env").key("sources"))
-		check("env.files", getListOrNilFalsy(env, "files"), wsNode.key("env").key("files"))
-		// The private set's files obey the same rule (docs/reference/providers.md#the-two-env-sets-public-and-private SE-D5).
-		secretsValue, _ := env.Get("secrets")
-		if secrets, ok := asMap(secretsValue); ok {
-			check("env.secrets.files", getListOrNilFalsy(secrets, "files"),
-				wsNode.key("env").key("secrets").key("files"))
+		for _, block := range envBlocks(env, "env", wsNode.key("env")) {
+			check(block.key+".sources", getListOrNilFalsy(block.table, "sources"), block.node.key("sources"))
+			check(block.key+".files", getListOrNilFalsy(block.table, "files"), block.node.key("files"))
+			if secrets, ok := asMap(getOr(block.table, "secrets", nil)); ok {
+				check(block.key+".secrets.files", getListOrNilFalsy(secrets, "files"), block.node.key("secrets").key("files"))
+			}
 		}
 	}
 }
@@ -103,7 +102,7 @@ func envSourceScopeRefusal(key, entry, real, root, userPath string, userTOML boo
 		}
 	}
 	spelled := fmt.Sprintf(`"env_sources": [%q]`, fix)
-	if key == "env.secrets.files" {
+	if strings.HasSuffix(key, ".secrets.files") {
 		// The private set has no legacy spelling (SE-D6), so its entry moves to the user config's
 		// own private list whatever format that file is in; a legacy user file is migrated first.
 		spelled = fmt.Sprintf("[env.secrets] files = [%q] (`yolo config add env.secrets.files %s --user`)",
@@ -123,7 +122,23 @@ func envSourceScopeRefusal(key, entry, real, root, userPath string, userTOML boo
 // hasEnvSourceFile reports whether cfg holds any env file entry, in either spelling — the
 // merged map holds every workspace entry, so without one there is nothing to re-read.
 func hasEnvSourceFile(cfg *jsonx.OrderedMap) bool {
-	return HasEnvFileEntry(cfg)
+	if HasEnvFileEntry(cfg) {
+		return true
+	}
+	env, _ := envTable(cfg)
+	for _, block := range envBlocks(env, "env", nil) {
+		for _, key := range []string{"sources", "files"} {
+			for _, v := range getListOrNilFalsy(block.table, key) {
+				if _, ok := asStr(v); ok {
+					return true
+				}
+			}
+		}
+		if sec, ok := asMap(getOr(block.table, "secrets", nil)); ok && len(getListOrNilFalsy(sec, "files")) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // resolveExistingPrefix resolves every symlink in p's longest existing ancestor and appends

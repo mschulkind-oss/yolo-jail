@@ -63,7 +63,8 @@ func (o *Options) runEntrypointPreflight(r *reporter, _, workspace string, merge
 	//
 	// The public set only (docs/reference/providers.md#the-two-env-sets-public-and-private): a private value never enters the boot
 	// environment, which every process inherits.
-	resolvedEnv := config.ResolveEnv(workspace, merged, r.configWarn).PublicValues()
+	choice, _ := o.checkSetup(merged)
+	resolvedEnv := config.ResolveEnvForSetup(workspace, merged, choice.Setup, r.configWarn).PublicValues()
 	for _, k := range resolvedEnv.Keys() {
 		v, _ := resolvedEnv.Get(k)
 		vars[k] = asString(v)

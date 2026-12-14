@@ -416,6 +416,11 @@ func mergeReadableConfigModeWithScope(base, override *jsonx.OrderedMap, baseSour
 	if len(path) != 0 {
 		return mergeReadableConfigWalk(base, override, baseSource, overrideSource, path, clearEmptyLists, crossScope)
 	}
+	if hasEnvBlock(base) && hasEnvBlock(override) {
+		return mergeEnvironmentLayers(base, override, baseSource, overrideSource, clearEmptyLists, crossScope, func(b, o *jsonx.OrderedMap, bn, on *srcNode) (*jsonx.OrderedMap, *srcNode) {
+			return mergeReadableConfigWalk(b, o, bn, on, path, clearEmptyLists, crossScope)
+		})
+	}
 	// Two configs' env lists meet in layer order under one key (alignEnvForMerge, RC-D50).
 	base, override, baseSource, overrideSource = alignEnvForMerge(base, override, baseSource, overrideSource)
 	merged, node := mergeReadableConfigWalk(base, override, baseSource, overrideSource, path, clearEmptyLists, crossScope)

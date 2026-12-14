@@ -125,3 +125,66 @@ func TestTheOriginsRecordDigestMatchesTheRedactedCopy(t *testing.T) {
 		t.Errorf("the record's digest is not the written copy's:\n%s", recBytes)
 	}
 }
+
+// Scoped inline secrets must be redacted at the production snapshot/origins writers,
+// even before setup-aware hydration is enabled. Inactive scopes are not public data.
+func TestAssembledConfigRedactsEveryScopedPrivateEnvValue(t *testing.T) {
+	for _, scope := range []string{"container", "guest", "host", "for.podman", "for.my-setup"} {
+		t.Run(scope, func(t *testing.T) {
+			cfg := jsonx.NewOrderedMap()
+			env := jsonx.NewOrderedMap()
+			cfg.Set("env", env)
+			block := env
+			for _, key := range strings.Split(scope, ".") {
+				next := jsonx.NewOrderedMap()
+				block.Set(key, next)
+				block = next
+			}
+			block.Set("set", decode(t, `{"PUBLIC": "visible"}`))
+			block.Set("secrets", decode(t, `{"set": {"PRIVATE": "scoped-secret-value"}}`))
+			ws, err := resolve(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := WriteAssembledConfig(ws, "podman-self", cfg); err != nil {
+				t.Fatal(err)
+			}
+			if err := WriteAssembledOrigins(ws, "podman-self", cfg, nil); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range []string{WorkspaceAssembledConfigPath(ws, "podman-self"), WorkspaceAssembledOriginsPath(ws, "podman-self")} {
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(string(data), "scoped-secret-value") {
+					t.Error("assembled artifact leaked scoped private value")
+				}
+			}
+			var value any = cfg
+			var steps []configdoc.Step
+			keys := append([]string{"env"}, strings.Split(scope, ".")...)
+			keys = append(keys, "secrets", "set", "PRIVATE")
+			for _, key := range keys {
+				value, _ = value.(*jsonx.OrderedMap).Get(key)
+				steps = append(steps, configdoc.Step{Key: key})
+				text, _ := jsonx.DumpsCompact(RedactPrivateEnvAt(steps, value))
+				if strings.Contains(text, "scoped-secret-value") {
+					t.Errorf("private value leaked at %v", steps)
+				}
+			}
+			text, _ := jsonx.DumpsCompact(RedactPrivateEnvValues(cfg))
+			if !strings.Contains(text, "visible") || !strings.Contains(text, "PRIVATE") {
+				t.Error("redaction discarded public value or private name")
+			}
+			original, _ := jsonx.DumpsCompact(cfg)
+			if !strings.Contains(original, "scoped-secret-value") {
+				t.Error("redaction mutated its input")
+			}
+			snapshot, _ := SnapshotJSON(cfg)
+			if strings.Contains(RedactPrivateEnvSnapshot(snapshot), "scoped-secret-value") {
+				t.Error("snapshot redaction leaked private value")
+			}
+		})
+	}
+}

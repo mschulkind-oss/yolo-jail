@@ -634,8 +634,7 @@ func TestReadableTOMLEnvFilesAnchorToDeclaringLayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env, _ := got.Get("env")
-	files, _ := env.(*jsonx.OrderedMap).Get("files")
+	files, _ := envDeclaredListForTest(got, "env.files")
 	want := []any{filepath.Join(dir, "root.env"), filepath.Join(dir, "parts", "nested.env")}
 	if !reflect.DeepEqual(files, want) {
 		t.Fatalf("anchored env.files = %#v, want %#v", files, want)
@@ -806,8 +805,7 @@ func TestStandardReadersComposeIncludesFragmentsExplicitLayerAndProjectLocalOrde
 	if nix, _ := install.Get("nix"); !reflect.DeepEqual(nix, []any{"inherited", "main", "included", "first", "second", "explicit", "explicit-include"}) {
 		t.Fatalf("user install.nix layer order = %#v", nix)
 	}
-	env, _ := asMap(mustValue(t, user, "env"))
-	set, _ := asMap(mustValue(t, env, "set"))
+	set := ResolveEnv(t.TempDir(), user, nil).Values()
 	if pager, _ := set.Get("PAGER"); pager != "explicit" {
 		t.Fatalf("explicit --user-layer did not win: PAGER=%#v", pager)
 	}
@@ -843,7 +841,8 @@ func TestStandardReaderPreservesLegacyEnvSourcesAndLiteralOff(t *testing.T) {
 	}
 	// Read in its readable spelling, env.sources (RC-D50): the same list, an inline entry as
 	// { set, unset }.
-	entries, ok := asList(mustValue(t, mustMap(t, got, "env"), "sources"))
+	rawEntries, _ := envDeclaredListForTest(got, "env.sources")
+	entries, ok := asList(rawEntries)
 	if !ok || len(entries) != 2 || entries[0] != filepath.Join(filepath.Dir(userPath), "secrets.env") {
 		t.Fatalf("legacy ordered env_sources = %#v", entries)
 	}
@@ -883,7 +882,8 @@ func TestStandardReaderPreservesOrderedLegacyEnvSourcesAcrossLayers(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, ok := asList(mustValue(t, mustMap(t, got, "env"), "sources"))
+	rawEntries, _ := envDeclaredListForTest(got, "env.sources")
+	entries, ok := asList(rawEntries)
 	if !ok || len(entries) != 5 {
 		t.Fatalf("legacy ordered env_sources compatibility projection = %#v, want five entries", entries)
 	}
@@ -906,7 +906,7 @@ func TestStandardReaderPreservesOrderedLegacyEnvSourcesAcrossLayers(t *testing.T
 	if !reflect.DeepEqual(removals, []string{"DROP"}) {
 		t.Errorf("legacy null unset was not preserved: %#v", removals)
 	}
-	for _, sourcePath := range []string{"config.env.sources[0]", "config.env.sources[2]", "config.env.sources[4].set.VALUE"} {
+	for _, sourcePath := range []string{"config.env.layers[0].files[0]", "config.env.layers[1].sources[1]", "config.env.layers[3].sources[0].set.VALUE"} {
 		if locations := sources.Locations(sourcePath); len(locations) == 0 {
 			t.Errorf("ordered source provenance missing %s: %#v", sourcePath, sources)
 		}
@@ -926,12 +926,12 @@ func TestStandardReaderAnchorsLegacyInheritedEnvSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env, _ := asMap(mustValue(t, got, "env"))
-	set, _ := asMap(mustValue(t, env, "set"))
+	set := ResolveEnv(t.TempDir(), got, nil).Values()
 	if pager, _ := set.Get("PAGER"); pager != "local" {
 		t.Fatalf("jail's own config did not win over inherited layer: PAGER=%#v", pager)
 	}
-	sources, _ := asList(mustValue(t, env, "files"))
+	rawFiles, _ := envDeclaredListForTest(got, "env.files")
+	sources, _ := asList(rawFiles)
 	if len(sources) != 1 || sources[0] != filepath.Join(filepath.Dir(userPath), "secrets.env") {
 		t.Fatalf("inherited legacy env_sources were not anchored beside their file: %#v", sources)
 	}
@@ -2126,7 +2126,7 @@ func TestWorkspaceEmptyListPreservesEveryAdditiveList(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				wantVal, ok := configValueAtPath(userOnlyCfg, tc.keyPath)
+				wantVal, ok := layerAwareListValueForTest(userOnlyCfg, tc.keyPath)
 				if !ok {
 					t.Fatalf("user-only config missing %s", tc.keyPath)
 				}
@@ -2145,7 +2145,7 @@ func TestWorkspaceEmptyListPreservesEveryAdditiveList(t *testing.T) {
 					wsCfg := orderedMapForTest(tc.keyPath, []any{})
 					wsSrc := &Sources{root: &srcNode{keys: map[string]*srcNode{tc.keyPath: {clearList: true}}}}
 					merged, mergedSources := MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
-					mergedVal, ok := configValueAtPath(merged, tc.keyPath)
+					mergedVal, ok := layerAwareListValueForTest(merged, tc.keyPath)
 					if !ok || !reflect.DeepEqual(mergedVal, wantVal) {
 						t.Fatalf("MergeConfigWithSources(%s) = %#v, want %#v", tc.keyPath, mergedVal, wantVal)
 					}
@@ -2159,7 +2159,7 @@ func TestWorkspaceEmptyListPreservesEveryAdditiveList(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				gotVal, ok := configValueAtPath(got, tc.keyPath)
+				gotVal, ok := layerAwareListValueForTest(got, tc.keyPath)
 				if !ok {
 					t.Fatalf("LoadReadableConfigWithSources missing %s", tc.keyPath)
 				}
@@ -2179,7 +2179,7 @@ func TestWorkspaceEmptyListPreservesEveryAdditiveList(t *testing.T) {
 					t.Fatal(err)
 				}
 				merged, mergedSources := MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
-				mergedVal, ok := configValueAtPath(merged, tc.keyPath)
+				mergedVal, ok := layerAwareListValueForTest(merged, tc.keyPath)
 				if !ok {
 					t.Fatalf("MergeConfigWithSources missing %s", tc.keyPath)
 				}
@@ -2266,7 +2266,7 @@ func TestCrossKeyEnvSourcesAndFilesPreserveUserEntriesWithoutCanonicalReset(t *t
 			if !ok {
 				t.Fatalf("env is not a map: %#v", got)
 			}
-			gotVal, hasWant := envMap.Get(tc.wantKey)
+			gotVal, hasWant := envDeclaredListForTest(got, "env."+tc.wantKey)
 			if !hasWant {
 				t.Fatalf("env.%s missing in %#v", tc.wantKey, envMap)
 			}
@@ -2294,7 +2294,7 @@ func TestCrossKeyEnvSourcesAndFilesPreserveUserEntriesWithoutCanonicalReset(t *t
 			}
 			merged, mergedSources := MergeConfigWithSources(userCfg, userSrc, wsCfg, wsSrc)
 			mEnv, _ := asMap(mustValue(t, merged, "env"))
-			mVal, _ := mEnv.Get(tc.wantKey)
+			mVal, _ := envDeclaredListForTest(merged, "env."+tc.wantKey)
 			if !reflect.DeepEqual(mVal, gotVal) {
 				t.Fatalf("MergeConfigWithSources env.%s = %#v, want %#v", tc.wantKey, mVal, gotVal)
 			}
@@ -2318,7 +2318,7 @@ func TestCrossKeyEnvSourcesAndFilesPreserveUserEntriesWithoutCanonicalReset(t *t
 		if !ok {
 			t.Fatalf("env is not a map: %#v", merged)
 		}
-		gotVal, hasSources := mEnv.Get("sources")
+		gotVal, hasSources := envDeclaredListForTest(merged, "env.sources")
 		if !hasSources || !reflect.DeepEqual(gotVal, []any{"~/u.env"}) {
 			t.Fatalf("env.sources = %#v (has=%v), want ['~/u.env']", gotVal, hasSources)
 		}
@@ -2487,4 +2487,11 @@ runs = []
 			}
 		}
 	})
+}
+
+func layerAwareListValueForTest(cfg *jsonx.OrderedMap, path string) (any, bool) {
+	if strings.HasPrefix(path, "env.") {
+		return envDeclaredListForTest(cfg, path)
+	}
+	return configValueAtPath(cfg, path)
 }

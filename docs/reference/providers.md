@@ -1117,6 +1117,12 @@ so for pi the only lever on what it can reach is the credential. For `openai-cod
 
 ### The two env sets: public and private
 
+The same sets apply inside [setup-scoped env blocks](setup-scoped-env.md): class,
+confinement and exact setup selectors choose operations without changing their public/private
+membership. That reference owns ordering across config layers, explicit `env.layers`, inactive
+file handling and the custom-selector boundary for nested launches. `yolo config-ref` lists
+the public key forms, and `yolo host env --setup <host-setup>` selects the host diagnostic's setup.
+
 **A value is a secret because the user declared it under `[env.secrets]`, and for no other
 reason** (the owner, 2026-11-09: *"we keep the same thing right now for general safe environment
 variables, and then if you want to have a secret … you need to move it to the private set"*).
@@ -1145,7 +1151,7 @@ set   = { OPENROUTER_API_KEY = "sk-or-…" }
 | `sources` | the ordered mixed list, kept for the legacy lowering | absent: the private set has no legacy spelling ([SE-D3](#SE-D3)) |
 | `unset` | names to remove, from **both** sets ([SE-D4](#SE-D4)) | absent: a removal carries no value, so it has no set |
 | scope | user and workspace | the same; a workspace file must lie inside the workspace ([SE-D5](#SE-D5)) |
-| order | later wins per name: user then workspace; within a file, `sources`, `files`, then `set` | the same, within the set |
+| order | later wins within a set, with user layers before workspace layers; [setup selectors](setup-scoped-env.md#order-and-membership) run broadest to narrowest within each layer | the same, within the set |
 
 Hydration keeps which set declared each value ([SE-D1](#SE-D1)), and the gate's table above
 applies it. Three refusals stop a launch, an attach, `yolo check`, `yolo host --` and
@@ -1199,7 +1205,9 @@ An MCP server's `requires_env` claims a private name for the agents whose config
 server ([OQ-SE2](#OQ-SE2)), which are the bins of every selected program whose pack ships a
 `derive.lua` ([SEP-D5](#SEP-D5)). A claimed name never reaches every process from config; the
 per-launch `--with-credentials` grant is the one widening ([OQ-SE3](#OQ-SE3)). **A nested jail
-carries no private set**: `InheritNested` drops `env.secrets` whole, and a nested launch whose
+carries no private set**: `InheritNested` drops every `secrets` subtree whole, including scoped
+and layered ones. It also drops custom setup selectors with their non-inherited definitions
+([nested env inheritance](setup-scoped-env.md#private-inheritance-and-inline-remedies)). A nested launch whose
 agent needs a private key says it is *not carried into a nested jail* and names running that agent
 from the jail the host launched ([SE-D16](#SE-D16)). There is no automatic migration: a user's
 first launch that selects a provider whose key sits in `[env]` refuses with the move.

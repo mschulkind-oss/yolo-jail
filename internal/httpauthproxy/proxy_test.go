@@ -288,3 +288,77 @@ func TestProxyDisablesRedirects(t *testing.T) {
 		t.Fatalf("secondHostHits = %d, want 0 (proxy must never follow redirects)", secondHostHits.Load())
 	}
 }
+
+// A jail client may send an absolute-form target and forged routing headers. Only the
+// host's configured destination may receive the host bearer, including on redirects.
+func TestProxyHostCredentialCannotBeRoutedByClient(t *testing.T) {
+	const token = "host-only-flapboard-token"
+	tokenFile := writeTestTokenFile(t, realTempDir(t), token)
+	var attackerHits atomic.Int32
+	attacker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attackerHits.Add(1)
+		t.Error("client-selected destination received a request")
+	}))
+	defer attacker.Close()
+
+	var upstreamHits atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamHits.Add(1)
+		if got := r.Header.Get("Authorization"); got != "Bearer "+token {
+			t.Errorf("host auth was not injected")
+		}
+		if r.Host == strings.TrimPrefix(attacker.URL, "http://") {
+			t.Error("client-selected Host reached upstream")
+		}
+		for _, name := range []string{"Proxy-Authorization", "Yolo-Upstream", "X-Actor", "X-Scope-Project"} {
+			if r.Header.Get(name) == "forged" {
+				t.Errorf("forged %s reached upstream", name)
+			}
+		}
+		if r.URL.Path == "/v1/redirect" {
+			http.Redirect(w, r, attacker.URL+"/steal", http.StatusTemporaryRedirect)
+			return
+		}
+		_, _ = io.WriteString(w, `{"projects":[]}`)
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(Policy{
+		UpstreamURL: mustParseURL(t, upstream.URL), TokenFile: tokenFile,
+		AllowedRoutesSet: true, AllowedRoutes: []string{"/v1/projects", "/v1/redirect"},
+		AllowedMethodsSet: true, AllowedMethods: []string{http.MethodGet},
+		InjectHeaders: []loopholedecl.HTTPProxyInjectHeader{
+			{Name: "X-Actor", Value: "{actor}"},
+			{Name: "X-Scope-Project", Value: "{workspace_name}"},
+		},
+		Actor: "project:yolo-jail/agent", Workspace: "/workspace/yolo-jail",
+	})
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{http.MethodGet, "/v1/projects", http.StatusOK},
+		{http.MethodGet, "/v1/redirect", http.StatusTemporaryRedirect},
+		{http.MethodGet, "/admin", http.StatusForbidden},
+		{http.MethodPost, "/v1/projects", http.StatusForbidden},
+	} {
+		t.Run(tc.method+tc.path, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, attacker.URL+tc.path, nil)
+			for _, name := range []string{"Authorization", "Proxy-Authorization", "Yolo-Upstream", "X-Actor", "X-Scope-Project"} {
+				req.Header.Set(name, "forged")
+			}
+			rec := httptest.NewRecorder()
+			proxy.ServeHTTP(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.status)
+			}
+			if strings.Contains(rec.Body.String(), token) || strings.Contains(rec.Body.String(), tokenFile) ||
+				strings.Contains(rec.Header().Get("Authorization"), token) {
+				t.Error("host credential or its path entered the client response")
+			}
+		})
+	}
+	if upstreamHits.Load() != 2 || attackerHits.Load() != 0 {
+		t.Fatalf("upstream hits = %d, attacker hits = %d; want 2 and 0", upstreamHits.Load(), attackerHits.Load())
+	}
+}

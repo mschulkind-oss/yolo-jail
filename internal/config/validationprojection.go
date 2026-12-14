@@ -2,9 +2,11 @@ package config
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 type readableValidationProjection struct {
@@ -183,6 +185,53 @@ func validateReadablePortList(value any, field string) []string {
 }
 
 func readableEnvValidationShape(env *jsonx.OrderedMap) bool {
+	if raw, present := env.Get("layers"); present {
+		if env.Len() != 1 {
+			return false
+		}
+		layers, ok := asList(raw)
+		if !ok {
+			return false
+		}
+		for _, v := range layers {
+			layer, ok := asMap(v)
+			if !ok || !readableEnvLayerShape(layer) {
+				return false
+			}
+		}
+		return true
+	}
+	return readableEnvLayerShape(env)
+}
+
+func readableEnvLayerShape(env *jsonx.OrderedMap) bool {
+	plain := shallowCopyMap(env)
+	for _, scope := range []string{"container", "guest", "host"} {
+		if v, present := plain.Get(scope); present {
+			block, ok := asMap(v)
+			if !ok || !readableEnvBlockShape(block) {
+				return false
+			}
+			plain.Delete(scope)
+		}
+	}
+	if v, present := plain.Get("for"); present {
+		targets, ok := asMap(v)
+		if !ok {
+			return false
+		}
+		for _, name := range targets.Keys() {
+			block, ok := asMap(getOr(targets, name, nil))
+			if !ok || !readableEnvBlockShape(block) {
+				return false
+			}
+		}
+		plain.Delete("for")
+	}
+	return readableEnvBlockShape(plain)
+}
+
+func readableEnvBlockShape(env *jsonx.OrderedMap) bool {
 	for _, key := range env.Keys() {
 		if key != "sources" && key != "files" && key != "set" && key != "unset" && key != "secrets" {
 			return false
@@ -192,7 +241,7 @@ func readableEnvValidationShape(env *jsonx.OrderedMap) bool {
 	// public set's shapes.
 	if rawSecrets, present := env.Get("secrets"); present {
 		secrets, ok := asMap(rawSecrets)
-		if !ok || !readableEnvValidationShape(secrets) {
+		if !ok || !readableEnvBlockShape(secrets) {
 			return false
 		}
 		for _, key := range secrets.Keys() {
@@ -256,7 +305,7 @@ func readableEnvValidationShape(env *jsonx.OrderedMap) bool {
 	return true
 }
 
-func validateReadableEnvironment(config *jsonx.OrderedMap, errors *[]string) {
+func validateReadableEnvBlock(config *jsonx.OrderedMap, errors *[]string) {
 	envValue, present := config.Get("env")
 	env, ok := asMap(envValue)
 	if !present || !ok {
@@ -395,4 +444,56 @@ func mapValueString(m *jsonx.OrderedMap, key string) (string, bool) {
 	value, _ := m.Get(key)
 	text, ok := value.(string)
 	return text, ok
+}
+
+func validateReadableEnvironment(config *jsonx.OrderedMap, errors *[]string) {
+	env, _ := envTable(config)
+	for _, block := range envBlocks(env, "env", nil) {
+		wrapper := jsonx.NewOrderedMap()
+		wrapper.Set("env", block.table)
+		var messages []string
+		validateReadableEnvBlock(wrapper, &messages)
+		for _, message := range messages {
+			add(errors, strings.Replace(message, "config.env.", "config."+block.key+".", 1))
+		}
+	}
+	known := map[string]bool{}
+	for _, c := range setup.Confinements() {
+		known[string(c)] = true
+	}
+	for _, s := range setup.BuiltIns() {
+		known[s.Name] = true
+	}
+	for name := range UserSetups(config) {
+		known[name] = true
+	}
+	// Validation runs over the assembled config, which includes user-defined setups.
+	var targetNames []string
+	for name := range known {
+		targetNames = append(targetNames, name)
+	}
+	sort.Strings(targetNames)
+	layers := []any{env}
+	if env != nil {
+		if raw, present := env.Get("layers"); present {
+			layers, _ = asList(raw)
+		}
+	}
+	for i, raw := range layers {
+		layer, ok := asMap(raw)
+		if !ok {
+			continue
+		}
+		if targets, ok := asMap(getOr(layer, "for", nil)); ok {
+			for _, name := range targets.Keys() {
+				if !known[name] {
+					key := "env.for." + name
+					if env != layer {
+						key = fmt.Sprintf("env.layers[%d].for.%s", i, name)
+					}
+					add(errors, "config."+key+": unknown env target. Valid targets: "+strings.Join(targetNames, ", ")+". Remove this block with `yolo config unset "+key+"`.")
+				}
+			}
+		}
+	}
 }
