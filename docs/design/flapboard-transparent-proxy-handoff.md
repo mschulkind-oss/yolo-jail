@@ -1,12 +1,20 @@
 ---
 title: "Transparent Flapboard proxy: measured support and remaining integration"
-status: accepted
-stage: DECIDED
-next: "Review ordinary-shell projection; implement agreed upstream metadata contract and external pack adoption"
-summary: "Ordinary bearer clients already work through the authenticated Yolo adapter; ordinary-shell projection is implemented; the agreed upstream metadata contract and external pack adoption remain unimplemented."
+status: in-review
+stage: DESIGN
+next: "Settle approved project and role bindings with the owner and Flapboard; keep Git grants independent"
+summary: "Local authenticated client delivery is implemented; service-neutral project representation is being designed, replacing the earlier jail-attribution target."
 ---
 
 # Transparent Flapboard proxy
+
+**Design scope correction:** The owner reopened upstream identity design after the local
+transport proof. Flapboard should understand approved project/role identities, not jail
+machinery. Repository discovery may suggest names, but Git and Flapboard grants remain
+independent; Git privileges are not exported in the first version. The earlier jail-metadata
+contract below is retained as a transport test model, not the approved project-authority
+design. Project/role scope, naming and approval bindings remain under discussion. This does
+not reopen ordinary URL/token delivery or authorize policy-engine implementation here.
 
 **Status:** Offline CLI compatibility measured against disposable local endpoints. No
 operator configuration, deployment, real hub integration probe, or credential migration
@@ -151,7 +159,9 @@ The native regression also drives `Run` into its injected macos-user backend on 
 and checks the allocated URL/capability pair, with inactive/ungranted controls. This is
 source-callsite evidence, not a native Mac or real rootless-network observation.
 
-## Agreed upstream metadata v1 (not implemented upstream)
+<a id="agreed-upstream-metadata-v1-not-implemented-upstream"></a>
+
+## Earlier attribution prototype (reopened)
 
 Flapboard accepted this narrower attribution contract. These are external configuration
 and receiver semantics, not Flapboard-specific behavior in Yolo core. The offline fake

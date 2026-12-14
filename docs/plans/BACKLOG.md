@@ -1471,22 +1471,17 @@ fail silently at boot.
   one binary run on the host. Needs a wire-protocol and cross-platform (GNU + macOS BSD `ps`) design
   for `--format json` / `--wide` (`pid`, `comm`, `args`, `elapsed`, `cpu_pct`, `mem_pct`, `rss_kb`)
   while preserving newline-safety and frozen field/grant boundaries.
-- **Scope `[env.set]` by confinement or setup so jail-only env vars do not leak to `yolo host`.**
-  `[env.set]` values intended only for containers (e.g. `FLAPBOARD_TOKEN_FILE = "/ctx/..."`,
-  `FLAPBOARD_URL = "http://host.containers.internal:..."`, `YOLO_JAIL = "1"`) currently apply to
-  `yolo host` (`host-self`) agents as well. Needs a config-schema design for confinement- or
-  setup-scoped env (such as `[setups.<name>.env.set]` or `[env.jail]`) and merge semantics.
 - **Per-program opt-out from `host_wrappers` and quiet wrapper diagnostics.**
   With `host_management = "own"`, `host_wrappers` wraps every pack-declared program on the host PATH,
   shadowing host-deployed binaries (e.g. `flapboard`) and printing ~40 lines of sync/routing output
   around CLI stdout. Needs a config/manifest schema decision (`host_wrappers = { except = [...] }` vs
   per-`[[program]]` `host = false`) and a stderr-only, silent-when-unchanged wrapper output policy.
-- <a id="brokered-host-daemon-credentials"></a>**Broker-backed Claude/Codex/Copilot access tokens for host daemons (`--credentials-only` / `<broker>-auth header`).**
-  Extend `yolo host --credentials-only --with-credentials` (and/or add `yolo claude-auth header`,
-  `yolo openai-auth header`, `yolo copilot-auth header`, matching `yolo mcp-auth header SERVER`) so
-  long-running host daemons like `tokenbadger` receive only an audited, short-lived access token
-  instead of reading `~/.local/share/yolo-jail/home/.claude-shared-credentials/.credentials.json`
-  (which carries the live refresh token). Touches TCB brokers; builds on [`agent-credentials.md`](../reference/agent-credentials.md#the-github-copilot-credential-service).
+- <a id="brokered-host-daemon-credentials"></a>**Broker-backed Claude/Copilot access for host daemons.**
+  Design supported short-lived consumer interfaces for those subscriptions, comparable to the
+  [OpenAI host-daemon interface](../reference/openai-daemon-access.md), without exposing refresh
+  tokens or requiring consumers to read credential stores. Native agent credential routes do
+  not by themselves provide a generic daemon interface. Builds on
+  [agent credential services](../reference/agent-credentials.md#the-github-copilot-credential-service).
 - **`github-broker`: smoother working-set and approval ergonomics for code-review workspaces.**
   In workspaces dedicated to reviewing incoming PRs created outside the workspace, every review/approve
   hits an individual broker prompt. Needs a TCB/policy design for (1) a review-requested working set or

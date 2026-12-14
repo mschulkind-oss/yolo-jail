@@ -1,9 +1,9 @@
 ---
 title: "Flapboard auth-injecting loophole and setup-scoped environment variables"
 date: 2026-12-11
-status: accepted
-stage: DECIDED
-next: "Combined landing gates; review shell capability delivery and implement agreed upstream identity adoption"
+status: in-review
+stage: DESIGN
+next: "Complete combined verification; continue the separate project-representation brainstorming"
 tags: [design, loopholes, http-proxy, env, setups, config]
 summary: "Record why core's shipped declarative [http_proxy] loophole and pack-free [http_proxy] design already cover Flapboard bearer-token injection without a core Flapboard pack, and design setup-scoped [env] blocks so container-only transport variables never leak into host-self."
 vantage:
@@ -27,7 +27,9 @@ vantage:
 
 **Start at [§3](#3-proposed-shape-for-setup-scoped-env)** for the resolution rules and TOML shape. Delegated implementation choices are in [§5](#5-settled-implementation-choices).
 
-**Needs your ruling:** None.
+**Needs your ruling:** None for the implemented env and generic transport. Project-role
+representation is being discussed in the [companion handoff](flapboard-transparent-proxy-handoff.md);
+the earlier jail-attribution proposal is not a settled authorization design.
 
 **Reads with:** [`flapboard-auth-loophole-and-setup-scoped-env-plan.md`](flapboard-auth-loophole-and-setup-scoped-env-plan.md) (implementation plan), [`loophole-system.md`](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) (shipped declarative `[http_proxy]` contract), [`pack-free-http-proxy.md`](pack-free-http-proxy.md) (pack-free `[http_proxy.<name>]` user-config design), [`named-setups.md`](../reference/named-setups.md) (setup model and `confinement` values), [`providers.md`](../reference/providers.md#the-two-env-sets-public-and-private) (public/private `[env]` sets and [`SE-D1`](../reference/providers.md#SE-D1)–[`SE-D16`](../reference/providers.md#SE-D16)), and [`item-idea-7ec1b8bf06.txt`](../intake/item-idea-7ec1b8bf06.txt) (saved request).
 

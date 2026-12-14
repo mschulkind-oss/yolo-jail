@@ -32,15 +32,12 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 1. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; waits on owner rulings for [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) (workspace scoping and gate model) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) (TOML namespace) before expanding [the companion plan seed](../design/pack-free-http-proxy-plan.md).
 
-2. [Flapboard auth-injecting loophole and setup-scoped environment variables (`SSE-D1`–`SSE-D5`)](../design/flapboard-auth-loophole-and-setup-scoped-env.md) —
-    record why core's shipped declarative `[http_proxy]` loophole and [pack-free `[http_proxy]`](../design/pack-free-http-proxy.md)
-    already cover Flapboard bearer-token injection without adding Flapboard to core, and add setup-scoped
-    `[env]` blocks (obeying [`SE-D16`](../reference/providers.md#SE-D16) on nested inheritance) so container-only
-    transport env (`host.containers.internal`, `/ctx/...`) never leaks into `host-self`; waits on owner rulings
-    for [OQ-SSE1](../design/flapboard-auth-loophole-and-setup-scoped-env.md#OQ-SSE1) (TOML shape and target
-    granularity) and [OQ-SSE2](../design/flapboard-auth-loophole-and-setup-scoped-env.md#OQ-SSE2) (whether pack
-    `[[env]]` also gains a container-only gate) before expanding
-    [the companion plan seed](../design/flapboard-auth-loophole-and-setup-scoped-env-plan.md).
+2. [Flapboard project representation and adoption](../design/flapboard-transparent-proxy-handoff.md) —
+    establish approved project/role bindings before external adoption, so shared repository discovery
+    assists requests without creating a Git-to-Flapboard grant dependency. The
+    [setup-scoped env reference](../reference/setup-scoped-env.md) and
+    [generic proxy contract](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack)
+    own the underlying environment and transport mechanisms.
 
 3. **Published asset catalogs, immutable generations, and stability-isolated live delivery**: add a host-brokered publish flow and RO parent-catalog mount model (`generations/<id>/` + atomic `current` symlink flip) for cross-jail skills, docs, and project binaries (`trust`/`sensitivity` policy in `yolo-jail.toml`, pinned foreground operator sessions vs. live-switched worker/subagent spawns, and `yolo prune` generation GC), coordinated with [shared data artifacts](../design/shared-data-artifacts.md) and [zero-restart live operation](../design/zero-restart-live-operation.md). First stop: co-design the host-broker publish manifest (`publisher`, `trust`, `sensitivity`, `commit_sha`, `generation_id`) and foreground-pinning contract across producer tools.
 

@@ -90,6 +90,14 @@ jail's grant did not include that key. On the Seatbelt setups each
 can do this; only the flag can. `yolo host --with-credentials zai -- <command>` does the same for
 one command on your own machine.
 
+For host commands, `--with-credentials all` also includes configured renewable OpenAI access
+through its broker, not just API keys. The same grant works with ordinary host execution or
+`--credentials-only`; a consumer obtains access with `yolo openai-auth token`, without receiving
+refresh or ID tokens. `yolo host env` prints static values only and starts no broker, so use
+host execution for renewable access. See the
+[host-daemon interface](https://github.com/mschulkind-oss/yolo-jail/blob/main/docs/reference/openai-daemon-access.md)
+for supported authentication paths and limits.
+
 A value you set yourself wins over the one a profile sets. `ANTHROPIC_MODEL=my-model claude`, or an
 `export` in the jail's shell before you start the agent, keeps your value for that run. On your own
 machine it does not: `yolo host -- claude` replaces a value your shell exports with the

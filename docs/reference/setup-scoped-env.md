@@ -25,8 +25,7 @@ summary: "How config env selects setup-specific operations while preserving laye
 
 # Setup-scoped environment variables
 
-**Status:** Implemented candidate, not yet landed on main. Combined gates and landing remain.
-Verified 2026-12-14 against `f5e27c266`. MEASURED with loader, projection,
+**Status:** Verified 2026-12-14 against `f5e27c266`. MEASURED with loader, projection,
 validation and command regressions, plus a rootful Podman nested-to-nested launch.
 This observation does not establish rootless networking or macOS execution.
 

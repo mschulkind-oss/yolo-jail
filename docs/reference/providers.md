@@ -992,15 +992,20 @@ that writes a launch's environment for one notch or backend. There are three:
     bridge this launch cannot start refuses, naming why and the container jail where the profile
     works ([HS-D5](host-notch-services.md#HS-D5)). Copilot, which also speaks openai,
     still runs on cerebras's own endpoint, and starts no bridge.
-  - <a id="with-credentials"></a>**`--with-credentials` grants keys by provider, for one run.**
+  - <a id="with-credentials"></a>**`--with-credentials` makes named credentials available for one run.**
     `yolo host --with-credentials zai,cerebras -- <cmd>` hands the command those providers'
-    claimed `env_sources` values, and `all` names every composed provider that claims a value
-    there. `eval "$(yolo host env --with-credentials all)"` exports them into the current shell;
-    with neither `--agent` nor `-p` that script is an ad-hoc command's slice, so no agent's
-    shape rides along. With `-p` it is the slice `-p` composes, plus the keys
-    ([ES-D21](#ES-D21)).
-    The grant is keys only: it selects no profile, runs no derive, re-points no base URL, and
-    the credential pre-flight asks nothing of a granted provider. The gate delivers it
+    claimed `env_sources` values. For host execution, `all` includes every configured API-key
+    source and configured renewable OpenAI access through its restricted broker. Sources
+    configured later enter the next broad grant; explicit names keep access narrow. Both
+    ordinary host execution and `--credentials-only` use this definition. The public
+    `yolo openai-auth token` helper obtains renewable access without exposing refresh or ID
+    tokens; see [host-daemon access](openai-daemon-access.md) for supported interfaces and limits.
+    This extends the original host API-key ruling in [OQ-ES5](#OQ-ES5), without selecting a
+    profile, running its derive, or re-pointing a base URL.
+    `eval "$(yolo host env --with-credentials all)"` exports static values only: an environment
+    script owns no process lifetime and starts no broker. With neither `--agent` nor `-p`
+    that script is an ad-hoc command's slice; with `-p` it keeps the profile's slice plus the
+    keys ([ES-D21](#ES-D21)). The static credential gate delivers its values
     (`ScopeInput.Grants`), so its lines name the command as the recipient, and a
     `Credential grant` block follows on every run given the flag. The block names each
     provider's delivered names, or says a named provider delivered nothing. The scope block's
@@ -1009,7 +1014,7 @@ that writes a launch's environment for one notch or backend. There are three:
     typed `-p`), never a `-p` that would drop the grant
     ([ES-D22](#ES-D22) and [ES-D23](#ES-D23)). An unknown provider
     refuses, naming the composed ones. It combines with `-p`: an agent keeps its profile and
-    also receives the granted keys. Only the typed flag grants. `-p`, the `profile` key, a
+    also receives the granted credentials. Only the typed flag grants. `-p`, the `profile` key, a
     `YOLO_ALLOW_*` variable and config cannot
     ([OQ-ES5](#OQ-ES5);
     [ES-D13](#ES-D13) to [ES-D16](#ES-D16)).
@@ -1153,9 +1158,7 @@ set   = { OPENROUTER_API_KEY = "sk-or-…" }
 | scope | user and workspace | the same; a workspace file must lie inside the workspace ([SE-D5](#SE-D5)) |
 | order | later wins within a set, with user layers before workspace layers; [setup selectors](setup-scoped-env.md#order-and-membership) run broadest to narrowest within each layer | the same, within the set |
 
-The setup-selector extension described in this section is implemented in the candidate
-branch; combined gates and landing on main remain. The
-[setup-scoped env reference](setup-scoped-env.md) separates its verification from external
+The [setup-scoped env reference](setup-scoped-env.md) separates its verification from external
 proxy/client integration.
 
 Hydration keeps which set declared each value ([SE-D1](#SE-D1)), and the gate's table above
