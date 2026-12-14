@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
@@ -34,7 +35,7 @@ var narrativeVolatile = []struct {
 	re   *regexp.Regexp
 	with string
 }{
-	{regexp.MustCompile(`\S*/embedded-packs/[0-9a-f]+`), "<embedded-packs>"},
+	{regexp.MustCompile(`\S*/(?:embedded-packs|` + regexp.QuoteMeta(packload.TestSharedCachePrefix) + `\d+)/[0-9a-f]+`), "<embedded-packs>"},
 	{regexp.MustCompile(`\byolo-\d+-[0-9a-f]{8}-`), "yolo-<n>-<id>-"},
 	{regexp.MustCompile(`L-\d{8}T\d{6}Z-[0-9a-f]+`), "<launch-id>"},
 	{regexp.MustCompile(`\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?`), "<time>"},
