@@ -394,10 +394,12 @@ func TestApplyTargetedAppliesAcceptedSchemaRemovalValuesThroughPublicConsumer(t 
 					}
 				}},
 				{"env-unset", matrixPath("env", "unset"), []any{"AWS_PROFILE"}, config.EditTargetAutomatic, func(t *testing.T, cfg *jsonx.OrderedMap) {
-					env := effectiveMap(t, cfg, "env")
-					got, _ := env.Get("unset")
-					if !reflect.DeepEqual(got, []any{"AWS_PROFILE"}) {
-						t.Fatalf("env.unset = %#v", got)
+					hydrated := config.ResolveEnv("", cfg, nil)
+					if got := hydrated.Removals(); !reflect.DeepEqual(got, []string{"AWS_PROFILE"}) {
+						t.Fatalf("effective env removals = %#v", got)
+					}
+					if got, present := hydrated.PublicValues().Get("AWS_PROFILE"); present {
+						t.Fatalf("removed user assignment still reaches the public environment: %#v", got)
 					}
 				}},
 				{"native", matrixPath("active_provider", "default"), "native", config.EditTargetUser, func(t *testing.T, cfg *jsonx.OrderedMap) {
