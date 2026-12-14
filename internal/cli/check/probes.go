@@ -27,12 +27,16 @@ func (o *Options) checkGOOS() string {
 // naming a Seatbelt setup on Linux is the setup's (setup.Buildable). The merged config is not
 // read: a removed config key that once chose a backend is a Merged Configuration refusal.
 func (o *Options) checkSetup(_ *jsonx.OrderedMap) (config.SetupChoice, error) {
+	getenv := o.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
 	return config.SelectSetup(config.SetupInputs{
 		Verb:      config.SetupForLaunch,
 		Flag:      o.Setup,
-		Getenv:    o.Getenv,
+		Getenv:    getenv,
 		GOOS:      o.checkGOOS(),
-		InSession: o.Getenv("YOLO_VERSION") != "",
+		InSession: getenv("YOLO_VERSION") != "",
 	})
 }
 

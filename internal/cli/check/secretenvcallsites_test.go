@@ -68,30 +68,41 @@ func TestThePreflightBootEnvReadsThePublicSetAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var resolves, public, whole int
+	var resolves, selected, public, whole int
 	ast.Inspect(file, func(n ast.Node) bool {
 		fn, ok := n.(*ast.FuncDecl)
 		if !ok || fn.Name.Name != "runEntrypointPreflight" {
 			return true
 		}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if resolver, ok := call.Fun.(*ast.SelectorExpr); ok && resolver.Sel.Name == "ResolveEnvForSetup" {
+					if len(call.Args) != 4 {
+						t.Error("preflight resolver must receive workspace, config, selected setup and warnings")
+					} else if target, ok := call.Args[2].(*ast.SelectorExpr); !ok || target.Sel.Name != "Setup" {
+						t.Error("preflight resolver must receive the selected setup")
+					}
+				}
+			}
 			sel, ok := n.(*ast.SelectorExpr)
 			if !ok {
 				return true
 			}
 			switch sel.Sel.Name {
-			case "ResolveEnv":
+			case "ResolveEnvForSetup":
 				resolves++
+			case "checkSetup":
+				selected++
 			case "PublicValues":
 				public++
-			case "Values", "Private", "Places":
+			case "ResolveEnv", "Values", "Private", "Places":
 				whole++
 			}
 			return true
 		})
 		return false
 	})
-	if resolves != 1 || public != 1 || whole != 0 {
-		t.Errorf("runEntrypointPreflight: ResolveEnv x%d, PublicValues x%d, other readers x%d; want 1, 1, 0", resolves, public, whole)
+	if resolves != 1 || selected != 1 || public != 1 || whole != 0 {
+		t.Errorf("runEntrypointPreflight: ResolveEnvForSetup x%d, checkSetup x%d, PublicValues x%d, other readers x%d; want 1, 1, 1, 0", resolves, selected, public, whole)
 	}
 }
