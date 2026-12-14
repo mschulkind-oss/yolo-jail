@@ -3,8 +3,9 @@ title: "Setup-scoped environment variables"
 status: accepted
 stage: CURRENT
 verified: 2026-12-14
-verified_commit: 56a232bbb
+verified_commit: f5e27c266
 covers:
+  - internal/configmigrate/lower.go
   - internal/config/envdiagnostic.go
   - internal/cli/configwhy.go
   - internal/config/envlayers.go
@@ -24,7 +25,7 @@ summary: "How config env selects setup-specific operations while preserving laye
 
 # Setup-scoped environment variables
 
-**Status:** Verified 2026-12-14 against `56a232bbb`. MEASURED with loader, projection,
+**Status:** Verified 2026-12-14 against `f5e27c266`. MEASURED with loader, projection,
 validation and command regressions, plus a rootful Podman nested-to-nested launch.
 This observation does not establish rootless networking or macOS execution.
 
@@ -85,6 +86,18 @@ If the confinement and setup have the same name, their one `for` block runs once
 A later config layer wins within a set even when its declaration is less specific.
 For example, a workspace `[env.set] TOOLS_MODE = "workspace"` overrides the user's
 `[env.for.podman-self.set] TOOLS_MODE = "podman-self"`.
+
+The same layer order applies when every declaration is unscoped. If the user sets
+`C = "user"` in `[env.set]` and a later workspace dotenv file assigns `C=devfile`, the
+workspace file wins. Earlier unscoped `set` operations no longer run in a global phase after
+all files, as they did in the former flattened implementation.
+
+A legacy null-list reset removes earlier source/file lists, including their inline source
+entries. It leaves a surviving native `env.set` assignment at its original layer; that
+assignment still precedes a later workspace file. Converting the null to `sources = []`
+preserves the ordered walk and resolved values after each piecemeal conversion, in either
+file-conversion order. This is the [migration invariant](config/rulings.md#RC-D50), rather
+than a promise to retain the former global phase order.
 
 Within a block, the order is public `sources`, public `files`, public `set`, private
 `files`, private `set`, then public `unset`. Entries in each list retain their order.

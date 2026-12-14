@@ -335,7 +335,11 @@ func TestEnvResetSpellingKeepsOrderedLayerOperations(t *testing.T) {
 	}
 	before := jsonx.MustDumpsCompact(input)
 	got := envResetSpelling(input)
-	want := `{"layers":[{"set":{"C":"user"}},{"files":[],"unset":["REMOVED"]},{"files":["later.env"]},{"set":{"C":"user"}}]}`
+	expected, err := jsonx.Decode([]byte(`{"layers":[{"set":{"C":"user"}},{"files":[],"unset":["REMOVED"]},{"files":["later.env"]},{"set":{"C":"user"}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := jsonx.MustDumpsCompact(expected)
 	if text := jsonx.MustDumpsCompact(got); text != want {
 		t.Fatalf("reset normalization changed ordered operations:\n got %s\nwant %s", text, want)
 	}
