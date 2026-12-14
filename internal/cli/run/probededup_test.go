@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -125,6 +126,9 @@ func TestFreshLaunchTriStateRefusalPreservedWhenReapProbeFails(t *testing.T) {
 	home := packHome(t)
 	writeUserPacks(t, home, `[]`)
 	ws := t.TempDir()
+	if realWS, err := filepath.EvalSymlinks(ws); err == nil {
+		ws = realWS
+	}
 	t.Setenv("PATH", t.TempDir())
 	cname := yoloruntime.JailName(ws, "podman-self")
 
@@ -133,7 +137,7 @@ func TestFreshLaunchTriStateRefusalPreservedWhenReapProbeFails(t *testing.T) {
 	var psFilterRunningCalls int
 	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 		joined := strings.Join(argv, " ")
-		if len(argv) >= 2 && argv[1] == "ps" && strings.Contains(joined, "name=^/"+cname+"$") && !strings.Contains(joined, "-a") {
+		if len(argv) >= 2 && argv[1] == "ps" && strings.Contains(joined, "name=^/"+cname+"$") && !slices.Contains(argv, "-a") {
 			psFilterRunningCalls++
 		}
 		return ExecResult{Ran: true, RC: 125, Stderr: "cannot connect"}
