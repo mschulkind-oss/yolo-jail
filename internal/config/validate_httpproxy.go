@@ -15,6 +15,10 @@ func cloneReadableHTTPProxy(hp *loopholedecl.HTTPProxy) *loopholedecl.HTTPProxy 
 		return nil
 	}
 	cloned := *hp
+	if hp.ClientEnv != nil {
+		env := *hp.ClientEnv
+		cloned.ClientEnv = &env
+	}
 	cloned.StripHeaders = slices.Clone(hp.StripHeaders)
 	cloned.InjectHeaders = slices.Clone(hp.InjectHeaders)
 	return &cloned

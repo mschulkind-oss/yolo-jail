@@ -44,6 +44,7 @@ const (
 	keySettings       = "settings"
 	keyCallBroker     = "call_broker"
 	keyHTTPProxy      = "http_proxy"
+	keyClientEnv      = "client_env"
 	// The `settings.<key>` DECLARATION keys (settings.go). `description` is shared
 	// with the top level and spelled once, which is the whole reason this block of
 	// constants exists.
@@ -285,7 +286,7 @@ var (
 	// places: what is this value shared across.
 	hostDaemonKeys    = []string{keyCmd, keySettingsCheck, keyEnv, keyPublishes, keyRequestEnd, keyPreamble, keyScope, keyLaunchCheck, keyStartupReason, keyDetach, keyLaunchInput}
 	jailDaemonKeys    = []string{keyCmd, keyRestart, keyCallerToken, keyListen, keyHostCmd}
-	httpProxyKeys     = []string{keyListen, keyCallerToken, keyStripHeaders, keyInjectHeaders}
+	httpProxyKeys     = []string{keyListen, keyCallerToken, keyStripHeaders, keyInjectHeaders, keyClientEnv}
 	interceptKeys     = []string{keyHost}
 	hostBindMountKeys = []string{keyHost, keyContainer, keyReadonly}
 	requiresKeys      = []string{keyCommandOnPath, keyFileExists}
@@ -325,6 +326,9 @@ func unknownKeyNotes(data *jsonx.OrderedMap, manifestPath string, strict bool) [
 	}
 	if m, ok := getOrNil(data, keyHTTPProxy).(*jsonx.OrderedMap); ok {
 		check(m, keyHTTPProxy+".", httpProxyKeys)
+		if env, ok := getOrNil(m, keyClientEnv).(*jsonx.OrderedMap); ok {
+			check(env, keyHTTPProxy+"."+keyClientEnv+".", []string{"url", "token"})
+		}
 	}
 	if m, ok := getOrNil(data, keyRequires).(*jsonx.OrderedMap); ok {
 		check(m, keyRequires+".", requiresKeys)

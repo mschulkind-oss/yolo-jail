@@ -857,6 +857,9 @@ func walk(data *jsonx.OrderedMap, manifestPath, dirName string, legacy bool) (*M
 	if err != nil {
 		return nil, err
 	}
+	if httpProxy != nil && httpProxy.ClientEnv != nil && len(grants) == 0 {
+		return nil, Errorf("%s: http_proxy.client_env requires a declared grant; add [[grants]] or remove client_env", manifestPath)
+	}
 	if brokered != nil && len(grants) > 0 {
 		return nil, Errorf("%s: this manifest declares both 'brokered' and [[grants]]; a broker's grant "+
 			"kinds are 'brokered.grants', so declare its kinds there and drop the [[grants]] tables",

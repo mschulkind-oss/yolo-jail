@@ -994,6 +994,36 @@ Manifest keys under `[http_proxy]` (`internal/loopholedecl/httpproxy.go`):
   `scope = "user"`, no `default`) and supports optional `allowed_routes` and `allowed_methods`
   (`type = "string_list"`, `scope = "user"`).
 
+#### Optional ordinary-client shell discovery
+
+A loophole can explicitly publish its local URL and local caller capability into
+confined shells without teaching its client about proxies:
+
+```toml
+[http_proxy.client_env]
+url = "EXAMPLE_URL"
+token = "EXAMPLE_TOKEN"
+```
+
+This optional table requires `caller_token = true`, a nonempty `listen` and a declared
+grant. Both variable names must be valid, distinct and outside `YOLO_`. The selected
+service must be granted and actually served; otherwise neither variable is published.
+The URL uses the actual allocated address, and the token is the running adapter's local
+capability, including on attach. No upstream credential or host token-file path is
+exported. Ordinary `yolo host` discovery is unchanged.
+
+These service-owned values travel only through the existing private per-entry channel
+and private entry snapshots. The token retains private classification and never enters
+public config/session inputs or nested config inheritance. A nested inherited service
+pointer is not republished as a fresh jail identity. Grant removal stops new publication;
+retiring/rotating the serving adapter/front is required to revoke already-running callers.
+
+Remove duplicate pack/config env assignments when adopting this table. Collisions with
+public, private, removed, gated or another service's env names refuse the launch rather
+than silently overriding them. A profile/platform-scoped caller capability cannot also
+be projected into ordinary shells; its existing gate remains intact. This is explicit
+shell-wide service access, not per-program secret isolation.
+
 Users configure each HTTP loophole pack in user-scope `~/.config/yolo-jail/config.toml` under its
 own `[allow.<pack>]` table ([`OQ-HP3`](#oq-hp3)):
 

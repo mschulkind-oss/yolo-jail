@@ -337,6 +337,9 @@ func (o *Options) discloseHTTPProxySettings(lp *loopholes.Loophole, values *json
 	routes, routesCoarse := httpProxyCeilingValues(values, loopholedecl.SettingKeyHTTPProxyAllowedRoutes, true)
 	methods, methodsCoarse := httpProxyCeilingValues(values, loopholedecl.SettingKeyHTTPProxyAllowedMethods, false)
 	out := o.pr(o.Stderr)
+	if env := lp.HTTPProxy.ClientEnv; env != nil {
+		out.print("loophole " + richtext.Escape(lp.Name) + ": confined shell client env " + env.URL + ", " + env.Token + " (local caller capability; only while granted and served)")
+	}
 	if routesCoarse || methodsCoarse {
 		var broad []string
 		if routesCoarse {

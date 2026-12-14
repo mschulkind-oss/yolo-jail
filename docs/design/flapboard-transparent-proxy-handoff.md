@@ -2,15 +2,15 @@
 title: "Transparent Flapboard proxy: measured support and remaining integration"
 status: accepted
 stage: DECIDED
-next: "Add generic ordinary-shell capability projection; agree upstream metadata authority"
-summary: "Ordinary bearer clients already work through the authenticated Yolo adapter; automatic shell delivery and upstream trusted metadata remain unfinished."
+next: "Review ordinary-shell projection; agree upstream metadata authority and external pack adoption"
+summary: "Ordinary bearer clients already work through the authenticated Yolo adapter; ordinary-shell projection is implemented; upstream trusted metadata and external pack adoption remain unfinished."
 ---
 
 # Transparent Flapboard proxy
 
 **Status:** Offline CLI compatibility measured against disposable local endpoints. No
 operator configuration, deployment, real hub integration probe, or credential migration
-was performed. Automatic ordinary-shell configuration is not complete. The fake hub
+was performed. Generic ordinary-shell projection is implemented and exercised through the private channel and a real shell; external pack adoption is not complete. The fake hub
 checks the proposed upstream contract; it does not establish Flapboard server support.
 
 ## Settled behavior
@@ -89,43 +89,59 @@ supported shortcut for this adapter. The separate [pack-free proxy design](pack-
 publication but no equivalent ordinary client token-name projection; it is not implemented
 in this lane's base tree.
 
-### Yolo-local follow-up: automatic ordinary-shell delivery (not implemented)
+### Yolo-local ordinary-shell delivery (implemented)
 
-This is our missing integration seam, not only an external pack dependency. Existing
-production seams are:
+**Implementation decision:** an optional service-owned table in the external loophole's
+manifest explicitly names the ordinary client variables. This syntax is delegated
+implementation representation, not an owner-quoted schema:
 
-- `internal/cli/run`'s `callerTokenVars`, `launchCallerTokens`, `runningCallerTokens` and
-  `composePackChannel`: mint/adopt the capability and identify scoped token variables.
-- `internal/packload`'s `CredentialScope.servedFold` and `ScopedCallerTokenDaemons`: resolve
-  `{listen}`/`{caller_token}` and restrict profile/platform-gated env projection.
-- `internal/entrypoint`'s caller-auth and channel writers: export ordinary capabilities
-  or preserve scoped capabilities as records, with attach reusing the running token.
-- The pack-free proxy design's proposed synthesis and URL publication: if implemented,
-  reuse its granted-workspace selection and omit publication when not granted/served.
+```toml
+[http_proxy]
+listen = "127.0.0.1:8311"
+caller_token = true
+[http_proxy.client_env]
+url = "FLAPBOARD_URL"
+token = "FLAPBOARD_TOKEN"
+```
 
-**Minimal generic proposal for approval:** add an explicit client credential-env-name
-projection beside the existing pack `served_by` URL publication (and the proposed pack-free URL env field), bound to the same selected,
-granted service. Resolve its value only from that service's minted/adopted local caller
-capability, never a static authored value, upstream credential, or inherited shell env.
-Publish it through the existing per-entry channel only where shell-wide service access
-is explicitly selected. Validate env names, collisions, caller-auth enabled status and
-actual service publication together; disclose variable names and scope, never values.
-Do not weaken the existing profile/platform gate or make `{caller_token}` universally
-legal in pack env. External packs need the equivalent explicit service-client projection
-if pack-free configuration is not used. The field spelling and exact schema are not
-settled by this proposal.
+Both names must be valid, distinct environment variable names outside the reserved
+`YOLO_` namespace. A listener, caller authentication and at least one declared grant are
+required. The launch publishes the pair only when the selected service holds a grant
+and actually serves an adapter in a confined runtime. An unselected, ungranted, unserved
+or inherited service publishes neither variable. Ordinary direct `yolo host` discovery
+is unchanged. This table replaces the corresponding pack env pointer; do not combine
+it with duplicate ordinary, private or gated assignments. A service whose caller
+capability is profile/platform-scoped cannot opt into shell publication without removing
+that conflicting pointer; the existing gates are not widened.
 
-The follow-up must retain public/private env classification, prevent private aliases
-from leaking through snapshots or nested config, and test attach adoption rather than
-minting a replacement token for a running adapter. Nested launches must get no upstream
-credential or greater service authority: inherited service pointers must preserve their
-original local URL/capability together, or be omitted/refused together. A nested launch
-must not silently turn an inherited local capability into a new upstream identity.
-Revoking a grant must stop new publication; revoking an already-running capability
-requires retiring/rotating its adapter/front, since editing config alone does not erase
-credentials from live processes. Same-UID jail-readable channel records are an existing
-limit, not protected per-program secrecy. No credential-selector `all`/static semantics
-are changed here.
+The pair uses the actual allocated loopback address and that adapter's minted/adopted
+local capability. Attach recomposition adopts both from the running jail's channel,
+never a newly minted token or a newly selected port. No daemon, transport protocol or
+credential store was added. The service-owned hydration marks the token private and
+keeps it out of public config/session inputs and nested config serialization. Only the
+existing private per-entry channel and private entry snapshots carry its resolved value
+as an unconditional export. This is explicitly shell-wide local service access, not
+protected per-program secrecy; same-UID readable channel records remain an existing
+limit. The upstream token and its host path are never used for this projection.
+
+Nested launches do not copy a projected capability through public configuration or
+borrow it from the launching shell as a fresh service identity. Inherited service
+pointers are omitted from this new projection. A newly served nested adapter must use
+its own minted capability and authenticated host front; this mechanism does not make
+an outer credential or unavailable host token file available to it.
+
+Revoking a grant stops new publication. Existing processes and private entry snapshots
+retain their values, so immediate revocation of a running capability requires retiring
+or rotating its serving adapter/front. Editing config alone does not do that. No
+credential-selector `all`/static semantics changed.
+
+The production seams are `composePackChannel`, its service-owned
+`composeHTTPProxyClientEnv` projection, and `userEnvFileBody`'s private channel writer.
+`TestHTTPProxyClientEnvReachesOrdinaryShellAndAttach` drives composition, actual channel
+publication, a real bash consumer and running-jail address/token adoption; deleting the
+writer call makes it fail. Other source-named tests cover inactive/ungranted/host cases,
+public/private/nested leakage, scoped-capability refusal and collision/error cases.
+This is not a native Mac or real rootless-network observation.
 
 ## Proposed upstream trusted metadata contract
 
@@ -198,5 +214,9 @@ host+jail identity; ordinary token with identical headers cannot forge it; wrong
 bearer fails; conflicting actor/project claims preserve existing token bounds; missing
 metadata never silently becomes a trusted jail; human-only actions stay human-gated.
 The client already works with an ordinary local bearer and needs no new proxy mode.
-Yolo owns the unfinished automatic shell projection described above. Keep both gaps
-visible until separately accepted; no deployment completion is claimed.
+The header names in this handoff remain proposals pending upstream agreement. In
+particular, whether any full host workspace path is needed and whether attribution keys
+represent a jail or a launch remain receiver-policy questions; claimed CLI actor text
+must remain separate from verified host/jail identity.
+Yolo's generic ordinary-shell projection is implemented as described above; external pack
+adoption and upstream identity agreement remain pending. No deployment completion is claimed.

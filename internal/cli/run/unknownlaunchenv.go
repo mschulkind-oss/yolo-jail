@@ -122,6 +122,9 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		}
 	}
 	if channel != nil {
+		for _, name := range channel.httpProxyClientEnv.Values().Keys() {
+			add(name)
+		}
 		for name := range channel.callerTokens {
 			add(name)
 		}

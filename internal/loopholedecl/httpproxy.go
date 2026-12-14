@@ -20,6 +20,9 @@ type HTTPProxy struct {
 	// CallerToken is `http_proxy.caller_token`: when true, the jail-side adapter
 	// demands this launch's caller token (paths.ServiceCallerTokenEnv) on every request.
 	CallerToken bool
+	// ClientEnv explicitly publishes ordinary client discovery into confined shells.
+	// It never contains the upstream credential; Token names a private local capability.
+	ClientEnv *HTTPProxyClientEnv
 	// StripHeaders is `http_proxy.strip_headers`: HTTP header names stripped from
 	// incoming jail requests before forwarding upstream (in addition to Authorization,
 	// which is always stripped, and any header in InjectHeaders).
@@ -28,6 +31,13 @@ type HTTPProxy struct {
 	// proxy on every forwarded request, in declaration order. Values may be literals or
 	// host-derived identity/scope tokens (such as `{actor}` or `{workspace_name}`).
 	InjectHeaders []HTTPProxyInjectHeader
+}
+
+// HTTPProxyClientEnv names the ordinary URL and bearer variables for a granted proxy.
+// Both are required. This opt-in is separate from gated pack env contributions.
+type HTTPProxyClientEnv struct {
+	URL   string
+	Token string
 }
 
 // HTTPProxyInjectHeader is one host-injected header rule in declaration order.
@@ -137,7 +147,43 @@ func parseHTTPProxy(manifestPath string, raw any) (*HTTPProxy, error) {
 		}
 	}
 
+	var clientEnv *HTTPProxyClientEnv
+	if raw, exists := m.Get(keyClientEnv); exists {
+		env, ok := raw.(*jsonx.OrderedMap)
+		if !ok {
+			return nil, Errorf("%s: http_proxy.client_env must be a table; remove it or declare url and token variable names", manifestPath)
+		}
+		for _, key := range env.Keys() {
+			if key != "url" && key != "token" {
+				return nil, Errorf("%s: unknown http_proxy.client_env key %q; use url and token", manifestPath, key)
+			}
+		}
+		readName := func(key string) (string, error) {
+			raw, _ := env.Get(key)
+			name, ok := raw.(string)
+			if !ok || !envVarNameRE.MatchString(name) || strings.HasPrefix(name, "YOLO_") {
+				return "", Errorf("%s: http_proxy.client_env.%s must name a valid non-YOLO_ environment variable; change the declaration", manifestPath, key)
+			}
+			return name, nil
+		}
+		urlName, err := readName("url")
+		if err != nil {
+			return nil, err
+		}
+		tokenName, err := readName("token")
+		if err != nil {
+			return nil, err
+		}
+		if urlName == tokenName {
+			return nil, Errorf("%s: http_proxy.client_env url and token must name different variables; change the declaration", manifestPath)
+		}
+		if !callerToken || listen == "" {
+			return nil, Errorf("%s: http_proxy.client_env requires caller_token = true and a listen address; enable both or remove client_env", manifestPath)
+		}
+		clientEnv = &HTTPProxyClientEnv{URL: urlName, Token: tokenName}
+	}
 	return &HTTPProxy{
+		ClientEnv:     clientEnv,
 		Listen:        listen,
 		CallerToken:   callerToken,
 		StripHeaders:  stripHeaders,

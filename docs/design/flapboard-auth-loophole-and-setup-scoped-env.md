@@ -3,7 +3,7 @@ title: "Flapboard auth-injecting loophole and setup-scoped environment variables
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Combined landing gates; finish shell capability delivery and upstream identity adoption"
+next: "Combined landing gates; review shell capability delivery and finish upstream identity adoption"
 tags: [design, loopholes, http-proxy, env, setups, config]
 summary: "Record why core's shipped declarative [http_proxy] loophole and pack-free [http_proxy] design already cover Flapboard bearer-token injection without a core Flapboard pack, and design setup-scoped [env] blocks so container-only transport variables never leak into host-self."
 vantage:
@@ -13,7 +13,7 @@ vantage:
 
 # Flapboard auth-injecting loophole and setup-scoped environment variables
 
-**Status:** Env implementation independently reviewed in the repair branch; combined landing gates remain. Ordinary authenticated Flapboard CLI behavior is verified offline; automatic shell delivery and upstream trusted identity remain unfinished.
+**Status:** Env implementation independently reviewed in the repair branch; combined landing gates remain. Ordinary authenticated Flapboard CLI behavior is verified offline; generic shell capability delivery is implemented; external pack adoption and upstream trusted identity remain unfinished.
 
 **Decision attribution:** The repair supervisor selected both Option A choices under the owner’s direct implementation request. These are delegated implementation decisions, not historical explicit owner rulings.
 
@@ -34,7 +34,7 @@ vantage:
 ---
 
 The implemented env behavior is documented in the [shipped setup-scoped env reference](../reference/setup-scoped-env.md).
-This two-part document remains active for automatic shell delivery and external identity adoption
+This two-part document remains active for shell-projection review and external identity adoption
 and remaining combined verification; it is not replaced by the env reference.
 
 ## 1. Part 1: Flapboard auth-injecting loophole (deliberately not duplicated)
@@ -56,12 +56,13 @@ the real adapter, authenticated `svcendpoint` front and host proxy succeed with 
 local capability; wrong/missing capabilities fail 401. `FLAPBOARD_AUTH=proxy` omits
 Authorization and is therefore the wrong mode, not evidence of a missing client feature.
 
-The remaining Yolo-local gap is automatic ordinary-shell URL/capability projection;
-existing gated pack env supports selected-agent child processes only. External pack
-adoption and the hub's designated authority for trusted jail metadata also remain.
+The generic optional `[http_proxy.client_env]` declaration now projects the local
+URL/capability pair into confined shells through the private per-entry channel. Existing
+gated pack env remains unchanged. External pack adoption and the hub's designated
+authority for trusted jail metadata remain unfinished.
 See the [measured support and upstream handoff](flapboard-transparent-proxy-handoff.md)
 for evidence, exact configuration hooks, the proposed metadata contract and the
-bounded generic shell-delivery follow-up. No new proxy-aware client mode or per-jail
+implemented generic shell-delivery contract. No new proxy-aware client mode or per-jail
 upstream credential lifecycle is required.
 
 ## 2. Part 2: Problem and current state for setup-scoped env
@@ -201,5 +202,5 @@ Launch, host and diagnostic call sites now share setup-aware hydration; nested i
 strips every scoped secret. Unit tests cover merge/serialization counterexamples, raw layers,
 custom-target omission at the nested boundary and inactive path fences. A matched nested Podman launch verified class and
 cross-layer precedence. This does not verify macOS or real rootless networking. Real client
-adoption still requires [automatic shell delivery and external identity adoption](#ordinary-client-compatibility-is-verified-automatic-adoption-remains-unfinished); no operator config
+adoption still requires [external pack adoption and trusted identity agreement](#ordinary-client-compatibility-is-verified-automatic-adoption-remains-unfinished); no operator config
 was migrated.

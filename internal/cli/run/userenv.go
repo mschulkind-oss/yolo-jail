@@ -158,6 +158,12 @@ func userEnvFileBody(userEnv *jsonx.OrderedMap, channel *packChannel) []byte {
 		for _, k := range keys {
 			b.WriteString(exportPlain(k, shared[k]))
 		}
+		// Explicit service-owned client discovery belongs only in this private channel,
+		// never in userEnv's public projection or the serialized session inputs.
+		for _, name := range channel.httpProxyClientEnv.Values().Keys() {
+			value, _ := channel.httpProxyClientEnv.Values().Get(name)
+			b.WriteString(exportPlain(name, value.(string)))
+		}
 		// The pack services' CALLER TOKENS, last, so no pack env of the same name can shadow
 		// what the daemon demands (callertokens.go, WB-D18). Here, in the 0600 channel, and on
 		// no argv: the daemon's boot hydrates this section, every jail process inherits it,

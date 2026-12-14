@@ -118,6 +118,9 @@ type packChannel struct {
 	// bridged client read them from the environment, and the credential gate composes them into
 	// the derives that point a client at the service. nil when no selected service runs.
 	callerTokens map[string]string
+	// httpProxyClientEnv is service-owned shell discovery, separate from config hydration.
+	// Resolved token aliases stay private and never enter public session inputs.
+	httpProxyClientEnv *config.HydratedEnv
 	// scopedTokenVars are the callerTokens variables whose tokens are SCOPED
 	// (packload.ScopedCallerTokenDaemons, providers.md OQ-CN7 (c)): a selected
 	// pack names the daemon's token through `{caller_token}`, so the token is exported only in
@@ -421,6 +424,10 @@ func (o *Options) composePackChannelWith(cfg *jsonx.OrderedMap, packs []*packloa
 		}
 	}
 	c.scope = scope
+	c.httpProxyClientEnv, err = o.composeHTTPProxyClientEnv(cfg, packs, c)
+	if err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 

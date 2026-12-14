@@ -61,6 +61,11 @@ func checkDecoded(t *testing.T, who string, data []byte, m *Manifest) {
 		if m.Transport != TransportLoopbackTLS {
 			t.Fatalf("%s accepted http_proxy with transport %q", who, m.Transport)
 		}
+		if env := m.HTTPProxy.ClientEnv; env != nil {
+			if !m.HTTPProxy.CallerToken || m.HTTPProxy.Listen == "" || len(m.Grants) == 0 || env.URL == env.Token || !envVarNameRE.MatchString(env.URL) || !envVarNameRE.MatchString(env.Token) || strings.HasPrefix(env.URL, "YOLO_") || strings.HasPrefix(env.Token, "YOLO_") {
+				t.Fatalf("%s accepted invalid client_env", who)
+			}
+		}
 		for _, h := range m.HTTPProxy.InjectHeaders {
 			if strings.EqualFold(h.Name, "authorization") {
 				t.Fatalf("%s accepted http_proxy.inject_headers with Authorization", who)
@@ -82,6 +87,7 @@ func FuzzLoopholeDecl(f *testing.F) {
 	f.Add([]byte(`{"name":"x","description":"d","host_daemon":{"cmd":["a"],"scope":"host"}}`), "a", uint8(3))
 	f.Add([]byte("name = \"x\"\ndescription = \"d\"\n[jail_env]\nA = \"b\"\n"), "a", uint8(0))
 	f.Add([]byte("name = \"x\"\n[settings.url]\ntype = \"string\"\nscope = \"user\"\n[settings.token_file]\ntype = \"string\"\nscope = \"user\"\n[http_proxy]\nlisten = \"127.0.0.1:8311\"\ncaller_token = true\nstrip_headers = [\"X-Actor\"]\n[http_proxy.inject_headers]\n\"X-Actor\" = \"{actor}\"\n"), "x", uint8(4))
+	f.Add([]byte(clientEnvProxyManifest), "x", uint8(4))
 	f.Add([]byte(``), "", uint8(4))
 	f.Fuzz(func(t *testing.T, data []byte, token string, variant uint8) {
 		sm, serr := Decode(data, fuzzDir)

@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("name = \"fixture\"\naccess = \"call fixture\"\n[[grants]]\nkind = \"use\"\ntext = \"use fixture\"\n[settings.url]\ntype = \"string\"\nscope = \"user\"\n[settings.token_file]\ntype = \"string\"\nscope = \"user\"\n[http_proxy]\nlisten = \"127.0.0.1:8391\"\ncaller_token = true\n[http_proxy.client_env]\nurl = \"FIXTURE_URL\"\ntoken = \"FIXTURE_TOKEN\"\n")
+string("fixture")
+byte(4)
