@@ -16,7 +16,7 @@ import (
 // per-entry channel carries its resolved values, never a serialized config snapshot.
 func (o *Options) composeHTTPProxyClientEnv(cfg *jsonx.OrderedMap, packs []*packload.Pack, c *packChannel) (*config.HydratedEnv, error) {
 	env := config.NewHydratedEnv()
-	if o.runtime != "podman" && o.runtime != "container" && o.runtime != "macos-user" {
+	if o.runtime != "podman" && o.runtime != "container" && o.runtime != "macos-user" { // parity: NotApplicable — only confined runtimes receive the local adapter's private client environment
 		return env, nil
 	}
 	claimed := map[string]bool{}

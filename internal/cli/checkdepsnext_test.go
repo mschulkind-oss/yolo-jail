@@ -128,10 +128,10 @@ func TestGuardrailsFdHintLeavesFdOnPath(t *testing.T) {
 	}
 }
 
-// selfInstallPack is a pack whose program has its own installer (`via: npm`) and an apt hint
-// beside it, plus a plain requirement only apt installs. The user config it is used with sets
-// `host_floor: false`, so the host floor does not answer for the program and check-deps probes it
-// as a dependency.
+// selfInstallPack declares an own-installer program plus a plain apt requirement.
+// Installer advice is exercised below in the jail's check-deps scope, where the host
+// floor does not provide programs. A host floor opt-out no longer makes a recipe
+// program a mandatory host dependency; hostprogramoptout_test.go pins that distinction.
 func selfInstallPack(t *testing.T) string {
 	t.Helper()
 	pack := filepath.Join(floortest.ResolvedTemp(t), "selfpack")
@@ -151,6 +151,7 @@ func selfInstallPack(t *testing.T) string {
 func TestCheckDepsLeavesAFirstPartyInstallerOutOfTheBundle(t *testing.T) {
 	pack := selfInstallPack(t)
 	home := checkDepsHome(t, `{"host_floor": false, "packs":[{"source":"file://`+pack+`","name":"selfpack"}]}`, "apt")
+	t.Setenv("YOLO_VERSION", "fixture-jail") // this scope checks the program, not host delivery
 
 	rc, report := runCheckDepsWritingTheBundle(t)
 	if rc != 1 {
@@ -186,20 +187,24 @@ func TestCheckDepsEndsWithTheRecheckWithoutABundle(t *testing.T) {
 		name, packName, contributes string
 		args                        []string
 		want                        string
+		inJail                      bool
 	}{
 		{"no manifest", "needpack",
 			`{"kind":"program","bin":"yolo-cd-one","install_hints":{"apt":"yolo-cd-one-pkg"}},` +
 				`{"kind":"program","bin":"yolo-cd-two"}`,
 			[]string{"--no-manifest"},
-			"\nTo install what is missing, run:\n  sudo apt install -y yolo-cd-one-pkg  # yolo-cd-one\n"},
+			"\nTo install what is missing, run:\n  sudo apt install -y yolo-cd-one-pkg  # yolo-cd-one\n", false},
 		{"nothing fits a bundle", "solo",
 			`{"kind":"program","bin":"yolo-cd-solo","via":"npm","package":"yolo-cd-solo-pkg"}`,
 			nil,
-			"\nTo install what is missing, run:\n  npm install -g yolo-cd-solo-pkg  # yolo-cd-solo\n"},
-		{"no remedy at all", "bare", `{"kind":"program","bin":"yolo-cd-bare"}`, nil, ""},
+			"\nTo install what is missing, run:\n  npm install -g yolo-cd-solo-pkg  # yolo-cd-solo\n", true},
+		{"no remedy at all", "bare", `{"kind":"program","bin":"yolo-cd-bare"}`, nil, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := checkDepsHome(t, pack(t, tc.packName, tc.contributes), "apt")
+			if tc.inJail {
+				t.Setenv("YOLO_VERSION", "fixture-jail")
+			}
 			var out, errw bytes.Buffer
 			rc := checkDepsMain(tc.args, &out, &errw, false)
 			report := out.String() + errw.String()
@@ -379,6 +384,7 @@ func TestCheckDepsPrintsABracketedCommandAsWritten(t *testing.T) {
 		`{"kind":"program","bin":"yolo-cd-br","via":"npm","package":"acme[red]",`+
 		`"install_hints":{"apt":"acme-tools && echo [dim"}}]}`)
 	checkDepsHome(t, `{"host_floor": false, "packs":[{"source":"file://`+pack+`","name":"brackets"}]}`, "apt")
+	t.Setenv("YOLO_VERSION", "fixture-jail") // exercise installer formatting where the program is required
 	for _, color := range []bool{false, true} {
 		var out, errw bytes.Buffer
 		rc := checkDepsMain([]string{"--no-manifest"}, &out, &errw, color)
