@@ -631,11 +631,12 @@ func TestTheBrokerRunsAnEntrysRepositoryAndNamesTheEntryForAnother(t *testing.T)
 // requests its jails left pending, since the call waiting on each is gone, and leaves every
 // grant live, so a restart or relaunch of the workspace keeps what the human granted.
 func TestBrokerLifetimeIsFreshAndItsTeardownKeepsGrants(t *testing.T) {
+	workspace := resolvedDir(t)
 	t.Setenv("HOME", resolvedDir(t))
 	t.Setenv("PATH", resolvedDir(t)) // no host gh is needed to test lifecycle teardown
 	var log bytes.Buffer
-	b, cleanup := newBroker(brokerscope.File{Grants: readAll, Workspace: "/workspace/project"}, "/workspace/project", &log)
-	other, cleanupOther := newBroker(brokerscope.File{Grants: readAll, Workspace: "/workspace/project"}, "/workspace/project", &bytes.Buffer{})
+	b, cleanup := newBroker(brokerscope.File{Grants: readAll, Workspace: workspace}, workspace, &log)
+	other, cleanupOther := newBroker(brokerscope.File{Grants: readAll, Workspace: workspace}, workspace, &bytes.Buffer{})
 	defer cleanupOther()
 	if b.startID == "" || b.startID == other.startID {
 		t.Fatalf("broker lifetimes are not unique: %q, %q", b.startID, other.startID)
@@ -662,12 +663,15 @@ func TestBrokerLifetimeIsFreshAndItsTeardownKeepsGrants(t *testing.T) {
 	waiting := file("2")
 	b.trackJail("jail-one")
 	cleanup()
+	if g.Workspace != workspace {
+		t.Fatalf("grant bound to %q instead of owned workspace %q", g.Workspace, workspace)
+	}
 	rs, grants, err := store.List()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, h := range grants {
-		if h.ID == g.ID && (!h.Ended.IsZero() || h.Workspace != "/workspace/project") {
+		if h.ID == g.ID && (!h.Ended.IsZero() || h.Workspace != workspace) {
 			t.Fatalf("broker teardown ended or unbound a workspace's grant: %+v", h)
 		}
 	}

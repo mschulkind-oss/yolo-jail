@@ -378,11 +378,25 @@ type programCallSite struct {
 func newProgramCallSite(t *testing.T) programCallSite {
 	t.Helper()
 	ws := provisionWorkspace(t)
+	// A workspace's own npm package must not identify an installed program.
+	if err := os.WriteFile(filepath.Join(ws, "package.json"), []byte(`{"version":"unrelated-workspace"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	npmPrefix := filepath.Join(ws, ".yolo", "home", ".npm-global")
+	if err := os.MkdirAll(npmPrefix, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// These plain executable stubs have no installed npm version. Bound the
+	// production manifest lookup to their prefix without replacing its stat
+	// fingerprint, which the binary replacement assertions below exercise.
+	if err := os.WriteFile(filepath.Join(npmPrefix, "package.json"), []byte(`{"private":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	deps := mockDeps(nil)
 	deps.NodeFloorMet = func(string, string, string) bool { return true }
 	deps.PathIsDir = func(string) bool { return true }
 	return programCallSite{ws: ws, root: readinessPackRoot(t), deps: deps,
-		bin: filepath.Join(ws, ".yolo", "home", ".npm-global", "bin", "readyfixture-bin")}
+		bin: filepath.Join(npmPrefix, "bin", "readyfixture-bin")}
 }
 
 func (c programCallSite) install(t *testing.T, body string) {
@@ -411,6 +425,10 @@ func TestBuildPlanFastPathHonorsTheSelectedProgramsAtTheCallSite(t *testing.T) {
 	}
 	if !writeProvisionState(c.ws, cold.ProvisionFast, cold.ProvisionPrograms.Probes) {
 		t.Fatal("the receipt was not written")
+	}
+	state, reason := readProvisionState(c.ws)
+	if reason != "" || len(state.Programs) != 1 || state.Programs[0].Path != c.bin || !strings.HasPrefix(state.Programs[0].Snapshot, "stat:") {
+		t.Fatalf("plain fixture executable escaped its package boundary: %+v (%s)", state, reason)
 	}
 	if warm := c.plan(); !warm.ProvisionFast.Hit || len(warm.ProvisionArgv) != 0 || !warm.ProvisionSkipped {
 		t.Fatalf("a proven receipt did not skip the stage: %+v argv=%v", warm.ProvisionFast, warm.ProvisionArgv)
@@ -491,7 +509,7 @@ func TestRunMacosUserStampsTheProgramsTheStageInstalled(t *testing.T) {
 		t.Fatalf("cold: rc=%d ran=%d", rc, *ran)
 	}
 	st, reason := readProvisionState(c.ws)
-	if reason != "" || len(st.Programs) != 1 || st.Programs[0].Bin != "readyfixture-bin" {
+	if reason != "" || len(st.Programs) != 1 || st.Programs[0].Bin != "readyfixture-bin" || st.Programs[0].Path != c.bin || !strings.HasPrefix(st.Programs[0].Snapshot, "stat:") {
 		t.Fatalf("receipt = %+v (%s), want the program snapshot", st, reason)
 	}
 	d2, ran2 := provisionRunDeps(t, c.ws)

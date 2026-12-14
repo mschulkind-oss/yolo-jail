@@ -59,8 +59,16 @@ func probeEnviron(kv map[string]string) []string {
 
 func runProbe(t *testing.T, kv map[string]string) (int, string) {
 	t.Helper()
+	workspace := kv["YOLO_DARWIN_WORKSPACE"]
+	if workspace == "" {
+		workspace, _, _ = probeWorkspace(t)
+		kv["YOLO_DARWIN_WORKSPACE"] = workspace
+	}
 	var stderr strings.Builder
 	rc := runProbeServices(nil, probeEnviron(kv), &stderr)
+	if log := readBootLog(t, filepath.Join(workspace, ".yolo", "logs", "boot.log")); !strings.Contains(log, "host-service witness") {
+		t.Fatalf("probe did not record its verdict in the owned workspace %s: %s", workspace, log)
+	}
 	return rc, stderr.String()
 }
 
