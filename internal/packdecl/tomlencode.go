@@ -23,8 +23,8 @@ import (
 //     instead of a `"kind"` key in every entry. It is NOT a re-sort by kind — declaration order
 //     is the fold's later-wins order (OverlayContributions), and DecodeTOML restores it from
 //     document position, so the encoder keeps it.
-//   - Obvious defaults unwritten (docs/reference/pack-system.md#manifest-principles-m1-m5): no install hint equal to
-//     the bin, `run` equal to `bin` on a pack-tree program, `scope = "workspace"`, and a
+//   - Obvious defaults unwritten (docs/reference/pack-system.md#manifest-principles-m1-m5):
+//     `run` equal to `bin` on a pack-tree program, `scope = "workspace"`, and a
 //     `config` surface's codec when its path's extension implies it.
 //   - `replace = true` wherever a legacy contribution's REPLACING semantics would otherwise
 //     become the grouped manifest's APPENDING default: an overlay body or posture config that
@@ -32,9 +32,9 @@ import (
 //     launchFlagClaims resets a bin's earlier rows for every legacy row). Writing it only
 //     there keeps the migration equal without stating what nothing changes.
 //
-//   - A manager the legacy install_hints does not name gets NO hint, so it is written `false`
-//     (per manager, as `default = false`, or `install = false` for none): the grouped reader
-//     gives an unwritten manager the bin, which would invent a recipe.
+//   - Package mappings stay explicit, even when equal to the binary name. A manager the
+//     legacy install_hints does not name gets NO hint; where a shared default would include
+//     it, an explicit `false` preserves that absence.
 //
 // TOML has no null, so the legacy nulls with a grouped spelling are respelled: a provider
 // option's null (declared, no default) is `false`, and a null inside a surface row's `managed`
