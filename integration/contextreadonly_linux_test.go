@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -43,16 +42,15 @@ func TestReadOnlyContextCannotInheritWritableHostSubmount(t *testing.T) {
 	}
 	packHome(t, `{"packs":[]}`)
 	dir := writeProject(t, `{"mounts":["`+parent+`:/ctx/readonly"]}`)
-	// Only disposable fixture bytes are writable. A future runtime that enforces
-	// recursive readonly may start successfully, but both parent and child must
-	// reject writes while /workspace remains writable.
+	// Inspect per-mount flags, never try a context write. The child content must
+	// survive recursion; top-level runtime metadata alone is insufficient.
 	script := `test "$(cat /ctx/readonly/child/sentinel)" = 'host fixture' || exit 80
-if touch /ctx/readonly/child/probe 2>/dev/null; then echo writable-child-reached-agent; exit 81; fi
-if touch /ctx/readonly/probe 2>/dev/null; then echo writable-parent-reached-agent; exit 82; fi
+awk '$5 == "/ctx/readonly" {root=1} $5 == "/ctx/readonly/child" {child=1} $5 == "/ctx/readonly" || index($5,"/ctx/readonly/")==1 {if ($6 !~ /(^|,)ro(,|$)/) bad=1} END {exit bad || !root || !child}' /proc/self/mountinfo || exit 81
 touch /workspace/agent-ran`
+
 	launchArgs := append(jailRunArgs(), "--", "bash", "-lc", script)
 	args := append([]string{}, prefix[1:]...)
-	args = append(args, "bash", "-ec", `mount --make-rprivate /; mount --bind "$1" "$2"; shift 2; exec "$@"`, "context-submount", source, child, yoloBin)
+	args = append(args, "bash", "-ec", `mount --make-rprivate /; mount --bind "$1" "$2"; child="$2"; shift 2; "$@"; result=$?; awk -v child="$child" '$5 == child {found=1; if ($6 !~ /(^|,)rw(,|$)/) exit 90} END {if (!found) exit 91}' /proc/self/mountinfo; exit "$result"`, "context-submount", source, child, yoloBin)
 	args = append(args, launchArgs...)
 	ctx, cancel := context.WithTimeout(context.Background(), jailTimeout())
 	defer cancel()
@@ -64,20 +62,12 @@ touch /workspace/agent-ran`
 		t.Fatalf("context mount launch hung: %v\n%s", ctx.Err(), out)
 	}
 	if err != nil {
-		for _, want := range []string{"read-only context", "/ctx/readonly/child", "writable mount", "yolo config set mounts"} {
-			if !strings.Contains(string(out), want) {
-				t.Errorf("unsafe context was not refused with %q (%v):\n%s", want, err, out)
-			}
-		}
-		if _, err := os.Stat(filepath.Join(dir, "agent-ran")); !os.IsNotExist(err) {
-			t.Errorf("agent command ran before the refusal: %v", err)
-		}
-	} else if _, err := os.Stat(filepath.Join(dir, "agent-ran")); err != nil {
-		t.Errorf("safe runtime did not preserve writable /workspace: %v\n%s", err, out)
+		t.Fatalf("recursive read-only context launch failed: %v\n%s", err, out)
 	}
-	if _, err := os.Stat(filepath.Join(source, "probe")); !os.IsNotExist(err) {
-		t.Errorf("write escaped into the writable host child: %v\n%s", err, out)
+	if _, err := os.Stat(filepath.Join(dir, "agent-ran")); err != nil {
+		t.Fatalf("agent/workspace marker: %v\n%s", err, out)
 	}
+
 	if data, err := os.ReadFile(filepath.Join(source, "sentinel")); err != nil || string(data) != "host fixture\n" {
 		t.Errorf("host fixture changed: %q, %v", data, err)
 	}

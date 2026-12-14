@@ -20,6 +20,16 @@ func TestContextMountGatePrecedesEveryBootEffect(t *testing.T) {
 	if gate < 0 {
 		t.Fatal("Main must refuse unsafe context mounts")
 	}
+	gateBody, err := os.ReadFile("contextreadonly.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := string(gateBody[:strings.Index(string(gateBody), "func verifyReadOnlyContextMounts")])
+	for _, call := range []string{"enforceReadOnlyContextMounts(roots, session", "makeContextMountReadOnly", `os.ReadFile("/proc/self/mountinfo")`} {
+		if !strings.Contains(check, call) {
+			t.Errorf("production gate lost %s", call)
+		}
+	}
 	for _, effect := range []string{"EnvFromOS()", "runBootSteps("} {
 		if idx := strings.Index(main, effect); idx < 0 || gate > idx {
 			t.Errorf("context mount gate must precede %s", effect)

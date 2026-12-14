@@ -11,7 +11,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-const contextMountFix = "Remove or narrow the affected context with `yolo config set mounts` and relaunch. Read-only context mounts must have no writable mounted descendants."
+const contextMountFix = "Remove or narrow the affected context with `yolo config set mounts` and relaunch. If recursive protection is unavailable, update the host kernel/container runtime before relaunching; read-only contexts must have no writable mounted descendants."
 
 // checkReadOnlyContextMounts runs before provisioning, including on session entry.
 // Only the actual mount namespace can answer: podman inspect's RW=false describes
@@ -24,11 +24,14 @@ func checkReadOnlyContextMounts(session bool) error {
 	if err != nil {
 		return fmt.Errorf("refusing launch: %w; rebuild with `just install` on the host and recreate the jail", err)
 	}
-	data, err := os.ReadFile("/proc/self/mountinfo")
+	err = enforceReadOnlyContextMounts(roots, session, func() ([]byte, error) {
+		data, err := os.ReadFile("/proc/self/mountinfo")
+		if err != nil {
+			return nil, fmt.Errorf("cannot read the kernel mount table: %w; recreate the jail with /proc mounted before launching again", err)
+		}
+		return data, nil
+	}, makeContextMountReadOnly)
 	if err != nil {
-		return fmt.Errorf("refusing launch: cannot read the kernel mount table: %w. Recreate the jail with /proc mounted before launching again", err)
-	}
-	if err := verifyReadOnlyContextMounts(roots, data, session); err != nil {
 		return fmt.Errorf("refusing launch: %w. %s", err, contextMountFix)
 	}
 	return nil
@@ -39,6 +42,10 @@ func verifyReadOnlyContextMounts(roots []string, data []byte, session bool) erro
 	if err != nil {
 		return err
 	}
+	return verifyContextMountTable(currentReadOnlyContextRoots(roots, mounts, session), mounts)
+}
+
+func currentReadOnlyContextRoots(roots []string, mounts []contextKernelMount, session bool) []string {
 	if session {
 		// Live apply may remove or replace a launch-time /ctx bind. Its injector already
 		// makes read-only additions recursively read-only. Inspect the CURRENT /ctx
@@ -57,12 +64,13 @@ func verifyReadOnlyContextMounts(roots []string, data []byte, session bool) erro
 		}
 		roots = current
 	}
-	return verifyContextMountTable(roots, mounts)
+	return roots
 }
 
 type contextKernelMount struct {
-	dest string
-	ro   bool
+	dest    string
+	ro      bool
+	options string
 }
 
 func beneathContext(dest string) bool { return strings.HasPrefix(dest, paths.ContainerContextDir+"/") }
@@ -97,7 +105,7 @@ func contextMountTable(data []byte) ([]contextKernelMount, error) {
 		if ro == rw {
 			return nil, fmt.Errorf("invalid flags in kernel mount table")
 		}
-		mounts = append(mounts, contextKernelMount{dest: dest, ro: ro})
+		mounts = append(mounts, contextKernelMount{dest: dest, ro: ro, options: fields[5]})
 	}
 	return mounts, nil
 }
@@ -121,4 +129,49 @@ func verifyContextMountTable(roots []string, mounts []contextKernelMount) error 
 		}
 	}
 	return nil
+}
+
+// enforceReadOnlyContextMounts repairs only unsafe context binds, then independently
+// rereads the kernel table. A successful syscall is not evidence of protection.
+func enforceReadOnlyContextMounts(roots []string, session bool, read func() ([]byte, error), enforce func(string, []contextKernelMount) error) error {
+	data, err := read()
+	if err != nil {
+		return err
+	}
+	mounts, err := contextMountTable(data)
+	if err != nil {
+		return err
+	}
+	roots = currentReadOnlyContextRoots(roots, mounts, session)
+	changed := false
+	for _, root := range roots {
+		// Validate presence and path before any mutation, even when all flags are ro.
+		found := false
+		for _, m := range mounts {
+			if m.dest == root {
+				found = true
+			}
+		}
+		if !found || !path.IsAbs(root) || path.Clean(root) != root || root == "/" {
+			return verifyContextMountTable([]string{root}, mounts)
+		}
+		if verifyContextMountTable([]string{root}, mounts) == nil {
+			continue
+		}
+		if err := enforce(root, mounts); err != nil {
+			return fmt.Errorf("cannot enforce read-only context %q: %w", root, err)
+		}
+		changed = true
+	}
+	if changed {
+		data, err = read()
+		if err != nil {
+			return fmt.Errorf("verify read-only contexts: %w", err)
+		}
+		mounts, err = contextMountTable(data)
+		if err != nil {
+			return err
+		}
+	}
+	return verifyContextMountTable(roots, mounts)
 }

@@ -69,19 +69,31 @@ inherit a writable host mount beneath it. A **mounted descendant** here means a
 separate kernel mount strictly beneath the context destination, not an ordinary
 directory named `.yolo`.
 
-The container entrypoint checks its actual kernel mount table before environment
-hydration, provisioning, pack hooks, or services run. The launcher supplies the
-read-only destinations from the assembled binds, including config mounts at custom
+The container entrypoint enforces and verifies recursive read-only protection before
+environment hydration, provisioning, pack hooks, or services run. The launcher supplies
+the read-only destinations from the assembled binds, including config mounts at custom
 paths outside `/ctx` and pack mounts under `/ctx`. Every root and every mounted
 descendant must be read-only. Missing contract data, missing mounts, unreadable
-mount tables, and writable descendants refuse the boot; there is no bypass.
-The check reads per-mount flags, not the backing filesystem's flags or Podman's
-top-level inspect metadata, and makes no write probe.
+mount tables, or protection that cannot be established refuse the boot; there is no bypass.
 
-The refusal names the read-only root and writable child. Remove or narrow the
-context with `yolo config set mounts`, then relaunch. It does not make the host
-filesystem read-only, hide mounted content by switching to nonrecursive binds, or
-restrict the deliberately writable `/workspace` and read-write sibling contexts.
+On Linux an unsafe tree is protected with `mount_setattr(AT_RECURSIVE,
+MOUNT_ATTR_RDONLY)` on the jail's existing bind. Those mounts are already separate
+from the host's original mounts, so changing their per-mount attributes does not
+change the host source or backing filesystem. No new capability is added: standard
+Podman launches already supply `SYS_ADMIN`. If the recursive syscall is unavailable
+or denied, the entrypoint attempts read-only bind remounts of the writable mounts,
+deepest first, preserving existing per-mount security and access-time flags. This
+fallback retains every inherited mounted child; it does not replace mounted content
+with the directories underneath. After either operation the entrypoint rereads the
+kernel mount table and verifies every required root and descendant. Successful
+syscalls alone are not proof. A tree already fully read-only requires no mutation.
+
+The check reads per-mount flags, not the backing filesystem's flags or Podman's
+top-level inspect metadata, and makes no write probe. A failed operation or
+verification refuses before boot effects, naming the affected context and the
+failure. Remove or narrow the context with `yolo config set mounts`, then relaunch;
+if the kernel or runtime cannot support protection, update it before relaunching.
+Deliberately writable `/workspace` and read-write sibling contexts are unchanged.
 Existing context-bearing jails must be recreated with the updated host launcher
 and jail binaries; changing the source cannot retrofit their frozen entrypoints.
 Before attaching, the host requires a valid frozen `YOLO_READONLY_CONTEXT_MOUNTS`
@@ -104,10 +116,16 @@ recursively read-only. Custom destinations outside `/ctx` are restart-only and
 retain their launch-time contract.
 
 **Measurement:** the disposable Linux Podman regression
-`TestReadOnlyContextCannotInheritWritableHostSubmount` refused the inherited
-writable child before the command ran. The adjacent read-write context regression
-also passed. These runs were nested and do not establish rootless-host or
-Apple Container behavior.
+`TestReadOnlyContextCannotInheritWritableHostSubmount` launches successfully with
+both root and inherited child read-only in the kernel table, the child's sentinel
+still readable, the host-side child still writable by its mount flags, and the
+workspace writable. `TestContextReadOnlyKernelFallback` also exercises real
+bind remounts in a private namespace, retaining original-source writability and
+nosuid/nodev/noexec/nosymfollow/access-time flags without context write probes. The adjacent
+read-write context regression is a separate control. These observations are nested,
+with Podman 6.1.4 reporting `Host.Security.Rootless=false`; they do not establish
+native rootless-host or Apple Container behavior. macos-user's Seatbelt path is
+unchanged.
 
 ## Defined terms
 

@@ -1,11 +1,11 @@
 ---
-title: "Refuse writable descendants of read-only context mounts"
+title: "Enforce recursive read-only context mounts"
 status: accepted
 stage: DECIDED
 next: "Lead runs the final combined landing gates and completion census, then retires this plan into the context-mounts reference."
 ---
 
-# Refuse writable descendants of read-only context mounts
+# Enforce recursive read-only context mounts
 
 ## Defect and scope
 
@@ -16,31 +16,32 @@ not change the writable workspace or make host filesystems read-only.
 
 ## Design and alternatives
 
-The owner requested a direct repair. The implementation choice is an early,
-fail-closed check: the jail reads its own kernel mount table before provisioning,
-pack hooks, services, or the agent can run. The launcher sends the read-only context
-destinations derived from its actual mounts, including custom destinations. Every
-specified root must be an actual read-only mount, and every mounted descendant must
-also be read-only. Missing contract data, missing roots, malformed data, or an
-unreadable mount table refuse the boot. Session entry checks current read-only roots under `/ctx`, since live apply may
-legitimately replace a launch-time mount there. The live injector already enforces
-recursive read-only flags. Custom destinations outside `/ctx` require restart and
-retain the frozen contract.
+The owner rejected refusal alone: preserve access by enforcing recursive read-only
+protection wherever possible, and refuse only when protection cannot be guaranteed.
+The jail runs this before environment hydration, provisioning, hooks, services, or
+the agent. The launcher supplies the read-only context destinations, including
+custom paths. The entrypoint reads actual kernel per-mount flags, repairs an unsafe
+tree with recursive `mount_setattr(MOUNT_ATTR_RDONLY)`, then rereads and verifies
+the kernel table. The jail's existing binds are separate mounts: modifying their
+per-mount attributes does not change host sources or backing filesystem flags.
+Standard Podman launches already have `SYS_ADMIN`; no privilege is added.
 
-A **mounted descendant** means a separate kernel mount whose absolute path is
-strictly beneath the root; an ordinary directory named `.yolo` is not evidence.
-The check uses per-mount flags, not the backing filesystem's flags, and recognizes
-kernel-escaped paths. It neither writes a probe nor changes mounts.
+If the recursive syscall fails, attempt read-only bind remounts of each writable
+mount, deepest first, preserving its per-mount security and access-time flags.
+Verify the whole required tree afterward. An already safe tree needs no mutation.
+Missing contract data, missing roots, unreadable/malformed tables, syscall failure
+with no working fallback, or a remaining writable mount refuses before boot effects.
+There is no bypass, host-source remount, dropped recursion, or context write probe.
+This path does not depend on a runtime-specific recursive-read-only mount option.
+The installed runtime measured here is Podman 6.1.4, not an inferred future version.
 
-Recursive enforcement by the runtime would preserve access and is preferable when
-supported. However, [Podman's documented bind options](https://docs.podman.io/en/latest/markdown/podman-run.1.html#mount-type-type-type-specific-option)
-do not expose recursive read-only enforcement; [the upstream proposal](https://github.com/containers/podman/pull/25680)
-is not a supported contract to assume. Nonrecursive binding would silently replace
-mounted content with the directory hidden underneath it, so it is rejected. A
-host-side preflight alone would miss mounts inherited between its check and launch.
-
-The refusal names both paths and tells the user to remove or narrow the offending
-context with `yolo config set mounts`, then relaunch. There is no bypass. Existing
+Session entry uses current read-only roots under `/ctx`, since live apply may
+legitimately replace a launch-time mount there. Intentional rw contexts remain rw.
+The live injector already makes its private recursive clones read-only before
+attachment. Custom destinations outside `/ctx` keep the frozen launch contract.
+The refusal names the affected context and operation or verification failure and
+provides `yolo config set mounts` to remove/narrow it, or a kernel/runtime update
+when recursive protection is unavailable. Existing
 running context-bearing jails require replacement by a launcher and entrypoint
 containing the repair. The host refuses attachment without a valid frozen repair
 contract, unless complete inspected mounts prove the legacy jail has no potentially
@@ -55,8 +56,12 @@ retrofit an old frozen entrypoint or its mount namespace.
   missing roots, malformed data, and an unchanged writable workspace.
 - [x] Serialize the read-only context contract from the assembled bind mounts.
 - [x] Check the actual mount table before boot effects; pin that production call site.
-- [x] Add a real-container regression with a disposable writable host bind child,
-  accepting only refusal before the command or actual recursive read-only behavior.
+- [x] Replace refusal-only handling with recursive kernel enforcement and safe
+  per-bind fallback, followed by independent kernel verification.
+- [x] Add syscall-error, verification-failure, no-mutation safe/rw controls and a
+  real-kernel fallback regression preserving VFS flags and host writable controls.
+- [x] Require the real-container inherited-bind regression to launch successfully,
+  retain mounted content, and verify read-only root/child and writable host controls.
 - [x] Refuse unsafe attachment to old frozen entrypoints; regress absent/invalid
   contracts, unknown mounts, custom destinations, the compatibility-skew override,
   current contracts, and proven context-free legacy mounts at the real attach caller.
@@ -71,22 +76,25 @@ retrofit an old frozen entrypoint or its mount namespace.
 
 ## QA evidence
 
-MEASURED: the nested Linux Podman inherited-bind regression passed, refusing the
-writable child before the agent command. The adjacent read-write context regression
-passed. Both were rerun successfully against a freshly rebuilt matched bundle of
-the repair including the old-entrypoint attach guard. The runtime reported
-`Host.Security.Rootless=false`, and the launcher ran with euid 0. Targeted parser, session, assembler, canceled-session, and command-snapshot
-tests passed. The first package sweep exposed stale command snapshots and the
-canceled-session ordering issue; both were repaired and their targeted tests passed.
-The initial unshort package sweep also hit an unrelated legacy-config message
-expectation mismatch and a package-wide timeout. Subsequently the lead's
-`just check-ci` passed on the original draft (before the additional old-entrypoint
-attach guard). Those initial failures are not current short-gate blockers. The
-repair lane's expanded targeted sweep passed for `internal/paths`,
-`internal/entrypoint`, and `internal/cli/run`, including the old-entrypoint attach
-refusal and neighboring attach/contract tests. The lead owns the final combined
-landing gate, completion census, and full integration run; no whole-tree green for
-the additional attach guard is claimed.
+MEASURED: the nested Linux Podman inherited-bind regression now launches
+successfully. The root and child are read-only in the jail's actual mount table,
+the inherited sentinel remains readable, the original host-side child retains rw
+mount flags, and the workspace command runs. Podman 6.1.4 reports
+`Host.Security.Rootless=false`; the launcher euid is 0. A private-namespace real
+kernel test also exercises the old-kernel bind-remount fallback, retaining host rw
+controls and nosuid/nodev/noexec/nosymfollow/access-time flags. No context write probes are used.
+The initial enforcement regression failed with zero enforcement calls on the
+refusal-only implementation, then passed with enforcement and verification wired in.
+Targeted gate, session, parser, syscall failure, and verification failure tests pass.
+
+The full short paths/runtime/ctxinject packages passed. A combined entrypoint/run
+package command exhausted its 600-second command budget without completed package
+results. A diagnostic entrypoint-only run exhausted 240 seconds while ordinary
+later tests were progressing; it did not identify an RO assertion failure. A
+subsequent longer sweep was stopped on the lead's steering. No full-package green
+is claimed for entrypoint/run here: the lead owns the configured generous final
+combined gate, completion census, and integration run. The adjacent read-write
+context control also passed against the final matched bundle.
 
 An independent review then reproduced an inspection-framing bypass: a newline in
 one ordinary environment value invented a repair-marker entry in the old text
