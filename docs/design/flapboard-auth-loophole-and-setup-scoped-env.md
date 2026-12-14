@@ -3,7 +3,7 @@ title: "Flapboard auth-injecting loophole and setup-scoped environment variables
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Combined landing gates; review shell capability delivery and finish upstream identity adoption"
+next: "Combined landing gates; review shell capability delivery and implement agreed upstream identity adoption"
 tags: [design, loopholes, http-proxy, env, setups, config]
 summary: "Record why core's shipped declarative [http_proxy] loophole and pack-free [http_proxy] design already cover Flapboard bearer-token injection without a core Flapboard pack, and design setup-scoped [env] blocks so container-only transport variables never leak into host-self."
 vantage:
@@ -58,10 +58,10 @@ Authorization and is therefore the wrong mode, not evidence of a missing client 
 
 The generic optional `[http_proxy.client_env]` declaration now projects the local
 URL/capability pair into confined shells through the private per-entry channel. Existing
-gated pack env remains unchanged. External pack adoption and the hub's designated
-authority for trusted jail metadata remain unfinished.
+gated pack env remains unchanged. External pack adoption and the hub's agreed named-token
+authority for trusted jail metadata remain unimplemented.
 See the [measured support and upstream handoff](flapboard-transparent-proxy-handoff.md)
-for evidence, exact configuration hooks, the proposed metadata contract and the
+for evidence, exact configuration hooks, the agreed but unimplemented upstream metadata contract and the
 implemented generic shell-delivery contract. No new proxy-aware client mode or per-jail
 upstream credential lifecycle is required.
 

@@ -19,9 +19,15 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
-// This fake hub models the proposed designated-proxy authority contract, not
+// This fake hub models the agreed, not-yet-implemented Flapboard v1 contract, not
 // current Flapboard server behavior. No real hub or credential is used.
 func TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter(t *testing.T) {
+	for _, jailHeader := range []string{"X-Flapboard-Jail-ID", "X-Yolo-Jail-ID"} {
+		t.Run(jailHeader, func(t *testing.T) { testFlapboardOrdinaryBearerThroughAuthenticatedAdapter(t, jailHeader) })
+	}
+}
+
+func testFlapboardOrdinaryBearerThroughAuthenticatedAdapter(t *testing.T, jailHeader string) {
 	const upstreamToken = "synthetic-host-integration-token"
 	callerToken, err := svcendpoint.NewToken()
 	if err != nil {
@@ -29,22 +35,31 @@ func TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter(t *testing.T) {
 	}
 	var accepted atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+upstreamToken {
-			http.Error(w, "not designated proxy authority", http.StatusUnauthorized)
+		identity, status := fakeFlapboardV1Identity(r)
+		if status != http.StatusOK {
+			http.Error(w, "fake Flapboard v1 refused request", status)
 			return
 		}
-		want := map[string]string{
-			"X-Yolo-Jail-ID": "jail-offline", "X-Yolo-Workspace": "/host/work/demo",
-			"X-Yolo-Workspace-Name": "demo", "X-Actor": "host-user",
-		}
-		for k, v := range want {
-			if r.Header.Get(k) != v {
-				http.Error(w, "untrusted identity: "+k, http.StatusForbidden)
+		if r.Header.Get("Authorization") == "Bearer "+upstreamToken {
+			if identity["jail_id"] != "jail-offline" || identity["host_id"] != "host-integration" {
+				http.Error(w, "missing verified host/jail identity", http.StatusForbidden)
 				return
 			}
-		}
-		if r.Header.Get("Yolo-Forged") != "" || r.Header.Get("Proxy-Forged") != "" {
-			http.Error(w, "unstripped identity", http.StatusForbidden)
+			for _, key := range []string{"X-Flapboard-Jail-ID", "X-Yolo-Jail-ID", "X-Yolo-Workspace-Name", "X-Yolo-Workspace", "X-Flapboard-Workspace-Name", "Yolo-Forged", "Proxy-Forged"} {
+				if key == jailHeader {
+					continue
+				}
+				if r.Header.Get(key) != "" {
+					http.Error(w, "unstripped claim: "+key, http.StatusForbidden)
+					return
+				}
+			}
+			if r.Header.Get("X-Actor") != "jail-forged" {
+				http.Error(w, "claimed actor was rewritten as host identity", http.StatusForbidden)
+				return
+			}
+		} else if identity != nil {
+			http.Error(w, "ordinary token gained trusted metadata", http.StatusForbidden)
 			return
 		}
 		accepted.Add(1)
@@ -56,11 +71,12 @@ func TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	headers := []loopholedecl.HTTPProxyInjectHeader{
-		{Name: "X-Yolo-Jail-ID", Value: "{jail_id}"},
-		{Name: "X-Yolo-Workspace", Value: "{workspace}"},
-		{Name: "X-Yolo-Workspace-Name", Value: "{workspace_name}"},
-		{Name: "X-Actor", Value: "{actor}"},
+	headers := []loopholedecl.HTTPProxyInjectHeader{{Name: jailHeader, Value: "{jail_id}"}}
+	stripHeaders := []string{"X-Yolo-Workspace-Name", "X-Yolo-Workspace", "X-Flapboard-Workspace-Name"}
+	if jailHeader == "X-Flapboard-Jail-ID" {
+		stripHeaders = append(stripHeaders, "X-Yolo-Jail-ID")
+	} else {
+		stripHeaders = append(stripHeaders, "X-Flapboard-Jail-ID")
 	}
 	sockDir := shortSocketDir(t)
 	socket := filepath.Join(sockDir, "host.sock")
@@ -73,7 +89,7 @@ func TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter(t *testing.T) {
 	go func() {
 		hostDone <- ServeListener(listener, Policy{
 			UpstreamURL: target, TokenFile: tokenFile,
-			InjectHeaders: headers, Actor: "host-user", Workspace: "/host/work/demo",
+			InjectHeaders: headers, StripHeaders: stripHeaders,
 		}, stopHost)
 	}()
 	t.Cleanup(func() {
@@ -112,6 +128,12 @@ func TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter(t *testing.T) {
 		for _, h := range headers {
 			req.Header.Set(h.Name, "jail-forged")
 		}
+		// Conflicting aliases must be removed, not allowed to turn valid canonical
+		// injection into a receiver-side 400. Full host workspace paths are never sent.
+		for _, name := range stripHeaders {
+			req.Header.Set(name, "conflicting-jail-claim")
+		}
+		req.Header.Set("X-Actor", "jail-forged")
 		req.Header.Set("Yolo-Forged", "jail-forged")
 		req.Header.Set("Proxy-Forged", "jail-forged")
 		resp, err := http.DefaultClient.Do(req)
@@ -136,7 +158,7 @@ func TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter(t *testing.T) {
 	if accepted.Load() != 1 {
 		t.Fatal("authenticated adapter did not reach hub")
 	}
-	t.Run("direct client cannot assert proxy identity", func(t *testing.T) { request(t, upstream.URL, "synthetic-direct-client-token", 401) })
+	t.Run("direct client cannot assert proxy identity", func(t *testing.T) { request(t, upstream.URL, "synthetic-direct-client-token", 200) })
 
 	// Opt-in offline compatibility measurement: CI need not have this external CLI.
 	// Use an absolute binary path, never its installing launcher or an inherited login.

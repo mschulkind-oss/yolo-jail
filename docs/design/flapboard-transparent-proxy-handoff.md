@@ -2,16 +2,17 @@
 title: "Transparent Flapboard proxy: measured support and remaining integration"
 status: accepted
 stage: DECIDED
-next: "Review ordinary-shell projection; agree upstream metadata authority and external pack adoption"
-summary: "Ordinary bearer clients already work through the authenticated Yolo adapter; ordinary-shell projection is implemented; upstream trusted metadata and external pack adoption remain unfinished."
+next: "Review ordinary-shell projection; implement agreed upstream metadata contract and external pack adoption"
+summary: "Ordinary bearer clients already work through the authenticated Yolo adapter; ordinary-shell projection is implemented; the agreed upstream metadata contract and external pack adoption remain unimplemented."
 ---
 
 # Transparent Flapboard proxy
 
 **Status:** Offline CLI compatibility measured against disposable local endpoints. No
 operator configuration, deployment, real hub integration probe, or credential migration
-was performed. Generic ordinary-shell projection is implemented and exercised through the private channel and a real shell; external pack adoption is not complete. The fake hub
-checks the proposed upstream contract; it does not establish Flapboard server support.
+was performed. Generic ordinary-shell projection is implemented and exercised through
+the private channel and a real shell; external pack adoption is not complete. The fake
+hub checks the agreed upstream contract; it does not establish Flapboard server support.
 
 ## Settled behavior
 
@@ -35,10 +36,12 @@ token through the host-only fenced-file reader, and injects host-authored metada
 
 The offline test `TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter` exercises that
 whole local chain. It verifies missing/wrong caller capabilities get 401 without reaching
-the hub; valid bearer succeeds; spoofed identity is overwritten; reserved `Yolo-*` and
-`Proxy-*` headers are stripped; and a direct client without designated proxy authority
-cannot assert metadata to the fake hub. Its optional installed-CLI subtest uses a fresh
-HOME and explicit local URL/token, never inherited login state. Default and explicit
+the hub; valid bearer succeeds; spoofed canonical/legacy jail identity is overwritten
+and conflicting aliases are stripped; reserved `Yolo-*` and `Proxy-*` headers are stripped; and metadata from an
+ordinary authorized client is ignored without rejecting its normal request. Claimed
+CLI actor text remains separate from verified host/jail attribution. Its optional
+installed-CLI subtest uses a fresh HOME and explicit local URL/token, never inherited
+login state. Default and explicit
 `token` modes succeed; a wrong token and `proxy` mode fail 401. The installed executable
 reported `flapboard dev`; its SHA-256 was
 `a626e5ae5e4cd7a92564fd3720da64e845e26d8deb04c39a08aa7677c2320ed8`.
@@ -148,80 +151,81 @@ The native regression also drives `Run` into its injected macos-user backend on 
 and checks the allocated URL/capability pair, with inactive/ungranted controls. This is
 source-callsite evidence, not a native Mac or real rootless-network observation.
 
-## Proposed upstream trusted metadata contract
+## Agreed upstream metadata v1 (not implemented upstream)
 
-These are configured header names, not hardcoded core behavior:
+Flapboard accepted this narrower attribution contract. These are external configuration
+and receiver semantics, not Flapboard-specific behavior in Yolo core. The offline fake
+hub models the agreement; a passing test does not establish a shipped server feature.
 
-| Header | Yolo value | Source and meaning |
-| :--- | :--- | :--- |
-| `X-Yolo-Jail-ID` | `{jail_id}` | Host front's authenticated connection identity; publication-directory-derived identifier, not a client body/header claim. |
-| `X-Yolo-Workspace` | `{workspace}` | Host proxy policy/grants workspace; host path, potentially sensitive. |
-| `X-Yolo-Workspace-Name` | `{workspace_name}` | Basename of the host policy workspace; display label, not unique identity. |
-| `X-Actor` | `{actor}` | Host policy actor, falling back to the host daemon user; not the jailed client's `--as`, and never proof of a human session. |
+| Field | Contract |
+| :--- | :--- |
+| `X-Flapboard-Jail-ID` | Canonical jail identity header, required when any jail metadata is used; 1–128 characters from `[A-Za-z0-9._:-]`. Yolo injects `{jail_id}` from the authenticated host front's connection preamble. |
+| `X-Flapboard-Workspace-Name` | Optional display-only, untrusted label; at most 128 printable characters, no controls. It grants no authority. The first recipe omits it so arbitrary workspace basenames cannot violate the receiver limit. |
+| `X-Yolo-Jail-ID`, `X-Yolo-Workspace-Name` | Accepted legacy aliases. Canonical/alias disagreement or duplicate metadata headers is a 400 for an assertion-authorized token. |
+| `host_id` | The authenticated named token's name, not a supplied header, actor, IP address or workspace label. |
 
-An external loophole can declare them without a Flapboard core special case:
+Recommended external loophole recipe, alongside `caller_token = true` and the ordinary
+local URL/caller-capability client projection:
 
 ```toml
+[http_proxy]
+listen = "127.0.0.1:8311"
+caller_token = true
+strip_headers = ["X-Yolo-Jail-ID", "X-Yolo-Workspace-Name", "X-Yolo-Workspace", "X-Flapboard-Workspace-Name"]
+
 [http_proxy.inject_headers]
-X-Yolo-Jail-ID = "{jail_id}"
-X-Yolo-Workspace = "{workspace}"
-X-Yolo-Workspace-Name = "{workspace_name}"
-X-Actor = "{actor}"
+X-Flapboard-Jail-ID = "{jail_id}"
 ```
 
+The canonical injection target is always stripped before host injection. Explicit alias
+stripping prevents a jail-supplied alias from conflicting with the trusted canonical
+value. The optional canonical label is also stripped in this minimal recipe. Do not
+send `X-Yolo-Workspace` or any full host workspace path. Do not inject `X-Actor` as a
+verified host identity: actor remains a claimed CLI actor, separately subject to the
+hub's existing actor/project restrictions.
+
 The host proxy strips incoming Authorization, `Proxy-*`, `Yolo-*`, configured strip
-headers and **every configured injection target** before injecting host values. Thus
-these `X-Yolo-*` names are protected by their configured injection entries; do not assume
-all arbitrary `X-Yolo-*` headers are automatically removed. Empty expansions remove the
-incoming claim without inventing an identity. Header control characters are removed.
-The receiving hub should require the needed fields for its trusted-metadata path, reject
-duplicate/malformed claims and never promote a partial claim to trusted identity.
+headers and every configured injection target before injecting its host bearer and
+jail identity. Arbitrary `X-Yolo-*` headers are not automatically removed; the explicit
+list matters. Tests exercise both canonical and legacy jail-ID injection with conflicting
+incoming aliases, and assert that full paths/optional label claims do not reach the hub.
 
-**Required receiver boundary:** authenticate the bearer first, identify it as an allowed
-host/proxy assertion authority, then accept these fields as trusted metadata only for
-that authority. Requests using ordinary non-authority credentials must not gain trusted
-jail identity by supplying the same headers (reject or ignore them). Use the configured
-host authority plus jail ID as the identity key if multiple hosts can reuse jail IDs.
-An optional future stronger identity must not be inferred from a basename or IP address.
+### Receiver authority and errors
 
-Grounded options for Flapboard's existing named-token model:
+The existing named host integration token gains an explicit `assert_jail_metadata` flag.
+It authenticates one host authority; there is no per-jail upstream token lifecycle and
+no additional credential merely to carry metadata. Recommend the existing named
+integration token rather than a broad admin token. The deployment credential choice
+remains the owner's; no config edit or deployment is authorized by this agreement.
+Host compromise or disclosure of that token defeats its assertion authority.
 
-1. Mark the existing host integration token entry as allowed to assert these metadata
-   fields. One credential, no per-jail token issuance, no extra secret merely for a label.
-2. If every holder of an existing broad/admin token is already authorized to assert the
-   same identity, designate that existing authority explicitly and document the broader
-   trust set. Do not claim resistance to its host-owner/admin holders.
+- Missing/wrong bearer: 401 under ordinary authentication.
+- Ordinary/project token without assertion permission: ignore jail metadata, including
+  malformed claims, and process the normally authorized request without verified jail
+  identity. Metadata alone is not a reason to reject that caller.
+- Assertion-authorized token with no metadata at all: accept with no jail identity.
+- Assertion-authorized token with partial, malformed, duplicate or conflicting metadata:
+  400. A label without a jail ID is partial metadata. Never promote it to trusted identity.
+- Valid assertion-authorized metadata: attribute the authenticated token name plus jail ID.
+  No launch/session ID is needed in v1; this is jail attribution.
 
-Which existing named token/authority receives that permission is a hub policy choice.
-The requirement is meaningful when other ordinary/project-scoped tokens remain usable
-by untrusted clients; those must not inherit assertion permission from a global flag.
-No additional credential is needed solely to distinguish already-equivalent admins.
-Host compromise or disclosure of the integration credential defeats this assertion
-boundary and is not prevented by metadata headers.
-
-Workspace and actor labels are attribution, not automatic authorization grants. Existing
-project-bound token restrictions, human-gated actions and explicit hub policy remain in
-force. Do not set `X-Scope-Project = "{workspace_name}"` as an implicit authorization rule.
-A user who needs a workspace-to-project permission map must configure/approve it explicitly.
+Host+jail attribution is for audit, API and UI presentation only. It grants no project
+permission or human rights. The optional workspace label and claimed actor remain
+separate from that verified attribution. Preserve existing project-bound token limits
+and human-only gates; do not derive `X-Scope-Project` authorization from a basename.
 
 ## External handoff and acceptance
 
-The inspected Flapboard source has `TrustActorHeader`, `X-Actor`, `X-Scope-Project` and
-project-bound token matching. Its auth middleware does not carry a designated proxy
-assertion authority into request context, and no consumption of the proposed jail
-metadata was found. The global trust flag alone does not prove the contract above;
-loopback or a replaced bearer alone does not identify the jail. These observations
-refer to the installed source snapshot, not a claim about uninspected upstream HEAD.
+Flapboard maintainers own implementation of the named-token assertion flag, metadata
+parsing and audit/API/UI projection, plus external pack adoption. Those changes are
+agreed but not established as implemented. The inspected installed source previously
+had `TrustActorHeader` and project-bound tokens, without this per-token jail attribution
+contract; that global flag or bearer replacement alone does not establish jail identity.
 
-Flapboard maintainers own server identity parsing, authority policy, audit/API projection
-and their external pack. Requested acceptance tests: authorized host proxy records its
-host+jail identity; ordinary token with identical headers cannot forge it; wrong/missing
-bearer fails; conflicting actor/project claims preserve existing token bounds; missing
-metadata never silently becomes a trusted jail; human-only actions stay human-gated.
-The client already works with an ordinary local bearer and needs no new proxy mode.
-The header names in this handoff remain proposals pending upstream agreement. In
-particular, whether any full host workspace path is needed and whether attribution keys
-represent a jail or a launch remain receiver-policy questions; claimed CLI actor text
-must remain separate from verified host/jail identity.
-Yolo's generic ordinary-shell projection is implemented as described above; external pack
-adoption and upstream identity agreement remain pending. No deployment completion is claimed.
+The test-only receiver model covers canonical and legacy aliases, disagreement,
+duplicates, jail-ID bounds, optional-label bounds/controls, partial/absent metadata,
+ordinary-token ignore behavior and missing/wrong bearer. The actual installed ordinary
+CLI is exercised offline through the authenticated adapter/front/host proxy against
+that model with both accepted jail-ID spellings. It needs no new proxy-aware mode.
+Yolo's generic ordinary-shell projection is implemented; upstream implementation and
+external pack adoption remain separate dependencies. No deployed end-to-end claim.
