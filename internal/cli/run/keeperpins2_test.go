@@ -106,7 +106,7 @@ func TestAQuitPrintsWhatTheKeeperRecordedWhileItWasIn(t *testing.T) {
 	o.Stderr = &errBuf
 	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 		if len(argv) > 1 && argv[1] == "inspect" {
-			return ExecResult{Ran: true, Stdout: entrypoint.JailMainEnv + "=" + entrypoint.JailMainHold + "\n"}
+			return ExecResult{Ran: true, Stdout: podmanInspectFixture(entrypoint.JailMainEnv + "=" + entrypoint.JailMainHold + "\n")}
 		}
 		return ExecResult{Ran: true, Stdout: "abc123\n"}
 	}

@@ -62,6 +62,10 @@ retrofit an old frozen entrypoint or its mount namespace.
   current contracts, and proven context-free legacy mounts at the real attach caller.
 - [x] Run targeted parser, session, assembler, contract-gate, attach, sealed-launch,
   and fuzz-seed tests; verify the inherited-bind launch in nested Linux Podman.
+- [x] Fix inspection framing at the shared environment decoder: JSON-frame actual
+  entries, preserve multiline values intact, and reject missing/null/malformed
+  evidence. Regress the newline-forged repair marker through the actual `Run`
+  attach caller, including the skew override, before and after the production fix.
 - [ ] Lead runs the final combined landing gate, completion census, and `just done`.
   Retire this working plan after that gate; the reference retains the shipped behavior.
 
@@ -83,6 +87,15 @@ repair lane's expanded targeted sweep passed for `internal/paths`,
 refusal and neighboring attach/contract tests. The lead owns the final combined
 landing gate, completion census, and full integration run; no whole-tree green for
 the additional attach guard is claimed.
+
+An independent review then reproduced an inspection-framing bypass: a newline in
+one ordinary environment value invented a repair-marker entry in the old text
+listing. A permanent regression through `Run` and the exact inspection template
+first reproduced agent-command execution, then passed after JSON framing replaced
+the text listing. Podman, Apple Container, macOS Podman, and nested Podman decoder
+tests preserve multiline values and distinguish known-empty from unknown data.
+The targeted apply/callback/session-count/keeper caller sweep and the runtime
+package passed after fixture responses were converted to the real JSON shape.
 
 A nested test verifies inherited mount behavior but cannot establish rootless-host
 or Apple Container behavior. Neither is claimed here. The final reference is

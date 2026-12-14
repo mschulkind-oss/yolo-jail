@@ -99,7 +99,7 @@ func applyFixture(t *testing.T, bootConfig, wsConfig string, jail applyJail) (*O
 				return ExecResult{Ran: true}
 			case "inspect":
 				if jail.running {
-					return ExecResult{Ran: true, Stdout: jail.env}
+					return ExecResult{Ran: true, Stdout: podmanInspectFixture(jail.env)}
 				}
 				return ExecResult{Ran: true, RC: 125}
 			}

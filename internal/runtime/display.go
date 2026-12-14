@@ -41,17 +41,18 @@ func WorkspaceFromContainerInspectJSON(stdout string) (string, bool) {
 // no --format. The payload measured on 2026-09-16 (docs/plans/setup-support-gaps.md §5.1 row 5)
 // is a top-level ARRAY of objects carrying the environment at configuration.initProcess.environment;
 // config.env, which this reader's first cut read, is kept as a second place to look. A single
-// object is accepted as well as a list. ok is false when the output is not such a document, or
-// holds no environment at either place: the caller then knows nothing about the container.
+// object is accepted as well as a list. A present empty array is known empty;
+// missing, null or malformed environment data is unknown. A present measured field
+// is authoritative even when invalid: it must not fall back to config.env.
 func EnvFromContainerInspectJSON(stdout string) ([]string, bool) {
 	type doc struct {
 		Configuration struct {
 			InitProcess struct {
-				Environment []string `json:"environment"`
+				Environment json.RawMessage `json:"environment"`
 			} `json:"initProcess"`
 		} `json:"configuration"`
 		Config struct {
-			Env []string `json:"env"`
+			Env json.RawMessage `json:"env"`
 		} `json:"config"`
 	}
 	var first doc
@@ -65,12 +66,9 @@ func EnvFromContainerInspectJSON(stdout string) ([]string, bool) {
 		return nil, false
 	}
 	if env := first.Configuration.InitProcess.Environment; len(env) > 0 {
-		return env, true
+		return InspectEnvironmentFromJSON(env)
 	}
-	if env := first.Config.Env; len(env) > 0 {
-		return env, true
-	}
-	return nil, false
+	return InspectEnvironmentFromJSON(first.Config.Env)
 }
 
 // BakedYoloVersionFromInspectEnv extracts the YOLO_VERSION baked into a

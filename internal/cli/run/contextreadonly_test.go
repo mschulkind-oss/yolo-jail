@@ -32,25 +32,24 @@ func TestAttachRefusesUnverifiedReadOnlyContextEntrypoint(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(AllowAttachSkewEnv, "1") // must never acknowledge a missing security check
 			o, cfg, channel, stderr := attachFixture(t, currentJailEnv, nil, emptyEnv(), nil)
-			inspect := o.Exec
-			o.Exec = func(argv []string, cwd string, env []string, timeout time.Duration) ExecResult {
-				res := inspect(argv, cwd, env, timeout)
-				if len(argv) > 1 && argv[1] == "inspect" {
-					var lines []string
-					for _, line := range strings.Split(res.Stdout, "\n") {
-						if !strings.HasPrefix(line, paths.ReadOnlyContextMountsEnv+"=") {
-							lines = append(lines, line)
-						}
-					}
-					if tc.marker != "" {
-						lines = append(lines, paths.ReadOnlyContextMountsEnv+"="+tc.marker)
-					}
-					if tc.mounts != "" {
-						lines = append(lines, attachInspectMountsMarker+tc.mounts)
-					}
-					res.Stdout = strings.Join(lines, "\n")
+			var entries []string
+			for _, entry := range strings.Split(currentJailEnv, "\n") {
+				if !strings.HasPrefix(entry, paths.ReadOnlyContextMountsEnv+"=") {
+					entries = append(entries, entry)
 				}
-				return res
+			}
+			if tc.marker != "" {
+				entries = append(entries, paths.ReadOnlyContextMountsEnv+"="+tc.marker)
+			}
+			payload := podmanInspectFixture(strings.Join(entries, "\n"))
+			if tc.mounts != "" {
+				payload = podmanInspectFixture(strings.Join(entries, "\n"), tc.mounts)
+			}
+			o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+				if len(argv) > 1 && argv[1] == "inspect" {
+					return ExecResult{Ran: true, Stdout: payload}
+				}
+				return ExecResult{Ran: false}
 			}
 			released := false
 			rc, restarted := o.attachExisting("yolo-ws-abcd1234", "podman", "true", cfg,

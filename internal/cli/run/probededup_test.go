@@ -168,10 +168,8 @@ func TestAttachDeduplicatesRuntimeProbesAndInspectsOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inspectOut := "YOLO_VERSION=9.9.9-test\n" +
-		podmanSetupNetworkEnv +
-		entrypointContractTagsLine() + "\n" +
-		attachInspectMountsMarker + string(mountsJSON) + "\n"
+	inspectOut := podmanInspectFixture("YOLO_VERSION=9.9.9-test\n"+
+		podmanSetupNetworkEnv+entrypointContractTagsLine()+"\n", string(mountsJSON))
 
 	var psFormatCalls, psFilterCalls, inspectCalls int
 	res := attachThroughRun(t, ws, func(o *Options) {

@@ -67,3 +67,5 @@
 /internal/cli/run/contextreadonly.go @mschulkind
 /internal/entrypoint/contextreadonly.go @mschulkind
 /internal/paths/contextreadonly.go @mschulkind
+/internal/runtime/inspectenv.go @mschulkind
+/internal/runtime/display.go @mschulkind

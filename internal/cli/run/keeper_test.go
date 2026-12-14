@@ -265,7 +265,7 @@ func (f *fakeJail) exec(argv []string, _ string, _ []string, _ time.Duration) Ex
 	case f.execs >= 0 && len(argv) > 1 && argv[1] == "inspect" && strings.Contains(joined, "ExecIDs"):
 		return ExecResult{Ran: true, Stdout: strconv.Itoa(f.execs) + "\n"}
 	case f.execs >= 0 && len(argv) > 1 && argv[1] == "inspect" && strings.Contains(joined, ".Config.Env"):
-		return ExecResult{Ran: true, Stdout: entrypoint.JailMainEnv + "=" + entrypoint.JailMainHold + "\n"}
+		return ExecResult{Ran: true, Stdout: podmanInspectFixture(entrypoint.JailMainEnv + "=" + entrypoint.JailMainHold + "\n")}
 	}
 	return ExecResult{Ran: true}
 }
@@ -928,7 +928,7 @@ func TestASessionThatLeavesOthersSaysSoAndReturns(t *testing.T) {
 			if strings.Contains(strings.Join(argv, " "), "ExecIDs") {
 				return ExecResult{Ran: true, Stdout: "1\n"}
 			}
-			return ExecResult{Ran: true, Stdout: entrypoint.JailMainEnv + "=" + entrypoint.JailMainHold + "\n"}
+			return ExecResult{Ran: true, Stdout: podmanInspectFixture(entrypoint.JailMainEnv + "=" + entrypoint.JailMainHold + "\n")}
 		}
 		return ExecResult{Ran: true, Stdout: "abc123\n"}
 	}

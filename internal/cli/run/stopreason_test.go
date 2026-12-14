@@ -227,7 +227,7 @@ func TestAnAttachWhoseJailEndedSaysWhy(t *testing.T) {
 				calls = append(calls, joined)
 				switch {
 				case len(argv) > 1 && argv[1] == "inspect":
-					return ExecResult{Ran: true, Stdout: currentJailEnv}
+					return ExecResult{Ran: true, Stdout: podmanInspectFixture(currentJailEnv)}
 				case len(argv) > 1 && argv[1] == "ps":
 					return ExecResult{Ran: true}
 				case tc.rc == "255" && len(argv) > 1 && argv[1] == "events" && strings.Contains(joined, "event=refresh"):
@@ -449,7 +449,7 @@ func TestAPodmanClientFailureWhileTheJailRunsIsSaid(t *testing.T) {
 			o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 				switch {
 				case len(argv) > 1 && argv[1] == "inspect":
-					return ExecResult{Ran: true, Stdout: currentJailEnv}
+					return ExecResult{Ran: true, Stdout: podmanInspectFixture(currentJailEnv)}
 				case len(argv) > 1 && argv[1] == "ps":
 					return ExecResult{Ran: true, Stdout: "0ae4417c\n"}
 				}

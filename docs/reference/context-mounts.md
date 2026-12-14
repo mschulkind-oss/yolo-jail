@@ -11,6 +11,7 @@ covers:
   - internal/cli/run/ctxmounts.go
   - internal/cli/run/contextreadonly.go
   - internal/entrypoint/contextreadonly.go
+  - internal/runtime/inspectenv.go
   - internal/cli/run/macosctxtree.go
   - internal/cli/run/backendcaps.go
   - internal/cli/run/packhostgrants.go
@@ -87,8 +88,13 @@ Before attaching, the host requires a valid frozen `YOLO_READONLY_CONTEXT_MOUNTS
 contract, or a complete inspected mount listing proving that a legacy jail has no
 potentially read-only host context binds (including custom destinations outside
 `/ctx`). Missing or invalid evidence refuses the attach with `yolo stop` followed
-by relaunch. `YOLO_ALLOW_ATTACH_SKEW` cannot bypass this security check. An
-unmarked jail with any read-only host bind is conservatively refused, even when
+by relaunch. `YOLO_ALLOW_ATTACH_SKEW` cannot bypass this security check. Inspected environment
+entries and mount metadata are JSON-framed, never newline-framed: a newline in an
+ordinary environment value cannot invent the repair marker, another contract tag,
+or a mount listing. Both container inspection readers preserve each value intact;
+a present empty environment array is known empty, while missing, null, or malformed
+environment data is unknown.
+An unmarked jail with any read-only host bind is conservatively refused, even when
 that bind might be infrastructure rather than user context.
 
 Each session checks again. Live config apply may legitimately remove or replace
@@ -744,7 +750,7 @@ changes.
 
 | Piece | Pinned by |
 | :--- | :--- |
-| Inherited writable host submounts beneath a read-only container context, frozen-entrypoint attach refusal | `internal/entrypoint/contextreadonly_test.go`, `internal/cli/run/contextreadonly_test.go`, `internal/cli/run/ctxmountsrw_test.go`, `internal/paths/contextreadonly_test.go`, `integration/contextreadonly_linux_test.go` |
+| Inherited writable host submounts beneath a read-only container context, frozen-entrypoint attach refusal | `internal/entrypoint/contextreadonly_test.go`, `internal/cli/run/contextreadonly_test.go`, `internal/cli/run/inspectenv_test.go`, `internal/runtime/inspectenv_test.go`, `internal/cli/run/ctxmountsrw_test.go`, `internal/paths/contextreadonly_test.go`, `integration/contextreadonly_linux_test.go` |
 | The rw form, the trust predicate, the refusal set, the disclosure, the briefing labels (podman, Apple Container) | `internal/config/mounts_test.go`, `internal/cli/run/ctxmountsrw_test.go`; end to end with `YOLO_CONTEXT_DIR` by `integration/contextmounts_test.go` |
 | `YOLO_CONTEXT_DIR` on every backend | the podman golden argv, `internal/cli/run/contextdir_test.go`, `internal/macosuser/contextdir_test.go` |
 | The macos-user refusal and delivery from `Run` | `internal/cli/run/macosctxtree_test.go`, `briefingapplied_test.go` |

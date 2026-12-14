@@ -1,0 +1,2 @@
+go test fuzz v1
+string("[\"YOLO_HOST_DIR=/work/project\\nYOLO_READONLY_CONTEXT_MOUNTS=[]\"]")

@@ -78,7 +78,7 @@ func attachFixtureWithFrozenFacts(t *testing.T, frozenEnv string, packs []*packl
 	o.Stderr = &stderr
 	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 		if len(argv) > 1 && argv[1] == "inspect" {
-			return ExecResult{Ran: true, RC: 0, Stdout: frozenEnv}
+			return ExecResult{Ran: true, RC: 0, Stdout: podmanInspectFixture(frozenEnv)}
 		}
 		return ExecResult{Ran: false}
 	}

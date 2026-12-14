@@ -282,7 +282,7 @@ func (f *callbackFixture) exec(argv []string, _ string, _ []string, _ time.Durat
 			if record.replaced {
 				wire = strings.ReplaceAll(wire, record.plan.LaunchInputMCP.SignIn.CallbackGeneration, "replacement-generation")
 			}
-			return ExecResult{Ran: true, Stdout: mcpsignin.WireEnv + "=" + wire + "\n"}
+			return ExecResult{Ran: true, Stdout: podmanInspectFixture(mcpsignin.WireEnv + "=" + wire + "\n")}
 		case strings.Contains(text, " stop "):
 			record.stops++
 			if record.unknownAfterStop {

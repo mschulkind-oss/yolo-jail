@@ -187,7 +187,7 @@ func (r *skewRuntime) exec(argv []string, _ string, _ []string, _ time.Duration)
 	case len(argv) > 1 && argv[1] == "inspect":
 		// Compatibility-skew fixtures have no host context binds. Unlike an
 		// unknown mount listing, this proves the legacy entrypoint safe to enter.
-		return ExecResult{Ran: true, RC: 0, Stdout: r.env + "\n" + attachInspectMountsMarker + "[]\n"}
+		return ExecResult{Ran: true, RC: 0, Stdout: podmanInspectFixture(r.env, "[]")}
 	case len(argv) > 1 && argv[1] == "stop":
 		r.stops = append(r.stops, argv[len(argv)-1])
 		r.stopped = !r.stuck

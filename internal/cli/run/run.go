@@ -4870,8 +4870,8 @@ func (o *Options) refuseAttachSetupTruth(rt, cname string, cause error) {
 }
 
 // inspectContainerEnv reads a running container's whole frozen environment via
-// `<rt> inspect`, one entry per line. ok is false when the read could not be made at all (the
-// runtime would not run, or answered non-zero), which is an explicit UNKNOWN: a caller that decides
+// `<rt> inspect`, as JSON-framed entries. ok is false when the read could not be made or decoded
+// (the runtime failed, or returned missing/null/malformed data), an explicit UNKNOWN: a caller that decides
 // anything on the environment must never read that as an empty one (JL-P3). The attach path's
 // single source for both the banner's baked version and the contract gate's tags (contracttags.go).
 //
@@ -4880,20 +4880,18 @@ func (o *Options) refuseAttachSetupTruth(rt, cname string, cause error) {
 // every runtime, so on Apple Container this read nothing, and the gate, which reads an
 // empty listing as "cannot prove, treat as current", let an older jail there receive a
 // scoped delivery its launchers never source. runtime.EnvFromContainerInspectJSON reads the
-// measured payload (docs/plans/setup-support-gaps.md §5.1 row 5) into the same lines, and
+// measured payload (docs/plans/setup-support-gaps.md §5.1 row 5) into the same entries, and
 // reports its own inability to read them.
 func (o *Options) inspectContainerEnv(rt, cname string) ([]string, bool) {
 	envLines, _, _, ok := o.inspectContainerEnvAndMounts(rt, cname)
 	return envLines, ok
 }
 
-const attachInspectMountsMarker = "__YOLO_MOUNTS_JSON__="
-
 func (o *Options) inspectContainerEnvAndMounts(rt, cname string) (envLines []string, mountsJSON string, mountsKnown, envKnown bool) {
 	if o.Exec == nil {
 		return nil, "", false, false
 	}
-	if rt == "container" { // parity: Honored — AC's inspect answers JSON and takes no --format; the same env lines come back
+	if rt == "container" { // parity: Honored — AC's inspect answers JSON and takes no --format; the same env entries come back
 		res := o.Exec([]string{"container", "inspect", cname}, "", nil, 3*time.Second)
 		if !res.Ran || res.RC != 0 {
 			return nil, "", false, false
@@ -4901,24 +4899,29 @@ func (o *Options) inspectContainerEnvAndMounts(rt, cname string) (envLines []str
 		lines, ok := runtime.EnvFromContainerInspectJSON(res.Stdout)
 		return lines, "", false, ok
 	}
-	format := "{{range .Config.Env}}{{println .}}{{end}}"
+	// Frame BOTH fields as JSON. A value may contain newlines and arbitrary
+	// marker-looking text; neither may become a new entry or a mounts response.
+	format := `{"env":{{json .Config.Env}}}`
 	if !o.inJail() && !o.IsMacOS && rt == "podman" {
-		format = "{{range .Config.Env}}{{println .}}{{end}}" + attachInspectMountsMarker + "{{json .Mounts}}"
+		format = `{"env":{{json .Config.Env}},"mounts":{{json .Mounts}}}`
 	}
 	res := o.Exec([]string{rt, "inspect", "--format", format, cname}, "", nil, 3*time.Second)
 	if !res.Ran || res.RC != 0 {
 		return nil, "", false, false
 	}
-	lines := strings.Split(res.Stdout, "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.HasPrefix(lines[i], attachInspectMountsMarker) {
-			mountsJSON = strings.TrimPrefix(lines[i], attachInspectMountsMarker)
-			mountsKnown = true
-			lines = append(lines[:i], lines[i+1:]...)
-			break
-		}
+	var inspected struct {
+		Env    json.RawMessage `json:"env"`
+		Mounts json.RawMessage `json:"mounts"`
 	}
-	return lines, mountsJSON, mountsKnown, true
+	if err := json.Unmarshal([]byte(res.Stdout), &inspected); err != nil {
+		return nil, "", false, false
+	}
+	envLines, envKnown = runtime.InspectEnvironmentFromJSON(inspected.Env)
+	var mounts []json.RawMessage
+	if err := json.Unmarshal(inspected.Mounts, &mounts); err == nil && mounts != nil {
+		mountsJSON, mountsKnown = string(inspected.Mounts), true
+	}
+	return envLines, mountsJSON, mountsKnown, envKnown
 }
 
 // resPartsFor reconstructs the banner's resource-limit parts (memory/cpus/pids)

@@ -23,7 +23,7 @@ func TestAttachCustomSetupRefusalOffersBackendBuiltinWithoutChangingConfig(t *te
 	for _, tc := range []struct {
 		runtime, builtin, backend, inspect string
 	}{
-		{"podman", "podman-self", "Podman", setup.EnvVar + "=lab\n"},
+		{"podman", "podman-self", "Podman", podmanInspectFixture(setup.EnvVar + "=lab\n")},
 		{"container", "apple-container-self", "Apple Container", `[{"configuration":{"initProcess":{"environment":["` + setup.EnvVar + `=lab"]}}}]`},
 	} {
 		t.Run(tc.runtime, func(t *testing.T) {

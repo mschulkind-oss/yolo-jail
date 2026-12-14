@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 )
@@ -23,6 +24,13 @@ func TestEnvFromContainerInspectJSON(t *testing.T) {
 		{"the measured array", acInspectMeasured, want},
 		{"a bare object", `{"configuration":{"initProcess":{"environment":["A=1"]}}}`, []string{"A=1"}},
 		{"config.env, the first cut's reading", `[{"config":{"env":["B=2"]}}]`, []string{"B=2"}},
+		{"known empty measured environment", `[{"configuration":{"initProcess":{"environment":[]}}}]`, []string{}},
+		{"empty measured environment beats fallback", `[{"configuration":{"initProcess":{"environment":[]}},"config":{"env":["B=2"]}}]`, []string{}},
+		{"multiline value remains one entry", `[{"configuration":{"initProcess":{"environment":["YOLO_HOST_DIR=/work/project\nYOLO_READONLY_CONTEXT_MOUNTS=[]"]}}}]`, []string{"YOLO_HOST_DIR=/work/project\nYOLO_READONLY_CONTEXT_MOUNTS=[]"}},
+		{"null environment", `[{"configuration":{"initProcess":{"environment":null}}}]`, nil},
+		{"null entry", `[{"configuration":{"initProcess":{"environment":[null]}}}]`, nil},
+		{"invalid measured environment cannot use fallback", `[{"configuration":{"initProcess":{"environment":[null]}},"config":{"env":["B=2"]}}]`, nil},
+		{"nonstring entry", `[{"configuration":{"initProcess":{"environment":[42]}}}]`, nil},
 		{"an empty array", `[]`, nil},
 		{"no environment", `[{"configuration":{}}]`, nil},
 		{"not JSON: a --format listing", "YOLO_VERSION=0.10.0\n", nil},
@@ -37,4 +45,25 @@ func TestEnvFromContainerInspectJSON(t *testing.T) {
 	if ws, ok := WorkspaceFromContainerInspectJSON(acInspectMeasured); !ok || ws != "/Users/me/ws" {
 		t.Errorf("the workspace from the measured payload is %q, %v", ws, ok)
 	}
+}
+
+func FuzzInspectEnvironmentFromJSON(f *testing.F) {
+	f.Add(`["YOLO_HOST_DIR=/work/project\nYOLO_READONLY_CONTEXT_MOUNTS=[]"]`)
+	f.Add(`[]`)
+	f.Add(`[null]`)
+	f.Fuzz(func(t *testing.T, raw string) {
+		entries, known := InspectEnvironmentFromJSON(json.RawMessage(raw))
+		if !known {
+			return
+		}
+		var values []any
+		if err := json.Unmarshal([]byte(raw), &values); err != nil || values == nil || len(values) != len(entries) {
+			t.Fatal("accepted an invalid or differently framed environment")
+		}
+		for i, value := range values {
+			if s, ok := value.(string); !ok || s != entries[i] {
+				t.Fatal("an entry was split or modified")
+			}
+		}
+	})
 }
