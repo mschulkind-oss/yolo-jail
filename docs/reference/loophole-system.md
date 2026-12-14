@@ -1013,8 +1013,9 @@ The URL uses the actual allocated address, and the token is the running adapter'
 capability, including on attach. No upstream credential or host token-file path is
 exported. Ordinary `yolo host` discovery is unchanged.
 
-These service-owned values travel only through the existing private per-entry channel
-and private entry snapshots. The token retains private classification and never enters
+These service-owned values travel through the existing private per-entry channel
+and private entry snapshots on containers, or the private native session environment
+on macos-user. The token retains private classification and never enters
 public config/session inputs or nested config inheritance. A nested inherited service
 pointer is not republished as a fresh jail identity. Grant removal stops new publication;
 retiring/rotating the serving adapter/front is required to revoke already-running callers.

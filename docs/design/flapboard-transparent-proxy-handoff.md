@@ -121,7 +121,8 @@ never a newly minted token or a newly selected port. No daemon, transport protoc
 credential store was added. The service-owned hydration marks the token private and
 keeps it out of public config/session inputs and nested config serialization. Only the
 existing private per-entry channel and private entry snapshots carry its resolved value
-as an unconditional export. This is explicitly shell-wide local service access, not
+as an unconditional export on containers. On macos-user, `launchEnv` passes the same
+pair through the existing private native session-env delivery. This is explicitly shell-wide local service access, not
 protected per-program secrecy; same-UID readable channel records remain an existing
 limit. The upstream token and its host path are never used for this projection.
 
@@ -137,12 +138,15 @@ or rotating its serving adapter/front. Editing config alone does not do that. No
 credential-selector `all`/static semantics changed.
 
 The production seams are `composePackChannel`, its service-owned
-`composeHTTPProxyClientEnv` projection, and `userEnvFileBody`'s private channel writer.
+`composeHTTPProxyClientEnv` projection, `userEnvFileBody`'s private channel writer and
+`launchEnv`'s private native session environment.
 `TestHTTPProxyClientEnvReachesOrdinaryShellAndAttach` drives composition, actual channel
 publication, a real bash consumer and running-jail address/token adoption; deleting the
 writer call makes it fail. Other source-named tests cover inactive/ungranted/host cases,
 public/private/nested leakage, scoped-capability refusal and collision/error cases.
-This is not a native Mac or real rootless-network observation.
+The native regression also drives `Run` into its injected macos-user backend on Linux
+and checks the allocated URL/capability pair, with inactive/ungranted controls. This is
+source-callsite evidence, not a native Mac or real rootless-network observation.
 
 ## Proposed upstream trusted metadata contract
 

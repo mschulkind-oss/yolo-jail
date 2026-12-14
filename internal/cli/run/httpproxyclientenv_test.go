@@ -12,6 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
@@ -237,5 +238,124 @@ func TestHTTPProxyClientEnvTwoServicesCannotClaimOneVariable(t *testing.T) {
 	_, err := o.composePackChannel(cfg, nil, hydrate(emptyEnv()))
 	if err == nil || !strings.Contains(err.Error(), "conflicts") {
 		t.Fatalf("duplicate service projection accepted: %v", err)
+	}
+}
+
+// This exercises the native session-env vehicle on Linux; it is not a Seatbelt
+// or macOS runtime observation.
+func TestHTTPProxyClientEnvReachesMacosUserLaunchEnv(t *testing.T) {
+	o, cfg := shellProxyLaunch(t)
+	o.runtime = "macos-user"
+	c := channelFor(t, o, cfg, nil, emptyEnv())
+	token := c.callerTokens[paths.ServiceCallerTokenEnv("fixture")]
+	if token == "" || c.httpProxyClientEnv.Values().Len() != 2 {
+		t.Fatal("fixture did not compose the granted native client pair")
+	}
+	env := c.launchEnv("bash")
+	if got, _ := env.Get("FIXTURE_URL"); got != "http://"+c.served.Listen("fixture") {
+		t.Fatalf("native URL = %v, want actual served address", got)
+	}
+	if got, _ := env.Get("FIXTURE_TOKEN"); got != token {
+		t.Fatal("native token is not the served adapter capability")
+	}
+}
+
+func TestHTTPProxyClientEnvReachesMacosUserBackend(t *testing.T) {
+	for _, mode := range []string{"granted", "ungranted", "inactive"} {
+		t.Run(mode, func(t *testing.T) {
+			home := packHome(t)
+			ws := t.TempDir()
+			if mode != "inactive" {
+				writeLocalLoopholePack(t, home, "fixture", shellProxyManifest)
+				module := filepath.Join(home, ".config", "yolo-jail", "local", "loopholes", "fixture")
+				if err := os.Rename(filepath.Join(module, "manifest.jsonc"), filepath.Join(module, "loophole.toml")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			configJSON := `{"packs":[]}`
+			if mode != "inactive" {
+				configJSON = `{"packs":[],"allow":{"local":{"url":"http://127.0.0.1:9000","token_file":"/host-only/credential"}}}`
+			}
+			writeUserConfigJSON(t, home, configJSON)
+			token, err := svcendpoint.NewToken()
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := macosUserLaunchWithOptions(t, ws, nil, func(o *Options) {
+				// A plan render executes the real dispatch/caller but starts no host daemon.
+				o.DryRun = true
+				o.approvedLoopholeGrants = grantStandings{}
+				if mode == "granted" {
+					o.approvedLoopholeGrants["fixture"] = map[string]config.LoopholeGrantStanding{"use": {Standing: config.LoopholeGrantGranted}}
+				}
+				o.callerTokens = map[string]string{paths.ServiceCallerTokenEnv("fixture"): token}
+				o.served = servedAddressState{moved: map[string]string{"127.0.0.1:8391": "127.0.0.1:48391"}, adopted: true}
+			})
+			if got.rc != 0 || got.env == nil {
+				t.Fatalf("native backend not reached, rc=%d: %s", got.rc, got.out)
+			}
+			urlValue, urlSet := got.env.Get("FIXTURE_URL")
+			tokenValue, tokenSet := got.env.Get("FIXTURE_TOKEN")
+			if mode == "granted" {
+				if urlValue != "http://127.0.0.1:48391" || tokenValue != token {
+					t.Fatal("backend pair missing or not bound to served address/capability")
+				}
+			} else if urlSet || tokenSet {
+				t.Fatal("inactive/ungranted native backend received client pair")
+			}
+			if strings.Contains(got.out, token) || strings.Contains(jsonx.MustDumpsCompact(got.env), "/host-only/credential") {
+				t.Fatal("native delivery leaked local capability into diagnostics or upstream path into session")
+			}
+		})
+	}
+}
+
+func TestHTTPProxyClientEnvNativePrivacyAndHostOmission(t *testing.T) {
+	for _, rt := range []string{"macos-user", "host"} {
+		t.Run(rt, func(t *testing.T) {
+			o, cfg := shellProxyLaunch(t)
+			o.runtime = rt
+			c := channelFor(t, o, cfg, nil, emptyEnv())
+			env := c.launchEnv("bash")
+			if rt == "host" {
+				if _, ok := env.Get("FIXTURE_URL"); ok {
+					t.Fatal("unconfined host discovery changed")
+				}
+				if _, ok := env.Get("FIXTURE_TOKEN"); ok {
+					t.Fatal("unconfined host received local capability")
+				}
+				return
+			}
+			token := c.callerTokens[paths.ServiceCallerTokenEnv("fixture")]
+			if !c.httpProxyClientEnv.IsPrivate("FIXTURE_TOKEN") {
+				t.Fatal("native token lost private classification")
+			}
+			nested, _, err := config.FilterInheritErr(cfg, config.InheritNested)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, public := range []string{jsonx.MustDumpsCompact(c.httpProxyClientEnv.PublicValues()), jsonx.MustDumpsCompact(c.userEnv.Values()), jsonx.MustDumpsCompact(cfg), jsonx.MustDumpsCompact(nested)} {
+				if strings.Contains(public, token) {
+					t.Fatal("native token entered public/config/nested projection")
+				}
+			}
+			for _, input := range c.sessionInputs {
+				if strings.Contains(input.value, token) {
+					t.Fatal("native token entered public session input")
+				}
+			}
+			c.served = c.served.WithInherited(map[string]map[string]string{"fixture": {"FIXTURE_URL": "http://127.0.0.1:53000", "FIXTURE_TOKEN": "outer-capability"}})
+			c.httpProxyClientEnv, err = o.composeHTTPProxyClientEnv(cfg, nil, c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inherited := c.launchEnv("bash")
+			if _, ok := inherited.Get("FIXTURE_TOKEN"); ok {
+				t.Fatal("outer identity republished into native session")
+			}
+			if _, ok := inherited.Get("FIXTURE_URL"); ok {
+				t.Fatal("inherited URL republished without capability")
+			}
+		})
 	}
 }

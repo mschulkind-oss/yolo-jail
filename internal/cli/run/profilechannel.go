@@ -564,6 +564,13 @@ func (c *packChannel) launchEnv(agent string) *jsonx.OrderedMap {
 		}
 		env.Set(e.Key, e.Value)
 	}
+	// Service-owned client discovery belongs in this private native session env,
+	// just as userEnvFileBody carries it in the container's private channel.
+	// It stays outside the ordinary/public config and session-input projections.
+	for _, name := range c.httpProxyClientEnv.Values().Keys() {
+		value, _ := c.httpProxyClientEnv.Values().Get(name)
+		env.Set(name, value)
+	}
 	wire := c.wireTableValues()
 	for _, k := range entrypoint.WireTables() {
 		env.Set(k, wire[k])
