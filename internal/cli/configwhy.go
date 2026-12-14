@@ -22,6 +22,8 @@ const configWhyUsage = `usage: yolo config why <key>
 
 Print the effective value of one config key, every file and line that sets it (highest
 precedence first), and what would apply without it.
+Native env paths show symbolic declarations, without reading dotenv files; env.layers
+shows the actual ordered operations rather than a flattened launch environment.
 
 Example:
   yolo config why active_provider.claude`
@@ -60,6 +62,7 @@ func configWhy(args []string, out, errw io.Writer) int {
 	if len(steps) >= 2 && !steps[0].IsIndex && steps[0].Key == "call_roots" && !steps[1].IsIndex {
 		lookup = append([]configdoc.Step{{Key: "brokered"}, steps[1], {Key: "roots"}}, steps[2:]...)
 	}
+	cfg, sources, declarations := config.DiagnosticConfigView(cfg, sources, lookup)
 	path := configWhyPath(lookup)
 	value, present := configWhyValue(cfg, lookup)
 	if present {
@@ -76,6 +79,9 @@ func configWhy(args []string, out, errw io.Writer) int {
 		}
 	} else {
 		fmt.Fprintf(out, "%s is not set in any config file this workspace reads.\n", raw)
+	}
+	if declarations {
+		fmt.Fprintln(out, "  symbolic env declaration view; ordered files, selectors and removals determine the launch value (inspect env.layers)")
 	}
 	fmt.Fprintf(out, "  %s\n", configWhyDefault(cfg, sources, steps, present))
 	if line := configWhyMCPScope(cfg, sources, steps); line != "" {
@@ -236,6 +242,7 @@ func configWhyPath(steps []configdoc.Step) string {
 }
 
 func configWhyValue(cfg *jsonx.OrderedMap, steps []configdoc.Step) (any, bool) {
+	cfg, _, _ = config.DiagnosticConfigView(cfg, nil, steps)
 	var value any = cfg
 	for _, step := range steps {
 		if step.IsIndex {

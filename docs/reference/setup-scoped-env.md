@@ -144,6 +144,13 @@ host setup selector as host exec, including a host-valued `YOLO_SETUP`. `yolo ch
 the environment for its selected setup. `yolo config why` retains declaration origins;
 private inline values are redacted, including indexed layer paths.
 
+Native queries such as `yolo config why env.files` or
+`yolo config why env.container.set.TOOLS_MODE` show symbolic declarations across layers
+with their original writers. They do not read dotenv files or resolve a launch environment.
+The diagnostic identifies this declaration view because later files, selectors and removals
+can change the runtime result. `yolo config why env.layers` retains the actual ordered layout;
+list resets do not resurrect removed entries in native-path queries.
+
 ## Private inheritance and inline remedies
 
 Nested inheritance removes every private `secrets` subtree, including its names, values
