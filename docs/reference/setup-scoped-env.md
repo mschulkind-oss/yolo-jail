@@ -3,8 +3,10 @@ title: "Setup-scoped environment variables"
 status: accepted
 stage: CURRENT
 verified: 2026-12-14
-verified_commit: f2f4b2878
+verified_commit: 56a232bbb
 covers:
+  - internal/config/envdiagnostic.go
+  - internal/cli/configwhy.go
   - internal/config/envlayers.go
   - internal/config/envsets.go
   - internal/config/envsources.go
@@ -22,7 +24,7 @@ summary: "How config env selects setup-specific operations while preserving laye
 
 # Setup-scoped environment variables
 
-**Status:** Verified 2026-12-14 against `f2f4b2878`. MEASURED with loader, projection,
+**Status:** Verified 2026-12-14 against `56a232bbb`. MEASURED with loader, projection,
 validation and command regressions, plus a rootful Podman nested-to-nested launch.
 This observation does not establish rootless networking or macOS execution.
 
