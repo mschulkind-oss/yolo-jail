@@ -592,7 +592,7 @@ func (p *cdpPage) eval(expr string, awaitPromise bool) json.RawMessage {
 		"awaitPromise":  awaitPromise,
 	})
 	if err != nil {
-		p.t.Fatalf("Runtime.evaluate: %v", err)
+		p.t.Fatalf("Runtime.evaluate: %v\nexpr: %s", err, expr)
 	}
 	var out struct {
 		Result struct {
@@ -1029,8 +1029,9 @@ func TestBrowserHostileFixture_T8(t *testing.T) {
 	browser := startHeadlessBrowser(t)
 	dir := t.TempDir()
 
-	// 1 MiB field (1024 * 1024 bytes + sentinel suffix), broken into 1 KiB lines so
-	// Blink's CSS grid layout does not stall wrapping a single 1 MiB unbroken token.
+	// 1 MiB field (1024 * 1024 bytes + sentinel suffix), with explicit newlines.
+	// Even this line-broken input stalls Blink when the whole field soft-wraps.
+	// Oversized agent output must retain its full text without soft wrapping.
 	bigField := strings.Repeat(strings.Repeat("A", 1023)+"\n", 1024) + "END_OF_1MIB"
 	now := time.Now().UTC()
 	sv := model.StateView{

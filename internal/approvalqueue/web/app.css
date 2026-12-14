@@ -17,6 +17,7 @@ h3 { font-size: 1rem; margin: 0.8rem 0 0.3rem; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.9rem; margin: 0.3rem 0; }
 dt { font-weight: 600; }
 dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+.agent dd.unwrapped-agent-text { white-space: pre; overflow-wrap: normal; overflow-x: auto; }
 ol.argv { margin: 0; padding-left: 1.6rem; }
 ol.argv li { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: 0.85rem; max-height: 14rem; overflow: auto; }
 .mask { color: #b45f06; }

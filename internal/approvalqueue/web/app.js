@@ -46,6 +46,17 @@
     return dd;
   }
 
+  // Blink's soft wrapping can monopolize the renderer for large untrusted text.
+  // These are rendering thresholds (UTF-16 code units), not content limits:
+  // keep every character/newline, but let oversized output scroll horizontally.
+  function agentTextRow(dl, label, value) {
+    var dd = row(dl, label, value);
+    if (dd && (value.length > 64 * 1024 || value.split(/\r\n?|\n/).some(function (line) { return line.length > 1024; }))) {
+      dd.className = 'unwrapped-agent-text';
+    }
+    return dd;
+  }
+
   function lines(dl, label, list) {
     if (!list || list.length === 0) { return; }
     row(dl, label, list.join('\n'));
@@ -130,8 +141,8 @@
     var adl = el('dl');
     row(adl, 'Title', p.title);
     lines(adl, 'Refs', p.refs);
-    row(adl, 'Description', p.description);
-    row(adl, 'Hook output', p.hook_output);
+    agentTextRow(adl, 'Description', p.description);
+    agentTextRow(adl, 'Hook output', p.hook_output);
     agent.appendChild(adl);
     card.appendChild(agent);
     return card;
