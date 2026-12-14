@@ -1075,12 +1075,24 @@ func describe(v any) string {
 }
 
 // envResetSpelling is env with a null env.sources and env.files, the readers' form of a legacy
-// env_sources null, respelled as the empty env.files that says the same in TOML. Anything else
-// is returned as it is.
+// env_sources null, respelled as the empty env.files that says the same in TOML.
+// Canonical merged env.layers retain each block, so normalize their reset spelling
+// too without changing operation order or dropping other fields.
 func envResetSpelling(value any) any {
 	env, ok := value.(*jsonx.OrderedMap)
 	if !ok {
 		return value
+	}
+	if raw, present := env.Get("layers"); present {
+		if layers, ok := raw.([]any); ok {
+			out := jsonx.DeepCopyMap(env)
+			normalized := make([]any, len(layers))
+			for i, layer := range layers {
+				normalized[i] = envResetSpelling(layer)
+			}
+			out.Set("layers", normalized)
+			return out
+		}
 	}
 	sources, hasSources := env.Get("sources")
 	files, hasFiles := env.Get("files")

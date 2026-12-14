@@ -128,42 +128,68 @@ func TestMigrationKeepsTheLayeredEnvRead(t *testing.T) {
 	}
 }
 
-// A legacy env_sources null replaces the lists the layers beneath wrote (inline tables
-// included), leaving env.set alone. Migrate writes it as TOML's reset, an empty env.sources, and
-// the read is the same before and after.
+// A legacy env_sources null replaces earlier lists (including inline source
+// entries), leaving env.set at its authored layer. A later workspace file can
+// override that surviving assignment. Both piecemeal migration orders must keep
+// this walk, the reset, and the resolved values after each individual conversion.
 func TestMigrationKeepsAnEnvSourcesNullReset(t *testing.T) {
-	home := env(t)
-	dir := filepath.Join(home, ".config", "yolo-jail")
-	write(t, filepath.Join(dir, "user.env"), "A=userfile\n")
-	write(t, filepath.Join(dir, "config.toml"), "[env]\nsources = ['user.env', { set = { B = 'user' } }]\nset = { C = 'user' }\n")
-	ws := realDir(t)
-	write(t, filepath.Join(ws, "dev.env"), "D=devfile\n")
-	layer := filepath.Join(home, "layers", "work.jsonc")
-	write(t, layer, `{"env_sources": null}`+"\n")
-	write(t, filepath.Join(ws, "yolo-jail.jsonc"), `{"env_sources": ["dev.env"]}`+"\n")
-	walkBefore, envBefore := layeredEnvRead(t, ws, layer)
-	if want := []string{"dev.env", "C=user"}; !reflect.DeepEqual(walkBefore, want) {
-		t.Fatalf("the fixture's env walk = %v, want %v: the null must drop every list beneath it", walkBefore, want)
-	}
-	if want := map[string]string{"C": "user", "D": "devfile"}; !reflect.DeepEqual(envBefore, want) {
-		t.Fatalf("the fixture resolves %v, want %v", envBefore, want)
-	}
-	for _, req := range []Request{{UserConfigDir: dir, Workspace: ws, Layer: layer}, {UserConfigDir: dir, Workspace: ws}} {
-		p := plan(t, req)
-		if len(p.NotConverted) > 0 {
-			t.Fatalf("not converted: %+v", p.NotConverted)
+	for _, collision := range []bool{false, true} {
+		for _, workspaceFirst := range []bool{false, true} {
+			t.Run(fmt.Sprintf("collision=%v/workspace-first=%v", collision, workspaceFirst), func(t *testing.T) {
+				home := env(t)
+				dir := filepath.Join(home, ".config", "yolo-jail")
+				write(t, filepath.Join(dir, "user.env"), "A=userfile\n")
+				write(t, filepath.Join(dir, "config.toml"), "[env]\nsources = ['user.env', { set = { B = 'user' } }]\nset = { C = 'user' }\n")
+				ws := realDir(t)
+				dev := "D=devfile\n"
+				wantC := "user"
+				if collision {
+					dev += "C=devfile\n"
+					wantC = "devfile"
+				}
+				write(t, filepath.Join(ws, "dev.env"), dev)
+				layer := filepath.Join(home, "layers", "work.jsonc")
+				write(t, layer, `{"env_sources": null}`+"\n")
+				write(t, filepath.Join(ws, "yolo-jail.jsonc"), `{"env_sources": ["dev.env"]}`+"\n")
+				walkBefore, envBefore := layeredEnvRead(t, ws, layer)
+				// The reset drops the user's source list, not its native set operation.
+				// C stays in the user layer, ahead of the later workspace file.
+				if want := []string{"C=user", "dev.env"}; !reflect.DeepEqual(walkBefore, want) {
+					t.Fatalf("the fixture's env walk = %v, want %v: null must reset earlier sources without moving env.set", walkBefore, want)
+				}
+				if want := map[string]string{"C": wantC, "D": "devfile"}; !reflect.DeepEqual(envBefore, want) {
+					t.Fatalf("the fixture resolves %v, want %v", envBefore, want)
+				}
+				stages := []Request{{UserConfigDir: dir, Workspace: ws, Layer: layer}, {UserConfigDir: dir, Workspace: ws}}
+				if workspaceFirst {
+					stages[0], stages[1] = stages[1], stages[0]
+				}
+				for stage, req := range stages {
+					p := plan(t, req)
+					if len(p.NotConverted) > 0 {
+						t.Fatalf("stage %d: not converted: %+v", stage, p.NotConverted)
+					}
+					if _, err := Apply(p, ApplyOptions{}); err != nil {
+						t.Fatal(err)
+					}
+					if req.Layer != "" {
+						layer = strings.TrimSuffix(layer, ".jsonc") + ".toml"
+					}
+					walkAfter, envAfter := layeredEnvRead(t, ws, layer)
+					if !reflect.DeepEqual(walkAfter, walkBefore) || !reflect.DeepEqual(envAfter, envBefore) {
+						t.Errorf("stage %d changed the read:\n before %v %v\n after %v %v", stage, walkBefore, envBefore, walkAfter, envAfter)
+					}
+					for _, name := range []string{"A", "B"} {
+						if value, present := envAfter[name]; present {
+							t.Errorf("stage %d restored reset source %s=%s", stage, name, value)
+						}
+					}
+				}
+				if text := readFile(t, layer); !strings.Contains(text, "sources = []") {
+					t.Errorf("the null did not convert to an empty env.sources:\n%s", text)
+				}
+			})
 		}
-		if _, err := Apply(p, ApplyOptions{}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	newLayer := strings.TrimSuffix(layer, ".jsonc") + ".toml"
-	if text := readFile(t, newLayer); !strings.Contains(text, "sources = []") {
-		t.Errorf("the null did not convert to an empty env.sources:\n%s", text)
-	}
-	walkAfter, envAfter := layeredEnvRead(t, ws, newLayer)
-	if !reflect.DeepEqual(walkAfter, walkBefore) || !reflect.DeepEqual(envAfter, envBefore) {
-		t.Errorf("the converted config reads differently:\n  before %v %v\n  after  %v %v", walkBefore, envBefore, walkAfter, envAfter)
 	}
 }
 
@@ -299,5 +325,21 @@ func TestSingleFileMigrateKeepsTwoEnvFilesInOrder(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestEnvResetSpellingKeepsOrderedLayerOperations(t *testing.T) {
+	input, err := jsonx.Decode([]byte(`{"layers":[{"set":{"C":"user"}},{"sources":null,"files":null,"unset":["REMOVED"]},{"files":["later.env"]},{"set":{"C":"user"}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := jsonx.MustDumpsCompact(input)
+	got := envResetSpelling(input)
+	want := `{"layers":[{"set":{"C":"user"}},{"files":[],"unset":["REMOVED"]},{"files":["later.env"]},{"set":{"C":"user"}}]}`
+	if text := jsonx.MustDumpsCompact(got); text != want {
+		t.Fatalf("reset normalization changed ordered operations:\n got %s\nwant %s", text, want)
+	}
+	if jsonx.MustDumpsCompact(input) != before {
+		t.Fatal("reset normalization mutated the reader's config")
 	}
 }
