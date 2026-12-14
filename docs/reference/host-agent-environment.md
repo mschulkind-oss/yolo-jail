@@ -878,6 +878,14 @@ user-scope `host_floor` key takes `agent_updates`' two shapes, `false` for a flo
 ([HP-D5](#HP-D5)). An MCP server's program is in it when a selected pack declares it as a
 `program`, like any other ([HC-D28](#HC-D28), [HNR-D6](#HNR-D6)).
 
+Leaving a pack out with `host_floor` also excludes its recipe-provided programs from
+implicit host dependency admission in `yolo host apply` and `yolo check-deps`. Selecting a
+pack for its jail program does not require a native host copy or a developer checkout.
+Recipe-less `program` needs remain required. An explicit `yolo host -- <bin>` still
+validates the requested executable on the launch PATH. `host_wrappers` controls wrapper
+delivery only; it does not change these dependency requirements. Host service admission
+is unchanged: a `host_daemon` must start yolo's own executable, not an arbitrary native CLI.
+
 **Not in it:**
 
 - `requires` entries, which name a need and leave it to the dependency gate.

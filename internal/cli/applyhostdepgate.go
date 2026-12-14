@@ -40,9 +40,9 @@ package cli
 //     split is here, at the offer.
 //
 // NO HATCH FLAG. There is no --ignore-missing-deps: an escape hatch is for a user's broken
-// configuration, not for a verdict they dislike. The way to say "not on this machine" is to
-// drop the pack from `packs`, and the way to see the config half regardless is the dry run,
-// which prints everything, prompts for nothing and writes nothing.
+// configuration, not for a verdict they dislike. A user can leave a pack's recipe-provided
+// programs out of implicit host admission with `host_floor`; explicit needs remain required.
+// The dry run prints the config half, prompts for nothing and writes nothing.
 
 import (
 	"errors"

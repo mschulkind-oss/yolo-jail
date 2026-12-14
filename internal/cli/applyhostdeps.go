@@ -35,6 +35,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/depcheck"
+	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostpath"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
@@ -195,7 +196,7 @@ func probeHostDeps(loaded []*packload.Pack, fields render.FieldSet,
 		h := hostDepProbe(p, lp)
 		pf.byPack[p] = h
 		for _, c := range p.Decl.Contributions() {
-			if !isProbedDep(fields, c) {
+			if !isProbedDep(fields, c) || !hostProgramRequired(p.Name, c.IsNeed()) {
 				continue
 			}
 			survey.noteDep(c.Bin, h.finding(c))
@@ -244,6 +245,13 @@ func (pf hostDepPreflight) of(p *packload.Pack) *hostDeps {
 	return &hostDeps{byBin: map[string]depcheck.Result{}}
 }
 
+// hostProgramRequired keeps explicit needs, but does not turn a jail program whose pack
+// the user left out of the host floor into a mandatory host executable. An explicit
+// `yolo host -- <bin>` still validates its requested target independently.
+func hostProgramRequired(pack string, need bool) bool {
+	return need || config.InJail() || entrypoint.PackPolicyAllows(config.HostFloorWire(), pack)
+}
+
 // packDepRequirements adapts one pack's declared DepRequirements to the shared checker's
 // input. Extracted from check-deps' configuredDepRequirements (which now calls it) so both
 // commands feed the same probe through the same adapter: two adapters would be two answers
@@ -258,6 +266,9 @@ func (pf hostDepPreflight) of(p *packload.Pack) *hostDeps {
 func packDepRequirements(p *packload.Pack) []depcheck.Requirement {
 	var reqs []depcheck.Requirement
 	for _, d := range p.Decl.DepRequirements() {
+		if !hostProgramRequired(p.Name, d.Need) {
+			continue
+		}
 		reqs = append(reqs, depcheck.Requirement{
 			Bin: d.Bin, Hints: d.Hints,
 			// The pack's OWN installer, derived from the program contribution it already

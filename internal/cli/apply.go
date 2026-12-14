@@ -1043,7 +1043,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 			// than of the notch, so they are the one class still reported per contribution.
 			// The SAME predicate the pre-flight counted with, so the set that reaches the
 			// verdict and the set that reaches the report are one set (isProbedDep).
-			if !isProbedDep(hostFields, c) {
+			if !isProbedDep(hostFields, c) || !hostProgramRequired(p.Name, c.IsNeed()) {
 				continue
 			}
 			// program AND requires: resolved dep state, not a static "confirm-gated" line —
