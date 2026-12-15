@@ -45,6 +45,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/buildcache"
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -1147,6 +1148,37 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		}
 	}
 	sourceSp.End()
+	var keyedCacheScope string
+	var keyedCacheResults []buildcache.RestoreEntryResult
+	if len(f.BuildCaches) > 0 {
+		if mode.runtime == "macos-user" {
+			noteKeyedCacheMsg(mode.run, pr, "keyed build caches skipped on macos-user (deferred to macOS follow-on)")
+		} else if keyedRoot := paths.SealedKeyedCacheDir(); keyedRoot != "" {
+			keyedCacheScope = forkKeyedCacheScope(f, b.Platform)
+			evalCtx := forkKeyedCacheEvalContext(b, src, "")
+			cacheStore := &buildcache.Store{Root: keyedRoot}
+			var restoreErr error
+			keyedCacheResults, restoreErr = cacheStore.RestoreAll(keyedCacheScope, evalCtx, buildCacheSpecs(f.BuildCaches))
+			if restoreErr != nil {
+				noteKeyedCacheWarn(mode.run, pr, errw, fmt.Sprintf("keyed build cache restore skipped: %v", restoreErr))
+				keyedCacheResults = nil
+			} else {
+				for _, r := range keyedCacheResults {
+					for _, w := range r.Warnings {
+						noteKeyedCacheWarn(mode.run, pr, errw, w)
+					}
+					switch r.Hit {
+					case "exact":
+						noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache exact hit %q (%d paths)", r.Key, r.FilesRestored))
+					case "prefix":
+						noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache prefix hit %q (for %q, %d paths)", r.MatchedKey, r.Key, r.FilesRestored))
+					default:
+						noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache miss %q", r.Key))
+					}
+				}
+			}
+		}
+	}
 	runJail := mode.runJail
 	if runJail == nil {
 		runJail = func(staging string, b forkBuild, s captureStreams) int {
@@ -1313,6 +1345,27 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	}
 	if err != nil {
 		return nil, err
+	}
+	if len(keyedCacheResults) > 0 && keyedCacheScope != "" {
+		if keyedRoot := paths.SealedKeyedCacheDir(); keyedRoot != "" {
+			cacheStore := &buildcache.Store{Root: keyedRoot}
+			for _, r := range keyedCacheResults {
+				if r.ExactExisted {
+					continue
+				}
+				sr := cacheStore.SaveEntry(keyedCacheScope, src, r.Key, r.Paths)
+				switch sr.Status {
+				case "saved":
+					noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache saved %q (%d paths, %s)", sr.Key, sr.Files, humanBytes(sr.Bytes)))
+				case "skipped-empty":
+					noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache skipped empty %q", sr.Key))
+				case "concurrent-exists":
+					noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache %q already saved by concurrent build", sr.Key))
+				case "failed":
+					noteKeyedCacheWarn(mode.run, pr, errw, sr.Warning)
+				}
+			}
+		}
 	}
 	defer advanceSpan(f, "receipt").End()
 	receipt := entrypoint.BuildReceipt{
@@ -2018,3 +2071,72 @@ type captureSeal struct {
 // not an installer capture's. Those are the capture jails whose host act records the build's
 // runtime and whose macos-user arm is the build act.
 func (s *captureSeal) forkBuild() bool { return s != nil && !s.installer }
+
+func forkKeyedCacheScope(f packload.Fork, platform string) string {
+	kind, target := "program", f.Bin
+	if f.IsTree() {
+		kind, target = "files", f.Into
+	}
+	if platform == "" {
+		platform = goruntime.GOOS + "/" + goruntime.GOARCH
+	}
+	return buildcache.ScopeID(f.Pack, kind, target, platform)
+}
+
+func forkKeyedCacheEvalContext(b forkBuild, src, imageIdentity string) buildcache.EvalContext {
+	platform := b.Platform
+	if platform == "" {
+		platform = goruntime.GOOS + "/" + goruntime.GOARCH
+	}
+	osName, archName, _ := strings.Cut(platform, "/")
+	branch := ""
+	if b.Fork.Source != "" {
+		if addr, err := packsrc.Parse(b.Fork.Source); err == nil {
+			branch = addr.Ref
+		}
+	}
+	if b.Entry.Tag != "" {
+		branch = b.Entry.Tag
+	}
+	return buildcache.EvalContext{
+		SrcDir:    src,
+		Platform:  platform,
+		OS:        osName,
+		Arch:      archName,
+		Branch:    branch,
+		Toolchain: buildcache.ToolchainID(imageIdentity, b.Fork.NodeFloor),
+	}
+}
+
+func buildCacheSpecs(in []packdecl.BuildCache) []buildcache.CacheSpec {
+	out := make([]buildcache.CacheSpec, len(in))
+	for i, c := range in {
+		out[i] = buildcache.CacheSpec{
+			Key:         c.Key,
+			RestoreKeys: c.RestoreKeys,
+			Paths:       c.Paths,
+		}
+	}
+	return out
+}
+
+func noteKeyedCacheMsg(run *buildRun, pr richtext.Printer, msg string) {
+	if run != nil {
+		run.phase(msg)
+		return
+	}
+	if pr.W != nil {
+		pr.Printf("[dim]  %s[/dim]", richtext.Escape(msg))
+	}
+}
+
+func noteKeyedCacheWarn(run *buildRun, pr richtext.Printer, errw io.Writer, msg string) {
+	if run != nil {
+		run.phase("Warning: " + msg)
+	} else if pr.W != nil {
+		pr.Printf("[yellow]  Warning: %s[/yellow]", richtext.Escape(msg))
+	}
+	if errw != nil {
+		fmt.Fprintf(errw, "Warning: %s\n", msg)
+	}
+}

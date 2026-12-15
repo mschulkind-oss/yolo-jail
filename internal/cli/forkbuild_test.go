@@ -22,10 +22,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/buildcache"
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -1004,5 +1006,110 @@ func TestForkBuildLockIsKeyedByContentNotForkOrRef(t *testing.T) {
 	d.Platform = "linux/arm64"
 	if d.lockPath() == a.lockPath() {
 		t.Error("a differing platform shares a lock")
+	}
+}
+
+func TestForkBuildKeyedCacheRestoreSaveAndNonPoisoning(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := forkBuildHome(t)
+	f.BuildCaches = []packdecl.BuildCache{{
+		Key:         `v1-{{ .Platform }}-{{ checksum "go.mod" }}`,
+		RestoreKeys: []string{`v1-{{ .Platform }}-`},
+		Paths:       []string{"node_modules"},
+	}}
+	b := forkBuild{Fork: f, Commit: forkTestCommit, Platform: captureJailPlatform()}
+
+	prevProbe := probeForkBuildContainer
+	probeForkBuildContainer = func(context.Context, string, string, time.Duration) (bool, bool) {
+		return false, true
+	}
+	t.Cleanup(func() { probeForkBuildContainer = prevProbe })
+
+	// 1. Failed build must never save/poison the keyed cache.
+	var failOut bytes.Buffer
+	_, err := buildFork(b, buildMode{
+		force:   true,
+		lock:    pidlock.NoWait,
+		runtime: "podman",
+		runJail: func(staging string, _ forkBuild, _ captureStreams) int {
+			_ = os.MkdirAll(filepath.Join(staging, forkSourceLeaf, "node_modules"), 0o755)
+			_ = os.WriteFile(filepath.Join(staging, forkSourceLeaf, "node_modules", "poison.txt"), []byte("bad"), 0o644)
+			_ = os.WriteFile(filepath.Join(staging, forkToolchainLeaf), []byte("sha256:test"), 0o644)
+			return 1
+		},
+	}, &failOut, &failOut, false)
+	if err == nil {
+		t.Fatal("expected failed build error, got nil")
+	}
+	scope := forkKeyedCacheScope(f, b.Platform)
+	if entries, _ := os.ReadDir(filepath.Join(paths.SealedKeyedCacheDir(), scope)); len(entries) != 0 {
+		t.Fatalf("failed build poisoned keyed cache: %v", entries)
+	}
+
+	// 2. Successful build saves the keyed cache after admission.
+	var saveOut bytes.Buffer
+	var seen run.Options
+	fake := fakeBuildJail(t, &seen, probetoolBuilt)
+	withFakeCaptureJail(t, func(o run.Options) int {
+		if err := os.MkdirAll(filepath.Join(o.Workspace, forkSourceLeaf, "node_modules"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(o.Workspace, forkSourceLeaf, "node_modules", "dep.txt"), []byte("warm-dep"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return fake(o)
+	})
+	if _, err := buildFork(b, buildMode{force: true, lock: pidlock.NoWait, runtime: "podman"}, &saveOut, &saveOut, false); err != nil {
+		t.Fatalf("buildFork save run failed: %v\n%s", err, saveOut.String())
+	}
+	if !strings.Contains(saveOut.String(), "keyed build cache miss") || !strings.Contains(saveOut.String(), "keyed build cache saved") {
+		t.Errorf("save run output missing miss/saved disclosure:\n%s", saveOut.String())
+	}
+	expectedKey := "v1-" + strings.ReplaceAll(b.Platform, "/", "-") + "-" + buildcache.AbsentChecksumSentinel
+	if _, err := os.Stat(filepath.Join(paths.SealedKeyedCacheDir(), scope, buildcache.EntryID(expectedKey)+".tar.gz")); err != nil {
+		t.Fatalf("saved keyed snapshot missing: %v", err)
+	}
+
+	// 3. Subsequent build restores the exact snapshot before runJail runs.
+	var hitOut bytes.Buffer
+	var sawRestored bool
+	withFakeCaptureJail(t, func(o run.Options) int {
+		got, err := os.ReadFile(filepath.Join(o.Workspace, forkSourceLeaf, "node_modules", "dep.txt"))
+		if err == nil && string(got) == "warm-dep" {
+			sawRestored = true
+		}
+		return fake(o)
+	})
+	if _, err := buildFork(b, buildMode{force: true, lock: pidlock.NoWait, runtime: "podman"}, &hitOut, &hitOut, false); err != nil {
+		t.Fatalf("buildFork hit run failed: %v\n%s", err, hitOut.String())
+	}
+	if !sawRestored {
+		t.Error("buildFork did not restore keyed cache into staging/src before runJail")
+	}
+	if !strings.Contains(hitOut.String(), "keyed build cache exact hit") {
+		t.Errorf("hit run output missing exact hit disclosure:\n%s", hitOut.String())
+	}
+}
+
+func TestForkBuildKeyedCacheSkippedOnMacosUser(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := forkBuildHome(t)
+	f.BuildCaches = []packdecl.BuildCache{{
+		Key:   `v1-{{ .Platform }}-{{ checksum "go.mod" }}`,
+		Paths: []string{"node_modules"},
+	}}
+	b := forkBuild{Fork: f, Commit: forkTestCommit, Platform: "darwin/arm64"}
+
+	var out bytes.Buffer
+	var seen run.Options
+	withFakeCaptureJail(t, fakeBuildJail(t, &seen, probetoolBuilt))
+	if _, err := buildFork(b, buildMode{force: true, lock: pidlock.NoWait, runtime: "macos-user"}, &out, &out, false); err != nil {
+		t.Fatalf("buildFork macos-user failed: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "keyed build caches skipped on macos-user") {
+		t.Errorf("macos-user output missing skip note:\n%s", out.String())
+	}
+	if _, err := os.Stat(paths.SealedKeyedCacheDir()); !os.IsNotExist(err) {
+		t.Errorf("macos-user should not create SealedKeyedCacheDir, got err=%v", err)
 	}
 }
