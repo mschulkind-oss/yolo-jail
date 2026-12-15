@@ -104,6 +104,20 @@ func TestMacosLaunchPassesTheSharedTmpHatch(t *testing.T) {
 	}
 }
 
+// TestMacosLaunchPassesProgramsAutoprune: `programs.autoprune = true` in the user config reaches
+// macosuser.Options.ProgramsAutoprune; absent, it stays false. Fails if the handler stops
+// reading config.ProgramsAutoprune or forwarding it to macosuser.Options.
+func TestMacosLaunchPassesProgramsAutoprune(t *testing.T) {
+	_, backend, called, _ := macosModeLaunch(t, `{"programs": {"autoprune": true}}`, "seatbelt-yolo-account")
+	if !called || !backend.ProgramsAutoprune {
+		t.Errorf("autoprune set: called %v, backend %v; want true", called, backend.ProgramsAutoprune)
+	}
+	_, backend, _, _ = macosModeLaunch(t, "", "seatbelt-yolo-account")
+	if backend.ProgramsAutoprune {
+		t.Errorf("autoprune unset: backend %v; want false", backend.ProgramsAutoprune)
+	}
+}
+
 // TestMacosLaunchRunsTheYoloAccountSetupAsTheAccount: seatbelt-yolo-account is the second
 // account, whatever the user config says, since the mode is the setup's run_as.
 func TestMacosLaunchRunsTheYoloAccountSetupAsTheAccount(t *testing.T) {

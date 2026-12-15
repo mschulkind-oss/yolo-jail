@@ -267,15 +267,17 @@ func bootstrapRelaysAutoprune(argv []string) bool {
 	return containsArg(argv, entrypoint.OrphanAutopruneEnv+"=1")
 }
 
-// programs.autoprune REACHES A LAUNCH'S BOOTSTRAP FROM THE USER CONFIG, and from nowhere else:
-// not from the workspace config an agent can edit, not into the agent's own environment, and
-// never into a capture, whose staging home has nothing for a removal to be for. The container
-// launch's rule (internal/cli/run's assembleRunCmd), on this backend.
+// programs.autoprune REACHES A LAUNCH'S BOOTSTRAP ONLY THROUGH PlanSession.ProgramsAutoprune:
+// not from the workspace config an agent can edit, not from ambient host user config read inside
+// the pure plan builder, not into the agent's own environment, and never into a capture, whose
+// staging home has nothing for a removal to be for.
 func TestAutopruneReachesTheLaunchBootstrapFromTheUserConfigOnly(t *testing.T) {
-	userConfig(t, `{"programs": {"autoprune": true}}`)
-	plan := planWithPacks(t, hostStaged)
+	plan := BuildRunPlanWithStages("/Users/Shared/yolo/proj", jsonx.NewOrderedMap(), []string{"claude"},
+		[]string{"/bin/zsh", "-l"}, "/usr/local/bin/yolo", hostStaged, HomeOverlay{}, HostContext{},
+		jsonx.NewOrderedMap(), nil, nil, JailDaemons{}, FloorStage{}, ProgramReadinessStage{},
+		PlanSession{ProgramsAutoprune: true})
 	if !bootstrapRelaysAutoprune(plan.BootstrapArgv) {
-		t.Errorf("the user turned programs.autoprune on and the bootstrap argv lacks %s=1: %v",
+		t.Errorf("PlanSession.ProgramsAutoprune=true and the bootstrap argv lacks %s=1: %v",
 			entrypoint.OrphanAutopruneEnv, plan.BootstrapArgv)
 	}
 	if _, ok := sandboxEnvFileValue(plan.EnvFileContent, entrypoint.OrphanAutopruneEnv); ok {
@@ -285,7 +287,7 @@ func TestAutopruneReachesTheLaunchBootstrapFromTheUserConfigOnly(t *testing.T) {
 		t.Errorf("a capture's bootstrap carries the autoprune switch: %v", capture.BootstrapArgv)
 	}
 
-	userConfig(t, `{}`)
+	userConfig(t, `{"programs": {"autoprune": true}}`)
 	cfg, err := jsonx.Decode([]byte(`{"programs": {"autoprune": true}}`))
 	if err != nil {
 		t.Fatal(err)
@@ -294,10 +296,21 @@ func TestAutopruneReachesTheLaunchBootstrapFromTheUserConfigOnly(t *testing.T) {
 		[]string{"/bin/zsh", "-l"}, "/usr/local/bin/yolo", hostStaged, HomeOverlay{}, HostContext{},
 		jsonx.NewOrderedMap(), nil, nil)
 	if argvMentions(ws.BootstrapArgv, entrypoint.OrphanAutopruneEnv) {
-		t.Errorf("a WORKSPACE config turned autoprune on: %v", ws.BootstrapArgv)
+		t.Errorf("a WORKSPACE config or ambient user config turned autoprune on: %v", ws.BootstrapArgv)
 	}
 	if off := planWithPacks(t, hostStaged); argvMentions(off.BootstrapArgv, entrypoint.OrphanAutopruneEnv) {
 		t.Errorf("autoprune off, and the bootstrap argv still carries the switch: %v", off.BootstrapArgv)
+	}
+
+	opts := newOpts("/Users/Shared/yolo/proj")
+	opts.HostPackRoot = hostStaged
+	opts.ProgramsAutoprune = true
+	if p := buildPlan(mockDeps(nil), opts, nil); !bootstrapRelaysAutoprune(p.BootstrapArgv) {
+		t.Errorf("Options.ProgramsAutoprune=true did not reach buildPlan's bootstrap argv: %v", p.BootstrapArgv)
+	}
+	opts.ProgramsAutoprune = false
+	if p := buildPlan(mockDeps(nil), opts, nil); argvMentions(p.BootstrapArgv, entrypoint.OrphanAutopruneEnv) {
+		t.Errorf("Options.ProgramsAutoprune=false still reached buildPlan's bootstrap argv: %v", p.BootstrapArgv)
 	}
 }
 

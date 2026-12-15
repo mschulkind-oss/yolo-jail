@@ -520,6 +520,9 @@ type PlanSession struct {
 	HostUser          string
 	DarwinUserTempDir string
 	SharedTmp         bool
+	// ProgramsAutoprune is the user-scope `programs.autoprune` opt-in (OQ-PD4's third clause),
+	// read by the host caller so the plan builder stays pure and never reads ambient user config.
+	ProgramsAutoprune bool
 }
 
 // darwinBootstrapArgvUnder is DarwinBootstrapArgv, confined under profilePath when it is not ""
@@ -972,13 +975,14 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	}
 	// `programs.autoprune` — the catalog's removal act at boot (OQ-PD4's third clause, off by
 	// default), relayed exactly as the container launch relays it (internal/cli/run's
-	// assembleRunCmd): read from the USER config alone, so an agent-editable workspace config
-	// cannot turn on a destructive act, and emitted only when on. Nor can an env_sources value:
-	// the session env file carries those, and the bootstrap takes no YOLO_ name from it
-	// (entrypoint's hydrate_session_env, program-delivery.md OQ-PD29). Here and not in
-	// buildBootstrapEnv, because the install capture shares that function, and a capture's
-	// throwaway staging home has nothing a removal could be for.
-	if config.ProgramsAutoprune(nil) {
+	// assembleRunCmd): read from the USER config alone by the host caller (session.ProgramsAutoprune)
+	// so the plan builder stays pure and an agent-editable workspace config cannot turn on a
+	// destructive act, and emitted only when on. Nor can an env_sources value: the session env
+	// file carries those, and the bootstrap takes no YOLO_ name from it (entrypoint's
+	// hydrate_session_env, program-delivery.md OQ-PD29). Here and not in buildBootstrapEnv,
+	// because the install capture shares that function, and a capture's throwaway staging home
+	// has nothing a removal could be for.
+	if session.ProgramsAutoprune {
 		bootstrapEnv.Set(entrypoint.OrphanAutopruneEnv, "1")
 	}
 	// THE CACHE RELOCATIONS' LINKS (ctxlinks.go; docs/reference/cache-relocation.md): the bootstrap

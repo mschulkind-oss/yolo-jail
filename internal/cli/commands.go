@@ -1550,7 +1550,7 @@ func wireAndLaunchRunPipeline(opts run.Options) int {
 		return macosUserRun(cfg, workspace, agents, agentArgv, repoRoot, packRoot, homeOverlay,
 			hostCtx, dryRun, packEnv, blocked, jailDaemons, arm, ref.Log,
 			macosUserIdentity{Mode: macosuser.ModeFor(setupRef.Setup.RunAs), Setup: setupRef.Setup, SetupSource: setupRef.Source, HostHome: hostHome, HostUser: hostUser, SharedTmp: sharedTmp,
-				ShareHostFonts: config.ShareHostFonts()})
+				ShareHostFonts: config.ShareHostFonts(), ProgramsAutoprune: config.ProgramsAutoprune(nil)})
 	}
 	// Wire the fetched model list (docs/design/model-lists-and-pickers.md OQ-MM6): a provider no
 	// pack or config gives a list gets the region's from its platform's credential service. A
@@ -1706,6 +1706,8 @@ type macosUserIdentity struct {
 	SharedTmp bool
 	// ShareHostFonts is the user-scope `share_host_fonts` opt-in (OQ-NX9).
 	ShareHostFonts bool
+	// ProgramsAutoprune is the user-scope `programs.autoprune` opt-in (OQ-PD4's third clause).
+	ProgramsAutoprune bool
 }
 
 // runMacosUserBackend is macosuser.RunMacosUser behind a package var, for launchRunPipeline's
@@ -1750,14 +1752,15 @@ func macosUserRun(cfg *jsonx.OrderedMap, workspace string, agents, agentArgv []s
 		macosuser.Options{
 			// Who the sandbox runs as (the setup's run_as), and the invoking user the run-as-you mode
 			// runs with; the account mode reads neither of the last two.
-			Mode:           who.Mode,
-			Unconfined:     who.Setup.Confinement == setup.ConfinementHost,
-			Setup:          who.Setup,
-			SetupSource:    who.SetupSource,
-			HostHome:       who.HostHome,
-			HostUser:       who.HostUser,
-			SharedTmp:      who.SharedTmp,
-			ShareHostFonts: who.ShareHostFonts,
+			Mode:              who.Mode,
+			Unconfined:        who.Setup.Confinement == setup.ConfinementHost,
+			Setup:             who.Setup,
+			SetupSource:       who.SetupSource,
+			HostHome:          who.HostHome,
+			HostUser:          who.HostUser,
+			SharedTmp:         who.SharedTmp,
+			ShareHostFonts:    who.ShareHostFonts,
+			ProgramsAutoprune: who.ProgramsAutoprune,
 			// The session-start hook the run pipeline registered on its arm, run by the backend
 			// just before the session's command and on no other path.
 			OnAgentStart: arm.AgentStarting,

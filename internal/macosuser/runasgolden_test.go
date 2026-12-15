@@ -144,6 +144,23 @@ func TestAccountCrossingArgvsAreByteIdentical(t *testing.T) {
 	}
 }
 
+// TestAccountCrossingArgvsIgnoreAmbientUserAutoprune proves that account-mode plan/argv
+// construction is not polluted by an ambient ~/.config/yolo-jail/config.toml setting
+// programs.autoprune = true (YOLO-JAIL-71).
+func TestAccountCrossingArgvsIgnoreAmbientUserAutoprune(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte("[programs]\nautoprune = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	TestAccountCrossingArgvsAreByteIdentical(t)
+}
+
 func mustJSON(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b

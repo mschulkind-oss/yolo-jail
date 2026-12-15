@@ -365,6 +365,9 @@ type Options struct {
 	// account mode it lists your ~/Library/Fonts in the session's fonts.conf and grants the
 	// sandbox account read on it (fontsconf.go). The run-as-you mode lists it always.
 	ShareHostFonts bool
+	// ProgramsAutoprune is the user-scope `programs.autoprune` opt-in (OQ-PD4's third clause),
+	// read by cli so the backend's plan builder never reads ambient user config.
+	ProgramsAutoprune bool
 	// Fonts is what RunMacosUser composed for fonts (ComposeFonts); not the caller's to set.
 	Fonts FontSetup
 }
@@ -808,7 +811,7 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 		opts.BlockedTools, opts.JailDaemons, floors, programs,
 		PlanSession{ID: opts.SessionID, FastPath: fastPath, LaunchID: opts.LaunchID, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
 			Fonts: opts.Fonts, Mode: opts.Mode, Unconfined: opts.Unconfined, HostHome: opts.HostHome, HostUser: opts.HostUser,
-			DarwinUserTempDir: deps.darwinUserTempDir(opts.Mode), SharedTmp: opts.SharedTmp})
+			DarwinUserTempDir: deps.darwinUserTempDir(opts.Mode), SharedTmp: opts.SharedTmp, ProgramsAutoprune: opts.ProgramsAutoprune})
 }
 
 // programReadinessStageFor is JR-D2's host-side stage-admission check. The same staged pack
