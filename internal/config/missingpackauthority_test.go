@@ -464,16 +464,17 @@ func TestLocalCloneWorkingTreeFallbackGuardsFailClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("local clone without WorkingTreeFallback is not skipped", func(t *testing.T) {
+	t.Run("local clone without WorkingTreeFallback is skipped when origin is absent", func(t *testing.T) {
 		clone := filepath.Join(t.TempDir(), "missing-clone")
 		writeGitUserConfigWithPacks(t, `["git", { git = "https://example.invalid/fixture/loc", ref = "main", local = "`+clone+`" }]`, "")
 		// No LocalCopyRecord -> ResolveWorkingTree returns (nil, ""), so WorkingTreeFallback is "".
-		kinds, canonical, err := BrokeredGrantKindsUsingReadablePolicy("git")
-		if err == nil || !canonical || len(kinds) != 0 {
-			t.Fatalf("kinds=%v canonical=%t err=%v; want fail-closed error when WorkingTreeFallback is empty", kinds, canonical, err)
+		// Origin is unfetched (ErrNotFetched), so ID-14 still skips the unrelated pack with a note.
+		kinds, canonical, notes, err := BrokeredGrantKindsWithNotes("git")
+		if err != nil || !canonical || !slices.Contains(kinds, "branch") || len(notes) != 1 || !strings.Contains(notes[0], "fixture/loc") {
+			t.Fatalf("kinds=%v canonical=%t notes=%q err=%v; want branch grant and note naming fixture/loc", kinds, canonical, notes, err)
 		}
-		if _, _, _, complete := UserScopeSelectedPacksWithNotes(); complete {
-			t.Fatalf("UserScopeSelectedPacksWithNotes reported complete without WorkingTreeFallback")
+		if _, uNotes, problems, complete := UserScopeSelectedPacksWithNotes(); !complete || len(problems) != 0 || len(uNotes) != 1 {
+			t.Fatalf("UserScopeSelectedPacksWithNotes: complete=%t problems=%q notes=%q", complete, problems, uNotes)
 		}
 	})
 }

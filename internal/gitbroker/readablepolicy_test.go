@@ -499,3 +499,66 @@ func TestUncheckedOutFetchedPackDoesNotBreakGitBrokerPolicy(t *testing.T) {
 		t.Fatalf("expected git-broker note naming ErrNotCheckedOut and yolo pack install, got:\n%s", joined)
 	}
 }
+
+// Regression test for YOLO-JAIL-31: a local-backed remote pack whose pinned commit was updated
+// (so ResolveWorkingTree has no matching LocalCopyRecord and falls through to origin) and is in
+// the mirror but not checked out in the pack store (packsrc.ErrNotCheckedOut) must not cause
+// git-broker to refuse a valid push under standing `allow.git` authority.
+func TestLocalBackedUncheckedOutFetchedPackDoesNotRefuseGitPush(t *testing.T) {
+	home := t.TempDir()
+	remote := filepath.Join(home, "fixture", "tillr")
+	if err := os.MkdirAll(remote, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(remote, "pack.json"), []byte(`{"name":"tillr"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = remote
+		cmd.Env = testsupport.HermeticGitEnv(packsrc.CleanGitEnv(os.Environ()))
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	runGit("init", "-q", "-b", "main")
+	runGit("add", "-A")
+	runGit("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "init")
+	_ = runGit("rev-parse", "HEAD")
+
+	f := readableGitRequestFixture(t, "push", "push = ['main']")
+
+	configDir := filepath.Join(os.Getenv("HOME"), ".config", "yolo-jail")
+	if err := os.Remove(paths.UserConfigPath()); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	body := "packs = ['git', { git = 'https://example.invalid/fixture/tillr', ref = 'main', local = '" + remote + "' }]\n\n[allow.git]\nalways = ['fetch']\non_request = ['push']\n"
+	if err := os.WriteFile(filepath.Join(configDir, paths.UserConfigTOMLName), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addr, err := packsrc.Parse("git+https://example.invalid/fixture/tillr?ref=main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(addr.Repo))
+	mirrorDir := filepath.Join(paths.PacksDir(), "mirrors", "tillr-"+hex.EncodeToString(sum[:6]))
+	if err := os.MkdirAll(filepath.Dir(mirrorDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runGit("clone", "--mirror", "--quiet", remote, mirrorDir)
+
+	f.commit("push with unchecked-out local-backed pack")
+	out, err := f.git("push", "origin", "HEAD:refs/heads/main")
+	if err != nil {
+		t.Fatalf("git push failed with unchecked-out local-backed pack: %v\n%s", err, out)
+	}
+	if got, want := f.upstreamRef("refs/heads/main"), mustGit(t, f.ws, "rev-parse", "HEAD"); got != want {
+		t.Fatalf("upstream main = %q, want %q", got, want)
+	}
+	if !strings.Contains(out, "not checked out in the pack store") || !strings.Contains(out, "yolo pack install") {
+		t.Fatalf("expected git-broker note naming ErrNotCheckedOut and yolo pack install, got:\n%s", out)
+	}
+}
