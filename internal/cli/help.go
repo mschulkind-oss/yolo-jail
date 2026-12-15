@@ -61,10 +61,14 @@ var commandHelp = []struct{ name, blurb string }{
 	{"openai-auth", "OpenAI subscription: 'token' for granted host daemons; 'status', 'import --from', 'logout'"},
 	// Its Claude twin, directly below for the same reason (OQ-CL2): a jail's /logout signs out
 	// only that workspace now, so signing the MACHINE out is this verb's.
-	{"claude-auth", "Manage the machine-wide Claude login: 'status', 'inspect', 'refresh', 'logout'"},
+	{"claude-auth", "Claude subscription: 'token' for granted host daemons; 'status', 'inspect', 'refresh', 'logout'"},
 	// The GitHub Copilot twin (CWB-D3): manages the host broker's credentials.json.
+<<<<<<< HEAD
 	{"copilot-auth", "Manage the machine-wide GitHub Copilot login: 'login', 'import', 'status', 'logout'"},
 	{"auth", "Manage host-only OAuth sign-ins for user-scope [auth_services.<name>]: 'login', 'status'"},
+=======
+	{"copilot-auth", "Copilot subscription: 'token' for granted host daemons; 'login', 'import', 'status', 'logout'"},
+>>>>>>> 2f4beb32c (feat(auth): grant renewable Claude and Copilot access tokens to host daemons)
 	{"loopholes", "List the host features wired into jails, and check that each one works"},
 	// Beside the login verbs: it hands an agent the one MCP sign-in every jail shares.
 	{"mcp-auth", "Print an MCP server's Authorization header from the one shared sign-in: 'header <server>'"},

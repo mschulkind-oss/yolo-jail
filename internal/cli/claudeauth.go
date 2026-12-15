@@ -24,12 +24,20 @@ import (
 )
 
 const claudeAuthUsage = `Usage: yolo claude-auth <status|inspect|refresh|logout>
+       yolo claude-auth token
 
 Manage this machine's Claude subscription login: the ONE login the host broker
 holds and that every workspace and every jail on it borrows. Nothing here prints a
 token; fields, expiries and FINGERPRINTS only.
 
 Subcommands:
+  token               Print one sensitive JSON object: access_token, token_type
+                      (Bearer), expires_at (Unix milliseconds). Only inside an
+                      explicitly granted host credentials-only launch; never
+                      reads credential files or starts login. Invoke again
+                      before expiry to renew through the shared Claude broker.
+                      No refresh token.
+                      Exit 0: JSON; 1: unavailable/login needed; 2: usage error.
   status              The machine's login (field names, expiry, fingerprints), the
                       shared file interception jails read, and every workspace's
                       credential view, including any a jail's /logout signed out.
@@ -68,6 +76,9 @@ func claudeAuthMain(args []string, inJail bool, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, claudeAuthUsage)
 		return 2
+	}
+	if args[0] == "token" {
+		return oauthbroker.RunToken(args[1:], os.Getenv, stdout, stderr)
 	}
 	oauthbroker.ConfigureStore()
 	switch args[0] {

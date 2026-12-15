@@ -8,11 +8,13 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/claudesecurity"
 	"github.com/mschulkind-oss/yolo-jail/internal/claudeview"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/durable"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/ioprio"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
+	"github.com/mschulkind-oss/yolo-jail/internal/oauthbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/openauthclient"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -60,6 +62,8 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		// A granted host daemon's children can launch yolo too. Recognition does not
 		// grant access: a fresh host launch clears this inherited socket capability.
 		openauthclient.AccessSocketEnv,
+		oauthbroker.AccessSocketEnv,
+		copilotauth.AccessSocketEnv,
 		// The setup selection (named-setups-plan.md SUP-D4); slice 4a reads it at launch.
 		setup.EnvVar,
 		// The home the launch bound, told to the session (named-setups-plan.md SUP-D35).

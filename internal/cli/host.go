@@ -86,15 +86,17 @@ Exec flags (yolo host -- ...):
                                 credentials through supported native mechanisms, this
                                 launch only. No profile is selected and nothing is
                                 re-pointed (no base URL, no model). ` + "`all`" + ` includes every
-                                configured API key and renewable OpenAI subscription
-                                access when openai-codex is configured. Sources configured
-                                later are included on the next launch. Use explicit names
-                                for narrower access. Repeatable; also
+                                configured API key and renewable subscription access when
+                                anthropic, github-copilot, or openai-codex is configured.
+                                Sources configured later are included on the next launch.
+                                Use explicit names for narrower access. Repeatable; also
                                 --with-credentials=<list>. It combines with -p: an agent
                                 keeps its profile and receives the granted credentials.
-                                OpenAI access uses ` + "`yolo openai-auth token`" + ` in the child;
-                                no refresh/ID tokens are exported. ` + "`host env`" + ` only prints
-                                static values, not a renewable broker capability.
+                                Subscription access uses ` + "`yolo claude-auth token`" + `,
+                                ` + "`yolo copilot-auth token`" + `, or ` + "`yolo openai-auth token`" + `
+                                in the child; no refresh/ID/GitHub tokens are exported.
+                                ` + "`host env`" + ` only prints static values, not a renewable
+                                broker capability.
                                 Every run names what it granted, by name, never by value,
                                 and everything the command starts inherits it. An
                                 unknown provider refuses, naming the known ones; a named
@@ -111,9 +113,10 @@ Exec flags (yolo host -- ...):
                                 safety and disclosure checks on stderr, and execs the
                                 command directly. Incompatible with -p / --profile and
                                 --update / -u. As with ordinary host execution, ` + "`all`" + ` or
-                                an explicit openai-codex grant includes renewable access
-                                via ` + "`yolo openai-auth token`" + ` (JSON token, expiry, account).
-                                Requires codex-auth selected; no Codex login/files.
+                                an explicit anthropic / github-copilot / openai-codex grant
+                                includes renewable access via ` + "`yolo claude-auth token`" + `,
+                                ` + "`yolo copilot-auth token`" + `, or ` + "`yolo openai-auth token`" + `.
+                                Requires the corresponding auth pack selected.
   --timing                      Time this launch: record its stages' spans in
                                 the host timing log in ~/.local/share/yolo-jail/logs and
                                 print the table before the command starts, as a jail
@@ -1157,7 +1160,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	// ruling of 2026-11-07): a host launch writes nothing into the workspace for skills.
 	environ, stopAccess, err := hostAccessTokenEnvironment(launch, launch.childEnviron(childPath), errw)
 	if err != nil {
-		fmt.Fprintf(errw, "yolo host: cannot start renewable OpenAI access-token broker; run `yolo openai-auth status` on the host and retry: %v\n", err)
+		fmt.Fprintf(errw, "yolo host: cannot start renewable access-token broker: %v\n", err)
 		return 1
 	}
 	defer stopAccess()
@@ -1439,7 +1442,7 @@ func hostLaunchCredentialsOnly(flags hostExecFlags, cmd []string, errw io.Writer
 
 	environ, stopAccess, err := hostAccessTokenEnvironment(launch, launch.childEnviron(childPath), errw)
 	if err != nil {
-		fmt.Fprintf(errw, "yolo host: cannot start renewable OpenAI access-token broker; run `yolo openai-auth status` on the host and retry: %v\n", err)
+		fmt.Fprintf(errw, "yolo host: cannot start renewable access-token broker: %v\n", err)
 		return 1
 	}
 	defer stopAccess()
@@ -2237,31 +2240,35 @@ type hostGrant struct {
 	// providers is every provider the grant hands the command, sorted: the named ones, plus
 	// every supported configured source when `all` was among the names.
 	providers []string
-	// openAIAccess is set by host execution for a resolved OpenAI grant.
-	// Environment serialization never starts a launch-owned broker.
-	openAIAccess bool
+	// openAIAccess, claudeAccess, copilotAccess are set by host execution for resolved
+	// subscription grants. Environment serialization never starts a launch-owned broker.
+	openAIAccess  bool
+	claudeAccess  bool
+	copilotAccess bool
 }
 
 // resolveHostGrant resolves a --with-credentials request over the launch's composed provider
 // table and its hydrated env_sources, through packload.ResolveGrant, the resolver a jail launch
-// reads the same flag with. Host execution adds its supported native doorway. A name the table does
+// reads the same flag with. Host execution adds its supported native doorways. A name the table does
 // not hold REFUSES, naming the known ones, because a typo that silently granted nothing would read
 // as "the provider has no key". `all` includes claimed env values and the supported
-// OpenAI doorway when its provider is configured, and it may stand beside names.
+// subscription doorways when their providers are configured, and it may stand beside names.
 func resolveHostGrant(req *hostGrantRequest, providers, envSources *jsonx.OrderedMap) (*hostGrant, error) {
 	granted, err := packload.ResolveGrant(req.names, providers, envSources)
 	if err != nil {
 		return nil, err
 	}
-	// The shared resolver handles claimed env values. Host execution also has a
-	// supported native OpenAI access doorway; select it from the composed table,
-	// never from an ambient credential file or an unselected pack.
+	// The shared resolver handles claimed env values. Host execution also has
+	// supported native subscription access doorways; select them from the composed
+	// table, never from ambient credential files or unselected packs.
 	if slices.Contains(req.names, packload.GrantAll) && providers != nil {
-		if _, configured := providers.Get("openai-codex"); configured {
-			granted = append(granted, "openai-codex")
-			slices.Sort(granted)
-			granted = slices.Compact(granted)
+		for _, sub := range []string{"anthropic", "github-copilot", "openai-codex"} {
+			if _, configured := providers.Get(sub); configured {
+				granted = append(granted, sub)
+			}
 		}
+		slices.Sort(granted)
+		granted = slices.Compact(granted)
 	}
 	return &hostGrant{spelled: strings.Join(req.names, ","), providers: granted}, nil
 }
@@ -2292,11 +2299,24 @@ func (c *hostComposition) grantLines() []string {
 	}
 	providerLines := packload.GrantProviderLines(c.scope.GrantedTo(c.agent))
 	for i, line := range providerLines {
-		if strings.HasPrefix(line, "  openai-codex:") {
+		switch {
+		case strings.HasPrefix(line, "  openai-codex:"):
 			if c.grant.openAIAccess {
 				providerLines[i] = "  openai-codex: renewable access-token capability (no refresh/ID tokens)"
 			} else {
 				providerLines[i] = "  openai-codex: renewable access requires a child launch; use `yolo host --with-credentials openai-codex -- <command>` instead of `host env`"
+			}
+		case strings.HasPrefix(line, "  anthropic:"):
+			if c.grant.claudeAccess {
+				providerLines[i] = "  anthropic: renewable access-token capability (no refresh tokens)"
+			} else {
+				providerLines[i] = "  anthropic: renewable access requires a child launch; use `yolo host --with-credentials anthropic -- <command>` instead of `host env`"
+			}
+		case strings.HasPrefix(line, "  github-copilot:"):
+			if c.grant.copilotAccess {
+				providerLines[i] = "  github-copilot: renewable access-token capability (no GitHub tokens)"
+			} else {
+				providerLines[i] = "  github-copilot: renewable access requires a child launch; use `yolo host --with-credentials github-copilot -- <command>` instead of `host env`"
 			}
 		}
 	}

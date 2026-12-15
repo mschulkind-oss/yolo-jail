@@ -34,6 +34,7 @@ func Main(argv []string) int {
 	statePath := fs.String("state-file", DefaultStatePath(), "Canonical Copilot credential state")
 	tokenURL := fs.String("token-url", "", "Override Copilot token exchange URL (for tests)")
 	selfCheckFlag := fs.Bool("self-check", false, "Validate and report canonical state without refreshing")
+	accessOnly := fs.Bool("access-only", false, "Serve only renewable access tokens")
 	endWithPID := fs.Int("end-with-pid", 0,
 		"Exit once this process is gone, and remove the sockets: a jail-less launch's own daemon")
 	if err := fs.Parse(argv); err != nil {
@@ -100,6 +101,9 @@ func Main(argv []string) int {
 	}
 
 	handler := NewHandler(broker)
+	if *accessOnly {
+		handler = NewAccessHandler(broker)
+	}
 	if err := serveHTTPDual(handler, *socket, HostSocketPath(*socket), stop, shutdown); err != nil {
 		fmt.Fprintln(os.Stderr, "yolo-copilot-auth-broker:", err)
 		return 1

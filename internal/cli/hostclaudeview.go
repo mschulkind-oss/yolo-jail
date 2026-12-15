@@ -84,6 +84,79 @@ func hostViewBrokerArgv(pin *helperpin.Pin, socket string, pid int) ([]string, e
 		"--socket", socket, "--end-with-pid", strconv.Itoa(pid)}, nil
 }
 
+func hostClaudeAccessBrokerArgv(pin *helperpin.Pin, socket string, pid int) ([]string, error) {
+	argv, err := hostViewBrokerArgv(pin, socket, pid)
+	if err != nil {
+		return nil, err
+	}
+	return append(argv, "--access-only", "--no-background-refresh"), nil
+}
+
+// startHostClaudeAccessBroker spawns a launch-owned claude-oauth-broker in
+// --access-only mode and returns its private host socket and stop function.
+func startHostClaudeAccessBroker(_ io.Writer, pin func() (*helperpin.Pin, error), jail string) (string, func(), error) {
+	var resolvedPin *helperpin.Pin
+	if pin != nil {
+		p, err := pin()
+		if err != nil {
+			return "", nil, err
+		}
+		resolvedPin = p
+	}
+	b := make([]byte, 4)
+	if _, err := rand.Read(b); err != nil {
+		return "", nil, fmt.Errorf("name the broker's socket: %w", err)
+	}
+	socket := filepath.Join(paths.HostSingletonDir,
+		fmt.Sprintf("yolo-claude-access-%d-%s.sock", os.Getpid(), hex.EncodeToString(b)))
+	argv, err := hostClaudeAccessBrokerArgv(resolvedPin, socket, os.Getpid())
+	if err != nil {
+		return "", nil, err
+	}
+	logPath := broker.BrokerLogPath()
+	_ = os.MkdirAll(filepath.Dir(logPath), 0o755)
+	cmd := exec.Command(argv[0], argv[1:]...)
+	if lf, lerr := logcap.Open(logPath, 0o644); lerr == nil {
+		cmd.Stdout, cmd.Stderr = lf, lf
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if jail != "" {
+		cmd.Env = append(os.Environ(), helperpin.EnvJail+"="+jail)
+	}
+	if err := cmd.Start(); err != nil {
+		return "", nil, fmt.Errorf("start the %s for this launch: %w", broker.BrokerLoopholeName, err)
+	}
+	exited := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(exited) }()
+	pid := cmd.Process.Pid
+	stopped := false
+	stop := func() {
+		if stopped {
+			return
+		}
+		stopped = true
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+	}
+	for deadline := time.Now().Add(hostViewBrokerStartTimeout); ; time.Sleep(25 * time.Millisecond) {
+		if oauthbroker.PingUnix(socket) == nil {
+			return socket, stop, nil
+		}
+		select {
+		case <-exited:
+			stop()
+			return "", nil, fmt.Errorf("the %s this launch started exited at startup; its log: %s",
+				broker.BrokerLoopholeName, logPath)
+		default:
+		}
+		if time.Now().After(deadline) {
+			stop()
+			<-exited
+			return "", nil, fmt.Errorf("the %s this launch started did not answer within %s; its log: %s",
+				broker.BrokerLoopholeName, hostViewBrokerStartTimeout, logPath)
+		}
+	}
+}
+
 // startHostViewBroker spawns the private broker and returns its socket once it accepts. Its log is
 // the one every copy of the broker appends to (broker.BrokerLogPath).
 func startHostViewBroker(pin *helperpin.Pin, jail string, errw io.Writer) (string, error) {

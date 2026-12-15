@@ -79,7 +79,17 @@ func StartPrivate(stderr io.Writer, pin HelperPin, jail string) (string, func(),
 	return startPrivate(stderr, pinnedExec(pin), jail, DefaultStatePath())
 }
 
-func startPrivate(_ io.Writer, exe execFunc, jail, statePath string) (string, func(), error) {
+// StartAccess spawns a launch-owned copilot-auth-broker daemon in --access-only
+// mode and returns its private host-to-host socket.
+func StartAccess(stderr io.Writer, pin HelperPin, jail string) (string, func(), error) {
+	return startPrivateMode(stderr, pinnedExec(pin), jail, DefaultStatePath(), true)
+}
+
+func startPrivate(stderr io.Writer, exe execFunc, jail, statePath string) (string, func(), error) {
+	return startPrivateMode(stderr, exe, jail, statePath, false)
+}
+
+func startPrivateMode(_ io.Writer, exe execFunc, jail, statePath string, accessOnly bool) (string, func(), error) {
 	yolo, err := exe()
 	if err != nil {
 		return "", nil, err
@@ -94,6 +104,9 @@ func startPrivate(_ io.Writer, exe execFunc, jail, statePath string) (string, fu
 	}
 	argv := []string{yolo, "internal", "daemon", BrokerName,
 		"--socket", fronted, "--state-file", statePath, "--end-with-pid", strconv.Itoa(os.Getpid())}
+	if accessOnly {
+		argv = append(argv, "--access-only")
+	}
 	logPath := PrivateLogPath()
 	_ = os.MkdirAll(filepath.Dir(logPath), 0o755)
 	cmd := exec.Command(argv[0], argv[1:]...)

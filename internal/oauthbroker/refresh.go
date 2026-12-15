@@ -288,12 +288,45 @@ func (r *replacedTokens) has(token string) bool {
 	return found
 }
 
+// DoAccessToken returns a renewable access-token-only view under refresh.lock.
+// It never includes refresh_token.
+func DoAccessToken(credsPath string) RefreshResult {
+	logInfo("do_access_token: shared=%s", describeCreds(credsPath))
+	return withRefreshLock(func() RefreshResult {
+		oauth, errRes := doRefreshLockedOAuth(credsPath, cachedForRefresh)
+		if errRes != nil {
+			return errRes
+		}
+		accessToken, _ := stringField(oauth, "accessToken")
+		var expiresAtMS int64
+		if v, ok := oauth.Get("expiresAt"); ok {
+			expiresAtMS, _ = asInt64(v)
+		}
+		if accessToken == "" || expiresAtMS <= nowMS() {
+			return errResult("error", "no_access_token", "message", "Claude OAuth login has no valid access token")
+		}
+		out := jsonx.NewOrderedMap()
+		out.Set("access_token", accessToken)
+		out.Set("token_type", "Bearer")
+		out.Set("expires_at", jsonx.IntValue(expiresAtMS))
+		return out
+	})
+}
+
 // doRefreshLocked is DoRefresh's body, run under the refresh flock by both entry points.
 //
 // It reads and writes the STORE (store.go): the canonical login, synced from the legacy shared
 // file first, and on success the canonical, the legacy file and every registered view. In
 // single-file mode that is the one file it always was.
 func doRefreshLocked(credsPath string, cached func(string) *jsonx.OrderedMap) RefreshResult {
+	oauth, errRes := doRefreshLockedOAuth(credsPath, cached)
+	if errRes != nil {
+		return errRes
+	}
+	return AsOAuthResponse(oauth)
+}
+
+func doRefreshLockedOAuth(credsPath string, cached func(string) *jsonx.OrderedMap) (*jsonx.OrderedMap, RefreshResult) {
 	s := storeFor(credsPath)
 	s.syncLocked()
 	credsPath = s.canonical
@@ -304,7 +337,7 @@ func doRefreshLocked(credsPath string, cached func(string) *jsonx.OrderedMap) Re
 		if cached := cached(credsPath); cached != nil {
 			logInfo("cache hit: at=%s rt=%s exp=%s",
 				fpOf(cached, "accessToken"), fpOf(cached, "refreshToken"), expiresAtStr(cached))
-			return AsOAuthResponse(cached)
+			return cached, nil
 		}
 		current, err := oauthFromCreds(credsPath)
 		if err != nil && s.split() && os.IsNotExist(err) {
@@ -315,7 +348,7 @@ func doRefreshLocked(credsPath string, cached func(string) *jsonx.OrderedMap) Re
 			// creds file unreadable / bad JSON — thread the real error text
 			// (e.g. "[Errno 2] ...", "Expecting value: ...") into the reply.
 			logError("creds file unreadable: %s", err)
-			return errResult("error", "creds_unreadable", "message", err.Error())
+			return nil, errResult("error", "creds_unreadable", "message", err.Error())
 		}
 		// A readable file with a MISSING claudeAiOauth key (e.g. "{}") yields
 		// an empty object here and falls through to no_refresh_token (empty
@@ -323,7 +356,7 @@ func doRefreshLocked(credsPath string, cached func(string) *jsonx.OrderedMap) Re
 		refreshToken, _ := stringField(current, "refreshToken")
 		if refreshToken == "" {
 			logError("no_refresh_token: shared creds missing refreshToken")
-			return errResult("error", "no_refresh_token")
+			return nil, errResult("error", "no_refresh_token")
 		}
 		logInfo("cache miss: refreshing upstream with rt=%s (old_exp=%s)",
 			TokenFP(refreshToken), expiresAtStr(current))
@@ -339,7 +372,7 @@ func doRefreshLocked(credsPath string, cached func(string) *jsonx.OrderedMap) Re
 				// refresh-token fingerprint so a soak can correlate the failing
 				// token across processes.
 				logError("upstream %d for rt=%s: %s", e.code, TokenFP(refreshToken), body)
-				return errResult("error", "upstream_http", "status", jsonx.IntValue(int64(e.code)), "body", body)
+				return nil, errResult("error", "upstream_http", "status", jsonx.IntValue(int64(e.code)), "body", body)
 			case *parseError:
 				// A malformed 200 body is NOT an upstream_unreachable dict.
 				// Surface a distinct error that the bg tick does NOT fast-retry
@@ -348,10 +381,10 @@ func doRefreshLocked(credsPath string, cached func(string) *jsonx.OrderedMap) Re
 				// code. Log it — a 200 with a garbage body is a forensic event a
 				// soak must not lose.
 				logError("upstream bad response for rt=%s: %s", TokenFP(refreshToken), e.msg)
-				return errResult("error", "upstream_bad_response", "message", e.msg)
+				return nil, errResult("error", "upstream_bad_response", "message", e.msg)
 			default:
 				logError("upstream network error: %s", err)
-				return errResult("error", "upstream_unreachable", "message", err.Error())
+				return nil, errResult("error", "upstream_unreachable", "message", err.Error())
 			}
 		}
 		newOAuth := NormalizeOAuth(resp, current, refreshToken)
@@ -359,7 +392,7 @@ func doRefreshLocked(credsPath string, cached func(string) *jsonx.OrderedMap) Re
 			// Log a failed shared-creds write — it silently strands every jail
 			// on the stale token.
 			logError("creds write failed: %s", err)
-			return errResult("error", "creds_unreadable", "message", err.Error())
+			return nil, errResult("error", "creds_unreadable", "message", err.Error())
 		}
 		// The token just replaced stays presentable for the refresh race
 		// (DoRefreshAsCaller): a Claude that read the file a moment ago holds it.
@@ -367,7 +400,7 @@ func doRefreshLocked(credsPath string, cached func(string) *jsonx.OrderedMap) Re
 		logInfo("refreshed: rt %s -> %s, at -> %s, exp=%s",
 			TokenFP(refreshToken), fpOf(newOAuth, "refreshToken"),
 			fpOf(newOAuth, "accessToken"), expiresAtStr(newOAuth))
-		return AsOAuthResponse(newOAuth)
+		return newOAuth, nil
 	}
 }
 

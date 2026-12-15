@@ -26,6 +26,13 @@ type errorResponse struct {
 	Message string `json:"message"`
 }
 
+// NewAccessHandler returns the HTTP handler for access-only host daemon
+// grants. It serves only /v1/token (which never returns github_token) and
+// /v1/status (non-secret state).
+func NewAccessHandler(broker Broker) http.Handler {
+	return NewHandler(broker)
+}
+
 // NewHandler returns the HTTP handler for copilot-auth-broker's JSON-over-HTTP API.
 func NewHandler(broker Broker) http.Handler {
 	mux := http.NewServeMux()

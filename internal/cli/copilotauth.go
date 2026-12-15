@@ -15,12 +15,20 @@ import (
 )
 
 const copilotAuthUsage = `Usage: yolo copilot-auth <login|import|status|logout>
+       yolo copilot-auth token
 
 Manage this machine's GitHub Copilot login: the ONE grant the host broker
 holds and that every workspace and every jail on it borrows. Nothing here
 prints a token; state, domain, derived api_base_url, and expiry only.
 
 Subcommands:
+  token               Print one sensitive JSON object: access_token, token_type
+                      (Bearer), expires_at (Unix milliseconds), api_base_url.
+                      Only inside an explicitly granted host credentials-only
+                      launch; never reads credential files or starts login.
+                      Invoke again before expiry to renew through the shared
+                      Copilot broker. No github_token.
+                      Exit 0: JSON; 1: unavailable/login needed; 2: usage error.
   login [--enterprise <domain>]
                       Run GitHub Device Flow, verify Copilot access, and store
                       the credential in the host broker (credentials.json).
@@ -82,6 +90,8 @@ func copilotAuthMain(args []string, inJail bool, stdout, stderr io.Writer, deps 
 		return 2
 	}
 	switch args[0] {
+	case "token":
+		return copilotauth.RunToken(args[1:], os.Getenv, stdout, stderr)
 	case "login":
 		if inJail {
 			fmt.Fprintln(stderr, "yolo copilot-auth login: run it on the host. Inside a jail "+

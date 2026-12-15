@@ -164,6 +164,30 @@ func BuildHandler(credsPath string) hostservice.Handler {
 	}
 }
 
+// BuildAccessHandler grants only renewable access tokens. Unlike the jail-facing
+// handler, it cannot proxy, return cached full credentials, or return refresh tokens.
+func BuildAccessHandler(credsPath string) hostservice.Handler {
+	return func(s *hostservice.Session) {
+		action, _ := stringField(s.Request, "action")
+		view, _ := stringField(s.Request, "view")
+		if (action != "ping" && action != "token") || (view != "" && view != "access") {
+			s.Stderr("Claude access-only capability refuses this operation; use token with view access.\n")
+			s.Exit(2)
+			return
+		}
+		logInfo("action=%s access-only", action)
+		switch action {
+		case "ping":
+			out := jsonx.NewOrderedMap()
+			out.Set("pong", true)
+			out.Set("pid", jsonx.IntValue(int64(os.Getpid())))
+			_ = s.JSON(out)
+		case "token":
+			_ = s.JSON(DoAccessToken(credsPath))
+		}
+	}
+}
+
 // proxyRequest is the validated form of a proxy action.
 type proxyRequest struct {
 	method  string

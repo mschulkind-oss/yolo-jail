@@ -34,6 +34,7 @@ func Main(argv []string) int {
 	forceInitCA := fs.Bool("force-init-ca", false, "Regenerate CA + leaf even if they exist")
 	selfCheck := fs.Bool("self-check", false, "Emit status and exit")
 	noBgRefresh := fs.Bool("no-background-refresh", false, "Disable the proactive refresh loop")
+	accessOnly := fs.Bool("access-only", false, "Serve only renewable access tokens; no proxy, refresh, or cached token authority")
 	logFile := fs.String("log-file", "", "append the operational log here (default: stderr)")
 	verbose := fs.Bool("verbose", false, "Verbose logging")
 	verboseShort := fs.Bool("v", false, "Verbose logging")
@@ -169,9 +170,16 @@ func Main(argv []string) int {
 	// Leaving ServeUnix here would be the silent-CORRUPTION direction: the preamble
 	// would be consumed AS the client's request, and every Claude OAuth refresh in
 	// every jail would fail on a connection both ends believe is healthy.
-	if err := hostservice.ServeFrontedUnix(BuildHandler(*credsFile), *socket, stop); err != nil {
-		fmt.Fprintln(os.Stderr, "yolo-claude-oauth-broker-host:", err)
-		return 1
+	if *accessOnly {
+		if err := hostservice.ServeUnix(BuildAccessHandler(*credsFile), *socket, stop); err != nil {
+			fmt.Fprintln(os.Stderr, "yolo-claude-oauth-broker-host:", err)
+			return 1
+		}
+	} else {
+		if err := hostservice.ServeFrontedUnix(BuildHandler(*credsFile), *socket, stop); err != nil {
+			fmt.Fprintln(os.Stderr, "yolo-claude-oauth-broker-host:", err)
+			return 1
+		}
 	}
 	if retired.Load() {
 		return hostservice.ExitStateDirRetired
