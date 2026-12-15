@@ -55,6 +55,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
@@ -471,6 +472,10 @@ func (o *Options) noteMacosUserPlatformGaps(cfg *jsonx.OrderedMap) {
 			"backend starts none, so the sandbox writes this machine's own /tmp and " +
 			"/var/folders, on disk. Remove the key, or use Apple Container " +
 			"(`yolo --setup apple-container-self`), whose scratch is always RAM-backed.")
+	}
+
+	if _, present, _ := config.HasExplicitScratchDir(); present {
+		out.print(setupcensus.Warning(setupcensus.MacosUser, "scratch_dir").Line(""))
 	}
 }
 

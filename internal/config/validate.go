@@ -234,6 +234,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	}
 	validateCacheRelocations(config, workspace, errs, warns, edit)
 	validateMiseStore(config, workspace, errs, warns, edit)
+	validateScratchDir(config, workspace, errs, warns, edit)
 	if !validationOptions.SealedBuild {
 		if edit == nil {
 			validateWritableHomeDirsWithMemo(config, workspace, errs, memo)
@@ -2027,6 +2028,25 @@ func validateMiseStore(config *jsonx.OrderedMap, workspace string, errs, warns *
 		}
 	}
 	if _, err := ValidateMiseStoreValue(v, workspace, !inJail()); err != nil {
+		add(errs, err.Error())
+	}
+}
+
+// validateScratchDir enforces the scratch_dir rules: user-scope only, non-empty
+// absolute host directory path, symlink-resolved on host, outside credential/yolo/workspace
+// boundaries. Inside a jail, host filesystem probes are skipped while syntax, shape,
+// and scope checks still run.
+func validateScratchDir(config *jsonx.OrderedMap, workspace string, errs, warns *[]string, edit ...*editValidationContext) {
+	v, present := config.Get(ScratchDirKey)
+	if !present {
+		return
+	}
+	if wsCfg, err := loadValidationWorkspaceConfig(workspace, edit...); err == nil && wsCfg != nil {
+		if _, atWorkspace := wsCfg.Get(ScratchDirKey); atWorkspace {
+			add(errs, "config."+ScratchDirKey+": "+userOnlyRefusal(ScratchDirKey, "<path>"))
+		}
+	}
+	if _, err := ValidateScratchDirValue(v, workspace, !inJail()); err != nil {
 		add(errs, err.Error())
 	}
 }

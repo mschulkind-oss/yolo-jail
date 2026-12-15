@@ -158,6 +158,25 @@ var configKeys = map[string]Entry{
 			"and seatbelt-yolo-account (STR-D4), naming the setup and `yolo config unset --user mise_store`"),
 		Guide: []string{"`mise_store`"},
 	},
+	"scratch_dir": {
+		PodmanLinux: honored("run.go and podmanBaseMounts (assemble_parts.go) bind the " +
+			"validated canonical host directory read-write at /scratch and assembleRunCmd exports " +
+			"YOLO_SCRATCH_DIR=/scratch"),
+		PodmanMac: honored("podmanBaseMounts emits the same /scratch bind and assembleRunCmd " +
+			"exports YOLO_SCRATCH_DIR=/scratch; a source outside the VM's share set refuses " +
+			"(machineshares.go); unverified on hardware, never measured on a Mac"),
+		AppleContainer: honored("appleContainerBaseMounts emits the same /scratch bind and " +
+			"assembleRunCmd exports YOLO_SCRATCH_DIR=/scratch; unverified on hardware, never " +
+			"measured on a Mac"),
+		MacosUser: warnedSaying("macos-user mounts nothing and noteMacosUserPlatformGaps "+
+			"(loopholeinert.go) warns when user config sets scratch_dir", Notice{
+			Says: "`scratch_dir` is not mounted on macos-user",
+			Then: "This backend starts no container mount namespace. Unset it with " +
+				"`yolo config unset --user scratch_dir` or use a container setup.",
+			By: "run.noteMacosUserPlatformGaps",
+		}),
+		Guide: []string{"`scratch_dir`"},
+	},
 	"workspace_sets": {
 		PodmanLinux: honored("user-scope named sets of workspaces whose session children join " +
 			"in one store under ~/.local/share/yolo-jail/sets/<name>/ (internal/config/workspacesets.go, UHP-D32)"),

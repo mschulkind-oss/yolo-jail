@@ -81,6 +81,14 @@ const (
 	// (baked into the image) expects those exact filenames. See CgdSocketName below
 	// for what a drift there costs.
 	BuiltinCgroupLoopholeName = "cgroup-delegate"
+
+	// ScratchDirEnv is the environment variable exported inside a container jail
+	// when user config's `scratch_dir` is set, pointing at ContainerScratchDir.
+	ScratchDirEnv = "YOLO_SCRATCH_DIR"
+	// ContainerScratchDir is the container mount point for user config's
+	// `scratch_dir` (a dedicated Tier-2 local scratch directory that survives
+	// jail restarts).
+	ContainerScratchDir = "/scratch"
 )
 
 // `BuiltinLoopholeNames`, `BuiltinJournalLoopholeName` and `JournalSocketName` were all

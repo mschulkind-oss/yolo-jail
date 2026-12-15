@@ -198,6 +198,8 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	"mise_store": {KeyNotApplicable, "selects the host directory mounted at /mise on Linux " +
 		"rootless Podman; `yolo host` uses the host environment and refuses an explicit " +
 		"mise_store"},
+	"scratch_dir": {KeyNotApplicable, "mounts a dedicated host scratch directory at /scratch and " +
+		"exports YOLO_SCRATCH_DIR inside a container; at the host your filesystems are already yours"},
 	"network": {KeyNotApplicable, "a container's network mode, published ports and forwarded host " +
 		"ports; a host process is already on your network"},
 	"resources": {KeyNotApplicable, "the memory, CPU, CPU priority and disk I/O limits a jail is run under; " +
@@ -285,6 +287,7 @@ var hostYoloAccountConfigKeys = map[string]keyCensusEntry{
 	"artifacts":               {KeyHonored, "declared shared data artifacts validated by internal/config/artifacts.go and materialized by `yolo artifacts` on the host"},
 	"mcp_servers":             {KeyHonored, "BuildRunPlan hands the section to the darwin bootstrap, which renders it into each agent's MCP files"},
 	"mise_store":              {KeyNotApplicable, "misestorecutover.go refuses an explicit mise_store on seatbelt-yolo-account (STR-D4), so no value is ever read"},
+	"scratch_dir":             {KeyNotApplicable, "container-only mount; macos-user warns when scratch_dir is set and mounts nothing"},
 	"mise_tools":              {KeyHonored, "the floor puts mise on the account PATH and the provisioning stage runs `mise install` (macosuser provisioning)"},
 	"model_facts":             {KeyHonored, "composedProviders composes the facts under each route's own, above the dispatch"},
 	"mounts":                  {KeyHonored, "planMacosUserCtxMounts and macosCtxLinks link each entry into $YOLO_CONTEXT_DIR; Unconfined skips only the Seatbelt read/write rule checks (ctxlinks.go)"},

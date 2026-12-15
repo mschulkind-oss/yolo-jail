@@ -1308,6 +1308,25 @@
     Example (~/.config/yolo-jail/config.toml):
       mise_store = "/mnt/nvme2/yolo-mise"
 
+  [bold]scratch_dir[/bold] (string): Mount a dedicated local scratch directory at /scratch.
+    Binds an existing host directory read-write at `/scratch` inside container jails
+    and exports `YOLO_SCRATCH_DIR=/scratch`, providing Tier-2 local scratch that
+    survives jail restarts and can sit on a separate non-btrfs filesystem (such as
+    ext4 or XFS) away from the backed-up workspace.
+    User config ONLY (`yolo config set --user scratch_dir /path/to/dir`; unset with
+    `yolo config unset --user scratch_dir`).  Refused in workspace, workspace-local,
+    per-workspace, pack, or assembled config.
+    Supported on container setups (`podman-self`, `apple-container-self`).  On
+    `seatbelt-self` / `seatbelt-yolo-account` (`macos-user`), a launch warns and
+    mounts nothing; `yolo host` ignores it.  Nested jails and sealed builds do not
+    mount `scratch_dir` and leave `YOLO_SCRATCH_DIR` unset.
+    Path safety: must be an existing directory (never auto-created), absolute
+    (leading `~` allowed), no `:`, canonicalized once via symlink resolution, and
+    must not overlap `$HOME` ancestors, `~/.config/yolo-jail`,
+    `~/.local/share/yolo-jail`, or the workspace.
+    Example (~/.config/yolo-jail/config.toml):
+      scratch_dir = "/mnt/nvme2/yolo-scratch"
+
   [bold]writable_home_dirs[/bold] (array of strings): Extra $HOME paths made writable.
     Each entry is a path relative to /home/agent (no leading /, no "..").  The
     jail's home is mounted read-only except for the dirs yolo manages; an agent

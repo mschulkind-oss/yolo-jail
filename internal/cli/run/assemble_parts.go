@@ -107,6 +107,9 @@ func appleContainerBaseMounts(rt string, runFlags []string, workspace string, in
 	if in.sealed && in.sealedBuildCache != "" {
 		runCmd = append(runCmd, "-v", in.sealedBuildCache+":"+sealedBuildCacheContainerDir)
 	}
+	if !in.sealed && in.scratchDir != "" {
+		runCmd = append(runCmd, "-v", in.scratchDir+":"+paths.ContainerScratchDir)
+	}
 	return runCmd
 }
 
@@ -216,6 +219,9 @@ func podmanBaseMounts(rt string, runFlags []string, workspace string, in *assemb
 	}
 	if in.sealed && in.sealedBuildCache != "" {
 		runCmd = append(runCmd, "-v", in.sealedBuildCache+":"+sealedBuildCacheContainerDir)
+	}
+	if !in.sealed && in.scratchDir != "" {
+		runCmd = append(runCmd, "-v", in.scratchDir+":"+paths.ContainerScratchDir)
 	}
 	return runCmd
 }

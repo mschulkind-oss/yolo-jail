@@ -118,6 +118,10 @@ type assembleInput struct {
 	// (ensureDurableDir), exported as $YOLO_DURABLE_DIR; "" exports nothing. INPUT because
 	// making it creates a directory, which argv assembly must stay free of.
 	durableDir string
+	// scratchDir is the validated canonical host path of user config's `scratch_dir`,
+	// bound read-write at paths.ContainerScratchDir (/scratch) and exported as
+	// $YOLO_SCRATCH_DIR when non-empty and !sealed. Empty when unset or sealed.
+	scratchDir string
 	miseStore  string // _jail_mise_store_dir(), or a sealed build's own (seal.go)
 	// cacheDir is the host side of the jail's ~/.cache: the machine's shared cache
 	// (paths.GlobalCache), or a sealed build's own (seal.go). "" reads as the machine's, which is
@@ -532,6 +536,9 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	// tool to nothing. A container env var, so every exec an attach starts inherits it.
 	if in.durableDir != "" {
 		runCmd = append(runCmd, "-e", durable.EnvVar+"="+in.durableDir)
+	}
+	if !in.sealed && in.scratchDir != "" {
+		runCmd = append(runCmd, "-e", paths.ScratchDirEnv+"="+paths.ContainerScratchDir)
 	}
 	// CLAUDE'S CREDENTIAL STORE, on both container backends (CL-D22, claudesecurestorage.go): the
 	// machine-scope directory the shared dirs above bind, so Claude opens the real file there.

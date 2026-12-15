@@ -2821,6 +2821,25 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		return 1
 	}
 
+	var scratchDir string
+	if !o.Sealed {
+		scratchSetting, scratchErr := config.LoadScratchDir(func(msg string) {
+			out.printf("[yellow]Warning: %s[/yellow]", msg)
+		})
+		if scratchErr == nil && scratchSetting.Set {
+			scratchErr = config.CheckScratchDirBoundaries(scratchSetting.Canonical, o.Workspace)
+		}
+		if scratchErr != nil {
+			out.printf("[bold red]%s[/bold red]", scratchErr.Error())
+			lock.Close()
+			return 1
+		}
+		if scratchSetting.Set {
+			scratchDir = scratchSetting.Canonical
+			out.printf("scratch:     %s → %s [dim](read-write, scratch_dir)[/dim]", scratchDir, paths.ContainerScratchDir)
+		}
+	}
+
 	// L9's host-CAS alias (disk-footprint.md OQ-BF10), decided and
 	// provisioned in the same window and for the same two reasons as the
 	// relocations above: a missing bind source kills the container, and a
@@ -3006,6 +3025,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		treeDirs:             o.patchedTreeDirs(),
 		wsState:              wsState,
 		durableDir:           o.durableJailPath(),
+		scratchDir:           scratchDir,
 		miseStore:            miseStore,
 		cacheDir:             cacheDir,
 		sealed:               o.Sealed,
