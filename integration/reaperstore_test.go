@@ -60,6 +60,12 @@ var reaperStampNames = []string{
 	"last-dev-bundles-reap",
 	"last-loophole-state-reap",
 	"last-captures-reap",
+	"last-pack-trees-reap",
+	"last-host-floor-reap",
+	"last-host-trees-reap",
+	"last-skill-imports-reap",
+	"last-host-archive-reap",
+	"last-sealed-build-cache-reap",
 }
 
 // isolateReaperStore points HOME at a fresh home whose yolo store is private and returns that
