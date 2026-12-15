@@ -327,6 +327,11 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		applied.IOPriority = in.IOPriority
 		applied.ProvisioningFailed = in.ProvisioningFailed
 		in = applied
+	} else if !o.Sealed {
+		in.CaptureBuilds = o.launchCaptureBuildStatuses()
+	}
+	if !o.Sealed {
+		_ = jailcontent.WriteCaptureBuilds(o.Workspace, in.CaptureBuilds)
 	}
 	// Stage built-in guidance from the exact fact sheet decided by this launch/attach. Legacy
 	// callers without a sheet retain the embedded compatibility output.

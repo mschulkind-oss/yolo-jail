@@ -386,26 +386,40 @@ func joinComma(ss []string) string {
 // It preserves fatal-by-default refusals (PF-D81, PF-D82, OQ-PPX3, PD-NF1): a failed build or
 // patch series never reports a prior cached build as active unless an explicit recovery hatch
 // covers it (or an `agent_updates`/walk-back hold or unreachable-upstream serving applies).
-type captureBuildStatus struct {
-	Key             string `json:"key"`
-	Pack            string `json:"pack"`
-	Name            string `json:"name"`
-	Kind            string `json:"kind"`
-	Source          string `json:"source"`
-	ActiveSHA       string `json:"active_sha"`
-	ActiveLabel     string `json:"active_label,omitempty"`
-	RequestedSHA    string `json:"requested_sha"`
-	RequestedLabel  string `json:"requested_label,omitempty"`
-	Status          string `json:"status"`
-	Hatch           string `json:"hatch,omitempty"`
-	Fallback        string `json:"fallback,omitempty"`
-	BuildLog        string `json:"build_log,omitempty"`
-	BuildLogSummary string `json:"build_log_summary,omitempty"`
+type captureBuildStatus = jailcontent.CaptureBuildStatus
+
+func inJailWorkspaceRoot() string {
+	if ws := os.Getenv("YOLO_DARWIN_WORKSPACE"); ws != "" {
+		return ws
+	}
+	if ws := os.Getenv("YOLO_WORKSPACE"); ws != "" {
+		return ws
+	}
+	if ws, ok := resolveWorkspaceRoot(); ok {
+		return ws
+	}
+	return ""
+}
+
+func collectInJailCaptureBuildStatuses() []captureBuildStatus {
+	ws := inJailWorkspaceRoot()
+	if ws == "" {
+		return nil
+	}
+	builds, err := jailcontent.ReadCaptureBuilds(ws)
+	if err != nil {
+		return nil
+	}
+	return builds
 }
 
 // collectCaptureBuildStatuses inspects every configured fork and patched/captured extension
 // from the user-scope host pack selection without mutating check records, locks, or running git.
+// Inside a jail it reads the launch-recorded <workspace>/.yolo/capture-builds.json instead.
 func collectCaptureBuildStatuses() []captureBuildStatus {
+	if config.InJail() {
+		return collectInJailCaptureBuildStatuses()
+	}
 	sel := selectConfiguredHostPacks()
 	if len(sel.packs) == 0 {
 		return nil

@@ -250,6 +250,10 @@ type BriefingInput struct {
 	// of the same identity: the pointer then names the skill without a path. The run pipeline sets
 	// it per destination.
 	MechanicsSkillPath string `json:"-"`
+
+	// CaptureBuilds records the fork and patched/captured-extension build status decided for
+	// this launch. Non-current entries surface a 1-line notice in the briefing.
+	CaptureBuilds []CaptureBuildStatus
 }
 
 // configName is the workspace config file name the briefing names (BriefingInput.ConfigName).
@@ -523,6 +527,7 @@ func briefingAlerts(in BriefingInput, v briefingView) []string {
 	// An acknowledged attach's account of the jail it entered, beside provisioning's: both say the
 	// environment is not what it should be, and both are absent in the common case.
 	lines = append(lines, attachSkewSection(in.AttachSkew)...)
+	lines = append(lines, captureBuildsAlertSection(in.CaptureBuilds)...)
 	// The handoff, if one was handed over for this launch: a one-time transition task, surfaced
 	// once (the run pipeline consumes the pointer once this briefing is written, so it never
 	// returns as a stale task). "Handed over" rather than "the host agent handed over": a jail

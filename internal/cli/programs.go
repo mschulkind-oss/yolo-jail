@@ -173,6 +173,16 @@ func programsLs(args []string, out, errw io.Writer, color bool) int {
 	for _, m := range rep.Malformed {
 		pr.Printf("  [yellow]unparseable install record:[/yellow] %s", m)
 	}
+	if builds := collectInJailCaptureBuildStatuses(); len(builds) > 0 {
+		pr.Printf("")
+		pr.Printf("[bold]Capture builds[/bold] — forks and patched/captured extensions in this jail")
+		for _, b := range builds {
+			pr.Printf("  %s", formatCaptureBuildHuman(b))
+			if line := formatCaptureBuildLogLine(b); line != "" {
+				pr.Printf("    %s", line)
+			}
+		}
+	}
 	return 0
 }
 
