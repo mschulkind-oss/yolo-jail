@@ -30,6 +30,94 @@ type AuthServiceConfig struct {
 	Audience              string
 }
 
+// ClientSecretSource returns the host-only client_secret source for this service.
+func (c AuthServiceConfig) ClientSecretSource() mcpauth.ClientSecretSource {
+	return mcpauth.ClientSecretSource{
+		File:    c.ClientSecretFile,
+		Command: append([]string(nil), c.ClientSecretCommand...),
+	}
+}
+
+// ReadAuthServices parses all user-scope [auth_services.<name>] registrations from userCfg.
+func ReadAuthServices(userCfg *jsonx.OrderedMap) (map[string]AuthServiceConfig, error) {
+	out := map[string]AuthServiceConfig{}
+	if userCfg == nil {
+		return out, nil
+	}
+	raw, present := userCfg.Get("auth_services")
+	if !present || raw == nil {
+		return out, nil
+	}
+	services, ok := asMap(raw)
+	if !ok {
+		return nil, fmt.Errorf("config.auth_services: expected an object")
+	}
+	for _, name := range services.Keys() {
+		entryRaw, _ := services.Get(name)
+		if entryRaw == nil {
+			continue
+		}
+		svc, ok := asMap(entryRaw)
+		if !ok {
+			return nil, fmt.Errorf("config.auth_services.%s: expected an object", name)
+		}
+		cfg := AuthServiceConfig{Name: name}
+		cfg.Type, _ = asStr(getOr(svc, "type", ""))
+		cfg.Issuer, _ = asStr(getOr(svc, "issuer", ""))
+		cfg.AuthorizationEndpoint, _ = asStr(getOr(svc, "authorization_endpoint", ""))
+		cfg.TokenEndpoint, _ = asStr(getOr(svc, "token_endpoint", ""))
+		cfg.ClientID, _ = asStr(getOr(svc, "client_id", ""))
+		cfg.ClientSecretFile, _ = asStr(getOr(svc, "client_secret_file", ""))
+		if rawCmd, ok := svc.Get("client_secret_command"); ok {
+			if items, ok := asList(rawCmd); ok {
+				for _, item := range items {
+					if s, ok := asStr(item); ok {
+						cfg.ClientSecretCommand = append(cfg.ClientSecretCommand, s)
+					}
+				}
+			}
+		}
+		if rawScopes, ok := svc.Get("scopes"); ok {
+			if items, ok := asList(rawScopes); ok {
+				for _, item := range items {
+					if s, ok := asStr(item); ok {
+						cfg.Scopes = append(cfg.Scopes, s)
+					}
+				}
+			}
+		}
+		if rawParams, ok := svc.Get("extra_auth_params"); ok {
+			if params, ok := asMap(rawParams); ok {
+				cfg.ExtraAuthParams = make(map[string]string, len(params.Keys()))
+				for _, k := range params.Keys() {
+					if v, ok := asStr(getOr(params, k, "")); ok {
+						cfg.ExtraAuthParams[k] = v
+					}
+				}
+			}
+		}
+		if rawPort, ok := svc.Get("callback_port"); ok {
+			if port, ok := pyInt(rawPort); ok {
+				cfg.CallbackPort = int(port)
+			}
+		}
+		cfg.Resource, _ = asStr(getOr(svc, "resource", ""))
+		cfg.Audience, _ = asStr(getOr(svc, "audience", ""))
+		out[name] = cfg
+	}
+	return out, nil
+}
+
+// ReadAuthService returns the named [auth_services.<name>] registration from userCfg.
+func ReadAuthService(userCfg *jsonx.OrderedMap, name string) (AuthServiceConfig, bool, error) {
+	services, err := ReadAuthServices(userCfg)
+	if err != nil {
+		return AuthServiceConfig{}, false, err
+	}
+	cfg, ok := services[name]
+	return cfg, ok, nil
+}
+
 func authServicesProjectRefusal(name string) string {
 	target := "auth_services.<name>"
 	if name != "" {

@@ -244,7 +244,11 @@ func (c TokenClient) RefreshWithParams(ctx context.Context, d Discovery, p Refre
 	if p.Audience != "" {
 		form.Set("audience", p.Audience)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.TokenEndpoint, strings.NewReader(form.Encode()))
+	return c.postTokenForm(ctx, d.TokenEndpoint, form)
+}
+
+func (c TokenClient) postTokenForm(ctx context.Context, tokenEndpoint string, form url.Values) (Tokens, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return Tokens{}, &RefreshError{Definitive: true, Reason: "cannot build the token request"}
 	}
