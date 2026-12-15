@@ -212,7 +212,7 @@ func Classify(key string, ctx Context) (Row, error) {
 		} else {
 			row.Reason = "live mount delivery was not proved for this launch"
 		}
-	case "brokered", "call_roots", "scopes", "contexts", "artifact_catalogs", "artifacts":
+	case "brokered", "call_roots", "scopes", "contexts":
 		if ctx.Backend == AppleContainer {
 			row.Reason = "no broker runs in this jail"
 		} else if ctx.LiveScope {
