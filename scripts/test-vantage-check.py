@@ -5,6 +5,7 @@ The defect: vantage-check exits with its stdout pipe left O_NONBLOCK, and `just 
 it in parallel with `go test` on one pipe, so go test's output for a failing package was cut
 short with EAGAIN and CI showed a bare FAIL with no failing test named.
 """
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import json
 import os
@@ -53,24 +54,39 @@ def run_wrapper(status: int, extra_env: dict[str, str] | None = None):
             env.update(extra_env)
         r, w = os.pipe()
         in_r, in_w = os.pipe()
-        try:
-            # The write end of the stdin pipe is never used; close it so only the wrapper holds
-            # the read end.
-            os.close(in_w)
-            proc = subprocess.Popen(["sh", str(WRAPPER), "CHANGELOG.md"],
-                                    stdin=in_r, stdout=w, stderr=w, env=env)
-            rc = proc.wait()
-            nonblocking = bool(fcntl.fcntl(w, fcntl.F_GETFL) & os.O_NONBLOCK)
-            stdin_nonblocking = bool(fcntl.fcntl(in_r, fcntl.F_GETFL) & os.O_NONBLOCK)
-        finally:
-            os.close(w)
-            os.close(in_r)
-        with os.fdopen(r, "rb") as reader:
-            out = reader.read().decode()
+        os.close(in_w)
+        # Keep w for the flag check, but drain concurrently: waiting first can
+        # block the child on a full pipe. Closing w lets the reader reach EOF.
+        with os.fdopen(r, "rb") as reader, ThreadPoolExecutor(1) as pool:
+            try:
+                output = pool.submit(reader.read)
+                rc = subprocess.call(["sh", str(WRAPPER), "CHANGELOG.md"],
+                                     stdin=in_r, stdout=w, stderr=w, env=env)
+                nonblocking = bool(fcntl.fcntl(w, fcntl.F_GETFL) & os.O_NONBLOCK)
+                stdin_nonblocking = bool(fcntl.fcntl(in_r, fcntl.F_GETFL) & os.O_NONBLOCK)
+            finally:
+                os.close(w)
+                os.close(in_r)
+            out = output.result().decode()
     return rc, out, nonblocking, stdin_nonblocking
 
 
 class WrapperTest(unittest.TestCase):
+    def test_wrapper_drains_output_larger_than_a_pipe(self):
+        # Run in a separate process so a wait-before-read deadlock fails this test
+        # instead of hanging the entire gate. The timeout is only a hang guard.
+        probe = '''
+import runpy, sys
+run = runpy.run_path(sys.argv[1])["run_wrapper"]
+run.__globals__["FAKE_UVX"] = run.__globals__["FAKE_UVX"].replace(
+    "for fd in", "print('x' * (2 ** 21), flush=True)\\nfor fd in")
+rc, out, stdout_flag, stdin_flag = run(3)
+assert rc == 3 and out.startswith('x' * (2 ** 21)) and 'fake vantage-check:' in out
+assert not stdout_flag and not stdin_flag
+'''
+        subprocess.run([sys.executable, '-c', probe, str(Path(__file__).resolve())],
+                       check=True, timeout=30)
+
     def test_the_shared_pipe_stays_blocking(self):
         rc, out, nonblocking, stdin_nonblocking = run_wrapper(0)
         self.assertEqual(rc, 0, out)
