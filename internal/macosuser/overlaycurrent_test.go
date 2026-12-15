@@ -157,7 +157,7 @@ func TestALaunchStagesTheOverlayOnlyWhenItsStagedCopyIsStale(t *testing.T) {
 			}
 			copied := false
 			for _, r := range rec {
-				if strings.HasPrefix(r, "run:"+cpBin+" "+cpCloneTree+" "+o.HostHomeOverlay.Tree+" ") {
+				if strings.HasPrefix(r, "copytree:"+o.HostHomeOverlay.Tree+"->") {
 					copied = true
 				}
 			}

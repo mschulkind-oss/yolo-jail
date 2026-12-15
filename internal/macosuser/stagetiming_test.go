@@ -6,6 +6,7 @@ package macosuser
 // release. Each runs through RunMacosUser itself, so deleting a span at its call site fails here.
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -111,11 +112,11 @@ func TestAFailedStageCommandEndsItsGroupsSpan(t *testing.T) {
 	ws := "/Users/Shared/yolo/proj"
 	o := stageTimingOpts(t, ws)
 	o.JailDaemons = JailDaemons{}
-	d.Run = func(argv []string) int {
-		if len(argv) > 1 && argv[0] == cpBin && argv[1] == cpCloneTree && strings.HasPrefix(argv[2], o.HostHomeOverlay.Tree) {
-			return 1
+	d.CopyTree = func(src, dst string) error {
+		if strings.HasPrefix(src, o.HostHomeOverlay.Tree) {
+			return errors.New("boom")
 		}
-		return 0
+		return nil
 	}
 	log, events := recordingLog()
 	d.Perf = log

@@ -76,6 +76,12 @@ type RunPlan struct {
 	// decides on it, and a plan whose two lists differ in length times its commands as
 	// "commands" (stageStep).
 	StageCommandSteps []string
+	// HomeOverlaySource and HomeOverlayStageDst are the host-side overlay tree and `.new`
+	// staging destination that copyTree populates in-process during the home_overlay step
+	// before HomeOverlayCopyBeforeIndex in StageCommands (MSO-D3).
+	HomeOverlaySource          string
+	HomeOverlayStageDst        string
+	HomeOverlayCopyBeforeIndex int
 	// PackRoot is the sealed staged pack tree this session's bootstrap renders
 	// from (YOLO_PACK_ROOT in BootstrapArgv), or "" when the launch staged no packs.
 	PackRoot string
@@ -1102,8 +1108,14 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	stageStep("pack_tree", StagePackCommands(hostPackRoot, cname, ""))
 	// An overlay whose sealed staged copy is already this one (HomeOverlay.StagedCurrent) stages
 	// nothing: the copy, seal and swap of an unchanged tree were most of an unchanged relaunch.
-	if !hostHomeOverlay.StagedCurrent {
-		stageStep("home_overlay", StageHomeOverlayCommands(hostHomeOverlay.Tree, cname, ""))
+	homeOverlaySource, homeOverlayStageDst := "", ""
+	homeOverlayCopyBeforeIndex := -1
+	if !hostHomeOverlay.StagedCurrent && hostHomeOverlay.Tree != "" {
+		stageStep("home_overlay", StageHomeOverlayPrepareCommands(hostHomeOverlay.Tree, cname, ""))
+		homeOverlaySource = hostHomeOverlay.Tree
+		homeOverlayStageDst = StagedHomeOverlay(cname, "") + ".new"
+		homeOverlayCopyBeforeIndex = len(stageCommands)
+		stageStep("home_overlay", StageHomeOverlayFinishCommands(hostHomeOverlay.Tree, cname, ""))
 	}
 	// THE CONTEXT DIR, with the composed tree in it when there is one and a host-owned link per
 	// delivered context mount (ctxlinks.go). The links ride the same `.new`-then-swap as the
@@ -1267,14 +1279,17 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 		// Binary first, then the pack trees, then the content overlay, then the context
 		// tree: all four are prerequisites of the bootstrap the caller runs immediately
 		// after this list, and the binary is the one that fails most cheaply.
-		StageCommands:     stageCommands,
-		StageCommandSteps: stageSteps,
-		PackRoot:          packRoot,
-		CtxRoot:           ctxRoot,
-		ContextDir:        contextDir,
-		TapProgramsDir:    tapProgramsRoot,
-		ContextLinks:      ctxLinks,
-		ContextPreflight:  ContextPreflight(runAs, ctxLinks),
+		StageCommands:              stageCommands,
+		StageCommandSteps:          stageSteps,
+		HomeOverlaySource:          homeOverlaySource,
+		HomeOverlayStageDst:        homeOverlayStageDst,
+		HomeOverlayCopyBeforeIndex: homeOverlayCopyBeforeIndex,
+		PackRoot:                   packRoot,
+		CtxRoot:                    ctxRoot,
+		ContextDir:                 contextDir,
+		TapProgramsDir:             tapProgramsRoot,
+		ContextLinks:               ctxLinks,
+		ContextPreflight:           ContextPreflight(runAs, ctxLinks),
 		// A copied pack `mount` occupies its path as a copied host file does, so the plan's own
 		// re-siting (contextLinkProblems) refuses a link at, inside or around either.
 		ContextOccupied: ContextOccupied(append(append([]string(nil), hostCtx.Delivered...),

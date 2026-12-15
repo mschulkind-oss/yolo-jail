@@ -35,14 +35,22 @@ func TestRunPlanStagesAndNamesTheHomeOverlay(t *testing.T) {
 	plan := planWithOverlay(t, hostOverlayTree)
 
 	want := StagedHomeOverlay(cnameFor("/Users/Shared/yolo/proj", ""), "")
-	var staged bool
+	if plan.HomeOverlaySource != hostOverlayTree || plan.HomeOverlayStageDst != want+".new" {
+		t.Errorf("plan home overlay copy = (%q -> %q), want (%q -> %q)",
+			plan.HomeOverlaySource, plan.HomeOverlayStageDst, hostOverlayTree, want+".new")
+	}
+	var sealed, swapped bool
 	for _, cmd := range plan.StageCommands {
-		if strings.Join(cmd, " ") == cpBin+" "+cpCloneTree+" "+hostOverlayTree+" "+want+".new" {
-			staged = true
+		joined := strings.Join(cmd, " ")
+		if joined == chmodBin+" -R "+sealTreeMode+" "+want+".new" {
+			sealed = true
+		}
+		if joined == mvBin+" -f "+want+".new "+want {
+			swapped = true
 		}
 	}
-	if !staged {
-		t.Errorf("no command copies the composed overlay to %s:\n%v", want, plan.StageCommands)
+	if !sealed || !swapped {
+		t.Errorf("home overlay finish commands missing seal=%v swap=%v:\n%v", sealed, swapped, plan.StageCommands)
 	}
 	if !anyHasPrefix(plan.BootstrapArgv, "YOLO_DARWIN_HOME_OVERLAY=") {
 		t.Errorf("the bootstrap is never told where the overlay is:\n%v", plan.BootstrapArgv)
@@ -68,6 +76,9 @@ func TestRunPlanStagesAndNamesTheHomeOverlay(t *testing.T) {
 func TestRunPlanOmitsTheOverlayWhenThereIsNothingToDeliver(t *testing.T) {
 	plan := planWithOverlay(t, "")
 
+	if plan.HomeOverlaySource != "" || plan.HomeOverlayStageDst != "" {
+		t.Errorf("plan staged an overlay that does not exist: (%q -> %q)", plan.HomeOverlaySource, plan.HomeOverlayStageDst)
+	}
 	for _, cmd := range plan.StageCommands {
 		if strings.Contains(strings.Join(cmd, " "), homeOverlayLeaf) {
 			t.Errorf("staged an overlay that does not exist: %v", cmd)

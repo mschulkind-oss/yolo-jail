@@ -47,6 +47,12 @@ func mockDeps(rec *[]string) Deps {
 			}
 			return 0
 		},
+		CopyTree: func(src, dst string) error {
+			if rec != nil {
+				*rec = append(*rec, "copytree:"+src+"->"+dst)
+			}
+			return nil
+		},
 		RunBash: func(s string) int {
 			if rec != nil {
 				*rec = append(*rec, "bash:"+s)
@@ -122,6 +128,13 @@ func fixtureStateDeps(t *testing.T, state string, rec *[]string, fail func([]str
 		t.Fatal(err)
 	}
 	d.SelfExe = func() string { return exe }
+	d.CopyTree = func(src, dst string) error {
+		mapped := strings.ReplaceAll(dst, stateDir, state)
+		if rec != nil {
+			*rec = append(*rec, "copytree:"+src+"->"+mapped)
+		}
+		return copyTree(src, mapped)
+	}
 	d.Run = func(argv []string) int {
 		original := append([]string(nil), argv...)
 		joined := strings.Join(original, " ")

@@ -391,7 +391,25 @@ func StagedHomeOverlay(cname, sd string) string {
 // forever. The copy is sealed before the rename, and a sealed tree is unsealed before it is
 // removed (unsealCommands). The rename stays within one parent, so it needs no write on the
 // sealed directory it moves (a directory moved to ANOTHER parent does, for its `..`).
-func StageHomeOverlayCommands(hostOverlay, cname, sd string) [][]string {
+// StageHomeOverlayPrepareCommands returns the host-run commands that prepare the
+// home-overlay staging category dir and remove any leftover `.new` sibling before copyTree
+// populates <dst>.new (MSO-D3).
+func StageHomeOverlayPrepareCommands(hostOverlay, cname, sd string) [][]string {
+	if hostOverlay == "" {
+		return nil
+	}
+	if sd == "" {
+		sd = stateDir
+	}
+	tmp := StagedHomeOverlay(cname, sd) + ".new"
+	cmds := categoryDirCommands(filepath.Join(sd, homeOverlayLeaf))
+	return append(cmds, removeSealedCommands(tmp)...)
+}
+
+// StageHomeOverlayFinishCommands returns the host-run commands that seal <dst>.new, drop the
+// old overlay's manifest, remove the old overlay, and atomically rename <dst>.new into place
+// after copyTree populates <dst>.new (MSO-D3).
+func StageHomeOverlayFinishCommands(hostOverlay, cname, sd string) [][]string {
 	if hostOverlay == "" {
 		return nil
 	}
@@ -400,20 +418,29 @@ func StageHomeOverlayCommands(hostOverlay, cname, sd string) [][]string {
 	}
 	dst := StagedHomeOverlay(cname, sd)
 	tmp := dst + ".new"
-	cmds := categoryDirCommands(filepath.Join(sd, homeOverlayLeaf))
-	cmds = append(cmds, removeSealedCommands(tmp)...)
-	cmds = append(cmds,
-		[]string{cpBin, cpCloneTree, hostOverlay, tmp},
-		[]string{chmodBin, "-R", sealTreeMode, tmp},
-	)
-	// THE OLD COPY'S DESTINATION LIST GOES BEFORE THE REST OF IT: the list carries the digest
-	// HomeOverlayStagedCurrent trusts, and an `rm -rf` interrupted part way must not leave that
-	// digest beside a gutted tree for a later launch with the same digest to deliver.
-	// Only the root needs its write bit for that, and a link at dst is never followed.
-	cmds = append(cmds, []string{shBin, "-c", dropListScript, dropListScriptName, dst,
-		entrypoint.HomeOverlayManifestName})
+	cmds := [][]string{
+		{chmodBin, "-R", sealTreeMode, tmp},
+		// THE OLD COPY'S DESTINATION LIST GOES BEFORE THE REST OF IT: the list carries the digest
+		// HomeOverlayStagedCurrent trusts, and an `rm -rf` interrupted part way must not leave that
+		// digest beside a gutted tree for a later launch with the same digest to deliver.
+		// Only the root needs its write bit for that, and a link at dst is never followed.
+		{shBin, "-c", dropListScript, dropListScriptName, dst, entrypoint.HomeOverlayManifestName},
+	}
 	cmds = append(cmds, removeSealedCommands(dst)...)
 	return append(cmds, []string{mvBin, "-f", tmp, dst})
+}
+
+func StageHomeOverlayCommands(hostOverlay, cname, sd string) [][]string {
+	if hostOverlay == "" {
+		return nil
+	}
+	if sd == "" {
+		sd = stateDir
+	}
+	tmp := StagedHomeOverlay(cname, sd) + ".new"
+	cmds := StageHomeOverlayPrepareCommands(hostOverlay, cname, sd)
+	cmds = append(cmds, []string{cpBin, cpCloneTree, hostOverlay, tmp})
+	return append(cmds, StageHomeOverlayFinishCommands(hostOverlay, cname, sd)...)
 }
 
 // HomeOverlayStagedCurrent reports whether this session's sealed staged copy (StagedHomeOverlay)

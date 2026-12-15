@@ -63,6 +63,10 @@ type Deps struct {
 	// started has exited and been reaped, which is what proves a pack-tree writer has stopped
 	// (packtreeproof.go).
 	Run func(argv []string) int
+	// CopyTree copies a host directory tree (using APFS clonefile(2) on darwin with regular-copy
+	// fallback) to the staging `.new` destination during the home_overlay stage step (MSO-D3).
+	// nil uses copyTree directly.
+	CopyTree func(src, dst string) error
 	// RunCapture runs argv with stdin inherited and its stdout and stderr captured together,
 	// returning them with the returncode: for a check whose output the user needs only when it
 	// fails (setup's visudo checks). nil runs argv through Run instead, its output uncaptured.
@@ -1765,6 +1769,24 @@ func runStageCommands(deps Deps, out printer, opts Options, plan RunPlan, packTr
 	defer func() { span.End() }()
 	var granted []string
 	for i, cmd := range plan.StageCommands {
+		if plan.HomeOverlaySource != "" && i == plan.HomeOverlayCopyBeforeIndex {
+			if step := plan.stageStep(i); step != open {
+				span.End()
+				span, open = deps.Perf.Span("macos_user.stage."+step), step
+			}
+			copyFn := deps.CopyTree
+			if copyFn == nil {
+				copyFn = copyTree
+			}
+			if err := copyFn(plan.HomeOverlaySource, plan.HomeOverlayStageDst); err != nil {
+				span.End()
+				if rc, ending := deps.ending(); ending {
+					return rc, false
+				}
+				out.printf("[bold red]Could not stage home overlay (%v).[/bold red]", err)
+				return 1, false
+			}
+		}
 		if target, ok := grantTarget(cmd); ok {
 			granted = append(granted, target)
 			if opts.SkipGrant != nil && opts.SkipGrant(target) {
@@ -2677,6 +2699,7 @@ func RealDeps(runProxy func(argv []string) int, materialize func(repoRoot string
 		Getenv:              os.Getenv,
 		HostUser:            hostUserReal,
 		Run:                 runReal,
+		CopyTree:            copyTree,
 		RunCapture:          runCaptureReal,
 		RunRecorded:         runRecordedReal,
 		RunBash:             runBashReal,
