@@ -28,7 +28,7 @@ func shippedPerSetupState(t *testing.T, pack string) []packdecl.PerSetupState {
 // paths are relative to the state directory, so omp's `agent.db` is `agent/agent.db` under `.oh-omp`.
 func TestShippedPacksCarveOutTheirInstalls(t *testing.T) {
 	want := map[string][]packdecl.PerSetupState{
-		"pi": {{Dir: ".pi", Paths: []string{"agent/npm", "agent/git", "agent/bin", "agent/tools"}}},
+		"pi": {{Dir: ".pi", Paths: []string{"agent/npm", "agent/git", "agent/bin", "agent/tools", "agent/yolo-patched"}}},
 		"copilot": {{Dir: ".copilot", Paths: []string{
 			"session-store.db", "session-store.db-wal", "session-store.db-shm"}}},
 		"omp": {{Dir: ".oh-omp", Paths: []string{

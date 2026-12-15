@@ -735,8 +735,14 @@ func preparePackFilesReporting(packs []*packload.Pack, trees map[string]string, 
 	}
 
 	// Retire first, so a contribution changing shape at one destination can recreate the
-	// right target below.
+	// right target below. Also prune stale pre-manifest empty mountpoint directories (or
+	// unified-home symlinks to them) left behind in built-tree parent directories when an
+	// extension is removed.
 	retired = retirePackFileMountpoints(wsState, previous, current)
+	if stale := retireStaleBuiltTreeSiblings(wsState, packs, current, rt); len(stale) > 0 {
+		retired = append(retired, stale...)
+		sort.Strings(retired)
+	}
 
 	next := &packFilesMountpointManifest{
 		Version: previous.Version,
@@ -775,10 +781,13 @@ func preparePackFilesReporting(packs []*packload.Pack, trees map[string]string, 
 			continue
 		}
 		// Migration from the pre-manifest implementation: crun created zero-byte file
-		// targets inside writable overlays. A non-empty source over an existing empty
-		// regular file is the one old shape that is strong enough to adopt; directories
-		// and non-empty files may be the user's and remain unowned.
+		// targets and empty directory mountpoints inside writable overlays. Adopt an
+		// existing empty regular file (for a non-empty file source) or an existing empty
+		// directory (for a dir mount) so removing the pack later cleanly retires it;
+		// non-empty files and non-empty directories may be the user's and remain unowned.
 		if kind == "file" && fileIsEmptyRegular(dest) && !fileIsEmptyRegular(t.Src) {
+			next.Entries[rel] = owned
+		} else if kind == "dir" && packFilesMountpointUnchanged(dest, packFilesMountpoint{Kind: "dir"}) {
 			next.Entries[rel] = owned
 		}
 	}
@@ -841,6 +850,102 @@ func retirePackFileMountpoints(wsState string, previous *packFilesMountpointMani
 			}
 		}
 		delete(previous.Entries, rel)
+	}
+	sort.Strings(retired)
+	return retired
+}
+
+// retireStaleBuiltTreeSiblings cleans up leftover mountpoints inside directories that host
+// built-tree (`c.IsBuiltTree()`) pack extensions when one extension is removed from config.
+// For each parent directory (strictly beneath a state dir) that holds at least one built-tree
+// destination of the selected packs, any unclaimed sibling that is either (a) an empty regular
+// directory (a pre-manifest mountpoint scaffold) or (b) a symlink pointing into
+// /workspace/.yolo/unified-home/ (laid by an earlier launch's unifyHome before the parent dir
+// was kept per-setup) is removed beneath wsState's os.Root without following symlinks.
+// Non-empty directories, regular files, and any other symlinks are never touched.
+func retireStaleBuiltTreeSiblings(wsState string, packs []*packload.Pack, current map[string]packFilesMountpointTarget, rt string) (retired []string) {
+	if rt == "macos-user" || len(packs) == 0 {
+		return nil
+	}
+	writable := packload.WritableDirs(packs)
+	if len(writable) == 0 {
+		return nil
+	}
+	parents := map[string]bool{}
+	for _, p := range packs {
+		if p == nil || p.Decl == nil {
+			continue
+		}
+		for _, c := range p.Decl.Contributions() {
+			if c.Kind != packdecl.KindFiles || c.HostOnly || !c.IsBuiltTree() || c.Into == "" {
+				continue
+			}
+			rel, ok := packFilesWorkspaceRel(c.Into, writable, rt)
+			if !ok {
+				continue
+			}
+			parent := filepath.ToSlash(filepath.Dir(rel))
+			// Require strictly beneath the state dir (e.g. "pi/agent/yolo-patched", never "pi" or ".").
+			if parent == "." || parent == "" || !strings.Contains(parent, "/") {
+				continue
+			}
+			parents[parent] = true
+		}
+	}
+	if len(parents) == 0 {
+		return nil
+	}
+	overlay, err := openExistingStateRoot(wsState)
+	if err != nil {
+		return nil
+	}
+	defer overlay.Close()
+
+	unifiedPrefix := jailUnifiedHome + "/"
+	for parent := range parents {
+		if !safePackFilesManifestRel(parent) {
+			continue
+		}
+		pinfo, err := overlay.Lstat(parent)
+		if err != nil || pinfo.Mode()&os.ModeSymlink != 0 || !pinfo.IsDir() {
+			continue
+		}
+		f, err := overlay.Open(parent)
+		if err != nil {
+			continue
+		}
+		entries, err := f.ReadDir(-1)
+		_ = f.Close()
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			childRel := filepath.ToSlash(filepath.Join(parent, entry.Name()))
+			if _, claimed := current[childRel]; claimed {
+				continue
+			}
+			if !safePackFilesManifestRel(childRel) {
+				continue
+			}
+			cinfo, err := overlay.Lstat(childRel)
+			if err != nil {
+				continue
+			}
+			if cinfo.Mode()&os.ModeSymlink != 0 {
+				target, rerr := os.Readlink(filepath.Join(wsState, filepath.FromSlash(childRel)))
+				if rerr == nil && strings.HasPrefix(target, unifiedPrefix) {
+					if overlay.Remove(childRel) == nil {
+						retired = append(retired, childRel)
+					}
+				}
+				continue
+			}
+			if packFilesMountpointUnchangedBeneath(overlay, childRel, packFilesMountpoint{Kind: "dir"}) {
+				if overlay.Remove(childRel) == nil {
+					retired = append(retired, childRel)
+				}
+			}
+		}
 	}
 	sort.Strings(retired)
 	return retired

@@ -49,7 +49,7 @@ session_homes = [{ dir = ".pi/agent", env = "PI_CODING_AGENT_DIR", shared = ["au
 # child of ~/.pi is shared across the workspace's setups (sessions among them). These are installs
 # a setup builds for its own platform: a Linux and a macOS node_modules, a git checkout, a native
 # binary must never be one directory.
-per_setup_state = [{ dir = ".pi", paths = ["agent/npm", "agent/git", "agent/bin", "agent/tools"] }]
+per_setup_state = [{ dir = ".pi", paths = ["agent/npm", "agent/git", "agent/bin", "agent/tools", "agent/yolo-patched"] }]
 
 # Host-side `yolo check` advisory minimum (docs/reference/mcp-configuration.md MC-D1): pi gained
 # its built-in MCP client reading ~/.pi/agent/mcp.json in 0.99.0.

@@ -160,6 +160,22 @@ func stayPaths(packs []*packload.Pack) map[string][]string {
 					}
 				}
 			}
+			// Built-tree extension parent directories (e.g. `.pi/agent/yolo-patched`) hold per-setup
+			// mountpoints/overlays, never shared user data: keep the parent directory itself in the
+			// slice so removing one extension never migrates its leftover mountpoint into unified-home.
+			for _, c := range p.Decl.Contributions() {
+				if c.Kind != packdecl.KindFiles || !c.IsBuiltTree() || c.Into == "" {
+					continue
+				}
+				rel := strings.Trim(filepath.ToSlash(c.Into), "/")
+				if !strings.HasPrefix(rel, d+"/") {
+					continue
+				}
+				sub := strings.TrimPrefix(rel, d+"/")
+				if parent := path.Dir(sub); parent != "." && parent != "" {
+					add(parent)
+				}
+			}
 			// UHP-D27: the pack's session-home root, `<dir>/.yolo-sessions` when the declared
 			// directory is the state dir, else `<parent(dir)>/.yolo-sessions`.
 			for _, h := range p.Decl.SessionHomes() {
