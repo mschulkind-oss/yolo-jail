@@ -13,6 +13,13 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
+// WithheldAuthService records an mcp_servers.<server> entry whose auth_service binding
+// was withheld from this launch because the workspace lacks a grant (GS-D4 §6).
+type WithheldAuthService struct {
+	Server  string `json:"server"`
+	Service string `json:"service"`
+}
+
 // Share is an immutable, host-produced instruction for one launch's selected replicas.
 // It carries keys and declarations, never OAuth credentials or agent-written paths.
 type Share struct {
@@ -27,9 +34,10 @@ type Share struct {
 	Replicas  []Replica `json:"replicas"`
 	// Once lists the user's `sign_in = "once"` servers, and Sources the machine-wide agent
 	// stores their sign-ins are adopted from and written back to (MA-D17).
-	Once    []OnceServer      `json:"once,omitempty"`
-	Sources []Source          `json:"sources,omitempty"`
-	SignIn  *mcpsignin.Launch `json:"sign_in,omitempty"`
+	Once                 []OnceServer          `json:"once,omitempty"`
+	WithheldAuthServices []WithheldAuthService `json:"withheld_auth_services,omitempty"`
+	Sources              []Source              `json:"sources,omitempty"`
+	SignIn               *mcpsignin.Launch     `json:"sign_in,omitempty"`
 }
 
 // KeychainSource identifies a macOS Keychain generic-password item holding an agent's store.

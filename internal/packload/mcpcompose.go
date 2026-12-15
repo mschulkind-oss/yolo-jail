@@ -126,6 +126,9 @@ func ComposeMCPServers(user *jsonx.OrderedMap, packs []*Pack, home string) *json
 			out.Set(name, jsonx.DeepCopy(v)) // malformed; the config validator reported it
 			continue
 		}
+		// auth_service is a host-only binding to [auth_services.<name>]; strip it before
+		// derive.lua renders agent configs (GS-D4).
+		u.Delete("auth_service")
 		if cur, seen := out.Get(name); seen {
 			if pm, isMap := cur.(*jsonx.OrderedMap); isMap {
 				mergeMCPEntry(pm, u)

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
@@ -39,6 +40,31 @@ type HeaderRefusal struct {
 
 func (r *HeaderRefusal) Error() string { return r.Message }
 
+var serviceHeaderToken = defaultServiceHeaderToken
+
+func defaultServiceHeaderToken(ctx context.Context, service string) (string, error) {
+	userCfg, err := config.UserScopeConfig(true, func(string) {})
+	if err != nil {
+		return "", fmt.Errorf("mcp-auth: cannot read user config for auth_service %q: %w", service, err)
+	}
+	svcCfg, ok, err := config.ReadAuthService(userCfg, service)
+	if err != nil {
+		return "", fmt.Errorf("mcp-auth: cannot read auth_service %q: %w", service, err)
+	}
+	if !ok {
+		return "", fmt.Errorf("mcp-auth: [auth_services.%s] is not registered in user config; register it with `yolo config set auth_services.%s.type oauth2 --user`", service, service)
+	}
+	custody, err := mcpauth.NewServiceCustodyStore(paths.ServiceAuthDir())
+	if err != nil {
+		return "", err
+	}
+	broker := &mcpauth.ServiceBroker{
+		Custody: custody,
+		Client:  mcpauth.TokenClient{},
+	}
+	return broker.EnsureFresh(ctx, service, svcCfg.ClientSecretSource())
+}
+
 // header issues a strict snapshot, or requests expired-record work from this
 // launch's persistent poll. A request never constructs a refreshing broker.
 func (b *broker) header(ctx context.Context, name string) (string, error) {
@@ -51,6 +77,14 @@ func (b *broker) header(ctx context.Context, name string) (string, error) {
 	if server == nil {
 		return "", &HeaderRefusal{Code: 2, Message: fmt.Sprintf("mcp-auth: %q is not a one-sign-in server of this launch, so no token is served for it. "+
 			"Make it one in your own config with `yolo config set mcp_servers.%s.sign_in once --user`, then relaunch", name, name)}
+	}
+	if server.AuthService != "" {
+		token, err := serviceHeaderToken(ctx, server.AuthService)
+		if err != nil {
+			return "", &HeaderRefusal{Code: 1, Message: err.Error()}
+		}
+		b.auditEvents([]mcpauth.Event{{Action: "header", Server: name, Generation: 1}})
+		return token, nil
 	}
 	once := &mcpauth.OnceBroker{Canonical: &mcpauth.CanonicalStore{Dir: filepath.Join(b.canonical.Dir, "once"), Filename: "records.json", LockName: "records.lock", Wait: mcpauth.HeaderReadWait}, Audit: func(e mcpauth.Event) { b.auditEvents([]mcpauth.Event{e}) }}
 	token, err := once.Header(ctx, *server, nil)

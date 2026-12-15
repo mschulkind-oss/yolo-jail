@@ -7,6 +7,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/httpauthproxy"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
@@ -46,6 +47,12 @@ func validateHTTPProxySettingValue(key string, normalized any) (any, error) {
 		s, _ := normalized.(string)
 		if err := httpauthproxy.ValidateTokenFilePath(s); err != nil {
 			return nil, err
+		}
+		return s, nil
+	case loopholedecl.SettingKeyHTTPProxyAuthService:
+		s, _ := normalized.(string)
+		if !mcpauth.ServiceNamePattern.MatchString(s) {
+			return nil, fmt.Errorf("auth_service %q is not a valid [auth_services.<name>] identifier (must match [a-z0-9][a-z0-9_-]{0,63})", s)
 		}
 		return s, nil
 	case loopholedecl.SettingKeyHTTPProxyAllowedRoutes:
@@ -208,6 +215,7 @@ func validateHTTPProxyConfigWithMemo(config *jsonx.OrderedMap, workspace string,
 			for _, key := range []string{
 				loopholedecl.SettingKeyHTTPProxyURL,
 				loopholedecl.SettingKeyHTTPProxyTokenFile,
+				loopholedecl.SettingKeyHTTPProxyAuthService,
 				loopholedecl.SettingKeyHTTPProxyAllowedRoutes,
 				loopholedecl.SettingKeyHTTPProxyAllowedMethods,
 			} {
@@ -228,6 +236,26 @@ func validateHTTPProxyConfigWithMemo(config *jsonx.OrderedMap, workspace string,
 					add(errs, fmt.Sprintf("config.allow.%s.%s: %v", name, key, hpErr))
 				}
 			}
+			_, hasTokenFile := packTable.Get(loopholedecl.SettingKeyHTTPProxyTokenFile)
+			rawAuthSvc, hasAuthSvc := packTable.Get(loopholedecl.SettingKeyHTTPProxyAuthService)
+			if hasTokenFile && hasAuthSvc {
+				add(errs, fmt.Sprintf("config.allow.%s: token_file and auth_service are mutually exclusive", name))
+			}
+			if hasAuthSvc && rawAuthSvc != nil {
+				if svcName, ok := asStr(rawAuthSvc); ok && mcpauth.ServiceNamePattern.MatchString(svcName) {
+					defined := false
+					if rawServices, hasServices := config.Get("auth_services"); hasServices {
+						if services, ok := asMap(rawServices); ok {
+							if svc, exists := services.Get(svcName); exists && svc != nil {
+								defined = true
+							}
+						}
+					}
+					if !defined {
+						add(errs, fmt.Sprintf("config.allow.%s.auth_service: references undefined [auth_services.%s]; register it in your user config with `yolo config set auth_services.%s.type oauth2 --user`", name, svcName, svcName))
+					}
+				}
+			}
 		}
 	}
 
@@ -244,7 +272,7 @@ func validateHTTPProxyConfigWithMemo(config *jsonx.OrderedMap, workspace string,
 			if !ok {
 				continue
 			}
-			for _, key := range []string{loopholedecl.SettingKeyHTTPProxyURL, loopholedecl.SettingKeyHTTPProxyTokenFile} {
+			for _, key := range []string{loopholedecl.SettingKeyHTTPProxyURL, loopholedecl.SettingKeyHTTPProxyTokenFile, loopholedecl.SettingKeyHTTPProxyAuthService} {
 				if _, present := packTable.Get(key); present {
 					add(errs, fmt.Sprintf("config.requests.%s.%s: only your own config can hold this. Set it with `yolo config set allow.%s.%s <value> --user`",
 						name, key, name, key))

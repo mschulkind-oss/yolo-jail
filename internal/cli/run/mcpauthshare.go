@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -142,14 +143,17 @@ func mcpShareFromPacks(in LaunchInputContext, packs []*packload.Pack) ([]byte, e
 	if share.Once, share.Sources, err = onceShare(in, packs); err != nil {
 		return nil, err
 	}
+	onceAll, withheld, err := onceServersAndWithheldOf(in)
+	if err != nil {
+		return nil, err
+	}
+	share.WithheldAuthServices = withheld
 	// With no store to adopt from, the broker still serves the header route for these servers
 	// (ID-22): a sign-in another jail's broker or `yolo host` adopted is in the one canonical
 	// store, and an agent that sends the token as a header (pi) reads it from there. Nothing
 	// adopts or writes back without a source, so OQ-MA8's both-or-neither rule for adoption holds.
 	if len(share.Once) == 0 {
-		if share.Once, err = onceServersOf(in); err != nil {
-			return nil, err
-		}
+		share.Once = onceAll
 	}
 	if err := share.Validate(); err != nil {
 		return nil, err
@@ -233,19 +237,38 @@ func onceShareFrom(in LaunchInputContext, packs []*packload.Pack,
 // A server is served only under the name and identity listed here, so a workspace that changes
 // a server's url or headers is refused rather than handed the user's token.
 func onceServersOf(in LaunchInputContext) ([]mcpauth.OnceServer, error) {
+	once, _, err := onceServersAndWithheldOf(in)
+	return once, err
+}
+
+func onceServersAndWithheldOf(in LaunchInputContext) ([]mcpauth.OnceServer, []mcpauth.WithheldAuthService, error) {
 	if in.UserOnlyMCPServers == nil || in.EffectiveMCPServers == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	names := in.UserOnlyMCPServers.Keys()
 	sort.Strings(names)
 	var once []mcpauth.OnceServer
+	var withheld []mcpauth.WithheldAuthService
 	for _, name := range names {
 		if in.MCPScopes[name].Level != "user" {
 			continue
 		}
+		rawUser, _ := in.UserOnlyMCPServers.Get(name)
+		userServer, _ := jsonx.Plain(rawUser).(map[string]any)
 		raw, _ := in.EffectiveMCPServers.Get(name)
 		server, ok := jsonx.Plain(raw).(map[string]any)
-		if !ok || server["sign_in"] != config.MCPSignInOnce {
+		if !ok {
+			continue
+		}
+		authService, _ := userServer["auth_service"].(string)
+		if authService == "" {
+			authService, _ = server["auth_service"].(string)
+		}
+		if server["sign_in"] != config.MCPSignInOnce && authService == "" {
+			continue
+		}
+		if authService != "" && !slices.Contains(in.GrantedAuthServices, authService) {
+			withheld = append(withheld, mcpauth.WithheldAuthService{Server: name, Service: authService})
 			continue
 		}
 		url, _ := server["url"].(string)
@@ -261,7 +284,7 @@ func onceServersOf(in LaunchInputContext) ([]mcpauth.OnceServer, error) {
 			for key, value := range rawHeaders {
 				v, ok := value.(string)
 				if !ok {
-					return nil, fmt.Errorf("mcp-auth: %s: invalid headers in approved MCP server", name)
+					return nil, nil, fmt.Errorf("mcp-auth: %s: invalid headers in approved MCP server", name)
 				}
 				headers[key] = v
 			}
@@ -272,11 +295,11 @@ func onceServersOf(in LaunchInputContext) ([]mcpauth.OnceServer, error) {
 		}
 		identity, err := mcpIdentity(url, transport, headers, clientID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		once = append(once, mcpauth.OnceServer{Name: name, Identity: identity, URL: url, Transport: transport, ExpectedClientID: clientID})
+		once = append(once, mcpauth.OnceServer{Name: name, Identity: identity, URL: url, Transport: transport, ExpectedClientID: clientID, AuthService: authService})
 	}
-	return once, nil
+	return once, withheld, nil
 }
 
 // sharedStoreDir is the home-relative machine-scope directory a pack's `shared_credentials`

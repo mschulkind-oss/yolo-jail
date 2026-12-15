@@ -119,8 +119,11 @@ func OnceServerNames(cfg *jsonx.OrderedMap) []string {
 	var names []string
 	for _, name := range servers.Keys() {
 		raw, _ := servers.Get(name)
-		if server, ok := jsonx.Plain(raw).(map[string]any); ok && server["sign_in"] == "once" {
-			names = append(names, name)
+		if server, ok := jsonx.Plain(raw).(map[string]any); ok {
+			authSvc, _ := server["auth_service"].(string)
+			if server["sign_in"] == "once" || authSvc != "" {
+				names = append(names, name)
+			}
 		}
 	}
 	return names
@@ -144,6 +147,7 @@ func (o *Options) onceLaunchShare(cname string, packs []*packload.Pack) (mcpauth
 	}
 	in := LaunchInputContext{Workspace: o.Workspace, Container: cname, EffectiveMCPServers: effectiveMap,
 		UserOnlyMCPServers: userMap, MCPScopes: packload.MCPServerScopes(effectiveMap, userMap), MCPProven: true,
+		GrantedAuthServices: o.resolvedAuthServiceGrants().Granted,
 		SharedCredentialDir: frozen.SharedCredentialDir, SharedCredentialHome: frozen.SharedCredentialHome}
 	once, sources, err := onceShare(in, packs)
 	if err != nil {

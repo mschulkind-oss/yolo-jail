@@ -14,6 +14,7 @@
 package internaldaemon
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/awsauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/awscredadapter"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbroker"
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/copilotauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/ghbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/gitbroker"
@@ -32,10 +34,12 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/httpauthproxy"
 	"github.com/mschulkind-oss/yolo-jail/internal/journald"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/oauthbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauthhost"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/serialdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/telemetryd"
 	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
@@ -129,7 +133,9 @@ func Run(args []string) int {
 	case "host-processes":
 		serve = hostprocesses.Main
 	case "http-auth-proxy":
-		serve = httpauthproxy.Main
+		serve = func(argv []string) int {
+			return httpauthproxy.MainWithServiceTokenProvider(argv, resolveHostAuthServiceToken)
+		}
 	case "http-auth-proxy-adapter":
 		serve = httpAuthProxyDoorwayMain
 	case "journal":
@@ -168,4 +174,27 @@ func httpAuthProxyDoorwayMain(args []string) int {
 		return rc
 	}
 	return launchservice.ServeListener(loophole, listen, httpauthproxy.DoorwayPrepare(loophole, endpoint))
+}
+
+func resolveHostAuthServiceToken(ctx context.Context, service string) (string, error) {
+	userCfg, err := config.UserScopeConfig(true, func(string) {})
+	if err != nil {
+		return "", fmt.Errorf("http-auth-proxy: cannot read user config for auth_service %q: %w", service, err)
+	}
+	svcCfg, ok, err := config.ReadAuthService(userCfg, service)
+	if err != nil {
+		return "", fmt.Errorf("http-auth-proxy: cannot read auth_service %q: %w", service, err)
+	}
+	if !ok {
+		return "", fmt.Errorf("http-auth-proxy: [auth_services.%s] is not registered in user config; register it with `yolo config set auth_services.%s.type oauth2 --user`", service, service)
+	}
+	custody, err := mcpauth.NewServiceCustodyStore(paths.ServiceAuthDir())
+	if err != nil {
+		return "", err
+	}
+	broker := &mcpauth.ServiceBroker{
+		Custody: custody,
+		Client:  mcpauth.TokenClient{},
+	}
+	return broker.EnsureFresh(ctx, service, svcCfg.ClientSecretSource())
 }

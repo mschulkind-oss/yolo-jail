@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
@@ -29,8 +30,16 @@ var hostHeaderGOOS = runtime.GOOS
 // short-lived header reader never opens them for adoption or writeback. Mac has no source.
 func HostHeaderShare(cfg *jsonx.OrderedMap, packs []*packload.Pack, home, workspace string) (mcpauth.Share, error) {
 	servers := packload.ComposeMCPServers(cfgMap(cfg, "mcp_servers"), packs, home)
+	wsCfg, _ := config.LoadWorkspaceConfig(workspace, true, func(string) {})
+	approved, _ := config.ReadApprovedAuthServices(workspace)
+	grants, _ := config.ResolveAuthServiceGrants(cfg, wsCfg, approved)
 	in := LaunchInputContext{Workspace: workspace, Container: HostOnceJail, EffectiveMCPServers: servers,
-		UserOnlyMCPServers: servers, MCPScopes: packload.MCPServerScopes(servers, servers), MCPProven: true}
+		UserOnlyMCPServers: cfgMap(cfg, "mcp_servers"), MCPScopes: packload.MCPServerScopes(servers, cfgMap(cfg, "mcp_servers")), MCPProven: true,
+		GrantedAuthServices: grants.Granted}
+	if in.UserOnlyMCPServers == nil {
+		in.UserOnlyMCPServers = servers
+		in.MCPScopes = packload.MCPServerScopes(servers, servers)
+	}
 	share := mcpauth.Share{Version: 1, Jail: HostOnceJail, Workspace: workspace, WrittenAt: time.Now().UTC(), Replicas: []mcpauth.Replica{}}
 	var err error
 	if hostHeaderGOOS == "linux" {

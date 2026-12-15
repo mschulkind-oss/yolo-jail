@@ -47,6 +47,9 @@ func (o *Options) noteMCPAuthShare(in LaunchInputContext, data []byte) {
 			o.pr(o.Stderr).print("MCP sign-ins (" + replica.Pack + "): " + strings.Join(shared, ", ") + " eligible for a verified canonical copy at launch. A new native sign-in whose original headers cannot be proved stays in this workspace and is not harvested into user scope; use " + strings.ReplaceAll(replica.Decl.LoginHint, "{name}", "<name>") + " in each workspace until origin can be verified.")
 		}
 	}
+	for _, w := range share.WithheldAuthServices {
+		o.pr(o.Stderr).print("MCP server '" + w.Server + "' (bound to auth_service '" + w.Service + "') was withheld from this launch (default-off): request it with `yolo request auth_services " + w.Service + "` and allow it with `yolo allow auth_services on_request " + w.Service + "`.")
+	}
 	if len(share.Once) > 0 {
 		names := make([]string, 0, len(share.Once))
 		for _, server := range share.Once {

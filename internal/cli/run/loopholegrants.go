@@ -229,6 +229,9 @@ func (o *Options) loopholeGrantBlock(lp *loopholes.Loophole, cname string) looph
 	if b.Pack == "" {
 		b.Pack = lp.Name
 	}
+	if lp.HTTPProxy != nil {
+		b.AuthServices = o.resolvedAuthServiceGrants().Granted
+	}
 	return b
 }
 
@@ -538,4 +541,15 @@ func (o *Options) noteLoopholeGrants(rt string, cfg *jsonx.OrderedMap) {
 	for _, l := range lines {
 		out.print(l)
 	}
+}
+
+func (o *Options) resolvedAuthServiceGrants() config.AuthServiceGrantResult {
+	userCfg := config.UserScopeConfigOrEmpty()
+	wsCfg, _ := config.LoadWorkspaceConfig(o.Workspace, true, func(string) {})
+	approved, _ := config.ReadApprovedAuthServices(o.Workspace)
+	res, err := config.ResolveAuthServiceGrants(userCfg, wsCfg, approved)
+	if err != nil {
+		return config.AuthServiceGrantResult{}
+	}
+	return res
 }

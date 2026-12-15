@@ -49,8 +49,12 @@ type HTTPProxyInjectHeader struct {
 const (
 	// SettingKeyHTTPProxyURL is the required user-scope setting key for the upstream URL.
 	SettingKeyHTTPProxyURL = "url"
-	// SettingKeyHTTPProxyTokenFile is the required user-scope setting key for the fenced token file.
+	// SettingKeyHTTPProxyTokenFile is the required user-scope setting key for the fenced token file
+	// (mutually exclusive with auth_service).
 	SettingKeyHTTPProxyTokenFile = "token_file"
+	// SettingKeyHTTPProxyAuthService is the optional user-scope setting key binding this proxy
+	// to a host-only [auth_services.<name>] registration (GS-D4, mutually exclusive with token_file).
+	SettingKeyHTTPProxyAuthService = "auth_service"
 	// SettingKeyHTTPProxyAllowedRoutes is the optional user-scope route ceiling setting key.
 	SettingKeyHTTPProxyAllowedRoutes = "allowed_routes"
 	// SettingKeyHTTPProxyAllowedMethods is the optional user-scope HTTP method ceiling setting key.

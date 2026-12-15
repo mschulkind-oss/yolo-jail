@@ -77,6 +77,8 @@ type Block struct {
 	// spelling.
 	Access string          `json:"access,omitempty"`
 	Kinds  map[string]Kind `json:"kinds"`
+	// AuthServices holds the workspace's frozen granted [auth_services.<name>] names (GS-D4 §6).
+	AuthServices []string `json:"auth_services,omitempty"`
 }
 
 // check is the shape every Block written or read must have.

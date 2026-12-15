@@ -2,11 +2,13 @@ package httpauthproxy
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -46,18 +48,21 @@ func ConnectionIdentityFromContext(ctx context.Context) (ConnectionIdentity, boo
 
 // Policy configures the HTTP and SSE reverse proxy handler.
 type Policy struct {
-	UpstreamURL       *url.URL
-	TokenFile         string
-	AllowedRoutes     []string
-	AllowedRoutesSet  bool
-	AllowedMethods    []string
-	AllowedMethodsSet bool
-	StripHeaders      []string
-	InjectHeaders     []loopholedecl.HTTPProxyInjectHeader
-	Actor             string
-	Workspace         string
-	Grants            *loopholegrant.Block
-	Transport         http.RoundTripper
+	UpstreamURL          *url.URL
+	TokenFile            string
+	AuthService          string
+	ServiceTokenProvider func(ctx context.Context, service string) (string, error)
+	GrantedAuthServices  []string
+	AllowedRoutes        []string
+	AllowedRoutesSet     bool
+	AllowedMethods       []string
+	AllowedMethodsSet    bool
+	StripHeaders         []string
+	InjectHeaders        []loopholedecl.HTTPProxyInjectHeader
+	Actor                string
+	Workspace            string
+	Grants               *loopholegrant.Block
+	Transport            http.RoundTripper
 }
 
 // Proxy is a host-side HTTP and SSE reverse proxy that enforces route/method ceilings,
@@ -117,10 +122,30 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	token, err := ReadFencedTokenFile(p.policy.TokenFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
+	var token string
+	if p.policy.AuthService != "" {
+		if !p.authServiceGranted() {
+			http.Error(w, fmt.Sprintf("http-auth-proxy: auth_service %q is not granted for this workspace (default-off); request it with `yolo request auth_services %s` and allow it with `yolo allow auth_services on_request %s`",
+				p.policy.AuthService, p.policy.AuthService, p.policy.AuthService), http.StatusForbidden)
+			return
+		}
+		if p.policy.ServiceTokenProvider == nil {
+			http.Error(w, "http-auth-proxy: auth_service token provider is not configured on the host", http.StatusBadGateway)
+			return
+		}
+		var err error
+		token, err = p.policy.ServiceTokenProvider(r.Context(), p.policy.AuthService)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+	} else {
+		var err error
+		token, err = ReadFencedTokenFile(p.policy.TokenFile)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
 	}
 
 	target := joinUpstreamURL(p.policy.UpstreamURL, r.URL)
@@ -162,6 +187,16 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = io.Copy(w, resp.Body)
+}
+
+func (p *Proxy) authServiceGranted() bool {
+	if p.policy.Grants != nil {
+		return slices.Contains(p.policy.Grants.AuthServices, p.policy.AuthService)
+	}
+	if p.policy.GrantedAuthServices != nil {
+		return slices.Contains(p.policy.GrantedAuthServices, p.policy.AuthService)
+	}
+	return false
 }
 
 func hasAnyGrant(b *loopholegrant.Block) bool {

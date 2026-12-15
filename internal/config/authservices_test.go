@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
 
 func TestAuthServicesValidationAndInlineSecretRefusal(t *testing.T) {
@@ -259,5 +261,65 @@ func TestAuthServiceGrantsDefaultOffAndPerWorkspaceGate(t *testing.T) {
 	}
 	if err := CheckAuthServiceGrant(wsApproved, userAlwaysAndNever, decode(t, `{"requests":{"auth_services":["svc-blocked"]}}`), "svc-blocked"); err == nil {
 		t.Fatal("service in never list was granted")
+	}
+}
+
+func TestAuthServiceHTTPProxyConfigValidation(t *testing.T) {
+	decl := &loopholedecl.HTTPProxy{Listen: "127.0.0.1:8311"}
+	resolver := stubHTTPProxyResolver{
+		known: map[string]LoopholeInfo{
+			"example-proxy": {HTTPProxy: decl},
+		},
+	}
+
+	valid := decode(t, `{
+		"auth_services": {
+			"example-api": {
+				"type": "oauth2",
+				"issuer": "https://auth.example.test",
+				"client_id": "cid"
+			}
+		},
+		"allow": {
+			"example-proxy": {
+				"url": "https://api.example.test",
+				"auth_service": "example-api"
+			}
+		}
+	}`)
+	if errs, _ := ValidateConfig(valid, "", resolver); len(errs) != 0 {
+		t.Fatalf("valid auth_service proxy returned errors: %v", errs)
+	}
+
+	undefined := decode(t, `{
+		"allow": {
+			"example-proxy": {
+				"url": "https://api.example.test",
+				"auth_service": "missing-svc"
+			}
+		}
+	}`)
+	if errs, _ := ValidateConfig(undefined, "", resolver); len(errs) == 0 || !strings.Contains(strings.Join(errs, "\n"), "undefined [auth_services.missing-svc]") {
+		t.Fatalf("expected undefined auth_services error, got %v", errs)
+	}
+
+	conflict := decode(t, `{
+		"auth_services": {
+			"example-api": {
+				"type": "oauth2",
+				"issuer": "https://auth.example.test",
+				"client_id": "cid"
+			}
+		},
+		"allow": {
+			"example-proxy": {
+				"url": "https://api.example.test",
+				"token_file": "/home/user/.config/yolo-jail/tok",
+				"auth_service": "example-api"
+			}
+		}
+	}`)
+	if errs, _ := ValidateConfig(conflict, "", resolver); len(errs) == 0 || !strings.Contains(strings.Join(errs, "\n"), "mutually exclusive") {
+		t.Fatalf("expected mutual exclusion error, got %v", errs)
 	}
 }

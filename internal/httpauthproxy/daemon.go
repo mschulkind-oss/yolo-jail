@@ -50,6 +50,11 @@ func (f *injectHeaderFlag) Set(v string) error {
 
 // Main is the host-side `yolo internal daemon http-auth-proxy` entry point.
 func Main(argv []string) int {
+	return MainWithServiceTokenProvider(argv, nil)
+}
+
+// MainWithServiceTokenProvider is Main with a host-only [auth_services.<name>] token provider.
+func MainWithServiceTokenProvider(argv []string, provider func(ctx context.Context, service string) (string, error)) int {
 	fs := flag.NewFlagSet("yolo-http-auth-proxy", flag.ContinueOnError)
 	socket := fs.String("socket", "", "Unix socket to bind (behind yolo's svcendpoint front)")
 	settingsPath := fs.String("settings", "", "Resolved settings JSON file written by yolo ({settings})")
@@ -68,10 +73,11 @@ func Main(argv []string) int {
 	}
 
 	policy, err := LoadPolicyFromSettings(*settingsPath, PolicyOverrides{
-		StripHeaders:  stripHeaders,
-		InjectHeaders: injectHeaders,
-		Actor:         *actorFlag,
-		Workspace:     *workspaceFlag,
+		StripHeaders:         stripHeaders,
+		InjectHeaders:        injectHeaders,
+		Actor:                *actorFlag,
+		Workspace:            *workspaceFlag,
+		ServiceTokenProvider: provider,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "yolo-http-auth-proxy:", err)
@@ -97,11 +103,13 @@ func Main(argv []string) int {
 // PolicyOverrides supplies manifest-level and launch-level overrides not stored inside
 // the `{settings}` flat map.
 type PolicyOverrides struct {
-	StripHeaders  []string
-	InjectHeaders []loopholedecl.HTTPProxyInjectHeader
-	Actor         string
-	Workspace     string
-	Transport     http.RoundTripper
+	StripHeaders         []string
+	InjectHeaders        []loopholedecl.HTTPProxyInjectHeader
+	Actor                string
+	Workspace            string
+	Transport            http.RoundTripper
+	ServiceTokenProvider func(ctx context.Context, service string) (string, error)
+	GrantedAuthServices  []string
 }
 
 // LoadPolicyFromSettings reads the resolved `{settings}` file (with optional `grants`
@@ -119,7 +127,15 @@ func LoadPolicyFromSettings(settingsPath string, overrides PolicyOverrides) (Pol
 	}
 
 	tokenFile, _ := settings[loopholedecl.SettingKeyHTTPProxyTokenFile].(string)
-	if err := ValidateTokenFilePath(tokenFile); err != nil {
+	authService, _ := settings[loopholedecl.SettingKeyHTTPProxyAuthService].(string)
+	if tokenFile != "" && authService != "" {
+		return Policy{}, errors.New("token_file and auth_service are mutually exclusive")
+	}
+	if authService != "" {
+		if !isValidAuthServiceName(authService) {
+			return Policy{}, fmt.Errorf("auth_service %q is not a valid [auth_services.<name>] identifier", authService)
+		}
+	} else if err := ValidateTokenFilePath(tokenFile); err != nil {
 		return Policy{}, err
 	}
 
@@ -171,19 +187,39 @@ func LoadPolicyFromSettings(settingsPath string, overrides PolicyOverrides) (Pol
 	}
 
 	return Policy{
-		UpstreamURL:       upstreamURL,
-		TokenFile:         tokenFile,
-		AllowedRoutes:     allowedRoutes,
-		AllowedRoutesSet:  allowedRoutesSet,
-		AllowedMethods:    allowedMethods,
-		AllowedMethodsSet: allowedMethodsSet,
-		StripHeaders:      overrides.StripHeaders,
-		InjectHeaders:     overrides.InjectHeaders,
-		Actor:             actor,
-		Workspace:         workspace,
-		Grants:            grants,
-		Transport:         overrides.Transport,
+		UpstreamURL:          upstreamURL,
+		TokenFile:            tokenFile,
+		AuthService:          authService,
+		ServiceTokenProvider: overrides.ServiceTokenProvider,
+		GrantedAuthServices:  overrides.GrantedAuthServices,
+		AllowedRoutes:        allowedRoutes,
+		AllowedRoutesSet:     allowedRoutesSet,
+		AllowedMethods:       allowedMethods,
+		AllowedMethodsSet:    allowedMethodsSet,
+		StripHeaders:         overrides.StripHeaders,
+		InjectHeaders:        overrides.InjectHeaders,
+		Actor:                actor,
+		Workspace:            workspace,
+		Grants:               grants,
+		Transport:            overrides.Transport,
 	}, nil
+}
+
+func isValidAuthServiceName(s string) bool {
+	if len(s) == 0 || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+			continue
+		}
+		if i > 0 && (c == '_' || c == '-') {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func decodeStringSlice(v any) ([]string, error) {

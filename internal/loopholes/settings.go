@@ -372,10 +372,13 @@ func UnsetRequiredSettings(lp *Loophole, supplied *jsonx.OrderedMap) []string {
 	}
 	values, _ := ResolveSettings(lp, supplied)
 	var missing []string
-	for _, key := range []string{loopholedecl.SettingKeyHTTPProxyURL, loopholedecl.SettingKeyHTTPProxyTokenFile} {
-		if v, _ := values.Get(key); v == nil || v == "" {
-			missing = append(missing, key)
-		}
+	if v, _ := values.Get(loopholedecl.SettingKeyHTTPProxyURL); v == nil || v == "" {
+		missing = append(missing, loopholedecl.SettingKeyHTTPProxyURL)
+	}
+	tok, _ := values.Get(loopholedecl.SettingKeyHTTPProxyTokenFile)
+	authSvc, _ := values.Get(loopholedecl.SettingKeyHTTPProxyAuthService)
+	if (tok == nil || tok == "") && (authSvc == nil || authSvc == "") {
+		missing = append(missing, loopholedecl.SettingKeyHTTPProxyTokenFile)
 	}
 	return missing
 }

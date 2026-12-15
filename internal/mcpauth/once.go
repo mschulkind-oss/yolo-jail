@@ -29,6 +29,7 @@ type OnceServer struct {
 	URL              string `json:"url"`
 	Transport        string `json:"transport,omitempty"`
 	ExpectedClientID string `json:"expected_client_id,omitempty"`
+	AuthService      string `json:"auth_service,omitempty"`
 }
 
 // OnceSource is an agent's machine-wide store the broker adopts from and writes back to.
