@@ -313,12 +313,12 @@ var configKeys = map[string]Entry{
 				Guide: []string{"`machine.resources.io`"},
 			},
 			"cpu_priority": {
-				PodmanLinux: honored("config.ResourcesCPUPriority (cpupriority.go) selects the Linux " +
-					"podman CPU weight and idle scheduling class for the container"),
-				PodmanMac: warned("config.ResourcesCPUPriority (cpupriority.go) is not forwarded across " +
-					"the macOS podman VM boundary; podman-mac runs at default CPU scheduling"),
-				AppleContainer: warned("config.ResourcesCPUPriority (cpupriority.go) is not supported by " +
-					"Apple Container; container run takes no CPU scheduling class"),
+				PodmanLinux: honored("prepareCPUPriority (cpupriority.go) realizes yolo-jails.slice " +
+					"with CPUWeight=idle and passes --cgroup-parent=yolo-jails.slice for unmapped rootless systemd Podman"),
+				PodmanMac: warned("noteCPUPriority (cpupriority.go) warns when explicit that cpu_priority " +
+					"is not forwarded across the macOS podman VM boundary"),
+				AppleContainer: warned("noteCPUPriority (cpupriority.go) warns when explicit that cpu_priority " +
+					"is not supported by Apple Container"),
 				MacosUser: warnedSaying("printResourceDispositions (macosuser orchestrator.go) warns that "+
 					"resources.cpu_priority is not applied on macos-user", Notice{
 					Says: "`resources.cpu_priority` is not applied on macos-user",

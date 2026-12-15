@@ -312,6 +312,9 @@ func Check(opts Options) int {
 	// --- Disk I/O priority: the disk under the workspace (only when one is declared) ---
 	o.sectionIOPriority(r, merged, runtimeSel)
 
+	// --- Background CPU priority: read-only status of yolo-jails.slice ---
+	o.sectionCPUPriority(r, merged, runtimeSel)
+
 	// --- Loopholes (config-inline daemons) ---
 	o.sectionInlineLoopholes(r, merged)
 

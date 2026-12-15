@@ -206,6 +206,8 @@ type Options struct {
 	PathExists func(string) bool
 	// readFile loads a diagnostic metadata artifact. nil => os.ReadFile.
 	readFile func(string) ([]byte, error)
+	// cpuPriorityGetuid returns the uid for user@<uid>.service lookup. nil => os.Getuid.
+	cpuPriorityGetuid func() int
 	// unifiedHomePacks is the pack selection whose state directories noteUnifiedHomeWaiting
 	// reads. nil => the user scope's selected packs (config.UserScopeSelectedPacks).
 	unifiedHomePacks func() ([]*packload.Pack, bool)

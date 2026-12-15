@@ -707,6 +707,11 @@ type Options struct {
 	// resourceGroupPlaced is what this launch's placement established, nil when no mapping
 	// selected a group. assembleRunCmd reads it to ask the runtime for the same group.
 	resourceGroupPlaced *placedResourceGroup
+	// cpuPriorityOutcome is the background CPU priority decision for this fresh launch,
+	// prepared before assembleRunCmd and disclosed after the launch banner.
+	cpuPriorityOutcome  *cpuPriorityOutcome
+	CPUPriorityReadFile func(string) ([]byte, error)
+	CPUPriorityGetuid   func() int
 	// StartDetached starts argv in its own session with stdio on /dev/null and returns
 	// without waiting for it — the scratch remover's spawn (scratchremoval.go), which has
 	// to outlive the launcher and must never hold its exit. A non-nil inherit becomes

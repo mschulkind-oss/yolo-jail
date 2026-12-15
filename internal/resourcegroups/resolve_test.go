@@ -132,3 +132,68 @@ func TestResolveSelectedIOPathsRefusesAmbiguousManagerOwnership(t *testing.T) {
 func mountInfoEscape(p string) string {
 	return strings.NewReplacer(`\`, `\134`, " ", `\040`, "\t", `\011`, "\n", `\012`).Replace(p)
 }
+
+func TestUserServiceControlGroupAndResolveControlGroupDir(t *testing.T) {
+	cases := []struct {
+		name     string
+		cgroup   string
+		uid      int
+		wantPath string
+		wantOK   bool
+	}{
+		{
+			name:     "inside user service app slice",
+			cgroup:   "0::/user.slice/user-1000.slice/user@1000.service/app.slice/foo.scope\n",
+			uid:      1000,
+			wantPath: "/user.slice/user-1000.slice/user@1000.service",
+			wantOK:   true,
+		},
+		{
+			name:     "at user service root",
+			cgroup:   "0::/user.slice/user-1000.slice/user@1000.service\n",
+			uid:      1000,
+			wantPath: "/user.slice/user-1000.slice/user@1000.service",
+			wantOK:   true,
+		},
+		{
+			name:   "different uid",
+			cgroup: "0::/user.slice/user-1000.slice/user@1000.service/app.slice/foo.scope\n",
+			uid:    1001,
+			wantOK: false,
+		},
+		{
+			name:   "session scope outside user service",
+			cgroup: "0::/user.slice/user-1000.slice/session-1.scope\n",
+			uid:    1000,
+			wantOK: false,
+		},
+		{
+			name:   "cgroup v1 hybrid rejected",
+			cgroup: "2:cpu:/user.slice\n0::/user.slice/user-1000.slice/user@1000.service\n",
+			uid:    1000,
+			wantOK: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := UserServiceControlGroup([]byte(tc.cgroup), tc.uid)
+			if ok != tc.wantOK || got != tc.wantPath {
+				t.Fatalf("UserServiceControlGroup() = (%q, %v), want (%q, %v)", got, ok, tc.wantPath, tc.wantOK)
+			}
+		})
+	}
+
+	mount := filepath.Join(t.TempDir(), "cgroup2")
+	mountInfo := fmt.Sprintf("29 23 0:26 / %s rw,nosuid - cgroup2 cgroup rw\n", mountInfoEscape(mount))
+	dir, err := ResolveControlGroupDir([]byte(mountInfo), "/user.slice/user-1000.slice/user@1000.service/yolo-jails.slice")
+	if err != nil {
+		t.Fatalf("ResolveControlGroupDir() error = %v", err)
+	}
+	wantDir := filepath.Join(mount, "user.slice", "user-1000.slice", "user@1000.service", "yolo-jails.slice")
+	if dir != wantDir {
+		t.Fatalf("ResolveControlGroupDir() = %q, want %q", dir, wantDir)
+	}
+	if _, err := ResolveControlGroupDir([]byte(mountInfo), "relative/path"); err == nil {
+		t.Fatal("expected error for non-absolute cgroup path")
+	}
+}

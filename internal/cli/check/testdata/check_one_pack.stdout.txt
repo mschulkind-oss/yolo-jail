@@ -74,6 +74,10 @@ Per-jail host-service liveness
 Scope
   - Disk usage: inventory and reclaim are separate from readiness checks — yolo stores / yolo prune
 
+Background CPU priority
+  ! [WARN] machine.resources.cpu_priority: idle (default) — Podman is rootful (containers run outside your systemd user manager)
+         -> To opt out: yolo config set machine.resources.cpu_priority normal --user
+
 Host Shared Credentials
   ✓ [PASS] host_shared_credentials is off — yolo host keeps your real-home logins; enable with `yolo config set host_shared_credentials true --user`
   ✓ [PASS] packs declaring host_view: claude (brokered)
@@ -82,5 +86,5 @@ yolo's copies of your agents
   - claude: yolo has not installed its own copy yet (not installed yet). The first `yolo host -- claude` installs it.
 
 Summary
-  19 passed, 11 warnings
+  19 passed, 12 warnings
 

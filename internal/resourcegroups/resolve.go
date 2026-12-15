@@ -94,6 +94,19 @@ func selectedControlGroup(unit string, query ManagerQuery) (string, bool, error)
 	}
 }
 
+// ResolveControlGroupDir validates a cgroup-v2 ControlGroup path, finds its
+// cgroup2 mount in mountInfo, and returns the corresponding filesystem directory.
+func ResolveControlGroupDir(mountInfo []byte, controlGroup string) (string, error) {
+	if !validControlGroup(controlGroup) {
+		return "", fmt.Errorf("invalid cgroup path %q", controlGroup)
+	}
+	mount, err := cgroup2MountFor(mountInfo, controlGroup)
+	if err != nil {
+		return "", err
+	}
+	return mapControlGroup(mount, controlGroup)
+}
+
 func validControlGroup(value string) bool {
 	return value != "" && filepath.IsAbs(value) && filepath.Clean(value) == value && value != string(filepath.Separator)
 }

@@ -3084,6 +3084,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	if ctxMountsErr != nil {
 		out.printf("[yellow]Warning: yolo could not save its list of the folders this jail mounts (%s). The jail starts, but a later change to `mounts` takes effect only after `yolo stop`, then `yolo`.[/yellow]", richtext.Escape(ctxMountsErr.Error()))
 	}
+	sp = o.Perf.Span("launch.prepare_cpu_priority")
+	o.prepareCPUPriority(rt, cfg)
+	sp.End()
+
 	sp = o.Perf.Span("launch.assemble_argv")
 	runCmd := o.assembleRunCmd(in)
 	sp.End()
@@ -3353,6 +3357,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// or that the disk under the workspace ignores, is a declaration doing nothing, and this
 	// is where a user reads what the launch will not do (docs/reference/io-priority.md §5.2).
 	o.noteIOPriority(rt, ioprio.FromResources(config.Resources(cfg)))
+	o.noteCPUPriority()
 
 	// And a machine-scope folder a selected pack stopped sharing, still in the machine store,
 	// with the command that deletes it (retiredshareddirs.go). Not for a sealed build, whose

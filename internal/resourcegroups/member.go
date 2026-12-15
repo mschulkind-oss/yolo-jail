@@ -25,6 +25,19 @@ func ObserveMemberDir(procRoot, mountInfoPath string, pid int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	controlGroup, err := ParseCgroupV2Path(data)
+	if err != nil {
+		return "", err
+	}
+	mountInfo, err := os.ReadFile(mountInfoPath)
+	if err != nil {
+		return "", err
+	}
+	return ResolveControlGroupDir(mountInfo, controlGroup)
+}
+
+// ParseCgroupV2Path extracts the single unified cgroup-v2 path from /proc/<pid>/cgroup.
+func ParseCgroupV2Path(data []byte) (string, error) {
 	var lines []string
 	for _, line := range strings.Split(string(data), "\n") {
 		if strings.TrimSpace(line) != "" {
@@ -38,15 +51,26 @@ func ObserveMemberDir(procRoot, mountInfoPath string, pid int) (string, error) {
 	if !validControlGroup(controlGroup) {
 		return "", fmt.Errorf("process cgroup %q is not a usable path", controlGroup)
 	}
-	mountInfo, err := os.ReadFile(mountInfoPath)
+	return controlGroup, nil
+}
+
+// UserServiceControlGroup returns the user@<uid>.service cgroup path if cgroupData
+// places the process inside that systemd user manager service on cgroup v2.
+func UserServiceControlGroup(cgroupData []byte, uid int) (string, bool) {
+	cgPath, err := ParseCgroupV2Path(cgroupData)
 	if err != nil {
-		return "", err
+		return "", false
 	}
-	mount, err := cgroup2MountFor(mountInfo, controlGroup)
-	if err != nil {
-		return "", err
+	seg := "/user@" + strconv.Itoa(uid) + ".service"
+	idx := strings.Index(cgPath, seg)
+	if idx < 0 {
+		return "", false
 	}
-	return mapControlGroup(mount, controlGroup)
+	end := idx + len(seg)
+	if end < len(cgPath) && cgPath[end] != '/' {
+		return "", false
+	}
+	return cgPath[:end], true
 }
 
 // InsideGroup reports whether member is the group's cgroup directory or one of
