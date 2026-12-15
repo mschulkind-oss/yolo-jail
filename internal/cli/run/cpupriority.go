@@ -63,9 +63,9 @@ func planCPUPriority(
 		return cpuPriorityPlan{action: cpuPrioSkip}
 	}
 	if isMacOS || !isLinux {
-		if explicit && (rt == "podman" || rt == "container") {
+		if explicit && (rt == "podman" || rt == "container") { // parity: Warned — podman-macos and AC run in a Linux VM where host macOS CPU scheduling is unaffected; explicit setting warns and skips
 			backend := "podman on macOS"
-			if rt == "container" {
+			if rt == "container" { // parity: Warned — names Apple Container in the macOS VM skip disclosure
 				backend = "Apple Container"
 			}
 			return cpuPriorityPlan{
@@ -79,7 +79,7 @@ func planCPUPriority(
 		}
 		return cpuPriorityPlan{action: cpuPrioSkip}
 	}
-	if rt != "podman" {
+	if rt != "podman" { // parity: NotApplicable — cgroup CPUWeight slice placement is Linux podman-only
 		return cpuPriorityPlan{action: cpuPrioSkip}
 	}
 	if priority == config.CPUPriorityNormal {

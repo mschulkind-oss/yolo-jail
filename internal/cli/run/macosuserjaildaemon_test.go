@@ -415,8 +415,7 @@ func TestMacosUserRunsAModuleDirJailDaemonFromTheStagedCopy(t *testing.T) {
 	if got.rc != 0 {
 		t.Fatalf("Run() = %d, want 0\n%s", got.rc, got.out)
 	}
-	dir := filepath.Join(macosuser.StagedPackTreeRoot(macosUserJailName(ws, macosuser.ModeAccount), got.hostPackRoot, ""),
-		"local", "loopholes", "hello")
+	dir := filepath.Join(got.guestPackRoot, "local", "loopholes", "hello")
 	specs := payloadOf(t, got.jailDaemons)
 	if len(specs) != 1 || len(specs[0].Cmd) != 3 || specs[0].Cmd[0] != dir+"/bin/hello" || specs[0].Cmd[2] != dir+"/hello.conf" {
 		t.Fatalf("the guest was handed %+v, want the program at %s/bin/hello\n%s", specs, dir, got.out)

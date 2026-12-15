@@ -212,7 +212,7 @@ func (o *Options) runStoreGCPassWithRuntime(rt string, p *storegc.Pass, cancelle
 	guard := deletionGuard(shared)
 
 	var auths []storegc.Authority
-	if rt != "" && rt != "macos-user" {
+	if rt != "" && rt != "macos-user" { // parity: NotApplicable — macos-user has no container images or nix image GC roots
 		auths = append(auths,
 			o.runtimeFamily(rt, storegc.FamilyImages, func() { o.autoReapOldImages(rt, guard) }),
 			o.runtimeFamily(rt, storegc.FamilyImageRoots, func() { o.reapBuildStateLinks(rt, guard) }),
@@ -224,7 +224,7 @@ func (o *Options) runStoreGCPassWithRuntime(rt string, p *storegc.Pass, cancelle
 		storegc.FuncAuthority{Of: storegc.FamilyHostFloor, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostFloor() }},
 		storegc.FuncAuthority{Of: storegc.FamilyHostTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostTrees() }},
 	)
-	if rt != "" && rt != "macos-user" {
+	if rt != "" && rt != "macos-user" { // parity: NotApplicable — macos-user does not stage container skill-import trees
 		auths = append(auths,
 			storegc.FuncAuthority{Of: storegc.FamilySkillImports, Fn: func(*storegc.Pass) storegc.Result { return o.reapSkillImports(rt, guard) }},
 		)
@@ -232,12 +232,12 @@ func (o *Options) runStoreGCPassWithRuntime(rt string, p *storegc.Pass, cancelle
 	auths = append(auths,
 		passFamily(storegc.FamilyClasses, func(cp *storegc.Pass) {
 			step := o.slotStep(cp)
-			if rt != "" && rt != "macos-user" {
+			if rt != "" && rt != "macos-user" { // parity: NotApplicable — macos-user has no container store outputs
 				step(func() { o.reapSupersededStoreOutputs(rt, guard) })
 			}
 			step(func() { o.reapSealedBuildCache(guard) })
 			step(func() { o.reapHostArchiveBuckets(guard) })
-			if rt != "" && rt != "macos-user" {
+			if rt != "" && rt != "macos-user" { // parity: NotApplicable — container-only classes (copilot pkg, staging, image tars) are skipped on macos-user
 				step(func() { o.reapCopilotPkgVersions(rt, guard) })
 				step(func() { o.reapSmallAutomaticClasses(rt, "", guard) })
 				step(func() { o.reapOrphanCnameState(rt, "", guard) })
@@ -248,7 +248,7 @@ func (o *Options) runStoreGCPassWithRuntime(rt string, p *storegc.Pass, cancelle
 			}
 		}),
 	)
-	if rt != "" && rt != "macos-user" {
+	if rt != "" && rt != "macos-user" { // parity: NotApplicable — macos-user does not mount flake-bundle or dev-bundle generations
 		auths = append(auths,
 			o.runtimePassFamily(rt, storegc.FamilyGenerations, func(gp *storegc.Pass) {
 				o.reapFlakeBundleGenerations(rt, guard)
@@ -259,7 +259,7 @@ func (o *Options) runStoreGCPassWithRuntime(rt string, p *storegc.Pass, cancelle
 		)
 	}
 	auths = append(auths, o.capturesAuthority())
-	if rt != "" && rt != "macos-user" {
+	if rt != "" && rt != "macos-user" { // parity: NotApplicable — macos-user creates no container scratch volumes
 		auths = append(auths, plainFamily(storegc.FamilyClasses, func() { o.reapScratchVolumes(rt) }))
 	}
 

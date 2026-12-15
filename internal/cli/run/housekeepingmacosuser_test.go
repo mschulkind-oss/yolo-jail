@@ -161,9 +161,10 @@ func TestMacosUserLaunchRunsItsHousekeepingSlot(t *testing.T) {
 	// is the same on every backend.
 	// The orphaned per-jail state stamp is shared with the container slot on purpose: it is the
 	// same sweep over the same store, so whichever slot ran it covers both. The Copilot class's is
-	// not: the two slots judge different stores.
+	// not: the two slots judge different stores. Host-floor, host-trees, pack-trees, host-archive
+	// and sealed-build-cache are shared host-side stores run on both slots.
 	if got, want := strings.Join(reapStamps(t), ","),
-		"last-cache-reap,last-copilot-pkg-macos-user-reap,last-embedded-packs-reap,last-loophole-state-reap,last-orphan-cname-state-reap"; got != want {
+		"last-cache-reap,last-copilot-pkg-macos-user-reap,last-embedded-packs-reap,last-host-archive-reap,last-host-floor-reap,last-host-trees-reap,last-loophole-state-reap,last-orphan-cname-state-reap,last-pack-trees-reap,last-sealed-build-cache-reap"; got != want {
 		t.Errorf("the macos-user slot left the stamps %q, want %q", got, want)
 	}
 }

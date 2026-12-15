@@ -11,6 +11,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
 // A keeper whose stop left a jail behind retains its start record for the
@@ -185,7 +186,7 @@ func readySelectedMCPKeeper(t *testing.T, id string) (*keeper, *fakeJail) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	// AF_UNIX's path limit is shorter than t.TempDir's long test-name path.
-	sockets, err := os.MkdirTemp("", "mcp-final-")
+	sockets, err := os.MkdirTemp(testtmp.ShortDir(), "mcp-final-")
 	if err != nil {
 		t.Fatal(err)
 	}

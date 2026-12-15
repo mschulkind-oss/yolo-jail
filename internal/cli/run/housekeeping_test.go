@@ -391,7 +391,7 @@ func TestEveryClassDeletesUnderTheGuard(t *testing.T) {
 		"prune.PruneRetiredLoopholeStateGuarded(",
 		"prune.PruneImageCacheGuarded(",
 		"prune.PruneImageDeliveryGuarded(paths.ImageDeliveryDir(), true, guard)",
-		"flakebundle.ReapGuarded(paths.FlakeBundleDir(), sources, known, true, o.Now(), prune.ProcessExes, guard)",
+		"flakebundle.ReapGuardedKeep(paths.FlakeBundleDir(), sources, known, true, o.Now(), prune.ProcessExes, flakebundle.FlakeBundleKeep, guard)",
 		"o.maintainStores(func(guard prune.Guard) []storegc.Authority {",
 	} {
 		if !strings.Contains(src, call) {
@@ -419,7 +419,7 @@ func TestBundleGenerationReapAsksWhatIsRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	fn := afterFunc(string(src), "func (o *Options) reapFlakeBundleGenerations(")
-	for _, want := range []string{"LivePrefixSources(", "if !known {", "prune.ProcessExes", "flakebundle.ReapGuarded("} {
+	for _, want := range []string{"LivePrefixSources(", "if !known {", "prune.ProcessExes", "flakebundle.ReapGuardedKeep("} {
 		if !strings.Contains(fn, want) {
 			t.Fatalf("the bundle-generation pass no longer calls %s. Generations exist so a "+
 				"`just install` cannot delete a running jail's binaries; a reap that does not "+
