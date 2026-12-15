@@ -1716,7 +1716,7 @@ func (o *Options) stageRunPacks(cname string) (stagedPacks, bool) {
 	// NOT FOR A NARROWED SELECTION (a fork build, seal.go): the retirement pass reads a pack this
 	// launch does not carry as one that LEFT `packs`, so a build carrying two packs would archive
 	// the loophole state of every other pack the user selected.
-	if o.OnlyPacks == nil {
+	if o.OnlyPacks == nil && o.EnvPacks == nil {
 		o.recordAndRetirePackLoopholes(packs)
 	}
 	return stagedPacks{root: root, packs: packs, briefings: briefings, entries: entries, meta: meta}, true

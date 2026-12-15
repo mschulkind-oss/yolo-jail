@@ -110,6 +110,20 @@ func SchemaKeys() []SchemaKey {
 	for _, path := range []string{"setups.*", "setups.*.*", "setups.*.confinement", "setups.*.run_as", "setups.*.provider", "setups.*.provider_bin"} {
 		add(path)
 	}
+	// Named execution environments (envs.go): user-scope only.
+	for _, path := range []string{
+		"envs.*",
+		"envs.*.description", "envs.*.setup", "envs.*.network", "envs.*.workdir", "envs.*.scratch_root",
+		"envs.*.ephemeral",
+		"envs.*.packs", "envs.*.packs.*",
+		"envs.*.packages", "envs.*.packages.*",
+		"envs.*.loopholes", "envs.*.loopholes.*",
+		"envs.*.shims", "envs.*.shims.*",
+		"envs.*.profile", "envs.*.profile.*",
+		"envs.*.env", "envs.*.env.*",
+	} {
+		add(path)
+	}
 	return schemaKeys(paths, legacySchemaScope, legacySchemaType, removalPolicy)
 }
 
@@ -712,11 +726,13 @@ func legacySchemaType(path string) SchemaType {
 	switch path {
 	case "setup", "mise_store", "scratch_dir", "ephemeral_storage", "ephemeral_storage_size", "agents_md_extra", "on_request", "promotion_target", "shipped_skill_prefix",
 		"setups.*.confinement", "setups.*.run_as", "setups.*.provider", "setups.*.provider_bin",
+		"envs.*.description", "envs.*.setup", "envs.*.network", "envs.*.workdir", "envs.*.scratch_root",
+		"envs.*.packs.*", "envs.*.packages.*", "envs.*.loopholes.*", "envs.*.shims.*", "envs.*.profile.*", "envs.*.env.*",
 		"mcp_servers.*.command", "mcp_servers.*.url", "mcp_servers.*.transport",
 		"mcp_servers.*.provides", "mcp_servers.*.headers.*", "mcp_servers.*.oauth.client_id",
 		"mcp_servers.*.oauth.scopes.*":
 		return SchemaTypeString
-	case "setups", "setups.*", "workspace_sets", "workspace_sets.*":
+	case "setups", "setups.*", "envs", "envs.*", "envs.*.env", "workspace_sets", "workspace_sets.*":
 		return SchemaTypeObject
 	case "workspace_sets.*.workspaces.*":
 		return SchemaTypeString
@@ -746,11 +762,12 @@ func legacySchemaType(path string) SchemaType {
 		"mcp_servers.*.oauth.scopes",
 		"providers.*.capabilities", "providers.*.models.*.input",
 		"brokered.*.repos", "brokered.*.grant_kinds", "brokered.*.grants", "network.ports", "network.forward_host_ports",
-		"devices", "packages.*.outputs", "packages.*.platforms", "host_path", "host_files", "workspace_sets.*.workspaces":
+		"devices", "packages.*.outputs", "packages.*.platforms", "host_path", "host_files", "workspace_sets.*.workspaces",
+		"envs.*.packs", "envs.*.packages", "envs.*.loopholes", "envs.*.shims":
 		return SchemaTypeList
 	case "mounts.*.optional", "programs.autoprune", "programs.overrides.*.prebuilt", "profiles.*.enforce_models",
 		"gpu.enabled", "gpu.seccomp_unconfined", "gpu.vaapi", "providers.*.models_only", "providers.*.models.*.reasoning", "loopholes.*.enabled",
-		"host_floor.*", "host_wrappers.*", "workspace_packs.*":
+		"host_floor.*", "host_wrappers.*", "workspace_packs.*", "envs.*.ephemeral":
 		return SchemaTypeBoolean
 	case "providers.*.models.*.context_window", "providers.*.models.*.max_tokens",
 		"providers.*.models.*.cost.input", "providers.*.models.*.cost.output",
@@ -771,7 +788,7 @@ func legacySchemaType(path string) SchemaType {
 	case "host_files.*.managed", "host_files.*.defaults":
 		return SchemaTypeAny
 	case "profile", "packs", "mounts.*", "host_files.*", "devices.*", "packages.*", "resources.cpus", "resources.io",
-		"security.blocked_tools.*":
+		"security.blocked_tools.*", "envs.*.profile":
 		return SchemaTypeMixed
 	case "profile.*", "profile.*.*", "profiles.*.*":
 		return SchemaTypeMixed

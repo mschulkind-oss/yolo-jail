@@ -123,6 +123,8 @@ var schemaRows = map[string]Outcome{
 	"adapters": AtNextRestart, "resource_groups": AtNextRestart,
 	// Named setups: the setup is chosen when a launch starts, so a running jail keeps its own.
 	"setup": AtNextRestart, "setups": AtNextRestart,
+	// Named execution environments: resolved when `yolo env run` or a generated shim launches.
+	"envs": AtNextRestart,
 	// `requests` is a project's ask (readable config), not one of TopLevelConfigKeys. A grant it
 	// carries for a mediated loophole is live (Context.Grant); every other ask waits.
 	"requests": AtNextRestart,

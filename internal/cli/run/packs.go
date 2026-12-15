@@ -149,7 +149,14 @@ func (o *Options) stagePacksWithMode(cname string, materialize bool) (string, []
 	o.noteWorkspacePacks(wsRes)
 	// A fork BUILD's narrowed selection (Options.OnlyPacks, seal.go): the fork and its configured
 	// base, and whatever those two join.
-	entries = o.narrowedPackEntries(entries)
+	if o.EnvPacks != nil {
+		entries, err = config.PackEntriesFromNames(o.EnvPacks)
+		if err != nil {
+			return "", nil, nil, nil, nil, fmt.Errorf("env packs: %w", err)
+		}
+	} else {
+		entries = o.narrowedPackEntries(entries)
+	}
 	var tree string
 	if materialize {
 		tree, err = newPackTree(cname)
@@ -230,7 +237,15 @@ func (o *Options) configuredPacksForAttachDiff() ([]*packload.Pack, config.Works
 	if err != nil {
 		return nil, config.WorkspacePacksResult{}, false
 	}
-	entries = o.narrowedPackEntries(entries)
+	if o.EnvPacks != nil {
+		var envErr error
+		entries, envErr = config.PackEntriesFromNames(o.EnvPacks)
+		if envErr != nil {
+			return nil, config.WorkspacePacksResult{}, false
+		}
+	} else {
+		entries = o.narrowedPackEntries(entries)
+	}
 	if problems := packload.EmbeddedProblems(); len(problems) > 0 {
 		return nil, config.WorkspacePacksResult{}, false
 	}

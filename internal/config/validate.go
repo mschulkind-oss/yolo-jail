@@ -271,6 +271,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	}
 	validatePerfLogging(config, workspace, errs, edit)
 	validateSetups(config, workspace, errs, edit)
+	validateEnvs(config, workspace, errs, edit)
 	validateMacosUserSharedTmp(config, workspace, errs, edit)
 	validateOnRequest(config, workspace, errs, edit)
 	validateUpdateCheck(config, workspace, errs, edit)

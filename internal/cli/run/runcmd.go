@@ -1008,11 +1008,11 @@ type Options struct {
 	// contributing pack alone (docs/reference/pi-extensions.md PPX-D5, PPX-D30).
 	SealedTree string
 	// OnlyPacks, when non-nil, narrows this launch's `packs` entries to the ones named here, before
-	// the selection closure runs (so the packs those entries need or fork still join). The build
-	// act sets it to the fork and its configured base (FP-D9: a build that works only while some
-	// unrelated pack is selected would not reproduce on a second machine). nil selects every entry,
-	// the conventional local pack included, as every other launch does.
+	// the selection closure runs (so the packs those entries need or fork still join).
 	OnlyPacks []string
+	// EnvPacks, when non-nil, overrides the launch's pack list with the explicit pack names
+	// declared by a named execution environment (`[envs.<name>].packs`).
+	EnvPacks []string
 	// MacosUserRun handles the runtime==macos-user native branch. It receives the resolved config,
 	// workspace, selected agents, the post-`--` argv, the repo root, the staged pack
 	// root, the dry-run flag, and the launch's composed profile/provider channel in

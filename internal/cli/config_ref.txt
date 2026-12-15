@@ -354,6 +354,21 @@
     refused, naming `yolo setup new my-podman --from podman-self`.  A project
     file cannot define one; setups are yours.
 
+  [bold]envs[/bold] (table, [bold]USER SCOPE ONLY[/bold]): Named execution environments ("virtualenvs"),
+    one table per name (`[envs.<name>]`), runnable via `yolo env run <name> -- <cmd...>`
+    or generated shims at `~/.local/share/yolo-jail/envs/<name>/bin/<cmd>`
+    (`yolo env shim <name>`).  Supported fields: `description` (string),
+    `setup` (string), `packs` (array of strings), `packages` (array of strings),
+    `profile` (string or table), `network` (string), `loopholes` (array of
+    strings), `workdir` (string), `scratch_root` (string), `ephemeral` (bool),
+    `shims` (array of bare command names), and `env` (table of string values).
+      [envs.triage]
+      setup = "podman-self"
+      packs = ["claude"]
+      ephemeral = true
+      shims = ["claude"]
+    A project file cannot define one; envs are yours.
+
   [bold]agents[/bold]: [bold yellow]REMOVED[/bold yellow] — which agents a jail gets is no longer a
     config key of its own.  An agent arrives as a pack, so name the pack that
     installs it in [bold]packs[/bold] instead.  A config still carrying `agents` is a

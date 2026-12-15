@@ -154,6 +154,8 @@ var hostConfigKeys = map[string]keyCensusEntry{
 		"by config, so `yolo host` runs host-self or the one its --setup names"},
 	"setups": {KeyNotApplicable, "defines setups a jail launch may choose; `yolo host` runs a " +
 		"built-in host setup, so a table of yours has no meaning for `yolo host`"},
+	"envs": {KeyHonored, "named execution environments decoded by config.UserEnvs and launched by " +
+		"`yolo env run` / generated shims, including on a host setup"},
 	"share_host_fonts": {KeyNotApplicable, "shares the user's font folder into a jail that does " +
 		"not run as them; under `yolo host` the agent already is the user and reads its own fonts"},
 	"image_paste": {KeyNotApplicable, "controls the terminal proxy's Ctrl+V image paste arm in a " +
@@ -266,6 +268,7 @@ var hostYoloAccountConfigKeys = map[string]keyCensusEntry{
 	"cache_relocations":       {KeyHonored, "the bootstrap lays each relocation as a link at ~/.cache/<subdir>; Unconfined skips only the profile-clause checks (ctxlinks.go)"},
 	"devices":                 {KeyNotApplicable, "allows device control in the Seatbelt profile; Unconfined builds none, and the account already reaches /dev as its own user"},
 	"env_sources":             {KeyHonored, "the session env file the account launch writes (writeMacosUserAgentEnvFiles) carries the delivered values"},
+	"envs":                    {KeyHonored, "named execution environments decoded by config.UserEnvs and launched by `yolo env run` / generated shims"},
 	"ephemeral_storage":       {KeyNotApplicable, "backs a container's scratch dirs; the account writes the Mac's own /tmp and /var/folders (bootsteps.go)"},
 	"ephemeral_storage_size":  {KeyNotApplicable, "sizes a container's tmpfs scratch dirs; the account writes the Mac's own /tmp and /var/folders (bootsteps.go)"},
 	"forbid_host":             {KeyHonored, "read host-side by `yolo host` (hostforbid.go), which gates the account setup too"},

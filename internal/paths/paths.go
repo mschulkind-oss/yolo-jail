@@ -1494,6 +1494,32 @@ func BackgroundAdvanceDirUnder(home string) string {
 	return filepath.Join(GlobalStorageUnder(home), "background-advance")
 }
 
+// EnvsDir returns $HOME/.local/share/yolo-jail/envs — the root under which named execution
+// environments ("virtualenvs") store their generated shims (~/.local/share/yolo-jail/envs/<name>/bin/<cmd>).
+func EnvsDir() string { return EnvsDirUnder(home()) }
+
+// EnvsDirUnder is EnvsDir under an EXPLICIT home.
+func EnvsDirUnder(home string) string {
+	return filepath.Join(GlobalStorageUnder(home), "envs")
+}
+
+// EnvDir returns $HOME/.local/share/yolo-jail/envs/<name>.
+func EnvDir(name string) string { return EnvDirUnder(home(), name) }
+
+// EnvDirUnder is EnvDir under an EXPLICIT home.
+func EnvDirUnder(home, name string) string {
+	return filepath.Join(EnvsDirUnder(home), name)
+}
+
+// EnvBinDir returns $HOME/.local/share/yolo-jail/envs/<name>/bin — the directory holding
+// generated shims for named execution environment <name>.
+func EnvBinDir(name string) string { return EnvBinDirUnder(home(), name) }
+
+// EnvBinDirUnder is EnvBinDir under an EXPLICIT home.
+func EnvBinDirUnder(home, name string) string {
+	return filepath.Join(EnvDirUnder(home, name), "bin")
+}
+
 // UserConfigPath returns $HOME/.config/yolo-jail/config.jsonc (or config.json if config.jsonc is absent).
 func UserConfigPath() string {
 	p := filepath.Join(userConfigDir(), UserConfigLegacyJSONCName)

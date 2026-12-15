@@ -25,6 +25,9 @@ var configKeys = map[string]Entry{
 	"setups": everywhere(honored("validateSetups (setups.go) decodes each table through setup.Decode "+
 		"at every launch and `yolo check`, refusing it in a project file and refusing a built-in's "+
 		"name; config.UserSetups reads it from the user config alone"), "`setups`"),
+	"envs": everywhere(honored("validateEnvs (envs.go) decodes each `[envs.<name>]` table "+
+		"from user config alone, refusing it in a project file; config.UserEnvs and `yolo env` "+
+		"read it on every setup"), "`envs`"),
 
 	// ---- Workspace, mounts and host files ----------------------------------------------
 	"mounts": {

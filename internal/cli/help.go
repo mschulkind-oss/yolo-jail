@@ -31,6 +31,7 @@ var commandHelp = []struct{ name, blurb string }{
 	// Beside the launch verbs: a setup is the answer to "where does this agent run?"
 	// (docs/reference/named-setups.md), and these are the verbs that list and define them.
 	{"setup", "Where agents run: 'setup list', 'show <name>', 'new <name> --from <setup>'"},
+	{"env", "Named execution environments (virtualenvs): 'env list', 'show', 'shim', 'run'"},
 	{"check", "Validate runtime, nix, config, image, and running jails (alias: doctor)"},
 	{"update", "Check for a newer yolo-jail and safely update self-contained installs"},
 	{"ps", "List running yolo-* jails and their workspaces"},
@@ -128,7 +129,7 @@ var commandSections = []struct {
 	title string
 	names []string
 }{
-	{"Launch", []string{"run", "host", "try", "stop", "ps"}},
+	{"Launch", []string{"run", "host", "env", "try", "stop", "ps"}},
 	{"Setup & Check", []string{"setup", "check", "update", "trace", "prune", "stores", "artifacts", "nix-roots",
 		"init", "init-user-config", "apply", "check-deps", "programs", "capture", "yolo-account", "host-daemon"}},
 	{"Config & Packs", []string{"config", "config-ref", "docs", "features", "describe", "surface", "pack",

@@ -145,6 +145,7 @@ var subcommandUsage = map[string]subUsage{
 	"yolo-account": {text: yoloAccountUsage},
 	// Answered inside setupMain; `new`'s --from consumes the next token.
 	"setup": {text: setupUsage, valueFlags: []string{"--from"}},
+	"env":   {text: envUsage, valueFlags: []string{"--workdir", "-w"}},
 	// Answered inside their own testable bodies (allow.go, request.go).
 	"allow":           {text: allowUsage},
 	"request":         {text: requestUsage},

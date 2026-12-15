@@ -422,6 +422,7 @@ var inheritCensus = map[string]keyDisposition{
 	// launches take the inner OS's default.
 	"setup":           {reason: "chooses where the agent runs on the host; a nested jail is one setup's inside"},
 	"setups":          {reason: "defines where an agent may run on the host; a nested jail is one setup's inside"},
+	"envs":            {reason: "defines named execution environments on the host; a nested jail does not inherit host env definitions"},
 	"resource_groups": {reason: "host-only resource selection; inheriting it would let nested work select host-owned groups"},
 }
 

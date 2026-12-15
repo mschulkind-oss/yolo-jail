@@ -67,6 +67,7 @@ var registry = map[string]func(args []string) int{
 	"yolo-account": runYoloAccount,
 	// The named setups: list, show and copy one (setupcmd.go; docs/reference/named-setups.md#user-setups-and-cli-surface).
 	"setup":  runSetup,
+	"env":    runEnv,
 	"update": runUpdate,
 	// The github-broker's two ends: `gh` is the jail side (Main routes it before the
 	// front door, gh.go), `audit` the host's record of every brokered call (audit.go).
