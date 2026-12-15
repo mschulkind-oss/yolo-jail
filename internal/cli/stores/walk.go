@@ -3,10 +3,13 @@ package stores
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // WalkResult is one store's measurement, INCLUDING how complete it is. The
@@ -137,6 +140,11 @@ func sizeStore(s *Store, root string, o Options) {
 		return
 	}
 	s.Bytes = res.Bytes
+	foldWalkResult(s, res, o)
+}
+
+func foldWalkResult(s *Store, res WalkResult, o Options) {
+	s.Bytes = res.Bytes
 	s.Files = res.Files
 	s.Elapsed = res.Elapsed.Round(time.Millisecond).String()
 	s.Unreadable = res.Unreadable
@@ -152,5 +160,75 @@ func sizeStore(s *Store, root string, o Options) {
 	}
 	if o.Age {
 		s.Dead = &Dead{Bytes: res.DeadBytes, Files: res.DeadFiles, OlderThanDays: o.AgeDays}
+	}
+}
+
+// walkStateRoot walks an already-opened *os.Root (such as .yolo/setups or .yolo/unified-home)
+// without following symlinks: every subdirectory is opened via paths.OpenStateSubdirRoot,
+// symlinks are skipped, and the walk stops if budget elapses.
+func walkStateRoot(r *os.Root, cutoff time.Time, budget time.Duration, now func() time.Time) WalkResult {
+	if now == nil {
+		now = time.Now
+	}
+	start := now()
+	var deadline time.Time
+	if budget > 0 {
+		deadline = start.Add(budget)
+	}
+	var res WalkResult
+	walkStateRootDir(r, &res, cutoff, deadline, now)
+	res.Elapsed = now().Sub(start)
+	return res
+}
+
+func walkStateRootDir(r *os.Root, res *WalkResult, cutoff, deadline time.Time, now func() time.Time) {
+	f, err := r.Open(".")
+	if err != nil {
+		res.Unreadable++
+		return
+	}
+	defer f.Close()
+	const batch = 256
+	for {
+		entries, err := f.ReadDir(batch)
+		for _, e := range entries {
+			if res.Partial {
+				return
+			}
+			if !deadline.IsZero() && !now().Before(deadline) {
+				res.Partial = true
+				return
+			}
+			switch t := e.Type(); {
+			case t&fs.ModeSymlink != 0:
+				// Never follow or count symlinks.
+			case t.IsDir():
+				sub, err := paths.OpenStateSubdirRoot(r, e.Name(), e.Name())
+				if err != nil {
+					res.Unreadable++
+					continue
+				}
+				walkStateRootDir(sub, res, cutoff, deadline, now)
+				sub.Close()
+			case t.IsRegular():
+				info, err := r.Lstat(e.Name())
+				if err != nil || !info.Mode().IsRegular() {
+					continue
+				}
+				size := info.Size()
+				res.Bytes += size
+				res.Files++
+				if !cutoff.IsZero() && info.ModTime().Before(cutoff) {
+					res.DeadBytes += size
+					res.DeadFiles++
+				}
+			}
+		}
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				res.Unreadable++
+			}
+			return
+		}
 	}
 }

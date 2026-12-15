@@ -149,6 +149,29 @@ func sourceWorkspaces(o Options) []string {
 	return out
 }
 
+// knownWorkspaces returns o.Workspace (when set, resolved if possible) followed by every distinct
+// workspace from sourceWorkspaces(o). Used by per-workspace inventory sections so the invoking
+// workspace is still accounted for even when no jail is currently running.
+func knownWorkspaces(o Options) []string {
+	var out []string
+	seen := map[string]bool{}
+	if o.Workspace != "" {
+		ws := o.Workspace
+		if r, err := filepath.EvalSymlinks(ws); err == nil {
+			ws = r
+		}
+		seen[ws] = true
+		out = append(out, ws)
+	}
+	for _, ws := range sourceWorkspaces(o) {
+		if !seen[ws] {
+			seen[ws] = true
+			out = append(out, ws)
+		}
+	}
+	return out
+}
+
 // techTrigger is the command that reclaims a technology-bound row for src's technology (§12.5):
 // `yolo prune` acts for one technology, so the trigger names it.
 func techTrigger(src Source) string {

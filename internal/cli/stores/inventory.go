@@ -211,6 +211,8 @@ func Inventory(o Options) Report {
 		rep.Stores = append(rep.Stores, tagTechnology(toolDiskStores(o, src), src)...)
 	}
 	rep.Stores = append(rep.Stores, durableStores(o)...)
+	rep.Stores = append(rep.Stores, workspaceSetupStores(o)...)
+	rep.Stores = append(rep.Stores, workspaceUnifiedHomeStores(o)...)
 	rep.Stores = append(rep.Stores, rescueStores(o)...)
 	rep.Stores = append(rep.Stores, freshHomeStores(o)...)
 	rep.Stores = append(rep.Stores, macosUserStores(o)...)
@@ -1253,7 +1255,7 @@ const SectionDurable = "workspace durable dirs"
 // own admin files, never git itself, never a file beneath the durable dir.
 func durableStores(o Options) []Store {
 	var out []Store
-	for _, ws := range sourceWorkspaces(o) {
+	for _, ws := range knownWorkspaces(o) {
 		dir := durable.HostPath(ws)
 		// Every read goes through durable.Open, which refuses a link at `.yolo` as well as
 		// at `durable`: the jail can point `.yolo` at any host directory, whose names and
@@ -1306,6 +1308,102 @@ func durableStores(o Options) []Store {
 		}
 		s.Note = note + ". `yolo check` in that workspace lists each worktree. Only workspaces with a " +
 			"jail running, as `yolo ps` lists them, get a row here."
+		out = append(out, s)
+	}
+	return out
+}
+
+// SectionSetups is every known workspace's `.yolo/setups` tree: per-setup homes and state.
+const SectionSetups = "workspace setup dirs"
+
+// SectionUnifiedHome is every known workspace's `.yolo/unified-home` tree: the shared agent
+// home across container setups.
+const SectionUnifiedHome = "workspace unified-home dirs"
+
+func workspaceSetupStores(o Options) []Store {
+	var cutoff time.Time
+	if o.Age {
+		cutoff = o.Now().Add(-time.Duration(o.AgeDays * 24 * float64(time.Hour)))
+	}
+	var out []Store
+	for _, ws := range knownWorkspaces(o) {
+		dir := paths.SetupsDir(ws)
+		root, err := paths.OpenWorkspaceStateRel(ws, "setups")
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			out = append(out, Store{
+				Key:       "setups." + shortHash(ws),
+				Section:   SectionSetups,
+				Name:      filepath.Base(ws) + "/.yolo/setups",
+				Path:      dir,
+				Verdict:   VerdictHuman,
+				Sizing:    SizingUnknown,
+				Reason:    durable.Printable(durable.Reason(err, ws)),
+				Reclaimer: Reclaimer{Detail: "per-setup homes and state; opt-in `yolo prune --workspace-setups-age <days> --apply`"},
+			})
+			continue
+		}
+		res := walkStateRoot(root, cutoff, o.Budget, o.Now)
+		root.Close()
+		setups := paths.SetupStateNames(ws)
+		s := Store{
+			Key:        "setups." + shortHash(ws),
+			Section:    SectionSetups,
+			Name:       filepath.Base(ws) + "/.yolo/setups",
+			Path:       dir,
+			Count:      len(setups),
+			CountLabel: "setups",
+			Verdict:    VerdictHuman,
+			Reclaimer:  Reclaimer{Detail: "per-setup homes and state; opt-in `yolo prune --workspace-setups-age <days> --apply`"},
+			Note: "workspace " + richtext.Escape(ws) + "; per-setup homes and state. Default `yolo prune` only dedups " +
+				"and sweeps allowlisted agent logs; pass `--workspace-setups-age <days> --apply` to prune old setup files.",
+		}
+		foldWalkResult(&s, res, o)
+		out = append(out, s)
+	}
+	return out
+}
+
+func workspaceUnifiedHomeStores(o Options) []Store {
+	var cutoff time.Time
+	if o.Age {
+		cutoff = o.Now().Add(-time.Duration(o.AgeDays * 24 * float64(time.Hour)))
+	}
+	var out []Store
+	for _, ws := range knownWorkspaces(o) {
+		dir := paths.UnifiedHome(ws)
+		root, err := paths.OpenUnifiedHomeRoot(ws)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			out = append(out, Store{
+				Key:       "unifiedhome." + shortHash(ws),
+				Section:   SectionUnifiedHome,
+				Name:      filepath.Base(ws) + "/.yolo/unified-home",
+				Path:      dir,
+				Verdict:   VerdictHuman,
+				Sizing:    SizingUnknown,
+				Reason:    durable.Printable(durable.Reason(err, ws)),
+				Reclaimer: Reclaimer{Detail: "shared workspace agent home; opt-in `yolo prune --workspace-unified-home-age <days> --apply`"},
+			})
+			continue
+		}
+		res := walkStateRoot(root, cutoff, o.Budget, o.Now)
+		root.Close()
+		s := Store{
+			Key:       "unifiedhome." + shortHash(ws),
+			Section:   SectionUnifiedHome,
+			Name:      filepath.Base(ws) + "/.yolo/unified-home",
+			Path:      dir,
+			Verdict:   VerdictHuman,
+			Reclaimer: Reclaimer{Detail: "shared workspace agent home; opt-in `yolo prune --workspace-unified-home-age <days> --apply`"},
+			Note: "workspace " + richtext.Escape(ws) + "; shared across container setups. Default `yolo prune` only sweeps " +
+				"allowlisted agent logs; pass `--workspace-unified-home-age <days> --apply` to prune old files (Claude transcripts preserved).",
+		}
+		foldWalkResult(&s, res, o)
 		out = append(out, s)
 	}
 	return out

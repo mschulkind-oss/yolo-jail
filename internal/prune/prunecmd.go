@@ -84,6 +84,12 @@ type Options struct {
 	// GoCacheMaxBytes caps the Go build-cache LRU trim (0 => GoCacheDefaultMaxBytes,
 	// 20 GiB). Setting --go-cache-max also implies GoCache=true at the CLI front door.
 	GoCacheMaxBytes int64 // --go-cache-max (bytes)
+	// WorkspaceDurableAge / WorkspaceSetupsAge / WorkspaceUnifiedHomeAge are STRICTLY
+	// OPT-IN retention thresholds in days for per-workspace .yolo/{durable,setups,unified-home}.
+	// Zero (the default) means NEVER touch these directories.
+	WorkspaceDurableAge     int // --workspace-durable-age (days; 0 = off)
+	WorkspaceSetupsAge      int // --workspace-setups-age (days; 0 = off)
+	WorkspaceUnifiedHomeAge int // --workspace-unified-home-age (days; 0 = off)
 	// Format is the output format: "" / "text" (the human report, unchanged) or
 	// outfmt.JSON. The CLI front door resolves the flag family; see jsonreport.go
 	// for what the document carries and what it deliberately leaves to the text.
@@ -1957,6 +1963,42 @@ func Run(opts Options) int {
 					FmtBytes(rep.TotalBefore), FmtBytes(rep.TotalAfter), FmtBytes(maxBytes)))
 			}
 		}
+	}
+
+	// --- Opt-in per-workspace .yolo/{durable,setups,unified-home} retention (NEVER runs by default) ---
+	if opts.WorkspaceDurableAge > 0 || opts.WorkspaceSetupsAge > 0 || opts.WorkspaceUnifiedHomeAge > 0 {
+		wsList := append([]string(nil), workspaces...)
+		if opts.Workspace != "" && !slices.Contains(wsList, opts.Workspace) {
+			wsList = append(wsList, opts.Workspace)
+		}
+		renderOptInWorkspace := func(heading, ledgerKey, ledgerLabel, note string, ageDays int, fn func([]string, int, bool, time.Time) WorkspaceStateReapResult) {
+			if ageDays <= 0 {
+				return
+			}
+			p.line("")
+			p.line(fmt.Sprintf("[bold]%s (>%dd, opt-in)[/bold]", heading, ageDays))
+			res := fn(wsList, ageDays, apply, opts.Now())
+			if res.Bytes > 0 {
+				ledger.add(ledgerKey, ledgerLabel, res.Bytes)
+			}
+			if res.Files == 0 && len(res.Errors) == 0 {
+				p.line(fmt.Sprintf("  [dim]none older than %d day(s)[/dim]", ageDays))
+			} else if res.Files > 0 {
+				p.line(fmt.Sprintf("  %s %s across %s file(s)%s",
+					verb(apply, "would remove", "removed"), FmtBytes(res.Bytes), fmtComma(res.Files), note))
+			}
+			for _, e := range res.Errors {
+				declinedSweep = true
+				declinedSteps = append(declinedSteps, heading+": "+e)
+				p.line(fmt.Sprintf("  [yellow]skipped — %s[/yellow]", e))
+			}
+		}
+		renderOptInWorkspace("Workspace durable dirs (.yolo/durable)", "workspace_durable", "workspace durable files",
+			"", opts.WorkspaceDurableAge, PruneWorkspaceDurable)
+		renderOptInWorkspace("Workspace setup dirs (.yolo/setups)", "workspace_setups", "workspace setup files",
+			" (home.fresh-* and prism preserved)", opts.WorkspaceSetupsAge, PruneWorkspaceSetups)
+		renderOptInWorkspace("Workspace unified-home dirs (.yolo/unified-home)", "workspace_unified_home", "workspace unified-home files",
+			" (Claude transcripts preserved)", opts.WorkspaceUnifiedHomeAge, PruneWorkspaceUnifiedHome)
 	}
 
 	// --- Summary ---

@@ -318,6 +318,17 @@ Flags:
   --go-cache-max <size>    Ceiling for the Go build-cache LRU trim (e.g. 20G,
                            20GiB, 20GB, or bytes; default 20 GiB). Implies
                            --go-cache.
+  --workspace-durable-age <days>
+                           Opt-in: prune files in .yolo/durable older than
+                           <days> days. Never runs by default.
+  --workspace-setups-age <days>
+                           Opt-in: prune files in .yolo/setups older than
+                           <days> days (home.fresh-* and prism preserved).
+                           Never runs by default.
+  --workspace-unified-home-age <days>
+                           Opt-in: prune files in .yolo/unified-home older than
+                           <days> days (Claude transcripts preserved).
+                           Never runs by default.
 ` + outputFormatUsage + `
   --help, -h               Show this help. Answered before the disk is scanned,
                            so asking what prune does costs nothing.
@@ -364,6 +375,9 @@ func runPrune(args []string) int {
 	if !validatePruneGoCacheFlag(args, os.Stderr) {
 		return 2
 	}
+	if !validatePruneWorkspaceAgeFlags(args, os.Stderr) {
+		return 2
+	}
 	return prune.Run(pruneOptions(args))
 }
 
@@ -397,7 +411,43 @@ var pruneKnownFlags = []string{
 	"--image-cache-keep", "--nix-gc", "--nix-gc-max", "--no-build-roots",
 	"--no-containers", "--no-hardlink", "--no-image-cache", "--no-image-roots", "--no-images",
 	"--no-shadowed-home", "--no-embedded-packs", "--purge-heavy-caches",
+	"--workspace-durable-age", "--workspace-setups-age", "--workspace-unified-home-age",
 	"--format", "--json", "--help", "-h", "prune",
+}
+
+// validatePruneWorkspaceAgeFlags refuses a missing, non-integer, or non-positive
+// --workspace-{durable,setups,unified-home}-age value before prune scans the disk.
+func validatePruneWorkspaceAgeFlags(args []string, errw io.Writer) bool {
+	flags := []string{
+		"--workspace-durable-age",
+		"--workspace-setups-age",
+		"--workspace-unified-home-age",
+	}
+	for i := 1; i < len(args); i++ {
+		a := args[i]
+		for _, flag := range flags {
+			var raw string
+			switch {
+			case a == flag:
+				if i+1 >= len(args) {
+					fmt.Fprintf(errw, "yolo prune: %s needs a positive number of days (e.g. `%s 30`). Run `yolo prune --help`.\n", flag, flag)
+					return false
+				}
+				i++
+				raw = args[i]
+			case strings.HasPrefix(a, flag+"="):
+				raw = strings.TrimPrefix(a, flag+"=")
+			default:
+				continue
+			}
+			n, err := strconv.Atoi(strings.TrimSpace(raw))
+			if err != nil || n <= 0 {
+				fmt.Fprintf(errw, "yolo prune: invalid %s %q: must be a positive integer number of days.\n", flag, raw)
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // validatePruneGoCacheFlag refuses a missing or malformed --go-cache-max value before
@@ -531,6 +581,24 @@ func pruneOptions(args []string) prune.Options {
 			opts.GoCache = true
 			if n, err := prune.ParseByteSize(strings.TrimPrefix(a, "--go-cache-max=")); err == nil {
 				opts.GoCacheMaxBytes = n
+			}
+		case a == "--workspace-durable-age":
+			opts.WorkspaceDurableAge = nextInt(opts.WorkspaceDurableAge)
+		case strings.HasPrefix(a, "--workspace-durable-age="):
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(a, "--workspace-durable-age="))); err == nil {
+				opts.WorkspaceDurableAge = n
+			}
+		case a == "--workspace-setups-age":
+			opts.WorkspaceSetupsAge = nextInt(opts.WorkspaceSetupsAge)
+		case strings.HasPrefix(a, "--workspace-setups-age="):
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(a, "--workspace-setups-age="))); err == nil {
+				opts.WorkspaceSetupsAge = n
+			}
+		case a == "--workspace-unified-home-age":
+			opts.WorkspaceUnifiedHomeAge = nextInt(opts.WorkspaceUnifiedHomeAge)
+		case strings.HasPrefix(a, "--workspace-unified-home-age="):
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(a, "--workspace-unified-home-age="))); err == nil {
+				opts.WorkspaceUnifiedHomeAge = n
 			}
 		}
 	}
