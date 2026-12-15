@@ -1459,6 +1459,124 @@ fail silently at boot.
   history); not yet investigated whether expected at keeper teardown or a trace-store admission
   defect.
 
+## Environment delivery and verification follow-ups
+
+### <a id="fetched-pack-acceptance"></a> Verify a fetched Flapboard pack without a host install
+
+The [proxy handoff](../design/flapboard-transparent-proxy-handoff.md) separates transport from
+representation. Test a published, pinned pack and matching Yolo bundle in a fresh workspace without a
+local clone, host CLI, legacy overrides or real credentials. Check client diagnostics and project lookup
+in both the shell and an agent with a test service. Verify that host setup neither requires an opted-out
+program nor offers an inferred package-manager command. Keep the previous transport until both clients
+pass. Record the original host command and version if the installation prompt recurs.
+
+Settle workspace versus setup or session scope with the owner and service maintainers before building
+identity support. Preserve concurrent approved project/role pairs without mixing roles between projects.
+Repository discovery can suggest a request, never confer authority. Keep Git grants independent.
+
+Separately, reproduce the laptop host-apply refusal with a retained [install capture](../reference/install-capture.md).
+Identify its original runtime before proposing reuse or replacement. Preserve the capture if provenance is unknown.
+
+### <a id="catalog-acceptance"></a> Verify publication, pinning and rollback
+
+The implementation is local, not part of the release. Finish the combined checks, including dispatch of
+catalog flag values and removal of one named request from the correct workspace file without touching
+siblings or host grants. Require an actual pass, not a skip, on rootless Linux Podman on both amd64 and
+arm64. With synthetic assets, publish a second immutable version and roll back. Check read-only mounts,
+stable foreground paths, fresh worker lookups and isolation of a subscription pinned to one version.
+
+Keep the host grant and workspace approval explicit. A fresh lookup is not automatic worker adoption.
+Coordinate consumer updates separately. Define which versions must survive before adding cleanup;
+never remove one that a running session can still use.
+
+### <a id="verification-cost"></a> Measure verification cost before replacing the reader map
+
+The [reader census](../reference/change-aware-completion.md#the-reader-census) records which tests read
+files outside their package. The optimized run stopped at the catalog flag check. That check now passes
+in isolation. Finish the combined gate, regenerate and inspect the map, and verify the resulting tree.
+Do not count an interrupted run as a timing sample. Keep private logs without changing test permissions:
+a restrictive file creation mask changed three permission-sensitive fixtures.
+
+Compare the current selector and Go's native test cache on the same unchanged tree, a guide edit with
+named readers, a leaf package, and a widely imported package. Measure selection, execution, cache hits
+and the cost of refreshing the map separately. Hold CPU limits constant and serialize competing builds.
+Aim for routine feedback under a minute and ordinary landing checks within five minutes. Verify that
+vet, static analysis, document checks and temporary-file cleanup still run where required.
+
+Changing only the temporary directory prevented reuse in a package test. A separate synthetic test
+reused a stale pass when only a subprocess read the changed file. Check the Apple Container builder
+script as a real example. Test explicit dependencies before adopting a larger build system such as Pants.
+Do not share writable test directories to improve cache hits. Compare the Bedrock, live-policy and broker
+note fixture changes separately; fewer operations alone do not establish a faster gate. Retain the
+first-stop diagnostic for the intermittent process-wide Nix child shutdown until a failure identifies its caller.
+
+### <a id="interactive-job-priority"></a> Keep shells and agents responsive during builds
+
+Separate interactive work from bulk jobs inside the jail. Coordinate the launcher, agent and job scheduler
+so bulk subtasks stay inside their parent's limits. Confirm actual process membership and effective CPU
+weights before work starts, on attach and on refresh. A warning is not proof. Measure input latency under
+load before changing defaults. Never retry a job that might already have started.
+
+### <a id="build-scratch"></a> Separate compiler scratch, test directories and worktrees
+
+Measure peak bytes and file counts for builds and integration runs. Try private, disk-backed compiler
+scratch without overriding user settings or moving test sockets out of the short path used by the leak
+check. Go 1.26 also uses `GOTMPDIR` for `t.TempDir()` at runtime. Limit any override to compilation.
+Remove only owned scratch with verified cleanup; report leftovers.
+
+After the Pi launcher configuration change reaches a fresh Tillr jail, check that an automatically created
+worker checkout lands on durable storage, not the memory-backed temporary filesystem. Manual placement
+is not evidence. Preserve existing live or dirty worktrees. Count worktree bytes separately from the
+embedded pack fallback's file count.
+
+### <a id="pack-copy-volume"></a> Reduce duplicate pack and source trees
+
+Trace a repeated Tillr launch from fetch through staging. Count distinct revisions, active leases,
+retained generations and actual allocated bytes. Avoid rebuilding identical inputs before optimizing
+copies. Check whether excluding non-runtime files and consolidating program builds helps. Apply the
+[retention plan](../design/bounded-pack-and-snapshot-gc-plan.md) only where ownership and liveness are
+known. Missing metadata on old trees is not proof they are unused.
+
+### <a id="host-storage-sweep"></a> Account for host storage before tuning alerts
+
+Separate active caches, host and jail build directories, abandoned state and cold artifacts in the
+[storage inventory](../reference/disk-footprint.md). Verify orphan detection before reclaiming anything.
+Compare actual freed space and deletion activity with host monitoring before adjusting alert thresholds.
+
+### <a id="pi-recording"></a> Reconcile short-lived Pi workers with usage accounting
+
+Distinguish missing discovery from deletion. With Dotfiles and TokenBadger, test a short-lived child,
+rotation, relaunch, duplicate attempts, conflicting records and explicit loss using synthetic OpenAI and
+Bedrock examples. Separate usage records from diagnostic logs. Do not rely on process IDs alone to prove
+writer liveness across containers. Preserve opt-outs and host behavior.
+
+Before enabling collection, agree on a shared directory versus operator-selected recording groups,
+propagation to child runtimes, retention through the consumer's scan interval and a storage limit per
+physical directory. No existing provider or workspace name establishes a recording group.
+
+### <a id="dependency-review"></a> Review pending toolchain and workflow updates
+
+- Verify the weekly `flake.lock` refresh with image builds and integration results for the proposed
+  revision, not a green run on a different tree.
+- Review `golang.org/x/sys` 0.51.0 and `golang.org/x/text` 0.45.0 with their vendored sources and
+  platform tests.
+- Check the TruffleHog revision, `astral-sh/setup-uv` 10.4.2, `cachix/install-nix-action` 32.1.0 and
+  `actions/cache` 6.1.0 against their corresponding scan, setup, image and fuzz workflows. Keep each
+  update independently reviewable; inclusion here does not approve a merge.
+
+### <a id="upstream-verification"></a> Recheck external fixes in this workspace
+
+- Verify native Pi worker routing after the managed DeepSeek 1214 response mapping reaches a fresh
+  launch. A generic response ID does not identify a particular provider. Keep model verification on.
+- Exercise Tillr's affected-package selection, concurrent gate budget, binary reuse, watcher recovery,
+  worker accounting and backend changes. Test conflict answers, design retirement, owner holds, judge
+  output, preserved work, lane release and post-landing push recovery before unattended use. Serialize
+  concurrent roadmap edits and verify that a completed item cannot strand a worker.
+- Confirm that Vantage checks actual inputs and measure indexing time. Check that Antigravity workers
+  close unused input, restore scheduled work after restart and report completion and cost reliably.
+- Measure Nix store lock contention, rootless Podman creation and teardown, and redundant mise removal
+  during parallel launches. Separate upstream delays from Yolo work before changing local scheduling.
+
 ## Additional environment and credential work
 
 - **Named execution environments ("virtualenvs") and generated shims.**
