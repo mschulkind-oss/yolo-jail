@@ -17,13 +17,13 @@ import (
 func TestInactiveMiseShimNotExposedOnJailPath(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
+	ws := filepath.Join(root, "ws")
 	miseData := filepath.Join(root, "mise")
 	shimsDir := filepath.Join(miseData, "shims")
-	if err := os.MkdirAll(home, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(shimsDir, 0o755); err != nil {
-		t.Fatal(err)
+	for _, d := range []string{home, ws, shimsDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Plant a broken shim in the shared /mise/shims, simulating another workspace's install.
 	const toolName = "yolo-test-inactive-mise-tool"
@@ -34,6 +34,7 @@ func TestInactiveMiseShimNotExposedOnJailPath(t *testing.T) {
 
 	e := NewEnv(map[string]string{
 		"JAIL_HOME":         home,
+		"YOLO_WORKSPACE":    ws,
 		"NPM_CONFIG_PREFIX": filepath.Join(home, ".npm-global"),
 		"GOPATH":            filepath.Join(home, "go"),
 		"MISE_DATA_DIR":     miseData,

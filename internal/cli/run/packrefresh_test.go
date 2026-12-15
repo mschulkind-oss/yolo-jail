@@ -216,6 +216,10 @@ func TestLaunchPackCheckDeadlineRunsTheHeldCopyAndWarns(t *testing.T) {
 	repo := refreshGitRepo(t)
 	writeUserPacks(t, home, `[{"name": "gp", "source": "git+file://`+repo+`?ref=main"}]`)
 	RefreshConfiguredPacks(func(string) {}, func(string) {})
+	// Clear the throttle stamp from the initial seed so the launch check actually runs.
+	if err := os.RemoveAll(filepath.Join(paths.PacksDir(), "stamps")); err != nil {
+		t.Fatal(err)
+	}
 
 	prev := packCheckStart
 	t.Cleanup(func() { packCheckStart = prev })

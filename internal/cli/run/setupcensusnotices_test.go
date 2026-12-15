@@ -19,12 +19,18 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/setupcensus"
 )
 
@@ -38,6 +44,30 @@ var runNoticeSamples = map[string]func(t *testing.T) string{
 		return macosUserNoticeRun(t, `{"gpu": {"enabled": true}}`)
 	},
 	"Seatbelt/macOS kvm": func(t *testing.T) string { return macosUserNoticeRun(t, `{"kvm": true}`) },
+	"Seatbelt/macOS scratch_dir": func(t *testing.T) string {
+		home := packHome(t)
+		t.Setenv("YOLO_VERSION", "")
+		scratch := floortest.ResolvedTemp(t)
+		cfgDir := filepath.Join(home, ".config", "yolo-jail")
+		if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte("scratch_dir = "+strconv.Quote(scratch)+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ws := floortest.ResolvedTemp(t)
+		var stdout, stderr bytes.Buffer
+		o := dispatchOptions(t, ws, "macos-user", &stdout, &stderr, nil)
+		o.DryRun = true
+		o.MacosUserRun = func(*jsonx.OrderedMap, string, []string, []string, string, string,
+			macosuser.HomeOverlay, macosuser.HostContext, bool, *jsonx.OrderedMap, []packload.BlockedTool, macosuser.JailDaemons) int {
+			return 0
+		}
+		if rc := Run(*o); rc != 0 {
+			t.Fatalf("Run() = %d\nstdout:\n%s\nstderr:\n%s", rc, stdout.String(), stderr.String())
+		}
+		return stderr.String()
+	},
 	"podman/macOS network.mode_host": func(t *testing.T) string {
 		home := packHome(t)
 		writeUserPacks(t, home, `[]`)

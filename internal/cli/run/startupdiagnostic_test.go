@@ -115,22 +115,12 @@ func TestHostDaemonStartupRefusalReachesSelectedLaunch(t *testing.T) {
 	emptyLoopholeDirs(t)
 	isolatePackModules(t)
 
-	script := `import json, os, socket, struct
-record = {"version":1,"service":"host-singleton-fixture","attempt":os.environ["YOLO_HOST_SERVICE_ATTEMPT"],"class":"configuration","reason":"The host singleton rejected this setting.","remedy":"Correct the user-scoped setting and retry."}
-data = json.dumps(record, separators=(",", ":")).encode()
-s = socket.socket(fileno=3)
-s.sendall(struct.pack(">I", len(data)) + data)
-`
-	manifest := `{
+	manifest := fmt.Sprintf(`{
 		"name":"host-singleton-fixture", "transport":"loopback-tls",
-		"host_daemon":{"cmd":["python3","{loophole_dir}/daemon.py","--socket","{socket}"],
+		"host_daemon":{"cmd":[%q,"-startup-reason-child","configuration","The host singleton rejected this setting.","Correct the user-scoped setting and retry.","0","--socket","{socket}"],
 			"publishes":"socket","startup_reason":true}
-	}`
+	}`, os.Args[0])
 	p := writeRealLoopholePack(t, "fixture", "host-singleton-fixture", manifest)
-	program := filepath.Join(p.Root, "loopholes", "host-singleton-fixture", "daemon.py")
-	if err := os.WriteFile(program, []byte(script), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	startingLoopholePacks(p)
 
 	entry := jsonx.NewOrderedMap()
@@ -243,24 +233,14 @@ func TestSelectedServiceStartupRefusalReachesLaunchOutput(t *testing.T) {
 	emptyLoopholeDirs(t)
 	isolatePackModules(t)
 
-	script := `import json, os, socket, struct
-record = {"version":1,"service":"diagnostic-fixture","attempt":os.environ["YOLO_HOST_SERVICE_ATTEMPT"],"class":"configuration","reason":"The requested credential scope is missing.","remedy":"Set the credential scope in user config."}
-data = json.dumps(record, separators=(",", ":")).encode()
-s = socket.socket(fileno=3)
-s.sendall(struct.pack(">I", len(data)) + data)
-`
-	manifest := `{
+	manifest := fmt.Sprintf(`{
 		"name":"diagnostic-fixture", "transport":"none",
 		"settings":{"value":{"type":"string","scope":"user","default":"valid"}},
-		"host_daemon":{"cmd":["python3","{loophole_dir}/daemon.py","--settings","{settings}"],
+		"host_daemon":{"cmd":[%q,"-startup-reason-child","configuration","The requested credential scope is missing.","Set the credential scope in user config.","0","--settings","{settings}"],
 			"settings_check":["/bin/test","-s","{settings}"],
 			"publishes":"socket","startup_reason":true}
-	}`
+	}`, os.Args[0])
 	p := writeRealLoopholePack(t, "fixture", "diagnostic-fixture", manifest)
-	program := filepath.Join(p.Root, "loopholes", "diagnostic-fixture", "daemon.py")
-	if err := os.WriteFile(program, []byte(script), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	startingLoopholePacks(p)
 
 	logPath := filepath.Join(home, ".local", "share", "yolo-jail", "logs", "host-service-diagnostic-fixture.log")
@@ -323,23 +303,12 @@ func TestNonConfigurationCooperativeStartupReasonSurfacedInLaunchOutput(t *testi
 	emptyLoopholeDirs(t)
 	isolatePackModules(t)
 
-	script := `import json, os, socket, struct, sys
-record = {"version":1,"service":"mcp-auth-fixture","attempt":os.environ["YOLO_HOST_SERVICE_ATTEMPT"],"class":"internal","reason":"existing sign-in could not be adopted before readiness: symlink refused","remedy":"Repair the named workspace store or lock and retry."}
-data = json.dumps(record, separators=(",", ":")).encode()
-s = socket.socket(fileno=3)
-s.sendall(struct.pack(">I", len(data)) + data)
-sys.exit(1)
-`
-	manifest := `{
+	manifest := fmt.Sprintf(`{
 		"name":"mcp-auth-fixture", "transport":"none",
-		"host_daemon":{"cmd":["python3","{loophole_dir}/daemon.py"],
+		"host_daemon":{"cmd":[%q,"-startup-reason-child","internal","existing sign-in could not be adopted before readiness: symlink refused","Repair the named workspace store or lock and retry.","1"],
 			"publishes":"socket","startup_reason":true,"detach":true}
-	}`
+	}`, os.Args[0])
 	p := writeRealLoopholePack(t, "fixture", "mcp-auth-fixture", manifest)
-	program := filepath.Join(p.Root, "loopholes", "mcp-auth-fixture", "daemon.py")
-	if err := os.WriteFile(program, []byte(script), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	startingLoopholePacks(p)
 
 	cname := "yolo-nonconfig-diagnostic-" + t.Name()

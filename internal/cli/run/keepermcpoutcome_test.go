@@ -207,13 +207,7 @@ func readySelectedMCPKeeper(t *testing.T, id string) (*keeper, *fakeJail) {
 	// start flag or an outcome ID, enters the keeper's teardown chain. This
 	// synthetic process binds a Unix socket and exits cleanly on SIGTERM.
 	spec := jsonx.NewOrderedMap()
-	spec.Set("command", []any{"python3", "-c", `import signal, socket, sys, time
-signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-s = socket.socket(socket.AF_UNIX)
-s.bind(sys.argv[1])
-s.listen(1)
-while True: time.sleep(.05)
-`, "{socket}"})
+	spec.Set("command", []any{os.Args[0], "-mcp-socket-child", "{socket}"})
 	oldBudget := mcpAuthReadinessBudget
 	mcpAuthReadinessBudget = 3 * time.Second
 	t.Cleanup(func() { mcpAuthReadinessBudget = oldBudget })

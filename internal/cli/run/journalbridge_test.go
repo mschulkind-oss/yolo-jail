@@ -6,14 +6,18 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/awsauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/internaldaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/journald"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
@@ -79,6 +83,17 @@ func TestMain(m *testing.M) {
 	// at boot, and says whether it could (keeperreservedports_test.go).
 	if len(os.Args) >= 3 && os.Args[1] == "-bind-probe-child" {
 		os.Exit(bindProbeChildMain(os.Args[2]))
+	}
+	// `<test-binary> -mcp-socket-child <socket>` binds a Unix socket and exits cleanly on SIGTERM
+	// without requiring an external python3 interpreter (keepermcpoutcome_test.go).
+	if len(os.Args) >= 3 && os.Args[1] == "-mcp-socket-child" {
+		os.Exit(mcpSocketChildMain(os.Args[2]))
+	}
+	// `<test-binary> -startup-reason-child <class> <reason> <remedy> <exitCode>` writes one
+	// startup-reason record via hostservice.WriteStartupReasonFromEnv and exits with exitCode
+	// (startupdiagnostic_test.go, startupoutcome_test.go).
+	if len(os.Args) >= 6 && os.Args[1] == "-startup-reason-child" {
+		os.Exit(startupReasonChildMain(os.Args[2], os.Args[3], os.Args[4], os.Args[5]))
 	}
 	// THE PODMAN READINESS GATE REFUSES BY DEFAULT HERE (podmanready.go). Its real attempt
 	// runner starts `podman info` on whatever PATH the test process has, and a test that
@@ -389,3 +404,41 @@ func readJournalFrames(t *testing.T, c net.Conn) (string, int) {
 // TestThisPackageIsolatesTMPDIR fails if TestMain stops calling testtmp.Isolate, which would
 // put every helper child's leftovers back in the machine's TMPDIR.
 func TestThisPackageIsolatesTMPDIR(t *testing.T) { testtmp.RequireIsolated(t) }
+
+func mcpSocketChildMain(socketPath string) int {
+	ln, err := net.Listen("unix", socketPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "mcp-socket-child:", err)
+		return 1
+	}
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
+	go func() {
+		<-sig
+		_ = ln.Close()
+		os.Exit(0)
+	}()
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			return 0
+		}
+		_ = conn.Close()
+	}
+}
+
+func startupReasonChildMain(class, reason, remedy, exitCodeStr string) int {
+	if err := hostservice.WriteStartupReasonFromEnv(hostservice.StartupReason{
+		Class:  class,
+		Reason: reason,
+		Remedy: remedy,
+	}); err != nil {
+		fmt.Fprintln(os.Stderr, "startup-reason-child:", err)
+		return 1
+	}
+	code, err := strconv.Atoi(exitCodeStr)
+	if err != nil {
+		return 0
+	}
+	return code
+}

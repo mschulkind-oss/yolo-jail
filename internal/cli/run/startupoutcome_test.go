@@ -23,21 +23,12 @@ func TestSelectedLoopCollectsActualPerJailReasonBeforeFalseBranch(t *testing.T) 
 	isolatePackModules(t)
 
 	const name = "o1-per-jail-outcome-fixture"
-	script := `import json, os, socket, struct
-record = {"version":1,"service":os.environ["YOLO_HOST_SERVICE_NAME"],"attempt":os.environ["YOLO_HOST_SERVICE_ATTEMPT"],"class":"dependency","reason":"The selected fixture dependency is absent.","remedy":"Install the fixture dependency and retry."}
-data = json.dumps(record, separators=(",", ":")).encode()
-s = socket.socket(fileno=3)
-s.sendall(struct.pack(">I", len(data)) + data)
-`
 	manifest := fmt.Sprintf(`{
 		"name":%q,"transport":"none",
-		"host_daemon":{"cmd":["python3","{loophole_dir}/daemon.py","--socket","{socket}"],
+		"host_daemon":{"cmd":[%q,"-startup-reason-child","dependency","The selected fixture dependency is absent.","Install the fixture dependency and retry.","0","--socket","{socket}"],
 			"publishes":"socket","startup_reason":true}
-	}`, name)
+	}`, name, os.Args[0])
 	p := writeRealLoopholePack(t, "o1", name, manifest)
-	if err := os.WriteFile(filepath.Join(p.Root, "loopholes", name, "daemon.py"), []byte(script), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	startingLoopholePacks(p)
 
 	entry := jsonx.NewOrderedMap()

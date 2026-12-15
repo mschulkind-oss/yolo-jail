@@ -18,7 +18,7 @@ const approvalDiffFooter = "Raw JSON comparison (read-only, records nothing): yo
 const approvalReplayFallback = "The change list could not account for every difference; showing the raw comparison instead."
 
 var approvalAreaLabels = map[string]string{
-	"agents_md_extra": "Extra briefing text", "briefing_provenance": "Briefing origin labels",
+	"agents_md_extra": "Extra briefing text", "artifact_catalogs": "Shared artifact catalogs", "artifacts": "Shared data artifacts", "briefing_provenance": "Briefing origin labels",
 	"call_roots": "Declared call roots",
 	"scopes":     "Scoped broker request metadata",
 	"devices":    "Device access requests", "env": "Environment variables", "ephemeral_storage": "Temporary storage", "ephemeral_storage_size": "Temporary storage size",
