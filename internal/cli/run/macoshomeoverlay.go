@@ -255,11 +255,6 @@ func planHomeOverlay(staging string, skills []jailcontent.SkillTarget, briefings
 // a briefing or core file, the item's identity when it has one, and otherwise every entry of its
 // source (path, type, link text, the mode the copy gives a file, and the file's bytes). Every
 // field is length-prefixed, so two different plans cannot hash alike by running into each other.
-func homeOverlayDigest(items []overlayItem) (string, error) {
-	d, _, err := homeOverlayDigestWithItems(items)
-	return d, err
-}
-
 func homeOverlayDigestWithItems(items []overlayItem) (string, []entrypoint.HomeOverlayItemDigest, error) {
 	h := sha256.New()
 	field := func(s string) { fmt.Fprintf(h, "%d:%s;", len(s), s) }

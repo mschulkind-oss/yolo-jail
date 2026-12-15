@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"sort"
-	"strings"
 )
 
 // selfProc is one same-sandbox (or same-container) process's identity and resident memory.
@@ -153,13 +152,4 @@ func bytesToKiB(b int64) int64 {
 		return 0
 	}
 	return (b + 1023) / 1024
-}
-
-func commFromBytes(b []byte) string {
-	for i, c := range b {
-		if c == 0 {
-			return strings.TrimSpace(string(b[:i]))
-		}
-	}
-	return strings.TrimSpace(string(b))
 }

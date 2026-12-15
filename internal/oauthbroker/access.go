@@ -69,15 +69,15 @@ func requestAccessUnix(socketPath string, request any, stderr io.Writer) (json.R
 				return nil, err
 			}
 			if rc != 0 {
-				return nil, fmt.Errorf("Claude credential service exited with status %d", rc)
+				return nil, fmt.Errorf("claude credential service exited with status %d", rc)
 			}
 			response := bytes.TrimSpace(stdout.Bytes())
 			if len(response) == 0 || !json.Valid(response) {
-				return nil, errors.New("Claude credential service returned malformed JSON")
+				return nil, errors.New("claude credential service returned malformed JSON")
 			}
 			return append(json.RawMessage(nil), response...), nil
 		default:
-			return nil, fmt.Errorf("Claude credential service returned unknown stream %d", frame.StreamID)
+			return nil, fmt.Errorf("claude credential service returned unknown stream %d", frame.StreamID)
 		}
 	}
 }
@@ -99,7 +99,7 @@ func decodeAccessTokenView(response json.RawMessage, now time.Time) (AccessToken
 	}
 	for _, field := range []string{"refresh_token", "refreshToken", "error"} {
 		if _, present := raw[field]; present {
-			return AccessTokenView{}, errors.New("Claude credential service returned a credential outside the access-token view or an error")
+			return AccessTokenView{}, errors.New("claude credential service returned a credential outside the access-token view or an error")
 		}
 	}
 	var wire struct {
@@ -110,7 +110,7 @@ func decodeAccessTokenView(response json.RawMessage, now time.Time) (AccessToken
 		return AccessTokenView{}, fmt.Errorf("decode Claude access-token view: %w", err)
 	}
 	if wire.Token == "" || wire.ExpiresAt <= now.UnixMilli() {
-		return AccessTokenView{}, errors.New("Claude credential service returned an incomplete or expired access-token view")
+		return AccessTokenView{}, errors.New("claude credential service returned an incomplete or expired access-token view")
 	}
 	return AccessTokenView{
 		Token:     wire.Token,

@@ -183,7 +183,7 @@ func extractTarStream(r io.Reader, rootAbs string, compressedSize int64, limits 
 			if err := os.MkdirAll(targetPath, mode); err != nil {
 				return res, err
 			}
-		case tar.TypeReg, tar.TypeRegA:
+		case tar.TypeReg:
 			if hdr.Size < 0 {
 				return res, fmt.Errorf("negative file size for %q", hdr.Name)
 			}

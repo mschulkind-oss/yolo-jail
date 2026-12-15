@@ -58,10 +58,10 @@ func RequestAccessTokenUnix(socketPath string) (AccessTokenView, error) {
 		return AccessTokenView{}, fmt.Errorf("read Copilot credential response: %w", err)
 	}
 	if len(body) > MaxStateReadBytes {
-		return AccessTokenView{}, errors.New("Copilot credential response exceeded limit")
+		return AccessTokenView{}, errors.New("copilot credential response exceeded limit")
 	}
 	if resp.StatusCode != http.StatusOK {
-		return AccessTokenView{}, fmt.Errorf("Copilot credential service returned HTTP %d", resp.StatusCode)
+		return AccessTokenView{}, fmt.Errorf("copilot credential service returned HTTP %d", resp.StatusCode)
 	}
 	return decodeAccessTokenView(body, time.Now())
 }
@@ -72,14 +72,14 @@ func decodeAccessTokenView(response []byte, now time.Time) (AccessTokenView, err
 		return AccessTokenView{}, fmt.Errorf("decode Copilot access-token view: %w", err)
 	}
 	if _, present := raw["github_token"]; present {
-		return AccessTokenView{}, errors.New("Copilot credential service returned a credential outside the access-token view")
+		return AccessTokenView{}, errors.New("copilot credential service returned a credential outside the access-token view")
 	}
 	var wire TokenResult
 	if err := json.Unmarshal(response, &wire); err != nil {
 		return AccessTokenView{}, fmt.Errorf("decode Copilot access-token view: %w", err)
 	}
 	if wire.CopilotToken == "" || wire.ExpiresAt <= now.Unix() || wire.APIBaseURL == "" || wire.Generation == 0 {
-		return AccessTokenView{}, errors.New("Copilot credential service returned an incomplete or expired access-token view")
+		return AccessTokenView{}, errors.New("copilot credential service returned an incomplete or expired access-token view")
 	}
 	return AccessTokenView{
 		Token:      wire.CopilotToken,

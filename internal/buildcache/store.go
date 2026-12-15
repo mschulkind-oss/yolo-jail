@@ -496,7 +496,7 @@ func extractTarGzIntoDir(tarGzPath, dstDir string) (int, error) {
 			}
 			restored++
 
-		case tar.TypeReg, tar.TypeRegA:
+		case tar.TypeReg:
 			if _, err := dstRoot.Lstat(clean); err == nil {
 				// Never overwrite existing checkout/patched files.
 				continue

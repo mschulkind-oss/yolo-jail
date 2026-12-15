@@ -55,7 +55,7 @@ func hostAccessTokenEnvironment(c *hostComposition, env []string, errw io.Writer
 		socket, stop, err := startHostClaudeAccess(errw, c.helperPin, c.helperJail())
 		if err != nil {
 			stopAll()
-			return nil, nil, fmt.Errorf("Claude access-token broker (run `yolo claude-auth status` on the host and retry): %w", err)
+			return nil, nil, fmt.Errorf("claude access-token broker (run `yolo claude-auth status` on the host and retry): %w", err)
 		}
 		stops = append(stops, stop)
 		fmt.Fprintln(errw, "yolo host: anthropic grants renewable Claude access-token acquisition via `yolo claude-auth token`; this command and its children can acquire access tokens until it exits. No refresh tokens or logout authority.")
@@ -65,7 +65,7 @@ func hostAccessTokenEnvironment(c *hostComposition, env []string, errw io.Writer
 		socket, stop, err := startHostCopilotAccess(errw, c.helperPin, c.helperJail())
 		if err != nil {
 			stopAll()
-			return nil, nil, fmt.Errorf("Copilot access-token broker (run `yolo copilot-auth status` on the host and retry): %w", err)
+			return nil, nil, fmt.Errorf("copilot access-token broker (run `yolo copilot-auth status` on the host and retry): %w", err)
 		}
 		stops = append(stops, stop)
 		fmt.Fprintln(errw, "yolo host: github-copilot grants renewable Copilot access-token acquisition via `yolo copilot-auth token`; this command and its children can acquire access tokens until it exits. No GitHub tokens or login/import/logout authority.")

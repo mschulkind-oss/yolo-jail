@@ -4,11 +4,21 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
+
+func commFromBytes(b []byte) string {
+	for i, c := range b {
+		if c == 0 {
+			return strings.TrimSpace(string(b[:i]))
+		}
+	}
+	return strings.TrimSpace(string(b))
+}
 
 // darwinSZOMB is SZOMB from <sys/proc.h>.
 const darwinSZOMB = 5
