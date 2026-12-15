@@ -64,6 +64,7 @@ type EnsureRequest struct {
 	Format   ArchiveFormat
 	TierHint string
 	JailID   string
+	Approved bool
 }
 
 // EnsureResult describes the materialized CAS artifact.
@@ -180,7 +181,7 @@ func (s *Store) Ensure(ctx context.Context, req EnsureRequest) (EnsureResult, er
 			return EnsureResult{}, err
 		}
 		trust = cls.Class
-		if cls.NeedsApproval {
+		if cls.NeedsApproval && !req.Approved {
 			return EnsureResult{}, fmt.Errorf("artifact %q is private (%s) and requires host approval via yolo request / yolo allow", req.URL, cls.Reason)
 		}
 	}

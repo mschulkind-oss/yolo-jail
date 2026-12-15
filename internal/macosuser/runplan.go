@@ -382,6 +382,9 @@ type HostContext struct {
 	// binary path (docs/reference/private-tap-programs.md PT-D5). Staged read-only under
 	// StagingRoot and granted via params.StagedReads.
 	TapPrograms map[string]string
+	// SharedArtifactReads are the host-owned shared data artifact tier roots granted
+	// read-only in the Seatbelt profile (OQ-SDA1, SDA-D3).
+	SharedArtifactReads []string
 }
 
 // GlobalGitignoreEnv names the global gitignore's staged path to the bootstrap, whose git step
@@ -508,6 +511,9 @@ type PlanSession struct {
 	// binary path (docs/reference/private-tap-programs.md PT-D5). Staged read-only under
 	// StagingRoot and granted via params.StagedReads; empty when no tap program is selected.
 	TapPrograms map[string]string
+	// SharedArtifactReads are the host-owned shared data artifact tier roots granted
+	// read-only in the Seatbelt profile (OQ-SDA1, SDA-D3).
+	SharedArtifactReads []string
 	// Mode is who the sandbox runs as (mode.go, MMP-D2); the zero value is the second account,
 	// whose plan reads none of the fields below. It reaches the plan as RunAs, the crossing every
 	// argv is built through. The run-as-you mode also reads:
@@ -1232,6 +1238,7 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 			entrypoint.InheritedDeliveryRecordPath(homeOverlay), ctxRoot, contextDir,
 			capturesRoot, tapProgramsRoot, envFile, daemonEnvFile, caBundleFile, caExtrasFile, fontsFile}
 		params.FontReads = session.Fonts.SeatbeltReads()
+		params.SharedArtifactReads = session.SharedArtifactReads
 		params.WorktreeGitDir = worktreeGitDir
 		seatbelt = DenyDefaultProfile(params)
 	}

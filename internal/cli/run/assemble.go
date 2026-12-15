@@ -74,10 +74,11 @@ type assembleInput struct {
 	// which argv assembly must stay free of, and the container command names
 	// JailEntrypointPath inside it. An empty binDir emits a mount with an empty
 	// source; every construction that leaves it empty is a test.
-	jailPrefix    jailPrefix
-	tapPrograms   []tapProgramDelivery    // host-fetched Homebrew tap binaries (:ro single-file binds, PT-D5)
-	assetCatalogs []assetcatalog.Delivery // published asset catalog generations (:ro binds)
-	agentsPath    string                  // AGENTS_DIR/<cname> (briefings + skills staging)
+	jailPrefix      jailPrefix
+	tapPrograms     []tapProgramDelivery    // host-fetched Homebrew tap binaries (:ro single-file binds, PT-D5)
+	assetCatalogs   []assetcatalog.Delivery // published asset catalog generations (:ro binds)
+	sharedArtifacts sharedArtifactsPlan     // host-owned shared data artifacts (:ro bind at /var/lib/yolo-artifacts/ro)
+	agentsPath      string                  // AGENTS_DIR/<cname> (briefings + skills staging)
 	// scratchID is this launch's half of its scratch volumes' names (newScratchLaunchID,
 	// ScratchMountArgs). INPUT because the teardown must remove exactly the volumes the
 	// argv mounted: runContainer mints it once and hands the same value to both.
@@ -480,6 +481,13 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		} else {
 			runCmd = append(runCmd, catArgs...)
 		}
+		if !in.sealed {
+			artifactsPlan := in.sharedArtifacts
+			if !artifactsPlan.Active && in.cfg != nil {
+				artifactsPlan = planSharedArtifacts(in.cfg, "")
+			}
+			runCmd = append(runCmd, artifactsPlan.containerMountArgs()...)
+		}
 	} else {
 		runCmd = podmanBaseMounts(rt, runFlags, o.Workspace, in, o.IsMacOS)
 		runCmd = append(runCmd, jailPrefixMountArgs(in.jailPrefix)...)
@@ -489,6 +497,13 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 			return nil
 		} else {
 			runCmd = append(runCmd, catArgs...)
+		}
+		if !in.sealed {
+			artifactsPlan := in.sharedArtifacts
+			if !artifactsPlan.Active && in.cfg != nil {
+				artifactsPlan = planSharedArtifacts(in.cfg, "")
+			}
+			runCmd = append(runCmd, artifactsPlan.containerMountArgs()...)
 		}
 		// Ephemeral scratch dirs.
 		runCmd = append(runCmd, ScratchMountArgs(cfgStr(cfg, "ephemeral_storage"), in.cname, in.scratchID)...)
@@ -1421,6 +1436,13 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 	}
 	if pinsEnv := assetCatalogPinsEnvValue(in.assetCatalogs); pinsEnv != "" {
 		env = append(env, "-e", paths.AssetCatalogPinsEnv+"="+pinsEnv)
+	}
+	if !in.sealed {
+		artifactsPlan := in.sharedArtifacts
+		if !artifactsPlan.Active && in.cfg != nil {
+			artifactsPlan = planSharedArtifacts(in.cfg, "")
+		}
+		env = append(env, artifactsPlan.envArgs()...)
 	}
 	// The profile-derived provider environment — the env shape a provider declares for
 	// the protocol an agent speaks (providers.md#pv-oq-14, since superseded by #oq-cs8), which for bedrock is AWS_REGION and the

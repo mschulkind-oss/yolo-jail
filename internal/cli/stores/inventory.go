@@ -21,6 +21,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/sharedartifacts"
 	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
@@ -484,6 +485,33 @@ var stateReclaimers = map[string]Reclaimer{
 			int(prune.SkillImportOrphanGrace.Hours()/24)),
 		Trigger: "yolo prune --apply",
 	},
+	paths.SharedArtifactsLeaf: {
+		Func:    "PruneSharedArtifacts",
+		Detail:  "pin-aware 50 GiB LRU; running-jail pins kept",
+		Trigger: "yolo prune --apply",
+	},
+}
+
+func sharedArtifactsStoreNote(s *Store, root string) string {
+	st := sharedartifacts.NewStore(sharedartifacts.TierConfig{DefaultRoot: root})
+	status, err := st.Status()
+	if err != nil {
+		return "shared data artifacts store (status unavailable)"
+	}
+	s.Count = len(status.Artifacts)
+	s.CountLabel = "artifacts"
+	var fullCopyBytes int64
+	if consumers, err := (&sharedartifacts.ConsumerLedger{Root: root}).AllUsage(); err == nil {
+		for _, u := range consumers {
+			fullCopyBytes += u.BytesCopied
+		}
+	}
+	note := fmt.Sprintf("%d cached, %d pinned by running jails, %s LRU cap",
+		len(status.Artifacts), len(status.PinnedDigests), prune.FmtBytes(status.MaxBytes))
+	if fullCopyBytes > 0 {
+		note += fmt.Sprintf(", %s full-copy attributed to consumers", prune.FmtBytes(fullCopyBytes))
+	}
+	return note
 }
 
 // macosUserContainerOnlyState names the state dir's children whose reclaimer is a pass
@@ -600,6 +628,9 @@ func stateStores(o Options, cacheRows []Store) []Store {
 				brokeraudit.RotateBytes>>20, brokeraudit.Archives)}
 			s.Verdict = VerdictYolo
 			s.Note = "the brokers' audit log and each launch's repository scope; `yolo prune` never touches the audit log"
+		case name == paths.SharedArtifactsLeaf:
+			sizeStore(&s, s.Path, o)
+			s.Note = sharedArtifactsStoreNote(&s, s.Path)
 		case name == filepath.Base(paths.GlobalMise()):
 			sizeStore(&s, s.Path, o)
 			if o.MiseStoreExternal {

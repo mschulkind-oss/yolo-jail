@@ -111,6 +111,9 @@ type ProfileParams struct {
 	// roots, opened read-only (fontsconf.go's userFontsReadAllow): ~/Library/Fonts, and a
 	// MobileAsset folder's real path outside /System/Library.
 	FontReads []string
+	// SharedArtifactReads are the host-owned shared data artifact tier roots opened
+	// read-only for the sandbox (OQ-SDA1, SDA-D3).
+	SharedArtifactReads []string
 	// ServicesDirs are this session's own host-services dirs (internal/cli/run's
 	// servicessession.go), read only, each by its exact path (MMP-D15): the endpoint files the
 	// sandbox is told about live there, and the shared-/tmp allow must not be what reaches them,
@@ -388,6 +391,7 @@ func DenyDefaultProfile(p ProfileParams) string {
 	b.WriteString(contextReadAllow(p.Context))
 	b.WriteString(relocationReadAllow(p.Relocations))
 	b.WriteString(userFontsReadAllow(p.FontReads))
+	b.WriteString(sharedArtifactsReadAllow(p.SharedArtifactReads))
 
 	b.WriteString(processBlocks())
 	b.WriteString(serviceBlocks())
@@ -397,6 +401,29 @@ func DenyDefaultProfile(p ProfileParams) string {
 	b.WriteString(nixDaemonBlocks())
 	b.WriteString(closingDenies(hostHome))
 	return b.String()
+}
+
+// sharedArtifactsReadAllow grants read-only access to host-owned shared data
+// artifact tier roots (OQ-SDA1, SDA-D3) and metadata-only on ancestor directories.
+func sharedArtifactsReadAllow(reads []string) string {
+	reads = absCleanAll(reads...)
+	if len(reads) == 0 {
+		return ""
+	}
+	var meta strings.Builder
+	seen := map[string]bool{}
+	for _, r := range reads {
+		for d := path.Dir(r); d != "/"; d = path.Dir(d) {
+			if !seen[d] {
+				seen[d] = true
+				meta.WriteString("    (literal " + sbplStr(d) + ")\n")
+			}
+		}
+	}
+	return "\n;; [yolo] Host-owned shared data artifact tier roots (OQ-SDA1, SDA-D3), READ only.\n" +
+		";; #seatbelt-test-id:shared-artifacts-read-allow#\n" +
+		form("allow file-read-metadata", meta.String()) +
+		form("allow file-read*", subpathLines(reads))
 }
 
 // HostHomeStatID is the test id of HostHomeStatAllow's block.

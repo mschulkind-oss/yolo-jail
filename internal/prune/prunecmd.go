@@ -58,19 +58,20 @@ import (
 // implementations by fillDefaults.
 type Options struct {
 	// --- flags ---
-	Apply            bool // --apply           (default false: dry-run)
-	NoHardlink       bool // --no-hardlink
-	DedupGlobal      bool // --dedup-global
-	NoContainers     bool // --no-containers
-	NoImages         bool // --no-images
-	NoImageCache     bool // --no-image-cache
-	NoBuildRoots     bool // --no-build-roots
-	NoImageRoots     bool // --no-image-roots: every GC-root section, the build-state links included
-	NoShadowedHome   bool // --no-shadowed-home
-	NoEmbeddedPacks  bool // --no-embedded-packs
-	ImageCacheKeep   int  // --image-cache-keep (default: per-runtime, see ResolveImageCacheKeep)
-	CacheAge         int  // --cache-age        (default 30; 0 skips the pass)
-	PurgeHeavyCaches bool // --purge-heavy-caches
+	Apply             bool // --apply           (default false: dry-run)
+	NoHardlink        bool // --no-hardlink
+	DedupGlobal       bool // --dedup-global
+	NoContainers      bool // --no-containers
+	NoImages          bool // --no-images
+	NoImageCache      bool // --no-image-cache
+	NoBuildRoots      bool // --no-build-roots
+	NoImageRoots      bool // --no-image-roots: every GC-root section, the build-state links included
+	NoShadowedHome    bool // --no-shadowed-home
+	NoEmbeddedPacks   bool // --no-embedded-packs
+	NoSharedArtifacts bool // skip shared data artifacts LRU sweep
+	ImageCacheKeep    int  // --image-cache-keep (default: per-runtime, see ResolveImageCacheKeep)
+	CacheAge          int  // --cache-age        (default 30; 0 skips the pass)
+	PurgeHeavyCaches  bool // --purge-heavy-caches
 	// NixGC enables the bounded, rooting-aware host nix store GC (--nix-gc,
 	// default OFF; image-retention.md "The store GC's refusal"). It is opt-in, host-only, and gated on
 	// every running jail's image having a durable §1 GC root — see liveimageroots.go.
@@ -213,6 +214,10 @@ type Options struct {
 	// nil => ResolveGoCacheDir(os.Getenv, runtime.GOOS). Injected so tests never touch
 	// the real host GOCACHE.
 	GoCacheDir func() (string, bool)
+	// SharedArtifactsDir is the host shared data artifacts root. nil =>
+	// the artifacts child of GlobalStorage(). "" skips the section.
+	SharedArtifactsDir      func() string
+	SharedArtifactsMaxBytes int64
 	// EmbeddedPacksDir is the cache base holding one embedded-pack tree per build. nil =>
 	// the embedded-packs child of GlobalStorage() — DERIVED from that seam rather than read
 	// from paths on its own, so a caller that points prune at a temp storage root cannot
@@ -376,6 +381,10 @@ func fillDefaults(o *Options) {
 	if o.EmbeddedPacksDir == nil {
 		storage := o.GlobalStorage
 		o.EmbeddedPacksDir = func() string { return joinPath(storage(), embeddedPacksLeaf) }
+	}
+	if o.SharedArtifactsDir == nil {
+		storage := o.GlobalStorage
+		o.SharedArtifactsDir = func() string { return joinPath(storage(), paths.SharedArtifactsLeaf) }
 	}
 	if o.EmbeddedHash == nil {
 		o.EmbeddedHash = packload.EmbeddedHash
@@ -1929,6 +1938,35 @@ func Run(opts Options) int {
 		}
 	}
 
+	// --- Shared data artifacts (pin-aware 50 GiB LRU, OQ-SDA1) ---
+	var sharedArtifactsBytes int64
+	var sharedArtifactsCount int
+	if !opts.NoSharedArtifacts {
+		rep, err := PruneSharedArtifacts(opts.SharedArtifactsDir(), opts.SharedArtifactsMaxBytes, apply)
+		if err != nil {
+			p.line("")
+			p.line("[bold]Shared data artifacts[/bold]  [dim](state dir: " + paths.SharedArtifactsLeaf + "/, pin-aware 50 GiB LRU)[/dim]")
+			p.line(fmt.Sprintf("  [yellow]declined — %v[/yellow]", err))
+			decline()
+		} else if !rep.Absent {
+			p.line("")
+			p.line("[bold]Shared data artifacts[/bold]  [dim](state dir: " + paths.SharedArtifactsLeaf + "/, pin-aware 50 GiB LRU)[/dim]")
+			sharedArtifactsBytes = rep.EvictedBytes
+			sharedArtifactsCount = len(rep.EvictedDigests)
+			if len(rep.EvictedDigests) == 0 {
+				p.line(fmt.Sprintf("  [dim]already within %s ceiling (%s across %d artifact(s), %d pinned by running jails)[/dim]",
+					FmtBytes(rep.MaxBytes), FmtBytes(rep.TotalBytesBefore), rep.TotalArtifacts, rep.PinnedArtifacts))
+			} else if apply {
+				p.line(fmt.Sprintf("  removed %s across %d unpinned artifact(s)  [dim](%s → %s; %d pinned kept)[/dim]",
+					FmtBytes(rep.EvictedBytes), len(rep.EvictedDigests), FmtBytes(rep.TotalBytesBefore), FmtBytes(rep.TotalBytesAfter), rep.PinnedSkipped))
+			} else {
+				p.line(fmt.Sprintf("  would remove %s across %d unpinned artifact(s)  [dim](%s → %s; %d pinned kept)[/dim]",
+					FmtBytes(rep.EvictedBytes), len(rep.EvictedDigests), FmtBytes(rep.TotalBytesBefore), FmtBytes(rep.TotalBytesAfter), rep.PinnedSkipped))
+			}
+			ledger.add("shared_artifacts", "shared data artifacts", sharedArtifactsBytes)
+		}
+	}
+
 	// --- Opt-in Go build-cache LRU trim (OQ-BF11: unowned host cache, never runs by default) ---
 	// Like --nix-gc, GOCACHE is a host tool cache rather than yolo's own storage, so its
 	// trimmed bytes are reported in their own section and not folded into the yolo-storage
@@ -2059,6 +2097,7 @@ func Run(opts Options) int {
 				miseVersionsCategory(miseSweep, apply),
 				{Name: "agent_logs", Bytes: agentLogBytes, Count: agentLogFiles, Unit: "files"},
 				{Name: "skill_imports", Bytes: skillImportBytes, Count: skillImportCount, Unit: "partitions"},
+				{Name: "shared_artifacts", Bytes: sharedArtifactsBytes, Count: sharedArtifactsCount, Unit: "artifacts"},
 			}),
 			RemovedContainers:     nonNil(removedContainers),
 			RemovedImages:         nonNil(removedImages),

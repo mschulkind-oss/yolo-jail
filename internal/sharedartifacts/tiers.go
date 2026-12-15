@@ -335,6 +335,8 @@ type ExposeResult struct {
 	BytesCopied    int64        `json:"bytes_copied"`
 }
 
+var cloneTreeFn = cloneTree
+
 // ExposeArtifact exposes an immutable cached artifact at SourcePath in either ro
 // or cow mode. When mode="cow" and block cloning is unsupported, it fails closed
 // with *CowRefusalError unless AllowFullCopy is explicitly set (OQ-SDA3).
@@ -361,7 +363,7 @@ func ExposeArtifact(ctx context.Context, req ExposeRequest) (ExposeResult, error
 			return ExposeResult{}, fmt.Errorf("measure source payload %s: %w", req.SourcePath, err)
 		}
 
-		if err := cloneTree(req.SourcePath, req.TargetPath); err == nil {
+		if err := cloneTreeFn(req.SourcePath, req.TargetPath); err == nil {
 			return ExposeResult{
 				Mode:           ModeCOW,
 				Path:           req.TargetPath,

@@ -1044,6 +1044,14 @@ const SharedArtifactsLeaf = "artifacts"
 // artifact store is exposed (docs/design/shared-data-artifacts.md §2).
 const JailSharedArtifactsDir = "/var/lib/yolo-artifacts/ro"
 
+// SharedArtifactsDirEnv tells an in-jail caller where the shared artifact store is
+// mounted read-only (JailSharedArtifactsDir on containers, or the tier root on macos-user).
+const SharedArtifactsDirEnv = "YOLO_SHARED_ARTIFACTS_DIR"
+
+// SharedArtifactsEndpointEnv carries the host-published loopback-TLS endpoint file path
+// for the shared data artifacts broker (docs/design/shared-data-artifacts.md SDA-D3).
+const SharedArtifactsEndpointEnv = "YOLO_SHARED_ARTIFACTS_ENDPOINT"
+
 // SharedArtifactsDir returns $HOME/.local/share/yolo-jail/artifacts — the default
 // host-owned shared artifact cache tier root — or "" when no real home resolves
 // (home() fell back to "/").
