@@ -39,7 +39,9 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [generic proxy contract](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack)
     own the underlying environment and transport mechanisms.
     In parallel, verify [fetched-pack delivery and host installation advice](BACKLOG.md#fetched-pack-acceptance).
-    A transport test need not wait for a new identity scheme.
+    Check the [proxy and scoped environment design](../design/flapboard-auth-loophole-and-setup-scoped-env.md)
+    against combined CI, then verify that the fetched pack exposes client settings in the jail
+    but not on the host. Keep this acceptance test independent of the identity decision.
 
 3. [Verify published asset catalogs](BACKLOG.md#catalog-acceptance) before enrolling consumers.
     A foreground session must keep its selected version while a new worker can resolve a later one.
@@ -217,9 +219,25 @@ approval gates for external tools, automatic disk maintenance, and optional non-
 
 24. **Prevent `yolo-jail-keeper` shutdown from spawning `catatonit` and hanging 90s on `TimeoutStopSec`**: set a tight `TimeoutStopSec` on `yolo-jail-keeper-*.scope` units, prevent rootless `podman` teardown from spawning a `catatonit` pause process inside the keeper `.scope` when `podman-pause` is already stopping during systemd session shutdown, and avoid N-keeper concurrent `podman` DB contention when systemd is tearing down `libcontainer-*.scope`. First stop: inspect `internal/cli/run/keeper_linux.go` and `keeper.go` scope properties and `SIGTERM` teardown path.
 
-25. **Launch, trace, credential, and sealed-build tactical fixes** (`item-request-ad36499798`, `item-part-9efe516c87...`, `item-request-60ddee1fac`, `item-request-55e4f627f1`, `item-request-04d707d44b`, `item-request-78e60ccedb`, `item-request-9061a47d32`): clear queued startup and reliability fixes from recent trace mining: quarantine corrupt or unrecognized host trace store entries instead of declining trace recording; preserve fresher local `shared_credentials` written via atomic rename; deduplicate `prepare_skills` across `prepare_fresh_skills` and `refresh_jail_briefings`; move `launch.probe_store_prune` off the synchronous launch path; eliminate cross-mount ext4 copy fallback on capture unpack; and skip interactive image-paste setup and disclosure in sealed build jails.
+25. **Launch, trace, credential, and sealed-build fixes.** Start with reproducible failures before
+    changing startup order:
 
-26. **Gate and `test-fast` performance hardening** (`item-request-dd0a810ebc`, `item-part-486e7869...`, `defect-625dc1693ab1`): build `cmd/yolo` once with `-trimpath` and parallelize independent `internal/callbroker` tests to stop 1800s `test-fast` timeouts, and resolve `go test -race` CPU-starvation timeouts in `internal/cli/run` under heavy parallel load.
+    - Seed a corrupt trace beside a valid one. Quarantine only the bad entry and verify that
+      recording continues without losing the good history.
+    - Replace a shared credential fixture by atomic rename during synchronization. Prove that
+      the newer local copy survives.
+    - Trace a cold launch through `prepare_fresh_skills` and `refresh_jail_briefings`. Remove
+      repeated skill preparation only if both produce the same files. Measure
+      `launch.probe_store_prune` separately before moving it off the startup path.
+    - Reproduce capture unpacking across two ext4 mounts. Check whether staging on the
+      destination avoids the extra copy without changing the installed tree.
+    - Launch a sealed build fixture and check that it neither prepares interactive image paste
+      nor advertises it. Confirm ordinary interactive launches still offer it.
+
+26. **Gate and `test-fast` performance.** Count repeated `cmd/yolo` builds in
+    `internal/callbroker` and the short integration suite before sharing compiled binaries.
+    Keep mutable fixtures private. Reproduce `TestRunPhase1AndPreLockSpansWithoutDuplicates`
+    under the race detector in `internal/cli/run` and distinguish CPU starvation from a blocked wait.
     Use the [verification comparison](BACKLOG.md#verification-cost) to decide which work can
     be skipped. Keep the full landing checks until an alternative proves equivalent coverage.
 
