@@ -92,6 +92,7 @@ var knownTopLevelConfigKeys = set(
 	"update_check", "store_maintenance", "promotion_target", "shipped_skill_prefix", "resource_groups",
 	"providers", "model_facts", "profiles", "profile", "required_capabilities", "adapters",
 	"skill_imports", "workspace_skill_imports", "workspace_packs", "workspace_sets",
+	"auth_services",
 	// `agent_profiles` retired 2026-09-01, renamed to `pack_profiles` (the keys were
 	// always CLI names, and core knows packs, not agents — docs/design/
 	// docs/reference/providers.md#declaring-and-selecting-a-profile), which was itself renamed to `use_profiles`
@@ -189,8 +190,9 @@ var (
 	knownBlockedToolKeys = set("name", "message", "suggestion", "block_flags")
 	knownPackageKeys     = set("name", "nixpkgs", "version", "url", "hash", "outputs", "platforms")
 	knownLSPServerKeys   = set("command", "args", "fileExtensions")
-	knownMCPServerKeys   = set("command", "args", "env", "env_vars", "requires_env", "provides", "url", "transport", "headers", "oauth", "sign_in")
+	knownMCPServerKeys   = set("command", "args", "env", "env_vars", "requires_env", "provides", "url", "transport", "headers", "oauth", "sign_in", "auth_service")
 	knownMCPOAuthKeys    = set("client_id", "scopes", "callback_port")
+	knownAuthServiceKeys = set("type", "issuer", "authorization_endpoint", "token_endpoint", "client_id", "client_secret_file", "client_secret_command", "scopes", "extra_auth_params", "callback_port", "resource", "audience")
 	knownDeviceKeys      = set("usb", "description", "cgroup_rule")
 	// `io` is the disk I/O priority, read by internal/ioprio's Parse in validation and by
 	// every reader after it (docs/reference/io-priority.md §4).

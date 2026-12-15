@@ -57,7 +57,8 @@ func SchemaKeys() []SchemaKey {
 		"network": knownNetworkKeys, "security": knownSecurityKeys,
 		"security.blocked_tools.*": knownBlockedToolKeys, "packages.*": knownPackageKeys,
 		"lsp_servers.*": knownLSPServerKeys, "mcp_servers.*": knownMCPServerKeys,
-		"providers.*": knownProviderKeys, "providers.*.endpoints.*": knownEndpointKeys,
+		"auth_services.*": knownAuthServiceKeys,
+		"providers.*":     knownProviderKeys, "providers.*.endpoints.*": knownEndpointKeys,
 		"providers.*.models.*": knownModelKeys, "providers.*.models.*.cost": knownModelCostKeys,
 		"model_facts.*": knownSharedModelKeys, "devices.*": knownDeviceKeys,
 		"resources": knownResourcesKeys, "resource_groups": knownResourceGroupsKeys, "loopholes.*": knownHostServiceKeys,
@@ -97,6 +98,10 @@ func SchemaKeys() []SchemaKey {
 		"workspace_packs.*",
 		// A workspace set and its one field (UHP-D32).
 		"workspace_sets.*", "workspace_sets.*.workspaces", "workspace_sets.*.workspaces.*",
+		// Generalized host-side OAuth service registrations (GS-D1, user-only).
+		"auth_services.*", "auth_services.*.client_secret_command.*",
+		"auth_services.*.scopes.*", "auth_services.*.extra_auth_params.*",
+		"mcp_servers.*.auth_service",
 	} {
 		add(path)
 	}
@@ -555,6 +560,35 @@ func ReadableSchemaKeys() []SchemaKey {
 		{Path: "mcp_servers.*.oauth.callback_port", Scope: both, Type: SchemaTypeNumber},
 		// User scope only (MA-D11): it moves the server's sign-in into the machine-wide tier.
 		{Path: "mcp_servers.*.sign_in", Scope: user, Type: SchemaTypeString},
+		// User scope only (GS-D4): binds the remote MCP server to a host-only [auth_services.<name>].
+		{Path: "mcp_servers.*.auth_service", Scope: user, Type: SchemaTypeString},
+		// User scope only (GS-D1): generalized host-side OAuth service registrations.
+		{Path: "auth_services", Scope: user, Type: SchemaTypeObject},
+		{Path: "auth_services.*", Scope: user, Type: SchemaTypeObject},
+		{Path: "auth_services.*.type", Scope: user, Type: SchemaTypeString},
+		{Path: "auth_services.*.issuer", Scope: user, Type: SchemaTypeString},
+		{Path: "auth_services.*.authorization_endpoint", Scope: user, Type: SchemaTypeString},
+		{Path: "auth_services.*.token_endpoint", Scope: user, Type: SchemaTypeString},
+		{Path: "auth_services.*.client_id", Scope: user, Type: SchemaTypeString},
+		{Path: "auth_services.*.client_secret_file", Scope: user, Type: SchemaTypeString},
+		{Path: "auth_services.*.client_secret_command", Scope: user, Type: SchemaTypeList},
+		{Path: "auth_services.*.client_secret_command.*", Scope: user, Type: SchemaTypeString},
+		{Path: "auth_services.*.scopes", Scope: user, Type: SchemaTypeList},
+		{Path: "auth_services.*.scopes.*", Scope: user, Type: SchemaTypeString},
+		{Path: "auth_services.*.extra_auth_params", Scope: user, Type: SchemaTypeObject},
+		{Path: "auth_services.*.extra_auth_params.*", Scope: user, Type: SchemaTypeString},
+		{Path: "auth_services.*.callback_port", Scope: user, Type: SchemaTypeNumber},
+		{Path: "auth_services.*.resource", Scope: user, Type: SchemaTypeString},
+		{Path: "auth_services.*.audience", Scope: user, Type: SchemaTypeString},
+		{Path: "allow.auth_services", Scope: user, Type: SchemaTypeObject},
+		{Path: "allow.auth_services.always", Scope: user, Type: SchemaTypeList},
+		{Path: "allow.auth_services.always.*", Scope: user, Type: SchemaTypeString},
+		{Path: "allow.auth_services.on_request", Scope: user, Type: SchemaTypeList},
+		{Path: "allow.auth_services.on_request.*", Scope: user, Type: SchemaTypeString},
+		{Path: "allow.auth_services.never", Scope: user, Type: SchemaTypeList},
+		{Path: "allow.auth_services.never.*", Scope: user, Type: SchemaTypeString},
+		{Path: "requests.auth_services", Scope: workspace, Type: SchemaTypeList},
+		{Path: "requests.auth_services.*", Scope: workspace, Type: SchemaTypeString},
 	}
 	for _, key := range entries {
 		add(key.Path, key.Scope, key.Type)

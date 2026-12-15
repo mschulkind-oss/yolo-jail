@@ -1279,6 +1279,11 @@ func AgentsDir() string { return filepath.Join(GlobalStorage(), "agents") }
 // container name, and the reap/prune paths already speak that name.
 func ApprovalsDir() string { return filepath.Join(GlobalStorage(), "approvals") }
 
+// ServiceAuthDir returns $HOME/.local/share/yolo-jail/service-auth — the host-only
+// canonical custody directory for [auth_services.*] refresh tokens and metadata (GS-D3).
+// Never mounted into any container or guest sandbox.
+func ServiceAuthDir() string { return filepath.Join(GlobalStorage(), "service-auth") }
+
 // BrokerDir is the brokered sources' host directory, $HOME/.local/share/yolo-jail/broker:
 // each source's store, its launches' scope files and the audit log
 // (docs/design/boundary-broker.md §7, §8). HOST-SIDE AND UNMOUNTED, like ApprovalsDir,

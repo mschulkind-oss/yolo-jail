@@ -203,19 +203,46 @@ var definitiveCodes = map[string]bool{
 	"invalid_dpop_proof": true, "use_dpop_nonce": true,
 }
 
+// RefreshParams configures an OAuth refresh_token request for RefreshWithParams.
+// ClientSecret is optional (empty for public clients) and is never included in errors.
+type RefreshParams struct {
+	ClientID     string
+	ClientSecret string
+	RefreshToken string
+	Resource     string
+	Audience     string
+}
+
 // Refresh redeems refreshToken at the discovered token endpoint, naming the MCP server as the
 // resource (RFC 8707), and returns the new tokens. A token endpoint that returns no new refresh
 // token leaves the old one current (RFC 6749 §6), which the caller keeps.
 func (c TokenClient) Refresh(ctx context.Context, d Discovery, clientID, refreshToken, resource string) (Tokens, error) {
+	return c.RefreshWithParams(ctx, d, RefreshParams{
+		ClientID:     clientID,
+		RefreshToken: refreshToken,
+		Resource:     resource,
+	})
+}
+
+// RefreshWithParams redeems a refresh token at the validated token endpoint, optionally
+// including a host-only client_secret, resource, and audience. No secret or token value ever
+// appears in any returned error, and redirects are never followed.
+func (c TokenClient) RefreshWithParams(ctx context.Context, d Discovery, p RefreshParams) (Tokens, error) {
 	if _, err := allowedURL(d.TokenEndpoint); err != nil {
 		return Tokens{}, &RefreshError{Definitive: true, Reason: err.Error()}
 	}
-	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refreshToken}}
-	if clientID != "" {
-		form.Set("client_id", clientID)
+	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {p.RefreshToken}}
+	if p.ClientID != "" {
+		form.Set("client_id", p.ClientID)
 	}
-	if resource != "" {
-		form.Set("resource", resource)
+	if p.ClientSecret != "" {
+		form.Set("client_secret", p.ClientSecret)
+	}
+	if p.Resource != "" {
+		form.Set("resource", p.Resource)
+	}
+	if p.Audience != "" {
+		form.Set("audience", p.Audience)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.TokenEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {

@@ -252,6 +252,9 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateHostSharedCredentials(config, workspace, errs, edit)
 	validateForbidHost(config, workspace, errs, edit)
 	validateMCPSignInScope(config, workspace, errs, edit)
+	validateAuthServices(config, workspace, errs, edit)
+	validateMCPAuthServiceScope(config, workspace, errs, edit)
+	validateAuthServiceGrantsConfig(config, errs)
 	validateHostManagement(config, workspace, errs, edit)
 	validateHostImportExclusions(config, workspace, errs, edit)
 	validateAgentUpdates(config, workspace, errs, edit)
@@ -1420,13 +1423,14 @@ func validateMCPServers(config *jsonx.OrderedMap, errs *[]string) {
 			if !isStr(command) {
 				add(errs, path+".command: expected a string")
 			}
-			for _, key := range []string{"transport", "headers", "oauth", "sign_in"} {
+			for _, key := range []string{"transport", "headers", "oauth", "sign_in", "auth_service"} {
 				if _, present := cfg.Get(key); present {
 					add(errs, path+"."+key+": applies only to a remote server (url); remove it, or replace command with url")
 				}
 			}
 		case hasURL:
 			validateRemoteMCPServer(cfg, remoteURL, path, errs)
+			validateMCPServerAuthServiceBinding(cfg, config, path, errs)
 		}
 		if hasURL {
 			if _, ok := cfg.Get("args"); ok {
