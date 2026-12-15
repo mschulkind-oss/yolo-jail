@@ -444,6 +444,7 @@ The `--network` CLI flag overrides `network.mode` for a jail that launch starts,
 | `install.nix` entry that cannot build | refuses — nix error at launch | refuses — nix error at launch[^builder] | refuses — nix error at launch[^builder] | refuses — names your real target | fresh launch |
 | One image per machine (`YOLO_STORE_PACKAGES=1`) | works — packages from the host store | absent, warns — not built yet[^storedel] | absent, warns — not built yet[^storedel] | n/a — says it is ignored: `install.nix` packages already come from the nix store | fresh launch |
 | `install.mise` (runtime pins) | works — tool store on the host | works — store inside the VM[^vm-store] | works — store inside the VM[^vm-store] | works — one store for the whole machine | fresh launch |
+| `auth_services` | works — user-scope only, host-only secret custody, default-off per-workspace grants | works — same | works — same | works — same | fresh launch |
 | `mcp_servers` | works | works | works | works — `command` must exist on your Mac | fresh launch |
 | `mcp_servers.requires_env` | works | works | works | works — the same per-agent check; not yet run on a Mac[^reqenv] | fresh launch |
 | `lsp_servers` | works — config only, you bring the binary[^lsp] | works — config only, you bring the binary[^lsp] | works — config only, you bring the binary[^lsp] | works — config only, you bring the binary[^lsp] | fresh launch |

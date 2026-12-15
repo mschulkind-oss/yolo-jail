@@ -491,6 +491,13 @@ var configKeys = map[string]Entry{
 			"the whole machine"),
 		Guide: []string{"`install.mise`"},
 	},
+	"auth_services": {
+		PodmanLinux:    honored("user-scope OAuth service registrations with host-only client_secret/refresh-token custody (internal/config/authservices.go, internal/mcpauth/servicecustody.go) and default-off per-workspace grants (internal/config/authservicegrants.go)"),
+		PodmanMac:      honored("the same user-scope registration, host-only custody, and default-off per-workspace grant gate (internal/config/authservices.go, internal/mcpauth/servicecustody.go)"),
+		AppleContainer: honored("the same user-scope registration, host-only custody, and default-off per-workspace grant gate (internal/config/authservices.go, internal/mcpauth/servicecustody.go)"),
+		MacosUser:      honored("the same user-scope registration, host-only custody, and default-off per-workspace grant gate (internal/config/authservices.go, internal/mcpauth/servicecustody.go)"),
+		Guide:          []string{"`auth_services`"},
+	},
 	"mcp_servers": {
 		PodmanLinux: honored("LoadMCPServers (entrypoint mcp.go) composes them per agent at " +
 			"boot from the launch's payload (assembleRunCmd), and loadMCPTables (entrypoint " +

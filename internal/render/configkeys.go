@@ -108,6 +108,9 @@ var hostConfigKeys = map[string]keyCensusEntry{
 		"selection asks for one, and a loophole's settings feed the region fill; " +
 		"the jail daemons themselves have no client off-container, and an inline loophole is named " +
 		"by entry as not applying"},
+	"auth_services": {KeyHonored, "user-scope OAuth service registrations and host-only custody " +
+		"(internal/config/authservices.go, internal/mcpauth/servicecustody.go) validated on the host " +
+		"with default-off per-workspace grants"},
 	"mcp_servers": {KeyHonored, "composed into every agent's MCP files by `yolo host apply` " +
 		"(composeHostInputs), over the selected packs' `mcp` entries, less an entry naming a path " +
 		"only a jail has, which it names"},
@@ -275,6 +278,7 @@ var hostYoloAccountConfigKeys = map[string]keyCensusEntry{
 	"loopholes":               {KeyHonored, "startLoopholesDisclosed starts each admitted host daemon for the account launch, as for any macos-user launch"},
 	"lsp_servers":             {KeyHonored, "BuildRunPlan hands the section to the darwin bootstrap, which renders it into each agent's LSP files"},
 	"macos_user_shared_tmp":   {KeyHonored, "macosUserRun (cli/commands.go) reads config.MacosUserSharedTmp for the account launch, in either mode"},
+	"auth_services":           {KeyHonored, "user-scope OAuth service registrations validated on the host with host-only custody (internal/config/authservices.go, internal/mcpauth/servicecustody.go)"},
 	"mcp_servers":             {KeyHonored, "BuildRunPlan hands the section to the darwin bootstrap, which renders it into each agent's MCP files"},
 	"mise_store":              {KeyNotApplicable, "misestorecutover.go refuses an explicit mise_store on seatbelt-yolo-account (STR-D4), so no value is ever read"},
 	"mise_tools":              {KeyHonored, "the floor puts mise on the account PATH and the provisioning stage runs `mise install` (macosuser provisioning)"},
