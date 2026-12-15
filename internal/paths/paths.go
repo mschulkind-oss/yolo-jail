@@ -1135,6 +1135,30 @@ func TapProgramsLogDirUnder(home string) string {
 	return filepath.Join(TapProgramsDirUnder(home), "logs")
 }
 
+const assetCatalogsLeaf = "asset-catalogs"
+
+// AssetCatalogsContainerDir is the container-side mount parent where each admitted
+// published asset catalog generation is bind-mounted read-only
+// (<AssetCatalogsContainerDir>/<catalog>:ro).
+const AssetCatalogsContainerDir = "/run/yolo/asset-catalogs"
+
+// AssetCatalogPinsEnv carries the comma-separated list of delivered asset catalog
+// generations in the jail (<catalog>=<generation>@<containerPath>).
+const AssetCatalogPinsEnv = "YOLO_ASSET_CATALOG_PINS"
+
+// AssetCatalogsDir returns $HOME/.local/share/yolo-jail/asset-catalogs — the host store
+// of published asset catalog generations (`<catalog>/generations/<id>/`) and atomic
+// `current` symlinks.
+//
+// ⚠ NEVER UNDER GlobalCache() (which every jail mounts read-write): a jail mounts only
+// the resolved immutable generation directory read-only.
+func AssetCatalogsDir() string { return AssetCatalogsDirUnder(home()) }
+
+// AssetCatalogsDirUnder is AssetCatalogsDir under an EXPLICIT home.
+func AssetCatalogsDirUnder(home string) string {
+	return filepath.Join(GlobalStorageUnder(home), assetCatalogsLeaf)
+}
+
 // hostFloorLeaf is the state-dir child holding the HOST AGENT FLOOR (internal/hostfloor).
 const hostFloorLeaf = "host-floor"
 

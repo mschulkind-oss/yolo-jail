@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/assetcatalog"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/durable"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -73,9 +74,10 @@ type assembleInput struct {
 	// which argv assembly must stay free of, and the container command names
 	// JailEntrypointPath inside it. An empty binDir emits a mount with an empty
 	// source; every construction that leaves it empty is a test.
-	jailPrefix  jailPrefix
-	tapPrograms []tapProgramDelivery // host-fetched Homebrew tap binaries (:ro single-file binds, PT-D5)
-	agentsPath  string               // AGENTS_DIR/<cname> (briefings + skills staging)
+	jailPrefix    jailPrefix
+	tapPrograms   []tapProgramDelivery    // host-fetched Homebrew tap binaries (:ro single-file binds, PT-D5)
+	assetCatalogs []assetcatalog.Delivery // published asset catalog generations (:ro binds)
+	agentsPath    string                  // AGENTS_DIR/<cname> (briefings + skills staging)
 	// scratchID is this launch's half of its scratch volumes' names (newScratchLaunchID,
 	// ScratchMountArgs). INPUT because the teardown must remove exactly the volumes the
 	// argv mounted: runContainer mints it once and hands the same value to both.
@@ -468,10 +470,22 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		// (helpers.go:acMaterialize) only for single FILES, which these are not.
 		runCmd = append(runCmd, jailPrefixMountArgs(in.jailPrefix)...)
 		runCmd = append(runCmd, tapProgramMountArgs(in.tapPrograms)...)
+		if catArgs, err := assetCatalogMountArgs(in.assetCatalogs); err != nil {
+			in.assemblyErr = err
+			return nil
+		} else {
+			runCmd = append(runCmd, catArgs...)
+		}
 	} else {
 		runCmd = podmanBaseMounts(rt, runFlags, o.Workspace, in, o.IsMacOS)
 		runCmd = append(runCmd, jailPrefixMountArgs(in.jailPrefix)...)
 		runCmd = append(runCmd, tapProgramMountArgs(in.tapPrograms)...)
+		if catArgs, err := assetCatalogMountArgs(in.assetCatalogs); err != nil {
+			in.assemblyErr = err
+			return nil
+		} else {
+			runCmd = append(runCmd, catArgs...)
+		}
 		// Ephemeral scratch dirs.
 		runCmd = append(runCmd, ScratchMountArgs(cfgStr(cfg, "ephemeral_storage"), in.cname, in.scratchID)...)
 		// PACK-DECLARED writable dirs, backed per-workspace. Core does not know these
@@ -1394,6 +1408,9 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 	}
 	if config.ProgramsAutoprune(nil) {
 		env = append(env, "-e", "YOLO_PROGRAMS_AUTOPRUNE=1")
+	}
+	if pinsEnv := assetCatalogPinsEnvValue(in.assetCatalogs); pinsEnv != "" {
+		env = append(env, "-e", paths.AssetCatalogPinsEnv+"="+pinsEnv)
 	}
 	// The profile-derived provider environment — the env shape a provider declares for
 	// the protocol an agent speaks (providers.md#pv-oq-14, since superseded by #oq-cs8), which for bedrock is AWS_REGION and the
