@@ -16,6 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/clipimage"
 	"github.com/mschulkind-oss/yolo-jail/internal/flakebundle"
 	"github.com/mschulkind-oss/yolo-jail/internal/logcap"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -309,10 +310,16 @@ func (o *Options) runStorePass(rt string, reclaimConsent reclaimConsent, cname s
 			// what keeps a superseded install prefix out of that class's reach.
 			o.runtimeFamily(rt, storegc.FamilyImageRoots, func() { o.reapBuildStateLinks(rt, guard) }),
 			plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
+			storegc.FuncAuthority{Of: storegc.FamilyPackTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapPackTrees(guard) }},
+			storegc.FuncAuthority{Of: storegc.FamilyHostFloor, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostFloor() }},
+			storegc.FuncAuthority{Of: storegc.FamilyHostTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostTrees() }},
+			storegc.FuncAuthority{Of: storegc.FamilySkillImports, Fn: func(*storegc.Pass) storegc.Result { return o.reapSkillImports(rt, guard) }},
 			passFamily(storegc.FamilyClasses, func(p *storegc.Pass) {
 				step := o.slotStep(p)
 				step(func() { o.reapSupersededStoreOutputs(rt, guard) })
 				step(func() { o.measureAndPurgeCache(reclaimConsent, guard) })
+				step(func() { o.reapHostArchiveBuckets(guard) })
+				step(func() { o.reapSealedBuildCache(guard) })
 				step(func() { o.reapCopilotPkgVersions(rt, guard) })
 				step(func() { o.measureAndPurgeMiseVersions(rt, reclaimConsent, guard) })
 				step(func() { o.reapSmallAutomaticClasses(rt, cname, guard) })
@@ -400,8 +407,13 @@ func (o *Options) runMacosUserHousekeeping(consent reclaimConsent) {
 					step(func() { o.reapMacosUserCopilotPkgVersions(guard) })
 				}),
 				plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
+				storegc.FuncAuthority{Of: storegc.FamilyPackTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapPackTrees(guard) }},
+				storegc.FuncAuthority{Of: storegc.FamilyHostFloor, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostFloor() }},
+				storegc.FuncAuthority{Of: storegc.FamilyHostTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostTrees() }},
 				passFamily(storegc.FamilyClasses, func(p *storegc.Pass) {
 					step := o.slotStep(p)
+					step(func() { o.reapHostArchiveBuckets(guard) })
+					step(func() { o.reapSealedBuildCache(guard) })
 					step(func() { o.reapWorkspacePastes(guard) })
 					step(func() { o.reapOrphanCnameStateMacosUser(guard) })
 				}),
@@ -936,12 +948,15 @@ func (o *Options) reapSmallAutomaticClasses(rt, launchingCname string, guard pru
 	// age floor and still untracked (prune.PruneOrphanAgentStagingGuarded).
 	_, dirs, _ := prune.PruneOrphanAgentStagingGuarded(paths.AgentsDir(), known, live.Known,
 		time.Hour, true, o.Now(), guard, paths.ContainerDir())
+	mountSources, mountsKnown := prune.LiveMountSourceSet(rt, live, run)
+	_, subdirs, _ := prune.PruneStaleAgentSubdirsGuarded(paths.AgentsDir(), known, mountSources,
+		live.Known, sessionsKnown, mountsKnown, time.Hour, true, o.Now(), guard)
 	_, gens, _ := prune.PruneRetiredLoopholeStateGuarded(filepath.Join(paths.GlobalStorage(), "state"),
 		hostArchiveKeepInSlot, true, guard)
 	done()
-	if dirs+gens > 0 {
-		o.housekeepingNote("small classes: reclaimed %d agent staging dir(s), %d loophole state generation(s)",
-			dirs, gens)
+	if dirs+subdirs+gens > 0 {
+		o.housekeepingNote("small classes: reclaimed %d agent staging dir(s), %d stale subdir(s), %d loophole state generation(s)",
+			dirs, subdirs, gens)
 	}
 }
 
@@ -978,7 +993,7 @@ func (o *Options) reapFlakeBundleGenerations(rt string, guard prune.Guard) {
 	if !known {
 		return // not stamped: the next launch retries
 	}
-	removed := flakebundle.ReapGuarded(paths.FlakeBundleDir(), sources, known, true, o.Now(), prune.ProcessExes, guard)
+	removed := flakebundle.ReapGuardedKeep(paths.FlakeBundleDir(), sources, known, true, o.Now(), prune.ProcessExes, flakebundle.FlakeBundleKeep, guard)
 	done()
 	if len(removed) > 0 {
 		o.housekeepingNote("flake bundle: reclaimed %d superseded generation(s)", len(removed))
@@ -1056,5 +1071,171 @@ func (o *Options) reapImageTars(rt string, guard prune.Guard) {
 	if files > 0 {
 		o.housekeepingNote("image tars: reclaimed %s (this runtime streams, so it keeps %d)",
 			prune.FmtBytes(bytes), keep)
+	}
+}
+
+func (o *Options) reapPackTrees(guard prune.Guard) storegc.Result {
+	if o.inJail() {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "in-jail"}
+	}
+	if o.Getenv(autoReapOptOutEnv) != "" {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "opted out"}
+	}
+	due, done := o.classDebounce("pack-trees")
+	if !due {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "debounced"}
+	}
+	res := prune.PrunePackTrees(paths.PacksDir(), packsrc.LockPath(paths.UserConfigPath()), o.Now(), true, guard)
+	if res.Declined != "" {
+		return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: res.Declined}
+	}
+	done()
+	if n := res.RemovedCount(); n > 0 {
+		o.housekeepingNote("pack trees: reclaimed %s across %d tree(s)", prune.FmtBytes(res.Bytes), n)
+	}
+	return storegc.Result{Verdict: storegc.VerdictDone}
+}
+
+func (o *Options) reapHostFloor() storegc.Result {
+	if o.inJail() {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "in-jail"}
+	}
+	if o.Getenv(autoReapOptOutEnv) != "" {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "opted out"}
+	}
+	due, done := o.classDebounce("host-floor")
+	if !due {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "debounced"}
+	}
+	bytes, items, _, err := prune.PruneHostFloorLeased(paths.HostFloorDir(), true)
+	if err != nil {
+		return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: err.Error()}
+	}
+	done()
+	if items > 0 {
+		o.housekeepingNote("host floor: reclaimed %s across %d superseded version(s)", prune.FmtBytes(bytes), items)
+	}
+	return storegc.Result{Verdict: storegc.VerdictDone}
+}
+
+func (o *Options) reapHostTrees() storegc.Result {
+	if o.inJail() {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "in-jail"}
+	}
+	if o.Getenv(autoReapOptOutEnv) != "" {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "opted out"}
+	}
+	due, done := o.classDebounce("host-trees")
+	if !due {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "debounced"}
+	}
+	bytes, items, _, err := prune.PruneHostTreesLeased(
+		paths.HostTreesDir(),
+		filepath.Join(paths.GlobalStorage(), "host-skills-manifest.json"),
+		true,
+	)
+	if err != nil {
+		return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: err.Error()}
+	}
+	done()
+	if items > 0 {
+		o.housekeepingNote("host trees: reclaimed %s across %d superseded build(s)", prune.FmtBytes(bytes), items)
+	}
+	return storegc.Result{Verdict: storegc.VerdictDone}
+}
+
+func (o *Options) reapSkillImports(rt string, guard prune.Guard) storegc.Result {
+	if o.inJail() {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "in-jail"}
+	}
+	if o.Getenv(autoReapOptOutEnv) != "" {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "opted out"}
+	}
+	due, done := o.classDebounce("skill-imports")
+	if !due {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "debounced"}
+	}
+	run := o.pruneRunFunc()
+	live := prune.LiveYoloContainers(rt, run)
+	sessionNames, sessionsKnown := prune.SessionStagingNames(paths.AgentsDir(), paths.HostServicesBase(o.IsMacOS))
+	liveKnown := live.Known && sessionsKnown
+	if !liveKnown {
+		return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: "container runtime or sessions could not be enumerated"}
+	}
+	known := prune.TrackedContainerNames(paths.ContainerDir())
+	for name := range live.Names {
+		known[name] = struct{}{}
+	}
+	for name := range sessionNames {
+		known[name] = struct{}{}
+	}
+	res := prune.PruneSkillImports(
+		filepath.Join(paths.GlobalStorage(), "skill-imports"),
+		known,
+		liveKnown,
+		paths.ContainerDir(),
+		o.Now(),
+		true,
+		guard,
+	)
+	if res.Declined != "" {
+		return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: res.Declined}
+	}
+	done()
+	if n := res.RemovedCount(); n > 0 || res.Compacted > 0 {
+		o.housekeepingNote("skill imports: reclaimed %s across %d orphan partition(s), compacted %d store(s)",
+			prune.FmtBytes(res.Bytes), n, res.Compacted)
+	}
+	return storegc.Result{Verdict: storegc.VerdictDone}
+}
+
+func (o *Options) reapHostArchiveBuckets(guard prune.Guard) {
+	if o.inJail() || o.Getenv(autoReapOptOutEnv) != "" {
+		return
+	}
+	due, done := o.classDebounce("host-archive")
+	if !due {
+		return
+	}
+	var bytes int64
+	var removed int
+	run := func() {
+		bytes, removed, _ = prune.PruneHostArchiveBuckets(
+			filepath.Join(paths.GlobalStorage(), "archive"),
+			hostArchiveKeepInSlot,
+			true,
+		)
+	}
+	if guard != nil {
+		guard(func() bool { return true }, run)
+	} else {
+		run()
+	}
+	done()
+	if removed > 0 {
+		o.housekeepingNote("host archive: reclaimed %s across %d stamped generation(s)", prune.FmtBytes(bytes), removed)
+	}
+}
+
+func (o *Options) reapSealedBuildCache(guard prune.Guard) {
+	if o.inJail() || o.Getenv(autoReapOptOutEnv) != "" {
+		return
+	}
+	due, done := o.classDebounce("sealed-build-cache")
+	if !due {
+		return
+	}
+	now := o.Now()
+	res := prune.PurgeSealedBuildCache(
+		paths.SealedBuildCacheDir(),
+		30,
+		true,
+		now,
+		guard,
+		now.Add(prune.CachePurgeBudget),
+	)
+	done()
+	if res.Files > 0 {
+		o.housekeepingNote("sealed build cache: reclaimed %s across %d file(s)", prune.FmtBytes(res.Bytes), res.Files)
 	}
 }

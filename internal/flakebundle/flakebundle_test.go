@@ -350,3 +350,27 @@ func TestAnUnreadableProcessTableReapsNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestReapGuardedKeepRetainsRollbackCushion(t *testing.T) {
+	stable := stableIn(t)
+	now := time.Now()
+	oldest := stageBundle(t, stable, now.Add(-48*time.Hour), 1)
+	older := stageBundle(t, stable, now.Add(-24*time.Hour), 2)
+	newer := stageBundle(t, stable, now.Add(-12*time.Hour), 3)
+	current := stageBundle(t, stable, now.Add(-6*time.Hour), 4)
+	for i, d := range []string{oldest, older, newer, current} {
+		mt := now.Add(-time.Duration(48-i*12) * time.Hour)
+		if err := os.Chtimes(d, mt, mt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removed := ReapGuardedKeep(stable, map[string]bool{}, true, true, now, noProcs, FlakeBundleKeep, nil)
+	if len(removed) != 1 || removed[0] != oldest {
+		t.Fatalf("ReapGuardedKeep removed %v, want [%s]", removed, oldest)
+	}
+	for _, keep := range []string{older, newer, current} {
+		if _, err := os.Stat(keep); err != nil {
+			t.Errorf("generation %s should have been kept in cushion: %v", keep, err)
+		}
+	}
+}

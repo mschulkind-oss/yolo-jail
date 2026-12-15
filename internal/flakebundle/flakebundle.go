@@ -51,6 +51,10 @@ import (
 // visible to a liveness probe, and both would be reaped as unreferenced.
 const GenerationGrace = time.Hour
 
+// FlakeBundleKeep is the total number of generations retained by default in automatic
+// and manual passes (current symlink target + 2 newest non-current generations, BGC-D5).
+const FlakeBundleKeep = 3
+
 // generationsLeaf is the directory holding every staged generation, beside the
 // stable symlink rather than under it — under it would make the symlink's target
 // contain the symlink's siblings, and a reap walking the tree would have to know
@@ -206,6 +210,14 @@ func Reap(stableDir string, liveSources map[string]bool, liveKnown, apply bool, 
 // Linux's " (deleted)" suffix dropped, so a replaced file still counts as inside.
 func ReapGuarded(stableDir string, liveSources map[string]bool, liveKnown, apply bool, now time.Time,
 	procExes func() ([]string, bool), guard func(recheck func() bool, del func()) bool) []string {
+	return ReapGuardedKeep(stableDir, liveSources, liveKnown, apply, now, procExes, 1, guard)
+}
+
+// ReapGuardedKeep is ReapGuarded with a keep-N rollback cushion: it always preserves the
+// current generation, anything within GenerationGrace, anything in use by a live mount or
+// running process, and (when keep > 1) the newest keep-1 non-current generations by mtime.
+func ReapGuardedKeep(stableDir string, liveSources map[string]bool, liveKnown, apply bool, now time.Time,
+	procExes func() ([]string, bool), keep int, guard func(recheck func() bool, del func()) bool) []string {
 	removed := []string{}
 	if !liveKnown || procExes == nil {
 		return removed
@@ -231,6 +243,14 @@ func ReapGuarded(stableDir string, liveSources map[string]bool, liveKnown, apply
 		}
 		inUse[src] = true
 	}
+
+	type genEntry struct {
+		path     string
+		resolved string
+		modTime  time.Time
+		hasStat  bool
+	}
+	var nonCurrent []genEntry
 	for _, gen := range Generations(stableDir) {
 		resolved := gen
 		if r, err := filepath.EvalSymlinks(gen); err == nil {
@@ -239,7 +259,38 @@ func ReapGuarded(stableDir string, liveSources map[string]bool, liveKnown, apply
 		if resolved == current {
 			continue
 		}
-		if st, err := os.Stat(gen); err == nil && now.Sub(st.ModTime()) < GenerationGrace {
+		ent := genEntry{path: gen, resolved: resolved}
+		if st, err := os.Stat(gen); err == nil {
+			ent.modTime = st.ModTime()
+			ent.hasStat = true
+		}
+		nonCurrent = append(nonCurrent, ent)
+	}
+
+	// Protect the newest (keep-1) non-current generations by mtime descending.
+	cushion := map[string]bool{}
+	if keep > 1 && len(nonCurrent) > 0 {
+		byRecency := make([]genEntry, len(nonCurrent))
+		copy(byRecency, nonCurrent)
+		sort.Slice(byRecency, func(i, j int) bool {
+			if !byRecency[i].modTime.Equal(byRecency[j].modTime) {
+				return byRecency[i].modTime.After(byRecency[j].modTime)
+			}
+			return byRecency[i].path > byRecency[j].path
+		})
+		limit := min(keep-1, len(byRecency))
+		for _, ent := range byRecency[:limit] {
+			cushion[ent.path] = true
+		}
+	}
+
+	for _, ent := range nonCurrent {
+		gen := ent.path
+		resolved := ent.resolved
+		if cushion[gen] {
+			continue
+		}
+		if ent.hasStat && now.Sub(ent.modTime) < GenerationGrace {
 			continue
 		}
 		if generationInUse(resolved, inUse) {

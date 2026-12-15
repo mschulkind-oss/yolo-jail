@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/selfupdate"
 	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
@@ -207,5 +209,36 @@ func TestStoreGCEntrypointRejectsUnknownArguments(t *testing.T) {
 	var out, errb bytes.Buffer
 	if rc := storeGCMain([]string{"--bogus"}, &out, &errb); rc != 2 {
 		t.Fatalf("rc = %d", rc)
+	}
+}
+
+func TestStoreGCPassRunsUnifiedCoordinator(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("YOLO_VERSION", "")
+
+	// Seed a stamped host archive bucket set so we can verify storeGCPass is not a no-op.
+	archiveDir := filepath.Join(paths.GlobalStorage(), "archive", "briefing")
+	for _, st := range []string{"20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000"} {
+		p := filepath.Join(archiveDir, st, "file")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("b"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	c := storegc.New(time.Now)
+	pass := c.NewPass()
+	res, err := storeGCPass(pass, func() bool { return false })
+	if err != nil {
+		t.Fatalf("storeGCPass: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(archiveDir, "20260101-000000")); !os.IsNotExist(err) {
+		entries, _ := os.ReadDir(archiveDir)
+		t.Fatalf("expected storeGCPass to prune oldest stamped archive bucket, stat err=%v, res=%+v, entries=%d, gs=%s", err, res, len(entries), paths.GlobalStorage())
 	}
 }

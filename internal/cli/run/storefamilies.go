@@ -2,12 +2,17 @@ package run
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"os/exec"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
+	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
@@ -178,3 +183,121 @@ func registerStoreEventPass(fn func()) { storeEventRunner.Store(&fn) }
 // NoteLaunchExit is the launch-exit opportunity: it requests a pass only with known-gone
 // consumer evidence, never as the sole release witness.
 func NoteLaunchExit(knownGone bool) bool { return storeEvents.NotifyLaunchExit(knownGone) }
+
+// RunStoreGCPass is the unified host coordinator pass for `yolo internal store-gc` (BGC-D7).
+// The caller already holds the nonblocking pass lock (HousekeepingPassLockPath); this
+// function acquires the per-deletion guard, runs every bounded family authority in
+// load-bearing order with per-family isolation, polls cancelled and p.Done() between
+// families, and records store health.
+func RunStoreGCPass(p *storegc.Pass, cancelled func() bool) (storegc.PassResult, error) {
+	o := &Options{
+		Now:     time.Now,
+		Getenv:  os.Getenv,
+		Exec:    realExec,
+		IsMacOS: paths.IsMacOS,
+	}
+	rt := runtime.ResolveRuntime("", "", paths.IsMacOS, func(bin string) bool {
+		_, err := exec.LookPath(bin)
+		return err == nil
+	})
+	return o.runStoreGCPassWithRuntime(rt, p, cancelled)
+}
+
+func (o *Options) runStoreGCPassWithRuntime(rt string, p *storegc.Pass, cancelled func() bool) (storegc.PassResult, error) {
+	shared, ok := openLockFile(HousekeepingLockPath())
+	if !ok {
+		return storegc.PassResult{Reclaimable: true}, nil
+	}
+	defer shared.Close()
+	guard := deletionGuard(shared)
+
+	var auths []storegc.Authority
+	if rt != "" && rt != "macos-user" {
+		auths = append(auths,
+			o.runtimeFamily(rt, storegc.FamilyImages, func() { o.autoReapOldImages(rt, guard) }),
+			o.runtimeFamily(rt, storegc.FamilyImageRoots, func() { o.reapBuildStateLinks(rt, guard) }),
+		)
+	}
+	auths = append(auths,
+		plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
+		storegc.FuncAuthority{Of: storegc.FamilyPackTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapPackTrees(guard) }},
+		storegc.FuncAuthority{Of: storegc.FamilyHostFloor, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostFloor() }},
+		storegc.FuncAuthority{Of: storegc.FamilyHostTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostTrees() }},
+	)
+	if rt != "" && rt != "macos-user" {
+		auths = append(auths,
+			storegc.FuncAuthority{Of: storegc.FamilySkillImports, Fn: func(*storegc.Pass) storegc.Result { return o.reapSkillImports(rt, guard) }},
+		)
+	}
+	auths = append(auths,
+		passFamily(storegc.FamilyClasses, func(cp *storegc.Pass) {
+			step := o.slotStep(cp)
+			if rt != "" && rt != "macos-user" {
+				step(func() { o.reapSupersededStoreOutputs(rt, guard) })
+			}
+			step(func() { o.reapSealedBuildCache(guard) })
+			step(func() { o.reapHostArchiveBuckets(guard) })
+			if rt != "" && rt != "macos-user" {
+				step(func() { o.reapCopilotPkgVersions(rt, guard) })
+				step(func() { o.reapSmallAutomaticClasses(rt, "", guard) })
+				step(func() { o.reapOrphanCnameState(rt, "", guard) })
+				step(func() { o.reapImageTars(rt, guard) })
+			} else if o.IsMacOS {
+				step(func() { o.reapMacosUserCopilotPkgVersions(guard) })
+				step(func() { o.reapOrphanCnameStateMacosUser(guard) })
+			}
+		}),
+	)
+	if rt != "" && rt != "macos-user" {
+		auths = append(auths,
+			o.runtimePassFamily(rt, storegc.FamilyGenerations, func(gp *storegc.Pass) {
+				o.reapFlakeBundleGenerations(rt, guard)
+				if !gp.Done() {
+					o.reapDevBundles(rt, guard)
+				}
+			}),
+		)
+	}
+	auths = append(auths, o.capturesAuthority())
+	if rt != "" && rt != "macos-user" {
+		auths = append(auths, plainFamily(storegc.FamilyClasses, func() { o.reapScratchVolumes(rt) }))
+	}
+
+	var rep storegc.Report
+	var out storegc.PassResult
+	for _, a := range auths {
+		if cancelled != nil && cancelled() {
+			break
+		}
+		if p != nil && p.Done() {
+			rep.Results = append(rep.Results, storegc.Result{
+				Family:  a.Family(),
+				Verdict: storegc.VerdictSkipped,
+				Reason:  "pass budget spent",
+			})
+			out.Reclaimable = true
+			continue
+		}
+		r := runStoreGCFamilyIsolated(a, p)
+		rep.Results = append(rep.Results, r)
+		if r.Verdict == storegc.VerdictUnknown {
+			out.Unresolved = true
+		}
+		if r.Verdict == storegc.VerdictSkipped && r.Reason == "pass budget spent" {
+			out.Reclaimable = true
+		}
+	}
+	o.recordStoreHealth(rep)
+	return out, nil
+}
+
+func runStoreGCFamilyIsolated(a storegc.Authority, pass *storegc.Pass) (res storegc.Result) {
+	defer func() {
+		if r := recover(); r != nil {
+			res = storegc.Result{Family: a.Family(), Verdict: storegc.VerdictFailed, Reason: fmt.Sprintf("panic: %v", r)}
+		}
+	}()
+	res = a.Run(pass)
+	res.Family = a.Family()
+	return res
+}

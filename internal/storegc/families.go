@@ -19,6 +19,10 @@ const (
 	FamilyImageRoots    Family = "image-gc-roots"
 	FamilyGenerations   Family = "flake-generations"
 	FamilyEmbeddedTrees Family = "embedded-pack-trees"
+	FamilyPackTrees     Family = "pack-trees"
+	FamilyHostFloor     Family = "host-floor"
+	FamilyHostTrees     Family = "host-trees"
+	FamilySkillImports  Family = "skill-imports"
 	// FamilyClasses is the legacy debounced housekeeping classes (caches, logs, pastes,
 	// per-jail state) the slot ran before the coordinator existed. They keep their own
 	// per-class guards and debounce stamps.

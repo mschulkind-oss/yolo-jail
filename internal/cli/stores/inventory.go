@@ -424,6 +424,7 @@ var stateReclaimers = map[string]Reclaimer{
 	// the newest few and anything a running jail mounts or a live process executes out of;
 	// collected after each new bundle is published, by the housekeeping slot, and by prune.
 	"dev-bundles":    {Func: "PruneDevBundles", Detail: "newest 3 + in use by a running jail or process kept; liveness-gated", Trigger: "after each `just dev` build, the housekeeping slot, and yolo prune --apply"},
+	"flake-bundles":  {Func: "PruneFlakeBundles", Detail: "keep current + newest 2 + live mounts + running processes + 1h grace", Trigger: "yolo prune --apply; post-launch slot; hourly store-gc"},
 	"embedded-packs": {Func: "PruneEmbeddedPackTrees", Detail: "other builds' trees, lease-gated; current build kept", Trigger: "yolo prune --apply"},
 	// The host agent floor (paths.HostFloorDir): yolo's own copies of the selected packs' agents,
 	// which `yolo host` runs. Self-bounded in the two ways that matter — an install keeps its

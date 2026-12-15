@@ -232,6 +232,12 @@ type Options struct {
 	// executing out of a bundle. false means "could not ask": nothing is removed. nil =>
 	// DevBundleProcStarts (/proc on Linux, "could not ask" elsewhere — devbundles.go says why).
 	DevBundleProcs func() ([]ProcStart, bool)
+	// FlakeBundleDir is the stable flake-bundle symlink path (sibling of flake-bundles/).
+	// nil => FlakeBundleDirUnder(GlobalStorage()). "" skips the flake-bundles sweep.
+	FlakeBundleDir func() string
+	// FlakeBundleProcs lists live process executables for flake-bundle liveness gating.
+	// nil => ProcessExes.
+	FlakeBundleProcs func() ([]string, bool)
 	// PacksDir is the global pack store root (packs/). nil => joinPath(GlobalStorage(), "packs").
 	// "" skips the pack commit trees sweep.
 	PacksDir func() string
@@ -380,6 +386,13 @@ func fillDefaults(o *Options) {
 	}
 	if o.DevBundleProcs == nil {
 		o.DevBundleProcs = DevBundleProcStarts
+	}
+	if o.FlakeBundleDir == nil {
+		storage := o.GlobalStorage
+		o.FlakeBundleDir = func() string { return FlakeBundleDirUnder(storage()) }
+	}
+	if o.FlakeBundleProcs == nil {
+		o.FlakeBundleProcs = ProcessExes
 	}
 	if o.PacksDir == nil {
 		storage := o.GlobalStorage
@@ -1183,6 +1196,29 @@ func Run(opts Options) int {
 		ledger.add("dev_bundles", "dev bundles", devBundleBytes)
 	}
 
+	// --- Flake bundle generations (flake-bundles/; BGC-D5) ---
+	var flakeBundleBytes int64
+	var flakeBundleCount int
+	if dir := opts.FlakeBundleDir(); dir != "" {
+		p.line("")
+		p.line(fmt.Sprintf("[bold]Flake bundle generations[/bold]  [dim](%s)[/dim]", fmtFlakeBundleDesc()))
+		sources, sourcesKnown, _ := LivePrefixSources(rt, live, PrefixBinMountDest, opts.Exec)
+		res := PruneFlakeBundles(dir, sources, sourcesKnown, apply, opts.Now(), opts.FlakeBundleProcs, nil)
+		switch {
+		case res.Declined != "":
+			p.line(fmt.Sprintf("  [dim]skipped — %s; declining to remove flake-bundle generations.[/dim]", res.Declined))
+		case len(res.Removed) == 0:
+			p.line("  [dim]none[/dim]")
+		default:
+			p.line(fmt.Sprintf("  %s: %s across %s generation(s)", verb(apply, "would remove", "removed"), FmtBytes(res.Bytes), fmtComma(len(res.Removed))))
+			for _, gen := range res.Removed {
+				p.line("    • " + gen)
+			}
+		}
+		flakeBundleBytes, flakeBundleCount = res.Bytes, len(res.Removed)
+		ledger.add("flake_bundles", "flake bundles", flakeBundleBytes)
+	}
+
 	// --- Pack commit trees (packs/trees; BGC-D1) ---
 	var packTreeBytes int64
 	var packTreeCount int
@@ -1971,6 +2007,7 @@ func Run(opts Options) int {
 				{Name: "macos_guest_home_overlays", Bytes: guestHomeOverlayBytes, Count: guestHomeOverlayCount, Unit: "overlays"},
 				{Name: "macos_guest_ctx_dirs", Bytes: guestCtxBytes, Count: guestCtxCount, Unit: "trees"},
 				{Name: "dev_bundles", Bytes: devBundleBytes, Count: devBundleCount, Unit: "bundles"},
+				{Name: "flake_bundles", Bytes: flakeBundleBytes, Count: flakeBundleCount, Unit: "generations"},
 				{Name: "pack_trees", Bytes: packTreeBytes, Count: packTreeCount, Unit: "trees"},
 				{Name: "agent_staging", Bytes: agentStagingBytes, Count: agentStagingDirs, Unit: "dirs"},
 				{Name: "shadowed_home", Bytes: shadowedBytes, Count: shadowedItems, Unit: "paths"},

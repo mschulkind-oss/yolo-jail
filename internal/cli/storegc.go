@@ -22,13 +22,8 @@ import (
 // install, repair, upgrade and remove its user-level scheduler (GC-D2,
 // docs/design/automatic-store-gc.md#scheduling-lifecycle-and-availability).
 
-// storeGCPass is the unified maintenance pass the entrypoint runs. The family authority
-// adapters (docs/design/automatic-store-gc-plan.md, Task t4) plug in here; until they do the
-// pass has nothing to reclaim and reports nothing pending, so the scheduler lifecycle and the
-// pacing are real while a pass is a no-op.
-var storeGCPass storegc.PassFunc = func(*storegc.Pass, func() bool) (storegc.PassResult, error) {
-	return storegc.PassResult{}, nil
-}
+// storeGCPass is the unified maintenance pass the entrypoint runs (BGC-D7).
+var storeGCPass storegc.PassFunc = run.RunStoreGCPass
 
 func storeGCDir() string { return filepath.Join(paths.GlobalStorage(), "store-gc") }
 
