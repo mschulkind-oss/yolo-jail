@@ -27,6 +27,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/reflink"
 )
 
 // WorkingTreeSpec asks for a `local` pack's working tree to be staged.
@@ -502,7 +504,7 @@ func copyWorkingFile(dir string, f wtFile) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, in)
+	_, err = reflink.CloneOrCopyFile(in, out, nil)
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}

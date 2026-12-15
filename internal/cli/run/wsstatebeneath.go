@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/reflink"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
@@ -516,7 +517,7 @@ func copyFileIfMissing(src *os.Root, s string, dst *os.Root, d string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	if _, err := reflink.CloneOrCopyFile(in, out, nil); err != nil {
 		out.Close()
 		_ = dst.Remove(d)
 		return err
