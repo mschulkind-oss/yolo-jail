@@ -864,7 +864,7 @@ func retirePackFileMountpoints(wsState string, previous *packFilesMountpointMani
 // was kept per-setup) is removed beneath wsState's os.Root without following symlinks.
 // Non-empty directories, regular files, and any other symlinks are never touched.
 func retireStaleBuiltTreeSiblings(wsState string, packs []*packload.Pack, current map[string]packFilesMountpointTarget, rt string) (retired []string) {
-	if rt == "macos-user" || len(packs) == 0 {
+	if rt == "macos-user" || len(packs) == 0 { // parity: NotApplicable — macos-user copies built trees into the home overlay and leaves no bind mountpoints to retire.
 		return nil
 	}
 	writable := packload.WritableDirs(packs)
