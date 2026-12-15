@@ -2088,6 +2088,15 @@
     Example (~/.config/yolo-jail/config.toml):
       store_maintenance = false
 
+  [bold]auth_services[/bold] (table of tables): Register host-side OAuth services for `yolo auth login` and brokered consumers (`mcp_servers`, `http_proxy`).
+    USER SCOPE ONLY. Each entry (`[auth_services.<name>]`) declares OAuth endpoints (`authorization_url`, `token_url`), `client_id`, `scopes`, and optional host-only `client_secret` custody (`client_secret_env` / `client_secret_file`). Refresh tokens and `client_secret` never enter the jail, and per-workspace grants are default-off.
+    Example (~/.config/yolo-jail/config.toml):
+      [auth_services.acme]
+      authorization_url = "https://auth.example.com/authorize"
+      token_url = "https://auth.example.com/token"
+      client_id = "my-client"
+      scopes = ["read"]
+
   [bold]artifact_catalogs[/bold] (array of tables): Declare shared artifact catalogs for `yolo artifacts`.
     Each entry has `name` and `url`, plus optional `requires_auth`, `credential_ref`, and `headers`. Public HTTP(S) catalogs require no approval; workspace config can never name host filesystem paths.
     Example (yolo-jail.toml):
