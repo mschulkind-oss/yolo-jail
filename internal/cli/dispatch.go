@@ -55,6 +55,7 @@ var registry = map[string]func(args []string) int{
 	// The host operator's verbs for the machine's GitHub Copilot login
 	// (copilotauth.go; docs/reference/agent-credentials.md#CWB-D3).
 	"copilot-auth": runCopilotAuth,
+	"auth":         runAuth,
 	"prune":        runPrune,
 	"stores":       runStores,
 	"nix-roots":    runNixRoots,

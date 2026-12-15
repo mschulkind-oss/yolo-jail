@@ -135,6 +135,7 @@ var subcommandUsage = map[string]subUsage{
 	"claude-auth": {text: claudeAuthUsage, valueFlags: []string{"--view-delay"}},
 	// `--enterprise` and `--from` consume the next token.
 	"copilot-auth":     {text: copilotAuthUsage, valueFlags: []string{"--enterprise", "--from"}},
+	"auth":             {text: authUsage},
 	"init":             {text: initUsage, valueFlags: []string{"--mount", "-m"}},
 	"init-user-config": {text: initUserConfigUsage},
 	"config-ref":       {text: configRefUsage},
