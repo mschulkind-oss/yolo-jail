@@ -31,6 +31,7 @@ var registry = map[string]func(args []string) int{
 	"host":             runHost,
 	"check-deps":       runCheckDeps,
 	"pack":             runPack,
+	"catalog":          runCatalog,
 	"skills":           runSkillsVerb,
 	"capture":          runCapture,
 	"config-ref":       runConfigRef,

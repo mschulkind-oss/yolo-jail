@@ -98,6 +98,7 @@ var commandHelp = []struct{ name, blurb string }{
 	// config", not "add an agent" — a pack cannot install an agent yet (see packUsage),
 	// and a blurb promising otherwise sends people down a path that does not exist.
 	{"pack", "Select packs for agent config and skills: 'pack add <name>', 'remove <name>', 'ls'; 'pack --help' for the rest"},
+	{"catalog", "Published asset catalogs: 'catalog publish|rollback|list|pin|unpin|unrequest'"},
 	{"skills", "Import third-party Git skills through this workspace's approved Git broker"},
 	{"capture", "Record a vendor installer's output once per machine, for reuse by every jail"},
 	// In-jail only, and the blurb says so: the programs it reports on live in a
@@ -129,7 +130,7 @@ var commandSections = []struct {
 	{"Setup & Check", []string{"setup", "check", "update", "trace", "prune", "stores", "nix-roots",
 		"init", "init-user-config", "apply", "check-deps", "programs", "capture", "yolo-account", "host-daemon"}},
 	{"Config & Packs", []string{"config", "config-ref", "docs", "features", "describe", "surface", "pack",
-		"skills", "active-provider", "import"}},
+		"catalog", "skills", "active-provider", "import"}},
 	{"Approvals & Brokers", []string{"allow", "request", "approve", "wait", "host-run", "paste", "history",
 		"audit", "loopholes", "broker", "openai-auth", "claude-auth", "copilot-auth", "mcp-auth", "gh", "access",
 		"git-remote", "github", "herdr"}},

@@ -1164,6 +1164,7 @@ func TapProgramsLogDirUnder(home string) string {
 }
 
 const assetCatalogsLeaf = "asset-catalogs"
+const assetCatalogPinsLeaf = "asset-catalog-pins"
 
 // AssetCatalogsContainerDir is the container-side mount parent where each admitted
 // published asset catalog generation is bind-mounted read-only
@@ -1185,6 +1186,15 @@ func AssetCatalogsDir() string { return AssetCatalogsDirUnder(home()) }
 // AssetCatalogsDirUnder is AssetCatalogsDir under an EXPLICIT home.
 func AssetCatalogsDirUnder(home string) string {
 	return filepath.Join(GlobalStorageUnder(home), assetCatalogsLeaf)
+}
+
+// AssetCatalogPinsDir returns $HOME/.local/share/yolo-jail/asset-catalog-pins — the host
+// state directory holding active foreground session catalog generation pins.
+func AssetCatalogPinsDir() string { return AssetCatalogPinsDirUnder(home()) }
+
+// AssetCatalogPinsDirUnder is AssetCatalogPinsDir under an EXPLICIT home.
+func AssetCatalogPinsDirUnder(home string) string {
+	return filepath.Join(GlobalStorageUnder(home), assetCatalogPinsLeaf)
 }
 
 // hostFloorLeaf is the state-dir child holding the HOST AGENT FLOOR (internal/hostfloor).
