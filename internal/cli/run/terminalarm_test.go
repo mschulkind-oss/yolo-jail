@@ -8,6 +8,42 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/sigyield"
 )
 
+// installTerminalArmFixture removes an arm even after its faked exit: production disarm then
+// leaves it installed because the process would already be gone. Join the teardown before the
+// test restores its nix set and exit seam.
+func installTerminalArmFixture(t *testing.T, restore func()) {
+	t.Helper()
+	disarm := ArmTerminalRestore(restore)
+	arms := installedLaunchArms()
+	arm := arms[len(arms)-1]
+	t.Cleanup(func() {
+		disarm()
+		if !arm.disarm() {
+			arm.awaitExit()
+		}
+		popLaunchArm(arm)
+	})
+}
+
+// TestTerminalArmSignalFixturesRemoveTheirArms exercises the signal fixtures' cleanup, not just
+// disarm before a signal: after a faked exit disarm leaves the terminated arm installed. Its outer
+// restore hook would otherwise run again under later tests' arms, eventually filling its channel.
+func TestTerminalArmSignalFixturesRemoveTheirArms(t *testing.T) {
+	before := installedLaunchArms()
+	for _, fixture := range []struct {
+		name string
+		run  func(*testing.T)
+	}{
+		{"unheld signal", TestTheTerminalArmPutsTheTerminalBackOnASignalNoArmTakes},
+		{"held signal", TestTheTerminalArmStandsBackForASignalAnotherHandlerHolds},
+	} {
+		t.Run(fixture.name, fixture.run)
+		if got := len(installedLaunchArms()); got != len(before) {
+			t.Errorf("terminal arm fixture left %d arms installed, want %d", got, len(before))
+		}
+	}
+}
+
 // TestTheTerminalArmPutsTheTerminalBackOnASignalNoArmTakes: with only the front door's terminal arm
 // installed (the pack refresh, a config prompt, the staging before the launch guard), a SIGINT runs
 // the restore and ends the process 130. It used to end the process at the signal's default, with the
@@ -16,8 +52,7 @@ func TestTheTerminalArmPutsTheTerminalBackOnASignalNoArmTakes(t *testing.T) {
 	exits := seeArmExits(t, "yolo-terminal-arm-none")
 	catchSignal(t, syscall.SIGINT)
 	restored := make(chan struct{}, 4)
-	disarm := ArmTerminalRestore(func() { restored <- struct{}{} })
-	defer disarm()
+	installTerminalArmFixture(t, func() { restored <- struct{}{} })
 	if err := syscall.Kill(syscall.Getpid(), syscall.SIGINT); err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +79,7 @@ func TestTheTerminalArmStandsBackForASignalAnotherHandlerHolds(t *testing.T) {
 	exits := seeArmExits(t, "yolo-terminal-arm-held")
 	catchSignal(t, syscall.SIGINT)
 	catchSignal(t, syscall.SIGTERM)
-	disarm := ArmTerminalRestore(func() {})
-	defer disarm()
+	installTerminalArmFixture(t, func() {})
 	release := sigyield.Hold(syscall.SIGINT)
 	defer release()
 	_ = syscall.Kill(syscall.Getpid(), syscall.SIGINT)
