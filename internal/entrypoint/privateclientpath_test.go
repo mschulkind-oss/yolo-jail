@@ -125,16 +125,16 @@ func TestABoundSessionStopsWhenItsBinDoesNotResolveToTheBootstrap(t *testing.T) 
 	}
 }
 
-// An unbound jail's activation and .bashrc carry none of it: ordinary programs keep BootPath's
-// order, and mise's copy is what an unbound semver is.
+// An unbound jail's activation and .bashrc carry none of _yolo_private_first: ordinary programs
+// keep BootPath's order (LaunchDir ahead of active mise tools).
 func TestAnUnboundJailKeepsMisesOrder(t *testing.T) {
 	f := newPrivatePathFixture(t, false)
 	if strings.Contains(activationPrefix(f.e), "_yolo_private_first") || strings.Contains(Bashrc(f.e), "_yolo_private_first") {
 		t.Fatal("an unbound jail's shell text moves the private dir")
 	}
 	out, err := f.run(t, "-c", activationPrefix(f.e)+`command -v semver`)
-	if err != nil || strings.TrimSpace(out) != filepath.Join(f.fake, "semver") {
-		t.Fatalf("an unbound semver resolves to %q (%v), want mise's copy", out, err)
+	if err != nil || strings.TrimSpace(out) != filepath.Join(f.e.LaunchDir(), "semver") {
+		t.Fatalf("an unbound semver resolves to %q (%v), want LaunchDir's copy", out, err)
 	}
 }
 

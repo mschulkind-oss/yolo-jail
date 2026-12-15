@@ -8,6 +8,7 @@ import (
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg" // registers the embedded packs with packload
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/tomlx"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 	"io"
@@ -692,7 +693,7 @@ func BootPath(e *Env) string {
 // What follows the head is each platform's own: the store farm and the image's bins here, the
 // darwin store prefix and the macOS system dirs there.
 func HomePathDirs(e *Env) []string {
-	return []string{e.BlockDir(), e.LaunchDir(), e.NpmBin(), e.MiseShims(), e.GoBin(), e.LocalBin()}
+	return []string{e.BlockDir(), e.LaunchDir(), e.NpmBin(), e.GoBin(), e.LocalBin()}
 }
 
 // executingLine is the "⚡ Executing: <command>" hand-over execBash prints for an
@@ -767,8 +768,21 @@ func activationPrefix(e *Env) string {
 	if pathExists(userEnvFile) {
 		sourceUserEnv = `. "` + userEnvFile + `" 2>/dev/null; `
 	}
-	// A bound jail's private client launchers go ahead of what mise just prepended (privateClientPathShell).
-	return sourceUserEnv + `eval "$(mise env -s bash)" 2>/dev/null; ` + privateClientPathShell(e, false)
+	// Blockers and launchers must stay ahead of active mise tool bin/ dirs that `mise env` prepends,
+	// and a bound jail's private client launchers go ahead of what mise just prepended (privateClientPathShell).
+	return sourceUserEnv + `eval "$(mise env -s bash)" 2>/dev/null; ` + frontPathShell(e.LaunchDir(), e.BlockDir()) + privateClientPathShell(e, false)
+}
+
+// frontPathShell emits shell code that moves each dir in dirs to the front of PATH in reverse
+// iteration order (so dirs[len-1] ends up first). Used after `mise env` so BlockDir and LaunchDir
+// stay ahead of active mise tool bin/ directories without leaving $MISE_DATA_DIR/shims on PATH.
+func frontPathShell(dirs ...string) string {
+	var b strings.Builder
+	b.WriteString(`_yolo_front() { local d="$1" p=":$PATH:"; p="${p//":$d:"/:}"; p="${p#:}"; PATH="$d:${p%:}"; export PATH; }; `)
+	for _, d := range dirs {
+		b.WriteString(`_yolo_front ` + shquote.Quote(d) + `; `)
+	}
+	return b.String()
 }
 
 // ---------------------------------------------------------------------------

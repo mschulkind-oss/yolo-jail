@@ -28,10 +28,10 @@ func TestMiseDataDirIsMachineWideEverywhereItAppears(t *testing.T) {
 	want := SandboxMiseData(home)
 	assertOutsideTheWorkspaceTier(t, home, want)
 
-	// 1. PATH: the shims dir must be the one inside that store.
+	// 1. PATH: SandboxPath must not carry any mise shims dir (neither machine-wide nor per-workspace, OQ-MS1).
 	path := SandboxPath(home, nil)
-	if !strings.Contains(path, want+"/shims") {
-		t.Errorf("SandboxPath does not carry %s/shims:\n%s", want, path)
+	if strings.Contains(path, want+"/shims") {
+		t.Errorf("SandboxPath still exposes shared mise shims %s/shims:\n%s", want, path)
 	}
 	if strings.Contains(path, "/.local/share/mise") {
 		t.Errorf("SandboxPath still carries the per-workspace default mise shims:\n%s", path)

@@ -126,10 +126,10 @@ func TestTheRealRecorderRunsMiseOfflineInTheWorkspace(t *testing.T) {
 		"  'ls --prunable --json') echo '{}' ;;\n" +
 		"  *) echo '{\"just\":[{\"install_path\":\"" + store + "/installs/just/1.58.0\",\"installed\":true}]}' ;;\n" +
 		"esac\n"
-	if err := os.MkdirAll(e.MiseShims(), 0o755); err != nil {
+	if err := os.MkdirAll(e.LocalBin(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(e.MiseShims(), "mise"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(e.LocalBin(), "mise"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	r := newMiseUseRecorder(e)

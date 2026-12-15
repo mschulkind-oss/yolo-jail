@@ -174,7 +174,7 @@ func discloseShellAliases(e *Env, rewrites []*packload.LaunchInjection) {
 	}
 }
 
-// YOLO_HOST_DIR (default "unknown"); mise_shims is the MISE_SHIMS path.
+// YOLO_HOST_DIR (default "unknown").
 func Bashrc(e *Env) string {
 	// An absent YOLO_HOST_DIR defaults to "unknown"; an explicit (even empty)
 	// value is used verbatim.
@@ -182,15 +182,12 @@ func Bashrc(e *Env) string {
 	if !ok {
 		hostDir = "unknown"
 	}
-	miseShims := e.MiseShims()
 	aliases := packAliases(e)
 
 	var b strings.Builder
 	b.WriteString(bashrcPart1)
 	b.WriteString(hostDir)
 	b.WriteString(bashrcPart2)
-	b.WriteString(miseShims)
-	b.WriteString(bashrcPart3)
 	// After mise's activation (bashrcPart3) and its hooks: a bound jail's private client launchers
 	// resolve first in every interactive shell too (privateClientPathShell).
 	if private := privateClientPathShell(e, true); private != "" {
@@ -287,9 +284,25 @@ export GOPATH="${GOPATH:-$HOME/go}"
 # entry.
 BLOCK_DIR="${HOME}/.yolo/bin/block"
 LAUNCH_DIR="${HOME}/.yolo/bin/launch"
-export PATH="$BLOCK_DIR:$LAUNCH_DIR:$NPM_CONFIG_PREFIX/bin:`
-
-const bashrcPart3 = `:$GOPATH/bin:$HOME/.local/bin:/run/yolo/packages/bin:/bin:/usr/bin"
+# Preserve active mise tool bin/ dirs (already added by activationPrefix's mise env) across
+# the PATH reset below so non-interactive shells that source ~/.bashrc keep active tools without
+# exposing $MISE_DATA_DIR/shims or re-running mise.
+_yolo_mise_prefix="${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs/"
+_yolo_mise_path=""
+_yolo_old_ifs="$IFS"
+IFS=:
+for _yolo_d in $PATH; do
+    case "$_yolo_d" in
+        "$_yolo_mise_prefix"*) _yolo_mise_path="${_yolo_mise_path:+$_yolo_mise_path:}$_yolo_d" ;;
+    esac
+done
+IFS="$_yolo_old_ifs"
+unset _yolo_mise_prefix _yolo_d _yolo_old_ifs
+export PATH="$BLOCK_DIR:$LAUNCH_DIR:$NPM_CONFIG_PREFIX/bin:$GOPATH/bin:$HOME/.local/bin:/run/yolo/packages/bin:/bin:/usr/bin"
+if [ -n "$_yolo_mise_path" ]; then
+    export PATH="$BLOCK_DIR:$LAUNCH_DIR:$_yolo_mise_path:${PATH#"$BLOCK_DIR:$LAUNCH_DIR:"}"
+fi
+unset _yolo_mise_path
 
 # Activate mise with shell hooks (interactive shells only).
 # Non-interactive shells (bash -lc) skip activation to avoid a deadlock:
@@ -298,6 +311,23 @@ const bashrcPart3 = `:$GOPATH/bin:$HOME/.local/bin:/run/yolo/packages/bin:/bin:/
 # the environment before spawning this shell.
 if [[ $- == *i* ]]; then
     eval "$(mise activate bash)"
+    _yolo_block_launch_first() {
+        local d p
+        for d in "$LAUNCH_DIR" "$BLOCK_DIR"; do
+            p=":$PATH:"
+            p="${p//":$d:"/:}"
+            p="${p#:}"
+            PATH="$d:${p%:}"
+        done
+        export PATH
+    }
+    _yolo_block_launch_first
+    if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+        PROMPT_COMMAND+=(_yolo_block_launch_first)
+    else
+        PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND;}_yolo_block_launch_first"
+    fi
+    chpwd_functions+=(_yolo_block_launch_first)
 fi
 # NO mise-trust call here. MISE_TRUSTED_CONFIG_PATHS=/workspace already trusts every config
 # under the workspace, on its own, with no on-disk mark — see boot.go's "Workspace mise
@@ -341,7 +371,6 @@ func bootstrapPath(e *Env) string { return e.Home + "/.yolo-bootstrap.sh" }
 // catalog names it as an orphan (catalog.go) for `yolo programs remove` to collect.
 func BootstrapScript(e *Env) string {
 	r := strings.NewReplacer(
-		"__YOLO_MISE_SHIMS__", e.MiseShims(),
 		// One check per distinct Node floor the selected packs' programs declare, each naming
 		// the programs and packs that declare it. Baked for macos-user's `env -i`, per the
 		// comment at the consuming site.
@@ -375,7 +404,7 @@ export NPM_CONFIG_PREFIX="${NPM_CONFIG_PREFIX:-$HOME/.npm-global}"
 export NPM_CONFIG_CACHE="${NPM_CONFIG_CACHE:-$HOME/.cache/npm}"
 export GOPATH="${GOPATH:-$HOME/go}"
 export GOBIN="$GOPATH/bin"
-export PATH="$HOME/.local/bin:$NPM_CONFIG_PREFIX/bin:__YOLO_MISE_SHIMS__:$GOBIN:$PATH"
+export PATH="$HOME/.local/bin:$NPM_CONFIG_PREFIX/bin:$GOBIN:$PATH"
 # Baked, never read from the environment: see receiptsFile.
 _YOLO_RECEIPTS=__YOLO_RECEIPTS_FILE__
 ` + receiptShellFns + `

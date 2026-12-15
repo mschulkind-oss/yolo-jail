@@ -254,7 +254,7 @@ func TestTheMemoryGuardRunsInsideTheSessionAndOnlyWhenDeclared(t *testing.T) {
 		t.Errorf("order sandbox-exec %d < reader %d < guard %d < shell %d does not hold: %q",
 			sandbox, reader, guard, shell, argv)
 	}
-	if !strings.HasPrefix(argv[len(argv)-1], "cd '/Users/Shared/proj' && exec 'claude'") {
+	if !strings.HasPrefix(argv[len(argv)-1], "cd '/Users/Shared/proj' && ") || !strings.Contains(argv[len(argv)-1], "exec 'claude'") {
 		t.Errorf("the inner shell changed: %q", argv[len(argv)-1])
 	}
 	if problems := PlanInvariants(guarded); len(problems) > 0 {

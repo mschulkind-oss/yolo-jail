@@ -47,7 +47,6 @@ func TestBootPathOrdersBlockersThenLaunchers(t *testing.T) {
 		"/home/agent/.yolo/bin/block",
 		"/home/agent/.yolo/bin/launch",
 		"/home/agent/.npm-global/bin",
-		"/mise/shims",
 		"/home/agent/go/bin",
 		"/home/agent/.local/bin",
 		// C4/C5's store-delivered package farm, immediately before /bin — the position
@@ -103,7 +102,7 @@ func TestBootPathOrdersBlockersThenLaunchers(t *testing.T) {
 			"binaries it holds are the ones the image would otherwise bake into /bin, so " +
 			"that position is the one that changes no precedence relation at all")
 	}
-	for _, ahead := range []string{e.BlockDir(), e.LaunchDir(), e.NpmBin(), e.MiseShims(), e.GoBin(), e.LocalBin()} {
+	for _, ahead := range []string{e.BlockDir(), e.LaunchDir(), e.NpmBin(), e.GoBin(), e.LocalBin()} {
 		if idx(ahead) > idx(StorePackagesBin()) {
 			t.Errorf("%s must precede the store-delivered farm, exactly as it precedes "+
 				"/bin today", ahead)

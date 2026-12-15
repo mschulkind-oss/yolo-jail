@@ -47,26 +47,23 @@ func TestTheSandboxPathHeadIsBootPathsHead(t *testing.T) {
 	}
 }
 
-// THE BEHAVIOR THE ORDER DECIDES: a name both a mise tool and something in ~/.local/bin
-// provide resolves to the mise shim, as it does in every container. Red on the old order,
-// which ranked ~/.local/bin third and so ran whatever a vendor installer or pipx left there.
-func TestAMiseShimOutranksALocalBinToolOfTheSameName(t *testing.T) {
+// THE BEHAVIOR THE ORDER DECIDES (OQ-MS1): an inactive shim in the shared mise store
+// must NOT be exposed on SandboxPath, so a tool only present there is not resolved via PATH,
+// while a tool installed in ~/.local/bin still resolves normally.
+func TestAnInactiveMiseShimIsNotExposedOnSandboxPath(t *testing.T) {
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	shim := filepath.Join(SandboxMiseData(home), "shims", "ruff")
-	local := filepath.Join(home, ".local", "bin", "ruff")
-	for _, p := range []string{shim, local} {
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.MkdirAll(filepath.Dir(shim), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if got := firstOnPath(SandboxPath(home, nil), "ruff"); got != shim {
-		t.Errorf("`ruff` resolves to %q on the sandbox PATH, want the mise shim %q", got, shim)
+	if err := os.WriteFile(shim, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := firstOnPath(SandboxPath(home, nil), "ruff"); got != "" {
+		t.Errorf("`ruff` resolves to %q on the sandbox PATH, want \"\" (inactive shim must not be exposed)", got)
 	}
 }
 

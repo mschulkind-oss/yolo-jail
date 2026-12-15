@@ -336,6 +336,18 @@ func WriteLoginRC(e *Env) error {
 		"# The value is NOT baked here: this file is in a home every workspace shares.\n" +
 		"if [ -n \"${" + DarwinLoginPathEnv + ":-}\" ]; then\n" +
 		"  export PATH=\"$" + DarwinLoginPathEnv + ":$PATH\"\n" +
+		"  if [ -n \"${ZSH_VERSION:-}\" ]; then\n" +
+		"    eval \"$(mise env -s zsh)\" 2>/dev/null || true\n" +
+		"  else\n" +
+		"    eval \"$(mise env -s bash)\" 2>/dev/null || true\n" +
+		"  fi\n" +
+		"  for _yolo_d in \"$HOME/.yolo/bin/launch\" \"$HOME/.yolo/bin/block\"; do\n" +
+		"    case \":$PATH:\" in\n" +
+		"      *\":$_yolo_d:\"*) _yolo_p=\":$PATH:\"; _yolo_p=\"${_yolo_p//\":$_yolo_d:\"/:}\"; _yolo_p=\"${_yolo_p#:}\"; PATH=\"$_yolo_d:${_yolo_p%:}\" ;;\n" +
+		"    esac\n" +
+		"  done\n" +
+		"  unset _yolo_d _yolo_p\n" +
+		"  export PATH\n" +
 		"fi\n"
 	for _, name := range []string{".zprofile", ".zshrc", ".bash_profile"} {
 		if err := os.WriteFile(filepath.Join(e.Home, name), []byte(rc), 0o644); err != nil {

@@ -1570,7 +1570,7 @@ func LaunchArgvWithGuard(runAs RunAs, agentArgv []string, profilePath, envFile s
 	for i, a := range agentArgv {
 		quotedAgent[i] = shQuote(a)
 	}
-	inner := "cd " + shQuote(workspace) + " && exec " + strings.Join(quotedAgent, " ")
+	inner := `cd ` + shQuote(workspace) + ` && { eval "$(mise env -s zsh)" 2>/dev/null; for _d in "$HOME/.yolo/bin/launch" "$HOME/.yolo/bin/block"; do _p=":$PATH:"; _p="${_p//":$_d:"/:}"; _p="${_p#:}"; PATH="$_d:${_p%:}"; done; unset _d _p; export PATH; exec ` + strings.Join(quotedAgent, " ") + `; }`
 	// ⚠ NO `--login`, FOR THE SAME CORRECTNESS REASON THE STAGE ARGV HAS NEVER HAD IT
 	// (provision.go). `sudo -i` does not execve its argv: per sudo(8) it concatenates the
 	// command and args, backslash-escaping every character EXCEPT alphanumerics,
@@ -1636,9 +1636,9 @@ func sandboxEnvPairs(h Homes, user, pathValue, envFile string) []string {
 		"USER=" + user,
 		"SHELL=/bin/zsh",
 		"PATH=" + pathValue,
-		// MISE_DATA_DIR is emitted WITH the PATH because they are one fact: the shims dir on
-		// that PATH is <this>/shims (SandboxPath), so a process that resolved the shims from
-		// one value and the store from another would run a shim whose install is elsewhere.
+		// MISE_DATA_DIR is emitted WITH the PATH because they are one fact: `mise env`
+		// resolves active tools from this store, so a process that resolved tools from
+		// one value and the store from another would run a tool whose install is elsewhere.
 		// Protected for the same reason the quartet is — the tier a store belongs to is this
 		// backend's to decide, not a caller's, and the default it overrides lands in the
 		// per-workspace tier (SandboxMiseData).

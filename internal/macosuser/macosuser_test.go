@@ -184,7 +184,7 @@ func TestLaunchArgv(t *testing.T) {
 	if argv[len(argv)-3] != "/bin/zsh" || argv[len(argv)-2] != "-c" {
 		t.Error("last argv triple must be /bin/zsh -c <inner>")
 	}
-	if !hasPrefix(inner, "cd '/Users/Shared/proj' && exec ") || !contains(inner, "'claude' '--x'") {
+	if !hasPrefix(inner, "cd '/Users/Shared/proj' && ") || !contains(inner, "exec 'claude' '--x'") {
 		t.Errorf("inner = %q", inner)
 	}
 }
