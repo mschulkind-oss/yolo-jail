@@ -231,3 +231,26 @@ func TestCachePurgeDefaultSubdirsIncludesPnpmAndYarn(t *testing.T) {
 		t.Error("expected lock, token, and fresh files to be retained")
 	}
 }
+
+// TestCachePurgeDefaultSubdirsIncludesMangleTmp pins that mangle-tmp (a large scratch cache
+// under ~/.cache observed in YOLO-JAIL-21) is covered by CachePurgeDefaultSubdirs and purged
+// by age while preserving fresh files.
+func TestCachePurgeDefaultSubdirsIncludesMangleTmp(t *testing.T) {
+	root := t.TempDir()
+	agedTree(t, root,
+		"mangle-tmp/work/artifact.bin",
+	)
+	fresh := filepath.Join(root, "mangle-tmp", "work", "recent.bin")
+	must(t, os.WriteFile(fresh, []byte("new"), 0o644))
+
+	_, files := PurgeCacheByAge(root, CachePurgeDefaultSubdirs, nil, 30, true, time.Now())
+	if files != 1 {
+		t.Fatalf("purged %d files, want 1 (mangle-tmp/work/artifact.bin)", files)
+	}
+	if present(root, "mangle-tmp/work/artifact.bin") {
+		t.Error("expected old mangle-tmp file to be purged")
+	}
+	if !present(root, "mangle-tmp/work/recent.bin") {
+		t.Error("expected fresh mangle-tmp file to be retained")
+	}
+}
