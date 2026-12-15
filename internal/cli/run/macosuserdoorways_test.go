@@ -171,6 +171,7 @@ func TestAMacosUserDoorwayThatCannotStartStopsTheOnesAlreadyOpen(t *testing.T) {
 	cfg := `{"packs": ["claude", "bedrock", "aws-auth", "codex-auth"]` + bedrockRegionMember +
 		`, "loopholes": {"aws-auth": {"enabled": true, "settings": {"profile": "yolo-unit", "unnarrowed": true}}}}`
 	o, stderr, seen := overrideNativeLaunch(t, cfg, shellWith(nil))
+	t.Cleanup(WaitForLaunchInputCleanups)
 	var stopped atomic.Int32
 	starts := 0
 	var first string

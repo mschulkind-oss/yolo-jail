@@ -87,7 +87,7 @@ func TestResolveClientSecretFileAndCommand(t *testing.T) {
 
 	// Command producing control character must fail.
 	if _, err := ResolveClientSecret(context.Background(), ClientSecretSource{
-		Command: []string{"printf", "bad\\x07secret"},
+		Command: []string{"printf", "bad\\007secret"},
 	}); err == nil {
 		t.Fatal("expected control character in command output to fail")
 	}

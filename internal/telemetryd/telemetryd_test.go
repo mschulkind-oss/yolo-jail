@@ -78,18 +78,20 @@ func invokeHandler(t *testing.T, h hostservice.Handler, req map[string]any) (int
 	})
 
 	var conn net.Conn
-	for i := 0; i < 200; i++ {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
 		conn, err = net.Dial("unix", sockPath)
 		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
 			break
 		}
 		select {
 		case serr := <-served:
 			t.Fatalf("ServeUnix exited early: %v", serr)
-		default:
+		case <-time.After(5 * time.Millisecond):
 		}
-		// Yield briefly for listener bind.
-		os.ReadFile("/proc/self/stat")
 	}
 	if err != nil {
 		t.Fatalf("dial %s: %v", sockPath, err)
