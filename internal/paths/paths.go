@@ -1036,6 +1036,32 @@ func SealedBuildCacheDirUnder(home string) string {
 	return filepath.Join(GlobalStorageUnder(home), SealedBuildCacheLeaf)
 }
 
+// SealedKeyedCacheLeaf is the state-dir child holding the host-only,
+// CircleCI-style keyed directory snapshots for sealed builds
+// (docs/design/circleci-style-build-caches.md CBC-D4).
+const SealedKeyedCacheLeaf = "build-cache-keyed"
+
+// SealedKeyedCacheDir returns $HOME/.local/share/yolo-jail/build-cache-keyed — the
+// host-only keyed snapshot store for sealed builds — or "" when no real home
+// resolves (home() fell back to "/").
+//
+// ⚠ DELIBERATELY NOT UNDER GlobalCache(), GlobalHome(), GlobalMise(), OR
+// SealedBuildCacheDir(). SealedBuildCacheDir() is mounted into sealed container
+// builds at /var/cache/yolo-build; SealedKeyedCacheDir() is NEVER mounted into any
+// container or Seatbelt profile.
+func SealedKeyedCacheDir() string {
+	h := home()
+	if h == "/" {
+		return ""
+	}
+	return SealedKeyedCacheDirUnder(h)
+}
+
+// SealedKeyedCacheDirUnder is SealedKeyedCacheDir under an EXPLICIT home.
+func SealedKeyedCacheDirUnder(home string) string {
+	return filepath.Join(GlobalStorageUnder(home), SealedKeyedCacheLeaf)
+}
+
 // SharedArtifactsLeaf is the state-dir child holding the host-owned, content-addressed
 // shared data artifact store (docs/design/shared-data-artifacts.md OQ-SDA1).
 const SharedArtifactsLeaf = "artifacts"

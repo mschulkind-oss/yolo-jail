@@ -417,6 +417,33 @@ func TestSealedBuildCacheDir(t *testing.T) {
 	}
 }
 
+func TestSealedKeyedCacheDir(t *testing.T) {
+	if SealedKeyedCacheLeaf != "build-cache-keyed" {
+		t.Fatalf("SealedKeyedCacheLeaf = %q, want %q", SealedKeyedCacheLeaf, "build-cache-keyed")
+	}
+	t.Setenv("HOME", "/home/someone")
+	got := SealedKeyedCacheDir()
+	want := filepath.Join(GlobalStorage(), "build-cache-keyed")
+	if got != want {
+		t.Errorf("SealedKeyedCacheDir() = %q, want %q", got, want)
+	}
+	if !scopeUnderOrEqual(got, GlobalStorage()) {
+		t.Errorf("SealedKeyedCacheDir() %q is not under GlobalStorage() %q", got, GlobalStorage())
+	}
+	for _, other := range []string{GlobalCache(), GlobalHome(), GlobalMise(), SealedBuildCacheDir()} {
+		if scopeUnderOrEqual(got, other) || scopeUnderOrEqual(other, got) {
+			t.Errorf("SealedKeyedCacheDir() %q overlaps %q", got, other)
+		}
+	}
+	if gotUnder := SealedKeyedCacheDirUnder("/custom/home"); gotUnder != "/custom/home/.local/share/yolo-jail/build-cache-keyed" {
+		t.Errorf("SealedKeyedCacheDirUnder = %q", gotUnder)
+	}
+	t.Setenv("HOME", "")
+	if empty := SealedKeyedCacheDir(); empty != "" {
+		t.Errorf("SealedKeyedCacheDir() with empty HOME = %q, want empty", empty)
+	}
+}
+
 func TestSharedArtifactsDir(t *testing.T) {
 	if SharedArtifactsLeaf != "artifacts" {
 		t.Fatalf("SharedArtifactsLeaf = %q, want %q", SharedArtifactsLeaf, "artifacts")

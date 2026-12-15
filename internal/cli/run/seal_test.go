@@ -366,7 +366,10 @@ func TestASealedLaunchHandsTheJailNoCrossing(t *testing.T) {
 
 	// SBC-D3: SealedBuildCacheDir() is strictly separate from GlobalCache, GlobalHome, GlobalMise,
 	// and every user-home config/credential directory.
+	// CBC-D4: SealedKeyedCacheDir() is likewise separate (including from SealedBuildCacheDir)
+	// and is NEVER mounted into any jail.
 	buildCache := paths.SealedBuildCacheDir()
+	keyedCache := paths.SealedKeyedCacheDir()
 	for _, forbidden := range []string{
 		paths.GlobalCache(), paths.GlobalHome(), paths.GlobalMise(),
 		filepath.Join(home, ".config"), filepath.Join(home, ".claude"),
@@ -375,6 +378,12 @@ func TestASealedLaunchHandsTheJailNoCrossing(t *testing.T) {
 		if sealWithin(forbidden, buildCache) || sealWithin(buildCache, forbidden) {
 			t.Errorf("SealedBuildCacheDir %q overlaps forbidden host path %q", buildCache, forbidden)
 		}
+		if sealWithin(forbidden, keyedCache) || sealWithin(keyedCache, forbidden) {
+			t.Errorf("SealedKeyedCacheDir %q overlaps forbidden host path %q", keyedCache, forbidden)
+		}
+	}
+	if sealWithin(buildCache, keyedCache) || sealWithin(keyedCache, buildCache) {
+		t.Errorf("SealedKeyedCacheDir %q overlaps SealedBuildCacheDir %q", keyedCache, buildCache)
 	}
 
 	// -e: THE ALLOWLIST.
@@ -701,6 +710,12 @@ func TestSealedBuildCacheMountAndEnv(t *testing.T) {
 	if got := binds["/var/cache/yolo-build"]; got != cacheRoot {
 		t.Errorf("sealed /var/cache/yolo-build source = %q, want %q", got, cacheRoot)
 	}
+	keyedRoot := paths.SealedKeyedCacheDir()
+	for dest, src := range binds {
+		if sealWithin(keyedRoot, src) || sealWithin(src, keyedRoot) {
+			t.Errorf("sealed launch unexpectedly binds SealedKeyedCacheDir (%s -> %s)", src, dest)
+		}
+	}
 	for dest := range binds {
 		if strings.HasPrefix(dest, "/mise/") {
 			t.Errorf("sealed launch has nested bind mount %q under /mise", dest)
@@ -770,6 +785,9 @@ func TestSealedBuildCacheMountAndEnv(t *testing.T) {
 	for dest, src := range sealedBindSources(unsealedArgv) {
 		if src == paths.SealedBuildCacheDir() {
 			t.Errorf("unsealed launch unexpectedly binds SealedBuildCacheDir at %s", dest)
+		}
+		if sealWithin(keyedRoot, src) || sealWithin(src, keyedRoot) {
+			t.Errorf("unsealed launch unexpectedly binds SealedKeyedCacheDir (%s -> %s)", src, dest)
 		}
 	}
 	if got, ok := envValue(unsealedArgv, "CARGO_HOME"); !ok || got != "/mise/cargo" {
