@@ -1028,6 +1028,34 @@ func SealedBuildCacheDirUnder(home string) string {
 	return filepath.Join(GlobalStorageUnder(home), SealedBuildCacheLeaf)
 }
 
+// SharedArtifactsLeaf is the state-dir child holding the host-owned, content-addressed
+// shared data artifact store (docs/design/shared-data-artifacts.md OQ-SDA1).
+const SharedArtifactsLeaf = "artifacts"
+
+// JailSharedArtifactsDir is the read-only mount point inside a jail where the shared
+// artifact store is exposed (docs/design/shared-data-artifacts.md §2).
+const JailSharedArtifactsDir = "/var/lib/yolo-artifacts/ro"
+
+// SharedArtifactsDir returns $HOME/.local/share/yolo-jail/artifacts — the default
+// host-owned shared artifact cache tier root — or "" when no real home resolves
+// (home() fell back to "/").
+//
+// ⚠ DELIBERATELY NOT UNDER GlobalCache(). GlobalCache() is bind-mounted READ-WRITE into
+// every jail at ~/.cache; shared artifacts are host-written and mounted READ-ONLY at
+// JailSharedArtifactsDir.
+func SharedArtifactsDir() string {
+	h := home()
+	if h == "/" {
+		return ""
+	}
+	return SharedArtifactsDirUnder(h)
+}
+
+// SharedArtifactsDirUnder is SharedArtifactsDir under an EXPLICIT home.
+func SharedArtifactsDirUnder(home string) string {
+	return filepath.Join(GlobalStorageUnder(home), SharedArtifactsLeaf)
+}
+
 const hostScratchLeaf = "scratch"
 
 // HostScratchDir returns $HOME/.local/share/yolo-jail/scratch — the host-only,

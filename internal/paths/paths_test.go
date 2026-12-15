@@ -416,3 +416,33 @@ func TestSealedBuildCacheDir(t *testing.T) {
 		t.Errorf("SealedBuildCacheDir() with empty HOME = %q, want empty", empty)
 	}
 }
+
+func TestSharedArtifactsDir(t *testing.T) {
+	if SharedArtifactsLeaf != "artifacts" {
+		t.Fatalf("SharedArtifactsLeaf = %q, want %q", SharedArtifactsLeaf, "artifacts")
+	}
+	if JailSharedArtifactsDir != "/var/lib/yolo-artifacts/ro" {
+		t.Fatalf("JailSharedArtifactsDir = %q, want /var/lib/yolo-artifacts/ro", JailSharedArtifactsDir)
+	}
+	t.Setenv("HOME", "/home/someone")
+	got := SharedArtifactsDir()
+	want := filepath.Join(GlobalStorage(), "artifacts")
+	if got != want {
+		t.Errorf("SharedArtifactsDir() = %q, want %q", got, want)
+	}
+	if !scopeUnderOrEqual(got, GlobalStorage()) {
+		t.Errorf("SharedArtifactsDir() %q is not under GlobalStorage() %q", got, GlobalStorage())
+	}
+	for _, rw := range []string{GlobalCache(), GlobalHome(), GlobalMise()} {
+		if scopeUnderOrEqual(got, rw) || scopeUnderOrEqual(rw, got) {
+			t.Errorf("SharedArtifactsDir() %q overlaps %q", got, rw)
+		}
+	}
+	if gotUnder := SharedArtifactsDirUnder("/custom/home"); gotUnder != "/custom/home/.local/share/yolo-jail/artifacts" {
+		t.Errorf("SharedArtifactsDirUnder = %q", gotUnder)
+	}
+	t.Setenv("HOME", "")
+	if empty := SharedArtifactsDir(); empty != "" {
+		t.Errorf("SharedArtifactsDir() with empty HOME = %q, want empty", empty)
+	}
+}
