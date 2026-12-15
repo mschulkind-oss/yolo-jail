@@ -1,0 +1,27 @@
+# The `telemetry` loophole, shipped by the official `telemetry` pack: cgroup-bound
+# self-profiling telemetry from the host `hurld` collector (`hurld/v1` +
+# `hurld-deep-probe/v1`), reached from inside the jail as `yolo-telemetry`.
+#
+# Security boundary (YOLO-JAIL-26, Scope A — Self-Profiling Only):
+#   The host daemon derives the caller's cgroup_path / cgroup_id / container name
+#   strictly from the host-private `--launch-input {launch_input}` file written by
+#   yolo at launch, never from any argument or field supplied by the jail.
+name = "telemetry"
+client_bin = "yolo-telemetry"
+description = "Cgroup-bound self-profiling telemetry from the host hurld collector (yolo-telemetry). Scoped strictly to this jail's own cgroup."
+version = 1
+access = "read this jail's own cgroup telemetry and run bounded self-profiles"
+platforms = ["linux"]
+transport = "loopback-tls"
+lifecycle = "spawned"
+doctor_cmd = ["yolo", "internal", "daemon", "telemetry", "--self-check", "--settings", "{settings}"]
+
+[[grants]]
+kind = "self"
+text = "profile this jail's own cgroup"
+requestable_by_default = true
+
+[host_daemon]
+cmd = ["yolo", "internal", "daemon", "telemetry", "--socket", "{socket}", "--settings", "{settings}", "--launch-input", "{launch_input}"]
+publishes = "socket"
+launch_input = "telemetry-cgroup"

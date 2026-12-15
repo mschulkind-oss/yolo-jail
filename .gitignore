@@ -33,6 +33,7 @@ build/
 /yolo-log
 /yolo-ps
 /yolo-serial
+/yolo-telemetry
 /broker-fixture
 /build-wheels
 /tap-install-check

@@ -37,6 +37,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauthhost"
 	"github.com/mschulkind-oss/yolo-jail/internal/serialdaemon"
+	"github.com/mschulkind-oss/yolo-jail/internal/telemetryd"
 	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 )
 
@@ -86,7 +87,7 @@ func IsDaemonArgv(argv []string) bool {
 // for an argv nothing emits any more.
 func Run(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: yolo internal daemon <aws-auth|aws-credential-adapter|call-broker|claude-oauth-broker|copilot-auth-broker|git-broker|github-broker|host-processes|http-auth-proxy|http-auth-proxy-adapter|jail-keeper|journal|macos-log|mcp-auth-broker|openai-auth-adapter|openai-auth-broker|serial|wire-bridge> [args...]")
+		fmt.Fprintln(os.Stderr, "usage: yolo internal daemon <aws-auth|aws-credential-adapter|call-broker|claude-oauth-broker|copilot-auth-broker|git-broker|github-broker|host-processes|http-auth-proxy|http-auth-proxy-adapter|jail-keeper|journal|macos-log|mcp-auth-broker|openai-auth-adapter|openai-auth-broker|serial|telemetry|wire-bridge> [args...]")
 		return 2
 	}
 	rest := args[1:]
@@ -143,6 +144,8 @@ func Run(args []string) int {
 		serve = openaiauthdaemon.Main
 	case "serial":
 		serve = serialdaemon.Main
+	case "telemetry":
+		serve = telemetryd.Main
 	case "wire-bridge":
 		// The wire bridge's HOST HALF (packs/wire-bridge's `host_daemon`): a launch-owned
 		// service a host or macos-user launch starts for the one agent it runs, handed its

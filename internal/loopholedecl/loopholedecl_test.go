@@ -721,6 +721,7 @@ func TestShippedLoopholesDeclareExpectedClientBin(t *testing.T) {
 		"journal":             "yolo-journalctl",
 		"host-processes":      "yolo-ps",
 		"serial":              "yolo-serial",
+		"telemetry":           "yolo-telemetry",
 		"macos-log":           "yolo-log",
 		"cgroup-delegate":     "yolo-cglimit",
 		"aws-broker":          "aws",

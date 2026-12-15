@@ -217,6 +217,23 @@ func launchInputProducers() map[string]LaunchInputProducer {
 				return loopholes.StateDirFor(ctx.CallBroker.Loophole)
 			},
 		},
+		"telemetry-cgroup": {
+			Produce: func(ctx LaunchInputContext) ([]byte, error) {
+				if ctx.Container == "" || ctx.Runtime == "" {
+					return nil, errors.New("telemetry-cgroup requires host-side container and runtime identity")
+				}
+				return json.Marshal(struct {
+					Version   string `json:"version"`
+					Container string `json:"container"`
+					Runtime   string `json:"runtime"`
+				}{
+					Version:   "yolo.telemetry-cgroup/1",
+					Container: ctx.Container,
+					Runtime:   ctx.Runtime,
+				})
+			},
+			StateDir: func(LaunchInputContext) string { return loopholes.StateDirFor("telemetry") },
+		},
 	}
 }
 

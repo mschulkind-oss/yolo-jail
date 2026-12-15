@@ -1,0 +1,4 @@
+name = "telemetry"
+
+[[loophole]]
+from = "loopholes/telemetry"

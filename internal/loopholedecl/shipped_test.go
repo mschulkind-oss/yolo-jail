@@ -37,6 +37,7 @@ var shippedManifestHome = map[string]string{
 	"macos-log":           "macos-log",
 	"cgroup-delegate":     "cgroup-delegate",
 	"serial":              "serial",
+	"telemetry":           "telemetry",
 	"openai-auth-broker":  "codex-auth",
 	"mcp-auth-broker":     "mcp-auth",
 	"aws-auth":            "aws-auth",

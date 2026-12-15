@@ -41,7 +41,7 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 	// These packs first shipped after the JSONC→TOML conversion, so they have no
 	// historical JSONC manifest to compare against. shippedManifestHome's total
 	// table still subjects them to strict and tolerant TOML decode tests.
-	for _, postConversion := range []string{"mcp-auth__mcp-auth-broker", "copilot-auth__copilot-auth-broker"} {
+	for _, postConversion := range []string{"mcp-auth__mcp-auth-broker", "copilot-auth__copilot-auth-broker", "telemetry__telemetry"} {
 		if _, exists := modules[postConversion]; !exists {
 			t.Fatalf("post-conversion module %s is missing; remove its exemption", postConversion)
 		}
