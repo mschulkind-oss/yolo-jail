@@ -217,6 +217,7 @@ func TestPatchActorReapedCopyClearsOnlyFreshlyIrrelevantFailure(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	// "accepted-removal" is gone with the throttle (LPC-D6): the delivery now checks the upstream itself, which still
 	// lists the failed target, so no simulated check can stand in for it.
 	for _, mode := range []string{"failed-fetch", "problem", "unreadable"} {
@@ -802,6 +803,7 @@ func TestPatchActorOpaqueUnavailableDeduplicatesAndLaterRetries(t *testing.T) {
 func treeFailureWithAdmittedGood(t *testing.T) (*treeFixture, run.TreeDelivery) {
 	t.Helper()
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	stubAtLaunchTiming(t)
 	fx := newTreeFixture(t, `"f.txt"`)
 	good, _ := fx.deliver(t, true)
 	if good.Entry == "" {
@@ -985,6 +987,7 @@ func TestPatchActorReapedCopyRetainsLocalCommandFailureWhenTargetRemainsSelected
 		return
 	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	stubAtLaunchTiming(t)
 	fx := newTreeFixture(t, `"f.txt"`)
 	good, _ := fx.deliver(t, true)
 	if good.Entry == "" {
@@ -1033,6 +1036,7 @@ func TestPatchActorReapedCopyRetainsLocalBaseFailureForUnchangedBase(t *testing.
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx := newTreeFixture(t, `"f.txt"`)
 	good, _ := fx.deliver(t, true)
 	if good.Entry == "" {

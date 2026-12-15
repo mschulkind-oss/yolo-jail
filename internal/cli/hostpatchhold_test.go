@@ -17,6 +17,7 @@ func TestAHeldForksRecordedFailureDoesNotStopTheHostApply(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -45,6 +46,7 @@ func TestAHeldForksRecordedFailureDoesNotStopTheHostLaunch(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -77,6 +79,7 @@ func TestAHeldExtensionsRecordedFailureDoesNotStopThePackUpdateApply(t *testing.
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)

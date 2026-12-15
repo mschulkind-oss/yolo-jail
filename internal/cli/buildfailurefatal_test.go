@@ -208,6 +208,7 @@ func TestAnExtensionsFailedNewerBuildIsHandedToTheLaunchsRefusal(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	for _, env := range patchrecovery.Scoped {
 		t.Setenv(env, "")
 	}
@@ -329,6 +330,7 @@ func TestAHostLaunchStopsOnAnExtensionsFailedNewerBuild(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	for _, env := range patchrecovery.Scoped {
 		t.Setenv(env, "")
 	}
@@ -379,6 +381,7 @@ func TestAHostApplyStopsOnAForksFailedNewerBuildBeforeItWrites(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	for _, env := range patchrecovery.Scoped {
 		t.Setenv(env, "")
 	}

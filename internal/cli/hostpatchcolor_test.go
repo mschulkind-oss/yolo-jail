@@ -18,6 +18,7 @@ func TestHostLaunchPatchFailureColorSurvivesTheLaunchLogTee(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	for _, tc := range []struct {
 		name, noColor string
 		terminal      bool

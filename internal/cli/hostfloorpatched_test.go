@@ -40,6 +40,7 @@ import (
 func patchedFloorFixture(t *testing.T) *patchedAdvanceFixture {
 	t.Helper()
 	fx := newPatchedAdvanceFixture(t, "")
+	fx.writeUserConfig(t, `,"agent_updates":"launch"`)
 	fx.relocatable = true
 	real, err := filepath.EvalSymlinks(fx.home)
 	if err != nil {
@@ -172,6 +173,7 @@ func TestHostLaunchOfAPatchedForkRunsTheGoodBuildItsAdvanceMakes(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx := patchedFloorFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	launcher := filepath.Join(paths.HostFloorDir(), "bin", "tool")
@@ -238,6 +240,7 @@ func TestACtrlCDuringAHostLaunchsBuildStartsTheGoodBuild(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx := patchedFloorFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
@@ -850,6 +853,7 @@ func TestTheFloorsInstalledCopyServesWhileAMovedGoodBuildIsBuiltAgain(t *testing
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Run("a Ctrl-C", func(t *testing.T) {
 		fx := patchedFloorFixture(t)
 		v11, _ := movedPastTheFloor(t, fx)
@@ -1075,6 +1079,7 @@ func TestProductionPatchedResolverConsumesPersistedFailureWithoutAdvancing(t *te
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})

@@ -88,6 +88,7 @@ func refreshConfiguredPacks(say, warn func(string), perfLog *perf.Log, during fu
 		Check:    check,
 		Tail:     tail,
 		Perf:     perfLog,
+		Throttle: packsrc.LaunchCheckThrottle,
 	})
 	cancelCheck()
 	end()

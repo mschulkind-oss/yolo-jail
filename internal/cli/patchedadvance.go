@@ -1410,7 +1410,11 @@ func (a *advance) run() advanceResult {
 					deadline = &packsrc.PackCheck{Ctx: phaseCtx, Limit: deadline.Limit}
 				}
 			}
-			res = a.packs.CheckPatched(f.CheckWant(a.series), packsrc.CheckOptions{Force: a.o.force, Check: deadline,
+			var throttle time.Duration
+			if a.o.launch && !a.o.force && !a.o.freshCheck {
+				throttle = packsrc.LaunchCheckThrottle
+			}
+			res = a.packs.CheckPatched(f.CheckWant(a.series), packsrc.CheckOptions{Force: a.o.force, Throttle: throttle, Check: deadline,
 				Coalescer:  a.o.coalescer,
 				FreshAfter: a.freshCheckBoundary(), InputIdentity: a.o.freshIdentity, StartGuard: a.o.admitGuard, Now: patchedNow,
 				Begin: func() (func(string), func()) {

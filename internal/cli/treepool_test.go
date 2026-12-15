@@ -203,6 +203,7 @@ func TestOneCtrlCEndsEveryExtensionsBuildInThePool(t *testing.T) {
 		return
 	}
 	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `"launch"`)
 	first, out := pf.launch(t, "podman", &run.ActInterrupt{})
 	if first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
 		t.Fatalf("the first launch delivered %+v\n%s", first, out)

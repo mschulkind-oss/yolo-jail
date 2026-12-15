@@ -662,13 +662,17 @@ func TestABranchWithNoVersionTagIsAnEmptyListThatSaysWhy(t *testing.T) {
 
 func TestAPatchBranchIsNeverSettledEvenOnAPinnedTagOrCommit(t *testing.T) {
 	in := CheckInputs{Repo: "r", Ref: "v1.0.0", PatchBranch: "git+file:///pb?ref=patch/pi"}
+	pastThrottle := time.Unix(100, 0).Add(LaunchCheckThrottle + time.Second)
 	for _, kind := range []string{"tag", "commit"} {
 		r := &CheckRecord{CheckedAt: 100, Read: in, Check: &CheckFound{RefKind: kind}}
 		if r.Settled(in) {
 			t.Errorf("Settled(%q) = true for patch branch %q, want false so a moved patch branch is checked", kind, in.PatchBranch)
 		}
-		if due, _ := launchCheckDue(r, in); !due {
+		if due, _ := launchCheckDue(r, in, pastThrottle, LaunchCheckThrottle); !due {
 			t.Errorf("launchCheckDue(%q) = false for patch branch %q, want true", kind, in.PatchBranch)
+		}
+		if due, _ := launchCheckDue(r, in, time.Unix(100, 0).Add(time.Minute), LaunchCheckThrottle); due {
+			t.Errorf("launchCheckDue(%q) = true inside LaunchCheckThrottle, want false", kind)
 		}
 	}
 	plain := CheckInputs{Repo: "r", Ref: "v1.0.0"}

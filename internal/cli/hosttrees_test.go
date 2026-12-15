@@ -104,6 +104,7 @@ func TestTheHostRenderLinksTheGoodBuildAndKeepsThePreviousVersion(t *testing.T) 
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx := newTreeFixture(t, `"f.txt"`)
 	advanceHostTrees(io.Discard, false, "", nil)
 	if out := fx.renderTrees(t, false); !strings.Contains(out, "would update") {
@@ -594,6 +595,7 @@ func TestAHostLaunchNamesTheBuildItsLinkNames(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
 	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true`)

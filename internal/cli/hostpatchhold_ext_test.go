@@ -33,6 +33,7 @@ func TestTheApplyOffExtensionRefusalMergesExistingRecoverySelection(t *testing.T
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	heldTreeFailureFixture(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "other1,other2")
 	got := captureHostExec(t)
@@ -64,6 +65,7 @@ func TestAHeldExtensionsRecordedFailureDoesNotStopTheHostLaunch(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	for name, apply := range map[string]string{"apply on launch off": `,"host_apply_on_launch":false`,
 		"apply on launch on": `,"host_apply_on_launch":true`} {
 		t.Run(name, func(t *testing.T) {
@@ -89,6 +91,7 @@ func TestTheApplyOffExtensionRefusalListsEveryHatch(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	heldTreeFailureFixture(t)
 	got := captureHostExec(t)
 	var errw bytes.Buffer

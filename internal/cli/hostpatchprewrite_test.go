@@ -35,6 +35,7 @@ func TestAHostLaunchStopsOnATreesPatchFailureBeforeTheGate(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
@@ -76,6 +77,7 @@ func TestAHostApplyStopsOnATreesPatchFailureBeforeItWrites(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
@@ -105,6 +107,7 @@ func TestAHostApplyStopsOnAForksRecordedPatchFailureBeforeItWrites(t *testing.T)
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -135,6 +138,7 @@ func TestAHostLaunchStopsOnAForksRecordedPatchFailureBeforeTheGate(t *testing.T)
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
@@ -167,6 +171,7 @@ func TestAHostLaunchWithoutApplyOnLaunchStopsOnATreesRecordedPatchFailure(t *tes
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
@@ -208,6 +213,7 @@ func TestThePackUpdateApplyStopsOnRecordedPatchFailuresBeforeItWritesSayingThemO
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	t.Run("fork", func(t *testing.T) {
 		fx := patchedFloorFixture(t)

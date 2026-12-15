@@ -413,6 +413,7 @@ func TestTheWalkBackOfAPatchedExtension(t *testing.T) {
 		return
 	}
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "")
+	stubAtLaunchTiming(t)
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})

@@ -91,6 +91,7 @@ func TestAnotherForksPatchFailureDoesNotHoldAnUnrelatedLaunchsRefresh(t *testing
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	for _, tc := range []struct {
 		name       string
 		otherFirst bool
@@ -132,6 +133,7 @@ func TestAKnownPatchRefusalOfTheForksOwnLaunchStartsNoOptionalRefreshOfAnotherPr
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	for _, tc := range []struct {
 		name       string
 		otherFirst bool

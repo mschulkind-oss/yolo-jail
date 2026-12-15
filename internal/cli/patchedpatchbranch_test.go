@@ -136,6 +136,7 @@ func TestAHostApplyStopsOnAPatchBranchsRecordedFailureBeforeItWrites(t *testing.
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := withPatchBranch(t, patchedFloorFixture(t))
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})

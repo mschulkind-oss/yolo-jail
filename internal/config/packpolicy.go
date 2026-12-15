@@ -52,40 +52,63 @@ func packPolicySetting(v any) (allowed bool, timing string, ok bool) {
 }
 
 // PackTimingDecision is WHEN a built tree, or anything else several packs govern, updates
-// (docs/reference/pi-extension-store-builds.md §7.6, XB-D18): AgentUpdatesAtLaunch or
-// AgentUpdatesNextLaunch. packs are the governing packs in precedence order — for a built tree its
-// owning agent pack, then its contributing pack — and the first one with a valid entry of its own
-// decides, then "*", then a top-level value, then the default, at the launch. A false counts as at
-// the launch: whether anything moves at all is the hold's reader's (PackPolicyDecision,
-// run.PatchedForkHold), and a held tree checks nothing in either mode.
+// (docs/reference/pi-extension-store-builds.md §7.6, XB-D18, YOLO-JAIL-50): AgentUpdatesNextLaunch
+// by default (deliver last-good build and rebuild in the background) or AgentUpdatesAtLaunch when
+// explicitly configured as `"launch"` or held with `false`. packs are the governing packs in
+// precedence order — for a built tree its owning agent pack, then its contributing pack — and the
+// first one with a valid entry of its own decides, then "*", then a top-level value, then the
+// default, next-launch. A false counts as at the launch: whether anything moves at all is the
+// hold's reader's (PackPolicyDecision, run.PatchedForkHold), and a held tree checks nothing in
+// either mode.
 //
 // It extends OQ-PD31's "a pack's own entry beats `*` whole" (docs/reference/program-delivery/rulings.md) to a
 // second governing pack: a tree's contributing pack's own entry beats `*` too, and its owner's beats
 // both.
 func PackTimingDecision(wire string, packs ...string) string {
 	if wire == "" {
-		return AgentUpdatesAtLaunch
+		return AgentUpdatesNextLaunch
 	}
 	decoded, err := jsonx.Decode([]byte(wire))
 	if err != nil {
-		return AgentUpdatesAtLaunch
+		return AgentUpdatesNextLaunch
 	}
 	m, isMap := decoded.(*jsonx.OrderedMap)
 	if !isMap {
-		if _, timing, ok := packPolicySetting(decoded); ok {
+		if allowed, timing, ok := packTimingSetting(decoded); ok {
+			if !allowed {
+				return AgentUpdatesAtLaunch
+			}
 			return timing
 		}
-		return AgentUpdatesAtLaunch
+		return AgentUpdatesNextLaunch
 	}
 	for _, key := range append(append([]string(nil), packs...), "*") {
 		if key == "" {
 			continue
 		}
 		if v, present := m.Get(key); present {
-			if _, timing, ok := packPolicySetting(v); ok {
+			if allowed, timing, ok := packTimingSetting(v); ok {
+				if !allowed {
+					return AgentUpdatesAtLaunch
+				}
 				return timing
 			}
 		}
 	}
-	return AgentUpdatesAtLaunch
+	return AgentUpdatesNextLaunch
+}
+
+func packTimingSetting(v any) (allowed bool, timing string, ok bool) {
+	switch t := v.(type) {
+	case bool:
+		if !t {
+			return false, AgentUpdatesAtLaunch, true
+		}
+		return true, AgentUpdatesNextLaunch, true
+	case string:
+		if t == AgentUpdatesAtLaunch || t == AgentUpdatesNextLaunch {
+			return true, t, true
+		}
+	}
+	return false, "", false
 }

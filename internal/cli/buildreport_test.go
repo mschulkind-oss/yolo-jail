@@ -142,6 +142,7 @@ func TestASuccessfulBuildsTerminalCarriesOnlyItsProgressLines(t *testing.T) {
 		return
 	}
 	fx := newTreeFixture(t, `"f.txt"`)
+	stubAtLaunchTiming(t)
 	talkingChild(t, 0, 0)
 	ws := t.TempDir()
 	d, stream := fx.deliverWithStream(t, ws)

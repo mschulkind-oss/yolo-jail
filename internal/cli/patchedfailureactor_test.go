@@ -73,6 +73,7 @@ func TestPatchActorBuildForksRetainsFailureWithGood(t *testing.T) {
 		return
 	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	stubAtLaunchTiming(t)
 	fx, oldKey := patchedActorLaunch(t)
 	good := fx.record(t).Good
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -102,6 +103,7 @@ func TestPatchActorBuildForksRetainsFailureOnRecordError(t *testing.T) {
 		return
 	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	stubAtLaunchTiming(t)
 	fx, oldKey := patchedActorLaunch(t)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
 	fx.later(2 * time.Hour)

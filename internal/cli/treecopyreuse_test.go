@@ -233,6 +233,7 @@ func TestReusableTreeCopyInvalidatesOnSourcePatchAndDestinationChanges(t *testin
 		return
 	}
 	fx := newTreeFixture(t, `"f.txt"`)
+	stubAtLaunchTiming(t)
 	copies := countTreeCopies(t)
 	root := filepath.Join(t.TempDir(), "tree-copies")
 

@@ -159,6 +159,7 @@ func TestOneCtrlCEndsEveryPatchedForksWaitInALaunch(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx := newPatchedAdvanceFixture(t, "")
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	addSecondPatchedFork(t, fx)
@@ -251,6 +252,7 @@ func TestOneCtrlCInAPatchedForksBuildEndsTheTreeArmsWait(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	forkAndTreeFixture(t, fx, "")
@@ -321,6 +323,7 @@ func TestOneCtrlCAtAHostLaunchEndsTheProgramsWaitAfterItsExtensions(t *testing.T
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx := hostForkAndTree(t)
 	launcher := filepath.Join(paths.HostFloorDir(), "bin", "tool")
 	rc, target, out := fx.hostLaunch(t)
@@ -352,6 +355,7 @@ func TestOneCtrlCAtHostApplyEndsTheFloorStagesWaitAfterTheExtensions(t *testing.
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	for _, spelling := range []struct {
 		name  string
 		apply func(w io.Writer) int

@@ -120,6 +120,9 @@ type CheckOptions struct {
 	// Force is an EXPLICIT ACT's check (`yolo pack update`, `yolo pack install`, `yolo capture`):
 	// it ignores the throttle and the mirror's own stamp and fetches, still putting tags back.
 	Force bool
+	// Throttle, when positive and Force is false and FreshAfter is nil, skips a clean check
+	// whose last attempt is younger than Throttle (YOLO-JAIL-50).
+	Throttle time.Duration
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 	// Begin, when non-nil, is called once, before the first lock wait or git run, and returns the
@@ -185,7 +188,7 @@ func (s *Store) CheckPatched(w PatchedWant, opts CheckOptions) CheckResult {
 	once := fetchOnce{}
 	rec, readErr := s.LoadCheckRecord(w.Owner)
 	if readErr == nil && !opts.Force && opts.FreshAfter == nil {
-		if due, _ := launchCheckDue(rec, in); !due {
+		if due, _ := launchCheckDue(rec, in, now(), opts.Throttle); !due {
 			return CheckResult{Record: rec, Inputs: in}
 		}
 	}
@@ -207,8 +210,9 @@ func (s *Store) CheckPatched(w PatchedWant, opts CheckOptions) CheckResult {
 			res.Record = r
 			return false, nil
 		}
-		// RE-READ UNDER THE LOCK: a check that a fixed ref settled while this one waited is not run again.
-		_, res.Due = launchCheckDue(r, in)
+		// RE-READ UNDER THE LOCK: a check that a fixed ref settled or was checked within the
+		// launch throttle while this one waited is not run again.
+		_, res.Due = launchCheckDue(r, in, now(), opts.Throttle)
 		if !opts.Force && opts.FreshAfter == nil && recErr == nil && res.Due == "" {
 			res.Record = r
 			return false, nil
@@ -302,12 +306,25 @@ func (s *Store) CheckPatched(w PatchedWant, opts CheckOptions) CheckResult {
 	return res
 }
 
-// launchCheckDue reports whether a launch's check of w is due and why. A git source is due at EVERY fresh launch
-// (LPC-D6: the probe is the throttle, and only a moved upstream fetches); what stays is a SETTLED record, whose
-// fixed ref never moves (Settled). An npm source is due at every launch too: its registry read is as cheap as a probe.
-func launchCheckDue(r *CheckRecord, in CheckInputs) (bool, string) {
+// LaunchCheckThrottle is the minimum interval between launch-time upstream checks for a single
+// source when no error or patch failure is recorded and neither --update nor force is requested
+// (YOLO-JAIL-50).
+const LaunchCheckThrottle = 15 * time.Minute
+
+// launchCheckDue reports whether a launch's check of w is due and why. A settled fixed ref is never
+// due again; a clean check within LaunchCheckThrottle is skipped so repeated launches do not hit
+// the network on every start; a missing check, changed inputs, or a recorded failure/error is due
+// immediately.
+func launchCheckDue(r *CheckRecord, in CheckInputs, now time.Time, throttle time.Duration) (bool, string) {
 	if r.Settled(in) {
 		return false, ""
+	}
+	if throttle > 0 && r != nil && r.CheckedAt != 0 && r.Check != nil && r.Read == in &&
+		r.PatchFailure == nil && r.Check.FetchErr == "" && r.Check.Problem == "" &&
+		r.ApplyErrAtLastCheck() == nil {
+		if age := now.Sub(time.Unix(r.CheckedAt, 0)); age >= 0 && age < throttle {
+			return false, ""
+		}
 	}
 	return true, "a fresh launch checks its upstream"
 }

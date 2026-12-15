@@ -44,6 +44,7 @@ func TestAnExhaustedHostWalkBackSaysTheBlockOnceWithoutItsOwnHatch(t *testing.T)
 	}
 	t.Setenv(patchrecovery.AllowPatchFailuresEnv, "")
 	t.Setenv(patchrecovery.AllowOlderUpstreamEnv, "")
+	stubAtLaunchTiming(t)
 	fx := patchedFloorFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {

@@ -234,6 +234,7 @@ func TestABackgroundBuildSkipsAHeldBuildLock(t *testing.T) {
 		return
 	}
 	pf := readyForABackgroundAdvance(t)
+	pf.agentUpdates(t, `"launch"`)
 	// BOTH foreground builds wait inside their build jails, so neither holds the repository's mirror
 	// lock for its replay when the background advance walks: the build lock is all that is held.
 	entered, release := make(chan struct{}), make(chan struct{})

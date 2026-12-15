@@ -258,6 +258,7 @@ func TestANewerBuildsRefusalWhileTheGoodBuildServesStopsTheLaunch(t *testing.T) 
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	for _, bypass := range []string{"", "1"} {
 		t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 		fx, trees := threeTreeFixture(t)
@@ -297,6 +298,7 @@ func TestAHeldBuildOnAppleContainerNamesItsLimit(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	allowAppleContainerBuild(t)
 	for _, rt := range []string{"container", "podman"} {
 		fx, trees := threeTreeFixture(t)

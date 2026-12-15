@@ -206,6 +206,7 @@ type sharedDemandProcessFixture struct {
 func newSharedDemandProcessFixture(t *testing.T) *sharedDemandProcessFixture {
 	t.Helper()
 	fx := patchedFloorFixture(t)
+	fx.writeUserConfig(t, `,"agent_updates":"launch"`)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	seed, out, _ := fx.launch(t, "podman")
 	if seed.delivery.Key == "" {

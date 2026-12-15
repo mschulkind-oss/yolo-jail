@@ -186,3 +186,42 @@ func TestAForkCheckFetchesANewTagOnAnUnmovedBranch(t *testing.T) {
 		t.Fatalf("a new tag: fetched %v, %d fetch runs, want one", res.Record.Check.Fetched, ran("fetch"))
 	}
 }
+
+func TestRefreshThrottleSkipsProbeWithinWindowAndProbesAfterExpiry(t *testing.T) {
+	f := newRefreshFixture(t)
+	git, ran, reset := recordingGit(t)
+	f.store.Git = git
+	c1 := f.head(t)
+	pack := RefreshPack{Name: "p", Source: f.source("main")}
+	opts := RefreshOptions{Now: func() time.Time { return f.now }, Throttle: LaunchCheckThrottle}
+	if _, err := f.store.Refresh([]RefreshPack{pack}, opts); err != nil {
+		t.Fatal(err)
+	}
+
+	commitFile(t, f.repo, "two", "2")
+	reset()
+	f.now = f.now.Add(time.Minute)
+	o := func() Outcome {
+		outs, err := f.store.Refresh([]RefreshPack{pack}, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return outs[0]
+	}()
+	if o.Fetched || o.Commit != c1 || ran("ls-remote") != 0 || ran("fetch") != 0 {
+		t.Fatalf("within throttle: %+v ls-remote=%d fetch=%d, want zero network calls at %s", o, ran("ls-remote"), ran("fetch"), c1)
+	}
+
+	reset()
+	f.now = f.now.Add(LaunchCheckThrottle)
+	o = func() Outcome {
+		outs, err := f.store.Refresh([]RefreshPack{pack}, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return outs[0]
+	}()
+	if !o.Fetched || o.Commit == c1 || ran("ls-remote") != 1 || ran("fetch") != 1 {
+		t.Fatalf("after throttle expiry: %+v ls-remote=%d fetch=%d, want probe + fetch", o, ran("ls-remote"), ran("fetch"))
+	}
+}

@@ -180,6 +180,9 @@ type RefreshOptions struct {
 	// Perf is the optional timing collector for sub-spans inside Refresh and refreshMirror.
 	// Nil-safe: every span method on a nil *perf.Log is a no-op.
 	Perf *perf.Log
+	// Throttle, when positive and Force is false, skips probing a branch whose stamp is younger
+	// than Throttle so repeated launches do not hit the network on every start (YOLO-JAIL-50).
+	Throttle time.Duration
 }
 
 // Outcome is what Refresh did for one pack.
@@ -349,7 +352,7 @@ func (s *Store) Refresh(packs []RefreshPack, opts RefreshOptions) ([]Outcome, er
 		}
 		items = append(items, item)
 	}
-	s.refreshGrouped(items, outcomes, opts.Force, now(), opts.Waiting, opts.Check, opts.Tail, opts.Perf)
+	s.refreshGrouped(items, outcomes, opts.Force, opts.Throttle, now(), opts.Waiting, opts.Check, opts.Tail, opts.Perf)
 	for i := range outcomes {
 		if outcomes[i].Local != nil {
 			s.recordLocalCopy(&outcomes[i])
@@ -474,7 +477,7 @@ type refreshItem struct {
 // THE MIRRORS RUN AT THE SAME TIME (LPC-D3), one goroutine each with no cap. Each writes only its own
 // items' outcomes, and waiting is serialized so a progress line is never torn. A nil check is no
 // deadline: the store's own budget per mirror, as an explicit act has.
-func (s *Store) refreshGrouped(items []refreshItem, outcomes []Outcome, force bool, now time.Time,
+func (s *Store) refreshGrouped(items []refreshItem, outcomes []Outcome, force bool, throttle time.Duration, now time.Time,
 	waiting func(string), check *PackCheck, tail TailOpener, perfLog *perf.Log) {
 	var order []string
 	groups := map[string][]refreshItem{}
@@ -498,7 +501,7 @@ func (s *Store) refreshGrouped(items []refreshItem, outcomes []Outcome, force bo
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s.refreshMirror(repo, groups[repo], outcomes, force, now, waiting, check, tail, perfLog)
+			s.refreshMirror(repo, groups[repo], outcomes, force, throttle, now, waiting, check, tail, perfLog)
 		}()
 	}
 	wg.Wait()
@@ -593,7 +596,7 @@ func (s *Store) remoteDefaultBranch(b budget, repo string) (string, error) {
 // ITS FETCH IS fetchStep, shared with a patched fork's check (patchcheck.go), which takes the
 // same ref rule and fetch and NO CHECKOUT: everything below the fetch step is resolution and
 // the materialize, which a check must not run (each would leave a tree no reaper reads).
-func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outcome, force bool,
+func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outcome, force bool, throttle time.Duration,
 	now time.Time, waiting func(string), check *PackCheck, tail TailOpener, perfLog *perf.Log) {
 	if t := tail.Open(RepoLabel(repo)); t != nil {
 		defer t.Close()
@@ -715,7 +718,7 @@ func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outco
 		fb = budget{ctx: check.Ctx, d: check.Limit}
 	}
 	fetchSp := perfLog.Span("refresh.fetch_step")
-	step := s.fetchStep(fb, repo, addrs, fetchMode{always: force}, now)
+	step := s.fetchStep(fb, repo, addrs, fetchMode{always: force, throttle: throttle}, now)
 	fetchSp.End()
 	before := step.before
 	for i, it := range items {
@@ -823,6 +826,8 @@ type fetchMode struct {
 	// remoteTracking fetches the repository's remote-tracking refs too (refs/remotes/*), which a patch
 	// branch's ?ref= may name (resolvePatchBranchRef). A pack's own fetch leaves them out.
 	remoteTracking bool
+	// throttle, when positive and !always, skips probing a branch whose stamp is younger than throttle.
+	throttle time.Duration
 }
 
 // fetchStepResult is what fetchStep found and did.
@@ -869,12 +874,27 @@ func (s *Store) fetchStep(b budget, repo string, addrs []Addr, mode fetchMode, n
 			branches = append(branches, i)
 		}
 	}
+	if !r.needFetch && len(branches) > 0 && !mode.always && !mode.sourced && mode.throttle > 0 {
+		var due []int
+		for _, i := range branches {
+			if !s.stampFresh(addrs[i], now, mode.throttle) {
+				due = append(due, i)
+			}
+		}
+		branches = due
+	}
 	if !r.needFetch && len(branches) > 0 {
-		// A BRANCH IS ASKED OF ITS REMOTE AT EVERY LAUNCH, not at its stamp's age (LPC-D2): one
-		// ls-remote downloads no object and writes nothing, and only a moved branch is fetched.
+		// Probe the remote with one ls-remote; only a moved branch fetches.
 		moved, absent, err := s.probeBranches(b, repo, r.before, branches, mode.probeTags)
 		r.probeErr, r.absent = err, absent
 		r.needFetch = moved
+		if err == nil && !moved && !mode.sourced && mode.throttle > 0 {
+			for _, i := range branches {
+				if !absent[r.before[i].name] {
+					s.writeStamp(addrs[i], now)
+				}
+			}
+		}
 	}
 	if !r.needFetch {
 		return r
@@ -1188,6 +1208,22 @@ func (s *Store) writeStamp(a Addr, at time.Time) {
 		return
 	}
 	_ = os.Rename(tmp, p)
+}
+
+func (s *Store) stampFresh(a Addr, now time.Time, throttle time.Duration) bool {
+	if throttle <= 0 {
+		return false
+	}
+	data, err := os.ReadFile(s.stampPath(a))
+	if err != nil {
+		return false
+	}
+	ts, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64)
+	if err != nil || ts <= 0 {
+		return false
+	}
+	age := now.Sub(time.Unix(ts, 0))
+	return age >= 0 && age < throttle
 }
 
 // fetchFailures is this PROCESS's record of the last failed fetch per store+repo, so the
