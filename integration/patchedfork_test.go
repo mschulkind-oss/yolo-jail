@@ -126,7 +126,7 @@ func TestPatchedForkFollowsItsUpstreamAndHoldsAtAConflict(t *testing.T) {
 	writeManifest(fork, `{"name":"`+patchFixtureForkPack+`","contributes":[{"kind":"program","bin":"`+patchFixtureBin+
 		`","via":"source","fork_of":"`+patchFixtureBasePack+`","source":"git+file://`+up.dir+`?ref=main",`+
 		`"patches":"patches","build":"`+buildJSON+`","produces":[".local/bin/`+patchFixtureBin+`"]}]}`)
-	packHome(t, `{"packs": [{"source": "file://`+basePack+`", "name": "`+patchFixtureBasePack+`"}, `+
+	packHome(t, `{"agent_updates": {"*": "this-launch"}, "packs": [{"source": "file://`+basePack+`", "name": "`+patchFixtureBasePack+`"}, `+
 		`{"source": "file://`+fork+`", "name": "`+patchFixtureForkPack+`"}]}`)
 	withPrivateFixtureYoloStore(t)
 

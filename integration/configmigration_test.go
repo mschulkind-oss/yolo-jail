@@ -424,11 +424,12 @@ func TestConfigMigrateKeepsPreMigrateCopiesAndRespellsRecords(t *testing.T) {
 	if r.rc != 0 {
 		t.Fatalf("yolo config migrate --yes: rc %d\n%s", r.rc, r.combined())
 	}
-	for _, c := range []struct{ old, want string }{
-		{g.userOld, oldFormatUser}, {g.workspOld, oldFormatWorkspace},
+	for _, c := range []struct{ backup, want string }{
+		{g.userOld + ".pre-migrate", oldFormatUser},
+		{filepath.Join(g.dir, ".yolo", "pre-migrate", filepath.Base(g.workspOld)+".pre-migrate"), oldFormatWorkspace},
 	} {
-		if got := readFile(t, c.old+".pre-migrate"); got != c.want {
-			t.Errorf("%s.pre-migrate is not the original:\n%s", c.old, got)
+		if got := readFile(t, c.backup); got != c.want {
+			t.Errorf("%s is not the original:\n%s", c.backup, got)
 		}
 	}
 	if !exists(g.userNew) || !exists(g.workspNew) {
