@@ -51,7 +51,7 @@ func TestConfigMigrateFinishesAMigrationKilledPartWay(t *testing.T) {
 		t.Fatalf("finishing: rc=%d\nstdout:\n%s\nstderr:\n%s", rc, out, errw)
 	}
 	for _, p := range []string{filepath.Join(e.userDir, "config.toml"), filepath.Join(e.userDir, "config.jsonc.pre-migrate"),
-		filepath.Join(e.ws, "yolo-jail.toml"), filepath.Join(e.ws, "yolo-jail.jsonc.pre-migrate")} {
+		filepath.Join(e.ws, "yolo-jail.toml"), filepath.Join(e.ws, ".yolo", "pre-migrate", "yolo-jail.jsonc.pre-migrate")} {
 		if !present(p) {
 			t.Errorf("%s is missing after finishing", p)
 		}

@@ -49,7 +49,8 @@ It proves the converted files say exactly what the old ones say (the effective c
 and after, compared as canonical JSON), and that the next launch accepts them (its own config
 checks, run over the converted files staged off to the side). Otherwise it changes nothing and
 prints why. Only then does it move the converted files into place, by renames alone: each
-original is kept, byte for byte, as <name>.pre-migrate, and the records only yolo reads
+original is kept, byte for byte, as a .pre-migrate backup (under .yolo/pre-migrate/ for workspace
+files, beside the original for user files), and the records only yolo reads
 (approval records, .yolo/config-boot.json) are respelled so the next launch asks nothing new.
 If it is killed part way, the launch says so, and running it again finishes the moves.
 
@@ -182,7 +183,7 @@ func configMigrate(args []string, in io.Reader, interactive bool, out, errw io.W
 	printLinks(out, workspace, result.Links)
 	for _, t := range plan.Targets {
 		if t.File.LinkedTarget() != "" {
-			fmt.Fprintln(out, configmigrate.ThroughLinkReport(t.File.Logical, t.New))
+			fmt.Fprintln(out, configmigrate.ThroughLinkReport(t.File.Logical, t.New, t.Backup))
 		}
 	}
 	if len(result.Backups) > 0 {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"golang.org/x/sys/unix"
 )
 
@@ -111,6 +112,20 @@ func Apply(p *MigrationPlan, opts ApplyOptions) (*ApplyResult, error) {
 	for _, t := range p.Targets {
 		syncDir(filepath.Dir(t.New))
 	}
+	backups := make([]string, len(p.Targets))
+	for i, t := range p.Targets {
+		backups[i] = t.Backup
+	}
+	if err := ensureWorkspaceBackupDirs(p.Graph.Request.Workspace, backups); err != nil {
+		removeStaged(p.Targets)
+		return nil, fmt.Errorf("prepare backup directory: %w; nothing was changed", err)
+	}
+	if p.Graph.Request.UserConfigDir == "" && p.Graph.Request.Workspace != "" {
+		if _, err := paths.EnsureWorkspaceStateDir(p.Graph.Request.Workspace); err != nil {
+			removeStaged(p.Targets)
+			return nil, fmt.Errorf("prepare workspace state directory: %w; nothing was changed", err)
+		}
+	}
 
 	// Step 2: the journal, with everything the commit still has to do: the moves, the renamed
 	// packs' records, the approval records and the read-back, so Resume finishes all of it.
@@ -177,6 +192,48 @@ func removeStaged(targets []Target) {
 // stagedPath is the hidden name a converted file waits under, beside its destination.
 func stagedPath(dest string) string {
 	return filepath.Join(filepath.Dir(dest), "."+filepath.Base(dest)+stagedSuffix)
+}
+
+// ensureWorkspaceBackupDirs creates <workspace>/.yolo/pre-migrate/... through
+// paths.EnsureWorkspaceStateDir (enforcing workspace-scope and .gitignore) and refuses if .yolo or
+// .yolo/pre-migrate is a symlink.
+func ensureWorkspaceBackupDirs(workspace string, backupPaths []string) error {
+	if workspace == "" {
+		return nil
+	}
+	var wsBackups []string
+	for _, b := range backupPaths {
+		if IsWorkspaceBackup(workspace, b) {
+			wsBackups = append(wsBackups, b)
+		}
+	}
+	if len(wsBackups) == 0 {
+		return nil
+	}
+	if _, err := paths.EnsureWorkspaceStateDir(workspace); err != nil {
+		return err
+	}
+	stateRoot, err := paths.OpenStateDirRoot(paths.WorkspaceStateDir(workspace))
+	if err != nil {
+		return err
+	}
+	defer stateRoot.Close()
+	if err := stateRoot.Mkdir("pre-migrate", 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	preRoot, err := paths.OpenStateSubdirRoot(stateRoot, "pre-migrate", filepath.Join(paths.WorkspaceStateDir(workspace), "pre-migrate"))
+	if err != nil {
+		return err
+	}
+	preRoot.Close()
+	for _, b := range wsBackups {
+		dir := filepath.Dir(b)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		syncDir(dir)
+	}
+	return nil
 }
 
 // journalPathFor is where a migration of req keeps its journal: the user config directory when

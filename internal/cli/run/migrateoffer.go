@@ -116,9 +116,35 @@ func (o *Options) offerConfigMigration() bool {
 		pr.printf("  [cyan]%s[/cyan]%s  →  [cyan]%s[/cyan]", richtext.Escape(n), strings.Repeat(" ", width-len(n)), richtext.Escape(old[i].NewName()))
 	}
 	pr.print("The deprecated format will keep working for a few more releases.")
-	pr.printf("Converting keeps %s next to it, %s [cyan]%s.pre-migrate[/cyan].",
-		plural(len(old), "the original", "each original"), plural(len(old), "as", "e.g."),
-		richtext.Escape(filepath.Base(names[0])))
+	hasWS, allWS := false, true
+	var firstWSBackup string
+	for _, f := range old {
+		b := configmigrate.BackupPath(o.Workspace, f.Logical)
+		if configmigrate.IsWorkspaceBackup(o.Workspace, b) {
+			hasWS = true
+			if firstWSBackup == "" {
+				if rel, err := filepath.Rel(o.Workspace, b); err == nil {
+					firstWSBackup = filepath.ToSlash(rel)
+				} else {
+					firstWSBackup = b
+				}
+			}
+		} else {
+			allWS = false
+		}
+	}
+	switch {
+	case !hasWS:
+		pr.printf("Converting keeps %s next to it, %s [cyan]%s.pre-migrate[/cyan].",
+			plural(len(old), "the original", "each original"), plural(len(old), "as", "e.g."),
+			richtext.Escape(filepath.Base(names[0])))
+	case allWS:
+		pr.printf("Converting keeps %s under .yolo/pre-migrate/, %s [cyan]%s[/cyan].",
+			plural(len(old), "the original", "each original"), plural(len(old), "as", "e.g."),
+			richtext.Escape(firstWSBackup))
+	default:
+		pr.print("Converting keeps user originals next to each file and workspace originals under .yolo/pre-migrate/.")
+	}
 	pr.print("")
 	pr.print("  Preview:      [green]yolo config migrate --dry-run[/green]")
 	if stop != "" {
@@ -210,15 +236,28 @@ func (o *Options) offerConfigMigration() bool {
 		return false
 	}
 	backups := make([]string, len(res.Backups))
+	hasWSBackup := false
 	for i, b := range res.Backups {
+		if configmigrate.IsWorkspaceBackup(o.Workspace, b) {
+			hasWSBackup = true
+			if rel, err := filepath.Rel(o.Workspace, b); err == nil {
+				backups[i] = filepath.ToSlash(rel)
+				continue
+			}
+		}
 		backups[i] = filepath.Base(b)
 	}
 	if ceiling != nil {
 		o.unapprovedCeiling = &ceilingEdit{path: ceiling.New, backup: ceiling.Backup, before: ceilingBefore,
 			after: ceiling.Bytes, lines: ceiling.Ceiling}
 	}
-	pr.printf("Converted. The %s next to the new %s, as %s.", plural(len(backups), "original is", "originals are"),
-		plural(len(backups), "file", "files"), richtext.Escape(joinAnd(backups)))
+	if hasWSBackup {
+		pr.printf("Converted. The %s kept as %s.", plural(len(backups), "original is", "originals are"),
+			richtext.Escape(joinAnd(backups)))
+	} else {
+		pr.printf("Converted. The %s next to the new %s, as %s.", plural(len(backups), "original is", "originals are"),
+			plural(len(backups), "file", "files"), richtext.Escape(joinAnd(backups)))
+	}
 	for _, l := range res.Links {
 		pr.print(richtext.Escape(configmigrate.LinkReport(l)))
 	}

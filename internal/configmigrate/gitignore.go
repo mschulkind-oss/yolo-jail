@@ -37,7 +37,11 @@ func planIgnores(g *Graph, targets []Target) []Ignore {
 		if t.New != t.Old {
 			pairs = append(pairs, pair{t.Old, t.New, true})
 		}
-		pairs = append(pairs, pair{t.Old, t.Backup, true})
+		// Workspace backups live under <workspace>/.yolo/pre-migrate/, which
+		// paths.EnsureWorkspaceStateDir keeps gitignored via <workspace>/.yolo/.gitignore.
+		if !IsWorkspaceBackup(g.Request.Workspace, t.Backup) {
+			pairs = append(pairs, pair{t.Old, t.Backup, true})
+		}
 		for _, pr := range pairs {
 			oldPath, newPath := pr.oldPath, pr.newPath
 			switch gitexclude.Check(oldPath) {

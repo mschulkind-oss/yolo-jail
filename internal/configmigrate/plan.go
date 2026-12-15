@@ -346,7 +346,7 @@ func planWith(g *Graph, opts planOptions) (*MigrationPlan, error) {
 	for _, f := range g.Files {
 		switch f.Role {
 		case RoleConvert:
-			t, skipped, err := convertFile(f, remotes, view, writers, opts, &legacy)
+			t, skipped, err := convertFile(g, f, remotes, view, writers, opts, &legacy)
 			if err != nil {
 				return nil, err
 			}
@@ -354,7 +354,7 @@ func planWith(g *Graph, opts planOptions) (*MigrationPlan, error) {
 			p.Targets = append(p.Targets, t)
 			newBytes[f] = t.Bytes
 		case RoleRespell:
-			t, err := respellFile(f)
+			t, err := respellFile(g, f)
 			if err != nil {
 				return nil, err
 			}
@@ -509,7 +509,7 @@ func oldTop(g *Graph) string {
 }
 
 // convertFile makes one old file's TOML.
-func convertFile(f *File, remotes []string, view *userView, writers writerCounts, opts planOptions, repos *legacyRepos) (Target, []NotConverted, error) {
+func convertFile(g *Graph, f *File, remotes []string, view *userView, writers writerCounts, opts planOptions, repos *legacyRepos) (Target, []NotConverted, error) {
 	l := lower(f.doc.Values, loweringContext{scope: f.Scope, remotes: remotes, user: view, twinOf: opts.twinOf, repos: repos}, f.Logical)
 	dropped := dropDefaults(l.values, writers)
 	l.inert = append(l.inert, dropNullDefaults(l.values, f.doc.Values, writers)...)
@@ -559,7 +559,7 @@ func convertFile(f *File, remotes []string, view *userView, writers writerCounts
 	if err != nil {
 		return Target{}, nil, fmt.Errorf("%s: %w", f.Logical, err)
 	}
-	t, err := targetFor(f)
+	t, err := targetFor(g, f)
 	if err != nil {
 		return Target{}, nil, err
 	}
@@ -623,7 +623,7 @@ func repoListOf(data []byte, source string) string {
 
 // respellFile rewrites a TOML file's include entries that name a converted file, byte for byte
 // everywhere else.
-func respellFile(f *File) (Target, error) {
+func respellFile(g *Graph, f *File) (Target, error) {
 	data := append([]byte(nil), f.Bytes...)
 	type splice struct {
 		span configdoc.Span
@@ -650,7 +650,7 @@ func respellFile(f *File) (Target, error) {
 	for _, s := range splices {
 		data = append(data[:s.span.Start:s.span.Start], append(append([]byte(nil), s.text...), data[s.span.End:]...)...)
 	}
-	t, err := targetFor(f)
+	t, err := targetFor(g, f)
 	if err != nil {
 		return Target{}, err
 	}
@@ -796,9 +796,48 @@ func withCeilingLines(data []byte, ceiling map[string][]string) ([]byte, []strin
 // the converted file is a regular file beside it; the file it points at, and that file's
 // directory, are not touched (RC-D41, the owner's ruling of 2026-11-01). However many links lie
 // between, only the user's own link moves, so a link to a link needs no refusal.
-func targetFor(f *File) (Target, error) {
+// BackupPath is where a migration keeps oldPath's original: under
+// <workspace>/.yolo/pre-migrate/<relpath>.pre-migrate for files inside workspace, and
+// <oldPath>.pre-migrate beside the original for everything else (user-scope files, files outside
+// workspace).
+func BackupPath(workspace, oldPath string) string {
+	if workspace != "" {
+		if rel, ok := relInsideWorkspace(workspace, oldPath); ok {
+			return filepath.Join(workspace, ".yolo", "pre-migrate", rel+".pre-migrate")
+		}
+		if resolvedWS, err := filepath.EvalSymlinks(workspace); err == nil && resolvedWS != workspace {
+			if rel, ok := relInsideWorkspace(resolvedWS, oldPath); ok {
+				return filepath.Join(workspace, ".yolo", "pre-migrate", rel+".pre-migrate")
+			}
+		}
+	}
+	return oldPath + ".pre-migrate"
+}
+
+// IsWorkspaceBackup reports whether backupPath lies inside <workspace>/.yolo/pre-migrate/.
+func IsWorkspaceBackup(workspace, backupPath string) bool {
+	if workspace == "" {
+		return false
+	}
+	preMigrateDir := filepath.Join(workspace, ".yolo", "pre-migrate")
+	rel, err := filepath.Rel(preMigrateDir, backupPath)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func relInsideWorkspace(workspace, path string) (string, bool) {
+	rel, err := filepath.Rel(workspace, path)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	if rel == ".yolo" || strings.HasPrefix(rel, ".yolo"+string(filepath.Separator)) {
+		return "", false
+	}
+	return rel, true
+}
+
+func targetFor(g *Graph, f *File) (Target, error) {
 	t := Target{File: f, Old: f.oldPath(), New: f.newPath()}
-	t.Backup = t.Old + ".pre-migrate"
+	t.Backup = BackupPath(g.Request.Workspace, t.Old)
 	if f.writesThroughLink() {
 		// Written through: Old is the link's resolved target, replaced atomically beside itself
 		// as `yolo config set` replaces it (configedit's EvalSymlinks), and the link stays.

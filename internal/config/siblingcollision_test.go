@@ -141,6 +141,38 @@ func assertReadableRefusal(t *testing.T, msg string) {
 	}
 }
 
+func TestAWorkspaceJSONCThatCameBackMatchesDotYoloPreMigrateBackup(t *testing.T) {
+	dir := evalTempDir(t)
+	write(t, filepath.Join(dir, "swarf", ".links", "yolo-jail.jsonc"), `{"packages":["legacy"]}`)
+	write(t, filepath.Join(dir, paths.WorkspaceConfigTOMLName), "[install]\nnix = ['new']\n")
+	legacy := filepath.Join(dir, paths.WorkspaceConfigLegacyJSONCName)
+	backup := filepath.Join(dir, ".yolo", "pre-migrate", paths.WorkspaceConfigLegacyJSONCName+".pre-migrate")
+	if err := os.MkdirAll(filepath.Dir(backup), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{backup, legacy} {
+		if err := os.Symlink("swarf/.links/yolo-jail.jsonc", p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, err := LoadReadableWorkspaceConfig(dir, true, nil)
+	if err == nil {
+		t.Fatal("the loader accepted a TOML beside the JSONC it was converted from")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		legacy + " came back after you migrated to yolo-jail.toml",
+		filepath.Join(".yolo", "pre-migrate", "yolo-jail.jsonc.pre-migrate"),
+		"\n    rm " + shquote.Quote(legacy) + "\n",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("refusal does not say %q:\n%s", want, msg)
+		}
+	}
+	assertReadableRefusal(t, msg)
+}
+
 func evalTempDir(t *testing.T) string {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())

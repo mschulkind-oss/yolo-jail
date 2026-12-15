@@ -86,7 +86,7 @@ func TestConfigMigrateConvertsUserAndProjectOnTheHost(t *testing.T) {
 		t.Fatalf("--yes: rc=%d\nstdout:\n%s\nstderr:\n%s", rc, out, errw)
 	}
 	for _, p := range []string{filepath.Join(e.userDir, "config.toml"), filepath.Join(e.userDir, "config.jsonc.pre-migrate"),
-		filepath.Join(e.ws, "yolo-jail.toml"), filepath.Join(e.ws, "yolo-jail.jsonc.pre-migrate")} {
+		filepath.Join(e.ws, "yolo-jail.toml"), filepath.Join(e.ws, ".yolo", "pre-migrate", "yolo-jail.jsonc.pre-migrate")} {
 		if !present(p) {
 			t.Errorf("%s was not written\nstdout:\n%s", p, out)
 		}
@@ -171,9 +171,10 @@ func TestConfigMigrateAndSetLeaveOnlyTheirChangesInGitStatus(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("--yes: rc=%d\nstdout:\n%s\nstderr:\n%s", rc, out, errw)
 	}
-	// The private file's new name and backup show as untracked: the migration writes no ignore
-	// file (RC-D71), and names the line to add instead.
-	want := " D yolo-jail.jsonc\n?? yolo-jail.jsonc.pre-migrate\n?? yolo-jail.local.jsonc.pre-migrate\n?? yolo-jail.local.toml\n?? yolo-jail.toml\n"
+	// The private file's new name shows as untracked: the migration writes no ignore file
+	// (RC-D71), and names the line to add instead. The .pre-migrate backups live under
+	// .yolo/pre-migrate/, which .yolo/.gitignore keeps out of git status.
+	want := " D yolo-jail.jsonc\n?? yolo-jail.local.toml\n?? yolo-jail.toml\n"
 	if got := git("status", "--porcelain", "--untracked-files=all"); got != want {
 		t.Fatalf("git status after migrate:\n%s\nwant:\n%s\nstdout:\n%s", got, want, out)
 	}
@@ -181,8 +182,8 @@ func TestConfigMigrateAndSetLeaveOnlyTheirChangesInGitStatus(t *testing.T) {
 		t.Errorf("the closing line claims nothing else changed:\n%s", out)
 	}
 	for _, line := range []string{
-		"Kept the originals as yolo-jail.jsonc.pre-migrate, yolo-jail.local.jsonc.pre-migrate; delete them once the new files work for you.",
-		"To keep it out of commits, add the line `/yolo-jail.local.jsonc.pre-migrate` to .gitignore or .git/info/exclude.",
+		"Kept the originals as .yolo/pre-migrate/yolo-jail.jsonc.pre-migrate, .yolo/pre-migrate/yolo-jail.local.jsonc.pre-migrate; delete them once the new files work for you.",
+		"To keep it out of commits, add the line `/yolo-jail.local.toml` to .gitignore or .git/info/exclude.",
 	} {
 		if !strings.Contains(out, line) {
 			t.Errorf("stdout lacks %q:\n%s", line, out)
@@ -469,7 +470,7 @@ func TestConfigMigrateInteractivePromptPrintsExactBackupPaths(t *testing.T) {
 		}
 		for _, want := range []string{
 			filepath.Join(e.userDir, "config.jsonc.pre-migrate"),
-			"yolo-jail.jsonc.pre-migrate",
+			filepath.Join(".yolo", "pre-migrate", "yolo-jail.jsonc.pre-migrate"),
 		} {
 			if !strings.Contains(prompt, want) {
 				t.Errorf("prompt lacks %q:\n%s", want, prompt)
@@ -491,12 +492,14 @@ func TestConfigMigrateInteractivePromptPrintsExactBackupPaths(t *testing.T) {
 		if strings.Contains(prompt, "<name>.pre-migrate") {
 			t.Errorf("prompt uses generic placeholder:\n%s", prompt)
 		}
-		if !strings.Contains(prompt, "layers/work.jsonc.pre-migrate") {
-			t.Errorf("prompt lacks %q:\n%s", "layers/work.jsonc.pre-migrate", prompt)
+		wantBackup := filepath.Join(".yolo", "pre-migrate", "layers", "work.jsonc.pre-migrate")
+		if !strings.Contains(prompt, wantBackup) {
+			t.Errorf("prompt lacks %q:\n%s", wantBackup, prompt)
 		}
-		if !strings.Contains(out.String(), layer+".pre-migrate") {
-			t.Errorf("stdout lacks %q:\n%s", layer+".pre-migrate", out.String())
+		if !strings.Contains(out.String(), filepath.Join(e.ws, wantBackup)) {
+			t.Errorf("stdout lacks %q:\n%s", filepath.Join(e.ws, wantBackup), out.String())
 		}
+		_ = layer
 		_ = e
 	})
 }

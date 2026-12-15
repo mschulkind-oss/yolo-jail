@@ -42,9 +42,10 @@ func TestConfigMigrateConvertsOnlyTheNamedLayer(t *testing.T) {
 			t.Errorf("work.toml does not carry %q:\n%s", want, data)
 		}
 	}
-	if kept, _ := os.ReadFile(layer + ".pre-migrate"); string(kept) != layerOld {
+	if kept, _ := os.ReadFile(filepath.Join(e.ws, ".yolo", "pre-migrate", "layers", "work.jsonc.pre-migrate")); string(kept) != layerOld {
 		t.Errorf("the original is not kept byte for byte: %q", kept)
 	}
+	_ = layer
 	if present(filepath.Join(e.userDir, "config.toml")) || present(filepath.Join(e.ws, "yolo-jail.toml")) {
 		t.Fatal("a FILE migration converted the user config or the workspace's file")
 	}

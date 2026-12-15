@@ -366,7 +366,10 @@ func TestApplyKeepsEachOriginalAsPreMigrate(t *testing.T) {
 	if len(res.Written) != 2 || len(res.Backups) != 2 {
 		t.Fatalf("result = %+v", res)
 	}
-	for path, want := range map[string]string{"yolo-jail.jsonc.pre-migrate": top, "extra.jsonc.pre-migrate": extra} {
+	for path, want := range map[string]string{
+		filepath.Join(".yolo", "pre-migrate", "yolo-jail.jsonc.pre-migrate"): top,
+		filepath.Join(".yolo", "pre-migrate", "extra.jsonc.pre-migrate"):     extra,
+	} {
 		if data, err := os.ReadFile(filepath.Join(ws, path)); err != nil || string(data) != want {
 			t.Fatalf("%s does not hold the original: %q %v", path, data, err)
 		}

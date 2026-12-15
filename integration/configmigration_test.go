@@ -290,7 +290,8 @@ func TestOfferAnsweredNoLaunchesOnTheOldFiles(t *testing.T) {
 	if !strings.Contains(r.out, "recursive mode is blocked") {
 		t.Errorf("the jail did not start on the old config.jsonc (guardrails not selected):\n%s", r.out)
 	}
-	for _, p := range []string{g.userNew, g.workspNew, g.userOld + ".pre-migrate", g.workspOld + ".pre-migrate"} {
+	for _, p := range []string{g.userNew, g.workspNew, g.userOld + ".pre-migrate", g.workspOld + ".pre-migrate",
+		filepath.Join(g.dir, ".yolo", "pre-migrate", "yolo-jail.jsonc.pre-migrate")} {
 		if exists(p) {
 			t.Errorf("answering n wrote %s", p)
 		}
@@ -331,8 +332,11 @@ func TestOfferAnsweredYesConvertsThenLaunches(t *testing.T) {
 		t.Fatalf("the conversion wrote no TOML (user %v, project %v):\n%s",
 			exists(g.userNew), exists(g.workspNew), r.out)
 	}
-	if got := readFile(t, g.workspOld+".pre-migrate"); got != oldFormatWorkspace {
+	if got := readFile(t, filepath.Join(g.dir, ".yolo", "pre-migrate", "yolo-jail.jsonc.pre-migrate")); got != oldFormatWorkspace {
 		t.Errorf("the project's .pre-migrate is not its original:\n%s", got)
+	}
+	if exists(g.workspOld + ".pre-migrate") {
+		t.Errorf("the project's .pre-migrate was left in the workspace root")
 	}
 	if got := readFile(t, g.userOld+".pre-migrate"); got != oldFormatUser {
 		t.Errorf("the user config's .pre-migrate is not its original:\n%s", got)

@@ -27,7 +27,8 @@ yolo config migrate
 ```
 
 It rewrites the old files as TOML, checks that the result means exactly what the old files did, and
-writes nothing otherwise. Each original is kept as `<name>.pre-migrate`. Add `--dry-run` to see
+writes nothing otherwise. Each original is kept as `<name>.pre-migrate` (under `.yolo/pre-migrate/` for
+workspace files, beside the original for user files). Add `--dry-run` to see
 what it would do. In a jail it converts only the project's files.
 
 To convert a pack you wrote, or a loophole's manifest, run:

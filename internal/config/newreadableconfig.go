@@ -244,8 +244,8 @@ func readableSiblingCollisionError(files []string) error {
 	}
 	var fact string
 	var lines []string
-	if len(files) == 2 && strings.HasSuffix(files[0], ".toml") && cameBackAfterMigration(files[1]) {
-		legacy, kept := files[1], names[1]+".pre-migrate"
+	if kept, ok := cameBackAfterMigration(files[1]); ok && len(files) == 2 && strings.HasSuffix(files[0], ".toml") {
+		legacy := files[1]
 		fact = legacy + " came back after you migrated to " + names[0] + ": it is the same file yolo config migrate kept as " + kept +
 			", and yolo reads only one config format"
 		lines = []string{names[0] + " is your config now. Remove the old name:", "    rm " + shquote.Quote(legacy)}
@@ -278,10 +278,32 @@ func readableSiblingCollisionError(files []string) error {
 }
 
 // cameBackAfterMigration is whether legacy is the same file `yolo config migrate` already
-// converted and kept as <name>.pre-migrate beside it: both links with the same text, both
-// resolving to the same file, or the same bytes.
-func cameBackAfterMigration(legacy string) bool {
-	kept := legacy + ".pre-migrate"
+// converted and kept as <name>.pre-migrate beside it or under <workspace>/.yolo/pre-migrate/:
+// both links with the same text, both resolving to the same file, or the same bytes.
+func cameBackAfterMigration(legacy string) (string, bool) {
+	beside := legacy + ".pre-migrate"
+	if matchesBackup(legacy, beside) {
+		return filepath.Base(beside), true
+	}
+	dir := filepath.Dir(legacy)
+	for {
+		rel, err := filepath.Rel(dir, legacy)
+		if err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			candidate := filepath.Join(dir, ".yolo", "pre-migrate", rel+".pre-migrate")
+			if matchesBackup(legacy, candidate) {
+				return filepath.Join(".yolo", "pre-migrate", rel+".pre-migrate"), true
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return "", false
+}
+
+func matchesBackup(legacy, kept string) bool {
 	if _, err := os.Lstat(kept); err != nil {
 		return false
 	}

@@ -655,7 +655,7 @@ func (g *Graph) Linked() []LinkedFile {
 	var out []LinkedFile
 	for _, f := range g.Files {
 		if f.Role == RoleConvert && f.IsSymlink() {
-			out = append(out, LinkedFile{Link: f.oldPath(), Backup: f.oldPath() + ".pre-migrate", Target: f.Physical, New: f.newPath()})
+			out = append(out, LinkedFile{Link: f.oldPath(), Backup: BackupPath(g.Request.Workspace, f.oldPath()), Target: f.Physical, New: f.newPath()})
 		}
 	}
 	return out
@@ -685,9 +685,9 @@ func LinkWarning(links []LinkedFile) string {
 
 // ThroughLinkReport is the line for a file rewritten under its own name through the symlink link:
 // the link stays, and target, the file it points at, is the one edited (RC-D75).
-func ThroughLinkReport(link, target string) string {
-	return fmt.Sprintf("%s is a link to %s and is still a link. The edit was made to %s, and the original is kept beside it as %s.pre-migrate.",
-		link, target, target, target)
+func ThroughLinkReport(link, target, backup string) string {
+	return fmt.Sprintf("%s is a link to %s and is still a link. The edit was made to %s, and the original is kept as %s.",
+		link, target, target, backup)
 }
 
 // LinkReport is the closing report's line for one moved link.

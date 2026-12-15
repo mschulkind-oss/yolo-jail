@@ -205,23 +205,27 @@ func (j *migrationJournal) result(res *ApplyResult) {
 		}
 		switch s.Kind {
 		case stepBackup:
-			res.Links = append(res.Links, LinkedFile{Link: s.From, Backup: s.To, Target: linkTarget(s.To, s.Text), New: twinPath(s.From)})
+			res.Links = append(res.Links, LinkedFile{Link: s.From, Backup: s.To, Target: linkTargetFrom(s.From, s.Text), New: twinPath(s.From)})
 		case stepReplace:
-			res.Links = append(res.Links, LinkedFile{Link: s.To, Backup: s.Backup, Target: linkTarget(s.Backup, s.Text), New: s.To})
+			res.Links = append(res.Links, LinkedFile{Link: s.To, Backup: s.Backup, Target: linkTargetFrom(s.To, s.Text), New: s.To})
 		}
 	}
 }
 
-// linkTarget is the file the link at path, whose text is text, points at: every link resolved,
-// or the text joined to the link's directory when it no longer resolves.
-func linkTarget(path, text string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
+// linkTargetFrom is the file the link at originalLink, whose text is text, points at: every
+// link resolved, or the text joined to originalLink's directory when it no longer resolves.
+func linkTargetFrom(originalLink, text string) string {
 	if filepath.IsAbs(text) {
+		if resolved, err := filepath.EvalSymlinks(text); err == nil {
+			return resolved
+		}
 		return text
 	}
-	return filepath.Join(filepath.Dir(path), text)
+	joined := filepath.Join(filepath.Dir(originalLink), text)
+	if resolved, err := filepath.EvalSymlinks(joined); err == nil {
+		return resolved
+	}
+	return filepath.Clean(joined)
 }
 
 func hashOf(b []byte) string {
@@ -402,6 +406,18 @@ func Resume(journal string) (*ApplyResult, error) {
 		return nil, err
 	}
 	defer unlock()
+	var backups []string
+	for _, s := range j.Steps {
+		switch s.Kind {
+		case stepBackup:
+			backups = append(backups, s.To)
+		case stepReplace:
+			backups = append(backups, s.Backup)
+		}
+	}
+	if err := ensureWorkspaceBackupDirs(j.Workspace, backups); err != nil {
+		return nil, err
+	}
 	for _, s := range j.Steps {
 		if err := s.do(); err != nil {
 			return nil, partWay(journal, s, err)

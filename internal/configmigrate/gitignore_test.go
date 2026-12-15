@@ -66,9 +66,9 @@ func TestMigrateNamesTheIgnoreLineAndWritesNoIgnoreFile(t *testing.T) {
 	if tr := p.Transcript(); !strings.Contains(tr, want) {
 		t.Fatalf("transcript lacks %q:\n%s", want, tr)
 	}
-	backup := "yolo-jail.local.jsonc.pre-migrate is not ignored by git as yolo-jail.local.jsonc was"
-	if tr := p.Transcript(); !strings.Contains(tr, backup) || strings.Contains(tr, "yolo-jail.jsonc.pre-migrate is not ignored") {
-		t.Fatalf("transcript lacks the private backup's line, or names the tracked file's backup:\n%s", tr)
+	backup := "yolo-jail.local.jsonc.pre-migrate"
+	if tr := p.Transcript(); strings.Contains(tr, backup) || strings.Contains(tr, "yolo-jail.jsonc.pre-migrate") {
+		t.Fatalf("transcript emitted a backup ignore hint for a file inside .yolo/pre-migrate:\n%s", tr)
 	}
 	if got := readExclude(t, ws); got != excludeBefore {
 		t.Fatalf("the migration wrote .git/info/exclude:\nbefore %q\nafter  %q", excludeBefore, got)
@@ -79,7 +79,10 @@ func TestMigrateNamesTheIgnoreLineAndWritesNoIgnoreFile(t *testing.T) {
 	if checkIgnored(t, ws, "yolo-jail.local.toml") {
 		t.Fatal("yolo-jail.local.toml became ignored: something wrote an ignore rule")
 	}
-	if len(res.Ignores) != 2 || res.Ignores[0].Report(ws) != want+"." {
+	if !checkIgnored(t, ws, ".yolo/pre-migrate/yolo-jail.local.jsonc.pre-migrate") {
+		t.Fatal(".yolo/pre-migrate/yolo-jail.local.jsonc.pre-migrate is not ignored")
+	}
+	if len(res.Ignores) != 1 || res.Ignores[0].Report(ws) != want+"." {
 		t.Fatalf("result ignores = %+v", res.Ignores)
 	}
 }
@@ -123,11 +126,10 @@ func TestMigrateWithoutGitNamesTheIgnoreLine(t *testing.T) {
 	if !exists(filepath.Join(ws, "yolo-jail.local.toml")) {
 		t.Fatal("the migration did not write yolo-jail.local.toml")
 	}
-	backupHint := "yolo-jail.local.jsonc.pre-migrate is not ignored by git (git could not be asked here); to keep it out of commits, add the line `yolo-jail.local.jsonc.pre-migrate` to .gitignore"
-	if strings.Count(tr, backupHint) != 1 || strings.Contains(tr, "yolo-jail.jsonc.pre-migrate is not ignored") {
-		t.Fatalf("transcript lacks the one backup hint %q for the local file only:\n%s", backupHint, tr)
+	if strings.Contains(tr, "yolo-jail.local.jsonc.pre-migrate") || strings.Contains(tr, "yolo-jail.jsonc.pre-migrate") {
+		t.Fatalf("transcript emitted a backup ignore hint for a file inside .yolo/pre-migrate:\n%s", tr)
 	}
-	if len(res.Ignores) != 2 || res.Ignores[0].Report(ws) != want+"." {
+	if len(res.Ignores) != 1 || res.Ignores[0].Report(ws) != want+"." {
 		t.Fatalf("result ignores = %+v", res.Ignores)
 	}
 }
