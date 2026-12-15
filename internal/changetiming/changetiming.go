@@ -112,6 +112,7 @@ var schemaRows = map[string]Outcome{
 	"provisioners": AtNextRestart, "packs": AtNextRestart, "perf_logging": AtNextRestart,
 	"macos_user_shared_tmp": AtNextRestart,
 	"skill_imports":         AtNextRestart, "workspace_skill_imports": AtNextRestart,
+	"artifact_catalogs": AtNextRestart, "artifacts": AtNextRestart,
 	// Scoped broker policy (docs/design/scoped-broker-policy.md): a broker reads these at its next call
 	// when live broker scope is proved, exactly as it takes `brokered`.
 	"call_roots": AtNextRestart, "scopes": AtNextRestart, "contexts": AtNextRestart,
@@ -210,7 +211,7 @@ func Classify(key string, ctx Context) (Row, error) {
 		} else {
 			row.Reason = "live mount delivery was not proved for this launch"
 		}
-	case "brokered", "call_roots", "scopes", "contexts":
+	case "brokered", "call_roots", "scopes", "contexts", "artifact_catalogs", "artifacts":
 		if ctx.Backend == AppleContainer {
 			row.Reason = "no broker runs in this jail"
 		} else if ctx.LiveScope {

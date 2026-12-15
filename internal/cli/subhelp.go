@@ -106,6 +106,7 @@ var subcommandUsage = map[string]subUsage{
 	// The text lives with the command, in internal/cli/stores, because that package
 	// owns the flags it documents; this table stays the one complete inventory.
 	"stores":      {text: stores.Usage, valueFlags: []string{"--setup"}},
+	"artifacts":   {text: artifactsUsage, valueFlags: []string{"--mode", "--target"}},
 	"nix-roots":   {text: nixRootsUsage, valueFlags: []string{"--format"}},
 	"trace":       {text: traceUsage, valueFlags: []string{"-o"}}, // Reserved, unimplemented; the value is not help.
 	"update":      {text: updateUsage, valueFlags: []string{"--from"}},

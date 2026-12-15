@@ -111,6 +111,8 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	"auth_services": {KeyHonored, "user-scope OAuth service registrations and host-only custody " +
 		"(internal/config/authservices.go, internal/mcpauth/servicecustody.go) validated on the host " +
 		"with default-off per-workspace grants"},
+	"artifact_catalogs": {KeyHonored, "declared artifact catalogs validated by internal/config/artifacts.go and read by `yolo artifacts` on the host"},
+	"artifacts":         {KeyHonored, "declared shared data artifacts validated by internal/config/artifacts.go and materialized by `yolo artifacts` on the host"},
 	"mcp_servers": {KeyHonored, "composed into every agent's MCP files by `yolo host apply` " +
 		"(composeHostInputs), over the selected packs' `mcp` entries, less an entry naming a path " +
 		"only a jail has, which it names"},
@@ -279,6 +281,8 @@ var hostYoloAccountConfigKeys = map[string]keyCensusEntry{
 	"lsp_servers":             {KeyHonored, "BuildRunPlan hands the section to the darwin bootstrap, which renders it into each agent's LSP files"},
 	"macos_user_shared_tmp":   {KeyHonored, "macosUserRun (cli/commands.go) reads config.MacosUserSharedTmp for the account launch, in either mode"},
 	"auth_services":           {KeyHonored, "user-scope OAuth service registrations validated on the host with host-only custody (internal/config/authservices.go, internal/mcpauth/servicecustody.go)"},
+	"artifact_catalogs":       {KeyHonored, "declared artifact catalogs validated by internal/config/artifacts.go and read by `yolo artifacts` on the host"},
+	"artifacts":               {KeyHonored, "declared shared data artifacts validated by internal/config/artifacts.go and materialized by `yolo artifacts` on the host"},
 	"mcp_servers":             {KeyHonored, "BuildRunPlan hands the section to the darwin bootstrap, which renders it into each agent's MCP files"},
 	"mise_store":              {KeyNotApplicable, "misestorecutover.go refuses an explicit mise_store on seatbelt-yolo-account (STR-D4), so no value is ever read"},
 	"mise_tools":              {KeyHonored, "the floor puts mise on the account PATH and the provisioning stage runs `mise install` (macosuser provisioning)"},

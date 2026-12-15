@@ -46,6 +46,8 @@ func ReadableRemovalPolicies() []RemovalRule {
 		{Path: "packs.*.skills.exclude", Policy: RemovalUnsupported},
 		{Path: "skill_imports.*.only", Policy: RemovalEmptyList},
 		{Path: "mounts", Policy: RemovalEmptyList},
+		{Path: "artifact_catalogs", Policy: RemovalEmptyList},
+		{Path: "artifacts", Policy: RemovalEmptyList},
 		{Path: "install.nix", Policy: RemovalEmptyList},
 		{Path: "install.nix.*.outputs", Policy: RemovalEmptyList},
 		{Path: "install.nix.*.platforms", Policy: RemovalEmptyList},

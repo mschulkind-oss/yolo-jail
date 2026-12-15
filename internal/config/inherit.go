@@ -286,6 +286,9 @@ var inheritCensus = map[string]keyDisposition{
 	"workspace_sets": {reason: "names host workspace paths and a store under the host's data directory, which a jail has neither of"},
 	// `auth_services`: user-scope host-only OAuth service registrations and credential custody (GS-D1/GS-D2).
 	"auth_services": {reason: "host-only OAuth service registrations and credential custody; never rendered into or mounted by any jail"},
+	// `artifact_catalogs` and `artifacts`: host-resolved shared data artifact declarations (OQ-SDA1..OQ-SDA3).
+	"artifact_catalogs": {reason: "host-resolved artifact catalog declarations; the host artifact store resolves them on the host rather than inheriting user declarations into a jail"},
+	"artifacts":         {reason: "host-resolved shared data artifact declarations; the host artifact store materializes them on the host rather than inheriting user declarations into a jail"},
 	// `host_path`: folders added to the PATH `yolo host`'s checks read and its agent is handed.
 	// A jail's PATH is composed by its own boot (entrypoint.BootPath), and a host folder named here
 	// has no referent in a container, so the key means nothing inside one.

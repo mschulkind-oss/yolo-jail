@@ -40,6 +40,7 @@ var commandHelp = []struct{ name, blurb string }{
 	// disk: prune prices what it WOULD delete, stores prices what EXISTS — including
 	// the stores nothing reclaims, which prune cannot show by construction.
 	{"stores", "Inventory every store: size, growth, what reclaims it (and what nothing does)"},
+	{"artifacts", "Shared data artifacts and catalogs: 'tiers', 'list', 'status', 'ensure <ref>'"},
 	// Beside the disk verbs: a managed nix root holds host disk, and this is where it is seen
 	// and given back.
 	{"nix-roots", "Nix roots a jail's links hold on the host: 'list', 'keep <link>', 'release', 'prune'"},
@@ -128,7 +129,7 @@ var commandSections = []struct {
 	names []string
 }{
 	{"Launch", []string{"run", "host", "try", "stop", "ps"}},
-	{"Setup & Check", []string{"setup", "check", "update", "trace", "prune", "stores", "nix-roots",
+	{"Setup & Check", []string{"setup", "check", "update", "trace", "prune", "stores", "artifacts", "nix-roots",
 		"init", "init-user-config", "apply", "check-deps", "programs", "capture", "yolo-account", "host-daemon"}},
 	{"Config & Packs", []string{"config", "config-ref", "docs", "features", "describe", "surface", "pack",
 		"catalog", "skills", "active-provider", "import"}},

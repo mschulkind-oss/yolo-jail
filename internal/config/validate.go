@@ -253,6 +253,8 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateForbidHost(config, workspace, errs, edit)
 	validateMCPSignInScope(config, workspace, errs, edit)
 	validateAuthServices(config, workspace, errs, edit)
+	validateArtifactCatalogs(config, workspace, errs, edit)
+	validateArtifacts(config, workspace, errs, edit)
 	validateMCPAuthServiceScope(config, workspace, errs, edit)
 	validateAuthServiceGrantsConfig(config, errs)
 	validateHostManagement(config, workspace, errs, edit)

@@ -58,6 +58,7 @@ var registry = map[string]func(args []string) int{
 	"auth":         runAuth,
 	"prune":        runPrune,
 	"stores":       runStores,
+	"artifacts":    runArtifacts,
 	"nix-roots":    runNixRoots,
 	"trace":        runTrace,
 	"programs":     runPrograms,

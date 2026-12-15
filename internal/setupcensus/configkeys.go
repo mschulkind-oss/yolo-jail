@@ -498,6 +498,8 @@ var configKeys = map[string]Entry{
 		MacosUser:      honored("the same user-scope registration, host-only custody, and default-off per-workspace grant gate (internal/config/authservices.go, internal/mcpauth/servicecustody.go)"),
 		Guide:          []string{"`auth_services`"},
 	},
+	"artifact_catalogs": everywhere(honored("validated by config.validateArtifactCatalogs (internal/config/artifacts.go) and served by `yolo artifacts` / internal/sharedartifacts"), "`artifact_catalogs`"),
+	"artifacts":         everywhere(honored("validated by config.validateArtifacts (internal/config/artifacts.go) and materialized by `yolo artifacts` / internal/sharedartifacts"), "`artifacts`"),
 	"mcp_servers": {
 		PodmanLinux: honored("LoadMCPServers (entrypoint mcp.go) composes them per agent at " +
 			"boot from the launch's payload (assembleRunCmd), and loadMCPTables (entrypoint " +
