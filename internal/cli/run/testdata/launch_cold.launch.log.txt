@@ -25,6 +25,7 @@ Pack plugins that run code inside the jail, itemized:
   claude: yolo — hooks (hooks/hooks.json); a hooks module Claude Code loads into its own process, from <embedded-packs>/claude/skills/yolo
 yolo: setup podman-self (Podman, as you; bridged) - from --setup | Jail: yolo-<n>-<id>-podman-self | Runtime: podman
 Resource limits: pids=32768
+Warning: background CPU priority disabled (Podman is rootful, so containers run outside your systemd user manager); running at normal CPU priority. To opt out: yolo config set machine.resources.cpu_priority normal --user
 Your packs set up the following for this launch:
   claude: READS a file from YOUR HOME on this machine into the jail's briefing at .claude/CLAUDE.md: ~/.claude/CLAUDE.md — exposes slot claude/briefing (accepts briefing)  [briefing]
   claude: RUNS an installer downloaded from the internet, INSIDE THE JAIL (not on your machine), the first time claude is used: https://claude.ai/install.sh — NOT PINNED: whatever that URL serves at that moment is what runs  [program]

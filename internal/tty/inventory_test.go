@@ -104,6 +104,8 @@ func TestEveryColorEmitterIsInventoried(t *testing.T) {
 var charDeviceReaders = map[string]string{
 	"internal/footer/footer.go": "ReadJSON declines to read a character-device stdin (a " +
 		"terminal or /dev/null — neither carries the agent's JSON); it decides no color",
+	"internal/sharedartifacts/extract.go": "rejectSpecialMode rejects character device " +
+		"entries in extracted archives for safety, not a terminal probe",
 }
 
 // TestNoPrivateTerminalProbe keeps the terminal probe in this package: outside it, no

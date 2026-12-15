@@ -107,7 +107,7 @@ func TestMiseActivationKeepsBlockersAndLaunchersAhead(t *testing.T) {
 	fakeMise := `#!/bin/sh
 case "$1" in
   env|activate)
-    printf 'export PATH=%q:"$PATH"\n' ` + "'" + activeToolBin + "'" + `
+    printf 'export PATH="%s:$PATH"\n' ` + "'" + strings.ReplaceAll(activeToolBin, "'", "'\\''") + "'" + `
     ;;
 esac
 `
