@@ -96,11 +96,11 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 				want.Brokered.KindCapabilities["labels"] = "labels"
 				want.Brokered.KindCapabilities["projects"] = "projects"
 				want.Brokered.Cells = []loopholedecl.CallBrokerCell{
-					{Name: "comment_prs", Tables: []string{"working_set", "all"}, Default: map[string]bool{"working_set": true}},
+					{Name: "comment_prs", Tables: []string{"working_set", "review_requested", "all"}, Default: map[string]bool{"working_set": true}},
 					{Name: "comment_issues", Tables: []string{"working_set", "all"}, Default: map[string]bool{"working_set": true}},
-					{Name: "edit_prs", Tables: []string{"working_set", "all"}, Default: map[string]bool{"working_set": true}},
+					{Name: "edit_prs", Tables: []string{"working_set", "review_requested", "all"}, Default: map[string]bool{"working_set": true}},
 					{Name: "edit_issues", Tables: []string{"working_set", "all"}, Default: map[string]bool{"working_set": true}},
-					{Name: "approve_prs", Tables: []string{"working_set", "all"}, Default: map[string]bool{}},
+					{Name: "approve_prs", Tables: []string{"working_set", "review_requested", "all"}, Default: map[string]bool{}},
 					{Name: "merge_prs", Tables: []string{"working_set", "all"}, Default: map[string]bool{}},
 				}
 			}

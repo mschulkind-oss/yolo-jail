@@ -32,9 +32,14 @@ import (
 // `working_set` alone, any other item reads `all` alone, and neither falls back to the other
 // (GW-D57).
 const (
-	tableWorkingSet = "working_set"
-	tableAll        = "all"
+	tableWorkingSet      = "working_set"
+	tableReviewRequested = "review_requested"
+	tableAll             = "all"
 )
+
+func isReviewRequestedCell(cell string) bool {
+	return cell == "comment_prs" || cell == "edit_prs" || cell == "approve_prs"
+}
 
 // shippedWorkingSetCells are the working set's shipped defaults (GW-D42): present and true.
 // They are not lowered into the scope file, so the broker holds them (GW-D81).
@@ -195,7 +200,7 @@ func cellStopMessage(t writeTarget, res cellRes) string {
 	case res.Value == cellAsk:
 		return lead + res.configName() + " sets " + res.line() + " = \"ask\". To allow it once, answer the request that follows. To lift the line:\n" +
 			"yolo config unset " + res.line() + " --project\n"
-	case res.Table == tableWorkingSet:
+	case res.Table == tableWorkingSet || res.Table == tableReviewRequested:
 		return lead + res.path() + " is not granted. To allow it once, answer the request that follows. To grant it, on the host:\n" +
 			"yolo allow " + Source + " on_request " + res.path() + "\nthen here:\n" +
 			"yolo request " + Source + " " + res.path() + "\n"

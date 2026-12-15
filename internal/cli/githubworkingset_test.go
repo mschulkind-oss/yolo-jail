@@ -203,3 +203,41 @@ func TestRequestWorkingSetRefusesLocalAndAsk(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestWorkingSetBatchAndMixedRepoRefusal(t *testing.T) {
+	var gotRepo string
+	var gotNums []int
+	oldBatch, oldJail := workingSetBatchRequestFwd, requestInJail
+	t.Cleanup(func() { workingSetBatchRequestFwd, requestInJail = oldBatch, oldJail })
+	workingSetBatchRequestFwd = func(repo string, numbers []int, _ ghbroker.ForwardEnv) int {
+		gotRepo = repo
+		gotNums = append([]int(nil), numbers...)
+		return 0
+	}
+	requestInJail = func() bool { return true }
+
+	var out, errs bytes.Buffer
+	rc := requestRunIn(t.TempDir(), []string{"github", "working-set", "43", "46", "47", "48", "49", "46"}, &out, &errs)
+	if rc != 0 || gotRepo != "" || len(gotNums) != 5 || gotNums[0] != 43 || gotNums[4] != 49 {
+		t.Fatalf("batch request: rc=%d repo=%q nums=%v errs=%q", rc, gotRepo, gotNums, errs.String())
+	}
+
+	gotNums = nil
+	rc = requestRunIn(t.TempDir(), []string{"github", "working-set", "o/r#43", "o/r#46"}, &out, &errs)
+	if rc != 0 || gotRepo != "o/r" || len(gotNums) != 2 {
+		t.Fatalf("batch repo request: rc=%d repo=%q nums=%v errs=%q", rc, gotRepo, gotNums, errs.String())
+	}
+
+	// Mixing repositories or bare + qualified items refuses with an actionable Next message.
+	for _, args := range [][]string{
+		{"github", "working-set", "o/r1#43", "o/r2#46"},
+		{"github", "working-set", "o/r#43", "46"},
+	} {
+		gotNums = nil
+		errs.Reset()
+		rc = requestRunIn(t.TempDir(), args, &out, &errs)
+		if rc != 2 || gotNums != nil || !strings.Contains(errs.String(), "Next:") {
+			t.Fatalf("%v: expected rc=2 with Next:, got rc=%d nums=%v errs=%q", args, rc, gotNums, errs.String())
+		}
+	}
+}

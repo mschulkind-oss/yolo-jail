@@ -305,3 +305,15 @@ func ForwardWorkingSetRequest(repo string, number int, env ForwardEnv) int {
 	_, code := forwardFrame(map[string]any{"access": req}, env, false)
 	return code
 }
+
+// ForwardWorkingSetBatchRequest sends a batch hand-over request for multiple items in repo
+// ("" for the jail's one repository) to the broker and prints its answer, returning its exit
+// code.
+func ForwardWorkingSetBatchRequest(repo string, numbers []int, env ForwardEnv) int {
+	req := map[string]any{"op": OpWorkingSetRequest, "version": 1, "numbers": numbers}
+	if repo != "" {
+		req["repo"] = repo
+	}
+	_, code := forwardFrame(map[string]any{"access": req}, env, false)
+	return code
+}

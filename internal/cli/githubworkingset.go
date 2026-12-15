@@ -62,20 +62,46 @@ func parseWorkingSetItem(s string) (repo string, n int, ok bool) {
 
 // Seams a test replaces: where the verb is run, and the call to the broker.
 var (
-	requestInJail          = config.InJail
-	workingSetRequestFwd   = ghbroker.ForwardWorkingSetRequest
-	workingSetRequestUsage = "usage: yolo request github working-set <n> | <owner>/<repo>#<n>"
+	requestInJail             = config.InJail
+	workingSetRequestFwd      = ghbroker.ForwardWorkingSetRequest
+	workingSetBatchRequestFwd = ghbroker.ForwardWorkingSetBatchRequest
+	workingSetRequestUsage    = "usage: yolo request github working-set <n> | <owner>/<repo>#<n> [...]"
 )
 
-// requestWorkingSet is `yolo request github working-set <item>`, run in a jail.
+// requestWorkingSet is `yolo request github working-set <item>...`, run in a jail.
 func requestWorkingSet(args []string, dryRun bool, out, errw io.Writer) int {
-	if len(args) != 1 {
+	if len(args) == 0 {
 		fmt.Fprintln(errw, workingSetRequestUsage)
 		return 2
 	}
-	repo, n, ok := parseWorkingSetItem(args[0])
-	if !ok {
-		fmt.Fprintf(errw, "yolo request: %q is not an item. Next: name it by number, or as <owner>/<repo>#<n>.\n%s\n", termsafe.Visible(args[0]), workingSetRequestUsage)
+	var repo string
+	hasBare := false
+	hasRepo := false
+	numbers := make([]int, 0, len(args))
+	seen := map[int]bool{}
+	for _, arg := range args {
+		r, n, ok := parseWorkingSetItem(arg)
+		if !ok {
+			fmt.Fprintf(errw, "yolo request: %q is not an item. Next: name it by number, or as <owner>/<repo>#<n>.\n%s\n", termsafe.Visible(arg), workingSetRequestUsage)
+			return 2
+		}
+		if r == "" {
+			hasBare = true
+		} else {
+			if hasRepo && !strings.EqualFold(repo, r) {
+				fmt.Fprintf(errw, "yolo request: a working-set batch covers one repository at a time (%s vs %s). Next: request each repository's items in its own batch.\n", termsafe.Visible(repo), termsafe.Visible(r))
+				return 2
+			}
+			repo = r
+			hasRepo = true
+		}
+		if !seen[n] {
+			seen[n] = true
+			numbers = append(numbers, n)
+		}
+	}
+	if hasBare && hasRepo {
+		fmt.Fprintf(errw, "yolo request: mix of bare item numbers and <owner>/<repo>#<n> in one batch. Next: name all items as bare numbers or all as %s#<n>.\n", termsafe.Visible(repo))
 		return 2
 	}
 	if !requestInJail() {
@@ -84,10 +110,17 @@ func requestWorkingSet(args []string, dryRun bool, out, errw io.Writer) int {
 		return 1
 	}
 	if dryRun {
-		fmt.Fprintf(out, "would ask the github-broker to add %s to this workspace's working set\n", termsafe.Visible(args[0]))
+		if len(numbers) == 1 {
+			fmt.Fprintf(out, "would ask the github-broker to add %s to this workspace's working set\n", termsafe.Visible(args[0]))
+		} else {
+			fmt.Fprintf(out, "would ask the github-broker to add %d items (%s) to this workspace's working set\n", len(numbers), termsafe.Visible(strings.Join(args, ", ")))
+		}
 		return 0
 	}
-	return workingSetRequestFwd(repo, n, ghbroker.ForwardEnv{Getenv: os.Getenv, Stdout: out, Stderr: errw})
+	if len(numbers) == 1 {
+		return workingSetRequestFwd(repo, numbers[0], ghbroker.ForwardEnv{Getenv: os.Getenv, Stdout: out, Stderr: errw})
+	}
+	return workingSetBatchRequestFwd(repo, numbers, ghbroker.ForwardEnv{Getenv: os.Getenv, Stdout: out, Stderr: errw})
 }
 
 // pendingRequestIn finds pending request id across the stores and the store holding it.
@@ -113,10 +146,22 @@ func approveWorkingSetHandover(s *brokerstore.Store, q brokerstore.Request, d br
 	if err != nil {
 		return approveFailure(err, errs)
 	}
-	e := entries[0]
-	e.Repo = strings.TrimPrefix(e.Repo, ghbroker.SourceHost+"/")
-	writeApproveOutcome(out, "Added "+termsafe.Visible(q.ID)+": "+termsafe.Visible(ghbroker.DescribeEntry(e))+" joined the working set.",
-		[]approveFact{{"For", whoFor(entries[0].Workspace)}, {"Lasts", "until it merges or closes, or `yolo github working-set remove " + strconv.Itoa(workingSetNumber(entries[0].Resource)) + "`"}},
+	if len(entries) == 1 {
+		e := entries[0]
+		e.Repo = strings.TrimPrefix(e.Repo, ghbroker.SourceHost+"/")
+		writeApproveOutcome(out, "Added "+termsafe.Visible(q.ID)+": "+termsafe.Visible(ghbroker.DescribeEntry(e))+" joined the working set.",
+			[]approveFact{{"For", whoFor(entries[0].Workspace)}, {"Lasts", "until it merges or closes, or `yolo github working-set remove " + strconv.Itoa(workingSetNumber(entries[0].Resource)) + "`"}},
+			entryIDs(entries)...)
+		return 0
+	}
+	repo := strings.TrimPrefix(entries[0].Repo, ghbroker.SourceHost+"/")
+	nums := make([]string, len(entries))
+	for i, e := range entries {
+		nums[i] = e.Resource
+	}
+	writeApproveOutcome(out, fmt.Sprintf("Added %s: %d items (%s %s) joined the working set.",
+		termsafe.Visible(q.ID), len(entries), termsafe.Visible(repo), termsafe.Visible(strings.Join(nums, ", "))),
+		[]approveFact{{"For", whoFor(entries[0].Workspace)}, {"Lasts", "until each merges or closes, or `yolo github working-set remove <n>`"}},
 		entryIDs(entries)...)
 	return 0
 }

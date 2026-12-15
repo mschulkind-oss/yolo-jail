@@ -340,7 +340,7 @@ func (b *Broker) fileAsk(ctx context.Context, fs *factSession, req Request, jail
 					return true, nil
 				}
 			}
-			if res.Table == tableAll && res.runs() {
+			if (res.Table == tableAll || res.Table == tableReviewRequested) && res.runs() {
 				standing = askCoverage{By: "cell " + res.path()}
 				return true, nil
 			}

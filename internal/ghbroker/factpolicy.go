@@ -64,6 +64,9 @@ type factSession struct {
 	sends           int
 	cache           map[string]json.RawMessage
 	authorizedReads bool
+	loginLoaded     bool
+	login           string
+	loginErr        error
 }
 
 func (b *Broker) newFactSession() *factSession {

@@ -37,16 +37,20 @@ func RequestEntries(q brokerstore.Request) ([]brokerstore.WorkingEntry, error) {
 		return brokerstore.OperationEntries(q)
 	}
 	if q.Set == SetWorkingSet {
-		kind, repo, n, ok := parseHandoverArgv(q.Argv)
+		items, ok := parseHandoverItems(q.Argv)
 		if !ok {
 			return nil, errors.New("this request is damaged, so no approval can cover it; deny it and have the agent request it again")
 		}
-		t := writeTarget{Repo: repo, Number: n}
-		e := brokerstore.WorkingEntry{Workspace: q.Workspace, Repo: t.storeRepo(), Resource: t.resource(), By: "human", Kind: brokerstore.WorkingIssue}
-		if kind == "pr" {
-			e.Kind = brokerstore.WorkingPR
+		out := make([]brokerstore.WorkingEntry, 0, len(items))
+		for _, it := range items {
+			t := writeTarget{Repo: it.Repo, Number: it.Number}
+			e := brokerstore.WorkingEntry{Workspace: q.Workspace, Repo: t.storeRepo(), Resource: t.resource(), By: "human", Kind: brokerstore.WorkingIssue}
+			if it.Kind == "pr" {
+				e.Kind = brokerstore.WorkingPR
+			}
+			out = append(out, e)
 		}
-		return []brokerstore.WorkingEntry{e}, nil
+		return out, nil
 	}
 	if q.Set != SetReadWrite {
 		return nil, errors.New("the request is not a GitHub write request")

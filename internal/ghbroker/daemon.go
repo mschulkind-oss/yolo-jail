@@ -66,6 +66,7 @@ type Request struct {
 	Operation     string
 	RequestID     string
 	Number        int
+	Numbers       []int
 	Argv          []string
 	Repo          string
 	Stdin         []byte
@@ -441,11 +442,25 @@ func requestFrom(s *hostservice.Session) Request {
 			}
 		}
 		if r.Op == OpWorkingSetRequest {
-			allowed["repo"], allowed["number"], allowed["agent"] = true, true, true
-			if n, ok := wireNumber(s); !ok || n <= 0 {
-				r.Invalid = "working-set-request requires a positive number"
-			} else {
-				r.Number = n
+			allowed["repo"], allowed["number"], allowed["numbers"], allowed["agent"] = true, true, true, true
+			_, hasNum := s.Get("number")
+			_, hasNums := s.Get("numbers")
+			switch {
+			case hasNum && hasNums:
+				r.Invalid = "working-set-request cannot combine number and numbers"
+			case hasNums:
+				nums, errMsg := wireNumbers(s)
+				if errMsg != "" {
+					r.Invalid = errMsg
+				} else {
+					r.Numbers = nums
+				}
+			default:
+				if n, ok := wireNumber(s); !ok || n <= 0 {
+					r.Invalid = "working-set-request requires a positive number"
+				} else {
+					r.Number = n
+				}
 			}
 		}
 		for _, key := range s.Request.Keys() {

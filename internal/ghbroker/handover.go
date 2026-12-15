@@ -36,7 +36,27 @@ func handoverArgv(kind, repo string, n int) []string {
 	return []string{"working-set", "add", kind, repo + "#" + strconv.Itoa(n)}
 }
 
-// parseHandoverArgv reads a descriptor back; ok is false for anything handoverArgv does not make.
+type handoverItem struct {
+	Kind   string
+	Repo   string
+	Number int
+}
+
+const maxWorkingSetBatch = 25
+
+func handoverBatchArgv(items []handoverItem) []string {
+	if len(items) == 1 {
+		return handoverArgv(items[0].Kind, items[0].Repo, items[0].Number)
+	}
+	argv := make([]string, 0, 3+len(items))
+	argv = append(argv, "working-set", "add", "batch")
+	for _, it := range items {
+		argv = append(argv, it.Kind+":"+it.Repo+"#"+strconv.Itoa(it.Number))
+	}
+	return argv
+}
+
+// parseHandoverArgv reads a single-item descriptor back; ok is false for anything handoverArgv does not make.
 func parseHandoverArgv(argv []string) (kind, repo string, n int, ok bool) {
 	if len(argv) != 4 || argv[0] != "working-set" || argv[1] != "add" || (argv[2] != "pr" && argv[2] != "issue") {
 		return "", "", 0, false
@@ -47,6 +67,54 @@ func parseHandoverArgv(argv []string) (kind, repo string, n int, ok bool) {
 		return "", "", 0, false
 	}
 	return argv[2], r, n, true
+}
+
+// parseHandoverItems reads a single-item or batch hand-over descriptor back.
+func parseHandoverItems(argv []string) ([]handoverItem, bool) {
+	if kind, repo, n, ok := parseHandoverArgv(argv); ok {
+		return []handoverItem{{Kind: kind, Repo: repo, Number: n}}, true
+	}
+	if len(argv) < 5 || len(argv) > 3+maxWorkingSetBatch || argv[0] != "working-set" || argv[1] != "add" || argv[2] != "batch" {
+		return nil, false
+	}
+	var items []handoverItem
+	seen := map[int]bool{}
+	firstRepo := ""
+	for _, raw := range argv[3:] {
+		kind, rest, ok := strings.Cut(raw, ":")
+		if !ok || (kind != "pr" && kind != "issue") {
+			return nil, false
+		}
+		repo, num, found := strings.Cut(rest, "#")
+		n, err := strconv.Atoi(num)
+		if !found || err != nil || n <= 0 || strconv.Itoa(n) != num || !ValidRepo(repo) {
+			return nil, false
+		}
+		if firstRepo == "" {
+			firstRepo = repo
+		} else if !strings.EqualFold(firstRepo, repo) {
+			return nil, false
+		}
+		if seen[n] {
+			return nil, false
+		}
+		seen[n] = true
+		items = append(items, handoverItem{Kind: kind, Repo: firstRepo, Number: n})
+	}
+	return items, true
+}
+
+func effectiveWorkingSetCellsForItems(items []handoverItem) []string {
+	var out []string
+	for _, it := range items {
+		for _, c := range effectiveWorkingSetCells(it.Kind) {
+			if !slices.Contains(out, c) {
+				out = append(out, c)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // effectiveWorkingSetCells is the `working_set` cells that run unasked on a member item of kind
@@ -71,15 +139,28 @@ func effectiveWorkingSetCells(kind string) []string {
 // HandoverLines is a hand-over request's approval line for a human (§3): what is added, and
 // what the agent may then do unasked. Nil for any other request.
 func HandoverLines(q brokerstore.Request) []string {
-	kind, repo, n, ok := parseHandoverArgv(q.Argv)
-	if !ok || q.Set != SetWorkingSet {
+	if q.Set != SetWorkingSet {
 		return nil
 	}
-	line := fmt.Sprintf("add %s %s#%d", kind, safe(repo), n)
-	if q.About.Title != "" {
-		line += " " + safe(q.About.Title)
+	items, ok := parseHandoverItems(q.Argv)
+	if !ok {
+		return nil
 	}
-	line += " to the working set of " + safe(repo)
+	var line string
+	if len(items) == 1 {
+		it := items[0]
+		line = fmt.Sprintf("add %s %s#%d", it.Kind, safe(it.Repo), it.Number)
+		if q.About.Title != "" {
+			line += " " + safe(q.About.Title)
+		}
+		line += " to the working set of " + safe(it.Repo)
+	} else {
+		refs := make([]string, len(items))
+		for i, it := range items {
+			refs[i] = fmt.Sprintf("%s %s#%d", it.Kind, safe(it.Repo), it.Number)
+		}
+		line = fmt.Sprintf("add %d items (%s) to the working set of %s", len(items), strings.Join(refs, ", "), safe(items[0].Repo))
+	}
 	var verbs []string
 	for _, c := range q.About.Cells {
 		cell := strings.TrimPrefix(c, "working_set.")
@@ -106,6 +187,36 @@ func wireNumber(s interface{ Get(string) (any, bool) }) (int, bool) {
 	}
 	n, err := strconv.Atoi(fmt.Sprint(v))
 	return n, err == nil
+}
+
+func wireNumbers(s interface{ Get(string) (any, bool) }) ([]int, string) {
+	v, has := s.Get("numbers")
+	if !has {
+		return nil, "working-set-request requires positive numbers"
+	}
+	list, ok := v.([]any)
+	if !ok || len(list) == 0 {
+		return nil, "working-set-request requires a non-empty numbers list"
+	}
+	if len(list) > maxWorkingSetBatch {
+		return nil, fmt.Sprintf("working-set-request batch is limited to %d items; split it into smaller batches", maxWorkingSetBatch)
+	}
+	out := make([]int, 0, len(list))
+	seen := map[int]bool{}
+	for _, elem := range list {
+		if fmt.Sprintf("%T", elem) != "jsonx.jsonInt" {
+			return nil, "working-set-request requires positive integer numbers"
+		}
+		n, err := strconv.Atoi(fmt.Sprint(elem))
+		if err != nil || n <= 0 {
+			return nil, "working-set-request requires positive integer numbers"
+		}
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out, ""
 }
 
 // handoverRepo resolves the request's repository against the live scope: a named one must be
@@ -140,10 +251,11 @@ func handoverRepo(f brokerscope.File, named string) (string, error) {
 // effective cells are the ones the request showed.
 func (a *Authority) revalidateHandover(q brokerstore.Request) (brokerstore.Policy, error) {
 	p := brokerstore.Policy{Window: brokerstore.TimedGrantDefault, MaxWindow: 12 * time.Hour, Uses: 1}
-	kind, repo, _, ok := parseHandoverArgv(q.Argv)
-	if !ok || q.Repo != repo {
+	items, ok := parseHandoverItems(q.Argv)
+	if !ok || q.Repo != items[0].Repo {
 		return p, errors.New("the working-set request is malformed; refile it")
 	}
+	repo := items[0].Repo
 	f, err := a.live()
 	if err != nil {
 		return p, err
@@ -151,7 +263,7 @@ func (a *Authority) revalidateHandover(q brokerstore.Request) (brokerstore.Polic
 	if !NewScope(append(append([]string(nil), f.Repos...), f.Widened...)).Contains(repo) {
 		return p, fmt.Errorf("%s is no longer in this jail's repository scope; refile after widening it", repo)
 	}
-	if !slices.Equal(effectiveWorkingSetCells(kind), q.About.Cells) {
+	if !slices.Equal(effectiveWorkingSetCellsForItems(items), q.About.Cells) {
 		return p, errors.New("the working_set cells changed since the request was filed; refile it")
 	}
 	return p, nil
@@ -181,47 +293,96 @@ func (b *Broker) serveWorkingSetRequest(ctx context.Context, req Request, jail s
 	if err != nil {
 		return refuse(ExitUsage, err.Error())
 	}
-	t := writeTarget{Kind: targetIssueOrPR, Repo: repo, Number: req.Number}
-	state, err := b.readIssue(ctx, b.newFactSession(), t)
-	if err != nil {
-		return refuse(ExitTempFail, fmt.Sprintf("could not read %s#%d (%s), so nothing was requested. Next: run the command again", repo, req.Number, safe(err.Error())))
-	}
-	kind, what := "issue", "issue"
-	if state.PR {
-		kind, what = "pr", "PR"
-	}
-	switch {
-	case state.Merged:
-		return refuse(ExitUsage, fmt.Sprintf("%s %s#%d is merged, so it cannot join the working set. Next: ask the user for the next item", what, repo, req.Number))
-	case state.Closed:
-		return refuse(ExitUsage, fmt.Sprintf("%s %s#%d is closed, so it cannot join the working set. Next: ask the user to reopen it, then request it again", what, repo, req.Number))
+	numbers := req.Numbers
+	if len(numbers) == 0 {
+		numbers = []int{req.Number}
 	}
 	snap, err := b.store.Snapshot()
 	if err != nil {
 		return refuse(ExitUnavailable, err.Error())
 	}
-	for _, w := range snap.Working {
-		if w.Live() && !w.Timed() && w.Workspace == b.workspace && w.Repo == t.storeRepo() && w.Resource == t.resource() &&
-			(w.Kind == brokerstore.WorkingPR || w.Kind == brokerstore.WorkingIssue) {
-			ev.Outcome = "ran"
-			stdout([]byte(fmt.Sprintf("%s %s#%d is already in this workspace's working set (%s); nothing to request\n", what, repo, req.Number, w.ID)))
-			return 0
+	var toAdd []handoverItem
+	var firstTitle string
+	var firstWhat string
+	var existingID string
+	for _, num := range numbers {
+		t := writeTarget{Kind: targetIssueOrPR, Repo: repo, Number: num}
+		state, err := b.readIssue(ctx, b.newFactSession(), t)
+		if err != nil {
+			return refuse(ExitTempFail, fmt.Sprintf("could not read %s#%d (%s), so nothing was requested. Next: run the command again", repo, num, safe(err.Error())))
+		}
+		kind, what := "issue", "issue"
+		if state.PR {
+			kind, what = "pr", "PR"
+		}
+		switch {
+		case state.Merged:
+			return refuse(ExitUsage, fmt.Sprintf("%s %s#%d is merged, so it cannot join the working set. Next: ask the user for the next item", what, repo, num))
+		case state.Closed:
+			return refuse(ExitUsage, fmt.Sprintf("%s %s#%d is closed, so it cannot join the working set. Next: ask the user to reopen it, then request it again", what, repo, num))
+		}
+		already := ""
+		for _, w := range snap.Working {
+			if w.Live() && !w.Timed() && w.Workspace == b.workspace && w.Repo == t.storeRepo() && w.Resource == t.resource() &&
+				(w.Kind == brokerstore.WorkingPR || w.Kind == brokerstore.WorkingIssue) {
+				already = w.ID
+				break
+			}
+		}
+		if already != "" {
+			existingID = already
+			continue
+		}
+		toAdd = append(toAdd, handoverItem{Kind: kind, Repo: repo, Number: num})
+		if len(toAdd) == 1 {
+			firstWhat = what
+			if state.Title != "" {
+				firstTitle = strconv.Quote(clip(state.Title, 120))
+				if state.Opener != "" {
+					firstTitle += " (opened by " + clip(state.Opener, 40) + ")"
+				}
+			}
 		}
 	}
-	title := ""
-	if state.Title != "" {
-		title = strconv.Quote(clip(state.Title, 120))
-		if state.Opener != "" {
-			title += " (opened by " + clip(state.Opener, 40) + ")"
+	if len(toAdd) == 0 {
+		ev.Outcome = "ran"
+		if len(numbers) == 1 {
+			what := "issue"
+			if firstWhat != "" {
+				what = firstWhat
+			} else if len(existingID) > 0 {
+				for _, w := range snap.Working {
+					if w.ID == existingID && w.Kind == brokerstore.WorkingPR {
+						what = "PR"
+						break
+					}
+				}
+			}
+			stdout([]byte(fmt.Sprintf("%s %s#%d is already in this workspace's working set (%s); nothing to request\n", what, repo, numbers[0], existingID)))
+		} else {
+			stdout([]byte(fmt.Sprintf("all %d items in %s are already in this workspace's working set; nothing to request\n", len(numbers), repo)))
 		}
+		return 0
+	}
+	target := fmt.Sprintf("%s %s#%d", firstWhat, repo, toAdd[0].Number)
+	headline := fmt.Sprintf("add %s %s#%d to the working set", firstWhat, repo, toAdd[0].Number)
+	title := firstTitle
+	if len(toAdd) > 1 {
+		nums := make([]string, len(toAdd))
+		for i, it := range toAdd {
+			nums[i] = "#" + strconv.Itoa(it.Number)
+		}
+		target = fmt.Sprintf("%d items in %s (%s)", len(toAdd), repo, strings.Join(nums, ", "))
+		headline = fmt.Sprintf("add %s to the working set", target)
+		title = ""
 	}
 	sum := sha256.Sum256(nil)
 	q := brokerstore.Request{Jail: b.holder(jail), Start: b.startID, Workspace: b.workspace, LaunchID: b.authority.scope.LaunchID, Launch: b.jailLaunchID(),
-		Argv: handoverArgv(kind, repo, req.Number), Repo: repo, Set: SetWorkingSet,
+		Argv: handoverBatchArgv(toAdd), Repo: repo, Set: SetWorkingSet,
 		Policy:      brokerstore.Policy{Window: brokerstore.TimedGrantDefault, MaxWindow: 12 * time.Hour, Uses: 1},
 		StdinDigest: hex.EncodeToString(sum[:]),
-		About: brokerstore.About{Action: brokerstore.ActionWorkingSet, Target: fmt.Sprintf("%s %s#%d", what, repo, req.Number),
-			Headline: fmt.Sprintf("add %s %s#%d to the working set", what, repo, req.Number), Title: title, Cells: effectiveWorkingSetCells(kind)}}
+		About: brokerstore.About{Action: brokerstore.ActionWorkingSet, Target: target,
+			Headline: headline, Title: title, Cells: effectiveWorkingSetCellsForItems(toAdd)}}
 	q.Digest = brokerstore.CommandDigest(q)
 	filed, err := b.store.FileContext(ctx, q)
 	if err != nil {

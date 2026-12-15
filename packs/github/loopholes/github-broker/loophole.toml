@@ -69,7 +69,7 @@ pending_capabilities = []
 # working_set comment and edit cells ship true; approve_prs, merge_prs, and all cells ship absent.
 [[brokered.cell]]
 name = "comment_prs"
-tables = ["working_set", "all"]
+tables = ["working_set", "review_requested", "all"]
 default = { working_set = true }
 
 [[brokered.cell]]
@@ -79,7 +79,7 @@ default = { working_set = true }
 
 [[brokered.cell]]
 name = "edit_prs"
-tables = ["working_set", "all"]
+tables = ["working_set", "review_requested", "all"]
 default = { working_set = true }
 
 [[brokered.cell]]
@@ -89,7 +89,7 @@ default = { working_set = true }
 
 [[brokered.cell]]
 name = "approve_prs"
-tables = ["working_set", "all"]
+tables = ["working_set", "review_requested", "all"]
 
 [[brokered.cell]]
 name = "merge_prs"

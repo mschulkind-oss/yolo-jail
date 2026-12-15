@@ -144,7 +144,7 @@ func readableScopeCheckWithSettings(workspace string, brokers []ScopeBroker, rea
 			if !scope.Selected || scope.Source != source.Source || scope.Layer != "ask" {
 				continue
 			}
-			for _, table := range []string{"working_set", "all"} {
+			for _, table := range []string{"working_set", "review_requested", "all"} {
 				cells := make([]string, 0, len(scope.Tables[table]))
 				for cell := range scope.Tables[table] {
 					cells = append(cells, cell)

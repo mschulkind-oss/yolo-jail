@@ -560,7 +560,7 @@ func readableNamedRequests(plan *ReadableAllowancePlan, input ReadableAllowanceI
 		for _, capability := range table.Keys() {
 			reqPath := path + "." + capability
 			capValue := readableValue(table, capability)
-			if len(policy.Cells) > 0 && (capability == "working_set" || capability == "all") {
+			if len(policy.Cells) > 0 && (capability == "working_set" || capability == "review_requested" || capability == "all") {
 				if err := validateBrokerCellTable(reqPath, source, capability, capValue, policy, input.WorkspaceOrigins, input.User, selected[policy.Pack], name, named.Repository, userRepo, cellValues, plan); err != nil {
 					return err
 				}

@@ -281,8 +281,8 @@ func (b *Broker) evaluateWrite(ctx context.Context, fs *factSession, req Request
 						break
 					}
 					if facts.coveredBy == "" && facts.cell != "" {
-						if facts.res.Table == tableAll && facts.res.runs() {
-							// §4 step 3: `all.X = true` runs a write on an item outside the working set.
+						if (facts.res.Table == tableAll || facts.res.Table == tableReviewRequested) && facts.res.runs() {
+							// §4 step 3: `all.X = true` or `review_requested.X = true` runs a write on an item outside the working set.
 							facts.cellRuns = true
 							facts.coveredBy = "cell " + facts.res.path()
 						} else if facts.message == "" && !facts.res.runs() {
@@ -431,7 +431,35 @@ func (b *Broker) resolveWriteCell(ctx context.Context, fs *factSession, t writeT
 		cell = cellOf(t, state.PR)
 	}
 	facts.cell = cell
-	facts.res = b.cellResolution(t.Repo, tableFor(isMember(working, now, b.workspace, t)), cell)
+	member := isMember(working, now, b.workspace, t)
+	if !member && isReviewRequestedCell(cell) {
+		rrRes := b.cellResolution(t.Repo, tableReviewRequested, cell)
+		if rrRes.Value != "" {
+			prState, prErr := b.readPRRequestedReviewers(ctx, fs, t)
+			switch {
+			case isFactLimitErr(prErr):
+				facts.limitExceeded = true
+				facts.failed = prErr.Error()
+				return true
+			case isFactWithheldErr(prErr):
+				facts.withheldFact = true
+				facts.role = brokerstore.RoleWithheldWrite
+				return true
+			case prErr == nil && !prState.Merged && !prState.Closed:
+				login, loginErr := b.activeLogin(ctx, fs)
+				if loginErr == nil && login != "" && prState.hasRequestedReviewer(login) {
+					facts.res = rrRes
+					if facts.res.Value == cellFalse {
+						facts.refused = true
+						facts.failed = strings.TrimRight(cellRefusedMessage(t, facts.res), "\n")
+						return true
+					}
+					return false
+				}
+			}
+		}
+	}
+	facts.res = b.cellResolution(t.Repo, tableFor(member), cell)
 	if facts.res.Value == cellFalse {
 		facts.refused = true
 		facts.failed = strings.TrimRight(cellRefusedMessage(t, facts.res), "\n")

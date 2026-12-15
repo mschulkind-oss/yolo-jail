@@ -87,7 +87,7 @@ func cellDeclaredNote(decl config.ReadableBrokerDeclaration) string {
 // working_set the all cell and the all table ( `all.X` covers `working_set.X`, GW-D44).
 func cellCeilingTokens(table, cell string) []string {
 	tokens := []string{table + "." + cell, table}
-	if table == "working_set" {
+	if table == "working_set" || table == "review_requested" {
 		tokens = append(tokens, "all."+cell, "all")
 	}
 	return tokens

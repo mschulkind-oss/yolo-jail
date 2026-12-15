@@ -125,7 +125,7 @@ var callCellKeys = []string{"name", "tables", "default", "max_for"}
 var callLookupKeys = []string{"name", "cli", "http_method", "http_path", "http_resource", "http_id_pointer", "http_parent_pointer"}
 var callJoinKeys = []string{"cell", "resource", "follows"}
 var callFollowKeys = []string{"source", "fact"}
-var callCellTables = []string{"working_set", "all"}
+var callCellTables = []string{"working_set", "review_requested", "all"}
 
 func parseCallBroker(manifestPath string, raw any, legacy ...bool) (*CallBroker, error) {
 	if raw == nil {
@@ -565,11 +565,11 @@ func parseCellsWithPrefix(path, prefix string, raw any, legacy ...bool) ([]CallB
 		}
 		tables, ok := stringSliceField(m, "tables")
 		if !ok || len(tables) == 0 {
-			return nil, Errorf("%s: '%s.cell[%d].tables' must list working_set and/or all", path, prefix, i)
+			return nil, Errorf("%s: '%s.cell[%d].tables' must list working_set, review_requested, and/or all", path, prefix, i)
 		}
 		tableSet := map[string]bool{}
 		for _, t := range tables {
-			if (t != "working_set" && t != "all") || tableSet[t] {
+			if (t != "working_set" && t != "review_requested" && t != "all") || tableSet[t] {
 				return nil, Errorf("%s: '%s.cell[%d].tables' has unknown or duplicate table %q", path, prefix, i, t)
 			}
 			tableSet[t] = true

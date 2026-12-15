@@ -11,7 +11,7 @@ import (
 )
 
 func isCellCapability(capability string) bool {
-	return strings.HasPrefix(capability, "working_set.") || strings.HasPrefix(capability, "all.")
+	return strings.HasPrefix(capability, "working_set.") || strings.HasPrefix(capability, "review_requested.") || strings.HasPrefix(capability, "all.")
 }
 
 func brokerCellByName(cells []loopholedecl.CallBrokerCell, name string) (loopholedecl.CallBrokerCell, bool) {
@@ -42,7 +42,7 @@ func isBrokerCellToken(cells []loopholedecl.CallBrokerCell, token string) bool {
 
 func brokerCellCeilingAllows(policy ReadableBrokerPolicy, table, cell string) bool {
 	for _, capability := range append(append([]string(nil), policy.Always...), policy.OnRequest...) {
-		if capability == table || capability == table+"."+cell || (table == "working_set" && (capability == "all" || capability == "all."+cell)) {
+		if capability == table || capability == table+"."+cell || ((table == "working_set" || table == "review_requested") && (capability == "all" || capability == "all."+cell)) {
 			return true
 		}
 	}
@@ -57,7 +57,7 @@ func scopedBrokerCellCeilingHolds(user *jsonx.OrderedMap, source, table, cell st
 	for _, t := range tables {
 		for _, list := range []string{"always", "on_request"} {
 			for _, capability := range stringList(readableValue(t.table, list)) {
-				if capability == table || capability == table+"."+cell || (table == "working_set" && (capability == "all" || capability == "all."+cell)) {
+				if capability == table || capability == table+"."+cell || ((table == "working_set" || table == "review_requested") && (capability == "all" || capability == "all."+cell)) {
 					return true
 				}
 			}
@@ -69,7 +69,7 @@ func scopedBrokerCellCeilingHolds(user *jsonx.OrderedMap, source, table, cell st
 func scopedBrokerCellCeilingAdmitting(ceilings []ReadableScopedCeiling, source string, target ReadableRepository, table, cell string) (ReadableScopedCeiling, string, bool) {
 	matches := func(list []string) bool {
 		for _, capability := range list {
-			if capability == table || capability == table+"."+cell || (table == "working_set" && (capability == "all" || capability == "all."+cell)) {
+			if capability == table || capability == table+"."+cell || ((table == "working_set" || table == "review_requested") && (capability == "all" || capability == "all."+cell)) {
 				return true
 			}
 		}
@@ -277,7 +277,7 @@ func expandCellAlwaysTokens(cells []loopholedecl.CallBrokerCell, tokens []string
 	}
 	for _, token := range tokens {
 		switch token {
-		case "working_set", "all":
+		case "working_set", "review_requested", "all":
 			for _, cell := range cells {
 				if !cell.IsRead() && slices.Contains(cell.Tables, token) {
 					add(token + "." + cell.Name)
@@ -402,7 +402,7 @@ func lowerBrokerCellRequests(plan *ReadableAllowancePlan, policy ReadableBrokerP
 
 func sliceContainsCellToken(list []string, table, cell string) bool {
 	for _, token := range list {
-		if token == table || token == table+"."+cell || (table == "working_set" && (token == "all" || token == "all."+cell)) {
+		if token == table || token == table+"."+cell || ((table == "working_set" || table == "review_requested") && (token == "all" || token == "all."+cell)) {
 			return true
 		}
 	}
@@ -421,9 +421,12 @@ func CellGateNote(g brokerscope.Grant) string {
 	table, cell, _ := strings.Cut(g.Cell, ".")
 	verb, noun := cellActionWords(cell)
 	what := verb + " " + noun
-	if table == "working_set" {
+	switch table {
+	case "working_set":
 		what += " among the items the agent created"
-	} else {
+	case "review_requested":
+		what += " among the PRs where your review is requested"
+	default:
 		what += " anywhere in the repository"
 	}
 	switch g.Value {

@@ -3,6 +3,7 @@ package ghbroker
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -232,6 +233,98 @@ func (b *Broker) readIssue(ctx context.Context, fs *factSession, t writeTarget) 
 	s.Closed = obj.State == "closed" && !s.Merged
 	s.Title, s.Opener = obj.Title, obj.User.Login
 	return s, nil
+}
+
+type prReviewState struct {
+	Number             int
+	Merged             bool
+	Closed             bool
+	RequestedReviewers []string
+}
+
+func (p prReviewState) hasRequestedReviewer(login string) bool {
+	for _, r := range p.RequestedReviewers {
+		if strings.EqualFold(r, login) {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *Broker) readPRRequestedReviewers(ctx context.Context, fs *factSession, t writeTarget) (prReviewState, error) {
+	var obj struct {
+		Number             int    `json:"number"`
+		State              string `json:"state"`
+		Merged             bool   `json:"merged"`
+		RequestedReviewers []struct {
+			Login string `json:"login"`
+		} `json:"requested_reviewers"`
+	}
+	if err := b.factRead(ctx, fs, t.Repo, "repos/"+t.Repo+"/pulls/"+strconv.Itoa(t.Number), &obj); err != nil {
+		if isFactLimitErr(err) || isFactWithheldErr(err) {
+			return prReviewState{}, err
+		}
+		if err.Error() == "unreadable answer" {
+			return prReviewState{}, errors.New("unreadable pull request")
+		}
+		return prReviewState{}, err
+	}
+	if obj.Number != t.Number {
+		return prReviewState{}, errors.New("unreadable pull request")
+	}
+	out := prReviewState{
+		Number: obj.Number,
+		Merged: obj.Merged,
+		Closed: obj.State == "closed" && !obj.Merged,
+	}
+	for _, r := range obj.RequestedReviewers {
+		if r.Login != "" {
+			out.RequestedReviewers = append(out.RequestedReviewers, r.Login)
+		}
+	}
+	return out, nil
+}
+
+func (b *Broker) activeLogin(ctx context.Context, fs *factSession) (string, error) {
+	if fs != nil && fs.loginLoaded {
+		return fs.login, fs.loginErr
+	}
+	var login string
+	var err error
+	if b.runner != nil {
+		acct, acctErr := b.runner.ActiveAccount()
+		if acctErr != nil {
+			err = acctErr
+		} else {
+			login = acct.Login
+		}
+	} else {
+		raw, rawErr := b.hostReadRaw(ctx, []string{"auth", "status", "--hostname", "github.com", "--active", "--json", "hosts"})
+		if rawErr != nil {
+			err = rawErr
+		} else {
+			var doc struct {
+				Hosts map[string][]struct {
+					Active bool   `json:"active"`
+					Login  string `json:"login"`
+				} `json:"hosts"`
+			}
+			if jErr := json.Unmarshal(raw, &doc); jErr != nil {
+				err = jErr
+			} else {
+				for _, e := range doc.Hosts["github.com"] {
+					if e.Active {
+						login = e.Login
+						break
+					}
+				}
+			}
+		}
+	}
+	if fs != nil {
+		fs.loginLoaded, fs.login, fs.loginErr = true, login, err
+	}
+	return login, err
 }
 
 // coveredWrite runs the write when a user grant, a working-set entry or a timed grant covers

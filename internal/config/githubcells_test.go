@@ -268,3 +268,22 @@ func TestGitHubCellsTrueAboveCeilingIsSkippedAndReported(t *testing.T) {
 		t.Fatalf("unexpected yolo check skipped message:\n%s", msg)
 	}
 }
+
+func TestGitHubCellsReviewRequestedTableLowersAndRespectsCeiling(t *testing.T) {
+	user := "packs = [\"github\"]\n[allow.github]\nalways = [\"read\"]\non_request = [\"review_requested.comment_prs\", \"review_requested.edit_prs\"]\n"
+	project := "[requests.github.review_requested]\ncomment_prs = true\nedit_prs = true\napprove_prs = true\n"
+	check := githubCellsCheck(t, user, project, "")
+	if check.Fatal != nil {
+		t.Fatalf("unexpected fatal: %v", check.Fatal)
+	}
+	grants := check.Sources[0].Grants
+	if !containsGrant(grants, brokerscope.Grant{Kind: brokerscope.KindCell, Repo: "github.com/acme/app", Cell: "review_requested.comment_prs", Value: "true"}) {
+		t.Fatalf("missing review_requested.comment_prs grant in %v", grants)
+	}
+	if !containsGrant(grants, brokerscope.Grant{Kind: brokerscope.KindCell, Repo: "github.com/acme/app", Cell: "review_requested.edit_prs", Value: "true"}) {
+		t.Fatalf("missing review_requested.edit_prs grant in %v", grants)
+	}
+	if containsGrant(grants, brokerscope.Grant{Kind: brokerscope.KindCell, Repo: "github.com/acme/app", Cell: "review_requested.approve_prs", Value: "true"}) {
+		t.Fatalf("unallowed review_requested.approve_prs should not be granted: %v", grants)
+	}
+}

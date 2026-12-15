@@ -117,7 +117,7 @@ func workspaceBrokerGrants(cfg *jsonx.OrderedMap, workspace string, declarations
 		}
 		if table != nil {
 			for _, capability := range table.Keys() {
-				if len(d.Brokered.Cells) > 0 && (capability == "working_set" || capability == "all") {
+				if len(d.Brokered.Cells) > 0 && (capability == "working_set" || capability == "review_requested" || capability == "all") {
 					if cellMap, ok := asMap(readableValue(table, capability)); ok {
 						for _, cellName := range cellMap.Keys() {
 							if valStr, ok := cellGrantValueString(readableValue(cellMap, cellName)); ok {
@@ -173,7 +173,7 @@ func workspaceBrokerGrants(cfg *jsonx.OrderedMap, workspace string, declarations
 					continue
 				}
 				for _, capability := range asked.Keys() {
-					if len(d.Brokered.Cells) > 0 && (capability == "working_set" || capability == "all") {
+					if len(d.Brokered.Cells) > 0 && (capability == "working_set" || capability == "review_requested" || capability == "all") {
 						if cellMap, ok := asMap(readableValue(asked, capability)); ok {
 							for _, cellName := range cellMap.Keys() {
 								if valStr, ok := cellGrantValueString(readableValue(cellMap, cellName)); ok {

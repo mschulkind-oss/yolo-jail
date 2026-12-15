@@ -618,7 +618,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		for _, key := range table.Keys() {
 			path := "requests." + name + "." + key
 			value := readableValue(table, key)
-			if len(policy.Cells) > 0 && (key == "working_set" || key == "all") {
+			if len(policy.Cells) > 0 && (key == "working_set" || key == "review_requested" || key == "all") {
 				if err := validateBrokerCellTable(path, name, key, value, policy, input.WorkspaceOrigins, input.User, selected[policy.Pack], "", "", "", cellValues, &plan); err != nil {
 					return plan, err
 				}

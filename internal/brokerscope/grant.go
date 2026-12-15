@@ -522,10 +522,11 @@ func ParseGrant(s string) (Grant, bool) {
 }
 
 // ValidGrantCell reports whether s is a cell path a `cell` grant can carry:
-// `working_set.<cell>` or `all.<cell>`, where `<cell>` is a lowercase identifier (`[a-z][a-z0-9_-]*`).
+// ValidGrantCell reports whether s is a well-formed cell grant path:
+// `working_set.<cell>`, `review_requested.<cell>`, or `all.<cell>`, where `<cell>` is a lowercase identifier (`[a-z][a-z0-9_-]*`).
 func ValidGrantCell(s string) bool {
 	table, cell, ok := strings.Cut(s, ".")
-	if !ok || (table != "working_set" && table != "all") || cell == "" || len(cell) > 64 {
+	if !ok || (table != "working_set" && table != "review_requested" && table != "all") || cell == "" || len(cell) > 64 {
 		return false
 	}
 	if cell[0] < 'a' || cell[0] > 'z' {

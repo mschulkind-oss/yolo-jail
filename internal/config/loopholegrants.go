@@ -305,11 +305,11 @@ func loopholeCeilingOf(allow *jsonx.OrderedMap, d LoopholeGrantDeclaration, orig
 	return read, nil
 }
 
-// isCallBrokerCellToken is a call-broker ceiling entry, `working_set.<cell>` or `all.<cell>`,
+// isCallBrokerCellToken is a call-broker ceiling entry, `working_set.<cell>`, `review_requested.<cell>`, or `all.<cell>`,
 // as `yolo allow <source> on_request <table>.<cell>` writes it.
 func isCallBrokerCellToken(token string) bool {
 	table, cell, ok := strings.Cut(token, ".")
-	return ok && (table == "working_set" || table == "all") && callBrokerCellNameRE.MatchString(cell)
+	return ok && (table == "working_set" || table == "review_requested" || table == "all") && callBrokerCellNameRE.MatchString(cell)
 }
 
 var callBrokerCellNameRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)

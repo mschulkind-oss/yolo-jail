@@ -405,7 +405,7 @@ func cellLaunchLines(label string, cells []loopholedecl.CallBrokerCell, repos []
 		if len(kinds) > 0 {
 			parts = append(parts, strings.Join(kinds, ", "))
 		}
-		for _, table := range []string{"working_set", "all"} {
+		for _, table := range []string{"working_set", "review_requested", "all"} {
 			var items []string
 			for _, cell := range cells {
 				if cell.IsRead() || !slices.Contains(cell.Tables, table) {
