@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 )
 
 // workspaceLock is a held exclusive flock on a lock file (the per-workspace race
@@ -271,6 +272,44 @@ func TryWorkspaceLaunchLockFor(cname string) (func(), bool) {
 		return func() {}, false
 	}
 	return lock.Close, true
+}
+
+// waitForConcurrentLaunch checks whether another process already holds cname's
+// workspace launch lock before this launch runs pack refresh, pack staging, or
+// fork-build checks. When contended, it prints the waiting notice immediately and
+// blocks until the in-progress launch releases the lock, then drops its own hold
+// so container launches can immediately take the warm-attach fast path and
+// macos-user launches do not compete with the active launch's overlay build.
+//
+// When the lock is uncontended, this returns immediately without emitting spans
+// or holding the lock across staging (preserving TestStagingTakesNoLaunchLock).
+func (o *Options) waitForConcurrentLaunch(cname string) {
+	if o.launchLock != nil && !o.launchLock.isClosed() {
+		return
+	}
+	path := launchLockPath(cname)
+	if heldLaunchLocks.lookup(path) != nil {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return
+	}
+	out := o.pr(o.Stderr)
+	var waitSp *perf.Span
+	lock, err := acquireWorkspaceLock(path, o.Workspace, lockNotices{
+		warn: func(msg string) { out.printf("[dim]Warning: %s[/dim]", msg) },
+		waiting: func(msg string) {
+			o.launchLockWaited = true
+			waitSp = o.Perf.Span("launch.wait_concurrent_launch")
+			out.printf("[bold cyan]%s[/bold cyan]", msg)
+		},
+	})
+	if waitSp != nil {
+		waitSp.End()
+	}
+	if err == nil {
+		lock.Close()
+	}
 }
 
 // holdLaunchLock takes the per-workspace launch lock for this launch, unless it already holds

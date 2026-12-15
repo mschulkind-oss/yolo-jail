@@ -513,6 +513,9 @@ func Run(opts Options) (rc int) {
 	// (herdragent.go's WHEN); this defer covers every other return.
 	o.herdr = &herdrPane{}
 	defer o.releaseHerdrAgent()
+	if !o.DryRun {
+		o.waitForConcurrentLaunch(cname)
+	}
 	var staged stagedPacks
 	if fastStaged, diff, ok := o.tryFastWarmAttachPacks(cname, rt); ok {
 		staged = fastStaged
