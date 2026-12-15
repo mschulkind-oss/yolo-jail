@@ -164,7 +164,7 @@ func TestHostRendersFoldAGatedOverlayThroughTheProfileKeysDefault(t *testing.T) 
 				t.Errorf("the key's default did not gate the overlay in at host apply:\n%s", data)
 			}
 		})
-		t.Run(name+"/yolo config render --setup host-self", func(t *testing.T) {
+		t.Run(name+"/yolo surface render --setup host-self", func(t *testing.T) {
 			gatedFixture(t, sel, packs)
 			t.Chdir(t.TempDir())
 			rc, out, errs := runSurfaceVerb(t, "render", "acme/settings", "--setup", "host-self")

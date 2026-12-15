@@ -126,13 +126,13 @@ func TestCapturedEditRecordsNameKeysNotValues(t *testing.T) {
 	surfaces := []manifest.Surface{{Agent: "claude", Name: "settings", Path: "~/.claude/settings.json"},
 		{Agent: "pi", Name: "settings", Path: "~/.pi/agent/settings.json"}}
 	got := capturedEditRecords(root, surfaces, "re-applied on every boot",
-		func(slug string) string { return "yolo config reset " + slug })
+		func(slug string) string { return "yolo surface reset " + slug })
 	if len(got) != 1 {
 		t.Fatalf("records = %q, want one (pi's overlay is empty)", got)
 	}
 	want := "captured edits: claude/settings (~/.claude/settings.json), re-applied on every boot: " +
 		"ultracode=true, apiKeyHelper (string), theme (removed), permissions.ask (list); " +
-		"`yolo config reset claude/settings` discards them"
+		"`yolo surface reset claude/settings` discards them"
 	if got[0] != want {
 		t.Errorf("record:\n got %s\nwant %s", got[0], want)
 	}
@@ -199,7 +199,7 @@ func TestTheLaunchLogRecordsTheLaunchsArchaeology(t *testing.T) {
 		"(no previous launch recorded)\n",
 		"  captured edits: mise/config",
 		"settings.experimental=true, env.API_TOKEN (string)",
-		"`yolo config reset mise/config` discards them",
+		"`yolo surface reset mise/config` discards them",
 	} {
 		if !strings.Contains(first, want) {
 			t.Errorf("the first launch's log lacks %q:\n%s", want, first)

@@ -76,12 +76,12 @@ the *inputs*, not the output.
 Find out what is generated and how, before editing anything in `~`:
 
 ```
-yolo config ls                      # every composed file, its mode, and its source
-yolo config render <agent> --explain   # which layer each key came from
-yolo config diff <agent>            # your in-jail edits vs what yolo generated
+yolo surface ls                      # every composed file, its mode, and its source
+yolo surface render <agent> --explain   # which layer each key came from
+yolo surface diff <agent>            # your in-jail edits vs what yolo generated
 ```
 
-The `MODE` column in `yolo config ls` is the part that decides whether your edit
+The `MODE` column in `yolo surface ls` is the part that decides whether your edit
 survives. There are four values and every one of them means something different
 for your edit:
 
@@ -93,7 +93,7 @@ for your edit:
 - **rmw** — the file is the AGENT'S, and yolo only asserts its own managed keys
   into it at boot, filling defaults where they are absent and preserving
   everything else. So your edit survives *unless* it touches a key yolo manages.
-  This is the mode `~/.claude.json` is in, which is why `yolo config render` has
+  This is the mode `~/.claude.json` is in, which is why `yolo surface render` has
   nothing to show for it: there is no layer fold, so there is no preview.
 - **unrendered** — yolo does not compose this file at all; the agent owns it.
 
@@ -101,7 +101,7 @@ To make a change that *persists and is legible*, change the input instead: an MC
 server belongs in `mcp_servers`, an LSP in `lsp_servers`, and an arbitrary host
 file you want composed into the jail belongs in `host_files` (user config only —
 `yolo config-ref` has the shape). If you edited a composed file and want to undo
-it, `yolo config reset <agent>` discards the captured edits.
+it, `yolo surface reset <agent>` discards the captured edits.
 
 ## Six things agents reliably get wrong
 
@@ -214,7 +214,7 @@ does **not** project those files into `/home/agent/` inside the jail.
 - Inside the jail, `/home/agent/.pi` (and similar agent state directories) is an isolated
   per-workspace overlay (`<workspace>/.yolo/setups/<setup>/home/pi` for this launch's setup), not your host home.
 - Agent configs and briefings in the jail are composed exclusively by **YOLO packs**
-  and the config layering system (`yolo config ls`).
+  and the config layering system (`yolo surface ls`).
 - If you need agent-specific rules or briefings, choose among the three supported paths:
   1. **Pack Briefing Slot (`to`)** (Global: Host + Jails) — declare
      `[[briefing]]` with `to = "pi/briefing"` (or a list `to = ["claude/briefing", "pi/briefing"]`)

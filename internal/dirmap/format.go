@@ -163,7 +163,7 @@ func FormatPackMap(rep Report) string {
 			fmt.Fprintf(&b, "Warning: %s\n", w)
 		}
 		if rr.Wipe.JailPrismNote {
-			b.WriteString("Note: captured edits in <workspace>/.yolo/prism apply again at next boot (`yolo config reset` clears them).\n")
+			b.WriteString("Note: captured edits in <workspace>/.yolo/prism apply again at next boot (`yolo surface reset` clears them).\n")
 		}
 		if rr.Wipe.HasTransient {
 			fmt.Fprintf(&b, "Stop %s first: lock directories and temp files are live while it runs.\n", rr.Pack)

@@ -429,3 +429,20 @@ func TestCaptureRetiresKeysConvergedWithDeclaredLayers(t *testing.T) {
 		t.Errorf("live edit myEdit missing from overlay:\n%s", data)
 	}
 }
+
+func TestSurfaceDiffPrintsSurfaceResetHint(t *testing.T) {
+	tgt, dir := withSidecarDir(t)
+	writeSidecar(t, dir, "claude", "settings", `{"theme":"dark"}`, `{"theme":"light"}`)
+
+	var out bytes.Buffer
+	if rc := configDiff(tgt, []string{"claude/settings"}, &out, io.Discard, false); rc != 0 {
+		t.Fatalf("configDiff rc=%d\n%s", rc, out.String())
+	}
+	got := out.String()
+	if !strings.Contains(got, "Discard them with: yolo surface reset claude/settings") {
+		t.Errorf("configDiff output missing updated surface reset hint:\n%s", got)
+	}
+	if strings.Contains(got, "yolo config reset") {
+		t.Errorf("configDiff output still contains stale yolo config reset hint:\n%s", got)
+	}
+}

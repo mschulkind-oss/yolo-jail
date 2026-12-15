@@ -1286,7 +1286,7 @@ func (lc *listCapture) notesFor(base Inputs, overlay any) []string {
 		}
 		notes = append(notes, fmt.Sprintf("%s: a captured in-jail deletion or non-array edit at %s "+
 			"replaces the whole list, so the config-list entries for it are masked — "+
-			"`yolo config reset %s` discards the capture", id, p, id))
+			"`yolo surface reset %s` discards the capture", id, p, id))
 	}
 	return notes
 }

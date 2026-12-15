@@ -106,8 +106,8 @@ func (c *surfaceContribs) providerKeyLeaves() []agentcfg.OwnedLeaf {
 func noteProviderKeyDrops(e *Env, surface manifest.Surface, drops []agentcfg.OwnedDrop) {
 	for _, d := range drops {
 		e.warn(fmt.Sprintf("%s: yolo did not keep your earlier change %s = %s in %s, because %s's "+
-			"provider decides that key. `yolo config diff %s` shows the changes yolo kept. "+
-			"`yolo config reset %s` discards them all.", surface.Agent+"/"+surface.Name,
+			"provider decides that key. `yolo surface diff %s` shows the changes yolo kept. "+
+			"`yolo surface reset %s` discards them all.", surface.Agent+"/"+surface.Name,
 			pointerLabel(d.Pointer), logValue(pointerLabel(d.Pointer), d.Value), surface.Path,
 			surface.Agent, surface.Agent, surface.Agent))
 	}
@@ -203,7 +203,7 @@ func switchSource(s manifest.Surface, pointer string, hostBytes []byte, contribs
 	if _, ok := lookupPointer(agentcfg.DecodeSurfaceObject(s.Codec, hostBytes), pointer); ok {
 		return "from your own host copy of " + s.Path + ", which yolo leaves alone"
 	}
-	return "from a layer `yolo config diff " + s.Agent + "` names"
+	return "from a layer `yolo surface diff " + s.Agent + "` names"
 }
 
 // switchRemedy is the second fix the line offers, worded for the layer the switch came from.
@@ -214,7 +214,7 @@ func switchRemedy(s manifest.Surface, pointer string, hostBytes []byte, contribs
 	if _, ok := lookupPointer(agentcfg.DecodeSurfaceObject(s.Codec, hostBytes), pointer); ok {
 		return "remove " + pointerLabel(pointer) + " from your host " + s.Path
 	}
-	return "run `yolo config reset " + s.Agent + "` and restart the jail"
+	return "run `yolo surface reset " + s.Agent + "` and restart the jail"
 }
 
 // overlaySetting is the first contributing pack whose config-overlay holds a value at pointer,

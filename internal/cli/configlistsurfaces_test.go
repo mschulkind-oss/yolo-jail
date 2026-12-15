@@ -273,7 +273,7 @@ func TestConfigLsReportsCapturedListState(t *testing.T) {
 		t.Fatalf("ls rc=%d\n%s%s", rc, out, errw)
 	}
 	if !hasLine(out, "/packages", "kilo (1 entry)", "a captured in-jail edit replaces this array",
-		"yolo config reset pi/settings") {
+		"yolo surface reset pi/settings") {
 		t.Errorf("the captured replacement is not said:\n%s", out)
 	}
 	if !hasLine(out, "2 added and 1 removed in-jail") {

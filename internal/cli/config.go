@@ -143,7 +143,7 @@ func configRunW(args []string, out, errw io.Writer) int {
 	verb := args[0]
 	switch verb {
 	case "ls", "render", "diff", "reset", "promote", "capture":
-		fmt.Fprintf(errw, "yolo config %s: this command is now yolo surface %s. Run `yolo surface %s` instead.\n", verb, verb, verb)
+		fmt.Fprintf(errw, "yolo surface %s: this command is now yolo surface %s. Run `yolo surface %s` instead.\n", verb, verb, verb)
 		return 2
 	case "check":
 		return runConfigCheck(args[1:], out, errw)
@@ -168,7 +168,7 @@ func configRunW(args []string, out, errw io.Writer) int {
 	}
 	t, refusal := resolveConfigTarget(setupName)
 	if refusal != "" {
-		fmt.Fprintf(errw, "yolo config %s: %s\n", verb, refusal)
+		fmt.Fprintf(errw, "yolo surface %s: %s\n", verb, refusal)
 		return 1
 	}
 	fmt.Fprintln(errw, t.disclosure())
@@ -412,21 +412,21 @@ func configRender(t configTarget, args []string, out, errw io.Writer, color bool
 		case a == "--explain":
 			explain = true
 		case a == "--surface" || strings.HasPrefix(a, "--surface="):
-			fmt.Fprintln(errw, "yolo config render: --surface was removed. Name the file as <agent>/<file> instead, such as pi/settings.")
+			fmt.Fprintln(errw, "yolo surface render: --surface was removed. Name the file as <agent>/<file> instead, such as pi/settings.")
 			return 2
 		case strings.HasPrefix(a, "-"):
-			fmt.Fprintf(errw, "yolo config render: unknown flag %q\n\n%s\n", a, surfaceUsage)
+			fmt.Fprintf(errw, "yolo surface render: unknown flag %q\n\n%s\n", a, surfaceUsage)
 			return 2
 		default:
 			if identity != "" {
-				fmt.Fprintf(errw, "yolo config render: unexpected argument %q after %q. Name one agent or one <agent>/<file>.\n", a, identity)
+				fmt.Fprintf(errw, "yolo surface render: unexpected argument %q after %q. Name one agent or one <agent>/<file>.\n", a, identity)
 				return 2
 			}
 			identity = a
 		}
 	}
 	if identity == "" {
-		fmt.Fprintf(errw, "yolo config render: this needs an agent, such as 'yolo config render pi'.\n\n%s\n", surfaceUsage)
+		fmt.Fprintf(errw, "yolo surface render: this needs an agent, such as 'yolo surface render pi'.\n\n%s\n", surfaceUsage)
 		return 2
 	}
 	agent, surface, rc := parseSurfaceIdentity("render", identity, errw)
@@ -451,7 +451,7 @@ func configRender(t configTarget, args []string, out, errw io.Writer, color bool
 				names = append(names, s.Agent)
 			}
 		}
-		fmt.Fprintf(errw, "yolo config render: yolo manages no config files for agent %q. The agents it knows are %s.\n", agent, strings.Join(names, ", "))
+		fmt.Fprintf(errw, "yolo surface render: yolo manages no config files for agent %q. The agents it knows are %s.\n", agent, strings.Join(names, ", "))
 		return 1
 	}
 	if surface != "" {
@@ -463,7 +463,7 @@ func configRender(t configTarget, args []string, out, errw io.Writer, color bool
 			}
 		}
 		if !found {
-			fmt.Fprintf(errw, "yolo config render: yolo does not manage a config file named %q for %q. Run `yolo surface ls` to list the ones it does.\n", surface, agent)
+			fmt.Fprintf(errw, "yolo surface render: yolo does not manage a config file named %q for %q. Run `yolo surface ls` to list the ones it does.\n", surface, agent)
 			return 1
 		}
 	}
@@ -495,13 +495,13 @@ func configRender(t configTarget, args []string, out, errw io.Writer, color bool
 			if surface != "" {
 				// Explicitly asked for by name: say why nothing came out, rather than
 				// printing silence.
-				fmt.Fprintf(errw, "yolo config render: %s/%s has nothing to render. "+
+				fmt.Fprintf(errw, "yolo surface render: %s/%s has nothing to render. "+
 					"The agent owns %s, and yolo only sets individual keys in it at boot.\n", s.Agent, s.Name, s.Path)
 			}
 			continue
 		}
 		if err := renderSurface(t, s, contribs, explain, out, color); err != nil {
-			fmt.Fprintf(errw, "yolo config render: %s/%s: %v\n", s.Agent, s.Name, err)
+			fmt.Fprintf(errw, "yolo surface render: %s/%s: %v\n", s.Agent, s.Name, err)
 			rc = 1
 		}
 	}
@@ -619,14 +619,14 @@ func renderSurface(t configTarget, s manifest.Surface, contribs *packoverlay.Ove
 func renderContributions(t configTarget, errw io.Writer) *packoverlay.OverlaySet {
 	packs, unresolved := configuredPacksForInspection()
 	if len(unresolved) > 0 {
-		fmt.Fprintf(errw, "yolo config render: could not resolve %s, so any "+
+		fmt.Fprintf(errw, "yolo surface render: could not resolve %s, so any "+
 			"config-overlay or config-list they declare is missing from this preview.\n",
 			describeUnresolved(unresolved))
 	}
 	set := packoverlay.Collect(packs, render.ProfileFor(t.notch).AgentAutonomy,
 		overlayGateProfiles(t.notch, packs))
 	for _, prob := range set.Problems {
-		fmt.Fprintf(errw, "yolo config render: this preview leaves out %s. A launch refuses it.\n", prob)
+		fmt.Fprintf(errw, "yolo surface render: this preview leaves out %s. A launch refuses it.\n", prob)
 	}
 	return set
 }
@@ -701,7 +701,7 @@ func listReplacer(layer string) string {
 	case "computed":
 		return "the computed layer"
 	case "overlay":
-		return "a captured in-jail edit (yolo config reset discards it)"
+		return "a captured in-jail edit (yolo surface reset discards it)"
 	default:
 		return layer
 	}

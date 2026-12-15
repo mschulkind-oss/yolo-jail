@@ -68,7 +68,7 @@ func TestConfigLsStatesTheCaptureCeiling(t *testing.T) {
 	if rc := configLs(tgt, []string{"--all"}, &out, &errw, false); rc != 0 {
 		t.Fatalf("configLs rc=%d, stderr=%s", rc, errw.String())
 	}
-	assertCaptureCeiling(t, "yolo config ls", out.String())
+	assertCaptureCeiling(t, "yolo surface ls", out.String())
 }
 
 // TestConfigDiffStatesTheCaptureCeiling: the same clause closes the diff, where the user
@@ -81,7 +81,7 @@ func TestConfigDiffStatesTheCaptureCeiling(t *testing.T) {
 	if rc := configDiff(tgt, []string{"claude/settings"}, &out, &errw, false); rc != 0 {
 		t.Fatalf("configDiff rc=%d, stderr=%s", rc, errw.String())
 	}
-	assertCaptureCeiling(t, "yolo config diff", out.String())
+	assertCaptureCeiling(t, "yolo surface diff", out.String())
 }
 
 // TestApplySealedStatesTheCaptureCeiling: the refusal is the one of the three that carries

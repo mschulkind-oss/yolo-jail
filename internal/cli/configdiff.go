@@ -47,7 +47,7 @@ func surfaceArgs(cmd string, args []string, out, errw io.Writer) (agent, surface
 			writeSurfaceUsage(out, colorForWriter(out))
 			return "", "", false, 0
 		case a == "--surface" || strings.HasPrefix(a, "--surface="):
-			fmt.Fprintf(errw, "yolo config %s: --surface was removed. Name the file as <agent>/<file> instead, such as %s/settings.\n", cmd, firstNonFlag(args))
+			fmt.Fprintf(errw, "yolo surface %s: --surface was removed. Name the file as <agent>/<file> instead, such as %s/settings.\n", cmd, firstNonFlag(args))
 			return "", "", false, 2
 		case a == "--force":
 			// The escape hatch for the host-side write guard (below). Only meaningful
@@ -55,11 +55,11 @@ func surfaceArgs(cmd string, args []string, out, errw io.Writer) (agent, surface
 			// harmless otherwise.
 			force = true
 		case strings.HasPrefix(a, "-"):
-			fmt.Fprintf(errw, "yolo config %s: unknown flag %q\n\n%s\n", cmd, a, surfaceUsage)
+			fmt.Fprintf(errw, "yolo surface %s: unknown flag %q\n\n%s\n", cmd, a, surfaceUsage)
 			return "", "", false, 2
 		default:
 			if agent != "" {
-				fmt.Fprintf(errw, "yolo config %s: unexpected argument %q after agent %q. Name one agent.\n", cmd, a, agent)
+				fmt.Fprintf(errw, "yolo surface %s: unexpected argument %q after agent %q. Name one agent.\n", cmd, a, agent)
 				return "", "", false, 2
 			}
 			agent = a
@@ -94,7 +94,7 @@ func parseSurfaceIdentity(cmd, identity string, errw io.Writer) (agent, surface 
 	}
 	parts := strings.Split(identity, "/")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		fmt.Fprintf(errw, "yolo config %s: %q is not a valid file name. Use <agent>/<file>, with exactly one slash and a name on each side.\n", cmd, identity)
+		fmt.Fprintf(errw, "yolo surface %s: %q is not a valid file name. Use <agent>/<file>, with exactly one slash and a name on each side.\n", cmd, identity)
 		return "", "", 2
 	}
 	return parts[0], parts[1], 0
@@ -172,16 +172,16 @@ func refuseHostSideWrite(t configTarget, cmd string, force bool, errw io.Writer)
 		if config.HostManagementRetired() != "" {
 			state = "the retired `host_management: \"assert\"`, read as \"none\","
 		} else if _, declared, loadErr := config.HostManagementLoad(); loadErr != nil {
-			fmt.Fprintf(errw, "yolo config capture: nothing to capture into. %s\n",
+			fmt.Fprintf(errw, "yolo surface capture: nothing to capture into. %s\n",
 				config.HostManagementUnreadable(loadErr))
 			return true
 		} else if !declared {
 			state = "an unset `host_management` (\"none\")"
 		}
-		fmt.Fprintf(errw, "yolo config capture: nothing to capture into. Under %s yolo "+
+		fmt.Fprintf(errw, "yolo surface capture: nothing to capture into. Under %s yolo "+
 			"keeps no capture store for your real home, so an edit there stays in the file as "+
 			"you made it. To keep a store, run `%s`. "+
-			"To capture a jail's edits, run `yolo config capture` inside the jail that "+
+			"To capture a jail's edits, run `yolo surface capture` inside the jail that "+
 			"owns the workspace.\n",
 			state, config.HostManagementOwnCommand)
 		return true
@@ -192,7 +192,7 @@ func refuseHostSideWrite(t configTarget, cmd string, force bool, errw io.Writer)
 	if cmd == "reset" && t.notch == render.KindJail {
 		return refuseWhileJailRuns(t, cmd, errw)
 	}
-	fmt.Fprintf(errw, "yolo config %s: refusing to write, because these config files are in your real "+
+	fmt.Fprintf(errw, "yolo surface %s: refusing to write, because these config files are in your real "+
 		"home and not a jail's, so writing them could overwrite your own config. Run this "+
 		"inside the jail that owns the workspace. To write the host's files, run it again "+
 		"with --force.\n", cmd)
@@ -297,7 +297,7 @@ func configDiff(t configTarget, args []string, out, errw io.Writer, color bool) 
 	state, serr := t.storeState()
 	if state == storeUnreadable {
 		if !t.refusals.note(serr) {
-			fmt.Fprintf(errw, "yolo config diff: cannot read the capture store %s: %v\n",
+			fmt.Fprintf(errw, "yolo surface diff: cannot read the capture store %s: %v\n",
 				t.sidecarDir(), serr)
 		}
 		return 1
@@ -305,7 +305,7 @@ func configDiff(t configTarget, args []string, out, errw io.Writer, color bool) 
 	pr := richtext.Printer{W: out, Color: color}
 	surfaces := capturedSurfaces(t, agent, surface)
 	if len(surfaces) == 0 {
-		fmt.Fprintf(errw, "yolo config diff: yolo keeps no captured edits for agent %q%s.\n",
+		fmt.Fprintf(errw, "yolo surface diff: yolo keeps no captured edits for agent %q%s.\n",
 			agent, surfaceSuffix(surface))
 		return 1
 	}
@@ -347,7 +347,7 @@ func configDiff(t configTarget, args []string, out, errw io.Writer, color bool) 
 		return 0
 	}
 	pr.Printf("[dim]These values were captured from in-jail edits and outrank every layer but `computed` and `managed`.[/dim]")
-	pr.Printf("[dim]Discard them with: yolo config reset %s[/dim]", surfaceIdentity(agent, surface))
+	pr.Printf("[dim]Discard them with: yolo surface reset %s[/dim]", surfaceIdentity(agent, surface))
 	return 0
 }
 
@@ -583,7 +583,7 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 	}
 	surfaces := capturedSurfaces(t, agent, surface)
 	if len(surfaces) == 0 {
-		fmt.Fprintf(errw, "yolo config reset: yolo keeps no captured edits for agent %q%s.\n",
+		fmt.Fprintf(errw, "yolo surface reset: yolo keeps no captured edits for agent %q%s.\n",
 			agent, surfaceSuffix(surface))
 		return 1
 	}
@@ -620,7 +620,7 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 		if surf, ok := t.surfaceStateFile(s.Path); ok {
 			if err := surf.refuseLink("write"); err != nil {
 				if !t.refusals.note(err) {
-					fmt.Fprintf(errw, "yolo config reset: %s/%s: %v\n", s.Agent, s.Name, err)
+					fmt.Fprintf(errw, "yolo surface reset: %s/%s: %v\n", s.Agent, s.Name, err)
 				}
 				return 1
 			}
@@ -629,7 +629,7 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 		// malformed staged document cannot partially reset the surface.
 		if !t.hostOwned() {
 			if _, _, err := hostLayerFor(t, s); err != nil {
-				fmt.Fprintf(errw, "yolo config reset: %s/%s: %v\n", s.Agent, s.Name, err)
+				fmt.Fprintf(errw, "yolo surface reset: %s/%s: %v\n", s.Agent, s.Name, err)
 				return 1
 			}
 		}
@@ -647,7 +647,7 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 				removedAny = true
 			} else if !os.IsNotExist(err) {
 				if !t.refusals.note(err) {
-					fmt.Fprintf(errw, "yolo config reset: %s: %v\n", filepath.Base(f.path()), err)
+					fmt.Fprintf(errw, "yolo surface reset: %s: %v\n", filepath.Base(f.path()), err)
 				}
 				return 1
 			}
@@ -656,7 +656,7 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 			continue
 		}
 		logCaptureChange(overlayFile, s, "reset", overlayBefore, nil,
-			"removed by `yolo config reset`", t.sidecarFileMode())
+			"removed by `yolo surface reset`", t.sidecarFileMode())
 		// Ruling 1 / B1: also TRUNCATE the surface to its pure render.
 		//
 		// This is what makes reset survive adopt-on-first-migration. Deleting the two
@@ -672,7 +672,7 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 		baseline, note, err := truncateSurfaceToPureRender(t, s, owned)
 		if err != nil {
 			if !t.refusals.note(err) {
-				fmt.Fprintf(errw, "yolo config reset: %s/%s: %v\n", s.Agent, s.Name, err)
+				fmt.Fprintf(errw, "yolo surface reset: %s/%s: %v\n", s.Agent, s.Name, err)
 			}
 			return 1
 		}
@@ -686,7 +686,7 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 		// next render to infer one (OQ-CO7 D1). See reseedResetBaseline.
 		if err := reseedResetBaseline(t, lastRenderFile, baseline); err != nil {
 			if !t.refusals.note(err) {
-				fmt.Fprintf(errw, "yolo config reset: %s/%s: %v\n", s.Agent, s.Name, err)
+				fmt.Fprintf(errw, "yolo surface reset: %s/%s: %v\n", s.Agent, s.Name, err)
 			}
 			return 1
 		}
@@ -700,7 +700,7 @@ func configReset(t configTarget, args []string, out, errw io.Writer, color bool)
 		// re-seeded as the discard point: nothing of the discarded edits is left to capture.
 		reRendered, rerr := owned.rerender(pr, s)
 		if rerr != nil {
-			fmt.Fprintf(errw, "yolo config reset: %s/%s: the captured edits are discarded and the "+
+			fmt.Fprintf(errw, "yolo surface reset: %s/%s: the captured edits are discarded and the "+
 				"file holds its declared layers, but re-rendering the rest failed: %v. Run "+
 				"`yolo host apply --assert` to finish it.\n", s.Agent, s.Name, rerr)
 			return 1
@@ -967,10 +967,10 @@ func holdOwnedHostLock(t configTarget, cmd, what, identity string, errw io.Write
 	bool) {
 	lock := tryHostApplyLock(t.store.Home)
 	if lock == nil {
-		fmt.Fprintf(errw, "yolo config %s: %s, because another yolo process is writing this home right "+
-			"now (a `yolo host -- <agent>` launch's apply, or another `yolo config reset` or "+
+		fmt.Fprintf(errw, "yolo surface %s: %s, because another yolo process is writing this home right "+
+			"now (a `yolo host -- <agent>` launch's apply, or another `yolo surface reset` or "+
 			"`capture`), or yolo cannot take the lock under %s. Once it has finished, run "+
-			"`yolo config %s %s --setup host-self` again.\n", cmd, what,
+			"`yolo surface %s %s --setup host-self` again.\n", cmd, what,
 			prettyHomePath(t.store.Home, filepath.Dir(hostApplyLockPath(t.store.Home))), cmd,
 			identity)
 		return nil, false
@@ -1349,7 +1349,7 @@ func configCapture(t configTarget, args []string, out, errw io.Writer, color boo
 	}
 	surfaces := capturedSurfaces(t, agent, surface)
 	if len(surfaces) == 0 {
-		fmt.Fprintf(errw, "yolo config capture: yolo keeps no captured edits for agent %q%s.\n",
+		fmt.Fprintf(errw, "yolo surface capture: yolo keeps no captured edits for agent %q%s.\n",
 			agent, surfaceSuffix(surface))
 		return 1
 	}
@@ -1373,7 +1373,7 @@ func configCapture(t configTarget, args []string, out, errw io.Writer, color boo
 			n, declined, err := owned.capture(pr, t, s)
 			if err != nil {
 				if !t.refusals.note(err) {
-					fmt.Fprintf(errw, "yolo config capture: %s/%s: %v\n", s.Agent, s.Name, err)
+					fmt.Fprintf(errw, "yolo surface capture: %s/%s: %v\n", s.Agent, s.Name, err)
 				}
 				return 1
 			}
@@ -1390,7 +1390,7 @@ func configCapture(t configTarget, args []string, out, errw io.Writer, color boo
 		})
 		if err != nil {
 			if !t.refusals.note(err) {
-				fmt.Fprintf(errw, "yolo config capture: %s/%s: %v\n", s.Agent, s.Name, err)
+				fmt.Fprintf(errw, "yolo surface capture: %s/%s: %v\n", s.Agent, s.Name, err)
 			}
 			return 1
 		}
@@ -1406,7 +1406,7 @@ func configCapture(t configTarget, args []string, out, errw io.Writer, color boo
 			s.Agent, s.Name, n, plural(n, "key", "keys"))
 	}
 	if captured > 0 {
-		pr.Printf("[dim]`yolo config diff` now reflects the current files.[/dim]")
+		pr.Printf("[dim]`yolo surface diff` now reflects the current files.[/dim]")
 	}
 	if refused {
 		// The verb did not do what it was asked for at least one surface, and each line above
@@ -1706,7 +1706,7 @@ func (t configTarget) reportRefusals(cmd string, errw io.Writer, rc int, failed 
 		return rc
 	}
 	for _, err := range t.refusals.errs {
-		fmt.Fprintf(errw, "yolo config %s: %v\n", cmd, err)
+		fmt.Fprintf(errw, "yolo surface %s: %v\n", cmd, err)
 	}
 	t.refusals.errs, t.refusals.seen = nil, nil
 	if failed && rc == 0 {

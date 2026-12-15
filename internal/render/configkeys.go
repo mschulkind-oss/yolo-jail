@@ -144,7 +144,7 @@ var hostConfigKeys = map[string]keyCensusEntry{
 	"include_if_found":    {KeyHonored, "resolved by the loader into the user scope every host verb reads"},
 	"update_check":        {KeyHonored, "gates this machine's own update check"},
 	"store_maintenance":   {KeyHonored, "gates this machine's automatic store maintenance scheduler"},
-	"promotion_target": {KeyHonored, "where `yolo config promote`, a host-side command, writes " +
+	"promotion_target": {KeyHonored, "where `yolo surface promote`, a host-side command, writes " +
 		"captured settings"},
 	"shipped_skill_prefix": {KeyHonored, "`yolo host apply` delivers every skill yolo ships, " +
 		"built-in and shipped-pack alike, as `<prefix>-<skill>`"},
@@ -297,7 +297,7 @@ var hostYoloAccountConfigKeys = map[string]keyCensusEntry{
 	"profile":                 {KeyHonored, "launchChannel composes the selection above the dispatch, before the account plan is built"},
 	"profiles":                {KeyHonored, "launchChannel resolves the selection over user-declared profiles above the dispatch"},
 	"programs":                {KeyHonored, "the darwin bootstrap runs the catalog_installed_orphans step (bootsteps.go) for the account launch"},
-	"promotion_target":        {KeyHonored, "read host-side by `yolo config promote`, which is not Seatbelt-dependent"},
+	"promotion_target":        {KeyHonored, "read host-side by `yolo surface promote`, which is not Seatbelt-dependent"},
 	"providers":               {KeyHonored, "composedProviders composes the table the channel carries, above the dispatch"},
 	"provisioners":            {KeyHonored, "read host-side by `yolo check-deps`, `yolo host apply` and the host floor (config.ProvisionerOrder)"},
 	"prune":                   {KeyHonored, "the free-disk threshold `yolo check`'s disk section warns at, on this machine"},

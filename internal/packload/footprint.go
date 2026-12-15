@@ -1680,7 +1680,7 @@ func configCollisionReason(id string, packs, diverged []string) string {
 		"      set.<key> = <value>\n" +
 		"    (in a legacy pack.json, the same overlay is a `config-overlay` entry whose " +
 		"`config.managed` object holds your keys)\n" +
-		"    The defining pack's values still win a conflict. `yolo config diff " + agent +
+		"    The defining pack's values still win a conflict. `yolo surface diff " + agent +
 		"` shows which pack set each key.\n" +
 		"    Or remove one of these packs with `yolo pack remove <name>`."
 }

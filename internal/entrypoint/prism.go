@@ -813,7 +813,7 @@ func noteCapturedOverlay(e *Env, surface manifest.Surface, out *agentcfg.Statefu
 		if n == 1 {
 			unit = "key"
 		}
-		e.warn(fmt.Sprintf("%s: %d %s from captured in-jail edits (yolo config diff %s)",
+		e.warn(fmt.Sprintf("%s: %d %s from captured in-jail edits (yolo surface diff %s)",
 			surface.Path, n, unit, surface.Agent))
 	}
 	// The per-entry half: list entries an in-jail edit added or removed at a config-list
@@ -824,7 +824,7 @@ func noteCapturedOverlay(e *Env, surface manifest.Surface, out *agentcfg.Statefu
 		if n == 1 {
 			unit = "entry"
 		}
-		e.warn(fmt.Sprintf("%s: %d list %s from captured in-jail edits (yolo config diff %s)",
+		e.warn(fmt.Sprintf("%s: %d list %s from captured in-jail edits (yolo surface diff %s)",
 			surface.Path, n, unit, surface.Agent))
 	}
 }

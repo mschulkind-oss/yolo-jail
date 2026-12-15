@@ -496,7 +496,7 @@ func TestCaptureOverlayBootNotice(t *testing.T) {
 		t.Fatalf("boot 2: %v", err)
 	}
 	got := stderr.String()
-	for _, want := range []string{"~/.config/captured.json", "1 key from captured in-jail edits", "yolo config diff"} {
+	for _, want := range []string{"~/.config/captured.json", "1 key from captured in-jail edits", "yolo surface diff"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("boot notice missing %q:\n%s", want, got)
 		}

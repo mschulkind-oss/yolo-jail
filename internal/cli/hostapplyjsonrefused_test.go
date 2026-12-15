@@ -148,9 +148,9 @@ func TestHostApplyAssertWithJSONStillRefusesTheFlagWhereHostManagementRefuses(t 
 // and the text of msg before that clause.
 func promoteClause(t *testing.T, msg string) (before, clause string) {
 	t.Helper()
-	p := strings.Index(msg, "yolo config promote")
+	p := strings.Index(msg, "yolo surface promote")
 	if p < 0 {
-		t.Fatalf("the message does not name `yolo config promote`:\n%s", msg)
+		t.Fatalf("the message does not name `yolo surface promote`:\n%s", msg)
 	}
 	start := strings.LastIndexAny(msg[:p], "(;\n")
 	if s := strings.LastIndex(msg[:p], ". "); s > start {
@@ -176,7 +176,7 @@ func TestTheNoneRefusalNamesOwnBeforePromote(t *testing.T) {
 		msg := hostManagementRefusal(config.HostManagementNone, declared, nil)
 		before, clause := promoteClause(t, msg)
 		if !strings.Contains(before, `"own"`) {
-			t.Errorf("declared=%v: \"own\" is not named before `yolo config promote`:\n%s", declared, msg)
+			t.Errorf("declared=%v: \"own\" is not named before `yolo surface promote`:\n%s", declared, msg)
 		}
 		if strings.Contains(clause, "first") {
 			t.Errorf("declared=%v: the refusal still says to promote first, which finds nothing under "+

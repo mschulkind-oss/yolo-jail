@@ -504,7 +504,7 @@ func TestHostManagementRowFailsOnTheRetiredAssert(t *testing.T) {
 				`"assert" is RETIRED`,
 				`"none", the default`,
 				`"own" has yolo compose them whole`,
-				"`yolo config promote`",
+				"`yolo surface promote`",
 				"`yolo host apply --revert`",
 				filepath.Join(os.Getenv("HOME"), ".config", "yolo-jail", "config.jsonc"),
 			} {

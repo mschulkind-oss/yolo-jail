@@ -178,7 +178,7 @@ func TestStatefulListDeletionAndNonArrayAreWholeValue(t *testing.T) {
 			if !reflect.DeepEqual(m["packages"], tc.want) {
 				t.Fatalf("packages = %#v, want %#v", m["packages"], tc.want)
 			}
-			if len(out.ListNotes) == 0 || !strings.Contains(out.ListNotes[0], "yolo config reset pi/settings") {
+			if len(out.ListNotes) == 0 || !strings.Contains(out.ListNotes[0], "yolo surface reset pi/settings") {
 				t.Fatalf("no boot note for the masking capture: %v", out.ListNotes)
 			}
 		})

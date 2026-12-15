@@ -186,7 +186,7 @@ func TestTheSplitBrainReproductionNoLongerSwitchesClaudeOntoBedrock(t *testing.T
 		t.Errorf("the agent's own toggles must stay captured, got %v", ov)
 	}
 	for _, want := range []string{"did not keep your earlier change env.CLAUDE_CODE_USE_BEDROCK",
-		"claude's provider decides that key", "yolo config reset claude"} {
+		"claude's provider decides that key", "yolo surface reset claude"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("the boot must name the drop (%q):\n%s", want, stderr)
 		}

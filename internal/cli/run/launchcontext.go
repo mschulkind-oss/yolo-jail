@@ -715,7 +715,7 @@ func (o *Options) recordLaunchContext(cfg *jsonx.OrderedMap, packs []*packload.P
 		defer prism.Close()
 	}
 	for _, line := range capturedEditRecords(prism, launchSurfaces(packs), "re-applied on every boot",
-		func(slug string) string { return "yolo config reset " + slug }) {
+		func(slug string) string { return "yolo surface reset " + slug }) {
 		o.logRecord("%s", line)
 	}
 }

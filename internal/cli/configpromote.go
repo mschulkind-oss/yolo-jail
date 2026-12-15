@@ -134,7 +134,7 @@ func parsePromoteArgs(args []string, out, errw io.Writer) (promoteOptions, int) 
 	o.format = format
 	needsValue := func(i int, flag string) bool {
 		if i+1 >= len(args) {
-			fmt.Fprintf(errw, "yolo config promote: %s needs a value\n", flag)
+			fmt.Fprintf(errw, "yolo surface promote: %s needs a value\n", flag)
 			return false
 		}
 		return true
@@ -150,7 +150,7 @@ func parsePromoteArgs(args []string, out, errw io.Writer) (promoteOptions, int) 
 			writeSurfaceUsage(out, colorForWriter(out))
 			return o, 0
 		case a == "--surface" || strings.HasPrefix(a, "--surface="):
-			fmt.Fprintln(errw, "yolo config promote: --surface was removed. Name the file as <agent>/<file> instead, such as pi/settings.")
+			fmt.Fprintln(errw, "yolo surface promote: --surface was removed. Name the file as <agent>/<file> instead, such as pi/settings.")
 			return o, 2
 		case a == "--keys":
 			if !needsValue(i, a) {
@@ -190,11 +190,11 @@ func parsePromoteArgs(args []string, out, errw io.Writer) (promoteOptions, int) 
 		case a == promoteFlagAccept:
 			o.accept = true
 		case strings.HasPrefix(a, "-"):
-			fmt.Fprintf(errw, "yolo config promote: unknown flag %q\n\n%s\n", a, surfaceUsage)
+			fmt.Fprintf(errw, "yolo surface promote: unknown flag %q\n\n%s\n", a, surfaceUsage)
 			return o, 2
 		default:
 			if o.agent != "" {
-				fmt.Fprintf(errw, "yolo config promote: unexpected argument %q (agent already %q)\n",
+				fmt.Fprintf(errw, "yolo surface promote: unexpected argument %q (agent already %q)\n",
 					a, o.agent)
 				return o, 2
 			}
@@ -202,7 +202,7 @@ func parsePromoteArgs(args []string, out, errw io.Writer) (promoteOptions, int) 
 		}
 	}
 	if o.agent == "" {
-		fmt.Fprintf(errw, "yolo config promote: needs an agent (e.g. 'yolo config promote claude')\n\n%s\n",
+		fmt.Fprintf(errw, "yolo surface promote: needs an agent (e.g. 'yolo surface promote claude')\n\n%s\n",
 			surfaceUsage)
 		return o, 2
 	}
@@ -214,7 +214,7 @@ func parsePromoteArgs(args []string, out, errw io.Writer) (promoteOptions, int) 
 	if o.plan && o.accept {
 		// They are opposite instructions about the same run, and guessing which one the
 		// user meant is the one thing a verb that writes to a real home must not do.
-		fmt.Fprintf(errw, "yolo config promote: --plan and %s contradict — --plan writes "+
+		fmt.Fprintf(errw, "yolo surface promote: --plan and %s contradict — --plan writes "+
 			"nothing by definition. Drop one.\n", promoteFlagAccept)
 		return o, 2
 	}
@@ -222,7 +222,7 @@ func parsePromoteArgs(args []string, out, errw io.Writer) (promoteOptions, int) 
 		// The document is the PLAN's wire form ([OQ-RO4]'s split by posture, as `yolo host
 		// apply` takes it): the acting posture emits prose and an exit code, not a report a
 		// consumer might mistake for a dry run.
-		fmt.Fprintf(errw, "yolo config promote: --json is the PLAN's output — add --plan "+
+		fmt.Fprintf(errw, "yolo surface promote: --json is the PLAN's output — add --plan "+
 			"(a promotion that writes reports what it wrote, not a document).\n")
 		return o, 2
 	}
@@ -407,14 +407,14 @@ func buildPromotePlan(t configTarget, o promoteOptions, dest promoteDest, errw i
 		// The `user` pseudo-agent's surfaces are host_files slugs, not surface IDENTITIES,
 		// and a config-overlay contributes to an "agent/name" a pack owns. There is nothing
 		// for a promotion to target, so this refuses instead of inventing an identity.
-		fmt.Fprintf(errw, "yolo config promote: `user` files come from the host_files "+
+		fmt.Fprintf(errw, "yolo surface promote: `user` files come from the host_files "+
 			"config key and not from a pack, so no config-overlay can name them. Move the "+
 			"key in the host file itself, or declare it in a pack that owns the file.\n")
 		return plan, 2
 	}
 	surfaces := capturedSurfaces(t, o.agent, o.surface)
 	if len(surfaces) == 0 {
-		fmt.Fprintf(errw, "yolo config promote: yolo keeps no captured edits for agent %q%s.%s\n",
+		fmt.Fprintf(errw, "yolo surface promote: yolo keeps no captured edits for agent %q%s.%s\n",
 			o.agent, surfaceSuffix(o.surface), promoteNonCaptureHint(o.agent, o.surface))
 		return plan, 2
 	}
@@ -458,7 +458,7 @@ func buildPromotePlan(t configTarget, o promoteOptions, dest promoteDest, errw i
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		fmt.Fprintf(errw, "yolo config promote: --keys names %s that %s not captured for %s%s: %s\n",
+		fmt.Fprintf(errw, "yolo surface promote: --keys names %s that %s not captured for %s%s: %s\n",
 			plural(len(missing), "a key", "keys"), plural(len(missing), "is", "are"),
 			o.agent, surfaceSuffix(o.surface), strings.Join(missing, ", "))
 		return plan, 2
@@ -975,7 +975,7 @@ func buildPromotePlanDoc(plan promotePlan) promotePlanDoc {
 func emitPromoteDoc(plan promotePlan, out, errw io.Writer) int {
 	enc, err := json.MarshalIndent(buildPromotePlanDoc(plan), "", "  ")
 	if err != nil {
-		fmt.Fprintf(errw, "yolo config promote: encoding the plan failed: %v\n", err)
+		fmt.Fprintf(errw, "yolo surface promote: encoding the plan failed: %v\n", err)
 		return 1
 	}
 	fmt.Fprintln(out, string(enc))

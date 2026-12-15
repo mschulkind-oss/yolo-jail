@@ -42,7 +42,7 @@ func TestCaptureAndResetWriteTheCaptureLog(t *testing.T) {
 		t.Fatalf("reset rc=%d: %s", rc, errw.String())
 	}
 	data, _ = os.ReadFile(logPath)
-	if want := "claude/settings reset: - env.MY_SETTING (was \"1\"): removed by `yolo config reset`"; !strings.Contains(string(data), want) {
+	if want := "claude/settings reset: - env.MY_SETTING (was \"1\"): removed by `yolo surface reset`"; !strings.Contains(string(data), want) {
 		t.Errorf("capture.log is missing %q:\n%s", want, data)
 	}
 }

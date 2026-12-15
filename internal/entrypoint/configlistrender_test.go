@@ -219,7 +219,7 @@ func TestJailConfigListHigherLayersStillWin(t *testing.T) {
 	if got := packagesAt(t, e2.Home); got != nil {
 		t.Fatalf("a captured deletion lost to the list: %#v", got)
 	}
-	if !strings.Contains(errw.String(), "yolo config reset pi/settings") {
+	if !strings.Contains(errw.String(), "yolo surface reset pi/settings") {
 		t.Errorf("the masked list was not reported:\n%s", errw.String())
 	}
 }

@@ -81,7 +81,7 @@ func TestHostManagementAssertIsRefusedByName(t *testing.T) {
 	joined := strings.Join(errs, "\n")
 	for name, msg := range map[string]string{"HostManagementRetired": retired, "ValidateConfig": joined} {
 		for _, want := range []string{`"assert" is RETIRED`, `"none"`, `"own"`,
-			"yolo config promote", "yolo host apply --revert", userCfgPath} {
+			"yolo surface promote", "yolo host apply --revert", userCfgPath} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("%s's message does not say %q:\n%s", name, want, msg)
 			}
@@ -108,9 +108,9 @@ func TestHostManagementAssertIsRefusedByName(t *testing.T) {
 func TestTheRetirementMessageNamesOwnBeforePromote(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	msg := retiredHostManagementProblem()
-	p := strings.Index(msg, "yolo config promote")
+	p := strings.Index(msg, "yolo surface promote")
 	if p < 0 {
-		t.Fatalf("the message does not name `yolo config promote`:\n%s", msg)
+		t.Fatalf("the message does not name `yolo surface promote`:\n%s", msg)
 	}
 	// The clause naming promote: from the boundary before it (an opening parenthesis, a
 	// semicolon or a sentence end) to the one after (a closing parenthesis or a sentence end).
@@ -126,7 +126,7 @@ func TestTheRetirementMessageNamesOwnBeforePromote(t *testing.T) {
 		end = p + e
 	}
 	if !strings.Contains(msg[:start+1], `"own"`) {
-		t.Errorf("\"own\" is not named before `yolo config promote`:\n%s", msg)
+		t.Errorf("\"own\" is not named before `yolo surface promote`:\n%s", msg)
 	}
 	if clause := msg[start+1 : end]; strings.Contains(clause, "first") {
 		t.Errorf("the message still says to promote first, which finds nothing before an owned "+

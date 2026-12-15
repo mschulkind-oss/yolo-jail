@@ -63,7 +63,7 @@ func TestTwoPacksOneSurfaceCollidesNamingBoth(t *testing.T) {
 		"mode",                     // what silently changed
 		"\"stateful\"",             // from
 		"\"rmw\"",                  // to
-		"yolo config diff",         // where the provenance shows up afterwards
+		"yolo surface diff",        // where the provenance shows up afterwards
 		"only one pack may define", // the rule
 	} {
 		if !strings.Contains(got.Reason, want) {

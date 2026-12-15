@@ -217,7 +217,7 @@ var configKeys = map[string]Entry{
 		"(config.WorkspacePacksWire, config.EvaluateWorkspacePacks, docs/reference/workspace-packs.md WP-D3)"), "`workspace_packs`"),
 	"host_path":        hostSideKey("`yolo host`'s tool lookup (internal/hostpath)"),
 	"provisioners":     hostSideKey("`yolo check-deps`, `yolo host apply` and the host floor (config.ProvisionerOrder)"),
-	"promotion_target": hostSideKey("`yolo config promote`"),
+	"promotion_target": hostSideKey("`yolo surface promote`"),
 	"shipped_skill_prefix": everywhere(honored("read from user scope by the host when it stages "+
 		"skills (config.ShippedSkillPrefix, in hostskills.PackLayer and jailcontent's built-in "+
 		"suite), above the backend's delivery of them"), "`shipped_skill_prefix`"),

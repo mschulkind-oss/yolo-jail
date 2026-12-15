@@ -59,7 +59,7 @@ func TestEveryConfigLsModeIsExplainedByABuiltinSkill(t *testing.T) {
 		// The bulleted definition, not a passing mention: that is the form the
 		// section uses and the form a reader looks for.
 		if !strings.Contains(body, "- **"+mode+"** —") {
-			t.Errorf("`yolo config ls` can print MODE %q and the configuring-the-jail "+
+			t.Errorf("`yolo surface ls` can print MODE %q and the configuring-the-jail "+
 				"skill does not define it. Every jail stages that skill, and its MODE "+
 				"list is the only place an agent learns whether a hand edit survives — "+
 				"add a `- **%s** — …` bullet beside the others.", mode, mode)

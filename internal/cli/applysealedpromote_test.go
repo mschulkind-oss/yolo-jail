@@ -47,8 +47,8 @@ func TestApplySealedNamesThePromoteVerb(t *testing.T) {
 
 	// BOTH EXITS, both runnable, both scoped to the surface the refusal named — a remedy
 	// the reader has to re-derive the arguments for is a remedy they will not take.
-	promote := "`yolo config promote " + s.Agent + "/" + s.Name + "`"
-	reset := "`yolo config reset " + s.Agent + "/" + s.Name + "`"
+	promote := "`yolo surface promote " + s.Agent + "/" + s.Name + "`"
+	reset := "`yolo surface reset " + s.Agent + "/" + s.Name + "`"
 	if !strings.Contains(got, promote) {
 		t.Errorf("the refusal does not name the promote command.\nwant substring: %s\ngot:\n%s",
 			promote, got)

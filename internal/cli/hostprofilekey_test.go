@@ -153,7 +153,7 @@ func TestEveryHostRenderRefusesTheRetiredUseProfilesKey(t *testing.T) {
 			rc := hostMain([]string{"--", "pi"}, &out, &errw, false, nil)
 			return rc, out.String() + errw.String()
 		},
-		"yolo config render --setup host-self": func() (int, string) {
+		"yolo surface render --setup host-self": func() (int, string) {
 			rc, out, errs := runSurfaceVerb(t, "render", "pi/settings", "--setup", "host-self")
 			return rc, out + errs
 		},

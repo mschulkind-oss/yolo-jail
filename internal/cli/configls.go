@@ -128,7 +128,7 @@ func configLs(t configTarget, args []string, out, errw io.Writer, color bool) (r
 		case a == "--all":
 			all = true
 		default:
-			fmt.Fprintf(errw, "yolo config ls: unknown argument %q\n\n%s\n", a, surfaceUsage)
+			fmt.Fprintf(errw, "yolo surface ls: unknown argument %q\n\n%s\n", a, surfaceUsage)
 			return 2
 		}
 	}

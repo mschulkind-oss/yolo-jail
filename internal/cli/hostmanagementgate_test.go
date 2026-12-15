@@ -106,7 +106,7 @@ func TestHostManagementNoneRefusesBothSpellings(t *testing.T) {
 			check := func(what, msg string) {
 				t.Helper()
 				for _, want := range []string{"host_management", `Set it to "own"`,
-					"yolo config promote", "yolo host apply --revert"} {
+					"yolo surface promote", "yolo host apply --revert"} {
 					if !strings.Contains(msg, want) {
 						t.Errorf("%s under %q refused without saying %q:\n%s", what, mode, want, msg)
 					}
@@ -215,7 +215,7 @@ func TestHostManagementRetiredAssertIsRefusedByName(t *testing.T) {
 			}
 			msg := errw.String()
 			for _, want := range []string{r.pfx + `host_management: "assert" is RETIRED`, `"none"`, `"own"`,
-				"yolo config promote", "yolo host apply --revert"} {
+				"yolo surface promote", "yolo host apply --revert"} {
 				if !strings.Contains(msg, want) {
 					t.Errorf("the refusal does not say %q:\n%s", want, msg)
 				}

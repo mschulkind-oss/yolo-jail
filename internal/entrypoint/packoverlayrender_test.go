@@ -299,7 +299,7 @@ func TestJailRenderAnnouncesAppliedOverlays(t *testing.T) {
 	})
 	report := errw.String()
 	for _, want := range []string{"acme/settings", "config-overlay keys from", "acme-fzf",
-		"yolo config diff acme"} {
+		"yolo surface diff acme"} {
 		if !strings.Contains(report, want) {
 			t.Errorf("applied-overlay notice missing %q (R3: an override must be legible):\n%s",
 				want, report)

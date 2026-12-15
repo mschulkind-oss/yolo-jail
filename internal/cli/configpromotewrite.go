@@ -98,13 +98,13 @@ func resolvePromoteDest(to string, errw io.Writer) (promoteDest, int) {
 		// [OQ-CO8]: out of scope as a DECISION, not a wait — and unbuildable besides (the
 		// workspace layer has no config key and no producer). Named rather than swept into
 		// "unknown destination", because a user who read the design will type it.
-		fmt.Fprintf(errw, "yolo config promote: `--to workspace` is not supported, because "+
+		fmt.Fprintf(errw, "yolo surface promote: `--to workspace` is not supported, because "+
 			"the workspace layer has no config key and nothing sets it, so there "+
 			"is no file to write. Use `--to local` (every jail and the host) or "+
 			"`--to pack:<name>`.\n")
 		return promoteDest{}, 1
 	default:
-		fmt.Fprintf(errw, "yolo config promote: unknown destination %q (want %s or %s<name>)\n",
+		fmt.Fprintf(errw, "yolo surface promote: unknown destination %q (want %s or %s<name>)\n",
 			to, promoteDestLocal, promoteDestPackPrefix)
 		return promoteDest{}, 2
 	}
@@ -118,7 +118,7 @@ func resolvePromoteDest(to string, errw io.Writer) (promoteDest, int) {
 // refused per contract, and the spelling keeps a message of its own — the shape a retired
 // spelling takes in this CLI — naming `--to local`, which reaches every jail and the host.
 func refuseRetiredPromoteHost(errw io.Writer) int {
-	fmt.Fprintf(errw, "yolo config promote: `--to host` is retired along with host_management "+
+	fmt.Fprintf(errw, "yolo surface promote: `--to host` is retired along with host_management "+
 		"\"assert\". It wrote a key into your real home's own file, which neither remaining value "+
 		"allows. \"none\" writes nothing there and \"own\" builds that file from your "+
 		"packs. Use `--to local` (every jail and the host) or `--to pack:<name>`.\n")
@@ -128,12 +128,12 @@ func refuseRetiredPromoteHost(errw io.Writer) int {
 // resolvePromotePack resolves `--to pack:<name>` against the configured packs.
 func resolvePromotePack(name string, errw io.Writer) (promoteDest, int) {
 	if name == "" {
-		fmt.Fprintf(errw, "yolo config promote: `--to %s` needs a pack name\n", promoteDestPackPrefix)
+		fmt.Fprintf(errw, "yolo surface promote: `--to %s` needs a pack name\n", promoteDestPackPrefix)
 		return promoteDest{}, 2
 	}
 	entries, err := config.LoadPacks(nil)
 	if err != nil {
-		fmt.Fprintf(errw, "yolo config promote: reading the configured packs: %v\n", err)
+		fmt.Fprintf(errw, "yolo surface promote: reading the configured packs: %v\n", err)
 		return promoteDest{}, 1
 	}
 	for _, e := range entries {
@@ -146,7 +146,7 @@ func resolvePromotePack(name string, errw io.Writer) (promoteDest, int) {
 			// content-addressed copy shared by every process of the build (packload.Embedded's
 			// contract), so a write there would be refused, or would edit yolo's file for every
 			// other process — and would vanish with the next build's tree either way.
-			fmt.Fprintf(errw, "yolo config promote: `%s` is a pack that yolo ships, and its manifest "+
+			fmt.Fprintf(errw, "yolo surface promote: `%s` is a pack that yolo ships, and its manifest "+
 				"is inside the yolo program, not a file on disk. Promote to `--to local` instead, whose "+
 				"config-overlay is applied after every shipped pack.\n", name)
 			return promoteDest{}, 1
@@ -156,7 +156,7 @@ func resolvePromotePack(name string, errw io.Writer) (promoteDest, int) {
 			// overwritten so much as abandoned: the next time the pin moves (a launch's hourly
 			// refresh of a branch, or an explicit install/update), resolution reads a
 			// different commit's tree and the edit silently stops applying.
-			fmt.Fprintf(errw, "yolo config promote: `%s` is a fetched pack (%s), so it is not "+
+			fmt.Fprintf(errw, "yolo surface promote: `%s` is a fetched pack (%s), so it is not "+
 				"your file to edit. yolo stores each fetched version by commit, so the next time "+
 				"its pin moves (a launch refreshing a branch, or `yolo pack install` or `yolo pack update`) "+
 				"the edit is silently left behind. Promote to `--to local`, or edit that pack "+
@@ -169,7 +169,7 @@ func resolvePromotePack(name string, errw io.Writer) (promoteDest, int) {
 	}
 	// A pack nothing selects renders nothing, so a key promoted there would be declared and
 	// still not reach any file — the silent non-delivery this verb exists to end.
-	fmt.Fprintf(errw, "yolo config promote: no configured pack named %q. A key declared in a "+
+	fmt.Fprintf(errw, "yolo surface promote: no configured pack named %q. A key declared in a "+
 		"pack that is not in `packs` would apply nowhere. Run `yolo pack ls` to list your packs.\n", name)
 	return promoteDest{}, 1
 }
@@ -185,7 +185,7 @@ func refusePromoteManifestForm(d promoteDest, errw io.Writer) int {
 	if _, err := os.Stat(jsonc); err != nil {
 		return 0
 	}
-	fmt.Fprintf(errw, "yolo config promote: %s is a `pack.jsonc`, and promote writes JSON. "+
+	fmt.Fprintf(errw, "yolo surface promote: %s is a `pack.jsonc`, and promote writes JSON. "+
 		"Rewriting it would strip its comments, and writing a `pack.json` beside it "+
 		"would be ignored, because yolo reads the .jsonc first.\n"+
 		"  Add the entry by hand, or rename the manifest to pack.json first.\n", jsonc)
@@ -235,7 +235,7 @@ func applyPromotion(plan promotePlan, o promoteOptions, pr richtext.Printer, err
 			return 0
 		}
 		them := plural(len(problems), "it", "them")
-		fmt.Fprintf(errw, "yolo config promote: refusing, because the destination %s (%s) has %s. "+
+		fmt.Fprintf(errw, "yolo surface promote: refusing, because the destination %s (%s) has %s. "+
 			"Every launch and `yolo host apply --assert` refuse the pack over %s, so a key "+
 			"declared there would apply nowhere. %s\n"+
 			"  Fix %s, run `yolo pack lint %s` to check the pack, and promote again. Nothing was "+
@@ -253,11 +253,11 @@ func applyPromotion(plan promotePlan, o promoteOptions, pr richtext.Printer, err
 	}
 	set, err := buildPromoteWrite(plan)
 	if err != nil {
-		fmt.Fprintf(errw, "yolo config promote: %v\n", err)
+		fmt.Fprintf(errw, "yolo surface promote: %v\n", err)
 		return 1
 	}
 	if err := set.apply(); err != nil {
-		fmt.Fprintf(errw, "yolo config promote: %v\n", err)
+		fmt.Fprintf(errw, "yolo surface promote: %v\n", err)
 		return 1
 	}
 	for _, ps := range plan.Surfaces {

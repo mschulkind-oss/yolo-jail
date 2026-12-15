@@ -472,14 +472,14 @@ func writeListContribution(pr richtext.Printer, surface string, l listContributi
 			"replaces this array — they do not reach the file[/yellow]", l.Path, who)
 	case "overlay":
 		pr.Printf("  [magenta]%s[/magenta]  [yellow]entries from %s, but a captured in-jail edit "+
-			"replaces this array — they do not reach the file[/yellow] [dim](yolo config reset %s "+
+			"replaces this array — they do not reach the file[/yellow] [dim](yolo surface reset %s "+
 			"restores the assembled list)[/dim]", l.Path, who, surface)
 	default:
 		pr.Printf("  [magenta]%s[/magenta]  [green]assembled: the lower layers' entries, then "+
 			"entries from %s[/green]", l.Path, who)
 	}
 	if l.CapturedAdd+l.CapturedRemove > 0 {
-		pr.Printf("    [dim]%d added and %d removed in-jail, per entry (yolo config diff %s)[/dim]",
+		pr.Printf("    [dim]%d added and %d removed in-jail, per entry (yolo surface diff %s)[/dim]",
 			l.CapturedAdd, l.CapturedRemove, surface)
 	}
 }

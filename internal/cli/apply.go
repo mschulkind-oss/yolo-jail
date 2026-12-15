@@ -1280,7 +1280,7 @@ func reportConfigResult(pr richtext.Printer, survey *hostApplySurvey, owner stri
 		pr.Printf("  [cyan]%-20s[/cyan] %s: your own edit is kept over %s's config-overlay",
 			r.Surface, key, pack)
 		pr.Printf("    [dim]→ to take %s's value, set %s in %s to it and apply again; "+
-			"`yolo config reset %s --setup host-self` drops every edit yolo captured there[/dim]",
+			"`yolo surface reset %s --setup host-self` drops every edit yolo captured there[/dim]",
 			pack, key, prettyHomePath(home, r.Path), r.Surface)
 	}
 	// Named-ENTRY casualties: a server whose record comes out merged or gone. Louder
@@ -1812,8 +1812,8 @@ func applySealed(out, errw io.Writer, color bool) int {
 			refusals = append(refusals, fmt.Sprintf(
 				"%s/%s has %d captured in-jail edit(s) outranking every layer but "+
 					"`computed` and `managed` — "+
-					"`yolo config promote %s/%s` to declare them, or "+
-					"`yolo config reset %s/%s` to discard.",
+					"`yolo surface promote %s/%s` to declare them, or "+
+					"`yolo surface reset %s/%s` to discard.",
 				s.Agent, s.Name, n, s.Agent, s.Name, s.Agent, s.Name))
 		}
 	}

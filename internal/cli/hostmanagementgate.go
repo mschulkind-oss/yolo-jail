@@ -99,7 +99,7 @@ func hostManagementRefusal(mode config.HostManagement, declared bool, loadErr er
 			"entirely, so there is nothing for yolo to render into your home and nothing was " +
 			"written.\n" +
 			"  Set it to \"own\" to have yolo compose those files from your packs; an owned " +
-			"apply captures each key you keep by hand, and `yolo config promote` then declares " +
+			"apply captures each key you keep by hand, and `yolo surface promote` then declares " +
 			"a captured key into your local pack. `yolo config-ref` says what each value means.\n" +
 			"  If an earlier yolo wrote keys into those files, `yolo host apply --revert` " +
 			"lists them and takes them out."

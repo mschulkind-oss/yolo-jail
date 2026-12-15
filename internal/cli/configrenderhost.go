@@ -69,7 +69,7 @@ func (c hostRenderPrelude) inputs(home string) (hostInputComposition, error) {
 func configRenderHost(agent, surface string, explain bool, out, errw io.Writer, color bool) int {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintf(errw, "yolo config render: cannot resolve your home: %v\n", err)
+		fmt.Fprintf(errw, "yolo surface render: cannot resolve your home: %v\n", err)
 		return 1
 	}
 	comp := composeHostPrelude()
@@ -89,7 +89,7 @@ func configRenderHost(agent, surface string, explain bool, out, errw io.Writer, 
 		}
 	}
 	if len(unfetched) > 0 {
-		fmt.Fprintf(errw, "yolo config render: yolo did not render these packs because they are not fetched yet: %s. This "+
+		fmt.Fprintf(errw, "yolo surface render: yolo did not render these packs because they are not fetched yet: %s. This "+
 			"preview never fetches. `yolo host apply` fetches a git pack first, so its "+
 			"result includes it.\n",
 			describeUnresolved(unfetched))
@@ -97,34 +97,34 @@ func configRenderHost(agent, surface string, explain bool, out, errw io.Writer, 
 	if len(broken) > 0 {
 		// Host apply refuses an --assert over an incomplete set; a preview shows what the
 		// resolvable part renders and says what it left out, like the jail preview.
-		fmt.Fprintf(errw, "yolo config render: yolo did not render these packs because it could not resolve them: %s. "+
+		fmt.Fprintf(errw, "yolo surface render: yolo did not render these packs because it could not resolve them: %s. "+
 			"`yolo host apply --assert` refuses an incomplete pack set.\n",
 			describeUnresolved(broken))
 	}
 	if cols := comp.collisions; len(cols) > 0 {
 		for _, c := range cols {
-			fmt.Fprintf(errw, "yolo config render: %s is claimed by %s: %s\n",
+			fmt.Fprintf(errw, "yolo surface render: %s is claimed by %s: %s\n",
 				c.Target, strings.Join(c.Packs, ", "), c.Reason)
 		}
-		fmt.Fprintf(errw, "yolo config render: `yolo host apply` refuses a config file with "+
+		fmt.Fprintf(errw, "yolo surface render: `yolo host apply` refuses a config file with "+
 			"more than one owner, so nothing is rendered on the host.\n")
 		return 1
 	}
 	overlays := comp.overlays
 	for _, prob := range overlays.Problems {
-		fmt.Fprintf(errw, "yolo config render: this preview leaves out %s. `yolo host apply` refuses it.\n", prob)
+		fmt.Fprintf(errw, "yolo surface render: this preview leaves out %s. `yolo host apply` refuses it.\n", prob)
 	}
 
 	// THE SAME COMPOSITION host apply renders from (HC-D11), so the preview is the write's
 	// bytes for a derived surface too: its computed layer over the host's inputs.
 	inputs, cerr := comp.inputs(home)
 	if cerr != nil {
-		fmt.Fprintf(errw, "yolo config render: yolo did not render, because %v. `yolo host apply` refuses "+
+		fmt.Fprintf(errw, "yolo surface render: yolo did not render, because %v. `yolo host apply` refuses "+
 			"this too.\n", cerr)
 		return 1
 	}
 	for _, line := range sortedOmitted(inputs.omitted) {
-		fmt.Fprintf(errw, "yolo config render: %s\n", line)
+		fmt.Fprintf(errw, "yolo surface render: %s\n", line)
 	}
 
 	rc := 0
@@ -134,7 +134,7 @@ func configRenderHost(agent, surface string, explain bool, out, errw io.Writer, 
 	for _, p := range packs {
 		results, rerr := entrypoint.RenderHostPack(p, home, ownership, true, overlays, inputs.inputs)
 		if rerr != nil {
-			fmt.Fprintf(errw, "yolo config render: %s: %v\n", p.Name, rerr)
+			fmt.Fprintf(errw, "yolo surface render: %s: %v\n", p.Name, rerr)
 			rc = 1
 			continue
 		}
@@ -152,7 +152,7 @@ func configRenderHost(agent, surface string, explain bool, out, errw io.Writer, 
 	userResults, uerr := entrypoint.RenderHostUserFiles(
 		readHostUserFiles(config.UserScopeConfigOrEmpty()).render, home, ownership, true)
 	if uerr != nil {
-		fmt.Fprintf(errw, "yolo config render: %s: %v\n", hostUserFilesOwner, uerr)
+		fmt.Fprintf(errw, "yolo surface render: %s: %v\n", hostUserFilesOwner, uerr)
 		rc = 1
 	}
 	for _, r := range userResults {
@@ -169,10 +169,10 @@ func configRenderHost(agent, surface string, explain bool, out, errw io.Writer, 
 				names = append(names, a)
 			}
 			sort.Strings(names)
-			fmt.Fprintf(errw, "yolo config render: yolo manages no config files for agent %q on the host. "+
+			fmt.Fprintf(errw, "yolo surface render: yolo manages no config files for agent %q on the host. "+
 				"The agents it knows are %s.\n", agent, strings.Join(names, ", "))
 		} else {
-			fmt.Fprintf(errw, "yolo config render: yolo does not manage a config file named %q for %q on the host. Run `yolo surface ls --setup host-self` to list the ones it does.\n",
+			fmt.Fprintf(errw, "yolo surface render: yolo does not manage a config file named %q for %q on the host. Run `yolo surface ls --setup host-self` to list the ones it does.\n",
 				surface, agent)
 		}
 		return 1
@@ -183,7 +183,7 @@ func configRenderHost(agent, surface string, explain bool, out, errw io.Writer, 
 		if r.Content == "" {
 			// Skipped or refused: the render will not happen, so there is no file to show.
 			// The Action is host apply's own sentence, so the preview says what the apply says.
-			fmt.Fprintf(errw, "yolo config render: %s → %s: %s\n", r.Surface, r.Path, r.Action)
+			fmt.Fprintf(errw, "yolo surface render: %s → %s: %s\n", r.Surface, r.Path, r.Action)
 			if strings.HasPrefix(r.Action, "refused") {
 				rc = 1
 			}

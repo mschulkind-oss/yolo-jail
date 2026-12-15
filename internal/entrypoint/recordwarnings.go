@@ -17,7 +17,7 @@ func selectionRecordWarning(agent, name, err string) string {
 // and `yolo config why` read.
 func provenanceRecordWarning(agent, name, err string) string {
 	return "Warning: yolo could not save where each " + agent + " " + name + " setting came from (" + err +
-		"), so `yolo config diff " + agent + "` and `yolo config why` may not show it." + recordRetryHint
+		"), so `yolo surface diff " + agent + "` and `yolo config why` may not show it." + recordRetryHint
 }
 
 // listRecordWarning is the warning for a lost config-list record: without it every entry reads

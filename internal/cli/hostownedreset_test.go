@@ -351,7 +351,7 @@ func TestOwnedCaptureVerbKeepsAnEditTheApplyCaptured(t *testing.T) {
 	}
 	byVerb := mustReadFile(t, overlay)
 	if !strings.Contains(byVerb, "Bash(rm:*)") {
-		t.Errorf("`yolo config capture` erased the deny rule the apply had captured:\n%s\n%s",
+		t.Errorf("`yolo surface capture` erased the deny rule the apply had captured:\n%s\n%s",
 			byVerb, out.String())
 	}
 	ownedApply(t)
@@ -511,7 +511,7 @@ func TestOwnedCaptureVerbRefusesWhileAnApplyHoldsTheLock(t *testing.T) {
 	if rc := configCapture(hostTargetForTest(), []string{"claude/settings"}, &out, &errw, false); rc != 1 {
 		t.Fatalf("capture under a held lock: rc=%d, want 1\n%s%s", rc, out.String(), errw.String())
 	}
-	if !strings.Contains(errw.String(), "has finished, run `yolo config capture claude/settings") {
+	if !strings.Contains(errw.String(), "has finished, run `yolo surface capture claude/settings") {
 		t.Errorf("the refusal does not name the next step:\n%s", errw.String())
 	}
 	if after := mustReadFile(t, overlay); after != before {
@@ -908,13 +908,13 @@ func TestOwnedHostResetRefusesWhileAnApplyHoldsTheLock(t *testing.T) {
 	if rc := configReset(hostTargetForTest(), []string{"claude/settings"}, &out, &errw, false); rc != 1 {
 		t.Fatalf("reset under a held lock: rc=%d, want 1\n%s%s", rc, out.String(), errw.String())
 	}
-	if !strings.Contains(errw.String(), "has finished, run `yolo config reset claude/settings") {
+	if !strings.Contains(errw.String(), "has finished, run `yolo surface reset claude/settings") {
 		t.Errorf("the refusal does not name the next step:\n%s", errw.String())
 	}
 	// It names the lock's takers as they are: an explicit `yolo host apply` takes no lock, so
 	// "another `yolo host apply` is writing this home" named the one writer it cannot be.
 	if !strings.Contains(errw.String(), "a `yolo host -- <agent>` launch's apply, or another "+
-		"`yolo config reset` or `capture`") || strings.Contains(errw.String(), "another `yolo host apply`") {
+		"`yolo surface reset` or `capture`") || strings.Contains(errw.String(), "another `yolo host apply`") {
 		t.Errorf("the refusal does not name who holds the lock:\n%s", errw.String())
 	}
 	if capturedKeysAt(t, filepath.Join(store, "claude-settings.overlay.json")) == 0 {
