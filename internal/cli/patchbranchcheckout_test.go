@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
@@ -78,6 +79,7 @@ func TestACheckoutPatchBranchBuildsTheNewestCopyAndEveryActSaysWhich(t *testing.
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	c := newCheckoutAdvance(t)
 	before := c.machineState(t)
 	first := upstreamGit(t, c.origin, "rev-parse", "mine")
@@ -89,9 +91,9 @@ func TestACheckoutPatchBranchBuildsTheNewestCopyAndEveryActSaysWhich(t *testing.
 	}
 	mustContain(t, "the first launch", out, line, "+ patch branch mine@"+shortSHA(first)+" (origin)")
 
-	// A PUSH FROM ANOTHER CLONE is picked up by the next fresh launch, inside the hourly throttle.
+	// A PUSH FROM ANOTHER CLONE is picked up by the next fresh launch, past the launch check throttle.
 	pushed := c.push(t, map[int]string{10: "ten", 12: "twelve", 20: "twenty"})
-	c.later(2 * time.Minute)
+	c.later(packsrc.LaunchCheckThrottle + time.Minute)
 	_, out, _ = c.launch(t, "podman")
 	if len(c.builds) != 2 || c.builds[1] != lines30(map[int]string{10: "ten", 12: "twelve", 14: "fourteen", 20: "twenty"}) {
 		t.Fatalf("after a push builds = %q, want the pushed tip merged\n%s", c.builds, out)
@@ -134,7 +136,7 @@ func TestACheckoutPatchBranchBuildsTheNewestCopyAndEveryActSaysWhich(t *testing.
 	upstreamGit(t, c.machine, "commit", "-qam", "local")
 	local := upstreamGit(t, c.machine, "rev-parse", "HEAD")
 	upstreamGit(t, c.machine, "checkout", "-q", "work")
-	c.later(2 * time.Minute)
+	c.later(packsrc.LaunchCheckThrottle + time.Minute)
 	_, out, _ = c.launch(t, "podman")
 	mustContain(t, "the diverged launch", out, "⚠ fork forkpack/tool: patch branch mine  local "+shortSHA(local)+
 		"  diverged from origin: local "+shortSHA(local)+" has 1 commit origin lacks, origin "+shortSHA(pushed)+
@@ -145,13 +147,13 @@ func TestACheckoutPatchBranchBuildsTheNewestCopyAndEveryActSaysWhich(t *testing.
 	if err := os.Rename(c.origin, c.origin+".gone"); err != nil {
 		t.Fatal(err)
 	}
-	c.later(2 * time.Minute)
+	c.later(packsrc.LaunchCheckThrottle + time.Minute)
 	r, out, _ := c.launch(t, "podman")
 	if r.delivery.Key == "" {
 		t.Fatalf("a failed fetch handed nothing:\n%s", out)
 	}
 	mustContain(t, "the offline launch", out, "⚠ fork forkpack/tool: patch branch mine  local "+shortSHA(local),
-		"not verified (fetch failed: ", "last fetched 2 minutes ago", "`git -C "+shquote.Quote(c.machine)+" fetch -- origin mine`")
+		"not verified (fetch failed: ", "last fetched 16 minutes ago", "`git -C "+shquote.Quote(c.machine)+" fetch -- origin mine`")
 	if exec.Command("git", "-C", c.machine, "show-ref", "--verify", "--quiet", "refs/remotes/origin/mine").Run() != nil {
 		t.Error("the user's remote-tracking ref is gone")
 	}

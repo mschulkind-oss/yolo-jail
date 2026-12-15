@@ -556,10 +556,15 @@ func TestAHostAdvancesLinesNameTheHost(t *testing.T) {
 	// An owned host: under "none", the unset default, the apply named as the next step writes
 	// nothing, so the line names the setting too (hostApplyStep).
 	fx.writeHostConfig(t, treeHostOwn)
-	advanceHostTrees(io.Discard, false, "", nil)
+	var firstOut syncBuffer
+	advanceHostTrees(&firstOut, false, "", nil)
+	if strings.Contains(firstOut.String(), "this jail") {
+		t.Errorf("a host advance's lines name a jail:\n%s", firstOut.String())
+	}
 	if len(fx.builds) != 1 {
 		t.Fatalf("the first host advance built %d trees", len(fx.builds))
 	}
+	stubAtLaunchTiming(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	fx.setNow(fx.now.Add(2 * time.Hour))
 	prev := forkBuildChild

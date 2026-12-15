@@ -45,6 +45,7 @@ func freshPlainProgram(t *testing.T, f packload.Fork) packload.ForkPin {
 }
 
 func TestResolveFreshPlainProgramMovesOnlyRequestedBranchAndReusesArtifact(t *testing.T) {
+	stubAtLaunchTiming(t)
 	repo, commit := forkRepo(t)
 	first := strings.TrimSpace(gitOut(t, repo, "rev-parse", "HEAD"))
 	forkPinHome(t, "git+file://"+repo+"?ref=main")

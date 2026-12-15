@@ -45,6 +45,7 @@ func TestAnUnmodifiedGitExtensionIsBuiltAtItsTipWithTheDefaultBuild(t *testing.T
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx := unmodifiedGitFixture(t)
 	tip := fx.commit(t, "", map[int]string{3: "three"})
 	f := fx.tree(t)
@@ -150,6 +151,7 @@ func TestAnNpmExtensionIsBuiltWithNpmsInstallOfTheVersionItsSpecNames(t *testing
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	nf := newNpmTreeFixture(t, "@^1.1.0")
 	f := nf.tree(t)
 	if !f.Npm() || f.Follow != "" || f.ListEntry() != "~/.tool/ext/tool-ext/node_modules/tool-ext" {
@@ -188,7 +190,8 @@ func TestAnNpmExtensionIsBuiltWithNpmsInstallOfTheVersionItsSpecNames(t *testing
 		t.Errorf("the start line does not disclose the version's own install:\n%s", out)
 	}
 	hits := atomic.LoadInt64(&nf.hits)
-	// A SECOND LAUNCH asks the registry again (the hourly throttle is gone, LPC-D6) and, the version unmoved, builds nothing.
+	// A SECOND LAUNCH past the launch check throttle asks the registry again and, the version unmoved, builds nothing.
+	nf.setNow(nf.now.Add(packsrc.LaunchCheckThrottle + time.Minute))
 	if again, _ := nf.deliver(t, true); again.Entry != d.Entry || atomic.LoadInt64(&nf.hits) != hits+1 || len(nf.seen) != 1 {
 		t.Errorf("a second launch did not ask the registry once and reuse the build: %d hits (was %d), %d builds", nf.hits, hits, len(nf.seen))
 	}

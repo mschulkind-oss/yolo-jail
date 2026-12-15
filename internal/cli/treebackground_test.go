@@ -81,11 +81,12 @@ func TestTreeUpdateTimingReadsOwnerThenContributingPack(t *testing.T) {
 		{`{"pi":"next-launch"}`, tree, timingNextLaunch},
 		{`{"matt":"next-launch"}`, tree, timingNextLaunch},
 		{`{"pi":"launch","matt":"next-launch"}`, tree, timingAtLaunch},
-		{`{"*":"next-launch","matt":true}`, tree, timingAtLaunch},
+		{`{"*":"next-launch","matt":"launch"}`, tree, timingAtLaunch},
+		{`{"*":"next-launch","matt":true}`, tree, timingNextLaunch},
 		{`{"matt":false,"pi":"next-launch"}`, tree, timingAtLaunch},
 		{`"next-launch"`, tree, timingNextLaunch},
 		{`{"matt":"next-launch"}`, ownerless, timingNextLaunch},
-		{`{"pi":"next-launch"}`, ownerless, timingAtLaunch},
+		{`{"pi":"launch"}`, ownerless, timingNextLaunch},
 	} {
 		writeFile(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{"agent_updates":`+c.value+`}`)
 		if got := treeUpdateTiming(c.f); got != c.want {

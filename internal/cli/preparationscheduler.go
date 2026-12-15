@@ -160,7 +160,11 @@ func registerTreePreparationScoped(trees []packload.Fork, req run.TreeBuildReque
 			fmt.Fprintf(w, "⚠ yolo recorded the next-launch update, but could not start the background builder (%v). Run yolo pack prepare start to try again.\n", err)
 			return err
 		}
-		fmt.Fprintf(w, "The next-launch update is recorded. The background builder prepares it without changing this jail. Run yolo pack prepare status to see progress (log %s).\n", backgroundAdvanceLog())
+		target := "this jail"
+		if !replaceSelection {
+			target = "this host"
+		}
+		fmt.Fprintf(w, "The next-launch update is recorded. The background builder prepares it without changing %s. Run yolo pack prepare status to see progress (log %s).\n", target, backgroundAdvanceLog())
 	}
 	return nil
 }

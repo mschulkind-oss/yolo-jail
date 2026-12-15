@@ -285,6 +285,7 @@ func TestAtTheHostAYoloStepFailureStopsTheLaunchAndTheApply(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	for _, tc := range []struct {
 		name, head, applyHead string
 		cause                 string

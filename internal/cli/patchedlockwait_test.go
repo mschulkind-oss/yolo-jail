@@ -20,6 +20,7 @@ func TestALockWaitTimeoutKeepsThePriorListAndRunsTheGoodBuild(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx, _, _, first, _, _ := firstAdvance(t)
 	before := fx.record(t)
 	locks := filepath.Join(patchedAdvanceStore(true).Dir, "locks")
@@ -47,7 +48,7 @@ func TestALockWaitTimeoutKeepsThePriorListAndRunsTheGoodBuild(t *testing.T) {
 		return &packsrc.PackCheck{Ctx: ctx, Limit: packsrc.PackCheckDeadline}, cancel
 	}
 	t.Cleanup(func() { patchedCheckStart = prev })
-	fx.later(10 * time.Minute)
+	fx.later(packsrc.LaunchCheckThrottle + time.Minute)
 	r, out, _ := fx.launch(t, "podman")
 	if r.delivery.Key != first.delivery.Key || len(fx.builds) != 1 {
 		t.Fatalf("a lock-wait timeout handed %+v after %d builds, want the good build\n%s", r.delivery, len(fx.builds), out)

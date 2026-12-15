@@ -36,9 +36,10 @@ func TestALaunchInsideTheOldHourProbesAndAnUnmovedUpstreamBuildsNothing(t *testi
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx, _, _, first, _, _ := firstAdvance(t)
 	log := patchedGitWrapper(t, "")
-	fx.later(10 * time.Minute)
+	fx.later(packsrc.LaunchCheckThrottle + time.Minute)
 	r, out, _ := fx.launch(t, "podman")
 	if r.delivery.Key != first.delivery.Key || len(fx.builds) != 1 {
 		t.Fatalf("an unmoved upstream handed %+v (first %+v) after %d builds, %d child builds, want the good build and no new one\n%s", r.delivery, first.delivery, len(fx.builds), fx.child, out)
@@ -57,10 +58,11 @@ func TestALaunchInsideTheOldHourAdvancesToAMovedUpstream(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx, _, _, first, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	log := patchedGitWrapper(t, "")
-	fx.later(10 * time.Minute)
+	fx.later(packsrc.LaunchCheckThrottle + time.Minute)
 	r, out, _ := fx.launch(t, "podman")
 	if r.delivery.Key == "" || r.delivery.Key == first.delivery.Key || len(fx.builds) != 2 {
 		t.Fatalf("a moved upstream handed %+v after %d builds, want a new build\n%s", r.delivery, len(fx.builds), out)
@@ -75,6 +77,7 @@ func TestATimedOutCheckRunsTheGoodBuildWithTheWarning(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx, _, _, first, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	prev := patchedCheckStart
@@ -84,7 +87,7 @@ func TestATimedOutCheckRunsTheGoodBuildWithTheWarning(t *testing.T) {
 		return &packsrc.PackCheck{Ctx: ctx, Limit: packsrc.PackCheckDeadline}, cancel
 	}
 	t.Cleanup(func() { patchedCheckStart = prev })
-	fx.later(10 * time.Minute)
+	fx.later(packsrc.LaunchCheckThrottle + time.Minute)
 	r, out, _ := fx.launch(t, "podman")
 	if r.delivery.Key != first.delivery.Key || len(fx.builds) != 1 {
 		t.Fatalf("a timed-out check handed %+v after %d builds, want the good build\n%s", r.delivery, len(fx.builds), out)

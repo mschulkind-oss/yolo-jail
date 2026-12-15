@@ -341,6 +341,7 @@ func TestATreesMoveReapsTheOldBuildEvenWhenARecordNamesIt(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx := newTreeFixture(t, `"f.txt"`)
 	first, _ := fx.deliver(t, true)
 	tree := filepath.Join(paths.PackTreeRoot("yolo-other"), "20260101T000000Z-1")

@@ -476,6 +476,7 @@ func TestALaunchInsideTheOldHourOnlyProbes(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	stubAtLaunchTiming(t)
 	fx, _, _, r, _, _ := firstAdvance(t)
 	realGit, err := exec.LookPath("git")
 	if err != nil {
@@ -498,7 +499,7 @@ func TestALaunchInsideTheOldHourOnlyProbes(t *testing.T) {
 		return s
 	}
 	t.Cleanup(func() { patchedAdvanceStore = prev })
-	fx.later(10 * time.Minute)
+	fx.later(packsrc.LaunchCheckThrottle + time.Minute)
 	again, out, _ := fx.launch(t, "podman")
 	if again.delivery.Key != r.delivery.Key || len(fx.builds) != 1 {
 		t.Errorf("the second launch handed %+v after %d builds, want the first's build and no new one\n%s",
