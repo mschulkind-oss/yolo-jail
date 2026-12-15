@@ -2,9 +2,9 @@
 title: "Implementation plan: Shared data artifacts, catalogs, and copy-on-write exposure"
 date: 2026-12-15
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Execute Slice 2 (config schema and private request/allow integration) and Slice 3 (host artifact broker, mounts, and yolo artifacts CLI)"
+next: "Run live-host container integration suite (`just test`), wire automatic `sharedartifacts.Broker` lifecycle into `yolo run`, and verify macOS `clonefile`/Seatbelt paths on a Mac"
 depends-on:
   - shared-data-artifacts.md
 tags: [plan, storage, artifacts, catalogs, reflink, live-apply]
@@ -16,6 +16,8 @@ vantage:
 # Implementation plan: Shared data artifacts, catalogs, and copy-on-write exposure
 
 **Written against:** `94b69651e`, 2026-12-15. **Design:** [`shared-data-artifacts.md`](shared-data-artifacts.md) (all three owner rulings [`OQ-SDA1`](shared-data-artifacts.md#OQ-SDA1)–[`OQ-SDA3`](shared-data-artifacts.md#OQ-SDA3) settled 2026-12-15; [`SDA-D1`](shared-data-artifacts.md#SDA-D1)–[`SDA-D9`](shared-data-artifacts.md#SDA-D9)).
+
+**Implementation status (2026-12-15):** Slices 1–3 (`t1`–`t3`) and the Slice 4 acceptance test (`integration/sharedartifacts_test.go`) are implemented and compile-checked under `go test -short ./integration` and `GOOS=darwin GOARCH=arm64 go build ./cmd/... ./internal/...`. Remaining live-host work: running the full container integration suite (`just test` on a rootless Podman host), wiring automatic `sharedartifacts.Broker` daemon startup/pin/unpin into `yolo run` (currently tested via `internal/sharedartifacts/broker_test.go` and `yolo artifacts`), and verifying macOS `clonefile`/Seatbelt paths on a Mac.
 
 > **Precedence rule.** [`shared-data-artifacts.md`](shared-data-artifacts.md) wins on all behavior decisions. No design decision is made in this plan.
 

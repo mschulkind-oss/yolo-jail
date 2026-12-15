@@ -193,7 +193,7 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     recoverable space from active work.
 
 18. [Shared data artifacts and catalogs (`SDA-D1`–`SDA-D9`)](../design/shared-data-artifacts.md) —
-    `ACCEPTED` (2026-12-15; owner rulings [OQ-SDA1](../design/shared-data-artifacts.md#OQ-SDA1)–[OQ-SDA3](../design/shared-data-artifacts.md#OQ-SDA3) settled):
+    `IMPLEMENTED (Slices 1–4)` (2026-12-15; owner rulings [OQ-SDA1](../design/shared-data-artifacts.md#OQ-SDA1)–[OQ-SDA3](../design/shared-data-artifacts.md#OQ-SDA3) settled):
     add a declarative, content-addressed data package manager for jails, coordinated with
     [good-citizen storage management](../design/good-citizen-storage-management.md): host-owned download,
     `sha256` verification, hardened archive extraction (zero host code execution), deduplication, and
@@ -202,7 +202,11 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     private artifacts; zero-restart live in-session discovery and `ro` vs `cow` (`reflink`/`clonefile`)
     exposure that fails closed with upfront byte-cost disclosure, explicit full-copy opt-in, and
     per-consumer storage attribution (excluding cross-workspace agent-promoted derived assets in v1).
-    Ready to expand [the companion plan seed](../design/shared-data-artifacts-plan.md) and build.
+    Slices 1–3 (`internal/sharedartifacts/`, `internal/config/artifacts.go`, `yolo artifacts`,
+    `/var/lib/yolo-artifacts/ro` mounts, `yolo stores`/`yolo prune` integration) and Slice 4
+    (`integration/sharedartifacts_test.go`) are implemented in [the plan](../design/shared-data-artifacts-plan.md);
+    live-host `just test` execution, automatic `sharedartifacts.Broker` lifecycle wiring in `yolo run`,
+    and macOS `clonefile`/Seatbelt verification remain pending live-host runs.
 
 19. **In-jail Tier 2 cold-storage control and non-btrfs local scratch (`ionice`) for workspace artifacts**: give workspace agents direct, safe control to move cold multi-GiB artifacts (such as Android SDKs or emulator images) between Tier 1 (`$YOLO_DURABLE_DIR`) and Tier 2 cold storage without manual host relocation, and support a dedicated non-btrfs Tier-2 local scratch mount plus `ionice` inside the jail, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and [shared data artifacts](../design/shared-data-artifacts.md). First stop: specify the workspace cold-tier/scratch mount or `yolo durable` tiering verb and host-side tier mapping.
 
