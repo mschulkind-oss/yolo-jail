@@ -304,8 +304,8 @@ func TestRunMacosUserPackTreeOwnershipBoundaries(t *testing.T) {
 		if rc := RunMacosUser(d, opts); rc != 0 {
 			t.Fatalf("RunMacosUser = %d", rc)
 		}
-		if _, err := os.Lstat(StagedPackTreeRoot(cname, hostD, state)); !os.IsNotExist(err) {
-			t.Errorf("the launch kept its own tree (%v)", err)
+		if _, err := os.Lstat(StagedPackTreeRoot(cname, hostD, state)); err != nil {
+			t.Errorf("JD-14: the launch did not keep its cached tree (%v)", err)
 		}
 		for _, dir := range []string{sibling, legacy} {
 			if _, err := os.Stat(filepath.Join(dir, "sentinel")); err != nil {

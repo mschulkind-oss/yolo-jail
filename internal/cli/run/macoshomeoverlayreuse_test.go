@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -242,4 +243,84 @@ func TestTheHomeOverlayIsRebuiltWhenAnyInputChanges(t *testing.T) {
 	}
 	files = nil
 	step("a destination dropped")
+}
+
+func TestTwoPackTreesWithIdenticalContentsGiveIdenticalMacosGuestRoots(t *testing.T) {
+	base := t.TempDir()
+	writeTree := func(name string) string {
+		root := filepath.Join(base, name)
+		skill := filepath.Join(root, "_skill-payloads", "befa408d", "skills", "demo", "SKILL.md")
+		if err := os.MkdirAll(filepath.Dir(skill), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(skill, []byte("# demo\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "_pack-tree.json"), []byte(`{"packs":[]}`+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return root
+	}
+	tree1 := writeTree("20261210T100000Z-111111")
+	tree2 := writeTree("20261210T100500Z-222222")
+	got1 := skillPayloadReadingRoot("yolo-ws-proj", "macos-user", tree1)
+	got2 := skillPayloadReadingRoot("yolo-ws-proj", "macos-user", tree2)
+	if got1 == "" || got1 != got2 {
+		t.Fatalf("identical pack trees produced different reading roots: %q vs %q", got1, got2)
+	}
+}
+
+func TestHomeOverlayDigestMissAttributesChangedKindAndDest(t *testing.T) {
+	staging := t.TempDir()
+	skillsDir := filepath.Join(staging, "skills-a")
+	if err := os.MkdirAll(filepath.Join(skillsDir, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillsDir, "x", "SKILL.md"), []byte("v1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	skills := []jailcontent.SkillTarget{{Staging: "skills-a", Dest: ".pi/agent/skills"}}
+	core := []overlayFile{{Rel: ".config/yolo-jail/inherited-launch.toml", Body: []byte("a = 1\n")}}
+
+	var misses []string
+	note := func(detail string) { misses = append(misses, detail) }
+
+	if _, _, err := buildMacosHomeOverlayTreeIDsWithMiss(staging, skills, nil, nil, core, nil, nil, note); err != nil {
+		t.Fatal(err)
+	}
+	if len(misses) != 0 {
+		t.Fatalf("initial build recorded miss: %v", misses)
+	}
+
+	// Identical rebuild hits the digest cache and records no miss.
+	if _, _, err := buildMacosHomeOverlayTreeIDsWithMiss(staging, skills, nil, nil, core, nil, nil, note); err != nil {
+		t.Fatal(err)
+	}
+	if len(misses) != 0 {
+		t.Fatalf("unchanged rebuild recorded miss: %v", misses)
+	}
+
+	// Change skill, add briefing, remove core file.
+	if err := os.WriteFile(filepath.Join(skillsDir, "x", "SKILL.md"), []byte("v2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(staging, briefingStagingName("AGENTS.md")), []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	briefings := []briefingDest{{Into: "AGENTS.md"}}
+	if _, _, err := buildMacosHomeOverlayTreeIDsWithMiss(staging, skills, briefings, nil, nil, nil, nil, note); err != nil {
+		t.Fatal(err)
+	}
+	if len(misses) != 1 {
+		t.Fatalf("expected 1 miss attribution, got %v", misses)
+	}
+	for _, want := range []string{
+		"skills:.pi/agent/skills (changed)",
+		"briefing:AGENTS.md (added)",
+		"core:.config/yolo-jail/inherited-launch.toml (removed)",
+	} {
+		if !strings.Contains(misses[0], want) {
+			t.Errorf("miss attribution %q missing %q", misses[0], want)
+		}
+	}
 }

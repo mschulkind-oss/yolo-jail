@@ -10,10 +10,16 @@
 package macosuser
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -304,9 +310,10 @@ func StagedPackRoot(cname, sd string) string {
 	return filepath.Join(sd, packsLeaf, cname)
 }
 
-// StagedPackTreeRoot returns this host pack tree's immutable guest copy. The host
-// staging directory leaf is already unique per launch and stays one local path
-// component; an empty source names no destination.
+// StagedPackTreeRoot returns this host pack tree's immutable guest copy. When hostPackRoot
+// exists on disk, the leaf is keyed by its content digest (JD-14) so unchanged relaunches share
+// one sealed copy and keep stable symlink targets for the home overlay. Synthetic paths that do
+// not exist on disk fall back to hostPackRoot's directory basename.
 func StagedPackTreeRoot(cname, hostPackRoot, sd string) string {
 	if hostPackRoot == "" {
 		return ""
@@ -314,13 +321,129 @@ func StagedPackTreeRoot(cname, hostPackRoot, sd string) string {
 	if sd == "" {
 		sd = stateDir
 	}
+	if cname == "" || filepath.Base(cname) != cname || cname == "." || cname == ".." {
+		return ""
+	}
+	if isContentKeyedPackTree(hostPackRoot) {
+		if key, _, err := packTreeContentKey(hostPackRoot); err == nil {
+			return filepath.Join(sd, packsLeaf, cname+"."+key)
+		}
+	}
 	treeID := filepath.Base(filepath.Clean(hostPackRoot))
-	if treeID == "." || treeID == string(os.PathSeparator) || cname == "" ||
-		filepath.Base(cname) != cname || cname == "." || cname == ".." {
+	if treeID == "." || treeID == string(os.PathSeparator) {
 		return ""
 	}
 	return filepath.Join(sd, packsLeaf, cname+"."+treeID)
 }
+
+func isContentKeyedPackTree(hostPackRoot string) bool {
+	if hostPackRoot == "" {
+		return false
+	}
+	fi, err := os.Lstat(hostPackRoot)
+	return err == nil && fi.IsDir()
+}
+
+// packTreeContentKey computes a content digest over root's entries (relative path, type, link
+// target, non-write permission bits, and regular file bytes) and reports whether every
+// non-symlink entry is sealed (no write bits). Masking write bits lets an unsealed host tree and
+// its sealed guest copy produce the same key.
+func packTreeContentKey(root string) (key string, sealed bool, err error) {
+	fi, err := os.Lstat(root)
+	if err != nil {
+		return "", false, err
+	}
+	if !fi.IsDir() {
+		return "", false, fmt.Errorf("%s is not a directory", root)
+	}
+	h := sha256.New()
+	field := func(s string) { fmt.Fprintf(h, "%d:%s;", len(s), s) }
+	sealed = true
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		field(filepath.ToSlash(rel))
+		switch {
+		case d.Type()&fs.ModeSymlink != 0:
+			link, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			field("link")
+			field(link)
+		case d.IsDir():
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			perm := info.Mode().Perm()
+			if perm&0o222 != 0 {
+				sealed = false
+			}
+			field("dir")
+			field(fmt.Sprintf("%o", perm&^0o222))
+		case d.Type().IsRegular():
+			f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+			if err != nil {
+				return err
+			}
+			info, statErr := f.Stat()
+			if statErr != nil {
+				_ = f.Close()
+				return statErr
+			}
+			if !info.Mode().IsRegular() {
+				_ = f.Close()
+				return fmt.Errorf("%s is not a regular file", p)
+			}
+			fh := sha256.New()
+			_, copyErr := io.Copy(fh, f)
+			_ = f.Close()
+			if copyErr != nil {
+				return copyErr
+			}
+			perm := info.Mode().Perm()
+			if perm&0o222 != 0 {
+				sealed = false
+			}
+			field("file")
+			field(fmt.Sprintf("%o", perm&^0o222))
+			field(hex.EncodeToString(fh.Sum(nil)))
+		default:
+			return fmt.Errorf("%s has unsupported type %s", p, d.Type())
+		}
+		return nil
+	})
+	if err != nil {
+		return "", false, err
+	}
+	return "sha256-" + hex.EncodeToString(h.Sum(nil))[:24], sealed, nil
+}
+
+// PackTreeStagedCurrent reports whether the content-keyed guest pack tree for hostPackRoot
+// already exists at StagedPackTreeRoot, is fully sealed, and matches hostPackRoot's content.
+func PackTreeStagedCurrent(hostPackRoot, cname, sd string) bool {
+	if !isContentKeyedPackTree(hostPackRoot) {
+		return false
+	}
+	dst := StagedPackTreeRoot(cname, hostPackRoot, sd)
+	if dst == "" {
+		return false
+	}
+	want, _, err := packTreeContentKey(hostPackRoot)
+	if err != nil {
+		return false
+	}
+	have, sealed, err := packTreeContentKey(dst)
+	return err == nil && sealed && have == want
+}
+
+var packTreeStagedCurrent = PackTreeStagedCurrent
 
 // StagePackCommands returns the argv, run as the host user, that exclusively create, fill and
 // seal this host pack tree's guest destination, readable by every account and writable by none,

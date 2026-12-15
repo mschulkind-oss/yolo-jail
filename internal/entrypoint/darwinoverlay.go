@@ -52,8 +52,15 @@ import (
 // install walks the list, not the tree, so nothing outside a listed destination moves.
 const HomeOverlayManifestName = ".yolo-home-overlay.json"
 
-// homeOverlayManifest is the manifest's wire shape. One field, and an object rather than a
-// bare array so a later field does not need a new file.
+// HomeOverlayItemDigest records one planned overlay item's content digest in the manifest
+// so a later digest miss can name which (kind, dest) changed, was added, or was removed.
+type HomeOverlayItemDigest struct {
+	Kind   string `json:"kind"`
+	Dest   string `json:"dest"`
+	Digest string `json:"digest"`
+}
+
+// homeOverlayManifest is the manifest's wire shape.
 type homeOverlayManifest struct {
 	// Destinations are home-relative, slash-separated paths, each a directory or a file
 	// the overlay carries at that same relative path.
@@ -63,6 +70,8 @@ type homeOverlayManifest struct {
 	// keeps its own overlay, and skips re-staging the sealed copy, when the digest it would write
 	// is the one already there (HomeOverlayDigest). Empty matches nothing.
 	Digest string `json:"digest,omitempty"`
+	// Items records each planned item's digest for miss attribution.
+	Items []HomeOverlayItemDigest `json:"items,omitempty"`
 }
 
 // overlayStagedSuffix and overlayAsideSuffix name the two siblings an install of one
@@ -104,11 +113,17 @@ func WriteHomeOverlayManifest(overlay string, dests []string) ([]string, error) 
 // content identity, in the list. The host writes the list LAST, after every destination is laid
 // out, so a list carrying a digest marks a complete tree: a build that died part way left none.
 func WriteHomeOverlayManifestDigest(overlay string, dests []string, digest string) ([]string, error) {
+	return WriteHomeOverlayManifestWithItems(overlay, dests, digest, nil)
+}
+
+// WriteHomeOverlayManifestWithItems is WriteHomeOverlayManifestDigest recording per-item digests
+// for miss attribution alongside the overall tree digest.
+func WriteHomeOverlayManifestWithItems(overlay string, dests []string, digest string, items []HomeOverlayItemDigest) ([]string, error) {
 	out, err := normalizeOverlayDests(dests)
 	if err != nil {
 		return nil, err
 	}
-	body, err := json.MarshalIndent(homeOverlayManifest{Destinations: out, Digest: digest}, "", "  ")
+	body, err := json.MarshalIndent(homeOverlayManifest{Destinations: out, Digest: digest, Items: items}, "", "  ")
 	if err != nil {
 		return nil, err
 	}
@@ -123,23 +138,29 @@ func WriteHomeOverlayManifestDigest(overlay string, dests []string, digest strin
 // invalid one, or one written with no digest — none of which is a complete tree this host can
 // vouch for. The list is opened without following a link at it.
 func HomeOverlayDigest(overlay string) (digest string, dests []string, ok bool) {
+	digest, dests, _, ok = HomeOverlayDigestWithItems(overlay)
+	return digest, dests, ok
+}
+
+// HomeOverlayDigestWithItems is HomeOverlayDigest also returning the recorded per-item digests.
+func HomeOverlayDigestWithItems(overlay string) (digest string, dests []string, items []HomeOverlayItemDigest, ok bool) {
 	f, err := os.OpenFile(filepath.Join(overlay, HomeOverlayManifestName), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return "", nil, false
+		return "", nil, nil, false
 	}
 	defer f.Close()
 	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
-		return "", nil, false
+		return "", nil, nil, false
 	}
 	var m homeOverlayManifest
 	if err := json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&m); err != nil || m.Digest == "" {
-		return "", nil, false
+		return "", nil, nil, false
 	}
 	out, err := normalizeOverlayDests(m.Destinations)
 	if err != nil {
-		return "", nil, false
+		return "", nil, nil, false
 	}
-	return m.Digest, out, true
+	return m.Digest, out, m.Items, true
 }
 
 // readHomeOverlayManifest returns the overlay's destinations, normalized the way

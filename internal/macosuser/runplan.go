@@ -84,7 +84,8 @@ type RunPlan struct {
 	HomeOverlayCopyBeforeIndex int
 	// PackRoot is the sealed staged pack tree this session's bootstrap renders
 	// from (YOLO_PACK_ROOT in BootstrapArgv), or "" when the launch staged no packs.
-	PackRoot string
+	PackRoot              string
+	PackTreeStagedCurrent bool
 	// CtxRoot is the sealed staged CONTEXT tree this session's bootstrap reads host
 	// bytes out of (YOLO_CTX_ROOT in BootstrapArgv), or "" when the host CLI composed
 	// none. Absence is the honest way to say "this launch carried no host bytes"; it is
@@ -520,12 +521,13 @@ type PlanSession struct {
 	// Both modes read SharedTmp, the user-scope `macos_user_shared_tmp` hatch (OQ-MM8, MMP-D18,
 	// MMP-D36), which opens the shared /tmp the profile otherwise closes, and DarwinUserTempDir,
 	// which in the account mode is the ACCOUNT's own (MMP-D29).
-	Mode              Mode
-	Unconfined        bool
-	HostHome          string
-	HostUser          string
-	DarwinUserTempDir string
-	SharedTmp         bool
+	Mode                  Mode
+	Unconfined            bool
+	PackTreeStagedCurrent bool
+	HostHome              string
+	HostUser              string
+	DarwinUserTempDir     string
+	SharedTmp             bool
 	// ProgramsAutoprune is the user-scope `programs.autoprune` opt-in (OQ-PD4's third clause),
 	// read by the host caller so the plan builder stays pure and never reads ambient user config.
 	ProgramsAutoprune bool
@@ -1105,7 +1107,9 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	prepareGuest, publishGuest := guestSessionStageCommands(selfExe, guestSource, bundleIdentity, sessionID, "")
 	stageStep("binary", prepareGuest)
 	stageStep("guest_binaries", publishGuest)
-	stageStep("pack_tree", StagePackCommands(hostPackRoot, cname, ""))
+	if !session.PackTreeStagedCurrent {
+		stageStep("pack_tree", StagePackCommands(hostPackRoot, cname, ""))
+	}
 	// An overlay whose sealed staged copy is already this one (HomeOverlay.StagedCurrent) stages
 	// nothing: the copy, seal and swap of an unchanged tree were most of an unchanged relaunch.
 	homeOverlaySource, homeOverlayStageDst := "", ""
@@ -1285,6 +1289,7 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 		HomeOverlayStageDst:        homeOverlayStageDst,
 		HomeOverlayCopyBeforeIndex: homeOverlayCopyBeforeIndex,
 		PackRoot:                   packRoot,
+		PackTreeStagedCurrent:      session.PackTreeStagedCurrent,
 		CtxRoot:                    ctxRoot,
 		ContextDir:                 contextDir,
 		TapProgramsDir:             tapProgramsRoot,
@@ -1836,7 +1841,7 @@ func PlanInvariants(plan RunPlan) []string {
 					plan.StagedDir+"; the sandbox could rewrite a pack manifest and grant "+
 					"itself host access on the next launch")
 		}
-		if !stagesPackTreeAt(plan.StageCommands, plan.PackRoot) {
+		if !plan.PackTreeStagedCurrent && !stagesPackTreeAt(plan.StageCommands, plan.PackRoot) {
 			problems = append(problems,
 				"nothing stages the pack tree at "+plan.PackRoot+
 					"; the bootstrap would render zero pack surfaces")

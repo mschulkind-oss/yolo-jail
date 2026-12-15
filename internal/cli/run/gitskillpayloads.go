@@ -57,6 +57,7 @@ func (o *Options) prepareFreshSkillPayloads(cname, rt string, staged stagedPacks
 		o.pr(o.Stderr).printf("Cannot record skill payloads: %s — retry a fresh launch", err)
 		return false
 	}
+	packload.MapSkillPayloadTargets(staged.packs, skillPayloadReadingRoot(cname, rt, staged.root))
 	adoptPackRecords(staged.packs)
 	hostskills.PrintSourcedSkillLaunch(o.pr(o.Stderr).rt, staged.packs)
 	return true

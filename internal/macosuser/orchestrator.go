@@ -808,13 +808,15 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 	// THE STAGED OVERLAY'S CURRENCY, asked here for floorStageFor's reason: it reads the staging
 	// root, and the plan builder below is pure. The plan keys the staged copy on the same
 	// spelling (cnameFor of the resolved workspace).
+	cname := cnameFor(resolvePathAbs(opts.Workspace), opts.Setup.Name)
 	overlay := opts.HostHomeOverlay
-	overlay.StagedCurrent = homeOverlayStagedCurrent(overlay.Tree, cnameFor(resolvePathAbs(opts.Workspace), opts.Setup.Name), "")
+	overlay.StagedCurrent = homeOverlayStagedCurrent(overlay.Tree, cname, "")
+	packTreeCurrent := packTreeStagedCurrent(opts.HostPackRoot, cname, "")
 	return BuildRunPlanWithStages(opts.Workspace, opts.Config, opts.Agents, opts.AgentArgv,
 		selfExe, opts.HostPackRoot, overlay, opts.HostCtx, env, darwin,
 		opts.BlockedTools, opts.JailDaemons, floors, programs,
 		PlanSession{ID: opts.SessionID, FastPath: fastPath, LaunchID: opts.LaunchID, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
-			Fonts: opts.Fonts, Mode: opts.Mode, Unconfined: opts.Unconfined, HostHome: opts.HostHome, HostUser: opts.HostUser,
+			Fonts: opts.Fonts, Mode: opts.Mode, Unconfined: opts.Unconfined, PackTreeStagedCurrent: packTreeCurrent, HostHome: opts.HostHome, HostUser: opts.HostUser,
 			DarwinUserTempDir: deps.darwinUserTempDir(opts.Mode), SharedTmp: opts.SharedTmp, ProgramsAutoprune: opts.ProgramsAutoprune})
 }
 
@@ -1440,6 +1442,7 @@ func RunMacosUser(deps Deps, opts Options) int {
 	// may still read it. Bootstrap is its first guest consumer.
 	claimSpan := deps.Perf.Span("macos_user.stage.claim_pack_tree")
 	packTree := beginPackTree(deps, out, plan.PackRoot, plan.RunAs.Mode)
+	packTree.cached = cacheContentKeyedPackTrees && isContentKeyedPackTree(opts.HostPackRoot)
 	claimSpan.End()
 	defer func() {
 		steps.end() // a refused stage's span ends before the release's

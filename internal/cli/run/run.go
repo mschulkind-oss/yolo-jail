@@ -1433,6 +1433,8 @@ func Run(opts Options) (rc int) {
 		homeOverlay, err = buildMacosHomeOverlayDelivering(staging, staged.packs, o.patchedTreeDirs(),
 			o.patchedTreeIdentities(), inheritedUserScope, func(line string) {
 				o.pr(o.Stderr).print("[yellow]" + line + "[/yellow]")
+			}, func(detail string) {
+				o.Perf.Note("launch.build_home_overlay.miss", detail)
 			})
 		sp.End()
 		if err != nil {

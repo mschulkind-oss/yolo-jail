@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -62,9 +63,9 @@ type overlayFile struct {
 // for a node_modules tree is most of what an unchanged relaunch would otherwise pay. A key with no
 // identity is hashed by content like every other source.
 func buildMacosHomeOverlayDelivering(staging string, packs []*packload.Pack, trees, treeIDs map[string]string,
-	core []overlayFile, warn func(string)) (macosuser.HomeOverlay, error) {
-	tree, dests, err := buildMacosHomeOverlayTreeIDs(staging, packSkillTargets(packs),
-		briefingDestinations(packs), packFilesTargets(packs, trees), core, treeIDs, warn)
+	core []overlayFile, warn, noteMiss func(string)) (macosuser.HomeOverlay, error) {
+	tree, dests, err := buildMacosHomeOverlayTreeIDsWithMiss(staging, packSkillTargets(packs),
+		briefingDestinations(packs), packFilesTargets(packs, trees), core, treeIDs, warn, noteMiss)
 	if err != nil || tree == "" {
 		return macosuser.HomeOverlay{}, err
 	}
@@ -112,6 +113,12 @@ type overlayItem struct {
 func buildMacosHomeOverlayTreeIDs(staging string, skills []jailcontent.SkillTarget,
 	briefings []briefingDest, files []packFilesTarget, core []overlayFile, treeIDs map[string]string,
 	warn func(string)) (string, []string, error) {
+	return buildMacosHomeOverlayTreeIDsWithMiss(staging, skills, briefings, files, core, treeIDs, warn, nil)
+}
+
+func buildMacosHomeOverlayTreeIDsWithMiss(staging string, skills []jailcontent.SkillTarget,
+	briefings []briefingDest, files []packFilesTarget, core []overlayFile, treeIDs map[string]string,
+	warn, noteMiss func(string)) (string, []string, error) {
 	overlay := filepath.Join(staging, "home-overlay")
 	items := planHomeOverlay(staging, skills, briefings, files, core, treeIDs, warn)
 	if len(items) == 0 {
@@ -122,13 +129,20 @@ func buildMacosHomeOverlayTreeIDs(staging string, skills []jailcontent.SkillTarg
 		_ = os.RemoveAll(overlay)
 		return "", nil, nil
 	}
-	digest, err := homeOverlayDigest(items)
+	digest, itemDigests, err := homeOverlayDigestWithItems(items)
 	if err != nil {
 		return "", nil, fmt.Errorf("reading the macos-user home overlay's sources: %w", err)
 	}
 	if fi, err := os.Lstat(overlay); err == nil && fi.IsDir() {
-		if have, dests, ok := entrypoint.HomeOverlayDigest(overlay); ok && have == digest {
-			return overlay, dests, nil
+		if have, dests, prevItems, ok := entrypoint.HomeOverlayDigestWithItems(overlay); ok {
+			if have == digest {
+				return overlay, dests, nil
+			}
+			if noteMiss != nil {
+				if attr := attributeHomeOverlayDigestMiss(prevItems, itemDigests); attr != "" {
+					noteMiss(attr)
+				}
+			}
 		}
 	}
 	// Rebuilt from scratch: RemoveAll is fine because nothing binds this path (unlike the jail's
@@ -185,7 +199,7 @@ func buildMacosHomeOverlayTreeIDs(staging string, skills []jailcontent.SkillTarg
 	// digest. Without it the install can only guess where a destination starts, and its guess —
 	// the first real directory below the home's links — was pi's whole state dir. What it wrote
 	// is what this returns, so the profile (Dests) and the install read one list.
-	dests, err := entrypoint.WriteHomeOverlayManifestDigest(overlay, written, digest)
+	dests, err := entrypoint.WriteHomeOverlayManifestWithItems(overlay, written, digest, itemDigests)
 	if err != nil {
 		return "", nil, fmt.Errorf("listing the macos-user home overlay's destinations: %w", err)
 	}
@@ -242,29 +256,88 @@ func planHomeOverlay(staging string, skills []jailcontent.SkillTarget, briefings
 // source (path, type, link text, the mode the copy gives a file, and the file's bytes). Every
 // field is length-prefixed, so two different plans cannot hash alike by running into each other.
 func homeOverlayDigest(items []overlayItem) (string, error) {
+	d, _, err := homeOverlayDigestWithItems(items)
+	return d, err
+}
+
+func homeOverlayDigestWithItems(items []overlayItem) (string, []entrypoint.HomeOverlayItemDigest, error) {
 	h := sha256.New()
 	field := func(s string) { fmt.Fprintf(h, "%d:%s;", len(s), s) }
 	field(homeOverlayBuildVersion)
+	out := make([]entrypoint.HomeOverlayItemDigest, 0, len(items))
 	for _, it := range items {
-		field(it.kind)
-		field(it.dest)
-		field(it.modeName)
+		ih := sha256.New()
+		ifield := func(s string) {
+			field(s)
+			fmt.Fprintf(ih, "%d:%s;", len(s), s)
+		}
+		ifield(it.kind)
+		ifield(it.dest)
+		ifield(it.modeName)
 		switch {
 		case it.src == "":
 			sum := sha256.Sum256(it.body)
-			field("bytes")
-			field(hex.EncodeToString(sum[:]))
+			ifield("bytes")
+			ifield(hex.EncodeToString(sum[:]))
 		case it.id != "":
-			field("id")
-			field(it.id)
+			ifield("id")
+			ifield(it.id)
 		default:
-			field("tree")
-			if err := hashOverlaySource(it.src, it.mode, field); err != nil {
-				return "", err
+			ifield("tree")
+			if err := hashOverlaySource(it.src, it.mode, ifield); err != nil {
+				return "", nil, err
 			}
 		}
+		out = append(out, entrypoint.HomeOverlayItemDigest{
+			Kind:   it.kind,
+			Dest:   it.dest,
+			Digest: hex.EncodeToString(ih.Sum(nil))[:16],
+		})
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return hex.EncodeToString(h.Sum(nil)), out, nil
+}
+
+// attributeHomeOverlayDigestMiss compares previous and current per-item digests and returns a
+// concise summary naming every (kind, dest) that changed, was added, or was removed.
+func attributeHomeOverlayDigestMiss(prev, curr []entrypoint.HomeOverlayItemDigest) string {
+	if len(prev) == 0 {
+		return "no previous item digests recorded"
+	}
+	type key struct {
+		kind string
+		dest string
+	}
+	prevMap := make(map[key]string, len(prev))
+	for _, it := range prev {
+		prevMap[key{it.Kind, it.Dest}] = it.Digest
+	}
+	currMap := make(map[key]string, len(curr))
+	for _, it := range curr {
+		currMap[key{it.Kind, it.Dest}] = it.Digest
+	}
+	var diffs []string
+	for _, it := range curr {
+		k := key{it.Kind, it.Dest}
+		old, ok := prevMap[k]
+		if !ok {
+			diffs = append(diffs, fmt.Sprintf("%s:%s (added)", it.Kind, it.Dest))
+		} else if old != it.Digest {
+			diffs = append(diffs, fmt.Sprintf("%s:%s (changed)", it.Kind, it.Dest))
+		}
+	}
+	for _, it := range prev {
+		if _, ok := currMap[key{it.Kind, it.Dest}]; !ok {
+			diffs = append(diffs, fmt.Sprintf("%s:%s (removed)", it.Kind, it.Dest))
+		}
+	}
+	if len(diffs) == 0 {
+		return "builder version or item order changed"
+	}
+	const maxReported = 8
+	if len(diffs) > maxReported {
+		return fmt.Sprintf("%s (+%d more)", strings.Join(diffs[:maxReported], ", "), len(diffs)-maxReported)
+	}
+	return strings.Join(diffs, ", ")
 }
 
 // hashOverlaySource feeds src's entries to the digest as copyTreeLinksBeneath copies them: a link

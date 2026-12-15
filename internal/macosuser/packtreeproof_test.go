@@ -93,6 +93,9 @@ func runPackTreeLaunch(t *testing.T, agentRC int, table func() ([]GuestProc, err
 	configure func(*Deps, *Options)) (tree, claims string, out *bytes.Buffer, rc int) {
 	t.Helper()
 	shortSettle(t)
+	prevCache := cacheContentKeyedPackTrees
+	cacheContentKeyedPackTrees = false
+	t.Cleanup(func() { cacheContentKeyedPackTrees = prevCache })
 	workspace := filepath.Join(t.TempDir(), "project")
 	cname := cnameFor(workspace, "")
 	state := t.TempDir()
@@ -133,7 +136,58 @@ func assertNoClaims(t *testing.T, claims string) {
 	}
 }
 
-// THE BUG: every macos-user launch kept its guest pack tree, on a normal exit too, and printed a
+// JD-14: a normal exit keeps its content-keyed guest pack tree cached across jail exits
+// (reclaimed by `yolo prune --apply`), releases its claim, and a warm relaunch with identical
+// pack-tree contents reuses the cached tree without re-copying.
+func TestANormalExitKeepsCachedContentKeyedPackTree(t *testing.T) {
+	shortSettle(t)
+	workspace := filepath.Join(t.TempDir(), "project")
+	cname := cnameFor(workspace, "")
+	state := t.TempDir()
+	unsealOnCleanup(t, state)
+	host1 := writeFixturePackTree(t, "#!/bin/sh\necho launch\n", "one")
+	host2 := writeFixturePackTree(t, "#!/bin/sh\necho launch\n", "two")
+	tree1 := StagedPackTreeRoot(cname, host1, state)
+	tree2 := StagedPackTreeRoot(cname, host2, state)
+	if tree1 != tree2 {
+		t.Fatalf("identical pack tree contents produced different guest roots: %s vs %s", tree1, tree2)
+	}
+	claims := t.TempDir()
+	origCurrent := packTreeStagedCurrent
+	packTreeStagedCurrent = func(hostPackRoot, c, _ string) bool {
+		return PackTreeStagedCurrent(hostPackRoot, c, state)
+	}
+	t.Cleanup(func() { packTreeStagedCurrent = origCurrent })
+	var ran []string
+	d := fixtureStateDeps(t, state, &ran, nil)
+	d.PackTreeClaimDir = func() string { return claims }
+	d.RunWithProxy = func([]string) int { return 0 }
+	var out bytes.Buffer
+	d.Out = &out
+	opts := newOpts(workspace)
+	opts.HostPackRoot = host1
+	if rc := RunMacosUser(d, opts); rc != 0 {
+		t.Fatalf("first RunMacosUser = %d\n%s", rc, out.String())
+	}
+	if _, err := os.Lstat(tree1); err != nil {
+		t.Fatalf("JD-14: normal exit removed cached guest pack tree %s: %v", tree1, err)
+	}
+	assertNoClaims(t, claims)
+
+	ran = nil
+	out.Reset()
+	opts.HostPackRoot = host2
+	if rc := RunMacosUser(d, opts); rc != 0 {
+		t.Fatalf("second RunMacosUser = %d\n%s", rc, out.String())
+	}
+	for _, cmd := range ran {
+		if strings.Contains(cmd, host2) || strings.HasPrefix(cmd, mkdirBin+" "+StagedPackTreeRoot(cname, host2, "")) {
+			t.Errorf("warm relaunch re-staged cached pack tree: %s", cmd)
+		}
+	}
+	assertNoClaims(t, claims)
+}
+
 // paragraph about it. A launch whose guest has exited now removes its own tree, quietly.
 func TestANormalExitRemovesItsGuestPackTree(t *testing.T) {
 	for _, agentRC := range []int{0, 42} {

@@ -225,6 +225,9 @@ type packTreeUse struct {
 	claim *sessionRecord
 	// mode is the launch's, which decides whose processes are the sandbox's (guestprocs.go).
 	mode Mode
+	// cached is true for a content-keyed guest pack tree (JD-14), which stays cached across
+	// jail exits once staging succeeded and is reclaimed by `yolo prune --apply`.
+	cached bool
 }
 
 // beginPackTree claims the tree at root before anything reserves it. A claim that cannot be made
@@ -255,12 +258,20 @@ func beginPackTree(deps Deps, out printer, root string, mode Mode) *packTreeUse 
 // hand it over keeps it, and says so in one line naming the command that removes it later. A
 // tree the launch does not own is never touched. The claim goes last, whatever was decided,
 // unless the reaper took it.
+// cacheContentKeyedPackTrees controls JD-14 retention of content-keyed guest pack trees across
+// jail exits (reclaimed by `yolo prune --apply`). Swapped in tests that exercise JD-12's
+// exit-time reaper handoff directly.
+var cacheContentKeyedPackTrees = true
+
 func finishPackTree(deps Deps, out printer, u *packTreeUse) {
 	if u == nil {
 		return
 	}
 	defer u.claim.close()
 	if !u.owned || u.root == "" {
+		return
+	}
+	if u.cached && u.consumerDispatched {
 		return
 	}
 	path := shquote.QuoteDisplay(u.root)
