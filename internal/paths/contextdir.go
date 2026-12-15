@@ -1,5 +1,7 @@
 package paths
 
+import "strings"
+
 // contextdir.go names the CONTEXT DIR to the agent: the directory context mounts appear
 // under, which docs/reference/context-mounts.md#defined-terms defines and whose
 // variable its CX-D4 decided.
@@ -69,4 +71,34 @@ func ReservedContextPaths() []ReservedContextPath {
 		{ContextCapturesDir, "the vendor-installer capture store"},
 		{ContextHostUserDir, "your host_files sources"},
 	}
+}
+
+// ExpandContextDir expands $YOLO_CONTEXT_DIR and ${YOLO_CONTEXT_DIR} in value to contextDir.
+// Other $VAR references and literals are left untouched. If contextDir is empty, value is
+// returned unchanged.
+func ExpandContextDir(value, contextDir string) string {
+	if contextDir == "" || !strings.Contains(value, ContextDirEnv) {
+		return value
+	}
+	const braced = "${" + ContextDirEnv + "}"
+	const plain = "$" + ContextDirEnv
+	var b strings.Builder
+	for i := 0; i < len(value); {
+		switch {
+		case strings.HasPrefix(value[i:], braced):
+			b.WriteString(contextDir)
+			i += len(braced)
+		case strings.HasPrefix(value[i:], plain) && (i+len(plain) == len(value) || !isEnvIdentByte(value[i+len(plain)])):
+			b.WriteString(contextDir)
+			i += len(plain)
+		default:
+			b.WriteByte(value[i])
+			i++
+		}
+	}
+	return b.String()
+}
+
+func isEnvIdentByte(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
 }

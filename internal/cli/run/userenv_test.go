@@ -248,3 +248,30 @@ func TestWriteUserEnvFileNilChannelTruncates(t *testing.T) {
 		t.Errorf("nil channel + empty env must truncate to zero bytes, got:\n%s", got)
 	}
 }
+
+func TestWriteUserEnvFileExpandsContextDir(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "yolo-user-env.sh")
+	env := jsonx.NewOrderedMap()
+	env.Set("FLAPBOARD_TOKEN_FILE", "$YOLO_CONTEXT_DIR/flapboard-token")
+	env.Set("BRACED_TOKEN_FILE", "${YOLO_CONTEXT_DIR}/braced-token")
+	env.Set("UNRELATED_VAR", "$HOME/.token")
+	env.Set("PREFIX_VAR", "$YOLO_CONTEXT_DIR_EXTRA/keep")
+
+	writeUserEnvFile(p, env, nil)
+	got, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(got)
+	for _, want := range []string{
+		"export FLAPBOARD_TOKEN_FILE=${FLAPBOARD_TOKEN_FILE:-'/ctx/flapboard-token'}\n",
+		"export BRACED_TOKEN_FILE=${BRACED_TOKEN_FILE:-'/ctx/braced-token'}\n",
+		"export UNRELATED_VAR=${UNRELATED_VAR:-'$HOME/.token'}\n",
+		"export PREFIX_VAR=${PREFIX_VAR:-'$YOLO_CONTEXT_DIR_EXTRA/keep'}\n",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("yolo-user-env.sh missing %q:\n%s", want, s)
+		}
+	}
+}

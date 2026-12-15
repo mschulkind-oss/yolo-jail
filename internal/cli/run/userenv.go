@@ -118,7 +118,7 @@ func userEnvFileBody(userEnv *jsonx.OrderedMap, channel *packChannel) []byte {
 				continue // a removal (config.HydrateEnvSources): nothing to write
 			}
 			val, _ := v.(string)
-			b.WriteString(exportDefault(k, val))
+			b.WriteString(exportDefault(k, paths.ExpandContextDir(val, paths.ContainerContextDir)))
 		}
 	}
 	if channel != nil {
@@ -156,7 +156,7 @@ func userEnvFileBody(userEnv *jsonx.OrderedMap, channel *packChannel) []byte {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			b.WriteString(exportPlain(k, shared[k]))
+			b.WriteString(exportPlain(k, paths.ExpandContextDir(shared[k], paths.ContainerContextDir)))
 		}
 		// Explicit service-owned client discovery belongs only in this private channel,
 		// never in userEnv's public projection or the serialized session inputs.

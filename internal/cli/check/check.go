@@ -890,6 +890,9 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 	warnings = append(warnings, config.UnbrokeredSourceWarnings(merged, resolver)...)
 	warnings = append(warnings, workspaceEmptyListResetWarnings(userConfig, workspaceConfig, located.workspace)...)
 	warnings = append(warnings, config.RedundantCallRootWarnings(workspaceConfig, located.workspace, resolver)...)
+	if choice, setupErr := o.checkSetup(merged); setupErr == nil {
+		warnings = append(warnings, seatbeltContainerCtxEnvWarnings(workspace, merged, choice, r.configWarn)...)
+	}
 	// A selected pack's broker that the user config grants nothing: a legitimate choice, so a
 	// plain note naming the grant to add, never a warning (docs/design/boundary-broker.md BB-D109,
 	// BB-D110).

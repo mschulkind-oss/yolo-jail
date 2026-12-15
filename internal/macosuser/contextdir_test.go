@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -95,5 +96,30 @@ func TestPlanInvariantsCatchALostContextDir(t *testing.T) {
 				t.Errorf("PlanInvariants passed a plan whose context dir is %s: %v", name, probs)
 			}
 		})
+	}
+}
+
+func TestSandboxEnvFileExpandsContextDir(t *testing.T) {
+	sandboxEnv := jsonx.NewOrderedMap()
+	sandboxEnv.Set("FLAPBOARD_TOKEN_FILE", "$YOLO_CONTEXT_DIR/flapboard-token")
+	sandboxEnv.Set("BRACED_TOKEN_FILE", "${YOLO_CONTEXT_DIR}/braced-token")
+	sandboxEnv.Set("UNRELATED_VAR", "$HOME/.token")
+	sandboxEnv.Set("PREFIX_VAR", "$YOLO_CONTEXT_DIR_EXTRA/keep")
+
+	plan, _ := perSidePlan(t, "/Users/Shared/yolo/proj", jsonx.NewOrderedMap(), sandboxEnv)
+	wantCtx := StagedCtxRoot(cnameFor("/Users/Shared/yolo/proj", ""), "")
+	if plan.ContextDir != wantCtx {
+		t.Fatalf("plan.ContextDir = %q, want %q", plan.ContextDir, wantCtx)
+	}
+	cases := map[string]string{
+		"FLAPBOARD_TOKEN_FILE": wantCtx + "/flapboard-token",
+		"BRACED_TOKEN_FILE":    wantCtx + "/braced-token",
+		"UNRELATED_VAR":        "$HOME/.token",
+		"PREFIX_VAR":           "$YOLO_CONTEXT_DIR_EXTRA/keep",
+	}
+	for k, want := range cases {
+		if got, ok := sandboxEnvFileValue(plan.EnvFileContent, k); !ok || got != want {
+			t.Errorf("%s = %q (present=%v), want %q\n%s", k, got, ok, want, plan.EnvFileContent)
+		}
 	}
 }

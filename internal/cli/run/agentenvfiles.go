@@ -32,6 +32,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // agentEnvStateDir is the per-agent env directory beneath wsState, the bind source.
@@ -290,6 +291,10 @@ func agentEnvFileContentWith(channel *packChannel, agent, extra string) string {
 		return ""
 	}
 	view := channel.envView()
+	ctxDir := channel.contextDir
+	if ctxDir == "" {
+		ctxDir = paths.ContainerContextDir
+	}
 	var lines strings.Builder
 	for _, e := range view.agents[agent].Entries() {
 		// A derive names its variables in Lua, and this file is bash SOURCE: a key that is
@@ -338,6 +343,7 @@ func agentEnvFileContentWith(channel *packChannel, agent, extra string) string {
 			// composition ranks the shape tombstone over the env_sources value, so the value is
 			// read off the agent's own delivery (AgentDelivery.EnvSources).
 			if own := mapStr(d.EnvSources, e.Key); own != "" {
+				own = paths.ExpandContextDir(own, ctxDir)
 				lines.WriteString(exportDefault(e.Key, own))
 				if !slices.Contains(inherited, own) {
 					inherited = append(slices.Clone(inherited), own)
@@ -350,10 +356,11 @@ func agentEnvFileContentWith(channel *packChannel, agent, extra string) string {
 			}
 			continue
 		}
+		val := paths.ExpandContextDir(e.Value, ctxDir)
 		// A value equal to the agent's own needs no pattern: overriding it with itself is a
 		// no-op, and leaving it out keeps a name only the agent's value holds def-form.
-		others := slices.DeleteFunc(slices.Clone(inherited), func(v string) bool { return v == e.Value })
-		lines.WriteString(exportComposed(e.Key, e.Value, others))
+		others := slices.DeleteFunc(slices.Clone(inherited), func(v string) bool { return v == val })
+		lines.WriteString(exportComposed(e.Key, val, others))
 	}
 	lines.WriteString(extra)
 	if lines.Len() == 0 {

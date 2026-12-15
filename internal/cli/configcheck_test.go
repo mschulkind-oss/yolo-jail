@@ -178,3 +178,59 @@ func TestConfigCheckRejectsReadinessFlagsAndHelpDoesNoWork(t *testing.T) {
 		t.Fatalf("config check help rc=%d stdout=%q stderr=%q", rc, out.String(), errw.String())
 	}
 }
+
+func TestConfigCheckWarnsOnLiteralContainerCtxEnvPathForSeatbelt(t *testing.T) {
+	t.Run("seatbelt warns on /ctx path", func(t *testing.T) {
+		workspace := testconfig.WorkspaceFormat(t, configdoc.TOML, "")
+		user := testconfig.UserFormat(t, configdoc.TOML, "[env.set]\nFLAPBOARD_TOKEN_FILE = '/ctx/flapboard-token'\n")
+		t.Setenv("HOME", user.Root)
+		t.Setenv("YOLO_VERSION", "")
+		t.Setenv("YOLO_SETUP", "seatbelt-self")
+		withConfigEditCWD(t, workspace.Root)
+		var out, errw bytes.Buffer
+		rc := configRunW([]string{"check"}, &out, &errw)
+		if rc != 0 {
+			t.Fatalf("config check rc=%d stdout=%q stderr=%q", rc, out.String(), errw.String())
+		}
+		got := out.String()
+		for _, want := range []string{"FLAPBOARD_TOKEN_FILE", "/ctx/flapboard-token", "$YOLO_CONTEXT_DIR/flapboard-token"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("config check output missing %q:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("seatbelt accepts portable $YOLO_CONTEXT_DIR path without warning", func(t *testing.T) {
+		workspace := testconfig.WorkspaceFormat(t, configdoc.TOML, "")
+		user := testconfig.UserFormat(t, configdoc.TOML, "[env.set]\nFLAPBOARD_TOKEN_FILE = '$YOLO_CONTEXT_DIR/flapboard-token'\n")
+		t.Setenv("HOME", user.Root)
+		t.Setenv("YOLO_VERSION", "")
+		t.Setenv("YOLO_SETUP", "seatbelt-self")
+		withConfigEditCWD(t, workspace.Root)
+		var out, errw bytes.Buffer
+		rc := configRunW([]string{"check"}, &out, &errw)
+		if rc != 0 {
+			t.Fatalf("config check rc=%d stdout=%q stderr=%q", rc, out.String(), errw.String())
+		}
+		if strings.Contains(out.String(), "FLAPBOARD_TOKEN_FILE") {
+			t.Errorf("config check unexpectedly warned on portable $YOLO_CONTEXT_DIR:\n%s", out.String())
+		}
+	})
+
+	t.Run("podman does not warn on /ctx path", func(t *testing.T) {
+		workspace := testconfig.WorkspaceFormat(t, configdoc.TOML, "")
+		user := testconfig.UserFormat(t, configdoc.TOML, "[env.set]\nFLAPBOARD_TOKEN_FILE = '/ctx/flapboard-token'\n")
+		t.Setenv("HOME", user.Root)
+		t.Setenv("YOLO_VERSION", "")
+		t.Setenv("YOLO_SETUP", "podman-self")
+		withConfigEditCWD(t, workspace.Root)
+		var out, errw bytes.Buffer
+		rc := configRunW([]string{"check"}, &out, &errw)
+		if rc != 0 {
+			t.Fatalf("config check rc=%d stdout=%q stderr=%q", rc, out.String(), errw.String())
+		}
+		if strings.Contains(out.String(), "FLAPBOARD_TOKEN_FILE") {
+			t.Errorf("config check unexpectedly warned on podman-self:\n%s", out.String())
+		}
+	})
+}

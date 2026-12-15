@@ -119,6 +119,10 @@ func SandboxEnvFileContent(sandboxEnv *jsonx.OrderedMap) string {
 	if sandboxEnv == nil {
 		return ""
 	}
+	contextDir := ""
+	if v, ok := sandboxEnv.Get(paths.ContextDirEnv); ok {
+		contextDir = asStr(v)
+	}
 	protected := protectedSandboxEnvKeys()
 	var b strings.Builder
 	for _, k := range sandboxEnv.Keys() {
@@ -126,7 +130,11 @@ func SandboxEnvFileContent(sandboxEnv *jsonx.OrderedMap) string {
 			continue
 		}
 		v, _ := sandboxEnv.Get(k)
-		b.WriteString(exportLine(k, asStr(v)))
+		val := asStr(v)
+		if k != paths.ContextDirEnv {
+			val = paths.ExpandContextDir(val, contextDir)
+		}
+		b.WriteString(exportLine(k, val))
 	}
 	return b.String()
 }

@@ -151,6 +151,9 @@ type packChannel struct {
 	// the running jail's on an attach. The writer records it in the channel section, which is
 	// where the next attach reads it back. nil when nothing moved.
 	servedAddresses map[string]string
+	// contextDir is the backend's resolved $YOLO_CONTEXT_DIR (/ctx on containers,
+	// StagedCtxRoot on macos-user), used when rendering per-agent env files.
+	contextDir string
 }
 
 // composePackChannel composes the channel from the config and the STAGED pack set.
@@ -252,6 +255,11 @@ func (o *Options) composePackChannel(cfg *jsonx.OrderedMap, packs []*packload.Pa
 					return config.ProfileDeselectionAll(key, flags, agents)
 				}
 				c.viaNotes = viaNotes
+				if o.runtime == "macos-user" { // parity: NotApplicable — the context dir's value per backend, not a capability (CX-D4)
+					c.contextDir = macosuser.StagedCtxRoot(o.jailName(), "")
+				} else {
+					c.contextDir = paths.ContainerContextDir
+				}
 			}
 			// THE VIA GATE OVER THE VIAS THIS LAUNCH SERVES (checkViaRoutes' rule, WG-I13 to WG-I15): on
 			// macos-user that pre-flight runs before the channel plans a launch-owned service, so it

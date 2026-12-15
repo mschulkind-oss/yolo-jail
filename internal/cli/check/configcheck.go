@@ -14,9 +14,12 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
@@ -84,6 +87,9 @@ func ConfigCheck(opts Options) int {
 	errors, warnings := config.ValidateConfigWithOptions(merged, opts.Workspace, resolver, validationOptions)
 	warnings = append(warnings, workspaceEmptyListResetWarnings(userConfig, workspaceConfig, src.orNone().workspace)...)
 	warnings = append(warnings, config.RedundantCallRootWarnings(workspaceConfig, src.orNone().workspace, resolver)...)
+	if choice, setupErr := opts.checkSetup(merged); setupErr == nil {
+		warnings = append(warnings, seatbeltContainerCtxEnvWarnings(opts.Workspace, merged, choice, r.configWarn)...)
+	}
 	if source := src.orNone().merged; source != nil {
 		errors = source.Annotate(errors)
 		warnings = source.Annotate(warnings)
@@ -240,6 +246,34 @@ func warningMatchesAnyLabel(msg string, labels []string) bool {
 		}
 	}
 	return false
+}
+
+// seatbeltContainerCtxEnvWarnings warns when an env value resolved for a Seatbelt setup
+// names /ctx (paths.ContainerContextDir), which does not exist on Seatbelt; $YOLO_CONTEXT_DIR
+// is the portable spelling expanded on both containers and Seatbelt.
+func seatbeltContainerCtxEnvWarnings(workspace string, merged *jsonx.OrderedMap, choice config.SetupChoice, warn config.Warn) []string {
+	if choice.Setup.Confinement != setup.ConfinementSeatbelt {
+		return nil
+	}
+	hydrated := config.ResolveEnvForSetup(workspace, merged, choice.Setup, warn)
+	vals := hydrated.Values()
+	var warnings []string
+	for _, k := range vals.Keys() {
+		v, _ := vals.Get(k)
+		s, ok := v.(string)
+		if !ok || (s != paths.ContainerContextDir && !strings.HasPrefix(s, paths.ContainerContextDir+"/")) {
+			continue
+		}
+		prefix := "env." + k
+		if places := hydrated.Places(k); len(places) > 0 && places[len(places)-1].Key != "" {
+			prefix = "config." + places[len(places)-1].Key + "." + k
+		}
+		portable := "$" + paths.ContextDirEnv + strings.TrimPrefix(s, paths.ContainerContextDir)
+		warnings = append(warnings, fmt.Sprintf(
+			"%s: value %q names %s, which does not exist on Seatbelt setup %s; use %q instead (or override it under [env.for.%s.set])",
+			prefix, s, paths.ContainerContextDir, choice.Setup.Name, portable, choice.Setup.Name))
+	}
+	return warnings
 }
 
 // configPackCoverage reports only gaps that prevent reading selected fetched-pack declarations.
