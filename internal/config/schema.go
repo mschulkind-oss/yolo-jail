@@ -110,9 +110,10 @@ func SchemaKeys() []SchemaKey {
 	for _, path := range []string{"setups.*", "setups.*.*", "setups.*.confinement", "setups.*.run_as", "setups.*.provider", "setups.*.provider_bin"} {
 		add(path)
 	}
-	// Named execution environments (envs.go): user-scope only.
+	// Named execution environments (envs.go): user-scope only. `envs.*.*` takes any field so
+	// decodeExecEnv, not the walk, refuses an unknown one with its own next step.
 	for _, path := range []string{
-		"envs.*",
+		"envs.*", "envs.*.*",
 		"envs.*.description", "envs.*.setup", "envs.*.network", "envs.*.workdir", "envs.*.scratch_root",
 		"envs.*.ephemeral",
 		"envs.*.packs", "envs.*.packs.*",

@@ -111,6 +111,10 @@ var verbDispatchers = map[string]verbDispatcher{
 	"herdr":        {"internal/cli", "herdrMain", "args[0]", ""},
 	"yolo-account": {"internal/cli", "yoloAccountMain", "verb", ""},
 	"setup":        {"internal/cli", "setupMain", "verb", ""},
+	"auth":         {"internal/cli", "authMain", "args[0]", ""},
+	"catalog":      {"internal/cli", "catalogMain", "verb", ""},
+	"artifacts":    {"internal/cli", "artifactsMain", "args[0]", ""},
+	"env":          {"internal/cli", "envMain", "verb", ""},
 	// Not in the registry: Main routes `yolo internal` before the front door.
 	"internal": {"internal/cli", "runInternal", "args[0]", ""},
 }

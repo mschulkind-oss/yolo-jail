@@ -34,7 +34,13 @@ Subcommands:
         expose it in ro or cow mode. Refuses cow when block cloning is
         unavailable unless --allow-full-copy is passed.
 
-  --help, -h    Show this help.`
+  --help, -h    Show this help.
+
+Examples:
+  yolo artifacts tiers
+  yolo artifacts list
+  yolo artifacts status
+  yolo artifacts ensure corp/weights@1 --mode ro`
 
 type artifactsCLIOptions struct {
 	Tiers      sharedartifacts.TierConfig

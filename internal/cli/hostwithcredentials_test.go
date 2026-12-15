@@ -115,7 +115,7 @@ func TestWithCredentialsIsDisclosedByNameNeverByValue(t *testing.T) {
 		}
 	}
 	// Even a grant that delivers nothing is disclosed.
-	_, errs = hostGateLaunchWith(t, `{"packs": ["claude", "zai"], "env_sources": [{"PORT": "1"}]}`,
+	_, errs = hostGateLaunchWith(t, `{"packs": ["zai"], "env_sources": [{"PORT": "1"}]}`,
 		wcShell(nil), []string{"--with-credentials", "all"}, "bash")
 	if !strings.Contains(errs, "Credential grant (--with-credentials all)") ||
 		!strings.Contains(errs, "nothing granted") {
@@ -324,7 +324,7 @@ func TestHostHelpDocumentsWithCredentials(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"`all` includes every configured API key and renewable OpenAI subscription access when openai-codex is configured",
+		"`all` includes every configured API key and renewable subscription access when anthropic, github-copilot, or openai-codex is configured",
 		"Sources configured later are included on the next launch",
 		"yolo host --with-credentials all -- usage-bar # all configured credentials, including renewable OpenAI access",
 		"yolo host --credentials-only --with-credentials all -- tokenbadger # same grants, skips surfaces, forks, floor",
@@ -334,7 +334,7 @@ func TestHostHelpDocumentsWithCredentials(t *testing.T) {
 			t.Errorf("yolo host --help must say %q", want)
 		}
 	}
-	for _, want := range []string{"--with-credentials <provider[,provider...]|all>", "renewable OpenAI subscription",
+	for _, want := range []string{"--with-credentials <provider[,provider...]|all>", "renewable subscription access",
 		"A jail launch\n                                takes the same flag",
 		`eval "$(yolo host env --with-credentials all)"`,
 		// -p's own help names the grant as the one route to an ad-hoc command (OQ-NC5).

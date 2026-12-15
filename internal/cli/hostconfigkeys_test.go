@@ -49,6 +49,7 @@ var undoneKeySamples = map[string]string{
 	"per_side_paths":          `[".cargo"]`,
 	"programs":                `{"autoprune": true}`,
 	"resources":               `{"memory": "4g"}`,
+	"scratch_dir":             `"/srv/yolo-scratch"`,
 	"workspace_readonly":      `["src"]`,
 	"workspace_sets":          `{"work": {"workspaces": ["/home/me/code/api", "/home/me/code/web"]}}`,
 	"workspace_skill_imports": `false`,

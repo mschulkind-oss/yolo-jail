@@ -29,6 +29,9 @@ Verbs:
   run <name> [--workdir dir] -- <cmd...>
                               Run a command in the named execution environment
 
+Options:
+  --help, -h                  Show this help
+
 Examples:
   yolo env list
   yolo env shim triage

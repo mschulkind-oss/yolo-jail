@@ -182,13 +182,13 @@ func TestTheSchemaTypesOnlyNewReadUnderANamedRepositoryBroker(t *testing.T) {
 			}
 			continue
 		}
-		if rule.Path == "repos.*.requests.github.working_set" || rule.Path == "repos.*.requests.github.all" {
+		if rule.Path == "repos.*.requests.github.working_set" || rule.Path == "repos.*.requests.github.review_requested" || rule.Path == "repos.*.requests.github.all" {
 			if rule.Type != config.SchemaTypeObject || rule.Scope != config.SchemaScopeWorkspaceOnly {
 				t.Fatalf("github cell table rule: %+v", rule)
 			}
 			continue
 		}
-		if rule.Path == "repos.*.requests.github.working_set.*" || rule.Path == "repos.*.requests.github.all.*" {
+		if rule.Path == "repos.*.requests.github.working_set.*" || rule.Path == "repos.*.requests.github.review_requested.*" || rule.Path == "repos.*.requests.github.all.*" {
 			if rule.Type != config.SchemaTypeMixed || rule.Scope != config.SchemaScopeWorkspaceOnly {
 				t.Fatalf("github cell rule: %+v", rule)
 			}
