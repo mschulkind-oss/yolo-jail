@@ -2089,11 +2089,11 @@
       store_maintenance = false
 
   [bold]auth_services[/bold] (table of tables): Register host-side OAuth services for `yolo auth login` and brokered consumers (`mcp_servers`, `http_proxy`).
-    USER SCOPE ONLY. Each entry (`[auth_services.<name>]`) declares OAuth endpoints (`authorization_url`, `token_url`), `client_id`, `scopes`, and optional host-only `client_secret` custody (`client_secret_env` / `client_secret_file`). Refresh tokens and `client_secret` never enter the jail, and per-workspace grants are default-off.
+    USER SCOPE ONLY. Each entry (`[auth_services.<name>]`) declares OAuth endpoints (`authorization_endpoint`, `token_endpoint`), `client_id`, `scopes`, and optional host-only `client_secret` custody (`client_secret_file` / `client_secret_command`). Refresh tokens and `client_secret` never enter the jail, and per-workspace grants are default-off.
     Example (~/.config/yolo-jail/config.toml):
       [auth_services.acme]
-      authorization_url = "https://auth.example.com/authorize"
-      token_url = "https://auth.example.com/token"
+      authorization_endpoint = "https://auth.example.com/authorize"
+      token_endpoint = "https://auth.example.com/token"
       client_id = "my-client"
       scopes = ["read"]
 
