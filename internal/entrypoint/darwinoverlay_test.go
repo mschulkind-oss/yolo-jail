@@ -884,3 +884,167 @@ func TestOverlayInstallRemovesADroppedDirectoryDestination(t *testing.T) {
 		t.Errorf("a converged relaunch reported %q (err %v)", out, err)
 	}
 }
+
+func (f overlayFixture) stageWithDigest(t *testing.T, digest string) {
+	t.Helper()
+	writeTreeFile(t, filepath.Join(f.overlay, ".pi", "agent", "skills", "demo", "SKILL.md"), "new skill")
+	writeTreeFile(t, filepath.Join(f.overlay, ".pi", "agent", "AGENTS.md"), "new briefing")
+	if _, err := WriteHomeOverlayManifestDigest(f.overlay, []string{".pi/agent/skills", ".pi/agent/AGENTS.md"}, digest); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f overlayFixture) installWithLog(t *testing.T) (logOut string, err error) {
+	t.Helper()
+	var logBuf strings.Builder
+	e := DarwinEnvFrom(map[string]string{
+		"HOME":                     f.home,
+		"JAIL_HOME":                f.home,
+		DarwinHomeSidecarEnv:       f.sidecar,
+		"YOLO_DARWIN_HOME_OVERLAY": f.overlay,
+	}, f.home)
+	e.Stderr = &strings.Builder{}
+	e.LogOnly = &logBuf
+	pi, err := embeddedPack("pi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = InstallHomeOverlay(e, []*packload.Pack{pi})
+	return logBuf.String(), err
+}
+
+// (a) Full hit with unmodified home: skipped via recorded + live-verified digest without
+// entering installOverlayDestination or copying, preserving inodes and emitting skip attribution.
+func TestOverlayWarmRelaunchSkipsUnmodifiedDestinationsWithoutCopying(t *testing.T) {
+	f := newOverlayFixture(t)
+	f.stageWithDigest(t, "overlay-v1")
+	log1, err := f.installWithLog(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(log1, "reinstalled 2/2") {
+		t.Fatalf("cold install log = %q, want reinstalled 2/2", log1)
+	}
+
+	skillPath := filepath.Join(f.home, ".pi", "agent", "skills", "demo", "SKILL.md")
+	briefPath := filepath.Join(f.home, ".pi", "agent", "AGENTS.md")
+	skillStatBefore, err := os.Lstat(skillPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	briefStatBefore, err := os.Lstat(briefPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hookCalls := 0
+	withOverlayInstallHook(t, func(_ string, window string) {
+		if window != "checked" {
+			hookCalls++
+		}
+	})
+	cloneCalls := stubClone(t, func(string, int, string) error {
+		t.Fatal("warm relaunch must not clone or copy")
+		return nil
+	})
+
+	log2, err := f.installWithLog(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hookCalls != 0 {
+		t.Errorf("warm relaunch entered installOverlayDestination %d times, want 0", hookCalls)
+	}
+	if *cloneCalls != 0 {
+		t.Errorf("warm relaunch called cloneFileAt %d times, want 0", *cloneCalls)
+	}
+	if !strings.Contains(log2, "home overlay: skipped 2/2 destinations (unchanged)") {
+		t.Errorf("warm relaunch log = %q, want skip attribution", log2)
+	}
+	skillStatAfter, _ := os.Lstat(skillPath)
+	briefStatAfter, _ := os.Lstat(briefPath)
+	if !os.SameFile(skillStatBefore, skillStatAfter) || !os.SameFile(briefStatBefore, briefStatAfter) {
+		t.Errorf("warm relaunch replaced inodes on unmodified home")
+	}
+}
+
+// (b) Matching recorded digest with agent-modified, deleted, or symlink-tampered file in home:
+// NEVER trusts overlayInstallRecord.Digests alone; detects tampering and cleanly reinstalls.
+func TestOverlayWarmRelaunchReinstallsWhenHomeIsTamperedDespiteMatchingRecord(t *testing.T) {
+	cases := map[string]func(t *testing.T, f overlayFixture){
+		"modified file": func(t *testing.T, f overlayFixture) {
+			p := filepath.Join(f.home, ".pi", "agent", "skills", "demo", "SKILL.md")
+			if err := os.WriteFile(p, []byte("agent tampered"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"deleted file": func(t *testing.T, f overlayFixture) {
+			p := filepath.Join(f.home, ".pi", "agent", "skills", "demo", "SKILL.md")
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"symlink tampered": func(t *testing.T, f overlayFixture) {
+			p := filepath.Join(f.home, ".pi", "agent", "skills", "demo", "SKILL.md")
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("/etc/hosts", p); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+
+	for name, tamper := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newOverlayFixture(t)
+			f.stageWithDigest(t, "overlay-v1")
+			if _, err := f.installWithLog(t); err != nil {
+				t.Fatal(err)
+			}
+			tamper(t, f)
+
+			logOut, err := f.installWithLog(t)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(logOut, "skipped 1, reinstalled 1/2 (.pi/agent/skills)") {
+				t.Errorf("log = %q, want skipped 1, reinstalled 1/2 (.pi/agent/skills)", logOut)
+			}
+			requireFile(t, filepath.Join(f.home, ".pi", "agent", "skills", "demo", "SKILL.md"), "new skill")
+			requireFile(t, filepath.Join(f.home, ".pi", "agent", "AGENTS.md"), "new briefing")
+		})
+	}
+}
+
+// (c) Changed overlay digest: cleanly reinstalls changed destination while skipping unchanged.
+func TestOverlayWarmRelaunchReinstallsWhenOverlayDigestChanges(t *testing.T) {
+	f := newOverlayFixture(t)
+	f.stageWithDigest(t, "overlay-v1")
+	if _, err := f.installWithLog(t); err != nil {
+		t.Fatal(err)
+	}
+	skillPath := filepath.Join(f.home, ".pi", "agent", "skills", "demo", "SKILL.md")
+	skillStatBefore, err := os.Lstat(skillPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeTreeFile(t, filepath.Join(f.overlay, ".pi", "agent", "AGENTS.md"), "updated briefing")
+	if _, err := WriteHomeOverlayManifestDigest(f.overlay, []string{".pi/agent/skills", ".pi/agent/AGENTS.md"}, "overlay-v2"); err != nil {
+		t.Fatal(err)
+	}
+
+	logOut, err := f.installWithLog(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logOut, "skipped 1, reinstalled 1/2 (.pi/agent/AGENTS.md)") {
+		t.Errorf("log = %q, want skipped 1, reinstalled 1/2 (.pi/agent/AGENTS.md)", logOut)
+	}
+	requireFile(t, filepath.Join(f.home, ".pi", "agent", "AGENTS.md"), "updated briefing")
+	skillStatAfter, _ := os.Lstat(skillPath)
+	if !os.SameFile(skillStatBefore, skillStatAfter) {
+		t.Errorf("unchanged skills destination was replaced when only briefing changed")
+	}
+}
