@@ -286,3 +286,27 @@ func TestBothProfilesLetTheGuestReadTheStagingRootAndNotWriteIt(t *testing.T) {
 		}
 	}
 }
+
+// TestBothProfilesScopePidinfoToSameSandboxOnly pins that both SeatbeltProfile and
+// DenyDefaultProfile allow process-info-pidinfo (needed for proc_pidinfo PROC_PIDTASKINFO
+// self-memory reporting) ONLY for (target same-sandbox), never cross-process, and never
+// widen process-info* or sysctl-read procargs after the deny (YOLO-JAIL-53).
+func TestBothProfilesScopePidinfoToSameSandboxOnly(t *testing.T) {
+	profiles := map[string]string{
+		"SeatbeltProfile":    SeatbeltProfile("/Users/Shared/proj", "", nil, HomeReadonly{}),
+		"DenyDefaultProfile": DenyDefaultProfile(fullProfileParams()),
+	}
+	for name, p := range profiles {
+		t.Run(name, func(t *testing.T) {
+			mustPrecede(t, p, "(deny process-info-pidinfo)", "(allow process-info-pidinfo (target same-sandbox))",
+				"same-sandbox pidinfo must follow the deny")
+			if !strings.Contains(p, `(deny sysctl-read (sysctl-name-regex #"procargs"))`) {
+				t.Errorf("%s missing cross-process procargs deny", name)
+			}
+			after := p[strings.Index(p, "(deny process-info-pidinfo)"):]
+			if strings.Contains(after, "(allow process-info-pidinfo)") || strings.Contains(after, "(allow process-info*)") {
+				t.Errorf("%s widens process-info after the pidinfo deny:\n%s", name, after)
+			}
+		})
+	}
+}

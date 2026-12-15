@@ -83,8 +83,10 @@ const usageText = `yolo-ps — View allowlisted host processes from inside YOLO 
 
 Usage:
   yolo-ps [--tree | -t] [--format table|json] [--wide | -w] [--pid PID] [--endpoint PATH]
+  yolo-ps --self [--tree | -t] [--format table|json] [--wide | -w] [--pid PID]
 
 Options:
+  --self             Inspect this jail/sandbox's own processes (PID, PPID, %MEM, RSS, COMM) locally
   -t, --tree         pstree-style output, filtered to allowlisted comms + their children
   --format FORMAT    Output format: table (default) or json
   -w, --wide         Do not truncate the command column
@@ -94,6 +96,8 @@ Options:
 
 Examples:
   yolo-ps
+  yolo-ps --self
+  yolo-ps --self --format json
   yolo-ps --tree
   yolo-ps --pid 1234
   yolo-ps --format json
@@ -110,9 +114,11 @@ var doc = companiondocs.Doc{
 	Summary: "view allowlisted host processes from inside the jail",
 	Usage: []string{
 		"yolo-ps [--tree | -t] [--format table|json] [--wide | -w] [--pid PID] [--endpoint PATH]",
+		"yolo-ps --self [--tree | -t] [--format table|json] [--wide | -w] [--pid PID]",
 		"yolo-ps --docs [overview|exit-codes|reference] [--reference] [--json]",
 	},
 	Flags: []companiondocs.Flag{
+		{Name: "--self", Description: "inspect this jail/sandbox's own processes (PID, PPID, %MEM, RSS, COMM) locally without dialing the host"},
 		{Name: "-t, --tree", Description: "pstree-style output, filtered to allowlisted comms and their children"},
 		{Name: "--format FORMAT", Description: "table (default) or json"},
 		{Name: "-w, --wide", Description: "do not truncate the command column"},
@@ -120,6 +126,8 @@ var doc = companiondocs.Doc{
 		{Name: "--endpoint PATH", Description: "override the endpoint file (default $YOLO_SERVICE_HOST_PROCESSES_ENDPOINT)"},
 	},
 	Examples: []string{
+		"yolo-ps --self",
+		"yolo-ps --self --format json",
 		"yolo-ps --format json",
 		"yolo-ps --tree",
 		"yolo-ps --pid 1234",
@@ -157,6 +165,7 @@ func runArgs(args []string) int {
 	format := fs.String("format", "table", "Output format: table or json")
 	wide := fs.Bool("wide", false, "Do not truncate the command column")
 	fs.BoolVar(wide, "w", false, "Do not truncate the command column (short)")
+	self := fs.Bool("self", false, "Inspect this jail/sandbox's own processes locally without dialing the host")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			printUsage(os.Stdout)
@@ -170,6 +179,19 @@ func runArgs(args []string) int {
 	if *format != "table" && *format != "json" {
 		fmt.Fprintf(os.Stderr, "yolo-ps: invalid --format %q: use \"table\" or \"json\" (for example: yolo-ps --format json).\n", *format)
 		return 2
+	}
+
+	// --pid is detected by PRESENCE, not by value: `--pid 0` is a query about
+	// pid 0, not an absent flag.
+	pidSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "pid" {
+			pidSet = true
+		}
+	})
+
+	if *self {
+		return runSelf(os.Stdout, os.Stderr, pidSet, *pid, *tree, *format, *wide)
 	}
 
 	// INERT FIRST, before any endpoint is looked for: on a setup where the loophole does
@@ -201,15 +223,6 @@ func runArgs(args []string) int {
 		fmt.Fprint(os.Stderr, noEndpointMsg)
 		return exitPrecondition
 	}
-
-	// --pid is detected by PRESENCE, not by value: `--pid 0` is a query about
-	// pid 0, not an absent flag.
-	pidSet := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "pid" {
-			pidSet = true
-		}
-	})
 
 	return call(ep, buildRequest(pidSet, *pid, *tree, *format, *wide))
 }
