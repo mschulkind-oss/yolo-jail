@@ -687,6 +687,18 @@ func spanEnds(t *testing.T, ws, name string) []float64 {
 	return durs
 }
 
+// copyLockLaunchEnv gives each launch an independent outer image-load key, but
+// the same image derivation. The launch key hashes the ambient package JSON's raw
+// bytes; flake.nix decodes them, so these distinct encodings all add NO packages.
+// Identical stock inputs would queue at the outer load lock, and only its holder
+// could reach the copy lock this test holds (CI run 49422858527).
+func copyLockLaunchEnv(index int) []string {
+	return []string{
+		paths.TimingEnv + "=1", "YOLO_NO_AUTO_IMAGE_REAP=1",
+		"YOLO_EXTRA_PACKAGES=[" + strings.Repeat(" ", index) + "]",
+	}
+}
+
 // TestImageCopyLockSerializesConcurrentLaunches is the image-copy lock (internal/image/copylock.go)
 // under real contention: THREE launches, in three workspaces, that each need the same image
 // copied, queued behind a lock this test holds.
@@ -706,8 +718,9 @@ func spanEnds(t *testing.T, ws, name string) []float64 {
 //     peer-delivered arm included), so there are N of them and the real copy's is the long one.
 //
 // The DETERMINISM comes from holding the lock here rather than racing three launches: each one
-// is started, and the lock released only once all three have said they are waiting, so none can
-// arrive after the copy is done and skip the contention.
+// is started with an independent outer image-load key (copyLockLaunchEnv), and the copy lock
+// released only once all three have said they are waiting, so none can arrive after the copy
+// is done and skip the contention.
 //
 // ⚠ ONLY A ROOTLESS HOST SETTLES THE ROADMAP ROW. A rootless podman takes a different copy arm
 // (`podman unshare -- <copier> copy`, internal/image/storewrite.go), and a nested jail's podman is
@@ -747,15 +760,14 @@ func TestImageCopyLockSerializesConcurrentLaunches(t *testing.T) {
 	// report. YOLO_NO_AUTO_IMAGE_REAP keeps each launch's post-launch reaper out of a store this
 	// test is holding in a deliberately unusual state; it is the hatch autoreapimages.go names
 	// for "a launch against a store with images worth keeping".
-	env := []string{paths.TimingEnv + "=1", "YOLO_NO_AUTO_IMAGE_REAP=1"}
 	dirs := make([]string, launches)
 	runs := make([]*bgRun, launches)
 	for i := range launches {
-		// An empty config: no packs, no `packages:`, so every launch wants the STOCK image and
-		// all three contend for one copy of one ref.
+		// No packs or config packages. Distinct ambient encodings of an empty package list
+		// bypass outer load-lock coalescing but build one derivation and contend for one ref.
 		dirs[i] = writeProject(t, `{}`)
 		runs[i] = startYoloBackground(t, fmt.Sprintf("launch-%d", i+1), dirs[i],
-			`echo COPY-LOCK-$((40+2))-RAN`, env...)
+			`echo COPY-LOCK-$((40+2))-RAN`, copyLockLaunchEnv(i)...)
 	}
 
 	deadline := time.Now().Add(jailTimeout())
