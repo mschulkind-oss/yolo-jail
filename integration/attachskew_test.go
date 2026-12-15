@@ -8,8 +8,8 @@ package integration
 //
 // The "older jail" is a container these tests start themselves, named for the workspace, whose
 // frozen environment carries a version and neither the contract tags nor the per-agent marker —
-// exactly what an attach can see of a jail a pre-gate yolo launched. Its binaries are never
-// reached: the gate acts before any exec.
+// the restart case supplies current setup, network and context facts to isolate version skew.
+// Its binaries are never reached: the gate acts before any exec.
 
 import (
 	"context"
@@ -47,7 +47,10 @@ func startStandInOlderJail(t *testing.T, frozenSetup bool) (dir, cname string) {
 		projectConfig = `{"network":{"mode":"host"}}`
 		networkArgs = []string{"--network=host"}
 		envArgs = append(envArgs, "-e", setup.EnvVar+"=podman-self", "-e",
-			paths.HostLoopbackEnvVar+"="+paths.HostLoopbackShared)
+			paths.HostLoopbackEnvVar+"="+paths.HostLoopbackShared,
+			// This stand-in has no context mounts. Nested Podman does not inspect
+			// mounts, so it needs this explicit fact to reach the version prompt.
+			"-e", paths.ReadOnlyContextMountsEnv+"=[]")
 	}
 	dir = writeProject(t, projectConfig)
 	packHome(t, `{"packs": ["claude", "zai"]}`)
