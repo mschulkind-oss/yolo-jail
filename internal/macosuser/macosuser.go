@@ -285,11 +285,20 @@ func StagedYoloPath(sd string) string {
 // to the sandbox uid) is never on the launch path — self-staging serves Track D
 // too (an installed-only Mac has no checkout).
 func StageBinaryCommands(selfExe, sd string) [][]string {
+	return StageBinaryCommandsFor(selfExe, "", sd)
+}
+
+// StageBinaryCommandsFor is StageBinaryCommands with a per-invocation temp suffix id so
+// concurrent capture/build acts never collide on the same .new staging path before mv -f.
+func StageBinaryCommandsFor(selfExe, id, sd string) [][]string {
 	if sd == "" {
 		sd = stateDir
 	}
 	dst := StagedYoloPath(sd)
 	tmp := dst + ".new"
+	if id != "" {
+		tmp += "." + id
+	}
 	return append(categoryDirCommands(filepath.Dir(dst)),
 		[]string{cpBin, "-f", selfExe, tmp},
 		[]string{chmodBin, sealedBinaryMode, tmp},

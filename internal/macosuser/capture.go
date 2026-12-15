@@ -481,7 +481,7 @@ func buildCapturePlanAt(opts CaptureOptions, stagingRoot string) CapturePlan {
 		StagedYolo:      stagedYolo,
 		PackRoot:        packRoot,
 		PrepareCommands: prepare,
-		StageCommands: append(StageBinaryCommands(opts.SelfExe, ""),
+		StageCommands: append(StageBinaryCommandsFor(opts.SelfExe, cname, ""),
 			StagePackCommands(opts.HostPackRoot, cname, "")...),
 		CleanupCommands: append(append(append(CaptureCleanupCommands(stagingRoot, profilePath),
 			SandboxEnvRemoveCommands(envFile)...), SandboxEnvRemoveCommands(caBundleFile)...),

@@ -198,6 +198,40 @@ func TestAppleContainerBuildsOneKeyAtATime(t *testing.T) {
 	}
 }
 
+// MACOS-USER BUILDS IN PARALLEL (YOLO-JAIL-72): independent fork/tree builds run concurrently up to
+// the bounded slot count (min(4, max(1, CPUs/2))), keeping declaration-ordered progress and result
+// lines. Red while SlotBuildJailsOn("macos-user", ...) is pinned to 1.
+func TestMacosUserBuildsInParallelBoundedWithDeterministicOrder(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	prevCPUs := poolCPUs
+	poolCPUs = func() int { return 8 }
+	t.Cleanup(func() { poolCPUs = prevCPUs })
+
+	fx := newTreesFixture(t, 5)
+	peak := concurrentChildren(t, 4, preparationTestGuard)
+	got, stream := fx.slot(t, "macos-user", 0, &run.ActInterrupt{})
+	term := stream.terminal()
+	if *peak != 4 {
+		t.Errorf("on macos-user (8 CPUs) the pool ran at most %d builds at once, want 4\n%s", *peak, term)
+	}
+	last := -1
+	for _, f := range fx.trees {
+		if got[f.Key()].Dir == "" {
+			t.Errorf("%s was not delivered: %+v", f.Key(), got[f.Key()])
+		}
+		at := strings.Index(term, "built extension "+f.Key()+": ")
+		if at < 0 || at < last {
+			t.Errorf("%s's result line is missing or out of declaration order:\n%s", f.Key(), term)
+		}
+		last = at
+	}
+	if first := strings.Index(term, "built extension "); strings.Count(term[:max(first, 0)], "build extension ") < 4 {
+		t.Errorf("a running build's start line waited for another key's result:\n%s", term)
+	}
+}
+
 // ONE CTRL-C ENDS EVERY BUILD AND EVERY WAIT OF THE POOL (PF-D57, PF-D80): three extensions' first
 // builds, two at a time; the Ctrl-C lands while two build and the third waits for a slot. Both
 // builds end, the third begins none, nothing is delivered, each says so and names the step that

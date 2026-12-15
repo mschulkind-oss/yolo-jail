@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -217,5 +218,118 @@ func TestTheForkBuildsNixArmIsGoneBeforeTheBuildLine(t *testing.T) {
 	}
 	if rc := RunForkBuildAct(d, opts, filepath.Join(tmp, "store", "out"), filepath.Join(tmp, "store", "toolchain"), false); rc != 0 {
 		t.Fatalf("RunForkBuildAct = %d\n%s", rc, c.out.String())
+	}
+}
+
+// TestConcurrentForkBuildsIsolateScratchAndStageWithoutCollision verifies that two concurrent
+// macos-user fork builds with distinct BuildIDs isolate all per-build scratch/staging paths,
+// never use /tmp for TMPDIR, safely share BuildCacheDir, and never collide on StageBinaryCommands'
+// temporary file path.
+func TestConcurrentForkBuildsIsolateScratchAndStageWithoutCollision(t *testing.T) {
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	captureRoot := filepath.Join(tmp, "captures")
+	cacheDir := filepath.Join(tmp, "build-cache")
+
+	makeOpts := func(id string) ForkBuildOptions {
+		opts := testSelfForkBuildOptions()
+		opts.BuildID = id
+		opts.CaptureRoot = captureRoot
+		opts.BuildCacheDir = cacheDir
+		opts.DarwinUserTempDir = filepath.Join(tmp, "darwin-tmp")
+		return opts
+	}
+	optsA := makeOpts("build-alpha-1111")
+	optsB := makeOpts("build-beta-2222")
+	planA := BuildForkBuildPlan(optsA)
+	planB := BuildForkBuildPlan(optsB)
+
+	for name, p := range map[string]ForkBuildPlan{"A": planA, "B": planB} {
+		if problems := ForkBuildPlanInvariants(p); len(problems) > 0 {
+			t.Fatalf("plan %s invariants failed:\n%s", name, strings.Join(problems, "\n"))
+		}
+		if p.BuildCacheDir != cacheDir {
+			t.Errorf("plan %s BuildCacheDir = %q, want %q", name, p.BuildCacheDir, cacheDir)
+		}
+		if !strings.Contains(p.Seatbelt, "(subpath "+sbplStr(cacheDir)+")") {
+			t.Errorf("plan %s Seatbelt profile does not grant shared BuildCacheDir %q", name, cacheDir)
+		}
+		if gotTmp := CaptureStagingTmp(p.StagingRoot); gotTmp != filepath.Join(p.StagingRoot, captureTmpLeaf) || gotTmp == "/tmp" {
+			t.Errorf("plan %s scratch TMPDIR %q is not isolated inside StagingRoot %q", name, gotTmp, p.StagingRoot)
+		}
+	}
+
+	// All per-build paths must be distinct between A and B.
+	if planA.StagingRoot == planB.StagingRoot {
+		t.Errorf("StagingRoot collided: %q", planA.StagingRoot)
+	}
+	if planA.StagingHome == planB.StagingHome {
+		t.Errorf("StagingHome collided: %q", planA.StagingHome)
+	}
+	if planA.OutDir == planB.OutDir {
+		t.Errorf("OutDir collided: %q", planA.OutDir)
+	}
+	if planA.SrcDir == planB.SrcDir {
+		t.Errorf("SrcDir collided: %q", planA.SrcDir)
+	}
+	if planA.ProfilePath == planB.ProfilePath {
+		t.Errorf("ProfilePath collided: %q", planA.ProfilePath)
+	}
+	if planA.EnvFile == planB.EnvFile {
+		t.Errorf("EnvFile collided: %q", planA.EnvFile)
+	}
+	if planA.PackRoot == planB.PackRoot {
+		t.Errorf("PackRoot collided: %q", planA.PackRoot)
+	}
+
+	// StageBinaryCommands temporary target must not collide across concurrent builds.
+	cpTempTarget := func(cmds [][]string) string {
+		for _, cmd := range cmds {
+			if len(cmd) >= 4 && cmd[0] == cpBin && cmd[1] == "-f" {
+				return cmd[len(cmd)-1]
+			}
+		}
+		return ""
+	}
+	tmpA := cpTempTarget(planA.StageCommands)
+	tmpB := cpTempTarget(planB.StageCommands)
+	if tmpA == "" || tmpB == "" {
+		t.Fatalf("missing cp -f stage command: tmpA=%q tmpB=%q", tmpA, tmpB)
+	}
+	if tmpA == tmpB {
+		t.Errorf("concurrent StageBinaryCommands collide on shared temp path %q", tmpA)
+	}
+
+	// Run both plans concurrently with a barrier between cp and mv to verify no race.
+	var wg sync.WaitGroup
+	wg.Add(2)
+	runOne := func(opts ForkBuildOptions) int {
+		c := &captureDeps{}
+		d := c.deps()
+		d.HostUser = func() string { return "alice" }
+		d.MaterializeDarwin = func(string, []any, *progress.Line) (*Darwin, bool, error) {
+			return &Darwin{PathPrefix: []string{testProfile + "/bin"}, System: "aarch64-darwin", ProfilePath: testProfile}, true, nil
+		}
+		realRun := forkBuildActRun(t, d, opts)
+		d.Run = func(argv []string) int {
+			if len(argv) >= 4 && argv[0] == cpBin && argv[1] == "-f" && strings.Contains(argv[len(argv)-1], ".new") {
+				wg.Done()
+				wg.Wait()
+			}
+			return realRun(argv)
+		}
+		storeOut := filepath.Join(tmp, "store-"+opts.BuildID, "out")
+		storeTC := filepath.Join(tmp, "store-"+opts.BuildID, "toolchain")
+		return RunForkBuildAct(d, opts, storeOut, storeTC, false)
+	}
+	rcs := make(chan int, 2)
+	go func() { rcs <- runOne(optsA) }()
+	go func() { rcs <- runOne(optsB) }()
+	for range 2 {
+		if rc := <-rcs; rc != 0 {
+			t.Errorf("concurrent RunForkBuildAct returned %d, want 0", rc)
+		}
 	}
 }
