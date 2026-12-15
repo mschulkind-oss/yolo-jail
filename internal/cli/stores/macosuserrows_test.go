@@ -139,7 +139,7 @@ func TestTheMacosUserSectionListsTheStateDirAndTheHomesStores(t *testing.T) {
 		if s.Sizing != SizingMeasured || s.Bytes != bytes {
 			t.Errorf("%s = %s %d B, want measured %d B", key, s.Sizing, s.Bytes, bytes)
 		}
-		if key == "macos.state.packs" {
+		if key == "macos.state.packs" || key == "macos.state.home-overlay" || key == "macos.state.ctx" {
 			continue // `yolo prune --apply` reclaims it, asserted below
 		}
 		if s.Reclaimer.Func != "" || s.Verdict != VerdictHuman || s.Note == "" {
@@ -203,6 +203,12 @@ func TestTheMacosUserSectionListsTheStateDirAndTheHomesStores(t *testing.T) {
 		if !strings.Contains(rows[key].Note, want) {
 			t.Errorf("%s does not name the unseal-then-remove %s: %s", key, want, rows[key].Note)
 		}
+	}
+	if got := rows["macos.state.home-overlay"]; got.Verdict != VerdictYolo || got.Reclaimer.Func != "macosuser.PruneStagedHomeOverlays" || got.Reclaimer.Trigger != "yolo prune --apply" {
+		t.Errorf("home-overlay reclaimer = (%s, %+v), want VerdictYolo + macosuser.PruneStagedHomeOverlays", got.Verdict, got.Reclaimer)
+	}
+	if got := rows["macos.state.ctx"]; got.Verdict != VerdictYolo || got.Reclaimer.Func != "macosuser.PruneStagedCtx" || got.Reclaimer.Trigger != "yolo prune --apply" {
+		t.Errorf("ctx reclaimer = (%s, %+v), want VerdictYolo + macosuser.PruneStagedCtx", got.Verdict, got.Reclaimer)
 	}
 	// env/ names each file literally, never a glob: the same command reads the same in either
 	// root, and in the legacy one only root can list the dir, where a glob expands to nothing.

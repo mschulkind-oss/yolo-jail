@@ -1539,6 +1539,26 @@ func macosUserStateRows(o Options, stateDir string, f macosUserFlavor) (rows []S
 				s.Reclaimer = Reclaimer{Detail: "no reclaimer; no launch writes here any more"}
 				s.Note = leaf.what + ", " + f.owned + ", left by an older yolo. Each workspace's copy stays until " +
 					"you remove it: `" + leaf.remove(f, stateDir) + "`; " + teardown
+			} else if name == "home-overlay" {
+				s.Reclaimer = Reclaimer{
+					Func:    "macosuser.PruneStagedHomeOverlays",
+					Detail:  "staged overlays for jails with no running session and no sandbox process that may read them",
+					Trigger: "yolo prune --apply",
+				}
+				s.Verdict = VerdictYolo
+				s.Note = leaf.what + ", " + f.owned + " and replaced in place by that jail's next launch. " +
+					"`yolo prune --apply` removes a copy whose jail has no running session and no sandbox process may still read it; " +
+					"or remove one by hand: `" + leaf.remove(f, stateDir) + "`" + cnamePlaceholderMeaning + "; " + teardown
+			} else if name == "ctx" {
+				s.Reclaimer = Reclaimer{
+					Func:    "macosuser.PruneStagedCtx",
+					Detail:  "staged context trees for jails with no running session and no sandbox process that may read them",
+					Trigger: "yolo prune --apply",
+				}
+				s.Verdict = VerdictYolo
+				s.Note = leaf.what + ", " + f.owned + " and replaced in place by that jail's next launch. " +
+					"`yolo prune --apply` removes a copy whose jail has no running session and no sandbox process may still read it; " +
+					"or remove one by hand: `" + leaf.remove(f, stateDir) + "`" + cnamePlaceholderMeaning + "; " + teardown
 			} else {
 				s.Reclaimer = Reclaimer{Detail: "a launch replaces its own jail's copy; nothing removes another's"}
 				s.Note = leaf.what + ", " + f.owned + " and replaced in place by that jail's next launch. A " +

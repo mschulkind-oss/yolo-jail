@@ -453,6 +453,8 @@ func pruneOptions(args []string) prune.Options {
 	// The macos-user guest-pack-tree sweep, which prune cannot import (macosuser pulls
 	// internal/config). On a machine with no staging root it reports nothing.
 	opts.GuestPackTrees = guestPackTreeSweep
+	opts.GuestHomeOverlays = guestHomeOverlaySweep
+	opts.GuestCtxDirs = guestCtxSweep
 	// The output format. Assigned HERE rather than in runPrune so it sits on the
 	// same TESTED seam as CaptureRecords and the runtime resolver below — a line
 	// that can be deleted with prune's own suite still green is exactly what this
@@ -1980,6 +1982,23 @@ func guestPackTreeSweep(apply bool) (prune.EmbeddedReap, bool) {
 // prunePackTrees is macosuser.PrunePackTrees behind a package var, so a test can read the mode
 // the sweep is handed.
 var prunePackTrees = macosuser.PrunePackTrees
+
+func guestHomeOverlaySweep(apply bool) (prune.EmbeddedReap, bool) {
+	mode := actMacosUserMode()
+	r := pruneStagedHomeOverlays(mode, apply)
+	return guestPackTreeReap(r), r.Applicable
+}
+
+func guestCtxSweep(apply bool) (prune.EmbeddedReap, bool) {
+	mode := actMacosUserMode()
+	r := pruneStagedCtx(mode, apply)
+	return guestPackTreeReap(r), r.Applicable
+}
+
+var (
+	pruneStagedHomeOverlays = macosuser.PruneStagedHomeOverlays
+	pruneStagedCtx          = macosuser.PruneStagedCtx
+)
 
 // guestPackTreeReap converts one macos-user sweep to prune's reap shape.
 func guestPackTreeReap(r macosuser.PackTreeReap) prune.EmbeddedReap {

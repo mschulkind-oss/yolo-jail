@@ -170,6 +170,14 @@ type Options struct {
 	// the sweep and whether the staging root has a packs directory at all. nil, and a machine
 	// with no such directory, print nothing: no macos-user launch ever staged a tree there.
 	GuestPackTrees func(apply bool) (EmbeddedReap, bool)
+	// GuestHomeOverlays sweeps macos-user's staged per-jail home-overlay/ directories
+	// (internal/macosuser's PruneStagedHomeOverlays), returning the sweep and whether
+	// home-overlay/ exists under the staging root.
+	GuestHomeOverlays func(apply bool) (EmbeddedReap, bool)
+	// GuestCtxDirs sweeps macos-user's staged per-jail ctx/ directories
+	// (internal/macosuser's PruneStagedCtx), returning the sweep and whether
+	// ctx/ exists under the staging root.
+	GuestCtxDirs func(apply bool) (EmbeddedReap, bool)
 	// RelayBase is the dir scanned for orphaned broker-relay PID files left by a
 	// PRE-broker-conversion yolo (see ReapRelayOrphans — this is a legacy sweep;
 	// nothing writes these files any more). "" =>
@@ -1111,6 +1119,38 @@ func Run(opts Options) int {
 		}
 	}
 
+	// --- macos-user staged home-overlay and ctx trees ---
+	// Each workspace+setup stages into <stateDir>/home-overlay/<cname> and <stateDir>/ctx/<cname>.
+	// A deleted workspace can never replace its copy; reap entries whose jail has no running
+	// session and that no sandbox process may still read (MSO-D1, MSO-D2).
+	var guestHomeOverlayBytes int64
+	var guestHomeOverlayCount int
+	if opts.GuestHomeOverlays != nil {
+		if overlays, ok := opts.GuestHomeOverlays(apply); ok {
+			p.line("")
+			p.line("[bold]macos-user staged home overlays[/bold]  [dim](staging root: home-overlay/, one per jail)[/dim]")
+			if renderEmbeddedReap(p, apply, overlays, "overlay(s)") {
+				decline()
+			}
+			guestHomeOverlayBytes, guestHomeOverlayCount = overlays.Bytes, overlays.RemovedCount()
+			ledger.add("macos_guest_home_overlays", "macOS guest home overlays", guestHomeOverlayBytes)
+		}
+	}
+
+	var guestCtxBytes int64
+	var guestCtxCount int
+	if opts.GuestCtxDirs != nil {
+		if ctxDirs, ok := opts.GuestCtxDirs(apply); ok {
+			p.line("")
+			p.line("[bold]macos-user staged ctx trees[/bold]  [dim](staging root: ctx/, one per jail)[/dim]")
+			if renderEmbeddedReap(p, apply, ctxDirs, "tree(s)") {
+				decline()
+			}
+			guestCtxBytes, guestCtxCount = ctxDirs.Bytes, ctxDirs.RemovedCount()
+			ledger.add("macos_guest_ctx_dirs", "macOS guest ctx trees", guestCtxBytes)
+		}
+	}
+
 	// --- Development bundles ---
 	// One read-only bundle per source snapshot `just dev` ran (devbundles.go). Held by
 	// liveness — a running jail mounting one, a live process executing out of one — plus the
@@ -1928,6 +1968,8 @@ func Run(opts Options) int {
 				{Name: "embedded_pack_trees", Bytes: embeddedTreeBytes, Count: embeddedTreeCount, Unit: "trees"},
 				{Name: "leaked_embedded_temp", Bytes: legacyTempBytes, Count: legacyTempCount, Unit: "dirs"},
 				{Name: "macos_guest_pack_trees", Bytes: guestTreeBytes, Count: guestTreeCount, Unit: "trees"},
+				{Name: "macos_guest_home_overlays", Bytes: guestHomeOverlayBytes, Count: guestHomeOverlayCount, Unit: "overlays"},
+				{Name: "macos_guest_ctx_dirs", Bytes: guestCtxBytes, Count: guestCtxCount, Unit: "trees"},
 				{Name: "dev_bundles", Bytes: devBundleBytes, Count: devBundleCount, Unit: "bundles"},
 				{Name: "pack_trees", Bytes: packTreeBytes, Count: packTreeCount, Unit: "trees"},
 				{Name: "agent_staging", Bytes: agentStagingBytes, Count: agentStagingDirs, Unit: "dirs"},
