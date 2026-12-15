@@ -36,6 +36,7 @@ func privateOfficialMachineHome(t *testing.T) {
 		machine = os.Getenv("HOME")
 	}
 	home := resolvedTempDir(t)
+	t.Cleanup(func() { removeWorkspaceTree(t, home) })
 	if err := linkMachineToolStores(home, machine); err != nil {
 		t.Fatal(err)
 	}

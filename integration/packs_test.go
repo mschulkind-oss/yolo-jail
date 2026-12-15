@@ -311,6 +311,8 @@ func isolateHome(t *testing.T, userConfig string) {
 	// granularity, not per-test: every place a path is minted needs the rule, and that is
 	// why it is one function now.
 	home := resolvedTempDir(t)
+	// Private state can contain sealed pack snapshots. Leave shared-store links alone.
+	t.Cleanup(func() { removeWorkspaceTree(t, home) })
 	if err := seedPackHome(home, hostHome, userConfig); err != nil {
 		t.Fatal(err)
 	}

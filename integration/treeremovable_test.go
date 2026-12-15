@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -33,10 +34,9 @@ import (
 // cleanup problem. The Pack Installs job went down twice that way (runs
 // 33938946012 and 33972100139).
 //
-// Only writeProject's WORKSPACE needs this. An isolated HOME does not: packHome
-// symlinks the HOME-rooted stores back to the machine's copies, so installed
-// content never lands inside that temp dir in the first place
-// (packHomeSharedStores, and TestPackHomeSharesHostStores which pins it).
+// An isolated HOME normally links to shared stores. Tests that replace those
+// links with private state can leave sealed pack snapshots in the fixture.
+// WalkDir never descends through the links that still point to shared stores.
 //
 // ⚠ THIS IS ONE OF TWO CLASSES AND NOT THE ONE THAT WAS ACTUALLY FAILING. A
 // path this cannot chmod — one owned by another uid, which a rootless-podman
@@ -140,6 +140,60 @@ func TestWriteProjectRemovesItsTree(t *testing.T) {
 			"AFTER the test's assertions have passed (see removeWorkspaceTree for the runs " +
 			"it took down). If the call moved, move this pin with it rather than " +
 			"deleting it.")
+	}
+}
+
+// Even root must observe the writable directory before removal. Root's own
+// RemoveAll would otherwise mask the cleanup failure seen by ordinary users.
+func TestIsolatedHomeRemovesSealedSnapshots(t *testing.T) {
+	t.Run("pack home", func(t *testing.T) {
+		checkSnapshotCleanup(t, func(t *testing.T) {
+			isolateHome(t, `{}`)
+			if err := os.Remove(filepath.Join(os.Getenv("HOME"), ".local", "share", "yolo-jail")); err != nil {
+				t.Fatal(err)
+			}
+		})
+	})
+	t.Run("private producer", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("private producer is Linux-only")
+		}
+		previous := hostHome
+		hostHome = resolvedTempDir(t)
+		t.Cleanup(func() { hostHome = previous })
+		checkSnapshotCleanup(t, privateOfficialMachineHome)
+	})
+}
+
+func checkSnapshotCleanup(t *testing.T, prepare func(*testing.T)) {
+	original := removeAllFn
+	defer func() { removeAllFn = original }()
+	var home, tree string
+	var observed bool
+	removeAllFn = func(path string) error {
+		if path == home {
+			info, err := os.Stat(tree)
+			observed = err == nil && info.Mode().Perm()&0o300 == 0o300
+		}
+		return original(path)
+	}
+	t.Run("private state", func(t *testing.T) {
+		prepare(t)
+		home = os.Getenv("HOME")
+		state := filepath.Join(home, ".local", "share", "yolo-jail")
+		tree = filepath.Join(state, "pack-snapshots", "fixture", "tree")
+		if err := os.MkdirAll(tree, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, "pack.toml"), nil, 0o444); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(tree, 0o555); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !observed {
+		t.Fatal("isolated HOME cleanup did not restore snapshot directory permissions before removal")
 	}
 }
 
