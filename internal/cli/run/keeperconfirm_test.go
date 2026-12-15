@@ -481,9 +481,9 @@ func TestConfirmGoneRemovesAStoppedLeftoverOnceAndNeverARunningOne(t *testing.T)
 }
 
 // TestAKeeperTeardownAsksTheRuntimeOnceAboutTheContainer (CBT-D6): from the stop on, a keeper that
-// ends its jail runs ONE `ps` (confirmGone's), not that one plus the teardown chain's own existence
-// probe. The jail it cannot end keeps asking only the tri-state listing, and keeps its sockets dir
-// and its two records (HSD-1, JL-D65).
+// ends its jail runs ONE teardown `ps` (confirmGone's), not that one plus the teardown chain's own
+// existence probe. The independent client-exit watcher still checks whether the container runs.
+// The jail it cannot end keeps its sockets dir and its two records (HSD-1, JL-D65).
 func TestAKeeperTeardownAsksTheRuntimeOnceAboutTheContainer(t *testing.T) {
 	psAfterStop := func(f *keeperFixture) []string {
 		f.jail.mu.Lock()
@@ -500,14 +500,40 @@ func TestAKeeperTeardownAsksTheRuntimeOnceAboutTheContainer(t *testing.T) {
 		}
 		return ps
 	}
-	endWith := func(t *testing.T, stuck bool) *keeperFixture {
+	endWith := func(t *testing.T, stuck bool) (*keeperFixture, func()) {
 		var session *sessionLock
-		f := startKeeperFixture(t, true, func(p *keeperPlan) {
+		var stopped atomic.Bool
+		clientProbeStarted, clientProbeDone := make(chan struct{}), make(chan struct{})
+		allowClientProbe := make(chan struct{})
+		var releaseOnce sync.Once
+		releaseClientProbe := func() { releaseOnce.Do(func() { close(allowClientProbe) }) }
+		t.Cleanup(releaseClientProbe)
+		f := startKeeperFixtureWith(t, true, func(p *keeperPlan) {
 			lock, _, err := takeSessionLock(p.Cname)
 			if err != nil {
 				t.Fatal(err)
 			}
 			session = lock
+		}, func(o *Options) {
+			base := o.Exec
+			o.Exec = func(argv []string, dir string, env []string, timeout time.Duration) ExecResult {
+				if len(argv) > 1 && argv[1] == "stop" {
+					stopped.Store(true)
+				}
+				// fakeJail's shell client exits on stop, or finish kills it if stuck.
+				// watchContainer independently confirms that exit with ps -q, which can
+				// race confirmGone's listing.
+				// Hold that check before recording it so the teardown assertions see only
+				// teardown's probes, then release and verify the client's check as well.
+				if stopped.Load() && len(argv) > 2 && argv[1] == "ps" && argv[2] == "-q" {
+					close(clientProbeStarted)
+					<-allowClientProbe
+					result := base(argv, dir, env, timeout)
+					close(clientProbeDone)
+					return result
+				}
+				return base(argv, dir, env, timeout)
+			}
 		})
 		if !f.relay() {
 			t.Fatalf("the relay ended before ready:\n%s", f.errOut.String())
@@ -519,12 +545,33 @@ func TestAKeeperTeardownAsksTheRuntimeOnceAboutTheContainer(t *testing.T) {
 		if rc := f.wait(); rc != 0 {
 			t.Errorf("the keeper ended %d", rc)
 		}
-		return f
+		select {
+		case <-clientProbeStarted:
+		case <-time.After(30 * time.Second):
+			t.Fatal("the client-exit watcher never asked whether the container still runs")
+		}
+		return f, func() {
+			before := psAfterStop(f)
+			releaseClientProbe()
+			select {
+			case <-clientProbeDone:
+			case <-time.After(30 * time.Second):
+				t.Fatal("the client-exit watcher did not finish its running-container check")
+			}
+			after := psAfterStop(f)
+			if len(after) != len(before)+1 || !slices.Equal(after[:len(before)], before) ||
+				!strings.Contains(after[len(before)], "ps -q --filter name=^/"+f.cname+"$") {
+				t.Errorf("the client-exit watcher must add exactly its independent running-container check: before=%q, after=%q", before, after)
+			}
+		}
 	}
 	t.Run("ended", func(t *testing.T) {
-		f := endWith(t, false)
+		f, confirmClientExit := endWith(t, false)
+		defer confirmClientExit()
 		if ps := psAfterStop(f); len(ps) != 1 {
 			t.Errorf("the keeper's teardown ran %d `ps` after the stop, want confirmGone's one: %q", len(ps), ps)
+		} else if !strings.Contains(ps[0], "ps -a --filter name=^/"+f.cname+"$ --format {{.ID}} {{.State}}") {
+			t.Errorf("the teardown's probe was not confirmGone's one tri-state listing: %q", ps[0])
 		}
 		if _, err := os.Stat(f.plan.SocketsDir); !os.IsNotExist(err) {
 			t.Errorf("the host services dir of a jail confirmed gone is still there (%v)", err)
@@ -534,7 +581,8 @@ func TestAKeeperTeardownAsksTheRuntimeOnceAboutTheContainer(t *testing.T) {
 		saved := keeperGoneAttempts
 		keeperGoneAttempts = 3
 		t.Cleanup(func() { keeperGoneAttempts = saved })
-		f := endWith(t, true)
+		f, confirmClientExit := endWith(t, true)
+		defer confirmClientExit()
 		// Three confirmGone looks, each the one tri-state listing, then the chain's OWN existence
 		// probe: with no proven-absent answer to reuse it must ask before it touches the sockets
 		// dir (HSD-1).
