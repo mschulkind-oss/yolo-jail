@@ -239,9 +239,10 @@ var inheritCensus = map[string]keyDisposition{
 	// Scratch/venv/prune plumbing an inner launcher decides for its own container. None
 	// is judgeable in-jail (checkDiskUsage skips in-jail; the venv shadows are the
 	// launcher's mounts).
-	"ephemeral_storage": {nested: true, reason: "the scratch backing an inner launcher gives its container"},
-	"per_side_paths":    {nested: true, reason: "shadow mounts an inner launcher creates"},
-	"prune":             {nested: true, reason: "a disk threshold `yolo prune` uses host-side; the in-jail check skips it"},
+	"ephemeral_storage":      {nested: true, reason: "the scratch backing an inner launcher gives its container"},
+	"ephemeral_storage_size": {nested: true, reason: "the scratch tmpfs size limit an inner launcher gives its container"},
+	"per_side_paths":         {nested: true, reason: "shadow mounts an inner launcher creates"},
+	"prune":                  {nested: true, reason: "a disk threshold `yolo prune` uses host-side; the in-jail check skips it"},
 
 	// ---- Neither ----------------------------------------------------------------
 	// EVERY EXCLUSION BELOW IS A FALSE-ERROR CLASS OR A MISREAD GRANT. This is the half

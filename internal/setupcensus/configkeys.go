@@ -115,9 +115,10 @@ var configKeys = map[string]Entry{
 		Guide: []string{"`writable_home_dirs`"},
 	},
 	"ephemeral_storage": {
-		PodmanLinux: honored("ScratchMountArgs (runmount.go) backs /tmp, /var/tmp and " +
-			"/var/lib/containers with named volumes or tmpfs, as the key says"),
-		PodmanMac: honored("ScratchMountArgs (runmount.go); the volumes sit on the VM's disk"),
+		PodmanLinux: honored("ScratchMountArgsSized (runmount.go) backs /tmp, /var/tmp and " +
+			"/var/lib/containers with named volumes or tmpfs (auto-selecting tmpfs on high-RAM " +
+			"Linux hosts >= 64 GiB when unset or \"auto\")"),
+		PodmanMac: honored("ScratchMountArgsSized (runmount.go); the volumes sit on the VM's disk"),
 		AppleContainer: dropped("appleContainerBaseMounts mounts tmpfs scratch whatever the key " +
 			"says and prints nothing (run.go's scratch-volume branch is podman-only); ruled " +
 			"silent in docs/reference/backend-parity.md#deliberately-silent-drops"),
@@ -126,6 +127,17 @@ var configKeys = map[string]Entry{
 			"request, which asks for RAM-backed scratch, is warned by noteMacosUserPlatformGaps " +
 			"(loopholeinert.go)"),
 		Guide: []string{"`ephemeral_storage`"},
+	},
+	"ephemeral_storage_size": {
+		PodmanLinux: honored("ScratchMountArgsSized (runmount.go) sets the size= mount option " +
+			"on tmpfs scratch mounts when ephemeral_storage resolves to tmpfs"),
+		PodmanMac: honored("ScratchMountArgsSized (runmount.go) sets the size= mount option " +
+			"on tmpfs scratch mounts when ephemeral_storage is \"tmpfs\""),
+		AppleContainer: dropped("appleContainerBaseMounts mounts tmpfs scratch without size " +
+			"overrides and ignores ephemeral_storage_size"),
+		MacosUser: notApplicable("no container scratch to size: the sandbox writes the Mac's own " +
+			"/tmp and /var/folders"),
+		Guide: []string{"`ephemeral_storage_size`"},
 	},
 	"cache_relocations": {
 		PodmanLinux: honored("podmanBaseMounts (assemble_parts.go) nests a read-write bind per " +

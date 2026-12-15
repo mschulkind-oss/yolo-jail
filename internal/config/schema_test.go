@@ -561,6 +561,7 @@ func TestReadableSchemaKeysTypeTopLevelStringKeys(t *testing.T) {
 	readable := schemaKeyMap(ReadableSchemaKeys())
 	for _, key := range []string{
 		"ephemeral_storage",
+		"ephemeral_storage_size",
 		"agents_md_extra",
 		"on_request",
 		"promotion_target",

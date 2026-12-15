@@ -506,7 +506,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 			runCmd = append(runCmd, artifactsPlan.containerMountArgs()...)
 		}
 		// Ephemeral scratch dirs.
-		runCmd = append(runCmd, ScratchMountArgs(cfgStr(cfg, "ephemeral_storage"), in.cname, in.scratchID)...)
+		runCmd = append(runCmd, ScratchMountArgsSized(o.effectiveEphemeralStorage(cfg), in.cname, in.scratchID, o.effectiveTmpfsScratchSizeBytes(cfg))...)
 		// PACK-DECLARED writable dirs, backed per-workspace. Core does not know these
 		// belong to an "agent" — a pack asked for a writable dir and got one.
 		for _, dir := range packload.WritableDirs(in.packs) {

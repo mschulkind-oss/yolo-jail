@@ -627,6 +627,10 @@ type Options struct {
 	// A test seam for coordinating event-driven assertions against slot execution.
 	HousekeepingSlotHook func()
 
+	// HostRAMBytes is a test seam for host total memory in bytes. nil => read
+	// /proc/meminfo on Linux (0 on macOS).
+	HostRAMBytes func() uint64
+
 	// Now is the clock seam. nil => time.Now.
 	Now func() time.Time
 	// Sleep is the wait seam for the poll loops' repeated cost. nil => time.Sleep.

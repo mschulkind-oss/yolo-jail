@@ -1214,3 +1214,42 @@ func TestValidateConfigSealedBuildKeepsCoreConfigValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateEphemeralStorageAndSize(t *testing.T) {
+	ws := t.TempDir()
+	for _, valid := range []string{
+		`{"ephemeral_storage": "volume"}`,
+		`{"ephemeral_storage": "tmpfs"}`,
+		`{"ephemeral_storage": "auto"}`,
+		`{"ephemeral_storage": "auto", "ephemeral_storage_size": "8g"}`,
+		`{"ephemeral_storage": "tmpfs", "ephemeral_storage_size": "512m"}`,
+	} {
+		errs, _ := ValidateConfig(decode(t, valid), ws, nil)
+		if len(errs) > 0 {
+			t.Errorf("ValidateConfig(%s) unexpected errs: %v", valid, errs)
+		}
+	}
+
+	for _, tc := range []struct {
+		body string
+		want string
+	}{
+		{`{"ephemeral_storage": "ramdisk"}`, "config.ephemeral_storage:"},
+		{`{"ephemeral_storage": 123}`, "config.ephemeral_storage:"},
+		{`{"ephemeral_storage_size": "not-a-size"}`, "config.ephemeral_storage_size:"},
+		{`{"ephemeral_storage_size": 8}`, "config.ephemeral_storage_size:"},
+		{`{"ephemeral_storage_size": "-4g"}`, "config.ephemeral_storage_size:"},
+	} {
+		errs, _ := ValidateConfig(decode(t, tc.body), ws, nil)
+		found := false
+		for _, e := range errs {
+			if strings.Contains(e, tc.want) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("ValidateConfig(%s) errs=%v, want %q", tc.body, errs, tc.want)
+		}
+	}
+}

@@ -178,6 +178,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateJournalRetired(config, errs, warns)
 	validateKVM(config, errs)
 	validateEphemeralStorage(config, errs)
+	validateEphemeralStorageSize(config, errs)
 	validateMacosLogRetired(config, errs, warns)
 	validateNetwork(config, errs, warns)
 	for _, message := range projection.errors {
@@ -1028,6 +1029,21 @@ func validateEphemeralStorage(config *jsonx.OrderedMap, errs *[]string) {
 	if !ok || !inStrSlice(ephemeralStorageModes, s) {
 		add(errs, fmt.Sprintf("config.ephemeral_storage: expected one of %s (got %s)",
 			pyListRepr(ephemeralStorageModes), pyReprValue(v)))
+	}
+}
+
+func validateEphemeralStorageSize(config *jsonx.OrderedMap, errs *[]string) {
+	v, present := config.Get("ephemeral_storage_size")
+	if !present || v == nil {
+		return
+	}
+	s, ok := asStr(v)
+	if !ok {
+		add(errs, "config.ephemeral_storage_size: expected a string (e.g. '8g', '512m')")
+		return
+	}
+	if !memoryRe.MatchString(s) {
+		add(errs, fmt.Sprintf("config.ephemeral_storage_size: invalid format %q. Use a number with optional b/k/m/g suffix (e.g. '8g', '512m')", s))
 	}
 }
 

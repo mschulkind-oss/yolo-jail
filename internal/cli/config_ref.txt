@@ -3959,26 +3959,41 @@
     Falls back to nice/timeout/ulimit if delegation is unavailable.
     Subject to config change safety (human approval required).
 
-  [bold]ephemeral_storage[/bold] (string, default "volume"): Backing for /tmp,
+  [bold]ephemeral_storage[/bold] (string, default "auto"): Backing for /tmp,
     /var/tmp, and /var/lib/containers inside the jail.
     The container rootfs is mounted [cyan]--read-only[/cyan], so these scratch
-    paths need explicit writable mounts. Two modes:
-      • "volume" (default) — podman volumes, disk-backed, one set per
-        launch. Deleted in the background after the jail exits, so quitting
-        never waits for the delete; a set a crashed launcher left behind is
-        removed by the next launch or [cyan]yolo prune --apply[/cyan], and
-        [cyan]yolo stores[/cyan] lists them. Doesn't compete with the jail's
-        memory budget. Recommended for workloads that touch large temp files
-        (builds, model downloads).
-      • "tmpfs" — RAM-backed scratch. Faster reads/writes, but counts
-        against host free memory and can OOM the jail under pressure.
-    /run and /dev/shm always stay on tmpfs in either mode (small + shared
+    paths need explicit writable mounts. Three modes:
+      • "auto" (default when unset) — selects "tmpfs" on high-RAM Linux hosts
+        (>= 64 GiB host RAM) with a bounded per-mount size cap, and falls back
+        to "volume" on lower-RAM hosts, non-Linux hosts, or when host RAM
+        cannot be determined.
+      • "volume" — podman volumes, disk-backed, one set per launch. Deleted in
+        the background after the jail exits, so quitting never waits for the
+        delete; a set a crashed launcher left behind is removed by the next
+        launch or [cyan]yolo prune --apply[/cyan], and [cyan]yolo stores[/cyan]
+        lists them. Doesn't compete with the jail's memory budget. Recommended
+        for workloads that touch large temp files (builds, model downloads) or
+        lower-RAM hosts.
+      • "tmpfs" — RAM-backed scratch. Faster reads/writes and avoids host disk
+        fsync wear, but counts against host free memory and can OOM the jail
+        under pressure.
+    /run and /dev/shm always stay on tmpfs in every mode (small + shared
     memory, respectively). Apple Container always uses tmpfs (its volume
     syntax differs and isn't a drop-in replacement). macos-user has no
     container: the sandbox writes the machine's own /tmp and /var/folders, on
-    disk, and "tmpfs" is warned as not read there.
+    disk, and explicit "tmpfs" is warned as not read there.
     Example (yolo-jail.toml):
       ephemeral_storage = "tmpfs"
+
+  [bold]ephemeral_storage_size[/bold] (string, optional): Explicit size cap for each
+    tmpfs scratch mount (/tmp, /var/tmp, /var/lib/containers,
+    /var/cache/containers) when [bold]ephemeral_storage[/bold] resolves to "tmpfs".
+    Uses the same format as [bold]resources.memory[/bold] (e.g. "8g", "512m").
+    When omitted on Linux, yolo bounds each tmpfs scratch mount automatically
+    based on host RAM (1/16 of host RAM, clamped to 2g..16g, and capped at
+    half of [bold]resources.memory[/bold] when set).
+    Example (yolo-jail.toml):
+      ephemeral_storage_size = "8g"
 
   [bold]macos_log[/bold] (string): REMOVED — a config carrying it is REFUSED.
     It dialled a [cyan]yolo-log[/cyan] wrapper that ran [cyan]/usr/bin/log[/cyan] inside

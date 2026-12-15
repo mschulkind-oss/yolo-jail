@@ -99,6 +99,7 @@ type persistenceSources struct {
 	cacheRelocations       []config.CacheRelocation
 	hostCASAliases         []hostcas.Disposition
 	scratchID              string
+	ephemeralStorage       string
 	// home is the host directory the launch binds as its home (Options.homeDir), every caller's
 	// one spelling of it: there is no default, so no second spelling of the bound home can drift.
 	home string
@@ -190,8 +191,12 @@ func persistenceMapForSources(rt string, cfg *jsonx.OrderedMap, packs []*packloa
 	}
 
 	// Scratch destinations use the exact volume identifiers emitted by this launch.
-	if rt != "container" && cfgStr(cfg, "ephemeral_storage") != "tmpfs" && sources.scratchID != "" { // parity: HonoredBy — Apple Container emits scratch slots as tmpfs, not named volumes
-		for i, name := range ScratchVolumeNames(cfgStr(cfg, "ephemeral_storage"), firstCname(cname), sources.scratchID) {
+	ephemeral := sources.ephemeralStorage
+	if ephemeral == "" {
+		ephemeral = cfgStr(cfg, "ephemeral_storage")
+	}
+	if rt != "container" && ephemeral != "tmpfs" && sources.scratchID != "" { // parity: HonoredBy — Apple Container emits scratch slots as tmpfs, not named volumes
+		for i, name := range ScratchVolumeNames(ephemeral, firstCname(cname), sources.scratchID) {
 			if i < len(prune.ScratchSlots) {
 				add(prune.ScratchSlots[i].Dest, jailcontent.PathPerLaunch, name)
 			}
@@ -204,7 +209,7 @@ func persistenceMapForSources(rt string, cfg *jsonx.OrderedMap, packs []*packloa
 	for _, d := range alwaysTmpfsDirs {
 		add(d, jailcontent.PathPerLaunch, "tmpfs")
 	}
-	m.PerLaunchInRAM = rt == "container" || cfgStr(cfg, "ephemeral_storage") == "tmpfs" // parity: HonoredBy — Apple Container's scratch slots are tmpfs in appleContainerBaseMounts
+	m.PerLaunchInRAM = rt == "container" || ephemeral == "tmpfs" // parity: HonoredBy — Apple Container's scratch slots are tmpfs in appleContainerBaseMounts
 	return m
 }
 

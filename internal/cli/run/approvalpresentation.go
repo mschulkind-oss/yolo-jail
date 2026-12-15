@@ -21,7 +21,7 @@ var approvalAreaLabels = map[string]string{
 	"agents_md_extra": "Extra briefing text", "briefing_provenance": "Briefing origin labels",
 	"call_roots": "Declared call roots",
 	"scopes":     "Scoped broker request metadata",
-	"devices":    "Device access requests", "env": "Environment variables", "ephemeral_storage": "Temporary storage",
+	"devices":    "Device access requests", "env": "Environment variables", "ephemeral_storage": "Temporary storage", "ephemeral_storage_size": "Temporary storage size",
 	"host_files": "Files provisioned into the environment", "include_if_found": "Optional included config files",
 	"install": "Nix packages and mise tools", "kvm": "KVM device access", "lsp_servers": "Language servers",
 	"machine": "GPU, resources, ports and forwarding", "mcp_servers": "MCP servers", "model_facts": "Model metadata",

@@ -101,7 +101,7 @@ var schemaRows = map[string]Outcome{
 	"lsp_servers": AtNextRestart, "mcp_servers": AtNextRestart, "devices": AtNextRestart,
 	"gpu": AtNextRestart, "resources": AtNextRestart, "resources.cpu_priority": AtNextRestart, "env_sources": AtNextRestart,
 	"loopholes": AtNextRestart, "brokered": AtNextRestart, "kvm": AtNextRestart,
-	"prune": AtNextRestart, "programs": AtNextRestart, "ephemeral_storage": AtNextRestart,
+	"prune": AtNextRestart, "programs": AtNextRestart, "ephemeral_storage": AtNextRestart, "ephemeral_storage_size": AtNextRestart,
 	"include_if_found": AtNextRestart, "agents_md_extra": AtNextRestart, "repo_instructions": AtNextRestart,
 	"briefing_provenance": AtNextRestart, "cache_relocations": AtNextRestart, "mise_store": AtNextRestart, "scratch_dir": AtNextRestart,
 	"writable_home_dirs": AtNextRestart, "host_files": AtNextRestart,

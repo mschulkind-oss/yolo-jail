@@ -71,17 +71,18 @@ func goldenOptions(workspace, home string) *Options {
 	o := &Options{
 		// No Network: a launch that typed no --network, as NewDefaultOptions leaves it, so
 		// a fixture's `network.mode` decides (G25). A test of the flag sets it.
-		IsMacOS:     false,
-		IsLinux:     true,
-		Workspace:   workspace,
-		Getenv:      func(string) string { return "" },
-		LookPath:    func(string) (string, bool) { return "", false },
-		Exec:        func([]string, string, []string, time.Duration) ExecResult { return ExecResult{Ran: false} },
-		PathExists:  func(string) bool { return false },
-		Now:         func() time.Time { return time.Unix(0, 0) },
-		Getpid:      func() int { return 1 },
-		IsTTYStdout: func() bool { return false },
-		IsTTYStdin:  func() bool { return false },
+		IsMacOS:      false,
+		IsLinux:      true,
+		Workspace:    workspace,
+		Getenv:       func(string) string { return "" },
+		LookPath:     func(string) (string, bool) { return "", false },
+		Exec:         func([]string, string, []string, time.Duration) ExecResult { return ExecResult{Ran: false} },
+		PathExists:   func(string) bool { return false },
+		Now:          func() time.Time { return time.Unix(0, 0) },
+		HostRAMBytes: func() uint64 { return 0 },
+		Getpid:       func() int { return 1 },
+		IsTTYStdout:  func() bool { return false },
+		IsTTYStdin:   func() bool { return false },
 		// The persistent timing opt-in reads the REAL user config unless pinned,
 		// so a maintainer with `perf_logging: true` in their own
 		// ~/.config/yolo-jail/config.jsonc would flip every fixture here to a

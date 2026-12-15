@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -174,5 +175,154 @@ func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestResolveEphemeralStorage(t *testing.T) {
+	const (
+		lowRAM  uint64 = 16 << 30
+		edgeRAM uint64 = 64 << 30
+		highRAM uint64 = 128 << 30
+	)
+	cases := []struct {
+		name    string
+		mode    string
+		isMacOS bool
+		ram     uint64
+		want    string
+	}{
+		{"unset high-RAM Linux", "", false, highRAM, "tmpfs"},
+		{"unset exact-threshold Linux", "", false, edgeRAM, "tmpfs"},
+		{"auto high-RAM Linux", "auto", false, highRAM, "tmpfs"},
+		{"unset low-RAM Linux falls back to volume", "", false, lowRAM, "volume"},
+		{"auto low-RAM Linux falls back to volume", "auto", false, lowRAM, "volume"},
+		{"unset unknown RAM falls back to volume", "", false, 0, "volume"},
+		{"auto non-Linux falls back to volume", "auto", true, highRAM, "volume"},
+		{"unset non-Linux falls back to volume", "", true, highRAM, "volume"},
+		{"explicit volume overrides high-RAM Linux", "volume", false, highRAM, "volume"},
+		{"explicit tmpfs overrides low-RAM Linux", "tmpfs", false, lowRAM, "tmpfs"},
+		{"explicit tmpfs overrides non-Linux", "tmpfs", true, 0, "tmpfs"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ResolveEphemeralStorage(tc.mode, tc.isMacOS, tc.ram); got != tc.want {
+				t.Errorf("ResolveEphemeralStorage(%q, %v, %d) = %q, want %q", tc.mode, tc.isMacOS, tc.ram, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseMeminfoTotalBytes(t *testing.T) {
+	sample := []byte("MemTotal:       131152964 kB\nMemFree:         3391084 kB\n")
+	if got, want := parseMeminfoTotalBytes(sample), uint64(131152964)*1024; got != want {
+		t.Errorf("parseMeminfoTotalBytes = %d, want %d", got, want)
+	}
+	for _, bad := range [][]byte{
+		nil,
+		[]byte("MemFree: 1000 kB\n"),
+		[]byte("MemTotal:\n"),
+		[]byte("MemTotal: bogus kB\n"),
+	} {
+		if got := parseMeminfoTotalBytes(bad); got != 0 {
+			t.Errorf("parseMeminfoTotalBytes(%q) = %d, want 0", bad, got)
+		}
+	}
+}
+
+func TestDefaultTmpfsScratchSizeBytes(t *testing.T) {
+	const gib = int64(1) << 30
+	const mib = int64(1) << 20
+	cases := []struct {
+		name         string
+		hostRAM      uint64
+		containerMem int64
+		want         int64
+	}{
+		{"unknown RAM", 0, 0, 0},
+		{"64 GiB host -> 4 GiB", 64 << 30, 0, 4 * gib},
+		{"128 GiB host -> 8 GiB", 128 << 30, 0, 8 * gib},
+		{"512 GiB host -> clamped 16 GiB", 512 << 30, 0, 16 * gib},
+		{"128 GiB host with 4g container limit -> capped 2 GiB", 128 << 30, 4 * gib, 2 * gib},
+		{"128 GiB host with 512m container limit -> floored 512 MiB", 128 << 30, 512 * mib, 512 * mib},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := DefaultTmpfsScratchSizeBytes(tc.hostRAM, tc.containerMem); got != tc.want {
+				t.Errorf("DefaultTmpfsScratchSizeBytes(%d, %d) = %d, want %d", tc.hostRAM, tc.containerMem, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestScratchMountArgsSized(t *testing.T) {
+	const cname, id = "yolo-ws-abcd1234", "0123456789abcdef"
+	sized := ScratchMountArgsSized("tmpfs", cname, id, 8<<30)
+	want := []string{
+		"--tmpfs", "/tmp:exec,mode=1777,size=8g",
+		"--tmpfs", "/var/tmp:exec,mode=1777,size=8g",
+		"--tmpfs", "/var/lib/containers:size=8g",
+		"--tmpfs", "/var/cache/containers:size=8g",
+		"--tmpfs", "/run",
+		"--tmpfs", "/dev/shm:size=2g",
+	}
+	if !reflect.DeepEqual(sized, want) {
+		t.Errorf("ScratchMountArgsSized(tmpfs, 8g) = %v, want %v", sized, want)
+	}
+	if got := ScratchMountArgsSized("tmpfs", cname, id, 0); !reflect.DeepEqual(got, ScratchMountArgs("tmpfs", cname, id)) {
+		t.Errorf("ScratchMountArgsSized(tmpfs, 0) = %v, want unsized tmpfs", got)
+	}
+	if got := ScratchMountArgsSized("volume", cname, id, 8<<30); !reflect.DeepEqual(got, ScratchMountArgs("volume", cname, id)) {
+		t.Errorf("ScratchMountArgsSized(volume, 8g) = %v, want volume", got)
+	}
+}
+
+func TestAssembleEphemeralStorageAutoAndSize(t *testing.T) {
+	home := evalTempDir(t)
+	t.Setenv("HOME", home)
+	emptyLoopholeDirs(t)
+
+	// High-RAM Linux with unset ephemeral_storage auto-selects sized tmpfs.
+	oHigh := goldenOptions("/ws", home)
+	oHigh.HostRAMBytes = func() uint64 { return 128 << 30 }
+	inHigh := relocationInput(t, "podman", "/ws/.yolo/home", nil)
+	inHigh.scratchID = "0123456789abcdef"
+	argvHigh := oHigh.assembleRunCmd(inHigh)
+	for _, want := range []string{"/tmp:exec,mode=1777,size=8g", "/var/tmp:exec,mode=1777,size=8g", "/var/lib/containers:size=8g", "/var/cache/containers:size=8g"} {
+		if !slices.Contains(argvHigh, want) {
+			t.Errorf("high-RAM auto argv missing %q:\n%v", want, argvHigh)
+		}
+	}
+
+	// Low-RAM Linux with unset ephemeral_storage falls back to named scratch volumes.
+	oLow := goldenOptions("/ws", home)
+	oLow.HostRAMBytes = func() uint64 { return 16 << 30 }
+	inLow := relocationInput(t, "podman", "/ws/.yolo/home", nil)
+	inLow.scratchID = "0123456789abcdef"
+	argvLow := oLow.assembleRunCmd(inLow)
+	if !slices.Contains(argvLow, "yolo-ws-abcd1234.scratch.0123456789abcdef.tmp:/tmp") {
+		t.Errorf("low-RAM fallback argv missing named scratch volume:\n%v", argvLow)
+	}
+
+	// Non-Linux (IsMacOS=true) with high HostRAMBytes falls back to named scratch volumes.
+	oMac := goldenOptions("/ws", home)
+	oMac.IsMacOS = true
+	oMac.IsLinux = false
+	oMac.HostRAMBytes = func() uint64 { return 128 << 30 }
+	inMac := relocationInput(t, "podman", "/ws/.yolo/home", nil)
+	inMac.scratchID = "0123456789abcdef"
+	argvMac := oMac.assembleRunCmd(inMac)
+	if !slices.Contains(argvMac, "yolo-ws-abcd1234.scratch.0123456789abcdef.tmp:/tmp") {
+		t.Errorf("macOS fallback argv missing named scratch volume:\n%v", argvMac)
+	}
+
+	// Explicit ephemeral_storage_size overrides automatic sizing.
+	oExplicit := goldenOptions("/ws", home)
+	oExplicit.HostRAMBytes = func() uint64 { return 128 << 30 }
+	inExplicit := relocationInput(t, "podman", "/ws/.yolo/home", nil)
+	inExplicit.cfg.Set("ephemeral_storage", "tmpfs")
+	inExplicit.cfg.Set("ephemeral_storage_size", "4g")
+	argvExplicit := oExplicit.assembleRunCmd(inExplicit)
+	if !slices.Contains(argvExplicit, "/tmp:exec,mode=1777,size=4g") {
+		t.Errorf("explicit ephemeral_storage_size argv missing /tmp:exec,mode=1777,size=4g:\n%v", argvExplicit)
 	}
 }

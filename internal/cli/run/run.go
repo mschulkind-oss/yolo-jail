@@ -2991,8 +2991,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// the teardown (scratchremoval.go), so the remover deletes exactly what was mounted.
 	// Podman only: Apple Container's scratch dirs are always tmpfs.
 	scratchID := newScratchLaunchID()
+	resolvedEphemeral := o.effectiveEphemeralStorage(cfg)
 	if rt != "container" { // parity: NotApplicable — Apple Container's scratch dirs are always tmpfs (appleContainerBaseMounts), so it has no volumes to name or remove
-		o.scratchVolumes = ScratchVolumeNames(cfgStr(cfg, "ephemeral_storage"), cname, scratchID)
+		o.scratchVolumes = ScratchVolumeNames(resolvedEphemeral, cname, scratchID)
 		o.scratchRemovalOnce = &sync.Once{}
 	}
 	miseMountSource := miseStore
@@ -3005,7 +3006,8 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	}
 	sources := persistenceSources{cacheSource: cacheDir, miseSource: miseMountSource,
 		sealedBuildCacheSource: sealedBuildCache,
-		cacheRelocations:       relocations, hostCASAliases: hostCAS, scratchID: scratchID}
+		cacheRelocations:       relocations, hostCASAliases: hostCAS, scratchID: scratchID,
+		ephemeralStorage: resolvedEphemeral}
 	agentsPath = filepath.Join(paths.AgentsDir(), cname)
 	in := &assembleInput{
 		cfg:                  cfg,

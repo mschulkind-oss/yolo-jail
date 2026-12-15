@@ -31,6 +31,7 @@ var undoneKeySamples = map[string]string{
 	"cache_relocations":       `{"npm": "/srv/cache/npm"}`,
 	"devices":                 `[{"usb": "0403:6001"}]`,
 	"ephemeral_storage":       `"tmpfs"`,
+	"ephemeral_storage_size":  `"4g"`,
 	"gpu":                     `{"enabled": true}`,
 	"host_import_exclusions":  `{}`,
 	"kvm":                     `true`,

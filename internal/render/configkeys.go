@@ -190,6 +190,8 @@ var hostConfigKeys = map[string]keyCensusEntry{
 		"home simply is writable"},
 	"ephemeral_storage": {KeyNotApplicable, "the backing for a container's /tmp, /var/tmp and " +
 		"/var/lib/containers; the host's are your own"},
+	"ephemeral_storage_size": {KeyNotApplicable, "the size cap for a container's tmpfs scratch " +
+		"mounts; the host's /tmp is your own"},
 	"local_clones": {KeyHonored, "the pack check `yolo host` runs resolves a patch branch URL against " +
 		"a registered clone (config.LocalClones), as a jail launch's does"},
 	"cache_relocations": {KeyNotApplicable, "moves a jail's cache segments onto host paths; " +
@@ -265,6 +267,7 @@ var hostYoloAccountConfigKeys = map[string]keyCensusEntry{
 	"devices":                 {KeyNotApplicable, "allows device control in the Seatbelt profile; Unconfined builds none, and the account already reaches /dev as its own user"},
 	"env_sources":             {KeyHonored, "the session env file the account launch writes (writeMacosUserAgentEnvFiles) carries the delivered values"},
 	"ephemeral_storage":       {KeyNotApplicable, "backs a container's scratch dirs; the account writes the Mac's own /tmp and /var/folders (bootsteps.go)"},
+	"ephemeral_storage_size":  {KeyNotApplicable, "sizes a container's tmpfs scratch dirs; the account writes the Mac's own /tmp and /var/folders (bootsteps.go)"},
 	"forbid_host":             {KeyHonored, "read host-side by `yolo host` (hostforbid.go), which gates the account setup too"},
 	"gpu":                     {KeyNotApplicable, "a profile allowance (noteMacosUserPlatformGaps); Unconfined builds no profile and the account's own GPU access is unrestricted"},
 	"host_apply_on_launch":    {KeyHonored, "read host-side by a wrapped `yolo host -- <agent>` (hostapplygate.go); no account launch reads it"},
