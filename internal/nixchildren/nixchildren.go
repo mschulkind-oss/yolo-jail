@@ -20,11 +20,13 @@ package nixchildren
 
 import (
 	"errors"
+	"fmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/sigyield"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -54,14 +56,18 @@ type Set struct {
 	// exits is where a test's set (Isolate) hears the process exits StopOnSignal's teardown ends
 	// with. nil for the process's own set, whose exit is os.Exit.
 	exits chan int
+	// TestMain can opt the process set into first-stop attribution. Isolated sets never inherit it.
+	traceStop bool
+	firstStop []uintptr
 }
 
 func newSet() *Set {
 	return &Set{running: map[*os.Process]chan struct{}{}}
 }
 
-// current is this process's set.
-var current = newSet()
+// processSet survives Isolate swapping current to a test's set.
+var processSet = newSet()
+var current = processSet
 
 // ErrStopped is a nix not started because a signal is ending this process.
 var ErrStopped = errors.New("nix not started: a signal is ending yolo")
@@ -114,6 +120,11 @@ func (s *Set) handOff() {
 // kills any still running then. awaitExit is the hand-off each one's caller runs (handOff).
 func (s *Set) stop(grace time.Duration, awaitExit func()) {
 	s.mu.Lock()
+	if s.traceStop && !s.stopping {
+		pcs := make([]uintptr, 64)
+		n := runtime.Callers(2, pcs)
+		s.firstStop = pcs[:n]
+	}
 	s.stopping = true
 	s.awaitExit = awaitExit
 	running := make(map[*os.Process]chan struct{}, len(s.running))
@@ -335,6 +346,35 @@ func Stopped() bool {
 	current.mu.Lock()
 	defer current.mu.Unlock()
 	return current.stopping
+}
+
+// TraceProcessStopForTesting enables first-stop attribution on the process-owned set only.
+// TestMain calls it before running tests and reads the returned snapshot on an invariant failure.
+// Frames contain function names and source locations, never argument or environment values.
+// Nothing in yolo calls it; disabled sets do not collect stacks.
+func TraceProcessStopForTesting() func() string {
+	s := processSet
+	s.mu.Lock()
+	s.traceStop = true
+	s.mu.Unlock()
+	return func() string {
+		s.mu.Lock()
+		pcs := append([]uintptr(nil), s.firstStop...)
+		s.mu.Unlock()
+		if len(pcs) == 0 {
+			return ""
+		}
+		var out strings.Builder
+		frames := runtime.CallersFrames(pcs)
+		for {
+			frame, more := frames.Next()
+			fmt.Fprintf(&out, "%s\n\t%s:%d\n", frame.Function, frame.File, frame.Line)
+			if !more {
+				break
+			}
+		}
+		return out.String()
+	}
 }
 
 // Exited is the statuses StopOnSignal's teardown ended the process with, for a set Isolate made.

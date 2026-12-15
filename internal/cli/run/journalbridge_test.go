@@ -128,6 +128,11 @@ func TestMain(m *testing.M) {
 	// (or answers "gone" only after N polls) waited the whole bound. The attempt count, which is
 	// what those fixtures count, is kept; only the pause between polls shrinks.
 	restartPollInterval = time.Millisecond
+	if mode, ok := strings.CutPrefix(os.Args[len(os.Args)-1], nixStopAttributionChildArg); ok {
+		nixStopAttributionChildMode = mode
+		os.Args = os.Args[:len(os.Args)-1]
+	}
+	firstNixStop := nixchildren.TraceProcessStopForTesting()
 	code := m.Run()
 	// EVERY SIGNAL ARM STOPS THE PROCESS'S NIX (launchSignalArm.terminate), and that stop is
 	// permanent: a test that drove an arm to its exit on the process's own set refused every later
@@ -136,6 +141,7 @@ func TestMain(m *testing.M) {
 	if nixchildren.Stopped() {
 		fmt.Fprintln(os.Stderr, "FAIL: a test stopped this process's own set of tracked nix children: "+
 			"give each test that drives a signal arm to its exit nixchildren.Isolate(t)")
+		fmt.Fprintln(os.Stderr, "first process nix stop:\n"+firstNixStop())
 		if code == 0 {
 			code = 1
 		}
