@@ -60,6 +60,10 @@ var unanalyzedFiles = map[string]string{
 	"internal/hostcas/probe_other.go": "`!linux && !darwin` since darwin shares the access(2) " +
 		"probe (probe_unix.go) for macos-user's run-as-you mode: the completeness arm of its " +
 		"constraint set, for serialdaemon's reason above.",
+	"cmd/yolo-ps/self_other.go": "`!linux && !darwin` completeness arm for `yolo-ps --self` " +
+		"local process memory reporting; yolo only builds for linux and darwin.",
+	"internal/sharedartifacts/clone_other.go": "`!linux && !darwin` completeness arm for " +
+		"sharedartifacts block-cloning (Linux FICLONE / macOS clonefile); yolo only builds for linux and darwin.",
 	"internal/perf/rename_noreplace_other.go": "`!linux && !darwin` declines atomic pending " +
 		"publication instead of an unsafe overwrite or copy: only Linux and Darwin are " +
 		"shipped and linted. This is a refusal-only completeness arm, not an implementation " +
