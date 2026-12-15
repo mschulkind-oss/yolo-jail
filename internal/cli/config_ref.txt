@@ -2092,6 +2092,7 @@
     USER SCOPE ONLY. Each entry (`[auth_services.<name>]`) declares OAuth endpoints (`authorization_endpoint`, `token_endpoint`), `client_id`, `scopes`, and optional host-only `client_secret` custody (`client_secret_file` / `client_secret_command`). Refresh tokens and `client_secret` never enter the jail, and per-workspace grants are default-off.
     Example (~/.config/yolo-jail/config.toml):
       [auth_services.acme]
+      type = "oauth2"
       authorization_endpoint = "https://auth.example.com/authorize"
       token_endpoint = "https://auth.example.com/token"
       client_id = "my-client"
