@@ -2652,11 +2652,15 @@ func socketConnectable(sockPath string, timeout time.Duration) bool {
 	return true
 }
 
+// packUpgradeDoorwayOffByDefault is set only by internal/cli/run's TestMain, because the
+// package test binary (run.test) does not link internal/cli's `pack-upgrade` daemon handler.
+var packUpgradeDoorwayOffByDefault bool
+
 // startPackUpgradeDoorway starts `yolo internal daemon pack-upgrade` fronted by
 // svcendpoint.ServeFrontWithOptions at <socketsDir>/pack-upgrade.endpoint (LPU-D5).
 // Supported on podman and macos-user; withheld under the seal and on Apple Container.
 func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMap, socketsDir, liveDir string) (loopholeDaemon, bool) {
-	if o.Sealed || liveDir == "" || (rt != "podman" && rt != "macos-user") {
+	if o.Sealed || packUpgradeDoorwayOffByDefault || liveDir == "" || (rt != "podman" && rt != "macos-user") {
 		return loopholeDaemon{}, false
 	}
 	mkdirHostServicesDir(socketsDir)

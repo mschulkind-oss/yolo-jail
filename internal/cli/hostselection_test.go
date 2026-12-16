@@ -234,7 +234,8 @@ func TestEveryHostVerbSelectsThroughTheOneFunction(t *testing.T) {
 	allowed := map[string][]string{
 		// Its definition, and packForCheckDeps; every verb hands it to selectHostPacks as a value.
 		`resolveConfiguredPack\(`: {"checkdeps.go"},
-		`config\.LoadPacks\(`:     {"pack.go", "describe.go", "configpromotewrite.go", "init.go", "packsourcerename.go"},
+		// packupgrade.go resolves host-configured packs by name per LPU-D3.
+		`config\.LoadPacks\(`: {"pack.go", "describe.go", "configpromotewrite.go", "init.go", "packsourcerename.go", "packupgrade.go"},
 		// A selection closed by hand: `packload.Selection{…}.Close(…)`.
 		`\)\.Close\(|\}\.Close\(`: nil,
 	}

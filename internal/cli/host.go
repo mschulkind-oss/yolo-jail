@@ -4697,12 +4697,12 @@ func hostWrappersStatus(pr richtext.Printer, errw io.Writer) int {
 }
 
 func hostStatus(args []string, out, errw io.Writer, color bool) int {
-	for _, a := range args {
-		if isHelpToken(a) {
+	if len(args) > 0 {
+		if isHelpToken(args[0]) {
 			fmt.Fprintln(out, hostUsage)
 			return 0
 		}
-		fmt.Fprintf(errw, "yolo host status: unexpected argument %q\n\n%s\n", a, hostUsage)
+		fmt.Fprintf(errw, "yolo host status: unexpected argument %q\n\n%s\n", args[0], hostUsage)
 		return 2
 	}
 	pr := richtext.Printer{W: out, Color: color}

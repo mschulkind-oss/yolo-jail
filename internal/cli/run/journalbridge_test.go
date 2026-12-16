@@ -45,6 +45,9 @@ func TestMain(m *testing.M) {
 	// Read-only pack snapshots (0555 directories) cannot be removed by a non-root t.TempDir
 	// cleanup, so a test gets them only by naming a snapshotDir it removes itself.
 	snapshotsOffByDefault = true
+	// run.test does not link internal/cli's `pack-upgrade` daemon handler, so self-execing
+	// `internal daemon pack-upgrade` from unit tests fails with exit status 2.
+	packUpgradeDoorwayOffByDefault = true
 	if len(os.Args) >= 2 && os.Args[1] == "-aws-auth-refusal-child" {
 		os.Exit(awsauthdaemon.Main(os.Args[2:]))
 	}

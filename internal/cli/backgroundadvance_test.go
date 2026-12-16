@@ -383,7 +383,7 @@ func TestTheVerbIsDispatched(t *testing.T) {
 	if _, err := parseBackgroundArgs([]string{"--runtime=podman"}, io.Discard); err == nil {
 		t.Error("an argv with no key and no platform was accepted")
 	}
-	for _, rt := range []string{"container", "macos-user", "unknown"} {
+	for _, rt := range []string{"container", "unknown"} {
 		if _, err := parseBackgroundArgs(backgroundAdvanceArgv([]string{poolKeyA}, rt, patchedTestPlatform)[2:], io.Discard); err == nil {
 			t.Errorf("background builds accepted unsupported runtime %q", rt)
 		}

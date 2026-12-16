@@ -13,7 +13,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/signal"
@@ -38,47 +40,18 @@ type packUpgradeDaemonConfig struct {
 
 func parsePackUpgradeDaemonArgs(args []string) (packUpgradeDaemonConfig, error) {
 	var cfg packUpgradeDaemonConfig
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case a == "--socket" || strings.HasPrefix(a, "--socket="):
-			fl, _ := readValueFlag(args, i, "--socket")
-			if fl.err != nil {
-				return cfg, fl.err
-			}
-			cfg.socket = fl.value
-			i = fl.last
-		case a == "--live-dir" || strings.HasPrefix(a, "--live-dir="):
-			fl, _ := readValueFlag(args, i, "--live-dir")
-			if fl.err != nil {
-				return cfg, fl.err
-			}
-			cfg.liveDir = fl.value
-			i = fl.last
-		case a == "--workspace" || strings.HasPrefix(a, "--workspace="):
-			fl, _ := readValueFlag(args, i, "--workspace")
-			if fl.err != nil {
-				return cfg, fl.err
-			}
-			cfg.workspace = fl.value
-			i = fl.last
-		case a == "--runtime" || strings.HasPrefix(a, "--runtime="):
-			fl, _ := readValueFlag(args, i, "--runtime")
-			if fl.err != nil {
-				return cfg, fl.err
-			}
-			cfg.rt = fl.value
-			i = fl.last
-		case a == "--cname" || strings.HasPrefix(a, "--cname="):
-			fl, _ := readValueFlag(args, i, "--cname")
-			if fl.err != nil {
-				return cfg, fl.err
-			}
-			cfg.cname = fl.value
-			i = fl.last
-		default:
-			return cfg, fmt.Errorf("unknown flag %q", a)
-		}
+	fs := flag.NewFlagSet("pack-upgrade", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&cfg.socket, "socket", "", "")
+	fs.StringVar(&cfg.liveDir, "live-dir", "", "")
+	fs.StringVar(&cfg.workspace, "workspace", "", "")
+	fs.StringVar(&cfg.rt, "runtime", "", "")
+	fs.StringVar(&cfg.cname, "cname", "", "")
+	if err := fs.Parse(args); err != nil {
+		return cfg, err
+	}
+	if fs.NArg() > 0 {
+		return cfg, fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	if cfg.socket == "" || cfg.liveDir == "" {
 		return cfg, errors.New("--socket and --live-dir are required")

@@ -84,6 +84,7 @@ Host Shared Credentials
 yolo's copies of your agents
   - yolo's own copies of your selected packs' agents, which `yolo host -- <agent>` runs, in <home>/.local/share/yolo-jail/host-floor
   - claude: yolo has not installed its own copy yet (not installed yet). The first `yolo host -- claude` installs it.
+  - claude: sharing mode: shared without shim (default: host_wrappers off when host_management is not "own")
 
 Summary
   19 passed, 12 warnings
