@@ -627,9 +627,15 @@ func TestPreparationSchedulerRequeuesBinaryMismatchAndSkipsInactive(t *testing.T
 	}
 
 	future := time.Now().Add(time.Hour)
+	curRuntime, curPlatform := captureRuntime(), capture.Platform()
+	otherRuntime, otherPlatform := "container", "linux/arm64"
+	if curRuntime == otherRuntime && curPlatform == otherPlatform {
+		otherRuntime, otherPlatform = "macos-user", "darwin/arm64"
+	}
 	if err := withPreparationState(func(s *preparationState) error {
 		s.Subscriptions = []preparationRecord{
-			{Key: poolKeyA, Runtime: "macos-user", Platform: "darwin/arm64", Active: true, Phase: "binary-mismatch", Reason: "Run yolo pack prepare start", RetryAt: future},
+			{Key: poolKeyA, Runtime: curRuntime, Platform: curPlatform, Active: true, Phase: "binary-mismatch", Reason: "Run yolo pack prepare start", RetryAt: future},
+			{Key: poolKeyA, Runtime: otherRuntime, Platform: otherPlatform, Active: true, Phase: "binary-mismatch", Reason: "Run yolo pack prepare start", RetryAt: future},
 			{Key: poolKeyA, Runtime: "podman", Platform: "linux/arm64", Active: true, Phase: "inactive", Reason: "held"},
 		}
 		return nil
@@ -648,7 +654,10 @@ func TestPreparationSchedulerRequeuesBinaryMismatchAndSkipsInactive(t *testing.T
 	if got.Subscriptions[0].Phase != "pending" || got.Subscriptions[0].Reason != "" || !got.Subscriptions[0].RetryAt.IsZero() {
 		t.Fatalf("binary-mismatch record not requeued on fresh start: %+v", got.Subscriptions[0])
 	}
-	if got.Subscriptions[1].Phase != "inactive" {
-		t.Fatalf("inactive record mutated on fresh start: %+v", got.Subscriptions[1])
+	if got.Subscriptions[1].Active || got.Subscriptions[1].Phase != "inactive" || !got.Subscriptions[1].RetryAt.IsZero() {
+		t.Fatalf("stale cross-runtime binary-mismatch record not demoted to inactive: %+v", got.Subscriptions[1])
+	}
+	if got.Subscriptions[2].Phase != "inactive" {
+		t.Fatalf("inactive record mutated on fresh start: %+v", got.Subscriptions[2])
 	}
 }
