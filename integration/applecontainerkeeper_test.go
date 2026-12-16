@@ -755,7 +755,7 @@ func keeperFirstSessionQuitsAlone(t *testing.T, rt, dir, cname string) {
 	rec.expect(strings.Contains(first.combined(), "A background yolo process keeps ") &&
 		regexp.MustCompile(`Started the background yolo process \(pid \d+\)\.`).MatchString(first.combined()),
 		"the fresh launch discloses its keeper and names its pid (JL-D21)", first.combined())
-	keeper, why := findKeeperPID(dir, 30*time.Second)
+	keeper, why := findKeeperPIDOn(dir, "apple-container-self", 30*time.Second)
 	rec.expect(keeper != 0, "the owner-PID file names a live keeper", why)
 
 	second := keeperHolding(t, rt, "SECOND", dir, "release-second")
@@ -853,7 +853,7 @@ func keeperKilledLeavesSessionsRunning(t *testing.T, rt, dir, cname string) {
 	rec := newKeeperRecord(t, "killed-keeper (§8 item 7, OQ-JL7)")
 	first := keeperHolding(t, rt, "FIRST", dir, "release-first")
 	awaitLaunchLockReleased(t, dir, first)
-	keeper, why := findKeeperPID(dir, 30*time.Second)
+	keeper, why := findKeeperPIDOn(dir, "apple-container-self", 30*time.Second)
 	if keeper == 0 {
 		t.Fatalf("%s: there is no keeper to kill, so nothing was measured: %s", acKeeperTag, why)
 	}
@@ -902,7 +902,7 @@ func keeperMainClientDeath(t *testing.T, rt, dir, cname string) {
 	rec.strict = true // HOLDS on Apple Container, run 37133569003 (2026-10-03, container 1.1.0)
 	first := keeperHolding(t, rt, "FIRST", dir, "release-first")
 	awaitLaunchLockReleased(t, dir, first)
-	keeper, why := findKeeperPID(dir, 30*time.Second)
+	keeper, why := findKeeperPIDOn(dir, "apple-container-self", 30*time.Second)
 	if keeper == 0 {
 		t.Fatalf("%s: there is no keeper, so its client cannot be found and nothing was measured: %s", acKeeperTag, why)
 	}
@@ -954,7 +954,7 @@ func keeperSweepSparesAKeptJail(t *testing.T, rt, dir, cname, other string) {
 	rec.strict = true // HOLDS on Apple Container, run 37832291377 (2026-10-08, container 1.1.0)
 	first := keeperHolding(t, rt, "FIRST", dir, "release-first")
 	awaitLaunchLockReleased(t, dir, first)
-	keeper, why := findKeeperPID(dir, 30*time.Second)
+	keeper, why := findKeeperPIDOn(dir, "apple-container-self", 30*time.Second)
 	if keeper == 0 {
 		t.Fatalf("%s: there is no keeper, so nothing was measured: %s", acKeeperTag, why)
 	}

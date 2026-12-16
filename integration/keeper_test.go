@@ -35,7 +35,17 @@ func keeperPID(t *testing.T, dir string) int {
 // findKeeperPID is keeperPID for a caller that records a missing keeper rather than failing on
 // it: the pid, or 0 and why none was found within bound.
 func findKeeperPID(dir string, bound time.Duration) (int, string) {
-	path := filepath.Join(paths.GlobalStorage(), "owners", jailName(dir))
+	return findKeeperPIDOn(dir, "", bound)
+}
+
+// findKeeperPIDOn is findKeeperPID for a launch that explicitly selected setupName (instead of
+// relying on YOLO_SETUP or setup.Default(GOOS)).
+func findKeeperPIDOn(dir, setupName string, bound time.Duration) (int, string) {
+	name := jailName(dir)
+	if setupName != "" {
+		name = jailNameOn(dir, setupName)
+	}
+	path := filepath.Join(paths.GlobalStorage(), "owners", name)
 	deadline := time.Now().Add(bound)
 	for {
 		raw, err := os.ReadFile(path)
