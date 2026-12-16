@@ -285,7 +285,9 @@ Cuttable as a unit if coworker features slip past `v0.23.0`:
 - **Deferred asynchronous queued MCP actions**
   ([`deferred-queued-mcp-actions.md`](../design/deferred-queued-mcp-actions.md)) — fire-and-queue outbound
   MCP writes for multi-hour host review, direct host execution on approval, stored result pickup, and
-  revision-pinned withdraw/edit while pending (waits on owner rulings `OQ-QMA1` and `OQ-QMA2`).
+  revision-pinned withdraw/edit while pending (waits on owner rulings
+  [`OQ-QMA1`](../design/deferred-queued-mcp-actions.md#OQ-QMA1) and
+  [`OQ-QMA2`](../design/deferred-queued-mcp-actions.md#OQ-QMA2)).
 - [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) —
   user-declared `[http_proxy.<name>]` entries without authoring a custom pack (item #2 above).
 - **Per-workspace external-tool and connector filtering** — generic host-side tool/connector allowlists
@@ -324,7 +326,7 @@ Cuttable individually if any slice needs more Mac or host soak time:
 
 - **Dynamic `openai-codex` subscription model catalog discovery** (item #4 above) — discover models from the
   subscription endpoint with flattened `wire_id` instead of shipping a stale static list.
-- **Good-Citizen storage tiering (`OQ-SDA1`–`OQ-SDA3`)** — shared cache tier, optional fast/cold roots,
+- **Good-Citizen storage tiering ([`OQ-SDA1`](../design/shared-data-artifacts.md#OQ-SDA1)–[`OQ-SDA3`](../design/shared-data-artifacts.md#OQ-SDA3))** — shared cache tier, optional fast/cold roots,
   pin-aware 50 GiB LRU cap, zero-approval public HTTP(S) catalogs/artifacts, and fail-closed CoW clone
   disclosure.
 
