@@ -129,6 +129,12 @@ func TestCheckOnMacOSAsksThePatientOneShotOnce(t *testing.T) {
 	var out bytes.Buffer
 	opts := baseOptions(t, &out)
 	opts.IsMacOS = true
+	opts.Getenv = func(k string) string {
+		if k == "YOLO_SETUP" {
+			return "podman-self"
+		}
+		return ""
+	}
 	opts.LookPath = func(name string) (string, bool) { return "/usr/bin/" + name, name == "podman" }
 	execProbes := 0
 	opts.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {

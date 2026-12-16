@@ -37,6 +37,12 @@ func (m *fakeMachine) asMac(t *testing.T, opts *Options) {
 	t.Setenv("HOME", t.TempDir())
 	opts.IsMacOS = true
 	opts.LookPath = func(name string) (string, bool) { return "/opt/podman/bin/" + name, name == "podman" }
+	opts.Getenv = func(k string) string {
+		if k == "YOLO_SETUP" {
+			return "podman-self"
+		}
+		return ""
+	}
 	m.now = time.Unix(1_000_000, 0)
 	opts.Exec = func(argv []string, _ string, _ []string, timeout time.Duration) ExecResult {
 		switch key := strings.Join(argv, " "); {

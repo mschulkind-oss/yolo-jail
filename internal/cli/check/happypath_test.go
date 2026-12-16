@@ -210,6 +210,14 @@ func missingRuntimeNote(t *testing.T, mac bool, machine, swVers string, bins ...
 	var out bytes.Buffer
 	opts := baseOptions(t, &out)
 	opts.IsMacOS, opts.Machine = mac, machine
+	if mac {
+		opts.Getenv = func(k string) string {
+			if k == "YOLO_SETUP" {
+				return "podman-self"
+			}
+			return ""
+		}
+	}
 	opts.LookPath = func(name string) (string, bool) {
 		for _, b := range bins {
 			if b == name {
@@ -356,6 +364,14 @@ func TestBrokenRuntimeIsNotToldToInstallOne(t *testing.T) {
 			var out bytes.Buffer
 			opts := baseOptions(t, &out)
 			opts.IsMacOS, opts.Machine = tc.mac, "arm64"
+			if tc.mac {
+				opts.Getenv = func(k string) string {
+					if k == "YOLO_SETUP" {
+						return "podman-self"
+					}
+					return ""
+				}
+			}
 			opts.LookPath = func(name string) (string, bool) {
 				for _, b := range tc.bins {
 					if b == name {

@@ -32,9 +32,14 @@ func newMacMachine(t *testing.T) macMachine {
 		Stdout:      &out,
 		IsTTYStdout: func() bool { return false },
 		Workspace:   "/Users/Shared/yolo/proj",
-		Getenv:      func(string) string { return "" }, // on the host, not in a jail
-		Geteuid:     func() int { return 501 },
-		PathIsDir:   func(string) bool { return true },
+		Getenv: func(k string) string {
+			if k == "YOLO_SETUP" {
+				return "seatbelt-yolo-account"
+			}
+			return ""
+		}, // on the host, not in a jail
+		Geteuid:   func() int { return 501 },
+		PathIsDir: func(string) bool { return true },
 		LookPath: func(name string) (string, bool) {
 			switch name {
 			case "sandbox-exec", "nix":
