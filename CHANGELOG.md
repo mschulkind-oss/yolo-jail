@@ -10,33 +10,45 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-You can now grant fine-grained GitHub write permissions instead of all-or-nothing access, packs can ship their own brokered CLI tools including CircleCI, and approval prompts explain what an agent is about to do in plain language.
+## [0.22.0] - 2026-12-16
+
+macOS now defaults to `seatbelt-self` for fast native confinement, packs and workspaces gain host-side OAuth custody, shared data artifacts, published asset catalogs, named execution environments, and fine-grained GitHub and CLI brokers, and warm macOS relaunches and fork builds are substantially faster.
 
 ### Added
 
-**Grant fine-grained GitHub write permissions.** Choose which GitHub write actions an agent can run without asking—such as opening pull requests or issues, updating ones the agent opened, starting named workflows, or approving held workflow runs—using `yolo request` and `yolo allow`. Every other write, including merges, still asks you first. Timed approvals stay limited to the same action on that issue or pull request, you can grant the agent access to an existing issue or pull request on request, and `yolo config why` and `yolo github --help` show your active permissions. See [GitHub Without a Token in the Jail](userguide/guides/github.md).
+**Run natively on macOS by default with `seatbelt-self`.** New macOS launches default to Apple Seatbelt (`seatbelt-self`) without requiring a container VM. Existing macOS users with prior Podman state receive a one-time prompt offering to try `seatbelt-self` or keep `podman-self` explicitly in their user config.
 
-**Ship brokered CLI tools in packs, including CircleCI.** Packs can declare custom host-brokered CLI tools that inspect each command before running it, track resources the agent created across tools, and refuse unrecognized commands. The `circleci` pack uses this broker to check every CircleCI CLI command and ask before sensitive actions.
+**Grant fine-grained GitHub write permissions and batch working sets.** Choose which GitHub write actions an agent can run without asking—such as opening pull requests or issues, updating ones the agent opened, starting named workflows, approving held workflow runs, or reading `review_requested` cells—using `yolo request` and `yolo allow` (including `--local` across every config-writing `yolo request` form and batch working-set admission). Every other write, including merges, still asks you first. See [GitHub Without a Token in the Jail](userguide/guides/github.md).
 
-**Inspect broker permissions in one place.** `yolo config why`, `yolo check`, and `yolo approve` now show effective broker permissions across your user and project configs and apply approved changes atomically.
+**Ship brokered CLI tools in packs with O(1) streaming transfers.** Packs can declare custom host-brokered CLI tools (`circleci`, `aws-auth`, and custom packs) with named-profile `yolo allow`/`yolo request` verbs, multi-resource scopes, unbounded O(1)-memory stdout/stderr streaming, and pack-declared local output sinks for large transfers.
 
-**See when patched or local packs fall behind.** `yolo pack status` reports when a built pack lags behind its branch tip, and yolo detects when a diverged patch branch or local clone carries the same patches. Patched forks rebuild automatically when their patches or branch tip change.
+**Manage host-only OAuth credentials with `yolo auth`.** Register user-scope `[auth_services.<name>]` OAuth 2.0 services with host-only refresh-token custody, sign in once on the host via `yolo auth login` and inspect with `yolo auth status`, and grant per-workspace access (default-off) to `mcp_servers` and `http_proxy` consumers. Host daemons can also request renewable OpenAI, Claude, and Copilot access tokens.
 
-**Warn when a pack writes into another pack's state folder and promote list edits cleanly.** `yolo pack lint`, `yolo check`, launch pre-flight, and `yolo host apply` now warn when a pack delivers files directly into an unselected pack's state directory and name the target slot to use instead (including a new `agents` slot on `agy`). `yolo config promote` also now carries over list additions and removals cleanly.
+**Deliver shared data artifacts and published asset catalogs.** Configure `artifact_catalogs` and `artifacts` (with `yolo artifacts`) to download, verify, cache, and mount read-only shared datasets into jails with pin-aware LRU caps and copy-on-write staging (`clonefile`/`FICLONE`), and publish immutable session-pinned asset generations via `yolo catalog`.
+
+**Define named execution environments (`[envs.<name>]`) and Tier-2 local scratch.** Declare named execution environments with generated shims, opt into a user-scope `scratch_dir` local scratch mount, and let high-RAM Linux hosts automatically size `ephemeral_storage` tmpfs mounts.
+
+**Inspect in-jail process memory and cgroup-bound self-telemetry.** Run `yolo-ps --self` inside a jail for local process and memory stats, and opt into the `telemetry` loophole (`yolo-telemetry`) for cgroup-bound CPU and I/O self-profiling.
+
+**Inspect broker permissions, build status, and workspace storage in one place.** `yolo config why`, `yolo check`, and `yolo approve` show effective broker permissions and apply changes atomically. `yolo pack status` and in-jail alerts surface fork/capture build status and fallback notices, `yolo stores` and `yolo prune` account for `.yolo/{durable,setups,unified-home}` with strictly opt-in retention and bounded store reclaimers, and `yolo pack lint`/`yolo check` warn when a pack writes into another pack's state folder.
 
 ### Changed
 
-- **Approval prompts spell out what the agent will do.** Broker approval prompts now show comment text, workflow run approvals, new branch names, and any extra pushed branches or tags instead of raw command payloads.
-- **Desktop approval notifications close when a helper exits early.** If a notification helper is killed, yolo dismisses the desktop notification by ID so stale prompts do not stay on screen.
-- **Approval refusals hide internal state paths.** Unconfirmable approval errors no longer print internal config-tracking file paths.
+- **Warm macOS relaunches and fork builds are much faster.** `macos-user` stages home overlays via APFS `clonefile`, skips unchanged overlay destinations using verified digests, runs fork builds in bounded parallel, and reuses a host-side keyed build cache. Launches deliver last-good fork and extension builds and throttle background update checks instead of blocking startup.
+- **Linux jails default to background CPU priority.** Launches realize a `yolo-jails.slice` unit so background agent builds stay polite to interactive host work.
+- **Neovim is no longer baked into the core floor.** Dropped baked `neovim`, `VISUAL=nvim`, `vi`/`vim` aliases, and the host nvim-config mount; install your preferred editor explicitly.
+- **Approval prompts spell out what the agent will do.** Broker approval prompts show comment text, workflow run approvals, new branch names, and extra pushed branches or tags instead of raw payloads, dismiss stale desktop notifications when a helper exits early, and hide internal state paths on refusal.
+- **Container jails export Chromium executable paths automatically, and Seatbelt permits headless Chromium rendezvous.** Container boot exports `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and `PUPPETEER_EXECUTABLE_PATH` when Chromium is present and unset, and Seatbelt allows Chromium's `MachPortRendezvousServer.` prefix.
+- **`gh run watch` and `gh pr checks --watch` get a 30-minute broker call timeout.**
 
 ### Fixed
 
-- Unified workspace home preserves session directories when switching setups, leaves yolo-managed links intact, and avoids duplicating identical links.
-- Apple Container launches refresh agent briefings when you attach to a running jail.
-- Patched-fork builds record their build metadata on completion so later launches reuse the built result instead of rebuilding.
-- Sandbox Lua hooks no longer expose Go memory addresses through `tostring` or `string.format`.
-- The `claude-fzf` example delivers its helper script only when the `claude` pack is selected.
+- Unified workspace home preserves session directories across setups, leaves yolo-managed links intact, and keeps built-tree parent directories per-setup while retiring stale mountpoints.
+- Workspace `.pre-migrate` config backups are stored under `.yolo/pre-migrate/` instead of cluttering the repository root.
+- Inactive `mise` shims are isolated from jail `PATH`, and `$YOLO_CONTEXT_DIR` expands cleanly in environment values.
+- Contended workspace launch locks wait before pack refresh and staging, and shared artifact `.complete` markers update via atomic rename to prevent concurrent read races.
+- Apple Container launches refresh agent briefings on attach, patched-fork builds record completion metadata so later launches reuse them, and sandbox Lua hooks no longer expose Go memory addresses through `tostring` or `string.format`.
+- Local-pack uncommitted-files notices explicitly state whether `dirty = true` or `dirty = false` is active, and `yolo config promote` preserves list additions and removals cleanly.
 
 ## [0.21.0] - 2026-12-03
 
