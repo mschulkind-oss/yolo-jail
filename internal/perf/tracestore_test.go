@@ -1778,3 +1778,115 @@ func TestTraceStoreDeclineCauses(t *testing.T) {
 		assertSpecificDecline(t, err, "ownership", "ensure the host trace store directories and files are owned by you with 0700/0600 permissions", root, private, c.ID())
 	})
 }
+
+func TestTraceWriterWriteDoesNotWalkWholeStorePerLine(t *testing.T) {
+	t.Run("o1_inventory_across_many_lines", func(t *testing.T) {
+		s, _, _ := traceStoreFixture(t)
+		for n := 1; n <= 35; n++ {
+			c := storeMint(t, s, n, int64(n))
+			w := storeWrite(t, c, "lane.jsonl", []byte("seed\n"))
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		var walks int
+		s.inventoryObserve = func() { walks++ }
+
+		c := storeMint(t, s, 36, 36)
+		defer c.Close()
+		w, err := c.CreateWriter("launcher.jsonl")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Close()
+
+		line := []byte(`{"type":"span","name":"warm-relaunch-step","dur_ms":12}` + "\n")
+		const lines = 250
+		for i := 0; i < lines; i++ {
+			if n, err := w.Write(line); err != nil || n != len(line) {
+				t.Fatalf("line %d write failed: n=%d err=%v", i, n, err)
+			}
+		}
+		if walks > 2 {
+			t.Fatalf("expected O(1) full-store inventory walks across %d writes, got %d", lines, walks)
+		}
+
+		usage, err := c.Usage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		physical, err := storeTreeBytes(c.dir)
+		if err != nil || usage.Bytes != physical {
+			t.Fatalf("trace usage %+v != physical %d: %v", usage, physical, err)
+		}
+	})
+
+	t.Run("per_trace_cap_fails_closed", func(t *testing.T) {
+		s, _, _ := traceStoreFixture(t)
+		c := storeMint(t, s, 1, 1)
+		defer c.Close()
+		w, err := c.CreateWriter("launcher.jsonl")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Close()
+
+		u, err := c.Usage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		chunk := bytes.Repeat([]byte("a"), 4096)
+		remaining := MaxTraceContentBytes - u.Bytes
+		for remaining >= int64(len(chunk)) {
+			if _, err := w.Write(chunk); err != nil {
+				t.Fatal(err)
+			}
+			remaining -= int64(len(chunk))
+		}
+		if remaining > 0 {
+			if _, err := w.Write(bytes.Repeat([]byte("b"), int(remaining))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := w.Write([]byte("x")); err == nil {
+			t.Fatal("per-trace cap exceeded after fast-path writes")
+		}
+		after, err := c.Usage()
+		if err != nil || after.Bytes != MaxTraceContentBytes {
+			t.Fatalf("expected exact per-trace cap %d, got %+v (err=%v)", MaxTraceContentBytes, after, err)
+		}
+	})
+
+	t.Run("global_cap_and_external_drop_fail_closed", func(t *testing.T) {
+		s, root, _ := traceStoreFixture(t)
+		c := storeMint(t, s, 1, 1)
+		defer c.Close()
+		w, err := c.CreateWriter("launcher.jsonl")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Close()
+
+		if _, err := w.Write([]byte("warmup\n")); err != nil {
+			t.Fatal(err)
+		}
+		usage, err := s.Usage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, ".external-drop"), bytes.Repeat([]byte("z"), int(MaxStoreContentBytes-usage.Bytes)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte("x")); err == nil {
+			t.Fatal("global cap exceeded after external file drop")
+		}
+		after, err := s.Usage()
+		if err != nil || after.Bytes != MaxStoreContentBytes {
+			t.Fatalf("expected exact global cap %d, got %+v (err=%v)", MaxStoreContentBytes, after, err)
+		}
+	})
+}

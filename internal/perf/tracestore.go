@@ -75,10 +75,11 @@ type TraceUsage struct {
 // opens a separate admission descriptor: unlocking another operation's file description cannot
 // release its protection. Close requires callers first to close their claims/writers.
 type TraceStore struct {
-	root, private *os.Root
-	rootInfo      fs.FileInfo
-	privateInfo   fs.FileInfo
-	admissionInfo fs.FileInfo
+	root, private    *os.Root
+	rootInfo         fs.FileInfo
+	privateInfo      fs.FileInfo
+	admissionInfo    fs.FileInfo
+	inventoryObserve func() // Test hook observing full-store inventory walks.
 }
 
 // TraceClaim holds a shared lock on one admitted directory/lock identity. A parent keeps its
@@ -427,6 +428,7 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 	if err := c.admit(0); err != nil {
 		return unavailable, err
 	}
+	c.store.invalidateLedger()
 	dirfd, err := openClaimDirFD(c)
 	if err != nil {
 		return unavailable, err
@@ -806,6 +808,9 @@ func storeRootTreeBytes(r *os.Root, onSubdir func(name string, sub *os.Root, byt
 		}
 		if !d.IsDir() {
 			nonDirs[name] = true
+			if onSubdir != nil && name == ledgerFileName && i.Size() == ledgerBytes {
+				continue
+			}
 			if i.Size() < 0 || i.Size() > MaxStoreContentBytes || total > MaxStoreContentBytes-i.Size() {
 				return 0, nil, nil, nil, traceDeclinedRoom("trace store content exceeds the global byte cap")
 			}
@@ -866,6 +871,9 @@ func (s *TraceStore) matchesIdentity(id storeIdentity, di, li fs.FileInfo) bool 
 }
 
 func (s *TraceStore) inventory() (storeInventory, error) {
+	if s.inventoryObserve != nil {
+		s.inventoryObserve()
+	}
 	var inv storeInventory
 	var entries []storeEntry
 	var corruptErr error
@@ -1118,6 +1126,7 @@ func (s *TraceStore) mint(meta TraceMetadata, pending bool) (*TraceClaim, error)
 	if len(inv.entries) >= maxRetainedTraces || inv.bytes > MaxStoreContentBytes-need {
 		return nil, traceDeclinedRoom("trace store is full of active traces and has no room to admit a new trace")
 	}
+	s.invalidateLedger()
 	if s.root.Mkdir(meta.Trace, 0o700) != nil {
 		return nil, traceDeclinedOwnership("trace directory could not be created")
 	}
@@ -1220,6 +1229,7 @@ func (s *TraceStore) prune(e storeEntry) error {
 	}
 	// Tree contents have already been conservatively verified under admission. Neither private
 	// source locators nor workspace source cleanup is implemented or authorized by this removal.
+	s.invalidateLedger()
 	if err := s.private.RemoveAll(e.id); err != nil {
 		return traceDeclinedOwnership("private trace directory could not be removed")
 	}
@@ -1249,12 +1259,197 @@ func (c *TraceClaim) Close() error {
 	return nil
 }
 
+const (
+	ledgerFileName         = ".ledger"
+	ledgerBytes            = 128
+	ledgerRevalidateMargin = int64(64 * 1024)
+)
+
+type storeLedger struct {
+	Version        uint8 `json:"v"`
+	StoreBytes     int64 `json:"b"`
+	RootMtimeNs    int64 `json:"rm"`
+	PrivateMtimeNs int64 `json:"pm"`
+}
+
+func encodeLedger(l storeLedger) ([]byte, bool) {
+	p, err := json.Marshal(l)
+	if err != nil || len(p) > ledgerBytes {
+		return nil, false
+	}
+	if len(p) < ledgerBytes {
+		p = append(p, bytes.Repeat([]byte(" "), ledgerBytes-len(p))...)
+	}
+	return p, true
+}
+
+func (s *TraceStore) readLedger() (storeLedger, bool) {
+	f, err := safeStoreFile(s.root, ledgerFileName, os.O_RDONLY)
+	if err != nil {
+		return storeLedger{}, false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.Size() != ledgerBytes {
+		return storeLedger{}, false
+	}
+	p, err := io.ReadAll(io.LimitReader(f, ledgerBytes+1))
+	if err != nil || len(p) != ledgerBytes {
+		return storeLedger{}, false
+	}
+	var l storeLedger
+	if json.Unmarshal(p, &l) != nil || l.Version != 1 || l.StoreBytes < 0 {
+		return storeLedger{}, false
+	}
+	ri, err := s.root.Stat(".")
+	if err != nil {
+		return storeLedger{}, false
+	}
+	pi, err := s.private.Stat(".")
+	if err != nil {
+		return storeLedger{}, false
+	}
+	if l.RootMtimeNs != ri.ModTime().UnixNano() || l.PrivateMtimeNs != pi.ModTime().UnixNano() {
+		return storeLedger{}, false
+	}
+	return l, true
+}
+
+func (s *TraceStore) writeLedger(storeBytes int64) {
+	if storeBytes < 0 {
+		return
+	}
+	ri, err := s.root.Stat(".")
+	if err != nil {
+		return
+	}
+	pi, err := s.private.Stat(".")
+	if err != nil {
+		return
+	}
+	p, ok := encodeLedger(storeLedger{
+		Version:        1,
+		StoreBytes:     storeBytes,
+		RootMtimeNs:    ri.ModTime().UnixNano(),
+		PrivateMtimeNs: pi.ModTime().UnixNano(),
+	})
+	if !ok {
+		return
+	}
+	f, err := safeStoreFile(s.root, ledgerFileName, os.O_RDWR)
+	if err == nil {
+		defer f.Close()
+		info, se := f.Stat()
+		if se != nil || info.Size() != ledgerBytes {
+			return
+		}
+		_, _ = f.WriteAt(p, 0)
+		return
+	}
+	if _, le := s.root.Lstat(ledgerFileName); !errors.Is(le, fs.ErrNotExist) {
+		return
+	}
+	if storeCreate(s.root, ledgerFileName, p) != nil {
+		return
+	}
+	// Creating .ledger updates s.root's mtime; refresh RootMtimeNs in-place without changing size.
+	ri, err = s.root.Stat(".")
+	if err != nil {
+		return
+	}
+	p, ok = encodeLedger(storeLedger{
+		Version:        1,
+		StoreBytes:     storeBytes,
+		RootMtimeNs:    ri.ModTime().UnixNano(),
+		PrivateMtimeNs: pi.ModTime().UnixNano(),
+	})
+	if !ok {
+		return
+	}
+	if created, ce := safeStoreFile(s.root, ledgerFileName, os.O_RDWR); ce == nil {
+		_, _ = created.WriteAt(p, 0)
+		created.Close()
+	}
+}
+
+func (s *TraceStore) invalidateLedger() {
+	f, err := safeStoreFile(s.root, ledgerFileName, os.O_RDWR)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.Size() != ledgerBytes {
+		return
+	}
+	p, ok := encodeLedger(storeLedger{Version: 1, StoreBytes: -1})
+	if !ok {
+		return
+	}
+	_, _ = f.WriteAt(p, 0)
+}
+
+func (s *TraceStore) recordWriteBytes(written int64) {
+	if written <= 0 {
+		return
+	}
+	l, ok := s.readLedger()
+	if !ok {
+		return
+	}
+	if l.StoreBytes > MaxStoreContentBytes-written {
+		s.invalidateLedger()
+		return
+	}
+	s.writeLedger(l.StoreBytes + written)
+}
+
+func (c *TraceClaim) traceBytes() (int64, error) {
+	pubBytes, _, err := storeSubtreeBytes(c.dir, c.store.rootInfo, 0, false)
+	if err != nil {
+		return 0, err
+	}
+	pi, err := c.store.private.Lstat(c.id)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return pubBytes, nil
+		}
+		return 0, traceDeclinedOwnership("private trace directory could not be inspected")
+	}
+	if !owned(pi, true) || !sameDev(pi, c.store.privateInfo) {
+		return 0, traceDeclinedOwnership("private trace directory is unowned, on a different device, or has invalid permissions")
+	}
+	privSub, err := c.store.private.OpenRoot(c.id)
+	if err != nil {
+		return 0, traceDeclinedOwnership("private trace directory could not be opened")
+	}
+	defer privSub.Close()
+	privBytes, _, err := storeSubtreeBytes(privSub, c.store.privateInfo, 0, false)
+	if err != nil {
+		return 0, err
+	}
+	if pubBytes > MaxTraceContentBytes-privBytes {
+		return 0, traceDeclinedRoom("trace has reached the per-trace byte cap")
+	}
+	return pubBytes + privBytes, nil
+}
+
 func (c *TraceClaim) admit(n int64) error {
 	if n < 0 {
 		return traceDeclinedAccounting("requested trace write size is negative")
 	}
 	if err := c.validate(); err != nil {
 		return err
+	}
+	if l, ok := c.store.readLedger(); ok && n <= MaxStoreContentBytes-ledgerRevalidateMargin && l.StoreBytes <= MaxStoreContentBytes-n-ledgerRevalidateMargin {
+		tb, err := c.traceBytes()
+		if err != nil {
+			return err
+		}
+		if tb > MaxTraceContentBytes-n {
+			return traceDeclinedRoom("trace has reached the per-trace byte cap")
+		}
+		return nil
 	}
 	inv, err := c.store.inventory()
 	if err != nil {
@@ -1271,6 +1466,7 @@ func (c *TraceClaim) admit(n int64) error {
 			if e.bytes > MaxTraceContentBytes-n {
 				return traceDeclinedRoom("trace has reached the per-trace byte cap")
 			}
+			c.store.writeLedger(inv.bytes)
 			return nil
 		}
 	}
@@ -1398,6 +1594,9 @@ func (w *TraceWriter) Write(p []byte) (int, error) {
 		return 0, err
 	}
 	n, err := w.file.Write(p)
+	if n > 0 {
+		w.claim.store.recordWriteBytes(int64(n))
+	}
 	if err != nil || n != len(p) {
 		w.disabled = true
 		return n, traceDeclinedAccounting("trace writer append failed or was incomplete")
@@ -1520,6 +1719,7 @@ func (c *TraceClaim) RemovePrivate(name string) error {
 	if !owned(info, false) {
 		return traceDeclinedOwnership("private trace file is unowned or has invalid permissions")
 	}
+	c.store.invalidateLedger()
 	return r.Remove(name)
 }
 
@@ -1575,6 +1775,7 @@ func (c *TraceClaim) replace(name string, p []byte, private bool) error {
 	if err := c.admit(int64(len(p))); err != nil {
 		return err
 	}
+	c.store.invalidateLedger()
 	r := c.dir
 	if private {
 		if err := c.store.private.Mkdir(c.id, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
