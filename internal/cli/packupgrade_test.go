@@ -330,6 +330,17 @@ func TestPackUpgradeHostSetupRefusals(t *testing.T) {
 	if !strings.Contains(errw.String(), "yolo stop && yolo") {
 		t.Errorf("errw = %q, want `yolo stop && yolo` relaunch guidance", errw.String())
 	}
+
+	// Podman setup with no running jail for the workspace.
+	t.Setenv("YOLO_SETUP", "podman-self")
+	out.Reset()
+	errw.Reset()
+	if rc := packUpgrade([]string{"claude"}, &out, &errw, false); rc != 1 {
+		t.Errorf("podman-self with no running jail rc = %d, want 1 (err=%q)", rc, errw.String())
+	}
+	if !strings.Contains(errw.String(), "no running jail found") {
+		t.Errorf("errw = %q, want no running jail found", errw.String())
+	}
 }
 
 func TestPackUpgradeDaemonAndClientRoundTrip(t *testing.T) {
