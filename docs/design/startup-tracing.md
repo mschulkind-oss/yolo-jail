@@ -730,6 +730,17 @@ Each of the 5 fixed listener sites must be pinned by an event-driven regression 
 elapsed-time pass bounds) verifying that `service.startup` closes at readiness while the daemon is
 still serving, before shutdown.
 
+**Per-site delivery boundary.** `internaldaemon.Run` is the sole production caller of
+`hostservice.StartStartupTrace` across the repository (20 dispatched members: 1 excluded
+`jail-keeper`, 11 already marked, 8 unmarked across the 5 sites above), and `internal/hostservice`
+imports only leaf packages (`frameproto`, `jsonx`, `logstamp`, `pytext`, `svcendpoint`,
+`jailtrace`, `paths`, `perf`), so none of the 5 packages has an import cycle when importing
+`internal/hostservice`. Because the 5 listener sites sit in 5 disjoint packages, each site lands as
+its own independent single-package change and event-driven regression test rather than widening one
+daemon's fix across all 5 packages: site 1 (`internal/journald/journaldcmd.go` `serveUnixConns`,
+covering `journal` and `macos-log`) lands alone on its own fence, and sites 2–5 (`http-auth-proxy`,
+`pack-upgrade`, `launchservice` adapters, and `wire-bridge`) land as separate follow-up changes.
+
 ### 5.7 Limits and failure
 
 **Store admission, not parser limits.** The retained store admits at most 50 traces, at most
