@@ -221,6 +221,7 @@ func TestPreparationStatusHidesInactiveByDefaultAndShowsWithAll(t *testing.T) {
 	if err := withPreparationState(func(s *preparationState) error {
 		s.Subscriptions = []preparationRecord{
 			{Key: "yolo-packs/pi-fork/pi", Runtime: "macos-user", Platform: "darwin/arm64", Generation: 2, Active: true, Phase: "pending"},
+			{Key: "yolo-packs/pi-fork/pi", Runtime: "container", Platform: "linux/arm64", Generation: 1, Active: true, Phase: "inactive"},
 			{Key: "owner/old-container", Runtime: "container", Platform: "linux/arm64", Generation: 1, Active: false, Phase: "unresolved"},
 			{Key: "owner/off", Runtime: "podman", Platform: "linux/amd64", Generation: 1, Active: false, Phase: "inactive"},
 		}
@@ -237,10 +238,10 @@ func TestPreparationStatusHidesInactiveByDefaultAndShowsWithAll(t *testing.T) {
 	if !strings.Contains(got, "yolo-packs/pi-fork/pi [macos-user/darwin/arm64] build 2: pending") {
 		t.Fatalf("active entry missing from default status:\n%s", got)
 	}
-	if strings.Contains(got, "owner/old-container") || strings.Contains(got, "owner/off") {
+	if strings.Contains(got, "owner/old-container") || strings.Contains(got, "owner/off") || strings.Contains(got, "[container/linux/arm64]") {
 		t.Fatalf("inactive entries leaked into default status:\n%s", got)
 	}
-	if !strings.Contains(got, "2 inactive entries hidden; run `yolo pack prepare status --all` to show them.") {
+	if !strings.Contains(got, "3 inactive entries hidden; run `yolo pack prepare status --all` to show them.") {
 		t.Fatalf("missing hidden-inactive summary in default status:\n%s", got)
 	}
 

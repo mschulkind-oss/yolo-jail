@@ -48,7 +48,7 @@ func printPreparationStatus(out, errw io.Writer, color bool, key string, all boo
 		if key != "" && (r.Key != key || r.Runtime != captureRuntime() || r.Platform != capture.Platform()) {
 			continue
 		}
-		if key == "" && !all && !r.Active {
+		if key == "" && !all && (!r.Active || r.Phase == "inactive") {
 			hiddenInactive++
 			continue
 		}
