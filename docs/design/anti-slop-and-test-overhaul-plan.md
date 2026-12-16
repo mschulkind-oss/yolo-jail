@@ -6,7 +6,7 @@ summary: "Tree-grounded hand-off for the three anti-slop releases: move the mess
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Execute Task t1 (move S1–S13 into plain-language-principle.md and delete message-style.md), then t2 (narrative capture baseline) and the six per-part sweeps t3–t8 in any order"
+next: "Execute the two remaining tasks: Task t11 (v0.23 onboarding audit under AS-D6) and Task t20 (cold-reader pass and graduation)"
 depends-on:
   - anti-slop-and-test-overhaul.md
 ---
@@ -15,9 +15,12 @@ depends-on:
 
 **Design stamped at:** `89231c0f24c664b7d8361cec39b65a1ce08469a5` (2026-12-04)
 
-**Written against:** `89231c0f24c664b7d8361cec39b65a1ce08469a5`, 2026-12-04. Planning only; no
-runtime changed by this document. **Design:** [anti-slop-and-test-overhaul.md](anti-slop-and-test-overhaul.md)
-(`AS-D1`–`AS-D6` settled; all six are designer decisions, reversible by the owner).
+**Status:** 18 of 20 tasks (`t1`–`t10` and `t12`–`t19`) are built on trunk (`AS-D1`–`AS-D5` landed).
+**Remaining:** Task `t11` (`docs`, `v0.23` onboarding audit under `AS-D6`) and Task `t20` (`verify`,
+cold-reader pass and graduation). Originally written against `89231c0f24c664b7d8361cec39b65a1ce08469a5`
+(2026-12-04). Planning only; no runtime changed by this document. **Design:**
+[anti-slop-and-test-overhaul.md](anti-slop-and-test-overhaul.md) (`AS-D1`–`AS-D6` settled; all six
+are designer decisions, reversible by the owner).
 Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is
 first to be wrong. Never twist code to match an overtaken plan. Stop and report without committing if a
 named seam disappears, a proposed red test is not red for the stated reason, someone else's file is
@@ -30,7 +33,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 | `docs/reference/plain-language-principle.md` | Gains a message-shape section holding `S1`–`S13` (renumbered there, as `message-style.md` specified before t1 removed it). |
 | `docs/design/message-style.md` | Deleted after its rules move; inbound links repointed. |
 | `docs/research/message-rewrites/*.md` | The six parts' Afters are reworded to the moved rules as each part is applied, then the audit is marked applied. |
-| `internal/cli`, `internal/cli/run`, `internal/cli/check`, `internal/entrypoint`, `internal/jailcontent`, `cmd/*`, `internal/config*`, `internal/pack*`, brokers and the remaining `internal/` packages | Message text rewritten per part ([Layer 1 scope 1](anti-slop-and-test-overhaul.md#2-layer-1-v023--surface-ux-prose-and-logging)). |
+| `internal/cli`, `internal/cli/run`, `internal/cli/check`, `internal/entrypoint`, `internal/jailcontent`, `cmd/*`, `internal/config*`, `internal/pack*`, brokers and the remaining `internal/` packages | Message text rewritten per part ([Layer 1 scope 1](anti-slop-and-test-overhaul.md#2-layer-1-v023-surface-ux-prose-and-logging)). |
 | `internal/cli/run`, `internal/entrypoint` emitters | Routine per-step chatter demoted from stderr to `launch.log` / `boot.log` (`e.note`) under `AS-D1`. |
 | `internal/cli/run/*_test.go`, `internal/cli/check/*_test.go` (new narrative tests) | Whole-stream capture of `Run` and `yolo check` output for before/after review (`AS-D3`). |
 | `internal/cli/help.go` | `"HOST notch"` blurb fixed in v0.23; commands grouped into sections and the `pack` blurb fixed in v0.26. |
@@ -90,6 +93,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** docs
 - **After:** none
 - **Waits on questions:** none
+- **Status:** built (`7356f0e4a`)
 - **Scope:** `docs/reference/plain-language-principle.md`, `docs/design/message-style.md`, `docs/research/message-rewrites/README.md`, `docs/design/startup-message-gallery.md`, `docs/research/startup-message-gallery-grounding.md`, `docs/plans/roadmap.md`, `docs/design/anti-slop-and-test-overhaul.md`
 - **Verify:** `uvx vantage-check docs/reference/plain-language-principle.md docs/research/message-rewrites/README.md docs/design/anti-slop-and-test-overhaul.md` and `rg -n 'message-style\.md' docs userguide AGENTS.md README.md internal` returns nothing
 - **Criteria:**
@@ -105,6 +109,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** test-write
 - **After:** none
 - **Waits on questions:** none
+- **Status:** built (`3023a34dc`; refreshed in `3f21b417f`, `b99ef119f`)
 - **Scope:** `internal/cli/run/`, `internal/cli/check/`
 - **Creates:** `internal/cli/run/launchnarrative_test.go`, `internal/cli/check/checknarrative_test.go`, `internal/cli/check/testdata/`
 - **Verify:** `go test -short -timeout 600s ./internal/cli/run ./internal/cli/check -run 'Narrative'`
@@ -117,11 +122,12 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Fence:** Do not build the AST emit-site census or HTML viewer from [`startup-message-gallery.md`](startup-message-gallery.md).
 - **Commit:** `test(run): capture the launch and check narratives for review diffs`
 
-### Task t3: Message sweep — CLI commands part
+### Task t3: Message sweep: CLI commands part
 
 - **Seat:** build
 - **After:** t1
 - **Waits on questions:** none
+- **Status:** built (`47276960d`)
 - **Scope:** `internal/cli/`, `internal/cli/help.go`, `internal/cli/config_ref.txt`, `docs/research/message-rewrites/cli.md`
 - **Verify:** `go test -short -timeout 600s ./internal/cli`
 - **Criteria:**
@@ -130,14 +136,15 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
   - **c3:** No user-facing string in the scope prints an `OQ-*` or `*-D<n>` id, a `docs/design/` path, or an undefined internal noun from the design's list.
   - **c4:** Tests that pinned the old sentences assert required facts instead, per the trap above.
 - **Change:** Apply the part.
-- **Fence:** No help grouping yet (t15); no launch output changes.
+- **Fence:** No help grouping yet (t19); no launch output changes.
 - **Commit:** `fix(cli): rewrite command messages in the plain-language style`
 
-### Task t4: Message sweep — launching and yolo check part
+### Task t4: Message sweep: launching and yolo check part
 
 - **Seat:** build
 - **After:** t1, t2
 - **Waits on questions:** none
+- **Status:** built (`023708f2d`)
 - **Scope:** `internal/cli/run/`, `internal/cli/check/`, `docs/research/message-rewrites/launch-and-check.md`
 - **Verify:** `go test -short -timeout 600s ./internal/cli/run ./internal/cli/check`
 - **Criteria:**
@@ -148,11 +155,12 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Fence:** Do not move lines between stderr and the logs (t9).
 - **Commit:** `fix(run): rewrite launch and check messages in the plain-language style`
 
-### Task t5: Message sweep — inside the jail part
+### Task t5: Message sweep: inside the jail part
 
 - **Seat:** build
 - **After:** t1
 - **Waits on questions:** none
+- **Status:** built (`4f2f8dd19`)
 - **Scope:** `internal/entrypoint/`, `internal/jailcontent/`, `cmd/*`, `docs/research/message-rewrites/jail-boot.md`
 - **Verify:** `go test -short -timeout 600s ./internal/entrypoint ./internal/jailcontent ./cmd/...`
 - **Criteria:**
@@ -162,11 +170,12 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Fence:** Do not move lines between stderr and `boot.log` (t9).
 - **Commit:** `fix(entrypoint): rewrite jail boot messages in the plain-language style`
 
-### Task t6: Message sweep — config part
+### Task t6: Message sweep: config part
 
 - **Seat:** build
 - **After:** t1
 - **Waits on questions:** none
+- **Status:** built (`d833fa4a7`)
 - **Scope:** `internal/config/`, `internal/configedit/`, `internal/configmigrate/`, `internal/configdoc/`, `docs/research/message-rewrites/config.md`
 - **Verify:** `go test -short -timeout 600s ./internal/config/... ./internal/configedit/... ./internal/configmigrate/... ./internal/configdoc/...`
 - **Criteria:**
@@ -177,11 +186,12 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Fence:** No schema or validation behavior change.
 - **Commit:** `fix(config): rewrite config messages in the plain-language style`
 
-### Task t7: Message sweep — packs part
+### Task t7: Message sweep: packs part
 
 - **Seat:** build
 - **After:** t1
 - **Waits on questions:** none
+- **Status:** built (`e2051d557`)
 - **Scope:** `internal/packload/`, `internal/packdecl/`, `internal/packsrc/`, `internal/agentcfg/`, `internal/render/`, `internal/hostskills/`, `internal/loopholes/`, `internal/loopholedecl/`, `internal/hostfloor/`, `docs/research/message-rewrites/packs.md`
 - **Verify:** `go test -short -timeout 600s ./internal/packload/... ./internal/packdecl/... ./internal/packsrc/... ./internal/agentcfg/... ./internal/render/... ./internal/hostskills/... ./internal/loopholes/... ./internal/loopholedecl/... ./internal/hostfloor/...`
 - **Criteria:**
@@ -192,11 +202,12 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Fence:** No manifest schema change.
 - **Commit:** `fix(packs): rewrite pack messages in the plain-language style`
 
-### Task t8: Message sweep — brokers, macOS and the rest
+### Task t8: Message sweep: brokers, macOS and the rest
 
 - **Seat:** build
 - **After:** t1
 - **Waits on questions:** none
+- **Status:** built (`9100b43ac`; audit graduated in `77ef378db`)
 - **Scope:** `internal/`, `docs/research/message-rewrites/brokers-macos-rest.md`
 - **Verify:** `go test -short -timeout 600s ./internal/...` limited to the packages the commit touches
 - **Criteria:**
@@ -212,6 +223,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** build
 - **After:** t2, t4, t5
 - **Waits on questions:** none
+- **Status:** built (`5cad65aea`)
 - **Scope:** `internal/cli/run/`, `internal/entrypoint/`
 - **Verify:** `go test -short -timeout 600s ./internal/cli/run ./internal/entrypoint`, then `just build-dev-bundle` and a cold and warm nested launch from a throwaway workspace
 - **Criteria:**
@@ -228,6 +240,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** build
 - **After:** t3, t4, t5, t6, t7, t8
 - **Waits on questions:** none
+- **Status:** built (`310a716c8`)
 - **Scope:** `internal/tty/`, `internal/cli/`
 - **Verify:** `go test -short -timeout 600s ./internal/tty ./internal/cli -run 'Jargon'`
 - **Criteria:**
@@ -240,12 +253,13 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 ### Task t11: Two-minute onboarding audit on Mac and Linux
 
 - **Seat:** docs
-- **After:** t9
+- **After:** t9, t10
 - **Waits on questions:** none
+- **Status:** remaining
 - **Scope:** `docs/lab-reports/`
 - **Verify:** `uvx vantage-check docs/lab-reports/<new report>.md`
 - **Criteria:**
-  - **c1:** A dated lab report (`docs/lab-reports/YYYY-MM-DD-v023-onboarding-audit.md`, following `docs/lab-reports/README.md`) records the measured HEAD SHA, host environment (`uname -a`, `podman info --format '{{.Host.Security.Rootless}}'`, nested-jail status), and live clean-state transcripts with per-step wall-clock timings for `yolo init-user-config`, `yolo pack add claude`, and `yolo check` run from a fresh throwaway `HOME` and throwaway workspace via the checkout's matched launcher (`just build-dev-bundle` using the lane's real `$HOME`, then invoking the emitted launcher by absolute path — never bare `yolo` from `/bin/yolo`, without triggering an image build or starting `claude` interactively, and cleaning up the throwaway dirs afterward).
+  - **c1:** A dated lab report (`docs/lab-reports/YYYY-MM-DD-v023-onboarding-audit.md`, following `docs/lab-reports/README.md`) records the measured HEAD SHA, host environment (`uname -a`, `podman info --format '{{.Host.Security.Rootless}}'`, nested-jail status), and live clean-state transcripts with per-step wall-clock timings for `yolo init-user-config`, `yolo pack add claude`, and `yolo check` run from a fresh throwaway `HOME` and throwaway workspace via the checkout's matched launcher (`just build-dev-bundle` using the lane's real `$HOME`, then invoking the emitted launcher by absolute path, never bare `yolo` from `/bin/yolo`, without triggering an image build or starting `claude` interactively, and cleaning up the throwaway dirs afterward).
   - **c2:** The report audits those live clean-state transcripts together with the checked-in `AS-D3` cold/warm launch and check narrative captures (`internal/cli/run/testdata/launch_cold.stderr.txt`, `launch_cold.launch.log.txt`, `launch_warm.stderr.txt`, `launch_warm.launch.log.txt`, `internal/cli/check/testdata/check_one_pack.stdout.txt`, `check_one_pack.stderr.txt`), listing every confusing prompt, false or developer-only advice, jargon leak, or unexplained warning/wait with its command/file evidence and a concrete follow-up fix description.
   - **c3:** The report includes an explicit **Owed real-host witnesses** section (`AS-D6`) giving the copy-paste operator checklist for `brew install` → `yolo init-user-config` → `yolo pack add claude` → `yolo check` → `yolo -- claude` on real macOS hosts (`apple-container-self`, `seatbelt-self`) and a real rootless Linux host (`podman-self`, reporting `podman info --format '{{.Host.Security.Rootless}}'` and `'{{.Host.RootlessNetworkCmd}}'`), stating plainly that a nested Linux jail cannot witness those setups.
 - **Change:** Record and file (`AS-D6`).
@@ -255,8 +269,9 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 ### Task t12: Prune dead and pass-through code in the TCB and hot paths (AS-D4)
 
 - **Seat:** build
-- **After:** t10
+- **After:** t9, t10
 - **Waits on questions:** none
+- **Status:** built (`0fe98bb44`)
 - **Scope:** `cmd/*`, `internal/cli/run/`, `internal/entrypoint/`, `internal/config/`, `internal/packload/`, `internal/macosuser/`, `internal/gitbroker/`, `internal/ghbroker/`, `internal/brokerhook/`, `internal/svcendpoint/`
 - **Verify:** `go test -short -timeout 600s ./internal/...` limited to the touched packages, and `just lint-ci`
 - **Criteria:**
@@ -272,6 +287,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** tricky
 - **After:** t12
 - **Waits on questions:** none
+- **Status:** built (`b95317dba`)
 - **Scope:** `internal/cli/`, `internal/cli/patchedfork_test.go`
 - **Verify:** `go test -short -timeout 1800s ./internal/cli`, with wall time and `git` spawn count recorded before and after
 - **Criteria:**
@@ -287,6 +303,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** build
 - **After:** t12
 - **Waits on questions:** none
+- **Status:** built (`a940d7a49`)
 - **Scope:** `internal/cli/run/`, `internal/entrypoint/`
 - **Verify:** `go test -short -timeout 1800s ./internal/cli/run ./internal/entrypoint`
 - **Criteria:**
@@ -301,12 +318,13 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** build
 - **After:** t12
 - **Waits on questions:** none
+- **Status:** built (`fc1491bdc`)
 - **Scope:** `.github/workflows/ci.yml`, `scripts/nightly-shard.py`, `integration/`
 - **Creates:** `.github/linux-integration-durations.txt`
 - **Verify:** `python3 scripts/nightly-shard.py select` over a listing for each shard index (union equals the listing, no duplicates), and `go test -count=1 -timeout 0 -run '<changed tests>' ./integration`
 - **Criteria:**
   - **c1:** `ci.yml`'s Linux integration step selects its bucket through `nightly-shard.py select` with the Linux table; `integration-complete` stays exhaustive.
-  - **c2:** Redundant container-boot tests making independent read-only assertions are merged (the `c4ae68a` pattern), each merge citing what it replaced.
+  - **c2:** Redundant container-boot tests making independent read-only assertions are merged (the `b477183cf` pattern), each merge citing what it replaced.
   - **c3:** Boundary tests are added where the design names gaps: symlink containment, fail-closed broker scopes, attach skew, container-to-host isolation.
 - **Change:** CI partition, merged and new integration tests.
 - **Fence:** No `t.Parallel()` in `integration/`.
@@ -317,6 +335,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** verify
 - **After:** t13, t14, t15
 - **Waits on questions:** none
+- **Status:** built (`9f9c9f1ea`; graduated into `docs/reference/test-suite-speed.md` in `2f10e7111`)
 - **Scope:** `docs/reference/test-suite-speed.md`
 - **Verify:** `uvx vantage-check docs/reference/test-suite-speed.md`
 - **Criteria:**
@@ -333,6 +352,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** docs
 - **After:** t9
 - **Waits on questions:** none
+- **Status:** built (`b7bf65682`)
 - **Scope:** `README.md`
 - **Verify:** `uvx vantage-check README.md` and `rg -n 'config\.jsonc|"packs"|Unreleased' README.md` returns nothing
 - **Criteria:**
@@ -348,6 +368,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** docs
 - **After:** t17
 - **Waits on questions:** none
+- **Status:** built (`beb4b14af`)
 - **Scope:** `userguide/README.md`, `userguide/getting-started.md`, `userguide/guides/macos.md`, `userguide/guides/loopholes.md`, `userguide/reference/cli-reference.md`
 - **Verify:** `uvx vantage-check userguide/` and `python3 scripts/check-userguide-closed-tree.py`
 - **Criteria:**
@@ -362,6 +383,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** build
 - **After:** t3
 - **Waits on questions:** none
+- **Status:** built (`fbeb465d0`)
 - **Scope:** `internal/cli/help.go`, `internal/cli/help_test.go`, `internal/cli/subhelp_test.go`
 - **Verify:** `go test -short -timeout 600s ./internal/cli -run 'Help'`
 - **Criteria:**
@@ -377,11 +399,12 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** verify
 - **After:** t11, t16, t18, t19
 - **Waits on questions:** none
-- **Scope:** `docs/design/anti-slop-and-test-overhaul.md`
-- **Verify:** `uvx vantage-check docs/design/anti-slop-and-test-overhaul.md`
+- **Status:** remaining
+- **Scope:** `docs/design/anti-slop-and-test-overhaul.md`, `docs/design/anti-slop-and-test-overhaul-plan.md`, `docs/reference/test-suite-speed.md`, `docs/plans/roadmap.md`, `docs/plans/README.md`, `docs/research/message-rewrites/README.md`
+- **Verify:** `uvx vantage-check docs/design/ docs/reference/test-suite-speed.md docs/plans/roadmap.md docs/plans/README.md docs/research/message-rewrites/README.md` and `rg -n 'anti-slop-and-test-overhaul' docs userguide README.md AGENTS.md` returns only the retirement note in `docs/plans/README.md` (with no link to deleted files)
 - **Criteria:**
-  - **c1:** Each layer's acceptance rubric is checked against the tree and its result recorded, with the `Built` column of `AS-D1`–`AS-D6` updated.
-  - **c2:** With every rubric met, the design and this plan are retired per the `system-doc` skill (the lasting rules already live in the plain-language principle and AGENTS.md).
+  - **c1:** Each layer's acceptance rubric (`v0.23`, `v0.25`, `v0.26`) is checked against the tree and its result, together with the built status of `AS-D1`–`AS-D6` (naming `t11`'s lab report path for `AS-D6`), is recorded in a durable retirement row in `docs/plans/README.md`, and `AS-D5`'s summary and `#AS-D5` anchor are preserved in `docs/reference/test-suite-speed.md` so inbound `#AS-D5` links stay live.
+  - **c2:** With every rubric met, `docs/design/anti-slop-and-test-overhaul.md` and `docs/design/anti-slop-and-test-overhaul-plan.md` are retired with `git rm` (the lasting rules already live in `docs/reference/plain-language-principle.md`, `docs/reference/test-suite-speed.md`, and `AGENTS.md`), and every inbound link (`docs/reference/test-suite-speed.md`, `docs/plans/roadmap.md`, `docs/plans/README.md`, `docs/research/message-rewrites/README.md`) is updated so `vantage-check` passes cleanly.
 - **Change:** Status and retirement of the design and this plan.
 - **Fence:** Docs only.
 - **Commit:** `docs(design): close the anti-slop overhaul`
