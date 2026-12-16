@@ -4,22 +4,26 @@ date: 2026-11-12
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "On the Mac, finish W-KH1 (with host Claude signed in to Slack) and W-KH2 step 2, then build Task kh1 (source-store interface and KeychainSourceStore adapter)"
+next: "Wire darwin Claude Keychain sources into host status reporting, then run the remaining live macOS verification checks and close out the design"
 depends-on:
   - claude-keychain-at-host.md
 tags: [plan, macos, keychain, claude, mcp, oauth, credentials, yolo-host]
-summary: "Tree-grounded implementation plan for claude-keychain-at-host.md after the owner's 2026-12-07 rulings on OQ-KH1 (Option A: edit one mcpOAuth entry in Claude Code-credentials via /usr/bin/security under Claude's .storage-write.lock) and OQ-KH2 (Option C: fall back to security add-generic-password on argv above security -i's 4,032-byte stdin cap). Splits the work into four slices: the source-store interface and Keychain adapter, daemon/status wiring, darwin HostOnceSession and disclosure wiring, and Mac verification plus doc close-out."
+summary: "Tree-grounded implementation plan for claude-keychain-at-host.md after the owner's 2026-12-07 rulings on OQ-KH1 (Option A: edit one mcpOAuth entry in Claude Code-credentials via /usr/bin/security under Claude's .storage-write.lock) and OQ-KH2 (Option C: fall back to security add-generic-password on argv above security -i's 4,032-byte stdin cap). Splits the work into five slices: the source-store interface and Keychain adapter (landed), daemon/status wiring (landed), darwin HostOnceSession and disclosure wiring (landed), darwin HostHeaderShare host-status source wiring (remaining), and Mac verification plus doc close-out."
 ---
 
 # Plan: Claude's Keychain item as an MCP sign-in source at a Mac's `yolo host`
 
-**Status:** 2026-12-08. Completed against `355a81b9b` (where the owner's 2026-12-07 rulings on
-[`OQ-KH1`](claude-keychain-at-host.md#decision-ledger) Option A and
-[`OQ-KH2`](claude-keychain-at-host.md#decision-ledger) Option C are recorded). Nothing built yet.
-**Pre-build Mac gate:** run [W-KH1](claude-keychain-at-host.md#w-kh1) with host Claude signed in
-to Slack and [W-KH2](claude-keychain-at-host.md#w-kh2) step 2 against the darwin Claude binary to
-confirm its `.storage-write` lock guard is `launchOptions.diskless()` before landing the darwin
-enablement ([§3.9](claude-keychain-at-host.md#39-risks)).
+**Status:** 2026-12-16 (audited against `3846258a0`). Tasks `kh1` (`1fbc1e48e`), `kh2`
+(`cfe51e652`), and `kh3` (`af2fc933c`) are built on trunk. **Remaining build slice (`kh3b`):**
+`run.HostHeaderShare` (`internal/cli/run/mcpauthheader.go`) still populates `share.Sources` only
+on Linux (`if hostHeaderGOOS == "linux"`), so `yolo mcp-auth status` on macOS
+(`internal/cli/mcpauthstatus.go` via `mcpauthdaemon.ReadHostStatus`) cannot yet name Claude's
+Keychain item per [§3.7](claude-keychain-at-host.md#37-what-done-looks-like) item 1.
+**Remaining Mac verification (`kh4`):** run [W-KH1](claude-keychain-at-host.md#w-kh1) with host
+Claude signed in to Slack, [W-KH2](claude-keychain-at-host.md#w-kh2) step 2 against the darwin
+Claude binary to confirm its `.storage-write` lock guard is `launchOptions.diskless()`
+([§3.9](claude-keychain-at-host.md#39-risks)), and
+[§3.7](claude-keychain-at-host.md#37-what-done-looks-like) end-to-end on macOS.
 
 **Design:** [`claude-keychain-at-host.md`](claude-keychain-at-host.md) (ruled
 [`OQ-KH1`](claude-keychain-at-host.md#decision-ledger) Option A,
@@ -34,15 +38,16 @@ commit**, when: a red test does not fail as the task predicts; a named file is d
 else's work; a named symbol is gone; the fix needs a file outside the task's fence; or a gate
 fails outside the task's scope.
 
-## Existing foundations — reuse, do not rebuild
+## Existing foundations: reuse, do not rebuild
 
 | Area | Verified tree paths | What it provides |
 | :--- | :--- | :--- |
 | Host one-sign-in CLI entry | `internal/cli/hostmcponce.go` (`hostOnceSignIn`, `hostOnceGOOS`, `hostOnceStart`, `hostEnvironValue`) | Checks `config.InJail()`, `pack.Decl.MCPAuth`, `run.OnceServerNames`, `claudeview.SecureStorageEnv`, starts `run.HostOnceSession`, and prints the disclosure line |
-| Host one-sign-in session | `internal/cli/run/mcpauthboundary.go` (`HostOnceSession`, `OnceSession`, `OnceSession.Stores`, `OnceSession.Start`, `onceTierGOOS`, `HostOnceJail`) | Single session poll loop via `mcpauthdaemon.ServeOnce` + final `mcpauthdaemon.BoundaryPass` — never a second poll loop ([KH-D1](claude-keychain-at-host.md#KH-D1)) |
-| File source store & lock | `internal/mcpauth/source.go` (`SourceStore`, `SourceState`, `SourceSnapshot`, `sourceReadFailure`, `SourceStore.lock`) | `proper-lockfile` directory lock (`Stale`, `Wait`, stale-lock cleanup, non-dir refusal) and `SourceParsed` / `SourceAbsent` / `SourceMalformed` / `SourceUnsafe` / `SourceUnavailable` state machine |
-| Broker adoption & refresh | `internal/mcpauth/once.go` (`OnceSource`, `OnceBroker.Pass`, `OnceBroker.Maintain`), `internal/mcpauth/share.go` (`Source`, `Source.Validate`, `Source.SourceStore`) | Matching, adoption, refresh-token removal, single refresher, write-back, sign-out, and `Record.SourceDir` scoping |
-| Daemon source wiring & status | `internal/mcpauthdaemon/once.go` (`onceSources`), `internal/mcpauthdaemon/managedstatus.go` (status snapshot & source path row) | Constructs `mcpauth.OnceSource` from `Share.Sources` and reports each source in `yolo mcp-auth status` |
+| Host one-sign-in session | `internal/cli/run/mcpauthboundary.go` (`HostOnceSession`, `OnceSession`, `OnceSession.Stores`, `OnceSession.Start`, `onceTierGOOS`, `HostOnceJail`, `claudeKeychainIdentity`) | Single session poll loop via `mcpauthdaemon.ServeOnce` + final `mcpauthdaemon.BoundaryPass`, never a second poll loop ([KH-D1](claude-keychain-at-host.md#KH-D1)); derives Claude's Keychain storage dir, service, and account from the launched environment |
+| Host header and status share | `internal/cli/run/mcpauthheader.go` (`HostHeaderShare`, `hostHeaderGOOS`), `internal/cli/mcpauthstatus.go` (`readMCPStatusHost`) | Composes the host `mcpauth.Share` for `yolo mcp-auth header` and `yolo mcp-auth status`; currently populates `share.Sources` only on Linux (`if hostHeaderGOOS == "linux"`) |
+| File and Keychain source stores | `internal/mcpauth/source.go` (`SourceAdapter`, `SourceStore`, `SourceState`, `SourceSnapshot`), `internal/mcpauth/keychainsource.go` (`KeychainSourceStore`) | `proper-lockfile` directory lock (`Stale`, `Wait`, stale-lock cleanup, non-dir refusal), `SourceParsed` / `SourceAbsent` / `SourceMalformed` / `SourceUnsafe` / `SourceUnavailable` state machine, and `/usr/bin/security` read/write adapter |
+| Broker adoption & refresh | `internal/mcpauth/once.go` (`OnceSource`, `OnceBroker.Pass`, `OnceBroker.Maintain`), `internal/mcpauth/share.go` (`Source`, `KeychainSource`, `Source.Validate`, `Source.SourceStore`) | Matching, adoption, refresh-token removal, single refresher, write-back, sign-out, and `Record.SourceDir` scoping |
+| Daemon source wiring & status | `internal/mcpauthdaemon/once.go` (`onceSources`), `internal/mcpauthdaemon/managedstatus.go` (`ReadHostStatus`, `readOnceStatus`) | Constructs `mcpauth.OnceSource` from `Share.Sources` and reports each source's `DisplayPath()` in `yolo mcp-auth status` (`source_stores[].path`) |
 | `security` exit-code mapping & read timeout | `internal/cli/run/hostkeychainenv.go` (`securityExitError`, `ErrHostKeychainItemNotFound`, `ErrHostKeychainNoDialog`, `hostKeychainSecurity`, `hostKeychainReadTimeout` = 2 min) | Exit codes 44, 36, 51, 128 and the 2-minute unlock-dialog bound quoted in [§3.3](claude-keychain-at-host.md#33-failure-paths) |
 | Service-name hashing & fake `security` test pattern | `internal/claudesecurity/claudesecurity.go` (`ViewService`, `SecurityPath`), `internal/claudesecurity/claudesecurity_test.go` | `"Claude Code-credentials-" + sha256(norm.NFC(dir))[:8 hex]` and injectable command-runner tests that run on Linux |
 
@@ -50,10 +55,11 @@ fails outside the task's scope.
 
 | Task | Seat | Paths | Scope |
 | :--- | :--- | :--- | :--- |
-| `kh1` | `build` | `internal/mcpauth/source.go`, `internal/mcpauth/keychainsource.go` (new), `internal/mcpauth/keychainsource_test.go` (new), `internal/mcpauth/once.go`, `internal/mcpauth/share.go` | Extract `SourceAdapter` interface (`Snapshot`, `Read`, `Update`, `SourceID`, `DisplayPath`) satisfied by `SourceStore` and new `KeychainSourceStore`; add optional Keychain descriptor fields to `mcpauth.Source` and `Source.Validate()`; implement `/usr/bin/security` read/write, `proper-lockfile` lock reuse, 4,032-byte stdin cap + [`OQ-KH2`](claude-keychain-at-host.md#decision-ledger) Option C argv fallback, `KH-D2` exit-code classification, `KH-D3` re-read-under-lock, and session-sticky `SourceUnavailable` cutoff |
-| `kh2` | `build` | `internal/mcpauthdaemon/once.go`, `internal/mcpauthdaemon/managedstatus.go`, `internal/mcpauthdaemon/once_test.go` | Switch `onceSources()` and `managedstatus.go` from concrete `SourceStore.Dir`/`File` field reads to `SourceAdapter.SourceID()`/`DisplayPath()` so Keychain sources flow through `ServeOnce`, `BoundaryPass`, and `yolo mcp-auth status` without special cases |
-| `kh3` | `build` | `internal/cli/run/mcpauthboundary.go`, `internal/cli/hostmcponce.go`, `internal/cli/hostmcponce_test.go` | Derive Claude's Keychain service/account/storage dir from the launched Claude's environment; check `claudeview.SecureStorageEnv` before the darwin Keychain branch; probe once at session start (2-min bound) and disable for the session on `SourceUnavailable` with [§3.3](claude-keychain-at-host.md#33-failure-paths)'s line; format `OnceSession.Stores()` and emit [§3.5](claude-keychain-at-host.md#35-disclosure)'s start line for Claude on darwin while keeping non-Claude agents unsupported |
-| `kh4` | `verify` | `docs/design/claude-keychain-at-host.md`, `docs/design/claude-keychain-at-host-plan.md` | Run combined verification across `mcpauth`, `mcpauthdaemon`, `cli/run`, and `cli`; record Mac checks [W-KH1](claude-keychain-at-host.md#w-kh1) (with Slack signed in), [W-KH2](claude-keychain-at-host.md#w-kh2) step 2, and [§3.7](claude-keychain-at-host.md#37-what-done-looks-like); update Decision Ledger `Built` column and advance both docs to `stage: BUILT` |
+| `kh1` *(built `1fbc1e48e`)* | `build` | `internal/mcpauth/source.go`, `internal/mcpauth/keychainsource.go`, `internal/mcpauth/keychainsource_test.go`, `internal/mcpauth/once.go`, `internal/mcpauth/share.go` | Extract `SourceAdapter` interface (`Snapshot`, `Read`, `Update`, `SourceID`, `DisplayPath`) satisfied by `SourceStore` and `KeychainSourceStore`; add optional Keychain descriptor fields to `mcpauth.Source` and `Source.Validate()`; implement `/usr/bin/security` read/write, `proper-lockfile` lock reuse, 4,032-byte stdin cap + [`OQ-KH2`](claude-keychain-at-host.md#decision-ledger) Option C argv fallback, `KH-D2` exit-code classification, `KH-D3` re-read-under-lock, and session-sticky `SourceUnavailable` cutoff |
+| `kh2` *(built `cfe51e652`)* | `build` | `internal/mcpauthdaemon/once.go`, `internal/mcpauthdaemon/managedstatus.go`, `internal/mcpauthdaemon/once_test.go` | Switch `onceSources()` and `managedstatus.go` from concrete `SourceStore.Dir`/`File` field reads to `SourceAdapter.SourceID()`/`DisplayPath()` so Keychain sources flow through `ServeOnce`, `BoundaryPass`, and `yolo mcp-auth status` without special cases |
+| `kh3` *(built `af2fc933c`)* | `build` | `internal/cli/run/mcpauthboundary.go`, `internal/cli/hostmcponce.go`, `internal/cli/hostmcponce_test.go` | Derive Claude's Keychain service/account/storage dir from the launched Claude's environment; check `claudeview.SecureStorageEnv` before the darwin Keychain branch; probe once at session start (2-min bound) and disable for the session on `SourceUnavailable` with [§3.3](claude-keychain-at-host.md#33-failure-paths)'s line; format `OnceSession.Stores()` and emit [§3.5](claude-keychain-at-host.md#35-disclosure)'s start line for Claude on darwin while keeping non-Claude agents unsupported |
+| `kh3b` *(remaining)* | `build` | `internal/mcpauth/keychainsource.go`, `internal/cli/run/mcpauthheader.go`, `internal/cli/run/mcpauthhost_test.go`, `internal/cli/mcpauth_test.go` | Expose a Keychain security-runner test seam in `internal/mcpauth/keychainsource.go` (for `KeychainSourceStore` instances constructed with `RunSecurity == nil`), and populate darwin Claude's Keychain `mcpauth.Source` in `HostHeaderShare` (when `hostHeaderGOOS == "darwin"`, the `claude` pack is selected, and `claudeview.SecureStorageEnv` is unset) reusing `claudeKeychainIdentity`, so `yolo mcp-auth status` (`readMCPStatusHost` -> `mcpauthdaemon.ReadHostStatus`) names `Claude Code in your login keychain (<service>)` in `source_stores[].path` per [§3.7](claude-keychain-at-host.md#37-what-done-looks-like) item 1 |
+| `kh4` *(remaining)* | `verify` | `docs/design/claude-keychain-at-host.md`, `docs/design/claude-keychain-at-host-plan.md` | Run combined verification across `mcpauth`, `mcpauthdaemon`, `cli/run`, and `cli`; record Mac checks [W-KH1](claude-keychain-at-host.md#w-kh1) (with Slack signed in), [W-KH2](claude-keychain-at-host.md#w-kh2) step 2, and [§3.7](claude-keychain-at-host.md#37-what-done-looks-like); update Decision Ledger `Built` column and advance both docs to `stage: BUILT` |
 
 ## Traps
 
@@ -61,9 +67,15 @@ fails outside the task's scope.
   credential view (`CLAUDE_SECURESTORAGE_CONFIG_DIR` set by `hostclaudeview.go`, CL-D27), host
   Claude's store is a file, not the Keychain, and the one-sign-in tier stays off
   ([§1](claude-keychain-at-host.md#1-scope), [§3.4](claude-keychain-at-host.md#34-what-yolo-never-does)).
-  Today `internal/cli/hostmcponce.go` checks `hostOnceGOOS == "darwin"` *before*
-  `claudeview.SecureStorageEnv`; Task `kh3` must reorder or guard that so a darwin credential-view
-  launch still prints the credential-view line and never touches the Keychain.
+  Task `kh3` reordered `internal/cli/hostmcponce.go` so `claudeview.SecureStorageEnv` wins before
+  the darwin branch; Task `kh3b` must enforce the same guard in `HostHeaderShare` so a darwin
+  credential-view environment does not attach Claude's Keychain item as a source.
+- **`HostHeaderShare` must stay strictly read-only.** `HostHeaderShare` is shared by
+  `yolo mcp-auth header` (`internal/cli/mcpauth.go`), `yolo mcp-auth status`
+  (`internal/cli/mcpauthstatus.go`), and `internal/cli/run/managedmcpsignin.go`. `HostHeader`
+  never opens `share.Sources`, and `mcpauthdaemon.ReadHostStatus` calls only unlocked
+  `source.Store.Snapshot()` (no lock, no adoption, no write-back). Task `kh3b` must never trigger
+  writes or take `.storage-write.lock` from `HostHeaderShare`.
 - **NFC normalization on `CLAUDE_CONFIG_DIR`.** `claudesecurity.ViewService` applies `norm.NFC` to
   the directory path before hashing. Verify against Claude's bundle (`GOe` vs `je()`) whether
   `CLAUDE_CONFIG_DIR` is NFC-normalized the same way as `CLAUDE_SECURESTORAGE_CONFIG_DIR` before
@@ -129,13 +141,24 @@ fails outside the task's scope.
   - **c2:** `internal/cli/hostmcponce.go` checks `claudeview.SecureStorageEnv` before the darwin Keychain branch, starts the darwin Keychain session for Claude, prints [§3.5](claude-keychain-at-host.md#35-disclosure)'s start line or [§3.3](claude-keychain-at-host.md#33-failure-paths)'s locked/unavailable session-off line, and keeps non-Claude packs on darwin on the existing unsupported line.
   - **c3:** `internal/cli/hostmcponce_test.go` adds caller-driven tests (with `hostOnceGOOS = "darwin"` and an injectable Keychain probe/runner) covering default env, custom `CLAUDE_CONFIG_DIR`, invalid `$USER` fallback, credential view precedence on darwin (never probes Keychain), initial `SourceUnavailable` (prints [§3.3](claude-keychain-at-host.md#33-failure-paths) line, returns `nil` session), and initial `SourceParsed`/`SourceAbsent` (starts session and prints [§3.5](claude-keychain-at-host.md#35-disclosure) line).
 
+### Task kh3b: Wire darwin Claude Keychain source into `HostHeaderShare` and host status
+
+- **Seat:** build
+- **After:** kh1, kh2, kh3
+- **Waits on questions:** none
+- **Verify:** `go test -short -timeout 60s ./internal/mcpauth ./internal/mcpauthdaemon ./internal/cli/run ./internal/cli`
+- **Criteria:**
+  - **c1:** `HostHeaderShare` in `internal/cli/run/mcpauthheader.go` populates Claude's darwin Keychain `mcpauth.Source` when `hostHeaderGOOS == "darwin"`, the `claude` pack is in `packs`, and `claudeview.SecureStorageEnv` is unset, reusing `claudeKeychainIdentity(os.Environ(), home)` from `internal/cli/run/mcpauthboundary.go`, keeping non-Claude packs without a darwin source, and keeping `HostHeader` strictly read-only.
+  - **c2:** On darwin (`hostHeaderGOOS = "darwin"`), `readMCPStatusHost` (`internal/cli/mcpauthstatus.go`) -> `run.HostHeaderShare` -> `mcpauthdaemon.ReadHostStatus` surfaces `"Claude Code in your login keychain (<service>)"` in `source_stores[].path` for a `sign_in = "once"` server, and skips the Keychain source when `claudeview.SecureStorageEnv` is set.
+  - **c3:** `internal/mcpauth/keychainsource.go` exposes a Keychain security-runner test seam used when `KeychainSourceStore.RunSecurity == nil` (defaulting to `defaultRunKeychainSecurity`), and caller-driven tests in `internal/cli/run/mcpauthhost_test.go` (and `internal/cli/mcpauth_test.go` if covering `readMCPStatusHost`) override that seam with `t.Cleanup` and `hostHeaderGOOS = "darwin"` to cover `HostHeaderShare` + `mcpauthdaemon.ReadHostStatus` naming the Keychain item, credential-view exclusion, and non-Claude pack exclusion without invoking real `/usr/bin/security`.
+
 ### Task kh4: Verify combined packages, record Mac checks, and advance to `stage: BUILT`
 
 - **Seat:** verify
-- **After:** kh1, kh2, kh3
+- **After:** kh1, kh2, kh3, kh3b
 - **Waits on questions:** none
 - **Verify:** `go test -short -timeout 120s ./internal/mcpauth ./internal/mcpauthdaemon ./internal/cli/run ./internal/cli`
 - **Criteria:**
-  - **c1:** `go test -short -timeout 120s ./internal/mcpauth ./internal/mcpauthdaemon ./internal/cli/run ./internal/cli` passes cleanly with `kh1`, `kh2`, and `kh3` combined.
+  - **c1:** `go test -short -timeout 120s ./internal/mcpauth ./internal/mcpauthdaemon ./internal/cli/run ./internal/cli` passes cleanly with `kh1`, `kh2`, `kh3`, and `kh3b` combined.
   - **c2:** On a Mac, [W-KH1](claude-keychain-at-host.md#w-kh1) (with host Claude signed in to Slack), [W-KH2](claude-keychain-at-host.md#w-kh2) step 2 (darwin Claude binary), and [§3.7](claude-keychain-at-host.md#37-what-done-looks-like) are verified and recorded in [`claude-keychain-at-host.md`](claude-keychain-at-host.md).
   - **c3:** Both [`claude-keychain-at-host.md`](claude-keychain-at-host.md) and this plan are updated to `stage: BUILT` with commit and test evidence, and the Decision Ledger `Built` column is updated.

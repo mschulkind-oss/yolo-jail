@@ -3,7 +3,7 @@ title: "Claude's sign-ins in a Mac's Keychain at yolo host: edit one entry of Cl
 date: 2026-11-12
 status: accepted
 stage: DECIDED
-next: "On the Mac, finish W-KH1 (with host Claude signed in to Slack) and W-KH2 step 2, then complete claude-keychain-at-host-plan.md and build"
+next: "Wire darwin Claude Keychain sources into host status reporting, then run the remaining live macOS checks and end-to-end verification before marking built"
 depends-on: []
 tags: [design, macos, keychain, claude, mcp, oauth, credentials, yolo-host]
 summary: "On a Mac, host Claude keeps its login and its MCP sign-ins in one login-Keychain item, so the one MCP sign-in that Linux yolo host adopts from ~/.claude/.credentials.json has nothing to adopt from there. This design keeps the Linux mechanism and changes only the store adapter: the launcher reads Claude's own Keychain item through /usr/bin/security, which the item already trusts, and writes back one mcpOAuth entry with the same command Claude itself uses, under Claude's own write lock (OQ-KH1 A). Within security -i's 4,032-byte stdin cap the write goes on stdin; above the cap yolo matches Claude's own behavior and falls back to security's argv (OQ-KH2 C)."
@@ -13,12 +13,23 @@ vantage:
 
 # Claude's sign-ins in a Mac's Keychain at `yolo host`
 
-**Status:** 2026-12-07 (evidence audited against `fbc32399f`). Nothing built; [OQ-KH1](#OQ-KH1)
-and [OQ-KH2](#OQ-KH2) were ruled 2026-12-07 ([Decision Ledger](#decision-ledger)). Claude's storage code was read from the Claude Code
+**Status:** 2026-12-16 (audited against `3846258a0`). [OQ-KH1](#OQ-KH1) (Option A) and
+[OQ-KH2](#OQ-KH2) (Option C) were ruled 2026-12-07 ([Decision Ledger](#decision-ledger)). Core
+slices `kh1` (`1fbc1e48e` `SourceAdapter` and `KeychainSourceStore`), `kh2` (`cfe51e652`
+`mcpauthdaemon` Keychain adoption/status test), and `kh3` (`af2fc933c` darwin `yolo host`
+Keychain session, probe, and disclosure) are built on trunk. **Remaining code gap before `BUILT`:**
+`run.HostHeaderShare` (`internal/cli/run/mcpauthheader.go`) still populates `share.Sources` only
+on Linux, so `yolo mcp-auth status` on macOS (`internal/cli/mcpauthstatus.go` via
+`mcpauthdaemon.ReadHostStatus`) cannot yet name Claude's Keychain item per
+[§3.7](#37-what-done-looks-like) item 1 (tracked as Task `kh3b` in
+[`claude-keychain-at-host-plan.md`](claude-keychain-at-host-plan.md#task-kh3b-wire-darwin-claude-keychain-source-into-hostheadershare-and-host-status)).
+**UNMEASURED on macOS:** live Mac checks [W-KH1](#w-kh1) (with host Claude signed in to Slack),
+[W-KH2](#w-kh2) step 2 (darwin Claude binary), and [§3.7](#37-what-done-looks-like) end-to-end
+verification have not yet been run on macOS. Claude's storage code was read from the Claude Code
 2.1.323/2.1.325 bundles installed in this jail (its JavaScript is the same on every platform;
 [KE3](#KE3)); Keychain facts come from the
 [2026-10-25 Mac session](../plans/runbooks/mac-claude-login-session.md#what-the-table-abbreviates-the-2026-10-25-lab-report-retired-into-this-section),
-the 2026-11-13 Mac lab runs below, and [Appendix A](#appendix-a--evidence).
+the 2026-11-13 Mac lab runs below, and [Appendix A](#appendix-a-evidence).
 
 > **In short.** The one MCP sign-in at a Mac's `yolo host` is the Linux mechanism with a second
 > store adapter: Claude keeps its MCP sign-ins in one Keychain item that already trusts
@@ -28,19 +39,21 @@ the 2026-11-13 Mac lab runs below, and [Appendix A](#appendix-a--evidence).
 > ([OQ-KH2](#OQ-KH2)).
 
 **Why it matters.** [OQ-MA10](mcp-auth-sharing.md#OQ-MA10) put the one MCP sign-in at `yolo host`
-on Linux by default and left the Mac unsupported until this design exists. Today a Mac user who
-signed in to Slack in host Claude sees the launch say the one sign-in is not kept there.
+on Linux by default and left the Mac unsupported until this design exists. Before this design, a
+Mac user who signed in to Slack in host Claude saw the launch say the one sign-in was not kept
+there; `yolo host -- claude` on macOS now runs the Keychain session adapter on trunk (`af2fc933c`),
+while `yolo mcp-auth status` host reporting still needs darwin source wiring.
 
 **The shape.** One new *Keychain source store* beside the file source of the
 [MCP sign-in broker](mcp-auth-sharing.md#93-adopting-a-sign-in-an-agent-already-has); the
 broker's adoption, refresh and sign-out rules are unchanged ([§3](#3-the-design)).
 
-**Cost.** yolo writes into another program's Keychain item, which nothing in yolo does today
-([§3.4](#34-what-yolo-never-does)), and when an item exceeds the 4,032-byte stdin cap it falls
-back to `security`'s argv as Claude itself does ([OQ-KH2](#OQ-KH2)), briefly exposing the hex
-payload to same-user processes for the length of that call.
+**Cost.** yolo writes into another program's Keychain item, a narrow named exception to yolo's
+own-item rule ([§3.4](#34-what-yolo-never-does)), and when an item exceeds the 4,032-byte stdin
+cap it falls back to `security`'s argv as Claude itself does ([OQ-KH2](#OQ-KH2)), briefly exposing
+the hex payload to same-user processes for the length of that call.
 
-**Start at [§2](#2-what-claude-does-on-a-mac)** — Claude's own Keychain path decides everything
+**Start at [§2](#2-what-claude-does-on-a-mac):** Claude's own Keychain path decides everything
 after it.
 
 **Needs your ruling:** None. [OQ-KH1](#OQ-KH1) and [OQ-KH2](#OQ-KH2) were ruled 2026-12-07 and
@@ -51,9 +64,10 @@ compacted into the [Decision Ledger](#decision-ledger).
 [`keychain-from-a-jail.md`](keychain-from-a-jail.md) (the container route to the host keychain,
 and the rule that its host half touches no item without yolo's marker),
 [`claude-login-without-interception.md`](claude-login-without-interception.md#CL-D27) (the host
-Claude *login*, which this design leaves where CL-D27 put it), and the plan seed,
-[`claude-keychain-at-host-plan.md`](claude-keychain-at-host-plan.md) (a sketch awaiting Mac
-checks [W-KH1](#w-kh1)–[W-KH2](#w-kh2) and completion against the tree).
+Claude *login*, which this design leaves where CL-D27 put it), and the build hand-off plan,
+[`claude-keychain-at-host-plan.md`](claude-keychain-at-host-plan.md) (`kh1`–`kh3` built on trunk;
+darwin host status wiring `kh3b` and live Mac checks [W-KH1](#w-kh1)–[W-KH2](#w-kh2) and
+[§3.7](#37-what-done-looks-like) remain).
 
 ---
 
@@ -126,8 +140,8 @@ yolo matches item 4's argv fallback ([OQ-KH2](#OQ-KH2)).
 
 ### 3.1 The component
 
-The [ID-21](mcp-auth-sharing-plan.md#id-21) host session — the broker's poll while
-`yolo host -- claude` runs, then one last pass — gains a second source store on darwin. Everything
+The [ID-21](mcp-auth-sharing-plan.md#id-21) host session (the broker's poll while
+`yolo host -- claude` runs, then one last pass) gains a second source store on darwin. Everything
 above the store is the broker's, unchanged: matching, the adoption check, moving the refresh token
 out, the single refresher, write-back after each refresh, sign-out, the audit log.
 
@@ -150,7 +164,7 @@ writes leave it.
 | :--- | :--- |
 | exit 0, JSON object | a clean read (`SourceParsed`): an entry missing from `mcpOAuth` (or an absent `mcpOAuth` member) signs that server out everywhere ([OQ-MA4](mcp-auth-sharing.md#decision-ledger)) |
 | exit 0, not a JSON object | unparsed (`SourceMalformed`): never written, never a sign-out ([ID-12](mcp-auth-sharing-plan.md#id-12)) |
-| exit 44, item not found | absent (`SourceAbsent`): never a sign-out (matching an absent file under [OQ-MA4](mcp-auth-sharing.md#decision-ledger), [KE6](#KE6)), and not a Keychain failure — polling keeps checking in case Claude later creates the item |
+| exit 44, item not found | absent (`SourceAbsent`): never a sign-out (matching an absent file under [OQ-MA4](mcp-auth-sharing.md#decision-ledger), [KE6](#KE6)), and not a Keychain failure: polling keeps checking in case Claude later creates the item |
 | exit 36 (no dialog allowed), 51, 128, timeout, anything else | unreadable (`SourceUnavailable`): never a sign-out, and the session stops reading the Keychain ([§3.3](#33-failure-paths)) |
 
 ### 3.3 Failure paths
@@ -225,7 +239,7 @@ that sign-in is adopted at the next `yolo host -- claude`. This is the Linux cos
 | Alternative | Verdict |
 | :--- | :--- |
 | Move host Claude's whole store to a file (the credential view, or a private store seeded from the item) | Rejected for this design: the view changes whose *login* host Claude uses, which is CL-D27's opt-in, not this tier's; a private seeded store forks the user's login into two refreshers |
-| A `security` shim on host Claude's PATH that fails the Keychain so Claude falls back to its file | Rejected: it moves the user's login out of the Keychain, which [OQ-MA6](mcp-auth-sharing.md#decision-ledger)'s reason forbids — do not relax another program's store |
+| A `security` shim on host Claude's PATH that fails the Keychain so Claude falls back to its file | Rejected: it moves the user's login out of the Keychain, which [OQ-MA6](mcp-auth-sharing.md#decision-ledger)'s reason forbids: do not relax another program's store |
 | Call Security.framework directly (no cgo, dynamic import) | Rejected under [OQ-KH2](#OQ-KH2): would add macOS access-list prompts per `yolo` build; yolo matches Claude's argv fallback above the stdin cap instead |
 
 ### 3.9 Risks
@@ -370,14 +384,14 @@ shorter. **Report:** both lines and the read-back counts. **Decides:** the stdin
 
 | ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="KH-D1"></a>KH-D1 | *Designer decision (owner may overturn).* The Keychain source reuses ID-21's session (`run.HostOnceSession`) and the broker's code; only the store adapter is new | 2026-11-12 | [§3.1](#31-the-component) | — |
-| <a id="KH-D2"></a>KH-D2 | *Designer decision (owner may overturn).* An absent item (exit 44) is `SourceAbsent` — never a sign-out (matching an absent file under [OQ-MA4](mcp-auth-sharing.md#decision-ledger), [KE6](#KE6)) and not a Keychain failure; only a cleanly parsed JSON object proves an entry disappeared. Every other failed read (exit 36, 51, 128, timeout) is unreadable, never a sign-out, and stops Keychain reads for the session | 2026-12-02 | [§3.2](#32-reads-outcomes-and-sign-out) | — |
-| <a id="KH-D3"></a>KH-D3 | *Designer decision (owner may overturn).* A write re-reads under Claude's lock and never recreates an absent item | 2026-11-12 | [§3.3](#33-failure-paths) | — |
-| <a id="KH-D4"></a>KH-D4 | *Designer decision (owner may overturn).* The 4,032-byte stdin cap is enforced on the exact command bytes (newline included) before invoking `security -i`, because [W-KH3](#w-kh3) measured `security -i` silently storing truncated bytes past 4,095 characters while exiting 1 | 2026-12-02 | [§3.3](#33-failure-paths) | — |
-| <a id="OQ-KH1"></a>[`OQ-KH1`](#OQ-KH1) | **Owner ruling, Option A:** `yolo host` on a Mac edits the MCP sign-in entry inside Claude Code's own Keychain item via `/usr/bin/security` under Claude's lock — matching the Linux ruling on the same store, since the item already trusts `security` and yolo gains nothing Claude does not already expose | 2026-12-07 | [§3.1](#31-the-component), [§3.4](#34-what-yolo-never-does) | — |
-| <a id="OQ-KH2"></a>[`OQ-KH2`](#OQ-KH2) | **Owner ruling, Option C:** when Claude's Keychain item exceeds `security -i`'s 4,032-byte stdin cap, yolo matches Claude's own behavior and falls back to `security add-generic-password` on the argv | 2026-12-07 | [§3.1](#31-the-component), [§3.3](#33-failure-paths), [§3.4](#34-what-yolo-never-does) | — |
+| <a id="KH-D1"></a>KH-D1 | *Designer decision (owner may overturn).* The Keychain source reuses ID-21's session (`run.HostOnceSession`) and the broker's code; only the store adapter is new | 2026-11-12 | [§3.1](#31-the-component) | `1fbc1e48e`, `cfe51e652`, `af2fc933c` (partial: darwin host status source wiring in `HostHeaderShare` pending, Task `kh3b`) |
+| <a id="KH-D2"></a>KH-D2 | *Designer decision (owner may overturn).* An absent item (exit 44) is `SourceAbsent`, never a sign-out (matching an absent file under [OQ-MA4](mcp-auth-sharing.md#decision-ledger), [KE6](#KE6)) and not a Keychain failure; only a cleanly parsed JSON object proves an entry disappeared. Every other failed read (exit 36, 51, 128, timeout) is unreadable, never a sign-out, and stops Keychain reads for the session | 2026-12-02 | [§3.2](#32-reads-outcomes-and-sign-out) | `1fbc1e48e`, `af2fc933c` (`internal/mcpauth/keychainsource.go`, `internal/mcpauth/keychainsource_test.go`, `internal/cli/run/mcpauthboundary.go`, `internal/cli/hostmcponce_test.go`) |
+| <a id="KH-D3"></a>KH-D3 | *Designer decision (owner may overturn).* A write re-reads under Claude's lock and never recreates an absent item | 2026-11-12 | [§3.3](#33-failure-paths) | `1fbc1e48e` (`internal/mcpauth/keychainsource.go`, `internal/mcpauth/keychainsource_test.go`) |
+| <a id="KH-D4"></a>KH-D4 | *Designer decision (owner may overturn).* The 4,032-byte stdin cap is enforced on the exact command bytes (newline included) before invoking `security -i`, because [W-KH3](#w-kh3) measured `security -i` silently storing truncated bytes past 4,095 characters while exiting 1 | 2026-12-02 | [§3.3](#33-failure-paths) | `1fbc1e48e` (`internal/mcpauth/keychainsource.go`, `internal/mcpauth/keychainsource_test.go`) |
+| <a id="OQ-KH1"></a>[`OQ-KH1`](#OQ-KH1) | **Owner ruling, Option A:** `yolo host` on a Mac edits the MCP sign-in entry inside Claude Code's own Keychain item via `/usr/bin/security` under Claude's lock, matching the Linux ruling on the same store, since the item already trusts `security` and yolo gains nothing Claude does not already expose | 2026-12-07 | [§3.1](#31-the-component), [§3.4](#34-what-yolo-never-does) | `1fbc1e48e`, `cfe51e652`, `af2fc933c` (partial: darwin `yolo mcp-auth status` source wiring in `HostHeaderShare` pending, Task `kh3b`) |
+| <a id="OQ-KH2"></a>[`OQ-KH2`](#OQ-KH2) | **Owner ruling, Option C:** when Claude's Keychain item exceeds `security -i`'s 4,032-byte stdin cap, yolo matches Claude's own behavior and falls back to `security add-generic-password` on the argv | 2026-12-07 | [§3.1](#31-the-component), [§3.3](#33-failure-paths), [§3.4](#34-what-yolo-never-does) | `1fbc1e48e` (`internal/mcpauth/keychainsource.go`, `internal/mcpauth/keychainsource_test.go`) |
 
-## Appendix A — Evidence
+## Appendix A: Evidence
 
 | ID | Kind | Claim | Source |
 | :--- | :--- | :--- | :--- |
