@@ -157,10 +157,37 @@ type buildStart struct {
 	// why is the clause that follows it — ", the first build on this machine", " — held at the
 	// series' base, …" — "" for none.
 	why string
+	// shortReason is the concise closed-vocabulary reason shown in the live panel header (BUI-D3).
+	// When empty, buildReport.begin derives it from why.
+	shortReason string
 	// wait is a serving advance's clause: how long the launch waits and what a Ctrl-C starts it on.
 	wait string
 	// line is the build line the jail runs (forkBuild.buildLine), which the disclosure names.
 	line string
+}
+
+// shortReasonFromWhy maps a buildStart.why clause into BUI-D3's closed vocabulary.
+func shortReasonFromWhy(why string) string {
+	switch {
+	case strings.Contains(why, "upstream moved past"):
+		return "upstream updated"
+	case strings.Contains(why, "and build recipe") && strings.Contains(why, "changed"):
+		return "patch + recipe changed"
+	case strings.Contains(why, "patch series digest changed") || strings.Contains(why, "patch branch commit changed"):
+		return "patch changed"
+	case strings.Contains(why, "build recipe changed"):
+		return "recipe changed"
+	case strings.Contains(why, "being gone from the capture store"):
+		return "cache missing"
+	case strings.Contains(why, "first build"):
+		return "first build"
+	case strings.Contains(why, "series' base"):
+		return "base build"
+	case why == "":
+		return ""
+	default:
+		return "rebuilding"
+	}
 }
 
 // begin starts one build's run for the pool's key it: its log, and its start line and disclosure
@@ -169,7 +196,11 @@ type buildStart struct {
 func (r *buildReport) begin(s buildStart, it *poolItem) *buildRun {
 	b := &buildRun{r: r, it: it, key: s.fork.Key(), label: s.fork.Label(), started: time.Now()}
 	b.openLog(s)
-	b.liveTail = it.pool.tailFor(b.label)
+	reason := s.shortReason
+	if reason == "" {
+		reason = shortReasonFromWhy(s.why)
+	}
+	it.beginPanelBuild(reason)
 	head := "[bold]build[/bold] " + richtext.Escape(b.label+": "+s.what+s.why)
 	if s.wait != "" {
 		head += richtext.Escape(" — " + s.wait)
@@ -232,10 +263,6 @@ type buildRun struct {
 	// store is the admitted entry, as the result line names it.
 	store string
 	ended bool
-	// liveTail is the build's rows under the pool's progress line (progress.Line.Tail): its latest
-	// lines, redrawn in place on a terminal, which the pool's one region shares among the builds
-	// that run at once. nil when the pool has no live line; every method on it is then a no-op.
-	liveTail *progress.Tail
 }
 
 // tailLine is one of a build's last lines, and whether it is repeated among the nested launch's
@@ -305,8 +332,10 @@ func (b *buildRun) streams() captureStreams {
 // ready records that the build jail's boot is done.
 func (b *buildRun) ready() {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	b.booted = true
+	b.mu.Unlock()
+	b.it.setPanelStage("building")
+	b.it.setPanelStatus("")
 }
 
 // buildStream is one of a run's four streams (jailTail's order, the tail* streams).
@@ -352,13 +381,22 @@ func (b *buildRun) endLine(i int) {
 		return
 	}
 	b.r.logLine(b.key, text)
-	// THE TERMINAL'S SHARE: the line's latest few, which the pool's region redraws; the log has them all.
-	_, _ = b.liveTail.Write([]byte(text + "\n"))
+	warnLine := tier3Line(text)
+	// THE TERMINAL'S SHARE (BUI-D4): pre-boot boilerplate stays out of the live panel tail (tier3
+	// warnings always pass through); post-boot build lines populate the build's own section directly,
+	// skipping single-line entrypoint hand-over noise.
+	if b.booted {
+		if !strings.HasPrefix(strings.TrimSpace(text), "⚡ Executing ") {
+			b.it.appendPanelTail(text, false)
+		}
+	} else if warnLine {
+		b.it.appendPanelTail(text, true)
+	}
 	warned := false
 	if (i == tailLaunchOut || i == tailLaunchErr) && !b.booted {
 		// THE NESTED LAUNCH'S TIER 3: a warning or a refusal, and the indented lines that are its detail.
 		switch {
-		case tier3Line(text):
+		case warnLine:
 			b.inWarn[i], b.cont[i] = true, 0
 			warned = b.keepWarn(text)
 		case b.inWarn[i] && (strings.HasPrefix(text, " ") || strings.HasPrefix(text, "\t")) &&
@@ -410,9 +448,15 @@ func (b *buildRun) phase(detail string) {
 	}
 	b.it.setNote(detail, strings.HasPrefix(detail, "waiting"))
 	b.mu.Lock()
-	defer b.mu.Unlock()
+	booted := b.booted
 	if b.logf != nil {
 		fmt.Fprintf(b.logf, "--- %s\n", detail)
+	}
+	b.mu.Unlock()
+	if !booted && detail != "" {
+		b.it.setPanelStatus(detail)
+	} else if strings.Contains(detail, "captur") || strings.Contains(detail, "admit") {
+		b.it.setPanelStage("capturing")
 	}
 }
 
@@ -447,6 +491,7 @@ func (b *buildRun) done(markup string) {
 	pr := richtext.Printer{W: b.it.stream(), Color: b.r.color}
 	pr.Print(markup + "[dim] (" + progress.Elapsed(time.Since(b.started)) + ")[/dim]")
 	printWarnings(pr, warn)
+	b.it.completePanel(progress.StateBuilt, "built")
 }
 
 // printWarnings repeats the nested launch's warnings and refusals under a build's result line
@@ -482,6 +527,11 @@ func (b *buildRun) failSaying(result string, said []string) {
 	pr := richtext.Printer{W: b.it.stream(), Color: b.r.color}
 	pr.Print(richtext.Escape("Building " + b.label + ": " + result + " (" + progress.Elapsed(time.Since(b.started)) + ")"))
 	printWarnings(pr, warn)
+	if result == "interrupted" || result == "deferred" {
+		b.it.completePanel(progress.StateCancelled, result)
+	} else {
+		b.it.completePanel(progress.StateFailed, result)
+	}
 }
 
 // withoutLines is warn less every line said holds, compared without their indentation.
@@ -569,7 +619,6 @@ func (b *buildRun) closeLog() {
 		_ = b.logf.Close()
 		b.logf = nil
 	}
-	_ = b.liveTail.Close()
 }
 
 // childJail is the runJail of a build a jail launch runs (buildMode.runJail): the fork-build-jail

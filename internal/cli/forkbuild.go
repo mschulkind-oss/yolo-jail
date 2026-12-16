@@ -1450,6 +1450,31 @@ func buildMissWhy(b forkBuild, err error) string {
 	}
 }
 
+// buildMissShortReason returns the closed-vocabulary short reason (BUI-D3) for a
+// plain-fork or pack-tree cache miss.
+func buildMissShortReason(b forkBuild, err error) string {
+	if err == nil {
+		return "reused"
+	}
+	var miss *forkBuildMissError
+	if !errors.As(err, &miss) {
+		return "rebuilding"
+	}
+	switch miss.kind {
+	case forkBuildMissNoPrior:
+		return "first build"
+	case forkBuildMissRevision:
+		if b.Fork.IsPackTree() {
+			return "tree changed"
+		}
+		return "commit changed"
+	case forkBuildMissRecipe:
+		return "recipe changed"
+	default:
+		return "rebuilding"
+	}
+}
+
 func buildPlainForkForLaunch(b forkBuild, rt string, report *buildReport, it *poolItem, color bool, missErr error) entrypoint.ForkDelivery {
 	epr := richtext.Printer{W: it.stream(), Color: color}
 	packTree := b.Fork.IsPackTree()
@@ -1497,7 +1522,13 @@ func buildPlainForkForLaunch(b forkBuild, rt string, report *buildReport, it *po
 			b.Fork.PrebuiltOptInClause(b.Platform), Cause: refused.cause}
 	}
 	ctx := it.context()
-	start := buildStart{fork: b.Fork, what: b.Fork.Source + " at " + shortSHA(b.Commit), why: buildMissWhy(b, missErr), line: b.buildLine()}
+	start := buildStart{
+		fork:        b.Fork,
+		what:        b.Fork.Source + " at " + shortSHA(b.Commit),
+		why:         buildMissWhy(b, missErr),
+		shortReason: buildMissShortReason(b, missErr),
+		line:        b.buildLine(),
+	}
 	if b.Fork.IsPackTree() {
 		// Its subject is its pack's tree at its digest, and the line disclosed is the pack's own
 		// `build`, which buildRuns says the placement around (BG-D4).

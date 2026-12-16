@@ -308,29 +308,26 @@ func TestALaunchWiresTheBuildSlot(t *testing.T) {
 // for up to forkBuildWaitBound; the act's other phases go to the build's log alone. Red with
 // buildRun.phase's note deleted.
 func TestThePoolsLineSaysWhatABuildWaitsFor(t *testing.T) {
-	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 0, &run.ActInterrupt{})
+	sink := &transientSink{}
+	cfg := progress.Config{Live: true, Immediate: true, Plain: true, Width: func() int { return 120 }}
+	pool := newBuildPool(sink, cfg, false, "", "podman", 0, 0, &run.ActInterrupt{})
 	var replaying, waiting string
 	pool.add("extension a/b", func(it *poolItem) {
 		release, _ := it.build()
 		defer release()
 		r := pool.report.begin(buildStart{fork: packload.Fork{Pack: "a", Bin: "b", Into: ".x/b"}, what: "v1"}, it)
-		detail := func() string {
-			it.pool.mu.Lock()
-			defer it.pool.mu.Unlock()
-			return it.pool.renderLocked()
-		}
 		r.phase("replaying the series")
-		replaying = detail()
+		replaying, _ = sink.halves()
 		r.phase("waiting for pid 7's build of it, at most 20m0s")
-		waiting = detail()
+		waiting, _ = sink.halves()
 		r.fail("done")
 	})
 	pool.run()
-	if replaying != "building extension a/b; 0 of 1 done" {
-		t.Errorf("a replay's line reads %q, want the key alone", replaying)
+	if strings.Contains(replaying, "(replaying the series)") {
+		t.Errorf("a replay's line leaked into the panel note: %q", replaying)
 	}
-	if want := "building extension a/b (waiting for pid 7's build of it, at most 20m0s); 0 of 1 done"; waiting != want {
-		t.Errorf("a lock wait's line reads %q, want %q", waiting, want)
+	if !strings.Contains(waiting, "(waiting for pid 7's build of it, at most 20m0s)") {
+		t.Errorf("a lock wait's note was not shown on the panel: %q", waiting)
 	}
 }
 
@@ -430,7 +427,15 @@ func (s *transientSink) halves() (term, log string) {
 // Red with the call that feeds the tail (buildRun.endLine's liveTail.Write) deleted.
 func TestABuildsOutputIsTheLatestLinesUnderThePoolsLine(t *testing.T) {
 	sink := &transientSink{}
-	cfg := progress.Config{Live: true, Immediate: true, Plain: true, Width: func() int { return 80 }}
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	cfg := progress.Config{
+		Live:      true,
+		Immediate: true,
+		Plain:     true,
+		Width:     func() int { return 80 },
+		Now:       func() time.Time { mu.Lock(); defer mu.Unlock(); return now },
+	}
 	pool := newBuildPool(sink, cfg, false, "", "podman", 0, 0, &run.ActInterrupt{})
 	var midTerm string
 	pool.add("fork a", func(it *poolItem) {
@@ -438,13 +443,17 @@ func TestABuildsOutputIsTheLatestLinesUnderThePoolsLine(t *testing.T) {
 		defer release()
 		r := pool.report.begin(buildStart{fork: packload.Fork{Pack: "a", Bin: "a", Into: ".x/a"}, what: "v1"}, it)
 		s := r.streams()
+		s.jailReady()
+		mu.Lock()
+		now = now.Add(time.Second)
+		mu.Unlock()
 		s.jailOut.Write([]byte("   Compiling yolo v0.1.0\n"))
 		midTerm, _ = sink.halves()
 		r.fail("done")
 	})
 	pool.run()
-	if !strings.Contains(midTerm, "\x1b[2K  Compiling yolo v0.1.0") {
-		t.Errorf("the build's latest line was not drawn under the pool's line: %q", midTerm)
+	if !strings.Contains(midTerm, "    Compiling yolo v0.1.0") {
+		t.Errorf("the build's latest line was not drawn under its section: %q", midTerm)
 	}
 	if _, log := sink.halves(); strings.Contains(log, "Compiling") {
 		t.Errorf("the tail's rows reached the log half: %q", log)
@@ -718,5 +727,93 @@ func TestARecordedPatchFailureStopsUnrelatedBuildsBeforeTheSlot(t *testing.T) {
 	b.failFastOnRecordedPatchFailure() // no record: nothing known, nothing stops
 	if other.isRefusing() {
 		t.Error("a key with no recorded failure stopped the pool")
+	}
+}
+
+func TestBuildPoolShortNameCollisionDisambiguation(t *testing.T) {
+	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 0, &run.ActInterrupt{})
+	f1 := packload.Fork{Pack: "pack-a", Bin: "tool", Into: ".tool/a"}
+	f2 := packload.Fork{Pack: "pack-b", Bin: "tool", Into: ".tool/b"}
+	f3 := packload.Fork{Pack: "pack-c", Bin: "other", Into: ".tool/c"}
+	pool.addFork(f1, func(*poolItem) {})
+	pool.addFork(f2, func(*poolItem) {})
+	pool.addFork(f3, func(*poolItem) {})
+	pool.resolveShortNames()
+
+	if got := pool.items[0].shortName; got != "pack-a/tool" {
+		t.Errorf("colliding item 0 shortName = %q, want %q", got, "pack-a/tool")
+	}
+	if got := pool.items[1].shortName; got != "pack-b/tool" {
+		t.Errorf("colliding item 1 shortName = %q, want %q", got, "pack-b/tool")
+	}
+	if got := pool.items[2].shortName; got != "other" {
+		t.Errorf("non-colliding item 2 shortName = %q, want %q", got, "other")
+	}
+}
+
+func TestBuildPoolZeroBuildWarmLaunchStaysSilent(t *testing.T) {
+	sink := &transientSink{}
+	cfg := progress.Config{Live: true, Immediate: true, Plain: true, Width: func() int { return 80 }}
+	pool := newBuildPool(sink, cfg, false, "", "podman", 0, 0, &run.ActInterrupt{})
+	pool.addReusedFork(packload.Fork{Pack: "pi-fork", Bin: "pi"})
+	pool.addReusedFork(packload.Fork{Pack: "goldfish", Bin: "goldfish", Run: "./goldfish"})
+	pool.run()
+	term, log := sink.halves()
+	if term != "" || log != "" {
+		t.Errorf("zero-build warm pool printed output: term=%q log=%q", term, log)
+	}
+}
+
+func TestBuildPoolCollapseAndFinalSummary(t *testing.T) {
+	sink := &transientSink{}
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	cfg := progress.Config{
+		Live:      true,
+		Immediate: true,
+		Plain:     true,
+		Width:     func() int { return 100 },
+		Height:    func() int { return 24 },
+		Now:       func() time.Time { return now },
+	}
+	pool := newBuildPool(sink, cfg, false, "", "podman", 0, 2, &run.ActInterrupt{})
+	f1 := packload.Fork{Pack: "pi-fork", Bin: "pi"}
+	f2 := packload.Fork{Pack: "goldfish", Bin: "goldfish", Run: "./goldfish"}
+	f3 := packload.Fork{Pack: "codex-auth", Bin: "codex"}
+
+	firstDone := make(chan struct{})
+	var midFrame string
+	pool.addFork(f1, func(it *poolItem) {
+		release, _ := it.build()
+		defer release()
+		r := pool.report.begin(buildStart{fork: f1, what: "v1", shortReason: "patch changed"}, it)
+		r.done("[green]built[/green] pi-fork/pi")
+		close(firstDone)
+	})
+	pool.addFork(f2, func(it *poolItem) {
+		<-firstDone
+		release, _ := it.build()
+		defer release()
+		r := pool.report.begin(buildStart{fork: f2, what: "v2", shortReason: "tree changed"}, it)
+		s := r.streams()
+		s.jailReady()
+		s.jailOut.Write([]byte("go build ./...\n"))
+		midFrame, _ = sink.halves()
+		r.done("[green]built[/green] goldfish")
+	})
+	pool.addReusedFork(f3)
+	pool.run()
+
+	if !strings.Contains(midFrame, "✓ pi-fork/pi  built (patch changed)") {
+		t.Errorf("mid-run frame missing collapsed first item:\n%s", midFrame)
+	}
+	if !strings.Contains(midFrame, "● goldfish  tree changed  building") {
+		t.Errorf("mid-run frame missing active second item with short reason:\n%s", midFrame)
+	}
+	_, log := sink.halves()
+	if !strings.Contains(log, "✓ codex-auth/codex  reused") {
+		t.Errorf("final log missing reused item summary:\n%s", log)
+	}
+	if !strings.Contains(log, "Builds: 2 built, 1 reused") {
+		t.Errorf("final log missing compact summary line:\n%s", log)
 	}
 }

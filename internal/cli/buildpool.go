@@ -55,9 +55,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
-// buildPoolLabel is the pool's progress line's label.
-const buildPoolLabel = "Waiting for this launch's builds"
-
 // buildPool is one fork-build slot's pool.
 type buildPool struct {
 	w         io.Writer // the launch stream
@@ -77,27 +74,34 @@ type buildPool struct {
 
 	mu         sync.Mutex
 	ctx        context.Context
-	line       *progress.Line
+	panel      *progress.Panel
 	cancelling bool
 	items      []*poolItem
 	flushed    int // items[:flushed] are printed
 	ended      int
 }
 
-// poolItem is one key of the pool: its lines, and what it is doing now, which the pool's line says.
+// poolItem is one key of the pool: its lines, and what it is doing now, which the pool's panel says.
 // Every method is safe on a nil *poolItem, an advance outside a pool's, which then runs as an act of
 // its own.
 type poolItem struct {
-	pool  *buildPool
-	index int
-	label string
-	work  func(it *poolItem)
+	pool        *buildPool
+	index       int
+	label       string
+	fork        packload.Fork
+	hasFork     bool
+	shortName   string
+	preResolved bool
+	work        func(it *poolItem)
 
-	buf       keyBuffer  // the key's lines (out and errw both), printed in declaration order
-	phase     string     // "checking", "building" or "", under pool.mu
-	note      string     // what a building key waits for, which the pool's line adds, under pool.mu
-	ended     bool       // under pool.mu
-	buildSpan *perf.Span // active preparation.build span, under pool.mu
+	buf            keyBuffer           // the key's lines (out and errw both), printed in declaration order
+	phase          string              // "checking", "building" or "", under pool.mu
+	note           string              // what a building key waits for, under pool.mu
+	ended          bool                // under pool.mu
+	panelItem      *progress.PanelItem // nil outside a pool or when panel is silent
+	panelStarted   bool                // under pool.mu: true once build/report.begin ran
+	panelCompleted bool                // under pool.mu: true once panelItem.Complete ran
+	buildSpan      *perf.Span          // active preparation.build span, under pool.mu
 }
 
 // newBuildPool is the pool of a launch whose stream is w, running at most maxChecks checks and
@@ -119,7 +123,78 @@ func newBuildPool(w io.Writer, cfg progress.Config, color bool, workspace, rt st
 // add appends a key, in declaration order; work runs on a goroutine of its own once the pool runs.
 func (p *buildPool) add(label string, work func(it *poolItem)) {
 	p.report.order[label] = len(p.items)
-	p.items = append(p.items, &poolItem{pool: p, index: len(p.items), label: label, work: work})
+	p.items = append(p.items, &poolItem{pool: p, index: len(p.items), label: label, shortName: label, work: work})
+}
+
+// addFork appends a fork, pack-tree program, or extension key in declaration order with ShortLabel
+// support and pool-local collision disambiguation (BUI-D1).
+func (p *buildPool) addFork(f packload.Fork, work func(it *poolItem)) {
+	label := f.Label()
+	p.report.order[label] = len(p.items)
+	p.items = append(p.items, &poolItem{
+		pool:      p,
+		index:     len(p.items),
+		label:     label,
+		fork:      f,
+		hasFork:   true,
+		shortName: f.ShortLabel(),
+		work:      work,
+	})
+}
+
+// addReusedFork records a pre-resolved cache hit in declaration order (no goroutine, no check/build
+// slot). A pool with only pre-resolved items stays silent per BG-D10.
+func (p *buildPool) addReusedFork(f packload.Fork) {
+	label := f.Label()
+	p.report.order[label] = len(p.items)
+	p.items = append(p.items, &poolItem{
+		pool:        p,
+		index:       len(p.items),
+		label:       label,
+		fork:        f,
+		hasFork:     true,
+		shortName:   f.ShortLabel(),
+		preResolved: true,
+		ended:       true,
+	})
+}
+
+// resolveShortNames disambiguates only colliding ShortLabel() items in the pool (BUI-D1):
+// first to SeriesKey() (+ " (upstream)" if set), and if still equal, to Key().
+func (p *buildPool) resolveShortNames() {
+	counts := make(map[string]int, len(p.items))
+	for _, it := range p.items {
+		if it.hasFork {
+			it.shortName = it.fork.ShortLabel()
+			counts[it.shortName]++
+		} else if it.shortName == "" {
+			it.shortName = it.label
+		}
+	}
+	seriesCounts := make(map[string]int)
+	collided := make([]bool, len(p.items))
+	for i, it := range p.items {
+		if !it.hasFork || counts[it.shortName] <= 1 {
+			continue
+		}
+		collided[i] = true
+		name := it.fork.SeriesKey()
+		if name == "" {
+			name = it.fork.ShortLabel()
+		} else if it.fork.Upstream {
+			name += " (upstream)"
+		}
+		it.shortName = name
+		seriesCounts[it.shortName]++
+	}
+	for i, it := range p.items {
+		if !collided[i] || seriesCounts[it.shortName] <= 1 {
+			continue
+		}
+		if key := it.fork.Key(); key != "" {
+			it.shortName = key
+		}
+	}
 }
 
 // patchRefusalBypassed reports whether a hatch is set that lets a launch go on past a patch series
@@ -154,23 +229,15 @@ func (p *buildPool) say(markup string) {
 	pr.Print(markup)
 }
 
-// writer is where a line the pool prints at once goes: through its progress line while it runs, so
-// the live line is never torn, and to the stream before.
+// writer is where a line the pool prints at once goes: through its progress panel while it runs, so
+// the live panel is never torn, and to the stream before.
 func (p *buildPool) writer() io.Writer {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.line != nil {
-		return p.line
+	if p.panel != nil {
+		return p.panel
 	}
 	return p.w
-}
-
-// tailFor opens label's stream in the pool's progress line, whose one region shows the latest lines
-// of every build that runs at once (progress.Line.Tail); nil, which discards, before the pool runs.
-func (p *buildPool) tailFor(label string) *progress.Tail {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.line.Tail(label)
 }
 
 // run runs every key at once under the act's one interrupt scope and returns once each has ended
@@ -190,30 +257,50 @@ func (p *buildPool) run() {
 func (p *buildPool) onFirstInterrupt() {
 	p.mu.Lock()
 	p.cancelling = true
-	line := p.line
+	panel := p.panel
 	p.mu.Unlock()
-	if line != nil {
-		line.Set("Cancelling in-flight builds…")
+	if panel != nil {
+		panel.SetCancelling(true)
 	}
 }
 
 // runUnder runs the same bounded pool under a parent act's cancellation context. The scheduler uses
 // this to stop a plain-fork build when its subscription is revoked or its worker is stopped.
 func (p *buildPool) runUnder(ctx context.Context) {
-	if len(p.items) == 0 {
+	hasWork := false
+	for _, it := range p.items {
+		if !it.preResolved {
+			hasWork = true
+			break
+		}
+	}
+	if !hasWork {
 		return
 	}
+	p.resolveShortNames()
 	p.mu.Lock()
 	p.ctx = ctx
 	p.coalescer = packsrc.NewCheckCoalescer(ctx)
-	p.line = p.cfg.Start(p.w, buildPoolLabel)
-	p.line.Set(p.renderLocked())
+	panel := p.cfg.StartPanel(p.w)
+	p.panel = panel
+	for _, it := range p.items {
+		it.panelItem = panel.AddItem(it.shortName, "")
+		if it.preResolved {
+			it.panelCompleted = true
+			p.ended++
+			it.panelItem.SetReason("reused")
+			it.panelItem.Complete(progress.StateReused, "reused")
+		}
+	}
 	p.mu.Unlock()
 	if p.start != nil {
 		p.start(ctx)
 	}
 	var wg sync.WaitGroup
 	for _, it := range p.items {
+		if it.preResolved {
+			continue
+		}
 		wg.Add(1)
 		go func(it *poolItem) {
 			defer wg.Done()
@@ -222,61 +309,45 @@ func (p *buildPool) runUnder(ctx context.Context) {
 		}(it)
 	}
 	wg.Wait()
+	shown := panel.Shown()
+	panel.Done()
 	p.mu.Lock()
-	line := p.line
-	p.line = nil
+	p.panel = nil
 	p.mu.Unlock()
-	line.Set("") // every key's own result line said how it ended
-	line.Done("")
-}
-
-// renderLocked is the pool's line's detail: what is building, how many are checking — naming a check
-// that waits for another's lock — and how many keys have ended. Callers hold mu.
-func (p *buildPool) renderLocked() string {
-	if p.cancelling {
-		return "Cancelling in-flight builds…"
-	}
-	var building, waiting []string
-	checking := 0
-	for _, it := range p.items {
-		switch it.phase {
-		case "building":
-			if it.note != "" {
-				building = append(building, it.label+" ("+it.note+")")
-				continue
-			}
-			building = append(building, it.label)
-		case "checking":
-			checking++
-			if it.note != "" {
-				waiting = append(waiting, it.label+" ("+it.note+")")
+	if shown {
+		for _, it := range p.items {
+			if len(it.buf.Bytes()) == 0 && it.panelItem != nil {
+				fmt.Fprintln(p.w, it.panelItem.SummaryLine())
 			}
 		}
-	}
-	var parts []string
-	if len(building) > 0 {
-		parts = append(parts, "building "+strings.Join(building, ", "))
-	}
-	if checking > 0 {
-		c := fmt.Sprintf("checking %d", checking)
-		if len(waiting) > 0 {
-			c += ": " + strings.Join(waiting, ", ")
+		if summary := panel.SummaryLine(); summary != "" {
+			fmt.Fprintln(p.w, summary)
 		}
-		parts = append(parts, c)
 	}
-	return strings.Join(append(parts, fmt.Sprintf("%d of %d done", p.ended, len(p.items))), "; ")
 }
 
-// setPhase records what it is doing and redraws the pool's line.
+// setPhase records what it is doing and updates the item's panel section.
 func (it *poolItem) setPhase(phase string) {
 	p := it.pool
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	it.phase = phase
 	if phase == "" {
 		it.note = ""
 	}
-	p.line.Set(p.renderLocked())
+	pi := it.panelItem
+	done := it.panelCompleted
+	p.mu.Unlock()
+	if pi == nil || done {
+		return
+	}
+	switch phase {
+	case "checking":
+		pi.SetState(progress.StateChecking, "checking")
+	case "building":
+		pi.SetState(progress.StateActive, "building")
+	case "":
+		pi.SetNote("")
+	}
 }
 
 // setNote records what the key waits for, building or checking, when shown is set, and clears it
@@ -290,25 +361,134 @@ func (it *poolItem) setNote(note string, shown bool) {
 	}
 	p := it.pool
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	it.note = note
-	p.line.Set(p.renderLocked())
+	pi := it.panelItem
+	done := it.panelCompleted
+	p.mu.Unlock()
+	if pi != nil && !done {
+		pi.SetNote(note)
+	}
+}
+
+func (it *poolItem) beginPanelBuild(reason string) {
+	if it == nil || it.pool == nil {
+		return
+	}
+	p := it.pool
+	p.mu.Lock()
+	it.panelStarted = true
+	pi := it.panelItem
+	done := it.panelCompleted
+	p.mu.Unlock()
+	if pi == nil || done {
+		return
+	}
+	if reason != "" {
+		pi.SetReason(reason)
+	}
+	pi.SetStatus("starting sealed build container…")
+	pi.SetState(progress.StateActive, "booting build jail")
+}
+
+func (it *poolItem) setPanelStage(stage string) {
+	if it == nil || it.pool == nil {
+		return
+	}
+	p := it.pool
+	p.mu.Lock()
+	pi := it.panelItem
+	done := it.panelCompleted
+	p.mu.Unlock()
+	if pi != nil && !done {
+		pi.SetState(progress.StateActive, stage)
+	}
+}
+
+func (it *poolItem) setPanelStatus(status string) {
+	if it == nil || it.pool == nil {
+		return
+	}
+	p := it.pool
+	p.mu.Lock()
+	pi := it.panelItem
+	done := it.panelCompleted
+	p.mu.Unlock()
+	if pi != nil && !done {
+		pi.SetStatus(status)
+	}
+}
+
+func (it *poolItem) appendPanelTail(line string, warn bool) {
+	if it == nil || it.pool == nil {
+		return
+	}
+	p := it.pool
+	p.mu.Lock()
+	pi := it.panelItem
+	done := it.panelCompleted
+	p.mu.Unlock()
+	if pi != nil && !done {
+		pi.AppendTail(line, warn)
+	}
+}
+
+func (it *poolItem) completePanel(state progress.PanelItemState, result string) {
+	if it == nil || it.pool == nil {
+		return
+	}
+	p := it.pool
+	p.mu.Lock()
+	if it.panelCompleted {
+		p.mu.Unlock()
+		return
+	}
+	it.panelCompleted = true
+	pi := it.panelItem
+	p.mu.Unlock()
+	if pi != nil {
+		pi.Complete(state, result)
+	}
 }
 
 // end marks it ended and prints, in declaration order, every key's lines that may print now.
 func (it *poolItem) end() {
 	p := it.pool
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	it.ended, it.phase = true, ""
 	p.ended++
+	var chunks [][]byte
 	for p.flushed < len(p.items) && p.items[p.flushed].ended {
 		if data := p.items[p.flushed].buf.Bytes(); len(data) > 0 {
-			_, _ = p.line.Write(data)
+			chunks = append(chunks, data)
 		}
 		p.flushed++
 	}
-	p.line.Set(p.renderLocked())
+	panel := p.panel
+	pi := it.panelItem
+	completed := it.panelCompleted
+	started := it.panelStarted
+	if !completed {
+		it.panelCompleted = true
+	}
+	p.mu.Unlock()
+
+	if !completed && pi != nil {
+		switch {
+		case it.stopped():
+			pi.Complete(progress.StateCancelled, "cancelled")
+		case it.refused():
+			pi.Complete(progress.StateCancelled, "skipped")
+		case started:
+			pi.Complete(progress.StateBuilt, "built")
+		default:
+			pi.Complete(progress.StateReused, "reused")
+		}
+	}
+	if panel != nil {
+		for _, data := range chunks {
+			_, _ = panel.Write(data)
+		}
+	}
 }
 
 // context is the pool's interrupt scope's context, which a Ctrl-C cancels; Background outside one.
@@ -616,7 +796,7 @@ func runBuildSlot(req run.BuildSlotRequest, stream io.Writer, color bool) (map[s
 	}
 	if tr := req.Trees; tr != nil {
 		for _, f := range tr.Trees {
-			pool.add(f.Label(), func(it *poolItem) {
+			pool.addFork(f, func(it *poolItem) {
 				d, _ := deliverTree(f, *tr, pool.report, it, color)
 				mu.Lock()
 				defer mu.Unlock()
@@ -663,7 +843,7 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 	missing, packTrees := 0, 0
 	for _, p := range req.Pins {
 		if p.Fork.Patched() {
-			pool.add(p.Fork.Label(), func(it *poolItem) {
+			pool.addFork(p.Fork, func(it *poolItem) {
 				if req.FreshUpdate {
 					noteSkipPatchesFresh(it.stream(), color, p.Fork)
 					after := req.FreshBoundary[p.Fork.Key()]
@@ -689,7 +869,7 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 		if req.FreshUpdate && !p.Fork.IsPackTree() {
 			// A pack-tree program has no upstream to re-resolve: its revision is its staged tree's
 			// digest, so --update builds it as any launch does.
-			pool.add(p.Fork.Label(), func(it *poolItem) {
+			pool.addFork(p.Fork, func(it *poolItem) {
 				delivery := freshPlainPreparationForLaunch(it.pool.ctx, p.Fork, req, it.stream())
 				answer(p.Fork.Bin, delivery)
 			})
@@ -711,13 +891,14 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 		entry, _, missErr := resolveForkBuild(store, p.Fork.Bin, req.Platform, b.selectSource(), p.Commit, b.recipe())
 		if missErr == nil {
 			// A HIT PRINTS NOTHING (BG-D10), a pack-tree program's as a fork's.
+			pool.addReusedFork(p.Fork)
 			answer(p.Fork.Bin, entrypoint.ForkDelivery{Key: entry.Key, Reused: true})
 			continue
 		}
 		if p.Fork.IsPrebuilt() {
 			// THE PREBUILT ARTIFACT (§7): fetched and verified by the host, with no jail and no build
 			// slot; the launch's disclosure line says it once the slot has answered.
-			pool.add(p.Fork.Label(), func(it *poolItem) {
+			pool.addFork(p.Fork, func(it *poolItem) {
 				freshAnswer(fetchPrebuiltForLaunch(b, req.Runtime, it, color))
 			})
 			continue
@@ -727,18 +908,18 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 			if strings.TrimSpace(p.Fork.Build) == "" {
 				// NO BUILD LINE (BG-D5): the host's copy, admitted under the build's lock, with no jail
 				// and no build slot.
-				pool.add(p.Fork.Label(), func(it *poolItem) {
+				pool.addFork(p.Fork, func(it *poolItem) {
 					freshAnswer(copyPackTreeForLaunch(b, req.Runtime, it, color, missErr))
 				})
 				continue
 			}
-			pool.add(p.Fork.Label(), func(it *poolItem) {
+			pool.addFork(p.Fork, func(it *poolItem) {
 				freshAnswer(buildPlainForkForLaunch(b, req.Runtime, pool.report, it, color, missErr))
 			})
 			continue
 		}
 		missing++
-		pool.add(p.Fork.Label(), func(it *poolItem) {
+		pool.addFork(p.Fork, func(it *poolItem) {
 			freshAnswer(buildPlainForkForLaunch(b, req.Runtime, pool.report, it, color, missErr))
 		})
 	}

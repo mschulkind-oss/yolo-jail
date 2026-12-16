@@ -178,7 +178,7 @@ func TestASuccessfulBuildsTerminalCarriesOnlyItsProgressLines(t *testing.T) {
 	for _, l := range strings.Split(strings.TrimSpace(term), "\n") {
 		if !strings.HasPrefix(l, "build extension ") && !strings.HasPrefix(l, "  isolated: ") &&
 			!strings.HasPrefix(l, "built extension ") && !strings.HasPrefix(l, "  its build jail: ") &&
-			!strings.HasPrefix(l, buildPoolLabel) && !strings.HasPrefix(l, "  "+buildPoolLabel) &&
+			!strings.HasPrefix(l, "Builds:") && !strings.HasPrefix(l, "  Builds:") &&
 			!strings.HasPrefix(l, copied) {
 			t.Errorf("the terminal carries a line that is not the build's progress: %q\n%s", l, term)
 		}
@@ -636,16 +636,15 @@ func TestAPoolChecksLockWaitIsShownAndLogged(t *testing.T) {
 	}()
 	<-held
 	stream := &launchStream{}
-	pool := newBuildPool(stream, progress.Config{}, false, t.TempDir(), "podman", 0, 0, &run.ActInterrupt{})
+	pool := newBuildPool(stream, progress.Config{Live: true, Immediate: true, Plain: true, Width: func() int { return 140 }},
+		false, t.TempDir(), "podman", 0, 0, &run.ActInterrupt{})
 	var line string
 	pool.add("fork forkpack/tool", func(it *poolItem) {
 		go func() {
 			defer close(release)
 			deadline := time.Now().Add(eventGuard)
 			for time.Now().Before(deadline) {
-				pool.mu.Lock()
-				line = pool.renderLocked()
-				pool.mu.Unlock()
+				line = stream.terminal()
 				if strings.Contains(line, "to release the check record of") {
 					return
 				}
@@ -760,5 +759,126 @@ func TestPreparationSpanForIncludesExtraAttrs(t *testing.T) {
 	end := events[1]
 	if end.Kind != perf.KindEnd || len(end.Attrs) != 1 || end.Attrs[0].Key != "mode" || end.Attrs[0].Value != "reflink" {
 		t.Fatalf("unexpected end attrs: %+v", end.Attrs)
+	}
+}
+
+func TestBuildReportShortReasonVocabulary(t *testing.T) {
+	fork := packload.Fork{Pack: "pi-fork", Bin: "pi"}
+	tree := packload.Fork{Pack: "goldfish", Bin: "goldfish", Run: "./goldfish"}
+
+	if got := buildMissShortReason(forkBuild{Fork: fork}, &forkBuildMissError{kind: forkBuildMissNoPrior}); got != "first build" {
+		t.Errorf("no-prior shortReason = %q, want %q", got, "first build")
+	}
+	if got := buildMissShortReason(forkBuild{Fork: fork}, &forkBuildMissError{kind: forkBuildMissRevision}); got != "commit changed" {
+		t.Errorf("fork revision shortReason = %q, want %q", got, "commit changed")
+	}
+	if got := buildMissShortReason(forkBuild{Fork: tree}, &forkBuildMissError{kind: forkBuildMissRevision}); got != "tree changed" {
+		t.Errorf("tree revision shortReason = %q, want %q", got, "tree changed")
+	}
+	if got := buildMissShortReason(forkBuild{Fork: fork}, &forkBuildMissError{kind: forkBuildMissRecipe}); got != "recipe changed" {
+		t.Errorf("recipe shortReason = %q, want %q", got, "recipe changed")
+	}
+
+	cases := []struct {
+		why  string
+		want string
+	}{
+		{", upstream moved past the good build v1.0.0", "upstream updated"},
+		{", its patch series digest (a -> b) and build recipe (c -> d) changed since the good build v1.0.0", "patch + recipe changed"},
+		{", its patch series digest changed (a -> b) since the good build v1.0.0", "patch changed"},
+		{", its patch branch commit changed (a -> b) since the good build v1.0.0", "patch changed"},
+		{", its build recipe changed (a -> b) since the good build v1.0.0", "recipe changed"},
+		{", the good build v1.0.0 being gone from the capture store", "cache missing"},
+		{", the first build of it on this machine", "first build"},
+		{" — held at the series' base, which no version of the branch takes the series past", "base build"},
+	}
+	for _, tc := range cases {
+		if got := shortReasonFromWhy(tc.why); got != tc.want {
+			t.Errorf("shortReasonFromWhy(%q) = %q, want %q", tc.why, got, tc.want)
+		}
+	}
+}
+
+func TestBuildReportBootBoilerplateFilteredFromLivePanel(t *testing.T) {
+	sink := &transientSink{}
+	ws := t.TempDir()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	advanceClock := func() {
+		mu.Lock()
+		now = now.Add(time.Second)
+		mu.Unlock()
+	}
+	cfg := progress.Config{
+		Live:      true,
+		Immediate: true,
+		Plain:     true,
+		Width:     func() int { return 100 },
+		Height:    func() int { return 24 },
+		Now:       func() time.Time { mu.Lock(); defer mu.Unlock(); return now },
+	}
+	pool := newBuildPool(sink, cfg, false, ws, "podman", 0, 0, &run.ActInterrupt{})
+	f := packload.Fork{Pack: "pi-fork", Bin: "pi"}
+	var preBootTerm, postBootTerm, buildLogPath string
+	pool.addFork(f, func(it *poolItem) {
+		release, _ := it.build()
+		defer release()
+		r := pool.report.begin(buildStart{
+			fork: f,
+			what: "v1.0.0",
+			why:  ", the first build of it on this machine",
+			line: "npm run build",
+		}, it)
+		buildLogPath = r.logPath
+		s := r.streams()
+		fmt.Fprintln(s.errw, nestedFlakeLine)
+		fmt.Fprintln(s.errw, nestedJailLine)
+		advanceClock()
+		fmt.Fprintln(s.errw, nestedWarning)
+		preBootTerm, _ = sink.halves()
+
+		s.jailReady()
+		fmt.Fprintln(s.out, "⚡ Executing pi")
+		advanceClock()
+		fmt.Fprintln(s.out, jailOutLine)
+		advanceClock()
+		fmt.Fprintln(s.errw, jailErrLine)
+		postBootTerm, _ = sink.halves()
+		r.done("[green]built[/green] " + f.Label())
+	})
+	pool.run()
+
+	// Pre-boot: boilerplate is filtered from live panel, subdued status is shown, tier3 warning passes through.
+	if strings.Contains(preBootTerm, nestedFlakeLine) || strings.Contains(preBootTerm, nestedJailLine) {
+		t.Errorf("pre-boot boilerplate leaked into live panel:\n%s", preBootTerm)
+	}
+	if !strings.Contains(preBootTerm, "booting build jail") {
+		t.Errorf("pre-boot stage missing from live panel:\n%s", preBootTerm)
+	}
+	if !strings.Contains(preBootTerm, nestedWarning) {
+		t.Errorf("tier3 warning was filtered from live panel:\n%s", preBootTerm)
+	}
+
+	// Post-boot: real build output appears unprefixed under header; entrypoint hand-over is skipped.
+	if !strings.Contains(postBootTerm, "    "+jailOutLine) || !strings.Contains(postBootTerm, "    "+jailErrLine) {
+		t.Errorf("post-boot build output missing from live panel:\n%s", postBootTerm)
+	}
+	if strings.Contains(postBootTerm, "⚡ Executing pi") {
+		t.Errorf("entrypoint hand-over noise leaked into live panel:\n%s", postBootTerm)
+	}
+
+	// Logs and disclosures remain verbatim and intact.
+	_, log := sink.halves()
+	if !strings.Contains(log, "build "+f.Label()+": v1.0.0") {
+		t.Errorf("start disclosure missing from log:\n%s", log)
+	}
+	if !strings.Contains(log, "isolated:") {
+		t.Errorf("seal disclosure missing from log:\n%s", log)
+	}
+	buildLog := mustRead(t, buildLogPath)
+	for _, want := range []string{nestedFlakeLine, nestedJailLine, nestedWarning, "⚡ Executing pi", jailOutLine, jailErrLine} {
+		if !strings.Contains(buildLog, want) {
+			t.Errorf("build log missing %q:\n%s", want, buildLog)
+		}
 	}
 }
