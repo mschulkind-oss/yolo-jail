@@ -72,11 +72,12 @@ func TestCheckOnLinuxDoesNotResolveTheSeatbeltSetupToMacosUser(t *testing.T) {
 // TestCheckRefusesTheRemovedKeysNamingTheirSetup: `confinement: "guest"` in a workspace config
 // chooses nothing now (a project cannot choose where its agent runs); check fails it in Merged
 // Configuration naming the setup and the unset, and still reports the launch the selection makes,
-// the OS default, not a macos-user one.
+// the selected container setup (`apple-container-self`), not a macos-user one.
 func TestCheckRefusesTheRemovedKeysNamingTheirSetup(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	got := runCheckOverConfigWith(t, `{"confinement": "guest", "runtime": "podman"}`, true, nil,
 		func(o *Options) {
+			withSetup("apple-container-self")(o)
 			prev := o.Getenv
 			o.Getenv = func(k string) string {
 				if k == "YOLO_VERSION" {

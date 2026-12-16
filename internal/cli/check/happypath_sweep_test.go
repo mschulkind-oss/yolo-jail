@@ -234,6 +234,7 @@ func TestUnansweredProbesNameTheCommandToRun(t *testing.T) {
 	var rt bytes.Buffer
 	opts := baseOptions(t, &rt)
 	opts.IsMacOS = true // the one-shot probes; Linux podman goes through the readiness gate
+	opts.Getenv = setupGetenv("apple-container-self")
 	opts.LookPath = func(name string) (string, bool) { return "/usr/bin/" + name, name == "podman" }
 	opts.sectionContainerRuntime(newReporter(&rt, false))
 	if !strings.Contains(rt.String(), "[FAIL] podman is installed, but yolo could not run it") ||

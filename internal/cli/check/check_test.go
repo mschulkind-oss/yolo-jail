@@ -352,6 +352,9 @@ func TestRuntimeStoppedHintIsActionable(t *testing.T) {
 		var out bytes.Buffer
 		opts := baseOptions(t, &out)
 		opts.IsMacOS = isMacOS
+		if isMacOS {
+			opts.Getenv = setupGetenv("podman-self")
+		}
 		opts.LookPath = func(name string) (string, bool) {
 			if name == "podman" {
 				return "/usr/bin/podman", true
