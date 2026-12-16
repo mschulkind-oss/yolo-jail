@@ -3,7 +3,7 @@ title: "A briefing that knows what this jail may push: computed pack prose"
 date: 2026-12-08
 status: accepted
 stage: DECIDED
-next: "Implement computed briefings from computed-briefings-plan.md"
+next: "Implement remaining computed-briefings tasks (t3-t5) from computed-briefings-plan.md"
 tags: [briefing, packs, derive, lua, broker, grants, git, design]
 summary: "Core supplies approved facts directly; producers see named facts, not full config, and producer failures abort the composition and invoking operation."
 vantage:
@@ -12,9 +12,13 @@ vantage:
 
 # A briefing that knows what this jail may push: computed pack prose
 
-**Status:** 2026-12-08. Nothing built. The three owner rulings (2026-10-27) and two designer
-access-projection decisions (2026-12-08, overturnable by the owner) are recorded. The system
-facts in [§2](#2-what-exists-today) were spot-checked against the current tree.
+**Status:** 2026-12-16 (audited against `73bd4988c`). Tasks `t1` (`5d40ff8b8`, manifest `derive`/`reads`
+declarations and virtual-source governance) and `t2` (`8b86299c6`, isolated Lua briefing producer
+session, `packload.NewBriefingSession`, and `yolo pack lint`/footprint inspection) are built on
+trunk; tasks `t3`–`t5` (approved broker access facts, host/jail composition callers and fatal
+publication, and live `yolo config apply` refresh) remain unbuilt. The three owner rulings
+(2026-10-27) and two designer access-projection decisions (2026-12-08, overturnable by the owner)
+are recorded. The system facts in [§2](#2-what-exists-today) were checked against `73bd4988c`.
 
 > **In short.** A pack's briefing producer reads approved core facts directly through named,
 > declared inputs. Producers see named facts, not the effective config; a pack may later use its
@@ -32,9 +36,9 @@ push.
 through named, declared inputs and composes its Markdown into the pack's section. Core composes
 it at each existing briefing trigger.
 
-**Cost.** A third Lua registration and a second derive caller on the host, plus composition that
-reads the broker's scope files and working set. A producer error aborts that invocation rather
-than delivering incomplete briefing text.
+**Cost.** Another Lua registration on the `yolo` table and another host-side caller of the derive
+VM, plus composition that reads the broker's scope files and working set. A producer error aborts
+that invocation rather than delivering incomplete briefing text.
 
 **Start at [§3](#3-the-proposed-shape)**, then the worked example in
 [§4](#4-worked-example-the-maintainers-finishing-rules).
@@ -103,9 +107,17 @@ before it reads. Four reasons carry it:
 
 ### 2.1 The derive slot
 
-- A pack ships `derive.lua` at its root. It registers `yolo.derive(agent, surface, fn)`, a
-  surface's computed layer, and `yolo.env(agent, fn)`, process environment; `yolo.model_for` is
-  the one helper ([`pack-system.md`](../reference/pack-system.md#the-derive-slot)).
+- A pack ships `derive.lua` at its root. It registers `yolo.derive(agent, surface, fn)` (a
+  surface's computed layer), `yolo.env(agent, fn)` (process environment),
+  `yolo.mcp_auth(...)` and `yolo.mcp_sign_in(...)` (MCP auth and sign-in hooks in
+  [`mcpauth.go`](../../internal/agentcfg/luahook/mcpauth.go) and
+  [`managedmcpsignin.go`](../../internal/agentcfg/luahook/managedmcpsignin.go)), and
+  (landed in `t2`, `8b86299c6`) `yolo.briefing(name, fn)` in
+  [`briefing.go`](../../internal/agentcfg/luahook/briefing.go) (evaluated by
+  [`derivebriefing.go`](../../internal/packload/derivebriefing.go) and inspected by
+  `yolo pack lint`, not yet wired into host or jail composition callers). The helpers on
+  `yolo` are `yolo.model_for`, `yolo.sha256`, and `yolo.canonical_json`
+  ([`pack-system.md`](../reference/pack-system.md#the-derive-slot)).
 - The inputs are **"closed and core-owned: a pack projects from these into its tool's dialect,
   and never invents a new source"**. `DeriveCtx` in
   [`derive.go`](../../internal/agentcfg/luahook/derive.go) enumerates them: provider and profile
@@ -114,9 +126,10 @@ before it reads. Four reasons carry it:
 - The VM is pure-Go gopher-lua with `os`, `io`, `require`, `print` and the random-number
   generator stripped, and a 5-second wall-clock budget (`DefaultTimeout` in
   [`vm.go`](../../internal/agentcfg/luahook/vm.go)).
-- Surface derives run in the jail's entrypoint. The env producer already runs **on the host**,
-  through `packload.AgentEnv` in [`deriveenv.go`](../../internal/packload/deriveenv.go). Host-side
-  pack Lua is not new.
+- Surface derives run in the jail's entrypoint (and on the host during `yolo host apply`).
+  Several callers already run `derive.lua` **on the host** on `luahook.GopherLuaVM`,
+  including `packload.AgentEnv` in [`deriveenv.go`](../../internal/packload/deriveenv.go) and
+  the MCP auth/sign-in and provider-semantic readers. Host-side pack Lua is not new.
 - An unknown `yolo.*` member is a warning on the rendering readers and an error on the host env
   reader, because the set of registrations is a version boundary.
 
@@ -198,7 +211,7 @@ flowchart LR
   launch and at `yolo host apply`, naming the line to add, because without the line there is
   nowhere to say what it reads. Two registrations of one name are a Lua error. `yolo pack lint`
   checks both directions, because it can list a script's registrations without a ctx, as
-  `yolo config ls` already does.
+  `yolo surface ls` already does.
 - **Placement.** The output takes the slot `briefing/<name>.md` would take in the pack's
   byte-wise order, so the author decides where it sits among the pack's files by naming it. A real
   `briefing/<name>.md` beside a producer of the same name is refused, naming both. It never sits
@@ -253,7 +266,7 @@ Rules:
   deduplicates the resulting repository identities. `ctx.access.<source>.remotes[name]` is exposed
   if and only if all approved URLs for `name` normalize to a single repository identity (for
   example, an HTTPS `url` and an SSH `pushurl` pointing to the same `github.com/o/r`). When a
-  remote's approved URLs normalize to two or more distinct identities — or none — that remote
+  remote's approved URLs normalize to two or more distinct identities (or none), that remote
   name is omitted from `remotes` rather than silently choosing fetch or push precedence, while
   every concrete approved repository identity remains in `repos`.
 - **Concept names, not config names.** `push_new_branches` and `push_branches` survive the
@@ -428,8 +441,9 @@ No `if` reaches the agent: each one reads a single instruction.
   and its `reads` line is listed by `yolo pack lint` and `yolo pack footprint`. No new launch
   disclosure: no credential crosses, so the launch's trust-boundary banners have nothing new to
   say.
-- **Host-side execution.** A third-party `derive.lua` already runs on the host for `yolo.env`.
-  The producer adds a second host caller of the same VM.
+- **Host-side execution.** A third-party `derive.lua` already runs on the host on
+  `luahook.GopherLuaVM` (for `yolo.env`, MCP auth/sign-in hooks, provider-semantic derives, and
+  `yolo host apply`). The producer adds another host caller of the same VM.
 - **Determinism.** The same ctx gives the same bytes, under the existing rules: randomness is
   stripped, and the `tostring` reference gap is [OQ-DR1](../reference/pack-system.md#oq-dr1)'s,
   not re-decided here. The access table's lists are sorted.
@@ -505,8 +519,8 @@ No `if` reaches the agent: each one reads a single instruction.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="OQ-CB1"></a>[OQ-CB1](#decision-ledger) | Core supplies approved facts directly through named, declared reads; no pack-published proxy API | 2026-10-27 | [§3.2 What a producer reads](#32-what-a-producer-reads) | — |
-| <a id="OQ-CB2"></a>[OQ-CB2](#decision-ledger) | Producers receive named facts, not the whole effective config; pack-owned typed settings may be added when a real need appears | 2026-10-27 | [§3.2 What a producer reads](#32-what-a-producer-reads) | — |
-| <a id="OQ-CB3"></a>[OQ-CB3](#decision-ledger) | Producer Lua error, timeout, invalid return, or oversized return is fatal to its composition and invoking operation; no stale, partial, or fallback briefing is delivered | 2026-10-27 | [§3.6 Failure modes](#36-failure-modes) | — |
-| <a id="OQ-CBP1"></a>[OQ-CBP1](#decision-ledger) | *(Designer decision; owner may overturn)* Remote-name projection uses normalized unanimity: expose `remotes[name]` only when all approved URLs for `name` normalize via `gitproto.Identity` to one repository identity; omit ambiguous remote names from `remotes` while keeping all concrete approved identities in `repos` | 2026-12-08 | [§3.2 What a producer reads](#32-what-a-producer-reads) | — |
-| <a id="OQ-CBP2"></a>[OQ-CBP2](#decision-ledger) | *(Designer decision; owner may overturn)* Outside the explicit attach unreadable-scope exception, access snapshot, scope-discovery, and working-store read failures are fatal to the invoking composition and operation; never publish incomplete facts | 2026-12-08 | [§3.6 Failure modes](#36-failure-modes) | — |
+| <a id="OQ-CB1"></a>[OQ-CB1](#decision-ledger) | Core supplies approved facts directly through named, declared reads; no pack-published proxy API | 2026-10-27 | [§3.2 What a producer reads](#32-what-a-producer-reads) | Partial (`t1` `5d40ff8b8`, `t2` `8b86299c6`; `t3`–`t5` pending) |
+| <a id="OQ-CB2"></a>[OQ-CB2](#decision-ledger) | Producers receive named facts, not the whole effective config; pack-owned typed settings may be added when a real need appears | 2026-10-27 | [§3.2 What a producer reads](#32-what-a-producer-reads) | Partial (`t2` `8b86299c6`; `t3`–`t5` pending) |
+| <a id="OQ-CB3"></a>[OQ-CB3](#decision-ledger) | Producer Lua error, timeout, invalid return, or oversized return is fatal to its composition and invoking operation; no stale, partial, or fallback briefing is delivered | 2026-10-27 | [§3.6 Failure modes](#36-failure-modes) | Partial (`t2` `8b86299c6`; `t4`–`t5` pending) |
+| <a id="OQ-CBP1"></a>[OQ-CBP1](#decision-ledger) | *(Designer decision; owner may overturn)* Remote-name projection uses normalized unanimity: expose `remotes[name]` only when all approved URLs for `name` normalize via `gitproto.Identity` to one repository identity; omit ambiguous remote names from `remotes` while keeping all concrete approved identities in `repos` | 2026-12-08 | [§3.2 What a producer reads](#32-what-a-producer-reads) | Pending (`t3`) |
+| <a id="OQ-CBP2"></a>[OQ-CBP2](#decision-ledger) | *(Designer decision; owner may overturn)* Outside the explicit attach unreadable-scope exception, access snapshot, scope-discovery, and working-store read failures are fatal to the invoking composition and operation; never publish incomplete facts | 2026-12-08 | [§3.6 Failure modes](#36-failure-modes) | Pending (`t3`–`t5`) |

@@ -4,29 +4,29 @@ date: 2026-12-08
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Materialize and verify the specified operation controls in an authorized implementation lane"
+next: "Implement remaining tasks t3 (approved broker access facts), t4 (composition callers and fatal publication), and t5 (live scope refresh and delivery); t1 (5d40ff8b8) and t2 (8b86299c6) are landed"
 depends-on:
   - computed-briefings.md
   - ../reference/pack-system.md
   - ../reference/config/rulings.md
 tags: [briefing, packs, derive, plan]
-summary: "Current callers, exclusive component fences, proposed interfaces, and remaining API contracts for computed briefings; no implementation authorized from this document yet."
+summary: "Current callers, exclusive component fences, landed vs. proposed interfaces, and remaining API contracts for computed briefings; t1 (5d40ff8b8) and t2 (8b86299c6) are landed on trunk, and t3–t5 remain."
 vantage:
   status-chip: true
 ---
 
 # Computed briefings: current-tree implementation handoff
 
-**Status:** 2026-10-28. Written against `c7b58bc5a2484793049d555b5a3e46b08f827241`
-(tree `36fd267f1fbcef31fd617bca973d403cc7aefde9`); runtime source and build inputs are
-unchanged from `e02bb526bc5b4d59fa5ba7293163cdee44f3ff78`. The accepted design and prior
-handoff were read in full. The three printed baseline red controls below were observed by the
-prior planner using temporary tests, then removed; this continuation ran no software tests or
-mutation probes. Exact operation fixtures, assertions and deletion controls are now specified
-as **unexecuted test recipes**, not runtime evidence. The two observable access-projection
+**Status:** 2026-12-16 (audited against `73bd4988c`). Tasks `t1` (`5d40ff8b8`, manifest
+`derive`/`reads` declarations and virtual-source governance) and `t2` (`8b86299c6`, isolated
+Lua briefing producer session, `packload.NewBriefingSession`, `packload.BriefingCtxFor`, and
+`yolo pack lint`/footprint inspection) are **built on trunk**. Tasks `t3` (approved broker
+access facts and snapshots), `t4` (host/jail composition callers, keeper handoff, and fatal
+publication), and `t5` (live `yolo config apply` refresh and delivery) remain unbuilt; their
+caller line references and operation controls below are refreshed against `73bd4988c` and
+remain **unexecuted test recipes**, not runtime evidence. The two observable access-projection
 decisions ([OQ-CBP1](computed-briefings.md#OQ-CBP1) and [OQ-CBP2](computed-briefings.md#OQ-CBP2))
-are settled in the design as designer decisions (overturnable by the owner). This is not a
-ready-to-build claim or authorization to implement.
+are settled in the design as designer decisions (overturnable by the owner).
 
 **Design:** [computed briefings](computed-briefings.md). **Precedence:** the design wins on
 behavior; the tree wins on cosmetic facts; the plan is advice and is the first thing to be wrong.
@@ -60,10 +60,10 @@ name overlapping source/API work, not a universal wait for a green base:
 
 | Prerequisite | Needed by | Exact handoff |
 | :--- | :--- | :--- |
-| Manifest reader/producer representation from [pack manifests](../reference/pack-system.md#grouped-pack-toml) | Unit A | Confirm the landed `Contribution` fields and grouped `[[briefing]]` lowering; reserve `derive` and `reads` without reusing a surface-producer DTO. Current base has neither field. |
-| Approved carrier from [readable config plan](../reference/config/rulings.md#how-it-was-built) | Unit C | Transfer raw approved remote names, scope form, repositories, grants, and effective grant-kind eligibility without parsing display labels or rereading requested workspace config. Current predecessor is `ScopeCheck` → `Options.approvedScopes` / `approvedGrants`. |
-| Existing scope/keeper version contracts | Units C–E | Specify backward reads and keeper transport before adding remote-name facts; no credential, host path, or new grant may enter Lua. |
-| Verified red tests at actual callers | Every build unit | Three printed baseline probes were observed as described below; operation recipes below are specified but not materialized or verified. Materialize permanent tests only in an authorized implementation lane and record actual red output before changing production. |
+| Manifest reader/producer representation from [pack manifests](../reference/pack-system.md#grouped-pack-toml) | Unit A *(landed `5d40ff8b8`)* | Landed in `t1`: `packdecl.Contribution` now carries `Derive` and `Reads` with grouped `[[briefing]]` TOML/JSON parity and virtual-source governance in `packload`. |
+| Approved carrier from [readable config plan](../reference/config/rulings.md#how-it-was-built) | Unit C (`t3`) | Transfer raw approved remote names, scope form, repositories, grants, and effective grant-kind eligibility without parsing display labels or rereading requested workspace config. Current predecessor is `ScopeCheck` → `Options.approvedScopes` / `approvedGrants`. |
+| Existing scope/keeper version contracts | Units C–E (`t3`–`t5`) | Specify backward reads and keeper transport before adding remote-name facts; no credential, host path, or new grant may enter Lua. |
+| Verified red tests at actual callers | Remaining build units (`t3`–`t5`) | Unit A (`5d40ff8b8`) and Unit B (`8b86299c6`) unit tests are landed; operation recipes for `t3`–`t5` below are specified but not materialized or verified. Materialize permanent tests in each authorized implementation lane and record actual red output before changing production. |
 
 Explicit historical lookup: `d8ed0c9dd` was inspected with `git show` only. Its
 `readablescope.go` introduces `readableScopeCheck` and `scopeCheckFromReadable`; it still
@@ -79,12 +79,12 @@ alongside its component. Shared files have an ordered owner, never two concurren
 
 | Unit / owner | Paths | Change |
 | :--- | :--- | :--- |
-| A — manifest and governance | [`internal/packdecl/contributes.go`](../../internal/packdecl/contributes.go), [`packdecl.go`](../../internal/packdecl/packdecl.go), [`toml.go`](../../internal/packdecl/toml.go) | Declare and validate producer/read fields, source identity, duplicate rules, strict/tolerant decoding and TOML locations. |
-| A | [`internal/packload/governance.go`](../../internal/packload/governance.go), [`mergedest.go`](../../internal/packload/mergedest.go) | Describe a virtual producer source without reading it as a file or assigning it remainder governance; make it count as content for destination resolution. |
-| A | New `internal/packdecl/briefingderive_test.go`, `internal/packload/briefingderive_test.go` | JSON/TOML parity, backward reads, routing and real-file collision controls. |
-| B — Lua registration and evaluation | [`internal/agentcfg/luahook/derive.go`](../../internal/agentcfg/luahook/derive.go), [`vm.go`](../../internal/agentcfg/luahook/vm.go), new `briefing.go`, `briefing_test.go` in that package | Register the separate producer space and expose a narrow context/evaluator using the existing sandbox. |
-| B | New `internal/packload/derivebriefing.go`, `derivebriefing_test.go`; [`deriveenv.go`](../../internal/packload/deriveenv.go) only for shared script-loading/error handling | Strict producer pairing, one session per pack/batch, named-source filtering, contextual diagnostics. Do not hydrate provider credentials for this path. |
-| B, after A | [`internal/cli/pack.go`](../../internal/cli/pack.go), new `internal/cli/packbriefingderive_test.go` | Lint both pairing directions and list deliveries/reads; footprint must disclose reads too. |
+| A (manifest and governance, built `5d40ff8b8`) | [`internal/packdecl/contributes.go`](../../internal/packdecl/contributes.go), [`instructions.go`](../../internal/packdecl/instructions.go), [`skew.go`](../../internal/packdecl/skew.go) | Landed: producer/read fields, source identity, duplicate rules, strict/tolerant decoding and TOML locations. |
+| A *(built `5d40ff8b8`)* | [`internal/packload/governance.go`](../../internal/packload/governance.go), [`mergedest.go`](../../internal/packload/mergedest.go) | Landed: virtual producer source governance without reading it as a file or assigning remainder governance; counts as content for destination resolution. |
+| A *(built `5d40ff8b8`)* | [`internal/packdecl/briefingderive_test.go`](../../internal/packdecl/briefingderive_test.go), [`internal/packload/briefingderive_test.go`](../../internal/packload/briefingderive_test.go) | Landed: JSON/TOML parity, backward reads, routing and real-file collision controls. |
+| B (Lua registration and evaluation, built `8b86299c6`) | [`internal/agentcfg/luahook/derive.go`](../../internal/agentcfg/luahook/derive.go), [`briefing.go`](../../internal/agentcfg/luahook/briefing.go), [`briefing_test.go`](../../internal/agentcfg/luahook/briefing_test.go) | Landed: separate producer namespace and narrow `BriefingCtx`/`BriefingSession` evaluator using the existing sandbox. |
+| B *(built `8b86299c6`)* | [`internal/packload/derivebriefing.go`](../../internal/packload/derivebriefing.go), [`derivebriefing_test.go`](../../internal/packload/derivebriefing_test.go), [`footprint.go`](../../internal/packload/footprint.go) | Landed: strict producer pairing, one session per pack/batch, named-source filtering, contextual diagnostics, footprint disclosure. |
+| B *(built `8b86299c6`)* | [`internal/cli/pack.go`](../../internal/cli/pack.go), [`internal/cli/packbriefingderive_test.go`](../../internal/cli/packbriefingderive_test.go) | Landed: lint both pairing directions and list deliveries/reads. |
 | C — applied access facts | [`internal/config/scopeapproval.go`](../../internal/config/scopeapproval.go), [`internal/cli/run/brokeredscope.go`](../../internal/cli/run/brokeredscope.go), [`keeperplan.go`](../../internal/cli/run/keeperplan.go), [`keeper.go`](../../internal/cli/run/keeper.go) | Preserve the gate-approved carrier into launch and keeper, not display-label parsing. Coordinate carrier hunks with the config owner before writing. |
 | C | [`internal/brokerscope/file.go`](../../internal/brokerscope/file.go), [`live.go`](../../internal/brokerscope/live.go), [`internal/brokerstore/working.go`](../../internal/brokerstore/working.go); new tests in their packages | Applied remote-name persistence, explicit read diagnostics, bounded locked snapshots and backward reads. |
 | C | New `internal/cli/run/briefingaccess.go`, `briefingaccess_test.go`; [`loopholesruntime.go`](../../internal/cli/run/loopholesruntime.go) | Build core-owned facts from approved/live scope and actual start disposition, using the contracts below. |
@@ -126,9 +126,9 @@ broker enforces. Reading already-approved core facts cannot widen authority.
 
 | Event / current caller | Current facts and ordering | Required connection |
 | :--- | :--- | :--- |
-| Fresh container: `runContainer` → refresh at `run.go:2289` | Refresh happens before `keeperPlanFor` / keeper spawn. Keeper receives `ApprovedScopes` and `ApprovedGrants`, then starts services and writes scope files. | Planned candidates are not actual running brokers. Carry the final placement/start result back to composition before agent delivery; contract C2 below is required. |
-| macos-user: `Run` arm → `startLoopholesDisclosed` at `run.go:820`, refresh at `:1109` | Services start before refresh; fresh gate result belongs to this invocation. No attach. | Use returned handles/refusal disposition, and unwind owned services on fatal composition before bootstrap/agent startup. Do not apply the container ordering here. |
-| Attach: `attachExisting` at `run.go:2938` → refresh at `:3140`, or `refreshLegacyJailBriefings` | `runningJailPackView` supplies the running pack tree; authenticated `readMechanicsApplied` supplies applied body/extra/workspace-skills facts. Current requested cfg is still an argument. | Access facts come from live scopes/liveness, not that cfg. Both normal and legacy refresh paths must evaluate producers or abort; no compatibility fallback for producer failure. |
+| Fresh container: `runContainer` → refresh at `run.go:3168`, `keeperPlanFor` at `run.go:3447` | Refresh happens before `keeperPlanFor` / keeper spawn. Keeper receives `ApprovedScopes` and `ApprovedGrants`, then starts services and writes scope files. | Planned candidates are not actual running brokers. Carry the final placement/start result back to composition before agent delivery; contract C2 below is required. |
+| macos-user: `Run` arm → `startLoopholesDisclosed` at `run.go:1114`, refresh at `:1416` | Services start before refresh; fresh gate result belongs to this invocation. No attach. | Use returned handles/refusal disposition, and unwind owned services on fatal composition before bootstrap/agent startup. Do not apply the container ordering here. |
+| Attach: `attachExisting` at `run.go:4041` → refresh at `:4395`, or `refreshLegacyJailBriefings` at `:4405` | `runningJailPackView` supplies the running pack tree; authenticated `readMechanicsApplied` supplies applied body/extra/workspace-skills facts. Current requested cfg is still an argument. | Access facts come from live scopes/liveness, not that cfg. Both normal and legacy refresh paths must evaluate producers or abort; no compatibility fallback for producer failure. |
 | Host: CLI `applyHostBriefings` → `ComposeHostBriefingsFor` then `RenderHostBriefings` | Composition currently returns no error and is repeated for reporting/rendering. Host has no broker; files are machine-wide. | Evaluate once into a batch; propagate error through report/render and the actual host command. Every declared source is false with the host reason, not a workspace grant query. |
 | Live apply: `configApply` → `liveApply` → `runApplySteps` → `applyStep(changeScope)` | `holdLaunchLock` surrounds the prompt and apply. Each file is replaced independently via `replaceScopeReposSeam`; folded keys and mechanics are updated after steps. | One refresh after successful scope mutations, using applied files and running packs, not all desired changes. An error is fatal even when approval/some scopes already changed. |
 
@@ -221,11 +221,12 @@ read semantics in the broker; do not turn legacy widening into new producer-gran
 ### C2 — actual broker start result across the keeper
 
 **Proposed engineering contract, owned by D after C's carrier:** final container composition
-runs inside `keeper.run`, after `startPlannedLoopholes` and its refusal check, before
-`startJailMain`. Current `keeper.go:421–470` has this exact pre-container interval and already
-holds the transferred launch lock; `unwindUnstarted(1)` unwinds owned handles without starting
-a container. No new fact-return frame is necessary: the keeper publishes the final batch
-itself and relays diagnostics through existing stderr frames.
+runs inside `keeper.run`, after `startPlannedLoopholes` (`keeper.go:560`) and its refusal check
+(`keeper.go:584–591`), before container creation (`startMCPCallbackAttempt` at `keeper.go:638`,
+which invokes `keeperStartJailMain` / `startJailMain`). Current `keeper.go:560–645` has this
+exact pre-container interval and already holds the transferred launch lock; `unwindUnstarted(1)`
+unwinds owned handles without starting a container. No new fact-return frame is necessary: the
+keeper publishes the final batch itself and relays diagnostics through existing stderr frames.
 
 Parent preparation remains responsible for skills/mount-source directory preparation and
 secret-free applied body inputs, but must not evaluate/publish computed briefing text there.
@@ -306,19 +307,19 @@ complete.
 
 ### C4 — error-bearing batch composition
 
-**Proposed engineering contract, owned by B/D:**
+**Engineering contract (B's half landed in `8b86299c6`; D's half proposed for `t4`):**
 
 ```go
-// luahook: separate from DeriveCtx.
+// luahook (landed in internal/agentcfg/luahook/briefing.go): separate from DeriveCtx.
 type BriefingCtx struct { Notch, Agent string; Access map[string]BriefingAccess }
 type BriefingSession interface {
     Registrations() []string
     Eval(name string, ctx BriefingCtx) (string, error)
     Close()
 }
-// packload: bindings retain source key, governor, audience and virtual Rel.
+// packload (landed in internal/packload/derivebriefing.go):
 func NewBriefingSession(p *Pack) (luahook.BriefingSession, error)
-// entrypoint: the same prepared destinations feed reporting and publication.
+// entrypoint (proposed for t4): the same prepared destinations feed reporting and publication.
 func ComposeHostBriefingBatch(packs []*packload.Pack, home string, req HostBriefingRequest) ([]HostBriefingDestination, error)
 ```
 
@@ -450,9 +451,11 @@ cannot pass merely because the decoder refuses the new field. Unit A separately 
 decoder. Imports are `encoding/json`, `os`, `path/filepath`, `strings`, `testing`, and the
 existing fixture package imports shown by each body.
 
-### Declaration control — Unit A
+### Declaration control: Unit A *(landed `5d40ff8b8`)*
 
-New test in package `packdecl`; full test body:
+Landed in [`internal/packdecl/briefingderive_test.go`](../../internal/packdecl/briefingderive_test.go)
+and [`internal/packload/briefingderive_test.go`](../../internal/packload/briefingderive_test.go);
+original baseline red body preserved for reference:
 
 ```go
 func TestDecodeAcceptsDeclaredBriefingProducer(t *testing.T) {
@@ -597,38 +600,39 @@ func ReplaceAccessScopeContext(ctx context.Context, path string, before File,
     repos []string, grants []Grant, remotes []ApprovedRemote) error
 ```
 
-- **Parent D**, [fresh preparation](../../internal/cli/run/run.go#L2274-L2314) and
-  [refresh](../../internal/cli/run/prepare.go#L409-L439): split skills/directory/mount-anchor
+- **Parent D**, [fresh preparation](../../internal/cli/run/run.go#L3155-L3195) and
+  [refresh](../../internal/cli/run/prepare.go#L530-L568): split skills/directory/mount-anchor
   preparation from composition/publication. Freeze applied base/extra/provenance/identity and
   gate-approved carrier into the request; no producer evaluation, destination overwrite or
   handoff consumption at the old parent refresh point. Preserve static-only requests and
   `WriteBriefing` inode behavior. `stagePacks` only stages source, never computed text.
-- **Keeper D**, [service-start interval](../../internal/cli/run/keeper.go#L421-L477): after
+- **Keeper D**, [service-start interval](../../internal/cli/run/keeper.go#L555-L645): after
   `startPlannedLoopholes` and refusal handling, and only in the container arm, load the
   transferred `PackTree`, project actual successful handles, compose all destinations, publish,
-  then materialize Apple Container delivery before `startJailMain`. Propagate failure through
-  existing stderr/exit frames and `unwindUnstarted(1)`; do not move the native `holdKey` arm into
-  container composition. Retain `endedBeforeTheContainer` and service-watch semantics.
-- **C disposition**, [start loop](../../internal/cli/run/loopholesruntime.go#L420-L598) and
-  [scope write](../../internal/cli/run/brokeredscope.go#L84-L143): carry per-source refusal
+  then materialize Apple Container delivery before `startMCPCallbackAttempt` (which invokes
+  `keeperStartJailMain` / `startJailMain`). Propagate failure through existing stderr/exit frames
+  and `unwindUnstarted(1)`; do not move the native `holdKey` arm into container composition.
+  Retain `endedBeforeTheContainer` and service-watch semantics.
+- **C disposition**, [start loop](../../internal/cli/run/loopholesruntime.go#L545-L660) and
+  [scope write](../../internal/cli/run/brokeredscope.go#L152-L350): carry per-source refusal
   reasons from actual placement/scope/start results alongside handles. Extend C2's proposed
   projector with these results; `handles` alone gives absence, not its reason. Successful handle
   + matching approved source + successful scope write is running; candidate/declaration alone
   is not. A later live snapshot uses scope identity and broker liveness, not yesterday's handle.
-- **Host D**, [CLI kind](../../internal/cli/applyhostbriefings.go#L260-L289) and
-  [outer caller](../../internal/cli/apply.go#L941-L945): make `ComposeHostBriefingBatch` return
+- **Host D**, [CLI kind](../../internal/cli/applyhostbriefings.go#L273-L295) and
+  [outer caller](../../internal/cli/apply.go#L1114-L1120): make `ComposeHostBriefingBatch` return
   an error; add proposed `RenderHostBriefingBatch(batch []HostBriefingDestination, home string,
   req HostBriefingRequest, observe bool) ([]HostRenderResult, error)`. Report/render share the
   batch. Composition error stops this briefing kind before render/prune/ownership-save and
   contributes rc 1 to `applyHostSurveyed`. Preserve prior adoption/migration and unrelated kind
   outcomes; this is not a whole-host-apply rollback. A migration that changes inputs requires a
   new batch of those inputs, not a second evaluation merely for reporting.
-- **Attach D**, [actual caller](../../internal/cli/run/run.go#L3130-L3169): both
+- **Attach D**, [actual caller](../../internal/cli/run/run.go#L4381-L4415): both
   `refreshJailBriefings` and `refreshLegacyJailBriefings` use running-tree producers and the same
   live access projection. Authenticated applied mechanics decides body/extra when available;
   its legacy absence must not suppress producers. Producer failure propagates before exec,
   discards only this entry's unused tree, releases locks and does not stop the live jail.
-- **E per-file result**, [scope loop](../../internal/cli/run/liveapply.go#L502-L539): a single
+- **E per-file result**, [scope loop](../../internal/cli/run/liveapply.go#L567-L598): a single
   `changeScope` can replace file 1 and fail file 2. Track each successful replacement at the
   loop, not only a successful whole step. Proposed `applyStep` returns `(scopeFilesChanged bool,
   err error)`; other step kinds return false. C's additive `ReplaceAccessScopeContext` writes approved
@@ -639,8 +643,8 @@ func ReplaceAccessScopeContext(ctx context.Context, path string, before File,
   and updates mechanics, then refreshes once if any scope file changed, even when the scope
   step is pending. Read back applied files, never desired grants for failed files. Extend
   proposed `applyExecution` with `ScopeFilesChanged bool`; its `BriefingErr` stays separate.
-- **E error propagation**, [liveApply](../../internal/cli/run/liveapply.go#L269-L295) and
-  [applyAtAttach](../../internal/cli/run/liveapply.go#L588-L608): proposed internal
+- **E error propagation**, [liveApply](../../internal/cli/run/liveapply.go#L230-L335) and
+  [applyAtAttach](../../internal/cli/run/liveapply.go#L707-L722): proposed internal
   `liveApplyExecution(cfg, rt, cname, envLines, mode) (rc int, briefingErr error)` shares the
   existing gate/result reporting. Keep `liveApply(...) int` as the command wrapper; `configApply`
   receives rc 1 on `BriefingErr`, overriding pending rc 3. `applyAtAttach(...) error` returns only
@@ -854,8 +858,8 @@ briefing writes; do not claim observation successfully previewed broken computed
 ### Config apply: partial file success then fatal briefing — E
 
 Permanent file: new `internal/cli/run/liveapplybriefing_test.go`. Reuse
-[`applyFixture`](../../internal/cli/run/liveapply_test.go#L45-L111), `answer`, `swapSeam`,
-and gate/scope setup in [`TestConfigApplyReplacesGrants`](../../internal/cli/run/liveapply_test.go#L840-L884).
+[`applyFixture`](../../internal/cli/run/liveapply_test.go#L44-L110), `answer`, `swapSeam`,
+and gate/scope setup in [`TestConfigApplyReplacesGrants`](../../internal/cli/run/liveapply_test.go#L918-L961).
 Install a temporary selected brokered pack via the normal config reader (the older raw
 `SetPackModules` fixture alone is insufficient for `configApply` reload). Runtime answers a
 known running jail and frozen tags/mechanics. Two real temporary version-1 scope files A/B
@@ -958,6 +962,7 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 ### Task t1: Declarations and virtual-source governance
 
+- **Status:** Built (`5d40ff8b8`)
 - **Seat:** build
 - **After:** none
 - **Waits on questions:** none
@@ -984,6 +989,7 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 ### Task t2: Narrow Lua producer and inspection
 
+- **Status:** Built (`8b86299c6`)
 - **Seat:** build
 - **After:** t1
 - **Waits on questions:** none
@@ -1181,22 +1187,25 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 ## Readiness closure
 
-The current source confirms the feature gap: `Contribution` has no briefing `derive`/`reads`,
-`newDeriveSession` registers derive/env/model helper but no briefing producer, and production
-refresh/render never evaluate one. The old seed's static map did not cover the keeper boundary,
-applied remote-name carrier, live kind eligibility, or incremental-publication failure.
+Audited against `73bd4988c`: `t1` (`5d40ff8b8`) landed `packdecl.Contribution.Derive`/`Reads`
+and virtual-source governance in `packload`; `t2` (`8b86299c6`) landed
+`luahook.BriefingSession`, `packload.NewBriefingSession`, `packload.BriefingCtxFor`, and
+`yolo pack lint`/footprint support. The remaining feature gap is `t3` (approved broker access
+carrier, snapshots, and source-universe validation), `t4` (host/jail/keeper composition callers
+and fatal publication), and `t5` (live `yolo config apply` refresh). The old seed's static map
+did not cover the keeper boundary, applied remote-name carrier, live kind eligibility, or
+incremental-publication failure.
 
 The two observable access-projection decisions ([OQ-CBP1](computed-briefings.md#OQ-CBP1) and
-[OQ-CBP2](computed-briefings.md#OQ-CBP2)) are now recorded in the behavioral authority. This
-plan supplies [precise operation recipes](#operationcaller-regression-recipes),
-not executed closure. In the first separately authorized responsible unit, materialize its
-interface, fixtures and permanent tests; record expected behavioral RED before implementing
-that caller. After green, run the specified production-call deletion controls and restore
-source. Neither absent feature APIs nor unexecuted deletion controls are global prerequisites
-to beginning that unit. The prior planner observed the three baseline red bodies on unchanged
-production source; the current continuation ran no tests. Operation abort/lock/keeper/live-apply
-recipes remain unexecuted. The proposed C1–C5/live-apply APIs are implementation deliverables,
-not admission gates. All three original owner product rulings stay closed. Independent docs-only
+[OQ-CBP2](computed-briefings.md#OQ-CBP2)) are recorded in the behavioral authority. This plan
+supplies [precise operation recipes](#operationcaller-regression-recipes) for the remaining
+units (`t3`–`t5`), not executed closure. In each remaining unit, materialize its interface,
+fixtures and permanent tests; record expected behavioral RED before implementing that caller.
+After green, run the specified production-call deletion controls and restore source. Neither
+absent feature APIs nor unexecuted deletion controls are global prerequisites to beginning that
+unit. Operation abort/lock/keeper/live-apply recipes remain unexecuted. The proposed
+C1–C3/C5, D's half of C4, and live-apply APIs are implementation deliverables, not admission
+gates. All three original owner product rulings stay closed. Independent docs-only
 review may be explicitly skipped for this planning change; neither that skip nor targeted
 render/link checks is equivalent to a HIGH code review or the separately requested
 whole-document review.
