@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/nofollow"
@@ -123,6 +124,10 @@ func SyncOwnedLinks(src, dst string, links map[string]string) (bool, error) {
 			if err := root.RemoveAll(e.rel); err != nil {
 				return changed, err
 			}
+			// RemoveAll already deleted every descendant on disk; drop them
+			// from current so stale cleanup never traverses through the file
+			// or symlink that replaces this directory.
+			pruneSubtree(current, e.rel)
 		}
 		if e.kind == nofollow.Dir {
 			if exists && have.kind != nofollow.Dir {
@@ -169,13 +174,41 @@ func SyncOwnedLinks(src, dst string, links map[string]string) (bool, error) {
 		changed = true
 	}
 	// Stale entries are removed by name without following their links.
+	// Remove shallowest first and drop pruned subtrees so we never traverse
+	// into an already-removed ancestor or a symlinked parent.
+	stale := make([]string, 0, len(current))
 	for rel := range current {
 		if !desired[rel] {
-			if err := root.RemoveAll(rel); err != nil {
-				return changed, err
-			}
-			changed = true
+			stale = append(stale, rel)
 		}
 	}
+	sort.Slice(stale, func(i, j int) bool {
+		di := strings.Count(stale[i], string(filepath.Separator))
+		dj := strings.Count(stale[j], string(filepath.Separator))
+		if di != dj {
+			return di < dj
+		}
+		return stale[i] < stale[j]
+	})
+	for _, rel := range stale {
+		if _, ok := current[rel]; !ok {
+			continue
+		}
+		if err := root.RemoveAll(rel); err != nil {
+			return changed, err
+		}
+		pruneSubtree(current, rel)
+		changed = true
+	}
 	return changed, nil
+}
+
+func pruneSubtree(entries map[string]ownedEntry, dir string) {
+	delete(entries, dir)
+	prefix := dir + string(filepath.Separator)
+	for rel := range entries {
+		if strings.HasPrefix(rel, prefix) {
+			delete(entries, rel)
+		}
+	}
 }
