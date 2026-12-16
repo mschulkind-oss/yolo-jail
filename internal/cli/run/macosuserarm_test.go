@@ -264,9 +264,25 @@ func TestASetupQuitIsAbsorbed(t *testing.T) {
 	}
 }
 
+// awaitSession waits for the arm to enter macosUserSession (RunSession's onStart callback),
+// closing the race where a fast child writes its ready marker before onStart flips arm.phase.
+func awaitSession(t *testing.T, arm *MacosUserArm) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(2 * time.Millisecond) {
+		arm.mu.Lock()
+		inSession := arm.phase == macosUserSession
+		arm.mu.Unlock()
+		if inSession {
+			return
+		}
+	}
+	t.Fatal("the arm never entered macosUserSession")
+}
+
 // SESSION: SIGINT and SIGQUIT are absorbed (the terminal gives them to the command's group itself),
 // SIGTERM is forwarded, and the runner returns the command's own status.
 func TestTheSessionForwardsTerminateAbsorbsInterruptAndReturnsTheCommandsStatus(t *testing.T) {
+	nixchildren.Isolate(t)
 	keepAlive(t, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)
 	log := perf.New(nil)
 	arm, _ := installArm(t, log)
@@ -274,6 +290,7 @@ func TestTheSessionForwardsTerminateAbsorbsInterruptAndReturnsTheCommandsStatus(
 	seen, ready := filepath.Join(marks, "seen"), filepath.Join(marks, "ready")
 	go func() {
 		awaitFile(t, ready)
+		awaitSession(t, arm)
 		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
 		_ = syscall.Kill(os.Getpid(), syscall.SIGQUIT)
 		time.Sleep(200 * time.Millisecond)
@@ -302,6 +319,7 @@ func TestTheSessionForwardsTerminateAbsorbsInterruptAndReturnsTheCommandsStatus(
 // TEARDOWN: once the command has exited, a signal is absorbed — the teardown under way finishes —
 // and it does not mark the launch as ending.
 func TestTheTeardownAbsorbsALateSignal(t *testing.T) {
+	nixchildren.Isolate(t)
 	keepAlive(t, syscall.SIGTERM)
 	arm, notices := installArm(t, nil)
 	if rc := arm.RunSession([]string{"sh", "-c", "exit 5"}); rc != 5 {
