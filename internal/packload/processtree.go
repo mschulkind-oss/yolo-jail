@@ -102,7 +102,7 @@ func createProcessTreeLocked() error {
 		if err != nil {
 			return err
 		}
-		sweepDeadFallbacks(parent, time.Now())
+		sweepAllFallbackDirs(time.Now())
 	}
 	dir, err := os.MkdirTemp(parent, EmbeddedFallbackPrefix)
 	if err != nil {

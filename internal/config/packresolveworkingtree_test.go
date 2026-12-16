@@ -330,3 +330,46 @@ func TestUserScopeSelectedPacksWithNotesScopedCleansUpLocalCloneWorkingTree(t *t
 		t.Fatalf("cleanup left temporary directories behind: %v", leftovers)
 	}
 }
+
+// DECLARATION-mode ResolvePack (Dest == "") only reads the pack's declaration, so repeated calls
+// with a `local` clone must never leak working-tree snapshots into packload.ProcessPackDir
+// (yolo-embedded-lease-*) or leave yolo-pack-workingtree-* dirs behind; ResolvePackForProcess
+// still leases its snapshot in ProcessPackDir so callers can keep reading Pack.Root.
+func TestResolvePackDeclarationModeDoesNotLeakIntoProcessPackDir(t *testing.T) {
+	useProfileKeysHome(t)
+	entry, _ := localClonePack(t, "", "")
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	packload.ReleaseEmbedded()
+	t.Cleanup(packload.ReleaseEmbedded)
+
+	for i := range 3 {
+		res, err := ResolvePack(entry, ResolvePackSpec{ReadOnlyStore: true, Getenv: noPackRoot})
+		if err != nil {
+			t.Fatalf("call %d: ResolvePack: %v", i+1, err)
+		}
+		if res.WorkingTree == nil || res.Pack == nil {
+			t.Fatalf("call %d: WorkingTree=%v Pack=%v, want local clone declaration", i+1, res.WorkingTree, res.Pack)
+		}
+	}
+	if loc := packload.ProcessTreeLocation(); loc != "" {
+		t.Fatalf("DECLARATION mode leaked working tree into process pack tree %q", loc)
+	}
+	if leftovers, err := filepath.Glob(filepath.Join(tmp, "yolo-pack-workingtree-*")); err != nil || len(leftovers) != 0 {
+		t.Fatalf("DECLARATION mode left temporary directories behind: %v (err=%v)", leftovers, err)
+	}
+
+	res, err := ResolvePackForProcess(entry, ResolvePackSpec{ReadOnlyStore: true, Getenv: noPackRoot})
+	if err != nil {
+		t.Fatalf("ResolvePackForProcess: %v", err)
+	}
+	if res.Pack == nil {
+		t.Fatalf("ResolvePackForProcess returned nil Pack")
+	}
+	if _, err := os.Stat(filepath.Join(res.Pack.Root, "pack.json")); err != nil {
+		t.Fatalf("ResolvePackForProcess Pack.Root not readable after return: %v", err)
+	}
+	if loc := packload.ProcessTreeLocation(); loc == "" {
+		t.Fatalf("ResolvePackForProcess did not lease working tree in process pack tree")
+	}
+}

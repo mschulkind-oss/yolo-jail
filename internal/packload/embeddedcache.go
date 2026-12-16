@@ -356,9 +356,11 @@ func loadFromCacheLocked(base string, strict bool) bool {
 		sweepLeasedDirs(base, now, func(name string) bool {
 			return name != sum && isEmbeddedFinalName(name)
 		})
-		// And any per-process fallback trees left in TMPDIR.
-		sweepDeadFallbacks(os.TempDir(), now)
 	}
+	// Reap abandoned per-process fallback/process-tree leases across all temp roots
+	// (TMPDIR, <TMPDIR>/yolo-jail-<uid>, /tmp, /tmp/yolo-jail-<uid>, and legacy
+	// $XDG_RUNTIME_DIR/yolo-jail) so dead leases never accumulate bytes or exhaust inodes.
+	sweepAllFallbackDirs(now)
 	return true
 }
 
@@ -815,7 +817,7 @@ func sweepDeadCacheEntries(base string, now time.Time) {
 // loadFallbackLocked materializes a per-process tree in TMPDIR, leased, after reaping any
 // sibling whose owner died without releasing its own.
 func loadFallbackLocked() {
-	sweepDeadFallbacks(os.TempDir(), time.Now())
+	sweepAllFallbackDirs(time.Now())
 	dir, err := os.MkdirTemp("", EmbeddedFallbackPrefix)
 	if err != nil {
 		embeddedProblems = []string{"embedded packs: " + TempSpaceError("", err).Error()}
@@ -857,6 +859,37 @@ func sweepDeadFallbacks(dir string, now time.Time) {
 	sweepLeasedDirs(dir, now, func(name string) bool {
 		return strings.HasPrefix(name, EmbeddedFallbackPrefix)
 	})
+}
+
+// sweepAllFallbackDirs sweeps dead EmbeddedFallbackPrefix directories across every temp root
+// yolo builds have used — TMPDIR, <TMPDIR>/yolo-jail-<uid>, /tmp, /tmp/yolo-jail-<uid>, and
+// legacy $XDG_RUNTIME_DIR/yolo-jail — without creating any missing directory.
+func sweepAllFallbackDirs(now time.Time) {
+	uidLeaf := "yolo-jail-" + strconv.Itoa(os.Geteuid())
+	candidates := []string{
+		os.TempDir(),
+		filepath.Join(os.TempDir(), uidLeaf),
+		"/tmp",
+		filepath.Join("/tmp", uidLeaf),
+	}
+	if xdg := os.Getenv("XDG_RUNTIME_DIR"); xdg != "" && filepath.IsAbs(xdg) {
+		candidates = append(candidates, filepath.Join(xdg, "yolo-jail"))
+	}
+	seen := make(map[string]struct{}, len(candidates))
+	for _, dir := range candidates {
+		if dir == "" {
+			continue
+		}
+		key := dir
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			key = resolved
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		sweepDeadFallbacks(dir, now)
+	}
 }
 
 // sweepLeasedDirs is the two sweeps' shared body: every entry of dir that match names, by

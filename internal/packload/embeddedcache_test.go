@@ -883,3 +883,55 @@ func TestUnwritablePrimaryUsesSharedFallbackCacheAndSharesOneTree(t *testing.T) 
 		t.Error("group/world-writable shared fallback base was accepted; want rejection")
 	}
 }
+
+func TestSweepAllFallbackDirsReapsDeadLeasesAcrossAllRoots(t *testing.T) {
+	tmp := t.TempDir()
+	xdg := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("XDG_RUNTIME_DIR", xdg)
+
+	uidDir := filepath.Join(tmp, "yolo-jail-"+strconv.Itoa(os.Geteuid()))
+	xdgDir := filepath.Join(xdg, "yolo-jail")
+	for _, d := range []string{uidDir, xdgDir} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	old := time.Now().Add(-2 * embeddedReapFloor)
+	mk := func(parent, name string, hold bool) string {
+		d := filepath.Join(parent, name)
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		f, err := createLease(filepath.Join(d, EmbeddedLeaseName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hold {
+			t.Cleanup(func() { _ = f.Close() })
+		} else {
+			_ = f.Close()
+		}
+		if err := os.Chtimes(d, old, old); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+
+	deadTmp := mk(tmp, EmbeddedFallbackPrefix+"dead1", false)
+	deadUID := mk(uidDir, EmbeddedFallbackPrefix+"dead2", false)
+	deadXDG := mk(xdgDir, EmbeddedFallbackPrefix+"dead3", false)
+	liveUID := mk(uidDir, EmbeddedFallbackPrefix+"live1", true)
+
+	sweepAllFallbackDirs(time.Now())
+
+	for _, dead := range []string{deadTmp, deadUID, deadXDG} {
+		if _, err := os.Stat(dead); !os.IsNotExist(err) {
+			t.Errorf("dead fallback %s survived sweepAllFallbackDirs (err=%v)", dead, err)
+		}
+	}
+	if _, err := os.Stat(liveUID); err != nil {
+		t.Errorf("live fallback %s was removed: %v", liveUID, err)
+	}
+}

@@ -82,9 +82,9 @@ type ResolvePackSpec struct {
 	// closes when the pack is resolved. Nil shows nothing, which is every caller but a launch's staging.
 	Tail packsrc.TailOpener
 	// WorkingTreeDir, when non-nil, allocates the directory a `local` clone's working tree is
-	// copied into during resolution. When nil, STAGE mode (Dest != "") uses a per-call temporary
-	// directory removed before ResolvePack returns, and DECLARATION mode falls back to
-	// packload.ProcessPackDir.
+	// copied into during resolution. When nil, ResolvePack uses a per-call temporary directory
+	// removed before ResolvePack returns (both STAGE and DECLARATION modes); ResolvePackForProcess
+	// supplies packload.ProcessPackDir when the caller keeps reading Pack.Root after return.
 	WorkingTreeDir func() (string, error)
 	// Stage, when non-nil, replaces packstage.Stage in STAGE mode so a launch can populate Dest
 	// from a cached immutable snapshot (docs/design/host-launch-coalescing.md HLC-D4). Nil stages
@@ -266,9 +266,12 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			// record, so every notch and verb agrees.
 			wtAddr := addr
 			wtDir := spec.WorkingTreeDir
-			if wtDir == nil && spec.Dest != "" {
-				// STAGE mode copies from the working tree into spec.Dest before returning, so the
-				// snapshot needs only this call's lifetime — never the process pack tree.
+			if wtDir == nil {
+				// Both STAGE mode (copies into spec.Dest) and DECLARATION mode (reads the manifest
+				// only) need the working-tree snapshot only for this call's lifetime — never the
+				// process pack tree, where long-lived daemons would leak one copy per request.
+				// Callers that keep reading Pack.Root after return (ResolvePackForProcess) pass
+				// WorkingTreeDir explicitly.
 				wtDir = func() (string, error) {
 					tmp, err := paths.MkdirTemp("yolo-pack-workingtree-")
 					if err != nil {
@@ -277,9 +280,6 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 					wtTempRoot = tmp
 					return filepath.Join(tmp, entry.Slug()), nil
 				}
-			}
-			if wtDir == nil {
-				wtDir = func() (string, error) { return packload.ProcessPackDir(entry.Slug()) }
 			}
 			wt, out.WorkingTreeFallback = store.ResolveWorkingTree(packsrc.WorkingTreeSpec{
 				Name: entry.Name, Clone: entry.Local, Addr: wtAddr, Subdir: entry.Subdir,
@@ -518,6 +518,9 @@ func ResolvePackForProcess(entry PackEntry, spec ResolvePackSpec) (ResolvedPack,
 		return resolved, nil
 	}
 	if len(entry.Only) == 0 && len(entry.Exclude) == 0 {
+		if entry.Local != "" && spec.WorkingTreeDir == nil {
+			spec.WorkingTreeDir = func() (string, error) { return packload.ProcessPackDir(entry.Slug()) }
+		}
 		return ResolvePack(entry, spec)
 	}
 	dir, err := packload.ProcessPackDir(entry.Slug())
