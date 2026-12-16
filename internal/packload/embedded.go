@@ -232,7 +232,14 @@ func loadEmbeddedLocked() {
 	if embeddedFS == nil {
 		return
 	}
-	if base, strict := embeddedCacheBaseLocked(); base != "" && loadFromCacheLocked(base, strict) {
+	base, strict := embeddedCacheBaseLocked()
+	var sharedFallback func() string
+	if !cacheOverrideSet {
+		if _, isTest := testBinaryCacheDir(); !isTest {
+			sharedFallback = fallbackSharedCacheBase
+		}
+	}
+	if loadCacheOrSharedFallbackLocked(base, strict, sharedFallback) {
 		return
 	}
 	loadFallbackLocked()

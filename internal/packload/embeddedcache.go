@@ -78,7 +78,8 @@ const EmbeddedTreeFormat = "yolo-embedded-packs/v2"
 const (
 	embeddedReapFloor     = 10 * time.Minute
 	embeddedUnleasedFloor = time.Hour
-	embeddedAdoptTries    = 3
+	embeddedAdoptTries    = 5
+	embeddedLockPrefix    = ".lock-"
 )
 
 var (
@@ -220,14 +221,29 @@ func embeddedCacheBaseLocked() (base string, strict bool) {
 // spells this name).
 const TestSharedCachePrefix = "yolo-test-embedded-packs-"
 
+// FallbackSharedCachePrefix names the shared, content-addressed cache base in TMPDIR for
+// production processes when paths.EmbeddedPacksDir() is unavailable or unwritable. Like
+// TestSharedCachePrefix, it is private to this euid and holds one immutable, leased tree per
+// build so concurrent processes share it instead of unpacking per-process fallback trees into
+// tmpfs. Distinct from legacyLazyTempName (yolo-embedded-packs-<digits>) so `yolo prune`
+// never mistakes it for a legacy per-process directory.
+const FallbackSharedCachePrefix = "yolo-shared-embedded-packs-"
+
 // testSharedCacheBase is TestSharedCachePrefix's directory for this euid.
 func testSharedCacheBase() string {
 	return filepath.Join(os.TempDir(), TestSharedCachePrefix+strconv.Itoa(os.Geteuid()))
 }
 
-// isTestSharedCacheBase reports whether base is a TestSharedCachePrefix directory.
-func isTestSharedCacheBase(base string) bool {
-	return strings.HasPrefix(filepath.Base(base), TestSharedCachePrefix)
+// fallbackSharedCacheBase is FallbackSharedCachePrefix's directory for this euid.
+func fallbackSharedCacheBase() string {
+	return filepath.Join(os.TempDir(), FallbackSharedCachePrefix+strconv.Itoa(os.Geteuid()))
+}
+
+// isSharedTmpCacheBase reports whether base is a shared TMPDIR cache base
+// (TestSharedCachePrefix or FallbackSharedCachePrefix).
+func isSharedTmpCacheBase(base string) bool {
+	name := filepath.Base(base)
+	return strings.HasPrefix(name, TestSharedCachePrefix) || strings.HasPrefix(name, FallbackSharedCachePrefix)
 }
 
 // privateToEuid reports whether dir is a real directory this euid owns that no one else can
@@ -296,6 +312,21 @@ func ensureEmbeddedBase(base string, strict bool) (string, error) {
 	return filepath.EvalSymlinks(base)
 }
 
+// loadCacheOrSharedFallbackLocked tries the primary cache base first, and if that is
+// unavailable or fails, tries sharedFallback (when non-nil) before giving up to the
+// per-process fallback tree.
+func loadCacheOrSharedFallbackLocked(base string, strict bool, sharedFallback func() string) bool {
+	if base != "" && loadFromCacheLocked(base, strict) {
+		return true
+	}
+	if sharedFallback != nil {
+		if fb := sharedFallback(); fb != "" && loadFromCacheLocked(fb, false) {
+			return true
+		}
+	}
+	return false
+}
+
 // loadFromCacheLocked adopts (or populates, then adopts) base/<hash>. false sends the caller
 // to the fallback; it leaves no state behind.
 func loadFromCacheLocked(base string, strict bool) bool {
@@ -304,13 +335,13 @@ func loadFromCacheLocked(base string, strict bool) bool {
 		return false
 	}
 	// Judged on the UNRESOLVED name: TMPDIR is shared, and a link another user left at the
-	// test base's name resolves to a directory whose name no longer says "test base".
+	// shared TMPDIR base's name resolves to a directory whose name no longer says so.
 	unresolved := base
-	testBase := isTestSharedCacheBase(unresolved)
+	sharedTmpBase := isSharedTmpCacheBase(unresolved)
 	if base, err = ensureEmbeddedBase(base, strict); err != nil {
 		return false
 	}
-	if testBase && (!privateToEuid(unresolved) || !privateToEuid(base)) {
+	if sharedTmpBase && (!privateToEuid(unresolved) || !privateToEuid(base)) {
 		return false
 	}
 	if !loadCacheTreeLocked(base, sum) {
@@ -318,15 +349,14 @@ func loadFromCacheLocked(base string, strict bool) bool {
 	}
 	now := time.Now()
 	sweepDeadCacheEntries(base, now)
-	if testBase {
-		// No `yolo prune` ever looks in a test base, so its other builds' trees — one per
-		// edit to packs/ — are reaped here, by the same lease-and-age rule: a test binary
-		// still reading one holds its lease.
+	if sharedTmpBase {
+		// No `yolo prune` ever looks in a shared TMPDIR base, so its other builds' trees —
+		// one per edit to packs/ — are reaped here, by the same lease-and-age rule: a
+		// process still reading one holds its lease.
 		sweepLeasedDirs(base, now, func(name string) bool {
 			return name != sum && isEmbeddedFinalName(name)
 		})
-		// And the per-process fallback trees test binaries left in TMPDIR before they shared
-		// this base, which no later fallback materialization would come to sweep now.
+		// And any per-process fallback trees left in TMPDIR.
 		sweepDeadFallbacks(os.TempDir(), now)
 	}
 	return true
@@ -346,6 +376,48 @@ func isEmbeddedFinalName(name string) bool {
 	return true
 }
 
+// acquirePopulateLock takes an exclusive flock on base/.lock-<sum> so concurrent processes
+// on a cold cache serialize their initial populate instead of N processes all unpacking
+// .tmp- trees at once. Returns (unlock, true) when the lock is held (or when flock is
+// unsupported on this filesystem), or (nil, false) when the lock file could not be created
+// (e.g. base is unwritable).
+func acquirePopulateLock(base, sum string) (func(), bool) {
+	lockPath := filepath.Join(base, embeddedLockPrefix+sum)
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, false
+	}
+	for {
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+		if !errors.Is(err, syscall.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		// Flock unsupported on this filesystem: proceed without the lock; populateEmbedded's
+		// atomic rename still handles the race.
+		_ = f.Close()
+		removeLockIfSame(lockPath, nil)
+		return func() {}, true
+	}
+	return func() {
+		removeLockIfSame(lockPath, f)
+		_ = f.Close()
+	}, true
+}
+
+func removeLockIfSame(lockPath string, f *os.File) {
+	if f == nil {
+		_ = os.Remove(lockPath)
+		return
+	}
+	held, herr := f.Stat()
+	cur, cerr := os.Stat(lockPath)
+	if herr == nil && cerr == nil && os.SameFile(held, cur) {
+		_ = os.Remove(lockPath)
+	}
+}
+
 // loadCacheTreeLocked is loadFromCacheLocked's adopt/populate loop over an existing,
 // resolved base.
 func loadCacheTreeLocked(base, sum string) bool {
@@ -353,18 +425,28 @@ func loadCacheTreeLocked(base, sum string) bool {
 	quarantined := false
 	for attempt := 0; attempt < embeddedAdoptTries; attempt++ {
 		if _, err := os.Lstat(final); errors.Is(err, fs.ErrNotExist) {
-			lease, outcome := populateEmbedded(embeddedFS, base, sum, final)
-			switch outcome {
-			case populateDone:
-				// We wrote it and verified it before the rename, and the lease carried over
-				// with the rename (flock is per inode).
-				takeCacheTreeLocked(final, lease)
-				return true
-			case populateLost:
-				continue // someone else's tree is in place: adopt it
-			default:
+			unlock, ok := acquirePopulateLock(base, sum)
+			if !ok {
 				return false
 			}
+			// Re-check under the lock: a concurrent process may have populated final while
+			// we waited.
+			if _, err := os.Lstat(final); errors.Is(err, fs.ErrNotExist) {
+				lease, outcome := populateEmbedded(embeddedFS, base, sum, final)
+				unlock()
+				switch outcome {
+				case populateDone:
+					// We wrote it and verified it before the rename, and the lease carried over
+					// with the rename (flock is per inode).
+					takeCacheTreeLocked(final, lease)
+					return true
+				case populateLost:
+					continue // someone else's tree is in place: adopt it
+				default:
+					return false
+				}
+			}
+			unlock()
 		}
 		lease, outcome := adoptEmbedded(embeddedFS, final)
 		switch outcome {

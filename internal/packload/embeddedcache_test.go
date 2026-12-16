@@ -14,7 +14,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/fstest"
@@ -730,5 +733,153 @@ func TestBaseIsResolvedThroughSymlinks(t *testing.T) {
 	}
 	if !strings.HasPrefix(packs[0].Root, root) {
 		t.Errorf("Pack.Root %s is not under the resolved tree %s", packs[0].Root, root)
+	}
+}
+
+// TestConcurrentCallersSerializePopulateAndNeverFallback pins that N concurrent callers
+// racing on a cold cache serialize initial populate via .lock-<sum> so only one unpacks the
+// tree, all N adopt the single shared tree, and zero per-process TMPDIR fallback trees are
+// created.
+func TestConcurrentCallersSerializePopulateAndNeverFallback(t *testing.T) {
+	base, tmp := withEmbeddedFS(t, sampleFS())
+	sum, ok := EmbeddedHash()
+	if !ok {
+		t.Fatal("EmbeddedHash() failed")
+	}
+	final := filepath.Join(base, sum)
+
+	const callers = 16
+	var populated atomic.Int32
+	var ready sync.WaitGroup
+	ready.Add(callers)
+	start := make(chan struct{})
+
+	var mu sync.Mutex
+	leases := make([]*os.File, 0, callers)
+	errs := make(chan error, callers)
+
+	for i := 0; i < callers; i++ {
+		go func() {
+			ready.Done()
+			<-start
+			if _, err := os.Lstat(final); errors.Is(err, fs.ErrNotExist) {
+				unlock, ok := acquirePopulateLock(base, sum)
+				if !ok {
+					errs <- errors.New("acquirePopulateLock failed")
+					return
+				}
+				if _, err := os.Lstat(final); errors.Is(err, fs.ErrNotExist) {
+					populated.Add(1)
+					lease, outcome := populateEmbedded(sampleFS(), base, sum, final)
+					unlock()
+					if outcome != populateDone {
+						errs <- errors.New("populateEmbedded did not succeed under lock")
+						return
+					}
+					mu.Lock()
+					leases = append(leases, lease)
+					mu.Unlock()
+					errs <- nil
+					return
+				}
+				unlock()
+			}
+			lease, outcome := adoptEmbedded(sampleFS(), final)
+			if outcome != adoptOK {
+				errs <- errors.New("adoptEmbedded did not succeed after lock")
+				return
+			}
+			mu.Lock()
+			leases = append(leases, lease)
+			mu.Unlock()
+			errs <- nil
+		}()
+	}
+
+	ready.Wait()
+	close(start)
+	for i := 0; i < callers; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, l := range leases {
+			if l != nil {
+				_ = l.Close()
+			}
+		}
+	})
+
+	if got := populated.Load(); got != 1 {
+		t.Errorf("concurrent cold-cache populate ran %d times, want 1", got)
+	}
+	if got := names(t, base); len(got) != 1 || got[0] != sum {
+		t.Errorf("base holds %v, want exactly [%s] (stray .lock- or .tmp-)", got, sum)
+	}
+	if got := names(t, tmp); len(got) != 0 {
+		t.Errorf("TMPDIR holds %v, want empty (no per-process fallback trees)", got)
+	}
+}
+
+// TestUnwritablePrimaryUsesSharedFallbackCacheAndSharesOneTree pins that when the primary
+// EmbeddedPacksDir is unwritable, multiple callers share one read-only hash-keyed tree under
+// FallbackSharedCachePrefix instead of unpacking per-process yolo-embedded-lease-* copies,
+// and that an untrusted shared base (symlink or group/world-writable) is rejected.
+func TestUnwritablePrimaryUsesSharedFallbackCacheAndSharesOneTree(t *testing.T) {
+	_, tmp := withEmbeddedFS(t, sampleFS())
+	sum, ok := EmbeddedHash()
+	if !ok {
+		t.Fatal("EmbeddedHash() failed")
+	}
+
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unwritablePrimary := filepath.Join(blocker, "embedded-packs")
+	sharedBase := filepath.Join(tmp, FallbackSharedCachePrefix+strconv.Itoa(os.Geteuid()))
+	wantTree := filepath.Join(sharedBase, sum)
+
+	// Caller 1 populates the shared fallback cache.
+	embeddedMu.Lock()
+	loaded1 := loadCacheOrSharedFallbackLocked(unwritablePrimary, false, func() string { return sharedBase })
+	embeddedMu.Unlock()
+	if !loaded1 {
+		t.Fatal("caller 1 failed to load via shared fallback cache")
+	}
+	root1, fb1 := EmbeddedLocation()
+	if fb1 || root1 != wantTree {
+		t.Fatalf("caller 1 loaded from %s (fallback=%v), want shared tree %s (fallback=false)", root1, fb1, wantTree)
+	}
+	ReleaseEmbedded()
+
+	// Caller 2 reuses the exact same shared fallback tree; TMPDIR still has no per-process lease dirs.
+	embeddedMu.Lock()
+	loaded2 := loadCacheOrSharedFallbackLocked(unwritablePrimary, false, func() string { return sharedBase })
+	embeddedMu.Unlock()
+	if !loaded2 {
+		t.Fatal("caller 2 failed to reuse shared fallback cache")
+	}
+	root2, fb2 := EmbeddedLocation()
+	if fb2 || root2 != wantTree {
+		t.Fatalf("caller 2 loaded from %s (fallback=%v), want shared tree %s (fallback=false)", root2, fb2, wantTree)
+	}
+	ReleaseEmbedded()
+
+	if got := names(t, tmp); len(got) != 1 || got[0] != filepath.Base(sharedBase) {
+		t.Errorf("TMPDIR holds %v, want only [%s] (no yolo-embedded-lease-* duplication)", got, filepath.Base(sharedBase))
+	}
+
+	// Untrusted shared fallback base (group/world-writable) must be rejected.
+	if err := os.Chmod(sharedBase, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(sharedBase, 0o755) })
+	embeddedMu.Lock()
+	loadedUntrusted := loadCacheOrSharedFallbackLocked(unwritablePrimary, false, func() string { return sharedBase })
+	embeddedMu.Unlock()
+	if loadedUntrusted {
+		t.Error("group/world-writable shared fallback base was accepted; want rejection")
 	}
 }
