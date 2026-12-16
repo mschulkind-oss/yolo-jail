@@ -317,8 +317,10 @@ waits on the mutation gate in [§7](#7-test-plan). Nothing below adds a CLI surf
    [`store.go#L676`](../../../internal/brokerstore/store.go#L676)). This is the only guard against
    an id read as a flag: `yolo approve` has no `--` and refuses any argument beginning with `-`
    ([`approve.go`](../../../internal/cli/approve.go#L366)), so `--deny` or `--for=session` as an id
-   would otherwise be parsed as an option. `action` is `allow-once` or `deny`; `note` is non-empty
-   valid UTF-8 of at most 500 characters.
+   would otherwise be parsed as an option. `action` is `allow-once` or `deny`; `note` is optional,
+   permitted only with `deny`, non-blank after trimming whitespace, and valid UTF-8 of at most 500
+   runes (matching `brokerstore.MaxDenialNoteRunes` and `yolo approve`'s `--note` validation in
+   [`approve.go`](../../../internal/cli/approve.go#L352)).
 3. **Deduplicate.** `nonce` is single-use, issued with each rendered request view; a repeat returns
    the first result without running anything. One decision runs at a time.
 4. **Revalidate.** Run `yolo approve --json` now, find the id, recompute the view digest over
@@ -369,7 +371,11 @@ which portions have automated coverage and which remain unrun. T14–T21 are pla
 implemented. No runtime tests were newly run for this documentation check.
 
 **Where they run.** *Unit*: Go `httptest` with a fake `yolo` that records argv and environment and
-returns chosen exit codes. *Browser*: a headless browser in CI against the real binary. *Real jail*:
+returns chosen exit codes. *Unit with real store* (T14, T19): Go tests in `internal/approvalqueue`
+invoking a compiled `cmd/yolo` binary against a throwaway `$HOME` store with `github` selected and a
+live bound `brokerscope.File` + `ghbroker.BindAuthority` (`internal/cli` imports
+`internal/approvalqueue`, so the queue package exercises the real CLI as a subprocess rather than
+importing `internal/cli`). *Browser*: a headless browser in CI against the real binary. *Real jail*:
 a real jail on a rootless podman host, reported with `podman info --format
 '{{.Host.RootlessNetworkCmd}}'`; once on pasta with `--map-host-loopback`, once on the slirp4netns
 fallback, once with `network.mode` host. **A nested jail cannot run these**: podman-in-podman forces
@@ -398,7 +404,7 @@ line, a closed connection, an injected clock), never on elapsed time.
 | L3 | Replay a spent code 14 times | 409 each time; every token revoked; one terminal warning; no new link; no opener call | Unit; end to end | Read-only |
 | L4 | A real `xdg-open` or `open` on the launcher file | A real browser lands on the page and trades the code | Real desktop session; Mac | Read-only |
 | L5 | `Main` with a piped standard output; `systemOpen`'s argv; the runtime-directory choice | Refuses and writes no file; argv is opener and path; `$XDG_RUNTIME_DIR` used on Linux when absolute, else the temporary directory | Unit | Read-only |
-| T14 | Browser Allow and terminal `yolo approve` race on one request against a real temporary store | Exactly one decision in the store and audit; the loser is shown "already decided" | Unit with real store | Mutation |
+| T14 | Browser Allow and terminal `yolo approve` race on one request against a real temporary store | Exactly one decision in the store and audit; the loser sees "already decided" (exit 3) or, when the browser loses before revalidation, a 409 fresh view showing the decided state | Unit with real store | Mutation |
 | T15 | Request changes between display and click (state, digest, refs, expiry) | 409 with the fresh view; fake `yolo` saw no decision call | Unit | Mutation |
 | T16 | `deny-only` source | No Allow rendered; a forged Allow is 409 and runs nothing | Unit; browser | Mutation |
 | T17 | Ids `--deny`, `--for=session`, `r-` with 31, 33 or uppercase hex, path characters | 400; no invocation | Unit | Mutation |

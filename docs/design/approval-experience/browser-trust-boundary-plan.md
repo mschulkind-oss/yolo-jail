@@ -10,7 +10,7 @@ depends-on:
   - README.md
   - web-request-queue.md
 tags: [plan, approvals, queue, browser, security, trust-boundary]
-summary: "Hand-off for browser-trust-boundary.md: close the remaining read-only proof first (T11 residue search, headless browser checks T5/T6/T8/T9/T10, real-host/Mac reachability T1/T2/T11/T12, and desktop opener L4), then — once OQ-BT1 is ruled — build and verify the mutation slice (view digest, nonces, POST /api/decision, UI, T14–T21) and record the evidence."
+summary: "Hand-off for browser-trust-boundary.md: close the remaining read-only proof first (T11 residue search, headless browser checks T5/T6/T8/T9/T10, real-host/Mac reachability T1/T2/T11/T12, and desktop opener L4), then — under settled designer decision BT-D1 — build and verify the mutation slice (view digest, nonces, POST /api/decision, UI, T14–T21) and record the evidence."
 ---
 
 # Plan: browser trust boundary, remaining read-only proof then mutation
@@ -20,8 +20,9 @@ summary: "Hand-off for browser-trust-boundary.md: close the remaining read-only 
 [browser hardening §5](browser-trust-boundary.md#5-browser-hardening-and-safe-rendering),
 [mutation per-action binding §6](browser-trust-boundary.md#6-the-mutation-slice-per-action-binding),
 [test plan §7](browser-trust-boundary.md#7-test-plan),
-[read-only requirements §8](browser-trust-boundary.md#8-the-read-only-slice-requirements), and open
-question [`OQ-BT1`](browser-trust-boundary.md#OQ-BT1)). Reads with
+[read-only requirements §8](browser-trust-boundary.md#8-the-read-only-slice-requirements), and
+settled designer decision [`BT-D1`](browser-trust-boundary.md#BT-D1)
+([`OQ-BT1`](browser-trust-boundary.md#OQ-BT1))). Reads with
 [`README.md` §5.2](README.md#52-read-only-first-mutation-only-behind-a-tested-host-user-boundary),
 [`README.md` §5.4](README.md#54-the-read-only-queue-as-built-yolo-approve---web), and
 [`web-request-queue.md`](web-request-queue.md).
@@ -57,9 +58,31 @@ bound, and must pin the production call site (fail if the call site is deleted).
   ([`internal/cli/approve.go`](../../../internal/cli/approve.go)); strict `^r-[0-9a-f]{32}$`
   validation in `bt5` is the guard against flag injection, and `--note=<text>` (with `=`) keeps
   dash-prefixed notes as values.
-- `internal/approvalqueue/model/publish.go` already exposes every field needed for `view_digest`
-  (`State`, `Source`, `Authority`, `Workspace`, `Jail`, `Set`, `Argv`, `Repo`, `CommandDigest`,
-  `StdinDigest`, `NeedsApproval`, `Expires`) on `PendingOut`.
+- `internal/approvalqueue/model/views.go` exposes the raw `RequestView` fields (`State`, `Source`,
+  `Workspace`, `Jail`, `Set`, `Argv`, `Repo`, `CommandDigest`, `StdinDigest`, `NeedsApproval`,
+  `Expires`) and `StateView.Sources` carries `SourceView.Authority`. Compute `view_digest` over
+  those raw values (joined into `PendingOut` in `internal/approvalqueue/model/publish.go`) rather
+  than over `PendingOut`'s masked/`Visible`-escaped display fields (`[]ArgvItem`, formatted local
+  timestamps), so `POST /api/decision` revalidation from `yolo approve --json` matches canonically.
+- `internal/cli/approve.go` imports `internal/approvalqueue`, so tests in `internal/approvalqueue`
+  cannot import `internal/cli`. Run T14 and T19 against a real temporary store inside
+  `internal/approvalqueue` by importing `internal/brokerstore`, `internal/brokerscope`,
+  `internal/ghbroker`, and `internal/paths` (none of which import `internal/approvalqueue`) and
+  executing a real compiled `../../cmd/yolo` binary as `supervisor.Config.Yolo` / `Env.Yolo`
+  (honoring `YOLO_TEST_MATCHED_YOLO` if set, else compiling once with `go build` using the initial
+  `os.Environ()` captured in `TestMain` before any test overrides `HOME`, matching
+  `internal/callbroker/decision_handler_test.go` and `internal/callbroker/once_test.go`). To give
+  the throwaway store live `core` authority so `yolo approve <id>` (Allow) succeeds rather than
+  exiting 6 as a `removed`/`deny-only` store (`internal/cli/approvesources.go`), configure a
+  throwaway `HOME` (with `XDG_CONFIG_HOME=$HOME/.config`, `YOLO_VERSION=""`, `YOLO_USER_LAYER=""`),
+  write `packs = ["github"]` in `$HOME/.config/yolo-jail/config.toml` (`paths.UserConfigTOMLName`),
+  write a live `brokerscope.File` (`PID: os.Getpid()`) bound via `ghbroker.BindAuthority`, and file
+  requests in `brokerstore.Store{Dir: paths.BrokerSourceDir(ghbroker.Source), Source: ghbroker.Source, PublishRecords: true}`
+  (matching `TestApproveRejectsFlagLookingSeparateDenialNoteBeforeDeciding` in
+  `internal/cli/approve_test.go`). Note `paths.BrokerDir()` resolves under
+  `$HOME/.local/share/yolo-jail/broker` (not `XDG_DATA_HOME`), and keep all temporary directories
+  under `t.TempDir()` (resolved via `filepath.EvalSymlinks` where compared) so `tmp-leak-gate.py`
+  stays clean.
 
 ## Tasks
 
@@ -128,36 +151,33 @@ desktop session.
 
 - **Seat:** build
 - **After:** bt1, bt2
-- **Waits on questions:**
-  - `docs/design/approval-experience/browser-trust-boundary.md#10-open-questions` ("Should approving in the browser need one more proof that a person is there, beyond the open tab?") — mutation engineering is gated on settling the question (option A one-click vs option B WebAuthn per Allow).
-- **Paths:** `internal/approvalqueue/model/`, `internal/approvalqueue/server/`, `internal/approvalqueue/supervisor/`, `internal/approvalqueue/queue.go`, `internal/approvalqueue/fakeyolo/`, `internal/approvalqueue/queue_test.go`
+- **Waits on questions:** none
+- **Paths:** `internal/approvalqueue/`
 - **Verify:** `go test -short -timeout 180s -race ./internal/approvalqueue/...`
 - **Criteria:**
-  - **c1:** Each rendered pending request carries a deterministic `view_digest` computed over `state`, `source`, source `authority`, `workspace`, `jail`, `set`, `argv`, `repo`, `command_digest`, `stdin_digest`, `needs_approval`, and `expires`, plus a single-use `nonce`.
-  - **c2:** `POST /api/decision` enforces all [§5](browser-trust-boundary.md#5-browser-hardening-and-safe-rendering) checks (exact `Host`, required exact `Origin`, `Sec-Fetch-Site: same-origin`, `Authorization: Bearer <token>`, no cookies), validates `id` against `^r-[0-9a-f]{32}$`, `action` in `allow-once`|`deny`, and optional `note` (non-empty valid UTF-8 ≤500 characters) → 400 with zero CLI invocations on invalid input (T17), and applies the settled [`OQ-BT1`](browser-trust-boundary.md#OQ-BT1) ruling.
-  - **c3:** Nonce deduplication returns the first result without re-invoking `yolo approve` (T20); decisions execute one at a time; before invoking, the handler re-runs `yolo approve --json` and returns 409 with the fresh view without invoking if the request is absent, not `pending`, `deny-only` for `allow-once`, or has a changed `view_digest` (T15, T16 server half).
-  - **c4:** Invocation uses direct argv (never a shell): `yolo approve <id>` or `yolo approve <id> --deny [--note=<text>]`, cwd = user's home (never a workspace), child env omits `YOLO_REQUEST_ID`, 30 s timeout kills the process group, exit codes 0–6 and timeout/signal map per [§6](browser-trust-boundary.md#6-the-mutation-slice-per-action-binding) with no retry, followed by a re-snapshot, and logs `(id, action, exit)` on the queue's terminal with no secrets.
-  - **c5:** Unit tests cover T14 (browser Allow vs terminal `yolo approve` race against a real temporary store), T15, T16 (server half), T17, T18 (exits 0–6 plus hang past timeout), T19 (no `YOLO_REQUEST_ID`, store records `via: host`), and T20; `FuzzApprovalHTTPHandler` gains seed inputs exercising `POST /api/decision`; tests fail if auth, revalidation, id validation, or `YOLO_REQUEST_ID` stripping call sites are deleted.
+  - **c1:** Each rendered pending request (`model.PendingOut`) carries a deterministic `view_digest` computed over the raw `model.RequestView` fields (`state`, `source`, `workspace`, `jail`, `set`, `argv`, `repo`, `command_digest`, `stdin_digest`, `needs_approval`, `expires`) plus the source's `authority` from `model.StateView.Sources`, and a single-use `nonce` stamped by the server on every rendered view (`/api/state`, `/api/stream`, and 200/409 decision responses).
+  - **c2:** `POST /api/decision` enforces all [§5](browser-trust-boundary.md#5-browser-hardening-and-safe-rendering) checks (exact `Host`, required exact `Origin`, `Sec-Fetch-Site: same-origin` when present, `Authorization: Bearer <token>`, no cookies, no CORS headers), validates `id` against `^r-[0-9a-f]{32}$`, `action` in `allow-once`|`deny`, non-empty `view_digest` and `nonce`, and optional `note` (permitted only with `deny`; valid UTF-8, non-blank after trimming whitespace, ≤500 runes matching `brokerstore.MaxDenialNoteRunes`) → 400 with zero CLI invocations on invalid input or invalid UTF-8 body (T17), and applies [`BT-D1`](browser-trust-boundary.md#BT-D1) (settled [`OQ-BT1`](browser-trust-boundary.md#OQ-BT1): Option A — one click in the authenticated tab approves, no per-Allow WebAuthn prompt).
+  - **c3:** Nonce deduplication returns the first result without re-invoking `yolo approve` (T20); decisions execute one at a time; before invoking, the handler re-runs `yolo approve --json` and returns 409 with a freshly stamped view without invoking if the request is absent, not `pending`, non-`core` (e.g., `deny-only`) for `allow-once`, or has a changed `view_digest` (T15, T16 server half).
+  - **c4:** Invocation uses direct argv (never a shell): `yolo approve <id>` or `yolo approve <id> --deny [--note=<text>]`, cwd = user's home (never a workspace), child env omits `YOLO_REQUEST_ID`, 30 s timeout kills the process group, exit codes 0–6 and timeout/signal map per [§6](browser-trust-boundary.md#6-the-mutation-slice-per-action-binding) with no retry, followed by a re-snapshot, and logs `(id, action, exit)` on the queue's terminal with no secrets or note text. Leave `internal/approvalqueue/web/` unchanged for `bt6`.
+  - **c5:** Unit tests cover T14 (using a compiled `../../cmd/yolo` binary — honoring `YOLO_TEST_MATCHED_YOLO` if set — against a real `core`-authority temporary store as described in Traps: a browser `POST /api/decision` `allow-once` through the queue server racing a concurrent terminal `yolo approve <id>`, asserting exactly one decision in the store and audit log `paths.BrokerAuditLog()` and that the loser sees "already decided" / exit 3 or a 409 fresh view showing the decided state, never a second grant), T15, T16 (server half), T17, T18 (exits 0–6 plus hang past timeout killing the whole process group, and secret/note-free logs), T19 (both via `fakeyolo` verifying direct argv, `HOME` cwd, and stripped `YOLO_REQUEST_ID`, and end to end through the queue server + compiled `yolo` binary against the real temporary store with `YOLO_REQUEST_ID=<req.ID>` set in the queue's environment, asserting the store records `Via == brokerstore.ViaHost`), and T20; `FuzzApprovalHTTPHandler` gains seed inputs exercising `POST /api/decision` (with a non-executing decider); tests fail if auth, revalidation, `id` validation, or `YOLO_REQUEST_ID` stripping call sites are deleted, and `TestNoMutationRouteExistsAndNoCookieIsEverSet` is narrowed to allow only `POST /api/session` and `POST /api/decision`.
 
 ### Task bt6: Decision UI and browser tests (T16 UI half)
 
 - **Seat:** build
 - **After:** bt5
-- **Waits on questions:**
-  - `docs/design/approval-experience/browser-trust-boundary.md#10-open-questions` ("Should approving in the browser need one more proof that a person is there, beyond the open tab?") — UI flow depends on whether Allow triggers a WebAuthn prompt.
+- **Waits on questions:** none
 - **Paths:** `internal/approvalqueue/web/`, `internal/approvalqueue/`
 - **Verify:** `go test -short -timeout 180s ./internal/approvalqueue/web ./internal/approvalqueue -run 'Web|Browser'`
 - **Criteria:**
   - **c1:** Pending requests with `authority == "core"` render Allow once and Deny (with optional note); `deny-only` renders Deny only and no Allow control; non-`pending` states render no action controls; timed allow (`--for`) and revoke are not offered.
-  - **c2:** Submitting a decision sends `POST /api/decision` with `Authorization: Bearer <token>` and `{id, action, note?, view_digest, nonce}` (plus any [`OQ-BT1`](browser-trust-boundary.md#OQ-BT1) assertion if ruled), handles 409 by updating to the returned fresh view, renders every [§6](browser-trust-boundary.md#6-the-mutation-slice-per-action-binding) exit-code message verbatim in meaning (including "allowed is not executed" on exit 0 and "outcome unknown" on timeout/signal), and never retries automatically.
+  - **c2:** Submitting a decision sends `POST /api/decision` with `Authorization: Bearer <token>` and `{id, action, note?, view_digest, nonce}` under [`BT-D1`](browser-trust-boundary.md#BT-D1) (one click in the authenticated tab, no WebAuthn prompt), handles 409 by updating to the returned fresh view, renders every [§6](browser-trust-boundary.md#6-the-mutation-slice-per-action-binding) exit-code message verbatim in meaning (including "allowed is not executed" on exit 0 and "outcome unknown" on timeout/signal), and never retries automatically.
   - **c3:** All static rendering guards in `web_test.go` (`textContent`-only, no inline scripts/handlers, literal class names, CSP) stay green, and the browser test covers T16 (no Allow button rendered for `deny-only`; forged Allow returns 409 and runs nothing) and T8 with the decision controls present.
 
 ### Task bt7: Real-jail and macOS mutation gate verification (T21)
 
 - **Seat:** verify
 - **After:** bt3, bt5, bt6
-- **Waits on questions:**
-  - `docs/design/approval-experience/browser-trust-boundary.md#10-open-questions` ("Should approving in the browser need one more proof that a person is there, beyond the open tab?") — verifies the built mutation route.
+- **Waits on questions:** none
 - **Paths:** `docs/design/approval-experience/browser-trust-boundary.md`, `docs/design/approval-experience/README.md`
 - **Verify:** `uvx vantage-check docs/design/approval-experience/browser-trust-boundary.md docs/design/approval-experience/README.md`
 - **Criteria:**
@@ -171,8 +191,7 @@ desktop session.
 
 - **Seat:** design
 - **After:** bt3, bt4, bt6, bt7
-- **Waits on questions:**
-  - `docs/design/approval-experience/browser-trust-boundary.md#10-open-questions` ("Should approving in the browser need one more proof that a person is there, beyond the open tab?") — graduation requires the question settled and every mutation gate passed.
+- **Waits on questions:** none
 - **Paths:** `docs/design/approval-experience/browser-trust-boundary.md`, `docs/design/approval-experience/README.md`, `docs/design/approval-experience/browser-trust-boundary-plan.md`
 - **Verify:** `uvx vantage-check docs/design/approval-experience/browser-trust-boundary.md docs/design/approval-experience/README.md docs/design/approval-experience/browser-trust-boundary-plan.md`
 - **Criteria:**
