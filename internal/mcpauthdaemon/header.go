@@ -75,8 +75,7 @@ func (b *broker) header(ctx context.Context, name string) (string, error) {
 		}
 	}
 	if server == nil {
-		return "", &HeaderRefusal{Code: 2, Message: fmt.Sprintf("mcp-auth: %q is not a one-sign-in server of this launch, so no token is served for it. "+
-			"Make it one in your own config with `yolo config set mcp_servers.%s.sign_in once --user`, then relaunch", name, name)}
+		return "", &HeaderRefusal{Code: 2, Message: fmt.Sprintf("mcp-auth: %q is not a one-sign-in server of this launch, so no token is served for it; %s", name, mcpsignin.NotOnceAdvice(name))}
 	}
 	if server.AuthService != "" {
 		token, err := serviceHeaderToken(ctx, server.AuthService)
@@ -168,5 +167,10 @@ func HostHeader(ctx context.Context, stateDir string, share mcpauth.Share, name 
 				warn(line)
 			}
 		})}
+	// The in-jail broker and ReadHostStatus both load the pack derives before they match a
+	// source; without them a refusal would name different recovery than `yolo mcp-auth status`.
+	if err := b.loadScripts(); err != nil {
+		b.sourcesUnreadable = true
+	}
 	return b.header(ctx, name)
 }

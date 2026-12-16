@@ -3,6 +3,7 @@ package mcpsignin
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // DiagnosisInput contains observations only, never credentials or provider errors.
@@ -16,6 +17,20 @@ type DiagnosisInput struct {
 	Capturable                            bool
 	Callback                              string
 	HeaderSource                          bool
+	// DeadCause is the failure the dead record's own generation recorded ("" when none),
+	// dated by DeadCauseAt. An observation of another generation, or a non-failure one such
+	// as "adopted", is never passed here.
+	DeadCause   string
+	DeadCauseAt time.Time
+	// AuthService is set when the server's token comes from an auth_service, which is
+	// always one-sign-in and so has no per_agent alternative.
+	AuthService bool
+}
+
+// NotOnceAdvice is the one next step for a server this launch does not share as one-sign-in.
+// Every surface that says so (status, header refusal, the in-jail CLI) says it through here.
+func NotOnceAdvice(server string) string {
+	return fmt.Sprintf("make it one in your own config: yolo config set mcp_servers.%s.sign_in once --user, then relaunch", server)
 }
 
 type Diagnosis struct {
@@ -71,7 +86,7 @@ func Diagnose(in DiagnosisInput) Diagnosis {
 	case "broker unreachable":
 		action = "run yolo mcp-auth status on the host, then relaunch"
 	case "not one-sign-in here":
-		action = fmt.Sprintf("make it one in your own config: yolo config set mcp_servers.%s.sign_in once --user, then relaunch", in.Server)
+		action = NotOnceAdvice(in.Server)
 	case "no sign-in point":
 		action = fmt.Sprintf("no agent here can sign in. Select a pack that delivers a sign-in bundle for %s, or set your own client: %s", in.URL, own)
 	case "not capturable here":
@@ -90,8 +105,32 @@ func Diagnose(in DiagnosisInput) Diagnosis {
 		if in.HeaderSource {
 			action = "restart the agent to restore its plain native sign-in entry, then " + action
 		}
+		action = deadAction(in, action)
 	case "record expired":
 		action = "record expired; retry after the session's broker refreshes, or " + action
 	}
 	return Diagnosis{verdict, in.Server + ": " + action}
+}
+
+// isFailureCause reports whether a recorded observation is a failure that can explain a dead
+// record. Success and progress observations ("adopted", "deferred-network") are not causes.
+func isFailureCause(code string) bool {
+	return strings.HasPrefix(code, "refused-") || code == "unsupported-token-type" || code == "rotated-not-saved"
+}
+
+// deadAction is the dead-token line: the token state, the recorded failure and its date, the
+// sign-in that replaces it, and the per_agent alternative when the server is not an auth_service.
+func deadAction(in DiagnosisInput, signIn string) string {
+	cause := "cause not recorded"
+	if isFailureCause(in.DeadCause) {
+		cause = in.DeadCause
+		if !in.DeadCauseAt.IsZero() {
+			cause += ", " + in.DeadCauseAt.UTC().Format("2006-01-02")
+		}
+	}
+	action := fmt.Sprintf("token dead (%s); sign in again: %s", cause, signIn)
+	if !in.AuthService {
+		action += fmt.Sprintf("; or let each agent sign in itself: yolo config set mcp_servers.%s.sign_in per_agent --user", in.Server)
+	}
+	return action
 }

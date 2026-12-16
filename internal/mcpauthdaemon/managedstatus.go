@@ -52,7 +52,7 @@ func readOnceStatus(stateDir string, share mcpauth.Share, sources []mcpauth.Once
 			continue
 		}
 		row := map[string]any{"name": server.Name, "scope": "user", "sign_in": "once", "state": "not-signed-in", "identity": server.Identity, "url": server.URL, "transport": server.Transport, "expected_client_id": server.ExpectedClientID, "configuration": map[string]any{"scope": "user", "deciding_layer": "frozen user composition", "own_client_set": server.ExpectedClientID != ""}, "callback": "not requested", "refresher": refresher, "writeback": "current", "canonical_availability": availability}
-		input := mcpsignin.DiagnosisInput{Server: server.Name, URL: server.URL, Once: true, Record: "none", Source: "no store", Capturable: false, Mode: "no source store", Busy: availability == "busy"}
+		input := mcpsignin.DiagnosisInput{Server: server.Name, URL: server.URL, Once: true, Record: "none", Source: "no store", Capturable: false, Mode: "no source store", Busy: availability == "busy", AuthService: server.AuthService != ""}
 		if availability == "unavailable" {
 			input.Source = "unavailable"
 		}
@@ -82,6 +82,7 @@ func readOnceStatus(stateDir string, share mcpauth.Share, sources []mcpauth.Once
 			row["outcome"] = map[string]any{"version": note.Version, "server": note.Server, "identity": note.Identity, "native_name": note.NativeName, "code": string(note.Code), "at": note.At.UTC().Format(time.RFC3339Nano), "generation": int64(note.Generation)}
 			if record != nil && note.Generation == record.Generation {
 				canonical["native_name"] = note.NativeName
+				input.DeadCause, input.DeadCauseAt = string(note.Code), note.At
 			}
 		} else {
 			row["outcome"] = "none recorded"

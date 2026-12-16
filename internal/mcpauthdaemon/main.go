@@ -40,8 +40,11 @@ type broker struct {
 	// Match the seed's native entry too: sign-out then sign-in can reuse generation 1.
 	seededEntry map[string]json.RawMessage
 	// Immutable selected pack scripts are read before the jail/pack tree can retire.
-	scripts         map[string]string
-	startupDeadline time.Time
+	scripts map[string]string
+	// sourcesUnreadable is set when a host route could not read the pack derives; the
+	// sources then match nothing, exactly as ReadHostStatus answers with none.
+	sourcesUnreadable bool
+	startupDeadline   time.Time
 	// warn, when set, takes the one-sign-in tier's lines instead of stderr (onceWarn).
 	warn func(string)
 	poll *oncePoll // fixed before the daemon listener starts

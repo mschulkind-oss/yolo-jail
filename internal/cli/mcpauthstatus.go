@@ -18,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauthdaemon"
+	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -226,5 +227,5 @@ func mcpStatusRows(body map[string]any) ([]map[string]any, error) {
 }
 
 func mcpsigninNotOnce(server string) map[string]any {
-	return map[string]any{"name": server, "diagnosis": "not one-sign-in here", "next_step": server + ": make it one in your own config: yolo config set mcp_servers." + server + ".sign_in once --user, then relaunch"}
+	return map[string]any{"name": server, "diagnosis": "not one-sign-in here", "next_step": server + ": " + mcpsignin.NotOnceAdvice(server)}
 }

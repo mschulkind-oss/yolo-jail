@@ -47,6 +47,9 @@ func (b *broker) onceStore() (*mcpauth.CanonicalStore, error) {
 // onceSources builds each source with its pack's match function, from the derive pinned at
 // startup.
 func (b *broker) onceSources() []mcpauth.OnceSource {
+	if b.sourcesUnreadable {
+		return nil
+	}
 	sources := make([]mcpauth.OnceSource, 0, len(b.share.Sources))
 	for _, source := range b.share.Sources {
 		script := b.scripts[source.Pack]

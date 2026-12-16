@@ -108,23 +108,27 @@ var persistOutcome = renameInto
 // lock. Failure to record an observation never invalidates a committed rotation.
 func (b *OnceBroker) writeOutcomeLocked(server OnceServer, native string, code OutcomeCode, generation uint64) {
 	outcome := Outcome{Version: outcomeVersion, Server: server.Name, Identity: server.Identity, NativeName: native, Code: code, At: b.now().UTC(), Generation: generation}
-	if err := outcome.validate(); err != nil {
+	if err := b.Canonical.PutOutcome(outcome); err != nil {
 		b.warn("%s: the last capture observation could not be recorded; inspect host state permissions and relaunch", server.Name)
-		return
+	}
+}
+
+// PutOutcome atomically writes the token-free observation sidecar for outcome's server and
+// identity. It is the only writer, so the broker and a test seeding a failure use one path.
+func (s *CanonicalStore) PutOutcome(outcome Outcome) error {
+	if err := outcome.validate(); err != nil {
+		return err
 	}
 	body, err := json.Marshal(outcome)
-	if err == nil {
-		root, openErr := paths.OpenStateDirRoot(b.Canonical.Dir)
-		if openErr != nil {
-			err = openErr
-		} else {
-			err = persistOutcome(root, outcomeFilename(server.Name, server.Identity), body)
-			root.Close()
-		}
-	}
 	if err != nil {
-		b.warn("%s: the last capture observation could not be recorded; inspect host state permissions and relaunch", server.Name)
+		return err
 	}
+	root, err := paths.OpenStateDirRoot(s.Dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return persistOutcome(root, outcomeFilename(outcome.Server, outcome.Identity), body)
 }
 
 func (src OnceSource) nativeName(key string, raw json.RawMessage) string {
