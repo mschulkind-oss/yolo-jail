@@ -4,11 +4,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -395,19 +396,25 @@ func (o *Options) configCacheKey(cfg *jsonx.OrderedMap, mode string) (string, bo
 	lockBytes := fileBytes(packsrc.LockPath(paths.UserConfigPath()))
 	put("lock", string(lockBytes))
 	for _, e := range sp.entries {
-		if e.Local != "" {
-			return "", false // a clone's working tree is edited in place
-		}
 		raw, err := json.Marshal(e)
 		if err != nil {
 			return "", false
 		}
 		put("entry", string(raw))
+		// Local and LocalDirty are json:"-", so the marshal above does not carry them.
+		put("local", e.Local, fmt.Sprint(e.LocalDirty))
+		if e.Local != "" {
+			clone, ok := localCloneKey(e)
+			if !ok {
+				return "", false
+			}
+			put("clone", clone)
+		}
 		if e.Embedded() {
 			continue
 		}
 		if e.IsLocal() {
-			fp, ok := localTreeFingerprint(e.LocalPath, e.Source)
+			fp, ok := localTreeFingerprint(e.LocalPath, e.Source, e.Subdir)
 			if !ok {
 				return "", false
 			}
@@ -447,8 +454,60 @@ func buildFingerprint() string {
 	return fmt.Sprintf("%d:%d", st.Size(), st.ModTime().UnixNano())
 }
 
-// localTreeFingerprint is the (path, size, mtime) of every file of a local pack directory.
-func localTreeFingerprint(path, source string) (string, bool) {
+// localCloneKey keys a pack whose `local` clone the launch may run. The clone's working tree is read
+// only through its launch record (packsrc.ResolveWorkingTree), so the key is the record's identity
+// fields (never LocalCopyDecision.At, which refreshPacks rewrites every launch) plus the committed
+// tree OID of the scope the planner reads. A dirty clone reads the live working tree, which no
+// cheap identity covers, so it is not cacheable. ok=false means the clone state could not be read.
+func localCloneKey(e config.PackEntry) (string, bool) {
+	if e.LocalDirty {
+		return "", false
+	}
+	addr, err := packsrc.Parse(e.Source)
+	if err != nil {
+		return "", false
+	}
+	if addr.Kind != packsrc.KindGit || e.Skills != nil {
+		return "clone-unread", true // ResolveWorkingTree never reads the clone for this entry
+	}
+	store := &packsrc.Store{Dir: paths.PacksDir()}
+	rec, err := store.LoadLocalCopyRecord(e.Name)
+	if err != nil {
+		return "", false
+	}
+	ref := strings.TrimPrefix(addr.Ref, "refs/heads/")
+	if rec == nil || rec.Copy != packsrc.CopyWorkingTree || rec.Clone != e.Local || rec.Ref != ref || rec.LocalDirty != e.LocalDirty {
+		return fmt.Sprintf("no-record|%v", rec == nil), true // origin's pinned copy runs
+	}
+	top, ok := gitReadOnly(e.Local, "rev-parse", "--show-toplevel")
+	if !ok {
+		return "", false
+	}
+	scope := strings.Trim(path.Join(addr.Path, e.Subdir), "/")
+	tree, ok := gitReadOnly(top, "rev-parse", "refs/heads/"+ref+":"+scope)
+	if !ok {
+		return "", false
+	}
+	return strings.Join([]string{fmt.Sprint(rec.Copy), rec.Clone, rec.Ref, rec.OriginCommit, tree}, "|"), true
+}
+
+// gitReadOnly runs one read-only git query in dir. It never takes an index or ref lock.
+func gitReadOnly(dir string, args ...string) (string, bool) {
+	full := append([]string{"-C", dir, "-c", "core.fsmonitor=false"}, args...)
+	cmd := exec.Command("git", full...)
+	cmd.Env = append(packsrc.CleanGitEnv(os.Environ()), "GIT_OPTIONAL_LOCKS=0")
+	out, err := cmd.Output()
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(out)), true
+}
+
+// localTreeFingerprint is the (path, size, mtime, mode) of every file packstage would stage from a
+// local pack's directory, scoped to its subdir. It skips what packstage skips (.git directories and
+// node_modules at any depth), and it follows symlinks as packstage does, failing closed on a dangling
+// link or a link cycle.
+func localTreeFingerprint(path, source, subdir string) (string, bool) {
 	if path == "" {
 		addr, err := packsrc.Parse(source)
 		if err != nil {
@@ -459,27 +518,87 @@ func localTreeFingerprint(path, source string) (string, bool) {
 	if path == "" {
 		return "", false
 	}
+	if subdir != "" {
+		path = filepath.Join(path, filepath.FromSlash(subdir))
+	}
 	h := sha256.New()
 	n := 0
-	err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		n++
-		if n > 50000 {
-			return errors.New("too many files")
-		}
-		info, err := os.Lstat(p)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(h, "%s %d %d %d\n", p, info.Size(), info.ModTime().UnixNano(), info.Mode())
-		return nil
-	})
+	info, err := os.Stat(path)
 	if err != nil {
 		return "", false
 	}
+	if info.IsDir() {
+		if !fingerprintDir(h, path, "", map[string]bool{}, &n) {
+			return "", false
+		}
+	} else {
+		fmt.Fprintf(h, "%s %d %d %d\n", filepath.Base(path), info.Size(), info.ModTime().UnixNano(), info.Mode())
+	}
 	return hex.EncodeToString(h.Sum(nil)), true
+}
+
+// fingerprintDir hashes one directory's entries under rel, recursing into followed directory links.
+// active holds the real paths on the current descent, so a link cycle fails closed.
+func fingerprintDir(h io.Writer, dir, rel string, active map[string]bool, n *int) bool {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil || active[real] {
+		return false
+	}
+	active[real] = true
+	defer delete(active, real)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, de := range ents {
+		name := de.Name()
+		p := filepath.Join(dir, name)
+		r := name
+		if rel != "" {
+			r = rel + "/" + name
+		}
+		*n++
+		if *n > 50000 {
+			return false
+		}
+		linfo, err := os.Lstat(p)
+		if err != nil {
+			return false
+		}
+		if linfo.Mode()&fs.ModeSymlink != 0 {
+			if name == "node_modules" {
+				continue
+			}
+			target, err := os.Readlink(p)
+			if err != nil {
+				return false
+			}
+			info, err := os.Stat(p)
+			if err != nil {
+				return false // dangling
+			}
+			fmt.Fprintf(h, "%s -> %s\n", r, target)
+			if info.IsDir() {
+				if !fingerprintDir(h, p, r, active, n) {
+					return false
+				}
+				continue
+			}
+			fmt.Fprintf(h, "%s %d %d %d\n", r, info.Size(), info.ModTime().UnixNano(), info.Mode())
+			continue
+		}
+		if linfo.IsDir() {
+			if name == ".git" || name == "node_modules" {
+				continue
+			}
+			if !fingerprintDir(h, p, r, active, n) {
+				return false
+			}
+			continue
+		}
+		fmt.Fprintf(h, "%s %d %d %d\n", r, linfo.Size(), linfo.ModTime().UnixNano(), linfo.Mode())
+	}
+	return true
 }
 
 func (o *Options) launchCacheBase() string {
