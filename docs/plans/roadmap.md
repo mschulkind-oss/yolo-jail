@@ -165,6 +165,13 @@ perf follow-ups, storage tiering/session-history isolation, and zero-restart liv
 
 29. **Deliver pack files and docs from a Git repository or branch at render time**: extend pack rendering so a pack can fetch and render files or docs from a Git repo/branch at host launch/render time without committing stale derived snapshots into pack directories.
 
+30. [Live in-jail pack program upgrades (`yolo pack upgrade`, `LPU-D1`–`LPU-D6`)](../design/live-pack-program-upgrade.md) —
+    `DECIDED`: let a running jail install or upgrade in-jail `[[program]]` binaries live via `yolo pack upgrade`
+    with zero opt-in flags, sealed host builds (`runCaptureJail` / `buildFork` / `prepareProgramCapture`),
+    a host-path read fence, `internal/capture.Store` cache hits, and atomic `rename(2)` swap into a `:ro`
+    live-programs `PATH` anchor via a loopback-TLS host doorway; ready to build Tasks `t1`–`t4` in
+    [the companion plan](../design/live-pack-program-upgrade-plan.md).
+
 ### Shipped in `v0.22.0` and `v0.22.1` Wave 1
 
 Verified against `git log v0.21.0..HEAD`:
