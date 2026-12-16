@@ -19,8 +19,13 @@ summary: "Hand-off for the remaining acceptance work in docs/design/approval-exp
 is the umbrella for W1 (native notification gallery), W2 (optional browser request queue), and W3
 (repeatable service mediation).
 
-**Status:** 2026-12-16, at base `9f0307b76`. The umbrella's delivered first slices and follow-up
-work are already built on HEAD:
+**Status:** Reconciled with
+[`README.md`](README.md#make-approvals-understandable-and-broad-without-creating-a-second-authority)
+on 2026-12-16 by verifying the shipped symbols (`approvalnotify.Main`, `approvalnotify.RunDarwin`,
+`approvalqueue.Main`, `TestBrowserCrossOriginFetchIsRejected_T5`, `TestNoSecretResidueEndToEnd`,
+`FuzzApprovalHTTPHandler`, `circleciclassify.Classify`, `TestS3ShippedPackThroughRealMediation`)
+and running `scripts/vantage-check.sh docs/design/approval-experience/README.md docs/design/approval-experience/README-plan.md`
+(pass, zero fixes needed). The umbrella's delivered slices and follow-up work are already built:
 
 - **W1 (Native notifications and gallery):** Built pieces include the fixture format and gallery
   (`internal/approvalfixtures/`), the Linux approval notifier
@@ -149,5 +154,5 @@ naming that, and do not substitute a nested-jail run.
 - **Paths:** `docs/design/approval-experience/README.md`, `docs/design/approval-experience/browser-trust-boundary.md`, `docs/design/approval-experience/web-request-queue.md`
 - **Verify:** `scripts/vantage-check.sh docs/design/approval-experience/README.md docs/design/approval-experience/browser-trust-boundary.md docs/design/approval-experience/web-request-queue.md docs/design/approval-experience/README-plan.md`
 - **Criteria:**
-  - **c1:** Update [`README.md`](README.md#make-approvals-understandable-and-broad-without-creating-a-second-authority) ([§2.1](README.md#21-the-gaps-the-owner-feels), [§5.4](README.md#54-the-read-only-queue-as-built-yolo-approve---web), [§10](README.md#10-observable-success-and-next-investigations) `AE-E2` and `AE-E3`), [`browser-trust-boundary.md`](browser-trust-boundary.md#who-may-talk-to-the-approval-queue-a-terminal-delivered-secret-never-an-ambient-one) ([§7](browser-trust-boundary.md#7-test-plan), [§8](browser-trust-boundary.md#8-the-read-only-slice-requirements), status/stage), and [`web-request-queue.md`](web-request-queue.md#a-read-only-browser-queue-over-a-lossy-watch-stream-snapshot-is-truth-events-are-hints) to reflect current HEAD. Record the built headless browser tests (`browser_test.go`), T11 residue search (`TestNoSecretResidueEndToEnd`), [`BB-D113`](../boundary-broker.md#BB-D113) Option B lifecycle audit events, the implemented mutation slice, the macOS `terminal-notifier` renderer, the 6 S3 rows, and real-host/desktop measurements (marking any unrun platform checks as missing). Remove the stale closing sentences in [README §10](README.md#10-observable-success-and-next-investigations) that still call [`OQ-BT1`](browser-trust-boundary.md#OQ-BT1), host history, or Option B audit events unsettled.
+  - **c1:** Update [`README.md`](README.md#make-approvals-understandable-and-broad-without-creating-a-second-authority) ([§5.4](README.md#54-the-read-only-queue-as-built-yolo-approve---web), [§10](README.md#10-observable-success-and-next-investigations) `AE-E2` and `AE-E3`), [`browser-trust-boundary.md`](browser-trust-boundary.md#who-may-talk-to-the-approval-queue-a-terminal-delivered-secret-never-an-ambient-one) ([§7](browser-trust-boundary.md#7-test-plan), [§8](browser-trust-boundary.md#8-the-read-only-slice-requirements), status/stage), and [`web-request-queue.md`](web-request-queue.md#a-read-only-browser-queue-over-a-lossy-watch-stream-snapshot-is-truth-events-are-hints) to reflect the completed Tasks 1–5: the implemented mutation slice (T14–T21), the real-host/desktop read-only measurements (T1, T2, T11 mounted view, T12 `yolo host-run`, L4, live host store), and any remaining unrun platform checks marked explicitly as missing, plus syncing those two browser siblings with already-built headless browser and T11 unit checks.
   - **c2:** `scripts/vantage-check.sh` passes with zero broken links or anchors.

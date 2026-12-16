@@ -3,33 +3,48 @@ title: "Make approvals understandable and broad without creating a second author
 date: 2026-11-05
 status: accepted
 stage: DECIDED
-next: "Complete the remaining evidence and engineering work in the siblings; browser mutation waits on its mutation gate tests (BT-D1 settles OQ-BT1 in browser-trust-boundary.md)"
+next: "Execute the remaining tasks in README-plan.md (real-host/desktop read-only verification and browser mutation under BT-D1) alongside sibling plans for Mac captures and a second non-AWS service adapter"
 tags: [design, approvals, notifications, brokers, packs, aws]
-summary: "Umbrella for approval-experience work: built Linux gallery evidence, an experimental host-only read-only queue, and bounded S3 mediation; native Mac evidence, browser mutation, comprehensive history and a second-adapter recipe proof remain outstanding."
+summary: "Umbrella for approval-experience work: built fixture gallery and Linux captures, Linux D-Bus and macOS terminal-notifier renderers, experimental host-only read-only queue with headless browser tests and --ended/audit history, 28-verb CircleCI CLI matrix, and bounded AWS S3/Cost Explorer mediation with the service conformance kit; native Mac captures, real-host/desktop queue proof, browser mutation under BT-D1, and a second non-AWS adapter remain outstanding."
 vantage:
   status-chip: true
 ---
 
 # Make approvals understandable and broad without creating a second authority
 
-**Status:** Delivery claims checked against source at `62b8bbda3`. The first-slice commits below
-are ancestors of the supplied last-verified remote commit `77df9ca0d`; this is ancestry evidence,
-not a fresh server or release check.
+**Status:** Delivery claims verified against the source tree on 2026-12-16 by inspecting the entry
+points and test symbols below (`approvalnotify.Main`, `approvalnotify.RunDarwin`,
+`approvalqueue.Main`, `TestBrowserCrossOriginFetchIsRejected_T5`, `TestNoSecretResidueEndToEnd`,
+`circleciclassify.Classify`, `TestS3ShippedPackThroughRealMediation`) and running
+`scripts/vantage-check.sh docs/design/approval-experience/README.md docs/design/approval-experience/README-plan.md`
+(pass, zero fixes needed). The first-slice commits listed in [1](#1-recommendation-and-scope) are
+ancestors of `77df9ca0d`; this is source-tree and ancestry evidence, not a fresh real-host or
+desktop capture run.
 
-This is the spine of a growing constellation of designs with delivered first slices, not a
-shipped-system reference or a claim that every acceptance outcome is met. The fixture gallery and
-authentic Linux captures, the experimental host-only read-only queue, and bounded S3 CLI mediation
-are built. Native Mac evidence, browser mutation, comprehensive history and proof of a repeatable
-second adapter remain outstanding.
+This is the spine of a growing constellation of designs with delivered slices, not a
+shipped-system reference or a claim that every acceptance outcome is met. Built on HEAD: the
+fixture gallery and native Linux captures, the Linux D-Bus and macOS `terminal-notifier` approval
+renderers (`internal/approvalnotify/`), the experimental host-only read-only queue with headless
+Chromium tests (`internal/approvalqueue/browser_test.go`), opt-in `--ended` history and `BB-D113`
+Option B lifecycle audit events, the 28-verb CircleCI CLI classifier (`internal/circleciclassify/`),
+bounded AWS S3 (6 rows) and read-only Cost Explorer (4 queries) CLI mediation, and the service
+conformance kit (`yolo pack conformance`). Native Mac capture evidence, real-host/desktop queue
+checks (T1, T2, T11 mounted view, T12 `yolo host-run`, L4), browser mutation under `BT-D1`, and
+proof of a repeatable second non-AWS adapter remain outstanding (routed in
+[`README-plan.md`](README-plan.md#plan-approval-experience-umbrella-remaining-work) and the
+sibling plans).
 
-**Thesis.** Keep `brokerstore` as the sole approval authority while improving how people see requests and expanding the services that can be mediated. Coordinate three workstreams—authentic native-notification evidence, an optional CLI-backed browser queue, and a repeatable service-mediation recipe beginning with a bounded AWS S3 vertical—under shared trust and evidence boundaries.
+**Thesis.** Keep `brokerstore` as the sole approval authority while improving how people see requests and expanding the services that can be mediated. Coordinate three workstreams (authentic native-notification evidence, an optional CLI-backed browser queue, and a repeatable service-mediation recipe beginning with a bounded AWS S3 vertical) under shared trust and evidence boundaries.
 
 **Needs your ruling:** None in this umbrella. The owner intent in [1.1](#11-settled-owner-intent)
-is settled. The mutation-only choice in the browser sibling
+is settled, and queue arrival ([OQ-AE1](#OQ-AE1))
+is intentionally deferred by [AE-R3](#11-settled-owner-intent) until after the queue is proved. The
+mutation-only choice in the browser sibling
 ([OQ-BT1](browser-trust-boundary.md#OQ-BT1)) is settled 2026-12-08 as designer decision
-[BT-D1](browser-trust-boundary.md#BT-D1) (reversible by the owner); the host-history extension was ruled by its owning
-authority on 2026-11-13 ([BB-D113](../boundary-broker.md#BB-D113)), not here. This document itself authorizes no service account, credential
-access, capture run, configuration edit, implementation or publication.
+[BT-D1](browser-trust-boundary.md#BT-D1) (reversible by the owner); the host-history extension was
+ruled by its owning authority on 2026-11-13 ([BB-D113](../boundary-broker.md#BB-D113)), not here.
+This document itself authorizes no service account, credential access, capture run, configuration
+edit, implementation or publication.
 
 ## 1. Recommendation and scope
 
@@ -47,7 +62,15 @@ and `2e9dc7f70`, `81a7bc2ec` (S3). Their limits and the remaining acceptance wor
 [10](#10-observable-success-and-next-investigations). A missing Mac capture does not block Linux
 notifier or S3 engineering; an unsettled browser mutation boundary does not block the gallery.
 
-**Terms used here.** *Storybook* means an example gallery, not the JavaScript Storybook product, a frontend framework or a packaging format. *Request authority* is the host `brokerstore` plus `yolo approve`, the only thing that turns a request into a grant. *Fixture set* is the shared collection of sanitized representative requests with provenance labels. *Native capture* is a screenshot of a real OS notification server rendering a fixture, with environment provenance; anything else is a *preview*. *Live state channel* carries queue updates from host to browser and is distinct from *development asset reload*, which refreshes code. *Mediation* is brokered classify–decide–execute of a service operation as in [pack-brokers.md](../pack-brokers.md); *credential delegation* hands a jail credentials it then uses directly.
+**Terms used here.**
+
+- *Storybook* means an example gallery. It is not the JavaScript Storybook product, a frontend framework, or a packaging format.
+- *Request authority* is the host `brokerstore` plus `yolo approve`. Only that pair turns a request into a grant.
+- *Fixture set* is the shared collection of sanitized representative requests with provenance labels.
+- *Native capture* is a screenshot of a real OS notification server rendering a fixture, with environment provenance. Anything else is a *preview*.
+- *Live state channel* carries queue updates from host to browser. It is distinct from *development asset reload*, which refreshes code.
+- *Mediation* is brokered classify, decide, and execute of a service operation, as in [pack-brokers.md](../pack-brokers.md#pack-brokers-a-third-party-pack-brokers-its-own-service-through-cores-grants-approvals-and-dry-run).
+- *Credential delegation* hands a jail credentials that the jail uses directly.
 
 ### 1.1 Settled owner intent
 
@@ -56,15 +79,15 @@ The rulings below are settled owner intent. Mechanisms in later sections are pro
 | ID | Ruling | Date | Settled in | Built |
 | --- | --- | --- | --- | --- |
 | AE-R1 | Start with one overarching document that a constellation of approval improvements hangs from. | 2026-11-05 | This document; [7](#7-proposed-sibling-map) | This document |
-| AE-R2 | Show varied real approval examples beside authentic Linux/macOS notifications, including Git and CircleCI. HTML replicas are not native evidence; this task owes no captures. | 2026-11-05 | [4](#4-workstream-1-native-notifications-and-the-example-gallery) | Fixture gallery and native Linux baseline; no Mac captures |
-| AE-R3 | Optional queue for outstanding and past requests, rich detail and live updates; preferably separately shipped over generic yolo interfaces, with a development command as a valid first slice. Arrival/navigation is unresolved; WebSocket is a suggestion, and live updates differ from asset reload. | 2026-11-05 | [5](#5-workstream-2-an-optional-browser-request-queue) | Experimental read-only queue in yolo; observed-only memory history, no mutation or comprehensive history |
-| AE-R4 | Fine-grained service permissions and wrapping starting with AWS S3, perhaps EC2 and a justified third AWS service, with repeatable permission/classification/scope/testing machinery so many integrations can ship. No broad authorization inferred from product names. | 2026-11-05 | [6](#6-workstream-3-service-mediation-that-scales-beyond-one-adapter) | Bounded S3 CLI mediation and account-free fixture; broader services and second-adapter proof outstanding |
+| AE-R2 | Show varied real approval examples beside authentic Linux/macOS notifications, including Git and CircleCI. HTML replicas are not native evidence; this task owes no captures. | 2026-11-05 | [4](#4-workstream-1-native-notifications-and-the-example-gallery) | Fixture gallery, native Linux captures, and Linux D-Bus + macOS `terminal-notifier` renderers; no native Mac captures |
+| AE-R3 | Optional queue for outstanding and past requests, rich detail and live updates; preferably separately shipped over generic yolo interfaces, with a development command as a valid first slice. Arrival/navigation is unresolved; WebSocket is a suggestion, and live updates differ from asset reload. | 2026-11-05 | [5](#5-workstream-2-an-optional-browser-request-queue) | Experimental read-only queue in yolo with headless browser tests, opt-in `--ended` history and `BB-D113` lifecycle audit events; no mutation or real-host/desktop proof |
+| AE-R4 | Fine-grained service permissions and wrapping starting with AWS S3, perhaps EC2 and a justified third AWS service, with repeatable permission/classification/scope/testing machinery so many integrations can ship. No broad authorization inferred from product names. | 2026-11-05 | [6](#6-workstream-3-service-mediation-that-scales-beyond-one-adapter) | Bounded AWS S3 (6 rows) and read-only Cost Explorer (4 queries) CLI mediation, account-free fixture, and service conformance kit; broader services and second non-AWS adapter proof outstanding |
 | AE-R5 | The complete generic service wishlist is preserved in the umbrella, grouped, with gaps and uncertainty explicit. The private dashboard integration is an internal pack never published to the public repository. | 2026-11-05 | [6.3](#63-complete-coverage-inventory) | Inventory preserved here; private implementation not claimed |
 | AE-R6 | Public documents use generic product names and generalized engineer workflows. This task performs no credential, configuration, host, capture, implementation or publication actions. | 2026-11-05 | [1.2](#12-non-goals-and-privacy) | Public fixture sanitization; no private runtime or publication claim |
 
 ### 1.2 Non-goals and privacy
 
-This umbrella is not an implementation plan, ticket list, schema or supersession of [boundary-broker.md](../boundary-broker.md), [pack-brokers.md](../pack-brokers.md) or [herdr-approvals.md](../../reference/herdr-approvals.md), which remain authorities for their own machinery; changes to their contracts must be made there under a named question.
+This umbrella is not an implementation plan, ticket list, schema or supersession of [boundary-broker.md](../boundary-broker.md#reads-run-writes-ring-the-doorbell-github-access-across-the-jail-boundary-one-resource-at-a-time), [pack-brokers.md](../pack-brokers.md#pack-brokers-a-third-party-pack-brokers-its-own-service-through-cores-grants-approvals-and-dry-run) or [herdr-approvals.md](../../reference/herdr-approvals.md#approvals-in-herdr--remote-alerts-pane-markers-and-host-side-answering), which remain authorities for their own machinery; changes to their contracts must be made there under a named question.
 
 It does not propose remote or multi-user approval, an approval quorum, automatic consent, a replacement grant store, or any widening of grants. It does not choose operation scope for any listed service, change the existing AWS credential route, or promise that wrapping a CLI confines every use of the credentials behind it.
 
@@ -77,23 +100,23 @@ The remedies proposed here were checked against the existing machinery below; no
 | Existing machinery | What it already handles | Gap this constellation addresses |
 | --- | --- | --- |
 | [`internal/brokerstore/store.go`](../../../internal/brokerstore/store.go): request/grant storage, `Decide`, `SpendExactOrFileContext` | Binding a request to launch, jail, broker lifetime, workspace, source, repository, set, canonical argv and stdin digest (generic pack writes also bind original argv and resource chains); serialized decisions; expiry; grant spend; audit. | Human comprehension and more classified operations, not replacement authority. |
-| [`internal/cli/approve.go`](../../../internal/cli/approve.go): `yolo approve --json`, `--watch --json`, decisions | Host-side listing of pending requests, live grants and working sets; decision, denial and revocation with distinct exit codes; the declared seam for a UI built outside yolo. | Optional browser presentation, safe browser access, and a usable historical view. |
+| [`internal/cli/approve.go`](../../../internal/cli/approve.go): `yolo approve --json`, `--watch --json`, decisions | Host-side listing of pending requests, live grants and working sets (`--ended` adds requests, grants and working-set entries ended within the store's 7-day retention); decision, denial and revocation with distinct exit codes; the declared seam for a UI built outside yolo. | Optional browser presentation, safe browser access, and real-host/desktop queue proof. |
 | [`internal/cli/approvesources.go`](../../../internal/cli/approvesources.go) | Discovery and revalidation of official Git/GitHub and selected generic callbroker adapters; removed or unknown sources stay visible but deny/revoke-only; incomplete selection fails closed. | New adapter coverage, not a missing generic-source approval mechanism. |
 | [`internal/brokerstore/watch.go`](../../../internal/brokerstore/watch.go) | Polling snapshots and diffs (CLI default one second) behind `--watch --json` schema 1. | Reconciliation, explicit freshness, and history beyond observed events. |
 | [`internal/paths/paths.go`](../../../internal/paths/paths.go) | Private host broker directory and `audit.jsonl` locations. The workspace `.yolo/approvals/<id>.json` is a jail-editable wake hint, never authority. | Nothing; surfaces must simply never read the hint as a decision source. |
-| [boundary-broker.md](../boundary-broker.md) | Approval rules and the existing toast design: freedesktop D-Bus actions on Linux, `terminal-notifier` ≥ 3 and an eventual signed helper on macOS. External `on_request` notifier hooks exist; their output is never consent. | Native presentation *evidence* and the implementation gap; not permission to revisit settled behavior by accident. |
-| [herdr-approvals.md](../../reference/herdr-approvals.md) | An adjacent, built pane/toast/picker front end over the `yolo approve` CLI. | A browser experience; mock herdr/store fixtures prove command wiring, not native rendering. |
-| [pack-brokers.md](../pack-brokers.md) | Core/classifier/executor contracts, resource types/roots/cells, dry-run and access prediction, store/approvals/wait/audit/on_request, and the requirement for local fixture services. The HTTP front slice is partially built. | Efficient, repeatable application of those contracts across many services. |
+| [boundary-broker.md](../boundary-broker.md#reads-run-writes-ring-the-doorbell-github-access-across-the-jail-boundary-one-resource-at-a-time) | Approval rules and the existing toast design: freedesktop D-Bus actions on Linux, `terminal-notifier` ≥ 3 and an eventual signed helper on macOS. External `on_request` notifier hooks exist; their output is never consent. | Native presentation *evidence* and the implementation gap; not permission to revisit settled behavior by accident. |
+| [herdr-approvals.md](../../reference/herdr-approvals.md#approvals-in-herdr--remote-alerts-pane-markers-and-host-side-answering) | An adjacent, built pane/toast/picker front end over the `yolo approve` CLI. | A browser experience; mock herdr/store fixtures prove command wiring, not native rendering. |
+| [pack-brokers.md](../pack-brokers.md#pack-brokers-a-third-party-pack-brokers-its-own-service-through-cores-grants-approvals-and-dry-run) | Core/classifier/executor contracts, resource types/roots/cells, dry-run and access prediction, store/approvals/wait/audit/on_request, and the requirement for local fixture services. The HTTP front slice is partially built. | Efficient, repeatable application of those contracts across many services. |
 | [`packs/git`](../../../packs/git/pack.toml), [`packs/github`](../../../packs/github/pack.toml) | Real call brokers with host-held credentials and audited calls. | Representative fixtures for the gallery and queue; extend only from verified gaps. |
-| [`packs/circleci`](../../../packs/circleci/pack.toml) with [`internal/circleciclassify/classifier.go`](../../../internal/circleciclassify/classifier.go) | Explicit project-scoped approved-root `run list` only; a fake host CLI integration fixture uses the real classifier. | No write path (rerun, run approve, pipeline create) and no live Cloud/Server auth proof; write toasts are synthetic. |
+| [`packs/circleci`](../../../packs/circleci/pack.toml) with [`internal/circleciclassify/classifier.go`](../../../internal/circleciclassify/classifier.go) | 28-verb CircleCI CLI matrix (15 read verbs across `list_runs` and `get_resources`; 13 write verbs across 7 write cells including `workflow rerun`, `run approve`, `pipeline create`, `run trigger`/`cancel`, `workflow cancel`, `pipeline run`, `envvar set`/`delete`, and context/secret writes), working-set joins, and 2 lookups (`workflow-project`, `job-project`); unit tests (`verbmatrix_test.go`) and a fake host CLI integration fixture use the real classifier. | No live CircleCI Cloud/Server auth proof; the committed CircleCI write gallery fixture (`circleci-rerun-workflow-synthetic.json`) is still marked synthetic. |
 | [`packs/aws-auth`](../../../packs/aws-auth/pack.toml) | Minting and narrowing AWS SSO credentials before they reach a jail. | A credential broker, not command-by-command approval; the [`aws` operations pack](../../../packs/aws/pack.toml) is a distinct mediated route and does not change it. |
 
 ### 2.1 The gaps the owner feels
 
-1. **Presentation.** The gallery now has a shared fixture/capture harness and genuine Linux captures from a headless sway/swaync stack, not the owner's desktop pixels. The [gallery sibling](native-notification-gallery.md) identifies and measures the external notifier baseline. A shipped yolo-native actionable renderer and native Mac capture evidence are still missing; screenshots do not establish every action or lifecycle behavior.
-2. **Overview.** The current CLI does not provide a comprehensive history view. Its watch stream is not a durable event log: it can miss transient states, pruning emits no event, and working-set changes emit no events. Audit details are adapter-provided, so there is no universal history API to lean on.
-3. **Coverage.** Verified paths include Git and GitHub brokers, a narrow CircleCI read-only classifier, AWS SSO credential delegation and bounded AWS (S3 and Cost Explorer) CLI mediation. This is not broad wishlist coverage. The bounded [service conformance kit](../../reference/service-conformance.md) and `yolo pack conformance` are built with S3, Cost Explorer and test-only synthetic tasks adapters; a second real non-AWS service adapter remains outstanding in [service mediation](service-mediation.md).
-4. **Stale prose.** Some text in [pack-brokers.md](../pack-brokers.md) says `approve` knows only two sources; current code revalidates selected generic callbroker adapters too. Siblings must not copy that gap.
+1. **Presentation.** The gallery now has a shared fixture/capture harness and genuine Linux captures from a headless sway/swaync stack, not the owner's desktop pixels. Both the opt-in Linux D-Bus approval notifier ([`linux-approval-notifier.md`](../../reference/linux-approval-notifier.md#linux-approval-notifier--an-opt-in-d-bus-doorbell-over-the-host-approval-cli)) and the macOS `terminal-notifier` renderer (`internal/approvalnotify/terminalnotifier.go`, dispatched from `internal/approvalnotify/main.go`) are built, and Linux recaptures are recorded in the [gallery sibling](native-notification-gallery.md#what-approval-toasts-look-like-today-and-the-fixture-set-that-lets-us-prove-it). Native Mac capture evidence (M-1–M-13) and headless swaync virtual-pointer control are still missing; screenshots alone do not establish every action or lifecycle behavior.
+2. **Overview.** Opt-in `yolo approve --json --ended` / `--web --ended` and lifecycle audit events (`grant-ended`, `working-set-joined`, `working-set-ended`, [BB-D113](../boundary-broker.md#BB-D113) Option A and Option B) are built, covering ended requests, grants and working-set entries within the store's 7-day retention. The watch stream itself remains lossy by design (it can miss transient states and pruning emits no event), and real-host/desktop verification of the web queue remains outstanding.
+3. **Coverage.** Verified paths include Git and GitHub brokers, the 28-verb CircleCI CLI classifier (15 read and 13 write verbs, without live Cloud/Server auth proof), AWS SSO credential delegation, and bounded AWS (6 S3 rows and 4 read-only Cost Explorer queries) CLI mediation. This is not broad wishlist coverage. The bounded [service conformance kit](../../reference/service-conformance.md#service-conformance-reuse-the-proof-not-the-classifier) and `yolo pack conformance` are built with S3, Cost Explorer and test-only synthetic tasks adapters; a second real non-AWS service adapter remains outstanding in [service mediation](service-mediation.md#service-mediation-adding-a-service-should-be-filling-in-a-table-and-here-is-the-table).
+4. **Stale prose.** Some text in [pack-brokers.md](../pack-brokers.md#pack-brokers-a-third-party-pack-brokers-its-own-service-through-cores-grants-approvals-and-dry-run) says `approve` knows only two sources; current code revalidates selected generic callbroker adapters too. Siblings must not copy that gap.
 
 ### 2.2 Authority facts every surface must preserve
 
@@ -119,7 +142,7 @@ flowchart LR
         exec["Core executor (classified canonical form)"]
         cli["yolo approve: --json, --watch --json, decide"]
     end
-    subgraph notify["Notification surface (existing hook, proposed renderer)"]
+    subgraph notify["Notification surface (built Linux D-Bus and macOS terminal-notifier renderers)"]
         hook["on_request notifier hook"]
         toast["Native toast (D-Bus / terminal-notifier)"]
     end
@@ -145,7 +168,7 @@ flowchart LR
     toast -. "captured" .-> shots
 ```
 
-The diagram expresses ownership, not completeness: the HTTP mediation front and the native renderer keep their current evidence labels (partially built; designed, not shipped).
+The diagram expresses ownership, not completeness: the HTTP mediation front is partially built, and the native notification renderers are built on Linux and macOS while native Mac capture proof remains outstanding.
 
 ### 3.1 Five rules that bind every sibling
 
@@ -162,10 +185,10 @@ Reuse current request IDs, host-derived operation detail, source capabilities an
 | Seam | Used by | Owner |
 | --- | --- | --- |
 | Fixture set with provenance labels | W1, W2, W3 tests | Gallery sibling defines format; service siblings contribute entries |
-| `yolo approve --json` and `--watch --json` schema 1 | W2, herdr design | Existing CLI; changes need a named question in [boundary-broker.md](../boundary-broker.md) |
-| Notification withdrawal on decision elsewhere | W1, W2 | [boundary-broker.md](../boundary-broker.md) (existing) |
+| `yolo approve --json` and `--watch --json` schema 1 | W2, herdr design | Existing CLI; changes need a named question in [boundary-broker.md](../boundary-broker.md#reads-run-writes-ring-the-doorbell-github-access-across-the-jail-boundary-one-resource-at-a-time) |
+| Notification withdrawal on decision elsewhere | W1, W2 | [boundary-broker.md](../boundary-broker.md#reads-run-writes-ring-the-doorbell-github-access-across-the-jail-boundary-one-resource-at-a-time) (existing) |
 | Classification table and scope vocabulary | W3 and every later service | Service mediation machinery sibling |
-| Local fixture services without external accounts | W3, CircleCI, future services | [pack-brokers.md](../pack-brokers.md) requirement (existing) |
+| Local fixture services without external accounts | W3, CircleCI, future services | [pack-brokers.md](../pack-brokers.md#pack-brokers-a-third-party-pack-brokers-its-own-service-through-cores-grants-approvals-and-dry-run) requirement (existing) |
 
 ## 4. Workstream 1: native notifications and the example gallery
 
@@ -179,7 +202,7 @@ The gallery is a static page generated from the fixture set. Each entry shows th
 
 ### 4.2 Native constraints are part of the design
 
-Preserve the Linux and macOS notification behavior settled in [boundary-broker.md](../boundary-broker.md) unless a focused sibling explicitly reopens a rule under a named question.
+Preserve the Linux and macOS notification behavior settled in [boundary-broker.md](../boundary-broker.md#reads-run-writes-ring-the-doorbell-github-access-across-the-jail-boundary-one-resource-at-a-time) unless a focused sibling explicitly reopens a rule under a named question.
 
 Linux needs the launch's own `DBUS_SESSION_BUS_ADDRESS`, a chosen notification daemon and a resident notifier connection; there is no fallback to an unattended desktop bus. A headless Wayland/Sway stack is useful only with those components, because Sway alone renders nothing. Button and menu behavior varies by server (GNOME buttons, KDE connection lifetime, dunst/mako menu actions, swaync buttons) and Do Not Disturb may remove actions. That legacy table is source-backed context, not a fresh runtime measurement; the gallery is where new measurements are recorded.
 
@@ -191,7 +214,7 @@ macOS retains `terminal-notifier` ≥ 3 and an eventual signed helper app. Multi
 | --- | --- | --- |
 | Git | Single and multiple refs, old/new targets, push options, long names, partially covered scope. | Supported broker requests supply representative fixtures. |
 | GitHub | Resource-specific writes, long content, exact versus broader available actions. | Broker support does not establish native renderer support. |
-| CircleCI | Project-scoped `run list` (current); rerun, run-approval and pipeline-creation stories (synthetic, marked). | `run list` is the narrow implemented path; do not fabricate a prompt where policy needs none. |
+| CircleCI | Project-scoped reads (`run list` and 14 other read verbs) and writes (`workflow rerun`, `run approve`, `pipeline create`, and 10 other write verbs); the committed rerun gallery fixture (`circleci-rerun-workflow-synthetic.json`) is still marked synthetic. | The 28-verb CLI matrix is implemented in `internal/circleciclassify/classifier.go` without live Cloud/Server auth proof; do not fabricate a prompt where policy needs none. |
 | S3 and later services | Multiple resources, sensitive paths, destructive-looking operations, changed scope. | The supported S3 operation table is built; multi-object delete and unimplemented later-service stories stay synthetic. |
 | Cross-cutting states | Denial, expiry, stale action, decision elsewhere, unavailable actions, truncation, sensitive-data redaction. | Screenshots alone do not prove decision or withdrawal behavior. |
 
@@ -205,11 +228,20 @@ Capture provenance, OS and notification-server versions, theme, scaling and reda
 
 The optional service was proposed as separately shipped; the experimental read-only implementation is part of yolo and starts with `yolo approve --web` or `just dev-approvals`. It reads `yolo approve --json` for the snapshot and `yolo approve --watch --json` for events, and reconciles by periodic re-snapshot because the watch stream is lossy by design: reconnects, pruning and working-set changes cannot be reconstructed from events. The built view shows every field the CLI JSON provides, including argv, repository, set, source revalidation status, workspace-wide grant reach, grant use limits and time remaining. The desired resource chains, policy ceiling and answer duration are not all exposed by that interface; the [history/privacy field map](../../reference/request-history-and-privacy.md#the-json-surface) records its limits.
 
-How the engineer reaches the page (toast link, terminal hint, menu item, automatic browser launch) is deliberately unresolved by owner ruling for the general case; the read-only experiment of [5.4](#54-the-read-only-queue-as-built-yolo-approve---web) prints a link and opens the browser from its own terminal. WebSocket is a reasonable live state channel; server-sent events or polling are acceptable and the sibling chooses against real interaction needs. The live channel is separate from development asset reload, and neither carries authority.
+#### <a id="OQ-AE1"></a>[OQ-AE1](#OQ-AE1): How should an engineer arrive at the browser queue?
+
+An engineer on the host has one or more jails running that file approval requests and wants to inspect them in the optional browser queue. Today they run `yolo approve --web` (or `just dev-approvals`) in a host terminal. That command prints a one-time link and opens a browser tab from that terminal, while native notifications and other host terminals do not point to the queue. For the general case after the queue experience is proved, how people arrive remains open because each entry point trades discoverability against unexpected browser pop-ups and extra host wiring.
+
+- **Option A (Terminal command only):** The person starts the queue command in a host terminal, sees a printed link, and gets a browser tab opened from that terminal; native notifications and other terminals stay unchanged.
+- **Option B (Toast link):** When a native approval notification arrives, the person sees a link or action on the notification that opens the queue page in their browser without finding a terminal first.
+- **Option C (Terminal hint on pending requests):** When a host terminal prints a pending-request notice, the person sees a one-line hint naming how to open the queue alongside the terminal approve command.
+- **Option D (Menu item or automatic browser launch):** The person opens the queue from a desktop or workspace menu, or sees a browser tab open automatically when a request needs rich detail.
+
+This question is deferred by owner ruling ([AE-R3](#11-settled-owner-intent)) until after the queue itself is proved. The built read-only experiment ([5.4](#54-the-read-only-queue-as-built-yolo-approve---web)) uses Option A. WebSocket is a reasonable live state channel; server-sent events or polling are acceptable and the sibling chooses against real interaction needs. The live channel is separate from development asset reload, and neither carries authority.
 
 ### 5.2 Read-only first; mutation only behind a tested host-user boundary
 
-**Decision (derived, not a new owner ruling).** The first queue slice is read-only: it shows and watches; decisions stay in the terminal or toast until the browser trust boundary sibling has settled and *tested* the boundary. This follows from the existing contract in [`internal/cli/approve.go`](../../../internal/cli/approve.go), which says a UI built outside yolo must never accept approvals from the jails it approves because a jail can reach a host port, and from the owner's instruction to prove the experience first. The alternative, mutation in the first slice behind a boundary proven at the same time, is recorded in [9](#9-alternatives-costs-and-risks); it delays the first slice rather than lowering the bar.
+**Decision (designer, 2026-11-05; derived from owner intent AE-R3 and existing CLI contract).** The first queue slice is read-only: it shows and watches; decisions stay in the terminal or toast until the browser trust boundary sibling has settled and *tested* the boundary. This follows from the existing contract in [`internal/cli/approve.go`](../../../internal/cli/approve.go), which says a UI built outside yolo must never accept approvals from the jails it approves because a jail can reach a host port, and from the owner's instruction to prove the experience first. The alternative, mutation in the first slice behind a boundary proven at the same time, is recorded in [9](#9-alternatives-costs-and-risks); it delays the first slice rather than lowering the bar.
 
 Before the queue offers Allow or Deny, even in development, the trust boundary sibling must settle and demonstrate by test, not argument:
 
@@ -219,7 +251,7 @@ Before the queue offers Allow or Deny, even in development, the trust boundary s
 - safe rendering of request text, with no shell execution or active content derived from it;
 - per-action request binding, source-aware available actions, stale-state handling, and faithful CLI exit-code interpretation.
 
-Read-only access also needs a privacy boundary: "no approve button" does not make request details public to anything that can reach the listener. The built host-connected view uses the authentication in [the browser sibling](browser-trust-boundary.md#8-the-read-only-slice-requirements) and the display/retention rules in [history and privacy](../../reference/request-history-and-privacy.md); its outstanding real-host and browser checks are listed in [5.4](#54-the-read-only-queue-as-built-yolo-approve---web). The sidecar invokes the CLI with structured arguments, never exposes raw store paths, and never invents a remote approval protocol for convenience.
+Read-only access also needs a privacy boundary: "no approve button" does not make request details public to anything that can reach the listener. The built host-connected view uses the authentication in [the browser sibling](browser-trust-boundary.md#8-the-read-only-slice-requirements) and the display/retention rules in [history and privacy](../../reference/request-history-and-privacy.md#approval-request-history-and-privacy--what-a-host-view-may-show-keep-and-claim); its outstanding real-host and browser checks are listed in [5.4](#54-the-read-only-queue-as-built-yolo-approve---web). The sidecar invokes the CLI with structured arguments, never exposes raw store paths, and never invents a remote approval protocol for convenience.
 
 ### 5.3 Honest history and decision outcomes
 
@@ -241,14 +273,15 @@ yolo approve --web        # or, from a checkout: just dev-approvals
 | :--- | :--- | :--- |
 | `--listen` | `127.0.0.1:0` | Address to listen on; only `127.0.0.1` is accepted. Port 0 picks a free port. |
 | `--reconcile` | `15s` | How often to take a full snapshot. |
+| `--ended` | off | Also list requests, grants and working-set entries ended within the store's 7 days (`yolo approve --json --ended`); history stays in memory only. |
 | `--assets` | embedded | Serve the page's files from this directory, so an edit shows on reload (development). |
 | `--no-open` | off | Do not open a browser; use the link printed on the terminal. |
 
-**How the key reaches the browser.** The owner ruled on 2026-11-09 that a host command launches a URL to a browser with a preshared key. The queue prints a link holding a one-time code (128-bit, single use, 120 seconds) and opens the browser on a launcher file, so the opener's argv carries a path and never the code. It starts only when standard output is a terminal. `--no-open` skips the browser and leaves the printed link; Enter makes a new one. The flow, the launcher file's lifetime and the boundary are in [`browser-trust-boundary.md` §4.2](browser-trust-boundary.md#42-the-flow), and the design of the queue itself is in [`web-request-queue.md`](web-request-queue.md).
+**How the key reaches the browser.** The owner ruled on 2026-11-09 that a host command launches a URL to a browser with a preshared key. The queue prints a link holding a one-time code (128-bit, single use, 120 seconds) and opens the browser on a launcher file, so the opener's argv carries a path and never the code. It starts only when standard output is a terminal. `--no-open` skips the browser and leaves the printed link; Enter makes a new one. The flow, the launcher file's lifetime and the boundary are in [`browser-trust-boundary.md` §4.2](browser-trust-boundary.md#42-the-flow), and the design of the queue itself is in [`web-request-queue.md`](web-request-queue.md#a-read-only-browser-queue-over-a-lossy-watch-stream-snapshot-is-truth-events-are-hints).
 
 **The race alarm.** A spent code presented again revokes every session and warns once per code on the terminal. It makes no new link and opens no browser; the person presses Enter once the cause is found. Why it opens nothing is in [`browser-trust-boundary.md` §4.2](browser-trust-boundary.md#42-the-flow).
 
-**What the page shows.** Pending requests with every field yolo reports, in full; the agent's own text in a box labeled agent-supplied; values after `--body`, `--body-file`, `--field`, `-F`, `--raw-field`, `-f`, `--header`, `-H` and `--input` masked as `[hidden: N characters, sha256 xxxxxxxx]` with a Show button that re-masks when the page is hidden or reloads (this defends against eyes, not against the tab's own script); control, bidirectional and zero-width characters as markers such as `⟨U+202E⟩`; live grants, working-set entries, sources and diagnostics; and history. Freshness is stated: **Live**, **Stale** (with yolo's message, and an empty list is then not "nothing pending"), **Never loaded** and, browser side, **Disconnected**. History is only what this queue observed since it started, in memory, newest 200, with every watch restart or discarded line named; a request that leaves the pending list with no event seen reads "no longer pending; outcome not observed", never denied or expired. The Host and Origin checks, CSP, `X-Frame-Options` and the other response headers apply to every response.
+**What the page shows.** The page displays pending requests with every field yolo reports, live grants, working-set entries, sources, diagnostics, and history. The agent's own text appears in a box labeled agent-supplied. Values after `--body`, `--body-file`, `--field`, `-F`, `--raw-field`, `-f`, `--header`, `-H` and `--input` are masked as `[hidden: N characters, sha256 xxxxxxxx]` with a Show button that re-masks when the page is hidden or reloads (this defends against eyes, not against the tab's own script). Control, bidirectional and zero-width characters render as explicit markers such as `⟨U+202E⟩`. Freshness is stated as **Live**, **Stale** (with yolo's message, so an empty list is not read as "nothing pending"), **Never loaded**, or browser-side **Disconnected**. By default, history holds only what this queue observed since it started, in memory, up to the newest 200 items, with every watch restart or discarded line named; a request that leaves the pending list with no event seen reads "no longer pending; outcome not observed", never denied or expired. When started with `--ended`, the queue also loads requests, grants and working-set entries ended within the store's 7-day retention from `yolo approve --json --ended`, still kept in memory only. The Host and Origin checks, CSP, `X-Frame-Options` and the other response headers apply to every response.
 
 **Child processes.** Each child runs in its own process group; on SIGINT, SIGTERM or SIGHUP the queue kills each group and waits. Linux also sets a parent-death signal; elsewhere a SIGKILL of the queue can orphan the watch until its next write.
 
@@ -260,12 +293,13 @@ Trust-boundary test plan, read-only rows (the `T` and `L` numbers are those of [
 | :--- | :--- |
 | T3 Host mismatch is 421 | runs in CI |
 | T4 Origin, `Sec-Fetch-Site`, `OPTIONS`, no CORS headers | runs in CI |
-| T6 CSP and `X-Frame-Options` on every response | header half runs in CI; framing from another origin needs a browser, **not run** |
+| T5 another origin's page fetching state and stream | runs in `internal/approvalqueue/browser_test.go` (`TestBrowserCrossOriginFetchIsRejected_T5`, headless Chromium) |
+| T6 CSP and `X-Frame-Options` on every response | header half runs in CI; cross-origin framing runs in `browser_test.go` (`TestBrowserFramingIsBlocked_T6`, headless Chromium) |
 | T7 no inline script or `on*` attribute, CSP exact | runs in CI |
-| T8 hostile fixture in a real browser (sentinel global, no dialog) | server and static halves run in CI; the in-browser execution check is **not run** |
-| T9 code reuse, 120 s expiry with an injected clock, warning after five failures with no burn and no throttle, 8-token cap | runs in CI; "token survives reload" is covered over HTTP, not in a browser. Reuse of a spent code is now the race alarm below. |
-| T10 no fragment left in the address bar | `app.js` is checked to call `history.replaceState` before the exchange; the address-bar check in a browser is **not run** |
-| T11 code and token absent from argv and environment of the queue, its children and now the opener | runs for the children, the queue's own argv and the injected opener's argv; a search of the home directory, state directories and the temporary directory for a stray copy is **not run** (the launcher file is the one deliberate copy and its deletion is tested) |
+| T8 hostile fixture in a real browser (sentinel global, no dialog) | server/static halves run in CI; in-browser execution runs in `browser_test.go` (`TestBrowserHostileFixture_T8`, headless Chromium) |
+| T9 code reuse, 120 s expiry with an injected clock, warning after five failures with no burn and no throttle, 8-token cap | runs in CI; token survival across reload runs in `browser_test.go` (`TestBrowserBootstrapFragmentClearAndReload_T9_T10`, headless Chromium). Reuse of a spent code is the race alarm below. |
+| T10 no fragment left in the address bar | static check runs in CI; in-browser address-bar check runs in `browser_test.go` (`TestBrowserBootstrapFragmentClearAndReload_T9_T10`, headless Chromium) |
+| T11 code and token absent from argv and environment of the queue, its children and the opener, and from disk | unit end-to-end disk walk (`HOME`, workspace, `LaunchRoot`/`TMPDIR`) and Linux `/proc/<pid>/cmdline` + `/proc/<pid>/environ` check run in CI (`TestNoSecretResidueEndToEnd`); mounted-path search from a real jail is **not run** |
 | T12 refuses when standard output is not a terminal | runs in CI; the `yolo host-run` case is **not run** (needs a real host) |
 | T13 log holds no code, token or `Authorization` value | runs in CI |
 | L1 launcher file mode 0600 in a 0700 directory, opener argv is the path only | runs in CI |
@@ -275,9 +309,8 @@ Trust-boundary test plan, read-only rows (the `T` and `L` numbers are those of [
 | L4 a real `xdg-open` or `open` opening a real browser on the launcher | **not run**: needs a desktop session |
 | T1 forged `Host`/`Origin` from a real jail to every route | **not run**: needs a real jail on a rootless host; a nested jail cannot test it |
 | T2 peer address and uid the queue sees from a jail | **not run**: same |
-| T5 another origin's page fetching state and stream | **not run**: needs a browser |
 
-Also checked: no route other than `POST /api/session` accepts a POST, no cookie is ever set, and masking agrees with a verbatim copy of yolo's `summaryArgv` argument by argument. The mutation rows (T14 to T21) remain a plan: no mutation route or corresponding tests are implemented. Not measured: the queue has not been run against a live host store with real jails filing requests.
+Also checked: no route other than `POST /api/session` accepts a POST, no cookie is ever set, `--ended` history tab switching and re-masking runs in `browser_test.go` (`TestBrowserEndedHistoryAndTabSwitch_README10`), `FuzzApprovalHTTPHandler` exercises the HTTP handler, and masking agrees with a verbatim copy of yolo's `summaryArgv` argument by argument. Headless browser tests in `browser_test.go` run wherever a Chromium-family binary is available (`YOLO_TEST_CHROMIUM` or PATH). The mutation rows (T14 to T21) remain a plan: no mutation route or corresponding tests are implemented. Not measured: the queue has not been run against a live host store with real jails filing requests.
 
 **Fixtures.** `internal/approvalqueue/testdata/` holds output recorded from yolo built at commit `04f300a9e`, run against a throwaway home directory and sanitized (paths rewritten to `/home/example/code/app`, repositories to `example/app`, jail ids derived from fake container names), in the host-like environment `env -i HOME=<throwaway> PATH=/usr/bin:/bin` that makes `yolo approve` run outside a jail:
 
@@ -293,7 +326,7 @@ The queue mirrors yolo's schema 1 JSON by shape (it does not import the CLI), ig
 
 ### 6.1 Reuse the pack contract; produce a recipe
 
-[pack-brokers.md](../pack-brokers.md) already assigns the core the decision and execution authority: a pack declares resource types, roots and cells (operation permission categories); the classifier has no credentials and produces a canonical form; unknown calls, flags and routes are denied; read-only lookups are audited through the host; the core executes only the classified form. Upstream service authorization is separate and varies in how far credentials can be narrowed. Build beside none of this. The repeatable machinery this workstream must produce is the *recipe*:
+[pack-brokers.md](../pack-brokers.md#pack-brokers-a-third-party-pack-brokers-its-own-service-through-cores-grants-approvals-and-dry-run) already assigns the core the decision and execution authority: a pack declares resource types, roots and cells (operation permission categories); the classifier has no credentials and produces a canonical form; unknown calls, flags and routes are denied; read-only lookups are audited through the host; the core executes only the classified form. Upstream service authorization is separate and varies in how far credentials can be narrowed. Build beside none of this. The repeatable machinery this workstream must produce is the *recipe*:
 
 1. Inventory operations and fronts, including alternate flags, endpoints, SDK access, pagination and compound effects.
 2. Define resource types, roots and cells with explicit read/write and multi-resource treatment, as a classification table with a shared scope vocabulary.
@@ -307,7 +340,7 @@ CLI interception is not comprehensive confinement if a jailed process holds cred
 
 [`packs/aws-auth`](../../../packs/aws-auth/pack.toml) mints and narrows SSO credentials; it is not a command-by-command approval broker, and this proposal does not silently change its route. Credential delegation and mediated operations are different trust models, and the AWS sibling must say which operations use which.
 
-**S3 first** established the natural bucket/prefix/object roots. The [AWS operations reference](../../reference/aws-operation-broker/README.md) describes the implemented `aws` pack, retaining five S3 rows and adding four read-only Cost Explorer queries. Each service requires its own declared roots; neither shared `read` nor `Get*` spelling admits another service. `aws-auth` stays independent, and alternate credentials can bypass mediation. Synthetic fixture/nested proof is not live AWS compatibility.
+**S3 first** established the natural bucket/prefix/object roots. The [AWS operations reference](../../reference/aws-operation-broker/README.md#aws-operation-broker) describes the implemented `aws` pack, admitting six S3 rows and four read-only Cost Explorer queries. Each service requires its own declared roots; neither shared `read` nor `Get*` spelling admits another service. `aws-auth` stays independent, and alternate credentials can bypass mediation. Synthetic fixture/nested proof is not live AWS compatibility.
 
 **EC2 selectively**: only operations a generalized workflow needs, each classified individually, with secondary effects represented honestly. A tag or instance ID is not proof that every related operation is bounded. No "all AWS": each service is its own classification table.
 
@@ -322,8 +355,8 @@ Listing is not support, chosen scope, or authorization to use any account. **Cur
 | Source control and CI | Git | Yes (real broker) | Example service for the gallery |
 | | GitHub | Yes (real broker) | Representative write fixtures; native presentation unproven |
 | | GitLab, including privately hosted deployments | Not found in inspected paths | Deployment identity, base URL and token model are classification questions, not a product name |
-| | CircleCI | Narrow (project-scoped `run list`) | Writes (rerun, run approve, pipeline create) are synthetic gallery stories only; no live Cloud/Server auth proof |
-| AWS | S3 and read-only Cost Explorer | Bounded CLI mediation ([`packs/aws`](../../../packs/aws/pack.toml)) | Implemented with account-free fixture/nested proof; not live AWS/real CLI compatibility or broad AWS coverage; [scope and bypass limits](../../reference/aws-operation-broker/README.md) |
+| | CircleCI | 28-verb CLI matrix (15 reads, 13 writes) | Implemented in `internal/circleciclassify/classifier.go` and [`packs/circleci`](../../../packs/circleci/pack.toml) with unit and fake-CLI integration tests; no live CircleCI Cloud/Server auth proof; committed rerun gallery fixture remains marked synthetic |
+| AWS | S3 and read-only Cost Explorer | Bounded CLI mediation ([`packs/aws`](../../../packs/aws/pack.toml)) | Implemented with account-free fixture/nested proof; not live AWS/real CLI compatibility or broad AWS coverage; [scope and bypass limits](../../reference/aws-operation-broker/README.md#aws-operation-broker) |
 | | EC2 | Not found in inspected paths | Selective operations only |
 | | Third AWS service | Not found in inspected paths | CloudWatch Logs candidate; AWS sibling recommends after research |
 | Observability and incident response | Grafana | Not found in inspected paths | Dashboards and alert rules; separate viewing/querying from configuration |
@@ -354,23 +387,23 @@ A sibling that extends existing machinery links the authority it extends.
 
 | Proposed sibling | Reader question it owns | Must settle before dependent implementation |
 | --- | --- | --- |
-| [Native notification gallery](native-notification-gallery.md) (fixtures in [`internal/approvalfixtures/fixtures/`](../../../internal/approvalfixtures/fixtures/), page at [`gallery/index.html`](gallery/index.html), served by `just dev-storybook`) | What do requests look like natively, and what should change? | Existing fixture format and Linux baseline; remaining native Mac and action/lifecycle evidence |
-| [Linux notification capture](linux-notification-capture.md) | How is a headless session bus plus daemon stack built and captured reproducibly? | Daemon matrix, screen metadata, theme and scaling provenance; capture outputs use the gallery fixture format |
-| [Mac capture runner](mac-capture-runner.md) | How are macOS notifications rendered, authorized and captured, and how do action collapse and withdrawal behave? | GUI session logistics; `terminal-notifier` measurements; capture outputs use the gallery fixture format |
-| [Web request queue experiment](web-request-queue.md) | Can one command show a live, detailed, read-only queue against the real store? | Existing read-only reconciliation and live stream; remaining live-host and browser proof |
-| [Browser trust boundary](browser-trust-boundary.md) | How does the queue prove a decision came from the host user and never from a jail or untrusted content? | `DECIDED`: read-only bootstrap, auth and hardening built; [BT-D1](browser-trust-boundary.md#BT-D1) settles [OQ-BT1](browser-trust-boundary.md#OQ-BT1) (designer decision, reversible by the owner); trust and mutation gate tests remain before enabling any decision route |
-| [Request history and privacy](../../reference/request-history-and-privacy.md) | What past-request data exists, what is retained, redacted or shown, including in read-only views? | Graduated to `docs/reference/request-history-and-privacy.md`: observed memory history, pending/last-seen masking, and opt-in `yolo approve --json --ended` / `--web --ended` ([BB-D113](../boundary-broker.md#BB-D113)) are built; real-host checks (T1, T2, L4), a headed-browser tab switch, and separate audit events remain |
-| [Service mediation machinery](service-mediation.md) | What is the repeatable recipe: classification table, scope vocabulary, fixture service, test checklist? | Format and checklist before the second service starts; HTTP front slice status |
-| [AWS operations](../../reference/aws-operation-broker/README.md) | Which S3 and Cost Explorer rows are admitted by each service's roots, executed and signed how? | Five S3 rows unchanged plus four CE reads; preserve credential bypass limits and separate live compatibility from fixture proof |
+| [Native notification gallery](native-notification-gallery.md#what-approval-toasts-look-like-today-and-the-fixture-set-that-lets-us-prove-it) (fixtures in [`internal/approvalfixtures/fixtures/`](../../../internal/approvalfixtures/fixtures/), page at [`gallery/index.html`](gallery/index.html), served by `just dev-storybook`) | What do requests look like natively, and what should change? | Existing fixture format and Linux baseline; remaining native Mac and action/lifecycle evidence |
+| [Linux notification capture](linux-notification-capture.md#capturing-approval-notifications-on-linux-headless-and-reproducibly) | How is a headless session bus plus daemon stack built and captured reproducibly? | Daemon matrix, screen metadata, theme and scaling provenance; capture outputs use the gallery fixture format |
+| [Mac capture runner](mac-capture-runner.md#mac-capture-runner-what-a-macos-approval-notification-looks-like-and-what-it-does-when-pressed-dismissed-or-withdrawn) | How are macOS notifications rendered, authorized and captured, and how do action collapse and withdrawal behave? | GUI session logistics; `terminal-notifier` measurements; capture outputs use the gallery fixture format |
+| [Web request queue experiment](web-request-queue.md#a-read-only-browser-queue-over-a-lossy-watch-stream-snapshot-is-truth-events-are-hints) | Can one command show a live, detailed, read-only queue against the real store? | Existing read-only reconciliation and live stream; remaining live-host and browser proof |
+| [Browser trust boundary](browser-trust-boundary.md#who-may-talk-to-the-approval-queue-a-terminal-delivered-secret-never-an-ambient-one) | How does the queue prove a decision came from the host user and never from a jail or untrusted content? | `DECIDED`: read-only bootstrap, auth and hardening built; [BT-D1](browser-trust-boundary.md#BT-D1) settles [OQ-BT1](browser-trust-boundary.md#OQ-BT1) (designer decision, reversible by the owner); trust and mutation gate tests remain before enabling any decision route |
+| [Request history and privacy](../../reference/request-history-and-privacy.md#approval-request-history-and-privacy--what-a-host-view-may-show-keep-and-claim) | What past-request data exists, what is retained, redacted or shown, including in read-only views? | Graduated to `docs/reference/request-history-and-privacy.md`: observed memory history, pending/last-seen masking, opt-in `yolo approve --json --ended` / `--web --ended` and lifecycle audit events (`grant-ended`, `working-set-joined`, `working-set-ended`, [BB-D113](../boundary-broker.md#BB-D113) Option A and Option B), and the headless browser tab-switch check (`TestBrowserEndedHistoryAndTabSwitch_README10`) are built; real-host checks (T1, T2, L4) remain |
+| [Service mediation machinery](service-mediation.md#service-mediation-adding-a-service-should-be-filling-in-a-table-and-here-is-the-table) | What is the repeatable recipe: classification table, scope vocabulary, fixture service, test checklist? | Format and checklist before the second service starts; HTTP front slice status |
+| [AWS operations](../../reference/aws-operation-broker/README.md#aws-operation-broker) | Which S3 and Cost Explorer rows are admitted by each service's roots, executed and signed how? | Six S3 rows plus four CE reads; preserve credential bypass limits and separate live compatibility from fixture proof |
 | AWS EC2 and third service | Which further AWS operations are justified, and what does the third service teach the recipe? | Follows the S3 recipe |
 | Service adapters (one per scheduled service) | What does this service's classification table look like? | Follows the machinery sibling |
 | Private internal dashboard pack (internal repository) | How does the private pack use the public extension contract, and what boundary does it actually have? | Lives outside the public repository entirely |
 
-The umbrella owns intent, boundaries, inventory and ordering. Routing of this document and its siblings into delivery order happens through [the roadmap](../../plans/roadmap.md).
+The umbrella owns intent, boundaries, inventory and ordering. Routing of this document and its siblings into delivery order happens through [the roadmap](../../plans/roadmap.md#roadmap).
 
 ## 8. Dependencies and order
 
-1. **Continue in parallel:** Linux notifier correctness and capture expansion; native Mac capture; remaining queue runtime checks; history interface investigation; and service recipe work. The shared fixtures, Linux baseline, read-only queue and first S3 vertical already exist; none needs rebuilding merely because another workstream is gated.
+1. **Continue in parallel:** Linux pointer and second-daemon capture expansion; native Mac capture; remaining real-host/desktop queue checks and browser mutation under [BT-D1](browser-trust-boundary.md#BT-D1); and a second real non-AWS service adapter. The shared fixtures, Linux baseline, read-only queue and first S3 vertical already exist; none needs rebuilding merely because another workstream is gated.
 2. **Fixture-dependent outputs:** new native captures and gallery comparisons consume the existing shared fixture format and preserve its provenance labels.
 3. **Queue and trust:** queue experience, host privacy/history, and browser trust investigations can proceed in parallel. Mutation remains gated on a tested host-user boundary; comprehensive history claims remain gated on provenance and privacy findings.
 4. **After the S3 recipe is walked once:** use its observed gaps to inform a nonbinding AWS third-service recommendation and EC2 scope; schedule other adapters in recipe-shape order.
@@ -382,7 +415,7 @@ Settle before claiming: the browser trust boundary before host-connected mutatio
 
 | Alternative | Benefit | Why not preferred |
 | --- | --- | --- |
-| Build a native renderer into yolo now instead of a gallery | Visible improvement sooner | Designed blind without captures; [boundary-broker.md](../boundary-broker.md) already specifies the renderer and the gallery produces the evidence it needs |
+| Build a native renderer into yolo now instead of a gallery | Visible improvement sooner | Designed blind without captures; [boundary-broker.md](../boundary-broker.md#reads-run-writes-ring-the-doorbell-github-access-across-the-jail-boundary-one-resource-at-a-time) already specifies the renderer and the gallery produces the evidence it needs |
 | Give the browser UI its own store or HTTP decision authority | Fewer apparent components; simpler prototype | A second authority reopens the jail-reachability problem the CLI help warns about. The built queue lives in yolo but reads through the CLI seam and owns no decisions. |
 | Mutation in the first queue slice behind a boundary proven at the same time | One slice instead of two | Delays the first slice until the trust sibling settles; visibility and detail are what the owner asked to prove first |
 | Treat watch events as the history database | Simple | Missed transitions, pruning and absent working-set events make completeness claims false |
@@ -408,27 +441,28 @@ Settle before claiming: the browser trust boundary before host-connected mutatio
 
 | ID | Observable result | Evidence and remaining acceptance work | Owner |
 | --- | --- | --- | --- |
-| AE-E1 | The owner opens the gallery and sees their real current toast beside the proposed one on both platforms, every Git and CircleCI example carrying truthful support and capture labels, with a written list of presentation changes justified by captures. | **Partial:** fixture gallery and native Linux baseline exist. No native Mac captures; Linux baseline is headless, not desktop pixels. Notifier correctness and expanded action/lifecycle evidence remain. | Native notification gallery; capture siblings |
-| AE-E2 | One command starts the queue against a real host store with fixture requests filed; the page shows pending requests with full detail and live updates; reconnect restores current state; historical coverage and gaps are visible rather than guessed. | **Partial:** host-only read-only queue, reconciliation, full pending JSON detail and observed-only memory history are built and fixture-tested. A live host store with real jails has not been exercised; browser/runtime checks remain. History's eviction count and full last-seen request detail, masked as pending detail is, are built. | Web request queue experiment; request history and privacy |
+| AE-E1 | The owner opens the gallery and sees their real current toast beside the proposed one on both platforms, every Git and CircleCI example carrying truthful support and capture labels, with a written list of presentation changes justified by captures. | **Partial:** fixture gallery, native Linux captures (including recaptures after P-1/P-2/P-4/P-5–P-9 fixes), and Linux D-Bus + macOS `terminal-notifier` renderers (`internal/approvalnotify/`) exist. No native Mac captures (M-1–M-13); Linux baseline is headless, not desktop pixels; headless swaync virtual-pointer control remains. | Native notification gallery; capture siblings |
+| AE-E2 | One command starts the queue against a real host store with fixture requests filed; the page shows pending requests with full detail and live updates; reconnect restores current state; historical coverage and gaps are visible rather than guessed. | **Partial:** host-only read-only queue, reconciliation, full pending JSON detail, observed-only memory history, opt-in `--ended` history + `BB-D113` Option B lifecycle audit events, unit residue search (`TestNoSecretResidueEndToEnd`), and headless Chromium checks (`browser_test.go`: T5, T6, T8, T9, T10, `--ended` tab switch) are built. A live host store with real jails and real-host/desktop checks (T1, T2, T11 mounted view, T12 `yolo host-run`, L4) have not been exercised. | Web request queue experiment; request history and privacy |
 | AE-E3 | Browser and CLI races produce one authoritative decision; stale actions cannot widen scope; a jail cannot approve through the service, shown by test. | **Not implemented:** no browser decision route or mutation tests. Read-only bootstrap/auth/race alarm exist, but do not prove mutation. [BT-D1](browser-trust-boundary.md#BT-D1) settles [OQ-BT1](browser-trust-boundary.md#OQ-BT1) (designer decision, reversible by the owner); mutation implementation and mutation gates remain. | Browser trust boundary |
 | AE-E4 | A selected S3 operation traverses real local mediation, classification, approval and execution fixtures without external accounts, with the classifier denying everything not in its table. | **Built fixture vertical:** [`TestS3ShippedPackThroughRealMediation`](../../../internal/callbroker/s3_e2e_test.go) and [`TestAWSBrokerMediatesReadsAndAsksForWrites`](../../../integration/aws_broker_test.go) exist. No new test run is claimed here; live AWS/real CLI compatibility and native Mac green are not established by this evidence. | AWS S3 vertical |
-| AE-E5 | A second service adapter is written mostly by filling in a table, while its unknown operations, credentials and unsupported paths stay explicitly bounded. | **Partial:** the [service conformance kit](../../reference/service-conformance.md) and `yolo pack conformance` are built with S3, Cost Explorer and synthetic tasks adapters; a second real non-AWS service adapter is not yet demonstrated. | Service mediation machinery |
+| AE-E5 | A second service adapter is written mostly by filling in a table, while its unknown operations, credentials and unsupported paths stay explicitly bounded. | **Partial:** the [service conformance kit](../../reference/service-conformance.md#service-conformance-reuse-the-proof-not-the-classifier) and `yolo pack conformance` are built with S3, Cost Explorer and synthetic tasks adapters; a second real non-AWS service adapter is not yet demonstrated. | Service mediation machinery |
 | AE-E6 | Public artifacts contain sanitized generic examples; private pack code and topology remain outside the repository. | **Public evidence:** committed fixtures and queue recordings are sanitized. This is not a private-pack implementation or publication claim. | Every sibling |
 
-**Remaining work (routed to siblings):**
+**Remaining work (routed to [`README-plan.md`](README-plan.md#plan-approval-experience-umbrella-remaining-work) and siblings):**
 
-- Correct the notifier behaviors already identified by the [gallery](native-notification-gallery.md), then expand Linux pointer and second-daemon visual evidence; neither waits on a Mac.
-- Measure native notification rendering, action collapse and withdrawal on real macOS ([Mac capture runner](mac-capture-runner.md)).
-- Complete the real-host/rootless, real-browser and desktop-opener checks listed in [5.4](#54-the-read-only-queue-as-built-yolo-approve---web); source or nested-jail checks cannot substitute for them.
-- Preserve the built read-only bootstrap ruling and [BT-D1](browser-trust-boundary.md#BT-D1) (settling [OQ-BT1](browser-trust-boundary.md#OQ-BT1) as a designer decision, reversible by the owner); implement and pass the mutation slice and its mutation gate tests.
-- Comprehensive history's host interface is ruled ([BB-D113](../boundary-broker.md#BB-D113), the [OQ-BB24](../boundary-broker.md#OQ-BB24) question routed from [the history reference](../../reference/request-history-and-privacy.md#host-history-interface-and-remaining-gaps)): opt-in `yolo approve --json --ended` and `--web --ended` are built, audit events remain a later, separate item in [`boundary-broker.md`](../boundary-broker.md), and real-host and headed-browser checks join [5.4](#54-the-read-only-queue-as-built-yolo-approve---web)'s.
-- Preserve [AWS verification limits](../../reference/aws-operation-broker/execution.md) and continue the [service recipe](service-mediation.md); confirm HTTP-front readiness before scheduling an HTTP-fronted service. No EC2 or other AWS service is admitted by the current contract; further services require a decision and their own root scheme.
+- Expand Linux pointer and second-daemon visual evidence ([Linux notification capture](linux-notification-capture.md#capturing-approval-notifications-on-linux-headless-and-reproducibly)); this does not wait on a Mac.
+- Measure native notification rendering, action collapse and withdrawal on real macOS ([Mac capture runner](mac-capture-runner.md#mac-capture-runner-what-a-macos-approval-notification-looks-like-and-what-it-does-when-pressed-dismissed-or-withdrawn), [`native-notification-gallery-plan.md`](native-notification-gallery-plan.md#plan-native-notification-gallery-rule-fixes-then-wording)).
+- Complete the real-host/rootless and desktop-opener checks listed in [5.4](#54-the-read-only-queue-as-built-yolo-approve---web) (T1, T2, T11 mounted view, T12 `yolo host-run`, L4, live host store); source or nested-jail checks cannot substitute for them.
+- Preserve the built read-only bootstrap ruling and [BT-D1](browser-trust-boundary.md#BT-D1) (settling [OQ-BT1](browser-trust-boundary.md#OQ-BT1) as a designer decision, reversible by the owner); implement and pass the mutation slice and its mutation gate tests (T14–T21).
+- Comprehensive history's host interface is ruled and built ([BB-D113](../boundary-broker.md#BB-D113), the [OQ-BB24](../boundary-broker.md#OQ-BB24) question routed from [the history reference](../../reference/request-history-and-privacy.md#host-history-interface-and-remaining-gaps)): opt-in `yolo approve --json --ended` / `--web --ended` (Option A), lifecycle audit events `grant-ended`, `working-set-joined` and `working-set-ended` (Option B), and the headless browser tab-switch check (`TestBrowserEndedHistoryAndTabSwitch_README10`) are built; real-host checks remain in [5.4](#54-the-read-only-queue-as-built-yolo-approve---web).
+- Preserve [AWS verification limits](../../reference/aws-operation-broker/execution.md#aws-broker-execution-and-observations) and continue the [service recipe](service-mediation.md#service-mediation-adding-a-service-should-be-filling-in-a-table-and-here-is-the-table) with a second real non-AWS adapter; confirm HTTP-front readiness before scheduling an HTTP-fronted service. No EC2 or other AWS service is admitted by the current contract; further services require a decision and their own root scheme.
 
-The delivered slices are not completion of the entire constellation. Native Mac and real-host/browser
-proof need their appropriate runtime environments; mutation needs the outstanding owner choice as
-well as tests; comprehensive history needs an agreed host interface. Independent Linux, queue and
-service engineering remains possible alongside those waits.
+The delivered slices are not completion of the entire constellation. Native Mac capture evidence and
+real-host/desktop proof need their appropriate runtime environments; browser mutation under
+[BT-D1](browser-trust-boundary.md#BT-D1) still needs implementation and its mutation gate tests
+(T14–T21); and a second real non-AWS service adapter remains outstanding. Independent queue and
+service engineering can proceed alongside the platform-gated checks.
 
 ## Scoped broker policy overlap
 
-An asking read, or a mix with one, now files one request whose digest binds the read subjects, and a request, history entry or wait hint is a non-authoritative view of it: `brokerstore` stays the one authority. A `never` refusal files no request and offers no approval. Approve summaries naming the read, candidate subjects and context name are specified in [Scoped broker policy](../scoped-broker-policy.md), which is not graduated; this README claims no more than the built CLI and HTTP fronts.
+An asking read, or a mix with one, now files one request whose digest binds the read subjects, and a request, history entry or wait hint is a non-authoritative view of it: `brokerstore` stays the one authority. A `never` refusal files no request and offers no approval. Approve summaries naming the read, candidate subjects and context name are specified in [Scoped broker policy](../scoped-broker-policy.md#scoped-broker-policy-one-allow--ask--deny-contract-with-resource-scopes-for-every-operation-broker), which is not graduated; this README claims no more than the built CLI and HTTP fronts.
