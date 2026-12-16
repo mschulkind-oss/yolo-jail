@@ -30,21 +30,21 @@ func keeperScopeCall(t *testing.T, slice string) (call, line string) {
 }
 
 // TestAKeeperScopeNamesTheResourceGroupSliceOnlyWhenThePlanDoes: with the plan's slice the transient
-// scope carries Slice s <agent slice> (three properties); without it the call is the two-property
-// one it always was.
+// scope carries Slice s <agent slice> (four properties including TimeoutStopUSec); without it the
+// call has three properties.
 func TestAKeeperScopeNamesTheResourceGroupSliceOnlyWhenThePlanDoes(t *testing.T) {
 	if goruntime.GOOS != "linux" {
 		t.Skip("the scope move is Linux-only")
 	}
 	call, line := keeperScopeCall(t, "batch-yolo-agent.slice")
-	if !strings.Contains(call, "fail 3 PIDs au 1 4242 Slice s batch-yolo-agent.slice Description s") {
-		t.Errorf("the keeper scope does not carry the agent slice: %q", call)
+	if !strings.Contains(call, "fail 4 PIDs au 1 4242 Slice s batch-yolo-agent.slice TimeoutStopUSec t 15000000 Description s") {
+		t.Errorf("the keeper scope does not carry the agent slice and TimeoutStopUSec: %q", call)
 	}
 	if !strings.Contains(line, "batch-yolo-agent.slice") {
 		t.Errorf("the log line does not name the slice: %q", line)
 	}
 	call, line = keeperScopeCall(t, "")
-	if strings.Contains(call, "Slice") || !strings.Contains(call, "fail 2 PIDs au 1 4242 Description s") {
+	if strings.Contains(call, "Slice") || !strings.Contains(call, "fail 3 PIDs au 1 4242 TimeoutStopUSec t 15000000 Description s") {
 		t.Errorf("a launch in no resource group changed the keeper scope call: %q", call)
 	}
 	if strings.Contains(line, "slice") {

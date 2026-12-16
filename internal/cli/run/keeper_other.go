@@ -20,3 +20,6 @@ func setChildDeathSignal(*syscall.SysProcAttr) {}
 func (o *Options) moveKeeperIntoScope(string, string) (scope, line string) {
 	return "", "The background yolo process runs in a session of its own and no scope of its own, because this platform has no systemd."
 }
+
+// systemdSessionShuttingDown is always false off Linux: there is no systemd user session.
+func (o *Options) systemdSessionShuttingDown() bool { return false }

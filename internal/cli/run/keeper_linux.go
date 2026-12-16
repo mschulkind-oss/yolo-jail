@@ -26,6 +26,14 @@ func setChildDeathSignal(attr *syscall.SysProcAttr) { attr.Pdeathsig = syscall.S
 // keeperScopeTimeout bounds the scope move's one D-Bus call.
 const keeperScopeTimeout = 5 * time.Second
 
+// keeperScopeTimeoutStopUSec bounds systemd's wait when stopping yolo-jail-keeper-*.scope
+// (15s instead of systemd's 90s default TimeoutStopSec).
+const keeperScopeTimeoutStopUSec uint64 = 15 * 1000 * 1000
+
+// keeperSessionShutdownCheckTimeout bounds the systemctl query that checks whether the user's
+// systemd session is stopping.
+const keeperSessionShutdownCheckTimeout = 2 * time.Second
+
 // moveKeeperIntoScope moves this process into a transient systemd user scope of its own, before it
 // starts anything, so the terminal's scope going (a logout under KillUserProcesses, systemd-oomd
 // acting on the terminal's cgroup) does not take the jail's host services with it (§9.1). Every
@@ -46,11 +54,12 @@ func (o *Options) moveKeeperIntoScope(cname, slice string) (scope, line string) 
 	}
 	pid := strconv.Itoa(o.Getpid())
 	unit := "yolo-jail-keeper-" + cname + "-" + pid + ".scope"
+	timeoutUSec := strconv.FormatUint(keeperScopeTimeoutStopUSec, 10)
 	// A launch placed in a resource group's agent child slice puts the keeper's scope there too, so
 	// the host services' I/O is inside the group's io.max; with no group the scope is unchanged.
-	props := []string{"2", "PIDs", "au", "1", pid}
+	props := []string{"3", "PIDs", "au", "1", pid, "TimeoutStopUSec", "t", timeoutUSec}
 	if slice != "" {
-		props = []string{"3", "PIDs", "au", "1", pid, "Slice", "s", slice}
+		props = []string{"4", "PIDs", "au", "1", pid, "Slice", "s", slice, "TimeoutStopUSec", "t", timeoutUSec}
 	}
 	argv := append([]string{busctl, "--user", "call", "org.freedesktop.systemd1",
 		"/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit",
@@ -68,4 +77,21 @@ func (o *Options) moveKeeperIntoScope(cname, slice string) (scope, line string) 
 		return unit, "The background yolo process moved into the systemd user scope " + unit + " in the resource group's slice " + slice + "."
 	}
 	return unit, "The background yolo process moved into the systemd user scope " + unit + "."
+}
+
+// systemdSessionShuttingDown reports whether the user's systemd session is stopping (e.g.
+// logout or host shutdown). During session shutdown, systemd is simultaneously tearing down
+// podman-pause and libcontainer-*.scope; running podman CLI teardown commands from the keeper
+// would spawn a fresh catatonit pause process inside the keeper's dying .scope and contend on
+// podman's DB lock across N keepers.
+func (o *Options) systemdSessionShuttingDown() bool {
+	if o.inContainer() {
+		return false
+	}
+	systemctl, ok := o.LookPath("systemctl")
+	if !ok {
+		return false
+	}
+	res := o.Exec([]string{systemctl, "--user", "is-system-running"}, "", nil, keeperSessionShutdownCheckTimeout)
+	return res.Ran && strings.TrimSpace(res.Stdout) == "stopping"
 }

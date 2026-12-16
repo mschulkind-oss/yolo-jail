@@ -700,6 +700,12 @@ func (k *keeper) run() int {
 			if s == syscall.SIGHUP || s == syscall.SIGPIPE {
 				continue
 			}
+			if s == syscall.SIGTERM && o.systemdSessionShuttingDown() {
+				k.sink.logf("Received %v during systemd session shutdown. Stopping host services without calling %s.", s, p.Runtime)
+				o.lingerFinalSample("final (keeper signalled)")
+				k.endJailOnSystemdShutdown()
+				return k.finish(128+int(s.(syscall.Signal)), nil)
+			}
 			k.sink.logf("Received %v. Ending %s in order.", s, p.Cname)
 			jailhistory.AppendBestEffort(p.Workspace, jailhistory.Event{
 				Launch:  readLiveLaunchID(p.Cname),
@@ -821,6 +827,11 @@ func (k *keeper) beforeReady() (ready bool, rc int, ended bool) {
 	case s := <-k.signals:
 		if s == syscall.SIGHUP || s == syscall.SIGPIPE {
 			return false, 0, false
+		}
+		if s == syscall.SIGTERM && o.systemdSessionShuttingDown() {
+			k.sink.logf("Received %v during systemd session shutdown. Stopping host services without calling %s.", s, p.Runtime)
+			k.endJailOnSystemdShutdown()
+			return false, k.finish(128+int(s.(syscall.Signal)), nil), true
 		}
 		k.keepLaunchLockThroughTheStop()
 		k.awaitStartSettled()
@@ -1134,6 +1145,24 @@ func (k *keeper) awaitNotRunning(done func()) {
 		case <-time.After(keeperClientGonePoll):
 		}
 	}
+}
+
+// endJailOnSystemdShutdown tears down host-only state (port forwards, host services, config
+// capture, owner PID) when SIGTERM arrives during systemd user session shutdown, without
+// invoking podman/runtime CLI commands. Systemd is already tearing down libcontainer-*.scope
+// and podman-pause; calling podman here would spawn a fresh catatonit pause process inside
+// the keeper's dying .scope and contend on the podman DB across N concurrent keepers.
+func (k *keeper) endJailOnSystemdShutdown() {
+	o, p := k.o, k.plan
+	k.beginStopping()
+	early := o.startEarlyProcessStop(k.socat, p.ForwardDir, k.handles)
+	k.releaseLaunchLock()
+	if early != nil {
+		k.harvestFailed = early.wait()
+	}
+	o.captureConfigOnTerminate(p.Runtime)
+	clearOwnerPIDIf(p.Cname, k.pid)
+	k.teardownComplete = true
 }
 
 // endJail stops the container when stop is set, recording reason first, confirms it is gone,

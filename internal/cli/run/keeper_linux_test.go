@@ -3,8 +3,12 @@
 package run
 
 import (
+	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // TestAKeepersChildGetsTheDeathSignal: on Linux the kernel sends a keeper's child SIGTERM when the
@@ -33,4 +37,119 @@ func TestAKeepersSelfExecsRunItsOwnInode(t *testing.T) {
 	if got, err := o.selfExecArgv([]string{"/usr/bin/other", "x"}); err != nil || got[0] != "/usr/bin/other" {
 		t.Errorf("a non-yolo argv was rewritten: %q (%v)", got, err)
 	}
+}
+
+// TestASignalledKeeperSkipsPodmanDuringSystemdSessionShutdown verifies that when SIGTERM arrives
+// while systemd --user is shutting down (systemctl --user is-system-running == "stopping"), the
+// keeper skips podman CLI teardown (avoiding spawning catatonit inside its dying .scope and
+// avoiding N-keeper DB contention) and exits 128+SIGTERM without waiting on session locks.
+func TestASignalledKeeperSkipsPodmanDuringSystemdSessionShutdown(t *testing.T) {
+	t.Run("after ready", func(t *testing.T) {
+		var session *sessionLock
+		var mu sync.Mutex
+		var callsAfterTerm []string
+		var termSent atomic.Bool
+		f := startKeeperFixtureWith(t, true, func(p *keeperPlan) {
+			lock, _, err := takeSessionLock(p.Cname)
+			if err != nil {
+				t.Fatal(err)
+			}
+			session = lock
+		}, func(o *Options) {
+			o.LookPath = func(name string) (string, bool) {
+				if name == "systemctl" {
+					return "/usr/bin/systemctl", true
+				}
+				return "", false
+			}
+			baseExec := o.Exec
+			o.Exec = func(argv []string, dir string, env []string, timeout time.Duration) ExecResult {
+				if len(argv) >= 3 && argv[0] == "/usr/bin/systemctl" && argv[1] == "--user" && argv[2] == "is-system-running" {
+					return ExecResult{Ran: true, RC: 1, Stdout: "stopping\n"}
+				}
+				if termSent.Load() && !(len(argv) > 1 && argv[1] == "wait") {
+					mu.Lock()
+					callsAfterTerm = append(callsAfterTerm, strings.Join(argv, " "))
+					mu.Unlock()
+				}
+				return baseExec(argv, dir, env, timeout)
+			}
+		})
+		defer session.release()
+		if !f.relay() {
+			t.Fatalf("the relay ended before ready:\n%s", f.errOut.String())
+		}
+		termSent.Store(true)
+		f.signals <- syscall.SIGTERM
+		// Must exit promptly even while session still holds its lock (no 30s keeperSessionsWait).
+		if rc := f.wait(); rc != 128+int(syscall.SIGTERM) {
+			t.Errorf("the keeper exited %d, want %d", rc, 128+int(syscall.SIGTERM))
+		}
+		mu.Lock()
+		gotCalls := append([]string(nil), callsAfterTerm...)
+		mu.Unlock()
+		for _, c := range gotCalls {
+			if strings.HasPrefix(c, "podman ") {
+				t.Errorf("keeper invoked podman during systemd session shutdown: %q", c)
+			}
+		}
+		if probeKeeper(f.cname) != keeperGone {
+			t.Error("the signalled keeper left its liveness lock held")
+		}
+		if _, ok := readKeeperRecord(f.cname); ok {
+			t.Error("the signalled keeper left its start record behind")
+		}
+		if _, ok := readOwnerPID(f.cname); ok {
+			t.Error("the signalled keeper left its owner-PID file behind")
+		}
+	})
+
+	t.Run("before ready", func(t *testing.T) {
+		var mu sync.Mutex
+		var callsAfterTerm []string
+		var termSent atomic.Bool
+		f := startKeeperFixtureWith(t, false, nil, func(o *Options) {
+			o.LookPath = func(name string) (string, bool) {
+				if name == "systemctl" {
+					return "/usr/bin/systemctl", true
+				}
+				return "", false
+			}
+			baseExec := o.Exec
+			o.Exec = func(argv []string, dir string, env []string, timeout time.Duration) ExecResult {
+				if len(argv) >= 3 && argv[0] == "/usr/bin/systemctl" && argv[1] == "--user" && argv[2] == "is-system-running" {
+					return ExecResult{Ran: true, RC: 1, Stdout: "stopping\n"}
+				}
+				if termSent.Load() {
+					mu.Lock()
+					callsAfterTerm = append(callsAfterTerm, strings.Join(argv, " "))
+					mu.Unlock()
+				}
+				return baseExec(argv, dir, env, timeout)
+			}
+		})
+		ready := relayKeeper(f.progR, &f.out, &f.errOut, &f.jailOut, &f.jailErr, keeperEvents{
+			running: func() {
+				termSent.Store(true)
+				f.signals <- syscall.SIGTERM
+			},
+		})
+		if ready {
+			t.Error("the relay saw ready from a boot interrupted by SIGTERM")
+		}
+		if rc := f.wait(); rc != 128+int(syscall.SIGTERM) {
+			t.Errorf("the keeper exited %d, want %d", rc, 128+int(syscall.SIGTERM))
+		}
+		mu.Lock()
+		gotCalls := append([]string(nil), callsAfterTerm...)
+		mu.Unlock()
+		for _, c := range gotCalls {
+			if strings.HasPrefix(c, "podman ") {
+				t.Errorf("keeper invoked podman during systemd session shutdown: %q", c)
+			}
+		}
+		if probeKeeper(f.cname) != keeperGone {
+			t.Error("the signalled keeper left its liveness lock held")
+		}
+	})
 }
