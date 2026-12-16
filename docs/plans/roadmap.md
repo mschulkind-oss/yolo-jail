@@ -55,7 +55,7 @@ perf follow-ups, storage tiering/session-history isolation, and zero-restart liv
      host-side MCP proxy `elicitation/create` handling remain open so write confirmations work across
      every agent outside the jail trust boundary.
    - **Fine-grained per-workspace external-tool filtering**: per-workspace allow/ask/deny rules for
-     external MCP tools and writes on top of [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off service grants.
+     external MCP tools and writes on top of [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off service grants. Designed in [`external-tool-filtering.md`](../design/external-tool-filtering.md); owner rulings [OQ-EF1](../design/external-tool-filtering.md#OQ-EF1) through [OQ-EF5](../design/external-tool-filtering.md#OQ-EF5) are pending.
    - **Agent-bundled connector filtering**: gate or filter third-party connectors that ride on inference
      auth so workspaces cannot silently reach external services through an agent's built-in connector plane.
 

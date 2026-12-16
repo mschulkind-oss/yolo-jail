@@ -1,0 +1,1 @@
+Add fine-grained per-workspace external-tool filtering (allow/ask/deny rules for external MCP tools and writes on top of OQ-GS2 default-off service grants) without hardcoding vendor or service names in core, per docs/plans/roadmap.md v0.22 item 5.
