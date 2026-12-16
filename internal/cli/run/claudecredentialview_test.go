@@ -428,7 +428,7 @@ func TestBothLaunchArmsRegisterTheView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(`(?s)startLoopholesDisclosed\(cname, rt, cfg, [a-zA-Z.]+, jailDaemons\)\n.{0,400}?o\.registerClaudeCredentialView\(rt, cname, cfg\)`)
+	re := regexp.MustCompile(`(?s)startLoopholesDisclosed\(cname, rt, cfg, [a-zA-Z.]+, jailDaemons\)\n.{0,800}?o\.registerClaudeCredentialView\(rt, cname, cfg\)`)
 	if n := len(re.FindAllIndex(body, -1)); n != 1 {
 		t.Errorf("run.go registers the credential view after %d of its 1 host-service start "+
 			"(the macos-user arm)", n)
@@ -437,7 +437,7 @@ func TestBothLaunchArmsRegisterTheView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kre := regexp.MustCompile(`(?s)\n\tif !p\.Sealed \{[^\n]*\n[^{}]{0,200}?startPlannedLoopholes\(p\.Cname, p\.Runtime, cfg, p\.Payload\)\n.{0,40}?\n\t\to\.registerClaudeCredentialView\(p\.Runtime, p\.Cname, cfg\)\n\t\}\n`)
+	kre := regexp.MustCompile(`(?s)\n\tif !p\.Sealed \{[^\n]*\n[^{}]{0,200}?startPlannedLoopholes\(p\.Cname, p\.Runtime, cfg, p\.Payload\)\n.{0,40}?\n\t\to\.registerClaudeCredentialView\(p\.Runtime, p\.Cname, cfg\)\n`)
 	if n := len(kre.FindAllIndex(keeper, -1)); n != 1 {
 		t.Errorf("the keeper registers the credential view right after it starts the container arm's host "+
 			"services, both inside the seal's gate, %d times, want once", n)

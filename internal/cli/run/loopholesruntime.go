@@ -15,7 +15,6 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/broker"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
-	"github.com/mschulkind-oss/yolo-jail/internal/execx"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
@@ -2656,21 +2655,24 @@ func socketConnectable(sockPath string, timeout time.Duration) bool {
 // package test binary (run.test) does not link internal/cli's `pack-upgrade` daemon handler.
 var packUpgradeDoorwayOffByDefault bool
 
+// packUpgradeStopGrace bounds how long startPackUpgradeDoorway's stop() waits for the
+// pack-upgrade daemon child to exit after SIGTERM before sending SIGKILL.
+const packUpgradeStopGrace = 2 * time.Second
+
 // startPackUpgradeDoorway starts `yolo internal daemon pack-upgrade` fronted by
 // svcendpoint.ServeFrontWithOptions at <socketsDir>/pack-upgrade.endpoint (LPU-D5).
 // Supported on podman and macos-user; withheld under the seal and on Apple Container.
 func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMap, socketsDir, liveDir string) (loopholeDaemon, bool) {
-	if o.Sealed || packUpgradeDoorwayOffByDefault || liveDir == "" || (rt != "podman" && rt != "macos-user") {
+	if o.Sealed || packUpgradeDoorwayOffByDefault || liveDir == "" || (rt != "podman" && rt != "macos-user") { // parity: Dropped — Apple Container does not support the live pack-upgrade doorway (LPU-D5)
 		return loopholeDaemon{}, false
 	}
-	mkdirHostServicesDir(socketsDir)
 
 	daemonSock := filepath.Join(socketsDir, "pack-upgrade.daemon.sock")
 	endpointPath := filepath.Join(socketsDir, "pack-upgrade"+paths.ServiceEndpointExt)
 	_ = os.Remove(daemonSock)
 	_ = os.Remove(endpointPath)
 
-	argv := execx.SelfExecArgv([]string{
+	argv, err := o.selfExecArgv([]string{
 		"yolo", "internal", "daemon", "pack-upgrade",
 		"--socket", daemonSock,
 		"--live-dir", liveDir,
@@ -2678,6 +2680,10 @@ func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMa
 		"--runtime", rt,
 		"--cname", cname,
 	})
+	if err != nil {
+		o.pr(o.Stderr).printf("[yellow]Warning: could not resolve pack-upgrade doorway binary: %v[/yellow]", err)
+		return loopholeDaemon{}, false
+	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
@@ -2735,7 +2741,7 @@ func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMa
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 			select {
 			case <-exited:
-			case <-time.After(frontStopGrace):
+			case <-time.After(packUpgradeStopGrace):
 				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 			}
 		}

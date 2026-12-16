@@ -823,7 +823,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	if !in.sealed {
 		// --- host services sockets dir + broker endpoint env ---
 		runCmd = append(runCmd, o.hostServicesMountArgs(rt, in.cname, cfg)...)
-		if in.liveProgramsDir != "" && rt != "container" {
+		if in.liveProgramsDir != "" && rt != "container" { // parity: Dropped — Apple Container does not support the live pack-upgrade doorway (LPU-D5)
 			runCmd = append(runCmd, "-e", paths.PackUpgradeEndpointEnv+"="+hostServiceEndpointPath("pack-upgrade"))
 		}
 
