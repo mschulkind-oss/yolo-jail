@@ -944,6 +944,7 @@ func (s *Store) materialize(b budget, a Addr, commit string) (*Resolved, error) 
 			return nil, err
 		}
 		if err := s.checkoutTree(b, mirror, tree, commit, a.Path); err != nil {
+			_ = os.RemoveAll(tree)
 			return nil, fmt.Errorf("checking out %s: %w", commit[:min(8, len(commit))], err)
 		}
 		// The completion marker is written LAST, so an interrupted checkout is

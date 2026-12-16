@@ -1280,8 +1280,47 @@ func (s *Store) pinnedFetchFailure(a Addr) error {
 
 // lockMirror takes the exclusive flock for one repository's mirror and returns its
 // release. Fetch and checkout both run under it.
+//
+// Once the exclusive mirror flock is held, no other yolo process is running git inside
+// this bare mirror, so any git *.lock file left behind (e.g. HEAD.lock after a SIGKILL or
+// ENOSPC) is provably stale and removed before git runs.
 func (s *Store) lockMirror(repo string, waiting func(string)) (func(), error) {
-	return s.flock(filepath.Join(s.Dir, "locks", mirrorSlug(repo)+".lock"), "yolo's local copy of "+repo, waiting)
+	unlock, err := s.flock(filepath.Join(s.Dir, "locks", mirrorSlug(repo)+".lock"), "yolo's local copy of "+repo, waiting)
+	if err != nil {
+		return nil, err
+	}
+	cleanStaleMirrorLocks(s.mirrorPath(repo))
+	return unlock, nil
+}
+
+// cleanStaleMirrorLocks removes leftover git lock files from a bare mirror directory while
+// the caller holds the mirror's exclusive flock. Only regular files (never symlinks) matching
+// known top-level bare-mirror locks or refs/**/*.lock are removed; missing dirs are ignored.
+func cleanStaleMirrorLocks(mirrorDir string) {
+	if mirrorDir == "" {
+		return
+	}
+	for _, name := range []string{"HEAD.lock", "config.lock", "packed-refs.lock", "FETCH_HEAD.lock", "shallow.lock"} {
+		removeRegularFile(filepath.Join(mirrorDir, name))
+	}
+	refsDir := filepath.Join(mirrorDir, "refs")
+	_ = filepath.WalkDir(refsDir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if !d.IsDir() && strings.HasSuffix(d.Name(), ".lock") && d.Type().IsRegular() {
+			removeRegularFile(p)
+		}
+		return nil
+	})
+}
+
+func removeRegularFile(path string) {
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() {
+		return
+	}
+	_ = os.Remove(path)
 }
 
 // TryLockMirrorBySlug attempts a non-blocking exclusive flock on the mirror lock

@@ -1036,3 +1036,68 @@ func TestRefreshMirrorSkipsLockForHeldPinnedRefsWithCompleteTree(t *testing.T) {
 		t.Errorf("incomplete-tree Refresh under held mirror lock = %+v, want ErrLockHeld", outs[0])
 	}
 }
+
+func TestRefreshCleansStaleMirrorGitLocks(t *testing.T) {
+	f := newRefreshFixture(t)
+	pack := RefreshPack{Name: "p", Source: f.source("main")}
+
+	outs, err := f.store.Refresh([]RefreshPack{pack}, RefreshOptions{
+		LockPath: f.lock,
+		Now:      func() time.Time { return f.now },
+	})
+	if err != nil || outs[0].Err != nil {
+		t.Fatalf("initial Refresh: err=%v out=%+v", err, outs)
+	}
+
+	addr, err := Parse(pack.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mirror := f.store.mirrorPath(addr.Repo)
+	headLock := filepath.Join(mirror, "HEAD.lock")
+	refLock := filepath.Join(mirror, "refs", "heads", "main.lock")
+	if err := os.MkdirAll(filepath.Dir(refLock), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(headLock, []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(refLock, []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Symlink lock must not be removed or followed.
+	outsideTarget := filepath.Join(t.TempDir(), "keep")
+	if err := os.WriteFile(outsideTarget, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	symLock := filepath.Join(mirror, "packed-refs.lock")
+	if err := os.Symlink(outsideTarget, symLock); err != nil {
+		t.Fatal(err)
+	}
+
+	next := commitFile(t, f.repo, "v2.txt", "v2")
+	f.now = f.now.Add(2 * time.Hour)
+	outs, err = f.store.Refresh([]RefreshPack{pack}, RefreshOptions{
+		LockPath: f.lock,
+		Force:    true,
+		Now:      func() time.Time { return f.now },
+	})
+	if err != nil || outs[0].Err != nil {
+		t.Fatalf("Refresh with stale HEAD.lock failed: err=%v out=%+v", err, outs)
+	}
+	if outs[0].Commit != next {
+		t.Fatalf("Commit = %q, want %q", outs[0].Commit, next)
+	}
+	for _, removed := range []string{headLock, refLock} {
+		if _, err := os.Stat(removed); !os.IsNotExist(err) {
+			t.Errorf("stale lock %s still exists (err=%v)", removed, err)
+		}
+	}
+	if _, err := os.Lstat(symLock); err != nil {
+		t.Errorf("symlink %s was removed: %v", symLock, err)
+	}
+	if _, err := os.Stat(outsideTarget); err != nil {
+		t.Errorf("symlink target %s was touched: %v", outsideTarget, err)
+	}
+}
