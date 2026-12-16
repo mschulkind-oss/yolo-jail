@@ -5,14 +5,14 @@ status: accepted
 stage: DECIDED
 next: "Execute docs/design/anti-slop-and-test-overhaul-plan.md, starting with Task t2 (narrative capture baseline) and the per-part sweeps t3–t8"
 tags: [design, ux, testing, quality, docs, roadmap]
-summary: "Three planned releases to remove vibe-coded prose, noisy startup logs, dead code, and slow/brittle tests before broader coworker and HN sharing: surface UX and onboarding (v0.23), critical-layer pruning and test overhaul (v0.25), and public docs/CLI editorial review (v0.26). Designer decisions AS-D1–AS-D5 (reversible by the owner) settle OQ-AS1–OQ-AS4 and the v0.25 speedup recording scope."
+summary: "Three planned releases to remove vibe-coded prose, noisy startup logs, dead code, and slow/brittle tests before broader coworker and HN sharing: surface UX and onboarding (v0.23), critical-layer pruning and test overhaul (v0.25), and public docs/CLI editorial review (v0.26). Designer decisions AS-D1–AS-D6 (reversible by the owner) settle OQ-AS1–OQ-AS4, the v0.25 speedup recording scope, and the v0.23 onboarding audit split."
 vantage:
   status-chip: true
 ---
 
 # Anti-slop and test overhaul — v0.23, v0.25, and v0.26
 
-**Status:** DECIDED, 2026-12-04 (audited against `bdf365a3c`; amended 2026-12-05 for [AS-D5](#AS-D5)). Nothing built. Baseline: `v0.22.0` in [`CHANGELOG.md`](../../CHANGELOG.md). [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4) are settled 2026-12-04 as designer decisions [AS-D1](#AS-D1)–[AS-D4](#AS-D4), and the `v0.25` speedup recording scope is settled 2026-12-05 as designer decision [AS-D5](#AS-D5) (all reversible by the owner).
+**Status:** DECIDED, 2026-12-04 (audited against `bdf365a3c`; amended 2026-12-05 for [AS-D5](#AS-D5) and 2026-12-16 for [AS-D6](#AS-D6)). Nothing built. Baseline: `v0.22.0` in [`CHANGELOG.md`](../../CHANGELOG.md). [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4) are settled 2026-12-04 as designer decisions [AS-D1](#AS-D1)–[AS-D4](#AS-D4), the `v0.25` speedup recording scope is settled 2026-12-05 as designer decision [AS-D5](#AS-D5), and the `v0.23` onboarding audit split is settled 2026-12-16 as designer decision [AS-D6](#AS-D6) (all reversible by the owner).
 
 > **In short.** Three sequential passes clean up what rapid AI-assisted iteration left behind:
 > **v0.23** fixes user-facing wording, launch noise, and first-run onboarding; **v0.25** prunes
@@ -22,9 +22,9 @@ vantage:
 
 **Build hand-off:** [`anti-slop-and-test-overhaul-plan.md`](anti-slop-and-test-overhaul-plan.md) (Tasks t1–t20).
 
-**Needs your ruling:** None for this document. [AS-D1](#AS-D1)–[AS-D5](#AS-D5) are designer
-decisions (reversible by the owner) settling [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4) and the `v0.25`
-speedup recording scope.
+**Needs your ruling:** None for this document. [AS-D1](#AS-D1)–[AS-D6](#AS-D6) are designer
+decisions (reversible by the owner) settling [OQ-AS1](#OQ-AS1)–[OQ-AS4](#OQ-AS4), the `v0.25`
+speedup recording scope, and the `v0.23` onboarding audit split.
 ([`OQ-VP1`](../reference/cli-color.md#OQ-VP1) was ruled Option A and built in `669630fb3`, and
 `cli-visual-polish.md` graduated into [`cli-color.md`](../reference/cli-color.md);
 [`OQ-DW3`](../reference/docs-website.md#OQ-DW3) settled as [`DW-D3`](../reference/docs-website.md#DW-D3),
@@ -77,10 +77,26 @@ English, with no internal project jargon and no wall of startup chatter.
    [AS-D1](#AS-D1) (strict stderr budget) and [AS-D3](#AS-D3) (narrative-only Go capture tests for
    before/after diffs), moving routine diagnostics to `launch.log`/`boot.log` (`e.note`) while
    keeping required trust disclosures and stops intact.
-4. **2-minute Mac + Linux onboarding audit.** Time a clean-state user flow on macOS (`apple-container-self`
-   and `seatbelt-self`) and Linux (rootless `podman-self`): `brew install` -> `yolo init-user-config`
-   -> `yolo pack add claude` -> `yolo check` -> `yolo -- claude`. Fix every confusing prompt, dead-end
-   warning, or awkward pause observed in the terminal output.
+4. **2-minute Mac + Linux onboarding audit ([AS-D6](#AS-D6)).** Split the audit between what an
+   unattended Linux lane can verify honestly and what requires real operator hosts:
+   - *Unattended lane (Task `t11`):* Run the clean-state CLI onboarding sequence
+     (`yolo init-user-config` -> `yolo pack add claude` -> `yolo check`) from a fresh throwaway
+     `HOME` and throwaway workspace via the checkout's matched launcher (`just build-dev-bundle`),
+     record exact transcripts and per-step wall-clock timings, audit them alongside the checked-in
+     [AS-D3](#AS-D3) cold/warm launch and check narrative captures
+     (`internal/cli/run/testdata/launch_cold.stderr.txt`, `launch_cold.launch.log.txt`,
+     `launch_warm.stderr.txt`, `launch_warm.launch.log.txt`,
+     `internal/cli/check/testdata/check_one_pack.stdout.txt`, `check_one_pack.stderr.txt`), and
+     list every confusing prompt, false or developer-only advice, jargon leak, or unexplained
+     warning/wait with its concrete follow-up fix. Never start `claude` interactively in automation
+     ([`AGENTS.md#testing`](../../AGENTS.md#testing)) and never present a nested-jail
+     (`Rootless: false`) run as proof of rootless Linux or macOS behavior.
+   - *Owed real-host operator witnesses (deferred from unattended lanes):* Record in the same lab
+     report the copy-paste operator checklist for `brew install` -> `yolo init-user-config` ->
+     `yolo pack add claude` -> `yolo check` -> `yolo -- claude` on real macOS hosts
+     (`apple-container-self` and `seatbelt-self`) and a real rootless Linux host (`podman-self`),
+     recording timings and `podman info --format '{{.Host.Security.Rootless}}'` /
+     `'{{.Host.RootlessNetworkCmd}}'` on Linux.
 
 ### Acceptance rubric (`v0.23`)
 
@@ -92,8 +108,14 @@ English, with no internal project jargon and no wall of startup chatter.
 - **Readable healthy launch:** On a warm launch with one agent pack, stderr carries only the launch
   header, required trust disclosures, and any warning/actionable stop; routine per-step chatter sits
   in `launch.log`/`boot.log`.
-- **Verified onboarding transcripts:** Fresh Mac and Linux session logs confirm a user reaches an
-  agent prompt without hitting false config advice or unexplained waits.
+- **Recorded onboarding audit ([AS-D6](#AS-D6)):** A dated lab report in `docs/lab-reports/`
+  records live clean-state CLI transcripts and timings (`yolo init-user-config`,
+  `yolo pack add claude`, `yolo check`) from a fresh throwaway `HOME` and workspace via the
+  checkout's matched launcher (`just build-dev-bundle`), audits them alongside the checked-in
+  [AS-D3](#AS-D3) cold/warm launch and check narrative captures, lists every confusing prompt,
+  false advice, or unexplained warning/wait with its concrete follow-up fix, and records the
+  deferred real-host operator witness checklist for macOS (`apple-container-self`, `seatbelt-self`,
+  including `brew install` and interactive `yolo -- claude`) and rootless Linux (`podman-self`).
 
 ---
 
@@ -197,8 +219,8 @@ Agents executing Layers 1–3 follow four rules so the cleanup does not create a
 
 None. Every question filed in this document is settled in the [Decision Ledger](#7-decision-ledger)
 ([OQ-AS1](#OQ-AS1) / [AS-D1](#AS-D1), [OQ-AS2](#OQ-AS2) / [AS-D2](#AS-D2),
-[OQ-AS3](#OQ-AS3) / [AS-D3](#AS-D3), [OQ-AS4](#OQ-AS4) / [AS-D4](#AS-D4), and
-[AS-D5](#AS-D5) are designer decisions that the owner may overturn). Both former external sibling
+[OQ-AS3](#OQ-AS3) / [AS-D3](#AS-D3), [OQ-AS4](#OQ-AS4) / [AS-D4](#AS-D4),
+[AS-D5](#AS-D5), and [AS-D6](#AS-D6) are designer decisions that the owner may overturn). Both former external sibling
 questions are now settled and built ([`OQ-VP1`](../reference/cli-color.md#OQ-VP1) in `669630fb3`;
 [`OQ-DW3`](../reference/docs-website.md#OQ-DW3) in `4e4f1564e` and `7d099f859`).
 
@@ -216,3 +238,4 @@ an owner ruling.*
 | <a id="AS-D3"></a><a id="OQ-AS3"></a>**AS-D3 ([OQ-AS3](#OQ-AS3))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Narrative-only capture slice for `v0.23`.** Capture full `Run` and `yolo check` stderr/`launch.log`/`boot.log` streams in focused Go tests for clean before/after review diffs, deferring the AST emit-site census and static HTML viewer in [`startup-message-gallery.md`](startup-message-gallery.md) (which remains `stage: DESIGN` for separate authorization). Avoids building new dev-tooling infrastructure right before `v0.25` code pruning. Rejected alternative: **B** (build Stages 1–3 of `startup-message-gallery` first — couples `v0.23` message cleanup to an unbuilt tooling design right before pruning). | 2026-12-04 | [Layer 1 (`v0.23`)](#2-layer-1-v023--surface-ux-prose-and-logging) | no |
 | <a id="AS-D4"></a><a id="OQ-AS4"></a>**AS-D4 ([OQ-AS4](#OQ-AS4))** | *Designer decision (2026-12-04, reversible by the owner).* **Option A — Internal pruning only in `v0.25`.** Delete dead exports, single-caller pass-throughs, and over-abstracted internal structs in the TCB and hot paths; keep legacy JSONC (`config.jsonc`/`pack.json`) readers and `internal/hostmigrate` until `v1.0.0`, consistent with [`OS-D4`](../reference/open-source-hygiene.md#OS-D4) and [`RC-D19`](../reference/config/rulings.md#RC-D19). Rejected alternative: **B** (drop legacy JSONC in `v0.25` — breaks early adopters' configs before `v1.0.0` and contradicts `RC-D19` and `OS-D4`). | 2026-12-04 | [Layer 2 (`v0.25`)](#3-layer-2-v025--critical-layer-code-and-test-suite-overhaul) | no |
 | <a id="AS-D5"></a>**AS-D5** | *Designer decision (2026-12-05, reversible by the owner).* **Record non-whole-suite `v0.25` deltas in Task `t16` and defer idle-host whole-suite retakes and live CI spread.** Unattended lane workers are refused whole-suite `go test` runs (matching [`AGENTS.md#testing`](../../AGENTS.md#testing)'s once-per-landing rule), run on heavily loaded shared hosts where [`test-suite-speed.md`](../reference/test-suite-speed.md) explicitly rejects wall-time measurements as target-acceptance checks, and lack post-push GitHub Actions runs for recipe 4. Task `t16` therefore records the deterministically verifiable `v0.25` facts (`func Test` counts, `t13`'s recorded `internal/cli` `git`-start and 570-fixture deltas with their load caveat, and offline predicted 2-shard Linux integration balance from `scripts/nightly-shard.py select` over `.github/linux-integration-durations.txt` versus round-robin) and explicitly notes that recipes 1, 3, and 4 remain pending an idle host and post-push CI run. Rejected alternatives: (1) holding `t16` indefinitely for a manual idle-host operator run (blocks `t16` and `t20` even though `t13`–`t15` already landed); (2) granting whole-suite `go test` on a loaded shared lane host (adds host load and produces noisy upper bounds that cannot verify idle-host targets). | 2026-12-05 | [Layer 2 (`v0.25`)](#3-layer-2-v025--critical-layer-code-and-test-suite-overhaul) | no |
+| <a id="AS-D6"></a>**AS-D6** | *Designer decision (2026-12-16, reversible by the owner).* **Split the `v0.23` onboarding audit into an unattended-lane audit in Task `t11` plus an owed real-host operator witness checklist.** Unattended lane workers run inside a Linux nested jail (`podman info --format '{{.Host.Security.Rootless}}'` reports `false`, with no macOS, no Homebrew, no `apple-container-self` or `seatbelt-self`, and forced `--net=host`/`--userns=host` that cannot witness rootless Linux or reachability paths per [`AGENTS.md#testing`](../../AGENTS.md#testing)), and [`AGENTS.md#testing`](../../AGENTS.md#testing)'s "No agent tests" rule prohibits automated runs from starting `claude` interactively or making API calls. Task `t11` therefore runs the clean-state CLI onboarding flow (`yolo init-user-config` → `yolo pack add claude` → `yolo check`) from a fresh throwaway `HOME` and workspace via the checkout's matched launcher (`just build-dev-bundle`), records exact transcripts and per-step wall-clock timings, audits them together with the checked-in [AS-D3](#AS-D3) cold/warm launch and check narrative captures (`internal/cli/run/testdata/launch_cold.*`, `launch_warm.*`, `internal/cli/check/testdata/check_one_pack.*`), lists every confusing prompt, false or developer-only advice, jargon leak, or unexplained warning/wait with its concrete follow-up fix, and files the exact owed real-host operator checklist (`brew install` → `yolo init-user-config` → `yolo pack add claude` → `yolo check` → `yolo -- claude` on macOS `apple-container-self`/`seatbelt-self` and rootless Linux `podman-self`) in the lab report (matching [`docs/lab-reports/README.md`](../lab-reports/README.md) and [`2026-12-11-mac-witnesses.md`](../lab-reports/2026-12-11-mac-witnesses.md)). Rejected alternatives: (1) holding `t11` indefinitely for manual real-Mac and rootless-Linux operator runs (blocks `t11` and `t20` indefinitely even though in-lane clean-state CLI and narrative inspection already surfaces real onboarding defects); (2) presenting a nested-jail (`Rootless: false`) run as proof of rootless Linux or macOS onboarding (violates [`AGENTS.md#testing`](../../AGENTS.md#testing)'s nested-jail blindness and honest non-claims rules). | 2026-12-16 | [Layer 1 (`v0.23`)](#2-layer-1-v023--surface-ux-prose-and-logging) | no |

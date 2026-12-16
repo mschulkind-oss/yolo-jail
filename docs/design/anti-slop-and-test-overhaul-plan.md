@@ -17,7 +17,7 @@ depends-on:
 
 **Written against:** `89231c0f24c664b7d8361cec39b65a1ce08469a5`, 2026-12-04. Planning only; no
 runtime changed by this document. **Design:** [anti-slop-and-test-overhaul.md](anti-slop-and-test-overhaul.md)
-(`AS-D1`–`AS-D5` settled; all five are designer decisions, reversible by the owner).
+(`AS-D1`–`AS-D6` settled; all six are designer decisions, reversible by the owner).
 Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is
 first to be wrong. Never twist code to match an overtaken plan. Stop and report without committing if a
 named seam disappears, a proposed red test is not red for the stated reason, someone else's file is
@@ -79,7 +79,9 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
   docs); `just format`; `just build-dev-bundle` and a nested launch from a throwaway workspace for
   launch-path changes. Full `just check-ci` and the full integration suite run once at landing.
 - **Nested-jail blindness:** Rootless-only and reachability lines cannot be verified in a nested jail;
-  the onboarding audit (t11) needs real hosts.
+  under `AS-D6`, `t11` audits the clean-state CLI onboarding flow and checked-in `AS-D3` narratives
+  in-lane and records the real-host macOS and rootless-Linux transcripts as owed operator witnesses
+  rather than claiming nested-jail coverage for them.
 
 ## Tasks
 
@@ -239,15 +241,15 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 
 - **Seat:** docs
 - **After:** t9
-- **Waits on questions:**
-  - `docs/design/anti-slop-and-test-overhaul.md#2-layer-1-v023--surface-ux-prose-and-logging` ("Time a clean-state user flow on macOS and Linux") — needs real macOS hosts (`apple-container-self`, `seatbelt-self`) and a real rootless podman host; a worker in a nested jail cannot produce the transcripts
+- **Waits on questions:** none
 - **Scope:** `docs/lab-reports/`
 - **Verify:** `uvx vantage-check docs/lab-reports/<new report>.md`
 - **Criteria:**
-  - **c1:** Transcripts of `brew install` → `yolo init-user-config` → `yolo pack add claude` → `yolo check` → `yolo -- claude` on each named setup are recorded with timings.
-  - **c2:** Every confusing prompt, false advice or unexplained wait in them is listed with the fix task that removes it.
-- **Change:** Record and file.
-- **Fence:** Does not itself change code.
+  - **c1:** A dated lab report (`docs/lab-reports/YYYY-MM-DD-v023-onboarding-audit.md`, following `docs/lab-reports/README.md`) records the measured HEAD SHA, host environment (`uname -a`, `podman info --format '{{.Host.Security.Rootless}}'`, nested-jail status), and live clean-state transcripts with per-step wall-clock timings for `yolo init-user-config`, `yolo pack add claude`, and `yolo check` run from a fresh throwaway `HOME` and throwaway workspace via the checkout's matched launcher (`just build-dev-bundle` using the lane's real `$HOME`, then invoking the emitted launcher by absolute path — never bare `yolo` from `/bin/yolo`, without triggering an image build or starting `claude` interactively, and cleaning up the throwaway dirs afterward).
+  - **c2:** The report audits those live clean-state transcripts together with the checked-in `AS-D3` cold/warm launch and check narrative captures (`internal/cli/run/testdata/launch_cold.stderr.txt`, `launch_cold.launch.log.txt`, `launch_warm.stderr.txt`, `launch_warm.launch.log.txt`, `internal/cli/check/testdata/check_one_pack.stdout.txt`, `check_one_pack.stderr.txt`), listing every confusing prompt, false or developer-only advice, jargon leak, or unexplained warning/wait with its command/file evidence and a concrete follow-up fix description.
+  - **c3:** The report includes an explicit **Owed real-host witnesses** section (`AS-D6`) giving the copy-paste operator checklist for `brew install` → `yolo init-user-config` → `yolo pack add claude` → `yolo check` → `yolo -- claude` on real macOS hosts (`apple-container-self`, `seatbelt-self`) and a real rootless Linux host (`podman-self`, reporting `podman info --format '{{.Host.Security.Rootless}}'` and `'{{.Host.RootlessNetworkCmd}}'`), stating plainly that a nested Linux jail cannot witness those setups.
+- **Change:** Record and file (`AS-D6`).
+- **Fence:** Does not itself change code; runs no interactive agent (`claude`) and no nix image build.
 - **Commit:** `docs(lab): record the v0.23 onboarding audit`
 
 ### Task t12: Prune dead and pass-through code in the TCB and hot paths (AS-D4)
@@ -378,7 +380,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Scope:** `docs/design/anti-slop-and-test-overhaul.md`
 - **Verify:** `uvx vantage-check docs/design/anti-slop-and-test-overhaul.md`
 - **Criteria:**
-  - **c1:** Each layer's acceptance rubric is checked against the tree and its result recorded, with the `Built` column of `AS-D1`–`AS-D5` updated.
+  - **c1:** Each layer's acceptance rubric is checked against the tree and its result recorded, with the `Built` column of `AS-D1`–`AS-D6` updated.
   - **c2:** With every rubric met, the design and this plan are retired per the `system-doc` skill (the lasting rules already live in the plain-language principle and AGENTS.md).
 - **Change:** Status and retirement of the design and this plan.
 - **Fence:** Docs only.
