@@ -17,13 +17,13 @@ vantage:
 
 # Computed briefings: current-tree implementation handoff
 
-**Status:** 2026-12-16 (audited against `73bd4988c`). Tasks `t1` (`5d40ff8b8`, manifest
+**Status:** 2026-12-16 (audited against `5b5a8ebdd`). Tasks `t1` (`5d40ff8b8`, manifest
 `derive`/`reads` declarations and virtual-source governance) and `t2` (`8b86299c6`, isolated
 Lua briefing producer session, `packload.NewBriefingSession`, `packload.BriefingCtxFor`, and
 `yolo pack lint`/footprint inspection) are **built on trunk**. Tasks `t3` (approved broker
 access facts and snapshots), `t4` (host/jail composition callers, keeper handoff, and fatal
 publication), and `t5` (live `yolo config apply` refresh and delivery) remain unbuilt; their
-caller line references and operation controls below are refreshed against `73bd4988c` and
+caller line references and operation controls below are refreshed against `5b5a8ebdd` and
 remain **unexecuted test recipes**, not runtime evidence. The two observable access-projection
 decisions ([OQ-CBP1](computed-briefings.md#OQ-CBP1) and [OQ-CBP2](computed-briefings.md#OQ-CBP2))
 are settled in the design as designer decisions (overturnable by the owner).
@@ -105,9 +105,9 @@ and owns the later live-apply hunks. No build unit may edit shipped personal fin
 | Existing seam | Reuse and constraint |
 | :--- | :--- |
 | `newDeriveSession`, `guardUnknownAPI`, `openSandboxLibs`, `wrapLuaErr` | Use the same safe libraries and context cancellation. Registration-only listing runs the top-level script but must never invoke producers. |
-| `DeriveRegistrations`, `EnvRegistrations` | Separate listing APIs already exist; the seed incorrectly implied one listing covers every registration space. Add a separate briefing listing, not a fake surface named `briefing`. |
-| `packload.DeriveScript`, `AgentEnv` | Script discovery/error attribution patterns only. `DeriveScript` currently turns every read error into empty script; a declared producer needs an error-bearing read so an unreadable script cannot become a harmless missing registration. |
-| `Contribution.SourceKey`, `Pack.declaration`, `GovernedSources`, `GovernedBriefingFor` | Preserve original declaration governance through `ResolveDestinations` clones. A producer needs its own key and virtual path, not the empty key for conventional remainder prose. |
+| `DeriveRegistrations`, `EnvRegistrations`, `BriefingSession.Registrations` | Separate listing APIs exist for each registration space; `luahook.BriefingSession.Registrations()` landed in `t2` (`8b86299c6`) rather than overloading surface derive listing. |
+| `packload.DeriveScript`, `packload.NewBriefingSession`, `AgentEnv` | `DeriveScript` turns read errors into empty script; `NewBriefingSession` (`derivebriefing.go`, landed in `t2` `8b86299c6`) provides the strict error-bearing read so an unreadable script cannot become a harmless missing registration. |
+| `Contribution.SourceKey`, `Pack.declaration`, `GovernedSources`, `GovernedBriefingFor` | Original declaration governance and virtual producer keys/paths survive `ResolveDestinations` clones (landed in `t1` `5d40ff8b8`), keeping producers distinct from conventional remainder prose. |
 | `JoinBriefingSources`, `ComposePackBriefings`, `ComposeBriefingSections` | Keep right-trimming/blank-line joining and one section per pack. Merge virtual and physical sources by byte-wise `Rel` before joining; pack config order stays unchanged. |
 | `briefingDestinations`, `briefingStagingName` | Jail destination deduplication and mount staging spelling. Producer context uses the destination's declared `Agent`, not its owning pack name. |
 | `HostDeliveredBriefing`, `HostWithholdsBorrowing`, `sortedUniqueSources` | Host delivery/`describes` gates and deduplication remain applicable. Do not turn a producer declaration into an implicit broadcast of unrelated physical files. |
@@ -662,8 +662,9 @@ local handles at the current `startLoopholesDisclosed` site.
 
 ### Shared fixture protocol
 
-**Proposed new test fixture, owned by D:** adapt `packHome`, `writeUserPacks`, `dispatchOptions`
-in [dispatch tests](../../internal/cli/run/packstagedispatch_test.go#L40-L99),
+**Proposed new test fixture, owned by D:** adapt `packHome` and `writeUserPacks`
+in [pack selection tests](../../internal/cli/run/packselection_test.go#L115-L133),
+`dispatchOptions` in [dispatch tests](../../internal/cli/run/packstagedispatch_test.go#L41-L97),
 `inProcessKeeper` / `adoptLaunchSeams` in [keeper tests](../../internal/cli/run/keeper_test.go#L42-L124),
 and `fakeJail.mainArgv` / `exec` there. The fixture installs only a temporary selected `house`
 pack and destination-only `pi`/`claude` packs, no agent program surface. Resolve fixture paths where
@@ -690,7 +691,8 @@ placement boundary. The fixture's `.git/config` has exactly one approved URL:
 The read is core's gate read, not a git subprocess. The broker helper serves `ping` → `pong`;
 probe its endpoint once to establish actual successful startup, and ensure cleanup ends it.
 Do not assert authority enforcement from this no-op protocol. The
-[`/bin/cp` scope-transfer fixture](../../internal/cli/run/brokeredscope_test.go#L358-L402)
+[`/bin/cp` scope-transfer fixture](../../internal/cli/run/brokeredscope_test.go#L67-L118)
+(used by `TestAFreshLaunchHandsTheApprovedScopeToTheBroker` at `#L397-L445`)
 exits without serving and **must not** be used to assert `running=true`.
 
 All tests below seed two destination files with `BEFORE-pi` and `BEFORE-claude`, store their
@@ -1188,7 +1190,7 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 ## Readiness closure
 
-Audited against `73bd4988c`: `t1` (`5d40ff8b8`) landed `packdecl.Contribution.Derive`/`Reads`
+Audited against `5b5a8ebdd`: `t1` (`5d40ff8b8`) landed `packdecl.Contribution.Derive`/`Reads`
 and virtual-source governance in `packload`; `t2` (`8b86299c6`) landed
 `luahook.BriefingSession`, `packload.NewBriefingSession`, `packload.BriefingCtxFor`, and
 `yolo pack lint`/footprint support. The remaining feature gap is `t3` (approved broker access

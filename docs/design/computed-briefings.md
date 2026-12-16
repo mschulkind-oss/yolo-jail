@@ -12,13 +12,13 @@ vantage:
 
 # A briefing that knows what this jail may push: computed pack prose
 
-**Status:** 2026-12-16 (audited against `73bd4988c`). Tasks `t1` (`5d40ff8b8`, manifest `derive`/`reads`
+**Status:** 2026-12-16 (audited against `5b5a8ebdd`). Tasks `t1` (`5d40ff8b8`, manifest `derive`/`reads`
 declarations and virtual-source governance) and `t2` (`8b86299c6`, isolated Lua briefing producer
 session, `packload.NewBriefingSession`, and `yolo pack lint`/footprint inspection) are built on
 trunk; tasks `t3`–`t5` (approved broker access facts, host/jail composition callers and fatal
 publication, and live `yolo config apply` refresh) remain unbuilt. The three owner rulings
 (2026-10-27) and two designer access-projection decisions (2026-12-08, overturnable by the owner)
-are recorded. The system facts in [§2](#2-what-exists-today) were checked against `73bd4988c`.
+are recorded. The system facts in [§2](#2-what-exists-today) were checked against `5b5a8ebdd`.
 
 > **In short.** A pack's briefing producer reads approved core facts directly through named,
 > declared inputs. Producers see named facts, not the effective config; a pack may later use its
