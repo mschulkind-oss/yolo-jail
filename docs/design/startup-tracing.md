@@ -695,6 +695,41 @@ Beyond this list, a stretch gets a span when the summary shows it as unattribute
 launch. That is the standing lesson of the existing reference: a span table's holes are only
 visible on a real launch.
 
+#### Host-daemon readiness contract (`TR-D25`)
+
+*Designer's decision (from filed request; owner may overturn).* Because
+`internal/internaldaemon/internaldaemon.go` (`Run`) starts `hostservice.StartStartupTrace(args[0])`
+centrally for every non-`jail-keeper` host daemon (excluding `--self-check` and
+`--settings-check`), every dispatched host daemon's serving path must call
+`hostservice.MarkStartupTraceReady()` at listener bind / readiness so its `service.startup` span
+closes when the daemon begins accepting connections rather than remaining open until process exit.
+Early startup failure before listener bind still closes the span through the deferred cleanup.
+
+In the current tree, 11 of the 19 non-`jail-keeper` host daemons already satisfy this contract:
+10 through `hostservice.serveListenerWithRequestLimit` (`internal/hostservice/hostservice.go`:
+`aws-auth`, `claude-oauth-broker`, `call-broker`, `github-broker`, `git-broker`,
+`host-processes`, `mcp-auth-broker`, `openai-auth-broker`, `serial`, `telemetry`) and 1 via a
+direct call (`copilot-auth-broker` in `internal/copilotauth/main.go`). The remaining 8 host daemons
+currently omit `hostservice.MarkStartupTraceReady()` across 5 listener readiness sites (unbuilt):
+
+1. `internal/journald/journaldcmd.go` (`serveUnixConns`, after `net.ListenUnix` and `os.Chmod`,
+   before `ln.AcceptUnix()`) — covers `journal` (`journald.Main` → `ServeFrontedUnix`) and
+   `macos-log` (`journald.MacosLogMain` → `ServeMacosLogFrontedUnix`).
+2. `internal/httpauthproxy/daemon.go` (`ServeListener`, before `srv.Serve`, called after
+   `bindUnixSocket` in `ServeUnix`) — covers `http-auth-proxy`.
+3. `internal/cli/packupgradedaemon.go` (`runPackUpgradeDaemon`, after `net.Listen("unix", ...)` and
+   `os.Chmod`, before `ln.Accept()`) — covers `pack-upgrade`.
+4. `internal/launchservice/listener.go` (`serveListener`, after `Listen`, alongside
+   `reportReadiness`) — covers `aws-credential-adapter`, `openai-auth-adapter`, and
+   `http-auth-proxy-adapter`.
+5. `internal/wirebridged/boot.go` (`servePlan`, after all `listenAt` binds succeed, alongside
+   `signalReady(ServiceName)`; safe as a no-op when no startup trace is active, or gated on
+   `hostHalf(e)`) — covers `wire-bridge` (`wirebridged.HostMain` → `runHostHalf`).
+
+Each of the 5 fixed listener sites must be pinned by an event-driven regression test (no sleeps or
+elapsed-time pass bounds) verifying that `service.startup` closes at readiness while the daemon is
+still serving, before shutdown.
+
 ### 5.7 Limits and failure
 
 **Store admission, not parser limits.** The retained store admits at most 50 traces, at most
@@ -1210,7 +1245,7 @@ is stamped only after all six close:
 ## Decision Ledger
 
 The `OQ-TR` rows are the owner's settled rulings; the `TR-D` rows are engineering/designer
-decisions (which the owner may overturn). TR-D15–24 clarify contracts without reopening
+decisions (which the owner may overturn). TR-D15–25 clarify contracts without reopening
 [OQ-TR1–4](#decision-ledger). All originally planned source slices (U1–U12) have landed on main;
 remaining runtime-integration, benchmark, reference, owner-host baseline, and native-Mac proof items
 are tracked under [Remaining work to reach BUILT](#remaining-work-to-reach-built).
@@ -1245,6 +1280,7 @@ are tracked under [Remaining work to reach BUILT](#remaining-work-to-reach-built
 | TR-D22 | Explicit invocation lifetime ownership covers frontend/keeper final events and once-release; actual waiting-span carrier and independent child claims; no status-frame acknowledgement or kill-flush promise | 2026-11-21 | [Caller ownership, propagation, and finalization](#caller-ownership-propagation-and-finalization) | Built (source): `449c16ab6`, `1c6d0dfc9`, `eae9da26e`, `b71d0cb31` |
 | TR-D23 | Symlinked ancestors above the trace store's own root are followed, because they are the user's layout (macOS `/var`, Silverblue `/home`); a link at the store root, or at a component yolo creates beneath it, is still refused by name (no-follow). The path is never resolved in production, and the decline names the path it judged and why | 2026-11-27 | [§5.3](#53-writers-files-and-trust) | Built: `openStoreRoot`, pinned by `TestOpenTraceStoreAcceptsSymlinkedAncestorsButNotARootLink` |
 | TR-D24 | *Designer's decision (from filed request; owner may overturn):* Same-FS device renumbering keeps entries active via inode-on-current-dev matching (`4d788abc2`). Across filesystem migration or store-root relocation (`id.Root != currentRoot` or `id.Private != currentPrivate`), structurally and SHA-256-seal verified entries are recognized as read-only, non-joinable, and lock-checked prune-eligible without mutating on `inventory`/`Usage`; same-root inode mismatches and corrupt entries remain fail-closed with a Happy Path message naming the offending public path and removal command | 2026-12-16 | [Store relocation and filesystem migration (`TR-D24`)](#store-relocation-and-filesystem-migration-tr-d24) | Partial: `4d788abc2` (dev renumbering) built; cross-FS migration recognition and Happy Path cleanup command unbuilt |
+| TR-D25 | *Designer's decision (from filed request; owner may overturn):* Every non-`jail-keeper` host daemon dispatched by `internaldaemon.Run` (which calls `hostservice.StartStartupTrace(args[0])` centrally) must call `hostservice.MarkStartupTraceReady()` at listener bind/readiness rather than closing `service.startup` on exit; the 5 custom/launchservice listener sites covering the 8 currently unmarked daemons (`journal`, `macos-log`, `http-auth-proxy`, `pack-upgrade`, `aws-credential-adapter`, `openai-auth-adapter`, `http-auth-proxy-adapter`, `wire-bridge`) each call `MarkStartupTraceReady()` at readiness and are pinned by event-driven regression tests | 2026-12-16 | [Host-daemon readiness contract (`TR-D25`)](#host-daemon-readiness-contract-tr-d25) | Partial: 11 of 19 daemons built (`hostservice.serveListenerWithRequestLimit` and `copilotauth`); 5 listener sites covering 8 daemons unbuilt |
 
 Note (`TR-D23`): `00a884893` was confirmed natively on macOS at `e40bb4c10` (2026-12-02: `/var`-prefixed `HOME` records a launcher lane and all three trace tests pass).
 
