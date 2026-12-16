@@ -23,13 +23,13 @@ func admittedProgramServing(f packload.Fork, runtime, platform string, logs ...*
 	refuse := func(why string) (entrypoint.ForkDelivery, *packsrc.GoodBuild) {
 		return entrypoint.ForkDelivery{Reason: fmt.Sprintf("%s: %s — run `yolo host apply --assert` on a supported container host to prepare the selected program", f.Key(), why)}, nil
 	}
-	if runtime != "podman" && runtime != "container" {
-		return refuse("this runtime does not deliver captured programs")
-	}
-	osname, arch, ok := strings.Cut(platform, "/")
-	if !ok || osname != "linux" || (arch != "amd64" && arch != "arm64") {
+	if !run.BackgroundChecksOn(runtime, platform) {
+		if runtime != "podman" && runtime != "container" && runtime != "macos-user" {
+			return refuse("this runtime does not deliver captured programs")
+		}
 		return refuse("unsupported capture platform " + platform)
 	}
+	osname, arch, _ := strings.Cut(platform, "/")
 	if f.IsTree() || !f.Patched() {
 		return refuse("not a patched program")
 	}
@@ -97,13 +97,10 @@ func admittedProgramServing(f packload.Fork, runtime, platform string, logs ...*
 // and current user authorization belong to the shared preparation dispatcher.
 // logs times only an eligible callback attempt, not successful admission.
 func registerProgramPreparation(pins []packload.ForkPin, req run.ForkBuildRequest, w io.Writer, logs ...*perf.Log) error {
-	if req.Runtime != "podman" && req.Runtime != "container" {
+	if !run.BackgroundChecksOn(req.Runtime, req.Platform) {
 		return nil
 	}
-	osname, arch, ok := strings.Cut(req.Platform, "/")
-	if !ok || osname != "linux" || (arch != "amd64" && arch != "arm64") {
-		return nil
-	}
+	osname, arch, _ := strings.Cut(req.Platform, "/")
 	var forks []packload.Fork
 	for _, pin := range pins {
 		f := pin.Fork

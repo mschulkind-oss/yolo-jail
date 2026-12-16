@@ -171,10 +171,8 @@ func advanceHostTrees(errw io.Writer, color bool, bin string, act *run.ActInterr
 		}
 		trees = append(trees, f)
 	}
-	// A MAC PREPARES NOTHING BETWEEN LAUNCHES: macos-user runs no preparation (run.BackgroundChecksOn),
-	// so a Mac registers none and builds a next-launch tree's newer build in this act, as the Mac host
-	// floor does a patched fork's.
-	prepares := hostTreeRuntime() != "macos-user"
+	// macos-user prepares Darwin trees between launches when its sandbox account can build.
+	prepares := run.BackgroundChecksOn(hostTreeRegistrationRuntime(), hostTreePlatform()) && hostTreesBuild()
 	var queued []packload.Fork
 	for _, f := range trees {
 		if prepares && !f.Upstream && treeUpdateTiming(f) == timingNextLaunch {

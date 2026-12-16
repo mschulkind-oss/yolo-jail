@@ -56,7 +56,7 @@ func TestAdmittedProgramServingRejectsChangedAndUnauthorizedInputs(t *testing.T)
 	fx.launch(t, "podman")
 	f := fx.fork(t)
 	for _, tc := range []struct{ name, runtime, platform string }{
-		{"platform", "podman", "linux-other"}, {"runtime", "macos-user", patchedTestPlatform}, {"unknown", "unknown", patchedTestPlatform},
+		{"platform", "podman", "linux-other"}, {"macos-user-linux", "macos-user", patchedTestPlatform}, {"unknown", "unknown", patchedTestPlatform},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, g := admittedProgramServing(f, tc.runtime, tc.platform)

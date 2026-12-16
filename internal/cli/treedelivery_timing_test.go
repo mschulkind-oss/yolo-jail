@@ -99,10 +99,10 @@ func TestRegistrationTimingSkipsUnsupportedAndInJailCalls(t *testing.T) {
 	fx := newTreesFixture(t, 1)
 	for _, mode := range []string{"unsupported", "in jail"} {
 		t.Run(mode, func(t *testing.T) {
-			// Apple Container registers check-only preparation since the foreground
-			// required-build gate, so the unsupported runtime is macos-user, which runs
-			// no preparation at all.
-			rt := "macos-user"
+			// Apple Container registers check-only preparation and macos-user registers Darwin
+			// preparation (XB-D21 lifted for macos-user in YOLO-JAIL-50), so use an unknown
+			// runtime for the unsupported mode.
+			rt := "unknown"
 			if mode == "in jail" {
 				rt = "podman"
 				t.Setenv("YOLO_VERSION", "test")

@@ -98,21 +98,24 @@ func (o *Options) roBindsUnsupported(rt string) string {
 // (docs/reference/pi-extension-store-builds.md XB-D10), and the background advance's "checks but
 // builds nothing" there (XB-D21).
 func BuildJailsSideBySide(rt string) bool {
-	return rt != "container" // parity: Honored — every other backend starts capture jails side by side (macos-user builds none)
+	return rt != "container" // parity: Honored — every other backend starts capture jails side by side (macos-user isolates each build by BuildID)
 }
 
 // BackgroundChecksOn reports whether preparation may check selected inputs on this
-// runtime/platform. Apple Container checks Linux candidates but cannot build them
-// beside a running jail; native Darwin preparation remains unsupported here.
+// runtime/platform. Podman and Apple Container check Linux candidates (Apple Container
+// cannot build them beside a running jail, XB-D21); macos-user checks Darwin candidates.
 func BackgroundChecksOn(rt, platform string) bool {
-	return (rt == "podman" || rt == "container") && // parity: Honored — podman checks and builds, Apple Container checks Linux candidates only beside no running build jail (XB-D21); macos-user runs no preparation
+	if rt == "macos-user" { // parity: Honored — macos-user checks and builds Darwin candidates in isolated Seatbelt sandboxes (YOLO-JAIL-50)
+		return platform == "darwin/amd64" || platform == "darwin/arm64"
+	}
+	return (rt == "podman" || rt == "container") && // parity: Honored — podman checks and builds, Apple Container checks Linux candidates only beside no running build jail (XB-D21)
 		(platform == "linux/amd64" || platform == "linux/arm64")
 }
 
 // BackgroundBuildsOn reports whether preparation may start a build jail while
 // another jail runs. Apple Container's scheduler is check-only (XB-D21).
 func BackgroundBuildsOn(rt string) bool {
-	return rt == "podman" // parity: Honored — only podman builds beside a running jail; Apple Container's advance is check-only (XB-D21), macos-user builds nothing
+	return rt == "podman" || rt == "macos-user" // parity: Honored — podman and macos-user build beside a running jail; Apple Container's advance is check-only (XB-D21)
 }
 
 // appleContainerVersion returns the `container` CLI's version, memoized for this launch.

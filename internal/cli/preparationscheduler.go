@@ -76,8 +76,15 @@ func registerTreePreparation(trees []packload.Fork, req run.TreeBuildRequest, w 
 // registerHostTreePreparation adds only the host's selected owner-scoped keys. Unlike a jail launch,
 // it cannot replace the scheduler's whole selected vector: host -- <bin> deliberately registers only
 // the extensions loaded by that declared command owner.
+func hostTreeRegistrationRuntime() string {
+	if rt := hostTreeRuntime(); rt == "macos-user" {
+		return rt
+	}
+	return "podman"
+}
+
 func registerHostTreePreparation(trees []packload.Fork, w io.Writer) error {
-	return registerTreePreparationScoped(trees, run.TreeBuildRequest{Build: true, Runtime: "podman", Platform: captureJailPlatform()}, w, false)
+	return registerTreePreparationScoped(trees, run.TreeBuildRequest{Build: true, Runtime: hostTreeRegistrationRuntime(), Platform: hostTreePlatform()}, w, false)
 }
 
 func registerTreePreparationScoped(trees []packload.Fork, req run.TreeBuildRequest, w io.Writer, replaceSelection bool) error {

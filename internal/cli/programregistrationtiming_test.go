@@ -33,7 +33,8 @@ func TestProgramRegistrationTimingAtActualSlot(t *testing.T) {
 			f := fx.fork(t)
 			rt := "podman"
 			if mode == "unsupported" {
-				rt = "macos-user"
+				// macos-user supports Darwin preparation (YOLO-JAIL-50); an unknown runtime is unsupported.
+				rt = "unknown"
 			}
 			if mode == "filtered" {
 				f.Platforms = []string{"darwin-arm64"}

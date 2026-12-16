@@ -75,7 +75,7 @@ func preparationForkIdentity(f packload.Fork, commit, runtime, platform string) 
 }
 
 func preparationForkEligible(f packload.Fork, runtime, platform string) bool {
-	return !f.IsTree() && forkUpdateTiming(f) == timingNextLaunch && (run.BackgroundBuildsOn(runtime) || f.Patched() && run.BackgroundChecksOn(runtime, platform))
+	return !f.IsTree() && forkUpdateTiming(f) == timingNextLaunch && run.BackgroundChecksOn(runtime, platform) && (run.BackgroundBuildsOn(runtime) || f.Patched())
 }
 
 // registerForkPreparation records only selected, already-pinned program forks. It never resolves a
@@ -102,9 +102,9 @@ func registerForkPreparation(pins []packload.ForkPin, req run.ForkBuildRequest, 
 	if len(ordered) == 0 {
 		return nil
 	}
-	if len(logs) > 0 && !config.InJail() && run.BackgroundChecksOn(req.Runtime, req.Platform) {
+	if osname, arch, ok := strings.Cut(req.Platform, "/"); ok && len(logs) > 0 && !config.InJail() && run.BackgroundChecksOn(req.Runtime, req.Platform) {
 		for _, pin := range ordered {
-			if (packdecl.Install{Platforms: pin.Fork.Platforms}).UnpublishedReason("linux", strings.TrimPrefix(req.Platform, "linux/")) == "" {
+			if (packdecl.Install{Platforms: pin.Fork.Platforms}).UnpublishedReason(osname, arch) == "" {
 				report := &buildReport{perf: logs[0]}
 				span := report.preparationSpan("preparation.registration")
 				defer func() {

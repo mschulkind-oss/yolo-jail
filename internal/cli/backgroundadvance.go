@@ -230,6 +230,11 @@ func (a *advance) removeBuildJailOf(staging string) {
 	if rt == "" {
 		rt = "podman"
 	}
+	if rt == "macos-user" {
+		// macos-user runs Seatbelt child processes rather than containers; cancelling ctx
+		// already terminates the child process group.
+		return
+	}
 	if removeBuildJail(cname, rt) {
 		a.dim("%s: removed its build jail %s", a.f.Label(), cname)
 		return

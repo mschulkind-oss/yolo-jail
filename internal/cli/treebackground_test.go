@@ -502,3 +502,149 @@ func TestOnAppleContainerANextLaunchForkUsesServingBuildAndRegistersChecks(t *te
 		t.Fatalf("Apple fork did not register check-only work: %+v %v", snapshot, err)
 	}
 }
+
+// ON MACOS-USER (seatbelt-self / seatbelt-yolo-account), next-launch trees serve their existing
+// good build without blocking the launch, register active Darwin preparation with the scheduler,
+// and advance in the background for the next launch (YOLO-JAIL-50).
+func TestOnMacosUserANextLaunchTreeUsesServingBuildAndAdvancesInBackground(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	const macPlatform = "darwin/arm64"
+	prevPlatform := patchedTestPlatform
+	patchedTestPlatform = macPlatform
+	t.Cleanup(func() { patchedTestPlatform = prevPlatform })
+	pf := newPoolFixture(t)
+	launchMac := func() (map[string]run.TreeDelivery, string) {
+		t.Helper()
+		trees := packload.PatchedTrees(selectConfiguredHostPacks().packs)
+		var out syncBuffer
+		got := deliverTreesForLaunch(run.TreeBuildRequest{Trees: trees, Platform: macPlatform, Runtime: "macos-user",
+			Workspace: "/ws", Build: true, CopyRoot: filepath.Join(t.TempDir(), "tree.patched"), Interrupt: &run.ActInterrupt{}}, &out, &out, false)
+		return got, out.String()
+	}
+
+	first, out := launchMac()
+	if first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
+		t.Fatalf("first macos-user launch failed: %+v\n%s", first, out)
+	}
+	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
+	stubPreparationWorkerStart(t)
+
+	builds := pf.countBuilds()
+	warm, out := launchMac()
+	if builds.Load() != 0 {
+		t.Errorf("warm macos-user next-launch built %d times in front of launch:\n%s", builds.Load(), out)
+	}
+	if warm[poolKeyA].Entry != first[poolKeyA].Entry {
+		t.Errorf("warm macos-user launch did not serve existing good build:\n%s", out)
+	}
+	subs, err := readPreparationSubscriptions(preparationRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered := map[string]bool{}
+	for _, s := range subs {
+		if s.Runtime == "macos-user" && s.Platform == macPlatform && s.Active && s.Phase == "pending" {
+			registered[s.Key] = true
+		}
+	}
+	if !registered[poolKeyA] || !registered[poolKeyB] {
+		t.Fatalf("macos-user did not register active Darwin preparation: %+v", subs)
+	}
+
+	// Restore real build callback and run background advance for macos-user.
+	pf.child = nil
+	var bg bytes.Buffer
+	for _, key := range []string{poolKeyA, poolKeyB} {
+		runBackgroundAdvanceUnder(context.Background(), backgroundArgs{runtime: "macos-user", platform: macPlatform,
+			keys: []string{key}}, &bg)
+	}
+	next, out := launchMac()
+	for _, k := range []string{poolKeyA, poolKeyB} {
+		if next[k].Entry == first[k].Entry {
+			t.Errorf("%s: next macos-user launch did not pick up background build:\nbg:\n%s\nlaunch:\n%s", k, bg.String(), out)
+		}
+		if !strings.Contains(out, "extension "+k+": the background update at ") || !strings.Contains(out, "; available for this launch") {
+			t.Errorf("%s: move notice missing on macos-user:\n%s", k, out)
+		}
+	}
+}
+
+func TestParseBackgroundArgsAcceptsMacosUserAndRejectsContainer(t *testing.T) {
+	a, err := parseBackgroundArgs([]string{"--runtime=macos-user", "--platform=darwin/arm64", "--key=treepool/a"}, os.Stderr)
+	if err != nil {
+		t.Fatalf("parseBackgroundArgs rejected macos-user: %v", err)
+	}
+	if a.runtime != "macos-user" || a.platform != "darwin/arm64" {
+		t.Fatalf("unexpected parsed args: %+v", a)
+	}
+	if _, err := parseBackgroundArgs([]string{"--runtime=container", "--platform=linux/amd64", "--key=treepool/a"}, os.Stderr); err == nil {
+		t.Fatal("parseBackgroundArgs accepted container without --shared-demand")
+	}
+}
+
+func TestRemoveBuildJailOfSkipsMacosUser(t *testing.T) {
+	called := false
+	prev := removeBuildJail
+	removeBuildJail = func(string, string) bool {
+		called = true
+		return true
+	}
+	t.Cleanup(func() { removeBuildJail = prev })
+
+	a := &advance{f: packload.Fork{Pack: "treepool", Bin: "a"}, o: advanceOptions{runtime: "macos-user", out: os.Stderr, errw: os.Stderr}}
+	a.removeBuildJailOf(t.TempDir())
+	if called {
+		t.Fatal("removeBuildJailOf invoked container removal on macos-user")
+	}
+}
+
+func TestOnMacosUserANextLaunchForkUsesServingBuildAndRegistersBackgroundAdvance(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	const macPlatform = "darwin/arm64"
+	fx := newPatchedAdvanceFixture(t, "")
+	fx.platform = macPlatform
+	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	stubPreparationWorkerStart(t)
+
+	// First build for darwin/arm64 under macos-user.
+	f := fx.fork(t)
+	firstReq := run.ForkBuildRequest{Pins: []packload.ForkPin{{Fork: f}}, Platform: macPlatform, Runtime: "macos-user", Interrupt: &run.ActInterrupt{}}
+	var firstOut syncBuffer
+	first, _ := runBuildSlot(run.BuildSlotRequest{Forks: &firstReq, MaxBuilds: 1}, &firstOut, false)
+	if first["tool"].Key == "" {
+		t.Fatalf("first macos-user fork build failed: %+v\n%s", first["tool"], firstOut.String())
+	}
+
+	// Second launch with newer upstream commit serves existing build without rebuilding in front.
+	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	fx.later(2 * time.Hour)
+	builds := len(fx.builds)
+	req := run.ForkBuildRequest{Pins: []packload.ForkPin{{Fork: f}}, Platform: macPlatform, Runtime: "macos-user", Interrupt: &run.ActInterrupt{}}
+	var out syncBuffer
+	got, _ := runBuildSlot(run.BuildSlotRequest{Forks: &req, MaxBuilds: 1}, &out, false)
+	if got["tool"].Key != first["tool"].Key {
+		t.Errorf("warm macos-user fork did not serve existing good build: got %q want %q\n%s", got["tool"].Key, first["tool"].Key, out.String())
+	}
+	if len(fx.builds) != builds {
+		t.Errorf("warm macos-user next-launch fork built in front (%d builds):\n%s", len(fx.builds)-builds, out.String())
+	}
+	subs, err := readPreparationSubscriptions(preparationRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, s := range subs {
+		if s.Key == "forkpack/tool" && s.Runtime == "macos-user" && s.Platform == macPlatform && s.Active && s.Phase == "pending" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("macos-user fork did not register active Darwin preparation: %+v", subs)
+	}
+}

@@ -158,7 +158,8 @@ func TestPreparationProgramRegistrationExcludesUnauthorizedAndUnsupportedInputs(
 		{"tree", func() packload.Fork { v := f; v.Into = ".tool/ext"; return v }(), "podman", patchedTestPlatform},
 		{"darwin", f, "podman", "darwin/arm64"},
 		{"arch", f, "podman", "linux/other"},
-		{"runtime", f, "macos-user", patchedTestPlatform},
+		{"runtime-platform-mismatch", f, "macos-user", patchedTestPlatform},
+		{"unknown-runtime", f, "unknown", patchedTestPlatform},
 		{"platform-excluded", func() packload.Fork { v := f; v.Platforms = []string{"darwin-arm64"}; return v }(), "podman", patchedTestPlatform},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
