@@ -45,6 +45,7 @@ func TestBootPathOrdersBlockersThenLaunchers(t *testing.T) {
 	got := strings.Split(BootPath(e), ":")
 	want := []string{
 		"/home/agent/.yolo/bin/block",
+		"/home/agent/.yolo/bin/live",
 		"/home/agent/.yolo/bin/launch",
 		"/home/agent/.npm-global/bin",
 		"/home/agent/go/bin",
@@ -75,14 +76,17 @@ func TestBootPathOrdersBlockersThenLaunchers(t *testing.T) {
 		t.Fatalf("%q missing from PATH %v", dir, got)
 		return -1
 	}
-	// The three load-bearing relations, asserted by name so a failure says WHICH rule broke.
+	// The four load-bearing relations, asserted by name so a failure says WHICH rule broke.
 	if idx(e.BlockDir()) != 0 {
 		t.Error("the blocker dir must be FIRST: a shim that does not precede the real " +
 			"binary intercepts nothing, and it must outrank the launchers so a tool that " +
 			"is both blocked and pack-declared resolves to the blocker")
 	}
-	if idx(e.LaunchDir()) != 1 {
-		t.Error("the launcher dir must be SECOND, immediately after the blockers")
+	if idx(e.LiveDir()) != 1 {
+		t.Error("the live-programs dir must be SECOND, immediately after the blockers and ahead of the launchers")
+	}
+	if idx(e.LaunchDir()) != 2 {
+		t.Error("the launcher dir must be THIRD, immediately after the live-programs dir")
 	}
 	for _, prefix := range []string{e.NpmBin(), e.LocalBin(), e.GoBin()} {
 		if idx(e.LaunchDir()) > idx(prefix) {
@@ -235,6 +239,7 @@ func TestBashrcPathMatchesBootPathOrder(t *testing.T) {
 	value := strings.TrimSuffix(strings.TrimPrefix(pathLine, `export PATH="`), `"`)
 	expanded := strings.NewReplacer(
 		"$BLOCK_DIR", e.BlockDir(),
+		"$LIVE_DIR", e.LiveDir(),
 		"$LAUNCH_DIR", e.LaunchDir(),
 		"$NPM_CONFIG_PREFIX", "/home/agent/.npm-global",
 		"$GOPATH", "/home/agent/go",
@@ -251,10 +256,13 @@ func TestBashrcPathMatchesBootPathOrder(t *testing.T) {
 			"PATH must be taught to the replacer above, or the two strings can drift again "+
 			"behind a green test: %s", expanded, pathLine)
 	}
-	// Both vars must actually be defined, or the export silently expands to empty
+	// All three vars must actually be defined, or the export silently expands to empty
 	// components and the whole split is inert.
 	if !strings.Contains(rc, `BLOCK_DIR="${HOME}/.yolo/bin/block"`) {
 		t.Error(".bashrc must define BLOCK_DIR")
+	}
+	if !strings.Contains(rc, `LIVE_DIR="${HOME}/.yolo/bin/live"`) {
+		t.Error(".bashrc must define LIVE_DIR")
 	}
 	if !strings.Contains(rc, `LAUNCH_DIR="${HOME}/.yolo/bin/launch"`) {
 		t.Error(".bashrc must define LAUNCH_DIR")

@@ -3096,6 +3096,14 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			out.printf("[yellow]Warning: %s[/yellow]", w)
 		}
 		in.homeSkeleton = sk.dir
+		if launchID := o.launchID(); launchID != "" {
+			liveDir := paths.LiveProgramsDir(cname, launchID)
+			if mkErr := os.MkdirAll(liveDir, 0o755); mkErr == nil {
+				_ = os.Chmod(liveDir, 0o755)
+				writePackTreeLivePrograms(o.packTree, launchID)
+				in.liveProgramsDir = liveDir
+			}
+		}
 		if !o.launchGuard.noteSkeleton(sk.dir) {
 			// The launch guard is ending this launch, and took only what it knew of: this skeleton
 			// goes here. Never race it.

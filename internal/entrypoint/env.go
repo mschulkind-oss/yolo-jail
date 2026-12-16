@@ -504,6 +504,13 @@ func (e *Env) GeneratedBinDir() string { return filepath.Join(e.Home, ".yolo", "
 // — three mechanisms, two of them sharing a word.
 func (e *Env) BlockDir() string { return filepath.Join(e.GeneratedBinDir(), "block") }
 
+// LiveDir is HOME/.yolo/bin/live — the read-only live-programs anchor ordered SECOND on
+// PATH (LPU-D4), immediately after BlockDir and ahead of LaunchDir. On Podman it is
+// bind-mounted :ro from the host's per-launch live-programs directory so `yolo pack upgrade`
+// can atomically rename(2) upgraded [[program]] binaries into PATH without restarting the
+// jail.
+func (e *Env) LiveDir() string { return filepath.Join(e.GeneratedBinDir(), "live") }
+
 // LaunchDir is HOME/.yolo/bin/launch — the lazy-INSTALLER/UPDATER dir, ordered SECOND on
 // PATH since B2 (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12a), immediately after
 // BlockDir and AHEAD of every install prefix.

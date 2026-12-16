@@ -176,7 +176,7 @@ func ProvisionArgv(runAs RunAs, script, profilePath, envFile string,
 	if guestBinDir == "" {
 		guestBinDir = filepath.Dir(StagedYoloPath(""))
 	}
-	miseActivate := "eval \"$(mise env -s bash)\" 2>/dev/null; for _d in \"$HOME/.yolo/bin/launch\" \"$HOME/.yolo/bin/block\"; do _p=\":$PATH:\"; _p=\"${_p//\":$_d:\"/:}\"; _p=\"${_p#:}\"; PATH=\"$_d:${_p%:}\"; done; unset _d _p; export PATH\n"
+	miseActivate := "eval \"$(mise env -s bash)\" 2>/dev/null; for _d in \"$HOME/.yolo/bin/launch\" \"$HOME/.yolo/bin/live\" \"$HOME/.yolo/bin/block\"; do _p=\":$PATH:\"; _p=\"${_p//\":$_d:\"/:}\"; _p=\"${_p#:}\"; PATH=\"$_d:${_p%:}\"; done; unset _d _p; export PATH\n"
 	out = append(out, ExecWithEnvFile(envFile, []string{"/bin/bash", "-c",
 		provisionInWorkspace(workspace, miseActivate+guestBinCheck(guestBinDir)+script)})...)
 	return out

@@ -110,7 +110,12 @@ type assembleInput struct {
 	// argv assembly must stay free of that. Unused on Apple Container, which binds wsState
 	// whole at /home/agent instead.
 	homeSkeleton string
-	wsState      string // <workspace>/.yolo/home
+	// liveProgramsDir is this launch's host-owned live-programs directory
+	// (paths.LiveProgramsDir(cname, launchID)), bound :ro at /home/agent/.yolo/bin/live on
+	// podman so `yolo pack upgrade` can atomically rename(2) upgraded [[program]] binaries
+	// into BootPath without restarting the jail (LPU-D4).
+	liveProgramsDir string
+	wsState         string // <workspace>/.yolo/home
 	// hostCAFile is the in-jail path of the host's CAs this fresh launch composed
 	// (prepareHostCATrust, hostcatrust.go), "" when it composed none. INPUT because composing it
 	// reads the host and writes a file, which argv assembly must stay free of.

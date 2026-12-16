@@ -101,11 +101,37 @@ func discardPackTree(cname, dir string) {
 		return
 	}
 	_ = packsrc.RemoveSealedSkillTree(paths.PackTreeRoot(cname), dir)
-	// And its delivery record, digest sidecar, and per-launch copies, which live and die with it
-	// (forkhanded.go, patchedtrees.go).
+	// And its delivery record, digest sidecar, live-programs dir, and per-launch copies, which
+	// live and die with it (forkhanded.go, patchedtrees.go, LPU-D4).
 	_ = os.Remove(handedForksPath(dir))
 	_ = os.Remove(packTreeDigestsPath(dir))
+	if launchID := readPackTreeLivePrograms(dir); launchID != "" && filepath.IsLocal(launchID) && filepath.Base(launchID) == launchID {
+		_ = os.RemoveAll(paths.LiveProgramsDir(cname, launchID))
+	}
+	_ = os.Remove(packTreeLiveProgramsPath(dir))
 	removeTreeCopies(dir)
+}
+
+func packTreeLiveProgramsPath(tree string) string {
+	return tree + ".live-programs"
+}
+
+func writePackTreeLivePrograms(tree, launchID string) {
+	if tree == "" || launchID == "" {
+		return
+	}
+	_ = os.WriteFile(packTreeLiveProgramsPath(tree), []byte(launchID+"\n"), 0o644)
+}
+
+func readPackTreeLivePrograms(tree string) string {
+	if tree == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(packTreeLiveProgramsPath(tree))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
 }
 
 // writeLiveLaunchID records launchID as the launch id of cname's running container

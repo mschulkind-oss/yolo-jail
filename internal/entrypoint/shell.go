@@ -283,6 +283,7 @@ export GOPATH="${GOPATH:-$HOME/go}"
 # about the middle. They are now identical, and launcherdir_test.go compares them entry by
 # entry.
 BLOCK_DIR="${HOME}/.yolo/bin/block"
+LIVE_DIR="${HOME}/.yolo/bin/live"
 LAUNCH_DIR="${HOME}/.yolo/bin/launch"
 # Preserve active mise tool bin/ dirs (already added by activationPrefix's mise env) across
 # the PATH reset below so non-interactive shells that source ~/.bashrc keep active tools without
@@ -298,9 +299,9 @@ for _yolo_d in $PATH; do
 done
 IFS="$_yolo_old_ifs"
 unset _yolo_mise_prefix _yolo_d _yolo_old_ifs
-export PATH="$BLOCK_DIR:$LAUNCH_DIR:$NPM_CONFIG_PREFIX/bin:$GOPATH/bin:$HOME/.local/bin:/run/yolo/packages/bin:/bin:/usr/bin"
+export PATH="$BLOCK_DIR:$LIVE_DIR:$LAUNCH_DIR:$NPM_CONFIG_PREFIX/bin:$GOPATH/bin:$HOME/.local/bin:/run/yolo/packages/bin:/bin:/usr/bin"
 if [ -n "$_yolo_mise_path" ]; then
-    export PATH="$BLOCK_DIR:$LAUNCH_DIR:$_yolo_mise_path:${PATH#"$BLOCK_DIR:$LAUNCH_DIR:"}"
+    export PATH="$BLOCK_DIR:$LIVE_DIR:$LAUNCH_DIR:$_yolo_mise_path:${PATH#"$BLOCK_DIR:$LIVE_DIR:$LAUNCH_DIR:"}"
 fi
 unset _yolo_mise_path
 
@@ -313,7 +314,7 @@ if [[ $- == *i* ]]; then
     eval "$(mise activate bash)"
     _yolo_block_launch_first() {
         local d p
-        for d in "$LAUNCH_DIR" "$BLOCK_DIR"; do
+        for d in "$LAUNCH_DIR" "$LIVE_DIR" "$BLOCK_DIR"; do
             p=":$PATH:"
             p="${p//":$d:"/:}"
             p="${p#:}"

@@ -693,7 +693,7 @@ func BootPath(e *Env) string {
 // What follows the head is each platform's own: the store farm and the image's bins here, the
 // darwin store prefix and the macOS system dirs there.
 func HomePathDirs(e *Env) []string {
-	return []string{e.BlockDir(), e.LaunchDir(), e.NpmBin(), e.GoBin(), e.LocalBin()}
+	return []string{e.BlockDir(), e.LiveDir(), e.LaunchDir(), e.NpmBin(), e.GoBin(), e.LocalBin()}
 }
 
 // executingLine is the "⚡ Executing: <command>" hand-over execBash prints for an
@@ -768,9 +768,9 @@ func activationPrefix(e *Env) string {
 	if pathExists(userEnvFile) {
 		sourceUserEnv = `. "` + userEnvFile + `" 2>/dev/null; `
 	}
-	// Blockers and launchers must stay ahead of active mise tool bin/ dirs that `mise env` prepends,
+	// Blockers, live programs, and launchers must stay ahead of active mise tool bin/ dirs that `mise env` prepends,
 	// and a bound jail's private client launchers go ahead of what mise just prepended (privateClientPathShell).
-	return sourceUserEnv + `eval "$(mise env -s bash)" 2>/dev/null; ` + frontPathShell(e.LaunchDir(), e.BlockDir()) + privateClientPathShell(e, false)
+	return sourceUserEnv + `eval "$(mise env -s bash)" 2>/dev/null; ` + frontPathShell(e.LaunchDir(), e.LiveDir(), e.BlockDir()) + privateClientPathShell(e, false)
 }
 
 // frontPathShell emits shell code that moves each dir in dirs to the front of PATH in reverse

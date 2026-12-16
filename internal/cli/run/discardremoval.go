@@ -67,6 +67,10 @@ func (o *Options) discardGoneTrees(cname, skeleton, tree string) {
 		if filepath.Dir(tree) == paths.PackTreeRoot(cname) {
 			_ = os.Remove(handedForksPath(tree))
 			_ = os.Remove(packTreeDigestsPath(tree))
+			if launchID := readPackTreeLivePrograms(tree); launchID != "" && filepath.IsLocal(launchID) && filepath.Base(launchID) == launchID {
+				dirs = append(dirs, paths.LiveProgramsDir(cname, launchID))
+			}
+			_ = os.Remove(packTreeLiveProgramsPath(tree))
 			dirs = append(dirs, tree)
 			if copies := patchedCopiesDir(tree); copies != "" {
 				dirs = append(dirs, copies)

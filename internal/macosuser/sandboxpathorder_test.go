@@ -67,6 +67,24 @@ func TestAnInactiveMiseShimIsNotExposedOnSandboxPath(t *testing.T) {
 	}
 }
 
+func TestStagedLiveProgramsDirCreates0755HostOwnedDir(t *testing.T) {
+	sd, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := StagedLiveProgramsDir("yolo-proj-1234", "L-test", sd)
+	if err := EnsureLiveProgramsDir(dir); err != nil {
+		t.Fatalf("EnsureLiveProgramsDir(%q): %v", dir, err)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("stat %q: %v", dir, err)
+	}
+	if !info.IsDir() || info.Mode().Perm() != 0o755 {
+		t.Errorf("%q: isDir=%v mode=%v, want dir 0755", dir, info.IsDir(), info.Mode().Perm())
+	}
+}
+
 // firstOnPath is the first executable regular file named name along path, or "".
 func firstOnPath(path, name string) string {
 	for _, dir := range strings.Split(path, ":") {

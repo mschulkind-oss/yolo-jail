@@ -166,8 +166,12 @@ func TestLaunchArgv(t *testing.T) {
 	if idxStr(dirs, "/Users/_yolojail/.yolo/bin/block") != 0 {
 		t.Error("the blocker dir must be FIRST — interception must win over installation")
 	}
-	if idxStr(dirs, "/Users/_yolojail/.yolo/bin/launch") != 1 {
-		t.Errorf("the launcher dir must be SECOND, got index %d in %v",
+	if idxStr(dirs, "/Users/_yolojail/.yolo/bin/live") != 1 {
+		t.Errorf("the live-programs dir must be SECOND, got index %d in %v",
+			idxStr(dirs, "/Users/_yolojail/.yolo/bin/live"), dirs)
+	}
+	if idxStr(dirs, "/Users/_yolojail/.yolo/bin/launch") != 2 {
+		t.Errorf("the launcher dir must be THIRD, got index %d in %v",
 			idxStr(dirs, "/Users/_yolojail/.yolo/bin/launch"), dirs)
 	}
 	for _, prefix := range []string{

@@ -166,6 +166,9 @@ func podmanBaseMounts(rt string, runFlags []string, workspace string, in *assemb
 	for _, b := range podmanEarlyHomeBinds() {
 		runCmd = append(runCmd, "-v", filepath.Join(ws, b.Subtree)+":/home/agent/"+b.HomeRel)
 	}
+	if in.liveProgramsDir != "" {
+		runCmd = append(runCmd, "-v", in.liveProgramsDir+":/home/agent/.yolo/bin/live:ro")
+	}
 	runCmd = append(runCmd, "-v", in.cacheSource()+":/home/agent/.cache")
 	// Cache relocations: a rw bind nested INSIDE the .cache mount above, so
 	// ~/.cache/<subdir> in the jail is an ordinary writable dir backed by other

@@ -44,9 +44,11 @@ type homeBind struct {
 // ~/.cache, in argv order: the capture surfaces (paths.HomeSurfaces), the generated-script
 // anchor and ~/.config.
 //
-// `~/.yolo/bin` is internal: the entrypoint clears and rewrites both of its script dirs on
-// every boot (resetAnchorDir), so nothing an agent put there survives a restart in any
-// useful sense, and it is not a place for work.
+// `~/.yolo/bin` is internal: the entrypoint clears and rewrites both of its writable script
+// dirs (`block`, `launch`) on every boot (resetAnchorDir), so nothing an agent put there
+// survives a restart in any useful sense, and it is not a place for work. Its nested
+// `/home/agent/.yolo/bin/live` child is bound `:ro` from `paths.LiveProgramsDir` (LPU-D4)
+// and therefore intentionally absent from the writable persistence map.
 func podmanEarlyHomeBinds() []homeBind {
 	var out []homeBind
 	for _, s := range paths.HomeSurfaces() {

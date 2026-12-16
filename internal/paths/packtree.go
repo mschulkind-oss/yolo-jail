@@ -42,6 +42,19 @@ func LiveLaunchIDRecord(cname string) string {
 	return filepath.Join(PackTreeRoot(cname), ".live-launch")
 }
 
+// LiveProgramsRoot returns AGENTS_DIR/<cname>/live-programs, the directory holding per-launch
+// host-owned directories for `yolo pack upgrade` (docs/design/live-pack-program-upgrade.md).
+func LiveProgramsRoot(cname string) string {
+	return filepath.Join(AgentsDir(), cname, "live-programs")
+}
+
+// LiveProgramsDir returns AGENTS_DIR/<cname>/live-programs/<launchID>, the host-side directory
+// bound read-only at ~/.yolo/bin/live inside a podman jail (or placed on SandboxPath on macos-user)
+// into which the host atomically renames upgraded [[program]] binaries (LPU-D4).
+func LiveProgramsDir(cname, launchID string) string {
+	return filepath.Join(LiveProgramsRoot(cname), launchID)
+}
+
 // LegacyPackStagingDir returns AGENTS_DIR/<cname>/packs, the ONE shared staging tree every
 // launch of a workspace wrote before per-launch trees. A jail launched before that change still
 // binds it at /ctx/packs, so nothing writes it any more: an attach to such a jail reads it, and

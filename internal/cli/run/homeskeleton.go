@@ -266,6 +266,7 @@ func discardUnheldSkeleton(cname, dir string) {
 // ~/.claude-shared-credentials.
 func skeletonDirs(packs []*packload.Pack) []string {
 	out := append([]string{}, paths.HomeSkeletonCoreDirs()...)
+	out = append(out, ".yolo/bin/live")
 	out = append(out, packload.WritableDirs(packs)...)
 	return append(out, packload.SharedDirs(packs)...)
 }

@@ -1440,18 +1440,19 @@ func WorkspaceACLStripScript(workspace string) string {
 // ---------------------------------------------------------------------------
 // Launch — the run-as rule + env -i + sandbox-exec, SandVault-style
 // ---------------------------------------------------------------------------
-// SandboxPath returns the PATH for the sandboxed agent — the two generated dirs, then its
+// SandboxPath returns the PATH for the sandboxed agent — the three generated/live dirs, then its
 // own install prefixes, then the `prefix` (darwin store bin dirs), then system.
 //
 // ITS HEAD IS entrypoint.BootPath's HEAD, TAKEN FROM IT RATHER THAN COPIED (HomePathDirs):
-// blockers, launchers, the npm prefix, the mise shims, $GOPATH/bin, ~/.local/bin — the
-// container's order entry for entry (program-delivery.md, OQ-PD27). This was a third,
+// blockers, live-programs, launchers, the npm prefix, $GOPATH/bin, ~/.local/bin — the
+// container's order entry for entry (program-delivery.md, OQ-PD27; LPU-D4). This was a third,
 // hand-written copy, and it had drifted: it put ~/.local/bin THIRD, so a tool a vendor
 // installer or pipx left there outranked the mise shim of the same name on this backend
 // alone, while BootPath ranks the shim first. B2 (program-delivery.md §3.5, OQ-PD12a) is why
-// ~/.yolo/bin/launch is second, ahead of the install prefixes: a launcher ordered after what
+// ~/.yolo/bin/launch is third (ahead of the install prefixes): a launcher ordered after what
 // it installs is unreachable from its own second invocation onward, so the update arm it
-// carries never runs. ~/.yolo/bin/block stays first — interception must win over installation.
+// carries never runs. ~/.yolo/bin/block stays first — interception must win over installation —
+// and ~/.yolo/bin/live sits second so `yolo pack upgrade` binaries outrank startup launchers.
 //
 // THE TAIL IS THIS PLATFORM'S OWN, deliberately: the darwin store prefix where the container
 // has its store farm, the staged yolo's directory where the container has /bin/<name> links,
@@ -1520,6 +1521,24 @@ func sandboxPathForHomes(h Homes, prefix []string, guestBinDir string) string {
 	return strings.Join(parts, ":")
 }
 
+// StagedLiveProgramsDir returns the host-owned 0755 live-programs directory under sd
+// (defaulting to StagingRoot()) for cname and launchID, outside the sandboxed account's
+// writable paths (LPU-D4, LPU-D6).
+func StagedLiveProgramsDir(cname, launchID, sd string) string {
+	if sd == "" {
+		sd = stateDir
+	}
+	return filepath.Join(sd, "live-programs", cname, launchID)
+}
+
+// EnsureLiveProgramsDir creates a host-owned 0755 live-programs directory at dir.
+func EnsureLiveProgramsDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.Chmod(dir, 0o755)
+}
+
 // SandboxPathForYolo derives the guest-bin PATH entry from the exact staged yolo binary a
 // session's confined argv will execute.
 func SandboxPathForYolo(home string, prefix []string, stagedYolo string) string {
@@ -1579,7 +1598,7 @@ func LaunchArgvWithGuard(runAs RunAs, agentArgv []string, profilePath, envFile s
 	for i, a := range agentArgv {
 		quotedAgent[i] = shQuote(a)
 	}
-	inner := `cd ` + shQuote(workspace) + ` && { eval "$(mise env -s zsh)" 2>/dev/null; for _d in "$HOME/.yolo/bin/launch" "$HOME/.yolo/bin/block"; do _p=":$PATH:"; _p="${_p//":$_d:"/:}"; _p="${_p#:}"; PATH="$_d:${_p%:}"; done; unset _d _p; export PATH; exec ` + strings.Join(quotedAgent, " ") + `; }`
+	inner := `cd ` + shQuote(workspace) + ` && { eval "$(mise env -s zsh)" 2>/dev/null; for _d in "$HOME/.yolo/bin/launch" "$HOME/.yolo/bin/live" "$HOME/.yolo/bin/block"; do _p=":$PATH:"; _p="${_p//":$_d:"/:}"; _p="${_p#:}"; PATH="$_d:${_p%:}"; done; unset _d _p; export PATH; exec ` + strings.Join(quotedAgent, " ") + `; }`
 	// ⚠ NO `--login`, FOR THE SAME CORRECTNESS REASON THE STAGE ARGV HAS NEVER HAD IT
 	// (provision.go). `sudo -i` does not execve its argv: per sudo(8) it concatenates the
 	// command and args, backslash-escaping every character EXCEPT alphanumerics,
