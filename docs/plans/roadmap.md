@@ -138,63 +138,61 @@ perf follow-ups, storage tiering/session-history isolation, and zero-restart liv
 
 18. [Overlap independent host launch phases in a concurrent startup DAG (`DAG-D1`–`DAG-D7`)](../design/concurrent-startup-dag.md) — `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): replace serial host launch preparation and ad-hoc goroutines (`imageprewarm.go`, inline `miseDone`) in `internal/cli/run` with a declarative concurrent DAG overlapping pre-staging probes/pack refreshes (Region A) and fresh-launch fork builds, jail-prefix resolution, image loading, and mise-store resolution (Region B) while preserving refusal precedence, deterministic output order, `InterruptScope` Ctrl-C cancellation, lock hierarchy, and `host-perf.log` spans. Ready to build the three queue hand-off items in [§7 Queue hand-off](../design/concurrent-startup-dag.md#7-queue-hand-off).
 
-19. [Unserializing concurrent fork preparation checks within a launch (`FCC-D1`–`FCC-D5`)](../design/fork-check-concurrency.md#5-decision-ledger) — build [the companion plan](../design/fork-check-concurrency-plan.md) (`t1`–`t3`): launch-scoped `CheckCoalescer`, repo-keyed `patchBranchFetches`, single-mirror fetch decoupling in `findCandidates`/`resolvePatchBranch`, and `buildPool`/`advancePool` wiring with event-driven concurrency and call-count tests, while preserving every fresh-launch upstream probe ([`LPC-D6`](../reference/local-pack-clones.md#LPC-D6)) and lock order ([`PF-D17`](../reference/patched-forks.md#66-locks-and-their-order)). `fork-check-concurrency.md` is `DECIDED`.
+19. [JIT host launches and independent host-build GC](../design/jit-host-launches.md) — make `yolo host -- <cmd>` under `host_management = "own"` converge non-blocked surfaces inline, retire dropped-pack outputs directly, and decouple deselected `host_floor` reconciliation and old host-build GC from `yolo host apply --assert`.
 
-20. [JIT host launches and independent host-build GC](../design/jit-host-launches.md) — make `yolo host -- <cmd>` under `host_management = "own"` converge non-blocked surfaces inline, retire dropped-pack outputs directly, and decouple deselected `host_floor` reconciliation and old host-build GC from `yolo host apply --assert`.
-
-21. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
+20. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
     document in-session `Device or resource busy` (`EBUSY`) on `rm -rf .venv` / `node_modules` inside running
     container jails (no runtime unmount) and settle whether default `.venv` and `node_modules` shadow mounts
     stay unconditional, gate on workspace manifests and non-empty directories at launch, or gain a config
     opt-out; waits on owner ruling for [OQ-PSM1](../design/per-side-shadow-mounts.md#OQ-PSM1) before expanding
     [the companion plan seed](../design/per-side-shadow-mounts-plan.md).
 
-22. [JIT pack resolution — eliminating every requirement for `yolo pack install` (`JPR-R1`, `JPR-D1`–`JPR-D7`)](../design/jit-pack-resolution.md) — eliminate every call site, broker refusal, and loophole-binary fetch gate that requires running `yolo pack install` while keeping `yolo pack install` useful ad hoc; waits on owner ruling for [OQ-JPR1](../design/jit-pack-resolution.md#OQ-JPR1) before expanding [the companion plan seed](../design/jit-pack-resolution-plan.md).
+21. [JIT pack resolution — eliminating every requirement for `yolo pack install` (`JPR-R1`, `JPR-D1`–`JPR-D7`)](../design/jit-pack-resolution.md) — eliminate every call site, broker refusal, and loophole-binary fetch gate that requires running `yolo pack install` while keeping `yolo pack install` useful ad hoc; waits on owner ruling for [OQ-JPR1](../design/jit-pack-resolution.md#OQ-JPR1) before expanding [the companion plan seed](../design/jit-pack-resolution-plan.md).
 
-23. [The approval and broker foundation](../design/boundary-broker.md) —
+22. [The approval and broker foundation](../design/boundary-broker.md) —
     [`BB-D114`](../design/boundary-broker.md#BB-D114) (30-minute `WatchCallTimeout`) landed (`85288e1c5`). Close out remaining verification for
     [request history and privacy](../reference/request-history-and-privacy.md) (real-host checks T1, T2, L4 and a headed-browser tab switch),
     [access introspection](../design/access-introspection.md),
     [the opt-in Linux approval notifier](../reference/linux-approval-notifier.md) ([NG-D5](../design/approval-experience/native-notification-gallery.md#decision-ledger) and [BB-D71](../design/boundary-broker.md#BB-D71) per-user singleton), and
     [managed MCP sign-in](../reference/managed-mcp-sign-in.md) (independent review and native/rootless/Mac/provider witnesses).
 
-24. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) — cherry-pick
+23. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) — cherry-pick
     skills and tools from a shared team pack without wrapper packs, per
     [the behavioral design](../design/toml-scoped-pack-imports.md) and
     [implemented reference](../reference/toml-scoped-pack-imports/README.md).
 
-25. [Workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../reference/workspace-packs.md#decision-ledger) —
+24. [Workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../reference/workspace-packs.md#decision-ledger) —
     `WM-D1` (`workspace_mcp_sources`, `1c823acb5`, `47bab0f65`, `a64d67dd4`) landed; finish remaining workspace-selected shipped pack polish and acceptance checks (keeping [workspace Git skill imports](../reference/workspace-git-skills/README.md) separate).
 
-26. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
+25. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
     Claude Code alongside [model lists and pickers](../design/model-lists-and-pickers.md).
 
-27. [Zero-restart live operation audit (`ZRL-D1`–`ZRL-D8`)](../design/zero-restart-live-operation.md) —
+26. [Zero-restart live operation audit (`ZRL-D1`–`ZRL-D8`)](../design/zero-restart-live-operation.md) —
     audit every broker, config change, permission or grant update, and mount/loophole lifecycle across
     `yolo-jail` so enabling a broker, updating permissions or config, or exposing new resources works live
     in-session without restarting the jail; waits on owner rulings for
     [OQ-ZRL1](../design/zero-restart-live-operation.md#OQ-ZRL1)–[OQ-ZRL3](../design/zero-restart-live-operation.md#OQ-ZRL3)
     before expanding [the companion plan seed](../design/zero-restart-live-operation-plan.md).
 
-28. [Shared `/home/agent/.cache` across separate container PID namespaces (`CPN-D1`–`CPN-D3`)](../design/cache-pid-namespace.md) —
+27. [Shared `/home/agent/.cache` across separate container PID namespaces (`CPN-D1`–`CPN-D3`)](../design/cache-pid-namespace.md) —
     document the cross-PID-namespace `kill -0 <pid>` lock/temp cleanup hazard and settle whether Podman jails
     isolate `/home/agent/.cache` per workspace via [`cache-isolation.md`](../design/cache-isolation.md), keep it
     shared with documented conventions only, or isolate per launch; waits on owner ruling for
     [OQ-CPN1](../design/cache-pid-namespace.md#OQ-CPN1) before expanding
     [the companion plan seed](../design/cache-pid-namespace-plan.md).
 
-29. **Deliver pack files and docs from a Git repository or branch at render time**: extend pack rendering so a pack can fetch and render files or docs from a Git repo/branch at host launch/render time without committing stale derived snapshots into pack directories.
+28. **Deliver pack files and docs from a Git repository or branch at render time**: extend pack rendering so a pack can fetch and render files or docs from a Git repo/branch at host launch/render time without committing stale derived snapshots into pack directories.
 
-30. [Live in-jail pack program upgrades (`yolo pack upgrade`, `LPU-D1`–`LPU-D6`)](../design/live-pack-program-upgrade.md) —
+29. [Live in-jail pack program upgrades (`yolo pack upgrade`, `LPU-D1`–`LPU-D6`)](../design/live-pack-program-upgrade.md) —
     `DECIDED`: let a running jail install or upgrade in-jail `[[program]]` binaries live via `yolo pack upgrade`
     with zero opt-in flags, sealed host builds (`runCaptureJail` / `buildFork` / `prepareProgramCapture`),
     a host-path read fence, `internal/capture.Store` cache hits, and atomic `rename(2)` swap into a `:ro`
     live-programs `PATH` anchor via a loopback-TLS host doorway; ready to build Tasks `t1`–`t4` in
     [the companion plan](../design/live-pack-program-upgrade-plan.md).
 
-31. [Verify published asset catalog live delivery](BACKLOG.md#catalog-acceptance) — finish the combined checks, rootless Linux acceptance, synthetic immutable publication, pinning, and rollback verification before relying on the built catalog surface.
+30. [Verify published asset catalog live delivery](BACKLOG.md#catalog-acceptance) — finish the combined checks, rootless Linux acceptance, synthetic immutable publication, pinning, and rollback verification before relying on the built catalog surface.
 
-32. [Support `--local` on every config-writing `yolo request` form](../design/request-local-target.md) — make `--local` target `yolo-jail.local.toml` uniformly, keep `--ask` restricted to GitHub write cells, and refuse both on `yolo request github working-set`.
+31. [Support `--local` on every config-writing `yolo request` form](../design/request-local-target.md) — make `--local` target `yolo-jail.local.toml` uniformly, keep `--ask` restricted to GitHub write cells, and refuse both on `yolo request github working-set`.
 
 ### Shipped in `v0.22.0` and `v0.22.1` Wave 1
 
@@ -217,6 +215,7 @@ Verified against `git log v0.21.0..HEAD`:
 - **Seatbelt Chromium `MachPortRendezvousServer` (`CMR-D1`–`CMR-D3`)** (`bc062d5e5`, `e003ea9f5`) and **container Chromium executable env (`CE-D1`–`CE-D4`)** (`5f3d601ee`).
 - **Parallel build progress UI (`BUI-D1`–`BUI-D8`, `v0.22.1` Wave 1)**: per-build `progress.Panel`, `Fork.ShortLabel()`, filtered boot boilerplate, and height-budgeted tails (`7373964c1`, `14ff10dbf`).
 - **Local-pack `dirty = false` / `dirty = true` log line (`LPC-D20`)**: explicit current-state wording (`cc664a120`).
+- **Concurrent fork preparation check coalescing ([`FCC-D1`–`FCC-D5`](../design/fork-check-concurrency.md#5-decision-ledger))**: launch-scoped `CheckCoalescer`, repo-keyed `patchBranchFetches`, single-mirror fetch decoupling with shared read flocks (`rlockMirrors`), and `buildPool`/`runTreesInParallelPrepared` wiring (`4f23853a3`, `18903f15d`; `runBuildSlot` call-site test follow-up remains under `FCC-D5`).
 - **Removed baked neovim ([OQ-ED1](../design/baked-editor-preference.md#OQ-ED1)–[OQ-ED3](../design/baked-editor-preference.md#OQ-ED3), `ED-D1`)**: dropped baked `neovim`, `VISUAL=nvim`, `vi`/`vim` aliases, and host nvim-config mount (`506c32cee`, `37b8a8ec2`).
 - **Scoped broker policy, GitHub write scopes, and pack brokers**: `scoped-broker-policy.md` (`stage: BUILT`), `github-write-scopes-plan.md` Tasks 2–9 (`dff8d81f9`, `4e32a4666`), and `pack-brokers.md` (`stage: BUILT`, `73aab6ffc`, `bc4771c20`, `bd938d8f7`).
 - **Workspace MCP source collision disclosure (`WM-D1`)**: `workspace_mcp_sources` manifest field and launch collision disclosure (`1c823acb5`, `47bab0f65`, `a64d67dd4`).

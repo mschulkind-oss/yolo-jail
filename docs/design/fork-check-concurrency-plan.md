@@ -4,16 +4,16 @@ date: 2026-12-08
 tags: [plan, performance, patched-forks, concurrency, v0.22]
 summary: "Tree-grounded implementation hand-off for unserializing and coalescing concurrent preparation.check calls within a launch: launch-scoped CheckCoalescer, repo-keyed patchBranchFetches, single-mirror fetch decoupling in findCandidates/resolvePatchBranch, and buildPool/advancePool wiring with event-driven tests."
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Execute Tasks t1–t3 in order (CheckCoalescer and repo-keyed patchBranchFetches, single-mirror fetch decoupling in findCandidates/resolvePatchBranch, and buildPool/advancePool wiring with call-site concurrency and span tests)"
+next: "None for runtime (tasks t1–t3 landed in 4f23853a3 and 18903f15d); follow-up test gap: add a runBuildSlot call-site test for buildPool.coalescer"
 depends-on:
   - fork-check-concurrency.md
 ---
 
 # Fork preparation check concurrency: build hand-off
 
-**Written against:** `d4170e8d1853a797c598607c68adf503154836ab`, 2026-12-08. Planning only; no runtime changed by this document. **Design:** [fork-check-concurrency.md](fork-check-concurrency.md) (`FCC-D1`–`FCC-D5`, designer decisions reversible by the owner, constrained by owner rulings [LPC-D1](../reference/local-pack-clones.md#LPC-D1) / [LPC-D6](../reference/local-pack-clones.md#LPC-D6) and [PF-D17](../reference/patched-forks.md#66-locks-and-their-order)). Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is first to be wrong. Never twist code to match an overtaken plan.
+**Status:** BUILT, 2026-12-16: tasks `t1` (`4f23853a3`) and `t2`–`t3` (`18903f15d`) have landed (one test follow-up gap remains from `t3`: a `runBuildSlot` call-site test for `buildPool.coalescer`). **Written against:** `d4170e8d1853a797c598607c68adf503154836ab`, 2026-12-08. **Design:** [fork-check-concurrency.md](fork-check-concurrency.md#5-decision-ledger) (`FCC-D1`–`FCC-D5`, designer decisions reversible by the owner, constrained by owner rulings [LPC-D1](../reference/local-pack-clones.md#LPC-D1) / [LPC-D6](../reference/local-pack-clones.md#LPC-D6) and [PF-D17](../reference/patched-forks.md#66-locks-and-their-order)). Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is first to be wrong. Never twist code to match an overtaken plan.
 
 ## Map
 
