@@ -25,6 +25,7 @@ model_list_check.pi.references.selection.provider = "/defaultProvider"
 model_list_check.pi.references.surface = "pi/settings"
 agent = "pi"
 name = "pi"
+workspace_mcp_sources = [{ path = ".pi/mcp.json", keys = ["/mcpServers"] }]
 # pi's remote MCP form is streamable HTTP only: stock pi 1.0.1 takes `url`, `headers` and an
 # `oauth` table, and rejects the legacy SSE transport (dist/core/mcp-servers.js,
 # validateMcpServerConfig; docs/mcp.md), so an "sse" server is withheld from pi with the boot

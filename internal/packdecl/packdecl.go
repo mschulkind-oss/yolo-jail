@@ -218,6 +218,12 @@ type Manifest struct {
 	// workspace set shares. Read it through SessionPaths().
 	SessionPathsDecls []SessionPaths `json:"session_paths,omitempty"`
 
+	// WorkspaceMCPSourceDecls are the workspace-relative MCP config files this pack's tool
+	// reads, spelled `workspace_mcp_sources` (workspacemcpsources.go;
+	// docs/design/workspace-mcp-sources.md WM-D1). Top-level so an older reader ignores the
+	// unknown key instead of dropping a contribution. Read it through WorkspaceMCPSources().
+	WorkspaceMCPSourceDecls []WorkspaceMCPSource `json:"workspace_mcp_sources,omitempty"`
+
 	// Agent is the pack-scope agent identity (`agent = "pi"`) that owns the pack's `exposes`
 	// slots (docs/reference/pack-system.md#OQ-D5).
 	Agent string `json:"agent,omitempty"`
@@ -1147,6 +1153,7 @@ func (m *Manifest) Validate() []string {
 	problems = append(problems, m.validateHostKeychainEnv()...)
 	problems = append(problems, m.validateUpdateProbes()...)
 	problems = append(problems, m.validateAdvisoryMinVersions()...)
+	problems = append(problems, m.validateWorkspaceMCPSources()...)
 	problems = append(problems, m.validateDirectoryCredentials()...)
 	return append(problems, m.validateMCP()...)
 }

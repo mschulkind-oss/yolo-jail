@@ -1,6 +1,11 @@
 model_list_check = { copilot = {} }
 agent = "copilot"
 name = "copilot"
+workspace_mcp_sources = [
+  { path = ".mcp.json", keys = ["/mcpServers"] },
+  { path = ".vscode/mcp.json", keys = ["/servers", "/mcpServers"] },
+  { path = ".devcontainer/devcontainer.json", keys = ["/customizations/vscode/mcp/servers"] },
+]
 # THE COPILOT CLI BRINGS ITS OWN PROVIDER (docs/reference/providers.md OQ-PE3, PE-D5):
 # packs/copilot-auth declares the `github-copilot` provider and the `copilot` profile, and
 # needing it unconditionally is what makes selecting copilot enough for `-p copilot` and what

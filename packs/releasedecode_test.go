@@ -357,6 +357,19 @@ var knownReleaseBreaks = []knownReleaseBreak{
 	{release: "v0.20.1", pack: "pi", problem: `unknown field "advisory_min_versions"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("advisory_min_versions")},
+	// Measured against v0.20.1: claude, copilot, and pi declare the pack-wide
+	// `workspace_mcp_sources` (docs/design/workspace-mcp-sources.md WM-D1), read only by host-side
+	// launch preparation. An old jail keeps its staged tree on attach, and a fresh launch uses
+	// this tree's binaries.
+	{release: "v0.21.0", pack: "claude", problem: `unknown kind "workspace-mcp-sources"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("workspace_mcp_sources")},
+	{release: "v0.21.0", pack: "copilot", problem: `unknown kind "workspace-mcp-sources"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("workspace_mcp_sources")},
+	{release: "v0.21.0", pack: "pi", problem: `unknown kind "workspace-mcp-sources"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("workspace_mcp_sources")},
 	// Measured against v0.20.0 on 2026-11-24: pi, copilot and omp declare the pack-wide
 	// `per_setup_state` carve-outs (docs/design/unified-workspace-home.md §6.3). The older
 	// grouped-kind TOML reader takes any array-valued root key for a contribution kind and skips
