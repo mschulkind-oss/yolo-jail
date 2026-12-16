@@ -1116,7 +1116,7 @@ func Run(opts Options) (rc int) {
 				if launchID := o.launchID(); launchID != "" {
 					liveDir := macosuser.StagedLiveProgramsDir(cname, launchID, "")
 					if macosuser.EnsureLiveProgramsDir(liveDir) == nil {
-						if h, ok := o.startPackUpgradeDoorway(cname, rt, cfg, hostServiceSocketsDir(cname, o.IsMacOS), liveDir); ok {
+						if h, ok := o.startPackUpgradeDoorway(cname, rt, cfg, o.packUpgradeSocketsDir(rt, ""), liveDir); ok {
 							handles = append(handles, h)
 						}
 					}

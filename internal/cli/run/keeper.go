@@ -568,7 +568,7 @@ func (k *keeper) run() int {
 				_ = macosuser.EnsureLiveProgramsDir(liveDir)
 			}
 			if info, err := os.Stat(liveDir); err == nil && info.IsDir() {
-				if h, ok := o.startPackUpgradeDoorway(p.Cname, p.Runtime, cfg, p.SocketsDir, liveDir); ok {
+				if h, ok := o.startPackUpgradeDoorway(p.Cname, p.Runtime, cfg, o.packUpgradeSocketsDir(p.Runtime, p.SocketsDir), liveDir); ok {
 					k.handles = append(k.handles, h)
 				}
 			}

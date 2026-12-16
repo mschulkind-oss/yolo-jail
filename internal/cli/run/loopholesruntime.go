@@ -2659,11 +2659,30 @@ var packUpgradeDoorwayOffByDefault bool
 // pack-upgrade daemon child to exit after SIGTERM before sending SIGKILL.
 const packUpgradeStopGrace = 2 * time.Second
 
+// packUpgradeSocketsDir returns the host-services directory where startPackUpgradeDoorway
+// publishes pack-upgrade.endpoint. On macos-user every host service must publish inside the
+// launch's per-session directory (o.servicesSession.dir), which satisfies
+// paths.IsHostServicesSessionDirName so macosuser's Seatbelt profile and ACL grants allow
+// the sandbox to read it. Returning "" refuses to publish (never falls back to ".").
+func (o *Options) packUpgradeSocketsDir(rt, socketsDir string) string {
+	if rt == "macos-user" {
+		if o.servicesSession == nil {
+			return ""
+		}
+		return o.servicesSession.dir
+	}
+	return socketsDir
+}
+
 // startPackUpgradeDoorway starts `yolo internal daemon pack-upgrade` fronted by
 // svcendpoint.ServeFrontWithOptions at <socketsDir>/pack-upgrade.endpoint (LPU-D5).
 // Supported on podman and macos-user; withheld under the seal and on Apple Container.
 func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMap, socketsDir, liveDir string) (loopholeDaemon, bool) {
 	if o.Sealed || packUpgradeDoorwayOffByDefault || liveDir == "" || (rt != "podman" && rt != "macos-user") { // parity: Dropped — Apple Container does not support the live pack-upgrade doorway (LPU-D5)
+		return loopholeDaemon{}, false
+	}
+	socketsDir = o.packUpgradeSocketsDir(rt, socketsDir)
+	if socketsDir == "" {
 		return loopholeDaemon{}, false
 	}
 
