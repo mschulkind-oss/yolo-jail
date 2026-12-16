@@ -4,13 +4,17 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 func TestPreparationOutputRecipeEditCancelsPausedChild(t *testing.T) {
@@ -129,6 +133,88 @@ func TestPreparationScopedFilteredSnapshotsRetireOnlyOwnedCopies(t *testing.T) {
 	for _, entry := range entries {
 		if !previous[entry.Name()] {
 			t.Fatalf("superseded snapshot retained: %s", entry.Name())
+		}
+	}
+}
+
+func TestPreparationScopedWorkingTreeSnapshotsRetireOwnedCopies(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	base := t.TempDir()
+	t.Setenv("HOME", base)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(base, "data"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
+	clone := filepath.Join(base, "local-pack-clone")
+	packDir := filepath.Join(clone, "yolo-packs")
+	writeFile(t, filepath.Join(packDir, "pack.toml"), "name = \"localwt\"\n")
+	gitCmd := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = clone
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	gitCmd("init", "-b", "main")
+	gitCmd("remote", "add", "origin", "https://github.com/example/localwt.git")
+	gitCmd("config", "user.email", "test@example.com")
+	gitCmd("config", "user.name", "Test")
+	gitCmd("add", ".")
+	gitCmd("-c", "commit.gpgsign=false", "commit", "-m", "init")
+	writeFile(t, filepath.Join(packDir, "dirty.txt"), "uncommitted")
+
+	store := &packsrc.Store{Dir: paths.PacksDir()}
+	if err := store.SaveLocalCopyRecord(packsrc.LocalCopyDecision{
+		Name: "localwt", Ref: "main", Clone: clone, Copy: packsrc.CopyWorkingTree, LocalDirty: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	entry := config.PackEntry{
+		Source:     "git+https://github.com/example/localwt.git?ref=main",
+		Subdir:     "yolo-packs",
+		Name:       "localwt",
+		Local:      clone,
+		LocalDirty: true,
+	}
+
+	unrelated, err := packload.ProcessPackDir("unrelated-wt-reader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline, err := os.ReadDir(packload.ProcessTreeLocation())
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := map[string]bool{}
+	for _, e := range baseline {
+		previous[e.Name()] = true
+	}
+
+	for i := 0; i < 4; i++ {
+		resolver, release := preparationScopedResolver(context.Background())
+		p, err := resolver(entry)
+		if err != nil {
+			release()
+			t.Fatalf("iteration %d: resolver(localwt): %v", i, err)
+		}
+		if p == nil || p.Name != "localwt" {
+			release()
+			t.Fatalf("iteration %d: unexpected pack %+v", i, p)
+		}
+		release()
+		if _, err := os.Stat(unrelated); err != nil {
+			t.Fatalf("release removed unrelated process pack dir: %v", err)
+		}
+	}
+	after, err := os.ReadDir(packload.ProcessTreeLocation())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range after {
+		if !previous[e.Name()] {
+			t.Fatalf("leaked working-tree preparation snapshot %q in %s", e.Name(), packload.ProcessTreeLocation())
 		}
 	}
 }

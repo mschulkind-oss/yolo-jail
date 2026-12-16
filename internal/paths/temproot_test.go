@@ -26,7 +26,7 @@ func TestTempRootHonorsExplicitTMPDIR(t *testing.T) {
 	}
 }
 
-func TestTempRootPrefersXDGRuntimeDir(t *testing.T) {
+func TestTempRootPrefersOSTempDirOverXDGRuntimeDir(t *testing.T) {
 	xdg := t.TempDir()
 	fallbackBase := t.TempDir()
 	env := map[string]string{
@@ -36,9 +36,9 @@ func TestTempRootPrefersXDGRuntimeDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tempRootWith: %v", err)
 	}
-	want := filepath.Join(xdg, "yolo-jail")
+	want := filepath.Join(fallbackBase, "yolo-jail-"+strconv.Itoa(os.Geteuid()))
 	if got != want {
-		t.Errorf("tempRootWith() = %q, want %q", got, want)
+		t.Errorf("tempRootWith() = %q, want %q (must not put large scratch in small $XDG_RUNTIME_DIR tmpfs)", got, want)
 	}
 	info, err := os.Lstat(got)
 	if err != nil {
@@ -46,6 +46,22 @@ func TestTempRootPrefersXDGRuntimeDir(t *testing.T) {
 	}
 	if !info.IsDir() || info.Mode().Perm() != 0o700 {
 		t.Errorf("mode = %v, want dir 0700", info.Mode())
+	}
+}
+
+func TestTempRootFallsBackToXDGRuntimeDirWhenOSTempDirUnavailable(t *testing.T) {
+	xdg := t.TempDir()
+	missingBase := filepath.Join(t.TempDir(), "missing")
+	env := map[string]string{
+		"XDG_RUNTIME_DIR": xdg,
+	}
+	got, err := tempRootWith(func(k string) string { return env[k] }, func() string { return missingBase })
+	if err != nil {
+		t.Fatalf("tempRootWith: %v", err)
+	}
+	want := filepath.Join(xdg, "yolo-jail")
+	if got != want {
+		t.Errorf("tempRootWith() = %q, want %q", got, want)
 	}
 }
 

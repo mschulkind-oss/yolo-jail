@@ -16,12 +16,12 @@ func treePreparationSubscription(f packload.Fork, rt, platform string) (preparat
 
 // Presence in subscriptions is not authorization. Every dispatcher and settle
 // resolves the current user selection with nonwaiting source locks.
-func selectedPreparationTrees(ctx context.Context) ([]packload.Fork, error) {
-	sel := selectHostPacks(func(e config.PackEntry) (*packload.Pack, error) {
-		return resolveConfiguredPackWithSpec(e, config.ResolvePackSpec{Ctx: ctx, NoWait: true, Detached: true})
-	}, config.UserScopeSelection())
+func selectedPreparationTrees(ctx context.Context) ([]packload.Fork, func(), error) {
+	resolver, release := preparationScopedResolver(ctx)
+	sel := selectHostPacks(resolver, config.UserScopeSelection())
 	if p := sel.problems(); len(p) > 0 {
-		return nil, fmt.Errorf("yolo could not read your pack selection: %v. Run yolo check --no-build, then try again", p)
+		release()
+		return nil, func() {}, fmt.Errorf("yolo could not read your pack selection: %v. Run yolo check --no-build, then try again", p)
 	}
 	var trees []packload.Fork
 	for _, f := range append(packload.PatchedTrees(sel.packs), packload.PatchedForks(sel.packs)...) {
@@ -33,14 +33,15 @@ func selectedPreparationTrees(ctx context.Context) ([]packload.Fork, error) {
 			trees = append(trees, f)
 		}
 	}
-	return trees, nil
+	return trees, release, nil
 }
 
 func currentPreparationTree(ctx context.Context, expected preparationRecord) (packload.Fork, error) {
-	trees, err := selectedPreparationTrees(ctx)
+	trees, release, err := selectedPreparationTrees(ctx)
 	if err != nil {
 		return packload.Fork{}, err
 	}
+	defer release()
 	for _, f := range trees {
 		if f.Key() != expected.Key {
 			continue

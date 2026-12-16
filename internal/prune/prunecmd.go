@@ -23,6 +23,7 @@ package prune
 
 import (
 	"context"
+	"path/filepath"
 	"fmt"
 	"io"
 	"os"
@@ -394,6 +395,9 @@ func fillDefaults(o *Options) {
 	if o.TempDirs == nil {
 		o.TempDirs = func() []string {
 			dirs := []string{os.TempDir(), "/tmp"}
+			if xdg := os.Getenv("XDG_RUNTIME_DIR"); xdg != "" && filepath.IsAbs(xdg) {
+				dirs = append(dirs, filepath.Join(xdg, "yolo-jail"))
+			}
 			if root, err := paths.TempRoot(); err == nil {
 				dirs = append([]string{root}, dirs...)
 			}

@@ -353,14 +353,8 @@ func runBackgroundAdvanceUnder(ctx context.Context, a backgroundArgs, w io.Write
 	// Selection may itself materialize a fetched pack whose checkout is incomplete. Apply the
 	// background policy BEFORE entering that resolver too, not only to the later tree advance.
 	var deferred error
-	resolver := func(e config.PackEntry) (*packload.Pack, error) {
-		return resolveConfiguredPackWithSpec(e, config.ResolvePackSpec{Ctx: ctx, NoWait: true, Detached: true})
-	}
-	if a.schedulerGeneration != 0 {
-		var release func()
-		resolver, release = preparationScopedResolver(ctx)
-		defer release()
-	}
+	resolver, release := preparationScopedResolver(ctx)
+	defer release()
 	sel := selectHostPacks(func(e config.PackEntry) (*packload.Pack, error) {
 		p, err := resolver(e)
 		if errors.Is(err, packsrc.ErrLockHeld) {

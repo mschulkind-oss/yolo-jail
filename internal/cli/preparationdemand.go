@@ -23,14 +23,14 @@ type preparationRequest struct {
 }
 
 // Manual authorization changes automatic timing, not user selection or inputs.
-func selectedFreshPreparation(ctx context.Context) ([]packload.Fork, error) {
-	sel := selectHostPacks(func(e config.PackEntry) (*packload.Pack, error) {
-		return resolveConfiguredPackWithSpec(e, config.ResolvePackSpec{Ctx: ctx, NoWait: true, Detached: true})
-	}, config.UserScopeSelection())
+func selectedFreshPreparation(ctx context.Context) ([]packload.Fork, func(), error) {
+	resolver, release := preparationScopedResolver(ctx)
+	sel := selectHostPacks(resolver, config.UserScopeSelection())
 	if problems := sel.problems(); len(problems) > 0 {
-		return nil, fmt.Errorf("yolo could not read your pack selection: %v. Run yolo check --no-build, then run the same command again", problems)
+		release()
+		return nil, func() {}, fmt.Errorf("yolo could not read your pack selection: %v. Run yolo check --no-build, then run the same command again", problems)
 	}
-	return append(packload.PatchedTrees(sel.packs), packload.Forks(sel.packs)...), nil
+	return append(packload.PatchedTrees(sel.packs), packload.Forks(sel.packs)...), release, nil
 }
 
 func newPreparationRequest(ctx context.Context, keys []packload.Fork, runtime, platform string) (*preparationRequest, error) {
@@ -70,10 +70,11 @@ func (r *preparationRequest) Boundary(key string) (packsrc.CheckStart, string, e
 	return packsrc.CheckStart{}, "", errors.New("this launch no longer matches the build it was waiting for. Run the same command again with yolo -u")
 }
 func (r *preparationRequest) Guard(key string, commit func() error) error {
-	current, err := selectedFreshPreparation(context.Background())
+	current, release, err := selectedFreshPreparation(context.Background())
 	if err != nil {
 		return err
 	}
+	defer release()
 	for _, sub := range r.Keys {
 		if sub.Key == key {
 			for _, f := range current {

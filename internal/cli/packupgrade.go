@@ -353,7 +353,7 @@ func (r *packUpgradeRunner) upgrade(ctx context.Context, req packUpgradeRequest)
 	overrides := config.ProgramOverrides(nil)
 	prebuiltOptIn := config.ProgramPrebuiltOptIns(nil)
 
-	stageRoot, err := os.MkdirTemp("", "yolo-pack-upgrade-resolve-*")
+	stageRoot, err := paths.MkdirTemp("yolo-pack-upgrade-resolve-*")
 	if err != nil {
 		resp.Error = fmt.Sprintf("creating pack resolution scratch dir: %v", err)
 		resp.ExitCode = 1
