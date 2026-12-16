@@ -199,13 +199,26 @@ func TestSameRootInodeMismatchRemainsDeclined(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Replace lock file in-place so its inode changes while Root and Private stay identical.
+	// Replace lock file via write-then-rename while the original still exists so ext4/tmpfs
+	// cannot immediately reuse the freed inode, and verify the inode actually changed.
 	lockPath := filepath.Join(root, id, "lock")
-	if err := os.Remove(lockPath); err != nil {
+	oldInfo, err := os.Stat(lockPath)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(lockPath, nil, 0o600); err != nil {
+	lockNew := lockPath + ".new"
+	if err := os.WriteFile(lockNew, nil, 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.Rename(lockNew, lockPath); err != nil {
+		t.Fatal(err)
+	}
+	newInfo, err := os.Stat(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(oldInfo, newInfo) {
+		t.Fatalf("fixture failed to replace %s with a distinct inode", lockPath)
 	}
 
 	_, err = store.Usage()
