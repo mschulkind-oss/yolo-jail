@@ -406,13 +406,15 @@ func readJournalFrames(t *testing.T, c net.Conn) (string, int) {
 func TestThisPackageIsolatesTMPDIR(t *testing.T) { testtmp.RequireIsolated(t) }
 
 func mcpSocketChildMain(socketPath string) int {
+	// Register SIGTERM/SIGINT before binding the socket so the parent's readiness
+	// probe cannot observe the socket and send SIGTERM before the handler is armed.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	ln, err := net.Listen("unix", socketPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "mcp-socket-child:", err)
 		return 1
 	}
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	go func() {
 		<-sig
 		_ = ln.Close()
