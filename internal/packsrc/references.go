@@ -262,6 +262,9 @@ func normalizeRepository(raw string) (string, error) {
 		return "", fmt.Errorf("expected an unqualified git repository URL")
 	}
 	s = strings.TrimPrefix(s, "git+")
+	if sshURL, httpsURL, ok := rewriteSCPRepository(s); ok {
+		return "", fmt.Errorf("SCP-style address %q has no URL scheme; use %q or %q", raw, sshURL, httpsURL)
+	}
 	u, err := url.Parse(s)
 	if err != nil || u.Path == "" ||
 		(u.Scheme != "https" && u.Scheme != "ssh" && u.Scheme != "http" && u.Scheme != "file") ||
@@ -289,6 +292,46 @@ func hasPasswordUserinfo(user *url.Userinfo) bool {
 	}
 	_, password := user.Password()
 	return password
+}
+
+// rewriteSCPRepository returns ssh:// and https:// rewrites when s is an SCP-style
+// user@host:path repository address without embedded passwords, query, or fragment.
+func rewriteSCPRepository(s string) (sshURL, httpsURL string, ok bool) {
+	if strings.Contains(s, "://") {
+		return "", "", false
+	}
+	at := strings.IndexByte(s, '@')
+	if at <= 0 {
+		return "", "", false
+	}
+	user := s[:at]
+	if strings.ContainsAny(user, ":/?# \t\r\n") {
+		return "", "", false
+	}
+	rest := s[at+1:]
+	colon := -1
+	if strings.HasPrefix(rest, "[") {
+		end := strings.IndexByte(rest, ']')
+		if end <= 1 || end+1 >= len(rest) || rest[end+1] != ':' {
+			return "", "", false
+		}
+		colon = end + 1
+	} else {
+		colon = strings.IndexByte(rest, ':')
+	}
+	if colon <= 0 {
+		return "", "", false
+	}
+	host := rest[:colon]
+	path := rest[colon+1:]
+	if strings.ContainsAny(host, "/?# \t\r\n") || path == "" || strings.ContainsAny(path, "?# \t\r\n") {
+		return "", "", false
+	}
+	path = strings.TrimPrefix(path, "/")
+	if path == "" {
+		return "", "", false
+	}
+	return "ssh://" + user + "@" + host + "/" + path, "https://" + host + "/" + path, true
 }
 
 func ownerRepositoryName(repo string) (string, error) {

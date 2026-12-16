@@ -171,3 +171,25 @@ func TestPackScopedGitFlagsAndInvalidOptionsArePure(t *testing.T) {
 		}
 	}
 }
+
+func TestPackAddGitSCPAddressSuggestsSchemeRewrite(t *testing.T) {
+	project := testconfig.Workspace(t, "")
+	user := testconfig.User(t, "packs=[]\n")
+	t.Setenv("HOME", user.Root)
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_PACK_ROOT", "")
+
+	rc, out, errw := runPackCapture(t, project.Root, []string{"add", "--git", "git@github.com:owner/repo.git", "--dry-run"})
+	if rc == 0 {
+		t.Fatalf("accepted SCP address: rc=%d out=%q err=%q", rc, out, errw)
+	}
+	for _, want := range []string{"ssh://git@github.com/owner/repo.git", "https://github.com/owner/repo.git"} {
+		if !strings.Contains(errw, want) {
+			t.Fatalf("stderr = %q, want %q", errw, want)
+		}
+	}
+	after, _ := os.ReadFile(user.Path)
+	if string(after) != "packs=[]\n" {
+		t.Fatalf("rejected SCP address wrote user config: %s", after)
+	}
+}

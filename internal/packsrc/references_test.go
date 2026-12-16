@@ -171,6 +171,48 @@ func TestParseSourceDefinitionsRejectsCredentialURLAndRawQuery(t *testing.T) {
 	}
 }
 
+func TestParseRepositorySuggestsSchemeRewriteForSCPAddress(t *testing.T) {
+	for _, tc := range []struct {
+		raw       string
+		wantSSH   string
+		wantHTTPS string
+	}{
+		{
+			raw:       "git@github.com:owner/repo.git",
+			wantSSH:   "ssh://git@github.com/owner/repo.git",
+			wantHTTPS: "https://github.com/owner/repo.git",
+		},
+		{
+			raw:       "git@[::1]:owner/repo",
+			wantSSH:   "ssh://git@[::1]/owner/repo",
+			wantHTTPS: "https://[::1]/owner/repo",
+		},
+	} {
+		t.Run(tc.raw, func(t *testing.T) {
+			object := jsonx.NewOrderedMap()
+			object.Set("git", tc.raw)
+			_, err := ParsePackReference(object, nil, "", "/home/user", "config.packs[0]", nil)
+			if err == nil {
+				t.Fatalf("accepted SCP address %q", tc.raw)
+			}
+			if !strings.Contains(err.Error(), tc.wantSSH) || !strings.Contains(err.Error(), tc.wantHTTPS) {
+				t.Fatalf("error = %q, want both %q and %q", err.Error(), tc.wantSSH, tc.wantHTTPS)
+			}
+		})
+	}
+
+	// Embedded password in SCP userinfo must not be echoed into an ssh:// suggestion.
+	object := jsonx.NewOrderedMap()
+	object.Set("git", "user:secret@github.com:owner/repo.git")
+	_, err := ParsePackReference(object, nil, "", "/home/user", "config.packs[0]", nil)
+	if err == nil {
+		t.Fatal("accepted SCP address with embedded password")
+	}
+	if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "ssh://") {
+		t.Fatalf("error leaked credential or suggested rewrite: %q", err.Error())
+	}
+}
+
 func TestParseDirectGitPackUsesRepositoryIdentityAndExplicitRef(t *testing.T) {
 	object := jsonx.NewOrderedMap()
 	object.Set("git", "https://github.com/mschulkind-oss/matt-craft.git")
