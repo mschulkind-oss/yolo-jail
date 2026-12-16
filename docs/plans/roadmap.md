@@ -39,6 +39,7 @@ perf follow-ups, storage tiering/session-history isolation, and zero-restart liv
     own the underlying environment and transport mechanisms.
     In parallel, verify [fetched-pack delivery and host installation advice](BACKLOG.md#fetched-pack-acceptance).
     Check the [proxy and scoped environment design](../design/flapboard-auth-loophole-and-setup-scoped-env.md)
+    and [its implementation plan](../design/flapboard-auth-loophole-and-setup-scoped-env-plan.md)
     against combined CI, then verify that the fetched pack exposes client settings in the jail
     but not on the host. Keep this acceptance test independent of the identity decision.
 

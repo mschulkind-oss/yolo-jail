@@ -3,117 +3,89 @@ title: "Flapboard auth proxy and setup-scoped env — implementation plan"
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Combined landing gates; verify real authenticated client adoption"
+next: "Run fetched-pack acceptance (BACKLOG.md#fetched-pack-acceptance) and real rootless/macOS witnesses; settle OQ-FBP1–OQ-FBP3 before building upstream project/role bindings"
 tags: [plan, env, setups, config, loopholes]
-summary: "Build hand-off for setup-scoped env; reuse the shipped generic token-injecting proxy."
+summary: "Accepted implementation plan (past seed stage) for setup-scoped env and generic token-injecting proxy adoption: file map, reuse points, verification gates, landed slices, and remaining bounded tasks."
 ---
 
 # Flapboard auth proxy and setup-scoped env — implementation plan
 
-The [design](flapboard-auth-loophole-and-setup-scoped-env.md) owns behavior. The repair
-supervisor settled both A choices under delegated implementation authority. The generic
-proxy is shipped. Ordered setup-scoped env, canonical layers, scoped validation, private
-projection/redaction and host/run/check consumers are implemented in the repair branch.
-Independent env re-review is complete; combined landing gates remain.
+**Status:** 2026-12-16. Accepted implementation plan (no longer a design seed). Setup-scoped `[env]` (`config.ResolveEnvForSetup`, `mergeEnvironmentLayers`, `validateReadableEnvironment`, `FilterInherit`, `RedactPrivateEnvValues`; graduated to [`setup-scoped-env.md#implementation-anchors-and-limits`](../reference/setup-scoped-env.md#implementation-anchors-and-limits)) and generic ordinary-shell capability projection (`composeHTTPProxyClientEnv`, exercised by `TestHTTPProxyClientEnvReachesOrdinaryShellAndAttach`) are landed on `main`. Ordinary authenticated Flapboard CLI compatibility is verified offline (`TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter`). Fetched-pack acceptance ([`BACKLOG.md#fetched-pack-acceptance`](../plans/BACKLOG.md#fetched-pack-acceptance)), real rootless Linux and macOS witnesses, and upstream project/role bindings ([`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3)) remain open.
 
-The implemented env behavior is documented in the [shipped setup-scoped env reference](../reference/setup-scoped-env.md).
-This two-part document remains active for the external authenticated-client adoption dependency
-and remaining combined verification; it is not replaced by the env reference.
+The [design](flapboard-auth-loophole-and-setup-scoped-env.md) owns behavior (`SSE-D1`–`SSE-D5` are designer's decisions; [`OQ-SSE1`](flapboard-auth-loophole-and-setup-scoped-env.md#OQ-SSE1), [`OQ-SSE2`](flapboard-auth-loophole-and-setup-scoped-env.md#OQ-SSE2), and canonical ordered `env.layers` are delegated implementation decisions selected by the repair supervisor under the owner's direct implementation request, reversible by the owner and not historical explicit owner rulings). The implemented env contract is graduated into the [shipped setup-scoped env reference](../reference/setup-scoped-env.md#implementation-anchors-and-limits); this plan remains active for the remaining adoption, acceptance, and witness tasks.
 
-## 1. Pin the existing proxy boundary
+## Map
 
-Reuse `internal/httpauthproxy`, `internal/loopholedecl/httpproxy.go` and the selected pack's
-loophole declaration. No Flapboard name, credential path, or agent switch belongs in core.
-Add an adoption test exercising Flapboard-shaped routes, injected auth, forged destination
-and auth headers, rejected routes/methods and redirect handling. Existing SSE and adapter
-integration tests must remain green, including cancellation.
+| Area | Files | Key verified symbols |
+| :--- | :--- | :--- |
+| Setup model | [`internal/setup/setup.go`](../../internal/setup/setup.go), [`internal/config/setups.go`](../../internal/config/setups.go) | `Setup`, `Confinement`, `Kind`, `KindJail`, `KindGuest`, `KindHost`, `UserSetups` |
+| Ordered env layers & hydration | [`internal/config/envlayers.go`](../../internal/config/envlayers.go), [`internal/config/envsets.go`](../../internal/config/envsets.go), [`internal/config/envsources.go`](../../internal/config/envsources.go), [`internal/config/envsourcescope.go`](../../internal/config/envsourcescope.go), [`internal/config/envlowering.go`](../../internal/config/envlowering.go), [`internal/config/load.go`](../../internal/config/load.go), [`internal/config/readablemerge.go`](../../internal/config/readablemerge.go) | `mergeEnvironmentLayers`, `ResolveEnvForSetup`, `ResolveEnv`, `HydratedEnv`, `EnvPlace`, `MergeConfig`, `mergeReadableConfigModeWithScope` |
+| Validation, projection & redaction | [`internal/config/schema.go`](../../internal/config/schema.go), [`internal/config/readablevalidate.go`](../../internal/config/readablevalidate.go), [`internal/config/validationprojection.go`](../../internal/config/validationprojection.go), [`internal/config/inherit.go`](../../internal/config/inherit.go), [`internal/config/envprivateredact.go`](../../internal/config/envprivateredact.go), [`internal/config/envlocate.go`](../../internal/config/envlocate.go), [`internal/config/envdiagnostic.go`](../../internal/config/envdiagnostic.go) | `validateReadableEnvironment`, `InheritPreflight`, `InheritNested`, `readableInheritCensus`, `FilterInherit`, `filterReadableInheritRoot`, `RedactPrivateEnvValues` |
+| Production CLI consumers & remedies | [`internal/cli/host.go`](../../internal/cli/host.go), [`internal/cli/run/runcmd.go`](../../internal/cli/run/runcmd.go), [`internal/cli/run/profilechannel.go`](../../internal/cli/run/profilechannel.go), [`internal/cli/check/packs.go`](../../internal/cli/check/packs.go), [`internal/cli/check/entrypoint.go`](../../internal/cli/check/entrypoint.go), [`internal/cli/check/envoverrides.go`](../../internal/cli/check/envoverrides.go), [`internal/cli/check/configcheck.go`](../../internal/cli/check/configcheck.go), [`internal/cli/configwhy.go`](../../internal/cli/configwhy.go), [`internal/cli/configsecret.go`](../../internal/cli/configsecret.go) | `composeHostVarsWith`, `hostScopedEnvSources`, `Options.Setup`, `composePackChannel`, `configWhy`, `runConfigSecret` |
+| Pack gating (unchanged per [`OQ-SSE2`](flapboard-auth-loophole-and-setup-scoped-env.md#OQ-SSE2)) | [`internal/packload/packload.go`](../../internal/packload/packload.go) | `envFold` (`atHost && c.JailOnly`) |
+| Generic HTTP auth proxy & shell delivery | [`internal/httpauthproxy/proxy.go`](../../internal/httpauthproxy/proxy.go), [`internal/httpauthproxy/fencedfile.go`](../../internal/httpauthproxy/fencedfile.go), [`internal/loopholedecl/httpproxy.go`](../../internal/loopholedecl/httpproxy.go), [`internal/cli/run/httpproxyclientenv.go`](../../internal/cli/run/httpproxyclientenv.go), [`internal/cli/run/userenv.go`](../../internal/cli/run/userenv.go) | `Proxy`, `ServeHTTP`, `ConnectionIdentity`, `ReadFencedTokenFile`, `HTTPProxy`, `HTTPProxyClientEnv`, `composeHTTPProxyClientEnv`, `userEnvFileBody`, `launchEnv` |
 
-Document user-pack adoption using the normative [HTTP proxy reference](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack).
-Flapboard's `FLAPBOARD_AUTH=proxy` skips client credential lookup, but also omits the adapter's
-required caller Authorization. Keep `caller_token = true`; real CLI adoption depends on
-Flapboard supporting a distinct launch-scoped local-adapter caller credential. Compatibility
-has been requested from its maintainers. Do not disable the gate to bypass client incompatibility. Only the host proxy reads
-`token_file`; the jail sees a local listener, never bearer bytes or the host token path.
-Host-self retains its implicit host config. Operator config migration is a separate approved
-operation, not a repository implementation shortcut.
+## Reuse points
 
-## 2. Preserve layers before adding scoped hydration
+- **One setup model:** reuse `internal/setup` (`setup.Setup`, `setup.Confinement`, `setup.Kind`) and `config.UserSetups` for every selector validation and match check rather than spelling confinement strings in callers.
+- **One setup-aware resolver:** reuse `config.ResolveEnvForSetup` in host, launch, and check callers so `yolo`, `yolo host`, `yolo host env`, and `yolo check` share identical layer order and both-sets collision checks.
+- **Existing inheritance and redaction chokepoints:** reuse `FilterInherit` / `filterReadableInheritRoot` (`internal/config/inherit.go`) and `RedactPrivateEnvValues` (`internal/config/envprivateredact.go`) rather than adding a second secret filter.
+- **Existing generic HTTP auth proxy:** reuse `internal/httpauthproxy`, `internal/loopholedecl/httpproxy.go`, and `composeHTTPProxyClientEnv` (`internal/cli/run/httpproxyclientenv.go`). Keep core service-agnostic: no Flapboard name, credential path, or `packs/flapboard` belongs in core (`SSE-D1`).
 
-`internal/config/envlowering.go` currently preserves dotenv list order, but inline `set` and
-`unset` ownership is erased by `mergeConfig` / `mergeReadableConfigModeWithScope` in
-`load.go` / `readablemerge.go`. Do not apply scopes only after the existing merge: that lets
-a user's scoped value override a later workspace unscoped value, violating the design.
+## Verification gates and traps
 
-Use the approved canonical serialized `env.layers` array described in the design. Lower
-native env blocks into one-element sequences before merging; concatenate sequences, never
-union/deduplicate them. Each element is one env block; nested `layers` and mixed native fields
-plus `layers` are refused. Explicit layer syntax is supported input with the same authority and
-validation as native env fields. Preserve original source nodes when moving fields into a layer.
+### Targeted verification gates
 
-A spike using actual `MergeConfig` reproduced the design's indistinguishable A/B inputs.
-Keep that counterexample permanently: actual merge plus nested serialization/reload must
-resolve A and B differently. Do not retain a green test asserting information loss as desired
-behavior. Test symbolic files both with and without X, no inactive reads, and A,B,A sequences.
+- **Layer order, validation, nested isolation, and redaction (`internal/config`):**
+  ```sh
+  go test -race -timeout 120s ./internal/config -run 'TestEnvLayers|TestNestedEnv|TestTheNestedInherit|TestAssembledConfigRedacts'
+  ```
+  Covers `TestEnvLayersMergeSerializationCounterexample` (permanent A/B merge counterexample), `TestEnvLayersPreserveABAAndMatchOrder`, `TestEnvLayersRawGrammarRoundTripAndCustomTarget`, `TestEnvLayersAnchorAndFenceEveryInactiveScope`, `TestEnvLayersNestedAndPreflightContainNoPrivateData`, `TestNestedEnvProjectionReloadValidatesWithoutCustomSetups`, `TestTheNestedInheritCarriesNoPrivateEnvSet`, and `TestAssembledConfigRedactsEveryScopedPrivateEnvValue`.
+- **Production call sites and CLI diagnostics (`internal/cli`, `internal/cli/run`, `internal/cli/check`):**
+  ```sh
+  go test -race -timeout 120s ./internal/cli ./internal/cli/run ./internal/cli/check \
+    -run 'TestHostLaunchResolvesSelectedSetupEnv|TestHostEnvUsesHostSetupSelection|TestHostEnvRefusesUnanchoredRelative|TestConfigWhyNativeScopedEnv|TestConfigSecretScopedInline|TestHostEnvScopedUnsecretAdvice|TestRunProfileChannelResolvesSelectedSetupEnv|TestHTTPProxyClientEnvReachesOrdinaryShellAndAttach|TestPacksSectionResolvesSelectedSetupEnv|TestEntrypointPreflightResolvesSelectedSetupEnv'
+  ```
+- **Offline Flapboard ordinary-bearer proxy chain (`internal/httpauthproxy`):**
+  ```sh
+  go test -race -timeout 120s ./internal/httpauthproxy -run TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter
+  ```
+  (Pass `YOLO_TEST_FLAPBOARD_BINARY=/absolute/path/to/flapboard` on a host with an installed Flapboard binary to run the external CLI subtest; see [`flapboard-transparent-proxy-handoff.md#what-already-works`](flapboard-transparent-proxy-handoff.md#what-already-works).)
+- **Documentation & landing gates:**
+  ```sh
+  ./scripts/vantage-check.sh check --strict \
+    docs/design/flapboard-auth-loophole-and-setup-scoped-env.md \
+    docs/design/flapboard-auth-loophole-and-setup-scoped-env-plan.md \
+    docs/reference/setup-scoped-env.md \
+    docs/plans/roadmap.md
+  ```
+  Full landing gate (`just check-ci` plus targeted integration tests) is owned by the landing step.
 
-Projection is part of this step, not cleanup: nested inheritance strips every private block
-and file from every layer, while preflight excludes all env. Custom setup selectors are also dropped because their setup
-definitions do not cross that boundary; class, confinement and built-in selectors remain.
-Redaction handles layer arrays too.
-Serialize paths/inline operations, not hydrated values; changing the nested target must still
-select retained class/confinement/built-in blocks correctly. Preserve existing empty-list
-and legacy-null reset behavior, removals and source paths through clone/merge/reload. Do not
-enable the runtime schema until these representation tests pass.
+### Traps
 
-## 3. Add schema and one resolver
+- **Nested-jail blindness:** Podman-in-podman runs rootful with `--net=host` and `--userns=host`; the 2026-12-14 rootful nested Podman observation recorded in [`setup-scoped-env.md#setup-scoped-environment-variables`](../reference/setup-scoped-env.md#setup-scoped-environment-variables) proves neither real rootless Linux loopback-TLS reachability nor macOS `seatbelt-self` execution.
+- **No flattening before scope evaluation:** applying scopes after generic map merge erases user-vs-workspace layer ownership (`TestEnvLayersMergeSerializationCounterexample`); keep canonical `env.layers` concatenation without list-union deduplication.
+- **Nested custom-setup omission (`SE-D16` / `SSE-D4`):** `[setups.*]` is not inherited across the nested boundary, so `filterReadableInheritRoot` must drop `env.for.<custom-name>` along with every `.secrets` subtable, and tests must serialize, reload, and validate the projected config (`TestNestedEnvProjectionReloadValidatesWithoutCustomSetups`).
+- **Keep `caller_token = true`:** `FLAPBOARD_AUTH=proxy` intentionally omits `Authorization` and fails the adapter's gate; ordinary `FLAPBOARD_TOKEN` bearer mode already authenticates against the local adapter (`TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter`). Never disable `caller_token = true`.
 
-- `internal/config/schema.go`, `readablevalidate.go`, `validationprojection.go`: class blocks
-  container/guest/host and `env.for.<target>`; target names derive from `internal/setup` and
-  `UserSetups`. Validate inactive tables and variable names, refuse unknown targets with an
-  exact `yolo config unset` remedy. Workspace config may refer to user-defined setups.
-- `envsources.go`, `envsets.go`, `envsourcescope.go`: anchor every scoped file at declaration,
-  validate all workspace file boundaries, read active blocks only, preserve exact table
-  paths in `EnvPlace`. Per layer: unscoped, class, confinement, exact setup (deduplicated).
-  Preserve both-sets collision detection and unset semantics.
-- `envprivateredact.go`, `inherit.go`: redact every scoped private inline value, drop private
-  files and values from nested inheritance, exclude all env from preflight inheritance.
-- Keep pack `[[env]]` and `jail_only` unchanged.
+## Bounded build tasks
 
-## 4. Wire production callers and diagnostics
+### Landed tasks (verified on `main`)
 
-`internal/cli/run/profilechannel.go` passes `Options.Setup`. Host composition in
-`internal/cli/host.go` passes the resolved host setup and retains `hostScopedEnvSources`'s
-unanchored-file backstop for all active blocks. Check callers in `packs.go`, `entrypoint.go`,
-`envoverrides.go` pass the check's resolved setup. `yolo config why` retains exact source
-paths and redacts scoped secrets. Inspect every other `ResolveEnv` and `envEntries` reader;
-a helper-only test does not prove production wiring.
+1. **Task 1 (Landed) — Canonical ordered `env.layers`, nested projection, and scoped redaction.**
+   Implemented `mergeEnvironmentLayers` (`internal/config/envlayers.go`), `FilterInherit` / `filterReadableInheritRoot` (`internal/config/inherit.go`), and `RedactPrivateEnvValues` (`internal/config/envprivateredact.go`). Preserves A/B/A layer order without opening dotenv files during merge or serialization, excludes all `env` from `InheritPreflight`, strips every scoped `.secrets` table and non-inherited custom setup selector in `InheritNested`, and pins the permanent A/B counterexample in `TestEnvLayersMergeSerializationCounterexample`.
+2. **Task 2 (Landed) — Scoped `[env]` schema validation and single setup-aware resolver.**
+   Implemented `validateReadableEnvironment` (`internal/config/validationprojection.go`, `schema.go`, `readablevalidate.go`) and `ResolveEnvForSetup` (`internal/config/envsets.go`, `envsources.go`, `envsourcescope.go`). Validates all inactive blocks and workspace file fences (`TestEnvLayersAnchorAndFenceEveryInactiveScope`), refuses unknown targets with a `yolo config unset` remedy, applies per-layer order (unscoped → class → confinement → exact setup, deduplicated), and leaves pack `[[env]]` (`envFold`, `jail_only`) unchanged per [`OQ-SSE2`](flapboard-auth-loophole-and-setup-scoped-env.md#OQ-SSE2).
+3. **Task 3 (Landed) — Production host, launch, check, and diagnostic wiring.**
+   Wired `config.ResolveEnvForSetup` into `composeHostVarsWith` (`internal/cli/host.go`, keeping `hostScopedEnvSources`'s unanchored-relative backstop and `--setup` / `YOLO_SETUP` selector parity), `composePackChannel` (`internal/cli/run/profilechannel.go`), and `internal/cli/check/` (`packs.go`, `entrypoint.go`, `envoverrides.go`, `configcheck.go`). Updated `configWhy` (`internal/cli/configwhy.go`) and `runConfigSecret` (`internal/cli/configsecret.go`) so scoped/indexed origins stay accurate and redacted without reading inactive dotenv files.
+4. **Task 4 (Landed) — Generic `[http_proxy.client_env]` shell projection and offline Flapboard proxy-chain test.**
+   Implemented `HTTPProxyClientEnv` (`internal/loopholedecl/httpproxy.go`), `composeHTTPProxyClientEnv` (`internal/cli/run/httpproxyclientenv.go`), private channel delivery in `userEnvFileBody` (`internal/cli/run/userenv.go`), and native session delivery in `launchEnv` (`internal/cli/run/profilechannel.go`), pinned by `TestHTTPProxyClientEnvReachesOrdinaryShellAndAttach`. Pinned ordinary bearer auth, header stripping, and 401 failure controls through the real adapter and `svcendpoint` front in `TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter`.
 
-## 5. Acceptance and verification
+### Remaining bounded tasks
 
-Test first: cross-layer precedence (including unset/reassignment), every confinement class,
-custom setup names, inactive missing files (no read/warning), invalid inactive blocks, duplicate
-matching targets, public/private collisions, path anchoring and workspace escapes, scoped
-redaction and nested/preflight metadata filtering. Add source-named production call-site tests
-for host, jail and check. Run target packages and matched integration tests, not the full slow
-suite or whole-tree gate in this lane. Run `just format` before each coherent commit.
-
-Runtime changes need a dev bundle and a nested throwaway launch. A nested launch cannot
-prove real rootless network reachability or macOS behavior; report those gaps explicitly.
-The lead owns the combined landing gate and final ticket resolution.
-
-## Verification recorded in the repair branch
-
-- Permanent actual-merge and nested serialization/reload A/B counterexample: red before the
-  resolver/layer implementation, green after it; A,B,A operations remain ordered.
-- Raw layer TOML delivery/reload, symbolic interleaved files, custom target omission on nested reload/validation,
-  coincident target matching, inactive path fences, private stripping and layer redaction pass.
-- Production host custom-setup exec, Run native dispatcher, check Packs and entrypoint tests pass.
-- Matched bundle nested Podman smoke verifies container scope and later-layer unscoped precedence;
-  `yolo config check` passes. The host is rootful, so this proves neither rootless reachability
-  nor macOS execution. The lead still owns combined gates and the final census.
-- Real Flapboard CLI adoption is not claimed; caller authentication remains enabled and no
-  operator config or upstream token transport was changed.
-
-Independent review follow-through pins three consumer boundaries: nested projection must
-serialize/reload and validate without custom setup definitions; `yolo host env --setup`
-uses the same selector as host exec; and printed inline secret/unsecret remedies preserve
-scoped and indexed declarations. Inline moves do not search inactive scoped dotenv files.
+5. **Task 5 (Open, independent of identity rulings) — Fetched-pack delivery and host-isolation acceptance.**
+   Execute the acceptance flow in [`BACKLOG.md#fetched-pack-acceptance`](../plans/BACKLOG.md#fetched-pack-acceptance): verify that an external fetched Flapboard pack using `[http_proxy]` (`caller_token = true`) and `[http_proxy.client_env]` exposes client URL/capability settings inside confined launches, keeps the upstream `token_file` strictly on the host, and does not leak container-only settings into `yolo host` (`host-self`). No operator config migration is performed automatically.
+6. **Task 6 (Open, real-host witness) — Rootless Linux Podman and macOS `seatbelt-self` witness runs.**
+   Verify setup-scoped `[env]` selection (`[env.container]`, `[env.guest]`, `[env.host]`, `[env.for.<target>]`) and `[http_proxy.client_env]` loopback-TLS reachability on a real rootless Linux Podman host (reporting `podman info --format '{{.Host.Security.Rootless}}'` and `'{{.Host.RootlessNetworkCmd}}'`) and on macOS under `seatbelt-self`, closing the nested-jail blindness gap documented in [`setup-scoped-env.md#setup-scoped-environment-variables`](../reference/setup-scoped-env.md#setup-scoped-environment-variables).
+7. **Task 7 (Blocked on [`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3)) — Service-neutral approved `(project, role)` bindings.**
+   Do not start until the owner settles [`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3) in [`flapboard-transparent-proxy-handoff.md`](flapboard-transparent-proxy-handoff.md). Implement any agreed generic grant/header expansion in `internal/loopholedecl` and `internal/httpauthproxy` while keeping Git and Flapboard grants independent and core service-agnostic.
