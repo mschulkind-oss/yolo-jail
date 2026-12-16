@@ -7,7 +7,15 @@ description: Prepare, request, or verify a yolo-jail release. Use for release no
 
 Use this workflow for yolo-jail releases. Read [the release-process reference](../../../docs/reference/release-process.md) when a request meets an existing tag, failed workflow, partial publication, or resume. Write the changelog section by [the rules below](#write-the-changelog-section). Landing work adds no changelog entry, so the section is written here, once, from the commits since the last tag.
 
-**A release request can create an immutable tag and publish artifacts.** Never run `just release` or dispatch a workflow unless the owner explicitly authorized publication. This skill prepares and verifies; it does not grant publication authority.
+**A release request can create an immutable tag and publish artifacts.** Never run `just release` or dispatch a workflow unless the owner explicitly authorized publication. Once the owner authorizes a release:
+
+1. **NEVER wait locally for CI to turn green before running `just release`.** Push the release commit to `origin/main` and run `just release` immediately — `release-request.yml` waits for exact-SHA main-push CI itself before tagging.
+2. **`just release` works directly from inside the jail** — it dispatches `release-request.yml` via `gh` (it does **not** push a git tag directly). Do not hand `just release` off to a host operator when you already have owner authorization.
+
+```bash
+git push origin main
+just release
+```
 
 ## Reuse evidence; do not repeat the full suite
 
@@ -42,7 +50,7 @@ printf 'Candidate version: %s\n' "$version"
 sh scripts/changelog-section.sh "$version" >/dev/null
 ```
 
-Run relevant Markdown/frontmatter and changelog checks for what changed. A note-only edit does not justify a full Go or integration suite. Commit the notes/version preparation as one coherent commit, then hand its full SHA to the owner or authorized host operator. Do not push, tag, install, or publish from this skill.
+Run relevant Markdown/frontmatter and changelog checks for what changed. A note-only edit does not justify a full Go or integration suite. Commit the notes/version preparation as one coherent commit. If the owner already authorized publication, immediately run `git push origin main && just release` (from the jail or host — never wait locally for CI first); otherwise hand its full SHA to the owner for authorization.
 
 ## Write the changelog section
 
@@ -63,7 +71,7 @@ Run relevant Markdown/frontmatter and changelog checks for what changed. A note-
 
 ## Request and follow the release
 
-Only the owner or an explicitly authorized host operator should run the request, from a clean checkout of the exact release-prep commit that is contained in `origin/main`:
+Once the owner has authorized publication, run the request immediately from a clean checkout of the exact release-prep commit (this works from inside the jail via `gh`, as well as on the host):
 
 ```bash
 git push origin main
