@@ -167,7 +167,7 @@ jobs:
             echo "base=${parent}" >> "$GITHUB_OUTPUT"
           fi
           echo "head=${SHA}" >> "$GITHUB_OUTPUT"
-      - uses: trufflesecurity/trufflehog@8b570972cef51d425045781168f13dcc8687d1ef # main
+      - uses: trufflesecurity/trufflehog@0818c00ed22b805bce45df7fb0d8b9c775c6f75e # main
         with:
           base: ${{ steps.scan-range.outputs.base }}
           head: ${{ steps.scan-range.outputs.head }}
@@ -230,7 +230,7 @@ jobs:
 
       # The same `just check-ci` gate checks the published user guide with
       # the latest vantage-check via uvx. Keep CI and the local gate on one command.
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       # `just check-ci` needs `just` itself plus staticcheck.  Installed
       # directly rather than through mise-action so this job doesn't also
@@ -460,7 +460,7 @@ jobs:
           df -h /
 
       - name: Install Nix
-        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -587,7 +587,7 @@ jobs:
       # when it misses and never changes what a test builds or asserts: the store
       # paths are the same either way. Reading the public cache needs no secret.
       - name: Install Nix
-        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
