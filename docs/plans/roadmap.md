@@ -44,7 +44,7 @@ perf follow-ups, storage tiering/session-history isolation, and zero-restart liv
 
 3. **Host-sharing modes, evergreen staging, optional config-only shim.** Name the three ways a pack program reaches the host in one place (`yolo config-ref`, `yolo check`, `yolo host`): not shared, shared without a shim (the binary is staged on the host PATH and called directly), and shared with a shim (`exec yolo host -- bin`, which injects `[env.set]`). State the trade-offs in plain words: per-call startup cost, env injection, shadowing a host tool, update behavior, and host breakage when yolo is unhealthy. `yolo check` and `yolo host status` report, per program, the mode in effect and why (manifest flag, user map, or default), and flag a stale shim. Every jail launch refreshes the staged binary for shared-without-shim programs, replacing it atomically and keeping the previous binary when a build fails, so `yolo host apply` stops being the only update point. Do not build a thin always-current shim. An opt-in, default-off shim that only injects configuration and then execs the staged binary is a later slice; its design question is how it reads config cheaply. Done when a fresh agent reading only `yolo --help` and `config-ref` picks the right mode for a new pack program.
 
-4. **Discover the subscription model catalog instead of declaring it.** Build the `openai-codex` list from the subscription endpoint's own model list, using the broker token, at jail start or from a short cache, and take display name, visibility, context window and maximum window from the response. Resolve the `client_version` the endpoint requires without a local codex, from the npm `latest` tag cached with a last-good fallback, because a stale version silently hides new models. The pack keeps only what discovery cannot supply (aliases, descriptions, ordering); a user entry still overrides per alias. When the endpoint or token is unavailable, keep the last discovered list, not the built-in one, and say so in `yolo check`. Confirm or drop the 1M variants, which exceed the endpoint's stated maximum, and apply the same treatment to any other hand-shipped subscription catalog. This revisits the declared-list ruling for this one provider because the list went stale within weeks.
+4. **Discover the subscription model catalog instead of declaring it.** Build the `openai-codex` list from the subscription endpoint's own model list, using the broker token, at jail start or from a short cache, and take display name, visibility, context window and maximum window from the response. Resolve the `client_version` the endpoint requires without a local codex, from the npm `latest` tag cached with a last-good fallback, because a stale version silently hides new models. The pack keeps only what discovery cannot supply (aliases, descriptions, ordering); a user entry still overrides per alias. When the endpoint or token is unavailable, keep the last discovered list, not the built-in one, and say so in `yolo check`. Confirm or drop the 1M variants, which exceed the endpoint's stated maximum, and apply the same treatment to any other hand-shipped subscription catalog. This revisits the declared-list ruling for this one provider because the list went stale within weeks. Carry flattened `wire_id` through the Codex selector and registration path, preserve normal and `[1m]` rows plus allowlist enforcement, and cover both host-native and jail paths in [the selector wire-alias acceptance](BACKLOG.md#codex-selector-wire-aliases).
 
 5. **Host-mediated external-tool approval, MCP elicitation, and connector filtering (coworker release)** —
    generic host-side controls that make yolo compelling for teammates and internal org adoption without
@@ -63,7 +63,7 @@ perf follow-ups, storage tiering/session-history isolation, and zero-restart liv
 7. [First-class macOS non-VM setups](../design/macos-user-model.md) — `seatbelt-self` Mac default ([OQ-SU4](../reference/named-setups.md#OQ-SU4), `2be2834f6`) and nix materialization progress/timeout disclosures (`MNP-D1`–`MNP-D4`, `47810a0b9`, `4cd5a15d7`) landed; finish remaining `seatbelt-self` and `seatbelt-yolo-account` performance, keychain, and TLS work across [the macos-user plan](../design/macos-user-model-plan.md), [macOS no-VM direction](../reference/macos-no-vm-direction.md), [macOS backend performance](../research/macos-backend-performance.md#8-results), [Claude's sign-ins in macOS Keychain at `yolo host`](../design/claude-keychain-at-host.md#3-the-design), [keychain from a jail](../design/keychain-from-a-jail.md), and [native TLS under macos-user](../reference/macos-native-tls.md).
 
 8. [Dependency update lifecycle, startup budgets, and caching (`DU-D1`–`DU-D8`)](../design/dependency-update-lifecycle.md#7-decision-ledger) —
-    `CH-D4` (`42aad8df7`), `HLC-D2` (`6dbef60d7`), `FBD-D1`/`FBD-D4` (`cd1963c5a`), and `CBT-D3`/`CBT-D4`/`CBT-D6`–`CBT-D8` (`9939e3623`) landed. Review the [pending dependency updates](BACKLOG.md#dependency-review) separately from the automation; build remaining `DU-D1`–`DU-D8` matrix/docs and remaining startup-perf slices across [copier cache & housekeeping handoff](../design/copier-cache-and-housekeeping-handoff.md), [host launch coalescing](../design/host-launch-coalescing.md), [fork-build dedup & git churn](../design/fork-build-dedup-and-git-churn.md), and [container boot & teardown perf](../design/container-boot-and-teardown-perf.md).
+    `CH-D4` (`42aad8df7`), `HLC-D2` (`6dbef60d7`), `FBD-D1`/`FBD-D4` (`cd1963c5a`), and `CBT-D3`/`CBT-D4`/`CBT-D6`–`CBT-D8` (`9939e3623`) landed. Review the [pending dependency updates](BACKLOG.md#dependency-review) separately from the automation; build remaining `DU-D1`–`DU-D8` matrix/docs and remaining startup-perf slices across [copier cache & housekeeping handoff](../design/copier-cache-and-housekeeping-handoff.md), [host launch coalescing](../design/host-launch-coalescing.md), [fork-build dedup & git churn](../design/fork-build-dedup-and-git-churn.md), and [container boot & teardown perf](../design/container-boot-and-teardown-perf.md). Remove the serial cold image path from sealed build jails and reconcile their image with the parent launch: a new pack-tree build spent 4m03 of 4m22 on jail image, copier, and 3.2 GB layer work before a tiny Go compile, while a workspace `packages:` entry made the parent and build jail request different images sharing 90 layers. [The cold build-jail image work](BACKLOG.md#build-jail-image-delivery) owns the measurements, first stops, and fixture requirements.
 
 9. [Bounded keep-N and age-based GC for pack trees, host snapshots, and global store state (`BGC-D1`–`BGC-D7`)](../design/bounded-pack-and-snapshot-gc.md#6-decision-ledger) —
     `BGC-D1` (`854db3af9`) landed; execute remaining `BGC-D2`–`BGC-D7` tasks in [the companion plan](../design/bounded-pack-and-snapshot-gc-plan.md) for `host-floor/programs`, `host-trees`, intra-`<cname>` stale staging sweeps, `skill-imports/` compaction/orphan cleanup, and unified `yolo prune` wiring, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and [avoiding redundant pack trees](BACKLOG.md#pack-copy-volume).
@@ -85,10 +85,29 @@ perf follow-ups, storage tiering/session-history isolation, and zero-restart liv
 
 13. **In-jail agent resource awareness, allocation pressure, and optional hard limits**: `yolo-ps --self` landed (`8ab1e7f90`); give a running jail agent a live view of CPU, RAM, disk/storage, I/O, and network consumption with honest per-setup capability reporting, paired with an allocation/pressure framework and optional hard limits where enforcement is supported; coordinates with [resource groups](../design/resource-groups.md) and [good-citizen storage management](../design/good-citizen-storage-management.md).
 
-14. **Launch, trace, credential, and sealed-build fixes.** Start with reproducible failures before
-    changing startup order:
-    - Seed a corrupt trace beside a valid one. Quarantine only the bad entry and verify that
-      recording continues without losing the good history.
+14. **Launch, trace, credential, configuration, progress, and sealed-build fixes.** Start with
+    reproducible failures before changing startup order:
+    - Seed a corrupt trace beside a valid one. Quarantine only the bad entry, name the failed
+      invariant instead of advising entry deletion, and verify that recording continues without losing
+      the good history. See [launch diagnostics](BACKLOG.md#launch-diagnostics).
+    - On a Nix daemon connection reset, print one concise host daemon status, journal, and restart hint
+      and collapse repeated extension image-build failures while keeping the refusal guard. See
+      [launch diagnostics](BACKLOG.md#launch-diagnostics).
+    - After a successful build, make background-builder registration wait for or recover `control.endpoint`
+      and print one truthful message instead of success followed by recorded and could-not-record
+      warnings. See [launch diagnostics](BACKLOG.md#launch-diagnostics).
+    - Collapse repeated fork and extension relaunch blocks and show the exact pack, file, version, and
+      credential-capability diff in repository-scope approval prompts. Remove deleted keys from managed
+      `rmw` maps during apply and report them. See
+      [launch feedback and config authority](BACKLOG.md#launch-feedback-and-config-authority).
+    - Make `yolo check` exercise the broker authority projection and make namespaced pack selections use
+      unique readable-declaration keys, so approval reports the real duplicate name instead of
+      `selection unknown`. See
+      [launch feedback and config authority](BACKLOG.md#launch-feedback-and-config-authority).
+    - Make active build progress report the real phase inside each build jail: waiting on a lock, image
+      Nix build, copier build, layer copy, jail boot, program build or capture, and teardown, with
+      elapsed time and last update from actual events. Keep warnings visible and completed rows compact.
+      See [the build progress readout](BACKLOG.md#build-progress-readout).
     - Replace a shared credential fixture by atomic rename during synchronization. Prove that
       the newer local copy survives.
     - Trace a cold launch through `prepare_fresh_skills` and `refresh_jail_briefings`. Remove
@@ -171,6 +190,10 @@ perf follow-ups, storage tiering/session-history isolation, and zero-restart liv
     a host-path read fence, `internal/capture.Store` cache hits, and atomic `rename(2)` swap into a `:ro`
     live-programs `PATH` anchor via a loopback-TLS host doorway; ready to build Tasks `t1`–`t4` in
     [the companion plan](../design/live-pack-program-upgrade-plan.md).
+
+31. [Verify published asset catalog live delivery](BACKLOG.md#catalog-acceptance) — finish the combined checks, rootless Linux acceptance, synthetic immutable publication, pinning, and rollback verification before relying on the built catalog surface.
+
+32. [Support `--local` on every config-writing `yolo request` form](../design/request-local-target.md) — make `--local` target `yolo-jail.local.toml` uniformly, keep `--ask` restricted to GitHub write cells, and refuse both on `yolo request github working-set`.
 
 ### Shipped in `v0.22.0` and `v0.22.1` Wave 1
 

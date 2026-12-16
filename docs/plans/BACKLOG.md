@@ -1489,6 +1489,73 @@ Keep the host grant and workspace approval explicit. A fresh lookup is not autom
 Coordinate consumer updates separately. Define which versions must survive before adding cleanup;
 never remove one that a running session can still use.
 
+### <a id="build-jail-image-delivery"></a> Remove serial cold image delivery from build jails
+
+A first pack-tree build after a flake update spent **4m22s**, almost all before compiling a small Go
+program: **1m50s** to build the jail image with Nix, **1m32s** to build the image copier (`skopeo`),
+**41.2s** to copy 91 layers and 3.2 GB into Podman, and about 18s for boot, build, capture, and teardown.
+The parent launch then finished its own image step in 12.5s because the child had warmed most shared
+layers.
+
+Also correct the image identity mismatch: a parent workspace with `packages: ["fzf", "just"]` requested
+a 92-layer image, while its sealed build jail carried only user-scope packages `["fzf"]` and requested
+a separate 91-layer image sharing 90 layers. That contradicts the assumption that sealed build jails
+request the parent image. Separate child processes also cannot share the process-local image-load memo.
+
+Start by exposing the cold stages separately, then:
+
+- Overlap or prewarm the image copier with the jail image build. Avoid rebuilding the copier merely
+  because unrelated `flake.lock` inputs changed when a safe derivation or content key exists.
+- Decide whether a sealed build jail must use the parent launch's toolchain packages or is deliberately
+  user-scope only. Either share the image and delivery across the parent-child boundary while preserving
+  the credential seal, or document the divergence and avoid paying a duplicate cold build.
+- Add cold and warm fixtures with a workspace `packages:` entry, asserting stage overlap and no duplicate
+  image build or copy when a compatible image is already loaded.
+
+### <a id="build-progress-readout"></a> Make long-running launch and build status say what is happening
+
+The parallel build readout showed `Builds 22/23 done (3m34s)` with the active row
+`pi-profiler first build booting build jail (3m34s)` and `in its build jail` after more than three
+minutes, while the emitted lines above were repeated build commands. The user could not tell whether
+the image was building, the copier was compiling, layers were copying, or the build jail was compiling.
+
+Show live, event-driven phase and elapsed-time updates for active work from actual build and trace
+events, not a timer guessing progress. At minimum distinguish waiting on a lock, image Nix build,
+image copier build, layer copy, build-jail boot, program build/copy/capture, and teardown. Carry the
+build jail's own stage lines up to the parent readout, show the log path on demand, and keep warnings
+or errors such as trace-store decline prominent. Keep completed rows compact and preserve the plain
+non-TTY and CI output and the no-quiet-mode disclosure.
+
+### <a id="launch-diagnostics"></a> Recover launch diagnostics, background preparation, and Nix failure advice
+
+- **Trace store:** One corrupt trace entry disables trace recording for every launch and suggests
+  removing unnamed entries. Name the failed structural invariant, offer quarantine or rebuild without
+  deleting good entries, and keep recording other launches. Add a fixture with one bad entry beside a
+  good one.
+- **Nix daemon outage:** A host daemon connection reset surfaced as repeated per-extension image-build
+  failures with no daemon hint. Detect transport resets and print one concise host `nix-daemon`
+  status, journal, and restart hint while preserving the stale-image refusal guard.
+- **Background builder:** After a successful build, program and tree registration printed a recorded
+  success, then `recorded ... could not start`, then `could not record` when `control.endpoint` was
+  missing. Wait for endpoint publication or recover a stale held lock, serialize same-launch
+  registration, and print one truthful message naming the single recovery command. Add coverage with
+  an unpublished endpoint and sequential registrations.
+
+### <a id="launch-feedback-and-config-authority"></a> Make launch output and config authority match what yolo will run
+
+- **Relaunch output and scope approval:** Collapse the seven repetitive fork and extension status blocks
+  into one summary while keeping warnings visible. When repository scope changes, show the exact
+  pack, file, and version plus the old-to-new capability diff before asking for approval instead of a
+  generic description-changed line.
+- **Managed map pruning:** A pack `rmw` map kept deleted `modelResponseAliases` keys after relaunch,
+  leaving 30 deployed aliases where source had 14. Add supported removed-key replacement or pruning
+  behavior, report removals during apply, and test exact source-to-deployed equality after relaunch.
+- **Namespaced packs and authority projection:** `NameCollisions` checks namespace-aware landing names
+  while `ReadableDeclarationsForPacks` keys on repository pack name, so four namespaced packs from one
+  repository passed `yolo check --no-build` but broke broker authority and approvals. Make the
+  readable-declaration key unique per selected pack, run that authority projection inside `yolo check`,
+  and make launch and approval report the real duplicate-name refusal instead of `selection unknown`.
+
 ### <a id="verification-cost"></a> Measure verification cost before replacing the reader map
 
 The [reader census](../reference/change-aware-completion.md#the-reader-census) records which tests read
@@ -1553,6 +1620,16 @@ writer liveness across containers. Preserve opt-outs and host behavior.
 Before enabling collection, agree on a shared directory versus operator-selected recording groups,
 propagation to child runtimes, retention through the consumer's scan interval and a storage limit per
 physical directory. No existing provider or workspace name establishes a recording group.
+
+### <a id="codex-selector-wire-aliases"></a> Carry Codex selector wire IDs through picker and registration
+
+A provider `twin_of` row with a distinct selector and physical `wire_id` currently loses `wire_id` when
+the Codex model definition is registered and when the cached or derived `pi/codex-models` surface is
+read. Both host-native and jail registration consume that definition, so a Sol 6.1 alias with its own
+context window and compaction target cannot safely be added while keeping normal Sol selectable.
+Preserve flattened `wire_id` end to end, inherit facts from the physical base and wire ID, keep normal
+and `[1m]` rows plus allowlist enforcement, and add synthetic render and registered-model tests for
+host and jail paths without paid calls or identity inference.
 
 ### <a id="dependency-review"></a> Review pending toolchain and workflow updates
 
