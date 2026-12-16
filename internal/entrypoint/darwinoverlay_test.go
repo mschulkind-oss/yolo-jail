@@ -7,6 +7,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
@@ -943,6 +944,10 @@ func TestOverlayWarmRelaunchSkipsUnmodifiedDestinationsWithoutCopying(t *testing
 			hookCalls++
 		}
 	})
+	contentHashCalls := 0
+	withOverlayContentHashHook(t, func(string) {
+		contentHashCalls++
+	})
 	cloneCalls := stubClone(t, func(string, int, string) error {
 		t.Fatal("warm relaunch must not clone or copy")
 		return nil
@@ -954,6 +959,9 @@ func TestOverlayWarmRelaunchSkipsUnmodifiedDestinationsWithoutCopying(t *testing
 	}
 	if hookCalls != 0 {
 		t.Errorf("warm relaunch entered installOverlayDestination %d times, want 0", hookCalls)
+	}
+	if contentHashCalls != 0 {
+		t.Errorf("warm relaunch hashed %d file contents, want 0 (stat-fingerprint fast path)", contentHashCalls)
 	}
 	if *cloneCalls != 0 {
 		t.Errorf("warm relaunch called cloneFileAt %d times, want 0", *cloneCalls)
@@ -1047,4 +1055,174 @@ func TestOverlayWarmRelaunchReinstallsWhenOverlayDigestChanges(t *testing.T) {
 	if !os.SameFile(skillStatBefore, skillStatAfter) {
 		t.Errorf("unchanged skills destination was replaced when only briefing changed")
 	}
+}
+
+func withOverlayContentHashHook(t *testing.T, hook func(rel string)) {
+	t.Helper()
+	prev := overlayContentHashHook
+	overlayContentHashHook = hook
+	t.Cleanup(func() { overlayContentHashHook = prev })
+}
+
+// (d) Stat-fingerprint fast path invalidation: modifying any file's size, mtime, mode,
+// adding an unexpected file, or removing a file invalidates the fast path and triggers
+// full verification / reinstall.
+func TestOverlayWarmRelaunchStatFingerprintInvalidation(t *testing.T) {
+	t.Run("size changed", func(t *testing.T) {
+		f := newOverlayFixture(t)
+		f.stageWithDigest(t, "overlay-v1")
+		if _, err := f.installWithLog(t); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(f.home, ".pi", "agent", "skills", "demo", "SKILL.md")
+		fi, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("new skill with different size"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Keep mtime identical so only size differs.
+		if err := os.Chtimes(p, fi.ModTime(), fi.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+
+		contentHashCalls := 0
+		withOverlayContentHashHook(t, func(string) { contentHashCalls++ })
+		logOut, err := f.installWithLog(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if contentHashCalls == 0 {
+			t.Errorf("expected full verification content hash on size change, got 0 calls")
+		}
+		if !strings.Contains(logOut, "skipped 1, reinstalled 1/2 (.pi/agent/skills)") {
+			t.Errorf("log = %q, want skipped 1, reinstalled 1/2 (.pi/agent/skills)", logOut)
+		}
+		requireFile(t, p, "new skill")
+	})
+
+	t.Run("mtime changed", func(t *testing.T) {
+		f := newOverlayFixture(t)
+		f.stageWithDigest(t, "overlay-v1")
+		if _, err := f.installWithLog(t); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(f.home, ".pi", "agent", "skills", "demo", "SKILL.md")
+		fi, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		later := fi.ModTime().Add(2 * time.Second)
+		if err := os.Chtimes(p, later, later); err != nil {
+			t.Fatal(err)
+		}
+
+		contentHashCalls := 0
+		withOverlayContentHashHook(t, func(string) { contentHashCalls++ })
+		logOut, err := f.installWithLog(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if contentHashCalls == 0 {
+			t.Errorf("expected full verification content hash on mtime change, got 0 calls")
+		}
+		if !strings.Contains(logOut, "skipped 2/2 destinations (unchanged)") {
+			t.Errorf("log = %q, want skipped 2/2 destinations (unchanged)", logOut)
+		}
+
+		// Subsequent relaunch should hit the refreshed stat fingerprint fast path.
+		contentHashCalls = 0
+		if _, err := f.installWithLog(t); err != nil {
+			t.Fatal(err)
+		}
+		if contentHashCalls != 0 {
+			t.Errorf("relaunch after mtime refresh hashed %d files, want 0", contentHashCalls)
+		}
+	})
+
+	t.Run("mode changed", func(t *testing.T) {
+		f := newOverlayFixture(t)
+		f.stageWithDigest(t, "overlay-v1")
+		if _, err := f.installWithLog(t); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(f.home, ".pi", "agent", "skills", "demo", "SKILL.md")
+		if err := os.Chmod(p, 0o744); err != nil {
+			t.Fatal(err)
+		}
+
+		contentHashCalls := 0
+		withOverlayContentHashHook(t, func(string) { contentHashCalls++ })
+		if _, err := f.installWithLog(t); err != nil {
+			t.Fatal(err)
+		}
+		if contentHashCalls == 0 {
+			t.Errorf("expected full verification content hash on mode change, got 0 calls")
+		}
+
+		// Widened mode triggers full reinstall.
+		if err := os.Chmod(p, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		logOut, err := f.installWithLog(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(logOut, "skipped 1, reinstalled 1/2 (.pi/agent/skills)") {
+			t.Errorf("log = %q, want skipped 1, reinstalled 1/2 (.pi/agent/skills)", logOut)
+		}
+		fi, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm()&0o022 != 0 {
+			t.Errorf("reinstalled file still has widened mode %o", fi.Mode().Perm())
+		}
+	})
+
+	t.Run("unexpected file added", func(t *testing.T) {
+		f := newOverlayFixture(t)
+		f.stageWithDigest(t, "overlay-v1")
+		if _, err := f.installWithLog(t); err != nil {
+			t.Fatal(err)
+		}
+		extra := filepath.Join(f.home, ".pi", "agent", "skills", "extra.txt")
+		writeTreeFile(t, extra, "unexpected")
+
+		contentHashCalls := 0
+		withOverlayContentHashHook(t, func(string) { contentHashCalls++ })
+		logOut, err := f.installWithLog(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if contentHashCalls == 0 {
+			t.Errorf("expected full verification content hash when file added, got 0 calls")
+		}
+		if !strings.Contains(logOut, "skipped 1, reinstalled 1/2 (.pi/agent/skills)") {
+			t.Errorf("log = %q, want skipped 1, reinstalled 1/2 (.pi/agent/skills)", logOut)
+		}
+		requireAbsent(t, extra, "unexpected file lingered after reinstall")
+	})
+
+	t.Run("file removed", func(t *testing.T) {
+		f := newOverlayFixture(t)
+		f.stageWithDigest(t, "overlay-v1")
+		if _, err := f.installWithLog(t); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(f.home, ".pi", "agent", "skills", "demo", "SKILL.md")
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+
+		logOut, err := f.installWithLog(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(logOut, "skipped 1, reinstalled 1/2 (.pi/agent/skills)") {
+			t.Errorf("log = %q, want skipped 1, reinstalled 1/2 (.pi/agent/skills)", logOut)
+		}
+		requireFile(t, p, "new skill")
+	})
 }

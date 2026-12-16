@@ -435,6 +435,7 @@ func installHomeOverlayDestinations(overlay, home string, roots []overlayRoot, l
 		defer src.Close()
 	}
 	installed := map[string]string{}
+	installedStat := map[string]string{}
 	var skipped, reinstalled []string
 	var errs []error
 	for _, d := range dests {
@@ -444,11 +445,22 @@ func installHomeOverlayDestinations(overlay, home string, roots []overlayRoot, l
 				wantDigest = dg
 			}
 		}
-		if !inheritedCoreConfigDestination(d) && wantDigest != "" && prev.Digests[d] == wantDigest &&
-			overlayLiveDestMatches(home, roots, links, d, wantDigest) {
-			installed[d] = wantDigest
-			skipped = append(skipped, d)
-			continue
+		if !inheritedCoreConfigDestination(d) && wantDigest != "" && prev.Digests[d] == wantDigest {
+			if wantStat := prev.StatDigests[d]; wantStat != "" &&
+				overlayLiveStatMatches(home, roots, links, d, wantStat) {
+				installed[d] = wantDigest
+				installedStat[d] = wantStat
+				skipped = append(skipped, d)
+				continue
+			}
+			if newStat, ok := overlayLiveDestVerify(home, roots, links, d, wantDigest); ok {
+				installed[d] = wantDigest
+				if newStat != "" {
+					installedStat[d] = newStat
+				}
+				skipped = append(skipped, d)
+				continue
+			}
 		}
 		copied, err := installOverlayDestination(overlay, home, roots, links, d)
 		if err != nil {
@@ -456,6 +468,9 @@ func installHomeOverlayDestinations(overlay, home string, roots []overlayRoot, l
 			// The home still holds the previous delivery, if any: keep what proves it yolo's.
 			if dg, ok := prev.Digests[d]; ok {
 				installed[d] = dg
+			}
+			if sdg, ok := prev.StatDigests[d]; ok {
+				installedStat[d] = sdg
 			}
 			continue
 		}
@@ -471,6 +486,11 @@ func installHomeOverlayDestinations(overlay, home string, roots []overlayRoot, l
 				installed[d] = dg
 			}
 		}
+		if !inheritedCoreConfigDestination(d) {
+			if sdg, ok := overlayLiveStatDigestAt(home, roots, links, d); ok {
+				installedStat[d] = sdg
+			}
+		}
 	}
 	if note != nil && len(dests) > 0 {
 		if len(reinstalled) == 0 {
@@ -481,7 +501,7 @@ func installHomeOverlayDestinations(overlay, home string, roots []overlayRoot, l
 		}
 	}
 	if sidecar != nil {
-		settleOverlayRecord(home, roots, links, *sidecar, dests, installed, prev, warn)
+		settleOverlayRecord(home, roots, links, *sidecar, dests, installed, installedStat, prev, warn)
 	}
 	return errors.Join(errs...)
 }
@@ -499,15 +519,15 @@ func retireUndeliveredOverlay(home string, roots []overlayRoot, links overlayLin
 	if len(prev.Destinations) == 0 {
 		return
 	}
-	settleOverlayRecord(home, roots, links, *sidecar, nil, nil, prev, warn)
+	settleOverlayRecord(home, roots, links, *sidecar, nil, nil, nil, prev, warn)
 }
 
 // settleOverlayRecord retires what prev records and dests no longer lists, then records dests
 // with the digests in installed, plus whatever the retire left.
 func settleOverlayRecord(home string, roots []overlayRoot, links overlayLinks, sidecar overlayRoot,
-	dests []string, installed map[string]string, prev overlayInstallRecord, warn func(string)) {
+	dests []string, installed, installedStat map[string]string, prev overlayInstallRecord, warn func(string)) {
 	left := retireOverlayDestinations(home, roots, links, dests, prev, warn)
-	if err := writeOverlayInstallRecord(sidecar.root, dests, installed, left); err != nil {
+	if err := writeOverlayInstallRecord(sidecar.root, dests, installed, installedStat, left); err != nil {
 		warn(fmt.Sprintf("Warning: yolo could not save its list of the files it put in the sandbox "+
 			"home (%s in %s: %v). If a pack stops providing one of them later, yolo will not "+
 			"remove it or tell you about it. Launch again to retry.", HomeOverlayInstalledName,
@@ -529,10 +549,12 @@ func settleOverlayRecord(home string, roots []overlayRoot, links overlayLinks, s
 const HomeOverlayInstalledName = ".yolo-home-overlay-installed.json"
 
 // overlayInstallRecord is the install record's wire shape. Destinations keeps the overlay
-// list's field name; Digests maps a destination to the tree yolo delivered there.
+// list's field name; Digests maps a destination to the tree yolo delivered there, and
+// StatDigests maps a destination to the stat-fingerprint digest of that delivered live tree.
 type overlayInstallRecord struct {
 	Destinations []string          `json:"destinations"`
 	Digests      map[string]string `json:"digests,omitempty"`
+	StatDigests  map[string]string `json:"stat_digests,omitempty"`
 }
 
 // OverlayLeftAction prefixes the line for a dropped destination the install leaves because yolo
@@ -566,6 +588,7 @@ func readOverlayInstallRecord(root *os.Root) overlayInstallRecord {
 	}
 	var clean []string
 	digests := map[string]string{}
+	statDigests := map[string]string{}
 	for _, d := range raw.Destinations {
 		c, err := cleanOverlayDest(d)
 		if err != nil {
@@ -575,24 +598,34 @@ func readOverlayInstallRecord(root *os.Root) overlayInstallRecord {
 		if dg := raw.Digests[d]; dg != "" {
 			digests[c] = dg
 		}
+		if sdg := raw.StatDigests[d]; sdg != "" {
+			statDigests[c] = sdg
+		}
 	}
 	out, _ := normalizeOverlayDests(clean) // cannot fail: every entry is clean already
-	return overlayInstallRecord{Destinations: out, Digests: digests}
+	return overlayInstallRecord{Destinations: out, Digests: digests, StatDigests: statDigests}
 }
 
 // writeOverlayInstallRecord records the destinations this install delivered, and the dropped
 // ones it left so the next launch names them again, by rename over the old record — or removes
 // the record when there is nothing to record.
-func writeOverlayInstallRecord(root *os.Root, dests []string, installed, left map[string]string) error {
+func writeOverlayInstallRecord(root *os.Root, dests []string, installed, installedStat, left map[string]string) error {
 	if len(dests) == 0 && len(left) == 0 {
 		if err := root.Remove(HomeOverlayInstalledName); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		return nil
 	}
-	rec := overlayInstallRecord{Destinations: append([]string(nil), dests...), Digests: map[string]string{}}
+	rec := overlayInstallRecord{
+		Destinations: append([]string(nil), dests...),
+		Digests:      map[string]string{},
+		StatDigests:  map[string]string{},
+	}
 	for d, dg := range installed {
 		rec.Digests[d] = dg
+	}
+	for d, sdg := range installedStat {
+		rec.StatDigests[d] = sdg
 	}
 	for d, dg := range left {
 		rec.Destinations = append(rec.Destinations, d)
@@ -712,17 +745,116 @@ func openOverlayDestination(home string, roots []overlayRoot, links overlayLinks
 
 var errLiveTreeTampered = errors.New("live home destination modified")
 
-// overlayLiveDestMatches verifies that dest in home (reached safely through links and roots
-// without following non-layout symlinks) still exists, has intact permissions and unlinked
-// regular files, and hashes to wantDigest.
-func overlayLiveDestMatches(home string, roots []overlayRoot, links overlayLinks, dest, wantDigest string) bool {
+// overlayContentHashHook, if non-nil (tests only), is called each time
+// overlayTreeDigestWithCheck reads and hashes a regular file's contents.
+var overlayContentHashHook func(rel string)
+
+func writeStatDir(sh io.Writer, rel string, perm fs.FileMode) {
+	fmt.Fprintf(sh, "d %q %o\n", rel, perm)
+}
+
+func writeStatFile(sh io.Writer, rel string, fi fs.FileInfo) {
+	var ino uint64
+	var ctime int64
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		ino = uint64(st.Ino)
+		ctime = statChangeTime(st).UnixNano()
+	}
+	fmt.Fprintf(sh, "f %q %d %d %d %d %o\n", rel, fi.Size(), fi.ModTime().UnixNano(), ctime, ino, fi.Mode().Perm())
+}
+
+func writeStatLink(sh io.Writer, rel, target string) {
+	fmt.Fprintf(sh, "l %q %q\n", rel, target)
+}
+
+// overlayLiveStatMatches verifies via metadata only (no regular-file opens or content hashing)
+// that dest in home still exists, has intact permissions and unlinked regular files, and
+// matches wantStatDigest.
+func overlayLiveStatMatches(home string, roots []overlayRoot, links overlayLinks, dest, wantStatDigest string) bool {
+	now, ok := overlayLiveStatDigestAt(home, roots, links, dest)
+	return ok && now == wantStatDigest
+}
+
+// overlayLiveStatDigestAt computes the stat-fingerprint digest for dest in home without reading
+// any regular-file contents.
+func overlayLiveStatDigestAt(home string, roots []overlayRoot, links overlayLinks, dest string) (string, bool) {
 	dir, base, gone, err := openOverlayDestination(home, roots, links, dest)
 	if gone || err != nil {
-		return false
+		return "", false
 	}
 	defer dir.Close()
-	now, err := overlayTreeDigestWithCheck(dir, base, true)
-	return err == nil && now == wantDigest
+	now, err := overlayLiveStatDigest(dir, base)
+	return now, err == nil
+}
+
+// overlayLiveStatDigest walks name beneath r using only Lstat, Readlink, and directory
+// Readdirnames, checking live permissions and link counts and hashing each entry's
+// (relpath, type, size, mtime_ns, mode, symlink-target).
+func overlayLiveStatDigest(r *os.Root, name string) (string, error) {
+	sh := sha256.New()
+	var walk func(at, rel string) error
+	walk = func(at, rel string) error {
+		fi, err := r.Lstat(at)
+		if err != nil {
+			return err
+		}
+		switch {
+		case fi.Mode()&os.ModeSymlink != 0:
+			target, err := r.Readlink(at)
+			if err != nil {
+				return err
+			}
+			writeStatLink(sh, rel, target)
+		case fi.IsDir():
+			if !dirModeIntact(uint32(fi.Mode().Perm()), 0o755) {
+				return errLiveTreeTampered
+			}
+			writeStatDir(sh, rel, fi.Mode().Perm())
+			f, err := r.OpenFile(at, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+			if err != nil {
+				return err
+			}
+			names, err := f.Readdirnames(-1)
+			f.Close()
+			if err != nil {
+				return err
+			}
+			sort.Strings(names)
+			for _, n := range names {
+				if err := walk(filepath.Join(at, n), path.Join(rel, n)); err != nil {
+					return err
+				}
+			}
+		case fi.Mode().IsRegular():
+			if fi.Mode().Perm()&0o022 != 0 {
+				return errLiveTreeTampered
+			}
+			if st, ok := fi.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
+				return errLiveTreeTampered
+			}
+			writeStatFile(sh, rel, fi)
+		default:
+			return errLiveTreeTampered
+		}
+		return nil
+	}
+	if err := walk(name, "."); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(sh.Sum(nil)), nil
+}
+
+// overlayLiveDestVerify verifies that dest in home (reached safely through links and roots
+// without following non-layout symlinks) still exists, has intact permissions and unlinked
+// regular files, and hashes to wantDigest, also returning its current stat-fingerprint digest.
+func overlayLiveDestVerify(home string, roots []overlayRoot, links overlayLinks, dest, wantDigest string) (string, bool) {
+	dir, base, gone, err := openOverlayDestination(home, roots, links, dest)
+	if gone || err != nil {
+		return "", false
+	}
+	defer dir.Close()
+	now, statDigest, err := overlayTreeDigestWithCheck(dir, base, true)
+	return statDigest, err == nil && now == wantDigest
 }
 
 // overlayTreeDigest is the content identity of the file or tree at name beneath r: every entry's
@@ -730,11 +862,19 @@ func overlayLiveDestMatches(home string, roots []overlayRoot, links overlayLinks
 // following a link. Modes are not part of it, so it is the same for the sealed staged tree and
 // the copies an install made of it.
 func overlayTreeDigest(r *os.Root, name string) (string, error) {
-	return overlayTreeDigestWithCheck(r, name, false)
+	dg, _, err := overlayTreeDigestWithCheck(r, name, false)
+	return dg, err
 }
 
-func overlayTreeDigestWithCheck(r *os.Root, name string, verifyLive bool) (string, error) {
+func overlayTreeDigestWithCheck(r *os.Root, name string, verifyLive bool) (string, string, error) {
 	h := sha256.New()
+	var sh io.Writer
+	var statHash interface{ Sum([]byte) []byte }
+	if verifyLive {
+		s := sha256.New()
+		sh = s
+		statHash = s
+	}
 	var walk func(at, rel string) error
 	walk = func(at, rel string) error {
 		fi, err := r.Lstat(at)
@@ -748,11 +888,17 @@ func overlayTreeDigestWithCheck(r *os.Root, name string, verifyLive bool) (strin
 				return err
 			}
 			fmt.Fprintf(h, "l %q %q\n", rel, target)
+			if sh != nil {
+				writeStatLink(sh, rel, target)
+			}
 		case fi.IsDir():
 			if verifyLive && !dirModeIntact(uint32(fi.Mode().Perm()), 0o755) {
 				return errLiveTreeTampered
 			}
 			fmt.Fprintf(h, "d %q\n", rel)
+			if sh != nil {
+				writeStatDir(sh, rel, fi.Mode().Perm())
+			}
 			f, err := r.OpenFile(at, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
 			if err != nil {
 				return err
@@ -777,13 +923,21 @@ func overlayTreeDigestWithCheck(r *os.Root, name string, verifyLive bool) (strin
 				return err
 			}
 			if verifyLive {
-				if sfi, serr := f.Stat(); serr != nil {
+				sfi, serr := f.Stat()
+				if serr != nil {
 					f.Close()
 					return serr
-				} else if st, ok := sfi.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
+				}
+				if st, ok := sfi.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
 					f.Close()
 					return errLiveTreeTampered
 				}
+				if sh != nil {
+					writeStatFile(sh, rel, sfi)
+				}
+			}
+			if overlayContentHashHook != nil {
+				overlayContentHashHook(rel)
 			}
 			fh := sha256.New()
 			_, err = io.Copy(fh, f)
@@ -798,9 +952,13 @@ func overlayTreeDigestWithCheck(r *os.Root, name string, verifyLive bool) (strin
 		return nil
 	}
 	if err := walk(name, "."); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	var statDigest string
+	if statHash != nil {
+		statDigest = hex.EncodeToString(statHash.Sum(nil))
+	}
+	return hex.EncodeToString(h.Sum(nil)), statDigest, nil
 }
 
 // openOverlayInstallRoots opens the directories an overlay install may write beneath: the
