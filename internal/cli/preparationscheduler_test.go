@@ -661,3 +661,47 @@ func TestPreparationSchedulerRequeuesBinaryMismatchAndSkipsInactive(t *testing.T
 		t.Fatalf("inactive record mutated on fresh start: %+v", got.Subscriptions[2])
 	}
 }
+
+func TestRefreshPreparationSubscriptionsDoesNotReactivateInactiveTwins(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	newPoolFixture(t)
+	previousTiming := treeUpdateTiming
+	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
+	t.Cleanup(func() { treeUpdateTiming = previousTiming })
+	selected := packload.PatchedTrees(selectConfiguredHostPacks().packs)
+	if len(selected) == 0 {
+		t.Fatal("fixture has no selected trees")
+	}
+	f := selected[0]
+	if err := withPreparationState(func(s *preparationState) error {
+		s.Subscriptions = []preparationRecord{
+			{Key: f.Key(), Runtime: "container", Platform: "linux/arm64", InputIdentity: "old-id", Active: false, Phase: "inactive", Reason: "not selected by the current macos-user/darwin/arm64 setup"},
+			{Key: f.Key(), Runtime: "macos-user", Platform: "darwin/arm64", InputIdentity: "old-id", Active: true, Phase: "unchanged"},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	current := map[string]packload.Fork{
+		f.Key() + "\x00container\x00linux/arm64":   f,
+		f.Key() + "\x00macos-user\x00darwin/arm64": f,
+	}
+	updated := refreshPreparationSubscriptions(func() []preparationRecord {
+		s, err := loadPreparationState()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Subscriptions
+	}(), current)
+	if len(updated) != 2 {
+		t.Fatalf("updated len = %d, want 2", len(updated))
+	}
+	if updated[0].Active || updated[0].Phase != "inactive" {
+		t.Fatalf("inactive cross-runtime twin was reactivated by refresh: %+v", updated[0])
+	}
+	if !updated[1].Active || updated[1].Phase != "pending" {
+		t.Fatalf("active macos-user record did not advance to pending on identity change: %+v", updated[1])
+	}
+}

@@ -784,6 +784,9 @@ func refreshPreparationSubscriptionsUnder(ctx context.Context, records []prepara
 			preparationRefreshInspected(inspectErr)
 		}
 		_ = preparationUpdateRecord(old.Key, old.Runtime, old.Platform, func(r *preparationRecord) {
+			if !r.Active && r.Phase == "inactive" {
+				return // inactive cross-runtime twin; only a launch on its own runtime/platform reactivates it
+			}
 			if inspectErr != nil {
 				return // unknown check-record authority cannot overwrite prior failure, freshness or backoff
 			}
