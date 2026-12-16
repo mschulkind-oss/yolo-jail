@@ -2665,7 +2665,7 @@ const packUpgradeStopGrace = 2 * time.Second
 // paths.IsHostServicesSessionDirName so macosuser's Seatbelt profile and ACL grants allow
 // the sandbox to read it. Returning "" refuses to publish (never falls back to ".").
 func (o *Options) packUpgradeSocketsDir(rt, socketsDir string) string {
-	if rt == "macos-user" {
+	if rt == "macos-user" { // parity: HonoredBy — macos-user host services publish into o.servicesSession.dir for Seatbelt/ACL access
 		if o.servicesSession == nil {
 			return ""
 		}

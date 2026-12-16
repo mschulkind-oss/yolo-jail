@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,6 +88,12 @@ func TestSelectedNPMSharedDemandWithdrawnBetweenMonitorReadsDoesNotAnswerLateDem
 	workers := selectedNPMSharedWorker(t)
 	started, snapshot, cancelled := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	releaseSnapshot, releaseTeardown := make(chan struct{}), make(chan struct{})
+	// Open the gates on cleanup too so a failure before the test opens them cannot leave the
+	// monitor or producer parked and hang workers' cleanup Wait (cleanups run LIFO).
+	var openSnapshotOnce, openTeardownOnce sync.Once
+	openSnapshot := func() { openSnapshotOnce.Do(func() { close(releaseSnapshot) }) }
+	openTeardown := func() { openTeardownOnce.Do(func() { close(releaseTeardown) }) }
+	t.Cleanup(func() { openTeardown(); openSnapshot() })
 	oldHook := sharedDemandAfterMonitorReadHook
 	t.Cleanup(func() { sharedDemandAfterMonitorReadHook = oldHook })
 	var paused atomic.Bool
@@ -116,16 +123,18 @@ func TestSelectedNPMSharedDemandWithdrawnBetweenMonitorReadsDoesNotAnswerLateDem
 	defer cancelFirst()
 	firstDone := make(chan error, 1)
 	go func() { firstDone <- wait(first) }()
-	guard := func(event <-chan struct{}, label string) {
+	guard := func(event <-chan struct{}, early <-chan error, label string) {
 		t.Helper()
 		select {
 		case <-event:
-		case <-time.After(testHangGuard(t)):
-			t.Fatal("missing controlled event", label)
+		case err := <-early:
+			t.Fatalf("first requester finished before %s: %v", label, err)
+		case <-time.After(controlledEventGuard(t)):
+			t.Fatalf("missing controlled event: %s", label)
 		}
 	}
-	guard(started, "first child")
-	guard(snapshot, "first nonempty monitor snapshot")
+	guard(started, firstDone, "first child")
+	guard(snapshot, firstDone, "first nonempty monitor snapshot")
 	cancelFirst()
 	if err := <-firstDone; !errors.Is(err, context.Canceled) {
 		t.Fatal("first requester", err)
@@ -134,22 +143,29 @@ func TestSelectedNPMSharedDemandWithdrawnBetweenMonitorReadsDoesNotAnswerLateDem
 	selectedNPMWaitLeases(t, dir, 0)
 	// Only the monitor's second, authorization read can now cancel the child:
 	// its first snapshot is held nonempty, and the parent worker is not cancelled.
-	close(releaseSnapshot)
-	guard(cancelled, "authorization reread cancellation")
+	openSnapshot()
+	guard(cancelled, nil, "authorization reread cancellation")
 	secondDone := make(chan error, 1)
 	go func() { secondDone <- wait(context.Background()) }()
 	selectedNPMWaitLeases(t, dir, 1)
-	close(releaseTeardown)
+	openTeardown()
 	select {
 	case err := <-secondDone:
 		if err != nil {
 			t.Fatalf("surviving demand received the cancelled prior batch: %v", err)
 		}
-	case <-time.After(testHangGuard(t)):
+	case <-time.After(controlledEventGuard(t)):
 		t.Fatal("late demand was not answered")
 	}
 	workers.Wait()
 	if calls.Load() < 2 {
 		t.Fatal("late demand did not get a new producer")
 	}
+}
+
+// controlledEventGuard bounds a wait on an event the test itself controls, which arrives in
+// milliseconds when the code is right. It is capped well under the day testHangGuard gives a
+// -timeout 0 run, so a wedged event fails this test instead of hanging the whole package.
+func controlledEventGuard(t *testing.T) time.Duration {
+	return min(testHangGuard(t), 2*time.Minute)
 }

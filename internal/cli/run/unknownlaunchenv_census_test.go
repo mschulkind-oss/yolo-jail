@@ -72,7 +72,8 @@ var notLaunchSettings = func() map[string]string {
 		"YOLO_REQUEST_DESCRIPTION_MARKUP": hook, "YOLO_EVENT": hook, "YOLO_SOURCE": hook, "YOLO_BIN": hook,
 
 		"YOLO_BROKER_STATE_DIR": testOnly, "YOLO_BROKER_UPSTREAM_URL": testOnly, "YOLO_UPDATE_MESSAGE_CAPTURES": testOnly,
-		"YOLO_TEST_REPO_ROOT": "test-harness override for repo root under -trimpath (internal/testutil/reporoot.go), never read by a launch",
+		"YOLO_MESSAGE_GALLERY_EDITOR_URL": "viewer setting for yolo message-gallery (internal/messagegallery/sourceindex.go), never read by a launch",
+		"YOLO_TEST_REPO_ROOT":             "test-harness override for repo root under -trimpath (internal/testutil/reporoot.go), never read by a launch",
 
 		"YOLO_REPO_ROOT": "retired; the launch refuses it with its own message naming the replacement",
 		"YOLO_JAIL": "not a yolo setting; a shell marker some users export, which a launch warns about as unknown " +
