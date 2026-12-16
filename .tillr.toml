@@ -1,6 +1,9 @@
 [trunk]
 branch = "main"
 
+[charter]
+name = "git-lean"
+
 [gate]
 checks_dir = "tools/gate/checks"
 
