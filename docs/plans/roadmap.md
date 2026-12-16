@@ -252,8 +252,63 @@ Verified against `git log v0.21.0..HEAD`:
 
 ## v0.23: Coworker-org platform, confinement strategies, unified home, and Linux FICLONE
 
-Carry forward the coworker-org platform and cross-setup reliability items into `v0.23` alongside the built
-TCB audit and open-source hygiene foundations:
+Carry forward the coworker-org platform, Goldfish CLI UX, performance, and cross-setup reliability items
+into `v0.23` alongside the built TCB audit and open-source hygiene foundations. Organized into four cuttable
+submilestones (`v0.23a`–`v0.23d`) so any slice can be shipped or deferred cleanly as a unit.
+
+### v0.23a: Goldfish CLI UX, Mac Lab Fixes, and Ship-Blockers
+
+Must-ship UX, diagnostics, and cross-platform correctness fixes for `v0.23.0`:
+
+- **Goldfish host-command checker and heuristic loophole discovery** (item #1 above) — single self-teaching
+  in-jail checker emitting `yolo host-run` lines while interjecting built-in loophole/broker advice
+  (`journalctl` → `yolo-journalctl`, `ps` → `yolo-ps`, `log` → `yolo-log`, `gh`, `git`, `aws`, `serial`, etc.)
+  whether enabled or not.
+- **Mac container build-jail `EACCES` fix** — fix fork-build permission errors inside Apple Container /
+  Podman build jails on macOS so `macos-user` and container Mac lab witnesses pass cleanly.
+- **Mac guest first-launch unified-home merge** — ensure the first `seatbelt-yolo-account` guest launch
+  merges into the unified workspace home instead of skipping the merge.
+- **Surface pack-load failures directly** — when a pack fails to load during launch or config validation,
+  report the real pack-load error instead of a misleading `allow.<pack>` refusal.
+- [Fix `git-broker` `context canceled` audit-warning latch](v0.23-followups.md#git-broker-cancel-latch) —
+  in `internal/gitbroker/brokeraudit.go`, distinguish expected client disconnects returning `context.Canceled`
+  from genuine audit write failures and pin the behavior with a unit test.
+
+### v0.23b: Coworker-Org Platform (MCP Elicitation, Deferred Queued Actions, and Proxy/Connector Controls)
+
+Cuttable as a unit if coworker features slip past `v0.23.0`:
+
+- **Generic MCP form/URL elicitation browser UI, host proxy, and doorway**
+  ([`generic-mcp-elicitation.md`](../design/generic-mcp-elicitation.md)) — browser approval queue UI
+  (`POST /api/elicit`), host MCP proxy `elicitation/create` mediation, and opt-in in-jail doorway so write
+  confirmations work across every agent outside the jail trust boundary.
+- **Deferred asynchronous queued MCP actions**
+  ([`deferred-queued-mcp-actions.md`](../design/deferred-queued-mcp-actions.md)) — fire-and-queue outbound
+  MCP writes for multi-hour host review, direct host execution on approval, stored result pickup, and
+  revision-pinned withdraw/edit while pending (waits on owner rulings `OQ-QMA1` and `OQ-QMA2`).
+- [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) —
+  user-declared `[http_proxy.<name>]` entries without authoring a custom pack (item #2 above).
+- **Per-workspace external-tool and connector filtering** — generic host-side tool/connector allowlists
+  without vendor names in core.
+
+### v0.23c: Launch and Disk Performance (Linux FICLONE, Mac Relaunch Budget, and Trace Gaps)
+
+Cuttable as a unit if perf work splits into a `v0.23.1` patch:
+
+32. **Linux `FICLONE` / `--reflink=auto` staging for pack trees, `host-floor`, and setups**: use `ioctl(FICLONE)` or `--reflink=auto` with regular-copy fallback when staging `packs/trees`, `host-floor/programs`, `.yolo/setups/*/home`, and per-jail `agents/<jail>/pack-trees/` on reflink-capable filesystems (XFS `reflink=1` and btrfs), complementing [bounded store GC](../design/bounded-pack-and-snapshot-gc.md) and macOS APFS `clonefile(2)` in [macos-staged-overlay-reclaim.md](../design/macos-staged-overlay-reclaim.md).
+
+35. [Instrument and cut the two recurring 400–800 ms unspanned launch gaps and move `housekeeping.slot` off the launch critical path](v0.23-followups.md#launch-unspanned-gaps-and-housekeeping) — host launch traces show two consistent unspanned gaps on every launch (`481–809 ms` between `launch.prepare_pack_pins`/`launch.channel` and `launch.check_config_changes`, and `410–725 ms` between `launch.fork_builds` and `launch.auto_load_image`) plus inline `housekeeping.slot` taking `375–1,672 ms`. Add child spans for both gaps, eliminate redundant synchronous work (including unnecessary `RecordContext` and `ReportDurableDir` walks), and keep non-blocking housekeeping off the interactive launch critical path.
+
+36. [Overlap or cache `launch.prepare_fresh_skills` (`0.87–2.42 s`) and parallelize `host_apply.floor` serial probes](v0.23-followups.md#fresh-skills-and-host-apply-floor-perf) — host launch traces show `launch.prepare_fresh_skills` (`resolve` `410–1,647 ms` + `stage` `419–710 ms`) running serially after `launch.materialize_packs`, while `host_apply.floor` runs unspanned serial probes (`~8.2 s`). Cache warm skill resolution safely or overlap skill preparation with independent launch phases, and add child spans plus bounded concurrency to `host_apply.floor` and `host_apply` `.check` probes.
+
+- **`macos_user.build_plan` child spans and unchanged-pack-tree fast path** — attribute warm relaunch time
+  inside `macos_user.build_plan` and reuse unchanged staged pack trees via APFS `clonefile(2)`.
+- **Darwin floor-cache warm-floor hold** — warn or hold main-tracker floor updates cleanly after `flake.lock`
+  bumps until the darwin floor cache warms.
+
+### v0.23d: Confinement Strategies, Unified Home Parity, Model Discovery, and Storage Tiering
+
+Cuttable individually if any slice needs more Mac or host soak time:
 
 30. [Confinement mode strategies — explicit boundaries and posture-change control](../design/confinement-mode-strategies.md) —
     posture surfaces and locks landed (`dea0fe0eb`, `8670c000e`, `55e859437`, `4fbc1b080`); finish remaining
@@ -267,21 +322,24 @@ TCB audit and open-source hygiene foundations:
     [`jail-home.md`](../reference/jail-home.md#the-guest-joins-the-unified-workspace-home) so switching between
     container and macOS non-VM setups keeps sessions intact.
 
-32. **Linux `FICLONE` / `--reflink=auto` staging for pack trees, `host-floor`, and setups**: use `ioctl(FICLONE)` or `--reflink=auto` with regular-copy fallback when staging `packs/trees`, `host-floor/programs`, `.yolo/setups/*/home`, and per-jail `agents/<jail>/pack-trees/` on reflink-capable filesystems (XFS `reflink=1` and btrfs), complementing [bounded store GC](../design/bounded-pack-and-snapshot-gc.md) and macOS APFS `clonefile(2)` in [macos-staged-overlay-reclaim.md](../design/macos-staged-overlay-reclaim.md).
+- **Dynamic `openai-codex` subscription model catalog discovery** (item #4 above) — discover models from the
+  subscription endpoint with flattened `wire_id` instead of shipping a stale static list.
+- **Good-Citizen storage tiering (`OQ-SDA1`–`OQ-SDA3`)** — shared cache tier, optional fast/cold roots,
+  pin-aware 50 GiB LRU cap, zero-approval public HTTP(S) catalogs/artifacts, and fail-closed CoW clone
+  disclosure.
 
-33. [Actionable `yolo mcp-auth` failure diagnostics and aligned host/jail next-step guidance](v0.23-followups.md#mcp-auth-failure-diagnostics) — when a `sign_in = "once"` MCP server's OAuth token record becomes `dead` (for example `refused-by-server`), make `yolo mcp-auth header <name>` emit a concise, self-explanatory single-line stderr message naming the token state, failure cause, date, and concrete recovery command (or `sign_in = "per_agent"` alternative), and unify host vs. in-jail remediation `next_step` guidance across `yolo mcp-auth header` and `yolo mcp-auth status` from one source of truth.
+### Shipped in `v0.23` (on `main`)
 
-34. [Fix `launch.probe.config` warm-launch fastpath misses (`0.75–2.18 s`)](v0.23-followups.md#config-probe-warm-fastpath) — host launch traces show `launch.probe.config` recording `fastpath: miss` on 4/4 consecutive warm relaunches and spending `754–2,182 ms` each time. Identify why the config probe fastpath invalidates on unchanged warm launches, fix the unnecessary miss while preserving fail-closed invalidation on real config or pack changes, and pin warm-launch fastpath hits with a regression test.
-
-35. [Instrument and cut the two recurring 400–800 ms unspanned launch gaps and move `housekeeping.slot` off the launch critical path](v0.23-followups.md#launch-unspanned-gaps-and-housekeeping) — host launch traces show two consistent unspanned gaps on every launch (`481–809 ms` between `launch.prepare_pack_pins`/`launch.channel` and `launch.check_config_changes`, and `410–725 ms` between `launch.fork_builds` and `launch.auto_load_image`) plus inline `housekeeping.slot` taking `375–1,672 ms`. Add child spans for both gaps, eliminate redundant synchronous work (including unnecessary `RecordContext` and `ReportDurableDir` walks), and keep non-blocking housekeeping off the interactive launch critical path.
-
-36. [Overlap or cache `launch.prepare_fresh_skills` (`0.87–2.42 s`) and parallelize `host_apply.floor` serial probes](v0.23-followups.md#fresh-skills-and-host-apply-floor-perf) — host launch traces show `launch.prepare_fresh_skills` (`resolve` `410–1,647 ms` + `stage` `419–710 ms`) running serially after `launch.materialize_packs`, while `host_apply.floor` runs unspanned serial probes (`~8.2 s`). Cache warm skill resolution safely or overlap skill preparation with independent launch phases, and add child spans plus bounded concurrency to `host_apply.floor` and `host_apply` `.check` probes.
-
-37. [Fix `git-broker` `context canceled` audit-warning latch](v0.23-followups.md#git-broker-cancel-latch) — in `internal/gitbroker/brokeraudit.go`, routine client disconnects returning `context.Canceled` latch a persistent audit warning state. Distinguish expected client context cancellation from genuine audit write failures and pin the behavior with a unit test.
-
-38. [Pre-HN security audit, named TCB, and operating principles (`SA-D1`–`SA-D4`)](../reference/security-audit-and-operating-principles.md) —
-    built and graduated to a reference (2026-12-07; audit ledger in
-    [`security-audit-v025.md`](../reference/security-audit-v025.md)).
+- **Actionable `yolo mcp-auth` dead-token diagnostics & unified host/jail remediation** (`a0854a353`, item #33).
+- **`launch.probe.config` warm-launch fastpath keyed on committed tree** (`c1d6a4761`, item #34).
+- **In-jail `yolo pack upgrade` remote ref fetch & short-name resolution** (`73bd4988c`).
+- **Darwin Claude Keychain source in host header & status** (`6d0e3596e`).
+- **Per-call declaration-mode pack working trees & dead-lease temp sweep** (`c75d05520`).
+- **Stale git lockfile cleanup under mirror flock & partial checkout cleanup** (`5b5a8ebdd`).
+- **CI `cancel-in-progress: false` on `main`** (`2cc84c69a`, `6d3a82ecf`), **darwin `macosuserarm` nix-children test fix** (`e4ed7645f`), and **Linux ext4/tmpfs lock-inode test fix** (`3e8a0078f`).
+- [Pre-HN security audit, named TCB, and operating principles (`SA-D1`–`SA-D4`)](../reference/security-audit-and-operating-principles.md) —
+  built and graduated to a reference (2026-12-07; audit ledger in
+  [`security-audit-v025.md`](../reference/security-audit-v025.md)).
 
 39. [Open-source hygiene (`OS-D1`–`OS-D4`)](../reference/open-source-hygiene.md) — built and graduated to a
     reference (2026-12-03).
