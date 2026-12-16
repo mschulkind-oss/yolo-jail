@@ -1078,6 +1078,10 @@ const SharedArtifactsDirEnv = "YOLO_SHARED_ARTIFACTS_DIR"
 // for the shared data artifacts broker (docs/design/shared-data-artifacts.md SDA-D3).
 const SharedArtifactsEndpointEnv = "YOLO_SHARED_ARTIFACTS_ENDPOINT"
 
+// PackUpgradeEndpointEnv carries the host-published loopback-TLS endpoint file path
+// for the live pack program upgrade doorway (docs/design/live-pack-program-upgrade.md LPU-D5).
+const PackUpgradeEndpointEnv = "YOLO_SERVICE_PACK_UPGRADE_ENDPOINT"
+
 // SharedArtifactsDir returns $HOME/.local/share/yolo-jail/artifacts — the default
 // host-owned shared artifact cache tier root — or "" when no real home resolves
 // (home() fell back to "/").

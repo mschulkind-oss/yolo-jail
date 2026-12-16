@@ -172,6 +172,7 @@ Examples:
   yolo pack install                   # fetch every git pack now (a launch also fetches)
   yolo pack update                    # re-fetch every git pack, tags and commit pins too
   yolo pack build                     # build what packs build from their own tree, as a launch would
+  yolo pack upgrade <pack>...         # install or upgrade [[program]] binaries live in a running jail
 
 See ` + "`yolo config-ref`" + ` (the "packs" section) for the full per-kind field reference.
 
@@ -381,6 +382,8 @@ func packMain(args []string, out, errw io.Writer, color bool) int {
 		return packPrepare(args[1:], out, errw, color)
 	case "build":
 		return packBuild(args[1:], out, errw, color)
+	case "upgrade":
+		return packUpgrade(args[1:], out, errw, color)
 	case "status":
 		if len(args) > 1 {
 			return packStatusKey(args[1:], out, errw, color)
