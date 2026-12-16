@@ -912,9 +912,9 @@ and numbers:
 ```text
 build extension matt/pi-ext: v1.2.0 (3f2a9c1e) + 1 patch (series 5d1c09ab), the first build of it on this machine; log: .yolo/logs/build-matt--pi-ext-1a2b3c4d.log
   sealed: no credential, no host file, no env_sources, and a bridged network, never the host's; it runs, then copies the checkout: npm ci && npm run build
-Waiting for this launch's builds… building extension matt/pi-ext; 0 of 1 done
+  Builds: 0/1 done — pi-ext (building) (15s)
 built extension matt/pi-ext: v1.2.0 (3f2a9c1e) + 1 patch; this jail runs it — store key 08c4436a41fefb86, 812 paths, 14.2 MB (41.3s)
-Waiting for this launch's builds: done (41.4s)
+Builds: 1 built  (41.4s)
 ```
 
 **Every fork line names the series**, at launch and in the footprint's claim line: *"pi-fork/pi:

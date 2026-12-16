@@ -817,3 +817,136 @@ func TestBuildPoolCollapseAndFinalSummary(t *testing.T) {
 		t.Errorf("final log missing compact summary line:\n%s", log)
 	}
 }
+
+func TestBuildPoolMultiBuildModeMatrix(t *testing.T) {
+	runScenario := func(t *testing.T, live, plain bool, height int) (term, log, midFrame string) {
+		t.Helper()
+		sink := &transientSink{}
+		ws := t.TempDir()
+		now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+		var mu sync.Mutex
+		advanceClock := func(d time.Duration) {
+			mu.Lock()
+			now = now.Add(d)
+			mu.Unlock()
+		}
+		tick := make(chan time.Time)
+		cfg := progress.Config{
+			Live:      live,
+			Plain:     plain,
+			Immediate: true,
+			Heartbeat: 15 * time.Second,
+			Width:     func() int { return 100 },
+			Height:    func() int { return height },
+			Now:       func() time.Time { mu.Lock(); defer mu.Unlock(); return now },
+			Tick:      tick,
+		}
+		pool := newBuildPool(sink, cfg, !plain, ws, "podman", 0, 4, &run.ActInterrupt{})
+
+		f1 := packload.Fork{Pack: "pi-fork", Bin: "pi"}
+		f2 := packload.Fork{Pack: "goldfish", Bin: "goldfish", Run: "./goldfish"}
+		f3 := packload.Fork{Pack: "matt", Bin: "pi-ext", Into: ".pi/agent/extensions/pi-ext"}
+		f4 := packload.Fork{Pack: "codex-auth", Bin: "codex"}
+
+		ready1, ready2, done1 := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		pool.addFork(f1, func(it *poolItem) {
+			release, _ := it.build()
+			defer release()
+			r := pool.report.begin(buildStart{fork: f1, what: "v1", shortReason: "patch changed", line: "npm run build"}, it)
+			s := r.streams()
+			s.jailReady()
+			advanceClock(time.Second)
+			fmt.Fprintln(s.out, "fork-pi-line-1")
+			close(ready1)
+			<-ready2
+			r.done("[green]built[/green] " + f1.Label())
+			close(done1)
+		})
+		pool.addFork(f2, func(it *poolItem) {
+			<-ready1
+			release, _ := it.build()
+			defer release()
+			r := pool.report.begin(buildStart{fork: f2, what: "v2", shortReason: "tree changed", line: "go build ./..."}, it)
+			s := r.streams()
+			fmt.Fprintln(s.errw, nestedFlakeLine)
+			s.jailReady()
+			advanceClock(time.Second)
+			fmt.Fprintln(s.out, "goldfish-line-1")
+			close(ready2)
+			<-done1
+			advanceClock(16 * time.Second)
+			select {
+			case tick <- now:
+			default:
+			}
+			midFrame, _ = sink.halves()
+			r.done("[green]built[/green] " + f2.Label())
+		})
+		pool.addFork(f3, func(it *poolItem) {
+			<-done1
+			release, _ := it.build()
+			defer release()
+			r := pool.report.begin(buildStart{fork: f3, what: "v3", shortReason: "first build", line: "npm test"}, it)
+			s := r.streams()
+			s.jailReady()
+			advanceClock(time.Second)
+			fmt.Fprintln(s.errw, "ext-fail-line")
+			r.fail("failed")
+		})
+		pool.addReusedFork(f4)
+
+		pool.run()
+		term, log = sink.halves()
+		return term, log, midFrame
+	}
+
+	t.Run("TTY_colored", func(t *testing.T) {
+		term, log, mid := runScenario(t, true, false, 24)
+		if !strings.Contains(term, "\x1b[") {
+			t.Errorf("colored TTY output lacked ANSI escapes")
+		}
+		if strings.Contains(log, "\x1b[2K") || strings.Contains(log, "\x1b[1A") {
+			t.Errorf("cursor control escapes leaked into persistent log:\n%s", log)
+		}
+		if !strings.Contains(mid, "goldfish-line-1") {
+			t.Errorf("mid-run frame missing active goldfish tail:\n%s", mid)
+		}
+		if !strings.Contains(testANSI.ReplaceAllString(log, ""), "Builds: 2 built, 1 reused, 1 failed") {
+			t.Errorf("missing final summary:\n%s", log)
+		}
+	})
+
+	t.Run("TTY_NO_COLOR", func(t *testing.T) {
+		term, log, _ := runScenario(t, true, true, 24)
+		// Only cursor-control escapes allowed in transient output; zero SGR color escapes.
+		if strings.Contains(term, "\x1b[32m") || strings.Contains(term, "\x1b[31m") || strings.Contains(term, "\x1b[1m") {
+			t.Errorf("NO_COLOR TTY output contained SGR color escapes:\n%s", term)
+		}
+		if strings.Contains(log, "\x1b[") {
+			t.Errorf("NO_COLOR persistent log contained ANSI escapes:\n%s", log)
+		}
+		if !strings.Contains(log, "Builds: 2 built, 1 reused, 1 failed") {
+			t.Errorf("missing final summary:\n%s", log)
+		}
+	})
+
+	t.Run("non_TTY", func(t *testing.T) {
+		term, log, _ := runScenario(t, false, true, 24)
+		if strings.Contains(term, "\x1b[") || strings.Contains(log, "\x1b[") {
+			t.Errorf("non-TTY output contained ANSI escapes: term=%q log=%q", term, log)
+		}
+		if !strings.Contains(log, "Builds: 2 built, 1 reused, 1 failed") {
+			t.Errorf("non-TTY missing final summary:\n%s", log)
+		}
+		if strings.Contains(term, nestedFlakeLine) {
+			t.Errorf("non-TTY terminal leaked pre-boot boilerplate:\n%s", term)
+		}
+	})
+
+	t.Run("tiny_height_overflow_guard", func(t *testing.T) {
+		_, log, _ := runScenario(t, true, true, 5)
+		if !strings.Contains(log, "Builds: 2 built, 1 reused, 1 failed") {
+			t.Errorf("tiny-height run missing final summary:\n%s", log)
+		}
+	})
+}
