@@ -255,6 +255,11 @@ func TestMacOSKeepsTheOneShotProbe(t *testing.T) {
 				}
 				return ""
 			}
+			// A Mac's default is seatbelt-self, so the other way to Apple Container is the user's
+			// `setup` key.
+			if !explicit {
+				gatePath{userSetup: "apple-container-self"}.prepare(t)
+			}
 			o.LookPath = func(name string) (string, bool) { return "/opt/bin/" + name, name == "container" }
 			probes := 0
 			o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
@@ -286,7 +291,7 @@ func TestMacOSKeepsTheOneShotProbe(t *testing.T) {
 				}
 				return ""
 			}
-			// A Mac's default is Apple Container, so the other way to podman is the user's
+			// A Mac's default is seatbelt-self, so the other way to podman is the user's
 			// `setup` key.
 			var cfg *jsonx.OrderedMap
 			if !explicit {
