@@ -1,0 +1,84 @@
+=== yolo build of extension mschulkind-oss/matt-pi/pi-subagents, 2026-12-16T12:23:58-0500 ===
+  v0.90.0 (f8248a7d) + patch branch patch/pi-subagents@c563e78f, the good build v0.90.0 (f8248a7d) being gone from the capture store
+  isolated: no credential, no host file, no env_sources, and a bridged network, never the host's; it runs, then copies the checkout: npm ci --prefer-offline --legacy-peer-deps --ignore-scripts --no-audit --no-fund && npm run build:pkg && npm prune --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund && cp -a dist-pkg/. . && rm -rf dist-pkg
+--- merging the patch branch
+--- in its build jail
+Flake source: /Users/matt/.local/share/yolo-jail/flake-bundles/20261216T163318Z-51091 (flake bundle staged by `just install`)
+Staging packs…
+Staging packs: done (5.1s)
+Jail binaries: /Users/matt/.local/share/yolo-jail/flake-bundles/20261216T163318Z-51091/bin/linux-arm64 (prebuilt, from the flake bundle)
+Building the jail image with nix…
+Building the jail image with nix: done (6.4s)
+Image load needed: nix store path changed
+  new: /nix/store/n2q6hsa3xid16j99wyd4iljgj91b5zdl-image-yolo-jail.json
+  packages: ["fzf"]
+Copying the image layers for podman… layer 91 of 91 (3.2 of 3.2 GB)
+Copying the image layers for podman: done — 91 layer(s), 3.2 GB (15.0s)
+Writing the image archive…
+Writing the image archive: done (2.4s)
+Loading the 3.2 GB image archive into podman…
+  Loading the 3.2 GB image archive into podman… (18s)
+Loading the 3.2 GB image archive into podman: done (24.5s)
+  Copied image: 91 layer(s), 3.2 GB sent; 0 layer(s), 0 MB reused from podman's store (a 3.2 GB archive)
+Done: loaded image
+5 certificates in this Mac's keychains were left out of the jail's trust: expired, not for TLS servers, or not trusted by macOS for TLS.
+yolo: setup podman-self (Podman, as you; bridged) - from --setup | Jail: yolo-fork-131d910db0c91e11-0a3a29d5-podman-self | Runtime: podman
+Your packs set up the following for this launch:
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-automode: git+https://github.com/czottmann/pi-automode?ref=main + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-automode, following release, built by recipe 4f15acfc9f90 (`yolo pack status mschulkind-oss/matt-pi/pi-automode` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-background-tasks: git+https://github.com/Jawfish/pi-background-tasks?ref=main + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-background-tasks, following head, built by recipe b5bea41b6c62 (`yolo pack status mschulkind-oss/matt-pi/pi-background-tasks` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-extensions: git+https://github.com/yofriadi/pi-extensions?ref=master + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-extensions, following head, built by recipe b5bea41b6c62 (`yolo pack status mschulkind-oss/matt-pi/pi-extensions` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-manage-todo-list: git+https://github.com/tintinweb/pi-manage-todo-list?ref=master + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-manage-todo-list, following release, built by recipe b5bea41b6c62 (`yolo pack status mschulkind-oss/matt-pi/pi-manage-todo-list` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-session-search: git+https://github.com/samfoy/pi-session-search?ref=main + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-session-search, following release, built by recipe 95bb13ab1266 (`yolo pack status mschulkind-oss/matt-pi/pi-session-search` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-subagents: git+https://github.com/nicobailon/pi-subagents?ref=main + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-subagents, following release, built by recipe 76912781d4b5 (`yolo pack status mschulkind-oss/matt-pi/pi-subagents` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: RUNS a program built from source, INSIDE THE JAIL (not on your machine), as pi (fork of pi): git+https://github.com/earendil-works/pi?ref=main + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi, following release, built by recipe 0e3147838cbe (`yolo pack status mschulkind-oss/matt-pi/pi` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is used only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, as an npm agent's release does.  [program]
+  mschulkind-oss/matt-pi: program pi-profiler pack tree: yolo-packs/pi-profiler/src, built by recipe c757751c4955 (`yolo pack status mschulkind-oss/matt-pi/pi-profiler` prints its build line)  [program]
+This build runs sealed. 2 pack env vars and 2 host reads declared by pi are withheld, as are 2 of your mise_tools. A build gets no credentials or host files. A build fetches any tool it needs itself.
+A background yolo process keeps this jail's container running until the last session quits. Its log: /Users/matt/.local/share/yolo-jail/logs/jail-keeper-yolo-fork-131d910db0c91e11-0a3a29d5-podman-self.log
+Started the background yolo process (pid 77697).
+Boot step reconcile installed programs…
+Boot step reconcile installed programs: done (1.3s)
+Trusting 1 certificate authority from this Mac's System keychain: <the MDM vendor CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /home/agent/.yolo-ca-bundle.crt, the image's public roots plus it; NODE_EXTRA_CA_CERTS names /home/agent/.config/yolo-extra-ca.pem, so Node adds it.
+  cgroup delegate: not available (no host daemon socket)
+image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+📦 Provisioning tools...
+  ↳ mise install
+  ↳ bootstrap
+  ↳ a capture or build jail: its command is the install, so nothing is installed ahead of it
+⚡ Executing: yolo internal capture-run --out=/workspace/out --surface-root-of=/workspace --scan-content-refs --line-status=/workspace/line-status -- env YOLO_BYPASS_SHIMS=1 TMPDIR=/workspace/tmp bash -c '{ cat /etc/yolo-jail-image-identity 2>/dev/null; printf '"'"' node %s npm %s'"'"' "$(/bin/node --version 2>/dev/null)" "$(/bin/npm --version 2>/dev/null)"; } > /workspace/toolchain || true
+export PATH=/bin:/usr/bin:"$PATH"
+cd /workspace/src && (
+npm ci --prefer-offline --legacy-peer-deps --ignore-scripts --no-audit --no-fund && npm run build:pkg && npm prune --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund && cp -a dist-pkg/. . && rm -rf dist-pkg
+) && mkdir -p "$HOME"/.local/share/yolo-tree && cp -a /workspace/src "$HOME"/.local/share/yolo-tree/pi-subagents'
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+
+added 130 packages in 17s
+
+> pi-subagents@0.90.0 build:pkg
+> node scripts/build-package.mjs
+
+node:internal/errors:986
+  const err = new Error(message);
+              ^
+
+Error: Command failed: /nix/store/k7x9zjfswh8wl545sysks71sglgr3d9x-nodejs-slim-24.22.3/bin/node /workspace/src/node_modules/typescript/bin/tsc -p /workspace/src/tsconfig.build.json
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:943:11)
+    at execFileSync (node:child_process:979:15)
+    at file:///workspace/src/scripts/build-package.mjs:41:1
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  status: null,
+  signal: 'SIGKILL',
+  output: [ null, null, null ],
+  pid: 222,
+  stdout: null,
+  stderr: null
+}
+
+Node.js v24.22.3
+capture-run: capture: installer env failed, so nothing was captured: exit status 1
+  12:25:35.479 The last session of yolo-fork-131d910db0c91e11-0a3a29d5-podman-self quit. Ending the jail.
+  12:25:35.965 The background yolo process is done.
+yolo: timings recorded in /Users/matt/.local/share/yolo-jail/logs/build-jail-fork-131d910db0c91e11.log (--timing prints them)

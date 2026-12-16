@@ -1,0 +1,33 @@
+yolo-jail 0.22.0+53.gcd75d09d9c7c | darwin/arm64 | host
+mschulkind-oss/tillr  origin main 10cbc449 (no local clone at ~/code/tillr — git clone https://github.com/mschulkind-oss/tillr ~/code/tillr)
+mschulkind-oss/flapboard  origin main 7d010b5a (clone is 123 behind origin and clean — git -C ~/code/flapboard pull)
+mschulkind-oss/goldfish  origin main 8297ba5d (no local clone at ~/code/goldfish — git clone https://github.com/mschulkind-oss/goldfish ~/code/goldfish)
+Staging packs…
+Staging packs: done (5.9s)
+Forks this launch:
+  fork mschulkind-oss/matt-pi: pi (in place of pack pi's) is a patched fork of git+https://github.com/earendil-works/pi?ref=main + patch branch patch/pi@054ad76e of ssh://git@github.com/mschulkind-oss/matt-pi, at v1.10.0 (23b38e60)
+This launch uses these patched extensions:
+  extension mschulkind-oss/matt-pi/pi-subagents: ~/.pi/agent/yolo-patched/pi-subagents, a patched extension of git+https://github.com/nicobailon/pi-subagents?ref=main + patch branch patch/pi-subagents@c563e78f of ssh://git@github.com/mschulkind-oss/matt-pi, at v0.90.0 (f8248a7d)
+  extension mschulkind-oss/matt-pi/pi-background-tasks: ~/.pi/agent/yolo-patched/pi-background-tasks, a patched extension of git+https://github.com/Jawfish/pi-background-tasks?ref=main + patch branch patch/pi-background-tasks@34d76b36 of ssh://git@github.com/mschulkind-oss/matt-pi, at 89997e2f
+  extension mschulkind-oss/matt-pi/pi-manage-todo-list: ~/.pi/agent/yolo-patched/pi-manage-todo-list, a patched extension of git+https://github.com/tintinweb/pi-manage-todo-list?ref=master + patch branch patch/pi-manage-todo-list@180b5ce6 of ssh://git@github.com/mschulkind-oss/matt-pi, at 2eb22d3b
+  extension mschulkind-oss/matt-pi/pi-automode: ~/.pi/agent/yolo-patched/pi-automode, a patched extension of git+https://github.com/czottmann/pi-automode?ref=main + patch branch patch/pi-automode@1832a743 of ssh://git@github.com/mschulkind-oss/matt-pi — not built or mounted in a jail: the list entry that loads it is in a guarded posture list, which reaches the host alone — `yolo host apply --assert` installs it there
+  extension mschulkind-oss/matt-pi/pi-extensions: ~/.pi/agent/yolo-patched/pi-extensions, a patched extension of git+https://github.com/yofriadi/pi-extensions?ref=master + patch branch patch/pi-extensions@d90c43eb of ssh://git@github.com/mschulkind-oss/matt-pi, at 4e076141
+  extension mschulkind-oss/matt-pi/pi-session-search: ~/.pi/agent/yolo-patched/pi-session-search, a patched extension of git+https://github.com/samfoy/pi-session-search?ref=main + patch branch patch/pi-session-search@40b42c52 of ssh://git@github.com/mschulkind-oss/matt-pi, at v1.6.1 (727d18d2)
+dotenv file not found, skipping: ~/.config/yolo-jail/secrets.env (resolved to /Users/matt/.config/yolo-jail/secrets.env)
+copilot-auth: not logged in on the host; pi will keep using auth.json until you run `yolo copilot-auth import` (or `yolo copilot-auth login`).
+yolo: launch.channel took 1.354s
+This jail shares the host's network, so the host's loopback services are reachable from it; agent autonomy stays on, because what confines the agent is the filesystem boundary, which a shared network does not remove.
+yolo: launch.jail_daemons took 1.537s
+yolo: launch.prepare_fresh_skills.stage took 2.472s
+  skills from bmad-code-org/BMAD-METHOD @ 6f79ae3: 1 of 12 (bmad-advanced-elicitation); repository readable as data; 1 executable files in it
+  skills from obra/superpowers @ 22f0b46: 1 of 15 (brainstorming); repository readable as data; 60 executable files in it
+yolo: launch.prepare_fresh_skills took 4.324s
+loophole flapboard: confined shell client env FLAPBOARD_URL, FLAPBOARD_TOKEN (local caller capability; only while granted and served)
+loophole flapboard: HTTP/SSE auth-proxy targeting http://<flapboard hub> with broad coarse-ceiling access (unrestricted routes; methods GET, HEAD, POST, PATCH, PUT, DELETE; OQ-HP2)
+yolo: preparation.copy_install took 1.253s
+yolo: preparation.copy_install took 1.227s
+yolo: preparation.copy_install took 1.501s
+fork mschulkind-oss/matt-pi/pi: the next-launch update is recorded. It is ready for later launches, not for this running jail. Run yolo pack prepare status mschulkind-oss/matt-pi/pi to see progress (log /Users/matt/.local/share/yolo-jail/logs/background-advance.log)
+The next-launch update is recorded. The background builder prepares it without changing this jail. Run yolo pack prepare status to see progress (log /Users/matt/.local/share/yolo-jail/logs/background-advance.log).
+yolo: launch.fork_builds took 1.903s
+Refusing to launch: `seatbelt-self` is running for this workspace and shares its home with `seatbelt-yolo-account`. Stop it with `yolo stop --setup seatbelt-self`, then launch again.

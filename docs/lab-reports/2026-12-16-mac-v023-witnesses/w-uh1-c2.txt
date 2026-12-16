@@ -1,0 +1,132 @@
+yolo-jail 0.22.0+53.gcd75d09d9c7c | darwin/arm64 | host
+yolo: launch.probe.config took 1.073s
+Flake source: /Users/matt/.local/share/yolo-jail/flake-bundles/20261216T163318Z-51091 (flake bundle staged by `just install`)
+mschulkind-oss/tillr  origin main 10cbc449 (no local clone at ~/code/tillr — git clone https://github.com/mschulkind-oss/tillr ~/code/tillr)
+mschulkind-oss/flapboard  origin main 7d010b5a (clone is 123 behind origin and clean — git -C ~/code/flapboard pull)
+mschulkind-oss/goldfish  origin main 8297ba5d (no local clone at ~/code/goldfish — git clone https://github.com/mschulkind-oss/goldfish ~/code/goldfish)
+Forks this launch:
+  fork mschulkind-oss/matt-pi: pi (in place of pack pi's) is a patched fork of git+https://github.com/earendil-works/pi?ref=main + patch branch patch/pi@054ad76e of ssh://git@github.com/mschulkind-oss/matt-pi, at v1.10.0 (23b38e60)
+This launch uses these patched extensions:
+  extension mschulkind-oss/matt-pi/pi-subagents: ~/.pi/agent/yolo-patched/pi-subagents, a patched extension of git+https://github.com/nicobailon/pi-subagents?ref=main + patch branch patch/pi-subagents@c563e78f of ssh://git@github.com/mschulkind-oss/matt-pi, at v0.90.0 (f8248a7d)
+  extension mschulkind-oss/matt-pi/pi-background-tasks: ~/.pi/agent/yolo-patched/pi-background-tasks, a patched extension of git+https://github.com/Jawfish/pi-background-tasks?ref=main + patch branch patch/pi-background-tasks@34d76b36 of ssh://git@github.com/mschulkind-oss/matt-pi, at 89997e2f
+  extension mschulkind-oss/matt-pi/pi-manage-todo-list: ~/.pi/agent/yolo-patched/pi-manage-todo-list, a patched extension of git+https://github.com/tintinweb/pi-manage-todo-list?ref=master + patch branch patch/pi-manage-todo-list@180b5ce6 of ssh://git@github.com/mschulkind-oss/matt-pi, at 2eb22d3b
+  extension mschulkind-oss/matt-pi/pi-automode: ~/.pi/agent/yolo-patched/pi-automode, a patched extension of git+https://github.com/czottmann/pi-automode?ref=main + patch branch patch/pi-automode@1832a743 of ssh://git@github.com/mschulkind-oss/matt-pi — not built or mounted in a jail: the list entry that loads it is in a guarded posture list, which reaches the host alone — `yolo host apply --assert` installs it there
+  extension mschulkind-oss/matt-pi/pi-extensions: ~/.pi/agent/yolo-patched/pi-extensions, a patched extension of git+https://github.com/yofriadi/pi-extensions?ref=master + patch branch patch/pi-extensions@d90c43eb of ssh://git@github.com/mschulkind-oss/matt-pi, at 4e076141
+  extension mschulkind-oss/matt-pi/pi-session-search: ~/.pi/agent/yolo-patched/pi-session-search, a patched extension of git+https://github.com/samfoy/pi-session-search?ref=main + patch branch patch/pi-session-search@40b42c52 of ssh://git@github.com/mschulkind-oss/matt-pi, at v1.6.1 (727d18d2)
+dotenv file not found, skipping: ~/.config/yolo-jail/secrets.env (resolved to /Users/matt/.config/yolo-jail/secrets.env)
+
+⚠  Loophole grants changed since last run; --accept-config-changes records it as approved:
+
+Host access this project gets:
+  + mschulkind-oss/flapboard: read Flapboard data (from your user config, for every project)
+
+mschulkind-oss/flapboard grants: 1 added, 0 removed
+Workspace config: no change.
+yolo: launch.materialize_packs took 5.516s
+yolo: launch.prepare_fresh_skills.stage took 1.003s
+  skills from bmad-code-org/BMAD-METHOD @ 6f79ae3: 1 of 12 (bmad-advanced-elicitation); repository readable as data; 1 executable files in it
+  skills from obra/superpowers @ 22f0b46: 1 of 15 (brainstorming); repository readable as data; 60 executable files in it
+yolo: launch.prepare_fresh_skills took 1.369s
+loophole flapboard: confined shell client env FLAPBOARD_URL, FLAPBOARD_TOKEN (local caller capability; only while granted and served)
+loophole flapboard: HTTP/SSE auth-proxy targeting http://<flapboard hub> with broad coarse-ceiling access (unrestricted routes; methods GET, HEAD, POST, PATCH, PUT, DELETE; OQ-HP2)
+yolo cannot reuse saved copies here (install.nix: changes the runtime variant beyond the base image identity), so it installs the programs the normal way.
+yolo: preparation.copy_install took 1.265s
+yolo: preparation.check took 1.329s
+yolo: preparation.check took 1.343s
+build extension mschulkind-oss/matt-pi/pi-subagents: v0.90.0 (f8248a7d) + patch branch patch/pi-subagents@c563e78f, the good build v0.90.0 (f8248a7d) being gone from the capture store; log: .yolo/logs/build-mschulkind-oss--matt-pi--pi-subagents-a73a6b67.log
+  isolated: no credential, no host file, no env_sources, and a bridged network, never the host's; it runs, then copies the checkout: npm ci --prefer-offline --legacy-peer-deps --ignore-scripts --no-audit --no-fund && npm run build:pkg && npm prune --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund && cp -a dist-pkg/. . && rm -rf dist-pkg
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (building), pi-subagents (booting build jail) (2s)
+build fork mschulkind-oss/matt-pi/pi: v1.10.0 (23b38e60) + patch branch patch/pi@054ad76e, the good build v1.10.0 (23b38e60) being gone from the capture store; log: .yolo/logs/build-mschulkind-oss--matt-pi--pi-231bf31e.log
+  isolated: no credential, no host file, no env_sources, and a bridged network, never the host's; it runs: npm ci --ignore-scripts --no-audit --no-fund && node scripts/fork-build.mjs
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (booting build jail), pi-subagents (booting build jail) (17s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (booting build jail), pi-subagents (booting build jail) (32s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (booting build jail), pi-subagents (booting build jail) (48s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (building), pi-subagents (building) (1m04s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (building), pi-subagents (building) (1m19s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (building), pi-subagents (building) (1m35s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (1m51s)
+Building fork mschulkind-oss/matt-pi/pi: failed (1m57s)
+  its last 20 lines:
+      path: 'dist/providers/data',
+      syscall: 'cp'
+    }
+    Node.js v24.22.3
+    npm error Lifecycle script `build:offline` failed with error:
+    npm error code 1
+    npm error path /workspace/src/packages/ai
+    npm error workspace @earendil-works/pi-ai@1.10.0
+    npm error location /workspace/src/packages/ai
+    npm error command failed
+    npm error command sh -c npm run check:model-data && tsc -p tsconfig.build.json && node ../../scripts/package-files.mjs clean dist/providers/data && node ../../scripts/package-files.mjs copy src/providers/data dist/providers
+        at ChildProcess.<anonymous> (file:///workspace/src/scripts/parallel-build.mjs:52:11)
+        at ChildProcess.emit (node:events:514:28)
+        at maybeClose (node:internal/child_process:1172:16)
+        at ChildProcess._handle.onexit (node:internal/child_process:335:5)
+    Node.js v24.22.3
+    capture-run: capture: installer env failed, so nothing was captured: exit status 1
+      12:25:49.972 The last session of yolo-fork-f69a53aeb78ee965-c4b803a1-podman-self quit. Ending the jail.
+      12:25:50.376 The background yolo process is done.
+    yolo: timings recorded in /Users/matt/.local/share/yolo-jail/logs/build-jail-fork-f69a53aeb78ee965.log (--timing prints them)
+  its whole output: /Users/Shared/yolo/uh-v023/.yolo/logs/build-mschulkind-oss--matt-pi--pi-231bf31e.log, and in /Users/Shared/yolo/uh-v023/.yolo/logs/launch.log
+Building extension mschulkind-oss/matt-pi/pi-subagents: failed (1m41s)
+  its last 20 lines:
+        at genericNodeError (node:internal/errors:986:15)
+        at wrappedFn (node:internal/errors:540:14)
+        at checkExecSyncError (node:child_process:943:11)
+        at execFileSync (node:child_process:979:15)
+        at file:///workspace/src/scripts/build-package.mjs:41:1
+        at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+        at async node:internal/modules/esm/loader:647:26
+        at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+      status: null,
+      signal: 'SIGKILL',
+      output: [ null, null, null ],
+      pid: 222,
+      stdout: null,
+      stderr: null
+    }
+    Node.js v24.22.3
+    capture-run: capture: installer env failed, so nothing was captured: exit status 1
+      12:25:35.479 The last session of yolo-fork-131d910db0c91e11-0a3a29d5-podman-self quit. Ending the jail.
+      12:25:35.965 The background yolo process is done.
+    yolo: timings recorded in /Users/matt/.local/share/yolo-jail/logs/build-jail-fork-131d910db0c91e11.log (--timing prints them)
+  its whole output: /Users/Shared/yolo/uh-v023/.yolo/logs/build-mschulkind-oss--matt-pi--pi-subagents-a73a6b67.log, and in /Users/Shared/yolo/uh-v023/.yolo/logs/launch.log
+  [32m✓[0m [1mpi-profiler[0m  [2mreused[0m
+  [32m✓[0m [1magent-statusline[0m  [2mreused[0m
+  [32m✓[0m [1mtillr[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-bridge[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-drain[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-gate[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-item[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-land[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-loop[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-run[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-store[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-trace[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-view[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-watch[0m  [2mreused[0m
+  [32m✓[0m [1mstatemap[0m  [2mreused[0m
+  [32m✓[0m [1mflapboard[0m  [2mreused[0m
+  [32m✓[0m [1mgoldfish[0m  [2mreused[0m
+  [32m✓[0m [1mpi-background-tasks[0m  [2mreused[0m
+  [32m✓[0m [1mpi-manage-todo-list[0m  [2mreused[0m
+  [32m✓[0m [1mpi-extensions[0m  [2mreused[0m
+  [32m✓[0m [1mpi-session-search[0m  [2mreused[0m
+[1mBuilds:[0m 21 reused, 2 failed  [2m(2m00s)[0m
+fork mschulkind-oss/matt-pi/pi: the next-launch update is recorded. It is ready for later launches, not for this running jail. Run yolo pack prepare status mschulkind-oss/matt-pi/pi to see progress (log /Users/matt/.local/share/yolo-jail/logs/background-advance.log)
+The next-launch update is recorded. The background builder prepares it without changing this jail. Run yolo pack prepare status to see progress (log /Users/matt/.local/share/yolo-jail/logs/background-advance.log).
+ERROR: 1 selected patched fork and 1 patched extension pack pi loads have no build on this machine
+  fork mschulkind-oss/matt-pi/pi's build of v1.10.0 (23b38e60) failed on the host (the build line ran and failed with exit status 1; its log: /Users/Shared/yolo/uh-v023/.yolo/logs/build-mschulkind-oss--matt-pi--pi-231bf31e.log)
+  extension mschulkind-oss/matt-pi/pi-subagents's build of v0.90.0 (f8248a7d) failed on the host (the build line ran and failed with exit status 1; its log: /Users/Shared/yolo/uh-v023/.yolo/logs/build-mschulkind-oss--matt-pi--pi-subagents-a73a6b67.log)
+
+Retry:
+  yolo capture pi
+  yolo capture mschulkind-oss/matt-pi/pi-subagents
+
+Start anyway:
+  YOLO_SKIP_PATCHES=mschulkind-oss/matt-pi/pi,mschulkind-oss/matt-pi/pi-subagents yolo    run upstream without the patches
+  YOLO_SKIP_EXTENSIONS=mschulkind-oss/matt-pi/pi-subagents yolo                           start pi without it
+  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo                                                      start without it
+real 135.99
+user 14.59
+sys 59.62

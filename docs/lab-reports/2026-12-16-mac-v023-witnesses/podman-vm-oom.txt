@@ -1,0 +1,6 @@
+Dec 16 12:25:35 ip-192-168-127-2.ec2.internal kernel: npm ci invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=200
+Dec 16 12:25:35 ip-192-168-127-2.ec2.internal kernel: oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=user.slice,mems_allowed=0,global_oom,task_memcg=/user.slice/user-501.slice/user@501.service/user.slice/libpod-57e17ceb841962d2db85a0b2f7ac2c8cf5297ae83acc8fd13fe8f41681ad8b18.scope/container,task=MainThread,pid=5491,uid=501
+Dec 16 12:25:35 ip-192-168-127-2.ec2.internal kernel: Out of memory: Killed process 5491 (MainThread) total-vm:1827984kB, anon-rss:731212kB, file-rss:88kB, shmem-rss:0kB, UID:501 pgtables:11588kB oom_score_adj:200
+               total        used        free      shared  buff/cache   available
+Mem:            1940         386        1131           0         506        1553
+Swap:              0           0           0

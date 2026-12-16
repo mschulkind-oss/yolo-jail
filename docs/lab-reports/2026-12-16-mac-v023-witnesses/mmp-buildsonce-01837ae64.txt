@@ -1,0 +1,216 @@
+2026/12/16 12:20:05 [integration] this run's yolo state dir: /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/yolo-integration-store-2200475628/yolo-jail (shares cache, embedded-packs, stores, and the machine-wide entries of build, locks, with /Users/matt/.local/share/yolo-jail)
+2026/12/16 12:20:05 [integration] this run's isolated trace store: /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/yolo-integration-traces-3899250901
+2026/12/16 12:20:05 [integration] cross-run lock: /tmp/yolo-integration-501.lock (shared per test, exclusive for tests that take machine state over — machinelock_test.go)
+2026/12/16 12:20:07 [integration] yolo-jail:latest matches this source tree (sha256:c921f17d510b165eb32357506872a6552252d11b726f0c0fdb1989ae8cd40d22)
+2026/12/16 12:20:14 [integration] warmed the jail in 7s on darwin — one-time container costs are paid here, outside any test's timing
+=== RUN   TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange
+=== RUN   TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange/account
+    macosuserprograms_test.go:154: the first launch (account):
+        yolo: setup seatbelt-yolo-account (Seatbelt, deny-by-default, as the yolo account; shares the Mac's network) - from YOLO_SETUP
+        Building the sandbox's tools with nix… checking package availability
+        Building the sandbox's tools with nix: done (2.4s)
+        nix: the host's client (/nix/store/d8i6acpk5zs4a0jfyj1m9mh6nqj8sim3-nix-2.34.7/bin) is on the sandbox PATH, as a daemon client.
+        Fonts in the sandbox: FONTCONFIG_FILE names /Users/Shared/yolo-staged/env/yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.5c1f7dfd8cbf3614.fonts.conf, listing this Mac's font folders and the tool profile's share/fonts.
+        Setting up the sandbox (Seatbelt profile + bootstrap).
+        sandbox: Seatbelt profile /Users/Shared/yolo-staged/profile-yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.5c1f7dfd8cbf3614.sb (deny-default, 542 lines) (--verbose prints it in full)
+        yolo-jail macos-user bootstrap ok
+        x-1-account
+        yolo-jail 0.22.0+58.g01837ae64dab | darwin/arm64 | host
+        Deprecated config format: yolo now uses TOML, and these files are still JSONC: /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/.config/yolo-jail/config.jsonc, /Users/Shared/yolo/yolo-it-30672867/yolo-jail.jsonc
+          Preview:      yolo config migrate --dry-run
+          Stop asking:  add "convert_later": true to /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/.config/yolo-jail/config.jsonc
+        This jail shares the host's network, so the host's loopback services are reachable from it; agent autonomy stays on, because what confines the agent is the filesystem boundary, which a shared network does not remove.
+        program builds  1 program from a pack's own tree, never built from this content on this machine — each is built once now, and every later launch with the same tree uses that build
+        build program mupacktree/mupacktree-x (built from its pack's tree): pack mupacktree's tools/x at tree digest 04ecbda8, no prior build exists in the capture store for (mupacktree-x, darwin/arm64, pack:mupacktree/tools/x); log: .yolo/logs/build-mupacktree--mupacktree-x-034b84a0.log
+          isolated: no credential, no host file, no env_sources, and this Mac's own network, so what this Mac reaches, the build reaches; it copies tools/x into ~/.local/lib/yolo-programs/mupacktree-x, runs there: printf '#!/bin/sh\necho x-%s\n' "$(cat VERSION)" > x, and links ~/.local/bin/mupacktree-x to x
+          Builds: 0/1 done — mupacktree-x (booting build jail) (2s)
+        built program mupacktree/mupacktree-x (built from its pack's tree) at tree digest 04ecbda8; this jail runs it — store key 85b69a790fcd8e03, 8 paths, 37 B (4.8s)
+        [1mBuilds:[0m 1 built  [2m(4.8s)[0m
+        yolo host: installing mupacktree-x for yolo host (not installed yet): pack mupacktree's build of its own tree (tools/x)
+        yolo host: installed mupacktree-x from pack mupacktree's tools/x at tree digest 04ecbda8 (85b69a790fcd8e03)
+        yolo host: installed mupacktree-x tree 04ecbda8 → /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/.local/share/yolo-jail/host-floor/bin/mupacktree-x
+        2026-12-16T12:20:20.165-05:00 listening on 127.0.0.1:52362, advertising 127.0.0.1:52362 to the jail (caller-supplied) — cert-pinned, token-authenticated -> /private/tmp/yolo-host-services-0bbb296a-3290579523/pack-upgrade.endpoint
+        Warning: yolo wrote the jail's copy of your preflight config as JSONC because The jail got your config in the old format, because the new format cannot hold some of its values yet: inherited user scope:1:21: config.packs[0].source: unknown TOML config key "packs[*].source". Your own config files were not changed.
+        Your packs set up the following for this launch:
+          mupacktree: program mupacktree-x pack tree: tools/x, built by recipe 287216b3fc07 (`yolo pack status mupacktree/mupacktree-x` prints its build line)  [program]
+        image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+        Note: could not read your login keychain (no login keychain at /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/Library/Keychains/login.keychain-db), so a certificate authority you trusted only there is not trusted in the sandbox this launch; the ones in this Mac's System keychain are still trusted. If the keychain is locked, unlock it (`security unlock-keychain`) and launch again.
+        Trusting 1 certificate authority from this Mac's System keychain: <the MDM vendor CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /Users/Shared/yolo-staged/env/yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.5c1f7dfd8cbf3614.ca-bundle.crt, the tool profile's public roots plus it. NODE_EXTRA_CA_CERTS names /Users/Shared/yolo-staged/env/yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.5c1f7dfd8cbf3614.extra-ca.pem, which holds only these. 5 more certificate authorities in this Mac's System keychain were left out: expired, not for TLS servers, or not trusted by macOS for TLS.
+        The agent runs as a separate account, so GODEBUG sets x509sslcertoverrideplatform=1: a Go program built with Go 1.27 or later, such as gh, verifies against that bundle and so trusts the same certificate authority.
+        bash: /etc/profile: Operation not permitted
+          Unpacked mupacktree-x from fork build 85b69a790fcd8e03 (commit 04ecbda8abddc2c2af3df12b38b96d7cce2c49077a2e1713626649f2e7ef795a) by reflink (2 files, 37 B).
+        
+        new store entries: [85b69a790fcd8e03]
+    macosuserprograms_test.go:161: the launch after the edit (account):
+        yolo: setup seatbelt-yolo-account (Seatbelt, deny-by-default, as the yolo account; shares the Mac's network) - from YOLO_SETUP
+        nix: the host's client (/nix/store/d8i6acpk5zs4a0jfyj1m9mh6nqj8sim3-nix-2.34.7/bin) is on the sandbox PATH, as a daemon client.
+        Fonts in the sandbox: FONTCONFIG_FILE names /Users/Shared/yolo-staged/env/yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.535e0ce4fe6486fe.fonts.conf, listing this Mac's font folders and the tool profile's share/fonts.
+        Setting up the sandbox (Seatbelt profile + bootstrap).
+        sandbox: Seatbelt profile /Users/Shared/yolo-staged/profile-yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.535e0ce4fe6486fe.sb (deny-default, 542 lines) (--verbose prints it in full)
+        yolo-jail macos-user bootstrap ok
+        x-2-account
+        yolo-jail 0.22.0+58.g01837ae64dab | darwin/arm64 | host
+        Deprecated config format: yolo now uses TOML, and these files are still JSONC: /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/.config/yolo-jail/config.jsonc, /Users/Shared/yolo/yolo-it-30672867/yolo-jail.jsonc
+          Preview:      yolo config migrate --dry-run
+          Stop asking:  add "convert_later": true to /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/.config/yolo-jail/config.jsonc
+        This jail shares the host's network, so the host's loopback services are reachable from it; agent autonomy stays on, because what confines the agent is the filesystem boundary, which a shared network does not remove.
+        program builds  1 program from a pack's own tree, never built from this content on this machine — each is built once now, and every later launch with the same tree uses that build
+        build program mupacktree/mupacktree-x (built from its pack's tree): pack mupacktree's tools/x at tree digest 424a9fa7, tree digest changed (04ecbda8 -> 424a9fa7); log: .yolo/logs/build-mupacktree--mupacktree-x-034b84a0.log
+          isolated: no credential, no host file, no env_sources, and this Mac's own network, so what this Mac reaches, the build reaches; it copies tools/x into ~/.local/lib/yolo-programs/mupacktree-x, runs there: printf '#!/bin/sh\necho x-%s\n' "$(cat VERSION)" > x, and links ~/.local/bin/mupacktree-x to x
+          Builds: 0/1 done — mupacktree-x (booting build jail) (2s)
+        built program mupacktree/mupacktree-x (built from its pack's tree) at tree digest 424a9fa7; this jail runs it — store key 6597278fb72aba1d, 8 paths, 37 B (4.6s)
+        [1mBuilds:[0m 1 built  [2m(4.6s)[0m
+        yolo host: installing mupacktree-x for yolo host (pack mupacktree's tools/x changed: it is now pack mupacktree's tools/x at tree digest 424a9fa7 (installed: tree 04ecbda8)): pack mupacktree's build of its own tree (tools/x)
+        yolo host: installed mupacktree-x from pack mupacktree's tools/x at tree digest 424a9fa7 (6597278fb72aba1d)
+        yolo host: installed mupacktree-x tree 424a9fa7 → /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/.local/share/yolo-jail/host-floor/bin/mupacktree-x
+        2026-12-16T12:20:30.723-05:00 listening on 127.0.0.1:52368, advertising 127.0.0.1:52368 to the jail (caller-supplied) — cert-pinned, token-authenticated -> /private/tmp/yolo-host-services-0bbb296a-4134324966/pack-upgrade.endpoint
+        Warning: yolo wrote the jail's copy of your preflight config as JSONC because The jail got your config in the old format, because the new format cannot hold some of its values yet: inherited user scope:1:21: config.packs[0].source: unknown TOML config key "packs[*].source". Your own config files were not changed.
+        Your packs set up the following for this launch:
+          mupacktree: program mupacktree-x pack tree: tools/x, built by recipe 287216b3fc07 (`yolo pack status mupacktree/mupacktree-x` prints its build line)  [program]
+        image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+        Note: could not read your login keychain (no login keychain at /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/Library/Keychains/login.keychain-db), so a certificate authority you trusted only there is not trusted in the sandbox this launch; the ones in this Mac's System keychain are still trusted. If the keychain is locked, unlock it (`security unlock-keychain`) and launch again.
+        Trusting 1 certificate authority from this Mac's System keychain: <the MDM vendor CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /Users/Shared/yolo-staged/env/yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.535e0ce4fe6486fe.ca-bundle.crt, the tool profile's public roots plus it. NODE_EXTRA_CA_CERTS names /Users/Shared/yolo-staged/env/yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.535e0ce4fe6486fe.extra-ca.pem, which holds only these. 5 more certificate authorities in this Mac's System keychain were left out: expired, not for TLS servers, or not trusted by macOS for TLS.
+        The agent runs as a separate account, so GODEBUG sets x509sslcertoverrideplatform=1: a Go program built with Go 1.27 or later, such as gh, verifies against that bundle and so trusts the same certificate authority.
+        bash: /etc/profile: Operation not permitted
+          Unpacked mupacktree-x from fork build 6597278fb72aba1d (commit 424a9fa775d5a3571873ff954c7b37991273a5d9769304c8ebc9424d84905f49) by reflink (2 files, 37 B).
+        
+        new store entries: [6597278fb72aba1d 85b69a790fcd8e03]
+    macosuserprograms_test.go:164: the launch with no change (account):
+        yolo: setup seatbelt-yolo-account (Seatbelt, deny-by-default, as the yolo account; shares the Mac's network) - from YOLO_SETUP
+        nix: the host's client (/nix/store/d8i6acpk5zs4a0jfyj1m9mh6nqj8sim3-nix-2.34.7/bin) is on the sandbox PATH, as a daemon client.
+        Fonts in the sandbox: FONTCONFIG_FILE names /Users/Shared/yolo-staged/env/yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.8024901bc29e5dc4.fonts.conf, listing this Mac's font folders and the tool profile's share/fonts.
+        Setting up the sandbox (Seatbelt profile + bootstrap).
+        sandbox: Seatbelt profile /Users/Shared/yolo-staged/profile-yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.8024901bc29e5dc4.sb (deny-default, 542 lines) (--verbose prints it in full)
+        yolo-jail macos-user bootstrap ok
+        x-2-account
+        yolo-jail 0.22.0+58.g01837ae64dab | darwin/arm64 | host
+        Deprecated config format: yolo now uses TOML, and these files are still JSONC: /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/.config/yolo-jail/config.jsonc, /Users/Shared/yolo/yolo-it-30672867/yolo-jail.jsonc
+          Preview:      yolo config migrate --dry-run
+          Stop asking:  add "convert_later": true to /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/.config/yolo-jail/config.jsonc
+        This jail shares the host's network, so the host's loopback services are reachable from it; agent autonomy stays on, because what confines the agent is the filesystem boundary, which a shared network does not remove.
+        2026-12-16T12:20:33.709-05:00 listening on 127.0.0.1:52372, advertising 127.0.0.1:52372 to the jail (caller-supplied) — cert-pinned, token-authenticated -> /private/tmp/yolo-host-services-0bbb296a-646941730/pack-upgrade.endpoint
+        Warning: yolo wrote the jail's copy of your preflight config as JSONC because The jail got your config in the old format, because the new format cannot hold some of its values yet: inherited user scope:1:21: config.packs[0].source: unknown TOML config key "packs[*].source". Your own config files were not changed.
+        Your packs set up the following for this launch:
+          mupacktree: program mupacktree-x pack tree: tools/x, built by recipe 287216b3fc07 (`yolo pack status mupacktree/mupacktree-x` prints its build line)  [program]
+        image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+        Note: could not read your login keychain (no login keychain at /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1752411066/003/Library/Keychains/login.keychain-db), so a certificate authority you trusted only there is not trusted in the sandbox this launch; the ones in this Mac's System keychain are still trusted. If the keychain is locked, unlock it (`security unlock-keychain`) and launch again.
+        Trusting 1 certificate authority from this Mac's System keychain: <the MDM vendor CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /Users/Shared/yolo-staged/env/yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.8024901bc29e5dc4.ca-bundle.crt, the tool profile's public roots plus it. NODE_EXTRA_CA_CERTS names /Users/Shared/yolo-staged/env/yolo-yolo-it-30672867-68d837a1-seatbelt-yolo-account.8024901bc29e5dc4.extra-ca.pem, which holds only these. 5 more certificate authorities in this Mac's System keychain were left out: expired, not for TLS servers, or not trusted by macOS for TLS.
+        The agent runs as a separate account, so GODEBUG sets x509sslcertoverrideplatform=1: a Go program built with Go 1.27 or later, such as gh, verifies against that bundle and so trusts the same certificate authority.
+        bash: /etc/profile: Operation not permitted
+        
+        new store entries: [6597278fb72aba1d 85b69a790fcd8e03]
+=== RUN   TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange/self
+    macosuserprograms_test.go:154: the first launch (self):
+        yolo: setup seatbelt-self (Seatbelt, deny-by-default, as you; shares the Mac's network) - from YOLO_SETUP
+        macos-user runs the agent as you (the seatbelt-self setup, experimental), with no second account, under the deny-by-default Seatbelt profile: it opens this workspace, the agent's own home in .yolo/setups/<setup>/home and the tools, and denies the rest of your files, your keychain and your other processes.
+        Building the sandbox's tools with nix… checking package availability
+        Building the sandbox's tools with nix: done (2.5s)
+        nix: the host's client (/nix/store/d8i6acpk5zs4a0jfyj1m9mh6nqj8sim3-nix-2.34.7/bin) is on the sandbox PATH, as a daemon client.
+        Fonts in the sandbox: FONTCONFIG_FILE names /Users/Shared/yolo-staged/env/yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.8ffcd1ba85f98ad4.fonts.conf, listing this Mac's font folders and the tool profile's share/fonts.
+        loopback: the sandbox reaches every port of your loopback, as a jail on the host network would
+        Setting up the sandbox (Seatbelt profile + bootstrap).
+        sandbox: Seatbelt profile /Users/Shared/yolo-staged/profile-yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.8ffcd1ba85f98ad4.sb (deny-default, 562 lines) (--verbose prints it in full)
+        yolo-jail macos-user bootstrap ok
+        x-1-self
+        yolo-jail 0.22.0+58.g01837ae64dab | darwin/arm64 | host
+        Deprecated config format: yolo now uses TOML, and these files are still JSONC: /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/.config/yolo-jail/config.jsonc, /Users/Shared/yolo/yolo-it-1494440614/yolo-jail.jsonc
+          Preview:      yolo config migrate --dry-run
+          Stop asking:  add "convert_later": true to /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/.config/yolo-jail/config.jsonc
+        This jail shares the host's network, so the host's loopback services are reachable from it; agent autonomy stays on, because what confines the agent is the filesystem boundary, which a shared network does not remove.
+        program builds  1 program from a pack's own tree, never built from this content on this machine — each is built once now, and every later launch with the same tree uses that build
+        build program mupacktree/mupacktree-x (built from its pack's tree): pack mupacktree's tools/x at tree digest c009f90e, tree digest changed (424a9fa7 -> c009f90e); log: .yolo/logs/build-mupacktree--mupacktree-x-034b84a0.log
+          isolated: no credential, no host file, no env_sources, and this Mac's own network, so what this Mac reaches, the build reaches; it copies tools/x into ~/.local/lib/yolo-programs/mupacktree-x, runs there: printf '#!/bin/sh\necho x-%s\n' "$(cat VERSION)" > x, and links ~/.local/bin/mupacktree-x to x
+          Builds: 0/1 done — mupacktree-x (booting build jail) (2s)
+        built program mupacktree/mupacktree-x (built from its pack's tree) at tree digest c009f90e; this jail runs it — store key f55474383d65d8d9, 8 paths, 31 B (4.5s)
+        [1mBuilds:[0m 1 built  [2m(4.5s)[0m
+        yolo host: installing mupacktree-x for yolo host (its installed files are gone): pack mupacktree's build of its own tree (tools/x)
+        yolo host: installed mupacktree-x from pack mupacktree's tools/x at tree digest c009f90e (f55474383d65d8d9)
+        yolo host: installed mupacktree-x tree c009f90e → /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/.local/share/yolo-jail/host-floor/bin/mupacktree-x
+        2026-12-16T12:20:40.871-05:00 listening on 127.0.0.1:52378, advertising 127.0.0.1:52378 to the jail (caller-supplied) — cert-pinned, token-authenticated -> /private/tmp/yolo-host-services-60a9e8e9-43632018/pack-upgrade.endpoint
+        Warning: yolo wrote the jail's copy of your preflight config as JSONC because The jail got your config in the old format, because the new format cannot hold some of its values yet: inherited user scope:1:21: config.packs[0].source: unknown TOML config key "packs[*].source". Your own config files were not changed.
+        Your packs set up the following for this launch:
+          mupacktree: program mupacktree-x pack tree: tools/x, built by recipe 287216b3fc07 (`yolo pack status mupacktree/mupacktree-x` prints its build line)  [program]
+        Host caches aliased (writable) — this jail shares these host stores instead of keeping second copies:
+          go: /Users/matt/.local/share/go/pkg/mod → /Users/Shared/yolo/yolo-it-1494440614/.yolo/setups/seatbelt-self/home/go/pkg/mod
+          cargo: /Users/matt/.cargo/registry → /Users/Shared/yolo/yolo-it-1494440614/.yolo/setups/seatbelt-self/home/.cargo/registry
+        image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+        Note: could not read your login keychain (no login keychain at /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/Library/Keychains/login.keychain-db), so a certificate authority you trusted only there is not trusted in the sandbox this launch; the ones in this Mac's System keychain are still trusted. If the keychain is locked, unlock it (`security unlock-keychain`) and launch again.
+        Trusting 1 certificate authority from this Mac's System keychain: <the MDM vendor CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /Users/Shared/yolo-staged/env/yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.8ffcd1ba85f98ad4.ca-bundle.crt, the tool profile's public roots plus it. NODE_EXTRA_CA_CERTS names /Users/Shared/yolo-staged/env/yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.8ffcd1ba85f98ad4.extra-ca.pem, which holds only these. 5 more certificate authorities in this Mac's System keychain were left out: expired, not for TLS servers, or not trusted by macOS for TLS.
+        bash: /etc/profile: Operation not permitted
+          Unpacked mupacktree-x from fork build f55474383d65d8d9 (commit c009f90ec89af0dc364f18ad094ee0951ee67b71f9f92fd149bb13e792399ba3) by reflink (2 files, 31 B).
+        
+        new store entries: [f55474383d65d8d9]
+    macosuserprograms_test.go:161: the launch after the edit (self):
+        yolo: setup seatbelt-self (Seatbelt, deny-by-default, as you; shares the Mac's network) - from YOLO_SETUP
+        macos-user runs the agent as you (the seatbelt-self setup, experimental), with no second account, under the deny-by-default Seatbelt profile: it opens this workspace, the agent's own home in .yolo/setups/<setup>/home and the tools, and denies the rest of your files, your keychain and your other processes.
+        nix: the host's client (/nix/store/d8i6acpk5zs4a0jfyj1m9mh6nqj8sim3-nix-2.34.7/bin) is on the sandbox PATH, as a daemon client.
+        Fonts in the sandbox: FONTCONFIG_FILE names /Users/Shared/yolo-staged/env/yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.8994c96d0c82cc66.fonts.conf, listing this Mac's font folders and the tool profile's share/fonts.
+        loopback: the sandbox reaches every port of your loopback, as a jail on the host network would
+        Setting up the sandbox (Seatbelt profile + bootstrap).
+        sandbox: Seatbelt profile /Users/Shared/yolo-staged/profile-yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.8994c96d0c82cc66.sb (deny-default, 562 lines) (--verbose prints it in full)
+        yolo-jail macos-user bootstrap ok
+        x-2-self
+        yolo-jail 0.22.0+58.g01837ae64dab | darwin/arm64 | host
+        Deprecated config format: yolo now uses TOML, and these files are still JSONC: /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/.config/yolo-jail/config.jsonc, /Users/Shared/yolo/yolo-it-1494440614/yolo-jail.jsonc
+          Preview:      yolo config migrate --dry-run
+          Stop asking:  add "convert_later": true to /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/.config/yolo-jail/config.jsonc
+        This jail shares the host's network, so the host's loopback services are reachable from it; agent autonomy stays on, because what confines the agent is the filesystem boundary, which a shared network does not remove.
+        program builds  1 program from a pack's own tree, never built from this content on this machine — each is built once now, and every later launch with the same tree uses that build
+        build program mupacktree/mupacktree-x (built from its pack's tree): pack mupacktree's tools/x at tree digest af99908f, tree digest changed (c009f90e -> af99908f); log: .yolo/logs/build-mupacktree--mupacktree-x-034b84a0.log
+          isolated: no credential, no host file, no env_sources, and this Mac's own network, so what this Mac reaches, the build reaches; it copies tools/x into ~/.local/lib/yolo-programs/mupacktree-x, runs there: printf '#!/bin/sh\necho x-%s\n' "$(cat VERSION)" > x, and links ~/.local/bin/mupacktree-x to x
+          Builds: 0/1 done — mupacktree-x (booting build jail) (2s)
+        built program mupacktree/mupacktree-x (built from its pack's tree) at tree digest af99908f; this jail runs it — store key 8411baa0af6cde6e, 8 paths, 31 B (4.5s)
+        [1mBuilds:[0m 1 built  [2m(4.5s)[0m
+        yolo host: installing mupacktree-x for yolo host (pack mupacktree's tools/x changed: it is now pack mupacktree's tools/x at tree digest af99908f (installed: tree c009f90e)): pack mupacktree's build of its own tree (tools/x)
+        yolo host: installed mupacktree-x from pack mupacktree's tools/x at tree digest af99908f (8411baa0af6cde6e)
+        yolo host: installed mupacktree-x tree af99908f → /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/.local/share/yolo-jail/host-floor/bin/mupacktree-x
+        2026-12-16T12:20:51.123-05:00 listening on 127.0.0.1:52384, advertising 127.0.0.1:52384 to the jail (caller-supplied) — cert-pinned, token-authenticated -> /private/tmp/yolo-host-services-60a9e8e9-1147017688/pack-upgrade.endpoint
+        Warning: yolo wrote the jail's copy of your preflight config as JSONC because The jail got your config in the old format, because the new format cannot hold some of its values yet: inherited user scope:1:21: config.packs[0].source: unknown TOML config key "packs[*].source". Your own config files were not changed.
+        Your packs set up the following for this launch:
+          mupacktree: program mupacktree-x pack tree: tools/x, built by recipe 287216b3fc07 (`yolo pack status mupacktree/mupacktree-x` prints its build line)  [program]
+        Host caches aliased (writable) — this jail shares these host stores instead of keeping second copies:
+          go: /Users/matt/.local/share/go/pkg/mod → /Users/Shared/yolo/yolo-it-1494440614/.yolo/setups/seatbelt-self/home/go/pkg/mod
+          cargo: /Users/matt/.cargo/registry → /Users/Shared/yolo/yolo-it-1494440614/.yolo/setups/seatbelt-self/home/.cargo/registry
+        image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+        Note: could not read your login keychain (no login keychain at /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/Library/Keychains/login.keychain-db), so a certificate authority you trusted only there is not trusted in the sandbox this launch; the ones in this Mac's System keychain are still trusted. If the keychain is locked, unlock it (`security unlock-keychain`) and launch again.
+        Trusting 1 certificate authority from this Mac's System keychain: <the MDM vendor CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /Users/Shared/yolo-staged/env/yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.8994c96d0c82cc66.ca-bundle.crt, the tool profile's public roots plus it. NODE_EXTRA_CA_CERTS names /Users/Shared/yolo-staged/env/yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.8994c96d0c82cc66.extra-ca.pem, which holds only these. 5 more certificate authorities in this Mac's System keychain were left out: expired, not for TLS servers, or not trusted by macOS for TLS.
+        bash: /etc/profile: Operation not permitted
+          Unpacked mupacktree-x from fork build 8411baa0af6cde6e (commit af99908f0519f5e9c3db13a6c2bc7f99a87a1a323afc6a35516316eec5a4cbe0) by reflink (2 files, 31 B).
+        
+        new store entries: [8411baa0af6cde6e f55474383d65d8d9]
+    macosuserprograms_test.go:164: the launch with no change (self):
+        yolo: setup seatbelt-self (Seatbelt, deny-by-default, as you; shares the Mac's network) - from YOLO_SETUP
+        macos-user runs the agent as you (the seatbelt-self setup, experimental), with no second account, under the deny-by-default Seatbelt profile: it opens this workspace, the agent's own home in .yolo/setups/<setup>/home and the tools, and denies the rest of your files, your keychain and your other processes.
+        nix: the host's client (/nix/store/d8i6acpk5zs4a0jfyj1m9mh6nqj8sim3-nix-2.34.7/bin) is on the sandbox PATH, as a daemon client.
+        Fonts in the sandbox: FONTCONFIG_FILE names /Users/Shared/yolo-staged/env/yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.7976f3711fe244f8.fonts.conf, listing this Mac's font folders and the tool profile's share/fonts.
+        loopback: the sandbox reaches every port of your loopback, as a jail on the host network would
+        Setting up the sandbox (Seatbelt profile + bootstrap).
+        sandbox: Seatbelt profile /Users/Shared/yolo-staged/profile-yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.7976f3711fe244f8.sb (deny-default, 562 lines) (--verbose prints it in full)
+        yolo-jail macos-user bootstrap ok
+        x-2-self
+        yolo-jail 0.22.0+58.g01837ae64dab | darwin/arm64 | host
+        Deprecated config format: yolo now uses TOML, and these files are still JSONC: /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/.config/yolo-jail/config.jsonc, /Users/Shared/yolo/yolo-it-1494440614/yolo-jail.jsonc
+          Preview:      yolo config migrate --dry-run
+          Stop asking:  add "convert_later": true to /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/.config/yolo-jail/config.jsonc
+        This jail shares the host's network, so the host's loopback services are reachable from it; agent autonomy stays on, because what confines the agent is the filesystem boundary, which a shared network does not remove.
+        2026-12-16T12:20:53.868-05:00 listening on 127.0.0.1:52388, advertising 127.0.0.1:52388 to the jail (caller-supplied) — cert-pinned, token-authenticated -> /private/tmp/yolo-host-services-60a9e8e9-3006005015/pack-upgrade.endpoint
+        Warning: yolo wrote the jail's copy of your preflight config as JSONC because The jail got your config in the old format, because the new format cannot hold some of its values yet: inherited user scope:1:21: config.packs[0].source: unknown TOML config key "packs[*].source". Your own config files were not changed.
+        Your packs set up the following for this launch:
+          mupacktree: program mupacktree-x pack tree: tools/x, built by recipe 287216b3fc07 (`yolo pack status mupacktree/mupacktree-x` prints its build line)  [program]
+        Host caches aliased (writable) — this jail shares these host stores instead of keeping second copies:
+          go: /Users/matt/.local/share/go/pkg/mod → /Users/Shared/yolo/yolo-it-1494440614/.yolo/setups/seatbelt-self/home/go/pkg/mod
+          cargo: /Users/matt/.cargo/registry → /Users/Shared/yolo/yolo-it-1494440614/.yolo/setups/seatbelt-self/home/.cargo/registry
+        image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+        Note: could not read your login keychain (no login keychain at /private/var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1818056717/003/Library/Keychains/login.keychain-db), so a certificate authority you trusted only there is not trusted in the sandbox this launch; the ones in this Mac's System keychain are still trusted. If the keychain is locked, unlock it (`security unlock-keychain`) and launch again.
+        Trusting 1 certificate authority from this Mac's System keychain: <the MDM vendor CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /Users/Shared/yolo-staged/env/yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.7976f3711fe244f8.ca-bundle.crt, the tool profile's public roots plus it. NODE_EXTRA_CA_CERTS names /Users/Shared/yolo-staged/env/yolo-yolo-it-1494440614-d759d5ae-seatbelt-self.7976f3711fe244f8.extra-ca.pem, which holds only these. 5 more certificate authorities in this Mac's System keychain were left out: expired, not for TLS servers, or not trusted by macOS for TLS.
+        bash: /etc/profile: Operation not permitted
+        
+        new store entries: [8411baa0af6cde6e f55474383d65d8d9]
+--- PASS: TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange (41.22s)
+    --- PASS: TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange/account (21.25s)
+    --- PASS: TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange/self (19.97s)
+PASS
+[integration] macos-user: executed=2 skipped=0
+  ran     TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange/account [launch]
+  ran     TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange/self [launch]
+ok  	github.com/mschulkind-oss/yolo-jail/integration	69.975s

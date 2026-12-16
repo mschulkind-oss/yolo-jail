@@ -1,0 +1,12 @@
+total 40
+drwxr-xr-x@ 11 matt  _yolojail    352 Dec 16 12:06 .
+drwxr-xr-x@ 28 matt  _yolojail    896 Dec 16 12:06 ..
+lrwxr-xr-x@  1 matt  _yolojail     47 Dec 16 12:03 .credentials.json -> ../.claude-shared-credentials/.credentials.json
+-rw-r--r--@  1 matt  _yolojail    636 Dec 16 12:06 claude.json
+-r--r--r--@  1 matt  _yolojail  10508 Dec 16 12:05 CLAUDE.md
+lrwxr-xr-x@  1 matt  _yolojail     31 Dec 16 12:06 history.jsonl -> jail-history/345430e95687.jsonl
+lrwxr-xr-x@  1 matt  _yolojail     45 Dec 16 12:04 jail-history -> ../../../../unified-home/.claude/jail-history
+drwxr-xr-x@  6 matt  _yolojail    192 Dec 16 12:03 mods
+lrwxr-xr-x@  1 matt  _yolojail     41 Dec 16 12:04 projects -> ../../../../unified-home/.claude/projects
+-rw-r--r--@  1 matt  _yolojail   2409 Dec 16 12:06 settings.json
+drwxr-xr-x@ 50 matt  _yolojail   1600 Dec 16 12:06 skills

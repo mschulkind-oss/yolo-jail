@@ -1,0 +1,317 @@
+yolo-jail 0.22.0+53.gcd75d09d9c7c | darwin/arm64 | host
+Flake source: /Users/matt/.local/share/yolo-jail/flake-bundles/20261216T163318Z-51091 (flake bundle staged by `just install`)
+yolo: launch.refresh_configured_packs took 1.093s
+mschulkind-oss/tillr  origin main 10cbc449 (no local clone at ~/code/tillr — git clone https://github.com/mschulkind-oss/tillr ~/code/tillr)
+mschulkind-oss/flapboard  origin main 7d010b5a (clone is 123 behind origin and clean — git -C ~/code/flapboard pull)
+mschulkind-oss/goldfish  origin main 8297ba5d (no local clone at ~/code/goldfish — git clone https://github.com/mschulkind-oss/goldfish ~/code/goldfish)
+Forks this launch:
+  fork mschulkind-oss/matt-pi: pi (in place of pack pi's) is a patched fork of git+https://github.com/earendil-works/pi?ref=main + patch branch patch/pi@054ad76e of ssh://git@github.com/mschulkind-oss/matt-pi, at v1.10.0 (23b38e60)
+This launch uses these patched extensions:
+  extension mschulkind-oss/matt-pi/pi-subagents: ~/.pi/agent/yolo-patched/pi-subagents, a patched extension of git+https://github.com/nicobailon/pi-subagents?ref=main + patch branch patch/pi-subagents@c563e78f of ssh://git@github.com/mschulkind-oss/matt-pi, at v0.90.0 (f8248a7d)
+  extension mschulkind-oss/matt-pi/pi-background-tasks: ~/.pi/agent/yolo-patched/pi-background-tasks, a patched extension of git+https://github.com/Jawfish/pi-background-tasks?ref=main + patch branch patch/pi-background-tasks@34d76b36 of ssh://git@github.com/mschulkind-oss/matt-pi, at 89997e2f
+  extension mschulkind-oss/matt-pi/pi-manage-todo-list: ~/.pi/agent/yolo-patched/pi-manage-todo-list, a patched extension of git+https://github.com/tintinweb/pi-manage-todo-list?ref=master + patch branch patch/pi-manage-todo-list@180b5ce6 of ssh://git@github.com/mschulkind-oss/matt-pi, at 2eb22d3b
+  extension mschulkind-oss/matt-pi/pi-automode: ~/.pi/agent/yolo-patched/pi-automode, a patched extension of git+https://github.com/czottmann/pi-automode?ref=main + patch branch patch/pi-automode@1832a743 of ssh://git@github.com/mschulkind-oss/matt-pi — not built or mounted in a jail: the list entry that loads it is in a guarded posture list, which reaches the host alone — `yolo host apply --assert` installs it there
+  extension mschulkind-oss/matt-pi/pi-extensions: ~/.pi/agent/yolo-patched/pi-extensions, a patched extension of git+https://github.com/yofriadi/pi-extensions?ref=master + patch branch patch/pi-extensions@d90c43eb of ssh://git@github.com/mschulkind-oss/matt-pi, at 4e076141
+  extension mschulkind-oss/matt-pi/pi-session-search: ~/.pi/agent/yolo-patched/pi-session-search, a patched extension of git+https://github.com/samfoy/pi-session-search?ref=main + patch branch patch/pi-session-search@40b42c52 of ssh://git@github.com/mschulkind-oss/matt-pi, at v1.6.1 (727d18d2)
+dotenv file not found, skipping: ~/.config/yolo-jail/secrets.env (resolved to /Users/matt/.config/yolo-jail/secrets.env)
+yolo: launch.materialize_packs took 5.706s
+yolo: launch.prepare_fresh_skills.stage took 1.004s
+  skills from bmad-code-org/BMAD-METHOD @ 6f79ae3: 1 of 12 (bmad-advanced-elicitation); repository readable as data; 1 executable files in it
+  skills from obra/superpowers @ 22f0b46: 1 of 15 (brainstorming); repository readable as data; 60 executable files in it
+yolo: launch.prepare_fresh_skills took 1.331s
+yolo cannot reuse saved copies here (install.nix: changes the runtime variant beyond the base image identity), so it installs the programs the normal way.
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (checking), pi-subagents (checking) (2s)
+build extension mschulkind-oss/matt-pi/pi-subagents: v0.90.0 (f8248a7d) + patch branch patch/pi-subagents@c563e78f, the good build v0.90.0 (f8248a7d) being gone from the capture store; log: .yolo/logs/build-mschulkind-oss--matt-pi--pi-subagents-a73a6b67.log
+  isolated: no credential, no host file, no env_sources, and a bridged network, never the host's; it runs, then copies the checkout: npm ci --prefer-offline --legacy-peer-deps --ignore-scripts --no-audit --no-fund && npm run build:pkg && npm prune --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund && cp -a dist-pkg/. . && rm -rf dist-pkg
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (checking), pi-subagents (booting build jail) (18s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (checking), pi-subagents (building) (33s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (checking), pi-subagents (building) (48s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (checking), pi-subagents (building) (1m03s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (checking), pi-subagents (building) (1m19s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (checking), pi-subagents (building) (1m34s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (checking), pi-subagents (building) (1m50s)
+  Builds: 21/23 done — mschulkind-oss/matt-pi/pi (checking), pi-subagents (building) (2m06s)
+build fork mschulkind-oss/matt-pi/pi: v1.10.0 (23b38e60) + patch branch patch/pi@054ad76e, the good build v1.10.0 (23b38e60) being gone from the capture store; log: .yolo/logs/build-mschulkind-oss--matt-pi--pi-231bf31e.log
+  isolated: no credential, no host file, no env_sources, and a bridged network, never the host's; it runs: npm ci --ignore-scripts --no-audit --no-fund && node scripts/fork-build.mjs
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (booting build jail) (2m21s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (booting build jail) (2m36s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (2m52s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (3m07s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (3m22s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (3m38s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (3m54s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (4m09s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (4m25s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (4m40s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (4m55s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (5m10s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (5m26s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (5m42s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (5m58s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (6m14s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (6m29s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (6m44s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (7m00s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (7m16s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (7m31s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (7m46s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (8m02s)
+  Builds: 22/23 done — mschulkind-oss/matt-pi/pi (building) (8m18s)
+Building fork mschulkind-oss/matt-pi/pi: failed (6m14s)
+  its last 20 lines:
+        at run (file:///workspace/src/scripts/fork-build.mjs:30:32)
+        at hydrateReleasedModelData (file:///workspace/src/scripts/fork-build.mjs:65:3)
+        at file:///workspace/src/scripts/fork-build.mjs:93:17
+        at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+        at async node:internal/modules/esm/loader:647:26
+        at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+      status: 1,
+      signal: null,
+      output: [ null, null, null ],
+      pid: 225,
+      stdout: null,
+      stderr: null
+    }
+    Node.js v24.22.3
+    capture-run: capture: installer env failed, so nothing was captured: exit status 1
+      12:00:50.259 The last session of yolo-fork-f69a53aeb78ee965-c4b803a1-apple-container-self quit. Ending the jail.
+      12:00:50.758 The main process's runtime client exited while yolo-fork-f69a53aeb78ee965-c4b803a1-apple-container-self still runs. Keeping the jail and its host services until it ends.
+      12:00:51.563 yolo: keeper.stop_jail took 1.299s
+      12:00:51.706 The background yolo process is done.
+    yolo: timings recorded in /Users/matt/.local/share/yolo-jail/logs/build-jail-fork-f69a53aeb78ee965.log (--timing prints them)
+  its whole output: /Users/Shared/yolo/uh-v023/.yolo/logs/build-mschulkind-oss--matt-pi--pi-231bf31e.log, and in /Users/Shared/yolo/uh-v023/.yolo/logs/launch.log
+Building extension mschulkind-oss/matt-pi/pi-subagents: failed (2m05s)
+  its last 20 lines:
+    Error: EACCES, Permission denied '/workspace/src/dist-pkg/agents'
+        at copyDir (node:internal/fs/cp/cp-sync:154:22)
+        at onDir (node:internal/fs/cp/cp-sync:136:25)
+        at getStats (node:internal/fs/cp/cp-sync:68:12)
+        at cpSyncFn (node:internal/fs/cp/cp-sync:58:10)
+        at Object.cpSync (node:fs:3252:3)
+        at file:///workspace/src/scripts/build-package.mjs:56:5
+        at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+        at async node:internal/modules/esm/loader:647:26
+        at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+      errno: 13,
+      code: 'EACCES',
+      path: '/workspace/src/dist-pkg/agents',
+      syscall: 'cp'
+    }
+    Node.js v24.22.3
+    capture-run: capture: installer env failed, so nothing was captured: exit status 1
+      11:54:42.770 The last session of yolo-fork-131d910db0c91e11-0a3a29d5-apple-container-self quit. Ending the jail.
+      11:54:43.325 The background yolo process is done.
+    yolo: timings recorded in /Users/matt/.local/share/yolo-jail/logs/build-jail-fork-131d910db0c91e11.log (--timing prints them)
+  its whole output: /Users/Shared/yolo/uh-v023/.yolo/logs/build-mschulkind-oss--matt-pi--pi-subagents-a73a6b67.log, and in /Users/Shared/yolo/uh-v023/.yolo/logs/launch.log
+  [32m✓[0m [1mpi-profiler[0m  [2mreused[0m
+  [32m✓[0m [1magent-statusline[0m  [2mreused[0m
+  [32m✓[0m [1mtillr[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-bridge[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-drain[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-gate[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-item[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-land[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-loop[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-run[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-store[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-trace[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-view[0m  [2mreused[0m
+  [32m✓[0m [1mtillr-watch[0m  [2mreused[0m
+  [32m✓[0m [1mstatemap[0m  [2mreused[0m
+  [32m✓[0m [1mflapboard[0m  [2mreused[0m
+  [32m✓[0m [1mgoldfish[0m  [2mreused[0m
+  [32m✓[0m [1mpi-background-tasks[0m  [2mreused[0m
+  [32m✓[0m [1mpi-manage-todo-list[0m  [2mreused[0m
+  [32m✓[0m [1mpi-extensions[0m  [2mreused[0m
+  [32m✓[0m [1mpi-session-search[0m  [2mreused[0m
+[1mBuilds:[0m 21 reused, 2 failed  [2m(8m22s)[0m
+fork mschulkind-oss/matt-pi/pi: the next-launch update is recorded. It is ready for later launches, not for this running jail. Run yolo pack prepare status mschulkind-oss/matt-pi/pi to see progress (log /Users/matt/.local/share/yolo-jail/logs/background-advance.log)
+The next-launch update is recorded. The background builder prepares it without changing this jail. Run yolo pack prepare status to see progress (log /Users/matt/.local/share/yolo-jail/logs/background-advance.log).
+Warning: 1 selected patched fork and 1 patched extension pack pi loads have no build on this machine; starting without them (YOLO_ALLOW_MISSING_PROGRAMS)
+  fork mschulkind-oss/matt-pi/pi's build of v1.10.0 (23b38e60) failed on the host (the build line ran and failed with exit status 1; its log: /Users/Shared/yolo/uh-v023/.yolo/logs/build-mschulkind-oss--matt-pi--pi-231bf31e.log)
+  extension mschulkind-oss/matt-pi/pi-subagents's build of v0.90.0 (f8248a7d) failed on the host (the build line ran and failed with exit status 1; its log: /Users/Shared/yolo/uh-v023/.yolo/logs/build-mschulkind-oss--matt-pi--pi-subagents-a73a6b67.log)
+Jail binaries: /Users/matt/.local/share/yolo-jail/flake-bundles/20261216T163318Z-51091/bin/linux-arm64 (prebuilt, from the flake bundle)
+Image build skipped: yolo-jail:d2a5819638cfd2d7 matches this launch's image inputs.
+yolo did not set these in this launch, because nothing running here can answer them:
+  GIT_CONFIG_COUNT, GIT_CONFIG_KEY_0, GIT_CONFIG_KEY_1, GIT_CONFIG_KEY_2, GIT_CONFIG_KEY_3, GIT_CONFIG_KEY_4, GIT_CONFIG_VALUE_0, GIT_CONFIG_VALUE_1, GIT_CONFIG_VALUE_2, GIT_CONFIG_VALUE_3, GIT_CONFIG_VALUE_4 — points at the "git-broker" loophole's host daemon, which Apple Container cannot serve: that backend runs no host services for a jail; the podman or macos-user backend runs it
+Credentials: each provider's key goes only to the agents whose profile uses that provider.
+  AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (provider bedrock, bedrock-key): withheld from every process — no agent in this launch selected it
+yolo did not start the aws-auth service, because no agent's selected provider is on platform "aws-bedrock" and claims a variable its pointer sets. To start it, select a profile it serves (`-p <agent>=bedrock`).
+Created this workspace's tool disk yolo-uh-v023-def45ce2-apple-container-self.mise for /mise. On Apple Container each workspace keeps its own, so this workspace downloads its tools once, and `yolo prune --apply` removes the disk once the workspace is gone.
+yolo: launch.tool_disk took 1.970s
+5 certificates in this Mac's keychains were left out of the jail's trust: expired, not for TLS servers, or not trusted by macOS for TLS.
+yolo: launch.assemble_argv took 20.232s
+MCP sign-in: slack: no agent here can sign in. Select a pack that delivers a sign-in bundle for https://mcp.slack.com/mcp, or set your own client: yolo config set mcp_servers.slack.oauth.client_id <id> --user
+MCP one sign-in: slack signs in once for every jail on this machine. No broker runs on Apple Container, so yolo takes its sign-in over and refreshes it when a jail starts and again when it ends; a sign-in made while a jail runs is taken over at the next start or end. Follow it with yolo audit --service mcp-auth.
+This launch delivers pack code that runs inside the jail (`yolo pack footprint` names each plugin):
+  mschulkind-oss/flapboard: 1 jail daemon runs in the jail — flapboard
+  claude: 1 wrapped plugin runs code in the jail — hooks (1); the hooks include a hooks module, JavaScript or TypeScript that Claude Code runs inside its own process — `claude plugin validate /Users/matt/.local/share/yolo-jail/embedded-packs/4a26ff1652c711f9055ec411ebeff96b/claude/skills/yolo` lists what it calls
+  wire-bridge: 1 jail daemon runs in the jail — wire-bridge
+MCP sign-ins for claude live in one machine-wide file on Apple Container; no broker runs here, so yolo itself takes over and refreshes a sign_in = "once" server's sign-in when a jail starts and again when it ends.
+aws-auth: loophole aws-auth is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+aws: loophole aws-broker is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+claude-auth: loophole claude-oauth-broker is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+copilot-auth: loophole copilot-auth-broker is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+git: loophole git-broker is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+github: loophole github-broker is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+host-processes: loophole host-processes is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+journal: loophole journal is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+mcp-auth: loophole mcp-auth-broker is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+mschulkind-oss/flapboard: loophole flapboard is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+serial: loophole serial is inert on this backend — Apple Container carries no container→host connection (measured on 1.1.0: a loopback-bound listener is never reached, and a wider bind completes a handshake that carries nothing), so a loopback-tls loophole could not be reached from the jail this launch
+yolo: setup apple-container-self (Apple Container, as you; bridged) - from --setup | Jail: yolo-uh-v023-def45ce2-apple-container-self | Runtime: container
+pi no longer uses its old shared folder; once every jail started before this update has stopped, you can delete it: rm -rf /Users/matt/.local/share/yolo-jail/home/.pi-shared-git
+pi no longer uses its old shared folder; once every jail started before this update has stopped, you can delete it: rm -rf /Users/matt/.local/share/yolo-jail/home/.pi-shared-npm
+Your packs set up the following for this launch:
+  pi: READS a file from YOUR HOME on this machine into the jail's briefing at .pi/agent/AGENTS.md: ~/.pi/agent/AGENTS.md — exposes slot pi/briefing (accepts briefing)  [briefing]
+  pi: SETS an environment variable inside the jail: PI_CLIPBOARD_OSC52=1  [env]
+  pi: SETS an environment variable inside the jail: PI_TELEMETRY=0  [env]
+  pi: READS a file from YOUR HOME on this machine (read-only): ~/.pi/agent/settings.json  [reads-host]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-automode: git+https://github.com/czottmann/pi-automode?ref=main + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-automode, following release, built by recipe 4f15acfc9f90 (`yolo pack status mschulkind-oss/matt-pi/pi-automode` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-background-tasks: git+https://github.com/Jawfish/pi-background-tasks?ref=main + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-background-tasks, following head, built by recipe b5bea41b6c62 (`yolo pack status mschulkind-oss/matt-pi/pi-background-tasks` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-extensions: git+https://github.com/yofriadi/pi-extensions?ref=master + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-extensions, following head, built by recipe b5bea41b6c62 (`yolo pack status mschulkind-oss/matt-pi/pi-extensions` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-manage-todo-list: git+https://github.com/tintinweb/pi-manage-todo-list?ref=master + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-manage-todo-list, following release, built by recipe b5bea41b6c62 (`yolo pack status mschulkind-oss/matt-pi/pi-manage-todo-list` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-session-search: git+https://github.com/samfoy/pi-session-search?ref=main + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-session-search, following release, built by recipe 95bb13ab1266 (`yolo pack status mschulkind-oss/matt-pi/pi-session-search` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: DELIVERS a tree built from source at ~/.pi/agent/yolo-patched/pi-subagents: git+https://github.com/nicobailon/pi-subagents?ref=main + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi-subagents, following release, built by recipe 76912781d4b5 (`yolo pack status mschulkind-oss/matt-pi/pi-subagents` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is delivered only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, and the agent that loads the tree runs it.  [files]
+  mschulkind-oss/matt-pi: RUNS a program built from source, INSIDE THE JAIL (not on your machine), as pi (fork of pi): git+https://github.com/earendil-works/pi?ref=main + the patch branch git+ssh://git@github.com/mschulkind-oss/matt-pi?ref=patch/pi, following release, built by recipe 0e3147838cbe (`yolo pack status mschulkind-oss/matt-pi/pi` prints its build line). It follows the upstream's newest commit that the patches still apply to, and yolo checks for one at every launch. The patches are applied on this machine without running any code. The build runs in a separate jail with no credentials, and a new build is used only after yolo accepts it. The UPSTREAM'S NEW CODE ARRIVES UNREVIEWED, as an npm agent's release does.  [program]
+  mschulkind-oss/matt-pi: program pi-profiler pack tree: yolo-packs/pi-profiler/src, built by recipe c757751c4955 (`yolo pack status mschulkind-oss/matt-pi/pi-profiler` prints its build line)  [program]
+  guardrails: SETS an environment variable inside the jail: BAT_PAGER=  [env]
+  guardrails: SETS an environment variable inside the jail: EDITOR=cat  [env]
+  guardrails: SETS an environment variable inside the jail: GIT_OPTIONAL_LOCKS=0  [env]
+  guardrails: SETS an environment variable inside the jail: GIT_PAGER=cat  [env]
+  guardrails: SETS an environment variable inside the jail: PAGER=cat  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_COUNT=5  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_KEY_0=url.yolo::ssh://.insteadOf  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_KEY_1=url.yolo::https://.insteadOf  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_KEY_2=url.yolo::git@.insteadOf  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_KEY_3=url.yolo::git+ssh://.insteadOf  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_KEY_4=url.yolo::ssh+git://.insteadOf  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_VALUE_0=ssh://  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_VALUE_1=https://  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_VALUE_2=git@  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_VALUE_3=git+ssh://  [env]
+  git: SETS an environment variable inside the jail: GIT_CONFIG_VALUE_4=ssh+git://  [env]
+  yolo-packs/matt: SETS an environment variable inside the jail: CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1  [env]
+  yolo-packs/matt: SETS an environment variable inside the jail: PIFY_TRUST_PROJECT=1  [env]
+  yolo-packs/matt: SETS an environment variable inside the jail: PI_CACHE_RETENTION=long  [env]
+  yolo-packs/matt: program agent-statusline pack tree: src/agent-statusline, built by recipe 0b7a6b6ecc04 (`yolo pack status yolo-packs/matt/agent-statusline` prints its build line)  [program]
+  yolo-packs/matt: READS a file from YOUR HOME on this machine (read-only): ~/.pi/agent/extensions/pi-automode/config.json  [reads-host]
+  mschulkind-oss/flapboard: program flapboard pack tree: ., built by recipe b775d5b2d09e (`yolo pack status mschulkind-oss/flapboard/flapboard` prints its build line)  [program]
+  mschulkind-oss/goldfish: program goldfish pack tree: ., built by recipe 5148a06498c1 (`yolo pack status mschulkind-oss/goldfish/goldfish` prints its build line)  [program]
+  bedrock: READS a file from YOUR HOME on this machine: ~/.aws/config — yolo reads the "region" of one profile's section when an agent on platform "aws-bedrock" has no region (or the file AWS_CONFIG_FILE names where yolo is launched); only that value reaches the agent  [reads-host]
+  aws-auth: SETS an environment variable inside the jail: AWS_CONTAINER_AUTHORIZATION_TOKEN=<redacted> when the selected provider's platform is "aws-bedrock"  [env]
+  aws-auth: SETS an environment variable inside the jail: AWS_CONTAINER_CREDENTIALS_FULL_URI=http://{listen}/credentials when the selected provider's platform is "aws-bedrock"  [env]
+  claude: READS a file from YOUR HOME on this machine into the jail's briefing at .claude/CLAUDE.md: ~/.claude/CLAUDE.md — exposes slot claude/briefing (accepts briefing)  [briefing]
+  claude: RUNS an installer downloaded from the internet, INSIDE THE JAIL (not on your machine), the first time claude is used: https://claude.ai/install.sh — NOT PINNED: whatever that URL serves at that moment is what runs  [program]
+  claude: READS a file from YOUR HOME on this machine (read-only): ~/.claude/settings.json  [reads-host]
+  claude-auth: claude-oauth-broker:ca:{state}/ca.crt: TRUSTS the CA in {state}/ca.crt — mounted from your host and trusted by every node client in the jail  [loophole]
+  claude-auth: claude-oauth-broker:intercept:platform.claude.com: INTERCEPTS platform.claude.com -> 127.0.0.1 — installs a CA trusted by every TLS client in the jail  [loophole]
+yolo: launch.post_briefing.disclosures took 1.072s
+A background yolo process keeps this jail's container running until the last session quits. Its log: /Users/matt/.local/share/yolo-jail/logs/jail-keeper-yolo-uh-v023-def45ce2-apple-container-self.log
+Started the background yolo process (pid 62623).
+[0/6] [0s]
+[1/6] Fetching image [0s]
+[2/6] Unpacking image [0s]
+[3/6] Fetching kernel [0s]
+[4/6] Fetching init image [0s]
+[5/6] Unpacking init image [0s]
+[6/6] Starting container [0s]
+[6/6] Starting container [0s]
+Note: in this jail, yolo adds your packs' flags every time chrome-devtools-mcp or claude runs, whether you, a script or an agent runs it. To run it without them, set YOLO_NO_LAUNCH_FLAGS=1.
+Boot step reconcile installed programs…
+Boot step reconcile installed programs: done (1.6s)
+Trusting 1 certificate authority from this Mac's System keychain: <the MDM vendor CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /home/agent/.yolo-ca-bundle.crt, the image's public roots plus it; NODE_EXTRA_CA_CERTS names /home/agent/.config/yolo-extra-ca.pem, so Node adds it.
+yolo CHANGED what these commands mean in this jail's interactive shell (`type <name>` prints the alias; YOLO_NO_LAUNCH_FLAGS=1 runs one without the flags):
+  you type: chrome-devtools-mcp  →  bash runs: chrome-devtools-mcp --headless --isolated --chrome-arg=--no-sandbox --chrome-arg=--disable-setuid-sandbox --chrome-arg=--disable-gpu  (added by pack chrome-devtools (/home/agent/.yolo-packs/_official/chrome-devtools/pack.toml:46:22 autonomy[0].autonomous.launch[0]): --headless --isolated --chrome-arg=--no-sandbox --chrome-arg=--disable-setuid-sandbox --chrome-arg=--disable-gpu)
+  you type: claude  →  bash runs: claude --dangerously-skip-permissions  (added by pack claude (/home/agent/.yolo-packs/_official/claude/pack.toml:159:22 autonomy[0].autonomous.launch[0]): --dangerously-skip-permissions)
+claude/config: config-overlay keys from yolo-packs/matt-claude (yolo surface diff claude)
+claude/settings: config-overlay keys from yolo-packs/matt-claude, yolo-packs/matt-claude (yolo surface diff claude)
+pi/settings: config-overlay keys from yolo-packs/matt (yolo surface diff pi)
+pi/settings: config-list entries from mschulkind-oss/matt-pi, yolo-packs/matt (yolo surface ls pi)
+pack derive for pi: slack: native plain MCP configuration (broker unreachable); run yolo mcp-auth status slack for the next step
+pack derive for claude: slack: native plain MCP configuration (broker unreachable); run yolo mcp-auth status slack for the next step
+shared_credentials[pi]: .pi/agent/auth.json -> .pi-shared-credentials: no local credential; symlinked to shared
+shared_credentials[claude]: .claude/.credentials.json -> .claude-shared-credentials: no local credential; symlinked to shared
+  cgroup delegate: not available (no host daemon socket)
+Warning: this jail has no outbound network access — nothing it tried answered:
+  - claude.ai:443: the connection timed out (no answer in 3s)
+  - github.com:443: the connection timed out (no answer in 3s)
+  Anything that needs the internet will fail, and each client will name itself rather
+  than the network: an agent's login or token refresh, a package install, a model call.
+  If this jail is meant to be offline, ignore this warning.
+  Next step: if the Mac itself is online, Apple Container's network is not carrying
+  traffic out. Check for a VPN or an endpoint-security network filter that blocks the
+  container network, then restart Apple Container's services and relaunch:
+      container system stop && container system start
+  If this network only lets traffic out through a proxy, give the jail HTTPS_PROXY with
+  `yolo config set env.set.HTTPS_PROXY <url> --user`.
+image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+mise WARN  Failed to resolve tool version list for pipx:swarf: [~/.config/mise/config.toml] pipx:swarf@latest: timed out after 3.00s
+mise WARN  Failed to resolve tool version list for neovim: [~/.config/mise/config.toml] neovim@nightly: timed out after 3.00s
+[2m📦 Provisioning tools...[0m
+[1;36m  ↳ mise install[0m
+mise ERROR Failed to install tools: pipx:swarf@latest, vfox:jdx/vfox-neovim@nightly
+
+pipx:swarf@latest: timed out after 20.00s
+
+vfox:jdx/vfox-neovim@nightly: timed out after 20.00s
+mise ERROR Version: 2026.11.6 linux-arm64 (1980-01-01)
+mise ERROR Run with --verbose or MISE_VERBOSE=1 for more information
+[1;36m  ↳ bootstrap[0m
+  ⚠ pi is not available in this jail: fork mschulkind-oss/matt-pi/pi's build of v1.10.0 (23b38e60) failed on the host (the build line ran and failed with exit status 1; its log: /Users/Shared/yolo/uh-v023/.yolo/logs/build-mschulkind-oss--matt-pi--pi-231bf31e.log) — the next fresh launch tries again, or `yolo capture pi` now
+yolo: capture 5e9810f3370cccd4 was COPIED into /home/agent: 48 of 48 files (10535827 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 48 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked pi-profiler from fork build 5e9810f3370cccd4 (commit 88637d85e474e6ad75abac9c117a18dbc1163e7c9232f48889896a4b8780e7cb) by copy (48 files, 10.5 MB).
+  Installing chrome-devtools-mcp@latest...
+
+added 1 package in 4m
+yolo: capture f65eb2dffe7be945 was COPIED into /home/agent: 4 of 4 files (3041657 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 4 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked agent-statusline from fork build f65eb2dffe7be945 (commit afe9a7f8b2aad85fd81539587121542ce9d57b713f274a568b8b281c9982622a) by copy (4 files, 3.0 MB).
+yolo: capture 454a7c4fb436a174 was COPIED into /home/agent: 1 of 1 files (14172 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr from fork build 454a7c4fb436a174 (commit b2a918d4f0cfd9855fedb471e8b73554d8971b4a224b5e939bc287d4474b3c3b) by copy (1 files, 14.2 kB).
+yolo: capture 9ff842dbdcf92d12 was COPIED into /home/agent: 1 of 1 files (14196 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-bridge from fork build 9ff842dbdcf92d12 (commit 87917837cb3f6bec1b31abf377c4383ee2f5d43c981f1fcc65e4a7c3e0422e4c) by copy (1 files, 14.2 kB).
+yolo: capture 1dad772ed2735659 was COPIED into /home/agent: 1 of 1 files (14192 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-drain from fork build 1dad772ed2735659 (commit 56c0cd6f979395ec2479f16c725b1243ba62cb623ba27984874e41aa12e0770b) by copy (1 files, 14.2 kB).
+yolo: capture cf64803a1a360521 was COPIED into /home/agent: 1 of 1 files (14188 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-gate from fork build cf64803a1a360521 (commit f0b3cc44a5f85f32c8a1e4d168cd945b3202e73b0071786a45e5f71ac2c049c5) by copy (1 files, 14.2 kB).
+yolo: capture 5cc5cfa04ca73292 was COPIED into /home/agent: 1 of 1 files (14188 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-item from fork build 5cc5cfa04ca73292 (commit 066815e8e2c5aa5671571292261db749b82391e28e8b5e7a004836eb5208165f) by copy (1 files, 14.2 kB).
+yolo: capture fc0c6be495366d70 was COPIED into /home/agent: 1 of 1 files (14188 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-land from fork build fc0c6be495366d70 (commit 514914a2e4af04a50ca4398561a3f87ac888caca74df790f77b6fa4c4682155b) by copy (1 files, 14.2 kB).
+yolo: capture 113787665c6bf970 was COPIED into /home/agent: 1 of 1 files (14188 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-loop from fork build 113787665c6bf970 (commit 385e7e05386fbbf31a53f29486a7611c67d5ef1aeeac97e5524292696af180be) by copy (1 files, 14.2 kB).
+yolo: capture aa936fccf6e4cf40 was COPIED into /home/agent: 1 of 1 files (14184 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-run from fork build aa936fccf6e4cf40 (commit 7f058f32b51fc3cc7ae2fcc6776c3bfdd1e8b62d441c1857b33d42c6b5ac9822) by copy (1 files, 14.2 kB).
+yolo: capture e091b8010291c2a2 was COPIED into /home/agent: 1 of 1 files (14192 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-store from fork build e091b8010291c2a2 (commit ed342763cbe92fe0e7ef4c96d7eeb5cc3468f19bc2a2c9de39ba96368b75b763) by copy (1 files, 14.2 kB).
+yolo: capture 9aefe70eb8a8de42 was COPIED into /home/agent: 1 of 1 files (14192 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-trace from fork build 9aefe70eb8a8de42 (commit 8f5ddb706622efdc81dfa0caec1c3f0294d18533a479e7ef9fa772c1442c0727) by copy (1 files, 14.2 kB).
+yolo: capture 74546dbb16dd7533 was COPIED into /home/agent: 1 of 1 files (14188 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-view from fork build 74546dbb16dd7533 (commit 8d0330f25d284b9b5ee7868403e0d05a1db97b556ae515b03d01595907e12fec) by copy (1 files, 14.2 kB).
+yolo: capture ecbaf9e7ed5b4195 was COPIED into /home/agent: 1 of 1 files (14192 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked tillr-watch from fork build ecbaf9e7ed5b4195 (commit 46ba387baa434d0ea63122b6c1f538c842ac71d2dab722d4e50fc62da7da5874) by copy (1 files, 14.2 kB).
+yolo: capture 82004af4e604785d was COPIED into /home/agent: 1 of 1 files (11550 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked statemap from fork build 82004af4e604785d (commit be74c012b63215d6dbdb48f89693f3669c141b6efaebbcaa75288a62a8a8ab67) by copy (1 files, 11.6 kB).
+yolo: capture 423b0e8c4dd09168 was COPIED into /home/agent: 157 of 157 files (27574613 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 157 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked flapboard from fork build 423b0e8c4dd09168 (commit c74e44511c2fe2e4793663a86fe1f10054b3b41995677b65a738de09faac0a5f) by copy (157 files, 27.6 MB).
+yolo: capture b43267626611631f was COPIED into /home/agent: 66 of 66 files (5091439 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 66 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked goldfish from fork build b43267626611631f (commit 5905e418c31b617ef69b44507e5510aa09f57721e1c86a6e943d3cc9905ae658) by copy (66 files, 5.1 MB).
+yolo: capture c150822478c3f369 was COPIED into /home/agent: 1 of 1 files (285335616 bytes) could be neither reflinked nor hardlinked — the store is on fstype 0x65735546 and this home is on fstype 0x65735546 (reflink is not supported here: operation not supported). 1 of them were cloned or copied by the kernel (copy_file_range): their extents could not be read to tell which. Those bytes are this workspace's own, and every other workspace will pay for them again.
+  Unpacked claude from saved copy c150822478c3f369 by copy (1 files, 285.3 MB).
+  ⚠ YOLO_ALLOW_MISSING_PROGRAMS is set, so this jail starts without these programs:
+      program pi (pack pi): its install exited 1
+            ⚠ pi is not available in this jail: fork mschulkind-oss/matt-pi/pi's build of v1.10.0 (23b38e60) failed on the host (the build line ran and failed with exit status 1; its log: /Users/Shared/yolo/uh-v023/.yolo/logs/build-mschulkind-oss--matt-pi--pi-231bf31e.log) — the next fresh launch tries again, or `yolo capture pi` now
+    Each one installs the first time you run it. Its install output is above.
+[1;31m✗ Provisioning failed (exit 1) — log: /workspace/.yolo/logs/startup.log[0m
+mise WARN  Failed to resolve tool version list for pipx:swarf: [~/.config/mise/config.toml] pipx:swarf@latest: timed out after 3.00s
+mise WARN  Failed to resolve tool version list for neovim: [~/.config/mise/config.toml] neovim@nightly: timed out after 3.00s
+mise WARN  Failed to resolve tool version list for pipx:swarf: [~/.config/mise/config.toml] pipx:swarf@latest: timed out after 3.00s
+mise WARN  Failed to resolve tool version list for neovim: [~/.config/mise/config.toml] neovim@nightly: timed out after 3.00s
+[1;36m⚡ Executing: sh -c 'mkdir -p ~/.claude/projects/-workspace && echo ac > ~/.claude/projects/-workspace/w-uh1.jsonl'[0m
+yolo: launch.run_with_proxy took 460.319s
+  12:09:06.033 The last session of yolo-uh-v023-def45ce2-apple-container-self quit. Ending the jail.
+  12:09:08.380 yolo: keeper.stop_jail took 2.341s
+  12:09:08.785 The background yolo process is done.
+yolo: session.keeper_teardown took 2.750s
+yolo: container.provision took 447.365s
+yolo: timings recorded in /Users/Shared/yolo/uh-v023/.yolo/logs/host-perf.log (--timing prints them)

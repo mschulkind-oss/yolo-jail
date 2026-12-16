@@ -1,0 +1,138 @@
+pre podman-self rc=0
+pre podman-self rc=0
+pre seatbelt-self rc=0
+pre seatbelt-self rc=0
+t1 writing at 12:41:49
+t2 writing at 12:42:29; t1 last line: c20
+t3 rc=1 at 12:42:52; t2 alive: yes
+t1 rc=0
+t2 rc=0
+== cat
+c1
+c2
+c3
+c4
+c5
+c6
+c7
+c8
+c9
+c10
+c11
+c12
+c13
+c14
+c15
+c16
+c17
+c18
+c19
+c20
+c21
+c22
+c23
+c24
+c25
+c26
+c27
+c28
+c29
+c30
+g1
+g2
+g3
+g4
+g5
+g6
+g7
+g8
+g9
+g10
+g11
+g12
+g13
+g14
+g15
+g16
+g17
+g18
+g19
+g20
+g21
+g22
+g23
+g24
+g25
+g26
+g27
+g28
+g29
+g30
+== counts
+      30 /Users/Shared/yolo/uh-v023/.yolo/unified-home/.claude/projects/c.jsonl
+      30 /Users/Shared/yolo/uh-v023/.yolo/unified-home/.claude/projects/g.jsonl
+      60 total
+== stray
+find is blocked to prevent unintended recursive searches. Use fd for a faster, more intuitive alternative.
+Suggestion: Try: fd <pattern>
+== verification
+c1
+c2
+c3
+c4
+c5
+c6
+c7
+c8
+c9
+c10
+c11
+c12
+c13
+c14
+c15
+c16
+c17
+c18
+c19
+c20
+c21
+c22
+c23
+c24
+c25
+c26
+c27
+c28
+c29
+c30
+g1
+g2
+g3
+g4
+g5
+g6
+g7
+g8
+g9
+g10
+g11
+g12
+g13
+g14
+g15
+g16
+g17
+g18
+g19
+g20
+g21
+g22
+g23
+g24
+g25
+g26
+g27
+g28
+g29
+g30
