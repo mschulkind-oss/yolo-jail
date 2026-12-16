@@ -223,7 +223,7 @@ func FetchImport(ctx context.Context, request ImportFetchRequest) (ImportFetchRe
 		if err := initImportRepo(ctx, gitExecutable, gitEnv, scratch, objectFormatOf(commit)); err != nil {
 			return result, fmt.Errorf("initialize temporary import object store: %w", err)
 		}
-		if _, err := runImportGit(ctx, gitExecutable, gitEnv, "-C", scratch, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
+		if _, err := runImportGit(ctx, gitExecutable, gitEnv, "-C", scratch, "fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
 			remote, "+"+resolvedRef+":refs/yolo-import/selected"); err != nil {
 			return result, fmt.Errorf("fetch selected skill ref through the Git broker: %w", err)
 		}
@@ -235,7 +235,7 @@ func FetchImport(ctx context.Context, request ImportFetchRequest) (ImportFetchRe
 		if err := initImportRepo(ctx, gitExecutable, gitEnv, scratch, objectFormatOf(commit)); err != nil {
 			return result, fmt.Errorf("initialize temporary import object store: %w", err)
 		}
-		if _, err := runImportGit(ctx, gitExecutable, gitEnv, "-C", scratch, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", remote, commit); err != nil {
+		if _, err := runImportGit(ctx, gitExecutable, gitEnv, "-C", scratch, "fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", remote, commit); err != nil {
 			return result, fmt.Errorf("fetch pinned skill commit through the Git broker: %w", err)
 		}
 		commit, err = runImportGit(ctx, gitExecutable, gitEnv, "-C", scratch, "rev-parse", "--verify", commit+"^{commit}")
@@ -401,7 +401,7 @@ func addImportObjects(ctx context.Context, git string, env []string, source, des
 	} else if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return errors.New("import object store is not a real directory")
 	}
-	if _, err := runImportGit(ctx, git, env, "-C", destination, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", source, commit); err != nil {
+	if _, err := runImportGit(ctx, git, env, "-C", destination, "fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", source, commit); err != nil {
 		return err
 	}
 	return nil

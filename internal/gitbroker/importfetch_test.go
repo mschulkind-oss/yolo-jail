@@ -272,3 +272,39 @@ func TestRefusedRemoteIsRefusedBeforeAnyListingEvenWithUnchangedIf(t *testing.T)
 		t.Fatalf("a refused remote was listed: %s", f.record)
 	}
 }
+
+func TestImportFetchIsShallowAndPreservesPriorCommits(t *testing.T) {
+	f := newFixture(t, "")
+	setFakeSSHPath(t, f.bin)
+	ancestor := mustGit(t, f.bare, "rev-parse", "refs/heads/main")
+
+	mustGit(t, f.ws, "-c", "user.name=f", "-c", "user.email=f@x", "commit", "-q", "--allow-empty", "-m", "v1")
+	mustGit(t, f.ws, "push", "-q", f.bare, "main")
+	commit1 := mustGit(t, f.bare, "rev-parse", "refs/heads/main")
+
+	store := filepath.Join(t.TempDir(), "imports.git")
+	got1, err := FetchImport(context.Background(), unchangedRequest(f, store, ""))
+	if err != nil || got1.Commit != commit1 {
+		t.Fatalf("first FetchImport = (%+v, %v), want %s", got1, err, commit1)
+	}
+	if _, err := run(t, store, gitEnv(), "--git-dir", store, "cat-file", "-e", ancestor+"^{commit}"); err == nil {
+		t.Fatalf("shallow import fetch unexpectedly pulled ancestor history commit %s into %s", ancestor, store)
+	}
+
+	mustGit(t, f.ws, "-c", "user.name=f", "-c", "user.email=f@x", "commit", "-q", "--allow-empty", "-m", "v2")
+	mustGit(t, f.ws, "push", "-q", f.bare, "main")
+	commit2 := mustGit(t, f.bare, "rev-parse", "refs/heads/main")
+
+	got2, err := FetchImport(context.Background(), unchangedRequest(f, store, commit1))
+	if err != nil || got2.Commit != commit2 {
+		t.Fatalf("second FetchImport = (%+v, %v), want %s", got2, err, commit2)
+	}
+	for _, want := range []string{commit1, commit2} {
+		if _, err := run(t, store, gitEnv(), "--git-dir", store, "cat-file", "-e", want+"^{commit}"); err != nil {
+			t.Fatalf("commit %s missing from object store after second shallow fetch: %v", want, err)
+		}
+	}
+	if _, err := run(t, store, gitEnv(), "--git-dir", store, "cat-file", "-e", ancestor+"^{commit}"); err == nil {
+		t.Fatalf("second shallow import fetch unexpectedly pulled ancestor commit %s", ancestor)
+	}
+}
