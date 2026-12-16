@@ -1,0 +1,10 @@
+Deferred asynchronous queued MCP actions (fire-and-queue, approve-and-execute on host, stored result, withdraw/edit)
+
+Design and build deferred / asynchronous queued outbound MCP actions on top of yolo's host approval queue and generic host MCP proxy (`docs/design/generic-mcp-elicitation.md`):
+
+- **Fire-and-queue (non-blocking):** An in-jail agent can submit an outbound MCP action (e.g., posting a message to Slack or another external write) as a deferred queued request without blocking or looping for a response. The host immediately returns a handle/request ID (`status: "queued"`).
+- **Long-lived queue (hours):** Queued actions stay pending in the host approval queue (`yolo approve` + browser approval UI) for hours until the human reviews them.
+- **Host executes immediately on approval:** When the human clicks Approve in the CLI or browser UI, the host executes the upstream MCP call directly on the host — no agent round-trip or polling loop required.
+- **Result retention for later pickup:** If the upstream MCP call returns data (e.g., message permalink/ID, response payload, or error), the host saves that outcome keyed by the request ID so the agent can come back and read it when ready.
+- **Withdraw and edit while pending:** While an action is still queued (unapproved), the agent can withdraw (cancel) it or edit/replace its payload. Edits must advance the request revision / view digest (preserving `approval-experience/browser-trust-boundary.md` anti-TOCTOU guarantees so a human never approves a silently mutated payload).
+- Keep core vendor-neutral (zero Slack-specific code in core; Slack is only a motivating example).

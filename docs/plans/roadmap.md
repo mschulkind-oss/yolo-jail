@@ -54,6 +54,12 @@ perf follow-ups, storage tiering/session-history isolation, and zero-restart liv
      lifecycle landed (`764f7d0fb`, `90f22cd9c`, `735a3b790`, `9f7e84026`); browser approval UI and
      host-side MCP proxy `elicitation/create` handling remain open so write confirmations work across
      every agent outside the jail trust boundary.
+   - **Deferred asynchronous queued MCP actions**: fire-and-queue outbound MCP writes with multi-hour
+     host approval review, direct host execution on approval, bounded result pickup, and
+     revision-pinned agent edits/withdrawals on top of the host approval queue and generic MCP proxy.
+     Designed in [`deferred-queued-mcp-actions.md`](../design/deferred-queued-mcp-actions.md); owner
+     rulings [OQ-QMA1](../design/deferred-queued-mcp-actions.md#OQ-QMA1) and
+     [OQ-QMA2](../design/deferred-queued-mcp-actions.md#OQ-QMA2) are pending.
    - **Fine-grained per-workspace external-tool filtering**: per-workspace allow/ask/deny rules for
      external MCP tools and writes on top of [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off service grants. Designed in [`external-tool-filtering.md`](../design/external-tool-filtering.md); owner rulings [OQ-EF1](../design/external-tool-filtering.md#OQ-EF1) through [OQ-EF5](../design/external-tool-filtering.md#OQ-EF5) are pending.
    - **Agent-bundled connector filtering**: gate or filter third-party connectors that ride on inference
