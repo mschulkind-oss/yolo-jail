@@ -23,11 +23,11 @@ package prune
 
 import (
 	"context"
-	"path/filepath"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
