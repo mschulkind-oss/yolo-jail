@@ -138,6 +138,8 @@ func TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			requireMacosUser(t)
 			setVersion, ws, store, before := macosUserPackTreeFixture(t, mode, macosUserPackTreeBuild, "")
+			v1, v2 := "1-"+mode, "2-"+mode
+			setVersion(v1)
 			built := "built program " + macosUserPackTreePack + "/" + macosUserPackTreeBin
 			launch := func(what string) string {
 				t.Helper()
@@ -149,18 +151,18 @@ func TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange(t *testing.T) {
 				}
 				return r.combined()
 			}
-			if out := launch("the first launch"); !strings.Contains(out, "x-1") || strings.Count(out, built) != 1 {
-				t.Fatalf("the first launch did not build once in the darwin act and run x-1 (want one %q)", built)
+			if out := launch("the first launch"); !strings.Contains(out, "x-"+v1) || strings.Count(out, built) != 1 {
+				t.Fatalf("the first launch did not build once in the darwin act and run x-%s (want one %q)", v1, built)
 			}
 			if added := newCaptureEntries(t, store, before, macosUserPackTreeBin); len(added) != 1 {
 				t.Errorf("the first launch added %d entries, want 1: %v", len(added), added)
 			}
-			setVersion("2")
-			if out := launch("the launch after the edit"); !strings.Contains(out, "x-2") || strings.Count(out, built) != 1 {
-				t.Fatalf("the launch after the edit did not rebuild once and serve x-2")
+			setVersion(v2)
+			if out := launch("the launch after the edit"); !strings.Contains(out, "x-"+v2) || strings.Count(out, built) != 1 {
+				t.Fatalf("the launch after the edit did not rebuild once and serve x-%s", v2)
 			}
-			if out := launch("the launch with no change"); !strings.Contains(out, "x-2") || strings.Contains(out, built) {
-				t.Errorf("the launch with no change rebuilt, or did not serve x-2")
+			if out := launch("the launch with no change"); !strings.Contains(out, "x-"+v2) || strings.Contains(out, built) {
+				t.Errorf("the launch with no change rebuilt, or did not serve x-%s", v2)
 			}
 			if added := newCaptureEntries(t, store, before, macosUserPackTreeBin); len(added) != 2 {
 				t.Errorf("there are %d new entries after three launches, want 2: %v", len(added), added)
