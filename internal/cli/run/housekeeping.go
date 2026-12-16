@@ -349,10 +349,9 @@ func (o *Options) runStorePass(rt string, reclaimConsent reclaimConsent, cname s
 // NEVER AFTER THE BACKEND RETURNS: the pass can take a minute or two (housekeeping.slot measured
 // 62 s and 116 s on a real host), and run there it would hold the user's prompt after the agent
 // exited. Its right moment is when the backend's agent starts, once the backend has released the
-// workspace lock: a hook the backend does not have yet, which this function is shaped to be
-// handed to. Until then the arm calls it just before dispatching to the backend, so the pass can
-// overlap the backend's setup (its nix build and bootstrap). It writes nothing to the terminal
-// there either, and that setup reads neither class it runs.
+// workspace lock and finished pre-agent setup (MacosUserArm.OnAgentStart), so the pass never
+// competes with staging or provisioning on the launch critical path. It writes nothing to the
+// terminal there either. Callers without a MacosUserArm (tests) start it right before dispatch.
 func (o *Options) startMacosUserHousekeeping(consent reclaimConsent) {
 	housekeepingSlots.Go(func() { safeRun(func() { o.runMacosUserHousekeeping(consent) }) })
 }

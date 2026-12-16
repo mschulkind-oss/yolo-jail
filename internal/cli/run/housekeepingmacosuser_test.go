@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -443,4 +444,55 @@ func macosUserArm(t *testing.T) *ast.BlockStmt {
 		t.Fatal(`run.go's Run has no if rt == "macos-user" block`)
 	}
 	return arm
+}
+
+// TestMacosUserHousekeepingStartsAtOnAgentStart verifies that when MacosUserArm is wired,
+// the housekeeping slot does not start before or during pre-agent setup inside MacosUserRun;
+// it starts only when AgentStarting runs (just before the agent execs).
+func TestMacosUserHousekeepingStartsAtOnAgentStart(t *testing.T) {
+	home := packHome(t)
+	writeUserPacks(t, home, `[]`)
+	ws := t.TempDir()
+	seeded := seedRetiredLoopholeGenerations(t, 5)
+
+	var stdout, stderr bytes.Buffer
+	o := dispatchOptions(t, ws, "macos-user", &stdout, &stderr, nil)
+	o.MacosUserArm = NewMacosUserArm()
+
+	var slotStarted atomic.Bool
+	slotEntered := make(chan struct{})
+	var once sync.Once
+	o.HousekeepingSlotHook = func() {
+		slotStarted.Store(true)
+		once.Do(func() { close(slotEntered) })
+	}
+
+	var startedBeforeAgent atomic.Bool
+	o.MacosUserRun = fakeMacosUserRun(func(macosUserCall) int {
+		if slotStarted.Load() {
+			startedBeforeAgent.Store(true)
+		}
+		o.MacosUserArm.AgentStarting()
+		select {
+		case <-slotEntered:
+		case <-time.After(5 * time.Second):
+			t.Error("housekeeping slot did not start after AgentStarting")
+		}
+		return 0
+	})
+
+	if rc := Run(*o); rc != 0 {
+		t.Fatalf("Run() = %d\nstderr:\n%s", rc, stderr.String())
+	}
+	housekeepingSlots.Wait()
+
+	if startedBeforeAgent.Load() {
+		t.Fatal("housekeeping slot started before AgentStarting, competing with pre-agent launch setup")
+	}
+	if !slotStarted.Load() {
+		t.Fatal("housekeeping slot never started after AgentStarting")
+	}
+	if got, want := remainingRetiredGenerations(t), seeded[2:]; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("retired generations after AgentStarting = %v, want %v", got, want)
+	}
 }

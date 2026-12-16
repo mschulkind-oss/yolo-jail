@@ -1532,8 +1532,16 @@ func Run(opts Options) (rc int) {
 		// classes): on its own goroutine, never waited on, and never after the backend returns,
 		// where it would hold the prompt (startMacosUserHousekeeping says where it belongs).
 		// Below the arm's Ending, so a launch a signal ended starts no pass it would then abandon.
+		// When MacosUserArm is wired, defer start until OnAgentStart so the pass never competes
+		// with pre-agent staging or provisioning on the launch critical path.
 		if !o.DryRun {
-			o.startMacosUserHousekeeping(consent)
+			if o.MacosUserArm != nil {
+				o.MacosUserArm.OnAgentStart(func() {
+					o.startMacosUserHousekeeping(consent)
+				})
+			} else {
+				o.startMacosUserHousekeeping(consent)
+			}
 		}
 		// Composed LAST, after every endpoint variable has landed on launchEnv (the live
 		// path's handles, or a dry run's placeholder), since the daemons dial those files.
