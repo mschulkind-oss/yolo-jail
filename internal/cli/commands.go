@@ -1695,6 +1695,7 @@ func wireAndLaunchRunPipeline(opts run.Options) int {
 		}
 		return runBuildSlot(req, launchBuildStream(stderr), colorForWriter(os.Stderr))
 	}
+	opts.RefreshHostSharedPrograms = refreshHostSharedProgramsForLaunch
 	// THE INVOCATION'S TRACE OWNER (run.InvocationScope): allocated here, finalized by the defer
 	// below, which is registered BEFORE the title-restore defer so it runs after it. Run borrows it
 	// and never finalizes it, so process.title_restore lands inside the trace's lifetime.

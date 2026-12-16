@@ -66,7 +66,25 @@ Usage:
   yolo host [flags] -- <command> [args...]   run a command with the composed environment
   yolo host apply [flags]                    write agent config files into your real home
   yolo host env [flags]                      print the composed environment
+  yolo host status                           report per-program host sharing modes and stale shims
   yolo host wrappers [status]                report the PATH launch wrappers
+
+Host-sharing modes (per selected pack program):
+  not shared           Neither staged in host-floor nor wrapped on PATH (` + "`host_floor`" + ` excludes
+                       the pack and no shim is written). Zero yolo startup cost, no env
+                       injection, never shadows a host tool, and unaffected when yolo is
+                       unhealthy.
+  shared without shim  Staged in ~/.local/share/yolo-jail/host-floor without a PATH shim
+                       (` + "`host_wrapper = false`" + ` in pack manifest, ` + "`host_wrappers.<name> = false`" + `,
+                       or ` + "`host_wrappers = false`" + `). Direct binary call (no per-call ` + "`yolo host`" + `
+                       startup cost), no ` + "`[env.set]`" + ` injection, never shadows a host tool on
+                       PATH, refreshed atomically on every jail launch (previous binary kept
+                       on build failure), and unaffected when yolo is unhealthy.
+  shared with shim     Wrapped in ~/.local/share/yolo-jail/bin/wrap/<bin> (` + "`exec yolo host -- <bin>`" + `,
+                       default when ` + "`host_management = \"own\"`" + `). Adds ` + "`yolo host`" + ` startup cost
+                       per call, injects ` + "`[env.set]`" + ` and credentials, shadows host tools ahead
+                       of ~/.local/bin on PATH, updates via ` + "`yolo host apply`" + ` / launch sync,
+                       and breaks bare invocations if yolo or its config is unhealthy.
 
 Exec flags (yolo host -- ...):
   --update, -u                  Wait for fresh preparation of this command's declared owner.
@@ -287,6 +305,8 @@ func hostMain(args []string, out, errw io.Writer, color bool, stdin io.Reader) i
 		return hostApply(args[1:], out, errw, color, stdin)
 	case "env":
 		return hostEnv(args[1:], out, errw)
+	case "status":
+		return hostStatus(args[1:], out, errw, color)
 	case "wrappers":
 		return hostWrappers(args[1:], out, errw, color)
 	case "-h", "--help", "help":
@@ -4673,6 +4693,75 @@ func hostWrappersStatus(pr richtext.Printer, errw io.Writer) int {
 	}
 	pr.Printf("[yellow]NOT on this shell's PATH[/yellow] — add this line to your shell rc:")
 	pr.Printf("  [bold]%s[/bold]", hostwrap.PathLine(dir))
+	return 0
+}
+
+func hostStatus(args []string, out, errw io.Writer, color bool) int {
+	for _, a := range args {
+		if isHelpToken(a) {
+			fmt.Fprintln(out, hostUsage)
+			return 0
+		}
+		fmt.Fprintf(errw, "yolo host status: unexpected argument %q\n\n%s\n", a, hostUsage)
+		return 2
+	}
+	pr := richtext.Printer{W: out, Color: color}
+	sel := selectConfiguredHostPacks()
+	if sel.loadErr != nil {
+		fmt.Fprintf(errw, "yolo host status: %v\n", sel.loadErr)
+		return 1
+	}
+	progs := floorPrograms(sel.packs)
+	floor := newHostFloor(errw, progs)
+	wrapDir := paths.WrapDir()
+	selectedBins := make(map[string]bool, len(progs))
+
+	if len(progs) == 0 {
+		pr.Printf("[dim]no programs declared by selected packs[/dim]")
+	}
+	for _, p := range progs {
+		selectedBins[p.Bin()] = true
+		share := config.ExplainHostShareMode(p.Pack, p.Bin(), p.Install.HostWrapper)
+		st := floor.Status(p)
+		floorNote := string(st.Disposition)
+		if st.Disposition == hostfloor.Provisioned && st.Record != nil {
+			floorNote = fmt.Sprintf("provisioned (%s)", st.Record.Version)
+		}
+		shimPath := filepath.Join(wrapDir, p.Bin())
+		shimNote := ""
+		if share.Mode == config.HostShareWithShim {
+			body, err := os.ReadFile(shimPath)
+			switch {
+			case err != nil && os.IsNotExist(err):
+				shimNote = "; [yellow]shim not generated[/yellow] (run `yolo host apply --assert`)"
+			case err != nil:
+				shimNote = fmt.Sprintf("; [yellow]stale shim[/yellow] (unreadable: %v)", err)
+			default:
+				yolo, ok := hostwrap.NamedYolo(string(body), p.Bin())
+				if !ok || yolo == "yolo" || hostwrap.Runnable(yolo) != nil {
+					shimNote = fmt.Sprintf("; [yellow]stale shim[/yellow] at %s (run `yolo host apply --assert`)", shimPath)
+				} else {
+					shimNote = fmt.Sprintf("; [green]shim current[/green] (%s)", shimPath)
+				}
+			}
+		} else {
+			if _, err := os.Lstat(shimPath); err == nil {
+				shimNote = fmt.Sprintf("; [yellow]stale shim[/yellow] at %s (mode is %s; run `yolo host apply --assert`)", shimPath, share.Mode)
+			}
+		}
+		pr.Printf("[bold]%s[/bold] (%s): [cyan]%s[/cyan] (%s: %s) — floor: %s%s",
+			p.Bin(), p.Pack, share.Mode, share.Source, share.Detail, floorNote, shimNote)
+	}
+
+	if entries, err := os.ReadDir(wrapDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() || selectedBins[e.Name()] {
+				continue
+			}
+			pr.Printf("[yellow]stale shim[/yellow] at %s (no selected pack installs %s; run `yolo host apply --assert`)",
+				filepath.Join(wrapDir, e.Name()), e.Name())
+		}
+	}
 	return 0
 }
 

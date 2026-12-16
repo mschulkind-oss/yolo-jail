@@ -1525,3 +1525,55 @@ func buildHostFloorNixClosure(out io.Writer) func(context.Context, []string, str
 		return res.ProfilePath, nil
 	}
 }
+
+// refreshHostSharedProgramsForLaunch refreshes host-staged binaries in host-floor for
+// user-selected pack programs marked shared-without-shim whenever a jail launch builds or
+// refreshes them. Replacement is atomic (same-fs temp file + os.Rename in hostfloor.Ensure),
+// and a failed build or failed refresh leaves the previous host binary untouched.
+func refreshHostSharedProgramsForLaunch(packs []*packload.Pack, delivered map[string]entrypoint.ForkDelivery, stderr io.Writer) {
+	userPacks := selectConfiguredHostPacks().packs
+	if len(userPacks) == 0 {
+		return
+	}
+	userNames := make(map[string]bool, len(userPacks))
+	for _, p := range userPacks {
+		if p != nil && p.Name != "" {
+			userNames[p.Name] = true
+		}
+	}
+	var allowedPacks []*packload.Pack
+	for _, p := range packs {
+		if p != nil && userNames[p.Name] {
+			allowedPacks = append(allowedPacks, p)
+		}
+	}
+	progs := floorPrograms(allowedPacks)
+	if len(progs) == 0 {
+		return
+	}
+	var toRefresh []hostfloor.Program
+	for _, p := range progs {
+		if config.ExplainHostShareMode(p.Pack, p.Bin(), p.Install.HostWrapper).Mode == config.HostShareWithoutShim {
+			toRefresh = append(toRefresh, p)
+		}
+	}
+	if len(toRefresh) == 0 {
+		return
+	}
+	if stderr == nil {
+		stderr = io.Discard
+	}
+	floor := newHostFloor(stderr, progs)
+	for _, p := range toRefresh {
+		if delivered != nil {
+			if d, inSlot := delivered[p.Bin()]; inSlot && d.Key == "" {
+				// The build failed or produced no delivery on this launch; keep the previous
+				// host binary untouched without retrying the failed build.
+				continue
+			}
+		}
+		if _, _, err := floor.Ensure(context.Background(), p); err != nil {
+			fmt.Fprintf(stderr, "yolo: host refresh for %s skipped (keeping previous binary if present): %v\n", p.Bin(), err)
+		}
+	}
+}

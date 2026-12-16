@@ -901,6 +901,7 @@ func Run(opts Options) (rc int) {
 			if code := o.runForkBuildSlotAndRefusals(cfg, rt, repoRoot); code != 0 {
 				return code
 			}
+			o.refreshHostSharedPrograms(staged.packs)
 		}
 		// THE MACOS-USER ARM (macosuserarm.go; JL-D40), from here to the last teardown below. A
 		// signal before the session ends the launch at its next step boundary, so every deferred
@@ -2550,6 +2551,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		lock.Close()
 		return code
 	}
+	o.refreshHostSharedPrograms(staged.packs)
 
 	// Refresh the per-jail skills + AGENTS/CLAUDE staging from this launch's own pack tree. An
 	// attach refreshes from the running jail's tree instead, inside attachExisting, so this
@@ -5041,4 +5043,11 @@ func (o *Options) freshLaunchSpawned(endAwait func()) {
 	}
 	// The launch's fate is known: its runtime is spawned (launchrecord.go).
 	o.recordLaunchOutcome(launchStarted, -1)
+}
+
+func (o *Options) refreshHostSharedPrograms(packs []*packload.Pack) {
+	if o.RefreshHostSharedPrograms == nil || o.DryRun || o.Sealed || o.CapturesDir() == "" {
+		return
+	}
+	o.RefreshHostSharedPrograms(packs, o.forkDelivered, o.launchStderr())
 }

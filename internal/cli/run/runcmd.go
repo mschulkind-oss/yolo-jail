@@ -986,6 +986,9 @@ type Options struct {
 	// interrupt scope, returning both halves' answers. When set a fresh launch calls it in place of
 	// the two; nil leaves them, one after the other. Injected for BuildForks' reason.
 	BuildSlot func(req BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery)
+	// RefreshHostSharedPrograms refreshes host-staged binaries for user-selected pack programs
+	// marked shared-without-shim after a jail launch builds or refreshes them.
+	RefreshHostSharedPrograms func(packs []*packload.Pack, delivered map[string]entrypoint.ForkDelivery, stderr io.Writer)
 	// prewarmImage starts the image's own build beside the slot (imageprewarm.go); nil is
 	// image.Prewarm, and a launch whose image step is a test's fake (autoLoad) warms nothing.
 	prewarmImage func(image.AutoLoadOptions)

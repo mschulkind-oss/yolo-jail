@@ -2,6 +2,8 @@ package check
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"sort"
@@ -125,6 +127,19 @@ func (o *Options) sectionHostFloor(r *reporter) {
 		}
 		if lk := floor.Lock(p.Bin()); lk.Held {
 			r.dim(fmt.Sprintf("%s: an install is running now (pid %d)", p.Bin(), lk.PID))
+		}
+		share := config.ExplainHostShareMode(p.Pack, p.Bin(), p.Install.HostWrapper)
+		r.dim(fmt.Sprintf("%s: sharing mode: %s (%s: %s)", p.Bin(), share.Mode, share.Source, share.Detail))
+		if share.Mode != config.HostShareWithShim {
+			shimPath := filepath.Join(paths.WrapDir(), p.Bin())
+			if _, err := os.Lstat(shimPath); err == nil {
+				fix := "Run `yolo host apply --assert` to remove the stale shim."
+				if !hostOwned() {
+					fix = "Remove it with `rm -f " + shquote.Quote(shimPath) + "` (or set `host_management = \"own\"` and run `yolo host apply --assert`)."
+				}
+				r.warn(fmt.Sprintf("%s: stale shim at %s (sharing mode is %s)", p.Bin(), shimPath, share.Mode),
+					fix+" "+recheckLine)
+			}
 		}
 		if st.Disposition == hostfloor.NoEntry {
 			continue

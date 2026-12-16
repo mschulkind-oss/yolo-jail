@@ -1536,6 +1536,45 @@
     The real binary is still behind the wrap dir on PATH, and invoking it by
     absolute path still works.
 
+    [bold]Host-sharing modes and trade-offs:[/bold]
+    Every selected pack program reaches the host in one of three modes (run
+    `yolo host status` or `yolo check` to see the active mode and why per
+    program, and whether any stale shim remains on disk):
+
+      [bold]not shared[/bold]
+        Neither staged in ~/.local/share/yolo-jail/host-floor nor wrapped on
+        PATH (`host_floor` excludes the pack and no shim is written).
+        - Per-call startup cost: none.
+        - Env injection (`[env.set]`): none.
+        - Shadowing a host tool: never shadows your host PATH.
+        - Update behavior: managed outside yolo.
+        - When yolo is unhealthy: host tool is completely unaffected.
+
+      [bold]shared without shim[/bold]
+        Staged in ~/.local/share/yolo-jail/host-floor without a PATH shim
+        (`host_wrapper = false` in the pack manifest, `host_wrappers.<name> = false`
+        in user config, or `host_wrappers = false`).
+        - Per-call startup cost: none (direct binary call, no `yolo host` exec).
+        - Env injection (`[env.set]`): none when called directly; use
+          `yolo host -- <bin>` if you need composed env on a single call.
+        - Shadowing a host tool: never shadows a host tool on your PATH.
+        - Update behavior: refreshed atomically (temp file + rename) on every
+          jail launch that builds or refreshes the program, keeping the previous
+          host binary untouched if the build fails; `yolo host apply --assert`
+          and `yolo host -- <bin>` also refresh it.
+        - When yolo is unhealthy: already-staged binary keeps running unaffected.
+
+      [bold]shared with shim[/bold]
+        Wrapped in ~/.local/share/yolo-jail/bin/wrap/<bin> as
+        `exec yolo host -- <bin>` (default when `host_management = "own"`).
+        - Per-call startup cost: one `yolo host` invocation per call.
+        - Env injection (`[env.set]`): full composed environment and credentials.
+        - Shadowing a host tool: shadows host tools ahead of ~/.local/bin.
+        - Update behavior: shims update via `yolo host apply --assert` or
+          launch-time sync; `yolo check` and `yolo host status` flag stale shims.
+        - When yolo is unhealthy: bare invocations fail until `yolo` or config
+          is repaired (the real binary remains behind `bin/wrap` on PATH).
+
     [bold yellow]Scope: user config only[/bold yellow] (~/.config/yolo-jail/config.toml).  The key
     puts generated executables at the FRONT of your PATH, and a workspace config
     travels with the repo and is agent-editable, so it must never make that
