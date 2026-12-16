@@ -13,9 +13,9 @@ depends-on:
 
 # Anti-slop and test overhaul: build hand-off
 
-**Design stamped at:** `89231c0f24c664b7d8361cec39b65a1ce08469a5` (2026-12-04)
+**Design stamped at:** `0f838ce5f` (2026-12-16; originally `89231c0f24c664b7d8361cec39b65a1ce08469a5`, 2026-12-04)
 
-**Status:** 18 of 20 tasks (`t1`–`t10` and `t12`–`t19`) are built on trunk (`AS-D1`–`AS-D5` landed).
+**Status:** DECIDED, 2026-12-04 (refreshed 2026-12-16 against `0f838ce5f`): 18 of 20 tasks (`t1`–`t10` and `t12`–`t19`) are built on trunk (`AS-D1`–`AS-D5` landed).
 **Remaining:** Task `t11` (`docs`, `v0.23` onboarding audit under `AS-D6`) and Task `t20` (`verify`,
 cold-reader pass and graduation). Originally written against `89231c0f24c664b7d8361cec39b65a1ce08469a5`
 (2026-12-04). Planning only; no runtime changed by this document. **Design:**
@@ -39,7 +39,9 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 | `internal/cli/help.go` | `"HOST notch"` blurb fixed in v0.23; commands grouped into sections and the `pack` blurb fixed in v0.26. |
 | `internal/cli/patchedfork_test.go` (`newPatchedFixture`) | Shared `t.Setenv` / package-global hooks decoupled. |
 | `.github/workflows/ci.yml`, `scripts/nightly-shard.py`, a Linux durations table | Linux integration shards balanced by measured duration instead of round-robin. |
-| `README.md`, `userguide/` | Stale facts fixed and an editorial pass (v0.26). |
+| `README.md`, `userguide/` | Stale facts fixed and an editorial pass (v0.26; built in `t17`, `t18`). |
+| `docs/lab-reports/YYYY-MM-DD-v023-onboarding-audit.md` | **Remaining (`t11`):** dated lab report recording clean-state CLI onboarding transcripts/timings, audit of the `AS-D3` narrative captures, concrete follow-up fixes, and the owed real-host operator witness checklist (`AS-D6`). |
+| `docs/design/anti-slop-and-test-overhaul.md`, `docs/design/anti-slop-and-test-overhaul-plan.md`, `docs/plans/README.md`, `docs/plans/roadmap.md`, `docs/reference/test-suite-speed.md`, `docs/research/message-rewrites/README.md` | **Remaining (`t20`):** verify all three layer rubrics, record durable retirement row and preserve `#AS-D5` in `test-suite-speed.md`, `git rm` the design and plan, and repoint every inbound link. |
 
 ## Reuse and engineering choices
 
@@ -78,7 +80,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
   `testtmp.ChildEnv` and `testtmp.ShortDir()`.
 - **Small slices:** One part, one package group or one doc set per task; read every changed string
   aloud as a first-time user.
-- **Gates per task:** targeted `go test -short -timeout 600s <packages>` (or `uvx vantage-check` for
+- **Gates per task:** targeted `go test -short -timeout 600s <packages>` (or `scripts/vantage-check.sh` for
   docs); `just format`; `just build-dev-bundle` and a nested launch from a throwaway workspace for
   launch-path changes. Full `just check-ci` and the full integration suite run once at landing.
 - **Nested-jail blindness:** Rootless-only and reachability lines cannot be verified in a nested jail;
@@ -257,7 +259,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Waits on questions:** none
 - **Status:** remaining
 - **Scope:** `docs/lab-reports/`
-- **Verify:** `uvx vantage-check docs/lab-reports/<new report>.md`
+- **Verify:** `scripts/vantage-check.sh docs/lab-reports/<new report>.md`
 - **Criteria:**
   - **c1:** A dated lab report (`docs/lab-reports/YYYY-MM-DD-v023-onboarding-audit.md`, following `docs/lab-reports/README.md`) records the measured HEAD SHA, host environment (`uname -a`, `podman info --format '{{.Host.Security.Rootless}}'`, nested-jail status), and live clean-state transcripts with per-step wall-clock timings for `yolo init-user-config`, `yolo pack add claude`, and `yolo check` run from a fresh throwaway `HOME` and throwaway workspace via the checkout's matched launcher (`just build-dev-bundle` using the lane's real `$HOME`, then invoking the emitted launcher by absolute path, never bare `yolo` from `/bin/yolo`, without triggering an image build or starting `claude` interactively, and cleaning up the throwaway dirs afterward).
   - **c2:** The report audits those live clean-state transcripts together with the checked-in `AS-D3` cold/warm launch and check narrative captures (`internal/cli/run/testdata/launch_cold.stderr.txt`, `launch_cold.launch.log.txt`, `launch_warm.stderr.txt`, `launch_warm.launch.log.txt`, `internal/cli/check/testdata/check_one_pack.stdout.txt`, `check_one_pack.stderr.txt`), listing every confusing prompt, false or developer-only advice, jargon leak, or unexplained warning/wait with its command/file evidence and a concrete follow-up fix description.
@@ -401,7 +403,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Waits on questions:** none
 - **Status:** remaining
 - **Scope:** `docs/design/anti-slop-and-test-overhaul.md`, `docs/design/anti-slop-and-test-overhaul-plan.md`, `docs/reference/test-suite-speed.md`, `docs/plans/roadmap.md`, `docs/plans/README.md`, `docs/research/message-rewrites/README.md`
-- **Verify:** `uvx vantage-check docs/design/ docs/reference/test-suite-speed.md docs/plans/roadmap.md docs/plans/README.md docs/research/message-rewrites/README.md` and `rg -n 'anti-slop-and-test-overhaul' docs userguide README.md AGENTS.md` returns only the retirement note in `docs/plans/README.md` (with no link to deleted files)
+- **Verify:** `scripts/vantage-check.sh docs/design/ docs/reference/test-suite-speed.md docs/plans/roadmap.md docs/plans/README.md docs/research/message-rewrites/README.md` and `rg -n 'anti-slop-and-test-overhaul' docs userguide README.md AGENTS.md` returns only the retirement note in `docs/plans/README.md` (with no link to deleted files)
 - **Criteria:**
   - **c1:** Each layer's acceptance rubric (`v0.23`, `v0.25`, `v0.26`) is checked against the tree and its result, together with the built status of `AS-D1`–`AS-D6` (naming `t11`'s lab report path for `AS-D6`), is recorded in a durable retirement row in `docs/plans/README.md`, and `AS-D5`'s summary and `#AS-D5` anchor are preserved in `docs/reference/test-suite-speed.md` so inbound `#AS-D5` links stay live.
   - **c2:** With every rubric met, `docs/design/anti-slop-and-test-overhaul.md` and `docs/design/anti-slop-and-test-overhaul-plan.md` are retired with `git rm` (the lasting rules already live in `docs/reference/plain-language-principle.md`, `docs/reference/test-suite-speed.md`, and `AGENTS.md`), and every inbound link (`docs/reference/test-suite-speed.md`, `docs/plans/roadmap.md`, `docs/plans/README.md`, `docs/research/message-rewrites/README.md`) is updated so `vantage-check` passes cleanly.
