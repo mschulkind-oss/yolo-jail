@@ -532,6 +532,13 @@ var configKeys = map[string]Entry{
 		MacosUser:      honored("the same user-scope registration, host-only custody, and default-off per-workspace grant gate (internal/config/authservices.go, internal/mcpauth/servicecustody.go)"),
 		Guide:          []string{"`auth_services`"},
 	},
+	"http_proxy": {
+		PodmanLinux:    honored("pack-free, workspace-scoped HTTP/SSE auth proxies (internal/config/httpproxy.go, internal/loopholes/corehttpproxy.go) front host-fenced token_file upstreams over loopback-TLS"),
+		PodmanMac:      honored("the same pack-free HTTP/SSE auth proxy host daemon reached from the VM over loopback-TLS"),
+		AppleContainer: honored("validated in user scope with zero footprint for non-granted workspaces (PFHP-D6)"),
+		MacosUser:      honored("the same pack-free HTTP/SSE auth proxy host daemon and sandboxed loopback adapter"),
+		Guide:          []string{"`http_proxy`"},
+	},
 	"artifact_catalogs": everywhere(honored("validated by config.validateArtifactCatalogs (internal/config/artifacts.go) and served by `yolo artifacts` / internal/sharedartifacts"), "`artifact_catalogs`"),
 	"artifacts":         everywhere(honored("validated by config.validateArtifacts (internal/config/artifacts.go) and materialized by `yolo artifacts` / internal/sharedartifacts"), "`artifacts`"),
 	"mcp_servers": {

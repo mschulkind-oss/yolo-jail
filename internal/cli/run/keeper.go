@@ -1441,7 +1441,7 @@ func (o *Options) hostLoopholeSet(cfg *jsonx.OrderedMap) loopholes.Set {
 	if o.pinnedLoopholeSet != nil {
 		return *o.pinnedLoopholeSet
 	}
-	return loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+	return loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).WithPackFreeHTTPProxies(cfg, o.Workspace)
 }
 
 func (o *Options) plannedLoopholeNames(rt string, cfg *jsonx.OrderedMap) []string {

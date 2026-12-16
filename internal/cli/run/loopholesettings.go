@@ -1,6 +1,7 @@
 package run
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -35,7 +36,21 @@ func (o *Options) prepareLoopholeSettings(discovered []*loopholes.Loophole, cfg 
 	}
 	// ConfigBlock, not the bare block: under a TOML user config the settings are `[allow.<pack>]`.
 	loopCfg := loopholes.ConfigBlock(cfg)
+	listenSeen := map[string]string{}
 	for _, lp := range discovered {
+		if lp.Enabled && lp.HTTPProxy != nil && lp.HTTPProxy.Listen != "" {
+			norm := strings.ToLower(strings.TrimSpace(lp.HTTPProxy.Listen))
+			if prev, dup := listenSeen[norm]; dup {
+				o.startupRefusal = &hostStartupRefusal{
+					name:   lp.Name,
+					class:  "configuration",
+					reason: fmt.Sprintf("Duplicate HTTP proxy listen address %q claimed by %q and %q.", lp.HTTPProxy.Listen, prev, lp.Name),
+					remedy: fmt.Sprintf("Change one proxy's `listen` port in %s (`yolo config set http_proxy.%s.listen <host:port> --user`).", paths.UserConfigDisplayPath(), lp.Name),
+				}
+				return nil
+			}
+			listenSeen[norm] = lp.Name
+		}
 		// A GRANT-DECLARING loophole is kept with no settings too: its daemon is handed a grant
 		// file however few settings it declares (docs/reference/loophole-grants.md §4.6),
 		// so it needs the frozen object, "{}", that the block is merged into.
@@ -43,7 +58,10 @@ func (o *Options) prepareLoopholeSettings(discovered []*loopholes.Loophole, cfg 
 			continue
 		}
 		// A project's request-scope setting replaces the user's (LG-D15, LC-D17).
-		supplied := loopholes.WithProjectRequestSettings(cfg, lp, loopholes.SuppliedSettings(loopCfg, lp))
+		supplied := lp.CoreHTTPProxySettings
+		if supplied == nil {
+			supplied = loopholes.WithProjectRequestSettings(cfg, lp, loopholes.SuppliedSettings(loopCfg, lp))
+		}
 		frozen, problems, err := loopholes.FrozenSettingsBytes(lp, supplied)
 		if err != nil {
 			o.pr(o.Stderr).print("[red]Could not resolve settings for loophole " + richtext.Escape(lp.Name) +
@@ -88,6 +106,9 @@ func (o *Options) prepareLoopholeSettings(discovered []*loopholes.Loophole, cfg 
 // `loopholes.*.settings.*` row); a legacy one keeps the loophole's `loopholes.<name>.settings`.
 func LoopholeSettingsFixStep(lp *loopholes.Loophole) string {
 	user := paths.UserConfigDisplayPath()
+	if lp.Source == loopholes.SourceCoreHTTPProxy {
+		return "Correct `http_proxy." + lp.Name + "` in " + user + " (`yolo config set http_proxy." + lp.Name + ".<key> <value> --user`), then run `yolo check --no-build`."
+	}
 	userOnly := false
 	for _, s := range lp.Settings {
 		// A user-scope setting is refused in the workspace file, so naming that file would be a
@@ -115,6 +136,9 @@ func LoopholeSettingsFixStep(lp *loopholes.Loophole) string {
 // unsetRequiredSettings is the required settings of lp that this launch's config leaves unset,
 // read the way prepareLoopholeSettings reads them.
 func unsetRequiredSettings(lp *loopholes.Loophole, cfg *jsonx.OrderedMap) []string {
+	if lp.CoreHTTPProxySettings != nil {
+		return loopholes.UnsetRequiredSettings(lp, lp.CoreHTTPProxySettings)
+	}
 	supplied := loopholes.WithProjectRequestSettings(cfg, lp, loopholes.SuppliedSettings(loopholes.ConfigBlock(cfg), lp))
 	return loopholes.UnsetRequiredSettings(lp, supplied)
 }
@@ -339,6 +363,9 @@ func (o *Options) discloseHTTPProxySettings(lp *loopholes.Loophole, values *json
 	out := o.pr(o.Stderr)
 	if env := lp.HTTPProxy.ClientEnv; env != nil {
 		out.print("loophole " + richtext.Escape(lp.Name) + ": confined shell client env " + env.URL + ", " + env.Token + " (local caller capability; only while granted and served)")
+	}
+	if len(lp.CoreHTTPProxyEnv) > 0 {
+		out.print("loophole " + richtext.Escape(lp.Name) + ": exported env " + richtext.Escape(strings.Join(lp.CoreHTTPProxyEnv, ", ")) + " -> http://" + richtext.Escape(lp.HTTPProxy.Listen))
 	}
 	if routesCoarse || methodsCoarse {
 		var broad []string

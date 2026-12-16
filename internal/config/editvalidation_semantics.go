@@ -22,7 +22,7 @@ func validateExplicitRawReadableScopes(ctx *editValidationContext) error {
 		if source.value == nil {
 			continue
 		}
-		for _, root := range []string{"active_provider", "allow", "repos", "requests", "pack_sources", "scopes", "contexts"} {
+		for _, root := range []string{"active_provider", "allow", "http_proxy", "repos", "requests", "pack_sources", "scopes", "contexts"} {
 			value, present := source.value.Get(root)
 			if present {
 				if err := validateRawReadableScopePath(value, []string{root}, source); err != nil {

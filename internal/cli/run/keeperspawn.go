@@ -1537,7 +1537,7 @@ func (o *Options) startMacosUserKeeper(arm *MacosUserArm, cfg *jsonx.OrderedMap,
 	// THE HOST-EXECUTION DISCLOSURE, in this terminal and BEFORE THE SPAWN (JL-D6): the keeper runs
 	// exactly the plan this was printed from, and refuses a daemon it does not name (checkPlan). A
 	// local pack's doorway or service is named here too, argv and all, for the keeper names none.
-	hostSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+	hostSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).WithPackFreeHTTPProxies(cfg, o.Workspace)
 	o.pinnedLoopholeSet = &hostSet
 	o.discloseLoopholes(rt, cfg, staged.packs, payload)
 	for _, d := range doorways {

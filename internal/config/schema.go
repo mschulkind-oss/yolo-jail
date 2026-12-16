@@ -102,6 +102,8 @@ func SchemaKeys() []SchemaKey {
 		"auth_services.*", "auth_services.*.client_secret_command.*",
 		"auth_services.*.scopes.*", "auth_services.*.extra_auth_params.*",
 		"mcp_servers.*.auth_service",
+		// Pack-free HTTP auth proxies (PFHP-D1, user-only).
+		"http_proxy.*",
 	} {
 		add(path)
 	}
@@ -343,6 +345,33 @@ func ReadableSchemaKeys() []SchemaKey {
 		// A project's off switch for its pack's off-switch loophole, this workspace's
 		// launches only (docs/reference/config/rulings.md LC-D3, LC-D15).
 		{Path: "requests.*.off", Scope: workspace, Type: SchemaTypeBoolean},
+		// Pack-free HTTP auth proxy workspace opt-ins (OQ-PFHP1, OQ-PFHP2).
+		{Path: "requests.http_proxy", Scope: workspace, Type: SchemaTypeObject},
+		{Path: "requests.http_proxy.*", Scope: workspace, Type: SchemaTypeObject},
+		{Path: "requests.http_proxy.*.allowed_routes", Scope: workspace, Type: SchemaTypeList},
+		{Path: "requests.http_proxy.*.allowed_routes.*", Scope: workspace, Type: SchemaTypeString},
+		{Path: "requests.http_proxy.*.allowed_methods", Scope: workspace, Type: SchemaTypeList},
+		{Path: "requests.http_proxy.*.allowed_methods.*", Scope: workspace, Type: SchemaTypeString},
+		// Pack-free HTTP auth proxies (PFHP-D1, user-only).
+		{Path: "http_proxy", Scope: user, Type: SchemaTypeObject},
+		{Path: "http_proxy.*", Scope: user, Type: SchemaTypeObject},
+		{Path: "http_proxy.*.url", Scope: user, Type: SchemaTypeString},
+		{Path: "http_proxy.*.token_file", Scope: user, Type: SchemaTypeString},
+		{Path: "http_proxy.*.listen", Scope: user, Type: SchemaTypeString},
+		{Path: "http_proxy.*.env", Scope: user, Type: SchemaTypeMixed},
+		{Path: "http_proxy.*.env.*", Scope: user, Type: SchemaTypeString},
+		{Path: "http_proxy.*.allowed_routes", Scope: user, Type: SchemaTypeList},
+		{Path: "http_proxy.*.allowed_routes.*", Scope: user, Type: SchemaTypeString},
+		{Path: "http_proxy.*.allowed_methods", Scope: user, Type: SchemaTypeList},
+		{Path: "http_proxy.*.allowed_methods.*", Scope: user, Type: SchemaTypeString},
+		{Path: "http_proxy.*.caller_token", Scope: user, Type: SchemaTypeBoolean},
+		{Path: "http_proxy.*.strip_headers", Scope: user, Type: SchemaTypeList},
+		{Path: "http_proxy.*.strip_headers.*", Scope: user, Type: SchemaTypeString},
+		{Path: "http_proxy.*.inject_headers", Scope: user, Type: SchemaTypeObject},
+		{Path: "http_proxy.*.inject_headers.*", Scope: user, Type: SchemaTypeString},
+		{Path: "http_proxy.*.workspaces", Scope: user, Type: SchemaTypeList},
+		{Path: "http_proxy.*.workspaces.*", Scope: user, Type: SchemaTypeString},
+		{Path: "http_proxy.*.on_request", Scope: user, Type: SchemaTypeBoolean},
 		// A pack's request for a grant kind (`<kind> = true`, or `<kind> = [values]` for a valued
 		// one) or a workspace-scope setting: typed by the selected pack's declarations
 		// (ResolveReadableAllowance, ResolveLoopholeGrants), as `allow.*.*` is.

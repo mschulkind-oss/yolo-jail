@@ -902,7 +902,7 @@ func (o *Options) loopholesRuntimeArgs(cfg *jsonx.OrderedMap, rt string,
 	view := o.claudeCredentialView(rt, cfg)
 	// An unmediated grant-declaring loophole's crossing, and any grant-declaring loophole's binds
 	// and devices, are carried only under a grant (docs/reference/loophole-grants.md §4.4).
-	set := o.withLaunchGrants(loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).WithCredentialView(view), rt, cfg)
+	set := o.withLaunchGrants(loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).WithPackFreeHTTPProxies(cfg, o.Workspace).WithCredentialView(view), rt, cfg)
 	// THE MOUNT SENTINELS FIRST, from the same Set over the same records, so every loophole
 	// whose state_files names the inert marker has it on disk before the argv resolves its bind
 	// sources (loopholes/mountsentinel.go). A nonempty list is what keeps a credential cache

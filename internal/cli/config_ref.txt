@@ -2132,6 +2132,18 @@
       client_id = "my-client"
       scopes = ["read"]
 
+  [bold]http_proxy[/bold] (table of tables): Declare pack-free, workspace-scoped HTTP/SSE auth proxies (`PFHP-D1`–`PFHP-D6`).
+    USER SCOPE ONLY. Each entry (`[http_proxy.<name>]`) declares `url` (loopback `http://` or non-loopback `https://`), `token_file` (host-only `0600` regular file), `listen` (jail loopback `host:port`), optional `env` variable name(s) exported as `http://<listen>`, optional `allowed_routes` / `allowed_methods` / `caller_token` / `strip_headers` / `inject_headers`, and workspace scoping via `workspaces` (canonical absolute/`~/` paths or `"*"`) or `on_request = true` (paired with `[requests.http_proxy.<name>]` in `yolo-jail.toml`). Non-granted workspaces have zero runtime footprint.
+    Example (~/.config/yolo-jail/config.toml):
+      [http_proxy.litellm-tts]
+      url = "http://127.0.0.1:4000"
+      token_file = "~/.config/litellm/tts-token"
+      listen = "127.0.0.1:8320"
+      env = "LITELLM_TTS_URL"
+      allowed_routes = ["/v1/audio/speech"]
+      allowed_methods = ["POST"]
+      workspaces = ["*"]
+
   [bold]artifact_catalogs[/bold] (array of tables): Declare shared artifact catalogs for `yolo artifacts`.
     Each entry has `name` and `url`, plus optional `requires_auth`, `credential_ref`, and `headers`. Public HTTP(S) catalogs require no approval; workspace config can never name host filesystem paths.
     Example (yolo-jail.toml):

@@ -443,7 +443,8 @@ func Status(deps Deps) int {
 	}
 	set, currentConfig := loopholesWithConfigAndBlock(deps, true)
 	all := set.All()
-	if len(all) == 0 {
+	httpProxies := packFreeHTTPProxyStandings(deps)
+	if len(all) == 0 && len(httpProxies) == 0 {
 		fmt.Fprintln(deps.Out, "No loopholes installed.")
 		return 0
 	}
@@ -473,7 +474,42 @@ func Status(deps Deps) int {
 			}
 		}
 	}
+	for _, st := range httpProxies {
+		style := "dim"
+		if st.Standing == "active" {
+			style = "green"
+		}
+		p.Printf("  [%s][%s][/%s] [bold]%s[/bold]  [dim]http_proxy -> %s (listen %s; token_file %s)[/dim]",
+			style, st.Standing, style, richtext.Escape(st.Spec.Name),
+			richtext.Escape(st.Spec.URL), richtext.Escape(st.Spec.Listen), richtext.Escape(st.Spec.TokenFile))
+		if len(st.Spec.Env) > 0 && st.Granted {
+			p.Printf("      env: %s", richtext.Escape(strings.Join(st.Spec.Env, ", ")))
+		}
+		p.Printf("      [dim]%s[/dim]", richtext.Escape(st.Reason))
+	}
 	return 0
+}
+
+func packFreeHTTPProxyStandings(deps Deps) []config.PackFreeHTTPProxyStanding {
+	if deps.InJail {
+		return nil
+	}
+	merged := jsonx.NewOrderedMap()
+	if deps.LoadUserConfig != nil {
+		if user := deps.LoadUserConfig(); user != nil {
+			if hp, ok := user.Get("http_proxy"); ok {
+				merged.Set("http_proxy", hp)
+			}
+		}
+	}
+	if deps.LoadWorkspaceConfig != nil {
+		if ws := deps.LoadWorkspaceConfig(deps.Cwd); ws != nil {
+			if req, ok := ws.Get("requests"); ok {
+				merged.Set("requests", req)
+			}
+		}
+	}
+	return config.ResolvePackFreeHTTPProxies(merged, deps.Cwd)
 }
 
 // runStatusDoctorChecks validates current settings before asking each doctor to inspect them.

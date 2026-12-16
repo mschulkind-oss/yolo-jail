@@ -461,6 +461,8 @@ func TestSubsetManifestProjectsEveryField(t *testing.T) {
 		"SupersededBy": "which selected packs retired this loophole's capabilities — a fact " +
 			"about the RESOLVED SET (the same manifest is superseded under one pack " +
 			"selection and not under another), stamped at discovery, never declared",
+		"CoreHTTPProxyEnv":      "core-synthesized env var list for pack-free [http_proxy.<name>] declarations",
+		"CoreHTTPProxySettings": "core-synthesized pre-resolved settings for pack-free [http_proxy.<name>] declarations",
 	}
 	// A record with every field set to a DISTINGUISHABLE non-zero value, so a dropped
 	// field shows up as a zero on the projection.

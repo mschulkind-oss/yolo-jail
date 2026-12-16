@@ -34,6 +34,7 @@ var undoneKeySamples = map[string]string{
 	"ephemeral_storage_size":  `"4g"`,
 	"gpu":                     `{"enabled": true}`,
 	"host_import_exclusions":  `{}`,
+	"http_proxy":              `{"tts": {"url": "http://127.0.0.1:4000", "token_file": "~/.config/litellm/token", "listen": "127.0.0.1:8320"}}`,
 	"kvm":                     `true`,
 	"macos_user_mode":         `"account"`,
 	"macos_user_shared_tmp":   `true`,

@@ -54,8 +54,28 @@ func (o *Options) composeHTTPProxyClientEnv(cfg *jsonx.OrderedMap, packs []*pack
 			}
 		}
 	}
-	for _, lp := range loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).Enabled() {
-		if lp.HTTPProxy == nil || lp.HTTPProxy.ClientEnv == nil {
+	for _, lp := range loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).WithPackFreeHTTPProxies(cfg, o.Workspace).Enabled() {
+		if lp.HTTPProxy == nil {
+			continue
+		}
+		if len(lp.CoreHTTPProxyEnv) > 0 {
+			if !c.served.Serves(lp.Name) || c.served.Inherits(lp.Name) {
+				continue
+			}
+			address := c.served.Listen(lp.Name)
+			if address == "" {
+				continue
+			}
+			for _, name := range lp.CoreHTTPProxyEnv {
+				if claimed[name] {
+					return nil, fmt.Errorf("%s: http_proxy.%s.env variable %s conflicts with another environment declaration; rename it or remove the conflicting assignment", lp.Name, lp.Name, name)
+				}
+				claimed[name] = true
+				env.SetPublic(name, "http://"+address, config.EnvPlace{Key: "http_proxy." + lp.Name + ".env"})
+			}
+			continue
+		}
+		if lp.HTTPProxy.ClientEnv == nil {
 			continue
 		}
 		names := lp.HTTPProxy.ClientEnv

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
@@ -50,8 +51,9 @@ import (
 // is pack < config"). Name collisions never reach an ordering at
 // all — the launch pre-flight (run.PackLoopholeNameConflicts) is fatal on them.
 const (
-	SourcePack   = "pack"
-	SourceConfig = "config"
+	SourcePack          = "pack"
+	SourceConfig        = "config"
+	SourceCoreHTTPProxy = "core-http-proxy"
 )
 
 // RetiredUserLoopholesDir returns the hand-placed loopholes directory that yolo
@@ -134,6 +136,12 @@ type Loophole struct {
 	CallBroker *loopholedecl.CallBroker
 	// HTTPProxy is the selected manifest's declarative HTTP/SSE auth-proxy declaration.
 	HTTPProxy *loopholedecl.HTTPProxy
+	// CoreHTTPProxyEnv is the optional environment variable name(s) exported as
+	// http://<listen> into granted jails for a pack-free [http_proxy.<name>].
+	CoreHTTPProxyEnv []string
+	// CoreHTTPProxySettings holds the pre-resolved settings (url, token_file,
+	// allowed_routes, allowed_methods) for a pack-free [http_proxy.<name>].
+	CoreHTTPProxySettings *jsonx.OrderedMap
 	// Grants is the manifest's `[[grants]]` declarations verbatim (loopholedecl/grants.go): the
 	// grant kinds a project can be granted. Nil means the loophole is ungated.
 	Grants []Grant

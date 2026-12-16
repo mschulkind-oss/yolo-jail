@@ -854,7 +854,7 @@ func Run(opts Options) (rc int) {
 		// the session or its keeper, after the ordinary execution disclosure.
 		if !o.DryRun && !o.Sealed && (o.macosUserKey == nil || o.macosUserKey.joined == nil) &&
 			len(o.plannedLoopholeNames(rt, cfg)) > 0 {
-			settingsSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+			settingsSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).WithPackFreeHTTPProxies(cfg, o.Workspace)
 			allowSettings := o.loopholeAllow(rt, cfg)
 			o.discloseSettingsCheckHostExec(staged.packs, settingsSet, cfg, allowSettings)
 			if !o.prepareLoopholeSettingsForStart(settingsSet, cfg, allowSettings) {
@@ -2445,7 +2445,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// bytes travel in the keeper plan and are published only after the terminal disclosure.
 	if !o.Sealed {
 		settingsSp := o.Perf.Span("launch.settings_preflight")
-		settingsSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+		settingsSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).WithPackFreeHTTPProxies(cfg, o.Workspace)
 		allowSettings := o.loopholeAllow(rt, cfg)
 		o.discloseSettingsCheckHostExec(staged.packs, settingsSet, cfg, allowSettings)
 		settingsOK := o.prepareLoopholeSettingsForStart(settingsSet, cfg, allowSettings)
@@ -3315,7 +3315,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// jailDaemons is the payload this launch's argv already carries (assembleInput.jailDaemons),
 	// so the jail daemons the disclosure names are the ones the jail's supervisor will run.
 	sp = o.Perf.Span("launch.post_briefing.disclosures")
-	hostSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
+	hostSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).WithPackFreeHTTPProxies(cfg, o.Workspace)
 	o.pinnedLoopholeSet = &hostSet
 	if !o.Sealed {
 		o.discloseLoopholes(rt, cfg, loadedPacks, jailDaemons)

@@ -106,7 +106,7 @@ func parseHTTPProxy(manifestPath string, raw any) (*HTTPProxy, error) {
 			if err := refuseControlChars(manifestPath, fmt.Sprintf("'http_proxy.strip_headers[%d]'", i), h); err != nil {
 				return nil, err
 			}
-			if !validHTTPProxyHeaderName(h) {
+			if !ValidHTTPProxyHeaderName(h) {
 				return nil, Errorf("%s: 'http_proxy.strip_headers[%d]' %s is not a valid strippable HTTP header name",
 					manifestPath, i, pytext.Repr(h))
 			}
@@ -130,7 +130,7 @@ func parseHTTPProxy(manifestPath string, raw any) (*HTTPProxy, error) {
 			if err := refuseControlChars(manifestPath, "'http_proxy.inject_headers' key", name); err != nil {
 				return nil, err
 			}
-			if !validHTTPProxyHeaderName(name) || strings.EqualFold(name, "authorization") {
+			if !ValidHTTPProxyHeaderName(name) || strings.EqualFold(name, "authorization") {
 				return nil, Errorf("%s: 'http_proxy.inject_headers' key %s is not a valid injectable HTTP header name",
 					manifestPath, pytext.Repr(name))
 			}
@@ -165,7 +165,7 @@ func parseHTTPProxy(manifestPath string, raw any) (*HTTPProxy, error) {
 		readName := func(key string) (string, error) {
 			raw, _ := env.Get(key)
 			name, ok := raw.(string)
-			if !ok || !validHTTPProxyClientEnvName(name) {
+			if !ok || !ValidHTTPProxyEnvName(name) {
 				return "", Errorf("%s: http_proxy.client_env.%s must name a valid client environment variable, not YOLO_ or a shell identity/path variable; change the declaration", manifestPath, key)
 			}
 			return name, nil
@@ -195,7 +195,8 @@ func parseHTTPProxy(manifestPath string, raw any) (*HTTPProxy, error) {
 	}, nil
 }
 
-func validHTTPProxyHeaderName(s string) bool {
+// ValidHTTPProxyHeaderName reports whether s is a valid strippable/injectable HTTP header name.
+func ValidHTTPProxyHeaderName(s string) bool {
 	if s == "" || !httpHeaderToken.MatchString(s) {
 		return false
 	}
@@ -258,8 +259,9 @@ func validateHTTPProxySettings(manifestPath string, hp *HTTPProxy, settings []Se
 	return nil
 }
 
-// A client-discovery projection must not replace shell startup or identity state.
-func validHTTPProxyClientEnvName(name string) bool {
+// ValidHTTPProxyEnvName reports whether name is a valid client environment variable name,
+// excluding YOLO_ and shell identity/path variables.
+func ValidHTTPProxyEnvName(name string) bool {
 	if !envVarNameRE.MatchString(name) || strings.HasPrefix(name, "YOLO_") {
 		return false
 	}

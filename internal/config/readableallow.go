@@ -490,6 +490,10 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		return plan, err
 	}
 	for _, name := range requests.Keys() {
+		if name == httpProxyConfigKey {
+			// Pack-free [requests.http_proxy.<name>] opt-ins are validated by validatePackFreeHTTPProxies.
+			continue
+		}
 		value := readableValue(requests, name)
 		if isReadableTableOff(value) {
 			if broker, exists := brokers[name]; exists && broker.Ambiguous {

@@ -199,6 +199,18 @@ func listJSON(deps Deps, all []*Loophole, standings map[string][]KindStanding) i
 	return writeJSON(deps.Out, deps.Err, "list", listEntries(all, standings))
 }
 
+// HTTPProxyStatusEntry is one pack-free `[http_proxy.<name>]` entry in `yolo loopholes status --format json`.
+type HTTPProxyStatusEntry struct {
+	Name      string   `json:"name"`
+	Standing  string   `json:"standing"`
+	Granted   bool     `json:"granted"`
+	URL       string   `json:"url"`
+	Listen    string   `json:"listen"`
+	TokenFile string   `json:"token_file"`
+	Env       []string `json:"env,omitempty"`
+	Reason    string   `json:"reason,omitempty"`
+}
+
 // statusJSON is `yolo loopholes status --format json`.
 //
 // The in-jail short-circuit keeps its shape here: the checks are host-side, so
@@ -206,16 +218,32 @@ func listJSON(deps Deps, all []*Loophole, standings map[string][]KindStanding) i
 // reads as "every loophole is fine".
 func statusJSON(deps Deps) int {
 	type doc struct {
-		HostSide bool          `json:"host_side_only"`
-		Entries  []StatusEntry `json:"loopholes"`
+		HostSide    bool                   `json:"host_side_only"`
+		Entries     []StatusEntry          `json:"loopholes"`
+		HTTPProxies []HTTPProxyStatusEntry `json:"http_proxies,omitempty"`
 	}
 	if deps.InJail {
 		return writeJSON(deps.Out, deps.Err, "status", doc{HostSide: true, Entries: []StatusEntry{}})
 	}
 	set, currentConfig := loopholesWithConfigAndBlock(deps, true)
 	all := set.All()
+	standings := packFreeHTTPProxyStandings(deps)
+	var httpProxies []HTTPProxyStatusEntry
+	for _, st := range standings {
+		httpProxies = append(httpProxies, HTTPProxyStatusEntry{
+			Name:      st.Spec.Name,
+			Standing:  st.Standing,
+			Granted:   st.Granted,
+			URL:       st.Spec.URL,
+			Listen:    st.Spec.Listen,
+			TokenFile: st.Spec.TokenFile,
+			Env:       st.Spec.Env,
+			Reason:    st.Reason,
+		})
+	}
 	return writeJSON(deps.Out, deps.Err, "status", doc{
-		Entries: statusEntries(set, runStatusDoctorChecks(set, all, currentConfig), standingsFor(deps, all)),
+		Entries:     statusEntries(set, runStatusDoctorChecks(set, all, currentConfig), standingsFor(deps, all)),
+		HTTPProxies: httpProxies,
 	})
 }
 
