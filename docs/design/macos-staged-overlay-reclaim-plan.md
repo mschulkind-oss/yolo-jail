@@ -2,9 +2,9 @@
 title: "Implementation plan: macos-user staged home-overlay and ctx reclaim and APFS-cloned staging"
 date: 2026-12-11
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Execute Tasks t1, t2, and t3 in order"
+next: "Delete together with macos-staged-overlay-reclaim.md upon graduation into docs/reference/disk-footprint.md (MSO-D4)"
 depends-on:
   - macos-staged-overlay-reclaim.md
 tags: [plan, macos, seatbelt, macos-user, disk-footprint, prune]
@@ -13,7 +13,9 @@ summary: "Three-task build hand-off implementing liveness-gated PruneStagedHomeO
 
 # Implementation plan: macos-user staged home-overlay and ctx reclaim and APFS-cloned staging
 
-**Written against:** `a49bfae298f9ccd04f4c054b186d8f93df1bedf8`, 2026-12-11. Planning only; no runtime code changed by this document. **Design:** [`macos-staged-overlay-reclaim.md`](macos-staged-overlay-reclaim.md) (`MSO-D1`–`MSO-D3`, designer decisions from the operator's request, reversible by the owner).
+**Status:** 2026-12-16 (verified at `3b3442a02`). Tasks t1 (`95a6d3c29`), t2 (`23bedd126`), and t3 (`703f9c3db`) are implemented and unit-tested on trunk. UNMEASURED: live APFS physical-block savings on a macOS host have not been measured post-build. Ready for deletion alongside [`macos-staged-overlay-reclaim.md`](macos-staged-overlay-reclaim.md) when [`MSO-D1`](macos-staged-overlay-reclaim.md#MSO-D1)–[`MSO-D3`](macos-staged-overlay-reclaim.md#MSO-D3) fold into [`docs/reference/disk-footprint.md`](../reference/disk-footprint.md) ([`MSO-D4`](macos-staged-overlay-reclaim.md#MSO-D4)).
+
+**Written against:** `a49bfae298f9ccd04f4c054b186d8f93df1bedf8`, 2026-12-11. Planning only; no runtime code changed by this document. **Design:** [`macos-staged-overlay-reclaim.md`](macos-staged-overlay-reclaim.md) (`MSO-D1`–`MSO-D4`, designer decisions reversible by the owner).
 
 Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is the first thing to be wrong. Stop and report without committing if a test does not fail as predicted, a named file is dirty with someone else's work, a named symbol is gone, a fix needs a file outside the task fence, or a gate fails outside scope.
 
