@@ -331,14 +331,14 @@ error-bearing batch. Migrate `RenderHostBriefings` and CLI reporting together so
 result. A declaration without a script warns only on `os.ErrNotExist`; other script read errors
 are attributed composition errors, not disguised missing registrations.
 
-**New, proposed:** `luahook.BriefingCtx`, a briefing registration listing, and an evaluator
+**Landed (`8b86299c6`):** `luahook.BriefingCtx`, a briefing registration listing, and an evaluator
 session with `Eval(name, ctx) (string, error)` / `Close()`. Context has only `notch`, `agent`,
 and declared `access`; no `DeriveCtx` embedding. Each call gets fresh input tables. One pack
 session per composition retains the existing five-second budget, including registration;
-a producer cannot reset that budget per destination. Reject all non-string values and
-strings over 65,536 bytes; empty string is valid. Add an access-table missing-key guard that
-raises for undeclared source reads, while additive absent fields within a declared source
-remain Lua `nil`. Preserve the existing sandbox and version-boundary behavior.
+a producer cannot reset that budget per destination. Non-string values and strings over 65,536
+bytes are rejected; empty string is valid. An access-table missing-key guard raises for
+undeclared source reads, while additive absent fields within a declared source remain Lua
+`nil`. Existing sandbox and version-boundary behavior is preserved.
 
 **New, proposed:** an error-bearing composition batch API at `packload` / `entrypoint`, shared
 by jail and host projection, plus a separate publication phase. `ComposeHostBriefingsFor`
@@ -440,15 +440,13 @@ Two gaps found in current-source planning are settled in
 
 ## Permanent caller-red controls
 
-These are proposed permanent test sources for the implementation package. The **prior planner**
-observed the three printed bodies as temporary baseline probes, then removed its temporary
-files; the **current continuation ran no software tests**. Declaration probe failed on unknown
-`derive`; jail caller probe failed on absent
-`COMPUTED-jail-pi`; host render probe failed on missing producer error. No production mutation
-control or green implementation is claimed. The first two controls use current caller/fixture APIs;
-fixture JSON unmarshaling intentionally bypasses declaration validation so the caller test
-cannot pass merely because the decoder refuses the new field. Unit A separately tests the
-decoder. Imports are `encoding/json`, `os`, `path/filepath`, `strings`, `testing`, and the
+These are permanent test controls for the implementation packages. The declaration control
+below is landed (`5d40ff8b8`), while the jail and host caller controls remain unbuilt for
+Unit D. The **prior planner** observed all three printed bodies as temporary baseline probes
+before Unit A landed, then removed its temporary files; declaration probe failed on unknown
+`derive`, jail caller probe failed on absent `COMPUTED-jail-pi`, and host render probe failed
+on missing producer error. No production mutation control or green implementation for D/E is
+claimed. Imports are `encoding/json`, `os`, `path/filepath`, `strings`, `testing`, and the
 existing fixture package imports shown by each body.
 
 ### Declaration control: Unit A *(landed `5d40ff8b8`)*
@@ -560,13 +558,14 @@ is insufficient.
 
 **Evidence boundary:** these are complete test *recipes*, in pseudocode, not compilable Go or
 executed tests. Names under `Test...` are proposed permanent tests. Helper operations in the
-fences describe fixture construction/assertions to implement, not landed APIs. On the current
-base the strict decoder fails first; that is A's RED, not evidence for Run/keeper/apply abort.
-After A/B/C make fixtures admissible, install D/E's tests before wiring their callers and record
-the specific behavioral RED below. A missing symbol/compile error is not that RED. Later,
-delete only the named **production** call in a disposable authorized implementation tree,
-rerun the named test, capture the failure, and restore byte-exact source. Never remove the
-callee, producer declaration, test assertion, or fixture injection to obtain a red result.
+fences describe fixture construction/assertions to implement, not landed APIs. Unit A
+(`5d40ff8b8`) and Unit B (`8b86299c6`) are already landed on trunk; once Unit C's carrier and
+snapshot APIs land to make fixtures admissible, install D/E's tests before wiring their
+callers and record the specific behavioral RED below. A missing symbol/compile error is not
+that RED. Later, delete only the named **production** call in a disposable authorized
+implementation tree, rerun the named test, capture the failure, and restore byte-exact source.
+Never remove the callee, producer declaration, test assertion, or fixture injection to obtain
+a red result.
 
 ### Frozen operation inputs and per-file deliverables
 
@@ -704,8 +703,10 @@ composer directly in place of its named operation.
 ### Fresh Run and keeper final-facts controls — D
 
 Permanent file: new `internal/cli/run/computedbriefing_test.go`; use the shared fixture above.
-This producer has no ambiguous URL projection or failing snapshot, so neither pending owner
-choice changes its assertions. The fake service is enabled, selected and actually started.
+This producer has no ambiguous URL projection or failing snapshot, so neither designer
+access-projection decision ([OQ-CBP1](computed-briefings.md#OQ-CBP1) nor
+[OQ-CBP2](computed-briefings.md#OQ-CBP2)) changes its assertions. The fake service is enabled,
+selected and actually started.
 
 ```text
 TestComputedBriefingRunPublishesAfterActualStart:

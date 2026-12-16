@@ -404,14 +404,17 @@ builds second, cross-cutting architecture and wording third, and low-urgency bac
 52. **Cross-cutting architecture and wording:**
     [Notch convergence](notch-convergence.md)'s `rmw` rule on [a table not declared in full](../reference/config-ownership.md#OQ-CO15),
     with [OQ-CO16](../reference/config-ownership.md#OQ-CO16);
-    [computed briefings](../design/computed-briefings-plan.md) ([OQ-CBP1](../design/computed-briefings.md#OQ-CBP1)
-    and [OQ-CBP2](../design/computed-briefings.md#OQ-CBP2));
     [the drafted rewordings of the macOS direction](../research/macos-backend-performance.md#OQ-MB2);
     and remaining reference calls:
     [whether a successful `yolo host apply --assert` names a next command](../reference/report-tiers.md#OQ-RO10),
     [where the workspace layer's links are ignored](../reference/agent-briefings.md#OQ-WS6),
     [the dry run's exit](../reference/report-tiers.md#OQ-RO8) (code sets 1 where the ruling says 0), and
     [macos-user's stale home-root file](../reference/macos-user-home-tiers.md#OQ-HT5).
+    ([Computed briefings](../design/computed-briefings-plan.md)'s
+    [OQ-CBP1](../design/computed-briefings.md#OQ-CBP1) and
+    [OQ-CBP2](../design/computed-briefings.md#OQ-CBP2) are settled as designer decisions, reversible
+    by the owner; `t1` (`5d40ff8b8`) and `t2` (`8b86299c6`) are built on trunk and `t3`–`t5` are
+    ready to build.)
 
 53. **Low-urgency backlog rulings:**
     [closing E5 array-append pinning](BACKLOG.md#OQ-BK1),
