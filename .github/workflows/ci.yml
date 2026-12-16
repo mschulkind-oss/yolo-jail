@@ -17,16 +17,15 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('CI release {0}
 permissions:
   contents: read
 
-# ONE RUN PER REF: A NEWER PUSH CANCELS THE OLDER RUN STILL QUEUED OR RUNNING. On 2026-11-03 a
-# burst of about fifteen pushes to main queued 31 runs, every one waiting for the same runners
-# (owner ruling, the same day). A superseded commit is not tested on its own; the newest one is,
-# and every push is made only after the local landing gate (`just check-ci`) passed on it. A pull
-# request's ref is its own, so each PR keeps only its newest run too. A cancelled run is not
-# re-run by rerun-unacquired.yml, and a release-request dispatch runs in its own non-cancelling
-# SHA-scoped group (`CI-release-<sha>`) so later main pushes cannot cancel it.
+# ONE RUNNING + AT MOST ONE PENDING PER MAIN REF; PRs CANCEL IN-PROGRESS. On 2026-11-03 a burst
+# of pushes to main queued 31 runs; keeping one concurrency group per ref caps pending runs at 1
+# (GitHub Actions replaces only the single pending slot), while `cancel-in-progress: false` on
+# main lets the in-flight run finish instead of cancelling every run during frequent drain pushes.
+# Pull requests keep `cancel-in-progress: true` so superseded PR pushes cancel immediately, and a
+# release-request dispatch runs in its own non-cancelling SHA-scoped group (`CI-release-<sha>`).
 concurrency:
   group: ${{ github.event_name == 'workflow_dispatch' && format('CI-release-{0}', inputs.sha) || format('{0}-{1}', github.workflow, github.ref) }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Opt every JavaScript action into Node.js 24 ahead of GitHub's
 # 2026-06-02 default switch.  ``actions/upload-artifact@v5`` still
