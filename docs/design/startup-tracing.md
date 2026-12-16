@@ -837,7 +837,7 @@ Two distinct events change persisted `[dev, ino]` pairs in `.identity` and `.pen
    persisted pairs by inode on the store root's current device (`matchesInodeOnDev`) keeps these
    entries ordinary active entries for inventory, join, publication, and prune.
 2. **Cross-filesystem migration or store-root relocation (for example `cp -a`, `rsync`, `tar`, LVM,
-   or btrfs migration to a new filesystem; unbuilt).** Copying the trace store assigns new inode
+   or btrfs migration to a new filesystem; built).** Copying the trace store assigns new inode
    numbers to the store roots and every file beneath them. Treating every pre-migration entry as
    corrupt would permanently disable trace recording machine-wide until manual deletion.
 

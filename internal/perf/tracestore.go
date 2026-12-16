@@ -129,6 +129,7 @@ type storeEntry struct {
 	meta     TraceMetadata
 	identity storeIdentity
 	known    bool
+	migrated bool
 	pending  *pendingRegistration
 }
 
@@ -271,18 +272,38 @@ func validPendingSnapshot(m TraceMetadata, id string, start int64) bool {
 	return true
 }
 
-// Recognition is private admission evidence, not an offline public-reader requirement.
-func recognizePending(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegistration, TraceMetadata, error) {
+// readStrictIdentity reads and validates .identity with exact 5-key JSON and nonzero inodes (TR-D24).
+func readStrictIdentity(rootInfo fs.FileInfo, r *os.Root) (storeIdentity, error) {
 	f, err := safeStoreFile(r, ".identity", os.O_RDONLY)
 	if err != nil {
-		return nil, TraceMetadata{}, err
+		return storeIdentity{}, err
 	}
 	ii, ise := f.Stat()
 	identityBytes, readErr := io.ReadAll(io.LimitReader(f, identityLimit+1))
 	closeErr := f.Close()
-	var identity storeIdentity
-	if ise != nil || !sameDev(ii, rootInfo) || readErr != nil || closeErr != nil || len(identityBytes) > identityLimit || !exactStoreJSON(identityBytes, &identity, []string{"root", "private", "admission", "directory", "lock"}) {
-		return nil, TraceMetadata{}, traceDeclinedAccounting("trace identity record is unreadable or invalid")
+	var id storeIdentity
+	if ise != nil || !sameDev(ii, rootInfo) || readErr != nil || closeErr != nil || len(identityBytes) > identityLimit ||
+		!exactStoreJSON(identityBytes, &id, []string{"root", "private", "admission", "directory", "lock"}) ||
+		id.Root[1] == 0 || id.Private[1] == 0 || id.Admission[1] == 0 || id.Directory[1] == 0 || id.Lock[1] == 0 {
+		return storeIdentity{}, traceDeclinedAccounting("trace identity record is unreadable or invalid")
+	}
+	return id, nil
+}
+
+// Recognition is private admission evidence, not an offline public-reader requirement.
+func recognizePending(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegistration, TraceMetadata, error) {
+	return recognizePendingWithMode(rootInfo, r, id, true)
+}
+
+// recognizePendingMigrated re-verifies all non-inode pending/published invariants after a
+// cross-filesystem store migration (TR-D24).
+func recognizePendingMigrated(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegistration, TraceMetadata, error) {
+	return recognizePendingWithMode(rootInfo, r, id, false)
+}
+
+func recognizePendingWithMode(rootInfo fs.FileInfo, r *os.Root, id string, checkInodes bool) (*pendingRegistration, TraceMetadata, error) {
+	if _, err := readStrictIdentity(rootInfo, r); err != nil {
+		return nil, TraceMetadata{}, err
 	}
 	control, err := pendingControl(rootInfo, r, id)
 	if err != nil {
@@ -292,8 +313,12 @@ func recognizePending(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegi
 	if err != nil {
 		return nil, TraceMetadata{}, err
 	}
-	if !matchesInodeOnDev(control.SealSlot, si, rootInfo) {
-		return nil, TraceMetadata{}, traceDeclinedAccounting("pending publication seal inode does not match registration")
+	if checkInodes {
+		if !matchesInodeOnDev(control.SealSlot, si, rootInfo) {
+			return nil, TraceMetadata{}, traceDeclinedAccounting("pending publication seal inode does not match registration")
+		}
+	} else if !sameDev(si, rootInfo) {
+		return nil, TraceMetadata{}, traceDeclinedAccounting("pending publication seal is on a different device")
 	}
 	_, publicErr := r.Lstat("meta.json")
 	_, slotErr := r.Lstat(".meta-slot")
@@ -311,8 +336,12 @@ func recognizePending(rootInfo fs.FileInfo, r *os.Root, id string) (*pendingRegi
 	if err != nil {
 		return nil, TraceMetadata{}, err
 	}
-	if !matchesInodeOnDev(control.MetaSlot, mi, rootInfo) {
-		return nil, TraceMetadata{}, traceDeclinedAccounting("pending metadata slot inode does not match registration")
+	if checkInodes {
+		if !matchesInodeOnDev(control.MetaSlot, mi, rootInfo) {
+			return nil, TraceMetadata{}, traceDeclinedAccounting("pending metadata slot inode does not match registration")
+		}
+	} else if !sameDev(mi, rootInfo) {
+		return nil, TraceMetadata{}, traceDeclinedAccounting("pending metadata slot is on a different device")
 	}
 	m := TraceMetadata{Trace: id, Start: control.Start}
 	if published {
@@ -870,6 +899,30 @@ func (s *TraceStore) matchesIdentity(id storeIdentity, di, li fs.FileInfo) bool 
 		matchesInodeOnDev(id.Lock, li, s.rootInfo)
 }
 
+func (s *TraceStore) isMigrationCandidate(id storeIdentity, di, li fs.FileInfo) bool {
+	if !owned(di, true) || !sameDev(di, s.rootInfo) || !owned(li, false) || li.Size() != 0 || !sameDev(li, s.rootInfo) {
+		return false
+	}
+	return id.Root != inode(s.rootInfo) || id.Private != inode(s.privateInfo)
+}
+
+func recognizeNonPendingMeta(rootInfo fs.FileInfo, r *os.Root, id string) (TraceMetadata, bool) {
+	f, err := safeStoreFile(r, "meta.json", os.O_RDONLY)
+	if err != nil {
+		return TraceMetadata{}, false
+	}
+	mi, se := f.Stat()
+	p, re := io.ReadAll(io.LimitReader(f, MaxTraceContentBytes+1))
+	ce := f.Close()
+	var m TraceMetadata
+	if se != nil || !sameDev(mi, rootInfo) || re != nil || ce != nil || int64(len(p)) > MaxTraceContentBytes || json.Unmarshal(p, &m) != nil || m.Trace != id {
+		return TraceMetadata{}, false
+	}
+	_, slotErr := r.Lstat(".meta-slot")
+	_, sealErr := r.Lstat(".publication-seal")
+	return m, errors.Is(slotErr, fs.ErrNotExist) && errors.Is(sealErr, fs.ErrNotExist)
+}
+
 func (s *TraceStore) inventory() (storeInventory, error) {
 	if s.inventoryObserve != nil {
 		s.inventoryObserve()
@@ -882,21 +935,57 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 		if validStoreID(e.id) {
 			di, de := r.Stat(".")
 			li, le := r.Lstat("lock")
-			ie := storeJSON(r, ".identity", &e.identity, identityLimit)
-			if de == nil && le == nil && ie == nil && owned(li, false) && li.Size() == 0 && s.matchesIdentity(e.identity, di, li) {
-				if _, pe := r.Lstat(".pending"); pe == nil {
-					registration, meta, pe := recognizePending(s.rootInfo, r, e.id)
-					if pe == nil {
-						e.pending, e.meta, e.known = registration, meta, true
+			strictID, ie := readStrictIdentity(s.rootInfo, r)
+			failReason := "unrecognized trace identity or metadata"
+			if ie == nil {
+				e.identity = strictID
+			} else {
+				failReason = "invalid or missing .identity"
+			}
+			if de == nil && le == nil && ie == nil && owned(li, false) && li.Size() == 0 {
+				if s.matchesIdentity(e.identity, di, li) {
+					if _, pe := r.Lstat(".pending"); pe == nil {
+						registration, meta, pe := recognizePending(s.rootInfo, r, e.id)
+						if pe == nil {
+							e.pending, e.meta, e.known = registration, meta, true
+						} else {
+							failReason = "pending trace verification failed"
+						}
+					} else if errors.Is(pe, fs.ErrNotExist) {
+						if meta, ok := recognizeNonPendingMeta(s.rootInfo, r, e.id); ok {
+							e.meta, e.known = meta, true
+						} else {
+							failReason = "meta.json is invalid or has leftover pending markers"
+						}
 					}
-				} else if errors.Is(pe, fs.ErrNotExist) && storeJSON(r, "meta.json", &e.meta, MaxTraceContentBytes) == nil && e.meta.Trace == e.id {
-					_, slotErr := r.Lstat(".meta-slot")
-					_, sealErr := r.Lstat(".publication-seal")
-					e.known = errors.Is(slotErr, fs.ErrNotExist) && errors.Is(sealErr, fs.ErrNotExist)
+				} else if s.isMigrationCandidate(e.identity, di, li) {
+					// Cross-filesystem migration or store-root relocation (TR-D24): re-verify
+					// every non-inode invariant and classify as read-only migrated-inactive.
+					if _, pe := r.Lstat(".pending"); pe == nil {
+						registration, meta, pe := recognizePendingMigrated(s.rootInfo, r, e.id)
+						if pe == nil {
+							e.pending, e.meta, e.known, e.migrated = registration, meta, true, true
+						} else {
+							failReason = "migrated pending trace seal or metadata verification failed"
+						}
+					} else if errors.Is(pe, fs.ErrNotExist) {
+						if meta, ok := recognizeNonPendingMeta(s.rootInfo, r, e.id); ok {
+							e.meta, e.known, e.migrated = meta, true, true
+						} else {
+							failReason = "migrated meta.json is invalid or has leftover pending markers"
+						}
+					}
+				} else {
+					failReason = "inode mismatch on unrelocated store root"
 				}
 			}
 			if !e.known && corruptErr == nil {
-				corruptErr = traceDeclinedAccounting(fmt.Sprintf("trace store contains an unrecognized or corrupt trace entry at %s", filepath.Join(s.root.Name(), e.id)))
+				entryPath := filepath.Join(s.root.Name(), e.id)
+				corruptErr = traceDeclinedCause(
+					"accounting",
+					fmt.Sprintf("trace store contains an unrecognized or corrupt trace entry at %s (%s)", entryPath, failReason),
+					fmt.Sprintf("remove unrecognized or corrupt entries from the host trace store (e.g. rm -rf %s)", entryPath),
+				)
 			}
 		}
 		entries = append(entries, e)
@@ -1214,17 +1303,37 @@ func (s *TraceStore) prune(e storeEntry) error {
 	}
 	di, de := s.root.Lstat(e.id)
 	li, le := f.Stat()
-	var identity storeIdentity
-	if de != nil || le != nil || storeJSON(r, ".identity", &identity, identityLimit) != nil || identity != e.identity || !s.matchesIdentity(identity, di, li) {
+	identity, ie := readStrictIdentity(s.rootInfo, r)
+	if de != nil || le != nil || ie != nil || identity != e.identity {
 		return traceDeclinedAccounting("trace identity changed before pruning")
 	}
-	if e.pending != nil {
-		registration, _, err := recognizePending(s.rootInfo, r, e.id)
-		if err != nil {
-			return err
+	if e.migrated {
+		if !s.isMigrationCandidate(identity, di, li) {
+			return traceDeclinedAccounting("migrated trace identity changed before pruning")
 		}
-		if *registration != *e.pending {
-			return traceDeclinedAccounting("pending trace registration changed before pruning")
+		if e.pending != nil {
+			registration, _, err := recognizePendingMigrated(s.rootInfo, r, e.id)
+			if err != nil {
+				return err
+			}
+			if *registration != *e.pending {
+				return traceDeclinedAccounting("migrated pending trace registration changed before pruning")
+			}
+		} else if _, ok := recognizeNonPendingMeta(s.rootInfo, r, e.id); !ok {
+			return traceDeclinedAccounting("migrated trace metadata changed before pruning")
+		}
+	} else {
+		if !s.matchesIdentity(identity, di, li) {
+			return traceDeclinedAccounting("trace identity changed before pruning")
+		}
+		if e.pending != nil {
+			registration, _, err := recognizePending(s.rootInfo, r, e.id)
+			if err != nil {
+				return err
+			}
+			if *registration != *e.pending {
+				return traceDeclinedAccounting("pending trace registration changed before pruning")
+			}
 		}
 	}
 	// Tree contents have already been conservatively verified under admission. Neither private
