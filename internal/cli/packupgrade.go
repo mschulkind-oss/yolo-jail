@@ -216,25 +216,7 @@ func resolvePackForUpgrade(ref, workspace, packsDir, destDir string) (*packload.
 	}
 	for _, e := range entries {
 		if e.Name == ref || (e.Embedded() && e.EmbeddedName == ref) {
-			res, err := config.ResolvePack(e, config.ResolvePackSpec{
-				Dest:     destDir,
-				StoreDir: packsDir,
-			})
-			if err != nil {
-				if errors.Is(err, packsrc.ErrNotFetched) && !e.IsLocal() && !e.Embedded() {
-					if fetchErr := fetchRemotePackRef(packsDir, e.Name, e.Source); fetchErr != nil {
-						return nil, fetchErr
-					}
-					res, err = config.ResolvePack(e, config.ResolvePackSpec{
-						Dest:     destDir,
-						StoreDir: packsDir,
-					})
-				}
-				if err != nil {
-					return nil, err
-				}
-			}
-			return resolvedOrProblems(e, res)
+			return resolveConfiguredPackForUpgrade(e, packsDir, destDir)
 		}
 	}
 
@@ -251,6 +233,18 @@ func resolvePackForUpgrade(ref, workspace, packsDir, destDir string) (*packload.
 		return resolvedOrProblems(e, res)
 	}
 
+	// 2b. A bare short name for a configured remote pack (the final path segment of its name,
+	//     e.g. `tillr` for `mschulkind-oss/tillr`) resolves when exactly one configured remote pack
+	//     carries it; several matches refuse, naming each full ref.
+	matches := shortNameRemotePackMatches(entries, ref)
+	switch {
+	case len(matches) == 1:
+		return resolveConfiguredPackForUpgrade(matches[0], packsDir, destDir)
+	case len(matches) > 1:
+		return nil, fmt.Errorf("pack name %q is ambiguous: it matches configured remote packs %s — name the full ref, e.g. `yolo pack upgrade %s`",
+			ref, strings.Join(entryFullRefs(matches), ", "), entryFullRefs(matches)[0])
+	}
+
 	// 3. Check public/remote pack reference (git+https://, git+ssh://, https://).
 	if strings.Contains(ref, "://") {
 		addr, err := packsrc.ParsePackAddress(ref)
@@ -261,18 +255,15 @@ func resolvePackForUpgrade(ref, workspace, packsDir, destDir string) (*packload.
 			return nil, fmt.Errorf("pack upgrade refuses local pack address %q", ref)
 		}
 		name := remotePackDisplayName(addr)
+		// Fetch before resolving, every time: a cached mirror holds the commit it had at its last
+		// fetch, which is stale once the remote ref has moved (LPU-D3).
+		if err := fetchRemotePackRef(packsDir, packsrc.RefreshPack{Name: name, Source: ref, AllowDefaultRef: true}); err != nil {
+			return nil, err
+		}
 		store := &packsrc.Store{Dir: packsDir}
 		res, err := store.Resolve(addr, name)
 		if err != nil {
-			if errors.Is(err, packsrc.ErrNotFetched) {
-				if fetchErr := fetchRemotePackRef(packsDir, name, ref); fetchErr != nil {
-					return nil, fetchErr
-				}
-				res, err = store.Resolve(addr, name)
-			}
-			if err != nil {
-				return nil, err
-			}
+			return nil, err
 		}
 		entry := config.PackEntry{Name: name, Source: ref, AllowDefaultRef: true}
 		return resolvedOrProblems(entry, config.ResolvedPack{
@@ -281,6 +272,69 @@ func resolvePackForUpgrade(ref, workspace, packsDir, destDir string) (*packload.
 	}
 
 	return nil, fmt.Errorf("no shipped pack, host-configured pack, or remote pack reference named %q — run `yolo pack ls` to list configured packs", ref)
+}
+
+// resolveConfiguredPackForUpgrade resolves a host-configured pack. A remote entry is fetched
+// first, every time: resolving from the store's cache would hand back the commit it held when
+// last fetched, so a remote ref that has moved since would never be picked up (LPU-D3).
+func resolveConfiguredPackForUpgrade(e config.PackEntry, packsDir, destDir string) (*packload.Pack, error) {
+	if !e.IsLocal() && !e.Embedded() {
+		if err := fetchRemotePackRef(packsDir, e.RefreshSpec(true)); err != nil {
+			return nil, err
+		}
+	}
+	res, err := config.ResolvePack(e, config.ResolvePackSpec{
+		Dest:     destDir,
+		StoreDir: packsDir,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resolvedOrProblems(e, res)
+}
+
+// shortNameRemotePackMatches returns the configured remote packs whose full ref's final path
+// segment is ref: `tillr` for a configured `mschulkind-oss/tillr`. In a format-2 config the entry's
+// Name is that full handle; a legacy name with no `/` is read from the source instead. Shipped and
+// local packs never match: a short name only names a remote pack.
+func shortNameRemotePackMatches(entries []config.PackEntry, ref string) []config.PackEntry {
+	if strings.Contains(ref, "/") {
+		return nil
+	}
+	var out []config.PackEntry
+	for _, e := range entries {
+		if e.IsLocal() || e.Embedded() {
+			continue
+		}
+		last := e.Name
+		if i := strings.LastIndex(e.Name, "/"); i >= 0 {
+			last = e.Name[i+1:]
+		} else {
+			addr, err := packsrc.ParsePackAddress(e.Source)
+			if err != nil || addr.IsLocal() {
+				continue
+			}
+			last = remotePackDisplayName(addr)
+		}
+		if last == ref {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// entryFullRefs names each entry the way the user would type it: its `<source>/<pack>` handle when
+// the name carries one, else its source address.
+func entryFullRefs(entries []config.PackEntry) []string {
+	refs := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if strings.Contains(e.Name, "/") {
+			refs = append(refs, e.Name)
+		} else {
+			refs = append(refs, e.Source)
+		}
+	}
+	return refs
 }
 
 func remotePackDisplayName(addr packsrc.Addr) string {
@@ -294,17 +348,25 @@ func remotePackDisplayName(addr packsrc.Addr) string {
 	return base
 }
 
-func fetchRemotePackRef(packsDir, name, source string) error {
+// fetchRemotePackRef fetches pack's remote ref into the store now, recording the commit it lands
+// on in the lockfile, so the RepinForks and ResolvePack that follow read the moved ref rather than
+// the commit cached last time. A failed fetch or an unusable pack is an error, never a silent
+// fall-back to the stale cache.
+func fetchRemotePackRef(packsDir string, pack packsrc.RefreshPack) error {
 	store := &packsrc.Store{Dir: packsDir}
-	outcomes, err := store.Refresh([]packsrc.RefreshPack{{Name: name, Source: source, AllowDefaultRef: true}}, packsrc.RefreshOptions{
-		Force: true,
+	outcomes, err := store.Refresh([]packsrc.RefreshPack{pack}, packsrc.RefreshOptions{
+		Force:    true,
+		LockPath: packsrc.LockPath(paths.UserConfigPath()),
 	})
 	if err != nil {
 		return err
 	}
 	for _, o := range outcomes {
 		if o.FetchErr != nil {
-			return fmt.Errorf("fetching remote pack %s: %w", source, o.FetchErr)
+			return fmt.Errorf("fetching remote pack %s: %w", pack.Source, o.FetchErr)
+		}
+		if o.Err != nil {
+			return fmt.Errorf("remote pack %s: %w", pack.Source, o.Err)
 		}
 	}
 	return nil
