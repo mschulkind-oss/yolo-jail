@@ -157,7 +157,7 @@ func TestPreparationPublicRegistrationRetainsOldGenerationWithoutAdmission(t *te
 	}
 	var out bytes.Buffer
 	statusLine := f.Key() + " [" + req.Runtime + "/" + req.Platform + "]"
-	if rc := printPreparationStatus(&out, io.Discard, false, ""); rc != 0 || !strings.Contains(out.String(), statusLine) || !strings.Contains(out.String(), "previous build 1") || !strings.Contains(out.String(), "your earlier config") || !strings.Contains(out.String(), "original failure") {
+	if rc := printPreparationStatus(&out, io.Discard, false, "", false); rc != 0 || !strings.Contains(out.String(), statusLine) || !strings.Contains(out.String(), "previous build 1") || !strings.Contains(out.String(), "your earlier config") || !strings.Contains(out.String(), "original failure") {
 		t.Fatalf("public all-record status misrepresented fixture diagnostics %s: rc=%d %s", statusLine, rc, out.String())
 	}
 }
@@ -179,7 +179,7 @@ func TestPreparationStatusNamesAnExplicitStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if rc := printPreparationStatus(&out, io.Discard, false, ""); rc != 0 {
+	if rc := printPreparationStatus(&out, io.Discard, false, "", true); rc != 0 {
 		t.Fatalf("status rc=%d: %s", rc, out.String())
 	}
 	want := "stopped by yolo pack prepare stop at " + stoppedAt.Local().Format(time.RFC3339)
@@ -199,7 +199,7 @@ func TestPreparationStatusNamesAnExplicitStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	_ = printPreparationStatus(&out, io.Discard, false, "")
+	_ = printPreparationStatus(&out, io.Discard, false, "", false)
 	if !strings.Contains(out.String(), "Background builder: not running. Run yolo pack prepare start") || strings.Contains(out.String(), "stopped by") {
 		t.Fatalf("an idle exit read as an explicit stop:\n%s", out.String())
 	}
@@ -208,10 +208,59 @@ func TestPreparationStatusNamesAnExplicitStop(t *testing.T) {
 func TestPreparationStatusEmptyUsesGeneralizedHeading(t *testing.T) {
 	withHomeAndCwd(t)
 	var out bytes.Buffer
-	if rc := printPreparationStatus(&out, io.Discard, false, ""); rc != 0 {
+	if rc := printPreparationStatus(&out, io.Discard, false, "", false); rc != 0 {
 		t.Fatalf("status rc=%d: %s", rc, out.String())
 	}
 	if got := strings.TrimSpace(out.String()); got != "No launch preparations are registered." {
 		t.Fatalf("empty status = %q, want %q", got, "No launch preparations are registered.")
+	}
+}
+
+func TestPreparationStatusHidesInactiveByDefaultAndShowsWithAll(t *testing.T) {
+	withHomeAndCwd(t)
+	if err := withPreparationState(func(s *preparationState) error {
+		s.Subscriptions = []preparationRecord{
+			{Key: "yolo-packs/pi-fork/pi", Runtime: "macos-user", Platform: "darwin/arm64", Generation: 2, Active: true, Phase: "pending"},
+			{Key: "owner/old-container", Runtime: "container", Platform: "linux/arm64", Generation: 1, Active: false, Phase: "unresolved"},
+			{Key: "owner/off", Runtime: "podman", Platform: "linux/amd64", Generation: 1, Active: false, Phase: "inactive"},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errOut bytes.Buffer
+	if rc := packPrepare([]string{"status"}, &out, &errOut, false); rc != 0 {
+		t.Fatalf("status rc=%d: %s%s", rc, out.String(), errOut.String())
+	}
+	got := out.String()
+	if !strings.Contains(got, "yolo-packs/pi-fork/pi [macos-user/darwin/arm64] build 2: pending") {
+		t.Fatalf("active entry missing from default status:\n%s", got)
+	}
+	if strings.Contains(got, "owner/old-container") || strings.Contains(got, "owner/off") {
+		t.Fatalf("inactive entries leaked into default status:\n%s", got)
+	}
+	if !strings.Contains(got, "2 inactive entries hidden; run `yolo pack prepare status --all` to show them.") {
+		t.Fatalf("missing hidden-inactive summary in default status:\n%s", got)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	if rc := packPrepare([]string{"status", "--all"}, &out, &errOut, false); rc != 0 {
+		t.Fatalf("status --all rc=%d: %s%s", rc, out.String(), errOut.String())
+	}
+	gotAll := out.String()
+	if !strings.Contains(gotAll, "owner/old-container [container/linux/arm64] build 1: unresolved (inactive)") ||
+		!strings.Contains(gotAll, "owner/off [podman/linux/amd64] build 1: inactive") {
+		t.Fatalf("--all did not show inactive entries:\n%s", gotAll)
+	}
+	if strings.Contains(gotAll, "inactive entries hidden") {
+		t.Fatalf("--all still printed hidden summary:\n%s", gotAll)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	if rc := packPrepare([]string{"status", "--bogus"}, &out, &errOut, false); rc != 2 {
+		t.Fatalf("status --bogus rc=%d, want 2", rc)
 	}
 }

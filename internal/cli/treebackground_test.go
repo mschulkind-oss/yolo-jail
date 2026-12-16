@@ -7,7 +7,9 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
 // agentUpdates rewrites the pool fixture's user config with `agent_updates` set to value, JSON.
@@ -646,5 +649,183 @@ func TestOnMacosUserANextLaunchForkUsesServingBuildAndRegistersBackgroundAdvance
 	}
 	if !found {
 		t.Fatalf("macos-user fork did not register active Darwin preparation: %+v", subs)
+	}
+}
+
+func TestMacosUserLaunchDeactivatesStaleContainerSubscriptionAndBuildsOnMacosUser(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	const macPlatform = "darwin/arm64"
+	fx := newPatchedAdvanceFixture(t, "")
+	fx.platform = macPlatform
+	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	stubPreparationWorkerStart(t)
+
+	// First build for darwin/arm64 under macos-user.
+	f := fx.fork(t)
+	firstReq := run.ForkBuildRequest{Pins: []packload.ForkPin{{Fork: f}}, Platform: macPlatform, Runtime: "macos-user", Interrupt: &run.ActInterrupt{}}
+	var firstOut syncBuffer
+	first, _ := runBuildSlot(run.BuildSlotRequest{Forks: &firstReq, MaxBuilds: 1}, &firstOut, false)
+	if first["tool"].Key == "" {
+		t.Fatalf("first macos-user fork build failed: %+v\n%s", first["tool"], firstOut.String())
+	}
+
+	// Seed a stale active Apple Container subscription from an earlier setup.
+	if err := withPreparationState(func(s *preparationState) error {
+		s.Subscriptions = append(s.Subscriptions, preparationRecord{
+			Key:           f.Key(),
+			Runtime:       "container",
+			Platform:      "linux/arm64",
+			Kind:          preparationPatchedProgramKind,
+			InputIdentity: "stale-container-identity",
+			Generation:    1,
+			Active:        true,
+			Phase:         "pending",
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Second launch on macos-user with a newer upstream commit registers macos-user and deactivates container.
+	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	fx.later(2 * time.Hour)
+	req := run.ForkBuildRequest{Pins: []packload.ForkPin{{Fork: f}}, Platform: macPlatform, Runtime: "macos-user", Interrupt: &run.ActInterrupt{}}
+	var launchOut syncBuffer
+	_, _ = runBuildSlot(run.BuildSlotRequest{Forks: &req, MaxBuilds: 1}, &launchOut, false)
+
+	state, err := loadPreparationState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ci := preparationRecordIndex(state, f.Key(), "container", "linux/arm64")
+	if ci < 0 || state.Subscriptions[ci].Active || state.Subscriptions[ci].Phase != "inactive" {
+		t.Fatalf("stale container subscription was not deactivated by macos-user launch: %+v", state.Subscriptions)
+	}
+	mi := preparationRecordIndex(state, f.Key(), "macos-user", macPlatform)
+	if mi < 0 || !state.Subscriptions[mi].Active || state.Subscriptions[mi].Phase != "pending" {
+		t.Fatalf("macos-user subscription not active/pending: %+v", state.Subscriptions)
+	}
+
+	// Run the scheduler and verify it builds on macos-user without hitting Apple Container check-only.
+	var builtRuntimes []string
+	prevChild := forkBuildChild
+	forkBuildChild = func(ctx context.Context, bound time.Duration, staging string, b forkBuild, s captureStreams, color bool) (int, bool) {
+		builtRuntimes = append(builtRuntimes, s.runtime)
+		return prevChild(ctx, bound, staging, b, s, color)
+	}
+	t.Cleanup(func() { forkBuildChild = prevChild })
+
+	settled := make(chan string, 2)
+	prevSettled := preparationTaskSettled
+	preparationTaskSettled = func(key string) { settled <- key }
+	t.Cleanup(func() { preparationTaskSettled = prevSettled })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	ticks := make(chan time.Time, 1)
+	ticks <- fx.now
+	var schedOut syncBuffer
+	done := make(chan error, 1)
+	go func() { done <- runPreparationScheduler(ctx, ticks, &schedOut) }()
+
+	select {
+	case <-settled:
+	case <-time.After(testsupport.ReadinessBudget(t)):
+		cancel()
+		t.Fatalf("scheduler timed out\n%s", schedOut.String())
+	}
+	cancel()
+	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if strings.Contains(schedOut.String(), "Apple Container background preparation") {
+		t.Fatalf("macos-user background advance hit Apple Container check-only branch:\n%s", schedOut.String())
+	}
+	if len(builtRuntimes) != 1 || builtRuntimes[0] != "macos-user" {
+		t.Fatalf("built runtimes = %v, want [macos-user]\n%s", builtRuntimes, schedOut.String())
+	}
+	after, err := loadPreparationState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mi = preparationRecordIndex(after, f.Key(), "macos-user", macPlatform)
+	if mi < 0 || after.Subscriptions[mi].Phase != "admitted" || after.Subscriptions[mi].ServingEntry == "" {
+		t.Fatalf("macos-user subscription did not settle to admitted: %+v", after.Subscriptions[mi])
+	}
+}
+
+func TestPreparationSchedulerSettlesAlreadyServingMacosUserPendingToUnchanged(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	const macPlatform = "darwin/arm64"
+	fx := newPatchedAdvanceFixture(t, "")
+	fx.platform = macPlatform
+	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	stubPreparationWorkerStart(t)
+
+	f := fx.fork(t)
+	firstReq := run.ForkBuildRequest{Pins: []packload.ForkPin{{Fork: f}}, Platform: macPlatform, Runtime: "macos-user", Interrupt: &run.ActInterrupt{}}
+	var firstOut syncBuffer
+	first, _ := runBuildSlot(run.BuildSlotRequest{Forks: &firstReq, MaxBuilds: 1}, &firstOut, false)
+	if first["tool"].Key == "" {
+		t.Fatalf("first macos-user fork build failed: %+v\n%s", first["tool"], firstOut.String())
+	}
+
+	// Simulate a pending macos-user subscription whose build is already serving in the capture store.
+	id, err := preparationForkIdentity(f, "", "macos-user", macPlatform)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := withPreparationState(func(s *preparationState) error {
+		s.Subscriptions = []preparationRecord{{
+			Key:           f.Key(),
+			Runtime:       "macos-user",
+			Platform:      macPlatform,
+			Kind:          preparationPatchedProgramKind,
+			InputIdentity: id,
+			Generation:    2,
+			Active:        true,
+			Phase:         "pending",
+		}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	processed := make(chan struct{}, 2)
+	prevProcessed := preparationTickProcessed
+	preparationTickProcessed = func() {
+		select {
+		case processed <- struct{}{}:
+		default:
+		}
+	}
+	t.Cleanup(func() { preparationTickProcessed = prevProcessed })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	ticks := make(chan time.Time, 1)
+	ticks <- fx.now
+	done := make(chan error, 1)
+	go func() { done <- runPreparationScheduler(ctx, ticks, io.Discard) }()
+
+	select {
+	case <-processed:
+	case <-time.After(testsupport.ReadinessBudget(t)):
+		cancel()
+		t.Fatal("scheduler tick timed out")
+	}
+	cancel()
+	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	state, err := loadPreparationState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mi := preparationRecordIndex(state, f.Key(), "macos-user", macPlatform)
+	if mi < 0 || state.Subscriptions[mi].Phase != "unchanged" || state.Subscriptions[mi].ServingEntry != first["tool"].Key {
+		t.Fatalf("already-serving pending subscription stayed stuck: %+v", state.Subscriptions[mi])
 	}
 }

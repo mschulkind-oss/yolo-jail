@@ -76,6 +76,14 @@ func registerOrdinaryPreparations(ctx context.Context, vector []npmCaptureInput,
 			}
 		}
 		for key, d := range authorized {
+			for i := range state.Subscriptions {
+				other := &state.Subscriptions[i]
+				if other.Key == key && other.Kind == preparationOrdinaryProgramKind && (other.Runtime != d.Runtime || other.Platform != d.Platform) && other.Active {
+					other.Active = false
+					other.Phase = "inactive"
+					other.Reason = fmt.Sprintf("not selected by the current %s/%s setup", d.Runtime, d.Platform)
+				}
+			}
 			idx := preparationRecordIndex(*state, key, d.Runtime, d.Platform)
 			if idx < 0 {
 				state.Subscriptions = append(state.Subscriptions, preparationRecord{Key: key, Runtime: d.Runtime, Platform: d.Platform, Kind: preparationOrdinaryProgramKind})

@@ -103,12 +103,21 @@ func registerTreePreparationScoped(trees []packload.Fork, req run.TreeBuildReque
 		if replaceSelection {
 			for i := range state.Subscriptions {
 				r := &state.Subscriptions[i]
-				if r.Runtime == req.Runtime && r.Platform == req.Platform && preparationKind(*r) == preparationTreeKind {
-					if _, selected := inspections[r.Key]; selected {
-						continue // selected keys are updated only after their check-record authority is known
-					}
-					r.Active, r.Reason = false, "not selected for next-launch preparation by the current user config"
+				if preparationKind(*r) != preparationTreeKind {
+					continue
 				}
+				if r.Runtime != req.Runtime || r.Platform != req.Platform {
+					if r.Active {
+						r.Active = false
+						r.Phase = "inactive"
+						r.Reason = fmt.Sprintf("not selected by the current %s/%s setup", req.Runtime, req.Platform)
+					}
+					continue
+				}
+				if _, selected := inspections[r.Key]; selected {
+					continue // selected keys are updated only after their check-record authority is known
+				}
+				r.Active, r.Reason = false, "not selected for next-launch preparation by the current user config"
 			}
 		}
 		for _, f := range trees {
@@ -622,6 +631,13 @@ func runPreparationScheduler(ctx context.Context, ticks <-chan time.Time, w io.W
 						continue
 					}
 					if !advance.wantsBackground() {
+						if advance.serving != nil {
+							_ = preparationUpdateRecord(r.Key, r.Runtime, r.Platform, func(rec *preparationRecord) {
+								if rec.Active && rec.Generation == r.Generation && (rec.Phase == "pending" || rec.ServingEntry != advance.serving.Key) {
+									rec.Phase, rec.ServingEntry, rec.Reason, rec.At = "unchanged", advance.serving.Key, "", preparationNow()
+								}
+							})
+						}
 						continue
 					}
 				}

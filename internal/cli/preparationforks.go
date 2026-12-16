@@ -120,6 +120,14 @@ func registerForkPreparation(pins []packload.ForkPin, req run.ForkBuildRequest, 
 		for _, pin := range ordered {
 			f := pin.Fork
 			key := f.Key()
+			for i := range state.Subscriptions {
+				other := &state.Subscriptions[i]
+				if other.Key == key && (other.Runtime != req.Runtime || other.Platform != req.Platform) && other.Active {
+					other.Active = false
+					other.Phase = "inactive"
+					other.Reason = fmt.Sprintf("not selected by the current %s/%s setup", req.Runtime, req.Platform)
+				}
+			}
 			idx := preparationRecordIndex(*state, key, req.Runtime, req.Platform)
 			if idx < 0 {
 				state.Subscriptions = append(state.Subscriptions, preparationRecord{Key: key, Runtime: req.Runtime,

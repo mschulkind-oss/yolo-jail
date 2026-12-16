@@ -2251,7 +2251,7 @@ func packStatus(out, errw io.Writer, color bool) int {
 	pr := richtext.Printer{W: out, Color: color}
 	if len(entries) == 0 {
 		pr.Printf("[dim]No packs configured.[/dim]")
-		return printPreparationStatus(out, errw, color, "")
+		return printPreparationStatus(out, errw, color, "", false)
 	}
 
 	sourced, _ := configuredSourcedSkillProjection(false, false, pr)
@@ -2325,7 +2325,7 @@ func packStatus(out, errw io.Writer, color bool) int {
 			pr.Printf("%s", line)
 		}
 	}
-	prepRC := printPreparationStatus(out, errw, color, "")
+	prepRC := printPreparationStatus(out, errw, color, "", false)
 	if prepRC != 0 {
 		return prepRC
 	}

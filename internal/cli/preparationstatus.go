@@ -11,7 +11,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
-func printPreparationStatus(out, errw io.Writer, color bool, key string) int {
+func printPreparationStatus(out, errw io.Writer, color bool, key string, all bool) int {
 	state, err := loadPreparationState()
 	if err != nil {
 		fmt.Fprintf(errw, "preparation status: %v\n", err)
@@ -43,8 +43,13 @@ func printPreparationStatus(out, errw io.Writer, color bool, key string) int {
 	records := append([]preparationRecord(nil), state.Subscriptions...)
 	sortPreparationRecords(records)
 	found := false
+	hiddenInactive := 0
 	for _, r := range records {
 		if key != "" && (r.Key != key || r.Runtime != captureRuntime() || r.Platform != capture.Platform()) {
+			continue
+		}
+		if key == "" && !all && !r.Active {
+			hiddenInactive++
 			continue
 		}
 		found = true
@@ -80,6 +85,13 @@ func printPreparationStatus(out, errw io.Writer, color bool, key string) int {
 			pr.Printf("  log: %s", r.Log)
 		}
 	}
+	if key == "" && hiddenInactive > 0 {
+		noun := "entries"
+		if hiddenInactive == 1 {
+			noun = "entry"
+		}
+		pr.Printf("[dim]%d inactive %s hidden; run `yolo pack prepare status --all` to show them.[/dim]", hiddenInactive, noun)
+	}
 	if key != "" && !found {
 		pr.Printf("[dim]No preparation subscription is recorded for %s.[/dim]", richtext.Escape(key))
 	}
@@ -87,17 +99,28 @@ func printPreparationStatus(out, errw io.Writer, color bool, key string) int {
 }
 
 func packPrepare(args []string, out, errw io.Writer, color bool) int {
-	if len(args) != 1 {
+	if len(args) == 0 {
 		fmt.Fprintln(errw, "yolo pack prepare: use `yolo pack prepare start`, `stop` or `status`")
 		return 2
 	}
 	switch args[0] {
 	case "status":
+		all := false
+		for _, arg := range args[1:] {
+			switch arg {
+			case "--all":
+				all = true
+			default:
+				fmt.Fprintf(errw, "yolo pack prepare status: unknown flag %q — use `yolo pack prepare status [--all]`\n", arg)
+				return 2
+			}
+		}
+		return printPreparationStatus(out, errw, color, "", all)
+	case "start":
 		if len(args) != 1 {
+			fmt.Fprintln(errw, "yolo pack prepare: use `yolo pack prepare start`, `stop` or `status`")
 			return 2
 		}
-		return printPreparationStatus(out, errw, color, "")
-	case "start":
 		state, err := preparationSubscriptions()
 		if err != nil {
 			fmt.Fprintf(errw, "yolo pack prepare start: %v\n", err)
@@ -124,6 +147,10 @@ func packPrepare(args []string, out, errw io.Writer, color bool) int {
 		fmt.Fprintln(out, "The background builder is running. Run yolo pack prepare status to see progress.")
 		return 0
 	case "stop":
+		if len(args) != 1 {
+			fmt.Fprintln(errw, "yolo pack prepare: use `yolo pack prepare start`, `stop` or `status`")
+			return 2
+		}
 		record, live, err := probePreparationWorker(preparationRoot())
 		if live == preparationGone {
 			fmt.Fprintln(out, "The background builder is not running. Its records are kept.")
