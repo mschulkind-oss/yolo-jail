@@ -135,7 +135,20 @@ func (k *KeychainSourceStore) runSecurity(ctx context.Context, args []string, st
 	if k.RunSecurity != nil {
 		return k.RunSecurity(ctx, args, stdin)
 	}
-	return defaultRunKeychainSecurity(ctx, args, stdin)
+	return keychainSecurityRunner(ctx, args, stdin)
+}
+
+// keychainSecurityRunner is the security command runner used when a KeychainSourceStore leaves
+// RunSecurity nil. Tests stand in for /usr/bin/security through SetKeychainSecurityRunnerForTest,
+// so no test ever invokes the real binary.
+var keychainSecurityRunner = defaultRunKeychainSecurity
+
+// SetKeychainSecurityRunnerForTest overrides the runner used by KeychainSourceStore instances
+// whose RunSecurity is nil and returns a restore function.
+func SetKeychainSecurityRunnerForTest(fn func(ctx context.Context, args []string, stdin io.Reader) ([]byte, int, error)) func() {
+	prev := keychainSecurityRunner
+	keychainSecurityRunner = fn
+	return func() { keychainSecurityRunner = prev }
 }
 
 func defaultRunKeychainSecurity(ctx context.Context, args []string, stdin io.Reader) ([]byte, int, error) {

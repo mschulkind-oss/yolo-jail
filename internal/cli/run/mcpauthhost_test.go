@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/claudeview"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauthdaemon"
@@ -126,4 +128,115 @@ func TestHostOnceSessionKeepsNothingElse(t *testing.T) {
 			}
 		})
 	}
+}
+
+// KH-D1 / kh3b: at `yolo host` on darwin, HostHeaderShare names Claude's login Keychain item as
+// the once server's source, and mcpauthdaemon.ReadHostStatus reports it in source_stores. The
+// security runner is a stub (no /usr/bin/security), and HostHeaderShare itself never reads it.
+func TestHostHeaderShareNamesClaudesKeychainItemOnDarwin(t *testing.T) {
+	t.Cleanup(setHostHeaderGOOSForTest("darwin"))
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CLAUDE_SECURESTORAGE_CONFIG_DIR", "")
+	calls := stubKeychainSecurityForTest(t)
+
+	cfg := keychainHeaderConfig(t)
+	share, err := HostHeaderShare(cfg, []*packload.Pack{shippedPack(t, "claude")}, home, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("HostHeaderShare ran the security command %v; it must stay read-only", *calls)
+	}
+	if len(share.Sources) != 1 || share.Sources[0].Keychain == nil {
+		t.Fatalf("sources = %+v, want one Claude Keychain source", share.Sources)
+	}
+	if got := share.Sources[0].Keychain.Service; got != "Claude Code-credentials" {
+		t.Fatalf("service = %q, want the default Claude service", got)
+	}
+	rows := mcpauthdaemon.ReadHostStatus(t.TempDir(), share, "slack")
+	if len(rows) != 1 {
+		t.Fatalf("status rows = %v, want the slack row", rows)
+	}
+	stores, _ := rows[0]["source_stores"].([]any)
+	if len(stores) != 1 {
+		t.Fatalf("source_stores = %v, want the Keychain item", rows[0]["source_stores"])
+	}
+	want := "Claude Code in your login keychain (Claude Code-credentials)"
+	if got := stores[0].(map[string]any)["path"]; got != want {
+		t.Fatalf("source_stores path = %v, want %q", got, want)
+	}
+}
+
+// The credential view (CLAUDE_SECURESTORAGE_CONFIG_DIR, CL-D27) keeps Claude's store a file, so the
+// darwin Keychain item is not attached, and a non-Claude pack never gets a darwin source.
+func TestHostHeaderShareDarwinSourceExclusions(t *testing.T) {
+	t.Cleanup(setHostHeaderGOOSForTest("darwin"))
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	calls := stubKeychainSecurityForTest(t)
+	cfg := keychainHeaderConfig(t)
+
+	t.Run("credential view", func(t *testing.T) {
+		t.Setenv(claudeview.SecureStorageEnv, filepath.Join(home, "view"))
+		share, err := HostHeaderShare(cfg, []*packload.Pack{shippedPack(t, "claude")}, home, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(share.Sources) != 0 {
+			t.Fatalf("sources = %+v, want none under the credential view", share.Sources)
+		}
+		rows := mcpauthdaemon.ReadHostStatus(t.TempDir(), share, "slack")
+		if stores, _ := rows[0]["source_stores"].([]any); len(stores) != 0 {
+			t.Fatalf("source_stores = %v, want none under the credential view", stores)
+		}
+	})
+	t.Run("non-Claude pack", func(t *testing.T) {
+		share, err := HostHeaderShare(cfg, []*packload.Pack{shippedPack(t, "codex")}, home, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, src := range share.Sources {
+			if src.Keychain != nil || src.Pack != "codex" && src.Pack != "claude" {
+				t.Fatalf("source %+v: a non-Claude pack must have no darwin source", src)
+			}
+			if src.Pack == "codex" {
+				t.Fatalf("source %+v: codex got a source on darwin", src)
+			}
+		}
+	})
+	if len(*calls) != 0 {
+		t.Fatalf("the security command ran %v; HostHeaderShare must not read it", *calls)
+	}
+}
+
+// setHostHeaderGOOSForTest stands in for a host OS and returns the restore function.
+func setHostHeaderGOOSForTest(goos string) func() {
+	prev := hostHeaderGOOS
+	hostHeaderGOOS = goos
+	return func() { hostHeaderGOOS = prev }
+}
+
+// stubKeychainSecurityForTest replaces the security runner with one that answers "absent" (exit 44)
+// and records every call, so no test reaches the real /usr/bin/security.
+func stubKeychainSecurityForTest(t *testing.T) *[][]string {
+	calls := &[][]string{}
+	t.Cleanup(mcpauth.SetKeychainSecurityRunnerForTest(func(_ context.Context, args []string, _ io.Reader) ([]byte, int, error) {
+		*calls = append(*calls, args)
+		return nil, 44, nil
+	}))
+	return calls
+}
+
+func keychainHeaderConfig(t *testing.T) *jsonx.OrderedMap {
+	t.Helper()
+	cfg, err := jsonx.Decode([]byte(`{"packs":["claude","codex"],"mcp_servers":{"slack":{"url":"https://mcp.slack.com/mcp","sign_in":"once"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg.(*jsonx.OrderedMap)
 }
