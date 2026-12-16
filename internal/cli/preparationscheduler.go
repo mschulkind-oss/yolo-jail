@@ -408,12 +408,20 @@ func runPreparationScheduler(ctx context.Context, ticks <-chan time.Time, w io.W
 	defer stopControl()
 	var binaryCheck preparationBinaryCheck
 	_ = withPreparationState(func(s *preparationState) error {
+		curRuntime, curPlatform := captureRuntime(), capture.Platform()
 		for i := range s.Subscriptions {
 			rec := &s.Subscriptions[i]
 			if !rec.Active {
 				continue
 			}
 			if rec.Phase == "binary-mismatch" || rec.Phase == "interrupted" {
+				if rec.Runtime != curRuntime || rec.Platform != curPlatform || !run.BackgroundChecksOn(rec.Runtime, rec.Platform) {
+					rec.Active = false
+					rec.Phase = "inactive"
+					rec.Reason = fmt.Sprintf("not selected by the current %s/%s setup", curRuntime, curPlatform)
+					rec.RetryAt = time.Time{}
+					continue
+				}
 				rec.Phase = "pending"
 				rec.Reason = ""
 				rec.RetryAt = time.Time{}
