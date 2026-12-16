@@ -87,29 +87,41 @@ func TestCaptureHandsTheMacosUserActTheRunAsYouMode(t *testing.T) {
 	}
 }
 
-// With no setup the arm hands the act the account mode, and no identity, so the act's own HostUser
-// (Deps.HostUser) places the account's staging tree as before.
+// With no setup, on Linux (podman-self default) the macos-user act falls back to account mode
+// with no identity; on macOS (seatbelt-self default) it runs as self mode.
 func TestCaptureHandsTheMacosUserActTheAccountModeByDefault(t *testing.T) {
-	captureFixtureHome(t, captureFixtureInstaller)
-	var seen run.Options
-	withFakeCaptureJail(t, fakeCaptureJail(t, &seen, []capture.ManifestEntry{
-		{Path: ".local", Kind: capture.KindDir, Mode: "0755"},
-	}))
-	var got []macosuser.CaptureOptions
-	orig := macCaptureAct
-	macCaptureAct = func(_ macosuser.Deps, o macosuser.CaptureOptions, _ string, _ bool) int {
-		got = append(got, o)
-		return 0
-	}
-	t.Cleanup(func() { macCaptureAct = orig })
-	var out, errw bytes.Buffer
-	if rc := captureHost([]string{"probetool"}, &out, &errw, false); rc != 0 {
-		t.Fatalf("captureHost rc = %d, stderr = %s", rc, errw.String())
-	}
-	_ = seen.MacosUserRun(jsonx.NewOrderedMap(), "", nil, nil, "", "", macosuser.HomeOverlay{},
-		macosuser.HostContext{}, true, jsonx.NewOrderedMap(), nil, macosuser.JailDaemons{})
-	if len(got) != 1 || got[0].Mode != macosuser.ModeAccount || got[0].HostHome != "" || got[0].HostUser != "" {
-		t.Errorf("the default capture was handed %+v; want the account mode and no identity", got)
+	for _, tc := range []struct {
+		macOS bool
+		want  macosuser.Mode
+	}{
+		{false, macosuser.ModeAccount},
+		{true, macosuser.ModeSelf},
+	} {
+		onPlatform(t, tc.macOS)
+		captureFixtureHome(t, captureFixtureInstaller)
+		var seen run.Options
+		withFakeCaptureJail(t, fakeCaptureJail(t, &seen, []capture.ManifestEntry{
+			{Path: ".local", Kind: capture.KindDir, Mode: "0755"},
+		}))
+		var got []macosuser.CaptureOptions
+		orig := macCaptureAct
+		macCaptureAct = func(_ macosuser.Deps, o macosuser.CaptureOptions, _ string, _ bool) int {
+			got = append(got, o)
+			return 0
+		}
+		t.Cleanup(func() { macCaptureAct = orig })
+		var out, errw bytes.Buffer
+		if rc := captureHost([]string{"probetool"}, &out, &errw, false); rc != 0 {
+			t.Fatalf("macOS=%v: captureHost rc = %d, stderr = %s", tc.macOS, rc, errw.String())
+		}
+		_ = seen.MacosUserRun(jsonx.NewOrderedMap(), "", nil, nil, "", "", macosuser.HomeOverlay{},
+			macosuser.HostContext{}, true, jsonx.NewOrderedMap(), nil, macosuser.JailDaemons{})
+		if len(got) != 1 || got[0].Mode != tc.want ||
+			(tc.want == macosuser.ModeAccount && (got[0].HostHome != "" || got[0].HostUser != "")) ||
+			(tc.want == macosuser.ModeSelf && (got[0].HostHome == "" || got[0].HostUser == "")) {
+			t.Errorf("macOS=%v: the default capture was handed %+v; want mode %v",
+				tc.macOS, got, tc.want)
+		}
 	}
 }
 
@@ -181,19 +193,23 @@ func TestCaptureHandsTheMacosUserActTheSharedTmpHatch(t *testing.T) {
 
 // AN ACT ON A RUNTIME BOOTS THE SELECTED SETUP WHEN IT RUNS THERE (actSetup, SUP-D14): a capture
 // or build jail filed under macos-user is handed the setup a launch selects, seatbelt-self from
-// the user config, so it runs as you; with no setup selected it is handed the runtime's built-in,
-// seatbelt-yolo-account; and an act on podman under that user config is handed podman-self, not
-// the Seatbelt setup. Fails if runCaptureJail stops handing the jail actSetup's name.
+// the user config (or macOS default), so it runs as you; with a non-macos-user default selected
+// (Linux) it is handed the runtime's built-in, seatbelt-yolo-account; and an act on podman under
+// that user config is handed podman-self, not the Seatbelt setup. Fails if runCaptureJail stops
+// handing the jail actSetup's name.
 func TestACaptureActBootsTheSelectedSetupOnItsRuntime(t *testing.T) {
 	for _, tc := range []struct {
+		macOS     bool
 		self      bool
 		runtime   string
 		wantSetup string
 	}{
-		{true, "macos-user", "seatbelt-self"},
-		{false, "macos-user", "seatbelt-yolo-account"},
-		{true, "podman", "podman-self"},
+		{false, true, "macos-user", "seatbelt-self"},
+		{false, false, "macos-user", "seatbelt-yolo-account"},
+		{true, false, "macos-user", "seatbelt-self"},
+		{false, true, "podman", "podman-self"},
 	} {
+		onPlatform(t, tc.macOS)
 		captureFixtureHome(t, captureFixtureInstaller)
 		t.Setenv("YOLO_VERSION", "")
 		if tc.self {
@@ -205,8 +221,8 @@ func TestACaptureActBootsTheSelectedSetupOnItsRuntime(t *testing.T) {
 		runCaptureJail(t.TempDir(), "probetool", []string{"true"}, nil,
 			captureStreams{out: &out, errw: &errw}, false, captureAct{runtime: tc.runtime})
 		if seen.SetupName != tc.wantSetup {
-			t.Errorf("self=%v, an act on %s: the jail was handed setup %q, want %q",
-				tc.self, tc.runtime, seen.SetupName, tc.wantSetup)
+			t.Errorf("macOS=%v, self=%v, an act on %s: the jail was handed setup %q, want %q",
+				tc.macOS, tc.self, tc.runtime, seen.SetupName, tc.wantSetup)
 		}
 	}
 }

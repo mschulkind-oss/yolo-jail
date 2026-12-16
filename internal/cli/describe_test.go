@@ -24,6 +24,7 @@ import (
 // canonical config, --hash is the (unsealed-marked) pin.
 func TestDescribeVerb(t *testing.T) {
 	_, repo := withHomeAndCwd(t)
+	t.Setenv("YOLO_SETUP", "podman-self")
 	writeFile(t, filepath.Join(repo, "yolo-jail.jsonc"), `{"confinement":"jail","resources":{"pids_limit":4096}}`)
 
 	var out, errw bytes.Buffer
@@ -328,6 +329,7 @@ func TestAnUnprovisionedNotchReportsPackagesAsInertRatherThanPending(t *testing.
 // message rather than silently doing nothing, and a bogus --at is a usage error.
 func TestApplyVerbRouting(t *testing.T) {
 	_, repo := withHomeAndCwd(t)
+	t.Setenv("YOLO_SETUP", "podman-self")
 	writeFile(t, filepath.Join(repo, "yolo-jail.jsonc"), `{"confinement":"jail"}`)
 
 	var out, errw bytes.Buffer

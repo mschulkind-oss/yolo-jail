@@ -202,7 +202,8 @@ func TestDescribeOnMacOSResolvesTheGuestNotchToMacosUser(t *testing.T) {
 // TestDescribeNeverTakesAProjectsRemovedConfinementAsTheGuestNotch is the control: a workspace's
 // `confinement: "guest"` once chose the Seatbelt setup; now it chooses nothing (a project cannot
 // choose where its agent runs, named-setups-plan.md slice 5), so describe in a session, where the
-// key is a warning, reports this OS's default setup at the jail notch, on either platform.
+// key is a warning, reports this OS's default setup (or the user's selected container setup on
+// macOS) rather than letting the removed key compose Seatbelt.
 func TestDescribeNeverTakesAProjectsRemovedConfinementAsTheGuestNotch(t *testing.T) {
 	for _, macOS := range []bool{false, true} {
 		onPlatform(t, macOS)
@@ -220,15 +221,32 @@ func TestDescribeNeverTakesAProjectsRemovedConfinementAsTheGuestNotch(t *testing
 			t.Errorf("macOS=%v: describe took the project's removed key as a selection, want %s:\n%s",
 				macOS, want, line)
 		}
-		if strings.Contains(describeVector(t, out.String()), "Seatbelt") {
+		if !macOS && strings.Contains(describeVector(t, out.String()), "Seatbelt") {
 			t.Errorf("macOS=%v: describe composed Seatbelt from the project's removed key:\n%s", macOS, out.String())
 		}
+	}
+	onPlatform(t, true)
+	home, repo := withHomeAndCwd(t)
+	t.Setenv("YOLO_SETUP", "")
+	t.Setenv("YOLO_VERSION", "9.9.9-test")
+	writeFile(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{"setup":"apple-container-self"}`)
+	writeFile(t, filepath.Join(repo, "yolo-jail.jsonc"), `{"confinement":"guest","packages":["ripgrep"]}`)
+	var out, errw bytes.Buffer
+	if rc := describeMain(nil, &out, &errw, false); rc != 0 {
+		t.Fatalf("macOS apple-container-self: describe rc=%d: %s", rc, errw.String())
+	}
+	if line := describeLine(t, out.String(), "setup "); !strings.Contains(line, "apple-container-self") {
+		t.Errorf("macOS apple-container-self: describe took the project's removed key, got:\n%s", line)
+	}
+	if strings.Contains(describeVector(t, out.String()), "Seatbelt") {
+		t.Errorf("macOS apple-container-self: describe composed Seatbelt from the project's removed key:\n%s", out.String())
 	}
 }
 
 // TestListingRuntimeFollowsTheMacosGuestNotch: `yolo ps` and `yolo prune` resolve the backend of
 // the setup a launch would select, so under a Seatbelt setup a Mac lists the macos-user sessions
-// its launches run, while a workspace's removed `confinement: "guest"` lists nothing of the kind.
+// its launches run, while a workspace's removed `confinement: "guest"` does not override a
+// container setup.
 func TestListingRuntimeFollowsTheMacosGuestNotch(t *testing.T) {
 	t.Setenv("YOLO_SETUP", "")
 	t.Setenv("YOLO_VERSION", "") // in a session an inherited setup this OS lacks is dropped (SUP-D12)
@@ -241,7 +259,7 @@ func TestListingRuntimeFollowsTheMacosGuestNotch(t *testing.T) {
 	if got := detectListingRuntime(ws); got != "macos-user" {
 		t.Errorf("a macOS guest workspace's listing runtime = %q, want macos-user", got)
 	}
-	writeFile(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{}`)
+	writeFile(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{"setup":"apple-container-self"}`)
 	writeFile(t, filepath.Join(ws, "yolo-jail.jsonc"), `{"confinement":"guest"}`)
 	if got := detectListingRuntime(ws); got == "macos-user" {
 		t.Errorf("a workspace's removed `confinement: guest` lists macos-user; it chooses nothing")

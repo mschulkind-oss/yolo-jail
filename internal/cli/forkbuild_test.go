@@ -538,6 +538,7 @@ func TestAForkBuildWithoutItsOutputsStoresNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			forkBuildHome(t)
+			t.Setenv("YOLO_SETUP", "podman-self")
 			var seen run.Options
 			withFakeCaptureJail(t, fakeBuildJail(t, &seen, entries))
 			var out, errw bytes.Buffer
@@ -557,6 +558,7 @@ func TestAForkBuildWithoutItsOutputsStoresNothing(t *testing.T) {
 // `yolo capture <forked bin>` REFUSES on contention: a human can re-run it (FP-D1).
 func TestCaptureOfAForkRefusesWhileAnotherBuildRuns(t *testing.T) {
 	f := forkBuildHome(t)
+	t.Setenv("YOLO_SETUP", "podman-self")
 	withFakeCaptureJail(t, func(run.Options) int { t.Error("a build ran under a held lock"); return 1 })
 	b := forkBuild{Fork: f, Commit: forkTestCommit, Platform: captureJailPlatform()}
 	holder, err := pidlock.Acquire(b.lockPath(), pidlock.NoWait, nil)

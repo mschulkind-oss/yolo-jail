@@ -244,6 +244,7 @@ func TestSkipPatchesAtCapture(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	t.Setenv("YOLO_SETUP", "podman-self")
 	t.Setenv(patchrecovery.SkipPatchesEnv, "")
 	fx, _ := conflictAtV14(t)
 	series := checkRecordBytes(t, "forkpack/tool")

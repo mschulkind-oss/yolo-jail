@@ -386,6 +386,7 @@ func TestPackInstallConsumesTypedFailureBeforeGoodSkip(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	t.Setenv("YOLO_SETUP", "podman-self")
 	for _, tc := range []struct {
 		name, bypass string
 		wantRC       int
@@ -548,6 +549,7 @@ func TestPackUpdateLiteralBypassSkipsOnlyTheCurrentGoodSubject(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	t.Setenv("YOLO_SETUP", "podman-self")
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx, oldKey, v12 := explicitGoodAndConflict(t)
 	before := fx.record(t).Good
@@ -1100,6 +1102,7 @@ func TestCaptureLiteralBypassDeclinesConflictingSubject(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	t.Setenv("YOLO_SETUP", "podman-self")
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx, oldKey, v12 := explicitGoodAndConflict(t)
 	beforeBuilds := len(fx.builds)
@@ -1214,6 +1217,7 @@ func TestCapturePatchFailureBypassDoesNotHideFetchFailure(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	t.Setenv("YOLO_SETUP", "podman-self")
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")
 	fx, oldKey := patchedActorLaunch(t)
 	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
@@ -1369,6 +1373,7 @@ func TestCapturePatchedExtensionBypassSkipsWithoutBuilding(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	t.Setenv("YOLO_SETUP", "podman-self")
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreesFixture(t, 1)
 	key := fx.trees[0].Key()

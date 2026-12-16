@@ -130,27 +130,33 @@ func TestMacosLaunchRunsTheYoloAccountSetupAsTheAccount(t *testing.T) {
 }
 
 // TestPruneHandsTheGuestPackTreeSweepTheUserMode: `yolo prune` under a setup run as you
-// (seatbelt-self) looks for the sandbox among your own processes, not the second account's, so on
-// a Mac without the account it can still remove a tree. The mode is the selected setup's run_as
-// (actMacosUserMode, SUP-D14); a setup on another backend leaves the account mode. Fails if
-// guestPackTreeSweep stops reading the selected setup.
+// (seatbelt-self, or the macOS default) looks for the sandbox among your own processes, not the
+// second account's, so on a Mac without the account it can still remove a tree. The mode is the
+// selected setup's run_as (actMacosUserMode, SUP-D14); a setup on another backend leaves the
+// account mode. Fails if guestPackTreeSweep stops reading the selected setup.
 func TestPruneHandsTheGuestPackTreeSweepTheUserMode(t *testing.T) {
-	for cfg, want := range map[string]macosuser.Mode{
-		`{"setup": "seatbelt-self"}`:         macosuser.ModeSelf,
-		`{"setup": "seatbelt-yolo-account"}`: macosuser.ModeAccount,
-		`{"setup": "podman-self"}`:           macosuser.ModeAccount,
-		``:                                   macosuser.ModeAccount,
+	for _, tc := range []struct {
+		macOS bool
+		cfg   string
+		want  macosuser.Mode
+	}{
+		{false, `{"setup": "seatbelt-self"}`, macosuser.ModeSelf},
+		{false, `{"setup": "seatbelt-yolo-account"}`, macosuser.ModeAccount},
+		{false, `{"setup": "podman-self"}`, macosuser.ModeAccount},
+		{false, ``, macosuser.ModeAccount},
+		{true, ``, macosuser.ModeSelf},
 	} {
+		onPlatform(t, tc.macOS)
 		home := t.TempDir()
 		t.Setenv("HOME", home)
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 		t.Setenv("YOLO_VERSION", "")
-		if cfg != "" {
+		if tc.cfg != "" {
 			p := paths.UserConfigPath()
 			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(p, []byte(cfg), 0o644); err != nil {
+			if err := os.WriteFile(p, []byte(tc.cfg), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -162,8 +168,8 @@ func TestPruneHandsTheGuestPackTreeSweepTheUserMode(t *testing.T) {
 		}
 		guestPackTreeSweep(false)
 		prunePackTrees = prev
-		if got != want {
-			t.Errorf("config %q: the sweep was handed mode %v, want %v", cfg, got, want)
+		if got != tc.want {
+			t.Errorf("macOS=%v config %q: the sweep was handed mode %v, want %v", tc.macOS, tc.cfg, got, tc.want)
 		}
 	}
 }

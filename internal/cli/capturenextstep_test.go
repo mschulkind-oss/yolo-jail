@@ -244,6 +244,7 @@ func TestEveryForkCaptureStopNamesItsNextStep(t *testing.T) {
 	})
 	t.Run("another build running", func(t *testing.T) {
 		f := forkBuildHome(t)
+		t.Setenv("YOLO_SETUP", "podman-self")
 		withFakeCaptureJail(t, func(run.Options) int { t.Error("a build ran under a held lock"); return 1 })
 		b := forkBuild{Fork: f, Commit: forkTestCommit, Platform: captureJailPlatform()}
 		holder, err := pidlock.Acquire(b.lockPath(), pidlock.NoWait, nil)

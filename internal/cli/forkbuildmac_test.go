@@ -32,7 +32,7 @@ func TestACaptureOfAForkOnAContainerBackendNamesNoRuntime(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			forkBuildHome(t)
-			t.Setenv("YOLO_SETUP", "")
+			t.Setenv("YOLO_SETUP", "podman-self")
 			machine(t)
 			var seen run.Options
 			withFakeCaptureJail(t, fakeBuildJail(t, &seen, probetoolBuilt))

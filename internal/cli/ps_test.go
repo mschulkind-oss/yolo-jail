@@ -579,7 +579,7 @@ func TestDetectListingRuntimeHonorsConfig(t *testing.T) {
 	for _, tc := range []struct {
 		macOS bool
 		want  string
-	}{{false, "podman"}, {true, "container"}} {
+	}{{false, "podman"}, {true, "macos-user"}} {
 		onPlatform(t, tc.macOS)
 		if got := detectListingRuntime(empty); got != tc.want {
 			t.Errorf("macOS=%v: detectListingRuntime with no config = %q, want the named default's %q",

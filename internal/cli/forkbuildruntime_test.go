@@ -140,16 +140,21 @@ func TestBuildCapturePersistsSetupSelectedGuestRuntimeBeforeDispatch(t *testing.
 	}
 }
 
-// A BUILD CHILD ON A MAC WHOSE APPLE CONTAINER IS STOPPED IS REFUSED, NEVER MOVED TO PODMAN
-// (named-setups.md; plan slice 4a): the launch runs the one setup it selected, the OS default
-// apple-container-self here, so a stopped runtime is a refusal naming it, and no runtime record is
-// written for a backend that never ran (the record's absence is the "never dispatched" proof).
+// A BUILD CHILD ON A MAC WITH apple-container-self SELECTED WHOSE APPLE CONTAINER IS STOPPED IS
+// REFUSED, NEVER MOVED TO PODMAN (named-setups.md; plan slice 4a): the launch runs the one setup it
+// selected, apple-container-self here, so a stopped runtime is a refusal naming it, and no runtime
+// record is written for a backend that never ran (the record's absence is the "never dispatched" proof).
 func TestBuildCaptureOnAStoppedAppleContainerRefusesWithNoPodmanFallback(t *testing.T) {
 	workspace := forkBuildRuntimeWorkspace(t, "{}")
 	rc, stderr := runActualBuildChild(t, workspace, "make install", false, func(o *run.Options) {
 		o.IsMacOS, o.IsLinux = true, false
 		o.DryRun = true // The resolver callback must run before the dry-run/backend gate.
-		o.Getenv = func(string) string { return "" }
+		o.Getenv = func(k string) string {
+			if k == "YOLO_SETUP" {
+				return "apple-container-self"
+			}
+			return ""
+		}
 		o.RepoRoot = func() (reporoot.Resolution, bool) { return reporoot.Resolution{}, false }
 		o.LookPath = func(name string) (string, bool) {
 			return "/usr/bin/" + name, name == "container" || name == "podman"
