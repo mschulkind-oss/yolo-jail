@@ -295,9 +295,14 @@ selection.
 Pending traces count toward retention and use their immutable original start, then trace ID,
 for prune ordering. A known valid pending entry becomes prune-eligible only when an exclusive
 claim proves no participating live claim remains. An interrupted entry is not automatically
-converted to `incomplete`; missing/malformed identity or control is unknown state and is retained
-with admission declined. Crash recovery does not infer process death from PID, age, or absent
-metadata, and cannot recreate a pruned directory.
+converted to `incomplete`; missing or malformed identity/control, or a mismatched inode on an
+unrelocated store root, is unknown state and is retained with admission declined. Entries whose
+persisted `.identity` records a prior store root after filesystem migration follow
+[Store relocation and filesystem migration (`TR-D24`)](#store-relocation-and-filesystem-migration-tr-d24):
+intact migrated entries are re-verified as read-only and prune-eligible without fabricating
+publication or dropping history, while failed re-verification remains declined. Crash recovery
+does not infer process death from PID, age, or absent metadata, and cannot recreate a pruned
+directory.
 
 ### Root resolution and compatibility
 
@@ -775,6 +780,80 @@ over-budget stores are not automatically shrunk or deleted by this protocol. Dec
 and report the condition until safe accounting and room exist; refusal does not retroactively
 bring legacy excess within the cap.
 
+#### Store relocation and filesystem migration (`TR-D24`)
+
+*Designer's decision (from the filed request; the owner may overturn this).*
+
+Two distinct events change persisted `[dev, ino]` pairs in `.identity` and `.pending`:
+
+1. **Same-filesystem device renumbering (reboot / APFS / volume renumbering; built in
+   `4d788abc2`).** The volume's `st_dev` changes while every inode number stays identical. Matching
+   persisted pairs by inode on the store root's current device (`matchesInodeOnDev`) keeps these
+   entries ordinary active entries for inventory, join, publication, and prune.
+2. **Cross-filesystem migration or store-root relocation (for example `cp -a`, `rsync`, `tar`, LVM,
+   or btrfs migration to a new filesystem; unbuilt).** Copying the trace store assigns new inode
+   numbers to the store roots and every file beneath them. Treating every pre-migration entry as
+   corrupt would permanently disable trace recording machine-wide until manual deletion.
+
+**Pure classification vs. effects.** Inventory classifies each 32-hex trace directory purely from
+already-validated stat and file bytes (zero filesystem mutation during `inventory` or `Usage`):
+
+- **Relocation predicate.** When ordinary `matchesIdentity` fails, an entry is a *migration
+  candidate* only if `<id>/` is an owned `0700` directory on the public root's device, `<id>/lock`
+  is an owned `0600` empty single-link regular file on the public root's device, and `<id>/.identity`
+  is an owned `0600` regular file decoding strictly (`exactStoreJSON`, five keys, all five inode
+  numbers nonzero) whose persisted store root or private root differs from the live store's
+  (`id.Root != currentRoot` or `id.Private != currentPrivate`, covering both changed root inodes
+  and changed root device IDs such as btrfs subvolume migrations whose root inode numbers coincide).
+  When both `id.Root` and `id.Private` still match the live store, any mismatch in `Admission`,
+  `Directory`, `Lock`, `MetaSlot`, or `SealSlot` is same-store tampering or corruption and remains
+  unrecognized with admission declined.
+- **Structural and seal re-verification.** A migration candidate is recognized as a *verified
+  migrated-inactive* entry only when every non-inode invariant holds:
+  - **Non-pending entry (no `.pending`):** `meta.json` is an owned `0600` regular file on the
+    root's device (`<= MaxTraceContentBytes`) decoding valid `TraceMetadata` with `meta.Trace == id`,
+    and neither `.meta-slot` nor `.publication-seal` exists.
+  - **Pending or published-via-pending entry (`.pending` exists):** `.pending` passes strict 7-key
+    validation (`Version == 1`, `Trace == id`, `Start > 0`, `LauncherLane == true`,
+    `MetaSlotBytes == 452`, nonzero `MetaSlot` and `SealSlot` inodes); `.publication-seal` is an
+    owned 33-byte regular file on the root's device; and either:
+    - *published:* `meta.json` is an owned 452-byte regular file on the root's device, `.meta-slot`
+      is absent, `seal[0] == 1`, `sha256(meta.json) == seal[1:]`, and `meta.json` passes
+      `validPendingMetadata(id, control.Start)`; or
+    - *interrupted pending:* `.meta-slot` is an owned 452-byte file of ASCII spaces on the root's
+      device, `meta.json` is absent, and `.publication-seal` is 33 zero bytes.
+  - All files under `<id>/` (and `private/<id>/` when present) still pass normal ownership,
+    permission, same-device, and per-trace/global byte-cap checks.
+
+**Behavior of verified migrated-inactive entries.**
+
+- **Read-only, never joinable or publishable.** `Join`, `TraceClaim.validate`, and `PublishPending`
+  keep strict `matchesIdentity` and refuse migrated entries. Pre-migration traces remain readable
+  offline by `yolo trace list|show|export` (which read public metadata and lanes only) and remain
+  counted toward the 50-trace and 10,000,000-byte caps.
+- **Zero-write inventory and zero-overhead prune at full capacity.** Inventory never rewrites
+  `.identity`/`.pending` and never deletes entries during `Usage`. When `Mint` or `MintPending`
+  needs room, verified migrated-inactive entries participate in deterministic `(start, id)` prune
+  ordering alongside ordinary entries; `prune` still acquires a non-blocking exclusive `flock` on
+  `<id>/lock` (skipping any locked entry as live), re-verifies the entry's `.identity` bytes and
+  migrated invariants before removing `private/<id>` and `root/<id>`, and invalidates `.ledger`.
+  A full 50-trace / 10 MB migrated store therefore recovers on the first new `Mint`/`MintPending`
+  without needing extra temporary peak bytes.
+- **Fail-closed with a Happy Path message on genuine corruption.** Any entry that fails both
+  ordinary recognition and migrated re-verification (missing/malformed `.identity`, same-root inode
+  mismatch, broken SHA-256 seal, wrong permissions, symlink) is left untouched and declines new
+  recording with `accounting unavailable`, naming the offending public entry path `<root>/<id>`
+  (never the private store path), the failed condition, and a concrete manual cleanup command
+  (for example `rm -rf <path>`) alongside the existing `remove unrecognized or corrupt entries`
+  guidance.
+
+**Rejected alternatives.** Silently deleting stale entries during `inventory` was rejected because
+it destroys retained trace history and mutates state during read-only `Usage`. Moving migrated
+entries to a quarantine directory outside the store root was rejected because it hides migrated
+traces from `yolo trace` and moves bytes outside the 10 MB cap. Rewriting `.identity`/`.pending`
+via temporary copies before pruning was rejected because a full 10 MB migrated store could not fit
+peak temporary copies and would still decline.
+
 **Immediate admitted writes.** An admitted host event is appended synchronously as it happens,
 without `fsync`, a delayed batch, or an intentional contention wait. A failed non-blocking claim
 or admission degrades tracing with one actionable warning; it does not add a 50 ms append wait
@@ -1130,11 +1209,11 @@ is stamped only after all six close:
 
 ## Decision Ledger
 
-The `OQ-TR` rows are the owner's settled rulings; the `TR-D` rows are engineering decisions.
-TR-D15–23 clarify contracts without reopening [OQ-TR1–4](#decision-ledger). All originally planned
-source slices (U1–U12) have landed on main; remaining runtime-integration, benchmark, reference,
-owner-host baseline, and native-Mac proof items are tracked under
-[Remaining work to reach BUILT](#remaining-work-to-reach-built).
+The `OQ-TR` rows are the owner's settled rulings; the `TR-D` rows are engineering/designer
+decisions (which the owner may overturn). TR-D15–24 clarify contracts without reopening
+[OQ-TR1–4](#decision-ledger). All originally planned source slices (U1–U12) have landed on main;
+remaining runtime-integration, benchmark, reference, owner-host baseline, and native-Mac proof items
+are tracked under [Remaining work to reach BUILT](#remaining-work-to-reach-built).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1159,12 +1238,13 @@ owner-host baseline, and native-Mac proof items are tracked under
 | TR-D15 | Join deliberately through launch options or the validated fork-build hidden argument; each separate process owns one lane, while in-process children reuse collector/sink and an explicit parent | 2026-11-20 | [§5.2](#52-propagation) | Built (source): `48008e86a`, `1c6d0dfc9`; integration test remains |
 | TR-D16 | Host-private multisource registration retains each source's workspace/setup; at most 16 instances and 4,096 registry content bytes per trace at peak. Dynamic exposure uses the existing writable `.local` anchor, without mount widening; unsafe or unavailable exposure degrades collection | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | Built (source): `jailsource_ingest.go` (`a6c3bc329`); native Mac and Apple Container proof remain |
 | TR-D17 | Occurrence identity is source instance plus absolute byte offset, never content equality. Pair only continuous, unambiguous source-order evidence using bounded exact original producer spelling; normalization is display-only. Matching evidence stays private, transactionally persisted, and charged at physical peak; unavailable equality means unfinished/orphan evidence, never guessed completion. Preserve random span associations, calibration, frozen explicit parents, admitted observations, and completed intervals | 2026-11-20 | [§5.3](#53-writers-files-and-trust) | Built (source): `jailsource.go` and `jailsource_ingest.go` (`a6c3bc329`) |
-| TR-D18 | Reserve all physical peak content before effects, including private/control and old/temp copies. Mint/join/prune validate one admitted directory/lock with continuous live claims; no join mkdir, delayed batching, intentional contention waits, or destructive fallback. Failed lanes stop and partial bytes remain charged | 2026-11-20 | [§5.7](#57-limits-and-failure) | Built (source): `tracestore.go`, `invocationtrace.go`, `ad3873cbd` |
+| TR-D18 | *Designer's decision:* Reserve all physical peak content before effects, including private/control and old/temp copies. Mint/join/prune validate one admitted directory/lock with continuous live claims; no join mkdir, delayed batching, intentional contention waits, or destructive fallback. Failed lanes stop and partial bytes remain charged (amended for relocated stores by `TR-D24`) | 2026-11-20 | [§5.7](#57-limits-and-failure) | Built (source): `tracestore.go`, `invocationtrace.go`, `ad3873cbd` |
 | TR-D19 | Export uses metadata-start selection, Chrome default, literal `-o` or stdout, and explicit exact-URL OTLP POST with no proxy, ambient credentials, redirects, or retries; enforce bounded/redacted responses and typed rejection counts | 2026-11-20 | [§7](#7-the-viewer-decision) | Built (source): `internal/cli/trace.go` |
 | TR-D20 | One early neutral root; actual branch commits late; designated start permits canonical reader naming without changing recorded identity, names, time, or parent | 2026-11-21 | [Early recording and late launch truth](#early-recording-and-late-launch-truth) | Built (source): `invocationtrace.go` (`449c16ab6`) |
-| TR-D21 | Recognized private pending admission protects physical metadata capacity; original owner publishes exactly seven public keys once; pending/incomplete/unavailable selection and crash retention are explicit | 2026-11-21 | [Pending admission and once-only publication](#pending-admission-and-once-only-publication) | Built (source): `tracestore.go`, `invocationtrace.go` (`449c16ab6`) |
+| TR-D21 | *Designer's decision:* Recognized private pending admission protects physical metadata capacity; original owner publishes exactly seven public keys once; pending/incomplete/unavailable selection and crash retention are explicit (amended for relocated-store seal re-verification by `TR-D24`) | 2026-11-21 | [Pending admission and once-only publication](#pending-admission-and-once-only-publication) | Built (source): `tracestore.go`, `invocationtrace.go` (`449c16ab6`) |
 | TR-D22 | Explicit invocation lifetime ownership covers frontend/keeper final events and once-release; actual waiting-span carrier and independent child claims; no status-frame acknowledgement or kill-flush promise | 2026-11-21 | [Caller ownership, propagation, and finalization](#caller-ownership-propagation-and-finalization) | Built (source): `449c16ab6`, `1c6d0dfc9`, `eae9da26e`, `b71d0cb31` |
 | TR-D23 | Symlinked ancestors above the trace store's own root are followed, because they are the user's layout (macOS `/var`, Silverblue `/home`); a link at the store root, or at a component yolo creates beneath it, is still refused by name (no-follow). The path is never resolved in production, and the decline names the path it judged and why | 2026-11-27 | [§5.3](#53-writers-files-and-trust) | Built: `openStoreRoot`, pinned by `TestOpenTraceStoreAcceptsSymlinkedAncestorsButNotARootLink` |
+| TR-D24 | *Designer's decision (from filed request; owner may overturn):* Same-FS device renumbering keeps entries active via inode-on-current-dev matching (`4d788abc2`). Across filesystem migration or store-root relocation (`id.Root != currentRoot` or `id.Private != currentPrivate`), structurally and SHA-256-seal verified entries are recognized as read-only, non-joinable, and lock-checked prune-eligible without mutating on `inventory`/`Usage`; same-root inode mismatches and corrupt entries remain fail-closed with a Happy Path message naming the offending public path and removal command | 2026-12-16 | [Store relocation and filesystem migration (`TR-D24`)](#store-relocation-and-filesystem-migration-tr-d24) | Partial: `4d788abc2` (dev renumbering) built; cross-FS migration recognition and Happy Path cleanup command unbuilt |
 
 Note (`TR-D23`): `00a884893` was confirmed natively on macOS at `e40bb4c10` (2026-12-02: `/var`-prefixed `HOME` records a launcher lane and all three trace tests pass).
 
