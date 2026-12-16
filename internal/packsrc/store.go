@@ -51,6 +51,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // Store is a pack source store rooted at Dir.
@@ -1007,7 +1009,7 @@ func literalPathspec(sub string) string {
 // subdirectory. Starting each checkout from an empty index means the only entries it knows
 // are the ones this commit and this pathspec put there.
 func (s *Store) checkoutTree(b budget, mirror, tree, commit, sub string) error {
-	idx, err := os.MkdirTemp("", "yolo-pack-index-")
+	idx, err := paths.MkdirTemp("yolo-pack-index-")
 	if err != nil {
 		return err
 	}

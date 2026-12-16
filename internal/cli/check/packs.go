@@ -200,7 +200,7 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	}
 	factory := o.packTreeFactory
 	if factory == nil {
-		factory = func() (string, error) { return os.MkdirTemp("", "yolo-check-pack-") }
+		factory = func() (string, error) { return paths.MkdirTemp("yolo-check-pack-") }
 	}
 	tree, releaseTreeUse, treeErr := sectionTreeOwner.create(factory)
 	defer releaseTreeUse()
@@ -272,8 +272,12 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 				return p, nil
 			}
 			if treeErr != nil {
+				tempLoc, terr := paths.TempRoot()
+				if terr != nil {
+					tempLoc = os.TempDir()
+				}
 				r.fail(e.Name+": "+treeErr.Error(),
-					"yolo check stages each whole pack under "+os.TempDir()+". Make it writable, or point TMPDIR "+
+					"yolo check stages each whole pack under "+tempLoc+". Make it writable, or point TMPDIR "+
 						"at a directory that is, "+recheck)
 				return nil, nil
 			}

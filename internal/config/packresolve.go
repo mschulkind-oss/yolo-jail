@@ -270,7 +270,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 				// STAGE mode copies from the working tree into spec.Dest before returning, so the
 				// snapshot needs only this call's lifetime — never the process pack tree.
 				wtDir = func() (string, error) {
-					tmp, err := os.MkdirTemp("", "yolo-pack-workingtree-")
+					tmp, err := paths.MkdirTemp("yolo-pack-workingtree-")
 					if err != nil {
 						return "", err
 					}
@@ -402,7 +402,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		// declaration is the filtered copy's — deleted before return, since only the declaration
 		// is wanted. <tmp>/<slug>, the shape a launch stages, so the loaded pack's StagedSlug
 		// (the base name of its Root) reads the same here as there.
-		tmp, terr := os.MkdirTemp("", "yolo-pack-declaration-")
+		tmp, terr := paths.MkdirTemp("yolo-pack-declaration-")
 		if terr != nil {
 			return fail(terr)
 		}

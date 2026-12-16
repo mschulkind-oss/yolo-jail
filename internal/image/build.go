@@ -10,6 +10,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/nixstderr"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 )
 
@@ -88,7 +89,7 @@ type OCIBuildRequest struct {
 // The rich live-status spinner and the --builders offload path stay in the run
 // slice; check's callsite consumes only (storePath, stderrTail).
 func BuildOCIImage(req OCIBuildRequest) (string, []string) {
-	outLink, err := os.CreateTemp("", "yolo-check-*")
+	outLink, err := paths.CreateTemp("yolo-check-*")
 	if err != nil {
 		return "", []string{"could not create out-link temp: " + err.Error()}
 	}

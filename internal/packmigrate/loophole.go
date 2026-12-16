@@ -13,6 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/configdoc"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // LoopholeMigration is one loophole module's planned rewrite from its legacy manifest.jsonc to
@@ -119,7 +120,7 @@ func unloopholeable(e *packdecl.UnrepresentableError) error {
 // loopholeTOMLProof decodes the planned TOML the way a launch reads a loophole.toml and
 // compares it with the legacy manifest, returning every difference.
 func loopholeTOMLProof(moduleDir string, toml []byte, want *loopholedecl.Manifest) error {
-	tmp, err := os.MkdirTemp("", "loophole-proof-")
+	tmp, err := paths.MkdirTemp("loophole-proof-")
 	if err != nil {
 		return err
 	}

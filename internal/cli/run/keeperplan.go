@@ -32,6 +32,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/providerallowlist"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
@@ -277,7 +278,7 @@ func writeKeeperPlan(p *keeperPlan) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir, err := os.MkdirTemp("", "yolo-keeper-plan-")
+	dir, err := paths.MkdirTemp("yolo-keeper-plan-")
 	if err != nil {
 		return "", err
 	}

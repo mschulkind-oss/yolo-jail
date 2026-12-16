@@ -19,6 +19,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packoverlay"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
 )
 
@@ -107,7 +108,7 @@ func (o *Options) herdrProbeReport(r *reporter, resolved []*packload.Pack) {
 		return
 	}
 
-	scratch, err := os.MkdirTemp("", "yolo-herdr-probe-*")
+	scratch, err := paths.MkdirTemp("yolo-herdr-probe-*")
 	if err != nil {
 		r.warn("herdr pack: installer probe inconclusive",
 			fmt.Sprintf("could not run herdr's installer probe (create scratch home: %v); your files were not touched.", err))

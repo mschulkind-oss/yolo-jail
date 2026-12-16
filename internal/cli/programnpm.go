@@ -20,6 +20,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/provision"
 )
 
@@ -224,7 +225,13 @@ func createNPMCaptureUserConfig(baseDir string) (string, func(), error) {
 			return "", nil, fmt.Errorf("create private npm config area: %w", err)
 		}
 	}
-	dir, err := os.MkdirTemp(baseDir, "yolo-npm-capture-")
+	var dir string
+	var err error
+	if baseDir == "" {
+		dir, err = paths.MkdirTemp("yolo-npm-capture-")
+	} else {
+		dir, err = os.MkdirTemp(baseDir, "yolo-npm-capture-")
+	}
 	if err != nil {
 		return "", nil, fmt.Errorf("create private npm config area: %w", err)
 	}

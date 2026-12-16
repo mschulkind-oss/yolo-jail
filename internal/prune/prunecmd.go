@@ -227,9 +227,11 @@ type Options struct {
 	// packload.EmbeddedHash. false keeps every tree.
 	EmbeddedHash func() (string, bool)
 	// TempDirs are the directories scanned for leaked per-process embedded-pack trees.
-	// nil => os.TempDir() and /tmp (deduplicated by resolved path): earlier builds wrote
-	// under TMPDIR, and a TMPDIR that changed since would otherwise hide /tmp's backlog.
+	// nil => paths.TempRoot() (when available), os.TempDir() and /tmp (deduplicated by resolved path).
 	TempDirs func() []string
+	// TempRootDir is the owned host temp root scanned for stale ephemeral scratch entries
+	// (yolo-skills-*, yolo-pack-*, etc.). nil => defaultOwnedTempRoot(); "" skips the section.
+	TempRootDir func() string
 	// ProcStarts lists this euid's live processes with their start times, the only
 	// evidence the unleased legacy trees have. false means "could not ask": every legacy
 	// tree is kept. nil => the platform reader (/proc on Linux, kern.proc on darwin,
@@ -390,7 +392,16 @@ func fillDefaults(o *Options) {
 		o.EmbeddedHash = packload.EmbeddedHash
 	}
 	if o.TempDirs == nil {
-		o.TempDirs = func() []string { return []string{os.TempDir(), "/tmp"} }
+		o.TempDirs = func() []string {
+			dirs := []string{os.TempDir(), "/tmp"}
+			if root, err := paths.TempRoot(); err == nil {
+				dirs = append([]string{root}, dirs...)
+			}
+			return dirs
+		}
+	}
+	if o.TempRootDir == nil {
+		o.TempRootDir = defaultOwnedTempRoot
 	}
 	if o.ProcStarts == nil {
 		o.ProcStarts = readProcStarts
@@ -1127,6 +1138,16 @@ func Run(opts Options) int {
 		}
 		legacyTempBytes, legacyTempCount = leaked.Bytes, leaked.RemovedCount()
 		ledger.add("leaked_embedded_temp", "leaked embedded temp dirs", legacyTempBytes)
+	}
+
+	if tempRoot := opts.TempRootDir(); tempRoot != "" {
+		p.line("")
+		p.line("[bold]Host temp root[/bold]  [dim](stale ephemeral scratch under owned temp root)[/dim]")
+		tempReap := PruneTempRoot(tempRoot, apply, opts.Now())
+		if renderEmbeddedReap(p, apply, tempReap, "entry(ies)") {
+			decline()
+		}
+		ledger.add("host_temp_root", "host temp root", tempReap.Bytes)
 	}
 
 	// --- macos-user guest pack trees ---

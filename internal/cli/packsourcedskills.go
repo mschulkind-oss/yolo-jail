@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -53,7 +52,7 @@ func lintSourcedSkillsOnline(p *packload.Pack) ([]string, []string) {
 	if len(p.SourcedSkillRows()) == 0 {
 		return nil, nil
 	}
-	scratch, err := os.MkdirTemp("", "yolo-skill-lint-")
+	scratch, err := paths.MkdirTemp("yolo-skill-lint-")
 	if err != nil {
 		return []string{"cannot create online sourced-skill scratch: " + err.Error() + " — retry yolo pack lint --online"}, nil
 	}

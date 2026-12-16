@@ -397,7 +397,7 @@ func prepareSkillTarget(dest hostskills.Destination, target SkillTarget, skillsD
 	if err := os.MkdirAll(skillsDir, 0o755); err != nil {
 		return nil, err
 	}
-	scratchRoot, err := os.MkdirTemp("", "yolo-skills-")
+	scratchRoot, err := paths.MkdirTemp("yolo-skills-")
 	if err != nil {
 		return nil, err
 	}

@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // WorkspaceSkillsScratchPrefix names the per-launch scratch tree the workspace skills layer
@@ -26,7 +28,11 @@ func TempSpaceError(base string, err error) error {
 		return err
 	}
 	if base == "" {
-		base = os.TempDir()
+		if root, rerr := paths.TempRoot(); rerr == nil {
+			base = root
+		} else {
+			base = os.TempDir()
+		}
 	}
 	return fmt.Errorf("the temporary directory %s is out of space or inodes (%w); "+
 		"free it, for example by removing stale yolo-embedded-lease-* and yolo-workspace-skills-* "+
@@ -40,10 +46,14 @@ func TempSpaceError(base string, err error) error {
 func MkdirLeasedTemp(base, prefix string) (string, *os.File, error) {
 	root := base
 	if root == "" {
-		root = os.TempDir()
+		var err error
+		root, err = paths.TempRoot()
+		if err != nil {
+			return "", nil, err
+		}
 	}
 	SweepDeadLeasedTemp(root, prefix, time.Now())
-	dir, err := os.MkdirTemp(base, prefix)
+	dir, err := os.MkdirTemp(root, prefix)
 	if err != nil {
 		return "", nil, TempSpaceError(root, err)
 	}

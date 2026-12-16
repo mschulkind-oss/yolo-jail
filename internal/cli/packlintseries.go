@@ -31,6 +31,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
@@ -111,7 +112,7 @@ func lintOnline(pr richtext.Printer, read []lintedSeries) (problems, lines []str
 		return nil, []string{"[dim]online: no patched fork or extension of this pack has a series that " +
 			"reads, so no upstream was checked[/dim]"}
 	}
-	tmp, err := os.MkdirTemp("", "yolo-pack-lint-online-")
+	tmp, err := paths.MkdirTemp("yolo-pack-lint-online-")
 	if err != nil {
 		return []string{richtext.Escape("online: no scratch mirror could be made (" + err.Error() + ") — " +
 			"check $TMPDIR, then " + lintOnlineAgain)}, nil

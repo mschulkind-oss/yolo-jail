@@ -49,7 +49,7 @@ var patchedScratchStore = func(dir string) *packsrc.Store {
 // with remove, which deletes it. It is refused where it would be yolo's state directory or inside
 // the pack, naming TMPDIR, which places it.
 func scratchPatchedStore(packRoot string) (*packsrc.Store, func(), error) {
-	tmp, err := os.MkdirTemp("", "yolo-series-scratch-")
+	tmp, err := paths.MkdirTemp("yolo-series-scratch-")
 	if err != nil {
 		return nil, nil, fmt.Errorf("making a scratch copy of the upstream: %w — set TMPDIR to a writable directory "+
 			"(or unset it to use /tmp)", err)

@@ -4,11 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // ImportedSkillShadow identifies the higher-precedence entry that keeps one imported name from
@@ -121,7 +121,11 @@ func observeSkillsDir() (string, error) {
 	if _, err := rand.Read(token[:]); err != nil {
 		return "", fmt.Errorf("choose a private read-only skills inventory name: %w", err)
 	}
-	return filepath.Join(os.TempDir(), ".yolo-skill-inventory-"+hex.EncodeToString(token[:])), nil
+	root, err := paths.TempRoot()
+	if err != nil {
+		return "", fmt.Errorf("choose a private read-only skills inventory root: %w", err)
+	}
+	return filepath.Join(root, ".yolo-skill-inventory-"+hex.EncodeToString(token[:])), nil
 }
 
 func observedTopLevelName(root, resultPath string) string {

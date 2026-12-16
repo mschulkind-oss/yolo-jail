@@ -63,6 +63,7 @@ func baseOpts(t *testing.T) (Options, string) {
 	// is derived from GlobalStorage, so it is already under gs.
 	tmpScan := t.TempDir()
 	o.TempDirs = func() []string { return []string{tmpScan} }
+	o.TempRootDir = func() string { return "" }
 	o.ProcStarts = func() ([]ProcStart, bool) { return nil, true }
 	return o, gs
 }

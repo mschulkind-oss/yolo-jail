@@ -625,7 +625,7 @@ func runKeychainExport(argv []string, deadline time.Duration) (string, error) {
 // verifyCAReal asks macOS whether it trusts one CA for TLS (verifyCAArgv, whose comment says what
 // each flag is for). The PEM goes through a private temporary file, since the tool takes a path.
 func verifyCAReal(pemBlock string) bool {
-	f, err := os.CreateTemp("", "yolo-ca-*.pem")
+	f, err := paths.CreateTemp("yolo-ca-*.pem")
 	if err != nil {
 		return false
 	}

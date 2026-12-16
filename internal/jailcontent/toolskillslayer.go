@@ -29,6 +29,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/toolskills"
 )
 
@@ -126,7 +127,13 @@ func stageToolSkillsLayer(in *ToolSkillsInput) *toolSkillsLayer {
 	}
 	defer closeAll()
 
-	scratch, err := os.MkdirTemp(scratchBase, "yolo-toolskills-")
+	var scratch string
+	var err error
+	if scratchBase == "" {
+		scratch, err = paths.MkdirTemp("yolo-toolskills-")
+	} else {
+		scratch, err = os.MkdirTemp(scratchBase, "yolo-toolskills-")
+	}
 	if err != nil {
 		return nil
 	}

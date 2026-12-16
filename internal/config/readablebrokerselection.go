@@ -8,6 +8,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 func validateReadableProfileSelection(value any) error {
@@ -71,7 +72,7 @@ func readableBrokerSelection(user *jsonx.OrderedMap, sources *Sources) ([]string
 		spec := ResolvePackSpec{
 			ReadOnlyStore: true,
 			WorkingTreeDir: func() (string, error) {
-				root, err := os.MkdirTemp("", "yolo-readable-broker-pack-")
+				root, err := paths.MkdirTemp("yolo-readable-broker-pack-")
 				if err != nil {
 					return "", err
 				}
@@ -80,7 +81,7 @@ func readableBrokerSelection(user *jsonx.OrderedMap, sources *Sources) ([]string
 			},
 		}
 		if len(entry.Only) > 0 || len(entry.Exclude) > 0 {
-			root, err := os.MkdirTemp("", "yolo-readable-broker-pack-")
+			root, err := paths.MkdirTemp("yolo-readable-broker-pack-")
 			if err != nil {
 				return nil, err
 			}

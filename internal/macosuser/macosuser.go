@@ -1304,7 +1304,7 @@ exit $rc`
 // shareTree runs FixPermissionsScript over root as the invoking user and returns the paths
 // that did not get the entry (deduplicated, in walk order) and the script's exit status.
 func shareTree(deps Deps, root string) ([]string, int) {
-	dir, err := os.MkdirTemp("", "yolo-acl-")
+	dir, err := paths.MkdirTemp("yolo-acl-")
 	if err != nil {
 		return nil, 1
 	}

@@ -595,7 +595,7 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 	}
 	pr := richtext.Printer{W: out, Color: color}
 
-	tmp, err := os.MkdirTemp("", "yolo-pack-lint-")
+	tmp, err := paths.MkdirTemp("yolo-pack-lint-")
 	if err != nil {
 		fmt.Fprintf(errw, "yolo pack lint: %v\n", err)
 		return 1
@@ -1905,7 +1905,7 @@ func isLocalPackArg(arg string) bool {
 // exists precisely to show what a pack WANTS before you trust it).
 func packFootprintLocal(arg string, pr richtext.Printer, errw io.Writer) int {
 	root := strings.TrimPrefix(arg, "file://")
-	tmp, err := os.MkdirTemp("", "yolo-pack-footprint-")
+	tmp, err := paths.MkdirTemp("yolo-pack-footprint-")
 	if err != nil {
 		fmt.Fprintf(errw, "yolo pack footprint: %v\n", err)
 		return 1

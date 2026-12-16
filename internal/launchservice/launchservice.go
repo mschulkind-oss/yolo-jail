@@ -662,7 +662,7 @@ func Start(plan *Plan, env map[string]string) (*Running, error) {
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err != nil {
 		return nil, fail(err.Error())
 	}
-	dir, err := os.MkdirTemp("", "yolo-launch-service-")
+	dir, err := paths.MkdirTemp("yolo-launch-service-")
 	if err != nil {
 		return nil, fail(err.Error())
 	}

@@ -417,7 +417,7 @@ func prepareHostBuiltinSkills(pr richtext.Printer, userCfg *jsonx.OrderedMap, pa
 	// `<prefix>-<skill>`, here as in a jail (docs/reference/pack-system.md PN-D13).
 	prefix := config.ShippedSkillPrefixIn(userCfg)
 	files = jailcontent.PrefixBuiltinSkillFiles(files, prefix)
-	root, err := os.MkdirTemp("", "yolo-host-skills-")
+	root, err := paths.MkdirTemp("yolo-host-skills-")
 	if err != nil {
 		pr.Printf("  [yellow]⚠ skills: generated host suite unavailable (%v); keep the previous suite and rerun `yolo host apply`[/yellow]", err)
 		return "", func() {}, false

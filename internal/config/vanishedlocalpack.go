@@ -108,7 +108,7 @@ func resolveUserScopeSelectedPacksWithNotes(scoped bool, entries []PackEntry, se
 	var workingTreeDir func(PackEntry) (string, error)
 	if scoped {
 		workingTreeDir = func(entry PackEntry) (string, error) {
-			root, err := os.MkdirTemp("", "yolo-selected-packs-")
+			root, err := paths.MkdirTemp("yolo-selected-packs-")
 			if err != nil {
 				return "", err
 			}

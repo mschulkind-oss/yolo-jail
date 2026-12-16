@@ -24,6 +24,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packstage"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // ConformanceOptions configures a pack-author conformance run against a pack directory.
@@ -112,7 +113,7 @@ func RunPackConformance(ctx context.Context, opts ConformanceOptions) (*Conforma
 	}
 	packDirName := filepath.Base(absDir)
 
-	tmp, err := os.MkdirTemp("", "yolo-pack-conformance-")
+	tmp, err := paths.MkdirTemp("yolo-pack-conformance-")
 	if err != nil {
 		return nil, fmt.Errorf("create conformance scratch directory: %w", err)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/configedit"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // Target is one file a plan writes.
@@ -432,7 +433,7 @@ func planWith(g *Graph, opts planOptions) (*MigrationPlan, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the old config: %w", err)
 	}
-	mirror, err := os.MkdirTemp("", "yolo-config-migrate-*")
+	mirror, err := paths.MkdirTemp("yolo-config-migrate-*")
 	if err != nil {
 		return nil, err
 	}

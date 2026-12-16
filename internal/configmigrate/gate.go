@@ -44,7 +44,7 @@ func (p *MigrationPlan) gate() error {
 	for _, f := range g.Files {
 		content[f] = f.Bytes
 	}
-	mirror, err := os.MkdirTemp("", "yolo-config-migrate-gate-*")
+	mirror, err := paths.MkdirTemp("yolo-config-migrate-gate-*")
 	if err != nil {
 		return err
 	}

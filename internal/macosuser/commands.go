@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/storage"
@@ -728,7 +729,7 @@ func installSudoersRule(deps Deps, out printer, rule string) int {
 		out.blank()
 		return 1
 	}
-	dir, err := os.MkdirTemp("", "yolo-sudoers-")
+	dir, err := paths.MkdirTemp("yolo-sudoers-")
 	if err != nil {
 		out.printf("[bold red]✗ setup step failed:[/bold red] could not make a temporary directory (%v)", err)
 		return 1

@@ -33,6 +33,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 var (
@@ -89,12 +91,17 @@ func ProcessTreeLocation() string {
 
 // createProcessTreeLocked makes and leases the tree. Caller holds embeddedMu.
 func createProcessTreeLocked() error {
-	parent := os.TempDir()
+	var parent string
 	if dir, isTest := testBinaryCacheDir(); isTest && dir != "" {
 		// Beside the embedded base inside cmd/go's $WORK: that directory's parent is the
 		// test binary's own b<N> dir, which exists for as long as the binary runs.
 		parent = filepath.Dir(dir)
 	} else {
+		var err error
+		parent, err = paths.TempRoot()
+		if err != nil {
+			return err
+		}
 		sweepDeadFallbacks(parent, time.Now())
 	}
 	dir, err := os.MkdirTemp(parent, EmbeddedFallbackPrefix)

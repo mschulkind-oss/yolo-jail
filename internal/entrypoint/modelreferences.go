@@ -24,6 +24,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/modelcatalog"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
 )
 
@@ -144,7 +145,7 @@ func DerivedSurface(p *packload.Pack, id string, vars map[string]string, packs [
 		if s.Key() != key {
 			continue
 		}
-		home, err := os.MkdirTemp("", "yolo-derived-surface-")
+		home, err := paths.MkdirTemp("yolo-derived-surface-")
 		if err != nil {
 			return nil, err
 		}

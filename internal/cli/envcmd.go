@@ -343,7 +343,13 @@ func resolveEnvWorkdir(e config.ExecEnv, workdirFlag string) (string, func(), er
 				return "", nil, err
 			}
 		}
-		dir, err := os.MkdirTemp(base, "yolo-env-"+e.Name+"-*")
+		var dir string
+		var err error
+		if base == "" {
+			dir, err = paths.MkdirTemp("yolo-env-" + e.Name + "-*")
+		} else {
+			dir, err = os.MkdirTemp(base, "yolo-env-"+e.Name+"-*")
+		}
 		if err != nil {
 			return "", nil, err
 		}

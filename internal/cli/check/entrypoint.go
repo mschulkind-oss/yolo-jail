@@ -7,6 +7,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/tomlx"
 )
 
@@ -14,7 +15,7 @@ import (
 // the same YOLO_* environment the real jail boot uses. Returns "" on success, or
 // the error detail on failure.
 func (o *Options) runEntrypointPreflight(r *reporter, _, workspace string, merged *jsonx.OrderedMap) string {
-	tmp, err := os.MkdirTemp("", "yolo-check-")
+	tmp, err := paths.MkdirTemp("yolo-check-")
 	if err != nil {
 		return "could not create temp home: " + err.Error()
 	}
