@@ -306,7 +306,7 @@ func shortNameRemotePackMatches(entries []config.PackEntry, ref string) []config
 		if e.IsLocal() || e.Embedded() {
 			continue
 		}
-		last := e.Name
+		var last string
 		if i := strings.LastIndex(e.Name, "/"); i >= 0 {
 			last = e.Name[i+1:]
 		} else {
