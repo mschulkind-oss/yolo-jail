@@ -124,12 +124,13 @@ the end-to-end test asserts that ([§7](#7-evidence-and-acceptance)).
 | Name | Grammar |
 | :--- | :--- |
 | Bucket | `^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`; no `..`; not a dotted quad. ARNs refused |
-| Object key | 1–1024 bytes of `[A-Za-z0-9._=/-]`; no leading `/`; no empty, `.` or `..` segment; does not end in `/` |
+| Object key | 1–1024 bytes of `[A-Za-z0-9._=/ -]` (a space, `0x20`, is allowed since `044ef555e`); no leading `/`; no empty, `.` or `..` segment; does not end in `/` |
 | Listing prefix | The key alphabet; may be empty; may end in `/` |
 
-The alphabet is deliberately narrower than S3's: spaces, `+`, `%` and non-ASCII keys are refused
-in slice 1 rather than canonicalized, because a key that needs encoding is a key whose canonical
-and jail forms can disagree.
+The alphabet is deliberately narrower than S3's: `+`, `%` and non-ASCII keys are refused rather
+than canonicalized, because a key that needs encoding is a key whose canonical and jail forms can
+disagree (a space, `0x20`, was refused in initial slice 1 and allowed in `044ef555e`, because the
+broker passes argv to exec directly, never through a shell).
 
 ### 4.2 Roots and coverage
 

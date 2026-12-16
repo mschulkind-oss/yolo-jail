@@ -33,7 +33,7 @@ Precedence: the design wins on behavior, the tree wins on cosmetic fact, this pl
 - Resources: `location` (no parent; id is the approved root string verbatim), `prefix` (parent `location`; id `s3://<bucket>/<listing-prefix>`), `object` (parent `location`; id `s3://<bucket>/<key>`).
 - Cells: `put_objects` (tables `working_set`, `all`; `max_for = "1h"`; no default), `delete_objects` (table `all`; no `max_for`, so core caps a timed answer at 15 minutes; no default).
 
-**Names.** Bucket `^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`, no `..`, not a dotted quad; ARNs refused. Key: 1–1024 bytes of `[A-Za-z0-9._=/-]`, no leading `/`, no empty, `.` or `..` segment; an object key does not end in `/`. A listing prefix uses the same alphabet, may be empty and may end in `/`.
+**Names.** Bucket `^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`, no `..`, not a dotted quad; ARNs refused. Key: 1–1024 bytes of `[A-Za-z0-9._=/ -]` (a space, `0x20`, is allowed since `044ef555e`; the broker passes argv to exec directly, never through a shell), no leading `/`, no empty, `.` or `..` segment; an object key does not end in `/`. A listing prefix uses the same alphabet, may be empty and may end in `/`.
 
 **Coverage (deterministic).** A root (bucket `B`, prefix `R`, empty for a bucket root) covers a path (bucket `b`, key-or-prefix `p`) iff `B == b` and `p` starts with `R`. The longest covering root string is the chain's `location`. No covering root is refused, class `scope`. A root that does not parse is ignored, never widened.
 
