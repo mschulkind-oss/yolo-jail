@@ -8,14 +8,14 @@ next: "Run Tasks m1 (pre-filing VZ verification and maintainer Feedback Assistan
 depends-on:
   - macos-vm-runtime-comparison.md
 tags: [plan, research, macos, apple-container, podman, libkrun, virtiofs, memory]
-summary: "Execution plan for the two remaining Mac-host follow-ups owed by docs/research/macos-vm-runtime-comparison.md §4.4: pre-filing VZ checks plus maintainer submission of the §4.3 Feedback Assistant request, and a krunkit 1.3.2 debug-log (or Lima krunkit) run to determine why libkrun 1.19.0 free page reporting returned no memory on macOS. No yolo production code changes belong to this plan."
+summary: "Execution plan for the two remaining Mac-host follow-ups owed by [§4.4 of the runtime comparison](macos-vm-runtime-comparison.md#44-still-owed): pre-filing VZ checks plus maintainer submission of the [§4.3](macos-vm-runtime-comparison.md#43-draft-feedback-assistant-request) Feedback Assistant request, and a krunkit 1.3.2 debug-log (or Lima krunkit) run to determine why libkrun 1.19.0 free page reporting returned no memory on macOS. No yolo production code changes belong to this plan."
 vantage:
   status-chip: true
 ---
 
 # Plan: macOS VM runtime comparison — remaining follow-ups
 
-**Status:** 2026-12-08. Checked against `d4170e8d1853a797c598607c68adf503154836ab`.
+**Status:** 2026-12-08 (refreshed 2026-12-16 against `4b5be5f5dc80b37d8dc3c4e83d2037ac7ebce57f`; originally `d4170e8d1853a797c598607c68adf503154836ab`).
 **Research:** [`macos-vm-runtime-comparison.md`](macos-vm-runtime-comparison.md) (no open questions).
 **Precedence:** [`macos-vm-runtime-comparison.md`](macos-vm-runtime-comparison.md) owns the findings
 and scope; the current tree owns repository facts; this plan is execution advice.
@@ -32,7 +32,7 @@ identified is tracked separately or explicitly ruled out:
 | Docker Desktop benchmark or backend | Ruled out by the maintainer (2026-10-03; commercial licence) |
 | Mutagen synced shares | Ruled out by the maintainer (2026-10-04) |
 | Forking Apple Container to attach `VZVirtioTraditionalMemoryBalloonDevice` ([§4.2](macos-vm-runtime-comparison.md#42-adding-a-balloon-to-apple-container-ourselves)) | Not planned unless host-side measurement disproves `lima-vm/lima#4220` |
-| **Owed items ([§4.4](macos-vm-runtime-comparison.md#44-still-owed), this plan)** | 1) Pre-filing VZ checks + maintainer Feedback Assistant submission ([§4.3](macos-vm-runtime-comparison.md#43-draft-feedback-assistant-request), also [`roadmap.md`](../plans/roadmap.md) item 67); 2) `krunkit` 1.3.2 debug-log / Lima `krunkit` diagnosis of libkrun free page reporting ([§4.4](macos-vm-runtime-comparison.md#44-still-owed)) |
+| **Owed items ([§4.4](macos-vm-runtime-comparison.md#44-still-owed), this plan)** | 1) Pre-filing VZ checks + maintainer Feedback Assistant submission ([§4.3](macos-vm-runtime-comparison.md#43-draft-feedback-assistant-request), also [`roadmap.md` item 66](../plans/roadmap.md#waiting-on-a-mac-ci-a-rootless-host-or-an-outside-account)); 2) `krunkit` 1.3.2 debug-log / Lima `krunkit` diagnosis of libkrun free page reporting ([§4.4](macos-vm-runtime-comparison.md#44-still-owed)) |
 
 ## Existing artifacts — reuse, do not rebuild
 
@@ -56,7 +56,7 @@ identified is tracked separately or explicitly ruled out:
 - **`footprint` is blind to libkrun guest memory.** As [§4](macos-vm-runtime-comparison.md#4-memory-does-a-vm-give-a-freed-2-gib-back) records, `footprint` reports ~305 MiB for a 3.6 GiB `krunkit` process; read `ps -o rss=` and `vmmap -summary` (physical footprint) alongside `vm_stat`'s compressor count.
 - **`pressure.py` stresses the host Mac.** It pushes ~9 GiB into the macOS compressor and evicts most of the file cache. Run it only on an idle Mac nobody is actively using.
 - **Feedback Assistant filing is owner-only.** An automated runner can gather the pre-filing checks, `memsess.sh` output, and `sysdiagnose`, but submitting the Feedback Assistant ticket requires the maintainer's Apple account.
-- **Do not touch `Containerfile` / `wl.sh` headings in Appendix A.** `.github/workflows/ac-volume-probe.yml` extracts both scripts from `docs/research/macos-vm-runtime-comparison.md` by exact heading match (`### \`Containerfile\`` and `### \`wl.sh\``).
+- **Do not touch `Containerfile` / `wl.sh` headings in Appendix A.** `.github/workflows/ac-volume-probe.yml` extracts both scripts from [`macos-vm-runtime-comparison.md`](macos-vm-runtime-comparison.md#appendix-a-the-scripts) by exact heading match (`### \`Containerfile\`` and `### \`wl.sh\``).
 
 ## Tasks
 
@@ -90,6 +90,6 @@ identified is tracked separately or explicitly ruled out:
 - **Scope:** `docs/research/macos-vm-runtime-comparison.md`, `docs/research/macos-vm-runtime-comparison-plan.md`, `docs/plans/roadmap.md`
 - **Verify:** `scripts/vantage-check.sh docs/research/macos-vm-runtime-comparison.md docs/research/macos-vm-runtime-comparison-plan.md docs/plans/roadmap.md && python3 scripts/check-answered-questions.py`
 - **Criteria:**
-  - **c1:** Update `docs/research/macos-vm-runtime-comparison.md` [§4.3](macos-vm-runtime-comparison.md#43-draft-feedback-assistant-request) with the Feedback Assistant `FB` number, filing date, and current-macOS pre-filing check results from `m1` (keeping Appendix A script headings unchanged).
-  - **c2:** Update `docs/research/macos-vm-runtime-comparison.md` [§4](macos-vm-runtime-comparison.md#4-memory-does-a-vm-give-a-freed-2-gib-back) and [§4.4](macos-vm-runtime-comparison.md#44-still-owed) with the measured `krunkit` debug-log / Lima `krunkit` finding from `m2`, clearing [§4.4](macos-vm-runtime-comparison.md#44-still-owed)'s owed list, and update `docs/plans/roadmap.md` item 67 to reflect the filed VZ Feedback Assistant request.
-  - **c3:** Advance `docs/research/macos-vm-runtime-comparison.md` and `docs/research/macos-vm-runtime-comparison-plan.md` to `stage: BUILT` (updating frontmatter `next:` accordingly) and confirm `scripts/vantage-check.sh` and `python3 scripts/check-answered-questions.py` pass with zero errors.
+  - **c1:** Update [§4.3 of `macos-vm-runtime-comparison.md`](macos-vm-runtime-comparison.md#43-draft-feedback-assistant-request) with the Feedback Assistant `FB` number, filing date, and current-macOS pre-filing check results from `m1` (keeping [Appendix A](macos-vm-runtime-comparison.md#appendix-a-the-scripts) script headings unchanged).
+  - **c2:** Update [§4](macos-vm-runtime-comparison.md#4-memory-does-a-vm-give-a-freed-2-gib-back) and [§4.4](macos-vm-runtime-comparison.md#44-still-owed) of [`macos-vm-runtime-comparison.md`](macos-vm-runtime-comparison.md#which-macos-vm-runs-a-python-django-and-postgres-workload-best) with the measured `krunkit` debug-log / Lima `krunkit` finding from `m2`, clearing [§4.4](macos-vm-runtime-comparison.md#44-still-owed)'s owed list, and update the VZ memory request clause in [`roadmap.md` item 66](../plans/roadmap.md#waiting-on-a-mac-ci-a-rootless-host-or-an-outside-account) (leaving item 66's other bundled upstream reports intact).
+  - **c3:** Advance [`macos-vm-runtime-comparison.md`](macos-vm-runtime-comparison.md#which-macos-vm-runs-a-python-django-and-postgres-workload-best) and this plan to `stage: BUILT` (updating frontmatter `next:` accordingly) and confirm `scripts/vantage-check.sh` and `python3 scripts/check-answered-questions.py` pass with zero errors.

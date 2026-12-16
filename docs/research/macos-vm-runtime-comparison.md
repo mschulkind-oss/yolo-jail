@@ -3,7 +3,7 @@ title: "Which macOS VM runs a Python, Django and Postgres workload best? Apple C
 date: 2026-10-03
 status: accepted
 stage: DECIDED
-next: "Owed (§4.4): the maintainer files the Feedback Assistant request drafted in §4.3; and a krunkit 1.3.2 run at its debug log level, failing which the Lima krunkit driver, to find out why libkrun's reporting returned nothing. The OrbStack direction was ruled on 2026-10-06 (ORB-D1 to ORB-D3, orbstack-as-a-podman-host.md), and VM-local volumes carries its own questions (vm-local-volumes.md)"
+next: "Owed ([§4.4](#44-still-owed), tracked in [the companion plan](macos-vm-runtime-comparison-plan.md#tasks)): the maintainer files the Feedback Assistant request drafted in [§4.3](#43-draft-feedback-assistant-request); and a krunkit 1.3.2 run at its debug log level, failing which the Lima krunkit driver, to find out why libkrun's reporting returned nothing. The OrbStack direction was ruled on 2026-10-06 (ORB-D1 to ORB-D3, [orbstack-as-a-podman-host.md](orbstack-as-a-podman-host.md#decision-ledger)), and VM-local volumes has its own decided design ([vm-local-volumes.md](../design/vm-local-volumes.md#decision-ledger))"
 tags: [research, macos, apple-container, podman, libkrun, orbstack, virtiofs, memory, postgres, benchmark]
 summary: "The maintainer asked whether re-adding a Docker-style backend on macOS would make development faster, and whether keeping hot files on the VM's own disk would. The same Python, Django and Postgres workload ran natively and in four VMs, each on a shared Mac folder and on a VM-local disk, without yolo. On a VM-local disk every VM beat native macOS at the Python steps (pytest 0.9 s against 1.85 s, pip install 1.8 to 2.0 s against 4.0 s). On a shared folder, the two Virtualization.framework VMs took 2 to 5 times native on file-heavy steps and libkrun up to 9 times slower again, while OrbStack came within 1.3 to 2.6 times native on all but one step and ran Postgres's reads at 90 percent of native. OrbStack was also the only VM to give a freed 2 GiB back to macOS, within 10 s; libkrun's free page reporting returned nothing even under pressure. No open alternative tried beat VZ's shared folder: libkrun with permissionSemantics=complete tied it, and QEMU with a macOS virtiofsd port was slower even at its most aggressive caching. OrbStack is closed source and paid for commercial use; Docker Desktop was not run, its licence ruling it out for the maintainer's commercial work."
 vantage:
@@ -533,7 +533,7 @@ each).
 | A freed 2 GiB returned to macOS | no, until the jail stops | no, even under host memory pressure | yes, within 10 s |
 | A Mac rename seen in the guest | not measured | the file is missing for about 1 s | not measured |
 | Licence | Apache-2.0 | Apache-2.0 | closed source, paid for commercial use |
-| yolo support | yes | yes as podman; `complete` needs a krunkit wrapper | none yet; runs as podman in an OrbStack machine ([orbstack-as-a-podman-host.md](orbstack-as-a-podman-host.md)) |
+| yolo support | yes | yes as podman; `complete` needs a krunkit wrapper | partial — runs as podman in an OrbStack machine (jail stdin, `host.orb.internal` routing, and dispatch-only native proof built, unmeasured on OrbStack; first-party setup unbuilt; [orbstack-as-a-podman-host.md](orbstack-as-a-podman-host.md#decision-ledger)) |
 | VMs | one per jail | one per machine, shared by every jail | one, shared by every jail |
 
 Reading it (INFERRED):
