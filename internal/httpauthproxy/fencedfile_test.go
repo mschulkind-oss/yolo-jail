@@ -36,6 +36,27 @@ func TestReadFencedTokenFileValid(t *testing.T) {
 	}
 }
 
+func TestReadFencedTokenFileAcceptsTrailingLineEnding(t *testing.T) {
+	dir := realTempDir(t)
+	const secret = "fb_tok_super_secret_value"
+	for name, suffix := range map[string]string{"lf": "\n", "crlf": "\r\n"} {
+		tokenPath := filepath.Join(dir, "token-"+name)
+		if err := os.WriteFile(tokenPath, []byte(secret+suffix), 0o600); err != nil {
+			t.Fatalf("WriteFile(%q): %v", suffix, err)
+		}
+		got, err := ReadFencedTokenFile(tokenPath)
+		if err != nil {
+			t.Fatalf("ReadFencedTokenFile(suffix %q): %v", suffix, err)
+		}
+		if got != secret {
+			t.Fatalf("ReadFencedTokenFile(suffix %q) = %q, want %q", suffix, got, secret)
+		}
+		if err := ValidateFencedTokenFile(tokenPath); err != nil {
+			t.Fatalf("ValidateFencedTokenFile(suffix %q): %v", suffix, err)
+		}
+	}
+}
+
 func TestReadFencedTokenFileTildeExpansion(t *testing.T) {
 	home := realTempDir(t)
 	t.Setenv("HOME", home)
@@ -180,8 +201,8 @@ func TestReadFencedTokenFileRejectsBadModeTypeSizeAndContent(t *testing.T) {
 		t.Fatalf("error leaked path or secret: %v", err)
 	}
 
-	// Control characters rejected (newline, CR, NUL)
-	for _, bad := range []string{"secret-val\n", "secret-val\r", "secret-val\x00en", "secret-val\x1ben"} {
+	// Control characters rejected (interior/repeated newline, lone CR, NUL, ESC)
+	for _, bad := range []string{"secret-val\n\n", "secret\nval", "secret-val\r", "secret-val\x00en", "secret-val\x1ben"} {
 		ctrlPath := filepath.Join(dir, "ctrl")
 		if err := os.WriteFile(ctrlPath, []byte(bad), 0o600); err != nil {
 			t.Fatalf("WriteFile: %v", err)

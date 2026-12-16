@@ -68,7 +68,9 @@ func ExpandTokenFilePath(raw string) (string, error) {
 // ReadFencedTokenFile reads a host-owned bearer token file using the same fenced-file rules
 // as readFencedHTTPCredential: O_NOFOLLOW descriptor-relative walk from "/", regular file,
 // owned by the current host UID, mode 0600, at most 8 KiB, non-empty, and free of ASCII
-// control characters. Neither the path nor the token bytes are ever included in errors.
+// control characters. One conventional trailing line ending (LF or CRLF) is trimmed, matching
+// token files written by ordinary tools and the Flapboard CLI. Neither the path nor the token
+// bytes are ever included in errors.
 func ReadFencedTokenFile(rawPath string, afterParentValidated ...func()) (string, error) {
 	path, err := ExpandTokenFilePath(rawPath)
 	if err != nil {
@@ -121,6 +123,10 @@ func ReadFencedTokenFile(rawPath string, afterParentValidated ...func()) (string
 		return "", errors.New("this pack's token file is larger than 8 KiB, so nothing was sent. Ask the human to shorten the file on the host")
 	}
 	value := string(data)
+	if strings.HasSuffix(value, "\n") {
+		value = strings.TrimSuffix(value, "\n")
+		value = strings.TrimSuffix(value, "\r")
+	}
 	if value == "" || strings.IndexFunc(value, unicode.IsControl) >= 0 {
 		return "", errors.New("this pack's token file is empty or contains control characters, so nothing was sent. Ask the human to fix the token file on the host")
 	}

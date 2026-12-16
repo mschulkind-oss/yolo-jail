@@ -84,7 +84,9 @@ func testFlapboardOrdinaryBearerThroughAuthenticatedAdapter(t *testing.T, jailHe
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokenFile := writeTestTokenFile(t, realTempDir(t), upstreamToken)
+	// Standard token files end with a newline; the proxy must trim it before injecting
+	// the Authorization header, matching the direct Flapboard CLI.
+	tokenFile := writeTestTokenFile(t, realTempDir(t), upstreamToken+"\n")
 	stopHost, hostDone := make(chan struct{}), make(chan error, 1)
 	go func() {
 		hostDone <- ServeListener(listener, Policy{
