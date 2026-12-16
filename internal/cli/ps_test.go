@@ -560,7 +560,7 @@ func TestDetectListingRuntimeHonorsConfig(t *testing.T) {
 	}
 
 	// A workspace with no config and no override → the platform's NAMED default setup's
-	// backend: podman-self on Linux, apple-container-self on macOS (setup.Default, chosen by
+	// backend: podman-self on Linux, seatbelt-self on macOS (setup.Default, chosen by
 	// name and never by probing; whether it is installed is Buildable's question). What belongs
 	// HERE is that a config-less workspace reaches the default instead of the previous line's
 	// macos-user leaking across, which is the wiring audit finding 5 was about.

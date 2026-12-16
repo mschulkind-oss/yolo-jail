@@ -1338,6 +1338,13 @@ func ContainerDir() string { return filepath.Join(GlobalStorage(), "containers")
 // AgentsDir returns the per-jail briefing staging dir.
 func AgentsDir() string { return filepath.Join(GlobalStorage(), "agents") }
 
+// MacOSDefaultSeatbeltSelfAckPath is the host-global marker recording that a macOS user has
+// acknowledged or launched under the seatbelt-self default (OQ-SU4), so existing Podman users
+// are offered the transition at most once.
+func MacOSDefaultSeatbeltSelfAckPath() string {
+	return filepath.Join(GlobalStorage(), "macos-default-seatbelt-self")
+}
+
 // ApprovalsDir returns $HOME/.local/share/yolo-jail/approvals — where the
 // last-approved config snapshot for each workspace lives, one
 // <container-name>.json per workspace.

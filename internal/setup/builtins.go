@@ -54,12 +54,11 @@ func MustBuiltIn(name string) Setup {
 }
 
 // Default is the OS's one named default setup (design §2, step 4): podman-self on Linux,
-// apple-container-self on macOS. It is chosen by name, never by probing; whether its
-// technology is installed is Buildable's question. The Mac default moves to seatbelt-self
-// only when the owner rules (OQ-SU4), not here.
+// seatbelt-self on macOS (OQ-SU4, owner ruling 2026-12-16). It is chosen by name, never by
+// probing; whether its technology is installed is Buildable's question.
 func Default(goos string) Setup {
 	if goos == "darwin" {
-		return MustBuiltIn("apple-container-self")
+		return MustBuiltIn("seatbelt-self")
 	}
 	return MustBuiltIn("podman-self")
 }

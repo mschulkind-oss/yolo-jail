@@ -260,7 +260,7 @@ func TestSetupListMakesTheLaunchsSelection(t *testing.T) {
 	writeFile(t, "yolo-jail.jsonc", `{"runtime": "podman"}`)
 	setupGOOS = "darwin"
 	rc, out, errw := runSetupCapture("list")
-	if rc != 0 || !strings.Contains(out, "Selected: apple-container-self") || !strings.Contains(out, "this OS's default") ||
+	if rc != 0 || !strings.Contains(out, "Selected: seatbelt-self") || !strings.Contains(out, "this OS's default") ||
 		strings.Contains(out, "runtime = ") {
 		t.Fatalf("a workspace `runtime` key: rc=%d err=%q out=\n%s", rc, errw, out)
 	}

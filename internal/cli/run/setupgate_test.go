@@ -353,32 +353,37 @@ func TestASeatbeltSetupLaunchesTheMacosUserBackend(t *testing.T) {
 	}
 }
 
-// TestAMacWithoutAppleContainerRefusesTheDefault: the Mac default is apple-container-self (OQ-SU4),
-// and with no `container` on PATH it refuses with design §6's sentence rather than probing for
-// podman.
-func TestAMacWithoutAppleContainerRefusesTheDefault(t *testing.T) {
-	rc, got, out := runMacosSetup(t, `{}`, "", nil, nil)
-	if rc != 1 || got.reached {
-		t.Fatalf("rc %d, reached %v, want a refusal:\n%s", rc, got.reached, out)
+// TestAMacDefaultLaunchesSeatbeltSelfWithoutAppleContainer: the Mac default is seatbelt-self
+// (OQ-SU4, owner ruling 2026-12-16), so a bare Mac with neither Apple Container nor Podman on PATH
+// launches seatbelt-self directly.
+func TestAMacDefaultLaunchesSeatbeltSelfWithoutAppleContainer(t *testing.T) {
+	ref := &SetupRef{}
+	rc, got, out := runMacosSetup(t, `{}`, "", nil, func(o *Options) {
+		o.SetupRef = ref
+	})
+	if rc != 0 || !got.reached {
+		t.Fatalf("rc %d, reached %v, want seatbelt-self launch:\n%s", rc, got.reached, out)
 	}
-	if !strings.Contains(out, "The default setup on this Mac, apple-container-self, needs Apple Container, which is not installed.") {
-		t.Errorf("not design §6's default refusal:\n%s", out)
+	if ref.Setup.Name != "seatbelt-self" || ref.Setup.RunAs != setup.RunAsSelf {
+		t.Errorf("got setup=%q run_as=%q, want seatbelt-self / self", ref.Setup.Name, ref.Setup.RunAs)
 	}
 }
 
-// TestAMacProjectsRemovedKeysReachNoSeatbelt: on a Mac, a workspace `confinement = "guest"` or
-// `runtime = "macos-user"` once launched the macos-user backend; now it chooses nothing, so the
-// launch is the Mac default's, apple-container-self, which refuses here for want of Apple
-// Container, and never reaches the macos-user handler.
-func TestAMacProjectsRemovedKeysReachNoSeatbelt(t *testing.T) {
+// TestAMacProjectsRemovedKeysDoNotChoosePodmanOrYoloAccount: on a Mac, a workspace's removed
+// `confinement` or `runtime` keys choose nothing; the launch takes the Mac default (seatbelt-self)
+// rather than obeying the workspace's removed backend selector.
+func TestAMacProjectsRemovedKeysDoNotChoosePodmanOrYoloAccount(t *testing.T) {
 	t.Setenv("YOLO_VERSION", "9.9.9-test") // in a session the key is a warning, not the refusal
 	for _, ws := range []string{`{"confinement": "guest"}`, `{"runtime": "macos-user"}`, `{"confinement": "guest", "runtime": "podman"}`} {
-		rc, got, out := runMacosSetup(t, ws, "", nil, nil)
-		if rc != 1 || got.reached {
-			t.Fatalf("%s: rc %d, reached %v, want the default's refusal:\n%s", ws, rc, got.reached, out)
+		ref := &SetupRef{}
+		rc, got, out := runMacosSetup(t, ws, "", nil, func(o *Options) {
+			o.SetupRef = ref
+		})
+		if rc != 0 || !got.reached {
+			t.Fatalf("%s: rc %d, reached %v, want Mac default launch:\n%s", ws, rc, got.reached, out)
 		}
-		if !strings.Contains(out, "The default setup on this Mac, apple-container-self, needs Apple Container") {
-			t.Errorf("%s: the launch did not take the Mac default:\n%s", ws, out)
+		if ref.Setup.Name != "seatbelt-self" || ref.Setup.RunAs != setup.RunAsSelf {
+			t.Errorf("%s: got setup=%q run_as=%q, want seatbelt-self / self", ws, ref.Setup.Name, ref.Setup.RunAs)
 		}
 	}
 }

@@ -60,6 +60,7 @@ func (o *Options) resolveSetup(_ *jsonx.OrderedMap) (int, bool) {
 		o.printSetupRefusal(err.Error())
 		return o.setupRefusalCode(choice, false), true
 	}
+	choice = o.offerMacOSDefaultSetup(choice)
 	s := choice.Setup
 	if s.Kind() == setup.KindHost && !(o.AllowHostSetup && s.RunAs == setup.RunAsYoloAccount) {
 		o.printSetupRefusal(setup.HostRefusal(s))

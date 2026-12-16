@@ -44,7 +44,7 @@ Verbs:
   new <name> --from <setup>  Copy a setup's values into a new [setups.<name>] table in your user config
 
 The selection, first match wins: --setup, then YOLO_SETUP, then your user config's
-setup line, then this OS's default (Linux podman-self, macOS apple-container-self).
+setup line, then this OS's default (Linux podman-self, macOS seatbelt-self).
 
 Examples:
   yolo setup list

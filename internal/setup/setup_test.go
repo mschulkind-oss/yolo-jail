@@ -104,8 +104,8 @@ func TestDecodeRefusals(t *testing.T) {
 }
 
 func TestDefaultPerOS(t *testing.T) {
-	if setup.Default("linux").Name != "podman-self" || setup.Default("darwin").Name != "apple-container-self" {
-		t.Fatal("defaults are podman-self on Linux and apple-container-self on macOS")
+	if setup.Default("linux").Name != "podman-self" || setup.Default("darwin").Name != "seatbelt-self" {
+		t.Fatal("defaults are podman-self on Linux and seatbelt-self on macOS")
 	}
 }
 
@@ -128,7 +128,7 @@ func TestSelectionOrder(t *testing.T) {
 		t.Fatalf("default: %+v %v", got, src)
 	}
 	got, src, _ = setup.Select("", "", "", nil, "darwin")
-	if got.Name != "apple-container-self" || src != setup.FromDefault {
+	if got.Name != "seatbelt-self" || src != setup.FromDefault {
 		t.Fatalf("darwin default: %+v %v", got, src)
 	}
 	if _, _, err := setup.Select("fast", "", "", user, "linux"); err == nil || !strings.Contains(err.Error(), `setup "fast" is not defined`) {
@@ -257,9 +257,9 @@ func TestAMissingTechnologyNamesItsInstall(t *testing.T) {
 			return false
 		}
 	}
-	// The Mac default without Apple Container, Podman installed: the generic refusal and the
-	// default's own sentence (design §6) both name the install and an installed setup.
-	err := setup.Buildable(setup.Default("darwin"), "darwin", only("podman"))
+	// Apple Container without `container` installed, Podman installed: the generic refusal and
+	// AsDefault both name the install and an installed setup.
+	err := setup.Buildable(setup.MustBuiltIn("apple-container-self"), "darwin", only("podman"))
 	var missing *setup.MissingTechnologyError
 	if !errors.As(err, &missing) {
 		t.Fatalf("want a MissingTechnologyError, got %v", err)

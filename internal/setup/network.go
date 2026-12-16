@@ -69,9 +69,9 @@ func NetworkFlagProblem(s Setup, mode string, here Here) string {
 // Inside a launched session a setup is chosen by YOLO_SETUP, spelled by Choose; outside one the
 // step is the setup's launch line.
 func networkSetupStep(mode string, here Here) string {
-	target := Default(here.GOOS)
-	if mode == "host" {
-		target = MustBuiltIn("podman-self")
+	target := MustBuiltIn("podman-self")
+	if mode != "host" && here.GOOS == "darwin" {
+		target = MustBuiltIn("apple-container-self")
 	}
 	if here.InSession {
 		return " For this launch, a setup that can: " + Choose(target.Name, true) + "."
