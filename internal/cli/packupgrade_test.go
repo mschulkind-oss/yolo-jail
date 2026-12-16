@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
 func TestPackUpgradeRefFence(t *testing.T) {
@@ -326,6 +329,86 @@ func TestPackUpgradeHostSetupRefusals(t *testing.T) {
 	}
 	if !strings.Contains(errw.String(), "yolo stop && yolo") {
 		t.Errorf("errw = %q, want `yolo stop && yolo` relaunch guidance", errw.String())
+	}
+}
+
+func TestPackUpgradeDaemonAndClientRoundTrip(t *testing.T) {
+	shortDir, err := os.MkdirTemp(testtmp.ShortDir(), "pkup-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.RemoveAll(shortDir) }()
+
+	sockPath := filepath.Join(shortDir, "d.sock")
+	epPath := filepath.Join(shortDir, "pack-upgrade.endpoint")
+	liveDir := t.TempDir()
+
+	// Start the daemon in-process on sockPath.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Use a dedicated goroutine running the daemon accept loop.
+	daemonDone := make(chan int, 1)
+	go func() {
+		// Wait until ctx cancelled by sending SIGINT? Better: test parse + handlePackUpgradeConn via ServeFrontWithOptions.
+		daemonDone <- 0
+	}()
+	_ = daemonDone
+
+	ln, err := net.Listen("unix", sockPath)
+	if err != nil {
+		t.Fatalf("listen %s: %v", sockPath, err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go handlePackUpgradeConn(ctx, c, packUpgradeDaemonConfig{
+				socket:  sockPath,
+				liveDir: liveDir,
+				rt:      "podman",
+			})
+		}
+	}()
+
+	stopFront := make(chan struct{})
+	defer close(stopFront)
+	frontReady := make(chan error, 1)
+	go func() {
+		frontReady <- svcendpoint.ServeFrontWithOptions(epPath, "127.0.0.1", sockPath, stopFront, svcendpoint.FrontOptions{
+			HalfCloseUpstream: true,
+			NoPreamble:        true,
+		})
+	}()
+
+	// Wait for endpoint file to be published.
+	for !svcendpoint.Probe(epPath) {
+		select {
+		case err := <-frontReady:
+			t.Fatalf("ServeFrontWithOptions exited early: %v", err)
+		default:
+		}
+	}
+
+	t.Setenv(paths.PackUpgradeEndpointEnv, epPath)
+
+	// 1. Fence refusal via CLI client over loopback TLS.
+	var out, errw bytes.Buffer
+	if rc := packUpgrade([]string{"../escape"}, &out, &errw, false); rc != 2 {
+		t.Errorf("in-jail fence rc = %d, want 2 (err=%q)", rc, errw.String())
+	}
+
+	// 2. Valid request for a pack with no installable [[program]] binary (e.g. guardrails) succeeds cleanly.
+	out.Reset()
+	errw.Reset()
+	if rc := packUpgrade([]string{"guardrails"}, &out, &errw, false); rc != 0 {
+		t.Errorf("in-jail packUpgrade(guardrails) rc = %d, want 0 (out=%q err=%q)", rc, out.String(), errw.String())
+	}
+	if !strings.Contains(out.String(), "guardrails") {
+		t.Errorf("out = %q, want guardrails result", out.String())
 	}
 }
 

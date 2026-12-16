@@ -823,6 +823,9 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	if !in.sealed {
 		// --- host services sockets dir + broker endpoint env ---
 		runCmd = append(runCmd, o.hostServicesMountArgs(rt, in.cname, cfg)...)
+		if in.liveProgramsDir != "" && rt != "container" {
+			runCmd = append(runCmd, "-e", paths.PackUpgradeEndpointEnv+"="+hostServiceEndpointPath("pack-upgrade"))
+		}
 
 		// --- device passthrough ---
 		runCmd = append(runCmd, o.deviceArgs(cfg)...)

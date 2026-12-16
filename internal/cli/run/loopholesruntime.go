@@ -15,6 +15,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/broker"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/execx"
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
@@ -2649,4 +2650,99 @@ func socketConnectable(sockPath string, timeout time.Duration) bool {
 	}
 	_ = conn.Close()
 	return true
+}
+
+// startPackUpgradeDoorway starts `yolo internal daemon pack-upgrade` fronted by
+// svcendpoint.ServeFrontWithOptions at <socketsDir>/pack-upgrade.endpoint (LPU-D5).
+// Supported on podman and macos-user; withheld under the seal and on Apple Container.
+func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMap, socketsDir, liveDir string) (loopholeDaemon, bool) {
+	if o.Sealed || liveDir == "" || (rt != "podman" && rt != "macos-user") {
+		return loopholeDaemon{}, false
+	}
+	mkdirHostServicesDir(socketsDir)
+
+	daemonSock := filepath.Join(socketsDir, "pack-upgrade.daemon.sock")
+	endpointPath := filepath.Join(socketsDir, "pack-upgrade"+paths.ServiceEndpointExt)
+	_ = os.Remove(daemonSock)
+	_ = os.Remove(endpointPath)
+
+	argv := execx.SelfExecArgv([]string{
+		"yolo", "internal", "daemon", "pack-upgrade",
+		"--socket", daemonSock,
+		"--live-dir", liveDir,
+		"--workspace", o.Workspace,
+		"--runtime", rt,
+		"--cname", cname,
+	})
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		o.pr(o.Stderr).printf("[yellow]Warning: could not start pack-upgrade doorway: %v[/yellow]", err)
+		return loopholeDaemon{}, false
+	}
+	exited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(exited)
+	}()
+
+	readyTimeout := o.serviceReadyTimeout()
+	failure := o.waitServiceReadyUntilWithEvents(
+		time.Now().Add(readyTimeout),
+		daemonSock,
+		nil,
+		func() bool { return socketConnectable(daemonSock, 200*time.Millisecond) },
+		exited,
+		nil,
+		cmd,
+		readyTimeout,
+	)
+	if failure != "" {
+		o.pr(o.Stderr).printf("[yellow]Warning: pack-upgrade doorway %s[/yellow]", failure)
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		}
+		_ = os.Remove(daemonSock)
+		return loopholeDaemon{}, false
+	}
+
+	advertiseHost := o.advertiseHostFor(rt, cfg)
+	frontStop := make(chan struct{})
+	frontDone, frontFailed := frontRun(endpointPath, advertiseHost, daemonSock, frontStop, svcendpoint.FrontOptions{
+		HalfCloseUpstream: true,
+		NoPreamble:        true,
+		Label:             o.crossingLabel,
+	})
+	if pubFailure := frontPublishFailure(endpointPath, readyTimeout, frontFailed); pubFailure != "" {
+		o.pr(o.Stderr).printf("[yellow]Warning: pack-upgrade doorway front %s[/yellow]", pubFailure)
+		close(frontStop)
+		o.awaitFrontClosed("host service", "pack-upgrade", endpointPath, frontDone, frontStopGrace)
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		}
+		_ = os.Remove(daemonSock)
+		return loopholeDaemon{}, false
+	}
+
+	stop := func() {
+		close(frontStop)
+		o.awaitFrontClosed("host service", "pack-upgrade", endpointPath, frontDone, frontStopGrace)
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+			select {
+			case <-exited:
+			case <-time.After(frontStopGrace):
+				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			}
+		}
+		_ = os.Remove(daemonSock)
+		_ = os.Remove(endpointPath)
+	}
+
+	return loopholeDaemon{
+		name:     "pack-upgrade",
+		hostPath: endpointPath,
+		jailPath: hostServiceEndpointPath("pack-upgrade"),
+		stop:     stop,
+	}, true
 }

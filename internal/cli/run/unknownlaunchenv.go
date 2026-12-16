@@ -92,6 +92,7 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		"YOLO_SERVICE_MCP_AUTH_BROKER_ENDPOINT",
 		"YOLO_SERVICE_GITHUB_BROKER_ENDPOINT", "YOLO_SERVICE_WIRE_BRIDGE_ENDPOINT",
 		"YOLO_SERVICE_WIRE_BRIDGE_TOKEN",
+		paths.PackUpgradeEndpointEnv,
 		// These fixed names are shipped-pack facts with runtime readers. Do not derive or
 		// hydrate an unselected pack merely to recognize its inherited diagnostic name.
 		"YOLO_AUTH_PRELAUNCH_CODEX_FLAG", "YOLO_AUTH_PRELAUNCH_CODEX_PATH", "YOLO_PI_PROVIDER_POLICY",

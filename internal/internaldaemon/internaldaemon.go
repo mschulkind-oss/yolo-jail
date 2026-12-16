@@ -49,6 +49,10 @@ import (
 // seams the CLI wires into a launch). nil in a binary that never set it, which refuses the member.
 var JailKeeper func(args []string) int
 
+// PackUpgrade is the `pack-upgrade` member's entry, set by internal/cli (runPackUpgradeDaemon).
+// nil in a binary that never set it, which refuses the member.
+var PackUpgrade func(args []string) int
+
 // startLineWriter is where a daemon's start line goes; nil is os.Stderr at the time of the call.
 // A test points it at a buffer.
 var startLineWriter io.Writer
@@ -91,7 +95,7 @@ func IsDaemonArgv(argv []string) bool {
 // for an argv nothing emits any more.
 func Run(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: yolo internal daemon <aws-auth|aws-credential-adapter|call-broker|claude-oauth-broker|copilot-auth-broker|git-broker|github-broker|host-processes|http-auth-proxy|http-auth-proxy-adapter|jail-keeper|journal|macos-log|mcp-auth-broker|openai-auth-adapter|openai-auth-broker|serial|telemetry|wire-bridge> [args...]")
+		fmt.Fprintln(os.Stderr, "usage: yolo internal daemon <aws-auth|aws-credential-adapter|call-broker|claude-oauth-broker|copilot-auth-broker|git-broker|github-broker|host-processes|http-auth-proxy|http-auth-proxy-adapter|jail-keeper|journal|macos-log|mcp-auth-broker|openai-auth-adapter|openai-auth-broker|pack-upgrade|serial|telemetry|wire-bridge> [args...]")
 		return 2
 	}
 	rest := args[1:]
@@ -148,6 +152,12 @@ func Run(args []string) int {
 		serve = mcpauthdaemon.Main
 	case "openai-auth-broker":
 		serve = openaiauthdaemon.Main
+	case "pack-upgrade":
+		if PackUpgrade == nil {
+			fmt.Fprintln(os.Stderr, "yolo internal daemon: pack-upgrade is not wired into this binary")
+			return 2
+		}
+		serve = PackUpgrade
 	case "serial":
 		serve = serialdaemon.Main
 	case "telemetry":

@@ -59,6 +59,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -560,6 +561,18 @@ func (k *keeper) run() int {
 		o.pinnedLoopholeSet = nil
 		sp.End()
 		o.registerClaudeCredentialView(p.Runtime, p.Cname, cfg)
+		if refused == nil && p.LaunchID != "" && (p.Runtime == "podman" || p.Runtime == "macos-user") {
+			liveDir := paths.LiveProgramsDir(p.Cname, p.LaunchID)
+			if p.Runtime == "macos-user" {
+				liveDir = macosuser.StagedLiveProgramsDir(p.Cname, p.LaunchID, "")
+				_ = macosuser.EnsureLiveProgramsDir(liveDir)
+			}
+			if info, err := os.Stat(liveDir); err == nil && info.IsDir() {
+				if h, ok := o.startPackUpgradeDoorway(p.Cname, p.Runtime, cfg, p.SocketsDir, liveDir); ok {
+					k.handles = append(k.handles, h)
+				}
+			}
+		}
 	}
 	if guard != nil {
 		guard.Close()

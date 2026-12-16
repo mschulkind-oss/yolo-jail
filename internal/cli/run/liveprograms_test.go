@@ -52,3 +52,35 @@ func TestLiveProgramsSkeletonMountAndDiscard(t *testing.T) {
 		t.Errorf("discardPackTree did not remove live-programs sidecar %s: err=%v", packTreeLiveProgramsPath(tree), err)
 	}
 }
+
+func TestLoopbackDoorwayPackUpgradeEndpointEnv(t *testing.T) {
+	home := evalTempDir(t)
+	t.Setenv("HOME", home)
+	emptyLoopholeDirs(t)
+
+	const cname = "yolo-live-doorway"
+	const launchID = "L-20261216T000001Z-def456"
+	liveDir := paths.LiveProgramsDir(cname, launchID)
+	if err := os.MkdirAll(liveDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(liveDir) })
+
+	o := goldenOptions("/ws", home)
+	in := relocationInput(t, "podman", "/ws/.yolo/home", nil)
+	in.homeSkeleton = buildSkeletonForTest(t, cname, in.packs, in.cfg, nil)
+	in.liveProgramsDir = liveDir
+
+	wantEnv := paths.PackUpgradeEndpointEnv + "=" + hostServiceEndpointPath("pack-upgrade")
+	argv := o.assembleRunCmd(in)
+	if !slices.Contains(argv, wantEnv) {
+		t.Errorf("podman assembleRunCmd did not emit %q", wantEnv)
+	}
+
+	// Sealed builds must withhold the pack-upgrade doorway endpoint.
+	in.sealed = true
+	sealedArgv := o.assembleRunCmd(in)
+	if slices.Contains(sealedArgv, wantEnv) {
+		t.Errorf("sealed assembleRunCmd must not emit %q", wantEnv)
+	}
+}

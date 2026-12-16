@@ -634,7 +634,10 @@ func runJailKeeper(args []string) int {
 	return run.KeeperMain(args, run.KeeperSeams{CaptureOnTerminate: captureOnTerminateIn})
 }
 
-func init() { internaldaemon.JailKeeper = runJailKeeper }
+func init() {
+	internaldaemon.JailKeeper = runJailKeeper
+	internaldaemon.PackUpgrade = runPackUpgradeDaemon
+}
 
 // runMigrateHost retires host-side artifacts left by the pre-Go (Python)
 // distribution, so `go install ./cmd/yolo` can land its binary. The Justfile

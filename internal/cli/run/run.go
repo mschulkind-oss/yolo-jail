@@ -1112,6 +1112,16 @@ func Run(opts Options) (rc int) {
 			// sessions' host services start (keeper.go).
 			sp := o.Perf.Span("launch.start_loopholes")
 			handles, refused := o.startLoopholesDisclosed(cname, rt, cfg, staged.packs, jailDaemons)
+			if refused == nil && !o.Sealed {
+				if launchID := o.launchID(); launchID != "" {
+					liveDir := macosuser.StagedLiveProgramsDir(cname, launchID, "")
+					if macosuser.EnsureLiveProgramsDir(liveDir) == nil {
+						if h, ok := o.startPackUpgradeDoorway(cname, rt, cfg, hostServiceSocketsDir(cname, o.IsMacOS), liveDir); ok {
+							handles = append(handles, h)
+						}
+					}
+				}
+			}
 			sp.End()
 			defer func() {
 				sp := o.Perf.Span("shutdown.stop_loopholes")

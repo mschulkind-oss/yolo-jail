@@ -8,7 +8,25 @@ import (
 	"testing"
 )
 
-// TestTheKeeperMemberDispatchesToItsHook: `jail-keeper` runs what the CLI set, with the rest of the
+// TestThePackUpgradeMemberDispatchesToItsHook: `pack-upgrade` runs what the CLI set, with the
+// rest of the argv, and a binary that set nothing refuses it rather than calling a nil entry.
+func TestThePackUpgradeMemberDispatchesToItsHook(t *testing.T) {
+	saved := PackUpgrade
+	t.Cleanup(func() { PackUpgrade = saved })
+	var got []string
+	PackUpgrade = func(args []string) int {
+		got = args
+		return 9
+	}
+	if rc := Run([]string{"pack-upgrade", "--socket", "/s"}); rc != 9 || !slices.Equal(got, []string{"--socket", "/s"}) {
+		t.Errorf("rc=%d args=%q", rc, got)
+	}
+	PackUpgrade = nil
+	if rc := Run([]string{"pack-upgrade"}); rc != 2 {
+		t.Errorf("an unwired pack-upgrade member returned %d, want 2", rc)
+	}
+}
+
 // argv, and a binary that set nothing refuses it rather than calling a nil entry.
 func TestTheKeeperMemberDispatchesToItsHook(t *testing.T) {
 	saved := JailKeeper
