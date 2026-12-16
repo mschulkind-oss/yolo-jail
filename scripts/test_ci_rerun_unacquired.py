@@ -125,16 +125,17 @@ class Workflow(unittest.TestCase):
         self.assertEqual(got, {"actions: write", "checks: read"})
 
     def test_ci_and_apple_container_cancel_superseded_runs(self):
-        # The ruling of 2026-11-03: one run per workflow and ref. ci.yml cancels the older run in
-        # progress on push/pull_request (while isolating workflow_dispatch runs by inputs.sha);
-        # the slow Mac-only apple-container.yml lets the running one finish and replaces
-        # only a queued one, or a burst of pushes cancels every run before it completes.
+        # The 2026-12-16 update to the 2026-11-03 ruling: one concurrency group per workflow and
+        # ref (caps pending runs at 1). ci.yml cancels in-progress runs only on pull_request (so
+        # frequent main pushes let the running CI finish and guarantee a result within 2x gate
+        # runtime, while isolating workflow_dispatch runs by inputs.sha); the slow Mac-only
+        # apple-container.yml likewise keeps cancel-in-progress: false.
         ci_body = (WORKFLOW.parent / "ci.yml").read_text()
         ci_block = re.search(r"^concurrency:\n((?:  .+\n)+)", ci_body, re.M)
         self.assertIsNotNone(ci_block, "ci.yml has no top-level concurrency group")
         self.assertIn("format('{0}-{1}', github.workflow, github.ref)", ci_block.group(1), "ci.yml")
         self.assertIn("format('CI-release-{0}', inputs.sha)", ci_block.group(1), "ci.yml")
-        self.assertIn("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}", ci_block.group(1), "ci.yml")
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", ci_block.group(1), "ci.yml")
 
         ac_body = (WORKFLOW.parent / "apple-container.yml").read_text()
         ac_block = re.search(r"^concurrency:\n((?:  .+\n)+)", ac_body, re.M)
