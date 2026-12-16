@@ -40,8 +40,13 @@ macOS now defaults to `seatbelt-self` for fast native confinement, packs and wor
 - **Approval prompts spell out what the agent will do.** Broker approval prompts show comment text, workflow run approvals, new branch names, and extra pushed branches or tags instead of raw payloads, dismiss stale desktop notifications when a helper exits early, and hide internal state paths on refusal.
 - **Container jails export Chromium executable paths automatically, and Seatbelt permits headless Chromium rendezvous.** Container boot exports `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and `PUPPETEER_EXECUTABLE_PATH` when Chromium is present and unset, and Seatbelt allows Chromium's `MachPortRendezvousServer.` prefix.
 - **`gh run watch` and `gh pr checks --watch` get a 30-minute broker call timeout.**
+- **Host ephemeral scratch is consolidated under a single owned temp root.** Temporary directories now live under `$XDG_RUNTIME_DIR/yolo-jail` (or a private per-user temp directory) with bounded stale-entry cleanup in `yolo prune`, and embedded-pack fallbacks share one content-addressed read-only tree instead of duplicating per-process `/tmp` leases.
+- **Launches disclose workspace MCP source collisions.** When a repository `.mcp.json` or agent MCP file collides with a configured or pack-delivered `mcp_servers` entry, launch output discloses the collision clearly.
 
 ### Fixed
+
+- `yolo-jail-keeper` systemd scopes now set a bounded 15-second stop timeout and skip redundant rootless `podman` teardown calls during systemd session shutdown so shutdown no longer hangs for 90 seconds.
+- SCP-style `git@host:owner/repo` pack URLs now suggest exact `ssh://` and `https://` rewrites on refusal.
 
 - Unified workspace home preserves session directories across setups, leaves yolo-managed links intact, and keeps built-tree parent directories per-setup while retiring stale mountpoints.
 - Workspace `.pre-migrate` config backups are stored under `.yolo/pre-migrate/` instead of cluttering the repository root.
