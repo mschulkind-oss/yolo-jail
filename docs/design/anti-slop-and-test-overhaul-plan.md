@@ -97,7 +97,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Waits on questions:** none
 - **Status:** built (`7356f0e4a`)
 - **Scope:** `docs/reference/plain-language-principle.md`, `docs/design/message-style.md`, `docs/research/message-rewrites/README.md`, `docs/design/startup-message-gallery.md`, `docs/research/startup-message-gallery-grounding.md`, `docs/plans/roadmap.md`, `docs/design/anti-slop-and-test-overhaul.md`
-- **Verify:** `uvx vantage-check docs/reference/plain-language-principle.md docs/research/message-rewrites/README.md docs/design/anti-slop-and-test-overhaul.md` and `rg -n 'message-style\.md' docs userguide AGENTS.md README.md internal` returns nothing
+- **Verify:** `scripts/vantage-check.sh docs/reference/plain-language-principle.md docs/research/message-rewrites/README.md docs/design/anti-slop-and-test-overhaul.md` and `rg -n 'message-style\.md' docs userguide AGENTS.md README.md internal` returns nothing
 - **Criteria:**
   - **c1:** `plain-language-principle.md` has a message-shape section stating the thirteen rules with stable anchors, keeping each rule's substance and its `MSG-D1`–`MSG-D5` provenance in one sentence.
   - **c2:** `docs/design/message-style.md` is removed with `git rm`, and every inbound link points at the new anchors.
@@ -339,7 +339,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Waits on questions:** none
 - **Status:** built (`9f9c9f1ea`; graduated into `docs/reference/test-suite-speed.md` in `2f10e7111`)
 - **Scope:** `docs/reference/test-suite-speed.md`
-- **Verify:** `uvx vantage-check docs/reference/test-suite-speed.md`
+- **Verify:** `scripts/vantage-check.sh docs/reference/test-suite-speed.md`
 - **Criteria:**
   - **c1:** A dated `v0.25` overhaul entry in `docs/reference/test-suite-speed.md` (naming the measured HEAD SHA, which must include `t13`, `t14`, and `t15`) records the updated top-level `func Test` counts across `internal/cli`, `internal/cli/run`, `internal/entrypoint`, and `integration` (counted from `*_test.go`, e.g. via `rg -c '^func Test'`), beside the `bdf365a3c` baselines (`internal/cli`: 3,422; `internal/cli/run`: 3,206).
   - **c2:** The entry records the `internal/cli` before/after `git`-start counts and 570-fixture wall-time delta from `t13`'s commit (`b95317dba`), keeping its shared-host load caveat explicit rather than presenting it as an idle-host target check.
@@ -356,7 +356,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Waits on questions:** none
 - **Status:** built (`b7bf65682`)
 - **Scope:** `README.md`
-- **Verify:** `uvx vantage-check README.md` and `rg -n 'config\.jsonc|"packs"|Unreleased' README.md` returns nothing
+- **Verify:** `scripts/vantage-check.sh README.md` and `rg -n 'config\.jsonc|"packs"|Unreleased' README.md` returns nothing
 - **Criteria:**
   - **c1:** The quick start uses `config.toml` and `yolo pack add claude`; the changelog note follows AGENTS.md's release-time rule.
   - **c2:** The opening leads with what yolo is (environment first, confinement second), prerequisites and a copy-paste quick start; every claim maps to a shipped command.
@@ -372,7 +372,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Waits on questions:** none
 - **Status:** built (`beb4b14af`)
 - **Scope:** `userguide/README.md`, `userguide/getting-started.md`, `userguide/guides/macos.md`, `userguide/guides/loopholes.md`, `userguide/reference/cli-reference.md`
-- **Verify:** `uvx vantage-check userguide/` and `python3 scripts/check-userguide-closed-tree.py`
+- **Verify:** `scripts/vantage-check.sh userguide/` and `python3 scripts/check-userguide-closed-tree.py`
 - **Criteria:**
   - **c1:** Each page opens with what the reader can do; duplicated prose between sibling pages is cut to one home plus links.
   - **c2:** Quoted CLI output matches the post-t9 output.

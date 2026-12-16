@@ -273,9 +273,7 @@ editorial pass over the repository README, `userguide/`, `--help`, and first-run
     Linux-testable steps S1.1–S1.2 are built
     ([the plan](../design/composable-sandbox-interface-plan.md)); S1.3–S1.5 wait on the Mac P0 witnesses.
 
-25. [Anti-slop Layer 3 — public face and HN readiness](../design/anti-slop-and-test-overhaul.md) — final
-    human-grade editorial pass over the repository README, `userguide/`, CLI `--help`, and first-run Mac and Linux
-    demos before posting to HN.
+25. [Anti-slop Layer 3 — public face and HN readiness](../design/anti-slop-and-test-overhaul.md) — [the repository README](../../README.md) (`t17`), `userguide/` (`t18`), and grouped CLI `--help` (`t19`) are built on trunk; only Task `t11` (`v0.23` onboarding audit under [`AS-D6`](../design/anti-slop-and-test-overhaul.md#AS-D6)) and Task `t20` (cold-reader pass and graduation) remain in [`anti-slop-and-test-overhaul-plan.md`](../design/anti-slop-and-test-overhaul-plan.md).
 
 ## Parked, deferred, and opportunistic
 
@@ -337,7 +335,7 @@ or opportunistic filler when higher-milestone lanes are idle.
 
 41. **Named execution environments (virtualenvs) and generated shims**: built (`5152ff50b`, `[envs.<name>]` and generated shims).
 
-42. **Anti-slop Layer 2 and test suite overhaul** ([`anti-slop-and-test-overhaul.md`](../design/anti-slop-and-test-overhaul.md)) — deferred for later (Layer 1 surface UX, prose, and launch logging shipped in `v0.22.0`, and [test suite speed (`TS-D1`–`TS-D3`)](../reference/test-suite-speed.md#decision-ledger) is built and graduated): prune remaining dead or over-abstracted critical-layer code, remove redundant unit tests, and resolve [landing-gate flakes](BACKLOG.md#landing-gate-flakes-2026-11-12).
+42. **Anti-slop Layer 2 and test suite overhaul** ([`anti-slop-and-test-overhaul.md`](../design/anti-slop-and-test-overhaul.md)) — built on trunk (`t12`–`t16`: TCB pruning `0fe98bb44`, unit test overhaul `b95317dba` and `a940d7a49`, duration-balanced Linux CI shards `fc1491bdc`, and `AS-D5` speedup record `9f9c9f1ea`, with [test suite speed (`TS-D1`–`TS-D3`)](../reference/test-suite-speed.md#decision-ledger) graduated); idle-host whole-suite wall-time retakes and post-push CI shard spread remain operator-run checks per [`AS-D5`](../design/anti-slop-and-test-overhaul.md#AS-D5), alongside [landing-gate flakes](BACKLOG.md#landing-gate-flakes-2026-11-12) and final graduation in Task `t20`.
 
 42. **macOS `seatbelt-self` `ps %mem`/`rss` entitlement investigation**: explore whether a safe entitlement or host-side read-only view can restore per-process `%mem`/`rss` visibility under `seatbelt-self` for in-jail memory monitoring.
 
