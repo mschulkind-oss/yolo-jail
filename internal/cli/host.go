@@ -1011,6 +1011,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	trace.recordComposition(launch, flags.profile)
 	// THE repo_instructions MODE at this notch (hostrepoinstructions.go), before the argv rewrite below.
 	applyHostRepoInstructions(launch, cmd[0], errw)
+	noteHostWorkspaceMCPSources(launch, errw)
 
 	sp = trace.span("host.preflight")
 	if rc := hostPreflight(launch, errw); rc != 0 {
@@ -1395,6 +1396,26 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 		return 126
 	}
 	return 0 // unreachable: a successful Exec never returns
+}
+
+// noteHostWorkspaceMCPSources discloses any name collision between the host-composed canonical
+// `mcp_servers` table and a selected pack's declared `workspace_mcp_sources` files on the
+// launch stream (docs/design/workspace-mcp-sources.md WM-D1).
+func noteHostWorkspaceMCPSources(launch *hostComposition, errw io.Writer) {
+	if launch == nil || launch.workspace == "" {
+		return
+	}
+	mcpPacks, _ := hostMCPPacks(launch.packs)
+	var userServers *jsonx.OrderedMap
+	if launch.cfg != nil {
+		if raw, ok := launch.cfg.Get("mcp_servers"); ok {
+			userServers, _ = raw.(*jsonx.OrderedMap)
+		}
+	}
+	composed := packload.ComposeMCPServers(userServers, mcpPacks, paths.Home())
+	for _, c := range packload.FindWorkspaceMCPCollisions(launch.workspace, launch.packs, composed) {
+		_, _ = io.WriteString(errw, packload.FormatWorkspaceMCPCollision(c))
+	}
 }
 
 // hostLaunchCredentialsOnly is the fast, pack-isolated credential-injection path for

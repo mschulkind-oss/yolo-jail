@@ -1553,6 +1553,7 @@ func Run(opts Options) (rc int) {
 		// backend, so this process, which lives exactly as long as the session, keeps a sign_in =
 		// "once" server's sign-in in the session's Claude store, the bridged one above, and takes a
 		// last pass when the session ends.
+		o.noteWorkspaceMCPSources(cfg, staged.packs, sharedHome)
 		o.freezeLaunchMCP(rt, cfg, staged.packs, o.launchMCPSelection, sharedHome)
 		o.freezeDeliveredMCPSignIn(staging, staged.packs, nil)
 		if o.launchInputMCP.SignIn != nil {
@@ -2424,6 +2425,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	if !skillsOK {
 		return 1
 	}
+	o.noteWorkspaceMCPSources(cfg, loadedPacks, jailHome)
 
 	// No container of this name will be attached to from here: this is a fresh launch. So the
 	// shared staging tree a jail launched before per-launch pack trees bound can go, once the
