@@ -248,7 +248,7 @@ record ([umbrella §6.1](README.md#61-reuse-the-pack-contract-produce-a-recipe),
 They follow [the recipe](service-mediation.md) in their own sibling. Two facts from this slice bind
 them:
 
-- **One `aws` name.** Intercepts are exclusive by name (`internal/packload/footprint.go:551`), so
+- **One `aws` name.** Intercepts are exclusive by name (`internal/packload/footprint.go`, `case packdecl.KindIntercept`), so
   a second pack intercepting `aws` cannot be selected beside `aws-s3`. The EC2 sibling decides
   whether AWS services share one pack and classifier with per-service tables, or something else;
   pack renames have a `formerly` path.
