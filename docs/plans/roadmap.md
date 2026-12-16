@@ -24,12 +24,30 @@ graduations run opportunistically only when higher-milestone lanes are idle.
 
 ## v0.22: Remaining v0.22.1+ follow-ups (post-v0.22.0 & Wave 1)
 
-Close out the remaining open `v0.22` items after `v0.22.0` and `v0.22.1` Wave 1: pack-free HTTP auth
-proxies, Flapboard representation, host-sharing modes, subscription model discovery, coworker external-tool
-and connector filtering, remaining MCP elicitation proxy/doorway slices, remaining macOS non-VM and startup
-perf follow-ups, storage tiering/session-history isolation, and zero-restart live operation.
+Close out the remaining open `v0.22` items after `v0.22.0` and `v0.22.1` Wave 1: Goldfish host-command
+checker and loophole discovery, pack-free HTTP auth proxies, Flapboard representation, host-sharing modes,
+subscription model discovery, coworker external-tool and connector filtering, remaining MCP elicitation
+proxy/doorway slices, remaining macOS non-VM and startup perf follow-ups, storage tiering/session-history
+isolation, and zero-restart live operation.
 
-1. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) are ruled (`02f845f57`), ready to expand and build from [the companion plan seed](../design/pack-free-http-proxy-plan.md).
+1. **Goldfish host-command checker and heuristic loophole discovery (`yolo host-run` / `yolo access` happy path).**
+   Whenever an in-jail agent wants the human to run a command line on the host, steer it (via a short
+   Goldfish briefing line pointing to the live CLI) through a single self-teaching checker utility that both
+   emits the exact `yolo host-run` line and runs lightweight heuristics over the requested command to surface
+   better built-in paths at the right moment. When a matching yolo loophole, broker, or pack exists (for
+   example `journalctl` → `journal-bridge` / `yolo-journalctl`, `ps` → `host-processes` / `yolo-ps`,
+   `log` → `macos-log` / `yolo-log`, `gh` → `github-broker`, `git push`/`fetch` → `git-broker`,
+   `aws` → `aws-auth`, `serial` → `serial-bridge`, or `yolo` config/allow verbs):
+   - **If already enabled in this jail:** tell the agent it can run the in-jail tool directly instead of
+     bothering the human, printing the exact in-jail command.
+   - **If available in yolo but not currently enabled:** disclose the loophole/pack anyway and print the
+     exact `yolo request` / `yolo allow` (or `yolo pack add`) suggestion the agent can offer the user,
+     alongside the one-off `yolo host-run` line if they still want a single host run.
+   - **Always a happy path:** return structured JSON (`--json`) and plain human-readable advice so every
+     hard-to-discover loophole becomes self-teaching from the live binary, with zero duplicated cheat-sheets
+     in always-loaded briefings.
+
+2. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) are ruled (`02f845f57`), ready to expand and build from [the companion plan seed](../design/pack-free-http-proxy-plan.md).
 
 2. [Flapboard project representation and adoption](../design/flapboard-transparent-proxy-handoff.md) —
     establish approved project/role bindings before external adoption, so shared repository discovery
