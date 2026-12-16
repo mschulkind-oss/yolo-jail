@@ -260,7 +260,6 @@ type expectedFailure struct{ section, messagePrefix string }
 // FAILs, the entry stays while the release the tap carries still prints it, and goes
 // once neither prints it. release_test.go enforces both halves.
 var bareMacFailures = []expectedFailure{
-	{"Container Runtime", ""},        // no podman, no Apple Container
 	{"Nix", ""},                      // no nix on PATH
 	{"macOS Platform", "Nix store:"}, // and so no /nix volume
 }
