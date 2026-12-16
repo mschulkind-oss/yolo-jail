@@ -9,7 +9,7 @@ vantage:
 
 # Roadmap
 
-**Reconciled:** 2026-12-15.
+**Reconciled:** 2026-12-16.
 
 This page owns the order in which open work is taken up, and why. Document order is priority order — both for
 Vantage and for `tillr`. Each linked document owns its own state, next step, and gates; read it before starting,
@@ -22,15 +22,14 @@ releases come first; within each milestone, items are ordered by priority. Expli
 work sits in the Parked section after `v0.24`, followed by open owner rulings and external waits. Doc
 graduations run opportunistically only when higher-milestone lanes are idle.
 
-## v0.22: Close out in-flight work, TCB fuzzing, first-class macOS non-VM, confinement strategies, startup perf, anti-slop Layer 1, and coworker release
+## v0.22: Remaining v0.22.1+ follow-ups (post-v0.22.0 & Wave 1)
 
-Finish every in-flight multi-slice build and Go `testing.F` TCB fuzzing, make `seatbelt-self` and `macos-user`
-first-class for performance alongside Linux Podman, lock explicit confinement posture contracts per setup, make
-dependency updates and startup caching predictable, clean up surface prose and verbose launch logs, and give
-teammates on macOS and Linux a compelling shareable team pack with minutes-long onboarding, safe brokered
-approval gates for external tools, automatic disk maintenance, and optional non-Claude models in Claude Code.
+Close out the remaining open `v0.22` items after `v0.22.0` and `v0.22.1` Wave 1: pack-free HTTP auth
+proxies, Flapboard representation, host-sharing modes, subscription model discovery, coworker external-tool
+and connector filtering, remaining MCP elicitation proxy/doorway slices, remaining macOS non-VM and startup
+perf follow-ups, storage tiering/session-history isolation, and zero-restart live operation.
 
-1. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; waits on owner rulings for [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) (workspace scoping and gate model) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) (TOML namespace) before expanding [the companion plan seed](../design/pack-free-http-proxy-plan.md).
+1. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) are ruled (`02f845f57`), ready to expand and build from [the companion plan seed](../design/pack-free-http-proxy-plan.md).
 
 2. [Flapboard project representation and adoption](../design/flapboard-transparent-proxy-handoff.md) —
     establish approved project/role bindings before external adoption, so shared repository discovery
@@ -43,145 +42,33 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     against combined CI, then verify that the fetched pack exposes client settings in the jail
     but not on the host. Keep this acceptance test independent of the identity decision.
 
-3. [Verify published asset catalogs](BACKLOG.md#catalog-acceptance) before enrolling consumers.
-    A foreground session must keep its selected version while a new worker can resolve a later one.
-    Keep this separate from [shared data placement](../design/shared-data-artifacts.md) and
-    [live service changes](../design/zero-restart-live-operation.md).
+3. **Host-sharing modes, evergreen staging, optional config-only shim.** Name the three ways a pack program reaches the host in one place (`yolo config-ref`, `yolo check`, `yolo host`): not shared, shared without a shim (the binary is staged on the host PATH and called directly), and shared with a shim (`exec yolo host -- bin`, which injects `[env.set]`). State the trade-offs in plain words: per-call startup cost, env injection, shadowing a host tool, update behavior, and host breakage when yolo is unhealthy. `yolo check` and `yolo host status` report, per program, the mode in effect and why (manifest flag, user map, or default), and flag a stale shim. Every jail launch refreshes the staged binary for shared-without-shim programs, replacing it atomically and keeping the previous binary when a build fails, so `yolo host apply` stops being the only update point. Do not build a thin always-current shim. An opt-in, default-off shim that only injects configuration and then execs the staged binary is a later slice; its design question is how it reads config cheaply. Done when a fresh agent reading only `yolo --help` and `config-ref` picks the right mode for a new pack program.
 
-4. **Host-sharing modes, evergreen staging, optional config-only shim.** Name the three ways a pack program reaches the host in one place (`yolo config-ref`, `yolo check`, `yolo host`): not shared, shared without a shim (the binary is staged on the host PATH and called directly), and shared with a shim (`exec yolo host -- bin`, which injects `[env.set]`). State the trade-offs in plain words: per-call startup cost, env injection, shadowing a host tool, update behavior, and host breakage when yolo is unhealthy. `yolo check` and `yolo host status` report, per program, the mode in effect and why (manifest flag, user map, or default), and flag a stale shim. Every jail launch refreshes the staged binary for shared-without-shim programs, replacing it atomically and keeping the previous binary when a build fails, so `yolo host apply` stops being the only update point. Do not build a thin always-current shim. An opt-in, default-off shim that only injects configuration and then execs the staged binary is a later slice; its design question is how it reads config cheaply. Done when a fresh agent reading only `yolo --help` and `config-ref` picks the right mode for a new pack program.
-5. **Discover the subscription model catalog instead of declaring it.** Build the `openai-codex` list from the subscription endpoint's own model list, using the broker token, at jail start or from a short cache, and take display name, visibility, context window and maximum window from the response. Resolve the `client_version` the endpoint requires without a local codex, from the npm `latest` tag cached with a last-good fallback, because a stale version silently hides new models. The pack keeps only what discovery cannot supply (aliases, descriptions, ordering); a user entry still overrides per alias. When the endpoint or token is unavailable, keep the last discovered list, not the built-in one, and say so in `yolo check`. Confirm or drop the 1M variants, which exceed the endpoint's stated maximum, and apply the same treatment to any other hand-shipped subscription catalog. This revisits the declared-list ruling for this one provider because the list went stale within weeks. 
-6. [Default-on background CPU priority for Linux Podman jails](../design/background-cpu-priority.md)
-   ([OQ-BCP1](../design/background-cpu-priority.md#OQ-BCP1)) — place unmapped rootless Linux Podman jails in a
-   runtime `yolo-jails.slice` with `CPUWeight=idle` (`cpu.idle=1`) so interactive desktop wakeups preempt jail
-   workloads, with a user-scope opt-out; waits on the owner's ruling on composition with mapped `resource_groups`.
+4. **Discover the subscription model catalog instead of declaring it.** Build the `openai-codex` list from the subscription endpoint's own model list, using the broker token, at jail start or from a short cache, and take display name, visibility, context window and maximum window from the response. Resolve the `client_version` the endpoint requires without a local codex, from the npm `latest` tag cached with a last-good fallback, because a stale version silently hides new models. The pack keeps only what discovery cannot supply (aliases, descriptions, ordering); a user entry still overrides per alias. When the endpoint or token is unavailable, keep the last discovered list, not the built-in one, and say so in `yolo check`. Confirm or drop the 1M variants, which exceed the endpoint's stated maximum, and apply the same treatment to any other hand-shipped subscription catalog. This revisits the declared-list ruling for this one provider because the list went stale within weeks.
 
-   - [Bound verification load and compare native Go caching](BACKLOG.md#verification-cost)
-     before making the full test suite the default for ordinary edits.
-   - [Protect interactive work inside each jail](BACKLOG.md#interactive-job-priority).
-     Desktop priority alone cannot keep an agent responsive when its own builds saturate the jail.
-   - [Separate build scratch from test fixtures and agent worktrees](BACKLOG.md#build-scratch)
-     so verification cannot exhaust the memory-backed temporary filesystem.
-
-7. **Generalized host-side service sign-in ([`OQ-GS1`](../design/generalized-service-sign-in.md#OQ-GS1)–[`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2), `GS-D1`–`GS-D4`)** —
-   [`docs/design/generalized-service-sign-in.md`](../design/generalized-service-sign-in.md) — `DECIDED`
-   (2026-12-09): reusable user-scope `[auth_services.*]` registrations (100% generic in core), host-only
-   `client_secret`/refresh-token custody with host-side `yolo auth login <service>` (narrowing `MS-R2`),
-   consumer bindings across `mcp-auth`, `[http_proxy]`, and `pack-brokers-http`, and default-off
-   per-workspace grants for all external service auth (superseding [`OQ-MA5`](../design/mcp-auth-sharing.md#decision-ledger)/`MA-D11`). Highest priority
-   build slice for `v0.22`.
-
-8. **Host-mediated external-tool approval, MCP elicitation, and connector filtering (coworker release)** —
+5. **Host-mediated external-tool approval, MCP elicitation, and connector filtering (coworker release)** —
    generic host-side controls that make yolo compelling for teammates and internal org adoption without
    hardcoding any vendor or service names in core:
-   - **Approval-broker form/URL elicitation & host MCP proxy mediation** (`item-idea-5223bdbc7c`): extend
-     `internal/approvalqueue`, the browser approval UI, desktop notifications, and `yolo approve` with
-     generic typed-form (`form_schema`) and URL-mode prompts (visibly separated from yolo capability
-     grants), plus host-side MCP proxy `elicitation/create` handling so write confirmations work across
+   - **Approval-broker form/URL elicitation & host MCP proxy mediation**: elicitation broker/CLI/toast
+     lifecycle landed (`764f7d0fb`, `90f22cd9c`, `735a3b790`, `9f7e84026`); browser approval UI and
+     host-side MCP proxy `elicitation/create` handling remain open so write confirmations work across
      every agent outside the jail trust boundary.
    - **Fine-grained per-workspace external-tool filtering**: per-workspace allow/ask/deny rules for
      external MCP tools and writes on top of [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off service grants.
-   - **Agent-bundled connector filtering** (`item-idea-f9fc6f0a21`): gate or filter third-party
-     connectors that ride on inference auth so workspaces cannot silently reach external services through
-     an agent's built-in connector plane.
+   - **Agent-bundled connector filtering**: gate or filter third-party connectors that ride on inference
+     auth so workspaces cannot silently reach external services through an agent's built-in connector plane.
 
-9. [Generic MCP form and URL elicitation (`GME-D1`–`GME-D10`)](../design/generic-mcp-elicitation.md) — extend `internal/brokerstore`, `yolo approve`, desktop notifications, and the browser approval queue with constrained typed-form and URL elicitation under strict trust-boundary framing, paired with a generic host-side MCP proxy for server-initiated `elicitation/create` and an opt-in in-jail client doorway (zero vendor/service names in core).
+6. [Generic MCP form and URL elicitation (`GME-D1`–`GME-D10`)](../design/generic-mcp-elicitation.md) — broker/CLI/toast elicitation lifecycle landed (`764f7d0fb`, `90f22cd9c`, `735a3b790`, `9f7e84026`); browser approval queue UI, generic host-side MCP proxy for server-initiated `elicitation/create`, and opt-in in-jail client doorway remain open.
 
-10. [First-class macOS non-VM setups](../design/macos-user-model.md) — finish remaining `seatbelt-self` and
-    `seatbelt-yolo-account` performance, keychain, and TLS work across
-    [the macos-user plan](../design/macos-user-model-plan.md),
-    [macOS no-VM direction](../reference/macos-no-vm-direction.md),
-    [macOS backend performance](../research/macos-backend-performance.md#8-results),
-    [Claude's sign-ins in macOS Keychain at `yolo host`](../design/claude-keychain-at-host.md#3-the-design),
-    [keychain from a jail](../design/keychain-from-a-jail.md), and
-    [native TLS under macos-user](../reference/macos-native-tls.md).
-    Follow-on nix materialization UX slice:
-    [macos-user nix materialization: skip-eval timeout disclosure, generous guard, and live build progress (`MNP-D1`–`MNP-D4`)](../design/macos-user-nix-progress.md) —
-    designer decisions (2026-12-11, reversible by the owner); ready to build Tasks
-    `t1`–`t2` from [the companion plan](../design/macos-user-nix-progress-plan.md): raise `skippedNames`'s
-    120s kill to a 10m failure guard with an explicit, actionable timeout disclosure line and surface
-    live summarized nix stderr progress alongside the elapsed tick on the `macos-user` progress line.
+7. [First-class macOS non-VM setups](../design/macos-user-model.md) — `seatbelt-self` Mac default ([OQ-SU4](../reference/named-setups.md#OQ-SU4), `2be2834f6`) and nix materialization progress/timeout disclosures (`MNP-D1`–`MNP-D4`, `47810a0b9`, `4cd5a15d7`) landed; finish remaining `seatbelt-self` and `seatbelt-yolo-account` performance, keychain, and TLS work across [the macos-user plan](../design/macos-user-model-plan.md), [macOS no-VM direction](../reference/macos-no-vm-direction.md), [macOS backend performance](../research/macos-backend-performance.md#8-results), [Claude's sign-ins in macOS Keychain at `yolo host`](../design/claude-keychain-at-host.md#3-the-design), [keychain from a jail](../design/keychain-from-a-jail.md), and [native TLS under macos-user](../reference/macos-native-tls.md).
 
-11. [macos-user staged `home-overlay` and `ctx` reclaim and APFS-cloned staging (`MSO-D1`–`MSO-D3`)](../design/macos-staged-overlay-reclaim.md#4-decision-ledger) —
-    `DECIDED` (`MSO-D1`–`MSO-D3`, designer decisions from operator request, 2026-12-11,
-    reversible by the owner): execute Tasks `t1`–`t3` in
-    [the companion build plan](../design/macos-staged-overlay-reclaim-plan.md) to add fail-closed,
-    liveness-gated `macosuser.PruneStagedHomeOverlays` and `macosuser.PruneStagedCtx` reclaimers,
-    wire them into `yolo prune` / `yolo prune --apply` and `yolo stores`, and stage `home-overlay`
-    via APFS `clonefile(2)` with regular-copy fallback while preserving
-    [`GC-D1`](../design/automatic-store-gc.md#GC-D1) automatic-maintenance follow-up.
+8. [Dependency update lifecycle, startup budgets, and caching (`DU-D1`–`DU-D8`)](../design/dependency-update-lifecycle.md#7-decision-ledger) —
+    `CH-D4` (`42aad8df7`), `HLC-D2` (`6dbef60d7`), `FBD-D1`/`FBD-D4` (`cd1963c5a`), and `CBT-D3`/`CBT-D4`/`CBT-D6`–`CBT-D8` (`9939e3623`) landed. Review the [pending dependency updates](BACKLOG.md#dependency-review) separately from the automation; build remaining `DU-D1`–`DU-D8` matrix/docs and remaining startup-perf slices across [copier cache & housekeeping handoff](../design/copier-cache-and-housekeeping-handoff.md), [host launch coalescing](../design/host-launch-coalescing.md), [fork-build dedup & git churn](../design/fork-build-dedup-and-git-churn.md), and [container boot & teardown perf](../design/container-boot-and-teardown-perf.md).
 
-12. **Linux `FICLONE` / `--reflink=auto` staging for pack trees, `host-floor`, and setups**: use `ioctl(FICLONE)` or `--reflink=auto` with regular-copy fallback when staging `packs/trees`, `host-floor/programs`, and `.yolo/setups/*/home` on reflink-capable filesystems (XFS `reflink=1` and btrfs), complementing [bounded store GC](../design/bounded-pack-and-snapshot-gc.md) and macOS APFS `clonefile(2)` in [macos-staged-overlay-reclaim.md](../design/macos-staged-overlay-reclaim.md). First stop: add a shared Linux reflink copy helper and wire it into pack-tree, `host-floor`, and setup staging. Measured on a 500 GiB XFS host, the same files exist hundreds of times and a weekly `duperemove` pass that ran 17 hours is the only thing hiding the growth, so the helper also covers the per-jail staging copies under `agents/<jail>/pack-trees/`, a fourth site that `packs/trees` alone does not reach.
+9. [Bounded keep-N and age-based GC for pack trees, host snapshots, and global store state (`BGC-D1`–`BGC-D7`)](../design/bounded-pack-and-snapshot-gc.md#6-decision-ledger) —
+    `BGC-D1` (`854db3af9`) landed; execute remaining `BGC-D2`–`BGC-D7` tasks in [the companion plan](../design/bounded-pack-and-snapshot-gc-plan.md) for `host-floor/programs`, `host-trees`, intra-`<cname>` stale staging sweeps, `skill-imports/` compaction/orphan cleanup, and unified `yolo prune` wiring, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and [avoiding redundant pack trees](BACKLOG.md#pack-copy-volume).
 
-13. [macos-user provisioning performance — per-program spans, no-op fast path, and parallel installs (`MPP-D1`–`MPP-D6`)](../design/macos-user-provision-perf.md#6-decision-ledger) —
-    `DECIDED` (`MPP-D1`–`MPP-D6`, designer decisions from operator request, 2026-12-11,
-    reversible by the owner): execute Tasks `t1`–`t4` in
-    [the companion build plan](../design/macos-user-provision-perf-plan.md) to add attribute-bearing
-    recorded child spans in `internal/perf`, emit per-program and per-phase `macos_user.provision`
-    timings via `<workspace>/.yolo/logs/provision-perf.log` and host readiness probes, add a
-    fail-closed host-side `<workspace>/.yolo/provision-state.json` no-op fast path, and parallelize
-    independent `_yolo_ready` installs across conflict-free install-prefix lanes.
-
-14. [Dependency update lifecycle, startup budgets, and caching (`DU-D1`–`DU-D8`)](../design/dependency-update-lifecycle.md#7-decision-ledger) —
-    review the [pending dependency updates](BACKLOG.md#dependency-review) separately from the automation;
-    establish one predictable update matrix across `yolo`, Nix/OCI image, `mise`, pack programs/`host_floor`,
-    and git packs/extensions, paired with trace-driven cold/warm startup caching building on
-    [startup tracing](../design/startup-tracing.md) ([plan](../design/startup-tracing-plan.md)),
-    [launcher updates per jail start](../reference/launcher-update-per-jail-start.md), and
-    [host floor update cadence](../design/host-floor-update-cadence.md#the-rule).
-    `dependency-update-lifecycle.md` is `DECIDED` (`DU-D1`–`DU-D8`, designer decisions settling
-    [`OQ-DU1`](../design/dependency-update-lifecycle.md#OQ-DU1)–[`OQ-DU4`](../design/dependency-update-lifecycle.md#OQ-DU4),
-    reversible by the owner): ready to build `DU-D1`–`DU-D3`, `DU-D5`, and
-    `userguide/guides/updates-and-performance.md` now, with `DU-D4`/`DU-D8` following `U7b`–`U9`.
-    Follow-on startup-perf slice:
-    [copier store-path cache and post-ready housekeeping handoff (`CH-D1`–`CH-D4`)](../design/copier-cache-and-housekeeping-handoff.md) —
-    `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): cache the resolved
-    `.#imageCopier` store path in pure Go by flake-and-system hash and move container housekeeping
-    past jail readiness so it stops contending with `container.create` for Podman's storage lock.
-    Next startup-perf slice:
-    [host-wide launch coalescing, image-load singleflight, and unchanged pack/config fast paths (`HLC-D1`–`HLC-D5`)](../design/host-launch-coalescing.md) —
-    `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): coalesce cross-process
-    `preparation.check` probes by `(repo, ref)` with a 15-second TTL, serialize `launch.auto_load_image`
-    misses by `imageIdentity` ahead of `image.nix_build`, and fast-path unchanged `launch.probe.config`,
-    `launch.stage_packs`, and `launch.materialize_packs` via in-process sharing and host-only read-only
-    pack snapshots.
-    Follow-on fork-build & guardrails slice:
-    [cross-workspace fork-build deduplication, host CPU contention hints, and guardrails git fast path (`FBD-D1`–`FBD-D5`)](../design/fork-build-dedup-and-git-churn.md) —
-    `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): deduplicate fork builds across
-    pack names and refs by build content, cap concurrent `fork-build-jail` runs host-wide, surface active
-    build phases and Linux CPU pressure contention hints on the progress line, and eliminate extra subshell
-    forks in `packs/guardrails`'s `git` shim.
-    Follow-on container boot & teardown slice:
-    [container boot parallelism, unchanged boot artifact caching, and Podman teardown latency (`CBT-D1`–`CBT-D8`)](../design/container-boot-and-teardown-perf.md) —
-    `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): parallelize independent
-    `container.boot.*` steps across five lanes behind a frozen environment spine with explicit per-step
-    timings, share loaded packs and Node-floor lookups with convergent writes and a fail-closed digest cache
-    for unchanged boot artifacts (including `generate_agent_launchers`), and eliminate redundant Podman
-    probes and serial host-process waits in keeper and `yolo stop` teardown.
-
-15. [Bounded keep-N and age-based GC for pack trees, host snapshots, and global store state (`BGC-D1`–`BGC-D7`)](../design/bounded-pack-and-snapshot-gc.md#6-decision-ledger) —
-    `DECIDED` (designer decisions, 2026-12-11, reversible by the owner): execute Tasks
-    `t1`–`t3` in [the companion plan](../design/bounded-pack-and-snapshot-gc-plan.md) to add fail-closed
-    keep-3 and 14-day age GC for `packs/trees`, lease-gated keep-3 GC for `host-floor/programs` and
-    `host-trees`, intra-`<cname>` stale staging sweeps under `agents/`, lossless `objects.git` compaction
-    and fail-closed orphan cleanup for `skill-imports/`, and unified wiring of `flake-bundles`, `archive`,
-    `build-cache`, and all bounded families into `yolo prune`, quiet post-launch housekeeping, and
-    `cli.storeGCPass`, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md).
-    [Avoid redundant pack trees](BACKLOG.md#pack-copy-volume) before tuning copy speed.
-    Cheaper copies still leave the same number of paths to inspect and retire.
-
-16. [Dedicated persistent build cache for sealed build jails (`SBC-D1`–`SBC-D6`)](../design/sealed-build-cache.md#5-decision-ledger) —
-   `DECIDED` (designer decisions from 2026-12-08, reversible by the owner): give container sealed build jails
-   one dedicated, credential-free, yolo-owned persistent Go/npm cache store (`~/.local/share/yolo-jail/build-cache`
-   mounted at `/var/cache/yolo-build` with `GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE`, and `npm_config_cache`),
-   accounted for in the persistence map and seal contract and visible to `yolo stores` and `yolo prune` (Tasks
-   `t1`–`t3` in [the companion plan](../design/sealed-build-cache-plan.md)). Follow-on:
-   [CircleCI-style keyed build caches and extra tool caches for sealed builds (`CBC-D1`–`CBC-D7`)](../design/circleci-style-build-caches.md#6-decision-ledger) —
-   `DECIDED` (designer decisions from 2026-12-10, reversible by the owner): extend `build-cache/` with pnpm,
-   uv, and Cargo registry/git caches and add host-side, checksum-keyed directory snapshots in
-   `~/.local/share/yolo-jail/build-cache-keyed/` declared via `build_caches` in `pack.toml`/`pack.json`,
-   visible to `yolo stores` and LRU/age-pruned by `yolo prune`.
-
-17. [Good-citizen storage tiering, cache bounds, shadow visibility, and `.yolo/durable` cleanup (`GSM-D1`–`GSM-D9`)](../design/good-citizen-storage-management.md) —
+10. [Good-citizen storage tiering, cache bounds, shadow visibility, and `.yolo/durable` cleanup (`GSM-D1`–`GSM-D9`)](../design/good-citizen-storage-management.md) —
     consolidate cache/durable storage tiering and shadow cleanup under a four-tier Goldfish Good-Citizen storage model with
     zero-side-effect `yolo paths --json`, fast workspace and host/jail `per_side_paths` shadow visibility,
     safe `yolo durable ls|prune`, and orphan shadow cleanup; waits on owner rulings for
@@ -192,39 +79,14 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     Include the [host storage sweep and alert checks](BACKLOG.md#host-storage-sweep) to distinguish
     recoverable space from active work.
 
-18. [Shared data artifacts and catalogs (`SDA-D1`–`SDA-D9`)](../design/shared-data-artifacts.md) —
-    `IMPLEMENTED (Slices 1–4)` (2026-12-15; owner rulings [OQ-SDA1](../design/shared-data-artifacts.md#OQ-SDA1)–[OQ-SDA3](../design/shared-data-artifacts.md#OQ-SDA3) settled):
-    add a declarative, content-addressed data package manager for jails, coordinated with
-    [good-citizen storage management](../design/good-citizen-storage-management.md): host-owned download,
-    `sha256` verification, hardened archive extraction (zero host code execution), deduplication, and
-    shared-cache placement with optional fast/cold roots and pin-aware 50 GiB LRU eviction; zero-approval
-    public HTTP(S) catalogs and digest-pinned public artifacts with `yolo request` / `yolo allow` for
-    private artifacts; zero-restart live in-session discovery and `ro` vs `cow` (`reflink`/`clonefile`)
-    exposure that fails closed with upfront byte-cost disclosure, explicit full-copy opt-in, and
-    per-consumer storage attribution (excluding cross-workspace agent-promoted derived assets in v1).
-    Slices 1–3 (`internal/sharedartifacts/`, `internal/config/artifacts.go`, `yolo artifacts`,
-    `/var/lib/yolo-artifacts/ro` mounts, `yolo stores`/`yolo prune` integration) and Slice 4
-    (`integration/sharedartifacts_test.go`) are implemented in [the plan](../design/shared-data-artifacts-plan.md);
-    live-host `just test` execution, automatic `sharedartifacts.Broker` lifecycle wiring in `yolo run`,
-    and macOS `clonefile`/Seatbelt verification remain pending live-host runs.
+11. **In-jail Tier 2 cold-storage control and non-btrfs local scratch (`ionice`) for workspace artifacts**: `scratch_dir` Tier-2 local scratch mount landed (`610f3fc3b`); give workspace agents direct, safe control to move cold multi-GiB artifacts between Tier 1 (`$YOLO_DURABLE_DIR`) and Tier 2 cold storage without manual host relocation, plus `ionice` inside the jail, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and [shared data artifacts](../design/shared-data-artifacts.md).
 
-19. **In-jail Tier 2 cold-storage control and non-btrfs local scratch (`ionice`) for workspace artifacts**: give workspace agents direct, safe control to move cold multi-GiB artifacts (such as Android SDKs or emulator images) between Tier 1 (`$YOLO_DURABLE_DIR`) and Tier 2 cold storage without manual host relocation, and support a dedicated non-btrfs Tier-2 local scratch mount plus `ionice` inside the jail, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and [shared data artifacts](../design/shared-data-artifacts.md). First stop: specify the workspace cold-tier/scratch mount or `yolo durable` tiering verb and host-side tier mapping.
+12. **Isolate agent session histories from regeneratable `.yolo/` state and tier large durable blobs**: establish an authoritative taxonomy separating irreplaceable agent session histories from regeneratable binaries, caches, and setup state inside `.yolo/`, move session histories into a dedicated backup-friendly root, auto-tag regeneratable subdirs with `CACHEDIR.TAG` / `.nobackup`, and route multi-GiB `.yolo/durable/` blobs (such as VM disk images) to Tier 2 storage, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and in-jail Tier 2 cold-storage control. Verify [Pi recording and child-session retention](BACKLOG.md#pi-recording) before moving or reclaiming agent state.
 
-20. **Isolate agent session histories from regeneratable `.yolo/` state and tier large durable blobs**: establish an authoritative taxonomy separating irreplaceable agent session histories from regeneratable binaries, caches, and setup state inside `.yolo/`, move session histories into a dedicated backup-friendly root, auto-tag regeneratable subdirs with `CACHEDIR.TAG` / `.nobackup`, and route multi-GiB `.yolo/durable/` blobs (such as VM disk images) to Tier 2 storage, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and in-jail Tier 2 cold-storage control. First stop: inventory every agent pack's session-history vs. regeneratable paths across `.yolo/setups/`, `.yolo/unified-home/`, and `.yolo/home/`.
-    Verify [Pi recording and child-session retention](BACKLOG.md#pi-recording) before moving
-    or reclaiming agent state. Missing observations are not evidence that a file is disposable.
+13. **In-jail agent resource awareness, allocation pressure, and optional hard limits**: `yolo-ps --self` landed (`8ab1e7f90`); give a running jail agent a live view of CPU, RAM, disk/storage, I/O, and network consumption with honest per-setup capability reporting, paired with an allocation/pressure framework and optional hard limits where enforcement is supported; coordinates with [resource groups](../design/resource-groups.md) and [good-citizen storage management](../design/good-citizen-storage-management.md).
 
-21. **In-jail agent resource awareness, allocation pressure, and optional hard limits**: give a running jail agent a live view of the resources it is consuming (CPU, RAM, disk/storage, I/O, network, and any other relevant dimensions, with honest per-setup capability reporting where a backend cannot observe a metric), paired with a clear allocation framework and pressure signals so the agent actively budgets parallel jobs, caches, and heavy workloads, plus a clean path to optional hard limits where enforcement is supported; coordinates with [resource groups](../design/resource-groups.md) and [good-citizen storage management](../design/good-citizen-storage-management.md). First stop: inventory what each setup (`podman-self`, `apple-container-self`, `seatbelt-self`, `macos-user`, `host-self`) can already measure via cgroups, host probes, or `yolo`, and design the in-jail reporting surface, pressure/budget model, and escalation path to hard caps.
-
-22. **Stop `yolo-embedded-lease-*` from exhausting `/tmp` tmpfs inodes**: investigate why `loadFallbackLocked()` in `internal/packload/embeddedcache.go` unpacks per-process `yolo-embedded-lease-*` trees into `/tmp` across ~33 processes (~43.6k inodes per lease on `terrapin`, exhausting the 1M tmpfs inode cap), and replace per-process `/tmp` duplication with a shared/read-only cache or non-tmpfs fallback. First stop: inspect callers triggering `loadFallbackLocked()` and measure the materialized `yolo-embedded-lease-*` tree contents.
-
-23. **Consolidate host `/tmp` usage under a single owned temp root**: stop scattering dozens of top-level `yolo-*` directories and files directly into host `/tmp` (`yolo-launch-service-*`, `yolo-skills-*`, `.yolo-skill-inventory-*`, `yolo-embedded-lease-*`, `yolo-pack-*`, `yolo-config-migrate-*`, `yolo-host-skills-*`, etc.) by routing ephemeral host scratch through one per-user runtime/temp root (e.g., `$XDG_RUNTIME_DIR/yolo-jail/` or `/tmp/yolo-jail-<uid>/`) with bounded cleanup/reaping in `yolo prune`, coordinated with `yolo-embedded-lease-*` `/tmp` inode relief and [good-citizen storage management](../design/good-citizen-storage-management.md). First stop: audit every production `os.MkdirTemp("", ...)` / `os.CreateTemp("", ...)` / `os.TempDir()` call site in `internal/` and introduce a shared `paths` temp-root helper with a lint/test guard against new bare `/tmp` prefixes.
-
-24. **Prevent `yolo-jail-keeper` shutdown from spawning `catatonit` and hanging 90s on `TimeoutStopSec`**: set a tight `TimeoutStopSec` on `yolo-jail-keeper-*.scope` units, prevent rootless `podman` teardown from spawning a `catatonit` pause process inside the keeper `.scope` when `podman-pause` is already stopping during systemd session shutdown, and avoid N-keeper concurrent `podman` DB contention when systemd is tearing down `libcontainer-*.scope`. First stop: inspect `internal/cli/run/keeper_linux.go` and `keeper.go` scope properties and `SIGTERM` teardown path.
-
-25. **Launch, trace, credential, and sealed-build fixes.** Start with reproducible failures before
+14. **Launch, trace, credential, and sealed-build fixes.** Start with reproducible failures before
     changing startup order:
-
     - Seed a corrupt trace beside a valid one. Quarantine only the bad entry and verify that
       recording continues without losing the good history.
     - Replace a shared credential fixture by atomic rename during synchronization. Prove that
@@ -237,20 +99,16 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     - Launch a sealed build fixture and check that it neither prepares interactive image paste
       nor advertises it. Confirm ordinary interactive launches still offer it.
 
-26. **Gate and `test-fast` performance.** Count repeated `cmd/yolo` builds in
+15. **Gate and `test-fast` performance.** Count repeated `cmd/yolo` builds in
     `internal/callbroker` and the short integration suite before sharing compiled binaries.
     Keep mutable fixtures private. Reproduce `TestRunPhase1AndPreLockSpansWithoutDuplicates`
     under the race detector in `internal/cli/run` and distinguish CPU starvation from a blocked wait.
     Use the [verification comparison](BACKLOG.md#verification-cost) to decide which work can
     be skipped. Keep the full landing checks until an alternative proves equivalent coverage.
 
-27. **Suggest `https://` or `ssh://` rewrite when `yolo pack add --git` rejects SCP `git@` URLs**: print a concrete Happy Path rewrite suggestion (or accept SCP syntax safely) instead of stopping on the bare URL-scheme error. First stop: locate the URL validator in `internal/cli` / `internal/packsrc` and emit the rewritten `https://` / `ssh://` suggestion.
+16. **Briefing diet: trim repo root `AGENTS.md`**: shrink `/workspace/AGENTS.md` using `managing-briefings` discipline by moving subsystem-specific traps and reference tables into on-demand `docs/` files while keeping always-needed invariants and pointers compact.
 
-28. **Briefing diet: trim repo root `AGENTS.md`**: shrink `/workspace/AGENTS.md` (currently 44,581 B / 519 lines, loaded into every worker turn and `tillr` lane) using `managing-briefings` discipline by moving subsystem-specific traps and reference tables into on-demand `docs/` files while keeping always-needed invariants and pointers compact. First stop: audit `/workspace/AGENTS.md` sections by turn-frequency and split out cold subsystem details.
-
-29. [GitHub broker: clear stderr when interactive approval succeeds (`GBA-D1`–`GBA-D3`)](../design/github-broker-approval-stderr.md#5-decision-ledger): `DECIDED` (zero open questions; designer decisions, reversible by the owner); ready to build from [the companion plan](../design/github-broker-approval-stderr-plan.md): defer `assessment.message` in `windowWithScope` to non-running returns, emit a one-line `stderr` confirmation on approved exit-0 completion, and keep all non-approved refusal/timeout UX and exit codes unchanged.
-
-30. [GitHub broker read-only view for uncreated or public repositories (`GPR-D1`–`GPR-D3`)](../design/github-broker-public-repo-view.md) —
+17. [GitHub broker read-only view for uncreated or public repositories (`GPR-D1`–`GPR-D3`)](../design/github-broker-public-repo-view.md) —
     keep host GitHub credentials strictly inside the approved repository scope, document the boundary and
     unauthenticated `https://api.github.com/repos/<owner>/<repo>` public-check path in `yolo-gh`, and settle
     whether `github-broker` stays strictly scope-fenced with clearer refusal guidance or adds a
@@ -258,318 +116,111 @@ approval gates for external tools, automatic disk maintenance, and optional non-
     [OQ-GPR1](../design/github-broker-public-repo-view.md#OQ-GPR1) before expanding
     [the companion plan seed](../design/github-broker-public-repo-view-plan.md).
 
-31. [Isolating inactive mise shims from jail PATH](../design/mise-shim-isolation.md) (`item-request-9618fbd938`): stop exposing inactive sibling-workspace `mise` shims such as `/mise/shims/ffmpeg` on `PATH` so `command -v` and runtime probes never resolve to broken shims (revising [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3) / [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27) per [`OQ-MS1`](../design/mise-shim-isolation.md#OQ-MS1) and [`OQ-MS2`](../design/mise-shim-isolation.md#OQ-MS2)).
+18. [Overlap independent host launch phases in a concurrent startup DAG (`DAG-D1`–`DAG-D7`)](../design/concurrent-startup-dag.md) — `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): replace serial host launch preparation and ad-hoc goroutines (`imageprewarm.go`, inline `miseDone`) in `internal/cli/run` with a declarative concurrent DAG overlapping pre-staging probes/pack refreshes (Region A) and fresh-launch fork builds, jail-prefix resolution, image loading, and mise-store resolution (Region B) while preserving refusal precedence, deterministic output order, `InterruptScope` Ctrl-C cancellation, lock hierarchy, and `host-perf.log` spans. Ready to build the three queue hand-off items in [§7 Queue hand-off](../design/concurrent-startup-dag.md#7-queue-hand-off).
 
-32. [Overlap independent host launch phases in a concurrent startup DAG (`DAG-D1`–`DAG-D7`)](../design/concurrent-startup-dag.md) — `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): replace serial host launch preparation and ad-hoc goroutines (`imageprewarm.go`, inline `miseDone`) in `internal/cli/run` with a declarative concurrent DAG overlapping pre-staging probes/pack refreshes (Region A) and fresh-launch fork builds, jail-prefix resolution, image loading, and mise-store resolution (Region B) while preserving refusal precedence, deterministic output order, `InterruptScope` Ctrl-C cancellation, lock hierarchy, and `host-perf.log` spans. Ready to build the three queue hand-off items in [§7 Queue hand-off](../design/concurrent-startup-dag.md#7-queue-hand-off).
+19. [Unserializing concurrent fork preparation checks within a launch (`FCC-D1`–`FCC-D5`)](../design/fork-check-concurrency.md#5-decision-ledger) — build [the companion plan](../design/fork-check-concurrency-plan.md) (`t1`–`t3`): launch-scoped `CheckCoalescer`, repo-keyed `patchBranchFetches`, single-mirror fetch decoupling in `findCandidates`/`resolvePatchBranch`, and `buildPool`/`advancePool` wiring with event-driven concurrency and call-count tests, while preserving every fresh-launch upstream probe ([`LPC-D6`](../reference/local-pack-clones.md#LPC-D6)) and lock order ([`PF-D17`](../reference/patched-forks.md#66-locks-and-their-order)). `fork-check-concurrency.md` is `DECIDED`.
 
-33. [Unserializing concurrent fork preparation checks within a launch (`FCC-D1`–`FCC-D5`)](../design/fork-check-concurrency.md#5-decision-ledger) — build [the companion plan](../design/fork-check-concurrency-plan.md) (`t1`–`t3`): launch-scoped `CheckCoalescer`, repo-keyed `patchBranchFetches`, single-mirror fetch decoupling in `findCandidates`/`resolvePatchBranch`, and `buildPool`/`advancePool` wiring with event-driven concurrency and call-count tests, while preserving every fresh-launch upstream probe ([`LPC-D6`](../reference/local-pack-clones.md#LPC-D6)) and lock order ([`PF-D17`](../reference/patched-forks.md#66-locks-and-their-order)). `fork-check-concurrency.md` is `DECIDED` (`FCC-D1`–`FCC-D5` are designer decisions reversible by the owner).
+20. [JIT host launches and independent host-build GC](../design/jit-host-launches.md) — make `yolo host -- <cmd>` under `host_management = "own"` converge non-blocked surfaces inline, retire dropped-pack outputs directly, and decouple deselected `host_floor` reconciliation and old host-build GC from `yolo host apply --assert`.
 
-34. [Broker selection resilience (`BSR-D1`–`BSR-D5`)](../design/broker-selection-resilience.md#4-decision-ledger) — prevent transient unrelated-pack or config-edit blips from flipping shipped `git`/`github` brokers to `selection unknown`, surface the exact failing pack/config and error on `yolo approve`'s final line and in `yolo history`, skip unrelated unreadable present manifests with a loud note, and fall back to the in-memory last known-good pre-edit user config on live-broker hot-reload syntax errors ([build hand-off](../design/broker-selection-resilience-plan.md)). `broker-selection-resilience.md` is `DECIDED` ([`OQ-BSR1`](../design/broker-selection-resilience.md#OQ-BSR1) ruled by the owner, `BSR-D1`–`BSR-D5` settled as designer decisions reversible by the owner); Tasks `bsr1`–`bsr6` ready to build.
-
-35. [JIT host launches and independent host-build GC](../design/jit-host-launches.md) — make `yolo host -- <cmd>` under `host_management = "own"` converge non-blocked surfaces inline, retire dropped-pack outputs directly, and decouple deselected `host_floor` reconciliation and old host-build GC from `yolo host apply --assert`.
-
-36. [Automatic store maintenance (`GC-D1`–`GC-D4`)](../design/automatic-store-gc.md#decision-ledger) — build
-    [the companion plan](../design/automatic-store-gc-plan.md) (`t2`–`t7`, preserving
-    [the independent advice](../research/automatic-store-gc-advisory-20261028.md)) so new users never
-    silently fill their disks.
-
-37. [Seatbelt `MachPortRendezvousServer` grant for Playwright headless Chromium (`CMR-D1`–`CMR-D3`)](../design/seatbelt-chromium-mach-rendezvous.md#4-decision-ledger) —
-    `DECIDED` (`CMR-D1`–`CMR-D3`, designer decisions from operator request, 2026-12-11,
-    reversible by the owner): execute Task `t1` in
-    [the companion build plan](../design/seatbelt-chromium-mach-rendezvous-plan.md) to emit a
-    bounded `(allow mach-register mach-lookup ...)` rule for the three Chromium/Chrome
-    `MachPortRendezvousServer.` `global-name-prefix` entries unconditionally in
-    `internal/macosuser/seatbeltdeny.go` before `closingDenies`, pin both `DenyDefaultProfile` and
-    `BuildRunPlanWithStages` in `internal/macosuser/seatbeltdeny_test.go`, and record `MMP-D38` and
-    Mac witness `W-CH1` in [the macos-user plan](../design/macos-user-model-plan.md#mac-checks).
-
-38. [Export Chromium executable path defaults in container jails (`CE-D1`–`CE-D4`)](../design/chromium-executable-env.md#4-decision-ledger) —
-    `DECIDED` (`CE-D1`–`CE-D4`, designer decisions from consumer request, 2026-12-10,
-    reversible by the owner): add container-only boot step `export_chromium_executable_env` in
-    `internal/entrypoint` to probe `/run/yolo/packages/bin/chromium`, `/bin/chromium`, and
-    `/usr/bin/chromium` and export `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and
-    `PUPPETEER_EXECUTABLE_PATH` when unset, without overwriting user overrides or touching minimal
-    images or non-container backends.
-
-39. [Concise, grouped, and actionable skill name collision refusals](../reference/pack-system.md#grouped-skill-collision-refusals) ([`SCM-D1`](../reference/pack-system.md#SCM-D1)–[`SCM-D3`](../reference/pack-system.md#SCM-D3)) —
-    built (`a6d8e0797`, `02aa54e0c`, `ec2644713`) and graduated into
-    [`pack-system.md`](../reference/pack-system.md#grouped-skill-collision-refusals) (2026-12-12):
-    group identical skill name collisions across agent skill directories into one refusal entry
-    across launch, `yolo host apply`, and `yolo check`, replace hand-edit `bare = false` advice
-    with concrete `yolo` CLI verbs (`NamespaceStep`, `yolo pack remove`), and show pack-relative
-    paths for non-local packs instead of internal SHA cache paths (`SCM-D1`–`SCM-D3`, designer
-    decisions from operator request, 2026-12-08, reversible by the owner).
-
-40. [Parallel build progress UI — per-build sections, short names, and boot boilerplate filtering (`BUI-D1`–`BUI-D8`)](../design/parallel-build-progress-ui.md#4-decision-ledger) —
-    `DECIDED` (designer decisions from 2026-12-10 grounded in owner UX feedback, reversible by the owner):
-    execute Tasks `t1`–`t3` in [the companion build plan](../design/parallel-build-progress-ui-plan.md) to
-    replace the shared interleaved tail and giant wrapped status line during parallel fork/program/extension
-    builds with a fixed-order per-build `progress.Panel`, `Fork.ShortLabel()`, closed-vocabulary build
-    reasons, `jailReady`-gated inner-jail boot boilerplate filtering, dynamic terminal-height tail budgeting
-    (`tty.Height`) that expands as completed builds collapse to `✓`/`✗`/`!` summaries, additive `richtext`
-    color honoring `NO_COLOR`, concise non-TTY heartbeats, and full preservation of trust/recipe disclosures
-    and `.yolo/logs/build-*.log`.
-
-41. [Immediate Ctrl-C cancellation of launch program/extension builds and wait loops](../reference/patched-forks.md#71-cancelling-a-launchs-builds) ([`BC-D1`](../reference/patched-forks.md#BC-D1)–[`BC-D6`](../reference/patched-forks.md#BC-D6)) —
-    built (`6a9ded90b`, `baea7451c`, `899850893`, `05a0cacec`, `2435585d3`, `f99897f1f`) and
-    graduated into [`patched-forks.md`](../reference/patched-forks.md#71-cancelling-a-launchs-builds)
-    (2026-12-12): two-tier `InterruptScope` escalation so repeat Ctrl-C is never swallowed, exit
-    `130` with a clear cancellation message when any required launch build is interrupted
-    (preserving [`PF-D25`](../reference/patched-forks.md#PF-D25) when every interrupted key has a
-    serving good build), context-aware cancellation across all `buildFork`/`buildPool` wait loops,
-    clean sealed build-container teardown on child and parent sides, and signal-aware
-    `yolo internal capture-run` context in `internal/capture` with event-driven regression tests
-    (`BC-D1`–`BC-D6`, designer decisions, 2026-12-08, reversible by the owner).
-
-42. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
+21. [Empty per-side shadow mounts on repo migration (`PSM-D1`–`PSM-D3`)](../design/per-side-shadow-mounts.md) —
     document in-session `Device or resource busy` (`EBUSY`) on `rm -rf .venv` / `node_modules` inside running
     container jails (no runtime unmount) and settle whether default `.venv` and `node_modules` shadow mounts
     stay unconditional, gate on workspace manifests and non-empty directories at launch, or gain a config
     opt-out; waits on owner ruling for [OQ-PSM1](../design/per-side-shadow-mounts.md#OQ-PSM1) before expanding
     [the companion plan seed](../design/per-side-shadow-mounts-plan.md).
 
-43. [Repository `.ignore` for `.tillr/` and `.yolo/`](../reference/open-source-hygiene.md#root-ignore-for-search-tools) ([`SIF-D1`](../reference/open-source-hygiene.md#SIF-D1)–[`SIF-D2`](../reference/open-source-hygiene.md#SIF-D2)) —
-    built (`c5c2cc86b`) and graduated into
-    [`open-source-hygiene.md`](../reference/open-source-hygiene.md#root-ignore-for-search-tools)
-    (2026-12-12): root `.ignore` excluding `.tillr/` and `.yolo/` for `rg` and `fd` even under
-    `--no-ignore-vcs`, `--hidden`/`-H`, or non-git trees, pinned by
-    `TestRootSearchIgnoreExcludesTillrAndYolo` in `internal/entrypoint/rootsearchignore_test.go`
-    with `scripts/completion-readers.json` updated (`SIF-D1`–`SIF-D2`, designer decisions from
-    operator request, 2026-12-09, reversible by the owner).
+22. [JIT pack resolution — eliminating every requirement for `yolo pack install` (`JPR-R1`, `JPR-D1`–`JPR-D7`)](../design/jit-pack-resolution.md) — eliminate every call site, broker refusal, and loophole-binary fetch gate that requires running `yolo pack install` while keeping `yolo pack install` useful ad hoc; waits on owner ruling for [OQ-JPR1](../design/jit-pack-resolution.md#OQ-JPR1) before expanding [the companion plan seed](../design/jit-pack-resolution-plan.md).
 
-44. [Explicit `dirty = false` / `dirty = true` local-pack uncommitted-files log line (`LPC-D20`)](../design/local-pack-uncommitted-log-line.md) — replace the hypothetical `ignored unless dirty = true` phrasing in `internal/packsrc/localcopy.go` with explicit current-state wording for both `dirty = false` and `dirty = true`, via [the companion build plan](../design/local-pack-uncommitted-log-line-plan.md).
+23. [The approval and broker foundation](../design/boundary-broker.md) —
+    [`BB-D114`](../design/boundary-broker.md#BB-D114) (30-minute `WatchCallTimeout`) landed (`85288e1c5`). Close out remaining verification for
+    [request history and privacy](../reference/request-history-and-privacy.md) (real-host checks T1, T2, L4 and a headed-browser tab switch),
+    [access introspection](../design/access-introspection.md),
+    [the opt-in Linux approval notifier](../reference/linux-approval-notifier.md) ([NG-D5](../design/approval-experience/native-notification-gallery.md#decision-ledger) and [BB-D71](../design/boundary-broker.md#BB-D71) per-user singleton), and
+    [managed MCP sign-in](../reference/managed-mcp-sign-in.md) (independent review and native/rootless/Mac/provider witnesses).
 
-45. [JIT pack resolution — eliminating every requirement for `yolo pack install` (`JPR-R1`, `JPR-D1`–`JPR-D7`)](../design/jit-pack-resolution.md) — eliminate every call site, broker refusal, and loophole-binary fetch gate that requires running `yolo pack install` (including local-clone commit resolution when a pin advances, hot-path broker isolation, and JIT loophole binary downloads) while keeping `yolo pack install` useful ad hoc; waits on owner ruling for [OQ-JPR1](../design/jit-pack-resolution.md#OQ-JPR1) (offline vs JIT fetch for diagnostic verbs when a remote pin is absent from disk) before expanding [the companion plan seed](../design/jit-pack-resolution-plan.md).
-
-46. [Remove baked neovim, `VISUAL=nvim`, `vi`/`vim` aliases, and host nvim-config mount (`OQ-ED1`–`OQ-ED3`, `ED-D1`)](../design/baked-editor-preference.md#8-decision-ledger) —
-    `DECIDED` ([`OQ-ED1`](../design/baked-editor-preference.md#OQ-ED1) Option A,
-    [`OQ-ED2`](../design/baked-editor-preference.md#OQ-ED2) Option C,
-    [`OQ-ED3`](../design/baked-editor-preference.md#OQ-ED3) Option B ruled 2026-12-08): execute
-    Tasks `t1`–`t3` in [the companion build plan](../design/baked-editor-preference-plan.md) to drop
-    `"neovim"` from `coreFloorNames` and `darwinpkg.ImageCoreNames`, unset `VISUAL` by default with
-    a one-time launch disclosure when no editor is configured (`EDITOR=cat` stays), drop
-    `alias vi`/`alias vim` from `.bashrc`, delete the host `~/.config/nvim` mount,
-    `/ctx/host-nvim-config` mountpoint, and `nvim_config` boot step, and reconcile embedded texts,
-    goldens, and reference docs.
-
-47. [Scoped broker policy](../design/scoped-broker-policy.md) — finish final slice U12 in
-   [the build hand-off](../design/scoped-broker-policy-plan.md): common conformance, remaining scope rows,
-   inspection, integrations, and docs.
-
-48. [GitHub write scopes](../design/github-write-scopes.md) — finish Tasks 3–7 in
-   [the plan](../design/github-write-scopes-plan.md): cell resolution in the broker, request/allow verbs,
-   timed grants, working-set verbs, and gate/launch disclosure.
-
-49. [Pack brokers](../design/pack-brokers.md) — finish remaining slices in
-   [the HTTP plan](../design/pack-brokers-http-plan.md) (working-set extraction, CircleCI CLI classifier
-   surface, nested-jail CLI/HTTP fixture proofs), which provide the substrate for gating third-party tools.
-   The bounded [service conformance kit and `yolo pack conformance`](../reference/service-conformance.md)
-   are built and graduated to a reference; remaining exclusions (no second real non-AWS service, no HTTP-front
-   end-to-end mediation proof, and native macOS / live AWS limits) stay documented there.
-
-50. [The approval and broker foundation](../design/boundary-broker.md) —
-   implement [`BB-D114`](../design/boundary-broker.md#BB-D114) (30-minute `WatchCallTimeout` for
-   `gh run watch` and `gh pr checks --watch`, ready to build Task `t1` in
-   [the companion plan](../design/boundary-broker-plan.md)), and close out remaining verification for
-   [request history and privacy](../reference/request-history-and-privacy.md) (graduated to a reference,
-   2026-12-03; real-host checks T1, T2, L4 and a headed-browser tab switch remain unverified),
-   [access introspection](../design/access-introspection.md),
-   [the opt-in Linux approval notifier](../reference/linux-approval-notifier.md) (graduated to a reference,
-   2026-12-03; integrated native Linux recapture for
-   [NG-D5](../design/approval-experience/native-notification-gallery.md#decision-ledger) and the
-   [BB-D71](../design/boundary-broker.md#BB-D71) per-user singleton remain unbuilt), and
-   [managed MCP sign-in](../reference/managed-mcp-sign-in.md) (graduated to a reference, 2026-12-03;
-   [synthetic coverage](../reference/managed-mcp-sign-in-coverage.md); independent review and native/rootless/Mac/provider witnesses remain owed).
-   [Workspace repository-scope widening (`WW-D1`–`WW-D32`)](../reference/workspace-widening.md) is built and graduated to a reference (2026-12-03).
-
-51. [Confinement mode strategies — explicit boundaries and posture-change control](../design/confinement-mode-strategies.md) —
-   define one conscious, documented strategy per setup (`podman-self`, `apple-container-self`, `seatbelt-self`,
-   `seatbelt-yolo-account`, `yolo host`) with explicit non-goals and posture-change control so modes never
-   drift organically.
-
-52. [One home per workspace](../design/unified-workspace-home.md) — finish remaining slices and Mac witnesses
-    in [the plan](../design/unified-workspace-home-plan.md) and
-    [`jail-home.md`](../reference/jail-home.md#the-guest-joins-the-unified-workspace-home) so switching between
-    container and macOS non-VM setups keeps sessions intact.
-
-53. [Anti-slop Layer 1 — surface UX, prose, and launch logging](../design/anti-slop-and-test-overhaul.md) —
-    tighten 2-minute Mac and Linux onboarding, cut verbose unconsidered launch/boot logging, and eliminate
-    weird or over-clever prose.
-
-54. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) — cherry-pick
+24. [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md) — cherry-pick
     skills and tools from a shared team pack without wrapper packs, per
     [the behavioral design](../design/toml-scoped-pack-imports.md) and
     [implemented reference](../reference/toml-scoped-pack-imports/README.md).
 
-55. [Workspace MCP files (`WM-D1`)](../design/workspace-mcp-sources.md#decision-ledger) and
-    [workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../reference/workspace-packs.md#decision-ledger) —
-    make repo `.mcp.json` and workspace packs work smoothly out of the box (keeping
-    [workspace Git skill imports](../reference/workspace-git-skills/README.md) separate), pairing team-pack
-    defaults with `v0.22` brokered approval gates for external tools.
-    `workspace-mcp-sources.md` is `DECIDED` ([WM-D1](../design/workspace-mcp-sources.md#WM-D1), designer
-    decision settling [OQ-WM1](../design/workspace-mcp-sources.md#OQ-WM1), reversible by the owner): each
-    agent's vendor merge order stands and yolo discloses collisions between canonical `mcp_servers` and a
-    selected pack's declared `workspace_mcp_sources` on the launch stream; ready to build across
-    `internal/packdecl`, `internal/packload`, `internal/cli/run`, and `packs/{claude,copilot,pi}/pack.toml`,
-    then fold into [`../reference/mcp-configuration.md`](../reference/mcp-configuration.md).
+25. [Workspace-selected shipped packs (`WP-D1`–`WP-D5`)](../reference/workspace-packs.md#decision-ledger) —
+    `WM-D1` (`workspace_mcp_sources`, `1c823acb5`, `47bab0f65`, `a64d67dd4`) landed; finish remaining workspace-selected shipped pack polish and acceptance checks (keeping [workspace Git skill imports](../reference/workspace-git-skills/README.md) separate).
 
-56. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
+26. [Wire-bridge gateway and org model lists](../design/wire-bridge-gateway.md) — polish non-Claude models in
     Claude Code alongside [model lists and pickers](../design/model-lists-and-pickers.md).
 
-57. [Zero-restart live operation audit (`ZRL-D1`–`ZRL-D8`)](../design/zero-restart-live-operation.md) —
+27. [Zero-restart live operation audit (`ZRL-D1`–`ZRL-D8`)](../design/zero-restart-live-operation.md) —
     audit every broker, config change, permission or grant update, and mount/loophole lifecycle across
-    `yolo-jail` (building on [`live-config-apply.md`](../reference/live-config-apply.md) and
-    [`boundary-broker.md`](../design/boundary-broker.md)) so enabling a broker, updating permissions or
-    config, or exposing new resources works live in-session without restarting the jail, including starting
-    host brokers on demand and honest per-setup capability reporting; waits on owner rulings for
-    [OQ-ZRL1](../design/zero-restart-live-operation.md#OQ-ZRL1) (pre-wired loopback doorway and on-demand
-    host brokers), [OQ-ZRL2](../design/zero-restart-live-operation.md#OQ-ZRL2) (in-jail live-apply
-    doorbell request), and [OQ-ZRL3](../design/zero-restart-live-operation.md#OQ-ZRL3) (full pack-tree swap
-    boundary) before expanding [the companion plan seed](../design/zero-restart-live-operation-plan.md).
+    `yolo-jail` so enabling a broker, updating permissions or config, or exposing new resources works live
+    in-session without restarting the jail; waits on owner rulings for
+    [OQ-ZRL1](../design/zero-restart-live-operation.md#OQ-ZRL1)–[OQ-ZRL3](../design/zero-restart-live-operation.md#OQ-ZRL3)
+    before expanding [the companion plan seed](../design/zero-restart-live-operation-plan.md).
 
-58. [Shared `/home/agent/.cache` across separate container PID namespaces (`CPN-D1`–`CPN-D3`)](../design/cache-pid-namespace.md) —
-    document the cross-PID-namespace `kill -0 <pid>` lock/temp cleanup hazard in the in-jail persistence
-    briefing and reference/user docs (needed even under workspace isolation because `hostcas` and
-    `cache_relocations` still span PID namespaces), and settle whether Podman jails isolate
-    `/home/agent/.cache` per workspace via [`cache-isolation.md`](../design/cache-isolation.md), keep it
+28. [Shared `/home/agent/.cache` across separate container PID namespaces (`CPN-D1`–`CPN-D3`)](../design/cache-pid-namespace.md) —
+    document the cross-PID-namespace `kill -0 <pid>` lock/temp cleanup hazard and settle whether Podman jails
+    isolate `/home/agent/.cache` per workspace via [`cache-isolation.md`](../design/cache-isolation.md), keep it
     shared with documented conventions only, or isolate per launch; waits on owner ruling for
     [OQ-CPN1](../design/cache-pid-namespace.md#OQ-CPN1) before expanding
     [the companion plan seed](../design/cache-pid-namespace-plan.md).
 
-59. **Deliver pack files and docs from a Git repository or branch at render time** (`item-idea-0b72990fca`): extend pack rendering so a pack can fetch and render files or docs from a Git repo/branch at host launch/render time without committing stale derived snapshots into pack directories. First stop: design the manifest surface and host fetch/render lifecycle alongside direct Git-branch program builds.
+29. **Deliver pack files and docs from a Git repository or branch at render time**: extend pack rendering so a pack can fetch and render files or docs from a Git repo/branch at host launch/render time without committing stale derived snapshots into pack directories.
 
-60. [Per-program opt-out from `host_wrappers`](../reference/host-agent-environment.md#explicit-opt-out-manifest-default-and-user-scope-map) ([`OQ-HW1`](../reference/host-agent-environment.md#OQ-HW1)–[`OQ-HW3`](../reference/host-agent-environment.md#OQ-HW3)) —
-    built (`d777d4721`) under owner direction and graduated into
-    [`host-agent-environment.md`](../reference/host-agent-environment.md#explicit-opt-out-manifest-default-and-user-scope-map)
-    (2026-12-12): `host_wrapper = false` on `[[program]]` / `kind: "program"` and user-scope
-    boolean-or-map `host_wrappers` (`config.HostWrappersAllows`, pack name → binary name →
-    manifest default → `"*"`).
+### Shipped in `v0.22.0` and `v0.22.1` Wave 1
 
-61. [Untruncated command lines and JSON output for `yolo-ps`](../reference/loophole-protocol.md#the-host-processes-client-and-daemon) ([`YP-D1`](../reference/loophole-protocol.md#YP-D1)–[`YP-D4`](../reference/loophole-protocol.md#YP-D4)) —
-    built (`d801e3b73`, `e0d047ec0`) and graduated into
-    [`loophole-protocol.md`](../reference/loophole-protocol.md#the-host-processes-client-and-daemon)
-    (2026-12-11): `--format <table|json>` and `--wide` / `-w` in `cmd/yolo-ps`, optional
-    `format`/`wide` keys on the v1 frame-protocol request in `internal/hostprocesses`, `-ww` +
-    `args`-last wide tables, and `settings.fields`-narrowed JSON via bounded multi-query `ps`
-    collection across GNU procps and BSD `ps` while preserving default output and BSD forged-row
-    protection.
+Verified against `git log v0.21.0..HEAD`:
 
-62. [Support `--local` on every config-writing `yolo request` form (`RL-D1`–`RL-D3`)](../design/request-local-target.md#decision-ledger) —
-    `DECIDED` (`RL-D1`–`RL-D3`, designer decisions, 2026-12-11, reversible by the owner): execute
-    Task `t1` in [the companion build plan](../design/request-local-target-plan.md) to honor
-    `--local` via `config.EditTargetLocal` across unqualified broker capabilities, grant-declaring
-    loophole packs, and named-repository non-cell broker capabilities, keep `--ask` restricted to
-    GitHub write cells, refuse `--local` and `--ask` on `yolo request github working-set`, and
-    update `requestUsage`, `docs/reference/config/editing.md`, and `internal/cli` unit tests.
+- **Published asset catalogs**: immutable catalog generations, session pinning, `yolo catalog` (`a5dd0c969`, `93c5757fb2`, `a9bacc419`).
+- **Default-on Linux background CPU priority ([OQ-BCP1](../design/background-cpu-priority.md#OQ-BCP1))**: `machine.resources.cpu_priority` and `yolo-jails.slice` (`62ff703ea`, `a602b728d`, `4f53a0da8`; backlog follow-ons remain in [verification cost](BACKLOG.md#verification-cost), [interactive job priority](BACKLOG.md#interactive-job-priority), and [build scratch](BACKLOG.md#build-scratch)).
+- **Generalized host-side service sign-in (`GS-D1`–`GS-D4`)**: user-scope `[auth_services.*]`, host-only OAuth custody, `yolo auth login|status`, and default-off workspace grants (`138e758c0`, `0ec531dfc`, `84c81ce69`, `5508a65f0`).
+- **`macos-user` staged `home-overlay`/`ctx` reclaim and APFS `clonefile` (`MSO-D1`–`MSO-D3`)**: liveness-gated reclaimers and `clonefile(2)` staging (`95a6d3c29`, `703f9c3db`, `23bedd126`).
+- **`macos-user` provisioning performance (`MPP-D1`–`MPP-D6`)**: per-program spans, `provision-state.json` fast path, and parallel installs (`13d4e8dcc`).
+- **Dedicated and keyed sealed build caches (`SBC-D1`–`SBC-D6`, `CBC-D1`–`CBC-D7`)**: persistent `build-cache/` and host-side keyed `build-cache-keyed/` (`cea84d1c8`, `90488f38e`, `3811f3337`, `0a4292ac7`, `23053df7c`).
+- **Shared data artifacts and catalogs (`SDA-D1`–`SDA-D9`, Slices 1–4)**: `internal/sharedartifacts/`, `yolo artifacts`, loopback-TLS broker, RO/CoW mounts, `yolo stores`/`yolo prune`, and `integration/sharedartifacts_test.go` (`258f10584`, `06f37fa1d`, `1f15d5cf7`, `0caf53979`, `d6dbfc933`, `a57195fd3`; live-host `just test`, automatic `Broker` lifecycle wiring in `yolo run`, and macOS `clonefile`/Seatbelt verification remain pending).
+- **Embedded-lease `/tmp` inode fix and host `/tmp` consolidation**: shared read-only embedded fallback (`796347bb6`) and single owned `TempRoot` (`e3199139a`).
+- **`yolo-jail-keeper` shutdown fix**: bounded 15s `TimeoutStopUSec` and skipping redundant podman teardown during systemd shutdown (`698207540`).
+- **SCP `git@` URL rewrite hint**: concrete `ssh://` and `https://` suggestions on `yolo pack add --git` refusal (`7faa81e47`).
+- **GitHub broker approval stderr clarity (`GBA-D1`–`GBA-D3`)**: deferred wait notice and exit-0 confirmation (`d55ffc17b`).
+- **Inactive `mise` shim isolation**: excluded inactive sibling-workspace `mise` shims from jail `PATH` (`5048bbc68`).
+- **Broker selection resilience (`BSR-D1`–`BSR-D5`)**: resilient broker selection, ID-14 pack skipping, and exact error surfacing in `yolo approve` and `yolo history` (`e7cc5b490`, `ef10f5954`).
+- **Automatic store maintenance (`GC-D1`–`GC-D4`)**: `internal/storegc` coordinator, `store_maintenance`, host launchd/systemd scheduler, durable pins, and health notices (`2a8fb8637`, `0772c9fd9`, `1c2b14bab`, `197872976`, `d2ed6ae61`, `320822a1c`).
+- **Seatbelt Chromium `MachPortRendezvousServer` (`CMR-D1`–`CMR-D3`)** (`bc062d5e5`, `e003ea9f5`) and **container Chromium executable env (`CE-D1`–`CE-D4`)** (`5f3d601ee`).
+- **Parallel build progress UI (`BUI-D1`–`BUI-D8`, `v0.22.1` Wave 1)**: per-build `progress.Panel`, `Fork.ShortLabel()`, filtered boot boilerplate, and height-budgeted tails (`7373964c1`, `14ff10dbf`).
+- **Local-pack `dirty = false` / `dirty = true` log line (`LPC-D20`)**: explicit current-state wording (`cc664a120`).
+- **Removed baked neovim ([OQ-ED1](../design/baked-editor-preference.md#OQ-ED1)–[OQ-ED3](../design/baked-editor-preference.md#OQ-ED3), `ED-D1`)**: dropped baked `neovim`, `VISUAL=nvim`, `vi`/`vim` aliases, and host nvim-config mount (`506c32cee`, `37b8a8ec2`).
+- **Scoped broker policy, GitHub write scopes, and pack brokers**: `scoped-broker-policy.md` (`stage: BUILT`), `github-write-scopes-plan.md` Tasks 2–9 (`dff8d81f9`, `4e32a4666`), and `pack-brokers.md` (`stage: BUILT`, `73aab6ffc`, `bc4771c20`, `bd938d8f7`).
+- **Workspace MCP source collision disclosure (`WM-D1`)**: `workspace_mcp_sources` manifest field and launch collision disclosure (`1c823acb5`, `47bab0f65`, `a64d67dd4`).
+- **`--local` on every config-writing `yolo request` form (`RL-D1`–`RL-D3`)** (`8fa406c8`, `2474c6c88`).
+- **Fast affected-packages Go test gate (`go-affected`, `GAT-D1`–`GAT-D4`)** (`4690c505b`, `1655553dd`).
+- **Graduated `v0.22` items**: grouped skill collision refusals (`a6d8e0797`, `02aa54e0c`, `ec2644713`), immediate Ctrl-C cancellation (`6a9ded90b` et al.), `.ignore` for `.tillr/`/`.yolo/` (`c5c2cc86b`), `host_wrappers` opt-out (`d777d4721`), `yolo-ps` wide/JSON (`d801e3b73`, `e0d047ec0`), `go-build -trimpath` (`796665556`), `v0.22` request rulings ([OQ-R34](../reference/patched-forks.md#OQ-R34)/[OQ-R25](../reference/pack-system.md#OQ-R25)), TCB fuzzing (`FZ-D1`–`FZ-D3`), slots/contributions (`SC-D1`–`SC-D7`), per-session profiles (`SP-D1`–`SP-D41`), message shape/CLI polish (`MSG-D1`–`MSG-D5`, `669630fb3`), `[http_proxy]` loophole, Copilot auth via `wire-bridge`, and SHA-scoped release CI.
+- **`macos-user` warm-relaunch budget (`v0.22.1` Wave 1)**: `home-overlay` digest reuse (`26d3a58aa`), lock-before-prep (`0e971794a`), bounded parallel fork builds (`9b8b91626`), and next-launch background advance (`38ea2dd86`).
+- **Portable `$YOLO_CONTEXT_DIR` in `[env.set]`** (`6468e51e7`), **`.yolo/pre-migrate` backups** (`39c0b4a41`), **`git-broker` unchecked-out pack resilience** (`49365a984`), **in-jail fork/capture build status** (`65f7f7de4`), **`yolo surface` hint updates & capture pruning** (`a6de198b5`, `4624e73b1`), and **broker-backed inference tokens for host daemons (`--credentials-only`)** (`8ef50e436`, `c5489de80`).
+- **Anti-slop Layer 1 (surface UX, prose, and launch logging)** (`47276960d`, `beb4b14af`, `5cad65aea`, `023708f2d`, `d833fa4a7`, `4f2f8dd19`, `9100b43ac`, `e2051d557`, `0fe98bb44`).
 
-63. [Fast affected-packages Go test gate (`go-affected`, `GAT-D1`–`GAT-D4`)](../design/go-affected-test.md#4-decision-ledger) —
-    `DECIDED` (`GAT-D1`–`GAT-D4`, designer decisions from operator request, 2026-12-11, reversible by
-    the owner): execute Tasks `t1`–`t2` in
-    [the companion build plan](../design/go-affected-test-plan.md) to implement
-    `scripts/go-affected-test.py` (computing changed Go/package-owned files and in-module reverse
-    dependencies via `go list -json` over `go_packages.package_patterns()`, skipping fast on non-Go
-    diffs, and running `go test -short` under `scripts/tmp-leak-gate.py`), add unit tests in
-    `scripts/test-go-affected-test.py` wired into `Justfile`'s `lint-ci` recipe, and register the
-    fast-tier change-scoped gate check in `tools/gate/checks/go-affected.json`.
+## v0.23: Coworker-org platform, confinement strategies, unified home, and Linux FICLONE
 
-64. [Share Go build cache across worktrees in `go-build` with `-trimpath`](../reference/test-suite-speed.md#fast-tier-go-build-gate-check--trimpath) ([`GBT-D1`](../reference/test-suite-speed.md#GBT-D1)–[`GBT-D2`](../reference/test-suite-speed.md#GBT-D2)) —
-    built (`796665556`) and graduated into
-    [`test-suite-speed.md`](../reference/test-suite-speed.md#fast-tier-go-build-gate-check--trimpath)
-    (2026-12-12): `tools/gate/checks/go-build.json` runs `["go", "build", "-trimpath", "./cmd/..."]`
-    so isolated `slot-*` worktrees share `GOCACHE` (matching `test-fast` and
-    `scripts/go-affected-test.py` while leaving `just lint` without `-trimpath`), pinned by
-    `scripts/test-go-build-check.py` in `Justfile`'s `lint-ci` recipe.
+Carry forward the coworker-org platform and cross-setup reliability items into `v0.23` alongside the built
+TCB audit and open-source hygiene foundations:
 
-65. **v0.22 request rulings (Req #34 and Req #25)** —
-   settled, built, and graduated into their owning references (2026-12-04): diverged `patch/<name>`
-   patch-equivalence fallback witness beside `wasRemoteTip` under `PF-D99`
-   ([`OQ-R34`](../reference/patched-forks.md#OQ-R34), landed in `f997dc71d`/`571da496f` and folded into
-   [`patched-forks.md`](../reference/patched-forks.md#PF-D99)), and convergent pack `files` retirement
-   closed as already implemented across host (`26f4706b8`), container (`8c85066b2`), and macOS-user notches
-   ([`OQ-R25`](../reference/pack-system.md#OQ-R25), folded into
-   [`pack-system.md`](../reference/pack-system.md#host-files-converge)).
+30. [Confinement mode strategies — explicit boundaries and posture-change control](../design/confinement-mode-strategies.md) —
+    posture surfaces and locks landed (`dea0fe0eb`, `8670c000e`, `55e859437`, `4fbc1b080`); finish remaining
+    strategy documentation, explicit non-goals, and posture-change control across `podman-self`,
+    `apple-container-self`, `seatbelt-self`, `seatbelt-yolo-account`, and `yolo host`.
 
-66. [TCB fuzzing — property-based testing of untrusted inputs and security classifiers (`FZ-D1`–`FZ-D3`)](../reference/tcb-fuzzing.md) —
-   built and graduated to a reference (2026-12-04): all Phase 1 and Phase 2 `testing.F` harnesses across
-   brokers, confinement/shell quoting, untrusted TOML/pack/loophole parsers, loopback HTTP/wire-bridge/approval
-   parsers, and platform confinement (`cgd`, `macosuser`) carry checked-in `testdata/fuzz/` corpora replayed by
-   `just test-fast`, with `scripts/run-fuzz.py`, `just fuzz`, and `.github/workflows/fuzz-nightly.yml` in the
-   tree and leak-free; watching `fuzz-nightly.yml` run in CI once remains [unverified](../reference/tcb-fuzzing.md#unverified).
+31. [One home per workspace — remaining slices and Mac witnesses](../design/unified-workspace-home.md) —
+    session-home preservation and `yolo-account` gate slices landed (`ce30c81af`, `8cf3c92d8`, `452bccd4b`,
+    `1cbd1b237`); finish remaining slices and Mac witnesses in
+    [the plan](../design/unified-workspace-home-plan.md) and
+    [`jail-home.md`](../reference/jail-home.md#the-guest-joins-the-unified-workspace-home) so switching between
+    container and macOS non-VM setups keeps sessions intact.
 
-67. [Slots and contributions (`OQ-D1`–`OQ-D5`, `SC-D1`–`SC-D7`)](../reference/pack-system.md#slots-and-contributions) —
-   built and graduated into [the pack-system reference](../reference/pack-system.md#slots-and-contributions)
-   (2026-12-03): pack-scope `agent`, `[[exposes]]` slots, `to` addressing, shipped agent pack migrations,
-   `yolo pack migrate`, and skew tests are in the tree. Unblocks
-   [the pi extension-tree rework](../design/pi-pack-extensions.md) (Slice 4 derive source) and
-   [pack files for agent state](../reference/pack-system.md#foreign-parent-delivery) (graduated into
-   the pack-system reference; one manual `agy` `/agents` check left).
-   The grouped `pack.toml` manifest format, manifest-less directories (`home/`, `overlays/`), and
-   `yolo pack migrate` are graduated into [the pack-system reference](../reference/pack-system.md#grouped-pack-toml).
+32. **Linux `FICLONE` / `--reflink=auto` staging for pack trees, `host-floor`, and setups**: use `ioctl(FICLONE)` or `--reflink=auto` with regular-copy fallback when staging `packs/trees`, `host-floor/programs`, `.yolo/setups/*/home`, and per-jail `agents/<jail>/pack-trees/` on reflink-capable filesystems (XFS `reflink=1` and btrfs), complementing [bounded store GC](../design/bounded-pack-and-snapshot-gc.md) and macOS APFS `clonefile(2)` in [macos-staged-overlay-reclaim.md](../design/macos-staged-overlay-reclaim.md).
 
-68. [Per-session profiles (`SP-D1`–`SP-D41`, `SP-R1`, `OQ-SP1`–`OQ-SP6`)](../reference/per-session-profiles.md#decision-ledger) —
-   built and graduated to a reference (2026-12-03): entry snapshots, per-session homes, capture,
-   host `own` boundary, `YOLO_SESSION_HOMES` bindings, model-menu session-home resolution, nested
-   `.yolo-sessions` state-root layout (`SP-D40`), and `pi`, `omp`, and `codex` declarations are in
-   the tree; `claude`, `copilot`, and `opencode` wait on their
-   [per-agent unlocks](../reference/per-session-profiles.md#undeclared-agents-and-limits).
-
-69. [How a yolo message reads (`MSG-D1`–`MSG-D5`)](../reference/plain-language-principle.md#message-shape) —
-    applied rules `S1`–`S13` from [`plain-language-principle.md`](../reference/plain-language-principle.md)
-    across all six partitions of [the message audit](../research/message-rewrites/README.md)
-    (graduated 2026-12-08; wrong-today fixes and `S1`–`S13` sweep commits recorded in
-    [`plain-language-principle.md`](../reference/plain-language-principle.md#sweep-record)),
-    alongside [a local startup-message gallery](../design/startup-message-gallery.md#the-architecture-in-one-picture) and
-    [CLI visual polish](../reference/cli-color.md#per-command-styling) (graduated 2026-12-09 into
-    [`cli-color.md`](../reference/cli-color.md); all items built, including
-    [`OQ-VP1`](../reference/cli-color.md#OQ-VP1) in `669630fb3`).
-
-70. [Generic HTTP/SSE auth-proxy loophole](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack) ([`OQ-HP1`](../reference/loophole-system.md#oq-hp1)–[`OQ-HP4`](../reference/loophole-system.md#oq-hp4)) — built and graduated into [`loophole-system.md`](../reference/loophole-system.md#custom-host-daemons-and-declarative-httpsse-auth-proxies) and [`loophole-protocol.md`](../reference/loophole-protocol.md#the-publishes--socket-lifecycle-and-settings-contract) (2026-12-07): declarative `[http_proxy]` loophole daemon (`internal/httpauthproxy/`), user-scope `[allow.<pack>]` URL/fenced-token/ceiling enforcement, SSE streaming + disconnect cancellation, non-suppressible launch disclosure, and custom host-daemon contract docs in `yolo config-ref` and `docs/reference/`.
-
-71. [Brokered GitHub Copilot auth via `wire-bridge`](../reference/agent-credentials.md#the-github-copilot-credential-service) ([`CWB-D1`](../reference/agent-credentials.md#CWB-D1)–[`CWB-D6`](../reference/agent-credentials.md#CWB-D6)) — built and graduated into [`agent-credentials.md`](../reference/agent-credentials.md#the-github-copilot-credential-service), [`wire-bridge.md`](../reference/wire-bridge.md#the-github-copilot-provider-route-providergithub-copilotsubpath), and [`providers.md`](../reference/providers.md) (2026-12-07): host-only `copilot-auth-broker` loophole daemon (`internal/copilotauth/`), `yolo copilot-auth <login|import|status|logout>`, provider-scoped `/provider/github-copilot/<subpath>` route in `wire-bridge`, and env-driven `yolo-copilot-auth.js` extension in `packs/pi` across jails, `macos-user`, and `yolo host -- pi`.
-
-72. [Release CI via SHA-scoped `workflow_dispatch`](../reference/release-process.md#sha-scoped-ci-dispatch) ([`RCI-D1`](../reference/release-process.md#RCI-D1)–[`RCI-D5`](../reference/release-process.md#RCI-D5)) — built (`d947b200a`, `880193bc1`, `584c51418`, `ec772fd3d`) and graduated into [`release-process.md`](../reference/release-process.md#sha-scoped-ci-dispatch) (2026-12-11): SHA-scoped `workflow_dispatch` (`CI-release-${{ inputs.sha }}`, `cancel-in-progress: false`) in `.github/workflows/ci.yml` while keeping `CI-${{ github.ref }}` burst cancellation for ordinary `push`/`pull_request` runs, dual-event matching and at-most-once dispatch in `tools/release-gate/`, and `RELEASE_DISPATCH_CI=1` wiring in `release-request.yml` / `tools/release-wiring/preflight.sh`.
-
-74. **`macos-user` warm-relaunch budget (`home-overlay` copy elimination, lock-before-prep, and background fork rebuilds)**: drive warm `seatbelt-self` relaunches down from ~88 s by eliminating the per-launch `home-overlay` build/stage/install triple copy (digest-keyed reuse), acquiring the workspace launch lock before spending ~22 s on redundant preparation when a second launch collides, and delivering the last-good fork/extension build immediately while rebuilding updates in the background.
-
-75. **Portable mounted-file paths in `[env.set]` across Podman and Seatbelt**: expand `$YOLO_CONTEXT_DIR` (or a setup-neutral context-mount variable) in `[env.set]` values so env vars referencing mounted host files work portably on both Linux Podman (`/ctx/...`) and macOS Seatbelt (where `/ctx` does not exist).
-
-76. [Choose where config migration keeps backups](../design/config-migration-backup-location.md).
-    Settle recovery and ownership before moving `.pre-migrate` files out of the repository root.
-
-77. **`git-broker` pack-store push resilience**: handle pushes when the pack store does not yet hold the remote commit (fetch/refresh or return a concrete recovery step instead of failing with `'not checked out in the pack store'`).
-
-78. **Surface running fork/capture commit and build status inside the jail**: expose the active fork/capture revision and any skipped or failed background build status in the jail environment/diagnostics so agents can tell which build they are running.
-
-79. **Update stale `yolo config diff`/`reset` hints to `yolo surface` and auto-prune redundant captures**: replace remaining `yolo config diff`/`reset` advice strings with `yolo surface` and automatically prune superseded redundant capture entries.
-
-80. **Broker-backed inference tokens for host daemons (`--credentials-only`)**: extend [OpenAI daemon access](../reference/openai-daemon-access.md) to Claude and Copilot so daemons can obtain short-lived access tokens without reading credential files.
-
-## v0.23: Security audit, test overhaul, and anti-slop Layer 2
-
-Pre-HN hardening: audit and red-team the named Trusted Computing Base, land Phase 2 fuzzing and supply-chain
-checks, overhaul the test suite, prune bloated critical-layer code, and publish concrete development operating
-principles plus a plain-English Security Policy and Threat Model in `userguide/`.
-
-21. [Pre-HN security audit, named TCB, and operating principles (`SA-D1`–`SA-D4`)](../reference/security-audit-and-operating-principles.md) —
+33. [Pre-HN security audit, named TCB, and operating principles (`SA-D1`–`SA-D4`)](../reference/security-audit-and-operating-principles.md) —
     built and graduated to a reference (2026-12-07; audit ledger in
-    [`security-audit-v025.md`](../reference/security-audit-v025.md)): ten-part TCB in `.github/CODEOWNERS`
-    with `TCB-Audit:` CI guard (`SA-D1`), TCB fuzzers unified with [`tcb-fuzzing.md`](../reference/tcb-fuzzing.md)
-    (`SA-D2`), live-jail adversarial breakout suites on Linux and macOS (`SA-D3`), SHA-pinned Actions and
-    `govulncheck` CI gate (`SA-D4`), operating principles in `AGENTS.md`, and
-    `userguide/guides/security-and-threat-model.md` + `SECURITY.md`.
-    The 27-path inbound trust inventory is graduated into [the trust-paths reference](../reference/trust-paths.md).
+    [`security-audit-v025.md`](../reference/security-audit-v025.md)).
 
-22. [Anti-slop Layer 2 and test suite overhaul](../design/anti-slop-and-test-overhaul.md) — prune dead or
-    over-abstracted critical-layer code, remove redundant or prose-pinning unit tests, speed up integration
-    shards via [test suite speed (`TS-D1`–`TS-D3`, graduated to a reference 2026-12-07)](../reference/test-suite-speed.md#decision-ledger)
-    ([`TS-D2`](../reference/test-suite-speed.md#TS-D2) keeps darwin lint in `just check-ci`;
-    [`TS-D3`](../reference/test-suite-speed.md#TS-D3) built `just test-integration-sharded` reusing
-    `scripts/nightly-shard.py`, reversible by the owner), and resolve
-    [landing-gate flakes](BACKLOG.md#landing-gate-flakes-2026-11-12).
-
-23. [Open-source hygiene (`OS-D1`–`OS-D4`)](../reference/open-source-hygiene.md) — built and graduated to a
-    reference (2026-12-03): `docs/research/` swept (`OS-D1`), `.gitignore` tidied (`OS-D2`), `last-release`
-    omission recorded (`OS-D3`), and `internal/hostmigrate` kept until `v1.0.0` (`OS-D4`).
+34. [Open-source hygiene (`OS-D1`–`OS-D4`)](../reference/open-source-hygiene.md) — built and graduated to a
+    reference (2026-12-03).
 
 ## v0.24: SandVault plugin and HN launch
 
@@ -644,7 +295,9 @@ or opportunistic filler when higher-milestone lanes are idle.
 40. [One login per machine (`ULS-D1`–`ULS-D3`)](../reference/agent-credentials.md#managed-host-credential-views-host_shared_credentials) —
     built and graduated; live login/refresh turns remain unmeasured.
 
-41. **Named execution environments (virtualenvs) and generated shims**: declare reusable named environments (`[envs.<name>]` with packs, tools, and scopes) in user config and generate host/jail shims for them.
+41. **Named execution environments (virtualenvs) and generated shims**: built (`5152ff50b`, `[envs.<name>]` and generated shims).
+
+42. **Anti-slop Layer 2 and test suite overhaul** ([`anti-slop-and-test-overhaul.md`](../design/anti-slop-and-test-overhaul.md)) — deferred for later (Layer 1 surface UX, prose, and launch logging shipped in `v0.22.0`, and [test suite speed (`TS-D1`–`TS-D3`)](../reference/test-suite-speed.md#decision-ledger) is built and graduated): prune remaining dead or over-abstracted critical-layer code, remove redundant unit tests, and resolve [landing-gate flakes](BACKLOG.md#landing-gate-flakes-2026-11-12).
 
 42. **macOS `seatbelt-self` `ps %mem`/`rss` entitlement investigation**: explore whether a safe entitlement or host-side read-only view can restore per-process `%mem`/`rss` visibility under `seatbelt-self` for in-jail memory monitoring.
 
@@ -747,7 +400,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
     [unmeasured half of the attribute-path resolver](../reference/image-staging-vs-baking.md#what-a-packages-entry-names).
 
 55. The owner's Mac and the Mac runner, for work whose code is in: [named setups](../reference/named-setups.md#unverified-on-macos)' W-SU3
-    (`host-yolo-account`), plus the owner's call to flip the Mac default to `seatbelt-self` ([OQ-SU4](../reference/named-setups.md#OQ-SU4));
+    (`host-yolo-account`);
     [the account mode](../design/macos-user-model.md)'s remaining slices and witnesses (its shared `/tmp`, [W-TMP1](../design/macos-user-model-plan.md#W-TMP1), passed 2026-11-24); [the Seatbelt profile's disclosure on a
     real launch](../research/agent-safehouse.md); [the keychain witness
     W-KC5](../design/keychain-from-a-jail.md); [the remaining native TLS witness (OQ-MT6)](../reference/macos-native-tls.md#OQ-MT6)
