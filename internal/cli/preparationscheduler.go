@@ -315,7 +315,7 @@ func runPreparationSchedulerCommand() int {
 func finishPreparationSchedulerState(state *preparationState, err error) {
 	for i := range state.Subscriptions {
 		record := &state.Subscriptions[i]
-		if err != nil && !errors.Is(err, context.Canceled) && record.Active {
+		if err != nil && !errors.Is(err, context.Canceled) && record.Active && record.Phase != "inactive" {
 			record.Phase = "binary-mismatch"
 			record.Reason = err.Error()
 			continue
@@ -407,6 +407,20 @@ func runPreparationScheduler(ctx context.Context, ticks <-chan time.Time, w io.W
 	controlTicks, stopControl := preparationControlTicker()
 	defer stopControl()
 	var binaryCheck preparationBinaryCheck
+	_ = withPreparationState(func(s *preparationState) error {
+		for i := range s.Subscriptions {
+			rec := &s.Subscriptions[i]
+			if !rec.Active {
+				continue
+			}
+			if rec.Phase == "binary-mismatch" || rec.Phase == "interrupted" {
+				rec.Phase = "pending"
+				rec.Reason = ""
+				rec.RetryAt = time.Time{}
+			}
+		}
+		return nil
+	})
 	keyID := func(r preparationRecord) string { return r.Key + "\x00" + r.Runtime + "\x00" + r.Platform }
 	for {
 		if draining && len(tasks) == 0 {

@@ -606,3 +606,49 @@ func TestPreparationStatusDoesNotMutateOrConsumeOutcomes(t *testing.T) {
 		t.Fatalf("status omitted its exact platform-qualified persisted snapshot: %s", out.String())
 	}
 }
+
+func TestPreparationSchedulerRequeuesBinaryMismatchAndSkipsInactive(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	newPoolFixture(t)
+	state := &preparationState{
+		Subscriptions: []preparationRecord{
+			{Key: poolKeyA, Runtime: "macos-user", Platform: "darwin/arm64", Active: true, Phase: "unchanged"},
+			{Key: poolKeyA, Runtime: "container", Platform: "linux/arm64", Active: true, Phase: "inactive"},
+		},
+	}
+	finishPreparationSchedulerState(state, errors.New("yolo was replaced"))
+	if state.Subscriptions[0].Phase != "binary-mismatch" {
+		t.Fatalf("active entry phase = %q, want binary-mismatch", state.Subscriptions[0].Phase)
+	}
+	if state.Subscriptions[1].Phase != "inactive" {
+		t.Fatalf("inactive twin phase = %q, want inactive preserved", state.Subscriptions[1].Phase)
+	}
+
+	future := time.Now().Add(time.Hour)
+	if err := withPreparationState(func(s *preparationState) error {
+		s.Subscriptions = []preparationRecord{
+			{Key: poolKeyA, Runtime: "macos-user", Platform: "darwin/arm64", Active: true, Phase: "binary-mismatch", Reason: "Run yolo pack prepare start", RetryAt: future},
+			{Key: poolKeyA, Runtime: "podman", Platform: "linux/arm64", Active: true, Phase: "inactive", Reason: "held"},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = runPreparationScheduler(ctx, make(chan time.Time), io.Discard, make(chan struct{}), make(chan struct{}))
+
+	got, err := loadPreparationState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Subscriptions[0].Phase != "pending" || got.Subscriptions[0].Reason != "" || !got.Subscriptions[0].RetryAt.IsZero() {
+		t.Fatalf("binary-mismatch record not requeued on fresh start: %+v", got.Subscriptions[0])
+	}
+	if got.Subscriptions[1].Phase != "inactive" {
+		t.Fatalf("inactive record mutated on fresh start: %+v", got.Subscriptions[1])
+	}
+}
