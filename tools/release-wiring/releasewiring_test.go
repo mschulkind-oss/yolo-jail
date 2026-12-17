@@ -1945,8 +1945,8 @@ func TestCIWorkflowSupportsSHAScopedWorkflowDispatch(t *testing.T) {
 		!strings.Contains(ci.Concurrency.Group, "format('{0}-{1}', github.workflow, github.ref)") {
 		t.Fatalf("ci.yml concurrency.group = %q, want SHA-scoped workflow_dispatch group and ref-scoped push/PR group", ci.Concurrency.Group)
 	}
-	if ci.Concurrency.CancelInProgress != "${{ github.event_name != 'workflow_dispatch' }}" {
-		t.Fatalf("ci.yml concurrency.cancel-in-progress = %q, want ${{ github.event_name != 'workflow_dispatch' }}", ci.Concurrency.CancelInProgress)
+	if ci.Concurrency.CancelInProgress != "${{ github.event_name == 'pull_request' }}" {
+		t.Fatalf("ci.yml concurrency.cancel-in-progress = %q, want ${{ github.event_name == 'pull_request' }}", ci.Concurrency.CancelInProgress)
 	}
 
 	checkMacOS := ci.Jobs["check-macos"]
