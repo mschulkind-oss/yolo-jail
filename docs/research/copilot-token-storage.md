@@ -2,7 +2,7 @@
 title: "Where GitHub Copilot CLI keeps its login, and why one manifest line cannot share it"
 date: 2026-09-29
 status: accepted
-stage: DECIDED
+stage: CURRENT
 next: "Nothing here; the build is keychain-from-a-jail.md's (its plan sketch, keychain-from-a-jail-plan.md)"
 depends-on:
   - ../design/keychain-from-a-jail.md

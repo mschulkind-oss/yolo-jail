@@ -1,6 +1,7 @@
 ---
 status: accepted
 stage: DECIDED
+planning-actions: none
 next: "Closed as not a broker defect unless the incident recurs; a recurrence should record `yolo audit --service git` for the push and the pack files' change times."
 ---
 

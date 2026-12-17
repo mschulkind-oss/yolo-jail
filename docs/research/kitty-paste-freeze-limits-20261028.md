@@ -16,7 +16,7 @@ Here, the **outer proxy** means the host-side program forwarding terminal input 
 
 ## What the existing evidence narrows
 
-The Linux proxy source at immutable commit `e20d78ead92eedd9c8669daac441a541520fcd31` dispatches a proxied session through `RunWithProxyObserved` ([proxy entry](../../internal/cli/run/proxy_linux.go)). In that source, one loop writes child output to the host output descriptor, then later polls and handles host input; the output write's count and error are discarded ([proxy loop](../../internal/ttyproxy/ttyproxy.go)). When that loop recognizes Ctrl+Z, it restores the terminal and stops only the proxy process; it resumes later when continued ([suspend-key recognition](../../internal/ttyproxy/suspendkey.go)). These are source facts about e20, not proof that the incident used that exact launcher, backend or route.
+The Linux proxy source at immutable commit `e20d78ead92eedd9c8669daac441a541520fcd31` dispatches a proxied session through `RunWithProxyObserved` (proxy entry (`internal/cli/run/proxy_linux.go`)). In that source, one loop writes child output to the host output descriptor, then later polls and handles host input; the output write's count and error are discarded ([proxy loop](../../internal/ttyproxy/ttyproxy.go)). When that loop recognizes Ctrl+Z, it restores the terminal and stops only the proxy process; it resumes later when continued ([suspend-key recognition](../../internal/ttyproxy/suspendkey.go)). These are source facts about e20, not proof that the incident used that exact launcher, backend or route.
 
 **Conditional inference:** if the incident used that Linux route, a prompt Ctrl+Z that returned control to the shell weakens the explanation that the outer proxy was persistently blocked in its output write at that moment: the same loop must reach its input handling to recognize the key. It does not show that Pi recovered, that Pi's JavaScript thread ran, or that the condition was never transient.
 
@@ -40,6 +40,6 @@ The smallest next observation is passive: if the incident naturally recurs, the 
 
 ## Source scope
 
-- [Linux proxy entry](../../internal/cli/run/proxy_linux.go) and [proxy loop](../../internal/ttyproxy/ttyproxy.go): read at the immutable e20 commit named above; not evidence of the incident executable or backend.
+- Linux proxy entry (`internal/cli/run/proxy_linux.go`) and [proxy loop](../../internal/ttyproxy/ttyproxy.go): read at the immutable e20 commit named above; not evidence of the incident executable or backend.
 - [Suspend-key handling](../../internal/ttyproxy/suspendkey.go): the e20 recognition and targeted suspend behavior; not proof that the incident used this route.
 - [Current terminal-boundary verification](./current-terminal-boundary-verification-20261027.md): separate Linux TTY resume-boundary work and its limits; it is not Kitty certification or evidence of this incident's cause.

@@ -1,7 +1,7 @@
 ---
 title: "What can authorize a real resource-group child writer?"
-status: in-review
-stage: DESIGN
+status: accepted
+stage: CURRENT
 next: "Independently review the unactivated descriptor-relative prototype; obtain a read-only native authority/lifetime witness before activating any writer or placing work."
 summary: "Source-grounded boundary between the fake resource-group algorithm and a least-authority native child writer."
 vantage:

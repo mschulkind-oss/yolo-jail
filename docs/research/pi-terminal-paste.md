@@ -1,8 +1,8 @@
 ---
 title: "Pi terminal paste diagnostic fixture"
 date: 2026-10-26
-status: in-review
-stage: SKETCH
+status: accepted
+stage: CURRENT
 next: "Capture unfiltered synthetic stdin at the next TTY boundary; do not infer a live-incident cause from this fixture"
 tags: [research, pi, terminal, paste, tui, diagnostics]
 summary: "A bounded offline fixture exercises Pi's installed bracketed-paste parser, editor, and both focused TUI renderers, plus the isolated clipboard-text caller, with synthetic data. Repeated 47-line blocks render through active mock-terminal TUI paths; this is mechanism evidence, not reproduction of a live terminal incident."
