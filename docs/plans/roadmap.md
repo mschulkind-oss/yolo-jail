@@ -47,7 +47,7 @@ isolation, and zero-restart live operation.
      hard-to-discover loophole becomes self-teaching from the live binary, with zero duplicated cheat-sheets
      in always-loaded briefings.
 
-2. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) are ruled (`02f845f57`), ready to expand and build from [the companion plan seed](../design/pack-free-http-proxy-plan.md).
+2. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D8`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) are settled (`024543f57`), core config/validation/runtime/status landed (`91b28deff`), and remaining Apple Container parity, launch-gate/CLI tests, real-jail integration tests, and reference docs are ready to execute as Tasks `t1`–`t4` in [the companion implementation plan](../design/pack-free-http-proxy-plan.md).
 
 2. [Flapboard project representation and adoption](../design/flapboard-transparent-proxy-handoff.md) —
     establish approved project/role bindings before external adoption, so shared repository discovery
@@ -295,8 +295,8 @@ Cuttable as a unit if coworker features slip past `v0.23.0`:
   revision-pinned withdraw/edit while pending (waits on owner rulings
   [`OQ-QMA1`](../design/deferred-queued-mcp-actions.md#OQ-QMA1) and
   [`OQ-QMA2`](../design/deferred-queued-mcp-actions.md#OQ-QMA2)).
-- [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D6`)](../design/pack-free-http-proxy.md) —
-  user-declared `[http_proxy.<name>]` entries without authoring a custom pack (item #2 above).
+- [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D8`)](../design/pack-free-http-proxy.md) —
+  user-declared `[http_proxy.<name>]` entries without authoring a custom pack (item #2 above; core landed in `91b28deff`, remaining Tasks `t1`–`t4` in [the companion implementation plan](../design/pack-free-http-proxy-plan.md)).
 - **Per-workspace external-tool and connector filtering** — generic host-side tool/connector allowlists
   without vendor names in core.
 
