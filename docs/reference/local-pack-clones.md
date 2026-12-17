@@ -287,6 +287,22 @@ clone's remote only has to name the same repository.
 - **Staging fallback.** A working-tree copy that cannot be staged (the clone vanished, a refused
   link) falls back to origin's held copy with a warning; with none held, it refuses, naming the
   clone and the fix.
+- **Declaration-mode snapshot lifetime ([LPC-D21](#LPC-D21), designer decision).** In STAGE mode
+  (`ResolvePackSpec.Dest != ""`), `config.ResolvePack` copies the temporary `yolo-pack-workingtree-*`
+  snapshot (including `loopholes/` and all committed files) into `Dest` before removing the temp
+  dir. In plain DECLARATION mode (`Dest == ""`, `WorkingTreeDir == nil`), `config.ResolvePack`
+  likewise removes its per-call `yolo-pack-workingtree-*` directory before returning so repeated
+  declaration calls never leak snapshots into `packload.ProcessPackDir` or leave temporary
+  directories behind (`ResolvePackForProcess` explicitly passes `packload.ProcessPackDir`, and
+  scoped broker readers pass caller-owned temp dirs via `WorkingTreeDir`). To keep downstream
+  declaration readers (`pack.LoopholeModules()`, `packload.ReadableLoopholeModules`,
+  `config.SelectedPackLoopholeResolver`, `config.ReadableDeclarationsForPacks`,
+  `config.SelectedAllowPackFacts`, `yolo config check`, and pre-stage `yolo -- pi`
+  validation/broker authority) working identically to a pack-store checkout without reintroducing
+  `ProcessPackDir` leaks, declaration-mode `config.ResolvePack` must detach the pack's readable
+  declaration metadata (loophole module manifests, filtered/unfiltered pack metadata, sign-in
+  bundles, and call-broker `{program:...}` identities) into memory before removing the temporary
+  snapshot directory (build pending; designer decision, may be overturned by the owner).
 
 ## Lines and next steps
 
@@ -406,3 +422,4 @@ Rulings and decisions from the design. The ids are cited from Go comments and si
 | <a id="LPC-D18"></a>LPC-D18 | **Owner ruling** (*"yes, fix the yolo bugs"*, then *"not sure we have to support the 'no shared history' situation, but we at least need a better error"*): a clone whose branch shares NO history with origin's tip (`git merge-base` finds none: origin's history was replaced) is **reported, not resolved**: the copy choice is unchanged (clone, warned) and the line says the clone shares no history with origin, that a push would overwrite origin, and the fix (a fresh clone, or `fetch` then `reset --hard <remote>/<ref>`; `git pull` refuses unrelated histories), never the force-push. A genuine divergence's line names both directions (force-with-lease push if you rebased, `reset --hard` if origin is newer). A git root the staged copy lacks is refused naming the copy (the clone's working tree or committed branch tip, or origin's commit), whether the component is missing or a symlink or file, and the update. Also [PF-D99](patched-forks.md#PF-D99)'s 2026-12-01 amendment. | 2026-12-01 |
 | <a id="LPC-D19"></a>LPC-D19 | **Owner ruling** (supersedes [LPC-D10](#LPC-D10), [LPC-D12](#LPC-D12), and [LPC-D17](#LPC-D17) for the default mode): stop picking up dirty working-tree changes from local pack clones by default. When `dirty` is omitted or `false`, stage only the committed tree at `refs/heads/<ref>` (`git ls-tree` and `git cat-file --batch`, read-only), ignore uncommitted edits and untracked files, do not let uncommitted changes override origin on behind or rewritten-diverged clones, and state in the provenance line that the committed branch tip is running (and that any uncommitted edits are `ignored (dirty = false; set dirty = true to include)` per [LPC-D20](#LPC-D20)). Dirty working-tree staging and the dirty exceptions of LPC-D10/LPC-D12/LPC-D17 remain active only with explicit `dirty = true` on the entry, disclosed in the launch provenance line. | 2026-12-07 |
 | <a id="LPC-D20"></a>LPC-D20 | Replace the former hypothetical phrasing on local-pack uncommitted-files provenance lines with explicit current-state phrasing: `<N> uncommitted file(s)[ (<M> untracked)] ignored (dirty = false; set dirty = true to include)` when `dirty = false`, and `<N> uncommitted file(s)[ (<M> untracked)] included (dirty = true)` when `dirty = true`, across `describe(...)`, `modeDesc` (diverged), `relBehind`, and `relRewritten`. | 2026-12-09 |
+| <a id="LPC-D21"></a>LPC-D21 | **Designer decision (may be overturned by the owner; build pending):** Plain DECLARATION-mode `config.ResolvePack` (`Dest == ""`, `WorkingTreeDir == nil`) keeps its per-call `yolo-pack-workingtree-*` cleanup invariant (`packload.ProcessTreeLocation() == ""` and zero `yolo-pack-workingtree-*` leftovers; never re-routing snapshots into `packload.ProcessPackDir`), and before removing that temporary directory it detaches readable declaration metadata (loophole module directories and manifests, filtered/unfiltered pack metadata, sign-in bundles, and call-broker `{program:...}` identities) into memory on `*packload.Pack` so `pack.LoopholeModules()`, `packload.ReadableLoopholeModules`, `config.SelectedPackLoopholeResolver`, `config.ReadableDeclarationsForPacks`, `config.SelectedAllowPackFacts`, `yolo config check`, and pre-stage `yolo -- pi` validation/broker authority resolve local-clone loopholes identically to a pack-store checkout. Rejected alternative: routing declaration-mode committed-tip snapshots back into `packload.ProcessPackDir`, which violates `TestResolvePackDeclarationModeDoesNotLeakIntoProcessPackDir` and reintroduces process-tree snapshot leaks. | 2026-12-17 |
