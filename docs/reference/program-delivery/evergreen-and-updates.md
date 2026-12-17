@@ -171,12 +171,61 @@ Yolo-installed MCP and LSP servers inherit the trigger of the agent that connect
 
 - Only servers **yolo installs** are in scope; an `npx -y <pkg>@latest` MCP argv resolves per spawn
   and stays in the unmanaged tier.
-- Both launcher templates invoke `yolo internal refresh-servers` before `exec`ing the agent so
-  updates finish before the agent spawns its servers.
+- The `npm`, `native`, and `source` (`packdecl.InstallKindSource`, `internal/entrypoint/forklauncher.go`)
+  launcher templates invoke `yolo internal refresh-servers` before `exec`ing the agent so updates
+  finish before the agent spawns its servers; `brewTapLauncher` (`packdecl.InstallKindBrew`,
+  `internal/entrypoint/brewlauncher.go`) and bound private HTTP clients (`privateClientLauncher`,
+  `internal/entrypoint/privateclients.go`) never invoke `refresh-servers`.
 - The server set is **baked into each launcher** (required because `macos-user` runs launchers under
   `env -i`). Throttle stamps are **per package**, not per agent.
 - **Absent vs. stale:** `agent_updates = false` gates stale refreshes only; an absent required
   server is installed synchronously and a failure is reported.
+- **Trigger narrowing and explicit guest npm prefix ([`PD-D1`](rulings.md#PD-D1), designer decision,
+  2026-12-17, reversible by the owner; designed, not yet built):** currently `GenerateAgentLaunchers`
+  (`internal/entrypoint/shims.go`) hands `ServerRefreshSpecs` to every `npm`, `native`, and
+  `source` (`packdecl.InstallKindSource`) launcher except `serverBins` (while `brewTapLauncher` in
+  `internal/entrypoint/brewlauncher.go` accepts only `*packdecl.Install` and `[]string`, emits no
+  `SERVERS_ENABLED`, and never invokes `refresh-servers`, and bound private HTTP clients return
+  early via `privateClientLauncher` in `internal/entrypoint/privateclients.go`). On the subprocess
+  path, `runServerInstall` and `runServerView` (`internal/entrypoint/serverrefresh.go`) run `npm`
+  with `os.Environ()` plus `YOLO_BYPASS_SHIMS=1` without setting `NPM_CONFIG_PREFIX` from
+  `Env.NpmPrefix` (so under `macos-user` / `seatbelt-self`'s `env -i`, where `native` and `source`
+  launchers do not export `NPM_CONFIG_PREFIX`, `npm install -g` falls back to Node's read-only
+  nix-store prefix). Under [`PD-D1`](rulings.md#PD-D1):
+  - **MCP-consumer trigger narrowing (replaces warning-on-unrelated-failure):** only `npm`,
+    `native`, and `source` launchers for packs that declare at least one config surface consuming
+    `ctx.mcp_servers` (probed generically via `surfaceConsumesMCP` in
+    `internal/entrypoint/hostrender.go`, with no agent registry or tool-name switch in core, and
+    still excluding `serverBins`) receive `ServerRefreshSpecs` (`SERVERS_ENABLED=1`). Non-MCP
+    `npm`, `native`, and `source` launchers (such as `muse-code`'s `muse`, `omp`'s `oh-omp`, or a
+    user CLI pack such as `flapboard`) bake `SERVERS_ENABLED=0` and never invoke
+    `yolo internal refresh-servers`. Launching an unrelated program is therefore isolated from any
+    failing MCP server update: it neither blocks nor emits a server-update warning, because no
+    server update is attempted. `brewTapLauncher` and `privateClientLauncher` remain unchanged,
+    already omitting server refresh.
+  - **MCP-consuming launchers retain [`PD-NF1`](rulings.md#PD-NF1) refusal (warning-only downgrade
+    rejected):** when an MCP-consuming launcher refreshes a stale MCP server and installing a newer
+    version fails, `RefreshServers` continues to return `*ServerUpdateRefusal` and the launcher
+    continues to exit `UpdateRefusedStatus` (75) with `YOLO_USE_INSTALLED` recovery hatches,
+    preserving standing owner ruling [`PD-NF1`](rulings.md#PD-NF1). Degrading failed newer-version
+    server installs to a warning-only fallback is rejected because it collides with
+    [`PD-NF1`](rulings.md#PD-NF1); the replacement requirement is trigger isolation
+    (`SERVERS_ENABLED=0`, no refresh attempt) for non-MCP launchers paired with
+    [`PD-NF1`](rulings.md#PD-NF1) refusal for MCP-consuming launchers.
+  - **Explicit guest npm prefix on `refresh-servers` subprocesses:** `runServerInstall` and
+    `runServerView` (`internal/entrypoint/serverrefresh.go`) explicitly wire the subprocess
+    environment from `os.Environ()` with `NPM_CONFIG_PREFIX` set from `Env.NpmPrefix` (defaulting
+    to `filepath.Join(Env.Home, ".npm-global")` when empty, and stripping any inherited or
+    conflicting `NPM_CONFIG_PREFIX` / `npm_config_prefix` entries), `HOME` set from `Env.Home` when
+    non-empty, `NPM_CONFIG_CACHE` defaulting to `filepath.Join(Env.Home, ".cache", "npm")` when
+    unset or empty (stripping conflicting empty `npm_config_cache`), and `YOLO_BYPASS_SHIMS=1`
+    preserved; `runRefreshServers` (`internal/cli/refreshservers.go`) treats an inherited empty
+    `NPM_CONFIG_PREFIX` as unset so `--home` resolves to `<home>/.npm-global`.
+  - **Test fixtures and regression pins:** synthetic test fixtures expecting `SERVERS_ENABLED=1`
+    (such as `writePackWithServerAgent` in `internal/entrypoint/serverrefresh_test.go`) declare an
+    MCP-consuming config surface and `derive.lua`, paired with a non-MCP `[[program]]` fixture
+    pinning `SERVERS_ENABLED=0` and a regression test pinning `NPM_CONFIG_PREFIX` / `HOME` /
+    `NPM_CONFIG_CACHE` on the `refresh-servers` subprocess path.
 
 ---
 
