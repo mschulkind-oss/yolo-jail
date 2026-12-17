@@ -291,6 +291,14 @@ An operator verifies the shipped system end to end against a local synthetic Str
    - **B — Explicit queue submission only.** Normal MCP tool calls stay synchronous or denied; the agent explicitly calls the generic queue CLI/doorway to submit, inspect, edit, withdraw, or read results. Upstream tool schemas stay untouched, at the cost of agents having to know to use the queue surface.
    - **C — Inject queue tools into every proxied MCP server.** The host proxy appends queue-control tools to each server's tool list. Agents stay purely in MCP, at the cost of polluting every server's namespace with duplicate tools.
 
+   **Engineering effort & agent coverage:**
+
+   | Option | Engineering effort | Agent coverage |
+   | :--- | :--- | :--- |
+   | **A** (Host policy `queue` + `yolo mcp-queue` CLI) | **Medium** — adds `queue` verdict to `internal/mcpproxy` policy + synthetic `{status: "queued", request_id, revision}` MCP tool-result envelope, plus the shared `mcp-queue` doorway/CLI (which B also needs). | **All agents automatically for submission** (Claude Code, Pi, Copilot, Codex, OpenCode — any client speaking MCP through yolo's host MCP proxy, with zero agent-specific code or retraining); any agent with shell access uses `yolo mcp-queue` to check results, edit, or withdraw. |
+   | **B** (Explicit `yolo mcp-queue` CLI only) | **Small** — no `mcpproxy` policy/envelope interception; builds only the `mcp-queue` broker/CLI, store, and host executor. | **Shell-capable agents only, opt-in** (Claude Code, Pi, Copilot, Codex, OpenCode when prompted/briefed to run `yolo mcp-queue submit`); agents that call MCP tools directly cannot be transparently deferred by host policy — they either execute synchronously or get denied. |
+   | **C** (Inject synthetic queue tools into every proxied MCP server) | **Medium-high** — rewrites `tools/list` responses, handles name collisions across servers, and intercepts synthetic `tools/call` routing inside `internal/mcpproxy` in addition to the queue backend. | **All MCP-capable agents** (Claude Code, Pi, Copilot, Codex, OpenCode), including hypothetical non-shell MCP clients, at the cost of multiplying every server's tool catalog by 4–5 synthetic tools and still needing a `queue` policy verdict if host-enforced deferral on normal writes is wanted. |
+
    <!-- vantage: question id=OQ-QMA1 leaning="A (Host policy queueing plus one queue control surface) — lets host policy enforce deferred review on writes automatically while keeping management in one clean surface." -->
 
    _Leaning:_ A (Host policy queueing plus one queue control surface) — lets host policy enforce deferred review on writes automatically while keeping management in one clean surface.

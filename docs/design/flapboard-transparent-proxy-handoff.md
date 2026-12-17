@@ -1,19 +1,16 @@
 ---
 title: "Transparent Flapboard proxy: measured support and remaining integration"
 date: 2026-12-16
-status: draft
+status: accepted
 stage: DESIGN
-next: "Rule OQ-FBP1 (binding scope), OQ-FBP2 (grant and header representation), and OQ-FBP3 (canonical project identifier) with the owner and Flapboard; keep Git grants independent"
+next: "Hand off paired <project>:<role> valued-grant validation and external Flapboard pack adoption; keep Git grants independent"
 tags: [design, loopholes, http-proxy, identity, flapboard]
-summary: "Local authenticated client delivery is implemented; service-neutral project/role binding design awaits owner rulings on OQ-FBP1 through OQ-FBP3, replacing the reopened jail-attribution prototype."
+summary: "Local authenticated client delivery is implemented; service-neutral project/role binding rulings (OQ-FBP1 through OQ-FBP3) are settled on workspace-scoped paired <project>:<role> valued grants using Flapboard project slugs."
 vantage:
   status-chip: true
 design-audit:
   content-sha256: "54af4002fd519ad2635425d95520daed68d1d47565aa1bd17af8acab0b303cd0"
-  open-oqs:
-    - OQ-FBP1
-    - OQ-FBP2
-    - OQ-FBP3
+  open-oqs: []
 ---
 
 # Transparent Flapboard proxy
@@ -30,7 +27,7 @@ witness was performed. External pack adoption and upstream identity support rema
 > must replace the reopened jail-attribution prototype with service-neutral approved
 > `(project, role)` bindings that keep Git and Flapboard grants independent.
 
-**Needs your ruling:** [OQ-FBP1](#OQ-FBP1), [OQ-FBP2](#OQ-FBP2), [OQ-FBP3](#OQ-FBP3).
+**Needs your ruling:** None — [OQ-FBP1](#OQ-FBP1), [OQ-FBP2](#OQ-FBP2), and [OQ-FBP3](#OQ-FBP3) are settled in the [Decision Ledger](#decision-ledger).
 
 **Reads with:** [`flapboard-auth-loophole-and-setup-scoped-env.md`](flapboard-auth-loophole-and-setup-scoped-env.md)
 (Part 1 service-agnostic proxy boundary and Part 2 setup-scoped `[env]`),
@@ -48,9 +45,10 @@ transport proof (`330287fb0`). Flapboard should understand approved project/role
 not jail machinery. Repository discovery may suggest names, but Git and Flapboard grants remain
 independent; Git privileges are not exported in the first version. The earlier jail-metadata
 contract below is retained as a transport test model, not the approved project-authority
-design. Project/role scope, naming and approval bindings await rulings on
-[OQ-FBP1](#OQ-FBP1), [OQ-FBP2](#OQ-FBP2), and [OQ-FBP3](#OQ-FBP3). This does not reopen
-ordinary URL/token delivery or authorize policy-engine implementation here.
+design. Project/role scope, naming and approval bindings are now settled by
+[OQ-FBP1](#OQ-FBP1), [OQ-FBP2](#OQ-FBP2), and [OQ-FBP3](#OQ-FBP3): workspace-scoped grants
+carrying paired `<project>:<role>` valued-grant entries named by Flapboard project slug. This
+does not reopen ordinary URL/token delivery or authorize policy-engine implementation here.
 
 ## Settled behavior
 
@@ -193,9 +191,21 @@ source-callsite evidence, not a native Mac or real rootless-network observation.
 
 ## Proposed service-neutral project and role bindings
 
-This section proposes the design boundary for approved `(project, role)` bindings so the owner
-and Flapboard maintainers can settle [OQ-FBP1](#OQ-FBP1), [OQ-FBP2](#OQ-FBP2), and
-[OQ-FBP3](#OQ-FBP3) without reopening local transport delivery (`FBP-D1`).
+This section specifies the settled design boundary for approved `(project, role)` bindings
+([OQ-FBP1](#OQ-FBP1), [OQ-FBP2](#OQ-FBP2), [OQ-FBP3](#OQ-FBP3)) without reopening local
+transport delivery (`FBP-D1`):
+
+- **Workspace-scoped grants ([OQ-FBP1](#OQ-FBP1)).** One approved `(project, role)` set per
+  workspace at the existing two-layer approval gate (`[allow.<pack>]` ceiling intersected with
+  `[requests.<pack>]`); `yolo host` keeps direct host auth. Session narrowing can layer on later
+  without changing this schema.
+- **Paired `<project>:<role>` valued grant ([OQ-FBP2](#OQ-FBP2)).** Bindings are stored as
+  paired `<project>:<role>` strings in an existing valued grant (`Valued = true`) and forwarded
+  via `{grant.<kind>}` into a pack-configured assertion header — preserving per-project role
+  isolation with pair grammar validation and no core policy engine or map-valued grant model.
+- **Flapboard project slug ([OQ-FBP3](#OQ-FBP3)).** The `<project>` half names Flapboard's
+  project slug (for example `yolo-jail`), keeping approval prompts readable and independent of
+  Git host/org layout; local repo discovery may suggest a slug only during request authoring.
 
 ### Invariants and ownership
 
@@ -247,81 +257,17 @@ and Flapboard maintainers can settle [OQ-FBP1](#OQ-FBP1), [OQ-FBP2](#OQ-FBP2), a
   ([`internal/httpauthproxy/proxy.go`](../../internal/httpauthproxy/proxy.go)) already expands
   `{grant.<kind>}` as comma-joined granted values (and `{grants}` as sorted granted kind names)
   after stripping all incoming auth, reserved, stripped, and injection-target headers.
-- Which core change (if any) is needed depends on [OQ-FBP1](#OQ-FBP1) and
-  [OQ-FBP2](#OQ-FBP2): Option A of [OQ-FBP2](#OQ-FBP2) reuses valued grants and `{grant.<kind>}`
-  with pair grammar validation, whereas Option B adds a first-class map-valued grant kind.
+- Under [OQ-FBP1](#OQ-FBP1) and [OQ-FBP2](#OQ-FBP2), core reuses existing valued grants and
+  `{grant.<kind>}` expansion with `<project>:<role>` pair grammar validation; no map-valued
+  grant kind or per-request policy engine is added to core.
 
-### Open Questions
+## Decision Ledger
 
-1. <a id="OQ-FBP1"></a>💬 **OQ-FBP1: At what scope should approved `(project, role)` bindings be granted?**
-
-   You work in `~/code/payments` with an interactive build jail and a triage run. You start both
-   confined launches under your `[allow.<pack>]` ceiling. Today, loophole grants apply
-   workspace-wide, so every launch there shares one grant set. Choosing a finer scope trades
-   approval simplicity against giving concurrent sessions different Flapboard roles.
-
-   - **A: Workspace-scoped grants.** One approved `(project, role)` set per workspace at the
-     existing gate; `yolo host` keeps direct host auth.
-   - **B: Workspace ceiling with per-session narrowing.** The workspace holds the ceiling; a
-     launch narrows to a strict subset without re-prompting.
-   - **C: Setup-scoped grants.** Separate `(project, role)` grants approved per setup or
-     confinement class.
-
-   <!-- vantage: question id=OQ-FBP1 leaning="A (Workspace-scoped grants): reuses the existing two-layer workspace approval gate without adding session-narrowing flags or a per-setup grant store; session narrowing can layer on later." -->
-
-   _Leaning:_ A (Workspace-scoped grants): reuses the existing two-layer workspace approval gate
-   without adding session-narrowing flags or a per-setup grant store; session narrowing can layer
-   on later.
-
-   **Answer:**
-   > _(empty: fill in when decided)_
-
-2. <a id="OQ-FBP2"></a>💬 **OQ-FBP2: How should Yolo store and forward `(project, role)` bindings?**
-
-   You maintain a workspace needing concurrent `payments:writer` and `platform:reader` access.
-   You configure those approvals so the host proxy forwards them upstream. Today,
-   `loopholedecl.Grant` stores flat string lists that `httpauthproxy` joins via `{grant.<kind>}`
-   into one header. Keeping roles bound to each project leaves a choice of grant schema and
-   proxy enforcement.
-
-   - **A: Paired `<project>:<role>` valued grant.** Store pairs in a valued grant and inject
-     `{grant.<kind>}` into a pack header; no core policy engine.
-   - **B: First-class map-valued grant.** Add a typed `project = role` grant kind to
-     `loopholedecl` with structured header output in `httpauthproxy`.
-   - **C: Per-request proxy enforcement.** Match each request's target project against host
-     bindings in `httpauthproxy` before forwarding one pair.
-
-   <!-- vantage: question id=OQ-FBP2 leaning="A (Paired <project>:<role> valued grant): preserves per-project role isolation using existing valued grants and {grant.<kind>} injection without adding a policy engine or new grant value model in core." -->
-
-   _Leaning:_ A (Paired `<project>:<role>` valued grant): preserves per-project role isolation
-   using existing valued grants and `{grant.<kind>}` injection without adding a policy engine or
-   new grant value model in core.
-
-   **Answer:**
-   > _(empty: fill in when decided)_
-
-3. <a id="OQ-FBP3"></a>💬 **OQ-FBP3: What canonical project identifier should approved bindings name?**
-
-   You have `~/code/yolo-jail` with a matching Flapboard project. You run `yolo request` for
-   Flapboard bindings while keeping Git grants independent. Today, repo discovery can suggest a
-   name, but no canonical project key is agreed. Choosing the format trades gate readability
-   against rename and cross-org safety.
-
-   - **A: Flapboard project slug.** Bindings name Flapboard's slug (e.g., `yolo-jail`); repo
-     discovery suggests a name only during request authoring.
-   - **B: Repository-qualified `owner/repo` key.** Bindings use normalized `owner/repo` keys so
-     multi-org projects never collide on short names.
-   - **C: Opaque Flapboard project ID.** Bindings carry Flapboard's immutable UUID/ULID,
-     surviving renames but harder to read at the gate.
-
-   <!-- vantage: question id=OQ-FBP3 leaning="A (Flapboard project slug): stays readable at the approval gate, matches Flapboard's existing project tokens, and keeps Flapboard identity independent of Git host/org layout." -->
-
-   _Leaning:_ A (Flapboard project slug): stays readable at the approval gate, matches
-   Flapboard's existing project tokens, and keeps Flapboard identity independent of Git host/org
-   layout.
-
-   **Answer:**
-   > _(empty: fill in when decided)_
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-FBP1"></a>[`OQ-FBP1`](#OQ-FBP1) | **A — Workspace-scoped grants.** One approved `(project, role)` set per workspace at the existing two-layer workspace approval gate (`[allow.<pack>]` + `[requests.<pack>]`); `yolo host` keeps direct host auth; session narrowing can layer on later. | 2026-12-17 | [Service-neutral project/role binding design](#invariants-and-ownership) | — (pack adoption & pair validation unbuilt) |
+| <a id="OQ-FBP2"></a>[`OQ-FBP2`](#OQ-FBP2) | **A — Paired `<project>:<role>` valued grant.** Store `<project>:<role>` pairs in a valued grant and inject `{grant.<kind>}` into a pack header, preserving per-project role isolation without adding a policy engine or map-valued grant model in core. | 2026-12-17 | [Service-neutral project/role binding design](#invariants-and-ownership) | — (pair grammar validation & pack adoption unbuilt) |
+| <a id="OQ-FBP3"></a>[`OQ-FBP3`](#OQ-FBP3) | **A — Flapboard project slug.** Bindings name Flapboard's project slug (e.g. `yolo-jail`); repo discovery suggests a name only during request authoring, keeping Flapboard identity independent of Git host/org layout. | 2026-12-17 | [Service-neutral project/role binding design](#invariants-and-ownership) | — (external pack adoption & upstream receiver unbuilt) |
 
 <a id="agreed-upstream-metadata-v1-not-implemented-upstream"></a>
 
