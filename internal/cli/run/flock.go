@@ -1,16 +1,33 @@
 package run
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
+
+// holderRecord is the JSON record a launch writes into its workspace lock file once it holds the
+// flock. Another yolo that finds the lock taken reads it to name who it is waiting for.
+type holderRecord struct {
+	PID       int       `json:"pid"`
+	Command   string    `json:"command"`
+	Phase     string    `json:"phase"`
+	TTY       string    `json:"tty"`
+	StartedAt time.Time `json:"started_at"`
+}
+
+// defaultLockPhase is the phase a holder records until it says otherwise (SetPhase).
+const defaultLockPhase = "launching"
 
 // workspaceLock is a held exclusive flock on a lock file (the per-workspace race
 // guard). Close releases the lock + closes the fd (idempotent, and safe to call from two
@@ -27,6 +44,9 @@ type workspaceLock struct {
 	// a launch took for the legacy home's decision (holdHomeLock) rides on its launch lock, so
 	// every release of the launch lock that is not a hand-over to a keeper lets it go too.
 	companion *workspaceLock
+	// holder is the record written to the lock file on acquisition; nil on a lock that was
+	// handed off or never took the flock (warn-and-proceed), so SetPhase has nothing to update.
+	holder *holderRecord
 }
 
 // lockNotices are the two console seams acquireWorkspaceLock speaks through.
@@ -71,38 +91,185 @@ type lockNotices struct {
 // safety property worth refusing a launch over.
 //
 // warn/waiting are the two seams (see lockNotices); either may be nil.
+//
+// THE FILE IS NEVER TRUNCATED BEFORE THE FLOCK IS HELD: opening with O_TRUNC would erase the
+// current holder's record while that holder still runs. The holder record is written only after
+// the acquire succeeds (writeHolder), so a waiter reads the live holder's details, not a blank.
 func acquireWorkspaceLock(lockPath, workspace string, notices lockNotices) (*workspaceLock, error) {
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, err
 	}
 	fd := int(f.Fd())
 
+	taken := false
 	err = flockSyscall(fd, syscall.LOCK_EX|syscall.LOCK_NB)
 	if err == nil {
-		return &workspaceLock{f: f}, nil
-	}
-	// EAGAIN and EWOULDBLOCK are the same errno on every platform this builds
-	// for; both are named because that equality is a platform fact, not an API
-	// promise, and a port that split them must not lose the notice.
-	if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
+		taken = true
+	} else if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
+		// EAGAIN and EWOULDBLOCK are the same errno on every platform this builds
+		// for; both are named because that equality is a platform fact, not an API
+		// promise, and a port that split them must not lose the notice.
 		if notices.waiting != nil {
-			notices.waiting(fmt.Sprintf(
-				"Waiting for concurrent jail launch in workspace %s (lock %s)...",
-				workspace, filepath.Base(lockPath)))
+			h, ok := readLockHolder(lockPath)
+			notices.waiting(contentionNotice(workspace, lockPath, h, ok, time.Now()))
 		}
 	}
 	// Fall through to the blocking acquire on a non-contention error too: the NB
 	// attempt is an INFORMATIONAL probe, and treating an unexpected errno from it
 	// as fatal-to-locking would drop a guard the old code still took. Only a
 	// failure of the blocking call itself means the lock was not obtained.
-	if err := flockSyscall(fd, syscall.LOCK_EX); err != nil {
-		if notices.warn != nil {
-			notices.warn("could not acquire workspace lock (" + err.Error() +
-				"); race protection disabled")
+	if !taken {
+		if err := flockSyscall(fd, syscall.LOCK_EX); err != nil {
+			if notices.warn != nil {
+				notices.warn("could not acquire workspace lock (" + err.Error() +
+					"); race protection disabled")
+			}
+			return &workspaceLock{f: f}, nil
 		}
 	}
-	return &workspaceLock{f: f}, nil
+	l := &workspaceLock{f: f}
+	h := newLockHolder(defaultLockPhase)
+	if err := l.writeHolder(h); err == nil {
+		l.holder = &h
+	}
+	return l, nil
+}
+
+// newLockHolder is the record this process writes for a lock it has just taken.
+func newLockHolder(phase string) holderRecord {
+	return holderRecord{
+		PID:       os.Getpid(),
+		Command:   strings.Join(os.Args, " "),
+		Phase:     phase,
+		TTY:       holderTTY(),
+		StartedAt: time.Now().UTC(),
+	}
+}
+
+// holderTTY names the terminal this process talks to, for the contention notice: the device
+// path where the OS exposes it, "a terminal" where it does not, and "none" when stdin is not one.
+func holderTTY() string {
+	fi, err := os.Stdin.Stat()
+	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return "none"
+	}
+	if target, err := os.Readlink("/proc/self/fd/0"); err == nil && strings.HasPrefix(target, "/dev/") {
+		return target
+	}
+	return "a terminal"
+}
+
+// writeHolder replaces the lock file's contents with h. Only ever called while the flock is held.
+func (l *workspaceLock) writeHolder(h holderRecord) error {
+	data, err := json.Marshal(h)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	if err := l.f.Truncate(0); err != nil {
+		return err
+	}
+	_, err = l.f.WriteAt(data, 0)
+	return err
+}
+
+// SetPhase records what this holder is doing now (for example "waiting for approval prompt") so a
+// waiting yolo can say so. It does nothing on a lock that is closed or was never taken.
+func (l *workspaceLock) SetPhase(phase string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed || l.holder == nil {
+		return
+	}
+	h := *l.holder
+	h.Phase = phase
+	if err := l.writeHolder(h); err == nil {
+		l.holder = &h
+	}
+}
+
+// readLockHolder reads the holder record in lockPath. ok is false when there is none yet, which is
+// the window between a holder's acquire and its first write, or a file a yolo did not write.
+func readLockHolder(lockPath string) (holderRecord, bool) {
+	data, err := os.ReadFile(lockPath)
+	if err != nil {
+		return holderRecord{}, false
+	}
+	var h holderRecord
+	if err := json.Unmarshal(data, &h); err != nil || h.PID == 0 {
+		return holderRecord{}, false
+	}
+	return h, true
+}
+
+// contentionNotice is the Happy-Path waiting notice: who holds the lock, for how long, and the one
+// thing to do about it. The first line keeps the wording a waiting user is told by name.
+func contentionNotice(workspace, lockPath string, h holderRecord, ok bool, now time.Time) string {
+	head := fmt.Sprintf("Waiting for concurrent jail launch in workspace %s (lock %s)...",
+		workspace, filepath.Base(lockPath))
+	return head + "\n" + holderDetail(h, ok, now)
+}
+
+// holderDetail is the indented account of a lock holder: who it is, what it is doing, for how
+// long, and the next step. ok is false when the holder has not recorded itself yet.
+func holderDetail(h holderRecord, ok bool, now time.Time) string {
+	if !ok {
+		return "  The holder has not recorded its details yet. Run `yolo stop` in this " +
+			"workspace to see it, or wait; the launch continues when it finishes."
+	}
+	age := now.Sub(h.StartedAt).Round(time.Second)
+	if age < 0 {
+		age = 0
+	}
+	phase := h.Phase
+	if phase == "" {
+		phase = "unknown"
+	}
+	tty := h.TTY
+	if tty == "" {
+		tty = "none"
+	}
+	return fmt.Sprintf("  Holder: pid %d, command %s\n  Phase: %s; TTY: %s; running for %s\n"+
+		"  Next: switch to that terminal to approve or cancel it there, or run `kill %d` to end it.",
+		h.PID, richtext.Escape(h.Command), richtext.Escape(phase), richtext.Escape(tty),
+		age, h.PID)
+}
+
+// probeWorkspaceLockHolder asks, without blocking and without creating the file, whether lockPath is
+// held right now. When it is, it returns the holder's record (ok as readLockHolder). A probe that
+// takes the flock releases it at once.
+func probeWorkspaceLockHolder(lockPath string) (h holderRecord, held, ok bool) {
+	f, err := os.Open(lockPath)
+	if err != nil {
+		return holderRecord{}, false, false
+	}
+	defer f.Close()
+	fd := int(f.Fd())
+	if err := flockSyscall(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
+			h, ok = readLockHolder(lockPath)
+			return h, true, ok
+		}
+		return holderRecord{}, false, false
+	}
+	_ = flockSyscall(fd, syscall.LOCK_UN)
+	return holderRecord{}, false, false
+}
+
+// ProbeLaunchLockHolder is yolo stop's look at a workspace with no running jail: when a launch or an
+// apply holds cname's workspace lock, it returns the lines that name the holder (PID, command,
+// phase, TTY, age, next step) and true. A parked approval prompt in another terminal shows here.
+func ProbeLaunchLockHolder(cname string) (string, bool) {
+	h, held, ok := probeWorkspaceLockHolder(launchLockPath(cname))
+	if !held {
+		return "", false
+	}
+	return "A launch or apply holds this workspace's lock (" + filepath.Base(launchLockPath(cname)) +
+		"):\n" + holderDetail(h, ok, time.Now()), true
 }
 
 // flockSyscall is syscall.Flock behind a package var so the error path above —

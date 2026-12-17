@@ -365,6 +365,9 @@ func stopSetupJailHolding(stdout, stderr io.Writer, ws string, s setup.Setup, rt
 }
 
 // stopJailNameFor is run.JailNameFor, outside the functions whose runner parameter is named run.
+// probeLaunchLockHolder is run.ProbeLaunchLockHolder for a caller whose parameter is named run.
+func probeLaunchLockHolder(cname string) (string, bool) { return run.ProbeLaunchLockHolder(cname) }
+
 func stopJailNameFor(ws string, s setup.Setup) string { return run.JailNameFor(ws, s) }
 
 // stopLegacyJailKnown and stopSetupJailKnown are run.JailKnown behind vars, for the tests: is
@@ -482,6 +485,12 @@ func stopJailEndedHolding(stdout, stderr io.Writer, ws, cname, rt string,
 		case exists:
 			lrc := endLeftoverJail(stdout, stderr, rt, cname, state, force, run, p)
 			return lrc, lrc == 0
+		}
+		// A launch or apply parked on this workspace's lock (an approval prompt left open in another
+		// terminal) holds no container, so the stop would otherwise say nothing about it. The probe
+		// does not wait, and it is printed here rather than held back, because it is a fact of its own.
+		if holder, held := probeLaunchLockHolder(cname); held {
+			fmt.Fprintln(stdout, holder)
 		}
 		line := fmt.Sprintf("No jail running for this workspace (%s).\n", cname)
 		if noJail != nil {

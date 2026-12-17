@@ -272,3 +272,48 @@ func TestStopGraceIsTwoSecondsAndForceIsZero(t *testing.T) {
 		}
 	}
 }
+
+// TestAStopWithNoJailReportsAParkedLockHolder pins the call site: a stop that finds no running jail
+// probes the workspace's launch lock without blocking and names an active holder (PID, command,
+// phase, TTY, the next step), so a launch or apply parked in another terminal is visible at once.
+// With no holder, the stop says only that no jail is running.
+func TestAStopWithNoJailReportsAParkedLockHolder(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cname := runtime.FromWorkspace("/ws")
+	noJail := func(s *stopRun) *stopRun {
+		s.stats = []string{"false\n", "!Error: no such container"}
+		return s
+	}
+
+	t.Run("a held lock is named, with the way to end it", func(t *testing.T) {
+		release := run.AcquireWorkspaceLockFor("/ws", cname, nil, nil)
+		defer release()
+		var out, errb bytes.Buffer
+		s := noJail(&stopRun{})
+		if rc := stopJail(&out, &errb, "/ws", cname, "podman", s.run, nil, false); rc != 0 {
+			t.Fatalf("rc=%d, stderr:\n%s", rc, errb.String())
+		}
+		pid := strconv.Itoa(os.Getpid())
+		for _, want := range []string{"holds this workspace's lock", "pid " + pid, "kill " + pid, "No jail running"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("stop with a parked holder lacks %q:\n%s", want, out.String())
+			}
+		}
+	})
+
+	t.Run("a free lock reports nothing extra", func(t *testing.T) {
+		release := run.AcquireWorkspaceLockFor("/ws", cname, nil, nil)
+		release()
+		var out, errb bytes.Buffer
+		s := noJail(&stopRun{})
+		if rc := stopJail(&out, &errb, "/ws", cname, "podman", s.run, nil, false); rc != 0 {
+			t.Fatalf("rc=%d, stderr:\n%s", rc, errb.String())
+		}
+		if strings.Contains(out.String(), "holds this workspace's lock") {
+			t.Errorf("a released lock was reported as held:\n%s", out.String())
+		}
+		if !strings.Contains(out.String(), "No jail running") {
+			t.Errorf("the no-op must say so:\n%s", out.String())
+		}
+	})
+}
