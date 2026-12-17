@@ -1570,6 +1570,12 @@ non-TTY and CI output and the no-quiet-mode disclosure.
   repository passed `yolo check --no-build` but broke broker authority and approvals. Make the
   readable-declaration key unique per selected pack, run that authority projection inside `yolo check`,
   and make launch and approval report the real duplicate-name refusal instead of `selection unknown`.
+- **Approval colors and skipped optional mounts:** The config approval block colors line headers by
+  substring (`[1] added mounts`, `[1] sets to`), leaving the actual changed mount values uncolored, and
+  renders newly added mount lists as one long run-on line. The live-apply plan also silently drops
+  optional mounts whose host source does not exist, so the block appears to approve four paths while
+  only one is applied. Highlight changed values semantically, render changed mounts readably, and name
+  skipped optional sources and reasons.
 
 ### <a id="verification-cost"></a> Measure verification cost before replacing the reader map
 
