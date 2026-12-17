@@ -16,7 +16,7 @@ import (
 // TestComposeGitconfig pins the rendered INI: [user] with name/email (each
 // omitted when empty) and [core] excludesFile when the gitignore is present.
 func TestComposeGitconfig(t *testing.T) {
-	got := composeGitconfig("Ada Lovelace", "ada@example.com", "/home/agent/.config/git/ignore")
+	got := composeGitconfig("Ada Lovelace", "ada@example.com", "/home/agent/.config/git/ignore", false)
 	for _, want := range []string{
 		"[user]\n",
 		"\tname = Ada Lovelace\n",
@@ -33,7 +33,7 @@ func TestComposeGitconfig(t *testing.T) {
 // TestComposeGitconfigOmitsEmpty: an empty email drops the email line but keeps
 // name; no gitignore drops the [core] section entirely.
 func TestComposeGitconfigOmitsEmpty(t *testing.T) {
-	got := composeGitconfig("Ada", "", "")
+	got := composeGitconfig("Ada", "", "", false)
 	if !strings.Contains(got, "\tname = Ada\n") {
 		t.Errorf("want name line, got:\n%s", got)
 	}
@@ -328,7 +328,7 @@ func TestGitIdentityMountStaleClearedEmail(t *testing.T) {
 // FIRST: git applies includes in file order with last-definition-wins, so yolo's
 // [user] identity has to be emitted AFTER it to stay authoritative.
 func TestComposeGitconfigIncludesWritableSiblingFirst(t *testing.T) {
-	got := composeGitconfig("Ada", "ada@example.com", "/home/agent/.config/git/ignore")
+	got := composeGitconfig("Ada", "ada@example.com", "/home/agent/.config/git/ignore", false)
 
 	if !strings.Contains(got, gitLocalConfigInJail) {
 		t.Errorf("composed gitconfig does not include the writable sibling:\n%s", got)
