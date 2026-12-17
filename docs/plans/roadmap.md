@@ -30,7 +30,7 @@ subscription model discovery, coworker external-tool and connector filtering, re
 proxy/doorway slices, remaining macOS non-VM and startup perf follow-ups, storage tiering/session-history
 isolation, and zero-restart live operation.
 
-1. [Goldfish host-command checker and heuristic loophole discovery (`HCH-D1`–`HCH-D8`)](../design/host-command-checker.md) — `DECIDED` (designer decisions from 2026-12-17, reversible by the owner; ready to build via the three queue hand-off items in [§7 Queue hand-off](../design/host-command-checker.md#7-queue-hand-off)).
+1. [Goldfish host-command checker and heuristic loophole discovery (`HCH-D1`–`HCH-D8`)](../design/host-command-checker.md) — `DECIDED` (designer decisions from 2026-12-17, reversible by the owner; ready to build via the three queue hand-off items in [§7 Queue hand-off](../design/host-command-checker.md#7-queue-hand-off) and [the companion implementation plan](../design/host-command-checker-plan.md)).
    Whenever an in-jail agent wants the human to run a command line on the host, steer it (via a short
    Goldfish briefing line pointing to the live CLI) through `yolo host-run check` (shared with enriched
    in-jail `yolo host-run` and a non-broker pointer in `yolo access`) so it both emits the exact
