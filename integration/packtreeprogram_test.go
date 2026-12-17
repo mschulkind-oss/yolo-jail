@@ -256,7 +256,11 @@ func TestPackTreeProgramUsesThePrebuiltWithoutSources(t *testing.T) {
 	if !strings.Contains(out, "prebuilt-ran") {
 		t.Errorf("the jail did not run the prebuilt artifact")
 	}
-	if strings.Count(out, line) != 1 || !strings.Contains(out, "verified, "+url) {
+	if run, host := countPrebuiltDisclosures(out, line); run != 1 || host != wantHostFloorDisclosures() {
+		t.Errorf("the launch said %d run-surface and %d host-floor times (%q), want 1 and %d",
+			run, host, line, wantHostFloorDisclosures())
+	}
+	if !strings.Contains(out, "verified, "+url) {
 		t.Errorf("the launch did not say once that it used the prebuilt and the sha256 it verified (%q)", line)
 	}
 	if strings.Contains(out, "program builds") || strings.Contains(out, "built program") {
@@ -270,7 +274,8 @@ func TestPackTreeProgramUsesThePrebuiltWithoutSources(t *testing.T) {
 	}
 
 	out = launch("the second launch")
-	if !strings.Contains(out, "prebuilt-ran") || strings.Count(out, line) != 1 {
+	if run, host := countPrebuiltDisclosures(out, line); !strings.Contains(out, "prebuilt-ran") || run != 1 ||
+		host != wantHostFloorDisclosures() {
 		t.Errorf("the second launch did not run the prebuilt and say its line")
 	}
 	if n := hits.Load(); n != 1 {
@@ -342,10 +347,43 @@ func TestPackTreeProgramUsesThePrebuiltOverItsSourceOnlyWithTheOptIn(t *testing.
 	}
 	line := pbBin + ": prebuilt artifact from pack " + pbPack + " (programs.overrides." + pbBin +
 		".prebuilt is set) — sha256 " + digest[:12]
-	if strings.Count(out, line) != 1 {
-		t.Errorf("the launch did not say once that the opt-in chose the prebuilt (%q)", line)
+	if run, host := countPrebuiltDisclosures(out, line); run != 1 || host != wantHostFloorDisclosures() {
+		t.Errorf("the launch did not say once that the opt-in chose the prebuilt (%q): run-surface %d, host-floor %d",
+			line, run, host)
 	}
 	if n := hits.Load(); n != 1 {
 		t.Errorf("%d requests for the artifact, want 1", n)
 	}
+}
+
+// hostFloorDisclosurePrefix is the prefix the host-floor copy of a pack-tree disclosure carries
+// (internal/cli/hostfloor.go's Prefix); the run-surface copy carries none.
+const hostFloorDisclosurePrefix = "yolo host: "
+
+// countPrebuiltDisclosures counts the lines of a launch's output that say `line` (the prebuilt
+// disclosure), split by which surface printed them: run (unprefixed, the launch's own line) and
+// host (prefixed "yolo host: ", the host-floor copy). Counting by line prefix rather than in
+// aggregate is what lets the two surfaces be required separately.
+func countPrebuiltDisclosures(out, line string) (run, host int) {
+	for _, l := range strings.Split(out, "\n") {
+		if !strings.Contains(l, line) {
+			continue
+		}
+		if strings.HasPrefix(l, hostFloorDisclosurePrefix) {
+			host++
+		} else {
+			run++
+		}
+	}
+	return run, host
+}
+
+// wantHostFloorDisclosures is how many host-floor copies a launch of this suite prints: the
+// host-shared refresh runs only when YOLO_NO_AUTO_CAPTURE is unset, and the suite sets it unless
+// YOLO_TEST_REAL_PACK_INSTALLS is set (autoCaptureEnvForSuite).
+func wantHostFloorDisclosures() int {
+	if os.Getenv(realPackInstallsEnv) != "" {
+		return 1
+	}
+	return 0
 }
