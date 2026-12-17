@@ -47,8 +47,10 @@ attach, `089fd0111`, 2026-12-03), [LA-S4c](#LA-S4c) (resources through `podman u
 through an in-jail `socat`, 2026-11-12; [LA-D26](#LA-D26)–[LA-D28](#LA-D28)). Grant-declaring
 loopholes joined `yolo config apply` via [`liveapplygrants.go`](../../internal/cli/run/liveapplygrants.go)
 ([`loophole-grants.md`](loophole-grants.md#LG-D7), `LG-D7`). Unbuilt: briefing re-render
-from the effective config rather than the current one ([LA-D7](#LA-D7)) and the macOS Podman Machine
-mount injector (M3). Iced: [LA-S5](#LA-S5) (an in-jail agent requesting an apply through the
+from the effective config rather than the current one ([LA-D7](#LA-D7)), the macOS Podman Machine
+mount injector (M3), and the 2026-12-17 prompt-lock-release revision to [LA-D3](#LA-D3) and
+[LA-D9](#LA-D9) (designer revision from an operator request, reversible by the owner; trunk still
+holds `locks/<cname>.lock` across interactive prompts until that build lands). Iced: [LA-S5](#LA-S5) (an in-jail agent requesting an apply through the
 boundary broker). One open question — whether an attach that does not approve a change still
 delivers session inputs from the current config — stays in the retired design stub
 [`../design/live-config-apply.md`](../design/live-config-apply.md#OQ-LA7-question) (the current build follows
@@ -151,28 +153,28 @@ sequenceDiagram
     participant H as Human (host)
     participant C as yolo config apply
     participant J as Running jail
-    C->>C: take the launch lock (waits behind a launch or attach)
-    C->>J: probe: running? which contract tags? effective config?
-    C->>C: plan = approved-after-gate minus effective, one outcome per change
-    C->>H: the gate's diff and scope block, then the outcome block
+    C->>J: probe (unlocked): running? which contract tags? effective config?
+    C->>C: preview plan = approved-after-gate minus effective, one outcome per change
+    C->>H: the gate's diff and scope block, then the outcome block (unlocked)
     H->>C: y
     C->>C: record approval (all parts, as a launch does)
+    C->>C: take the launch lock (waits behind a launch or attach)
+    C->>J: re-probe and TOCTOU re-check under lock, then re-plan live steps
     loop each live-apply step, in plan order
         C->>J: apply one change
         C->>C: fold it into the effective-config record
     end
-    C->>H: per-change result, exit 0 or 3
     C->>C: release the lock
+    C->>H: per-change result, exit 0 or 3
 ```
 
-1. **Lock.** Take `locks/<cname>.lock` for the whole run, prompt included, as a fresh launch holds
-   it through its own prompt ([LA-D3](#LA-D3)). A concurrent launch or attach prints the existing
-   waiting line.
-2. **Probe** the jail with the tri-state probe a launch uses. *Could not ask* is not *not running*:
+1. **Probe (unlocked).** Probe the jail with the tri-state probe a launch uses, without holding
+   `locks/<cname>.lock` ([LA-D3](#LA-D3), revised 2026-12-17, designer decision from an operator
+   request, reversible by the owner; pending build on trunk). *Could not ask* is not *not running*:
    - Not running: the command behaves as `--record-only` and says the next `yolo` launches with
      the changes, without asking.
    - Could not ask: record only, and name the runtime error.
-3. **Plan** ([`internal/cli/run/liveapplyplan.go`](../../internal/cli/run/liveapplyplan.go),
+2. **Preview plan** ([`internal/cli/run/liveapplyplan.go`](../../internal/cli/run/liveapplyplan.go),
    [`internal/changetiming/changetiming.go`](../../internal/changetiming/changetiming.go)). The
    change set is the config after this gate minus the effective config, so an approval recorded
    earlier by `yolo check --accept-config-changes` or `--record-only` is applied without a second
@@ -180,22 +182,34 @@ sequenceDiagram
    [Which changes can reach a running jail](#which-changes-can-reach-a-running-jail), narrowed by
    this jail's contract tags, backend, and broker capability ([Old jails and contract tags](#old-jails-and-contract-tags),
    [GitHub scope live](#github-scope-live)).
-4. **Gate.** When the workspace part or the scope differs from the record, call the launch's gate
-   unchanged (`internal/cli/run/preflight.go`). The outcome block prints after the gate's own diff
-   and before its question ([LA-P3](#LA-P3)). Changes coming only from user config are disclosed,
-   not asked about ([OQ-S1](config-safety.md#oq-s1)), with the launch's own disclosure lines.
-5. **Record** on `y`, exactly as a launch does. An `N` records nothing, applies nothing, and exits
-   1 with the gate's decline lines.
-6. **Apply** each live step in order. Every step is idempotent and independent of the others
+3. **Gate (unlocked).** When the workspace part or the scope differs from the record, call the
+   launch's gate unchanged (`internal/cli/run/preflight.go`) without holding `locks/<cname>.lock`,
+   so an unattended interactive `y/N` prompt never blocks concurrent launches or attaches in the
+   workspace ([LA-D3](#LA-D3)). The outcome block prints after the gate's own diff and before its
+   question ([LA-P3](#LA-P3)). Changes coming only from user config are disclosed, not asked about
+   ([OQ-S1](config-safety.md#oq-s1)), with the launch's own disclosure lines.
+4. **Record** on `y`, exactly as a launch does (unlocked last-writer-wins on the approval record,
+   as `yolo check --accept-config-changes` already does). An `N` records nothing, applies nothing,
+   and exits 1 with the gate's decline lines without taking the launch lock. `--record-only`, or an
+   initial probe that saw no running jail or could not ask the runtime, stops here so no live step
+   runs without having been shown in the preview plan ([LA-P3](#LA-P3)).
+5. **Lock, re-probe, and apply.** Acquire `locks/<cname>.lock` (`holdLaunchLock`, released on
+   return; [LA-D3](#LA-D3)) so a concurrent launch, attach, or apply never interleaves with live
+   mutations. Under the lock, re-probe the running jail and re-verify TOCTOU on the workspace
+   config (`gateReadIsLoaded`): if the jail stopped during the prompt, report `"jail stopped;
+   applies at next launch"` and keep the approval; if the runtime cannot be asked, degrade to
+   record-only naming the error; if the workspace config changed after approval, apply nothing live
+   and advise re-running `yolo config apply`. Otherwise re-plan from the live state under the lock
+   and run each idempotent, independent live step in order
    ([Failure, concurrency and recovery](#failure-concurrency-and-recovery)).
-7. **No briefing re-render here** ([LA-D7](#LA-D7)). A running agent read its briefing when it
+6. **No briefing re-render here** ([LA-D7](#LA-D7)). A running agent read its briefing when it
    started, so rewriting it mid-session tells that agent nothing; every later session's attach
    re-renders briefings and skills right after its own apply. (Settled effective live applies do
    refresh the on-demand mechanics index and host map per
    [`jail-mechanics-skill.md`](jail-mechanics-skill.md#live-config-apply), `JM-D4`.)
-8. **Report and exit.** Exit 0 means nothing is pending. Exit 3 means approved with restart still
-   owed, matching `yolo config drift`'s exit 3. Exit 1 means declined, refused, or failed before
-   the record was written.
+7. **Report and exit.** Release `locks/<cname>.lock`. Exit 0 means nothing is pending. Exit 3 means
+   approved with restart still owed, matching `yolo config drift`'s exit 3. Exit 1 means declined,
+   refused, or failed before the record was written.
 
 **The command never offers to restart the jail** ([OQ-LA5](#OQ-LA5)); it prints `yolo stop`, then
 `yolo`. A restart ends every session of the jail.
@@ -212,9 +226,13 @@ When a human is at the terminal, an attach runs the same gate and apply before i
 - **"A human is there" is the launch gate's own predicate: stdin is a terminal**
   (`Options.IsTTYStdin`, [LA-D13](#LA-D13)). Stdout is deliberately not consulted:
   `claude --print foo > out.txt` has a redirected stdout and a person at stdin.
-- **An interactive attach** runs steps 2 to 8 of [The sequence](#the-sequence) unchanged inside
-  the attach's existing hold of the launch lock, after the contract gate and before the session's
-  exec ([LA-D9](#LA-D9)).
+- **An interactive attach** runs the apply sequence after the contract gate and session count
+  (`holdSessionLock`), and before briefing refresh (`refreshJailBriefings`) and the session's exec
+  ([LA-D9](#LA-D9), revised 2026-12-17, designer decision from an operator request, reversible by
+  the owner; pending build on trunk). When interactive approval is required, the attach releases
+  `locks/<cname>.lock` while blocked on `y/N` input (updating holder `phase` cleanly whenever a
+  lock is held) and re-acquires `locks/<cname>.lock` afterward to re-probe the running jail,
+  re-check TOCTOU on the workspace config, apply live steps, and refresh briefings under the lock.
   - An approval already recorded (by `yolo config apply --record-only` or
     `yolo check --accept-config-changes`) is applied without a second question.
   - **An `N` does not stop the attach** ([LA-D14](#LA-D14)). Nothing is recorded or applied, and
@@ -450,11 +468,15 @@ Implemented in [`internal/brokerscope/live.go`](../../internal/brokerscope/live.
   pending, the record stays invalidated, and subsequent mount steps stop.
 - **Context-bounded broker transactions.** Scope discovery and replacement share the live step's
   deadline; failing to acquire the source lock or read live files keeps the change pending.
-- **Concurrency: one lock, one writer.**
-  - The launch lock (`locks/<cname>.lock`) serializes applies against launches, attaches, and
-    other applies ([LA-D3](#LA-D3)).
-  - `yolo check --accept-config-changes` keeps unlocked last-writer-wins on the approval record
-    (harmless because it writes only a newer approval).
+- **Concurrency: one lock, one writer (never held across interactive prompts).**
+  - The launch lock (`locks/<cname>.lock`) serializes live-apply mutations (post-approval re-probe,
+    TOCTOU re-check, live steps, effective-config fold, and attach briefing refresh) against
+    launches, attaches, and other applies, without holding the exclusive lock while blocked on an
+    interactive `y/N` approval prompt ([LA-D3](#LA-D3), [LA-D9](#LA-D9), revised 2026-12-17;
+    pending build on trunk).
+  - `yolo check --accept-config-changes` (and the unlocked approval-record write before post-prompt
+    lock acquisition in `yolo config apply` and interactive attach) keeps unlocked last-writer-wins
+    on the approval record (harmless because it writes only a newer approval).
   - Scope-file writers (keeper at launch, `yolo config apply` under the launch lock and broker
     transaction) cannot overlap.
   - On `macos-user`, the lock is held only for staging; a session starting during an apply runs
@@ -464,8 +486,9 @@ Implemented in [`internal/brokerscope/live.go`](../../internal/brokerscope/live.
   after `y`. A step past its deadline becomes *at next restart* with the reason. A mount add whose
   destination already holds the same source in the same mode succeeds.
 - **TOCTOU guard on the gate.** If the workspace config changes between the initial load and the
-  gate's read, nothing is applied and the command advises re-running `yolo config apply` (an attach
-  still starts its session).
+  gate's read — or between approval and post-prompt lock acquisition (revised [LA-D3](#LA-D3),
+  [LA-D9](#LA-D9)) — nothing is applied and the command advises re-running `yolo config apply` (an
+  attach still starts its session).
 - **Removals run before additions.** A destination is a mount's identity in the jail, so a source
   or mode change at the same destination is a removal followed by an addition.
 - **Live port-forward replacement** ([LA-D28](#LA-D28)): stops this jail's `socat` for the port,
@@ -574,13 +597,13 @@ implementation decisions, reversible by the owner.
 | <a id="OQ-LA6"></a>[OQ-LA6](#OQ-LA6) | The agent cannot request an apply: it asks the human in its own words, and no channel is added. A broker-store request is iced | 2026-10-18 | [Surface](#surface), [Slices and iced work](#slices-and-iced-work) | ✅ |
 | <a id="LA-D1"></a>LA-D1 | The verb is `yolo config apply`, host-only, cwd-scoped | 2026-10-18 | [Surface](#surface) | ✅ |
 | <a id="LA-D2"></a>LA-D2 | `--record-only` is the explicit accept-without-applying. `check --accept-config-changes` never touches a running jail | 2026-10-18 | [Surface](#surface) | ✅ |
-| <a id="LA-D3"></a>LA-D3 | The launch lock is held for the whole command, prompt included. An apply is not a session | 2026-10-18 | [The sequence](#the-sequence) | ✅ |
+| <a id="LA-D3"></a>LA-D3 | *(Revised 2026-12-17, designer decision from operator request; reversible by the owner.)* `yolo config apply` does not hold `locks/<cname>.lock` across its interactive `y/N` approval prompt: initial probe, preview plan, and gate run unlocked, and `locks/<cname>.lock` is taken only after approval to serialize re-probe, TOCTOU re-check, live-apply steps, and effective-config fold. An apply is not a session | 2026-12-17 *(orig. 2026-10-18)* | [The sequence](#the-sequence), [Failure, concurrency and recovery](#failure-concurrency-and-recovery) | partial: apply built; prompt lock release pending build |
 | <a id="LA-D4"></a>LA-D4 | Every change has one of four outcomes. Restart-only changes are recorded and reported | 2026-10-18 | [Which changes can reach a running jail](#which-changes-can-reach-a-running-jail) | ✅ |
 | <a id="LA-D5"></a>LA-D5 | Launches mount `/ctx` as a jail-read-only tmpfs. Mountpoints are made through a private writable clone | 2026-10-18 | [The mechanism](#the-mechanism) | ✅ |
 | <a id="LA-D6"></a>LA-D6 | A `live-ctx-mounts` contract tag. Without it, a mount change waits for restart, and there is no shim | 2026-10-18 | [Old jails and contract tags](#old-jails-and-contract-tags) | ✅ |
 | <a id="LA-D7"></a>LA-D7 | An attach re-renders briefings and skills after its apply; the command does not, since a running agent read its briefing at start. Rendering from the effective config, rather than the current one, is not built | 2026-10-18 | [Outcomes, and what each party sees](#outcomes-and-what-each-party-sees) | partial: attach re-renders; effective-config render not built |
 | <a id="LA-D8"></a>LA-D8 | `.yolo/config-boot.json` becomes the effective config, folded per key, and written after each step | 2026-10-18 | [Outcomes, and what each party sees](#outcomes-and-what-each-party-sees) | ✅ |
-| <a id="LA-D9"></a>LA-D9 | An interactive attach runs the gate and the apply in its lock hold, after the contract gate and before exec; a non-interactive one asks nothing and prints one line naming `apply` and `drift`, unless given `--accept-config-changes` | 2026-10-18 | [The attach-time gate](#the-attach-time-gate) | ✅ |
+| <a id="LA-D9"></a>LA-D9 | *(Revised 2026-12-17, designer decision from operator request; reversible by the owner.)* An interactive attach runs the gate and apply after the contract gate and session count and before briefing refresh and exec, releasing `locks/<cname>.lock` while blocked on interactive `y/N` input and re-acquiring with a race-safe container re-probe and TOCTOU re-check before live steps and briefing refresh; a non-interactive attach asks nothing and prints one line naming `apply` and `drift`, unless given `--accept-config-changes` | 2026-12-17 *(orig. 2026-10-18)* | [The attach-time gate](#the-attach-time-gate) | partial: attach gate built; prompt lock release pending build |
 | <a id="LA-D10"></a>LA-D10 | The github-broker classifies against the re-read scope file. The apply rewrites `Repos` only, under the broker transaction | 2026-10-18 | [GitHub scope live](#github-scope-live) | ✅ |
 | <a id="LA-D11"></a>LA-D11 | The broker advertises live scope by a capability field in its scope file | 2026-10-18 | [GitHub scope live](#github-scope-live) | ✅ |
 | <a id="LA-D12"></a>LA-D12 | Approve first, then apply. No cross-step rollback. 10 s per step, 60 s per apply | 2026-10-18 | [Failure, concurrency and recovery](#failure-concurrency-and-recovery) | ✅ |
