@@ -213,7 +213,7 @@ class Declaration(unittest.TestCase):
         self.assertEqual(decl["id"], "go-affected")
         self.assertEqual(decl["scope"], "change")
         self.assertEqual(decl["tier"], "fast")
-        self.assertEqual(decl["budget_ms"], 120000)
+        self.assertEqual(decl["budget_ms"], 600000)
         self.assertEqual(decl["command"], ["python3", "scripts/go-affected-test.py"])
         for r in ("cmd/", "internal/", "packs/", "go.mod", "go.sum", "vendor/",
                   "scripts/go-affected-test.py", "scripts/go_packages.py", "scripts/tmp-leak-gate.py"):

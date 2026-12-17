@@ -207,7 +207,7 @@ def go_graph(root, goos):
             return None
         if obj.get("DepsErrors"):
             return None
-        obj["rel"] = os.path.relpath(obj["Dir"], root)
+        obj["rel"] = os.path.relpath(os.path.realpath(obj["Dir"]), root)
         pkgs[obj["ImportPath"]] = obj
     return pkgs
 
