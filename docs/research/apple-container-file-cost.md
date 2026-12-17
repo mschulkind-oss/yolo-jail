@@ -3,7 +3,7 @@ title: "Why file work is slow in an Apple Container jail, and what it means for 
 date: 2026-10-03
 status: accepted
 stage: DECIDED
-next: "The maintainer files the Feedback Assistant request drafted in §6.1 and posts the apple/container discussion #1516 comment drafted in §6.2; and dispatches §5's probe workflow (.github/workflows/ac-volume-probe.yml) once the runner's container is 1.5.0 so its results can be recorded in §5 (the design in docs/design/vm-local-volumes.md waits on its first two answers)"
+next: "The maintainer files the ready drafts in §6.1 and §6.2 and dispatches the completed §5 probe workflow (.github/workflows/ac-volume-probe.yml) on a runner with container 1.5.0 or later; record that external evidence in §5 and in docs/design/vm-local-volumes.md. No further repository-owned preparation is owed by this research."
 tags: [research, macos, apple-container, virtiofs, performance, python, postgres]
 summary: "A follow-up to the macOS backend benchmark. File work in an Apple Container jail is slow because every file costs a round trip to the Mac through virtiofs, not because bytes move slowly: 20,000 small files take 12 to 115 times as long to create, stat, read or delete on the shared workspace as on the VM's own ext4 disk, which beats even native APFS. A large Python and Django monorepo keeps its virtualenv, node_modules and build caches in the workspace, so it pays that cost on every import and every test run. The fix that the numbers point to is keeping those trees on a VM-local disk; yolo has no key for that today."
 vantage:
@@ -12,15 +12,19 @@ vantage:
 
 # Why file work is slow in an Apple Container jail, and what it means for a large Python monorepo
 
-**Status:** 2026-10-03. MEASURED on one Mac ([§2](#2-results)), and extended to a Python, Django
+**Status:** 2026-12-17. MEASURED on one Mac ([§2](#2-results)), and extended to a Python, Django
 and Postgres workload on three VMs in [the runtime comparison](macos-vm-runtime-comparison.md),
-which found every VM's own disk faster than native for it; the workload assessment ([§3](#3-what-this-means-for-a-large-python-and-django-monorepo)) and the design sketch
-([§4](#4-a-design-sketch-vm-local-volumes-for-chosen-workspace-folders)) are INFERRED from those numbers, and nothing is ruled. It follows
-[the macOS backend benchmark](macos-backend-performance.md), whose M5 to M7 showed Apple
-Container at 3 to 5 times native on files in the shared workspace, and asks the maintainer's next
+which found every VM's own disk faster than native for it. The workload assessment
+([§3](#3-what-this-means-for-a-large-python-and-django-monorepo)) is INFERRED from those
+measurements. Its design consequence is settled separately in
+[`vm-local-volumes.md`](../design/vm-local-volumes.md): [§4](#4-a-design-sketch-vm-local-volumes-for-chosen-workspace-folders) below is the measured sketch that led
+there, not an open design. The repository-owned follow-ups are complete: the [probe in §5](#5-a-planned-probe-on-the-mac-runner) is
+dispatch-ready and the [upstream texts in §6](#6-upstream-drafts-ready-to-file-unfiled) are written but not filed. Recording probe results
+still waits on a maintainer-run artifact from a Mac with `container` 1.5.0 or later. This record
+follows [the macOS backend benchmark](macos-backend-performance.md), whose M5 to M7 showed Apple
+Container at 3 to 5 times native on files in the shared workspace, and answers the maintainer's
 question (2026-10-03): *"are we IO bound? or number of files bound?"* — for a development setup
-with *"some IO, lots of CPU processing, databases, things like that. Historically, it's been really
-slow in VMs."*
+with *"some IO, lots of CPU processing, databases, things like that."*
 
 > **In short.**
 >
@@ -185,15 +189,19 @@ nothing there.
 ## 5. A planned probe on the Mac runner
 
 Written 2026-11-12 as
-[`ac-volume-probe.yml`](../../.github/workflows/ac-volume-probe.yml); not run. It fixes the shape of [§4](#4-a-design-sketch-vm-local-volumes-for-chosen-workspace-folders)'s
-VM-local volumes before the design is written, and its results go in this section.
+[`.github/workflows/ac-volume-probe.yml`](../../.github/workflows/ac-volume-probe.yml), with the
+fresh-volume and reverse-mount-order checks completed 2026-12-08; not run. The workflow is ready
+to dispatch and no repository edit is still needed to produce its artifact. It fixes the remaining
+implementation assumptions in [the decided VM-local volume design](../design/vm-local-volumes.md),
+and its results go in this section.
 
 - **Action:** a dispatch-only workflow on the self-hosted Apple Container runner, running bare
   `container` commands and no agent. It stops `yolo-ac-builder`, yolo's nix builder VM on that
   Mac, first and restarts it at the end, and removes everything the workflow itself created. It
-  records whether a volume nests under the shared workspace, how many volumes one VM takes, one
-  volume in two containers, [`fs.js`](#appendix-fsjs) on the nested volume, a jail's `git status`
-  right after the Mac's, and the runtime comparison's
+  records whether a volume nests under the shared workspace in both mount orders, the
+  corresponding `/proc/mounts` lines and fresh-volume root contents (including `lost+found`), how
+  many volumes one VM takes, one volume in two containers, [`fs.js`](#appendix-fsjs) on the nested
+  volume, a jail's `git status` right after the Mac's, and the runtime comparison's
   [`wl.sh`](macos-vm-runtime-comparison.md#appendix-a-the-scripts) with only the virtualenv and
   Postgres on a volume.
 - **First stop:** `apple-container.yml`'s fork guard and its `set-safe-directory: false` checkout,
@@ -203,10 +211,11 @@ VM-local volumes before the design is written, and its results go in this sectio
   `sandbox-comparison.md` (both deleted 2026-10-16) cited no source, and
   [`assemble_parts.go`](../../internal/cli/run/assemble_parts.go#L72-L80) declines to repeat it.
   Nobody has nested a volume under the workspace or measured that mixed placement.
-- **When it runs:** the maintainer pushes the workflow and dispatches it once, after the runner's
-  `container` is upgraded to 1.5.0, so that its answers hold there. Its first step refuses an
-  older `container`.
-- **How it is built** (decisions made while writing it, none ruled):
+- **External prerequisite:** the maintainer dispatches it on the self-hosted Mac runner with
+  `container` 1.5.0 or later and retains the `ac-volume-probe` artifact. The workflow's first step
+  refuses an older `container`; this document must not replace the missing artifact with local or
+  extrapolated results.
+- **How it is built** (probe construction choices, not findings):
   - It extracts `fs.js` and `imp.py` from this doc's appendices, and the `Containerfile` and
     `wl.sh` from the runtime comparison's Appendix A, at run time, so it runs exactly what the
     docs print. It adds one line to the image, installing `git` for the `git status` question.
@@ -219,9 +228,10 @@ VM-local volumes before the design is written, and its results go in this sectio
   - Everything it creates is named `acprobe-<run id>-…` and removed in a step that runs on failure
     too. It restarts the builder VM only if it found it running.
 
-## 6. Upstream drafts (unfiled)
+## 6. Upstream drafts (ready to file, unfiled)
 
-Two drafts for the maintainer to review and submit manually; nothing below has been sent.
+The repository-owned drafting is complete. These two texts are ready for the maintainer to review
+and submit manually; nothing below has been sent.
 
 ### 6.1 Draft: Feedback Assistant request (VZ `virtio-fs` cache policy)
 

@@ -4,16 +4,16 @@ date: 2026-12-08
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Execute Task t1 (draft the VZ virtio-fs Feedback Assistant report and apple/container discussion #1516 comment in apple-container-file-cost.md) and Task t2 (add fresh-volume lost+found and reverse mount-order capture to .github/workflows/ac-volume-probe.yml); then the maintainer dispatches the probe on container 1.5.0+ and Task t3 records its results in §5"
+next: "The maintainer dispatches the completed probe on container 1.5.0 or later and supplies its artifact; Task t3 then records the measured results in §5 and hands the settled P3, lost+found, and volume-limit answers to vm-local-volumes.md"
 depends-on:
   - apple-container-file-cost.md
 tags: [plan, research, macos, apple-container, virtiofs, performance, volumes]
-summary: "Execution plan for the remaining follow-ups in apple-container-file-cost.md, checked against d4170e8d1: §1–§3 are measured, §4 graduated into docs/design/vm-local-volumes.md, and .github/workflows/ac-volume-probe.yml is already committed (0da243092). Three tasks remain: drafting the VZ virtio-fs Feedback Assistant report and apple/container discussion #1516 comment (t1), adding fresh-volume root listing and reverse mount-order capture to the probe workflow (t2), and recording the Mac runner's probe results in §5 once the maintainer dispatches it on container 1.5.0+ (t3)."
+summary: "Execution record for the follow-ups to apple-container-file-cost.md. The VZ virtio-fs Feedback Assistant and apple/container discussion drafts (t1) and the fresh-volume/reverse-mount probe work (t2) are complete. Only the externally supplied Mac runner artifact and its documentation handoff (t3) remain."
 ---
 
 # Plan: Apple Container file-cost follow-ups — upstream drafts and the Mac volume probe
 
-**Status:** 2026-12-08, checked against `d4170e8d1` (`DECIDED`, partially complete).
+**Status:** 2026-12-17 (`DECIDED`; repository-owned preparation complete).
 [`apple-container-file-cost.md`](apple-container-file-cost.md) is the authority on the measurements,
 workload analysis, and follow-up scope; the current tree wins on facts; this plan is execution
 advice.
@@ -34,25 +34,25 @@ advice.
   refuses `container` older than `1.5.0`, extracts `fs.js`, `imp.py`, `Containerfile`, and `wl.sh`
   directly from the docs at run time (all four extract cleanly at `d4170e8d1`), stops and restores
   `yolo-ac-builder`, and cleans up all `acprobe-<run id>-*` objects on failure too.
-- **Still owed:**
-  1. The two upstream drafts named in [`apple-container-file-cost.md`](apple-container-file-cost.md)'s frontmatter `next:` — a
-     Feedback Assistant request for a cache policy on Virtualization.framework's (`VZ`) `virtio-fs`,
-     and a comment for `apple/container` discussion #1516 — are not written yet (Task `t1`).
-  2. Step 1 of `.github/workflows/ac-volume-probe.yml` tests nested mounting in yolo's order
-     (`-v <share>:/workspace -v <vol>:/workspace/.venv`) and checks filesystem types, while
-     [`vm-local-volumes.md` §7](../design/vm-local-volumes.md#7-risks) also relies on the same run
-     to record `/proc/mounts` for both mount orders and whether a fresh volume's root contains
-     `lost+found` (Task `t2`).
-  3. The maintainer has not yet upgraded the self-hosted Mac runner's `container` to `1.5.0` or
-     dispatched `.github/workflows/ac-volume-probe.yml`; recording its measured output in [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) waits
-     on that dispatch (Task `t3`).
+- **Complete in the repository:**
+  1. Task `t1` is implemented in `d7af4d619`: the Feedback Assistant cache-policy request and the
+     `apple/container` discussion #1516 comment are ready to review and submit manually in
+     [`apple-container-file-cost.md` §6](apple-container-file-cost.md#6-upstream-drafts-ready-to-file-unfiled).
+  2. Task `t2` is implemented in `8c5a1929c`: step 1 of
+     [`.github/workflows/ac-volume-probe.yml`](../../.github/workflows/ac-volume-probe.yml)
+     records a fresh volume's initial root listing, yolo's and the reverse mount orders, filesystem
+     types, and `/proc/mounts` lines.
+- **External prerequisite:** the maintainer dispatches the workflow on a self-hosted arm64 Mac
+  runner with `container` 1.5.0 or later and supplies the `ac-volume-probe` artifact. Recording
+  its measured output in [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner)
+  remains Task `t3`; without the artifact, local or extrapolated results would be fabrication.
 
 ## Map
 
 | Path | Task | Change |
 | :--- | :--- | :--- |
-| `docs/research/apple-container-file-cost.md` | `t1`, `t3` | `t1`: add the unfiled Feedback Assistant draft (VZ `virtio-fs` cache policy) and the `apple/container` discussion #1516 comment draft; `t3`: record the six `MEASURED` probe results in [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) and update frontmatter `next:` |
-| `.github/workflows/ac-volume-probe.yml` | `t2` | Extend step 1 to record fresh-volume root contents (`ls -A` before `touch`, checking `lost+found`), `/proc/mounts`, and the reverse `-v` mount order beside yolo's order |
+| `docs/research/apple-container-file-cost.md` | `t1` complete, `t3` pending artifact | The two upstream drafts are written; `t3` records the six `MEASURED` probe results in [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) and updates frontmatter `next:` |
+| `.github/workflows/ac-volume-probe.yml` | `t2` complete | Step 1 records fresh-volume root contents (`ls -A` before `touch`, including `lost+found`), `/proc/mounts`, and the reverse `-v` mount order beside yolo's order |
 | `docs/design/vm-local-volumes.md`, `docs/design/vm-local-volumes-plan.md` | `t3` (handoff only) | Note the probe's P3, `lost+found`, and per-VM volume count ceiling answers once `t3` records them (do not implement side disks here) |
 
 ## Reuse and traps
@@ -83,6 +83,7 @@ advice.
 
 ### Task t1: Draft the VZ virtio-fs cache-policy Feedback Assistant report and `apple/container` discussion #1516 comment
 
+- **State:** Complete in `d7af4d619`
 - **After:** none
 - **Seat:** docs
 - **Waits on questions:** none
@@ -99,6 +100,7 @@ advice.
 
 ### Task t2: Capture fresh-volume root listing (`lost+found`) and reverse mount order in `ac-volume-probe.yml`
 
+- **State:** Complete in `8c5a1929c`
 - **After:** none
 - **Seat:** build
 - **Waits on questions:** none
@@ -115,6 +117,7 @@ advice.
 
 ### Task t3: Record the Mac runner's `ac-volume-probe` results in [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) and hand off to `vm-local-volumes`
 
+- **State:** Waiting on the external probe artifact
 - **After:** t2
 - **Seat:** docs
 - **Waits on questions:** none
