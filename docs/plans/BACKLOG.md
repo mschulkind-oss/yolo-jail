@@ -1582,6 +1582,10 @@ non-TTY and CI output and the no-quiet-mode disclosure.
   twice (26 lines) and retries repeated the same render/readiness work. Scoped host-floor reconciliation
   so an unrelated program cannot block the requested command, group relocation failures by pack and
   digest, keep the actionable opt-out visible, and surface the cached refusal without repeating work.
+- **Pack-update installer refresh hangs:** `yolo pack update` printed `agy: refreshing
+  https://antigravity.google/cli/install.sh` and hung with no output for 19m41s while an `agy` session
+  was active. Add bounded HTTP/command timeouts, visible progress and an actionable timeout error or
+  clean active-session handling for installer refreshes.
 
 ### <a id="verification-cost"></a> Measure verification cost before replacing the reader map
 

@@ -151,6 +151,9 @@ isolation, and zero-restart live operation.
       blocking a different `yolo host --` command; group relocation failures by pack and digest, keep the
       opt-out hint visible, and avoid repeating render/readiness work on unchanged retries. See
       [launch feedback and config authority](BACKLOG.md#launch-feedback-and-config-authority).
+    - Bound `yolo pack update` installer refreshes and print visible progress plus an actionable timeout
+      error (or clean active-session handling) so an installer URL cannot hang silently for tens of minutes.
+      See [launch feedback and config authority](BACKLOG.md#launch-feedback-and-config-authority).
     - Make active build progress report the real phase inside each build jail: waiting on a lock, image
       Nix build, copier build, layer copy, jail boot, program build or capture, and teardown, with
       elapsed time and last update from actual events. Keep warnings visible and completed rows compact.
