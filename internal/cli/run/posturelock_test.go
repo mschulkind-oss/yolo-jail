@@ -419,6 +419,8 @@ var lockedFieldSets = map[string]string{
 	"HostFields key:host_apply_on_launch":   "KeyHonored",
 	// why: pack-free HTTP auth proxies front jail loopback adapters to host services; yolo host runs on the host
 	"HostFields key:http_proxy":              "KeyNotApplicable",
+	// why: host-enforced aws-broker EC2/SSM fences govern brokered jail calls; yolo host runs on the host
+	"HostFields key:aws_ec2_fences":          "KeyNotApplicable",
 	"HostFields key:host_files":              "KeyHonored",
 	"HostFields key:host_floor":              "KeyHonored",
 	"HostFields key:host_import_exclusions":  "KeyNotApplicable",
@@ -527,6 +529,8 @@ var lockedFieldSets = map[string]string{
 	"HostYoloAccountFields key:host_wrappers":           "KeyHonored",
 	// why: pack-free HTTP auth proxies run on the host and serve the sandboxed guest over loopback-TLS
 	"HostYoloAccountFields key:http_proxy":            "KeyHonored",
+	// why: user-scope aws-broker EC2/SSM tag fences are enforced on the host for brokered guest calls over loopback-TLS
+	"HostYoloAccountFields key:aws_ec2_fences":        "KeyHonored",
 	"HostYoloAccountFields key:image_paste":           "KeyHonored",
 	"HostYoloAccountFields key:include_if_found":      "KeyHonored",
 	"HostYoloAccountFields key:kvm":                   "KeyNotApplicable",
@@ -612,6 +616,8 @@ var lockedCensus = map[string]string{
 	"auth_services": "Honored Honored Honored Honored",
 	// why: pack-free HTTP auth proxies (PFHP-D1..PFHP-D6) are validated and served across setups
 	"http_proxy":          "Honored Honored Honored Honored",
+	// why: user-scope aws-broker EC2/SSM tag fences (YOLO-JAIL-102) are validated and enforced on the host across setups
+	"aws_ec2_fences":      "Honored Honored Honored Honored",
 	"briefing_provenance": "Honored Honored Honored Honored",
 	"brokered":            "Honored Honored Warned Honored",
 	"cache_relocations":   "Honored Honored Warned HonoredBy",

@@ -539,6 +539,13 @@ var configKeys = map[string]Entry{
 		MacosUser:      honored("the same pack-free HTTP/SSE auth proxy host daemon and sandboxed loopback adapter"),
 		Guide:          []string{"`http_proxy`"},
 	},
+	"aws_ec2_fences": {
+		PodmanLinux:    honored("user-scope host-enforced EC2/SSM tag fences, shape/count/volume/TTL caps, and network pins (internal/config/awsec2fences.go, internal/awsec2/) enforced by aws-broker on the host"),
+		PodmanMac:      honored("the same host-enforced aws-broker EC2/SSM tag fence and quota ceiling over loopback-TLS"),
+		AppleContainer: honored("the same host-enforced aws-broker EC2/SSM tag fence and quota ceiling over loopback-TLS"),
+		MacosUser:      honored("the same host-enforced aws-broker EC2/SSM tag fence and quota ceiling over loopback-TLS"),
+		Guide:          []string{"`aws_ec2_fences`"},
+	},
 	"artifact_catalogs": everywhere(honored("validated by config.validateArtifactCatalogs (internal/config/artifacts.go) and served by `yolo artifacts` / internal/sharedartifacts"), "`artifact_catalogs`"),
 	"artifacts":         everywhere(honored("validated by config.validateArtifacts (internal/config/artifacts.go) and materialized by `yolo artifacts` / internal/sharedartifacts"), "`artifacts`"),
 	"mcp_servers": {

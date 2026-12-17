@@ -33,6 +33,9 @@ func (h *CLIHandler) boundWriteDecided(ctx context.Context, op string, q brokers
 					Next: "The change may already have happened on the host before the program's answer was rejected. Check the host to see whether it did before you run the command again.", Digest: q.Digest},
 				CLIResult{}, completedWriteResponseError{err: err}
 		}
+		if reason, ok := isAWSEC2FenceRefusal(err); ok {
+			return Verdict{Verdict: "refused", Rule: "refused by host EC2/SSM fence", Next: reason, Digest: q.Digest}, CLIResult{}, nil
+		}
 		next := "Ask the human to run yolo check on the host, then run the command again."
 		if _, lapsed := brokerstore.IsLapsedAllow(err); lapsed {
 			next = "The human's one-time approval ran out before it was used. Run the same command again to file a new request."
@@ -87,7 +90,7 @@ func (h *CLIHandler) boundWriteDecided(ctx context.Context, op string, q brokers
 		if decided.resolving() {
 			result, resolvedRefusal, err = h.resolveAndRun(ctx, q, call, stdin)
 		} else {
-			result, err = h.program.run(ctx, call, stdin)
+			result, err = h.runProgramWithFences(ctx, call, stdin)
 		}
 		if err == nil && resolvedRefusal == nil {
 			didRun = true

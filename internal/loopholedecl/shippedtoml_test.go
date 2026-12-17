@@ -178,6 +178,22 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 			if bin, ok := clientBins[key]; ok {
 				want.ClientBin = bin
 			}
+			// Shipped aws-broker gained host-fenced EC2/SSM operations after the legacy JSON snapshot (YOLO-JAIL-102).
+			if key == "aws-s3__aws-s3-broker" && want.CallBroker != nil {
+				want.Description = "Run scoped S3 commands, read-only Cost Explorer queries, and host-fenced EC2/SSM operations with the host AWS login; financial data is sensitive and AWS requests may be billable. Declared host env values are redacted from output, which can alter returned data."
+				want.Access = "read S3, sensitive Cost Explorer data, and fenced EC2/SSM state under declared service roots; AWS requests may be billable; S3/EC2/SSM writes ask first"
+				want.CallBroker.Scope.Anchors = append(want.CallBroker.Scope.Anchors, "ec2://")
+				want.CallBroker.Resources = append(want.CallBroker.Resources,
+					loopholedecl.CallBrokerResource{Type: "ec2_resource", Parent: "location"},
+					loopholedecl.CallBrokerResource{Type: "ssm_command", Parent: "location"},
+				)
+				want.CallBroker.Cells = append(want.CallBroker.Cells,
+					loopholedecl.CallBrokerCell{Name: "ec2_read", Kind: "read"},
+					loopholedecl.CallBrokerCell{Name: "ssm_read", Kind: "read"},
+					loopholedecl.CallBrokerCell{Name: "ec2_mutate", Tables: []string{"working_set", "all"}, Default: map[string]bool{}, MaxFor: "1h"},
+					loopholedecl.CallBrokerCell{Name: "ssm_send_command", Tables: []string{"working_set", "all"}, Default: map[string]bool{}, MaxFor: "1h"},
+				)
+			}
 			if !reflect.DeepEqual(want, got) {
 				wv, gv := reflect.ValueOf(*want), reflect.ValueOf(*got)
 				for i := 0; i < wv.NumField(); i++ {

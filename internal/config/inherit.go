@@ -292,6 +292,8 @@ var inheritCensus = map[string]keyDisposition{
 	"auth_services": {reason: "host-only OAuth service registrations and credential custody; never rendered into or mounted by any jail"},
 	// `http_proxy`: user-scope host-only pack-free HTTP/SSE auth proxies (PFHP-D1).
 	"http_proxy": {reason: "host-only pack-free HTTP auth proxy declarations carrying host token_file and workspace paths; never inherited into any jail"},
+	// `aws_ec2_fences`: user-scope host-only EC2/SSM tag fence, shape/count/volume/TTL caps, and network pins (YOLO-JAIL-102).
+	"aws_ec2_fences": {reason: "host-only AWS EC2/SSM tag-fence and quota ceiling declarations enforced by aws-broker on the host; never inherited into any jail"},
 	// `artifact_catalogs` and `artifacts`: host-resolved shared data artifact declarations (OQ-SDA1..OQ-SDA3).
 	"artifact_catalogs": {reason: "host-resolved artifact catalog declarations; the host artifact store resolves them on the host rather than inheriting user declarations into a jail"},
 	"artifacts":         {reason: "host-resolved shared data artifact declarations; the host artifact store materializes them on the host rather than inheriting user declarations into a jail"},

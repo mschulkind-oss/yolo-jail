@@ -35,6 +35,7 @@ var undoneKeySamples = map[string]string{
 	"gpu":                     `{"enabled": true}`,
 	"host_import_exclusions":  `{}`,
 	"http_proxy":              `{"tts": {"url": "http://127.0.0.1:4000", "token_file": "~/.config/litellm/token", "listen": "127.0.0.1:8320"}}`,
+	"aws_ec2_fences":          `{"bench": {"tags": {"ManagedBy": "yolo-jail"}, "instance_types": ["c7i.4xlarge"], "max_instances": 2, "max_volume_gb": 100, "max_ttl": "4h", "subnets": ["subnet-12345678"], "security_groups": ["sg-12345678"]}}`,
 	"kvm":                     `true`,
 	"macos_user_mode":         `"account"`,
 	"macos_user_shared_tmp":   `true`,

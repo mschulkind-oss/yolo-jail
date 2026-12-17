@@ -372,6 +372,27 @@ func ReadableSchemaKeys() []SchemaKey {
 		{Path: "http_proxy.*.workspaces", Scope: user, Type: SchemaTypeList},
 		{Path: "http_proxy.*.workspaces.*", Scope: user, Type: SchemaTypeString},
 		{Path: "http_proxy.*.on_request", Scope: user, Type: SchemaTypeBoolean},
+		// Host-enforced EC2/SSM tag fences, shape/count/volume/TTL caps, and network pins (YOLO-JAIL-102, user-only).
+		{Path: "aws_ec2_fences", Scope: user, Type: SchemaTypeObject},
+		{Path: "aws_ec2_fences.*", Scope: user, Type: SchemaTypeObject},
+		{Path: "aws_ec2_fences.*.tags", Scope: user, Type: SchemaTypeObject},
+		{Path: "aws_ec2_fences.*.tags.*", Scope: user, Type: SchemaTypeString},
+		{Path: "aws_ec2_fences.*.instance_types", Scope: user, Type: SchemaTypeList},
+		{Path: "aws_ec2_fences.*.instance_types.*", Scope: user, Type: SchemaTypeString},
+		{Path: "aws_ec2_fences.*.max_instances", Scope: user, Type: SchemaTypeNumber},
+		{Path: "aws_ec2_fences.*.max_volume_gb", Scope: user, Type: SchemaTypeNumber},
+		{Path: "aws_ec2_fences.*.max_ttl", Scope: user, Type: SchemaTypeString},
+		{Path: "aws_ec2_fences.*.subnets", Scope: user, Type: SchemaTypeList},
+		{Path: "aws_ec2_fences.*.subnets.*", Scope: user, Type: SchemaTypeString},
+		{Path: "aws_ec2_fences.*.security_groups", Scope: user, Type: SchemaTypeList},
+		{Path: "aws_ec2_fences.*.security_groups.*", Scope: user, Type: SchemaTypeString},
+		{Path: "aws_ec2_fences.*.iam_instance_profiles", Scope: user, Type: SchemaTypeList},
+		{Path: "aws_ec2_fences.*.iam_instance_profiles.*", Scope: user, Type: SchemaTypeString},
+		{Path: "aws_ec2_fences.*.ami_name_prefixes", Scope: user, Type: SchemaTypeList},
+		{Path: "aws_ec2_fences.*.ami_name_prefixes.*", Scope: user, Type: SchemaTypeString},
+		{Path: "aws_ec2_fences.*.shutdown_behavior", Scope: user, Type: SchemaTypeString},
+		{Path: "aws_ec2_fences.*.profile", Scope: user, Type: SchemaTypeString},
+		{Path: "aws_ec2_fences.*.region", Scope: user, Type: SchemaTypeString},
 		// A pack's request for a grant kind (`<kind> = true`, or `<kind> = [values]` for a valued
 		// one) or a workspace-scope setting: typed by the selected pack's declarations
 		// (ResolveReadableAllowance, ResolveLoopholeGrants), as `allow.*.*` is.

@@ -88,8 +88,13 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 			"Run `aws --version` on the host")
 	}
 	flags := commandFlags
-	if argv[0] == "ce" {
+	switch argv[0] {
+	case "ce":
 		flags = ceFlags
+	case "ec2":
+		flags = ec2Flags
+	case "ssm":
+		flags = ssmFlags
 	}
 	for _, arg := range argv {
 		if !strings.HasPrefix(arg, "--") {
@@ -106,13 +111,17 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 	switch argv[0] {
 	case "ce":
 		return classifyCE(answer, input)
+	case "ec2":
+		return classifyEC2(answer, input)
+	case "ssm":
+		return classifySSM(answer, input)
 	case "s3":
 		return classifyS3(answer, input, roots)
 	case "s3api":
 		return classifyS3API(answer, input, roots)
 	}
 	return refused(answer, "unsupported", "this AWS service is not enabled by the aws pack",
-		"Use a supported s3, s3api or ce operation, or run the command on the host")
+		"Use a supported s3, s3api, ce, ec2 or ssm operation, or run the command on the host")
 }
 
 func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []root) callbroker.Answer {
@@ -197,8 +206,12 @@ func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []roo
 
 func classifyS3API(answer callbroker.Answer, input callbroker.CLIInput, roots []root) callbroker.Answer {
 	argv := input.Argv
-	if len(argv) < 2 || argv[1] != "head-object" {
-		return unsupported(answer, "only s3api head-object is enabled by the aws pack")
+	if len(argv) < 2 {
+		return unsupported(answer, "an s3api command is required")
+	}
+	sub := argv[1]
+	if sub != "head-object" && sub != "put-object" && sub != "delete-object" {
+		return unsupported(answer, "only s3api head-object, put-object, and delete-object are enabled by the aws pack")
 	}
 	var bucket, key string
 	seen := map[string]bool{}
@@ -206,7 +219,7 @@ func classifyS3API(answer callbroker.Answer, input callbroker.CLIInput, roots []
 	for i := 0; i < len(args); i++ {
 		name, value, hasValue := strings.Cut(args[i], "=")
 		if name != "--bucket" && name != "--key" {
-			return unsupported(answer, "s3api head-object takes only --bucket and --key")
+			return unsupported(answer, "s3api "+sub+" takes only --bucket and --key")
 		}
 		if seen[name] {
 			return unsupported(answer, "repeated "+name+" is not supported")
@@ -230,7 +243,7 @@ func classifyS3API(answer callbroker.Answer, input callbroker.CLIInput, roots []
 		}
 	}
 	if !seen["--bucket"] || !seen["--key"] {
-		return unsupported(answer, "s3api head-object requires --bucket and --key")
+		return unsupported(answer, "s3api "+sub+" requires --bucket and --key")
 	}
 	if err := checkBucket(bucket); err != nil {
 		return unsupported(answer, err.Error())
@@ -242,8 +255,19 @@ func classifyS3API(answer callbroker.Answer, input callbroker.CLIInput, roots []
 	if !ok {
 		return outOfScope(answer)
 	}
-	return read(answer, input, []string{"s3api", "head-object", "--bucket", bucket, "--key", key},
-		"object", "s3://"+bucket+"/"+key, loc)
+	id := "s3://" + bucket + "/" + key
+	switch sub {
+	case "head-object":
+		return read(answer, input, []string{"s3api", "head-object", "--bucket", bucket, "--key", key},
+			"object", id, loc)
+	case "put-object":
+		return write(answer, input, []string{"s3api", "put-object", "--bucket", bucket, "--key", key, "--body", "/dev/stdin"},
+			"put_objects", id, "create or replace object "+id+" from standard input", loc)
+	case "delete-object":
+		return write(answer, input, []string{"s3api", "delete-object", "--bucket", bucket, "--key", key},
+			"delete_objects", id, "delete object "+id, loc)
+	}
+	return unsupported(answer, "unsupported s3api command")
 }
 
 // splitLs separates `s3 ls` arguments into the one allowed flag and the positionals.

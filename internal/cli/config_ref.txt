@@ -2183,6 +2183,23 @@
       allowed_methods = ["POST"]
       workspaces = ["*"]
 
+  [bold]aws_ec2_fences[/bold] (table of tables): Declare host-enforced EC2/SSM tag fences, shape/count/volume/TTL caps, and network pins for `aws-broker` (`ec2://<name>` roots).
+    USER SCOPE ONLY. Each entry (`[aws_ec2_fences.<name>]`) declares mandatory ownership `tags` (injected on `run-instances` / `create-image` and pre-flight verified via host `describe-*` before any EC2/SSM mutation), `instance_types` allowlist, `max_instances` (1..64), `max_volume_gb` (1..16384), `max_ttl` (`1m`..`24h`, injected as `ExpiresAt`), `subnets`, `security_groups`, and optional `iam_instance_profiles`, `ami_name_prefixes`, `shutdown_behavior` (`"terminate"`), `profile`, and `region`. Pair with `call_roots.aws = ["ec2://<name>"]` in workspace config.
+    Example (~/.config/yolo-jail/config.toml):
+      [aws_ec2_fences.bench]
+      tags = { ManagedBy = "yolo-jail", Workspace = "bench" }
+      instance_types = ["c7i.4xlarge", "r7i.4xlarge"]
+      max_instances = 2
+      max_volume_gb = 100
+      max_ttl = "4h"
+      subnets = ["subnet-0123456789abcdef0"]
+      security_groups = ["sg-0123456789abcdef0"]
+      iam_instance_profiles = ["bench-ssm-profile"]
+      ami_name_prefixes = ["bench-ami-"]
+      shutdown_behavior = "terminate"
+      profile = "bench-dev"
+      region = "us-east-1"
+
   [bold]artifact_catalogs[/bold] (array of tables): Declare shared artifact catalogs for `yolo artifacts`.
     Each entry has `name` and `url`, plus optional `requires_auth`, `credential_ref`, and `headers`. Public HTTP(S) catalogs require no approval; workspace config can never name host filesystem paths.
     Example (yolo-jail.toml):

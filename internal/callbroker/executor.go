@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/awsec2"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
@@ -261,6 +262,9 @@ func (p pinnedCLI) run(ctx context.Context, canonical Classification, originalSt
 	// applied; the pinned environment itself is never mutated (design 7.1).
 	rc := routedContextOf(ctx)
 	cmd.Env = rc.environment(p.env)
+	if fence, ok := awsEC2FenceOf(ctx); ok {
+		cmd.Env = awsec2.ApplyFenceEnv(cmd.Env, fence)
+	}
 	if se := streamExecutionOf(ctx); se != nil {
 		return p.runStreaming(se, rc, canonical, cmd)
 	}

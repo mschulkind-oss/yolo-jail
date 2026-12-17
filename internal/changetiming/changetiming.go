@@ -113,7 +113,7 @@ var schemaRows = map[string]Outcome{
 	"macos_user_shared_tmp": AtNextRestart,
 	"skill_imports":         AtNextRestart, "workspace_skill_imports": AtNextRestart,
 	"artifact_catalogs": AtNextRestart, "artifacts": AtNextRestart,
-	"auth_services": AtNextRestart, "http_proxy": AtNextRestart,
+	"auth_services": AtNextRestart, "aws_ec2_fences": AtNextRestart, "http_proxy": AtNextRestart,
 	// Scoped broker policy (docs/design/scoped-broker-policy.md): a broker reads these at its next call
 	// when live broker scope is proved, exactly as it takes `brokered`.
 	"call_roots": AtNextRestart, "scopes": AtNextRestart, "contexts": AtNextRestart,

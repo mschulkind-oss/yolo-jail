@@ -165,6 +165,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 		validateCallBrokerConfig(workspace, config, resolver, errs, warns, edit)
 		validateLoopholeGrantsWithMemo(config, workspace, errs, warns, memo, edit)
 		validateHTTPProxyConfigWithMemo(config, workspace, resolver, errs, memo, edit)
+		validateAWSEC2Fences(config, workspace, errs, edit)
 		validatePackFreeHTTPProxies(config, workspace, resolver, errs, warns, validationOptions.SkipHostPathFacts, memo, edit)
 		if !validationOptions.SkipBrokeredSkipped {
 			validateBrokeredRequestsWithMemo(config, workspace, warns, memo, edit)

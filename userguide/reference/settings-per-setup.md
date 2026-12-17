@@ -448,6 +448,7 @@ The `--network` CLI flag overrides `network.mode` for a jail that launch starts,
 | `install.mise` (runtime pins) | works — tool store on the host | works — store inside the VM[^vm-store] | works — store inside the VM[^vm-store] | works — one store for the whole machine | fresh launch |
 | `auth_services` | works — user-scope only, host-only secret custody, default-off per-workspace grants | works — same | works — same | works — same | fresh launch |
 | `http_proxy` | works — user-scope only, workspace-scoped HTTP/SSE auth proxy over loopback-TLS | works — same | works — validated in user scope, zero footprint when not granted | works — same | fresh launch |
+| `aws_ec2_fences` | works — user-scope only, host-enforced aws-broker EC2/SSM tag fences, shape/count/volume/TTL caps, and network pins | works — same | works — same | works — same | fresh launch |
 | `artifact_catalogs` | works — public HTTP(S) catalogs zero-approval; workspace config cannot name host paths | works — same | works — same | works — same | live (`yolo artifacts`) |
 | `artifacts` | works — sha256-verified CAS store with `ro` or fail-closed `cow` (`FICLONE` on XFS/btrfs) | works — same | works — same | works — same (`clonefile` on APFS) | live (`yolo artifacts`) |
 | `mcp_servers` | works | works | works | works — `command` must exist on your Mac | fresh launch |

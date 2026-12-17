@@ -21,6 +21,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
@@ -58,6 +59,11 @@ type CLIHandler struct {
 	// followRoot is the directory of broker sources a follows rule reads a working set from;
 	// empty is the host's paths.BrokerDir. Tests inject one.
 	followRoot string
+	// loadAWSEC2Fences loads host user-scope `[aws_ec2_fences.<name>]` policies for aws-broker
+	// EC2/SSM calls; nil uses config.LoadUserAWSEC2Fences. Tests inject one.
+	loadAWSEC2Fences func() (map[string]config.AWSEC2Fence, error)
+	// now returns the current wall clock for EC2/SSM ExpiresAt TTL injection; nil uses time.Now.
+	now func() time.Time
 }
 
 // newCLIHandler consumes the private selected launch input, not a jail frame or
@@ -316,7 +322,7 @@ func (h *CLIHandler) serveCLI(ctx context.Context, op, jail string, argv []strin
 			return errors.New("where this command runs changed while it was starting, so nothing ran. Run the command again")
 		}
 		var err error
-		result, err = h.program.run(ctx, call, stdin)
+		result, err = h.runProgramWithFences(ctx, call, stdin)
 		return err
 	})
 	if err != nil {

@@ -75,7 +75,7 @@ aws = [
 		"What the aws broker will be allowed to do (shipped pack aws):",
 		"Host program: aws",
 		"reads run on the approved resources above",
-		"writes ask first (put_objects, delete_objects)",
+		"writes ask first (put_objects, delete_objects, ec2_mutate, ssm_send_command)",
 		"yolo pack footprint aws",
 	} {
 		if !strings.Contains(block, want) {

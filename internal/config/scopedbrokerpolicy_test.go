@@ -85,7 +85,7 @@ put_objects = true
 `)
 	selected := false
 	for _, decl := range input.Declarations {
-		if decl.CallBroker != nil && decl.CallBroker.Source == "aws" && len(decl.CallBroker.Cells) == 9 {
+		if decl.CallBroker != nil && decl.CallBroker.Source == "aws" && len(decl.CallBroker.Cells) == 13 {
 			selected = true
 		}
 	}

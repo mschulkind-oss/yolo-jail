@@ -5,9 +5,9 @@
 # bypasses this broker, which is the user's narrowing to control.
 name = "aws-broker"
 client_bin = "aws"
-description = "Run scoped S3 commands and read-only Cost Explorer queries with the host AWS login; financial data is sensitive and AWS requests may be billable. Declared host env values are redacted from output, which can alter returned data."
+description = "Run scoped S3 commands, read-only Cost Explorer queries, and host-fenced EC2/SSM operations with the host AWS login; financial data is sensitive and AWS requests may be billable. Declared host env values are redacted from output, which can alter returned data."
 version = 1
-access = "read S3 and sensitive Cost Explorer data under declared service roots; AWS requests may be billable; S3 writes ask first"
+access = "read S3, sensitive Cost Explorer data, and fenced EC2/SSM state under declared service roots; AWS requests may be billable; S3/EC2/SSM writes ask first"
 transport = "loopback-tls"
 lifecycle = "spawned"
 
@@ -30,12 +30,13 @@ env_from_host = [
 ]
 
 # Roots are declared per workspace (`call_roots.aws` in TOML, `brokered.aws.roots` in JSONC): `s3://<bucket>`,
-# `s3://<bucket>/`, or `s3://<bucket>/<prefix>/`, or exactly `ce://host-login` for Cost Explorer.
+# `s3://<bucket>/`, or `s3://<bucket>/<prefix>/`, `ce://host-login` for Cost Explorer, or `ec2://<fence>`
+# paired with host user-scope `[aws_ec2_fences.<fence>]` for tag-fenced EC2 + SSM operations.
 [call_broker.scope]
 roots = "declared"
 nesting = "segment"
 separator = "/"
-anchors = ["s3://", "ce://"]
+anchors = ["s3://", "ce://", "ec2://"]
 
 # A route in user config (`[scopes.<alias>] context = "<name>"`) runs a call in a context:
 # `profile` sets AWS_PROFILE, and the three static credential names are unset on that call
@@ -62,6 +63,14 @@ parent = "location"
 
 [[call_broker.resource]]
 type = "cost_query"
+parent = "location"
+
+[[call_broker.resource]]
+type = "ec2_resource"
+parent = "location"
+
+[[call_broker.resource]]
+type = "ssm_command"
 parent = "location"
 
 # Writes always ask: there is no default answer for either cell.
@@ -102,3 +111,21 @@ kind = "read"
 [[call_broker.cell]]
 name = "get_tags"
 kind = "read"
+
+[[call_broker.cell]]
+name = "ec2_read"
+kind = "read"
+
+[[call_broker.cell]]
+name = "ssm_read"
+kind = "read"
+
+[[call_broker.cell]]
+name = "ec2_mutate"
+tables = ["working_set", "all"]
+max_for = "1h"
+
+[[call_broker.cell]]
+name = "ssm_send_command"
+tables = ["working_set", "all"]
+max_for = "1h"
