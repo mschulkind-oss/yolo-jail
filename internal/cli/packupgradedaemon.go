@@ -24,18 +24,20 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 )
 
-const packUpgradeDaemonUsage = "usage: yolo internal daemon pack-upgrade --socket PATH --live-dir DIR [--workspace DIR] [--runtime RT] [--cname NAME]"
+const packUpgradeDaemonUsage = "usage: yolo internal daemon pack-upgrade --socket PATH --live-dir DIR [--workspace DIR] [--runtime RT] [--cname NAME] [--end-with-pid PID]"
 
 type packUpgradeDaemonConfig struct {
-	socket    string
-	liveDir   string
-	workspace string
-	rt        string
-	cname     string
+	socket     string
+	liveDir    string
+	workspace  string
+	rt         string
+	cname      string
+	endWithPID int
 }
 
 func parsePackUpgradeDaemonArgs(args []string) (packUpgradeDaemonConfig, error) {
@@ -47,6 +49,7 @@ func parsePackUpgradeDaemonArgs(args []string) (packUpgradeDaemonConfig, error) 
 	fs.StringVar(&cfg.workspace, "workspace", "", "")
 	fs.StringVar(&cfg.rt, "runtime", "", "")
 	fs.StringVar(&cfg.cname, "cname", "", "")
+	fs.IntVar(&cfg.endWithPID, "end-with-pid", 0, "")
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
 	}
@@ -87,6 +90,14 @@ func runPackUpgradeDaemon(args []string) int {
 		<-ctx.Done()
 		_ = ln.Close()
 	}()
+	if cfg.endWithPID > 0 {
+		// The keeper that started this daemon ends it too: a keeper killed outright runs no
+		// stop(), so the daemon watches its pid (HD-R1) and closes the listener when it is gone.
+		hostservice.WatchProcess(cfg.endWithPID, ctx.Done(), func(reason string) {
+			fmt.Fprintln(os.Stderr, hostservice.ProcessGoneExitLine("pack-upgrade", reason))
+			_ = ln.Close()
+		})
+	}
 
 	for {
 		conn, err := ln.Accept()

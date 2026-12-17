@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -2698,6 +2699,9 @@ func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMa
 		"--workspace", o.Workspace,
 		"--runtime", rt,
 		"--cname", cname,
+		// The keeper that starts this doorway ends it too: a keeper killed outright runs no stop(), so
+		// the daemon watches this pid (HD-R1) and exits when it is gone.
+		"--end-with-pid", strconv.Itoa(os.Getpid()),
 	})
 	if err != nil {
 		o.pr(o.Stderr).printf("[yellow]Warning: could not resolve pack-upgrade doorway binary: %v[/yellow]", err)
