@@ -618,3 +618,22 @@ func TestAccessLoopholesReadsUnifiedLaunchIDSnapshot(t *testing.T) {
 		t.Fatalf("unexpected items: %+v", got.Items)
 	}
 }
+
+func TestStripCallBrokerProgramForAccess(t *testing.T) {
+	programs := []string{"aws"}
+	for _, tc := range []struct {
+		op   string
+		in   []string
+		want string
+	}{
+		{"evaluate", []string{"aws", "ec2", "describe-instances"}, "ec2 describe-instances"},
+		{"ask", []string{"aws", "ec2", "run-instances", "--image-id", "ami-12345678"}, "ec2 run-instances --image-id ami-12345678"},
+		{"evaluate", []string{"ec2", "describe-instances"}, "ec2 describe-instances"},
+		{"status", nil, ""},
+	} {
+		got := stripCallBrokerProgram(tc.op, tc.in, programs)
+		if strings.Join(got, " ") != tc.want {
+			t.Fatalf("stripCallBrokerProgram(%q, %v) = %v, want %q", tc.op, tc.in, got, tc.want)
+		}
+	}
+}

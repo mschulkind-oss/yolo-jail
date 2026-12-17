@@ -244,7 +244,6 @@ func ec2Read(answer callbroker.Answer, input callbroker.CLIInput, canon []string
 	if input.Version == typedProtocolVersion {
 		answer.Classification = callbroker.NewReadClassification(canon, input.StdinSHA256, callbroker.Read{Cell: "ec2_read", Chain: chain})
 	} else {
-		answer.Version = protocolVersion
 		answer.Classification = &callbroker.Classification{
 			Argv:        canon,
 			StdinSHA256: input.StdinSHA256,
@@ -262,7 +261,6 @@ func ssmRead(answer callbroker.Answer, input callbroker.CLIInput, canon []string
 	if input.Version == typedProtocolVersion {
 		answer.Classification = callbroker.NewReadClassification(canon, input.StdinSHA256, callbroker.Read{Cell: "ssm_read", Chain: chain})
 	} else {
-		answer.Version = protocolVersion
 		answer.Classification = &callbroker.Classification{
 			Argv:        canon,
 			StdinSHA256: input.StdinSHA256,
@@ -276,9 +274,6 @@ func ec2Write(answer callbroker.Answer, input callbroker.CLIInput, canon []strin
 	resType := "ec2_resource"
 	if capability == "ssm_send_command" {
 		resType = "ssm_command"
-	}
-	if input.Version == protocolVersion {
-		answer.Version = protocolVersion
 	}
 	answer.Classification = &callbroker.Classification{
 		Argv:        canon,

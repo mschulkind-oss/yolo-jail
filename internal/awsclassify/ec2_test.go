@@ -103,3 +103,22 @@ func TestClassifyS3APIPutAndDeleteObject(t *testing.T) {
 		t.Fatalf("expected out-of-scope refusal, got %+v", outOfScopeAns)
 	}
 }
+
+func TestClassifyEC2AndSSMKeepTypedProtocolVersionOnV1Probe(t *testing.T) {
+	roots := []string{"ec2://wharf-ci-test"}
+	for _, argv := range [][]string{
+		{"ec2", "describe-instances"},
+		{"ssm", "list-command-invocations"},
+		{"ec2", "run-instances", "--image-id", "ami-0123456789abcdef0", "--instance-type", "c7i.4xlarge", "--subnet-id", "subnet-0123456789abcdef0", "--security-group-ids", "sg-0123456789abcdef0", "--count", "1"},
+	} {
+		in := ec2Input(roots, argv...)
+		in.Version = protocolVersion
+		ans := Classify(in)
+		if ans.Refused != nil {
+			t.Fatalf("argv=%v refused on v1 probe: %+v", argv, ans.Refused)
+		}
+		if ans.Version != typedProtocolVersion {
+			t.Fatalf("argv=%v version=%q on v1 probe, want %q so callbroker upgrades to typed v2", argv, ans.Version, typedProtocolVersion)
+		}
+	}
+}

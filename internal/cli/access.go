@@ -138,11 +138,12 @@ func discoverAccessSources(deps accessDeps, stdout, stderr *os.File) []accessSou
 			}
 			switch {
 			case module.Decl.CallBroker != nil:
+				progCmds := slices.Clone(cmds)
 				src.forward = func(ctx context.Context, op string, command []string, stdin io.Reader, getenv func(string) string, errOut io.Writer) ([]byte, int) {
 					if deps.callBroker != nil {
 						return deps.callBroker(ctx, loophole, op, command, stdin, getenv)
 					}
-					return callbroker.ForwardAccess(loophole, op, command, stdin, getenv, errOut)
+					return callbroker.ForwardAccess(loophole, op, stripCallBrokerProgram(op, command, progCmds), stdin, getenv, errOut)
 				}
 			case pack.Official && pack.Name == ghbroker.Source && srcName == ghbroker.Source:
 				src.missingStep = "if GitHub access is intended, ask the human to run `yolo pack add github` on the host"
@@ -189,6 +190,17 @@ func findAccessSourceByCommand(sources []accessSource, cmd string) (accessSource
 		}
 	}
 	return accessSource{}, false
+}
+
+// stripCallBrokerProgram removes a leading program name (e.g. "aws" in
+// `yolo access -- aws ec2 describe-instances`) before forwarding to a CLI call
+// broker, whose classifier expects only the subcommand arguments just like the
+// generated program shim sends.
+func stripCallBrokerProgram(op string, command, programs []string) []string {
+	if op != "status" && len(command) > 0 && slices.Contains(programs, command[0]) {
+		return command[1:]
+	}
+	return command
 }
 
 func isAppleContainerUnadmitted(getenv func(string) string, loophole string) bool {
