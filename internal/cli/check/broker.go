@@ -137,7 +137,7 @@ func (o *Options) brokerEndpointVisibleInJail(rt, cname string) *bool {
 
 // sectionPredictionDivergence reports any recorded `prediction-diverged` audit
 // events as a defect finding naming `yolo audit --event prediction-diverged`
-// (docs/design/access-introspection.md §8.3). Silent when none exist or in-jail.
+// (docs/reference/access-introspection.md §8.3). Silent when none exist or in-jail.
 func (o *Options) sectionPredictionDivergence(r *reporter) {
 	if o.inJail() || o.BrokerAuditLog == "" {
 		return

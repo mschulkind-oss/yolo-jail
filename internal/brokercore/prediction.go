@@ -8,7 +8,7 @@ import (
 
 // PredictionWindow is how long an evaluate prediction is kept per workspace and
 // command digest for equal-input truthfulness comparison at act time
-// (docs/design/access-introspection.md §8).
+// (docs/reference/access-introspection.md §8).
 const PredictionWindow = 15 * time.Minute
 
 type predictionKey struct {

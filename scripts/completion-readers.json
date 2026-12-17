@@ -11326,7 +11326,7 @@
 "cmd/yolo-ps/*",
 "cmd/yolo-serial/*",
 "cmd/yolo/main.go",
-"docs/design/access-introspection.md",
+"docs/reference/access-introspection.md",
 "docs/design/anti-slop-and-test-overhaul.md",
 "docs/design/automatic-store-gc-plan.md",
 "docs/design/automatic-store-gc.md",

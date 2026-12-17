@@ -2,11 +2,12 @@
 title: "Ask before you act: the jail reads its own access, and a dry run answers with the broker's own decision"
 date: 2026-11-04
 status: accepted
-stage: BUILT
-next: "Graduate to docs/reference/access-introspection.md"
+stage: CURRENT
+verified: 2026-12-17
+verified_commit: 2358fa568
 depends-on:
-  - boundary-broker.md
-  - github-write-scopes.md
+  - ../design/boundary-broker.md
+  - ../design/github-write-scopes.md
   - ../reference/git-broker.md
 tags: [design, broker, approvals, grants, working-set, dry-run, introspection, agent-briefings, happy-path]
 summary: "An agent in a jail cannot tell, before it acts, whether a git push, a gh write or a pack broker's call will run, ask the human, or be refused, and it cannot list what it already holds. This design gives every broker one pipeline with two modes: act, as today, and evaluate, which runs the same parse, scope check, fact reads and decision function and stops before any effect. A new verb, yolo access, reads the jail's whole access readout (scope, grants, cells, working set, timed and once grants, pending and answered requests, loophole standing) from the brokers themselves, and predicts a proposed call by asking the broker in evaluate mode. A prediction and the real decision share one pure function, and a divergence on identical inputs is recorded as a defect."
@@ -14,12 +15,11 @@ summary: "An agent in a jail cannot tell, before it acts, whether a git push, a 
 
 # Ask before you act: the jail reads its own access, and a dry run answers with the broker's own decision
 
-**Status:** 2026-11-12 — partly built. The plan's Tasks 1 to 3 are in main: GitHub act and
-evaluate decisions, status and pre-ask (`4a2fafb3e`), and Git ref-update prediction and pre-ask
-(`af8d5e976`), behind `yolo access`. Task 4 (the own-jail readout and grant snapshot) and Task 5
-(the prediction-divergence tripwire) are not built; see the
-[plan](access-introspection-plan.md). The design was written from evidence read at `3ccc28def` on
-2026-11-04.
+**Status:** Checked 2026-12-17 against `2358fa568`: the tree and the named tests exist (the graduation
+did not run them). BUILT: tasks t1 to t5 of the build hand-off are in the tree, listed in [§15](#15-build-record). The build hand-off
+(`access-introspection-plan.md`) is graduated into [§15](#15-build-record) and deleted. The design was
+written from evidence read at `3ccc28def` on 2026-11-04. The Decision Ledger's *Built* column below
+was not changed by this graduation; it is the designer's to update.
 
 > **In short.** A prediction is only worth having if it cannot disagree with the decision it
 > predicts. So the prediction is not a second implementation: it is the broker's own pipeline run in
@@ -42,11 +42,10 @@ verb, one new request kind per broker, one host-written snapshot file per launch
 
 **Start at [§5](#5-one-pipeline-two-modes)**; the rest falls out of it.
 
-**Needs your ruling:** None. The design is settled; implementation remains pending.
+**Needs your ruling:** None. The design is settled and built.
 
 **Reads with:** [`../reference/pack-brokers.md`](../reference/pack-brokers.md) (the extension point that lets a pack's broker
 answer the same two requests; its decision function is this doc's),
-[`access-introspection-plan.md`](access-introspection-plan.md) (the completed build hand-off),
 [`jail-history.md`](../reference/jail-history.md) (what already happened; this doc is what
 holds now and what would happen next).
 
@@ -97,8 +96,8 @@ Every term here is *(coined here)* unless it links elsewhere.
 | **inputs digest** | A hash of everything the decision function read: the classified call, the facts and the standing | Not the command digest the store already uses to bind an Allow once, which hashes the call alone |
 
 Existing terms used as defined elsewhere: **broker**, **request**, **grant**, **working set**,
-**timed grant**, **Allow once** ([`boundary-broker.md` §1.3](boundary-broker.md#13-terms)),
-**cell**, **ceiling**, **ask** ([`github-write-scopes.md`](github-write-scopes.md#1-the-cells)),
+**timed grant**, **Allow once** ([`boundary-broker.md` §1.3](../design/boundary-broker.md#13-terms)),
+**cell**, **ceiling**, **ask** ([`github-write-scopes.md`](../design/github-write-scopes.md#1-the-cells)),
 **grant kind**, **grant-declaring loophole** ([`loophole-grants.md` §1](../reference/loophole-grants.md#1-the-verdict-in-four-words)).
 
 ## 3. What exists today
@@ -157,7 +156,7 @@ flowchart LR
 | Step | Act | Evaluate |
 | :--- | :--- | :--- |
 | Identify | Host-asserted jail, workspace and launch from the preamble and the scope file | Same |
-| Parse and classify | Allowlist; an unknown flag or word is refused ([BB-P2](boundary-broker.md#BB-P2)) | Same |
+| Parse and classify | Allowlist; an unknown flag or word is refused ([BB-P2](../design/boundary-broker.md#BB-P2)) | Same |
 | Scope check | Against the live scope file | Same |
 | Fact reads | Host credential, read grant required | Same reads; a failed read is a fact, so the decision sees it in both modes |
 | Read standing | Under the store's lock, one transaction | Same transaction shape, read only |
@@ -182,7 +181,7 @@ command digest), the facts (each read's value or its failure), the standing, and
 The function holds every rule a broker applies after classification, in this order, and the
 first that answers wins:
 
-1. **Refused classes** ([`boundary-broker.md` §5.4](boundary-broker.md#54-never-brokered)) and out
+1. **Refused classes** ([`boundary-broker.md` §5.4](../design/boundary-broker.md#54-never-brokered)) and out
    of scope.
 2. **No read grant** for the repository: refused, naming the grant line.
 3. **A standing read**: runs.
@@ -195,7 +194,7 @@ first that answers wins:
    `refused`, naming the request to answer or the time to retry.
 10. Otherwise **asks**.
 
-This order is the GitHub source's ([`github-write-scopes.md` §4](github-write-scopes.md#4-how-one-call-resolves))
+This order is the GitHub source's ([`github-write-scopes.md` §4](../design/github-write-scopes.md#4-how-one-call-resolves))
 written once for every source; git's per-ref push decision is the same function applied to each
 ref the push would change, and a push asks when any ref asks.
 
@@ -331,7 +330,7 @@ construction and is checked at run time.
    and assert the same outcome; a test that only exercises evaluate is not one. For a pack broker
    the same run is the conformance kit ([`../reference/pack-brokers.md`](../reference/pack-brokers.md#19-what-done-looks-like)).
 5. **Audit.** Every evaluate request is audited as event `evaluate`, with the verdict, since its
-   fact reads used the host's credential ([BB-P7](boundary-broker.md#BB-P7)). `yolo audit` gains
+   fact reads used the host's credential ([BB-P7](../design/boundary-broker.md#BB-P7)). `yolo audit` gains
    an `--event` filter beside its `--service` and `--jail` filters, so both new events can be read
    alone.
 
@@ -414,7 +413,7 @@ implementer's beyond the ones shown; the schema name, `verdict`, `rule`, `covere
 
 | Alternative | Verdict |
 | :--- | :--- |
-| **A jail-side predictor reading a mounted copy of the store** | Rejected: a second decider, and it mounts host state [`boundary-broker.md`](boundary-broker.md#BB-P9) keeps out of every jail |
+| **A jail-side predictor reading a mounted copy of the store** | Rejected: a second decider, and it mounts host state [`boundary-broker.md`](../design/boundary-broker.md#BB-P9) keeps out of every jail |
 | **`--dry-run` flags on `gh` and `git` themselves** | Rejected as the only surface: `gh` has no dry run, and git's own does not reach the broker's decision. Git's dry run is used underneath, to compute ref updates ([§5.3](#53-what-evaluate-does-at-each-kind-of-call)) |
 | **A single core posture daemon** reading every source's store for the jail | Rejected: every loophole is a pack's and there is no other channel ([OQ-A10](../reference/loophole-system.md#oq-a10)); and it would be a second reader of each source's rules |
 | **The snapshot for brokers too**, refreshed on every store write | Rejected: the store changes on every answer and every spend; a copy is stale by construction, and [AX-P2](#AX-P2) says the decider answers |
@@ -454,6 +453,140 @@ implementer's beyond the ones shown; the schema name, `verdict`, `rule`, `covere
   and every item not held has the command that asks for it.
 - `yolo audit --event evaluate` on the host shows each prediction; a forced divergence in a test
   build shows a `prediction-diverged` line and a `yolo check` finding.
+
+## 15. Build record
+
+This section is the graduated build hand-off (`access-introspection-plan.md`, deleted with this
+doc). Its per-task instructions (red commands, commit messages, report formats) and its receipts
+(commit SHAs, census counts, per-gate runs) are history and are not carried here. Its durable parts
+are kept below: where the built code lives, the engineering constraints that still hold, the traps,
+and the ships-with boundaries.
+
+### 15.1 Status by task
+
+The owner's ruling (2026-12-17) is that tasks t1 to t5 are built. The tree at `2358fa568` agrees, by
+these locations and test names. This graduation did not run them.
+
+- **Tasks 1 to 3** (GitHub decision seam, `yolo access` GitHub status, evaluate and ask, and Git
+  ref-update prediction and pre-ask): `internal/ghbroker/evaluate.go`, `internal/gitbroker/access_push.go`
+  (which computes `inputs_digest`), `internal/cli/access.go`.
+- **Task t4** (own-jail readout and grant snapshot): the launch snapshot in
+  `internal/loopholegrant/snapshot.go`; the readout in `internal/cli/access.go`, whose `mcp-auth`
+  source reads the broker's `yolo.mcp-auth.status/1`. Tests: `TestAccessReadoutUsesLiveBrokerAndApprovedSnapshot`
+  (`internal/cli/access_test.go`) and `TestAccessSnapshotChangesWithLiveGrant`
+  (`internal/cli/run/liveapplygrants_test.go`).
+- **Task t5** (tripwire, audit filter, documentation): the divergence event in
+  `internal/brokercore/prediction.go` and `internal/ghbroker/daemon_test.go`
+  (`TestPredictionDivergenceOnlyForEqualInputs`); `yolo audit --event` in `internal/cli/audit.go`
+  (`TestAuditEventFilter`); the `yolo check` finding in `internal/cli/check/broker.go`
+  (`TestPredictionDivergenceFinding`); the offline fixture in `integration/access_test.go`.
+
+### 15.2 Where the code lives
+
+| Path | What it holds |
+| :--- | :--- |
+| `internal/ghbroker/authority.go`, `workingset.go`, `dispatch.go`, `approverun.go`, `window.go`, `daemon.go` | Host scope and sets, and remote fact reads, separated from the decision. One result serves act, evaluate and pre-ask. Transaction-time revalidation stays before every effect. |
+| `internal/ghbroker/forward.go`, `internal/ghbroker/*_test.go` | Versioned status, evaluate and ask frames, with exact stdin relay. Tests use the consumer path against a fake host. |
+| `internal/gitbroker/broker.go`, `policy.go`, `push.go`, `https.go`, `approval.go`, `approvalauthority.go` | Decision over classified ref updates, with host-verified remote refs. Evaluate and ask make no push and no credentialed write, and bind the exact request. |
+| `internal/gitremote/helper.go` | The helper's connect transport serves git's dry-run preflight. It does not serve the act push stream. |
+| `internal/brokerstore/store.go` | A read-only workspace projection, and the atomic file-if-still-asks operation. |
+| `internal/cli/access.go`, `internal/cli/dispatch.go`, `subhelp.go` | `yolo access` source routing, JSON and text rendering, the host-without-jail refusal, usage and exit codes. |
+| `internal/brokeraudit/brokeraudit.go`, `internal/cli/audit.go`, `internal/cli/check/*` | Evaluate and divergence records, the `--event` filter, and the defect finding. |
+| `internal/cli/run/loopholesettings.go`, `loopholegrants.go`, `liveapplygrants.go`, `loopholesruntime.go` | Publication of the sanitized per-launch access snapshot from the approved grant block, and its atomic rewrite on mediated live apply. |
+| `internal/cli/run/brokeredscope.go` | Scope provenance in broker readouts, taken from the live approved scope and never from a jail copy. |
+| `packs/github/briefing/gh.md`, `packs/git/briefing/git.md` | The one-line `yolo access --json -- <command>` guidance. |
+| `integration/access_test.go`, `userguide/guides/loopholes.md`, `docs/reference/loophole-grants.md`, `docs/reference/loophole-transport.md` | The consumer end-to-end fixture, and the overlapping reference claims. |
+
+### 15.3 Engineering constraints that still hold
+
+- **The forward path.** `ghbroker.Forward` reads stdin only for `readsDash`, and `requestFrom` decodes
+  it. A prediction and a pre-ask take that same byte collection, repository resolution and classifier,
+  never a shell-string parse. The digest stays `brokerstore.CommandDigest` over the canonical argv, repo
+  and stdin digest. Absent stdin and empty stdin stay distinct in audited facts.
+- **Live lookups move into facts.** `ghbroker.Authority.Classify` reads live scope and host sets, and
+  `coveredWrite`, `approveRunCovered` and `onDefaultBranch` read issue state, run actor and default
+  branch. Every such read, failures included, is a predecision fact. `EndWorkingResource` on a merged PR
+  runs only in act, after the verdict. Live revalidation and the required audit stay inside the dispatch
+  transaction.
+- **Git's request digest is the receive-pack request.** `gitbroker.readPush` parses packet commands through
+  `gitproto.ReadCommands`, and `judge` and `coverFor` judge every ref. The canonical argv is
+  `git-receive-pack`, then each `old new ref` in order, then each `push-option=value` in order
+  (`approvalauthority.go`). The user's `git push` argv is not the digest. Whole-push atomic refusal
+  is unchanged. The remote's old OIDs are verified on the host at decision time. A jail-proposed ref
+  update is never a remote fact.
+- **Dry run does not send commands.** Under git 2.56, `git push --dry-run --porcelain` against a local
+  `connect git-receive-pack` helper sends no ref-update commands. The client derives candidate updates
+  from porcelain and refspec selection plus local object IDs, and sends a separate versioned request. The
+  host compares them with its own advertisement. Effective push options, including `push.pushOption`,
+  are recovered in wire order, and pre-ask is refused if that cannot be established. An ambiguous refspec,
+  a rejection, an unresolved local OID or a mismatch fails closed, with a next step. A `0000` dry-run is
+  never read as an empty push.
+- **Pre-ask is atomic.** `brokerstore.SpendExactOrFileContext` spends a live exact grant first, which
+  is wrong for `--ask`. A store transaction instead rechecks the same live classification, facts and
+  standing. It answers `runs` without spending if the call is now covered, and otherwise joins or files
+  through `fileIn`. The caller delivers once and returns without waiting. `NeedsApproval`, `About`,
+  policy and the digest match the real filing.
+- **Versioned frames.** The GitHub and git frames are length-prefixed JSON with no version field today.
+  New `op` and version fields sit behind a strict broker-side allowlist that runs before the act branch.
+  The legacy act frame stays compatible. An unknown version or op is unsupported, never act. A new client
+  rejects an old broker's non-JSON or act-shaped reply. Status uses the framework's `{"op":"status"}`,
+  which must not collide with GitHub's `operation=status` for request IDs.
+- **The readout is a single read.** `brokerstore.List` loads working entries inside its transaction but
+  does not return them. The workspace projection is a read-only single transaction that includes working
+  entries and limits, filtered by the host-asserted workspace. It sanitizes hook output, host paths,
+  settings, tokens and other workspace records before serialization. Scope comes from the broker's live
+  scope file, and a non-broker snapshot never authorizes a call.
+- **The snapshot follows the approved block.** Launch writes the grant block through
+  `run.publishLoopholeSettings` into `loopholeGrantBlock`. Live changes go through
+  `liveGrantFilesSeam` and `replaceGrantFileSeam`. These are distinct paths, not one `writeScopeFiles`
+  call. Each derives its sanitized snapshot from the exact approved block, keyed by launch ID. A missing
+  identity fails closed. It never reads new config after the gate, and it copies no unmediated secret.
+- **Fact reads may contact upstream under read authority.** The `git-receive-pack` advertisement never
+  carries command or pack bytes in evaluate. A GitHub `gh api` read never passes an unclassified write
+  method.
+- **The `mcp-auth` line is the broker's own.** The MCP sign-in broker's `yolo.mcp-auth.status/1` is
+  aggregated when its endpoint is present, and reported unreachable when it is absent, as on Apple
+  Container until the MCP plan's phase C (Decision Ledger AX-D7; [§6.1](#61-what-it-holds)).
+- **No new config keys, no migrations.** The schema names and verdicts are fixed. The Go field layout
+  and JSON subfield names are the implementer's choice.
+
+### 15.4 Traps that still hold
+
+- **Prediction is never a second decider.** `runs` means the broker would forward the call, not that
+  upstream succeeds. Evaluate has no effect before the pre-effect boundary: before `runner.Run` of a
+  write, any store mutation or `afterWrite` on GitHub, and before any receive-pack command bytes, any
+  credentialed POST or store spend on git. The required evaluate audit and the prediction record are the
+  only host-side effects of a plain prediction.
+- **`--ask` is a third effect, not an act mode with forwarding disabled.** It files nothing for `runs` or
+  `refused`. Pending cap, cooldown and duplicate checks still apply to `asks`. If an exact grant arrives
+  between evaluation and filing, it answers `runs` and does not consume the grant. It never blocks for an
+  answer.
+- **Equal-input digests cover the whole classified call.** The digest covers every fact value and every
+  fact failure, the live standing and limit state, and the time-sensitive coverage that bears on the
+  verdict, in a stable canonical order. The command digest is kept separately. Neither a prediction nor
+  an audit records arbitrary host config, a token, a secret or an `on_request` command. The window is 15
+  minutes per workspace and command digest. Only equal input digests are compared, and a divergent
+  verdict changes no act outcome.
+- **Tests fail on a fork.** Each broker's decision tests run each fixture through both modes at the
+  production handler call sites, including malformed op or version, no endpoint, absent snapshot, source
+  timeout, request limit or cooldown, an allow-once grant not consumed by `--ask`, same and different
+  stdin, stale remote refs, whole-push mixed refs, and audit divergence. Fake credentials only, and never
+  a real HOME credential.
+- **Tests run under an isolated HOME.** Tests set HOME with `t.Setenv` or a temporary path, and never
+  replace host configuration.
+
+### 15.5 Ships with, and boundaries
+
+- The JSON schemas `yolo.access/1` and `yolo.access.prediction/1`, and the text form with agent and
+  human next steps and expiry. Neither carries a user hook command, another workspace, or a settings
+  value. Existing `yolo wait` and `yolo history` records stay distinct from MCP sign-in status.
+- The fixed names are the schema names, the verdict, the rule, `covered_by`, `next` and `relies_on_until`.
+- No broad broker framework rewrite, and no upstream verdict prediction.
+- The pack-broker extension point is a separate, later slice ([`pack-brokers.md`](pack-brokers.md)). Its
+  classifiers wire to the status, evaluate and ask contract once this access slice exists. Nothing here
+  pretends a pack broker exists now.
+- A newly discovered product question is filed in the owning design and raised to the owner. It is not
+  settled as an implementer's choice here.
 
 ## Decision Ledger
 

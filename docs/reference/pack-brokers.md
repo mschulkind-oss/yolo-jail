@@ -46,7 +46,7 @@ executor where core cannot apply its credential or prepare its call.
 **Why it matters.** A downstream user built their own broker for several internal services
 because yolo's approvals only exist for git and GitHub. Each such broker re-implements the store,
 the menu, the wait and the audit, and none of them is covered by
-[`yolo access`](../design/access-introspection.md).
+[`yolo access`](access-introspection.md).
 
 **The shape.** Two layers. The **host-broker framework** (lifecycle, declarations, fences, audit,
 a readout line) is shared by every host daemon that holds a credential for a jail, the MCP sign-in
@@ -61,7 +61,7 @@ HTTP front, and a conformance kit.
 
 **Needs your ruling:** nothing. [OQ-BX7](#OQ-BX7) is ruled (2026-11-06): a pack gets the same approval answers as yolo's own packs, so no permanent Add.
 
-**Reads with:** [`access-introspection.md`](../design/access-introspection.md) (the readout and the dry run;
+**Reads with:** [`access-introspection.md`](access-introspection.md) (the readout and the dry run;
 its decision function is the one every call broker uses),
 [`pack-brokers-plan.md`](../design/pack-brokers-plan.md) (the broader implementation seed), [`pack-brokers-http.md`](../design/pack-brokers-http.md) and its [completed build plan](../design/pack-brokers-http-plan.md) (independently accepted HTTP work),
 [`mcp-auth-sharing.md`](../design/mcp-auth-sharing.md) (the MCP sign-in broker; see
@@ -104,7 +104,7 @@ the host to demonstrate and learn the approval flow.
 | :--- | :--- | :--- |
 | R1 | A third-party pack brokers a service with no change to yolo's code | the owner |
 | R2 | It uses the same grants, cells, working set, requests, `yolo approve`, `yolo wait`, `yolo audit`, `on_request` and gate as git and GitHub | the owner |
-| R3 | `yolo access` reads and predicts its calls with the same guarantee as git's and GitHub's | the owner; [access-introspection R6](../design/access-introspection.md#11-requirements) |
+| R3 | `yolo access` reads and predicts its calls with the same guarantee as git's and GitHub's | the owner; [access-introspection R6](access-introspection.md#11-requirements) |
 | R4 | One extension point serves a CLI-wrapping broker and an HTTP-wrapping broker | the owner's two proofs |
 | R5 | CircleCI ships as a built-in pack wrapping its CLI; where the CLI falls short the design says so, and never silently falls back to the HTTP API | the owner |
 | R6 | Local test CLI and HTTP services provide complete broker tests without Linear, CircleCI or another external account | the owner |
@@ -124,7 +124,7 @@ what a pack would want to build. Each of its features, generalized, and where it
 | Per-call human approval for any such service | **Core** | Approvals are core's ([§6](#6-the-decision-is-cores)) |
 | Time-windowed approvals | **Core**, `yolo approve --for`, capped by a per-cell maximum the pack declares | One store, one clock |
 | Approvals that follow a conversation | **Out of scope** | No grant is scoped to a session ([BB-D83](../design/boundary-broker.md#BB-D83)) |
-| Previewing a batch of writes and approving them together | **Core, partly**: [OQ-AX1](../design/access-introspection.md#decision-ledger) lets an agent file its requests before acting; an optional denial note is [OQ-BX5](#decision-ledger) | The preview is the dry run |
+| Previewing a batch of writes and approving them together | **Core, partly**: [OQ-AX1](access-introspection.md#decision-ledger) lets an agent file its requests before acting; an optional denial note is [OQ-BX5](#decision-ledger) | The preview is the dry run |
 | Draft-only writes and author attribution | **Out of scope** here | A source's own policy; GitHub's lives in [`github-write-scopes.md`](../design/github-write-scopes.md) |
 | Desktop and chat notifications | **Core's `on_request` hook**; anything richer out of tree | The hook already serves any source |
 | A web console of requests | **Out of tree**, on the CLI's stable surface | [`boundary-broker.md` §1.5](../design/boundary-broker.md#15-the-maintainers-path-2026-10-23) |
@@ -146,7 +146,7 @@ Every term is *(coined here)* unless it links elsewhere.
 | **front** | The jail-side end of a call broker: an intercepted CLI (**CLI front**) or a loopback HTTP endpoint (**HTTP front**) | Not the loopback-TLS front of [`loophole-transport.md`](loophole-transport.md), which carries the front's frames to the host |
 | **classifier** | The pack's program that turns one call into a **classification**: its cell, its resource, its canonical form, and the lookups it needs ([§7.2](#72-the-classifier)) | Not the decision; it never sees standing or a credential |
 | **canonical form** | The exact argv or request bytes core executes, produced by the classifier | Not the jail's bytes, which are never sent |
-| **lookup** | A read the classifier asks core to run with the host's credential to learn a fact, such as which project a workflow belongs to | The same thing [`access-introspection.md`](../design/access-introspection.md#2-terms) calls a **fact read**, seen from the classifier's side |
+| **lookup** | A read the classifier asks core to run with the host's credential to learn a fact, such as which project a workflow belongs to | The same thing [`access-introspection.md`](access-introspection.md#2-terms) calls a **fact read**, seen from the classifier's side |
 | **resource type** | A kind of thing a cell acts on (a pipeline, a workflow, an issue), with its parent type, declared by the pack | Not a cell |
 | **scope root** | A resource the human approved at the gate as in scope for a workspace: a repository for a source rooted in git remotes, or a declared root such as a team | Not a grant: it says where calls may go, not which run |
 | **executor** | What runs an allowed call with the host's credential: a **core executor** (CLI or HTTP), or the **pack executor** | Not the classifier |
@@ -154,7 +154,7 @@ Every term is *(coined here)* unless it links elsewhere.
 Existing terms used as defined elsewhere: **cell**, **ceiling**, **ask**, **working set**
 ([`github-write-scopes.md`](../design/github-write-scopes.md#1-the-cells)); **request**, **grant**, **timed
 grant**, **Allow once** ([`boundary-broker.md` §1.3](../design/boundary-broker.md#13-terms)); **prediction**,
-**act mode**, **evaluate mode**, **decision function** ([`access-introspection.md`](../design/access-introspection.md#2-terms)).
+**act mode**, **evaluate mode**, **decision function** ([`access-introspection.md`](access-introspection.md#2-terms)).
 
 ## 3. What exists today
 
@@ -240,7 +240,7 @@ Every host daemon that holds a host credential for a jail gets, from core:
   MCP sign-in broker), and never a token.
 - **A readout line.** It answers the framework's readout request, `{"op":"status"}`, over its own
   endpoint, with whatever it holds for this workspace and never a secret; that answer is the
-  daemon's line in [`access-introspection.md` §6](../design/access-introspection.md#6-the-access-readout).
+  daemon's line in [`access-introspection.md` §6](access-introspection.md#6-the-access-readout).
   A call broker answers the same request, and its answer is its whole readout.
 - **Backend reach.** On a backend whose jail cannot reach host daemons (Apple Container today,
   except the daemons it admits by name), its readout line says unreachable and names the reason.
@@ -252,7 +252,7 @@ Every host daemon that holds a host credential for a jail gets, from core:
 A call broker adds, all in core:
 
 - The **front** in the jail, which forwards a call's bytes and nothing else.
-- The **pipeline** of [`access-introspection.md` §5](../design/access-introspection.md#5-one-pipeline-two-modes)
+- The **pipeline** of [`access-introspection.md` §5](access-introspection.md#5-one-pipeline-two-modes)
   in act and evaluate mode, with the pack's classifier as its classify step.
 - The **store**, `yolo approve`, `yolo wait`, the `on_request` hook, `yolo history`, limits.
 - The **executor** that runs the canonical form with the host's credential.
@@ -263,7 +263,7 @@ declaration. The pack ships only its classifier, and optionally a pack executor.
 
 ## 6. The decision is core's
 
-The decision function is [`access-introspection.md` §5.2](../design/access-introspection.md#52-the-decision-function),
+The decision function is [`access-introspection.md` §5.2](access-introspection.md#52-the-decision-function),
 the same ordered rules git and GitHub use. For a pack broker its inputs come from:
 
 | Input | From |
@@ -597,7 +597,7 @@ call broker, whose credential never crosses. Every touch point:
 | Readout line | `{"op":"status"}` over its endpoint, rendering `yolo.mcp-auth.status/1`, the same object `yolo mcp-auth status` prints ([ID-8](../design/mcp-auth-sharing-plan.md#id-8)) | `{"op":"status"}` is the framework's readout request; that object is the daemon's line in `yolo access` |
 | Identity | `yolo mcp-auth header` answers by host-asserted identity and refuses a server the launch did not compose | The framework's identity; the refusal names its next step |
 | Apple Container | The jail cannot reach the broker until phase C admits it; store entries are written at launch instead | The readout shows the framework's unreachable line there until phase C |
-| Dry run | — | None: it decides no call ([access-introspection non-goals](../design/access-introspection.md#10-non-goals)); the readout lists what it holds |
+| Dry run | — | None: it decides no call ([access-introspection non-goals](access-introspection.md#10-non-goals)); the readout lists what it holds |
 | Approvals, `yolo approve`, `yolo wait`, `yolo history` | Files no request | Never lists its records: they are sign-in records, not requests |
 
 **A future MCP call broker**, one that keeps a server's token on the host and forwards each tool
@@ -620,7 +620,7 @@ its tool name. Nothing here builds it.
 ## 15. Non-goals
 
 - **No change to the git and GitHub brokers' rules.** They move onto the shared decision function
-  through [`access-introspection.md`](../design/access-introspection.md); they keep their own front and
+  through [`access-introspection.md`](access-introspection.md); they keep their own front and
   classifier.
 - **No declarative classifier language.** Every classifier is a program
   ([OQ-BX2](#decision-ledger)).

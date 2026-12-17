@@ -33,7 +33,7 @@ shared entries. Tasks 13–15 remain separate.
 **Design:** [`mcp-auth-sharing.md`](mcp-auth-sharing.md), every question ruled
 ([decision ledger](mcp-auth-sharing.md#decision-ledger)). The broker sits on the accepted host-broker
 framework of [`../reference/pack-brokers.md` §5.1](../reference/pack-brokers.md#51-the-host-broker-framework). Its readout
-feeds the accepted [`access-introspection.md` §6](access-introspection.md#6-the-access-readout).
+feeds the accepted [`access-introspection.md` §6](../reference/access-introspection.md#6-the-access-readout).
 [Coherence with the pack-broker design](#coherence-with-the-pack-broker-design) lists what each side
 owes the other.
 
@@ -311,7 +311,7 @@ reverse it.
   In a jail it asks this jail's daemon with the request `{"op":"status"}` over
   `YOLO_SERVICE_MCP_AUTH_BROKER_ENDPOINT`. Both render one object, `yolo.mcp-auth.status/1`
   (Task m2 populates `"agents"`; `once` rows are already populated on HEAD). That object is also the readout line
-  [`access-introspection.md`](access-introspection.md#61-what-it-holds) asks for.
+  [`access-introspection.md`](../reference/access-introspection.md#61-what-it-holds) asks for.
 - <a id="id-9"></a>**ID-9. The mount fence covers every selected host-daemon loophole's state
   directory**, not only `brokered` ones. A `mounts` source that is, contains or lies inside
   `loopholes.StateDirFor(name)` is refused from workspace config and disclosed from user config,
@@ -686,7 +686,7 @@ reverse it.
 ## Coherence with the pack-broker design
 
 This section was checked against [`../reference/pack-brokers.md`](../reference/pack-brokers.md) and
-[`access-introspection.md`](access-introspection.md) at `10a0f990013cd5ee03d1f1d875b0e3e5640392aa`;
+[`access-introspection.md`](../reference/access-introspection.md) at `10a0f990013cd5ee03d1f1d875b0e3e5640392aa`;
 both designs are accepted. The four points
 [`../reference/pack-brokers.md` §13](../reference/pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker) asks for, and
 where they land:
@@ -716,6 +716,6 @@ framework and not two:
 6. **Naming.**
    - The pack is `mcp-auth`, the loophole `mcp-auth-broker`, the audit service `mcp-auth`, and
      the verb `yolo mcp-auth`.
-   - `yolo access` ([OQ-AX2](access-introspection.md#decision-ledger)) shows this broker
+   - `yolo access` ([OQ-AX2](../reference/access-introspection.md#decision-ledger)) shows this broker
      under its loophole name.
    - `yolo approve`, `yolo wait` and `yolo history` never list it.

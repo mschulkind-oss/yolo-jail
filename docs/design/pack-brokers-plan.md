@@ -7,7 +7,6 @@ planning-actions: none
 next: "Execute Tasks 1–6; HTTP runtime G1–G4/H remain tracked in pack-brokers-http-plan.md"
 depends-on:
   - ../reference/pack-brokers.md
-  - access-introspection-plan.md
   - pack-brokers-http.md
 tags: [plan, broker, packs, extension-point, circleci, local-testing]
 summary: "Remaining build tasks to complete docs/reference/pack-brokers.md on HEAD, plus integrated A–F history and HTTP cross-reference."

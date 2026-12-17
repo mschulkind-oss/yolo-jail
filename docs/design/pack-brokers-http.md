@@ -18,7 +18,7 @@ summary: "G3 core is partially integrated; private delivery is proposed and unve
 
 **Reads with:** [`pack-brokers-http-plan.md`](pack-brokers-http-plan.md) (the current build
 hand-off); [`../reference/pack-brokers.md`](../reference/pack-brokers.md) (shared terms, decisions, classifier and
-executor rules); [`access-introspection.md`](access-introspection.md) (the shared decision
+executor rules); [`access-introspection.md`](../reference/access-introspection.md) (the shared decision
 pipeline).
 
 This scope excludes mixed-cell timed approvals until

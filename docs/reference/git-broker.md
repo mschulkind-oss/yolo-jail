@@ -389,7 +389,7 @@ run, accepting only explicit destination refs, and treats their old ids as untru
 opens only the upstream's receive-pack advertisement, binds every old id to what the host sees
 there, sends no ref command or pack, evaluates the push with the same policy the push itself
 uses, and audits the evaluation. The design is
-[`access-introspection.md`](../design/access-introspection.md).
+[`access-introspection.md`](access-introspection.md).
 
 ## Audit
 
