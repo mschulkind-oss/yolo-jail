@@ -3,7 +3,9 @@ title: "Pack broker HTTP: bounded build hand-off"
 date: 2026-11-06
 status: accepted
 stage: DECIDED
+planning-actions: none
 next: "Task 4 owed: audit a real HTTP client cell, then its nested A/B replay test and native per-cell proof; the publication path is built and its cell list stays empty until then"
+depends-on: [pack-brokers-http.md]
 tags: [plan, broker, http]
 summary: "Tree-grounded HTTP build hand-off; private client delivery is proposed and G4 remains per-cell gated."
 ---
@@ -189,7 +191,7 @@ func TestCallBrokerHTTPDeclaration(t *testing.T) {
 
 **Evidence boundary:** once Task 3 is callable, test both the generated launcher and direct `yolo -- <selected bin>` path with A/B workspace and alias tampering, acquisition attempts, and replay counters. Before then, artifact placement/execution tests are narrower than replay proof; confined support still requires actual native peer-denial evidence.
 
-### Task 2 first slice: exact audited semver fixture
+#### Task 2 first slice: exact audited semver fixture
 
 **Status — BUILT, nonpublishing only, independently reviewed OK after repair:** Focused HIGH review closed the exact-fixture finding (`TASK2_EXACT_FIXTURE_CLOSURE: OK`) for this first slice only, and the Task 1 source it joins was accepted before it was built. The slice binds the selected producer's checked delivery to Task 1's prepared generation through a separate immutable entrypoints record beside it (`callbrokerinput.PreparedHTTPClientEntrypoints`), and the generated launcher, the fresh first-session command and attach all start the shipped bootstrap (`yolo internal private-client-exec`) from that record. Only the one audited cell takes the private route: its pack, recipe, registry tarball and SHA-512 are pinned in production data (`auditedPrivateClients` in `internal/cli/privateclient.go`), and any other private client, or one whose packs declare launch flags or whose bin a declared mise tool provides, is refused with its repair. A checked client with no committed binding stops the keeper before the container and refuses an attach, and a boot that leaves a bound bin without its bootstrap launcher fails. A bound session's activation moves a bound-only launcher dir ahead of mise's PATH prepends (after `mise env`, after `mise activate` and its prompt and chpwd hooks) and stops unless each bound bin resolves to its bootstrap, so a project's own mise tool cannot shadow it. It does not approve the whole Task 2 startup boundary, Task 3, token injection, activation or publication. The interpreter closure this status once listed as open is sealed; see [below](#task-2-interpreter-closure-sealed). Still open, not blocking: a process inside the jail that runs `mise exec`, `mise run`, `mise shell` or a fresh `mise activate` itself puts mise's directories back ahead of the bound launcher, the same in-jail PATH-editing class as the interpreter closure.
 
@@ -201,7 +203,7 @@ func TestCallBrokerHTTPDeclaration(t *testing.T) {
 
 **Tests first and limit:** drive the production selected producer plus generated/direct/attach callsites; deleting a production caller must produce wrong execution or a pre-consumer refusal, not merely fail a synthetic helper. Cover exact delivery/binding mismatches and argv, unselected-bin, same-key, platform/profile and source-fork controls. This proves neither full automatic interpreter/plugin/config closure nor Seatbelt process-environment/native A/B isolation; all remaining Task 2 work and Task 3 stay sketches.
 
-### Task 2 interpreter closure (sealed)
+#### Task 2 interpreter closure (sealed)
 
 <a id="task-2-interpreter-closure-sealed"></a>**Status — BUILT 2026-11-12, nonpublishing only:** the bootstrap no longer trusts the jail's `PATH` or environment for the interpreter. Two implementation decisions, made under this plan's sketch:
 
@@ -485,6 +487,18 @@ Red: `go test -short -run 'TestHTTPFront' ./internal/callbroker` fails on the pl
 5. **Host (`yolo host`):** normal client and TLS behavior and no workspace disclosure. Hostile same-owner isolation is not required. `privateClientCellUnsupported` admits only a Podman runtime, so the host has no private-client route yet either.
 
 **Task 4 — publication, actual acquisition/replay and native per-cell proof (after Task 3):** Task 4 owns publishing the URL, token and trust to an audited client cell once seal, live lease and readiness agree; attach ready adoption; and the permanent selected-client A/B replay test. It also owns the native evidence: Podman rootful and rootless, networking, Apple Container, Seatbelt self and account, and host. Confined setups require actual peer acquisition, startup replacement and replay effects plus the native boundary; host requires a normal client and TLS with no workspace disclosure, not hostile same-owner isolation. Rootful nesting cannot establish rootless or macOS proof. No client or setup cell publishes until its own evidence and independent review pass. Only demonstrated incompatibility reaches [OQ-HTTP2](pack-brokers-http.md#OQ-HTTP2), while [OQ-HTTP1](pack-brokers-http.md#OQ-HTTP1) stays custom-executor-only.
+
+### Task t4: Audit a real HTTP client cell and add its nested A/B replay test
+
+- **Seat:** build
+- **After:** none
+- **Waits on questions:** none
+- **Scope:** `internal/cli/privateclient.go`, `internal/cli/privateclient_test.go`, `internal/callbrokerinput/publication.go`, `integration/`
+- **Verify:** `go test -short -timeout 120s ./internal/cli ./internal/callbrokerinput ./internal/callbroker && go test -count=1 -timeout 300s -run '^TestPackBrokerHTTPPrivateClientDeliveryCannotBeBorrowed$' ./integration`
+- **Criteria:**
+  - **c1:** Audit one real HTTP client's exact npm release and dependency/module closure, add it to `auditedPrivateClients` in `internal/cli/privateclient.go`, and verify its ordinary token-field, header, and TLS behavior against the local HTTP front (keeping production `publishedHTTPClientCells` in `internal/callbrokerinput/publication.go` empty until rootless and native per-cell proofs also pass).
+  - **c2:** Add `TestPackBrokerHTTPPrivateClientDeliveryCannotBeBorrowed` under `integration/` (listing the audited client cell in the test only) witnessing that jail A's client produces one host-handler entry, one origin receiver request, and one spend while workspace-sharing peer jail B produces zero of all three across workspace aliases, snapshots, and startup-reader replacement attempts.
+  - **c3:** Affected unit tests (`./internal/cli`, `./internal/callbrokerinput`, `./internal/callbroker`) and nested rootful `TestPackBrokerHTTPPrivateClientDeliveryCannotBeBorrowed` pass (reporting the Podman rootless status from `podman info`), and `scripts/completion-census.py` output is committed if any new test reads outside its package.
 
 ### H — conformance, nested-jail proof and operator guide (after real G4 and C/F fixture integration)
 
