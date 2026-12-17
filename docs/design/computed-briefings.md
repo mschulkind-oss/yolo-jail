@@ -3,7 +3,7 @@ title: "A briefing that knows what this jail may push: computed pack prose"
 date: 2026-12-08
 status: accepted
 stage: DECIDED
-next: "Implement remaining computed-briefings tasks (t3-t5) from computed-briefings-plan.md"
+next: "Build t3-t5 from computed-briefings-plan.md; t1-t2 are foundation only, with no production composition caller yet"
 tags: [briefing, packs, derive, lua, broker, grants, git, design]
 summary: "Core supplies approved facts directly; producers see named facts, not full config, and producer failures abort the composition and invoking operation."
 vantage:
@@ -12,13 +12,15 @@ vantage:
 
 # A briefing that knows what this jail may push: computed pack prose
 
-**Status:** 2026-12-16 (audited against `5b5a8ebdd`). Tasks `t1` (`5d40ff8b8`, manifest `derive`/`reads`
-declarations and virtual-source governance) and `t2` (`8b86299c6`, isolated Lua briefing producer
-session, `packload.NewBriefingSession`, and `yolo pack lint`/footprint inspection) are built on
-trunk; tasks `t3`–`t5` (approved broker access facts, host/jail composition callers and fatal
-publication, and live `yolo config apply` refresh) remain unbuilt. The three owner rulings
-(2026-10-27) and two designer access-projection decisions (2026-12-08, overturnable by the owner)
-are recorded. The system facts in [§2](#2-what-exists-today) were checked against `5b5a8ebdd`.
+**Status:** 2026-12-17 (audited against `f4d04cd47`, `DECIDED`, partially built). Tasks `t1`
+(`5d40ff8b8`, manifest `derive`/`reads` declarations and virtual-source governance) and `t2`
+(`8b86299c6`, isolated Lua briefing producer sessions, `packload.NewBriefingSession`, and
+`yolo pack lint`/footprint inspection) are built on trunk. They are construction foundations,
+not end-to-end delivery: no production briefing composer calls a producer yet. Tasks `t3`–`t5`
+(approved broker access facts, host/jail composition callers and fatal publication, and live
+`yolo config apply` refresh) remain unbuilt. The three owner rulings (2026-10-27) and two designer
+access-projection decisions (2026-12-08, overturnable by the owner) are recorded. The system facts
+in [§2](#2-what-exists-today) were checked against `f4d04cd47`.
 
 > **In short.** A pack's briefing producer reads approved core facts directly through named,
 > declared inputs. Producers see named facts, not the effective config; a pack may later use its
@@ -33,8 +35,10 @@ rules say *"just keep committing to the branch you're on"* in every jail, whatev
 push.
 
 **The shape.** A **briefing producer** in a pack's `derive.lua` reads approved core facts only
-through named, declared inputs and composes its Markdown into the pack's section. Core composes
-it at each existing briefing trigger.
+through named, declared inputs and composes its Markdown into the pack's section. The accepted
+contract composes it at each briefing trigger. Today only declaration, sandboxed registration,
+evaluation, lint and footprint support are present; the access snapshot and composition callers
+are still proposed.
 
 **Cost.** Another Lua registration on the `yolo` table and another host-side caller of the derive
 VM, plus composition that reads the broker's scope files and working set. A producer error aborts
@@ -194,17 +198,19 @@ flowchart LR
   receives the producer ctx ([§3.2](#32-what-a-producer-reads)) and returns a Markdown string.
   An empty string contributes nothing to that destination; every other return must be a string
   ([§3.6](#36-failure-modes)).
-- **Declaration.** Each producer is declared by a `briefing` content line in the pack manifest:
+- **Declaration.** Each producer is declared by a `briefing` contribution in the pack manifest:
 
-  ```jsonc
-  { "kind": "briefing", "derive": "finishing",
-    "reads": [{ "access": "git", "optional": true }],
-    "agents": ["claude", "pi"] }
+  ```toml
+  [[briefing]]
+  derive = "finishing"
+  reads = [{ access = "git", optional = true }]
+  agents = ["claude", "pi"]
   ```
 
-  `agents` narrows it exactly as for a file, and silence broadcasts. `into` and `from` are refused
-  on a `derive` line, naming `agents`: a content `into` narrows only at the host notch, and a
-  producer has no file to name.
+  `agents` narrows it exactly as for a file, and its absence broadcasts. The strict decoder still
+  reads the legacy JSON spelling for compatibility, but new packs declare TOML. `into` and `from`
+  are refused on a `derive` line, naming `agents`: a content `into` narrows only at the host notch,
+  and a producer has no file to name.
 - **The pairing is checked both ways.** A declared `derive` with no registration delivers nothing
   and is warned about, by the rule for a `from` that names no file
   ([P4](../reference/pack-system.md#briefing-p4)). A registration no line declares is refused at
@@ -223,7 +229,8 @@ flowchart LR
   larger string is a producer error ([§3.6](#36-failure-modes)).
 - **Lint and footprint.** `yolo pack lint` lists a producer under `delivers:` as
   `derive:finishing → claude, pi (reads access: git, optional)`, so the delivery is visible before
-  any launch ([P6](../reference/pack-system.md#briefing-p6)).
+  any launch ([P6](../reference/pack-system.md#briefing-p6)). This authoring-time surface is built;
+  it does not imply that a producer already runs during launch, attach or host apply.
 
 ### 3.2 What a producer reads
 
@@ -507,13 +514,17 @@ No `if` reaches the agent: each one reads a single instruction.
 
 ## 10. What I would build, in order
 
-1. **The producer with `ctx.notch` and `ctx.agent` only.** The registration, the manifest field,
-   the slot, lint, both notches. This is useful alone: a pack can word a rule per agent or per
-   notch.
-2. **The access table at launch and attach**, with `reads`, its two checks, and the working set.
-   This is the maintainer's case.
-3. **Re-composition at `yolo config apply`.** Small, and it closes the mid-jail gap for new
-   sessions.
+1. **Build the producer foundation — built in `t1`/`t2`.** The manifest field, virtual slot,
+   sandboxed registration and evaluation, narrow `ctx.notch`/`ctx.agent`/declared-reads context,
+   strict return handling, lint and footprint are present. This milestone is reusable but not
+   user-visible at session composition: neither notch invokes producers yet.
+2. **Build the access table at launch and attach — `t3`/`t4`.** Preserve the approved source
+   carrier, add normalized remote-name facts and broker start disposition, then wire the real
+   jail and host composers with batch-before-publication error handling. This is the first
+   milestone that fulfills the maintainer's permission-aware case.
+3. **Re-compose at `yolo config apply` — `t5`.** Refresh under the launch lock after successful
+   scope replacement, so the next session sees changed grants without a restart. It is part of
+   the first operational delivery, not an optional later enhancement.
 
 ## Decision Ledger
 
