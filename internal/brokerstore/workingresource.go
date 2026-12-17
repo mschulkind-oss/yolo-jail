@@ -61,7 +61,7 @@ var (
 // checkWorkingKind reports why e's kind cannot be recorded as it is, or nil.
 // WorkingCallPrefix starts the kind of a pack call broker's timed entry: "call:<cell>", a
 // human's `yolo approve <id> --for` on one classified write, letting that cell write that
-// resource unasked until the entry expires (pack-brokers.md BX-D17). Its Resource is the
+// resource unasked until the entry expires (docs/reference/pack-brokers.md BX-D17). Its Resource is the
 // write's whole chain, CallResourceKey's form. It is always timed: a pack call never joins
 // the working set by an answer (OQ-BX7).
 const WorkingCallPrefix = "call:"
@@ -109,7 +109,7 @@ func CallResourceKey(chain []CallResource) string {
 
 // WorkingResourcePrefix starts the kind of a lasting entry a pack call broker's
 // `joins_working_set.cell` creation adds: "resource:<type>", the declared resource type of the
-// created leaf. Its Resource is that leaf's id. It is never timed (pack-brokers.md §7.4).
+// created leaf. Its Resource is that leaf's id. It is never timed (docs/reference/pack-brokers.md §7.4).
 const WorkingResourcePrefix = "resource:"
 
 // IsResourceKind reports whether kind is a pack call broker's creation kind with a valid type.

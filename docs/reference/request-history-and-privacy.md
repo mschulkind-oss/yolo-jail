@@ -308,7 +308,7 @@ on 2026-11-13, delegated by the owner to Fable 5.2) settled the CLI extension in
   ([`record.go`](../../internal/brokerstore/record.go)) and printed by `yolo wait` and
   `yolo history` as "Human feedback" ([`wait.go`](../../internal/approvalwait/wait.go),
   [`history.go`](../../internal/approvalwait/history.go)), as
-  [OQ-BX5](../design/pack-brokers.md#decision-ledger) rules (2026-11-04). It is stored as typed
+  [OQ-BX5](pack-brokers.md#decision-ledger) rules (2026-11-04). It is stored as typed
   (at most 500 runes, `MaxDenialNoteRunes` in [`store.go`](../../internal/brokerstore/store.go),
   valid UTF-8) and made terminal-safe only when printed. `yolo approve --help` says it is shown as
   feedback but not that the agent reads it; a future queue Deny box must say "the agent will read

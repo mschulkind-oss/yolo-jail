@@ -338,7 +338,7 @@ func TestRequestWireCannotFileCommittedWorkingEntries(t *testing.T) {
 	}
 }
 
-// TestDecideWorkingFailedEntryRecordStoresNoResource is BX-D18 (pack-brokers.md): an answer
+// TestDecideWorkingFailedEntryRecordStoresNoResource is BX-D18 (docs/reference/pack-brokers.md): an answer
 // that changes several resources is stored for every resource or for none. Beside the request
 // record that commits it, an answer writes each entry as its own working/ record, the copy a
 // running broker older than committed answers reads. A failure on the second of those writes

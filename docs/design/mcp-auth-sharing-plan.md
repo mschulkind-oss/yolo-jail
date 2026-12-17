@@ -32,7 +32,7 @@ shared entries. Tasks 13–15 remain separate.
 
 **Design:** [`mcp-auth-sharing.md`](mcp-auth-sharing.md), every question ruled
 ([decision ledger](mcp-auth-sharing.md#decision-ledger)). The broker sits on the accepted host-broker
-framework of [`pack-brokers.md` §5.1](pack-brokers.md#51-the-host-broker-framework). Its readout
+framework of [`../reference/pack-brokers.md` §5.1](../reference/pack-brokers.md#51-the-host-broker-framework). Its readout
 feeds the accepted [`access-introspection.md` §6](access-introspection.md#6-the-access-readout).
 [Coherence with the pack-broker design](#coherence-with-the-pack-broker-design) lists what each side
 owes the other.
@@ -53,7 +53,7 @@ report, do not commit,** when:
 
 - *Sign-in*, *agent store*, *entry*, *canonical store*, *replica*, *user-level server*,
   *workspace server*, *unknown server*, *sign-in identity*: as defined there.
-- *Host-broker framework*: as [`pack-brokers.md` §2](pack-brokers.md#2-terms) defines it.
+- *Host-broker framework*: as [`../reference/pack-brokers.md` §2](../reference/pack-brokers.md#2-terms) defines it.
 - **Remote form** *(coined here)*: an `mcp_servers` entry with `url` instead of `command`.
 - **Share file** *(coined here)*: the per-launch file the launch writes for the broker, naming
   each replica of this jail and the shared servers in it ([ID-4](#id-4)).
@@ -288,7 +288,7 @@ reverse it.
   - *Why:* the launch, not the daemon, holds the composition, the backend's path mapping, and
     the Lua state that computes agent keys.
   - *Reverse by:* folding the producer into the framework's generic scope token once
-    [`pack-brokers.md`](pack-brokers.md) has one (see
+    [`../reference/pack-brokers.md`](../reference/pack-brokers.md) has one (see
     [coherence](#coherence-with-the-pack-broker-design)).
 - <a id="id-5"></a>**ID-5. A replica is live while its daemon holds the liveness lock.** Each
   daemon takes a `flock` on `replicas/<container name>.lock` before it seeds and holds it for life.
@@ -320,7 +320,7 @@ reverse it.
     by nothing (the refusal set covers read-write sources only). That left the Claude and OpenAI
     brokers' canonical logins exposed and would also have left this design's canonical store exposed.
   - *Not reversed by `credential_paths`:* the pack-broker framework adopts this rule as its fence
-    and adds declared `credential_paths` on top ([BX-D11](pack-brokers.md#decision-ledger)), so the
+    and adds declared `credential_paths` on top ([BX-D11](../reference/pack-brokers.md#decision-ledger)), so the
     state-directory fence stays whole.
   - *Built:* the resolver carries each selected host daemon's state directory to
     `brokerMountFences`, which checks read-only and writable mounts. Target config and mount
@@ -664,7 +664,7 @@ reverse it.
 
 - **Don't build the broker on `brokercore.Daemon`.** It requires a repository scope file and
   starts the request store and `on_request` hook, none of which this broker has: it decides no
-  call and files no request ([`pack-brokers.md` §13](pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker)).
+  call and files no request ([`../reference/pack-brokers.md` §13](../reference/pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker)).
 - **Don't add a `[brokered]` block** to the loophole. That block means "decides calls under
   grants", and `yolo approve` would start listing it.
 - **Don't write a generic OAuth refresh client and reuse it for the Claude or OpenAI brokers.**
@@ -685,10 +685,10 @@ reverse it.
 
 ## Coherence with the pack-broker design
 
-This section was checked against [`pack-brokers.md`](pack-brokers.md) and
+This section was checked against [`../reference/pack-brokers.md`](../reference/pack-brokers.md) and
 [`access-introspection.md`](access-introspection.md) at `10a0f990013cd5ee03d1f1d875b0e3e5640392aa`;
 both designs are accepted. The four points
-[`pack-brokers.md` §13](pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker) asks for, and
+[`../reference/pack-brokers.md` §13](../reference/pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker) asks for, and
 where they land:
 
 | Its ask | Answer | Lands in |
@@ -698,7 +698,7 @@ where they land:
 | **Fence:** the canonical store fenced from `mounts` | **Built:** selected host-daemon loophole state directories are fenced, read-only mounts included; see `internal/config/brokerfence_test.go` | Task 9 (already built) |
 | **Shared code:** the framework's lifecycle, supervision and declarations | Adopted for what exists: the spawned-loophole lifecycle (`startExternalService`, `daemonSupervisor`, `stopService`/`detachService`), the loopback-TLS front, `needs`, and the manifest. Not `brokercore`, which is the call layer ([Don't](#dont)) | Task 12 |
 
-What [`pack-brokers.md`](pack-brokers.md) and its plan must adopt in turn, so there is one
+What [`../reference/pack-brokers.md`](../reference/pack-brokers.md) and its plan must adopt in turn, so there is one
 framework and not two:
 
 1. **The framework fence is ID-9's rule.** Every selected host-daemon loophole's state directory

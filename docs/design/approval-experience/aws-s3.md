@@ -5,7 +5,7 @@ status: deprecated
 stage: SUPERSEDED
 next: "Use ../../reference/aws-operation-broker/README.md; retained only as historical S3 baseline"
 depends-on:
-  - ../pack-brokers.md
+  - ../../reference/pack-brokers.md
   - service-mediation.md
 tags: [design, broker, packs, aws, s3, approvals]
 summary: "The first mediated AWS service: an aws-s3 pack on the existing CLI call-broker front whose deny-by-default classifier admits three reads and two writes on declared bucket and prefix roots, executed by the host's own aws with the host's own login, proved against an account-free fake S3 service."
@@ -39,7 +39,7 @@ forms is refused, including every other AWS service.
 
 **Reads with:** [`service-mediation.md`](service-mediation.md) (the recipe this instantiates),
 [`aws-s3-plan.md`](aws-s3-plan.md) (the build hand-off; the design wins on behavior),
-[`pack-brokers.md`](../pack-brokers.md) (the call-broker contract every term here comes from),
+[`../../reference/pack-brokers.md`](../../reference/pack-brokers.md) (the call-broker contract every term here comes from),
 [the umbrella](README.md) (intent and boundaries).
 
 ---
@@ -65,7 +65,7 @@ AWS credential entering the jail or the classifier.
 ## 2. Terms
 
 Call-broker terms — **front**, **classifier**, **canonical form**, **scope root**, **resource
-type**, **executor** — are [`pack-brokers.md` §2](../pack-brokers.md#2-terms)'s; **cell**,
+type**, **executor** — are [`../../reference/pack-brokers.md` §2](../../reference/pack-brokers.md#2-terms)'s; **cell**,
 **ask** and **working set** are linked from there. **Mediation** and **credential delegation** are
 [the umbrella's](README.md#1-recommendation-and-scope). **Classification table**, **refusal table**
 and **local proof service** are defined in [`service-mediation.md` §2](service-mediation.md#2-terms).
@@ -135,7 +135,7 @@ broker passes argv to exec directly, never through a shell).
 ### 4.2 Roots and coverage
 
 - **Source.** Roots are `declared`: the workspace's `brokered.aws-s3.roots`, approved at the
-  config-change gate ([`pack-brokers.md` §7.1](../pack-brokers.md#71-the-block)). Core already
+  config-change gate ([`../../reference/pack-brokers.md` §7.1](../../reference/pack-brokers.md#71-the-block)). Core already
   refuses a value that is not a root identifier at all.
 - **Grammar.** `s3://B` is a bucket root; `s3://B/R` with non-empty `R` ending in
   `/` and drawn from the key alphabet is a prefix root.
@@ -155,7 +155,7 @@ broker passes argv to exec directly, never through a shell).
 
 > [!WARNING]
 > The chosen location is part of a timed grant's identity: a timed answer covers its cell on the
-> write's whole chain ([BX-D19](../pack-brokers.md#BX-D19)). Adding a longer root later moves new
+> write's whole chain ([BX-D19](../../reference/pack-brokers.md#BX-D19)). Adding a longer root later moves new
 > calls to a new chain, so an earlier timed answer stops covering them and they ask again. This
 > fails closed, and it is why the longest root, not the first, is the rule.
 
@@ -168,18 +168,18 @@ broker passes argv to exec directly, never through a shell).
 | `delete_objects` | `all` | none, so core caps a timed answer at 15 min | asks | W2 |
 
 No default runs unasked in slice 1. The pack declares no `joins_working_set` rule, so its working
-set holds only what a human hands over ([`pack-brokers.md` §7.4](../pack-brokers.md#74-working-set-rules)).
+set holds only what a human hands over ([`../../reference/pack-brokers.md` §7.4](../../reference/pack-brokers.md#74-working-set-rules)).
 The gate shows both cells, their tables, `max_for` and the absent defaults before the human
 approves the selection. An answer to a write is Allow once (bound to the canonical argv and, for
 W1, the stdin digest), a timed `--for` within the cell's cap, or Deny
-([OQ-BX7](../pack-brokers.md#OQ-BX7), [BX-D17](../pack-brokers.md#BX-D17)).
+([OQ-BX7](../../reference/pack-brokers.md#OQ-BX7), [BX-D17](../../reference/pack-brokers.md#BX-D17)).
 
 ## 5. Execution and credentials
 
 The pack declares `executor = "core"`. Core's CLI executor runs the **host's** `aws` with the
 canonical argv, the jail's stdin (W1 only), and an environment of `PATH`, `HOME` and the declared
 `env_from_host` taken from the host broker's own environment, never the jail's
-([`pack-brokers.md` §8.1](../pack-brokers.md#81-the-cli-executor)):
+([`../../reference/pack-brokers.md` §8.1](../../reference/pack-brokers.md#81-the-cli-executor)):
 
 `AWS_PROFILE`, `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_CONFIG_FILE`,
 `AWS_SHARED_CREDENTIALS_FILE`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`,

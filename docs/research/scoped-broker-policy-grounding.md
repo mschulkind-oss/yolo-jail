@@ -153,7 +153,7 @@ Bounded engineering follow-up: reproduce generic cross-launch exact reuse and wo
 
 ## Contradictions and sources
 
-- [Pack brokers, §3](../design/pack-brokers.md#3-what-exists-today) says approve hard-lists two sources; **current approvesources.go already discovers generic adapters**. Reuse it.
+- [Pack brokers, §3](../reference/pack-brokers.md#3-what-exists-today) says approve hard-lists two sources; **current approvesources.go already discovers generic adapters**. Reuse it.
 - Service recipe says cells never read/reads never ask; current schema agrees, but **owner's latest universal scoped-read requirement supersedes that constraint**.
 - `github-write-scopes.md` describes six cells/tables/verbs as normative design; its status and `ghbroker/cells.go` show only shipped working-set comment/edit defaults and repository binding are built. Do not advertise full GitHub table policy as current.
 - Workspace-held-grant prose versus generic parent-holder check needs reproduction, not silent reconciliation.
@@ -169,7 +169,7 @@ Bounded engineering follow-up: reproduce generic cross-launch exact reuse and wo
 | [AWS classifier](../../internal/awsclassify/), [AWS manifest](../../packs/aws/pack.toml) | Admitted service grammar and captured environment names |
 | [Git manifest](../../packs/git/loopholes/git-broker/loophole.toml), [GitHub manifest](../../packs/github/loopholes/github-broker/loophole.toml), [CircleCI manifest](../../packs/circleci/loopholes/circleci-broker/loophole.toml) | Shipped source defaults and admission boundaries |
 | [AWS authority](../reference/aws-operation-broker/authority.md), [execution](../reference/aws-operation-broker/execution.md) | Service invariants and measured limits |
-| [Pack brokers](../design/pack-brokers.md), [GitHub write scopes](../design/github-write-scopes.md), [approval experience](../design/approval-experience/README.md) | Existing contracts, reuse and incomplete slices |
+| [Pack brokers](../reference/pack-brokers.md), [GitHub write scopes](../design/github-write-scopes.md), [approval experience](../design/approval-experience/README.md) | Existing contracts, reuse and incomplete slices |
 | [Integration tests](../../integration/) | Inspected assertions and future regression targets, not fresh passing receipts |
 
 Deprioritized stale status prose, historical aws-s3 fixtures and prior memory as behavioral evidence. No external source was used. [Execution context](../glossary.md#execution-context) and [route](../glossary.md#route-broker-policy) name the proposal, not current authority.

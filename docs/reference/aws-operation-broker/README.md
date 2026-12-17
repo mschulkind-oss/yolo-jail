@@ -34,7 +34,7 @@ not the verified behavior described here, and leaves `aws-auth` unchanged.
 | What admits a service, and what does withdrawal mean? | [Authority and roots](authority.md) |
 | Which argv shapes run, and how are they canonicalized? | [Operation grammar](grammar.md) |
 | What executes, what can bypass it, and what can evidence establish? | [Execution and observations](execution.md) |
-| What does the generic call broker guarantee? | [Pack brokers](../../design/pack-brokers.md) |
+| What does the generic call broker guarantee? | [Pack brokers](../pack-brokers.md) |
 | What published CLI behavior supports the boundary grammar? | [Grounding](../../research/aws-operation-broker-grounding.md) |
 
 The three child pages own separate facts. Authority owns root and allowance
@@ -45,7 +45,7 @@ observations. This index does not duplicate their parameter tables.
 
 Generic **front**, **classifier**, **canonical form**, **scope root**, **resource
 chain**, **cell** and **executor** are defined by the
-[call-broker contract](../../design/pack-brokers.md#2-terms).
+[call-broker contract](../pack-brokers.md#2-terms).
 
 The following terms originate in this subsystem's design:
 

@@ -372,7 +372,7 @@ func writeApprovePackFile(t *testing.T, path, contents string) {
 
 // TestApproveWiresTimedPackAnswersForASelectedCallBroker pins the call site where `yolo approve`
 // builds a selected call-broker pack's store (approvalStores): its revalidator, its one timed
-// entry per write and its smallest-max_for ceiling are the call broker's own (pack-brokers.md
+// entry per write and its smallest-max_for ceiling are the call broker's own (docs/reference/pack-brokers.md
 // BX-D17, BX-D18). Without the ceiling a --for would fall back to the policy window; without the
 // entries it could not cover each write.
 func TestApproveWiresTimedPackAnswersForASelectedCallBroker(t *testing.T) {

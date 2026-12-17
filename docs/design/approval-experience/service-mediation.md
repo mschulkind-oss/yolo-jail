@@ -5,7 +5,7 @@ status: accepted
 stage: DECIDED
 next: "Use the AWS operations contract for S3 and Cost Explorer; revisit helpers only with measured need"
 depends-on:
-  - ../pack-brokers.md
+  - ../../reference/pack-brokers.md
 tags: [design, broker, packs, recipe, testing, approvals]
 summary: "The repeatable recipe for mediating one more service through a pack call broker: the classification and refusal table format, the shared scope vocabulary, the front-selection rule, executor and credential requirements, the account-free local proof service pattern, and the test checklist, with AWS S3 as the worked example."
 ---
@@ -17,7 +17,7 @@ summary: "The repeatable recipe for mediating one more service through a pack ca
 with S3 unchanged and four read-only Cost Explorer rows under distinct service roots. Core
 approval and credential policy are unchanged; live-provider and native-host proof remain separate.
 
-> **In short.** The [pack call-broker contract](../pack-brokers.md) already owns decision,
+> **In short.** The [pack call-broker contract](../../reference/pack-brokers.md) already owns decision,
 > approval and execution, so a new service owes only three artifacts: a classification table, a
 > local proof service, and a fixed test checklist. Everything else is a copy.
 
@@ -37,7 +37,7 @@ expands silently) still needs design work; the recipe makes that visible, not fr
 **Needs your ruling:** None.
 
 **Reads with:** [AWS operations](../../reference/aws-operation-broker/README.md) (the current S3/Cost Explorer example),
-[`pack-brokers.md`](../pack-brokers.md) (the contract this applies; it wins on any conflict),
+[`../../reference/pack-brokers.md`](../../reference/pack-brokers.md) (the contract this applies; it wins on any conflict),
 [`pack-brokers-http.md`](../pack-brokers-http.md) (the HTTP front's status),
 [the umbrella](README.md) (intent, [§6.3](README.md#63-complete-coverage-inventory)'s service
 inventory).
@@ -57,7 +57,7 @@ abstraction until a second service shows which parts are actually common ([SM-D5
 
 Call-broker terms — **call broker**, **pack broker**, **front** (**CLI front**, **HTTP front**),
 **classifier**, **canonical form**, **lookup**, **resource type**, **scope root**, **executor** —
-are defined in [`pack-brokers.md` §2](../pack-brokers.md#2-terms), with **cell**, **ask**,
+are defined in [`../../reference/pack-brokers.md` §2](../../reference/pack-brokers.md#2-terms), with **cell**, **ask**,
 **working set**, **Allow once** and **timed grant** linked from there. **Mediation** and
 **credential delegation** are [the umbrella's](README.md#1-recommendation-and-scope).
 
@@ -66,7 +66,7 @@ are defined in [`pack-brokers.md` §2](../pack-brokers.md#2-terms), with **cell*
 | **recipe** | The repeatable procedure for adding one mediated service; from [the umbrella](README.md#61-reuse-the-pack-contract-produce-a-recipe) | Not a code framework or generator |
 | **classification table** *(coined here)* | A service's list of admitted jail calls, each with canonical form, verdict, resource chain and description ([§4.1](#41-admitted-forms)) | Not the classifier program, which implements it |
 | **refusal table** *(coined here)* | A service's list of refused call shapes, each with a refusal class and the next step it names ([§4.2](#42-refusals)) | Not an exhaustive denylist: anything absent from the classification table is refused anyway |
-| **local proof service** | A small host-side fake of the service with a fake host client and synthetic credentials; from [`pack-brokers.md` §12.1](../pack-brokers.md#121-what-the-fixtures-prove) | Not a mock inside a unit test, and not evidence of live compatibility |
+| **local proof service** | A small host-side fake of the service with a fake host client and synthetic credentials; from [`../../reference/pack-brokers.md` §12.1](../../reference/pack-brokers.md#121-what-the-fixtures-prove) | Not a mock inside a unit test, and not evidence of live compatibility |
 | **root grammar** *(coined here)* | The pack's rule for which declared or remote-derived strings are scope roots for this service | Not core's root-identifier check, which only refuses non-identifiers |
 
 ## 3. The recipe, step by step
@@ -103,7 +103,7 @@ Rules for filling it:
 - **No row names a host file.** The executor runs on the host; a jail-named path would read or
   write host files. Stream through stdin and stdout instead.
 - **A row needing a fact the argv lacks** (which project a workflow belongs to) declares a lookup
-  ([`pack-brokers.md` §7.3](../pack-brokers.md#73-lookups)); say so in the chain column.
+  ([`../../reference/pack-brokers.md` §7.3](../../reference/pack-brokers.md#73-lookups)); say so in the chain column.
 - **`local`** is only for `--help`, `--version` and `version` alone; core refuses any other local
   answer. On the CLI front a local answer runs nothing on the host and returns a refusal whose
   next step says to run it locally.
@@ -155,8 +155,8 @@ the root type (S3's `location`), and its id is the root string itself.
 
 A classifier maps a call to a root by a **deterministic** rule stated in its design: when several
 roots cover, the longest root string wins. Two reasons: the answer must be a pure function of
-argv and roots ([`pack-brokers.md` §7.2](../pack-brokers.md#72-the-classifier)), and the root is
-part of a timed grant's identity ([BX-D19](../pack-brokers.md#BX-D19)), so a stable choice keeps
+argv and roots ([`../../reference/pack-brokers.md` §7.2](../../reference/pack-brokers.md#72-the-classifier)), and the root is
+part of a timed grant's identity ([BX-D19](../../reference/pack-brokers.md#BX-D19)), so a stable choice keeps
 a timed answer meaning one thing.
 
 ### 5.4 Cells
@@ -166,7 +166,7 @@ a timed answer meaning one thing.
 | `name` | Never `read`; reads use the loophole's read grant |
 | `tables` | `working_set`, `all`, or both; a cell only in `all` can never be covered by the working set |
 | `max_for` | The longest timed answer; absent means 15 min |
-| `default` | Per table, whether it runs unasked; shown at the gate and capped by the user's ceiling ([`pack-brokers.md` §7.4](../pack-brokers.md#74-working-set-rules)) |
+| `default` | Per table, whether it runs unasked; shown at the gate and capped by the user's ceiling ([`../../reference/pack-brokers.md` §7.4](../../reference/pack-brokers.md#74-working-set-rules)) |
 
 Start every write cell asking by default; a later slice may add a working-set default once a
 `joins_working_set` rule gives the working set meaning.
@@ -182,7 +182,7 @@ A service with no usable CLI waits for the HTTP front; it does not get a bespoke
 
 ## 7. Executor and credential requirements
 
-Core's CLI executor ([`pack-brokers.md` §8.1](../pack-brokers.md#81-the-cli-executor)) runs the
+Core's CLI executor ([`../../reference/pack-brokers.md` §8.1](../../reference/pack-brokers.md#81-the-cli-executor)) runs the
 host program with the canonical argv, an environment of exactly `PATH`, `HOME` and the declared
 `env_from_host` read from the host broker's own environment, never the jail's, at most 3 MiB of
 stdin and 32 MiB of output. The service's design states:
@@ -205,7 +205,7 @@ nor the classifier, and imported by nothing shipped.
 | **Fake host client** | Selected by the binary's basename (`aws`, `circleci`); implements only the canonical grammar and exits non-zero on anything else, so a canonicalization bug fails loudly |
 | **Credentials** | Synthetic literals, delivered through declared `env_from_host` names so core also redacts them |
 | **Credential check** | The fake service verifies the real signing or credential application (S3: SigV4 re-signing), so a pass proves the credential was applied host-side; unsigned or wrongly signed requests are refused and logged with state unchanged |
-| **`serve` mode** | Starts the service for a human on the host, prints its address and state location, and supports seed, inspect and reset ([`pack-brokers.md` §12.3](../pack-brokers.md#123-host-operation-for-demos-and-learning)) |
+| **`serve` mode** | Starts the service for a human on the host, prints its address and state location, and supports seed, inspect and reset ([`../../reference/pack-brokers.md` §12.3](../../reference/pack-brokers.md#123-host-operation-for-demos-and-learning)) |
 
 The request log is what makes "a refused call reaches nothing" checkable.
 
@@ -235,7 +235,7 @@ A service is done when every item passes. Each test names its table row.
 
 The bounded [conformance kit](../../reference/service-conformance.md) and
 `yolo pack conformance` are now built (running items 1 and 2 across shipped S3/Cost Explorer
-and synthetic tasks); remaining [§19](../pack-brokers.md#19-what-done-looks-like) exclusions
+and synthetic tasks); remaining [§19](../../reference/pack-brokers.md#19-what-done-looks-like) exclusions
 are recorded there.
 
 ## 10. Broker policy and upstream credential reach
@@ -285,8 +285,8 @@ Order by the recipe shape a service adds, not by wishlist position
 
 ## 13. What this does not do
 
-- **No shared table-driven helper package.** [`pack-brokers.md`](../pack-brokers.md)
-  rules classifiers are programs ([OQ-BX2](../pack-brokers.md#decision-ledger)), which a pack may generate from a table. A shared Go
+- **No shared table-driven helper package.** [`../../reference/pack-brokers.md`](../../reference/pack-brokers.md)
+  rules classifiers are programs ([OQ-BX2](../../reference/pack-brokers.md#decision-ledger)), which a pack may generate from a table. A shared Go
   helper is a candidate once a second service proves the common shape ([SM-D5](#SM-D5)).
 - **No new core component, protocol or authority.**
 - **No live compatibility claim** for any service.

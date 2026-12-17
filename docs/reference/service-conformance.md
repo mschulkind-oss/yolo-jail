@@ -34,8 +34,8 @@ the kit owns repeated determinism, count, verdict and output comparisons.
 
 **Reads with:** [AWS operation broker](aws-operation-broker/README.md) (the shipped S3 and
 Cost Explorer tables), [service mediation recipe](../design/approval-experience/service-mediation.md)
-(including SM-D5 and [§9](../design/approval-experience/service-mediation.md#9-the-test-checklist)'s test checklist), [pack brokers](../design/pack-brokers.md)
-(the call-broker contract and [§19](../design/pack-brokers.md#19-what-done-looks-like)).
+(including SM-D5 and [§9](../design/approval-experience/service-mediation.md#9-the-test-checklist)'s test checklist), [pack brokers](pack-brokers.md)
+(the call-broker contract and [§19](pack-brokers.md#19-what-done-looks-like)).
 
 | Component | Lives in |
 | :--- | :--- |
@@ -235,5 +235,5 @@ directory, and for each matching `call_broker` loophole:
 | :--- | :--- | :--- |
 | <a id="SC-D1"></a>**SC-D1** | Reuse assertions over callbacks; no production classifier abstraction | Bounded kit design; SM-D5 in [service mediation](../design/approval-experience/service-mediation.md) remains intact |
 | <a id="SC-D2"></a>**SC-D2** | Demonstrate with shipped AWS (S3, later joined by Cost Explorer) and test-only synthetic tasks | Bounded kit design; no second real non-AWS service |
-| <a id="SC-D3"></a>**SC-D3** | Exercise actual classifier, host approval and executor callers | [Service recipe §9](../design/approval-experience/service-mediation.md#9-the-test-checklist); [pack-brokers §19](../design/pack-brokers.md#19-what-done-looks-like) |
-| <a id="SC-D4"></a>**SC-D4** | Report partial coverage honestly rather than claiming full completion of every [§19](../design/pack-brokers.md#19-what-done-looks-like) surface | Bounded kit design; [pack-brokers §19](../design/pack-brokers.md#19-what-done-looks-like) |
+| <a id="SC-D3"></a>**SC-D3** | Exercise actual classifier, host approval and executor callers | [Service recipe §9](../design/approval-experience/service-mediation.md#9-the-test-checklist); [pack-brokers §19](pack-brokers.md#19-what-done-looks-like) |
+| <a id="SC-D4"></a>**SC-D4** | Report partial coverage honestly rather than claiming full completion of every [§19](pack-brokers.md#19-what-done-looks-like) surface | Bounded kit design; [pack-brokers §19](pack-brokers.md#19-what-done-looks-like) |

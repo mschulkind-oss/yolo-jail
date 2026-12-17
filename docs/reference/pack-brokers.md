@@ -1,26 +1,39 @@
 ---
 title: "Pack brokers: a third-party pack brokers its own service through core's grants, approvals and dry run"
-date: 2026-11-04
 status: accepted
-stage: BUILT
-next: "Graduate to docs/reference/pack-brokers.md"
-depends-on:
-  - boundary-broker.md
-  - github-write-scopes.md
-  - access-introspection.md
-  - mcp-auth-sharing.md
-tags: [design, broker, packs, extension-point, approvals, grants, working-set, circleci, local-testing, graphql, mcp]
+stage: CURRENT
+verified: 2026-12-17
+verified_commit: 687f17ba2
+covers:
+  - internal/callbroker/
+  - internal/brokerstore/
+  - internal/circleciclassify/
+  - internal/cli/access.go
+  - internal/cli/approve.go
+  - internal/cli/packconformance.go
+  - integration/packbroker_test.go
+  - integration/circleci_broker_test.go
+  - userguide/guides/pack-broker-demo.md
+tags: [broker, packs, extension-point, approvals, grants, working-set, circleci, local-testing, graphql, mcp]
 summary: "The git and GitHub brokers are built into core, so a pack that wants the same grants, working set, requests, yolo approve, yolo wait, yolo audit and on_request machinery for another service has to change yolo. This design splits a broker into what a pack knows (how to read a call: its kind, its resource, which lookups it needs) and what core owns (the jail-facing front, the decision, the store, the approvals, the audit, execution with the host's login, and the dry run). A pack declares cells and resource types and ships a classifier; core does everything else. CircleCI ships as a built-in CLI pack. Local test CLI and HTTP services prove the extension point without external accounts and provide host-operated demos. The MCP sign-in broker shares the lower layer (lifecycle, declarations, fences, audit, a readout line) and stays outside the call layer, because it brokers no calls."
 ---
 
 # Pack brokers: a third-party pack brokers its own service through core's grants, approvals and dry run
 
-**Status:** 2026-11-06. The declaration, gate and selected launch-input prerequisites are built. The reviewed F source slice is integrated: its CircleCI classifier permits only explicit project-scoped `run list` reads, refuses unclassified verbs/flags and API passthrough, and has a nested fake-host test through the real classifier. The approved environment repair carries declaration-selected host environment names in private launch input, captures values only at the pinned host CLI boundary, and keeps them out of the classifier and jail; the selected pack also fences the CircleCI XDG credential directory. F's candidate review found no issue. The combined-tree review (2026-11-12) found no blocker or major issue; its one hardening is [BX-D20](#BX-D20), and timed pack answers have a nested conformance test through the directly replaced `aws` pack (`TestAWSBrokerTimedAnswerIsCappedAndCoversItsResource`; [AWS operations](../reference/aws-operation-broker/README.md)). The separate [HTTP contract](pack-brokers-http.md) is accepted and has a build plan, whose Task 3 is built: a selected launch starts the HTTP front (`c20d9fad8`); the rest of that plan remains. Neither live authentication nor positive real grants are established. Timed pack answers are built: `yolo approve <id> --for <duration>` covers each write of a call, capped by the smallest `max_for` of its cells ([BX-D17](#BX-D17)) and stored all-or-none ([BX-D18](#BX-D18), [BX-D19](#BX-D19)); [OQ-BX7](#OQ-BX7) ruled out permanent Add.
+**Status:** Verified 2026-12-17 against `687f17ba2`. BUILT, and covered by the tests named in the
+sections below: the classifier protocol, the decision and working-set rules ([BX-D17](#BX-D17) to
+[BX-D20](#BX-D20)), the CLI executor, the CircleCI pack's classifier and its explicit refusals, the
+`yolo access` readout, the conformance command, and the local proofs in `integration/packbroker_test.go`
+and `integration/circleci_broker_test.go`. UNMEASURED: live third-party authentication (a real
+`circleci auth login` on a host) and positive real CircleCI grants are not established by any recorded
+run, so they are not claimed here. The HTTP front and executor are owned by
+[pack-brokers-http.md](../design/pack-brokers-http.md), and the shared scoped model by
+[scoped-broker-policy.md](../design/scoped-broker-policy.md); both are separately owned work.
 
-**Policy boundary (2026-11-17):** [Scoped broker policy](scoped-broker-policy.md) owns the accepted, unbuilt
-shared scoped-read/write model and approval-lifecycle parity. Its [spelling](scoped-broker-policy.md#36-spelling),
-[budgets](scoped-broker-policy.md#61-budgets), [declaration-owned contexts](scoped-broker-policy.md#71-model),
-and [live authority and declaration gate](scoped-broker-policy.md#8-authority-state-concurrency-withdrawal-failure)
+**Policy boundary:** [Scoped broker policy](../design/scoped-broker-policy.md) owns the accepted, unbuilt
+shared scoped-read/write model and approval-lifecycle parity. Its [spelling](../design/scoped-broker-policy.md#36-spelling),
+[budgets](../design/scoped-broker-policy.md#61-budgets), [declaration-owned contexts](../design/scoped-broker-policy.md#71-model),
+and [live authority and declaration gate](../design/scoped-broker-policy.md#8-authority-state-concurrency-withdrawal-failure)
 are the target contract. Read-only cells and per-operation read approvals supersede this design's write-only
 call-cell constraint, but are not built. This document retains the generic broker extension point;
 credential-sharing services remain outside the operation-policy layer.
@@ -33,7 +46,7 @@ executor where core cannot apply its credential or prepare its call.
 **Why it matters.** A downstream user built their own broker for several internal services
 because yolo's approvals only exist for git and GitHub. Each such broker re-implements the store,
 the menu, the wait and the audit, and none of them is covered by
-[`yolo access`](access-introspection.md).
+[`yolo access`](../design/access-introspection.md).
 
 **The shape.** Two layers. The **host-broker framework** (lifecycle, declarations, fences, audit,
 a readout line) is shared by every host daemon that holds a credential for a jail, the MCP sign-in
@@ -48,13 +61,33 @@ HTTP front, and a conformance kit.
 
 **Needs your ruling:** nothing. [OQ-BX7](#OQ-BX7) is ruled (2026-11-06): a pack gets the same approval answers as yolo's own packs, so no permanent Add.
 
-**Reads with:** [`access-introspection.md`](access-introspection.md) (the readout and the dry run;
+**Reads with:** [`access-introspection.md`](../design/access-introspection.md) (the readout and the dry run;
 its decision function is the one every call broker uses),
-[`pack-brokers-plan.md`](pack-brokers-plan.md) (the broader implementation seed), [`pack-brokers-http.md`](pack-brokers-http.md) and its [completed build plan](pack-brokers-http-plan.md) (independently accepted HTTP work),
-[`mcp-auth-sharing.md`](mcp-auth-sharing.md) (the MCP sign-in broker; see
+[`pack-brokers-plan.md`](../design/pack-brokers-plan.md) (the broader implementation seed), [`pack-brokers-http.md`](../design/pack-brokers-http.md) and its [completed build plan](../design/pack-brokers-http-plan.md) (independently accepted HTTP work),
+[`mcp-auth-sharing.md`](../design/mcp-auth-sharing.md) (the MCP sign-in broker; see
 [§13](#13-coherence-with-the-mcp-sign-in-broker)).
 
 ---
+
+## Current values
+
+| Value | Current | Ruling |
+| :--- | :--- | :--- |
+| Allow once | one exact use, within the common 15-minute window | [§2](#2-terms), [Decision Ledger](#decision-ledger) |
+| Timed answer ceiling | the smallest `max_for` among the call's cells; 15 minutes when a cell has none | [BX-D17](#BX-D17) |
+| A multi-write answer | stored for every resource or for none | [BX-D18](#BX-D18) |
+| A timed pack answer | one `call:<cell>` working-set entry per write, on its whole resource chain | [BX-D19](#BX-D19) |
+| Classifier invocation | one subprocess per call, with a 2 s deadline | [§17](#17-risks) |
+| A `yolo`-spelled classifier | only `yolo internal call-broker-classify <name>` | [BX-D20](#BX-D20) |
+| Permanent Add | none; a pack gets the same answers as yolo's own packs | [OQ-BX7](#OQ-BX7) |
+
+## Why it's this way
+
+The reasoning is in [§§1–6](#1-the-problem) and [§13](#13-coherence-with-the-mcp-sign-in-broker), the
+alternatives in [§16](#16-alternatives-considered), the risks in [§17](#17-risks), and the rulings in the
+[Decision Ledger](#decision-ledger). The numbered sections are kept under their original headings so that
+every anchor other documents cite still resolves. [§18](#18-what-i-would-build-in-order) is the build
+order as planned; the built state of each piece is recorded in the Decision Ledger's Built column.
 
 ## 1. The problem
 
@@ -71,12 +104,12 @@ the host to demonstrate and learn the approval flow.
 | :--- | :--- | :--- |
 | R1 | A third-party pack brokers a service with no change to yolo's code | the owner |
 | R2 | It uses the same grants, cells, working set, requests, `yolo approve`, `yolo wait`, `yolo audit`, `on_request` and gate as git and GitHub | the owner |
-| R3 | `yolo access` reads and predicts its calls with the same guarantee as git's and GitHub's | the owner; [access-introspection R6](access-introspection.md#11-requirements) |
+| R3 | `yolo access` reads and predicts its calls with the same guarantee as git's and GitHub's | the owner; [access-introspection R6](../design/access-introspection.md#11-requirements) |
 | R4 | One extension point serves a CLI-wrapping broker and an HTTP-wrapping broker | the owner's two proofs |
 | R5 | CircleCI ships as a built-in pack wrapping its CLI; where the CLI falls short the design says so, and never silently falls back to the HTTP API | the owner |
 | R6 | Local test CLI and HTTP services provide complete broker tests without Linear, CircleCI or another external account | the owner |
 | R7 | One host-broker framework, not two: the MCP sign-in broker either fits it or this doc says exactly why not | the coordinator |
-| R8 | Every refusal names its next step | [`happy-path-principle.md`](../reference/happy-path-principle.md) |
+| R8 | Every refusal names its next step | [`happy-path-principle.md`](happy-path-principle.md) |
 | R9 | A human can start and operate the local services on the host for demos, tests and learning, with a small documented control surface | the owner |
 | R10 | Nested-jail tests use real fronts, transport, classifiers, approvals and executors against the local fixtures | the owner |
 
@@ -90,11 +123,11 @@ what a pack would want to build. Each of its features, generalized, and where it
 | Brokered HTTP and CLI calls to services yolo does not know | **Extension point** | This design |
 | Per-call human approval for any such service | **Core** | Approvals are core's ([§6](#6-the-decision-is-cores)) |
 | Time-windowed approvals | **Core**, `yolo approve --for`, capped by a per-cell maximum the pack declares | One store, one clock |
-| Approvals that follow a conversation | **Out of scope** | No grant is scoped to a session ([BB-D83](boundary-broker.md#BB-D83)) |
-| Previewing a batch of writes and approving them together | **Core, partly**: [OQ-AX1](access-introspection.md#decision-ledger) lets an agent file its requests before acting; an optional denial note is [OQ-BX5](#decision-ledger) | The preview is the dry run |
-| Draft-only writes and author attribution | **Out of scope** here | A source's own policy; GitHub's lives in [`github-write-scopes.md`](github-write-scopes.md) |
+| Approvals that follow a conversation | **Out of scope** | No grant is scoped to a session ([BB-D83](../design/boundary-broker.md#BB-D83)) |
+| Previewing a batch of writes and approving them together | **Core, partly**: [OQ-AX1](../design/access-introspection.md#decision-ledger) lets an agent file its requests before acting; an optional denial note is [OQ-BX5](#decision-ledger) | The preview is the dry run |
+| Draft-only writes and author attribution | **Out of scope** here | A source's own policy; GitHub's lives in [`github-write-scopes.md`](../design/github-write-scopes.md) |
 | Desktop and chat notifications | **Core's `on_request` hook**; anything richer out of tree | The hook already serves any source |
-| A web console of requests | **Out of tree**, on the CLI's stable surface | [`boundary-broker.md` §1.5](boundary-broker.md#15-the-maintainers-path-2026-10-23) |
+| A web console of requests | **Out of tree**, on the CLI's stable surface | [`boundary-broker.md` §1.5](../design/boundary-broker.md#15-the-maintainers-path-2026-10-23) |
 | Work streams and a review inbox | **Out of scope** | Not an access question |
 | Labelling calls with the session that made them | **Core**: the host-asserted jail identity is already on every call | The jail cannot label itself |
 | MCP servers behind OAuth | **The MCP sign-in broker** ([§13](#13-coherence-with-the-mcp-sign-in-broker)) | Already designed |
@@ -110,32 +143,32 @@ Every term is *(coined here)* unless it links elsewhere.
 | **host-broker framework** | What yolo gives every host daemon that holds a credential for a jail: lifecycle, pack declarations, fences, audit, the readout line ([§5.1](#51-the-host-broker-framework)) | Not a daemon; not the call layer |
 | **call broker** | A framework daemon that forwards the jail's calls to a service with the host's credential and decides each one: git, GitHub, and every pack broker of this design | Not the MCP sign-in broker, which hands out a token and forwards no call |
 | **pack broker** | A call broker a pack declares through this design's `call_broker` block | Not the git or GitHub broker, which core implements today |
-| **front** | The jail-side end of a call broker: an intercepted CLI (**CLI front**) or a loopback HTTP endpoint (**HTTP front**) | Not the loopback-TLS front of [`loophole-transport.md`](../reference/loophole-transport.md), which carries the front's frames to the host |
+| **front** | The jail-side end of a call broker: an intercepted CLI (**CLI front**) or a loopback HTTP endpoint (**HTTP front**) | Not the loopback-TLS front of [`loophole-transport.md`](loophole-transport.md), which carries the front's frames to the host |
 | **classifier** | The pack's program that turns one call into a **classification**: its cell, its resource, its canonical form, and the lookups it needs ([§7.2](#72-the-classifier)) | Not the decision; it never sees standing or a credential |
 | **canonical form** | The exact argv or request bytes core executes, produced by the classifier | Not the jail's bytes, which are never sent |
-| **lookup** | A read the classifier asks core to run with the host's credential to learn a fact, such as which project a workflow belongs to | The same thing [`access-introspection.md`](access-introspection.md#2-terms) calls a **fact read**, seen from the classifier's side |
+| **lookup** | A read the classifier asks core to run with the host's credential to learn a fact, such as which project a workflow belongs to | The same thing [`access-introspection.md`](../design/access-introspection.md#2-terms) calls a **fact read**, seen from the classifier's side |
 | **resource type** | A kind of thing a cell acts on (a pipeline, a workflow, an issue), with its parent type, declared by the pack | Not a cell |
 | **scope root** | A resource the human approved at the gate as in scope for a workspace: a repository for a source rooted in git remotes, or a declared root such as a team | Not a grant: it says where calls may go, not which run |
 | **executor** | What runs an allowed call with the host's credential: a **core executor** (CLI or HTTP), or the **pack executor** | Not the classifier |
 
 Existing terms used as defined elsewhere: **cell**, **ceiling**, **ask**, **working set**
-([`github-write-scopes.md`](github-write-scopes.md#1-the-cells)); **request**, **grant**, **timed
-grant**, **Allow once** ([`boundary-broker.md` §1.3](boundary-broker.md#13-terms)); **prediction**,
-**act mode**, **evaluate mode**, **decision function** ([`access-introspection.md`](access-introspection.md#2-terms)).
+([`github-write-scopes.md`](../design/github-write-scopes.md#1-the-cells)); **request**, **grant**, **timed
+grant**, **Allow once** ([`boundary-broker.md` §1.3](../design/boundary-broker.md#13-terms)); **prediction**,
+**act mode**, **evaluate mode**, **decision function** ([`access-introspection.md`](../design/access-introspection.md#2-terms)).
 
 ## 3. What exists today
 
 | Fact | Where |
 | :--- | :--- |
-| A pack loophole's host daemon runs one per jail, started and ended with it, behind the loopback-TLS front, and learns the caller's jail from the connection preamble | [HD-R1](../reference/host-daemon-ownership.md#HD-R1), [`loophole-transport.md`](../reference/loophole-transport.md) |
-| A third-party pack may ship a host program by URL and checksum; an official pack may not, its programs being yolo subcommands | [OQ-BP8](../reference/pack-binaries.md#OQ-BP8) |
+| A pack loophole's host daemon runs one per jail, started and ended with it, behind the loopback-TLS front, and learns the caller's jail from the connection preamble | [HD-R1](host-daemon-ownership.md#HD-R1), [`loophole-transport.md`](loophole-transport.md) |
+| A third-party pack may ship a host program by URL and checksum; an official pack may not, its programs being yolo subcommands | [OQ-BP8](pack-binaries.md#OQ-BP8) |
 | The `brokered` block declares a source, its forge host, its credential paths (fenced from `mounts`) and its grant kinds; core puts the scope in front of the human at the config-change gate and writes the approved scope to a per-launch file | `internal/loopholedecl` (`brokered.go`) |
-| Generic loophole grant kinds, the user's ceiling `[allow.<pack>]` and the project's `[requests.<pack>]` already work for any pack loophole, but grant only per kind, not per call | [`loophole-grants.md`](../reference/loophole-grants.md) |
+| Generic loophole grant kinds, the user's ceiling `[allow.<pack>]` and the project's `[requests.<pack>]` already work for any pack loophole, but grant only per kind, not per call | [`loophole-grants.md`](loophole-grants.md) |
 | The store, working set, limits and audit are written without a service name baked in: the source is a field | `internal/brokerstore`, `internal/brokeraudit` (`Service`) |
 | `yolo approve` names the GitHub and git stores in its code and revalidates through each source's own package | `internal/cli/approve.go` (`ApprovalStore()`) |
 | The `on_request` hook is notify-only and source-neutral | `internal/brokerhook` |
 | A pack's `intercept` contribution puts a forwarder on the jail's PATH ahead of the real program, as the github pack does for `gh` | `packs/github/pack.toml` |
-| [`loophole-grants.md` §8](../reference/loophole-grants.md#8-what-this-does-not-license) states the trust model: yolo does not enforce anything on a pack it does not ship | — |
+| [`loophole-grants.md` §8](loophole-grants.md#8-what-this-does-not-license) states the trust model: yolo does not enforce anything on a pack it does not ship | — |
 
 **The gap.** Everything a pack needs exists except the seam: the decision, approvals and execution
 are inside `internal/ghbroker` and `internal/gitbroker`, and `yolo approve` knows those two by name.
@@ -150,7 +183,7 @@ are inside `internal/ghbroker` and `internal/gitbroker`, and `yolo approve` know
 - <a id="BX-P3"></a>**BX-P3. The classifier holds no credential.** Its lookups go through core's
   executor under the read grant, audited like any read.
 - <a id="BX-P4"></a>**BX-P4. Allowlist.** An argv word, flag, route or operation the classifier
-  does not know is refused ([BB-P2](boundary-broker.md#BB-P2)).
+  does not know is refused ([BB-P2](../design/boundary-broker.md#BB-P2)).
 - <a id="BX-P5"></a>**BX-P5. What a pack declares, the gate shows.** Cells, their shipped defaults,
   scope roots and any read-over-a-write-method exception appear in the config-change gate before a
   human's `y`.
@@ -187,17 +220,17 @@ flowchart TB
 Every host daemon that holds a host credential for a jail gets, from core:
 
 - **Lifecycle.** Spawned per jail by the launch, detached at the jail's end
-  ([HD-R1](../reference/host-daemon-ownership.md#HD-R1)), its endpoint published through the loophole transport.
+  ([HD-R1](host-daemon-ownership.md#HD-R1)), its endpoint published through the loophole transport.
 - **Declarations.** The pack `needs` it; its scope, if it has one, goes through the gate.
 - **One fence.** Every selected host-daemon loophole's state directory is fenced from `mounts`,
   read-only sources included: a source that is, contains or lies inside it is refused from
   workspace config and disclosed from user config. A loophole's `credential_paths` are added on top
-  of that fence, never instead of it. The [MCP sign-in plan's ID-9](mcp-auth-sharing-plan.md#id-9)
+  of that fence, never instead of it. The [MCP sign-in plan's ID-9](../design/mcp-auth-sharing-plan.md#id-9)
   implements it: config validation refuses workspace sources reaching any selected host daemon's
   state directory, including read-only mounts, and discloses the same access at user scope.
 - **One per-launch input.** What a launch computes for a daemon and hands it as a file reaches it
   through the `launch_input` key of `[host_daemon]` and its `{launch_input}` token, whose producers
-  are a closed, core-owned set ([ID-4](mcp-auth-sharing-plan.md#id-4)). A call broker's approved
+  are a closed, core-owned set ([ID-4](../design/mcp-auth-sharing-plan.md#id-4)). A call broker's approved
   scope roots are one more producer of that set, `call-broker-scope`; the `brokered` block's
   `{repository_scope}` stays as it is, and folding it into `launch_input` is one change that renames
   both, never a third mechanism.
@@ -207,7 +240,7 @@ Every host daemon that holds a host credential for a jail gets, from core:
   MCP sign-in broker), and never a token.
 - **A readout line.** It answers the framework's readout request, `{"op":"status"}`, over its own
   endpoint, with whatever it holds for this workspace and never a secret; that answer is the
-  daemon's line in [`access-introspection.md` §6](access-introspection.md#6-the-access-readout).
+  daemon's line in [`access-introspection.md` §6](../design/access-introspection.md#6-the-access-readout).
   A call broker answers the same request, and its answer is its whole readout.
 - **Backend reach.** On a backend whose jail cannot reach host daemons (Apple Container today,
   except the daemons it admits by name), its readout line says unreachable and names the reason.
@@ -219,7 +252,7 @@ Every host daemon that holds a host credential for a jail gets, from core:
 A call broker adds, all in core:
 
 - The **front** in the jail, which forwards a call's bytes and nothing else.
-- The **pipeline** of [`access-introspection.md` §5](access-introspection.md#5-one-pipeline-two-modes)
+- The **pipeline** of [`access-introspection.md` §5](../design/access-introspection.md#5-one-pipeline-two-modes)
   in act and evaluate mode, with the pack's classifier as its classify step.
 - The **store**, `yolo approve`, `yolo wait`, the `on_request` hook, `yolo history`, limits.
 - The **executor** that runs the canonical form with the host's credential.
@@ -230,7 +263,7 @@ declaration. The pack ships only its classifier, and optionally a pack executor.
 
 ## 6. The decision is core's
 
-The decision function is [`access-introspection.md` §5.2](access-introspection.md#52-the-decision-function),
+The decision function is [`access-introspection.md` §5.2](../design/access-introspection.md#52-the-decision-function),
 the same ordered rules git and GitHub use. For a pack broker its inputs come from:
 
 | Input | From |
@@ -238,7 +271,7 @@ the same ordered rules git and GitHub use. For a pack broker its inputs come fro
 | Refused classes | The classifier's `refused` answer, and core's own (an unknown cell, an undeclared resource type, an out-of-scope root) |
 | Read grant | The pack's `read` standing, as for any grant-declaring loophole |
 | Standing read | A classification whose cell is `read` |
-| Cell values | `[requests.<pack>.working_set]` and `[requests.<pack>.all]`, merged as GitHub's are, under the ceiling `[allow.<pack>]`, with the invariant `working_set` ≥ `all` ([`github-write-scopes.md` §2](github-write-scopes.md#2-the-ceiling-and-the-ask)) |
+| Cell values | `[requests.<pack>.working_set]` and `[requests.<pack>.all]`, merged as GitHub's are, under the ceiling `[allow.<pack>]`, with the invariant `working_set` ≥ `all` ([`github-write-scopes.md` §2](../design/github-write-scopes.md#2-the-ceiling-and-the-ask)) |
 | Working set | Entries of this source, matched against the resource **or any of its parents** in the classification's chain |
 | Timed grants, Allow once | Core's store, bound to the command digest of the canonical form |
 | Limits | Core's store |
@@ -249,7 +282,7 @@ otherwise asks once for the whole call.
 
 **Revalidation in `yolo approve`** remains source-neutral. Core checks the current host user's ceiling for every recorded write cell, current selection, exact read grant, and standing against the stored classification and native chain. Approval does not certify that resource parents will remain unchanged.
 
-HTTP custody, act-time resubmission and fresh classification are specified in the [accepted HTTP contract](pack-brokers-http.md#http-pending-custody-and-revalidation). This does not change CLI private `OriginalArgv` replay or stdin handling.
+HTTP custody, act-time resubmission and fresh classification are specified in the [accepted HTTP contract](../design/pack-brokers-http.md#http-pending-custody-and-revalidation). This does not change CLI private `OriginalArgv` replay or stdin handling.
 
 **A denial may carry an optional note.** `yolo approve r-<id> --deny --note "use the release
 branch"` records the note with that answer. `yolo wait` and `yolo history` show it as human
@@ -318,7 +351,7 @@ must be exactly `yolo internal call-broker-classify <name>`; any other classifie
 There is one classifier interface: a program, not a second declarative-pattern language. A
 third-party pack may generate its program from a table. Built-in CircleCI uses a yolo
 subcommand and declares no binaries, preserving
-[OQ-BP8](../reference/pack-binaries.md#OQ-BP8). Independently loadable test packs use fixture
+[OQ-BP8](pack-binaries.md#OQ-BP8). Independently loadable test packs use fixture
 programs through the same interface, without adding their names to core.
 
 The declared program is run by core as a subprocess per call with an empty environment beyond
@@ -339,7 +372,7 @@ version, and is audited as `classifier-failed`.
 
 ### 7.3 Lookups
 
-A pack declares a CLI-argv or HTTP-request lookup template; core instantiates and executes it, never the classifier. Before each dispatch, core classifies the instantiated lookup through the same selected classifier program and interface used for normal calls. Its verdict must be an exact standing `read`. For CLI, original and canonical argv must both equal the instantiated argv. HTTP exact lookup and native-parent facts are specified in the [accepted HTTP contract](pack-brokers-http.md#http-read-lookups-and-native-parents).
+A pack declares a CLI-argv or HTTP-request lookup template; core instantiates and executes it, never the classifier. Before each dispatch, core classifies the instantiated lookup through the same selected classifier program and interface used for normal calls. Its verdict must be an exact standing `read`. For CLI, original and canonical argv must both equal the instantiated argv. HTTP exact lookup and native-parent facts are specified in the [accepted HTTP contract](../design/pack-brokers-http.md#http-read-lookups-and-native-parents).
 
 ### 7.4 Working-set rules
 
@@ -373,7 +406,7 @@ the readout says so.
 
 ### 8.2 The HTTP executor
 
-The [accepted HTTP binding, ingress, classifier and executor contract](pack-brokers-http.md#http-binding-and-executor) owns this front. HTTP remains unimplemented; the selected pack, current ceiling, grant, private launch input, audit and host decision cannot be bypassed. This heading retains the [BX-D8](#decision-ledger) ledger target.
+The [accepted HTTP binding, ingress, classifier and executor contract](../design/pack-brokers-http.md#http-binding-and-executor) owns this front. HTTP remains unimplemented; the selected pack, current ceiling, grant, private launch input, audit and host decision cannot be bypassed. This heading retains the [BX-D8](#decision-ledger) ledger target.
 
 ### 8.3 The pack executor
 
@@ -397,7 +430,7 @@ default, and a pack executor is reserved for calls core cannot apply.
 
 **Not defended: a malicious pack.** A pack's programs run as the host user, so one that wants to
 can read the host's login or run `yolo approve` itself. That is the trust model
-[`loophole-grants.md` §8](../reference/loophole-grants.md#8-what-this-does-not-license) already
+[`loophole-grants.md` §8](loophole-grants.md#8-what-this-does-not-license) already
 states, and the pack exec banner at launch is where the human accepts it. Two cheap tripwires
 catch a careless pack rather than a hostile one: no protocol verb decides, and `yolo approve`
 refuses when its own process ancestry includes a call-broker daemon or a classifier, naming the
@@ -405,11 +438,11 @@ pack.
 
 ## 10. CLI and HTTP: what they share and where they differ
 
-The [accepted HTTP front, refusal and retry contract](pack-brokers-http.md#http-front-refusal-and-retries) owns the comparison and transmission outcome. CLI uses an intercepted front and its private argv replay; both fronts share core identity, decision, store, approvals and audit. HTTP does not relax CLI limits.
+The [accepted HTTP front, refusal and retry contract](../design/pack-brokers-http.md#http-front-refusal-and-retries) owns the comparison and transmission outcome. CLI uses an intercepted front and its private argv replay; both fronts share core identity, decision, store, approvals and audit. HTTP does not relax CLI limits.
 
 ### HTTP custody and retries
 
-See the [HTTP retry rule](pack-brokers-http.md#http-custody-and-retries): no automatic retry or refund follows possible transmission.
+See the [HTTP retry rule](../design/pack-brokers-http.md#http-custody-and-retries): no automatic retry or refund follows possible transmission.
 
 ## 11. Proof one: CircleCI, through its CLI
 
@@ -547,7 +580,7 @@ reachability; native/CI checks retain that boundary.
 
 ## 13. Coherence with the MCP sign-in broker
 
-[`mcp-auth-sharing.md`](mcp-auth-sharing.md) is accepted and unbuilt. Its broker uses the
+[`mcp-auth-sharing.md`](../design/mcp-auth-sharing.md) is accepted and unbuilt. Its broker uses the
 host-broker framework ([§5.1](#51-the-host-broker-framework)) and sits outside the call layer, for
 three reasons: it forwards no call, so there is nothing to classify or decide; it files no request,
 so approvals do not apply; and it deliberately hands an access token to the jail, the opposite of a
@@ -556,15 +589,15 @@ call broker, whose credential never crosses. Every touch point:
 | Touch point | The MCP design | This design |
 | :--- | :--- | :--- |
 | Names | The pack `mcp-auth`, its loophole `mcp-auth-broker`, the verb `yolo mcp-auth` | The same names, everywhere this design and the readout use them |
-| Lifecycle | `yolo internal daemon mcp-auth-broker`, one per jail, [HD-R1](../reference/host-daemon-ownership.md#HD-R1) | The framework's lifecycle, unchanged |
+| Lifecycle | `yolo internal daemon mcp-auth-broker`, one per jail, [HD-R1](host-daemon-ownership.md#HD-R1) | The framework's lifecycle, unchanged |
 | Declarations | The `mcp-auth` pack, `needs`ed by every agent pack declaring `[[mcp_auth]]` | The framework's `needs`; no `call_broker` block |
-| Per-launch input | The share file, through `launch_input = "mcp-auth-share"` and `{launch_input}` ([ID-4](mcp-auth-sharing-plan.md#id-4)) | The framework's one per-launch input mechanism; a call broker's scope is another producer of it |
-| Fence | A host-only canonical store under the loophole's state directory ([ID-9](mcp-auth-sharing-plan.md#id-9)) | The framework's fence is every selected host daemon's state directory, with `credential_paths` on top |
-| Audit | `service = "mcp-auth"`, events `adopt`, `refresh`, `sign-out`, `dead`, `seed`, `harvest`, `header`, with `server` and `generation` ([ID-10](mcp-auth-sharing-plan.md#id-10)) | `server` and `generation` are framework audit fields; never a token |
-| Readout line | `{"op":"status"}` over its endpoint, rendering `yolo.mcp-auth.status/1`, the same object `yolo mcp-auth status` prints ([ID-8](mcp-auth-sharing-plan.md#id-8)) | `{"op":"status"}` is the framework's readout request; that object is the daemon's line in `yolo access` |
+| Per-launch input | The share file, through `launch_input = "mcp-auth-share"` and `{launch_input}` ([ID-4](../design/mcp-auth-sharing-plan.md#id-4)) | The framework's one per-launch input mechanism; a call broker's scope is another producer of it |
+| Fence | A host-only canonical store under the loophole's state directory ([ID-9](../design/mcp-auth-sharing-plan.md#id-9)) | The framework's fence is every selected host daemon's state directory, with `credential_paths` on top |
+| Audit | `service = "mcp-auth"`, events `adopt`, `refresh`, `sign-out`, `dead`, `seed`, `harvest`, `header`, with `server` and `generation` ([ID-10](../design/mcp-auth-sharing-plan.md#id-10)) | `server` and `generation` are framework audit fields; never a token |
+| Readout line | `{"op":"status"}` over its endpoint, rendering `yolo.mcp-auth.status/1`, the same object `yolo mcp-auth status` prints ([ID-8](../design/mcp-auth-sharing-plan.md#id-8)) | `{"op":"status"}` is the framework's readout request; that object is the daemon's line in `yolo access` |
 | Identity | `yolo mcp-auth header` answers by host-asserted identity and refuses a server the launch did not compose | The framework's identity; the refusal names its next step |
 | Apple Container | The jail cannot reach the broker until phase C admits it; store entries are written at launch instead | The readout shows the framework's unreachable line there until phase C |
-| Dry run | — | None: it decides no call ([access-introspection non-goals](access-introspection.md#10-non-goals)); the readout lists what it holds |
+| Dry run | — | None: it decides no call ([access-introspection non-goals](../design/access-introspection.md#10-non-goals)); the readout lists what it holds |
 | Approvals, `yolo approve`, `yolo wait`, `yolo history` | Files no request | Never lists its records: they are sign-in records, not requests |
 
 **A future MCP call broker**, one that keeps a server's token on the host and forwards each tool
@@ -587,7 +620,7 @@ its tool name. Nothing here builds it.
 ## 15. Non-goals
 
 - **No change to the git and GitHub brokers' rules.** They move onto the shared decision function
-  through [`access-introspection.md`](access-introspection.md); they keep their own front and
+  through [`access-introspection.md`](../design/access-introspection.md); they keep their own front and
   classifier.
 - **No declarative classifier language.** Every classifier is a program
   ([OQ-BX2](#decision-ledger)).
@@ -652,10 +685,10 @@ its tool name. Nothing here builds it.
 ### Approval answers a pack gets
 
 The common approval model already settles Allow once (one exact use within 15 minutes),
-a 15-minute timed offer, Add, Deny and user-selected buttons ([BB-D77](boundary-broker.md#BB-D77),
-[BB-D80](boundary-broker.md#BB-D80), [BB-D84](boundary-broker.md#BB-D84)). Timed grants
-are per-resource, with no use cap or session ceiling ([BB-D79](boundary-broker.md#BB-D79),
-[BB-D83](boundary-broker.md#BB-D83), [BB-D89](boundary-broker.md#BB-D89)). The old
+a 15-minute timed offer, Add, Deny and user-selected buttons ([BB-D77](../design/boundary-broker.md#BB-D77),
+[BB-D80](../design/boundary-broker.md#BB-D80), [BB-D84](../design/boundary-broker.md#BB-D84)). Timed grants
+are per-resource, with no use cap or session ceiling ([BB-D79](../design/boundary-broker.md#BB-D79),
+[BB-D83](../design/boundary-broker.md#BB-D83), [BB-D89](../design/boundary-broker.md#BB-D89)). The old
 `brokerstore.Policy` window fields do not supersede these rulings.
 
 Owner rulings and designer decisions are recorded below. A settled decision is not evidence
@@ -663,7 +696,7 @@ that its implementation is built.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| OQ-BX1 | Both executor forms: core CLI/HTTP by default, pack executor where core cannot sign or prepare the call | 2026-11-04 | [§8](#8-what-core-runs) | — |
+| <a id="OQ-BX1"></a>[OQ-BX1](#OQ-BX1) | Both executor forms: core CLI/HTTP by default, pack executor where core cannot sign or prepare the call | 2026-11-04 | [§8](#8-what-core-runs) | — |
 | OQ-BX2 | Classifiers are programs; a pack may generate its program from a table, with no second classifier language in core | 2026-11-04 | [§7.2](#72-the-classifier) | — |
 | OQ-BX3 | Ship CircleCI as a built-in pack; prove extensibility with local test packs/services and nested-jail end-to-end tests, not a separately hosted CircleCI pack | 2026-11-04 | [§11.1](#111-why-the-cli-works-here) | — |
 | OQ-BX4 | Replace the public-service proof with local test CLI and HTTP services a human can operate on the host for demos, testing and learning | 2026-11-04 | [§12](#12-local-proofs-cli-and-http-services) | — |
@@ -685,7 +718,7 @@ that its implementation is built.
 | BX-D14 | `server` and `generation` are framework audit fields, optional per daemon | 2026-11-04 | [§5.1](#51-the-host-broker-framework) | — |
 | BX-D15 | On Apple Container the MCP sign-in broker's readout line is the framework's unreachable line until the MCP plan's phase C admits it | 2026-11-04 | [§13](#13-coherence-with-the-mcp-sign-in-broker) | — |
 | BX-D16 | Names are the MCP design's (`mcp-auth`, `mcp-auth-broker`, `yolo mcp-auth`); its records are never listed by `yolo approve`, `yolo wait` or `yolo history` | 2026-11-04 | [§13](#13-coherence-with-the-mcp-sign-in-broker) | — |
-| <a id="OQ-BX7"></a>[OQ-BX7](#OQ-BX7) | **A pack gets exactly the approval answers yolo's own packs get, so no permanent Add.** The owner (2026-11-06): *"3rd party packs should have all the same options as packs we build."* `yolo approve --add` and `--remember` are removed for git ([GB-D28](../reference/git-broker.md#GB-D28)) and refused for GitHub, so a pack cell offers Allow once, a timed `--for` where the shipped packs offer one, and Deny. The question asked whether a cell's `max_for` also limits Add; with no Add, it does not arise. | 2026-11-06 | the owner's answer in chat | — |
+| <a id="OQ-BX7"></a>[OQ-BX7](#OQ-BX7) | **A pack gets exactly the approval answers yolo's own packs get, so no permanent Add.** The owner (2026-11-06): *"3rd party packs should have all the same options as packs we build."* `yolo approve --add` and `--remember` are removed for git ([GB-D28](git-broker.md#GB-D28)) and refused for GitHub, so a pack cell offers Allow once, a timed `--for` where the shipped packs offer one, and Deny. The question asked whether a cell's `max_for` also limits Add; with no Add, it does not arise. | 2026-11-06 | the owner's answer in chat | — |
 | <a id="BX-D17"></a>BX-D17 | A timed answer to a call that changes several resources may last no longer than the smallest `max_for` among them, and is refused otherwise. A cell with no `max_for` allows 15 minutes. The ceiling is read at answer time from the request's own launch input (`callbroker.ApprovalTimedLimit`, through `brokerstore.Store.TimedLimit`) and replaces the policy-window cap for packs; Allow once is unchanged. An implementation decision following [BX-D7](#BX-D7) and [OQ-BX7](#OQ-BX7) | 2026-11-06 | [§6](#6-the-decision-is-cores) | Built (`TestSelectedCLITimedAnswerIsCappedBySmallestMaxForAndCoversEveryWrite`, `TestSelectedCLIForwarderHostApproveOnceReportsCompletedOversizedWrite`) |
 | <a id="BX-D18"></a>BX-D18 | An answer to a call that changes several resources is stored for every resource or for none; a failure partway leaves no entry. `brokerstore.DecideWorking` undoes a failed per-entry record inside its transaction (records restored, request back to pending, a `decision-withdrawn` audit event). An implementation decision | 2026-11-06 | [§6](#6-the-decision-is-cores) | Built (`TestDecideWorkingFailedEntryRecordStoresNoResource`) |
 | <a id="BX-D19"></a>BX-D19 | A timed pack answer is one working-set entry per write, of kind `call:<cell>` on the write's whole resource chain (`brokerstore.CallResourceKey`, such as `task:"a1" < project:"team:alpha"`). It covers exactly that cell on that chain until it expires, answers an ask, and never overrides a table that refuses. A call is covered when every write is; a subset of an answered call runs, a write outside it asks. A broker built before this refuses a `call:` entry it cannot read, failing closed until relaunched. An implementation decision | 2026-11-06 | [§6](#6-the-decision-is-cores) | Built (`TestTimedCallEntryNeverOverridesARefusingTable`) |
@@ -693,4 +726,4 @@ that its implementation is built.
 
 ## Scoped policy: as built so far
 
-The shared model is built for the generic CLI and HTTP fronts (bundle decisions, the hold, lifecycle through the real `Main`, the connection budget) and for the `aws` CLI front's declared context. Declaration-owned scope rows, the producer that lets a real `Main` carry scoped asks, and native GitHub and Git scoping are not built. [Scoped broker policy](scoped-broker-policy.md) stays the owner of the model; the fake-executable witness is `integration/scoped_broker_policy_test.go`.
+The shared model is built for the generic CLI and HTTP fronts (bundle decisions, the hold, lifecycle through the real `Main`, the connection budget) and for the `aws` CLI front's declared context. Declaration-owned scope rows, the producer that lets a real `Main` carry scoped asks, and native GitHub and Git scoping are not built. [Scoped broker policy](../design/scoped-broker-policy.md) stays the owner of the model; the fake-executable witness is `integration/scoped_broker_policy_test.go`.

@@ -5,7 +5,7 @@ status: accepted
 stage: DECIDED
 next: "Build U12 (common conformance, integration and inspection gates, per scoped-broker-policy-plan.md), then graduate to docs/reference/scoped-broker-policy.md"
 depends-on:
-  - pack-brokers.md
+  - ../reference/pack-brokers.md
   - github-write-scopes.md
   - boundary-broker.md
 tags: [design, brokers, policy, approvals, scopes, aws, git, github, circleci, routing]
@@ -24,7 +24,7 @@ summary: "Every operation broker (git, github, aws, circleci) answers each class
 
 **Evidence boundary.** This design rests on [source-read grounding](../research/scoped-broker-policy-grounding.md) against baseline `a97a0e055f20de4524063b70729595ea8794bef8` and on a direct read of [`github-write-scopes.md`](github-write-scopes.md). A later engineering-closure pass ran six synthetic probes through a Go test overlay and fifteen existing tests against the same baseline; [section 13](#13-unverified-claims-this-design-relies-on) records each result. No integration suite, API call, agent run or credential read supports it. Shipped TOML spellings and timing constants quoted below come from a read-only source scan, not from running the commands.
 
-**Reads with:** [`scoped-broker-policy-plan.md`](scoped-broker-policy-plan.md) (the complete, focused-reviewed build hand-off; implementation remains unbuilt), [`github-write-scopes.md`](github-write-scopes.md) (cells, ceiling, ask, working set; several rulings are reused and two superseded here), [`pack-brokers.md`](pack-brokers.md) (the generic broker), [AWS operations](../reference/aws-operation-broker/README.md) (AWS authority and execution).
+**Reads with:** [`scoped-broker-policy-plan.md`](scoped-broker-policy-plan.md) (the complete, focused-reviewed build hand-off; implementation remains unbuilt), [`github-write-scopes.md`](github-write-scopes.md) (cells, ceiling, ask, working set; several rulings are reused and two superseded here), [`../reference/pack-brokers.md`](../reference/pack-brokers.md) (the generic broker), [AWS operations](../reference/aws-operation-broker/README.md) (AWS authority and execution).
 
 ---
 
@@ -32,7 +32,7 @@ summary: "Every operation broker (git, github, aws, circleci) answers each class
 
 The existing **cell**, **ceiling**, **ask** and **working set** vocabulary comes from
 [GitHub write scopes](github-write-scopes.md); **classifier** and **executor** come from
-[pack brokers](pack-brokers.md#2-terms). Their proposed read generalization is specified here.
+[pack brokers](../reference/pack-brokers.md#2-terms). Their proposed read generalization is specified here.
 
 | Term | Meaning |
 | :--- | :--- |

@@ -59,8 +59,8 @@ For Slack, every agent then appears to Slack as Claude Code's Slack app, with th
 [`claude-login-without-interception.md`](claude-login-without-interception.md) (the broker this one
 is modeled on), [`agent-credentials.md` (managed host credential views)](../reference/agent-credentials.md#managed-host-credential-views-host_shared_credentials) (model logins; reconciled
 in [§9.8](#98-how-this-sits-with-one-model-login-for-several-agents)),
-[`pack-brokers.md`](pack-brokers.md) (the host-broker framework this broker sits on, and its
-[§13](pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker)), and the build hand-off,
+[`../reference/pack-brokers.md`](../reference/pack-brokers.md) (the host-broker framework this broker sits on, and its
+[§13](../reference/pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker)), and the build hand-off,
 [`mcp-auth-sharing-plan.md`](mcp-auth-sharing-plan.md).
 
 ---
@@ -413,7 +413,7 @@ contract is owned by [managed status](../reference/managed-mcp-sign-in.md#token-
 failure-layer contract; the audit and sharing boundaries below remain this document's.
 
 - **The broker is a daemon of the host-broker framework, not a call broker**
-  ([`pack-brokers.md` §13](pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker)): it decides
+  ([`../reference/pack-brokers.md` §13](../reference/pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker)): it decides
   no call, files no request, and `yolo approve` never lists it. The launch hands it its share of
   the registry as one per-launch file; a running broker holds a lock on its own registry entry for
   life, which is how another broker tells a live replica from a leftover ([MA-D21](#decision-ledger)).

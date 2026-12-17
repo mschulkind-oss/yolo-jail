@@ -10,19 +10,19 @@ summary: "G3 core is partially integrated; private delivery is proposed and unve
 
 # Pack broker HTTP calls stay within the selected host decision
 
-**Status:** 2026-11-06. G3 core is partial. The [build plan](pack-brokers-http-plan.md) has Task 1 and the Task 2 semver slice built and reviewed. Task 3 is built: a selected launch starts the G4 front, which seals its generation, serves over local TLS with its own authentication, and is withdrawn before any final send after a stop signal. Nothing publishes a URL, token or trust. [OQ-HTTP1](#OQ-HTTP1) is ruled: a custom signer returns only header material, and its wire is not designed. [OQ-HTTP2](#OQ-HTTP2) is withdrawn until a client is shown incompatible. Live grants, native rootless and macOS proof are not established. The broader [pack broker design](pack-brokers.md) refuses permanent Add ([OQ-BX7](pack-brokers.md#OQ-BX7)) and caps a timed answer by the smallest `max_for` ([BX-D17](pack-brokers.md#BX-D17)).
+**Status:** 2026-11-06. G3 core is partial. The [build plan](pack-brokers-http-plan.md) has Task 1 and the Task 2 semver slice built and reviewed. Task 3 is built: a selected launch starts the G4 front, which seals its generation, serves over local TLS with its own authentication, and is withdrawn before any final send after a stop signal. Nothing publishes a URL, token or trust. [OQ-HTTP1](#OQ-HTTP1) is ruled: a custom signer returns only header material, and its wire is not designed. [OQ-HTTP2](#OQ-HTTP2) is withdrawn until a client is shown incompatible. Live grants, native rootless and macOS proof are not established. The broader [pack broker design](../reference/pack-brokers.md) refuses permanent Add ([OQ-BX7](../reference/pack-brokers.md#OQ-BX7)) and caps a timed answer by the smallest `max_for` ([BX-D17](../reference/pack-brokers.md#BX-D17)).
 
 > **In short.** An HTTP front carries a call, not authority: only the selected host broker binds its destination and credential, classifies exact bytes and fresh facts, decides, audits and executes once.
 
 **Start at [HTTP binding](#http-binding-and-executor).** Build order is in the [current plan](pack-brokers-http-plan.md).
 
 **Reads with:** [`pack-brokers-http-plan.md`](pack-brokers-http-plan.md) (the current build
-hand-off); [`pack-brokers.md`](pack-brokers.md) (shared terms, decisions, classifier and
+hand-off); [`../reference/pack-brokers.md`](../reference/pack-brokers.md) (shared terms, decisions, classifier and
 executor rules); [`access-introspection.md`](access-introspection.md) (the shared decision
 pipeline).
 
 This scope excludes mixed-cell timed approvals until
-[BX-D17](pack-brokers.md#BX-D17) and [BX-D18](pack-brokers.md#BX-D18) are built (there is no Add, per [OQ-BX7](pack-brokers.md#OQ-BX7)), MCP sign-in, actual CircleCI/cloud auth, and publication.
+[BX-D17](../reference/pack-brokers.md#BX-D17) and [BX-D18](../reference/pack-brokers.md#BX-D18) are built (there is no Add, per [OQ-BX7](../reference/pack-brokers.md#OQ-BX7)), MCP sign-in, actual CircleCI/cloud auth, and publication.
 No new credential channel, grant, approval RPC or relaxed CLI limit is authorized.
 
 **Needs your ruling:** nothing. [OQ-HTTP1](#OQ-HTTP1) is ruled (a pack signer returns only a header; core sends the request), and [OQ-HTTP2](#OQ-HTTP2) is withdrawn until a client is shown incompatible.
@@ -79,7 +79,7 @@ allowlisted client headers; clients cannot supply authorization or override the 
 Test TLS origin/trust overrides are test-only, not a production insecure mode or trust path.
 
 The selected HTTP classifier receives the original request body under existing
-[parent classifier contract](pack-brokers.md#72-the-classifier) rules; this does not
+[parent classifier contract](../reference/pack-brokers.md#72-the-classifier) rules; this does not
 promise that inline secrets are hidden from it. Its subprocess stdin remains one JSON value, not a length-framed stream. HTTP input may
 use base64 body encoding within the bounded JSON input budget below; its complete answer
 remains limited to 64 KiB and two seconds. Raising the HTTP input bound to accommodate a
@@ -122,9 +122,9 @@ receives neither classifier environment nor host credential before then.
 
 ## HTTP custom-executor boundary
 
-The parent design permits a selected [pack executor](pack-brokers.md#83-the-pack-executor)
+The parent design permits a selected [pack executor](../reference/pack-brokers.md#83-the-pack-executor)
 for a call core cannot apply, and says it runs only after the real allow decision. Its
-[trust boundary](pack-brokers.md#9-the-trust-boundary) does not defend against malicious
+[trust boundary](../reference/pack-brokers.md#9-the-trust-boundary) does not defend against malicious
 pack programs running as the host user. Core's origin pinning, redirect refusal, response
 cap and redaction therefore describe only requests core itself sends. They are not an OS
 sandbox or a restriction on independent host-program network activity.

@@ -277,7 +277,7 @@ type Store struct {
 	// cannot apply to the request. Nil for a source whose requests take Allow once and Deny alone.
 	Entries func(q Request) ([]WorkingEntry, error)
 	// TimedLimit, when set, is the longest timed answer DecideWorking may record for q, in place
-	// of the request's policy window: a pack call's smallest cell max_for (pack-brokers.md
+	// of the request's policy window: a pack call's smallest cell max_for (docs/reference/pack-brokers.md
 	// BX-D17). It runs inside the decision's transaction, after Revalidate. Nil keeps the
 	// policy window, as git and GitHub use.
 	TimedLimit func(q Request) (TimedBound, error)
@@ -1299,7 +1299,7 @@ func (s *Store) DecideWorking(id string, d Decision) ([]WorkingEntry, error) {
 			// (overlayCommittedWorking) and still retains the request that holds it, exactly
 			// as before, while an older broker reads the same entry from working/.
 			//
-			// The answer is stored for every resource or for none (pack-brokers.md BX-D18):
+			// The answer is stored for every resource or for none (docs/reference/pack-brokers.md BX-D18):
 			// every reader takes the store's lock, so a failure on any of these records is
 			// undone inside this transaction, the records already written restored and the
 			// request put back to pending, before any reader sees the store.

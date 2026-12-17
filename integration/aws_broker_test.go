@@ -226,7 +226,7 @@ func TestAWSBrokerMediatesReadsAndAsksForWrites(t *testing.T) {
 }
 
 // TestAWSBrokerTimedAnswerIsCappedAndCoversItsResource is the nested conformance of a timed
-// pack answer (pack-brokers.md BX-D17, BX-D19) through the shipped aws pack: the jail's put
+// pack answer (docs/reference/pack-brokers.md BX-D17, BX-D19) through the shipped aws pack: the jail's put
 // and rm ask; the host's `yolo approve <id> --for <duration>` is refused above the cell's
 // max_for (1h for put_objects, the 15-minute default for delete_objects, which declares none)
 // and stores nothing; a shorter one is accepted. The timed answer then covers its cell on its

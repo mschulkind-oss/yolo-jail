@@ -19,7 +19,7 @@ import (
 
 // The classifiers below are the fixture packs' own classifier programs. A pack ships a
 // classifier next to its manifest; core runs it with the bounded one-value JSON input of
-// docs/design/pack-brokers.md and trusts none of its authority claims. They never see a
+// docs/reference/pack-brokers.md and trusts none of its authority claims. They never see a
 // credential, a host path, or the fixture's endpoint.
 
 const classifierVersion = "yolo.call-broker-classifier/1"

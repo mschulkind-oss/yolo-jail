@@ -44,7 +44,7 @@ verb, one new request kind per broker, one host-written snapshot file per launch
 
 **Needs your ruling:** None. The design is settled; implementation remains pending.
 
-**Reads with:** [`pack-brokers.md`](pack-brokers.md) (the extension point that lets a pack's broker
+**Reads with:** [`../reference/pack-brokers.md`](../reference/pack-brokers.md) (the extension point that lets a pack's broker
 answer the same two requests; its decision function is this doc's),
 [`access-introspection-plan.md`](access-introspection-plan.md) (the completed build hand-off),
 [`jail-history.md`](../reference/jail-history.md) (what already happened; this doc is what
@@ -78,7 +78,7 @@ Two asks are in it:
 | R3 | The readout lists grants, cells, the working set, timed grants and their expiry, Allow-once grants waiting to be spent, pending and recently answered requests, the repository scope, and each loophole's standing | *"its approvals and grants … at the finest grain possible"* |
 | R4 | Every stop in the readout or a prediction names its next step | [`happy-path-principle.md`](../reference/happy-path-principle.md) |
 | R5 | JSON for an agent, text for a person, from one result | the agent and the owner both read it |
-| R6 | It covers the git and GitHub brokers today and any pack broker built on [`pack-brokers.md`](pack-brokers.md) | the owner's item 2 asks that the extension point be covered too |
+| R6 | It covers the git and GitHub brokers today and any pack broker built on [`../reference/pack-brokers.md`](../reference/pack-brokers.md) | the owner's item 2 asks that the extension point be covered too |
 | R7 | It never files, spends, extends or widens anything, and it shows the jail nothing about another workspace | a dry run that acts is not a dry run |
 
 ## 2. Terms
@@ -212,7 +212,7 @@ ref the push would change, and a push asks when any ref asks.
 | `gh …` | Nothing: the argv is the whole call. Fact reads (an item's state, the default branch) run as in act |
 | `git push …` | The ref updates, which act reads from git's push stream. The in-jail client asks local git for them, through git's own dry run, which reads the remote's advertisement through the broker as a read and sends no commands; then it sends the ref updates to the broker's evaluate request. The broker reads the remote's refs itself as a fact read and never trusts the jail's copy |
 | `git fetch`, `pull`, `ls-remote` | The remote URL alone |
-| A pack broker's CLI or HTTP call | Defined by [`pack-brokers.md`](pack-brokers.md#6-the-decision-is-cores); the pack's classifier runs in both modes |
+| A pack broker's CLI or HTTP call | Defined by [`../reference/pack-brokers.md`](../reference/pack-brokers.md#6-the-decision-is-cores); the pack's classifier runs in both modes |
 
 ## 6. The access readout
 
@@ -244,7 +244,7 @@ answer it gives the framework's readout request, `{"op":"status"}`, live, over i
 each composed server, shared or kept, its generation and expiry, and any dead record with its next
 step; never a token). On Apple Container that line is the unreachable one until the MCP sign-in
 plan's phase C admits the `mcp-auth-broker` daemon there. Its records are sign-in records, not
-requests, so `yolo approve`, `yolo wait` and `yolo history` never list them. [`pack-brokers.md` §13](pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker) lists
+requests, so `yolo approve`, `yolo wait` and `yolo history` never list them. [`../reference/pack-brokers.md` §13](../reference/pack-brokers.md#13-coherence-with-the-mcp-sign-in-broker) lists
 the touch points.
 
 Per loophole that is not a broker: its standing per grant kind, its granted values, and the next
@@ -329,7 +329,7 @@ construction and is checked at run time.
    nothing either.
 4. **Tests that fail on a fork.** Every broker's decision tests run each fixture through both modes
    and assert the same outcome; a test that only exercises evaluate is not one. For a pack broker
-   the same run is the conformance kit ([`pack-brokers.md`](pack-brokers.md#19-what-done-looks-like)).
+   the same run is the conformance kit ([`../reference/pack-brokers.md`](../reference/pack-brokers.md#19-what-done-looks-like)).
 5. **Audit.** Every evaluate request is audited as event `evaluate`, with the verdict, since its
    fact reads used the host's credential ([BB-P7](boundary-broker.md#BB-P7)). `yolo audit` gains
    an `--event` filter beside its `--service` and `--jail` filters, so both new events can be read
@@ -439,7 +439,7 @@ implementer's beyond the ones shown; the schema name, `verdict`, `rule`, `covere
 4. **The access snapshot** and the loophole section of the readout.
 5. **The tripwire**, and the briefing line.
 6. **Pack brokers**, which get both requests by construction from
-   [`pack-brokers.md`](pack-brokers.md).
+   [`../reference/pack-brokers.md`](../reference/pack-brokers.md).
 
 ## 14. What done looks like
 

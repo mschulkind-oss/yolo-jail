@@ -625,7 +625,7 @@ func approvePerRef(stores []*brokerstore.Store, source, id string, d brokerstore
 
 // approvePackPerResource answers a selected pack call's request id with --for: one timed entry
 // per classified write, kind call:<cell> on the write's chain, for at most the smallest max_for
-// among its cells (pack-brokers.md BX-D17), stored for every write or none (BX-D18). A pack
+// among its cells (docs/reference/pack-brokers.md BX-D17), stored for every write or none (BX-D18). A pack
 // gets the answers yolo's own packs get, so no permanent Add (OQ-BX7).
 func approvePackPerResource(s *brokerstore.Store, id string, d brokerstore.Decision, out, errs io.Writer) int {
 	entries, err := s.DecideWorking(id, d)

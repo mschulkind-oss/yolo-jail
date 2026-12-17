@@ -7,7 +7,7 @@ next: "Use ../../reference/aws-operation-broker/README.md; this is historical bu
 depends-on:
   - aws-s3.md
   - service-mediation.md
-  - ../pack-brokers.md
+  - ../../reference/pack-brokers.md
 tags: [plan, broker, packs, aws, s3]
 summary: "Tree-grounded hand-off for the first mediated S3 slice: an aws-s3 pack on the existing CLI call-broker front, a deny-by-default classifier, and an account-free fake S3 service and host CLI."
 ---

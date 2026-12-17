@@ -131,7 +131,7 @@ var (
 	flagsJSON    = map[string]int{"--json": flagBool}
 )
 
-// verbs is the documented CircleCI verb matrix (docs/design/pack-brokers.md §11.2).
+// verbs is the documented CircleCI verb matrix (docs/reference/pack-brokers.md §11.2).
 var verbs = []spec{
 	{verb: []string{"run", "list"}, cell: "list_runs", flags: flagsList},
 	{verb: []string{"run", "get"}, cell: "get_resources", minPos: 1, maxPos: 1, flags: flagsProject, desc: "read run %s"},
@@ -420,7 +420,7 @@ func refused(answer callbroker.Answer, class, reason, next string) callbroker.An
 	return answer
 }
 
-// refusedCommand names the explicit refusals of docs/design/pack-brokers.md §11.3, each with
+// refusedCommand names the explicit refusals of docs/reference/pack-brokers.md §11.3, each with
 // the next step, before any grammar is considered. It never offers an HTTP fallback.
 func refusedCommand(argv []string) *callbroker.Refusal {
 	host := "Run the command on the host with your own login; the broker never runs it"
