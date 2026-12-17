@@ -30,7 +30,7 @@ func TestShippedAWSBrokerDeclaresItsExecutionContext(t *testing.T) {
 	if !slices.Equal(b.Context.Unset, []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"}) {
 		t.Fatalf("unset: %v", b.Context.Unset)
 	}
-	if !slices.Equal(b.Context.RouteAnchors, []string{"s3://"}) || !slices.Equal(b.Scope.Anchors, []string{"s3://", "ce://", "ec2://"}) || b.Scope.Nesting != "segment" {
+	if !slices.Equal(b.Context.RouteAnchors, []string{"s3://", "ce://"}) || !slices.Equal(b.Scope.Anchors, []string{"s3://", "ce://", "ec2://"}) || b.Scope.Nesting != "segment" {
 		t.Fatalf("route anchors %v within %v", b.Context.RouteAnchors, b.Scope.Anchors)
 	}
 	for _, name := range append([]string{"AWS_PROFILE"}, b.Context.Unset...) {

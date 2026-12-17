@@ -138,7 +138,7 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 				want.CallBroker.Context = &loopholedecl.CallBrokerContext{
 					Fields:       map[string]string{"profile": "AWS_PROFILE"},
 					Unset:        []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
-					RouteAnchors: []string{"s3://"},
+					RouteAnchors: []string{"s3://", "ce://"},
 				}
 			}
 			// The other intended delta is that module's description (GW-D75): the frozen fixture

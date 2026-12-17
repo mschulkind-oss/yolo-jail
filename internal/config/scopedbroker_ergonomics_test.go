@@ -108,7 +108,7 @@ source = "aws"
 profile = "work"
 [scopes.a]
 source = "aws"
-resources = ["s3://one/", "ce://host-login"]
+resources = ["s3://one/", "ec2://bench"]
 context = "work"
 `,
 			want: "route_anchors",

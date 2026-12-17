@@ -45,7 +45,7 @@ anchors = ["s3://", "ce://", "ec2://"]
 # selector into the host's own AWS configuration, never a verified account binding.
 [call_broker.context]
 unset = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"]
-route_anchors = ["s3://"]
+route_anchors = ["s3://", "ce://"]
 
 [call_broker.context.fields]
 profile = "AWS_PROFILE"

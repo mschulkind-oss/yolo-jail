@@ -57,13 +57,13 @@ context = "team"
 
 func TestCurrentBrokerRoutingRefusesWhatCheckRefuses(t *testing.T) {
 	for _, tc := range []struct{ name, user, want string }{
-		{"F10-ce-route", `packs = ["aws"]
+		{"F10-ec2-route", `packs = ["aws"]
 [contexts.finance]
 source = "aws"
 profile = "finance-ro"
-[scopes.ce]
+[scopes.ec2]
 source = "aws"
-resource = "ce://host-login"
+resource = "ec2://bench"
 context = "finance"
 `, "route_anchors"},
 		{"F10-undeclared-field", `packs = ["aws"]
@@ -168,5 +168,25 @@ context = "finance"
 	}
 	if _, _, err := CurrentSnapshotPolicy("aws", brokerscope.WorkspaceAsks{SourceRead: "true", Requests: json.RawMessage(`[]`)}); err == nil {
 		t.Fatal("a non-table requests block must be refused")
+	}
+}
+
+func TestAWSCostExplorerScopeRoutesNamedProfileContext(t *testing.T) {
+	scopedPolicyFixture(t, `packs = ["aws"]
+[contexts.billing]
+source = "aws"
+profile = "billing-ro"
+[scopes.ce]
+source = "aws"
+resource = "ce://host-login"
+context = "billing"
+allow.always = ["read"]
+`, "")
+	_, routing, err := CurrentSnapshotPolicy("aws", brokerscope.WorkspaceAsks{SourceRead: "true", Requests: json.RawMessage(`{}`)})
+	if err != nil {
+		t.Fatalf("ce://host-login with named AWS profile context must be accepted: %v", err)
+	}
+	if routing.Contexts["billing"].Fields["profile"] != "billing-ro" {
+		t.Fatalf("expected billing context profile=billing-ro, got %+v", routing.Contexts)
 	}
 }
