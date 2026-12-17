@@ -1526,11 +1526,22 @@ func buildHostFloorNixClosure(out io.Writer) func(context.Context, []string, str
 	}
 }
 
+// hostSharedRefreshMayCapture reports whether a jail launch may refresh the host's shared
+// programs at all: not when the user turned auto-capture off (NoAutoCaptureEnv).
+func hostSharedRefreshMayCapture() bool {
+	return os.Getenv(NoAutoCaptureEnv) == ""
+}
+
 // refreshHostSharedProgramsForLaunch refreshes host-staged binaries in host-floor for
 // user-selected pack programs marked shared-without-shim whenever a jail launch builds or
 // refreshes them. Replacement is atomic (same-fs temp file + os.Rename in hostfloor.Ensure),
 // and a failed build or failed refresh leaves the previous host binary untouched.
 func refreshHostSharedProgramsForLaunch(packs []*packload.Pack, delivered map[string]entrypoint.ForkDelivery, stderr io.Writer) {
+	// YOLO_NO_AUTO_CAPTURE means no capture or installer runs on demand: this refresh would
+	// otherwise capture a missing host copy (running its installer) for a launch that asked for none.
+	if !hostSharedRefreshMayCapture() {
+		return
+	}
 	userPacks := selectConfiguredHostPacks().packs
 	if len(userPacks) == 0 {
 		return
