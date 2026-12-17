@@ -301,6 +301,10 @@ Must-ship UX, diagnostics, and cross-platform correctness fixes for `v0.23.0`:
 - [Fix `git-broker` `context canceled` audit-warning latch](v0.23-followups.md#git-broker-cancel-latch) —
   in `internal/gitbroker/brokeraudit.go`, distinguish expected client disconnects returning `context.Canceled`
   from genuine audit write failures and pin the behavior with a unit test.
+- [Keep interactive shells and agents responsive during bulk in-jail builds](v0.23-followups.md#interactive-job-priority) —
+  separate interactive work from bulk jobs inside the jail across the launcher, agent, and job scheduler
+  so bulk subtasks stay inside their parent's limits, with verified process membership/CPU weights and
+  load latency measurement before changing defaults (promoted from [`BACKLOG.md#interactive-job-priority`](BACKLOG.md#interactive-job-priority)).
 
 ### v0.23b: Coworker-Org Platform (MCP Elicitation, Deferred Queued Actions, and Proxy/Connector Controls)
 
