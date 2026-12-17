@@ -383,6 +383,10 @@ type Options struct {
 	// this workspace to finish its window — so a jail found running afterwards is the one
 	// THAT launch started, and the attach says so.
 	launchLockWaited bool
+	// promptGuard, set by a fresh launch, runs around the y/N question (LA-D3): the returned
+	// function runs when the answer is in. approvalAsked records that a question was shown.
+	promptGuard   func() func()
+	approvalAsked bool
 	// callerTokens are the pack-service caller tokens this process has settled on, keyed by
 	// variable (callertokens.go, docs/reference/wire-bridge.md WB-D18): minted by the first
 	// composition that needed one, or adopted from the running jail by an attach. nil until then.

@@ -895,6 +895,11 @@ func (p *changePrompter) PromptReport(r config.ChangeReport) bool {
 	if r.ConfigChanged {
 		out.print(approvalDiffFooter)
 	}
+	p.o.approvalAsked = true
+	if p.o.promptGuard != nil {
+		// The launch lock is given up for the question and taken back when the answer is in (LA-D3).
+		defer p.o.promptGuard()()
+	}
 	if _, err := p.o.Stderr.Write([]byte(question)); err != nil {
 		return false
 	}

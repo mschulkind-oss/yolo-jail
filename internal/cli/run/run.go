@@ -2239,7 +2239,18 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	cfgCheckSp := o.Perf.Span("launch.check_config_changes")
 	o.retireWorkspaceMCPOutcomes(cname)
 	o.logRecord("decision: fresh launch of %s (no running jail to attach to)", cname)
+	// THE PROMPT IS UNLOCKED (LA-D3): the launch lock is given up for the y/N and taken back after
+	// it, and the jail and its keeper are probed again under it (freshLaunchAfterPrompt).
+	o.promptGuard = o.freshLaunchPromptGuard(cname)
+	o.approvalAsked = false
 	if !o.checkConfigChanges(cfg, rt) {
+		o.promptGuard = nil
+		cfgCheckSp.End()
+		return 1
+	}
+	o.promptGuard = nil
+	// Only a launch that asked has given the lock up: a quiet one re-checks nothing.
+	if o.approvalAsked && !o.freshLaunchAfterPrompt(cfg, rt, cname) {
 		cfgCheckSp.End()
 		return 1
 	}

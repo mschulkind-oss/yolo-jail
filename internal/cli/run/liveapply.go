@@ -162,11 +162,8 @@ func (o *Options) configApply(recordOnly bool) int {
 		return 1
 	}
 	cname := o.jailName()
-	// THE LAUNCH LOCK, prompt included (LA-D3): a launch or attach that arrives meanwhile
-	// waits with the existing line, and this apply never interleaves with one.
-	o.holdLaunchLock(cname)
-	defer o.releaseLaunchLock()
-
+	// THE PROMPT IS UNLOCKED (LA-D3): the probe, the preview and the y/N run without the launch
+	// lock. liveApply takes it once the answer is a y, and re-probes under it.
 	mode := applyMode{running: true}
 	var envLines []string
 	if recordOnly {
@@ -246,11 +243,43 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 		}
 		return append([]string{"[bold]If you answer y, each change:[/bold]"}, o.applyBlock(plan, rt)...)
 	}}
-	if !o.runConfigGate(cfg, rt, hooks) {
+	// THE PROMPT IS UNLOCKED (LA-D3, LA-D9). An attach arrives holding the launch lock from its
+	// caller: it gives the lock up for the question and takes it back below, whatever the answer.
+	// A configApply holds none until a y.
+	attachHomeHeld := false
+	if mode.attach {
+		attachHomeHeld = o.releaseLaunchLockForPrompt()
+	}
+	gateOK := o.runConfigGate(cfg, rt, hooks)
+	if mode.attach {
+		o.reholdLaunchLockAfterPrompt(cname, attachHomeHeld)
+	}
+	if !gateOK {
 		if mode.attach {
 			return 0
 		}
 		return 1
+	}
+	if mode.running && !mode.unknown && mode.recordOnly == "" {
+		// THE LOCK, after the answer (LA-D3, LA-D9): the post-approval probe, the TOCTOU re-check and
+		// the re-plan run under it, and so do the live steps and the fold. An attach keeps the hold its
+		// caller releases; a configApply takes it here and releases it on return.
+		if !mode.attach {
+			o.holdLaunchLock(cname)
+			defer o.releaseLaunchLock()
+		}
+		o.launchLock.SetPhase("applying config changes")
+		var stop applyStop
+		plan, stop = o.liveReady(run, cfg, plan)
+		switch stop {
+		case applyStopMoved:
+			moved = true
+		case applyStopNotRunning, applyStopUnknown:
+			if mode.attach {
+				return 0
+			}
+			return 3
+		}
 	}
 	if moved {
 		out := o.pr(o.Stderr)
@@ -773,4 +802,96 @@ func userScopeMountsUnknown(rt string, mounts []configCtxMount) bool {
 		}
 	}
 	return false
+}
+
+// applyStop is why the post-approval half of a live apply (liveReady) runs no live step.
+type applyStop int
+
+const (
+	applyStopNone       applyStop = iota
+	applyStopMoved                // the workspace config changed between the approval's read and the lock
+	applyStopNotRunning           // the jail stopped during the prompt: the approval is kept, applies at next launch
+	applyStopUnknown              // the runtime could not say whether the jail runs: record only
+)
+
+// liveReady is the post-approval half of a live apply (LA-D3, LA-D9), run under the launch lock:
+// the jail is probed again, the workspace config is read again (the TOCTOU guard, gateReadIsLoaded),
+// and the plan is rebuilt from that read. It returns the plan, or why nothing may run live; it has
+// printed the line that says why.
+func (o *Options) liveReady(run *applyRun, cfg *jsonx.OrderedMap, approved []applyChange) ([]applyChange, applyStop) {
+	rt, cname := run.rt, run.cname
+	if rt != "macos-user" { // parity: HonoredBy — macos-user has no container to probe
+		cid, known, failure := o.probeJailForApply(cname, rt)
+		switch {
+		case !known:
+			out := o.pr(o.Stderr)
+			out.printf("[yellow]Could not ask %s whether this workspace's jail (%s) is running: %s[/yellow]",
+				rt, cname, richtext.Escape(termsafe.Visible(failure)))
+			out.printf("[dim]Recording the approval only. Run `%s` to see why, then run "+
+				"`yolo config apply` again to apply what the jail can take.[/dim]", runningListCommand(rt))
+			return nil, applyStopUnknown
+		case cid == "":
+			o.pr(o.Stderr).print("[cyan]jail stopped; applies at next launch. The approval is kept.[/cyan]")
+			return nil, applyStopNotRunning
+		}
+	}
+	read, err := readWorkspaceForGateSeam(o.Workspace)
+	if err != nil || !o.gateReadIsLoaded(cfg, read) {
+		return nil, applyStopMoved
+	}
+	// The plan the person approved is the plan that applies (LA-P3): the gate's own preview, which
+	// the TOCTOU check above proved is of the config still on disk. It is not derived again here.
+	return approved, applyStopNone
+}
+
+// releaseLaunchLockForPrompt gives the launch lock up for a y/N question (LA-D3, LA-D9). It reports
+// whether the project lock rode it, so the re-acquire takes that back in the same order.
+func (o *Options) releaseLaunchLockForPrompt() (homeHeld bool) {
+	homeHeld = o.homeLock != nil && !o.homeLock.isClosed()
+	o.releaseLaunchLock()
+	return homeHeld
+}
+
+// reholdLaunchLockAfterPrompt takes the launch lock back after a prompt, in the order a launch takes
+// them: the project lock first when it was held (holdHomeLock), then the launch lock, which rides it.
+func (o *Options) reholdLaunchLockAfterPrompt(cname string, homeHeld bool) {
+	if homeHeld {
+		o.holdHomeLock()
+	}
+	o.holdLaunchLock(cname)
+}
+
+// freshLaunchPromptGuard is the fresh launch's promptGuard (LA-D3): the launch lock is released as
+// the question is shown, and the returned function takes it back, in the launch's order, once the
+// answer is in.
+func (o *Options) freshLaunchPromptGuard(cname string) func() func() {
+	return func() func() {
+		homeHeld := o.releaseLaunchLockForPrompt()
+		return func() { o.reholdLaunchLockAfterPrompt(cname, homeHeld) }
+	}
+}
+
+// freshLaunchAfterPrompt is a fresh container launch's race-safe re-check once its approval prompt
+// has returned and the launch lock is held again (c7): the workspace config is read again, and the
+// jail and its keeper are probed again, because another launch may have started one meanwhile. It
+// returns false after printing why, and naming the next step: the approval is already recorded.
+func (o *Options) freshLaunchAfterPrompt(cfg *jsonx.OrderedMap, rt, cname string) bool {
+	read, err := readWorkspaceForGateSeam(o.Workspace)
+	if err != nil || !o.gateReadIsLoaded(cfg, read) {
+		o.pr(o.Stderr).print("[bold red]Refusing to launch: the workspace config changed while yolo was waiting for approval.[/bold red]")
+		o.pr(o.Stderr).print("[dim]Nothing was started. Run `yolo` again to see and approve the config as it is now.[/dim]")
+		return false
+	}
+	cid, known := o.probeRunningContainer(cname, rt, attachProbeTimeout)
+	if !known {
+		o.pr(o.Stderr).printf("[bold red]Refusing to launch: could not ask %s whether this workspace's jail (%s) is already running.[/bold red]", rt, cname)
+		o.pr(o.Stderr).printf("[dim]Run `%s` to diagnose, then launch again.[/dim]", runningListCommand(rt))
+		return false
+	}
+	if cid != "" || probeKeeper(cname) != keeperGone {
+		o.pr(o.Stderr).print("[bold red]Refusing to launch: a jail for this workspace started while yolo was waiting for approval.[/bold red]")
+		o.pr(o.Stderr).print("[dim]The approval is recorded. Run `yolo` again to attach to that jail with it.[/dim]")
+		return false
+	}
+	return true
 }

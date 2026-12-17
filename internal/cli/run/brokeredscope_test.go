@@ -108,6 +108,13 @@ func brokeredFixtureBlock(t *testing.T, hostExecApproved bool, block string) (o 
 	o.IsTTYStdout = func() bool { return false }
 	o.IsTTYStderr = func() bool { return o.IsTTYStdin() }
 	o.IsMacOS = false
+	// The jail is running, as an apply's post-approval probe must find it (LA-D3 step 5).
+	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+		if len(argv) > 1 && argv[0] == "podman" && argv[1] == "ps" {
+			return ExecResult{Ran: true, Stdout: "abc123\n"}
+		}
+		return ExecResult{Ran: false}
+	}
 	// This daemon is a receipt writer, not a server. Observe its exit before starting
 	// the readiness clock: otherwise the timeout can kill cp before it writes marker.
 	// The guard only fails a hung fixture; receipt completion is the success event.
