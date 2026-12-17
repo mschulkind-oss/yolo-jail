@@ -14,6 +14,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
 
 // holderRecord is the JSON record a launch writes into its workspace lock file once it holds the
@@ -150,8 +151,7 @@ func newLockHolder(phase string) holderRecord {
 // holderTTY names the terminal this process talks to, for the contention notice: the device
 // path where the OS exposes it, "a terminal" where it does not, and "none" when stdin is not one.
 func holderTTY() string {
-	fi, err := os.Stdin.Stat()
-	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+	if !tty.IsTerminal(os.Stdin.Fd()) {
 		return "none"
 	}
 	if target, err := os.Readlink("/proc/self/fd/0"); err == nil && strings.HasPrefix(target, "/dev/") {

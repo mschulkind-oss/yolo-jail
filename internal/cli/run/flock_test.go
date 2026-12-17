@@ -194,3 +194,20 @@ func TestWorkspaceLockCloseReleasesWhileADuplicateIsOpen(t *testing.T) {
 		t.Fatalf("the lock is still held after Close while a duplicate descriptor is open: %v", err)
 	}
 }
+
+// TestHolderTTYIsNoneWhenStdinIsNotATerminal pins that a launch whose stdin is /dev/null (a
+// character device that is not a terminal) reports no terminal in the contention notice.
+// The old os.ModeCharDevice test reported /dev/null as a terminal.
+func TestHolderTTYIsNoneWhenStdinIsNotATerminal(t *testing.T) {
+	devNull, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer devNull.Close()
+	orig := os.Stdin
+	os.Stdin = devNull
+	defer func() { os.Stdin = orig }()
+	if got := holderTTY(); got != "none" {
+		t.Fatalf("holderTTY() with stdin on %s = %q, want \"none\"", os.DevNull, got)
+	}
+}
