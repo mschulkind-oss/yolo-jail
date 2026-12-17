@@ -30,9 +30,20 @@ func HintLocations(home string) []string {
 // floor's own bin/ and any directory in skip (yolo's launch wrappers), each path once, in PATH
 // order and then hint order.
 func (f *Floor) OtherCopies(bin, pathEnv, home string, skip []string) []string {
-	skipped := map[string]bool{filepath.Clean(f.BinDir()): true}
+	skipRoots := make([]string, 0, 1+len(skip))
+	skipRoots = append(skipRoots, filepath.Clean(f.BinDir()))
 	for _, s := range skip {
-		skipped[filepath.Clean(s)] = true
+		if s != "" {
+			skipRoots = append(skipRoots, filepath.Clean(s))
+		}
+	}
+	isSkipped := func(dir string) bool {
+		for _, root := range skipRoots {
+			if dir == root || strings.HasPrefix(dir, root+string(os.PathSeparator)) {
+				return true
+			}
+		}
+		return false
 	}
 	var dirs []string
 	for _, d := range strings.Split(pathEnv, string(os.PathListSeparator)) {
@@ -45,7 +56,7 @@ func (f *Floor) OtherCopies(bin, pathEnv, home string, skip []string) []string {
 	var out []string
 	for _, d := range dirs {
 		d = filepath.Clean(d)
-		if skipped[d] {
+		if isSkipped(d) {
 			continue
 		}
 		p := filepath.Join(d, bin)

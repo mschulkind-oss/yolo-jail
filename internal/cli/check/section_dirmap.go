@@ -61,11 +61,51 @@ func (o *Options) sectionAgentDirectories(r *reporter) {
 			continue
 		}
 		r.dim(dirmap.FormatRootHeader(rr))
+		var unexplainedStart, unexplainedOther []string
 		for _, f := range rr.Findings {
+			if f.Kind == dirmap.FindingUnexplained && !o.Verbose {
+				if f.Executes {
+					unexplainedStart = append(unexplainedStart, "~/"+f.HomeRel)
+				} else {
+					unexplainedOther = append(unexplainedOther, "~/"+f.HomeRel)
+				}
+				continue
+			}
 			r.warn(f.Message, dirmapFindingRemedy(rr.Pack, f))
+		}
+		totalUnexplained := len(unexplainedStart) + len(unexplainedOther)
+		if totalUnexplained == 0 {
+			continue
+		}
+		if totalUnexplained <= 3 {
+			// Few findings: print each individually so small/unit-test cases stay exact.
+			for _, f := range rr.Findings {
+				if f.Kind == dirmap.FindingUnexplained {
+					r.warn(f.Message, dirmapFindingRemedy(rr.Pack, f))
+				}
+			}
+			continue
+		}
+		remedy := fmt.Sprintf("Run `yolo pack map %s` to inspect (or `yolo check --verbose` to list all), or declare them in your local pack (`~/.config/yolo-jail/local`)", rr.Pack)
+		if len(unexplainedStart) > 0 {
+			r.warn(fmt.Sprintf("%d unexplained entry/entries in %s run at every %s start: %s",
+				len(unexplainedStart), rr.At, rr.Pack, compactPreviewList(unexplainedStart, 6)),
+				remedy)
+		}
+		if len(unexplainedOther) > 0 {
+			r.warn(fmt.Sprintf("%d other unexplained entry/entries in %s: %s",
+				len(unexplainedOther), rr.At, compactPreviewList(unexplainedOther, 6)),
+				remedy)
 		}
 	}
 	r.blank()
+}
+
+func compactPreviewList(items []string, limit int) string {
+	if len(items) <= limit {
+		return strings.Join(items, ", ")
+	}
+	return fmt.Sprintf("%s, … (+%d more)", strings.Join(items[:limit], ", "), len(items)-limit)
 }
 
 func dirmapFindingRemedy(pack string, f dirmap.Finding) string {

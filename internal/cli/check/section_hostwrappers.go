@@ -196,11 +196,19 @@ func (o *Options) sectionHostWrappers(r *reporter) {
 				o.fullPathNote(st)))
 		return
 	}
-	r.ok("wrapper directory is on PATH and wins for every wrapper (" + joinNames(names) + ")")
+	if !o.Verbose && len(names) > 5 {
+		r.ok(fmt.Sprintf("wrapper directory is on PATH and wins for all %d wrappers", len(names)))
+	} else {
+		r.ok("wrapper directory is on PATH and wins for every wrapper (" + joinNames(names) + ")")
+	}
 	// The other way in. A launcher that never reads the rc never gets the PATH line above, and
 	// the wrapper's full path is the surface built for it (hostwrap's package doc).
-	if l := st.launcherLine(); l != "" {
-		r.dim(l)
+	if o.Verbose || len(st.pointable()) <= 5 {
+		if l := st.launcherLine(); l != "" {
+			r.dim(l)
+		}
+	} else if len(st.pointable()) > 0 {
+		r.dim(fmt.Sprintf("point an IDE or desktop launcher that does not read your shell rc at %s/<program> (%d wrapped programs)", st.dir, len(st.pointable())))
 	}
 	for _, l := range o.launcherHostPathLines(st) {
 		r.dim(l)

@@ -67,7 +67,7 @@ func TestSectionPacksMixedScopesAddNoEffectsToWholeReadinessBaseline(t *testing.
 		factoryCalls := 0
 		writer := &scopedWholeStageObserver{t: t, root: root}
 		r := newReporter(writer, false)
-		o := &Options{packTreeFactory: func() (string, error) { factoryCalls++; err := os.MkdirAll(root, 0755); return root, err }}
+		o := &Options{Verbose: true, packTreeFactory: func() (string, error) { factoryCalls++; err := os.MkdirAll(root, 0755); return root, err }}
 		o.sectionPacks(r, jsonx.NewOrderedMap())
 		if r.failed != 0 {
 			t.Fatalf("mixed selection: %s", writer.String())

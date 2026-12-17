@@ -3,12 +3,14 @@ package check
 import (
 	"errors"
 	"fmt"
-	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
+	"io"
 	"net"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/broker"
 	"github.com/mschulkind-oss/yolo-jail/internal/claudeview"
@@ -437,6 +439,7 @@ func (o *Options) reportBrokerDaemon(r *reporter) {
 			"and ends it with the jail)")
 		return
 	}
+	var accepting []broker.Instance
 	for _, i := range insts {
 		pids := "unknown"
 		if len(i.PIDs) > 0 {
@@ -456,6 +459,10 @@ func (o *Options) reportBrokerDaemon(r *reporter) {
 			r.note("Only a jail an older yolo launched can. Once none is running, `" +
 				broker.StopHostWideCommand(brokerLoopholeName) + "` ends it.")
 		case i.Accepting:
+			if !o.Verbose {
+				accepting = append(accepting, i)
+				continue
+			}
 			r.ok(fmt.Sprintf("loophole %s: jail %s's daemon live (pid=%s, socket accepting)",
 				brokerLoopholeName, i.Jail, pids))
 		default:
@@ -470,6 +477,22 @@ func (o *Options) reportBrokerDaemon(r *reporter) {
 					"` shows why). If it is not, `yolo "+broker.HostDaemonVerb+" stop "+brokerLoopholeName+
 					"` clears the socket it left, as does the next launch of that workspace.")
 		}
+	}
+	if len(accepting) == 1 {
+		i := accepting[0]
+		pids := "unknown"
+		if len(i.PIDs) > 0 {
+			ps := make([]string, len(i.PIDs))
+			for k, p := range i.PIDs {
+				ps[k] = strconv.Itoa(p)
+			}
+			pids = strings.Join(ps, ",")
+		}
+		r.ok(fmt.Sprintf("loophole %s: jail %s's daemon live (pid=%s, socket accepting)",
+			brokerLoopholeName, i.Jail, pids))
+	} else if len(accepting) > 1 {
+		r.ok(fmt.Sprintf("loophole %s: %d jail daemon(s) live (sockets accepting — run `yolo check --verbose` for per-jail PIDs)",
+			brokerLoopholeName, len(accepting)))
 	}
 }
 
@@ -611,6 +634,12 @@ func (o *Options) checkHostServiceLiveness(r *reporter) {
 	//
 	// A jail of this workspace is any of its names: the legacy one an older yolo keyed it by, or
 	// a setup's (runtime.IsJailOf, named-setups-plan.md SUP-D2).
+	foreignCount := 0
+	for _, cname := range cnames {
+		if !runtime.IsJailOf(o.Workspace, cname) {
+			foreignCount++
+		}
+	}
 	for _, cname := range cnames {
 		socketsDir := hostServiceSocketsDir(cname, o.IsMacOS)
 		// Every service of this jail publishes into one directory, so a missing directory is
@@ -628,14 +657,21 @@ func (o *Options) checkHostServiceLiveness(r *reporter) {
 					"created.  Relaunch the jail to recreate it.", socketsDir))
 			continue
 		}
-		// Resolved once per jail, and only when a skip needs it: it can cost a runtime exec.
+		// Resolved once per jail, and only when a skip or compact foreign summary needs it: it can cost a runtime exec.
+		isForeign := !runtime.IsJailOf(o.Workspace, cname)
+		compactForeign := isForeign && !o.Verbose && foreignCount > 1
 		foreignWorkspace, foreignResolved := "", false
+		foreignPassed, foreignSkipped := 0, 0
 		for _, lp := range externals {
 			label := fmt.Sprintf("loophole %s @ %s", lp.Name, cname)
 			published := publishedServicePath(socketsDir, lp)
-			if !runtime.IsJailOf(o.Workspace, cname) && !o.PathExists(published) {
+			if isForeign && !o.PathExists(published) {
 				if !foreignResolved {
 					foreignWorkspace, foreignResolved = o.getContainerWorkspace(cname, rt), true
+				}
+				if compactForeign {
+					foreignSkipped++
+					continue
 				}
 				r.skip(label+": not graded from this workspace ("+foreignJailWhose(foreignWorkspace)+")",
 					fmt.Sprintf("Nothing is published at %s, and this jail was launched from another "+
@@ -644,34 +680,71 @@ func (o *Options) checkHostServiceLiveness(r *reporter) {
 						"grade it; a file it does publish is still probed from here.", published, lp.Name))
 				continue
 			}
+			// When compacting a foreign jail, probe into a quiet scratch reporter so
+			// healthy passes collapse to one summary line while any FAIL/WARN is
+			// replayed verbatim to the real reporter.
+			probeR := r
+			var scratch *reporter
+			if compactForeign {
+				scratch = newReporter(io.Discard, false)
+				probeR = scratch
+			}
 			if lp.Name == brokerLoopholeName {
 				probedLoopbackTLS = true
-				o.checkBrokerEndpoint(r, label, published, rt, cname)
-				continue
-			}
-			if lp.Transport == loopholes.TransportLoopbackTLS {
+				o.checkBrokerEndpoint(probeR, label, published, rt, cname)
+			} else if lp.Transport == loopholes.TransportLoopbackTLS {
 				probedLoopbackTLS = true
-				o.checkLoopbackTLSService(r, label, published, lp.Name)
-				continue
+				o.checkLoopbackTLSService(probeR, label, published, lp.Name)
+			} else {
+				sockPath := published
+				if !o.PathExists(sockPath) {
+					probeR.fail(label+": no socket",
+						fmt.Sprintf("Expected %s.  Daemon never started or "+
+							"crashed at spawn.  Tail "+
+							"~/.local/share/yolo-jail/logs/host-service-%s.log "+
+							"for the reason; restart the jail to respawn.", sockPath, lp.Name))
+				} else {
+					conn, err := net.DialTimeout("unix", sockPath, 2*time.Second)
+					if err != nil {
+						probeR.fail(label+": socket dead",
+							fmt.Sprintf("connect(%s) failed: %s.  "+
+								"Daemon process likely exited; restart the jail.", sockPath, err))
+					} else {
+						_ = conn.Close()
+						probeR.ok(label + ": socket accepting")
+					}
+				}
 			}
-			sockPath := published
-			if !o.PathExists(sockPath) {
-				r.fail(label+": no socket",
-					fmt.Sprintf("Expected %s.  Daemon never started or "+
-						"crashed at spawn.  Tail "+
-						"~/.local/share/yolo-jail/logs/host-service-%s.log "+
-						"for the reason; restart the jail to respawn.", sockPath, lp.Name))
-				continue
+			if compactForeign {
+				if scratch.failed > 0 || scratch.warned > 0 {
+					for _, f := range scratch.findings {
+						switch f.Status {
+						case "fail":
+							r.fail(f.Message, f.Note)
+						case "warn":
+							r.warn(f.Message, f.Note)
+						}
+					}
+				} else {
+					foreignPassed += scratch.passed
+					foreignSkipped += scratch.skipped
+				}
 			}
-			conn, err := net.DialTimeout("unix", sockPath, 2*time.Second)
-			if err != nil {
-				r.fail(label+": socket dead",
-					fmt.Sprintf("connect(%s) failed: %s.  "+
-						"Daemon process likely exited; restart the jail.", sockPath, err))
-				continue
+		}
+		if compactForeign {
+			if !foreignResolved {
+				foreignWorkspace = o.getContainerWorkspace(cname, rt)
 			}
-			_ = conn.Close()
-			r.ok(label + ": socket accepting")
+			who := foreignJailWhose(foreignWorkspace)
+			switch {
+			case foreignPassed > 0 && foreignSkipped > 0:
+				r.ok(fmt.Sprintf("%s (%s): %d service(s) accepting, %d not published — run `yolo check --verbose` for details", cname, who, foreignPassed, foreignSkipped))
+			case foreignPassed > 0:
+				r.ok(fmt.Sprintf("%s (%s): %d service(s) accepting", cname, who, foreignPassed))
+			case foreignSkipped > 0:
+				r.skip(fmt.Sprintf("%s (%s): %d service(s) not graded from this workspace", cname, who, foreignSkipped),
+					"Run `yolo check` in that workspace to grade its services (or `yolo check --verbose` here).")
+			}
 		}
 	}
 	if probedLoopbackTLS {

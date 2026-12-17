@@ -65,6 +65,10 @@ type ExecResult struct {
 type Options struct {
 	// Build mirrors the --build/--no-build flag (default true when wired).
 	Build bool
+	// Verbose mirrors --verbose / -v: expands per-jail foreign liveness rows,
+	// scoped-pack inspection details, per-program host-floor rows, full PATH,
+	// and individual unexplained agent-directory findings.
+	Verbose bool
 	// Setup mirrors the --setup <name> flag (US-D3): previews inert keys and pack
 	// dependency probes for the named setup instead of the default/env selection.
 	Setup string

@@ -46,7 +46,11 @@ func (o *Options) sectionHostLaunchPath(r *reporter) {
 		"(a Waybar button, cron, a hotkey tool) searches that PATH instead.")
 	sep := string(os.PathListSeparator)
 	if caller := lp.Caller(); len(caller) > 0 {
-		r.dim("the PATH this check was started with: " + strings.Join(caller, sep))
+		if o.Verbose || len(caller) <= 5 {
+			r.dim("the PATH this check was started with: " + strings.Join(caller, sep))
+		} else {
+			r.dim(fmt.Sprintf("the PATH this check was started with: %d entries (run `yolo check --verbose` to list)", len(caller)))
+		}
 	} else {
 		r.dim("this check was started with no PATH, so a launch like it searches host_path's folders alone")
 	}

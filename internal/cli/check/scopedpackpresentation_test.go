@@ -41,7 +41,7 @@ func scopedPresentationCheck(t *testing.T) string {
 	}
 	var out bytes.Buffer
 	r := newReporter(&out, false)
-	(&Options{}).sectionPacks(r, jsonx.NewOrderedMap())
+	(&Options{Verbose: true}).sectionPacks(r, jsonx.NewOrderedMap())
 	if r.failed != 0 {
 		t.Fatalf("check failed: %s", out.String())
 	}
@@ -115,7 +115,7 @@ func TestSectionPacksUnpublishedSourcedRowNeverShowsTheEnclosingCommit(t *testin
 	}
 	var out bytes.Buffer
 	r := newReporter(&out, false)
-	(&Options{}).sectionPacks(r, jsonx.NewOrderedMap())
+	(&Options{Verbose: true}).sectionPacks(r, jsonx.NewOrderedMap())
 	if r.failed != 0 {
 		t.Fatalf("check failed: %s", out.String())
 	}

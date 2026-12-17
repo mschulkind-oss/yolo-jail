@@ -1420,7 +1420,7 @@ func setupFlag(verb string, args []string, errw io.Writer) (rest []string, only 
 // checkKnownFlags is check/doctor's whole flag surface. `--format` is parsed by
 // parseOutputFormat above; it is listed here so the unknown-flag scan does not refuse it.
 var checkKnownFlags = []string{"--build", "--no-build", "--accept-config-changes", "--setup", "--format",
-	"--json", "--help", "-h", "check", "doctor"}
+	"--json", "--verbose", "-v", "--help", "-h", "check", "doctor"}
 
 // checkOptions turns `yolo check`/`yolo doctor`'s argv into check's Options.
 // ok=false means the caller must return 2: a flag value was refused and the
@@ -1490,6 +1490,8 @@ func checkOptions(args []string, errw io.Writer) (check.Options, bool) {
 			opts.Build = true
 		case a == "--accept-config-changes":
 			opts.AcceptConfigChanges = true
+		case a == "--verbose" || a == "-v":
+			opts.Verbose = true
 		case a == "--setup" || hasPrefix(a, "--setup="):
 			fl, _ := readValueFlag(args, i, "--setup")
 			if fl.err != nil {
@@ -2001,6 +2003,8 @@ Flags:
                            config-only check after editing configuration.
   --accept-config-changes  Pre-approve workspace config changes and record the host snapshot.
   --setup <name>           Validate against that named setup (` + "`yolo setup list`" + `).
+  --verbose, -v            Show full per-jail, per-program, scoped-pack, PATH, and
+                           unexplained agent-directory details.
 ` + outputFormatUsage + `
   --help, -h               Show this help. Answered before any section runs, so asking what
                            check does never triggers a nix build.

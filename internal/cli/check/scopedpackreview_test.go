@@ -76,7 +76,7 @@ func TestSectionPacksRefusesCachedScopedPayloadLicenseConflictWithoutWrites(t *t
 		before := scopedCheckSnapshot(t, filepath.Dir(user.Path), paths.PacksDir(), repo)
 		var out bytes.Buffer
 		r := newReporter(&out, false)
-		(&Options{}).sectionPacks(r, jsonx.NewOrderedMap())
+		(&Options{Verbose: true}).sectionPacks(r, jsonx.NewOrderedMap())
 		if r.failed != 0 || !strings.Contains(out.String(), state) || !strings.Contains(out.String(), resolved.Pack.Projection.Commit) {
 			t.Fatalf("cached scoped payload state %s: %s", state, out.String())
 		}
@@ -93,7 +93,7 @@ func TestSectionPacksRefusesCachedScopedPayloadLicenseConflictWithoutWrites(t *t
 	before := scopedCheckSnapshot(t, filepath.Dir(user.Path), paths.PacksDir(), repo)
 	var out bytes.Buffer
 	r := newReporter(&out, false)
-	(&Options{}).sectionPacks(r, jsonx.NewOrderedMap())
+	(&Options{Verbose: true}).sectionPacks(r, jsonx.NewOrderedMap())
 	if r.failed == 0 || !strings.Contains(out.String(), "conflicting selected licenses") || !strings.Contains(out.String(), "selected skill payload refused for") || !strings.Contains(out.String(), "demo/corpus") || !strings.Contains(out.String(), "skills[0]") || !strings.Contains(out.String(), "chosen") {
 		t.Fatalf("cached scoped Check discarded payload refusal: %s", out.String())
 	}

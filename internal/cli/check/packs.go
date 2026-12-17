@@ -21,6 +21,7 @@ package check
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -255,11 +256,17 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 	}
 	sel, _ := config.SelectPacks(entries, config.PackSelectSpec{
 		Resolve: func(e config.PackEntry) (*packload.Pack, error) {
-			if index, authored := inspectionIndexes[e.ImportIdentity()]; authored && groupedHandles[e.Name] {
-				hostskills.PrintPackInspectionHeader(richtext.Printer{W: r.w, Color: r.color}, e, index)
+			if o.Verbose {
+				if index, authored := inspectionIndexes[e.ImportIdentity()]; authored && groupedHandles[e.Name] {
+					hostskills.PrintPackInspectionHeader(richtext.Printer{W: r.w, Color: r.color}, e, index)
+				}
 			}
 			if e.Skills != nil {
-				p, err := hostskills.InspectScopedPack(richtext.Printer{W: r.w, Color: r.color}, e, o.getenv)
+				pr := richtext.Printer{W: io.Discard}
+				if o.Verbose {
+					pr = richtext.Printer{W: r.w, Color: r.color}
+				}
+				p, err := hostskills.InspectScopedPack(pr, e, o.getenv)
 				if err != nil {
 					o.reportUnresolvedPack(r, e, err)
 					return nil, nil
@@ -268,7 +275,15 @@ func (o *Options) sectionPacks(r *reporter, merged *jsonx.OrderedMap) {
 					r.skip(e.ConfigOrigin+": selection not yet verified; resolved at next launch", "")
 					return nil, nil
 				}
-				r.ok(e.ConfigOrigin + ": scoped selection inspected without staging")
+				if o.Verbose {
+					r.ok(e.ConfigOrigin + ": scoped selection inspected without staging")
+				} else {
+					n := 0
+					if p.Projection != nil {
+						n = len(p.Projection.Rows)
+					}
+					r.ok(fmt.Sprintf("%s: scoped selection inspected (%d skill(s))", e.Name, n))
+				}
 				return p, nil
 			}
 			if treeErr != nil {
