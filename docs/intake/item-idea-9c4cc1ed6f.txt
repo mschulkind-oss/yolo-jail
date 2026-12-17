@@ -1,0 +1,9 @@
+Goldfish host-command checker and heuristic loophole discovery (yolo host-run / yolo access happy path)
+
+Design and build the #1 roadmap item in `docs/plans/roadmap.md`: a single Goldfish-style, self-teaching host-command checker utility (e.g., extending `yolo host-run` / `yolo access` or a unified checker verb) that in-jail agents are steered to run whenever they want the human to run a command line on the host:
+
+- **Generates the exact `yolo host-run` line** (filling `-C` from `YOLO_HOST_DIR` as `yolo host-run -- <cmd>` does today) while also running lightweight heuristics over the requested command line to interject better built-in yolo paths at the right moment.
+- **Heuristic loophole & broker discovery** across yolo's shipped loopholes, brokers, and packs (e.g. `journalctl` -> `journal-bridge`/`yolo-journalctl`, `ps` -> `host-processes`/`yolo-ps`, macOS `log` -> `macos-log`/`yolo-log`, `gh` -> `github-broker`, `git push`/`fetch` -> `git-broker`, `aws` -> `aws-auth`, `serial` -> `serial-bridge`, and `yolo` config/allow/request verbs):
+  - **If already enabled in this jail:** tell the agent it can run the in-jail tool directly instead of asking the human, printing the exact in-jail command.
+  - **If available in yolo but NOT currently enabled:** disclose the loophole/pack anyway and print the exact `yolo request` / `yolo allow` (or `yolo pack add`) suggestion for the user, alongside the one-off `yolo host-run` line if they still want a single host run.
+- **Goldfish CLI & minimal briefing:** support `--json` and plain human-readable advice, and add only a 1-2 line briefing pointer so the live binary stays the single source of truth (zero duplicated cheat-sheets in always-loaded briefings).

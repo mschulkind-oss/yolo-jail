@@ -30,22 +30,25 @@ subscription model discovery, coworker external-tool and connector filtering, re
 proxy/doorway slices, remaining macOS non-VM and startup perf follow-ups, storage tiering/session-history
 isolation, and zero-restart live operation.
 
-1. **Goldfish host-command checker and heuristic loophole discovery (`yolo host-run` / `yolo access` happy path).**
+1. [Goldfish host-command checker and heuristic loophole discovery (`HCH-D1`–`HCH-D8`)](../design/host-command-checker.md) — `DECIDED` (designer decisions from 2026-12-17, reversible by the owner; ready to build via the three queue hand-off items in [§7 Queue hand-off](../design/host-command-checker.md#7-queue-hand-off)).
    Whenever an in-jail agent wants the human to run a command line on the host, steer it (via a short
-   Goldfish briefing line pointing to the live CLI) through a single self-teaching checker utility that both
-   emits the exact `yolo host-run` line and runs lightweight heuristics over the requested command to surface
-   better built-in paths at the right moment. When a matching yolo loophole, broker, or pack exists (for
-   example `journalctl` → `journal-bridge` / `yolo-journalctl`, `ps` → `host-processes` / `yolo-ps`,
+   Goldfish briefing line pointing to the live CLI) through `yolo host-run check` (shared with enriched
+   in-jail `yolo host-run` and a non-broker pointer in `yolo access`) so it both emits the exact
+   `yolo host-run` line and runs manifest-driven heuristics over the requested command to surface better
+   built-in paths at the right moment. When a matching yolo loophole, broker, or pack exists (for
+   example `journalctl` → `journal` / `yolo-journalctl`, `ps` → `host-processes` / `yolo-ps`,
    `log` → `macos-log` / `yolo-log`, `gh` → `github-broker`, `git push`/`fetch` → `git-broker`,
-   `aws` → `aws-auth`, `serial` → `serial-bridge`, or `yolo` config/allow verbs):
+   `aws` → `aws-broker` + `aws-auth` advisory, `serial` → `serial` / `yolo-serial`, or `yolo`
+   config/allow/request/approval verbs):
    - **If already enabled in this jail:** tell the agent it can run the in-jail tool directly instead of
-     bothering the human, printing the exact in-jail command.
+     bothering the human, printing the exact in-jail command (while keeping advisory credential services
+     like `aws-auth` from falsely emitting `allow` for CLI commands).
    - **If available in yolo but not currently enabled:** disclose the loophole/pack anyway and print the
      exact `yolo request` / `yolo allow` (or `yolo pack add`) suggestion the agent can offer the user,
      alongside the one-off `yolo host-run` line if they still want a single host run.
-   - **Always a happy path:** return structured JSON (`--json`) and plain human-readable advice so every
-     hard-to-discover loophole becomes self-teaching from the live binary, with zero duplicated cheat-sheets
-     in always-loaded briefings.
+   - **Always a happy path:** return structured `DecisionEnvelope` JSON (`--json`) and plain human-readable
+     advice with zero disk side effects so every hard-to-discover loophole becomes self-teaching from the
+     live binary, with zero duplicated cheat-sheets in always-loaded briefings.
 
 2. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D8`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) are settled (`024543f57`), core config/validation/runtime/status landed (`91b28deff`), and remaining Apple Container parity, launch-gate/CLI tests, real-jail integration tests, and reference docs are ready to execute as Tasks `t1`–`t4` in [the companion implementation plan](../design/pack-free-http-proxy-plan.md).
 
