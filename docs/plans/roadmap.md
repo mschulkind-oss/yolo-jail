@@ -9,7 +9,7 @@ vantage:
 
 # Roadmap
 
-**Reconciled:** 2026-12-16.
+**Reconciled:** 2026-12-17.
 
 This page owns the order in which open work is taken up, and why. Document order is priority order — both for
 Vantage and for `tillr`. Each linked document owns its own state, next step, and gates; read it before starting,
@@ -78,6 +78,13 @@ isolation, and zero-restart live operation.
      Designed in [`deferred-queued-mcp-actions.md`](../design/deferred-queued-mcp-actions.md); owner
      rulings [OQ-QMA1](../design/deferred-queued-mcp-actions.md#OQ-QMA1) and
      [OQ-QMA2](../design/deferred-queued-mcp-actions.md#OQ-QMA2) are pending.
+   - **[Generalized host-side service sign-in — remaining slices (`t1`–`t5`)](../design/generalized-service-sign-in-plan.md)**:
+     the `v0.22.1` Wave 1 foundation (`138e758c0`, `0ec531dfc`, `84c81ce69`, `1ee13391d`, `5508a65f0`)
+     landed; finish `yolo auth logout` (`t1`), `yolo allow`/`yolo request auth_services` + workspace
+     approval-gate persistence (`t2`), `pack-brokers-http` `source = "auth_service"` (`t3`),
+     [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off migration for existing
+     `mcp_servers.<name>.sign_in = "once"` servers (`t4`), and live grant-file revocation + non-header
+     MCP backend fallback (`t5`).
    - **Fine-grained per-workspace external-tool filtering**: per-workspace allow/ask/deny rules for
      external MCP tools and writes on top of [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off service grants. Designed in [`external-tool-filtering.md`](../design/external-tool-filtering.md); owner rulings [OQ-EF1](../design/external-tool-filtering.md#OQ-EF1) through [OQ-EF5](../design/external-tool-filtering.md#OQ-EF5) are pending.
    - **Agent-bundled connector filtering**: gate or filter third-party connectors that ride on inference
@@ -224,7 +231,7 @@ Verified against `git log v0.21.0..HEAD`:
 
 - **Published asset catalogs**: immutable catalog generations, session pinning, `yolo catalog` (`a5dd0c969`, `93c5757fb2`, `a9bacc419`).
 - **Default-on Linux background CPU priority ([OQ-BCP1](../design/background-cpu-priority.md#OQ-BCP1))**: `machine.resources.cpu_priority` and `yolo-jails.slice` (`62ff703ea`, `a602b728d`, `4f53a0da8`; backlog follow-ons remain in [verification cost](BACKLOG.md#verification-cost), [interactive job priority](BACKLOG.md#interactive-job-priority), and [build scratch](BACKLOG.md#build-scratch)).
-- **Generalized host-side service sign-in (`GS-D1`–`GS-D4`)**: user-scope `[auth_services.*]`, host-only OAuth custody, `yolo auth login|status`, and default-off workspace grants (`138e758c0`, `0ec531dfc`, `84c81ce69`, `5508a65f0`).
+- **[Generalized host-side service sign-in (`GS-D1`–`GS-D4`)](../design/generalized-service-sign-in.md)**: user-scope `[auth_services.*]`, host-only OAuth custody, `yolo auth login|status`, `mcp-auth` header-route and `[http_proxy]` consumer bindings, and default-off workspace grant freezing (`138e758c0`, `0ec531dfc`, `84c81ce69`, `1ee13391d`, `5508a65f0`; remaining tasks `t1`–`t5` tracked in [the companion plan](../design/generalized-service-sign-in-plan.md)).
 - **`macos-user` staged `home-overlay`/`ctx` reclaim and APFS `clonefile` (`MSO-D1`–`MSO-D3`)**: liveness-gated reclaimers and `clonefile(2)` staging (`95a6d3c29`, `703f9c3db`, `23bedd126`).
 - **`macos-user` provisioning performance (`MPP-D1`–`MPP-D6`)**: per-program spans, `provision-state.json` fast path, and parallel installs (`13d4e8dcc`).
 - **Dedicated and keyed sealed build caches (`SBC-D1`–`SBC-D6`, `CBC-D1`–`CBC-D7`)**: persistent `build-cache/` and host-side keyed `build-cache-keyed/` (`cea84d1c8`, `90488f38e`, `3811f3337`, `0a4292ac7`, `23053df7c`).

@@ -3,7 +3,7 @@ title: "Generalized host-side service sign-in: register once at user scope, gran
 date: 2026-12-09
 status: accepted
 stage: DECIDED
-next: "Cut ordered build items for user-scope [auth_services.*], host-only custody & yolo auth login, consumer bindings, and default-off per-workspace grants"
+next: "Execute Tasks t1 through t5 in generalized-service-sign-in-plan.md"
 depends-on: []
 tags: [design, auth, oauth, credentials, broker, mcp, http-proxy, grants]
 summary: "Generalizes host-side `sign_in = \"once\"` service authentication beyond agent-adopted public-client MCP servers: user-level `[auth_services.<name>]` registration (100% generic in core, zero vendor/service names), host-only OAuth `client_secret` and refresh-token custody with host-side `yolo auth login <service>` (narrowing `MS-R2`), consumer bindings for remote MCP servers, declarative `[http_proxy]` loopholes, and `pack-brokers-http`, and default-off per-workspace grants for all external service auth (superseding `OQ-MA5`/`MA-D11` machine-wide sharing)."
@@ -16,7 +16,7 @@ design-audit:
 
 # Generalized host-side service sign-in: register once at user scope, grant per jail
 
-**Status:** 2026-12-09. **DECIDED** (owner ruled [OQ-GS1](#OQ-GS1) = Option A and [OQ-GS2](#OQ-GS2) = Option B on 2026-12-09). Nothing built yet. Generalizes host-service sign-in with zero vendor- or service-specific code in yolo core.
+**Status:** 2026-12-17. **DECIDED** (owner ruled [OQ-GS1](#OQ-GS1) = Option A and [OQ-GS2](#OQ-GS2) = Option B on 2026-12-09). Foundational slices shipped in `v0.22.1` Wave 1 (`138e758c0`, `4bf36bc66`, `0ec531dfc`, `84c81ce69`, `1ee13391d`, `b73a4c2ef`, `5508a65f0`); remaining tasks `t1`–`t5` are cut in [`generalized-service-sign-in-plan.md`](generalized-service-sign-in-plan.md). Generalizes host-service sign-in with zero vendor- or service-specific code in yolo core.
 
 > **In short.** Registering an OAuth service once at user scope should give yolo host-only custody
 > of its `client_secret` and refresh token across every brokered consumer — remote MCP servers,
@@ -263,6 +263,14 @@ auth_services = ["google-drive"]
   - For an `[http_proxy]` or `pack-brokers-http` consumer bound to an ungranted `auth_service`:
     the host proxy/broker refuses calls with a plain refusal naming the missing service grant and
     the next step; no token is ever fetched or injected.
+- **Existing `sign_in = "once"` MCP servers without `auth_service` (`GS-D5`, *designer decision; reversible by the owner*):**
+  to enforce [OQ-GS2](#OQ-GS2) Option B without colliding `[auth_services.<name>]` service names
+  with `[mcp_servers.<name>]` server names, user-scope `mcp_servers.<srv>.sign_in = "once"`
+  entries that do not set `auth_service` use a parallel default-off ceiling and request pair:
+  `[allow.mcp_servers]` (`always`, `on_request`, `never`), `[requests].mcp_servers`, and a
+  host-only per-workspace approval record (`<cname>.mcp-servers.json`), edited via
+  `yolo allow mcp_servers` and `yolo request mcp_servers`. Servers that set `auth_service = "<svc>"`
+  remain governed solely by `[allow.auth_services]` / `[requests].auth_services`.
 - **Revocation and concurrency:** removing a service from `[allow.auth_services]` or from a
   workspace's grant takes effect on the next launch (and immediately on live grant-file reload for
   daemons that watch their grant file). Two jails for different workspaces running concurrently
@@ -276,19 +284,24 @@ owner on 2026-12-09 and compacted into [§8](#8-decision-ledger).
 
 ## 8. Decision Ledger
 
-`GS-D1`–`GS-D4` are designer decisions (reversible by the owner); [`OQ-GS1`](#OQ-GS1) and
+`GS-D1`–`GS-D5` are designer decisions (reversible by the owner); [`OQ-GS1`](#OQ-GS1) and
 [`OQ-GS2`](#OQ-GS2) are settled owner rulings (2026-12-09).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="OQ-GS1"></a>[`OQ-GS1`](#OQ-GS1) | **Option A — Explicitly narrow [`MS-R2`](../reference/managed-mcp-sign-in.md#MS-R2) for generic host-side `yolo auth login <service>`.** Add a host-only `yolo auth login <service>` (plus `status` / `logout`) that runs PKCE + host-only `client_secret` OAuth on the host loopback callback and owns `scopes` and generic `extra_auth_params` (avoiding container loopback issues and agent-specific OAuth drops). Keep `MS-R2` intact for ordinary agent-native public-client sign-ins. Zero vendor/service names in yolo core. | 2026-12-09 | Owner ruling | — |
-| <a id="OQ-GS2"></a>[`OQ-GS2`](#OQ-GS2) | **Option B — Default-off per-workspace grants for all external service auth (superseding [`OQ-MA5` / `MA-D11`](mcp-auth-sharing.md#decision-ledger) machine-wide sharing).** Distinguish inference-only provider auth (explicit via selected provider/profile) from external service auth via MCP/HTTP brokers (which accesses external data/services). Both `[auth_services.*]` and existing `mcp_servers.<name>.sign_in = "once"` are default-off per jail until explicitly approved per workspace, with fine-grained filtering where applicable. Filtering agent-bundled third-party connectors (e.g., Claude connectors) is a separate lower-priority follow-up. | 2026-12-09 | Owner ruling | — |
-| <a id="GS-D1"></a>`GS-D1` | *Designer decision (reversible by the owner).* User-scope `[auth_services.<name>]` table in `~/.config/yolo-jail/config.toml` holds reusable OAuth service registrations (zero vendor/service names in core; one registration may serve multiple consumers); refused in workspace configs and pack manifests; inline `client_secret` strings are refused. | 2026-12-09 | [§3](#3-user-level-service-registration) | — |
-| <a id="GS-D2"></a>`GS-D2` | *Designer decision (reversible by the owner).* Host-only `client_secret` custody via mutually exclusive `client_secret_file` (reusing `internal/httpauthproxy/fencedfile.go` `O_NOFOLLOW`/UID/`0600`/`<= 8 KiB` rules) or `client_secret_command` (host-only argv, 10s timeout, `<= 8 KiB`, `MA-D26`); neither `client_secret` nor `refresh_token` ever enters any jail config, store, env, log, or snapshot. | 2026-12-09 | [§4](#4-host-only-credential-custody-and-refresh) | — |
-| <a id="GS-D3"></a>`GS-D3` | *Designer decision (reversible by the owner).* One host-only canonical service custody store (`~/.local/share/yolo-jail/service-auth/records.json`, mode `0600`) with serialized single-refresher ownership reusing `internal/mcpauth`'s `OnceBroker` schedule, retry backoff, and definitive-failure quarantine. | 2026-12-09 | [§4.2](#42-canonical-service-store-and-single-refresher) | — |
-| <a id="GS-D4"></a>`GS-D4` | *Designer decision (reversible by the owner).* Consumers bind to a registered service via `auth_service = "<name>"` on `mcp_servers.<srv>`, `[allow.<pack>]` (mutually exclusive with `token_file` for `[http_proxy]`), or `http.credential` (`source = "auth_service"`) for `pack-brokers-http`, with core naming no provider. | 2026-12-09 | [§5](#5-consumer-bindings) | — |
+| <a id="OQ-GS1"></a>[`OQ-GS1`](#OQ-GS1) | **Option A — Explicitly narrow [`MS-R2`](../reference/managed-mcp-sign-in.md#MS-R2) for generic host-side `yolo auth login <service>`.** Add a host-only `yolo auth login <service>` (plus `status` / `logout`) that runs PKCE + host-only `client_secret` OAuth on the host loopback callback and owns `scopes` and generic `extra_auth_params` (avoiding container loopback issues and agent-specific OAuth drops). Keep `MS-R2` intact for ordinary agent-native public-client sign-ins. Zero vendor/service names in yolo core. | 2026-12-09 | Owner ruling | Partial (`0ec531dfc`, `84c81ce69`: `login` + `status`; `logout` in [`t1`](generalized-service-sign-in-plan.md#task-t1-add-host-only-yolo-auth-logout)) |
+| <a id="OQ-GS2"></a>[`OQ-GS2`](#OQ-GS2) | **Option B — Default-off per-workspace grants for all external service auth (superseding [`OQ-MA5` / `MA-D11`](mcp-auth-sharing.md#decision-ledger) machine-wide sharing).** Distinguish inference-only provider auth (explicit via selected provider/profile) from external service auth via MCP/HTTP brokers (which accesses external data/services). Both `[auth_services.*]` and existing `mcp_servers.<name>.sign_in = "once"` are default-off per jail until explicitly approved per workspace, with fine-grained filtering where applicable. Filtering agent-bundled third-party connectors (e.g., Claude connectors) is a separate lower-priority follow-up. | 2026-12-09 | Owner ruling | Partial (`138e758c0`, `1ee13391d`: `auth_services` grant resolution & launch freeze; verbs + gate persistence in [`t2`](generalized-service-sign-in-plan.md#task-t2-wire-yolo-allowyolo-request-auth_services-and-workspace-approval-gate-persistence), `sign_in = "once"` migration in [`t4`](generalized-service-sign-in-plan.md#task-t4-migrate-existing-sign_in--once-mcp-servers-to-default-off-per-workspace-grants), live revocation in [`t5`](generalized-service-sign-in-plan.md#task-t5-wire-live-grant-file-revocation-non-header-mcp-fallback-disclosure-and-cross-workspace-isolation-tests)) |
+| <a id="GS-D1"></a>`GS-D1` | *Designer decision (reversible by the owner).* User-scope `[auth_services.<name>]` table in `~/.config/yolo-jail/config.toml` holds reusable OAuth service registrations (zero vendor/service names in core; one registration may serve multiple consumers); refused in workspace configs and pack manifests; inline `client_secret` strings are refused. | 2026-12-09 | [§3](#3-user-level-service-registration) | Yes (`138e758c0`, `4bf36bc66`, `b73a4c2ef`, `5508a65f0`; `pack-brokers-http` cross-check in [`t3`](generalized-service-sign-in-plan.md#task-t3-wire-pack-brokers-http-auth_service-consumer-binding)) |
+| <a id="GS-D2"></a>`GS-D2` | *Designer decision (reversible by the owner).* Host-only `client_secret` custody via mutually exclusive `client_secret_file` (reusing `internal/httpauthproxy/fencedfile.go` `O_NOFOLLOW`/UID/`0600`/`<= 8 KiB` rules) or `client_secret_command` (host-only argv, 10s timeout, `<= 8 KiB`, `MA-D26`); neither `client_secret` nor `refresh_token` ever enters any jail config, store, env, log, or snapshot. | 2026-12-09 | [§4](#4-host-only-credential-custody-and-refresh) | Yes (`138e758c0`, `0ec531dfc`, `1ee13391d`; `pack-brokers-http` & non-header fallback checks in [`t3`](generalized-service-sign-in-plan.md#task-t3-wire-pack-brokers-http-auth_service-consumer-binding), [`t5`](generalized-service-sign-in-plan.md#task-t5-wire-live-grant-file-revocation-non-header-mcp-fallback-disclosure-and-cross-workspace-isolation-tests)) |
+| <a id="GS-D3"></a>`GS-D3` | *Designer decision (reversible by the owner).* One host-only canonical service custody store (`~/.local/share/yolo-jail/service-auth/records.json`, mode `0600`) with serialized single-refresher ownership reusing `internal/mcpauth`'s `OnceBroker` schedule, retry backoff, and definitive-failure quarantine. | 2026-12-09 | [§4.2](#42-canonical-service-store-and-single-refresher) | Yes (`138e758c0`, `0ec531dfc`; `Delete` for `logout` in [`t1`](generalized-service-sign-in-plan.md#task-t1-add-host-only-yolo-auth-logout)) |
+| <a id="GS-D4"></a>`GS-D4` | *Designer decision (reversible by the owner).* Consumers bind to a registered service via `auth_service = "<name>"` on `mcp_servers.<srv>`, `[allow.<pack>]` (mutually exclusive with `token_file` for `[http_proxy]`), or `http.credential` (`source = "auth_service"`) for `pack-brokers-http`, with core naming no provider. | 2026-12-09 | [§5](#5-consumer-bindings) | Partial (`1ee13391d`: `mcp-auth` header route + `[http_proxy]`; `pack-brokers-http` in [`t3`](generalized-service-sign-in-plan.md#task-t3-wire-pack-brokers-http-auth_service-consumer-binding), non-header fallback in [`t5`](generalized-service-sign-in-plan.md#task-t5-wire-live-grant-file-revocation-non-header-mcp-fallback-disclosure-and-cross-workspace-isolation-tests)) |
+| <a id="GS-D5"></a>`GS-D5` | *Designer decision (reversible by the owner).* Keep `[auth_services.*]` and `[mcp_servers.*]` namespaces distinct by governing existing `mcp_servers.<name>.sign_in = "once"` servers (without `auth_service`) through `[allow.mcp_servers]` (`always`, `on_request`, `never`), `[requests].mcp_servers`, and a host-only `<cname>.mcp-servers.json` workspace approval record edited via `yolo allow mcp_servers` and `yolo request mcp_servers`. | 2026-12-17 | [§6](#6-default-off-per-workspace-and-per-jail-grants) | Pending ([`t4`](generalized-service-sign-in-plan.md#task-t4-migrate-existing-sign_in--once-mcp-servers-to-default-off-per-workspace-grants)) |
 
 ## 9. Next step: settle rulings and cut build items
+
+**Companion build hand-off:** [`generalized-service-sign-in-plan.md`](generalized-service-sign-in-plan.md)
+tracks the shipped `v0.22.1` Wave 1 foundation and cuts the five ordered remaining build tasks
+(`t1`–`t5`) with explicit `blocked_by` dependencies, path fences, and verification commands.
 
 ### Add build items for generalized host service sign-in
 
@@ -320,9 +333,4 @@ validation, host-only custody and refresh, consumer bindings, and per-jail grant
   `stage: DECIDED`, and every resulting build item carries a bounded path fence, testable criteria,
   and explicit `blocked_by` ordering.
 
-<!-- tillr: item id="item-design-generalized-service-sign-in" seat="design" paths="docs/design/generalized-service-sign-in.md,docs/plans/roadmap.md" from="item-idea-77f57a6687" prose="2" -->
 
-- **c1:** Both open questions ([OQ-GS1](#OQ-GS1) and [OQ-GS2](#OQ-GS2)) are answered by the owner, compacted into the body and decision ledger, and the frontmatter is updated to `status: accepted` and `stage: DECIDED`.
-- **c2:** `uvx vantage-check docs/design/generalized-service-sign-in.md docs/plans/roadmap.md` passes with zero errors and zero unrouted questions.
-- **c3:** The settled design is cut into small, ordered build items (or a companion plan) covering user-scope `[auth_services.*]` validation, host-only secret/refresh custody, consumer bindings (`mcp-auth`, `[http_proxy]`, `pack-brokers-http`), and default-off per-jail grant enforcement, each with testable criteria and explicit `blocked_by` dependencies.
-- **c4:** `docs/plans/roadmap.md` no longer lists this design under waiting on an owner ruling.
