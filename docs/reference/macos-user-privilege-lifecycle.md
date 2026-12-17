@@ -113,6 +113,11 @@ removed by the host user in `/Users/Shared/yolo-staged` (`macosuser.StagingRoot(
   (`seatbeltcapture.go`) allow reads of the staging root (`staging-root-read-allow`) while
   denying writes to it.
 
+The `home-overlay/` and `ctx/` trees beneath the staging root are reclaimed by `yolo prune --apply`
+only when their jail has no running session and no sandbox process may still read them, and
+`home-overlay/` is staged by APFS `clonefile(2)` with a regular-copy fallback. See
+[`disk-footprint.md`](disk-footprint.md#MSO-D1).
+
 ## Setup, enrollment and teardown
 
 - **One enrolled host user per Mac.** Multi-user Macs are unsupported for `seatbelt-yolo-account`.

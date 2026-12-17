@@ -307,6 +307,10 @@ every directory above and beside it alone, so the install has to have the same g
 destination is **replaced whole**, which is what makes a skill the host stopped staging
 disappear; nothing outside a destination is touched.
 
+The staged `home-overlay/<cname>` tree is reclaimed once its jail has no running session, and it is
+staged by APFS `clonefile(2)` with a regular-copy fallback: see [`disk-footprint.md`](disk-footprint.md#MSO-D1)
+and [MSO-D3](disk-footprint.md#MSO-D3).
+
 **The tree cannot say where a destination starts, so the host lists them.** An overlay holding
 `.pi/agent/skills/demo/SKILL.md` does not say whether the destination is `.pi/agent/skills` or
 `.pi/agent`. `buildMacosHomeOverlay` records every destination it lays out in

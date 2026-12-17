@@ -28,6 +28,10 @@ covers:
   - internal/cli/devbundlereap.go
   - internal/prune/orphancname.go
   - internal/cli/run/orphancnamereap.go
+  - internal/macosuser/stagedreap.go
+  - internal/macosuser/copytree.go
+  - internal/macosuser/copytree_darwin.go
+  - internal/macosuser/copytree_other.go
 tags: [disk, prune, housekeeping, podman, nix, mise, stores]
 summary: "How yolo keeps its disk footprint bounded without waiting for a human: every reclaimer runs from the process that made the bytes or from the launch's post-attach housekeeping slot, automatic where the evidence is complete and regeneration is cheap, offered at launch where it is not, and every store, reclaimed or not, is listed by `yolo stores`."
 ---
@@ -64,6 +68,7 @@ slot and the inventory), and from the lifecycle-sweep half of the plan `storage-
 | The inventory and its sample ledger | `internal/cli/stores` |
 | Lifecycle sweeps | `internal/prune` (`staleoutlinks.go`, `agentstaging.go`, `agentlogs.go`) |
 | Build-state links and embedded pack trees in the slot | `internal/prune` (`buildstate.go`, `embeddedtrees.go`), `internal/cli/run` (`buildstatehousekeeping.go`) |
+| The macos-user staged `home-overlay/` and `ctx/` reclaimers, and APFS `clonefile(2)` home-overlay staging | `internal/macosuser` (`stagedreap.go`, `copytree.go`, `copytree_darwin.go`, `copytree_other.go`), wired by `internal/prune` (`prunecmd.go`) and `internal/cli/stores` (`inventory.go`) |
 
 **Reads with:** [`image-retention.md`](image-retention.md) (what the image and GC-root reapers
 may delete, and on what evidence), [`image-staging-vs-baking.md`](image-staging-vs-baking.md)
@@ -949,6 +954,16 @@ number; each is now one of the mechanisms above.
 
 <a id="owed-measurements"></a>
 
+- **UNMEASURED: live APFS physical-block savings on a macOS host.** `home-overlay/<cname>` is staged
+  by `clonefile(2)` ([MSO-D3](#MSO-D3)), so a staged tree and its source share physical blocks on
+  the same APFS volume. Nothing has measured that saving on hardware since the build. `yolo stores`
+  still sizes each staged tree by its logical bytes, so its figure overstates the physical footprint.
+- **GC-D1 / GC-D2 follow-up: the staged reclaimers do not run automatically.** [MSO-D1](#MSO-D1) is
+  the single guarded deletion protocol ([P5](../design/automatic-store-gc.md#safety-before-recurrence))
+  for `yolo prune --apply`. Wiring `PruneStagedHomeOverlays` and `PruneStagedCtx` into
+  `runMacosUserHousekeeping` and/or the hourly coordinator ([GC-D1](../design/automatic-store-gc.md#GC-D1),
+  [GC-D2](../design/automatic-store-gc.md#GC-D2)) is owed. A manual prune does not discharge GC-D1.
+
 - **Per-build and test-named lock files are not swept.** `locks/fork-build-<id>.lock`, one per
   fork build, accumulates: its key is a build, not a container name, so its reclaimer belongs
   with the fork-build store's. Leftovers named `yolo-keeper-test…` (a `.lock` and a `.stopped`
@@ -992,8 +1007,7 @@ number; each is now one of the mechanisms above.
   launches a nested jail keeps one tree per yolo build it ran
   ([`storage-and-config.md`](storage-and-config.md#machine-wide-storage)). The host slot could
   sweep them only by reading every workspace's jail home, which it does not do today.
-- **No reclaimer exists for `macos-user`'s own storage** (`/var/yolo-jail`, the sandbox account's
-  caches); one would run as that account through `sudo`, which only a Mac can verify. That
+- **The staged trees under `/Users/Shared/yolo-staged/` are reclaimed; the rest of `macos-user`'s storage is not.** `packs/`, `home-overlay/` and `ctx/` have reclaimers ([MSO-D1](#MSO-D1), [MSO-D2](#MSO-D2)). `/var/yolo-jail` and the sandbox account's caches have none; one would run as that account through `sudo`, which only a Mac can verify. That
   includes the account mode's Copilot self-update store in the sandbox account's home; the
   run-as-you mode's store is reaped.
 - **Parity gap: Apple Container's Copilot self-update class** is skipped, with a note once a
@@ -1060,6 +1074,10 @@ record](#the-mise-use-record).
 | <a id="BF-D2"></a>BF-D2 | **On `macos-user`, `yolo prune` asks no container runtime and `yolo stores` lists the backend's own storage.** Its running jails are its host-services sessions, read from the locks each session holds; container-only prune sections print one not-applicable line and exit 0; every staging sweep keeps live sessions' staging and declines when sessions cannot be listed; no `sudo`; only this user's sessions are read. | The backend runs no container, so both commands used to fail asking a runtime named `macos-user`. |
 | <a id="BF-D3"></a>BF-D3 | **A `macos-user` launch runs a slot of its own for retired loophole state and the shared cache's offer**, after the config approval and before the launch lock, on its own goroutine, never after the backend returns. | Those two classes grow on a Mac whatever the backend; the others need a container runtime's liveness. |
 | <a id="BF-D4"></a>BF-D4 | *Implementation decision.* **The build-state links and the embedded pack trees are automatic classes of the slot, the links before the store outputs.** Prefix roots, retired prefix out-links and package-profile roots are held by liveness and decline when it is unknown; image-copier links age out with the newest kept. The embedded trees also run in the `macos-user` slot. On Apple Container, whose `container inspect` takes no `--format`, the liveness readers parse the whole inspect document: `configuration.mounts` and `configuration.initProcess.environment`. The mounts array is measured; the `source` and `destination` field names of one entry are not yet verified on a Mac (`runtime.MountsFromContainerInspectJSON`). A shape that does not parse reads as unknown, so the class declines rather than deletes. In `yolo prune`, `--no-image-roots` skips these sections with the other GC-root sections. | Each had a collector only in `yolo prune`, or none, so the closures they root were never freed. The order lets the store-output class reach the prefixes the links stop rooting. |
+
+| <a id="MSO-D1"></a>MSO-D1 | *Designer decision (2026-12-11, from the operator's request; reversible by the owner).* **Fail-closed, liveness-gated family reclaimers `macosuser.PruneStagedHomeOverlays` and `macosuser.PruneStagedCtx` sweep `/Users/Shared/yolo-staged/{home-overlay,ctx}` through one shared `reapStagedDir`, with the `PrunePackTrees` contract.** An absent directory is not applicable. An unreadable directory, unknown session records or an unqueryable process table declines and removes nothing. Another UID's entry is kept. An entry whose jail (its name with a trailing `.new` stripped) has a running session is kept, and so is one a sandbox process may still read. Eligible entries are listed on a dry run and unsealed and removed on apply. | Built `95a6d3c29` (`stagedreap.go`, `stagedreap_test.go`). It is the guarded deletion protocol of [P5](../design/automatic-store-gc.md#safety-before-recurrence), exposed through `yolo prune --apply`. It does **not** discharge [GC-D1](../design/automatic-store-gc.md#GC-D1): automatic invocation is [owed](#owed-measurements). |
+| <a id="MSO-D2"></a>MSO-D2 | *Designer decision (2026-12-11, from the operator's request; reversible by the owner).* **The two reclaimers are wired into `prune.Options` (`GuestHomeOverlays`, `GuestCtxDirs`), rendered in `yolo prune` with JSON categories `macos_guest_home_overlays` and `macos_guest_ctx_dirs`, and listed by `yolo stores` as `VerdictYolo` with `Trigger: "yolo prune --apply"`.** Legacy `/var/yolo-jail`, `env/` and loose `profile-*.sb` rows keep their human verdicts. | Built `23bedd126` (`prunecmd.go`, `commands.go`, `inventory.go`, tests). |
+| <a id="MSO-D3"></a>MSO-D3 | *Designer decision (2026-12-11, from the operator's request; reversible by the owner).* **`home-overlay/` is staged by an in-process `copyTree`, not `/bin/cp -R`.** On darwin each regular file is cloned with APFS `unix.Clonefile` and falls back to `io.Copy` on any clone error; other platforms copy. Symlinks are recreated, never dereferenced. The seal, manifest drop, old-tree removal, atomic `mv -f` and `HomeOverlayStagedCurrent` are unchanged. Rejected alternative: cross-workspace shared content-addressed subtrees, which would change Seatbelt read rules and need cross-workspace refcounting. | Built `703f9c3db` (`copytree.go`, `copytree_darwin.go`, `copytree_other.go`, `macosuser.go`, `runplan.go`, `orchestrator.go`, tests). Each jail's tree stays self-contained and reclaimable by MSO-D1. Logical byte walks still sum logical sizes, and non-APFS or cross-volume staging falls back to a copy without failing the launch. |
 
 ## Current values
 
