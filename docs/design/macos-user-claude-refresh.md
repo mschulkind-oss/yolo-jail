@@ -1,13 +1,13 @@
 ---
 status: accepted
-stage: BUILT
+stage: DECIDED
 next: "Review the completed synthetic slice; native vendor and real-login measurements require separate explicit authorization"
 summary: "Native Claude measurements for the already-ruled refresh-token-free credential view"
 ---
 
 # Native Claude coordination: verify the bridge, then the ruled view
 
-**Status:** 2026-10-20. The owner authorized the synthetic-first contract, harness and runbook slice only. Synthetic tests built in `54038ec3f` pass on Linux/amd64 with btrfs scratch storage; existing launch wiring checked against `f8478d3b7`. No native Claude login or refresh run here. Release publication is unconfirmed and not a prerequisite for this bounded work.
+**Status:** 2026-10-20. The owner authorized the synthetic-first contract, harness and runbook slice only. That slice is built; its bounded implementation plan is retired. Synthetic tests built in `54038ec3f` pass on Linux/amd64 with btrfs scratch storage; existing launch wiring checked against `f8478d3b7`. No native Claude login or refresh run here, and those native measurements are still owed and need separate explicit authorization, so the doc stays open. Release publication is unconfirmed and not a prerequisite for this bounded work.
 
 > **In short.** The existing native shared-file bridge may already coordinate Claude's direct refreshes through Claude's own machine-scoped file lock. Measure that first; separately, verify the existing broker-written credential view before proposing any native rollout.
 
@@ -17,7 +17,7 @@ summary: "Native Claude measurements for the already-ruled refresh-token-free cr
 
 **Needs your ruling:** None here. [The existing replacement ruling](claude-login-without-interception.md#11-decision-ledger) and [one-machine-login ruling](../reference/claude-oauth-interposition.md#OQ-CI1) already settle direction; hardware results may raise a *new* decision later.
 
-**Reads with:** [the bounded implementation plan](macos-user-claude-refresh-plan.md) (synthetic slice only), [Claude login without interception](claude-login-without-interception.md) (owning design), [native home tiers](../reference/macos-user-home-tiers.md) (workspace boundary).
+**Reads with:** [Claude login without interception](claude-login-without-interception.md) (owning design), [native home tiers](../reference/macos-user-home-tiers.md) (workspace boundary).
 
 ---
 

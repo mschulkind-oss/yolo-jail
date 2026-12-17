@@ -2,7 +2,7 @@
 title: "macos-user provisioning performance: per-program spans, no-op fast path, and parallel installs"
 date: 2026-12-11
 status: accepted
-stage: BUILT
+stage: DECIDED
 next: "Complete combined five-package verification per docs/design/macos-user-provision-perf-plan.md (task t4); graduate to a system doc when convenient"
 tags: [macos-user, provisioning, perf, tracing, readiness]
 summary: "Design for macOS provisioning performance: emit per-program and per-phase child trace spans under macos_user.provision, add a fail-closed host-side no-op fast path that skips the confined provisioning stage when declared mise_tools and selected programs match their recorded state on disk, and parallelize independent program installs across conflict-free install-prefix lanes."
@@ -10,7 +10,7 @@ summary: "Design for macOS provisioning performance: emit per-program and per-ph
 
 # macos-user provisioning performance: per-program spans, no-op fast path, and parallel installs
 
-**Status:** 2026-12-11: built (`stage: BUILT`, zero open questions). Implementation tasks `t1` (`78557f970`), `t2` (`1936e3346`), and `t3` (`e37ddd152`) have landed; combined five-package verification (`t4` in [`macos-user-provision-perf-plan.md`](macos-user-provision-perf-plan.md#task-t4-verify-combined-packages)) is pending.
+**Status:** 2026-12-11: implementation tasks `t1` (`78557f970`), `t2` (`1936e3346`), and `t3` (`e37ddd152`) have landed. Combined five-package verification (`t4` in [`macos-user-provision-perf-plan.md`](macos-user-provision-perf-plan.md#task-t4-verify-combined-packages)) has not been run, so it is still owed and the doc stays open until it is.
 
 > **In short.** On `macos-user` (`seatbelt-self` and `seatbelt-yolo-account`), the confined
 > provisioning stage (`macos_user.provision`) currently runs on every steady-state relaunch

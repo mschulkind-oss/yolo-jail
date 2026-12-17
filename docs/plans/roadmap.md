@@ -270,7 +270,7 @@ Verified against `git log v0.21.0..HEAD`:
 - **Scoped broker policy, GitHub write scopes, and pack brokers**: `scoped-broker-policy.md` (`stage: BUILT`), `github-write-scopes-plan.md` Tasks 2–9 (`dff8d81f9`, `4e32a4666`), and `pack-brokers.md` (`stage: BUILT`, `73aab6ffc`, `bc4771c20`, `bd938d8f7`).
 - **Workspace MCP source collision disclosure (`WM-D1`)**: `workspace_mcp_sources` manifest field and launch collision disclosure (`1c823acb5`, `47bab0f65`, `a64d67dd4`).
 - **`--local` on every config-writing `yolo request` form (`RL-D1`–`RL-D3`)** (`8fa406c8`, `2474c6c88`).
-- **Fast affected-packages Go test gate (`go-affected`, `GAT-D1`–`GAT-D4`)** (`4690c505b`, `1655553dd`).
+- **Fast affected-packages Go test gate (`go-affected`, [`GAT-D1`](../reference/test-suite-speed.md#GAT-D1)–[`GAT-D4`](../reference/test-suite-speed.md#GAT-D4))** (`4690c505b`, `1655553dd`).
 - **Graduated `v0.22` items**: grouped skill collision refusals (`a6d8e0797`, `02aa54e0c`, `ec2644713`), immediate Ctrl-C cancellation (`6a9ded90b` et al.), `.ignore` for `.tillr/`/`.yolo/` (`c5c2cc86b`), `host_wrappers` opt-out (`d777d4721`), `yolo-ps` wide/JSON (`d801e3b73`, `e0d047ec0`), `go-build -trimpath` (`796665556`), `v0.22` request rulings ([OQ-R34](../reference/patched-forks.md#OQ-R34)/[OQ-R25](../reference/pack-system.md#OQ-R25)), TCB fuzzing (`FZ-D1`–`FZ-D3`), slots/contributions (`SC-D1`–`SC-D7`), per-session profiles (`SP-D1`–`SP-D41`), message shape/CLI polish (`MSG-D1`–`MSG-D5`, `669630fb3`), `[http_proxy]` loophole, Copilot auth via `wire-bridge`, and SHA-scoped release CI.
 - **`macos-user` warm-relaunch budget (`v0.22.1` Wave 1)**: `home-overlay` digest reuse (`26d3a58aa`), lock-before-prep (`0e971794a`), bounded parallel fork builds (`9b8b91626`), and next-launch background advance (`38ea2dd86`).
 - **Portable `$YOLO_CONTEXT_DIR` in `[env.set]`** (`6468e51e7`), **`.yolo/pre-migrate` backups** (`39c0b4a41`), **`git-broker` unchecked-out pack resilience** (`49365a984`), **in-jail fork/capture build status** (`65f7f7de4`), **`yolo surface` hint updates & capture pruning** (`a6de198b5`, `4624e73b1`), and **broker-backed inference tokens for host daemons (`--credentials-only`)** (`8ef50e436`, `c5489de80`).
@@ -381,7 +381,7 @@ editorial pass over the repository README, `userguide/`, `--help`, and first-run
     runtime seams so yolo and SandVault compose cleanly rather than replacing each other, paired with
     [yolo as a toolbox](../design/yolo-as-a-toolbox.md) and a working SandVault plugin. Seam 1's
     Linux-testable steps S1.1–S1.2 are built
-    ([the plan](../design/composable-sandbox-interface-plan.md)); S1.3–S1.5 wait on the Mac P0 witnesses.
+    ([§3.4](../design/composable-sandbox-interface.md#34-seam-1-implementation-plan-and-verification)); S1.3–S1.5 wait on the Mac P0 witnesses.
 
 25. [Anti-slop Layer 3 — public face and HN readiness](../design/anti-slop-and-test-overhaul.md) — [the repository README](../../README.md) (`t17`), `userguide/` (`t18`), and grouped CLI `--help` (`t19`) are built on trunk; only Task `t11` (`v0.23` onboarding audit under [`AS-D6`](../design/anti-slop-and-test-overhaul.md#AS-D6)) and Task `t20` (cold-reader pass and graduation) remain in [`anti-slop-and-test-overhaul-plan.md`](../design/anti-slop-and-test-overhaul-plan.md).
 
