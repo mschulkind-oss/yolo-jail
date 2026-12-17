@@ -1643,6 +1643,12 @@ Separate active caches, host and jail build directories, abandoned state and col
 [storage inventory](../reference/disk-footprint.md). Verify orphan detection before reclaiming anything.
 Compare actual freed space and deletion activity with host monitoring before adjusting alert thresholds.
 
+On 2026-12-17, a host sweep on `terrapin` measured `/forge/yolo-jail` at 163 GiB despite hourly
+`yolo-store-gc.timer` runs (`packs/` 50 GiB, `cache/` 38 GiB, `host-floor/` 22 GiB, `captures/` 20 GiB,
+`mise/` 8.7 GiB, `home/` 7.3 GiB, `agents/` 7.1 GiB, `build-cache/` 4.7 GiB) and `/nix` at 62 GiB on `/`
+(84% full, growing ~11.6 GiB/day). Add bounded retention in `yolo internal store-gc` for `captures/` and
+`cache/`, plus automatic or scheduled Nix store GC and root expiry.
+
 ### <a id="pi-recording"></a> Reconcile short-lived Pi workers with usage accounting
 
 Distinguish missing discovery from deletion. With Dotfiles and TokenBadger, test a short-lived child,

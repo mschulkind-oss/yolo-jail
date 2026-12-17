@@ -116,7 +116,8 @@ isolation, and zero-restart live operation.
     [OQ-GSM3](../design/good-citizen-storage-management.md#OQ-GSM3) (`.yolo/durable/` auto-GC boundary)
     before expanding [the companion plan seed](../design/good-citizen-storage-management-plan.md).
     Include the [host storage sweep and alert checks](BACKLOG.md#host-storage-sweep) to distinguish
-    recoverable space from active work.
+    recoverable space from active work, add bounded `captures/` and `cache/` retention in
+    `yolo internal store-gc`, and add scheduled/automatic Nix store GC and root expiry.
 
 11. **In-jail Tier 2 cold-storage control and non-btrfs local scratch (`ionice`) for workspace artifacts**: `scratch_dir` Tier-2 local scratch mount landed (`610f3fc3b`); give workspace agents direct, safe control to move cold multi-GiB artifacts between Tier 1 (`$YOLO_DURABLE_DIR`) and Tier 2 cold storage without manual host relocation, plus `ionice` inside the jail, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and [shared data artifacts](../design/shared-data-artifacts.md).
 
