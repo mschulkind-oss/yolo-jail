@@ -59,21 +59,29 @@ owned by [`program-readiness.md`](../program-readiness.md); currency stays here.
 
 ## PATH order and the B2 collision check
 
-**B2 ([`OQ-PD12a`](rulings.md#OQ-PD12a)):** `~/.yolo/bin/block` (blockers) is **first** on PATH
-and `~/.yolo/bin/launch` (lazy installers/updaters) is **second**, ahead of every install prefix
-(`$NPM_CONFIG_PREFIX/bin`, mise shims, `$GOPATH/bin`, `$HOME/.local/bin`). Putting the launch
-directory after the install prefixes makes a launcher unreachable after its first install.
+**B2 ([`OQ-PD12a`](rulings.md#OQ-PD12a)) + live-programs anchor ([`LPU-D4`](../../design/live-pack-program-upgrade.md#LPU-D4)):**
+`~/.yolo/bin/block` (blockers) is **first** on PATH, `~/.yolo/bin/live` (the `:ro` live-programs
+anchor for `yolo pack upgrade`, shipped in `6400af3bf`) is **second**, and `~/.yolo/bin/launch`
+(lazy installers/updaters) is **third**, ahead of every install prefix (`$NPM_CONFIG_PREFIX/bin`,
+`$GOPATH/bin`, `$HOME/.local/bin`). Putting `~/.yolo/bin/live` between `block` and `launch` lets a
+live-upgraded `[[program]]` binary shadow its startup launcher while blockers still win over
+everything; keeping `~/.yolo/bin/launch` ahead of every install prefix preserves
+[`OQ-PD12a`](rulings.md#OQ-PD12a) (a launcher ordered after what it installs into becomes
+unreachable after its first install). Only `~/.yolo/bin/block` and `~/.yolo/bin/live` may precede
+`~/.yolo/bin/launch` on PATH.
 
 Three PATH definitions stay aligned:
 
 1. `entrypoint.BootPath` (`internal/entrypoint/boot.go`) — the authority, built from
-   `entrypoint.HomePathDirs`.
+   `entrypoint.HomePathDirs` (`BlockDir`, `LiveDir`, `LaunchDir`, `NpmBin`, `GoBin`, `LocalBin`).
 2. The `.bashrc` export (`internal/entrypoint/shell.go`) — tested entry-by-entry against `BootPath`.
 3. `macosuser.SandboxPath` (`internal/macosuser/macosuser.go`) — takes its head from
    `entrypoint.HomePathDirs` and keeps macOS's own tail ([`OQ-PD27`](rulings.md#OQ-PD27)).
 
-Both `~/.yolo/bin/block` and `~/.yolo/bin/launch` share one bind-mount anchor at `~/.yolo/bin`
-(cleared contents-only by `resetAnchorDir`); the parent `~/.yolo/bin` is never placed on PATH.
+Both `~/.yolo/bin/block` and `~/.yolo/bin/launch` live under the writable `~/.yolo/bin` bind-mount
+anchor (cleared contents-only by `resetAnchorDir`), while `~/.yolo/bin/live` is a nested `:ro`
+bind mount on Podman (and a host-owned `0755` directory on `macos-user`); the parent `~/.yolo/bin`
+is never placed on PATH.
 
 ### Generation-time collision check (`launchercollision.go`)
 
