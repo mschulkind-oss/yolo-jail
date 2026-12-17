@@ -80,6 +80,47 @@ workspace. A `yolo config set|add|unset` that writes runs `yolo config check` ri
 (`runConfigEditWithPostWriteCheck`); a dry run and a no-op write nothing and check nothing. A hunk
 whose values cannot be safely told apart from a secret is not printed, and the output says so.
 
+## Requests: `--local`, `--ask`, and what a request reports
+
+`yolo request` writes a project's ask. Every config-writing form takes `--local`, which writes
+`yolo-jail.local.toml` through the same target resolution as `yolo config set`, and `--dry-run` never creates it; without it the write goes to `yolo-jail.toml`. The forms:
+
+| Form | `--local` writes |
+| :--- | :--- |
+| `yolo request <source> <capability> [resource] [--local]`, such as `git push main` or `github create_pr` | `[requests.<source>]` in `yolo-jail.local.toml` |
+| `yolo request <pack> <kind> [value...] [--local]`, such as `journal read` or `host-processes view postgres` | the pack's grant, in `yolo-jail.local.toml` |
+| `yolo request repos.<alias>.<source> <capability> [resource] [--local]`, such as `repos.infra.github runs deploy.yml` or `repos.infra.github create_pr` | `[repos.<alias>]` request, in `yolo-jail.local.toml` |
+| `yolo request repos <alias> <host>/<path> [--local]` | the named repository declaration |
+| `yolo request repos.<alias> <git-capability> [resource] [--local]` | the Git line under the name |
+| `yolo request github <table>.<cell> [--ask] [--local]`, and `yolo request repos.<alias>.github <table>.<cell> [--ask] [--local]` | the write cell |
+
+**`--ask` is GitHub-cell only.** It is accepted on `github <table>.<cell>` and on
+`repos.<alias>.github <table>.<cell>` and on no other form. Every other form (an unqualified broker
+capability, a loophole pack, `repos <alias> <host>/<path>`, a `repos.<alias>` Git line, and a
+`repos.<alias>.github` non-cell capability such as `runs` or `create_pr`) refuses `--ask` with exit
+`2`, names a cell example (such as `working_set.merge_prs`, or `all.comment_issues` under a named
+repository), and prints the usage. A non-cell key holds a boolean or list grant with no `ask` value, so
+there is nothing for `--ask` to record.
+
+**`github working-set` writes no config.** `yolo request github working-set <item>` files a live
+broker request and writes no config file. It refuses `--local` and `--ask` with exit `2`, says that
+`github working-set` writes no config file so the flag does not apply, and names the command without
+the flag: `yolo request github working-set <item>`. A flag it does not use is never silently ignored.
+
+**What every config-writing request reports, with or without `--local`:**
+
+- **`--dry-run`** prints the hunk for the target file and writes nothing; `yolo-jail.local.toml` is not created.
+- **Standing.** A capability the running jail already has is reported as already granted and active, with
+  no host action needed. A request the project config already holds but the host has not yet granted
+  waits on `yolo config apply`.
+- **Ceiling.** A request the user's ceiling does not list is written and reported skipped, naming the
+  scoped allow that would admit it. It is never refused for the ceiling. An `ask` needs no ceiling and is
+  never reported skipped for it.
+- **Convert-first.** A write into a legacy JSONC project file that still carries `brokered` grants is
+  refused and names the conversion first, so one file never holds both vocabularies for the same grants.
+- **After the write**, `yolo check` runs, the request is recorded in the workspace history, and the output
+  names the host step (`yolo config apply`) that approves it.
+
 ## Which file a generic edit writes
 
 `yolo config set|add|unset` picks one existing file consumed by the normal config graph

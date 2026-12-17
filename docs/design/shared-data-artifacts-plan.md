@@ -2,7 +2,7 @@
 title: "Implementation plan: Shared data artifacts, catalogs, and copy-on-write exposure"
 date: 2026-12-15
 status: accepted
-stage: BUILT
+stage: DECIDED
 planning-actions: none
 next: "Run live-host container integration suite (`just test`), wire automatic `sharedartifacts.Broker` lifecycle into `yolo run`, and verify macOS `clonefile`/Seatbelt paths on a Mac"
 depends-on:

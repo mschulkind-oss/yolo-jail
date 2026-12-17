@@ -242,7 +242,7 @@ isolation, and zero-restart live operation.
 
 30. [Verify published asset catalog live delivery](BACKLOG.md#catalog-acceptance) — finish the combined checks, rootless Linux acceptance, synthetic immutable publication, pinning, and rollback verification before relying on the built catalog surface.
 
-31. [Support `--local` on every config-writing `yolo request` form](../design/request-local-target.md) — make `--local` target `yolo-jail.local.toml` uniformly, keep `--ask` restricted to GitHub write cells, and refuse both on `yolo request github working-set`.
+31. [Support `--local` on every config-writing `yolo request` form](../reference/config/editing.md#requests---local---ask-and-what-a-request-reports) — make `--local` target `yolo-jail.local.toml` uniformly, keep `--ask` restricted to GitHub write cells, and refuse both on `yolo request github working-set`.
 
 ### Shipped in `v0.22.0` and `v0.22.1` Wave 1
 
