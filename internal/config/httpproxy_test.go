@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -291,5 +292,185 @@ func TestResolvePackFreeHTTPProxiesScopingAndNarrowing(t *testing.T) {
 	}
 	if !gotOther["wildcard"].Granted {
 		t.Fatalf("wildcard in other = %+v, want granted", gotOther["wildcard"])
+	}
+}
+
+// PFHP-D7 c3: [allow.http_proxy] is refused unless a selected pack or broker names http_proxy.
+func TestPackFreeHTTPProxyAllowWithoutProviderIsRefused(t *testing.T) {
+	home := evalTempDirHTTPProxy(t)
+	t.Setenv("HOME", home)
+	ws := filepath.Join(home, "code", "explainers")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	user := editReadableMap(t, `{"allow": {"http_proxy": {"always": ["read"]}}}`)
+	_, err := ResolveReadableAllowance(ReadableAllowanceInput{User: user, Workspace: editReadableMap(t, `{}`)})
+	if err == nil || !strings.Contains(err.Error(), "allow.http_proxy") {
+		t.Fatalf("[allow.http_proxy] with no pack or broker named http_proxy was not refused: err=%v", err)
+	}
+}
+
+// PFHP-D7 c3: workspaces and on_request combine as OR: either one grants, and a workspace
+// matched by neither stays skipped.
+func TestPackFreeHTTPProxyWorkspacesAndOnRequestCombineAsOR(t *testing.T) {
+	home := evalTempDirHTTPProxy(t)
+	t.Setenv("HOME", home)
+	ws := filepath.Join(home, "code", "explainers")
+	other := filepath.Join(home, "code", "other")
+	for _, d := range []string{ws, other} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := editReadableMap(t, `{
+		"http_proxy": {"tts": {"url": "http://127.0.0.1:4000", "token_file": "~/.tok", "listen": "127.0.0.1:8320",
+			"workspaces": ["~/code/explainers"], "on_request": true}},
+		"requests": {"http_proxy": {"tts": {}}}
+	}`)
+	st := func(c *jsonx.OrderedMap, dir string) PackFreeHTTPProxyStanding {
+		t.Helper()
+		list := ResolvePackFreeHTTPProxies(c, dir)
+		if len(list) != 1 {
+			t.Fatalf("resolved %d standings, want 1", len(list))
+		}
+		return list[0]
+	}
+	if s := st(cfg, ws); !s.Granted || s.Standing != "active" {
+		t.Fatalf("targeted workspace (no request needed) = %+v, want granted", s)
+	}
+	if s := st(cfg, other); !s.Granted || s.Standing != "active" {
+		t.Fatalf("on_request with a request in another workspace = %+v, want granted", s)
+	}
+	noReq := jsonx.DeepCopyMap(cfg)
+	noReq.Delete("requests")
+	if s := st(noReq, other); s.Granted || s.Standing != "skipped" {
+		t.Fatalf("neither targeted nor requested = %+v, want skipped", s)
+	}
+}
+
+// PFHP-D7 c3: a request may only narrow a directly targeted workspace's routes and methods; a
+// widening request is ignored and the ceiling stands.
+func TestPackFreeHTTPProxyRequestNarrowsDirectlyTargetedWorkspaceMonotonically(t *testing.T) {
+	home := evalTempDirHTTPProxy(t)
+	t.Setenv("HOME", home)
+	ws := filepath.Join(home, "code", "explainers")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	base := `"http_proxy": {"tts": {"url": "http://127.0.0.1:4000", "token_file": "~/.tok", "listen": "127.0.0.1:8320",
+		"workspaces": ["~/code/explainers"], "allowed_routes": ["/v1/*"], "allowed_methods": ["GET", "POST"]}}`
+	narrow := editReadableMap(t, `{`+base+`, "requests": {"http_proxy": {"tts": {"allowed_routes": ["/v1/audio/speech"], "allowed_methods": ["POST"]}}}}`)
+	s := ResolvePackFreeHTTPProxies(narrow, ws)[0]
+	if len(s.EffectiveRoutes) != 1 || s.EffectiveRoutes[0] != "/v1/audio/speech" || len(s.EffectiveMethods) != 1 || s.EffectiveMethods[0] != "POST" {
+		t.Fatalf("narrowing request not applied: routes=%v methods=%v", s.EffectiveRoutes, s.EffectiveMethods)
+	}
+	widen := editReadableMap(t, `{`+base+`, "requests": {"http_proxy": {"tts": {"allowed_routes": ["/admin/*"], "allowed_methods": ["DELETE"]}}}}`)
+	w := ResolvePackFreeHTTPProxies(widen, ws)[0]
+	if len(w.EffectiveRoutes) != 1 || w.EffectiveRoutes[0] != "/v1/*" || len(w.EffectiveMethods) != 2 {
+		t.Fatalf("widening request escaped the ceiling: routes=%v methods=%v", w.EffectiveRoutes, w.EffectiveMethods)
+	}
+}
+
+// PFHP-D7 c3: a non-matching workspace with on_request=false stays skipped even when a
+// [requests.http_proxy.<name>] entry names it.
+func TestPackFreeHTTPProxyRequestDoesNotGrantWithoutOnRequest(t *testing.T) {
+	home := evalTempDirHTTPProxy(t)
+	t.Setenv("HOME", home)
+	other := filepath.Join(home, "code", "other")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := editReadableMap(t, `{
+		"http_proxy": {"tts": {"url": "http://127.0.0.1:4000", "token_file": "~/.tok", "listen": "127.0.0.1:8320",
+			"workspaces": ["~/code/explainers"], "on_request": false}},
+		"requests": {"http_proxy": {"tts": {"allowed_routes": ["/v1/*"]}}}
+	}`)
+	s := ResolvePackFreeHTTPProxies(cfg, other)[0]
+	if s.Granted || s.Standing != "skipped" {
+		t.Fatalf("request granted a non-matching workspace with on_request=false: %+v", s)
+	}
+	if want := "workspace not in [http_proxy.tts].workspaces"; s.Reason != want {
+		t.Fatalf("skip reason = %q, want %q", s.Reason, want)
+	}
+}
+
+// PFHP-D7 c1 and c2: a workspace-scope [requests.http_proxy.<name>] changes the approval snapshot
+// and asks, while a user-scope [http_proxy.<name>] (targeted or wildcard) moves nothing the gate reads.
+
+// approvedBaseline records a workspace whose config is body as approved, so the next gate read
+// has a prior snapshot to compare against.
+func approvedBaseline(t *testing.T, h mountsHost, body string) {
+	t.Helper()
+	h.workspaceFile(t, paths.WorkspaceConfigTOMLName, body)
+	if ok, _ := approveRead(t, h.ws, &reportPrompter{accept: true}, true, false); !ok {
+		t.Fatal("baseline approval refused")
+	}
+}
+
+func snapshotBytes(t *testing.T, ws string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(ApprovalSnapshotPath(ws))
+	if err != nil {
+		t.Fatalf("read approval snapshot: %v", err)
+	}
+	return b
+}
+
+// c1: a workspace-scope [requests.http_proxy.<name>] changes the snapshot and needs approval.
+func TestPackFreeHTTPProxyWorkspaceRequestChangesSnapshotAndAsks(t *testing.T) {
+	h := newMountsHost(t)
+	h.userTOML(t, "[http_proxy.tts]\nurl = \"http://127.0.0.1:4000\"\ntoken_file = \"~/.tok\"\nlisten = \"127.0.0.1:8320\"\nworkspaces = [\"*\"]\n")
+	approvedBaseline(t, h, "# baseline\n")
+	before := snapshotBytes(t, h.ws)
+
+	h.workspaceFile(t, paths.WorkspaceConfigTOMLName, "# baseline\n[requests.http_proxy.tts]\nallowed_routes = [\"/v1/audio/speech\"]\n")
+	read, err := ReadWorkspaceForGate(h.ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &reportPrompter{accept: false}
+	ok, _, _, err := ApproveWorkspaceRead(h.ws, read, nil, true, false, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok || p.got == nil {
+		t.Fatalf("a new workspace [requests.http_proxy.tts] passed the gate without approval: ok=%v prompted=%v", ok, p.got != nil)
+	}
+	if after := snapshotBytes(t, h.ws); !bytes.Equal(before, after) {
+		t.Fatal("refused gate rewrote the approval snapshot")
+	}
+}
+
+// c2: a user-scope [http_proxy.<name>] targeting this workspace, or every workspace, leaves the
+// workspace snapshot and the gate untouched: no prompt, no approval needed.
+func TestPackFreeHTTPProxyUserScopeNeverMovesWorkspaceApproval(t *testing.T) {
+	for _, ws := range []string{`["~/code/explainers"]`, `["*"]`} {
+		t.Run(ws, func(t *testing.T) {
+			h := newMountsHost(t)
+			if ws == `["~/code/explainers"]` {
+				// The targeted workspace is the one the gate reads, so the user-scope
+				// entry is aimed at the very directory whose snapshot must not move.
+				h.ws = filepath.Join(h.home, "code", "explainers")
+				if err := os.MkdirAll(h.ws, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			approvedBaseline(t, h, "# baseline\n")
+			before := snapshotBytes(t, h.ws)
+
+			h.userTOML(t, "[http_proxy.tts]\nurl = \"http://127.0.0.1:4000\"\ntoken_file = \"~/.tok\"\nlisten = \"127.0.0.1:8320\"\nworkspaces = "+ws+"\n")
+			read, err := ReadWorkspaceForGate(h.ws)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := &reportPrompter{accept: false}
+			ok, _, _, err := ApproveWorkspaceRead(h.ws, read, nil, false, false, p)
+			if err != nil || !ok || p.got != nil {
+				t.Fatalf("user-scope http_proxy asked the workspace gate: ok=%v err=%v prompted=%v", ok, err, p.got != nil)
+			}
+			if after := snapshotBytes(t, h.ws); !bytes.Equal(before, after) {
+				t.Fatal("user-scope http_proxy moved the workspace approval snapshot")
+			}
+		})
 	}
 }
