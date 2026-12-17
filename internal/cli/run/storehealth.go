@@ -32,7 +32,11 @@ func (o *Options) recordStoreHealth(rep storegc.Report) {
 		h = storegc.Health{}
 	}
 	var view *storegc.View
-	if snap, merr := capturegc.Measure(&capture.Store{Dir: paths.CapturesDir()}); merr == nil {
+	free := o.FreeSpace
+	if free == nil {
+		free = capturegc.ObservedFreeSpace
+	}
+	if snap, merr := capturegc.MeasureWithFree(&capture.Store{Dir: paths.CapturesDir()}, free); merr == nil {
 		v := storegc.BuildView(snap, storegc.DefaultPolicy(), o.Now())
 		view = &v
 	}

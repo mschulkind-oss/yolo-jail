@@ -15,6 +15,13 @@ import (
 // labels, protection from obligations, pins and legacy placement, and the observed free space
 // of the store's filesystem kept apart from them.
 func Measure(store *capture.Store) (storegc.Snapshot, error) {
+	return MeasureWithFree(store, ObservedFreeSpace)
+}
+
+// MeasureWithFree is Measure with the free-space observation injected: free reports the
+// filesystem state under a directory. Production passes ObservedFreeSpace (Measure does);
+// a test passes a fixed reading so it does not depend on the host's live headroom.
+func MeasureWithFree(store *capture.Store, free func(dir string) storegc.FreeSpace) (storegc.Snapshot, error) {
 	usage, err := store.Usage()
 	if err != nil {
 		return storegc.Snapshot{}, err
@@ -51,7 +58,7 @@ func Measure(store *capture.Store) (storegc.Snapshot, error) {
 		snap.Entries = append(snap.Entries, storegc.Entry{Key: t.Name, Kind: storegc.KindStaging, Size: sizeOf(t)})
 	}
 	snap.Metadata = sizeOf(usage.Metadata)
-	snap.Free = ObservedFreeSpace(store.Dir)
+	snap.Free = free(store.Dir)
 	return snap, nil
 }
 

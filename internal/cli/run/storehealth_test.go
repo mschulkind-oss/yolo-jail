@@ -20,9 +20,46 @@ func healthOptions(t *testing.T) (*Options, *strings.Builder, *time.Time) {
 	fillDefaults(o)
 	o.Stderr = &errb
 	o.Getenv = func(string) string { return "" }
+	o.FreeSpace = ampleFreeSpace
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	o.Now = func() time.Time { return now }
 	return o, &errb, &now
+}
+
+// ampleFreeSpace is the free-space seam the unit tests inject: a 100 GiB filesystem with 50 GiB
+// free, far above the 2.0 GiB admission floor, so the outcome never depends on live /tmp headroom.
+func ampleFreeSpace(string) storegc.FreeSpace {
+	return storegc.FreeSpace{Known: true, Available: 50 * storegc.GiB, Capacity: 100 * storegc.GiB}
+}
+
+// TestInjectedFreeSpaceDecidesTheAdmissionNotice pins the seam end to end: a low injected
+// reading refuses new cache admissions and the launch says so, while ample injected space
+// stays quiet. It fails if recordStoreHealth stops reading o.FreeSpace.
+func TestInjectedFreeSpaceDecidesTheAdmissionNotice(t *testing.T) {
+	low := func(string) storegc.FreeSpace {
+		return storegc.FreeSpace{Known: true, Available: 1 * storegc.GiB, Capacity: 100 * storegc.GiB}
+	}
+	pass := func(o *Options) {
+		o.maintainStores(func(prune.Guard) []storegc.Authority {
+			return []storegc.Authority{plainFamily(storegc.FamilyEmbeddedTrees, func() {})}
+		})
+	}
+
+	o, errb, _ := healthOptions(t)
+	o.FreeSpace = low
+	pass(o)
+	o.noteStoreHealth()
+	if got := errb.String(); !strings.Contains(got, "new cache admissions are refused") || !strings.Contains(got, "free disk space") {
+		t.Fatalf("low injected free space did not refuse admissions: %q", got)
+	}
+
+	quiet, qerrb, _ := healthOptions(t)
+	quiet.FreeSpace = ampleFreeSpace
+	pass(quiet)
+	quiet.noteStoreHealth()
+	if qerrb.Len() != 0 {
+		t.Fatalf("ample injected free space printed a notice: %q", qerrb.String())
+	}
 }
 
 func TestAPassRecordsHealthAndStaysQuietWhenItSucceeds(t *testing.T) {

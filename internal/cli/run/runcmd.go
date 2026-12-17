@@ -48,6 +48,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/storage"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/tapprograms"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
@@ -633,6 +634,10 @@ type Options struct {
 
 	// Now is the clock seam. nil => time.Now.
 	Now func() time.Time
+	// FreeSpace observes the filesystem state under a directory for store-health
+	// admission. nil => capturegc.ObservedFreeSpace (the real Statfs). Injectable only so
+	// a unit test does not depend on the host's live /tmp headroom.
+	FreeSpace func(dir string) storegc.FreeSpace
 	// Sleep is the wait seam for the poll loops' repeated cost. nil => time.Sleep.
 	// Injectable ONLY so a test can make a poll zero-cost without changing what
 	// bounds it: the loops read their deadline through Now, so a fake clock already
