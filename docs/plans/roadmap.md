@@ -147,6 +147,10 @@ isolation, and zero-restart live operation.
       mount lists show readable entries, and skipped optional mount sources are named instead of silently
       omitted from the live-apply plan. See
       [launch feedback and config authority](BACKLOG.md#launch-feedback-and-config-authority).
+    - Stop unrelated selected-pack `host_floor` binaries that cannot relocate out of `/home/agent` from
+      blocking a different `yolo host --` command; group relocation failures by pack and digest, keep the
+      opt-out hint visible, and avoid repeating render/readiness work on unchanged retries. See
+      [launch feedback and config authority](BACKLOG.md#launch-feedback-and-config-authority).
     - Make active build progress report the real phase inside each build jail: waiting on a lock, image
       Nix build, copier build, layer copy, jail boot, program build or capture, and teardown, with
       elapsed time and last update from actual events. Keep warnings visible and completed rows compact.

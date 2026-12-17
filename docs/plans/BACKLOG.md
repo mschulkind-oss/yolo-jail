@@ -1576,6 +1576,12 @@ non-TTY and CI output and the no-quiet-mode disclosure.
   optional mounts whose host source does not exist, so the block appears to approve four paths while
   only one is applied. Highlight changed values semantically, render changed mounts readably, and name
   skipped optional sources and reasons.
+- **Unrelated host-floor program blocks host launch:** `yolo host -- agy` was refused because an
+  unrelated selected pack's 13 tree-built binaries embedded `/home/agent` and could not be relocated,
+  even though `agy` itself built and installed. The refusal repeated every binary's relocation error
+  twice (26 lines) and retries repeated the same render/readiness work. Scoped host-floor reconciliation
+  so an unrelated program cannot block the requested command, group relocation failures by pack and
+  digest, keep the actionable opt-out visible, and surface the cached refusal without repeating work.
 
 ### <a id="verification-cost"></a> Measure verification cost before replacing the reader map
 
