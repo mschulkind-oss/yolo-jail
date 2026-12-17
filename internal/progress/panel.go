@@ -74,6 +74,9 @@ type Panel struct {
 	drawn        bool
 	finished     bool
 	cancelling   bool
+	midline      bool
+	echoFD       int
+	hasEchoFD    bool
 	rows         int
 	lastFrame    string
 	pending      []byte
@@ -290,6 +293,7 @@ func (p *Panel) finish() {
 	if p.shown {
 		p.eraseLocked()
 	}
+	unregisterLive(p)
 	p.mu.Unlock()
 	<-p.stopped
 }
@@ -370,6 +374,9 @@ func (p *Panel) heartbeatLineLocked(now time.Time) string {
 
 func (p *Panel) showLocked() {
 	p.shown = true
+	if p.cfg.Live {
+		registerLive(p)
+	}
 	if p.cfg.OnShown != nil {
 		p.cfg.OnShown()
 	}
@@ -383,6 +390,9 @@ func (p *Panel) showLocked() {
 }
 
 func (p *Panel) drawLocked() {
+	if p.midline {
+		return
+	}
 	now := p.cfg.Now()
 	rows := p.renderRows(now)
 	f := strings.Join(rows, "\n")
@@ -418,6 +428,22 @@ func (p *Panel) eraseLocked() {
 	p.lastFrame = ""
 	p.rows = 0
 	eraseLiveFrame(p.w, rows)
+}
+
+func (p *Panel) ttyWriter() io.Writer    { return p.w }
+func (p *Panel) echoSlot() (*int, *bool) { return &p.echoFD, &p.hasEchoFD }
+func (p *Panel) guardLock()              { p.mu.Lock() }
+func (p *Panel) guardUnlock()            { p.mu.Unlock() }
+func (p *Panel) guardClear() {
+	if !p.finished {
+		p.eraseLocked()
+	}
+}
+func (p *Panel) guardRedraw(endsLine bool) {
+	p.midline = !endsLine
+	if endsLine && !p.finished && p.shown && p.cfg.Live {
+		p.drawLocked()
+	}
 }
 
 func (p *Panel) width() int {

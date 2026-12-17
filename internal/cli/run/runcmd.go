@@ -1213,7 +1213,7 @@ func (o *Options) initPerf(cname string) {
 		}
 		return
 	}
-	notice := func(msg string) { o.pr(o.Stderr).printf("[dim]yolo: %s[/dim]", msg) }
+	notice := func(msg string) { o.pr(progress.Guard(o.Stderr)).printf("[dim]yolo: %s[/dim]", msg) }
 	slow := notice
 	if o.subLaunch() {
 		// A CAPTURE OR BUILD JAIL'S LAUNCH NAMES NO SLOW SPAN: its stream is its parent's record, not

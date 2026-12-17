@@ -454,6 +454,22 @@ func (l *Line) width() int {
 	return 100
 }
 
+func (l *Line) ttyWriter() io.Writer    { return l.w }
+func (l *Line) echoSlot() (*int, *bool) { return &l.echoFD, &l.hasEchoFD }
+func (l *Line) guardLock()              { l.mu.Lock() }
+func (l *Line) guardUnlock()            { l.mu.Unlock() }
+func (l *Line) guardClear() {
+	if !l.finished {
+		l.erase()
+	}
+}
+func (l *Line) guardRedraw(endsLine bool) {
+	l.midline = !endsLine
+	if endsLine && !l.finished && l.shown && l.cfg.Live {
+		l.draw()
+	}
+}
+
 // truncate cuts s to n runes, marking the cut.
 func truncate(s string, n int) string {
 	if n <= 1 {

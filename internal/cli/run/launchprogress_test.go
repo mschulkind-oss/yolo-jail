@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
@@ -219,5 +220,53 @@ func TestTheHostServiceStartIsNarratedAfterItsDisclosures(t *testing.T) {
 	o.startLoopholesDisclosed(cname, "podman", newConfig(), nil, nil)
 	if !strings.Contains(errBuf.String(), "Starting host services: done (") {
 		t.Errorf("the host-service start was not narrated:\n%s", errBuf.String())
+	}
+}
+
+// initPerf's slow-span notices must go through progress.Guard so a slow span ending while a live
+// progress.Panel (e.g. during parallel fork/extension builds) is on stderr erases the panel first
+// and redraws it below, rather than escaping raw onto the terminal and corrupting cursor math.
+func TestInitPerfSlowSpanNoticeGuardsLiveProgressPanel(t *testing.T) {
+	ws := t.TempDir()
+	var errBuf bytes.Buffer
+	o := &Options{
+		Workspace:   ws,
+		Stdout:      discardBuf(),
+		Stderr:      &errBuf,
+		Timing:      true,
+		IsTTYStderr: func() bool { return true },
+		Getenv:      func(string) string { return "" },
+	}
+	o.initPerf("yolo-panel-guard-test")
+	if o.Perf == nil {
+		t.Fatal("initPerf did not create a perf collector")
+	}
+
+	tick := make(chan time.Time)
+	cfg := progress.Config{
+		Live:      true,
+		Immediate: true,
+		Plain:     true,
+		Tick:      tick,
+	}
+	p := cfg.StartPanel(&errBuf)
+	t.Cleanup(p.Abandon)
+	it := p.AddItem("pi", "rebuilding")
+	it.SetState(progress.StateActive, "building")
+
+	errBuf.Reset()
+	o.Perf.Record("advance.pi.source", perf.SlowSpanThreshold+500*time.Millisecond)
+	got := errBuf.String()
+	const needle = "yolo: advance.pi.source took"
+	idx := strings.Index(got, needle)
+	if idx < 0 {
+		t.Fatalf("slow-span notice missing from stderr: %q", got)
+	}
+	before, after := got[:idx], got[idx:]
+	if !strings.Contains(before, "\x1b[2K") && !strings.Contains(before, "\x1b[K") {
+		t.Errorf("initPerf slow-span notice escaped raw onto live Panel without erasing it:\nbefore=%q\nfull=%q", before, got)
+	}
+	if !strings.Contains(after, "Builds") || !strings.Contains(after, "pi") {
+		t.Errorf("live Panel was not redrawn after initPerf slow-span notice:\nafter=%q\nfull=%q", after, got)
 	}
 }

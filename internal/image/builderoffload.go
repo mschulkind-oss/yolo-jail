@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/containerbuilder"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
 // builderoffload.go holds the real (subprocess/filesystem/clock) seams for the
@@ -46,7 +47,7 @@ func realSessionDeps(out io.Writer) containerbuilder.Deps {
 	return containerbuilder.Deps{
 		Run: func(argv []string) int {
 			cmd := exec.Command(argv[0], argv[1:]...)
-			cmd.Stdout, cmd.Stderr = nil, os.Stderr
+			cmd.Stdout, cmd.Stderr = nil, progress.Guard(os.Stderr)
 			if err := cmd.Run(); err != nil {
 				if ee, ok := err.(*exec.ExitError); ok {
 					return ee.ExitCode()

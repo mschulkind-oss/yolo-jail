@@ -154,3 +154,49 @@ func TestAGuardedWriterIgnoresAFinishedLine(t *testing.T) {
 		t.Errorf("a finished line still touched the terminal: %q", got)
 	}
 }
+
+// Guard must also protect a live multi-line Panel: an external stderr write (such as a slow-span
+// notice) must erase the live Panel before writing and redraw it below, never landing mid-panel
+// and throwing off the cursor row count.
+func TestAGuardedWriterErasesAndRedrawsALivePanel(t *testing.T) {
+	cfg, clk := newCfg(true)
+	cfg.Plain = true
+	var term bytes.Buffer
+	p := cfg.StartPanel(&term)
+	t.Cleanup(p.Abandon)
+	it := p.AddItem("pi", "first build")
+	it.SetState(StateActive, "building")
+	clk.advance(DefaultGrace)
+	p.Tick()
+
+	term.Reset()
+	msg := "yolo: preparation.check took 2.100s\n"
+	if _, err := Guard(&term).Write([]byte(msg)); err != nil {
+		t.Fatal(err)
+	}
+	got := term.String()
+	idx := strings.Index(got, msg)
+	if idx < 0 {
+		t.Fatalf("guarded write missing from output: %q", got)
+	}
+	before, after := got[:idx], got[idx+len(msg):]
+	if !strings.Contains(before, "\x1b[2K") && !strings.Contains(before, "\x1b[K") {
+		t.Errorf("live Panel was not erased before guarded write:\nbefore=%q\nfull=%q", before, got)
+	}
+	if !strings.Contains(after, "Builds") || !strings.Contains(after, "pi") {
+		t.Errorf("live Panel was not redrawn after guarded write:\nafter=%q\nfull=%q", after, got)
+	}
+
+	// Wrapping a live Line or Panel itself in Guard must not deadlock.
+	if _, err := Guard(p).Write([]byte("via panel\n")); err != nil {
+		t.Fatal(err)
+	}
+	p.Done()
+	term.Reset()
+	if _, err := Guard(&term).Write([]byte("after done\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got := term.String(); got != "after done\n" {
+		t.Errorf("finished Panel still touched the terminal: %q", got)
+	}
+}
