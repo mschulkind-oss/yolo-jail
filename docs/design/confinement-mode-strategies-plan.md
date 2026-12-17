@@ -4,9 +4,9 @@ date: 2026-12-05
 tags: [plan, confinement, setups, security, podman, seatbelt, v0.23]
 summary: "Tree-grounded hand-off for the four build slices of confinement-mode-strategies.md: the host-yolo-account key census in internal/render (CMS-D2), the rootful Linux podman-self launch disclosure and briefing line (CMS-D3), the checked-in posture-lock test over seven posture surfaces (CMS-D1), and the user-guide strategy summary with its cross-link."
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Execute Task t5 (correct the two stale rootful-ownership claims in settings-per-setup.md); t1–t4 have landed"
+next: "Delete with docs/design/confinement-mode-strategies.md upon graduation to docs/reference/confinement-mode-strategies.md (CMS-D4)"
 depends-on:
   - confinement-mode-strategies.md
 ---
@@ -15,14 +15,13 @@ depends-on:
 
 **Design stamped at:** `55196de74b0999ca7461fe28bbc4b53457d42459` (2026-12-05)
 
-**Progress (re-grounded at `e11f5c098237`, 2026-12-05):** t1 landed as `a0334abcb`, t2 as
-`05dfdaf44`, t3 as `55e859437`, and t4 as `24ddd79ea`. t4 added the
-[what each setup protects](../../userguide/guides/confinement.md#what-each-setup-protects) section
-and its link from the settings page, but left the two rootful claims t2 made false. Those are now
-[Task t5](#task-t5-correct-the-stale-rootful-ownership-claims), the only work left. At this base,
-[`userguide/reference/settings-per-setup.md`](../../userguide/reference/settings-per-setup.md)'s
-rootful row of "Who owns the files the agent writes in my repo?" still says "nothing warns you", and
-its `own-rootless` footnote still says "the launch does not say so".
+**Progress (re-grounded at `5c3791c97`, 2026-12-17):** all five tasks have landed — t1 (`a0334abcb`),
+t2 (`05dfdaf44`), t3 (`55e859437`), t4 (`24ddd79ea`), and t5 (`9e574959e`).
+[`userguide/reference/settings-per-setup.md`](../../userguide/reference/settings-per-setup.md) now
+records rootful `root` ownership, the one-line launch disclosure, and rootless podman as the fix
+(matching `rootfulPodmanDisclosure` in `internal/cli/run/backendlimits.go`). Ready to delete with
+[`confinement-mode-strategies.md`](confinement-mode-strategies.md) upon graduation under
+[`CMS-D4`](confinement-mode-strategies.md#CMS-D4).
 
 **Written against:** `55196de74b0999ca7461fe28bbc4b53457d42459`, 2026-12-05. Planning only; no
 runtime changed by this document. **Design:**
