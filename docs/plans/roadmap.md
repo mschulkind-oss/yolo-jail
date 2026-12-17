@@ -57,7 +57,11 @@ isolation, and zero-restart live operation.
     assists requests without creating a Git-to-Flapboard grant dependency. The
     [setup-scoped env reference](../reference/setup-scoped-env.md) and
     [generic proxy contract](../reference/loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack)
-    own the underlying environment and transport mechanisms.
+    own the underlying environment and transport mechanisms. Project/role rulings are settled under
+    [OQ-FBP1](../design/flapboard-transparent-proxy-handoff.md#OQ-FBP1) through
+    [OQ-FBP3](../design/flapboard-transparent-proxy-handoff.md#OQ-FBP3): workspace-scoped paired
+    `<project>:<role>` valued grants naming Flapboard project slugs, with Git grants independent.
+    Next is paired-grant validation, external Flapboard pack adoption, and upstream receiver support.
     In parallel, verify [fetched-pack delivery and host installation advice](BACKLOG.md#fetched-pack-acceptance).
     Check the [proxy and scoped environment design](../design/flapboard-auth-loophole-and-setup-scoped-env.md)
     and [its implementation plan](../design/flapboard-auth-loophole-and-setup-scoped-env-plan.md)
@@ -164,10 +168,11 @@ isolation, and zero-restart live operation.
 
 17. [GitHub broker read-only view for uncreated or public repositories (`GPR-D1`–`GPR-D3`)](../design/github-broker-public-repo-view.md) —
     keep host GitHub credentials strictly inside the approved repository scope, document the boundary and
-    unauthenticated `https://api.github.com/repos/<owner>/<repo>` public-check path in `yolo-gh`, and settle
-    whether `github-broker` stays strictly scope-fenced with clearer refusal guidance or adds a
-    credential-free anonymous REST fallback; waits on owner ruling for
-    [OQ-GPR1](../design/github-broker-public-repo-view.md#OQ-GPR1) before expanding
+    unauthenticated `https://api.github.com/repos/<owner>/<repo>` public-check path in `yolo-gh`, and keep
+    `github-broker` strictly scope-fenced without an anonymous host REST fallback
+    ([OQ-GPR1](../design/github-broker-public-repo-view.md#OQ-GPR1) settled under Option A). Update
+    out-of-scope read-only refusals, including legacy missing-read-grant cases, to point to the public REST
+    check alongside `yolo request repos`, then expand
     [the companion plan seed](../design/github-broker-public-repo-view-plan.md).
 
 18. [Overlap independent host launch phases in a concurrent startup DAG (`DAG-D1`–`DAG-D7`)](../design/concurrent-startup-dag.md) — `DECIDED` (designer decisions from 2026-12-11, reversible by the owner): replace serial host launch preparation and ad-hoc goroutines (`imageprewarm.go`, inline `miseDone`) in `internal/cli/run` with a declarative concurrent DAG overlapping pre-staging probes/pack refreshes (Region A) and fresh-launch fork builds, jail-prefix resolution, image loading, and mise-store resolution (Region B) while preserving refusal precedence, deterministic output order, `InterruptScope` Ctrl-C cancellation, lock hierarchy, and `host-perf.log` spans. Ready to build the three queue hand-off items in [§7 Queue hand-off](../design/concurrent-startup-dag.md#7-queue-hand-off).
@@ -209,11 +214,12 @@ isolation, and zero-restart live operation.
     before expanding [the companion plan seed](../design/zero-restart-live-operation-plan.md).
 
 27. [Shared `/home/agent/.cache` across separate container PID namespaces (`CPN-D1`–`CPN-D3`)](../design/cache-pid-namespace.md) —
-    document the cross-PID-namespace `kill -0 <pid>` lock/temp cleanup hazard and settle whether Podman jails
-    isolate `/home/agent/.cache` per workspace via [`cache-isolation.md`](../design/cache-isolation.md), keep it
-    shared with documented conventions only, or isolate per launch; waits on owner ruling for
-    [OQ-CPN1](../design/cache-pid-namespace.md#OQ-CPN1) before expanding
-    [the companion plan seed](../design/cache-pid-namespace-plan.md).
+    document the cross-PID-namespace `kill -0 <pid>` lock/temp cleanup hazard. [OQ-CPN1](../design/cache-pid-namespace.md#OQ-CPN1)
+    is settled under Option A (designer decision, reversible by owner): ship namespace-safe lock/temp
+    guidance in the in-jail persistence briefing and docs, audit yolo's own `~/.cache` writers, and deliver
+    workspace-private ordinary cache backing through [`cache-isolation.md`](../design/cache-isolation.md)
+    slices S1–S5 rather than per-launch isolation; expand
+    [the companion plan seed](../design/cache-pid-namespace-plan.md) and cut the build items.
 
 28. **Deliver pack files and docs from a Git repository or branch at render time**: extend pack rendering so a pack can fetch and render files or docs from a Git repo/branch at host launch/render time without committing stale derived snapshots into pack directories.
 
@@ -222,7 +228,9 @@ isolation, and zero-restart live operation.
     with zero opt-in flags, sealed host builds (`runCaptureJail` / `buildFork` / `prepareProgramCapture`),
     a host-path read fence, `internal/capture.Store` cache hits, and atomic `rename(2)` swap into a `:ro`
     live-programs `PATH` anchor via a loopback-TLS host doorway; ready to build Tasks `t1`–`t4` in
-    [the companion plan](../design/live-pack-program-upgrade-plan.md).
+    [the companion plan](../design/live-pack-program-upgrade-plan.md). Companion read-only pack `files`
+    surfaces remain bound to the launch-time staged tree; live-swapping or detecting changed companion
+    files is tracked in [live `yolo pack upgrade` for companion `files` surfaces](BACKLOG.md#live-yolo-pack-upgrade-for-companion-files-surfaces).
 
 30. [Verify published asset catalog live delivery](BACKLOG.md#catalog-acceptance) — finish the combined checks, rootless Linux acceptance, synthetic immutable publication, pinning, and rollback verification before relying on the built catalog surface.
 

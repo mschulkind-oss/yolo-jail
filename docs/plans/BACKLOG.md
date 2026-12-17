@@ -1617,7 +1617,9 @@ Trace a repeated Tillr launch from fetch through staging. Count distinct revisio
 retained generations and actual allocated bytes. Avoid rebuilding identical inputs before optimizing
 copies. Check whether excluding non-runtime files and consolidating program builds helps. Apply the
 [retention plan](../design/bounded-pack-and-snapshot-gc-plan.md) only where ownership and liveness are
-known. Missing metadata on old trees is not proof they are unused.
+known. Missing metadata on old trees is not proof they are unused. Keep declaration-mode local-pack
+snapshots temporary and detach readable declaration metadata into memory instead of reintroducing
+process-tree leaks ([LPC-D21](../reference/local-pack-clones.md#LPC-D21)).
 
 ### <a id="host-storage-sweep"></a> Account for host storage before tuning alerts
 
