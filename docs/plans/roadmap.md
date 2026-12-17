@@ -495,7 +495,7 @@ builds second, cross-cutting architecture and wording third, and low-urgency bac
     stalled Btrfs commits across the owner's host; ruled Option B (`io.weight` under `io.cost.qos`, coordinated with the host administrator, not yet built).
 
 49. **Launch defect measured 2026-10-19 (ruled 2026-12-07):** a `Ctrl-C` during provisioning is reported as an
-    unwritable log ([OQ-PLW1](../design/provisioning-interrupt.md#OQ-PLW1), ruled Option B, not yet built).
+    unwritable log ([OQ-PLW1](../reference/provisioning-interrupt.md#OQ-PLW1), ruled Option B, not yet built).
     (Symlinked workspace bind sources, [OQ-SWB1](../reference/jail-home.md#OQ-SWB1), are built and graduated; their
     live Mac Podman VM launch check is in item 55.)
 
