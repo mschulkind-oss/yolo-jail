@@ -536,8 +536,7 @@ External hardware, runner, and real-account witnesses that cannot be run inside 
 
 55. The owner's Mac and the Mac runner, for work whose code is in: [named setups](../reference/named-setups.md#unverified-on-macos)' W-SU3
     (`host-yolo-account`);
-    [the account mode](../design/macos-user-model.md)'s remaining slices and witnesses (its shared `/tmp`, [W-TMP1](../design/macos-user-model-plan.md#W-TMP1), passed 2026-11-24); [the Seatbelt profile's disclosure on a
-    real launch](../research/agent-safehouse.md); [the keychain witness
+    [the account mode](../design/macos-user-model.md)'s remaining slices and witnesses (its shared `/tmp`, [W-TMP1](../design/macos-user-model-plan.md#W-TMP1), passed 2026-11-24); [the keychain witness
     W-KC5](../design/keychain-from-a-jail.md); [the remaining native TLS witness (OQ-MT6)](../reference/macos-native-tls.md#OQ-MT6)
     [verify Copilot 1.0.93+ HTTPS under run-as-you](../reference/copilot-native-networking.md#next-native-verification-not-run-here)
     without relaxing the keychain restriction. Keep [keychain session research](../research/macos-keychain-session.md)

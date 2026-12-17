@@ -4,8 +4,8 @@ date: 2026-09-18
 status: accepted
 tags: [research, macos, seatbelt, macos-user, packs, threat-model, comparison]
 summary: "Agent Safehouse confines an agent that runs AS YOU, by enumerating what it may touch; yolo-jail gives the agent a different machine and a different identity, so there is nothing of yours to enumerate. On the one axis where they build the same artifact — the macos-user Seatbelt profile — theirs is decisively tighter and ours is barely tested, and that is the adoption surface. Their per-agent prose is the better human artifact and the worse machine one: measured on their own repo, the enforced half moved 106 commits to the documented half's 3, and their opencode investigation documents a program three major versions and one whole reimplementation behind the profile that ships beside it."
-stage: DECIDED
-next: "Read §8.3's disclosure on a real macos-user launch (built 2026-11-12, unit-tested on Linux, not yet seen on a Mac). Every question is ruled (OQ-AS1 to OQ-AS3, 2026-10-29)"
+stage: BUILT
+next: "Run TestMacosUserSeatbeltDisclosure under YOLO_TEST_MACOS_USER=1 on a Mac runner (Task t2 in the companion plan). Every open question is ruled by the owner and every accepted adoption is built and witnessed on macOS."
 vantage:
   status-chip: true
 ---
@@ -26,7 +26,13 @@ incremental denies, and [§8.4](#84-pin-the-agent-launch-argv--tiny-cost-real-bu
 [§3.1](#31-the-base-posture-is-inverted) moved with them. **Re-checked 2026-09-24:** the [§8.1](#81-a-policy-assertion-suite-for-macos-user--highest-value-moderate-cost)
 suite has since executed on a macOS runner, and all fifteen cases pass.
 
-**Ruled 2026-10-29:** [OQ-AS1](#OQ-AS1) (account mode keeps `(allow default)`; self mode has been deny-default since `a84a18ca3`), [OQ-AS2](#OQ-AS2) (no per-agent investigation series yet), [OQ-AS3](#OQ-AS3) (a workspace env file must resolve inside the workspace, built in `a244c9e90`). [§8.3](#83-disclose-the-profile-on-a-real-launch--small-cost-clear-ruling-behind-it) was built 2026-11-12, the last adoption; no Mac has shown it yet.
+**Ruled by the owner on 2026-10-29:** [OQ-AS1](#OQ-AS1) (account mode initially kept `(allow default)`, later superseded by the owner on 2026-11-03 in [SU-R4](../reference/named-setups.md#SU-R4), so both `seatbelt-self` and `seatbelt-yolo-account` now run `DenyDefaultProfile` with `(deny default)`; self mode has been deny-default since `a84a18ca3`), [OQ-AS2](#OQ-AS2) (no per-agent investigation series yet), [OQ-AS3](#OQ-AS3) (a workspace env file must resolve inside the workspace, built in `a244c9e90`). [§8.3](#83-disclose-the-profile-on-a-real-launch--small-cost-clear-ruling-behind-it) was built 2026-11-12 (`29b5bba6f`), pinned by a live-launch integration test in `44158028b`, and witnessed manually on real Mac hardware on 2026-12-11 (`38c45034d`, [`2026-12-11-mac-witnesses.md`](../lab-reports/2026-12-11-mac-witnesses.md)) and 2026-12-16 ([`w-uh10-c.txt`](../lab-reports/2026-12-16-mac-v023-witnesses/w-uh10-c.txt)). Audited against `c75d05520` on 2026-12-16 by the designer.
+
+**MEASURED:** the 15 runtime policy cases passed on the `macos-user` CI job on
+2026-09-24, and manual Mac hardware verification observed the [§8.3 disclosure](#83-disclose-the-profile-on-a-real-launch--small-cost-clear-ruling-behind-it) under
+`seatbelt-self` on 2026-12-11 and `seatbelt-yolo-account` on 2026-12-16. **UNMEASURED:** the
+automated `TestMacosUserSeatbeltDisclosure` run under `YOLO_TEST_MACOS_USER=1` on a Mac runner,
+and the inferred `macos-log-deny` paths called out in [§8.2](#82-tighten-the-profile-toward-deny-default--highest-ceiling-highest-cost).
 
 **Reads with — Claude Code's built-in sandbox**, the other neighbor (bubblewrap on Linux,
 Seatbelt on macOS, wrapped around Bash commands only). It denies listed operations and leaves the
@@ -49,7 +55,7 @@ re-gathered, is in git history as the deleted `sandbox-comparison.md`.
 
 | Axis | Who is ahead | Confidence |
 | :--- | :--- | :--- |
-| Precision of the Seatbelt policy | **Even since 2026-10-22**: the self-mode profile is now deny-default, adapted from Safehouse ([OQ-AS1](#OQ-AS1)) | High — read both sources |
+| Precision of the Seatbelt policy | **Even since 2026-10-22 (and 2026-11-03 for account mode)**: both `seatbelt-self` (since `a84a18ca3`) and `seatbelt-yolo-account` (by [SU-R4](../reference/named-setups.md#SU-R4)) now run `(deny default)` via `DenyDefaultProfile`, adapted from Safehouse ([OQ-AS1](#OQ-AS1)) | High (read both sources) |
 | Evidence the Seatbelt policy works | **Safehouse, still ahead** | High — 389 policy assertions on macOS CI against our 15 runtime cases, which [§8.1](#81-a-policy-assertion-suite-for-macos-user--highest-value-moderate-cost) added on 2026-09-18 and which now run green on the `macos-user` CI job (checked on the 2026-09-24 run) |
 | Structural strength of the credential boundary | **yolo** | High — separate account and separate home vs. grants inside your own |
 | Predictable tooling inside the boundary | **yolo** | High — their own docs concede the category |
@@ -137,29 +143,37 @@ Three things in that order are worth stealing the *idea* of, independent of macO
 ## 3. Mechanism — the two Seatbelt profiles, side by side
 
 This is the only axis on which both projects build the same artifact, so it is the only one
-where a direct comparison is fair. yolo's is generated by `SeatbeltProfile` in
-[`internal/macosuser/seatbelt.go`](../../internal/macosuser/seatbelt.go); there is no `.sb`
-template anywhere in the tree, the profile is Go string concatenation.
+where a direct comparison is fair. On the current tree (audited 2026-12-16), yolo generates its
+profile via `DenyDefaultProfile` in
+[`internal/macosuser/seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go) for both
+`seatbelt-self` and `seatbelt-yolo-account` ([SU-R4](../reference/named-setups.md#SU-R4)),
+replacing the historical `(allow default)` `SeatbeltProfile` in
+[`internal/macosuser/seatbelt.go`](../../internal/macosuser/seatbelt.go) (which now has no
+production callers). There is no `.sb` template anywhere in the tree; the profile is Go string
+concatenation.
 
 > [!IMPORTANT]
-> **`macos-user` is not yolo's shipped macOS default.** Auto-detection tries `container` then
-> `podman`; `macos-user` lives in `paths.NativeRuntimes` and is *deliberately never probed*, so
-> it is reachable only by naming it ([`macos-no-vm-direction.md`](../reference/macos-no-vm-direction.md)).
-> Everything in this section compares an opt-in yolo backend against Safehouse's only mode.
+> **Historical note on default status:** at the 2026-09-18 reading, `macos-user` was opt-in and
+> never auto-probed ([`macos-no-vm-direction.md`](../reference/macos-no-vm-direction.md)). As of
+> 2026-12-16 ([OQ-SU4](../reference/named-setups.md#OQ-SU4)), `setup.Default("darwin")` in
+> [`internal/setup/builtins.go`](../../internal/setup/builtins.go) returns `seatbelt-self` (on
+> the `macos-user` backend) as the shipped macOS default by OS name with no probing.
 
 ### 3.1 The base posture is inverted
 
-| | Safehouse | yolo `macos-user` |
+*Historical 2026-09-18 snapshot (superseded by `a84a18ca3` on 2026-10-22 and [SU-R4](../reference/named-setups.md#SU-R4) on 2026-11-03):* the table below compares Safehouse against yolo's original `(allow default)` `SeatbeltProfile`. On the current tree, `BuildRunPlanWithStages` in [`internal/macosuser/runplan.go`](../../internal/macosuser/runplan.go) emits `DenyDefaultProfile` (`(deny default)`) for both `seatbelt-self` and `seatbelt-yolo-account`, and `accountModeProblems` rejects any account-mode plan containing `(allow default)` or missing `(deny default)`.
+
+| | Safehouse | yolo `macos-user` (2026-09-18 `SeatbeltProfile`, pre-[SU-R4](../reference/named-setups.md#SU-R4)) |
 | :--- | :--- | :--- |
-| Base | `(deny default)` | `(allow default)` |
+| Base | `(deny default)` | `(allow default)` (now `(deny default)` in `DenyDefaultProfile`) |
 | Shape | deny-all, then ~2,900 lines of enumerated allows | allow-all, then a short list of targeted denies, each carrying a `#seatbelt-test-id:` that a runtime case proves |
 | File **write** | denied by the base; granted per path | `(deny file-write* (subpath "/"))` then a 7-entry allowlist |
 | File **read** | denied by the base; granted per path | **allowed by default**, minus the denies named in the rows below |
-| Network | `(allow network-outbound (remote ip))` — open, deliberately | no directive at all — open |
-| `process-exec` | `(allow process-exec)` — explicit | no directive — open |
-| `mach-lookup` | **enumerated allowlist of 16 global names** | no directive — open |
-| Cross-process argv/env | **denied**: `(deny sysctl-read (sysctl-name-regex #"procargs"))` + `(deny process-info-pidinfo)`, re-allowed only for `(target same-sandbox)` | **denied, since `474f68a0`** — the same three directives, appended AFTER the `(allow process-info*)` this column used to report, because last-match-wins |
-| `file-ioctl` | restricted to tty/pty devices by literal and regex | **restricted, since `474f68a0`** — the same shape, four tty/pty patterns |
+| Network | `(allow network-outbound (remote ip))` (open, deliberately) | no directive at all (open) |
+| `process-exec` | `(allow process-exec)` (explicit) | no directive (open) |
+| `mach-lookup` | **enumerated allowlist of 16 global names** | no directive (open) |
+| Cross-process argv/env | **denied**: `(deny sysctl-read (sysctl-name-regex #"procargs"))` + `(deny process-info-pidinfo)`, re-allowed only for `(target same-sandbox)` | **denied, since `da0179586`**: the same three directives, appended AFTER the `(allow process-info*)` this column used to report, because last-match-wins |
+| `file-ioctl` | restricted to tty/pty devices by literal and regex | **restricted, since `da0179586`**: the same shape, four tty/pty patterns |
 | `sysctl-write` | denied by the base | open |
 
 **The honest summary of ours:** yolo's `macos-user` profile is a **write-confinement profile
@@ -190,7 +204,7 @@ So the two tools deny the *host user's* secrets by different means and reach dif
 | `~/.ssh/config`, `~/.ssh/known_hosts` | **granted read**, by `50-integrations-core/git.sb` | denied |
 | `~/.config/gh` (GitHub token) | **granted read *and write***, by `50-integrations-core/scm-clis.sb`, always on | denied |
 | `~/.aws`, `~/.config/gcloud` | denied unless `--enable=cloud-credentials` | denied |
-| macOS Keychain | denied unless `--enable=keychain` or a profile requires it | `/Library/Keychains` denied; `/System/Library/Keychains` is **not** denied and `security` is not blocked from exec |
+| macOS Keychain | denied unless `--enable=keychain` or a profile requires it | `/Library/Keychains` and `/System/Library/Keychains` are both denied (since `da0179586` in `SeatbeltProfile` and in `DenyDefaultProfile`); `security` is not blocked from exec |
 | The agent's own credential store | **is yours** — `~/.claude`, `~/.codex` are the real ones | a fresh store in a different account |
 
 That `~/.config/gh` row is the single sharpest mechanical difference in the whole comparison.
@@ -348,16 +362,18 @@ That provenance discipline is **better than what this repo asks of itself** and 
 naming: analysis date, pinned commit, explicit inference marking, and the evidence list. It is
 a genuinely good format.
 
-**yolo declares data.** The same knowledge lives in `packs/<agent>/pack.json` as typed
+**yolo declares data.** The same knowledge lives in `packs/<agent>/pack.toml` (all 37 shipped
+packs under `packs/` use `pack.toml`; legacy `pack.json` is still read by the loader) as typed
 contributions that the boot path renders. The real field names, since they matter for any
 proposal built on them:
 
-- kinds: `program`, `skills`, `briefing`, `files`, `config`, `config-overlay`, `state`,
-  `reads-host`, `mount`, `env`, `hook`, `autonomy`, `profile`, `provider`, `loophole`,
-  `service`, `blocked-tool`, `requires`
+- closed contribution kinds: `packdecl.KnownKinds()` in
+  [`internal/packdecl/kinds.go`](../../internal/packdecl/kinds.go) currently defines 26 kinds
+  (audited 2026-12-16; the 2026-09-18 snapshot had 18 kinds, and `requires` and `launch` have
+  since been removed, with `requires` replaced by a `[[program]]` table with no `via` recipe)
 - a config surface carries `agent`, `name`, `path`, `codec`, `mode`, `defaults`, `managed`,
-  and **`readsHost`** — a boolean on a surface, spelled exactly that way, used by exactly two
-  shipped packs ([`packs/claude/pack.toml`](../../packs/claude/pack.toml) and
+  and **`readsHost`** (a boolean on a surface, spelled exactly that way, used by two shipped
+  packs: [`packs/claude/pack.toml`](../../packs/claude/pack.toml) and
   [`packs/pi/pack.toml`](../../packs/pi/pack.toml))
 
 > [!WARNING]
@@ -371,7 +387,7 @@ proposal built on them:
 
 | | Safehouse prose | yolo declarations |
 | :--- | :--- | :--- |
-| Auditable by a human with no tooling | **Yes** | Poorly — a reader must know 18 kinds |
+| Auditable by a human with no tooling | **Yes** | Poorly: a reader must know the 26 kinds in `packdecl.KnownKinds()` |
 | Portable to another tool | **Yes** — it is just facts about the agent | No — it is yolo's schema |
 | Covers *why*, and what the agent does at runtime | **Yes** — network endpoints, telemetry, hooks, attack surface | No — only what yolo provisions |
 | Cannot drift from what runs | No — it is a separate artifact | **Yes** — it *is* what runs |
@@ -611,12 +627,14 @@ summary behind `cli_policy_explain`, and the rendered policy goes to a temp file
 `cmd_cleanup_rendered_policy` deletes afterwards unless `--output=PATH` was given. So by default
 a Safehouse run leaves **no record of what was granted**.
 
-yolo is right here, and it is not a close call — but yolo does not fully live up to it on the
-backend under comparison: `macos-user` prints the Seatbelt profile under `--dry-run`
-(`section("Seatbelt profile", plan.Seatbelt)`) and, on a real launch, prints one line —
-*"Setting up the sandbox (Seatbelt profile + bootstrap)"* — without the profile or even its
-path. The profile is installed root-owned at mode `0444` and is readable after the fact, which
-is better than a deleted temp file, but the launch does not say where.
+yolo is right here, and it is not a close call. At the 2026-09-18 reading, `macos-user` did
+not yet live up to it on a real launch, printing only *"Setting up the sandbox (Seatbelt
+profile + bootstrap)"* without the profile or its path. That gap closed in
+[§8.3](#83-disclose-the-profile-on-a-real-launch--small-cost-clear-ruling-behind-it)
+(`29b5bba6f`, 2026-11-12): `orchestrator.go` now prints `seatbeltDisclosure`
+(`sandbox: Seatbelt profile <path> (<posture>, <n> lines)`, plus the full profile under
+`--verbose`) on every live launch, teed to `<workspace>/.yolo/logs/launch.log`, and writes the
+profile as the host user at mode `0444` (`deps.WriteHostFile`), removing it on teardown.
 
 **C. Who the durable artifact belongs to.** Safehouse's Policy Builder and
 `llm-instructions.txt` both aim at a self-contained `.sb` the user keeps, and their `dist/` is
@@ -654,7 +672,7 @@ Ordered by value-to-cost. Each names the seam it lands on.
 
 ### 8.1 A policy-assertion suite for `macos-user` — **highest value, moderate cost**
 
-> **SHIPPED 2026-09-18** (`7cb98e3f`). `integration/macosuserseatbelt_test.go` runs 15 cases over
+> **SHIPPED 2026-09-18** (`1a325a020`). `integration/macosuserseatbelt_test.go` runs 15 cases over
 > 11 rules under a real `sandbox-exec`, each paired with a bare control so a refusal is
 > attributed to the policy rather than to a missing file, and a registry pins every
 > `#seatbelt-test-id:` to its proving cases or to a written reason none can exist — enforced in
@@ -688,7 +706,7 @@ greppable from the other. In our tree the natural spelling is a comment beside t
 
 ### 8.2 Tighten the profile toward deny-default — **highest ceiling, highest cost**
 
-> **The three incremental denies SHIPPED 2026-09-18** (`474f68a0`) — items 1, 2 and 3 below,
+> **The three incremental denies SHIPPED 2026-09-18** (`da0179586`): items 1, 2 and 3 below,
 > appended at the END of the profile, which is the whole risk: `(allow process-info*)` includes
 > pidinfo and has always been last, so both new denies are inert anywhere above it. The base
 > stays `(allow default)`; the full inversion is still [OQ-AS1](#OQ-AS1) and is untouched.
@@ -732,9 +750,9 @@ pinned by `seatbelt_readonly_test.go`.
 > the deny is belt and braces and `user` is what needs fixing.
 
 ⚠ **Both preconditions of [OQ-AS1](#OQ-AS1)'s leaning are now met, and that does not rule it** (2026-09-24):
-the incremental denies shipped (`474f68a0`), and [§8.1](#81-a-policy-assertion-suite-for-macos-user--highest-value-moderate-cost)'s suite exists and runs green on the
-`macos-user` CI job. What is left is the question itself — how much this backend is meant to
-promise.
+the incremental denies shipped (`da0179586`), and [§8.1](#81-a-policy-assertion-suite-for-macos-user--highest-value-moderate-cost)'s suite exists and runs green on the
+`macos-user` CI job. What is left is the question itself: how much this backend is meant to
+promise. (Later resolved by `a84a18ca3` and [SU-R4](../reference/named-setups.md#SU-R4).)
 
 ### 8.3 Disclose the profile on a real launch — **small cost, clear ruling behind it**
 
@@ -747,9 +765,10 @@ on this backend — it is the macos-user analogue of the pack read/exec banners 
 written about — and it is the one thing a launch does not name.
 
 **The seam.** `orchestrator.go`'s launch stream, beside the existing
-*"Setting up the sandbox"* line; the stream already tees to `<workspace>/.yolo/launch.log`.
+*"Setting up the sandbox"* line; the stream already tees to `<workspace>/.yolo/logs/launch.log`.
 
-**Built 2026-11-12.** Every live launch prints one line after *"Setting up the sandbox"*:
+**Built 2026-11-12 (`29b5bba6f`); witnessed manually on macOS 2026-12-11.** Every live launch
+prints one line after *"Setting up the sandbox"*:
 `sandbox: Seatbelt profile <path> (<posture>, <n> lines)`, the posture being `deny-default` or
 `allow-default with targeted denies`, followed by a dim pointer to `--verbose`. Under `--verbose`
 (`YOLO_VERBOSE`) the line is followed by the whole profile. Both are markup-escaped, so an SBPL
@@ -757,11 +776,23 @@ bracket is printed as written. `seatbeltDisclosure` in
 [`orchestrator.go`](../../internal/macosuser/orchestrator.go);
 [`seatbeltdisclosure_test.go`](../../internal/macosuser/seatbeltdisclosure_test.go) drives it through
 `RunMacosUser`, asserting the line names the profile file the launch writes and that the profile
-body appears only under `--verbose`. Not yet seen on a Mac.
+body appears only under `--verbose`. `44158028b` added the live-launch integration test
+`TestMacosUserSeatbeltDisclosure` in
+[`integration/macosuserseatbeltdisclosure_test.go`](../../integration/macosuserseatbeltdisclosure_test.go).
+**Witnessed manually on hardware 2026-12-11** (`38c45034d`,
+[`2026-12-11-mac-witnesses.md`](../lab-reports/2026-12-11-mac-witnesses.md)): on macOS 26.5
+(darwin/arm64) at `0d981ae14` under `seatbelt-self`, `yolo -- true` printed the one-line
+disclosure to both stdout and `<workspace>/.yolo/logs/launch.log`, and under `--verbose` ended
+with `follows:` and printed the full profile from `(version 1)` with bracketed section comments
+unmangled (also observed under `seatbelt-yolo-account` on 2026-12-16 at `cd75d09d9` in
+[`w-uh10-c.txt`](../lab-reports/2026-12-16-mac-v023-witnesses/w-uh10-c.txt)). Running the
+automated `TestMacosUserSeatbeltDisclosure` test itself on a Mac runner under
+`YOLO_TEST_MACOS_USER=1` remains tracked as Task `t2` in
+[`agent-safehouse-plan.md`](agent-safehouse-plan.md#task-t2-run-macos-seatbelt-profile-disclosure-witness-and-record-verification).
 
 ### 8.4 Pin the agent launch argv — **tiny cost, real bug class**
 
-> **SHIPPED 2026-09-18** (`ba340c7f`). `PlanInvariants` now requires
+> **SHIPPED 2026-09-18** (`33a6a2aff`). `PlanInvariants` now requires
 > `sandbox-exec -f <this session's profile>` on the agent's own `LaunchArgv`, consecutively, and
 > deleting those words from `LaunchArgv` turns a named test red — mutation-verified on Linux.
 
@@ -927,9 +958,10 @@ Re-check these before quoting them; everything here moved within the last six mo
   window in which Safehouse's docs were written.
 - **`sandbox-exec` itself.** Apple-deprecated; yolo's own CI comment declines to pin the macOS
   runner image partly for this reason. Both projects' entire macOS story rests on it.
-- **yolo's `macos-user` default status.** Opt-in today; the direction is for it to become the
-  macOS default, which would make everything in [§3](#3-mechanism--the-two-seatbelt-profiles-side-by-side)
-  apply to the shipped path rather than an opt-in one.
+- **yolo's `macos-user` default status.** Opt-in at the 2026-09-18 reading; on 2026-12-16 the
+  owner flipped `setup.Default("darwin")` to `seatbelt-self` ([OQ-SU4](../reference/named-setups.md#OQ-SU4)),
+  so [§3](#3-mechanism--the-two-seatbelt-profiles-side-by-side) now applies to the shipped macOS
+  default.
 
 ---
 
@@ -937,22 +969,28 @@ Re-check these before quoting them; everything here moved within the last six mo
 
 1. <a id="OQ-AS1"></a>✅ **OQ-AS1: How far should `macos-user`'s Seatbelt profile move toward deny-default?**
 
-   **Overtaken, 2026-10-29.** The run-as-you (self-mode) profile has been `(deny default)` since
-   `a84a18ca3` (2026-10-22), adapted from Safehouse's layered profiles with their attribution in
-   its header (`denyDefaultHeader`, [`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go)).
-   This comparison predates it, so its "theirs is decisively tighter" verdict describes the old
-   `(allow default)` self profile. **Ruled 2026-10-29:** account mode keeps `(allow default)`; its
-   boundary is the separate `_yolojail` account, not the profile (*"yes, allow by default for separate
-   account mode. not relitigating that."*).
+   **Overtaken, 2026-10-29; superseded by [SU-R4](../reference/named-setups.md#SU-R4), 2026-11-03.**
+   The run-as-you (self-mode) profile has been `(deny default)` since `a84a18ca3` (2026-10-22),
+   adapted from Safehouse's layered profiles with their attribution in its header
+   (`denyDefaultHeader`, [`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go)). This
+   comparison predates it, so its "theirs is decisively tighter" verdict describes the old
+   `(allow default)` self profile. **Ruled by the owner on 2026-10-29:** account mode initially
+   kept `(allow default)` (*"yes, allow by default for separate account mode. not relitigating
+   that."*). **Superseded by the owner on 2026-11-03 ([SU-R4](../reference/named-setups.md#SU-R4)):**
+   allow-by-default was dropped altogether (*"ok, so drop default allow, and if someone wants they
+   can just turn seatbelt off totally and use the yolo-account"*); both `seatbelt-self` and
+   `seatbelt-yolo-account` now generate `DenyDefaultProfile` (`(deny default)`), and
+   `accountModeProblems` in [`internal/macosuser/runplan.go`](../../internal/macosuser/runplan.go)
+   rejects any account-mode plan containing `(allow default)`.
 
 2. <a id="OQ-AS2"></a>✅ **OQ-AS2: Does yolo want a published per-agent investigation series at all?**
 
-   **Ruled 2026-10-29: no, not yet** (*"no agent investigations yet."*). The pack manifests stay the
-   record of what each agent touches.
+   **Ruled by the owner on 2026-10-29: no, not yet** (*"no agent investigations yet."*). The pack
+   manifests stay the record of what each agent touches.
 
 3. <a id="OQ-AS3"></a>✅ **OQ-AS3: Should `mounts` and `env_sources` become user-scope-only?**
 
-   **Ruled 2026-10-29:** *"env sources in a workspace should not be able to specify outside the
+   **Ruled by the owner on 2026-10-29:** *"env sources in a workspace should not be able to specify outside the
    workspace, no. read only mounts are there by design."* A workspace config's `env_sources` file
    entry must resolve inside the workspace, and a path outside it is refused, naming user config
    as the place for it. Read-only `mounts` stay allowed from a workspace config, by design.
