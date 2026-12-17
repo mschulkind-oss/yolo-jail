@@ -72,7 +72,9 @@ var startupLog = provision.StartupLog(jailWorkspace)
 // bytes — a change here is legible as a golden diff, and is only a contract to the extent
 // the golden is re-blessed deliberately.
 const miseActivate = `. "$HOME/.config/yolo-user-env.sh" 2>/dev/null; ` +
-	`eval "$(mise env -s bash)" 2>/dev/null; export PATH="$HOME/.yolo/bin/block:$PATH"`
+	`eval "$(mise env -s bash)" 2>/dev/null; ` +
+	`_yolo_p=""; IFS=:; for _yolo_d in $PATH; do case "$_yolo_d" in "$HOME/.yolo/bin/block"|"$HOME/.yolo/bin/live"|"$HOME/.yolo/bin/launch") ;; *) _yolo_p="${_yolo_p:+$_yolo_p:}$_yolo_d" ;; esac; done; unset IFS _yolo_d; ` +
+	`export PATH="$HOME/.yolo/bin/block:$HOME/.yolo/bin/live:$HOME/.yolo/bin/launch${_yolo_p:+:$_yolo_p}"; unset _yolo_p`
 
 // provisionScript wraps setupScript with the tee-to-log + PROVISIONING FAILED
 // banner + continue/abort prompt. The wrapper is provision.Script, shared with the

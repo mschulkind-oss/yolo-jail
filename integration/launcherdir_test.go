@@ -88,17 +88,28 @@ func TestGeneratedDirsAreSplitWritableAndCorrectlyOrdered(t *testing.T) {
 	if launcherIdx < 0 {
 		t.Fatalf("the launcher dir is missing from PATH: %v", dirs)
 	}
-	// EVERYTHING AHEAD OF THE LAUNCH DIR MUST BE A BLOCKER DIR — not "index 1", because the
-	// blocker dir legitimately appears TWICE in a real jail. `internal/cli/run`'s
-	// miseActivate re-prepends "$HOME/.yolo/bin/block:$PATH" after `mise env -s bash`, so
-	// that mise's own insertions can never get in front of the blockers. That duplicate is
-	// deliberate and predates B2 (measured in the outer jail on the pre-B2 image, where the
-	// PATH also began block:block:...), so the assertion is the RULE rather than a position.
+	// EVERYTHING AHEAD OF THE LAUNCH DIR MUST BE A BLOCKER DIR OR THE LIVE-PROGRAMS ANCHOR — not
+	// "index 1". The blocker dir appears EXACTLY ONCE: miseActivate (internal/cli/run/command.go)
+	// normalizes the head to block, live, launch after `mise env -s bash`, so mise's own insertions
+	// can never get in front of the anchors and a duplicate would be a regression. The live anchor
+	// sits between block and launch (LPU-D4): a live-upgraded binary must shadow the startup
+	// launcher, so nothing else may precede launch.
+	blockCount := 0
 	for i := 0; i < launcherIdx; i++ {
-		if dirs[i] != "/home/agent/.yolo/bin/block" {
-			t.Errorf("only blocker dirs may precede the launcher dir; %q is at index %d "+
+		switch dirs[i] {
+		case "/home/agent/.yolo/bin/block":
+			blockCount++
+		case "/home/agent/.yolo/bin/live":
+		default:
+			t.Errorf("only blocker and live dirs may precede the launcher dir; %q is at index %d "+
 				"in %v", dirs[i], i, dirs)
 		}
+	}
+	if blockCount != 1 {
+		t.Errorf("the blocker dir must appear exactly once before the launcher dir, got %d: %v", blockCount, dirs)
+	}
+	if liveIdx := idx("/home/agent/.yolo/bin/live"); liveIdx >= 0 && liveIdx != 1 {
+		t.Errorf("the live dir must directly follow the blocker dir, got index %d: %v", liveIdx, dirs)
 	}
 	// AHEAD of every install prefix (B2). A launcher ordered after what it installs into is
 	// unreachable from its own second invocation onward, which is why the update it carries
