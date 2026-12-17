@@ -16,6 +16,21 @@ design-audit:
 
 # Backlog — the one implementable list
 
+## Live `yolo pack upgrade` for companion `files` surfaces
+
+Discovered on 2026-12-17 when live-upgrading `mschulkind-oss/tillr` via `yolo pack upgrade tillr`:
+
+- Today `yolo pack upgrade` is binary-only (`LPU-D2`, `internal/cli/packupgrade.go`): it atomically
+  swaps `[[program]]` binaries inside `~/.yolo/bin/live/` while non-binary `files` surfaces (such as
+  `~/.local/share/tillr`) remain `:ro` bind-mounted to the old staged pack tree from launch time.
+- When a pack's upgraded binaries validate a version/hash of its companion `files` (like
+  `tillr-drain`'s `support-revision` check), a binary-only live swap leaves the running jail broken
+  until `yolo stop && yolo`.
+- Extend `yolo pack upgrade` to live-swap companion read-only pack `files` trees (for example via a
+  generation symlink inside a live mount anchor, matching `~/.yolo/bin/live`), or at minimum detect
+  when a pack's non-binary `files` changed alongside its `[[program]]` binaries and refuse/warn
+  before stranding the running jail half-upgraded.
+
 ## First-adoption import of dropped `in_full` entries
 
 Per owner direction following [`OQ-CO16`](../reference/config-ownership.md#OQ-CO16) (2026-12-08):
