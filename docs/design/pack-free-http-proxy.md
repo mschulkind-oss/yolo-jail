@@ -3,7 +3,7 @@ title: "Pack-free, workspace-scoped HTTP auth proxies in user config"
 date: 2026-12-17
 status: accepted
 stage: DECIDED
-next: "Complete remaining parity, gate-test, integration-test, and reference-doc tasks in pack-free-http-proxy-plan.md"
+next: "Execute accepted Tasks t1–t4 in pack-free-http-proxy-plan.md; graduate to BUILT only after their evidence lands"
 tags: [design, loopholes, http-proxy, config, workspace-scoping]
 summary: "Let users declare workspace-scoped [http_proxy.<name>] entries directly in ~/.config/yolo-jail/config.toml, reusing internal/httpauthproxy/ and its host-fenced token boundary without authoring a custom pack."
 vantage:
@@ -192,17 +192,17 @@ Pack-free HTTP proxies ride on each backend's host-service loopback-TLS admissio
 
 ## Queue hand-off
 
-### Route pack-free HTTP proxy design into build items
+### Build hand-off: execute the accepted implementation plan
 
-Users who want to expose a single authenticated local or remote HTTP service (such as LiteLLM `/v1/audio/speech`) to one workspace currently have to scaffold a custom pack with `pack.toml`, `loophole.toml`, and a `packs` entry. Because the workspace scoping model and TOML namespace require owner rulings on [OQ-PFHP1](#OQ-PFHP1) and [OQ-PFHP2](#OQ-PFHP2), this design-seat item waits on those two open questions, then folds the owner's answers into this design document, updates the companion implementation plan, and cuts the settled build items.
+This document is **settled at `stage: DECIDED`**. [`OQ-PFHP1`](#OQ-PFHP1) and [`OQ-PFHP2`](#OQ-PFHP2) are owner-ruled, the normative config and trust boundaries are recorded in [§2](#2-settled-shape), and the remaining work is fully specified in the accepted [companion implementation plan](pack-free-http-proxy-plan.md). No build task should reopen the namespace or workspace-admission decisions; a changed requirement needs a new owner ruling or an explicit design amendment.
 
 - **Outcomes:**
-  - Fold the owner's rulings on workspace scoping and TOML namespace into the normative design and Decision Ledger.
-  - Complete the companion implementation plan against the current repository tree and remove all open questions.
-  - Declare the bounded build items for config parsing, validation, launch wiring, env export, and tests.
+  - Execute plan Tasks `t1`–`t4`: Apple Container parity, launch-gate and CLI call-site tests, real-jail integration witnesses, and evergreen reference docs.
+  - Preserve the landed `PFHP-D1`–`PFHP-D6` core seam rather than rebuilding proxy validation, token custody, or runtime transport.
+  - Advance this document and its plan to `stage: BUILT` only after the four task criteria pass and their commit/test evidence is recorded.
 - **Agent Details:**
   - **Ref:** [`docs/design/pack-free-http-proxy.md`](pack-free-http-proxy.md), [`docs/design/pack-free-http-proxy-plan.md`](pack-free-http-proxy-plan.md), [`docs/intake/item-idea-fc49db877b.txt`](../intake/item-idea-fc49db877b.txt).
-  - **Where:** `docs/design/pack-free-http-proxy.md`, `docs/design/pack-free-http-proxy-plan.md`, `docs/plans/roadmap.md`.
-  - **Verify:** `uvx vantage-check check --strict docs/design/pack-free-http-proxy.md docs/design/pack-free-http-proxy-plan.md docs/plans/roadmap.md` and `uvx vantage-check index` report zero errors and zero open questions on `pack-free-http-proxy.md`.
+  - **Where:** remaining task scopes are fixed by [`pack-free-http-proxy-plan.md`](pack-free-http-proxy-plan.md); graduation updates this design and that plan.
+  - **Verify:** `uvx vantage-check check --strict docs/design/pack-free-http-proxy.md docs/design/pack-free-http-proxy-plan.md docs/plans/roadmap.md`, then confirm `uvx vantage-check index` lists `pack-free-http-proxy.md` under **Ready to build** with no open question attached.
 
 
