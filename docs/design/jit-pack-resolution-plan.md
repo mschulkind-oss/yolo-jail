@@ -35,7 +35,7 @@ These locations surfaced during the design audit and should be re-checked by the
    - `internal/config/missingpackfetch.go` — `EnableMissingPackFetch`, `fetchMissingPackNow`, `!brokerlock.Held()` guard, `missingFetchMu` singleflight, and line 121/142 wording.
    - `internal/config/vanishedlocalpack.go` (`UserScopeSelectedPacksWithNotes`, `UserScopeSelectedPacksWithNotesScoped`) and `internal/config/readablebrokerselection.go` (`readableBrokerSelection`, line 92).
    - `internal/config/userselectiongap.go` (line 28).
-   - Verify composition with [`broker-selection-resilience.md`](broker-selection-resilience.md) (`BSR-D1`–`BSR-D5`, [`OQ-BSR1`](broker-selection-resilience.md#OQ-BSR1)) once its tasks land.
+   - Verify composition with [`git-broker.md`](../reference/git-broker.md#broker-selection-resilience-bsr) (`BSR-D1`–`BSR-D5`, [`OQ-BSR1`](../reference/git-broker.md#OQ-BSR1)) once its tasks land.
    - Broker call sites to pin with regression tests: `internal/gitbroker/policy.go:159`, `internal/ghbroker/workingset.go:75`, `internal/brokercore/timed.go:16`, `internal/callbroker/authority.go:112`, `internal/callbroker/context.go:205`, `internal/callbroker/snapshot_reader.go:94`, `internal/cli/approvesources.go:34`, `internal/cli/approve.go:408`.
 3. **Non-launch host CLI verbs (`internal/cli/`, `internal/cli/run/`, `internal/cli/check/`):**
    - `internal/cli/run/liveapply.go:142` (`yolo config apply`) — ensure JIT pack resolution runs before `loadAndValidateConfig()` on the host.
