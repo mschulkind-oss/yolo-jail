@@ -452,6 +452,10 @@ func validateCallBrokerCells(source string, b *loopholedecl.CallBroker, user, ws
 			add(errs, "config.requests."+source+": working_set."+cell.Name+" is less permissive than all."+cell.Name+". Keep working_set at least as permissive as all, or narrow all.")
 		}
 		for _, table := range []string{"working_set", "all"} {
+			// working_set.<cell> is not advised when all.<cell> is requested too: the all advice covers it.
+			if table == "working_set" && values["all"] == "true" {
+				continue
+			}
 			if values[table] == "true" && !allowed(table, cell.Name) && !(table == "working_set" && allowed("all", cell.Name)) {
 				add(warns, "config.requests."+source+"."+table+"."+cell.Name+": your config does not allow this request, so it will not take effect. Allow it on the host with `yolo allow "+source+" on_request "+table+"."+cell.Name+"`, or remove the request.")
 			}

@@ -287,3 +287,40 @@ func TestGitHubCellsReviewRequestedTableLowersAndRespectsCeiling(t *testing.T) {
 		t.Fatalf("unallowed review_requested.approve_prs should not be granted: %v", grants)
 	}
 }
+
+// Requesting both working_set.<cell> and all.<cell> above the ceiling advises only all.<cell>:
+// the gate, yolo check and yolo config apply all print the same minimal allow commands.
+func TestGitHubCellsWorkingSetOmittedWhenAllIsAdvised(t *testing.T) {
+	user := "packs = [\"github\"]\n[allow.github]\nalways = [\"read\"]\n"
+	project := "[requests.github.working_set]\napprove_prs = true\nmerge_prs = true\n[requests.github.all]\napprove_prs = true\nmerge_prs = true\n"
+	check := githubCellsCheck(t, user, project, "")
+	if check.Fatal != nil {
+		t.Fatalf("outside ceiling should skip, not fail: %v", check.Fatal)
+	}
+	var caps []string
+	for _, s := range brokeredSkippedRequests(check.ReadableInput.Requests) {
+		caps = append(caps, s.Capability)
+	}
+	if strings.Join(caps, ",") != "all.approve_prs,all.merge_prs" {
+		t.Fatalf("skipped capabilities = %v, want only all.approve_prs,all.merge_prs", caps)
+	}
+	for _, w := range BrokeredSkippedWarnings(check) {
+		if strings.Contains(w, "working_set.") {
+			t.Fatalf("warning advises working_set beside all:\n%s", w)
+		}
+	}
+}
+
+// Requesting working_set alone above the ceiling still advises working_set.
+func TestGitHubCellsWorkingSetAloneStillAdvised(t *testing.T) {
+	user := "packs = [\"github\"]\n[allow.github]\nalways = [\"read\"]\n"
+	project := "[requests.github.working_set]\napprove_prs = true\n"
+	check := githubCellsCheck(t, user, project, "")
+	var caps []string
+	for _, s := range brokeredSkippedRequests(check.ReadableInput.Requests) {
+		caps = append(caps, s.Capability)
+	}
+	if strings.Join(caps, ",") != "working_set.approve_prs" {
+		t.Fatalf("skipped capabilities = %v, want working_set.approve_prs", caps)
+	}
+}

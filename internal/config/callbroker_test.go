@@ -163,3 +163,25 @@ func TestCallBrokerDisclosureNamesTheJoinResource(t *testing.T) {
 		t.Fatalf("unpinned join disclosed a resource: %s", joined)
 	}
 }
+
+// Requesting working_set.<cell> and all.<cell> both, with neither allowed, advises only the
+// all.<cell> line: allowing all covers working_set (GW-D44). Requesting working_set alone still
+// advises working_set.
+func TestUnallowedWorkingSetIsNotAdvisedBesideAllForTheSameCell(t *testing.T) {
+	decl := callBrokerCellFixture(t)
+	user := testConfigMap(t, `{"allow":{"local-tasks":{"always":[]}}}`)
+
+	both := testConfigMap(t, `{"requests":{"local-tasks":{"working_set":{"rerun_workflows":true},"all":{"rerun_workflows":true}}}}`)
+	var errs, warns []string
+	validateCallBrokerCells("local-tasks", decl, user, both, &errs, &warns)
+	if len(errs) != 0 || len(warns) != 1 || !strings.Contains(warns[0], "all.rerun_workflows") || strings.Contains(warns[0], "working_set.rerun_workflows") {
+		t.Fatalf("both requested: errs=%v warns=%v, want one warning naming only all.rerun_workflows", errs, warns)
+	}
+
+	alone := testConfigMap(t, `{"requests":{"local-tasks":{"working_set":{"rerun_workflows":true}}}}`)
+	errs, warns = nil, nil
+	validateCallBrokerCells("local-tasks", decl, user, alone, &errs, &warns)
+	if len(errs) != 0 || len(warns) != 1 || !strings.Contains(warns[0], "working_set.rerun_workflows") {
+		t.Fatalf("working_set alone: errs=%v warns=%v, want one warning naming working_set.rerun_workflows", errs, warns)
+	}
+}

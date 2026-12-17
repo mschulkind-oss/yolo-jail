@@ -135,6 +135,26 @@ func brokeredSkippedRequests(requests []ReadableRequestResult) []BrokeredSkipped
 		out = append(out, BrokeredSkippedRequest{Source: source, Capability: r.Capability, Values: values,
 			Table: r.Table, Repository: r.Repository, UserRepository: r.UserRepository})
 	}
+	return dropWorkingSetCoveredByAll(out)
+}
+
+// dropWorkingSetCoveredByAll removes a `working_set.<cell>` skip when `all.<cell>` of the same source
+// (and named table) is skipped too: allowing all.<cell> covers working_set.<cell> (GW-D44), so the
+// minimum advice names only all.<cell>.
+func dropWorkingSetCoveredByAll(skipped []BrokeredSkippedRequest) []BrokeredSkippedRequest {
+	covered := map[string]bool{}
+	for _, s := range skipped {
+		if table, cell, _ := strings.Cut(s.Capability, "."); table == "all" {
+			covered[s.sourceName()+"\x00"+cell] = true
+		}
+	}
+	var out []BrokeredSkippedRequest
+	for _, s := range skipped {
+		if table, cell, _ := strings.Cut(s.Capability, "."); table == "working_set" && covered[s.sourceName()+"\x00"+cell] {
+			continue
+		}
+		out = append(out, s)
+	}
 	return out
 }
 
