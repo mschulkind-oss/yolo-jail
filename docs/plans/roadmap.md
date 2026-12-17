@@ -86,7 +86,7 @@ isolation, and zero-restart live operation.
      landed; finish `yolo auth logout` (`t1`), `yolo allow`/`yolo request auth_services` + workspace
      approval-gate persistence (`t2`), `pack-brokers-http` `source = "auth_service"` (`t3`),
      [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off migration for existing
-     `mcp_servers.<name>.sign_in = "once"` servers (`t4`), and live grant-file revocation + non-header
+     `mcp_servers.<name>.sign_in = "once"` servers (`t4`), and live grant revocation + non-header
      MCP backend fallback (`t5`).
    - **Fine-grained per-workspace external-tool filtering**: per-workspace allow/ask/deny rules for
      external MCP tools and writes on top of [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off service grants. Designed in [`external-tool-filtering.md`](../design/external-tool-filtering.md); owner rulings [OQ-EF1](../design/external-tool-filtering.md#OQ-EF1) through [OQ-EF5](../design/external-tool-filtering.md#OQ-EF5) are pending.
