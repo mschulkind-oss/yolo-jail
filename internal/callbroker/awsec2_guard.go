@@ -109,7 +109,7 @@ func (h *CLIHandler) runProgramWithFences(ctx context.Context, call Classificati
 	fencedCtx := withAWSEC2Fence(ctx, fence)
 	preflight := func(pctx context.Context, argv []string) ([]byte, []byte, int, error) {
 		// Pre-flight describe calls must never stream to the jail's response writer.
-		cleanCtx := withStreamExecution(pctx, nil)
+		cleanCtx := withoutStreamExecution(pctx)
 		const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 		res, runErr := h.program.run(cleanCtx, Classification{Argv: argv, StdinSHA256: emptySHA256}, nil)
 		if runErr != nil {

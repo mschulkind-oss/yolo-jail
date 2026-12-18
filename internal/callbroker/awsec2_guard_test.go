@@ -2,6 +2,7 @@ package callbroker
 
 import (
 	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 )
 
 // TestRunProgramWithFencesPinsAWSEC2CallSite exercises the host-side EC2/SSM fence
@@ -197,5 +199,90 @@ func TestSelectedWriteTableMatchesJoinedEC2InstanceForSSMStartSession(t *testing
 	}
 	if got := selectedWriteTable(foreign, entries, ws, "aws", now); got != "all" {
 		t.Fatalf("non-working-set instance selectedWriteTable = %q, want all", got)
+	}
+}
+
+func TestAWSEC2PreflightNeverStreamsToJailStdout(t *testing.T) {
+	dir := t.TempDir()
+	awsBin := filepath.Join(dir, "aws")
+	script := `#!/bin/sh
+if [ "$1" = "ec2" ] && [ "$2" = "describe-instances" ]; then
+  echo '{"Reservations":[{"Instances":[{"InstanceId":"i-05d08516bd8339297","State":{"Name":"running"},"Tags":[{"Key":"owner","Value":"wharf-ci-test"}]}]}]}'
+  exit 0
+fi
+printf 'SSH-2.0-OpenSSH_9.6\r\n'
+`
+	if err := os.WriteFile(awsBin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prog, err := pinCLI(awsBin, []string{"PATH"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientConn, serverConn := net.Pipe()
+	defer clientConn.Close()
+	defer serverConn.Close()
+	var streamedOut []byte
+	var sawStreamStdinControl bool
+	se := &streamExecution{
+		execCtx: context.Background(),
+		conn:    serverConn,
+		control: func(b []byte) error {
+			if strings.Contains(string(b), `"stream_stdin":true`) {
+				sawStreamStdinControl = true
+				if len(streamedOut) != 0 {
+					t.Errorf("stdout already had %d bytes before stream_stdin control frame: %q", len(streamedOut), string(streamedOut))
+				}
+				// Client signals clean stdin EOF (zero-length StreamStdin frame) once bidirectional streaming is ready.
+				go func() {
+					_, _ = frameproto.WriteFrame(clientConn, frameproto.StreamStdin, nil)
+				}()
+			}
+			return nil
+		},
+		stdout: func(p []byte) error {
+			streamedOut = append(streamedOut, p...)
+			return nil
+		},
+		stderr: func([]byte) error { return nil },
+	}
+	h := &CLIHandler{
+		input:   callbrokerinput.Launch{Source: "aws"},
+		program: prog,
+		loadAWSEC2Fences: func() (map[string]config.AWSEC2Fence, error) {
+			return map[string]config.AWSEC2Fence{
+				"wharf-ci-test": {
+					Name:   "wharf-ci-test",
+					Region: "us-east-1",
+					Tags:   map[string]string{"owner": "wharf-ci-test"},
+				},
+			}, nil
+		},
+	}
+	const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	call := Classification{
+		Argv:        []string{"ssm", "start-session", "--target", "i-05d08516bd8339297", "--document-name", "AWS-StartSSHSession", "--parameters", "portNumber=22"},
+		StdinSHA256: emptySHA256,
+		StreamStdin: true,
+		Writes: []Write{{
+			Cell: "ssm_start_session",
+			Chain: []Resource{
+				{Type: "ec2_instance", ID: "ec2://wharf-ci-test/instance/i-05d08516bd8339297"},
+				{Type: "location", ID: "ec2://wharf-ci-test"},
+			},
+		}},
+	}
+	res, err := h.runProgramWithFences(withStreamExecution(context.Background(), se), call, nil)
+	if err != nil {
+		t.Fatalf("runProgramWithFences failed: %v", err)
+	}
+	if !sawStreamStdinControl {
+		t.Fatalf("expected stream_stdin control frame for ssm start-session")
+	}
+	if string(streamedOut) != "SSH-2.0-OpenSSH_9.6\r\n" {
+		t.Fatalf("streamed jail stdout = %q, want pure SSH banner with zero describe-instances JSON", string(streamedOut))
+	}
+	if string(res.Stdout) != "SSH-2.0-OpenSSH_9.6\r\n" {
+		t.Fatalf("result stdout = %q, want SSH banner", string(res.Stdout))
 	}
 }
