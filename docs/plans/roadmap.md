@@ -508,7 +508,12 @@ builds second, cross-cutting architecture and wording third, and low-urgency bac
 50. **Rulings holding a defect's fix:** [whose OpenAI login host pi uses](../design/pi-host-openai-auth.md#OQ-3), since its first
     refresh replaces yours. ([`--no-daemon` for in-jail `codex`](../research/codex-background-service.md#OQ-CDX3) is ruled Option B, 2026-12-07, not yet built.)
 
-51. **Active `v0.22` builds waiting on rulings:**
+51. **Active `v0.22`/`v0.23` builds waiting on rulings:**
+    [where `yolo config migrate` keeps workspace backups (`YOLO-JAIL-35`)](../design/config-migration-backup-location.md#OQ-MB1)
+    ([OQ-MB2](../design/config-migration-backup-location.md#OQ-MB2));
+    [host wrapper diagnostics silence vs. `OQ-RO3` (`YOLO-JAIL-11`)](../design/host-wrapper-diagnostics-silence.md#OQ-HWD1);
+    [restart-surviving non-btrfs Tier-2 local scratch mount (`YOLO-JAIL-32`)](../design/tier2-local-scratch-mount.md#OQ-T2S1)
+    ([OQ-T2S2](../design/tier2-local-scratch-mount.md#OQ-T2S2));
     [the boundary broker's write kinds for every workspace](../design/boundary-broker.md#OQ-BB23);
     [OQ-KH1](../design/claude-keychain-at-host.md#OQ-KH1) and [OQ-KH2](../design/claude-keychain-at-host.md#OQ-KH2) for
     Claude's MCP sign-ins in macOS Keychain at `yolo host` (its Mac checks size the second);
