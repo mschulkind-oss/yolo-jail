@@ -338,6 +338,15 @@ func NewSelectedScopeCheck(workspace string, brokers []ScopeBroker, read *Worksp
 		}
 		declarations = append(declarations, readableBrokerDeclaration(broker.Pack, broker.Label, broker.Brokered, nil))
 	}
+	for _, pack := range selected {
+		if pack.CallBroker == nil {
+			continue
+		}
+		if pack.Pack == "" || pack.Loophole == "" || pack.CallBroker.Source == "" {
+			return readableScopeFailure(workspace, resolved, fmt.Errorf("selected call-broker declaration lacks pack, label, or source provenance"))
+		}
+		declarations = append(declarations, readableCallBrokerDeclaration(pack.Pack, pack.Loophole, pack.CallBroker, pack.Settings))
+	}
 	if check, ok := readableScopeCheckWithSettings(workspace, resolved, read, selected, declarations, true); ok {
 		return check
 	}

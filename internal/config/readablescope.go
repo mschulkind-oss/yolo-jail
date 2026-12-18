@@ -75,7 +75,11 @@ func readableScopeCheckWithSettings(workspace string, brokers []ScopeBroker, rea
 			if declaration.Pack == "" || !selectedSeen[declaration.Pack] {
 				return readableScopeFailure(workspace, brokers, fmt.Errorf("selected broker declaration lacks selected-pack provenance")), true
 			}
-			declarations = append(declarations, readableBrokerDeclaration(declaration.Pack, declaration.Label, declaration.Brokered, nil))
+			if declaration.CallBroker != nil {
+				declarations = append(declarations, readableCallBrokerDeclaration(declaration.Pack, declaration.Label, declaration.CallBroker, declaration.Settings))
+			} else {
+				declarations = append(declarations, readableBrokerDeclaration(declaration.Pack, declaration.Label, declaration.Brokered, nil))
+			}
 		}
 		for _, broker := range brokers {
 			matched := false
