@@ -667,7 +667,7 @@ func generateAgentLaunchers(e *Env) error {
 			switch inst.Kind {
 			case "npm":
 				segments := npmAgentLauncherSegmentsWithTmpdir(p.Name, inst, stampDir, receiptsFile(e),
-					updates, launcherSet, launchFlagsFor(e, packs, inst.Bin), sandboxContext, sandboxNative, func(token string) string {
+					updates, launcherSet, launchFlagsFor(e, packs, inst.Bin), sandboxContext, sandboxNative, e.Home, func(token string) string {
 						return e.programCaptureShell(inst.Bin, inst.Package, token)
 					})
 				prefix := nodeExecPrefix(inst.NodeFloor)
@@ -681,7 +681,7 @@ func generateAgentLaunchers(e *Env) error {
 				}
 			case "native":
 				launcher = nativeAgentLauncherWithTmpdir(p.Name, inst, stampDir, receiptsFile(e), capturesDir(e),
-					updates, launcherSet, launchFlagsFor(e, packs, inst.Bin), sandboxContext, sandboxNative)
+					updates, launcherSet, launchFlagsFor(e, packs, inst.Bin), sandboxContext, sandboxNative, e.Home)
 			case packdecl.InstallKindSource:
 				// A FORK's program (docs/reference/forked-programs-as-packs.md): built from source
 				// in a sealed capture jail on the host, and materialized here from the store key
@@ -690,7 +690,7 @@ func generateAgentLaunchers(e *Env) error {
 				// would be the wrong program looking like the right one.
 				segments := sourceAgentLauncherSegmentsWithTmpdir(inst, sourceDeliveryFor(forks, inst, p.Name), stampDir,
 					forkKeyDir(e), receiptsFile(e), capturesDir(e), updates, launcherSet,
-					launchFlagsFor(e, packs, inst.Bin), sandboxContext, sandboxNative)
+					launchFlagsFor(e, packs, inst.Bin), sandboxContext, sandboxNative, e.Home)
 				prefix := nodeExecPrefix(inst.NodeFloor)
 				launcher = strings.Join(segments, prefix)
 				// AR-L5, as for an npm launcher: a floor nothing met at generation is joined in by
@@ -731,7 +731,7 @@ func generateAgentLaunchers(e *Env) error {
 }
 
 func npmAgentLauncherSegmentsWithTmpdir(pack string, inst *packdecl.Install, stampDir, receiptsPath string,
-	updates bool, servers launcherServers, flags *packload.LaunchInjection, sandboxContext string, sandboxNative bool,
+	updates bool, servers launcherServers, flags *packload.LaunchInjection, sandboxContext string, sandboxNative bool, jailHome string,
 	prepared ...func(string) string) []string {
 	token := execPrefixToken()
 	binName := inst.Bin
@@ -784,7 +784,7 @@ func npmAgentLauncherSegmentsWithTmpdir(pack string, inst *packdecl.Install, sta
 		"__YOLO_EXEC_PREFIX__", token,
 		// The gate a patched extension this agent loads puts on it (patchedtrees.go, PPX-D18).
 		"__YOLO_TREE_GATE__", shquote.Quote(inst.Gate),
-	}, append(append(append(append(launchFlagSplices(flags), useInstalledSplices(binName, pack)...), refreshSplices(inst.Refresh, inst.RefreshTiming)...), modelMenuSplices(inst.ModelMenu)...), startupSplicesWithTmpdir(inst, true, sandboxContext, sandboxNative)...)...)...)
+	}, append(append(append(append(launchFlagSplices(flags), useInstalledSplices(binName, pack)...), refreshSplices(inst.Refresh, inst.RefreshTiming)...), modelMenuSplices(inst.ModelMenu)...), startupSplicesWithTmpdir(inst, true, sandboxContext, sandboxNative, jailHome)...)...)...)
 	return strings.Split(r.Replace(npmLauncherTemplate), token)
 }
 
@@ -845,11 +845,11 @@ func capturesDir(e *Env) string {
 
 func nativeAgentLauncher(pack string, inst *packdecl.Install, stampDir, receiptsPath, capturesPath string,
 	updates bool, servers launcherServers, flags *packload.LaunchInjection) string {
-	return nativeAgentLauncherWithTmpdir(pack, inst, stampDir, receiptsPath, capturesPath, updates, servers, flags, "", false)
+	return nativeAgentLauncherWithTmpdir(pack, inst, stampDir, receiptsPath, capturesPath, updates, servers, flags, "", false, "")
 }
 
 func nativeAgentLauncherWithTmpdir(pack string, inst *packdecl.Install, stampDir, receiptsPath, capturesPath string,
-	updates bool, servers launcherServers, flags *packload.LaunchInjection, sandboxContext string, sandboxNative bool) string {
+	updates bool, servers launcherServers, flags *packload.LaunchInjection, sandboxContext string, sandboxNative bool, jailHome string) string {
 	binName := inst.Bin
 	installerURL := inst.InstallerURL
 	updateProbe := inst.UpdateProbeURL
@@ -892,7 +892,7 @@ func nativeAgentLauncherWithTmpdir(pack string, inst *packdecl.Install, stampDir
 		// The gate a patched extension this agent loads puts on it (patchedtrees.go, PPX-D18).
 		"__YOLO_TREE_GATE__", shquote.Quote(inst.Gate),
 		"__YOLO_COMPATIBILITY__", nativeCompatibilityShell(inst.VersionCompatibility, sandboxContext, sandboxNative),
-	}, append(append(append(append(launchFlagSplices(flags), useInstalledSplices(binName, pack)...), refreshSplices(inst.Refresh, inst.RefreshTiming)...), modelMenuSplices(inst.ModelMenu)...), startupSplicesWithTmpdir(inst, false, sandboxContext, sandboxNative)...)...)...)
+	}, append(append(append(append(launchFlagSplices(flags), useInstalledSplices(binName, pack)...), refreshSplices(inst.Refresh, inst.RefreshTiming)...), modelMenuSplices(inst.ModelMenu)...), startupSplicesWithTmpdir(inst, false, sandboxContext, sandboxNative, jailHome)...)...)...)
 	return r.Replace(nativeLauncherTemplate)
 }
 
@@ -1990,7 +1990,7 @@ if [ "$SERVERS_ENABLED" = "1" ] && [ "$_YOLO_PROBE" != "1" ]; then
     _refresh_servers
 fi
 ` + prelaunchRefreshCallShell + `
-` + agentEnvShellFn + agentAuthPrelaunchShellFn + modelMenuShellFn + compileCacheShellFn + sandboxTmpdirEnvShellFn + `
+` + agentEnvShellFn + agentAuthPrelaunchShellFn + modelMenuShellFn + compileCacheShellFn + sandboxTmpdirEnvShellFn + isolatedHomeShellFn + `
 if [ -x "$REAL_BIN" ]; then
     _yolo_launch_argv "$@"
     [ "$_YOLO_PROBE" = "1" ] || _yolo_model_menu
@@ -2760,7 +2760,7 @@ if [ "$SERVERS_ENABLED" = "1" ] && [ "$_YOLO_PROBE" != "1" ]; then
 fi
 
 ` + prelaunchRefreshCallShell + `
-` + agentEnvShellFn + agentAuthPrelaunchShellFn + modelMenuShellFn + compileCacheShellFn + sandboxTmpdirEnvShellFn + `
+` + agentEnvShellFn + agentAuthPrelaunchShellFn + modelMenuShellFn + compileCacheShellFn + sandboxTmpdirEnvShellFn + isolatedHomeShellFn + `
 if [ -x "$REAL_BIN" ]; then
     _yolo_launch_argv "$@"
     [ "$_YOLO_PROBE" = "1" ] || _yolo_model_menu

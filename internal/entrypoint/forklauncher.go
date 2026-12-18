@@ -184,7 +184,7 @@ func forkKeyDir(e *Env) string { return ForkKeyDir(e.Home) }
 
 func sourceAgentLauncherSegmentsWithTmpdir(inst *packdecl.Install, d ForkDelivery, stampDir, keyDir, receiptsPath,
 	capturesPath string, updates bool, servers launcherServers, flags *packload.LaunchInjection,
-	sandboxContext string, sandboxNative bool) []string {
+	sandboxContext string, sandboxNative bool, jailHome string) []string {
 	token := execPrefixToken()
 	r := strings.NewReplacer(append([]string{
 		"__YOLO_BIN__", shquote.Quote(inst.Bin),
@@ -205,7 +205,7 @@ func sourceAgentLauncherSegmentsWithTmpdir(inst *packdecl.Install, d ForkDeliver
 		"__YOLO_EXEC_PREFIX__", token,
 		// The gate a patched extension this agent loads puts on it (patchedtrees.go, PPX-D18).
 		"__YOLO_TREE_GATE__", shquote.Quote(inst.Gate),
-	}, append(append(append(launchFlagSplices(flags), useInstalledSplices(inst.Bin, sourceOwner(inst, d))...), refreshSplices(inst.Refresh, inst.RefreshTiming)...), startupSplicesWithTmpdir(inst, true, sandboxContext, sandboxNative)...)...)...)
+	}, append(append(append(launchFlagSplices(flags), useInstalledSplices(inst.Bin, sourceOwner(inst, d))...), refreshSplices(inst.Refresh, inst.RefreshTiming)...), startupSplicesWithTmpdir(inst, true, sandboxContext, sandboxNative, jailHome)...)...)...)
 	return strings.Split(r.Replace(sourceLauncherTemplate), token)
 }
 
@@ -372,7 +372,7 @@ if [ "$SERVERS_ENABLED" = "1" ] && [ "$_YOLO_PROBE" != "1" ]; then
     _refresh_servers
 fi
 ` + prelaunchRefreshCallShell + `
-` + agentEnvShellFn + agentAuthPrelaunchShellFn + compileCacheShellFn + sandboxTmpdirEnvShellFn + `
+` + agentEnvShellFn + agentAuthPrelaunchShellFn + compileCacheShellFn + sandboxTmpdirEnvShellFn + isolatedHomeShellFn + `
 if [ -x "$REAL_BIN" ]; then
     _yolo_launch_argv "$@"
     exec __YOLO_EXEC_PREFIX__"$REAL_BIN" ${YOLO_ARGV[@]+"${YOLO_ARGV[@]}"}

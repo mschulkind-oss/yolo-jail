@@ -1672,6 +1672,7 @@ func (m *Manifest) InstallContributions() []Install {
 		if len(c.SandboxTmpdirEnv) > 0 {
 			in.SandboxTmpdirEnv = append([]string(nil), c.SandboxTmpdirEnv...)
 		}
+		in.IsolatedHome = m.IsolatedHome()
 		// The platform list is projected for EVERY via, for UpdateVerb's reason: it
 		// names where the VENDOR publishes, which is a fact about the program rather
 		// than about how it arrives. An npm package with per-platform optional

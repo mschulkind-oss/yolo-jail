@@ -140,6 +140,8 @@ func runInternal(args []string) int {
 		// The provisioning stage's mise tool-skills refresh (toolskills.RunStep): it always
 		// exits 0, so the stage that calls it is never stopped by it.
 		return toolskills.RunStep(context.Background(), os.Getenv, args[1:], toolskills.Runner{}, os.Stderr)
+	case "agent-home":
+		return runInternalAgentHome(args[1:], os.Stdout, os.Stderr)
 	case run.ScratchRemoverVerb:
 		// The detached remover a podman launch starts after its jail exits, to delete the
 		// scratch volumes --rm no longer deletes in the client that held the terminal

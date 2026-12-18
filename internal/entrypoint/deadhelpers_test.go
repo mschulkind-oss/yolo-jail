@@ -14,7 +14,7 @@ import (
 func sourceAgentLauncherSegments(inst *packdecl.Install, d ForkDelivery, stampDir, keyDir, receiptsPath,
 	capturesPath string, updates bool, servers launcherServers, flags *packload.LaunchInjection) []string {
 	return sourceAgentLauncherSegmentsWithTmpdir(inst, d, stampDir, keyDir, receiptsPath,
-		capturesPath, updates, servers, flags, "", false)
+		capturesPath, updates, servers, flags, "", false, "")
 }
 
 // npmAgentLauncher renders the npm lazy-install launcher for one `program via npm`
@@ -59,7 +59,7 @@ func npmAgentLauncher(pack string, inst *packdecl.Install, stampDir, receiptsPat
 // to spell the template's sentinel cannot become a place the interpreter is spliced.
 func npmAgentLauncherSegments(pack string, inst *packdecl.Install, stampDir, receiptsPath string,
 	updates bool, servers launcherServers, flags *packload.LaunchInjection, prepared ...func(string) string) []string {
-	return npmAgentLauncherSegmentsWithTmpdir(pack, inst, stampDir, receiptsPath, updates, servers, flags, "", false, prepared...)
+	return npmAgentLauncherSegmentsWithTmpdir(pack, inst, stampDir, receiptsPath, updates, servers, flags, "", false, "", prepared...)
 }
 
 func ensureGraphicsTreesWithRename(targets []graphicsTreeTarget, rename func(string, string) error) (created []graphicsRollbackTree, preserved map[string]bool, err error) {

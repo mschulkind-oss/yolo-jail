@@ -98,7 +98,8 @@ func compileCacheSplices(inst *packdecl.Install, node bool) []string {
 // startupSplicesWithTmpdir is every startup sentinel pair a template carries for inst: the version
 // probe's (probeargs.go), compile caches, and declared sandbox-TMPDIR followers. They ride on the
 // end of each generator's pair list as refreshSplices does. node is compileCacheSplices'.
-func startupSplicesWithTmpdir(inst *packdecl.Install, node bool, context string, native bool) []string {
+func startupSplicesWithTmpdir(inst *packdecl.Install, node bool, context string, native bool, jailHome string) []string {
 	splices := append(probeArgsSplices(inst.ProbeArgs), compileCacheSplices(inst, node)...)
-	return append(splices, sandboxTmpdirEnvSplices(inst, context, native)...)
+	splices = append(splices, sandboxTmpdirEnvSplices(inst, context, native)...)
+	return append(splices, isolatedHomeSplices(inst, jailHome)...)
 }

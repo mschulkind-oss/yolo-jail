@@ -51,7 +51,7 @@ func TestSourceLauncherAdaptsDeclaredTempAtProgramExec(t *testing.T) {
 	inst := &packdecl.Install{Kind: packdecl.InstallKindSource, Bin: "tool", ForkedBy: "forkpack",
 		Produces: []string{".local/bin/tool"}, SandboxTmpdirEnv: []string{"TOOL_TMPDIR"}}
 	body := strings.Join(sourceAgentLauncherSegmentsWithTmpdir(inst, ForkDelivery{Key: "key"}, stampDir,
-		keyDir, filepath.Join(home, "receipts.jsonl"), captures, false, launcherServers{}, nil, context, true), "")
+		keyDir, filepath.Join(home, "receipts.jsonl"), captures, false, launcherServers{}, nil, context, true, ""), "")
 	launcher := filepath.Join(home, "source-launcher")
 	if err := os.WriteFile(launcher, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestAccountSourceLauncherPreservesAccountTMPDIR(t *testing.T) {
 	inst := &packdecl.Install{Kind: packdecl.InstallKindSource, Bin: "tool", ForkedBy: "forkpack",
 		Produces: []string{".local/bin/tool"}, SandboxTmpdirEnv: []string{"TOOL_TMPDIR"}}
 	body := strings.Join(sourceAgentLauncherSegmentsWithTmpdir(inst, ForkDelivery{Key: "key"}, stampDir,
-		keyDir, filepath.Join(home, "receipts.jsonl"), captures, false, launcherServers{}, nil, context, true), "")
+		keyDir, filepath.Join(home, "receipts.jsonl"), captures, false, launcherServers{}, nil, context, true, ""), "")
 	launcher := filepath.Join(home, "source-launcher")
 	if err := os.WriteFile(launcher, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
