@@ -1698,7 +1698,7 @@
                 is captured that way, and belongs in a pack: once it is captured,
                 `yolo config promote` declares it into your local pack (under
                 "none" nothing is captured, so there is nothing to promote).
-                `yolo config reset <agent>` is the way to discard captured edits,
+                `yolo surface reset <agent>` is the way to discard captured edits,
                 and it works host-side under this value alone.
 
     [bold]"assert" is retired.[/bold]  It was shared ownership: yolo rewrote the keys your
@@ -2794,7 +2794,7 @@
                     another pack owns.  `managed` is the ONLY body field: a contributor
                     contributes keys, so path/codec/mode/defaults are refused by name.
                     Folds in BELOW the owner's managed layer, so the owner wins a
-                    conflict; `yolo config diff <agent>` says which pack set which key.
+                    conflict; `yolo surface diff <agent>` says which pack set which key.
                     If no selected pack owns the target the overlay has NO EFFECT and
                     is reported by name — it never creates the file.  `profile` GATES
                     the whole declaration on that profile being the one active for the
